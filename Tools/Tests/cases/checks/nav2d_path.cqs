@@ -1,5 +1,6 @@
 using nativebridge;
-// 25 (Godot NavigationServer2D / NavigationAgent2D): duvarın etrafından yol, duvarın içi yürünemez
+// 25 (Godot NavigationServer2D / NavigationAgent2D): a path around the wall, the inside of the wall
+// is not walkable
 var path = Nav2DFindPath(-3, 0, 3, 0);
 var wallFree = Nav2DIsWalkable(0, 0);
 var openOk = Nav2DIsWalkable(-3, 0);

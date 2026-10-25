@@ -1,5 +1,6 @@
 using nativebridge;
-// Yerelleştirme (madde 25): CSV + PO, bağlam, çoğul kuralı (2 ve 3 biçim), en yakın dil, yedek dil, dil filtresi
+// Localisation (item 25): CSV + PO, context, plural rules (2 and 3 forms), nearest language, fallback language,
+// language filter
 var bad = "";
 SetLocale("tr");
 if (Tr("HELLO") != "Merhaba") { bad = bad + " trHELLO=" + Tr("HELLO"); }

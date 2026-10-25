@@ -1,6 +1,7 @@
 # template: empty
-# UI Image > Material (UI shader) ve Position As UV1: köşelerin yerel konumu ikinci UV kanalına yazılır. Paket: gradyan
-# UI shader'ı (renk = UV1 / 400 + 0.5) ve onu kullanan malzeme. Bileşen kaldırılınca UV1 = 0 (her yer 0.5)
+# UI Image > Material (UI shader) and Position As UV1: the corners' local position is written to the second UV channel.
+# Package: a gradient UI shader (colour = UV1 / 400 + 0.5) and a material that uses it. With the component removed UV1
+# = 0 (0.5 everywhere)
 wait 40
 content import "{dir}/assets/ui_position_uv1.cqpackage"
 wait 5

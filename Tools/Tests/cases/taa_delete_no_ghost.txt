@@ -1,5 +1,6 @@
 # template: empty
-# TAA / Temporal Stability: silinen nesne hayalet gibi sönmez; silindikten 2 kare sonra yeri arka planla aynı (kamera duruyor)
+# TAA / Temporal Stability: a deleted object does not fade out like a ghost; 2 frames after deleting, its place matches the
+# background (still camera)
 wait 40
 create_primitive Cube GhostCube 0 0.5 0
 select GhostCube

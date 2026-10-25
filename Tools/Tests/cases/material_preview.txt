@@ -1,6 +1,7 @@
 # template: empty
-# 268: Unity gibi malzeme seçilince Inspector'ın altında önizleme küresi: malzemenin kendi gölgelendiricisiyle, güneş ışığında
-# çizilir (kırmızı malzeme kırmızı, yeşil malzeme yeşil küre); başka malzeme seçilince küre o malzemeye geçer
+# 268: as in Unity, selecting a material shows a preview sphere at the bottom of the Inspector: drawn with the material's own
+# shader in sunlight (a red material gives a red sphere, a green one a green sphere); selecting another material switches the
+# sphere to it
 wait 40
 focus Inspector
 select_asset {dir}/assets/matpreview/PreviewRed.cqmat

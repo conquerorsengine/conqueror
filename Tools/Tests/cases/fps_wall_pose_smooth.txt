@@ -1,7 +1,7 @@
 # template: fps
 # serial
-# Kutu yığınına yürürken silah hiçbir karede kutunun içinde görünmez ve tek karede fırlamaz (eskiden aşağı indirilmiş
-# silah bir karede yukarı kaldırılmış poza atlıyordu: 60°'lik sıçrama)
+# Walking into the stack of boxes the gun never appears inside a box and never jumps in a single frame (the lowered
+# gun used to jump to the raised pose in one frame: a 60° leap)
 wait 40
 script set Player@FirstPersonShooter wallCheck bool true
 focus Game

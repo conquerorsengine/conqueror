@@ -1,5 +1,6 @@
 # template: ar
-# AR şablonu: AR Session kamerayı çevirmeden zemini ve sehpayı düzlem olarak bulur (simüle algılama), izleme "Tracking"
+# AR template: the AR Session finds the floor and the table as planes without turning the camera (simulated detection),
+# tracking "Tracking"
 wait 30
 focus Game
 script_errors mark

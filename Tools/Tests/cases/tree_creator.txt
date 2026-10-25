@@ -1,6 +1,6 @@
 # template: empty
-# Tree (Unity Tree Creator): varsayılan ağaç (gövde, dallar, ince dallar, yapraklar) Game görünümünde yeşil taç ve koyu
-# gövdeyle çizilir; Seed değişince ağaç değişir; sahne kaydedilip yeniden açılınca gruplar korunur
+# Tree (Unity Tree Creator): the default tree (trunk, branches, twigs, leaves) is drawn in the Game view with a green
+# crown and a dark trunk; changing the Seed changes the tree; the groups are kept when the scene is saved and reopened
 wait 40
 entity create Tree 0 -5 -6
 comp add Tree TreeComponent

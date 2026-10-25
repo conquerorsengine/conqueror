@@ -1,6 +1,6 @@
 # template: basic3d
-# 186 (Unity AssetBundle): doku "textures" paketine atanır, Build AssetBundles .cqbundle + manifest yazar; doku projeden kaldırılınca
-# LoadAssetBundle ile açılan paketten yüklenir (UI Image mavi görünür)
+# 186 (Unity AssetBundle): a texture is assigned to the "textures" bundle, Build AssetBundles writes a .cqbundle + manifest; after
+# the texture is removed from the project it loads from the bundle opened with LoadAssetBundle (the UI Image shows blue)
 wait 40
 content_drop "{dir}/assets/loc/flag_red.png" "{dir}/assets/loc/flag_blue.png"
 wait 10

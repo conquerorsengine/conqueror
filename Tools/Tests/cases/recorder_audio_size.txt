@@ -1,6 +1,6 @@
 # template: basic3d
-# 249: Recorder oyunun sesini de kaydeder (MP4'e AAC olarak eklenir) ve istenen tam çözünürlükte (1280x720) yazar; PNG dizisinde
-# audio.wav yanında. ffmpeg: Tools/ffmpeg, indirilen kopya ya da PATH
+# 249: the Recorder records the game's sound too (added to the MP4 as AAC) and writes at the exact requested resolution
+# (1280x720); audio.wav next to a PNG sequence. ffmpeg: Tools/ffmpeg, a downloaded copy or the PATH
 wait 40
 focus Game
 play

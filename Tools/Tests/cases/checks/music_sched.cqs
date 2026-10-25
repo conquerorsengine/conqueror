@@ -1,5 +1,6 @@
 using nativebridge;
-// Calm -> Battle: Next Bar (120 BPM, 4 vuruş = 2 s): Battle planlandı ama ölçü başına kadar çalmıyor
+// Calm -> Battle: Next Bar (120 BPM, 4 beats = 2 s): Battle is scheduled but does not play until the
+// bar starts
 var clip = MusicGetCurrentClip("Holder");
 var pos = MusicGetPosition("Holder");
 LogInfo("REGRESSION music sched clip=" + clip + " pos=" + pos);

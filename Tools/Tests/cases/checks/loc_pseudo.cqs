@@ -1,5 +1,5 @@
 using nativebridge;
-// Sahte yerelleştirme: önek / sonek, aksanlar, uzatma; yer tutucular korunur
+// Pseudo-localisation: prefix / suffix, accents, lengthening; placeholders are kept
 SetLocale("tr");
 var t = Tr("HELLO");
 var p = Tr("Score: %d / {0}");

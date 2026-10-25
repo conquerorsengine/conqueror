@@ -1,6 +1,6 @@
 # template: fps
-# 226: pencere değiştirip dönünce (uygulama birkaç saniye hiç kare çizmez) zamansal kenar yumuşatma geçmişi korunur; eskiden duvar
-# saatine bakılıp geçmiş baştan başlıyor, görüntü bir an parlayıp ~2 saniyede eski haline sönüyordu
+# 226: switching windows and coming back (the application draws no frame for a few seconds) keeps the temporal anti-aliasing
+# history; it used to look at the wall clock and restart the history, the image flashed and faded back in ~2 seconds
 wait 40
 focus Game
 wait 240

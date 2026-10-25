@@ -1,5 +1,5 @@
 using nativebridge;
-// Shader Globals Override etkin: Wind 0.75, Tint (0, 1, 0, 1); Resource Preloader varlıkları yüklü, adıyla yol
+// Shader Globals Override active: Wind 0.75, Tint (0, 1, 0, 1); Resource Preloader assets loaded, path by name
 var wind = MPCGetScalar("Assets/Globals.cqmpc", "Wind");
 var tint = MPCGetVector("Assets/Globals.cqmpc", "Tint");
 var flag = PreloaderGetResource("Preload", "Flag");

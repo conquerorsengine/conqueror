@@ -1,6 +1,7 @@
 # template: basic2d
-# 25 (Godot NavigationAgent2D / NavigationServer2D betikten): bölge + statik duvar; Nav2DFindPath duvarı dolanır, duvarın içi
-# yürünemez, NavAgent2DSetTarget ile gönderilen ajan duvarın öbür yanına yürüyüp biter
+# 25 (Godot NavigationAgent2D / NavigationServer2D from a script): region + static wall; Nav2DFindPath goes around the wall,
+# the inside of the wall is not walkable, an agent sent with NavAgent2DSetTarget walks to the other side of the wall and
+# finishes
 wait 40
 entity create Region 0 0 0
 comp add Region NavigationRegion2DComponent

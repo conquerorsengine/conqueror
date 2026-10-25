@@ -1,6 +1,6 @@
 # template: featuretest
-# Feature Test eklem istasyonu: yıkım topu sallanırken Ball Joint zincirinin halkaları ayrılmaz (eklem yeniden kurulumu,
-# Teleport'un taze dönüşü)
+# Feature Test joint station: the Ball Joint chain's links do not come apart while the wrecking ball swings (joint
+# rebuild, Teleport's fresh transform)
 wait 30
 focus Game
 script_errors mark
