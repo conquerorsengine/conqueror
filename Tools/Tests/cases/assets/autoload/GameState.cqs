@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Autoload testi: sahne değişince kalır; Start yalnız bir kez çalışır, alanlar korunur
+// Autoload test: survives a scene change; Start runs only once, the fields are kept
 script GameState : ConquerorScript
 {
     public var ticks = 0;

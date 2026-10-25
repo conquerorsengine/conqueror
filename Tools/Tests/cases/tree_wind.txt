@@ -1,6 +1,7 @@
 # template: empty
-# Tree + Wind Zone: rüzgârsız ağaç durur (taç bölgesi kareler arası neredeyse aynı); Wind Zone eklenince salınır (taç
-# değişir). Game sekmesi öndeyken de (sahne görünümü gizliyken düzenleyici sistemleri çalışır)
+# Tree + Wind Zone: without wind the tree stands still (the crown area is nearly the same between frames); with a
+# Wind Zone added it sways (the crown changes). Also with the Game tab in front (the editor systems run while the
+# scene view is hidden)
 wait 40
 entity create WTree 0 -5 -6
 comp add WTree TreeComponent

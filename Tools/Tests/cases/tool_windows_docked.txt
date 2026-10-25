@@ -1,6 +1,6 @@
 # template: basic3d
-# 233: Navigation ve Occlusion Culling pencereleri Unity'deki gibi Inspector'ın yanında sekme olarak açılır; eskiden yerleşimsiz açılıp
-# kaydırılan metne göre dar, dikey bir şerit oluyor ve Viewport'u, Content Browser'ı örtüyordu
+# 233: the Navigation and Occlusion Culling windows open as tabs next to the Inspector as in Unity; they used to open undocked and
+# become a narrow vertical strip compared to their wrapped text, covering the Viewport and the Content Browser
 wait 40
 panel "Occlusion Culling" on
 wait 10

@@ -1,6 +1,6 @@
 # template: basic3d
-# İşletim sisteminden bırakılan dosya Content Browser kapalıyken de hemen içe aktarılır (179: eskiden panel açılana kadar sırada
-# bekliyordu, bırakınca bazen hiçbir şey olmuyordu)
+# A file dropped from the operating system is imported right away even with the Content Browser closed (179: it used to wait in
+# a queue until the panel opened; sometimes nothing happened on drop)
 wait 30
 panel "Content Browser" off
 wait 5

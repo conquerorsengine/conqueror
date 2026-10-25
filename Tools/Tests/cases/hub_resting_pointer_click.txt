@@ -1,6 +1,6 @@
 # hub
-# 304: Hub açılınca imleç gerçekten kayana kadar öğeler imlecin altında sayılmıyor; fare hiç oynamadan yapılan tıklama yine de aynı
-# karede işlemeli (imleç yan çubuktaki Learn'ün üstünde dururken tıklanır)
+# 304: when the hub opens, elements do not count as under the cursor until the cursor really moves; a click made without moving the
+# mouse must still be handled in the same frame (clicked while the cursor rests over Learn in the sidebar)
 wait 30
 move 60 216
 wait 60

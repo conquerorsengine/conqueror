@@ -1,6 +1,7 @@
 # template: empty
-# Blueprint Macro: makro gövdesi her kullanıldığı yerde satır içi açılır. "Twice": veri girişi / çıkışı (X * 2) ve exec geçişi;
-# "Classify": iki exec çıkışı (Big / Small, X > 10). Classify iki kez kullanılır (her örnek kendi dalına gider)
+# Blueprint Macro: the macro body is expanded inline wherever it is used. "Twice": data input / output (X * 2) and exec
+# pass-through; "Classify": two exec outputs (Big / Small, X > 10). Classify is used twice (each instance goes to its own
+# branch)
 wait 40
 vs new Assets/Scripts/MacroTest.cqgraph
 vs var Result number 0

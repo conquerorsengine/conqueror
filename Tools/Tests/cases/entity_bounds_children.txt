@@ -1,5 +1,6 @@
 # template: empty
-# Betik API: EntityGetBounds(kök) ağsız kökte null, EntityGetBounds(kök, true) çocukların sınırlarını katar
+# Script API: EntityGetBounds(root) is null on a root without a mesh, EntityGetBounds(root, true) includes
+# the children's bounds
 wait 30
 script_errors mark
 run_cqs_file "{dir}/checks/bounds_children.cqs"

@@ -1,6 +1,6 @@
 # template: basic3d
-# 25 (Godot Window): oyunda ayrı işletim sistemi penceresi açılır, kendi kamerasının görüntüsünü gösterir (pencerenin ortası boş /
-# siyah değil), betikten boyutlanır, gizlenir; oyun durunca kapanır
+# 25 (Godot Window): a separate operating system window opens in the game, shows its own camera's image (the window's centre is
+# not empty / black), is resized and hidden from the script; it closes when the game stops
 wait 40
 entity create WinCam 0 3 8
 comp add WinCam CameraComponent

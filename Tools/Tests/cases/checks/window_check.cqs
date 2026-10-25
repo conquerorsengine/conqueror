@@ -1,5 +1,5 @@
 using nativebridge;
-// Godot Window: betikten boyut / başlık, gizle -> görünmez
+// Godot Window: size / title from the script, hide -> invisible
 var size = GameWindowGetSize("Win");
 var vis = GameWindowIsVisible("Win");
 GameWindowHide("Win");

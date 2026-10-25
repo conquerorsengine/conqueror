@@ -1,6 +1,6 @@
 # template: vr
 # env: CQ_OPENXR=0
-# VR şablonu: Q 45 derece adımlı dönüş, V iki göz önizlemesi (XR Device Simulator)
+# VR template: Q turns in 45-degree snaps, V shows the two-eye preview (XR Device Simulator)
 wait 30
 focus Game
 script_errors mark

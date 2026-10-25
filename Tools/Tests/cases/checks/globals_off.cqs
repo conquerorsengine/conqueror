@@ -1,5 +1,5 @@
 using nativebridge;
-// Nesne devre dışı: değerler koleksiyondakine döner (Wind 0.25, Tint G 0.5)
+// Object disabled: the values return to the collection's (Wind 0.25, Tint G 0.5)
 var wind = MPCGetScalar("Assets/Globals.cqmpc", "Wind");
 var tint = MPCGetVector("Assets/Globals.cqmpc", "Tint");
 LogInfo("REGRESSION globals off wind=" + wind + " tintG=" + tint.y);

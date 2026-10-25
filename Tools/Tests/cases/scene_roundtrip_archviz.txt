@@ -1,6 +1,6 @@
 # template: archviz
-# 394: kaydedilen sahne açılıp yeniden kaydedilince dosya bayt bayt aynı kalır (kayan noktalı sayılar tam geri döner, bileşen
-# ve nesne sırası, varsayılan değerler, varlık başvuruları değişmez): Git'te sahte fark yok
+# 394: a saved scene, opened and saved again, stays byte for byte identical (floats round-trip exactly; component and object
+# order, default values and asset references do not change): no fake diffs in Git
 timeout 300
 wait 60
 save_scene_as Assets/Scenes/rt_a.cqscene

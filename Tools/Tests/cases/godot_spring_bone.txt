@@ -1,6 +1,6 @@
 # template: empty
-# Spring Bone (Godot SpringBoneSimulator3D, madde 25): gövde -> baş zinciri. Durunca dinlenme pozunda; karakter birden kayınca baş
-# geride kalıp sallanır (sapma), sonra yay ile dinlenme pozuna döner
+# Spring Bone (Godot SpringBoneSimulator3D, item 25): body -> head chain. At rest it is in the rest pose; when the character
+# suddenly slides, the head lags behind and swings (deviation), then the spring brings it back to the rest pose
 wait 40
 entity create Guy 0 0 0
 comp add Guy MeshRendererComponent

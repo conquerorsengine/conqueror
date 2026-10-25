@@ -1,5 +1,6 @@
 # template: basic2d
-# 372: yeni bir 2D projede Lighting penceresi varsayılan yerleşimde açık gelmez (3D projede gelir: lighting_panel_3d); Reset Layout'ta da
+# 372: in a new 2D project the Lighting window is not open in the default layout (it is in a 3D project: lighting_panel_3d); after Reset
+# Layout too
 wait 60
 expect_panel_open lighting 0
 layout reset

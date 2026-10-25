@@ -1,5 +1,6 @@
 using nativebridge;
-// Interactive ilk klibi (Calm) çalıyor, Playlist ilk parçada, Synchronized katman sesi değişir (olmayan katman false)
+// Interactive plays the first clip (Calm), Playlist is on the first track, the Synchronized layer's volume changes (a
+// missing layer is false)
 var clip = MusicGetCurrentClip("Holder");
 var track = MusicGetCurrentClip("Tracks");
 var l1 = MusicSetLayerVolume("Layers", 1, -12);

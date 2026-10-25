@@ -1,6 +1,7 @@
 # template: empty
-# Texture Streaming (Quality) + Streaming Mipmaps: kameraya yakın 2048'lik doku tam (16 MB) yüklenir, 300 m uzakta en çok
-# 2 seviye küçülür (1 MB), yaklaşınca arka planda yeniden tam boyuta çıkar. Paket: doku (+ .meta) ve malzeme
+# Texture Streaming (Quality) + Streaming Mipmaps: a 2048 texture near the camera is loaded in full (16 MB), 300 m away
+# it drops at most 2 levels (1 MB), when approached it goes back to full size in the background. Package: texture (+
+# .meta) and material
 wait 40
 content import "{dir}/assets/texture_streaming.cqpackage"
 wait 5

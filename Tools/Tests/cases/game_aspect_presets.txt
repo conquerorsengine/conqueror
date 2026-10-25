@@ -1,6 +1,6 @@
 # template: basic3d
-# 244: Game görünümündeki oran seçenekleri gerçekten o oranda çizer ve gösterir (Unity Game view "Aspect"): 16:9, 16:10, 4:3, 21:9 ve
-# sabit çözünürlükler (oyun tam o çözünürlükte çizilir, panele oranı bozulmadan sığdırılır)
+# 244: the aspect options of the Game view really draw and show at that aspect (Unity Game view "Aspect"): 16:9, 16:10, 4:3, 21:9 and
+# fixed resolutions (the game is drawn at exactly that resolution and fitted into the panel without distorting the aspect)
 wait 40
 focus Game
 resolution 1

@@ -1,5 +1,6 @@
 using nativebridge;
-// Gözlük etkin, adı var ve şablonun rig'i kamerayı gözlüğün başına koyuyor (simülatörün 0, 1.65, 0 pozu değil)
+// The headset is active, has a name and the template's rig puts the camera at the headset's head (not the
+// simulator's 0, 1.65, 0 pose)
 var active = XRIsHeadsetActive();
 var name = XRGetHeadsetName();
 var head = XRGetHeadPosition();

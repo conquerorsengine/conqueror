@@ -1,6 +1,6 @@
 # template: empty
-# 248: Create menüsünde arama (Unity Add Component / Godot Create New Node gibi): yazınca tüm girişler menü yollarıyla düz liste,
-# büyük / küçük harf fark etmez, menü adıyla da bulunur; bulunamayınca boş
+# 248: search in the Create menu (like Unity's Add Component / Godot's Create New Node): typing shows all entries as a flat list
+# with their menu paths, case-insensitive, also found by the menu name; empty when nothing matches
 wait 40
 create_search cube expect >=1 first 3D Object / Cube
 create_search CUBE expect >=1 first 3D Object / Cube

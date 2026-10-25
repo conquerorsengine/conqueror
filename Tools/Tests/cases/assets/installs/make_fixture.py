@@ -137,14 +137,14 @@ def main():
         with open(os.path.join(out, fname), "w") as f:
             json.dump([gh_release("conquerorx", "ConquerorX", True, [xn], xm)] + common, f, indent=1)
 
-    # Locate: kaynaktan derlenmiş editör
+    # Locate: an editor built from source
     located = os.path.join(out, "located")
     os.makedirs(located)
     with open(os.path.join(located, "ConquerorEngine"), "w") as f:
         f.write(editor_script("0.571.3"))
     os.chmod(os.path.join(located, "ConquerorEngine"), 0o755)
 
-    # 0.575.3 ile kaydedilmiş proje
+    # A project saved with 0.575.3
     proj = os.path.join(out, "Proj575")
     os.makedirs(proj)
     with open(os.path.join(proj, "Proj575.cqproj"), "w") as f:
