@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Aracı arkadan izleyen kamera: hedefin dönüşünü yumuşakça takip eder, hızla biraz geri çekilir.
+// Camera that follows the vehicle from behind: smoothly follows the target's rotation, pulls back a
+// little with speed.
 script ChaseCamera : ConquerorScript
 {
     public string targetName = "Vehicle";
@@ -26,7 +27,7 @@ script ChaseCamera : ConquerorScript
         var sp = v != null ? MathSqrt(v.x * v.x + v.z * v.z) : 0.0;
         var d = distance + sp * speedPullBack * distance;
         var r = MathDegToRad(yaw);
-        // Hedefin arkası: ileri -Z olduğundan arka +Z yönü (yaw ile döndürülmüş)
+        // Behind the target: forward is -Z, so behind is the +Z direction (rotated by the yaw)
         var gx = tp.x + MathSin(r) * d;
         var gz = tp.z + MathCos(r) * d;
         var gy = tp.y + height;

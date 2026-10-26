@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Su hacmi: yüzey yüksekliği bu varlığın y konumu (+ dalgalar). Alan: merkezden ±halfSizeX / ±halfSizeZ.
-// Görsel: "Water Surface" çocuğu varsa dalgaya göre hafifçe inip kalkar. HeightAt(x, z) Buoyancy tarafından çağrılır.
+// Water volume: the surface height is this entity's y position (+ waves). Area: ±halfSizeX / ±halfSizeZ from the
+// centre. Visual: a "Water Surface" child, if present, bobs gently with the waves. HeightAt(x, z) is called by
+// Buoyancy.
 script WaterVolume : ConquerorScript
 {
     public float halfSizeX = 20.0;
@@ -12,7 +13,7 @@ script WaterVolume : ConquerorScript
     public float depth = 20.0;
     public float density = 1.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float time = 0.0;
     public int splashes = 0;
 

@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Ölçek nabzı: başlangıç ölçeği * (1 ± amount)
+// Scale pulse: start scale * (1 ± amount)
 script Pulse : ConquerorScript
 {
     public float amount = 0.2;
     public float frequency = 1.0;
     public float phase = 0.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float factor = 1.0;
 
     private var baseScale = null;

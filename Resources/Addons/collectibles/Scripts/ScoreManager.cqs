@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Puan yöneticisi: AddScore(n) ile artar, en yüksek puan PlayerPrefs'te saklanır.
-// Hızlı art arda toplamalar kombo çarpanı verir (comboWindow saniye içinde).
+// Score manager: grows with AddScore(n), the high score is kept in PlayerPrefs. Quick successive
+// pickups give a combo multiplier (within comboWindow seconds).
 script ScoreManager : ConquerorScript
 {
     public string scoreTextName = "Score Text";
@@ -10,7 +10,7 @@ script ScoreManager : ConquerorScript
     public float comboWindow = 0.0;
     public int maxCombo = 5;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int score = 0;
     public int highScore = 0;
     public int combo = 1;

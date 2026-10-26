@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Editör: sahneye ışık ruh hali uygular (geri alınabilir). Menü: Lighting Presets/<ad>
+// Editor: applies a lighting mood to the scene (undoable). Menu: Lighting Presets/<name>
 script LightingPresetsEditor : ConquerorScript
 {
     public int selected = 0;
@@ -70,7 +70,7 @@ func LightPresetValues(name)
     return null;
 }
 
-// Hazır ayarı uygula: güneş yoksa oluşturur
+// Apply the preset: creates a sun if there is none
 func LightPresetApply(p)
 {
     var sun = null;

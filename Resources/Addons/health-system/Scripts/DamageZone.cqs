@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Tetikleyici bölge: içindeki Health sahiplerine her "tickInterval" saniyede hasar (negatif değer iyileştirir).
-// requiredTag boş değilse yalnızca o etikete sahip nesneler etkilenir.
+// Trigger zone: damages the Health owners inside it every "tickInterval" seconds (a negative value heals). With
+// requiredTag set, only objects with that tag are affected.
 script DamageZone : ConquerorScript
 {
     public float amountPerTick = 10.0;
@@ -9,7 +9,7 @@ script DamageZone : ConquerorScript
     public bool damageOnEnter = true;
     public string requiredTag = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int occupants = 0;
     public int ticks = 0;
 

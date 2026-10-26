@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Bir nesnenin (centerName) ya da başlangıç noktasının çevresinde yatay çember çizer.
+// Circles horizontally around an object (centerName) or the start point.
 script Orbit : ConquerorScript
 {
     public string centerName = "";
@@ -9,7 +9,7 @@ script Orbit : ConquerorScript
     public float heightOffset = 0.0;
     public bool faceDirection = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float angle = 0.0;
 
     private var origin = null;
@@ -28,7 +28,7 @@ script Orbit : ConquerorScript
         EntitySetWorldPosition(GetEntityId(), c.x + MathCos(r) * radius, c.y + heightOffset, c.z + MathSin(r) * radius);
         if (faceDirection)
         {
-            // Teğet yönü: (-sin, cos) * sign(speed)
+            // Tangent direction: (-sin, cos) * sign(speed)
             var s = speed >= 0 ? 1.0 : -1.0;
             var dx = -MathSin(r) * s;
             var dz = MathCos(r) * s;

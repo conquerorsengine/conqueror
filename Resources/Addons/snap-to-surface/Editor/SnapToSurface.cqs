@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Yüzeye oturt: nesnenin sınırlarının altından aşağı ışın (kendisi hariç), alt yüzü çarpılan noktaya getirir.
+// Snap to surface: a ray down from below the object's bounds (ignoring itself) brings its bottom to the hit
+// point.
 script SnapToSurface : ConquerorScript
 {
     public bool alignToNormal = false;

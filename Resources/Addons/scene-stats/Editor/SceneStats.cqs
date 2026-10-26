@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Scene Stats: sahnedeki nesne türlerinin canlı sayımı ve türe göre seçim.
+// Scene Stats: a live count of the object types in the scene and selection by type.
 script SceneStats : ConquerorScript
 {
     public int total = 0;

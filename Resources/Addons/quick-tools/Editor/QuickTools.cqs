@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Quick Tools: seçili nesneler üzerinde hızlı seviye tasarımı işlemleri.
-// Menü ve düğmeler geri alınabilir tek adım olarak çalışır (Ctrl+Z).
+// Quick Tools: quick level-design operations on the selected objects. The menu and the buttons work
+// as a single undoable step (Ctrl+Z).
 script QuickTools : ConquerorScript
 {
     public int scatterCount = 8;

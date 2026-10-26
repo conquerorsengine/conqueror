@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Health olan nesneye eklenir: OnDamaged / OnHealed olaylarında başının üstünde sayı gösterir.
+// Added to an object with Health: shows a number above its head on OnDamaged / OnHealed events.
 script DamageNumbers : ConquerorScript
 {
     public float heightOffset = 2.2;
     public float criticalThreshold = 50.0;
     public float fontSize = 0.6;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int spawned = 0;
 
     func OnDamaged(amount)

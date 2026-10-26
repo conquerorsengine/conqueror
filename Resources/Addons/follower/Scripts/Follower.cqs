@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Takipçi: hedefin (targetName ya da targetTag) arkasında/yanında followDistance mesafede durur.
-// Uzaktaysa koşar, teleportDistance'tan uzaksa hedefin yanına ışınlanır, beklerken hafifçe dolaşır.
+// Follower: stays followDistance behind / beside the target (targetName or targetTag). Runs when
+// far, teleports next to the target when farther than teleportDistance, wanders a little while
+// waiting.
 script Follower : ConquerorScript
 {
     public string targetName = "";
@@ -15,7 +16,7 @@ script Follower : ConquerorScript
     public bool idleWander = true;
     public float gravity = 20.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float distance = 0.0;
     public bool moving = false;
     public int teleports = 0;
@@ -54,7 +55,7 @@ script Follower : ConquerorScript
             if (useNav) { NavWarp(t.x - back.x * followDistance, t.y, t.z - back.z * followDistance); }
             return;
         }
-        // Hedefin arka-yan noktası
+        // The target's rear-side point
         var f = EntityGetForward(target);
         var r = EntityGetRight(target);
         var gx = t.x - f.x * followDistance + r.x * sideOffset;

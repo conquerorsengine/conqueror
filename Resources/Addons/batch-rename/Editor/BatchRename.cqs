@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Toplu yeniden adlandırma. mode: 0 numaralı (baseName + ayraç + sıra), 1 bul / değiştir, 2 önek / sonek, 3 büyük-küçük harf
+// Batch rename. mode: 0 numbered (baseName + separator + index), 1 find / replace, 2 prefix / suffix, 3 case
 script BatchRename : ConquerorScript
 {
     public int mode = 0;
@@ -8,12 +8,12 @@ script BatchRename : ConquerorScript
     public string separator = "_";
     public int startIndex = 1;
     public int digits = 2;
-    public int order = 0;          // 0 seçim sırası, 1 X'e göre, 2 Z'ye göre, 3 ada göre
+    public int order = 0;          // 0 selection order, 1 by X, 2 by Z, 3 by name
     public string findText = "";
     public string replaceText = "";
     public string prefix = "";
     public string suffix = "";
-    public int caseMode = 0;       // 0 Başlık, 1 BÜYÜK, 2 küçük
+    public int caseMode = 0;       // 0 Title, 1 UPPER, 2 lower
 
     // Bilgi
     public int renamed = 0;
@@ -32,7 +32,7 @@ script BatchRename : ConquerorScript
         var list = [];
         for (var e in sel) { list.Add(e); }
         if (order == 0 || list.Count < 2) { return list; }
-        // Basit eklemeli sıralama (küçük listeler)
+        // Simple insertion sort (small lists)
         for (var i = 1; i < list.Count; i++)
         {
             var j = i;

@@ -1,12 +1,13 @@
 using nativebridge;
 
-// Işık ruh hali: Start'ta (ya da ApplyPreset ile) güneşi, ortam ışığını, gökyüzünü ve sisi ayarlar.
+// Lighting mood: sets the sun, the ambient light, the sky and the fog at Start (or with
+// ApplyPreset).
 script LightingPreset : ConquerorScript
 {
     public string preset = "Day";
     public bool applyOnStart = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string applied = "";
     public float sunIntensity = 0.0;
 
@@ -41,7 +42,7 @@ func LightPresetValues(name)
     return null;
 }
 
-// Hazır ayarı uygula: güneş yoksa oluşturur
+// Apply the preset: creates a sun if there is none
 func LightPresetApply(p)
 {
     var sun = null;

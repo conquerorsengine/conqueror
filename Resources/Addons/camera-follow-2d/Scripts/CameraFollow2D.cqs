@@ -1,6 +1,6 @@
 using nativebridge;
 
-// 2D takip kamerası: ölü bölge, ileri bakış, sınırlar. Ortografik kameraya ekleyin.
+// 2D follow camera: dead zone, look-ahead, bounds. Add it to an orthographic camera.
 script CameraFollow2D : ConquerorScript
 {
     public string targetName = "Platformer Player";
@@ -17,7 +17,7 @@ script CameraFollow2D : ConquerorScript
     public float maxY = 30.0;
     public float pixelsPerUnit = 0.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float focusX = 0.0;
     public float focusY = 0.0;
 
@@ -40,7 +40,7 @@ script CameraFollow2D : ConquerorScript
             lastTargetX = t.x;
             started = true;
         }
-        // Ölü bölge: hedef bölgenin dışına çıkınca odak kayar
+        // Dead zone: the focus moves when the target leaves the zone
         var hx = deadZoneWidth * 0.5;
         var hy = deadZoneHeight * 0.5;
         var ty = t.y + offsetY;
@@ -48,7 +48,7 @@ script CameraFollow2D : ConquerorScript
         if (t.x < focusX - hx) { focusX = t.x + hx; }
         if (ty > focusY + hy) { focusY = ty - hy; }
         if (ty < focusY - hy) { focusY = ty + hy; }
-        // Hareket yönüne ileri bakış
+        // Look ahead in the direction of movement
         var moveX = (t.x - lastTargetX) / dt;
         lastTargetX = t.x;
         var wantAhead = MathAbs(moveX) > 0.5 ? MathSign(moveX) * lookAhead : ahead;
@@ -67,7 +67,7 @@ script CameraFollow2D : ConquerorScript
             gx = MathClamp(gx, minX + halfW, MathMax(minX + halfW, maxX - halfW));
             gy = MathClamp(gy, minY + halfH, MathMax(minY + halfH, maxY - halfH));
         }
-        // Kritik sönümlü yay (SmoothDamp)
+        // Critically damped spring (SmoothDamp)
         var nx = SmoothDamp(p.x, gx, velX, dt);
         velX = nx.v;
         var ny = SmoothDamp(p.y, gy, velY, dt);

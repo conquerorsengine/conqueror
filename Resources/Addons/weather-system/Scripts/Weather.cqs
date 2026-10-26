@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Hava durumu: SetWeather("Clear" | "Cloudy" | "Rain" | "Storm" | "Snow" | "Fog").
-// Çocuklar: "Rain" ve "Snow" parçacık sistemleri (kameranın üstünde dolaşır). Güneş: sahnedeki ilk Directional Light.
+// Weather: SetWeather("Clear" | "Cloudy" | "Rain" | "Storm" | "Snow" | "Fog"). Children: the "Rain" and "Snow"
+// particle systems (they follow above the camera). Sun: the first Directional Light in the scene.
 script Weather : ConquerorScript
 {
     public string startWeather = "Clear";
@@ -15,7 +15,7 @@ script Weather : ConquerorScript
     public float lightningMinInterval = 3.0;
     public float lightningMaxInterval = 9.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string current = "Clear";
     public float rain = 0.0;
     public float snow = 0.0;

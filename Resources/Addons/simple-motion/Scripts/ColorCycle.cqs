@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Renk döngüsü: HSV tonunu sürekli çevirir (doygunluk / parlaklık sabit). emission açıksa ışıma rengi de değişir.
+// Colour cycle: keeps turning the HSV hue (saturation / value fixed). With emission on, the emission colour
+// changes too.
 script ColorCycle : ConquerorScript
 {
     public float speed = 0.2;
@@ -9,7 +10,7 @@ script ColorCycle : ConquerorScript
     public float hueOffset = 0.0;
     public bool emission = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float hue = 0.0;
 
     private float t = 0.0;

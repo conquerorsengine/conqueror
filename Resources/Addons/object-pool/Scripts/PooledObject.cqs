@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Havuzdan çıkan nesne: lifetime dolunca (ya da Release ile) havuza döner.
-// Etkin değilken Update çalışmaz; süre her OnSpawned'da baştan sayılır.
+// An object taken from the pool: goes back to the pool when its lifetime is up (or with Release).
+// Update does not run while inactive; the time restarts at every OnSpawned.
 script PooledObject : ConquerorScript
 {
     public float lifetime = 3.0;
     public int pool = -1;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float age = 0.0;
     public int timesSpawned = 0;
 

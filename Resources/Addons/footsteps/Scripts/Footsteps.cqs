@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Ayak sesleri: yerde yürürken her stepDistance metrede bir ses. Zemin türü: zeminin etiketi ya da adı
-// "Grass" / "Metal" / "Wood" içeriyorsa o set, değilse taş. Character Controller ya da aşağı ışınla zemin denetimi.
+// Footsteps: a sound every stepDistance metres while walking on the ground. Surface type: if the ground's tag or
+// name contains "Grass" / "Metal" / "Wood", that set, otherwise stone. Ground check with the Character Controller
+// or a downward ray.
 script Footsteps : ConquerorScript
 {
     public float stepDistance = 1.7;
@@ -11,7 +12,7 @@ script Footsteps : ConquerorScript
     public string soundFolder = "Packages/footsteps/Sounds/";
     public float groundCheck = 0.25;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int steps = 0;
     public int landings = 0;
     public string surface = "stone";

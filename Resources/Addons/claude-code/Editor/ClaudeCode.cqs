@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Claude Code eklentisi: AI panelinin model seçicisine "Claude Code" grubunu ekler (ayrı panel açmaz)
+// Claude Code add-on: adds a "Claude Code" group to the AI panel's model selector (opens no panel of
+// its own)
 script ClaudeCode : ConquerorScript
 {
     func OnLoad()

@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Görev veren: oyuncu dokununca (ya da requireKey ile E'ye basınca) görevi başlatır.
-// startOnChainOf doluysa o görev tamamlandığında kendiliğinden başlar.
+// Quest giver: starts the quest when the player touches it (or presses E with requireKey). With
+// startOnChainOf set, it starts by itself when that quest is completed.
 script QuestGiver : ConquerorScript
 {
     public string questId = "explore";
@@ -12,7 +12,7 @@ script QuestGiver : ConquerorScript
     public string logName = "Quest Log";
     public string startOnChainOf = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool given = false;
 
     private bool inRange = false;

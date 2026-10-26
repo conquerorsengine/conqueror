@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Dizi aracı: seçili nesnenin kopyaları. mode 0 doğrusal, 1 ızgara, 2 dairesel
+// Array tool: copies of the selected object. mode 0 linear, 1 grid, 2 circular
 script ArrayTool : ConquerorScript
 {
     public int mode = 0;
@@ -93,7 +93,7 @@ script ArrayTool : ConquerorScript
         created = 0;
         var g = Group(src);
         var p = EntityGetWorldPosition(src);
-        // Merkez: kaynağın konumu; kopyalar onun çevresinde çemberde
+        // Centre: the source's position; the copies on a circle around it
         for (var i = 0; i < count; i++)
         {
             var a = i * 6.2831853 / count;

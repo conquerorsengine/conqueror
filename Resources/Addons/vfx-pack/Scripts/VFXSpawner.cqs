@@ -1,12 +1,12 @@
 using nativebridge;
 
-// Efekt üretici: Spawn("Explosion", x, y, z) — vfx-pack prefablarını adla örnekler.
-// Başka betiklerden: SendMessage(FindEntity("VFX Spawner"), "Spawn", "Sparks", x, y, z)
+// Effect spawner: Spawn("Explosion", x, y, z) — instantiates the vfx-pack prefabs by name. From
+// other scripts: SendMessage(FindEntity("VFX Spawner"), "Spawn", "Sparks", x, y, z)
 script VFXSpawner : ConquerorScript
 {
     public string folder = "Packages/vfx-pack/Prefabs/";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int spawned = 0;
 
     func Spawn(name, x, y, z)

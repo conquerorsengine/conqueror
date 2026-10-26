@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Davranış ağacının yaprak yöntemleri (örnek bekçi): oyuncu yakınsa kovala, değilse rastgele dolaş.
+// The behaviour tree's leaf methods (sample guard): chase the player when close, otherwise wander
+// at random.
 script GuardBrain : ConquerorScript
 {
     public string targetTag = "Player";
@@ -8,7 +9,7 @@ script GuardBrain : ConquerorScript
     public float speed = 3.0;
     public float wanderRadius = 5.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int chases = 0;
     public int wanders = 0;
 

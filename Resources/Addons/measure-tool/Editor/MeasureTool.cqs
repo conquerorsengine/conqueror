@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Ölçüm: 1 seçim -> sınır boyutu, 2 seçim -> mesafe ve eksen farkları, 3+ -> sıralı yol uzunluğu (ve 3'te açı).
+// Measure: 1 selected -> bounds size, 2 selected -> distance and axis differences, 3+ -> ordered path length
+// (and the angle at 3).
 script MeasureTool : ConquerorScript
 {
     public bool drawLines = true;

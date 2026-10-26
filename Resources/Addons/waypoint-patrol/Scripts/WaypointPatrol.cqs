@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Yol noktası devriyesi: "routeName" nesnesinin çocukları (dünya konumları) sırayla gezilir.
-// mode: 0 döngü, 1 git-gel, 2 rastgele. Character Controller varsa onunla yürür (yerçekimiyle).
+// Waypoint patrol: the children of the "routeName" object (world positions) are visited in order.
+// mode: 0 loop, 1 ping-pong, 2 random. With a Character Controller it walks with it (with gravity).
 script WaypointPatrol : ConquerorScript
 {
     public string routeName = "Waypoints";
@@ -14,7 +14,7 @@ script WaypointPatrol : ConquerorScript
     public bool keepHeight = true;
     public bool drawRoute = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int currentIndex = 0;
     public int visited = 0;
     public bool waiting = false;

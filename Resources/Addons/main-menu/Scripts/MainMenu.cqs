@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Ana menü: "Play Button", "Settings Button", "Quit Button" ve ayarlar sayfası ("Settings Panel":
-// "Volume Slider", "Bloom Toggle", "Shadows Toggle", "Back Button"). Ayarlar PlayerPrefs'e kaydedilir.
+// Main menu: "Play Button", "Settings Button", "Quit Button" and a settings page ("Settings Panel":
+// "Volume Slider", "Bloom Toggle", "Shadows Toggle", "Back Button"). The settings are saved to
+// PlayerPrefs.
 script MainMenu : ConquerorScript
 {
     public string playScene = "";
@@ -10,7 +11,7 @@ script MainMenu : ConquerorScript
     public string settingsPanel = "Settings Panel";
     public float fadeTime = 0.4;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string screen = "Main";
     public bool loadRequested = false;
     public bool lastLoadResult = false;

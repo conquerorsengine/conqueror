@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Can sistemi. Başka betikler: SendMessage(hedef, "Damage", 25) / SendMessage(hedef, "Heal", 10).
-// Olaylar aynı varlığın betiklerine gider: OnDamaged(miktar), OnHealed(miktar), OnDeath(), OnRevived().
+// Health system. Other scripts: SendMessage(target, "Damage", 25) / SendMessage(target, "Heal", 10).
+// Events go to the scripts of the same entity: OnDamaged(amount), OnHealed(amount), OnDeath(),
+// OnRevived().
 script Health : ConquerorScript
 {
     public float maxHealth = 100.0;
@@ -15,7 +16,7 @@ script Health : ConquerorScript
     public float respawnDelay = 2.0;
     public bool startFull = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool dead = false;
     public int hits = 0;
     public float lastDamage = 0.0;
@@ -36,7 +37,7 @@ script Health : ConquerorScript
     func Fraction() { return maxHealth > 0 ? MathClamp01(health / maxHealth) : 0.0; }
     func IsDead() { return dead; }
 
-    // Hasar: attacker isteğe bağlı (ad)
+    // Damage: attacker optional (name)
     func Damage(amount, attacker = null)
     {
         if (dead || amount <= 0 || invulnerable > 0) { return false; }

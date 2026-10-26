@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Yüzen yazı: Text Renderer'lı nesne yükselir, büyüyüp küçülür, sönümlenir ve kameraya döner; ömrü dolunca silinir.
+// Floating text: an object with a Text Renderer rises, grows and shrinks, fades and faces the camera; deleted when
+// its lifetime is up.
 script FloatingText : ConquerorScript
 {
     public float lifetime = 1.2;
@@ -8,7 +9,7 @@ script FloatingText : ConquerorScript
     public float popScale = 1.4;
     public float drift = 0.4;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float age = 0.0;
 
     private var baseScale = null;
@@ -46,7 +47,7 @@ script FloatingText : ConquerorScript
     }
 }
 
-// Yazıyı oluştur (yardımcı): dünya konumunda renkli metin
+// Create the text (helper): coloured text at a world position
 func SpawnFloatingText(text, x, y, z, r, g, b, size)
 {
     var e = CreateEntity("Floating Text");

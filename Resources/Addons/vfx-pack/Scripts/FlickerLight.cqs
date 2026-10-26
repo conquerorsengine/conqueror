@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Işık titremesi (ateş, meşale): Point / Spot Light şiddeti gürültüyle oynar. fadeOut > 0 ise söner (patlama flaşı).
+// Light flicker (fire, torch): the Point / Spot Light intensity varies with noise. With fadeOut > 0 it fades out
+// (explosion flash).
 script FlickerLight : ConquerorScript
 {
     public float baseIntensity = 2.0;
@@ -9,7 +10,7 @@ script FlickerLight : ConquerorScript
     public float fadeOut = 0.0;
     public int seed = 1;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float intensity = 0.0;
 
     private float t = 0.0;

@@ -1,14 +1,14 @@
 using nativebridge;
 
-// Son işlem hazır ayarları. Bileşen olarak: preset adını Start'ta uygular (blendTime ile yumuşak geçiş).
-// Kod: SendMessage(varlık, "ApplyPreset", "Noir", 1.5)
+// Post-processing presets. As a component: applies the preset name at Start (smooth blend with
+// blendTime). Code: SendMessage(entity, "ApplyPreset", "Noir", 1.5)
 script PostFXPreset : ConquerorScript
 {
     public string preset = "Cinematic";
     public float blendTime = 0.0;
     public bool applyOnStart = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string applied = "";
     public float saturation = 1.0;
     public float contrast = 1.0;
@@ -80,7 +80,7 @@ func PostKeys()
             "Sharpen", "SharpenAmount", "Lift", "Gamma", "Gain"];
 }
 
-// Hazır ayar değerleri (editör paneli de kullanır)
+// Preset values (the editor panel uses them too)
 func PostPresetValues(name)
 {
     var p = Map();

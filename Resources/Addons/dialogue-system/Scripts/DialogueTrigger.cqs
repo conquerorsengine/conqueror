@@ -1,6 +1,7 @@
 using nativebridge;
 
-// NPC'ye eklenir: oyuncu tetikleyici alana girince (requireKey açıksa E'ye basınca) konuşmayı başlatır.
+// Added to an NPC: starts the conversation when the player enters the trigger area (with requireKey on,
+// when E is pressed).
 script DialogueTrigger : ConquerorScript
 {
     public string runnerName = "Dialogue Box";
@@ -10,7 +11,7 @@ script DialogueTrigger : ConquerorScript
     public bool once = false;
     public string requiredTag = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool inRange = false;
     public int conversations = 0;
 

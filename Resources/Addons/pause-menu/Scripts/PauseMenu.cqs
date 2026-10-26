@@ -1,14 +1,14 @@
 using nativebridge;
 
-// Duraklatma: Esc / P / gamepad Start. "Pause Panel" görünür olur, zaman ölçeği 0, imleç serbest.
-// Düğmeler: "Resume Button", "Restart Button", "Menu Button" (menuScene sahnesini yükler).
+// Pause: Esc / P / gamepad Start. "Pause Panel" becomes visible, time scale 0, cursor free.
+// Buttons: "Resume Button", "Restart Button", "Menu Button" (loads the menuScene scene).
 script PauseMenu : ConquerorScript
 {
     public string panelName = "Pause Panel";
     public string menuScene = "";
     public bool releaseCursor = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool paused = false;
     public int pauses = 0;
 

@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Bildirimler: Show(mesaj, süre, tür) — tür: "info", "success", "warning", "error".
-// Canvas altında sağ üst köşede yığılır; en fazla maxVisible kadar, eskiler önce kaybolur.
+// Notifications: Show(message, duration, type) - type: "info", "success", "warning", "error". They
+// stack in the top right corner under the Canvas; at most maxVisible, the oldest disappear first.
 script ToastManager : ConquerorScript
 {
     public float defaultDuration = 2.5;
@@ -11,7 +11,7 @@ script ToastManager : ConquerorScript
     public float spacing = 10.0;
     public float margin = 70.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int visibleCount = 0;
     public int shownTotal = 0;
 
@@ -59,7 +59,7 @@ script ToastManager : ConquerorScript
         ListRemoveAt(toasts, i);
     }
 
-    // Yığını yeniden diz (en yeni en üstte)
+    // Re-layout the stack (newest on top)
     func Layout(snap)
     {
         var y = -margin;
