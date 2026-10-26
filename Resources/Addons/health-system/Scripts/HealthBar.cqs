@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Dünya uzayında can çubuğu: "Bar Fill" çocuğunu Health oranına göre ölçekler, kameraya döner,
-// renk yeşilden kırmızıya geçer. Health betiği bu varlıkta ya da üst nesnesindedir.
+// World-space health bar: scales the "Bar Fill" child by the Health ratio, faces the camera, the
+// colour goes from green to red. The Health script is on this entity or its parent.
 script HealthBar : ConquerorScript
 {
     public float width = 1.2;
@@ -9,7 +9,7 @@ script HealthBar : ConquerorScript
     public bool hideWhenFull = false;
     public float smooth = 10.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float shown = 1.0;
 
     private var owner = null;
@@ -47,7 +47,7 @@ script HealthBar : ConquerorScript
                 var c = EntityGetWorldPosition(cam);
                 var p = EntityGetWorldPosition(GetEntityId());
                 var yaw = MathRadToDeg(MathAtan2(c.x - p.x, c.z - p.z));
-                // Üst nesnenin dönüşünü telafi et (yalnızca Y ekseni)
+                // Compensate the parent's rotation (Y axis only)
                 var parentYaw = 0.0;
                 var parent = EntityGetParent(GetEntityId());
                 if (parent != null && parent >= 0) { parentYaw = EntityGetRotation(parent).y; }

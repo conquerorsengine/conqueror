@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Kontrol noktası: dokunan oyuncunun Respawner'ına (yoksa genel değişkene) yeni doğma noktası yazılır.
-// Etkinleşince "Flag" çocuğunun rengi değişir; order daha küçük olan noktaya geri dönülmez (isteğe bağlı).
+// Checkpoint: a new spawn point is written to the touching player's Respawner (or to a global variable).
+// When activated the "Flag" child changes colour; going back to a point with a smaller order is not
+// allowed (optional).
 script Checkpoint : ConquerorScript
 {
     public string requiredTag = "";
@@ -12,7 +13,7 @@ script Checkpoint : ConquerorScript
     public float activeG = 1.0;
     public float activeB = 0.35;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool activated = false;
 
     func OnTriggerEnter(other, name)

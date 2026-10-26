@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Editör: sahnenin son işlem ayarlarına hazır görünüm uygular (geri alınabilir).
+// Editor: applies a ready-made look to the scene's post-processing settings (undoable).
 script PostFXEditor : ConquerorScript
 {
     public int selected = 1;

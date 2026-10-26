@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Bir hedefin (varlık ya da nokta) çevresinde dönen kamera.
-// Sağ fare (useLeftMouse ile sol) sürükle: döndür, orta fare: kaydır, tekerlek: yakınlaş.
+// A camera orbiting a target (entity or point). Right mouse (left with useLeftMouse) drag: rotate,
+// middle mouse: pan, wheel: zoom.
 script OrbitCamera : ConquerorScript
 {
     public string targetName = "";
@@ -24,7 +24,7 @@ script OrbitCamera : ConquerorScript
     public float autoRotateSpeed = 12.0;
     public float idleDelay = 3.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float currentDistance = 10.0;
 
     private float yawVel = 0.0;
@@ -41,7 +41,7 @@ script OrbitCamera : ConquerorScript
         Apply();
     }
 
-    // Kamerayı bir varlığa odakla (mesafe isteğe bağlı)
+    // Focus the camera on an entity (distance optional)
     func Focus(name, dist)
     {
         var e = FindEntity(name);
@@ -72,7 +72,7 @@ script OrbitCamera : ConquerorScript
         }
         if (IsMouseButtonPressed(2) && (md.x != 0 || md.y != 0))
         {
-            // Ekran düzleminde kaydır
+            // Pan in the screen plane
             var r = MathDegToRad(yaw);
             var s = panSensitivity * currentDistance;
             targetX -= MathCos(r) * md.x * s;

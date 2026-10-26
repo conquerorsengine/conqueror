@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Seçim kümeleri: ad -> [UUID] eşlemesi projede ProjectSettings/SelectionSets.json dosyasında saklanır.
+// Selection sets: the name -> [UUID] map is stored in the project in
+// ProjectSettings/SelectionSets.json.
 script SelectionSets : ConquerorScript
 {
     public string newSetName = "Set 1";
@@ -41,7 +42,7 @@ script SelectionSets : ConquerorScript
         setCount = MapCount(sets);
     }
 
-    // Seçimi adla kaydet (aynı ad varsa üzerine yazar)
+    // Save the selection under a name (overwrites an existing name)
     func SaveSet(name)
     {
         if (!loaded) { Load(); }

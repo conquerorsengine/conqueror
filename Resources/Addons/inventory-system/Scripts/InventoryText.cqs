@@ -1,6 +1,6 @@
 using nativebridge;
 
-// UI Text'e bir envanterin içeriğini yazar (bu varlıkta ya da "textName" adlı öğede).
+// Writes an inventory's content to a UI Text (on this entity or on the element named "textName").
 script InventoryText : ConquerorScript
 {
     public string ownerName = "Player";
@@ -8,7 +8,7 @@ script InventoryText : ConquerorScript
     public string title = "Inventory";
     public string emptyText = "(empty)";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string shown = "";
 
     func Update(dt)

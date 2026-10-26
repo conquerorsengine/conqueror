@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Seçimi prefab örnekleriyle değiştir. prefabPath boşsa: ilk seçili nesne kaynak, diğerleri onun kopyasıyla değişir.
+// Replace the selection with prefab instances. With an empty prefabPath: the first selected object is the source,
+// the others are replaced with copies of it.
 script ReplaceWithPrefab : ConquerorScript
 {
     public string prefabPath = "";

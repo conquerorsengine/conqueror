@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Gün/gece önizlemesi: sahnedeki güneşi (DayNightCycle ya da seçili Directional Light) saate göre ayarlar.
+// Day / night preview: sets the scene's sun (DayNightCycle or the selected Directional Light) by the hour.
 script DayNightEditor : ConquerorScript
 {
     public float hour = 8.0;

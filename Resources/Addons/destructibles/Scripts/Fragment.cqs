@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Parça: lifetime dolunca son 0.5 saniyede küçülerek silinir.
+// Fragment: when the lifetime is up it shrinks during the last 0.5 seconds and is deleted.
 script Fragment : ConquerorScript
 {
     public float lifetime = 4.0;
@@ -14,7 +14,8 @@ script Fragment : ConquerorScript
 
     func Update(dt)
     {
-        // Fizik gövdesi birkaç kare içinde kurulur: hız tutana kadar (en fazla ~10 kare) yeniden uygula
+        // The physics body is set up within a few frames: apply again until the velocity holds (at most
+        // ~10 frames)
         if (!launched && (launchX != 0 || launchY != 0 || launchZ != 0))
         {
             SetLinearVelocity(launchX, launchY, launchZ);

@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Taret: "Turret Head" (yatay dönüş) ve onun çocuğu "Turret Barrel" (dikey eğim). Namlu ucu "Muzzle".
-// targetTag etiketli en yakın görünür hedefe döner, nişan hatası aimTolerance altındaysa ateş eder.
+// Turret: "Turret Head" (horizontal turn) and its child "Turret Barrel" (vertical pitch). The muzzle
+// end is "Muzzle". Turns toward the nearest visible target tagged targetTag and fires when the aim
+// error is below aimTolerance.
 script Turret : ConquerorScript
 {
     public string targetTag = "Enemy";
@@ -17,7 +18,7 @@ script Turret : ConquerorScript
     public float bulletSpeed = 120.0;
     public float idleSweep = 40.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public string targetName = "";
     public int shots = 0;
     public float aimError = 180.0;

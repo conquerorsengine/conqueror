@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Hex Board Kit editör aracı: seçili (ya da ilk) karo haritasında ada tahtası üret.
+// Hex Board Kit editor tool: build an island board on the selected (or the first) tilemap.
 script HexBoardKit : ConquerorScript
 {
     public int radius = 7;
@@ -82,7 +82,7 @@ func HexIsland(map, radius, seed, waterLevel, hillLevel, frequency)
         {
             var d = GridDistance(map, 0, 0, x, y);
             if (d > radius) { continue; }
-            // Ada: merkezde yüksek koni + katmanlı gürültü (kıyılar ve tepeler düzensiz)
+            // Island: a high cone in the centre + layered noise (irregular shores and hills)
             var n = NoiseFBM2D(x * frequency, y * frequency, 4, 2.0, 0.5, seed);
             var falloff = d / (radius + 0.5);
             var h = 0.80 - falloff * falloff * 0.75 + n * 0.275;

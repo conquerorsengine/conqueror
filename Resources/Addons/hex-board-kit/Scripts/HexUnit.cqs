@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Altıgen birim: tıklanan hücreye yürünebilir karolar üzerinden A* ile zıplayarak gider.
-// board: Tilemap varlığının adı. Kod ile: MoveTo(x, y).
+// Hex unit: goes to the clicked cell hopping over walkable tiles with A*. board: the Tilemap
+// entity's name. From code: MoveTo(x, y).
 script HexUnit : ConquerorScript
 {
     public string board = "Tilemap";
@@ -69,7 +69,7 @@ script HexUnit : ConquerorScript
         var k = MathMin(t, 1.0);
         var arc = MathSin(k * 3.14159265) * hop;
         SetPosition(MathLerp(from.x, to.x, k), MathLerp(from.y, to.y, k) + arc, MathLerp(from.z, to.z, k));
-        // Motor ileri yönü -Z: hareket yönüne dön
+        // The engine's forward is -Z: face the direction of movement
         var yaw = MathDegrees(MathAtan2(from.x - to.x, from.z - to.z));
         SetRotation(0, yaw, 0);
         if (t >= 1.0)

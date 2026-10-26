@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Kaydedilecek nesneyi işaretler. saveId boşsa varlığın adı kullanılır.
-// fields: aynı varlıktaki betiklerin kaydedilecek alanları (virgülle: "health,ammo").
+// Marks an object to be saved. An empty saveId uses the entity's name. fields: the fields of the
+// scripts on the same entity to save (comma separated: "health,ammo").
 script Saveable : ConquerorScript
 {
     public string saveId = "";

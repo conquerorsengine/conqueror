@@ -1,13 +1,14 @@
 using nativebridge;
 
-// Öldürme bölgesi: içine giren nesne Respawner'ı varsa ona "Respawn" der; yoksa son kontrol noktasına
-// (GlobalSet ile saklanan) ışınlanır. Health varsa önce Kill çağrılabilir (killHealth).
+// Kill zone: an object that enters it is told to "Respawn" if it has a Respawner; otherwise it is
+// teleported to the last checkpoint (stored with GlobalSet). With Health, Kill can be called first
+// (killHealth).
 script KillZone : ConquerorScript
 {
     public string requiredTag = "";
     public bool killHealth = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int kills = 0;
 
     func OnTriggerEnter(other, name)

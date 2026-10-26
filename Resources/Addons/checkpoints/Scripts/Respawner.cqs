@@ -1,14 +1,14 @@
 using nativebridge;
 
-// Oyuncuya eklenir: doğma noktasını tutar, Respawn() ile (gecikmeli) oraya döner, minY altına düşerse kendiliğinden döner.
-// Diğer betiklere OnRespawn() iletilir (hız / durum sıfırlama için).
+// Added to the player: keeps the spawn point, returns there (after a delay) with Respawn(), returns by itself when it
+// falls below minY. OnRespawn() is sent to the other scripts (to reset velocity / state).
 script Respawner : ConquerorScript
 {
     public float respawnDelay = 0.0;
     public bool useFallHeight = true;
     public float minY = -30.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int respawns = 0;
     public float spawnX = 0.0;
     public float spawnY = 0.0;

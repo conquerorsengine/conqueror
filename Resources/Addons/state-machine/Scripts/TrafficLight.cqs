@@ -1,13 +1,14 @@
 using nativebridge;
 
-// Durum makinesi örneği: yeşil -> sarı -> kırmızı -> yeşil. Lambalar "Green Lamp" / "Yellow Lamp" / "Red Lamp" çocukları.
+// State machine sample: green -> yellow -> red -> green. The lamps are the "Green Lamp" / "Yellow Lamp" / "Red Lamp"
+// children.
 script TrafficLight : ConquerorScript
 {
     public float greenTime = 4.0;
     public float yellowTime = 1.0;
     public float redTime = 3.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int cycles = 0;
 
     func Lamp(name, on, r, g, b)

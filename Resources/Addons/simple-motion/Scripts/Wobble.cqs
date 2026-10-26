@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Sallanma: başlangıç dönüşü etrafında gürültülü küçük açılar (asılı tabelalar, jöle, rüzgârdaki nesneler).
+// Wobble: small noisy angles around the start rotation (hanging signs, jelly, objects in the wind).
 script Wobble : ConquerorScript
 {
     public float angle = 8.0;
     public float speed = 1.5;
     public int seed = 1;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float current = 0.0;
 
     private var baseRot = null;

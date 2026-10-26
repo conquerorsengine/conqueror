@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Kod ile dünyada yazı: SendMessage(FindEntity("Floating Text Spawner"), "Spawn", "Level Up!", x, y, z)
+// Text in the world from code: SendMessage(FindEntity("Floating Text Spawner"), "Spawn", "Level Up!",
+// x, y, z)
 script FloatingTextSpawner : ConquerorScript
 {
     public float r = 1.0;
@@ -8,7 +9,7 @@ script FloatingTextSpawner : ConquerorScript
     public float b = 0.3;
     public float fontSize = 0.7;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int spawned = 0;
 
     func Spawn(text, x, y, z)

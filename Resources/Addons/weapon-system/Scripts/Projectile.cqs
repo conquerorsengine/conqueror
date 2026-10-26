@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Mermi: her karede gideceği yolu küre taramasıyla yoklar (ince duvarlardan geçmez), çarpınca hasar verir.
-// Havuzdan geliyorsa (PooledObject) silinmek yerine havuza döner.
+// Bullet: probes its path for the frame with a sphere sweep (does not pass through thin walls), deals
+// damage on hit. If it came from a pool (PooledObject) it returns to the pool instead of being deleted.
 script Projectile : ConquerorScript
 {
     public float speed = 40.0;
@@ -15,7 +15,7 @@ script Projectile : ConquerorScript
     public float impactForce = 3.0;
     public int ownerId = -1;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool hit = false;
     public string hitName = "";
     public float traveled = 0.0;
@@ -36,7 +36,7 @@ script Projectile : ConquerorScript
         vz = dz / l * spd;
         age = 0.0;
         hit = false;
-        // Yöne bak
+        // Face the direction
         SetRotation(MathRadToDeg(MathAsin(MathClamp(vy / MathMax(spd, 0.0001), -1.0, 1.0))), MathRadToDeg(MathAtan2(-vx, -vz)), 0);
     }
 

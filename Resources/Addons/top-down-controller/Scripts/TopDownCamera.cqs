@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Hedefi sabit açıyla yukarıdan izleyen kamera (yumuşak takip, isteğe bağlı fareye doğru kayma).
+// Camera that follows the target from above at a fixed angle (smooth follow, optional drift toward
+// the mouse).
 script TopDownCamera : ConquerorScript
 {
     public string targetName = "Top Down Player";

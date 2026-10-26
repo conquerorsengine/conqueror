@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Güvenlik kamerası: "Camera Head" çocuğu sağa sola tarar; aynı varlıktaki VisionSensor bir hedef görünce
-// hedefe kilitlenir ve "Alarm Light" (Point Light) kırmızıya döner. alarmRaised ilk görüşte true olur.
+// Security camera: the "Camera Head" child sweeps left and right; when the VisionSensor on the same
+// entity sees a target it locks onto it and the "Alarm Light" (Point Light) turns red. alarmRaised
+// becomes true at the first sighting.
 script SecurityCamera : ConquerorScript
 {
     public float sweepAngle = 50.0;
@@ -9,7 +10,7 @@ script SecurityCamera : ConquerorScript
     public float trackSpeed = 120.0;
     public bool broadcastAlarm = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool alarmRaised = false;
     public bool tracking = false;
     public float headYaw = 0.0;

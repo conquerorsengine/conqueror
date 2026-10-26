@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Menteşeli kapı: "Hinge" çocuğu Y ekseninde openAngle kadar döner (yumuşak). Kilitliyse keyItem envanterde olmalı.
+// Hinged door: the "Hinge" child turns by openAngle on the Y axis (smoothly). When locked, keyItem must be in the
+// inventory.
 script Door : ConquerorScript
 {
     public float openAngle = 100.0;
@@ -12,7 +13,7 @@ script Door : ConquerorScript
     public float autoCloseDelay = 3.0;
     public string sound = "Packages/interaction-system/Sounds/door.wav";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool open = false;
     public float angle = 0.0;
     public int toggles = 0;

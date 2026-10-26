@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Etkileşimli nesne işareti: prompt metni ve menzil. Etkileşimde aynı varlığa (ve isteğe bağlı üst nesneye)
-// OnInteract(etkileşen) iletilir; Door / Lever betikleri bunu dinler.
+// Interactable object marker: prompt text and range. On interaction OnInteract(interactor) is sent to the
+// same entity (and optionally its parent); the Door / Lever scripts listen to it.
 script Interactable : ConquerorScript
 {
     public string prompt = "Interact";
@@ -9,7 +9,7 @@ script Interactable : ConquerorScript
     public bool enabled = true;
     public bool forwardToParent = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int uses = 0;
 
     func Prompt() { return enabled ? prompt : ""; }

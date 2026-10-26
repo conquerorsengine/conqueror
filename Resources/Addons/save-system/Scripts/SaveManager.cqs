@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Kayıt yöneticisi: Save(slot) / Load(slot). Saveable betiği olan nesneler ve globalKeys (virgülle)
-// genel değerleri JSON olarak kalıcı veri klasörüne yazılır (StateSaveGame). F5 / F9 hızlı kayıt / yükleme.
+// Save manager: Save(slot) / Load(slot). Objects with the Saveable script and the globalKeys (comma
+// separated) global values are written as JSON to the persistent data folder (StateSaveGame). F5 / F9 quick
+// save / load.
 script SaveManager : ConquerorScript
 {
     public string defaultSlot = "slot1";
@@ -9,7 +10,7 @@ script SaveManager : ConquerorScript
     public bool quickKeys = true;
     public float autosaveInterval = 0.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public int saves = 0;
     public int loads = 0;
     public int lastObjectCount = 0;

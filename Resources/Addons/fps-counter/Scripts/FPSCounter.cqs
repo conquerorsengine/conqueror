@@ -1,6 +1,6 @@
 using nativebridge;
 
-// FPS sayacı: interval saniyelik ortalama FPS / ms ve en kötü kare. F3 ile aç / kapat.
+// FPS counter: average FPS / ms over interval seconds and the worst frame. Toggle with F3.
 script FPSCounter : ConquerorScript
 {
     public float interval = 0.5;
@@ -8,7 +8,7 @@ script FPSCounter : ConquerorScript
     public string textName = "FPS Text";
     public bool showWorst = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float fps = 0.0;
     public float frameMs = 0.0;
     public float worstMs = 0.0;

@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Görev hedefi. mode: 0 yere ulaş (tetikleyici), 1 topla (dokununca kaybolur), 2 yen (bu nesnenin Health'i ölünce)
-// Görev etkin değilse hedef sayılmaz (onlyWhenActive).
+// Quest objective. mode: 0 reach a place (trigger), 1 collect (disappears on touch), 2 defeat (when this object's
+// Health dies). Not counted while the quest is inactive (onlyWhenActive).
 script QuestObjective : ConquerorScript
 {
     public string questId = "explore";
@@ -10,7 +10,7 @@ script QuestObjective : ConquerorScript
     public bool onlyWhenActive = true;
     public string logName = "Quest Log";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool done = false;
 
     func Report()
@@ -30,6 +30,6 @@ script QuestObjective : ConquerorScript
         if (Report() && mode == 1) { EntityDestroy(GetEntityId()); }
     }
 
-    // Health betiğinden gelir
+    // Comes from the Health script
     func OnDeath() { if (mode == 2) { Report(); } }
 }

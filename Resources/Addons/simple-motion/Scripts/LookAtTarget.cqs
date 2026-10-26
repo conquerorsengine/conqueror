@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Hedefe bak (yalnızca yatay ya da tam), yumuşak dönüş. targetName boşsa ana kamera.
+// Look at the target (horizontal only or full), smooth turning. Empty targetName: the main camera.
 script LookAtTarget : ConquerorScript
 {
     public string targetName = "";
     public bool yawOnly = true;
     public float turnSpeed = 360.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public float yaw = 0.0;
     public float pitch = 0.0;
 

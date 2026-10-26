@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Şalter: etkileşimde açılır / kapanır, "Handle" çocuğu eğilir ve targetName nesnesine onMessage / offMessage gider
-// (ör. hareketli platforma Activate / Stop). Hedef boşsa yalnızca durum değişir (OnLeverChanged).
+// Lever: toggles on / off when interacted with, the "Handle" child tilts and onMessage / offMessage goes to the
+// targetName object (e.g. Activate / Stop to a moving platform). With no target only the state changes
+// (OnLeverChanged).
 script Lever : ConquerorScript
 {
     public string targetName = "";
@@ -11,7 +12,7 @@ script Lever : ConquerorScript
     public float handleAngle = 35.0;
     public string sound = "Packages/interaction-system/Sounds/click.wav";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int switches = 0;
 
     func Start() { Apply(); UpdatePrompt(); }

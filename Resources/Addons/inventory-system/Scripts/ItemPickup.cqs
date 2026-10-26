@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Toplanabilir eşya: Inventory betiği olan bir nesne tetikleyiciye girince eşyayı ona ekler.
-// Sığmayan kısım yerde kalır. Görsel: kendi ekseninde döner ve hafifçe süzülür.
+// Collectable item: when an object with the Inventory script enters the trigger, the item is added
+// to it. What does not fit stays on the ground. Visual: spins on its own axis and floats gently.
 script ItemPickup : ConquerorScript
 {
     public string itemId = "Crystal";
@@ -11,7 +11,7 @@ script ItemPickup : ConquerorScript
     public float bobSpeed = 2.0;
     public string pickupSound = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool collected = false;
 
     private float baseY = 0.0;

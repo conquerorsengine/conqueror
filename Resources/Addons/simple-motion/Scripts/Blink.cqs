@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Yanıp sönme: onTime görünür, offTime gizli (ışıklarda şiddet 0'lanır).
+// Blinking: visible for onTime, hidden for offTime (lights get intensity 0).
 script Blink : ConquerorScript
 {
     public float onTime = 0.5;
     public float offTime = 0.5;
     public float startDelay = 0.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime information
     public bool visible = true;
     public int toggles = 0;
 
