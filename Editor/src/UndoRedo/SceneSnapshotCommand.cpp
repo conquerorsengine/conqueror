@@ -71,8 +71,8 @@ namespace Conqueror::Editor
     {
         if (!m_Scene)
             return;
-        // Oluşturulan nesnelerin altına alınmış ESKİ nesneler (ör. "Create Empty Parent") silinmez: üst nesnenin
-        // yerine geri taşınır
+        // OLD objects moved under the created objects (e.g. "Create Empty Parent") are not deleted: they are
+        // moved back to their parent's place
         std::unordered_set<uint64_t> created(m_Created.begin(), m_Created.end());
         for (uint64_t id : m_Roots)
         {

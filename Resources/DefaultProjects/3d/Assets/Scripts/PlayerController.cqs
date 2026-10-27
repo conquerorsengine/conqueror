@@ -1,7 +1,7 @@
 using nativebridge;
 
-// 3D oyuncu kontrolcüsü: WASD ile yürü, Space ile zıpla.
-// Public alanlar Inspector'da düzenlenebilir (sahneyle kaydedilir).
+// 3D player controller: walk with WASD, jump with Space. The public fields can be edited in the
+// Inspector (saved with the scene).
 script PlayerController : ConquerorScript
 {
     [Tooltip("Walking speed (units per second)")]
@@ -26,7 +26,7 @@ script PlayerController : ConquerorScript
         if (IsKeyPressed(Key.A)) moveX -= 1.0;
         if (IsKeyPressed(Key.D)) moveX += 1.0;
 
-        // Çaprazda hızlanmayı önle
+        // Prevent faster diagonal movement
         var len = MathSqrt(moveX * moveX + moveZ * moveZ);
         if (len > 1.0) { moveX /= len; moveZ /= len; }
 

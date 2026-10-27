@@ -4,6 +4,7 @@
 
 namespace Conqueror::Editor::DataAssetInspector
 {
-    // Data Asset (.cqdata): sınıf / betik, alan değerleri (betik bileşeniyle aynı düzenleyici), betikten kullanım
+    // Data Asset (.cqdata): class / script, field values (the same editor as the script component), use from
+    // scripts
     void Draw(const std::string& path);
 }

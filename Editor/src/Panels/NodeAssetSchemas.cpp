@@ -290,7 +290,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Unity VFX Graph: bağlamlar (Spawn -> Initialize Particle -> Update Particle -> Output Particle); bloklar bağlam özellikleri
+        // Unity VFX Graph: contexts (Spawn -> Initialize Particle -> Update Particle -> Output Particle); blocks are context features
         void RegisterVFXGraph()
         {
             NodeAssetSchema s;
@@ -377,7 +377,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Unreal MetaSounds: sesi örnek örnek üreten grafik
+        // Unreal MetaSounds: a graph that generates sound sample by sample
         void RegisterMetaSound()
         {
             NodeAssetSchema s;

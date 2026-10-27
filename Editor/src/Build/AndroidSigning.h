@@ -3,8 +3,8 @@
 #include <filesystem>
 #include <string>
 
-// Android yayın anahtarı (47, Unity'nin Keystore Manager'ı): JDK keytool ile RSA 2048 anahtar deposu oluşturur. Parola diske ve
-// komut satırına yazılmaz (keytool -storepass:env); derleme sırasında CQ_ANDROID_KEYSTORE_PASS ile verilir
+// Android release key (47, Unity's Keystore Manager): creates an RSA 2048 keystore with the JDK keytool. The password is never
+// written to disk or to the command line (keytool -storepass:env); it is passed with CQ_ANDROID_KEYSTORE_PASS during the build
 namespace Conqueror::Editor::AndroidSigning
 {
     bool CreateKeystore(const std::filesystem::path& file, const std::string& alias, const std::string& password, const std::string& owner,

@@ -133,7 +133,7 @@ namespace Conqueror::Editor
                 case LogSeverity::Info: ++m_InfoCount; break;
                 default: break;
             }
-            // Ardışık aynı mesajlar tek satırda sayılır
+            // Consecutive identical messages are counted on one line
             if (!m_Entries.empty() && m_Entries.back().Text == e.Text && m_Entries.back().Severity == e.Severity)
             {
                 m_Entries.back().Count++;
@@ -200,7 +200,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // ---- Araç çubuğu
+        // ---- Toolbar
         if (ImGui::Button("Clear"))
             Clear();
         ImGui::SameLine();
@@ -229,7 +229,7 @@ namespace Conqueror::Editor
             ImGui::EndPopup();
         }
 
-        // Sağ taraf: arama + seviye sayaçları
+        // Right side: search + level counters
         float countersW = 64.0f * 3.0f + 4.0f + 8.0f;
         ImGui::SameLine();
         float searchW = std::max(80.0f, ImGui::GetContentRegionAvail().x - countersW);
@@ -257,7 +257,7 @@ namespace Conqueror::Editor
 
         ImGui::Separator();
 
-        // ---- Görünür satırlar (Collapse: aynı metinleri birleştir)
+        // ---- Visible rows (Collapse: merge identical texts)
         std::vector<int> visible;
         visible.reserve(m_Entries.size());
         std::vector<int> collapsedCount;
@@ -289,7 +289,7 @@ namespace Conqueror::Editor
                     visible.push_back(i);
         }
 
-        // ---- Liste + detay bölmesi
+        // ---- List + detail pane
         float detailH = (m_Selected >= 0 && m_Selected < (int)m_Entries.size()) ? m_DetailHeight : 0.0f;
         ImGui::BeginChild("##logscroll", ImVec2(0, -detailH), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 1.0f));
@@ -304,7 +304,7 @@ namespace Conqueror::Editor
                 ImGui::PushID(index);
                 ImVec4 color = SeverityColor(e.Severity);
 
-                // Satır arka planı (zebra + seçim)
+                // Row background (zebra + selection)
                 ImVec2 p = ImGui::GetCursorScreenPos();
                 float lineH = ImGui::GetTextLineHeightWithSpacing();
                 float width = ImGui::GetContentRegionAvail().x;
@@ -352,7 +352,7 @@ namespace Conqueror::Editor
 
         if (detailH > 0.0f)
         {
-            // Sürüklenebilir ayırıcı
+            // Draggable splitter
             ImGui::InvisibleButton("##splitter", ImVec2(-FLT_MIN, 4.0f));
             if (ImGui::IsItemActive())
                 m_DetailHeight = std::clamp(m_DetailHeight - ImGui::GetIO().MouseDelta.y, 40.0f, 600.0f);

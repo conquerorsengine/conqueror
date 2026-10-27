@@ -10,8 +10,8 @@ namespace Conqueror
 
 namespace Conqueror::Editor::AssetPreview
 {
-    // Model ve mesh dosyaları için gerçek küçük resim (Content Browser ve nesne seçici)
+    // Real thumbnails for model and mesh files (Content Browser and the object picker)
     bool CanPreview(const std::filesystem::path& path);
-    // Hazır değilse nullptr (kare başına tek model hazırlanır, sonraki karelerde döner)
+    // nullptr when not ready (one model is prepared per frame, returned in later frames)
     std::shared_ptr<Texture2D> Get(const std::filesystem::path& path);
 }

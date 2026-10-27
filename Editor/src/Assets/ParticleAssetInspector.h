@@ -4,7 +4,7 @@
 
 namespace Conqueror::Editor::ParticleAssetInspector
 {
-    // Particle System varlığı (.cqparticle): Particle System bileşeniyle aynı ayarlar
+    // Particle System asset (.cqparticle): the same settings as the Particle System component
     bool IsParticleAsset(const std::string& path);
     void Draw(const std::string& path);
 }

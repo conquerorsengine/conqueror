@@ -99,7 +99,8 @@ namespace Conqueror::Editor
         if (source)
         {
             Entity restored = CloneTree(*m_Scene, source, parent);
-            // 394: Hierarchy'deki ve kayıt dosyasındaki eski yerleri (eskiden sona ekleniyordu)
+            // 394: the old places in the Hierarchy and in the saved file (it used to be appended at
+            // the end)
             for (const auto& [index, uuid] : m_OrderIndices)
                 if (Entity e = m_Scene->FindEntityByUUID(uuid))
                     m_Scene->SetEntityOrderIndex((entt::entity)e, index);
@@ -110,8 +111,8 @@ namespace Conqueror::Editor
         m_Destroyed = false;
     }
 
-    // Komutlar nesneyi UUID ile bulur: silme/oluşturma geri alınınca nesne yeniden yaratılsa da (yeni entt tanıtıcısı)
-    // sonraki geri al / ileri al adımları doğru nesneye uygulanır
+    // Commands find the object by UUID: even when undoing a delete / create recreates the object (a new entt handle),
+    // the following undo / redo steps apply to the right object
     static uint64_t IdOf(Entity e) { return e ? (uint64_t)e.GetComponent<IDComponent>().ID : 0; }
     static Entity Find(Scene* scene, uint64_t id) { return scene && id ? scene->FindEntityByUUID(id) : Entity{}; }
 

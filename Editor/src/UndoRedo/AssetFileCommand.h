@@ -6,8 +6,8 @@
 
 namespace Conqueror::Editor
 {
-    // Varlık dosyası düzenlemesi (Unity'de Inspector'dan değiştirilen varlıklar Ctrl+Z ile geri alınır): dosyanın önceki ve
-    // sonraki metni saklanır; geri al / yinele dosyayı o metinle yazar (açık Inspector değişen dosyayı yeniden okur).
+    // Asset file edit (in Unity, assets changed from the Inspector are undone with Ctrl+Z): the file's previous and next
+    // text are kept; undo / redo write the file with that text (an open Inspector re-reads the changed file).
     class AssetFileCommand : public EditorCommand
     {
     public:

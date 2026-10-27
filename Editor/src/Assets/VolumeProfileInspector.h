@@ -6,8 +6,9 @@
 
 namespace Conqueror::Editor::VolumeProfileInspector
 {
-    // Volume Profile varlığı (.cqvolume) Inspector'ı
+    // Inspector of the Volume Profile asset (.cqvolume)
     void DrawAsset(const std::string& path);
-    // Post Process Volume bileşeninin altı: Profile New / Clone ve profil ayarlarının yerinde düzenlenmesi (Unity Volume)
+    // Below the Post Process Volume component: Profile New / Clone and editing the profile's settings in place (Unity
+    // Volume)
     void DrawVolumeExtra(Entity entity);
 }

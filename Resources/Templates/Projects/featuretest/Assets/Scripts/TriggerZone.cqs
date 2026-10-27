@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Tetikleyici hacim (Box Collider, Is Trigger): içeri giren / çıkan gövdeleri sayar (OnTriggerEnter / Exit);
-// içi doluyken hacim yeşil parlar, sayaç yazısı güncellenir.
+// Trigger volume (Box Collider, Is Trigger): counts the bodies entering / leaving (OnTriggerEnter / Exit);
+// while occupied the volume glows green and the counter text updates.
 script TriggerZone : ConquerorScript
 {
     public string labelName = "Trigger Counter";

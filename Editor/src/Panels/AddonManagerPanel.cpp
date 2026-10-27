@@ -58,7 +58,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Üst çubuk: Kurulu / Katalog, arama, yenile
+        // Top bar: Installed / Catalog, search, refresh
         ImGui::BeginGroup();
         bool installedActive = !m_ShowCatalog;
         if (UI::ToggleButton(ICON_FA_BOX_OPEN "  Installed", installedActive, ImVec2(120, 0)))
@@ -170,7 +170,7 @@ namespace Conqueror::Editor
         const AddonManifest* catalogEntry = AddonManager::FindInCatalog(m->Id);
         const AddonManifest* installedEntry = AddonManager::FindInstalled(m->Id);
 
-        // Başlık
+        // Title
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.9f);
         ImGui::TextColored(UI::Colors::Accent, "%s", UI::IconFromName(m->Icon));
         ImGui::PopFont();
@@ -212,7 +212,7 @@ namespace Conqueror::Editor
             {
                 if (UI::AccentButton(ICON_FA_DOWNLOAD "  Install", ImVec2(160, 0)))
                 {
-                    // Kurulum listeleri yeniden tarar: 'm' geçersizleşir, bu karede çizimi bitir
+                    // The install rescans the lists: 'm' becomes invalid, finish drawing this frame
                     std::string id = m->Id, error;
                     if (AddonManager::Install(id, &error))
                         AddonHost::Get().ReloadAll();
@@ -290,7 +290,7 @@ namespace Conqueror::Editor
             UI::InfoBox(m_LastError.c_str(), UI::InfoType::Error);
         ImGui::Spacing();
 
-        // Çalışma durumu (kurulu + etkin)
+        // Running state (installed + enabled)
         if (!m_ShowCatalog)
         {
             if (auto* inst = AddonHost::Get().FindInstance(m->Id))

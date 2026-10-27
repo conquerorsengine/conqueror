@@ -11,7 +11,7 @@ namespace Conqueror::Editor
     {
         m_Before = SceneSerializer::ReplaceAssetPath(m_Before, oldRel, newRel);
         m_After = SceneSerializer::ReplaceAssetPath(m_After, oldRel, newRel);
-        // Düzenlenen dosyanın kendisi (ya da klasörü) taşındı
+        // The edited file itself (or its folder) was moved
         const std::filesystem::path projectDir = Project::GetActiveProjectDirectory();
         if (projectDir.empty())
             return;
@@ -39,7 +39,8 @@ namespace Conqueror::Editor
 
     void AssetFileCommand::Execute()
     {
-        // İlk Execute: dosya zaten bu metinde (düzenleme yazıldıktan sonra kaydedilir); yine de yazmak zararsız
+        // First Execute: the file already has this text (saved after the edit was written); writing it again is
+        // harmless
         if (ReadFile(m_Path) != m_After)
             std::ofstream(m_Path, std::ios::binary) << m_After;
     }

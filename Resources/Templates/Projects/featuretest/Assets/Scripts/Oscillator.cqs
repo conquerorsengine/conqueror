@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Başlangıç konumu etrafında bir eksen boyunca sinüs hareketi (kinematik engel, asansör ...)
+// Sine motion along an axis around the start position (kinematic obstacle, lift ...)
 script Oscillator : ConquerorScript
 {
     public float axisX = 0.0;

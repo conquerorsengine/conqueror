@@ -6,8 +6,8 @@
 
 namespace Conqueror::Editor::SignalReceiverInspector
 {
-    // Signal Receiver bileşeni: tepkiler (Signal varlığı -> hedef nesne metodu)
+    // Signal Receiver component: reactions (Signal asset -> target object method)
     void Draw(Entity entity);
-    // Signal varlığı (.cqsignal)
+    // Signal asset (.cqsignal)
     void DrawAsset(const std::string& path);
 }

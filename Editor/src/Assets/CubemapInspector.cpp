@@ -23,7 +23,7 @@ namespace Conqueror::Editor::CubemapInspector
     {
         const std::vector<std::string> kImageExts = { ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", ".exr", ".psd" };
 
-        // Küçük resimli yüz yuvası: tıkla -> seçici, Content Browser'dan bırak
+        // Face slot with a thumbnail: click -> picker, drop from the Content Browser
         bool FaceSlot(const char* id, const char* label, std::string& value, float size)
         {
             bool changed = false;
@@ -130,7 +130,7 @@ namespace Conqueror::Editor::CubemapInspector
 
         if (s_Data.Source == CubemapAssetData::SourceKind::Faces)
         {
-            // Çapraz düzen: üstte +Y, ortada -X +Z +X -Z, altta -Y
+            // Cross layout: +Y on top, -X +Z +X -Z in the middle, -Y at the bottom
             const float size = std::max(40.0f, (ImGui::GetContentRegionAvail().x - 3 * ImGui::GetStyle().ItemSpacing.x) / 4.0f - 2 * ImGui::GetStyle().FramePadding.x);
             const float cell = size + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
             const float x0 = ImGui::GetCursorPosX();

@@ -19,7 +19,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Sahnedeki NetworkManager ayarları (pencere varsayılanları)
+        // The scene's NetworkManager settings (window defaults)
         const NetworkManagerComponent* FindManager(Scene* scene)
         {
             if (!scene)
@@ -37,7 +37,7 @@ namespace Conqueror::Editor
             return;
         if (!playing)
             return;
-        // Play'in ilk karesi betikleri oluşturur; oturumu bir sonraki karede başlat
+        // Play's first frame creates the scripts; start the session in the next frame
         if (m_PendingFrames > 0)
         {
             --m_PendingFrames;
@@ -97,7 +97,7 @@ namespace Conqueror::Editor
                     m_Message.clear();
                     if (!playing)
                     {
-                        // Unity Netcode gibi oturum Play modunda çalışır: önce Play'e bas
+                        // As in Unity Netcode the session runs in Play mode: press Play first
                         m_PendingStart = mode;
                         m_PendingFrames = 2;
                         if (m_RequestPlay)

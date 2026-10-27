@@ -27,7 +27,7 @@ namespace Conqueror::Editor::SpriteAtlasInspector
             std::string Message;
             bool Error = false;
         };
-        static State* st = new State();   // GL dokusu bağlamdan sonra yok edilmesin
+        static State* st = new State();   // so that the GL texture is not destroyed after the context
         if (st->Path != path)
         {
             *st = State{};
@@ -100,7 +100,7 @@ namespace Conqueror::Editor::SpriteAtlasInspector
 
         if (changed)
         {
-            // Ayarları kaydet (paket sonucu korunur); yeniden paketleme Pack Preview / Play / Build ile
+            // Save the settings (the pack result is kept); repacking with Pack Preview / Play / Build
             SpriteAtlasAsset onDisk;
             SpriteAtlases::Load(path, onDisk);
             a.Packed = onDisk.Packed;
@@ -129,7 +129,7 @@ namespace Conqueror::Editor::SpriteAtlasInspector
         if (!st->Message.empty())
             UI::InfoBox(st->Message.c_str(), st->Error ? UI::InfoType::Error : UI::InfoType::Success);
 
-        // Önizleme
+        // Preview
         const std::string png = SpriteAtlases::PackedTexturePath(path);
         std::error_code ec;
         if (fs::exists(png, ec))
@@ -146,7 +146,7 @@ namespace Conqueror::Editor::SpriteAtlasInspector
                 const float w = std::min(ImGui::GetContentRegionAvail().x, 360.0f);
                 const float h = w * (float)st->Preview->GetHeight() / (float)st->Preview->GetWidth();
                 const ImVec2 p0 = ImGui::GetCursorScreenPos();
-                // Saydam alan için dama tahtası
+                // Checkerboard for the transparent area
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const float c = 8.0f;
                 for (float y = 0; y < h; y += c)

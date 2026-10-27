@@ -4,7 +4,8 @@
 
 namespace Conqueror::Editor
 {
-    // Tree bileşeninin alt kısmı (ComponentRegistry ExtraInspector): Unity Tree Creator gibi grup hiyerarşisi (gövde,
-    // dallar, yapraklar), grup ekleme / çoğaltma / silme ve seçili grubun Distribution / Geometry / Shape ayarları
+    // The lower part of the Tree component (ComponentRegistry ExtraInspector): a group hierarchy like Unity's Tree
+    // Creator (trunk, branches, leaves), adding / duplicating / deleting groups and the selected group's Distribution
+    // / Geometry / Shape settings
     void DrawTreeInspector(Entity entity);
 }

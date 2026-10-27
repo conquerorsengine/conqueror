@@ -1,5 +1,5 @@
-// Third Person Shooter (CryEngine TPS / Unreal Lyra benzeri): omuz kamerası, sağ tık nişan, sol tık ateş,
-// yapay zekâ nişancılar, siperli arena.
+// Third Person Shooter (like CryEngine TPS / Unreal Lyra): over-the-shoulder camera, right click to aim,
+// left click to fire, AI shooters, an arena with cover.
 // @EditorCamera 52 35 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 OutdoorLighting(-40, 150);
 ShooterFX();
@@ -13,7 +13,7 @@ var player = Mannequin("Player", 0, 0, 27, 180, "Mannequin_Male", true);
 AddScript(player, "Assets/Mannequin/Scripts/MannequinCharacter.cqs");
 SetFields(player, {canAim: true, aimArmLength: 1.6});
 AddScript(player, "Assets/Weapons/Scripts/Health.cqs");
-SetFields(player, {maxHealth: 100.0, health: 100.0, team: "", respawnDelay: 3.0, regenDelay: 4.0, regenRate: 15.0, spawnProtection: 3.0});   // herkes herkese karşı
+SetFields(player, {maxHealth: 100.0, health: 100.0, team: "", respawnDelay: 3.0, regenDelay: 4.0, regenRate: 15.0, spawnProtection: 3.0});   // free for all
 AddScript(player, "Assets/Weapons/Scripts/ThirdPersonShooter.cqs");
 var pw = WeaponEntity("Pistol", "Pistol", EntityGetChildren(player)[0]);
 EntityAddComponent(pw, "BoneAttachment");

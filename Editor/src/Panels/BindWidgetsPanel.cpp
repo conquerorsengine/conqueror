@@ -21,7 +21,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Türün öğede bulunması gereken bileşeni (Panel: yalnız Rect Transform)
+        // The component the element must have for the type (Panel: Rect Transform only)
         bool HasType(Entity e, const std::string& type)
         {
             if (type == "Button") return e.HasComponent<UIButtonComponent>();
@@ -34,7 +34,7 @@ namespace Conqueror::Editor
             if (type == "Dropdown" || type == "ComboBox") return e.HasComponent<UIDropdownComponent>();
             if (type == "ScrollView" || type == "ScrollBox") return e.HasComponent<UIScrollRectComponent>();
             if (type == "RawImage") return e.HasComponent<UIRawImageComponent>();
-            return e.HasComponent<RectTransformComponent>();   // Panel / Widget / bilinmeyen: herhangi bir UI öğesi
+            return e.HasComponent<RectTransformComponent>();   // Panel / Widget / unknown: any UI element
         }
 
         std::string TypeOf(Entity e)
@@ -58,7 +58,7 @@ namespace Conqueror::Editor
             if (type == "ScrollView" || type == "ScrollBox") return "Scroll View";
             if (type == "RawImage") return "Raw Image";
             if (type == "Button" || type == "Text" || type == "Image" || type == "Toggle" || type == "Slider" || type == "Scrollbar" || type == "Dropdown")
-                return nullptr;   // aynı ad
+                return nullptr;   // same name
             return "Panel";
         }
 
@@ -77,7 +77,7 @@ namespace Conqueror::Editor
             return out;
         std::vector<Entity> all;
         Walk(canvas, all);
-        // Betikler: canvas ve altındaki öğelere bağlı betik dosyaları
+        // Scripts: script files attached to the canvas and the elements under it
         std::set<std::string> scripts;
         for (Entity e : all)
             if (e.HasComponent<ConquerorScriptComponent>())

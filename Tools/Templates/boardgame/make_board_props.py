@@ -93,7 +93,7 @@ def write_glb(path, gj, data):
     print(f"{os.path.basename(path)}: {len(data) / 1024:.0f} KB")
 
 
-# ---------------------------------------------------------------------------------------------- şekiller
+# ---------------------------------------------------------------------------------------------- shapes
 
 def ring(r, y, sides, phase=0.0, jitter=0.0, rng=None):
     pts = []
@@ -299,7 +299,7 @@ def knight(src, path):
         mats.append(m)
         prims.append({"attributes": {k: copy_acc(v) for k, v in p["attributes"].items()},
                       "indices": copy_acc(p["indices"]), "material": len(mats) - 1})
-    # Taş ölçeği: satranç taşı ~5 cm -> 1 m karo için x8 (kökte), tabanı y = 0
+    # Piece scale: a chess piece ~5 cm -> x8 for a 1 m tile (at the root), base at y = 0
     pos_acc = out["accessors"][prims[0]["attributes"]["POSITION"]]
     lift = -pos_acc["min"][1]
     gj = {"asset": {"version": "2.0", "generator": "Conqueror make_board_props.py", "copyright": "Poly Haven, CC0"},

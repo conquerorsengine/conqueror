@@ -5,13 +5,13 @@
 
 namespace Conqueror::Editor
 {
-    // Window > Test Runner: TestScript betiklerini listeler, Edit Mode / Play Mode çalıştırır, sonuçları gösterir.
+    // Window > Test Runner: lists the TestScript scripts, runs Edit Mode / Play Mode, shows the results.
     class TestRunnerPanel
     {
     public:
         void OnImGuiRender();
         bool& GetIsOpen() { return m_IsOpen; }
-        // Play Mode testleri için Play'e geçirir (EditorLayer)
+        // Switches to Play for the Play Mode tests (EditorLayer)
         std::function<void()> OnEnterPlay;
         std::function<void(const std::string&)> OnOpenScript;
 

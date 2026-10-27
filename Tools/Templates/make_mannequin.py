@@ -22,7 +22,7 @@ import sys
 
 import numpy as np
 
-# (kaynak: 1 = UAL1, 2 = UAL2, kaynak adı, yeni ad)
+# (source: 1 = UAL1, 2 = UAL2, source name, new name)
 CLIPS = [
     (1, "Idle_Loop", "idle"), (1, "Walk_Loop", "walk"), (1, "Jog_Fwd_Loop", "jog"), (1, "Sprint_Loop", "sprint"),
     (1, "Jump_Start", "jump_start"), (1, "Jump_Loop", "jump_loop"), (1, "Jump_Land", "jump_land"),
@@ -153,7 +153,7 @@ def build(char_path, ual1, ual2, out_path, mannequin, arms_only=False):
             body = "skin" in n and n["name"] not in ("Eyebrows", "Eyes")
             if not mannequin or body:
                 keep_mesh_nodes.add(i)
-    # Ağlar
+    # Meshes
     meshes = []
     mesh_remap = {}
     for i, n in enumerate(nodes):
@@ -207,7 +207,8 @@ def build(char_path, ual1, ual2, out_path, mannequin, arms_only=False):
         m = json.loads(json.dumps(m))
         pbr = m.setdefault("pbrMetallicRoughness", {})
         if mannequin:
-            # Unreal şablon mankeni gibi: açık gri, hafif parlak; kas ayrıntısı normal haritasından gelir
+            # Like Unreal's template mannequin: light grey, slightly glossy; the muscle detail comes from
+            # the normal map
             pbr.pop("baseColorTexture", None)
             pbr["baseColorFactor"] = [0.45, 0.45, 0.46, 1.0]   # doğrusal (≈ sRGB 0.70)
             pbr["metallicFactor"] = 0.1
@@ -222,7 +223,7 @@ def build(char_path, ual1, ual2, out_path, mannequin, arms_only=False):
         m.pop("extensions", None)
         materials.append(m)
 
-    # Animasyonlar (ad eşleşmesiyle)
+    # Animations (by name match)
     name_to_node = {n["name"]: i for i, n in enumerate(nodes)}
     pelvis_h = nodes[name_to_node["pelvis"]]["translation"][2]
     animations = []

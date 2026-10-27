@@ -1,11 +1,12 @@
 using nativebridge;
 
-// Render Target istasyonu: güvenlik kamerası sağa sola tarar. İzleyici (birincil kamera) istasyondan uzaktayken iki
-// render target kamerası durdurulur (her biri sahneyi baştan çizer; uzaktan görünmeyen ekran için maliyet olmasın).
+// Render Target station: the security camera pans left and right. While the viewer (primary camera) is far from the
+// station, the two render target cameras are stopped (each redraws the scene; no cost for a screen that cannot be
+// seen from afar).
 script SecurityCamPan : ConquerorScript
 {
     public float amplitude = 18.0;      // derece
-    public float period = 9.0;          // tam tarama süresi (s)
+    public float period = 9.0;          // full pan duration (s)
     public float activeDistance = 45.0;
     public float centerX = 0.0;
     public float centerZ = 0.0;

@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Serbest sürüş HUD'u: hız, vites, devir çubuğu (Offroad). Yarış sahnesinde TimeTrial aynı alanları günceller.
+// Free-drive HUD: speed, gear, rev bar (Offroad). In the race scene TimeTrial updates the same fields.
 script VehicleHud : ConquerorScript
 {
     public string vehicleName = "Vehicle";
@@ -23,7 +23,7 @@ script VehicleHud : ConquerorScript
         var rpm = GetScriptField(vehicle, "rpm");
         UISetFill("RpmFill", MathClamp01(rpm / 7500.0));
         UISetColor("RpmFill", 1.0, rpm > redline ? 0.25 : 0.85, rpm > redline ? 0.2 : 0.3, 0.95);
-        // Açılışta kısa ipucu: 3.5 sn görünür, son 1 sn'de solar
+        // A short hint at start: visible for 3.5 s, fades in the last 1 s
         if (hintTimer > 0.0)
         {
             hintTimer -= dt;

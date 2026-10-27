@@ -17,7 +17,7 @@ namespace Conqueror::Editor
 {
     namespace
     {
-        // Bir darbe ya da doldurma: önceki / sonraki boya verisi
+        // One stroke or fill: the paint data before / after
         class VertexPaintCommand : public EditorCommand
         {
         public:
@@ -137,7 +137,7 @@ namespace Conqueror::Editor
             return m_Stroking || (ctx.Hovered && ctx.MouseDown);
         const glm::vec3 point = ctx.RayOrigin + ctx.RayDirection * distance;
 
-        // Fırça halkası: yüzeye teğet daire
+        // Brush ring: a circle tangent to the surface
         if (ctx.DrawList && ctx.WorldToScreen)
         {
             glm::vec3 t = glm::abs(normal.y) < 0.95f ? glm::normalize(glm::cross(normal, glm::vec3(0, 1, 0))) : glm::vec3(1, 0, 0);
@@ -168,7 +168,7 @@ namespace Conqueror::Editor
         if (m_Stroking && ctx.MouseDown)
         {
             const uint32_t mask = (PaintR ? 1u : 0u) | (PaintG ? 2u : 0u) | (PaintB ? 4u : 0u) | (PaintA ? 8u : 0u);
-            // Zamana bağlı akış: aynı yerde beklemek rengi giderek yoğunlaştırır
+            // Time-based flow: staying on the same spot keeps intensifying the colour
             const float flow = std::clamp(Strength * std::max(ctx.DeltaTime, 1.0f / 240.0f) * 8.0f, 0.0f, 1.0f);
             VertexPaint::PaintSphere(e, point, Radius, ctx.Shift ? glm::vec4(1.0f) : Color, flow, Falloff, mask);
         }

@@ -4,6 +4,7 @@
 
 namespace Conqueror::Editor::CustomRenderTextureInspector
 {
-    // Custom Render Texture (.cqcrt): boyut, shader, güncelleme modu, başlangıç, çift tampon; canlı önizleme
+    // Custom Render Texture (.cqcrt): size, shader, update mode, initialisation, double buffering; live
+    // preview
     void Draw(const std::string& path);
 }

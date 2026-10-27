@@ -1,6 +1,7 @@
 using nativebridge;
 
-// Balon: Constant Force kaldırır, Spring Joint (en çok ip boyu) tutar; hafif rüzgâr itişi ve ip çizgisi (Line Renderer).
+// Balloon: a Constant Force lifts it, a Spring Joint (at most the rope length) holds it; a light wind push and a rope
+// line (Line Renderer).
 script Balloon : ConquerorScript
 {
     public float anchorX = 0.0;
@@ -22,7 +23,8 @@ script Balloon : ConquerorScript
         ApplyForce(MathSin(t * 0.7 + phase) * gust, 0.0, MathSin(t * 0.43 + phase * 1.7) * gust * 0.6);
         if (line == null || line < 0) { return; }
         var p = GetPosition();
-        // İp balonun alt ucundan çapaya, hafif sarkık (orta nokta biraz aşağıda)
+        // Rope from the balloon's bottom to the anchor, slightly slack (the midpoint a little
+        // lower)
         var bx = p.x;
         var by = p.y - radius * 1.12;
         var bz = p.z;

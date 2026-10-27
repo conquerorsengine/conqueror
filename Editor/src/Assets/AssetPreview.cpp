@@ -79,7 +79,7 @@ namespace Conqueror::Editor::AssetPreview
 
         bool Render(const fs::path& path, const std::shared_ptr<RenderTargetTexture>& target)
         {
-            // Yerleşik ağ (.cqmesh): "Mesh: Cube" -> ilkel
+            // Built-in mesh (.cqmesh): "Mesh: Cube" -> primitive
             std::shared_ptr<Model> model;
             if (path.extension() == ".cqmesh")
             {
@@ -179,7 +179,7 @@ namespace Conqueror::Editor::AssetPreview
         auto& entry = Cache()[key];
         if (entry.Done && entry.Time == time)
             return entry.Texture;
-        // Kare başına tek model: büyük klasörler arayüzü kilitlemesin
+        // One model per frame: large folders do not lock up the interface
         static uint64_t s_Frame = 0;
         static uint64_t s_LastRendered = (uint64_t)-1;
         const uint64_t frame = (uint64_t)TimeManager::GetFrameCount();

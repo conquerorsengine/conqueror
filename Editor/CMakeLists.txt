@@ -34,7 +34,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
 
 cq_apply_sanitizers(${PROJECT_NAME})
 
-# Python betik modülü editörle birlikte derlensin
+# Build the Python script module together with the editor
 if(TARGET CQPython)
     add_dependencies(${PROJECT_NAME} CQPython)
 endif()

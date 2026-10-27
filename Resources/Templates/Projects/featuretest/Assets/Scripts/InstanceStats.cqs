@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Instancing + LOD istasyonu: Multi Mesh'in örnek / çizim çağrısı sayısını ve her LOD Group'un o anki seviyesini
-// yazılara döker (ekrandaki boyuta göre değişir: yaklaşınca LOD 0, uzaklaşınca LOD 2).
+// Instancing + LOD station: writes the Multi Mesh's instance / draw call counts and each LOD Group's current
+// level to the texts (it changes with the on-screen size: LOD 0 up close, LOD 2 farther away).
 script InstanceStats : ConquerorScript
 {
     public string multiMeshName = "Instanced Field";

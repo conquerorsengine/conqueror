@@ -164,7 +164,7 @@ namespace Conqueror::Editor::ModuleInstaller
             return false;
         }
         if (Installed(id))
-            return false;   // modül var ama bu platformun oyuncusu yok (ör. yalnız araçlar)
+            return false;   // the module exists but has no player for this platform (e.g. tools only)
         if (ImGui::Button((std::string(ICON_FA_DOWNLOAD "  Install ") + info->Name).c_str()))
         {
             std::string error;
@@ -195,7 +195,7 @@ namespace Conqueror::Editor::ModuleInstaller
                     return true;
                 State& s = S();
                 std::lock_guard<std::mutex> lock(s.Mutex);
-                s.Status = err;   // beklenen hata da durum satırında görünür
+                s.Status = err;   // an expected error shows in the status line too
                 return true;
             }
             if (a[1] == "busy")

@@ -95,7 +95,7 @@ namespace Conqueror::Editor::UI
         float startX = ImGui::GetCursorPosX();
         ImGui::AlignTextToFramePadding();
 
-        // Uzun etiketleri kısalt (… ile), tam metni ipucunda göster
+        // Shorten long labels (with …), show the full text in the tooltip
         const char* visibleEnd = ImGui::FindRenderedTextEnd(label);
         ImVec2 textSize = ImGui::CalcTextSize(label, visibleEnd);
         if (textSize.x > labelWidth - 8.0f)
@@ -386,7 +386,7 @@ namespace Conqueror::Editor::UI
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        // Saydamlık için dama + gradyan şeritleri
+        // Checker + gradient strips for transparency
         for (float x = 0; x < w; x += 8.0f)
             for (int r = 0; r < 3; ++r)
                 if (((int)(x / 8.0f) + r) & 1)
@@ -404,7 +404,7 @@ namespace Conqueror::Editor::UI
         }
         dl->AddRect(p, ImVec2(p.x + w, p.y + h), IM_COL32(0, 0, 0, 200));
 
-        // Anahtar işaretleri (altta üçgenler)
+        // Key marks (triangles at the bottom)
         ImGui::InvisibleButton("##grad", ImVec2(w, h + 12.0f));
         const bool hovered = ImGui::IsItemHovered();
         ImGuiStorage* st = ImGui::GetStateStorage();
@@ -443,7 +443,7 @@ namespace Conqueror::Editor::UI
             }
             else
             {
-                // Bırakınca sırala (sürüklenen anahtarın indisi değişebilir)
+                // Sort on release (the dragged key's index may change)
                 g.Sort();
                 dragging = -1;
             }

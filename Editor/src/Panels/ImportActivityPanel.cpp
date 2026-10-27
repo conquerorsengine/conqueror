@@ -69,7 +69,7 @@ namespace Conqueror::Editor
         if (m_SortBySlowest)
             std::stable_sort(rows.begin(), rows.end(), [](auto* a, auto* b) { return a->Milliseconds > b->Milliseconds; });
         else
-            std::reverse(rows.begin(), rows.end());   // en yeni üstte
+            std::reverse(rows.begin(), rows.end());   // newest on top
         ImGui::TextDisabled("%d import(s), %.1f ms in total", (int)rows.size(), total);
 
         if (ImGui::BeginTable("##ia", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY |
@@ -93,7 +93,8 @@ namespace Conqueror::Editor
                     ImGui::TableNextColumn();
                     ImGui::TextDisabled("%.1f s", r.Time);
                     ImGui::TableNextColumn();
-                    // Proje içindeki dosyalar proje göreli (Assets/...), motor kaynakları olduğu gibi
+                    // Files inside the project relative to it (Assets/...), engine resources as they
+                    // are
                     const std::string shown = SceneSerializer::ToAssetPath(r.Path);
                     ImGui::TextUnformatted(shown.c_str());
                     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

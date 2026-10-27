@@ -1,14 +1,14 @@
 using nativebridge;
 
-// Slider Joint + motor: piston başı ileri - geri sürülür (JointSetMotor), yaylı kapıyı (Hinge Joint + spring) iter.
-// Piston kolu (görsel) gövdeden başa uzanır, her karede yeniden boyutlanır.
+// Slider Joint + motor: the piston head is driven back and forth (JointSetMotor) and pushes the spring door (Hinge
+// Joint + spring). The piston rod (visual) reaches from the body to the head and is resized every frame.
 script PistonDemo : ConquerorScript
 {
     public float speed = 1.6;            // m/s
     public float force = 4000.0;         // N
-    public float stroke = 3.0;           // bir yönde geçen süre (s)
+    public float stroke = 3.0;           // time spent in one direction (s)
     public string rodName = "Piston Rod";
-    public float rodStartX = 89.2;       // kol gövdeden (dünya X) çıkar
+    public float rodStartX = 89.2;       // the rod comes out of the body (world X)
     [Header("State")]
     public int strokes = 0;
 

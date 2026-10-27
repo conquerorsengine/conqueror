@@ -70,7 +70,7 @@ namespace Conqueror::Editor::ScriptFieldUI
         using Kind = Scripting::ScriptValue::Kind;
         float mn = 0.0f, mx = 0.0f;
         const bool hasRange = ParseRange(f.Attributes, mn, mx);
-        // [Asset("...")]: dosya yuvası
+        // [Asset("...")]: file slot
         const std::string filter = AssetFilter(f.Attributes);
         if (!filter.empty() && (v.Type == Kind::String || v.Type == Kind::Null))
         {

@@ -6,13 +6,13 @@
 
 namespace Conqueror::Editor
 {
-    // Addon Yöneticisi (Unity Package Manager / Blender Add-ons): kurulu ve katalog addon'ları, ayrıntılar,
-    // etkinleştir / kur / kaldır / güncelle, yeni addon oluştur, betiği düzenle, klasörü aç.
+    // Addon Manager (Unity Package Manager / Blender Add-ons): installed and catalog addons, details,
+    // enable / install / remove / update, create a new addon, edit the script, open the folder.
     class AddonManagerPanel
     {
     public:
         void OnImGuiRender(bool* open);
-        // Kod düzenleyicide dosya aç (EditorLayer bağlar)
+        // Open a file in the code editor (bound by EditorLayer)
         std::function<void(const std::filesystem::path&)> OpenFile;
 
         void Select(const std::string& id, bool catalog) { m_SelectedId = id; m_ShowCatalog = catalog; }
