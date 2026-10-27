@@ -19,7 +19,7 @@ img = np.dstack([np.full((s, s), 0.55), np.full((s, s), 0.85), np.ones((s, s)), 
 Image.fromarray((img * 255).astype(np.uint8)).save(os.path.join(out, "cursor_ring.png"))
 print("cursor_ring.png")
 
-# Tıklama efekti parçacığı: yumuşak nokta
+# Click effect particle: soft dot
 dot = np.clip(1 - r, 0, 1) ** 2
 img = np.dstack([np.ones((s, s)), np.ones((s, s)), np.ones((s, s)), dot])
 Image.fromarray((img * 255).astype(np.uint8)).save(os.path.join(out, "soft_dot.png"))

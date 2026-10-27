@@ -24,7 +24,7 @@ def lathe(profile, segments, transform):
         a = 2 * math.pi * j / segments
         ca, sa = math.cos(a), math.sin(a)
         for i, (r, y) in enumerate(profile):
-            # profil normali (iki komşu farkından)
+            # profile normal (from the difference of the two neighbours)
             r0, y0 = profile[max(i - 1, 0)]
             r1, y1 = profile[min(i + 1, n - 1)]
             dr, dy = r1 - r0, y1 - y0
@@ -82,13 +82,14 @@ def controller(path, ring_color):
     light = g.material("Ring Light", color=(0.02, 0.02, 0.02), roughness=0.4)
     g.materials[light]["emissiveFactor"] = list(ring_color)
     g.materials[light]["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": 5.0}}
-    # Kabza: aşağı doğru, el gibi hafif öne yatık (yerel -Z ileri, +Y yukarı); tepesi kontrolcü merkezinde
+    # Grip: downward, tilted slightly forward like a hand (local -Z forward, +Y up); its top at the
+    # controller's centre
     grip = [(0.0, -0.13), (0.016, -0.128), (0.021, -0.12), (0.023, -0.08), (0.022, -0.03), (0.02, 0.0), (0.014, 0.012), (0.0, 0.016)]
     g.mesh("Grip", *lathe(grip, 24, xf(-22, (0, 0, 0.02))), body)
-    # İzleme halkası: tepede, öne açılı
+    # Tracking ring: on top, angled forward
     g.mesh("Ring", *torus(0.045, 0.0075, 48, 12, xf(58, (0, 0.02, -0.035))), body)
     g.mesh("Ring Light", *torus(0.045, 0.0032, 48, 8, xf(58, (0, 0.0215, -0.0355))), light)
-    # Başparmak çubuğu ve tetik
+    # Thumbstick and trigger
     stick = [(0.0, 0.0), (0.006, 0.0), (0.006, 0.012), (0.011, 0.014), (0.011, 0.019), (0.0, 0.02)]
     g.mesh("Thumbstick", *lathe(stick, 16, xf(-12, (0.0, 0.012, -0.004))), trim)
     trig = [(0.0, -0.02), (0.009, -0.018), (0.01, 0.0), (0.007, 0.012), (0.0, 0.014)]
@@ -100,7 +101,7 @@ os.makedirs(os.path.join(ROOT, "Models"), exist_ok=True)
 controller(os.path.join(ROOT, "Models", "Controller_Left.glb"), (0.25, 0.65, 1.0))
 controller(os.path.join(ROOT, "Models", "Controller_Right.glb"), (1.0, 0.55, 0.15))
 
-# Işınlanma hedefi: halka + yön oku (alfa kırpmalı, ışıksız)
+# Teleport target: ring + direction arrow (alpha-clipped, unlit)
 s = 256
 y, x = np.mgrid[0:s, 0:s].astype(np.float32) + 0.5
 r = np.hypot(x - s / 2, y - s / 2) / (s / 2)

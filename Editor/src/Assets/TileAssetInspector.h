@@ -4,7 +4,7 @@
 
 namespace Conqueror::Editor::TileAssetInspector
 {
-    // Tile / Rule Tile / Animated Tile (.cqtile) ve Tile Palette (.cqpalette) varlıklarının Inspector'ı
+    // Inspector of the Tile / Rule Tile / Animated Tile (.cqtile) and Tile Palette (.cqpalette) assets
     void DrawTile(const std::string& path);
     void DrawPalette(const std::string& path);
 }

@@ -4,7 +4,7 @@
 
 namespace Conqueror::Editor::InputActionsInspector
 {
-    // Input Actions varlığı (.cqinputactions) Inspector'da: Edit Asset, Project-wide Actions ataması, kontrol şemaları,
-    // haritalar ve eylemlerin özeti (tür, kontrol, bağlama sayısı, etkileşimler)
+    // The Input Actions asset (.cqinputactions) in the Inspector: Edit Asset, Project-wide Actions assignment, control
+    // schemes, a summary of the maps and actions (type, control, binding count, interactions)
     void Draw(const std::string& path);
 }

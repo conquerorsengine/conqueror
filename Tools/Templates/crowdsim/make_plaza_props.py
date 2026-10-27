@@ -88,7 +88,7 @@ for name, c1, c2 in [("awning_red", (0.66, 0.1, 0.1), (0.92, 0.9, 0.84)), ("awni
     awning(c1, c2).save(os.path.join(ROOT, "Textures", name + ".png"))
 
 
-# ---------------------------------------------------------------- ağaç geometrisi
+# ---------------------------------------------------------------- tree geometry
 def tube(p0, p1, r0, r1, sides, v0=0.0, vscale=1.0):
     p0, p1 = np.array(p0, float), np.array(p1, float)
     ax = p1 - p0
@@ -156,7 +156,8 @@ parts.append(tube((0.04, 2.75, 0.02), CANOPY_C + np.array([0, 1.0, 0]), 0.1, 0.0
 pos, nrm, uv, idx = merge(parts)
 g.mesh("Tree Trunk", pos, nrm, uv, idx, m_bark)
 
-# Taç: elipsoid kabuğa yayılmış yaprak kartları; normaller taç merkezinden dışa (yumuşak hacim gölgelemesi)
+# Crown: leaf cards spread over an ellipsoid shell; normals outward from the crown's centre (soft volume
+# shading)
 pos, nrm, uv, idx = [], [], [], []
 cards = 120
 for k in range(cards):

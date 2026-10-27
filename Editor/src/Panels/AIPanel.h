@@ -24,7 +24,7 @@ namespace Conqueror::Editor
 
         enum class Page { Home, ApiKey, Subscription };
         Page m_Page = Page::Home;
-        int m_Vendor = 0;                    // AI::ApiVendor sırası
+        int m_Vendor = 0;                    // AI::ApiVendor order
         char m_InputBuffer[512] = "";
         char m_ApiKeyBuffer[256] = "";
         char m_BaseUrlBuffer[256] = "";

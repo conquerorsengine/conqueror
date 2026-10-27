@@ -7,12 +7,12 @@
 
 namespace Conqueror::Editor::SimpleAssetInspector
 {
-    // Tabloyla tanımlı varlığın Inspector'ı (alanlar SimpleAssets tanımından)
+    // Inspector of a table-defined asset (fields from the SimpleAssets definition)
     bool IsSimpleAsset(const std::string& path);
     void Draw(const std::string& path);
-    // Türe özel ek arayüz (düğmeler, önizleme); alanların altında çizilir
+    // Type-specific extra interface (buttons, preview); drawn below the fields
     using Extra = std::function<void(const std::string& path, SimpleAssets::Data& data)>;
     void RegisterExtra(const std::string& kind, Extra extra);
-    // Dosyayı varsayılan değerlerle oluşturur
+    // Creates the file with default values
     bool CreateDefault(const SimpleAssets::Def& def, const std::string& path);
 }

@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Oyuncu: ShotSequencer konuşma ve tepkileri buradan oynatır (Dialogue_*.cqcont: Idle / Talk / Nod, yumuşak geçişli).
-// Başlar Multi-Aim kısıtıyla birbirine bakar (göz hattı).
+// Actor: ShotSequencer plays the lines and reactions from here (Dialogue_*.cqcont: Idle / Talk / Nod, with smooth
+// blends). The heads look at each other with a Multi-Aim constraint (eye line).
 script ActorPerformer : ConquerorScript
 {
     [Header("State")]

@@ -4,10 +4,10 @@
 
 namespace Conqueror::Editor::GodotNodeInspectors
 {
-    // Resource Preloader: ad + varlık listesi
+    // Resource Preloader: name + asset list
     void DrawResourcePreloader(Entity entity);
-    // Shader Globals Override: koleksiyonun parametreleri ve geçersiz kılan değerler
+    // Shader Globals Override: the collection's parameters and the overriding values
     void DrawShaderGlobalsOverride(Entity entity);
-    // Status Indicator: menü öğeleri
+    // Status Indicator: menu items
     void DrawStatusIndicator(Entity entity);
 }

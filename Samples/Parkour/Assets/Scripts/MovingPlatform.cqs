@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Kinematik hareketli platform: başlangıç konumu çevresinde sinüs salınımı.
-// Üzerinde duran oyuncu bu karedeki yer değiştirmeyi (dx, dy, dz) okuyup kendi hareketine ekler;
-// zıplarken de platform hızını (vx, vy, vz) devralır.
+// Kinematic moving platform: sine oscillation around the start position. A player standing on it
+// reads this frame's displacement (dx, dy, dz) and adds it to its own motion; when jumping it also
+// inherits the platform's velocity (vx, vy, vz).
 script MovingPlatform : ConquerorScript
 {
     [Header("Salınım")]

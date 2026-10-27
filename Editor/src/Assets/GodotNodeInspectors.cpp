@@ -52,7 +52,7 @@ namespace Conqueror::Editor::GodotNodeInspectors
             UI::InfoBox("Pick a Material Parameter Collection (.cqmpc): its scalars and vectors are the global shader parameters.", UI::InfoType::Info);
             return;
         }
-        // Koleksiyonun parametreleri (ad, vektör mü, varsayılan)
+        // The collection's parameters (name, whether it is a vector, default)
         struct Param { std::string Name; bool Vector; glm::vec4 Default; };
         std::vector<Param> params;
         SimpleAssets::Data data;

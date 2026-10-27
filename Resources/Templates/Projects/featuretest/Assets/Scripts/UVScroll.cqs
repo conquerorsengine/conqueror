@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Doku kaydırma: Mesh Renderer Offset'i her karede ilerletir (konveyör bandı)
+// Texture scrolling: advances the Mesh Renderer's Offset every frame (conveyor belt)
 script UVScroll : ConquerorScript
 {
     public float speedU = 0.0;

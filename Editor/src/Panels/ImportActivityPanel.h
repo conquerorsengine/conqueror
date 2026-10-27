@@ -4,8 +4,8 @@
 
 namespace Conqueror::Editor
 {
-    // Import Activity penceresi (Unity Window > Analysis > Import Activity): diskten yüklenen / yeniden yüklenen
-    // varlıklar, içe aktarıcı, süre ve sonuç; arama, yalnız hatalar, en yavaşa göre sıralama.
+    // Import Activity window (Unity Window > Analysis > Import Activity): assets loaded / reloaded from disk,
+    // importer, duration and result; search, errors only, sort by slowest.
     class ImportActivityPanel
     {
     public:

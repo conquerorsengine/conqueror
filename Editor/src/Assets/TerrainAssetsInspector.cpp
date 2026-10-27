@@ -74,7 +74,7 @@ namespace Conqueror::Editor::TerrainAssetsInspector
         c |= UI::Checkbox("Invert", b.Invert);
         if (c)
             TerrainAssets::SaveBrush(path, b);
-        // Önizleme: maskenin etkisi (döndürme, ters, yumuşatma dahil) 64x64
+        // Preview: the mask's effect (rotation, invert, smoothing included) at 64x64
         if (!b.Mask.empty())
         {
             const ImVec2 p0 = ImGui::GetCursorScreenPos();

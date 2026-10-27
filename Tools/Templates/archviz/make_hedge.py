@@ -49,19 +49,19 @@ def main():
             base = np.array(PALETTE[rng.integers(len(PALETTE))], float)
             k = bright * rng.uniform(0.75, 1.2)
             col = tuple(int(min(255, c * k)) for c in base)
-            # Kenara yakın yapraklar karşı kenarda da çizilir (döşenebilir)
+            # Leaves near an edge are drawn on the opposite edge too (tileable)
             for ox in (-n, 0, n):
                 for oy in (-n, 0, n):
                     x, y = cx + ox, cy + oy
                     if -40 * SS < x < n + 40 * SS and -40 * SS < y < n + 40 * SS:
                         draw.polygon(leaf_polygon(x, y, length, width, angle), fill=col)
-                        # Orta damar: biraz açık ince çizgi
+                        # Midrib: a slightly lighter thin line
                         c, s = math.cos(angle), math.sin(angle)
                         hl = length * 0.4
                         vein = tuple(min(255, int(v * 1.18)) for v in col)
                         draw.line([(x - c * hl, y - s * hl), (x + c * hl, y + s * hl)], fill=vein, width=max(1, SS))
     img = img.resize((SIZE, SIZE), Image.LANCZOS).filter(ImageFilter.UnsharpMask(radius=1.2, percent=40, threshold=2))
-    # Kümeler: düşük frekanslı, döşenebilir gölge alanı (yaprak öbekleri arasındaki derinlik)
+    # Clusters: a low-frequency tileable shadow area (the depth between leaf clumps)
     field = rng.uniform(0, 1, (16, 16))
     big = np.tile(field, (3, 3))
     blur = np.array(Image.fromarray((big * 255).astype(np.uint8)).resize((SIZE * 3, SIZE * 3), Image.BICUBIC)

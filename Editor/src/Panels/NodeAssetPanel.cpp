@@ -301,7 +301,7 @@ namespace Conqueror::Editor
             ImNodes::SetNodeGridSpacePos(id, ImVec2(grid.x * m_Zoom, grid.y * m_Zoom));
             if (previous)
                 ImNodes::SetCurrentContext(previous);
-            // Bırakılan bağlantıyı yeni düğümün ilk uygun pinine bağla
+            // Connect the dropped link to the new node's first suitable pin
             if (m_PendingLink >= 0)
             {
                 int n, p;

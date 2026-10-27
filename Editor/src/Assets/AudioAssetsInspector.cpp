@@ -41,7 +41,7 @@ namespace Conqueror::Editor::AudioAssetsInspector
             ImGui::TextDisabled("Not loaded (the audio device may be off).");
             return;
         }
-        // Çıkış: bu mikserin Master'ı hangi gruba akar (Unity: Output)
+        // Output: which group this mixer's Master flows into (Unity: Output)
         UI::BeginProperty("Output", "The group this mixer's Master flows into (another mixer's group or the project Master).");
         if (ImGui::BeginCombo("##output", master->Parent.c_str()))
         {
@@ -141,7 +141,7 @@ namespace Conqueror::Editor::AudioAssetsInspector
             return exts;
         }
 
-        // Parça / katman / klip: akış (ses dosyası ya da iç içe müzik varlığı), döngü, ritim
+        // Track / layer / clip: stream (audio file or nested music asset), loop, rhythm
         bool DrawClipFields(MusicClip& c, bool volume)
         {
             bool changed = false;
@@ -251,7 +251,7 @@ namespace Conqueror::Editor::AudioAssetsInspector
             if (remove >= 0)
             {
                 a.InteractiveClips.erase(a.InteractiveClips.begin() + remove);
-                // Dizinleri kaydır (silinen klibe giden geçişler kalkar)
+                // Shift the indices (transitions to the deleted clip are removed)
                 auto fix = [&](int& v) { if (v == remove) v = -2; else if (v > remove) --v; };
                 for (auto& ic : a.InteractiveClips) { fix(ic.NextClip); if (ic.NextClip == -2) ic.NextClip = -1; }
                 for (auto& t : a.Transitions) { fix(t.From); fix(t.To); fix(t.FillerClip); if (t.FillerClip == -2) { t.FillerClip = -1; t.UseFiller = false; } }
@@ -311,7 +311,7 @@ namespace Conqueror::Editor::AudioAssetsInspector
         if (c)
             InteractiveMusic::Save(path, a);
 
-        // Önizleme (editörde, sahneden bağımsız)
+        // Preview (in the editor, independent of the scene)
         UI::SubHeader("Preview");
         const bool playing = InteractiveMusic::PreviewIsPlaying();
         if (ImGui::Button(playing ? ICON_FA_STOP "  Stop" : ICON_FA_PLAY "  Play Preview"))

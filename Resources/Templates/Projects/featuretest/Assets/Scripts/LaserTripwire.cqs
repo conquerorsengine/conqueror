@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Lazer: her karede +X yönünde Raycast; ışın (Line Renderer) çarptığı yere kadar çizilir, uçta parlak nokta.
-// Işın alıcıya ulaşıyorsa lamba yeşil; araya bir şey girerse kırmızı ve alarm sesi.
+// Laser: a Raycast in +X every frame; the beam (Line Renderer) is drawn up to where it hits, with a bright
+// dot at the end. If the beam reaches the receiver the lamp is green; if something gets in between, red and
+// an alarm sound.
 script LaserTripwire : ConquerorScript
 {
     public float range = 12.0;

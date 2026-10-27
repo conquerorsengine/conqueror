@@ -1,6 +1,6 @@
 using nativebridge;
 
-// NavMesh istasyonu: ajan, alanın içinde rastgele noktalara gider (engellerin ve diğer ajanların etrafından dolaşır)
+// NavMesh station: the agent goes to random points inside the area (around the obstacles and the other agents)
 script NavWanderer : ConquerorScript
 {
     public float radius = 5.5;

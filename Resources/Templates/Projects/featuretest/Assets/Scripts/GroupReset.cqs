@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Adı önekle başlayan PhysicsReset gövdelerini belirli aralıkla başa döndürür; stagger > 0 ise sırayla (toplar
-// rampadan arka arkaya yuvarlansın).
+// Resets the PhysicsReset bodies whose names start with the prefix at a set interval; with stagger > 0 one
+// after another (so the balls roll down the ramp in a row).
 script GroupReset : ConquerorScript
 {
     public string prefix = "";

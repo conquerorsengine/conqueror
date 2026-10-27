@@ -4,7 +4,8 @@
 
 namespace Conqueror::Editor::CsvGridInspector
 {
-    // Data Table (.cqdatatable) ve Curve Table (.cqcurvetable): ızgara düzenleyici (ilk sütun satır adı)
+    // Data Table (.cqdatatable) and Curve Table (.cqcurvetable): grid editor (the first column is the
+    // row name)
     bool IsGrid(const std::string& path);
     void Draw(const std::string& path);
 }

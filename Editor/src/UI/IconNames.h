@@ -7,12 +7,12 @@
 
 namespace Conqueror::Editor::UI
 {
-    // Font Awesome ikon adı ("puzzle-piece") -> glif; addon bildirimleri ve betikler için. Bilinmeyen ad: yapboz parçası
+    // Font Awesome icon name ("puzzle-piece") -> glyph; for add-on manifests and scripts. Unknown name: puzzle piece
     inline const char* IconFromName(const std::string& name)
     {
         static const std::unordered_map<std::string, const char*> s_Icons = {
             { "puzzle-piece", ICON_FA_PUZZLE_PIECE },
-            // Eklenti kataloğunun kullandığı simgeler
+            // Icons used by the add-on catalogue
             { "anchor", ICON_FA_ANCHOR },
             { "arrow-right-arrow-left", ICON_FA_ARROW_RIGHT_ARROW_LEFT },
             { "arrows-spin", ICON_FA_ARROWS_SPIN },

@@ -65,7 +65,8 @@ def main():
             raw = bins[bv["buffer"]][bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
             mime = img.get("mimeType", "image/png")
         images.append({"bufferView": w.view(raw), "mimeType": mime})
-    # Motorun yükleyicisi kök düğümün dönüşümünü uygulamaz: dönüşüm birim kökün altındaki düğümde
+    # The engine's loader does not apply the root node's transform: the transform is on the node
+    # under an identity root
     nodes = [{"name": "Root", "children": [1]},
              {"name": "Transform", "matrix": [float(x) for x in root.T.reshape(-1)],
               "children": [i + 2 for i in j["scenes"][j.get("scene", 0)]["nodes"]]}]

@@ -5,9 +5,9 @@
 
 namespace Conqueror::Editor::CubemapInspector
 {
-    // .cqcubemap Inspector'ı (Unity Legacy Cubemap): kaynak (altı yüz / panorama), yüzler çapraz düzende küçük
-    // resimlerle (bırak / ◎ seç), panorama ve çözünürlük, "Use as Skybox".
+    // .cqcubemap Inspector (Unity Legacy Cubemap): source (six faces / panorama), faces in a cross layout with
+    // thumbnails (drop / ◎ pick), panorama and resolution, "Use as Skybox".
     void Draw(const std::string& path);
-    // EditorLayer bağlar: açık sahnenin gökyüzü bu küp olur
+    // Set by EditorLayer: the open scene's sky becomes this cube
     inline std::function<void(const std::string&)> s_UseAsSkybox;
 }

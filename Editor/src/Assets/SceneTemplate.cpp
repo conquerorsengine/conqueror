@@ -130,7 +130,7 @@ namespace Conqueror::Editor::SceneTemplates
         };
         EditState& State()
         {
-            static EditState* s = new EditState();   // GL dokusu bağlamdan sonra yok edilmesin
+            static EditState* s = new EditState();   // so that the GL texture is not destroyed after the context
             return *s;
         }
     }
@@ -188,7 +188,8 @@ namespace Conqueror::Editor::SceneTemplates
                 if (AssetUI::AssetSlot("thumb", "Texture", ObjectPicker::ImageExtensions(), st.Data.ThumbnailPath)) changed = true;
                 if (ImGui::Button(ICON_FA_CAMERA "  Snapshot") && captureThumbnail)
                 {
-                    // Şablonun yanında "<şablon> Thumbnail.png" (Unity: Snapshot > Game View / Main Camera)
+                    // "<template> Thumbnail.png" next to the template (Unity: Snapshot > Game View / Main
+                    // Camera)
                     fs::path out = fs::path(path).parent_path() / (fs::path(path).stem().string() + " Thumbnail.png");
                     if (captureThumbnail(out))
                     {
@@ -204,7 +205,7 @@ namespace Conqueror::Editor::SceneTemplates
             ImGui::EndTable();
         }
 
-        // Önizleme
+        // Preview
         const fs::path thumbAbs = Resolve(st.Data.ThumbnailPath);
         if (st.ThumbPath != thumbAbs.string())
         {

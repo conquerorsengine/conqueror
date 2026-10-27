@@ -24,9 +24,9 @@ namespace Conqueror::Editor
         int Count = 1;
     };
 
-    // Unity Console benzeri log görüntüleyici. AddMessageFromLog herhangi bir
-    // thread'den çağrılabilir (asenkron spdlog thread'i); mesajlar kilitli bir
-    // kuyrukta bekler ve UI thread'inde boşaltılır.
+    // Unity Console-like log viewer. AddMessageFromLog can be called from any thread (the
+    // asynchronous spdlog thread); messages wait in a locked queue and are drained on the UI
+    // thread.
     class LogPanel
     {
     public:
@@ -39,7 +39,7 @@ namespace Conqueror::Editor
         void AddMessage(const std::string& text, LogSeverity severity, const std::string& source = "EDITOR");
         void Clear();
 
-        // Play moduna girerken çağrılır
+        // Called when entering Play mode
         void OnPlay();
         bool ConsumeErrorPauseRequest();
 

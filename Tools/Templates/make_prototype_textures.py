@@ -28,7 +28,7 @@ def grid(base, line, sub, checker, seed):
     y, x = np.mgrid[0:S, 0:S].astype(np.float32)
     rng = np.random.default_rng(seed)
     v = np.full((S, S), base, np.float32) + (rng.random((S, S)) - 0.5) * 0.01
-    # 25 cm dama (çok hafif)
+    # 25 cm checker (very faint)
     q = ((x // (S / 4)) + (y // (S / 4))) % 2
     v += (q - 0.5) * checker
     def dist(c):

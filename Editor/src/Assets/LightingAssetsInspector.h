@@ -4,7 +4,7 @@
 
 namespace Conqueror::Editor::LightingAssetsInspector
 {
-    // Lighting Settings (.cqlighting) ve Lightmap Parameters (.cqlmparams) varlıklarının Inspector'ı
+    // Inspector of the Lighting Settings (.cqlighting) and Lightmap Parameters (.cqlmparams) assets
     void DrawLightingSettings(const std::string& path);
     void DrawLightmapParameters(const std::string& path);
 }

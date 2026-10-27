@@ -2,7 +2,8 @@
 
 namespace Conqueror::Editor::ShaderTemplates
 {
-    // Lit / Unlit: yerleşik PBR shader'ın köşe aşaması (MultiMesh örnekleme ve köşe rengi dahil)
+    // Lit / Unlit: the built-in PBR shader's vertex stage (MultiMesh instancing and vertex colour
+    // included)
     static const char* kVertex =
             "#type vertex\n"
             "#version 450 core\n"

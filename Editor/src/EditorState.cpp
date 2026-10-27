@@ -45,7 +45,7 @@ namespace Conqueror::Editor
     bool EditorState::PruneSelection(const Scene* activeScene)
     {
         const size_t before = m_SelectedEntities.size();
-        // Yalnız etkin sahnenin nesneleri denetlenir: başka (kapanmış olabilecek) bir sahnenin kayıt defterine dokunulmaz
+        // Only the active scene's objects are checked: another (possibly closed) scene's registry is not touched
         m_SelectedEntities.erase(std::remove_if(m_SelectedEntities.begin(), m_SelectedEntities.end(),
                                                 [activeScene](const Entity& e) { return e.GetScene() == activeScene && !e.IsValid(); }),
                                  m_SelectedEntities.end());

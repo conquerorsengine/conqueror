@@ -20,7 +20,7 @@ namespace Conqueror::Editor
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glGetTextureImage(colorTexture, 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)pixels.size(), pixels.data());
 
-        // Hedef orana göre ortalanmış kırpma (OpenGL dokusu alttan başlar: satırları ters çevirerek kopyala)
+        // Crop centred to the target ratio (an OpenGL texture starts at the bottom: copy the rows flipped)
         const float target = (float)outWidth / (float)outHeight;
         uint32_t cropW = width, cropH = height;
         if ((float)width / (float)height > target)

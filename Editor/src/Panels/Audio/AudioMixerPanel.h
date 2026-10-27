@@ -5,8 +5,8 @@
 
 namespace Conqueror::Editor
 {
-    // Unity Audio Mixer karşılığı: kanal şeritleri (ölçer, fader, pan, M/S/B),
-    // efekt zincirleri, grup ağacı, snapshot'lar, ducking ve test tonu.
+    // The Unity Audio Mixer equivalent: channel strips (meter, fader, pan, M/S/B), effect chains,
+    // group tree, snapshots, ducking and a test tone.
     class AudioMixerPanel
     {
     public:

@@ -1,7 +1,7 @@
 using nativebridge;
 
-// İstasyon tekrarları için fizik gövdesi: başlangıç konumuna / dönüşüne (ResetBody) ya da verilen poza (Place) ışınlanır,
-// hızları sıfırlanır. Gösteri betikleri bunu InvokeMethod ile çağırır.
+// Physics body for station replays: teleported to its start position / rotation (ResetBody) or to a given pose (Place),
+// velocities reset. The demo scripts call this with InvokeMethod.
 script PhysicsReset : ConquerorScript
 {
     private var startPos = null;
