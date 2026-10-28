@@ -8,7 +8,7 @@ namespace Conqueror
 {
     std::shared_ptr<Cubemap> Cubemap::CreateFromEquirectangular(const std::string& path, uint32_t resolution)
     {
-        // Cubemap varlığı: altı yüz ya da panorama; yol varlığın kendisi olarak kalır
+        // Cubemap asset: six faces or a panorama; the path stays the asset itself
         if (CubemapAssets::IsAsset(path))
         {
             CubemapAssetData data;

@@ -43,13 +43,14 @@ namespace Conqueror
         m_Dynamic = true;
         if (fullData)
         {
-            // Tamamı yazılacak: eski içeriğe gerek yok
+            // Everything will be written: the old content is not needed
             glBindBuffer(GL_ARRAY_BUFFER, m_RendererID);
             glBufferData(GL_ARRAY_BUFFER, m_Capacity, fullData, GL_DYNAMIC_DRAW);
             return;
         }
-        // Kısmi güncelleme: içerik GPU'da geçici tampona kopyalanıp yeniden belirlenen (aynı adlı) depoya geri yazılır.
-        // Tampon adı değişmez, VAO bağlantıları geçerli kalır; CPU'ya geri okuma yok (GL 3.3 / GLES 3).
+        // Partial update: the content is copied on the GPU to a temporary buffer and written back into the re-specified
+        // storage (same name). The buffer name does not change, VAO bindings stay valid; no read-back to the CPU (GL
+        // 3.3 / GLES 3).
         GLuint temp = 0;
         glGenBuffers(1, &temp);
         glBindBuffer(GL_COPY_WRITE_BUFFER, temp);

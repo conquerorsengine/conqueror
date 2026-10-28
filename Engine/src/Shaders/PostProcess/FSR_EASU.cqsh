@@ -1,6 +1,7 @@
 #language GLSL
-// AMD FidelityFX Super Resolution 1 - EASU (Edge Adaptive Spatial Upsampling), MIT lisansı (External/FidelityFX-FSR).
-// TAA'lı, ton eşlenmiş iç çözünürlük görüntüsünü yönlü Lanczos benzeri 12 dokunuşla çıktı çözünürlüğüne büyütür.
+// AMD FidelityFX Super Resolution 1 - EASU (Edge Adaptive Spatial Upsampling), MIT licence (External/FidelityFX-FSR).
+// Upscales the anti-aliased, tonemapped internal-resolution image to the output resolution with a directional
+// Lanczos-like 12-tap filter.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;

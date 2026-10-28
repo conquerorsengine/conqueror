@@ -1,6 +1,6 @@
 #language GLSL
-// GGX önem örneklemesi ile speküler ön filtreleme (split-sum, Karis 2013).
-// Kaynak mip'lerinden örnekleyerek (filtered importance sampling) ateşböceği yok.
+// Specular prefiltering with GGX importance sampling (split-sum, Karis 2013). Sampling from the
+// source mips (filtered importance sampling): no fireflies.
 #type vertex
 #version 450 core
 

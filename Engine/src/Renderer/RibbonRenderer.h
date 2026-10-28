@@ -12,8 +12,8 @@ namespace Conqueror
 {
     class Texture2D;
 
-    // Kameraya bakan şerit çizici (Line Renderer, Trail Renderer). Noktalardan CPU'da üçgen
-    // şeridi üretir; saydam geçişte (opak geometriden sonra) çizilir.
+    // Camera-facing ribbon renderer (Line Renderer, Trail Renderer). Builds a triangle strip on the
+    // CPU from points; drawn in the transparent pass (after the opaque geometry).
     class CQ_API RibbonRenderer
     {
     public:
@@ -28,7 +28,7 @@ namespace Conqueror
         {
             bool AlignToView = true;          // false: ViewNormal'a dik (TransformZ hizalama)
             glm::vec3 ViewNormal{ 0, 0, 1 };
-            bool TileTexture = false;         // UV.x = mesafe / genişlik
+            bool TileTexture = false;         // UV.x = distance / width
             bool Additive = false;
             bool Loop = false;
             float Emissive = 1.0f;

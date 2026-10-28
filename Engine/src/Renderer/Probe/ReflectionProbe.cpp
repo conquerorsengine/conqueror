@@ -68,9 +68,8 @@ namespace Conqueror
         glm::mat4 view = glm::lookAt(position, center, up);
         glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
 
-        // Renderer3D'i bu view/projection ile baslat
-        // Not: Bu su an basitlestirilmis, gercektesinde cubemap render yapilmali
-        // Simdi sadece log yazalim
+        // Start Renderer3D with this view / projection. Note: this is simplified for now; really a
+        // cubemap should be rendered. For now only write a log
         CQ_CORE_INFO("Rendering reflection probe face {0}", faceIndex);
     }
 

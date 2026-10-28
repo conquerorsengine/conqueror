@@ -82,7 +82,7 @@ namespace Conqueror
         if (st->Failed)
             return;
 
-        // Döngü: ilk noktayı sona ekle
+        // Loop: append the first point at the end
         std::vector<Point> points = input;
         if (params.Loop && points.size() > 2)
             points.push_back(points.front());

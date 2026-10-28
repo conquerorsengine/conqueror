@@ -1,5 +1,5 @@
-// ÜRETİLDİ: Tools/Web/gen_gl_stubs.py (elle düzenlemeyin). WebGL'de olmayan GL işlevleri için imzası aynı yedekler:
-// ilk çağrıda bir kez uyarı, sıfır / boş dönüş. Yalnız Web (Emscripten) derlemesinde.
+// GENERATED: Tools/Web/gen_gl_stubs.py (do not edit by hand). Fallbacks with the same signature for GL functions
+// WebGL lacks: one warning at the first call, zero / empty return. Only in the Web (Emscripten) build.
 #include "GLMissingStubs.h"
 
 #if defined(__EMSCRIPTEN__)

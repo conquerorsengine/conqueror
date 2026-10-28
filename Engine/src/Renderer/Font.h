@@ -11,11 +11,11 @@ namespace Conqueror
 {
     struct Glyph
     {
-        std::shared_ptr<Texture2D> Texture;     // yazı tipinin glif atlası (paylaşılan); atlasa sığmayan glifin kendi dokusu
+        std::shared_ptr<Texture2D> Texture;     // the font's glyph atlas (shared); a glyph that does not fit the atlas has its own texture
         glm::ivec2 Size{};
         glm::ivec2 Bearing{};
         uint32_t Advance{};
-        glm::vec2 UV0{ 0.0f }, UV1{ 1.0f };     // dokudaki bölge: sol üst, sağ alt
+        glm::vec2 UV0{ 0.0f }, UV1{ 1.0f };     // region in the texture: top left, bottom right
     };
 
     class Font
@@ -35,7 +35,8 @@ namespace Conqueror
 
     private:
         mutable std::unordered_map<wchar_t, Glyph> m_Glyphs;
-        // Glif atlası: glifler yüklendikçe raf usulü yerleşir (metin tek dokuyla, tek çizim çağrısında çizilir)
+        // Glyph atlas: glyphs are placed shelf by shelf as they load (text is drawn with one texture, in one
+        // draw call)
         static constexpr int kAtlasSize = 1024;
         mutable std::shared_ptr<Texture2D> m_Atlas;
         mutable int m_AtlasX = 1, m_AtlasY = 1, m_AtlasRowHeight = 0;

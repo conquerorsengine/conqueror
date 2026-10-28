@@ -2,7 +2,7 @@
 #type vertex
 #version 450 core
 
-// Yalnızca stencil'e yazan 2D geometri: gölge hacimleri ve sprite maskeleri
+// 2D geometry that writes only to the stencil: shadow volumes and sprite masks
 layout(location = 0) in vec4 a_PosUV;
 
 uniform mat4 u_ViewProjection;

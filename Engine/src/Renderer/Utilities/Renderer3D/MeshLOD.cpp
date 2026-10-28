@@ -33,7 +33,7 @@ namespace Conqueror::MeshLOD
             return jobs;
         }
 
-        // Seviyeler zincirleme: her biri bir öncekinden (hızlı ve tutarlı)
+        // Levels are chained: each from the previous one (fast and consistent)
         std::vector<LevelData> BuildLevels(std::vector<Vertex> vertices, std::vector<uint32_t> indices, Settings settings)
         {
             std::vector<LevelData> levels;
@@ -46,7 +46,7 @@ namespace Conqueror::MeshLOD
                 o.TargetTriangles = (uint32_t)std::max<size_t>(4, (size_t)((float)triangles * reduction));
                 MeshSimplifier::Result r = MeshSimplifier::Simplify(vertices, indices, o);
                 if (r.Indices.empty() || r.Indices.size() / 3 >= triangles)
-                    break;   // daha fazla sadeleşmiyor
+                    break;   // does not simplify any further
                 triangles = r.Indices.size() / 3;
                 vertices = r.Vertices;
                 indices = r.Indices;
@@ -100,7 +100,7 @@ namespace Conqueror::MeshLOD
         for (auto& job : Jobs())
             if (job.Key == mesh.get())
                 return true;
-        // Küçük meshler hemen (iş parçacığı maliyetine değmez)
+        // Small meshes right away (not worth a thread)
         if (mesh->GetIndexCount() / 3 < 4000)
         {
             Generate(mesh, settings);

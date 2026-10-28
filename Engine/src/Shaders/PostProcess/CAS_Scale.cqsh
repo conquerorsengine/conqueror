@@ -1,5 +1,5 @@
 #language GLSL
-// AMD FidelityFX CAS (Contrast Adaptive Sharpening), MIT lisansı (External/FidelityFX-CAS): keskinleştirme + çıktı çözünürlüğüne ölçekleme.
+// AMD FidelityFX CAS (Contrast Adaptive Sharpening), MIT licence (External/FidelityFX-CAS): sharpening + scaling to the output resolution.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;

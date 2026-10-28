@@ -8,7 +8,8 @@ struct GLFWwindow;
 
 namespace Conqueror
 {
-    // WebGPU arka ucu: cihaz + yüzey (WgpuGLCore) ve GL çeviri katmanı (WgpuGL). Masaüstünde Dawn / wgpu-native, Web'de tarayıcı
+    // WebGPU back end: device + surface (WgpuGLCore) and the GL translation layer (WgpuGL). Dawn / wgpu-native on the desktop,
+    // the browser on the Web
     class WebGPUContext : public GraphicsContext
     {
     public:

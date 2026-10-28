@@ -24,7 +24,7 @@ namespace Conqueror::ShaderVariantCollections
     namespace
     {
         bool s_PreloadedDone = false;
-        // Derlenmiş kod shader'ları canlı tutulur (önbellek: ilk kullanımda yeniden derlenmez)
+        // Compiled code shaders are kept alive (cache: not recompiled at first use)
         std::unordered_map<std::string, std::shared_ptr<Shader>>& Warm()
         {
             static auto* m = new std::unordered_map<std::string, std::shared_ptr<Shader>>();
@@ -77,7 +77,8 @@ namespace Conqueror::ShaderVariantCollections
             bool ok = false;
             if (ext == ".cqmat")
             {
-                // Shader Graph / kod shader'lı malzeme yüklenirken derlenir ve önbellekte kalır
+                // A material with a Shader Graph / code shader is compiled while loading and stays
+                // in the cache
                 auto mat = MaterialAsset::Load(file);
                 ok = mat && (!mat->MaterialShader || mat->MaterialShader->IsValid());
             }

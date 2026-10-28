@@ -21,7 +21,7 @@ namespace Conqueror
 
         // Depth/Stencil
         DEPTH24STENCIL8,
-        DEPTH32F,    // örneklenebilir derinlik (SSAO, yumuşak parçacık)
+        DEPTH32F,    // sampleable depth (SSAO, soft particles)
         
         // Defaults
         Depth = DEPTH24STENCIL8

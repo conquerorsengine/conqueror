@@ -1,4 +1,5 @@
-// API'den bağımsız texel dönüşümleri (bkz. GLTexel.h). DirectX/Common/DxFormats.cpp ile aynı mantık, DXGI yerine TexelKind.
+// API-independent texel conversions (see GLTexel.h). The same logic as DirectX/Common/DxFormats.cpp, with TexelKind instead
+// of DXGI.
 
 #include "GLTexel.h"
 #include "Core/Logging/Log.h"
@@ -30,7 +31,7 @@ namespace Conqueror::GLEmu
                 case TexelKind::R8UI: return Comp::UInt8;
                 case TexelKind::D16: return Comp::D16;
                 case TexelKind::D24S8: return Comp::D24S8;
-                case TexelKind::D32F: case TexelKind::D32FS8: return Comp::D32F;   // D32FS8: derinlik düzlemi (float)
+                case TexelKind::D32F: case TexelKind::D32FS8: return Comp::D32F;   // D32FS8: depth plane (float)
             }
             return Comp::UNorm8;
         }
@@ -315,7 +316,7 @@ namespace Conqueror::GLEmu
                 if (cs == 4) std::memcpy(&iv, p, 4);
                 else if (cs == 2) { int16_t s; std::memcpy(&s, p, 2); iv = s; }
                 else iv = (int8_t)*p;
-                color[i] = (float)iv;   // tamsayı hedeflerde D3D değeri türe çevirir
+                color[i] = (float)iv;   // on integer targets the D3D value is converted to the type
             }
             else
                 color[i] = (float)ReadGL(p, type);

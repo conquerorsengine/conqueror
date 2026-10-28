@@ -18,13 +18,14 @@ namespace Conqueror
         virtual uint32_t GetWidth() const = 0;
         virtual uint32_t GetHeight() const = 0;
         virtual const std::string& GetPath() const = 0;
-        // Kaynak yol (ör. .cqcubemap): sahne bu yolu saklar, yeniden yüklerken aynı varlık okunur
+        // Source path (e.g. .cqcubemap): the scene stores this path, reloading reads the same asset
         virtual void SetPath(const std::string& path) { (void)path; }
 
-        // HDR equirectangular texture'dan cubemap oluştur; .cqcubemap varlığı da verilebilir (yüzler ya da panorama)
+        // Create a cubemap from an HDR equirectangular texture; a .cqcubemap asset may be given too (faces or
+        // panorama)
         static std::shared_ptr<Cubemap> CreateFromEquirectangular(const std::string& path, uint32_t resolution = 512);
         
-        // 6 ayrı texture'dan cubemap oluştur
+        // Create a cubemap from 6 separate textures
         static std::shared_ptr<Cubemap> CreateFromFaces(const std::string faces[6]);
     };
 }

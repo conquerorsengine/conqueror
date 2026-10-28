@@ -1,5 +1,5 @@
 #language GLSL
-// Pişmiş NavMesh görselleştirmesi (editör): yarı saydam hücre dörtgenleri
+// Baked NavMesh visualisation (editor): semi-transparent cell quads
 #type vertex
 #version 450 core
 

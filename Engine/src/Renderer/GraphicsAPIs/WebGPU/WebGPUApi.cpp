@@ -53,7 +53,7 @@ namespace Conqueror::WGPU
     #else
         const char* names[] = { "libwebgpu_dawn.so", "libwgpu_native.so" };
     #endif
-        // Önce oyunun / editörün yanı (lib/ dahil), sonra sistem arama yolu
+        // First next to the game / editor (lib/ included), then the system search path
         const std::filesystem::path exeDir = DynamicLibrary::ExecutableDirectory();
         for (const char* n : names)
         {

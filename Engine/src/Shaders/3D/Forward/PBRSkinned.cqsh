@@ -11,8 +11,8 @@ layout(location = 2) in vec3 a_Tangent;
 layout(location = 3) in vec2 a_TexCoord;
 layout(location = 4) in ivec4 a_BoneIDs;
 layout(location = 5) in vec4 a_BoneWeights;
-layout(location = 6) in vec4 a_Color;           // Mesh Paint köşe rengi
-uniform int u_UseVertexColor = 0;               // 0: bağlı değil (beyaz; emüle arka uçlarda varsayılan öznitelik siyahtır)
+layout(location = 6) in vec4 a_Color;           // Mesh Paint vertex colour
+uniform int u_UseVertexColor = 0;               // 0: not bound (white; on emulated back ends the default attribute is black)
 
 uniform mat4 u_Transform;
 uniform mat4 u_NormalMatrix;

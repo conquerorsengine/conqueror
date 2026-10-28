@@ -8,7 +8,7 @@ struct GLFWwindow;
 
 namespace Conqueror
 {
-    // Vulkan arka ucu: cihaz + takas zinciri (VK::Core) ve GL çeviri katmanı (VkGL)
+    // Vulkan back end: device + swap chain (VK::Core) and the GL translation layer (VkGL)
     class VulkanContext : public GraphicsContext
     {
     public:

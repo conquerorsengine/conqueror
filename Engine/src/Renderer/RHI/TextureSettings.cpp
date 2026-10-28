@@ -112,7 +112,8 @@ namespace Conqueror
         try
         {
             YAML::Node root = YAML::LoadFile(meta);
-            // 394: yalnız kalıcı kimliği taşıyan .meta (ayarı değiştirilmemiş doku) ayar sayılmaz: varsayılanlar (2B projede Sprite ...)
+            // 394: a .meta that only carries the persistent id (a texture whose settings were never changed) does not count as settings:
+            // the defaults (Sprite in a 2D project ...)
             if (root.IsMap() && !root["TextureImporter"] && !root["Type"])
                 return false;
             YAML::Node t = root["TextureImporter"] ? root["TextureImporter"] : root;
@@ -230,7 +231,7 @@ namespace Conqueror
             out << YAML::EndMap;
         }
         out << YAML::EndMap << YAML::EndMap;
-        // 394: varlığın kalıcı kimliği (Guid satırı) korunur
+        // 394: the asset's persistent id (the Guid line) is kept
         const std::string text = AssetGuid::KeepGuid(MetaPath(texturePath), std::string(out.c_str()) + "\n");
         std::ofstream f(MetaPath(texturePath));
         if (!f.is_open())

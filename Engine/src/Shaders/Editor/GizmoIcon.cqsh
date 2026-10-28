@@ -1,5 +1,6 @@
 #language GLSL
-// Editör simgesi (Unity sahne simgeleri gibi): kameraya dönük dörtgen, doku alfası, ışık rengiyle boyanır
+// Editor icon (like Unity's scene icons): camera-facing quad, texture alpha, tinted with the light's
+// colour
 #type vertex
 #version 450 core
 

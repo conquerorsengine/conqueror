@@ -32,7 +32,7 @@ namespace Conqueror::VK
 #if defined(_WIN32)
             return (void*)::LoadLibraryA("vulkan-1.dll");
 #elif defined(__APPLE__)
-            // Vulkan SDK yükleyicisi, ya da doğrudan MoltenVK (uygulama paketinin Frameworks/ klasöründe olabilir)
+            // The Vulkan SDK loader, or MoltenVK directly (may be in the app bundle's Frameworks/ folder)
             const char* names[] = { "libvulkan.1.dylib", "libvulkan.dylib", "libMoltenVK.dylib", "@executable_path/../Frameworks/libMoltenVK.dylib" };
             for (const char* n : names)
                 if (void* h = dlopen(n, RTLD_NOW | RTLD_LOCAL))
@@ -87,7 +87,8 @@ namespace Conqueror::VK
     {
 #define CQ_VK_LOAD_INSTANCE(name) cq_##name = (PFN_##name)cq_vkGetInstanceProcAddr(instance, #name);
         CQ_VK_INSTANCE_FUNCTIONS(CQ_VK_LOAD_INSTANCE)
-        // Cihaz işlevleri önce yükleyici sıçramalarıyla (cihaz oluşturulunca doğrudan göstericilerle değiştirilir)
+        // Device functions first through the loader's trampolines (replaced by direct pointers once the device is
+        // created)
         CQ_VK_DEVICE_FUNCTIONS(CQ_VK_LOAD_INSTANCE)
 #undef CQ_VK_LOAD_INSTANCE
     }

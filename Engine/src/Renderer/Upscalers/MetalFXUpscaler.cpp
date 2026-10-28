@@ -1,6 +1,6 @@
 #include "MetalFXUpscaler.h"
 
-// Apple dışı: MetalFX yok (Apple'da uygulama GraphicsAPIs/Metal/MetalFXUpscaler.mm)
+// Not Apple: no MetalFX (on Apple the implementation is GraphicsAPIs/Metal/MetalFXUpscaler.mm)
 #if !defined(__APPLE__)
 
 namespace Conqueror

@@ -69,7 +69,7 @@ namespace Conqueror
         // SH coefficients'lari hesapla (basitlestirilmis)
         // Gercektesinde cubemap her pikseli icin SH integrali yapilir
 
-        // Default degerler (sonra gercek bake ile degistirilecek)
+        // Default values (replaced later by a real bake)
         m_SH.L00  = glm::vec3(0.5f, 0.5f, 0.5f);
         m_SH.L1_1 = glm::vec3(0.1f, 0.1f, 0.1f);
         m_SH.L10  = glm::vec3(0.2f, 0.2f, 0.2f);

@@ -34,7 +34,7 @@ namespace Conqueror
         TextRenderer::Init();
         PostProcess::Init();
         
-        // Stats'ı sıfırla ama memory tracking'i koru
+        // Reset the stats but keep the memory tracking
         s_Stats.DrawCalls = 0;
         s_Stats.Vertices = 0;
         s_Stats.Indices = 0;

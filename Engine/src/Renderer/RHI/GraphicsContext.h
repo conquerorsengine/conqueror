@@ -7,7 +7,7 @@ namespace Conqueror
     public:
         virtual ~GraphicsContext() = default;
 
-        // false: arka uç bu sistemde başlatılamadı (pencere OpenGL ile yeniden kurulur)
+        // false: the back end could not start on this system (the window is rebuilt with OpenGL)
         virtual bool Init() = 0;
         virtual void SwapBuffers() = 0;
         virtual void SetVSync(bool enabled) { (void)enabled; }
