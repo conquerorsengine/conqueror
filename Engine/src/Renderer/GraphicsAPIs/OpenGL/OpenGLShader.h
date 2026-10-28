@@ -12,7 +12,7 @@ typedef unsigned int GLenum;
 
 namespace Conqueror
 {
-    // Derlenemeyen / bağlanamayan gölgelendiriciler (ad, neden): otomasyon "gpu expect_shaders_ok" bunlara bakar
+    // Shaders that failed to compile / link (name, reason): automation "gpu expect_shaders_ok" checks these
     void RecordShaderFailure(const std::string& name, const std::string& reason);
     CQ_API const std::vector<std::pair<std::string, std::string>>& GetShaderFailures();
 

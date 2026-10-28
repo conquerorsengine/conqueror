@@ -24,18 +24,19 @@ namespace Conqueror
         CQ_CORE_INFO("  Renderer: {0}", (const char*)glGetString(GL_RENDERER));
         CQ_CORE_INFO("  Version: {0}", (const char*)glGetString(GL_VERSION));
 
-        // Profil algılama + 4.5 (DSA) öncesi / ES bağlamlarında eksik işlevlerin taklidi
+        // Profile detection + emulation of missing functions in pre-4.5 (DSA) / ES contexts
         GLProfile::OnContextCreated([](const char* name) { return (void*)glfwGetProcAddress(name); });
         const auto& profile = GLProfile::Current();
         CQ_CORE_INFO("  Loaded {0} {1}.{2}", profile.ES ? "OpenGL ES" : "OpenGL", profile.Major, profile.Minor);
 
-        // En az: masaüstü OpenGL 3.3 ya da OpenGL ES 3.0
+        // Minimum: desktop OpenGL 3.3 or OpenGL ES 3.0
         if ((!profile.ES && (profile.Major < 3 || (profile.Major == 3 && profile.Minor < 3))) || (profile.ES && profile.Major < 3))
         {
             CQ_CORE_ERROR("Conqueror requires OpenGL 3.3+ or OpenGL ES 3.0+ (this system has {0})", profile.Description);
             return false;
         }
-        // WebGL: glad'ın ilk yüklemesi sürüm metnini ayrıştıramayıp 0 döner; ES profili işlevleri adla yeniden yükledi
+        // WebGL: glad's first load cannot parse the version string and returns 0; the ES profile reloaded the
+        // functions by name
         return status != 0 || (profile.ES && glad_glGetString != nullptr && glad_glDrawElements != nullptr);
     }
 

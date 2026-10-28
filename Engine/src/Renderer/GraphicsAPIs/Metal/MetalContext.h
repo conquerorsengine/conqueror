@@ -8,7 +8,7 @@ struct GLFWwindow;
 
 namespace Conqueror
 {
-    // Metal arka ucu: cihaz + takas zinciri (DX::Core) ve GL çeviri katmanı (DxGL)
+    // Metal back end: device + swap chain (DX::Core) and the GL translation layer (DxGL)
     class MetalContext : public GraphicsContext
     {
     public:

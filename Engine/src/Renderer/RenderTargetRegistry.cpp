@@ -49,7 +49,7 @@ namespace Conqueror
         if (!m_Texture)
             return;
         if (on)
-            glGenerateTextureMipmap(m_Texture);   // seviyeler hemen tam olsun (bir sonraki çizime kadar eksik doku siyah örneklenirdi)
+            glGenerateTextureMipmap(m_Texture);   // complete the levels right away (a missing texture would sample black until the next draw)
         glTextureParameteri(m_Texture, GL_TEXTURE_MIN_FILTER, on ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     }
 
@@ -82,7 +82,7 @@ namespace Conqueror
         glGenFramebuffers(1, &m_Framebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, m_Framebuffer);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_Texture, 0);
-        // Henüz çizilmemiş hedef siyah görünür (tanımsız bellek yerine)
+        // A target not drawn yet shows black (instead of undefined memory)
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)previous);
@@ -152,7 +152,7 @@ namespace Conqueror
 
         bool ParsePath(const std::string& path, std::string& outName)
         {
-            // Proje yolu çözümlemesi öne dizin ekleyebilir: "…/Assets/rt://Ad"
+            // Project path resolution may prepend a folder: "…/Assets/rt://Name"
             const size_t at = path.find("rt://");
             if (at == std::string::npos)
                 return false;

@@ -54,7 +54,7 @@ namespace Conqueror
 
         void Bake(Scene* scene);
         bool IsBaking() const { return m_IsBaking; }
-        // Thread güvenli iptal isteği (bir sonraki ilerleme bildiriminde durur)
+        // Thread-safe cancel request (stops at the next progress report)
         void RequestCancel() { m_CancelRequested.store(true); }
         bool WasCancelled() const { return m_Cancelled; }
         float GetProgress() const { return m_Progress; }

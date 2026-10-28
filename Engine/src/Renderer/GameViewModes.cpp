@@ -38,10 +38,11 @@ namespace Conqueror::GameViewModes
 
     bool HandleHotkeys()
     {
-        // Oyunun gördüğü girdi (editörde yalnız Game görünümü odaktayken, derlenmiş oyunda pencereden)
+        // The input the game sees (in the editor only while the Game view has focus, in a built game
+        // from the window)
         if (GameInput::IsKeyHeld(Key::LeftShift) || GameInput::IsKeyHeld(Key::RightShift) || GameInput::IsKeyHeld(Key::LeftControl)
             || GameInput::IsKeyHeld(Key::RightControl) || GameInput::IsKeyHeld(Key::LeftAlt) || GameInput::IsKeyHeld(Key::RightAlt))
-            return false;   // Shift+F1 fareyi bırakır; değiştirici tuşlu kısayollar oyunundur
+            return false;   // Shift+F1 releases the mouse; shortcuts with modifier keys belong to the game
         const Mode before = s_Mode;
         if (GameInput::IsKeyDown(Key::F1)) Set(Mode::Wireframe);
         else if (GameInput::IsKeyDown(Key::F2)) Set(Mode::Unlit);

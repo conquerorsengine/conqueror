@@ -31,7 +31,7 @@ namespace Conqueror
             struct Curve
             {
                 std::vector<float> Angles;
-                std::vector<float> Values;   // en büyüğe göre 0..1
+                std::vector<float> Values;   // 0..1 relative to the largest
                 float Brightness = 1.0f;
             };
 
@@ -41,7 +41,7 @@ namespace Conqueror
                 if (!in)
                     return false;
                 std::string line;
-                // TILT= satırına kadar başlık
+                // header up to the TILT= line
                 while (std::getline(in, line))
                     if (line.rfind("TILT=", 0) == 0 || line.find("TILT=") != std::string::npos)
                         break;
@@ -51,7 +51,8 @@ namespace Conqueror
                 std::string token;
                 while (in >> token)
                     numbers.push_back((float)std::atof(token.c_str()));
-                // lamba sayısı, lümen, çarpan, dikey açı sayısı, yatay açı sayısı, tür, birim, g, u, y, balast, gelecek, watt
+                // number of lamps, lumens, multiplier, number of vertical angles, number of horizontal angles, type, unit, w,
+                // l, h, ballast, future, watts
                 if (numbers.size() < 13)
                     return false;
                 const int vertical = (int)numbers[3], horizontal = (int)numbers[4];

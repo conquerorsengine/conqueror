@@ -1,5 +1,6 @@
 #language GLSL
-// Kamera hareket bulanıklığı: derinlikten önceki kareye yeniden izdüşüm, hız boyunca örnekleme
+// Camera motion blur: reprojection from the depth to the previous frame, sampling along the
+// velocity
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;

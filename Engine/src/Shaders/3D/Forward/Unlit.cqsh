@@ -33,7 +33,7 @@ in vec3 v_Normal;
 uniform vec3 u_Color = vec3(1.0);
 uniform sampler2D u_MainTexture;
 uniform bool u_UseTexture = false;
-uniform int u_LinearOutput = 0;   // HDR hattında sRGB rengi doğrusal uzaya çevir
+uniform int u_LinearOutput = 0;   // In the HDR pipeline convert the sRGB colour to linear
 
 void main()
 {
@@ -41,7 +41,7 @@ void main()
     if (u_UseTexture)
         color *= texture(u_MainTexture, v_TexCoord).rgb;
 
-    // Gizmo'lara hafif gölgelendirme: şekil okunabilir olsun
+    // Light shading on gizmos: keep the shape readable
     vec3 n = normalize(v_Normal);
     float shade = 0.75 + 0.25 * clamp(dot(n, normalize(vec3(0.4, 0.8, 0.3))), 0.0, 1.0);
     color *= shade;

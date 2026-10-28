@@ -1,11 +1,12 @@
 #language GLSL
-// Conqueror's Engine - şerit (Line Renderer / Trail Renderer): CPU'da üretilen kameraya bakan üçgen şeritleri
+// Conqueror's Engine - ribbon (Line Renderer / Trail Renderer): camera-facing triangle strips built on the
+// CPU
 #type vertex
 #version 450 core
 
 #include "Include/FrameData.glsl"
 
-layout(location = 0) in vec3 a_Position;   // dünya
+layout(location = 0) in vec3 a_Position;   // world
 layout(location = 1) in vec2 a_UV;
 layout(location = 2) in vec4 a_Color;
 

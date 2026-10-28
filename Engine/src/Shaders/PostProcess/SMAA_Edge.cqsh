@@ -1,11 +1,11 @@
 #language GLSL
-// SMAA 1x (Ultra) 1. geçiş: parlaklık kenarı algılama (kenarsız piksel atılır, hedef önceden temizlenir)
-// Jorge Jimenez ve ark., SMAA (MIT lisansı, External/smaa/LICENSE.txt)
+// SMAA 1x (Ultra) pass 1: luma edge detection (pixels without an edge are discarded, the target is
+// cleared beforehand). Jorge Jimenez et al., SMAA (MIT licence, External/smaa/LICENSE.txt)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
 layout(location = 1) in vec2 a_TexCoord;
-uniform vec4 u_RTMetrics;   // (1/genişlik, 1/yükseklik, genişlik, yükseklik)
+uniform vec4 u_RTMetrics;   // (1/width, 1/height, width, height)
 #define SMAA_RT_METRICS u_RTMetrics
 #define SMAA_GLSL_4 1
 #define SMAA_PRESET_ULTRA 1

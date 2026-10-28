@@ -1,6 +1,6 @@
 #language GLSL
-// AMD FidelityFX Super Resolution 1 - RCAS (Robust Contrast Adaptive Sharpening), MIT lisansı (External/FidelityFX-FSR).
-// EASU çıktısını yerel kontrasta göre, halka üretmeden keskinleştirir.
+// AMD FidelityFX Super Resolution 1 - RCAS (Robust Contrast Adaptive Sharpening), MIT licence (External/FidelityFX-FSR).
+// Sharpens EASU's output by the local contrast without ringing.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;

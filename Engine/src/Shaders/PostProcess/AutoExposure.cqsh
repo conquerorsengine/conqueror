@@ -1,5 +1,6 @@
 #language GLSL
-// Otomatik pozlama: u_Mode 0 = log parlaklık (merkez ağırlıklı), 1 = zamanla uyum (1x1, önceki değerden)
+// Auto exposure: u_Mode 0 = log luminance (centre weighted), 1 = adaptation over time (1x1, from the
+// previous value)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -34,14 +35,14 @@ void main()
     {
         vec3 c = texture(u_Source, v_UV).rgb;
         float lum = max(Luminance(c), 1e-4);
-        // Merkez ağırlıklı ölçüm: ağırlık alfada (ortalama = Σ log·w / Σ w)
+        // Centre-weighted metering: the weight in alpha (mean = Σ log·w / Σ w)
         vec2 d = v_UV - 0.5;
         float w = mix(0.25, 1.0, exp(-dot(d, d) * 6.0));
         FragColor = vec4(log(lum) * w, w, 0.0, 1.0);
         return;
     }
     vec2 avg = textureLod(u_Source, vec2(0.5), u_MaxLod).rg;
-    float target = avg.x / max(avg.y, 1e-4);         // ortalama log parlaklık
+    float target = avg.x / max(avg.y, 1e-4);         // mean log luminance
     float previous = texture(u_Previous, vec2(0.5)).r;
     if (u_Reset == 1 || isnan(previous) || isinf(previous))
     {

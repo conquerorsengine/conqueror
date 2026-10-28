@@ -119,7 +119,7 @@ namespace Conqueror
         virtual void Unbind() const = 0;
 
         virtual void SetData(const void* data, uint32_t size) = 0;
-        // Tamponun bir bölümünü güncelle (bayt ofseti); kapasite aşılmamalı
+        // Update a part of the buffer (byte offset); must not exceed the capacity
         virtual void SetSubData(const void* data, uint32_t offset, uint32_t size) = 0;
 
         virtual const BufferLayout& GetLayout() const = 0;

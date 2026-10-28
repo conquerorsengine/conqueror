@@ -1,11 +1,11 @@
 #language GLSL
-// SMAA / MLAA 3. geçiş: komşu karışımı (ağırlıklara göre kenarın karşı yanındaki pikselle karıştırma)
-// Jorge Jimenez ve ark., SMAA (MIT lisansı, External/smaa/LICENSE.txt)
+// SMAA / MLAA pass 3: neighbourhood blending (mixing with the pixel on the other side of the edge by
+// the weights). Jorge Jimenez et al., SMAA (MIT licence, External/smaa/LICENSE.txt)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
 layout(location = 1) in vec2 a_TexCoord;
-uniform vec4 u_RTMetrics;   // (1/genişlik, 1/yükseklik, genişlik, yükseklik)
+uniform vec4 u_RTMetrics;   // (1/width, 1/height, width, height)
 #define SMAA_RT_METRICS u_RTMetrics
 #define SMAA_GLSL_4 1
 #define SMAA_PRESET_ULTRA 1

@@ -21,8 +21,8 @@ namespace Conqueror
         virtual void SetLayout(const BufferLayout& layout) override { m_Layout = layout; }
 
     private:
-        // Statik oluşturulup sonradan güncellenen tamponu (kumaş, düzenlenen terrain) içeriğini koruyarak dinamik kullanıma
-        // çevirir (sürücü her güncellemede GL_STATIC_DRAW performans uyarısı basıyordu)
+        // Turns a buffer created as static and updated later (cloth, edited terrain) into dynamic use while keeping its
+        // content (the driver printed a GL_STATIC_DRAW performance warning at every update)
         void MakeDynamic(const void* fullData);
 
         uint32_t m_RendererID{};

@@ -17,7 +17,8 @@ namespace Conqueror
 
     void SkinnedMesh::ComputeBoneBoxes()
     {
-        // PBRSkinned.cqsh ile aynı kural: ağırlığı > 0 ve 0 <= kimlik < 128 olan kemikler; hiçbiri yoksa köşe kıpırdamaz
+        // The same rule as PBRSkinned.cqsh: bones with weight > 0 and 0 <= id < 128; without any the vertex does not
+        // move
         constexpr int kMaxBones = 128;
         std::vector<glm::vec3> mn(kMaxBones + 1, glm::vec3(std::numeric_limits<float>::max()));
         std::vector<glm::vec3> mx(kMaxBones + 1, glm::vec3(-std::numeric_limits<float>::max()));

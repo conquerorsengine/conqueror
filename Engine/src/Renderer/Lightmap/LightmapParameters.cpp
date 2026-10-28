@@ -19,7 +19,7 @@ namespace Conqueror::LightmapParameterAssets
             return false;
         struct Cached { std::filesystem::file_time_type Time; LightmapParameters Params; };
         static std::unordered_map<std::string, Cached> cache;
-        static std::mutex mutex;   // pişirme ayrı thread'de okur
+        static std::mutex mutex;   // the bake reads it on a separate thread
         std::lock_guard<std::mutex> lock(mutex);
         const std::string file = SceneSerializer::ResolveAssetPath(path);
         std::error_code ec;

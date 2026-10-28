@@ -1,5 +1,5 @@
 #language GLSL
-// Video Player "Camera Far / Near Plane": tam ekran üçgen
+// Video Player "Camera Far / Near Plane": full-screen triangle
 #type vertex
 #version 450 core
 
@@ -28,7 +28,7 @@ uniform float u_Alpha = 1.0;
 void main()
 {
     vec4 c = texture(u_Texture, v_UV);
-    // HDR sahne hedefinde doğrusal renk (ton eşleme sonrası özgün renk)
+    // Linear colour in the HDR scene target (the original colour after tonemapping)
     if (CQ_Frame.FeatureFlags.x == 1)
         c.rgb = SRGBToLinear(c.rgb);
     FragColor = vec4(c.rgb, c.a * u_Alpha);

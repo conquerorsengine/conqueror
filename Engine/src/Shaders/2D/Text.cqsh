@@ -51,7 +51,7 @@ void main()
         alpha = dot(cov, vec4(0.25));
     }
     else
-        alpha = texture(u_Texture, v_TexCoord).r;   // FreeType bitmap'i kapsama (coverage) değeridir; doğrudan alfa olarak kullanılır
+        alpha = texture(u_Texture, v_TexCoord).r;   // The FreeType bitmap is coverage; used directly as alpha
     vec4 c = vec4(u_Color.rgb, u_Color.a * alpha);
     if (c.a < 0.003)
         discard;

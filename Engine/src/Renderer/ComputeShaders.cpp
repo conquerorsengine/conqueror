@@ -161,7 +161,7 @@ namespace Conqueror::ComputeShaders
                 {
                     if (!prm.Tex || !prm.Tex->GetRendererID())
                         break;
-                    // Uniform türü: image2D -> görüntü birimi (yazılabilir), sampler2D -> doku birimi
+                    // Uniform type: image2D -> image unit (writable), sampler2D -> texture unit
                     GLuint index = glGetProgramResourceIndex(p.Id, GL_UNIFORM, name.c_str());
                     GLenum props[] = { GL_TYPE };
                     GLint type = 0;

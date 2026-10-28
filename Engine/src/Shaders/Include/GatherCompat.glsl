@@ -1,5 +1,6 @@
-// textureGather yoksa (WebGL 2 / OpenGL ES 3.0, OpenGL 3.3: CQ_NO_GATHER) dört komşu texel tek tek okunur. Sıra ve konum
-// GL ile aynıdır: x = (i0, j1), y = (i1, j1), z = (i1, j0), w = (i0, j0); kenarda sıkıştırma (son işlem dokuları gibi).
+// Without textureGather (WebGL 2 / OpenGL ES 3.0, OpenGL 3.3: CQ_NO_GATHER) the four neighbouring texels are read one by
+// one. Order and position are the same as GL's: x = (i0, j1), y = (i1, j1), z = (i1, j0), w = (i0, j0); clamped at the
+// edge (like the post-processing textures).
 #ifdef CQ_NO_GATHER
 vec4 cqGather(sampler2D s, vec2 uv, int comp)
 {

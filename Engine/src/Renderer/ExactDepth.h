@@ -52,7 +52,7 @@ namespace Conqueror
         uint32_t m_Depth = 0, m_DepthFramebuffer = 0;
         uint32_t m_Range = 0, m_RangeFramebuffer = 0, m_Share = 0;
         uint32_t m_Wide = 0, m_WideFramebuffer = 0;
-        uint32_t m_WideTmp = 0, m_WideTmpFramebuffer = 0;   // yatay geçişin ara sonucu
+        uint32_t m_WideTmp = 0, m_WideTmpFramebuffer = 0;   // intermediate result of the horizontal pass
         uint32_t m_Width = 0, m_Height = 0;
         bool m_Failed = false;
     };

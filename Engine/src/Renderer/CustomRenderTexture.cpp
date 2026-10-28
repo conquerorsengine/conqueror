@@ -24,7 +24,7 @@ namespace Conqueror::CustomRenderTextures
     {
         struct Instance
         {
-            std::string Path;               // çözülmüş dosya yolu
+            std::string Path;               // resolved file path
             CustomRenderTextureAsset Asset;
             fs::file_time_type AssetTime{}, ShaderTime{};
             std::shared_ptr<RenderTargetTexture> Target, Previous;
@@ -39,7 +39,7 @@ namespace Conqueror::CustomRenderTextures
 
         std::unordered_map<std::string, Instance>& Instances()
         {
-            static auto* m = new std::unordered_map<std::string, Instance>();   // GL nesneleri Shutdown'da bırakılır
+            static auto* m = new std::unordered_map<std::string, Instance>();   // The GL objects are released in Shutdown
             return *m;
         }
 
@@ -195,7 +195,7 @@ namespace Conqueror::CustomRenderTextures
                 glClear(GL_COLOR_BUFFER_BIT);
                 if (in.InitTex && in.InitTex->GetRendererID())
                 {
-                    // Başlangıç dokusu: çerçeve tamponuna kopyala (boyuta ölçekler)
+                    // Initialisation texture: copy into the framebuffer (scaled to the size)
                     GLuint readFbo = 0;
                     glGenFramebuffers(1, &readFbo);
                     glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
@@ -216,7 +216,7 @@ namespace Conqueror::CustomRenderTextures
         {
             if (!in.Program)
                 return;
-            // Çift tampon: önceki kare -> Previous
+            // Double buffering: previous frame -> Previous
             if (in.Asset.DoubleBuffered)
                 glCopyImageSubData(in.Target->GetRendererID(), GL_TEXTURE_2D, 0, 0, 0, 0, in.Previous->GetRendererID(), GL_TEXTURE_2D, 0, 0, 0, 0,
                                    (GLsizei)in.Target->GetWidth(), (GLsizei)in.Target->GetHeight(), 1);
@@ -323,7 +323,7 @@ namespace Conqueror::CustomRenderTextures
             in.Previous->Resize((uint32_t)in.Asset.Width, (uint32_t)in.Asset.Height);
             in.Target->SetPath(key);
             it = map.emplace(key, std::move(in)).first;
-            it->second.AssetTime = {};   // ilk Refresh ayarları uygular
+            it->second.AssetTime = {};   // the first Refresh applies the settings
             Refresh(it->second);
             Initialize(it->second);
         }
@@ -337,7 +337,7 @@ namespace Conqueror::CustomRenderTextures
         for (auto& [key, in] : Instances())
         {
             if (in.LastFrame == frame)
-                continue;   // aynı karede ikinci kamera: tekrar güncelleme
+                continue;   // a second camera in the same frame: update again
             in.LastFrame = frame;
             Refresh(in);
             if (in.NeedsInit)

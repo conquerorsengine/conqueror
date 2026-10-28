@@ -25,7 +25,7 @@ VSOut VSMain(uint id : SV_VertexID)
     VSOut o;
     float2 p = float2((id << 1) & 2, id & 2);
     o.Pos = float4(p * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
-    o.UV = float2(p.x, 1.0 - p.y);   // GL yönü (satır 0 = alt) -> ekran (satır 0 = üst)
+    o.UV = float2(p.x, 1.0 - p.y);   // GL orientation (row 0 = bottom) -> screen (row 0 = top)
     return o;
 }
 float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV, 0).rgb, 1.0); }
@@ -82,7 +82,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             flags |= D3D11_CREATE_DEVICE_DEBUG;
         const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
         HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, 2, D3D11_SDK_VERSION, &m_Device, &m_FeatureLevel, &m_Context);
-        if (hr == E_INVALIDARG)   // 11.1 tanımayan çalışma zamanı
+        if (hr == E_INVALIDARG)   // runtime that does not know 11.1
             hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels + 1, 1, D3D11_SDK_VERSION, &m_Device, &m_FeatureLevel, &m_Context);
         if (FAILED(hr) && (flags & D3D11_CREATE_DEVICE_DEBUG))
         {
@@ -135,7 +135,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         DXGI_SWAP_CHAIN_DESC1 sd{};
         sd.Width = FramebufferWidth();
         sd.Height = FramebufferHeight();
-        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // motor çıktısı zaten sRGB kodlu
+        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // the engine's output is already sRGB-encoded
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         sd.BufferCount = 2;
@@ -144,7 +144,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         HRESULT hr = m_Factory->CreateSwapChainForHwnd(m_Device, m_Hwnd, &sd, nullptr, nullptr, &m_Swapchain);
         if (FAILED(hr))
         {
-            // Windows 7/8 ya da çevirme modelini desteklemeyen ortam
+            // Windows 7/8 or an environment without the flip model
             m_FlipModel = false;
             sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
             sd.BufferCount = 1;
@@ -155,7 +155,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             error = "CreateSwapChainForHwnd failed";
             return false;
         }
-        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // tam ekranı GLFW yönetir
+        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
         m_SwapWidth = sd.Width;
         m_SwapHeight = sd.Height;
         return CreateBackbufferView();
@@ -246,7 +246,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         {
             if (!wait)
                 return false;
-            EndTiming();   // sonuç için kareyi erken kapat (yeni bir aralık sonraki karede başlar)
+            EndTiming();   // close the frame early for the result (a new interval starts next frame)
         }
         D3D11_QUERY_DATA_TIMESTAMP_DISJOINT data{};
         for (;;)

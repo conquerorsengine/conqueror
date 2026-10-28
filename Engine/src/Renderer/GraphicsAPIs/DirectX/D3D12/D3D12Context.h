@@ -8,7 +8,7 @@ struct GLFWwindow;
 
 namespace Conqueror
 {
-    // Direct3D 12 arka ucu: cihaz + takas zinciri (DX::Core) ve GL çeviri katmanı (DxGL)
+    // Direct3D 12 back end: device + swap chain (DX::Core) and the GL translation layer (DxGL)
     class D3D12Context : public GraphicsContext
     {
     public:
