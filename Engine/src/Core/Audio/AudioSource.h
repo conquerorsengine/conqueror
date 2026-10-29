@@ -18,22 +18,22 @@ namespace Conqueror
         Exponential
     };
 
-    // Audio Source - Tek bir ses kaynağını temsil eder
+    // Audio Source - represents a single sound source
     class AudioSource : public AudioNode
     {
     public:
         AudioSource();
         ~AudioSource();
 
-        // Ses dosyası yükleme
+        // Loading the sound file
         bool LoadFromFile(const std::string& filepath);
         void Unload();
 
-        // Playback kontrolü
+        // Playback control
         void Play();
         void Pause();
         void Stop();
-        void Rewind(); // Başa sar
+        void Rewind(); // Rewind
 
         bool IsPlaying() const;
         bool IsLooping() const;
@@ -42,7 +42,7 @@ namespace Conqueror
         // Temel ayarlar
         void SetVolume(float volume);        // 0.0 - 1.0
         void SetPitch(float pitch);          // 0.5 - 2.0
-        void SetPan(float pan);              // -1.0 (sol) - 1.0 (sağ)
+        void SetPan(float pan);              // -1.0 (left) - 1.0 (right)
         void SetLooping(bool loop);
         void SetMute(bool mute);
 
@@ -50,9 +50,9 @@ namespace Conqueror
         float GetPitch() const;
         float GetPan() const;
 
-        // 3D Ses ayarları
+        // 3D sound settings
         void SetPosition(const glm::vec3& position);
-        void SetVelocity(const glm::vec3& velocity); // Doppler için
+        void SetVelocity(const glm::vec3& velocity); // For Doppler
         void SetDirection(const glm::vec3& direction);
         
         void SetMinDistance(float distance);
@@ -69,7 +69,7 @@ namespace Conqueror
         void SetSpatialization(bool enabled);
         bool IsSpatialized() const { return m_IsSpatialized; }
 
-        // Zaman kontrolü
+        // Time control
         float GetLengthInSeconds() const;
         float GetCurrentTimeInSeconds() const;
         void SetCurrentTimeInSeconds(float time);

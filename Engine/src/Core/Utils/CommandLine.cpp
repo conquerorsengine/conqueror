@@ -23,14 +23,14 @@ namespace Conqueror
                 size_t equalPos = arg.find('=');
                 if (equalPos != std::string::npos)
                 {
-                    // --name=value formatı
+                    // --name=value form
                     std::string name = arg.substr(2, equalPos - 2);
                     std::string value = arg.substr(equalPos + 1);
                     s_Arguments[name] = value;
                 }
                 else
                 {
-                    // --name value formatı veya sadece --flag
+                    // --name value form or just --flag
                     std::string name = arg.substr(2);
                     
                     if (i + 1 < argc && argv[i + 1][0] != '-')

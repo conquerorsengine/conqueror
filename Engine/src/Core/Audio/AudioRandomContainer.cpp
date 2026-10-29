@@ -30,7 +30,7 @@ namespace Conqueror::AudioRandomContainers
             std::string Path;
             size_t Index = 0;               // Sequential
             std::vector<size_t> Bag;        // Shuffle
-            std::deque<size_t> History;     // Random: son çalınanlar
+            std::deque<size_t> History;     // Random: the recently played ones
         };
         std::unordered_map<uint64_t, OwnerState>& States()
         {
@@ -128,7 +128,7 @@ namespace Conqueror::AudioRandomContainers
         }
         else if (a.Mode == 1)
         {
-            // Karıştır: her klip bir kez, sonra yeniden karıştır (bir önceki ilk olmasın)
+            // Shuffle: each clip once, then shuffle again (the previous one is not first)
             if (st.Bag.empty())
             {
                 for (size_t i = 0; i < n; ++i) st.Bag.push_back(i);

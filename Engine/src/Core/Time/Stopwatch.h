@@ -7,7 +7,7 @@
 
 namespace Conqueror
 {
-    // Lap time tracking için stopwatch
+    // Stopwatch for lap time tracking
     class CQ_API Stopwatch
     {
     public:
@@ -40,7 +40,7 @@ namespace Conqueror
         double GetFastestLapTime() const;
         double GetSlowestLapTime() const;
         
-        // Son lap'tan bu yana geçen süre
+        // Time since the last lap
         double GetCurrentLapTime() const;
         
     private:

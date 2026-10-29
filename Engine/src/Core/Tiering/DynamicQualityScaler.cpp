@@ -49,7 +49,7 @@ namespace Conqueror
         float avgFPS = GetAverageFPS();
         float fpsDiff = s_TargetFPS - avgFPS;
         
-        // FPS threshold kontrolü
+        // FPS threshold check
         if (std::abs(fpsDiff) > s_FPSThreshold)
         {
             s_IsScaling = true;
@@ -119,7 +119,7 @@ namespace Conqueror
         QualityLevel currentLevel = QualitySettings::GetQualityLevel();
         float avgFPS = GetAverageFPS();
         
-        // FPS düşükse quality düşür
+        // FPS low: lower the quality
         if (avgFPS < s_TargetFPS - s_FPSThreshold)
         {
             if (currentLevel > QualityLevel::Low)
@@ -129,7 +129,7 @@ namespace Conqueror
                 CQ_CORE_WARN("Quality downgraded to: {0} (FPS: {1})", (int)newLevel, avgFPS);
             }
         }
-        // FPS yüksekse quality artır
+        // FPS high: raise the quality
         else if (avgFPS > s_TargetFPS + s_FPSThreshold * 2.0f)
         {
             if (currentLevel < s_BaseQuality)

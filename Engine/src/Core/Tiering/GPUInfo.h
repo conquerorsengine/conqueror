@@ -43,7 +43,7 @@ namespace Conqueror
         static void Init();
         static const GPUInfo& GetInfo() { return s_Info; }
         
-        // OpenGL/Vulkan'dan bilgi çek
+        // Query the information from OpenGL / Vulkan
         static void QueryOpenGL();
         static void QueryVulkan();
         

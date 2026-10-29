@@ -6,7 +6,8 @@
 
 namespace Conqueror
 {
-    // Kabuk komutu: iOS / iPadOS'ta kabuk ve system() yok (SDK'da kullanılamaz), orada -1 döner
+    // Shell command: iOS / iPadOS have no shell and no system() (unavailable in the SDK); returns
+    // -1 there
     inline int RunShell(const char* command)
     {
 #if defined(CQ_PLATFORM_IOS)

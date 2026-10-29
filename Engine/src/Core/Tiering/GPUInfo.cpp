@@ -153,7 +153,7 @@ namespace Conqueror
             else if (s_Info.Renderer.find("RX") != std::string::npos) score += 1;
         }
         
-        // Score'a göre tier belirle
+        // Choose the tier from the score
         if (score >= 8) return GPUInfo::Tier::Ultra;
         else if (score >= 5) return GPUInfo::Tier::High;
         else if (score >= 3) return GPUInfo::Tier::Medium;

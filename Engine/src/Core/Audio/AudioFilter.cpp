@@ -323,7 +323,7 @@ namespace Conqueror
 
     void AudioEchoFilter::SetParams(float delayMs, float decay, float wetMix, float dryMix)
     {
-        (void)delayMs; // delayMs miniaudio'da kolayca dinamik olarak değiştirilemez
+        (void)delayMs; // delayMs cannot easily be changed dynamically in miniaudio
         if (m_Node)
         {
             ma_delay_node* node = static_cast<ma_delay_node*>(m_Node);

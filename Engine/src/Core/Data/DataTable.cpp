@@ -57,7 +57,7 @@ namespace Conqueror
                     t.Index.emplace(Lower(t.Rows[r][0].Text), r);
         }
 
-        // CSV satırını ayır: tırnaklı alanlar ("a, b"), "" kaçış
+        // Split a CSV line: quoted fields ("a, b"), "" escape
         std::vector<std::string> SplitCSV(const std::string& line, char sep)
         {
             std::vector<std::string> out;
@@ -130,7 +130,7 @@ namespace Conqueror
             std::istringstream in(text);
             std::string line;
             std::vector<std::string> lines;
-            // Tırnak içinde satır sonu olabilir: tırnaklar kapanana kadar birleştir
+            // A quoted field may contain a line break: join until the quotes close
             std::string pending;
             while (std::getline(in, line))
             {
@@ -143,7 +143,7 @@ namespace Conqueror
                 }
             }
             if (lines.empty()) { out.Error = "empty table"; return false; }
-            // Ayırıcı: başlıkta noktalı virgül virgülden çoksa ';'
+            // Separator: ';' if the header has more semicolons than commas
             const std::string& header = lines[0];
             char sep = std::count(header.begin(), header.end(), ';') > std::count(header.begin(), header.end(), ',') ? ';' : ',';
             for (auto& h : SplitCSV(header, sep))
@@ -166,7 +166,7 @@ namespace Conqueror
             YAML::Node root;
             try { root = YAML::Load(text); }
             catch (const YAML::Exception& e) { out.Error = e.what(); return false; }
-            // Satırlar: [ {..}, {..} ] ya da { anahtar: {..} }
+            // Rows: [ {..}, {..} ] or { key: {..} }
             std::vector<std::pair<std::string, YAML::Node>> rows;
             if (root.IsSequence())
             {

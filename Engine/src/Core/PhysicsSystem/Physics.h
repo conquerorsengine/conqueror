@@ -8,7 +8,7 @@ namespace Conqueror
 {
     class Entity;
 
-    // Physics API - Script'lerden kullanılabilir
+    // Physics API - usable from scripts
     class CQ_API Physics
     {
     public:

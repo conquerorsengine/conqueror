@@ -936,7 +936,7 @@ namespace Conqueror::AI
             !entity.HasComponent<SpotLightComponent>())
         {
             entity.AddComponent<DirectionalLightComponent>();
-            // Yön dönüşten gelir: dönüşsüz nesnede güneşi aşağı eğ
+            // The direction comes from the rotation: tilt the sun downward on an unrotated object
             auto& rot = entity.GetComponent<TransformComponent>().Rotation;
             if (glm::dot(rot, rot) < 1e-8f)
                 rot = Math::EulerForForward(glm::vec3(-0.4f, -1.0f, -0.3f));
@@ -1416,7 +1416,7 @@ namespace Conqueror::AI
         }
         else if (componentType == "Image")
         {
-            // Eski Image bileşeni Sprite Renderer'a katıldı
+            // The old Image component was merged into the Sprite Renderer
             if (!entity.HasComponent<SpriteRendererComponent>())
                 entity.AddComponent<SpriteRendererComponent>();
             return "Added Sprite Renderer component to '" + nameOrUuid + "'.";

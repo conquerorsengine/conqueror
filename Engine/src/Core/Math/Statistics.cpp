@@ -6,7 +6,7 @@ namespace Conqueror::Math {
 
     const double PI = 3.14159265358979323846;
 
-    // Faktöriyel (Yardımcı)
+    // Factorial (helper)
     static double Factorial(int n) {
         if (n <= 1) return 1.0;
         double res = 1.0;

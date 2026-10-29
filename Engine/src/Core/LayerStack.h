@@ -17,7 +17,7 @@ namespace Conqueror
         void PushOverlay(Layer* overlay);
         void PopLayer(Layer* layer);
         void PopOverlay(Layer* overlay);
-        // Tüm katmanları ayır ve sil (uygulama kapanırken alt sistemlerden önce)
+        // Detach and delete all layers (before the subsystems when the application closes)
         void Clear();
 
         std::vector<Layer*>::iterator begin() { return m_Layers.begin(); }

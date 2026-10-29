@@ -6,7 +6,7 @@
 
 namespace Conqueror
 {
-    // Sistem saati ve zaman ölçümü
+    // System clock and time measurement
     class CQ_API Clock
     {
     public:
@@ -15,14 +15,14 @@ namespace Conqueror
         
         Clock();
         
-        // Stopwatch fonksiyonları
+        // Stopwatch functions
         void Start();
         void Stop();
         void Reset();
         double GetElapsedSeconds() const;
         double GetElapsedMilliseconds() const;
         
-        // Sistem zamanı
+        // System time
         static std::string GetCurrentTime(); // HH:MM:SS
         static std::string GetCurrentDate(); // YYYY-MM-DD
         static std::string GetCurrentDateTime(); // YYYY-MM-DD HH:MM:SS

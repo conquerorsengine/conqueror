@@ -105,7 +105,7 @@ namespace Conqueror
                 }
             }
 
-            // Klip zamanı: sarma moduna göre
+            // Clip time: by the wrap mode
             float WrapTime(float t, float length, AnimWrapMode mode, bool clipLoop, bool& finished)
             {
                 finished = false;
@@ -197,7 +197,7 @@ namespace Conqueror
                 out << YAML::Key << "Path" << YAML::Value << c.Path;
                 out << YAML::Key << "Component" << YAML::Value << c.Component;
                 out << YAML::Key << "Field" << YAML::Value << c.Field;
-                // Anahtar: [zaman, x, y, z, w, ara değerleme]
+                // Key: [time, x, y, z, w, interpolation]
                 out << YAML::Key << "Keys" << YAML::Value << YAML::BeginSeq;
                 for (const auto& k : c.Channel.Keys)
                     out << YAML::Flow << YAML::BeginSeq << k.Time << k.Value.x << k.Value.y << k.Value.z << k.Value.w << InterpName(k.Interp)
@@ -362,7 +362,7 @@ namespace Conqueror
         {
             if (nameOrPath.empty())
                 return a.Clip.empty() && !a.Clips.empty() ? a.Clips.front() : a.Clip;
-            // Bileşenin kliplerinden biri: tam yol ya da dosya adı (uzantısız)
+            // One of the component's clips: the full path or the file name (without extension)
             auto matches = [&](const std::string& p) {
                 return !p.empty() && (p == nameOrPath || fs::path(p).stem().string() == nameOrPath || fs::path(p).filename().string() == nameOrPath);
             };
@@ -371,7 +371,7 @@ namespace Conqueror
             for (const auto& c : a.Clips)
                 if (matches(c))
                     return c;
-            return nameOrPath;   // proje içindeki başka bir klip dosyası
+            return nameOrPath;   // another clip file in the project
         }
 
         bool Play(Entity entity, const std::string& clip)
@@ -422,7 +422,7 @@ namespace Conqueror
                 const float prevLocal = WrapTime(before, length, a.WrapMode, clip->Loop, finished);
                 const float local = WrapTime(a.Time, length, a.WrapMode, clip->Loop, finished);
                 Apply(e, *clip, local);
-                // Olaylar: döngüde sona geçildiyse iki parça
+                // Events: two parts if the end was passed in a loop
                 if (local >= prevLocal)
                     FireEvents(scene, e, *clip, before <= 0.0f ? -1e-4f : prevLocal, local);
                 else

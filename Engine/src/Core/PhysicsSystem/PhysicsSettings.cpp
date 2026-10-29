@@ -87,7 +87,7 @@ namespace Conqueror
         }
         catch (const YAML::Exception&)
         {
-            // Bozuk değerler varsayılanlarda kalır
+            // Invalid values keep their defaults
         }
         FixedTimestep = std::clamp(FixedTimestep, 1.0f / 1000.0f, 0.25f);
         MaxSubSteps = std::clamp(MaxSubSteps, 1, 64);

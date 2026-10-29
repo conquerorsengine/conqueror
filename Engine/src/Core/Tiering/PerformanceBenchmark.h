@@ -29,16 +29,16 @@ namespace Conqueror
 
         static void Init();
         
-        // Benchmark çalıştır (duration saniye boyunca)
+        // Run the benchmark (for duration seconds)
         static BenchmarkResult RunBenchmark(float duration = 5.0f);
         
-        // Belirli bir quality level'da benchmark
+        // Benchmark at a given quality level
         static BenchmarkResult RunBenchmarkAtQuality(QualityLevel level, float duration = 3.0f);
         
-        // Otomatik quality level bul (target FPS'e göre)
+        // Find the quality level automatically (by the target FPS)
         static QualityLevel FindOptimalQuality(float targetFPS = 60.0f);
         
-        // Custom benchmark (kullanıcı tanımlı scene)
+        // Custom benchmark (user-defined scene)
         static BenchmarkResult RunCustomBenchmark(
             std::function<void()> setupFunc,
             std::function<void(float)> updateFunc,

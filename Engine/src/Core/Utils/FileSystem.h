@@ -6,8 +6,8 @@
 #include <functional>
 #include <filesystem>
 
-// windows.h önce include edildiyse makrolar (DeleteFile->DeleteFileA vb.) buradaki
-// bildirimleri bozar; header her durumda makro-dirençli olsun
+// If windows.h was included first, its macros (DeleteFile->DeleteFileA etc.) break the declarations
+// here; keep the header macro-proof in every case
 #ifdef DeleteFile
     #undef DeleteFile
 #endif
@@ -37,7 +37,7 @@ namespace Conqueror
 {
     namespace FileSystem
     {
-        // Dosya varlık kontrolü
+        // File existence check
         CQ_API bool Exists(const std::string& path);
         CQ_API bool IsFile(const std::string& path);
         CQ_API bool IsDirectory(const std::string& path);
@@ -48,7 +48,7 @@ namespace Conqueror
         CQ_API bool WriteFile(const std::string& path, const std::string& content);
         CQ_API bool WriteFileBinary(const std::string& path, const std::vector<uint8_t>& data);
 
-        // Dosya/dizin işlemleri
+        // File / directory operations
         CQ_API bool CreateDirectory(const std::string& path);
         CQ_API bool CreateDirectories(const std::string& path);
         CQ_API bool DeleteFile(const std::string& path);
@@ -67,7 +67,7 @@ namespace Conqueror
         CQ_API std::string ChangeExtension(const std::string& path, const std::string& extension);
         CQ_API std::string GetDirectoryPath(const std::string& path);
 
-        // Path işlemleri
+        // Path operations
         CQ_API std::string GetAbsolutePath(const std::string& path);
         CQ_API std::string GetRelativePath(const std::string& path, const std::string& base);
         CQ_API std::string CombinePaths(const std::string& path1, const std::string& path2);
@@ -82,7 +82,7 @@ namespace Conqueror
         CQ_API std::vector<std::string> ListDirectories(const std::string& directory, bool recursive = false);
         CQ_API std::vector<std::string> ListFilesWithExtension(const std::string& directory, const std::string& extension, bool recursive = false);
 
-        // Özel dizinler
+        // Special directories
         CQ_API std::string GetCurrentDirectory();
         CQ_API bool SetCurrentDirectory(const std::string& path);
         CQ_API std::string GetExecutablePath();

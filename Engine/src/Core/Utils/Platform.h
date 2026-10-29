@@ -14,8 +14,8 @@ namespace Conqueror
         CQ_API std::string GetArchitecture();
         CQ_API std::string GetComputerName();
         CQ_API std::string GetUserName();
-        // Steam Deck (LCD "Jupiter" / OLED "Galileo"): Steam'in SteamDeck=1 değişkeni, DMI kart adı ya da
-        // CQ_STEAM_DECK=1 (deneme için). Sonuç ilk çağrıda belirlenir.
+        // Steam Deck (LCD "Jupiter" / OLED "Galileo"): Steam's SteamDeck=1 variable, the DMI board name
+        // or CQ_STEAM_DECK=1 (for testing). The result is decided at the first call.
         CQ_API bool IsSteamDeck();
         
         // CPU bilgileri

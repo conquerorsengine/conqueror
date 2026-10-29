@@ -271,7 +271,8 @@ namespace Conqueror
             Read(e, "AutoSaveMinutes", s_Editor.AutoSaveMinutes);
             Read(e, "ExternalScriptEditor", s_Editor.ExternalScriptEditor);
         }
-        // Giriş haritası: projede varsa onu, yoksa motorun varsayılanını yükle (proje değişince sıfırlanır)
+        // Input map: the project's if it has one, else the engine's default (reset when the project
+        // changes)
         if (auto in = root["InputConfig"]; in && in.IsScalar())
         {
             Input::ClearContexts();

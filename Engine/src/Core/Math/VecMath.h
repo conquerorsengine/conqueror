@@ -10,7 +10,7 @@ namespace Conqueror::Math
         CQVec2(float x, float y) : x(x), y(y) {}
     };
 
-    // Motor seviyesinde saf vektör tipi (glm bağımsız)
+    // Engine-level plain vector type (independent of glm)
     struct CQ_API CQVec3
     {
         float x = 0.0f, y = 0.0f, z = 0.0f;

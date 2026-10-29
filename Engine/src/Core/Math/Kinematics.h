@@ -13,7 +13,7 @@ namespace Conqueror::Math {
 
     class CQ_API Kinematics {
     public:
-        // İleri Kinematik (Forward Kinematics)
+        // Forward kinematics
         static std::vector<CQVec3> ForwardKinematics(const std::vector<Joint>& chain, const CQVec3& rootPosition);
 
         // Ters Kinematik - FABRIK (Forward And Backward Reaching Inverse Kinematics)

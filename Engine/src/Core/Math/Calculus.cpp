@@ -29,7 +29,7 @@ namespace Conqueror::Math {
     }
 
     double Calculus::IntegralSimpson13(const std::function<double(double)>& f, double a, double b, int n) {
-        if (n % 2 != 0) n++; // Çift olmalı
+        if (n % 2 != 0) n++; // Must be even
         double h = (b - a) / n;
         double sum = f(a) + f(b);
         for (int i = 1; i < n; i += 2) sum += 4.0 * f(a + i * h);
@@ -38,7 +38,7 @@ namespace Conqueror::Math {
     }
 
     double Calculus::IntegralSimpson38(const std::function<double(double)>& f, double a, double b, int n) {
-        if (n % 3 != 0) n += 3 - (n % 3); // 3'ün katı olmalı
+        if (n % 3 != 0) n += 3 - (n % 3); // Must be a multiple of 3
         double h = (b - a) / n;
         double sum = f(a) + f(b);
         for (int i = 1; i < n; ++i) {
@@ -49,7 +49,7 @@ namespace Conqueror::Math {
     }
 
     double Calculus::IntegralGaussianQuadrature(const std::function<double(double)>& f, double a, double b) {
-        // 5 noktalı Gaussian Quadrature
+        // 5-point Gaussian quadrature
         double x[] = {0.0, 0.5384693, -0.5384693, 0.9061798, -0.9061798};
         double w[] = {0.5688889, 0.4786287, 0.4786287, 0.2369269, 0.2369269};
         double sum = 0.0;

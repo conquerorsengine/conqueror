@@ -11,7 +11,7 @@ namespace Conqueror::Archive
 {
     namespace
     {
-        // ustar başlığı (512 bayt)
+        // ustar header (512 bytes)
         struct Header
         {
             char Name[100];
@@ -53,7 +53,7 @@ namespace Conqueror::Archive
             return v;
         }
 
-        // Uzun yollar: ustar önek (155) + ad (100); daha uzunu için GNU "././@LongLink"
+        // Long paths: ustar prefix (155) + name (100); longer ones via GNU "././@LongLink"
         bool SplitPath(const std::string& path, std::string& prefix, std::string& name)
         {
             if (path.size() <= 100)
@@ -180,7 +180,7 @@ namespace Conqueror::Archive
             if (gzread(f, &h, sizeof(h)) != (int)sizeof(h))
                 break;
             if (h.Name[0] == '\0')
-                break;   // arşiv sonu
+                break;   // end of archive
             const uint64_t size = ParseOctal(h.Size, sizeof(h.Size));
             if (size > (1ull << 32))
             {
@@ -214,7 +214,7 @@ namespace Conqueror::Archive
             if (h.Type != '0' && h.Type != '\0')
             {
                 longName.clear();
-                continue;   // klasör ve diğer türler: dosyalar yolu zaten taşır
+                continue;   // folders and other types: the files carry the path anyway
             }
             Entry e;
             if (!longName.empty())

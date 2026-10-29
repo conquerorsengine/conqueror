@@ -29,7 +29,7 @@ namespace Conqueror::Math {
         CQVec3 root = jointPositions[0];
         float distToTarget = Vec3Distance(root, target);
 
-        // Ulaşılamazsa tamamen uzat
+        // Out of reach: stretch fully
         if (distToTarget >= totalLength) {
             CQVec3 dir = Vec3Normalize(Vec3Sub(target, root));
             for (int i = 1; i < numJoints; ++i) {
@@ -86,7 +86,7 @@ namespace Conqueror::Math {
                             axis = Vec3Normalize(axis);
                             CQQuat rotation = QuatFromAxisAngle(axis, angle);
                             
-                            // Rotasyonu i'den sonraki tüm eklemlere uygula
+                            // Apply the rotation to all joints after i
                             for (int j = i + 1; j < numJoints; ++j) {
                                 CQVec3 localPos = Vec3Sub(jointPositions[j], jointPositions[i]);
                                 localPos = QuatMultiplyVec3(rotation, localPos);

@@ -26,7 +26,7 @@ namespace Conqueror::LoadingProgress
 
     void Report(const std::string& step, const std::string& detail, float fraction)
     {
-        // Dinleyici çizerken yeniden çağrılırsa (çizimin yüklediği bir doku) atlanır
+        // Skipped if called again while the listener draws (a texture the drawing loads)
         if (!H() || s_InReport)
             return;
         s_InReport = true;

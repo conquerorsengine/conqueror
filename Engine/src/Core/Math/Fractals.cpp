@@ -38,18 +38,18 @@ namespace Conqueror::Math {
             r = Vec3Length(z);
             if (r > 2.0f) break;
 
-            // Kutupsal koordinatlara dönüştür
+            // Convert to polar coordinates
             float theta = std::acos(z.z / r);
             float phi = std::atan2(z.y, z.x);
 
             dr = std::pow(r, power - 1.0f) * power * dr + 1.0f;
 
-            // Ölçekle ve döndür
+            // Scale and rotate
             float zr = std::pow(r, power);
             theta = theta * power;
             phi = phi * power;
 
-            // Geri kartezyene dönüştür
+            // Back to Cartesian
             z.x = zr * std::sin(theta) * std::cos(phi);
             z.y = zr * std::sin(theta) * std::sin(phi);
             z.z = zr * std::cos(theta);

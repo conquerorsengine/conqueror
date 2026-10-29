@@ -57,7 +57,7 @@ namespace Conqueror
             {
                 ++lineNo;
                 std::string t = Trim(line);
-                // Her aşama (#type) ayrı derleme birimidir: tek-sefer korumasını sıfırla
+                // Each stage (#type) is a separate compilation unit: reset the include-once guard
                 if (depth == 0 && t.rfind("#type", 0) == 0)
                     included.clear();
                 if (t.rfind("#include", 0) == 0)
@@ -166,7 +166,7 @@ namespace Conqueror
                     size_t spacePos = trimmed.find(' ');
                     if (spacePos != std::string::npos)
                         result.Language = ShaderLanguageFromString(Trim(trimmed.substr(spacePos + 1)));
-                    cleanSource += "\n"; // satır numaraları hata mesajlarında doğru kalsın
+                    cleanSource += "\n"; // keep the line numbers right in error messages
                     continue;
                 }
             }

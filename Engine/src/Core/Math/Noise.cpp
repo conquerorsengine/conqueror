@@ -26,7 +26,7 @@ namespace Conqueror::Math
             138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180
         };
         
-        // Seed'e göre permutation table'ı karıştır
+        // Shuffle the permutation table by the seed
         for (int i = 0; i < 256; i++)
         {
             m_Permutation[i] = p[i];

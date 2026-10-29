@@ -5,7 +5,7 @@
 
 namespace Conqueror::Math
 {
-    // Motor seviyesinde saf matris tipi (glm bağımsız)
+    // Engine-level plain matrix type (independent of glm)
     using CQMat4 = std::array<float, 16>;
     using CQMat3 = std::array<float, 9>;
 

@@ -28,7 +28,8 @@ namespace Conqueror::AI
     {
         if (m_Initialized) return;
 
-        // Kayıtlı API bağlantısı (anahtar yeniden doğrulanmaz; model listesi arka planda yenilenir)
+        // Saved API connection (the key is not validated again; the model list refreshes in the
+        // background)
         auto creds = AIAuth::LoadCredentials();
         ApiVendor vendor;
         if (creds.IsLoggedIn && creds.Mode == "api" && ApiVendorFromId(creds.ProviderName, vendor) && !creds.ApiKey.empty())
