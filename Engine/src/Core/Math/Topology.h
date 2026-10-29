@@ -13,11 +13,11 @@ namespace Conqueror::Math {
         // Mesh topolojisi temel bilgileri
         static int CalculateEulerCharacteristic(int vertexCount, int edgeCount, int faceCount);
         
-        // Çokgenin alanını hesaplama (herhangi bir düzlemsel çokgen)
+        // Area of a polygon (any planar polygon)
         static float CalculateFaceArea(const std::vector<CQVec3>& vertices, const Face& face);
 
-        // Catmull-Clark Yüzey Bölme Algoritması (Basitleştirilmiş)
-        // Yeni köşe pozisyonlarını ve yeni yüzeyleri üretir
+        // Catmull-Clark subdivision (simplified). Produces the new vertex positions and the new
+        // faces
         static void CatmullClarkSubdivision(
             const std::vector<CQVec3>& inVertices, 
             const std::vector<Face>& inFaces,

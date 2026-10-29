@@ -15,7 +15,7 @@ namespace Conqueror
         
         virtual ma_node_base* GetNativeNode() const = 0;
         
-        // Bu dugumun cikisini bir sonraki dugumun girisine baglar
+        // Connects this node's output to the next node's input
         void ConnectTo(AudioNode* nextNode);
         
         // Bu dugumu dogrudan Engine'in ana cikisina (Endpoint) baglar

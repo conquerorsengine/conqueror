@@ -7,7 +7,7 @@ namespace Conqueror
         : m_Stop(false)
     {
         if constexpr (!Threads::Available)
-            numThreads = 0;   // Submit işleri hemen çalıştırır
+            numThreads = 0;   // Submit runs jobs immediately
         for (size_t i = 0; i < numThreads; ++i)
         {
             m_Workers.emplace_back([this]() {

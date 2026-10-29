@@ -26,7 +26,7 @@ namespace Conqueror
         {
             std::vector<Voice> Voices;
             uint32_t NextHandle = 1;
-            std::unordered_set<std::string> FailedPaths;   // eksik dosya her çağrıda günlüğü doldurmasın
+            std::unordered_set<std::string> FailedPaths;   // a missing file should not fill the log on every call
         };
 
         State& S()
@@ -50,7 +50,7 @@ namespace Conqueror
         {
             if (requestedPath.empty() || !AudioEngine::IsInitialized())
                 return 0;
-            const std::string path = Localization::Remap(requestedPath);   // yerelleştirme Remaps
+            const std::string path = Localization::Remap(requestedPath);   // localisation Remaps
             ma_engine* engine = AudioEngine::Get().GetNativeEngine();
             if (!engine)
                 return 0;
@@ -58,7 +58,7 @@ namespace Conqueror
             if (s.FailedPaths.count(path))
                 return 0;
 
-            // Ses sınırı: en eski sesi kes
+            // Voice limit: cut the oldest voice
             while ((int)s.Voices.size() >= AudioOneShots::MaxVoices)
             {
                 Release(s.Voices.front());

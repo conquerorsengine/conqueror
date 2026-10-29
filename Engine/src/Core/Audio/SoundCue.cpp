@@ -45,8 +45,8 @@ namespace Conqueror::SoundCues
 
         struct OwnerState
         {
-            std::unordered_map<int, int> LastPick;    // Random: son seçilen giriş
-            std::unordered_map<int, int> Next;        // Sequence: sıradaki giriş
+            std::unordered_map<int, int> LastPick;    // Random: the last chosen entry
+            std::unordered_map<int, int> Next;        // Sequence: the next entry
         };
 
         std::unordered_map<uint64_t, OwnerState>& States()

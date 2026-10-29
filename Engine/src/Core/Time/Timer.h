@@ -5,7 +5,7 @@
 
 namespace Conqueror
 {
-    // Geri sayım timer
+    // Countdown timer
     class CQ_API Timer
     {
     public:
@@ -29,7 +29,7 @@ namespace Conqueror
         void SetDuration(float duration) { m_Duration = duration; }
         void SetLoop(bool loop) { m_Loop = loop; }
         
-        // Callback timer bittiğinde çağrılır
+        // The callback is called when the timer ends
         void SetCallback(std::function<void()> callback) { m_Callback = callback; }
         
     private:

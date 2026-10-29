@@ -26,7 +26,7 @@ namespace Conqueror
         uint32_t PostProcessPasses = 0;
         uint32_t CulledObjects = 0;
 
-        // GPU zamanlamaları (ms, timer query ile ölçülür)
+        // GPU timings (ms, measured with timer queries)
         float GPUFrameMs = 0.0f;
         float GPUShadowMs = 0.0f;
         float GPUPostMs = 0.0f;
@@ -65,7 +65,7 @@ namespace Conqueror
             DebugSolidVertices = 0;
             DebugTextEntries = 0;
             DebugTimedEntries = 0;
-            // TextureMemory ve MeshMemory sıfırlanmıyor - persistent
+            // TextureMemory and MeshMemory are not reset - persistent
         }
     };
 }

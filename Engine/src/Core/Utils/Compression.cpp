@@ -94,14 +94,14 @@ namespace Conqueror
             {
                 case CompressionAlgorithm::Zlib:
                 {
-                    // Başlangıç boyutu tahmin et (genelde 2-4x)
+                    // Estimate the initial size (usually 2-4x)
                     uLongf decompressedSize = inputSize * 4;
                     output.resize(decompressedSize);
                     
                     int result = uncompress(output.data(), &decompressedSize,
                                           (const Bytef*)input, inputSize);
                     
-                    // Eğer buffer yetersizse büyüt
+                    // Grow the buffer if it is too small
                     while (result == Z_BUF_ERROR)
                     {
                         decompressedSize *= 2;
@@ -239,7 +239,7 @@ namespace Conqueror
                     return inputSize;
                 
                 default:
-                    return inputSize * 2; // Güvenli tahmin
+                    return inputSize * 2; // Safe estimate
             }
         }
     }

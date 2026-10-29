@@ -9,7 +9,7 @@
 
 namespace Conqueror
 {
-    // İşletim sisteminin dosya yöneticisinden pencereye dosya / klasör bırakıldı
+    // A file / folder was dropped onto the window from the operating system's file manager
     class WindowFileDropEvent : public Event
     {
     public:

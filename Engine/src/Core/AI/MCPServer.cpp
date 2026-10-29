@@ -210,7 +210,7 @@ namespace Conqueror::AI
         }
         m_Socket = nullptr;
         m_Running = false;
-        // Bekleyen çağrılar yanıtsız kalmasın
+        // Pending calls do not stay unanswered
         std::lock_guard<std::mutex> lock(m_QueueMutex);
         for (auto& c : m_Queue)
             c->Result.set_value("The editor stopped the MCP server.");
@@ -271,7 +271,7 @@ namespace Conqueror::AI
             headers[ToLower(line.substr(0, colon))] = value;
         }
 
-        // Tarayıcıdaki bir sayfanın yerel sunucuya istek atması (DNS rebinding) engellenir: Origin yalnız yerel olabilir
+        // A browser page sending requests to the local server (DNS rebinding) is blocked: the Origin can only be local
         if (auto it = headers.find("origin"); it != headers.end())
         {
             const std::string o = ToLower(it->second);
@@ -296,7 +296,7 @@ namespace Conqueror::AI
         }
         if (method != "POST")
         {
-            // Sunucudan istemciye akış (GET / SSE) yok: yanıtlar POST'un kendi gövdesinde döner
+            // No server-to-client stream (GET / SSE): replies come back in the POST's own body
             SendAll(*sock, fd, HttpResponse(405, "", "Allow: POST\r\n"));
             return;
         }

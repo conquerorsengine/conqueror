@@ -48,7 +48,7 @@ namespace Conqueror::Math {
             double fx = func(x);
             if (std::abs(fx) < tolerance) return x;
             double dfx = deriv(x);
-            if (std::abs(dfx) < 1e-10) break; // Sıfıra bölme hatasını engelle
+            if (std::abs(dfx) < 1e-10) break; // Avoid a division by zero
             x = x - fx / dfx;
         }
         return x;
@@ -124,7 +124,7 @@ namespace Conqueror::Math {
             }
             
             double s = 0.84 * std::pow(tolerance * h / error, 0.25);
-            h = h * std::clamp(s, 0.1, 4.0); // Adım boyutunu sınırla
+            h = h * std::clamp(s, 0.1, 4.0); // Limit the step size
         }
 
         tOut = t;

@@ -18,7 +18,7 @@ namespace Conqueror
             return T * R * S;
         }
 
-        // İkili arama ile anahtar kare
+        // Keyframe by binary search
         template<typename K>
         size_t FindKey(const std::vector<K>& keys, float t)
         {
@@ -88,7 +88,7 @@ namespace Conqueror
             out[i].Rotation = nodes[i].Node->BindRotation;
             out[i].Scale = nodes[i].Node->BindScale;
         }
-        // Blend shape kanalları: ağırlık 0
+        // Blend shape channels: weight 0
         for (size_t i = nodes.size(); i < out.size(); ++i)
             out[i] = BonePose{};
     }
@@ -134,7 +134,7 @@ namespace Conqueror
             out[i].Rotation = SampleQuat(ch.Rotations, ticks, node->BindRotation);
             out[i].Scale = SampleVec3(ch.Scales, ticks, node->BindScale);
         }
-        // Blend shape ağırlıkları: doğrusal ara değer (klipte eğrisi olmayan kanal 0)
+        // Blend shape weights: linear interpolation (a channel without a curve in the clip is 0)
         for (size_t m = 0; m < skeleton.MorphNames.size(); ++m)
         {
             BonePose& p = out[nodes.size() + m];
@@ -194,7 +194,7 @@ namespace Conqueror
         {
             accumulator[i].Translation += pose[i].Translation * weight;
             accumulator[i].Scale += pose[i].Scale * weight;
-            // Kuaterniyon işaret düzeltmesi (aynı yarıküre)
+            // Quaternion sign fix (same hemisphere)
             glm::quat q = pose[i].Rotation;
             const glm::quat& acc = accumulator[i].Rotation;
             if (glm::dot(acc, q) < 0.0f)

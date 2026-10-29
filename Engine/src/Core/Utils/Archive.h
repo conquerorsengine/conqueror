@@ -6,8 +6,9 @@
 #include <string>
 #include <vector>
 
-// Paket arşivi (.cqpackage): gzip ile sıkıştırılmış tar (Unity .unitypackage gibi tek dosya; dış araçlarla da açılır).
-// Girdi yolları proje köküne göre ("Assets/Materials/Brick.cqmat", "Packages/my.addon/addon.yaml").
+// Package archive (.cqpackage): a gzip-compressed tar (a single file like Unity's .unitypackage; opens with external
+// tools too). Entry paths relative to the project root ("Assets/Materials/Brick.cqmat",
+// "Packages/my.addon/addon.yaml").
 namespace Conqueror::Archive
 {
     struct Entry

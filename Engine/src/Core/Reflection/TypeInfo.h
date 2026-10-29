@@ -59,7 +59,7 @@ namespace Conqueror::Reflection
         virtual std::string GetName() const = 0;
     };
 
-    // Range attribute (min/max değerler için)
+    // Range attribute (for min / max values)
     class CQ_API RangeAttribute : public Attribute
     {
     public:
@@ -118,7 +118,8 @@ namespace Conqueror::Reflection
     {
     public:
         std::string Name;
-        // Windows'ta dışa aktarılan sınıfın örtük kurucusu üretilir: type_index'in varsayılan kurucusu yok
+        // On Windows the implicit constructor of the exported class is generated: type_index has no
+        // default constructor
         std::type_index ReturnType = typeid(void);
         std::vector<std::type_index> ParameterTypes;
         
@@ -217,7 +218,7 @@ namespace Conqueror::Reflection
             PropertyInfo prop;
             prop.Name = name;
             prop.TypeIndex = std::type_index(typeid(PropType));
-            prop.Offset = 0; // Offset hesaplaması member pointer ile yapılamaz
+            prop.Offset = 0; // The offset cannot be computed with a member pointer
             prop.Size = sizeof(PropType);
             prop.Flags = flags;
             prop.Type = DeducePropertyType<PropType>();

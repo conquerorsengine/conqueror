@@ -104,15 +104,13 @@ namespace Conqueror
 
     std::string PlatformDetection::GetGPUName()
     {
-        // OpenGL renderer string'den alınabilir
-        // Şimdilik placeholder
+        // Could be taken from the OpenGL renderer string. A placeholder for now
         return "Unknown GPU";
     }
 
     uint64_t PlatformDetection::GetVRAM()
     {
-        // GPU VRAM detection (platform-specific)
-        // Şimdilik placeholder
+        // GPU VRAM detection (platform-specific). A placeholder for now
         return 0;
     }
 

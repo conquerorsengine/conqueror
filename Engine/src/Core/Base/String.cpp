@@ -591,7 +591,7 @@ namespace Conqueror::StringUtils
 
     StringBuilder& StringBuilder::AppendFormat(const std::string& format, ...)
     {
-        // Basit implementation - variadic args kullanmıyoruz
+        // Simple implementation - no variadic args
         m_Buffer += format;
         return *this;
     }

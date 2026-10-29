@@ -13,7 +13,7 @@ namespace Conqueror::Reflection
     {
         m_TypesByName[typeInfo.Name] = typeInfo;
         m_TypesByIndex[typeInfo.TypeIndex] = typeInfo;
-        // Log sistemi henüz başlamadıysa log atma (static initialization order fiasco)
+        // Do not log if the log system has not started yet (static initialization order fiasco)
     }
 
     const TypeInfo* TypeRegistry::GetType(const std::string& name) const

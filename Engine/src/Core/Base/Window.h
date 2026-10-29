@@ -14,7 +14,7 @@ namespace Conqueror
         uint32_t Width;
         uint32_t Height;
         bool Maximized = false;
-        bool Visible = true;   // false: pencere gizli oluşturulur (editör: proje yüklenirken yalnız açılış penceresi görünür, 270)
+        bool Visible = true;   // false: the window is created hidden (editor: only the splash window shows while the project loads, 270)
 
         WindowProps(const std::string& title = "Conqueror Engine",
                    uint32_t width = 1920,
@@ -40,9 +40,9 @@ namespace Conqueror
         virtual void SetVSync(bool enabled) = 0;
         virtual bool IsVSync() const = 0;
 
-        // Derlenmiş oyun pencere ayarları (Player Settings)
+        // Built-game window settings (Player Settings)
         virtual void SetTitle(const std::string& title) { (void)title; }
-        // 0 pencere, 1 kenarlıksız tam ekran pencere, 2 özel tam ekran
+        // 0 windowed, 1 borderless full-screen window, 2 exclusive full screen
         virtual void SetFullscreenMode(int mode) { (void)mode; }
         virtual void SetResizable(bool resizable) { (void)resizable; }
         virtual bool SetIcon(const std::string& pngPath) { (void)pngPath; return false; }

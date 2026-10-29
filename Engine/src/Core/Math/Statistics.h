@@ -5,15 +5,15 @@
 namespace Conqueror::Math {
     class CQ_API Statistics {
     public:
-        // Olasılık Yoğunluk Fonksiyonları (PDF)
+        // Probability density functions (PDF)
         static double NormalPDF(double x, double mean, double stddev);
         static double PoissonPMF(int k, double lambda);
         static double BinomialPMF(int k, int n, double p);
 
-        // Kümülatif Dağılım Fonksiyonları (CDF) - Hata Fonksiyonu (erf) bazlı
+        // Cumulative distribution functions (CDF) - based on the error function (erf)
         static double NormalCDF(double x, double mean, double stddev);
 
-        // Tanımlayıcı İstatistikler
+        // Descriptive statistics
         static double Mean(const std::vector<double>& data);
         static double Variance(const std::vector<double>& data, bool sample = true);
         static double StandardDeviation(const std::vector<double>& data, bool sample = true);

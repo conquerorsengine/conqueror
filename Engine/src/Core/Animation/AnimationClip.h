@@ -37,7 +37,7 @@ namespace Conqueror
         float DurationTicks = 0.f;
         float TicksPerSecond = 25.f;
         std::unordered_map<std::string, BoneAnimChannel> Channels;
-        // Blend shape ağırlık eğrileri: ad -> (zaman (tick), ağırlık) anahtarları (glTF / FBX morph animasyonu, ARKit yüz)
+        // Blend shape weight curves: name -> (time (tick), weight) keys (glTF / FBX morph animation, ARKit face)
         std::unordered_map<std::string, std::vector<std::pair<float, float>>> MorphTracks;
 
         float DurationSeconds() const

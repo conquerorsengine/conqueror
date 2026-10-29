@@ -19,13 +19,13 @@ namespace Conqueror
         void SetVSync(bool enabled);
         bool IsVSyncEnabled() const { return m_VSync; }
         
-        // Frame başlangıcında çağrılır
+        // Called at the start of the frame
         void BeginFrame();
         
-        // Frame sonunda çağrılır (gerekirse bekler)
+        // Called at the end of the frame (waits if needed)
         void EndFrame();
         
-        // Gerçek FPS
+        // Actual FPS
         float GetCurrentFPS() const { return m_CurrentFPS; }
         float GetAverageFPS() const { return m_AverageFPS; }
         

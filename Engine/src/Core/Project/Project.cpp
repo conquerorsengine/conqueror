@@ -55,7 +55,7 @@ namespace Conqueror {
             
             ScriptEngine::Init();
             ConsoleSystem::OnProjectLoaded(s_ActiveProject->m_ProjectDirectory);
-            Localization::Reload();   // çeviri dosyaları (proje göreli)
+            Localization::Reload();   // translation files (project relative)
             
             // AudioEngine could be notified here
         }
@@ -74,7 +74,7 @@ namespace Conqueror {
         s_ActiveProject = project;
         if (s_ActiveProject)
         {
-            // Derlenmiş oyun klasörü yazılamayabilir: kullanıcı veri klasörü
+            // The built game's folder may not be writable: the user data folder
             CrashHandler::SetReportDirectory(PlayerPrefs::GetPersistentDataPath() + "/crash_dumps");
             s_AssetManager = CreateRef<RuntimeAssetManager>();
             if (assetPack)

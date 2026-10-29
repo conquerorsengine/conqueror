@@ -43,7 +43,7 @@ namespace Conqueror
         // OS
         static std::string GetOSName();
         
-        // Otomatik quality level önerisi
+        // Automatic quality level suggestion
         static QualityLevel RecommendQualityLevel();
         
     private:

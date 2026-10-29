@@ -44,7 +44,7 @@ namespace Conqueror
         // FPS hesapla
         UpdateFPS();
         
-        // Target FPS için bekle (VSync kapalıysa)
+        // Wait for the target FPS (with VSync off)
         if (!m_VSync && m_TargetFPS > 0)
         {
             WaitForTargetFrameTime();
@@ -82,7 +82,7 @@ namespace Conqueror
         
         if (remainingTime > 0.0f)
         {
-            // Spin-wait son 1ms için (daha hassas)
+            // Spin-wait for the last 1 ms (more precise)
             if (remainingTime > 0.001f)
             {
                 std::this_thread::sleep_for(
@@ -103,7 +103,7 @@ namespace Conqueror
 
     float FrameRateController::GetFramePacingQuality() const
     {
-        // Frame time variance hesapla (düşük variance = iyi pacing)
+        // Compute the frame time variance (low variance = good pacing)
         float mean = m_AverageFrameTime;
         
         float variance = 0.0f;

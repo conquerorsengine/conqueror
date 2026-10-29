@@ -38,7 +38,7 @@ namespace Conqueror
 
     void TimeManager::Update(float deltaTime)
     {
-        // Çevrimdışı kayıt: sabit adım
+        // Offline recording: fixed step
         if (s_CaptureDeltaTime > 0.0f)
             deltaTime = s_CaptureDeltaTime;
         // Clamp delta time

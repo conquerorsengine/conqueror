@@ -24,7 +24,8 @@ namespace Conqueror
                 {
                     const float u = (float)i / (float)n, v = (float)j / (float)n;
                     const float x = -half.x + u * 2.0f * half.x, y = -half.y + v * 2.0f * half.y;
-                    // Dikey: XY düzlemi (+Y üst kenar); yatay: XZ düzlemi (-Z "üst" kenar)
+                    // Vertical: the XY plane (+Y top edge); horizontal: the XZ plane (-Z "top"
+                    // edge)
                     local.push_back(c.Orientation == ClothOrientation::Vertical ? glm::vec3(x, y, 0.0f) : glm::vec3(x, 0.0f, -y));
                     uvs.emplace_back(u, v);
                     const bool top = j == n, left = i == 0, right = i == n, bottom = j == 0;
@@ -44,7 +45,7 @@ namespace Conqueror
                 for (int i = 0; i < n; ++i)
                 {
                     const uint32_t a = (uint32_t)(j * (n + 1) + i), b = a + 1, d = a + (uint32_t)(n + 1), e = d + 1;
-                    // Ön yüz +Z (dikey) / +Y (yatay)
+                    // Front face +Z (vertical) / +Y (horizontal)
                     tris.insert(tris.end(), { a, b, e, a, e, d });
                 }
         }
@@ -85,7 +86,7 @@ namespace Conqueror
             FillVertices(verts, local, tris, &uvs);
             const uint32_t n = (uint32_t)local.size();
             std::vector<uint32_t> idx = tris;
-            // Arka katman: ters sargı
+            // Back layer: reversed winding
             for (size_t t = 0; t + 2 < tris.size(); t += 3)
                 idx.insert(idx.end(), { tris[t] + n, tris[t + 2] + n, tris[t + 1] + n });
             return std::make_shared<Mesh>(verts, idx);

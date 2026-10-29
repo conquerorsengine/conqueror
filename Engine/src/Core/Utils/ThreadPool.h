@@ -33,7 +33,7 @@ namespace Conqueror
             );
 
             std::future<ReturnType> result = task->get_future();
-            // İş parçacığı yoksa (Web, Threads kapalı) iş hemen burada çalışır
+            // Without threads (Web, Threads off) the job runs right here
             if constexpr (!Threads::Available)
             {
                 (*task)();

@@ -59,7 +59,7 @@ namespace Conqueror
     {
         CQ_CORE_INFO("Finding optimal quality for target FPS: {0}", targetFPS);
         
-        // Her quality level'da kısa benchmark
+        // A short benchmark at each quality level
         std::vector<std::pair<QualityLevel, float>> results;
         
         for (int i = 0; i < 4; ++i)
@@ -69,7 +69,7 @@ namespace Conqueror
             results.push_back({level, result.AverageFPS});
         }
         
-        // Target FPS'e en yakın olanı bul
+        // Find the one closest to the target FPS
         QualityLevel optimal = QualityLevel::Medium;
         float minDiff = 1000.0f;
         
@@ -144,7 +144,7 @@ namespace Conqueror
 
     void PerformanceBenchmark::MeasureFrameTime(BenchmarkResult& result, float duration)
     {
-        // Placeholder - gerçek implementasyon render loop'a entegre edilmeli
+        // Placeholder - the real implementation should be integrated into the render loop
         result.AverageFPS = 60.0f;
         result.MinFPS = 55.0f;
         result.MaxFPS = 65.0f;
@@ -153,7 +153,7 @@ namespace Conqueror
 
     void PerformanceBenchmark::MeasureMemoryUsage(BenchmarkResult& result)
     {
-        // Placeholder - gerçek memory tracking gerekli
+        // Placeholder - real memory tracking needed
         result.MemoryUsed = 512; // MB
         result.VRAMUsed = 256;   // MB
     }

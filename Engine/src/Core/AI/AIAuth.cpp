@@ -10,7 +10,8 @@ namespace Conqueror::AI
 {
     std::filesystem::path AIAuth::GetAuthFilePath()
     {
-        // Windows'ta HOME çoğu zaman yoktur: kullanıcı klasörü Known Folder'dan (Platform::GetUserHomeDirectory)
+        // On Windows HOME is often missing: the user folder from the Known Folder
+        // (Platform::GetUserHomeDirectory)
         std::string homeDir = Platform::GetUserHomeDirectory();
         if (homeDir.empty())
             homeDir = ".";
@@ -27,7 +28,8 @@ namespace Conqueror::AI
             auto path = GetAuthFilePath();
             std::ofstream file(path, std::ios::trunc);
             if (!file.is_open()) return;
-            // Anahtar yalnız kullanıcının okuyabileceği dosyada (0600); içerik yazılmadan önce izin daraltılır
+            // The key only in a file readable by the user alone (0600); the permission is narrowed before the
+            // content is written
             std::error_code ec;
             std::filesystem::permissions(path, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                          std::filesystem::perm_options::replace, ec);

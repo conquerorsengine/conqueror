@@ -14,7 +14,8 @@ namespace Conqueror::JSON {
         double NumberVal = 0.0;
         std::string StringVal = "";
         std::vector<Value> ListVal;
-        // std::map: kendi türünü içeren eşlem (eksik tür) eski libstdc++'ta (NetBSD 10, GCC 10) unordered_map ile derlenmiyordu
+        // std::map: a map containing its own type (incomplete type) did not compile with unordered_map in older libstdc++
+        // (NetBSD 10, GCC 10)
         std::map<std::string, Value> MapVal;
 
         static Value MakeNull() { Value v; v.Type = ValueType::Null; return v; }

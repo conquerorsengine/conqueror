@@ -120,7 +120,7 @@ namespace Conqueror
             if (c.empty())
                 continue;
             std::error_code ec;
-            // Mutlak yollar varsa denenir; yalın adlar sistem aramasına bırakılır
+            // Absolute paths are tried if present; bare names are left to the system search
             if (c.is_absolute() && !std::filesystem::exists(c, ec))
                 continue;
             if (lib.Open(c, &lastError))

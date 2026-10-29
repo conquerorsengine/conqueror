@@ -75,7 +75,7 @@ namespace Conqueror
             return false;
         }
 
-        // Job object: Terminate() alt süreçleri de öldürsün
+        // Job object: Terminate() kills the child processes too
         HANDLE job = CreateJobObjectW(nullptr, nullptr);
         if (job)
         {
@@ -189,7 +189,7 @@ namespace Conqueror
 
         if (pid == 0)
         {
-            // Çocuk: kendi süreç grubunda (Terminate tüm grubu öldürür)
+            // Child: in its own process group (Terminate kills the whole group)
             setpgid(0, 0);
             dup2(inPipe[0], STDIN_FILENO);
             dup2(outPipe[1], STDOUT_FILENO);

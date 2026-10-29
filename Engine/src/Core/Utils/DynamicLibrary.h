@@ -8,7 +8,7 @@
 
 namespace Conqueror
 {
-    // Platformdan bağımsız paylaşımlı kitaplık yükleyici (dlopen / LoadLibrary)
+    // Platform-independent shared library loader (dlopen / LoadLibrary)
     class CQ_API DynamicLibrary
     {
     public:
@@ -29,9 +29,9 @@ namespace Conqueror
 
         // "mujoco" -> libmujoco.so / mujoco.dll / libmujoco.dylib
         static std::string PlatformFileName(const std::string& baseName);
-        // Çalıştırılabilir dosyanın klasörü
+        // The executable's folder
         static std::filesystem::path ExecutableDirectory();
-        // Adayları sırayla dener; ilk açılanı döndürür
+        // Tries the candidates in order; returns the first one that opens
         static bool OpenFirst(DynamicLibrary& lib, const std::vector<std::filesystem::path>& candidates, std::string* error = nullptr);
 
     private:

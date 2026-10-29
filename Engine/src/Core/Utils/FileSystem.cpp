@@ -14,7 +14,7 @@
     #include <windows.h>
     #include <direct.h>
     #define getcwd _getcwd
-    // windows.h makroları FileSystem üyeleriyle çakışır (DeleteFile->DeleteFileA vb.)
+    // windows.h macros clash with FileSystem members (DeleteFile->DeleteFileA etc.)
     #ifdef DeleteFile
         #undef DeleteFile
     #endif

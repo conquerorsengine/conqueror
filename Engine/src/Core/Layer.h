@@ -17,7 +17,7 @@ namespace Conqueror
         virtual void OnUpdate([[maybe_unused]] Timestep ts) {}
         virtual void OnImGuiRender() {}
         virtual void OnEvent([[maybe_unused]] Event& event) {}
-        // Pencere kapatılmak istendiğinde: false kapanmayı erteler (ör. "kaydedilmemiş değişiklikler" sorusu)
+        // When the window is about to close: false postpones closing (e.g. the "unsaved changes" question)
         virtual bool OnCloseRequested() { return true; }
 
         const std::string& GetName() const { return m_DebugName; }

@@ -8,10 +8,10 @@ namespace Conqueror::AI
 {
     struct AIAuthCredentials
     {
-        std::string Mode;               // "api": kullanıcının kendi API anahtarı (267); "subscription" ileride
-        std::string ProviderName;       // API sağlayıcısının kimliği (anthropic, openai, gemini, openai-compatible)
+        std::string Mode;               // "api": the user's own API key (267); "subscription" later
+        std::string ProviderName;       // The API provider's id (anthropic, openai, gemini, openai-compatible)
         std::string ApiKey;
-        std::string BaseUrl;            // OpenAI uyumlu uç nokta
+        std::string BaseUrl;            // OpenAI-compatible endpoint
         std::string SelectedModel;
         bool IsLoggedIn = false;
     };

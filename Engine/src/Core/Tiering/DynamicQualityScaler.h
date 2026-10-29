@@ -20,15 +20,15 @@ namespace Conqueror
         static void SetTargetFPS(float fps);
         static float GetTargetFPS() { return s_TargetFPS; }
         
-        // FPS threshold (ne kadar düşerse scaling başlar)
+        // FPS threshold (how far it may drop before scaling starts)
         static void SetFPSThreshold(float threshold);
         static float GetFPSThreshold() { return s_FPSThreshold; }
         
-        // Scaling aggressiveness (0-1, 1 = çok agresif)
+        // Scaling aggressiveness (0-1, 1 = very aggressive)
         static void SetAggressiveness(float aggressiveness);
         static float GetAggressiveness() { return s_Aggressiveness; }
         
-        // Stabilization time (quality değişikliği sonrası bekleme süresi)
+        // Stabilisation time (wait after a quality change)
         static void SetStabilizationTime(float time);
         static float GetStabilizationTime() { return s_StabilizationTime; }
         
@@ -54,7 +54,7 @@ namespace Conqueror
         
         static QualityLevel s_BaseQuality;
         
-        // FPS history (smoothing için)
+        // FPS history (for smoothing)
         static constexpr size_t FPS_HISTORY_SIZE = 60;
         static float s_FPSHistory[FPS_HISTORY_SIZE];
         static size_t s_FPSHistoryIndex;

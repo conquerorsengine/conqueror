@@ -31,7 +31,7 @@ namespace Conqueror
                 s_CurrentPreset = GetUltraPreset();
                 break;
             case QualityLevel::Custom:
-                // Custom preset kullanıcı tarafından set edilir
+                // The custom preset is set by the user
                 break;
         }
         
@@ -47,8 +47,8 @@ namespace Conqueror
 
     void QualitySettings::ApplyPreset()
     {
-        // Burada render sistemine ayarları uygula
-        // Örnek: Renderer::SetShadowResolution(s_CurrentPreset.ShadowResolution);
+        // Apply the settings to the render system here. Example:
+        // Renderer::SetShadowResolution(s_CurrentPreset.ShadowResolution);
         CQ_CORE_INFO("Quality preset applied");
     }
 
