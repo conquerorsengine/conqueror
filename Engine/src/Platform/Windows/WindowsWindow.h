@@ -42,8 +42,8 @@ namespace Conqueror
             std::string Title;
             uint32_t Width = 0, Height = 0;
             bool VSync = true;
-            // Wayland: gizlenen (üstü örtülen) pencerede vsync'li takas sonsuza dek bekler -> takas aralığı 0 +
-            // yazılımla kare hızı sınırlama (ağ sunucusu olan oyun arka planda donmaz)
+            // Wayland: a swap with vsync waits forever on a hidden (covered) window -> swap interval 0 +
+            // software frame rate limiting (a game with a network server does not freeze in the background)
             bool SoftVSync = false;
             double NextFrameTime = 0.0;
 

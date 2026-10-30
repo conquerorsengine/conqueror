@@ -6,7 +6,7 @@
 
 namespace Conqueror::Scripting
 {
-    // Diller arası basit değer (Inspector alanları, sahne kaydı)
+    // A simple value shared by the languages (Inspector fields, scene saving)
     struct ScriptValue
     {
         enum class Kind : int { Null = 0, Bool, Int, Float, String };
@@ -22,7 +22,7 @@ namespace Conqueror::Scripting
         static ScriptValue MakeString(std::string v) { ScriptValue s; s.Type = Kind::String; s.String = std::move(v); return s; }
     };
 
-    // Bir betik sınıfının Inspector'da gösterilen alanı
+    // A field of a script class shown in the Inspector
     struct ScriptFieldInfo
     {
         std::string              Name;

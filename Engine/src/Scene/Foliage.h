@@ -6,8 +6,9 @@
 
 #include <string>
 
-// Foliage Type / Landscape Grass Type / Procedural Foliage Spawner / PCG Graph varlıklarını kullanan hacim:
-// Generate ile sahneye MultiMesh örnekleri üretir (Unreal Procedural Foliage Volume ve PCG Volume karşılığı).
+// A volume using Foliage Type / Landscape Grass Type / Procedural Foliage Spawner / PCG Graph assets:
+// Generate creates MultiMesh instances in the scene (the Unreal Procedural Foliage Volume and PCG Volume
+// equivalent).
 namespace Conqueror
 {
     class Scene;

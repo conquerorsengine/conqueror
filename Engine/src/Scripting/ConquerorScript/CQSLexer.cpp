@@ -104,7 +104,7 @@ namespace Conqueror::CQS
             m_Column = 1;
         }
         else if (((unsigned char)c & 0xC0) != 0x80)
-            ++m_Column; // UTF-8 devam baytları sütun saymaz
+            ++m_Column; // UTF-8 continuation bytes do not count as columns
         return c;
     }
 
@@ -146,7 +146,7 @@ namespace Conqueror::CQS
                 int line = m_Line, col = m_Column;
                 Advance();
                 Advance();
-                int depth = 1; // iç içe blok yorumlar
+                int depth = 1; // nested block comments
                 while (!IsAtEnd() && depth > 0)
                 {
                     if (Peek() == '/' && PeekNext() == '*') { Advance(); Advance(); ++depth; }
@@ -328,7 +328,7 @@ namespace Conqueror::CQS
 
     Token CQSLexer::ScanVerbatimString()
     {
-        // @"..." : kaçış yok, "" bir tırnak, çok satırlı olabilir
+        // @"..." : no escapes, "" is a quote, may span several lines
         std::string value;
         for (;;)
         {
@@ -349,7 +349,7 @@ namespace Conqueror::CQS
 
     Token CQSLexer::ScanInterpolatedString()
     {
-        // Ham içerik saklanır; ayrıştırıcı {ifade} parçalarını ayırır
+        // The raw content is kept; the parser separates the {expression} parts
         std::string raw;
         int braceDepth = 0;
         while (!IsAtEnd())
@@ -377,7 +377,7 @@ namespace Conqueror::CQS
             }
             else if (c == '"' && braceDepth > 0)
             {
-                // ifade içindeki metin
+                // text inside the expression
                 raw += Advance();
                 while (!IsAtEnd() && Peek() != '"' && Peek() != '\n')
                 {

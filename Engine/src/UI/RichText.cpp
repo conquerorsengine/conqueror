@@ -81,7 +81,7 @@ namespace Conqueror::RichText
                 tag.Value = Unquote(s.substr(i + 1, j - i - 1));
                 i = j;
             }
-            // anahtar=değer parametreleri (wave amp=50 freq=5)
+            // key=value parameters (wave amp=50 freq=5)
             while (i < s.size())
             {
                 while (i < s.size() && s[i] == ' ')
@@ -112,7 +112,7 @@ namespace Conqueror::RichText
             return false;
         }
 
-        // Etiketi stile uygula (açılış)
+        // Apply the tag to the style (opening)
         bool Apply(const Tag& tag, Style& style)
         {
             const std::string& n = tag.Name;
@@ -138,7 +138,7 @@ namespace Conqueror::RichText
                 if (tag.Value.empty())
                     return false;
                 float v = (float)std::atof(tag.Value.c_str());
-                // TextMeshPro: <size=150%> => bileşen boyutuna göre
+                // TextMeshPro: <size=150%> => relative to the component's size
                 if (tag.Value.back() == '%')
                     v = -v / 100.0f;
                 if (v == 0.0f)
@@ -225,7 +225,7 @@ namespace Conqueror::RichText
     {
         namespace fs = std::filesystem;
 
-        // Proje içi varlık taraması (saniyede en fazla bir kez)
+        // Scan of the project's assets (at most once a second)
         const std::vector<std::string>& AssetsOfKind(const char* kind)
         {
             struct Entry { double Time = -10.0; std::vector<std::string> Files; };
@@ -378,7 +378,7 @@ namespace Conqueror::RichText
         codepoints.clear();
         styles.clear();
         Style current;
-        std::vector<std::pair<std::string, Style>> stack;   // (etiket, açılmadan önceki stil)
+        std::vector<std::pair<std::string, Style>> stack;   // (tag, the style before it opened)
         std::string literal;
         std::vector<uint32_t> decoded;
         auto flush = [&]() {

@@ -151,7 +151,7 @@ namespace Conqueror
     }
 }
 #else
-// miniupnpc derlenmemiş platform (Web): UPnP port yönlendirme yok
+// Platform built without miniupnpc (Web): no UPnP port forwarding
 namespace Conqueror
 {
     NATTraversal::NATTraversal() = default;

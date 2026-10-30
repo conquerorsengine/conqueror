@@ -189,7 +189,7 @@ namespace Conqueror
                     {
                         const float x = center.x + (U(rng) - 0.5f) * c.Size.x, z = center.z + (U(rng) - 0.5f) * c.Size.z;
                         const Surface s = QuerySurface(scene, x, z, center.y);
-                        // Çim yalnızca seçili katmanın boyandığı yerde
+                        // Grass only where the selected layer is painted
                         if (!s.Found || !s.HasSplat || s.Splat[layer] < 0.5f)
                             continue;
                         Instance it;

@@ -6,7 +6,7 @@
 
 namespace Conqueror
 {
-    // Eski API: NavMesh::FindPath üzerine ince sarmalayıcı (köşe noktaları)
+    // Old API: a thin wrapper over NavMesh::FindPath (corner points)
     class AStar
     {
     public:

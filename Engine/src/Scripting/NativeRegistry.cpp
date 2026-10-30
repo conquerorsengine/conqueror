@@ -29,7 +29,8 @@ namespace Conqueror::Scripting
 
     void NativeRegistry::DefineGlobal(const std::string& name, CQS::Value value)
     {
-        // Nesne sabitleri (Key, Mouse, Math tabloları) tüm VM'lerde paylaşılır: GC'den koru
+        // Object constants (Key, Mouse, Math tables) are shared by all VMs: protect them from the
+        // GC
         CQS::CQSHeap::Get().AddPersistentRoot(value);
         for (auto& [n, v] : m_Constants)
         {

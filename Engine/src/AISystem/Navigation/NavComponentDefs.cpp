@@ -35,7 +35,7 @@ namespace Conqueror
         ComponentDef<O>("NavMesh Obstacle", "NavMeshObstacleComponent", "AI & Navigation", ICON_FA_BAN)
             .Describe("A moving obstacle for agents. Carve cuts a hole in the NavMesh so agents path around it.")
             .OnAddedInEditor([](Entity e) {
-                // Unity gibi: modelin / mesh'in sınırlarına otur
+                // As in Unity: fit the model's / mesh's bounds
                 glm::vec3 mn, mx;
                 if (ScenePicking::GetLocalBounds(e, mn, mx))
                 {

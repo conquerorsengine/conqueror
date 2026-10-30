@@ -43,7 +43,7 @@ namespace Conqueror
                 std::string Type, Id, Pseudo;
                 std::vector<std::string> Classes;
             };
-            using Selector = std::vector<SelectorPart>;     // soy zinciri: son öğe hedef
+            using Selector = std::vector<SelectorPart>;     // ancestor chain: the last element is the target
 
             struct Rule
             {
@@ -64,7 +64,7 @@ namespace Conqueror
                 std::map<std::string, std::string> Attrs, Style, Hover, Active;
                 std::vector<std::unique_ptr<Element>> Children;
                 Element* Parent = nullptr;
-                float X = 0.0f, Y = 0.0f, W = 0.0f, H = 0.0f;   // üst öğeye göre
+                float X = 0.0f, Y = 0.0f, W = 0.0f, H = 0.0f;   // relative to the parent element
             };
 
             std::string Trim(const std::string& s)
@@ -354,7 +354,7 @@ namespace Conqueror
                 if (auto it = e.Attrs.find("style"); it != e.Attrs.end())
                     for (const auto& [k, v] : ParseDeclarations(it->second))
                         e.Style[k] = v;
-                // Devralınan özellikler
+                // Inherited properties
                 if (e.Parent)
                     for (const char* key : { "color", "font-size", "-unity-font", "-unity-text-align" })
                         if (!e.Style.count(key) && e.Parent->Style.count(key))
@@ -392,7 +392,7 @@ namespace Conqueror
                 return it == e.Style.end() ? def : it->second;
             }
 
-            // "10px", "10", "50%": yoksa fallback; yüzde parent'a göre
+            // "10px", "10", "50%": else the fallback; percentages relative to the parent
             float Length(const std::string& value, float parent, float fallback)
             {
                 if (value.empty() || value == "auto")
@@ -1025,7 +1025,7 @@ namespace Conqueror
         void RegisterNatives(Scripting::NativeRegistry* vm)
         {
             using CQS::Value;
-            // UIQuery(documentEntity, "#name" | ".class" | "Button") -> öğe varlığı (yoksa -1)
+            // UIQuery(documentEntity, "#name" | ".class" | "Button") -> element entity (-1 if none)
             vm->DefineNative("UIQuery", [](int argc, Value* args) -> Value {
                 Scene* scene = ScriptContext::GetActiveScene();
                 if (!scene || argc < 2 || !args[1].IsString())

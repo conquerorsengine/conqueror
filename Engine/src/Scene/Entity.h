@@ -53,8 +53,8 @@ namespace Conqueror
         }
 
         operator bool() const { return m_EntityHandle != entt::null && m_Scene != nullptr; }
-        // Nesne hâlâ sahnede mi (silinmiş bir nesnenin tanıtıcısı da operator bool'dan geçer: silinen ebeveynin çocuğu, geri al /
-        // ileri al ile silinen seçili nesne)
+        // Is the object still in the scene (a deleted object's handle also passes operator bool: a child of a deleted parent, a
+        // selected object deleted with undo / redo)
         bool IsValid() const { return m_EntityHandle != entt::null && m_Scene != nullptr && m_Scene->m_Registry.valid(m_EntityHandle); }
         operator entt::entity() const { return m_EntityHandle; }
         operator uint32_t() const { return (uint32_t)m_EntityHandle; }
@@ -69,7 +69,7 @@ namespace Conqueror
             return !(*this == other);
         }
 
-        // Hierarchy metodları
+        // Hierarchy methods
         void SetParent(Entity parent);
         void RemoveParent();
         Entity GetParent() const;

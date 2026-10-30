@@ -95,7 +95,7 @@ namespace Conqueror::CQS
         FuncDeclNode(const std::string& name, int line) : ASTNode(NodeType::FuncDecl, line), Name(name) {}
     };
 
-    // script / class / struct ortak gövdesi
+    // common body of script / class / struct
     struct ClassDeclNode : ASTNode
     {
         std::string              Name;
@@ -172,7 +172,7 @@ namespace Conqueror::CQS
 
     struct CaseNode : ASTNode
     {
-        std::vector<ASTNodePtr> Values;    // boş = default
+        std::vector<ASTNodePtr> Values;    // empty = default
         std::vector<ASTNodePtr> Body;
         bool IsDefault = false;
         explicit CaseNode(int line) : ASTNode(NodeType::CaseStmt, line) {}
@@ -181,7 +181,7 @@ namespace Conqueror::CQS
     struct SwitchNode : ASTNode
     {
         ASTNodePtr              Expression;
-        std::vector<ASTNodePtr> Cases;     // CaseNode (default dahil, kaynak sırasıyla)
+        std::vector<ASTNodePtr> Cases;     // CaseNode (default included, in source order)
         explicit SwitchNode(int line) : ASTNode(NodeType::SwitchStmt, line) {}
     };
 
@@ -222,7 +222,7 @@ namespace Conqueror::CQS
 
     struct LiteralNode : ASTNode
     {
-        Value LiteralValue;          // string ise StringValue kullanılır
+        Value LiteralValue;          // StringValue is used for strings
         std::string StringValue;
         bool IsString = false;
         LiteralNode(Value val, int line) : ASTNode(NodeType::LiteralExpr, line), LiteralValue(val) {}
@@ -274,7 +274,7 @@ namespace Conqueror::CQS
     struct CompoundAssignNode : ASTNode
     {
         ASTNodePtr Target;
-        TokenType  Operator;   // ikili işleç (Plus, Minus, ...)
+        TokenType  Operator;   // binary operator (Plus, Minus, ...)
         ASTNodePtr Value;
         CompoundAssignNode(ASTNodePtr target, TokenType op, ASTNodePtr value, int line)
             : ASTNode(NodeType::CompoundAssignExpr, line), Target(std::move(target)), Operator(op), Value(std::move(value)) {}
@@ -353,7 +353,8 @@ namespace Conqueror::CQS
 
     struct InterpolatedStringNode : ASTNode
     {
-        // Parts: LiteralNode(string) ya da ifade; Formats[i]: ifade için biçim ("F2", "D3", "X" ...)
+        // Parts: LiteralNode(string) or an expression; Formats[i]: the format for an expression
+        // ("F2", "D3", "X" ...)
         std::vector<ASTNodePtr>  Parts;
         std::vector<std::string> Formats;
         explicit InterpolatedStringNode(int line) : ASTNode(NodeType::InterpolatedStringExpr, line) {}

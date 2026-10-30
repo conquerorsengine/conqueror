@@ -234,7 +234,7 @@ namespace Conqueror
             }
             if (type == "script")
             {
-                // Metodun dönüşü: false başarısız, "running" devam, diğerleri başarılı
+                // The method's return: false fails, "running" continues, anything else succeeds
                 Entity e{ (entt::entity)entity, &scene };
                 if (!e.HasComponent<ConquerorScriptComponent>())
                     return Status::Failure;
@@ -391,7 +391,7 @@ namespace Conqueror
                         for (const auto& row : board.Table("Keys"))
                             rt->Board[SimpleAssets::Cell(row, 0)] = ParseValue(SimpleAssets::Cell(row, 1, "Number"), SimpleAssets::Cell(row, 2));
                 }
-                // Çocuklar soldan sağa (Unreal: X sırası)
+                // Children from left to right (Unreal: X order)
                 std::vector<int> children;
                 for (const auto* link : rt->File.Out(n.Id))
                     children.push_back(link->To);

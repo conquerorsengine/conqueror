@@ -17,7 +17,7 @@ namespace Conqueror
 {
     struct VertexPaintRuntime
     {
-        std::vector<std::vector<uint32_t>> Colors;   // mesh başına RGBA8 (paketli)
+        std::vector<std::vector<uint32_t>> Colors;   // RGBA8 per mesh (packed)
         std::vector<const Mesh*> Meshes;
         std::vector<uint32_t> Buffers;
         uint32_t Revision = 0;
@@ -110,7 +110,8 @@ namespace Conqueror
             return ss.str();
         }
 
-        // Veri -> mesh başına renkler (eksikler beyaz; köşe sayısı değişmiş meshler sıfırlanır)
+        // Data -> colours per mesh (missing ones white; meshes whose vertex count changed are
+        // reset)
         void Decode(const std::string& data, const std::vector<std::shared_ptr<Mesh>>& meshes, std::vector<std::vector<uint32_t>>& out)
         {
             out.assign(meshes.size(), {});
@@ -141,7 +142,7 @@ namespace Conqueror
             }
         }
 
-        // CPU tarafı: renkler güncel, meshler aynı
+        // CPU side: colours up to date, meshes the same
         VertexPaintRuntime& EnsureRuntime(VertexPaintComponent& comp, const std::vector<std::shared_ptr<Mesh>>& meshes)
         {
             if (!comp.Runtime)
@@ -375,7 +376,7 @@ namespace Conqueror
             }
             if (!hit)
                 return false;
-            // Yerel t -> dünya uzaklığı
+            // Local t -> world distance
             const glm::vec3 worldHit = glm::vec3(world * glm::vec4(lo + ld * best, 1.0f));
             outDistance = glm::distance(origin, worldHit);
             outNormal = glm::normalize(glm::mat3(glm::transpose(inv)) * bestNormal);
@@ -395,7 +396,7 @@ namespace Conqueror
             .Describe("Per-object vertex colors painted in the viewport (Unreal Mesh Paint). PBR materials multiply albedo by the color; "
                       "Shader Graph reads it with the Vertex Color node. Painted objects always draw their full-detail LOD.")
             .Field("Enabled", "Enabled", &C::Enabled)
-            // Boya verisi kaydedilir ama denetçide gösterilmez (fırça ile düzenlenir)
+            // The paint data is saved but not shown in the inspector (edited with the brush)
             .Field("Data", "Data", &C::Data).VisibleIf([](const C&) { return false; });
     }
 }

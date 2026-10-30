@@ -69,7 +69,7 @@ namespace Conqueror::CQS
                 info.Default = Scripting::ScriptValue::MakeString(f.DefaultString);
             else
                 info.Default = Scripting::ScriptRuntimes::FromValue(f.DefaultValue);
-            // Tip adından tür (varsayılanı olmayan alanlar)
+            // Type from the type name (fields without a default)
             if (info.Default.Type == Scripting::ScriptValue::Kind::Null)
             {
                 if (f.TypeName == "int" || f.TypeName == "long") info.Default = Scripting::ScriptValue::MakeInt(0);

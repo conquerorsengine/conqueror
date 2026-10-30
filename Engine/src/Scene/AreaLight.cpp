@@ -58,7 +58,7 @@ namespace Conqueror
                 for (int i = 0; i < 4; ++i)
                     DebugDraw::Line(p[i], p[(i + 1) % 4], col, 0.0f, false);
             }
-            // Yayılma yönü (+Z)
+            // Emission direction (+Z)
             glm::vec3 n = glm::normalize(glm::cross(glm::vec3(w[0]), glm::vec3(w[1])));
             float len = std::max(0.25f, std::max(l.Size.x, l.Size.y) * 0.5f);
             DebugDraw::Line(c, c + n * len, col, 0.0f, false);

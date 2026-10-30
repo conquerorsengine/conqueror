@@ -16,7 +16,7 @@ namespace Conqueror
             .Field("PlayOnAwake", "Play On Awake", &PlayableDirectorComponent::PlayOnAwake)
             .Field("WrapMode", "Wrap Mode", &PlayableDirectorComponent::WrapMode).Options({ "Hold", "Loop", "None" })
             .Field("Speed", "Speed", &PlayableDirectorComponent::Speed).Range(-10.0f, 10.0f, 0.01f)
-            // Parça bağlantıları: parça sırasına göre varlık UUID'leri
+            // Track bindings: entity UUIDs in track order
             .CustomData(
                 [](YAML::Emitter& out, PlayableDirectorComponent& d) {
                     out << YAML::Key << "Bindings" << YAML::Value << YAML::Flow << YAML::BeginSeq;

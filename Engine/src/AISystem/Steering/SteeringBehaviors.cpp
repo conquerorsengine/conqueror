@@ -50,7 +50,7 @@ namespace Conqueror
 
             if (distance > 0.001f && distance < separationRadius)
             {
-                steeringForce += glm::normalize(toNeighbor) / distance; // Yakın olanlar daha çok iter
+                steeringForce += glm::normalize(toNeighbor) / distance; // Closer ones push harder
                 count++;
             }
         }
@@ -86,6 +86,6 @@ namespace Conqueror
 
         centerOfMass /= (float)neighborPositions.size();
 
-        return centerOfMass - currentPos; // Seek behavior tarzı
+        return centerOfMass - currentPos; // Seek behaviour style
     }
 }

@@ -18,7 +18,7 @@ namespace Conqueror
             for (const auto& t : map.Palette)
                 GridSystem::EmitTileDefinition(out, t);
             out << YAML::EndSeq;
-            // Hücreler: [x, y, karo, r, g, b, a, yükseklik, dönüşüm] (sıralı: kararlı dosya farkları)
+            // Cells: [x, y, tile, r, g, b, a, height, transform] (sorted: stable file diffs)
             std::vector<std::pair<uint64_t, TileCell>> cells(map.Cells.begin(), map.Cells.end());
             std::sort(cells.begin(), cells.end(), [](auto& a, auto& b) {
                 glm::ivec2 ca = GridKeyToCell(a.first), cb = GridKeyToCell(b.first);

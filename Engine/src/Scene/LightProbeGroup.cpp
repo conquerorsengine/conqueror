@@ -51,7 +51,7 @@ namespace Conqueror
             for (size_t i = 0; i < wp.size(); ++i)
             {
                 DebugDraw::Sphere(wp[i], 0.08f, probeCol, 0.0f, false);
-                // En yakın 3 komşuya çizgi (Unity'deki prob ağı görünümü)
+                // Lines to the 3 nearest neighbours (Unity's probe network view)
                 std::vector<std::pair<float, size_t>> near;
                 for (size_t j = 0; j < wp.size(); ++j)
                     if (j != i)

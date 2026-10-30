@@ -83,7 +83,8 @@ namespace Conqueror::Net
                     Shutdown();
                     return false;
                 }
-                // Yerel ağda hızlı zaman aşımı: 5 sn içinde yanıt yoksa bağlantı düşer
+                // Fast timeout on the local network: the connection drops when there is no answer
+                // within 5 s
                 enet_peer_timeout(peer, 32, 3000, 5000);
                 m_Server = false;
                 return true;
@@ -156,7 +157,8 @@ namespace Conqueror::Net
                 auto it = m_Peers.find(connection);
                 if (it == m_Peers.end() || !data || size == 0)
                     return;
-                // Güvenilmez paketler sıralı (eski durum yenisinin üstüne yazmaz) ve büyükse parçalanabilir
+                // Unreliable packets are sequenced (an old state does not overwrite a newer one) and may be
+                // fragmented when large
                 const enet_uint32 flags = reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT;
                 ENetPacket* packet = enet_packet_create(data, size, flags);
                 if (enet_peer_send(it->second, reliable ? kChannelReliable : kChannelUnreliable, packet) != 0)
@@ -196,7 +198,7 @@ namespace Conqueror::Net
     }
 }
 #else
-// ENet derlenmemiş platform (Web): çok oyunculu oturum "taşıyıcı yok" hatasıyla açılmaz
+// Platform without ENet (Web): a multiplayer session does not open, with a "no transport" error
 namespace Conqueror::Net
 {
     std::unique_ptr<INetTransport> CreateENetTransport()

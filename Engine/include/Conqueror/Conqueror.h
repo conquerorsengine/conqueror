@@ -1,7 +1,6 @@
 #pragma once
 
-// Conqueror Engine Public API
-// Kullanıcı script'leri için tek include point
+// Conqueror Engine public API. A single include point for user scripts
 
 // Core
 #include "../../src/Core/Base/Base.h"

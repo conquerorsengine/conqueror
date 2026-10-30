@@ -233,7 +233,8 @@ namespace Conqueror
     }
 }
 #else
-// ENet derlenmemiş platform (Web: tarayıcıda UDP soketi yok): taşıyıcı açılmaz, oyun ağsız çalışır
+// Platform built without ENet (Web: no UDP socket in the browser): the transport does not open, the
+// game runs without networking
 namespace Conqueror
 {
     bool ENetTransport::s_ENetInitialized = false;
