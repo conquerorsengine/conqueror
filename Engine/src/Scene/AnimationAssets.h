@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Animasyon varlıklarını kullanan bileşenler: Pose Asset, Aim Offset, IK Rig, Retargeter, Skeleton (Unreal karşılıkları).
+// Components using animation assets: Pose Asset, Aim Offset, IK Rig, Retargeter, Skeleton (the Unreal equivalents).
 namespace Conqueror
 {
     class Scene;
@@ -48,7 +48,7 @@ namespace Conqueror
 
     namespace AnimationAssets
     {
-        // Poz deri matrislerine çevrilmeden önce
+        // Before the pose is turned into skin matrices
         CQ_API void Apply(Scene& scene, uint32_t entity, const Skeleton& skeleton, Pose& pose, float dt);
         CQ_API void Update(Scene& scene);
         CQ_API std::vector<std::string> BoneNames(const std::string& modelPath);

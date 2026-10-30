@@ -1,7 +1,7 @@
 #pragma once
 
-// HarmonyOS: uygulamanın stdout'u görünmez; motor günlükleri hilog'a gider ("hdc shell hilog -T Conqueror"). spdlog'da hilog
-// hedefi yok: satır biçimlenir ve OH_LOG_Print ile yazılır (%{public}: gizlilik maskesi olmadan).
+// HarmonyOS: the app's stdout is invisible; engine logs go to hilog ("hdc shell hilog -T Conqueror"). spdlog has no hilog
+// sink: the line is formatted and written with OH_LOG_Print (%{public}: without the privacy mask).
 #if defined(__OHOS__)
 
 #include <hilog/log.h>

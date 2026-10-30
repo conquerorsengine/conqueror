@@ -36,7 +36,7 @@ namespace Conqueror
             return (entt::entity)cur;
         }
 
-        // Dinleyici: ilk etkin Audio Listener, yoksa birincil kamera
+        // Listener: the first active Audio Listener, else the primary camera
         bool ListenerPosition(Scene& scene, glm::vec3& out, entt::entity& listenerEntity)
         {
             auto view = scene.m_Registry.view<TransformComponent, AudioListenerComponent>();
@@ -89,7 +89,8 @@ namespace Conqueror
             mixes.erase(std::remove_if(mixes.begin(), mixes.end(), [](const ActiveMix& m) { return m.Releasing && m.Weight <= 0.0f; }), mixes.end());
         }
 
-        // Sound Class zinciri: kendi + üst sınıfların ses / perdesi, etkin Sound Mix ayarları
+        // Sound Class chain: the volume / pitch of its own and the parent classes, the active Sound
+        // Mix settings
         void EvaluateClass(const std::string& path, float& gain, float& pitch)
         {
             std::string current = path;
@@ -352,14 +353,14 @@ namespace Conqueror
                 if ((int)voices.size() <= limit)
                     continue;
                 const ConcurrencyRule rule = reg.get<SoundConcurrencyComponent>(voices.front().Entity).Rule;
-                // Sıralama: korunacaklar başa
+                // Sorting: the ones to keep first
                 std::sort(voices.begin(), voices.end(), [rule](const Voice& a, const Voice& b) {
                     switch (rule)
                     {
-                        case ConcurrencyRule::StopOldest: return a.Start > b.Start;       // yeniler kalır
+                        case ConcurrencyRule::StopOldest: return a.Start > b.Start;       // the new ones stay
                         case ConcurrencyRule::StopFarthest: return a.Distance < b.Distance;
                         case ConcurrencyRule::StopQuietest: return a.Loudness > b.Loudness;
-                        case ConcurrencyRule::PreventNew: return a.Start < b.Start;       // eskiler kalır
+                        case ConcurrencyRule::PreventNew: return a.Start < b.Start;       // the old ones stay
                     }
                     return a.Start > b.Start;
                 });

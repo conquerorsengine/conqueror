@@ -19,7 +19,8 @@ namespace Conqueror
 {
     namespace
     {
-        // Sprite'ın Custom Physics Shape'i, yoksa saydam olmayan bölgesi -> Polygon Collider 2D noktaları (Unity: bileşen eklenince)
+        // The sprite's Custom Physics Shape, else its non-transparent area -> Polygon Collider 2D points (Unity: when the component
+        // is added)
         void FitPolygonToSprite(Entity e)
         {
             if (!e.HasComponent<SpriteRendererComponent>() || !e.HasComponent<PolygonCollider2DComponent>())
@@ -30,7 +31,7 @@ namespace Conqueror
             glm::vec2 mn, mx;
             if (!Renderer2D::GetSpriteLocalBounds(sr, mn, mx))
                 return;
-            // Import Settings > Generate Physics Shape kapalı: sprite'ın dikdörtgeni
+            // Import Settings > Generate Physics Shape off: the sprite's rectangle
             if (TextureImportSettings import; TextureImportSettings::Load(sr.Texture->GetPath(), import) && import.Type == TextureType::Sprite && !import.GeneratePhysicsShape)
             {
                 auto& pc = e.GetComponent<PolygonCollider2DComponent>();

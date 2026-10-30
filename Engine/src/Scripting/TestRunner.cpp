@@ -166,7 +166,7 @@ namespace Conqueror::Scripting::TestRunner
                 if (t.Method.size() > 7 && t.Method.compare(t.Method.size() - 7, 7, "_Verify") == 0)
                     continue;
                 t.PlayMode = t.Method.rfind("PlayTest", 0) == 0;
-                // Önceki sonuç korunur
+                // The previous result is kept
                 for (const auto& old : s_Tests)
                     if (old.Script == t.Script && old.Method == t.Method)
                     {
@@ -248,14 +248,14 @@ namespace Conqueror::Scripting::TestRunner
     {
         if (!s_Play.Queued)
             return false;
-        // Sahne ilk karelerini oynasın
+        // Let the scene play its first frames
         if (s_Play.WaitFrames > 0)
         {
             --s_Play.WaitFrames;
             return false;
         }
         ScriptContext::SetActiveScene(&scene);
-        // Bekleyen doğrulama
+        // Pending verification
         if (s_Play.Active)
         {
             if (s_Play.WaitSeconds > 0.0f)
@@ -298,7 +298,7 @@ namespace Conqueror::Scripting::TestRunner
             if (!Call(s_Play.Instance, t.Method, &result))
                 Failure("The script raised an error (see Console).");
             s_Current = nullptr;
-            // Sayı döndürürse o kadar saniye sonra <Metot>_Verify çağrılır
+            // If it returns a number, <Method>_Verify is called that many seconds later
             if (result.IsNumber() && result.ToNumber() > 0.0)
             {
                 s_Play.Active = true;

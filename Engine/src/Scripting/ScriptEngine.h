@@ -8,26 +8,26 @@
 
 namespace Conqueror
 {
-    // Script modüllerini yükler ve yönetir
+    // Loads and manages script modules
     class CQ_API ScriptEngine
     {
     public:
         static void Init();
         static void Shutdown();
 
-        // Script modülü yükle
+        // Load a script module
         static bool LoadModule(const std::string& moduleName, const std::string& path);
         
-        // Script modülü kaldır
+        // Unload a script module
         static void UnloadModule(const std::string& moduleName);
         
-        // Modül yüklü mü?
+        // Is the module loaded?
         static bool IsModuleLoaded(const std::string& moduleName);
         
-        // Script instance oluştur
+        // Create a script instance
         static ScriptableEntity* CreateScriptInstance(const std::string& moduleName, const std::string& className);
 
-        // Modülün export ettiği Create* class adlarını döndür
+        // Return the Create* class names the module exports
         static std::vector<std::string> GetModuleClassNames(const std::string& moduleName);
 
     private:

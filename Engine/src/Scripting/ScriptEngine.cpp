@@ -96,7 +96,7 @@ namespace Conqueror
 
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Module found in map");
         
-        // Factory fonksiyonu adı: Create<ClassName>
+        // Factory function name: Create<ClassName>
         std::string factoryName = "Create" + className;
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Factory function name: {0}", factoryName);
         
@@ -112,7 +112,7 @@ namespace Conqueror
         }
 
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Factory function found, calling it...");
-        // Script instance oluştur
+        // Create the script instance
         ScriptableEntity* instance = createFunc();
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Instance created: {0}", (void*)instance);
         CQ_CORE_INFO("Created script instance: {0}::{1}", moduleName, className);

@@ -94,7 +94,7 @@ namespace Conqueror
             streamed.Source = PrefabSerializer::ToProjectPath(file);
             streamed.LevelName = LevelNameOf(path);
             root.GetComponent<TransformComponent>().Position = offset;
-            // Kaynak sahnenin kök varlıkları (ebeveynsiz) yeni kökün altına kopyalanır
+            // The source scene's root entities (without a parent) are copied under the new root
             std::vector<entt::entity> roots;
             source->m_Registry.view<IDComponent>().each([&](auto e, auto&) {
                 if (!Entity{ e, source }.GetParent()) roots.push_back(e);
@@ -141,7 +141,7 @@ namespace Conqueror
             auto view = scene.m_Registry.view<LevelStreamingVolumeComponent>();
             if (view.empty())
                 return;
-            // Etkinleştiriciler: etiketli varlıklar ya da (etiket boşsa) birincil kamera
+            // Activators: tagged entities or (with an empty tag) the primary camera
             std::vector<entt::entity> volumes(view.begin(), view.end());
             for (auto h : volumes)
             {

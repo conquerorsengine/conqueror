@@ -6,7 +6,8 @@
 #include <string>
 #include <vector>
 
-// Behavior Tree (.cqbt) + Blackboard (.cqblackboard), Unreal karşılıkları: Behavior Tree bileşeni her kare ağacı çalıştırır.
+// Behavior Tree (.cqbt) + Blackboard (.cqblackboard), the Unreal equivalents: the Behavior Tree component runs the tree
+// every frame.
 namespace Conqueror
 {
     class Scene;

@@ -73,7 +73,8 @@ namespace Conqueror
             const auto& pp = camera.GetComponent<PixelPerfectCameraComponent>();
             if (!pp.PixelSnapping && !pp.UpscaleRenderTexture)
                 return 0.0f;
-            // Büyütmede bir doku pikseli = bir hedef pikseli; aksi halde zoom kadar ekran pikseli
+            // When upscaling one texture pixel = one target pixel; otherwise as many screen pixels
+            // as the zoom
             return (float)std::max(1, pp.AssetsPPU) * (pp.UpscaleRenderTexture ? 1.0f : (float)std::max(1, pp.CurrentZoom));
         }
     }

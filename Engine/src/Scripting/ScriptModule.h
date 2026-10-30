@@ -9,28 +9,28 @@ namespace Conqueror
 {
     class ScriptableEntity;
 
-    // DLL/SO modül yönetimi için interface
+    // Interface for DLL / SO module management
     class ScriptModule
     {
     public:
         virtual ~ScriptModule() = default;
 
-        // Modülü yükle
+        // Load the module
         virtual bool Load(const std::string& path) = 0;
         
-        // Modülü kaldır
+        // Unload the module
         virtual void Unload() = 0;
         
-        // Modül yüklü mü?
+        // Is the module loaded?
         virtual bool IsLoaded() const = 0;
         
-        // Fonksiyon pointer'ı al
+        // Get a function pointer
         virtual void* GetFunction(const std::string& name) = 0;
 
-        // Export edilen Create* fonksiyonlarının class adlarını döndür
+        // Return the class names of the exported Create* functions
         virtual std::vector<std::string> GetExportedClassNames() = 0;
 
-        // Platform-specific modül oluştur
+        // Create a platform-specific module
         static std::unique_ptr<ScriptModule> Create();
     };
 }

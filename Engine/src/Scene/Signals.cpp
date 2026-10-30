@@ -26,7 +26,7 @@ namespace Conqueror
             uint32_t Target = 0xFFFFFFFFu;
             std::string Method;
             bool OneShot = false;
-            bool Persistent = false;   // Signal Connections bileşeninden
+            bool Persistent = false;   // From the Signal Connections component
         };
 
         using Key = std::pair<uint32_t, std::string>;
@@ -122,7 +122,7 @@ namespace Conqueror
             auto it = bus->second.Connections.find({ source, signal });
             if (it == bus->second.Connections.end() || it->second.empty())
                 return 0;
-            // Kopya: alıcılar bağlantıları değiştirebilir
+            // Copy: receivers may change the connections
             const std::vector<Connection> receivers = it->second;
             int called = 0;
             for (const auto& c : receivers)
@@ -147,11 +147,11 @@ namespace Conqueror
                 if (sc.Applied && sc.AppliedFrom == sc.Connections)
                     continue;
                 const uint32_t source = (uint32_t)h;
-                // Önceki kalıcı bağlantıları kaldır
+                // Remove the previous persistent connections
                 for (auto& [key, list] : bus.Connections)
                     if (key.first == source)
                         list.erase(std::remove_if(list.begin(), list.end(), [](const Connection& c) { return c.Persistent; }), list.end());
-                // Satır sonu ya da ';' ayırır (tek satırlık denetçi alanı için)
+                // A line break or ';' separates (for the single-line inspector field)
                 std::string text = sc.Connections;
                 std::replace(text.begin(), text.end(), ';', '\n');
                 std::stringstream ss(text);
@@ -189,7 +189,7 @@ namespace Conqueror
                 sc.AppliedFrom = sc.Connections;
                 sc.Applied = true;
             }
-            // Silinen varlıkların bağlantıları (seyrek temizlik)
+            // Connections of deleted entities (occasional cleanup)
             if (++bus.Frame % 120 == 0)
                 for (auto it = bus.Connections.begin(); it != bus.Connections.end();)
                 {
@@ -237,7 +237,7 @@ namespace Conqueror
             if (!rc)
                 return 0;
             int count = 0;
-            const auto reactions = rc->Reactions;   // tepki nesneleri değiştirebilir
+            const auto reactions = rc->Reactions;   // reactions may change objects
             for (const auto& r : reactions)
             {
                 if (r.Method.empty() || !Same(r.Signal, signalPath))

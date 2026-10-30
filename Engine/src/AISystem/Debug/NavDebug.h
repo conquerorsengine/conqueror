@@ -9,13 +9,13 @@ namespace Conqueror
     class NavDebug
     {
     public:
-        // NavMesh poligonlarını render etmek için kullanılacak
+        // Used to render the NavMesh polygons
         static void DrawNavMesh(const NavMesh& navMesh);
         
-        // A* Pathfinding'den dönen yolu çizdirmek için kullanılacak
+        // Used to draw the path returned by the A* pathfinding
         static void DrawPath(const std::vector<glm::vec3>& path);
         
-        // Karakterin görüş açısını veya steering hedefini çizdirmek için
+        // To draw the character's view cone or steering target
         static void DrawAgentGizmos(const glm::vec3& position, const glm::vec3& velocity, const glm::vec3& destination);
     };
 }

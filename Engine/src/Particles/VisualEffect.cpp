@@ -415,7 +415,7 @@ void main()
                     for (auto& s : rt.Systems)
                     {
                         s.Time += sdt;
-                        // Doğurma: sabit oran + patlamalar
+                        // Spawning: constant rate + bursts
                         uint32_t n = 0;
                         if (vc.Playing)
                         {
@@ -482,7 +482,7 @@ void main()
                 }
                 glUseProgram(0);
             }
-            // Kullanılmayan efektler (silinen nesne, kapanan sahne): GPU tamponları bırakılır
+            // Unused effects (deleted object, closed scene): the GPU buffers are released
             for (auto it = Effects().begin(); it != Effects().end();)
             {
                 if (s_Frame - it->second.LastFrame > 240)

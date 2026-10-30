@@ -8,15 +8,15 @@
 
 namespace Conqueror::CQS
 {
-    // Özyinelemeli iniş ayrıştırıcısı. Hatalarda senkronize olup devam eder
-    // (birden çok hata tek seferde raporlanır), her hata durumunda ilerleme garanti edilir.
+    // Recursive descent parser. Synchronises and continues after errors (several errors are
+    // reported at once); progress is guaranteed in every error case.
     class CQSParser
     {
     public:
         CQSParser() = default;
 
         ASTNodePtr Parse(const std::vector<Token>& tokens);
-        // Tek bir ifade (string interpolation, konsol): tüm token'lar tüketilmeli
+        // A single expression (string interpolation, console): all tokens must be consumed
         ASTNodePtr ParseSingleExpression(const std::vector<Token>& tokens);
 
         bool HasErrors() const { return !m_Errors.empty(); }

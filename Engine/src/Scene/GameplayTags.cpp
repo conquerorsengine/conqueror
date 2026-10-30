@@ -84,7 +84,7 @@ namespace Conqueror
                 return false;
             if (owned.size() == query.size())
             {
-                // Büyük/küçük harf duyarsız eşitlik
+                // Case-insensitive equality
                 return std::equal(owned.begin(), owned.end(), query.begin(), [](char a, char b) { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); });
             }
             if (exact || owned.size() < query.size() + 1 || owned[query.size()] != '.')

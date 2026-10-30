@@ -261,7 +261,8 @@ namespace Conqueror
                 Input::StopGamepadVibration(0);
                 return Value::MakeNull();
             }, -1);
-            // Son karedeki en büyük motor gücü (sol): oyun içi ölçüm / titreşim simgesi için
+            // The largest motor strength (left) in the last frame: for in-game measurement / a
+            // vibration icon
             vm->DefineNative("ForceFeedbackCurrent", [](int, Value*) -> Value { return Value::MakeFloat((double)s_LastFeedback.x); }, 0);
             vm->DefineNative("TouchInterfaceActivate", [](int argc, Value* args) -> Value {
                 return Value::MakeBool(argc > 0 && args[0].IsString() && ActivateTouchInterface(args[0].AsString()->Value));
@@ -283,7 +284,8 @@ namespace Conqueror
                 CameraRig::GenerateImpulseAt(*scene, at, data.Float("Amplitude", 1.0f) * scale, data.Float("Frequency", 12.0f), data.Float("Duration", 0.4f), data.Float("Radius", 1000.0f));
                 return Value::MakeBool(true);
             }, -1);
-            // CurveTableEvaluate("Assets/X.cqcurvetable", "Row", t): satırın değerleri başlıktaki zamanlara göre doğrusal
+            // CurveTableEvaluate("Assets/X.cqcurvetable", "Row", t): the row's values, linear over the times in the
+            // header
             vm->DefineNative("CurveTableEvaluate", [](int argc, Value* args) -> Value {
                 if (argc < 3 || !args[0].IsString() || !args[1].IsString())
                     return Value::MakeFloat(0.0);

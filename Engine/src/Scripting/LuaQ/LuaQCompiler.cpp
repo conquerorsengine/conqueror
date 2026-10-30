@@ -24,7 +24,7 @@ namespace Conqueror::LuaQ
 
     const char* Prelude()
     {
-        // Luau kaynağı: her LuaQ durumunda modüllerden önce bir kez çalıştırılır
+        // Luau source: run once in every LuaQ state before the modules
         return R"LUAQ(
 local Q = {}
 

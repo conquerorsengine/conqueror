@@ -50,7 +50,8 @@ namespace Conqueror
 
         bool Resolve(Scene& scene, const std::string& source, std::string& value, std::string* error)
         {
-            // <Varlık>.<Bileşen>.<Alan>; varlık adında nokta olabilir: son iki parça bileşen ve alan
+            // <Entity>.<Component>.<Field>; the entity name may contain dots: the last two parts are
+            // the component and the field
             const size_t last = source.rfind('.');
             const size_t mid = last == std::string::npos ? std::string::npos : source.rfind('.', last - 1);
             if (mid == std::string::npos)

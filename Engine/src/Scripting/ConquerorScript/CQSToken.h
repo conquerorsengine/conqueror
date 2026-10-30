@@ -10,8 +10,8 @@ namespace Conqueror::CQS
         // ── Literals ──
         IntLiteral,         // 42, 0xFF, 0b101
         FloatLiteral,       // 3.14, 2.5f, 1e-3
-        StringLiteral,      // "hello" (kaçış dizileri çözülmüş)
-        InterpolatedString, // $"Hello {name}" (Lexeme: ham içerik)
+        StringLiteral,      // "hello" (escape sequences resolved)
+        InterpolatedString, // $"Hello {name}" (Lexeme: raw content)
 
         Identifier,
 

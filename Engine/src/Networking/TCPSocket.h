@@ -20,7 +20,8 @@ namespace Conqueror
 
         // ── Server ──
         /// Bind and listen on a port
-        // loopbackOnly: yalnız bu makineden bağlantı (127.0.0.1; editörün MCP sunucusu gibi yerel hizmetler)
+        // loopbackOnly: connections from this machine only (127.0.0.1; local services such as the editor's
+        // MCP server)
         bool Listen(uint16_t port, int backlog = 16, bool loopbackOnly = false);
         static void CloseFd(int fd);
         static void SetReceiveTimeout(int fd, int milliseconds);

@@ -18,10 +18,10 @@ namespace Conqueror
         {
             const glm::vec3 n = glm::normalize(nIn);
             const float d = -glm::dot(n, p0);
-            // Kamera düzlemin altındaysa yansıma yok
+            // No reflection when the camera is below the plane
             if (glm::dot(n, cam.Position) + d <= 0.01f || cam.Orthographic)
                 return false;
-            // Yansıma matrisi: x' = x - 2 (n.x + d) n
+            // Reflection matrix: x' = x - 2 (n.x + d) n
             glm::mat4 m(1.0f);
             m[0] = glm::vec4(1.0f - 2.0f * n.x * n.x, -2.0f * n.x * n.y, -2.0f * n.x * n.z, 0.0f);
             m[1] = glm::vec4(-2.0f * n.y * n.x, 1.0f - 2.0f * n.y * n.y, -2.0f * n.y * n.z, 0.0f);
@@ -30,7 +30,7 @@ namespace Conqueror
             out = cam;
             out.View = cam.View * m;
             out.Position = glm::vec3(m * glm::vec4(cam.Position, 1.0f));
-            // Eğik yakın düzlem (Lengyel): düzlemin altında kalan geometri kırpılır
+            // Oblique near plane (Lengyel): geometry below the plane is clipped
             glm::vec4 c = glm::inverseTranspose(out.View) * glm::vec4(n, d);
             glm::mat4 p = cam.Projection;
             const glm::vec4 q = glm::inverse(p) * glm::vec4(c.x > 0.0f ? 1.0f : -1.0f, c.y > 0.0f ? 1.0f : -1.0f, 1.0f, 1.0f);

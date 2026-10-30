@@ -13,13 +13,13 @@ namespace Conqueror::CQS
     public:
         CQSLexer() = default;
 
-        // Kaynak kodu token'lara ayır (sonda her zaman EndOfFile bulunur)
+        // Split the source code into tokens (EndOfFile is always at the end)
         std::vector<Token> Tokenize(const std::string& source, int firstLine = 1);
 
         bool HasErrors() const { return !m_Errors.empty(); }
         const std::vector<std::string>& GetErrors() const { return m_Errors; }
 
-        // "\n", "\t", "ç" gibi kaçış dizilerini çöz (hata varsa false)
+        // Resolve escape sequences such as "\n", "\t", "ç" (false on an error)
         static bool Unescape(const std::string& raw, std::string& out, std::string& error);
         static bool IsKeyword(const std::string& word);
         static const std::unordered_map<std::string, TokenType>& Keywords();

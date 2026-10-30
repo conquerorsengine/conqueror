@@ -35,7 +35,7 @@ namespace Conqueror
                     d.RuntimeTexture = d.Texture.empty() ? nullptr : Texture2D::Create(SceneSerializer::ResolveAssetPath(d.Texture));
                 }
                 Renderer3D::DecalDraw draw;
-                // Birim küp -1..1: boyutun yarısı kadar ölçek
+                // Unit cube -1..1: scale by half the size
                 draw.Transform = view.get<TransformComponent>(h).WorldTransform * glm::scale(glm::mat4(1.0f), glm::max(glm::abs(d.Size), glm::vec3(1e-3f)) * 0.5f);
                 draw.Texture = d.RuntimeTexture;
                 draw.Color = d.Color;
@@ -56,7 +56,7 @@ namespace Conqueror
             const auto& d = scene.m_Registry.get<DecalProjectorComponent>(e);
             glm::mat4 world = scene.ComputeWorldMatrix(e);
             DebugDraw::Box(world * glm::scale(glm::mat4(1.0f), glm::abs(d.Size)), glm::vec4(1.0f, 0.75f, 0.3f, 1.0f), 0.0f, false);
-            // Yansıtma yönü (-Z)
+            // Projection direction (-Z)
             glm::vec3 c = glm::vec3(world[3]);
             glm::vec3 dir = glm::normalize(glm::vec3(world * glm::vec4(0, 0, -1, 0)));
             DebugDraw::Line(c, c + dir * std::max(std::fabs(d.Size.z) * 0.5f, 0.25f), glm::vec4(1.0f, 0.75f, 0.3f, 1.0f), 0.0f, false);

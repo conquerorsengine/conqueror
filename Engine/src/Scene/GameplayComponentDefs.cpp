@@ -15,7 +15,7 @@ namespace Conqueror
 
     void RegisterGameplayComponents()
     {
-        // ── Çizim ──
+        // ── Drawing ──
         ComponentDef<LineRendererComponent>("Line Renderer", "LineRendererComponent", "Effects", ICON_FA_PEN_NIB).Color(kRenderColor)
             .Describe("Draws a camera-facing ribbon through a list of points (lasers, ropes, paths).")
             .Field("Positions", "Positions", &LineRendererComponent::Positions).Speed(0.01f)
@@ -69,7 +69,7 @@ namespace Conqueror
             .Describe("Root of a prefab instance. Apply writes changes back to the prefab asset; Revert restores it.")
             .Field("Prefab", "Prefab Asset", &PrefabInstanceComponent::Prefab, FieldKind::Asset).Filter(".cqprefab");
 
-        // ── Kısıtlar (Unity Animation Constraints) ──
+        // ── Constraints (Unity Animation Constraints) ──
 #define CQ_CONSTRAINT_COMMON(T) \
             .Field("IsActive", "Is Active", &T::IsActive) \
             .Field("Weight", "Weight", &T::Weight).Range(0.0f, 1.0f, 0.01f) \

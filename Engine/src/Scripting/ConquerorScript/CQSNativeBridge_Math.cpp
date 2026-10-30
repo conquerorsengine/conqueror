@@ -391,7 +391,7 @@ namespace Conqueror::CQS
         }
         else
         {
-            threadFunc();   // Web (Threads kapalı): aynı sınama sırayla
+            threadFunc();   // Web (Threads off): the same test in sequence
             threadFunc();
             threadFunc();
         }
@@ -708,7 +708,7 @@ namespace Conqueror::CQS
         return CreateVec3Map({r.x, r.y, r.z});
     }
 
-    // ── Phase 12: Advanced Modüller ──
+    // ── Phase 12: Advanced modules ──
     Value CQSNativeBridge::LinearAlgebraDeterminant(int argCount, Value* args)
     {
         if(argCount < 1 || !args[0].IsList()) return Value::MakeFloat(0.0);

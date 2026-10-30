@@ -37,7 +37,7 @@ namespace Conqueror
                 const auto& fv = view.get<FogVolumeComponent>(e);
                 if (std::abs(fv.Density) < 1e-6f && glm::dot(fv.Emission, fv.Emission) <= 0.0f)
                     continue;
-                // Birim küpe (yarım boyut 1) eşleyen ters dönüşüm
+                // Inverse transform mapping to the unit cube (half size 1)
                 const glm::vec3 half = glm::max(glm::abs(fv.Size) * 0.5f, glm::vec3(1e-3f));
                 const glm::mat4 world = scene.ComputeWorldMatrix(e) * glm::scale(glm::mat4(1.0f), half);
                 GPUVolume g;

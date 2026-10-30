@@ -9,10 +9,10 @@ namespace Conqueror
             NodeStatus status = child->Tick(blackboard);
             if (status != NodeStatus::Failure)
             {
-                return status; // Success veya Running dönerse direkt çık.
+                return status; // On Success or Running, return right away.
             }
         }
-        return NodeStatus::Failure; // Bütün çocuklar fail olursa fail döner.
+        return NodeStatus::Failure; // Fails if all children fail.
     }
 
     NodeStatus BTSequence::Tick(Blackboard* blackboard)
@@ -22,9 +22,9 @@ namespace Conqueror
             NodeStatus status = child->Tick(blackboard);
             if (status != NodeStatus::Success)
             {
-                return status; // Failure veya Running dönerse direkt çık.
+                return status; // On Failure or Running, return right away.
             }
         }
-        return NodeStatus::Success; // Bütün çocuklar başarılı olursa success.
+        return NodeStatus::Success; // Succeeds if all children succeed.
     }
 }

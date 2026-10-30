@@ -64,7 +64,8 @@ namespace Conqueror
                     if (mesh && mesh->GetLODSignature() != signature)
                         MeshLOD::RequestAsync(mesh, settings);
                 FillInfo(c, *mc.ModelData);
-                // Görünen seviye (ilk mesh): birincil kameraya göre; kamera yoksa r.ForceLOD / son görünüm
+                // Visible level (first mesh): by the primary camera; without a camera r.ForceLOD / the
+                // last view
                 if (!mc.ModelData->Meshes.empty() && mc.ModelData->Meshes[0])
                 {
                     const Mesh& mesh = *mc.ModelData->Meshes[0];

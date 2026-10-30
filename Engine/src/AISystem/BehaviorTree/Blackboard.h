@@ -6,7 +6,7 @@
 
 namespace Conqueror
 {
-    // Blackboard, AI'ın hafızasıdır. Değişkenleri burada tutar.
+    // The Blackboard is the AI's memory. It holds the variables.
     class Blackboard
     {
     public:

@@ -4,7 +4,7 @@
 
 namespace Conqueror::CQS
 {
-    // ConquerorScript'in ScriptRuntime uygulaması (CQSEngine üzerinde ince katman)
+    // ConquerorScript's ScriptRuntime implementation (a thin layer over CQSEngine)
     class CQSRuntime final : public Scripting::ScriptRuntime
     {
     public:

@@ -8,7 +8,8 @@
 #include <IconsFontAwesome6.h>
 #include <yaml-cpp/yaml.h>
 
-// Godot denetimlerinin kaydı (Add Component, betik alanları, dosya biçimi) ve GameObject > UI > Controls ile oluşturma
+// Registration of the Godot controls (Add Component, script fields, file format) and creation with GameObject > UI >
+// Controls
 namespace Conqueror
 {
     namespace

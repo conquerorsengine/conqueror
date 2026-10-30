@@ -62,7 +62,7 @@ namespace Conqueror
                     return base / asPath;
             return {};
         }
-        // Ad: önce derleme listesi, sonra Assets altında arama
+        // Name: first the build list, then a search under Assets
         const std::string key = Lower(nameOrPath);
         for (const auto& rel : GetBuildScenes())
             if (Lower(std::filesystem::path(rel).stem().string()) == key)
