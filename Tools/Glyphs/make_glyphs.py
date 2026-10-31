@@ -216,7 +216,7 @@ def keycap(name, label, width=S):
             pts.append((c[0] + rr * math.cos(t), c[1] + rr * math.sin(t)))
         d.polygon(pts, fill=KEY_TEXT)
     else:
-        # Tuş yazısı küçük boyutta da okunsun: geniş tuşlarda kısa etiketler büyük kalır
+        # Keep the key label readable at small sizes too: short labels stay large on wide keys
         n = len(label)
         px = 72 if n == 1 else 54 if n == 2 else 44 if n == 3 else 40 if width > S else 34
         text_center(d, box, label, px, KEY_TEXT)

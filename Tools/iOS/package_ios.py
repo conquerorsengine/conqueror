@@ -102,13 +102,14 @@ def write_info_plist(app: Path, args, simulator: bool):
     if args.camera_usage:
         info["NSCameraUsageDescription"] = args.camera_usage
     if getattr(args, "require_arkit", False):
-        # Player Settings > iOS > Requires ARKit: App Store oyunu yalnız ARKit'li cihazlarda gösterir
+        # Player Settings > iOS > Requires ARKit: the App Store shows the game only on devices with
+        # ARKit
         caps = list(info.get("UIRequiredDeviceCapabilities", ["arm64"]))
         if "arkit" not in caps:
             caps.append("arkit")
         info["UIRequiredDeviceCapabilities"] = caps
     if getattr(args, "player", False):
-        # Conqueror Player (264): .cqspace oyunlarını Dosyalar / AirDrop / "Open in" ile açar
+        # Conqueror Player (264): opens .cqspace games from Files / AirDrop / "Open in"
         info["CFBundleDocumentTypes"] = [{"CFBundleTypeName": "Conqueror game", "CFBundleTypeRole": "Viewer",
                                           "LSHandlerRank": "Owner", "LSItemContentTypes": ["com.conqueror.cqspace"]}]
         info["UTExportedTypeDeclarations"] = [{"UTTypeIdentifier": "com.conqueror.cqspace", "UTTypeDescription": "Conqueror game",
@@ -254,7 +255,7 @@ def main():
         shutil.rmtree(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(player, out, symlinks=True)
-    # Oyun dosyaları: masaüstü çalıştırılabilirleri / kitaplıkları alınmaz
+    # Game files: desktop executables / libraries are not taken
     skip = {"lib", "Cache", "Logs"}
     shutil.copytree(game, out / "game", ignore=lambda d, names: [n for n in names if Path(d) == game and n in skip])
     (out / "game" / ".cq_game_version").write_text(game_version(game) + "\n")

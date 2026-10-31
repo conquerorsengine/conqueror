@@ -1,4 +1,4 @@
-// JIT ve OSR stres testi: her işlem sıcak döngülerde
+// JIT and OSR stress test: every operation in hot loops
 func arith() {
     var i = 0; var f = 0.5; var acc = 0; var facc = 0.0;
     for (var k = 0; k < 5000; k++) {
@@ -80,7 +80,7 @@ func iterate() {
 print(iterate());
 
 func allocations() {
-    // GC güvenli noktalarında toplama: nesneler canlı kalmalı
+    // Collection at GC safe points: objects must stay alive
     var keep = [];
     for (var k = 0; k < 300000; k++) {
         var tmp = { a: k, b: "s" + k, c: [k] };

@@ -1,4 +1,4 @@
-// Fonksiyonlar, kapanışlar, varsayılan parametreler
+// Functions, closures, default parameters
 func add(a, b = 10) { return a + b; }
 print(add(1), add(1, 2));
 func fib(n) => n < 2 ? n : fib(n - 1) + fib(n - 2);

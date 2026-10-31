@@ -116,7 +116,8 @@ def console_page(console):
     return "".join(out)
 
 
-# Yerleşik komutlar (Engine/src/Core/Automation/Automation.cpp) kaynakta tek tek yorumlanmamış: kısa açıklamalar
+# The built-in commands (Engine/src/Core/Automation/Automation.cpp) are not commented one by one in the source:
+# short descriptions
 BUILTIN_AUTOMATION = {
     "wait": "`wait <frames>` — let N frames pass (default 1).",
     "wait_until": "`wait_until <timeoutMs> <command ...>` — retry a command every frame until it succeeds or the timeout expires.",
@@ -182,7 +183,7 @@ def automation_docs(repo):
                     usage = u.group(1)
                     break
             docs[name] = (" ".join(comment), usage)
-    # Yerleşik komutlar (Automation.cpp: if (cmd == "x"))
+    # Built-in commands (Automation.cpp: if (cmd == "x"))
     auto = os.path.join(repo, "Engine", "src", "Core", "Automation", "Automation.cpp")
     if os.path.exists(auto):
         lines = open(auto, encoding="utf-8").read().split("\n")

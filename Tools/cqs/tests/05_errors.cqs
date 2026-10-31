@@ -1,4 +1,4 @@
-// İstisnalar
+// Exceptions
 func risky(n) {
     if (n > 2) throw new Exception("too big: " + n);
     return n;
