@@ -19,7 +19,7 @@ var o = { count: null };
 o.count ??= 3;
 o.count += 2;
 print(o.count);
-// atama/artırma ifadeleri ve değerleri
+// assignment / increment expressions and their values
 var arr = [1, 2, 3];
 var old = arr[0]++;
 var pre = ++arr[1];
@@ -38,16 +38,16 @@ class Clicker {
     func Twice() { var h = MakeHandler(); h(); return h(); }
 }
 print(new Clicker().Twice());
-// generic çağrı -> dize argüman
+// generic call -> string argument
 func GetComponent(t) { return "component:" + t; }
 print(GetComponent<Rigidbody>());
-// özyinelemeli yerel fonksiyon
+// recursive local function
 func countdown(n) {
     func step(k) { return k <= 0 ? [] : [k] + step(k - 1); }
     return step(n);
 }
 print(countdown(4));
-// karşılaştırma zincirleri ve kısa devre
+// comparison chains and short-circuiting
 var calls = 0;
 func touch() { calls++; return true; }
 var t = false && touch();
@@ -56,11 +56,11 @@ print(t, u, calls);
 // map nesneleri metot gibi
 var api = { greet: name => "hi " + name };
 print(api.greet("bob"));
-// büyük döngü + GC
+// large loop + GC
 var acc = 0;
 for (var i = 0; i < 200000; i++) { var tmp = [i, "s" + i]; acc += tmp[0]; }
 print(acc);
-// switch içinde continue döngüye uygulanır
+// continue inside a switch applies to the loop
 var evens = [];
 for (var i = 0; i < 6; i++) { switch (i % 2) { case 1: continue; default: evens.Add(i); } }
 print(evens);

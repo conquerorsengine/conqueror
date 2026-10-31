@@ -1,6 +1,6 @@
 #!/bin/bash
-# ConquerorScript regresyon testleri: her tests/*.cqs çıktısı tests/*.out ile karşılaştırılır.
-# Her test üç kipte çalışır: yorumlayıcı (--nojit), varsayılan JIT ve istekli JIT (her fonksiyon/döngü hemen derlenir).  Kullanım: run_tests.sh [cqs yolu]
+# ConquerorScript regression tests: every tests/*.cqs output is compared with tests/*.out. Each test runs in three modes: the interpreter (--nojit), the
+# default JIT and the eager JIT (every function / loop is compiled at once).  Usage: run_tests.sh [cqs path]
 DIR="$(cd "$(dirname "$0")" && pwd)"
 CQS="${1:-$DIR/../../build/bin/cqs}"
 pass=0; fail=0

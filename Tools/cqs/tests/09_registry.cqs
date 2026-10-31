@@ -1,4 +1,4 @@
-// nativebridge kayıt tablosu: VM'ler yeniden oluşturulsa da paylaşılan sabitler canlı kalmalı
+// nativebridge registry: shared constants must stay alive even when the VMs are recreated
 collectgarbage();
 print(Key.A, Key.Space > 0, typeof(Mouse), typeof(Math));
 print(nativebridge.MathClamp(5, 0, 3), MathMax(2, 9));

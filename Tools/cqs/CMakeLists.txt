@@ -1,6 +1,6 @@
 project(cqs)
 
-# ConquerorScript komut satırı aracı: betik çalıştırma, REPL, testler ve kıyaslamalar
+# ConquerorScript command-line tool: running scripts, REPL, tests and benchmarks
 add_executable(cqs main.cpp)
 target_include_directories(cqs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../Engine/src)
 target_link_libraries(cqs PRIVATE Engine)

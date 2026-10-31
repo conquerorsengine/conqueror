@@ -1,6 +1,6 @@
 #!/bin/sh
-# .cqspace dosyalarını Conqueror Player ile açtırır (264): MIME türü + .desktop girdisi + simge, yalnız bu kullanıcı için.
-# usage: Tools/Linux/register-cqspace.sh <ConquerorRuntime'ın klasörü>   (ör. Hub kurulumunun bin/ klasörü)
+# Opens .cqspace files with the Conqueror Player (264): MIME type + .desktop entry + icon, for this user only. usage:
+# Tools/Linux/register-cqspace.sh <the ConquerorRuntime folder>   (e.g. the bin/ folder of the hub installation)
 set -e
 BIN="$(cd "${1:?give the folder of ConquerorRuntime}" && pwd)"
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -1,4 +1,4 @@
-// Kontrol akışı
+// Control flow
 var out = [];
 for (var i = 0; i < 5; i++) { if (i == 3) continue; out.Add(i); }
 print(out);
@@ -32,7 +32,7 @@ print(grade(100), grade(80), grade("x"), grade(1));
 var s = "";
 switch (2) { case 1: s = "one"; break; case 2: s = "two"; break; }
 print(s);
-// iç içe döngüden break
+// break out of a nested loop
 var found = -1;
 for (var i = 0; i < 5; i++) {
     for (var j = 0; j < 5; j++) {

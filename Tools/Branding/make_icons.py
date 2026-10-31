@@ -26,10 +26,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     emblem = os.path.join(LOGO, "Conqueror_Emblem.svg")
     pngs = {}
-    # Amblem kutuya kütle merkeziyle oturur: sınırlayıcı kutuyla ortalanınca ince burun ve kuyruk ağır gövdeyi sağ üste itiyor
+    # The emblem sits in the box by its centre of mass: centred by its bounding box, the thin nose and tail pushed the heavy
+    # body to the upper right
     offset = svgpath.center_of_mass_offset(emblem)
     for s in SIZES:
-        # Küçük boyutlarda amblem kutuyu daha çok doldurur (16 px'de okunsun), köşe yarıçapı oransal
+        # At small sizes the emblem fills more of the box (readable at 16 px), corner radius
+        # proportional
         pad = 0.10 if s <= 32 else 0.15
         path = os.path.join(OUT, f"conqueror_{s}.png")
         svgpath.render(emblem, path, s, background=BLUE, padding=pad, corner=0.22, offset=offset)

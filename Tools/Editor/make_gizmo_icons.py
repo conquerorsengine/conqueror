@@ -14,7 +14,7 @@ W = (255, 255, 255, 255)
 
 
 def finish(img, name):
-    # Koyu dış çizgi: glifin alfasını genişletip altına koyu katman
+    # Dark outline: widen the glyph's alpha and put a dark layer under it
     a = img.split()[3]
     halo = a.filter(ImageFilter.MaxFilter(13)).filter(ImageFilter.GaussianBlur(2))
     base = Image.new("RGBA", img.size, (18, 20, 24, 0))

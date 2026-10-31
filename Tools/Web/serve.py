@@ -35,7 +35,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
         path = self.translate_path(self.path)
         if path.endswith(".br") and Path(path).is_file():
-            # brotli: tarayıcı açar (gzip dosyaları yükleyicide açılır, başlıksız gönderilir)
+            # brotli: the browser decompresses it (gzip files are decompressed in the loader and
+            # sent without the header)
             f = open(path, "rb")
             fs = Path(path).stat()
             self.send_response(200)
