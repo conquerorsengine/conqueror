@@ -1,0 +1,155 @@
+# template: fps
+# 366 (kullanıcının 32 ve 34'ü): TAA + NIS'te hızlı yana yürürken piramidin açtığı gökyüzünde dikey çizgili tarak deseni kalıyordu. Kamera
+# hareket ederken TAAU çıktısının tamamına eklenen keskinlik ve NIS, TAAU'nun 1.5 ölçekteki sütun sütun hafif dalgalanmasını büyütüyordu;
+# açılan (genç) gökyüzü pikselleri de dar süzgeçle ve en yakın iç örneğin uzaklığına bağlı hızla biriktiği için sütun sütun farklı
+# oturuyordu. Yalnız gökyüzü olan piksel artık keskinleştirilmez (TAAU / yerel TAA), TAAU gökyüzünde hareket ederken geniş Gauss süzgeç
+# ve her sütunda aynı ağırlıkla biriktirir. Bölgedeki yatay ikinci türevin SSAA'ya göre fazlası: TAA + NIS 0.76 -> 0.006 (yerel TAA 1.16
+# -> 0.42, EQAA 1.12 -> 0.38: yeni açılan gökyüzü bu karenin tek örneğiyle başlıyor; oradaki sınırlar kötüleşmeye karşı)
+timeout 900
+wait 40
+entity delete "Moving Target 0"
+entity delete "Moving Target 1"
+entity delete "Moving Target 2"
+wait 5
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatch366_ssaa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatch366_taanis
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatch366_taa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 1
+cvar r.AntiAliasing 9
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatch366_eqaa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+image_seq_hatch {work}/hatch366_ssaa {work}/hatch366_taanis 20 170 440 195 640 250 max 0.15
+image_seq_hatch {work}/hatch366_ssaa {work}/hatch366_taa 20 170 440 195 640 250 max 0.6
+image_seq_hatch {work}/hatch366_ssaa {work}/hatch366_eqaa 20 170 440 195 640 250 max 0.55
+stop
+wait 5
+quit

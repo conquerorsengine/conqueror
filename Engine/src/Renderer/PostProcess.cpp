@@ -3269,8 +3269,17 @@ namespace Conqueror
                 BindTexture(2, unsharpened);
                 BindTexture(3, edgeMask);
             }
+            // 366: yalnız gökyüzü olan çıktı pikseli keskinleştirilmez, NIS'ten önceki TAAU çıktısı gösterilir (Sharpen.cqsh; bulutlarda geri
+            // kazanılacak doku ayrıntısı yok): TAAU'nun 1.5 ölçekteki sütun sütun hafif dalgalanması hareket keskinliği ve NIS ile büyüyüp yana
+            // koşarken piramidin açtığı gökyüzünde dikey tarak deseni oluyordu
+            const uint32_t skyRange = (m_TAAUExactValid[m_TAAUExactIndex] && m_TAAUExact[m_TAAUExactIndex]) ? m_TAAUExact[m_TAAUExactIndex]->RangeTexture() : 0;
+            sharpen->SetInt("u_SkyMode", skyRange ? 1 : 0);
+            sharpen->SetInt("u_SkyRange", 4);
+            BindTexture(4, skyRange);
             BindTexture(0, taauResult);
             PostProcess::DrawFullscreenQuad();
+            BindTexture(4, 0);
+            sharpen->SetInt("u_SkyMode", 0);
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);
             sharpen->SetFloat("u_WeightScale", 1.0f);
@@ -3308,9 +3317,16 @@ namespace Conqueror
                 sharpen->SetInt("u_MotionState", 1);
                 sharpen->SetInt("u_HasMotionState", motionSharpen ? 1 : 0);
                 sharpen->SetFloat("u_MotionAmount", motionSharpen ? kTAAMotionSharpen : 0.0f);
+                // 366: yalnız gökyüzü olan piksel keskinleştirilmez (sahne derinliği çıktıyla aynı çözünürlükte)
+                const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
+                sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
+                sharpen->SetInt("u_SkyRange", 4);
+                BindTexture(4, skyDepth);
                 BindTexture(0, cur);
                 BindTexture(1, motionSharpen ? m_TAAState[m_HistoryIndex].Texture : 0);
                 PostProcess::DrawFullscreenQuad();
+                BindTexture(4, 0);
+                sharpen->SetInt("u_SkyMode", 0);
                 // Diğer keskinleştirme geçişleri bu tekdüzeyi kurmaz: program durumunda açık kalmasın
                 sharpen->SetInt("u_HasMotionState", 0);
             }
