@@ -165,6 +165,7 @@ namespace Conqueror
         LoadShader("VolumetricFog", "Engine/src/Shaders/PostProcess/VolumetricFog.cqsh");
         LoadShader("Clouds", "Engine/src/Shaders/PostProcess/Clouds.cqsh");
         LoadShader("CloudsResolve", "Engine/src/Shaders/PostProcess/CloudsResolve.cqsh");
+        LoadShader("CloudDome", "Engine/src/Shaders/PostProcess/CloudDome.cqsh");
         LoadShader("CloudNoise", "Engine/src/Shaders/PostProcess/CloudNoise.cqsh");
         LoadShader("SceneFX", "Engine/src/Shaders/PostProcess/SceneFX.cqsh");
         LoadShader("TAA", "Engine/src/Shaders/PostProcess/TAA.cqsh");

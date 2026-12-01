@@ -1,0 +1,102 @@
+#language GLSL
+// 360: bulut kubbesinin güncellenmesi (yalnızca parça gölgelendiricisi: GL 3.3 / 4.1, GLES 3.0 ve GL çeviri katmanlarında da çalışır).
+// Kubbe 4x4 bloklara bölünür; her karede her bloğun Bayer sırasındaki tek texel'i ele alınır (16 karede bütün texel'ler). Kameranın gördüğü
+// texel'ler (görüş alanı + %15 pay) her turda (16 kare), görmediği texel'ler sekiz turda bir (128 kare) yeniden hesaplanıp eski değerle
+// karıştırılır.
+//   u_Pass 0: kubbe hedefine, texel başına: yeni kubbede bütün texel'ler, yeniden başlarken görünenler baştan (ağırlık 1)
+//   u_Pass 1: blok hedefine (kubbenin 1/4'ü), blok başına: bu karenin texel'i hesaplanıp eski değerle karıştırılır (gerekmiyorsa eski değer)
+//   u_Pass 2: kubbe hedefine: bu karenin texel'lerine blok hedefindeki değer yazılır, diğerleri olduğu gibi kalır
+// Blok başına bir parça: ışın yürütme yapan parçalar yan yana (her parçada 16'da 1 texel yürütülseydi dalga cephesinin bütün parçaları
+// yürütmenin maliyetini öderdi)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+
+#include "Include/Common.glsl"
+#include "Include/FrameData.glsl"
+#include "Include/CloudDome.glsl"
+#include "Include/CloudMarch.glsl"
+
+layout(location = 0) out vec4 FragColor;
+
+uniform sampler2D u_Dome;         // geçen karenin kubbesi (u_Pass 1)
+uniform sampler2D u_Update;       // bu karenin blok değerleri (u_Pass 2)
+uniform int u_Pass = 1;
+uniform int u_All = 0;            // u_Pass 0: 1 bütün texel'ler, 0 yalnızca görünenler
+uniform int u_Restart = 0;        // u_Pass 1: görünenler bu karede u_Pass 0 ile baştan hesaplandı (eski değer kalır)
+uniform int u_Frame = 0;
+uniform vec2 u_DomeSize = vec2(2048.0, 512.0);
+uniform mat4 u_ViewProj;          // görünürlük: yön (w = 0) bu matrisle ekrana düşüyor mu
+uniform float u_WeightVisible = 0.25;
+uniform float u_WeightHidden = 0.25;
+uniform float u_CamHeight = 0.0;
+
+int Bayer4(ivec2 p)
+{
+    const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    return m[(p.x & 3) + ((p.y & 3) << 2)];
+}
+
+// Bloğun bu karedeki texel'i
+ivec2 FrameTexel(ivec2 block)
+{
+    const ivec2 inv[16] = ivec2[16](ivec2(0, 0), ivec2(2, 2), ivec2(2, 0), ivec2(0, 2), ivec2(1, 1), ivec2(3, 3), ivec2(3, 1), ivec2(1, 3),
+                                    ivec2(1, 0), ivec2(3, 2), ivec2(3, 0), ivec2(1, 2), ivec2(0, 1), ivec2(2, 3), ivec2(2, 1), ivec2(0, 3));
+    return block * 4 + inv[u_Frame & 15];
+}
+
+vec3 TexelDir(ivec2 t)
+{
+    return CloudDomeDir((vec2(t) + 0.5) / u_DomeSize);
+}
+
+bool Visible(vec3 dir)
+{
+    vec4 c = u_ViewProj * vec4(dir, 0.0);
+    return c.w > 0.0 && abs(c.x) < 1.15 * c.w && abs(c.y) < 1.15 * c.w;
+}
+
+vec4 March(ivec2 t)
+{
+    float jitter = fract(InterleavedGradientNoise(vec2(t)) + float(u_Frame >> 4) * 0.6180340);
+    return MarchClouds(TexelDir(t), jitter, u_CamHeight);
+}
+
+void main()
+{
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    if (u_Pass == 0)
+    {
+        if (u_All == 0 && !Visible(TexelDir(p)))
+            discard;
+        FragColor = March(p);
+        return;
+    }
+    if (u_Pass == 2)
+    {
+        if (Bayer4(p) != (u_Frame & 15))
+            discard;
+        FragColor = texelFetch(u_Update, p >> 2, 0);
+        return;
+    }
+    ivec2 t = FrameTexel(p);
+    vec4 old = texelFetch(u_Dome, t, 0);
+    if (Visible(TexelDir(t)))
+    {
+        FragColor = u_Restart != 0 ? old : mix(old, March(t), u_WeightVisible);
+        return;
+    }
+    // Görünmeyen bloklar 8x8 blokluk karolar hâlinde sırayla (aynı karodaki parçalar birlikte yürütür ya da birlikte atlar)
+    if ((((p.x >> 3) + (p.y >> 3)) & 7) == ((u_Frame >> 4) & 7))
+        FragColor = mix(old, March(t), u_WeightHidden);
+    else
+        FragColor = old;
+}

@@ -1,0 +1,43 @@
+# template: fps
+# 360 (kullanıcının 7 ve 17-18'i): nişan alıp ateş edince / bırakınca ya da fare oynayınca gökyüzünün alt kısmı titriyordu (TAA + NIS, EQAA; ölçümde
+# bütün kenar yumuşatmalarda). Hacimsel bulutlar çeyrek çözünürlükte ekran uzayında birikiyordu: kamera biraz dönünce geçmiş yeniden örneklenip
+# bulanıklaşıyor ve gürültülü bu kareye kırpılıyordu, aynı poza dönünce bulutlar 8-32 kare boyunca farklıydı. Bulutlar artık kameradan bağımsız
+# yön uzayındaki kubbede birikir. Duvar üstünün hemen üstündeki salt gökyüzü bandı, kamera 0.6 derece sarsılıp aynı poza dönünce: ortalama
+# değişim SSAA 1.32 -> 0.14 (en çok 10 -> 3 seviye), TAA + NIS dönüşte 1.09 -> 0.55, 32 kare sonra 0.47 -> 0.16, EQAA 1.07 -> 0.67
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 35 3 0 0 2 -25
+wait 120
+viewport_region_change mark 0.02 0.58 0.29 0.68
+camera 35 3.6 0.4 0 2 -25
+camera 35 2.6 -0.3 0 2 -25
+camera 35 3 0 0 2 -25
+viewport_region_change expect 0.02 0.58 0.29 0.68 <0.4
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+camera 35 3 0 0 2 -25
+wait 120
+viewport_region_change mark 0.02 0.58 0.29 0.68
+camera 35 3.6 0.4 0 2 -25
+camera 35 2.6 -0.3 0 2 -25
+camera 35 3 0 0 2 -25
+viewport_region_change expect 0.02 0.58 0.29 0.68 <0.8
+wait 32
+viewport_region_change expect 0.02 0.58 0.29 0.68 <0.3
+cvar r.TemporalStability 1
+cvar r.AntiAliasing 9
+cvar r.Upscaler 0
+camera 35 3 0 0 2 -25
+wait 120
+viewport_region_change mark 0.02 0.58 0.29 0.68
+camera 35 3.6 0.4 0 2 -25
+camera 35 2.6 -0.3 0 2 -25
+camera 35 3 0 0 2 -25
+viewport_region_change expect 0.02 0.58 0.29 0.68 <0.9
+quit

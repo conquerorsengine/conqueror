@@ -14,6 +14,7 @@ void main()
 #type fragment
 #version 450 core
 
+#include "Include/CloudDome.glsl"
 #include "Include/Common.glsl"
 #include "Include/AOUpsample.glsl"
 
@@ -40,6 +41,7 @@ uniform sampler2D u_Indirect;
 uniform int u_AOIndirectOnly = 0;
 uniform int u_UseSSR = 0;
 uniform int u_UseClouds = 0;
+uniform int u_CloudDome = 0;      // 360: u_Clouds bulut kubbesi (yön uzayı, CloudDome.glsl)
 uniform int u_UseFog = 0;
 uniform float u_SSRIntensity = 1.0;
 uniform mat4 u_InvViewProj;
@@ -121,7 +123,15 @@ void main()
     }
     if (u_UseClouds == 1 && depth >= 1.0)
     {
-        vec4 c = texture(u_Clouds, v_UV);
+        vec4 c;
+        if (u_CloudDome == 1)
+        {
+            vec4 farP = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, 1.0, 1.0);
+            vec3 dir = normalize(farP.xyz / farP.w - u_CameraPos);
+            c = dir.y < kCloudDomeMinElev ? vec4(0.0, 0.0, 0.0, 1.0) : textureLod(u_Clouds, CloudDomeUV(dir), 0.0);
+        }
+        else
+            c = texture(u_Clouds, v_UV);
         color = color * c.a + c.rgb;
     }
     if (u_UseFog == 1)

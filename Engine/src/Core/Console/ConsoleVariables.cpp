@@ -514,6 +514,9 @@ namespace Conqueror
         AddValue("r.VSync", "Vertical sync on/off", CVarType::Bool,
             []() { return Application::Exists() && Application::Get().GetWindow().IsVSync() ? std::string("1") : std::string("0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b) || !Application::Exists()) return false; Application::Get().GetWindow().SetVSync(b); return true; });
+        AddValue("r.CloudDome", "Volumetric clouds accumulate in a direction-space dome that does not depend on the camera's rotation (on by default); 0 uses the screen-space path", CVarType::Bool,
+            []() { return std::string(PostProcessStack::GetCloudDome() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetCloudDome(b); return true; });
         AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt (AMD Polaris / radeonsi workaround, on by default)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });

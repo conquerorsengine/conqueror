@@ -94,6 +94,9 @@ namespace Conqueror
         // r.RebuildSync: sahne hedefleri yeniden kurulduktan sonraki ilk çizimlerde GPU'nun bitirmesi beklenir (EndScene; AMD Polaris önlemi)
         static void SetRebuildSync(bool on);
         static bool GetRebuildSync();
+        // r.CloudDome: hacimsel bulutlar yön uzayındaki kubbede birikir (360; 0: eski ekran uzayı yol)
+        static void SetCloudDome(bool on);
+        static bool GetCloudDome();
         // 291: düzenleyicide kamera dururken bir nesne silinip / gizlenip arkası açıldıysa (objectsVanished, Renderer3D::HasVanishedObjects) aynı
         // karede çizilecek titreşim döngüsünün kalanı: açılan alan ilk karede tek titreşimli düşük çözünürlüklü örnekten oluşuyor, sekiz karede
         // oturuyordu (silinen küpün arkasında duvarın üst kenarı ve karo çizgileri birkaç kare merdivenli / bulanık). Yalnız kamera dururken ve
@@ -164,6 +167,7 @@ namespace Conqueror
 
         void CreateTarget(RenderTarget& rt, uint32_t width, uint32_t height, uint32_t internalFormat);
         void DestroyTarget(RenderTarget& rt);
+        void ReleaseCloudDome(RenderTarget& rt);
         void EnsureTargets(uint32_t width, uint32_t height);
         // Kenar yumuşatma ve yükseltme: seçilen yöntemlerin bu karedeki gerçek uygulaması (ortografik kamera, nokta büyütme,
         // sistemde olmayan yöntem, eski sahnelerin AA listesindeki yükselticiler)
@@ -466,6 +470,16 @@ namespace Conqueror
         int m_CloudHistoryIndex = 0;
         bool m_CloudHistoryValid = false;
         glm::mat4 m_PrevCloudViewProj{ 1.0f };  // önceki karede bulutların hesaplandığı matris
+        // 360: bulut kubbesi (yön uzayı, çıkış yüksekliğine göre 1024 / 2048 / 4096 x 1/4): her karede 1/16'sı güncellenir; ayar / büyük güneş /
+        // yükseklik değişiminde yeniden başlar
+        RenderTarget m_CloudDome;
+        RenderTarget m_CloudDomeUpdate;      // blok başına bu karenin değeri (kubbenin 1/4 x 1/4'ü)
+        bool m_CloudDomeValid = false;
+        uint32_t m_CloudDomeFrame = 0;
+        uint32_t m_CloudDomeHiddenFresh = 0; // görünmeyen texel'ler bu kadar kare daha ağırlık 1 ile (yeniden başladıktan sonra bir tur)
+        uint64_t m_CloudDomeKey = 0;
+        glm::vec3 m_CloudDomeSun{ 0.0f };
+        float m_CloudDomeHeight = 0.0f;
         float m_DeltaTime = 0.0f;
         double m_LastRunSeconds = -1.0;   // bu yığının en son çalıştığı an (s, tekdüze saat): bayat geçmiş testi
         uint64_t m_LastRunFrame = UINT64_MAX;   // bu yığının en son çalıştığı uygulama karesi (TimeManager::GetFrameCount)

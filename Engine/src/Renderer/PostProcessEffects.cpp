@@ -9,6 +9,7 @@
 
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
+#include <cstring>
 
 #include <algorithm>
 #include <limits>
@@ -32,6 +33,7 @@ namespace Conqueror
         // Bulut gürültüsü: 64³ döşenebilir hacim, 8x8 karolu 2B atlas (karo başına 1 texel sarmalı kenar). 3B doku
         // yerine 2B: GL çeviri katmanları (Vulkan / D3D11 / D3D12), GLES ve Metal'de aynı yol. İlk kullanımda GPU'da üretilir.
         uint32_t s_CloudNoise = 0;
+        bool s_CloudDomeEnabled = true;     // r.CloudDome
 
         uint32_t CloudNoiseTexture()
         {
@@ -67,6 +69,21 @@ namespace Conqueror
         }
     }
 
+    void PostProcessStack::SetCloudDome(bool on) { s_CloudDomeEnabled = on; }
+    bool PostProcessStack::GetCloudDome() { return s_CloudDomeEnabled; }
+
+    // Kubbenin dokusu havuza dönmeden önce kenar sarmalı varsayılana (havuzdan alan başka hedef sarmal dokuyla karşılaşmasın)
+    void PostProcessStack::ReleaseCloudDome(RenderTarget& rt)
+    {
+        if (rt.Texture)
+        {
+            glBindTexture(GL_TEXTURE_2D, rt.Texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_2D, 0);
+        }
+        DestroyTarget(rt);
+    }
+
     void PostProcessStack::EnsureTarget(RenderTarget& rt, uint32_t width, uint32_t height, uint32_t internalFormat)
     {
         width = std::max(width, 1u);
@@ -78,8 +95,10 @@ namespace Conqueror
 
     void PostProcessStack::ReleaseEffectTargets()
     {
+        ReleaseCloudDome(m_CloudDome);
+        m_CloudDomeValid = false;
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
-                          &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_TAAState[0], &m_TAAState[1],
+                          &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
                           &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1] })
             DestroyTarget(*rt);
@@ -152,7 +171,7 @@ namespace Conqueror
         const uint32_t depth = GetSceneDepthTexture();
         const uint32_t halfW = std::max(m_Width / 2, 1u), halfH = std::max(m_Height / 2, 1u);
 
-        bool ssrDone = false, cloudsDone = false, fogDone = false, giDone = false;
+        bool ssrDone = false, cloudsDone = false, cloudsDome = false, fogDone = false, giDone = false;
         uint32_t cloudsTexture = 0, ssrTexture = 0;
         // Işın gürültüsü (SSGI, SSR) her karede değişir (TAA ve kendi birikimleri ortalar). TAA olmayan kipte (FXAA, SMAA,
         // MSAA ...) bu değişim ortalanmıyordu: kamera dururken bile küplerin arası ve köşeler (dolaylı ışığın en etkili olduğu
@@ -313,10 +332,143 @@ namespace Conqueror
         if (clouds)
         {
             CQ_PROFILE_GPU("Volumetric Clouds");
-            auto shader = PostProcess::GetShader("Clouds");
+            auto shader = s_CloudDomeEnabled ? PostProcess::GetShader("CloudDome") : nullptr;
             uint32_t noise = CloudNoiseTexture();
             if (Valid(shader) && noise)
             {
+                // 360: bulutlar yön uzayındaki kubbede birikir (CloudDome.glsl / CloudDome.cqsh). Eskiden çeyrek çözünürlükte ekran uzayında
+                // birikiyordu: kamera biraz dönünce (nişan, geri tepme, fare) geçmiş her karede yeniden örneklenip bulanıklaşıyor ve gürültülü
+                // bu kareye kırpılıyordu; aynı poza dönünce gökyüzünün alt bandı 8-32 kare boyunca farklıydı ve yeniden oturuyordu (0.6
+                // derecelik sıçramadan sonra 3 seviyeden fazla farklı piksel: SSAA 8199, EQAA 2877, TAA + NIS 1538; bütün yöntemlerde). Kubbe
+                // kameraya bağlı değil: dönüş geçmişi bozmaz, bulutlar her kenar yumuşatma ve çözünürlükte aynıdır
+                // Kubbenin çözünürlüğü çıkışın yüksekliğine göre: 360 derecede ~1.5 x yükseklik texel (eski yolun yerel çözünürlükteki
+                // ayrıntısı: çeyrek çözünürlük, ~60 derece dikey görüş). Kademe 1024 / 2048 / 4096 x 1/4; kademe değişince eski kubbe yenisine
+                // süzülerek aktarılır (bulutlar sıçramaz, birikim sürer). Panel boyutu sınırda gidip gelince kademe %8 payla korunur
+                static GLint s_MaxTexture = 0;
+                if (s_MaxTexture == 0)
+                    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &s_MaxTexture);
+                const uint32_t outH = m_OutputHeight ? m_OutputHeight : m_Height;
+                auto tierFor = [](uint32_t h) { return h < 760 ? 1024u : h < 1520 ? 2048u : 4096u; };
+                uint32_t domeW = m_CloudDome.Texture ? m_CloudDome.Width : tierFor(outH);
+                {
+                    const float lo = domeW == 1024 ? 0.0f : domeW == 2048 ? 760.0f : 1520.0f;
+                    const float hi = domeW == 1024 ? 760.0f : domeW == 2048 ? 1520.0f : 1.0e9f;
+                    if ((float)outH < lo / 1.08f || (float)outH > hi * 1.08f)
+                        domeW = tierFor(outH);
+                }
+                domeW = std::min(domeW, (uint32_t)std::max(s_MaxTexture, 1024));
+                const uint32_t kDomeW = domeW, kDomeH = domeW / 4;
+                if (!m_CloudDome.Texture || m_CloudDome.Width != kDomeW)
+                {
+                    RenderTarget prev = m_CloudDome;
+                    m_CloudDome = RenderTarget{};
+                    CreateTarget(m_CloudDome, kDomeW, kDomeH, GL_RGBA16F);
+                    // Yatayda (azimut) sarmal
+                    glBindTexture(GL_TEXTURE_2D, m_CloudDome.Texture);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glBindTexture(GL_TEXTURE_2D, 0);
+                    if (prev.Texture && m_CloudDomeValid)
+                    {
+                        glBindFramebuffer(GL_READ_FRAMEBUFFER, prev.Framebuffer);
+                        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_CloudDome.Framebuffer);
+                        glBlitFramebuffer(0, 0, (GLint)prev.Width, (GLint)prev.Height, 0, 0, (GLint)kDomeW, (GLint)kDomeH, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    }
+                    else
+                        m_CloudDomeValid = false;
+                    ReleaseCloudDome(prev);
+                }
+                // Rüzgâr: kayma kare kare birikir (hız / yön değişince bulutlar sıçramaz)
+                const float rad = glm::radians(settings.CloudWindDirection);
+                m_CloudWind += glm::vec2(std::cos(rad), std::sin(rad)) * settings.CloudWindSpeed * m_DeltaTime;
+                if (glm::length(m_CloudWind) > 1.0e6f)
+                    m_CloudWind = glm::mod(m_CloudWind, glm::vec2(9000.0f * 64.0f));
+                // Ayarlar değişince birikim yeniden başlar; güneş 3 dereceden çok ya da kamera 30 m'den çok yükselip alçalınca da
+                auto mixKey = [](uint64_t h, float v) { uint32_t bits; std::memcpy(&bits, &v, 4); return (h ^ bits) * 1099511628211ull; };
+                uint64_t key = 1469598103934665603ull;
+                for (float v : { settings.CloudCoverage, settings.CloudDensity, settings.CloudBottom, settings.CloudThickness, settings.CloudScale,
+                                 settings.CloudColor.r, settings.CloudColor.g, settings.CloudColor.b })
+                    key = mixKey(key, v);
+                DirectionalLightComponent sunLight;
+                const glm::vec3 sun = Renderer3D::GetSunLight(sunLight) ? sunLight.Direction : glm::vec3(0.0f);
+                const bool sunJump = glm::length(sun) > 0.5f && glm::length(m_CloudDomeSun) > 0.5f &&
+                                     glm::dot(glm::normalize(sun), glm::normalize(m_CloudDomeSun)) < std::cos(glm::radians(3.0f));
+                const bool heightJump = std::abs(camera.Position.y - m_CloudDomeHeight) > 30.0f;
+                const bool restart = m_CloudDomeValid && (key != m_CloudDomeKey || sunJump || heightJump);
+                if (!m_CloudDomeValid || restart)
+                {
+                    m_CloudDomeKey = key;
+                    m_CloudDomeSun = sun;
+                    m_CloudDomeHeight = camera.Position.y;
+                }
+                if (restart)
+                    m_CloudDomeHiddenFresh = 128;
+                EnsureTarget(m_CloudDomeUpdate, kDomeW / 4, kDomeH / 4, GL_RGBA16F);
+                shader->Bind();
+                shader->SetInt("u_Noise", 0);
+                shader->SetInt("u_Dome", 1);
+                shader->SetInt("u_Update", 2);
+                shader->SetFloat("u_Coverage", std::clamp(settings.CloudCoverage, 0.0f, 1.0f));
+                shader->SetFloat("u_Density", std::max(settings.CloudDensity, 0.0f));
+                shader->SetFloat("u_Bottom", std::max(settings.CloudBottom, 10.0f));
+                shader->SetFloat("u_Thickness", std::max(settings.CloudThickness, 50.0f));
+                shader->SetFloat("u_Scale", std::max(settings.CloudScale, 0.05f));
+                shader->SetFloat2("u_Wind", m_CloudWind);
+                shader->SetFloat3("u_CloudColor", settings.CloudColor);
+                shader->SetFloat("u_Time", time);
+                shader->SetInt("u_Frame", (int)(m_CloudDomeFrame & 0x7fffffffu));
+                shader->SetFloat2("u_DomeSize", glm::vec2((float)kDomeW, (float)kDomeH));
+                shader->SetMat4("u_ViewProj", projection * camera.View);
+                // Görünen texel 16 karede bir güncellenir: 0.25 ağırlıkla ışın yürütme gürültüsü ~4 güncellemede (64 kare) ortalanır.
+                // Görünmeyen texel yeniden başladıktan sonraki bir turda (128 kare) yeni değeri alır
+                shader->SetFloat("u_WeightVisible", 0.25f);
+                shader->SetFloat("u_WeightHidden", m_CloudDomeHiddenFresh > 0 ? 1.0f : 0.25f);
+                shader->SetFloat("u_CamHeight", m_CloudDomeHeight);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, noise);
+                BindTexture(1, 0);
+                BindTexture(2, 0);
+                auto pass = [&](int index, RenderTarget& target)
+                {
+                    glBindFramebuffer(GL_FRAMEBUFFER, target.Framebuffer);
+                    glViewport(0, 0, target.Width, target.Height);
+                    shader->SetInt("u_Pass", index);
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                };
+                // Yeni kubbe: bütün texel'ler; yeniden başlama: görünenlerin hepsi baştan (görünmeyenler sırayla, ağırlık 1 ile)
+                if (!m_CloudDomeValid || restart)
+                {
+                    shader->SetInt("u_All", m_CloudDomeValid ? 0 : 1);
+                    pass(0, m_CloudDome);
+                }
+                if (m_CloudDomeValid)
+                {
+                    shader->SetInt("u_Restart", restart ? 1 : 0);
+                    BindTexture(1, m_CloudDome.Texture);
+                    pass(1, m_CloudDomeUpdate);
+                    BindTexture(1, 0);
+                    BindTexture(2, m_CloudDomeUpdate.Texture);
+                    pass(2, m_CloudDome);
+                    BindTexture(2, 0);
+                }
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, 0);
+                if (m_CloudDomeHiddenFresh > 0)
+                    --m_CloudDomeHiddenFresh;
+                m_CloudDomeValid = true;
+                ++m_CloudDomeFrame;
+                cloudsDone = true;
+                cloudsDome = true;
+                cloudsTexture = m_CloudDome.Texture;
+                m_CloudHistoryValid = false;        // ekran uzayı yolun geçmişi (r.CloudDome 0'a geçilince baştan)
+            }
+            else if (auto screen = PostProcess::GetShader("Clouds"); Valid(screen) && noise)
+            {
+                // r.CloudDome 0: eski ekran uzayı yol (çeyrek çözünürlük + yön uzayında yeniden izdüşürülen geçmiş)
+                m_CloudDomeValid = false;
+                auto& shader = screen;
                 EnsureTarget(m_Clouds, std::max(m_Width / 4, 1u), std::max(m_Height / 4, 1u), GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_Clouds.Framebuffer);
                 glViewport(0, 0, m_Clouds.Width, m_Clouds.Height);
@@ -453,6 +605,7 @@ namespace Conqueror
         combine->SetFloat2("u_AONearFar", m_AONearFar);
         combine->SetInt("u_UseSSR", ssrDone ? 1 : 0);
         combine->SetInt("u_UseClouds", cloudsDone ? 1 : 0);
+        combine->SetInt("u_CloudDome", cloudsDome ? 1 : 0);
         combine->SetInt("u_UseFog", fogDone ? 1 : 0);
         combine->SetFloat("u_SSRIntensity", std::max(settings.SSRIntensity, 0.0f));
         combine->SetMat4("u_InvViewProj", invViewProj);
