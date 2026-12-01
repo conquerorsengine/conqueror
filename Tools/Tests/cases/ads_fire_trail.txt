@@ -8,6 +8,11 @@ wait 60
 focus Game
 play
 wait 30
+# Kapı aralığından görünen kayan hedefler ölçülen bölgede: iki kayıt arasında konumları zamanlamaya göre değişiyordu (yük altında
+# karşılaştırma hedefin yerinde 10-20 piksel buluyordu); ölçü namlu alevinin izi olsun diye durdurulur
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
 entity move Player 0 0.9 9
 wait 4
 script set Player@FirstPersonShooter yaw float 0

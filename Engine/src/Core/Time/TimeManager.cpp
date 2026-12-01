@@ -72,6 +72,20 @@ namespace Conqueror
         s_FrameCount++;
     }
 
+    void TimeManager::SetCaptureDeltaTime(float dt)
+    {
+        const bool starting = s_CaptureDeltaTime <= 0.0f && dt > 0.0f;
+        s_CaptureDeltaTime = dt > 0.0f ? dt : 0.0f;
+        if (!starting || s_FrameCount == 0)
+            return;
+        s_Time -= s_ScaledDeltaTime;
+        s_UnscaledTime -= s_UnscaledDeltaTime;
+        s_UnscaledDeltaTime = std::min(s_CaptureDeltaTime, s_MaxDeltaTime);
+        s_ScaledDeltaTime = s_Paused ? 0.0f : s_UnscaledDeltaTime * s_TimeScale;
+        s_Time += s_ScaledDeltaTime;
+        s_UnscaledTime += s_UnscaledDeltaTime;
+    }
+
     void TimeManager::SetTimeScale(float scale)
     {
         s_TimeScale = std::max(0.0f, scale);

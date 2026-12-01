@@ -183,6 +183,7 @@ namespace Conqueror
         std::unordered_map<uint64_t, PlatformInfo> m_Platforms;
 
         float m_Accumulator = 0.0f;
+        bool m_WasCapturing = false;      // önceki adımda sabit adımlı kayıt sürüyordu
         float m_FixedDt = 1.0f / 60.0f;
         int m_SignatureCursor = 0;
 

@@ -1,4 +1,5 @@
 #include "Core/PhysicsSystem/PhysicsMaterial.h"
+#include "Core/Time/TimeManager.h"
 #include "PhysicsWorld2D.h"
 #include "Core/Logging/Log.h"
 #include "Core/PhysicsSystem/PhysicsSettings.h"
@@ -231,6 +232,12 @@ namespace Conqueror
         const auto& settings = PhysicsSettings::Get();
         m_FixedDt = std::clamp(settings.FixedTimestep, 1.0f / 1000.0f, 0.25f);
         float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.25f);
+        // Sabit adımlı kayıt (Time.captureDeltaTime) başlarken fizik adımının evresi sıfırlanır: kayıttan önceki gerçek zamanlı karelerin
+        // artığı kayda taşınmaz, aynı kayıt her koşuda aynı kareleri verir (yük altında oyuncu 2-4 piksel kayıyordu)
+        const bool capturing = TimeManager::GetCaptureDeltaTime() > 0.0f;
+        if (capturing && !m_WasCapturing)
+            m_Accumulator = 0.0f;
+        m_WasCapturing = capturing;
         ProcessDirty();
         SyncExternalChanges();
         m_Accumulator += dt;

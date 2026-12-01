@@ -46,7 +46,9 @@ namespace Conqueror
 
         // Çevrimdışı kayıt (Unity Time.captureDeltaTime): > 0 iken her kare gerçek süre yerine tam bu kadar ilerler
         // (film kaydı makine yavaş da olsa takılmaz; 0 = kapalı)
-        static void SetCaptureDeltaTime(float dt) { s_CaptureDeltaTime = dt > 0.0f ? dt : 0.0f; }
+        // Time.captureDeltaTime: sabit adımlı kayıt. Açıldığı karenin süresi de kayıt adımına çevrilir (kayıt otomasyonla karenin başında,
+        // sahne güncellemesinden önce başlar: o kare de sabit adımlı olur, kayıt her koşuda aynı kareleri verir)
+        static void SetCaptureDeltaTime(float dt);
         static float GetCaptureDeltaTime() { return s_CaptureDeltaTime; }
         
     private:

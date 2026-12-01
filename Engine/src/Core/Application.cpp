@@ -296,6 +296,8 @@ namespace Conqueror
             Input::Update();
             InputGlyphs::Update();
             Automation::OnFrameBegin();
+            // Otomasyon bu karede sabit adımlı kayıt başlattıysa karenin süresi kayıt adımıdır (TimeManager::SetCaptureDeltaTime)
+            timestep = TimeManager::GetUnscaledDeltaTime();
             // Texture Streaming: önceki karede kameraların istediği mip seviyeleri uygulanır, biten çözmeler yüklenir
             TextureStreaming::Tick();
 

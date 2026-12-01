@@ -236,6 +236,7 @@ namespace Conqueror
         std::vector<Physics3D::ContactEvent> m_PendingEvents;
 
         float m_Accumulator = 0.0f;
+        bool m_WasCapturing = false;      // önceki adımda sabit adımlı kayıt sürüyordu
         float m_FixedDt = 1.0f / 60.0f;
         float m_FrameDt = 1.0f / 60.0f;
         float m_ScriptDt = 1.0f / 60.0f;   // bu karenin süresi (betikler yer değiştirmeyi bununla hesaplar)
