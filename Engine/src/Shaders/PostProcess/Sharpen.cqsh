@@ -34,6 +34,8 @@ uniform sampler2D u_Unsharpened;
 uniform int u_HasUnsharpened = 0;
 uniform sampler2D u_EdgeMask;     // EdgeMask.cqsh: geometrik kenar (0..1), kamera dururken zamanla biriktirilmiş
 uniform float u_EdgeAmount = 0.0; // kenarlardaki keskinleştirilmemiş görüntünün keskinliği (yerel TAA'nın TAA Sharpness'ı)
+uniform sampler2D u_SkyRange;     // 366: gökyüzü maskesi: 1 TAAU'nun çıktı çözünürlüğündeki tam derinlik aralığı (x en yakın görüş uzaklığı,
+uniform int u_SkyMode = 0;        // gökyüzü > 1e29), 2 sahne derinliği (yerel TAA, çıktıyla aynı çözünürlük; gökyüzü 1.0), 0 yok
 
 // Kenara dik yönde keskinleştirme: parlaklık gradyanı yönünde iki komşuyla (CAS ağırlığıyla). Kenar boyunca örnek alınmaz: iç
 // çözünürlükten kalan basamak deseni (kenar boyunca değişen parlaklık) büyütülmez, yalnız kenarın iki yanı arasındaki fark artar
@@ -80,6 +82,29 @@ void main()
         }
     }
     float amount = u_Amount;
+    // 366: çevresiyle birlikte yalnız gökyüzü olan piksel keskinleştirilmez (dururken de, hareket ederken de; yoksa durup kalkınca bulutların
+    // netliği değişirdi): bulutlarda geri kazanılacak doku ayrıntısı yok, zamansal yöntemin hafif sütun sütun dalgalanması büyüyüp yana
+    // koşarken piramidin açtığı gökyüzünde dikey tarak deseni oluyordu (kullanıcının 32 ve 34'ü). Uzamsal keskinleştirici (NIS) çalıştıysa
+    // gökyüzü onun öncesindeki TAAU çıktısından
+    bool skyOnly = false;
+    if (u_SkyMode != 0)
+    {
+        ivec2 rs = textureSize(u_SkyRange, 0);
+        ivec2 rp = clamp(ivec2(v_UV * vec2(rs)), ivec2(0), rs - 1);
+        skyOnly = true;
+        for (int k = 0; k < 9; ++k)
+        {
+            float r = texelFetch(u_SkyRange, clamp(rp + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), rs - 1), 0).r;
+            skyOnly = skyOnly && (u_SkyMode == 1 ? r > 1e29 : r >= 1.0);
+        }
+    }
+    if (skyOnly)
+    {
+        if (u_HasUnsharpened == 1)
+            c = texture(u_Unsharpened, v_UV).rgb;
+        FragColor = vec4(c, 1.0);
+        return;
+    }
     if (u_HasMotionState == 1 && u_MotionAmount > 0.0)
     {
         float stillAge = mod(max(texture(u_MotionState, v_UV).z, 0.0), 32.0);

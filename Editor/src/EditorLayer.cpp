@@ -7988,6 +7988,70 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && sum / std::max(frames, 1) > limit) { err = std::string("trail over the limit: ") + line; return false; }
             return true;
         });
+        // image_seq_hatch <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max v] (366): iki kaydın (record_start png fixed, aynı hareket)
+        // bölgesinde yatay ikinci türevin (dikey çizgi / tarak deseni) ortalamasının test kaydındaki fazlası, kare başına ortalama (seviye).
+        // Yana koşarken piramidin açtığı gökyüzündeki tarak: eski 0.68, düzeltmeden sonra -0.02 (SSAA'ya göre)
+        Automation::RegisterCommand("image_seq_hatch", [](const Args& a, std::string& err) {
+            if (a.size() < 9) { err = "image_seq_hatch <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max v]"; return false; }
+            auto frameDir = [](const std::string& dir) {
+                std::error_code ec;
+                std::filesystem::path best = dir;
+                for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+                    if (e.is_directory() && e.path().filename().string().rfind("Recording_", 0) == 0 &&
+                        (best == std::filesystem::path(dir) || e.path().filename() > best.filename()))
+                        best = e.path();
+                return best;
+            };
+            const auto refDir = frameDir(a[1]), testDir = frameDir(a[2]);
+            const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
+            const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
+            float limit = -1.0f;
+            for (size_t k = 9; k + 1 < a.size(); k += 2)
+                if (a[k] == "max") limit = (float)std::atof(a[k + 1].c_str());
+            auto load = [](const std::filesystem::path& p, int& w, int& h) {
+                int n = 0;
+                unsigned char* d = stbi_load(p.string().c_str(), &w, &h, &n, 1);
+                std::vector<int> out;
+                if (d)
+                {
+                    out.assign(d, d + (size_t)w * h);
+                    stbi_image_free(d);
+                }
+                return out;
+            };
+            auto energy = [&](const std::vector<int>& img, int w, int h) {
+                double sum = 0.0;
+                int count = 0;
+                for (int y = std::max(y0, 0); y < std::min(y1, h); ++y)
+                    for (int x = std::max(x0, 1); x < std::min(x1, w - 1); ++x)
+                    {
+                        const size_t i = (size_t)y * w + x;
+                        sum += std::abs(img[i + 1] - 2 * img[i] + img[i - 1]);
+                        ++count;
+                    }
+                return count ? sum / count : 0.0;
+            };
+            double total = 0.0, worst = -1e9;
+            int frames = 0;
+            for (int f = first; f <= last; ++f)
+            {
+                char name[32];
+                std::snprintf(name, sizeof(name), "frame_%06d.png", f);
+                int wr = 0, hr = 0, wt = 0, ht = 0;
+                const auto r = load(refDir / name, wr, hr), t = load(testDir / name, wt, ht);
+                if (r.empty() || t.empty() || wr != wt || hr != ht) { err = std::string("missing or mismatched frame ") + name; return false; }
+                const double e = energy(t, wt, ht) - energy(r, wr, hr);
+                total += e;
+                worst = std::max(worst, e);
+                ++frames;
+            }
+            const double mean = total / std::max(frames, 1);
+            char line[160];
+            std::snprintf(line, sizeof(line), "SEQ HATCH %d frames: mean %.3f, max %.3f (horizontal 2nd derivative over the reference)", frames, mean, worst);
+            Automation::Report(line);
+            if (limit >= 0.0f && mean > limit) { err = std::string("hatch over the limit: ") + line; return false; }
+            return true;
+        });
         // render_setting <ad> <değer>: etkin sahnenin görüntü ayarı (betiklerdeki RenderSettingSet adları: Post.AOIntensity ...).
         // Testler şablonun varsayılanı dışındaki ayarlarla (kullanıcının projesindeki gibi) çalışabilsin
         Automation::RegisterCommand("render_setting", [this](const Args& a, std::string& err) {
