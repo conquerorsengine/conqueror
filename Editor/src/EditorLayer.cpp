@@ -4794,27 +4794,63 @@ namespace Conqueror::Editor
         if (m_ShaderEditorPanel) m_ShaderEditorPanel->SetSelectedEntity(entity);
     }
 
+    void EditorLayer::FlushViewportDumpSlot(int slot, bool wait)
+    {
+        ViewportDumpSlot& d = m_ViewportDumpSlots[slot];
+        if (d.Index < 0 || !d.Pbo)
+            return;
+        if (d.Fence)
+        {
+            glClientWaitSync((GLsync)d.Fence, GL_SYNC_FLUSH_COMMANDS_BIT, wait ? 2000000000ull : 2000000000ull);
+            glDeleteSync((GLsync)d.Fence);
+            d.Fence = nullptr;
+        }
+        const size_t bytes = (size_t)d.W * d.H * 4;
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, d.Pbo);
+        if (const void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, (GLsizeiptr)bytes, GL_MAP_READ_BIT))
+        {
+            std::vector<uint8_t> pixels((const uint8_t*)mapped, (const uint8_t*)mapped + bytes);
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            for (size_t i = 3; i < pixels.size(); i += 4)
+                pixels[i] = 255;
+            char name[64];
+            std::snprintf(name, sizeof(name), "frame_%06d.png", d.Index);
+            stbi_flip_vertically_on_write(1);
+            stbi_write_png((std::filesystem::path(m_ViewportDumpDir) / name).string().c_str(), (int)d.W, (int)d.H, 4, pixels.data(), (int)d.W * 4);
+            stbi_flip_vertically_on_write(0);
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        d.Index = -1;
+    }
+
     void EditorLayer::DumpViewportFrame()
     {
+        const int slot = m_ViewportDumpCursor % 4;
+        FlushViewportDumpSlot(slot, false);
         auto fb = m_ViewportPanel ? m_ViewportPanel->GetFramebuffer() : nullptr;
         const glm::vec2 size = m_ViewportPanel ? m_ViewportPanel->GetViewportSize() : glm::vec2(0.0f);
         if (fb && size.x >= 1.0f && size.y >= 1.0f)
         {
+            ViewportDumpSlot& d = m_ViewportDumpSlots[slot];
             const auto& spec = fb->GetSpecification();
-            const uint32_t w = spec.Width, h = spec.Height;
-            std::vector<uint8_t> pixels((size_t)w * h * 4);
+            d.W = spec.Width;
+            d.H = spec.Height;
+            const size_t bytes = (size_t)d.W * d.H * 4;
+            if (!d.Pbo)
+                glCreateBuffers(1, &d.Pbo);
+            glNamedBufferData(d.Pbo, (GLsizeiptr)bytes, nullptr, GL_STREAM_READ);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, d.Pbo);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)pixels.size(), pixels.data());
-            for (size_t i = 3; i < pixels.size(); i += 4)
-                pixels[i] = 255;
-            char name[64];
-            std::snprintf(name, sizeof(name), "frame_%06d.png", m_ViewportDumpIndex);
-            stbi_flip_vertically_on_write(1);
-            stbi_write_png((std::filesystem::path(m_ViewportDumpDir) / name).string().c_str(), (int)w, (int)h, 4, pixels.data(), (int)w * 4);
-            stbi_flip_vertically_on_write(0);
+            glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, nullptr);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            d.Fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            d.Index = m_ViewportDumpIndex;
         }
+        ++m_ViewportDumpCursor;
         ++m_ViewportDumpIndex;
-        --m_ViewportDumpLeft;
+        if (--m_ViewportDumpLeft <= 0)
+            for (int i = 0; i < 4; ++i)
+                FlushViewportDumpSlot((m_ViewportDumpCursor + i) % 4, true);
     }
 
     bool EditorLayer::RecordViewportInFront() const
@@ -11044,6 +11080,7 @@ namespace Conqueror::Editor
             std::filesystem::create_directories(a[1], ec);
             m_ViewportDumpDir = a[1];
             m_ViewportDumpIndex = 0;
+            m_ViewportDumpCursor = 0;
             m_ViewportDumpLeft = std::max(0, std::atoi(a[2].c_str()));
             return true;
         });

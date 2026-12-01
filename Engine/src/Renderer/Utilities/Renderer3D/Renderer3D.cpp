@@ -1200,6 +1200,18 @@ namespace Conqueror
         return drew;
     }
 
+    bool Renderer3D::HasAppearedObjects(const void* view)
+    {
+        auto it = s_Motion.find(view);
+        // Görünümün ilk karesinde her şey "belirir": açılışın ısınması TakeTemporalWarmup'ta
+        if (it == s_Motion.end() || it->second.Prev.empty())
+            return false;
+        for (const auto& [key, f] : it->second.CurFoot)
+            if (!it->second.Prev.count(key))
+                return true;
+        return false;
+    }
+
     bool Renderer3D::HasVanishedObjects(const void* view)
     {
         auto it = s_Motion.find(view);

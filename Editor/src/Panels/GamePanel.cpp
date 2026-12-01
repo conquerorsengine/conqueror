@@ -265,6 +265,10 @@ namespace Conqueror::Editor
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                 NavAgents::RenderDeferredDebug();
+                // 365: çarpıştırıcı / hata ayıklama çizgileri sahne derinliğiyle eğim paylı karşılaştırılır
+                DebugDraw::SetDeferredSceneDepth(m_PostStack.GetSceneDepthTexture(),
+                                                 pixelView.Active ? glm::vec4(pixelView.Output) : glm::vec4(0.0f, 0.0f, (float)width, (float)height),
+                                                 postCamera.Projection);
                 DebugDraw::RenderDeferred(renderOnly);
                 glDepthFunc((GLenum)depthFunc);
                 glBlendFuncSeparate((GLenum)blendSrc, (GLenum)blendDst, (GLenum)blendSrcA, (GLenum)blendDstA);

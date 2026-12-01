@@ -193,7 +193,8 @@ namespace Conqueror::Editor
         uint32_t warmup = m_PostStack.TakeTemporalWarmup();
         // 291: düzenlerken silinen / gizlenen nesnenin arkası aynı karede birikir (PostProcessStack::TakeDisocclusionWarmup)
         if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
-            warmup = std::max(warmup, m_PostStack.TakeDisocclusionWarmup(Renderer3D::HasVanishedObjects(&m_PostStack)));
+            warmup = std::max(warmup, m_PostStack.TakeDisocclusionWarmup(Renderer3D::HasVanishedObjects(&m_PostStack) ||
+                                                                           Renderer3D::HasAppearedObjects(&m_PostStack)));
         for (uint32_t i = 0; i < warmup; ++i)
         {
             RenderView(Timestep(0.0f), false);
@@ -430,6 +431,9 @@ namespace Conqueror::Editor
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             NavAgents::RenderDeferredDebug();
+            // 365: çizgiler sahne derinliğiyle eğim paylı karşılaştırılır (kopyalanan derinlik ve sabit pay yerine)
+            DebugDraw::SetDeferredSceneDepth(m_PostStack.GetSceneDepthTexture(), glm::vec4(0.0f, 0.0f, (float)w, (float)h),
+                                             RenderCamera::FromEditorCamera(m_EditorCamera, w, h).Projection);
             DebugDraw::RenderDeferred();
             glDepthFunc((GLenum)depthFunc);
             glBlendFuncSeparate((GLenum)blendSrc, (GLenum)blendDst, (GLenum)blendSrcA, (GLenum)blendDstA);

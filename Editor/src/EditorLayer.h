@@ -75,10 +75,16 @@ namespace Conqueror::Editor
         bool RecordViewportInFront() const;
         bool StartRecording(bool fromViewport, std::string* error);
         // viewport_dump: Viewport'ta gösterilen her kare PNG olarak (açılışın ilk karelerinden itibaren, boyut değişse de; 359)
+        // GPU'yu bekletmeden: her kare bir piksel tamponuna kopyalanır, 4 kare sonra okunup yazılır (her karede beklemek sürücüdeki
+        // zamanlama yarışlarını gizleyebiliyor, 347)
         void DumpViewportFrame();
+        void FlushViewportDumpSlot(int slot, bool wait);
         std::string m_ViewportDumpDir;
         int m_ViewportDumpLeft = 0;
         int m_ViewportDumpIndex = 0;
+        struct ViewportDumpSlot { uint32_t Pbo = 0; uint32_t W = 0, H = 0; int Index = -1; void* Fence = nullptr; };
+        ViewportDumpSlot m_ViewportDumpSlots[4];
+        int m_ViewportDumpCursor = 0;
         void BuildMenu();
         // Godot Debug menüsü + Unity Code Optimization (Debug Mode): Script Debugging, Visible Collision Shapes / Navigation / Paths
         void DebugMenu();

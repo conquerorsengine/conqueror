@@ -48,6 +48,11 @@ namespace Conqueror
     static DebugDrawData* s_Data = nullptr;
     static bool s_Deferred = false;
     static glm::mat4 s_DeferredViewProj(1.0f);
+    // 365: ertelenen çizimin sahne derinliği (SetDeferredSceneDepth; RenderDeferred'den sonra sıfırlanır)
+    static uint32_t s_SceneDepthTex = 0;
+    static glm::vec4 s_SceneDepthRect(0.0f);
+    static glm::vec3 s_SceneDepthProj(0.0f);
+    static bool s_SceneDepthTesting = false;   // RenderLineBatch: derinlik testli çizgide donanım testi yerine gölgelendirici testi
 
     void DebugDraw::Init()
     {
@@ -72,7 +77,7 @@ namespace Conqueror
             layout(location = 1) in vec4 a_Color;
             
             uniform mat4 u_ViewProjection;
-            uniform float u_DepthBias;   // ertelenen çizim: sahne derinliği iç çözünürlükten büyütülmüş kopya, yüzeydeki çizgi öne çekilir
+            uniform float u_DepthBias;   // sahne derinliği verilmeyen ertelenen çizim: kopyalanan derinliğe karşı sabit pay
             
             out vec4 v_Color;
             out vec3 v_Position;
@@ -96,9 +101,52 @@ namespace Conqueror
             uniform vec3 u_CameraPosition;
             uniform float u_FadeRadius;
             uniform float u_GridStep;
+            // 365: ertelenen çizimde derinlik testi burada: sahne derinliği (iç çözünürlük, titreşimli olabilir) ile, yüzeyin o pikseldeki
+            // eğimi kadar payla. Eskiden kopyalanan derinliğe karşı sabit 2e-4 NDC payı vardı: 5 m'de ~0.25 m (~36 piksel) ve uzaklığın
+            // karesiyle büyüyordu; yüzeyin arkasında kalan kenarlar köşelerde birkaç piksel görünüyordu. Yüzeyin üstündeki çizgi pikseli
+            // gerçek kenardan en çok ~1 iç piksel uzaktadır: yüzeyin bir iç piksellik derinlik değişiminin iki katı kadar pay yeterli
+            uniform int u_SceneTest = 0;
+            uniform sampler2D u_SceneDepth;
+            uniform vec4 u_OutRect;
+            uniform vec3 u_ProjZ;        // (P22, P32, ortografik)
+            float LinDepth(float d)
+            {
+                float ndc = d * 2.0 - 1.0;
+                return u_ProjZ.z > 0.5 ? ndc : u_ProjZ.y / (ndc + u_ProjZ.x);
+            }
+            bool HiddenByScene()
+            {
+                ivec2 sz = textureSize(u_SceneDepth, 0);
+                vec2 uv = (gl_FragCoord.xy - u_OutRect.xy) / max(u_OutRect.zw, vec2(1.0));
+                ivec2 p = clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1);
+                float c = texelFetch(u_SceneDepth, p, 0).r;
+                if (c >= 1.0)
+                    return false;   // gökyüzü
+                float lc = LinDepth(c);
+                float l = LinDepth(gl_FragCoord.z);
+                if (l <= lc)
+                    return false;
+                // Eğim: iki yandaki farkın küçüğü (siluetin öbür yanındaki yüzey sayılmaz); gökyüzü komşusu yok sayılır
+                float s = 0.0;
+                for (int axis = 0; axis < 2; ++axis)
+                {
+                    ivec2 o = axis == 0 ? ivec2(1, 0) : ivec2(0, 1);
+                    float a = texelFetch(u_SceneDepth, clamp(p + o, ivec2(0), sz - 1), 0).r;
+                    float b = texelFetch(u_SceneDepth, clamp(p - o, ivec2(0), sz - 1), 0).r;
+                    float da = a >= 1.0 ? 1e30 : abs(LinDepth(a) - lc);
+                    float db = b >= 1.0 ? 1e30 : abs(LinDepth(b) - lc);
+                    float m = min(da, db);
+                    if (m < 1e29)
+                        s = max(s, m);
+                }
+                float eps = u_ProjZ.z > 0.5 ? 1e-4 : 0.002 * lc;
+                return l > lc + 2.0 * s + eps;
+            }
             
             void main()
             {
+                if (u_SceneTest == 1 && HiddenByScene())
+                    discard;
                 float alpha = v_Color.a;
                 bool isGridFade = false;
                 
@@ -448,13 +496,15 @@ namespace Conqueror
         if (vertexCount > s_Data->MaxVertices)
             vertexCount = s_Data->MaxVertices - (s_Data->MaxVertices % 2);
 
-        if (depthTested)
+        const bool sceneTest = depthTested && s_SceneDepthTesting;
+        if (depthTested && !sceneTest)
             glEnable(GL_DEPTH_TEST);
         else
             glDisable(GL_DEPTH_TEST);
 
         s_Data->LineVB->SetData(vertices.data(), vertexCount * sizeof(DebugVertex));
         s_Data->LineShader->Bind();
+        s_Data->LineShader->SetInt("u_SceneTest", sceneTest ? 1 : 0);
         RenderCommand::SetLineWidth(lineWidth);
         RenderCommand::DrawLines(s_Data->LineVA, vertexCount);
     }
@@ -514,22 +564,46 @@ namespace Conqueror
         Clear();
     }
 
+    void DebugDraw::SetDeferredSceneDepth(uint32_t depthTexture, const glm::vec4& outputRect, const glm::mat4& projection)
+    {
+        s_SceneDepthTex = depthTexture;
+        s_SceneDepthRect = outputRect;
+        const bool ortho = std::abs(projection[3][3] - 1.0f) < 1e-6f;
+        s_SceneDepthProj = glm::vec3(projection[2][2], projection[3][2], ortho ? 1.0f : 0.0f);
+    }
+
     void DebugDraw::RenderDeferred(bool keep)
     {
         if (!s_Deferred)
+        {
+            s_SceneDepthTex = 0;
             return;
+        }
         s_Deferred = false;
+        s_SceneDepthTesting = s_SceneDepthTex != 0;
         if (s_Data && s_Data->LineShader)
         {
             s_Data->LineShader->Bind();
-            s_Data->LineShader->SetFloat("u_DepthBias", 2.0e-4f);
+            s_Data->LineShader->SetFloat("u_DepthBias", s_SceneDepthTesting ? 0.0f : 2.0e-4f);
+            if (s_SceneDepthTesting)
+            {
+                glBindTextureUnit(7, s_SceneDepthTex);
+                s_Data->LineShader->SetInt("u_SceneDepth", 7);
+                s_Data->LineShader->SetFloat4("u_OutRect", s_SceneDepthRect);
+                s_Data->LineShader->SetFloat3("u_ProjZ", s_SceneDepthProj);
+            }
         }
         Render(s_DeferredViewProj);
         if (s_Data && s_Data->LineShader)
         {
             s_Data->LineShader->Bind();
             s_Data->LineShader->SetFloat("u_DepthBias", 0.0f);
+            s_Data->LineShader->SetInt("u_SceneTest", 0);
         }
+        if (s_SceneDepthTesting)
+            glBindTextureUnit(7, 0);
+        s_SceneDepthTesting = false;
+        s_SceneDepthTex = 0;
         if (!keep)
             Clear();
     }

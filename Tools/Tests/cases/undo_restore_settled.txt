@@ -1,0 +1,31 @@
+# template: fps
+# 368 (kullanıcının 41-42'si): Viewport'ta TAA + NIS'te duvarın önündeki küp silinip Ctrl+Z ile geri getirilince kenarları bir an yumuşak
+# geliyor, birkaç karede netleşiyordu. Silinen nesnenin arkası için olduğu gibi (291) beliren nesnede de görünüm aynı karede titreşim
+# döngüsü kadar yeniden çizilir (ısınma): geri gelen küp ilk karesinde oturmuş görünür. Geri getirmeden sonraki 10 karede küpün çevresinde
+# 16 seviyeden fazla değişen piksel: TAA + NIS eski 0.11-0.50 % arası oturuyordu, şimdi 0.004 %. Yerel TAA: ilk kare 0.66 % -> 0.31 %,
+# 10 karede 0.29 % (gölgesi birkaç karede oturuyor); oradaki sınır yalnız kötüleşmeye karşı
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+create_primitive cube Probe 30.0 4.6 0
+camera 7 35 -90 30.0 4.0 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 90
+select Probe
+wait 60
+key Delete
+wait 60
+undo
+viewport_flicker 10 0.30 0.25 0.98 0.52 max% 0.05
+wait 20
+cvar r.Upscaler 0
+wait 90
+select Probe
+wait 60
+key Delete
+wait 60
+undo
+viewport_flicker 10 0.30 0.25 0.98 0.52 max% 0.45
+wait 14
+quit

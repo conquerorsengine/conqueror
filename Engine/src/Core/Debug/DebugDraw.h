@@ -90,6 +90,10 @@ namespace Conqueror
         static bool HasDeferred();
         // keep: ertelenen çizgiler çizildikten sonra silinmez (Game görünümünün yeniden çizimi: sonraki gerçek karede yine gerekir)
         static void RenderDeferred(bool keep = false);
+        // 365: ertelenen derinlik testli çizgiler sahne derinliğiyle parça gölgelendiricide karşılaştırılır (yüzeyin o pikseldeki eğimi kadar
+        // payla). outputRect: sahnenin çizildiği dikdörtgen (x, y, w, h, hedef pikseli); projection: kameranın izdüşümü. Verilmezse eski yol
+        // (kopyalanan derinliğe karşı donanım testi ve sabit pay)
+        static void SetDeferredSceneDepth(uint32_t depthTexture, const glm::vec4& outputRect, const glm::mat4& projection);
         // Çizilecek çizgi / dolu şekil / yazı var mı (yoksa erteleme için sahne derinliği kopyalanmaz)
         static bool HasContent();
         static void DropDeferred();   // ertelenip çizilmeyen (görünüm bu karede son görüntüyü çizmedi) çizimler atılır
