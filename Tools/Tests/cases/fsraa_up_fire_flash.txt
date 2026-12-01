@@ -1,0 +1,53 @@
+# template: fps
+# 362: FSR AA + yükselticide (FSR 2 çıktı çözünürlüğüne büyütür) köprünün altında ateş edince alev karesinde tavanın siyah karo çizgileri
+# kalın / çift / merdivenli görünüyordu. Kısa ışık değişimi (namlu alevinin ışığı) yalnız yerel FSR AA'da FSR 2'nin girdisinden ayrılıyordu
+# (354); artık yükseltirken de ayrılır, ışıklı / ışıksız fark iki doğrusal büyütülerek eklenir. Kenar piksellerinde SSAA'dan 12+ seviye
+# sapan: ateşten önce 804, alev karelerinde eski 7414 (alev karesinde 18632), yeni 2144 (3540)
+timeout 500
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 12
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/fire362_ssaa
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 26
+cvar r.Upscaler 3
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 12
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/fire362_fsrnis
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+image_seq_trail {work}/fire362_ssaa {work}/fire362_fsrnis 0 5 0 0 1034 300 diff 12 edges 1
+image_seq_trail {work}/fire362_ssaa {work}/fire362_fsrnis 8 10 0 0 1034 300 diff 12 edges 1 max 3500
+stop
+wait 5
+quit

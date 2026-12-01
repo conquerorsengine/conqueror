@@ -2684,13 +2684,15 @@ namespace Conqueror
             // 354: kısa ışık değişimi (namlu alevinin nokta ışığı) FSR 2'nin girdisinden çıkarılır: katkısı ileri gölgelendiricinin BRDF'siyle
             // G-buffer'dan bulunur (TransientLight.cqsh), Composite ışıksız HDR ile bir kez daha çalışır; FSR 2'nin çıktısına bu karenin ışıklı /
             // ışıksız LDR farkı eklenir. Geçmiş alevli kareyi hiç görmez: geri tepmeyle kamera kıpırdarken de (pikseller hareketli, aşağıdaki
-            // dondurma onlara uygulanmaz) tavanın karo çizgileri bir buçuk saniye beyaz kalıyordu. Yalnız yerel FSR AA'da (FSR 2'nin çıktısı
-            // doğrudan gösterilir) ve G-buffer (normal, albedo) varken
+            // dondurma onlara uygulanmaz) tavanın karo çizgileri bir buçuk saniye beyaz kalıyordu. FSR AA'da (yerel çözünürlükte ya da FSR 2
+            // çıktı çözünürlüğüne büyütürken; çıktısı doğrudan gösterilir) ve G-buffer (normal, albedo) varken
             bool transientSplit = false;
             uint32_t fsrInput = cur;
             {
                 auto transientPass = PostProcess::GetShader("TransientLight");
-                const bool canSplit = nativeFSR && fsrW == outW && fsrH == outH && cur == m_LDR.Texture && m_HasAlbedo && m_LitScene
+                // 362: FSR AA + yükseltici (FSR 2 çıktı çözünürlüğüne büyütür) da: alevli kare FSR 2'ye girince o karede tavanın siyah karo
+                // çizgileri kalın / çift / merdivenli görünüyor, sonraki karelerde soluk kalıyordu. Fark iki doğrusal büyütülerek eklenir (aşağıda)
+                const bool canSplit = m_AAMode == AntiAliasingMode::FSRAA && fsrW == outW && fsrH == outH && cur == m_LDR.Texture && m_HasAlbedo && m_LitScene
                                       && Valid(transientPass) && GetSceneNormalTexture() && GetSceneAlbedoTexture();
                 if (canSplit && RenderTransientSplit(settings, m_FSR2Valid))
                 {
@@ -2768,7 +2770,7 @@ namespace Conqueror
                     glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2Display.Framebuffer);
                     glViewport(0, 0, (GLsizei)fsrW, (GLsizei)fsrH);
                     transientPass->Bind();
-                    transientPass->SetInt("u_Mode", 1);
+                    transientPass->SetInt("u_Mode", (fsrW == m_Width && fsrH == m_Height) ? 1 : 2);   // 2: iç çözünürlükteki fark büyütülür
                     transientPass->SetInt("u_Scene", 0);
                     transientPass->SetInt("u_Lit", 1);
                     transientPass->SetInt("u_Unlit", 2);
