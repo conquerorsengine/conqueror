@@ -7938,10 +7938,12 @@ namespace Conqueror::Editor
             const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
             float limit = -1.0f;
             int diffLimit = 28;   // diff n: referanstan bu kadar seviye sapan piksel sayılır (düşük kontrastlı iz, 329: gökyüzündeki tarak)
+            bool edges = false;   // edges 1 (358): düz alan yerine referansın kenar pikselleri (5x5 aralığı 40+): silüet / çizgi bozulması
             for (size_t k = 9; k + 1 < a.size(); k += 2)
             {
                 if (a[k] == "max") limit = (float)std::atof(a[k + 1].c_str());
                 else if (a[k] == "diff") diffLimit = std::max(1, std::atoi(a[k + 1].c_str()));
+                else if (a[k] == "edges") edges = std::atoi(a[k + 1].c_str()) != 0;
             }
             auto load = [](const std::filesystem::path& p, int& w, int& h) {
                 int n = 0;
@@ -7975,7 +7977,7 @@ namespace Conqueror::Editor
                                 lo = std::min(lo, v);
                                 hi = std::max(hi, v);
                             }
-                        if (hi - lo < 16 && std::abs(t[(size_t)y * wr + x] - r[(size_t)y * wr + x]) > diffLimit)
+                        if ((edges ? hi - lo >= 40 : hi - lo < 16) && std::abs(t[(size_t)y * wr + x] - r[(size_t)y * wr + x]) > diffLimit)
                             ++count;
                     }
                 sum += count;
@@ -7983,7 +7985,8 @@ namespace Conqueror::Editor
                 ++frames;
             }
             char line[160];
-            std::snprintf(line, sizeof(line), "SEQ TRAIL %d frames: mean %.1f, max %d pixels off the reference in flat areas", frames, sum / std::max(frames, 1), worst);
+            std::snprintf(line, sizeof(line), "SEQ TRAIL %d frames: mean %.1f, max %d pixels off the reference in %s", frames, sum / std::max(frames, 1), worst,
+                          edges ? "edges" : "flat areas");
             Automation::Report(line);
             if (limit >= 0.0f && sum / std::max(frames, 1) > limit) { err = std::string("trail over the limit: ") + line; return false; }
             return true;
