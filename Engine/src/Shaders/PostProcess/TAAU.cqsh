@@ -898,6 +898,11 @@ void main()
     // 349: parçacığın altındaki yüzeyin geçmişi korunur (yerel TAA'nın duman altındaki dondurması): geçmişe yüzeyin yeniden izdüşülmüş
     // (kırpılmamış) geçmişi ve durumu yazılır, parçacık yalnız gösterilir. Korunamayan pikselde (hareket eden nesne, açılan / ayrılan,
     // tutarsız geçmiş) eski yol; işaret bırakılır (4096: sonraki karede titreme tutması ve sayacı kapalı)
+    // 358 / 362: geçmişin 3x3 ortalaması bu karenin iç örneklerinin önceki karedeki yerlerinden (iç örneğin sahne konumu (taban + 0.5) x iç texel
+    // - titreşim, kendi hareketiyle geri). Eskiden çıktı pikselinin önceki yerinin çevresinden alınıyordu: iki ayak izi yarım iç piksele kadar
+    // kayıyor, aradaki fark (ışığın değişimi diye eklenen) silüette ve ince çizgide basamak gibi değişiyor, ateş edince kirişin kenarı ve tavanın
+    // karo çizgileri o karelerde merdivenli görünüyordu
+    vec2 histFoot = (vec2(clamp(base, ivec2(0), inMax)) + 0.5) * u_InTexel - u_JitterUV - velocity;
     bool particleFrozen = u_ParticleFreeze == 1 && reactive && !moving && !objectVelocity && !vacated && !revealed && historyDepthOk
                           && !velAmbiguous && !movedBefore;
     FragColor = vec4(max(mix(history, current, alpha), vec3(0.0)), floor(acc * 2.0) * 64.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
@@ -917,7 +922,7 @@ void main()
         vec3 histMean = vec3(0.0);
         for (int y = -1; y <= 1; ++y)
             for (int x = -1; x <= 1; ++x)
-                histMean += RGBToYCoCg(max(texture(u_History, prevUV + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
+                histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
         histMean /= 9.0;
         float showCurrent = u_LightingFreeze == 1 ? 1.0 : smoothstep(0.3, 0.8, reactiveNow);
         vec3 shown = mix(RGBToYCoCg(historyBeforeClamp) + mean - histMean, RGBToYCoCg(currentWide), showCurrent);
@@ -929,7 +934,7 @@ void main()
         vec3 histMean = vec3(0.0);
         for (int y = -1; y <= 1; ++y)
             for (int x = -1; x <= 1; ++x)
-                histMean += RGBToYCoCg(max(texture(u_History, prevUV + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
+                histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
         histMean /= 9.0;
         DisplayOut = vec4(max(YCoCgToRGB(RGBToYCoCg(historyBeforeClamp) + mean - histMean), vec3(0.0)), FragColor.a);
         FragColor = vec4(max(historyBeforeClamp, vec3(0.0)), stateBefore);
