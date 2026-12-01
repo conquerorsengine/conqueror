@@ -113,6 +113,8 @@ namespace Conqueror::Editor
         bool IsViewportHovered() const { return m_ViewportHovered; }
         // Sekme son karede görünür müydü (Play/Stop odak geçişi için)
         bool IsTabVisible() const { return m_TabVisible; }
+        // 364: Record Viewport öndeyken başlatıldıysa kayda bu görünümün gösterilen görüntüsü gider
+        void SetRecordSource(bool on) { m_RecordSource = on; }
         std::shared_ptr<Framebuffer> GetFramebuffer() const { return m_Framebuffer; }
         EditorCamera& GetEditorCamera() { return m_EditorCamera; }
 
@@ -168,6 +170,7 @@ namespace Conqueror::Editor
         bool m_ViewportFocused = false;
         bool m_ViewportHovered = false;
         bool m_TabVisible = false;
+        bool m_RecordSource = false;
 
         // 2D görünümde sprite'ı doğrudan sürükleme / Rect Tool
         enum class Drag2DMode { None, Pending, Move, Resize };

@@ -1523,6 +1523,9 @@ namespace Conqueror::Editor
         {
             CQ_PROFILE_SAMPLE("SceneView.Render", Editor);
             CQ_PROFILE_GPU("Scene View");
+            // Önceki karede gösterilen Viewport görüntüsü (ImGui o görüntüyü çizdi; bu kare yeniden çizmeden önce)
+            if (m_ViewportDumpLeft > 0)
+                DumpViewportFrame();
             m_ViewportPanel->OnUpdate(ts);
         }
 
@@ -1877,6 +1880,10 @@ namespace Conqueror::Editor
                 // 306: yeni kurulan Terrain / Palette bölmesinde öndeki sekme yeniden seçilir (2D projede Palette, 3D'de Terrain)
                 m_StartupToolTabNodeID = 0;
                 m_StartupToolTabFrames = 120;
+                // 372: 2D projenin varsayılan yerleşiminde Lighting penceresi açık gelmez (3D ışık / gökyüzü / gölge ayarları; Unity'nin
+                // 2D şablonunda da açık değildir). Menüden ya da şeritten her zaman açılabilir; 3D projelerde açık gelmeye devam eder
+                if ((m_ViewportPanel && m_ViewportPanel->GetEditorCamera().Is2D()) || ProjectSettings::Editor().DefaultBehaviorMode == 1)
+                    m_ShowLighting = false;
                 first_time = false;
                 m_ResetLayout = false;
 
@@ -1965,9 +1972,10 @@ namespace Conqueror::Editor
             GameObjectMenu();
             WindowMenu();
             AddonsMenu();
-            HelpMenu();
+            // 373: Help en sonda (Unity, Unreal, Godot ve masaüstü uygulamalarında olduğu gibi)
             BuildMenu();
             DebugMenu();
+            HelpMenu();
             SelfTestReportWindow();
 
             float buttonWidth = 50.0f;
@@ -2578,18 +2586,16 @@ namespace Conqueror::Editor
             int secs = (int)Recorder::GetElapsedSeconds();
             snprintf(recLabel, sizeof(recLabel), recording ? "%02d:%02d" : "Record", secs / 60, secs % 60);
             ImGui::PushStyleColor(ImGuiCol_Text, recording ? ImVec4(1.0f, 0.35f, 0.35f, 1.0f) : ImVec4(0.95f, 0.30f, 0.30f, 1.0f));
-            if (RibbonButton(recording ? ICON_FA_SQUARE : ICON_FA_CIRCLE, recLabel, recording ? "Stop recording" : "Record the Game view", recording, 52.0f,
-                             true, "RecordButton"))
+            if (RibbonButton(recording ? ICON_FA_SQUARE : ICON_FA_CIRCLE, recLabel,
+                             recording ? "Stop recording" : "Record the view in front (Viewport or Game)", recording, 52.0f, true, "RecordButton"))
             {
                 if (recording)
                     Recorder::Stop();
-                else if (m_GamePanel)
+                else
                 {
-                    glm::vec2 size = m_GamePanel->GetViewportSize();
-                    if (!Recorder::Start((uint32_t)size.x, (uint32_t)size.y))
-                        CQ_CORE_ERROR("Recording could not start: {0}", Recorder::GetLastError());
-                    else
-                        m_ShowGame = true;
+                    std::string recordError;
+                    if (!StartRecording(RecordViewportInFront(), &recordError))
+                        CQ_CORE_ERROR("Recording could not start: {0}", recordError);
                 }
             }
             ImGui::PopStyleColor();
@@ -2982,10 +2988,7 @@ namespace Conqueror::Editor
             m_PendingFocusWindow = "Game";
 
             if (Recorder::Settings().StartWithPlay && !Recorder::IsRecording() && m_GamePanel)
-            {
-                glm::vec2 size = m_GamePanel->GetViewportSize();
-                Recorder::Start((uint32_t)size.x, (uint32_t)size.y);
-            }
+                StartRecording(false, nullptr);
 
             editorState.SetSceneState(SceneState::Play);
         }
@@ -4789,6 +4792,67 @@ namespace Conqueror::Editor
         if (m_ViewportPanel) m_ViewportPanel->SetSelectedEntity(entity);
         if (m_AnimatorPanel) m_AnimatorPanel->SetSelectedEntity(entity);
         if (m_ShaderEditorPanel) m_ShaderEditorPanel->SetSelectedEntity(entity);
+    }
+
+    void EditorLayer::DumpViewportFrame()
+    {
+        auto fb = m_ViewportPanel ? m_ViewportPanel->GetFramebuffer() : nullptr;
+        const glm::vec2 size = m_ViewportPanel ? m_ViewportPanel->GetViewportSize() : glm::vec2(0.0f);
+        if (fb && size.x >= 1.0f && size.y >= 1.0f)
+        {
+            const auto& spec = fb->GetSpecification();
+            const uint32_t w = spec.Width, h = spec.Height;
+            std::vector<uint8_t> pixels((size_t)w * h * 4);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)pixels.size(), pixels.data());
+            for (size_t i = 3; i < pixels.size(); i += 4)
+                pixels[i] = 255;
+            char name[64];
+            std::snprintf(name, sizeof(name), "frame_%06d.png", m_ViewportDumpIndex);
+            stbi_flip_vertically_on_write(1);
+            stbi_write_png((std::filesystem::path(m_ViewportDumpDir) / name).string().c_str(), (int)w, (int)h, 4, pixels.data(), (int)w * 4);
+            stbi_flip_vertically_on_write(0);
+        }
+        ++m_ViewportDumpIndex;
+        --m_ViewportDumpLeft;
+    }
+
+    bool EditorLayer::RecordViewportInFront() const
+    {
+        const bool viewport = m_ViewportPanel && m_ShowViewport && m_ViewportPanel->IsTabVisible();
+        const bool game = m_GamePanel && m_ShowGame && m_GamePanel->IsTabVisible();
+        return viewport && !game;
+    }
+
+    // 364: kayıt hangi görünümden başladıysa o görünümün gösterilen görüntüsünü alır. Eskiden yalnız Game kaydediliyordu: Viewport öndeyken
+    // (oynamıyorken) Game görünümü hiç çizilmediği için kayda tek kare gitmiyor, sayaç 00:00'da kalıyor ve oynatılamayan boş bir video
+    // (yalnız başlık, 261 bayt) bırakılıyordu. Game kaydı sekme arkaya geçince de sürer (görünüm kayıt boyunca gizliyken de çizilir)
+    bool EditorLayer::StartRecording(bool fromViewport, std::string* error)
+    {
+        glm::vec2 size(0.0f);
+        if (fromViewport && m_ViewportPanel)
+            size = m_ViewportPanel->GetViewportSize();
+        else if (!fromViewport && m_GamePanel)
+            size = m_GamePanel->GetViewportSize();
+        if (size.x < 2.0f || size.y < 2.0f)
+        {
+            if (error)
+                *error = fromViewport ? "the Viewport is not visible" : "the Game view has no size yet";
+            return false;
+        }
+        if (m_ViewportPanel)
+            m_ViewportPanel->SetRecordSource(fromViewport);
+        if (m_GamePanel)
+            m_GamePanel->SetRecordSource(!fromViewport);
+        if (!Recorder::Start((uint32_t)size.x, (uint32_t)size.y))
+        {
+            if (error)
+                *error = Recorder::GetLastError();
+            return false;
+        }
+        if (!fromViewport)
+            m_ShowGame = true;
+        return true;
     }
 
     bool* EditorLayer::FindPanelVisibilityFlag(const std::string& name)
@@ -10963,12 +11027,33 @@ namespace Conqueror::Editor
             if (front != (a[2] == "1")) { err = a[1] + (front ? " is the front tab" : " is not the front tab"); return false; }
             return true;
         });
+        // expect_panel_open <ad> <0|1>: panelin açık olup olmadığı (FindPanelVisibilityFlag adları: lighting, inspector ...)
+        Automation::RegisterCommand("expect_panel_open", [this](const Args& a, std::string& err) {
+            if (a.size() < 3) { err = "expect_panel_open <name> <0|1>"; return false; }
+            bool* flag = FindPanelVisibilityFlag(a[1]);
+            if (!flag) { err = "unknown panel '" + a[1] + "'"; return false; }
+            Automation::Report("PANEL " + a[1] + (*flag ? " open" : " closed"));
+            if (*flag != (a[2] == "1")) { err = a[1] + (*flag ? " is open" : " is closed"); return false; }
+            return true;
+        });
+        // viewport_dump <klasör> <kare>: sonraki karelerde Viewport'ta gösterilen görüntü PNG olarak (frame_000000.png ...), boyut
+        // değişse de (açılışın ilk kareleri, 359). Kare okunduğu için GPU'yu her karede bekletir
+        Automation::RegisterCommand("viewport_dump", [this](const Args& a, std::string& err) {
+            if (a.size() < 3) { err = "viewport_dump <dir> <frames>"; return false; }
+            std::error_code ec;
+            std::filesystem::create_directories(a[1], ec);
+            m_ViewportDumpDir = a[1];
+            m_ViewportDumpIndex = 0;
+            m_ViewportDumpLeft = std::max(0, std::atoi(a[2].c_str()));
+            return true;
+        });
         Automation::RegisterCommand("new_scene", [this](const Args&, std::string&) { NewScene(); return true; });
         // record_start [mp4|webm|gif|png] [fps=<n>] [quality=<0..1>] [fixed] [out=<dir>]: Game görünümünü kaydet
         // (fixed: çevrimdışı sabit adım, her kare bir video karesi)
         Automation::RegisterCommand("record_start", [this](const Args& a, std::string& err) {
             if (!m_GamePanel) { err = "no game panel"; return false; }
             auto& rs = Recorder::Settings();
+            bool fromViewport = false;   // 364: viewport = Viewport'un gösterdiği görüntü (varsayılan Game)
             rs.FixedTimeStep = false;
             for (size_t i = 1; i < a.size(); ++i)
             {
@@ -10990,13 +11075,13 @@ namespace Conqueror::Editor
                     rs.OutputWidth = x == std::string::npos ? 0 : std::atoi(f.c_str() + 5);
                     rs.OutputHeight = x == std::string::npos ? 0 : std::atoi(f.c_str() + x + 1);
                 }
+                else if (f == "viewport" || f == "game")
+                    fromViewport = f == "viewport";
                 else if (f == "audio" || f == "noaudio")
                     rs.RecordAudio = f == "audio";
                 else { err = "unknown record_start option " + f; return false; }
             }
-            glm::vec2 size = m_GamePanel->GetViewportSize();
-            if (!Recorder::Start((uint32_t)size.x, (uint32_t)size.y)) { err = Recorder::GetLastError(); return false; }
-            return true;
+            return StartRecording(fromViewport, &err);
         });
         // expect_recording <genişlik> <yükseklik> [audio]: son kaydın görüntü boyutu ve ses izi (ffprobe ile, 249)
         Automation::RegisterCommand("expect_recording", [](const Args& a, std::string& err) {
@@ -11027,6 +11112,14 @@ namespace Conqueror::Editor
             Recorder::Stop();
             Automation::Report("RECORDED " + Recorder::GetLastOutput() + " (audio " + std::to_string(audio).substr(0, 5) + " s)"
                                + (Recorder::GetLastError().empty() ? std::string() : " error: " + Recorder::GetLastError()));
+            return true;
+        });
+        // expect_recorded_frames <en az>: son kaydın video karesi sayısı (364: Viewport öndeyken kayıt 0 kare alıyordu)
+        Automation::RegisterCommand("expect_recorded_frames", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "expect_recorded_frames <min>"; return false; }
+            const uint32_t frames = Recorder::GetFrameCount();
+            Automation::Report("RECORDED frames " + std::to_string(frames));
+            if (frames < (uint32_t)std::max(0, std::atoi(a[1].c_str()))) { err = "only " + std::to_string(frames) + " frames recorded"; return false; }
             return true;
         });
         Automation::RegisterCommand("animator_open", [this](const Args& a, std::string& err) {

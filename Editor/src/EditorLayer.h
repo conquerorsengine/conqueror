@@ -71,6 +71,14 @@ namespace Conqueror::Editor
         void GameObjectMenu();
         void WindowMenu();
         void HelpMenu();
+        // 364: Record öndeki görünümü kaydeder (Viewport görünür ve Game görünmüyorsa Viewport, yoksa Game)
+        bool RecordViewportInFront() const;
+        bool StartRecording(bool fromViewport, std::string* error);
+        // viewport_dump: Viewport'ta gösterilen her kare PNG olarak (açılışın ilk karelerinden itibaren, boyut değişse de; 359)
+        void DumpViewportFrame();
+        std::string m_ViewportDumpDir;
+        int m_ViewportDumpLeft = 0;
+        int m_ViewportDumpIndex = 0;
         void BuildMenu();
         // Godot Debug menüsü + Unity Code Optimization (Debug Mode): Script Debugging, Visible Collision Shapes / Navigation / Paths
         void DebugMenu();

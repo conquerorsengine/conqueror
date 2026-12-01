@@ -1,0 +1,5 @@
+# template: basic3d
+# 372: 3D projede Lighting penceresi eskisi gibi açık gelir (2D: lighting_panel_2d)
+wait 60
+expect_panel_open lighting 1
+quit

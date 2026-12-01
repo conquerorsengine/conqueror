@@ -1,4 +1,5 @@
 #include "ViewportPanel.h"
+#include "Core/Recording/Recorder.h"
 #include "HierarchyPanel.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Input/Input.h"
@@ -180,6 +181,10 @@ namespace Conqueror::Editor
         }
 
         RenderViewWarm(ts, true);
+        // 364: Viewport kaydı (Record Viewport öndeyken başlatıldı): ısınma yeniden çizimlerinden sonra gösterilen son görüntü
+        if (m_RecordSource && Recorder::IsRecording())
+            Recorder::SubmitFrame(m_Framebuffer->GetColorAttachmentRendererID(0), (uint32_t)m_ViewportSize.x, (uint32_t)m_ViewportSize.y,
+                                  ts.GetSeconds());
     }
 
     void ViewportPanel::RenderViewWarm(Timestep ts, bool updateScene)

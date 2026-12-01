@@ -48,7 +48,7 @@ namespace Conqueror::Editor
 
     void GamePanel::OnUpdate(Timestep ts, bool isPlaying)
     {
-        if (!m_TabVisible && !m_Playing)
+        if (!m_TabVisible && !m_Playing && !(m_RecordSource && Recorder::IsRecording()))
             return;
         RenderGameWarm(ts, isPlaying, false);
     }
@@ -94,7 +94,8 @@ namespace Conqueror::Editor
             const uint32_t width = static_cast<uint32_t>(m_ViewportSize.x);
             const uint32_t height = static_cast<uint32_t>(m_ViewportSize.y);
             uint32_t colorTex = m_Framebuffer->GetColorAttachmentRendererID(0);
-            Recorder::SubmitFrame(colorTex, width, height, ts.GetSeconds());
+            if (m_RecordSource)
+                Recorder::SubmitFrame(colorTex, width, height, ts.GetSeconds());
             if (m_ScreenshotRequested)
             {
                 m_ScreenshotRequested = false;

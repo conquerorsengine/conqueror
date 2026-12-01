@@ -1,0 +1,23 @@
+# template: basic3d
+# 364: Record, Viewport öndeyken (oynamıyorken) basılınca Viewport'un görüntüsünü kaydeder. Eskiden yalnız Game kaydediliyordu; Game görünümü
+# gizliyken çizilmediğinden kayda tek kare gitmiyor, sayaç 00:00'da kalıyor ve oynatılamayan 261 baytlık bir video kalıyordu.
+# İkinci kısım: Game kaydı sekme arkaya geçince donmaz (kayıt boyunca gizli Game görünümü de çizilir)
+timeout 240
+wait 60
+focus Viewport
+wait 10
+record_start viewport noaudio fps=30
+wait 90
+record_stop
+expect_recorded_frames 30
+expect_recording
+focus Game
+wait 10
+record_start game noaudio fps=30
+wait 20
+focus Viewport
+wait 90
+record_stop
+expect_recorded_frames 40
+expect_recording
+quit

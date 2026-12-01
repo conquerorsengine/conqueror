@@ -43,6 +43,8 @@ namespace Conqueror::Editor
         void SetPlaying(bool playing) { m_Playing = playing; }
         // Pencere kapalı (OnImGuiRender çağrılmıyor): düzenleme modunda çizilmez
         void MarkHidden() { m_TabVisible = false; }
+        // 364: kayıt bu görünümden mi (Record Game öndeyken ya da oynarken başlatıldı); gizliyken de çizilir, kayıt donmaz
+        void SetRecordSource(bool on) { m_RecordSource = on; }
         bool IsTabVisible() const { return m_TabVisible; }
         bool IsMaximized() const;
         bool IsViewportFocused() const { return m_ViewportFocused; }
@@ -91,6 +93,7 @@ namespace Conqueror::Editor
         // Son ImGui karesinde sekme görünür müydü: düzenleme modunda gizli Game sekmesi çizilmez (Unity gibi; sahne
         // görünümüyle aynı sekme grubundayken editörün GPU yükü iki katına çıkıyordu). Oyunda güncelleme sürer.
         bool m_TabVisible = true;
+        bool m_RecordSource = true;
         uint32_t m_PendingWarmup = 0;   // RenderGameWarm: gizliyken yeniden başlayan geçmişin görünür olunca doldurulacak örnekleri
         bool m_WasMuted = false;
         float m_SavedVolume = 1.0f;

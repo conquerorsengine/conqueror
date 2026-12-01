@@ -444,6 +444,18 @@ namespace Conqueror
                 s.LastError = "ffmpeg exited with code " + std::to_string(s.FFmpeg->GetExitCode());
             s.FFmpeg.reset();
         }
+        // 364: hiç kare gelmediyse (kaydedilen görünüm çizilmedi) oynatılamayan boş video (yalnız başlık) ve ses dosyası bırakılmaz
+        if (s.Frames == 0)
+        {
+            std::error_code ec;
+            if (!s.AudioPath.empty())
+                std::filesystem::remove(s.AudioPath, ec);
+            std::filesystem::remove(s.Output, ec);   // PNG dizisinde boş klasör
+            s.LastError = "Nothing was recorded (the recorded view was not drawn), so no file was saved.";
+            s.LastOutput.clear();
+            CQ_CORE_WARN("[Recorder] {0}", s.LastError);
+            return;
+        }
         // Ses + görüntü tek dosyada (görüntü yeniden kodlanmaz)
         if (muxAudio && s.LastError.empty())
         {
