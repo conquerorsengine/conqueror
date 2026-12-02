@@ -1,0 +1,87 @@
+# template: fps
+# 336 (kendi 2 Aralık önce / sonra fotoğrafımdaki çizgi, kullanıcının 61 ve 62'si): yerel TAA'da yana yürürken piramidin silüetinin 1-3
+# piksel yanında gökyüzünde noktalı koyu çizgi kalıyordu. Gökyüzü pikselinin geçmişi gökyüzünün hızıyla aynı yerden alınır; geri çekilen
+# (yavaşlayan / dönen) küp kenarının koyu rengi orada kalıyor, bulut kubbesinin satırdan satıra değişen parlaklığı kırpma kutusunu
+# genişlettiği için atılamıyordu. TAA geçmişin yüzey payını (356'nın biriken kapsaması) şimdi gelmesi gereken payla karşılaştırır.
+# Gökyüzü bandında (SSAA'da yatay 5 pikseli 130'dan parlak yerler) iki yatay komşusundan 8 seviyeden çok koyu tek piksellerin SSAA'ya göre
+# fazlası, kare başına: önce 7.1 (en kötü kare 27), sonra 1.6 (12)
+timeout 900
+wait 40
+entity delete "Moving Target 0"
+entity delete "Moving Target 1"
+entity delete "Moving Target 2"
+wait 5
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/dots336_ssaa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/dots336_taa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+image_seq_dots {work}/dots336_ssaa {work}/dots336_taa 20 170 0 150 2000 258 sky 130 max 2.5
+stop
+wait 5
+quit

@@ -8055,6 +8055,78 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && mean > limit) { err = std::string("hatch over the limit: ") + line; return false; }
             return true;
         });
+        // image_seq_dots <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [level n] [sky s] [max v] (336): iki kaydın (record_start png fixed,
+        // aynı hareket) bölgesinde iki yatay komşusundan da n seviyeden (varsayılan 8) koyu tek piksellerin sayısı, kare başına test kaydındaki
+        // fazlası. sky s: yalnız referansta yatay 5 pikselin hepsi s'den parlak olan (gökyüzü) yerler; dokulu yüzeylerin çizgileri sayılmaz.
+        // Yana yürürken piramidin silüetinin 1-3 piksel yanında kalan noktalı koyu çizgi (geri çekilen kenarın geçmişi): yerel TAA 7.1 -> 1.6
+        Automation::RegisterCommand("image_seq_dots", [](const Args& a, std::string& err) {
+            if (a.size() < 9) { err = "image_seq_dots <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [level n] [sky s] [max v]"; return false; }
+            auto frameDir = [](const std::string& dir) {
+                std::error_code ec;
+                std::filesystem::path best = dir;
+                for (const auto& e : std::filesystem::directory_iterator(dir, ec))
+                    if (e.is_directory() && e.path().filename().string().rfind("Recording_", 0) == 0 &&
+                        (best == std::filesystem::path(dir) || e.path().filename() > best.filename()))
+                        best = e.path();
+                return best;
+            };
+            const auto refDir = frameDir(a[1]), testDir = frameDir(a[2]);
+            const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
+            const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
+            float limit = -1.0f;
+            int level = 8, sky = -1;
+            for (size_t k = 9; k + 1 < a.size(); k += 2)
+            {
+                if (a[k] == "max") limit = (float)std::atof(a[k + 1].c_str());
+                else if (a[k] == "level") level = std::atoi(a[k + 1].c_str());
+                else if (a[k] == "sky") sky = std::atoi(a[k + 1].c_str());
+            }
+            auto load = [](const std::filesystem::path& p, int& w, int& h) {
+                int n = 0;
+                unsigned char* d = stbi_load(p.string().c_str(), &w, &h, &n, 1);
+                std::vector<int> out;
+                if (d)
+                {
+                    out.assign(d, d + (size_t)w * h);
+                    stbi_image_free(d);
+                }
+                return out;
+            };
+            auto dots = [&](const std::vector<int>& img, const std::vector<int>& ref, int w, int h) {
+                int count = 0;
+                for (int y = std::max(y0, 0); y < std::min(y1, h); ++y)
+                    for (int x = std::max(x0, 2); x < std::min(x1, w - 2); ++x)
+                    {
+                        const size_t i = (size_t)y * w + x;
+                        if (sky >= 0 && std::min({ ref[i - 2], ref[i - 1], ref[i], ref[i + 1], ref[i + 2] }) <= sky)
+                            continue;
+                        if (std::min(img[i - 1], img[i + 1]) - img[i] > level)
+                            ++count;
+                    }
+                return count;
+            };
+            double total = 0.0;
+            int frames = 0, worst = -1 << 30;
+            for (int f = first; f <= last; ++f)
+            {
+                char name[32];
+                std::snprintf(name, sizeof(name), "frame_%06d.png", f);
+                int wr = 0, hr = 0, wt = 0, ht = 0;
+                const auto r = load(refDir / name, wr, hr), t = load(testDir / name, wt, ht);
+                if (r.empty() || t.empty() || wr != wt || hr != ht) { err = std::string("missing or mismatched frame ") + name; return false; }
+                const int e = dots(t, r, wt, ht) - dots(r, r, wr, hr);
+                total += e;
+                worst = std::max(worst, e);
+                ++frames;
+            }
+            const double mean = total / std::max(frames, 1);
+            char line[160];
+            std::snprintf(line, sizeof(line), "SEQ DOTS %d frames: mean %.3f, max %d pixels darker than both horizontal neighbours by %d+ (over the reference)",
+                          frames, mean, worst, level);
+            Automation::Report(line);
+            if (limit >= 0.0f && mean > limit) { err = std::string("dots over the limit: ") + line; return false; }
+            return true;
+        });
         // render_setting <ad> <değer>: etkin sahnenin görüntü ayarı (betiklerdeki RenderSettingSet adları: Post.AOIntensity ...).
         // Testler şablonun varsayılanı dışındaki ayarlarla (kullanıcının projesindeki gibi) çalışabilsin
         Automation::RegisterCommand("render_setting", [this](const Args& a, std::string& err) {
