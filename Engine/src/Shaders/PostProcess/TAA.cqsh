@@ -1090,8 +1090,10 @@ void main()
     // Ekran kenarındaki 2 piksellik şerit dışarıda: 3x3 ve önceki karenin 3x3'ü kenarda kırpılmış (tekrarlanan) örneklerdir, yana
     // yürürken soldan giren duvarın üstündeki gökyüzü pikselleri 30 seviye kararıyordu
     const bool inside = all(greaterThanEqual(v_UV, 2.0 * u_Texel)) && all(lessThanEqual(v_UV, 1.0 - 2.0 * u_Texel));
+    // Açılma yollarının (kenarda açılma, önceki derinlikten açılma) pikseli de: onlar geçmişi kırpıp 0.25-0.6 ağırlıkla tutar, bulut
+    // kubbesinin geniş kutusunda kir kalıyordu (EQAA'da üst küpün sağında kısa noktalı çizgi)
     if (allSkyNow && inside && u_HasPrevDepth == 1 && u_HasCoverageHistory == 1 && u_CameraStill == 0 && !movingNow
-        && !movedBefore && !skyRevealed && !disoccluded && !edgeDisoccluded && !revealedPD)
+        && !movedBefore && !skyRevealed)
     {
         const float coverageHist = texture(u_CoverageHistory, prevUV).r;
         if (coverageHist > 0.05)

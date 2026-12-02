@@ -8134,6 +8134,15 @@ namespace Conqueror::Editor
             if (!CQS::SetRenderSettingFromText(*m_ActiveScene, a[1], a[2])) { err = "unknown setting or value: " + a[1]; return false; }
             return true;
         });
+        // fixed_step <fps> (0: kapalı): oyun her karede tam 1 / fps saniye ilerler (sabit adımlı kaydın zamanı, kayıt olmadan). Kayıttan önceki
+        // hazırlık kareleri (Play, oyuncunun yerleşmesi) gerçek zamanla akınca oyuncunun hareketi koşudan koşuya hafifçe değişiyordu (yana
+        // yürümenin 160. karesinde 0.2 piksel); eski / yeni build'in kayıtları piksel piksel karşılaştırılabilsin. record_stop kapatır
+        Automation::RegisterCommand("fixed_step", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "fixed_step <fps> (0: off)"; return false; }
+            const float fps = (float)std::atof(a[1].c_str());
+            TimeManager::SetCaptureDeltaTime(fps > 0.0f ? 1.0f / fps : 0.0f);
+            return true;
+        });
         // random_seed <n>: script'lerin ve motorun ortak rastgele sayı üretecini tohumlar (RandomRange, Random::Float). Rastgelelik içeren
         // sahneler (namlu alevinin dönüşü / boyu, duman) iki koşuda aynı kareleri verir; eski / yeni build kare kare karşılaştırılabilir
         Automation::RegisterCommand("random_seed", [](const Args& a, std::string& err) {
