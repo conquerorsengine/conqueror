@@ -10,12 +10,12 @@ namespace Conqueror::Launcher
         const char* Title;
         const char* Icon;
         const char* Summary;
-        const char* Body;   // basit işaretleme: "# başlık", "- madde", "```" kod bloğu, boş satır
+        const char* Body;   // simple markup: "# heading", "- item", "```" code block, empty line
     };
 
     const std::vector<LearnGuide>& GetGuides();
-    // İşaretlenmiş metni ImGui ile çiz
+    // Draw the marked-up text with ImGui
     void DrawMarkup(const char* text);
-    // nativebridge betik API başvurusu (kategori + arama)
+    // nativebridge script API reference (category + search)
     void DrawApiReference(std::string& search);
 }

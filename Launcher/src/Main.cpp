@@ -20,11 +20,11 @@ namespace Conqueror::Launcher
     LauncherApp::LauncherApp(const ApplicationSpecification& spec)
         : Application(spec)
     {
-        // Pencere / görev çubuğu simgesi (X11, Windows; Wayland'de uygulama kimliği + .desktop dosyası)
+        // Window / taskbar icon (X11, Windows; on Wayland the application id + .desktop file)
         GetWindow().SetIcon(FileSystem::ResolveResourcePath("Resources/Logo/AppIcon/conqueror_256.png"));
-        // 375: sistemin dosya iletişim kutusu (NFD) hiç başlatılmıyordu (GTK başlatılmadan kutu açılmaya çalışılıyordu) ve kutu açıkken
-        // pencerenin olayları işlenmiyordu: "Open Project..." sonrası GNOME "Yanıtlamıyor" diyordu. Kutu artık pencerenin olaylarını
-        // işleyerek açılır (NativeDialog::Pump)
+        // 375: the system file dialog (NFD) was never initialised (it was opened without initialising GTK) and the window's events were
+        // not processed while it was open: after "Open Project..." GNOME reported "Not Responding". The dialog now opens while the
+        // window's events keep being processed (NativeDialog::Pump)
         {
             const auto t0 = std::chrono::steady_clock::now();
             if (NFD_Init() == NFD_OKAY)
@@ -47,7 +47,7 @@ namespace Conqueror::Launcher
 Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args)
 {
     ApplicationSpecification spec;
-    spec.Name = "Conqueror's Launcher";   // 395: pencere başlığı
+    spec.Name = "Conqueror's Launcher";   // 395: window title
     spec.CommandLineArgs = args;
     spec.WorkingDirectory = "";
     spec.Width = 1280;
@@ -58,7 +58,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
 
 int main(int argc, char** argv)
 {
-    // Working directory'yi executable'ın bulunduğu yere ayarla
+    // Set the working directory to the executable's folder
     std::filesystem::path exePath = argv[0];
     std::filesystem::path exeDir = exePath.parent_path();
     
@@ -80,7 +80,7 @@ int main(int argc, char** argv)
     if (!launchCmd.empty())
     {
         CQ_CORE_INFO("Launching engine: {0}", launchCmd);
-        Conqueror::Log::FlushAll();   // motor açılıp uzun sürebilir: önceki satırlar dosyada olsun
+        Conqueror::Log::FlushAll();   // the engine may take long to start: have the earlier lines in the file
         std::system(launchCmd.c_str());
     }
 

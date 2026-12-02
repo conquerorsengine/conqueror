@@ -72,7 +72,7 @@ namespace Conqueror::Editor
             (void)rc;
         }
 
-        // .cqproj içinden ad ve başlangıç sahnesi
+        // Name and start scene from the .cqproj
         bool ReadProjectFile(const fs::path& dir, std::string& name, std::string& startScene, std::string* editorVersion = nullptr)
         {
             std::error_code ec;
@@ -98,10 +98,10 @@ namespace Conqueror::Editor
             return false;
         }
 
-        // Kart görseli: şablonun ekran görüntüsü (Unreal'deki gibi; kutuyu kırparak doldurur) + köşede şablon renginde ikon
-        // rozeti. Resim yoksa şablon degradesi + büyük ikon.
-        // Simge, görünen glif sınırlarına göre tam ortalanır (metin kutusu ölçüsü değil: Font Awesome glifleri satır
-        // yüksekliği ve ilerleme genişliği içinde ortada durmaz)
+        // Card image: the template's screenshot (as in Unreal; cropped to fill the box) + an icon badge in the template colour in the
+        // corner. Without an image: the template gradient + a large icon.
+        // The icon is centred exactly by its visible glyph bounds (not by the text box size: Font Awesome glyphs do not sit in the middle
+        // of their line height and advance width)
         void DrawCenteredIcon(ImDrawList* dl, ImFont* font, float size, ImVec2 c, const std::string& icon, ImU32 col)
         {
             unsigned int cp = 0;
@@ -126,7 +126,7 @@ namespace Conqueror::Editor
                 const float w = b.x - a.x, h = b.y - a.y;
                 const float boxAspect = w / std::max(1.0f, h);
                 const float texAspect = (float)thumb->GetWidth() / (float)thumb->GetHeight();
-                float u0 = 0.0f, u1 = 1.0f, v0 = 0.0f, v1 = 1.0f;     // görüntü uzayı (v = 0 üst)
+                float u0 = 0.0f, u1 = 1.0f, v0 = 0.0f, v1 = 1.0f;     // image space (v = 0 at the top)
                 if (texAspect > boxAspect)
                 {
                     const float f = boxAspect / texAspect;
@@ -139,7 +139,7 @@ namespace Conqueror::Editor
                     v0 = (1.0f - f) * 0.5f;
                     v1 = 1.0f - v0;
                 }
-                // Doku yüklenirken dikey çevrilir (proje küçük resimleriyle aynı): v ters
+                // The texture is flipped vertically when loaded (same as the project thumbnails): v is inverted
                 dl->AddImageRounded((ImTextureID)(uint64_t)thumb->GetRendererID(), a, b, ImVec2(u0, 1.0f - v0), ImVec2(u1, 1.0f - v1),
                                     IM_COL32_WHITE, 6.0f);
                 const float r = std::min(h * 0.15f, 22.0f);
@@ -207,8 +207,8 @@ namespace Conqueror::Editor
         std::error_code ec;
         fs::create_directories(ConfigDirectory(), ec);
         m_ConfigFile = ConfigDirectory() / "hub.yaml";
-        // Kullanıcı klasörü: Windows'ta Known Folder (FOLDERID_Profile = C:\Users\<ad>; Git Bash / MSYS'in koyduğu HOME
-        // değil), Linux / macOS / BSD'de $HOME. Unity Hub ve Unreal da varsayılanı kullanıcı klasöründen alır.
+        // User folder: on Windows the Known Folder (FOLDERID_Profile = C:\Users\<name>; not the HOME that Git Bash / MSYS set),
+        // $HOME on Linux / macOS / BSD. Unity Hub and Unreal also take the default location from the user folder.
         if (const std::string home = Platform::GetUserHomeDirectory(); !home.empty())
             m_DefaultLocation = (fs::path(home) / "ConquerorProjects").string();
         else
@@ -222,7 +222,7 @@ namespace Conqueror::Editor
             m_LogoTexture = Texture2D::Create(logoPath.string());
         RegisterAutomation();
         RegisterInstallsAutomation();
-        // Installs (47): kurulu editörler; ConquerorX kuruluysa her açılışta en son commit yapısına güncellenir
+        // Installs (47): installed editors; if ConquerorX is installed it updates to the latest commit build every time the Hub starts
         ReloadInstalls();
         if (std::any_of(m_Installs.begin(), m_Installs.end(), [](const Installs::Install& i) { return i.Kind == Installs::Channel::ConquerorX && !i.Bundled; }))
             FetchReleases(false);
@@ -258,7 +258,7 @@ namespace Conqueror::Editor
         auto it = m_TemplateThumbs.find(id);
         if (it == m_TemplateThumbs.end())
         {
-            // Bir kez denenir (yoksa boş girdi kalır, her karede diske bakılmaz)
+            // Tried once (otherwise an empty entry stays, the disk is not checked every frame)
             std::shared_ptr<Texture2D> tex;
             std::error_code ec;
             for (const char* ext : { ".jpg", ".png" })
@@ -286,7 +286,7 @@ namespace Conqueror::Editor
         m_Projects.clear();
         std::error_code ec;
         fs::path file = m_ConfigFile;
-        // Eski sürüm: çalışma klasöründeki recent_projects.yaml (bir kez taşınır)
+        // Old version: recent_projects.yaml in the working folder (moved once)
         const bool legacy = !fs::exists(file, ec) && fs::exists(fs::current_path() / "recent_projects.yaml", ec);
         if (legacy)
             file = fs::current_path() / "recent_projects.yaml";
@@ -352,8 +352,8 @@ namespace Conqueror::Editor
             out << YAML::EndMap;
         }
         out << YAML::EndSeq << YAML::EndMap;
-        // Atomik yazma: önce geçici dosya, sonra yeniden adlandırma. Aynı anda açık başka bir Hub (ya da testler) dosyayı
-        // yarım yazılmışken okuyup listenin yalnızca bir kısmını göstermez.
+        // Atomic write: first a temporary file, then a rename. Another Hub open at the same time (or the tests) does not read the file
+        // half-written and show only part of the list.
         std::error_code ec;
         const fs::path tmp = m_ConfigFile.string() + ".tmp" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         {
@@ -421,7 +421,7 @@ namespace Conqueror::Editor
             const auto& pa = m_Projects[(size_t)a];
             const auto& pb = m_Projects[(size_t)b];
             if (pa.Favorite != pb.Favorite)
-                return pa.Favorite;   // yıldızlılar önde
+                return pa.Favorite;   // starred ones first
             if (m_SortMode == 1) return Lower(pa.Name) < Lower(pb.Name);
             if (m_SortMode == 2) return pa.Path.string() < pb.Path.string();
             return pa.LastOpened > pb.LastOpened;
@@ -446,7 +446,7 @@ namespace Conqueror::Editor
         if (m_ProjectOpenCallback)
             m_ProjectOpenCallback(project);
 
-        // Projeyi son kaydeden sürüm kuruluysa o editörle (Unity Hub gibi), değilse bu Hub'ın editörüyle; "Open with" seçimi bir kez geçerli
+        // With the version that last saved the project if it is installed (like Unity Hub), otherwise with this Hub's editor; an "Open with" choice applies once
         std::string enginePath = EditorForProject(project).string();
         m_OpenWithEditor.clear();
         if (!enginePath.empty() && fs::exists(enginePath, ec))
@@ -508,7 +508,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void ProjectHub::OnImGuiRender()
     {
@@ -516,11 +516,11 @@ namespace Conqueror::Editor
         PumpTemplateThumbnails();
         ImGuiIO& io = ImGui::GetIO();
         ImGuiViewport* viewport = ImGui::GetMainViewport();
-        // 304: Hub, imlecin hemen altında açıldığında (ör. uygulama ızgarasından ya da terminalden başlatınca) altında kalan kart
-        // kullanıcı hiçbir şey yapmadan mavi çerçeve, açık renk ve yol ipucuyla işaretli geliyordu: pencere imlecin altında belirince
-        // sistem imlecin konumunu bildiriyor ve öğe "üstünde duruluyor" sayılıyordu; ipucu da bir piksellik kıpırdamayla açılıyordu.
-        // Artık fare Hub açıldıktan sonra kPointerMoveMin pikselden fazla kayana, tıklanana ya da tekerlek dönene kadar imleç bu
-        // karedeki öğelerden gizlenir (kart, satır, yan çubuk, düğme, ipucu); tıklama aynı karede işler
+        // 304: when the Hub opened right under the cursor (e.g. started from the app grid or a terminal) the card under it came up
+        // marked with a blue frame, a light colour and the path tooltip without the user doing anything: as the window appeared under the
+        // cursor the system reported the cursor position and the item counted as hovered; the tooltip also opened on a one-pixel move.
+        // Now this frame's items (card, row, sidebar, button, tooltip) ignore the cursor until the mouse moves more than kPointerMoveMin
+        // pixels after the Hub opened, a click happens or the wheel turns; a click is handled in the same frame
         if (!m_PointerMoved)
         {
             const bool deliberate = io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2] || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f;
@@ -595,7 +595,7 @@ namespace Conqueror::Editor
     {
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(kSidebarBg));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 18.0f));
-        // Yan çubuk kaymaz (Unity Hub gibi): içerik sabit, sürüm bilgisi pencerenin altına sığacak şekilde yerleşir
+        // The sidebar does not scroll (like Unity Hub): the content is fixed, the version info is placed to fit at the bottom of the window
         ImGui::BeginChild("##sidebar", ImVec2(width, 0), ImGuiChildFlags_AlwaysUseWindowPadding,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         if (m_LogoTexture)
@@ -628,7 +628,7 @@ namespace Conqueror::Editor
                 m_Page = it.P;
             ImGui::PopStyleColor(2);
         }
-        // Alt: sürüm (ayraç + iki satır, alt dolgunun içinde; pencere çok kısaysa menünün altına)
+        // Bottom: version (separator + two lines, inside the bottom padding; under the menu if the window is very short)
         const ImGuiStyle& style = ImGui::GetStyle();
         const float footerH = style.ItemSpacing.y + 1.0f + ImGui::GetTextLineHeightWithSpacing() + ImGui::GetTextLineHeight();
         ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - style.WindowPadding.y - footerH));
@@ -659,7 +659,7 @@ namespace Conqueror::Editor
     void ProjectHub::DrawProjectsPage()
     {
         DrawHeader("Projects", "Open a project, or create a new one from a template.");
-        // Araç çubuğu: ara, sırala, görünüm, ekle, yeni
+        // Toolbar: search, sort, view, add, new
         const float rowH = 34.0f * m_UIScale;
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 8.0f));
@@ -790,8 +790,8 @@ namespace Conqueror::Editor
         ImVec2 b(a.x + width, a.y + height);
         const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
         const bool hovered = ImGui::IsItemHovered();
-        // 284: kartın yol / ipucu kutusu ancak fare kartın üstünde 0.6 saniye kalınca çıkar (kartların üstünden geçerken hemen açılıp
-        // kapanıyordu); başka karta geçince süre yeniden başlar
+        // 284: the card's path / tooltip box appears only after the mouse has stayed on the card for 0.6 seconds (it opened and closed
+        // at once while passing over the cards); moving to another card restarts the timer
         const double now = ImGui::GetTime();
         if (hovered && m_TipCard != index)
         {
@@ -805,7 +805,7 @@ namespace Conqueror::Editor
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(a, b, hovered ? kCardHover : kCardBg, 10.0f);
 
-        // Küçük resim: Library/thumbnail.png (editör sahne kaydında yazar) ya da baş harf rozeti
+        // Thumbnail: Library/thumbnail.png (the editor writes it when saving the scene) or an initial-letter badge
         const float thumbH = height * 0.58f;
         ImVec2 ta(a.x + 8, a.y + 8), tb(b.x - 8, a.y + thumbH);
         if (!project.ThumbnailTried)
@@ -880,7 +880,7 @@ namespace Conqueror::Editor
         ImVec2 ws = ImGui::CalcTextSize(when.c_str());
         dl->AddText(ImVec2(a.x + w - ws.x - 16, a.y + (h - ws.y) * 0.5f), project.Missing ? IM_COL32(255, 120, 110, 255) : IM_COL32(150, 154, 162, 255),
                     when.c_str());
-        // Editör sürümü sütunu (Unity Hub): kurulu değilse uyarı, proje bu Hub'ın editörüyle açılır
+        // Editor version column (Unity Hub): a warning if it is not installed, the project then opens with this Hub's editor
         if (!project.Missing)
         {
             const bool known = !project.EditorVersion.empty();
@@ -904,8 +904,8 @@ namespace Conqueror::Editor
     {
         DrawHeader("New Project", "Pick a template. Sample templates are playable right away.");
         const float panelW = 330.0f * m_UIScale;
-        // Sol sütun: sektörler (Unreal: Games, Film / Video & Live Events, Architecture, Automotive, Simulation)
-        // Dar sütun: pencere ilk açıldığında yan yana iki şablon kartı sığsın (uzun ad iki satıra bölünür)
+        // Left column: industries (Unreal: Games, Film / Video & Live Events, Architecture, Automotive, Simulation)
+        // Narrow column: two template cards fit side by side when the window first opens (a long name wraps to two lines)
         const float industryW = 150.0f * m_UIScale;
         ImGui::BeginChild("##industries", ImVec2(industryW, 0));
         auto industryIcon = [](const std::string& n) {
@@ -943,7 +943,7 @@ namespace Conqueror::Editor
         for (const auto& t : GetTemplates())
             if (t.Industry == m_Industry)
                 templates.push_back(t);
-        // Esnek kart genişliği: en az 200 px; sığan sütun sayısı kadar kart alanı tam doldurur
+        // Flexible card width: at least 200 px; as many cards as fit per row fill the area exactly
         const float gap = 14.0f;
         const float avail = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
         const float minCardW = 200.0f * m_UIScale;
@@ -987,7 +987,7 @@ namespace Conqueror::Editor
         }
         ImGui::EndChild();
 
-        // Sağ panel: seçili şablon + seçenekler
+        // Right panel: selected template + options
         ImGui::SameLine(0.0f, 20.0f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(kCardBg));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 14.0f));
@@ -998,7 +998,7 @@ namespace Conqueror::Editor
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImVec2 a = ImGui::GetCursorScreenPos();
-            // Seçili şablon: 16:9 büyük görsel
+            // Selected template: large 16:9 image
             const float artW = ImGui::GetContentRegionAvail().x;
             const float artH = TemplateThumbnail(t->Id, true) ? std::round(artW * 9.0f / 16.0f) : 120.0f;
             DrawTemplateArt(dl, a, ImVec2(a.x + artW, a.y + artH), *t, 4.0f, TemplateThumbnail(t->Id, true));
@@ -1020,7 +1020,7 @@ namespace Conqueror::Editor
             ImGui::Spacing();
         }
         ImGui::TextUnformatted("Project name");
-        // Unity Hub gibi: kullanıcı adı elle yazmadıysa kutuda bu konumdaki ilk boş ad görünür ("My Game", doluysa "My Game (1)" ...)
+        // Like Unity Hub: unless the user typed a name, the box shows the first free name at this location ("My Game", if taken "My Game (1)" ...)
         if (!m_NewNameEdited && !m_ShouldClose && --m_NewNameRefresh <= 0)
         {
             m_NewName = Launcher::UniqueProjectName(m_NewLocation, kDefaultProjectName);
@@ -1071,8 +1071,8 @@ namespace Conqueror::Editor
         ImGui::Spacing();
         std::string why;
         const bool valid = Launcher::IsValidProjectName(m_NewName, &why);
-        // Yazılan ad doluysa proje sıradaki ilk boş numarayla oluşur; alttaki yol gerçek hedefi gösterir
-        // (Proje oluşturulup pencere kapanırken klasör artık var: ad sıradaki numaraya atlamasın, oluşturulan adda kalır)
+        // If the typed name is taken the project is created with the next free number; the path below shows the real target
+        // (once the project is created and the window closes the folder exists: the name does not jump to the next number, it stays as created)
         const std::string finalName = m_ShouldClose && !m_CreatedName.empty() ? m_CreatedName
                                     : valid ? Launcher::UniqueProjectName(m_NewLocation, m_NewName) : m_NewName;
         const fs::path target = fs::path(m_NewLocation) / finalName;
@@ -1101,7 +1101,7 @@ namespace Conqueror::Editor
         ImGui::PopStyleColor();
     }
 
-    // ---- Öğren
+    // ---- Learn
 
     void ProjectHub::DrawLearnPage()
     {
@@ -1164,8 +1164,8 @@ namespace Conqueror::Editor
             ImGui::TextDisabled("The addon catalog (Resources/Addons) is empty.");
             return;
         }
-        // 387: projelerde kurulu addon'lar (Unreal'ın Fab / Vault'u gibi: kart, hangi projelerde kurulu olduğunu gösterir ve editörü açmadan
-        // projeye ekler). Eskiden sayfa yalnız bir vitrindi: kartlarda kurma yolu yoktu
+        // 387: add-ons installed in projects (like Unreal's Fab / Vault: the card shows which projects have it and adds it to a project
+        // without opening the editor). The page used to be only a showcase: the cards offered no way to install
         if (m_AddonInstallsDirty)
         {
             m_AddonInstalls.clear();
@@ -1208,13 +1208,13 @@ namespace Conqueror::Editor
             std::string sub = "v" + m.Version + "  |  " + m.Category + "  |  " + m.Author;
             dl->AddText(ImVec2(a.x + 64, a.y + 38), IM_COL32(130, 134, 142, 255), sub.c_str());
             const float footerH = ImGui::GetFrameHeight() + 16.0f;
-            // Açıklama yalnız tam satırlar halinde (alt satır yarıdan kesilmesin)
+            // The description only in whole lines (the last line is not cut in half)
             const float descTop = a.y + 66.0f, descSize = fs * 0.92f;
-            const float lineH = descSize;   // ImDrawList::AddText satır aralığı yazı boyutudur
+            const float lineH = descSize;   // ImDrawList::AddText's line spacing is the font size
             const float lines = std::floor((b.y - footerH - 4.0f - descTop) / lineH);
             ImVec4 clip(a.x, a.y, b.x, descTop + std::max(lines, 1.0f) * lineH);
             dl->AddText(font, descSize, ImVec2(a.x + 16, descTop), IM_COL32(150, 154, 162, 255), m.Description.c_str(), nullptr, cardW - 32.0f, &clip);
-            // Sığmayan açıklamanın tamamı üzerine gelince
+            // The full description on hover when it does not fit
             if (font->CalcTextSizeA(descSize, FLT_MAX, cardW - 32.0f, m.Description.c_str()).y > clip.w - descTop + 0.5f &&
                 ImGui::IsMouseHoveringRect(ImVec2(a.x, descTop), ImVec2(b.x, clip.w)) && ImGui::IsWindowHovered())
             {
@@ -1223,7 +1223,7 @@ namespace Conqueror::Editor
                 ImGui::TextWrapped("%s", m.Description.c_str());
                 ImGui::EndTooltip();
             }
-            // Alt satır: kurulu olduğu projeler ve "Add to Project"
+            // Bottom line: the projects it is installed in and "Add to Project"
             const auto inProjects = installedIn(m.Id);
             const float footerY = b.y - footerH + 8.0f;
             std::string where = inProjects.empty() ? std::string("Not in any of your projects")
@@ -1282,7 +1282,7 @@ namespace Conqueror::Editor
                     ImGui::TextDisabled("No projects yet: create or add one on the Projects page.");
                 ImGui::EndPopup();
             }
-            // Kart alanı (yerleşim: ızgaranın sıradaki kartı bunun yanına / altına gelir)
+            // Card area (layout: the grid's next card goes next to / under it)
             ImGui::SetCursorScreenPos(a);
             ImGui::Dummy(ImVec2(cardW, cardH));
             if (i % columns == columns - 1)
@@ -1328,7 +1328,7 @@ namespace Conqueror::Editor
         ImGui::SeparatorText("Appearance");
         if (ImGui::SliderFloat("UI Scale", &m_UIScale, 0.75f, 1.75f, "%.2fx"))
             SaveConfig();
-        // Platform modülleri (Unity Hub "Installs > Modules"): hangi platforma bu bilgisayardan derlenebilir, eksikse ne kurulur
+        // Platform modules (Unity Hub "Installs > Modules"): which platforms this computer can build for, and what to install if missing
         ImGui::SeparatorText("Platform Modules");
         ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
         ImGui::TextWrapped("Build support for each platform (no consoles). Build Settings > Build All Ready Platforms builds every "
@@ -1404,7 +1404,7 @@ namespace Conqueror::Editor
                 if (!CreateFromTemplate(a[2], a[3], a[4], false)) { err = m_Status; return false; }
                 return true;
             }
-            // Yeni Proje sayfasının otomatik adı (test): konum, beklenen ad, kutudaki adla oluşturma
+            // Automatic name of the New Project page (test): location, expected name, creating with the name in the box
             if (a[1] == "location" && a.size() > 2)
             {
                 m_NewLocation = a[2];
@@ -1430,7 +1430,7 @@ namespace Conqueror::Editor
                 return true;
             }
             if (a[1] == "search") { m_Search = a.size() > 2 ? a[2] : ""; return true; }
-            // 387: hub addon_expect <proje adı> <addon kimliği> <0|1>: addon o projenin Packages klasöründe kurulu mu
+            // 387: hub addon_expect <project name> <add-on id> <0|1>: whether the add-on is installed in that project's Packages folder
             if (a[1] == "addon_expect" && a.size() > 4)
             {
                 for (const auto& p : m_Projects)
@@ -1444,7 +1444,7 @@ namespace Conqueror::Editor
                 err = "no project " + a[2];
                 return false;
             }
-            // 304: hub expect_hover <kart sırası | -1> / expect_tip <0|1>: son karede imlecin altında çizilen proje kartı ve yol ipucu
+            // 304: hub expect_hover <card index | -1> / expect_tip <0|1>: the project card drawn under the cursor in the last frame and the path tooltip
             if (a[1] == "expect_hover" && a.size() > 2)
             {
                 const int want = std::atoi(a[2].c_str());

@@ -33,18 +33,18 @@ namespace Conqueror::Launcher
 
         const char* kPlayerController2D = R"CQS(using nativebridge;
 
-// 2D platform oyuncusu: A / D ya da oklar ile yürü (ivmeli, kayma yok), Space / W ile zıpla.
-// Zıplama: tuşu erken bırakırsan alçak zıplar, düşüşte yerçekimi artar (havada süzülmez), en fazla düşme hızı sınırlı.
-// Yer denetimi ayakların iki köşesinden kısa ışınla; "coyote time" kenardan düşerken, "jump buffer" yere değmeden
-// az önce basılan zıplamayı sayar. Paralar (Coin) toplanır, Goal bayrağına değince bölüm biter.
+// 2D platformer player: walk with A / D or the arrows (with acceleration, no sliding), jump with Space / W.
+// Jump: release the key early for a low jump, gravity grows while falling (no floating), the fall speed is capped.
+// Ground check with short rays from both corners of the feet; "coyote time" counts a jump just after leaving an edge, "jump buffer"
+// counts a jump pressed just before landing. Coins are collected, touching the Goal flag ends the level.
 script PlayerController2D : ConquerorScript
 {
     public float moveSpeed = 6.5;
     public float acceleration = 60.0;        // yerde (m/s²)
     public float airAcceleration = 35.0;
-    public float jumpHeight = 2.6;           // m (yaklaşık iki buçuk karo)
-    public float fallMultiplier = 1.7;       // düşerken ek yerçekimi
-    public float lowJumpMultiplier = 2.5;    // tuş bırakılınca kısa zıplama
+    public float jumpHeight = 2.6;           // m (about two and a half tiles)
+    public float fallMultiplier = 1.7;       // extra gravity while falling
+    public float lowJumpMultiplier = 2.5;    // short jump when the key is released
     public float maxFallSpeed = 18.0;
     public float coyoteTime = 0.1;
     public float jumpBuffer = 0.12;
@@ -113,10 +113,10 @@ script PlayerController2D : ConquerorScript
         var jumpDown = !finished && (IsKeyDown("Space") || IsKeyDown("W") || IsKeyDown("Up"));
         var jumpHeld = IsKeyPressed("Space") || IsKeyPressed("W") || IsKeyPressed("Up");
         sinceJumpPressed = jumpDown ? 0.0 : sinceJumpPressed + dt;
-        // Zıplama tuşu basılı tutulursa yere değdiği an yeniden zıplar
+        // Holding the jump key jumps again the moment it lands
         if (holdToJump && !finished && jumpHeld && grounded && !wasGrounded) { sinceJumpPressed = 0.0; }
 
-        // Yatay: hedef hıza ivmeyle (inişte ve dönüşte kayma yok, tuş bırakılınca hemen durur)
+        // Horizontal: accelerate toward the target speed (no sliding when landing or turning, stops at once when the key is released)
         var target = dir * moveSpeed;
         var a = (grounded ? acceleration : airAcceleration) * dt;
         vx = vx + MathClamp(target - vx, -a, a);
@@ -137,7 +137,7 @@ script PlayerController2D : ConquerorScript
         SetLinearVelocity2D(vx, vy);
         if (dir != 0.0) { SetComponentField("SpriteRenderer", "FlipX", dir < 0.0); }
 
-        // Düşerse başa dön
+        // Back to the start if it falls
         if (p.y < -12.0 && startPos != null)
         {
             SetPosition(startPos.x, startPos.y, startPos.z);
@@ -165,8 +165,8 @@ script PlayerController2D : ConquerorScript
 
         const char* kFirstPersonController = R"CQS(using nativebridge;
 
-// Birinci şahıs denetleyici: WASD yürü, Shift koş, Space zıpla.
-// Fareyle bakış: sağ tuş basılıyken (lockCursor açıksa her zaman). Kamera "Camera" adlı çocuktur.
+// First-person controller: WASD walk, Shift run, Space jump.
+// Mouse look: while the right button is held (always if lockCursor is on). The camera is the child named "Camera".
 script FirstPersonController : ConquerorScript
 {
     public float walkSpeed = 4.5;
@@ -227,7 +227,7 @@ script FirstPersonController : ConquerorScript
         if (grounded)
         {
             vy = -2.0;
-            // Zıplama tuşu basılı tutulursa yere değdiği an yeniden zıplar
+            // Holding the jump key jumps again the moment it lands
             if (IsKeyDown("Space") || (holdToJump && IsKeyPressed("Space") && !wasGrounded))
             {
                 vy = MathSqrt(2.0 * gravity * jumpHeight);
@@ -243,7 +243,7 @@ script FirstPersonController : ConquerorScript
 }
 )CQS";
 
-        // ------------------------------------------------------------------ Sahne yardımcıları
+        // ------------------------------------------------------------------ Scene helpers
 
         using namespace Kit;
 
@@ -270,7 +270,7 @@ script FirstPersonController : ConquerorScript
             else view3D({ 0.0f, 0.5f, 0.0f }, 11.0f, 25.0f, 30.0f);
         }
 
-        // ------------------------------------------------------------------ Şablon sahneleri
+        // ------------------------------------------------------------------ Template scenes
 
         void BuildEmpty(Scene& scene)
         {
@@ -278,8 +278,8 @@ script FirstPersonController : ConquerorScript
             MakeSun(scene);
         }
 
-        // Unity 3D (Core) şablonu gibi: yalnızca Main Camera (0, 1, 10; -Z'ye bakar) ve Directional Light (50°, -30°),
-        // varsayılan gökyüzü. Sahne boş; içerik kullanıcıya kalır.
+        // Like Unity's 3D (Core) template: only a Main Camera (0, 1, 10; looking down -Z) and a Directional Light (50°, -30°),
+        // the default sky. The scene is empty; the content is up to the user.
         void BuildBasic3D(Scene& scene)
         {
             MakeCamera(scene, { 0.0f, 1.0f, 10.0f }, { 0.0f, 1.0f, 0.0f });
@@ -288,7 +288,7 @@ script FirstPersonController : ConquerorScript
                     glm::vec3(1.0f, 0.957f, 0.839f));
         }
 
-        // Unity 2D (Core) şablonu gibi: yalnızca ortografik Main Camera (boyut 5 = 10 birim yükseklik), Unity'nin koyu mavi arka planı
+        // Like Unity's 2D (Core) template: only an orthographic Main Camera (size 5 = 10 units high), Unity's dark blue background
         void BuildBasic2D(Scene& scene)
         {
             MakeCamera(scene, { 0.0f, 0.0f, 10.0f }, { 0.0f, 0.0f, 0.0f }, true, 10.0f);
@@ -297,14 +297,14 @@ script FirstPersonController : ConquerorScript
 
         void BuildPlatformer(Scene& scene)
         {
-            // Küçük ama tam bir bölüm (~100 karo): düzlükler, çukurlar, basamaklar, yüzen platformlar, kuleler,
-            // 16 para ve sonda bitiş bayrağı. Karo = 1 m; zemin üstü y = -1.
+            // A small but complete level (~100 tiles): flats, pits, steps, floating platforms, towers,
+            // 16 coins and a finish flag at the end. Tile = 1 m; ground top y = -1.
             Entity grid = scene.CreateEntity("Level Grid");
             grid.AddComponent<GridComponent>();
             Entity tiles = scene.CreateEntity("Level Tiles");
             scene.SetEntityParent(tiles, grid, false);
             auto& map = tiles.AddComponent<TilemapComponent>();
-            // Palet: 0 çim, 1 toprak, 2 taş, 3 tuğla (hepsi katı)
+            // Palette: 0 grass, 1 dirt, 2 stone, 3 brick (all solid)
             auto tile = [](const char* name, const glm::vec4& color) {
                 TileDefinition t;
                 t.Name = name;
@@ -319,29 +319,29 @@ script FirstPersonController : ConquerorScript
                 GridSystem::BoxFill(map, { x0, top }, { x1, top }, 0);
             };
             auto block = [&](int x0, int y0, int x1, int y1, int tile) { GridSystem::BoxFill(map, { x0, y0 }, { x1, y1 }, tile); };
-            ground(-16, 14, -2);                   // başlangıç düzlüğü
+            ground(-16, 14, -2);                   // starting flat
             block(-16, -1, -16, 10, 2);            // sol duvar
-            block(5, -1, 6, 0, 3);                 // küçük engel
-            ground(18, 30, -2);                    // ilk çukurun ötesi
+            block(5, -1, 6, 0, 3);                 // small obstacle
+            ground(18, 30, -2);                    // past the first pit
             ground(31, 32, -1);                    // basamaklar
             ground(33, 34, 0);
             ground(35, 37, 1);
-            block(40, 2, 42, 2, 2);                // ikinci çukur üstü yüzen platformlar
+            block(40, 2, 42, 2, 2);                // floating platforms over the second pit
             block(45, 3, 47, 3, 2);
             block(50, 2, 52, 2, 2);
             ground(55, 72, -2);
-            block(58, 1, 61, 1, 3);                // üstte tuğla sıra (paralar)
+            block(58, 1, 61, 1, 3);                // brick row above (coins)
             block(64, -1, 65, 2, 2);               // kule
             block(68, 3, 71, 3, 2);
-            ground(76, 100, -2);                   // son düzlük
-            block(80, -1, 80, -1, 2);              // bitiş merdiveni
+            ground(76, 100, -2);                   // last flat
+            block(80, -1, 80, -1, 2);              // finish stairs
             block(81, -1, 81, 0, 2);
             block(82, -1, 82, 1, 2);
             block(83, -1, 83, 2, 2);
-            block(100, -1, 100, 10, 2);            // sağ duvar
+            block(100, -1, 100, 10, 2);            // right wall
             tiles.AddComponent<TilemapCollider2DComponent>();
 
-            // Oyuncu: ~1 x 1 m (256 px doku); yerçekimi 3x (kısa, keskin zıplama)
+            // Player: ~1 x 1 m (256 px texture); gravity 3x (short, snappy jump)
             Entity player = MakeSprite(scene, "Player", "Resources/test/Square.png", { -12.0f, 0.0f, 0.0f }, { 0.4f, 0.4f, 1.0f }, { 0.95f, 0.35f, 0.3f, 1.0f });
             auto& rb = player.AddComponent<RigidBody2DComponent>();
             rb.Type = RigidBody2DComponent::BodyType::Dynamic;
@@ -365,7 +365,7 @@ script FirstPersonController : ConquerorScript
                 spin.RotationRate = { 0.0f, 180.0f, 0.0f };
             }
 
-            // Bitiş bayrağı: direk + bayrak, tetikleyici "Goal"
+            // Finish flag: pole + flag, trigger "Goal"
             MakeSprite(scene, "Flag Pole", "Resources/test/Square.png", { 90.0f, 1.0f, 0.0f }, { 0.06f, 1.6f, 1.0f }, { 0.9f, 0.9f, 0.92f, 1.0f });
             MakeSprite(scene, "Flag", "Resources/test/Square.png", { 90.6f, 2.6f, 0.0f }, { 0.45f, 0.3f, 1.0f }, { 0.25f, 0.8f, 0.35f, 1.0f });
             Entity goal = scene.CreateEntity("Goal");
@@ -375,7 +375,7 @@ script FirstPersonController : ConquerorScript
             gb.IsTrigger = true;
             goal.AddComponent<RigidBody2DComponent>().Type = RigidBody2DComponent::BodyType::Static;
 
-            // Kamera: oyuncuyu yandan izler; ekranın üstünde para sayacı (kameranın çocuğu)
+            // Camera: follows the player from the side; coin counter at the top of the screen (a child of the camera)
             Entity cam = MakeCamera(scene, { -12.0f, 1.5f, 10.0f }, { -12.0f, 1.5f, 0.0f }, true, 12.0f);
             Setup2DRendering(scene, { 0.44f, 0.68f, 0.92f });
             auto& follow = cam.AddComponent<CameraFollowComponent>();
@@ -397,11 +397,11 @@ script FirstPersonController : ConquerorScript
             MakeSun(scene);
             Entity ground = MakeMesh(scene, "Ground", MeshType::Cube, { 0.0f, -0.25f, 0.0f }, { 40.0f, 0.5f, 40.0f }, { 0.4f, 0.44f, 0.47f, 1.0f });
             MakeStatic(ground);
-            // Engeller, rampa ve itilebilir kutular
+            // Obstacles, a ramp and pushable boxes
             Entity wall = MakeMesh(scene, "Wall", MeshType::Cube, { 0.0f, 1.5f, -10.25f }, { 18.0f, 3.0f, 0.5f }, { 0.75f, 0.72f, 0.68f, 1.0f });
             MakeStatic(wall);
             Entity ramp = MakeMesh(scene, "Ramp", MeshType::Cube, { 6.0f, 0.6f, -4.0f }, { 3.0f, 0.3f, 6.0f }, { 0.9f, 0.6f, 0.25f, 1.0f });
-            ramp.GetComponent<TransformComponent>().Rotation = { glm::radians(15.0f), 0.0f, 0.0f };   // -Z ucu (platforma bakan) yukarıda
+            ramp.GetComponent<TransformComponent>().Rotation = { glm::radians(15.0f), 0.0f, 0.0f };   // the -Z end (facing the platform) is up
             MakeStatic(ramp);
             Entity platform = MakeMesh(scene, "Platform", MeshType::Cube, { 6.0f, 1.4f, -8.5f }, { 3.0f, 0.3f, 3.0f }, { 0.9f, 0.6f, 0.25f, 1.0f });
             MakeStatic(platform);
@@ -413,7 +413,7 @@ script FirstPersonController : ConquerorScript
                 crate.AddComponent<RigidbodyComponent>().Type = RigidbodyComponent::BodyType::Dynamic;
                 crate.AddComponent<BoxColliderComponent>();
             }
-            // Oyuncu: Character Controller + kamera çocuğu
+            // Player: Character Controller + camera child
             Entity player = scene.CreateEntity("Player");
             player.GetComponent<TransformComponent>().Position = { 0.0f, 1.1f, 4.0f };
             auto& cc = player.AddComponent<CharacterControllerComponent>();
@@ -435,7 +435,7 @@ script FirstPersonController : ConquerorScript
                 if (e)
                 {
                     e.GetComponent<TransformComponent>().Position = pos;
-                    // Taşınabilir (proje göreli) prefab yolu
+                    // Portable (project-relative) prefab path
                     if (e.HasComponent<PrefabInstanceComponent>())
                         e.GetComponent<PrefabInstanceComponent>().Prefab = rel;
                 }
@@ -570,7 +570,7 @@ script FirstPersonController : ConquerorScript
         };
         if (isFree(name))
             return name;
-        // Ad zaten numaralıysa ("My Game (3)") numaralar tabandan başlar
+        // If the name is already numbered ("My Game (3)") the numbers start from the base name
         std::string base = name;
         if (!base.empty() && base.back() == ')')
             if (const size_t open = base.rfind(" ("); open != std::string::npos && open + 3 < base.size())
@@ -592,9 +592,9 @@ script FirstPersonController : ConquerorScript
         return name;
     }
 
-    // Klasör şablonları (Unreal'deki gibi hazır içerik): Resources/Templates/Projects/<id>/ projeye kopyalanır,
-    // Template.yaml'daki "Shared" paketleri Resources/Templates/Shared/<paket> -> Assets/<paket>. Sahneler
-    // Tools/Templates/build_templates.py ile önceden üretilir.
+    // Folder templates (ready-made content as in Unreal): Resources/Templates/Projects/<id>/ is copied into the project,
+    // and the "Shared" packages of Template.yaml go from Resources/Templates/Shared/<package> to Assets/<package>. The scenes are
+    // generated beforehand with Tools/Templates/build_templates.py.
     static fs::path FolderTemplateDir(const std::string& id)
     {
         return fs::path("Resources") / "Templates" / "Projects" / id;
@@ -626,7 +626,7 @@ script FirstPersonController : ConquerorScript
             }
         for (const char* sub : { "Packages", "Library" })
             fs::create_directories(dir / sub, ec);
-        // Şablonun kullandığı eklentiler (Template.yaml "Addons"): sahne bunların prefab / betiklerine başvurur
+        // Add-ons the template uses (Template.yaml "Addons"): the scene refers to their prefabs / scripts
         if (auto addons = meta["Addons"])
             for (const auto& a : addons)
                 if (!InstallAddon(a.as<std::string>(), dir, error))
@@ -640,7 +640,7 @@ script FirstPersonController : ConquerorScript
         if (auto scenes = meta["Scenes"])
             for (const auto& sc : scenes)
                 cfg.Build.Scenes.push_back({ sc.as<std::string>(), true });
-        // XR Plug-in Management (VR şablonu: OpenXR açılışta, AR şablonu: Android'de ARCore, iOS'ta ARKit)
+        // XR Plug-in Management (VR template: OpenXR at startup; AR template: ARCore on Android, ARKit on iOS)
         if (auto xr = meta["XR"]; xr && xr.IsMap())
         {
             cfg.XR.InitializeOnStartup = xr["InitializeOnStartup"].as<bool>(false);
@@ -690,7 +690,7 @@ script FirstPersonController : ConquerorScript
             return false;
         }
 
-        // Addon'lar (şablon sahnesi prefab'larını kullanabilir: sahneden önce)
+        // Add-ons (the template scene may use their prefabs: installed before the scene)
         if (o.InstallAddons || o.TemplateId == "boardgame")
             for (const auto& addon : tmpl->Addons)
                 if (!InstallAddon(addon, dir, error))
@@ -720,24 +720,24 @@ script FirstPersonController : ConquerorScript
         }
         else BuildBasic3D(*scene);
         scene->UpdateWorldTransforms();
-        // Renk / doku verilmiş nesnelerin malzemeleri Assets/Materials/*.cqmat dosyaları olur (Mesh Renderer yalnız malzemeye başvurur)
+        // Materials of objects given a colour / texture become Assets/Materials/*.cqmat files (the Mesh Renderer only refers to the material)
         MeshRendererMaterial::BakeInstances(*scene, dir / "Assets/Materials", nullptr, dir);
 
-        // Sahne görünümünün ilk bakış açısı (sahneyle kaydedilir): 2D şablonlar 2D modda açılır
+        // The scene view's first viewpoint (saved with the scene): 2D templates open in 2D mode
         EditorCamera view(45.0f, 16.0f / 9.0f, 0.1f, 1000.0f);
         SetupEditorView(o.TemplateId, view);
         SceneSerializer serializer(scene);
         serializer.SetEditorCamera(&view);
         serializer.Serialize(dir / "Assets/Scenes/Main.cqscene");
 
-        // Proje dosyası (seçilen fizik motoru dahil)
+        // Project file (including the chosen physics engine)
         auto project = std::make_shared<Project>();
         auto& cfg = project->GetConfig();
         cfg.Name = o.Name;
         cfg.Organization = "";
         cfg.StartScene = "Assets/Scenes/Main.cqscene";
         cfg.AssetDirectory = "Assets";
-        cfg.TargetPlatform.clear();   // boş = projeyi açan editörün platformu (Windows/Linux/macOS arasında taşınabilir)
+        cfg.TargetPlatform.clear();   // empty = the platform of the editor that opens the project (portable between Windows / Linux / macOS)
         PhysicsSettings saved = PhysicsSettings::Get();
         PhysicsSettings::Get() = PhysicsSettings{};
         PhysicsSettings::Get().Backend = o.PhysicsBackend == 1 ? PhysicsBackend3D::MuJoCo : PhysicsBackend3D::Jolt;

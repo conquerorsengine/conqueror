@@ -1,6 +1,6 @@
 #pragma once
 
-// Şablon sahnelerinin ortak yardımcıları (HubTemplates.cpp, HubTemplatesPro.cpp)
+// Shared helpers of the template scenes (HubTemplates.cpp, HubTemplatesPro.cpp)
 
 #include "Scene/MeshRendererMaterial.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
@@ -20,7 +20,7 @@ namespace Conqueror::Launcher::Kit
 {
     namespace fs = std::filesystem;
 
-    // size: metre cinsinden dünya boyutu. Motorun ilkel ağları 2 birimdir (küp -1..1, küre r=1), bu yüzden ölçek = boyut / 2.
+    // size: world size in metres. The engine's primitive meshes are 2 units (cube -1..1, sphere r=1), so scale = size / 2.
     inline Entity MakeMesh(Scene& scene, const char* name, MeshType type, const glm::vec3& pos, const glm::vec3& size, const glm::vec4& color)
     {
         Entity e = scene.CreateEntity(name);
@@ -33,7 +33,7 @@ namespace Conqueror::Launcher::Kit
         return e;
     }
 
-    // Ada göre varlık (Scene::FindEntityByTag oyun etiketine bakar)
+    // Entity by name (Scene::FindEntityByTag looks at the game tag)
     inline Entity FindByName(Scene& scene, const std::string& name)
     {
         auto view = scene.m_Registry.view<TagComponent>();
@@ -50,7 +50,7 @@ namespace Conqueror::Launcher::Kit
         e.AddComponent<BoxColliderComponent>();
     }
 
-    // Statik kutu (görünür) — çarpıştırıcılı blok
+    // Static box (visible): a block with a collider
     inline Entity MakeBlock(Scene& scene, const char* name, const glm::vec3& pos, const glm::vec3& size, const glm::vec4& color, float yawDeg = 0.0f,
                             float pitchDeg = 0.0f)
     {
@@ -102,7 +102,7 @@ namespace Conqueror::Launcher::Kit
         return e;
     }
 
-    // Model (glb/fbx/obj): proje göreli yol, Y ekseni etrafında dönüş, tekdüze ölçek
+    // Model (glb/fbx/obj): project-relative path, rotation about the Y axis, uniform scale
     inline Entity MakeModel(Scene& scene, const char* name, const std::string& projectRelativePath, const glm::vec3& pos, float yawDeg = 0.0f, float scale = 1.0f)
     {
         Entity e = scene.CreateEntity(name);
@@ -110,7 +110,7 @@ namespace Conqueror::Launcher::Kit
         tc.Position = pos;
         tc.Rotation = { 0.0f, glm::radians(yawDeg), 0.0f };
         tc.Scale = glm::vec3(scale);
-        // Model dosyası Mesh Renderer'ın Mesh alanında (eski Model bileşeni Mesh Renderer'a katıldı)
+        // The model file goes in the Mesh Renderer's Mesh field (the old Model component was merged into the Mesh Renderer)
         auto& mr = e.AddComponent<MeshRendererComponent>();
         mr.ModelPath = projectRelativePath;
         mr.MaterialInstance = nullptr;
@@ -118,7 +118,7 @@ namespace Conqueror::Launcher::Kit
         return e;
     }
 
-    // Unity 2D şablonları gibi: düz arka plan rengi, parlama yok (sprite renkleri olduğu gibi görünür)
+    // Like Unity's 2D templates: flat background colour, no bloom (sprite colours show as they are)
     inline void Setup2DRendering(Scene& scene, const glm::vec3& background)
     {
         auto& rs = scene.GetRenderSettings();
@@ -128,7 +128,7 @@ namespace Conqueror::Launcher::Kit
         rs.Post.AmbientOcclusion = false;
     }
 
-    // Unreal şablonlarının "yüksek kalite" görünümü: fiziksel gökyüzü, yumuşak gölgeler, SSAO, ACES, TAA
+    // The "high quality" look of Unreal's templates: physical sky, soft shadows, SSAO, ACES, TAA
     inline void SetupHighQuality(Scene& scene, bool reflections = false, bool globalIllumination = false)
     {
         auto& rs = scene.GetRenderSettings();
@@ -156,7 +156,7 @@ namespace Conqueror::Launcher::Kit
         return true;
     }
 
-    // Motor kaynağını (Resources/...) projeye kopyala
+    // Copy an engine resource (Resources/...) into the project
     inline bool CopyResource(const fs::path& projectDir, const std::string& resource, const std::string& projectRelative)
     {
         std::error_code ec;
