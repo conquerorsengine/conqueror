@@ -1069,6 +1069,68 @@ void main()
         history = clamp(rawHistory, sMin, sMax);
         feedback = min(feedback, 0.25);
     }
+    // Gökyüzünden çekilen kenar (336). Gökyüzü pikselinin geçmişi gökyüzünün hızıyla aynı yerden alınır: yana yürürken yavaşlayan /
+    // dönen küpün kenarı (ya da karede 0.8 piksel giden hedef tahtası) piksele göre çekilince oradaki gökyüzü pikselleri geçmişlerinde
+    // kenarın koyu rengini taşıyordu. Komşuluk kutusu da gökyüzüdür ama bulut kubbesinin satırdan satıra değişen parlaklığı kutuyu
+    // genişletiyor, koyu geçmiş kutunun alt sınırında kalıp siluetin 1-3 piksel yanında noktalı koyu bir çizgi, tahtanın arkasında
+    // kare biçimli bir iz bırakıyordu (SSAA'da yok).
+    // Geçmişin yüzey payı 356'nın biriken kapsamasıdır (renkle aynı ağırlıkla birikir). Yüzeyin hareketi önceki karenin derinliğinden
+    // bulunur (geçmişin yerine en yakın yüzey noktası bu kareye izdüşürülür); bu pikselde ŞİMDİ olması gereken yüzey payı, yüzeyin o
+    // hareketle geldiği yerin biriken kapsamasıdır. Geçmişin payı bundan belirgin fazlaysa fazlası ayrılan yüzeydendir. Kapsama birikmiş
+    // olduğundan titreşime dayanıklıdır: kendi boyunca kayan yatay kenarın (uzak duvarın üstü, orta küpün üst kenarı) gelen payı
+    // gideninkine eşittir; titreşimin bu karede ıskaladığı ince direk / tel yerinde (ya da hareketiyle gelen yerde) payını korur
+    bool skyLeft = false;       // 3x3 tamamen gökyüzü ve gelen yüzey yok: geçmiş atılır (bu karenin gökyüzü)
+    bool skyEdgeLeft = false;   // fazla pay var ama biraz yüzey payı da gelecek (kenarın ucu): geçmiş daha hızlı yenilenir
+    bool allSkyNow = true;
+    for (int k = 0; k < 9; ++k)
+        allSkyNow = allSkyNow && sampleDepth[k] >= 0.99999;
+    // Yalnız geçmişi gökyüzünün hızıyla alınan piksel (3x3'ün tamamı gökyüzü). 3x3'te yüzey varsa geçmiş o yüzeyin hızıyla alınır,
+    // yüzeyin payı zaten onunla birlikte gelir (ilerleyen kenarın pikseli); başka bir yüzeyin (arkadaki duvarın) hızıyla bakılınca
+    // sahte fazla pay çıkıyor, kenar pikseli 40 seviye açılıyordu
+    // Ekran kenarındaki 2 piksellik şerit dışarıda: 3x3 ve önceki karenin 3x3'ü kenarda kırpılmış (tekrarlanan) örneklerdir, yana
+    // yürürken soldan giren duvarın üstündeki gökyüzü pikselleri 30 seviye kararıyordu
+    const bool inside = all(greaterThanEqual(v_UV, 2.0 * u_Texel)) && all(lessThanEqual(v_UV, 1.0 - 2.0 * u_Texel));
+    if (allSkyNow && inside && u_HasPrevDepth == 1 && u_HasCoverageHistory == 1 && u_CameraStill == 0 && !movingNow
+        && !movedBefore && !skyRevealed && !disoccluded && !edgeDisoccluded && !revealedPD)
+    {
+        const float coverageHist = texture(u_CoverageHistory, prevUV).r;
+        if (coverageHist > 0.05)
+        {
+            ivec2 psz = textureSize(u_PrevDepth, 0);
+            vec2 hpx = prevUV * vec2(psz);
+            ivec2 pc = clamp(ivec2(floor(hpx)), ivec2(0), psz - 1);
+            float nearestPrev = 1e9;
+            vec2 motion = vec2(0.0);
+            bool surface = false;
+            for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i)
+            {
+                ivec2 t = clamp(pc + ivec2(i, j), ivec2(0), psz - 1);
+                float d = texelFetch(u_PrevDepth, t, 0).r;
+                if (d >= 0.99999)
+                    continue;
+                float dPrev = length(vec2(t) + 0.5 - hpx);
+                if (dPrev >= nearestPrev)
+                    continue;
+                vec2 tuv = (vec2(t) + 0.5) / vec2(psz);
+                vec4 q = u_PrevInvViewProj * vec4(tuv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+                q /= q.w;
+                vec4 qn = u_ViewProjNow * q;
+                if (qn.w <= 0.0)
+                    continue;
+                nearestPrev = dPrev;
+                motion = qn.xy / qn.w * 0.5 + 0.5 - tuv;   // yüzey noktasının ekrandaki hareketi (uv)
+                surface = true;
+            }
+            if (surface)
+            {
+                const float arriving = texture(u_CoverageHistory, clamp(v_UV - motion, vec2(0.0), vec2(1.0))).r;
+                const float excess = coverageHist - arriving;
+                skyLeft = excess >= 0.05 && arriving < 0.03;
+                skyEdgeLeft = !skyLeft && excess >= 0.1;
+            }
+        }
+    }
     // Yaklaşırken (sağ tık + Shift+W, tekerlekle yakınlaştırma) geçmiş bu kareden düşük çözünürlüklüdür: önceki kareler nesneyi
     // daha küçük (daha az pikselde) görmüştü, büyütülerek yeniden örneklenen geçmiş o ayrıntıyı içermez. 0.85-0.96 ağırlıkla
     // karıştırılınca küpler bulanıklaşıyor, yüzlerde benekli / bloklu desen çıkıyor, aralar kalınlaşıp açılıyor (beyazlaşıyor),
@@ -1087,10 +1149,16 @@ void main()
     // (5 karede kenar piksellerinin %1.5'i 8 seviyeden çok); ikinci örnekten sonra normal geri besleme
     if (ageBefore < 16.0)
         feedback = min(feedback, u_Variant == 1 ? (ageBefore >= 2.0 ? 1.0 : ageBefore / (ageBefore + 1.0)) : ageBefore / (ageBefore + 1.0));
-    if (replacedNow || vacated)
+    if (replacedNow || vacated || skyLeft)
         feedback = 0.0;
+    // Yüzey payı gelecekse (kenarın ucu titreşimle bu karede ıskalandı) geçmiş atılmaz, daha hızlı yenilenir
+    if (skyEdgeLeft)
+        feedback = min(feedback, 0.5);
     // Yaş yalnız gerçek açılmada (ve yeni beliren sprite'ta, nesnenin ayrıldığı yerde) sıfırlanır (gökyüzü pikselinde yukarıdaki ±2
     // piksel koşulu kenarda açılmanın içinde)
+    // skyLeft yaşı sıfırlamaz: bu karenin gökyüzü (3x3'ün tamamı gökyüzü) temiz geçmiş olur, sonraki karelerde normal ağırlıkla
+    // birikir. Yaş sıfırlanınca kısmi yatay kenarın (orta küpün üst kenarı) titreşimli kareleri 1/2, 1/3 payla görünüp hemen üstündeki
+    // gökyüzü satırında koyu noktalar bırakıyordu
     bool historyOccluder = disoccluded || edgeDisoccluded || revealedPD || replacedNow || vacated;
     // Hareket eden nesne durdu (309): geçen kare burada hareket eden nesne vardı, bu karede yok. Hareket boyunca nesnenin pikselleri
     // sıkı kırpıldığından kenarları merdivenliydi; durunca sakin / oturmuş yol bu hali %98-98,5 ağırlıkla tutuyor, sürüklenip bırakılan
@@ -1101,10 +1169,27 @@ void main()
     // Titreme tutması TSAA / TSSAA'da da: pikselden ince ayrıntı (küplerin arası, uzak basamak) titreşimin yalnız bazı karelerinde
     // çizilir; kısa birikim ve standart kırpma onu ıskalanan karelerde silip yürürken yanıp söndürüyor, dururken bile aralığı
     // açıyordu. Yalnız geçmişi karede bir kutunun içinde karede bir dışında kalan (yanıp sönen) piksel kırpılmadan tutulur
-    if ((u_Variant == 1 || u_Variant == 2) && hold && !replacedNow && !vacated)
+    if ((u_Variant == 1 || u_Variant == 2) && hold && !replacedNow && !vacated && !skyLeft)
     {
         history = rawHistory;
         feedback = max(feedback, u_Variant == 2 ? 0.96 : 0.9);
+    }
+    // Geçmişi atılan gökyüzü pikseli bu karenin titreşimsiz değerini alır: 3x3'ün tamamı gökyüzü (düzgün), örnekler titreşimle
+    // kaydırılmış konumlardadır; piksel merkezindeki değer dört örnekten çift doğrusal bulunur. Tek titreşimli kare bulut kubbesinin
+    // ufka yakın sık şeritlerinde (satırdan satıra 20-30 seviye) birkaç seviye sapıyor, birikmiş komşuların arasında nokta gibi kalıyordu
+    if (skyLeft)
+    {
+        vec2 sp = v_UV / u_Texel + jitterPx - 0.5;
+        ivec2 sb = ivec2(floor(sp));
+        vec2 sf = sp - vec2(sb);
+        ivec2 smax = textureSize(u_Current, 0) - 1;
+        vec3 s00 = Compress(max(texelFetch(u_Current, clamp(sb, ivec2(0), smax), 0).rgb, vec3(0.0)));
+        vec3 s10 = Compress(max(texelFetch(u_Current, clamp(sb + ivec2(1, 0), ivec2(0), smax), 0).rgb, vec3(0.0)));
+        vec3 s01 = Compress(max(texelFetch(u_Current, clamp(sb + ivec2(0, 1), ivec2(0), smax), 0).rgb, vec3(0.0)));
+        vec3 s11 = Compress(max(texelFetch(u_Current, clamp(sb + ivec2(1, 1), ivec2(0), smax), 0).rgb, vec3(0.0)));
+        vec3 sky = mix(mix(s00, s10, sf.x), mix(s01, s11, sf.x), sf.y);
+        if (!any(isnan(sky)))
+            current = sky;
     }
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: kapsama rengiyle aynı ağırlıkla (geçmişi aynı yerden)
@@ -1190,6 +1275,8 @@ void main()
         else if ((movingNow || movedBefore) && !centerExact)
             tint = movingWhy == 1 ? vec3(1.0, 0.0, 0.0) : movingWhy == 2 ? vec3(0.5, 0.0, 0.0) : movingWhy == 3 ? vec3(1.0, 0.4, 0.6) : movingWhy == 4 ? vec3(0.6, 0.0, 1.0) : vec3(0.45, 0.25, 0.1);
         else if (vacated) tint = vec3(1.0, 0.4, 0.6);   // pembe: nesnenin ayrıldığı yerin çevresi (geçmiş atıldı)
+        else if (skyLeft) tint = vec3(0.3, 1.0, 0.3);   // açık yeşil: yüzeyin çekildiği gökyüzü (336, geçmiş atıldı)
+        else if (skyEdgeLeft) tint = vec3(0.6, 1.0, 0.3);   // sarımsı yeşil: kalan kenarın yanında yüzeyin çekildiği gökyüzü (kırpıldı)
         else if (shadowChanged) tint = vec3(1.0, 0.5, 0.0);
         else if (shadowShift) tint = vec3(1.0, 0.8, 0.0);   // altın: gölge mesafesinde soluyor, geçmiş tutulmaz
         else if (settled) tint = vec3(0.0, 1.0, 0.0);
