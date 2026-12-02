@@ -17,7 +17,7 @@ namespace Conqueror::Launcher
     {
     public:
         LauncherLayer();
-        // Yıkıcı .cpp'de: ProjectHub orada tam tür (unique_ptr eksik türü silemez, libc++ bunu hata sayar)
+        // Destructor in the .cpp: ProjectHub is a complete type there (unique_ptr cannot delete an incomplete type, libc++ treats it as an error)
         ~LauncherLayer() override;
 
         void OnAttach() override;

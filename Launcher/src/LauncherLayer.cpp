@@ -26,7 +26,7 @@ namespace Conqueror::Launcher
             m_ProjectHub = std::make_unique<Editor::ProjectHub>();
             CQ_CORE_INFO("LauncherLayer: ProjectHub created successfully");
             
-            // ProjectHub callback - proje seçilince
+            // ProjectHub callback: a project was chosen
             m_ProjectHub->SetProjectOpenCallback([this](const Editor::ProjectInfo& project) {
                 OnProjectSelected(project.Path);
             });

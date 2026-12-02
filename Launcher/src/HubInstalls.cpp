@@ -1,6 +1,6 @@
-// Hub > Installs (47, Unity Hub "Installs" sayfası): bu bilgisayardaki editör sürümleri, GitHub Releases'tan yeni sürüm kurma
-// (Official / Pre-release / ConquerorX kanalları), modül ekleme (platformlar, diller, belgeler; gereksinimleri algılanır), Locate,
-// kaldırma ve ConquerorX'in her açılışta en son commit yapısına kendiliğinden güncellenmesi.
+// Hub > Installs (47, the Unity Hub "Installs" page): editor versions on this computer, installing new versions from GitHub Releases
+// (Official / Pre-release / ConquerorX channels), adding modules (platforms, languages, documentation; their requirements are detected), Locate,
+// uninstalling, and ConquerorX updating itself to the latest commit build every time the Hub starts.
 #include "ProjectHub.h"
 
 #include "Core/Automation/Automation.h"
@@ -111,7 +111,7 @@ namespace Conqueror::Editor
             return ICON_FA_DESKTOP;
         }
 
-        // Rozet: yuvarlatılmış küçük etiket; genişliğini döndürür
+        // Badge: a small rounded label; returns its width
         float Badge(ImDrawList* dl, ImVec2 at, const char* text, ImU32 color)
         {
             const ImVec2 ts = ImGui::CalcTextSize(text);
@@ -136,7 +136,7 @@ namespace Conqueror::Editor
                 if (!disk.empty() || i.Modules.empty())
                     i.Modules = disk;
             }
-        // Hub'ın kendi klasöründeki editör (her zaman listede, en üstte)
+        // The editor in the Hub's own folder (always listed, at the top)
         const fs::path self = fs::current_path();
         if (!Installs::EditorExecutable(self).empty() &&
             std::none_of(m_Installs.begin(), m_Installs.end(), [&](const Installs::Install& i) { return fs::equivalent(i.Path, self, ec); }))
@@ -146,7 +146,7 @@ namespace Conqueror::Editor
             Channel kind = Channel::Local;
             std::error_code e2;
             if (fs::exists(self / "conqueror-install.json", e2))
-                Installs::ReadInstallVersion(self, &commit, &kind);   // CI yapısı: kanal + commit
+                Installs::ReadInstallVersion(self, &commit, &kind);   // CI build: channel + commit
             b.Version = CQ_ENGINE_VERSION;
             b.Kind = kind;
             b.Commit = commit;
@@ -228,7 +228,7 @@ namespace Conqueror::Editor
         {
             if (install.Kind == Channel::ConquerorX)
             {
-                // ConquerorX modülleri tam olarak aynı commit'in yapısından olmalı
+                // ConquerorX modules must come from exactly the same commit's build
                 if (r.Kind == Channel::ConquerorX && r.HasManifest && (install.Commit.empty() || r.Commit == install.Commit))
                     return &r;
             }
@@ -261,7 +261,7 @@ namespace Conqueror::Editor
         std::error_code ec;
         if (!m_OpenWithEditor.empty() && fs::is_regular_file(m_OpenWithEditor, ec))
             return m_OpenWithEditor;
-        // Projeyi son kaydeden sürüm kuruluysa o editör (Unity Hub gibi); yoksa Hub'ın kendi editörü
+        // The version that last saved the project if it is installed (like Unity Hub); otherwise the Hub's own editor
         if (!project.EditorVersion.empty())
         {
             for (int pass = 0; pass < 2; ++pass)
@@ -334,7 +334,7 @@ namespace Conqueror::Editor
                 continue;
             if (std::any_of(m_Jobs.begin(), m_Jobs.end(), [&](const HubJob& j) { return j.Job->Request.Target == i.Path; }))
                 continue;
-            // Kurulu modüllerden yeni yapıda olanlar da güncellenir
+            // Installed modules that exist in the new build are updated too
             std::vector<std::string> modules;
             for (const auto& m : i.Modules)
                 if (std::any_of(latest->Modules.begin(), latest->Modules.end(), [&](const Installs::ModuleInfo& x) { return x.Id == m && !x.Url.empty(); }))
@@ -413,12 +413,12 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ arayüz
+    // ------------------------------------------------------------------ interface
     void ProjectHub::DrawInstallsPage()
     {
         FetchReleases(false);
         const float s = m_UIScale;
-        // Başlık + sağda Locate / Install Editor (Unity Hub)
+        // Title + Locate / Install Editor on the right (Unity Hub)
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.7f);
         ImGui::TextUnformatted("Installs");
         ImGui::PopFont();
@@ -457,7 +457,7 @@ namespace Conqueror::Editor
             m_InstallsSearch = search;
         ImGui::Spacing();
 
-        // Sürmekte olan yeni kurulumlar
+        // New installs in progress
         for (auto& j : m_Jobs)
         {
             if (j.Job->Request.AddToExisting || j.Job->Request.Replace)
@@ -530,7 +530,7 @@ namespace Conqueror::Editor
         if (!inst.Commit.empty())
             dl->AddText(ImVec2(bx, a.y + 12.0f * s), IM_COL32(150, 154, 162, 255), inst.Commit.substr(0, 8).c_str());
 
-        // Yol ve proje sayısı
+        // Path and project count
         std::error_code ec;
         const bool exists = !Installs::EditorExecutable(inst.Path).empty();
         dl->AddText(ImVec2(x0, a.y + 34.0f * s), exists ? IM_COL32(130, 134, 142, 255) : IM_COL32(255, 120, 110, 255),
@@ -541,7 +541,7 @@ namespace Conqueror::Editor
             info += "   |   installed " + inst.InstalledAt;
         dl->AddText(ImVec2(x0, a.y + 54.0f * s), IM_COL32(150, 154, 162, 255), info.c_str());
 
-        // Sağda modül rozetleri (Unity'deki platform simgeleri)
+        // Module badges on the right (the platform icons in Unity)
         float rx = a.x + w - 60.0f * s;
         int drawn = 0;
         for (auto it = inst.Modules.rbegin(); it != inst.Modules.rend(); ++it)
@@ -572,7 +572,7 @@ namespace Conqueror::Editor
             ImGui::EndTooltip();
         }
 
-        // Yükleme sürüyorsa (modül ekleme / ConquerorX güncellemesi) ilerleme
+        // Progress while an install is running (adding modules / ConquerorX update)
         if (running)
         {
             ImGui::SetCursorScreenPos(ImVec2(x0, a.y + 74.0f * s));
@@ -582,7 +582,7 @@ namespace Conqueror::Editor
                 running->Job->Cancel = true;
         }
 
-        // Manage (⋯) menüsü
+        // Manage (⋯) menu
         ImGui::SetCursorScreenPos(ImVec2(a.x + w - 40.0f * s, a.y + (h - ImGui::GetFrameHeight()) * 0.5f));
         if (ImGui::Button(ICON_FA_GEAR "##manage", ImVec2(30.0f * s, 0)))
             ImGui::OpenPopup("##managemenu");
@@ -670,7 +670,7 @@ namespace Conqueror::Editor
                         picked.erase(m.Id);
                 }
                 ImGui::EndDisabled();
-                // Sağ: boyut ya da durum
+                // Right: size or status
                 std::string right = m.BuiltIn ? "Included" : installed ? "Installed" : !available ? "Not available on this OS"
                                   : !downloadable ? "Not in this release" : SizeText(m.Size) + (m.InstalledSize ? " (" + SizeText(m.InstalledSize) + " on disk)" : "");
                 ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(right.c_str()).x - 4.0f);
@@ -679,7 +679,7 @@ namespace Conqueror::Editor
                 ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
                 ImGui::TextWrapped("%s", m.Description.c_str());
                 ImGui::PopStyleColor();
-                // Gereksinimler: bulundu / modülle gelir / eksik (nasıl kurulur, lisans)
+                // Requirements: found / comes with the module / missing (how to install, license)
                 for (const auto& rid : m.Requires)
                 {
                     const Installs::Requirement& r = CachedRequirement(rid, dir);
@@ -906,13 +906,13 @@ namespace Conqueror::Editor
         ImGui::EndPopup();
     }
 
-    // ------------------------------------------------------------------ otomasyon (testler)
+    // ------------------------------------------------------------------ automation (tests)
     void ProjectHub::RegisterInstallsAutomation()
     {
-        // installs refresh | releases_loaded | expect_releases <n> [official|prerelease|conquerorx] | install <sürüm|conquerorx> [m1,m2]
-        //   | jobs_done | expect_installed <sürüm|conquerorx> [m1 m2 ...] | expect_not_installed <sürüm|conquerorx> | add_modules <sürüm> m1,m2
-        //   | uninstall <sürüm|conquerorx> | locate <klasör> | api <url> | check_updates | expect_commit <sürüm|conquerorx> <commit>
-        //   | modal open|pick <sürüm>|close | add_project <klasör> | expect_project_editor <proje adı> <yolun bir parçası> | expect_status <metin>
+        // installs refresh | releases_loaded | expect_releases <n> [official|prerelease|conquerorx] | install <version|conquerorx> [m1,m2]
+        //   | jobs_done | expect_installed <version|conquerorx> [m1 m2 ...] | expect_not_installed <version|conquerorx> | add_modules <version> m1,m2
+        //   | uninstall <version|conquerorx> | locate <folder> | api <url> | check_updates | expect_commit <version|conquerorx> <commit>
+        //   | modal open|pick <version>|close | add_project <folder> | expect_project_editor <project name> <part of the path> | expect_status <text>
         Automation::RegisterCommand("installs", [this](const Automation::CommandArgs& a, std::string& err) {
             if (a.size() < 2) { err = "installs <subcommand>"; return false; }
             const std::string& c = a[1];
@@ -1050,7 +1050,7 @@ namespace Conqueror::Editor
             }
             if (c == "add_project" && a.size() > 2)
             {
-                // Testler: Unity'deki "Add" gibi (dosya penceresi olmadan)
+                // Tests: like "Add" in Unity (without the file dialog)
                 fs::path dir(a[2]);
                 std::error_code ec;
                 if (!fs::is_directory(dir, ec)) { err = "no folder " + a[2]; return false; }

@@ -180,7 +180,7 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
         std::string q = search;
         std::transform(q.begin(), q.end(), q.begin(), [](unsigned char c) { return (char)std::tolower(c); });
 
-        // Kategoriye göre grupla (sıralı)
+        // Group by category (sorted)
         std::map<std::string, std::vector<std::pair<std::string, const Scripting::NativeDoc*>>> byCategory;
         for (const auto& [name, doc] : Scripting::GetNativeDocs())
         {
