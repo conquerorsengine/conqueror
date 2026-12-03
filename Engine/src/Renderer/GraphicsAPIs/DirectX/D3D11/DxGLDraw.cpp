@@ -1294,6 +1294,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
     }
 
     void MemoryBarrierGL(GLbitfield) {}   // D3D11 UAV bağımlılıklarını kendisi sıralar
+    void TextureBarrierGL() {}   // 381: D3D11 hedef / kaynak bağımlılıklarını kendisi sıralar
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t, int64_t)

@@ -1281,6 +1281,13 @@ namespace Conqueror::VkGL
         TransferCmd();
     }
 
+    void TextureBarrierGL()
+    {
+        // 381: render geçişi biter ve tam bariyer konur: geçişin hedeflerine (renk / derinlik) yazılanlar, aynı hedefi örnekleyen sonraki
+        // çizimde görünür. Sonraki çizim geçişi içeriği koruyarak (LOAD) yeniden açar; derinlik yazımı kapalı okuma geri besleme döngüsü değildir
+        TransferCmd();
+    }
+
     VertexArray* CurrentVAO()
     {
         auto& c = Ctx();

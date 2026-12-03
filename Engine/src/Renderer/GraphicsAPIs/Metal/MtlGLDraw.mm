@@ -1380,6 +1380,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
     }
 
     void MemoryBarrierGL(GLbitfield) {}   // kaynak izleme sıralar; aynı hesaplama kodlayıcısındaki dispatch'ler seri
+    void TextureBarrierGL() {}   // 381: kaynak izleme kodlayıcılar arası yazım -> okuma sırasını kendisi kurar
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t, int64_t)

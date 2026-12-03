@@ -1425,6 +1425,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
     }
 
     void MemoryBarrierGL(GLbitfield) { GlobalUAVBarrier(); }
+    void TextureBarrierGL() {}   // 381: dokunun durum geçişi (hedef -> gölgelendirici okuması) bağlanırken konur, bariyer odur
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t countBuffer, int64_t countOffset)
