@@ -66,6 +66,7 @@ uniform sampler2D u_ExactHist;        // 352: hareket ederken geçmişin Lanczos
 uniform int u_HasExactHist = 0;       // piksel, 2: 3x3'ün en yakın derinliğinin kamera hareketi, 0: yok)      // 314 / 330: kamera duruyor, u_ExactFar siluet yakınındaki pikselin örneği (a: ağırlığı, 0: yok)
 uniform sampler2D u_ExactWide;    // u_ExactRange'in 5x5 çıktı pikselindeki en yakını / en uzağı (ExactDepthRange.cqsh, mod 1 / 2)
 uniform sampler2D u_ExactShare;   // örneklerin en yakın yüzeye düşen payı (ExactDepthRange.cqsh)
+uniform sampler2D u_ExactPrevShare;   // 336: önceki karenin u_ExactShare'i
 uniform mat4 u_InvViewProjNow;   // bu karenin titreşimsiz ters görüş-izdüşümü
 uniform vec2 u_ProjZ;            // bu karenin izdüşümünün (2,2), (3,2) öğeleri: uzaklık = (3,2) / (z_ndc + (2,2))
 
@@ -212,6 +213,9 @@ void main()
     float wmax = 0.0;
     vec3 sumS = vec3(0.0);      // 366: geniş Gauss (çıktı pikselinde sigma 0.9): çıktı sütununun iç örneklere göre konumundan bağımsız
     float wsumS = 0.0;
+    vec3 sumSky = vec3(0.0);    // 336: aynı geniş Gauss, yalnız gökyüzü örnekleri
+    float wsumSky = 0.0;
+    bool inBoxSurface = false;  // pikselin kendi alanına düşen bir iç örnek yüzeye çarptı (tam derinliğin ıskaladığı ince direk)
     vec3 sumN = vec3(0.0);      // dar süzgeç (kamera dururken: biriken ayrıntı keskin)
     float wsumN = 0.0;
     float wmaxN = 0.0;
@@ -274,6 +278,13 @@ void main()
         float ws = exp(-0.62 * dot(d, d));
         sumS += c * ws;
         wsumS += ws;
+        if (texelFetch(u_Depth, t, 0).r >= 1.0)
+        {
+            sumSky += c * ws;
+            wsumSky += ws;
+        }
+        else if (max(abs(d.x), abs(d.y)) < 0.5)
+            inBoxSurface = true;
         float wn = exp(-3.2 * dot(d, d));
         sumN += c * wn;
         wsumN += wn;
@@ -521,12 +532,85 @@ void main()
             {
                 exactTrack = true;
                 ivec2 psz = textureSize(u_ExactPrevRange, 0);
-                ivec2 p0 = ivec2(floor(puv * vec2(psz) - 0.5));
+                vec2 pp = puv * vec2(psz) - 0.5;
+                ivec2 p0 = ivec2(floor(pp));
+                vec2 pf = pp - vec2(p0);
+                float surfaceShare = 0.0;   // gökyüzü pikseli: geçmişin çift doğrusal ayak izinde önceki karedeki yüzey payı
                 for (int k = 0; k < 4; ++k)
                 {
-                    vec2 rr = texelFetch(u_ExactPrevRange, clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1), 0).rg;
+                    ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
+                    vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
                     exactValid = exactValid || (exactSky ? rr.y > 1e29
                                                          : (pc.w >= rr.x * 0.97 - 0.02 && pc.w <= (rr.y > 1e29 ? 1e30 : rr.y * 1.03 + 0.02)));
+                    if (exactSky && rr.x < 1e29)
+                        surfaceShare += ((k & 1) == 1 ? pf.x : 1.0 - pf.x) * ((k >> 1) == 1 ? pf.y : 1.0 - pf.y) * texelFetch(u_ExactPrevShare, q, 0).r;
+                }
+                // 336: tam derinliğe göre bu karede tamamen gökyüzü olan pikselin geçmişinin yerinde önceki karede belirgin bir yüzey payı varsa
+                // (geri çekilen / yavaşlayan küp kenarının pikseli) geçmiş o yüzeyin rengini taşır: açılma sayılır. Eskiden önceki pikselde biraz
+                // gökyüzü olması geçmişi geçerli saydırıyordu: açılan sütunlardan sonraki ilk sütun kirli geçmişi tutup yana yürürken silüetin
+                // 1-3 piksel yanında noktalı koyu çizgi, 1.5 ölçekte her üçüncü sütunda dikey tarak bırakıyordu. Duvar üstünün hemen üstündeki
+                // gökyüzü satırı (baş sallanmasında ayak izine kısmi üst satır girer) küçük pay taşır, etkilenmez
+                // Yüzeyin kendi hareketiyle buraya gelen payı: önceki karede ayak izindeki en büyük paylı yüzey noktası bu kareye izdüşürülür,
+                // pikselin o hareketle önceki karedeki kaynağındaki pay "gelen" paydır. Tam derinliğin sabit örnekleri ince bir direği bu karede
+                // ıskalayabilir (direk iki örneğin arasına düşer): direk kendi hareketiyle yine buraya geliyorsa geçmişi geçerlidir. Yalnız yüzey
+                // gerçekten çekildiyse (gelen pay yok) açılma sayılır
+                // Pikselin içindeki bir iç örnek yüzeye çarptıysa (ince direk tam derinliğin örneklerinin arasında) piksel gökyüzü sayılmaz
+                if (exactSky && !inBoxSurface && surfaceShare >= 0.15)
+                {
+                    float bestW = 0.0, bestD = 0.0;
+                    ivec2 bestQ = p0;
+                    for (int k = 0; k < 4; ++k)
+                    {
+                        ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
+                        vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
+                        float w = ((k & 1) == 1 ? pf.x : 1.0 - pf.x) * ((k >> 1) == 1 ? pf.y : 1.0 - pf.y) * texelFetch(u_ExactPrevShare, q, 0).r;
+                        if (rr.x < 1e29 && w > bestW)
+                        {
+                            bestW = w;
+                            bestD = rr.x;
+                            bestQ = q;
+                        }
+                    }
+                    float arriving = 0.0;
+                    bool movedConfirmed = false;   // yüzey bu karede izdüşürüldüğü yerde tam derinlikte görünüyor
+                    if (bestW > 0.0)
+                    {
+                        vec2 quv = (vec2(bestQ) + 0.5) / vec2(psz);
+                        vec4 sw = u_PrevInvViewProj * vec4(quv * 2.0 - 1.0, u_ProjZ.y / bestD - u_ProjZ.x, 1.0);
+                        sw /= sw.w;
+                        vec4 sn = u_ViewProjNow * sw;
+                        if (sn.w > 0.0)
+                        {
+                            vec2 nuv = sn.xy / sn.w * 0.5 + 0.5;
+                            vec2 auv = v_UV - (nuv - quv);
+                            ivec2 esz = textureSize(u_ExactRange, 0);
+                            ivec2 np = ivec2(floor(nuv * vec2(esz)));
+                            for (int k = 0; k < 9; ++k)
+                            {
+                                vec2 er = texelFetch(u_ExactRange, clamp(np + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), esz - 1), 0).rg;
+                                movedConfirmed = movedConfirmed || (er.x < 1e29 && sn.w >= er.x * 0.97 - 0.02 && sn.w <= er.y * 1.03 + 0.02);
+                            }
+                            vec2 ap = auv * vec2(psz) - 0.5;
+                            ivec2 a0 = ivec2(floor(ap));
+                            vec2 af = ap - vec2(a0);
+                            for (int k = 0; k < 4; ++k)
+                            {
+                                ivec2 q = clamp(a0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
+                                vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
+                                if (rr.x < 1e29 && abs(rr.x - bestD) < 0.05 * bestD + 0.05)
+                                    arriving += ((k & 1) == 1 ? af.x : 1.0 - af.x) * ((k >> 1) == 1 ? af.y : 1.0 - af.y) * texelFetch(u_ExactPrevShare, q, 0).r;
+                            }
+                        }
+                    }
+                    // Yüzey çekildiyse açılma: gelen payı geçmişteki paydan az ve yüzey bu karede izdüşürüldüğü yerde gerçekten görünüyor (geri
+                    // çekilen kenarın yüzeyi küpün içinde görünür). Direk gibi ince bir yüzeyi tam derinliğin sabit örnekleri bu karede ıskalarsa
+                    // izdüşürüldüğü yerde de görünmez: o zaman geçmiş tutulur (eskiden atılıp yalnız gökyüzü örnekleriyle yeniden başlıyor,
+                    // direk birkaç karede bir soluyordu)
+                    // Hiçbir yüzey gelmiyorsa geçmiş atılır; kısmen çekilen kenarda (gelen pay geçmiştekinden az) yüzeyin yeni yerinde
+                    // göründüğü doğrulanmalı (ince direk ıskalanmışsa pay azalmış görünür). Ekranın 2 piksellik kenarı hariç (kaynak ekran dışı)
+                    const bool insideBorder = all(greaterThanEqual(v_UV, 2.0 * u_OutTexel)) && all(lessThanEqual(v_UV, 1.0 - 2.0 * u_OutTexel));
+                    if (insideBorder && (arriving < 0.03 || (movedConfirmed && arriving + 0.05 < surfaceShare)))
+                        exactValid = false;
                 }
                 prevUV = puv;
             }
@@ -810,6 +894,10 @@ void main()
     // iç örneğe yakın düşen çıktı sütununda keskin, aradakinde yumuşak; genç piksellerin ilk örnekleri sütun sütun farklı keskinlikte
     // biriktiği için yana koşarken piramidin açtığı gökyüzünde dikey tarak deseni kalıyordu (kullanıcının 32 ve 34'ü)
     vec3 currentWide = sumS / max(wsumS, 1e-4);
+    // 336: tam derinliğe göre tamamen gökyüzü olan çıktı pikselinin genç / açılan karelerindeki geniş süzgeç yalnız gökyüzü örneklerinden:
+    // sigma 0.9 çıktı pikseli alttaki duvarın / yandaki küpün iç örneklerini de topluyor, açılan gökyüzü pikseli koyu oturuyordu
+    if (exactSky && exactSingle && !inBoxSurface && wsumSky > 0.0)
+        currentWide = sumSky / wsumSky;
     // 341: hızlı hareket boyunca geçmiş her karede yeniden örneklenip bulanıklaşır; durunca 4 örnek değerinde sayılıyor, dar süzgeçli
     // yeni örnekler ona eşit ağırlıkla eklendiğinden duvar üstü yarım saniye bulanık kalıyordu (12 kare sonra geçmişin payı %25). Durulan
     // ilk karede bu karenin dar süzgeçli örneği en az yarı ağırlıkla girer (aşağıda): bulanık geçmişin payı ikiye iner, birikim sürer
@@ -888,9 +976,11 @@ void main()
     {
         // Geçmiş örtücünündür: atılır, bu karenin (geniş süzgeçli, yumuşak) değeriyle başlanır; sonraki karelerde genç piksel olarak
         // eşit ağırlıkla oturur. Eskiden örtücünün rengi kendi yüzeyinin aralığına kırpılıp %40 tutuluyordu: kırpılan renk (mavi küp ->
-        // gökyüzü aralığı) yanlış tonda kalıp açılan alanda çizgi çizgi görünüyordu
-        history = currentWide;
-        current = currentWide;
+        // gökyüzü aralığı) yanlış tonda kalıp açılan alanda çizgi çizgi görünüyordu. 336: tam derinliğe göre tamamen gökyüzü olan pikselde
+        // yalnız gökyüzü örneklerinden (geniş süzgeç yandaki iç pikseldeki küpün rengini de topluyordu)
+        vec3 revealedCurrent = (exactSky && exactSingle && !inBoxSurface && wsumSky > 0.0) ? sumSky / wsumSky : currentWide;
+        history = revealedCurrent;
+        current = revealedCurrent;
         alpha = 1.0;
         acc = 1.0;
         flicker = 0.0;
