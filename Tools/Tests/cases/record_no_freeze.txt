@@ -1,0 +1,30 @@
+# template: fps
+# 385 / 393: oynarken Record'a basınca editör ~0.25 sn donuyor, kayıt ondan sonra başlıyordu; kaydı bitirmek için basınca da ~0.2 sn
+# donuyordu; Record'un açılır menüsü ilk açılışta geç açılıyordu. Nedenleri: ffmpeg yoklaması (ffmpeg -version ve -encoders, iki süreç)
+# ilk kullanımda ana iş parçacığında bekleniyordu; kayıt bitince kalan karelerin yazılması, ffmpeg'in kapanması ve sesin eklenmesi ana
+# döngüde bekleniyordu. Yoklama editör açılırken arka planda başlar, dosyanın bitirilmesi arka planda sürer. Hiçbir kare 80 ms'yi geçmemeli;
+# kaydedilen video oynatılabilir olmalı (görüntü ve ses akışı)
+timeout 300
+wait 60
+focus Game
+play
+wait 90
+key Escape
+wait 20
+frame_time mark
+click_item "##recopts"
+wait 20
+frame_time expect_max 80
+key Escape
+wait 10
+frame_time mark
+click_item "##ribbon"
+wait 40
+frame_time expect_max 80
+frame_time mark
+click_item "##ribbon"
+wait 40
+frame_time expect_max 80
+expect_recording
+stop
+wait 10

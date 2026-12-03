@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include "Core/Recording/Recorder.h"
 
 namespace Conqueror::Editor
 {
@@ -21,6 +22,8 @@ namespace Conqueror::Editor
         GetWindow().SetIcon(FileSystem::ResolveResourcePath("Resources/Logo/AppIcon/conqueror_256.png"));
         // Bu kurulumun modüllerindeki araçlar (paketlenmiş JDK, .NET, Zig, Rust ...) PATH'e (47)
         Installs::ApplyModuleToolPaths(std::filesystem::current_path());
+        // 385 / 393: ffmpeg yoklaması arka planda (Record'a ilk basış / açılır menü beklemesin)
+        Recorder::StartFFmpegProbe();
         PushLayer(new EditorLayer());
     }
 

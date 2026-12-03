@@ -1073,6 +1073,9 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnDetach()
     {
+        // Kayıt sürüyorsa durdurulur ve dosyası arka planda bitirilirken beklenir (385: bitirme artık ana döngüyü durdurmuyor)
+        Recorder::Stop();
+        Recorder::WaitForPendingSave();
         LoadingScreen::Finish();
         UpscalerSelfTest::Cancel();
         UpscalerSelfTest::SetImageReader(nullptr);
@@ -2661,7 +2664,7 @@ namespace Conqueror::Editor
                                       "Sound does not follow (use it for cinematics and timelines).");
                 ImGui::EndDisabled();
                 UI::SetLabelRatio(0.40f);
-                if (!Recorder::IsFFmpegAvailable() && rs.Format != RecordingFormat::PNGSequence)
+                if (Recorder::FFmpegProbeState() == 0 && rs.Format != RecordingFormat::PNGSequence)
                     UI::InfoBox("ffmpeg was not found (Tools/ffmpeg next to the editor, the downloaded copy or PATH): recordings fall back to PNG "
                                 "sequences. Run Tools/FFmpeg/fetch-ffmpeg to download it.", UI::InfoType::Warning);
                 if (recording)
@@ -11270,6 +11273,7 @@ namespace Conqueror::Editor
         });
         // expect_recording <genişlik> <yükseklik> [audio]: son kaydın görüntü boyutu ve ses izi (ffprobe ile, 249)
         Automation::RegisterCommand("expect_recording", [](const Args& a, std::string& err) {
+            Recorder::WaitForPendingSave();   // Record düğmesiyle durdurulan kaydın dosyası arka planda bitirilir
             const std::string file = Recorder::GetLastOutput();
             if (file.empty() || !std::filesystem::exists(file)) { err = "no recording"; return false; }
             std::filesystem::path probe = std::filesystem::path(Recorder::FFmpegPath()).parent_path() /
@@ -11295,6 +11299,7 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("record_stop", [](const Args&, std::string&) {
             const float audio = Recorder::GetAudioSeconds();
             Recorder::Stop();
+            Recorder::WaitForPendingSave();   // test dosyayı hemen okur
             Automation::Report("RECORDED " + Recorder::GetLastOutput() + " (audio " + std::to_string(audio).substr(0, 5) + " s)"
                                + (Recorder::GetLastError().empty() ? std::string() : " error: " + Recorder::GetLastError()));
             return true;
