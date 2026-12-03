@@ -55,7 +55,11 @@ namespace Conqueror
             std::deque<Frame> Queue;
             bool StopWorker = false;
             std::vector<uint8_t> Scratch;
-            int FFmpegAvailable = -1;
+            std::atomic<int> FFmpegAvailable{ -1 };   // yoklamanın sonucu (yazılar ondan önce tamamlanır)
+            std::once_flag ProbeOnce;
+            std::thread ProbeThread;
+            std::mutex ProbeMutex;
+            std::condition_variable ProbeCv;
             std::string H264Encoder;              // "libx264" / "libopenh264" / boş (MPEG-4 Part 2'ye düşer)
             bool Fixed = false;                   // bu kayıt sabit adımlı (çevrimdışı)
             std::string FFmpegExe;                // bulunan ffmpeg (tırnaksız)
@@ -66,6 +70,15 @@ namespace Conqueror
             std::FILE* AudioFile = nullptr;
             std::string AudioPath;
             std::vector<float> AudioBuffer;
+            // 385: kaydın bitirilmesi (ffmpeg kapanışı, ses birleştirme) arka planda; LastOutput / LastError o iş parçacığından da yazılır
+            std::thread Finalizer;
+            std::atomic<bool> Saving{ false };
+            std::mutex TextMutex;
+            ~RecorderState()
+            {
+                if (Finalizer.joinable())
+                    Finalizer.join();
+            }
         };
 
         RecorderState& S()
@@ -180,8 +193,16 @@ namespace Conqueror
     float Recorder::GetElapsedSeconds() { return S().Elapsed; }
     uint32_t Recorder::GetFrameCount() { return S().Frames; }
     const std::string& Recorder::GetCurrentOutput() { return S().Output; }
-    const std::string& Recorder::GetLastOutput() { return S().LastOutput; }
-    const std::string& Recorder::GetLastError() { return S().LastError; }
+    std::string Recorder::GetLastOutput() { std::lock_guard<std::mutex> lock(S().TextMutex); return S().LastOutput; }
+    std::string Recorder::GetLastError() { std::lock_guard<std::mutex> lock(S().TextMutex); return S().LastError; }
+    bool Recorder::IsSaving() { return S().Saving.load(); }
+
+    void Recorder::WaitForPendingSave()
+    {
+        auto& s = S();
+        if (s.Finalizer.joinable())
+            s.Finalizer.join();
+    }
     float Recorder::GetAudioSeconds() { return S().AudioRate ? (float)((double)S().AudioFrames / S().AudioRate) : 0.0f; }
 
     std::string Recorder::FFmpegPath()
@@ -207,14 +228,14 @@ namespace Conqueror
         return "ffmpeg";   // PATH
     }
 
-    bool Recorder::IsFFmpegAvailable()
+    namespace
     {
-        auto& s = S();
-        if (s.FFmpegAvailable < 0)
+        // ffmpeg yoklaması (arka plan iş parçacığında): bulunan yol, kullanılabilirlik ve en iyi H.264 kodlayıcısı
+        void RunFFmpegProbe(RecorderState& s)
         {
             ProcessRunner probe;
             bool ok = false;
-            s.FFmpegExe = FFmpegPath();
+            s.FFmpegExe = Recorder::FFmpegPath();
             if (probe.Start(Quote(s.FFmpegExe) + " -hide_banner -version", std::filesystem::current_path()))
             {
                 std::string out;
@@ -226,7 +247,6 @@ namespace Conqueror
                 out += probe.ReadAvailable();
                 ok = probe.GetExitCode() == 0 && out.find("ffmpeg") != std::string::npos;
             }
-            s.FFmpegAvailable = ok ? 1 : 0;
             // En iyi H.264 kodlayıcısı (Fedora ffmpeg-free'de libx264 yok, OpenH264 var)
             if (ok)
             {
@@ -246,8 +266,44 @@ namespace Conqueror
                         s.H264Encoder = "libopenh264";
                 }
             }
+            {
+                std::lock_guard<std::mutex> lock(s.ProbeMutex);
+                s.FFmpegAvailable.store(ok ? 1 : 0, std::memory_order_release);
+            }
+            s.ProbeCv.notify_all();
         }
-        return s.FFmpegAvailable == 1;
+    }
+
+    void Recorder::StartFFmpegProbe()
+    {
+        auto& s = S();
+        std::call_once(s.ProbeOnce, [&s] {
+            if constexpr (Threads::Available)
+            {
+                s.ProbeThread = std::thread([&s] { RunFFmpegProbe(s); });
+                s.ProbeThread.detach();
+            }
+            else
+                RunFFmpegProbe(s);
+        });
+    }
+
+    int Recorder::FFmpegProbeState()
+    {
+        StartFFmpegProbe();
+        return S().FFmpegAvailable.load(std::memory_order_acquire);
+    }
+
+    bool Recorder::IsFFmpegAvailable()
+    {
+        auto& s = S();
+        StartFFmpegProbe();
+        if (s.FFmpegAvailable.load(std::memory_order_acquire) < 0)
+        {
+            std::unique_lock<std::mutex> lock(s.ProbeMutex);
+            s.ProbeCv.wait(lock, [&s] { return s.FFmpegAvailable.load(std::memory_order_acquire) >= 0; });
+        }
+        return s.FFmpegAvailable.load(std::memory_order_acquire) == 1;
     }
 
     bool Recorder::Start(uint32_t width, uint32_t height)
@@ -260,6 +316,7 @@ namespace Conqueror
         auto& s = S();
         if (s.Recording || width < 2 || height < 2)
             return false;
+        WaitForPendingSave();   // önceki kaydın dosyası arka planda bitirilirken aynı durumu kullanır
         s.LastError.clear();
 
         auto& cfg = s.Settings;
@@ -404,8 +461,6 @@ namespace Conqueror
             s.StopWorker = true;
         }
         s.Cv.notify_all();
-        if (s.Worker.joinable())
-            s.Worker.join();
 
         // Sesi kapat (WAV boyutları), görüntü dosyası bitince birleştirilecek
         bool muxAudio = false;
@@ -427,71 +482,84 @@ namespace Conqueror
             }
         }
 
-        if (s.FFmpeg)
-        {
-            // stdin kapanınca ffmpeg dosyayı bitirir; kısa süre bekle
-            s.FFmpeg->CloseInput();
-            for (int i = 0; i < 1000 && s.FFmpeg->IsRunning(); ++i)
+        if (s.Finalizer.joinable())
+            s.Finalizer.join();
+        s.Saving = true;
+        // Video dosyasının bitirilmesi arka planda: kalan karelerin kodlayıcıya yazılması, ffmpeg'in kapanması ve sesin eklenmesi yüzlerce
+        // milisaniye sürebiliyor; eskiden editör bu sırada donuyordu (Record'a kaydı bitirmek için basınca ~0.2 sn)
+        s.Finalizer = std::thread([&s, muxAudio, format = s.Settings.Format] {
+            auto SetText = [&s](std::string& field, const std::string& value) { std::lock_guard<std::mutex> lock(s.TextMutex); field = value; };
+            if (s.Worker.joinable())
+                s.Worker.join();
+            if (s.FFmpeg)
             {
-                std::string out = s.FFmpeg->ReadAvailable();
-                if (!out.empty())
-                    CQ_CORE_WARN("[Recorder] ffmpeg: {0}", out);
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            }
-            if (s.FFmpeg->IsRunning())
-                s.FFmpeg->Terminate();
-            else if (s.FFmpeg->GetExitCode() != 0)
-                s.LastError = "ffmpeg exited with code " + std::to_string(s.FFmpeg->GetExitCode());
-            s.FFmpeg.reset();
-        }
-        // 364: hiç kare gelmediyse (kaydedilen görünüm çizilmedi) oynatılamayan boş video (yalnız başlık) ve ses dosyası bırakılmaz
-        if (s.Frames == 0)
-        {
-            std::error_code ec;
-            if (!s.AudioPath.empty())
-                std::filesystem::remove(s.AudioPath, ec);
-            std::filesystem::remove(s.Output, ec);   // PNG dizisinde boş klasör
-            s.LastError = "Nothing was recorded (the recorded view was not drawn), so no file was saved.";
-            s.LastOutput.clear();
-            CQ_CORE_WARN("[Recorder] {0}", s.LastError);
-            return;
-        }
-        // Ses + görüntü tek dosyada (görüntü yeniden kodlanmaz)
-        if (muxAudio && s.LastError.empty())
-        {
-            namespace fs = std::filesystem;
-            const fs::path video(s.Output);
-            const fs::path tmp = video.parent_path() / (video.stem().string() + ".mux" + video.extension().string());
-            const std::string audioCodec = s.Settings.Format == RecordingFormat::WebM ? "-c:a libopus -b:a 160k" : "-c:a aac -b:a 192k";
-            const std::string cmd = Quote(s.FFmpegExe) + " -y -hide_banner -loglevel error -i " + Quote(s.Output) + " -i " + Quote(s.AudioPath)
-                + " -map 0:v:0 -map 1:a:0 -c:v copy " + audioCodec + " -shortest " + Quote(tmp.string());
-            ProcessRunner mux;
-            bool ok = false;
-            if (mux.Start(cmd, video.parent_path()))
-            {
-                for (int i = 0; i < 6000 && mux.IsRunning(); ++i)
+                // stdin kapanınca ffmpeg dosyayı bitirir; kısa süre bekle
+                s.FFmpeg->CloseInput();
+                for (int i = 0; i < 1000 && s.FFmpeg->IsRunning(); ++i)
                 {
-                    std::string out = mux.ReadAvailable();
+                    std::string out = s.FFmpeg->ReadAvailable();
                     if (!out.empty())
-                        CQ_CORE_WARN("[Recorder] ffmpeg (audio): {0}", out);
+                        CQ_CORE_WARN("[Recorder] ffmpeg: {0}", out);
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
-                ok = !mux.IsRunning() && mux.GetExitCode() == 0;
+                if (s.FFmpeg->IsRunning())
+                    s.FFmpeg->Terminate();
+                else if (s.FFmpeg->GetExitCode() != 0)
+                    SetText(s.LastError, "ffmpeg exited with code " + std::to_string(s.FFmpeg->GetExitCode()));
+                s.FFmpeg.reset();
             }
-            std::error_code ec;
-            if (ok && fs::exists(tmp, ec) && fs::file_size(tmp, ec) > 0)
+            // 364: hiç kare gelmediyse (kaydedilen görünüm çizilmedi) oynatılamayan boş video (yalnız başlık) ve ses dosyası bırakılmaz
+            if (s.Frames == 0)
             {
-                fs::rename(tmp, video, ec);
-                fs::remove(s.AudioPath, ec);
+                std::error_code ec;
+                if (!s.AudioPath.empty())
+                    std::filesystem::remove(s.AudioPath, ec);
+                std::filesystem::remove(s.Output, ec);   // PNG dizisinde boş klasör
+                SetText(s.LastError, "Nothing was recorded (the recorded view was not drawn), so no file was saved.");
+                SetText(s.LastOutput, std::string());
+                CQ_CORE_WARN("[Recorder] {0}", s.LastError);
+                s.Saving = false;
+                return;
             }
-            else
+            // Ses + görüntü tek dosyada (görüntü yeniden kodlanmaz)
+            if (muxAudio && s.LastError.empty())
             {
-                fs::remove(tmp, ec);
-                s.LastError = "could not add the sound to the video (kept next to it: " + fs::path(s.AudioPath).filename().string() + ")";
+                namespace fs = std::filesystem;
+                const fs::path video(s.Output);
+                const fs::path tmp = video.parent_path() / (video.stem().string() + ".mux" + video.extension().string());
+                const std::string audioCodec = format == RecordingFormat::WebM ? "-c:a libopus -b:a 160k" : "-c:a aac -b:a 192k";
+                const std::string cmd = Quote(s.FFmpegExe) + " -y -hide_banner -loglevel error -i " + Quote(s.Output) + " -i " + Quote(s.AudioPath)
+                    + " -map 0:v:0 -map 1:a:0 -c:v copy " + audioCodec + " -shortest " + Quote(tmp.string());
+                ProcessRunner mux;
+                bool ok = false;
+                if (mux.Start(cmd, video.parent_path()))
+                {
+                    for (int i = 0; i < 6000 && mux.IsRunning(); ++i)
+                    {
+                        std::string out = mux.ReadAvailable();
+                        if (!out.empty())
+                            CQ_CORE_WARN("[Recorder] ffmpeg (audio): {0}", out);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                    ok = !mux.IsRunning() && mux.GetExitCode() == 0;
+                }
+                std::error_code ec;
+                if (ok && fs::exists(tmp, ec) && fs::file_size(tmp, ec) > 0)
+                {
+                    fs::rename(tmp, video, ec);
+                    fs::remove(s.AudioPath, ec);
+                }
+                else
+                {
+                    fs::remove(tmp, ec);
+                    SetText(s.LastError, "could not add the sound to the video (kept next to it: " + fs::path(s.AudioPath).filename().string() + ")");
+                }
             }
-        }
-        s.LastOutput = s.Output;
-        CQ_CORE_INFO("[Recorder] Saved {0} frames ({1:.1f}s) to {2}", s.Frames, s.Elapsed, s.Output);
+            SetText(s.LastOutput, s.Output);
+            CQ_CORE_INFO("[Recorder] Saved {0} frames ({1:.1f}s) to {2}", s.Frames, s.Elapsed, s.Output);
+    
+            s.Saving = false;
+        });
     }
 
     void Recorder::SubmitFrame(uint32_t textureID, uint32_t width, uint32_t height, float deltaSeconds)
