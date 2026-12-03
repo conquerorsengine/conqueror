@@ -3110,6 +3110,9 @@ namespace Conqueror
             BindTexture(13, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->WideTexture() : 0);
             taau->SetInt("u_ExactShare", 14);
             BindTexture(14, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->ShareTexture() : 0);
+            // 336: önceki karenin yakın yüzey payı (gökyüzü pikselinin geçmişinin yerinde yüzeyin payı)
+            taau->SetInt("u_ExactPrevShare", 8);
+            BindTexture(8, exactPrevOk ? exactPrev->ShareTexture() : 0);
             taau->SetInt("u_ExactFar", 15);
             BindTexture(15, exactFar ? m_TAAUExactFar.Texture : 0);
             BindTexture(7, exactHist ? m_TAAUExactHist.Texture : 0);
@@ -3223,9 +3226,16 @@ namespace Conqueror
                 rejectFxaa->SetInt("u_RejectOnly", 0);
                 rejectFxaa->SetInt("u_CameraStill", 0);
                 rejectFxaa->SetInt("u_MaskMode", 2);
+                // 336: tamamen gökyüzü olan çıktı pikselleri (tam derinlik) FXAA'ya girmez
+                const uint32_t rejectSky = m_TAAUExactValid[exactNow] && m_TAAUExact[exactNow] ? m_TAAUExact[exactNow]->RangeTexture() : 0;
+                rejectFxaa->SetInt("u_SkyRange", 2);
+                rejectFxaa->SetInt("u_HasSkyRange", rejectSky ? 1 : 0);
+                BindTexture(2, rejectSky);
                 BindTexture(0, taauResult);
                 BindTexture(1, m_TAAUHistory[ni].Texture);
                 PostProcess::DrawFullscreenQuad();
+                BindTexture(2, 0);
+                rejectFxaa->SetInt("u_HasSkyRange", 0);
                 rejectFxaa->SetInt("u_MaskMode", 0);
                 taauResult = m_TAAURejectAA.Texture;
                 Renderer::GetStats().PostProcessPasses++;

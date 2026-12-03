@@ -36,6 +36,8 @@ uniform int u_RejectOnly = 0;
 // oluşur, kenarı merdivenlidir (292: küp duvarın üstünden kaldırılınca duvar üstünün kenarı). Unreal TSR'nin reddedilen geçmişteki
 // uzamsal kenar yumuşatması gibi: ağırlık 1'de tam, 4'te sıfır
 uniform int u_MaskMode = 0;
+uniform sampler2D u_SkyRange;     // 336: mod 2'de TAAU'nun çıktı çözünürlüğündeki tam derinlik aralığı (x > 1e29: piksel tamamen gökyüzü)
+uniform int u_HasSkyRange = 0;
 
 // Kalite ayarları (FXAA 3.11 belgesindeki "yüksek kalite" değerleri)
 const float kSubpix = 0.75;               // alt piksel yumuşatma miktarı
@@ -197,6 +199,10 @@ void main()
         {
             float acc = floor(mod(max(texture(u_MotionMask, v_TexCoord).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // TAAU durumu (4096: hareket işareti)
             m = clamp((4.0 - acc) / 3.0, 0.0, 1.0);
+            // 336: tam derinliğe göre tamamen gökyüzü olan piksel: yumuşatılacak geometrik kenar yok. FXAA yeni açılan gökyüzü pikselini
+            // yanındaki küpün / ince direğin / duvarın koyu rengiyle karıştırıp silüetin yanında koyu noktalar bırakıyordu
+            if (u_HasSkyRange == 1 && texelFetch(u_SkyRange, ivec2(gl_FragCoord.xy), 0).r > 1e29)
+                m = 0.0;
             if (m <= 0.0)
             {
                 FragColor = vec4(original, 1.0);
