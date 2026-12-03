@@ -1,0 +1,20 @@
+# template: platformer2d
+# 376: 2D Viewport'ta karo haritasından uzaklaşınca (hücre ~7 piksel) karoların üstünde düzensiz koyu dikey / yatay çizgiler ve kesik
+# görünen gri sütun çıkıyordu (kullanıcının 65-68'i). Karo kenarları hücre başına dört ince dörtgendi (hücrenin %4'ü): 1 pikselden ince
+# dörtgen piksel merkezine kimi yerde denk gelip kimi yerde gelmiyordu. Kenar artık hücreyi kaplayan tek dörtgen ve kenar bandının payı
+# mip zincirli bir çerçeve dokusunda: uzakta SSAA gibi tekdüze, yakında keskin. Ölçü: karo bölgesinde SSAA görüntüsünden 32 seviyeden çok
+# ayrılan piksel oranı (önceki derleme %10.9, şimdi %1.7)
+timeout 300
+wait 60
+focus Viewport
+camera_mode 2d
+wait 10
+ortho_size ppu 7.3
+wait 40
+screenshot {work}/tile376_default.png
+wait 10
+cvar r.AntiAliasing 7
+wait 60
+screenshot {work}/tile376_ssaa.png
+wait 10
+image_diff {work}/tile376_default.png {work}/tile376_ssaa.png 0.3906 0.4794 0.6042 0.5225 max% 4 diff 32
