@@ -191,6 +191,13 @@ NFD_API nfdresult_t NFD_Init(void);
 /** Call this to de-initialize NFD, if NFD_Init returned NFD_OKAY. */
 NFD_API void NFD_Quit(void);
 
+/** Conqueror's Engine (375): callback run repeatedly while a dialog is open (GTK backend: between GTK
+ *  event iterations; other backends ignore it because their modal loop already dispatches the
+ *  application's window messages). The application processes its own window events there, so the
+ *  compositor's liveness pings are answered and the window is not reported as "not responding". */
+typedef int (*nfdeventpump_t)(void* user);   // returns nonzero to cancel the open dialog
+NFD_API void NFD_SetEventPump(nfdeventpump_t pump, void* user);
+
 struct wl_display;
 /** Sets or updates the Wayland display used by your application. Use NULL to remove an existing
  * display. Only defined on Linux. */

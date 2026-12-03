@@ -7,6 +7,9 @@
 #include "Core/Events/MouseEvent.h"
 #include "Renderer/Renderer.h"
 #include "Core/ImGui/ImGuiLayer.h"
+#include "Core/Base/NativeDialog.h"
+
+#include <imgui.h>
 
 #include <GLFW/glfw3.h>
 #if defined(__EMSCRIPTEN__)
@@ -36,6 +39,46 @@
 namespace Conqueror
 {
     static uint8_t s_GLFWWindowCount = 0;
+
+    // 375: sistemin dosya iletişim kutusu açıkken (NativeDialog::Pump) pencere olayları
+    namespace
+    {
+        struct NativeDialogState
+        {
+            bool Active = false;
+            bool PendingResize = false;
+            int Width = 0, Height = 0;
+            bool PendingClose = false;
+            uint64_t Pumps = 0;
+            double Start = 0.0, Last = 0.0, MaxGap = 0.0;
+        };
+        NativeDialogState s_NativeDialog;
+        NativeDialog::Stats s_NativeDialogLast;
+    }
+
+    NativeDialog::Stats NativeDialog::LastStats() { return s_NativeDialogLast; }
+
+    int NativeDialog::Pump(void*)
+    {
+        auto& d = s_NativeDialog;
+        const double now = glfwGetTime();
+        if (!d.Active)
+        {
+            d = NativeDialogState{};
+            d.Active = true;
+            d.Start = d.Last = now;
+        }
+        d.MaxGap = std::max(d.MaxGap, now - d.Last);
+        d.Last = now;
+        ++d.Pumps;
+        glfwPollEvents();
+        if (const char* t = std::getenv("CQ_NATIVE_DIALOG_TEST_CANCEL_MS"))
+            if ((now - d.Start) * 1000.0 >= std::atof(t))
+                return 1;
+        return 0;
+    }
+
+    bool NativeDialog::Active() { return s_NativeDialog.Active; }
 
     static void GLFWErrorCallback(int error, const char* description)
     {
@@ -224,6 +267,14 @@ namespace Conqueror
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
             data.Width = width;
             data.Height = height;
+            if (s_NativeDialog.Active)
+            {
+                // Kutu kapanınca uygulanır: çerçeve ortasında (menü öğesinin içinde) hedefler yeniden kurulmasın
+                s_NativeDialog.PendingResize = true;
+                s_NativeDialog.Width = width;
+                s_NativeDialog.Height = height;
+                return;
+            }
 
             WindowResizeEvent event(width, height);
             data.EventCallback(event);
@@ -232,12 +283,19 @@ namespace Conqueror
         glfwSetWindowCloseCallback(m_Window, [](GLFWwindow* window)
         {
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
+            if (s_NativeDialog.Active)
+            {
+                s_NativeDialog.PendingClose = true;
+                return;
+            }
             WindowCloseEvent event;
             data.EventCallback(event);
         });
 
         glfwSetDropCallback(m_Window, [](GLFWwindow* window, int count, const char* paths[])
         {
+            if (s_NativeDialog.Active)
+                return;   // kipli kutu açıkken editöre bırakma yok
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
             WindowFileDropEvent event(std::vector<std::string>(paths, paths + count));
             data.EventCallback(event);
@@ -245,6 +303,8 @@ namespace Conqueror
 
         glfwSetKeyCallback(m_Window, [](GLFWwindow* window, int key, [[maybe_unused]] int scancode, int action, [[maybe_unused]] int mods)
         {
+            if (s_NativeDialog.Active)
+                return;   // kipli kutu açıkken editöre girdi yok (kısayollar menü öğesinin içinde çalışmasın)
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             switch (action)
@@ -272,6 +332,8 @@ namespace Conqueror
 
         glfwSetCharCallback(m_Window, [](GLFWwindow* window, unsigned int keycode)
         {
+            if (s_NativeDialog.Active)
+                return;
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             KeyTypedEvent event(static_cast<KeyCode>(keycode));
@@ -280,6 +342,8 @@ namespace Conqueror
 
         glfwSetMouseButtonCallback(m_Window, [](GLFWwindow* window, int button, int action, [[maybe_unused]] int mods)
         {
+            if (s_NativeDialog.Active)
+                return;
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             switch (action)
@@ -301,6 +365,8 @@ namespace Conqueror
 
         glfwSetScrollCallback(m_Window, [](GLFWwindow* window, double xOffset, double yOffset)
         {
+            if (s_NativeDialog.Active)
+                return;
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             // Poll yoluyla da okunabilsin diye biriktir (ImGui event yutmasından bağımsız)
@@ -312,6 +378,8 @@ namespace Conqueror
 
         glfwSetCursorPosCallback(m_Window, [](GLFWwindow* window, double xPos, double yPos)
         {
+            if (s_NativeDialog.Active)
+                return;
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             MouseMovedEvent event((float)xPos, (float)yPos);
@@ -335,6 +403,31 @@ namespace Conqueror
 
     void WindowsWindow::OnUpdate()
     {
+        if (s_NativeDialog.Active)
+        {
+            // 375: iletişim kutusu kapandı, ana döngüye dönüldü. Kutu açıkken ImGui'nin kuyruğuna düşen girdiler atılır; ertelenen boyut /
+            // kapatma isteği şimdi uygulanır
+            NativeDialogState d = s_NativeDialog;
+            s_NativeDialog.Active = false;
+            if (ImGui::GetCurrentContext())
+                ImGui::GetIO().ClearEventsQueue();
+            CQ_CORE_INFO("Native dialog closed after {0:.2f} s: window events processed {1} times, longest gap {2:.0f} ms",
+                         d.Last - d.Start, d.Pumps, d.MaxGap * 1000.0);
+            s_NativeDialogLast.Dialogs++;
+            s_NativeDialogLast.Seconds = d.Last - d.Start;
+            s_NativeDialogLast.Pumps = d.Pumps;
+            s_NativeDialogLast.MaxGap = d.MaxGap;
+            if (d.PendingResize)
+            {
+                WindowResizeEvent event(d.Width, d.Height);
+                m_Data.EventCallback(event);
+            }
+            if (d.PendingClose)
+            {
+                WindowCloseEvent event;
+                m_Data.EventCallback(event);
+            }
+        }
         glfwPollEvents();
         if (!ImGuiLayer::ConsumeSkipPresent())
             m_Context->SwapBuffers();

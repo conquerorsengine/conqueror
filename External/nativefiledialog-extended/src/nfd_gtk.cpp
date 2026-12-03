@@ -449,6 +449,63 @@ void FileActivatedSignalHandler(GtkButton* saveButton, void* userdata) {
 // https://github.com/btzy/nativefiledialog-extended/issues/31
 // https://github.com/mlabbe/nativefiledialog/pull/92
 // https://github.com/guillaumechereau/noc/pull/11
+// Conqueror's Engine (375): gtk_dialog_run() runs a nested GTK main loop and returns only when the
+// dialog closes; the application's own window got no events meanwhile, did not answer the
+// compositor's ping and was reported as "not responding" (GNOME: "... Yanıtlamıyor"). With an event
+// pump the dialog runs in a loop that alternates GTK iterations and the pump.
+static nfdeventpump_t g_EventPump = nullptr;
+static void* g_EventPumpUser = nullptr;
+
+struct DialogRunState {
+    gint response = GTK_RESPONSE_NONE;
+    bool done = false;
+};
+
+static void OnDialogResponse(GtkDialog*, gint responseId, gpointer user) {
+    auto* state = static_cast<DialogRunState*>(user);
+    state->response = responseId;
+    state->done = true;
+}
+
+static void OnDialogUnmapOrDestroy(GtkWidget*, gpointer user) {
+    auto* state = static_cast<DialogRunState*>(user);
+    if (!state->done) {
+        state->response = GTK_RESPONSE_NONE;
+        state->done = true;
+    }
+}
+
+static gint RunDialogPumped(GtkDialog* dialog) {
+    if (!g_EventPump) return gtk_dialog_run(dialog);
+    DialogRunState state;
+    g_object_ref(dialog);
+    const gboolean wasModal = gtk_window_get_modal(GTK_WINDOW(dialog));
+    gtk_window_set_modal(GTK_WINDOW(dialog), TRUE);
+    if (!gtk_widget_get_visible(GTK_WIDGET(dialog))) gtk_widget_show(GTK_WIDGET(dialog));
+    const gulong responseHandler =
+        g_signal_connect(dialog, "response", G_CALLBACK(OnDialogResponse), &state);
+    const gulong unmapHandler =
+        g_signal_connect(dialog, "unmap", G_CALLBACK(OnDialogUnmapOrDestroy), &state);
+    const gulong destroyHandler =
+        g_signal_connect(dialog, "destroy", G_CALLBACK(OnDialogUnmapOrDestroy), &state);
+    while (!state.done) {
+        // Every pending GTK event, then the application's window events; a short sleep keeps the
+        // loop from spinning (a GTK event wakes the next iteration within at most ~8 ms)
+        while (!state.done && gtk_events_pending()) gtk_main_iteration_do(FALSE);
+        if (state.done) break;
+        if (g_EventPump(g_EventPumpUser)) gtk_dialog_response(dialog, GTK_RESPONSE_CANCEL);
+        if (!state.done) g_usleep(8000);
+    }
+    if (GTK_IS_WIDGET(dialog)) {
+        g_signal_handler_disconnect(dialog, responseHandler);
+        g_signal_handler_disconnect(dialog, unmapHandler);
+        g_signal_handler_disconnect(dialog, destroyHandler);
+        gtk_window_set_modal(GTK_WINDOW(dialog), wasModal);
+    }
+    g_object_unref(dialog);
+    return state.response;
+}
+
 gint RunDialogWithFocus(GtkDialog* dialog) {
 #if defined(NFD_X11)
     gtk_widget_show_all(GTK_WIDGET(dialog));  // show the dialog so that it gets a display
@@ -460,7 +517,7 @@ gint RunDialogWithFocus(GtkDialog* dialog) {
         gtk_window_present_with_time(GTK_WINDOW(dialog), gdk_x11_get_server_time(window));
     }
 #endif
-    return gtk_dialog_run(dialog);
+    return RunDialogPumped(dialog);
 }
 
 #if defined(NFD_WAYLAND)
@@ -726,6 +783,11 @@ void NFD_ClearError(void) {
 }
 
 /* public */
+
+void NFD_SetEventPump(nfdeventpump_t pump, void* user) {
+    g_EventPump = pump;
+    g_EventPumpUser = user;
+}
 
 nfdresult_t NFD_Init(void) {
     // Init GTK

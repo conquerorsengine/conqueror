@@ -317,6 +317,12 @@ namespace {
 bool needs_uninitialize;
 }  // namespace
 
+void NFD_SetEventPump(nfdeventpump_t pump, void* user) {
+    // 375: the modal loop of this backend dispatches the application's window messages itself
+    (void)pump;
+    (void)user;
+}
+
 nfdresult_t NFD_Init(void) {
     // Init COM library.
     HRESULT result =
