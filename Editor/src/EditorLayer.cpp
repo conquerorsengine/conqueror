@@ -1619,6 +1619,16 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnImGuiRender()
     {
+        if (m_TabWatchFrames > 0)
+        {
+            // Önceki karede gönderilen pencerelerin durumu (sekme görünürlüğü o karede güncellendi)
+            --m_TabWatchFrames;
+            ImGuiWindow* w = ImGui::FindWindowByName(m_TabWatchWindow.c_str());
+            ImGuiWindow* wm = ImGui::FindWindowByName((m_TabWatchWindow + " (Maximized)").c_str());
+            const bool front = (w && (w->DockIsActive ? w->DockTabIsVisible : w->Active)) || (wm && wm->Active);
+            if (!front)
+                ++m_TabWatchBad;
+        }
         GameInput::CaptureImGuiFrameInput();
         // 259: açılışta pencere boyutu kaç karedir aynı (düzen boyut sabitlenince kurulur)
         if (!m_StartupSettled)
@@ -11218,6 +11228,25 @@ namespace Conqueror::Editor
         });
         // 306: expect_tab_front <pencere> <0|1>: pencerenin sekmesi bölmesinde öndeki (görünen) sekme mi ("###" kimlikli pencereler
         // adın kendisiyle yazılır: otomasyon satırında "#" yorum başlatır, ör. TilePalette, Terrain)
+        // tab_watch start <window> <frames> | tab_watch expect: sonraki karelerin hiçbirinde pencere arkada kalmamalı (380: büyütülmüş
+        // oyundan çıkarken bir kare Viewport sekmesi görünüyordu)
+        Automation::RegisterCommand("tab_watch", [this](const Args& a, std::string& err) {
+            if (a.size() >= 4 && a[1] == "start")
+            {
+                m_TabWatchWindow = a[2];
+                m_TabWatchFrames = std::max(1, std::atoi(a[3].c_str()));
+                m_TabWatchBad = 0;
+                return true;
+            }
+            if (a.size() >= 2 && a[1] == "expect")
+            {
+                Automation::Report("TAB_WATCH " + m_TabWatchWindow + " behind in " + std::to_string(m_TabWatchBad) + " frames");
+                if (m_TabWatchBad > 0) { err = m_TabWatchWindow + " was behind another tab in " + std::to_string(m_TabWatchBad) + " frames"; return false; }
+                return true;
+            }
+            err = "tab_watch start <window> <frames> | tab_watch expect";
+            return false;
+        });
         Automation::RegisterCommand("expect_tab_front", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "expect_tab_front <window> <0|1>"; return false; }
             ImGuiWindow* w = ImGui::FindWindowByName(a[1].c_str());
