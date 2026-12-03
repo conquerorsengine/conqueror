@@ -1,6 +1,6 @@
-// iOS / iPadOS giriş noktası: UIKit uygulaması. Oyun dosyaları paketin içinden (conqueror.app/game) yazılabilir uygulama klasörüne
-// kopyalanır (Android'deki APK çıkarma gibi), çalışma dizini oraya alınır ve masaüstündeki oyuncu kurulur; kareleri UIKit'in ekran
-// tazelemesi (CADisplayLink) sürer. Uygulamayı Tools/iOS/package_ios.py paketler (simülatör ya da aygıt).
+// iOS / iPadOS entry point: a UIKit app. The game files are copied from inside the bundle (conqueror.app/game) into the writable app
+// folder (like the APK extraction on Android), the working directory is set there and the desktop player is set up; UIKit's display
+// refresh (CADisplayLink) drives the frames. Tools/iOS/package_ios.py packages the app (simulator or device).
 #include "Core/Base/Base.h"
 
 #if defined(CQ_PLATFORM_IOS)
@@ -24,8 +24,8 @@
 
 - (BOOL)application:(UIApplication*)application didFinishLaunchingWithOptions:(NSDictionary*)launchOptions
 {
-    // Motorun POSIX yolları (PlayerPrefs, günlük, gölgelendirici önbelleği, geçici dosyalar) HOME / XDG / TMPDIR'e bakar:
-    // uygulama kum havuzunun Library klasörleri
+    // The engine's POSIX paths (PlayerPrefs, log, shader cache, temporary files) look at HOME / XDG / TMPDIR:
+    // the Library folders of the app sandbox
     const std::string library = Conqueror::iOS::LibraryDirectory();
     const std::string support = library + "/Application Support";
     const std::string caches = Conqueror::iOS::CachesDirectory();
@@ -49,7 +49,7 @@
     return YES;
 }
 
-// .cqspace (Dosyalar uygulaması, AirDrop, "Open in"): uygulamanın önbelleğine kopyalanır, oyuncu açılış ekranından açar (264)
+// .cqspace (Files app, AirDrop, "Open in"): copied into the app's cache, the player opens it from the start screen (264)
 - (BOOL)application:(UIApplication*)application openURL:(NSURL*)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id>*)options
 {
     if (![[url.pathExtension lowercaseString] isEqualToString:@"cqspace"])

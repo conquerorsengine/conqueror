@@ -1,6 +1,6 @@
-// HarmonyOS giriş noktası (oyuncu): libconqueror.so yüklenirken NAPI modülü "conqueror" kaydedilir (ArkTS: import engine from
-// 'libconqueror.so', XComponent libraryname: 'conqueror'). HAP'teki oyun dosyaları ilk açılışta filesDir/game'e çıkarılır,
-// çalışma dizini oraya alınır ve masaüstündeki oyuncu (CQ_RuntimeMain) motor iş parçacığında çalışır.
+// HarmonyOS entry point (player): the NAPI module "conqueror" is registered when libconqueror.so loads (ArkTS: import engine from
+// 'libconqueror.so', XComponent libraryname: 'conqueror'). The game files in the HAP are extracted to filesDir/game on first start,
+// the working directory is set there and the desktop player (CQ_RuntimeMain) runs on the engine thread.
 #if defined(__OHOS__)
 
 #include "Platform/OHOS/OHOSPlatform.h"
@@ -12,7 +12,7 @@ int CQ_RuntimeMain(int argc, char** argv);
 
 namespace
 {
-    // Proje klasörü verilmediyse oyun klasörünün kendisi (çalışma dizini, .cqproj orada)
+    // Without a project folder, the game folder itself (the working directory, the .cqproj is there)
     int PlayerEntry(int argc, char** argv)
     {
         std::vector<char*> args(argv, argv + argc);

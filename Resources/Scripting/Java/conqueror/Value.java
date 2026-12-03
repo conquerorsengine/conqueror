@@ -2,7 +2,7 @@ package conqueror;
 
 import java.util.*;
 
-/** Motor ile değiş tokuş edilen değer: sayı, metin, liste, harita (vektörler x/y/z alanlı haritadır). */
+/** A value exchanged with the engine: number, text, list, map (vectors are maps with x / y / z fields). */
 public final class Value {
     public enum Kind { NULL, BOOL, NUMBER, STRING, LIST, MAP }
 
@@ -24,7 +24,7 @@ public final class Value {
         m.put("x", of(x)); m.put("y", of(y)); m.put("z", of(z));
         return of(m);
     }
-    /** Herhangi bir Java nesnesinden (sayı, metin, liste, dizi, harita). */
+    /** From any Java object (number, text, list, array, map). */
     public static Value from(Object o) {
         if (o == null) return NULL;
         if (o instanceof Value v) return v;

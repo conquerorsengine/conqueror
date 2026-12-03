@@ -515,7 +515,7 @@ pub fn getField(comptime classes: anytype, handle: ?*anyopaque, name: [*:0]const
                     if (std.mem.eql(u8, fname, n)) {
                         out.* = toRaw(@field(obj, fname));
                         if (FT == String) {
-                            // kopya: alanın kendisi değişebilir
+                            // copy: the field itself may change
                             text_len = 0;
                             textAppend(@field(obj, fname).slice());
                             out.s = text_buf.ptr;

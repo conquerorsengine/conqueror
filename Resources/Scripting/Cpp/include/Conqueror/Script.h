@@ -1,4 +1,4 @@
-// Conqueror Engine C++ betik API'si (yalnızca başlık; motor kitaplığına bağlanmaz)
+// Conqueror Engine C++ script API (header only; does not link against the engine library)
 // ------------------------------------------------------------------------------
 //   #include <Conqueror/Script.h>
 //
@@ -6,7 +6,7 @@
 //   {
 //       CQ_SCRIPT_CLASS(Rotator)
 //   public:
-//       CQ_FIELD(float, speed, 90.0f)              // Inspector alanı
+//       CQ_FIELD(float, speed, 90.0f)              // Inspector field
 //       void Start() override { cq::Log("ready"); }
 //       void Update(float dt) override
 //       {
@@ -14,11 +14,11 @@
 //           cq::SetRotation(r.x(), r.y() + speed * dt, r.z());
 //       }
 //       void OnPlayClicked(float value, const char* kind) { }
-//       CQ_METHOD(OnPlayClicked)                    // UI olayları / özel metotlar
+//       CQ_METHOD(OnPlayClicked)                    // UI events / custom methods
 //   };
 //   CQ_SCRIPT(Rotator)
 //
-// Motor ile sınır yalnızca C ABI'dır: farklı derleyici/STL sürümleri güvenlidir.
+// The only boundary with the engine is the C ABI: different compiler / STL versions are safe.
 #pragma once
 
 #include <cmath>
@@ -42,14 +42,14 @@
 
 extern "C"
 {
-    // Motorun CQNativeValue yapısıyla birebir aynı (64 bayt)
+    // Exactly the same as the engine's CQNativeValue structure (64 bytes)
     struct CQNativeValue
     {
         int32_t Type;     // 0 null, 1 bool, 2 int, 3 float, 4 string, 5 vector, 6 json
         int32_t Dim;
         int64_t I;
         double X, Y, Z, W;
-        // 32 bit sistemlerde de 8 bayt (yapı her mimaride 64 bayt; i386 int64 / double'ı 4 bayta hizalar)
+        // 8 bytes on 32-bit systems too (the structure is 64 bytes on every architecture; i386 aligns int64 / double to 4 bytes)
         union
         {
             const char* Str;
@@ -79,7 +79,7 @@ namespace cq
         }
     }
 
-    // Motorla değiş tokuş edilen değer: sayı, metin, vektör ya da JSON (liste/harita)
+    // A value exchanged with the engine: number, text, vector or JSON (list / map)
     class Value
     {
     public:
@@ -128,19 +128,19 @@ namespace cq
         int64_t AsLong() const { return m_Kind == Kind::Int || m_Kind == Kind::Bool ? m_Int : (int64_t)AsDouble(); }
         bool AsBool() const { return m_Kind == Kind::String ? !m_Str.empty() : (m_Kind == Kind::Float ? m_X != 0.0 : m_Int != 0); }
         const std::string& AsString() const { return m_Str; }
-        // Vektör bileşenleri (vektör olmayan değerlerde 0)
+        // Vector components (0 for values that are not vectors)
         double x() const { return m_Kind == Kind::Vector ? m_X : 0.0; }
         double y() const { return m_Kind == Kind::Vector ? m_Y : 0.0; }
         double z() const { return m_Kind == Kind::Vector ? m_Z : 0.0; }
         double w() const { return m_Kind == Kind::Vector ? m_W : 0.0; }
         int Dimension() const { return m_Dim; }
-        // Liste/harita için JSON metni
+        // JSON text for a list / map
         const std::string& JsonText() const { return m_Str; }
 
         operator double() const { return AsDouble(); }
         operator bool() const { return AsBool(); }
 
-        // ── C ABI dönüşümü ──
+        // ── C ABI conversion ──
         void ToNative(CQNativeValue& n) const
         {
             std::memset(&n, 0, sizeof(n));
@@ -197,7 +197,7 @@ namespace cq
         std::string m_Str;
     };
 
-    // nativebridge fonksiyonunu adıyla çağır (dizin önbelleğe alınır)
+    // Call a nativebridge function by name (the index is cached)
     inline Value CallNative(int index, std::initializer_list<Value> args)
     {
         const CQHostApi* host = detail::Host();
@@ -208,7 +208,7 @@ namespace cq
             if (argc < 16) a.ToNative(native[argc++]);
         CQNativeValue result{};
         if (!host->CallNative(index, argc, native, &result)) return Value();
-        return Value::FromNative(result);   // dizeler hemen kopyalanır
+        return Value::FromNative(result);   // strings are copied at once
     }
 
     inline int ResolveNative(const char* name)
@@ -221,7 +221,7 @@ namespace cq
     inline void LogWarning(const std::string& message) { if (detail::Host()) detail::Host()->Log(1, message.c_str()); }
     inline void LogError(const std::string& message) { if (detail::Host()) detail::Host()->Log(2, message.c_str()); }
 
-    // Varlığa takılan C++ betiklerinin temel sınıfı
+    // Base class of the C++ scripts attached to an entity
     class Script
     {
     public:
@@ -235,13 +235,13 @@ namespace cq
         uint32_t entity = 0xFFFFFFFFu;
     };
 
-    // Data Asset sınıflarının temel sınıfı (Unreal UDataAsset, Unity ScriptableObject): CQ_FIELD alanları veri şablonudur,
-    // değerleri .cqdata dosyalarında durur (Content Browser > Create > Data Asset). Sınıf CQ_SCRIPT(...) ile kaydedilir.
-    // Oyunda: auto sword = cq::LoadDataAsset<WeaponData>("Assets/Sword.cqdata"); sword.damage
+    // Base class of Data Asset classes (Unreal UDataAsset, Unity ScriptableObject): the CQ_FIELD fields are the data template,
+    // the values live in .cqdata files (Content Browser > Create > Data Asset). The class is registered with CQ_SCRIPT(...).
+    // In the game: auto sword = cq::LoadDataAsset<WeaponData>("Assets/Sword.cqdata"); sword.damage
     class DataAsset : public Script
     {
     public:
-        std::string assetPath;   // yüklendiği .cqdata dosyası
+        std::string assetPath;   // the .cqdata file it was loaded from
     };
 
     namespace detail
@@ -326,7 +326,7 @@ namespace cq
             using A = std::decay_t<Arg>;
             Value v = i < argc ? Value::FromNative(args[i]) : Value();
             if constexpr (std::is_same_v<A, Value>) return v;
-            else if constexpr (std::is_same_v<A, const char*>) return std::string(v.AsString());   // ömür: çağrı süresince
+            else if constexpr (std::is_same_v<A, const char*>) return std::string(v.AsString());   // lifetime: for the duration of the call
             else return FromValue<A>(v);
         }
 
@@ -354,7 +354,7 @@ namespace cq
             }
         };
 
-        // Sınıf adına erişim (CQ_SCRIPT_CLASS sınıfın özel kısmında kalsa da: friend), ör. LoadDataAsset<T>
+        // Access to the class name (friend, even though CQ_SCRIPT_CLASS stays in the private part of the class), e.g. LoadDataAsset<T>
         template<typename T>
         struct ClassAccess
         {
@@ -374,31 +374,31 @@ namespace cq
     }
 }
 
-// Sınıf gövdesinin başına: alan/metot kayıtları için tür adı
+// At the top of the class body: the type name for the field / method registrations
 #define CQ_SCRIPT_CLASS(Class) \
     using ThisScriptClass = Class; \
     static constexpr const char* ThisScriptName = #Class; \
     template<typename> friend struct ::cq::detail::ClassAccess;
 
-// Inspector alanı: tür, ad, varsayılan
+// Inspector field: type, name, default
 #define CQ_FIELD(Type, Name, Default) \
     Type Name = Default; \
     static inline ::cq::detail::FieldRegistrar<ThisScriptClass, Type> s_CQField_##Name{ ThisScriptName, #Name, &ThisScriptClass::Name, "" };
 
-// Aralıklı alan: Inspector'da kaydırıcı
+// Ranged field: a slider in the Inspector
 #define CQ_FIELD_RANGE(Type, Name, Default, Min, Max) \
     Type Name = Default; \
     static inline ::cq::detail::FieldRegistrar<ThisScriptClass, Type> s_CQField_##Name{ ThisScriptName, #Name, &ThisScriptClass::Name, "Range(" #Min ", " #Max ")" };
 
-// UI olayları ve özel çağrılar için metot kaydı
+// Method registration for UI events and custom calls
 #define CQ_METHOD(Name) \
     static inline ::cq::detail::MethodRegistrar s_CQMethod_##Name{ ThisScriptName, #Name, &ThisScriptClass::Name };
 
-// Dosya sonunda: sınıfı motora kaydet
+// At the end of the file: register the class with the engine
 #define CQ_SCRIPT(Class) \
     static ::cq::detail::ClassRegistrar<Class> s_CQClassRegistrar_##Class{ #Class };
 
-// ── Eklenti giriş noktaları (motorun ürettiği tek bir dosyada tanımlanır) ──
+// ── Plugin entry points (defined in a single file that the engine generates) ──
 #ifdef CQ_PLUGIN_IMPLEMENTATION
 namespace cq::detail
 {
@@ -541,7 +541,7 @@ CQ_SCRIPT_EXPORT int cq_set_field(void* handle, const char* name, const CQNative
     return 0;
 }
 
-// Değer + tür adı (out->Type == 4 ise dize bir sonraki çağrıya kadar geçerli)
+// Value + type name (if out->Type == 4 the string stays valid until the next call)
 CQ_SCRIPT_EXPORT int cq_get_field(void* handle, const char* name, CQNativeValue* out, const char** typeName)
 {
     auto* inst = static_cast<cq::detail::Instance*>(handle);

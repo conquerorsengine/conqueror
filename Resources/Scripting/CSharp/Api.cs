@@ -1,4 +1,4 @@
-// Conqueror Engine C# betik API'si (motor tarafından derlenir; düzenlemeyin)
+// Conqueror Engine C# script API (compiled by the engine; do not edit)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -6,24 +6,24 @@ using System.Text;
 
 namespace Conqueror
 {
-    /// <summary>Sahnedeki bir varlığa takılan C# betiklerinin temel sınıfı (Unity MonoBehaviour karşılığı).</summary>
+    /// <summary>Base class of the C# scripts attached to an entity in the scene (the counterpart of Unity's MonoBehaviour).</summary>
     public abstract class ScriptBehaviour
     {
-        /// <summary>Betiğin bağlı olduğu varlık.</summary>
+        /// <summary>The entity the script is attached to.</summary>
         public uint entity { get; internal set; }
         public string name => NativeBridge.GetEntityName();
     }
 
-    /// <summary>Data Asset sınıflarının temel sınıfı (Unity ScriptableObject, Unreal UDataAsset): public alanları veri şablonudur,
-    /// değerleri .cqdata dosyalarında durur (Content Browser > Create > Data Asset). Oyunda:
+    /// <summary>Base class of Data Asset classes (Unity ScriptableObject, Unreal UDataAsset): the public fields are the data template,
+    /// the values live in .cqdata files (Content Browser > Create > Data Asset). In the game:
     /// <c>var sword = DataAsset.Load&lt;WeaponData&gt;("Assets/Sword.cqdata"); sword.damage</c></summary>
     public abstract class DataAsset
     {
-        /// <summary>Yüklendiği .cqdata dosyası (proje göreli).</summary>
+        /// <summary>The .cqdata file it was loaded from (project-relative).</summary>
         public string assetPath { get; internal set; }
 
-        /// <summary>.cqdata dosyasını T olarak yükle: alanlar dosyadaki değerlerle (dosyada yoksa sınıftaki varsayılanla) dolar.
-        /// Dosya okunamazsa null.</summary>
+        /// <summary>Load the .cqdata file as T: the fields fill with the values in the file (with the class defaults where the file has none).
+        /// Null if the file cannot be read.</summary>
         public static T Load<T>(string path) where T : DataAsset, new() => (T)Conqueror.Hosting.Host.LoadDataAsset(typeof(T), path);
     }
 
@@ -49,7 +49,7 @@ namespace Conqueror
         public static void LogError(object message) => NativeBridge.LogError(message?.ToString() ?? "null");
     }
 
-    /// <summary>Motor ile değiş tokuş edilen değer (sayı, metin, vektör, liste, harita).</summary>
+    /// <summary>A value exchanged with the engine (number, text, vector, list, map).</summary>
     public readonly struct Value
     {
         public enum Kind { Null, Bool, Int, Float, String, Vector, List, Map }

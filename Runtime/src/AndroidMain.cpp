@@ -1,5 +1,5 @@
-// Android giriş noktası (NativeActivity): APK içindeki oyun dosyaları ilk açılışta uygulamanın veri klasörüne
-// çıkarılır, çalışma dizini oraya alınır ve masaüstündeki oyuncu aynen çalıştırılır.
+// Android entry point (NativeActivity): on first start the game files inside the APK are extracted to the app's data folder,
+// the working directory is set there and the desktop player runs unchanged.
 #ifdef __ANDROID__
 
 #include "Platform/Android/AndroidPlatform.h"
@@ -21,8 +21,8 @@ int CQ_RuntimeMain(int argc, char** argv);
 
 namespace
 {
-    // Conqueror Player (264): "Aç" ile gelen .cqspace (dosya yöneticisi, indirmeler, paylaşım) ContentResolver'dan önbelleğe kopyalanır;
-    // kopyalanan paketin yolu (paket değilse boş)
+    // Conqueror Player (264): a .cqspace arriving through "Open" (file manager, downloads, sharing) is copied from the ContentResolver into
+    // the cache; returns the path of the copied package (empty if it is not a package)
     std::string CopyOpenedPackage(android_app* app, const std::string& cacheDir)
     {
         JNIEnv* env = nullptr;
@@ -71,7 +71,7 @@ namespace
                 env->CallVoidMethod(in, env->GetMethodID(inClass, "close", "()V"));
                 if (env->ExceptionCheck())
                     env->ExceptionClear();
-                // Kap biçimi: AssetBundle ("CQAB" başlığı)
+                // Container format: AssetBundle ("CQAB" header)
                 if (total > 4 && std::memcmp(header, "CQAB", 4) == 0)
                     result = dest;
                 else
@@ -87,8 +87,8 @@ void android_main(android_app* app)
 {
     Conqueror::Android::SetApp(app);
 
-    // Uygulamanın yazılabilir klasörleri: motorun POSIX yolları (PlayerPrefs, günlük, gölgelendirici önbelleği, geçici
-    // dosyalar) HOME / XDG / TMPDIR'e bakar; NativeActivity bunları tanımlamaz
+    // The app's writable folders: the engine's POSIX paths (PlayerPrefs, log, shader cache, temporary
+    // files) look at HOME / XDG / TMPDIR; NativeActivity does not define them
     const std::string files = Conqueror::Android::FilesDirectory();
     const std::string cache = files.substr(0, files.find_last_of('/')) + "/cache";
     mkdir(cache.c_str(), 0700);
@@ -98,7 +98,7 @@ void android_main(android_app* app)
     setenv("XDG_CACHE_HOME", cache.c_str(), 1);
     setenv("TMPDIR", cache.c_str(), 1);
 
-    // Conqueror Player: dışarıdan açılan .cqspace oyunu
+    // Conqueror Player: a .cqspace game opened from outside
     const std::string opened = CopyOpenedPackage(app, cache);
     const std::string game = files + "/game";
     if (!opened.empty())
@@ -121,8 +121,8 @@ void android_main(android_app* app)
     char* argv[] = { program.data(), project.data(), nullptr };
     CQ_RuntimeMain(2, argv);
 
-    // Oyun kapandı: etkinliği bitir ve süreci sonlandır (Android süreci yeniden kullanırsa motorun statik durumu
-    // temiz başlamaz)
+    // The game closed: finish the activity and end the process (if Android reuses the process the engine's static state
+    // does not start clean)
     ANativeActivity_finish(app->activity);
     std::exit(0);
 }
