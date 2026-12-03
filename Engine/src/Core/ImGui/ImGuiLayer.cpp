@@ -205,6 +205,11 @@ namespace Conqueror
         Automation::InjectImGuiInput();
         Automation::BeforeImGuiNewFrame();
         ImGui::NewFrame();
+        // 378: klavye gezinme imleci (mavi çerçeve) yalnız klavyeyle gezinirken görünür; fare hareket edince gizlenir. Eskiden bir arama
+        // kutusuna odak verilen açılır pencerede (Add Component) fareyle bir kategorinin üstüne gelince alt menünün ilk öğesi mavi
+        // çerçeveyle seçili görünüyordu (ImGui imleci yalnız tıklamada gizliyor); ok tuşları imleci yine gösterir
+        if (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f)
+            ImGui::SetNavCursorVisible(false);
         ImGuizmo::BeginFrame();
     }
 

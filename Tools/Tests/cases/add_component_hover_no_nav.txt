@@ -1,0 +1,21 @@
+# template: fps
+# 378: Add Component'te bir kategorinin üstüne fareyle ilk gelişte alt menünün ilk öğesi (AI > Behavior Tree) mavi çerçeveyle seçili
+# görünüyordu: arama kutusuna odak verilirken ImGui'nin klavye gezinme imleci görünür kalıyor, açılan alt menü ilk öğesini gezinme hedefi
+# yapıyordu; imleç yalnız tıklamada gizleniyordu. Fare hareket edince imleç gizlenir (ok tuşları yine gösterir)
+timeout 200
+wait 60
+entity create Zz
+wait 10
+click_item "##HierarchySearch"
+type Zz
+wait 15
+click_item "##Zz"
+wait 20
+click_item "+  Add Component"
+wait 20
+hover_item "AI"
+wait 10
+expect_nav_cursor hidden
+key DownArrow
+wait 5
+expect_nav_cursor visible
