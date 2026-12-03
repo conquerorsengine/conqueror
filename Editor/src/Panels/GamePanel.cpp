@@ -435,6 +435,10 @@ namespace Conqueror::Editor
         bool visible;
         if (maximized)
         {
+            // 380: yerleşik "Game" penceresi büyütülmüşken de (boş) gönderilir: gönderilmeyen pencerenin sekmesi kapanmış sayılıyor,
+            // yerleşim düğümü Viewport sekmesini öne alıyordu; büyütme kapanınca bir an Viewport görünüp sonra Game'e dönüyordu
+            ImGui::Begin("Game", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs);
+            ImGui::End();
             // Oynatırken tüm editör alanını kapla
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(vp->WorkPos);

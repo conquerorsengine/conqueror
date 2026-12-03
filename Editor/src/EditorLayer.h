@@ -340,6 +340,10 @@ namespace Conqueror::Editor
         // FPS tracking
         float m_FPS = 0.0f;
         float m_FrameTime = 0.0f;
+        // tab_watch (380): sonraki N karenin her birinde pencerenin (ya da "<ad> (Maximized)" eşinin) önde olduğu denetlenir
+        std::string m_TabWatchWindow;
+        int m_TabWatchFrames = 0;
+        int m_TabWatchBad = 0;
         bool m_GameMouseCaptured = false;   // oyun fareyi kilitledi: paneller fareyi görmez
         // Sağ / orta fare tuşunun basıldığı pencere (ImGui kök pencere kimliği): bırakma yalnız o pencereye aittir (263)
         unsigned int m_MousePressWindow[3] = { 0, 0, 0 };
