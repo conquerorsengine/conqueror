@@ -1,0 +1,13 @@
+# template: fps
+# env: CQ_NATIVE_DIALOG_TEST_CANCEL_MS=1500
+# 375: File > Open Project... ile açılan sistem dosya iletişim kutusu (GTK) kendi döngüsünde beklerken editörün penceresi hiçbir olay
+# almıyordu: birleştiricinin canlılık yoklamasına yanıt verilmediği için GNOME bir iki saniye sonra "ConquerorEngine Yanıtlamıyor"
+# diyordu (ayrıca NFD_Init hiç çağrılmıyor, GTK başlatılmadan kutu açılmaya çalışılıyordu). Kutu artık pencerenin olaylarını işleyerek
+# açılır. Test kancası kutuyu 1.5 sn sonra iptal eder; kutu açıkken olaylar en fazla 100 ms aralıkla işlenmeli
+timeout 120
+wait 60
+click_item "File"
+wait 10
+click_item "Open Project..."
+wait 30
+native_dialog expect 100 1200

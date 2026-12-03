@@ -1514,6 +1514,12 @@ void NFD_ClearError(void) {
     dbus_error_free(&dbus_err);
 }
 
+void NFD_SetEventPump(nfdeventpump_t pump, void* user) {
+    // 375: the modal loop of this backend dispatches the application's window messages itself
+    (void)pump;
+    (void)user;
+}
+
 nfdresult_t NFD_Init(void) {
     // Initialize dbus_err
     dbus_error_init(&dbus_err);

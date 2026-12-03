@@ -138,6 +138,7 @@
 #include <imgui_internal.h>
 #include <cstring>
 #include <nfd.h>
+#include "Core/Base/NativeDialog.h"
 #include <sstream>
 #include "Renderer/AntiAliasing.h"
 #include "Renderer/GraphicsAPIs/GLEmu/GLEmuCommon.h"
@@ -6163,6 +6164,20 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("navmesh_bake", [this](const Args&, std::string& err) {
             if (!m_EditorScene) { err = "no editor scene"; return false; }
             NavAgents::Bake(*m_EditorScene);
+            return true;
+        });
+        // native_dialog expect <en uzun aralık ms> <en az süre ms>: son sistem iletişim kutusu (375) açıkken editörün pencere olayları en fazla
+        // bu aralıkla işlendi (birleştiricinin canlılık yoklaması yanıtlandı) ve kutu en az bu kadar açık kaldı
+        Automation::RegisterCommand("native_dialog", [](const Args& a, std::string& err) {
+            if (a.size() < 4 || a[1] != "expect") { err = "native_dialog expect <maxGapMs> <minOpenMs>"; return false; }
+            const NativeDialog::Stats st = NativeDialog::LastStats();
+            char line[160];
+            std::snprintf(line, sizeof(line), "NATIVE_DIALOG count %u open %.0f ms pumps %llu max_gap %.0f ms", st.Dialogs, st.Seconds * 1000.0,
+                          (unsigned long long)st.Pumps, st.MaxGap * 1000.0);
+            Automation::Report(line);
+            if (st.Dialogs == 0) { err = "no native dialog was opened"; return false; }
+            if (st.MaxGap * 1000.0 > std::stod(a[2])) { err = std::string("window events not processed often enough: ") + line; return false; }
+            if (st.Seconds * 1000.0 < std::stod(a[3])) { err = std::string("dialog closed too early: ") + line; return false; }
             return true;
         });
         Automation::RegisterCommand("entity", [this, findByName](const Args& a, std::string& err) {

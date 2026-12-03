@@ -97,6 +97,7 @@ namespace
 extern "C"
 {
     nfdresult_t NFD_Init(void) { return NFD_OKAY; }
+    void NFD_SetEventPump(nfdeventpump_t, void*) {}   // 375: sistem seçicisi editörün döngüsünü durdurmaz
     void NFD_Quit(void) {}
     const char* NFD_GetError(void) { return s_Error.empty() ? nullptr : s_Error.c_str(); }
     void NFD_ClearError(void) { s_Error.clear(); }

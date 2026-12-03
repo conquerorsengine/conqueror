@@ -11,7 +11,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include "Core/Base/NativeDialog.h"
 #include "Core/Recording/Recorder.h"
+#include "Core/Logging/Log.h"
+
+#include <chrono>
+#include <nfd.h>
 
 namespace Conqueror::Editor
 {
@@ -22,6 +27,18 @@ namespace Conqueror::Editor
         GetWindow().SetIcon(FileSystem::ResolveResourcePath("Resources/Logo/AppIcon/conqueror_256.png"));
         // Bu kurulumun modüllerindeki araçlar (paketlenmiş JDK, .NET, Zig, Rust ...) PATH'e (47)
         Installs::ApplyModuleToolPaths(std::filesystem::current_path());
+        // 375: sistemin dosya iletişim kutusu (NFD) hiç başlatılmıyordu (GTK başlatılmadan kutu açılmaya çalışılıyordu) ve kutu açıkken
+        // pencerenin olayları işlenmiyordu: "Open Project..." sonrası GNOME "Yanıtlamıyor" diyordu. Kutu artık pencerenin olaylarını
+        // işleyerek açılır (NativeDialog::Pump)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            if (NFD_Init() == NFD_OKAY)
+                NFD_SetEventPump(&NativeDialog::Pump, nullptr);
+            else
+                CQ_CORE_WARN("File dialogs unavailable: {0}", NFD_GetError() ? NFD_GetError() : "NFD_Init failed");
+            CQ_CORE_INFO("File dialog backend ready in {0} ms",
+                         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+        }
         // 385 / 393: ffmpeg yoklaması arka planda (Record'a ilk basış / açılır menü beklemesin)
         Recorder::StartFFmpegProbe();
         PushLayer(new EditorLayer());
@@ -29,6 +46,8 @@ namespace Conqueror::Editor
 
     EditorApp::~EditorApp()
     {
+        NFD_SetEventPump(nullptr, nullptr);
+        NFD_Quit();
     }
 }
 
