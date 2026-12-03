@@ -2,7 +2,7 @@ package conqueror;
 
 import java.util.*;
 
-/** Değerler için küçük JSON yazıcı/okuyucu (yerel köprü bu biçimi kullanır). */
+/** A small JSON writer / reader for values (the native bridge uses this format). */
 final class Json {
     private Json() {}
 

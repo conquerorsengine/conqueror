@@ -1,4 +1,4 @@
-// Conqueror Engine C# barındırıcısı: yerel motor <-> .NET köprüsü (motor tarafından derlenir; düzenlemeyin)
+// Conqueror Engine C# host: the native engine <-> .NET bridge (compiled by the engine; do not edit)
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +12,7 @@ using System.Text.Json;
 
 namespace Conqueror.Hosting
 {
-    // C++ tarafındaki CQNativeValue ile birebir aynı (64 bayt; Str 32 bit sistemlerde de 8 baytlık yuvada)
+    // Exactly the same as CQNativeValue on the C++ side (64 bytes; Str also sits in an 8-byte slot on 32-bit systems)
     [StructLayout(LayoutKind.Explicit, Size = 64)]
     public unsafe struct NativeValue
     {
@@ -34,7 +34,7 @@ namespace Conqueror.Hosting
         public ScriptLoadContext(Assembly host) : base("ConquerorScripts", isCollectible: true) { m_Host = host; }
         protected override Assembly Load(AssemblyName name)
         {
-            // Betik derlemesi motor API'sini (bu barındırıcıyı) paylaşmalı
+            // The script assembly must share the engine API (this host)
             if (name.Name == m_Host.GetName().Name) return m_Host;
             return null;
         }
@@ -61,7 +61,7 @@ namespace Conqueror.Hosting
             public readonly Dictionary<string, MethodInfo> Methods = new();
         }
 
-        // ── Yardımcılar ──
+        // ── Helpers ──
         static string Utf8(byte* p) => p == null ? "" : Marshal.PtrToStringUTF8((IntPtr)p) ?? "";
 
         static void SetResult(string s)
@@ -131,7 +131,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // Çağrı süresince yaşayan dizeler için ayrılan yerel bellekler
+        // Native memory allocated for strings that live for the duration of a call
         [ThreadStatic] static List<IntPtr> t_Temp;
 
         static void ToNative(Value v, NativeValue* n)
@@ -193,7 +193,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // NativeBridge.g.cs tarafından çağrılır
+        // Called by NativeBridge.g.cs
         internal static Value CallNative(int index, Value[] args)
         {
             int argc = args.Length;
@@ -246,7 +246,7 @@ namespace Conqueror.Hosting
             return Value.FromString(o.ToString());
         }
 
-        // ── Yansıma ──
+        // ── Reflection ──
         static IEnumerable<FieldInfo> InspectorFields(Type t)
         {
             var chain = new List<Type>();
@@ -281,7 +281,7 @@ namespace Conqueror.Hosting
             return m;
         }
 
-        // DataAsset.Load<T>: .cqdata değerleri (motorun LoadDataAsset'i, sınıf varsayılanlarıyla birleşmiş) alanlara yazılır
+        // DataAsset.Load<T>: the .cqdata values (the engine's LoadDataAsset, merged with the class defaults) are written to the fields
         internal static object LoadDataAsset(Type type, string path)
         {
             var map = Conqueror.NativeBridge.LoadDataAsset(Value.FromString(path));
@@ -299,7 +299,7 @@ namespace Conqueror.Hosting
             t == typeof(float) ? "float" : t == typeof(double) ? "double" : t == typeof(int) ? "int" : t == typeof(long) ? "long" :
             t == typeof(bool) ? "bool" : t == typeof(string) ? "string" : t.Name;
 
-        // ═════════════ Yerel motordan çağrılan giriş noktaları ═════════════
+        // ═════════════ Entry points called from the native engine ═════════════
 
         [UnmanagedCallersOnly]
         public static int Initialize(IntPtr callNative, IntPtr log, IntPtr setResult, byte* roslynDir)
@@ -308,7 +308,7 @@ namespace Conqueror.Hosting
             s_Log = (delegate* unmanaged<int, byte*, void>)log;
             s_SetResult = (delegate* unmanaged<byte*, int, void>)setResult;
             s_RoslynDir = Utf8(roslynDir);
-            // Oyun kodu sistem diline bağlı olmamalı ("1,5" yerine "1.5"; Unity ile aynı)
+            // Game code must not depend on the system language ("1.5" instead of "1,5"; same as Unity)
             System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
             System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
             System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
@@ -334,7 +334,7 @@ namespace Conqueror.Hosting
                 var oldContext = s_Context;
                 s_Context = context;
                 s_UserAssembly = asm;
-                // Sıcak yeniden yükleme: örnekleri yeni türlere taşı (alanlar ada göre)
+                // Hot reload: move the instances to the new types (fields by name)
                 foreach (var slot in s_Instances.Values)
                 {
                     var newType = asm.GetType(slot.Type.FullName);
@@ -393,7 +393,7 @@ namespace Conqueror.Hosting
                 }
                 object obj = RuntimeHelpers.GetUninitializedObject(type);
                 if (obj is ScriptBehaviour sb) sb.entity = entity;
-                // Alan başlatıcıları ve yapıcı çalışsın (entity önceden atanmış olur)
+                // Let the field initialisers and the constructor run (entity is already assigned)
                 type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes)?.Invoke(obj, null);
                 int h = s_NextHandle++;
                 s_Instances[h] = new Slot { Object = obj, Type = type, Entity = entity };
@@ -456,7 +456,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // Değer SetResult üzerinden JSON olarak döner: {"t":"int","v":5}
+        // The value returns as JSON through SetResult: {"t":"int","v":5}
         [UnmanagedCallersOnly]
         public static int GetField(int handle, byte* name)
         {
@@ -486,7 +486,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // Derlemedeki ScriptBehaviour sınıfları ve Inspector alanları (JSON)
+        // ScriptBehaviour classes in the assembly and their Inspector fields (JSON)
         [UnmanagedCallersOnly]
         public static int Describe(byte* path)
         {
@@ -541,7 +541,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // Roslyn ile hızlı sözdizimi denetimi (SDK'daki Microsoft.CodeAnalysis.CSharp, yansıma ile)
+        // Fast syntax check with Roslyn (Microsoft.CodeAnalysis.CSharp from the SDK, through reflection)
         static Func<string, string, string> s_SyntaxChecker;
 
         [UnmanagedCallersOnly]
@@ -560,7 +560,7 @@ namespace Conqueror.Hosting
             }
         }
 
-        // Roslyn derlemeleri kendi bağlamında: SDK'daki bağımlılıklar (System.Collections.Immutable ...) çatıyla çakışmasın
+        // Roslyn assemblies in their own context: the SDK's dependencies (System.Collections.Immutable ...) must not clash with the framework
         sealed class RoslynLoadContext : AssemblyLoadContext
         {
             readonly string m_Dir;

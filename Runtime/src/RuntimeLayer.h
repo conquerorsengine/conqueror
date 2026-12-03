@@ -22,8 +22,8 @@ namespace Conqueror::Runtime
     class RuntimeLayer : public Layer
     {
     public:
-        // projectPath: oyun klasörü (bağımsız derleme); packagePath: taşınabilir oyun paketi (.cqspace). İkisi de boşsa oyuncunun açılış
-        // ekranı ("Open a .cqspace" + son açılan oyunlar)
+        // projectPath: the game folder (standalone build); packagePath: a portable game package (.cqspace). If both are empty, the player's start
+        // screen ("Open a .cqspace" + recently opened games)
         RuntimeLayer(const std::filesystem::path& projectPath, const std::filesystem::path& packagePath = {});
         virtual ~RuntimeLayer();
 
@@ -36,14 +36,14 @@ namespace Conqueror::Runtime
     private:
         bool LoadProject();
         void SwitchScene(const std::filesystem::path& path);
-        // Açılış ekranı (Player Settings > Splash Image): logolar belirip kaybolur, ilk sahne logo tam görünürken yüklenir
+        // Splash screen (Player Settings > Splash Image): the logos fade in and out, the first scene loads while a logo is fully visible
         void SetupSplash();
         void DrawSplash();
-        // Proje yüklenemedi: bağımsız derlemede oyun kapanır (eski davranış), paketten açılan oyunda hata ekranı
+        // The project failed to load: a standalone build closes the game (old behaviour), a game opened from a package shows an error screen
         void ProjectLoadFailed();
         void StartProject();
 
-        // Taşınabilir oyun paketi: arka planda açılır / çözülür, bitince proje gibi yüklenir
+        // Portable game package: opened / extracted in the background, then loaded like a project
         void BeginOpenPackage(const std::filesystem::path& package);
         void FinishOpenPackage();
         void ShowError(const std::string& title, const std::string& message);
@@ -66,7 +66,7 @@ namespace Conqueror::Runtime
 
         SplashSettings m_SplashSettings;
         std::vector<Splash::Step> m_SplashSteps;
-        std::unordered_map<std::string, std::shared_ptr<Texture2D>> m_SplashTextures;   // proje göreli yol -> doku ("" motor logosu)
+        std::unordered_map<std::string, std::shared_ptr<Texture2D>> m_SplashTextures;   // project-relative path -> texture ("" = engine logo)
         std::shared_ptr<Texture2D> m_SplashBackgroundImage;
         bool m_SplashActive = false;
         bool m_ProjectLoaded = false;
@@ -75,9 +75,9 @@ namespace Conqueror::Runtime
         glm::vec3 m_SplashBackground{ 0.067f, 0.071f, 0.086f };
 
         Mode m_Mode = Mode::Project;
-        std::string m_LoadError;                       // LoadProject'in son hatası (hata ekranında gösterilir)
-        std::filesystem::path m_PackagePath;          // açık (ya da açılan) .cqspace
-        bool m_FromLauncher = false;                  // paket açılış ekranından açıldı: pencere başlığı / boyutu burada uygulanır
+        std::string m_LoadError;                       // LoadProject's last error (shown on the error screen)
+        std::filesystem::path m_PackagePath;          // the open (or opening) .cqspace
+        bool m_FromLauncher = false;                  // the package was opened from the start screen: the window title / size are applied here
         GamePackage::Manifest m_Manifest;
         std::thread m_UnpackThread;
         std::atomic<bool> m_UnpackDone{ false };
@@ -89,11 +89,11 @@ namespace Conqueror::Runtime
         std::string m_ErrorTitle;
         std::string m_ErrorText;
         std::vector<GamePackage::RecentGame> m_Recent;
-        std::vector<std::filesystem::path> m_FoundGames;   // oyun klasörlerinde bulunan paketler (Android: uygulamanın Games klasörü)
+        std::vector<std::filesystem::path> m_FoundGames;   // packages found in the game folders (Android: the app's Games folder)
         char m_PathInput[1024] = {};
         std::string m_LauncherMessage;
-        // Dosya iletişim kutusu (Linux: zenity / kdialog alt süreci) kareleri durdurmasın: ayrı iş parçacığında; durum paylaşımlı
-        // (oyuncu kapanırken iletişim kutusu açık kalırsa iş parçacığı katmandan bağımsız biter)
+        // The file dialog (Linux: a zenity / kdialog subprocess) must not stop the frames: it runs on a separate thread; the state is shared
+        // (if the dialog is still open when the player closes, the thread finishes independently of the layer)
         struct DialogState
         {
             std::mutex Mutex;

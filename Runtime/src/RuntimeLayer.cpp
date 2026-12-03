@@ -47,7 +47,7 @@
     #include <nfd.h>
 #endif
 
-// Masaüstü oyuncusu (pencere boyutu değiştirilebilir, dosya iletişim kutusu, sürükle-bırak)
+// Desktop player (resizable window, file dialog, drag and drop)
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__) && !defined(CQ_PLATFORM_IOS) && !defined(CQ_PLATFORM_QNX)
     #define CQ_RUNTIME_DESKTOP 1
 #endif
@@ -61,7 +61,7 @@ namespace Conqueror::Runtime
 
     RuntimeLayer::~RuntimeLayer()
     {
-        // Çözme sürüyorsa iptal edilir (yarım klasör sonraki açılışta yeniden çözülür)
+        // A running extraction is cancelled (a half-extracted folder is extracted again on the next start)
         m_UnpackCancel = true;
         if (m_UnpackThread.joinable())
             m_UnpackThread.join();
@@ -69,11 +69,11 @@ namespace Conqueror::Runtime
 
     void RuntimeLayer::OnAttach()
     {
-        // Konsol değişkenlerinin (r.*, ai.ShowNavMesh ...) etkilediği sahne
+        // The scene affected by the console variables (r.*, ai.ShowNavMesh ...)
         ConsoleSystem::SetSceneProvider([this]() { return m_ActiveScene.get(); });
-        // Derlenmiş oyun testi için otomasyon komutları (CQ_AUTOMATION ile)
+        // Automation commands for testing the built game (with CQ_AUTOMATION)
         // game expect_scene <name> | expect_entity <name> [present|absent] | report
-        // Taşınabilir paket / oyuncu açılış ekranı: game mode <launcher|unpacking|project|error> | expect_error <metin> | open <paket.cqspace>
+        // Portable package / player start screen: game mode <launcher|unpacking|project|error> | expect_error <text> | open <package.cqspace>
         Automation::RegisterCommand("game", [this](const Automation::CommandArgs& a, std::string& err) {
             if (a.size() < 2) { err = "game <expect_scene|expect_entity|mode|expect_error|open|report>"; return false; }
             auto modeName = [this]() {
@@ -124,7 +124,7 @@ namespace Conqueror::Runtime
                 if (found != want) { err = a[2] + (want ? " missing" : " still present"); return false; }
                 return true;
             }
-            // expect_refuses_engine <sürüm> <metin>: açık paketin bildirimi o motor sürümünü isteseydi oyuncu reddeder miydi
+            // expect_refuses_engine <version> <text>: would the player refuse the open package if its manifest asked for that engine version
             if (a[1] == "expect_refuses_engine" && a.size() > 3)
             {
                 if (m_PackagePath.empty()) { err = "no package is open"; return false; }
@@ -149,7 +149,7 @@ namespace Conqueror::Runtime
             return false;
         });
 
-        // Taşınabilir oyun paketi (komut satırı / dosya ilişkilendirmesi) ya da hiçbir oyun yok: oyuncunun açılış ekranı
+        // Portable game package (command line / file association) or no game at all: the player's start screen
         if (!m_PackagePath.empty())
         {
             BeginOpenPackage(m_PackagePath);
@@ -169,7 +169,7 @@ namespace Conqueror::Runtime
         m_LoadError.clear();
         SetupSplash();
         if (m_SplashActive)
-            return;   // proje, logo tam görünür olunca OnUpdate'te yüklenir
+            return;   // the project loads in OnUpdate once the logo is fully visible
         m_ProjectLoaded = true;
         if (!LoadProject())
             ProjectLoadFailed();
@@ -192,7 +192,7 @@ namespace Conqueror::Runtime
             m_ActiveScene->StopAllAudio();
             m_ActiveScene.reset();
         }
-        // Bağımsız derleme (oyun klasörü): eskisi gibi kapanır. Paketten açılan oyun: hata ekranı (başka oyun açılabilir)
+        // Standalone build (game folder): closes as before. A game opened from a package: error screen (another game can be opened)
         if (m_PackagePath.empty())
         {
             Application::Get().Close();
@@ -206,7 +206,7 @@ namespace Conqueror::Runtime
 
     void RuntimeLayer::SetupSplash()
     {
-        // Proje dosyasındaki açılış ayarı (sahne yüklenmeden önce okunur)
+        // Splash setting in the project file (read before the scene loads)
         Ref<Project> project;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(m_ProjectPath, ec))
@@ -220,7 +220,7 @@ namespace Conqueror::Runtime
         if (!project)
             return;
         const auto& splash = project->GetConfig().Player.Splash;
-        // Otomasyonla çalışan derlenmiş oyun testleri gecikmesin (CQ_SPLASH=1 açılış ekranını yine de gösterir)
+        // Built-game tests running under automation are not delayed (CQ_SPLASH=1 still shows the splash screen)
         const char* force = std::getenv("CQ_SPLASH");
         if (!splash.Show || (Automation::IsActive() && !(force && *force == '1')))
             return;
@@ -233,7 +233,7 @@ namespace Conqueror::Runtime
             auto tex = Texture2D::Create(path.string());
             return tex && tex->GetWidth() > 0 ? tex : nullptr;
         };
-        // Yüklenemeyen proje logoları atlanır (motor logosu kalır)
+        // Project logos that fail to load are skipped (the engine logo stays)
         m_SplashSettings.Logos.clear();
         for (const auto& l : splash.Logos)
             if (auto tex = load(l.Path))
@@ -248,7 +248,7 @@ namespace Conqueror::Runtime
         if (!splash.BackgroundImage.empty())
             m_SplashBackgroundImage = load(splash.BackgroundImage);
         m_SplashSteps = Splash::BuildSteps(m_SplashSettings);
-        // Hiç çizilecek logo yoksa açılış ekranı yok
+        // No splash screen if there is no logo to draw
         bool any = false;
         for (const auto& st : m_SplashSteps)
             for (const auto& it : st.Items)
@@ -288,7 +288,7 @@ namespace Conqueror::Runtime
         const glm::mat4 ortho = glm::ortho(0.0f, w, 0.0f, h, -1.0f, 1.0f);
         Renderer2D::BeginScene(ortho, false);
         Renderer2D::SetOutputMode(0);
-        // Yerleşim sol üst kökenli, Renderer2D sol alt
+        // The layout has a top-left origin, Renderer2D a bottom-left one
         auto quad = [&](const std::shared_ptr<Texture2D>& tex, const glm::vec2& center, const glm::vec2& size, float alpha) {
             const glm::mat4 transform = glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(center.x, h - center.y, 0.0f)), glm::vec3(size, 1.0f));
             Renderer2D::DrawQuad(transform, tex, { 0.0f, 0.0f }, { 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, alpha });
@@ -319,10 +319,10 @@ namespace Conqueror::Runtime
     {
         if (m_SplashActive)
         {
-            // Sahne yüklemesinin uzun karesi süreyi atlatmasın
+            // The long frame of the scene load must not skip the timing
             m_SplashTime += std::min(ts.GetSeconds(), 1.0f / 20.0f);
             DrawSplash();
-            // İlk logo tam görününce proje yüklenir (takılma logonun arkasında kalır)
+            // The project loads once the first logo is fully visible (the hitch stays behind the logo)
             if (!m_ProjectLoaded && m_SplashTime >= std::min(0.5f, (m_SplashSteps.empty() ? 1.0f : m_SplashSteps.front().Duration) * 0.35f))
             {
                 m_ProjectLoaded = true;
@@ -342,7 +342,7 @@ namespace Conqueror::Runtime
             }
             return;
         }
-        // Oyuncunun kendi ekranları (açılış, paket çözülürken, hata): yalnız arayüz (OnImGuiRender)
+        // The player's own screens (start, while a package extracts, error): interface only (OnImGuiRender)
         if (m_Mode == Mode::Unpacking)
         {
             if (m_UnpackDone)
@@ -359,7 +359,7 @@ namespace Conqueror::Runtime
         if (!m_ActiveScene)
             return;
 
-        // Betik istekleri (önceki karede): oyundan çık / sahne değiştir
+        // Script requests (from the previous frame): quit the game / change the scene
         if (SceneManager::TakeQuitRequest())
         {
             Application::Get().Close();
@@ -370,9 +370,9 @@ namespace Conqueror::Runtime
 
         auto& window = Application::Get().GetWindow();
 
-        // Oyunun imleç kilidi (editördeki gibi): Esc ya da pencere odağının kaybı kilidi bırakır, imleç pencerenin
-        // ortasında çıkar; bırakılmışken oyun fareyi görmez. Pencereye herhangi bir fare tuşuyla tıklamak kilidi geri
-        // getirir (o tık oyuna gitmez)
+        // The game's cursor lock (as in the editor): Esc or losing window focus releases the lock, the cursor appears in the
+        // middle of the window; while released the game does not see the mouse. Clicking the window with any mouse button restores
+        // the lock (that click does not reach the game)
         if (Input::GetCursorMode() != 0)
         {
             const bool focused = glfwGetWindowAttrib(static_cast<GLFWwindow*>(window.GetNativeWindow()), GLFW_FOCUSED) != 0;
@@ -389,7 +389,7 @@ namespace Conqueror::Runtime
             }
         }
 
-        // Klavye/fare ImGui üzerinden (gerçek girdi + otomasyon testleri aynı yoldan)
+        // Keyboard / mouse through ImGui (real input and automation tests take the same path)
         GameInput::FeedFromImGui(true, true);
 
         uint32_t width = std::max(window.GetWidth(), 1u);
@@ -397,28 +397,28 @@ namespace Conqueror::Runtime
 
         // HDR sahne -> post-process -> pencere
         auto& post = PostProcess::Default();
-        // Pixel Perfect Camera: düşük çözünürlüklü sahne + tam sayı büyütme / çerçeve
+        // Pixel Perfect Camera: low-resolution scene + integer upscale / frame
         const PixelPerfect::View pixelView = PixelPerfect::Resolve(*m_ActiveScene, width, height);
-        // Sahne + post-process. renderOnly: aynı sahne durumu yalnız yeniden çizilir (zaman, oyun ve girdi ilerlemez; zamansal geçmişi ısıtma)
+        // Scene + post-process. renderOnly: the same scene state is only redrawn (time, game and input do not advance; warming the temporal history)
         auto renderFrame = [&](Timestep frameTs, bool renderOnly) {
             post.BeginScene(pixelView.RenderWidth, pixelView.RenderHeight);
             glm::vec3 bg = Math::SRGBToLinear(m_ActiveScene->ResolveCameraBackground(m_ActiveScene->GetPrimaryCameraEntity()).Color);
             RenderCommand::SetClearColor({ bg.r, bg.g, bg.b, 1.0f });
             RenderCommand::Clear();
-            // Development Build: Unreal gibi F1 tel kafes / F2 ışıksız / F3 ışıklı / F4 yalnız ışık (son oyunda yok)
+            // Development Build: like Unreal, F1 wireframe / F2 unlit / F3 lit / F4 lighting only (not in the final game)
             const bool devViewModes = Project::GetActive() && Project::GetActive()->GetConfig().Build.DevelopmentBuild;
             if (!devViewModes)
                 GameViewModes::Set(GameViewModes::Mode::Lit);
             else if (!renderOnly)
                 GameViewModes::HandleHotkeys();
-            // Görünüm modu anında değişir (275): hata ayıklama görünümünde zamansal geçmişler son ışıklı karede donar
+            // The view mode changes at once (275): in a debug view the temporal histories freeze at the last lit frame
             post.SetHoldTemporalHistory(GameViewModes::Current() != GameViewModes::Mode::Lit);
             GameViewModes::BeginScene();
             m_ActiveScene->OnUpdateRuntime(frameTs, renderOnly);
             GameViewModes::EndScene();
             post.EndScene();
 
-            // Pencere içinde çizim alanı: Android Automotive'de araç çubuklarının arasındaki bölge (pencere boyutu zaten bu alan)
+            // Drawing area inside the window: on Android Automotive the region between the car bars (the window size is already this area)
             int outX = 0, outY = 0;
 #ifdef __ANDROID__
             {
@@ -442,7 +442,7 @@ namespace Conqueror::Runtime
             post.SetPointUpscale(pixelView.PointSample);
             RenderCamera camera;
             m_ActiveScene->GetRuntimeRenderCamera(pixelView.RenderWidth, pixelView.RenderHeight, camera);
-            // Görünen gökyüzü her zaman ton eşlenir (boş sahnede beyaza patlamasın)
+            // The visible sky is always tone mapped (so it does not blow out to white in an empty scene)
             const bool skyVisible = m_ActiveScene->GetRenderSettings().Environment.Sky != SkyMode::SolidColor
                                  && m_ActiveScene->ResolveCameraBackground(m_ActiveScene->GetPrimaryCameraEntity()).DrawSky;
             PostProcessSettings resolvedPost = PostProcessVolumes::Resolve(*m_ActiveScene, m_ActiveScene->GetRenderSettings().Post, camera.Position);
@@ -452,9 +452,9 @@ namespace Conqueror::Runtime
             RenderCommand::SetViewport(outX, outY, width, height);
         };
         renderFrame(ts, false);
-        // 339 / 328: zamansal geçmiş baştan başladıysa (oyunun ilk karesi, sahne yüklendi, AA / çözünürlük değişti) aynı sahne durumu titreşim
-        // döngüsünün kalanı kadar yeniden çizilir: görüntü ilk karede oturmuş gelir, ince ayrıntı (küplerin arası) ilk karelerde yanıp
-        // sönmez. Kamera kesmesinde (ışınlanma, yeniden doğma) yapılmaz: oyun sırasında takılma olmasın
+        // 339 / 328: if the temporal history restarted (the game's first frame, a scene loaded, AA / resolution changed) the same scene state is
+        // redrawn for the rest of the jitter cycle: the image comes up settled in the first frame and thin detail (the gaps between the cubes) does
+        // not blink in the first frames. Not done on a camera cut (teleport, respawn): no hitch during play
         {
             bool cameraCut = false;
             const uint32_t warmup = post.TakeTemporalWarmup(&cameraCut);
@@ -462,7 +462,7 @@ namespace Conqueror::Runtime
                 renderFrame(Timestep(0.0f), true);
         }
 
-        // UI (ekran üstü canvas'lar)
+        // UI (screen-space canvases)
         glm::vec2 mouse = Input::GetMousePosition();
         bool down = Input::IsMouseButtonDown(Mouse::ButtonLeft);
         m_UIInput.Valid = true;
@@ -519,7 +519,7 @@ namespace Conqueror::Runtime
                 m_ActiveScene->OnViewportResize(ev.GetWidth(), ev.GetHeight());
             return false;
         });
-        // Açılış / hata ekranında pencereye bırakılan .cqspace açılır
+        // A .cqspace dropped onto the window opens from the start / error screen
         dispatcher.Dispatch<WindowFileDropEvent>([this](WindowFileDropEvent& ev)
         {
             if (m_Mode != Mode::Launcher && m_Mode != Mode::Error)
@@ -561,9 +561,9 @@ namespace Conqueror::Runtime
         }
 
         Project::SetActive(project);
-        Localization::SetRemapsActive(true);   // dile göre doku / ses / yazı tipi karşılıkları (Project Settings > Localization > Remaps)
+        Localization::SetRemapsActive(true);   // texture / sound / font substitutes per language (Project Settings > Localization > Remaps)
 
-        // Taşınabilir paket: betik dillerinin çalışma zamanları bu oyuncuda var mı (Python, .NET SDK, JDK); betik motoru artık kurulu
+        // Portable package: are the script languages' runtimes present in this player (Python, .NET SDK, JDK); the script engine is now set up
         if (!m_PackagePath.empty())
         {
             std::string reason;
@@ -594,7 +594,7 @@ namespace Conqueror::Runtime
             return false;
         }
 
-        // Oyuncu ayarları: tam ekran, yeniden boyutlandırma, vsync, simge
+        // Player settings: full screen, resizing, vsync, icon
         const auto& player = project->GetConfig().Player;
         auto& window = Application::Get().GetWindow();
         window.SetVSync(player.VSync);
@@ -603,7 +603,7 @@ namespace Conqueror::Runtime
             window.SetIcon((project->GetProjectDirectory() / player.Icon).string());
         else
             window.SetIcon(FileSystem::ResolveResourcePath("Resources/Logo/AppIcon/conqueror_256.png"));
-        // Steam Deck'te pencere modu yerine kenarlıksız tam ekran (Masaüstü modunda da oyun ekranı doldurur)
+        // On Steam Deck borderless full screen instead of windowed mode (the game fills the screen in Desktop mode too)
         const int fullscreen = player.FullscreenMode != 0 ? player.FullscreenMode : (Platform::IsSteamDeck() ? 1 : 0);
         if (fullscreen != 0)
             window.SetFullscreenMode(fullscreen);
@@ -612,7 +612,7 @@ namespace Conqueror::Runtime
         SceneManager::Reset();
         SceneManager::SetActiveScenePath(startScenePath);
         m_ActiveScene->SetRuntimeScene(true);
-        GodotNodes::InstantiateAutoloads(*m_ActiveScene);   // Project Settings > Autoload: sahneden önce, sahne değişince kalır
+        GodotNodes::InstantiateAutoloads(*m_ActiveScene);   // Project Settings > Autoload: before the scene, kept when the scene changes
         m_ActiveScene->OnRuntimeStart();
         
         // Ensure resize is handled initially
@@ -624,7 +624,7 @@ namespace Conqueror::Runtime
     void RuntimeLayer::SwitchScene(const std::filesystem::path& path)
     {
         auto scene = std::make_shared<Scene>();
-        // DontDestroyOnLoad / Autoload nesneleri yeni sahneye (yüklemeden önce: aynı tanıtıcılar boş sahnede serbest)
+        // DontDestroyOnLoad / Autoload objects move to the new scene (before loading: the same handles are free in the empty scene)
         if (m_ActiveScene)
             scene->AdoptPersistent(*m_ActiveScene);
         SceneSerializer serializer(scene);
@@ -635,7 +635,7 @@ namespace Conqueror::Runtime
         }
         if (m_ActiveScene)
             scene->FinishAdoption(*m_ActiveScene);
-        // Oyun içi geçiş: betik çalışma zamanları (statik durum) korunur
+        // In-game transition: the script runtimes (static state) are kept
         m_ActiveScene->OnRuntimeStop(false);
         m_ActiveScene->StopAllAudio();
         m_ActiveScene = scene;
@@ -646,7 +646,7 @@ namespace Conqueror::Runtime
         CQ_CORE_INFO("Loaded scene {0}", path.filename().string());
     }
 
-    // ---- Taşınabilir oyun paketi ve oyuncunun açılış ekranı ----
+    // ---- Portable game package and the player's start screen ----
 
     void RuntimeLayer::ClearScreen()
     {
@@ -672,7 +672,7 @@ namespace Conqueror::Runtime
         m_UnpackError.clear();
         m_Manifest = {};
         CQ_CORE_INFO("[GamePackage] Opening {0}", m_PackagePath.string());
-        // Bildirim, uyumluluk (motor sürümü, özellikler) ve ilk açılışta önbelleğe çözme arka planda: büyük oyunda pencere donmasın
+        // The manifest, compatibility (engine version, features) and the first-start extraction into the cache run in the background: no window freeze for a big game
         const std::string file = m_PackagePath.string();
         m_UnpackThread = std::thread([this, file]() {
             GamePackage::Manifest manifest;
@@ -686,7 +686,7 @@ namespace Conqueror::Runtime
             m_UnpackedDir = dir;
             m_UnpackError = error;
             m_UnpackOk = ok;
-            m_UnpackDone = true;   // ana iş parçacığı bunu gördükten sonra (join ile) alanları okur
+            m_UnpackDone = true;   // the main thread reads the fields after it sees this (through join)
         });
     }
 
@@ -709,7 +709,7 @@ namespace Conqueror::Runtime
                              s += (s.empty() ? "" : ", ") + l;
                          return s;
                      }());
-        // Açılış ekranından açılan oyun: pencere başlığı, boyutu ve betik hata ayıklaması burada (komut satırında RuntimeApp yapar)
+        // A game opened from the start screen: window title, size and script debugging are set here (on the command line RuntimeApp does it)
         if (m_FromLauncher)
         {
             std::string text;
@@ -760,7 +760,7 @@ namespace Conqueror::Runtime
 
     void RuntimeLayer::PollOpenRequests()
     {
-        // Platform katmanından gelen istek (iOS belge açma ...)
+        // Request from the platform layer (iOS document open ...)
         std::string request;
         if (GamePackage::TakeOpenRequest(request))
         {
@@ -768,7 +768,7 @@ namespace Conqueror::Runtime
             BeginOpenPackage(request);
             return;
         }
-        // Linux dosya iletişim kutusunun sonucu
+        // Result of the Linux file dialog
         std::string picked, error;
         {
             std::lock_guard lock(m_Dialog->Mutex);
@@ -792,7 +792,7 @@ namespace Conqueror::Runtime
     {
         m_LauncherMessage.clear();
 #if defined(CQ_PLAYER_NFD)
-        // Windows / macOS: sistemin dosya iletişim kutusu (kalıcı pencere, ana iş parçacığında)
+        // Windows / macOS: the system file dialog (modal, on the main thread)
         if (NFD_Init() != NFD_OKAY)
         {
             m_LauncherMessage = std::string("The file dialog could not be opened: ") + (NFD_GetError() ? NFD_GetError() : "unknown error");
@@ -816,7 +816,7 @@ namespace Conqueror::Runtime
             BeginOpenPackage(path);
         }
 #elif defined(CQ_RUNTIME_DESKTOP) && !defined(_WIN32) && !defined(__APPLE__)
-        // Linux / BSD: zenity ya da kdialog alt süreci (oyuncu GTK / Qt'ye bağlanmaz); kareler sürsün diye ayrı iş parçacığında
+        // Linux / BSD: a zenity or kdialog subprocess (the player does not link GTK / Qt); on a separate thread so the frames keep going
         {
             std::lock_guard lock(m_Dialog->Mutex);
             if (m_Dialog->Running)
@@ -871,7 +871,7 @@ namespace Conqueror::Runtime
 
     namespace
     {
-        // Oyuncunun ekranları: ana pencereyi dolduran, kaydedilmeyen pencere; içerik ortada en fazla 760 px genişlikte
+        // The player's screens: a window that fills the main window and is not saved; the content is centred, at most 760 px wide
         bool BeginPlayerScreen(const char* id, float& column)
         {
             const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -963,7 +963,7 @@ namespace Conqueror::Runtime
             ImGui::PopStyleColor();
         }
 
-        // Son açılan oyunlar ve oyun klasörlerinde bulunanlar: tıklayınca açılır
+        // Recently opened games and those found in the game folders: a click opens them
         std::string open;
         int remove = -1;
         auto gameRow = [&](const std::string& path, const std::string& name, const std::string& detail, int index) {

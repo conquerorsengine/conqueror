@@ -32,8 +32,8 @@ namespace Conqueror::Runtime
 
     namespace
     {
-        // Proje klasörü: "--" ile başlamayan ilk argüman; yoksa oyunun kendi klasörü (çift tıklamada
-        // çalışma dizini ev klasörü olabilir), o da yoksa çalışma dizini
+        // Project folder: the first argument that does not start with "--"; otherwise the game's own folder (on a double-click
+        // the working directory may be the home folder), and failing that the working directory
         std::filesystem::path FindProjectPath(const ApplicationCommandLineArgs& args)
         {
             for (int i = 1; i < args.Count; ++i)
@@ -41,7 +41,7 @@ namespace Conqueror::Runtime
                 std::string a = args.Args[i] ? args.Args[i] : "";
                 if (a.rfind("--", 0) == 0)
                 {
-                    // Değer alan seçenekler
+                    // Options that take a value
                     if ((a == "--connect" || a == "--port") && i + 1 < args.Count)
                         ++i;
                     continue;
@@ -57,7 +57,7 @@ namespace Conqueror::Runtime
             for (const auto& entry : std::filesystem::directory_iterator(cwd, ec))
                 if (entry.path().extension() == ".cqproj")
                     return cwd;
-            return {};   // oyun yok: oyuncunun açılış ekranı ("Open a .cqspace" + son açılanlar)
+            return {};   // no game: the player's start screen ("Open a .cqspace" + recently opened)
         }
     }
 }
@@ -72,7 +72,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.Height = 720;
 
     std::filesystem::path projectPath = Conqueror::Runtime::FindProjectPath(args);
-    // Taşınabilir oyun paketi (264): ConquerorsRuntime <oyun>.cqspace ya da dosya ilişkilendirmesiyle çift tık
+    // Portable game package (264): ConquerorsRuntime <game>.cqspace, or a double-click through the file association
     std::filesystem::path packagePath;
     std::error_code ec;
     if (Conqueror::GamePackage::IsPackagePath(projectPath.string()) && std::filesystem::is_regular_file(projectPath, ec))
@@ -81,7 +81,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
         projectPath.clear();
     }
 
-    // Pencere başlığı ve boyutu proje ayarlarından (Player Settings): oyunun klasöründeki ya da paketin içindeki .cqproj
+    // Window title and size from the project settings (Player Settings): the .cqproj in the game's folder or inside the package
     for (int once = 0; once < 1; ++once)
     {
         auto project = std::make_shared<Project>();
@@ -108,7 +108,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
             const auto& cfg = project->GetConfig();
             if (!cfg.Name.empty())
                 spec.Name = cfg.Name;
-            // Development Build: Script Debugging (betikler optimizasyonsuz) ve Wait For Debugger (bağlanana kadar bekle)
+            // Development Build: Script Debugging (scripts without optimisation) and Wait For Debugger (wait until one attaches)
             if (cfg.Build.DevelopmentBuild && cfg.Build.ScriptDebugging)
                 Conqueror::Scripting::ScriptDebugMode() = true;
             if (cfg.Build.DevelopmentBuild && cfg.Build.WaitForDebugger && !Conqueror::Platform::IsDebuggerAttached())
@@ -121,7 +121,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
             spec.Height = (uint32_t)cfg.Player.Height;
             spec.GraphicsBackend = cfg.Player.GraphicsAPI;
 #if !defined(_WIN32)
-            // Pencere uygulama kimliği (Wayland app_id / X11 sınıfı): ürün adı (küçük harf); masaüstü simgesi bununla eşleşir
+            // Window application id (Wayland app_id / X11 class): the product name (lower case); the desktop icon matches it
             if (!std::getenv("CQ_APP_ID") && !cfg.Name.empty())
             {
                 std::string id;
@@ -132,7 +132,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
                     setenv("CQ_APP_ID", id.c_str(), 0);
             }
 #endif
-            // Platform ayarları (Project Settings > Player > Platform Settings); kullanıcının ortam değişkeni önceliklidir
+            // Platform settings (Project Settings > Player > Platform Settings); the user's environment variable takes priority
 #if defined(CQ_PLATFORM_QNX)
             if (!cfg.Player.QNX.FillDisplay)
                 setenv("CQ_QNX_WINDOWED", "1", 0);
@@ -150,7 +150,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
         }
         break;
     }
-    // Steam Deck: ekranın kendi çözünürlüğü (1280x800, 16:10)
+    // Steam Deck: the screen's own resolution (1280x800, 16:10)
     if (Conqueror::Platform::IsSteamDeck())
     {
         spec.Width = 1280;
@@ -160,7 +160,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     return new Conqueror::Runtime::RuntimeApp(spec, projectPath, packagePath);
 }
 
-// Masaüstü main() ve Android android_main() (AndroidMain.cpp) ortak gövdesi
+// Shared body of the desktop main() and the Android android_main() (AndroidMain.cpp)
 int CQ_RuntimeMain(int argc, char** argv)
 {
     Conqueror::Log::Init();
@@ -169,13 +169,13 @@ int CQ_RuntimeMain(int argc, char** argv)
     auto app = Conqueror::CreateApplication({ argc, argv });
     app->Run();
     delete app;
-    Conqueror::Log::Shutdown();   // son günlük satırları da dosyaya
+    Conqueror::Log::Shutdown();   // the last log lines into the file as well
 
     return 0;
 }
 
-// iOS / iPadOS: main() UIKit'i başlatır (iOSMain.mm), motor application:didFinishLaunching içinde kurulur. HarmonyOS: oyuncu HAP'in
-// yüklediği paylaşımlı kitaplıktır, giriş NAPI modülünden (OhosMain.cpp)
+// iOS / iPadOS: main() starts UIKit (iOSMain.mm), the engine is set up in application:didFinishLaunching. HarmonyOS: the player is a
+// shared library that the HAP loads, the entry point is the NAPI module (OhosMain.cpp)
 #if !defined(__ANDROID__) && !defined(CQ_PLATFORM_IOS) && !defined(__OHOS__)
 int main(int argc, char** argv)
 {

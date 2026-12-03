@@ -9,11 +9,11 @@ import java.nio.file.*;
 import java.util.*;
 import javax.tools.*;
 
-/** Yerel motor <-> JVM köprüsü (motor tarafından derlenir; düzenlemeyin). Tüm çağrılar ana iş parçacığındadır. */
+/** Native engine <-> JVM bridge (compiled by the engine; do not edit). All calls happen on the main thread. */
 public final class Host {
     private Host() {}
 
-    // Motor tarafından RegisterNatives ile bağlanır
+    // Bound by the engine with RegisterNatives
     static native String callNative(int index, String argsJson);
     static native void log(int level, String message);
 
@@ -29,7 +29,7 @@ public final class Host {
         final Map<String, Method> methods = new HashMap<>();
     }
 
-    // ── Köprü ──
+    // ── Bridge ──
     static Value call(int index, Value... args) {
         String json = Json.write(Value.of(Arrays.asList(args)));
         String result = callNative(index, json);
@@ -48,7 +48,7 @@ public final class Host {
 
     public static String getLastError() { return lastError; }
 
-    // ── Derleme (JDK derleyici API'si, süreç içinde) ──
+    // ── Compilation (JDK compiler API, in process) ──
     public static String compile(String[] sources, String outDir, String classpath) {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         if (javac == null) return "{\"ok\":false,\"diagnostics\":[{\"line\":0,\"col\":0,\"kind\":\"ERROR\",\"message\":\"No Java compiler (a JDK, not a JRE, is required)\",\"file\":\"\"}]}";
@@ -65,7 +65,7 @@ public final class Host {
         }
     }
 
-    /** Tek dosya sözdizimi denetimi (yalnızca ayrıştırma; derleme yok) */
+    /** Single-file syntax check (parsing only; no compilation) */
     public static String checkSyntax(String source, String name) {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         if (javac == null) return "{\"ok\":true,\"diagnostics\":[]}";
@@ -99,13 +99,13 @@ public final class Host {
         return sb.append("]}").toString();
     }
 
-    // ── Sınıf yükleme ──
+    // ── Class loading ──
     public static boolean loadClasses(String dir) {
         try {
             URLClassLoader fresh = new URLClassLoader(new URL[] { new File(dir).toURI().toURL() }, Host.class.getClassLoader());
             URLClassLoader old = loader;
             loader = fresh;
-            // Sıcak yeniden yükleme: örnekleri yeni sınıflara taşı (alanlar ada göre)
+            // Hot reload: move the instances to the new classes (fields by name)
             for (Slot slot : instances.values()) {
                 Class<?> type;
                 try { type = Class.forName(slot.type.getName(), true, fresh); } catch (ClassNotFoundException e) { continue; }
@@ -144,7 +144,7 @@ public final class Host {
         loader = null;
     }
 
-    // ── Örnekler ──
+    // ── Instances ──
     public static int createInstance(String className, long entity) {
         try {
             if (loader == null) { lastError = "Java scripts are not loaded"; return 0; }
@@ -223,7 +223,7 @@ public final class Host {
     }
 
     // ── Data Asset ──
-    // DataAsset.load: .cqdata değerleri (motorun LoadDataAsset'i, sınıf varsayılanlarıyla birleşmiş) public alanlara yazılır
+    // DataAsset.load: the .cqdata values (the engine's LoadDataAsset, merged with the class defaults) are written to the public fields
     static <T extends DataAsset> T loadDataAsset(Class<T> type, String path) {
         Value map = NativeBridge.LoadDataAsset(path);
         if (map.kind != Value.Kind.MAP) return null;
@@ -312,7 +312,7 @@ public final class Host {
         }
     }
 
-    // ── İnceleme ──
+    // ── Inspection ──
     public static String describe(String dir) {
         StringBuilder sb = new StringBuilder("[");
         try (URLClassLoader probe = new URLClassLoader(new URL[] { new File(dir).toURI().toURL() }, Host.class.getClassLoader())) {
