@@ -406,6 +406,7 @@ namespace Conqueror::VkGL
     void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) arka uç nesnelerine hata ayıklama adı verir
     void NameVkObject(VkObjectType type, uint64_t handle, const std::string& name);
     void MemoryBarrierGL(GLbitfield barriers);
+    void TextureBarrierGL();   // 381: glTextureBarrier
     // 307: GPU'ya ait arabellek (hesaplama gölgelendiricisinin yazdığı) kopyası / geri okuması (false: ön yüz gölge kopyayı kullanır),
     // glFenceSync gönderim sayacı, dolaylı çizim ve katmanın sağlamadığı GL işlevleri (GetProcAddress boş döner)
     bool CopyBufferGL(Buffer& src, Buffer& dst, size_t srcOffset, size_t dstOffset, size_t size);

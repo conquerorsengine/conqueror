@@ -2364,6 +2364,15 @@
                 MemoryBarrierGL(barriers);
         }
 
+        // 381: glTextureBarrier (GL 4.5 / ARB_texture_barrier): önceki çizimlerin dokulara yazdıkları sonraki çizimlerin doku okumalarında
+        // görünür olur (yumuşak parçacıklar ve su, derinlik yazımı kapalıyken sahne derinliğini örnekler). Eskiden çeviri katmanında
+        // yoktu: saplama Log'a "Unimplemented GL function called: glTextureBarrier" yazıyor, eşitleme yapılmıyordu
+        void APIENTRY TextureBarrierEntry()
+        {
+            if (Live())
+                TextureBarrierGL();
+        }
+
         // glNamedBufferStorage: değişmez boyutlu arabellek; çeviri katmanında glNamedBufferData gibi (bayraklar yalnız GL doğrulaması içindir)
         void APIENTRY NamedBufferStorage(GLuint buffer, GLsizeiptr size, const void* data, GLbitfield)
         {
@@ -2775,6 +2784,7 @@
             CQ_VKGL_FN(CopyImageSubData, CopyImageSubDataEntry), CQ_VKGL_FN(ClearBufferfv, ClearBufferfvEntry), CQ_VKGL_FN(GetBooleani_v, GetBooleani_v),
             CQ_VKGL_FN(BindImageTexture, BindImageTexture), CQ_VKGL_FN(DispatchCompute, DispatchComputeEntry),
             CQ_VKGL_FN(DispatchComputeIndirect, DispatchComputeIndirectEntry), CQ_VKGL_FN(MemoryBarrier, MemoryBarrierEntry),
+            CQ_VKGL_FN(TextureBarrier, TextureBarrierEntry), CQ_VKGL_FN(TextureBarrierNV, TextureBarrierEntry),
             CQ_VKGL_FN(NamedBufferStorage, NamedBufferStorage), CQ_VKGL_FN(BufferStorage, BufferStorage),
             CQ_VKGL_FN(ClearNamedBufferData, ClearNamedBufferData), CQ_VKGL_FN(ClearBufferData, ClearBufferData),
             CQ_VKGL_FN(BindBufferRange, BindBufferRange),
