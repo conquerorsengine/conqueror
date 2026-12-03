@@ -1,0 +1,38 @@
+# template: fps
+# 391: oyun oynanırken (fare oyuna kilitli, Game görünümü odakta) tıklamalar ve tuşlar editörün panellerine, menülerine geçip bir şey
+# seçmemeli. Fare kilitliyken ImGui fareyi görmez (NoMouse), oyun odaktayken editör kısayolları (Ctrl+D, Ctrl+A, Delete, F2, W/E/R) çalışmaz.
+# Hierarchy, Inspector, menü çubuğu ve araç çubuğunun üstündeki noktalara tıklanır, kısayollara basılır: hiçbir nesne seçilmemeli,
+# menü açılmamalı, sahne değişmemeli
+timeout 300
+wait 60
+focus Game
+play
+wait 90
+expect_selected <none>
+click 120 300
+wait 3
+click 120 420
+wait 3
+click 1650 300
+wait 3
+click 30 48
+wait 3
+click 1219 100
+wait 3
+key ctrl+d
+wait 3
+key ctrl+a
+wait 3
+key Delete
+wait 3
+key F2
+wait 3
+key w
+key e
+key r
+wait 10
+expect_selected <none>
+expect_no_item "Open Project..."
+stop
+wait 20
+expect_selected <none>
