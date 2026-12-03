@@ -612,6 +612,15 @@ namespace Conqueror
                 error = "unknown gamepad command " + sub;
                 return false;
             }
+            if (cmd == "expect_nav_cursor")
+            {
+                // expect_nav_cursor visible|hidden: klavye gezinme imleci (mavi çerçeve) görünüyor mu (378)
+                if (t.size() < 2 || (t[1] != "visible" && t[1] != "hidden")) { error = "expect_nav_cursor visible|hidden"; return false; }
+                const bool visible = GImGui && GImGui->NavCursorVisible && GImGui->NavId != 0;
+                Automation::Report(std::string("NAV_CURSOR ") + (visible ? "visible" : "hidden"));
+                if (visible != (t[1] == "visible")) { error = std::string("nav cursor is ") + (visible ? "visible" : "hidden"); return false; }
+                return true;
+            }
             if (cmd == "dump_items")
             {
                 DumpItems(t.size() > 1 ? t[1] : std::string("automation_items.txt"));
