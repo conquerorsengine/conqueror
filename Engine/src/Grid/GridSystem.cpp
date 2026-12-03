@@ -75,6 +75,8 @@ namespace Conqueror::GridSystem
             std::unordered_map<std::string, std::shared_ptr<Material>> Materials;
         };
         Caches s_Caches;
+        // 376: karo kenarı çerçeve dokuları (bant payına göre); GL bağlamı kapanmadan Shutdown'da bırakılır
+        std::unordered_map<int, std::shared_ptr<Texture2D>> s_OutlineFrames;
 
         std::shared_ptr<Texture2D> TextureFor(const std::string& path)
         {
@@ -927,6 +929,44 @@ namespace Conqueror::GridSystem
         s_Focus = { tilemapEntity, gridEntity, mode, TimeManager::GetFrameCount() };
     }
 
+    namespace
+    {
+        // 376: karo kenarı çerçeve dokusu. Kenarlar eskiden hücre başına dört ince dörtgen olarak çiziliyordu (hücrenin %4'ü): uzaklaşınca
+        // 1 pikselden ince dörtgenler piksel merkezine kimi yerde denk gelip kimi yerde gelmiyor, karoların üstünde düzensiz koyu dikey
+        // çizgiler ve kesik görünen sütunlar çıkıyordu. Çerçeve artık hücreyi kaplayan tek dörtgen: kenar bandının her teksele düşen payı
+        // alfaya yazılı, mip zinciri ve üç doğrusal süzme uzaklaşınca bandı alanına göre inceltir (SSAA gibi tekdüze), yakında keskin kalır
+        std::shared_ptr<Texture2D> OutlineFrameTexture(float band)
+        {
+            auto& s_Frames = s_OutlineFrames;
+            const int key = (int)std::lround(std::clamp(band, 0.001f, 0.25f) * 10000.0f);
+            if (auto it = s_Frames.find(key); it != s_Frames.end())
+                return it->second;
+            constexpr uint32_t N = 1024;
+            const float b = (float)key / 10000.0f;
+            auto bandCoverage = [&](uint32_t i) {
+                const float t0 = (float)i / (float)N, t1 = (float)(i + 1) / (float)N;
+                const float lo = std::max(0.0f, std::min(t1, b) - t0);            // [0, b] bandı
+                const float hi = std::max(0.0f, t1 - std::max(t0, 1.0f - b));     // [1 - b, 1] bandı
+                return std::clamp((lo + hi) * (float)N, 0.0f, 1.0f);
+            };
+            std::vector<float> cov(N);
+            for (uint32_t i = 0; i < N; ++i)
+                cov[i] = bandCoverage(i);
+            std::vector<unsigned char> px((size_t)N * N * 4);
+            for (uint32_t y = 0; y < N; ++y)
+                for (uint32_t x = 0; x < N; ++x)
+                {
+                    const float a = 1.0f - (1.0f - cov[x]) * (1.0f - cov[y]);   // dikey ve yatay bantların birleşimi
+                    unsigned char* q = &px[((size_t)y * N + x) * 4];
+                    q[0] = q[1] = q[2] = 255;
+                    q[3] = (unsigned char)std::lround(a * 255.0f);
+                }
+            auto tex = Texture2D::CreateFromRawBGRA(N, N, px.data());
+            s_Frames[key] = tex;
+            return tex;
+        }
+    }
+
     void DrawTilemap2D(Scene& scene, Entity e)
     {
         auto& map = e.GetComponent<TilemapComponent>();
@@ -1000,6 +1040,19 @@ namespace Conqueror::GridSystem
             {
                 glm::vec2 center = CellToPlane(g, c);
                 glm::vec4 edge(color.r * 0.55f, color.g * 0.55f, color.b * 0.55f, color.a);
+                // Dörtgen hücre (kare, dikdörtgen, izometrik eşkenar dörtgen): eski içe kaydırmanın (köşeden merkeze doğru 'outline')
+                // her eksendeki payı outline / (2 * köşe-merkez uzaklığı); tek çerçeve dörtgeni
+                std::shared_ptr<Texture2D> frame;
+                if (corners.size() == 4)
+                    if (const float half = glm::length(center - corners[0]); half > 1e-5f)
+                        frame = OutlineFrameTexture(outline / (2.0f * half));
+                if (frame)
+                {
+                    glm::vec3 q[4] = { toWorld(corners[3]), toWorld(corners[0]), toWorld(corners[1]), toWorld(corners[2]) };
+                    glm::vec2 uv[4] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+                    Renderer2D::DrawQuadCorners(q, uv, frame, edge);
+                }
+                else
                 for (size_t i = 0; i < corners.size(); ++i)
                 {
                     glm::vec2 p0 = corners[i], p1 = corners[(i + 1) % corners.size()];
@@ -1181,5 +1234,6 @@ namespace Conqueror::GridSystem
         s_Caches.Textures.clear();
         s_Caches.Prisms.clear();
         s_Caches.Materials.clear();
+        s_OutlineFrames.clear();
     }
 }
