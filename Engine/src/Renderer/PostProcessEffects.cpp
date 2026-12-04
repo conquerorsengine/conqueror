@@ -961,6 +961,7 @@ namespace Conqueror
         m_HistoryValid = true;
         m_TAACoverageValid = true;
         m_TAACoverageFrame = m_FrameIndex;
+        m_TAARanFrame = m_FrameIndex;
         m_TAAResolved = true;
     }
 

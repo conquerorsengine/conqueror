@@ -444,6 +444,9 @@ namespace Conqueror
         // (UV ile) okunur; ısınma çizimi gerekmez
         bool m_TAACarryPending = false;
         bool m_TAAUCarryPending = false;   // 386: TAAU (TAA + NIS ...) geçmişi yeni çıktı boyutuna ölçeklenip taşınır
+        // 386: yerel TAA / TAAU en son hangi karede çalıştı (geçmiş yalnız bir önceki karede çalışan yöntemde taşınır: AA kipi değişirken
+        // eski, bayat bir geçmiş geçerli sayılmasın)
+        uint32_t m_TAARanFrame = 0xFFFFFFF0u, m_TAAURanFrame = 0xFFFFFFF0u;   // m_FrameIndex ile aynı tür
         uint32_t m_FrameIndex = 0;
         glm::vec2 m_JitterNDC{ 0.0f };
         bool m_JitterActive = false;    // bu karede sahne titreşimli çizildi
