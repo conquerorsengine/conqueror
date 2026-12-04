@@ -26,6 +26,17 @@ namespace Conqueror::AssetGuid
     // .meta yazanlar (içe aktarma ayarları) kimliği korur: eski metindeki kimlik satırı yeni metnin başına eklenir
     CQ_API std::string KeepGuid(const std::string& metaPath, const std::string& newMetaText);
 
+    // Kimlik oluşturma açık / kapalı (varsayılan açık). Kaydedilmemiş değişiklik denetimi gibi geçici yazımlar kapatır: proje yalnız açılınca
+    // (kaydetmeden) varlıkların yanına .meta yazılmaz; tablo var olan kimliklerle kurulur
+    CQ_API void SetCreateEnabled(bool enabled);
+    CQ_API bool CreateEnabled();
+    struct ScopedNoCreate
+    {
+        bool Previous;
+        ScopedNoCreate() : Previous(CreateEnabled()) { SetCreateEnabled(false); }
+        ~ScopedNoCreate() { SetCreateEnabled(Previous); }
+    };
+
     // Proje dosyasının metni için kimlik tablosu: metinde geçen ve var olan "Assets/..." yollarının (yol, kimlik) çiftleri, yola göre
     // sıralı (kaydeden "AssetIds" eşlemesi olarak kök eşlemenin sonuna yazar). Proje yoksa boş
     CQ_API std::vector<std::pair<std::string, std::string>> MakeTable(const std::string& yamlText);

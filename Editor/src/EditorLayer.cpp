@@ -124,6 +124,7 @@
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Core/Project/Project.h"
 #include "Core/Project/ProjectSerializer.h"
+#include "Core/Assets/AssetGuid.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Utils/FileSystem.h"
 #include "Core/Automation/Automation.h"
@@ -3988,6 +3989,7 @@ namespace Conqueror::Editor
         // yalnız açılan, hiç değiştirilmeyen widget / prefab'ı yeniden kaydediyordu (depodaki örnek dosyaları açınca değişiyordu)
         {
             const std::filesystem::path tmp = StageTempFile();
+            AssetGuid::ScopedNoCreate noIds;   // geçici yazım: .meta oluşturmaz
             s.SavedText = PrefabSerializer::Serialize(root, tmp, widget) ? ReadWholeFile(tmp) : ReadWholeFile(path);
             std::error_code ec;
             std::filesystem::remove(tmp, ec);
@@ -4065,7 +4067,12 @@ namespace Conqueror::Editor
         const std::filesystem::path tmp = StageTempFile();
         // Kaydedilen biçimle aynı (UI Widget öğeleri kimlikleriyle yazılır): kimliksiz yazılınca her denetimde kaydedilen dosyadan farklı
         // çıkıyor, widget açık kaldıkça yarım saniyede bir yeniden kaydediliyordu (308)
-        if (!PrefabSerializer::Serialize(root, tmp, s.Path.extension() == UIWidgets::Extension))
+        bool serialized = false;
+        {
+            AssetGuid::ScopedNoCreate noIds;   // geçici yazım: .meta oluşturmaz
+            serialized = PrefabSerializer::Serialize(root, tmp, s.Path.extension() == UIWidgets::Extension);
+        }
+        if (!serialized)
             return;
         const std::string now = ReadWholeFile(tmp);
         std::error_code ec;
@@ -4349,9 +4356,12 @@ namespace Conqueror::Editor
         const auto projectDir = Project::GetActiveProjectDirectory();
         const std::filesystem::path probe = (projectDir.empty() ? std::filesystem::temp_directory_path(ec) : projectDir / "Library") / ".unsaved_check.cqscene";
         std::filesystem::create_directories(probe.parent_path(), ec);
-        // Oyun modunda da düzenleyici sahnesi karşılaştırılır (oyun kopyası değil)
+        // Oyun modunda da düzenleyici sahnesi karşılaştırılır (oyun kopyası değil). Geçici yazım: varlıklar için kimlik (.meta) oluşturmaz
         SceneSerializer serializer(m_EditorScene);
-        serializer.Serialize(probe);
+        {
+            AssetGuid::ScopedNoCreate noIds;
+            serializer.Serialize(probe);
+        }
         std::string text = NormalizeSceneFile(probe);
         std::filesystem::remove(probe, ec);
         return text;
@@ -11667,11 +11677,17 @@ namespace Conqueror::Editor
             std::filesystem::path t(a[1]);
             if (t.is_relative() && !Project::GetActiveProjectDirectory().empty())
                 t = Project::GetActiveProjectDirectory() / t;
+            const bool wantAbsent = a.size() > 3 && a[3] == "absent";
             std::ifstream f(t, std::ios::binary);
-            if (!f) { err = "cannot read " + a[1]; return false; }
+            if (!f)
+            {
+                if (wantAbsent)
+                    return true;   // dosya yok: metin de yok
+                err = "cannot read " + a[1];
+                return false;
+            }
             const std::string text((std::istreambuf_iterator<char>(f)), {});
             const bool found = text.find(a[2]) != std::string::npos;
-            const bool wantAbsent = a.size() > 3 && a[3] == "absent";
             if (found == wantAbsent) { err = found ? "text found: " + a[2] : "text not found: " + a[2]; return false; }
             return true;
         });
