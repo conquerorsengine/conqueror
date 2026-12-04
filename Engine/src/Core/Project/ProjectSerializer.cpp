@@ -14,6 +14,9 @@ namespace Conqueror {
     {
     }
 
+    // 394: .cqproj biçiminin sürümü; biçim değiştiğinde artar, eski dosyalar DeserializeText'te çevrilir
+    static constexpr int kProjectFormatVersion = 1;
+
     bool ProjectSerializer::Serialize(const std::filesystem::path& filepath)
     {
         std::ofstream fout(filepath);
@@ -27,6 +30,7 @@ namespace Conqueror {
 
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "FormatVersion" << YAML::Value << kProjectFormatVersion;
         out << YAML::Key << "Project" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "Name" << YAML::Value << config.Name;
         out << YAML::Key << "Organization" << YAML::Value << config.Organization;
@@ -192,6 +196,10 @@ namespace Conqueror {
         auto projectNode = data["Project"];
         if (!projectNode || !projectNode.IsMap())
             return false;
+        // 394: proje dosyası biçiminin sürümü (yoksa 0 = 4 Aralık 2026 öncesi, yapısı 1 ile aynı)
+        if (const int format = data["FormatVersion"] ? data["FormatVersion"].as<int>(0) : 0; format > kProjectFormatVersion)
+            CQ_CORE_WARN("{0} was saved by a newer version of Conqueror's Engine (project format {1}, this editor reads up to {2}); settings it does "
+                         "not know are not kept when the project is saved here", filepath.filename().string(), format, kProjectFormatVersion);
 
         auto& config = m_Project->GetConfig();
         if (projectNode["Name"])

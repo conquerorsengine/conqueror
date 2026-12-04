@@ -1,0 +1,25 @@
+# template: basic3d
+# 394: sahne ve proje dosyalarının biçim sürümü. Kaydedilen sahne ve proje "FormatVersion: 1" taşır; sürüm satırı olmayan eski sahne
+# açılır ve yeni sürümle kaydedilir; daha yeni bir sürümün yazdığı sahne açılır, bilinmeyen verinin kaydedilince kaybolacağı uyarılır
+timeout 300
+wait 40
+save_scene_as Assets/Scenes/fv_new.cqscene
+wait 5
+file_expect_contains Assets/Scenes/fv_new.cqscene "FormatVersion: 1"
+save_project
+wait 5
+file_expect_contains Reg_scene_format_version.cqproj "FormatVersion: 1"
+content_drop "{dir}/assets/sceneformat/legacy_no_version.cqscene"
+content_drop "{dir}/assets/sceneformat/future_format.cqscene"
+wait 10
+open_scene Assets/legacy_no_version.cqscene
+wait 20
+expect_entities 1 LegacyCube
+log_expect "saved by a newer version" absent
+save_scene
+wait 5
+file_expect_contains Assets/legacy_no_version.cqscene "FormatVersion: 1"
+open_scene Assets/future_format.cqscene
+wait 20
+expect_entities 1 FutureCube
+log_expect "future_format.cqscene was saved by a newer version of Conqueror's Engine (scene format 99"

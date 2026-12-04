@@ -27,6 +27,14 @@ namespace Conqueror::Editor
         std::string GetRedoDescription() const;
 
         void Clear();
+        // 394: varlık taşındı / yeniden adlandırıldı: geri alma ve yineleme komutlarındaki eski yol yenisi olur
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel)
+        {
+            for (auto* stack : { &m_UndoStack, &m_RedoStack })
+                for (auto& command : *stack)
+                    if (command)
+                        command->OnAssetMoved(oldRel, newRel);
+        }
         // Her Execute / Undo / Redo / Clear'da artar: bu karede bir komut işlendi mi (oluşturma algılayıcısı)
         uint64_t GetVersion() const { return m_Version; }
         // Prefab Mode (218): sahnenin geri alma geçmişi prefab düzenlenirken saklanır, çıkınca geri gelir

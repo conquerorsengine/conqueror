@@ -1,3 +1,4 @@
+#include "Core/Assets/AssetGuid.h"
 #include "PrefabSerializer.h"
 #include "SceneSerializer.h"
 #include "Scene/Components.h"
@@ -133,6 +134,14 @@ namespace Conqueror
         }
 
         std::string LoadResolvedText(const fs::path& path, int depth = 0);
+        // Variant dosyasının kendisi (taban çözülmeden); editörün dışında taşınan taban prefab kimliğiyle bulunur (394)
+        YAML::Node LoadVariantYaml(const fs::path& path)
+        {
+            std::ifstream f(path, std::ios::binary);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            return YAML::Load(AssetGuid::ResolveMoved(ss.str(), path.filename().string()));
+        }
 
         // Variant dosyasını tam sahne YAML metnine aç
         std::string ExpandVariant(const YAML::Node& v, int depth)
@@ -232,7 +241,8 @@ namespace Conqueror
                 return {};
             std::stringstream ss;
             ss << f.rdbuf();
-            std::string text = ss.str();
+            // 394: editörün dışında taşınan varlıklar kimlikleriyle bulunur
+            std::string text = AssetGuid::ResolveMoved(ss.str(), path.filename().string());
             if (!IsVariantFile(path))
                 return text;
             try
@@ -358,7 +368,7 @@ namespace Conqueror
             {
                 try
                 {
-                    YAML::Node root = YAML::LoadFile(path.string());
+                    YAML::Node root = LoadVariantYaml(path);
                     if (root["PrefabVariant"] && root["PrefabVariant"]["Base"])
                         t = std::max(t, ChainTime(ResolveIn(root["PrefabVariant"]["Base"].as<std::string>()), depth + 1));
                 }
@@ -468,7 +478,7 @@ namespace Conqueror
             return {};
         try
         {
-            YAML::Node root = YAML::LoadFile(path.string());
+            YAML::Node root = LoadVariantYaml(path);
             return root["PrefabVariant"]["Base"].as<std::string>();
         }
         catch (...) { return {}; }
@@ -577,15 +587,13 @@ namespace Conqueror
             return false;
         }
         SceneSerializer serializer(temp);
+        // 394: başvurulan varlıkların kalıcı kimlikleri (AssetIds) dosyanın sonunda: editörün dışında taşınan varlık açılırken bulunur
+        std::stringstream full;
+        serializer.SerializeToStream(full);
         if (!variantBase.empty())
-        {
-            // Variant: yalnız tabandan farklar yazılır
-            std::stringstream full;
-            serializer.SerializeToStream(full);
-            out << MakeVariantText(variantBase, full.str());
-        }
+            out << AssetGuid::WithTable(MakeVariantText(variantBase, full.str()));   // Variant: yalnız tabandan farklar yazılır
         else
-            serializer.SerializeToStream(out);
+            out << AssetGuid::WithTable(full.str());
         out.close();
         // Aynı yoldaki eski şablon geçersiz
         Templates().erase(fs::weakly_canonical(filepath, ec).string());

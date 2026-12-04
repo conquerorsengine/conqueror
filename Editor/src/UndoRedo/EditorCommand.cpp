@@ -1,3 +1,4 @@
+#include "Core/Serialization/SceneSerializer.h"
 #include "EditorCommand.h"
 #include "Scene/Components.h"
 
@@ -72,6 +73,12 @@ namespace Conqueror::Editor
         }
         m_Backup = std::make_shared<Scene>();
         m_BackupRoot = (uint64_t)CloneTree(*m_Backup, entity, Entity{}).GetComponent<IDComponent>().ID;
+    }
+
+    void DestroyEntityCommand::OnAssetMoved(const std::string& oldRel, const std::string& newRel)
+    {
+        if (m_Backup)
+            SceneSerializer::RewriteAssetReferences(*m_Backup, oldRel, newRel);
     }
 
     void DestroyEntityCommand::Execute()

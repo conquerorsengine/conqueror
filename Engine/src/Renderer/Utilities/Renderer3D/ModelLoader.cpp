@@ -1,3 +1,4 @@
+#include "Core/Assets/AssetGuid.h"
 #include "ModelLoader.h"
 #include "Core/Logging/Log.h"
 #include "Core/Utils/ImportActivity.h"
@@ -933,9 +934,14 @@ namespace Conqueror
         bool any = false;
         for (const auto& [name, file] : remap)
             any |= !file.empty();
+        // 394: varlığın kalıcı kimliği (Guid satırı) korunur: eşleme boşalınca .meta yalnız kimlikle kalır
+        const std::string guid = AssetGuid::Read(path);
         if (!any)
         {
-            std::filesystem::remove(meta, ec);
+            if (guid.empty())
+                std::filesystem::remove(meta, ec);
+            else
+                std::ofstream(meta, std::ios::binary | std::ios::trunc) << "# Conqueror's Engine - asset id (keep this file next to the asset)\nGuid: " << guid << "\n";
             Invalidate(path);
             return true;
         }
@@ -946,10 +952,11 @@ namespace Conqueror
             if (!file.empty())
                 out << YAML::Key << name << YAML::Value << file;
         out << YAML::EndMap << YAML::EndMap << YAML::EndMap;
+        const std::string text = AssetGuid::KeepGuid(meta, "# Conqueror's Engine - model import settings\n" + std::string(out.c_str()) + "\n");
         std::ofstream f(meta, std::ios::binary | std::ios::trunc);
         if (!f)
             return false;
-        f << "# Conqueror's Engine - model import settings\n" << out.c_str() << "\n";
+        f << text;
         Invalidate(path);
         return true;
     }

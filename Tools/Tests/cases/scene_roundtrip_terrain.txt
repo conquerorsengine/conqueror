@@ -1,0 +1,15 @@
+# template: vehicle
+# 394: büyük arazi verisi (base64 yükseklik ve splat haritası, Offroad'da 1,4 MB'lık tek satır) ayrıştırılmadan önce ayrılır, ağaçta geri
+# konur: açılış 140 ms'ten 31 ms'e indi (YAML ayrıştırma 120 -> 11 ms). Dosya biçimi aynı: kaydet, aç, kaydet bayt bayt aynı
+timeout 300
+wait 60
+open_scene Assets/Scenes/Offroad.cqscene
+wait 30
+save_scene_as Assets/Scenes/off_a.cqscene
+wait 5
+open_scene Assets/Scenes/off_a.cqscene
+wait 30
+save_scene_as Assets/Scenes/off_b.cqscene
+wait 5
+file_expect_same Assets/Scenes/off_a.cqscene Assets/Scenes/off_b.cqscene
+log_expect "Offroad.cqscene loaded in"

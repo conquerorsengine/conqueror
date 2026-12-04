@@ -15,6 +15,7 @@ namespace Conqueror::Editor
         void Execute() override;
         void Unexecute() override;
         std::string GetDescription() const override { return m_Description; }
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
         static std::string ReadFile(const std::string& path);
 

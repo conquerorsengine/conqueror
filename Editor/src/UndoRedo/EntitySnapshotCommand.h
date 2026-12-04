@@ -23,6 +23,7 @@ namespace Conqueror::Editor
         void Execute() override;
         void Unexecute() override;
         std::string GetDescription() const override { return m_Label; }
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
         // Varlığın bileşenlerini bağımsız bir sahneye kopyala
         static std::shared_ptr<Scene> Capture(Entity entity);

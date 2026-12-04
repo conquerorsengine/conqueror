@@ -61,6 +61,8 @@ namespace Conqueror::Editor
         // ---- Unity Project menüsü (sağ tık) işlemleri: menü, kısayollar ve otomasyon aynı yolu kullanır ----
         // EditorLayer bağlantıları (sahne ve pencere işleri)
         static inline std::function<int(const std::string&)> s_FindReferencesInScene;   // eşleşen nesneleri seçer, sayıyı döner
+        // 394: varlık editörde taşındı / yeniden adlandırıldı (proje göreli eski ve yeni yol): açık sahne ve geri alma geçmişi güncellenir
+        static inline std::function<void(const std::string&, const std::string&)> s_OnAssetMoved;
         static inline std::function<bool(const std::string&)> s_OpenSceneAdditive;
         static inline std::function<void(const std::string&)> s_ReloadModelInScene;
         static inline std::function<void(const std::string&)> s_OpenAddonManager;       // addon kimliği
@@ -69,6 +71,9 @@ namespace Conqueror::Editor
 
         void CopyAssets(const std::vector<std::filesystem::path>& paths, bool cut);
         bool PasteInto(const std::filesystem::path& directory);
+        // Otomasyon: Content Browser'daki Rename (F2) ve sürükleyip bırakmayla taşıma ile aynı yol (başvurular güncellenir)
+        bool RenameAsset(const std::filesystem::path& path, const std::string& newName);
+        bool MoveAsset(const std::filesystem::path& path, const std::filesystem::path& directory) { return MoveInto(path, directory); }
         bool HasClipboard() const { return !m_Clipboard.empty(); }
         // Find References In Project: bu varlığın yolunu içeren proje dosyaları (sahne, prefab, malzeme, betik ...)
         std::vector<std::filesystem::path> FindReferencesInProject(const std::filesystem::path& asset) const;

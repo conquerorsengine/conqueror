@@ -178,6 +178,61 @@ namespace Conqueror
         return changed;
     }
 
+    void Texture2D::OnFileMoved(const std::string& oldPath, const std::string& newPath)
+    {
+        if (oldPath.empty() || newPath.empty() || oldPath == newPath)
+            return;
+        std::error_code ec;
+        const std::string oldAbs = std::filesystem::weakly_canonical(oldPath, ec).generic_string();
+        const std::string newAbs = std::filesystem::weakly_canonical(newPath, ec).generic_string();
+        // Aynı dosya ya da taşınan klasörün içindeki bir dosya: yeni yol (değilse boş)
+        auto moved = [](const std::string& path, const std::string& from, const std::string& to) -> std::string {
+            if (path == from)
+                return to;
+            if (path.size() > from.size() && path.compare(0, from.size(), from) == 0 && path[from.size()] == '/')
+                return to + path.substr(from.size());
+            return {};
+        };
+        std::vector<std::pair<std::string, std::weak_ptr<Texture2D>>> rekeyed;
+        for (auto it = s_Cache.begin(); it != s_Cache.end();)
+        {
+            auto tex = it->second.lock();
+            const std::string texPath = tex ? std::filesystem::path(tex->GetPath()).generic_string() : std::string();
+            const std::string target = tex ? moved(texPath, oldAbs, newAbs) : std::string();
+            if (target.empty())
+            {
+                ++it;
+                continue;
+            }
+            tex->SetPath(std::filesystem::path(target).make_preferred().string());
+            // Önbellek anahtarı çağıranın verdiği yazımdı (göreli ya da mutlak): yeni dosyanın mutlak yoluyla
+            rekeyed.push_back({ tex->GetPath(), it->second });
+            it = s_Cache.erase(it);
+        }
+        for (auto& [key, weak] : rekeyed)
+            s_Cache[key] = weak;
+        auto& watched = Watched();
+        std::vector<std::pair<std::string, WatchedFile>> moves;
+        for (auto it = watched.begin(); it != watched.end();)
+        {
+            const std::string target = moved(std::filesystem::path(it->first).generic_string(), oldAbs, newAbs);
+            if (target.empty())
+            {
+                ++it;
+                continue;
+            }
+            WatchedFile w = it->second;
+            const std::string key = std::filesystem::path(target).make_preferred().string();
+            w.Source = SourceFile(key);
+            w.Time = w.Source.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(w.Source, ec);
+            w.Missing = false;
+            moves.push_back({ key, w });
+            it = watched.erase(it);
+        }
+        for (auto& [key, w] : moves)
+            watched[key] = w;
+    }
+
     bool Texture2D::ReloadFromDisk(const std::string& path)
     {
         std::error_code ec;

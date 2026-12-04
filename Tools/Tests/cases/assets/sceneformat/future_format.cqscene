@@ -1,0 +1,16 @@
+FormatVersion: 99
+Scene: Future
+Entities:
+  - Entity: 7300000000000000001
+    TagComponent:
+      Tag: FutureCube
+      GameTag: Untagged
+      IsStatic: false
+    TransformComponent:
+      Position: [1, 2, 3]
+      Rotation: [0, 0, 0]
+      Scale: [1, 1, 1]
+    FutureOnlyComponent:
+      Value: 42
+Hierarchy:
+  []

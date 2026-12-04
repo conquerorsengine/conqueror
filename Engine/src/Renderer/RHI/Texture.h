@@ -43,6 +43,8 @@ namespace Conqueror
         virtual bool ReloadFrom(const std::string& file) { (void)file; return false; }
         // Kaynak dosya silindi: içerik saydam 1x1 olur (Unity'de referansı kayıp doku gibi görünmez), yol korunur
         virtual void SetMissing() {}
+        // Kaynak dosya editörde taşındı / yeniden adlandırıldı (394): aynı nesne yeni yolu bildirir (içerik değişmez)
+        virtual void SetPath(const std::string& path) { (void)path; }
         // Texture Streaming (Unity Mipmap Streaming, içe aktarmada Streaming Mipmaps): GPU'daki en ayrıntılı mip seviyesi
         // (0 = tam boyut) ve dokunun en kaba seviyesi. Genişlik / yükseklik her zaman tam boyuttur
         virtual bool IsStreamed() const { return false; }
@@ -66,6 +68,9 @@ namespace Conqueror
         static std::shared_ptr<Texture2D> CreateThumbnail(const std::string& path, uint32_t maxSize);
 
         static void ClearCache() { s_Cache.clear(); }
+        // 394: dosya ya da klasör editörde taşındı / yeniden adlandırıldı: önbellekteki dokular (ve değişen dosya denetimi) yeni
+        // yolu izler, sahnedeki ve malzemelerdeki ortak doku nesneleri boşalmaz. oldPath / newPath mutlak
+        static void OnFileMoved(const std::string& oldPath, const std::string& newPath);
         // Önbellekteki (yüklü) dokuyu yerinde yenile: içe aktarma ayarları değişince tüm kullanıcılar güncellenir
         static bool ReloadFromDisk(const std::string& path);
         // Yüklü dokuların kaynak dosyalarını denetler (editör çağırır): değişen dosya yerinde yeniden yüklenir, silinen

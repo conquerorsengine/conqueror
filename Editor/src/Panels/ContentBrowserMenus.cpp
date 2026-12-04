@@ -6,6 +6,7 @@
 //    View in Addon Manager, Create Addon Package, Import Package > Custom Package, Export Package, Export As Addon Package,
 //    Import New Asset, Extract Materials, Find References In Scene / Project, Select Dependencies, Refresh, Reimport,
 //    Reimport All, Open Script Project, View in Import Activity Window, Properties.
+#include "Core/Assets/AssetGuid.h"
 #include "ContentBrowserPanel.h"
 #include "Build/AssetBundleBuilder.h"
 #include "Panels/NodeAssetPanel.h"
@@ -943,6 +944,8 @@ namespace Conqueror::Editor
             const std::string suffix = side.string().substr(source.string().size());
             fs::copy(side, target.string() + suffix, fs::copy_options::overwrite_existing, ec);
         }
+        // 394: kopya yeni kalıcı kimlik alır (Unity gibi); yoksa sahnelerdeki başvuru taşınan özgün yerine kopyaya gidebilirdi
+        AssetGuid::Regenerate(target);
         return true;
     }
 

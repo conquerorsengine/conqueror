@@ -1,0 +1,17 @@
+# template: thirdperson
+# 394: kaydedilen sahne açılıp yeniden kaydedilince dosya bayt bayt aynı kalır (kayan noktalı sayılar tam geri döner, bileşen
+# ve nesne sırası, varsayılan değerler, varlık başvuruları değişmez): Git'te sahte fark yok
+timeout 300
+wait 60
+save_scene_as Assets/Scenes/rt_a.cqscene
+wait 5
+open_scene Assets/Scenes/rt_a.cqscene
+wait 20
+save_scene_as Assets/Scenes/rt_b.cqscene
+wait 5
+file_expect_same Assets/Scenes/rt_a.cqscene Assets/Scenes/rt_b.cqscene
+open_scene Assets/Scenes/rt_b.cqscene
+wait 20
+save_scene_as Assets/Scenes/rt_c.cqscene
+wait 5
+file_expect_same Assets/Scenes/rt_a.cqscene Assets/Scenes/rt_c.cqscene

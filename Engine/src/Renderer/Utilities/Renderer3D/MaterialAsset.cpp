@@ -1,3 +1,4 @@
+#include "Core/Assets/AssetGuid.h"
 #include "MaterialAsset.h"
 #include "Core/Utils/ImportActivity.h"
 
@@ -51,7 +52,8 @@ namespace Conqueror
                 return false;
             std::stringstream ss;
             ss << in.rdbuf();
-            out = ss.str();
+            // 394: editörün dışında taşınan dokular kimlikleriyle bulunur (AssetIds)
+            out = AssetGuid::ResolveMoved(ss.str(), std::filesystem::path(path).filename().string());
             return true;
         }
     }
@@ -139,7 +141,7 @@ namespace Conqueror
                     CQ_CORE_ERROR("Material '{0}' could not be written", path);
                     return false;
                 }
-                out << ToYaml(*material) << "\n";
+                out << AssetGuid::WithTable(ToYaml(*material) + "\n");
             }
             Cache()[Key(path)] = { material, MTime(path) };
             RefreshVariantsOf({ Key(path) });

@@ -1,3 +1,4 @@
+#include "Core/Assets/AssetGuid.h"
 #include "TextureSettings.h"
 #include "Core/Logging/Log.h"
 
@@ -111,6 +112,9 @@ namespace Conqueror
         try
         {
             YAML::Node root = YAML::LoadFile(meta);
+            // 394: yalnız kalıcı kimliği taşıyan .meta (ayarı değiştirilmemiş doku) ayar sayılmaz: varsayılanlar (2B projede Sprite ...)
+            if (root.IsMap() && !root["TextureImporter"] && !root["Type"])
+                return false;
             YAML::Node t = root["TextureImporter"] ? root["TextureImporter"] : root;
             static const char* types[] = { "Default", "NormalMap", "Sprite", "UI" };
             static const char* filters[] = { "Point", "Bilinear", "Trilinear" };
@@ -222,10 +226,12 @@ namespace Conqueror
             out << YAML::EndMap;
         }
         out << YAML::EndMap << YAML::EndMap;
+        // 394: varlığın kalıcı kimliği (Guid satırı) korunur
+        const std::string text = AssetGuid::KeepGuid(MetaPath(texturePath), std::string(out.c_str()) + "\n");
         std::ofstream f(MetaPath(texturePath));
         if (!f.is_open())
             return false;
-        f << out.c_str() << "\n";
+        f << text;
         return true;
     }
 }

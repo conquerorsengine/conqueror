@@ -17,6 +17,9 @@ namespace Conqueror::Editor
         virtual void Execute() = 0;
         virtual void Unexecute() = 0;
         virtual std::string GetDescription() const = 0;
+        // 394: varlık editörde taşındı / yeniden adlandırıldı: komutun sakladığı nesne verisindeki eski yol yenisi olur (yoksa
+        // geri alma kırık başvuruyu geri getirirdi). oldRel / newRel proje göreli
+        virtual void OnAssetMoved(const std::string& oldRel, const std::string& newRel) { (void)oldRel; (void)newRel; }
     };
 
     class CreateEntityCommand : public EditorCommand
@@ -44,6 +47,7 @@ namespace Conqueror::Editor
         void Execute() override;
         void Unexecute() override;
         std::string GetDescription() const override { return "Delete Entity: " + m_EntityName; }
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
         // Alt ağacı başka bir sahneye aynı UUID'lerle kopyala
         static Entity CloneTree(Scene& destination, Entity source, Entity parent);

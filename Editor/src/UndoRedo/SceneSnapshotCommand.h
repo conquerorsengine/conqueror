@@ -25,6 +25,7 @@ namespace Conqueror::Editor
         void Execute() override;
         void Unexecute() override;
         std::string GetDescription() const override { return m_Label; }
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
         // Sahneyi YAML metnine yaz / metinden geri yükle
         static std::string Capture(const std::shared_ptr<Scene>& scene);
@@ -52,6 +53,7 @@ namespace Conqueror::Editor
         void Execute() override;
         void Unexecute() override;
         std::string GetDescription() const override { return m_Label; }
+        void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
     private:
         std::shared_ptr<Scene> m_Scene;
