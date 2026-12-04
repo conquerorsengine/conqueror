@@ -481,8 +481,8 @@ namespace Conqueror
         // yeniden çiziliyordu (ısınma): Maximize On Play'e basınca editör ~0.2-0.5 sn donuyordu
         const bool sizeOnly = m_SceneFramebuffer && m_Samples == samples && m_HasNormals == wantNormals && m_HasAlbedo == wantAlbedo &&
                               m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && (m_Width != width || m_Height != height);
-        const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0;
-        const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0;
+        const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAARanFrame + 1u == m_FrameIndex;
+        const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAAURanFrame + 1u == m_FrameIndex;
         ResetTemporalHistory();
         if (carryTAA)
         {
@@ -2927,7 +2927,10 @@ namespace Conqueror
             {
                 m_TAAUCarryPending = false;
                 RenderTarget& cur = m_TAAUHistory[m_TAAUIndex];
-                if (m_TAAUValid && cur.Texture && cur.Framebuffer && (cur.Width != outW || cur.Height != outH))
+                // Yalnız çıktı boyutu değiştiyse taşınır (Maximize On Play); çıktı aynıyken iç çözünürlük değişti (AA / ölçek): eskisi gibi baştan
+                if (!(cur.Width != outW || cur.Height != outH))
+                    m_TAAUValid = false;
+                else if (m_TAAUValid && cur.Texture && cur.Framebuffer)
                 {
                     RenderTarget old = cur;
                     cur = RenderTarget{};
@@ -3220,6 +3223,7 @@ namespace Conqueror
             m_TAAUIndex = ni;
             m_TAAUExactIndex = exactNow;
             m_TAAUValid = true;
+            m_TAAURanFrame = m_FrameIndex;
             // 310 / 149: TAA + NIS / FSR 1 / CAS: TAAU büyüttü, keskinleştirmeyi seçilen uzamsal yükseltici yapar (kendi 0.5 x keskinliği yerine)
             const bool spatialSharpen = m_SpatialSharpener == UpscalerMode::NIS || m_SpatialSharpener == UpscalerMode::FSR1 ||
                                         m_SpatialSharpener == UpscalerMode::CAS;
