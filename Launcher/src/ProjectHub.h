@@ -64,6 +64,11 @@ namespace Conqueror::Editor
         void DrawNewProjectPage();
         void DrawLearnPage();
         void DrawAddonsPage();
+        // 387: hangi projede hangi addon kurulu (Addons sayfası açılınca ve kurulumdan sonra taranır)
+        std::unordered_map<std::string, std::vector<std::string>> m_AddonInstalls;
+        bool m_AddonInstallsDirty = true;
+        std::string m_AddonStatus;
+        bool m_AddonStatusError = false;
         void DrawSettingsPage();
         void DrawHeader(const char* title, const char* subtitle);
 
