@@ -39,6 +39,7 @@ uniform vec2 u_Texel;
 uniform vec2 u_JitterUV;          // bu karenin alt piksel kayması (uv)
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
+uniform int u_HistoryCarry = 0;   // 386: geçmiş yeniden boyutlandırmadan önceki boyutta (Maximize On Play): ilk karelerde yeni örnekler hızla ağırlık kazanır
 uniform vec4 u_MovingRects[32];   // saydam nesne / parçacık: bu ve önceki karede hareket edenlerin ekran dikdörtgenleri (uv)
 uniform int u_MovingCount = 0;
 uniform sampler2D u_GNormal;      // w >= 3.5: bu karede hareket eden opak nesne (Renderer3D hareket bayrağı)
@@ -741,6 +742,10 @@ void main()
     vec4 stateBefore = texelFetch(u_State, hn, 0);
     float ageBefore = floor(max(stateBefore.y, 0.0) * 0.5 + 1e-3);
     float shadowBefore = stateBefore.y - 2.0 * ageBefore;
+    // 386: taşınan geçmiş eski çözünürlükte örneklenmişti (büyütmede yumuşak): yaşı 2'ye indirilir, sonraki karelerde yeni örnekler
+    // 1 / (yaş + 1) ağırlıkla birikir (ısınma döngüsü gibi), oturmuş geçmişin %98.5'lik ağırlığı yumuşak görüntüyü uzun tutmaz
+    if (u_HistoryCarry == 1)
+        ageBefore = min(ageBefore, 2.0);
     // Gölge mesafesinde solma: güneş gölgesi son kademenin sınırına yaklaşırken görüş derinliğine göre bant boyunca açılır
     // (Lighting.glsl CQ_SunShadow). Kamera uzaklaşırken bant zemin boyunca kameraya doğru ilerler, aynı noktanın gölgesi kareden
     // kareye açılır; güvenilir yüzey ve titreme tutması eski koyu gölgeyi tutuyordu: viewport'ta tekerlekle uzaklaşırken solan
@@ -875,6 +880,8 @@ void main()
     // Durum z paketi: durgunluk yaşı (0..31) + 32 x (2 x titreme puanı (0..16) + geçmiş geçen karede kutunun dışındaydı)
     float zHi = floor(max(stateBefore.z, 0.0) / 32.0 + 1e-3);
     float stillBefore = max(stateBefore.z, 0.0) - 32.0 * zHi;
+    if (u_HistoryCarry == 1)
+        stillBefore = min(stillBefore, 1.0);
     float flickerBefore = floor(zHi * 0.5 + 1e-3);
     bool outsideBefore = zHi - 2.0 * flickerBefore > 0.5;
     float stillAge = stillness > 0.99 ? min(stillBefore + 1.0, 31.0) : 0.0;

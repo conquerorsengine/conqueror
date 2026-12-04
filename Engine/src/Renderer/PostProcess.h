@@ -440,6 +440,10 @@ namespace Conqueror
         RenderTarget m_Velocity;                      // nesne hareket vektörleri (RGBA16F: xy uv hızı, z 1 kesin / 0.5 yaklaşık)
         uint32_t m_VelocityFramebuffer = 0;           // renk: m_Velocity, derinlik: sahne derinliği (salt okunur)
         bool m_HistoryValid = false;
+        // 386: görünüm yalnız yeniden boyutlandı (ör. Maximize On Play): yerel TAA'nın geçmişi atılmaz, ilk karede eski boyutundaki dokudan
+        // (UV ile) okunur; ısınma çizimi gerekmez
+        bool m_TAACarryPending = false;
+        bool m_TAAUCarryPending = false;   // 386: TAAU (TAA + NIS ...) geçmişi yeni çıktı boyutuna ölçeklenip taşınır
         uint32_t m_FrameIndex = 0;
         glm::vec2 m_JitterNDC{ 0.0f };
         bool m_JitterActive = false;    // bu karede sahne titreşimli çizildi
