@@ -797,7 +797,69 @@ namespace Conqueror
         entity.AddComponent<LayerComponent>(); // Default layer component
         auto& tag = entity.AddComponent<TagComponent>();
         tag.Tag = name.empty() ? "Entity" : name;
+        m_EntityOrder.push_back((entt::entity)entity);
         return entity;
+    }
+
+    size_t Scene::GetChildIndex(Entity parent, Entity child) const
+    {
+        auto it = m_EntityChildren.find((entt::entity)parent);
+        if (it == m_EntityChildren.end())
+            return SIZE_MAX;
+        auto pos = std::find(it->second.begin(), it->second.end(), (entt::entity)child);
+        return pos == it->second.end() ? SIZE_MAX : (size_t)(pos - it->second.begin());
+    }
+
+    void Scene::SetChildIndex(Entity parent, Entity child, size_t index)
+    {
+        auto it = m_EntityChildren.find((entt::entity)parent);
+        if (it == m_EntityChildren.end())
+            return;
+        auto& v = it->second;
+        auto pos = std::find(v.begin(), v.end(), (entt::entity)child);
+        if (pos == v.end())
+            return;
+        v.erase(pos);
+        v.insert(v.begin() + (std::ptrdiff_t)std::min(index, v.size()), (entt::entity)child);
+    }
+
+    std::vector<entt::entity> Scene::GetEntityOrder() const
+    {
+        std::vector<entt::entity> order;
+        order.reserve(m_EntityOrder.size());
+        for (entt::entity e : m_EntityOrder)
+            if (m_Registry.valid(e) && m_Registry.all_of<TagComponent>(e))
+                order.push_back(e);
+        // Sıraya hiç girmemiş (doğrudan kayıt defterinde oluşturulmuş) nesneler sona, etiket deposundaki sırayla
+        const auto* tags = m_Registry.storage<TagComponent>();
+        if (tags && order.size() < tags->size())
+        {
+            std::unordered_set<entt::entity> seen(order.begin(), order.end());
+            for (size_t i = 0; i < tags->size(); ++i)
+                if (m_Registry.valid(tags->data()[i]) && !seen.count(tags->data()[i]))
+                    order.push_back(tags->data()[i]);
+        }
+        return order;
+    }
+
+    size_t Scene::GetEntityOrderIndex(entt::entity entity) const
+    {
+        size_t index = 0;
+        for (entt::entity e : m_EntityOrder)
+        {
+            if (e == entity)
+                return index;
+            if (m_Registry.valid(e))
+                ++index;
+        }
+        return SIZE_MAX;
+    }
+
+    void Scene::SetEntityOrderIndex(entt::entity entity, size_t index)
+    {
+        m_EntityOrder.erase(std::remove_if(m_EntityOrder.begin(), m_EntityOrder.end(),
+                                           [&](entt::entity e) { return e == entity || !m_Registry.valid(e); }), m_EntityOrder.end());
+        m_EntityOrder.insert(m_EntityOrder.begin() + (std::ptrdiff_t)std::min(index, m_EntityOrder.size()), entity);
     }
 
     void Scene::DestroyEntity(Entity entity)
@@ -834,6 +896,8 @@ namespace Conqueror
         // Registry'den sil (OnDestroy bileşenleri değiştirmiş olabilir: geçerliliği yeniden denetle)
         if (m_Registry.valid(entityHandle))
             m_Registry.destroy(entityHandle);
+        // 394: sıradan çıkar (diğerlerinin sırası değişmez)
+        m_EntityOrder.erase(std::remove(m_EntityOrder.begin(), m_EntityOrder.end(), entityHandle), m_EntityOrder.end());
         m_DestroyingEntities.erase((uint32_t)entityHandle);
     }
 
@@ -1127,16 +1191,9 @@ namespace Conqueror
         // Kaynağın etiket deposundaki sırayı aynen koru: Hiyerarşi sırası ve betik çalışma sırası
         // oyun modunda düzenleme moduyla (ve her platformda) aynı kalır
         std::vector<entt::entity> order;
-        {
-            const auto& tags = source->m_Registry.storage<TagComponent>();
-            order.reserve(tags.size());
-            for (size_t i = 0; i < tags.size(); ++i)
-            {
-                entt::entity e = tags.data()[i];
-                if (source->m_Registry.valid(e) && source->m_Registry.all_of<IDComponent>(e))
-                    order.push_back(e);
-            }
-        }
+        for (entt::entity e : source->GetEntityOrder())
+            if (source->m_Registry.all_of<IDComponent>(e))
+                order.push_back(e);
 
         for (entt::entity entityID : order)
         {
@@ -4379,6 +4436,7 @@ namespace Conqueror
                 m_Registry.destroy(dst);
                 continue;
             }
+            m_EntityOrder.push_back(dst);
             Entity from{ src, &previous }, to{ dst, this };
             to.AddComponent<IDComponent>(from.GetComponent<IDComponent>().ID);
             to.AddComponent<TransformComponent>();

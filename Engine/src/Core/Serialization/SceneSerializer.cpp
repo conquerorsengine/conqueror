@@ -120,24 +120,6 @@ namespace Conqueror
     {
         // Varlıklar oluşturulma (ekleme) sırasıyla yazılır; yükleme aynı sırayla oluşturduğundan Hiyerarşi sırası
         // kaydet/yükle döngüsünde korunur (EnTT görünümleri yeniden eskiye doğru gezer)
-        std::vector<entt::entity> SerializationOrder(entt::registry& registry)
-        {
-            std::vector<entt::entity> order;
-            const auto& tags = registry.storage<TagComponent>();
-            order.reserve(tags.size());
-            for (size_t i = 0; i < tags.size(); ++i)
-                if (registry.valid(tags.data()[i]))
-                    order.push_back(tags.data()[i]);
-            // Etiketsiz varlıklar (olmamalı) sona
-            if (order.size() < registry.storage<entt::entity>().size())
-            {
-                std::unordered_set<entt::entity> seen(order.begin(), order.end());
-                std::vector<entt::entity> rest;
-                registry.view<entt::entity>().each([&](auto e) { if (!seen.count(e)) rest.push_back(e); });
-                order.insert(order.end(), rest.rbegin(), rest.rend());
-            }
-            return order;
-        }
     }
 
     static std::filesystem::path GetEngineDirectory()
@@ -2156,7 +2138,8 @@ namespace Conqueror
             }
             return false;
         };
-        for (entt::entity entityID : SerializationOrder(m_Scene->m_Registry))
+        // 394: sahnenin kalıcı nesne sırası (silme sırayı bozmaz; değişmeden kaydedilen dosya bayt bayt aynı kalır)
+        for (entt::entity entityID : m_Scene->GetEntityOrder())
         {
             Entity entity = { entityID, m_Scene.get() };
             if (!entity || inStreamedLevel(entity))
@@ -2267,7 +2250,7 @@ namespace Conqueror
         
         // Çocuk sırası korunur (ebeveyn başına vektör sırası); ebeveynler varlık listesi sırasıyla yazılır, böylece aynı
         // sahne her kayıtta aynı metni verir (eskiden karma tablo sırasıydı: kaydedilmemiş değişiklik yanlış algılanıyordu)
-        for (entt::entity parent : SerializationOrder(m_Scene->m_Registry))
+        for (entt::entity parent : m_Scene->GetEntityOrder())
         {
         auto childrenIt = m_Scene->m_EntityChildren.find(parent);
         if (childrenIt == m_Scene->m_EntityChildren.end())
@@ -2316,7 +2299,7 @@ namespace Conqueror
         // Entity'leri kaydet
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
-        for (entt::entity entityID : SerializationOrder(m_Scene->m_Registry))
+        for (entt::entity entityID : m_Scene->GetEntityOrder())
         {
             Entity entity = { entityID, m_Scene.get() };
             if (!entity)
@@ -2398,7 +2381,7 @@ namespace Conqueror
         
         // Çocuk sırası korunur (ebeveyn başına vektör sırası); ebeveynler varlık listesi sırasıyla yazılır, böylece aynı
         // sahne her kayıtta aynı metni verir (eskiden karma tablo sırasıydı: kaydedilmemiş değişiklik yanlış algılanıyordu)
-        for (entt::entity parent : SerializationOrder(m_Scene->m_Registry))
+        for (entt::entity parent : m_Scene->GetEntityOrder())
         {
         auto childrenIt = m_Scene->m_EntityChildren.find(parent);
         if (childrenIt == m_Scene->m_EntityChildren.end())

@@ -1,4 +1,7 @@
 #pragma once
+#include <vector>
+#include <utility>
+#include <cstdint>
 
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
@@ -51,6 +54,9 @@ namespace Conqueror::Editor
         std::string m_EntityName;
         std::shared_ptr<Scene> m_Backup;
         uint64_t m_BackupRoot = 0;
+        // 394: silinen alt ağacın sahne sırasındaki yerleri ve kökün kardeşleri arasındaki yeri (geri alınınca eski yerine döner)
+        std::vector<std::pair<size_t, uint64_t>> m_OrderIndices;
+        size_t m_SiblingIndex = SIZE_MAX;
         bool m_Destroyed = false;
     };
 
