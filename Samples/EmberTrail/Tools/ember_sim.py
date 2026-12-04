@@ -9,7 +9,7 @@ Units: 1 tile = 1 world unit. Tile (i, j) covers x in [i, i+1], y in [j, j+1]; j
 import math
 
 DT = 1.0 / 60.0
-HW, HH = 0.3, 0.4            # oyuncu yarı boyutları
+HW, HH = 0.3, 0.4            # player half extents
 RUN_MAX = 8.0
 ACC_GROUND, DEC_GROUND, ACC_AIR = 70.0, 80.0, 45.0
 JUMP_V = 20.0
@@ -71,12 +71,12 @@ class Level:
                     self.shards.append((i, j))
                 if ch not in "#X=^":
                     row[i] = "."
-        self.checkpoints.sort()     # soldan sağa (sıra = ilerleme)
+        self.checkpoints.sort()     # left to right (order = progress)
         self.crumble_index = {c: k for k, c in enumerate(self.crumbles)}
 
     def tile(self, i, j):
         if i < 0 or i >= self.w:
-            return "#"          # dünya kenarı duvardır
+            return "#"          # the edge of the world is a wall
         if j < 0 or j >= self.h:
             return "."
         return self.grid[self.h - 1 - j][i]
@@ -102,7 +102,7 @@ class World:
             e.x, e.y, e.dir, e.kind, e.alive, e.ax, e.ay = x, y, 1.0, "M", True, x, y
             e.hw, e.hh = 0.4, 0.35
             self.enemies.append(e)
-        self.crumble = [0.0] * len(level.crumbles)    # >0: çökme sayacı; <0: yok olma süresi
+        self.crumble = [0.0] * len(level.crumbles)    # >0: crumble counter; <0: time until gone
         self.tick = 0
 
     def copy(self):
@@ -132,7 +132,7 @@ class World:
         p = pingpong(tick / 60.0, PLAT_PERIOD)
         if kind == "H":
             return i + 1.5 + PLAT_AMP_H * (p * 2.0 - 1.0), j + 1.0
-        return i + 1.5, j + 1.0 + PLAT_AMP_V * p      # tepe noktası (üst yüzey)
+        return i + 1.5, j + 1.0 + PLAT_AMP_V * p      # top point (upper surface)
 
     def step(self):
         """Advance enemies and crumble timers by one tick (before the player moves)."""
@@ -193,7 +193,7 @@ def step_player(p, w, move, jump, dash, events=None):
     lv = w.lv
     jump_pressed = jump and not p.jumpprev
     p.jumpprev = jump
-    # Zamanlayıcılar
+    # Timers
     p.buf = BUFFER if jump_pressed else p.buf - DT
     p.coyote = COYOTE if p.ground else p.coyote - DT
     if p.cool > 0.0:
@@ -225,7 +225,7 @@ def step_player(p, w, move, jump, dash, events=None):
             p.vx = min(p.vx + dv, target)
         elif p.vx > target:
             p.vx = max(p.vx - dv, target)
-    # Zıplama
+    # Jump
     if p.buf > 0.0 and p.coyote > 0.0 and p.dash <= 0.0:
         p.vy = JUMP_V
         p.buf = 0.0
@@ -234,13 +234,13 @@ def step_player(p, w, move, jump, dash, events=None):
         p.ride = -1
         if events is not None:
             events.append("jump")
-    # Yerçekimi
+    # Gravity
     if p.dash > 0.0:
         p.vy = 0.0
     else:
         g = G_UP if (p.vy > 0.0 and jump) else G_DOWN
         p.vy = max(p.vy - g * DT, -MAX_FALL)
-    # Taşıyan platform
+    # Carrying platform
     if p.ride >= 0:
         ox, oy = w.plat_pos(p.ride, w.tick - 1)
         nx, ny = w.plat_pos(p.ride, w.tick)
@@ -297,7 +297,7 @@ def step_player(p, w, move, jump, dash, events=None):
             p.vy = 0.0
             p.ground = True
             if p.ride < 0:
-                # Yalnızca karo desteği: çöken bloklar
+                # Tile support only: crumbling blocks
                 for i in range(i0, i1 + 1):
                     k = lv.crumble_index.get((i, int(support) - 1))
                     if k is not None and w.crumble[k] == 0.0:
@@ -318,7 +318,7 @@ def step_player(p, w, move, jump, dash, events=None):
             p.dash = 0.0
             if events is not None:
                 events.append("spring")
-    # Dikenler ve düşme
+    # Spikes and falling
     ci0, ci1 = math.floor(p.x - HW), math.floor(p.x + HW)
     cj0, cj1 = math.floor(p.y - HH), math.floor(p.y + HH)
     for j in range(cj0, cj1 + 1):
@@ -327,7 +327,7 @@ def step_player(p, w, move, jump, dash, events=None):
                 p.dead = True
     if p.y < -2.0:
         p.dead = True
-    # Düşmanlar
+    # Enemies
     for e in w.enemies:
         if not e.alive or not overlap(p.x, p.y, HW, HH, e.x, e.y, e.hw, e.hh):
             continue
@@ -343,7 +343,7 @@ def step_player(p, w, move, jump, dash, events=None):
                 events.append("stomp")
         else:
             p.dead = True
-    # Kontrol noktaları ve hedef
+    # Checkpoints and goal
     for k, (ci, cj) in enumerate(lv.checkpoints):
         if k > p.cp and overlap(p.x, p.y, HW, HH, ci + 0.5, cj + 1.0, 0.5, 1.0):
             p.cp = k

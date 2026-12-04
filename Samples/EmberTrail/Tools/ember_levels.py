@@ -8,13 +8,13 @@ Legend of the generated maps (top row first):
   B spring   H / V moving platform (3 wide; horizontal / vertical)
 """
 
-H = 22   # satır sayısı
+H = 22   # row count
 
 
 class Builder:
     def __init__(self, seed):
-        self.cols = []        # her sütun: alttan üste karakter listesi
-        self.g = 4            # zemin yüksekliği (yürüme yüzeyi y = g)
+        self.cols = []        # each column: a list of characters from bottom to top
+        self.g = 4            # ground height (walking surface y = g)
         self.seed = seed
         self.shards = 0
 
@@ -49,7 +49,7 @@ class Builder:
         self.put(x, j, "*")
         self.shards += 1
 
-    # ---- parçalar
+    # ---- shards
     def start(self):
         for _ in range(8):
             self.col()
@@ -165,7 +165,7 @@ class Builder:
         self.flat(12, embers=False)
         self.put(x0 + 5, self.g, "G")
         for _ in range(3):
-            self.col(H)        # sağ kenar duvarı
+            self.col(H)        # right edge wall
 
     def rows(self):
         return ["".join(self.cols[x][H - 1 - r] for x in range(len(self.cols))) for r in range(H)]
@@ -181,7 +181,7 @@ def build(design, seed):
     return b
 
 
-# Her seviye: (sahne, ad, dünya, tasarım, parça yerleri [(x ofseti, y)] için ayrı liste)
+# Each level: (scene, name, world, design, and a separate list of shard positions [(x offset, y)])
 LEVELS = [
     ("Meadow1", "SUNNY START", "meadow", [
         ("flat", 6), ("pit", 2), ("flat", 6), ("wall", 2), ("flat", 4), ("pit", 3), ("flat", 5), ("slug", 9),
@@ -236,7 +236,7 @@ def place_shards(b, rows):
     w = len(rows[0])
     cand = []
     for x in range(10, w - 16):
-        # Yürünebilir zemin + üstünde 5 boş karo
+        # Walkable ground + 5 empty tiles above it
         g = None
         for j in range(H - 1, -1, -1):
             if b.cols[x][j] == "#":

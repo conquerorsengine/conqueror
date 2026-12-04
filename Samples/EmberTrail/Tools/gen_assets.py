@@ -92,10 +92,10 @@ FLAME = [
 
 
 def wick_frame(c, ox, frame, kind):
-    # Gövde: 8 piksel genişlikte mum; alev üstte
+    # Body: an 8-pixel-wide candle; the flame on top
     bob = {"idle0": 0, "idle1": 1, "run0": 0, "run1": 1, "run2": 0, "run3": 1, "jump": -1, "fall": 0, "dash": 1, "hit": 0, "land": 2}[kind]
     body_h = 8 - (1 if kind == "land" else 0) + (1 if kind == "jump" else 0)
-    top = c.h - 2 - body_h + bob   # kare yüksekliği 20 (alev için üstte boşluk)
+    top = c.h - 2 - body_h + bob   # frame height 20 (room for the flame on top)
     x0 = ox + 4
     lean = 1 if kind in ("dash",) else 0
     for j in range(body_h):
@@ -111,7 +111,7 @@ def wick_frame(c, ox, frame, kind):
     # Wax drip
     c.put(x0 + 2, top + 1, WICK_PAL["s"])
     c.put(x0 + 2, top + 2, WICK_PAL["s"])
-    # Gözler + yanak
+    # Eyes + cheek
     eye_y = top + 3
     if kind == "hit":
         for (ex, ey) in ((x0 + 2, eye_y), (x0 + 5, eye_y)):
@@ -151,11 +151,11 @@ def wick_sheet():
     for i, k in enumerate(kinds):
         wick_frame(c, i * T, 0, k)
         c.outline(i * T, 0, T, T + 4, OUTLINE)
-    # Satır yüksekliği 20 px (alev için); oyun karesi 16x20
+    # Row height 20 px (for the flame); the game frame is 16x20
     save(c.img, "wick.png")
 
 
-# ----------------------------------------------------------------------------- düşmanlar
+# ----------------------------------------------------------------------------- enemies
 
 def enemies_sheet():
     c = Canvas(T * 8, T)
@@ -263,7 +263,7 @@ def items_sheet():
 
 
 def goal_sheet():
-    # Büyük fener: 32x48, sönük / yanık
+    # Big lantern: 32x48, unlit / lit
     c = Canvas(64, 48)
     m, M, g, d = hexc("6b7186"), hexc("3a3f52"), hexc("d9e0f2"), hexc("2e3446")
     y, o, w = hexc("ffe27a"), hexc("ff9a3c"), hexc("fff8e0")
@@ -298,7 +298,7 @@ def platform_sprite():
     save(c.img, "platform.png")
 
 
-# ----------------------------------------------------------------------------- karo setleri (16'lık otomatik döşeme)
+# ----------------------------------------------------------------------------- tilesets (16-tile auto-tiling)
 
 def tileset(name, base, base_dark, base_light, cap, cap_dark, cap_light, speck, seed, cap_style):
     rng = np.random.default_rng(seed)
@@ -310,11 +310,11 @@ def tileset(name, base, base_dark, base_light, cap, cap_dark, cap_light, speck, 
             for x in range(T):
                 v = rng.random()
                 col = base if v > 0.18 else (base_dark if v < 0.09 else base_light)
-                # Taş/toprak dokusu: yatay katmanlar
+                # Stone / earth texture: horizontal layers
                 if (y + (x // 5)) % 7 == 0 and rng.random() < 0.6:
                     col = base_dark
                 c.put(ox + x, oy + y, col)
-        # Benekler (taşlar, kristaller)
+        # Speckles (stones, crystals)
         for _ in range(3):
             sx, sy = int(rng.integers(2, 13)), int(rng.integers(5, 13))
             c.put(ox + sx, oy + sy, speck)
@@ -328,7 +328,7 @@ def tileset(name, base, base_dark, base_light, cap, cap_dark, cap_light, speck, 
             c.rect(ox, oy + T - 1, ox + T - 1, oy + T - 1, base_dark)
             c.rect(ox + 1, oy + T - 2, ox + T - 2, oy + T - 2, base_dark)
         if not n:
-            # Üst kapak (çimen / yosun / altın kenar)
+            # Top cap (grass / moss / golden edge)
             for x in range(T):
                 h = 3 + (1 if (x * 7 + seed) % 5 == 0 else 0)
                 for y in range(h):
@@ -359,7 +359,7 @@ def tilesets():
             hexc("9fd3ff"), 7, "trim")
 
 
-# ----------------------------------------------------------------------------- arka planlar (paralaks)
+# ----------------------------------------------------------------------------- backgrounds (parallax)
 
 def background(name, w, h, layers):
     """layers: list of (kind, color, params). Transparent where empty; tiles horizontally."""
@@ -398,7 +398,7 @@ def background(name, w, h, layers):
                         for x in range(-r, r + 1):
                             if x * x + y * y <= r * r and 0 <= by + y < h:
                                 px[(bx + x) % w, by + y] = col
-        elif kind == "spikes":   # sarkıtlar / dikitler
+        elif kind == "spikes":   # stalactites / stalagmites
             for k in range(p["count"]):
                 sx = int(rng.integers(0, w))
                 sh = int(rng.integers(p["hmin"], p["hmax"]))
@@ -424,7 +424,7 @@ def background(name, w, h, layers):
                 for x in range(cx - 2, cx + 8):
                     px[x % w, h - ch] = col
                     px[x % w, h - ch + 1] = col
-    # Üst iki satır saydam: dikey tekrar (Tiled) sınırında alt satırın ince bir çizgi olarak taşmasını önler
+    # The top two rows are transparent: at the vertical repeat (Tiled) boundary the bottom row must not spill over as a thin line
     for x in range(w):
         for y in range(2):
             px[x, y] = (0, 0, 0, 0)
@@ -451,19 +451,19 @@ def backgrounds():
 
 
 def ui_textures():
-    # Yuvarlak parıltı (fener ışığı, parçacık)
+    # Round glow (lantern light, particle)
     s = 64
     y, x = np.mgrid[0:s, 0:s]
     r = np.hypot(x + 0.5 - s / 2, y + 0.5 - s / 2) / (s / 2)
     a = np.clip(1 - r, 0, 1) ** 2
     img = np.dstack([np.ones((s, s)), np.ones((s, s)), np.ones((s, s)), a])
     Image.fromarray((img * 255).astype(np.uint8)).save(os.path.join(TEX, "glow.png"))
-    # Kalp yerine: alev simgesi (HUD) ve parça simgesi
+    # Instead of a heart: a flame icon (HUD) and a shard icon
     c = Canvas(32, 20)
     wick_frame(c, 0, 0, "idle0")
     c.outline(0, 0, 16, 20, OUTLINE)
     save(c.img, "icons.png")
-    # Tek tek HUD simgeleri (UI Image tüm dokuyu gösterir)
+    # Individual HUD icons (a UI Image shows the whole texture)
     items = Image.open(os.path.join(TEX, "items.png"))
     save(items.crop((T, 0, 2 * T, T)), "icon_ember.png")
     save(items.crop((4 * T, 0, 5 * T, T)), "icon_shard.png")
@@ -543,7 +543,7 @@ def sfx():
     w("land.wav", noise(0.06, 5) * env(int(0.06 * SR), 0.001, 0.03, 0.1, 0.02), 0.25)
     w("menu_move.wav", osc(880, 0.05, "square", 0.25) * env(int(0.05 * SR), 0.001, 0.02, 0.4, 0.02), 0.3)
     w("menu_select.wav", np.concatenate([osc(f, 0.07, "square", 0.25) * env(int(0.07 * SR), 0.001, 0.03, 0.5, 0.02) for f in (880, 1318.5)]), 0.35)
-    # Bitiş fanfarı
+    # Finish fanfare
     d = 2.0
     fan = np.zeros(int(d * SR))
     seq = [(523.25, 0.0, 0.12), (659.25, 0.12, 0.12), (783.99, 0.24, 0.12), (1046.5, 0.36, 0.5), (987.77, 0.9, 0.12), (1046.5, 1.02, 0.8)]
@@ -576,12 +576,12 @@ def song(path, bpm, prog, melody, lead_duty=0.25, bass_shape="tri", swing=0.0, d
     for bar in range(bars):
         chord = prog[bar % len(prog)]
         t0 = bar * 4 * beat
-        # Bas: kök-beşli
+        # Bass: root-fifth
         for k in range(8):
             n = chord[0] if k % 4 != 2 else chord[1]
             l = beat / 2 * 0.85
             place(osc(nf(n), l, bass_shape) * env(int(l * SR), 0.002, 0.05, 0.7, 0.03) * 0.33, t0 + k * beat / 2)
-        # Akor arpeji (yumuşak)
+        # Chord arpeggio (soft)
         for k in range(16):
             n = chord[2 + k % (len(chord) - 2)]
             l = beat / 4 * 0.7
@@ -615,7 +615,7 @@ def song(path, bpm, prog, melody, lead_duty=0.25, bass_shape="tri", swing=0.0, d
         v2 = osc(nf(n) * vib, l, "square", lead_duty) * env(int(l * SR), 0.003, 0.06, 0.65, 0.05)
         place((v * 0.5 + v2 * 0.5) * 0.16, t)
         i += length
-    # Kısa yankı
+    # Short echo
     d = int(beat * 0.5 * SR)
     wet = np.zeros_like(out)
     wet[d:] += out[:-d] * 0.18
@@ -629,7 +629,7 @@ def song(path, bpm, prog, melody, lead_duty=0.25, bass_shape="tri", swing=0.0, d
 
 
 def music():
-    # Akorlar: [bas kök, bas beşli, arpej notaları...]
+    # Chords: [bass root, bass fifth, arpeggio notes...]
     song(os.path.join(MUS, "title.mp3"), 96,
          [["C3", "G2", "E4", "G4", "C5"], ["A2", "E2", "E4", "A4", "C5"], ["F2", "C3", "F4", "A4", "C5"], ["G2", "D3", "D4", "G4", "B4"]],
          "E5 - G5 - C6 - B5 A5 G5 - E5 - D5 E5 C5 - - - A4 - C5 - E5 - D5 C5 A4 - G4 - A4 B4 G4 - - -", drums=False)

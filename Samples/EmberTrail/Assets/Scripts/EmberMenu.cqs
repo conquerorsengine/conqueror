@@ -29,7 +29,7 @@ script EmberMenu : ConquerorScript
             if (f.Count >= 4) { levels.Add({scene: f[0], id: f[1], name: f[2], world: f[3]}); }
         }
         selected = 0;
-        // Açık olan son seviyeden başla
+        // Start from the last unlocked level
         for (var i = 0; i < levels.Count; i++) { if (Unlocked(i)) { selected = i; } }
         SetCursorMode(0);
         Refresh();
@@ -126,7 +126,7 @@ script EmberMenu : ConquerorScript
     {
         var udt = GetUnscaledDeltaTime();
         time += udt;
-        // Wick ekranın altında koşar
+        // Wick runs along the bottom of the screen
         wickX += udt * 3.0;
         if (wickX > 14) { wickX = -14; }
         EntitySetPosition("MenuWick", wickX, 0, 0.2);
@@ -150,7 +150,7 @@ script EmberMenu : ConquerorScript
         for (var i = 0; i < levels.Count; i++)
         {
             if (moved && UIIsHovered("LvlBtn" + i)) { Select(i); }
-            // Enter, Event System'in seçili düğmesini de "tıklar": klavye onayı yalnızca menü seçimini kullanır
+            // Enter also "clicks" the Event System's selected button: the keyboard confirmation only uses the menu selection
             if (UIWasClicked("LvlBtn" + i) && !keySubmit) { selected = i; Play(i); return; }
         }
         if (IsKeyDown("Right") || IsKeyDown("D") || PadDown(12)) { Select(selected + 1); }

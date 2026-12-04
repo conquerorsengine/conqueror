@@ -127,8 +127,8 @@ func Fade(canvas)
     EntitySetComponentField(fade, "RectTransform", "AnchorMax", {x: 1, y: 1});
     EntitySetComponentField(fade, "RectTransform", "SizeDelta", {x: 0, y: 0});
     EntitySetComponentField(fade, "UIImage", "CornerRadius", 0);
-    // Dosyada saydam (301): opak kaydedilince UI Editor'de bütün arayüzü örtüyordu. Oyunda EmberMenu / EmberGame her karede
-    // kararmayı kendisi yazar (açılışta 1'den 0'a)
+    // Transparent in the file (301): saved opaque it covered the whole interface in the UI Editor. In the game EmberMenu / EmberGame
+    // write the fade themselves every frame (from 1 to 0 at the start)
     EntitySetColor(fade, 0, 0, 0, 0);
     EntitySetComponentField(fade, "UIImage", "RaycastTarget", false);
     return fade;
@@ -139,7 +139,7 @@ func Camera2D(name, x, y, bg)
     var cam = CreateEntity(name);
     EntityAddComponent(cam, "Camera");
     EntitySetComponentField(cam, "Camera", "Projection", "Orthographic");
-    EntitySetComponentField(cam, "Camera", "OrthographicSize", 15);   // görünen yükseklik (karo)
+    EntitySetComponentField(cam, "Camera", "OrthographicSize", 15);   // visible height (tiles)
     RenderSettingSet("Environment.BackgroundColor", {r: bg.r, g: bg.g, b: bg.b});
     EntitySetComponentField(cam, "Camera", "Primary", true);
     EntitySetComponentField(cam, "Camera", "Background", 2);
@@ -240,7 +240,7 @@ def level_builder(scene, title, world, lv, demo, demo_time, next_scene, index):
     out.append(f'var cam = Camera2D("MainCamera", 13, 7.5, {{r: {bg[0]}, g: {bg[1]}, b: {bg[2]}, a: 1}});\n')
     tint = "{r: 0.75, g: 0.75, b: 0.85, a: 1}" if world != "cave" else "{r: 0.6, g: 0.6, b: 0.75, a: 1}"
     out.append(f'Backdrop("Assets/Textures/{wd["far"]}", "Assets/Textures/{wd["near"]}", {lv.w}, {tint});\n')
-    # Arazi: karo haritası (16'lık otomatik döşeme)
+    # Terrain: a tile map (16-tile auto-tiling)
     out.append('var terrain = CreateEntity("Terrain");\nEntityAddComponent(terrain, "Grid");\nEntityAddComponent(terrain, "Tilemap");\n'
                'EntitySetPosition(terrain, 0.5, 0.5, 0);\nEntitySetComponentField(terrain, "Tilemap", "Outline", false);\n'
                'var ground = TilemapAddTileType(terrain, "Ground", 1, 1, 1, 1);\n'
@@ -293,7 +293,7 @@ def level_builder(scene, title, world, lv, demo, demo_time, next_scene, index):
                    'EntityAddComponent(player, "Light2D");\nEntitySetComponentField(player, "Light2D", "Type", "Point");\n'
                    'EntitySetComponentField(player, "Light2D", "OuterRadius", 7);\nEntitySetComponentField(player, "Light2D", "InnerRadius", 1.5);\n'
                    'EntitySetComponentField(player, "Light2D", "Intensity", 1.25);\nEntitySetComponentField(player, "Light2D", "Color", {r: 1.0, g: 0.78, b: 0.5});\n')
-        # Kontrol noktaları ve hedef de ışık verir
+        # Checkpoints and the goal give light too
         for k2 in range(len(lv.checkpoints)):
             out.append(f'EntityAddComponent(cpe{k2}, "Light2D");\nEntitySetComponentField(cpe{k2}, "Light2D", "Type", "Point");\n'
                        f'EntitySetComponentField(cpe{k2}, "Light2D", "OuterRadius", 4);\nEntitySetComponentField(cpe{k2}, "Light2D", "Color", {{r: 0.5, g: 0.9, b: 1.0}});\n')
@@ -361,7 +361,7 @@ Anchor(Txt("MenuTotals", root, "", 0, 120, 1600, 50, 32, cream, "Center", FONT),
 Anchor(Txt("MenuHint", root, "ARROWS + ENTER  OR  MOUSE        ESC  QUIT", 0, 60, 1600, 40, 24, dim, "Center", FONT), 0.5, 0);
 Fade(canvas);
 ''')
-    # 296: menü kutularına örnek yazılar (editörde ve UI Editor'de boş görünmesin); EmberMenu.cqs oyunda hepsinin üstüne yazar
+    # 296: sample texts in the menu boxes (so they do not look empty in the editor and the UI Editor); EmberMenu.cqs writes over all of them in the game
     for i, (scene, title, world, _) in enumerate(levels):
         if i % 2 == 0:
             out.append(f'UISetText("WorldLabel{i // 2}", "{L.WORLDS[world]["title"]}");\n')
@@ -405,7 +405,7 @@ def main():
             fp.write(level_builder(scene, title, world, lv, demo, ticks / 60.0, nxt, n))
         with open(os.path.join(OUT, scene + ".txt"), "w") as fp:
             fp.write("\n".join(rows) + "\n")
-        # HUD bütün bölümlerde aynı Assets/UI/HUD.cqwidget (Unreal Widget Blueprint gibi)
+        # The HUD is the same Assets/UI/HUD.cqwidget in every level (like an Unreal Widget Blueprint)
         auto += ["new_scene", f'run_cqs_file "{path}"', "wait 3", "entity expect_active BuildSceneDone true", "entity delete BuildSceneDone",
                  'uieditor save_widget HUD Assets/UI/HUD.cqwidget', f'save_scene_as "{os.path.join(ROOT, "Assets", "Scenes", scene + ".cqscene")}"']
         print(f"{scene:8s} {title:16s} {lv.w:3d} cols  solution {ticks / 60.0:5.2f}s  embers {len(lv.embers)}  shards {len(lv.shards)}")
@@ -418,7 +418,7 @@ def main():
         fp.write("\n".join(auto) + "\n")
     with open(CACHE, "w") as fp:
         json.dump(cache, fp, indent=0)
-    # Testler için beklenen sonuçlar (otopilot aynı karede, aynı konumda bitirmeli)
+    # Expected results for the tests (the autopilot must finish on the same frame, at the same position)
     with open(os.path.join(OUT, "expected.json"), "w") as fp:
         json.dump(summary, fp, indent=1)
 

@@ -1,6 +1,6 @@
-// Unreal tarzı sektör şablonları: Third Person, Top Down, Vehicle (Games), Virtual Production (Film / Video & Live Events),
+// Unreal-style industry templates: Third Person, Top Down, Vehicle (Games), Virtual Production (Film / Video & Live Events),
 // Archviz Interior (Architecture), Car Configurator (Automotive), Crowd Simulation (Simulation).
-// Varlıklar: Resources/Templates/Kenney (CC0) — kullanılanlar projenin Assets/ klasörüne kopyalanır.
+// Assets: Resources/Templates/Kenney (CC0); the ones used are copied into the project's Assets/ folder.
 
 #include "Scene/MeshRendererMaterial.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
@@ -26,8 +26,8 @@ namespace Conqueror::Launcher
 
         const char* kThirdPersonCharacter = R"CQS(using nativebridge;
 
-// Üçüncü şahıs karakter: WASD kameraya göre yürü, Shift koş, Space zıpla.
-// Kamera "Main Camera" (Camera Follow, Orbit: sağ tuşla döndür). Görünüm "Mesh" çocuğunda (CharacterAnimDriver).
+// Third-person character: WASD walks relative to the camera, Shift runs, Space jumps.
+// The camera is "Main Camera" (Camera Follow, Orbit: rotate with the right button). The visual is in the "Mesh" child (CharacterAnimDriver).
 script ThirdPersonCharacter : ConquerorScript
 {
     public float walkSpeed = 2.6;
@@ -68,7 +68,7 @@ script ThirdPersonCharacter : ConquerorScript
         if (IsKeyPressed("S") || IsKeyPressed("Down")) { iz -= 1.0; }
         if (IsKeyPressed("D") || IsKeyPressed("Right")) { ix += 1.0; }
         if (IsKeyPressed("A") || IsKeyPressed("Left")) { ix -= 1.0; }
-        // Sağ = ileri x yukarı
+        // Right = forward x up
         var mx = fx * iz - fz * ix;
         var mz = fz * iz + fx * ix;
         var ml = MathSqrt(mx * mx + mz * mz);
@@ -79,7 +79,7 @@ script ThirdPersonCharacter : ConquerorScript
             mz /= ml;
             target = walkSpeed;
             if (IsKeyPressed("LeftShift")) { target = sprintSpeed; }
-            // Model +Z'ye bakar: yön açısı atan2(x, z)
+            // The model faces +Z: heading angle atan2(x, z)
             var want = MathRadToDeg(MathAtan2(mx, mz));
             yaw = yaw + MathNormalizeAngle(want - yaw) * (1.0 - MathExp(-turnSharpness * dt));
             SetRotation(0, yaw, 0);
@@ -111,7 +111,7 @@ script ThirdPersonCharacter : ConquerorScript
 
         const char* kCharacterAnimDriver = R"CQS(using nativebridge;
 
-// Karakter görünümü: üst varlığın betiğindeki speed01 / grounded / jumps alanlarını animasyon parametrelerine aktarır.
+// Character visual: passes the speed01 / grounded / jumps fields of the parent entity's script to the animation parameters.
 script CharacterAnimDriver : ConquerorScript
 {
     var owner = -1;
@@ -141,7 +141,7 @@ script CharacterAnimDriver : ConquerorScript
 
         const char* kTopDownCharacter = R"CQS(using nativebridge;
 
-// Yukarıdan bakış: sol tıkla yere hedef ver, karakter NavMesh üzerinde yürür (NavMesh Agent). Shift basılıyken koşar.
+// Top-down view: left-click sets a target on the ground and the character walks on the NavMesh (NavMesh Agent). Runs while Shift is held.
 script TopDownCharacter : ConquerorScript
 {
     public float walkSpeed = 3.0;
@@ -182,8 +182,8 @@ script TopDownCharacter : ConquerorScript
 
         const char* kShotSequencer = R"CQS(using nativebridge;
 
-// Sanal prodüksiyon: kamera çekimlerini sırayla canlı yapar (Camera Brain en yüksek öncelikli Virtual Camera'ya harmanlar).
-// Çekimler "Shot 1", "Shot 2" ... adlı Virtual Camera varlıklarıdır. Space bir sonraki çekime geçer.
+// Virtual production: makes the camera shots live in turn (the Camera Brain blends to the highest-priority Virtual Camera).
+// The shots are Virtual Camera entities named "Shot 1", "Shot 2" ... Space switches to the next shot.
 script ShotSequencer : ConquerorScript
 {
     public float shotLength = 5.0;
@@ -229,7 +229,7 @@ script ShotSequencer : ConquerorScript
 
         const char* kCarConfigurator = R"CQS(using nativebridge;
 
-// Araç yapılandırıcı: 1-6 ya da Sol / Sağ ok ile model seç; döner tabla kendiliğinden döner, sağ tuşla kamera döndür.
+// Car configurator: pick a model with 1-6 or the Left / Right arrows; the turntable turns by itself, rotate the camera with the right button.
 script CarConfigurator : ConquerorScript
 {
     public string models = "Sedan Sports,SUV,Race,Police,Taxi,Hatchback Sports";
@@ -272,7 +272,7 @@ script CarConfigurator : ConquerorScript
 
         const char* kWanderer = R"CQS(using nativebridge;
 
-// Kalabalık benzetimi: yaya rastgele bir kaldırım noktası seçer, NavMesh Agent ile yürür, varınca kısa bekleyip yenisini seçer.
+// Crowd simulation: a pedestrian picks a random sidewalk point, walks there with a NavMesh Agent, waits briefly on arrival and picks a new one.
 script Wanderer : ConquerorScript
 {
     public float areaHalfSize = 22.0;
@@ -329,7 +329,7 @@ script Wanderer : ConquerorScript
 }
 )CQS";
 
-        // Kenney Mini Characters klip sırası: static, idle, walk, sprint, jump, fall, ...
+        // Kenney Mini Characters clip order: static, idle, walk, sprint, jump, fall, ...
         const char* kCharacterController = R"YAML(AnimationController:
   Version: 2
   Layers:
@@ -406,7 +406,7 @@ script Wanderer : ConquerorScript
       Default: 0
 )YAML";
 
-        // Sahne içi canlandırma: klip adıyla tek durumlu döngü (selamlaşma, oturma ...)
+        // In-scene animation: a single-state loop by clip name (greeting, sitting ...)
         std::string SingleClipController(int clipIndex, const char* clipName)
         {
             return std::string("AnimationController:\n  Version: 2\n  Layers:\n    - Name: Base Layer\n      Weight: 1\n      DefaultState: ") + clipName +
@@ -414,9 +414,9 @@ script Wanderer : ConquerorScript
                    "\n  Parameters: []\n";
         }
 
-        // ------------------------------------------------------------------ Yardımcılar
+        // ------------------------------------------------------------------ Helpers
 
-        // Görünmez statik çarpıştırıcı (MakeBlock ile aynı ölçek kuralı, ağ kaldırılır)
+        // Invisible static collider (same scale rule as MakeBlock, the mesh is removed)
         Entity MakeCollider(Scene& scene, const char* name, const glm::vec3& pos, const glm::vec3& size)
         {
             Entity e = MakeMesh(scene, name, MeshType::Cube, pos, size, glm::vec4(1.0f));
@@ -425,9 +425,9 @@ script Wanderer : ConquerorScript
             return e;
         }
 
-        constexpr float kCharacterScale = 1.75f;   // Kenney karakteri ~1 birim -> ~1.8 m
+        constexpr float kCharacterScale = 1.75f;   // Kenney character ~1 unit -> ~1.8 m
 
-        // Karakter varlıkları ve denetleyicisini projeye kopyala
+        // Copy the character assets and the controller into the project
         void CopyCharacters(const fs::path& dir)
         {
             for (const char* c : { "male-a", "male-c", "female-a", "female-d" })
@@ -438,7 +438,7 @@ script Wanderer : ConquerorScript
             CopyResource(dir, "Templates/Kenney/LICENSE.txt", "Assets/Models/LICENSE-Kenney.txt");
         }
 
-        // Görünüm çocuğu: model + animasyon + sürücü betiği. footOffset: kök noktasından ayaklara (kapsül merkezi için -h/2)
+        // Visual child: model + animation + driver script. footOffset: from the root point to the feet (-h/2 for the capsule centre)
         Entity AddCharacterMesh(Scene& scene, Entity owner, const char* variant, float footOffset)
         {
             Entity mesh = MakeModel(scene, "Mesh", std::string("Assets/Models/Characters/character-") + variant + ".glb", { 0.0f, footOffset, 0.0f }, 0.0f,
@@ -449,7 +449,7 @@ script Wanderer : ConquerorScript
             return mesh;
         }
 
-        // Sahne süsü: tek klipte döngüde oynayan karakter
+        // Scene dressing: a character playing a single clip in a loop
         Entity AddActor(Scene& scene, const fs::path& dir, const char* name, const char* variant, const glm::vec3& pos, float yawDeg, int clipIndex, const char* clip)
         {
             const std::string controller = std::string("Assets/Animations/") + clip + ".cqcont";
@@ -486,7 +486,7 @@ script Wanderer : ConquerorScript
             return e;
         }
 
-        // Unreal oynanış şablonlarının ortak test alanı: zemin, rampalar, merdiven, platformlar, itilebilir kutular
+        // Shared test area of Unreal's gameplay templates: floor, ramps, stairs, platforms, pushable boxes
         void BuildPlayground(Scene& scene, float half)
         {
             const glm::vec4 floorColor{ 0.36f, 0.38f, 0.4f, 1.0f }, wallColor{ 0.58f, 0.6f, 0.63f, 1.0f };
@@ -496,21 +496,21 @@ script Wanderer : ConquerorScript
             MakeBlock(scene, "Wall South", { 0.0f, 1.5f, half }, { half * 2.0f, 3.0f, 0.5f }, wallColor);
             MakeBlock(scene, "Wall East", { half, 1.5f, 0.0f }, { 0.5f, 3.0f, half * 2.0f }, wallColor);
             MakeBlock(scene, "Wall West", { -half, 1.5f, 0.0f }, { 0.5f, 3.0f, half * 2.0f }, wallColor);
-            // Rampa + üstünde platform
+            // Ramp + a platform on top
             MakeBlock(scene, "Ramp", { 8.0f, 1.0f, -6.0f }, { 4.0f, 0.4f, 8.0f }, accentA, 0.0f, 14.0f);
             MakeBlock(scene, "Ramp Platform", { 8.0f, 1.9f, -12.0f }, { 6.0f, 0.4f, 4.0f }, accentA);
-            // Merdiven (0.3 m basamak: Character Controller'ın adım yüksekliği)
+            // Stairs (0.3 m steps: the Character Controller's step height)
             for (int i = 0; i < 6; ++i)
             {
                 std::string n = "Step " + std::to_string(i + 1);
                 MakeBlock(scene, n.c_str(), { -8.0f, 0.15f + i * 0.3f, -4.0f - i * 0.6f }, { 3.0f, 0.3f + i * 0.6f, 0.6f }, accentB);
             }
             MakeBlock(scene, "Stair Landing", { -8.0f, 0.9f, -9.0f }, { 3.0f, 1.8f, 3.0f }, accentB);
-            // Zıplama blokları
+            // Jump blocks
             MakeBlock(scene, "Jump Block 1", { 0.0f, 0.4f, -10.0f }, { 1.6f, 0.8f, 1.6f }, accentA);
             MakeBlock(scene, "Jump Block 2", { 2.2f, 0.8f, -12.0f }, { 1.6f, 1.6f, 1.6f }, accentA);
             MakeBlock(scene, "Jump Block 3", { 4.4f, 1.2f, -14.0f }, { 1.6f, 2.4f, 1.6f }, accentA);
-            // İtilebilir kutular
+            // Pushable boxes
             for (int i = 0; i < 6; ++i)
             {
                 std::string n = "Crate " + std::to_string(i + 1);
@@ -521,7 +521,7 @@ script Wanderer : ConquerorScript
             }
         }
 
-        // ------------------------------------------------------------------ Şablonlar
+        // ------------------------------------------------------------------ Templates
 
         void BuildThirdPerson(Scene& scene, const fs::path& dir)
         {
@@ -557,7 +557,7 @@ script Wanderer : ConquerorScript
             SetupHighQuality(scene);
             MakeSun(scene, { -0.3f, -1.0f, -0.5f }, 3.0f);
             BuildPlayground(scene, 20.0f);
-            // NavMesh: oyun başlarken pişirilir
+            // NavMesh: baked when the game starts
             Entity nav = scene.CreateEntity("NavMesh Surface");
             auto& surf = nav.AddComponent<NavMeshSurfaceComponent>();
             surf.AgentRadius = 0.4f;
@@ -599,7 +599,7 @@ script Wanderer : ConquerorScript
             SetupHighQuality(scene);
             MakeSun(scene, { -0.5f, -0.7f, -0.3f }, 3.0f);
 
-            // Pist: geniş zemin, koniler (itilebilir), rampa, eğimli viraj duvarları
+            // Track: wide floor, cones (pushable), a ramp, banked curve walls
             const float half = 60.0f;
             MakeBlock(scene, "Ground", { 0.0f, -0.25f, 0.0f }, { half * 2.0f, 0.5f, half * 2.0f }, { 0.3f, 0.32f, 0.34f, 1.0f });
             MakeBlock(scene, "Track Inner", { 0.0f, 0.4f, 0.0f }, { 30.0f, 0.8f, 50.0f }, { 0.35f, 0.55f, 0.3f, 1.0f });
@@ -620,7 +620,7 @@ script Wanderer : ConquerorScript
                 cone.AddComponent<BoxColliderComponent>();
             }
 
-            // Araç: addon prefab'ı (Wheel Collider'lar + VehicleController), görünüm Kenney gövdesi + tekerlekleri
+            // Vehicle: the add-on prefab (Wheel Colliders + VehicleController), the visual is the Kenney body + wheels
             const std::string rel = "Packages/vehicle-controller/Prefabs/Vehicle.cqprefab";
             Entity car = PrefabSerializer::Instantiate(scene, (dir / rel).string());
             if (!car)
@@ -634,7 +634,7 @@ script Wanderer : ConquerorScript
             for (const char* n : { "Car Body", "Cabin" })
                 if (Entity e = FindByName(scene, n); e && e.HasComponent<MeshRendererComponent>())
                     e.RemoveComponent<MeshRendererComponent>();
-            // Kenney gövdesi +Z'ye bakar, motor ileri yönü -Z: 180°. Prefab gövdesi 4 m (Kenney 2.54 m) -> ölçek 1.6
+            // The Kenney body faces +Z, the engine's forward is -Z: 180°. The prefab body is 4 m (Kenney 2.54 m) -> scale 1.6
             Entity body = MakeModel(scene, "Body Model", "Assets/Models/Cars/sedan-sports-body.glb", { 0.0f, 0.12f, 0.0f }, 180.0f, 1.6f);
             scene.SetEntityParent(body, car, false);
             for (const char* w : { "WheelFL Mesh", "WheelFR Mesh", "WheelRL Mesh", "WheelRR Mesh" })
@@ -678,7 +678,7 @@ script Wanderer : ConquerorScript
             rs.Post.Aperture = 2.0f;
             rs.Post.FocalLength = 50.0f;
 
-            // Sahne: parlak siyah zemin, arka plan perdesi (cyclorama), sahne ışıkları
+            // Stage: glossy black floor, a background backdrop (cyclorama), stage lights
             MakeBlock(scene, "Stage Floor", { 0.0f, -0.1f, 0.0f }, { 16.0f, 0.2f, 12.0f }, { 0.05f, 0.05f, 0.06f, 1.0f });
             if (Entity f = FindByName(scene, "Stage Floor"))
                 MeshRendererMaterial::Edit(f.GetComponent<MeshRendererComponent>()).Roughness = 0.15f;
@@ -689,21 +689,21 @@ script Wanderer : ConquerorScript
             MakeSpotLight(scene, "Rim Light", { 0.0f, 5.0f, -5.0f }, { 0.0f, 1.2f, -1.5f }, { 1.0f, 0.5f, 0.85f }, 18.0f, 14.0f, 35.0f);
             MakePointLight(scene, "Practical Lamp", { -3.0f, 1.2f, -3.0f }, { 1.0f, 0.65f, 0.3f }, 3.0f, 6.0f);
 
-            // Oyuncular (döngüde canlandırma)
+            // Actors (animated in a loop)
             AddActor(scene, dir, "Actor Presenter", "male-c", { -0.9f, 0.4f, -2.0f }, 20.0f, 11, "emote-yes");
             AddActor(scene, dir, "Actor Guest", "female-d", { 0.9f, 0.4f, -2.0f }, -20.0f, 1, "idle");
             AddActor(scene, dir, "Actor Crew", "male-a", { -5.0f, 0.0f, 1.0f }, 60.0f, 2, "walk");
 
-            // Çekimler: Virtual Camera'lar + Camera Brain (gerçek kamera)
+            // Shots: Virtual Cameras + Camera Brain (the real camera)
             Entity brainCam = MakeCamera(scene, { 0.0f, 1.6f, 5.0f }, { 0.0f, 1.2f, -2.0f });
             brainCam.AddComponent<CameraBrainComponent>();
             AddScript(brainCam, "Assets/Scripts/ShotSequencer.cqs", "ShotSequencer");
             struct Shot { glm::vec3 Pos, Look; float Fov; };
             const Shot shots[] = {
-                { { 0.0f, 1.7f, 5.5f }, { 0.0f, 1.2f, -2.0f }, 40.0f },   // geniş plan
-                { { -1.8f, 1.5f, 0.6f }, { 0.9f, 1.3f, -2.0f }, 30.0f },  // omuz üstü
-                { { 1.6f, 1.4f, 0.4f }, { -0.9f, 1.3f, -2.0f }, 30.0f },  // ters açı
-                { { 4.5f, 3.2f, 3.5f }, { 0.0f, 0.8f, -2.0f }, 35.0f },   // vinç
+                { { 0.0f, 1.7f, 5.5f }, { 0.0f, 1.2f, -2.0f }, 40.0f },   // wide shot
+                { { -1.8f, 1.5f, 0.6f }, { 0.9f, 1.3f, -2.0f }, 30.0f },  // over the shoulder
+                { { 1.6f, 1.4f, 0.4f }, { -0.9f, 1.3f, -2.0f }, 30.0f },  // reverse angle
+                { { 4.5f, 3.2f, 3.5f }, { 0.0f, 0.8f, -2.0f }, 35.0f },   // crane
             };
             int i = 0;
             for (const auto& s : shots)
@@ -721,7 +721,7 @@ script Wanderer : ConquerorScript
 
         void BuildArchvizInterior(Scene& scene, const fs::path& dir)
         {
-            // Mobilyalar (Kenney Furniture Kit, 1 birim ızgara) x2 ölçek
+            // Furniture (Kenney Furniture Kit, 1-unit grid) at x2 scale
             const char* items[] = { "floorFull", "wall", "wallWindow", "wallWindowSlide", "wallDoorway", "loungeSofa", "loungeChair", "tableCoffeeGlass",
                                     "rugRectangle", "lampSquareFloor", "lampRoundTable", "pottedPlant", "plantSmall2", "bookcaseOpen", "books", "televisionModern",
                                     "cabinetTelevision", "kitchenCabinet", "kitchenSink", "kitchenStove", "kitchenFridgeLarge", "kitchenBar", "stoolBar", "table",
@@ -729,7 +729,7 @@ script Wanderer : ConquerorScript
             for (const char* it : items)
                 CopyResource(dir, std::string("Templates/Kenney/Furniture/") + it + ".glb", std::string("Assets/Models/Furniture/") + it + ".glb");
             CopyResource(dir, "Templates/Kenney/LICENSE.txt", "Assets/Models/LICENSE-Kenney.txt");
-            // FirstPersonController.cqs: HubTemplates.cpp yazar (FPS şablonuyla aynı)
+            // FirstPersonController.cqs: written by HubTemplates.cpp (same as the FPS template)
             SetupHighQuality(scene, true, true);
             auto& rs = scene.GetRenderSettings();
             rs.Post.AutoExposure = false;
@@ -739,14 +739,14 @@ script Wanderer : ConquerorScript
             auto furn = [&](const char* name, const char* model, float x, float z, float yaw = 0.0f, float y = 0.0f) {
                 return MakeModel(scene, name, std::string("Assets/Models/Furniture/") + model + ".glb", { x, y, z }, yaw, S);
             };
-            // Döşeme: 5 x 4 karo (10 m x 8 m), karo kökü köşede (x 0..1, z -1..0)
+            // Floor: 5 x 4 tiles (10 m x 8 m), the tile origin is at the corner (x 0..1, z -1..0)
             for (int x = 0; x < 5; ++x)
                 for (int z = 0; z < 4; ++z)
                     furn("Floor Tile", "floorFull", -5.0f + x * S, -4.0f + (z + 1) * S);
-            // Döşeme çarpıştırıcısı ve tavan
+            // Floor collider and ceiling
             MakeCollider(scene, "Floor Collider", { 0.0f, -0.1f, 0.0f }, { 10.0f, 0.2f, 8.0f });
             MakeBlock(scene, "Ceiling", { 0.0f, 2.62f, 0.0f }, { 10.0f, 0.1f, 8.0f }, { 0.92f, 0.92f, 0.9f, 1.0f });
-            // Duvarlar: kuzey pencereli, doğu sürgülü cam, güney kapılı, batı düz
+            // Walls: north with windows, east sliding glass, south with a door, west plain
             for (int i = 0; i < 5; ++i)
             {
                 furn("Wall North", i % 2 ? "wallWindow" : "wall", -5.0f + i * S, -4.0f);
@@ -760,7 +760,7 @@ script Wanderer : ConquerorScript
             for (const auto& w : { std::pair<glm::vec3, glm::vec3>{ { 0.0f, 1.3f, -4.05f }, { 10.0f, 2.6f, 0.1f } }, { { 0.0f, 1.3f, 4.05f }, { 10.0f, 2.6f, 0.1f } },
                                    { { 5.05f, 1.3f, 0.0f }, { 0.1f, 2.6f, 8.0f } }, { { -5.05f, 1.3f, 0.0f }, { 0.1f, 2.6f, 8.0f } } })
                 MakeCollider(scene, "Wall Collider", w.first, w.second);
-            // Oturma alanı
+            // Seating area
             furn("Rug", "rugRectangle", -2.6f, 0.4f);
             furn("Sofa", "loungeSofa", -3.2f, 1.6f, 0.0f);
             furn("Lounge Chair", "loungeChair", 0.4f, -0.4f, 90.0f);
@@ -771,7 +771,7 @@ script Wanderer : ConquerorScript
             furn("Bookcase", "bookcaseOpen", -4.9f, -1.0f, 90.0f);
             furn("Plant", "pottedPlant", 4.2f, 3.4f);
             furn("Plant Small", "plantSmall2", -4.6f, -3.6f);
-            // Mutfak ve yemek
+            // Kitchen and dining
             furn("Kitchen Cabinet 1", "kitchenCabinet", 2.0f, -3.9f);
             furn("Kitchen Sink", "kitchenSink", 3.0f, -3.9f);
             furn("Kitchen Stove", "kitchenStove", 4.0f, -3.9f);
@@ -783,7 +783,7 @@ script Wanderer : ConquerorScript
             furn("Chair 1", "chair", 2.2f, 1.4f, 180.0f);
             furn("Chair 2", "chair", 3.4f, 3.2f);
             furn("Laptop", "laptop", 2.6f, 2.2f, 0.0f, 0.66f);
-            // Işıklar: güneş pencerelerden, tavan lambaları, sıcak ortam
+            // Lights: sun through the windows, ceiling lamps, warm ambient
             MakeSun(scene, { -0.55f, -0.55f, -0.6f }, 4.0f, { 1.0f, 0.93f, 0.82f });
             for (const glm::vec3& p : { glm::vec3(-2.5f, 2.45f, 0.0f), glm::vec3(2.5f, 2.45f, -2.0f), glm::vec3(2.5f, 2.45f, 2.0f) })
             {
@@ -791,7 +791,7 @@ script Wanderer : ConquerorScript
                 MakePointLight(scene, "Ceiling Light", { p.x, 2.2f, p.z }, { 1.0f, 0.85f, 0.65f }, 2.5f, 7.0f);
             }
 
-            // Gezinti: birinci şahıs (HubTemplates.cpp ile aynı betik)
+            // Walkthrough: first person (the same script as HubTemplates.cpp)
             Entity player = scene.CreateEntity("Player");
             player.GetComponent<TransformComponent>().Position = { 0.0f, 1.0f, 2.8f };
             auto& cc = player.AddComponent<CharacterControllerComponent>();
@@ -819,11 +819,11 @@ script Wanderer : ConquerorScript
             rs.Environment.Sky = SkyMode::SolidColor;
             rs.Environment.BackgroundColor = { 0.08f, 0.085f, 0.095f };
 
-            // Stüdyo: parlak zemin, döner tabla, yumuşak tepe ışıkları
+            // Studio: glossy floor, a turntable, soft overhead lights
             MakeBlock(scene, "Studio Floor", { 0.0f, -0.1f, 0.0f }, { 40.0f, 0.2f, 40.0f }, { 0.07f, 0.07f, 0.08f, 1.0f });
             if (Entity f = FindByName(scene, "Studio Floor"))
                 MeshRendererMaterial::Edit(f.GetComponent<MeshRendererComponent>()).Roughness = 0.12f;
-            // Döner tabla: ölçeksiz pivot (arabalar disk ölçeğini miras almasın) + disk çocuğu
+            // Turntable: an unscaled pivot (the cars must not inherit the disc's scale) + a disc child
             Entity table = scene.CreateEntity("Turntable");
             Entity disc = MakeMesh(scene, "Turntable Disc", MeshType::Cylinder, { 0.0f, 0.05f, 0.0f }, { 7.0f, 0.1f, 7.0f }, { 0.75f, 0.76f, 0.78f, 1.0f });
             MeshRendererMaterial::Edit(disc.GetComponent<MeshRendererComponent>()).Metallic = 0.8f;
@@ -851,7 +851,7 @@ script Wanderer : ConquerorScript
             follow.OrbitYaw = 45.0f;
             follow.LookOffset = { 0.0f, 0.7f, 0.0f };
 
-            // Arayüz: model adı + kullanım
+            // Interface: model name + usage
             Entity canvas = scene.CreateEntity("UI Canvas");
             canvas.AddComponent<CanvasComponent>();
             Entity label = scene.CreateEntity("Model Name");
@@ -880,7 +880,7 @@ script Wanderer : ConquerorScript
             SetupHighQuality(scene);
             MakeSun(scene, { -0.5f, -0.8f, -0.4f }, 3.0f);
 
-            // Şehir bloğu: plaza (yürünebilir), dört köşede binalar
+            // City block: a plaza (walkable), buildings on the four corners
             MakeBlock(scene, "Plaza", { 0.0f, -0.25f, 0.0f }, { 60.0f, 0.5f, 60.0f }, { 0.55f, 0.55f, 0.52f, 1.0f });
             const char* kinds[] = { "a", "b", "c", "d", "e", "f", "g", "h", "skyscraper-a", "skyscraper-c" };
             int k = 0;
@@ -894,7 +894,7 @@ script Wanderer : ConquerorScript
                         (void)b;
                         MakeCollider(scene, "Building Collider", { pos.x, 6.0f, pos.z }, { 8.0f, 12.0f, 8.6f });
                     }
-            // Çeşme (engel)
+            // Fountain (obstacle)
             MakeBlock(scene, "Fountain", { 0.0f, 0.4f, 0.0f }, { 4.0f, 0.8f, 4.0f }, { 0.75f, 0.75f, 0.78f, 1.0f });
             Entity nav = scene.CreateEntity("NavMesh Surface");
             auto& surf = nav.AddComponent<NavMeshSurfaceComponent>();
@@ -920,8 +920,8 @@ script Wanderer : ConquerorScript
             MakeCamera(scene, { 0.0f, 26.0f, 34.0f }, { 0.0f, 0.0f, 0.0f });
         }
 
-        // Her bileşenden bir istasyon (bileşen kaydından üretilir: yeni bileşenler kendiliğinden eklenir). Satırlar kategoriler.
-        // Açılıp Play'e basıldığında hepsi birlikte çalışır — motorun kapsamlı duman testi.
+        // One station per component (generated from the component registry: new components are added automatically). Rows are categories.
+        // Opened and played, they all run together: the engine's comprehensive smoke test.
         void BuildFeatureTest(Scene& scene)
         {
             SetupHighQuality(scene);
@@ -962,7 +962,7 @@ script Wanderer : ConquerorScript
                     {
                         auto& tc = e.GetComponent<TransformComponent>();
                         tc.Position = { col * spacing, 1.0f, 0.0f };
-                        // Görünür taban (2D bileşenler, ışıklar ve kameralar hariç)
+                        // Visible base (except for 2D components, lights and cameras)
                         const bool visual = cat != "Physics 2D" && cat != "Lighting" && cat != "Cameras" && cat != "Grid" && info->TypeName != "MeshRendererComponent" &&
                                             info->TypeName != "CameraComponent";
                         if (visual)
@@ -980,11 +980,11 @@ script Wanderer : ConquerorScript
                 }
                 ++row;
             }
-            // Genel bakış kamerası (birincil kamera: Camera bileşeni istasyonu birincil değil)
+            // Overview camera (the primary camera: the Camera component station is not primary)
             const glm::vec3 overviewPos{ width * 0.5f, 18.0f, 14.0f }, overviewLook{ width * 0.5f, 0.0f, -depth * 0.35f };
             MakeCamera(scene, overviewPos, overviewLook, false, 6.0f, "Overview Camera");
-            // Sahne geneline etki eden istasyonlar okunabilir kalsın: 2D ışık küresel (3D sahneyi karartmasın),
-            // Camera Brain'in seçtiği sanal kamera genel bakışta
+            // Stations that affect the whole scene stay readable: the 2D light is global (it must not darken the 3D scene),
+            // and the virtual camera chosen by the Camera Brain stays on the overview
             auto setField = [&](const char* entity, const char* component, const char* field, const char* value) {
                 Entity e = FindByName(scene, entity);
                 const ComponentInfo* info = ComponentRegistry::Find(component);
@@ -995,7 +995,7 @@ script Wanderer : ConquerorScript
                         ComponentRegistry::FieldFromString(*f, c, value);
             };
             setField("Light 2D", "Light2DComponent", "Type", "Global");
-            // Directional Light istasyonu da güneşle aynı yöne baksın (atmosfer en parlak yönlü ışığı güneş sayar)
+            // The Directional Light station faces the same way as the sun too (the atmosphere takes the brightest directional light as the sun)
             if (Entity dl = FindByName(scene, "Directional Light"))
                 dl.GetComponent<TransformComponent>().Rotation = Math::EulerForForward(glm::vec3(-0.4f, -0.9f, -0.3f));
             if (Entity vcam = FindByName(scene, "Virtual Camera"))
