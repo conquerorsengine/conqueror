@@ -476,7 +476,26 @@ namespace Conqueror
         // Sahne hedefleri yeniden kuruluyor (boyut, örnek sayısı ya da ek değişti): zamansal geçmişler eski hedeflere aittir, hepsi baştan
         // başlar. Eskiden yalnız boyut değişince sıfırlanıyordu: aynı boyutta ek / örnek değişince TAA, SSGI ve bulut geçmişi geçerli
         // sayılıp yeni hedeflerle uyuşmayan eski içeriği okuyabiliyordu
+        // 386: yalnız boyut değiştiyse (ekler / örnekler aynı) yerel TAA'nın geçmişi taşınır: geçmiş ekranın aynı görüş alanını tutar, önceki
+        // karenin matrisiyle izdüşürülen piksel eski boyuttaki dokudan UV ile okunur. Eskiden geçmiş atılıp görünüm aynı karede 15 kez
+        // yeniden çiziliyordu (ısınma): Maximize On Play'e basınca editör ~0.2-0.5 sn donuyordu
+        const bool sizeOnly = m_SceneFramebuffer && m_Samples == samples && m_HasNormals == wantNormals && m_HasAlbedo == wantAlbedo &&
+                              m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && (m_Width != width || m_Height != height);
+        const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0;
+        const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0;
         ResetTemporalHistory();
+        if (carryTAA)
+        {
+            m_HistoryValid = true;
+            m_HasPrevViewProj = true;
+            m_TAACarryPending = true;
+        }
+        if (carryTAAU)
+        {
+            m_TAAUValid = true;
+            m_HasPrevViewProj = true;
+            m_TAAUCarryPending = true;
+        }
         m_SyncAfterRebuild = 3;
         m_Width = width;
         m_Height = height;
@@ -2901,6 +2920,24 @@ namespace Conqueror
             const int ni = 1 - m_TAAUIndex;
             // RGBA32F: alfa kanalı birikmiş ağırlığı (0.5 adımla, en çok evre sayısı) + titreme sayacını tam sayı olarak taşır; RGBA16F
             // 2048'den büyük tam sayıları tutamıyordu (birikim üst sınırı 15.5'ti)
+            // 386: görünüm yalnız yeniden boyutlandıysa (Maximize On Play) geçmiş atılmaz: yeni çıktı boyutuna çift doğrusal ölçeklenir,
+            // durum kanalı bu karede genç sayılır (u_HistoryCarry). Eskiden geçmiş atılıp görünüm aynı karede 15 kez yeniden çiziliyordu
+            bool taauCarry = false;
+            if (m_TAAUCarryPending)
+            {
+                m_TAAUCarryPending = false;
+                RenderTarget& cur = m_TAAUHistory[m_TAAUIndex];
+                if (m_TAAUValid && cur.Texture && cur.Framebuffer && (cur.Width != outW || cur.Height != outH))
+                {
+                    RenderTarget old = cur;
+                    cur = RenderTarget{};
+                    EnsureTarget(cur, outW, outH, GL_RGBA32F);
+                    glBlitNamedFramebuffer(old.Framebuffer, cur.Framebuffer, 0, 0, (GLint)old.Width, (GLint)old.Height, 0, 0, (GLint)outW, (GLint)outH,
+                                           GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                    DestroyTarget(old);
+                    taauCarry = true;
+                }
+            }
             EnsureTarget(m_TAAUHistory[0], outW, outH, GL_RGBA32F);
             EnsureTarget(m_TAAUHistory[1], outW, outH, GL_RGBA32F);
             const bool historyValid = m_TAAUValid && m_HasPrevViewProj && m_TAAUHistory[m_TAAUIndex].Width == outW && m_TAAUHistory[m_TAAUIndex].Height == outH;
@@ -3080,6 +3117,7 @@ namespace Conqueror
             taau->SetInt("u_HasMotionFlag", normals ? 1 : 0);
             taau->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
             taau->SetInt("u_HistoryValid", historyValid ? 1 : 0);
+            taau->SetInt("u_HistoryCarry", taauCarry ? 1 : 0);
             NoteTemporalStart(historyValid);
             taau->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
             taau->SetInt("u_SettleReset", m_TAAUSettleReset ? 1 : 0);

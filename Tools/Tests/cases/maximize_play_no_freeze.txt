@@ -1,0 +1,42 @@
+# template: fps
+# serial
+# 386: oynarken Maximize On Play'e basınca editör ~0.2-0.5 sn donuyordu (sonra büyüyordu). Görünüm yeniden boyutlanınca zamansal geçmiş
+# atılıyor, görüntü gösterilmeden önce aynı karede 15 kez yeniden çiziliyordu (ısınma). Yalnız boyut değiştiyse yerel TAA'nın geçmişi
+# taşınır (ilk karede eski boyuttaki dokudan UV ile okunur), TAAU'nunki (TAA + NIS) yeni boyuta ölçeklenir; ikisinde de durum genç sayılır.
+# Büyütürken ve küçültürken hiçbir kare 60 ms'yi geçmemeli (önceki derleme: TAA 189 / 77 ms, TAA + NIS 192 / 77 ms)
+timeout 400
+wait 60
+focus Game
+play
+wait 60
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+frame_time expect_max 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+frame_time expect_max 60
+cvar r.Upscaler 3
+wait 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+frame_time expect_max 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+frame_time expect_max 60
+stop
+wait 10

@@ -744,15 +744,24 @@ namespace Conqueror
         CQ_PROFILE_SAMPLE("Render.PostProcess.TAA", Rendering); CQ_PROFILE_GPU("TAA");
         RenderTarget& prev = m_History[m_HistoryIndex];
         RenderTarget& next = m_History[1 - m_HistoryIndex];
-        EnsureTarget(prev, m_Width, m_Height, GL_RGBA16F);
-        EnsureTarget(next, m_Width, m_Height, GL_RGBA16F);
         RenderTarget& prevState = m_TAAState[m_HistoryIndex];
         RenderTarget& nextState = m_TAAState[1 - m_HistoryIndex];
-        EnsureTarget(prevState, m_Width, m_Height, GL_RGBA16F);
+        // 386: yeniden boyutlandırmadan sonraki ilk karede önceki geçmiş ve durumu eski boyutlarında okunur (gölgelendirici geçmişi UV'yle ve
+        // textureSize ile adresler); bu karede yazılan geçmiş yeni boyuttadır
+        const bool carry = m_TAACarryPending && prev.Texture && prevState.Texture && prev.Width == prevState.Width && prev.Height == prevState.Height &&
+                           (prev.Width != m_Width || prev.Height != m_Height);
+        m_TAACarryPending = false;
+        if (!carry)
+        {
+            EnsureTarget(prev, m_Width, m_Height, GL_RGBA16F);
+            EnsureTarget(prevState, m_Width, m_Height, GL_RGBA16F);
+        }
+        EnsureTarget(next, m_Width, m_Height, GL_RGBA16F);
         EnsureTarget(nextState, m_Width, m_Height, GL_RGBA16F);
-        // 356: birikmiş geometri kapsaması (TAA.cqsh CoverageOut)
-        EnsureTarget(m_TAACoverage[0], m_Width, m_Height, GL_R16F);
-        EnsureTarget(m_TAACoverage[1], m_Width, m_Height, GL_R16F);
+        // 356: birikmiş geometri kapsaması (TAA.cqsh CoverageOut). Taşınan karede önceki kapsama eski boyutta kalır (UV ile okunur)
+        if (!carry || m_TAACoverage[m_HistoryIndex].Width != prev.Width || m_TAACoverage[m_HistoryIndex].Height != prev.Height)
+            EnsureTarget(m_TAACoverage[m_HistoryIndex], m_Width, m_Height, GL_R16F);
+        EnsureTarget(m_TAACoverage[1 - m_HistoryIndex], m_Width, m_Height, GL_R16F);
         const bool hasVelocity = RenderObjectVelocity(camera);
         // NIS'ten önceki titreşim tutucu (RunStillHold) bu karenin hız tamponunu ve ışık değişimini kullanır
         m_FinalHasVelocity = hasVelocity;
@@ -798,6 +807,7 @@ namespace Conqueror
         shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
         shader->SetInt("u_Debug", taaDebug ? 1 : 0);
         shader->SetInt("u_HistoryValid", (m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);
+        shader->SetInt("u_HistoryCarry", carry ? 1 : 0);
         NoteTemporalStart(m_HistoryValid && m_HasPrevViewProj);
         // Kamera kıpırdamıyor (titreşimsiz görüş-izdüşüm önceki kareyle aynı): sabit yüzeylerin hareketi tam sıfır. Derinlikten
         // yeniden izdüşüm uzak yüzeylerde kayan nokta hatasıyla piksel altı "hareket" üretiyor, piksel durağan sayılmıyor,
