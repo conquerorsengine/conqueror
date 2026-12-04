@@ -1157,14 +1157,39 @@ namespace Conqueror::Editor
 
     void ProjectHub::DrawAddonsPage()
     {
-        DrawHeader("Addons", "Built-in addons you can install into any project from Addons > Addon Manager inside the editor.");
+        DrawHeader("Addons", "Built-in addons. Add one to any of your projects here, or from Addons > Addon Manager inside the editor.");
         const auto& catalog = AddonManager::GetCatalog();
         if (catalog.empty())
         {
             ImGui::TextDisabled("The addon catalog (Resources/Addons) is empty.");
             return;
         }
-        const float cardW = 360.0f * m_UIScale, cardH = 150.0f * m_UIScale, gap = 14.0f;
+        // 387: projelerde kurulu addon'lar (Unreal'ın Fab / Vault'u gibi: kart, hangi projelerde kurulu olduğunu gösterir ve editörü açmadan
+        // projeye ekler). Eskiden sayfa yalnız bir vitrindi: kartlarda kurma yolu yoktu
+        if (m_AddonInstallsDirty)
+        {
+            m_AddonInstalls.clear();
+            for (const auto& p : m_Projects)
+                if (!p.Missing)
+                    m_AddonInstalls[p.Path.string()] = AddonManager::InstalledIdsIn(p.Path);
+            m_AddonInstallsDirty = false;
+        }
+        auto installedIn = [&](const std::string& id) {
+            std::vector<const ProjectInfo*> list;
+            for (const auto& p : m_Projects)
+                if (auto it = m_AddonInstalls.find(p.Path.string()); it != m_AddonInstalls.end() &&
+                    std::find(it->second.begin(), it->second.end(), id) != it->second.end())
+                    list.push_back(&p);
+            return list;
+        };
+        if (!m_AddonStatus.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, m_AddonStatusError ? ImVec4(1.0f, 0.45f, 0.4f, 1.0f) : ImVec4(0.45f, 0.85f, 0.5f, 1.0f));
+            ImGui::TextWrapped("%s", m_AddonStatus.c_str());
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+        }
+        const float cardW = 360.0f * m_UIScale, cardH = 178.0f * m_UIScale, gap = 14.0f;
         const int columns = std::max(1, (int)((ImGui::GetContentRegionAvail().x + gap) / (cardW + gap)));
         for (int i = 0; i < (int)catalog.size(); ++i)
         {
@@ -1174,7 +1199,6 @@ namespace Conqueror::Editor
             ImGui::PushID(i);
             ImVec2 a = ImGui::GetCursorScreenPos();
             ImVec2 b(a.x + cardW, a.y + cardH);
-            ImGui::Dummy(ImVec2(cardW, cardH));
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImFont* font = ImGui::GetFont();
             const float fs = ImGui::GetFontSize();
@@ -1183,8 +1207,84 @@ namespace Conqueror::Editor
             dl->AddText(font, fs * 1.1f, ImVec2(a.x + 64, a.y + 14), IM_COL32(235, 236, 240, 255), m.Name.c_str());
             std::string sub = "v" + m.Version + "  |  " + m.Category + "  |  " + m.Author;
             dl->AddText(ImVec2(a.x + 64, a.y + 38), IM_COL32(130, 134, 142, 255), sub.c_str());
-            ImVec4 clip(a.x, a.y, b.x, b.y - 8);
-            dl->AddText(font, fs * 0.92f, ImVec2(a.x + 16, a.y + 66), IM_COL32(150, 154, 162, 255), m.Description.c_str(), nullptr, cardW - 32.0f, &clip);
+            const float footerH = ImGui::GetFrameHeight() + 16.0f;
+            // Açıklama yalnız tam satırlar halinde (alt satır yarıdan kesilmesin)
+            const float descTop = a.y + 66.0f, descSize = fs * 0.92f;
+            const float lineH = descSize;   // ImDrawList::AddText satır aralığı yazı boyutudur
+            const float lines = std::floor((b.y - footerH - 4.0f - descTop) / lineH);
+            ImVec4 clip(a.x, a.y, b.x, descTop + std::max(lines, 1.0f) * lineH);
+            dl->AddText(font, descSize, ImVec2(a.x + 16, descTop), IM_COL32(150, 154, 162, 255), m.Description.c_str(), nullptr, cardW - 32.0f, &clip);
+            // Sığmayan açıklamanın tamamı üzerine gelince
+            if (font->CalcTextSizeA(descSize, FLT_MAX, cardW - 32.0f, m.Description.c_str()).y > clip.w - descTop + 0.5f &&
+                ImGui::IsMouseHoveringRect(ImVec2(a.x, descTop), ImVec2(b.x, clip.w)) && ImGui::IsWindowHovered())
+            {
+                ImGui::SetNextWindowSize(ImVec2(cardW, 0.0f));
+                ImGui::BeginTooltip();
+                ImGui::TextWrapped("%s", m.Description.c_str());
+                ImGui::EndTooltip();
+            }
+            // Alt satır: kurulu olduğu projeler ve "Add to Project"
+            const auto inProjects = installedIn(m.Id);
+            const float footerY = b.y - footerH + 8.0f;
+            std::string where = inProjects.empty() ? std::string("Not in any of your projects")
+                              : inProjects.size() == 1 ? "Installed in " + inProjects[0]->Name
+                                                       : "Installed in " + std::to_string(inProjects.size()) + " projects";
+            const float buttonW = ImGui::CalcTextSize(ICON_FA_PLUS "  Add to Project").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 12.0f - buttonW, footerY));
+            ImGui::PushStyleColor(ImGuiCol_Button, kAccentDim);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccent);
+            if (ImGui::Button(ICON_FA_PLUS "  Add to Project"))
+                ImGui::OpenPopup("##addto");
+            ImGui::PopStyleColor(2);
+            ImVec4 whereClip(a.x, a.y, b.x - buttonW - 24.0f, b.y);
+            dl->AddText(font, fs * 0.92f, ImVec2(a.x + 16, footerY + ImGui::GetStyle().FramePadding.y), inProjects.empty() ? IM_COL32(120, 124, 132, 255) : IM_COL32(110, 200, 130, 255),
+                        where.c_str(), nullptr, 0.0f, &whereClip);
+            if (inProjects.size() > 1 && ImGui::IsMouseHoveringRect(ImVec2(a.x + 16, footerY), ImVec2(b.x - buttonW - 24.0f, footerY + ImGui::GetFrameHeight())))
+            {
+                ImGui::BeginTooltip();
+                for (const auto* p : inProjects)
+                    ImGui::TextUnformatted(p->Name.c_str());
+                ImGui::EndTooltip();
+            }
+            if (ImGui::BeginPopup("##addto"))
+            {
+                ImGui::TextDisabled("Add %s to", m.Name.c_str());
+                ImGui::Separator();
+                int shown = 0;
+                for (const auto& p : m_Projects)
+                {
+                    if (p.Missing)
+                        continue;
+                    ++shown;
+                    const bool has = std::find(inProjects.begin(), inProjects.end(), &p) != inProjects.end();
+                    ImGui::PushID(p.Path.string().c_str());
+                    std::string label = std::string(has ? ICON_FA_CHECK "  " : "     ") + p.Name;
+                    if (ImGui::Selectable(label.c_str(), false, has ? ImGuiSelectableFlags_Disabled : 0))
+                    {
+                        std::string err;
+                        if (AddonManager::InstallInto(p.Path, m.Id, &err))
+                        {
+                            m_AddonStatus = m.Name + " was added to " + p.Name + ". It loads the next time the project opens in the editor.";
+                            m_AddonStatusError = false;
+                        }
+                        else
+                        {
+                            m_AddonStatus = "Could not add " + m.Name + " to " + p.Name + ": " + err;
+                            m_AddonStatusError = true;
+                        }
+                        m_AddonInstallsDirty = true;
+                    }
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s%s", p.Path.string().c_str(), has ? "\nAlready installed" : "");
+                    ImGui::PopID();
+                }
+                if (shown == 0)
+                    ImGui::TextDisabled("No projects yet: create or add one on the Projects page.");
+                ImGui::EndPopup();
+            }
+            // Kart alanı (yerleşim: ızgaranın sıradaki kartı bunun yanına / altına gelir)
+            ImGui::SetCursorScreenPos(a);
+            ImGui::Dummy(ImVec2(cardW, cardH));
             if (i % columns == columns - 1)
                 ImGui::Dummy(ImVec2(0, gap - ImGui::GetStyle().ItemSpacing.y));
             ImGui::PopID();
@@ -1330,6 +1430,20 @@ namespace Conqueror::Editor
                 return true;
             }
             if (a[1] == "search") { m_Search = a.size() > 2 ? a[2] : ""; return true; }
+            // 387: hub addon_expect <proje adı> <addon kimliği> <0|1>: addon o projenin Packages klasöründe kurulu mu
+            if (a[1] == "addon_expect" && a.size() > 4)
+            {
+                for (const auto& p : m_Projects)
+                    if (p.Name == a[2])
+                    {
+                        const auto ids = AddonManager::InstalledIdsIn(p.Path);
+                        const bool has = std::find(ids.begin(), ids.end(), a[3]) != ids.end();
+                        if (has != (a[4] == "1")) { err = a[3] + (has ? " is installed in " : " is not installed in ") + a[2]; return false; }
+                        return true;
+                    }
+                err = "no project " + a[2];
+                return false;
+            }
             // 304: hub expect_hover <kart sırası | -1> / expect_tip <0|1>: son karede imlecin altında çizilen proje kartı ve yol ipucu
             if (a[1] == "expect_hover" && a.size() > 2)
             {

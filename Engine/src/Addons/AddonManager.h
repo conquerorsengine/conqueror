@@ -56,6 +56,10 @@ namespace Conqueror
         // Katalogdan projeye kopyala / projeden kaldır
         static bool Install(const std::string& catalogId, std::string* error = nullptr);
         static bool Uninstall(const std::string& id, std::string* error = nullptr);
+        // 387: başka bir projeye (editör açmadan, Launcher'ın Addons sayfası) katalogdan kurma ve o projede kurulu addon kimlikleri.
+        // Bağımlılıklar da kurulur; projenin addons.yaml'ında kapalı işaretliyse açılır. Hedef açık projeyse listeler yenilenir
+        static bool InstallInto(const std::filesystem::path& projectDir, const std::string& catalogId, std::string* error = nullptr);
+        static std::vector<std::string> InstalledIdsIn(const std::filesystem::path& projectDir);
         // Packages altında şablon addon oluştur (bildirim + örnek editör betiği); oluşturulan kimliği döner
         static bool CreateNew(const std::string& name, std::string* outId, std::string* error = nullptr);
 

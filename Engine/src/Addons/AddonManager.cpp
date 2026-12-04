@@ -272,6 +272,104 @@ namespace Conqueror
         return true;
     }
 
+    std::vector<std::string> AddonManager::InstalledIdsIn(const fs::path& projectDir)
+    {
+        std::vector<std::string> ids;
+        std::error_code ec;
+        const fs::path packages = projectDir / "Packages";
+        if (!fs::is_directory(packages, ec))
+            return ids;
+        for (const auto& entry : fs::directory_iterator(packages, ec))
+        {
+            const fs::path manifest = entry.path() / "addon.yaml";
+            AddonManifest m;
+            if (entry.is_directory(ec) && fs::exists(manifest, ec) && LoadManifest(manifest, m))
+                ids.push_back(m.Id);
+        }
+        return ids;
+    }
+
+    bool AddonManager::InstallInto(const fs::path& projectDir, const std::string& catalogId, std::string* error)
+    {
+        std::error_code ec;
+        if (projectDir.empty() || !fs::is_directory(projectDir, ec))
+        {
+            if (error) *error = "Project folder not found: " + projectDir.string();
+            return false;
+        }
+        const fs::path packages = projectDir / "Packages";
+        // Bağımlılıklar önce (döngüye karşı: kurulmakta olanlar atlanır)
+        static std::vector<std::string> s_Installing;
+        if (std::find(s_Installing.begin(), s_Installing.end(), catalogId) != s_Installing.end())
+            return true;
+        const AddonManifest* m = FindInCatalog(catalogId);
+        if (!m)
+        {
+            if (error) *error = "Addon '" + catalogId + "' is not in the catalog";
+            return false;
+        }
+        const std::vector<std::string> deps = m->Dependencies;
+        const std::vector<std::string> present = InstalledIdsIn(projectDir);
+        s_Installing.push_back(catalogId);
+        for (const auto& dep : deps)
+        {
+            if (std::find(present.begin(), present.end(), dep) != present.end())
+                continue;
+            std::string depError;
+            if (!InstallInto(projectDir, dep, &depError))
+            {
+                s_Installing.pop_back();
+                if (error) *error = "Dependency " + dep + ": " + depError;
+                return false;
+            }
+        }
+        s_Installing.pop_back();
+        m = FindInCatalog(catalogId);
+        if (!m)
+        {
+            if (error) *error = "Addon '" + catalogId + "' is not in the catalog";
+            return false;
+        }
+        const fs::path target = packages / m->Directory.filename();
+        fs::create_directories(packages, ec);
+        if (fs::exists(target, ec))
+            fs::remove_all(target, ec);   // güncelleme: katalog sürümüyle değiştir
+        fs::copy(m->Directory, target, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        if (ec)
+        {
+            if (error) *error = ec.message();
+            return false;
+        }
+        // Projenin addon durumu: kapalı listesindeyse çıkarılır (editördeki Install gibi kurulan addon açık başlar)
+        const fs::path stateFile = packages / "addons.yaml";
+        if (fs::exists(stateFile, ec))
+        {
+            try
+            {
+                YAML::Node root = YAML::LoadFile(stateFile.string());
+                std::vector<std::string> disabled;
+                if (auto d = root["Disabled"]; d && d.IsSequence())
+                    for (auto v : d)
+                        if (v.as<std::string>() != catalogId)
+                            disabled.push_back(v.as<std::string>());
+                YAML::Emitter out;
+                out << YAML::BeginMap << YAML::Key << "Disabled" << YAML::Value << YAML::BeginSeq;
+                for (const auto& id : disabled)
+                    out << id;
+                out << YAML::EndSeq << YAML::EndMap;
+                std::ofstream f(stateFile);
+                f << out.c_str() << "\n";
+            }
+            catch (const std::exception&)
+            {
+            }
+        }
+        CQ_CORE_INFO("[Addons] Installed {0} {1} into {2}", m->Name, m->Version, projectDir.string());
+        if (fs::weakly_canonical(projectDir, ec) == fs::weakly_canonical(Project::GetActiveProjectDirectory(), ec))
+            Refresh();
+        return true;
+    }
+
     bool AddonManager::Uninstall(const std::string& id, std::string* error)
     {
         const AddonManifest* m = FindInstalled(id);
