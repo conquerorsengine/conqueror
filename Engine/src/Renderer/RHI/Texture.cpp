@@ -90,12 +90,25 @@ namespace Conqueror
         {
             std::weak_ptr<Texture2D> Texture;
             std::filesystem::file_time_type Time{};
+            std::string Source;   // yüklendiği dosya (görsel ya da .crn)
             bool Missing = false;
         };
         std::unordered_map<std::string, WatchedFile>& Watched()
         {
             static std::unordered_map<std::string, WatchedFile> s;
             return s;
+        }
+        // Dokunun yüklendiği dosya: yükleyici gibi önce Crunch'lanmış "<görsel>.crn" (oyun derlemesinde ve özgün görseli
+        // çıkarılmış projede tek kaynak), yoksa görselin kendisi; ikisi de yoksa boş (dosya silinmiş)
+        std::string SourceFile(const std::string& path)
+        {
+            std::error_code ec;
+            std::string crn = path + ".crn";
+            if (std::filesystem::is_regular_file(crn, ec))
+                return crn;
+            if (std::filesystem::exists(path, ec))
+                return path;
+            return {};
         }
         void Watch(const std::shared_ptr<Texture2D>& tex)
         {
@@ -104,7 +117,8 @@ namespace Conqueror
             std::error_code ec;
             auto& w = Watched()[tex->GetPath()];
             w.Texture = tex;
-            w.Time = std::filesystem::last_write_time(tex->GetPath(), ec);
+            w.Source = SourceFile(tex->GetPath());
+            w.Time = w.Source.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(w.Source, ec);
             w.Missing = false;
         }
     }
@@ -122,7 +136,8 @@ namespace Conqueror
                 continue;
             }
             std::error_code ec;
-            const bool exists = std::filesystem::exists(it->first, ec);
+            const std::string source = SourceFile(it->first);
+            const bool exists = !source.empty();
             if (!exists)
             {
                 if (!it->second.Missing)
@@ -134,11 +149,13 @@ namespace Conqueror
             }
             else
             {
-                const auto time = std::filesystem::last_write_time(it->first, ec);
-                if (!ec && (it->second.Missing || time != it->second.Time))
+                const auto time = std::filesystem::last_write_time(source, ec);
+                // Kaynak değiştiyse de (görsel çıkarıldı, yanında .crn var ya da .crn silindi) yeniden yükle
+                const bool switched = source != it->second.Source;
+                if (!ec && (it->second.Missing || switched || time != it->second.Time))
                 {
                     // Dosya yazılırken okunmasın: zaman bir sonraki denetimde de aynıysa yükle
-                    if (!it->second.Missing && time != it->second.Time && std::chrono::file_clock::now() - time < std::chrono::milliseconds(300))
+                    if (!it->second.Missing && (switched || time != it->second.Time) && std::chrono::file_clock::now() - time < std::chrono::milliseconds(300))
                     {
                         ++it;
                         continue;
@@ -150,6 +167,7 @@ namespace Conqueror
                     if (reloaded)
                     {
                         it->second.Time = time;
+                        it->second.Source = source;
                         it->second.Missing = false;
                         ++changed;
                     }
