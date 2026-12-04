@@ -104,6 +104,27 @@ function(cq_apply_sanitizers target)
 endfunction()
 
 # External dependencies
+# 395: çalıştırılabilir dosyaların adı "Conqueror's" (ConquerorsEngine, ConquerorsLauncher, ConquerorsRuntime). Eski ad (ConquerorEngine ...)
+# aynı klasörde uyumluluk bağlantısı olarak kalır: kullanıcıların kısayolları, betikleri ve eski sürümlerin Hub'ı çalışmayı sürdürür.
+# CMake hedef adları değişmez (CI ve derleme betikleri --target ConquerorRuntime gibi)
+function(cq_executable_name target newname oldname)
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${newname})
+    if(EMSCRIPTEN OR ANDROID OR IOS OR CMAKE_SYSTEM_NAME STREQUAL "OHOS")
+        return()
+    endif()
+    if(WIN32)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${oldname}.exe"
+            COMMAND ${CMAKE_COMMAND} -E create_hardlink "$<TARGET_FILE:${target}>" "$<TARGET_FILE_DIR:${target}>/${oldname}.exe"
+            VERBATIM)
+    else()
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${oldname}"
+            COMMAND ${CMAKE_COMMAND} -E create_symlink "$<TARGET_FILE_NAME:${target}>" "$<TARGET_FILE_DIR:${target}>/${oldname}"
+            VERBATIM)
+    endif()
+endfunction()
+
 add_subdirectory(External)
 
 # Engine Core

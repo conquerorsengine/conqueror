@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-// Taşınabilir oyun paketi (.cqspace): LÖVE .love / Java .jar / Godot .pck gibi tek dosya; motorun oyuncusu (ConquerorRuntime) onu her
+// Taşınabilir oyun paketi (.cqspace): LÖVE .love / Java .jar / Godot .pck gibi tek dosya; motorun oyuncusu (ConquerorsRuntime) onu her
 // platformda açar. Kap AssetBundle biçimidir (Core/Assets/AssetBundle.h: "CQAB" başlığı, dosya tablosu, dosya başına zstd + CRC32);
 // içinde proje dosyası (.cqproj), Assets/, Packages/ ve son girdi olarak "cqspace.yaml" bildirimi (manifest) bulunur. Motor kaynakları
 // (gölgelendiriciler, yazı tipleri, motor dokuları) pakette yoktur: onları oyuncu getirir, bu yüzden paket en az kendisini yapan motor

@@ -1,4 +1,5 @@
 #include "EditorInstalls.h"
+#include "Core/Base/ExecutableNames.h"
 
 #include "Core/Base/Version.h"
 #include "Core/Logging/Log.h"
@@ -450,10 +451,14 @@ namespace Conqueror::Installs
     fs::path EditorExecutable(const fs::path& installDir)
     {
         std::error_code ec;
-        const std::string exe = Exe("ConquerorEngine");
-        for (const fs::path& p : { installDir / exe, installDir / "bin" / exe, installDir / "ConquerorEngine.app" / "Contents" / "MacOS" / "ConquerorEngine" })
-            if (fs::is_regular_file(p, ec))
-                return p;
+        // 395: yeni ad (ConquerorsEngine) ve eski sürümlerin adı (ConquerorEngine)
+        for (const char* name : { ExecutableNames::Editor, ExecutableNames::EditorLegacy })
+        {
+            const std::string exe = Exe(name);
+            for (const fs::path& p : { installDir / exe, installDir / "bin" / exe, installDir / (std::string(name) + ".app") / "Contents" / "MacOS" / name })
+                if (fs::is_regular_file(p, ec))
+                    return p;
+        }
         return {};
     }
 
@@ -592,7 +597,7 @@ namespace Conqueror::Installs
             return fs::is_regular_file(dir / "conqueror.wasm", ec) ? dir : fs::path();
         if (key == "android")
             return fs::is_regular_file(dir / "arm64-v8a" / "libconqueror.so", ec) ? dir : fs::path();
-        return fs::is_regular_file(dir / "bin" / (windows ? "ConquerorRuntime.exe" : "ConquerorRuntime"), ec) ? dir : fs::path();
+        return fs::is_regular_file(ExecutableNames::Find(dir / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, windows), ec) ? dir : fs::path();
     }
 
     // ------------------------------------------------------------------ katalog

@@ -18,7 +18,7 @@ namespace Conqueror::Editor
         std::filesystem::path ProjectFile;       // .cqproj
         ProjectConfig Config;                    // derleme anındaki kopya
         std::filesystem::path OutputDir;         // mutlak
-        std::filesystem::path EngineBinDir;      // editör çalıştırılabilirinin klasörü (ConquerorRuntime burada)
+        std::filesystem::path EngineBinDir;      // editör çalıştırılabilirinin klasörü (ConquerorsRuntime burada)
         bool BuildRuntimeIfMissing = true;
         bool RunAfterBuild = false;
     };
@@ -77,7 +77,7 @@ namespace Conqueror::Editor
         static std::string DefaultIdentifier(const ProjectConfig& config);
         // Editör ikilisinin yanından motor kaynak kökünü bulur (Resources/ ve Engine/src/Shaders)
         static std::filesystem::path FindEngineRoot(const std::filesystem::path& binDir);
-        // Derlenmiş oyunu ayrı süreç olarak başlatır (.cqspace: editörün yanındaki ConquerorRuntime ile)
+        // Derlenmiş oyunu ayrı süreç olarak başlatır (.cqspace: editörün yanındaki ConquerorsRuntime ile)
         static bool Launch(const std::filesystem::path& executable, std::string* error = nullptr);
 
         // Taşınabilir oyun paketi (.cqspace): tek dosya, motorun oyuncusu her platformda açar (Builds/<Oyun>.cqspace)

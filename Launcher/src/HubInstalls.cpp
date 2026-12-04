@@ -361,7 +361,7 @@ namespace Conqueror::Editor
         std::error_code ec;
         if (Installs::EditorExecutable(dir).empty())
         {
-            error = "No Conqueror's Engine editor (ConquerorEngine) in " + dir.string();
+            error = "No Conqueror's Engine editor (ConquerorsEngine) in " + dir.string();
             return false;
         }
         for (const auto& i : m_Installs)

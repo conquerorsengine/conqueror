@@ -10,7 +10,7 @@ Tools/Templates/<id>/*.inc) runs in the editor through
 automation and the saved .cqscene files are copied back into the template folder. Shared packages are not copied
 back: the launcher adds them when it creates a project.
 
-Environment: CQ_EDITOR (default build/bin/ConquerorEngine). Headless runs need a compositor (see Docs/Testing.md);
+Environment: CQ_EDITOR (default build/bin/ConquerorsEngine, or ConquerorEngine in older build folders). Headless runs need a compositor (see Docs/Testing.md);
 CQ_RUNNER can name a wrapper script that takes <automation file> <project dir>.
 """
 import os
@@ -109,7 +109,7 @@ def build(tid):
         subprocess.run(["bash", runner, script, work], check=False)
     else:
         env = dict(os.environ, CQ_AUTOMATION=script)
-        subprocess.run([os.environ.get("CQ_EDITOR", os.path.join(ROOT, "build", "bin", "ConquerorEngine")), work], env=env,
+        subprocess.run([os.environ.get("CQ_EDITOR", next((p for p in (os.path.join(ROOT, "build", "bin", "ConquerorsEngine"), os.path.join(ROOT, "build", "bin", "ConquerorEngine")) if os.path.exists(p)), os.path.join(ROOT, "build", "bin", "ConquerorsEngine"))), work], env=env,
                        cwd=os.path.join(ROOT, "build", "bin"), check=False)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
     ok = "DONE failures=0" in result

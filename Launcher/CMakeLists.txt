@@ -7,6 +7,7 @@ file(GLOB_RECURSE LAUNCHER_SOURCES CONFIGURE_DEPENDS
 
 # Create executable
 add_executable(${PROJECT_NAME} ${LAUNCHER_SOURCES})
+cq_executable_name(${PROJECT_NAME} ConquerorsLauncher ConquerorLauncher)
 if(WIN32 AND CQ_APP_ICON_RC)
     target_sources(${PROJECT_NAME} PRIVATE ${CQ_APP_ICON_RC})
 endif()
