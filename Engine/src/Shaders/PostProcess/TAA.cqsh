@@ -365,7 +365,17 @@ void main()
     // işareti hareket bayrağı (eksi: bu karede burada hareket eden nesne vardı -> sonraki karede ayrıldığı yer de sıkı)
     float closestW = ViewW(closestUV, closestDepth);
     float outAlpha = (movingNow || reactiveNow > 0.003) ? -closestW : closestW;
-    float shadowNow = u_HasShadowMask == 1 ? texture(u_GShadow, v_UV).r : 1.0;
+    // 379: güneş gölgesi 3x3 ortalamasıyla: hareket eden hedefin direğinin zemine düşen ince gölgesi tek örnekte titreşimle bir varıp bir
+    // yok oluyordu; tek örneğin değişimi "gölge değişti" sayılıp geçmiş her karede atılıyor, çizgi yanıp sönüyordu. Ortalama ince çizginin
+    // titreşimiyle az, gerçekten gelen / giden gölgeyle belirgin değişir
+    float shadowNow = 1.0;
+    if (u_HasShadowMask == 1)
+    {
+        shadowNow = 0.0;
+        for (int k = 0; k < 9; ++k)
+            shadowNow += texture(u_GShadow, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).r;
+        shadowNow /= 9.0;
+    }
     // Durum x: hareket payı (0 durağan .. 1 hızlı / geçmişsiz). Son geçiş hızlı kayan kenarlarda kalan merdiveni FXAA ile
     // yumuşatır; durağan görüntüye dokunulmaz
     // Durum y: güneş gölgesi (0..0.99) + 2 x geçmiş yaşı (geçmişteki kare sayısı, 1..16). Geçmişi olmayan piksel: yaş 1
@@ -793,7 +803,8 @@ void main()
     {
         vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         nearMovingShadow = InMovingShadow(wp.xyz / wp.w);
-        dynamicShadow = nearMovingShadow && (shadowNow < 0.9 || shadowBefore < 0.9);
+        // 379: yalnız gölge gerçekten değiştiyse (3x3 ortalaması dokuzda birden çok): titreşimle yanıp sönen ince gölge çizgisi geçmişi tutar
+        dynamicShadow = nearMovingShadow && (shadowNow < 0.9 || shadowBefore < 0.9) && abs(shadowNow - shadowBefore) > 0.12;
     }
     float shadowReset = dynamicShadow ? smoothstep(0.2, 0.5, abs(shadowNow - shadowBefore)) : 0.0;
     bool shadowChanged = dynamicShadow;
