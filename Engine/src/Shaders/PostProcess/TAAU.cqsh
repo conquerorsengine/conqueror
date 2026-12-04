@@ -52,9 +52,8 @@ uniform int u_HasPrevDepth = 0;
 uniform mat4 u_PrevInvViewProj; // önceki karenin titreşimsiz ters görüş-izdüşümü
 uniform mat4 u_ViewProjNow;     // bu karenin titreşimsiz görüş-izdüşümü
 uniform float u_ProjScale = 1.0; // bu karenin odak uzaklığı / önceki karenin (görüş açısı daralınca > 1)
-uniform vec4 u_ShadowBoxes[64];   // 324: hareket eden gölge düşürücülerin dünya kutuları (bu + önceki kare): [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
-uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
+uniform sampler2D u_MovingShadowMask;   // 386: hareket eden gölge hacmi maskesi (iç çözünürlük, MovingShadowMask.cqsh)
 // 334: tam derinlik (ExactDepth: bu karenin opak çizimleri titreşimsiz, çıktı çözünürlüğünün 3 katında). Çıktı pikseli başına örneklerin
 // en yakın / en uzak görüş uzaklığı (1e30: gökyüzü); bu ve önceki kare
 uniform int u_HasExact = 0;
@@ -71,24 +70,6 @@ uniform sampler2D u_ExactPrevShare;   // 336: önceki karenin u_ExactShare'i
 uniform mat4 u_InvViewProjNow;   // bu karenin titreşimsiz ters görüş-izdüşümü
 uniform vec2 u_ProjZ;            // bu karenin izdüşümünün (2,2), (3,2) öğeleri: uzaklık = (3,2) / (z_ndc + (2,2))
 
-// Dünya noktası hareket eden bir nesnenin gölge hacminde mi (TAA ile aynı): noktadan güneşe giden ışın kutulardan birine çarpıyor mu
-bool InMovingShadow(vec3 p)
-{
-    vec3 dir = u_TowardSun;
-    dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
-    vec3 inv = 1.0 / dir;
-    for (int i = 0; i < u_ShadowBoxCount; ++i)
-    {
-        vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
-        vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
-        vec3 tn = min(t1, t2), tf = max(t1, t2);
-        float tNear = max(max(tn.x, tn.y), max(tn.z, 0.0));
-        float tFar = min(min(tf.x, tf.y), tf.z);
-        if (tFar >= tNear)
-            return true;
-    }
-    return false;
-}
 
 // Derinlik değerinden görüş uzaklığı (izdüşümün yakın / uzak düzlemine bağlı; konumdan bağımsız)
 float ViewW(vec2 uv, float depth)
@@ -676,16 +657,10 @@ void main()
     // 3x3'ün herhangi bir iç örneği gölge hacmindeyse (291): kenar pikselinde (duvar üstü ile ötedeki gölgeli zemin arası) merkez örnek
     // ötedeki yüzeye düşüyor, pikselin geçmişindeki silinen küpün gölgesi korunmuyor, komşulukta koyu zemin olduğu için kırpılmıyordu
     bool movingShadow = false;
+    // 386: kutu testi iç çözünürlükte bir kez (MovingShadowMask.cqsh: aynı formül, gökyüzü 0); burada 3x3'ün maskesi okunur
     if (u_ShadowBoxCount > 0)
         for (int i = 0; i < 9 && !movingShadow; ++i)
-        {
-            ivec2 t = clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax);
-            float sd = texelFetch(u_Depth, t, 0).r;
-            if (sd >= 1.0)
-                continue;
-            vec4 wp = u_InvViewProj * vec4(((vec2(t) + 0.5) * u_InTexel) * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
-            movingShadow = InMovingShadow(wp.xyz / wp.w);
-        }
+            movingShadow = texelFetch(u_MovingShadowMask, clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax), 0).r > 0.5;
     // 334 / 329: kenar paralaksı (yerel TAA'daki gibi). Kamera yer değiştirirken (zıplama, yana kayma) 3x3'teki en yakın ve en uzak
     // yüzey ekranda farklı hızda kayar; kenarın arka tarafı her karede biraz açılır ya da örtülür. Titreme tutması ve geniş kutu
     // (güvenilir yol) orada geçmişi kırpmadan yüksek ağırlıkla tuttuğundan kenar geride kalıyordu: zıplarken uzak duvarın üst kenarı

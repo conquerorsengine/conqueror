@@ -323,6 +323,7 @@ namespace Conqueror
         float m_TAAULastMotionPeak = 0.0f;   // durmadan önceki hareketin en büyük kayması
         int m_TAAUStillFrames = 0;           // kamera kaç karedir duruyor
         RenderTarget m_TAAUExactFar;         // 334: iki yüzeyli pikselin uzak yüzeyinin rengi (ExactFill.cqsh)
+        RenderTarget m_TAAUShadowMask;       // 386: hareket eden gölge hacmi maskesi (iç çözünürlük, MovingShadowMask.cqsh)
         RenderTarget m_TAAUFarHist[2];       // 352: iki yüzeyli piksellerin uzak yüzey renk geçmişi (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
         bool m_TAAUFarHistValid = false;

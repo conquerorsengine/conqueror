@@ -133,6 +133,7 @@ namespace Conqueror
         LoadShader("SMAABlend", "Engine/src/Shaders/PostProcess/SMAA_Blend.cqsh");
         LoadShader("SMAAT2xResolve", "Engine/src/Shaders/PostProcess/SMAA_T2xResolve.cqsh");
         LoadShader("TAAU", "Engine/src/Shaders/PostProcess/TAAU.cqsh");
+        LoadShader("MovingShadowMask", "Engine/src/Shaders/PostProcess/MovingShadowMask.cqsh");
         LoadShader("SGSR2_Convert", "Engine/src/Shaders/PostProcess/SGSR2_Convert.cqsh");
         LoadShader("SGSR2_Upscale", "Engine/src/Shaders/PostProcess/SGSR2_Upscale.cqsh");
         LoadShader("MotionVectors", "Engine/src/Shaders/PostProcess/MotionVectors.cqsh");
@@ -3120,6 +3121,37 @@ namespace Conqueror
                 Renderer::GetStats().PostProcessPasses++;
                 exactHist = true;
             }
+            // 324: hareket eden nesnelerin gölge hacimleri (TAA / Temporal Stability ile aynı kutular): kayan gölgenin kenarı durağan zeminde
+            // tutulmasın (TAA + NIS'te kalkan hedefin gölgesi noktalı / lekeli kalıyordu). 386: kutu testi iç çözünürlükte bir kez yapılır
+            // (MovingShadowMask.cqsh), TAAU 3x3'ün maskesini okur: her çıktı pikselinde dokuz kez yapılınca büyütülmüş görünümde 8.6 ms
+            static std::vector<glm::vec4> s_TAAUShadowBoxes;
+            glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
+            if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
+                s_TAAUShadowBoxes.clear();
+            MergeShadowBoxes(s_TAAUShadowBoxes, 32);
+            bool shadowMask = false;
+            if (!s_TAAUShadowBoxes.empty())
+            {
+                auto maskShader = PostProcess::GetShader("MovingShadowMask");
+                if (Valid(maskShader))
+                {
+                    EnsureTarget(m_TAAUShadowMask, m_Width, m_Height, GL_R8);
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUShadowMask.Framebuffer);
+                    glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+                    maskShader->Bind();
+                    maskShader->SetInt("u_Depth", 0);
+                    maskShader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
+                    maskShader->SetFloat2("u_InTexel", invSize);
+                    maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
+                    maskShader->SetFloat3("u_TowardSun", towardSun);
+                    for (size_t i = 0; i < s_TAAUShadowBoxes.size(); ++i)
+                        maskShader->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_TAAUShadowBoxes[i]);
+                    BindTexture(0, GetSceneDepthTexture());
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                    shadowMask = true;
+                }
+            }
             CQ_PROFILE_GPU("TAAU");
             glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUHistory[ni].Framebuffer);
             glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
@@ -3190,19 +3222,9 @@ namespace Conqueror
                 const float focalPrev = focalOf(m_PrevViewProj), focalNow = focalOf(m_FinalViewProj);
                 taau->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
             }
-            {
-                // 324: hareket eden nesnelerin gölge hacimleri (TAA / Temporal Stability ile aynı kutular): kayan gölgenin kenarı
-                // durağan zeminde tutulmasın (TAA + NIS'te kalkan hedefin gölgesi noktalı / lekeli kalıyordu)
-                static std::vector<glm::vec4> s_TAAUShadowBoxes;
-                glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
-                if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
-                    s_TAAUShadowBoxes.clear();
-                MergeShadowBoxes(s_TAAUShadowBoxes, 32);
-                taau->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
-                taau->SetFloat3("u_TowardSun", towardSun);
-                for (size_t i = 0; i < s_TAAUShadowBoxes.size(); ++i)
-                    taau->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_TAAUShadowBoxes[i]);
-            }
+            taau->SetInt("u_ShadowBoxCount", shadowMask ? (int)(s_TAAUShadowBoxes.size() / 2) : 0);
+            taau->SetInt("u_MovingShadowMask", 9);
+            BindTexture(9, shadowMask ? m_TAAUShadowMask.Texture : 0);
             BindTexture(6, prevDepth ? m_PrevDepth : 0);
             glTextureParameteri(taauInput, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             BindTexture(0, taauInput);
