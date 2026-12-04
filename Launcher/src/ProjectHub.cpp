@@ -452,7 +452,7 @@ namespace Conqueror::Editor
         if (!enginePath.empty() && fs::exists(enginePath, ec))
             m_LaunchCommand = "\"" + enginePath + "\" \"" + project.Path.string() + "\"";
         else
-            CQ_CORE_ERROR("[Hub] ConquerorEngine not found at {0}", enginePath);
+            CQ_CORE_ERROR("[Hub] The editor (ConquerorsEngine) was not found at {0}", enginePath);
         m_ShouldClose = true;
     }
 
@@ -607,7 +607,7 @@ namespace Conqueror::Editor
         else
         {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4f);
-            ImGui::TextUnformatted("Conqueror Hub");
+            ImGui::TextUnformatted("Conqueror's Launcher");
             ImGui::PopFont();
         }
         ImGui::Spacing();

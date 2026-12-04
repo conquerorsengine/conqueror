@@ -86,12 +86,22 @@ foreach (var c in FindEntitiesWithComponent("Canvas")) { EntitySetActive(c, fals
 """
 
 
+
+def exe(name, legacy):
+    # 395: yeni ad (ConquerorsEngine ...); eski derleme klasörlerinde eski ad
+    for n in (name, legacy):
+        for suffix in ("", ".exe"):
+            p = os.path.join(BIN, n + suffix)
+            if os.path.exists(p):
+                return p
+    return os.path.join(BIN, name)
+
 def run_hub(script):
     runner = os.environ.get("CQ_HUB_RUNNER")
     if runner:
         subprocess.run(["bash", runner, script], check=False)
     else:
-        subprocess.run([os.path.join(BIN, "ConquerorLauncher")], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
+        subprocess.run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
 
 
 def run_editor(script, project):
@@ -99,7 +109,7 @@ def run_editor(script, project):
     if runner:
         subprocess.run(["bash", runner, script, project], check=False)
     else:
-        subprocess.run([os.path.join(BIN, "ConquerorEngine"), project], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
+        subprocess.run([exe("ConquerorsEngine", "ConquerorEngine"), project], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
 
 
 def shoot(tid):

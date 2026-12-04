@@ -47,7 +47,7 @@ namespace Conqueror::Launcher
 Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args)
 {
     ApplicationSpecification spec;
-    spec.Name = "Conqueror Launcher";
+    spec.Name = "Conqueror's Launcher";   // 395: pencere başlığı
     spec.CommandLineArgs = args;
     spec.WorkingDirectory = "";
     spec.Width = 1280;
@@ -69,7 +69,7 @@ int main(int argc, char** argv)
 
     Conqueror::Log::Init();
 
-    CQ_CORE_INFO("Conqueror Launcher Starting...");
+    CQ_CORE_INFO("Conqueror's Launcher starting...");
     CQ_CORE_INFO("Working Directory: {0}", std::filesystem::current_path().string());
 
     auto app = Conqueror::CreateApplication({ argc, argv });

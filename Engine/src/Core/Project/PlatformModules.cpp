@@ -239,7 +239,7 @@ namespace Conqueror::PlatformModules
         // Taşınabilir oyun paketi (.cqspace): derleyici / SDK gerekmez, editör tek dosya yazar; oyuncu her platformda açar
         if (platform == "Portable Game (.cqspace)")
             return Make(platform, Status::Ready, "Engine only (no compiler or SDK needed)",
-                        "Writes Builds/<Game>.cqspace, which the Conqueror player (ConquerorRuntime) opens on every platform it runs on");
+                        "Writes Builds/<Game>.cqspace, which the Conqueror player (ConquerorsRuntime) opens on every platform it runs on");
         if (platform == "Windows")
         {
             if (host == "Windows")

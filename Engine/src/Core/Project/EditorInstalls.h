@@ -102,7 +102,7 @@ namespace Conqueror::Installs
     CQ_API std::string ReadInstallVersion(const std::filesystem::path& installDir, std::string* commit = nullptr, Channel* channel = nullptr);
     // Editör başlarken: kendi kurulumundaki modüllerin araçları (Modules/<id>/bin) PATH'e eklenir (paketlenmiş JDK, Zig, Rust ...)
     CQ_API void ApplyModuleToolPaths(const std::filesystem::path& installDir);
-    // Platform modülünün hazır derlenmiş oyuncusu: <kurulum>/Modules/<modül>/player/<platform>/ (bin/ConquerorRuntime, lib/);
+    // Platform modülünün hazır derlenmiş oyuncusu: <kurulum>/Modules/<modül>/player/<platform>/ (bin/ConquerorsRuntime ya da eski sürümlerde ConquerorRuntime, lib/);
     // yoksa boş (Build, oyuncuyu kaynaktan derler)
     // Hub'ın ayar klasörü (installs.yaml burada; editör de aynı listeyi günceller): CQ_HUB_CONFIG_DIR ya da kullanıcı ayarları
     CQ_API std::filesystem::path HubConfigDirectory();

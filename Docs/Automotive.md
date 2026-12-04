@@ -17,7 +17,7 @@ the OpenGL 4.5 API; on ES (and on older desktop GL) the missing parts are emulat
 Any build can be forced onto a profile to check that a game works on weaker hardware:
 
 ```bash
-./ConquerorRuntime MyGame --gl=es3.0      # also: 4.6 4.5 4.1 3.3 es3.2 es3.1 webgl2, or CQ_GL_PROFILE=es3.0
+./ConquerorsRuntime MyGame --gl=es3.0      # also: 4.6 4.5 4.1 3.3 es3.2 es3.1 webgl2, or CQ_GL_PROFILE=es3.0
 ```
 
 What changes on OpenGL ES:

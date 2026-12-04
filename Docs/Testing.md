@@ -17,7 +17,7 @@ screenshot /tmp/smoke.png
 stop
 quit
 EOF
-CQ_AUTOMATION=/tmp/smoke.txt ./build/bin/ConquerorEngine /path/to/MyGame
+CQ_AUTOMATION=/tmp/smoke.txt ./build/bin/ConquerorsEngine /path/to/MyGame
 cat /tmp/smoke.txt.result.txt
 ```
 
@@ -50,13 +50,13 @@ The complete list with descriptions is in [Automation commands](Reference/Automa
 
 Set `CQ_RENDERER=vulkan|d3d11|d3d12|metal|opengl` to run the same script on another backend; the translation layers
 are expected to produce the same pixels (within a few values) as OpenGL. The Windows build can be tested on Linux
-under Wine (use a Wine virtual desktop, `wine explorer /desktop=name,1920x1080 ConquerorEngine.exe ...`, so the window
+under Wine (use a Wine virtual desktop, `wine explorer /desktop=name,1920x1080 ConquerorsEngine.exe ...`, so the window
 does not start minimized).
 
 ## Headless runs
 
 On a machine without a display, run inside a headless compositor, e.g.
-`dbus-run-session -- mutter --headless --virtual-monitor 1920x1080 -- sh -c 'CQ_AUTOMATION=... ./ConquerorEngine ...'`.
+`dbus-run-session -- mutter --headless --virtual-monitor 1920x1080 -- sh -c 'CQ_AUTOMATION=... ./ConquerorsEngine ...'`.
 
 ## Regression tests
 

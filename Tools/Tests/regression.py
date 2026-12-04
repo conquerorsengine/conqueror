@@ -61,6 +61,16 @@ def hub_templates():
     return re.findall(r'\{\s*"([a-z0-9]+)",\s*"[^"]+",\s*"(?:Core|Sample|Test)"', body)
 
 
+def exe(name, legacy):
+    # 395: yeni ad (ConquerorsEngine ...); eski derleme klasörlerinde eski ad
+    for n in (name, legacy):
+        for suffix in ("", ".exe"):
+            p = os.path.join(BIN, n + suffix)
+            if os.path.exists(p):
+                return p
+    return os.path.join(BIN, name)
+
+
 def run(cmd, env=None, cwd=None):
     # Paralel çalışmada (-j) her işçinin ortamı (kendi oyun kayıt klasörü) run_case'den gelir
     p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, check=False)
@@ -114,7 +124,7 @@ def make_project(tid, name, env=None):
     if runner:
         run(["bash", runner, script], env=env)
     else:
-        run([os.path.join(BIN, "ConquerorLauncher")], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     return project if os.path.isdir(project) else None
 
 
@@ -127,7 +137,7 @@ def run_editor(script, project, env=None):
         m = re.search(r"ENGINE_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
-        code, out = run([os.path.join(BIN, "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        code, out = run([exe("ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 
@@ -149,7 +159,7 @@ def run_hub(script, name, env=None):
         m = re.search(r"HUB_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
-        code, out = run([os.path.join(BIN, "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        code, out = run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 

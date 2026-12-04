@@ -514,7 +514,7 @@ namespace Conqueror::Editor
             }
             else
                 UI::InfoBox("The package runs on every Conqueror player of this engine version or newer: "
-                            "ConquerorRuntime <Game>.cqspace, or open the file directly.", UI::InfoType::Info);
+                            "ConquerorsRuntime <Game>.cqspace, or open the file directly.", UI::InfoType::Info);
         }
 
         ImGui::Spacing();

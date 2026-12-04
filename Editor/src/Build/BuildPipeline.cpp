@@ -1,5 +1,6 @@
 #include "Renderer/SpriteAtlas.h"
 #include "BuildPipeline.h"
+#include "Core/Base/ExecutableNames.h"
 #include <crnlib.h>
 #include <thread>
 #include "Build/AssetBundleBuilder.h"
@@ -690,15 +691,12 @@ namespace Conqueror::Editor
 
     bool BuildPipeline::Launch(const fs::path& executable, std::string* error)
     {
-        // Taşınabilir oyun paketi: editörün yanındaki oyuncu (ConquerorRuntime <paket>)
+        // Taşınabilir oyun paketi: editörün yanındaki oyuncu (ConquerorsRuntime <paket>)
         if (executable.extension() == GamePackage::Extension)
         {
             std::error_code ec;
-#ifdef _WIN32
-            const fs::path runtime = DynamicLibrary::ExecutableDirectory() / "ConquerorRuntime.exe";
-#else
-            const fs::path runtime = DynamicLibrary::ExecutableDirectory() / "ConquerorRuntime";
-#endif
+            const fs::path runtime = ExecutableNames::Find(DynamicLibrary::ExecutableDirectory(), ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy,
+                                                           ExecutableNames::HostIsWindows());
             if (!fs::exists(runtime, ec))
             {
                 if (error) *error = "The Conqueror player (" + runtime.string() + ") was not found next to the editor";
@@ -1122,7 +1120,7 @@ namespace Conqueror::Editor
             // Oyuncu derleme klasörü: CQ_WINDOWS_BUILD_ROOT / CQ_FREEBSD_BUILD_ROOT ya da kaynak kökünde build-windows / build-freebsd
             const char* rootEnv = std::getenv(crossTarget->RootEnv);
             const fs::path buildRoot = rootEnv && *rootEnv ? fs::path(rootEnv) : source / crossTarget->BuildDir;
-            const fs::path crossExe = buildRoot / "bin" / (targetWindows ? "ConquerorRuntime.exe" : "ConquerorRuntime");
+            const fs::path crossExe = ExecutableNames::Find(buildRoot / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, targetWindows);
             const unsigned jobs = std::max(2u, std::thread::hardware_concurrency());
             if (!fs::exists(buildRoot / "CMakeCache.txt", ec))
             {
@@ -1150,7 +1148,7 @@ namespace Conqueror::Editor
             playerBinDir = buildRoot / "bin";
             playerLibDir = buildRoot / "lib";
         }
-        const fs::path runtimeExe = playerBinDir / (targetWindows ? "ConquerorRuntime.exe" : "ConquerorRuntime");
+        const fs::path runtimeExe = ExecutableNames::Find(playerBinDir, ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, targetWindows);
         if (!packaged && !cross && !fs::exists(runtimeExe, ec))
         {
             const fs::path buildDir = o.EngineBinDir.parent_path();

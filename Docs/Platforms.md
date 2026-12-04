@@ -96,7 +96,7 @@ the engine version that made it); engine resources come with the player. A packa
 with a clear message. Scripts compiled to machine code (C++, C, Rust, Zig) cannot run from a portable package: the build
 names the scripts that block it.
 
-* Desktop: `ConquerorRuntime <Game>.cqspace`, or open the file directly. Without a game, the player shows
+* Desktop: `ConquerorsRuntime <Game>.cqspace`, or open the file directly. Without a game, the player shows
   *Open a .cqspace* with the recently opened games. File association: `Tools/Linux/register-cqspace.sh <bin folder>`
   (MIME type + `.desktop` entry), `Tools/Windows/register-cqspace.ps1 <bin folder>` (per user, no admin rights).
 * Web: a player site without a game (`Tools/Web/package_web.py --player --out <folder>`) opens `?game=<url of the

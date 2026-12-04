@@ -14,16 +14,19 @@ The build produces three programs in `build/bin`:
 
 | Program | Purpose |
 |---------|---------|
-| `ConquerorLauncher` | Project hub: create / open projects, templates, samples, learning material, modules |
-| `ConquerorEngine` | The editor (`ConquerorEngine <project folder>` opens a project directly) |
-| `ConquerorRuntime` | The player used by built games |
+| `ConquerorsLauncher` | Conqueror's Launcher, the project hub: create / open projects, templates, samples, learning material, modules |
+| `ConquerorsEngine` | The editor (`ConquerorsEngine <project folder>` opens a project directly) |
+| `ConquerorsRuntime` | The player used by built games |
+
+The old names (`ConquerorLauncher`, `ConquerorEngine`, `ConquerorRuntime`) are kept next to them as links, so existing
+shortcuts and scripts keep working. CMake target names are unchanged (`cmake --build build --target ConquerorRuntime`).
 
 Platform-specific notes (Windows, macOS, FreeBSD, Android, QNX cross builds) are in the main [README](../README.md) and in
 [Platforms](Platforms.md).
 
 ## Creating a project
 
-Start `ConquerorLauncher`, choose **New Project**, pick an industry on the left (Games, Film / Video & Live Events,
+Start `ConquerorsLauncher`, choose **New Project**, pick an industry on the left (Games, Film / Video & Live Events,
 Architecture, Automotive, Simulation), then a template and a folder:
 
 | Template | Industry | What you get |
