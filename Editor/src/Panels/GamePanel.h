@@ -95,6 +95,7 @@ namespace Conqueror::Editor
         bool m_TabVisible = true;
         bool m_RecordSource = true;
         uint32_t m_PendingWarmup = 0;   // RenderGameWarm: gizliyken yeniden başlayan geçmişin görünür olunca doldurulacak örnekleri
+        bool m_WarmupSpread = false;   // 386: ısınma sonraki karelere yayılıyor (yalnız boyut değişti)
         bool m_WasMuted = false;
         float m_SavedVolume = 1.0f;
         UIInputState m_UIInput;          // ImGui karesinde toplanır, sonraki OnUpdate'te tüketilir

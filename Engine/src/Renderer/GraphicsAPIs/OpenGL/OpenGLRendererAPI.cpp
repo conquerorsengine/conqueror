@@ -32,9 +32,15 @@ namespace Conqueror
         {
             case GL_DEBUG_SEVERITY_HIGH:         CQ_CORE_ERROR("[GL] {0}", message); return;
             case GL_DEBUG_SEVERITY_MEDIUM:       CQ_CORE_WARN("[GL] {0}", message); return;
-            case GL_DEBUG_SEVERITY_LOW:          CQ_CORE_TRACE("[GL] {0}", message); return;
-            case GL_DEBUG_SEVERITY_NOTIFICATION: CQ_CORE_TRACE("[GL] {0}", message); return;
-            default:                             CQ_CORE_TRACE("[GL] {0}", message); return;
+            case GL_DEBUG_SEVERITY_LOW:
+            case GL_DEBUG_SEVERITY_NOTIFICATION:
+            default:
+                // CQ_GL_DEBUG=2: sürücünün bilgi iletileri de Log'a (radeonsi her derlenen gölgelendirici için "Shader Stats": VGPR, dalga sayısı)
+                if (userParam)
+                    CQ_CORE_INFO("[GL] {0}", message);
+                else
+                    CQ_CORE_TRACE("[GL] {0}", message);
+                return;
         }
     }
 
@@ -44,16 +50,22 @@ namespace Conqueror
         #ifdef CQ_DEBUG
             debugOutput = true;
         #endif
-        // Sürüm derlemesinde de: CQ_GL_DEBUG=1 (performans / API uyarıları Log paneline)
-        if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && dbg[0] == '1')
+        // Sürüm derlemesinde de: CQ_GL_DEBUG=1 (performans / API uyarıları Log paneline); CQ_GL_DEBUG=2 sürücünün bilgi iletileriyle
+        bool verbose = false;
+        if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
+        {
             debugOutput = true;
+            verbose = dbg[0] == '2';
+        }
         if (debugOutput && glDebugMessageCallback)
         {
             glEnable(GL_DEBUG_OUTPUT);
             glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
-            glDebugMessageCallback(OpenGLMessageCallback, nullptr);
+            static int s_Verbose = 1;
+            glDebugMessageCallback(OpenGLMessageCallback, verbose ? &s_Verbose : nullptr);
 
-            glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, NULL, GL_FALSE);
+            if (!verbose)
+                glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, NULL, GL_FALSE);
             CQ_CORE_INFO("[GL] Debug output enabled");
         }
 

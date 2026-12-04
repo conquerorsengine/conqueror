@@ -190,7 +190,23 @@ namespace Conqueror::Editor
     void ViewportPanel::RenderViewWarm(Timestep ts, bool updateScene)
     {
         RenderView(ts, updateScene);
-        uint32_t warmup = m_PostStack.TakeTemporalWarmup();
+        bool sizeOnly = false;
+        uint32_t warmup = m_PostStack.TakeTemporalWarmup(nullptr, &sizeOnly);
+        // 386: yalnız boyut değiştiyse (panel sürüklenirken her kare) ısınma yayılır: gösterilen her karede bir ek çizim (GamePanel gibi)
+        if (warmup > 0 && sizeOnly)
+        {
+            m_PendingWarmup = warmup;
+            warmup = 0;
+        }
+        else if (warmup > 0)
+            m_PendingWarmup = 0;
+        else if (m_PendingWarmup > 0)
+            --m_PendingWarmup;   // gösterilen kare bir örnek ekledi
+        if (warmup == 0 && m_PendingWarmup > 0)
+        {
+            warmup = 1;
+            --m_PendingWarmup;
+        }
         // 291: düzenlerken silinen / gizlenen nesnenin arkası aynı karede birikir (PostProcessStack::TakeDisocclusionWarmup)
         if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
             warmup = std::max(warmup, m_PostStack.TakeDisocclusionWarmup(Renderer3D::HasVanishedObjects(&m_PostStack) ||

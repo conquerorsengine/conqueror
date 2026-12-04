@@ -245,6 +245,7 @@ namespace Conqueror::Editor
 
         // Bu görünümün HDR hedefleri + post-process zinciri
         PostProcessStack m_PostStack;
+        uint32_t m_PendingWarmup = 0;   // 386: boyut değişiminden sonra yayılan ısınmanın kalan çizimleri
         bool m_GridComposited = false;   // ızgara geçen karede son görüntünün üstüne çizildi (opak çizim kaydı istenir, 355)
     };
 }

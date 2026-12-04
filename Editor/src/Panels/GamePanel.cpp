@@ -1,3 +1,4 @@
+#include "Core/Profiling/FrameProfiler.h"
 #include "GamePanel.h"
 #include "ViewportPanel.h"
 #include "Core/Math/Math.h"
@@ -56,12 +57,16 @@ namespace Conqueror::Editor
     void GamePanel::RenderGameWarm(Timestep ts, bool isPlaying, bool renderOnly)
     {
         RenderGame(ts, isPlaying, renderOnly);
-        bool cameraCut = false;
-        const uint32_t warmup = m_PostStack.TakeTemporalWarmup(&cameraCut);
+        bool cameraCut = false, sizeOnly = false;
+        const uint32_t warmup = m_PostStack.TakeTemporalWarmup(&cameraCut, &sizeOnly);
         if (warmup && !(cameraCut && isPlaying))
+        {
+            // Önceki ısınma bitmemişse (gizli sekmede başlayan geçmiş) yayılmaz: ilk görünen kare oturmuş gelmeli
+            m_WarmupSpread = sizeOnly && m_PendingWarmup == 0;
             m_PendingWarmup = warmup;
+        }
         else if (m_PendingWarmup > 0)
-            --m_PendingWarmup;   // gizliyken çizilen her kare geçmişe bir örnek ekledi
+            --m_PendingWarmup;   // gizliyken (ya da ısınma yayılırken) çizilen her kare geçmişe bir örnek ekledi
         // Sekme gizliyken (oynarken arkada çizilir; Play'in ilk karesi sekme öne gelmeden, eski boyutta çizilir) ısıtılmaz: görünür
         // olunca (çoğunlukla aynı karede yeni boyutta yeniden çizilirken) kalan örnekler doldurulur
         if (!m_TabVisible || m_PendingWarmup == 0)
@@ -70,15 +75,30 @@ namespace Conqueror::Editor
                 CaptureDisplayedFrame(ts);
             return;
         }
-        uint32_t count = m_PendingWarmup;
-        m_PendingWarmup = 0;
+        // 386: yalnız boyut değiştiyse (Maximize On Play, panel boyutu; geçmişini taşıyamayan FSR 2 baştan başlar) ısınma yayılır: her
+        // gösterilen karede bir ek çizim (gösterilen kare de bir örnek ekler), 8 evre 4 karede dolar. Eskiden hepsi aynı karede çiziliyordu:
+        // FSR AA'da büyütürken 60-90 ms'lik kare (donma)
+        uint32_t count = m_WarmupSpread ? std::min(m_PendingWarmup, 1u) : m_PendingWarmup;
+        m_PendingWarmup -= count;
         for (uint32_t i = 0; i < count; ++i)
         {
+            CQ_PROFILE_SAMPLE("Game.TemporalWarmup", Rendering);
             RenderGame(Timestep(0.0f), isPlaying, true);
             // İlk yeniden çizim zamansal yöntemi baştan başlattıysa (bayat kare başka bir yöntemle çizilmişti, geçmişten atıldı) ısınma
             // yeni yöntemin döngüsüyle sürer
             if (i == 0)
-                count = std::max(count, 1u + m_PostStack.TakeTemporalWarmup());
+            {
+                bool again = false;
+                const uint32_t more = m_PostStack.TakeTemporalWarmup(nullptr, &again);
+                if (more > 0)
+                {
+                    m_WarmupSpread = again;
+                    if (again)
+                        m_PendingWarmup = std::max(m_PendingWarmup, more);
+                    else
+                        count = std::max(count, 1u + more);
+                }
+            }
         }
         if (!renderOnly)
             CaptureDisplayedFrame(ts);
@@ -122,6 +142,7 @@ namespace Conqueror::Editor
 
     void GamePanel::RenderGame(Timestep ts, bool isPlaying, bool renderOnly)
     {
+        CQ_PROFILE_SAMPLE("Game.Render", Rendering);
         if (m_Framebuffer && m_ViewportSize.x > 0 && m_ViewportSize.y > 0)
         {
             uint32_t width = static_cast<uint32_t>(m_ViewportSize.x);

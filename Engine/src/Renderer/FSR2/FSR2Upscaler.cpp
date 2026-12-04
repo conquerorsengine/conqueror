@@ -2,6 +2,7 @@
 
 #include "FSR2GL.h"
 #include "Core/Logging/Log.h"
+#include "Core/Profiling/FrameProfiler.h"
 
 #include <glad/glad.h>
 
@@ -94,6 +95,7 @@ namespace Conqueror
             desc.displaySize = { p.DisplayWidth, p.DisplayHeight };
             desc.device = (FfxDevice)(uintptr_t)1;
             desc.fpMessage = OnMessage;
+            CQ_PROFILE_SAMPLE("Render.FSR2.CreateContext", Rendering);
             const FfxErrorCode e = ffxFsr2ContextCreate(&s.Context, &desc);
             if (e != FFX_OK)
             {

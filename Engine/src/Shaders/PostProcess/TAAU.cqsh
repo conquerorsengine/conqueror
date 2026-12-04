@@ -239,7 +239,6 @@ void main()
     float cDepth = texelFetch(u_Depth, cTex, 0).r;
     vec2 cUV = (vec2(cTex) + 0.5) * u_InTexel;
     float cW = ViewW(cUV, cDepth);
-    vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
     // 334: çıktı pikselinin tam derinliği: örneklerinin en yakın / en uzak yüzeyi (1e30: gökyüzü)
     ivec2 outPix = ivec2(gl_FragCoord.xy);
     bool exactActive = u_HasExact == 1 && u_CameraStill == 0;
@@ -259,15 +258,6 @@ void main()
     {
         ivec2 t = clamp(base + ivec2(x, y), ivec2(0), inMax);
         vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
-        {
-            float sd = texelFetch(u_Depth, t, 0).r;
-            bool same = cDepth >= 1.0 ? sd >= 1.0 : (sd < 1.0 && abs(ViewW((vec2(t) + 0.5) * u_InTexel, sd) - cW) < 0.05 * cW + 0.02);
-            if (same)
-            {
-                sMin = min(sMin, RGBToYCoCg(c));
-                sMax = max(sMax, RGBToYCoCg(c));
-            }
-        }
         // Uzaklık çıktı pikseli biriminde (iç piksel / ölçek): süzgeç çıktı pikselinde dar kalır, ayrıntı titreşim döngüsünde birikir
         vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
         // Hareket ederken Blackman-Harris yaklaşığı (kenarlar her karede yumuşak kalır); dururken dar süzgeç: geniş süzgeç her
@@ -658,8 +648,10 @@ void main()
         {
             vec2 ownPrev = v_UV - (cNow - cPrevUV);
             if (all(greaterThanEqual(ownPrev, vec2(0.0))) && all(lessThanEqual(ownPrev, vec2(1.0))))
+            {
                 prevUV = ownPrev;
-                ownMoved = true;
+                ownMoved = true;   // eskiden süslü parantez yoktu: kaynak ekran dışındayken de işaretleniyordu
+            }
         }
     }
     // Nesnenin ayrıldığı yer (324, TAA'daki 291 / 292 ile aynı): piksel şimdi durağan bir yüzeyde (nesne hızı yok) ve kendisi ya da 3x3
