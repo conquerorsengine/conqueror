@@ -106,7 +106,7 @@ func Camera2D(name, x, y, bg)
     var cam = CreateEntity(name);
     EntityAddComponent(cam, "Camera");
     EntitySetComponentField(cam, "Camera", "Projection", "Orthographic");
-    EntitySetComponentField(cam, "Camera", "OrthographicSize", 15);   // görünen yükseklik (karo)
+    EntitySetComponentField(cam, "Camera", "OrthographicSize", 15);   // visible height (tiles)
     RenderSettingSet("Environment.BackgroundColor", {r: bg.r, g: bg.g, b: bg.b});
     EntitySetComponentField(cam, "Camera", "Primary", true);
     EntitySetComponentField(cam, "Camera", "Background", 2);

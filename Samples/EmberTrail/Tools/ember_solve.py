@@ -11,7 +11,7 @@ ACTIONS = [(m, j, d) for m in (1, 0, -1) for j in (1, 0) for d in (0, 1)]
 
 
 def encode(actions):
-    # Karakter: 'a' + (yön+1) + 3*zıplama + 6*atılma
+    # Character: 'a' + (direction+1) + 3*jump + 6*dash
     return "".join(chr(ord("a") + (m + 1) + 3 * j + 6 * d) for (m, j, d) in actions)
 
 
@@ -86,7 +86,7 @@ def solve(lv, beam=260, max_chunks=1500, log=None):
                 if key in seen:
                     continue
                 seen.add(key)
-                # Puan: hedefe uzaklık; atılmayı ve geri gitmeyi az cezalandır
+                # Score: distance to the goal; dashing and going back are penalised a little
                 s = h(np_) * 10 - np_.vx * 0.2 + (8 if act[2] else 0) + (1 if act[0] < 0 else 0)
                 cand.append((s, np_, nw, nacts))
         if not cand:
@@ -94,7 +94,7 @@ def solve(lv, beam=260, max_chunks=1500, log=None):
                 log(f"  dead end at chunk {depth}")
             return None
         cand.sort(key=lambda c: c[0])
-        # Çeşitlilik: hücre başına en çok PER_CELL durum (yoksa ışın tümüyle aynı çukura atlayanlarla dolar)
+        # Diversity: at most PER_CELL states per cell (otherwise the beam fills up with the ones that all jump into the same pit)
         frontier = []
         per = {}
         for c in cand:

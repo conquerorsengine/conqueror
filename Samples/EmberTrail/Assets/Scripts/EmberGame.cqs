@@ -153,10 +153,10 @@ script EmberGame : ConquerorScript
             grid.Add(g);
             crumbleAt.Add(c);
         }
-        // Nesneler: oluşturucu ember_sim.Level sırasıyla adlandırdı
+        // Objects: the generator named them in ember_sim.Level order
         var sp = FindEntity("Spawn");
         var s = EntityGetPosition(sp);
-        spawn = {x: s.x, y: s.y + HH};   // varlık karo tabanında (j); merkez = j + HH (ember_sim ile aynı çift duyarlık)
+        spawn = {x: s.x, y: s.y + HH};   // the entity sits on the tile base (j); centre = j + HH (same double precision as ember_sim)
         enemies = [];
         for (var k = 0; FindEntity("Enemy" + k) != null; k++)
         {
@@ -351,7 +351,7 @@ script EmberGame : ConquerorScript
 
     func PlayerStep(move, jump, dashIn)
     {
-        // Basılı tutulan zıplama yere inince yeniden zıplatır (yalnız oyuncu girdisi: kayıtlı çözümler aynen oynasın)
+        // A held jump jumps again on landing (player input only: recorded solutions replay unchanged)
         var landed = ground && !groundPrev;
         groundPrev = ground;
         var jumpPressed = (jump && !jumpprev) || (holdToJump && !autopilot && jump && landed);
@@ -388,7 +388,7 @@ script EmberGame : ConquerorScript
             if (vx < target) { vx = MathMin(vx + dv, target); }
             else if (vx > target) { vx = MathMax(vx - dv, target); }
         }
-        // Zıplama
+        // Jump
         if (buf > 0.0 && coyote > 0.0 && dash <= 0.0)
         {
             vy = JUMP_V;
@@ -399,14 +399,14 @@ script EmberGame : ConquerorScript
             jumpCount += 1;
             events.Add("jump");
         }
-        // Yerçekimi
+        // Gravity
         if (dash > 0.0) { vy = 0.0; }
         else
         {
             var g = (vy > 0.0 && jump) ? G_UP : G_DOWN;
             vy = MathMax(vy - g * DT, -MAX_FALL);
         }
-        // Taşıyan platform
+        // Carrying platform
         if (ride >= 0)
         {
             var ox = PlatX(ride, worldTick - 1);
@@ -510,7 +510,7 @@ script EmberGame : ConquerorScript
                 events.Add("spring");
             }
         }
-        // Dikenler ve düşme
+        // Spikes and falling
         var ci0 = int(MathFloor(x - HW));
         var ci1 = int(MathFloor(x + HW));
         var cj0 = int(MathFloor(y - HH));
@@ -523,7 +523,7 @@ script EmberGame : ConquerorScript
             }
         }
         if (y < -2.0) { dead = true; }
-        // Düşmanlar
+        // Enemies
         foreach (var e in enemies)
         {
             if (!e.alive || !Overlap(x, y, HW, HH, e.x, e.y, e.hw, e.hh)) { continue; }
@@ -541,7 +541,7 @@ script EmberGame : ConquerorScript
             }
             else { dead = true; }
         }
-        // Kontrol noktaları ve hedef
+        // Checkpoints and goal
         for (var k = 0; k < cps.Count; k++)
         {
             if (k > cp && Overlap(x, y, HW, HH, cps[k].i + 0.5, cps[k].j + 1.0, 0.5, 1.0))
@@ -603,7 +603,7 @@ script EmberGame : ConquerorScript
 
     func UpdateCard()
     {
-        // Seviye kartı: kısa bekleme ya da tuşla başla
+        // Level card: a short wait or start with a key
         if (stateTime > 2.2 || (stateTime > 0.4 && (IsKeyDown("Enter") || IsKeyDown("Space") || PadDown(0)))) { BeginPlay(); }
         if (IsKeyDown("Escape") || PadDown(1)) { LoadScene(menuScene); }
     }
@@ -652,7 +652,7 @@ script EmberGame : ConquerorScript
         WorldStep();
         if (state == 2)
         {
-            // Ölüm animasyonu: dünya akar, oyuncu bekler
+            // Death animation: the world keeps going, the player waits
             if (stateTime > 0.7) { Respawn(); }
             return;
         }
@@ -753,7 +753,7 @@ script EmberGame : ConquerorScript
             PrefsSetInt("Ember." + levelId + ".Done", 1);
             var e0 = PrefsGetInt("Ember." + levelId + ".Embers", 0);
             if (embers > e0) { PrefsSetInt("Ember." + levelId + ".Embers", embers); }
-            // Parçalar: en iyi sayı saklanır
+            // Shards: the best count is saved
             var s0 = PrefsGetInt("Ember." + levelId + ".Shards", 0);
             if (shards > s0) { PrefsSetInt("Ember." + levelId + ".Shards", shards); }
             PrefsSetInt("Ember." + levelId + ".EmberTotal", emberTotal);
@@ -764,7 +764,7 @@ script EmberGame : ConquerorScript
 
     func UpdateGoal(udt)
     {
-        // Wick fenere doğru süzülür
+        // Wick drifts toward the lantern
         if (stateTime > 2.0) { ShowResults(); }
     }
 
@@ -838,7 +838,7 @@ script EmberGame : ConquerorScript
         return "";
     }
 
-    // Enter, Event System'in seçili düğmesini de tıklar: klavye onayı yalnızca MenuInput seçimini kullanır
+    // Enter also clicks the Event System's selected button: the keyboard confirmation only uses the MenuInput selection
     func Clicked(name) { return UIWasClicked(name) && clock - lastKeySubmit > 0.25; }
 
     func Sfx(name, vol) { AudioPlayOneShot("Assets/Audio/" + name + ".wav", vol, 1.0, 0, "SFX"); }
@@ -864,7 +864,7 @@ script EmberGame : ConquerorScript
     {
         px = x;
         py = y;
-        // Oyuncu karesi (wick.png: 16x20 kareler)
+        // Player frame (wick.png: 16x20 frames)
         var frame = 0;
         if (state == 2) { frame = 9; }
         else if (dash > 0.0) { frame = 8; }
@@ -889,7 +889,7 @@ script EmberGame : ConquerorScript
         }
         EntitySetScale(player, sx, MathMax(0.01, sy), 1);
         EntitySetPosition(player, x, y - HH, 0.2);
-        // Düşmanlar
+        // Enemies
         foreach (var e in enemies)
         {
             if (!e.alive)
@@ -918,7 +918,7 @@ script EmberGame : ConquerorScript
             s.t -= udt;
             EntitySetComponentField(s.id, "SpriteRenderer", "Rect", {x: (s.t > 0.0 ? 6 : 5) * 16, y: 0, z: 16, w: 16});
         }
-        // Közler: titreme (4 kare)
+        // Embers: flicker (4 frames)
         var ef = int(MathFloor(stateTime * 8));
         var n = 0;
         foreach (var pk in pickups)
@@ -955,7 +955,7 @@ script EmberGame : ConquerorScript
             oy = MathCos(stateTime * 77) * 0.12;
         }
         EntitySetPosition(cam, camX + ox, camY + oy, 10);
-        // Paralaks arka planlar
+        // Parallax backgrounds
         EntitySetPosition("BgFar", camX * 0.85, camY * 0.9 - 1.0, -2);
         EntitySetPosition("BgNear", camX * 0.6, camY * 0.75 - 2.0, -1);
     }
@@ -963,7 +963,7 @@ script EmberGame : ConquerorScript
     // ================================================================ test hooks
     func DebugTeleport(tx, ty)
     {
-        cheated = true;     // ışınlanan koşu rekor sayılmaz
+        cheated = true;     // a teleported run does not count as a record
         ResetPlayer(tx * 1.0, ty * 1.0);
     }
 
