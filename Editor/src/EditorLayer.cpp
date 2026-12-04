@@ -11541,6 +11541,39 @@ namespace Conqueror::Editor
             SaveScene();
             return std::filesystem::exists(m_CurrentScenePath);
         });
+        // 394: file_expect_same <a> <b> [different]: iki dosya bayt bayt aynı (ya da farklı) | expect_entity_order <ad1> <ad2> ...: adı verilen
+        // nesneler sahnenin kalıcı sırasında bu sırayla (aralarında başkaları olabilir)
+        Automation::RegisterCommand("file_expect_same", [this](const Args& a, std::string& err) {
+            if (a.size() < 3) { err = "file_expect_same <a> <b> [different]"; return false; }
+            auto resolve = [](const std::string& p) {
+                std::filesystem::path t(p);
+                if (t.is_relative() && !Project::GetActiveProjectDirectory().empty())
+                    t = Project::GetActiveProjectDirectory() / t;
+                return t;
+            };
+            std::ifstream fa(resolve(a[1]), std::ios::binary), fb(resolve(a[2]), std::ios::binary);
+            if (!fa || !fb) { err = "cannot read " + (fa ? a[2] : a[1]); return false; }
+            const std::string da((std::istreambuf_iterator<char>(fa)), {}), db((std::istreambuf_iterator<char>(fb)), {});
+            const bool same = da == db;
+            Automation::Report(std::string("FILES ") + (same ? "same" : "differ") + " (" + std::to_string(da.size()) + " / " + std::to_string(db.size()) + " bytes)");
+            const bool wantDifferent = a.size() > 3 && a[3] == "different";
+            if (same == wantDifferent) { err = same ? "files are identical" : "files differ"; return false; }
+            return true;
+        });
+        Automation::RegisterCommand("expect_entity_order", [this](const Args& a, std::string& err) {
+            if (a.size() < 3 || !m_ActiveScene) { err = "expect_entity_order <name> <name> ..."; return false; }
+            std::vector<std::string> names;
+            for (entt::entity e : m_ActiveScene->GetEntityOrder())
+                names.push_back(m_ActiveScene->m_Registry.get<TagComponent>(e).Tag);
+            size_t pos = 0;
+            for (size_t k = 1; k < a.size(); ++k)
+            {
+                auto it = std::find(names.begin() + (std::ptrdiff_t)pos, names.end(), a[k]);
+                if (it == names.end()) { err = a[k] + " is missing or out of order"; return false; }
+                pos = (size_t)(it - names.begin()) + 1;
+            }
+            return true;
+        });
         // write_recovery: otomatik kaydı hemen çalıştır (zamanlayıcıyı beklemeden)
         Automation::RegisterCommand("write_recovery", [this](const Args&, std::string&) { WriteRecoverySnapshot(); return true; });
     }

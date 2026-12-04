@@ -1,6 +1,8 @@
 #include "EditorCommand.h"
 #include "Scene/Components.h"
 
+#include <algorithm>
+
 namespace Conqueror::Editor
 {
     CreateEntityCommand::CreateEntityCommand(const std::shared_ptr<Scene>& scene, const std::string& name)
@@ -48,7 +50,26 @@ namespace Conqueror::Editor
         m_EntityName = entity.GetComponent<TagComponent>().Tag;
         m_RootUUID = (uint64_t)entity.GetComponent<IDComponent>().ID;
         if (Entity parent = entity.GetParent())
+        {
             m_ParentUUID = (uint64_t)parent.GetComponent<IDComponent>().ID;
+            if (Scene* s = entity.GetScene())
+                m_SiblingIndex = s->GetChildIndex(parent, entity);
+        }
+        if (Scene* s = entity.GetScene())
+        {
+            std::vector<Entity> stack{ entity };
+            while (!stack.empty())
+            {
+                Entity e = stack.back();
+                stack.pop_back();
+                const size_t index = s->GetEntityOrderIndex((entt::entity)e);
+                if (index != SIZE_MAX)
+                    m_OrderIndices.push_back({ index, (uint64_t)e.GetComponent<IDComponent>().ID });
+                for (Entity child : e.GetChildren())
+                    stack.push_back(child);
+            }
+            std::sort(m_OrderIndices.begin(), m_OrderIndices.end());
+        }
         m_Backup = std::make_shared<Scene>();
         m_BackupRoot = (uint64_t)CloneTree(*m_Backup, entity, Entity{}).GetComponent<IDComponent>().ID;
     }
@@ -69,7 +90,15 @@ namespace Conqueror::Editor
         Entity source = m_Backup->FindEntityByUUID(m_BackupRoot);
         Entity parent = m_ParentUUID ? m_Scene->FindEntityByUUID(m_ParentUUID) : Entity{};
         if (source)
-            CloneTree(*m_Scene, source, parent);
+        {
+            Entity restored = CloneTree(*m_Scene, source, parent);
+            // 394: Hierarchy'deki ve kayıt dosyasındaki eski yerleri (eskiden sona ekleniyordu)
+            for (const auto& [index, uuid] : m_OrderIndices)
+                if (Entity e = m_Scene->FindEntityByUUID(uuid))
+                    m_Scene->SetEntityOrderIndex((entt::entity)e, index);
+            if (parent && m_SiblingIndex != SIZE_MAX)
+                m_Scene->SetChildIndex(parent, restored, m_SiblingIndex);
+        }
         m_Scene->UpdateWorldTransforms();
         m_Destroyed = false;
     }

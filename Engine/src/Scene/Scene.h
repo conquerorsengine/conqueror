@@ -155,6 +155,12 @@ namespace Conqueror
         // reference'ta olmayan bileşenleri target'tan kaldır (anlık görüntüden geri yükleme: eklenen bileşenler geri alınır)
         void RemoveComponentsNotIn(Entity reference, Entity target);
         void CloneSceneFrom(const std::shared_ptr<Scene>& source);
+        // 394: nesnelerin kalıcı sırası (Hierarchy, kayıt dosyası, oyun kopyası, betik sırası): oluşturulan sona eklenir, silinen sırayı
+        // bozmadan çıkar. Eskiden etiket deposunun sırası kullanılıyordu; EnTT silinen nesnenin yerine son nesneyi taşıdığından ortadan bir
+        // nesne silinince en son oluşturulan nesne Hierarchy'de ve kaydedilen dosyada onun yerine atlıyordu (Git'te büyük sahte fark)
+        std::vector<entt::entity> GetEntityOrder() const;
+        size_t GetEntityOrderIndex(entt::entity entity) const;          // yoksa SIZE_MAX
+        void SetEntityOrderIndex(entt::entity entity, size_t index);   // geri alınan silme eski yerine döner
 
         void OnUpdateRuntime(Timestep ts, bool renderOnly = false);
         // Oyun modu başlangıç/bitiş (betik VM'i, OnDestroy)
@@ -270,6 +276,9 @@ namespace Conqueror
         // keepWorldTransform: çocuğun dünya konumunu koru (düzenleyicide sürükle-bırak). false: yerel değerler
         // zaten yeni ebeveyne göredir (sahne yükleme, oyun modu kopyası)
         void SetEntityParent(Entity entity, Entity parent, bool keepWorldTransform = true);
+        // 394: çocuğun kardeşleri arasındaki yeri (geri alınan silme eski yerine döner); yoksa SIZE_MAX
+        size_t GetChildIndex(Entity parent, Entity child) const;
+        void SetChildIndex(Entity parent, Entity child, size_t index);
         void RemoveEntityParent(Entity entity);
         Entity GetEntityParent(Entity entity) const;
         std::vector<Entity> GetEntityChildren(Entity entity) const;
@@ -506,6 +515,7 @@ namespace Conqueror
         // Hierarchy data
         std::unordered_map<entt::entity, entt::entity> m_EntityParent; // child -> parent
         std::unordered_map<entt::entity, std::vector<entt::entity>> m_EntityChildren; // parent -> children
+        std::vector<entt::entity> m_EntityOrder;   // 394: kalıcı nesne sırası (GetEntityOrder)
 
         // UI Navigation
         entt::entity m_SelectedButton = entt::null; // Klavye ile seçili buton

@@ -1,0 +1,35 @@
+# template: fps
+# 394: sahne kaydı ve Hierarchy etiket deposunun iç sırasını kullanıyordu. EnTT silinen nesnenin yerine son nesneyi taşıdığından ortadan
+# bir nesne silinince en son oluşturulan nesne Hierarchy'de ve kaydedilen dosyada silinenin yerine atlıyordu (Git'te büyük sahte fark);
+# silme geri alınınca nesne sona ekleniyordu. Sahne artık kalıcı bir nesne sırası tutar: değişmeden kaydedilen dosya bayt bayt aynıdır,
+# silme diğerlerinin sırasını değiştirmez, geri alınan silme eski yerine döner
+timeout 300
+wait 60
+entity create OrderA
+entity create OrderB
+entity create OrderC
+entity create OrderD
+wait 5
+save_scene_as Assets/Scenes/order_a.cqscene
+wait 5
+save_scene_as Assets/Scenes/order_b.cqscene
+wait 5
+file_expect_same Assets/Scenes/order_a.cqscene Assets/Scenes/order_b.cqscene
+click_item "##HierarchySearch"
+type Order
+wait 15
+click_item "##OrderB"
+wait 10
+key Delete
+wait 10
+expect_entities 0 OrderB
+expect_entity_order OrderA OrderC OrderD
+save_scene_as Assets/Scenes/order_c.cqscene
+wait 5
+file_expect_same Assets/Scenes/order_a.cqscene Assets/Scenes/order_c.cqscene different
+undo
+wait 10
+expect_entity_order OrderA OrderB OrderC OrderD
+save_scene_as Assets/Scenes/order_d.cqscene
+wait 5
+file_expect_same Assets/Scenes/order_a.cqscene Assets/Scenes/order_d.cqscene

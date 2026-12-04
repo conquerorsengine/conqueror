@@ -165,14 +165,14 @@ namespace Conqueror::Editor
 
     std::vector<Entity> HierarchyPanel::GetRootEntities() const
     {
+        // En eski en üstte, sahnenin kalıcı sırasıyla (394: silme diğerlerinin yerini değiştirmez)
         std::vector<Entity> roots;
-        m_Context->m_Registry.view<TagComponent>().each([&](auto entityID, auto&) {
+        for (entt::entity entityID : m_Context->GetEntityOrder())
+        {
             Entity entity{ entityID, m_Context.get() };
             if (!entity.GetParent())
                 roots.push_back(entity);
-        });
-        // En eski en üstte
-        std::reverse(roots.begin(), roots.end());
+        }
         return roots;
     }
 
@@ -426,12 +426,12 @@ namespace Conqueror::Editor
     {
         // Eşleşenleri düz liste olarak göster (yol ipucu ile)
         std::vector<Entity> matches;
-        m_Context->m_Registry.view<TagComponent>().each([&](auto id, auto&) {
+        for (entt::entity id : m_Context->GetEntityOrder())
+        {
             Entity e{ id, m_Context.get() };
             if (MatchesFilter(e))
                 matches.push_back(e);
-        });
-        std::reverse(matches.begin(), matches.end());
+        }
 
         if (matches.empty())
         {
