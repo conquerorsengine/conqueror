@@ -26,6 +26,7 @@ namespace Conqueror::AssetGuid
         // kimlik -> varlık yolları (proje taraması)
         std::unordered_map<std::string, std::vector<fs::path>> s_Index;
         fs::path s_IndexRoot;
+        thread_local bool s_CreateEnabled = true;
 
         std::string ReadText(const fs::path& path)
         {
@@ -137,6 +138,9 @@ namespace Conqueror::AssetGuid
             }
         }
     }
+
+    void SetCreateEnabled(bool enabled) { s_CreateEnabled = enabled; }
+    bool CreateEnabled() { return s_CreateEnabled; }
 
     std::string Read(const fs::path& asset)
     {
@@ -283,7 +287,7 @@ namespace Conqueror::AssetGuid
             const fs::path abs = projectDir / path;
             if (!fs::is_regular_file(abs, ec) || abs.extension() == ".meta")
                 continue;
-            if (std::string guid = Ensure(abs); !guid.empty())
+            if (std::string guid = s_CreateEnabled ? Ensure(abs) : Read(abs); !guid.empty())
                 table.push_back({ path, guid });
         }
         return table;

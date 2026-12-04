@@ -1,0 +1,19 @@
+# template: basic3d
+# 394: varlık kimlikleri (.meta "Guid") yalnız sahne / prefab / malzeme gerçekten kaydedilince oluşturulur. Kaydedilmemiş değişiklik denetimi
+# (Library'deki geçici yazım) ve Prefab Mode'un değişiklik denetimi oluşturmaz: proje yalnız açılınca varlıkların yanına dosya yazılmaz
+timeout 300
+wait 40
+content_drop "{dir}/assets/loc/flag_blue.png"
+wait 10
+ui create Canvas UICanvas
+ui create Image Flag 0 0
+comp set Flag UIImageComponent Texture Assets/flag_blue.png
+wait 90
+expect_unsaved true
+file_expect_contains Assets/flag_blue.png.meta "Guid:" absent
+save_scene
+wait 5
+file_expect_contains Assets/flag_blue.png.meta "Guid:"
+file_expect_contains Assets/Scenes/Main.cqscene "AssetIds:"
+expect_unsaved false
+quit
