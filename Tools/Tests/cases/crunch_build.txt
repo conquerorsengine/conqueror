@@ -24,4 +24,8 @@ focus Game
 # doku yüklenene kadar (makine yüklüyken 20 kare yetmeyebilir; yüklenmemiş doku beyaz)
 wait_until 20000 game_region 0.4 0.4 0.6 0.6 r mean <90
 game_region 0.4 0.4 0.6 0.6 b mean >150
+# Özgün görsel projede yok: değişen dosya denetimi (yarım saniyede bir) dokuyu silinmiş saymamalı, .crn'den yükler
+wait 90
+game_region 0.4 0.4 0.6 0.6 r mean <90
+game_region 0.4 0.4 0.6 0.6 b mean >150
 quit

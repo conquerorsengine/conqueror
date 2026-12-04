@@ -536,6 +536,22 @@ namespace Conqueror
         TextureImportSettings::Load(m_Path, m_Settings);
         m_Settings = m_Settings.ForPlatform(TextureImportSettings::CurrentPlatform());
         std::vector<uint8_t> bytes;
+        // Yapıcı gibi önce Crunch'lanmış "<görsel>.crn": özgün görseli çıkarılmış projede ve oyun derlemesinde tek kaynak
+        {
+            std::error_code ec;
+            const std::string crn = m_Path + ".crn";
+            if (std::filesystem::is_regular_file(crn, ec))
+            {
+                if (ReadFile(crn, bytes) && LoadCrunched(bytes))
+                {
+                    CQ_CORE_INFO("[Texture] Reimported {0} ({1}x{2}, {3} mips, crunched)", std::filesystem::path(crn).filename().string(), m_Width, m_Height,
+                                 m_MipLevels);
+                    return true;
+                }
+                CQ_CORE_WARN("Crunched texture could not be loaded, using the image: {0}", crn);
+                bytes.clear();
+            }
+        }
         if (!ReadFile(m_Path, bytes))
         {
             CQ_CORE_ERROR("Texture reload failed: {0}", m_Path);
