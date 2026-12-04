@@ -90,7 +90,9 @@ namespace Conqueror
         // sonraki konumunu biriktirir ve görüntü ilk karede oturmuş olarak gelir (bir kerelik ek çizim süresi). Döndürülen sayı titreşim
         // döngüsünün kalanı (yerel TAA 15, %67 TAAU / FSR 2 17); gerekmezse 0. cameraCut: sebep kamera kesmesi (oyun sırasında
         // ışınlanma: oyunda takılma olmasın diye çağıran atlayabilir). Bayrak okununca temizlenir
-        uint32_t TakeTemporalWarmup(bool* cameraCut = nullptr);
+        // sizeOnly: yeniden başlama yalnız görünümün boyutu değiştiği için (Maximize On Play, panel boyutu): görünüm ısınmayı sonraki karelere
+        // yayabilir (386: bir karede 8-16 yeniden çizim büyütmede donma yapıyordu)
+        uint32_t TakeTemporalWarmup(bool* cameraCut = nullptr, bool* sizeOnly = nullptr);
         // r.RebuildSync: sahne hedefleri yeniden kurulduktan sonraki ilk çizimlerde GPU'nun bitirmesi beklenir (EndScene; AMD Polaris önlemi)
         static void SetRebuildSync(bool on);
         static bool GetRebuildSync();
@@ -498,8 +500,17 @@ namespace Conqueror
         bool m_HoldTemporalHistory = false;
         // TakeTemporalWarmup: bu karede bir zamansal yöntem geçmişsiz başladı / sebep kamera kesmesi
         bool m_TemporalRestarted = false;
+        bool m_SizeOnlyRebuild = false;   // bu karede sahne hedefleri yalnız boyut değiştiği için yeniden kuruldu (TakeTemporalWarmup okur)
         bool m_CameraCutFrame = false;
-        void NoteTemporalStart(bool historyValid) { if (!historyValid) m_TemporalRestarted = true; }
+        void NoteTemporalStart(bool historyValid)
+        {
+            if (!historyValid)
+            {
+                m_TemporalRestarted = true;
+                m_LastTemporalStartFrame = m_FrameIndex;
+            }
+        }
+        uint64_t m_LastTemporalStartFrame = 0;   // zamansal yöntemin son geçmişsiz başladığı kare (386: yayılan ısınma yalnız oturmuş geçmişte)
         // 345: sahnenin çizim yapılandırması (iç çözünürlük, titreşim, örnek sayıları, ekler) bir önceki karenin Render'ında belirlenir ve
         // BeginScene'de uygulanır. Görünüm bir süre çizilmeyince (Play'de Game sekmesi arkadaydı) ya da ayar değişince ilk kare eski
         // yapılandırmayla çizilir; Render'da istek değiştiyse kare bayatlamıştır, görünüm onu (TakeTemporalWarmup) hemen yeniden çizer

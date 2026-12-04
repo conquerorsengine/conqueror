@@ -11642,6 +11642,15 @@ namespace Conqueror::Editor
             if (same == wantDifferent) { err = same ? "files are identical" : "files differ"; return false; }
             return true;
         });
+        // expect_game_maximized <true|false>: Game görünümü büyütülmüş mü (Maximize On Play + oynuyor); fare kilidi ve bayrak da raporlanır
+        Automation::RegisterCommand("expect_game_maximized", [this](const Args& a, std::string& err) {
+            const bool want = a.size() > 1 && (a[1] == "true" || a[1] == "1");
+            const bool got = m_GamePanel && m_GamePanel->IsMaximized();
+            Automation::Report(std::string("GAME maximized ") + (got ? "true" : "false") + " flag " + (GameViewSettings::Get().MaximizeOnPlay ? "on" : "off") +
+                               " cursor " + std::to_string(Input::GetAppliedCursorMode()) + (Input::IsCursorReleased() ? " released" : ""));
+            if (got != want) { err = std::string("Game view maximized: ") + (got ? "true" : "false"); return false; }
+            return true;
+        });
         // log_expect <metin> [absent]: günlük geçmişinde (Log paneli) metin geçen ileti var mı (yok mu)
         Automation::RegisterCommand("log_expect", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "log_expect <text> [absent]"; return false; }

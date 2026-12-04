@@ -392,6 +392,7 @@ namespace Conqueror
             glBindFramebuffer(GL_FRAMEBUFFER, rt.Framebuffer);
         else
         {
+            m_SyncAfterRebuild = 3;   // yeni ayrım: ilk kullanımda sürücü yarışı (f016b689)
             glGenTextures(1, &rt.Texture);
             glBindTexture(GL_TEXTURE_2D, rt.Texture);
             glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, (GLsizei)rt.Width, (GLsizei)rt.Height);
@@ -443,6 +444,7 @@ namespace Conqueror
 
     void PostProcessStack::EnsureTargets(uint32_t width, uint32_t height)
     {
+        CQ_PROFILE_SAMPLE("Render.EnsureTargets", Rendering);
         uint32_t samples = m_WantSamples > 0 ? m_WantSamples : 1;
         // Temporal AA kendi kenar yumuşatmasını yapar: MSAA ile birlikte gereksiz maliyet (TXAA hariç: MSAA + zamansal süzgeç)
         if (m_WantTAA && !m_WantTXAA && !m_WantMultisampleTAA)
@@ -484,6 +486,9 @@ namespace Conqueror
         const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAARanFrame + 1u == m_FrameIndex;
         const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAAURanFrame + 1u == m_FrameIndex;
         ResetTemporalHistory();
+        // Isınma yalnız geçmiş oturmuşken (son yeniden başlamadan beri en az 48 kare) yayılır: Play'in ilk karesi gizli sekmede eski boyutta
+        // çizilip sonraki karede boyut değişince geçmiş henüz bir karelikti, ilk görünen kareler oturmamış geliyordu
+        m_SizeOnlyRebuild = sizeOnly && m_FrameIndex >= m_LastTemporalStartFrame + 48u;
         if (carryTAA)
         {
             m_HistoryValid = true;
@@ -496,7 +501,6 @@ namespace Conqueror
             m_HasPrevViewProj = true;
             m_TAAUCarryPending = true;
         }
-        m_SyncAfterRebuild = 3;
         m_Width = width;
         m_Height = height;
         m_Samples = samples;
@@ -548,6 +552,9 @@ namespace Conqueror
         m_ScenePool.erase(std::remove_if(m_ScenePool.begin(), m_ScenePool.end(), [](const PooledScene& p) { return !p.Scene; }), m_ScenePool.end());
         if (!m_SceneFramebuffer)
         {
+            // Sürücü yarışı yalnız yeni ayrılan hedeflerin ilk kullanımında (f016b689): havuzdan geri gelen takımda GPU beklenmez.
+            // 386: eskiden her yeniden kurulumda bekleniyordu; Maximize On Play'den çıkarken (havuzdaki eski boyut) 3 karede 20-50 ms
+            m_SyncAfterRebuild = 3;
             m_SceneFramebuffer = Framebuffer::Create(spec);
             if (samples > 1)
             {
@@ -643,6 +650,7 @@ namespace Conqueror
         m_CoverageFormats = formats;
         m_CoverageWidth = width;
         m_CoverageHeight = height;
+        m_SyncAfterRebuild = 3;   // yeni ayrım: ilk kullanımda sürücü yarışı (f016b689)
         glCreateFramebuffers(1, &m_CoverageFramebuffer);
         std::vector<GLenum> drawBuffers;
         for (size_t i = 0; i <= formats.size(); ++i)
@@ -1116,9 +1124,12 @@ namespace Conqueror
         m_PrevDepthValid = false;
     }
 
-    uint32_t PostProcessStack::TakeTemporalWarmup(bool* cameraCut)
+    uint32_t PostProcessStack::TakeTemporalWarmup(bool* cameraCut, bool* sizeOnly)
     {
         const bool restarted = m_TemporalRestarted;
+        if (sizeOnly)
+            *sizeOnly = restarted && m_SizeOnlyRebuild;
+        m_SizeOnlyRebuild = false;
         // Eski yapılandırmayla çizilen kare (345: Play'de AA kapalıyken bile önceki yöntemin titreşimiyle çizilip bir kare kaymış
         // görünüyordu) en az bir kez yeni yapılandırmayla yeniden çizilir
         const uint32_t stale = m_ConfigStale ? 1u : 0u;
@@ -1436,7 +1447,10 @@ namespace Conqueror
         {
             --m_SyncAfterRebuild;
             if (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && s_RebuildSync)
+            {
+                CQ_PROFILE_SAMPLE("Render.RebuildSync", Rendering);
                 glFinish();
+            }
         }
         if (m_SampleShading)
         {

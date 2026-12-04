@@ -210,7 +210,7 @@ namespace Conqueror
             #if defined(CQ_DEBUG)
                 glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
             #else
-                if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && dbg[0] == '1')
+                if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
                     glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
             #endif
             // İstenen OpenGL profili (--gl=3.3 / 4.1 / es3.2 ...); varsayılan: sürücünün en yükseği

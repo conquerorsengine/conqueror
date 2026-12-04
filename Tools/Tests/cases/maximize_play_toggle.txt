@@ -11,10 +11,14 @@ key Escape
 wait 20
 tab_watch start Game 140
 click_item " Maximize On Play"
+wait 2
+expect_game_maximized true
 wait 40
 key Escape
 wait 20
 click_item " Maximize On Play"
+wait 2
+expect_game_maximized false
 wait 40
 tab_watch expect
 stop
