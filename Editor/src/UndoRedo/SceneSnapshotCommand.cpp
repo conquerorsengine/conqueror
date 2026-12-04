@@ -6,6 +6,17 @@
 
 namespace Conqueror::Editor
 {
+    void SceneSnapshotCommand::OnAssetMoved(const std::string& oldRel, const std::string& newRel)
+    {
+        m_Before = SceneSerializer::ReplaceAssetPath(m_Before, oldRel, newRel);
+        m_After = SceneSerializer::ReplaceAssetPath(m_After, oldRel, newRel);
+    }
+
+    void CreateEntitiesCommand::OnAssetMoved(const std::string& oldRel, const std::string& newRel)
+    {
+        m_After = SceneSerializer::ReplaceAssetPath(m_After, oldRel, newRel);
+    }
+
     std::string SceneSnapshotCommand::Capture(const std::shared_ptr<Scene>& scene)
     {
         if (!scene)

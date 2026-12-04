@@ -29,7 +29,10 @@
 #include "AISystem/Navigation/NavMesh.h"
 
 #include <yaml-cpp/yaml.h>
+#include <chrono>
 #include <fstream>
+#include <sstream>
+#include "Core/Assets/AssetGuid.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -157,6 +160,99 @@ namespace Conqueror
         }
 
         return scriptPath;
+    }
+
+    // Açılan sahne dosyasının adı (günlük iletileri için)
+    static thread_local std::string s_LoadingFile;
+    static thread_local double s_LastParseMs = 0.0;   // son açılışta YAML ayrıştırma süresi
+
+    // 394: büyük base64 değerleri (arazi yükseklik / splat haritası, pişmiş oklüzyon ve ışık sondaları, 2B iskelet derisi) yaml-cpp'nin
+    // tarayıcısında karakter karakter işleniyordu: Offroad sahnesinin 1,4 MB'lık tek satırı açılışın 120 ms'ini alıyordu. Dosya biçimi
+    // aynı kalır: "anahtar: <base64>" satırlarının 4 KB'tan uzun değerleri ayrıştırmadan önce yer tutucuyla değiştirilir, ağaçta geri konur
+    static constexpr const char* kBlobToken = "cq-large-scalar-7f3a-";
+
+    static std::string ExtractLargeScalars(const std::string& text, std::vector<std::string>& blobs)
+    {
+        auto isBase64 = [](char c) { return std::isalnum((unsigned char)c) || c == '+' || c == '/' || c == '='; };
+        std::string out;
+        size_t copied = 0;
+        for (size_t pos = 0; pos < text.size();)
+        {
+            size_t end = text.find('\n', pos);
+            if (end == std::string::npos)
+                end = text.size();
+            if (end - pos > 4096)
+            {
+                // girinti + sade anahtar + ": " + değer
+                size_t k = pos;
+                while (k < end && text[k] == ' ')
+                    ++k;
+                const size_t keyStart = k;
+                while (k < end && (std::isalnum((unsigned char)text[k]) || text[k] == '_'))
+                    ++k;
+                if (k > keyStart && k + 2 < end && text[k] == ':' && text[k + 1] == ' ')
+                {
+                    const size_t valueStart = k + 2;
+                    size_t valueEnd = end;
+                    if (valueEnd > valueStart && text[valueEnd - 1] == '\r')
+                        --valueEnd;
+                    bool ok = valueEnd - valueStart > 4000;
+                    for (size_t i = valueStart; ok && i < valueEnd; ++i)
+                        ok = isBase64(text[i]);
+                    if (ok)
+                    {
+                        out.append(text, copied, valueStart - copied);
+                        out += kBlobToken + std::to_string(blobs.size());
+                        blobs.emplace_back(text, valueStart, valueEnd - valueStart);
+                        copied = valueEnd;
+                    }
+                }
+            }
+            pos = end + 1;
+        }
+        if (blobs.empty())
+            return text;
+        out.append(text, copied, std::string::npos);
+        return out;
+    }
+
+    static void RestoreLargeScalars(YAML::Node node, const std::vector<std::string>& blobs)
+    {
+        if (node.IsScalar())
+        {
+            const std::string& v = node.Scalar();
+            const size_t tokenLength = std::char_traits<char>::length(kBlobToken);
+            if (v.size() > tokenLength && v.compare(0, tokenLength, kBlobToken) == 0)
+            {
+                const size_t index = (size_t)std::strtoull(v.c_str() + tokenLength, nullptr, 10);
+                if (index < blobs.size())
+                    node = blobs[index];
+            }
+            return;
+        }
+        if (node.IsMap())
+            for (auto it = node.begin(); it != node.end(); ++it)
+                RestoreLargeScalars(it->second, blobs);
+        else if (node.IsSequence())
+            for (auto it = node.begin(); it != node.end(); ++it)
+                RestoreLargeScalars(*it, blobs);
+    }
+
+    // 394: sahne (ve prefab) dosya biçiminin sürümü. Biçim değiştiğinde artar; eski dosyalar açılırken MigrateSceneDocument ile
+    // şimdiki biçime çevrilir. 0 = sürüm satırı olmayan dosyalar (4 Aralık 2026 öncesi): yapıları 1 ile aynıdır, bileşenlerin
+    // kendi "Version" alanları (eski çarpıştırıcı boyutları ...) yükleyicide çevrilir
+    static constexpr int kSceneFormatVersion = 1;
+
+    static void MigrateSceneDocument(YAML::Node& data, int fromVersion, const std::string& what)
+    {
+        if (fromVersion > kSceneFormatVersion)
+        {
+            CQ_CORE_WARN("{0} was saved by a newer version of Conqueror's Engine (scene format {1}, this editor reads up to {2}); data it does not "
+                         "know is not kept when the scene is saved here", what, fromVersion, kSceneFormatVersion);
+            return;
+        }
+        // 0 -> 1: yapı aynı (yalnız sürüm satırı eklendi)
+        (void)data;
     }
 
     static std::string ToSerializablePath(const std::string& absolutePath)
@@ -2072,6 +2168,88 @@ namespace Conqueror
         return out.c_str();
     }
 
+    std::string SceneSerializer::ReplaceAssetPath(const std::string& text, const std::string& oldRel, const std::string& newRel, bool* changed)
+    {
+        if (changed)
+            *changed = false;
+        if (oldRel.empty() || oldRel == newRel)
+            return text;
+        std::string out = text;
+        for (size_t pos = 0; (pos = out.find(oldRel, pos)) != std::string::npos;)
+        {
+            const size_t end = pos + oldRel.size();
+            const bool startOk = pos == 0 || out[pos - 1] == ' ' || out[pos - 1] == '"' || out[pos - 1] == '\'' || out[pos - 1] == '/' || out[pos - 1] == ':' ||
+                                 out[pos - 1] == '\n' || out[pos - 1] == '[' || out[pos - 1] == ',';
+            const bool endOk = end >= out.size() || out[end] == '\n' || out[end] == '\r' || out[end] == '"' || out[end] == '\'' || out[end] == '/' ||
+                               out[end] == ']' || out[end] == ',' || out[end] == '}';
+            if (startOk && endOk)
+            {
+                out.replace(pos, oldRel.size(), newRel);
+                pos += newRel.size();
+                if (changed)
+                    *changed = true;
+            }
+            else
+                pos = end;
+        }
+        return out;
+    }
+
+    bool SceneSerializer::DeserializeEntityInto(const std::string& entityYaml, Entity target)
+    {
+        if (!target || entityYaml.empty())
+            return false;
+        auto temp = std::make_shared<Scene>();
+        try
+        {
+            YAML::Node entity = YAML::Load(entityYaml);
+            YAML::Node doc;
+            doc["Scene"] = "EntityRewrite";
+            doc["Entities"].push_back(entity);
+            YAML::Emitter out;
+            out << doc;
+            std::istringstream in(out.c_str());
+            SceneSerializer serializer(temp);
+            if (!serializer.DeserializeFromStream(in))
+                return false;
+        }
+        catch (const std::exception& e)
+        {
+            CQ_CORE_ERROR("Entity rewrite failed: {0}", e.what());
+            return false;
+        }
+        Entity source = temp->FindEntityByUUID((uint64_t)target.GetComponent<IDComponent>().ID);
+        if (!source)
+            return false;
+        Scene* scene = target.GetScene();
+        scene->RemoveComponentsNotIn(source, target);
+        scene->CopyEntityComponents(source, target, false);
+        target.GetComponent<TagComponent>().Tag = source.GetComponent<TagComponent>().Tag;
+        scene->UpdateWorldTransforms();
+        return true;
+    }
+
+    int SceneSerializer::RewriteAssetReferences(Scene& scene, const std::string& oldRel, const std::string& newRel)
+    {
+        if (oldRel.empty() || oldRel == newRel)
+            return 0;
+        int changedEntities = 0;
+        for (entt::entity handle : scene.GetEntityOrder())
+        {
+            Entity e{ handle, &scene };
+            if (!e)
+                continue;
+            const std::string text = SerializeEntityToString(e);
+            if (text.find(oldRel) == std::string::npos)
+                continue;
+            bool changed = false;
+            const std::string rewritten = ReplaceAssetPath(text, oldRel, newRel, &changed);
+            if (changed && DeserializeEntityInto(rewritten, e))
+                ++changedEntities;
+        }
+        return changedEntities;
+    }
+
     namespace ParticleAssets
     {
         bool Save(const std::string& path, const ParticleSystemComponent& ps)
@@ -2120,6 +2298,7 @@ namespace Conqueror
     {
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "FormatVersion" << YAML::Value << kSceneFormatVersion;
         out << YAML::Key << "Scene" << YAML::Value << "Untitled";
         
         // Entity'leri kaydet
@@ -2275,6 +2454,15 @@ namespace Conqueror
 
         // NavMesh sahneyle kaydedilmez: NavMesh Surface "Bake On Play" ile oyun başında (önbellekli) pişirilir
 
+        // 394: başvurulan proje varlıklarının kalıcı kimlikleri (Unity GUID'i gibi): varlık editörün dışında taşınsa da açılırken bulunur
+        if (const auto table = AssetGuid::MakeTable(out.c_str()); !table.empty())
+        {
+            out << YAML::Key << "AssetIds" << YAML::Value << YAML::BeginMap;
+            for (const auto& [path, guid] : table)
+                out << YAML::Key << path << YAML::Value << guid;
+            out << YAML::EndMap;
+        }
+
         out << YAML::EndMap;
 
         std::ofstream fout(filepath);
@@ -2294,6 +2482,7 @@ namespace Conqueror
     {
         YAML::Emitter out;
         out << YAML::BeginMap;
+        out << YAML::Key << "FormatVersion" << YAML::Value << kSceneFormatVersion;
         out << YAML::Key << "Scene" << YAML::Value << "Untitled";
         
         // Entity'leri kaydet
@@ -2424,21 +2613,29 @@ namespace Conqueror
     {
         std::stringstream buffer;
         buffer << stream.rdbuf();
-        std::string yamlStr = buffer.str();
+        // 394: editörün dışında taşınan varlıklar kimlikleriyle bulunur (AssetIds tablosu)
+        std::string yamlStr = AssetGuid::ResolveMoved(buffer.str(), s_LoadingFile.empty() ? std::string("Scene") : s_LoadingFile);
         
         YAML::Node data;
+        const auto parseStart = std::chrono::steady_clock::now();
         try
         {
-            data = YAML::Load(yamlStr);
+            std::vector<std::string> blobs;
+            const std::string reduced = ExtractLargeScalars(yamlStr, blobs);
+            data = YAML::Load(reduced);
+            if (!blobs.empty())
+                RestoreLargeScalars(data, blobs);
         }
         catch (const YAML::ParserException& e)
         {
             CQ_CORE_ERROR("Failed to load scene from stream: {0}", e.what());
             return false;
         }
+        s_LastParseMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - parseStart).count();
 
         if (!data["Scene"])
             return false;
+        MigrateSceneDocument(data, data["FormatVersion"] ? data["FormatVersion"].as<int>(0) : 0, s_LoadingFile.empty() ? std::string("Scene") : s_LoadingFile);
 
         std::string sceneName = data["Scene"].as<std::string>();
         CQ_CORE_INFO("Deserializing scene '{0}'", sceneName);
@@ -3561,7 +3758,14 @@ namespace Conqueror
             CQ_CORE_ERROR("Failed to open scene file: {0}", filepath.string());
             return false;
         }
-        return DeserializeFromStream(stream);
+        s_LoadingFile = filepath.filename().string();
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok = DeserializeFromStream(stream);
+        if (ok)
+            CQ_CORE_INFO("Scene {0} loaded in {1:.1f} ms (YAML parse {2:.1f} ms)", s_LoadingFile,
+                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), s_LastParseMs);
+        s_LoadingFile.clear();
+        return ok;
     }
 
     bool SceneSerializer::DeserializeRuntime(const std::filesystem::path& filepath)

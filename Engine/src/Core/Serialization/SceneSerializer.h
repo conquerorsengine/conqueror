@@ -26,6 +26,14 @@ namespace Conqueror
         static std::string ToAssetPath(const std::string& absolutePath);
         // Tek varlığın YAML metni (değişiklik algılama: geri alma, kirli işareti)
         static std::string SerializeEntityToString(Entity entity);
+        // 394: varlık yolu başvuruları. text içinde proje göreli oldRel yolunu (dosya ya da "klasör/" öneki; tırnak, boşluk, ':'
+        // ya da satır sonuyla sınırlı) newRel ile değiştirir; değişiklik yoksa changed false
+        static std::string ReplaceAssetPath(const std::string& text, const std::string& oldRel, const std::string& newRel, bool* changed = nullptr);
+        // Nesnenin YAML metnini (SerializeEntityToString biçimi) aynı nesneye yerinde uygular: bileşenler metinden yeniden kurulur,
+        // kimlik, ad, hiyerarşi ve sahne sırası korunur (geri alma anlık görüntüsü gibi)
+        static bool DeserializeEntityInto(const std::string& entityYaml, Entity target);
+        // Sahnede oldRel'e başvuran her nesnede yolu newRel yapar (editörde taşınan / yeniden adlandırılan varlık); değişen nesne sayısı
+        static int RewriteAssetReferences(Scene& scene, const std::string& oldRel, const std::string& newRel);
         static std::string ResolveAssetPath(const std::string& path);
         // Lighting Settings varlığı (.cqlighting): sahnenin pişirme ayarları ayrı dosyada
         static bool SaveLightingSettings(const std::string& path, const struct LightBakeSettings& settings);

@@ -296,6 +296,58 @@ namespace Conqueror::Editor
                     SelectEntityEverywhere(found.front());
                 return (int)found.size();
             };
+            // 394: varlık Content Browser'da taşındı / yeniden adlandırıldı (dosyalar FixAssetReferences ile güncellendi): bellekteki
+            // açık sahne(ler), geri alma geçmişi, açık sahnenin ve prefab'in dosya yolu, projenin başlangıç sahnesi ve derleme listesi
+            // de yeni yolu izler. Yoksa açık sahne eski yolu tutup kaydedilince başvuruyu geri bozuyordu
+            ContentBrowserPanel::s_OnAssetMoved = [this](const std::string& oldRel, const std::string& newRel) {
+                std::vector<Scene*> scenes;
+                auto add = [&](const std::shared_ptr<Scene>& scene) {
+                    if (scene && scene != m_RuntimeScene && std::find(scenes.begin(), scenes.end(), scene.get()) == scenes.end())
+                        scenes.push_back(scene.get());
+                };
+                add(m_EditorScene);
+                add(m_ActiveScene);
+                add(m_PrefabStage.SavedEditorScene);
+                add(m_PrefabStage.SavedScene);
+                int objects = 0;
+                for (Scene* scene : scenes)
+                    objects += SceneSerializer::RewriteAssetReferences(*scene, oldRel, newRel);
+                UndoRedoManager::Get().OnAssetMoved(oldRel, newRel);
+                for (auto* stack : { &m_PrefabStage.SavedUndo, &m_PrefabStage.SavedRedo })
+                    for (auto& command : *stack)
+                        if (command)
+                            command->OnAssetMoved(oldRel, newRel);
+                const std::filesystem::path projectDir = Project::GetActiveProjectDirectory();
+                auto movedPath = [&](const std::filesystem::path& path) -> std::filesystem::path {
+                    if (path.empty() || projectDir.empty())
+                        return {};
+                    std::error_code ec;
+                    const std::string rel = std::filesystem::relative(path, projectDir, ec).generic_string();
+                    bool changed = false;
+                    const std::string next = SceneSerializer::ReplaceAssetPath(rel, oldRel, newRel, &changed);
+                    return changed && rel.rfind(oldRel, 0) == 0 ? projectDir / next : std::filesystem::path();
+                };
+                if (auto p = movedPath(m_CurrentScenePath); !p.empty())
+                    m_CurrentScenePath = p;
+                if (auto p = movedPath(m_PrefabStage.Path); !p.empty())
+                    m_PrefabStage.Path = p;
+                if (auto p = movedPath(m_PrefabStage.SavedScenePath); !p.empty())
+                    m_PrefabStage.SavedScenePath = p;
+                // Proje dosyası (Assets dışında): başlangıç sahnesi, derleme listesi, simge / açılış görselleri
+                if (auto project = Project::GetActive(); project && !projectDir.empty())
+                {
+                    ProjectSerializer serializer(project);
+                    bool changed = false;
+                    const std::string text = SceneSerializer::ReplaceAssetPath(serializer.SerializeText(), oldRel, newRel, &changed);
+                    if (changed && serializer.DeserializeText(text, Project::GetActiveProjectFile()))
+                    {
+                        serializer.Serialize(Project::GetActiveProjectFile());
+                        CQ_CORE_INFO("Updated references in the project settings: {0} -> {1}", oldRel, newRel);
+                    }
+                }
+                if (objects)
+                    CQ_CORE_INFO("Updated references in {0} object(s) of the open scene: {1} -> {2}", objects, oldRel, newRel);
+            };
             ContentBrowserPanel::s_OpenSceneAdditive = [this](const std::string& path) {
                 if (!m_ActiveScene || !EditorState::Get().IsEditing())
                     return false;
@@ -4266,8 +4318,9 @@ namespace Conqueror::Editor
                 {
                     if (hierarchy)
                         flushPairs();
-                    // Sahne görünümü kamerası değişiklik sayılmaz
-                    skipping = line.rfind("EditorCamera:", 0) == 0;
+                    // Sahne görünümü kamerası değişiklik sayılmaz; varlık kimlik tablosu (394) başvurulardan türetilir (başvurulan bir
+                    // varlık silinince satırı düşer, sahne kirli sayılmasın)
+                    skipping = line.rfind("EditorCamera:", 0) == 0 || line.rfind("AssetIds:", 0) == 0;
                     hierarchy = line.rfind("Hierarchy:", 0) == 0;
                 }
                 if (skipping)
@@ -5821,6 +5874,22 @@ namespace Conqueror::Editor
             }
             err = "unknown texture command";
             return false;
+        });
+        // file_move <kaynak> <hedef> [nometa]: editörün dışında (dosya yöneticisi, git mv) taşıma; .meta yan dosyası da taşınır
+        Automation::RegisterCommand("file_move", [](const Args& a, std::string& err) {
+            if (a.size() < 3) { err = "file_move <from> <to> [nometa]"; return false; }
+            auto abs = [](const std::string& p) {
+                std::filesystem::path x(p);
+                return (x.is_relative() && Project::GetActive() ? Project::GetActiveProjectDirectory() / x : x);
+            };
+            std::error_code ec;
+            const auto from = abs(a[1]), to = abs(a[2]);
+            std::filesystem::create_directories(to.parent_path(), ec);
+            std::filesystem::rename(from, to, ec);
+            if (ec) { err = ec.message(); return false; }
+            if (!(a.size() > 3 && a[3] == "nometa") && std::filesystem::exists(from.string() + ".meta", ec))
+                std::filesystem::rename(from.string() + ".meta", to.string() + ".meta", ec);
+            return true;
         });
         Automation::RegisterCommand("open_scene", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "open_scene <path>"; return false; }
@@ -9427,6 +9496,17 @@ namespace Conqueror::Editor
             };
             const std::string& op = a[1];
             if ((op == "copy" || op == "cut") && a.size() > 2) { cb.CopyAssets({ abs(a[2]) }, op == "cut"); return true; }
+            // content rename <yol> <yeni ad (uzantısız)> | content move <yol> <klasör>: Content Browser'daki gibi (başvurular güncellenir)
+            if (op == "rename" && a.size() > 3)
+            {
+                if (!cb.RenameAsset(abs(a[2]), a[3])) { err = "rename failed"; return false; }
+                return true;
+            }
+            if (op == "move" && a.size() > 3)
+            {
+                if (!cb.MoveAsset(abs(a[2]), abs(a[3]))) { err = "move failed"; return false; }
+                return true;
+            }
             if (op == "paste" && a.size() > 2)
             {
                 if (!cb.PasteInto(abs(a[2]))) { err = "paste failed"; return false; }
@@ -11520,6 +11600,8 @@ namespace Conqueror::Editor
             return true;
         });
         Automation::RegisterCommand("save_scene", [this](const Args&, std::string&) { SaveScene(); return true; });
+        // save_project: File > Save Project (açık sahne ve .cqproj)
+        Automation::RegisterCommand("save_project", [this](const Args&, std::string&) { SaveProject(); return true; });
         // expect_unsaved <true|false>: kaydedilmemiş değişiklik algılaması (kapatma sorusu bunu kullanır)
         Automation::RegisterCommand("expect_unsaved", [this](const Args& a, std::string& err) {
             const bool want = a.size() > 1 && (a[1] == "true" || a[1] == "1");
@@ -11558,6 +11640,30 @@ namespace Conqueror::Editor
             Automation::Report(std::string("FILES ") + (same ? "same" : "differ") + " (" + std::to_string(da.size()) + " / " + std::to_string(db.size()) + " bytes)");
             const bool wantDifferent = a.size() > 3 && a[3] == "different";
             if (same == wantDifferent) { err = same ? "files are identical" : "files differ"; return false; }
+            return true;
+        });
+        // log_expect <metin> [absent]: günlük geçmişinde (Log paneli) metin geçen ileti var mı (yok mu)
+        Automation::RegisterCommand("log_expect", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "log_expect <text> [absent]"; return false; }
+            bool found = false;
+            for (const auto& m : Log::GetLogHistory())
+                if (m.Text.find(a[1]) != std::string::npos) { found = true; break; }
+            const bool wantAbsent = a.size() > 2 && a[2] == "absent";
+            if (found == wantAbsent) { err = found ? "logged: " + a[1] : "not logged: " + a[1]; return false; }
+            return true;
+        });
+        // file_expect_contains <dosya> <metin> [absent]: dosyada metin var mı (yok mu)
+        Automation::RegisterCommand("file_expect_contains", [](const Args& a, std::string& err) {
+            if (a.size() < 3) { err = "file_expect_contains <file> <text> [absent]"; return false; }
+            std::filesystem::path t(a[1]);
+            if (t.is_relative() && !Project::GetActiveProjectDirectory().empty())
+                t = Project::GetActiveProjectDirectory() / t;
+            std::ifstream f(t, std::ios::binary);
+            if (!f) { err = "cannot read " + a[1]; return false; }
+            const std::string text((std::istreambuf_iterator<char>(f)), {});
+            const bool found = text.find(a[2]) != std::string::npos;
+            const bool wantAbsent = a.size() > 3 && a[3] == "absent";
+            if (found == wantAbsent) { err = found ? "text found: " + a[2] : "text not found: " + a[2]; return false; }
             return true;
         });
         Automation::RegisterCommand("expect_entity_order", [this](const Args& a, std::string& err) {

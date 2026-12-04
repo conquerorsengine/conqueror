@@ -1396,10 +1396,12 @@ namespace Conqueror::Editor
     }
 
     // Varlık taşındı / yeniden adlandırıldı: projedeki sahne, prefab ve malzeme dosyalarında eski yolu yenisiyle değiştir
-    // (Unity bunu GUID ile yapar; bizde başvurular proje göreli yol). Açık sahnedeki nesneler de güncellenir.
+    // (Unity bunu GUID ile yapar; bizde başvurular proje göreli yol). Açık sahnedeki nesneler, yüklü dokular ve geri alma
+    // geçmişi de güncellenir (394: yoksa açık sahne eski yolu tutup kaydedince başvuruyu geri bozuyordu)
     static void FixAssetReferences(const fs::path& source, const fs::path& target)
     {
         MaterialAsset::OnFileMoved(source.string(), target.string());
+        Texture2D::OnFileMoved(source.string(), target.string());
         if (EditorState::Get().GetSelectedAsset() == source.string())
             EditorState::Get().SelectAsset(target.string());
         if (!Project::GetActive())
@@ -1427,23 +1429,9 @@ namespace Conqueror::Editor
             std::stringstream ss;
             ss << in.rdbuf();
             in.close();
-            std::string text = ss.str();
             bool changed = false;
             // "Assets/Old.cqmat" (tam yol ya da klasör öneki "Assets/Old/")
-            for (size_t pos = 0; (pos = text.find(oldRel, pos)) != std::string::npos;)
-            {
-                const size_t end = pos + oldRel.size();
-                const bool startOk = pos == 0 || text[pos - 1] == ' ' || text[pos - 1] == '"' || text[pos - 1] == '\'' || text[pos - 1] == '/' || text[pos - 1] == ':';
-                const bool endOk = end >= text.size() || text[end] == '\n' || text[end] == '\r' || text[end] == '"' || text[end] == '\'' || text[end] == '/';
-                if (startOk && endOk)
-                {
-                    text.replace(pos, oldRel.size(), newRel);
-                    pos += newRel.size();
-                    changed = true;
-                }
-                else
-                    pos = end;
-            }
+            const std::string text = SceneSerializer::ReplaceAssetPath(ss.str(), oldRel, newRel, &changed);
             if (changed)
             {
                 std::ofstream(it->path(), std::ios::binary | std::ios::trunc) << text;
@@ -1452,6 +1440,8 @@ namespace Conqueror::Editor
         }
         if (files)
             CQ_CORE_INFO("Updated references in {0} file(s): {1} -> {2}", files, oldRel, newRel);
+        if (ContentBrowserPanel::s_OnAssetMoved)
+            ContentBrowserPanel::s_OnAssetMoved(oldRel, newRel);
     }
 
     bool ContentBrowserPanel::MoveInto(const fs::path& source, const fs::path& directory)
@@ -1517,6 +1507,19 @@ namespace Conqueror::Editor
         std::error_code ec;
         std::string name = fs::is_directory(path, ec) ? path.filename().string() : path.stem().string();
         snprintf(m_RenameBuffer, sizeof(m_RenameBuffer), "%s", name.c_str());
+    }
+
+    bool ContentBrowserPanel::RenameAsset(const fs::path& path, const std::string& newName)
+    {
+        std::error_code ec;
+        if (!fs::exists(path, ec))
+            return false;
+        BeginRename(path);
+        if (m_RenamingPath.empty())
+            return false;
+        snprintf(m_RenameBuffer, sizeof(m_RenameBuffer), "%s", newName.c_str());
+        CommitRename();
+        return !fs::exists(path, ec);
     }
 
     void ContentBrowserPanel::CommitRename()

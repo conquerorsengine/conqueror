@@ -1,0 +1,44 @@
+# template: basic3d
+# 394: sahnedeki varlık başvurusu (UI Image dokusu) varlık Content Browser'da yeniden adlandırılınca / taşınınca ve editörün dışında
+# (dosya yöneticisi, git mv; .meta ile birlikte) taşınınca kırılmaz: sahne kaydedilip yeniden açıldığında görsel yerinde
+timeout 300
+wait 40
+content_drop "{dir}/assets/loc/flag_blue.png"
+wait 10
+ui create Canvas UICanvas
+ui create Image Flag 0 0
+comp set Flag RectTransformComponent SizeDelta 600 400
+comp set Flag UIImageComponent Texture Assets/flag_blue.png
+focus Game
+wait_until 20000 game_region 0.4 0.4 0.6 0.6 r mean <90
+save_scene
+wait 5
+# Content Browser'da yeniden adlandırma (açık sahne de güncellenir), kaydet, yeniden aç
+content rename Assets/flag_blue.png flag_renamed
+wait 30
+game_region 0.4 0.4 0.6 0.6 r mean <90
+save_scene
+wait 5
+open_scene Assets/Scenes/Main.cqscene
+wait 30
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean <90
+# Content Browser'da başka klasöre taşıma
+content move Assets/flag_renamed.png Assets/Materials
+wait 30
+game_region 0.4 0.4 0.6 0.6 r mean <90
+save_scene
+wait 5
+open_scene Assets/Scenes/Main.cqscene
+wait 30
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean <90
+# Editörün dışında taşıma (.meta ile birlikte), sonra sahneyi yeniden aç
+file_move Assets/Materials/flag_renamed.png Assets/Textures/flag_outside.png
+wait 60
+open_scene Assets/Scenes/Main.cqscene
+wait 30
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean <90
+save_scene
+wait 5
+open_scene Assets/Scenes/Main.cqscene
+wait 30
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean <90

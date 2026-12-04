@@ -1,3 +1,4 @@
+#include "Core/Serialization/SceneSerializer.h"
 #include "EntitySnapshotCommand.h"
 #include "Scene/Components.h"
 
@@ -26,6 +27,13 @@ namespace Conqueror::Editor
         scene->CopyEntityComponents(source, target, false);
         target.GetComponent<TagComponent>().Tag = source.GetComponent<TagComponent>().Tag;
         scene->UpdateWorldTransforms();
+    }
+
+    void EntitySnapshotCommand::OnAssetMoved(const std::string& oldRel, const std::string& newRel)
+    {
+        for (auto* snapshot : { &m_Before, &m_After })
+            if (*snapshot)
+                SceneSerializer::RewriteAssetReferences(**snapshot, oldRel, newRel);
     }
 
     void EntitySnapshotCommand::Execute()
