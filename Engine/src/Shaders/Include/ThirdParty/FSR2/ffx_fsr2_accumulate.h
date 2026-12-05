@@ -33,7 +33,7 @@
 layout (set = 1, binding = 60, std140) uniform cbCq_t
 {
     FfxInt32 iCqLightingFreeze;
-    FfxInt32 iCqPad0;
+    FfxInt32 iCqCameraMoving;   // 366: the camera moved this frame (CqSkyUpsample)
     FfxInt32 iCqPad1;
     FfxInt32 iCqPad2;
 } cbCq;
@@ -57,6 +57,41 @@ FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
 FfxBoolean CqLightingFreezeFrame()
 {
     return cbCq.iCqLightingFreeze != 0;
+}
+
+// Conqueror Engine change (366): while the camera moves, a pixel whose source footprint is all sky takes this frame's sample from a
+// wide Gaussian (sigma 0.9 output pixels) and with the same weight in every column, as TAAU does since 366. The 2-lobe Lanczos of the
+// few jittered samples that a newly uncovered pixel has, and a weight tied to how close the nearest sample falls, settled neighbouring
+// columns differently: strafing past the pyramid left a vertical comb / checker pattern in the sky it uncovered (FSR AA, and through the
+// upscale FSR AA + NIS). Clouds have no texture detail that the narrow kernel would keep; edges and geometry keep the SDK path, and a
+// still camera keeps it everywhere (the clouds' sharpness does not change when the camera stops)
+FfxBoolean CqSkyMovingPixel(const AccumulationPassCommonParams params)
+{
+    if (cbCq.iCqCameraMoving == 0)
+        return FFX_FALSE;
+    const FfxInt32x2 iSrc = FfxInt32x2(floor((FfxFloat32x2(params.iPxHrPos) + 0.5f) * DownscaleFactor()));
+    for (FfxInt32 k = 0; k < 16; ++k)
+        if (!CqIsSky(iSrc + FfxInt32x2(k % 4 - 1, k / 4 - 1)))
+            return FFX_FALSE;
+    return FFX_TRUE;
+}
+
+FfxFloat32x4 CqSkyUpsample(const AccumulationPassCommonParams params)
+{
+    const FfxFloat32x2 fSrcOutputPos = (FfxFloat32x2(params.iPxHrPos) + 0.5f) * DownscaleFactor();
+    const FfxInt32x2 iSrc = FfxInt32x2(floor(fSrcOutputPos));
+    const FfxFloat32 fSigma = 0.9f * DownscaleFactor().x;   // source pixels
+    const FfxFloat32 fInvTwoSigmaSq = 0.5f / (fSigma * fSigma);
+    FfxFloat32x4 fColorAndWeight = FfxFloat32x4(0.0f, 0.0f, 0.0f, 0.0f);
+    for (FfxInt32 k = 0; k < 16; ++k)
+    {
+        const FfxInt32x2 iPos = iSrc + FfxInt32x2(k % 4 - 1, k / 4 - 1);
+        const FfxFloat32x2 fOffset = (FfxFloat32x2(iPos) + 0.5f - Jitter()) - fSrcOutputPos;
+        const FfxFloat32 fWeight = exp(-dot(fOffset, fOffset) * fInvTwoSigmaSq);
+        const FfxInt32x2 iLoad = clamp(iPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
+        fColorAndWeight += FfxFloat32x4(LoadPreparedInputColor(iLoad) * fWeight, fWeight);
+    }
+    return FfxFloat32x4(fColorAndWeight.xyz / ffxMax(fColorAndWeight.w, FSR2_EPSILON), fAverageLanczosWeightPerFrame);
 }
 #else
 FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
@@ -388,6 +423,11 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     // Load upsampled input color
     RectificationBox clippingBox;
     FfxFloat32x4 fUpsampledColorAndWeight = ComputeUpsampledColorAndWeight(params, clippingBox, fThisFrameReactiveFactor);
+#if defined(FFX_GLSL)
+    if (CqSkyMovingPixel(params)) {
+        fUpsampledColorAndWeight = CqSkyUpsample(params);   // 366
+    }
+#endif
     
     const FfxFloat32 fLumaInstabilityFactor = ComputeLumaInstabilityFactor(params, clippingBox, fThisFrameReactiveFactor, fLuminanceDiff, bCqFreeze);
 
