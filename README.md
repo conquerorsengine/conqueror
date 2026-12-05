@@ -5,6 +5,8 @@ nine scripting languages plus visual scripting, and a Unity/Roblox-style editor.
 
 **Version:** 0.579.3
 
+**Developed & maintained by [TurcoLabs](https://github.com/TurcoLabs).**
+
 ## Documentation
 
 Guides and generated reference pages are in [Docs/](Docs/README.md): [getting started](Docs/GettingStarted.md),
@@ -461,7 +463,7 @@ More in [Scripting](Docs/Scripting.md) and [Native scripting](Docs/NativeScripti
 
 ## License
 
-Conqueror's Engine (Libre Engine) is developed by **TurcoLabs** and licensed under the [Mozilla Public License 2.0](LICENSE).
+Conqueror's Engine (Libre Engine) is developed and maintained by [**TurcoLabs**](https://github.com/TurcoLabs) and licensed under the [Mozilla Public License 2.0](LICENSE).
 MPL-2.0 is file-level copyleft: if you distribute a modified version of the engine, the engine source files you changed
 must stay under MPL-2.0 and their source must be made available. Your own game code, scripts and assets are yours and can
 use any license, including closed source.
