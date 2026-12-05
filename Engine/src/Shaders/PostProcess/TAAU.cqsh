@@ -112,6 +112,53 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, vec2 inSize, out float occW
 vec3 RGBToYCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 YCoCgToRGB(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 
+// 379: Lanczos-3 geçmiş örneklemesi (6x6 dokunuş, yerel TAA'daki gibi): hareket eden nesnenin geçmişi her karede piksel altı kaymayla yeniden
+// örneklenir; Catmull-Rom ince çizgiyi (hedef tahtasının direği) karede ~%12 zayıflatıyor, birikince direk SSAA'dan soluk kalıyordu.
+// Halka önleme: sonuç 4x4 iç ayak izinin aralığına sınırlı. Yalnız gerçekten kayan nesnede (objectNear): durgun fizik küpleri de sıfıra
+// yakın hız yazar, onlarda Lanczos kamera dururken küplerin titremesini artırıyordu
+float Lanczos3(float x)
+{
+    x = abs(x);
+    if (x < 1e-4)
+        return 1.0;
+    if (x >= 3.0)
+        return 0.0;
+    float px = 3.14159265 * x;
+    return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
+}
+
+vec3 SampleHistoryLanczos(vec2 uv)
+{
+    ivec2 hsz = textureSize(u_History, 0);
+    vec2 pos = uv * vec2(hsz) - 0.5;
+    vec2 base = floor(pos);
+    vec2 f = pos - base;
+    float wx[6], wy[6];
+    for (int i = 0; i < 6; ++i)
+    {
+        wx[i] = Lanczos3(float(i - 2) - f.x);
+        wy[i] = Lanczos3(float(i - 2) - f.y);
+    }
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    vec3 lo = vec3(1e9), hi = vec3(-1e9);
+    ivec2 b = ivec2(base);
+    for (int j = 0; j < 6; ++j)
+    for (int i = 0; i < 6; ++i)
+    {
+        vec3 t = max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
+        float w = wx[i] * wy[j];
+        sum += t * w;
+        wsum += w;
+        if (i >= 1 && i <= 4 && j >= 1 && j <= 4)
+        {
+            lo = min(lo, t);
+            hi = max(hi, t);
+        }
+    }
+    return clamp(max(sum / max(wsum, 1e-4), vec3(0.0)), lo, hi);
+}
+
 // Catmull-Rom (9 çift doğrusal dokunuşla 16 texel), halka önleme için sonuç 2x2 texel aralığına sınırlı
 // Catmull-Rom (5 bilineer okuma) geçmiş örneklemesi. 352: hareket ederken çoğu pikselin geçmişi ExactFill'de Lanczos-3 ile örneklenir
 // (u_ExactHist); bu yalnız onun kapsamadığı pikseller için (nesne hızı, kendi hareketiyle alınan geçmiş)
@@ -722,7 +769,7 @@ void main()
     // hareketi); yoksa Catmull-Rom
     vec4 exHist = u_HasExactHist == 1 ? texelFetch(u_ExactHist, outPix, 0) : vec4(0.0);
     bool useExHist = exactTrack ? (exHist.a > 0.5 && exHist.a < 1.5) : (exHist.a > 1.5 && !objectVelocity && !closestMoved && !ownMoved);
-    vec3 history = useExHist ? max(exHist.rgb, vec3(0.0)) : SampleHistory(prevUV);
+    vec3 history = useExHist ? max(exHist.rgb, vec3(0.0)) : (objectNear ? SampleHistoryLanczos(prevUV) : SampleHistory(prevUV));
     // Geçmişin alfası durum: 64 x (2 x biriken örnek ağırlığı, 0..31) + 2 x titreme puanı (0..16) + geçmiş geçen karede kutunun dışındaydı
     vec2 outSize = 1.0 / u_OutTexel;
     float stateRaw = max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0);
