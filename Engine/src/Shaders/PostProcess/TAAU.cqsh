@@ -876,6 +876,12 @@ void main()
     // arka plana bakan kenarda Lanczos geçmişi öbür yüzeyi taşıyıp duvar üstünü kaydırıyordu), büyütmüyorken (ileri giderken geçmiş bu
     // kareden düşük çözünürlüklü) ve ekranda yavaş (2 iç pikselden az: hızla kayan yakın zeminde hata artıyordu)
     bool verifiedHistory = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && !objectVelocity && !reactive && speedPx < 2.0;
+    // 352 (üçüncü adım): ileri giderken uzaktaki piramidin aralıkları kamera kalkar kalkmaz yarı yarıya soluyordu (aralığın koyuluğu SSAA'nın
+    // 0.93'ünden 0.43-0.56'sına, durunca geri geliyordu): uzakta büyütme karede yalnız ~%1.5, ama %0.2 eşiği kırpmayı açıyordu. Az büyüten
+    // (< %2) doğrulanmış geçmişte, ayak izinde ikinci bir yakın yüzey (küplerin arası: derinlik farkı %0.5-5) varsa yalnız koyu yön
+    // kırpılmaz (parlaklığın alt sınırı geçmişe açılır): açık yön ve renk tonu kırpılır, büyütülen geçmişin bulanıklığı yüzeylerde kalmaz.
+    // Tümüyle kırpmasız denendi: aralıklar daha az iyileşti, küp yüzlerinin hatası arttı (1.03 -> 1.05)
+    bool verifiedDark = false;
     if (verifiedHistory)
     {
         ivec2 psz = textureSize(u_ExactPrevRange, 0);
@@ -890,11 +896,15 @@ void main()
         }
         float magnifyNow = (closest < 1.0 && prevClip.w > 0.0) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
         verifiedHistory = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.002;
+        verifiedDark = !verifiedHistory && farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
     }
     if (!hold && !verifiedHistory)
     {
         vec3 pad = settle ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
-        history = YCoCgToRGB(clamp(historyY, mix(lo - pad, mean - 2.5 * sigma, slowTrust), mix(hi + pad, mean + 2.5 * sigma, slowTrust)));
+        vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
+        if (verifiedDark)
+            clo.x = min(clo.x, historyY.x);
+        history = YCoCgToRGB(clamp(historyY, clo, mix(hi + pad, mean + 2.5 * sigma, slowTrust)));
     }
     // Hızlı harekette ve hareket eden nesnede geçmişe daha az güven; çıktı pikselinin yakınında örnek yoksa az güncelleme
     float speed = length(velocity * inSize);

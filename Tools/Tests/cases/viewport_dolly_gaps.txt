@@ -6,6 +6,8 @@
 # titreşimin bazı karelerinde hiç örneklenmiyordu (uzak yüzey renk geçmişi); (4) TAAU'nun Catmull-Rom geçmiş örneklemesi ince çizgiyi
 # karede ~%12 zayıflatıyordu (Lanczos-3, yerel TAA gibi). Ölçü: SSAA'da aralık olan piksellerde koyuluğun SSAA'ya oranı, ileri geri
 # hareket boyunca (önceki yapı 0.587, ilk adım 0.742; ikinci adımda geri giderken doğrulanan geçmiş kırpılmıyor: 0.772)
+# 352 (3. adım): ileri giderken uzakta büyütme karede ~%1.5 olduğu için doğrulanmış geçmiş yine kırpılıyor, aralıklar kalkışta yarıya
+# iniyordu; az büyüten iki yüzeyli ayak izinde koyu yön kırpılmaz. Tümü 0.779 -> 0.813, yalnız ileri uçuş (2-44) 0.750 -> 0.849
 timeout 600
 wait_until 3000 layout_settled
 wait 10
@@ -29,5 +31,6 @@ camera_fly 0 0 25 45
 wait 55
 camera_fly 0 0 -25 45
 wait 60
-image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis 2 99 780 340 990 725 blue min 0.755
+image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis 2 99 780 340 990 725 blue min 0.79
+image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis 2 44 780 340 990 725 blue min 0.82
 quit
