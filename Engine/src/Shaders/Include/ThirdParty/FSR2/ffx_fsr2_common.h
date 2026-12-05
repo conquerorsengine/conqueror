@@ -55,6 +55,17 @@ FFX_STATIC const FfxFloat32 fAccumulationMaxOnMotion = 3.0f * fUpsampleLanczosWe
 // Auto exposure
 FFX_STATIC const FfxFloat32 resetAutoExposureAverageSmoothing = 1e8f;
 
+#if defined(FFX_GLSL)
+// Conqueror Engine change (366): the engine's scene depth at render resolution (sky = 1.0), bound by the GL backend to the passes that
+// use it (RCAS, accumulate). Unbound it reads 0: no pixel counts as sky and FSR 2 behaves as shipped
+layout (set = 1, binding = 62) uniform texture2D r_cq_sky_depth;
+
+FfxBoolean CqIsSky(FfxInt32x2 iRenderPos)
+{
+    return texelFetch(r_cq_sky_depth, clamp(iRenderPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r >= 1.0f;
+}
+#endif
+
 struct AccumulationPassCommonParams
 {
     FfxInt32x2 iPxHrPos;

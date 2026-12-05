@@ -43,8 +43,34 @@ void FsrRcasInputF(inout FfxFloat32 r, inout FfxFloat32 g, inout FfxFloat32 b) {
 #include "ffx_fsr1.h"
 
 
+#if defined(FFX_GLSL)
+// Conqueror Engine change (366): a pixel whose 3x3 output neighbourhood is all sky is not sharpened, as the engine already does after
+// TAA, TAAU and native FSR AA (Sharpen.cqsh). The clouds have no texture detail to recover, and RCAS amplified FSR 2's slight
+// column-to-column ripple when upscaling, so strafing past the pyramid left a vertical comb / checker pattern in the sky it uncovered
+// (FSR AA + NIS). Sky is told by the engine's scene depth (r_cq_sky_depth, ffx_fsr2_common.h); unbound, every pixel is sharpened
+
+FfxBoolean CqSkyOnly(FfxInt32x2 iPxPos)
+{
+    const FfxFloat32x2 fScale = FfxFloat32x2(RenderSize()) / FfxFloat32x2(DisplaySize());
+    for (FfxInt32 k = 0; k < 9; ++k)
+    {
+        const FfxInt32x2 iOut = iPxPos + FfxInt32x2(k % 3 - 1, k / 3 - 1);
+        if (!CqIsSky(FfxInt32x2((FfxFloat32x2(iOut) + 0.5f) * fScale)))
+            return false;
+    }
+    return true;
+}
+#endif
+
 void CurrFilter(FFX_MIN16_U2 pos)
 {
+#if defined(FFX_GLSL)
+    if (CqSkyOnly(FfxInt32x2(pos)))
+    {
+        WriteUpscaledOutput(pos, UnprepareRgb(PrepareRgb(LoadRCAS_Input(FfxInt32x2(pos)).rgb, Exposure(), PreExposure()), Exposure()));
+        return;
+    }
+#endif
     FfxFloat32x3 c;
     FsrRcasF(c.r, c.g, c.b, pos, RCASConfig());
 

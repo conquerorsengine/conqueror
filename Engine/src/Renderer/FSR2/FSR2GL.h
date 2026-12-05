@@ -23,4 +23,9 @@ namespace Conqueror::FSR2GL
     // 354: sonraki dispatch'lerde birikim geçişi kısa ışık değişimi için geçmişi dondurur (freeze); mask: iç çözünürlükte R8 doku,
     // > 0.5 olan piksel (kendi hızıyla hareket eden nesne) donmaz. Dispatch'ten sonra false ile kapatılır
     void SetLightingFreeze(bool freeze, uint32_t mask);
+
+    // 366: sahne derinliği (iç çözünürlük, gökyüzü 1.0). RCAS çıktının 3x3 komşuluğu tümüyle gökyüzü olan pikseli keskinleştirmez;
+    // kamera hareket ederken (cameraMoving) birikim geçişi kaynak ayak izi tümüyle gökyüzü olan pikselin bu kare örneğini geniş
+    // Gauss süzgeciyle ve her sütunda aynı ağırlıkla alır. Dispatch'ten sonra (0, false) ile kapatılır
+    void SetSkyDepth(uint32_t depth, bool cameraMoving);
 }

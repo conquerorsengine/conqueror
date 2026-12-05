@@ -1,0 +1,122 @@
+# template: fps
+# 366 (FSR AA ve FSR AA + NIS kalıntısı): hızlı yana yürürken piramidin açtığı gökyüzünde dikey tarak / dama deseni kalıyordu. FSR 2 yeni
+# açılan pikselin az sayıdaki titreşimli örneğinden dar Lanczos ile ve en yakın örneğin uzaklığına bağlı ağırlıkla biriktirdiği için komşu
+# sütunlar farklı oturuyordu; FSR AA + NIS'te FSR 2'nin RCAS'ı, FSR AA'da hareket keskinleştirmesi bunu büyütüyordu. Artık yalnız gökyüzü
+# olan piksel keskinleştirilmez (RCAS ve hareket keskinleştirmesi) ve kamera hareket ederken kaynak ayak izi tümüyle gökyüzü olan piksel
+# bu karenin örneğini geniş Gauss süzgeçle, her sütunda aynı ağırlıkla alır (TAAU'daki 366 düzeltmesi gibi). Bölgedeki yatay ikinci
+# türevin SSAA'ya göre fazlası: FSR AA + NIS 0.965 -> -0.016, FSR AA 0.399 -> 0.011; uzak bulutların ayrıntısı SSAA'ya göre hareket
+# ederken FSR AA 1.13 -> 0.99, FSR AA + NIS 1.12 -> 0.96 (TAA + NIS 0.96)
+timeout 900
+wait 40
+entity delete "Moving Target 0"
+entity delete "Moving Target 1"
+entity delete "Moving Target 2"
+wait 5
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatchfsr_ssaa
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 26
+cvar r.Upscaler 3
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatchfsr_fsrnis
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+wait 90
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 60
+record_start png fixed fps=60 out={work}/hatchfsr_fsr
+wait 4
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down D
+wait 22
+key_up D
+key_down A
+wait 22
+key_up A
+key_down LeftShift
+key_down D
+wait 26
+key_up D
+key_down A
+wait 26
+key_up A
+key_up LeftShift
+wait 12
+record_stop
+image_seq_hatch {work}/hatchfsr_ssaa {work}/hatchfsr_fsrnis 20 170 440 195 640 250 max 0.15
+image_seq_hatch {work}/hatchfsr_ssaa {work}/hatchfsr_fsr 20 170 440 195 640 250 max 0.15
+stop
+wait 5
+quit

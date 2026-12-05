@@ -29,6 +29,8 @@ namespace Conqueror::FSR2GL
         constexpr GLuint kCqUniformBinding = kUniformBufferBase + 6;   // 354: motorun birikim geçişine bayrağı (cbCq)
         bool s_CqFreeze = false;
         GLuint s_CqFreezeMask = 0;   // motorun UBO bağlamalarıyla (0 kare, 1 ışık, 7 son geçiş) çakışmaz
+        GLuint s_CqSkyDepth = 0;     // 366: sahne derinliği (iç çözünürlük, gökyüzü 1.0); 0: gökyüzü yok sayılır
+        bool s_CqCameraMoving = false;   // 366: kamera bu karede hareket etti (birikim geçişinin gökyüzü yolu)
 
         struct FormatInfo
         {
@@ -113,6 +115,7 @@ namespace Conqueror::FSR2GL
             GLint MaxTextureUnit = -1;
             GLint MaxImageUnit = -1;
             GLint CqMaskUnit = -1;   // 354: r_cq_freeze_mask (yalnız birikim geçişi)
+            GLint CqSkyUnit = -1;    // 366: r_cq_sky_depth (yalnız RCAS: gökyüzü pikseli keskinleştirilmez)
             bool HasCq = false;      // 354: cbCq bloğu
         };
 
@@ -633,6 +636,15 @@ namespace Conqueror::FSR2GL
                 {
                     const char kind = uname.back();
                     const std::string image = uname.substr(7, uname.size() - 7 - 3);
+                    if (image == "r_cq_sky_depth")
+                    {
+                        // 366: motorun sahne derinliği (RCAS gökyüzünü keskinleştirmez)
+                        const GLint unit = nextTexture++;
+                        glProgramUniform1i(program, values[1], unit);
+                        p->CqSkyUnit = unit;
+                        p->MaxTextureUnit = std::max(p->MaxTextureUnit, unit);
+                        continue;
+                    }
                     if (image == "r_cq_freeze_mask")
                     {
                         // 354: motorun maskesi, SDK'nın kaynak tablosunda yok
@@ -810,6 +822,11 @@ namespace Conqueror::FSR2GL
                 glBindTextureUnit((GLuint)p->CqMaskUnit, s_CqFreeze ? s_CqFreezeMask : 0);
                 glBindSampler((GLuint)p->CqMaskUnit, c->SamplerPoint);
             }
+            if (p->CqSkyUnit >= 0)
+            {
+                glBindTextureUnit((GLuint)p->CqSkyUnit, s_CqSkyDepth);
+                glBindSampler((GLuint)p->CqSkyUnit, c->SamplerPoint);
+            }
             if (p->HasCq)
             {
                 if (!c->CqUbo)
@@ -817,7 +834,7 @@ namespace Conqueror::FSR2GL
                     glCreateBuffers(1, &c->CqUbo);
                     glNamedBufferData(c->CqUbo, 16, nullptr, GL_DYNAMIC_DRAW);
                 }
-                const int32_t data[4] = { s_CqFreeze ? 1 : 0, 0, 0, 0 };
+                const int32_t data[4] = { s_CqFreeze ? 1 : 0, (s_CqCameraMoving && s_CqSkyDepth) ? 1 : 0, 0, 0 };
                 glNamedBufferSubData(c->CqUbo, 0, sizeof(data), data);
                 glBindBufferBase(GL_UNIFORM_BUFFER, kCqUniformBinding, c->CqUbo);
             }
@@ -920,5 +937,11 @@ namespace Conqueror::FSR2GL
     {
         s_CqFreeze = freeze;
         s_CqFreezeMask = freeze ? (GLuint)mask : 0;
+    }
+
+    void SetSkyDepth(uint32_t depth, bool cameraMoving)
+    {
+        s_CqSkyDepth = (GLuint)depth;
+        s_CqCameraMoving = cameraMoving;
     }
 }

@@ -2777,7 +2777,10 @@ namespace Conqueror
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
             prm.Sharpness = upSharp;
             FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture);
+            // 366: gökyüzü RCAS'ta keskinleştirilmez, kamera hareket ederken geniş süzgeçle ve sütundan bağımsız ağırlıkla birikir
+            FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);
             const bool fsrDispatched = m_FSR2->Dispatch(prm);
+            FSR2GL::SetSkyDepth(0, false);
             FSR2GL::SetLightingFreeze(false, 0);
             if (fsrDispatched)
             {
@@ -2839,8 +2842,17 @@ namespace Conqueror
                 sharpen->SetFloat("u_Amount", std::min((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f, 1.0f));
                 sharpen->SetInt("u_HasMotionState", (nativeFSR && !m_CameraStill) ? 2 : 0);
                 sharpen->SetFloat("u_MotionAmount", kTAAMotionSharpen);
+                // 366: yerel TAA'daki gibi yalnız gökyüzü olan piksel keskinleştirilmez (FSR 2 yerel çözünürlükte: sahne derinliği çıktıyla
+                // aynı boyutta). Hareket keskinleştirmesi FSR 2'nin sütun sütun hafif dalgalanmasını büyütüp yana koşarken piramidin açtığı
+                // gökyüzünde dikey tarak deseni bırakıyordu
+                const uint32_t fsrSkyDepth = nativeFSR ? GetSceneDepthTexture() : 0;
+                sharpen->SetInt("u_SkyMode", fsrSkyDepth ? 2 : 0);
+                sharpen->SetInt("u_SkyRange", 4);
+                BindTexture(4, fsrSkyDepth);
                 BindTexture(0, fsrResult);
                 PostProcess::DrawFullscreenQuad();
+                BindTexture(4, 0);
+                sharpen->SetInt("u_SkyMode", 0);
                 sharpen->SetInt("u_HasMotionState", 0);
                 Renderer::GetStats().PostProcessPasses += 2;
                 return;
