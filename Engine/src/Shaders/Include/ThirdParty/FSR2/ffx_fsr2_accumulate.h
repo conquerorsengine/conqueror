@@ -35,7 +35,10 @@ layout (set = 1, binding = 60, std140) uniform cbCq_t
     FfxInt32 iCqLightingFreeze;
     FfxInt32 iCqCameraMoving;   // 366: the camera moved this frame (CqSkyUpsample)
     FfxInt32 iCqFogDelta;       // 367: r_cq_fog_delta is bound (the camera moved and the scene has distance fog)
-    FfxInt32 iCqPad2;
+    FfxInt32 iCqMagnify;        // 369: the camera moved; mCqInvViewProj / mCqPrevViewProj / fCqProjScale are set
+    mat4 mCqInvViewProj;        // 369: this frame's (jittered) inverse view-projection
+    mat4 mCqPrevViewProj;       // 369: the previous frame's view-projection
+    FfxFloat32x4 fCqProjScale;  // 369: x = this frame's focal length / the previous frame's (zoom by field of view)
 } cbCq;
 // Conqueror Engine change (367): distance fog grows with the camera's distance and the history carries the previous camera's fog
 // amount; flying back, the pyramid's faces lagged ~2 levels darker and brightened after stopping. The engine's composite writes the
@@ -48,6 +51,31 @@ FfxFloat32x3 CqFogDelta(FfxInt32x2 iPxHrPos)
     const FfxInt32x2 iSrc = FfxInt32x2(floor((FfxFloat32x2(iPxHrPos) + 0.5f) * DownscaleFactor()));
     return texelFetch(r_cq_fog_delta, clamp(iSrc, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).rgb;
 }
+// Conqueror Engine change (369): how much the image grew at this pixel in this frame (the surface point's previous view distance over its
+// current one, times the focal length ratio; 0 when it shrank, on the sky and with a still camera), as native TAA and TAAU compute it
+#ifndef CQ_MAGNIFY_K
+#define CQ_MAGNIFY_K 0.05f
+#endif
+FfxFloat32 CqMagnify(FfxInt32x2 iPxHrPos)
+{
+    if (cbCq.iCqMagnify == 0)
+        return 0.0f;
+    const FfxInt32x2 iSrc = clamp(FfxInt32x2(floor((FfxFloat32x2(iPxHrPos) + 0.5f) * DownscaleFactor())), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
+    const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iSrc, 0).r;
+    if (fDepth >= 1.0f)
+        return 0.0f;
+    const FfxFloat32x2 fNdc = (FfxFloat32x2(iSrc) + 0.5f) / FfxFloat32x2(RenderSize()) * 2.0f - 1.0f;
+    FfxFloat32x4 fWorld = cbCq.mCqInvViewProj * FfxFloat32x4(fNdc, fDepth * 2.0f - 1.0f, 1.0f);
+    if (abs(fWorld.w) < 1e-8f)
+        return 0.0f;
+    const FfxFloat32 fNowW = 1.0f / abs(fWorld.w);
+    fWorld /= fWorld.w;
+    const FfxFloat32 fPrevW = (cbCq.mCqPrevViewProj * fWorld).w;
+    if (fPrevW <= 0.0f)
+        return 0.0f;
+    return ffxMax(fPrevW / ffxMax(fNowW, 1e-4f) * cbCq.fCqProjScale.x - 1.0f, 0.0f);
+}
+
 layout (set = 1, binding = 61) uniform texture2D r_cq_freeze_mask;
 
 // How much of the pixel is frozen (0..1), smooth in the reactive and depth clip factors and in the motion. A sprite of this frame
@@ -235,7 +263,7 @@ void FinalizeLockStatus(const AccumulationPassCommonParams params, FfxFloat32x2 
 }
 
 
-FfxFloat32x3 ComputeBaseAccumulationWeight(const AccumulationPassCommonParams params, FfxFloat32 fThisFrameReactiveFactor, FfxBoolean bInMotionLastFrame, FfxFloat32 fUpsampledWeight, LockState lockState, FfxFloat32 fLumaInstabilityFactor, FfxFloat32 fStillFrames)
+FfxFloat32x3 ComputeBaseAccumulationWeight(const AccumulationPassCommonParams params, FfxFloat32 fThisFrameReactiveFactor, FfxBoolean bInMotionLastFrame, FfxFloat32 fUpsampledWeight, LockState lockState, FfxFloat32 fLumaInstabilityFactor, FfxFloat32 fStillFrames, FfxFloat32 fStillFloor)
 {
     // Always assume max accumulation was reached
     // Conqueror Engine change (native AA): at a 1:1 render/display ratio every output pixel gets a current-frame sample within
@@ -249,7 +277,7 @@ FfxFloat32x3 ComputeBaseAccumulationWeight(const AccumulationPassCommonParams pa
     // Conqueror Engine change (native AA, still camera): a sample weighs about 0.06 here, so a fixed history weight of 24 blends 0.25% of
     // each frame and the image took 10 seconds to settle after moving (the gaps between the cubes slowly grew darker). The history weight
     // now follows the samples gathered since the pixel stopped: an average of those frames, 15% of the new frame at most
-    const FfxFloat32 fStillBase = ffxMin(24.0f, fUpsampledWeight * ffxMax(fStillFrames, 5.67f));
+    const FfxFloat32 fStillBase = ffxMin(24.0f, fUpsampledWeight * ffxMax(fStillFrames, fStillFloor));
     FfxFloat32 fBaseAccumulation = ffxLerp(ffxLerp(fMaxAccumulationLanczosWeight, 8.0f, fNativeT), fStillBase, fStillT) * FfxFloat32(params.bIsExistingSample) * (1.0f - fThisFrameReactiveFactor) * (1.0f - params.fDepthClipFactor);
 
     fBaseAccumulation = ffxMin(fBaseAccumulation, ffxLerp(fBaseAccumulation, fUpsampledWeight * 10.0f, ffxMax(FfxFloat32(bInMotionLastFrame), ffxSaturate(params.fHrVelocity * FfxFloat32(10)))));
@@ -396,9 +424,19 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     FfxFloat32 fTemporalReactiveFactor = 0.0f;
     FfxBoolean bInMotionLastFrame = FFX_FALSE;
     FfxFloat32 fStillFrames = 0.0f;
+    FfxFloat32 fCqZoomAge = -1.0f;   // 369: still frames since a zoom ended at this pixel (0: the last frame was magnified); -1: none
     LockState lockState = { FFX_FALSE , FFX_FALSE };
     if (params.bIsExistingSample && !params.bIsResetFrame) {
         ReprojectHistoryColor(params, fHistoryColor, fTemporalReactiveFactor, bInMotionLastFrame, fStillFrames);
+#if defined(FFX_GLSL)
+        // Conqueror Engine change (369): a zoom leaves its state in the history alpha, negative (in motion) with an integer part k >= 1
+        // (moving frames have 0): k = 1 after a magnified frame, k = n + 1 in the n-th still frame after it (see the end of this pass)
+        if (bInMotionLastFrame && fStillFrames >= 1.0f) {
+            fCqZoomAge = fStillFrames - 1.0f;
+            fStillFrames = fCqZoomAge;
+            bInMotionLastFrame = (fCqZoomAge < 0.5f);
+        }
+#endif
         lockState = ReprojectHistoryLockStatus(params, fLockStatus);
 #if defined(FFX_GLSL)
         fHistoryColor = RGBToYCoCg(ffxMax(YCoCgToRGB(fHistoryColor) + CqFogDelta(iPxHrPos), FfxFloat32x3(0.0f, 0.0f, 0.0f)));   // 367
@@ -446,7 +484,35 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     const FfxFloat32 fLumaInstabilityFactor = ComputeLumaInstabilityFactor(params, clippingBox, fThisFrameReactiveFactor, fLuminanceDiff, bCqFreeze);
 
 
-    FfxFloat32x3 fAccumulation = ComputeBaseAccumulationWeight(params, fThisFrameReactiveFactor, bInMotionLastFrame, fUpsampledColorAndWeight.w, lockState, fLumaInstabilityFactor, fStillFrames);
+    FfxFloat32 fCqMagnify = 0.0f;
+    FfxFloat32 fCqStillFrames = fStillFrames, fCqStillFloor = 5.67f;
+#if defined(FFX_GLSL)
+    fCqMagnify = CqMagnify(params.iPxHrPos);
+    // 369: the still frames after a zoom: the history is the zoom's magnified (soft) image, and the still path gave it 85 % from the
+    // first still frame (the cubes stayed soft for 10-15 frames). Here the new frames weigh 1/3, 1/4 ... as in native TAA after a camera
+    // motion, until the usual still weight is reached (starting at 1/2 was sharper still but the first still frame's single jittered
+    // sample left more pixels off the settled image than before)
+    if (fCqZoomAge >= 0.0f && params.fHrVelocity < 0.001f) {
+        fCqStillFrames = fStillFrames + 2.0f;
+        fCqStillFloor = 1.0f;
+    }
+#endif
+    FfxFloat32x3 fAccumulation = ComputeBaseAccumulationWeight(params, fThisFrameReactiveFactor, bInMotionLastFrame, fUpsampledColorAndWeight.w, lockState, fLumaInstabilityFactor, fCqStillFrames, fCqStillFloor);
+#if defined(FFX_GLSL)
+    // Conqueror Engine change (369): zooming in (mouse wheel, walking toward the pyramid, aiming) the history saw the surface smaller
+    // than this frame: resampled to the larger image it lacks the detail and blurs. FSR AA kept it at 85-96 % and the cubes stayed
+    // soft for 10-15 frames after the zoom stopped (sharpness 92 % of the settled image). As in native TAA and TAAU, the history's share
+    // falls with the magnification: blended history is at most ~12 % magnified on average. Slow approach (< 1 % a frame) barely changes
+    {
+        const FfxFloat32 fCqNativeT = ffxSaturate((DownscaleFactor().x - 0.7f) / 0.3f);
+        if (fCqMagnify > 0.0f && fCqNativeT > 0.0f) {
+            // only a zoom (mouse wheel, aiming: more than 3-6 % a frame); walking toward a surface (1-3 % a frame) keeps the history as
+            // before (a lower share there made the walk 3.5 % less steady against SSAA)
+            const FfxFloat32 fCqShare = ffxLerp(1.0f, CQ_MAGNIFY_K / (CQ_MAGNIFY_K + fCqMagnify), fCqNativeT * smoothstep(0.03f, 0.06f, fCqMagnify));
+            fAccumulation = ffxMin(fAccumulation, FFX_BROADCAST_FLOAT32X3(fUpsampledColorAndWeight.w * fCqShare / ffxMax(1.0f - fCqShare, 1e-3f)));
+        }
+    }
+#endif
 
     if (params.bIsNewSample) {
         fHistoryColor = YCoCgToRGB(fUpsampledColorAndWeight.xyz);
@@ -474,6 +540,18 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     // Conqueror Engine change: alpha = sign (in motion) x (still frames + reactive factor), see ReprojectHistoryColor
     const FfxFloat32 fStillNow = FfxFloat32(params.fHrVelocity < 0.001f && DownscaleFactor().x > 0.7f) * ffxMin(fStillFrames + 1.0f, 400.0f);
     FfxFloat32 fStoredAlpha = (fTemporalReactiveFactor < 0.0f ? -1.0f : 1.0f) * (ffxMin(abs(fTemporalReactiveFactor), 0.99f) + fStillNow);
+#if defined(FFX_GLSL)
+    // 369: zoom state (see the decoding after ReprojectHistoryColor): a magnified moving frame stores k = 1, the restart frames after
+    // it k = n + 1 until the restart weight reaches the usual still floor (5.67 frames), then the plain still count
+    if (DownscaleFactor().x > 0.7f && !params.bIsNewSample) {
+        const FfxFloat32 fCqFraction = ffxMin(abs(fTemporalReactiveFactor), 0.99f);
+        if (params.fHrVelocity >= 0.001f && fCqMagnify > 0.03f) {
+            fStoredAlpha = -(fCqFraction + 1.0f);
+        } else if (params.fHrVelocity < 0.001f && fCqZoomAge >= 0.0f && fCqZoomAge + 3.0f < 5.67f) {
+            fStoredAlpha = -(fCqFraction + fCqZoomAge + 2.0f);
+        }
+    }
+#endif
     if (bCqFreeze) {
         fStoredAlpha = fCqReprojectedAlpha;   // frozen: the history's alpha unchanged
     }

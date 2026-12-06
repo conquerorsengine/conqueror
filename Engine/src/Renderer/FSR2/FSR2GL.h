@@ -32,4 +32,8 @@ namespace Conqueror::FSR2GL
     // 367: display-space change of this frame's input from the previous camera's distance fog (iç çözünürlük, RGBA16F; Composite.cqsh).
     // The accumulate pass adds it to the reprojected history; 0 = none. Dispatch'ten sonra 0 ile kapatılır
     void SetFogDelta(uint32_t texture);
+    // 369: the camera moved this frame: this frame's jittered inverse view-projection, the previous frame's view-projection (column
+    // major, 16 floats each) and this frame's focal length over the previous one; the accumulation pass lowers the history's share
+    // where the image is magnified. nullptr: off
+    void SetMagnify(const float* invViewProj, const float* prevViewProj, float projScale);
 }

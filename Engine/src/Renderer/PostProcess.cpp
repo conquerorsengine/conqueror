@@ -25,6 +25,7 @@
 
 #include <glad/glad.h>
 #include <glm/gtc/packing.hpp>
+#include <glm/gtc/type_ptr.hpp>
 // SMAA alan / arama dokuları (Jimenez ve ark., MIT): iryoku/smaa Textures/*.h
 #include "../../../External/smaa/Textures/AreaTex.h"
 #include "../../../External/smaa/Textures/SearchTex.h"
@@ -2861,7 +2862,22 @@ namespace Conqueror
             FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);
             // 367: the history gets this frame's change from the previous camera's distance fog (RunComposite)
             FSR2GL::SetFogDelta((m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height) ? m_FogDelta.Texture : 0);
+            // 369: the history's share falls where the image is magnified (zoom); camera matrices for the accumulation pass
+            const bool fsrMagnify = !m_CameraStill && m_HasPrevViewProj;
+            float fsrProjScale = 1.0f;
+            if (fsrMagnify)
+            {
+                const auto focalOf = [](const glm::mat4& m)
+                {
+                    const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
+                    return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
+                };
+                const float focalPrev = focalOf(m_PrevViewProj), focalNow = focalOf(m_FinalViewProj);
+                fsrProjScale = (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f;
+            }
+            FSR2GL::SetMagnify(fsrMagnify ? glm::value_ptr(m_FinalInvViewProj) : nullptr, fsrMagnify ? glm::value_ptr(m_PrevViewProj) : nullptr, fsrProjScale);
             const bool fsrDispatched = m_FSR2->Dispatch(prm);
+            FSR2GL::SetMagnify(nullptr, nullptr, 1.0f);
             FSR2GL::SetFogDelta(0);
             FSR2GL::SetSkyDepth(0, false);
             FSR2GL::SetLightingFreeze(false, 0);
