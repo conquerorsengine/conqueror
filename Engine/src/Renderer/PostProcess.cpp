@@ -1090,6 +1090,9 @@ namespace Conqueror
             hold->SetMat4("u_InvViewProj", m_FinalInvViewProj);
         }
         hold->SetInt("u_Hold", (still && m_FSR2HoldStillFrames > 20 && m_FSR2HoldValid && !reset && !lightingChanged) ? 1 : 0);
+        // 358: after a light change TAAU's own output is clean (it kept its history during the flash): the hold waits briefly and restarts
+        // from it (FSR2Hold.cqsh). FSR 2's output after the flash still moves, the hold keeps averaging it there (the wait made it rougher)
+        hold->SetInt("u_LightWait", (lightingChanged && owner == 4) ? 1 : 0);
         hold->SetFloat2("u_Texel", glm::vec2(1.0f / (float)w, 1.0f / (float)h));
         hold->SetFloat("u_Near", m_FinalNear);
         hold->SetFloat("u_Far", m_FinalFar);
