@@ -848,6 +848,21 @@ namespace Conqueror
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         m_CameraStill = cameraStill;
         shader->SetInt("u_CameraStill", cameraStill ? 1 : 0);
+        // 368: after an edit (deleted / restored object) the view is redrawn once per jitter phase before it is shown (warm-up). Pixels
+        // whose neighbourhood changed in that edit restart an equal-weight average over these draws and the next shown frame, so the
+        // first shown frame is the full jitter cycle's mean of the new scene (k = 1 .. phases + 1; 0 = normal accumulation)
+        int editRestart = 0;
+        if (m_EditRestartLeft > 0)
+        {
+            if (cameraStill && m_HistoryValid && m_HasPrevViewProj)
+            {
+                editRestart = (int)++m_EditRestartIndex;
+                --m_EditRestartLeft;
+            }
+            else
+                m_EditRestartLeft = 0;
+        }
+        shader->SetInt("u_EditRestart", editRestart);
         // Kameranın bu ve önceki karedeki konumu: TAA yüzey noktasının bakış yönünün karede ne kadar döndüğüne bakar (kamera bir
         // nesnenin etrafında dönerken geçmişe güvenen yollar kapanır). Perspektif izdüşümde göz noktası kırpma uzayında (0, 0, k, 0)
         // noktasına gider: ters görüş-izdüşümün üçüncü sütunu

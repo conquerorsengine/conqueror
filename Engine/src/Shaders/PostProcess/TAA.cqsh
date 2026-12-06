@@ -58,6 +58,7 @@ uniform int u_Debug = 0;          // 1: hata ayıklama görünümü (r.TAADebug)
 uniform int u_CameraStill = 0;
 uniform vec3 u_CameraPos;         // kameranın bu ve önceki karedeki konumu (dünya): yüzey noktasının bakış yönü dönüşü için
 uniform vec3 u_PrevCameraPos;
+uniform int u_EditRestart;        // 368: k-th draw of an edit warm-up's re-accumulation (1 .. phases + 1), 0 otherwise
 // Zamansal yöntem çeşidi: 0 TAA (ve TXAA), 1 TSAA (iki titreşim konumu, iki karenin eşit ortalaması),
 // 2 TSSAA (id Tech 8TX: 8 titreşim konumu, standart varyans kırpması)
 uniform int u_Variant = 0;
@@ -1222,6 +1223,22 @@ void main()
         vec3 sky = mix(mix(s00, s10, sf.x), mix(s01, s11, sf.x), sf.y);
         if (!any(isnan(sky)))
             current = sky;
+    }
+    // 368: an edit (a deleted cube restored with Ctrl+Z) changed this pixel's neighbourhood, e.g. the cube's shadow line on the wall top:
+    // the settled path kept the history of the scene without the cube at 0.96-0.985 and the line came back over half a second. In the
+    // first draw of the edit warm-up the changed pixels (3x3 mean off its smoothed value by more than ~4 levels) restart with this
+    // sample (still age 0), the following draws average equally (k - 1) / k; the restarted pixels are the ones whose still age is k - 1
+    // (the others are at 31). The warm-up draws are not shown: the first shown frame is the mean of the whole jitter cycle
+    if (u_EditRestart > 0 && stillness > 0.99)
+    {
+        bool editPixel = u_EditRestart == 1 ? abs(meanY - meanBefore) > 0.015 : abs(stillAge - float(u_EditRestart - 1)) < 0.5;
+        if (editPixel)
+        {
+            history = rawHistory;
+            feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(u_EditRestart);
+            if (u_EditRestart == 1)
+                stillAge = 0.0;
+        }
     }
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: kapsama rengiyle aynı ağırlıkla (geçmişi aynı yerden)
