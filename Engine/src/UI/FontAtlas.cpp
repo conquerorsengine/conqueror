@@ -38,7 +38,7 @@ namespace Conqueror
         const SDFGlyph s_Empty{};
 
         constexpr uint32_t kPreloadCacheVersion = 1;
-        constexpr int kSdfSpread = 6;
+        constexpr int kSdfSpread = FontAtlas::SDFSpread;
 
         uint64_t Fnv1a(const void* data, size_t size, uint64_t h = 1469598103934665603ull)
         {
@@ -176,6 +176,7 @@ namespace Conqueror
         for (size_t i = 0; i < alpha.size(); ++i)
             m_Pixels[i * 4 + 3] = alpha[i];
         m_Texture.reset();
+        m_MipTexture.reset();
         m_Dirty = true;
         return true;
     }
@@ -479,6 +480,7 @@ namespace Conqueror
             }
             m_Height = newH;
             m_Texture.reset();
+            m_MipTexture.reset();
         }
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x)
@@ -496,6 +498,7 @@ namespace Conqueror
         m_CursorX += w + 1;
         m_RowHeight = std::max(m_RowHeight, h);
         m_Dirty = true;
+        m_MipDirty = true;
         return true;
     }
 
@@ -547,6 +550,26 @@ namespace Conqueror
             m_Dirty = false;
         }
         return m_Texture;
+    }
+
+    std::shared_ptr<Texture2D> FontAtlas::GetMipTexture()
+    {
+        if (m_Bitmap)
+            return m_Bitmap;
+        if (m_Pixels.empty())
+            return nullptr;
+        if (!m_MipTexture || m_MipTexture->GetHeight() != (uint32_t)m_Height)
+        {
+            // RGB is white, the distance is in A: the same bytes in BGRA order. Mips + trilinear (the default texture settings)
+            m_MipTexture = Texture2D::CreateFromRawBGRA((uint32_t)m_Width, (uint32_t)m_Height, m_Pixels.data());
+            m_MipDirty = false;
+        }
+        else if (m_MipDirty)
+        {
+            m_MipTexture->SetData(m_Pixels.data(), (uint32_t)m_Pixels.size());   // regenerates the mips
+            m_MipDirty = false;
+        }
+        return m_MipTexture;
     }
 
     void FontAtlas::DecodeUTF8(const std::string& text, std::vector<uint32_t>& out)

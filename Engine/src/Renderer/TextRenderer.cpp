@@ -4,11 +4,13 @@
 #include "RHI/Shader.h"
 #include "RHI/VertexArray.h"
 #include "RHI/RenderCommand.h"
+#include "UI/FontAtlas.h"
 
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace Conqueror
@@ -26,6 +28,8 @@ namespace Conqueror
         std::shared_ptr<VertexArray> QuadVA;
         std::shared_ptr<VertexBuffer> QuadVB;
         std::shared_ptr<Font> DefaultFont;
+        // 404: world text uses the UI's signed-distance glyph atlas (same font, same 48 px base size); the bitmap font is the fallback
+        std::shared_ptr<FontAtlas> SDFFont;
 
         // Toplu çizim: bir metnin tüm glifleri (atlas) tek köşe tamponunda, tek çizim çağrısında
         static constexpr uint32_t MaxGlyphs = 2048;
@@ -88,6 +92,8 @@ namespace Conqueror
         
         // Default font
         s_Data.DefaultFont = Font::GetDefault();
+        if (auto atlas = FontAtlas::Get(""); atlas && atlas->IsValid() && !atlas->IsBitmap())
+            s_Data.SDFFont = atlas;
         
         CQ_CORE_INFO("TextRenderer initialized");
     }
@@ -209,13 +215,21 @@ namespace Conqueror
             wtext += wc;
         }
 
+        FontAtlas* sdf = s_Data.SDFFont.get();
+        // Whole-pixel advances at 48 px (the hinted advance; the bitmap font's layout)
+        auto advanceOf = [&](wchar_t wc) -> float {
+            if (sdf)
+                return std::floor(sdf->GetGlyph((uint32_t)wc).Advance);
+            return (float)(s_Data.DefaultFont->GetGlyph(wc).Advance >> 6);
+        };
+
         // Hizalama: satır genişliği (ilerleme toplamı) ile satır başı kaydırılır
         auto lineStart = [&](size_t from) -> float {
             if (alignment <= 0)
                 return 0.0f;
             float width = 0.0f;
             for (size_t k = from; k < wtext.size() && wtext[k] != L'\n'; ++k)
-                width += (s_Data.DefaultFont->GetGlyph(wtext[k]).Advance >> 6) * scale;
+                width += advanceOf(wtext[k]) * scale;
             return alignment == 1 ? -width * 0.5f : -width;
         };
         float x = lineStart(0);
@@ -224,6 +238,8 @@ namespace Conqueror
 
         s_Data.TextShader->Bind();
         s_Data.TextShader->SetFloat4("u_Color", color);
+        s_Data.TextShader->SetInt("u_SDF", sdf ? 1 : 0);
+        s_Data.TextShader->SetFloat("u_SDFTexelStep", 128.0f / ((float)FontAtlas::SDFSpread * 255.0f));
         // Metnin dönüşümü bir kez: glif köşeleri metnin yerel düzleminde
         s_Data.TextShader->SetMat4("u_ViewProjection", s_Data.ViewProjection * transform);
         s_Data.TextShader->SetInt("u_Texture", 0);
@@ -249,6 +265,35 @@ namespace Conqueror
             {
                 x = lineStart(ci + 1);
                 y -= lineHeight; // Aşağı git (negatif yön)
+                continue;
+            }
+
+            if (sdf)
+            {
+                const SDFGlyph& g = sdf->GetGlyph((uint32_t)wc);
+                if (g.Valid && g.Size.x > 0.0f && g.Size.y > 0.0f)
+                {
+                    std::shared_ptr<Texture2D> tex = sdf->GetMipTexture();   // uploads glyphs added by GetGlyph
+                    if (tex != batchTexture || s_Data.BatchVertices.size() >= (size_t)TextRendererData::MaxGlyphs * 20)
+                    {
+                        flush();
+                        batchTexture = tex;
+                    }
+                    // The SDF bitmap includes the spread around the glyph; its bearing is the bitmap's left / top
+                    const float x0 = x + g.Bearing.x * scale;
+                    const float y1 = y + g.Bearing.y * scale;
+                    const float x1 = x0 + g.Size.x * scale;
+                    const float y0 = y1 - g.Size.y * scale;
+                    // Atlas row 0 is the bottom (the glyph is stored flipped): UVMax.y is the glyph's top
+                    const float quad[20] = {
+                        x0, y1, 0.0f, g.UVMin.x, g.UVMax.y,
+                        x1, y1, 0.0f, g.UVMax.x, g.UVMax.y,
+                        x1, y0, 0.0f, g.UVMax.x, g.UVMin.y,
+                        x0, y0, 0.0f, g.UVMin.x, g.UVMin.y
+                    };
+                    s_Data.BatchVertices.insert(s_Data.BatchVertices.end(), quad, quad + 20);
+                }
+                x += advanceOf(wc) * scale;
                 continue;
             }
 
