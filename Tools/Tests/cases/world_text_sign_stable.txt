@@ -1,0 +1,18 @@
+# template: featuretest
+# 404 (the user's images): with TAA + NIS the Feature Test station signs seen from ~30 m flickered: the capital I of "3 RIGID BODIES"
+# read as an i in some frames and the small line under it broke into white specks. World text drew FreeType's 48 px coverage bitmaps
+# from an atlas without mips: shown 3-8 times smaller, one sample per pixel fell on or between the thin strokes depending on the jitter.
+# It now uses the UI's signed-distance glyph atlas (with mips) and four samples per pixel. Check: pixels of the sign's text changing by
+# more than 8 levels between two frames of a still camera, TAA + NIS: 9 at most before, 3 now
+timeout 600
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+camera 30 4 0 0 3.2 -20.48
+wait 150
+screenshot_frames {work}/wtext404_tnis 30
+wait 35
+image_seq_changes {work}/wtext404_tnis 5 29 790 440 1060 520 diff 8 max 5
+quit

@@ -27,11 +27,31 @@ in vec2 v_TexCoord;
 
 uniform sampler2D u_Texture;
 uniform vec4 u_Color;
+uniform int u_SDF = 0;            // 404: u_Texture is the signed-distance glyph atlas (distance in A, 0.5 = edge, mips)
+uniform float u_SDFTexelStep = 0.0837;   // distance change per atlas texel at mip 0 (128 / spread / 255)
 
 void main()
 {
-    // FreeType bitmap'i kapsama (coverage) değeridir; doğrudan alfa olarak kullanılır
-    float alpha = texture(u_Texture, v_TexCoord).r;
+    float alpha;
+    if (u_SDF == 1)
+    {
+        // Text in the scene is often far smaller than its 48 px glyphs. Four samples inside the pixel, each turned into coverage by
+        // a ramp half a pixel wide (the distance field gives the edge's sub-pixel position): the coverage follows the glyph smoothly
+        // as the jitter moves the samples, a stem narrower than a pixel keeps its weight, and the result matches SSAA's
+        vec2 texSize = vec2(textureSize(u_Texture, 0));
+        vec2 tx = dFdx(v_TexCoord), ty = dFdy(v_TexCoord);
+        float rho = max(length(tx * texSize), length(ty * texSize));   // atlas texels per pixel
+        // A mip one level finer than the pixel footprint (the samples are half a pixel apart); at most 2: the glyphs are 13 texels apart
+        float lod = clamp(log2(max(rho, 1e-6)) - 1.0, 0.0, 2.0);
+        float w = max(rho * u_SDFTexelStep * 0.25, 1e-4);
+        vec2 dx = tx * 0.25, dy = ty * 0.25;
+        vec4 d = vec4(textureLod(u_Texture, v_TexCoord + dx + dy, lod).a, textureLod(u_Texture, v_TexCoord + dx - dy, lod).a,
+                      textureLod(u_Texture, v_TexCoord - dx + dy, lod).a, textureLod(u_Texture, v_TexCoord - dx - dy, lod).a);
+        vec4 cov = clamp((d - 0.5) / (2.0 * w) + 0.5, 0.0, 1.0);
+        alpha = dot(cov, vec4(0.25));
+    }
+    else
+        alpha = texture(u_Texture, v_TexCoord).r;   // FreeType bitmap'i kapsama (coverage) değeridir; doğrudan alfa olarak kullanılır
     vec4 c = vec4(u_Color.rgb, u_Color.a * alpha);
     if (c.a < 0.003)
         discard;
