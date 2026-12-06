@@ -28,4 +28,8 @@ namespace Conqueror::FSR2GL
     // kamera hareket ederken (cameraMoving) birikim geçişi kaynak ayak izi tümüyle gökyüzü olan pikselin bu kare örneğini geniş
     // Gauss süzgeciyle ve her sütunda aynı ağırlıkla alır. Dispatch'ten sonra (0, false) ile kapatılır
     void SetSkyDepth(uint32_t depth, bool cameraMoving);
+
+    // 367: display-space change of this frame's input from the previous camera's distance fog (iç çözünürlük, RGBA16F; Composite.cqsh).
+    // The accumulate pass adds it to the reprojected history; 0 = none. Dispatch'ten sonra 0 ile kapatılır
+    void SetFogDelta(uint32_t texture);
 }

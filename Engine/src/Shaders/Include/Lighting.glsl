@@ -500,23 +500,7 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
 // Sisin bu noktadaki payı (0: sis yok, 1: tamamen sis)
 float CQ_FogAmount(vec3 worldPos)
 {
-    if (CQ_Frame.FogColor.a < 0.5)
-        return 0.0;
-    float dist = length(worldPos - CQ_CameraPosition());
-    int mode = int(CQ_Frame.FogParams.x + 0.5);
-    float density = CQ_Frame.FogParams.y;
-    float f;
-    if (mode == 0)
-        f = Saturate((dist - CQ_Frame.FogParams.z) / max(CQ_Frame.FogParams.w - CQ_Frame.FogParams.z, 1e-3));
-    else if (mode == 1)
-        f = 1.0 - exp(-density * dist);
-    else
-        f = 1.0 - exp(-Pow2(density * dist));
-
-    float heightFalloff = CQ_Frame.FogParams2.x;
-    if (heightFalloff > 0.0)
-        f *= exp(-heightFalloff * max(worldPos.y - CQ_Frame.FogParams2.y, 0.0));
-    return Saturate(f);
+    return CQ_FogAmountFrom(worldPos, CQ_CameraPosition());   // FrameData.glsl
 }
 
 vec3 CQ_ApplyFog(vec3 color, vec3 worldPos)

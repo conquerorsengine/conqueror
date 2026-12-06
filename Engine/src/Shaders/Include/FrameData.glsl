@@ -86,4 +86,26 @@ layout(std140, binding = 1) uniform CQ_LightBlock
 } CQ_Lights;
 
 vec3 CQ_CameraPosition() { return CQ_Frame.CameraPosTime.xyz; }
+
+// Distance fog amount at a world point seen from a camera position (0: no fog, 1: only fog); Lighting.glsl CQ_FogAmount uses this frame's
+// camera, the temporal filters also the previous camera's position (367: the fog of a surface changes while the camera moves)
+float CQ_FogAmountFrom(vec3 worldPos, vec3 cameraPos)
+{
+    if (CQ_Frame.FogColor.a < 0.5)
+        return 0.0;
+    float dist = length(worldPos - cameraPos);
+    int mode = int(CQ_Frame.FogParams.x + 0.5);
+    float density = CQ_Frame.FogParams.y;
+    float f;
+    if (mode == 0)
+        f = clamp((dist - CQ_Frame.FogParams.z) / max(CQ_Frame.FogParams.w - CQ_Frame.FogParams.z, 1e-3), 0.0, 1.0);
+    else if (mode == 1)
+        f = 1.0 - exp(-density * dist);
+    else
+        f = 1.0 - exp(-(density * dist) * (density * dist));
+    float heightFalloff = CQ_Frame.FogParams2.x;
+    if (heightFalloff > 0.0)
+        f *= exp(-heightFalloff * max(worldPos.y - CQ_Frame.FogParams2.y, 0.0));
+    return clamp(f, 0.0, 1.0);
+}
 float CQ_Time() { return CQ_Frame.CameraPosTime.w; }

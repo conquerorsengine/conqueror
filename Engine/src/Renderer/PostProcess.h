@@ -335,6 +335,14 @@ namespace Conqueror
         RenderTarget m_TAAUExactHist;        // 352: hareket ederken TAAU'nun geçmişinin Lanczos-3 örneği (ExactFill.cqsh)
         RenderTarget m_TAAUDisplay;          // 338: ışık dondurulan karede gösterilen TAAU çıktısı (geçmiş ışıktan önceki halinde kalır)
         bool m_TAAULightingChanged = false;  // TAAU bu karede ışık değişimini tüketti (RunStillHold owner 4)
+        // 367: distance fog changes with the camera position; the composite also renders this frame with the previous camera's fog amount
+        // and writes the display-space difference (internal resolution), TAAU adds it to the reprojected history
+        RenderTarget m_FogDelta;
+        bool m_FogDeltaValid = false;        // written by this frame's composite
+        bool m_WantFogDelta = false;         // the TAAU path runs (decided at the end of the previous frame)
+        bool m_FogDeltaRun = false;          // set before the composite: write the fog difference this frame
+        glm::mat4 m_FogInvViewProj{ 1.0f };  // this frame's jittered inverse view-projection (scene depth -> world)
+        glm::vec3 m_FogCameraPos{ 0.0f }, m_FogPrevCameraPos{ 0.0f };
         // Titreşim evre sayısı: yerel TAA 16, TAAU 8 x (çıktı / iç)² (en az 16, en çok 64)
         uint32_t JitterPhaseCount() const
         {

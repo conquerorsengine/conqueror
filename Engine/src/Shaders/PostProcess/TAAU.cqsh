@@ -53,6 +53,8 @@ uniform mat4 u_PrevInvViewProj; // önceki karenin titreşimsiz ters görüş-iz
 uniform mat4 u_ViewProjNow;     // bu karenin titreşimsiz görüş-izdüşümü
 uniform float u_ProjScale = 1.0; // bu karenin odak uzaklığı / önceki karenin (görüş açısı daralınca > 1)
 uniform int u_ShadowBoxCount = 0;
+uniform sampler2D u_FogDelta;     // 367: display-space change of this frame's internal samples from the previous camera's distance fog
+uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera moves)
 uniform sampler2D u_MovingShadowMask;   // 386: hareket eden gölge hacmi maskesi (iç çözünürlük, MovingShadowMask.cqsh)
 // 334: tam derinlik (ExactDepth: bu karenin opak çizimleri titreşimsiz, çıktı çözünürlüğünün 3 katında). Çıktı pikseli başına örneklerin
 // en yakın / en uzak görüş uzaklığı (1e30: gökyüzü); bu ve önceki kare
@@ -808,6 +810,32 @@ void main()
     vec4 exHist = u_HasExactHist == 1 ? texelFetch(u_ExactHist, outPix, 0) : vec4(0.0);
     bool useExHist = exactTrack ? (exHist.a > 0.5 && exHist.a < 1.5) : (exHist.a > 1.5 && !objectVelocity && !closestMoved && !ownMoved);
     vec3 history = useExHist ? max(exHist.rgb, vec3(0.0)) : (objectNear ? SampleHistoryLanczos(prevUV) : SampleHistory(prevUV));
+    // 367: distance fog grows with the camera's distance; the history still carries the previous camera's fog amount. Flying back, the
+    // pyramid's faces gained ~0.3 levels of fog per frame and the history (blended over ~8 frames) lagged behind: the faces were ~2 levels
+    // darker while moving and brightened for half a second after stopping (SSAA without temporal filtering does not change). The history
+    // gets the display-space change of the surface it follows: the exact depth's surface (both surfaces by their coverage on a two-surface
+    // pixel), else the closest sample of the 3x3 (the default reprojection)
+    if (u_HasFogDelta == 1)
+    {
+        float fogTarget[2] = float[2](exactOk && exactMixed ? min(dF, 1e9) : (exactTrack ? (exactSky ? 1e9 : exactW) : -1.0), min(dN, 1e9));
+        vec3 fogD[2] = vec3[2](texelFetch(u_FogDelta, closestTex, 0).rgb, vec3(0.0));
+        for (int g = 0; g < 2; ++g)
+        {
+            if (fogTarget[g] < 0.0 || (g == 1 && !(exactOk && exactMixed)))
+                continue;
+            float best = 1e30;
+            for (int k = 0; k < 9; ++k)
+            {
+                float e = abs(wz[k] - fogTarget[g]);
+                if (e < best)
+                {
+                    best = e;
+                    fogD[g] = texelFetch(u_FogDelta, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).rgb;
+                }
+            }
+        }
+        history = max(history + (exactOk && exactMixed ? mix(fogD[0], fogD[1], fNear) : fogD[0]), vec3(0.0));
+    }
     // Geçmişin alfası durum: 64 x (2 x biriken örnek ağırlığı, 0..31) + 2 x titreme puanı (0..16) + geçmiş geçen karede kutunun dışındaydı
     vec2 outSize = 1.0 / u_OutTexel;
     float stateRaw = max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0);
