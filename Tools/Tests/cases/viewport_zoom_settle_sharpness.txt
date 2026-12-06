@@ -1,0 +1,32 @@
+# template: fps
+# 369 (the user's images 43-44): with FSR AA, zooming toward the pyramid with the mouse wheel in the Viewport left the cubes soft for
+# 10-15 frames after the zoom stopped, then they sharpened. While zooming the image is sharp; at the first still frame FSR 2 gave its
+# history (the zoom's magnified, soft image) 85 % at once. A pixel magnified by more than 3 % in a frame now keeps that in its history
+# state, and when it stops the new frames weigh 1/3, 1/4 ... (as native TAA after a camera motion)
+# until the usual still weight is reached; while zooming the history's share falls with the magnification. Walking toward a surface and
+# aiming are unchanged or better. Check: high-frequency detail of the pyramid 2-13 frames after the zoom stops (frames 36-47; the last
+# moving frame is 33) against the settled frame 69: before 0.85 at worst, now 0.94 (SSAA 0.97, native TAA 0.93)
+timeout 300
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+camera 14 8 0 -0.6 1 0
+wait 150
+screenshot_frames {work}/zoom369 70
+scroll 920 470 2
+wait 1
+scroll 920 470 2
+wait 1
+scroll 920 470 2
+wait 1
+scroll 920 470 2
+wait 1
+scroll 920 470 2
+wait 1
+scroll 920 470 2
+wait 1
+wait 75
+image_seq_hf_ratio {work}/zoom369 36 47 663 304 1179 659 ref 69 min 0.92
+quit

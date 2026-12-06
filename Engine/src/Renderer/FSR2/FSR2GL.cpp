@@ -32,6 +32,8 @@ namespace Conqueror::FSR2GL
         GLuint s_CqSkyDepth = 0;     // 366: sahne derinliği (iç çözünürlük, gökyüzü 1.0); 0: gökyüzü yok sayılır
         bool s_CqCameraMoving = false;   // 366: kamera bu karede hareket etti (birikim geçişinin gökyüzü yolu)
         GLuint s_CqFogDelta = 0;         // 367: sisin önceki kameraya göre değişimi (iç çözünürlük); 0: yok
+        bool s_CqMagnify = false;        // 369: kamera hareket etti, büyütme matrisleri geçerli
+        float s_CqInvViewProj[16] = {}, s_CqPrevViewProj[16] = {}, s_CqProjScale = 1.0f;
 
         struct FormatInfo
         {
@@ -848,10 +850,19 @@ namespace Conqueror::FSR2GL
                 if (!c->CqUbo)
                 {
                     glCreateBuffers(1, &c->CqUbo);
-                    glNamedBufferData(c->CqUbo, 16, nullptr, GL_DYNAMIC_DRAW);
+                    glNamedBufferData(c->CqUbo, 160, nullptr, GL_DYNAMIC_DRAW);
                 }
-                const int32_t data[4] = { s_CqFreeze ? 1 : 0, (s_CqCameraMoving && s_CqSkyDepth) ? 1 : 0, s_CqFogDelta ? 1 : 0, 0 };
-                glNamedBufferSubData(c->CqUbo, 0, sizeof(data), data);
+                // std140 cbCq: 4 ints, two mat4 (369), vec4 (369)
+                struct { int32_t Flags[4]; float InvViewProj[16]; float PrevViewProj[16]; float ProjScale[4]; } data = {};
+                data.Flags[0] = s_CqFreeze ? 1 : 0;
+                data.Flags[1] = (s_CqCameraMoving && s_CqSkyDepth) ? 1 : 0;
+                data.Flags[2] = s_CqFogDelta ? 1 : 0;
+                data.Flags[3] = (s_CqMagnify && s_CqSkyDepth) ? 1 : 0;
+                std::copy(s_CqInvViewProj, s_CqInvViewProj + 16, data.InvViewProj);
+                std::copy(s_CqPrevViewProj, s_CqPrevViewProj + 16, data.PrevViewProj);
+                data.ProjScale[0] = s_CqProjScale;
+                static_assert(sizeof(data) == 160, "cbCq layout");
+                glNamedBufferSubData(c->CqUbo, 0, sizeof(data), &data);
                 glBindBufferBase(GL_UNIFORM_BUFFER, kCqUniformBinding, c->CqUbo);
             }
             glDispatchCompute(std::max(job.dimensions[0], 1u), std::max(job.dimensions[1], 1u), std::max(job.dimensions[2], 1u));
@@ -964,5 +975,16 @@ namespace Conqueror::FSR2GL
     void SetFogDelta(uint32_t texture)
     {
         s_CqFogDelta = (GLuint)texture;
+    }
+
+    void SetMagnify(const float* invViewProj, const float* prevViewProj, float projScale)
+    {
+        s_CqMagnify = invViewProj && prevViewProj;
+        if (s_CqMagnify)
+        {
+            std::copy(invViewProj, invViewProj + 16, s_CqInvViewProj);
+            std::copy(prevViewProj, prevViewProj + 16, s_CqPrevViewProj);
+        }
+        s_CqProjScale = projScale;
     }
 }
