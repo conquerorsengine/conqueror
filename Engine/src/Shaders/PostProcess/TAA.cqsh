@@ -1272,12 +1272,18 @@ void main()
         // normal sonuç gösterilir (ışığa ölçeklenmiş geçmiş)
         if (reactiveNow > 0.003)
         {
+            // 398: the history's mean is taken where this frame's samples were in the previous frame (bilinear, as for the 358 silhouette
+            // below), not at the history's own texels: the jittered samples missed a sub-pixel gap in some frames, their 3x3 mean was
+            // lighter than the texels' and the difference was added as "smoke". The gaps between the cubes next to the sight faded to
+            // 0.67 of their darkness and blinked for the ~20 frames of a shot's smoke while aiming
             vec3 histBox = vec3(0.0);
+            vec2 smokeFoot = v_UV - u_JitterUV - velocity;
             for (int y = -1; y <= 1; ++y)
             for (int x = -1; x <= 1; ++x)
-                histBox += RGBToYCoCg(Compress(max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0))));
-            // Gökyüzünü gören korunan pikselde alev karesinde de dumanın katkısıyla (ham titreşimli kare kenarı tırtıklı gösteriyordu)
-            float showCurrent = (u_LightingChanged == 1 && !skyFreeze) ? 1.0 : smoothstep(0.3, 0.8, reactiveNow);
+                histBox += RGBToYCoCg(Compress(max(texture(u_History, smokeFoot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
+            // In the flash frame too (398; before only for pixels that see the sky): showing the raw jittered frame there cut the gaps
+            // between the cubes for that frame. The flame and the sparks themselves have a high reactive value and are shown as they are
+            float showCurrent = smoothstep(0.3, 0.8, reactiveNow);
             vec3 base = rawHistory, curMean = boxMean, histMean = histBox / 9.0;
             if (healed)
             {
