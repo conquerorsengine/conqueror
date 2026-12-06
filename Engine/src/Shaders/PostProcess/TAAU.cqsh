@@ -1151,13 +1151,21 @@ void main()
     {
         // Gösterilen: geçmiş + dumanın düşük frekanslı katkısı (bu karenin 3x3 ortalaması - geçmişin aynı ayak izindeki ortalaması):
         // titreşimli karenin kesikleri soluk dumanın altında görünmez; yoğun duman / kıvılcım çekirdeğinde ve alev karesinde bu kare
-        vec3 histMean = vec3(0.0);
-        for (int y = -1; y <= 1; ++y)
-            for (int x = -1; x <= 1; ++x)
+        // 398: the smoke's contribution from the 5x5 internal samples and the history at their places: in a 3x3 a sub-pixel gap that
+        // this frame's jittered samples hit or missed moved the difference by a third of the gap's contrast from frame to frame, and the
+        // gaps between the cubes blinked under the smoke (the smoke itself is soft; a 5x5 mean keeps it)
+        vec3 histMean = vec3(0.0), curMean5 = vec3(0.0);
+        for (int y = -2; y <= 2; ++y)
+            for (int x = -2; x <= 2; ++x)
+            {
                 histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
-        histMean /= 9.0;
-        float showCurrent = u_LightingFreeze == 1 ? 1.0 : smoothstep(0.3, 0.8, reactiveNow);
-        vec3 shown = mix(RGBToYCoCg(historyBeforeClamp) + mean - histMean, RGBToYCoCg(currentWide), showCurrent);
+                curMean5 += RGBToYCoCg(max(texelFetch(u_Current, clamp(base + ivec2(x, y), ivec2(0), inMax), 0).rgb, vec3(0.0)));
+            }
+        histMean /= 25.0;
+        curMean5 /= 25.0;
+        // In the flash frame too (398): the raw frame there cut the gaps for that frame; the flame and sparks are shown as they are
+        float showCurrent = smoothstep(0.3, 0.8, reactiveNow);
+        vec3 shown = mix(RGBToYCoCg(historyBeforeClamp) + curMean5 - histMean, RGBToYCoCg(currentWide), showCurrent);
         DisplayOut = vec4(max(YCoCgToRGB(shown), vec3(0.0)), FragColor.a);
         FragColor = vec4(max(historyBeforeClamp, vec3(0.0)), stateBefore);
     }
