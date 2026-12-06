@@ -1,0 +1,40 @@
+# template: fps
+# 367: in the Viewport, flying back from the pyramid and stopping must not change how it looks (the user's images 116-118: moving back
+# the cube faces were darker and grainier and the gaps between them looked different, standing still they settled). Distance fog grows
+# with the camera's distance: flying back the faces gain fog every frame, and the temporal filters' history (TAAU, native TAA, Temporal
+# Stability, FSR 2, SGSR 2) carried the previous camera's fog amount, so the faces were ~2 levels darker while moving and brightened for
+# half a second after stopping (SSAA without temporal filtering does not change). The history now gets this frame's fog amount. Check:
+# two flat face areas of the bottom cubes in the last frame of the flight and 58 frames later; before, 97-100 % of their pixels differed
+# by more than one level (TAA + NIS, TAA, SSAA with Temporal Stability), now 0-4 %
+timeout 900
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+camera 24 30 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/fog367_nis 106
+camera_fly 0 0 -10 45
+wait 112
+image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.4734 0.4899 0.4807 0.4995 diff 1 max% 20
+image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.4844 0.4899 0.4917 0.4995 diff 1 max% 20
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+camera 24 30 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/fog367_taa 106
+camera_fly 0 0 -10 45
+wait 112
+image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.4734 0.4899 0.4807 0.4995 diff 1 max% 20
+image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.4844 0.4899 0.4917 0.4995 diff 1 max% 20
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 24 30 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/fog367_ssaa 106
+camera_fly 0 0 -10 45
+wait 112
+image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.4734 0.4899 0.4807 0.4995 diff 1 max% 20
+image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.4844 0.4899 0.4917 0.4995 diff 1 max% 20
+quit

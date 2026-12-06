@@ -40,6 +40,8 @@ uniform vec4 u_ShadowBoxes[64];  // hareket eden gölge düşürücülerin düny
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform int u_HistoryValid = 0;
+uniform sampler2D u_FogDelta;     // 367: display-space change from the previous camera's distance fog (Composite.cqsh, camera moving)
+uniform int u_HasFogDelta = 0;
 uniform int u_CameraStill = 0;
 uniform mat4 u_InvViewProj;
 uniform mat4 u_PrevViewProj;
@@ -204,6 +206,9 @@ void main()
     bool valid = u_HistoryValid == 1 && inside && sameSurface && !leftBehind && !reactive && !reactiveBefore;
 
     vec3 history = valid ? SampleHistory(prevUV) : cur;
+    // 367: the history carries the previous camera's distance fog; it gets this frame's change of the surface it follows (closest sample)
+    if (valid && u_HasFogDelta == 1)
+        history = clamp(history + texelFetch(u_FogDelta, clamp(ivec2(closestUV * vec2(size)), ivec2(0), size - 1), 0).rgb, 0.0, 1.0);
     // Kutunun dışı: geçmiş bu karenin 3x3 aralığının belirgin dışında (8 bitlik gürültü payı)
     const vec3 margin = vec3(3.0 / 255.0);
     bool outsideNow = any(lessThan(history, nmin - margin)) || any(greaterThan(history, nmax + margin));

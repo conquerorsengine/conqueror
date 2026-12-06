@@ -883,6 +883,12 @@ namespace Conqueror
         const uint32_t iw = std::clamp((uint32_t)std::lround((double)width * m_RenderScale), 1u, limit);
         const uint32_t ih = std::clamp((uint32_t)std::lround((double)height * m_RenderScale), 1u, limit);
         EnsureTargets(iw, ih);
+        // The particles' reactive mask (BeginReactiveDraw) exists for as long as a temporal filter can read it, created here before the
+        // scene pass (CreateTarget leaves framebuffer 0 bound). Made lazily by the first particle of a mode (a shot's muzzle flash), the
+        // new allocation landed in the middle of that frame's scene pass and on radeonsi the shot frame sometimes showed 16 px blocks of
+        // the sky over the ceiling (the first-use race of f016b689; ceiling_fire_whitening)
+        if ((m_WantTAA && !m_HoldTemporalHistory) || m_WantStability)
+            EnsureTarget(m_Reactive, m_Width, m_Height, GL_R8);
         if (m_CoverageFramebuffer && m_CoverageSamples > 0)
         {
             glBindFramebuffer(GL_FRAMEBUFFER, m_CoverageFramebuffer);
@@ -2072,11 +2078,45 @@ namespace Conqueror
         {
             m_CompositeTime = time;
             ++m_DitherFrame;
+            m_FogDeltaValid = false;
         }
+        // 367: second output, the display-space difference between this frame's fog and the previous camera's fog (TAAU, see Render).
+        // The target exists for as long as a filter wants it, from the first frame of the mode on, like the filters' own targets (created
+        // in the frame the camera first moved, e.g. a shot's recoil, the new allocation hit the radeonsi first-use race, f016b689, and TAAU
+        // showed 32 x 32 blocks of stale memory over the ceiling). It is allocated outside the target pool and deleted, not pooled: taking
+        // a pooled texture of the internal size left the lazily made targets of a shot's first light change (RenderTransientSplit) without
+        // one, they were allocated fresh in that frame and the same race put a checkerboard over the ceiling in 3 of 8 runs
+        if (!target)
+        {
+            if (m_WantFogDelta && (!m_FogDelta.Texture || m_FogDelta.Width != dst.Width || m_FogDelta.Height != dst.Height))
+            {
+                DestroyTarget(m_FogDelta);   // no framebuffer: deleted, never pooled
+                glCreateTextures(GL_TEXTURE_2D, 1, &m_FogDelta.Texture);
+                glTextureStorage2D(m_FogDelta.Texture, 1, GL_RGBA16F, (GLsizei)dst.Width, (GLsizei)dst.Height);
+                glTextureParameteri(m_FogDelta.Texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTextureParameteri(m_FogDelta.Texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glTextureParameteri(m_FogDelta.Texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTextureParameteri(m_FogDelta.Texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                const float zero[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+                glClearTexImage(m_FogDelta.Texture, 0, GL_RGBA, GL_FLOAT, zero);
+                m_FogDelta.Width = dst.Width;
+                m_FogDelta.Height = dst.Height;
+                m_SyncAfterRebuild = 3;   // new allocation: driver race on first use (f016b689)
+            }
+            else if (!m_WantFogDelta && m_FogDelta.Texture)
+                DestroyTarget(m_FogDelta);
+        }
+        const bool fogDelta = !target && m_FogDeltaRun && m_FogDelta.Texture && Valid(composite);
         glBindFramebuffer(GL_FRAMEBUFFER, dst.Framebuffer);
         glViewport(0, 0, dst.Width, dst.Height);
         if (!Valid(composite))
             return;
+        if (fogDelta)
+        {
+            const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+            glNamedFramebufferTexture(dst.Framebuffer, GL_COLOR_ATTACHMENT1, m_FogDelta.Texture, 0);
+            glNamedFramebufferDrawBuffers(dst.Framebuffer, 2, buffers);
+        }
 
         const bool on = settings.Enabled;
         composite->Bind();
@@ -2124,6 +2164,13 @@ namespace Conqueror
         composite->SetFloat("u_Time", time);
         composite->SetFloat("u_DitherOffset", m_DitherAnimate ? 5.588238f * (float)(m_DitherFrame & 63u) : 0.0f);
         composite->SetFloat2("u_ScreenSize", glm::vec2((float)m_Width, (float)m_Height));
+        composite->SetInt("u_FogDelta", fogDelta ? 1 : 0);
+        if (fogDelta)
+        {
+            composite->SetMat4("u_FogInvViewProj", m_FogInvViewProj);
+            composite->SetFloat3("u_FogCameraPos", m_FogCameraPos);
+            composite->SetFloat3("u_FogPrevCameraPos", m_FogPrevCameraPos);
+        }
 
         BindTexture(0, source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
         BindTexture(1, m_BloomResult);
@@ -2134,6 +2181,13 @@ namespace Conqueror
         BindTexture(6, toeCoverage ? m_TAACoverage[m_HistoryIndex].Texture : 0);
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses++;
+        if (fogDelta)
+        {
+            const GLenum buffer = GL_COLOR_ATTACHMENT0;
+            glNamedFramebufferDrawBuffers(dst.Framebuffer, 1, &buffer);
+            glNamedFramebufferTexture(dst.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
+            m_FogDeltaValid = true;
+        }
     }
 
     // TAA hareket keskinliği: kamera hareket ederken TAA keskinleştirmesine eklenen miktar (Sharpen.cqsh, 0..1)
@@ -2422,6 +2476,13 @@ namespace Conqueror
             stab->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
             stab->SetInt("u_HasReactive", m_ReactiveUsed ? 1 : 0);
             stab->SetInt("u_HistoryValid", (m_StabValid && m_HasPrevViewProj) ? 1 : 0);
+            {
+                // 367: display-space fog difference (RunComposite)
+                const bool fogDelta = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                stab->SetInt("u_FogDelta", 6);
+                stab->SetInt("u_HasFogDelta", fogDelta ? 1 : 0);
+                BindTexture(6, fogDelta ? m_FogDelta.Texture : 0);
+            }
             NoteTemporalStart(m_StabValid && m_HasPrevViewProj);
             stab->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
             stab->SetMat4("u_InvViewProj", m_StabInvViewProj);
@@ -2787,7 +2848,10 @@ namespace Conqueror
             FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture);
             // 366: gökyüzü RCAS'ta keskinleştirilmez, kamera hareket ederken geniş süzgeçle ve sütundan bağımsız ağırlıkla birikir
             FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);
+            // 367: the history gets this frame's change from the previous camera's distance fog (RunComposite)
+            FSR2GL::SetFogDelta((m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height) ? m_FogDelta.Texture : 0);
             const bool fsrDispatched = m_FSR2->Dispatch(prm);
+            FSR2GL::SetFogDelta(0);
             FSR2GL::SetSkyDepth(0, false);
             FSR2GL::SetLightingFreeze(false, 0);
             if (fsrDispatched)
@@ -2923,6 +2987,13 @@ namespace Conqueror
             sgsrUpscale->SetFloat2("u_ScaleRatio", glm::vec2(outputSize.x / renderSize.x, std::min(20.0f, areaRatio * areaRatio * areaRatio)));
             sgsrUpscale->SetFloat("u_MinLerpContribution", m_SGSR2StillFrames > 5 ? 0.3f : 0.0f);
             sgsrUpscale->SetFloat("u_Reset", historyOk ? 0.0f : 1.0f);
+            {
+                // 367: display-space fog difference of this frame's internal samples (RunComposite)
+                const bool fogDelta = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                sgsrUpscale->SetInt("u_FogDelta", 3);
+                sgsrUpscale->SetInt("u_HasFogDelta", fogDelta ? 1 : 0);
+                BindTexture(3, fogDelta ? m_FogDelta.Texture : 0);
+            }
             BindTexture(0, m_SGSR2History[m_SGSR2Index].Texture);
             BindTexture(1, m_SGSR2Motion.Texture);
             BindTexture(2, cur);
@@ -3246,6 +3317,11 @@ namespace Conqueror
             taau->SetInt("u_MovingShadowMask", 9);
             BindTexture(9, shadowMask ? m_TAAUShadowMask.Texture : 0);
             BindTexture(6, prevDepth ? m_PrevDepth : 0);
+            // 367: display-space fog difference of this frame's internal samples (RunComposite)
+            const bool fogDelta = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+            taau->SetInt("u_FogDelta", 10);
+            taau->SetInt("u_HasFogDelta", fogDelta ? 1 : 0);
+            BindTexture(10, fogDelta ? m_FogDelta.Texture : 0);
             glTextureParameteri(taauInput, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             BindTexture(0, taauInput);
             BindTexture(1, m_TAAUHistory[m_TAAUIndex].Texture);
@@ -3822,6 +3898,22 @@ namespace Conqueror
             m_DitherPrevViewProj = vpNow;
             m_DitherPrevValid = true;
         }
+        // 367: distance fog depends on the camera position. Flying back, the fog over the pyramid's faces grows every frame and TAAU's
+        // history (blended over ~8 frames) lagged behind it: the faces were ~2 levels darker while moving and brightened for half a second
+        // after stopping. When the camera has moved, the composite also writes the difference between this frame's display colour and the
+        // same pixel with the previous camera's fog amount; TAAU adds it to the reprojected history
+        m_FogDeltaRun = false;
+        if (m_WantFogDelta && m_HasPrevViewProj && !m_HoldTemporalHistory && !camera.Orthographic)
+        {
+            const auto eyeOf = [](const glm::vec4& e) { return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f); };
+            m_FogPrevCameraPos = eyeOf(glm::inverse(m_PrevViewProj)[2]);
+            m_FogCameraPos = eyeOf(glm::inverse(camera.Projection * camera.View)[2]);
+            if (glm::distance(m_FogCameraPos, m_FogPrevCameraPos) > 1e-5f)
+            {
+                m_FogDeltaRun = true;
+                m_FogInvViewProj = glm::inverse(JitteredProjection(camera) * camera.View);
+            }
+        }
         RunComposite(settings, time);
         // GBAA / SRAA: kenar uzaklığı ya da çok örnekli geometri hedefi (RunFinal'daki çözüm için)
         m_GeometryReady = false;
@@ -3920,6 +4012,8 @@ namespace Conqueror
             // birleşik çıktısında çalışır (dururken çıktı sabit, katman dokunmaz)
             m_WantStability = aaFx && !camera.Orthographic && settings.TemporalStability && !temporal && !taau && !fsr2
                               && (AntiAliasing::IsSingleFrame(next) || t2x);
+            // 367: the composite writes the fog difference for the LDR temporal filters (TAAU, Temporal Stability)
+            m_WantFogDelta = (taau && !fsr2) || m_WantStability || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);
         }
         if (!m_HoldTemporalHistory)
         {

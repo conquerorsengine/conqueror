@@ -34,9 +34,20 @@ layout (set = 1, binding = 60, std140) uniform cbCq_t
 {
     FfxInt32 iCqLightingFreeze;
     FfxInt32 iCqCameraMoving;   // 366: the camera moved this frame (CqSkyUpsample)
-    FfxInt32 iCqPad1;
+    FfxInt32 iCqFogDelta;       // 367: r_cq_fog_delta is bound (the camera moved and the scene has distance fog)
     FfxInt32 iCqPad2;
 } cbCq;
+// Conqueror Engine change (367): distance fog grows with the camera's distance and the history carries the previous camera's fog
+// amount; flying back, the pyramid's faces lagged ~2 levels darker and brightened after stopping. The engine's composite writes the
+// display-space change of each input pixel from the previous camera's fog (render resolution), added to the reprojected history
+layout (set = 1, binding = 63) uniform texture2D r_cq_fog_delta;
+FfxFloat32x3 CqFogDelta(FfxInt32x2 iPxHrPos)
+{
+    if (cbCq.iCqFogDelta == 0)
+        return FfxFloat32x3(0.0f, 0.0f, 0.0f);
+    const FfxInt32x2 iSrc = FfxInt32x2(floor((FfxFloat32x2(iPxHrPos) + 0.5f) * DownscaleFactor()));
+    return texelFetch(r_cq_fog_delta, clamp(iSrc, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).rgb;
+}
 layout (set = 1, binding = 61) uniform texture2D r_cq_freeze_mask;
 
 // How much of the pixel is frozen (0..1), smooth in the reactive and depth clip factors and in the motion. A sprite of this frame
@@ -389,6 +400,9 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     if (params.bIsExistingSample && !params.bIsResetFrame) {
         ReprojectHistoryColor(params, fHistoryColor, fTemporalReactiveFactor, bInMotionLastFrame, fStillFrames);
         lockState = ReprojectHistoryLockStatus(params, fLockStatus);
+#if defined(FFX_GLSL)
+        fHistoryColor = RGBToYCoCg(ffxMax(YCoCgToRGB(fHistoryColor) + CqFogDelta(iPxHrPos), FfxFloat32x3(0.0f, 0.0f, 0.0f)));   // 367
+#endif
     }
 
     FfxFloat32 fThisFrameReactiveFactor = ffxMax(params.fDilatedReactiveFactor, fTemporalReactiveFactor);

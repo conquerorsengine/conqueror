@@ -15,6 +15,7 @@ void main()
 #version 450 core
 
 #include "Include/Common.glsl"
+#include "Include/FrameData.glsl"
 
 layout(location = 0) out vec4 FragColor;
 // Gölge durumu: y = bu pikselin güneş gölgesi (sonraki kare karşılaştırır); x kullanılmıyor
@@ -594,6 +595,17 @@ void main()
         skyRevealed = surfaces == 9;
     }
     vec3 historyLin = SampleHistory(prevUV);
+    // 367: distance fog grows with the camera's distance (Lighting.glsl CQ_ApplyFog: mix(colour, fog, f)); the history carries the previous
+    // camera's fog amount. Flying back, the fog over the pyramid's faces grew every frame and the history lagged behind: the faces were
+    // ~2 levels darker while moving and brightened after stopping. The history of the surface point gets this frame's fog amount
+    if (u_CameraStill == 0 && closestDepth < 1.0 && CQ_Frame.FogColor.a > 0.5)
+    {
+        vec4 fogWorld = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+        fogWorld /= fogWorld.w;
+        float fogNow = CQ_FogAmountFrom(fogWorld.xyz, u_CameraPos), fogPrev = CQ_FogAmountFrom(fogWorld.xyz, u_PrevCameraPos);
+        if (fogPrev < 0.98)
+            historyLin = max(CQ_Frame.FogColor.rgb + (historyLin - CQ_Frame.FogColor.rgb) * ((1.0 - fogNow) / (1.0 - fogPrev)), vec3(0.0));
+    }
     const vec3 historyBeforeLight = historyLin;   // ışık ölçeklemesinden önceki geçmiş (donan piksele aynen yazılır)
     // Aydınlatma değişimi (yalnız motorun bir ışığın gücünün değiştiğini bildirdiği karelerde, ör. namlu alevi): geçmişin 3x3
     // ortalaması bu karenin 3x3 ortalamasından iki komşuluğun kendi dokusunu aşan oranda farklı. Alevin tek karesinde koyu çizgi
