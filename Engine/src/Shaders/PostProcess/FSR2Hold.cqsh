@@ -31,6 +31,11 @@ uniform int u_HasReactive = 0;
 uniform sampler2D u_Velocity;   // nesne hız tamponu (iç çözünürlük; x >= 5000 hızı olmayan piksel, w > 1.5 açılan / yeni alan)
 uniform int u_HasVelocity = 0;
 uniform int u_Hold = 0;         // 1: kamera duruyor, durum geçerli, ışık değişmedi
+// 358: the light changed in this frame (muzzle flash) and the upscaler's output after it is clean (TAAU, C++): the state waits briefly
+// (12 frames of the upscaler's own output) before averaging again. It used to restart from this frame's output, and after the flash the
+// slow 1/32 average kept the flash frame's look on the depth edges for about half a second (TAA + NIS: a light, dashed fringe on the
+// beam's edge against the sky after every shot)
+uniform int u_LightWait = 0;
 uniform vec2 u_Texel;
 uniform vec4 u_ShadowBoxes[64];   // 291: hareket eden / silinen gölge düşürücülerin dünya kutuları ([2i] min, [2i+1] max)
 uniform int u_ShadowBoxCount = 0;
@@ -77,7 +82,11 @@ void main()
     o_Color = vec4(cur, 1.0);
     o_State = vec4(cur, 0.0);
     if (u_Hold == 0)
+    {
+        if (u_LightWait == 1)
+            o_State = vec4(cur, -0.25);
         return;
+    }
     // Hareket eden nesnenin yakını: ham çıktı ve bekleme (durum a < 0). Nesne durduktan sonra yükselticinin geçmişi orada birkaç
     // düzine karede yakınsar (sürüklenen küpün bırakıldığı yer, geçtiği iz); tutucu hemen devreye girince bu yakınsamayı yavaşlatıp
     // izi uzatıyordu (288, SGSR 2'de bırakmadan sonraki ilk karede fark eden piksel 3x)
