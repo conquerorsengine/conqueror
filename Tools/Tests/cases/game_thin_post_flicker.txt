@@ -1,0 +1,31 @@
+# template: fps
+# 361: TAA + NIS, standing on the blue pyramid and looking at the bridge, the thin posts of the distant targets under the bridge must not
+# flicker while the camera is still (steady with SSAA). A post is thinner than an internal pixel: in the jitter phases that missed it the
+# history was clamped to the floor, and in the phases that hit it the single post sample was an outlier of the variance clip, so the post
+# vanished every 8 frames and came back slowly (13 pixels changing by more than 24 levels in one frame; now at most 1-2)
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+record_start png fixed fps=60 out={work}/thinpost361
+wait 30
+record_stop
+wait 5
+image_seq_changes {work}/thinpost361 1 28 396 330 412 358 diff 24 max 5
+stop
+wait 5
+quit

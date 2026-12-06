@@ -230,6 +230,19 @@ bool SurfaceHistory(float dist, bool sky, out vec3 color)
     return found;
 }
 
+// 361: is the exact depth's near surface thin: on both sides (horizontally or vertically), 2 output pixels away, there is a farther surface
+// or the sky (a post, a wire, a thin bar). On the silhouette of a large object one side is the object itself
+bool ExactThin(ivec2 p, float nearDist)
+{
+    ivec2 emax = textureSize(u_ExactRange, 0) - 1;
+    float eb = nearDist * 1.03 + 0.02;
+    float xl = texelFetch(u_ExactRange, clamp(p + ivec2(-2, 0), ivec2(0), emax), 0).r;
+    float xr = texelFetch(u_ExactRange, clamp(p + ivec2(2, 0), ivec2(0), emax), 0).r;
+    float yd = texelFetch(u_ExactRange, clamp(p + ivec2(0, -2), ivec2(0), emax), 0).r;
+    float yu = texelFetch(u_ExactRange, clamp(p + ivec2(0, 2), ivec2(0), emax), 0).r;
+    return (xl > eb && xr > eb) || (yd > eb && yu > eb);
+}
+
 void main()
 {
     vec2 inSize = 1.0 / u_InTexel;
@@ -270,7 +283,9 @@ void main()
     // 334: çıktı pikselinin tam derinliği: örneklerinin en yakın / en uzak yüzeyi (1e30: gökyüzü)
     ivec2 outPix = ivec2(gl_FragCoord.xy);
     bool exactActive = u_HasExact == 1 && u_CameraStill == 0;
-    vec2 exactRange = exactActive ? texelFetch(u_ExactRange, outPix, 0).rg : vec2(0.0);
+    // 361: the exact depth is also read while the camera is still (thin surface tests below)
+    vec2 erAll = u_HasExact == 1 ? texelFetch(u_ExactRange, outPix, 0).rg : vec2(1e30);
+    vec2 exactRange = exactActive ? erAll : vec2(0.0);
     bool exactSky = exactRange.x > 1e29;
     bool exactSingle = exactActive && (exactSky || exactRange.y <= exactRange.x * 1.02 + 0.02);
     float exactW = exactRange.x;
@@ -446,6 +461,19 @@ void main()
             wFarthest = max(wFarthest, wz[k]);
         }
     bool silhouette = skyNear || (wFarthest - wNearest > 0.02 * wNearest + 0.02);
+    // 361: is the exact depth's near surface a thin one (a farther surface or the sky shows behind it in the 3x3 and 2 pixels away on both
+    // sides: a post, a wire, a thin bar) and, if so, does any sample of the 3x3 represent it (on a single surface the tolerance follows the
+    // surface's own depth slope, at most the old 3 %; on a mixed pixel it is narrow). The textures are read only on silhouette pixels and
+    // the sample loop runs only for thin surfaces
+    bool exThin = erAll.x < 1e29 && (skyNear || wFarthest > erAll.x * 1.03 + 0.02) && ExactThin(outPix, erAll.x);
+    bool nearRep = false;
+    if (exThin)
+    {
+        float tolR = erAll.y <= erAll.x * 1.02 + 0.02 ? min(0.03 * erAll.x + 0.02, (erAll.y - erAll.x) * 3.75 + 0.003 * erAll.x + 0.01)
+                                                      : 0.004 * erAll.x + 0.02;
+        for (int k = 0; k < 9; ++k)
+            nearRep = nearRep || (wz[k] < 1e8 && abs(wz[k] - erAll.x) < tolR);
+    }
     bool thinGap = false;
     for (int k = 0; k < 3; ++k)
     {
@@ -502,6 +530,11 @@ void main()
     // az geçmişle çizilir. Eskiden 3x3'te hareket eden nesne olan her pikselin geçmiş ağırlığı %50'ye iniyordu: kesin hızla izlenen
     // sürüklenen küp her karede yarı yarıya tek titreşimli örnekten oluşuyor, kenarları merdivenli görünüyordu (yerel TAA'da kesin
     // hızlı nesne zaten normal yoldan gider)
+    // 361: the exact depth shows a thin near surface in this output pixel that no sample of the 3x3 represents: an object thinner than an
+    // internal pixel (the post of a distant target) fell between the samples in this jitter phase. The pixel is not treated as vacated (the
+    // w = 2 mark of a sliding target's old place used to throw its history away) and its history is not clamped while the camera is still
+    // (below). With TAA + NIS the posts under the bridge flickered while standing and while jumping (steady with SSAA)
+    bool missedNear = exThin && !nearRep;
     bool movingStrict = moving && !exactObject;
     // 334: pikselde gerçekten kayan nesne (en yakın örneğin hızı ekranda 0.02 iç pikselden büyük; durgun fizik küpleri de sıfıra yakın hız
     // yazar, onları saymak piramidin aralıklarında titreme tutmasını kapatıp kamera dururken yanıp söndürüyordu)
@@ -699,6 +732,11 @@ void main()
                 vacated = nv.w > 1.5 && nv.w < 2.5 && nv.x >= 5000.0;
             }
     }
+    // 361: a sliding thin object (a post between the internal samples) is still here: the exact depth shows a thin near surface the 3x3
+    // does not represent. Not vacated; its history is taken from its own previous place in the previous frame's exact depth (below)
+    bool moverMissed = vacated && missedNear;
+    if (moverMissed)
+        vacated = false;
     // 324: hareket eden nesnenin gölge hacmindeki durağan yüzey: gölge kayar, geçmiş tutulmaz / genişletilmiş kutuyla saklanmaz
     // (kalkan hedefin gölgesinin kenarı titreşim örnekleriyle noktalı kalıyordu); TAA'daki gölge kutusu yolu gibi sıkı kırpılır
     // 3x3'ün herhangi bir iç örneği gölge hacmindeyse (291): kenar pikselinde (duvar üstü ile ötedeki gölgeli zemin arası) merkez örnek
@@ -802,6 +840,46 @@ void main()
         for (int k = 0; k < 9; ++k)
             reactiveNow = max(reactiveNow, texelFetch(u_Reactive, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).r);
     bool reactive = reactiveNow > 0.003;
+    // 361: history of a sliding thin object: of the camera reprojection and its 8 neighbours, the previous-frame pixel with the largest share
+    // of a surface at the same distance (the object's velocity is unknown, none of its samples is in this frame's 3x3; the history taken
+    // with the floor's motion did not contain the post, and a sliding target's post vanished every few frames while jumping). Only where a
+    // moving object left a trace in the previous frame (w = 2 mark or the history's motion flag): a still thin object never takes this path
+    bool missedTrack = false;
+    if ((moverMissed || (missedNear && movedBefore)) && !reactive && u_HasExactPrev == 1)
+    {
+        float zN = u_ProjZ.y / erAll.x - u_ProjZ.x;
+        vec4 mw = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, zN, 1.0);
+        mw /= mw.w;
+        vec4 mp = u_PrevViewProj * mw;
+        if (mp.w > 0.0)
+        {
+            ivec2 psz = textureSize(u_ExactPrevRange, 0);
+            vec2 pp = (mp.xy / mp.w * 0.5 + 0.5) * vec2(psz) - 0.5;
+            ivec2 p0 = ivec2(floor(pp + 0.5));
+            float bestS = 0.0;
+            ivec2 bestQ = p0;
+            for (int k = 0; k < 9; ++k)
+            {
+                ivec2 q = p0 + ivec2(k % 3 - 1, k / 3 - 1);
+                if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, psz - 1)))
+                    continue;
+                vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
+                if (rr.x > 1e29 || abs(rr.x - mp.w) > 0.03 * mp.w + 0.02)
+                    continue;
+                float sc = (rr.y <= rr.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactPrevShare, q, 0).r) - 0.1 * length(vec2(q) - pp);
+                if (sc > bestS)
+                {
+                    bestS = sc;
+                    bestQ = q;
+                }
+            }
+            if (bestS > 0.3)
+            {
+                history = max(texelFetch(u_History, bestQ, 0).rgb, vec3(0.0));
+                missedTrack = true;
+            }
+        }
+    }
     // Varyans kırpması (ortalama ± 1.25 sapma ∩ min / max), kanal kanal
     vec3 mean = m1 / 9.0;
     vec3 sigma = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
@@ -898,7 +976,14 @@ void main()
         verifiedHistory = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.002;
         verifiedDark = !verifiedHistory && farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
     }
-    if (!hold && !verifiedHistory)
+    // 361: while the camera is still, the history of a thin near surface of the exact depth (a farther surface 2 pixels away on both sides:
+    // a post, a wire, a thin bar) is not clamped; the exact depth shows the surface is still here, the dark value is its own. The surface is
+    // thinner than an internal pixel: in some jitter phases no sample hits it, and in the phases that do it is mostly a single sample of the
+    // 3x3 that the variance clip treats as an outlier, so the accumulated value was clamped to the floor (the post jumped from 50 to 90 every
+    // 8 frames and came back slowly: distant target posts flickered even with the camera still, steady with SSAA). The silhouette of a large
+    // object (the object itself on one side) is clamped as before
+    bool thinHold = (settle && exThin && !vacated && !reactive) || missedTrack;
+    if (!hold && !verifiedHistory && !thinHold)
     {
         vec3 pad = settle ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
         vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
