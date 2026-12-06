@@ -1,10 +1,11 @@
 # hub
 # 387: Launcher'ın Addons sayfası yalnız bir vitrindi (kartlarda kurma yolu yoktu, alt yazı editörün Addon Manager'ına yönlendiriyordu).
 # Her kartta "Add to Project" var: projeyi seçince addon editör açılmadan projenin Packages klasörüne kurulur (Unreal'ın Fab / Vault'unun
-# "Add to Project"u gibi), kart hangi projelerde kurulu olduğunu gösterir
+# "Add to Project"u gibi), kart hangi projelerde kurulu olduğunu gösterir. The project is made in the test's own hub settings folder,
+# which every run removes first (in {work}/hub387 it stayed behind and the next run failed: "a non-empty folder already exists")
 timeout 120
 wait 20
-hub create basic3d AddonTarget {work}/hub387
+hub create basic3d AddonTarget {work}/_hubcfg_Reg_hub_addon_add_to_project
 wait 10
 hub page addons
 wait 15
