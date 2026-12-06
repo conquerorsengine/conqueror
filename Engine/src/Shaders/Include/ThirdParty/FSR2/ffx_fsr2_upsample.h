@@ -75,7 +75,12 @@ FFX_MIN16_F GetUpsampleLanczosWeight(FFX_MIN16_F2 fSrcSampleOffset, FFX_MIN16_F 
 #endif
 
 FfxFloat32 ComputeMaxKernelWeight() {
-    const FfxFloat32 fKernelSizeBias = 1.0f;
+    // Conqueror Engine change (371): the kernel was narrowed by the full upscale factor (x 1.5 at 67 %), so its main lobe ended
+    // 2/3 of a render pixel from the output pixel and the next samples fell into the negative lobe. Which samples did depended on
+    // where the output pixel sits on the render grid (3 positions repeating at 1.5x): a high-contrast edge against the sky came out
+    // 10-23 levels too dark in a 3-pixel dotted pattern (the wall tops, floor lines; FSR AA + CAS / NIS, TAA + FSR 2). Half the
+    // narrowing keeps the edge solid and is still sharper than TAAU; 1:1 (FSR AA) is unchanged (the factor is 1 there)
+    const FfxFloat32 fKernelSizeBias = 0.5f;
 
     FfxFloat32 fKernelWeight = FfxFloat32(1) + (FfxFloat32(1.0f) / FfxFloat32x2(DownscaleFactor()) - FfxFloat32(1)).x * FfxFloat32(fKernelSizeBias);
 
