@@ -43,6 +43,10 @@ namespace Conqueror
         // 317: editörün Ambient Occlusion görünümü: diğer efektler kapalıyken de SSAO hesaplanır ve görüntüyle (malzeme AO'su) ham
         // olarak çarpılır (ton eşleme / pozlama yok), Unreal'ın AO görselleştirmesi ve Unity HDRP'nin SSAO hata ayıklama görünümü gibi
         void SetAmbientOcclusionView(bool on) { m_AOView = on; }
+        // 363: editor debug views (Ambient Occlusion, Lighting Only, Normals, ...) turn the effects off (settings.Enabled false) but keep the
+        // project's anti-aliasing and upscaler: anti-aliasing only smooths edges and does not change what a view shows. With FXAA in their place
+        // the thin gaps between the cubes flickered in the Ambient Occlusion view while moving the camera
+        void SetDebugViewAntiAliasing(bool on) { m_DebugViewAA = on; }
 
         void ApplyHaloFlare(const glm::vec2& lightScreenPos, const glm::vec3& lightColor,
                             bool lightVisible, bool haloEnabled, std::shared_ptr<class Texture2D> haloTexture,
@@ -208,6 +212,7 @@ namespace Conqueror
         // Unreal render paketi (PostProcessEffects.cpp): SSR + hacimsel sis/bulut birleştirme, TAA, alan derinliği,
         // hareket bulanıklığı, otomatik pozlama. Her biri yalnızca açıkken çalışır ve hedeflerini ilk kullanımda kurar.
         void RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time);
+        void ApplyAOViewBeforeAA();   // 363
         void RunTAA(const PostProcessSettings& settings, const RenderCamera& camera);
         void RunDepthOfField(const PostProcessSettings& settings, const RenderCamera& camera);
         void RunMotionBlur(const PostProcessSettings& settings, const RenderCamera& camera);
@@ -414,6 +419,7 @@ namespace Conqueror
         uint32_t m_Source = 0;          // zincirin şu anki HDR kaynağı (sahne ya da bir efekt çıktısı)
         bool m_AOApplied = false;       // AO sahne efektlerinde uygulandı (birleştirmede tekrar uygulanmaz)
         bool m_AOView = false;          // 317: Ambient Occlusion hata ayıklama görünümü
+        bool m_DebugViewAA = false;     // 363: debug view with effects off keeps the anti-aliasing / upscaler (SetDebugViewAntiAliasing)
         RenderTarget m_HDR[2];          // RGBA16F ara hedefler (sırayla)
         RenderTarget m_SSR, m_Fog, m_Clouds, m_DOFHalf, m_DOFBlur;
         RenderTarget m_History[2];      // TAA geçmişi

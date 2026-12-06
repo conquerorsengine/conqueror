@@ -1,0 +1,29 @@
+# template: fps
+# 363: in the Viewport's Ambient Occlusion view (AO radius 0.5 m, intensity 0.4, power 4, full resolution) the thin gaps between the
+# cubes must not flicker while flying forward. Debug views turned the anti-aliasing off together with the effects (FXAA in its place) and
+# applied the AO after the anti-aliasing; now they keep the project's anti-aliasing and the AO goes through it. Pixels whose difference
+# from SSAA flips back and forth by more than 8 levels in the pyramid region, per frame: 0.47 % with the old view (measured on the same flight), now 0.10 %
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.AmbientOcclusion 1
+render_setting Post.AORadius 0.5
+render_setting Post.AOIntensity 0.4
+render_setting Post.AOPower 4
+render_setting Post.AOFullResolution 1
+shading ao
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/aofl_ssaa 50
+camera_fly 0 0 25 45
+wait 60
+cvar r.AntiAliasing 3
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/aofl_taa 50
+camera_fly 0 0 25 45
+wait 60
+image_seq_flips {work}/aofl_ssaa {work}/aofl_taa 3 46 780 320 1080 570 max 0.25
+quit

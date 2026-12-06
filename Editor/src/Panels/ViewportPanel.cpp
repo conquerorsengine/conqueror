@@ -379,6 +379,11 @@ namespace Conqueror::Editor
         // 317: Ambient Occlusion görünümü malzeme AO'su x ekran uzayı AO (SSAO) gösterir; eskiden yalnız malzeme AO dokusu çıkıyordu
         // (dokusu olmayan şablonlarda her yer bembeyaz). Sahnenin SSAO ayarları (yarıçap, yoğunluk, açık / kapalı) kullanılır
         m_PostStack.SetAmbientOcclusionView(m_Shading == ViewportShading::AmbientOcclusion);
+        // 363: debug views (Unlit, Normals, Lighting Only, Metallic / Roughness, Ambient Occlusion) keep the project's anti-aliasing and
+        // upscaler; only their effects are off. With FXAA in their place the cubes' thin gaps flickered in the Ambient Occlusion view
+        // while flying forward and back (the shaded view was steady)
+        m_PostStack.SetDebugViewAntiAliasing(m_ViewOptions.PostEffects && m_Shading != ViewportShading::Shaded && m_Shading != ViewportShading::Wireframe &&
+                                             m_Shading != ViewportShading::PathTracing);
         // Ton eşleme yalnızca saf 2D sahnede kapalı; görünen bir gökyüzü (HDR) her zaman ton eşlenir.
         // (Boş sahnede gökyüzünün güneşli kısmı kırpılıp beyaza patlıyordu.)
         const bool skyVisible = m_Context && !m_EditorCamera.Is2D() && m_ViewOptions.Skybox
