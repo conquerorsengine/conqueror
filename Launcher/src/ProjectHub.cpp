@@ -22,6 +22,8 @@
 #include <fstream>
 #include <functional>
 #include <cmath>
+#include <memory>
+#include <tuple>
 
 namespace Conqueror::Editor
 {
@@ -915,16 +917,21 @@ namespace Conqueror::Editor
             if (n == "Simulation") return ICON_FA_GLOBE;
             return ICON_FA_FILM;
         };
+        // 403: the selected row is highlighted after the list is done, behind it (draw list channel 0): a click is handled when its row
+        // is drawn, so the rows above it had already been drawn with the old selection and Games stayed blue for a frame
+        ImDrawList* industryDl = ImGui::GetWindowDrawList();
+        ImDrawListSplitter industrySplit;
+        industrySplit.Split(industryDl, 2);
+        industrySplit.SetCurrentChannel(industryDl, 1);
+        std::vector<std::pair<std::string, std::pair<ImVec2, ImVec2>>> industryRows;
         for (const auto& ind : Launcher::GetIndustries())
         {
-            const bool sel = m_Industry == ind;
-            ImGui::PushStyleColor(ImGuiCol_Header, kAccent);
             std::string text = ind;
             if (const size_t amp = text.find(" & "); amp != std::string::npos && ImGui::CalcTextSize(text.c_str()).x > industryW - 40.0f * m_UIScale)
                 text = text.substr(0, amp + 2) + "\n      " + text.substr(amp + 3);
             const std::string label = std::string(industryIcon(ind)) + "  " + text + "##" + ind;
             const bool twoLines = text.find('\n') != std::string::npos;
-            if (ImGui::Selectable(label.c_str(), sel, 0, ImVec2(0, (twoLines ? 48.0f : 34.0f) * m_UIScale)))
+            if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(0, (twoLines ? 48.0f : 34.0f) * m_UIScale)))
             {
                 m_Industry = ind;
                 for (const auto& t : GetTemplates())
@@ -934,22 +941,42 @@ namespace Conqueror::Editor
                         break;
                     }
             }
-            ImGui::PopStyleColor();
+            industryRows.push_back({ ind, { ImGui::GetItemRectMin(), ImGui::GetItemRectMax() } });
         }
+        industrySplit.SetCurrentChannel(industryDl, 0);
+        for (const auto& row : industryRows)
+            if (row.first == m_Industry)
+                industryDl->AddRectFilled(row.second.first, row.second.second, ImGui::GetColorU32(kAccent));
+        industrySplit.Merge(industryDl);
         ImGui::EndChild();
         ImGui::SameLine(0.0f, 14.0f);
-        ImGui::BeginChild("##templates", ImVec2(ImGui::GetContentRegionAvail().x - panelW - 20.0f, 0));
+        const float templatesW = ImGui::GetContentRegionAvail().x - panelW - 20.0f;
         std::vector<HubTemplate> templates;
         for (const auto& t : GetTemplates())
             if (t.Industry == m_Industry)
                 templates.push_back(t);
-        // Flexible card width: at least 200 px; as many cards as fit per row fill the area exactly
+        {
+            // 403: the grid's height is known before it is drawn: the scrollbar is decided from it in this frame, not from the previous
+            // category's content (Games' scrollbar stayed for a frame after switching to Architecture)
+            const float gapPre = 14.0f, availPre = templatesW - ImGui::GetStyle().ScrollbarSize, minPre = 200.0f * m_UIScale;
+            const int colsPre = std::max(1, (int)((availPre + gapPre) / (minPre + gapPre)));
+            const float cardWPre = std::min(280.0f * m_UIScale, (availPre - gapPre * (float)(colsPre - 1)) / (float)colsPre);
+            const int rowsPre = ((int)templates.size() + colsPre - 1) / colsPre;
+            ImGui::SetNextWindowContentSize(ImVec2(0.0f, (float)rowsPre * (cardWPre * 0.95f + gapPre)));
+        }
+        ImGui::BeginChild("##templates", ImVec2(templatesW, 0));
+        // Flexible card width: at least 200 px; as many cards as fit per row fill the area exactly. The width is the child's own width
+        // minus a scrollbar, whether or not a scrollbar shows this frame (403): ImGui decides the scrollbar from the previous frame's
+        // content, and switching from Games (a scrollbar) to Architecture (one card) laid the card out a scrollbar narrower in the first
+        // frame and wider in the next
         const float gap = 14.0f;
-        const float avail = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
+        const float avail = ImGui::GetWindowWidth() - ImGui::GetStyle().ScrollbarSize;
         const float minCardW = 200.0f * m_UIScale;
         const int columns = std::max(1, (int)((avail + gap) / (minCardW + gap)));
         const float cardW = std::min(280.0f * m_UIScale, (avail - gap * (float)(columns - 1)) / (float)columns);
         const float cardH = cardW * 0.95f;
+        m_LayoutCardW = cardW;
+        m_LayoutIndustry = m_Industry;
         for (int i = 0; i < (int)templates.size(); ++i)
         {
             const auto& t = templates[(size_t)i];
@@ -993,13 +1020,24 @@ namespace Conqueror::Editor
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f, 14.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
         ImGui::BeginChild("##newproject", ImVec2(panelW, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
+        // 403: every width in the panel comes from the panel's own width minus a scrollbar, not from the space left this frame: the
+        // scrollbar follows the previous frame's content, so a template with a longer text (Architecture) was laid out without it in the
+        // first frame and re-wrapped, with a smaller image and a shifted form, a frame later
+        const float layoutW = ImGui::GetWindowWidth() - 2.0f * ImGui::GetStyle().WindowPadding.x - ImGui::GetStyle().ScrollbarSize;
+        m_LayoutPanelW = layoutW;
+        const float panelX = ImGui::GetCursorPosX();
+        auto wrapped = [&](const char* text) {
+            ImGui::PushTextWrapPos(panelX + layoutW);
+            ImGui::TextUnformatted(text);
+            ImGui::PopTextWrapPos();
+        };
         const HubTemplate* t = Launcher::FindTemplate(m_TemplateId);
         if (t)
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImVec2 a = ImGui::GetCursorScreenPos();
             // Selected template: large 16:9 image
-            const float artW = ImGui::GetContentRegionAvail().x;
+            const float artW = layoutW;
             const float artH = TemplateThumbnail(t->Id, true) ? std::round(artW * 9.0f / 16.0f) : 120.0f;
             DrawTemplateArt(dl, a, ImVec2(a.x + artW, a.y + artH), *t, 4.0f, TemplateThumbnail(t->Id, true));
             ImGui::Dummy(ImVec2(0, artH + 8.0f));
@@ -1007,13 +1045,13 @@ namespace Conqueror::Editor
             ImGui::TextUnformatted(t->Name.c_str());
             ImGui::PopFont();
             ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
-            ImGui::TextWrapped("%s", t->Description.c_str());
+            wrapped(t->Description.c_str());
             ImGui::PopStyleColor();
             for (const auto& f : t->Features)
             {
                 ImGui::TextColored(ImVec4(0.45f, 0.85f, 0.55f, 1.0f), ICON_FA_CHECK);
                 ImGui::SameLine();
-                ImGui::TextWrapped("%s", f.c_str());
+                wrapped(f.c_str());
             }
             ImGui::Spacing();
             ImGui::Separator();
@@ -1028,7 +1066,7 @@ namespace Conqueror::Editor
         }
         char nameBuf[128];
         std::snprintf(nameBuf, sizeof(nameBuf), "%s", m_NewName.c_str());
-        ImGui::SetNextItemWidth(-1);
+        ImGui::SetNextItemWidth(layoutW);
         if (ImGui::InputText("##pname", nameBuf, sizeof(nameBuf)))
         {
             m_NewName = nameBuf;
@@ -1037,14 +1075,14 @@ namespace Conqueror::Editor
         ImGui::TextUnformatted("Location");
         char locBuf[512];
         std::snprintf(locBuf, sizeof(locBuf), "%s", m_NewLocation.c_str());
-        ImGui::SetNextItemWidth(-40.0f);
+        ImGui::SetNextItemWidth(layoutW - 40.0f);
         if (ImGui::InputText("##ploc", locBuf, sizeof(locBuf)))
         {
             m_NewLocation = locBuf;
             m_NewNameRefresh = 0;
         }
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FOLDER "##browse", ImVec2(-1, 0)))
+        if (ImGui::Button(ICON_FA_FOLDER "##browse", ImVec2(40.0f - ImGui::GetStyle().ItemSpacing.x, 0)))
         {
             nfdu8char_t* out = nullptr;
             if (NFD_PickFolderU8(&out, m_NewLocation.c_str()) == NFD_OKAY && out)
@@ -1057,7 +1095,7 @@ namespace Conqueror::Editor
         ImGui::Spacing();
         const char* backends[] = { "Jolt (fast, default)", "MuJoCo (articulated)" };
         ImGui::TextUnformatted("3D physics engine");
-        ImGui::SetNextItemWidth(-1);
+        ImGui::SetNextItemWidth(layoutW);
         ImGui::Combo("##physics", &m_PhysicsBackend, backends, 2);
         if (t && !t->Addons.empty())
         {
@@ -1065,7 +1103,7 @@ namespace Conqueror::Editor
             std::string list;
             for (auto& a : t->Addons) list += (list.empty() ? "" : ", ") + a;
             ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
-            ImGui::TextWrapped("%s", list.c_str());
+            wrapped(list.c_str());
             ImGui::PopStyleColor();
         }
         ImGui::Spacing();
@@ -1081,12 +1119,12 @@ namespace Conqueror::Editor
         else
         {
             ImGui::PushStyleColor(ImGuiCol_Text, kTextDim);
-            ImGui::TextWrapped("%s", target.string().c_str());
+            wrapped(target.string().c_str());
             ImGui::PopStyleColor();
         }
         ImGui::Spacing();
         ImGui::BeginDisabled(!valid || !t);
-        if (AccentButton(ICON_FA_ROCKET "  Create Project", ImVec2(-1, 40.0f)))
+        if (AccentButton(ICON_FA_ROCKET "  Create Project", ImVec2(layoutW, 40.0f)))
         {
             m_CreatedName = finalName;
             CreateFromTemplate(m_TemplateId, finalName, m_NewLocation, true);
@@ -1461,6 +1499,24 @@ namespace Conqueror::Editor
             {
                 const bool want = a[2] == "1";
                 if (m_TipShown != want) { err = std::string("card tooltip ") + (m_TipShown ? "shown" : "hidden"); return false; }
+                return true;
+            }
+            if (a[1] == "layout_stable" && a.size() > 2)
+            {
+                // 403: over the next N frames the template cards and the right panel keep their width while the industry stays the same
+                // (switching Games -> Architecture laid the card out narrower and the panel without its scrollbar for a frame)
+                auto prev = std::make_shared<std::tuple<std::string, float, float>>();
+                Automation::AddFrameCheck("hub layout stable", std::max(1, std::atoi(a[2].c_str())), [this, prev](uint32_t, uint32_t, std::string& e) {
+                    auto& [ind, cw, pw] = *prev;
+                    if (!ind.empty() && ind == m_LayoutIndustry && (std::abs(cw - m_LayoutCardW) > 0.01f || std::abs(pw - m_LayoutPanelW) > 0.01f))
+                    {
+                        e = "New Project layout changed without a new industry: card " + std::to_string(cw) + " -> " + std::to_string(m_LayoutCardW) +
+                            ", panel " + std::to_string(pw) + " -> " + std::to_string(m_LayoutPanelW);
+                        return false;
+                    }
+                    *prev = { m_LayoutIndustry, m_LayoutCardW, m_LayoutPanelW };
+                    return true;
+                });
                 return true;
             }
             if (a[1] == "learn" && a.size() > 2) { m_LearnTopic = std::atoi(a[2].c_str()); return true; }

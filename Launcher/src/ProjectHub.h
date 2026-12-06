@@ -159,6 +159,9 @@ namespace Conqueror::Editor
         // Yeni proje
         std::string m_TemplateId = "basic3d";
         std::string m_Industry = "Games";   // New Project: selected industry (like Unreal)
+        // 403: the New Project page's layout this frame (automation: "hub layout_stable" checks it does not change while the industry stays)
+        float m_LayoutCardW = 0.0f, m_LayoutPanelW = 0.0f;
+        std::string m_LayoutIndustry;
         std::string m_NewName = "My Game";
         std::string m_CreatedName;      // the name created by the last "Create Project" (shown while the window closes)
         bool m_NewNameEdited = false;   // the user typed the name: automatic numbering does not change the name in the box

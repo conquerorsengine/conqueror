@@ -1,0 +1,22 @@
+# hub
+# 403 (the user's images 143-144): in New Project, switching from Games to Architecture first showed a narrower Archviz card and the
+# right panel laid out without its scrollbar, then a frame later the card widened and the panel's image, text and Create Project
+# button shifted. ImGui decides a child window's scrollbar from the previous frame's content; the card grid took its width from the
+# space left this frame and the panel its widths from it too. Both now take their widths from their own size minus a scrollbar, the
+# grid tells its height before it is drawn, and the industry highlight is drawn after the list (the clicked row's highlight was a frame
+# late). Check: while the industry does not change, the card and panel widths stay the same from frame to frame, across switches
+wait 5
+hub page new
+wait 30
+click_item Games
+wait 40
+hub layout_stable 200
+click_item Architecture
+wait 40
+click_item Games
+wait 40
+click_item Simulation
+wait 40
+click_item Games
+wait 50
+quit
