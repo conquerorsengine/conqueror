@@ -628,6 +628,39 @@ namespace Conqueror
         m_AOApplied = ao;
     }
 
+    // 363: Ambient Occlusion debug view with the project's anti-aliasing (effects off): the AO is multiplied into the scene here, before the
+    // anti-aliasing, as the shaded view does in RunSceneEffects. In the final composite (after the anti-aliasing) the SSAO of each jittered
+    // frame was shown unfiltered: its grain shimmered with TAA while the camera stood still
+    void PostProcessStack::ApplyAOViewBeforeAA()
+    {
+        auto combine = PostProcess::GetShader("SceneFX");
+        if (!Valid(combine) || !m_AOValid || !m_AOBlur.Texture)
+            return;
+        RenderTarget& out = NextHDRTarget();
+        glBindFramebuffer(GL_FRAMEBUFFER, out.Framebuffer);
+        glViewport(0, 0, out.Width, out.Height);
+        combine->Bind();
+        combine->SetInt("u_Scene", 0);
+        combine->SetInt("u_Depth", 1);
+        combine->SetInt("u_AO", 2);
+        combine->SetInt("u_UseGI", 0);
+        combine->SetInt("u_UseAO", 1);
+        combine->SetInt("u_AOIndirectOnly", 0);
+        combine->SetFloat2("u_AONearFar", m_AONearFar);
+        combine->SetInt("u_UseSSR", 0);
+        combine->SetInt("u_UseClouds", 0);
+        combine->SetInt("u_CloudDome", 0);
+        combine->SetInt("u_UseFog", 0);
+        combine->SetFloat2("u_FullSize", glm::vec2((float)m_Width, (float)m_Height));
+        BindTexture(0, m_Source);
+        BindTexture(1, GetSceneDepthTexture());
+        BindTexture(2, m_AOBlur.Texture);
+        PostProcess::DrawFullscreenQuad();
+        Renderer::GetStats().PostProcessPasses++;
+        m_Source = out.Texture;
+        m_AOApplied = true;
+    }
+
     // ------------------------------------------------------------------ Temporal AA
 
     // Nesne hareket vektörleri: bu karede hareket eden opak nesneler sahne derinliğine kendi önceki konumlarıyla çizilir.

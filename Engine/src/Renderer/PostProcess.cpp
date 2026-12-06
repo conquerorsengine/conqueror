@@ -1749,7 +1749,9 @@ namespace Conqueror
         }
         // Eski sahnelerin AA listesindeki yükselticiler (FSR, DLSS, CAS ...) planda TAA + yükseltici / keskinleştirme olur
         const AntiAliasing::Plan plan = AntiAliasing::GetPlan(settings);
-        AntiAliasingMode aa = AntiAliasing::ResolveForThisSystem(settings.Enabled ? plan.AA : AntiAliasingMode::FXAA);
+        // 363: an editor debug view keeps the project's anti-aliasing and upscaler while its effects are off
+        const bool aaOn = settings.Enabled || m_DebugViewAA;
+        AntiAliasingMode aa = AntiAliasing::ResolveForThisSystem(aaOn ? plan.AA : AntiAliasingMode::FXAA);
         // Ortografik kamerada zamansal yöntem yok (TAA FXAA'ya, TXAA MSAA'ya düşer)
         if (camera.Orthographic)
         {
@@ -1764,7 +1766,7 @@ namespace Conqueror
         if (aa == AntiAliasingMode::FXAA && !litScene)
             aa = AntiAliasingMode::None;
         m_AAMode = aa;
-        if (!settings.Enabled)
+        if (!aaOn)
             return;
         // Süper örnekleme yerelden yüksek çözünürlükte çizer: o sırada yükseltici kullanılmaz
         if (!AntiAliasing::IsSupersampling(aa))
@@ -2478,8 +2480,11 @@ namespace Conqueror
         // FSR (RCAS) ve CAS kendi keskinleştirmesini yapar: TAA keskinliği eklenmez
         const bool ownSharpen = casNative || (resample && (up == UpscalerMode::FSR1 || up == UpscalerMode::CAS));
         float sharpenAmount = ((taa && !ownSharpen) ? settings.TAASharpness : 0.0f) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f);
-        if (!settings.Enabled || m_PointUpscale)
+        // 363: with the effects off (debug view) only the temporal anti-aliasing's own sharpness stays
+        if (m_PointUpscale)
             sharpenAmount = 0.0f;
+        else if (!settings.Enabled)
+            sharpenAmount = (m_DebugViewAA && taa && !ownSharpen) ? settings.TAASharpness : 0.0f;
         const float upSharp = std::clamp(settings.UpscaleSharpness, 0.0f, 1.0f);
 
         auto motion = PostProcess::GetShader("MotionVectors");
@@ -3672,19 +3677,23 @@ namespace Conqueror
         m_Source = GetSceneColorTexture();
         m_AOApplied = false;
         const bool fx = settings.Enabled && !m_PointUpscale;
+        // 363: anti-aliasing passes also run in an editor debug view (effects off, SetDebugViewAntiAliasing)
+        const bool aaFx = (settings.Enabled || m_DebugViewAA) && !m_PointUpscale;
         if (fx)
             RunSceneEffects(settings, camera, time);
+        else if (aaFx && m_AOView && settings.AmbientOcclusion)
+            ApplyAOViewBeforeAA();   // 363: the Ambient Occlusion view's AO goes through the anti-aliasing (PostProcessEffects.cpp)
         m_TAAResolved = false;
         // TAAU seçiliyken zamansal kenar yumuşatma TAAU'nun kendisidir (Unreal'daki gibi zamansal yükseltici TAA'nın yerini alır)
         if (m_HoldTemporalHistory)
             ;   // hata ayıklama görünümü: TAA çalışmaz, geçmiş son ışıklı karede kalır
-        else if (fx && UsesTAAResolve(m_AAMode, settings) && !camera.Orthographic && !IsLDRTemporalUpscaler(m_Upscaler) && !m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX)
+        else if (aaFx && UsesTAAResolve(m_AAMode, settings) && !camera.Orthographic && !IsLDRTemporalUpscaler(m_Upscaler) && !m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX)
             RunTAA(settings, camera);
         else
             m_HistoryValid = false;
         // SMAA T2x / TAAU: çözüm RunFinal'da (LDR); hız vektörleri ve bu karenin titreşimli ters matrisi şimdi
         const bool t2xSeparate = m_AAMode == AntiAliasingMode::SMAA_T2X && !UsesTAAResolve(m_AAMode, settings);
-        if (fx && (t2xSeparate || IsLDRTemporalUpscaler(m_Upscaler) || m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX) && !camera.Orthographic && m_JitterActive)
+        if (aaFx && (t2xSeparate || IsLDRTemporalUpscaler(m_Upscaler) || m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX) && !camera.Orthographic && m_JitterActive)
         {
             m_FinalHasVelocity = RenderObjectVelocity(camera);
             m_FinalInvViewProj = glm::inverse(JitteredProjection(camera) * camera.View);
@@ -3756,7 +3765,7 @@ namespace Conqueror
         }
         // Tek kare yöntemlerinde zamansal kararlılık (RunFinal'da, kenar yumuşatmasından sonra): nesne hareket vektörleri, bu
         // karenin (titreşimsiz) ters matrisi ve kameranın kıpırdayıp kıpırdamadığı şimdi
-        if (fx && m_StabilityActive && !camera.Orthographic)
+        if (aaFx && m_StabilityActive && !camera.Orthographic)
         {
             // SMAA T2x: hız vektörleri ve titreşimli ters matris yukarıda (T2x çözümü için) hazırlandı; katman titreşimsiz matrisi kullanır
             const bool t2xPrepared = t2xSeparate && m_JitterActive;
@@ -3860,7 +3869,7 @@ namespace Conqueror
         // Hata ayıklama görünümünde önceki kare derinliği ve matrisi son ışıklı karede kalır (donmuş TAA / GI geçmişiyle eşleşir)
         if (!m_HoldTemporalHistory)
         {
-            SavePrevDepth(fx && !camera.Orthographic && m_JitterActive);
+            SavePrevDepth(aaFx && !camera.Orthographic && m_JitterActive);
             // Sonraki kare için: titreşimsiz görüş-izdüşüm (TAA / hareket bulanıklığı yeniden izdüşümü), istekler
             m_PrevViewProj = camera.Projection * camera.View;
             m_HasPrevViewProj = true;
@@ -3873,11 +3882,11 @@ namespace Conqueror
         {
             // Kenar yumuşatma istekleri (sonraki karenin sahne hedefi ve titreşimi)
             const AntiAliasingMode next = m_AAMode;
-            const bool temporal = fx && !camera.Orthographic && UsesTAAResolve(next, settings);
-            const bool t2x = fx && !camera.Orthographic && next == AntiAliasingMode::SMAA_T2X && !temporal;
-            const bool taau = fx && !camera.Orthographic && IsLDRTemporalUpscaler(m_Upscaler);
+            const bool temporal = aaFx && !camera.Orthographic && UsesTAAResolve(next, settings);
+            const bool t2x = aaFx && !camera.Orthographic && next == AntiAliasingMode::SMAA_T2X && !temporal;
+            const bool taau = aaFx && !camera.Orthographic && IsLDRTemporalUpscaler(m_Upscaler);
             // DLSS de FSR 2'nin titreşim dizisini kullanır (Halton 2,3; evre sayısı 8 x ölçek², NVIDIA'nın önerisi)
-            const bool fsr2 = fx && (m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX);
+            const bool fsr2 = aaFx && (m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX);
             m_WantTAA = temporal || t2x || taau || fsr2;   // titreşim (+ hareket bayrağı için normal eki)
             m_WantTXAA = temporal && next == AntiAliasingMode::TXAA && !fsr2;
             // Temporal Stability: çoklu örnekli yöntemlerde de titreşim sahneye uygulanır (TXAA gibi); uygulanmayınca TAA olmayan bir
@@ -3901,12 +3910,12 @@ namespace Conqueror
                 m_WantCoverageSamples = 16;
             else
                 m_WantCoverageSamples = 0;
-            m_WantRenderScale = (fx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
+            m_WantRenderScale = (aaFx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
             m_WantGeometry = next == AntiAliasingMode::GBAA || next == AntiAliasingMode::SRAA;
             // Tek kare yöntemlerinde zamansal kararlılık: hareket verisi (nesne hareket vektörleri, önceki konum) toplanır
             // SMAA T2x: iki titreşim konumunu birleştirir, hareket ederken pikselden ince ayrıntı yine yanıp sönüyordu; katman T2x'in
             // birleşik çıktısında çalışır (dururken çıktı sabit, katman dokunmaz)
-            m_WantStability = fx && !camera.Orthographic && settings.TemporalStability && !temporal && !taau && !fsr2
+            m_WantStability = aaFx && !camera.Orthographic && settings.TemporalStability && !temporal && !taau && !fsr2
                               && (AntiAliasing::IsSingleFrame(next) || t2x);
         }
         if (!m_HoldTemporalHistory)
