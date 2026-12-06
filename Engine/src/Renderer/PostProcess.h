@@ -110,6 +110,7 @@ namespace Conqueror
         uint32_t TakeDisocclusionWarmup(bool objectsVanished);
         uint32_t WarmupPhases() const;   // etkin zamansal yöntemin titreşim döngüsünün bu kare dışındaki evre sayısı
         uint32_t m_DisocclusionCalls = 0, m_LastDisocclusionWarmup = 0xFFFF0000u;
+        uint32_t m_EditRestartLeft = 0, m_EditRestartIndex = 0;   // 368: native TAA frames left in an edit warm-up's re-accumulation
 
         // Renderer3D: şu an bu görünümün sahne hedefine çiziliyorsa Temporal AA alt piksel titreşimi (NDC)
         static bool GetCurrentJitter(glm::vec2& outNDC);

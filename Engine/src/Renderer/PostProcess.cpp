@@ -1162,7 +1162,18 @@ namespace Conqueror
         if (!objectsVanished || !m_CameraStill || !m_JitterActive || m_HoldTemporalHistory || m_DisocclusionCalls - m_LastDisocclusionWarmup < 30u)
             return 0u;
         m_LastDisocclusionWarmup = m_DisocclusionCalls;
-        return WarmupPhases();
+        // 368: native TAA (the event frame went through RunTAA) re-accumulates the pixels this edit changed over the warm-up draws
+        // (TAA.cqsh u_EditRestart). The event frame itself was drawn before the edit was known: one more draw completes the jitter cycle,
+        // the shown frame is then the mean of all its phases (with one draw fewer it lacked one and moved by up to 6 levels a frame later)
+        uint32_t phases = WarmupPhases();
+        m_EditRestartIndex = 0;
+        m_EditRestartLeft = 0;
+        if (m_TAAResolved)
+        {
+            ++phases;
+            m_EditRestartLeft = phases;
+        }
+        return phases;
     }
 
     uint32_t PostProcessStack::WarmupPhases() const
