@@ -1284,6 +1284,23 @@ void main()
                 shown *= 0.995 / shownL;
             DisplayOut = vec4(Expand(shown), outAlpha);
         }
+        else if (farDepth >= 1.0 || ViewW(farUV, farDepth) > closestW * 1.05 + 0.05)
+        {
+            // 358: a silhouette pixel (sky or a much farther surface in its 3x3: the beam's edge against the sky) whose history is kept
+            // during the muzzle flash shows its kept history + the light's low-frequency change (this frame's 3x3 mean - the history's 3x3
+            // mean where this frame's samples were in the previous frame), as TAAU does. The light-mapped result fitted each pixel's mapping
+            // to its own jittered neighbourhood: the edge copied the jittered frame's steps and looked dashed in the frames of the flash
+            vec3 histBox = vec3(0.0);
+            vec2 foot = v_UV - u_JitterUV - velocity;
+            for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x)
+                histBox += RGBToYCoCg(Compress(max(texture(u_History, foot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
+            vec3 shown = max(YCoCgToRGB(RGBToYCoCg(Compress(historyBeforeLight)) + boxMean - histBox / 9.0), vec3(0.0));
+            float shownL = Luminance(shown);
+            if (shownL > 0.995)
+                shown *= 0.995 / shownL;
+            DisplayOut = vec4(Expand(shown), outAlpha);
+        }
     }
     if (u_Debug == 1)
     {
