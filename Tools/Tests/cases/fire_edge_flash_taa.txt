@@ -1,0 +1,53 @@
+# template: fps
+# 358: native TAA, standing in front of the bridge and shooting at its underside next to the front face (the user's 4th image), the
+# face's top edge against the sky must not turn dashed / stair-stepped in the frames of the muzzle flash. During the flash a silhouette
+# pixel's history is kept, and it showed the light-mapped, clamped result, which copied the jittered frame's steps; it now shows the kept
+# history + the light's low-frequency change, as TAAU does. Edge pixels off SSAA by more than 16 levels on the top edge in the frame after
+# the flash: before 230, now 103; edge roughness along it 21.0 (SSAA 13.1) -> 12.5
+timeout 600
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/fire358t_ssaa
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/fire358t_taa
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+image_seq_trail {work}/fire358t_ssaa {work}/fire358t_taa 9 9 480 195 680 218 diff 16 edges 1 max 170
+stop
+wait 5
+quit
