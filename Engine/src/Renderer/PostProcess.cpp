@@ -3375,6 +3375,7 @@ namespace Conqueror
             BindTexture(3, normals);
             BindTexture(4, m_FinalHasVelocity ? m_Velocity.Texture : 0);
             taau->SetInt("u_Debug", taauDebug ? 1 : 0);
+            taau->SetInt("u_LoopOne", 1);   // OWN-1 (TAAU.cqsh)
             taau->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             taau->SetInt("u_ParticleFreeze", particleFreeze ? 1 : 0);
             if (taauDebug)

@@ -18,6 +18,9 @@ void main()
 #type fragment
 #version 450 core
 layout(location = 0) out vec4 FragColor;
+// OWN-1: loop bounds through a uniform (1): the driver cannot unroll the loops and start all their texture reads at once; unrolled,
+// TAAU needed all 256 vector registers (one wave per SIMD, nothing hides the reads' latency)
+uniform int u_LoopOne = 1;
 layout(location = 1) out vec4 DebugOut;   // r.TAADebug: pikselin geçmiş yolu renkle (geçmişe yazılmaz, yalnız gösterilir)
 layout(location = 2) out vec4 DisplayOut; // 338: ışık dondurulan karede gösterilen renk (geçmişten ayrı; başka karelerde bağlı değil)
 in vec2 v_UV;
@@ -94,8 +97,8 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, vec2 inSize, out float occW
     vec2 pp = prevUV * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
     float dmax = 0.0;
-    for (int j = 0; j <= 1; ++j)
-    for (int i = 0; i <= 1; ++i)
+    for (int j = 0; j <= 1 * u_LoopOne; ++j)
+    for (int i = 0; i <= 1 * u_LoopOne; ++i)
         dmax = max(dmax, texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r);
     occW = ViewW(prevUV, dmax);
     if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
@@ -136,7 +139,7 @@ vec3 SampleHistoryLanczos(vec2 uv)
     vec2 base = floor(pos);
     vec2 f = pos - base;
     float wx[6], wy[6];
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
         wx[i] = Lanczos3(float(i - 2) - f.x);
         wy[i] = Lanczos3(float(i - 2) - f.y);
@@ -145,8 +148,8 @@ vec3 SampleHistoryLanczos(vec2 uv)
     float wsum = 0.0;
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
     ivec2 b = ivec2(base);
-    for (int j = 0; j < 6; ++j)
-    for (int i = 0; i < 6; ++i)
+    for (int j = 0; j < 6 * u_LoopOne; ++j)
+    for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
         vec3 t = max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
         float w = wx[i] * wy[j];
@@ -215,7 +218,7 @@ bool SurfaceHistory(float dist, bool sky, out vec3 color)
     ivec2 p0 = ivec2(floor(pp));
     float best = 1e9;
     bool found = false;
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4 * u_LoopOne; ++k)
     {
         ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
         vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -298,8 +301,8 @@ void main()
     vec3 cN = vec3(0.0), cF = vec3(0.0);
     float wN = 0.0, wF = 0.0, wNmax = 0.0, wFmax = 0.0;
     vec3 bNlo = vec3(1e9), bNhi = vec3(-1e9), bFlo = vec3(1e9), bFhi = vec3(-1e9);
-    for (int y = -1; y <= 1; ++y)
-    for (int x = -1; x <= 1; ++x)
+    for (int y = -1; y <= 1 * u_LoopOne; ++y)
+    for (int x = -1; x <= 1 * u_LoopOne; ++x)
     {
         ivec2 t = clamp(base + ivec2(x, y), ivec2(0), inMax);
         vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
@@ -392,7 +395,7 @@ void main()
         vec2 wide = texelFetch(u_ExactWide, outPix, 0).rg;
         float nearN = wide.x, farN = wide.y;
         exactOk = true;
-        for (int k = 0; k < 9; ++k)
+        for (int k = 0; k < 9 * u_LoopOne; ++k)
         {
             float w = wz[k] > 1e8 ? 1e30 : wz[k];
             exactOk = exactOk && (w > 1e29 ? farN > 1e29 : (w >= nearN * 0.97 - 0.02 && (farN > 1e29 || w <= farN * 1.03 + 0.02)));
@@ -456,7 +459,7 @@ void main()
     // Derinlik silueti: 3x3'te gökyüzü ya da uzaklık farkı %2'den büyük. İnce aralık deseni: bir satırda / sütunda ortadaki örnek iki
     // yanındakinden derin, iki yan aynı uzaklıkta (küplerin arası); siluet sayılmaz
     float wNearest = 1e9, wFarthest = 0.0;
-    for (int k = 0; k < 9; ++k)
+    for (int k = 0; k < 9 * u_LoopOne; ++k)
         if (wz[k] < 1e8)
         {
             wNearest = min(wNearest, wz[k]);
@@ -473,13 +476,13 @@ void main()
     {
         float tolR = erAll.y <= erAll.x * 1.02 + 0.02 ? min(0.03 * erAll.x + 0.02, (erAll.y - erAll.x) * 3.75 + 0.003 * erAll.x + 0.01)
                                                       : 0.004 * erAll.x + 0.02;
-        for (int k = 0; k < 9; ++k)
+        for (int k = 0; k < 9 * u_LoopOne; ++k)
             nearRep = nearRep || (wz[k] < 1e8 && abs(wz[k] - erAll.x) < tolR);
     }
     bool thinGap = false;
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < 3 * u_LoopOne; ++k)
     {
-        for (int axis = 0; axis < 2; ++axis)
+        for (int axis = 0; axis < 2 * u_LoopOne; ++axis)
         {
             float a = axis == 0 ? wz[k * 3] : wz[k];
             float m = axis == 0 ? wz[k * 3 + 1] : wz[3 + k];
@@ -549,7 +552,7 @@ void main()
     {
         bool nr[8];
         const ivec2 axisOff[8] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1), ivec2(0, -1), ivec2(2, 0), ivec2(-2, 0), ivec2(0, -2), ivec2(0, 2));
-        for (int k = 0; k < 8; ++k)
+        for (int k = 0; k < 8 * u_LoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
             float ad = texelFetch(u_Depth, t, 0).r;
@@ -590,7 +593,7 @@ void main()
                 ivec2 p0 = ivec2(floor(pp));
                 vec2 pf = pp - vec2(p0);
                 float surfaceShare = 0.0;   // gökyüzü pikseli: geçmişin çift doğrusal ayak izinde önceki karedeki yüzey payı
-                for (int k = 0; k < 4; ++k)
+                for (int k = 0; k < 4 * u_LoopOne; ++k)
                 {
                     ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                     vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -613,7 +616,7 @@ void main()
                 {
                     float bestW = 0.0, bestD = 0.0;
                     ivec2 bestQ = p0;
-                    for (int k = 0; k < 4; ++k)
+                    for (int k = 0; k < 4 * u_LoopOne; ++k)
                     {
                         ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                         vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -639,7 +642,7 @@ void main()
                             vec2 auv = v_UV - (nuv - quv);
                             ivec2 esz = textureSize(u_ExactRange, 0);
                             ivec2 np = ivec2(floor(nuv * vec2(esz)));
-                            for (int k = 0; k < 9; ++k)
+                            for (int k = 0; k < 9 * u_LoopOne; ++k)
                             {
                                 vec2 er = texelFetch(u_ExactRange, clamp(np + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), esz - 1), 0).rg;
                                 movedConfirmed = movedConfirmed || (er.x < 1e29 && sn.w >= er.x * 0.97 - 0.02 && sn.w <= er.y * 1.03 + 0.02);
@@ -647,7 +650,7 @@ void main()
                             vec2 ap = auv * vec2(psz) - 0.5;
                             ivec2 a0 = ivec2(floor(ap));
                             vec2 af = ap - vec2(a0);
-                            for (int k = 0; k < 4; ++k)
+                            for (int k = 0; k < 4 * u_LoopOne; ++k)
                             {
                                 ivec2 q = clamp(a0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                                 vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -768,7 +771,7 @@ void main()
         float cwN = ViewW(closestUV, closest);
         bool nr[8];
         const ivec2 axisOff[8] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1), ivec2(0, -1), ivec2(2, 0), ivec2(-2, 0), ivec2(0, -2), ivec2(0, 2));
-        for (int k = 0; k < 8; ++k)
+        for (int k = 0; k < 8 * u_LoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
             float ad = texelFetch(u_Depth, t, 0).r;
@@ -793,7 +796,7 @@ void main()
         float slopeW = farthest > closest ? 0.5 * (ViewW((vec2(farTex) + 0.5) * u_InTexel, farthest) - curW) : 0.0;
         float tolW = 0.03 * prevClip.w + 0.02 + 1.5 * slopeW;
         historyDepthOk = false;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < 4 * u_LoopOne; ++k)
         {
             ivec2 pt = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
             float pd = texelFetch(u_PrevDepth, pt, 0).r;
@@ -820,12 +823,12 @@ void main()
     {
         float fogTarget[2] = float[2](exactOk && exactMixed ? min(dF, 1e9) : (exactTrack ? (exactSky ? 1e9 : exactW) : -1.0), min(dN, 1e9));
         vec3 fogD[2] = vec3[2](texelFetch(u_FogDelta, closestTex, 0).rgb, vec3(0.0));
-        for (int g = 0; g < 2; ++g)
+        for (int g = 0; g < 2 * u_LoopOne; ++g)
         {
             if (fogTarget[g] < 0.0 || (g == 1 && !(exactOk && exactMixed)))
                 continue;
             float best = 1e30;
-            for (int k = 0; k < 9; ++k)
+            for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
                 float e = abs(wz[k] - fogTarget[g]);
                 if (e < best)
@@ -852,7 +855,7 @@ void main()
     {
         vec2 hp = prevUV * outSize - 0.5;
         ivec2 h0 = clamp(ivec2(floor(hp)), ivec2(0), ivec2(outSize) - 1);
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < 4 * u_LoopOne; ++k)
             movedBefore = movedBefore || (u_HistoryCarry == 0 && texelFetch(u_History, clamp(h0 + ivec2(k & 1, k >> 1), ivec2(0), ivec2(outSize) - 1), 0).a >= 4095.5);
     }
     float stateBefore = mod(stateRaw, 4096.0);
@@ -866,7 +869,7 @@ void main()
     // sararmış) parçacık sayılmadan geçmişe giriyor, titreme tutması onu tutuyor, seri ateşte tavanda hilal / yay izleri kalıyordu
     float reactiveNow = 0.0;
     if (u_HasReactive == 1)
-        for (int k = 0; k < 9; ++k)
+        for (int k = 0; k < 9 * u_LoopOne; ++k)
             reactiveNow = max(reactiveNow, texelFetch(u_Reactive, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).r);
     bool reactive = reactiveNow > 0.003;
     // 361: history of a sliding thin object: of the camera reprojection and its 8 neighbours, the previous-frame pixel with the largest share
@@ -887,7 +890,7 @@ void main()
             ivec2 p0 = ivec2(floor(pp + 0.5));
             float bestS = 0.0;
             ivec2 bestQ = p0;
-            for (int k = 0; k < 9; ++k)
+            for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
                 ivec2 q = p0 + ivec2(k % 3 - 1, k / 3 - 1);
                 if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, psz - 1)))
@@ -995,7 +998,7 @@ void main()
         ivec2 psz = textureSize(u_ExactPrevRange, 0);
         vec2 pp = prevUV * vec2(psz);
         float nearMin = 1e30, farMax = 0.0;
-        for (int k = 0; k < 5; ++k)
+        for (int k = 0; k < 5 * u_LoopOne; ++k)
         {
             vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
             vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
@@ -1162,8 +1165,8 @@ void main()
         // this frame's jittered samples hit or missed moved the difference by a third of the gap's contrast from frame to frame, and the
         // gaps between the cubes blinked under the smoke (the smoke itself is soft; a 5x5 mean keeps it)
         vec3 histMean = vec3(0.0), curMean5 = vec3(0.0);
-        for (int y = -2; y <= 2; ++y)
-            for (int x = -2; x <= 2; ++x)
+        for (int y = -2; y <= 2 * u_LoopOne; ++y)
+            for (int x = -2; x <= 2 * u_LoopOne; ++x)
             {
                 histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
                 curMean5 += RGBToYCoCg(max(texelFetch(u_Current, clamp(base + ivec2(x, y), ivec2(0), inMax), 0).rgb, vec3(0.0)));
@@ -1179,8 +1182,8 @@ void main()
     else if (lightFrozen)
     {
         vec3 histMean = vec3(0.0);
-        for (int y = -1; y <= 1; ++y)
-            for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1 * u_LoopOne; ++y)
+            for (int x = -1; x <= 1 * u_LoopOne; ++x)
                 histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
         histMean /= 9.0;
         DisplayOut = vec4(max(YCoCgToRGB(RGBToYCoCg(historyBeforeClamp) + mean - histMean), vec3(0.0)), FragColor.a);
