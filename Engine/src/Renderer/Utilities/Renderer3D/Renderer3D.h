@@ -205,6 +205,8 @@ namespace Conqueror
             const std::vector<glm::mat4>& boneMatrices, const std::vector<uint32_t>* morphTextures = nullptr);
         // Animasyonlu köşe aşaması (Skinning.glsl): kemik paleti (<= 128 uniform dizisi, fazlası doku) ve blend shape fark dokusu
         static void SetBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
+        // OWN-3: the previous frame's palette for skinned motion vectors (texture u_PrevBonePalette); false (u_HasPrevBones 0) without one
+        static bool SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
         static void SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture);
         static void DrawTerrain(const std::shared_ptr<Mesh>& mesh, const glm::mat4& transform, const TerrainDrawParams& params);
 
