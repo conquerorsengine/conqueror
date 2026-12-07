@@ -361,6 +361,8 @@ namespace Conqueror
         int m_TAAUExactIndex = 0;
         glm::mat4 m_TAAUExactViewProj{ 1.0f };   // m_TAAUExact[m_TAAUExactIndex]'in çizildiği görüş-izdüşümü
         uint64_t m_TAAUExactSig = 0;              // ve kayıtlı çizimlerin imzası (Renderer3D::GetGeometryDepthSignature)
+        // 399: FSR 2's edges use the exact depth too, in m_TAAUExact[0] (TAAU and FSR 2 never run in the same frame)
+        bool m_FSR2ExactValid = false;
         // Snapdragon GSR 2: hareket + derinlik kırpma (iç çözünürlük) ve çıktı çözünürlüğünde geçmiş (RGBA16F, LDR)
         RenderTarget m_SGSR2Motion;
         RenderTarget m_SGSR2History[2];

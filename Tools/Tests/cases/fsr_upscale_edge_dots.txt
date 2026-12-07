@@ -4,8 +4,10 @@
 # rings formed a cross-shaped moire. FSR 2 narrowed its reconstruction kernel by the whole upscale factor: the next render samples fell
 # into the Lanczos kernel's negative lobe, depending on where each output pixel sits on the render grid (a 3-pixel pattern at 1.5x),
 # and a high-contrast edge came out 10-23 levels too dark in dots. The kernel is now narrowed by half the factor. Check: edge pixels of
-# the SSAA reference in the wall band (5x5 range 40 and more) that the FSR AA + CAS image misses by more than 16 levels, still camera:
-# 543 per frame before, 184 now
+# the reference in the wall band (5x5 range 40 and more) that the FSR AA + CAS image misses by more than 16 levels, still camera.
+# The reference is a 4 x 4 ordered-grid supersampling with a box filter (OGSSAA 4): SSAA 2x downsamples with a Lanczos, and its edge
+# rows against the bright sky came out 5 levels brighter than the pixels' coverage (399). Against it: 450 per frame with the old kernel,
+# 206 with the new one, 195 with FSR 2's edges from the exact depth (399)
 timeout 600
 fixed_step 60
 random_seed 7
@@ -17,7 +19,8 @@ script set "Moving Target 0@ShootingTarget" moving bool false
 script set "Moving Target 1@ShootingTarget" moving bool false
 script set "Moving Target 2@ShootingTarget" moving bool false
 render_setting Post.CloudWindSpeed 0
-cvar r.AntiAliasing 7
+cvar r.AntiAliasing 28
+render_setting Post.SSAAScale 4
 cvar r.Upscaler 0
 entity move Player -11 3.9 -12
 wait 4
