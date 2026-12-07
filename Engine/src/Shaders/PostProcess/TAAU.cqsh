@@ -808,7 +808,8 @@ void main()
     // 352: ExactFill'in Lanczos-3 örneği, geçmişin yeri onunkiyle aynı hesaplandıysa (tam derinlikle izleme ya da en yakın derinliğin kamera
     // hareketi); yoksa Catmull-Rom
     vec4 exHist = u_HasExactHist == 1 ? texelFetch(u_ExactHist, outPix, 0) : vec4(0.0);
-    bool useExHist = exactTrack ? (exHist.a > 0.5 && exHist.a < 1.5) : (exHist.a > 1.5 && !objectVelocity && !closestMoved && !ownMoved);
+    // 401: a = 3: the same place, sampled from the surface's own history pixels only (the sky is in the footprint)
+    bool useExHist = exactTrack ? (exHist.a > 0.5 && (exHist.a < 1.5 || exHist.a > 2.5)) : (exHist.a > 1.5 && exHist.a < 2.5 && !objectVelocity && !closestMoved && !ownMoved);
     vec3 history = useExHist ? max(exHist.rgb, vec3(0.0)) : (objectNear ? SampleHistoryLanczos(prevUV) : SampleHistory(prevUV));
     // 367: distance fog grows with the camera's distance; the history still carries the previous camera's fog amount. Flying back, the
     // pyramid's faces gained ~0.3 levels of fog per frame and the history (blended over ~8 frames) lagged behind: the faces were ~2 levels
@@ -988,6 +989,7 @@ void main()
     // kırpılmaz (parlaklığın alt sınırı geçmişe açılır): açık yön ve renk tonu kırpılır, büyütülen geçmişin bulanıklığı yüzeylerde kalmaz.
     // Tümüyle kırpmasız denendi: aralıklar daha az iyileşti, küp yüzlerinin hatası arttı (1.03 -> 1.05)
     bool verifiedDark = false;
+    bool verifiedSkyEdge = false;
     if (verifiedHistory)
     {
         ivec2 psz = textureSize(u_ExactPrevRange, 0);
@@ -1002,6 +1004,11 @@ void main()
         }
         float magnifyNow = (closest < 1.0 && prevClip.w > 0.0) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
         verifiedHistory = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.002;
+        // 401: beside the sky (the footprint holds it) the history above came from the surface's own history pixels (ExactHist a = 3,
+        // no sky in it): it may stay darker than this frame's samples, as in verifiedDark. A thin dark rim of the surface next to the sky
+        // (the target board's frame, 2/3 of an internal pixel at TAA + NIS) falls on none of the 3x3 samples in a third of the jitter
+        // phases; clamped there, it turned light and flickered while climbing the ramp toward the board
+        verifiedSkyEdge = useExHist && exHist.a > 2.5 && magnifyNow < 0.02;
         verifiedDark = !verifiedHistory && farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
     }
     // 361: while the camera is still, the history of a thin near surface of the exact depth (a farther surface 2 pixels away on both sides:
@@ -1015,7 +1022,7 @@ void main()
     {
         vec3 pad = settle ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
         vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
-        if (verifiedDark)
+        if (verifiedDark || verifiedSkyEdge)
             clo.x = min(clo.x, historyY.x);
         history = YCoCgToRGB(clamp(historyY, clo, mix(hi + pad, mean + 2.5 * sigma, slowTrust)));
     }
