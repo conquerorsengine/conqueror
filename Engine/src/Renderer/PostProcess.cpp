@@ -3226,6 +3226,7 @@ namespace Conqueror
                 exactHistShader->SetInt("u_History", 0);
                 exactHistShader->SetInt("u_Depth", 1);
                 exactHistShader->SetInt("u_ExactRange", 2);
+                exactHistShader->SetInt("u_ExactPrevRange", 3);
                 exactHistShader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
                 exactHistShader->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
                 exactHistShader->SetMat4("u_PrevViewProj", m_PrevViewProj);
@@ -3235,6 +3236,7 @@ namespace Conqueror
                 BindTexture(0, m_TAAUHistory[m_TAAUIndex].Texture);
                 BindTexture(1, GetSceneDepthTexture());
                 BindTexture(2, m_TAAUExact[exactNow]->RangeTexture());
+                BindTexture(3, exactPrev->RangeTexture());
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
                 exactHist = true;

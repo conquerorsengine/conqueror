@@ -30,6 +30,7 @@ uniform mat4 u_PrevViewProj;         // önceki karenin titreşimsiz görüş-iz
 uniform vec2 u_ProjZ;                // uzaklık = y / (z_ndc + x)
 uniform vec2 u_InTexel;
 uniform vec2 u_JitterUV;
+uniform sampler2D u_ExactPrevRange;  // 401: the previous frame's exact depth (near / far distance per output pixel)
 
 // 352: Lanczos-3 geçmiş örneklemesi (6x6 dokunuş; yerel TAA ile aynı). Hareket ederken geçmiş her karede piksel altı bir kaymayla yeniden
 // örneklenir; Catmull-Rom yarım piksel kaymada ince çizgiyi (piramidin küplerinin arası, doku çizgisi) karede ~%12 zayıflatıyordu, birikimde
@@ -98,6 +99,52 @@ vec3 SampleHistoryL3(vec2 uv)
     return clamp(sum / max(wsum, 1e-4), lo, hi);
 }
 
+// 401: the history of a single-surface pixel next to the sky, from its own surface only. The Lanczos footprint (6x6 history pixels)
+// reaches across the silhouette; there it carried the sky's colour (beside a target board),
+// so TAAU clamped such pixels to this frame's 3x3, and a thin detail of the surface next to the edge was lost in the frames where no
+// internal sample hit it (the board's dark frame against the sky turned light and flickered while climbing the ramp with TAA + NIS).
+// Only history pixels whose previous exact depth has this surface in front (within 3 % of the expected distance) and no sky are summed
+// (a second, farther surface stays: the gap between two cubes is the dark detail itself); the result stays inside their range. Returns false when the history pixel nearest to the sampling point is not on the surface
+bool SampleHistorySurface(vec2 uv, float prevW, out vec3 result)
+{
+    ivec2 hsz = textureSize(u_History, 0);
+    ivec2 psz = textureSize(u_ExactPrevRange, 0);
+    vec2 pos = uv * vec2(hsz) - 0.5;
+    vec2 base = floor(pos);
+    vec2 f = pos - base;
+    ivec2 b = ivec2(base);
+    float tol = 0.03 * prevW + 0.02;
+    vec3 sum = vec3(0.0), lo = vec3(1e9), hi = vec3(-1e9);
+    float wsum = 0.0;
+    bool nearestOk = false;
+    ivec2 nearest = ivec2(round(pos)) - b;
+    for (int j = -2; j <= 3; ++j)
+    {
+        float wy = Lanczos3(float(j) - f.y);
+        for (int i = -2; i <= 3; ++i)
+        {
+            float w = Lanczos3(float(i) - f.x) * wy;
+            ivec2 q = clamp(b + ivec2(i, j), ivec2(0), hsz - 1);
+            vec2 rr = texelFetch(u_ExactPrevRange, clamp(q, ivec2(0), psz - 1), 0).rg;
+            if (rr.y > 1e29 || abs(rr.x - prevW) > tol)
+                continue;
+            vec3 t = max(texelFetch(u_History, q, 0).rgb, vec3(0.0));
+            sum += t * w;
+            wsum += w;
+            nearestOk = nearestOk || (i == nearest.x && j == nearest.y);
+            if (i >= -1 && i <= 2 && j >= -1 && j <= 2)
+            {
+                lo = min(lo, t);
+                hi = max(hi, t);
+            }
+        }
+    }
+    if (!nearestOk || wsum < 0.25)
+        return false;
+    result = clamp(sum / wsum, lo, hi);
+    return true;
+}
+
 // TAAU'nun geçmişinin yeri: tek yüzeyli pikselde yüzeyin tam derinlikle izlenen yeri (TAAU'nun exactTrack'i), iki yüzeyli pikselde 3x3 iç
 // örneğin en yakın derinliğinin kamera hareketi (TAAU'nun varsayılan yeniden izdüşümü). a: 1 / 2, 0: ekran dışı
 vec4 HistoryForTAAU(vec2 r, bool mixed)
@@ -114,6 +161,26 @@ vec4 HistoryForTAAU(vec2 r, bool mixed)
         vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
         if (any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0))))
             return vec4(0.0);
+        if (!sky)
+        {
+            // 401: the footprint test of TAAU's verified history (previous exact depth at the centre and +-1.5 pixels): the sky there ->
+            // the surface's own history, marked a = 3
+            ivec2 psz = textureSize(u_ExactPrevRange, 0);
+            vec2 pp = puv * vec2(psz);
+            float nearMin = 1e30, farMax = 0.0;
+            for (int k = 0; k < 5; ++k)
+            {
+                vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
+                vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
+                nearMin = min(nearMin, rr.x);
+                farMax = max(farMax, rr.y);
+            }
+            // Only where the sky is in the footprint: beside a farther surface (the gaps between the pyramid's cubes) the other surface's
+            // colour in the history is the gap itself, which TAAU's history should keep (without it the gaps faded while flying)
+            vec3 own;
+            if (farMax > 1e29 && nearMin < 1e29 && SampleHistorySurface(puv, pc.w, own))
+                return vec4(own, 3.0);
+        }
         return vec4(SampleHistoryL3(puv), 1.0);
     }
     vec2 inSize = 1.0 / u_InTexel;
