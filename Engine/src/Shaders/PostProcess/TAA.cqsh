@@ -829,6 +829,10 @@ void main()
     {
         vec4 cv = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0);
         centerExact = cv.x < 5000.0 && cv.z > 0.75 && length((cv.xy - objectVelocity.xy) / u_Texel) < 0.5;
+        // OWN-3: an object with an exact vector that moves less than a quarter pixel a frame (the arms' idle animation, now with exact
+        // skinned vectors): its silhouette's history comes from the right place too, the sub-pixel move uncovers nothing; strict clamping
+        // there let each frame's jittered edge through and the hands' outline flickered
+        centerExact = centerExact || length(objectVelocity.xy / u_Texel) < 0.25;
     }
     // Yavaş kayan güvenilir yüzey (yürürken uzaktaki duvar üstü / zemin çizgileri, durmadan hemen önceki sönümlenme): geçmiş
     // doğru yerden gelir (uzaklık aynı, hareket eden nesne / gölge değil). Hareket kırpması titreşim döngüsüyle ince kenarları

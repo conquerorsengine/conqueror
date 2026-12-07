@@ -403,11 +403,13 @@ namespace Conqueror
                 glm::mat4 Cur{ 1.0f }, Prev{ 1.0f };
                 glm::mat4 Cover{ 1.0f };   // eski yerin işaretlendiği dönüşüm (CoverageTransform)
                 std::vector<glm::mat4> Bones;
+                std::vector<glm::mat4> PrevBones;   // OWN-3: the previous frame's palette (empty: not known, the motion is approximate)
                 std::vector<uint32_t> Morph;   // ağ başına blend shape fark dokusu
             };
             std::vector<VelocityDraw> Velocity;
             std::vector<SkinnedVelocityDraw> SkinnedVelocity;
             std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
+            std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
             // Bu ve önceki karede çizilen opak meshler: önceki karede olup bu karede olmayan (silinen, gizlenen) nesnenin eski
             // yeri hareket vektörü geçişinde "önceki konum" olarak işaretlenir; TAA orada geçmişe güvenmez (küp silinince
             // eski görüntüsü hayalet gibi sönmez)
@@ -1307,7 +1309,6 @@ namespace Conqueror
             sh->SetMat4("u_ViewProjJittered", jitteredViewProj);
             sh->SetMat4("u_ViewProj", viewProj);
             sh->SetMat4("u_PrevViewProj", prevViewProj);
-            sh->SetFloat("u_Exact", 0.5f);
             for (const auto& d : it->second.SkinnedVelocity)
             {
                 if (!d.ModelRef || d.Bones.empty())
@@ -1315,6 +1316,10 @@ namespace Conqueror
                 sh->SetMat4("u_Transform", d.Cur);
                 sh->SetMat4("u_PrevTransform", d.Prev);
                 SetBonePalette(sh, d.Bones.data(), (uint32_t)d.Bones.size());
+                // OWN-3: with the previous frame's bones the vector is exact (TAA keeps the history inside the animated surface); without
+                // them the bones' motion is unknown and the vector approximate, as before
+                const bool exact = SetPrevBonePalette(sh, d.PrevBones.empty() ? nullptr : d.PrevBones.data(), (uint32_t)d.PrevBones.size());
+                sh->SetFloat("u_Exact", exact ? 1.0f : 0.5f);
                 for (size_t i = 0; i < d.ModelRef->SkinnedMeshes.size(); ++i)
                 {
                     const auto& mesh = d.ModelRef->SkinnedMeshes[i];
@@ -1541,6 +1546,8 @@ namespace Conqueror
             track.SkinnedVelocity.clear();
             std::swap(track.PrevSkinned, track.CurSkinned);
             track.CurSkinned.clear();
+            std::swap(track.PrevSkinnedBones, track.CurSkinnedBones);
+            track.CurSkinnedBones.clear();
             std::swap(track.PrevFoot, track.CurFoot);
             track.CurFoot.clear();
             std::swap(track.PrevMovedTransparent, track.CurMovedTransparent);
@@ -3193,6 +3200,45 @@ namespace Conqueror
         shader->SetInt("u_BoneCount", (int)count);
     }
 
+    namespace
+    {
+        // OWN-3: the previous frame's bone palette for the skinned motion vectors, always as an RGBA32F texture (u_PrevBonePalette; a
+        // second uniform array of 128 matrices would not fit the smaller GL profiles)
+        std::array<BonePaletteTexture, 32> s_PrevBonePalettes;
+        uint32_t s_PrevBonePaletteNext = 0;
+    }
+
+    bool Renderer3D::SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count)
+    {
+        if (!shader)
+            return false;
+        if (!bones || count == 0)
+        {
+            shader->SetInt("u_HasPrevBones", 0);
+            return false;
+        }
+        BonePaletteTexture& t = s_PrevBonePalettes[s_PrevBonePaletteNext++ % s_PrevBonePalettes.size()];
+        const int rows = (int)((count * 4 + 1023) / 1024);
+        if (!t.Id || t.Rows < rows)
+        {
+            if (t.Id) glDeleteTextures(1, &t.Id);
+            glCreateTextures(GL_TEXTURE_2D, 1, &t.Id);
+            glTextureStorage2D(t.Id, 1, GL_RGBA32F, 1024, rows);
+            glTextureParameteri(t.Id, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTextureParameteri(t.Id, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            t.Rows = rows;
+        }
+        static std::vector<glm::vec4> s_Staging;
+        s_Staging.assign((size_t)rows * 1024, glm::vec4(0.0f));
+        std::memcpy(s_Staging.data(), bones, sizeof(glm::mat4) * count);
+        glTextureSubImage2D(t.Id, 0, 0, 0, 1024, rows, GL_RGBA, GL_FLOAT, s_Staging.data());
+        glBindTextureUnit(25, t.Id);
+        shader->SetInt("u_PrevBonePalette", 25);
+        shader->SetInt("u_PrevBoneCount", (int)count);
+        shader->SetInt("u_HasPrevBones", 1);
+        return true;
+    }
+
     void Renderer3D::SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture)
     {
         if (!shader)
@@ -3264,10 +3310,16 @@ namespace Conqueror
                         v.Cover = CoverageTransform(center, extents, transform, v.Prev);
                 }
                 v.Bones.assign(s_Scratch.begin(), s_Scratch.begin() + palette);
+                // OWN-3: the bones of the previous frame (same draw key, same palette size): the motion vector follows each vertex's
+                // own motion, as Unreal's and Unity's skinned motion vectors do
+                auto prevBones = s_MotionCur->PrevSkinnedBones.find(key);
+                if (prevBones != s_MotionCur->PrevSkinnedBones.end() && prevBones->second.size() == v.Bones.size())
+                    v.PrevBones = prevBones->second;
                 if (morphTextures)
                     v.Morph = *morphTextures;
                 s_MotionCur->SkinnedVelocity.push_back(std::move(v));
             }
+            s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
         // Gölgesi de her karede değişir
         if (s_MotionCur)
