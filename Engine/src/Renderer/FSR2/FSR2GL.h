@@ -36,4 +36,7 @@ namespace Conqueror::FSR2GL
     // major, 16 floats each) and this frame's focal length over the previous one; the accumulation pass lowers the history's share
     // where the image is magnified. nullptr: off
     void SetMagnify(const float* invViewProj, const float* prevViewProj, float projScale);
+    // 399: the exact depth at display resolution (ExactDepth: range RG near / far view distance, share R, wide RG over 5 x 5) and the
+    // projection's (2,2) / (3,2) elements; the accumulation pass rebuilds this frame's colour at depth edges from it. range 0: off
+    void SetExactEdge(uint32_t range, uint32_t share, uint32_t wide, float projZx, float projZy);
 }

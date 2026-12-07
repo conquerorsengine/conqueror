@@ -34,6 +34,8 @@ namespace Conqueror::FSR2GL
         GLuint s_CqFogDelta = 0;         // 367: sisin önceki kameraya göre değişimi (iç çözünürlük); 0: yok
         bool s_CqMagnify = false;        // 369: kamera hareket etti, büyütme matrisleri geçerli
         float s_CqInvViewProj[16] = {}, s_CqPrevViewProj[16] = {}, s_CqProjScale = 1.0f;
+        GLuint s_CqExactRange = 0, s_CqExactShare = 0, s_CqExactWide = 0;   // 399: the exact depth (display resolution); 0: off
+        float s_CqProjZ[2] = { 0.0f, 0.0f };
 
         struct FormatInfo
         {
@@ -120,6 +122,7 @@ namespace Conqueror::FSR2GL
             GLint CqMaskUnit = -1;   // 354: r_cq_freeze_mask (yalnız birikim geçişi)
             GLint CqSkyUnit = -1;    // 366: r_cq_sky_depth (yalnız RCAS: gökyüzü pikseli keskinleştirilmez)
             GLint CqFogUnit = -1;    // 367: r_cq_fog_delta (yalnız birikim geçişi)
+            GLint CqExactUnit[3] = { -1, -1, -1 };   // 399: r_cq_exact_range / share / wide (only the accumulation pass)
             bool HasCq = false;      // 354: cbCq bloğu
         };
 
@@ -658,6 +661,15 @@ namespace Conqueror::FSR2GL
                         p->MaxTextureUnit = std::max(p->MaxTextureUnit, unit);
                         continue;
                     }
+                    if (image == "r_cq_exact_range" || image == "r_cq_exact_share" || image == "r_cq_exact_wide")
+                    {
+                        // 399: the engine's exact depth (accumulation pass)
+                        const GLint unit = nextTexture++;
+                        glProgramUniform1i(program, values[1], unit);
+                        p->CqExactUnit[image == "r_cq_exact_range" ? 0 : (image == "r_cq_exact_share" ? 1 : 2)] = unit;
+                        p->MaxTextureUnit = std::max(p->MaxTextureUnit, unit);
+                        continue;
+                    }
                     if (image == "r_cq_freeze_mask")
                     {
                         // 354: motorun maskesi, SDK'nın kaynak tablosunda yok
@@ -845,6 +857,13 @@ namespace Conqueror::FSR2GL
                 glBindTextureUnit((GLuint)p->CqFogUnit, s_CqFogDelta);
                 glBindSampler((GLuint)p->CqFogUnit, c->SamplerPoint);
             }
+            const GLuint exactTex[3] = { s_CqExactRange, s_CqExactShare, s_CqExactWide };
+            for (int e = 0; e < 3; ++e)
+                if (p->CqExactUnit[e] >= 0)
+                {
+                    glBindTextureUnit((GLuint)p->CqExactUnit[e], s_CqExactRange ? exactTex[e] : 0);
+                    glBindSampler((GLuint)p->CqExactUnit[e], c->SamplerPoint);
+                }
             if (p->HasCq)
             {
                 if (!c->CqUbo)
@@ -861,6 +880,9 @@ namespace Conqueror::FSR2GL
                 std::copy(s_CqInvViewProj, s_CqInvViewProj + 16, data.InvViewProj);
                 std::copy(s_CqPrevViewProj, s_CqPrevViewProj + 16, data.PrevViewProj);
                 data.ProjScale[0] = s_CqProjScale;
+                data.ProjScale[1] = (s_CqExactRange && s_CqSkyDepth) ? 1.0f : 0.0f;   // 399
+                data.ProjScale[2] = s_CqProjZ[0];
+                data.ProjScale[3] = s_CqProjZ[1];
                 static_assert(sizeof(data) == 160, "cbCq layout");
                 glNamedBufferSubData(c->CqUbo, 0, sizeof(data), &data);
                 glBindBufferBase(GL_UNIFORM_BUFFER, kCqUniformBinding, c->CqUbo);
@@ -975,6 +997,15 @@ namespace Conqueror::FSR2GL
     void SetFogDelta(uint32_t texture)
     {
         s_CqFogDelta = (GLuint)texture;
+    }
+
+    void SetExactEdge(uint32_t range, uint32_t share, uint32_t wide, float projZx, float projZy)
+    {
+        s_CqExactRange = (range && share && wide) ? (GLuint)range : 0;
+        s_CqExactShare = (GLuint)share;
+        s_CqExactWide = (GLuint)wide;
+        s_CqProjZ[0] = projZx;
+        s_CqProjZ[1] = projZy;
     }
 
     void SetMagnify(const float* invViewProj, const float* prevViewProj, float projScale)

@@ -2857,6 +2857,21 @@ namespace Conqueror
             // 0.167, duran görüntü %0.083; RCAS %84 / 67 / 72, 0.176 / 0.162, %0.081; eski FSR AA + NIS %74 / 61 / 65, 0.198 / 0.173, %0.101)
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
             prm.Sharpness = upSharp;
+            // 399: the exact depth (TAAU's object, at display resolution) for FSR 2's edges; the opaque draws are recorded for it from the
+            // next frame. Rendered every frame: reusing it while the camera stood still (as TAAU does) left the first frame after a
+            // mouse-wheel zoom in the Viewport with the pyramid missing
+            m_WantDepthReplayTAAU = true;
+            {
+                auto& exact = m_TAAUExact[0];
+                if (!exact)
+                    exact = std::make_unique<ExactDepth>(4);
+                m_FSR2ExactValid = exact->Render(this, m_FinalViewProj, m_FinalProjection, fsrW, fsrH, 2);
+                // TAAU's bookkeeping no longer describes this object
+                m_TAAUExactValid[0] = false;
+                m_TAAUExactSig = 0;
+                const glm::vec2 projZ = ExactDepth::ProjZ(m_FinalProjection);
+                FSR2GL::SetExactEdge(m_FSR2ExactValid ? exact->RangeTexture() : 0, exact->ShareTexture(), exact->WideTexture(), projZ.x, projZ.y);
+            }
             FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture);
             // 366: gökyüzü RCAS'ta keskinleştirilmez, kamera hareket ederken geniş süzgeçle ve sütundan bağımsız ağırlıkla birikir
             FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);
@@ -2878,6 +2893,7 @@ namespace Conqueror
             FSR2GL::SetMagnify(fsrMagnify ? glm::value_ptr(m_FinalInvViewProj) : nullptr, fsrMagnify ? glm::value_ptr(m_PrevViewProj) : nullptr, fsrProjScale);
             const bool fsrDispatched = m_FSR2->Dispatch(prm);
             FSR2GL::SetMagnify(nullptr, nullptr, 1.0f);
+            FSR2GL::SetExactEdge(0, 0, 0, 0.0f, 0.0f);
             FSR2GL::SetFogDelta(0);
             FSR2GL::SetSkyDepth(0, false);
             FSR2GL::SetLightingFreeze(false, 0);
@@ -3132,6 +3148,7 @@ namespace Conqueror
             for (auto& e : m_TAAUExact)
                 if (!e)
                     e = std::make_unique<ExactDepth>(4);
+            m_FSR2ExactValid = false;   // 399: m_TAAUExact[0] is TAAU's again
             // 314 / 330: kamera dururken de kullanılır (kenar piksellerinin birikimi). Görüş-izdüşümü ve kayıtlı çizimler (imza) son çizilen
             // tam derinlikle aynıysa yeniden çizilmez: önceki ve bu karenin tam derinliği aynı doku
             const uint64_t exactSig = Renderer3D::GetGeometryDepthSignature(this);

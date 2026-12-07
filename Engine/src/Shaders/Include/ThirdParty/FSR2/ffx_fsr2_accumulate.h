@@ -38,7 +38,8 @@ layout (set = 1, binding = 60, std140) uniform cbCq_t
     FfxInt32 iCqMagnify;        // 369: the camera moved; mCqInvViewProj / mCqPrevViewProj / fCqProjScale are set
     mat4 mCqInvViewProj;        // 369: this frame's (jittered) inverse view-projection
     mat4 mCqPrevViewProj;       // 369: the previous frame's view-projection
-    FfxFloat32x4 fCqProjScale;  // 369: x = this frame's focal length / the previous frame's (zoom by field of view)
+    FfxFloat32x4 fCqProjScale;  // 369: x = this frame's focal length / the previous frame's (zoom by field of view); 399: y = 1: the
+                                // exact depth is bound (r_cq_exact_*), z / w = the projection's (2,2) / (3,2) (distance = w / (z_ndc + z))
 } cbCq;
 // Conqueror Engine change (367): distance fog grows with the camera's distance and the history carries the previous camera's fog
 // amount; flying back, the pyramid's faces lagged ~2 levels darker and brightened after stopping. The engine's composite writes the
@@ -131,6 +132,157 @@ FfxFloat32x4 CqSkyUpsample(const AccumulationPassCommonParams params)
         fColorAndWeight += FfxFloat32x4(LoadPreparedInputColor(iLoad) * fWeight, fWeight);
     }
     return FfxFloat32x4(fColorAndWeight.xyz / ffxMax(fColorAndWeight.w, FSR2_EPSILON), fAverageLanczosWeightPerFrame);
+}
+
+// Conqueror Engine change (399): edges from the exact depth, as TAAU does (334 / 352). The engine renders the opaque draws again without
+// jitter at 4 x 4 samples per display pixel (ExactDepth): per display pixel the nearest / farthest view distance and the near surface's
+// share of the pixel. FSR 2 reconstructs this frame's colour with a Lanczos over the jittered render pixels around the display pixel;
+// at a silhouette that kernel mixes both surfaces by where the render grid happens to fall (at 67 % a 3-pixel pattern), and walking
+// toward the north-east corner the wall's top edge against the sky came out in small steps (FSR AA + CAS: edge roughness 0.25 pixels,
+// SSAA 0.14). Here, near a depth edge, the render pixels are sorted by their distance into the display pixel's near and far surface:
+// a display pixel on one surface takes only that surface's samples, a two-surface pixel the two surfaces' colours by its exact share.
+// The history of such a pixel is held to the same surfaces (CqExactEdgeHistory)
+layout (set = 1, binding = 64) uniform texture2D r_cq_exact_range;   // RG: near / far view distance per display pixel (1e30: sky)
+layout (set = 1, binding = 65) uniform texture2D r_cq_exact_share;   // R: share of the pixel's samples on the near surface
+layout (set = 1, binding = 66) uniform texture2D r_cq_exact_wide;    // RG: near / far of the range over 5 x 5 display pixels
+
+// FSR 2's prepared colour (YCoCg of the input times the exposure) <-> linear light of the sRGB-encoded display input
+FfxFloat32x3 CqDecodeDisplay(FfxFloat32x3 fYCoCg)
+{
+    const FfxFloat32x3 c = ffxSaturate(UnprepareRgb(YCoCgToRGB(fYCoCg), Exposure()));
+    return ffxLerp(c / 12.92f, pow((c + 0.055f) / 1.055f, FfxFloat32x3(2.4f, 2.4f, 2.4f)), FfxFloat32x3(greaterThan(c, FfxFloat32x3(0.04045f, 0.04045f, 0.04045f))));
+}
+
+FfxFloat32x3 CqEncodeDisplay(FfxFloat32x3 fLinear)
+{
+    const FfxFloat32x3 l = ffxSaturate(fLinear);
+    const FfxFloat32x3 c = ffxLerp(l * 12.92f, 1.055f * pow(l, FfxFloat32x3(1.0f / 2.4f, 1.0f / 2.4f, 1.0f / 2.4f)) - 0.055f, FfxFloat32x3(greaterThan(l, FfxFloat32x3(0.0031308f, 0.0031308f, 0.0031308f))));
+    return RGBToYCoCg(PrepareRgb(c, Exposure(), PreExposure()));
+}
+
+FfxFloat32 CqSourceDistance(FfxInt32x2 iPos)
+{
+    const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, clamp(iPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r;
+    return fDepth >= 1.0f ? 1e30f : cbCq.fCqProjScale.w / (fDepth * 2.0f - 1.0f + cbCq.fCqProjScale.z);
+}
+
+// Returns 0 (no change), 1 (one surface: fNearOut, its samples' range in fLoOut / fHiOut) or 2 (two surfaces: fNearOut, fFarOut, fShareOut)
+FfxInt32 CqExactEdge(const AccumulationPassCommonParams params, FfxFloat32 fReactiveFactor, FFX_PARAMETER_INOUT FfxFloat32x4 fColorAndWeight, FFX_PARAMETER_OUT FfxFloat32x3 fNearOut,
+                     FFX_PARAMETER_OUT FfxFloat32x3 fFarOut, FFX_PARAMETER_OUT FfxFloat32 fShareOut, FFX_PARAMETER_OUT FfxFloat32x3 fLoOut,
+                     FFX_PARAMETER_OUT FfxFloat32x3 fHiOut)
+{
+    fNearOut = FfxFloat32x3(0.0f, 0.0f, 0.0f);
+    fFarOut = fNearOut;
+    fShareOut = 1.0f;
+    fLoOut = FfxFloat32x3(1e9f, 1e9f, 1e9f);
+    fHiOut = FfxFloat32x3(-1e9f, -1e9f, -1e9f);
+    if (cbCq.fCqProjScale.y < 0.5f)
+        return 0;
+    const FfxInt32x2 iPx = params.iPxHrPos;
+    const FfxFloat32x2 fWide = texelFetch(r_cq_exact_wide, iPx, 0).rg;
+    // One surface (or only sky) everywhere around: nothing to sort
+    if (fWide.x > 1e29f || (fWide.y < 1e29f && fWide.y <= fWide.x * 1.02f + 0.02f))
+        return 0;
+    const FfxFloat32x2 fRange = texelFetch(r_cq_exact_range, iPx, 0).rg;
+    const FfxBoolean bSky = fRange.x > 1e29f;
+    const FfxBoolean bFarSky = fRange.y > 1e29f;
+    const FfxBoolean bMixed = !bSky && (bFarSky || fRange.y > fRange.x * 1.02f + 0.02f);
+    const FfxFloat32x2 fSrcOutputPos = (FfxFloat32x2(iPx) + 0.5f) * DownscaleFactor();
+    const FfxInt32x2 iSrc = FfxInt32x2(floor(fSrcOutputPos));
+    // The SDK's own Lanczos weights (ComputeUpsampledColorAndWeight), each surface's sum normalised on its own and kept inside the range
+    // of its samples (deringing per surface)
+    const FfxFloat32 fKernelReactiveFactor = ffxMax(fReactiveFactor, FfxFloat32(params.bIsNewSample));
+    const FfxFloat32 fKernelBiasMax = ComputeMaxKernelWeight() * (1.0f - fKernelReactiveFactor);
+    const FfxFloat32 fKernelBiasMin = ffxMax(1.0f, ((1.0f + fKernelBiasMax) * 0.3f));
+    const FfxFloat32 fKernelBiasFactor = ffxMax(0.0f, ffxMax(0.25f * params.fDepthClipFactor, fKernelReactiveFactor));
+    const FfxFloat32 fKernelBias = ffxLerp(fKernelBiasMax, fKernelBiasMin, fKernelBiasFactor);
+    FfxFloat32x3 fFarLo = FfxFloat32x3(1e9f, 1e9f, 1e9f), fFarHi = FfxFloat32x3(-1e9f, -1e9f, -1e9f);
+    FfxFloat32x3 fNear = FfxFloat32x3(0.0f, 0.0f, 0.0f), fFar = FfxFloat32x3(0.0f, 0.0f, 0.0f);
+    FfxFloat32 fWNear = 0.0f, fWFar = 0.0f;
+    FfxBoolean bOther = FFX_FALSE;
+    for (FfxInt32 k = 0; k < 16; ++k)
+    {
+        const FfxInt32x2 iPos = iSrc + FfxInt32x2(k % 4 - 1, k / 4 - 1);
+        const FfxFloat32x2 fOffset = (FfxFloat32x2(iPos) + 0.5f - Jitter()) - fSrcOutputPos;
+        const FfxFloat32 fDist = CqSourceDistance(iPos);
+        // A sample outside every surface the exact depth sees around the pixel is a draw it does not record (a particle, a billboard):
+        // the SDK's colour stays
+        if (fDist < fWide.x * 0.97f - 0.02f || (fWide.y < 1e29f && fDist > fWide.y * 1.03f + 0.02f))
+            return 0;
+        const FfxBoolean bNearOk = bSky ? (fDist > 1e29f) : (fDist < 1e29f && abs(fDist - fRange.x) < 0.03f * fRange.x + 0.02f);
+        const FfxBoolean bFarOk = bMixed && (bFarSky ? (fDist > 1e29f) : (fDist < 1e29f && abs(fDist - fRange.y) < 0.03f * fRange.y + 0.02f));
+        const FfxBoolean bInNear = bNearOk && !(bFarOk && abs(fDist - fRange.y) < abs(fDist - fRange.x));
+        const FfxFloat32 fWeight = GetUpsampleLanczosWeight(fOffset, fKernelBias);
+        const FfxInt32x2 iLoad = clamp(iPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
+        if (bInNear) {
+            const FfxFloat32x3 fColor = LoadPreparedInputColor(iLoad);
+            fNear += fColor * fWeight;
+            fWNear += fWeight;
+            if (fWeight > 0.01f) {
+                fLoOut = ffxMin(fLoOut, fColor);
+                fHiOut = ffxMax(fHiOut, fColor);
+            }
+        } else if (bFarOk) {
+            const FfxFloat32x3 fColor = LoadPreparedInputColor(iLoad);
+            fFar += fColor * fWeight;
+            fWFar += fWeight;
+            if (fWeight > 0.01f) {
+                fFarLo = ffxMin(fFarLo, fColor);
+                fFarHi = ffxMax(fFarHi, fColor);
+            }
+        } else {
+            bOther = bOther || fWeight > 0.01f;
+        }
+    }
+    if (!bMixed) {
+        // One surface in this pixel: its own samples only, when samples of another surface are near enough to weigh in
+        if (!bOther || fWNear < 0.1f)
+            return 0;
+        fNearOut = clamp(fNear / fWNear, fLoOut, fHiOut);
+        fColorAndWeight.xyz = fNearOut;
+        return 1;
+    }
+    if (fWNear < 0.1f || fWFar < 0.1f)
+        return 0;
+    // The exact depth knows the nearest and the farthest surface of the pixel, the render samples near enough in distance to the
+    // nearest are taken as its colour. When those samples differ widely, a third surface is in there (the wall's sunlit top and its dark
+    // front seen from above against the sky: the exact share counts both as near, the samples mostly see the front), and the two-colour
+    // mix would put the front's colour where the thin top is: the SDK's colour stays
+    if (fHiOut.x - fLoOut.x > 0.25f * ffxMax(fHiOut.x, 0.02f) || fFarHi.x - fFarLo.x > 0.25f * ffxMax(fFarHi.x, 0.02f))
+        return 0;
+    const FfxFloat32 fShare = texelFetch(r_cq_exact_share, iPx, 0).r;
+    fNearOut = clamp(fNear / fWNear, fLoOut, fHiOut);
+    fFarOut = clamp(fFar / fWFar, fFarLo, fFarHi);
+    // The share is of the pixel's area, so the two colours are mixed as light: FSR 2's input here is the 8-bit display image (sRGB),
+    // and a mix of the encoded values put too little of the brighter surface into the edge row (the wall's top row against the sky
+    // came out at 101 levels in a frame, mixed as light 115, a 4 x 4 box-filtered supersampling gives 121-124)
+    const FfxFloat32x3 fMixed = CqEncodeDisplay(ffxLerp(CqDecodeDisplay(fFarOut), CqDecodeDisplay(fNearOut), fShare));
+    fColorAndWeight.xyz = fMixed;
+    // The history's place on the line between the two colours is held around this mix (CqExactEdgeHistory)
+    const FfxFloat32x3 fD = fNearOut - fFarOut;
+    const FfxFloat32 fDD = dot(fD, fD);
+    fShareOut = fDD > 1e-6f ? ffxSaturate(dot(fMixed - fFarOut, fD) / fDD) : fShare;
+    return 2;
+}
+
+// 399: the history of an edge pixel, after the SDK's rectification (whose box holds both surfaces at a silhouette and kept the previous
+// frame's edge, stepped by the render grid): a one-surface pixel is clamped to its surface's samples (the sky beside the wall top no longer
+// bleeds into it), a two-surface pixel keeps its share of the two colours within 0.12 of the exact share (TAAU, 334)
+void CqExactEdgeHistory(FfxInt32 iEdge, FfxFloat32x3 fNear, FfxFloat32x3 fFar, FfxFloat32 fShare, FfxFloat32x3 fLo, FfxFloat32x3 fHi,
+                        FFX_PARAMETER_INOUT FfxFloat32x3 fHistoryColor)
+{
+    if (iEdge == 1) {
+        const FfxFloat32x3 fPad = FfxFloat32x3(0.02f, 0.01f, 0.01f);
+        fHistoryColor = clamp(fHistoryColor, fLo - fPad, fHi + fPad);
+    } else if (iEdge == 2) {
+        const FfxFloat32x3 fD = fNear - fFar;
+        const FfxFloat32 fDD = dot(fD, fD);
+        if (fDD > 1e-4f) {
+            const FfxFloat32 fT = dot(fHistoryColor - fFar, fD) / fDD;
+            const FfxFloat32 fTc = clamp(fT, fShare - 0.12f, fShare + 0.12f);
+            fHistoryColor += (fTc - fT) * fD;
+        }
+    }
 }
 #else
 FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
@@ -474,11 +626,15 @@ void Accumulate(FfxInt32x2 iPxHrPos)
 
     // Load upsampled input color
     RectificationBox clippingBox;
+    FfxInt32 fCqEdge = 0;
+    FfxFloat32x3 fCqEdgeNear = FfxFloat32x3(0.0f, 0.0f, 0.0f), fCqEdgeFar = fCqEdgeNear, fCqEdgeLo = fCqEdgeNear, fCqEdgeHi = fCqEdgeNear;
+    FfxFloat32 fCqEdgeShare = 1.0f;
     FfxFloat32x4 fUpsampledColorAndWeight = ComputeUpsampledColorAndWeight(params, clippingBox, fThisFrameReactiveFactor);
 #if defined(FFX_GLSL)
     if (CqSkyMovingPixel(params)) {
         fUpsampledColorAndWeight = CqSkyUpsample(params);   // 366
     }
+    fCqEdge = CqExactEdge(params, fThisFrameReactiveFactor, fUpsampledColorAndWeight, fCqEdgeNear, fCqEdgeFar, fCqEdgeShare, fCqEdgeLo, fCqEdgeHi);   // 399
 #endif
     
     const FfxFloat32 fLumaInstabilityFactor = ComputeLumaInstabilityFactor(params, clippingBox, fThisFrameReactiveFactor, fLuminanceDiff, bCqFreeze);
@@ -519,6 +675,14 @@ void Accumulate(FfxInt32x2 iPxHrPos)
     }
     else {
         RectifyHistory(params, clippingBox, fHistoryColor, fAccumulation, fLockContributionThisFrame, fThisFrameReactiveFactor, fLumaInstabilityFactor);
+#if defined(FFX_GLSL)
+        // A one-surface pixel only while the camera moves (as TAAU's exact clamps): standing still the jittered frames each see a different
+        // part of the surface's detail, and clamping to one frame's samples made the still image flicker. A two-surface pixel always: FSR
+        // 2's locks keep a thin edge row's history, and a still image kept the stepped edge it had when the camera stopped
+        if (!bCqFreeze && (fCqEdge == 2 || cbCq.iCqCameraMoving != 0)) {
+            CqExactEdgeHistory(fCqEdge, fCqEdgeNear, fCqEdgeFar, fCqEdgeShare, fCqEdgeLo, fCqEdgeHi, fHistoryColor);   // 399
+        }
+#endif
 
         Accumulate(params, fHistoryColor, fAccumulation, fUpsampledColorAndWeight);
     }
