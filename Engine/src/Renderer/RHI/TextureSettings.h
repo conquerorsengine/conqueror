@@ -12,6 +12,9 @@ namespace Conqueror
     enum class TextureShape : int { Texture2D = 0, Cube };
     enum class SpriteImportMode : int { Single = 0, Multiple, Polygon };
     enum class TextureResizeAlgorithm : int { Mitchell = 0, Bilinear };
+    // Unity Mipmap Filtering: Box (each level the average of 2 x 2 texels of the one above) or Kaiser (a windowed sinc over 12 x 12:
+    // fine detail the smaller level cannot hold fades to its average instead of turning into a pattern, levels stay sharper)
+    enum class MipmapFilter : int { Box = 0, Kaiser };
     enum class TextureFormatChoice : int { Automatic = 0, RGBA32, RGB24, R8 };
     enum class TextureCompression : int { None = 0, LowQuality, NormalQuality, HighQuality };
     enum class TexturePlatform : int { PC = 0, Web, Mobile };
@@ -42,6 +45,7 @@ namespace Conqueror
         TextureFilter Filter = TextureFilter::Trilinear;
         TextureWrap Wrap = TextureWrap::Repeat;
         bool Mipmaps = true;
+        MipmapFilter MipFilter = MipmapFilter::Box;
         int Anisotropy = 8;              // 1 (kapalı) - 16
         int MaxSize = 4096;              // daha büyük dokular en-boy oranı korunarak küçültülür
         bool NormalFromGrayscale = false; // NormalMap türü: yükseklik (gri) haritasından normal üret

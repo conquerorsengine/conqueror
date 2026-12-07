@@ -446,6 +446,15 @@ namespace Conqueror::Editor::AssetInspector
             UI::Checkbox("Generate Mipmaps", s.Mipmaps, "Smaller copies used at a distance: removes shimmering on 3D surfaces");
             // Unity Streaming Mipmaps (Texture Streaming açıkken: Project Settings > Quality)
             ImGui::BeginDisabled(!s.Mipmaps);
+            {
+                // Unity Mipmap Filtering
+                const char* mipFilters[] = { "Box", "Kaiser" };
+                int mipFilter = (int)s.MipFilter;
+                if (UI::Combo("Mipmap Filtering", mipFilter, mipFilters, 2,
+                              "Box: each smaller copy averages 2 x 2 pixels. Kaiser: a sharper filter; fine patterns (rings, thin lines) fade to "
+                              "their average at a distance instead of turning into a moire pattern"))
+                    s.MipFilter = (MipmapFilter)mipFilter;
+            }
             UI::Checkbox("Streaming Mipmaps", s.StreamingMipmaps,
                          "With Texture Streaming on (Project Settings > Quality), only the mip levels the cameras need are loaded.");
             if (s.StreamingMipmaps)
