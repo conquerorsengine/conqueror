@@ -13,7 +13,7 @@ namespace Conqueror
 {
     bool TextureImportSettings::operator==(const TextureImportSettings& o) const
     {
-        return Type == o.Type && Filter == o.Filter && Wrap == o.Wrap && Mipmaps == o.Mipmaps && Anisotropy == o.Anisotropy &&
+        return Type == o.Type && Filter == o.Filter && Wrap == o.Wrap && Mipmaps == o.Mipmaps && MipFilter == o.MipFilter && Anisotropy == o.Anisotropy &&
                MaxSize == o.MaxSize && NormalFromGrayscale == o.NormalFromGrayscale && std::fabs(Bumpiness - o.Bumpiness) < 1e-6f &&
                std::fabs(PixelsPerUnit - o.PixelsPerUnit) < 1e-6f && Shape == o.Shape && SpriteMode == o.SpriteMode && PolygonSides == o.PolygonSides &&
                TightMesh == o.TightMesh && ExtrudeEdges == o.ExtrudeEdges && GeneratePhysicsShape == o.GeneratePhysicsShape && Resize == o.Resize &&
@@ -124,6 +124,8 @@ namespace Conqueror
             out.Filter = ParseEnum(t["Filter"], filters, 3, out.Filter);
             out.Wrap = ParseEnum(t["Wrap"], wraps, 3, out.Wrap);
             if (t["Mipmaps"]) out.Mipmaps = t["Mipmaps"].as<bool>();
+            static const char* mipFilters[] = { "Box", "Kaiser" };
+            out.MipFilter = ParseEnum(t["MipmapFilter"], mipFilters, 2, out.MipFilter);
             if (t["Anisotropy"]) out.Anisotropy = std::clamp(t["Anisotropy"].as<int>(), 1, 16);
             if (t["MaxSize"]) out.MaxSize = std::clamp(t["MaxSize"].as<int>(), 32, 16384);
             if (t["NormalFromGrayscale"]) out.NormalFromGrayscale = t["NormalFromGrayscale"].as<bool>();
@@ -182,6 +184,8 @@ namespace Conqueror
         out << YAML::Key << "Filter" << YAML::Value << FilterName(Filter);
         out << YAML::Key << "Wrap" << YAML::Value << WrapName(Wrap);
         out << YAML::Key << "Mipmaps" << YAML::Value << Mipmaps;
+        if (MipFilter == MipmapFilter::Kaiser)
+            out << YAML::Key << "MipmapFilter" << YAML::Value << "Kaiser";
         out << YAML::Key << "Anisotropy" << YAML::Value << Anisotropy;
         out << YAML::Key << "MaxSize" << YAML::Value << MaxSize;
         out << YAML::Key << "NormalFromGrayscale" << YAML::Value << NormalFromGrayscale;

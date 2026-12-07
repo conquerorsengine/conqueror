@@ -35,6 +35,101 @@ namespace Conqueror
             return levels;
         }
 
+        // Unity's Mipmap Filtering "Kaiser" (as NVIDIA Texture Tools: a sinc windowed by a Kaiser window, width 3 texels of the smaller
+        // level, alpha 4). Separable, the source index wraps / mirrors / clamps like the texture's wrap mode; the result is clamped to
+        // 0..255 (the sinc's negative lobes ring at hard edges)
+        float BesselI0(float x)
+        {
+            float sum = 1.0f, term = 1.0f;
+            const float q = x * x * 0.25f;
+            for (int k = 1; k < 30; ++k)
+            {
+                term *= q / (float)(k * k);
+                sum += term;
+                if (term < sum * 1e-7f)
+                    break;
+            }
+            return sum;
+        }
+
+        float KaiserWeight(float x)
+        {
+            constexpr float kWidth = 3.0f, kAlpha = 4.0f;
+            const float ax = std::fabs(x);
+            if (ax >= kWidth)
+                return 0.0f;
+            const float px = 3.14159265f * x;
+            const float sinc = ax < 1e-5f ? 1.0f : std::sin(px) / px;
+            const float r = x / kWidth;
+            return sinc * BesselI0(kAlpha * std::sqrt(std::max(0.0f, 1.0f - r * r))) / BesselI0(kAlpha);
+        }
+
+        int WrapIndex(int i, int n, TextureWrap wrap)
+        {
+            if (wrap == TextureWrap::Repeat)
+                return ((i % n) + n) % n;
+            if (wrap == TextureWrap::Mirror)
+            {
+                const int period = 2 * n;
+                int m = ((i % period) + period) % period;
+                return m < n ? m : period - 1 - m;
+            }
+            return std::clamp(i, 0, n - 1);
+        }
+
+        // One axis: n -> m texels (m = max(1, n / 2)); data is rows x n x comps (floats), out rows x m x comps
+        void KaiserAxis(const std::vector<float>& in, int rows, int n, int m, int comps, int strideIn, int strideOut, int stepIn, int stepOut,
+                        TextureWrap wrap, std::vector<float>& out)
+        {
+            const float scale = (float)n / (float)m;
+            for (int o = 0; o < m; ++o)
+            {
+                const float centre = ((float)o + 0.5f) * scale;
+                const int j0 = (int)std::floor(centre - 3.0f * scale), j1 = (int)std::ceil(centre + 3.0f * scale);
+                float wsum = 0.0f;
+                std::vector<std::pair<int, float>> taps;
+                for (int j = j0; j <= j1; ++j)
+                {
+                    const float w = KaiserWeight(((float)j + 0.5f - centre) / scale);
+                    if (w != 0.0f)
+                    {
+                        taps.emplace_back(WrapIndex(j, n, wrap), w);
+                        wsum += w;
+                    }
+                }
+                for (auto& t : taps)
+                    t.second /= wsum;
+                for (int r = 0; r < rows; ++r)
+                    for (int c = 0; c < comps; ++c)
+                    {
+                        float v = 0.0f;
+                        for (const auto& t : taps)
+                            v += in[(size_t)r * strideIn + (size_t)t.first * stepIn + c] * t.second;
+                        out[(size_t)r * strideOut + (size_t)o * stepOut + c] = v;
+                    }
+            }
+        }
+
+        // The next level of an 8-bit image (w x h x comps) with the Kaiser filter
+        void KaiserDownsample(const std::vector<float>& src, uint32_t w, uint32_t h, int comps, TextureWrap wrap, std::vector<float>& dst,
+                              uint32_t& ow, uint32_t& oh)
+        {
+            ow = std::max(1u, w / 2);
+            oh = std::max(1u, h / 2);
+            std::vector<float> tmp((size_t)ow * h * comps);
+            // Rows: x axis
+            if (ow != w)
+                KaiserAxis(src, (int)h, (int)w, (int)ow, comps, (int)(w * comps), (int)(ow * comps), comps, comps, wrap, tmp);
+            else
+                tmp = src;
+            dst.assign((size_t)ow * oh * comps, 0.0f);
+            if (oh != h)
+                // Columns: y axis (a "row" here is one column x; its texels are a stride of ow * comps apart)
+                KaiserAxis(tmp, (int)ow, (int)h, (int)oh, comps, comps, comps, (int)(ow * comps), (int)(ow * comps), wrap, dst);
+            else
+                dst = tmp;
+        }
+
         void TrackMemory(uint64_t& tracked, uint64_t bytes)
         {
             auto& stat = Renderer::GetStats().TextureMemory;
@@ -380,9 +475,32 @@ namespace Conqueror
         glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlign);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTextureSubImage2D(m_RendererID, 0, 0, 0, (GLsizei)width, (GLsizei)height, dataFormat, type, pixels);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlign);
-        if (m_MipLevels > 1)
+        if (m_MipLevels > 1 && m_Settings.MipFilter == MipmapFilter::Kaiser && type == GL_UNSIGNED_BYTE && bytesPerPixel >= 1 && bytesPerPixel <= 4)
+        {
+            // Unity Mipmap Filtering: Kaiser (each level from the one above, as NVIDIA Texture Tools does)
+            const int comps = (int)bytesPerPixel;
+            std::vector<float> level((size_t)width * height * comps), next;
+            const uint8_t* src = static_cast<const uint8_t*>(pixels);
+            for (size_t i = 0; i < level.size(); ++i)
+                level[i] = (float)src[i];
+            uint32_t lw = width, lh = height;
+            std::vector<uint8_t> bytes;
+            for (uint32_t m = 1; m < m_MipLevels; ++m)
+            {
+                uint32_t nw = 0, nh = 0;
+                KaiserDownsample(level, lw, lh, comps, m_Settings.Wrap, next, nw, nh);
+                bytes.resize(next.size());
+                for (size_t i = 0; i < next.size(); ++i)
+                    bytes[i] = (uint8_t)std::clamp((int)std::lround(next[i]), 0, 255);
+                glTextureSubImage2D(m_RendererID, (GLint)m, 0, 0, (GLsizei)nw, (GLsizei)nh, dataFormat, type, bytes.data());
+                level.swap(next);
+                lw = nw;
+                lh = nh;
+            }
+        }
+        else if (m_MipLevels > 1)
             glGenerateTextureMipmap(m_RendererID);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, previousAlign);
         ApplySampler();
         m_BytesPerPixel = bytesPerPixel;
         UpdateMemory(width, height);

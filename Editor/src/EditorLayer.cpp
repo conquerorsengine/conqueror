@@ -5809,7 +5809,7 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("texture", [this](const Args& a, std::string& err) {
             // texture select <path> | set <path> <key> <value> [<key> <value>...] (+ uygula)
-            //         | expect <path> <mips|width|height|format|filter|memory_kb_below> <value>
+            //         | expect <path> <mips|width|height|format|filter|mipfilter|memory_kb_below> <value>
             if (a.size() < 3) { err = "texture select|set|expect <path> ..."; return false; }
             std::filesystem::path path = a[2];
             if (path.is_relative() && Project::GetActive()) path = Project::GetActiveProjectDirectory() / path;
@@ -5834,6 +5834,7 @@ namespace Conqueror::Editor
                     else if (k == "filter") s.Filter = v == "point" ? TextureFilter::Point : v == "bilinear" ? TextureFilter::Bilinear : TextureFilter::Trilinear;
                     else if (k == "wrap") s.Wrap = v == "clamp" ? TextureWrap::Clamp : v == "mirror" ? TextureWrap::Mirror : TextureWrap::Repeat;
                     else if (k == "mipmaps") s.Mipmaps = v == "true" || v == "1";
+                    else if (k == "mipfilter") s.MipFilter = v == "kaiser" ? MipmapFilter::Kaiser : MipmapFilter::Box;
                     else if (k == "aniso") s.Anisotropy = std::atoi(v.c_str());
                     else if (k == "maxsize") s.MaxSize = std::atoi(v.c_str());
                     else if (k == "normal") s.NormalFromGrayscale = v == "true" || v == "1";
@@ -5870,6 +5871,7 @@ namespace Conqueror::Editor
                 else if (k == "height") got = std::to_string(tex->GetHeight());
                 else if (k == "format") got = tex->GetFormatName();
                 else if (k == "filter") got = TextureImportSettings::FilterName(tex->GetImportSettings().Filter);
+                else if (k == "mipfilter") got = tex->GetImportSettings().MipFilter == MipmapFilter::Kaiser ? "Kaiser" : "Box";
                 else if (k == "memory_kb_below")
                 {
                     uint64_t kb = tex->GetMemoryBytes() / 1024;

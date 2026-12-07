@@ -1,0 +1,17 @@
+# template: fps
+# Mipmap Filtering (Unity's texture import option): Box (each level the average of 2 x 2 texels of the one above, the default) or
+# Kaiser (a Kaiser-windowed sinc over 12 x 12 texels, as NVIDIA Texture Tools; fine patterns fade to their average at a distance
+# instead of turning into a moire pattern). The setting is saved in the .meta, the texture reloads with the full mip chain built on the CPU
+wait 40
+texture expect Assets/Weapons/Textures/target.png mipfilter Box
+texture expect Assets/Weapons/Textures/target.png mips 10
+texture set Assets/Weapons/Textures/target.png mipfilter kaiser
+wait 5
+texture expect Assets/Weapons/Textures/target.png mipfilter Kaiser
+texture expect Assets/Weapons/Textures/target.png mips 10
+texture select Assets/Weapons/Textures/target.png
+wait 10
+texture set Assets/Weapons/Textures/target.png mipfilter box
+wait 5
+texture expect Assets/Weapons/Textures/target.png mipfilter Box
+quit
