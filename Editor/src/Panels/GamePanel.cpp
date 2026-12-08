@@ -17,6 +17,8 @@
 #include "Core/Logging/Log.h"
 #include "Core/Debug/DebugDraw.h"
 #include "Scene/Scene.h"
+#include "EditorState.h"
+#include "UndoRedo/UndoRedoManager.h"
 #include "AISystem/Navigation/NavAgents.h"
 #include "Scene/PostProcessVolume.h"
 #include "Scene/Entity.h"
@@ -51,7 +53,73 @@ namespace Conqueror::Editor
     {
         if (!m_TabVisible && !m_Playing && !(m_RecordSource && Recorder::IsRecording()))
             return;
+        if (!isPlaying && HoldPausedImage())
+        {
+            CaptureDisplayedFrame(ts);   // a recording keeps getting the (held) image
+            return;
+        }
         RenderGameWarm(ts, isPlaying, false);
+    }
+
+    bool GamePanel::HoldPausedImage()
+    {
+        // 392: Pause stops the game, but the view kept being redrawn: the temporal anti-aliasing kept jittering, and with nothing moving
+        // its 16-frame cycle showed on the edges (the paused character's outline and its shadow seemed to go on breathing, as if the idle
+        // animation had not stopped). While paused the last image is held, as a paused game does not produce new frames. Any input in
+        // the editor (a click, a key, the wheel, an edited field, an undo / redo) or a moved / added / deleted object redraws the view for
+        // 30 frames, so edits made while paused show and the anti-aliasing settles; a size change redraws at once (OnImGuiRender). Step
+        // draws a new frame
+        const bool paused = m_Playing && EditorState::Get().IsPaused();
+        if (!paused)
+        {
+            m_WasPaused = false;
+            return false;
+        }
+        const ImGuiIO& io = ImGui::GetIO();
+        bool input = ImGui::IsAnyItemActive() || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f;
+        for (int b = 0; b < ImGuiMouseButton_COUNT && !input; ++b)
+            input = io.MouseDown[b];
+        for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !input; ++k)
+            input = ImGui::IsKeyDown((ImGuiKey)k);
+        const uint64_t undoVersion = UndoRedoManager::Get().GetVersion();
+        uint64_t signature = 1469598103934665603ull;
+        if (m_Context)
+        {
+            auto view = m_Context->m_Registry.view<TransformComponent>();
+            for (auto entity : view)
+            {
+                const auto& t = view.get<TransformComponent>(entity);
+                const float v[9] = { t.Position.x, t.Position.y, t.Position.z, t.Rotation.x, t.Rotation.y, t.Rotation.z, t.Scale.x, t.Scale.y, t.Scale.z };
+                const auto* bytes = reinterpret_cast<const unsigned char*>(v);
+                for (size_t i = 0; i < sizeof(v); ++i)
+                    signature = (signature ^ bytes[i]) * 1099511628211ull;
+                signature = (signature ^ (uint64_t)(uint32_t)entity) * 1099511628211ull;
+            }
+        }
+        if (!m_WasPaused)
+        {
+            // The click / shortcut that paused the game is not an edit: hold from the first paused frame
+            m_WasPaused = true;
+            m_PauseInputHeld = input;
+            m_PauseLiveFrames = 0;
+            m_PauseUndoVersion = undoVersion;
+            m_PauseSceneSignature = signature;
+            return true;
+        }
+        if (m_PauseInputHeld)
+            m_PauseInputHeld = input;
+        else if (input)
+            m_PauseLiveFrames = 30;
+        if (undoVersion != m_PauseUndoVersion || signature != m_PauseSceneSignature)
+        {
+            m_PauseUndoVersion = undoVersion;
+            m_PauseSceneSignature = signature;
+            m_PauseLiveFrames = 30;
+        }
+        if (m_PauseLiveFrames == 0)
+            return true;
+        --m_PauseLiveFrames;
+        return false;
     }
 
     void GamePanel::RenderGameWarm(Timestep ts, bool isPlaying, bool renderOnly)
