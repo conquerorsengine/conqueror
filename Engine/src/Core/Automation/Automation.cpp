@@ -6,6 +6,8 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <CQImGuiAutomation.h>
+#include <cmath>
+#include <memory>
 #include <glad/glad.h>
 #include "stb_image_write.h"
 
@@ -530,6 +532,57 @@ namespace Conqueror
                     error = "item '" + t[1] + "' is " + std::to_string((int)w) + "x" + std::to_string((int)h);
                     return false;
                 }
+                return true;
+            }
+            if (cmd == "expect_item_steady")
+            {
+                // expect_item_steady <label> <frames> [window]: from the first frame the item is drawn in a shown window, its
+                // rectangle stays the same for <frames> frames (377: the Add Component popup opened wider and then shrank by a
+                // pixel a frame). Register it before the click that opens the window; it waits up to 120 frames for the item
+                if (t.size() < 3) { error = "expect_item_steady <label> <frames> [window]"; return false; }
+                struct Seen { bool Has = false; ImVec2 Min, Max; int Shown = 0, Calls = 0; };
+                auto seen = std::make_shared<Seen>();
+                const std::string label = t[1], window = t.size() > 3 ? t[3] : std::string();
+                const int frames = std::max(1, (int)argf(2)), budget = frames + 120;
+                Automation::AddFrameCheck("item steady " + label, budget, [=](uint32_t, uint32_t, std::string& e) {
+                    ++seen->Calls;
+                    if (seen->Shown < frames)
+                    {
+                        const auto* item = CQAutomation::FindItem(label.c_str(), window.empty() ? nullptr : window.c_str(), 0);
+                        if (item && !item->Hidden)
+                        {
+                            if (!seen->Has)
+                            {
+                                seen->Has = true; seen->Min = item->Min; seen->Max = item->Max;
+                                Automation::Report("ITEM_STEADY " + label + " first " + std::to_string((int)item->Min.x) + "," +
+                                                   std::to_string((int)item->Min.y) + " - " + std::to_string((int)item->Max.x) + "," +
+                                                   std::to_string((int)item->Max.y));
+                            }
+                            else if (std::fabs(item->Min.x - seen->Min.x) > 0.5f || std::fabs(item->Min.y - seen->Min.y) > 0.5f ||
+                                     std::fabs(item->Max.x - seen->Max.x) > 0.5f || std::fabs(item->Max.y - seen->Max.y) > 0.5f)
+                            {
+                                e = "'" + label + "' moved on shown frame " + std::to_string(seen->Shown) + ": " +
+                                    std::to_string((int)seen->Min.x) + "," + std::to_string((int)seen->Min.y) + " - " +
+                                    std::to_string((int)seen->Max.x) + "," + std::to_string((int)seen->Max.y) + " -> " +
+                                    std::to_string((int)item->Min.x) + "," + std::to_string((int)item->Min.y) + " - " +
+                                    std::to_string((int)item->Max.x) + "," + std::to_string((int)item->Max.y);
+                                return false;
+                            }
+                            ++seen->Shown;
+                        }
+                        else if (seen->Has)
+                        {
+                            e = "'" + label + "' disappeared after " + std::to_string(seen->Shown) + " shown frames";
+                            return false;
+                        }
+                    }
+                    if (seen->Calls >= budget && seen->Shown < frames)
+                    {
+                        e = "'" + label + "' shown on " + std::to_string(seen->Shown) + " of " + std::to_string(frames) + " frames";
+                        return false;
+                    }
+                    return true;
+                });
                 return true;
             }
             if (cmd == "expect_no_item")

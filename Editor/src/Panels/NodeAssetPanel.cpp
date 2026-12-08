@@ -796,8 +796,7 @@ namespace Conqueror::Editor
             ImGui::SetKeyboardFocusHere();
             m_FocusSearch = false;
         }
-        ImGui::SetNextItemWidth(-1);
-        const bool enter = ImGui::InputTextWithHint("##q", ICON_FA_MAGNIFYING_GLASS "  Search nodes", m_Search, sizeof(m_Search), ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = UI::PopupSearchField("##q", ICON_FA_MAGNIFYING_GLASS "  Search nodes", m_Search, sizeof(m_Search), ImGuiInputTextFlags_EnterReturnsTrue);
         const std::string filter = Lower(m_Search);
         const NodeAssetType* first = nullptr;
         const NodeAssetType* chosen = nullptr;

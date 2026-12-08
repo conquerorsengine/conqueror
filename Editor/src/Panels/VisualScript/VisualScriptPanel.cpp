@@ -1867,8 +1867,7 @@ namespace Conqueror::Editor
             ImGui::SetKeyboardFocusHere();
             m_FocusSearch = false;
         }
-        ImGui::SetNextItemWidth(-1);
-        bool enter = ImGui::InputTextWithHint("##q", ICON_FA_MAGNIFYING_GLASS "  Search nodes", m_SearchBuffer, sizeof(m_SearchBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
+        bool enter = UI::PopupSearchField("##q", ICON_FA_MAGNIFYING_GLASS "  Search nodes", m_SearchBuffer, sizeof(m_SearchBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
         std::string filter = m_SearchBuffer;
 
         // Bırakılan bağlantı varsa yalnızca uyumlu düğümler
