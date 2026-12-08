@@ -4,8 +4,9 @@
 
 #include "Include/FrameData.glsl"
 
-// Tam ekran üçgen. Yönler CPU'nun kurduğu perspektif "gökyüzü izdüşümünün" tersinden gelir:
-// ortografik (2D) kameralarda da gökyüzü tüm ekranı kaplar (birim küp yöntemi küçük bir kare çiziyordu).
+// Full-screen triangle. The directions come from the inverse of the perspective "sky projection" set up
+// on the CPU: the sky covers the whole screen with orthographic (2D) cameras too (the unit cube method
+// drew a small square).
 uniform mat4 u_SkyInvViewProj;
 
 out vec3 v_TexCoords;
@@ -16,7 +17,7 @@ void main()
     vec4 world = u_SkyInvViewProj * vec4(pos, 1.0, 1.0);
     vec3 d = world.xyz / world.w;
 
-    // Gökyüzü dönüşü (CPU'dan IBLParams.zw ile gelir; IBL ile aynı yön)
+    // Sky rotation (from the CPU in IBLParams.zw; the same direction as the IBL)
     float c = CQ_Frame.IBLParams.z;
     float s = CQ_Frame.IBLParams.w;
     v_TexCoords = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
@@ -42,7 +43,7 @@ void main()
     vec3 dir = normalize(v_TexCoords);
     vec3 color = textureLod(u_Skybox, dir, 0.0).rgb * u_Tint * u_Exposure;
 
-    // Sis gökyüzünü de etkiler (ufka doğru)
+    // Fog affects the sky too (toward the horizon)
     if (CQ_Frame.FogColor.a > 0.5)
     {
         float horizon = 1.0 - Saturate(abs(dir.y) * 4.0);

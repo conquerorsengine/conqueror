@@ -1,6 +1,7 @@
 # template: fps
-# 295: oyun çalışırken widget'a / prefab'a tıklayınca hiçbir şey açılmıyordu ("Stop Play mode before opening a prefab."). Unity'nin Play
-# Mode'daki Prefab Mode'u gibi açılır: oyun Game görünümünde sürer, Stop'tan sonra Prefab Mode açık kalır, çıkınca editör sahnesi
+# 295: clicking a widget / prefab while the game was running opened nothing ("Stop Play mode before opening a prefab."). It opens like
+# Unity's Prefab Mode in Play Mode: the game keeps running in the Game view, Prefab Mode stays open after Stop, leaving it returns to
+# the editor scene
 wait 40
 focus Game
 play

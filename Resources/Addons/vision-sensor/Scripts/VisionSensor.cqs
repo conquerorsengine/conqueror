@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Görüş sensörü: targetTag etiketli nesneleri menzil + görüş açısı + engelsiz ışınla izler.
-// Yeni görülen / kaybedilen her nesne için aynı varlığa OnTargetSeen(e) / OnTargetLost(e) iletir.
-// Göz: "eyeName" adlı çocuk (yoksa bu varlık); bakış yönü gözün ileri (-Z) yönüdür.
+// Vision sensor: tracks objects tagged targetTag by range + field of view + an unobstructed ray.
+// For every newly seen / lost object it sends OnTargetSeen(e) / OnTargetLost(e) to the same entity.
+// Eye: the child named "eyeName" (this entity if none); the view direction is the eye's forward
+// (-Z).
 script VisionSensor : ConquerorScript
 {
     public string targetTag = "Player";
@@ -13,7 +14,7 @@ script VisionSensor : ConquerorScript
     public string eyeName = "";
     public bool drawCone = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int visibleCount = 0;
     public string closestName = "";
     public float closestDistance = 0.0;

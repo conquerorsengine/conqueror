@@ -1,8 +1,8 @@
 # template: basic3d
 # requires: CQ_TEST_IOS
-# 106: Build Settings > iOS (Team ID yok: iOS Simülatörü için): oyuncu Xcode'un iOS SDK'sıyla derlenir (ilk derlemede bütün motor),
-# oyun dosyaları .app/game'e girer, uygulama ad-hoc imzalanır. CI (macOS) sonra Tools/iOS/simulator_test.py ile simülatöre kurar,
-# başlatır ve ekran görüntüsünde sahnenin çizildiğini denetler. Yalnız macOS + Xcode.
+# 106: Build Settings > iOS (no Team ID: for the iOS Simulator): the player is built with Xcode's iOS SDK (the whole engine on the
+# first build), the game files go into .app/game, the app is ad-hoc signed. CI (macOS) then installs it into the simulator with
+# Tools/iOS/simulator_test.py, launches it and checks in a screenshot that the scene is drawn. macOS + Xcode only.
 timeout 5400
 wait 30
 build output Builds/iOS

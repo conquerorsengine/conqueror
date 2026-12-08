@@ -1,5 +1,5 @@
-// SPIR-V -> WGSL (Google Tint, Apache 2.0; Dawn kaynak ağacından derlenir, CQ_DAWN_DIR). Motorun geri kalanı Tint'in iç
-// başlıklarını görmez: yalnız bu C arabirimi (TintBridge.h). Ayrı küçük kitaplıkta (CQTintBridge) Tint'in içerme yollarıyla derlenir.
+// SPIR-V -> WGSL (Google Tint, Apache 2.0; built from the Dawn source tree, CQ_DAWN_DIR). The rest of the engine does not see Tint's
+// internal headers: only this C interface (TintBridge.h). Built as a separate small library (CQTintBridge) with Tint's include paths.
 
 #include "TintBridge.h"
 
@@ -42,7 +42,8 @@ extern "C" int cq_tint_spirv_to_wgsl(const uint32_t* words, size_t count, const 
         return 0;
     }
     tint::wgsl::writer::Options writerOptions;
-    // GLSL türev işlevlerini tekdüze olmayan akışta da kullanır (WGSL tekdüzelik denetimi reddederdi)
+    // Uses the GLSL derivative functions in non-uniform control flow too (WGSL's uniformity check
+    // would reject it)
     writerOptions.allow_non_uniform_derivatives = true;
     auto out = tint::wgsl::writer::WgslFromIR(ir.Get(), writerOptions);
     if (out != tint::Success)

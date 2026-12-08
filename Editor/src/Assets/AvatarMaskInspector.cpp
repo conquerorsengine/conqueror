@@ -39,7 +39,8 @@ namespace Conqueror::Editor::AvatarMaskInspector
                                                                                     "Edit " + fs::path(s_Edit.Path).filename().string()));
         }
 
-        // İnsan figürü (Unity Avatar Mask): karaktere önden bakılır, sol kol görüntünün sağında. Tıkla: bölümü aç / kapat
+        // Human figure (Unity Avatar Mask): the character is seen from the front, the left arm on the image's right.
+        // Click: toggle the part
         bool HumanoidFigure(AvatarMask& mask)
         {
             bool changed = false;
@@ -57,7 +58,7 @@ namespace Conqueror::Editor::AvatarMaskInspector
             const Shape shapes[] = {
                 { HumanPart::Head, { cx - 20, o.y + 14 }, { cx + 20, o.y + 54 }, true },
                 { HumanPart::Body, { cx - 30, o.y + 60 }, { cx + 30, o.y + 150 }, false },
-                // Ekranın solu karakterin sağı
+                // The screen's left is the character's right
                 { HumanPart::RightArm, { cx - 62, o.y + 62 }, { cx - 36, o.y + 150 }, false },
                 { HumanPart::LeftArm, { cx + 36, o.y + 62 }, { cx + 62, o.y + 150 }, false },
                 { HumanPart::RightHand, { cx - 66, o.y + 154 }, { cx - 34, o.y + 184 }, true },
@@ -181,7 +182,7 @@ namespace Conqueror::Editor::AvatarMaskInspector
             ImGui::BeginDisabled(!nodes);
             if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import Skeleton", ImVec2(-1, 0)) && nodes)
             {
-                // Bütün kemikler, var olan seçimler korunarak
+                // All bones, keeping the existing selections
                 std::unordered_map<std::string, bool> previous(s_Mask.Transforms.begin(), s_Mask.Transforms.end());
                 s_Mask.Transforms.clear();
                 for (const auto& n : *nodes)
@@ -205,7 +206,8 @@ namespace Conqueror::Editor::AvatarMaskInspector
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(-1);
                 ImGui::InputTextWithHint("##boneFilter", ICON_FA_MAGNIFYING_GLASS " Filter bones", s_Filter, sizeof(s_Filter));
-                // Ağaç: kemik derinliği modelden (varsa); bir kemiği değiştirmek altını da değiştirir (Unity gibi)
+                // Tree: the bone depth from the model (if any); changing a bone changes the ones below it too (as
+                // in Unity)
                 std::unordered_map<std::string, int> depth, parentOf;
                 if (nodes)
                     for (size_t i = 0; i < nodes->size(); ++i)
@@ -228,7 +230,7 @@ namespace Conqueror::Editor::AvatarMaskInspector
                     if (ImGui::Checkbox((name + "##b" + std::to_string(i)).c_str(), &v))
                     {
                         on = v;
-                        // Alt ağaç: sonraki daha derin kemikler
+                        // Subtree: the following deeper bones
                         for (size_t j = i + 1; j < s_Mask.Transforms.size(); ++j)
                         {
                             const int dj = depth.count(s_Mask.Transforms[j].first) ? depth[s_Mask.Transforms[j].first] : 0;

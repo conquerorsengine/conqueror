@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Toplanabilir: dokunan karakter/dinamik nesne puanı "Score Manager"a ekler (yoksa GlobalSet("score")).
-// Mıknatıs: magnetRadius içindeki "Player" etiketli (ya da collectorName adlı) nesneye doğru uçar.
+// Collectible: a character / dynamic object touching it adds the points to the "Score Manager"
+// (GlobalSet("score") if none). Magnet: flies toward the object tagged "Player" (or named
+// collectorName) within magnetRadius.
 script Collectible : ConquerorScript
 {
     public int value = 1;
@@ -15,7 +16,7 @@ script Collectible : ConquerorScript
     public string scoreManagerName = "Score Manager";
     public string sound = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool collected = false;
 
     private float baseY = 0.0;
@@ -85,7 +86,8 @@ script Collectible : ConquerorScript
         else { GlobalSet("score", GlobalGet("score", 0) + value); }
         var p = EntityGetWorldPosition(GetEntityId());
         if (sound != "") { AudioPlayOneShotAt(sound, p.x, p.y, p.z); }
-        // Parçacık patlaması: çocuktaki Particle System üst nesneden ayrılır, yayar ve bitince kendini siler (Stop Action)
+        // Particle burst: the child Particle System detaches from the parent, emits and deletes itself when done (Stop
+        // Action)
         for (var c in EntityGetChildren(GetEntityId()))
         {
             if (EntityHasComponent(c, "ParticleSystem"))

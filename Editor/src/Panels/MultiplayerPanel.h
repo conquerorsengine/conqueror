@@ -11,17 +11,17 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Window > Multiplayer: Play modunda host / sunucu / istemci başlatma, bağlantı durumu, istemciler,
-    // ağ nesneleri, bant genişliği ve Steam lobileri.
+    // Window > Multiplayer: start a host / server / client in Play mode, connection state, clients,
+    // network objects, bandwidth and Steam lobbies.
     class MultiplayerPanel
     {
     public:
         void SetContext(const std::shared_ptr<Scene>& scene) { m_Scene = scene; }
         void OnImGuiRender(bool* open, bool playing);
 
-        // Play'e basıldıktan sonra çalıştırılacak eylem (ör. "Play as Host")
+        // Action to run after Play is pressed (e.g. "Play as Host")
         void SetRequestPlay(std::function<void()> fn) { m_RequestPlay = std::move(fn); }
-        // Play başladıktan sonra her karede çağrılır: bekleyen başlatma eylemini uygular
+        // Called every frame after Play starts: applies the pending start action
         void Update(bool playing);
 
     private:

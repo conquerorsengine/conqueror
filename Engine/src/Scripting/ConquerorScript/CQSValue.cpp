@@ -85,7 +85,7 @@ namespace Conqueror::CQS
         if (std::isnan(v)) return "NaN";
         if (std::isinf(v)) return v > 0 ? "Infinity" : "-Infinity";
         char buf[64];
-        // En kısa gidiş-dönüş gösterimi (%.17g gereksiz basamak üretir)
+        // Shortest round-trip representation (%.17g produces needless digits)
         for (int precision = 6; precision <= 17; ++precision)
         {
             std::snprintf(buf, sizeof(buf), "%.*g", precision, v);
@@ -154,7 +154,7 @@ namespace Conqueror::CQS
             case ObjectType::Instance:
             {
                 auto* inst = v.AsInstance();
-                // ToString() metodu VM tarafından çağrılır; burada yalnızca alanlar
+                // The ToString() method is called by the VM; here only the fields
                 out += inst->ClassName;
                 out += " {";
                 bool first = true;
@@ -194,7 +194,7 @@ namespace Conqueror::CQS
             case ObjectType::Map:
             {
                 auto* map = v.AsMap();
-                // Deterministik çıktı için anahtarları sırala
+                // Sort the keys for deterministic output
                 std::vector<const std::string*> keys;
                 keys.reserve(map->Entries.size());
                 for (auto& [key, val] : map->Entries) keys.push_back(&key);
@@ -259,7 +259,8 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     CQSHeap& CQSHeap::Get()
     {
-        // Bilerek yok edilmez: statik VM'ler (CQSEngine) süreç sonunda yığından sonra yıkılabilir
+        // Deliberately not destroyed: static VMs (CQSEngine) may be torn down after the heap at
+        // process exit
         static CQSHeap* s_Heap = new CQSHeap();
         return *s_Heap;
     }

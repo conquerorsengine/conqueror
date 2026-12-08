@@ -1,10 +1,11 @@
-# Proje şablonlarının çıktı kopyasını aynalar: SRC'de artık olmayan dosyalar DST'den silinir.
-# (copy_directory_if_different yalnızca kopyalar; silinen bir şablon dosyası yoksa her yeni projeye taşınırdı.)
-# Kullanım: cmake -DSRC=<kaynak klasör> -DDST=<çıktı klasörü> -P PruneStale.cmake
+# Mirrors the output copy of the project templates: files no longer in SRC are deleted from DST.
+# (copy_directory_if_different only copies; otherwise a deleted template file would be carried into every new project.)
+# Usage: cmake -DSRC=<source folder> -DDST=<output folder> -P PruneStale.cmake
 if(NOT SRC OR NOT DST OR NOT IS_DIRECTORY "${DST}")
     return()
 endif()
-# Klasörler de (taşınan / silinen bir klasör boş kalıp her yeni projeye kopyalanmasın)
+# Folders too (so that a moved / deleted folder does not stay empty and get copied into every new
+# project)
 file(GLOB_RECURSE stale RELATIVE "${DST}" LIST_DIRECTORIES true "${DST}/*")
 foreach(f IN LISTS stale)
     if(NOT EXISTS "${SRC}/${f}" AND EXISTS "${DST}/${f}")

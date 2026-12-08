@@ -113,7 +113,8 @@ namespace Conqueror
 
         bool IsDurationModifier(const ActiveGameplayEffect& e) { return e.Spec.Period <= 0.0f && e.Spec.Duration != 0.0f; }
 
-        // Current = Base + süreli efektlerin değiştiricileri (önce toplama, sonra çarpma, en son ezme), sınırlara kırp
+        // Current = Base + the modifiers of the timed effects (add first, then multiply, override last), clamped to
+        // the limits
         void Recompute(Entity e, AbilitySystemComponent& asc, GameplayAttribute& attr, bool notify)
         {
             float add = 0.0f, mul = 1.0f;
@@ -150,7 +151,7 @@ namespace Conqueror
                         Recompute(e, asc, a, true);
         }
 
-        // Anlık / periyodik uygulama: taban değeri değiştir
+        // Instant / periodic application: change the base value
         void ExecuteOnBase(Entity e, AbilitySystemComponent& asc, const std::vector<AttributeModifier>& mods, int stacks)
         {
             for (const auto& m : mods)
@@ -235,7 +236,7 @@ namespace Conqueror
                 std::string item = Trim(cur);
                 cur.clear();
                 if (item.empty()) continue;
-                // "Attribute:op:value" ya da "Attribute op value" ya da "Attribute:value" (add)
+                // "Attribute:op:value" or "Attribute op value" or "Attribute:value" (add)
                 for (char& ch : item) if (ch == ':' || ch == ',') ch = ' ';
                 std::istringstream in(item);
                 AttributeModifier m;
@@ -341,14 +342,14 @@ namespace Conqueror
             if (!spec.BlockedTags.empty() && GameplayTags::HasAny(target, spec.BlockedTags)) return 0;
             if (!spec.RequiredTags.empty() && !GameplayTags::HasAll(target, spec.RequiredTags)) return 0;
 
-            // Anlık efekt: tabana uygula, iz bırakma
+            // Instant effect: apply to the base, leave no trace
             if (spec.Duration == 0.0f && spec.Period <= 0.0f)
             {
                 ExecuteOnBase(target, *asc, spec.Modifiers, 1);
                 Notify(target, "OnEffectApplied", { CQS::Value::MakeString(spec.Name) });
                 return 1;
             }
-            // Yığılma
+            // Stacking
             if (!spec.Name.empty() && spec.Stacking != EffectStacking::None)
                 for (auto& fx : asc->Effects)
                     if (SameName(fx.Spec.Name, spec.Name))
@@ -479,7 +480,7 @@ namespace Conqueror
                 auto& asc = e.GetComponent<AbilitySystemComponent>();
                 for (auto& ab : asc.AbilityList)
                     if (ab.CooldownRemaining > 0.0f) ab.CooldownRemaining = std::max(0.0f, ab.CooldownRemaining - dt);
-                // Periyodik tikler ve süre sonları (betik olayları listeyi değiştirebilir: tutamaçla ilerle)
+                // Periodic ticks and expirations (script events may change the list: advance by handle)
                 std::vector<uint32_t> handles;
                 for (auto& fx : asc.Effects) handles.push_back(fx.Handle);
                 for (uint32_t handle : handles)

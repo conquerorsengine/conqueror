@@ -12,9 +12,9 @@
 
 namespace Conqueror::Editor
 {
-    // Gömülü terminal: komutlar proje kökünde (veya 'cd' ile değiştirilen dizinde)
-    // sistem kabuğunda çalışır. '/' ile başlayan satırlar editör komutlarıdır
-    // (/play, /stop, /select <ad>, /panel <ad>, /help ...).
+    // Embedded terminal: commands run in the system shell in the project root (or the directory
+    // changed with 'cd'). Lines starting with '/' are editor commands (/play, /stop, /select
+    // <name>, /panel <name>, /help ...).
     class ConsolePanel
     {
     public:
@@ -25,7 +25,7 @@ namespace Conqueror::Editor
         void SetWorkingDirectory(const std::filesystem::path& dir);
         const std::filesystem::path& GetWorkingDirectory() const { return m_WorkingDirectory; }
 
-        // Programatik çalıştırma (menüler, otomasyon)
+        // Programmatic run (menus, automation)
         void Execute(const std::string& commandLine);
 
     private:
@@ -50,7 +50,7 @@ namespace Conqueror::Editor
         int OnInputCallback(ImGuiInputTextCallbackData* data);
 
         std::deque<Line> m_Lines;
-        std::string m_PartialLine;        // satır sonu gelmemiş çıktı
+        std::string m_PartialLine;        // output without a line break yet
         ImU32 m_CurrentColor = 0;
         bool m_CurrentBold = false;
         static constexpr size_t kMaxLines = 8000;

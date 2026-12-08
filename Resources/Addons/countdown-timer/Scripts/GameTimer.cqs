@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Zamanlayıcı: countDown açıkken duration'dan 0'a, kapalıyken 0'dan yukarı. textName adlı UI Text'e yazar.
-// Bitince OnTimerFinished yayınlanır; reloadOnFinish ile sahne yeniden yüklenir. Kronometrede en iyi süre kaydedilir.
+// Timer: with countDown on, from duration down to 0; with it off, from 0 up. Writes to the UI Text named textName.
+// When it finishes OnTimerFinished is broadcast; with reloadOnFinish the scene is reloaded. The stopwatch keeps the
+// best time.
 script GameTimer : ConquerorScript
 {
     public bool countDown = true;
@@ -13,7 +14,7 @@ script GameTimer : ConquerorScript
     public string textName = "Timer Text";
     public string bestKey = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float time = 0.0;
     public bool running = false;
     public bool finished = false;
@@ -34,7 +35,7 @@ script GameTimer : ConquerorScript
     func ResetTimer() { time = countDown ? duration : 0.0; finished = false; Refresh(); }
     func AddTime(seconds) { time = MathMax(0.0, time + seconds); Refresh(); }
 
-    // Kronometreyi bitir (ör. bitiş çizgisi): en iyi süreyi kaydeder
+    // Finish the stopwatch (e.g. a finish line): saves the best time
     func Stop()
     {
         running = false;

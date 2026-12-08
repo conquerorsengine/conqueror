@@ -12,15 +12,15 @@ namespace Conqueror
     class Scene;
     namespace Scripting { class NativeRegistry; }
 
-    // UI Document (Unity UI Toolkit karşılığı): .cquxml belgesi + .cquss stilleri oyun başında Canvas öğelerine kurulur;
-    // yerleşim flexbox ile hesaplanır, öğeler betikten UIQuery ile bulunur.
+    // UI Document (the counterpart of Unity UI Toolkit): a .cquxml document + .cquss styles are built into Canvas
+    // elements at game start; the layout is computed with flexbox, scripts find elements with UIQuery.
     struct UIDocumentComponent
     {
         std::string Source;             // .cquxml
         std::string PanelSettings;      // .cqpanelsettings
         int SortOrder = 0;
 
-        // Çalışma zamanı
+        // Runtime
         struct Item
         {
             uint32_t Entity = 0;
@@ -31,7 +31,7 @@ namespace Conqueror
         std::vector<Item> Items;
     };
 
-    // GUI Skin bileşeni: Canvas'a eklenir, altındaki UI öğelerine oyun başında uygulanır
+    // GUI Skin component: added to a Canvas, applied to the UI elements under it at game start
     struct UISkinComponent
     {
         std::string Skin;               // .cqguiskin
@@ -43,7 +43,7 @@ namespace Conqueror
         constexpr const char* DocumentExtension = ".cquxml";
         constexpr const char* StyleExtension = ".cquss";
         CQ_API void Update(Scene& scene);
-        // "#ad", ".sinif" ya da "Tür": eşleşen ilk öğe
+        // "#name", ".class" or "Type": the first matching element
         CQ_API Entity Query(Scene& scene, Entity document, const std::string& selector);
         CQ_API std::string NewDocumentTemplate();
         CQ_API std::string NewStyleTemplate();

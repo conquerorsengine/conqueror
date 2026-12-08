@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Sürü yöneticisi: "Boid" adlı çocuğu şablon alıp count adet kopya üretir (şablon gizlenir) ve hepsini yönetir.
-// Kurallar: ayrılma, hizalanma, toplanma + kutu sınırları + engelden kaçınma (isteğe bağlı) + hedef takibi.
+// Flock manager: takes the child named "Boid" as a template, makes count copies (the template is hidden) and
+// manages them all. Rules: separation, alignment, cohesion + box bounds + obstacle avoidance (optional) +
+// following a target.
 script Flock : ConquerorScript
 {
     public int count = 40;
@@ -22,7 +23,7 @@ script Flock : ConquerorScript
     public float targetWeight = 0.6;
     public int seed = 3;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int boidCount = 0;
     public float averageSpeed = 0.0;
     public int outOfBounds = 0;
@@ -69,7 +70,7 @@ script Flock : ConquerorScript
         var sr2 = separationRadius * separationRadius;
         var target = targetName != "" ? FindEntity(targetName) : null;
         var tp = target != null ? EntityGetWorldPosition(target) : null;
-        // Uzamsal ızgara: hücre = komşuluk yarıçapı
+        // Spatial grid: cell = neighbourhood radius
         var cell = MathMax(0.5, neighborRadius);
         var grid = Map();
         for (var i = 0; i < n; i++)
@@ -128,7 +129,7 @@ script Flock : ConquerorScript
                 mz += (cz / neighbors - pz[i]) * cohesionWeight;
             }
             mx += sx * separationWeight; my += sy * separationWeight; mz += sz * separationWeight;
-            // Sınır kutusu: kenara %80'den sonra yaklaştıkça artan kuvvetle merkeze dön
+            // Bounding box: past 80 % toward the edge, turn back to the centre with a growing force
             var lx = px[i] - c.x; var ly = py[i] - c.y; var lz = pz[i] - c.z;
             mx -= Edge(lx, boundsX);
             my -= Edge(ly, boundsY);
@@ -163,7 +164,7 @@ script Flock : ConquerorScript
             vx[i] = nvx; vy[i] = nvy; vz[i] = nvz;
             speedSum += sp;
         }
-        // Konumları uygula, hız yönüne dön
+        // Apply the positions, face the velocity
         for (var i = 0; i < n; i++)
         {
             px[i] = px[i] + vx[i] * dt;

@@ -34,7 +34,8 @@ namespace Conqueror::AvatarMasks
 
         bool Has(const std::string& s, const char* word) { return s.find(word) != std::string::npos; }
 
-        // Taraf: 1 sol, 2 sağ, 0 yok. "upperarm_l", "LeftArm", "mixamorig:LeftHand", "hand.L", "L_Hand", "thigh l"
+        // Side: 1 left, 2 right, 0 none. "upperarm_l", "LeftArm", "mixamorig:LeftHand", "hand.L", "L_Hand", "thigh
+        // l"
         int SideOf(const std::string& raw)
         {
             std::string s = Lower(raw);
@@ -49,7 +50,8 @@ namespace Conqueror::AvatarMasks
                 return s.size() >= n && s.compare(s.size() - n, n, suf) == 0;
             };
             auto startsWith = [&](const char* pre) { return s.rfind(pre, 0) == 0; };
-            // Sonda "_l_" gibi parça sayısı da olabilir: "thumb_01_l", "index_metacarpal_l"
+            // There may also be a part number at the end, like "_l_": "thumb_01_l",
+            // "index_metacarpal_l"
             for (const char* suf : { "_l", ".l", " l", "-l" })
                 if (endsWith(suf))
                     return 1;
@@ -119,7 +121,7 @@ namespace Conqueror::AvatarMasks
         out.assign(n, 1);
         if (mask.UsesTransforms())
         {
-            // Açık kemik listesi: listede olmayan kemik ebeveyninin durumunu alır
+            // Explicit bone list: a bone not in the list takes its parent's state
             std::unordered_map<std::string, bool> explicitState(mask.Transforms.begin(), mask.Transforms.end());
             for (size_t i = 0; i < n; ++i)
             {
@@ -131,7 +133,7 @@ namespace Conqueror::AvatarMasks
             }
             return;
         }
-        // İnsan bölümleri: sınıflandırılamayan kemik ebeveyninin bölümünü alır (bükülme / IK yardımcıları)
+        // Human parts: a bone that cannot be classified takes its parent's part (twist / IK helpers)
         std::vector<int> part(n, (int)HumanPart::Root);
         for (size_t i = 0; i < n; ++i)
         {

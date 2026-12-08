@@ -9,8 +9,8 @@ namespace Conqueror::Net
 {
     namespace
     {
-        // Steam P2P mesajları bağlantısızdır: bağlantı olayları burada üretilir.
-        // Kanal 0 güvenilir, kanal 1 güvenilmez veri taşır.
+        // Steam P2P messages are connectionless: connection events are generated here. Channel 0
+        // carries reliable data, channel 1 unreliable data.
         constexpr int kChannelReliable = 0;
         constexpr int kChannelUnreliable = 1;
         constexpr double kTimeoutSeconds = 12.0;
@@ -26,7 +26,8 @@ namespace Conqueror::Net
             SteamNetTransport()
             {
                 SteamPlatform::OnSessionRequest() = [this](uint64_t steamId) {
-                    // Sunucu herkesi kabul eder (oturum katmanı Hello ile doğrular); istemci yalnızca sunucuyu
+                    // The server accepts everyone (the session layer verifies with Hello); the client only the
+                    // server
                     if (m_Server || steamId == m_ServerSteamId)
                         SteamPlatform::AcceptP2PSession(steamId);
                 };
@@ -69,7 +70,8 @@ namespace Conqueror::Net
                 }
                 m_Server = false;
                 SteamPlatform::AcceptP2PSession(m_ServerSteamId);
-                // Bağlantısız taşıyıcı: oturum katmanı Hello gönderebilsin diye bağlantı hemen "açılır"
+                // Connectionless transport: the connection "opens" at once so that the session layer
+                // can send Hello
                 AddPeer(m_ServerSteamId);
                 return true;
             }
@@ -115,7 +117,7 @@ namespace Conqueror::Net
                         events.push_back(std::move(te));
                     }
                 }
-                // Zaman aşımı ve Steam oturum hataları
+                // Timeout and Steam session errors
                 std::vector<uint32_t> dropped;
                 for (auto& [conn, peer] : m_Peers)
                     if (now - peer.LastReceive > kTimeoutSeconds)

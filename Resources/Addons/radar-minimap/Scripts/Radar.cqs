@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Radar: bu canvas'taki "Radar Disc" görüntüsünün üstünde blip'ler. Oyuncu: playerName ya da "Player" etiketli.
-// tags: "Etiket:r,g,b; ..." biçiminde (ör. "Enemy:1,0.2,0.2;Pickup:1,0.85,0.2").
+// Radar: blips over this canvas's "Radar Disc" image. Player: playerName or tagged "Player". tags: in the form
+// "Tag:r,g,b; ..." (e.g. "Enemy:1,0.2,0.2;Pickup:1,0.85,0.2").
 script Radar : ConquerorScript
 {
     public string playerName = "";
@@ -11,7 +11,7 @@ script Radar : ConquerorScript
     public float blipSize = 12.0;
     public float refreshInterval = 0.05;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int blipCount = 0;
     public float lastBlipX = 0.0;
     public float lastBlipY = 0.0;
@@ -74,7 +74,7 @@ script Radar : ConquerorScript
                 var q = EntityGetWorldPosition(e);
                 var dx = q.x - p.x;
                 var dz = q.z - p.z;
-                // Oyuncunun bakışına göre döndür: ileri (-Z) radarın yukarısı
+                // Rotate by the player's view: forward (-Z) is the radar's up
                 var rx = dx * MathCos(yaw) - dz * MathSin(yaw);
                 var rz = dx * MathSin(yaw) + dz * MathCos(yaw);
                 var sx = rx / range * radius;

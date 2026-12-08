@@ -1,6 +1,7 @@
 # template: basic3d
-# 247: Viewport (ya da başka bir panel) şeridin / üst çubuğun bölmesine bırakılamaz; eski bir yerleşimden öyle gelmişse kendiliğinden
-# ana alana döner ve görünür. Window > Reset Layout varsayılan yerleşimi kurar, Viewport / Game menüsü paneli öne getirir
+# 247: the Viewport (or another panel) cannot be dropped into the ribbon's / top bar's dock node; if an old layout has it there it
+# goes back to the main area by itself and is visible. Window > Reset Layout sets up the default layout, the Viewport / Game menu
+# brings the panel to the front
 wait 40
 layout expect_not_in_toolbar Viewport
 layout expect_visible Viewport

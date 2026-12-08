@@ -2,7 +2,7 @@
 
 #include <IconsFontAwesome6.h>
 
-// Tabloyla tanımlanan varlık türleri (bkz. SimpleAsset.h). Çalışma zamanı kullanımları ilgili sistemlerde.
+// Asset types defined by a table (see SimpleAsset.h). Their runtime uses are in the related systems.
 namespace Conqueror::SimpleAssets
 {
     namespace
@@ -164,7 +164,7 @@ namespace Conqueror::SimpleAssets
               B("Copy Root Translation", false), F("Translation Scale", 1.0f, "Scales the root movement for different body sizes."),
               Tab("Bone Map", { Col("Source Bone"), Col("Target Bone") }, "Leave empty to match bones with the same names.") });
 
-        // Doku ve malzeme (Unreal)
+        // Texture and material (Unreal)
         add("TextureArray", ".cqtexarray", "Texture 2D Array", "Rendering", "Texture", ICON_FA_LAYER_GROUP, Rgb(130, 200, 250),
             "Several textures in one, chosen by index in a Shader Graph (Texture Array Sample node).",
             { I("Size", 512, "Every slice is resized to this.", 4, 4096), Tab("Slices", { ColA("Texture", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }) }) });
@@ -188,7 +188,7 @@ namespace Conqueror::SimpleAssets
             { E("Mode", { "Mask Texture", "Vertex Color", "Slope" }), A("Mask", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }, "Mask Texture mode: white shows this layer."),
               F("Threshold", 0.5f, "", 0.0f, 1.0f), F("Softness", 0.1f, "", 0.0f, 1.0f) });
 
-        // Görüntü (Unreal)
+        // Image (Unreal)
         add("SubUVAnimation", ".cqsubuv", "Sub UV Animation", "Rendering", "", ICON_FA_TABLE_CELLS, Rgb(255, 180, 120),
             "A sprite sheet for particles. Assign it to a Particle System's Sub UV slot.",
             { A("Texture", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }), I("Columns", 4, "", 1, 64), I("Rows", 4, "", 1, 64), F("Cycles", 1.0f, "How many times the sheet plays over a particle's life.") });
@@ -203,7 +203,7 @@ namespace Conqueror::SimpleAssets
               Tab("Bodies", { Col("Bone"), ColF("Radius", "0"), ColF("Mass", "0"), ColF("Swing Limit", "0"), ColF("Twist Limit", "0") },
                   "0 uses the Ragdoll component's automatic value.") });
 
-        // Bitki örtüsü (Unreal Foliage)
+        // Foliage (Unreal Foliage)
         add("FoliageType", ".cqfoliage", "Foliage Type", "Foliage", "", ICON_FA_TREE, Rgb(150, 200, 110),
             "One kind of plant or rock: mesh, density and placement rules. Used by a Procedural Foliage Spawner.",
             { A("Mesh", { ".glb", ".gltf", ".fbx", ".obj", ".dae", ".blend", ".3ds", ".cqmesh" }), F("Density", 10.0f, "Instances per 100 square meters."), F("Scale Min", 0.8f), F("Scale Max", 1.2f), B("Random Yaw", true),
@@ -246,14 +246,15 @@ namespace Conqueror::SimpleAssets
             "A sprite animation. Add a Flipbook Player next to a Sprite Renderer to play it.",
             { F("Frames Per Second", 12.0f), B("Loop", true), Tab("Frames", { ColA("Sprite", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }), ColF("Hold", "1") }, "Hold is how many frames this sprite stays.") });
 
-        // Unity 2D Animation: Sprite Library Asset (Sprite Library / Sprite Resolver bileşenleri kullanır)
+        // Unity 2D Animation: Sprite Library Asset (used by the Sprite Library / Sprite Resolver
+        // components)
         add("SpriteLibrary", ".cqspritelib", "Sprite Library Asset", "2D", "", ICON_FA_IMAGES, Rgb(140, 210, 255),
             "Named sprites grouped by category (Head, Hand, Weapon...). Put it in a Sprite Library component; Sprite Resolvers pick "
             "sprites by category and label, so swapping a label swaps the sprite.",
             { Tab("Entries", { Col("Category"), Col("Label"), ColA("Sprite", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }), Col("Sprite Name") },
                   "Sprite Name is optional: a slice of a sprite sheet (Sprite Editor).") });
 
-        // Unity 2D SpriteShape: Sprite Shape Profile (Sprite Shape Controller kullanır)
+        // Unity 2D SpriteShape: Sprite Shape Profile (used by the Sprite Shape Controller)
         add("SpriteShapeProfile", ".cqspriteshape", "Sprite Shape Profile", "2D", "", ICON_FA_DRAW_POLYGON, Rgb(130, 230, 160),
             "Looks of a Sprite Shape: the fill texture inside closed shapes and the sprites repeated along its edges.",
             { A("Fill Texture", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }, "Tiled inside closed shapes. Set the texture's Wrap Mode to Repeat."),
@@ -292,7 +293,7 @@ namespace Conqueror::SimpleAssets
             "A voice line with its subtitle. Scripts call DialoguePlay(path).",
             { T("Speaker", ""), Long("Spoken Text", ""), A("Voice", { ".wav", ".mp3", ".ogg", ".flac" }, "The recorded line."), F("Duration", 0.0f, "Subtitle seconds; 0 estimates from the text.") });
 
-        // Metin (TextMeshPro karşılıkları)
+        // Text (TextMeshPro counterparts)
         add("FontAsset", ".cqfontasset", "Font Asset", "UI", "Text", ICON_FA_FONT, Rgb(235, 170, 90),
             "A signed-distance font: stays sharp at any size. Use it in a Text component's Font slot.",
             { A("Source Font", { ".ttf", ".otf" }, "The font file its glyphs come from."),

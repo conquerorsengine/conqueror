@@ -1,7 +1,8 @@
 #language GLSL
-// SRAA (Subpixel Reconstruction Anti-Aliasing, Chajdas / McGuire / Luebke, NVIDIA 2011) geometri geçişi: opak meshler çok
-// örnekli (4x) hedefe dünya normali (oktahedral, sahnenin G-buffer'ı gibi) + derinlik olarak yeniden çizilir. Gölgelendirme
-// tek örnekli ana geçişte kalır; alt örnek geometrisi SRAA çözümünde komşu piksellerin rengini seçer.
+// SRAA (Subpixel Reconstruction Anti-Aliasing, Chajdas / McGuire / Luebke, NVIDIA 2011) geometry pass: the opaque meshes
+// are redrawn into a multisampled (4x) target as world normal (octahedral, like the scene's G-buffer) + depth. Shading
+// stays in the single-sample main pass; the sub-sample geometry picks the colour of the neighbouring pixels in the SRAA
+// resolve.
 #type vertex
 #version 450 core
 layout(location = 0) in vec3 a_Position;

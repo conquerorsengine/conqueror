@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Kanca: sağ tık (ya da F) bakılan noktaya kanca atar, oyuncu oraya çekilir. Halat: "Rope" çocuğundaki Line Renderer
-// (yoksa oluşturulur). requiredTag doluysa yalnızca o etiketli yüzeylere tutunur.
+// Hook: right click (or F) throws a hook at the point looked at and the player is pulled there. Rope: a Line
+// Renderer on the "Rope" child (created if missing). If requiredTag is set it only holds on to surfaces with that
+// tag.
 script GrapplingHook : ConquerorScript
 {
     public float range = 30.0;
@@ -13,7 +14,7 @@ script GrapplingHook : ConquerorScript
     public string fireSound = "Packages/grappling-hook/Sounds/fire.wav";
     public string attachSound = "Packages/grappling-hook/Sounds/attach.wav";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool attached = false;
     public float ropeLength = 0.0;
     public int grapples = 0;
@@ -107,7 +108,7 @@ script GrapplingHook : ConquerorScript
         var mx = dx / ropeLength * step;
         var my = dy / ropeLength * step;
         var mz = dz / ropeLength * step;
-        // Karakter: kendi denetleyicisinin yerçekimi birikmesin
+        // Character: do not let its own controller's gravity build up
         InvokeMethod(GetEntityId(), "ResetVelocity");
         if (HasComponent("CharacterController")) { CharacterMove(mx, my, mz); }
         else if (HasComponent("Rigidbody")) { SetLinearVelocity(dx / ropeLength * pullSpeed, dy / ropeLength * pullSpeed, dz / ropeLength * pullSpeed); }

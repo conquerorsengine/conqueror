@@ -1,8 +1,9 @@
 # template: fps
 # requires: CQ_TEST_METAL
 # env: CQ_RENDERER=metal
-# Metal (macOS CI): raytraced_hardware ile aynı sahne ve eşikler. Cihaz Metal ışın izlemeyi destekliyorsa (supportsRaytracing) ışınlar
-# MTLAccelerationStructure + intersection_query ile, değilse compute BVH ile izlenir; görüntü iki yolda da aynı olmalı (backend raporlanır)
+# Metal (macOS CI): the same scene and thresholds as raytraced_hardware. If the device supports Metal ray tracing (supportsRaytracing) the
+# rays are traced with MTLAccelerationStructure + intersection_query, otherwise with the compute BVH; the image must be the same on both
+# paths (the backend is reported)
 wait_until 30000 layout_settled
 wait 10
 focus Viewport

@@ -10,8 +10,8 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Unity tarzı Project Settings: sol gezinme + sayfa (General, Player, Quality, Graphics, Audio, Input, Physics, Physics 2D,
-    // Navigation, Time, Tags & Layers, Editor, Script Execution Order, Scripting)
+    // Unity-style Project Settings: navigation on the left + page (General, Player, Quality, Graphics, Audio, Input, Physics,
+    // Physics 2D, Navigation, Time, Tags & Layers, Editor, Script Execution Order, Scripting)
     class ProjectSettingsPanel
     {
     public:
@@ -24,7 +24,8 @@ namespace Conqueror::Editor
         // Otomasyon
         void SelectPage(const std::string& page) { m_Page = page; }
         bool Save();
-        // Proje dosyasını (.cqproj, proje ayarlarıyla) yaz: panel dışından da (Input Actions > Project-wide)
+        // Write the project file (.cqproj, with the project settings): from outside the panel too (Input
+        // Actions > Project-wide)
         static bool SaveProjectFile();
 
     private:
@@ -55,7 +56,7 @@ namespace Conqueror::Editor
         bool m_Dirty = false;
         char m_Search[64] = {};
 
-        // MuJoCo kitaplık algılama önbelleği
+        // MuJoCo library detection cache
         bool m_MuJoCoProbed = false;
         bool m_MuJoCoFound = false;
         std::string m_MuJoCoInfo;
@@ -63,7 +64,7 @@ namespace Conqueror::Editor
         std::string m_ProbedPath;
         char m_NewLayer[64] = {};
         char m_NewTag[64] = {};
-        // Input sayfası
+        // Input page
         std::string m_InputContext;
         std::string m_ListenAction;
         char m_NewInputName[64] = {};

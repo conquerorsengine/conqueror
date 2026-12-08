@@ -1,6 +1,7 @@
 # template: fps
-# 235: Snapdragon GSR 2 (Qualcomm, zamansal yükseltici, yalnız parça gölgelendiricisi): %50 iç çözünürlükte sahne doğru ölçekte
-# çizilir (TAAU ile aynı görüntüye yakın), duran kamerada görüntü oturur (titremez), oyuncu yürürken de görüntü bozulmaz
+# 235: Snapdragon GSR 2 (Qualcomm, temporal upscaler, fragment shader only): at 50 % internal resolution the scene is drawn at
+# the right scale (close to the same image as TAAU), with a still camera the image settles (does not flicker), and it does not
+# break up while the player walks
 wait 40
 focus Game
 wait 60

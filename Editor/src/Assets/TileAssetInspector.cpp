@@ -22,7 +22,7 @@ namespace Conqueror::Editor::TileAssetInspector
     {
         std::shared_ptr<Texture2D> Thumb(const std::string& path)
         {
-            static auto* cache = new std::map<std::string, std::shared_ptr<Texture2D>>();   // GL bağlamından sonra yok edilmesin
+            static auto* cache = new std::map<std::string, std::shared_ptr<Texture2D>>();   // must not be destroyed after the GL context
             if (path.empty())
                 return nullptr;
             auto& t = (*cache)[path];
@@ -43,10 +43,11 @@ namespace Conqueror::Editor::TileAssetInspector
 
         const std::vector<std::string>& Images() { return ObjectPicker::ImageExtensions(); }
 
-        // 3x3 komşu deseni: merkez çıktı dokusu, çevre hücreler tıklanınca Fark etmez -> Bu karo -> Bu karo değil
+        // 3x3 neighbour pattern: the centre is the output texture, clicking the surrounding cells cycles Don't
+        // care -> This tile -> Not this tile
         bool RuleGrid(TileRule& rule, const std::string& fallbackTexture)
         {
-            // Izgara konumları (satır, sütun) -> komşu indisi (K, KD, D, GD, G, GB, B, KB)
+            // Grid positions (row, column) -> neighbour index (N, NE, E, SE, S, SW, W, NW)
             static const int slot[3][3] = { { 7, 0, 1 }, { 6, -1, 2 }, { 5, 4, 3 } };
             const float s = 26.0f;
             bool changed = false;
@@ -85,7 +86,7 @@ namespace Conqueror::Editor::TileAssetInspector
                         const ImVec2 m((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
                         if (rule.Neighbors[n] == 1)
                         {
-                            // Bu karo: yeşil ok (komşuya doğru)
+                            // This tile: a green arrow (toward the neighbour)
                             const ImVec2 d((float)(c - 1), (float)(r - 1));
                             const float len = std::sqrt(d.x * d.x + d.y * d.y);
                             const ImVec2 u(d.x / len, d.y / len);
@@ -140,7 +141,7 @@ namespace Conqueror::Editor::TileAssetInspector
             changed |= AssetUI::AssetSlot("sprite", "Sprite", Images(), d.Texture);
             AssetUI::Row("Color");
             changed |= ImGui::ColorEdit4("##color", &d.Color.r, ImGuiColorEditFlags_NoInputs);
-            // Unity Tile: Collider Type ve Flags, karo başına GameObject
+            // Unity Tile: Collider Type and Flags, a GameObject per tile
             AssetUI::Row("Collider Type");
             {
                 static const char* kCollider[] = { "None", "Sprite", "Grid" };
@@ -240,7 +241,7 @@ namespace Conqueror::Editor::TileAssetInspector
                 d.Frames.push_back(d.Frames.empty() ? d.Texture : d.Frames.back());
                 changed = true;
             }
-            // Karelere sprite bırakma
+            // Dropping sprites onto the cells
             ImGui::Button(ICON_FA_IMAGES "  Drop sprites here to add frames", ImVec2(-1.0f, 24.0f));
             if (ImGui::BeginDragDropTarget())
             {

@@ -1,6 +1,7 @@
 # template: empty
-# Virtual Geometry (Nanite benzeri), GPU güdümlü yol: aynı modelli 9 masa tek partide GPU'da seçilir (LOD, görüş, örtme) ve tek
-# dolaylı çizimle çizilir. Görüntü CPU seçimiyle aynı; örtme (HZB) açık / kapalı da aynı (görünen küme kaybolmaz)
+# Virtual Geometry (Nanite-like), GPU-driven path: 9 tables with the same model are culled on the GPU in one batch (LOD,
+# frustum, occlusion) and drawn with a single indirect draw. The image is the same as with CPU culling; with occlusion (HZB) on
+# / off it is the same too (no visible cluster disappears)
 wait 40
 entity create T0 -2.6 0 -1.0
 comp add T0 MeshRendererComponent
@@ -47,7 +48,7 @@ game_region_change mark 0.20 0.20 0.80 0.60
 cvar r.Nanite 1
 wait 30
 game_region_change expect 0.20 0.20 0.80 0.60 <1
-# Örtme: masaların bir bölümünü kapatan duvar; HZB ile ayıklama açık / kapalı aynı görüntü
+# Occlusion: a wall hiding part of the tables; the same image with HZB culling on / off
 create_primitive Cube Wall 1.3 0.6 -2.4
 entity scale Wall 2.4 1.2 0.2
 wait 30

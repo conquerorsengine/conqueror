@@ -1,7 +1,7 @@
 #include "LinuxScriptModule.h"
 #include "Core/Logging/Log.h"
 #if defined(__APPLE__)
-// macOS: betik modülü (.dylib) Mach-O biçimindedir, ELF değil
+// macOS: the script module (.dylib) is Mach-O, not ELF
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 #include <mach-o/nlist.h>
@@ -119,8 +119,8 @@ namespace Conqueror
         }
 
 #if defined(__APPLE__)
-        // Mach-O: evrensel (fat) dosyada bu işlemcinin dilimi seçilir, LC_SYMTAB'daki tanımlı dış simgelerden "Create*" olanlar
-        // sınıf adını verir (C simgelerinin başında '_' vardır)
+        // Mach-O: in a universal (fat) file this processor's slice is chosen; the defined external symbols in LC_SYMTAB named
+        // "Create*" give the class name (C symbols start with '_')
         const char* base = static_cast<const char*>(mapped);
         size_t size = (size_t)st.st_size;
         if (size >= sizeof(fat_header) && OSSwapBigToHostInt32(reinterpret_cast<const fat_header*>(base)->magic) == FAT_MAGIC)
@@ -199,7 +199,7 @@ namespace Conqueror
         auto* shdr = reinterpret_cast<Elf64_Shdr*>(static_cast<char*>(mapped) + ehdr->e_shoff);
         const char* shstrtab = static_cast<const char*>(mapped) + shdr[ehdr->e_shstrndx].sh_offset;
 
-        // .dynsym ve .dynstr section'larını bul
+        // Find the .dynsym and .dynstr sections
         Elf64_Sym* dynsym = nullptr;
         const char* dynstr = nullptr;
         size_t dynsymCount = 0;

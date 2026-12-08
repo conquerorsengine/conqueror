@@ -36,7 +36,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
             return rel.generic_string();
         }
 
-        // Paket adı: küçük harf, harf / rakam / - _ . / (Unity adları küçük harfe çevirir)
+        // Bundle name: lower case, letters / digits / - _ . / (Unity converts the names to lower
+        // case)
         std::string CleanName(const std::string& name)
         {
             std::string out;
@@ -145,7 +146,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
                     if (it->is_regular_file(ec) && !IsSidecar(it->path()))
                     {
                         const std::string rel = Relative(it->path().string());
-                        // İç içe atama: alt klasör / dosya başka pakete verildiyse onundur
+                        // Nested assignment: a subfolder / file given to another bundle belongs to
+                        // that one
                         if (GetBundleName(rel) == bundle)
                             files.insert(rel);
                     }
@@ -176,7 +178,7 @@ namespace Conqueror::Editor::AssetBundleBuilder
             result.Error = "No asset has an AssetBundle name (Inspector > AssetBundle).";
             return result;
         }
-        // Açık atamaların sahibi
+        // The owner of the explicit assignments
         std::map<std::string, std::string> owner;
         std::map<std::string, std::vector<std::string>> explicitFiles;
         for (const auto& name : names)
@@ -197,7 +199,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
         {
             std::set<std::string> files(explicitFiles[name].begin(), explicitFiles[name].end());
             std::set<std::string> bundleDeps;
-            // Bağımlılıklar: başka pakettekiler paket bağımlılığı, sahipsizler bu pakete (örtük)
+            // Dependencies: those in other bundles are bundle dependencies, unowned ones go into
+            // this bundle (implicit)
             if (dependencies)
                 for (const auto& f : explicitFiles[name])
                     for (const auto& dep : dependencies(project / f))
@@ -215,7 +218,7 @@ namespace Conqueror::Editor::AssetBundleBuilder
             for (const auto& f : files)
             {
                 entries.push_back({ f, (project / f).string() });
-                // İçe aktarma ayarları ve dilimler dosyanın yanında
+                // Import settings and slices next to the file
                 for (const char* sidecar : { ".meta", ".cqsprite" })
                     if (fs::exists(project / (f + sidecar), ec))
                         entries.push_back({ f + sidecar, (project / (f + sidecar)).string() });
@@ -247,7 +250,7 @@ namespace Conqueror::Editor::AssetBundleBuilder
         }
         manifest << YAML::EndSeq << YAML::EndMap << YAML::EndMap;
         std::ofstream(outDir / (platform + ".manifest"), std::ios::trunc) << manifest.c_str() << "\n";
-        // Artık atanmayan eski paketler (yalnız bu klasördeki .cqbundle dosyaları)
+        // Old bundles no longer assigned (only the .cqbundle files in this folder)
         for (fs::recursive_directory_iterator it(outDir, ec), end; !ec && it != end; it.increment(ec))
             if (it->is_regular_file(ec) && it->path().extension() == AssetBundles::Extension &&
                 !written.count(it->path().lexically_normal().string()))

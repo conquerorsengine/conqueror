@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Paralaks katmanı: follow 1 = kamerayla birlikte (sonsuz uzak), 0 = dünyaya sabit. Katman, kameranın
-// hareketinin follow katı kadar kayar. repeatWidth > 0 ise çocuk karolar kameranın çevresinde sonsuz tekrarlanır.
+// Parallax layer: follow 1 = moves with the camera (infinitely far), 0 = fixed to the world. The layer shifts by
+// follow times the camera's movement. If repeatWidth > 0 the child tiles repeat endlessly around the camera.
 script ParallaxLayer : ConquerorScript
 {
     public float followX = 0.5;
@@ -11,7 +11,7 @@ script ParallaxLayer : ConquerorScript
     public float pixelsPerUnit = 0.0;
     public string cameraName = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float offsetX = 0.0;
 
     private var startPos = null;
@@ -31,7 +31,7 @@ script ParallaxLayer : ConquerorScript
         var y = startPos.y + dy * followY;
         if (repeatWidth > 0)
         {
-            // Katmanın merkezini kameranın yakınında tut (karolar -W, 0, +W'de)
+            // Keep the layer's centre near the camera (tiles at -W, 0, +W)
             var rel = c.x - x;
             x += MathRound(rel / repeatWidth) * repeatWidth;
         }

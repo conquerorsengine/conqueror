@@ -25,7 +25,7 @@ namespace Conqueror
             return v;
         }
 
-        // Hermite yumuşatma (Catmull-Rom teğetleri) — anahtarlar arası "Smooth"
+        // Hermite smoothing (Catmull-Rom tangents) - "Smooth" between keys
         glm::vec4 Hermite(const glm::vec4& p0, const glm::vec4& p1, const glm::vec4& m0, const glm::vec4& m1, float t)
         {
             const float t2 = t * t, t3 = t2 * t;
@@ -276,7 +276,7 @@ namespace Conqueror
             return keys.front().Value;
         if (t >= keys.back().Time)
             return keys.back().Value;
-        // İkili arama: t'yi çevreleyen anahtarlar
+        // Binary search: the keys surrounding t
         auto it = std::upper_bound(keys.begin(), keys.end(), t, [](float v, const TimelineKey& k) { return v < k.Time; });
         const size_t i1 = (size_t)(it - keys.begin());
         const size_t i0 = i1 - 1;
@@ -290,8 +290,9 @@ namespace Conqueror
             case KeyInterpolation::Linear: return glm::mix(a.Value, b.Value, u);
             default:
             {
-                // Catmull-Rom teğetleri (uç anahtarlarda düz), aralık süresine göre ölçeklenir. Sabit (Constant) anahtar
-                // eğriyi böler (kamera kesmesi): öbür taraftaki anahtar teğete katılmaz, kesmeden sonra savrulma olmaz
+                // Catmull-Rom tangents (flat at the end keys), scaled by the interval length. A Constant key splits the
+                // curve (a camera cut): the key on the other side does not count in the tangent, there is no swing after
+                // the cut
                 const bool prevJoined = i0 > 0 && keys[i0 - 1].Interp != KeyInterpolation::Constant;
                 const bool nextJoined = i1 + 1 < keys.size() && b.Interp != KeyInterpolation::Constant;
                 const glm::vec4 prev = prevJoined ? keys[i0 - 1].Value : a.Value;

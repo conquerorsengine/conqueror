@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Yuvalı envanter. Eşyalar kimlik (metin) ve adetle tutulur; aynı eşya "maxStack" kadar bir yuvada birikir.
-// Başka betikler: InvokeMethod(oyuncu, "AddItem", "Crystal", 3) -> sığmayan adet, "RemoveItem", "CountOf", "HasItem"
+// Slot inventory. Items are kept by ID (text) and count; the same item stacks up to "maxStack" in one slot. Other
+// scripts: InvokeMethod(player, "AddItem", "Crystal", 3) -> the count that did not fit, "RemoveItem", "CountOf",
+// "HasItem"
 script Inventory : ConquerorScript
 {
     public int slots = 20;
@@ -9,7 +10,7 @@ script Inventory : ConquerorScript
     public string saveKey = "";
     public bool autoLoad = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int usedSlots = 0;
     public int totalItems = 0;
     public string itemsText = "";
@@ -22,7 +23,7 @@ script Inventory : ConquerorScript
         Refresh();
     }
 
-    // Eklenemeyen (sığmayan) adedi döndürür
+    // Returns the count that could not be added (did not fit)
     func AddItem(id, count = 1)
     {
         var left = count;
@@ -99,7 +100,7 @@ script Inventory : ConquerorScript
         usedSlots = items.Count;
         totalItems = 0;
         var text = "";
-        // Aynı eşyanın yuvalarını birleştirerek listele
+        // List with the slots of the same item merged
         var seen = [];
         for (var s in items)
         {

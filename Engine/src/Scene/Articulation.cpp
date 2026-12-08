@@ -30,7 +30,7 @@ namespace Conqueror
             return {};
         }
 
-        // Sürücü: Configurable Joint'in ilgili ekseni (X: doğrusal ya da açısal)
+        // Drive: the Configurable Joint's matching axis (X: linear or angular)
         void CopyTargets(const ArticulationBodyComponent& a, ConfigurableJointComponent& j)
         {
             switch (a.JointType)
@@ -67,7 +67,8 @@ namespace Conqueror
                 auto& a = e.GetComponent<ArticulationBodyComponent>();
                 Entity parent = ParentLink(e);
                 a.IsRoot = !parent;
-                // Gövde (Unity'de Articulation Body ile Rigidbody aynı nesnede olamaz: varsa onun ayarları kullanılır)
+                // Body (in Unity an Articulation Body and a Rigidbody cannot be on the same object: if there is one,
+                // its settings are used)
                 if (e.HasComponent<RigidbodyComponent>())
                     CQ_CORE_WARN("[Physics] '{0}' has both Articulation Body and Rigidbody; the Rigidbody settings are used.", e.GetComponent<TagComponent>().Tag);
                 else
@@ -81,7 +82,7 @@ namespace Conqueror
                 }
                 if (a.IsRoot || e.HasComponent<ConfigurableJointComponent>())
                     continue;
-                // Üst bağlantıya eklem: eklem çerçevesinin X'i dönme / kayma ekseni
+                // Joint to the parent link: the joint frame's X is the rotation / slide axis
                 auto& j = e.AddComponent<ConfigurableJointComponent>();
                 j.ConnectedBody = (uint64_t)parent.GetComponent<IDComponent>().ID;
                 j.Anchor = a.AnchorPosition;
@@ -89,7 +90,7 @@ namespace Conqueror
                 glm::vec3 axis = r * glm::vec3(1, 0, 0), secondary = r * glm::vec3(0, 1, 0);
                 if (a.JointType == ArticulationJointType::Prismatic && a.PrismaticAxis != ArticulationAxis::X)
                 {
-                    // Kayma ekseni Y ya da Z: eklemin X'i o eksene döner
+                    // Slide axis Y or Z: the joint's X turns to that axis
                     axis = r * (a.PrismaticAxis == ArticulationAxis::Y ? glm::vec3(0, 1, 0) : glm::vec3(0, 0, 1));
                     secondary = r * (a.PrismaticAxis == ArticulationAxis::Y ? glm::vec3(0, 0, 1) : glm::vec3(1, 0, 0));
                 }
@@ -101,7 +102,7 @@ namespace Conqueror
                 {
                     case ArticulationJointType::Prismatic:
                         j.XMotion = ToMotion(a.LinearMotion);
-                        // Simetrik sınır (alt / üst sınırın büyüğü)
+                        // Symmetric limit (the larger of the lower / upper limit)
                         j.LinearLimit = std::max(std::abs(a.XDrive.LowerLimit), std::abs(a.XDrive.UpperLimit));
                         j.XDriveSpring = a.XDrive.Stiffness;
                         j.XDriveDamper = a.XDrive.Damping;

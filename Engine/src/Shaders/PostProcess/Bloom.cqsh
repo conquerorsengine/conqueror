@@ -1,5 +1,5 @@
 #language GLSL
-// Bloom: 0 = ön filtre (yumuşak eşik + Karis ortalaması), 1 = aşağı örnekleme (13-tap), 2 = yukarı örnekleme (3x3 tent)
+// Bloom: 0 = prefilter (soft threshold + Karis average), 1 = downsample (13-tap), 2 = upsample (3x3 tent)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -22,9 +22,9 @@ in vec2 v_UV;
 uniform sampler2D u_Source;
 uniform vec2 u_TexelSize;          // kaynak dokunun 1/boyut
 uniform int u_Mode = 0;
-uniform vec4 u_Threshold;          // x eşik, y eşik - diz, z 2*diz, w 0.25/diz
+uniform vec4 u_Threshold;          // x threshold, y threshold - knee, z 2*knee, w 0.25/knee
 uniform float u_Scatter = 0.7;
-uniform sampler2D u_Higher;        // yukarı örneklemede bu seviyenin kendisi (ekleme için)
+uniform sampler2D u_Higher;        // when upsampling, this level itself (for adding)
 
 vec3 Downsample13(sampler2D tex, vec2 uv, vec2 t)
 {
@@ -54,7 +54,8 @@ void main()
 {
     if (u_Mode == 0)
     {
-        // 4 alt bloğun Karis ağırlıklı ortalaması: güneş gibi tek parlak pikseller titremez
+        // Karis-weighted average of the 4 sub-blocks: single bright pixels like the sun do not
+        // flicker
         vec2 t = u_TexelSize;
         vec3 s0 = texture(u_Source, v_UV + t * vec2(-1.0, -1.0)).rgb;
         vec3 s1 = texture(u_Source, v_UV + t * vec2( 1.0, -1.0)).rgb;

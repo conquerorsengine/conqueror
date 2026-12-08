@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Müzik: "Music A" ve "Music B" çocuklarındaki Audio Source'lar arasında çapraz geçiş.
-// playlist: virgülle ayrılmış ses dosyaları. trackLength > 0 ise o kadar saniyede bir sonraki parçaya geçer.
+// Music: crossfades between the Audio Sources on the "Music A" and "Music B" children. playlist:
+// comma-separated audio files. If trackLength > 0 it moves to the next track after that many seconds.
 script MusicManager : ConquerorScript
 {
     public string playlist = "Packages/music-manager/Music/Track1.wav,Packages/music-manager/Music/Track2.wav,Packages/music-manager/Music/Track3.wav";
@@ -12,7 +12,7 @@ script MusicManager : ConquerorScript
     public float volume = 0.6;
     public string volumeKey = "music.volume";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int currentIndex = -1;
     public string currentTrack = "";
     public bool playing = false;
@@ -43,7 +43,7 @@ script MusicManager : ConquerorScript
         if (tracks.Count == 0 || a == null || b == null) { return false; }
         currentIndex = (i % tracks.Count + tracks.Count) % tracks.Count;
         currentTrack = tracks[currentIndex];
-        // Yeni parça sessiz kaynakta başlar, eskisi söner
+        // The new track starts on the silent source, the old one fades out
         aActive = !aActive;
         var next = Active();
         EntitySetComponentField(next, "AudioSource", "Clip", currentTrack);

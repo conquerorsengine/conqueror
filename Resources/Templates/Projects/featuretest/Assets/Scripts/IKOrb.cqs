@@ -1,13 +1,14 @@
 using nativebridge;
 
-// IK istasyonu: parlak küre mankenin önünde dolaşır. Baş (Multi-Aim) hep küreye bakar; küre bir tarafa geçince o
-// taraftaki el (Two Bone IK) uzanıp küreye dokunur. El hedefleri kürenin omuza bakan yüzeyindedir (avuç içine girmez).
+// IK station: a glowing orb wanders in front of the mannequin. The head (Multi-Aim) always looks at the orb; when the
+// orb moves to one side the hand on that side (Two Bone IK) reaches out and touches it. The hand targets are on the
+// orb's surface facing the shoulder (the hand does not go into the orb).
 script IKOrb : ConquerorScript
 {
     public string actorName = "IK Mannequin";
     public float speed = 1.0;
-    public float radius = 0.13;          // kürenin yarıçapı
-    public float reach = 0.7;            // omuzdan bu uzaklığa kadar el uzanır
+    public float radius = 0.13;          // radius of the orb
+    public float reach = 0.7;            // the hand reaches out to this distance from the shoulder
     [Header("State")]
     public float rightWeight = 0.0;
     public float leftWeight = 0.0;
@@ -38,7 +39,7 @@ script IKOrb : ConquerorScript
         var dy = sh.y - o.y;
         var dz = sh.z - o.z;
         var d = MathMax(MathSqrt(dx * dx + dy * dy + dz * dz), 0.001);
-        // Avuç kürenin omuza bakan yüzeyinde
+        // The palm on the orb's surface facing the shoulder
         EntitySetPosition(tgt, o.x + dx / d * (radius + 0.04), o.y + dy / d * (radius + 0.04), o.z + dz / d * (radius + 0.04));
         var want = MathClamp((wantSide + 0.08) / 0.3, 0.0, 1.0) * MathClamp((reach - d) / 0.12 + 1.0, 0.0, 1.0);
         weight += (want - weight) * MathMin(1.0, dt * 5.0);
@@ -54,7 +55,7 @@ script IKOrb : ConquerorScript
         var z = center.z + 0.08 * MathCos(0.9 * t);
         SetPosition(x, y, z);
         if (actor == null || actor < 0) { return; }
-        // Manken izleyiciye dönük (-Z): sağ eli +X tarafında
+        // The mannequin faces the viewer (-Z): its right hand is on the +X side
         var side = x - center.x;
         rightWeight = Hand(ikR, tgtR, "upperarm_r", side, rightWeight, dt);
         leftWeight = Hand(ikL, tgtL, "upperarm_l", -side, leftWeight, dt);

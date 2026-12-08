@@ -34,8 +34,9 @@ namespace Conqueror
         const std::vector<SkinnedVertex>& GetVertices() const { return m_Vertices; }
         const std::vector<uint32_t>& GetIndices() const { return m_Indices; }
 
-        // Kemik başına bağlama pozu kutusu: o kemiğin etkilediği köşelerin yerel kutusu (Bone = -1: ağırlıksız köşeler,
-        // shader onları bağlama pozunda bırakır). Animasyonlu pozun tutucu sınırı bunlardan hesaplanır (görüş kırpması).
+        // Bind-pose box per bone: the local box of the vertices that bone affects (Bone = -1: unweighted vertices, the
+        // shader leaves them in the bind pose). The conservative bounds of the animated pose are computed from these
+        // (frustum culling).
         struct BoneBox
         {
             int Bone = -1;
@@ -44,7 +45,8 @@ namespace Conqueror
         };
         const std::vector<BoneBox>& GetBoneBoxes() const { return m_BoneBoxes; }
 
-        // Blend shape (morph target): yalnız değişen köşeler (seyrek), konum ve normal farkı; Channel = Skeleton::MorphNames dizini
+        // Blend shape (morph target): only the vertices that change (sparse), position and normal deltas; Channel = index into
+        // Skeleton::MorphNames
         struct MorphTarget
         {
             int Channel = -1;

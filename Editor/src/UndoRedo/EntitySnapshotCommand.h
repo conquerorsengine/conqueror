@@ -9,8 +9,8 @@
 
 namespace Conqueror::Editor
 {
-    // Tek varlığın bileşen durumunu öncesi/sonrası kopyalarıyla geri alan komut (Inspector düzenlemeleri).
-    // Kopyalar küçük özel sahnelerde tutulur; bileşen ekleme/kaldırma da geri alınır.
+    // A command that undoes one entity's component state with before / after copies (Inspector edits). The
+    // copies are kept in small private scenes; adding / removing components is undone too.
     class EntitySnapshotCommand : public EditorCommand
     {
     public:
@@ -25,9 +25,9 @@ namespace Conqueror::Editor
         std::string GetDescription() const override { return m_Label; }
         void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
-        // Varlığın bileşenlerini bağımsız bir sahneye kopyala
+        // Copy the entity's components into an independent scene
         static std::shared_ptr<Scene> Capture(Entity entity);
-        // Kopyayı canlı varlığa uygula (eksik bileşenleri kaldırır)
+        // Apply the copy to the live entity (removes the missing components)
         static void Restore(const std::shared_ptr<Scene>& snapshot, Entity target);
 
     private:

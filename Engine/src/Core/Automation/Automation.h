@@ -42,7 +42,7 @@ namespace Conqueror
 
         static void RegisterCommand(const std::string& name, CommandHandler handler);
         static void UnregisterCommand(const std::string& name);
-        // Kayıtlı (editör) komutlarını doğrudan çalıştırır (Console panelinin "/" komutları)
+        // Runs the registered (editor) commands directly (the Console panel's "/" commands)
         static bool ExecuteCommandLine(const std::string& line, std::string& error);
         static std::vector<std::string> GetCommandNames();
 
@@ -63,11 +63,12 @@ namespace Conqueror
         static void QueueMouseDrag(float x0, float y0, float x1, float y1, int steps = 12, int button = 0);
         static void Report(const std::string& line);
 
-        // Ekranda görünen (pencerenin arka arabelleği, takas öncesi) görüntü üzerinde sonraki N karede çalışan denetim. false + hata:
-        // FAIL; N kare geçerse OK. (Panel görüntüsünün üstüne ImGui'nin çizdiği her şey dahil: koyu alan, gerilmiş kare ...)
+        // A check that runs over the next N frames on the image shown on screen (the window's back buffer, before the swap). false +
+        // error: FAIL; OK when N frames pass. (Everything ImGui draws over the panel image counts: a dark area, a stretched frame
+        // ...)
         using FrameCheck = std::function<bool(uint32_t framebufferWidth, uint32_t framebufferHeight, std::string& error)>;
         static void AddFrameCheck(const std::string& label, int frames, FrameCheck check);
-        // Arka arabellekten RGBA bölge (sol-alt köken, piksel)
+        // RGBA region from the back buffer (bottom-left origin, pixels)
         static bool ReadBackbufferRegion(int x, int y, int w, int h, std::vector<uint8_t>& rgba);
     };
 }

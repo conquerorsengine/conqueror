@@ -6,12 +6,12 @@
 #include <functional>
 #include <string>
 
-// Akışlı tar çıkarıcı (47: Hub'ın indirdiği editör sürümleri ve modüller): .tar, .tar.gz / .tgz, .tar.zst. Büyük arşivler belleğe
-// alınmaz; çalıştırma izinleri ve (POSIX'te) sembolik bağlantılar korunur; hedef klasörün dışına çıkan yollar reddedilir.
-// GNU uzun ad ('L' / 'K') ve pax ('x') başlıkları desteklenir
+// Streaming tar extractor (47: the editor versions and modules the Hub downloads): .tar, .tar.gz / .tgz, .tar.zst. Large archives
+// are not loaded into memory; execute permissions and (on POSIX) symbolic links are kept; paths leaving the target folder are
+// rejected. GNU long name ('L' / 'K') and pax ('x') headers are supported
 namespace Conqueror::TarExtract
 {
-    // progress: 0..1 (sıkıştırılmış dosyada okunan bayt oranı)
+    // progress: 0..1 (the share of the compressed file's bytes read)
     CQ_API bool Extract(const std::filesystem::path& archive, const std::filesystem::path& destination, std::string& error,
                         const std::function<void(float)>& progress = {});
 }

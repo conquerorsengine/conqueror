@@ -110,7 +110,8 @@ namespace Conqueror
                 }
                 if (st.Held)
                 {
-                    // Ekran pikseli -> canvas birimi: öğenin yerel x biriminin canvas'taki uzunluğu
+                    // Screen pixel -> canvas unit: the length on the canvas of one local x unit of
+                    // the element
                     const float scale = std::max(glm::length(glm::vec3(rt.CanvasMatrix[0])), 1e-4f);
                     glm::vec2 delta = (input.MousePosition - st.PressPos) / scale;
                     const float range = std::max(st.MovementRange, 1e-3f), len = glm::length(delta);
@@ -119,7 +120,7 @@ namespace Conqueror
                     rt.AnchoredPosition = st.StartPos + delta;
                     const glm::vec2 v = delta / range;
                     Input::SetVirtualGamepadAxis(ax, v.x);
-                    Input::SetVirtualGamepadAxis(ay, -v.y);   // gamepad Y aşağı artı (GLFW)
+                    Input::SetVirtualGamepadAxis(ay, -v.y);   // gamepad Y is positive downward (GLFW)
                     anyHeld = true;
                 }
             }
@@ -171,7 +172,8 @@ namespace Conqueror
             {
                 if (PhysicsWorld2D* w2 = scene.GetPhysicsWorld2D())
                 {
-                    // Işının z = 0 düzlemini kestiği nokta (ortografik 2B kamerada farenin dünya noktası)
+                    // Where the ray crosses the z = 0 plane (the mouse's world point with an orthographic
+                    // 2D camera)
                     glm::vec2 p(origin);
                     if (std::abs(dir.z) > 1e-6f)
                     {
@@ -206,7 +208,8 @@ namespace Conqueror
             if (!reg.valid(toggle) || !reg.all_of<UIToggleComponent>(toggle))
                 return false;
             auto& tg = reg.get<UIToggleComponent>(toggle);
-            // Numaralı grup (eski davranış): açık olan kapatılamaz, açılınca aynı numaralı diğerleri kapanır
+            // Numbered group (old behaviour): the open one cannot be closed; opening one closes the others
+            // with the same number
             if (tg.Group != 0)
             {
                 if (tg.IsOn)

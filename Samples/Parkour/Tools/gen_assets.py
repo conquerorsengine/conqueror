@@ -108,14 +108,14 @@ def windows_texture(size=1024):
                 warm = rng.random() < 0.72
                 col = np.array([1.0, 0.74, 0.42]) if warm else np.array([0.62, 0.80, 1.0])
                 col = col * rng.uniform(0.35, 1.0)
-                # Perde / tavan lambası etkisi: üstte biraz daha parlak
+                # Curtain / ceiling light effect: a little brighter at the top
                 img[y0:y1, x0:x1] = col * (1.0 - 0.3 * gy)
             else:
                 glass = np.array([0.045, 0.050, 0.068])
                 img[y0:y1, x0:x1] = glass * (1.15 - 0.3 * gy)
             xm = (x0 + x1) // 2
             img[y0:y1, xm - 3:xm + 3] = (0.030, 0.032, 0.040)
-        # Kat arası bant (spandrel)
+        # Band between floors (spandrel)
         img[f * fh:f * fh + int(fh * 0.20) - 6, :] = (0.022, 0.023, 0.028)
     save_rgb(os.path.join(TEX, "windows.png"), img)
 
@@ -221,7 +221,7 @@ def note(n):
 # ----------------------------------------------------------------------------- sound effects
 
 def sfx():
-    # Ayak sesleri: dört farklı kısa kum/beton adımı
+    # Footsteps: four different short sand / concrete steps
     for i in range(4):
         d = 0.11
         n = bp(noise(d, 10 + i), 300 + i * 60, 2400 + i * 200) * env(int(d * SR), 0.001, 0.03, 0.15, 0.05)
@@ -239,7 +239,7 @@ def sfx():
     land = lp(noise(d, 23), 900) * env(int(d * SR), 0.001, 0.08, 0.1, 0.12)
     boom = osc_sine(np.geomspace(140, 45, int(d * SR)), d) * env(int(d * SR), 0.001, 0.12, 0.1, 0.1)
     write_wav(os.path.join(SFX, "land.wav"), land * 0.6 + boom, 0.75)
-    # Duvar koşusu: döngülenebilir rüzgâr (1.5 s, uçları yumuşak bağlanır)
+    # Wall run: loopable wind (1.5 s, the ends joined smoothly)
     d = 1.5
     w = bp(noise(d + 0.2, 24), 400, 2800)
     w = w[: int(d * SR)] * (0.7 + 0.3 * np.sin(2 * np.pi * np.arange(int(d * SR)) / SR / d * 2))
@@ -301,7 +301,7 @@ def music(path, bpm=104, bars=32):
                 l = beat / 2 * 0.9
                 b = (osc_square(note(root), l, 0.5) * 0.5 + osc_sine(note(root) / 2, l)) * env(int(l * SR), 0.003, 0.08, 0.6, 0.05)
                 place(out, lp(b, 700) * 0.22, t0 + k * beat / 2)
-        # Arpej (onaltılık)
+        # Arpeggio (sixteenths)
         if section != 0 or bar % 2 == 1:
             arp = chord + [chord[1].replace("3", "4").replace("4", "5")]
             for k in range(16):
@@ -322,7 +322,7 @@ def music(path, bpm=104, bars=32):
                 for h in range(2):
                     hh = bp(noise(0.04, 500 + bar * 8 + b * 2 + h), 6000, 12000) * env(int(0.04 * SR), 0.0005, 0.02, 0.1, 0.01)
                     place(out, hh * 0.08, tb + h * beat / 2)
-    # Basit yankı
+    # Simple echo
     d = int(beat * 0.75 * SR)
     wet = np.zeros_like(out)
     wet[d:] += out[:-d] * 0.25
@@ -414,7 +414,7 @@ def theme_textures():
 
 if __name__ == "__main__":
     if "--themes" in sys.argv:
-        # Yalnızca seviye tema dokuları (ses ve müzik yeniden üretilmez)
+        # Only the level theme textures (sounds and music are not regenerated)
         theme_textures()
         sys.exit(0)
     concrete_texture()

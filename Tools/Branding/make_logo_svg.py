@@ -33,8 +33,9 @@ FONT = "/usr/share/fonts/julietaula-montserrat-fonts/Montserrat-ExtraBold.otf"
 WHITE = "#ffffff"
 INK = "#16181d"
 LINES = ["Conqueror's", "Engine"]
-# Kesme işareti web sitesindeki marka yazısının yazı tipinden (conquerorsite: tarayıcıda Arial; Linux'ta metrik eşi Liberation Sans
-# Bold, Windows'ta Arial Bold): Montserrat'ın kıvrık, virgüle benzeyen işareti yerine sitedeki gibi düz işaret
+# The apostrophe comes from the typeface of the brand text on the website (conquerorsite: Arial in the browser; its metric twin
+# Liberation Sans Bold on Linux, Arial Bold on Windows): a straight mark as on the site instead of Montserrat's curly, comma-like
+# one
 APOSTROPHE_FONT = "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Bold.ttf"
 
 
@@ -193,7 +194,7 @@ def main():
     top = y0 + (emblem_h - block) / 2
     baselines = [top + cap_px, top + cap_px * 2 + line_gap]
     text_x = x1 + emblem_h * 0.2
-    # Kesme işareti: sitenin yazı tipinden, büyük harf yüksekliği eşitlenerek
+    # Apostrophe: from the site's typeface, matched to the cap height
     afont = TTFont(APOSTROPHE_FONT)
     acap = afont["OS/2"].sCapHeight or 0.716 * afont["head"].unitsPerEm
     apos = (afont, afont.getGlyphSet(), cap / acap)

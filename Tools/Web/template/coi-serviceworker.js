@@ -1,6 +1,6 @@
-// Conqueror Engine: çok iş parçacıklı web oyuncusu için çapraz köken yalıtımı (SharedArrayBuffer). Sunucu
-// Cross-Origin-Opener-Policy / Cross-Origin-Embedder-Policy başlıklarını göndermiyorsa (GitHub Pages, bazı oyun siteleri) bu servis
-// çalışanı aynı kökten gelen yanıtlara ekler. Yükleyici (loader.js) kaydeder ve sayfayı bir kez yeniler.
+// Conqueror Engine: cross-origin isolation for the multithreaded web player (SharedArrayBuffer). If the server does not send the
+// Cross-Origin-Opener-Policy / Cross-Origin-Embedder-Policy headers (GitHub Pages, some game sites), this service worker adds them
+// to same-origin responses. The loader (loader.js) registers it and reloads the page once.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 

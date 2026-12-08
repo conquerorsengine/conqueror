@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Lazer: bu varlığın ileri yönünde ışın, ilk engelde durur ("Mirror" etiketlilerde yansır, en fazla maxBounces).
-// Çizim: "Beam" çocuğundaki Line Renderer. Çarpılan nesneye saniyede damagePerSecond hasar ve OnLaserHit iletisi.
+// Laser: a beam along this entity's forward direction, stopping at the first obstacle (it reflects off objects
+// tagged "Mirror", at most maxBounces). Drawing: the Line Renderer on the "Beam" child. The object hit gets
+// damagePerSecond damage per second and an OnLaserHit message.
 script LaserBeam : ConquerorScript
 {
     public float range = 30.0;
@@ -15,7 +16,7 @@ script LaserBeam : ConquerorScript
     public float offTime = 1.0;
     public float damageTick = 0.2;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool active = true;
     public float length = 0.0;
     public int bounces = 0;
@@ -78,7 +79,7 @@ script LaserBeam : ConquerorScript
             left -= hit.distance;
             if (EntityGetTag(hit.entity) == mirrorTag && i < maxBounces && left > 0.01)
             {
-                // Yansıt: d - 2 (d·n) n
+                // Reflect: d - 2 (d·n) n
                 var k = d.x * hit.normal.x + d.y * hit.normal.y + d.z * hit.normal.z;
                 d = {x: d.x - 2 * k * hit.normal.x, y: d.y - 2 * k * hit.normal.y, z: d.z - 2 * k * hit.normal.z};
                 o = {x: hit.point.x + d.x * 0.01, y: hit.point.y + d.y * 0.01, z: hit.point.z + d.z * 0.01};
@@ -87,7 +88,7 @@ script LaserBeam : ConquerorScript
                 continue;
             }
             hitName = hit.name;
-            // Hasar tikler halinde (Health'in dokunulmazlık süresinden uzun aralıkla) uygulanır
+            // Damage is applied in ticks (at an interval longer than Health's invulnerability time)
             if (damagePerSecond > 0)
             {
                 if (hit.entity != lastTarget) { lastTarget = hit.entity; pending = 0.0; tickTimer = 0.0; }

@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Manken görünümü ("Mesh" çocuğu): üst varlıktaki karakter betiğinin alanlarını Mannequin.cqcont parametrelerine
-// aktarır. MannequinCharacter, AI ve araç sürücüsü betikleri aynı alan adlarını kullanır:
-//   speed (m/s), grounded, crouching, aim01, jumps (artınca Jump tetiklenir), dead
+// Mannequin visual (the "Mesh" child): passes the fields of the character script on the parent entity to the
+// Mannequin.cqcont parameters. The MannequinCharacter, AI and vehicle driver scripts use the same field names:
+// speed (m/s), grounded, crouching, aim01, jumps (Jump is triggered when it increases), dead
 script MannequinAnimation : ConquerorScript
 {
     private var owner = -1;

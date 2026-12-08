@@ -1,7 +1,7 @@
 # template: fps
-# 325: FSR AA + NIS'te yakından (piramit görüntüyü dolduruyor, kullanıcının 578'i) kamera dururken küplerin arası çok hafif yanıp
-# sönüyordu. 60 karede 8 seviyeden fazla değişen piksel: main 0.032 % -> bu dal 0.010 % (16 seviyeden fazla değişen yok; TAA + NIS 0.002 %).
-# Kalan: küp aralarının kenarında seyrek noktalar
+# 325: with FSR AA + NIS, up close (the pyramid fills the image, the user's 578) the gaps between the cubes blinked very slightly while the
+# camera was still. Pixels changing by more than 8 levels over 60 frames: main 0.032 % -> this branch 0.010 % (none changes by more than 16
+# levels; TAA + NIS 0.002 %). Remaining: sparse dots at the edges of the gaps between the cubes
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

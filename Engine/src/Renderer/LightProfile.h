@@ -6,8 +6,9 @@
 
 #include <string>
 
-// Light Profile (Unreal IES Texture): ışığın açıya göre şiddeti. .ies dosyası ya da Light Profile varlığı (.cqlightprofile).
-// Gölgelendiriciye 8 örnek (2 vec4) gider: spot ışıkta eksen -> dış koni açısı, nokta ışıkta aşağı yön -> yukarı yön.
+// Light Profile (Unreal IES Texture): the light's intensity by angle. An .ies file or a Light Profile asset
+// (.cqlightprofile). 8 samples (2 vec4) go to the shader: for a spot light axis -> outer cone angle, for a point light down
+// -> up.
 namespace Conqueror
 {
     class Scene;
@@ -19,7 +20,8 @@ namespace Conqueror
 
     namespace LightProfiles
     {
-        // maxAngleDegrees: örneklerin yayıldığı açı (0..maxAngle). false: profil okunamadı
+        // maxAngleDegrees: the angle the samples span (0..maxAngle). false: the profile could not
+        // be read
         CQ_API bool Sample(const std::string& path, float maxAngleDegrees, glm::vec4& out0, glm::vec4& out1);
         void RegisterComponents();
     }

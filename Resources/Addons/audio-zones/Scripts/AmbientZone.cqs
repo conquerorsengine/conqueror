@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Ortam sesi bölgesi: dinleyici (listenerName ya da ana kamera) bölgeye girince bu varlıktaki Audio Source
-// sesi targetVolume'a yükselir. shape 0 kutu (halfSize), 1 küre (radius); border kadar yumuşak geçiş.
+// Ambient sound zone: when the listener (listenerName or the main camera) enters the zone, this entity's
+// Audio Source rises to targetVolume. shape 0 box (halfSize), 1 sphere (radius); a soft transition as wide
+// as border.
 script AmbientZone : ConquerorScript
 {
     public int shape = 0;
@@ -16,7 +17,7 @@ script AmbientZone : ConquerorScript
     public string snapshotInside = "";
     public string snapshotOutside = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float weight = 0.0;
     public float volume = 0.0;
     public bool inside = false;
@@ -30,7 +31,7 @@ script AmbientZone : ConquerorScript
         return GetMainCamera();
     }
 
-    // 1 içeride, kenar bandında 0..1, dışarıda 0
+    // 1 inside, 0..1 in the border band, 0 outside
     func ZoneWeight(p)
     {
         var c = EntityGetWorldPosition(GetEntityId());

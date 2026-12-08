@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <vector>
 
-// Basit (kendini kesmeyen) çokgeni kulak kırpma ile üçgenlere böler; saat yönü fark etmez. Üçgenler saat yönünün tersine.
-// Sprite Shape dolgusu ve içbükey Polygon Collider 2D için.
+// Splits a simple (non-self-intersecting) polygon into triangles by ear clipping; the winding does not matter. The
+// triangles are counter-clockwise. For the Sprite Shape fill and the concave Polygon Collider 2D.
 namespace Conqueror::Triangulate2D
 {
     inline float SignedArea(const std::vector<glm::vec2>& p)
@@ -41,7 +41,8 @@ namespace Conqueror::Triangulate2D
         return true;
     }
 
-    // out: üçgen köşe indisleri (3'er). Başarısızsa (kendini kesen çokgen) false; o ana kadar bulunanlar kalır
+    // out: triangle vertex indices (3 each). False on failure (a self-intersecting polygon); what was found
+    // until then stays
     inline bool Triangulate(const std::vector<glm::vec2>& p, std::vector<uint32_t>& out)
     {
         out.clear();
@@ -67,7 +68,7 @@ namespace Conqueror::Triangulate2D
                 const glm::vec2& b = p[v[ib]];
                 const glm::vec2& c = p[v[ic]];
                 if (cross(a, b, c) <= 1e-12f)
-                    continue;   // içbükey köşe
+                    continue;   // reflex vertex
                 bool ear = true;
                 for (size_t j = 0; j < v.size() && ear; ++j)
                 {

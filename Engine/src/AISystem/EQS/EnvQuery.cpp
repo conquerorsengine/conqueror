@@ -61,7 +61,7 @@ namespace Conqueror
             return (entt::entity)cur;
         }
 
-        // Nokta: gezinme ağına (varsa) ya da aşağı ışınla zemine oturt
+        // Point: snap to the navigation mesh (if any) or to the ground with a downward ray
         bool Project(Scene& scene, glm::vec3& p, bool toNav)
         {
             if (!toNav)
@@ -130,7 +130,7 @@ namespace Conqueror
                     items.push_back({ p, kNull });
         }
 
-        // Ham test değeri; NaN = ölçülemedi (öğe süzülür)
+        // Raw test value; NaN = could not be measured (the item is filtered out)
         float Measure(Scene& scene, uint32_t querier, const EnvTest& t, const EnvQueryItem& item)
         {
             const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -210,7 +210,7 @@ namespace Conqueror
             EnvContext c;
             if (!n)
                 return c;
-            // "querier" (sorgulayan) ya da "target" (çalıştırırken verilen hedef varlık)
+            // "querier" or "target" (the target entity given when running)
             const std::string s = n.as<std::string>("querier");
             c.Type = s == "target" ? EnvContext::Kind::Entity : EnvContext::Kind::Querier;
             return c;
@@ -226,7 +226,7 @@ namespace Conqueror
             std::vector<float> raw(items.size());
             for (const EnvTest& t : desc.Tests)
             {
-                // Ham değerler + süzme
+                // Raw values + filtering
                 float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
                 for (size_t i = 0; i < items.size(); ++i)
                 {
@@ -253,7 +253,7 @@ namespace Conqueror
                 }
                 if (t.Mode == EnvTestMode::Filter)
                     continue;
-                // Puan: aralıkta 0..1, ağırlık < 0 düşük değeri tercih eder
+                // Score: 0..1 within the range, a weight < 0 prefers low values
                 const float range = hi - lo;
                 for (size_t i = 0; i < items.size(); ++i)
                 {
@@ -340,7 +340,7 @@ namespace Conqueror
                            : type == "PathLength" ? EnvTestType::PathLength : type == "Height" ? EnvTestType::Height : EnvTestType::Distance;
                     const std::string mode = n["Mode"].as<std::string>("Score");
                     t.Mode = mode == "Filter" ? EnvTestMode::Filter : mode == "FilterAndScore" ? EnvTestMode::FilterAndScore : EnvTestMode::Score;
-                    // Bağlam: "querier" ya da "target" (çalıştırırken verilen hedef varlık)
+                    // Context: "querier" or "target" (the target entity given when running)
                     const std::string ctx = n["Context"].as<std::string>("querier");
                     t.Context.Type = ctx == "target" ? EnvContext::Kind::Entity : EnvContext::Kind::Querier;
                     t.FilterMin = n["Min"].as<float>(t.FilterMin);

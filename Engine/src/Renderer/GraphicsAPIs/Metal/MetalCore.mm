@@ -4,7 +4,7 @@
 #include "Core/Logging/Log.h"
 
 #if defined(CQ_PLATFORM_IOS)
-    // iOS / iPadOS: oyun görünümünün kendi CAMetalLayer'ı (Platform/iOS/GLFWiOS.mm)
+    // iOS / iPadOS: the game view's own CAMetalLayer (Platform/iOS/GLFWiOS.mm)
     #import <UIKit/UIKit.h>
     #include "Platform/iOS/iOSPlatform.h"
     #include <GLFW/glfw3.h>
@@ -79,7 +79,7 @@ namespace Conqueror::MTL
             return false;
         }
         m_Layer.device = m_Device;
-        m_Layer.pixelFormat = MTLPixelFormatBGRA8Unorm;   // motor çıktısı zaten sRGB kodlu
+        m_Layer.pixelFormat = MTLPixelFormatBGRA8Unorm;   // the engine's output is already sRGB-encoded
         m_Layer.framebufferOnly = YES;
         m_Layer.maximumDrawableCount = 3;
         m_Layer.contentsScale = iOS::ContentScale();
@@ -93,7 +93,7 @@ namespace Conqueror::MTL
         }
         m_Layer = [CAMetalLayer layer];
         m_Layer.device = m_Device;
-        m_Layer.pixelFormat = MTLPixelFormatBGRA8Unorm;   // motor çıktısı zaten sRGB kodlu
+        m_Layer.pixelFormat = MTLPixelFormatBGRA8Unorm;   // the engine's output is already sRGB-encoded
         m_Layer.framebufferOnly = YES;
         m_Layer.maximumDrawableCount = 3;
         m_Layer.contentsScale = [nsWindow backingScaleFactor];
@@ -215,7 +215,8 @@ namespace Conqueror::MTL
         return m_Blit;
     }
 
-    // Hesaplama kodlayıcısı (307): ardışık dispatch'ler aynı kodlayıcıda (seri dağıtım: biri yazdığını sonraki görür)
+    // Compute encoder (307): consecutive dispatches in the same encoder (serial dispatch: the next one sees what the
+    // previous wrote)
     id<MTLComputeCommandEncoder> Core::Compute()
     {
         if (m_Compute)
@@ -268,7 +269,7 @@ namespace Conqueror::MTL
         m_Drawable = nil;
         ++m_FrameSerial;
         m_FrameIndex = (m_FrameIndex + 1) % kFrames;
-        // En çok kFrames kare uçuşta: sıradaki halkanın karesi bitene kadar bekle
+        // At most kFrames frames in flight: wait until the next ring slot's frame is done
         dispatch_semaphore_wait(m_Inflight, DISPATCH_TIME_FOREVER);
         Frame& f = m_Frames[m_FrameIndex];
         if (f.Chunks.size() > 1)
@@ -282,7 +283,7 @@ namespace Conqueror::MTL
         if (!m_Device)
             return;
         Flush();
-        // Uçuştaki karelerin bitmesini bekle (semafor sayısı geri gelsin)
+        // Wait for the frames in flight to finish (so the semaphore count comes back)
         id<MTLCommandBuffer> fence = [m_Queue commandBuffer];
         [fence commit];
         [fence waitUntilCompleted];

@@ -1,6 +1,6 @@
 # template: basic3d
-# 186 (Unity Version Control): Git (gerçek git: durumlar Up to date / Not versioned / Added / Modified, Revert) ve Perforce (sahte p4 ile:
-# Check Out = p4 edit, Lock = p4 lock, Unlock, Revert). Git LFS kilitleri sunucu gerektirir, burada sınanmaz
+# 186 (Unity Version Control): Git (real git: states Up to date / Not versioned / Added / Modified, Revert) and Perforce (with a fake p4:
+# Check Out = p4 edit, Lock = p4 lock, Unlock, Revert). Git LFS locks need a server and are not tested here
 wait 40
 content_drop "{dir}/assets/loc/flag_red.png" "{dir}/assets/vcs/fake_p4.sh"
 wait 10

@@ -18,7 +18,8 @@ namespace Conqueror
     void Material::CompileShaderGraph()
     {
         CQ_CORE_INFO("[ShaderGraph] CompileShaderGraph started - Material: '{0}'", Name);
-        // Material Function çağrıları açılır; aşağıdaki kod açılmış listeyi kullanır (üyeleri gizleyen yerel adlar)
+        // Material Function calls are expanded; the code below uses the expanded list (local names hiding the
+        // members)
         std::vector<ShaderGraphNode> expandedNodes = GraphNodes;
         std::vector<ShaderGraphLink> expandedLinks = GraphLinks;
         ExpandFunctions(expandedNodes, expandedLinks);
@@ -526,8 +527,9 @@ namespace Conqueror
         std::string aoOut = getMasterInput(4);
         std::string emissionOut = getMasterInput(5);
 
-        // Albedo'ya düz bir renk (Color / Vec3 düğümü) bağlıysa Unity Lit gibi taban rengi olur: malzemenin Base Map'i
-        // varsa onunla çarpılır (eskiden renk dokuyu siliyordu). Doku / hesap bağlıysa graph sonucu olduğu gibi kullanılır.
+        // If a plain colour (a Color / Vec3 node) is bound to Albedo it becomes the base colour like Unity Lit: multiplied
+        // by the material's Base Map if it has one (the colour used to wipe out the texture). If a texture / calculation is
+        // bound, the graph's result is used as is.
         const ShaderGraphNode* albedoNode = nullptr;
         for (const auto& link : GraphLinks)
             if (link.ToNodeID == masterNode->ID && link.ToPinIndex == 0)

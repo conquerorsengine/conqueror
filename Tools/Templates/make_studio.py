@@ -67,7 +67,7 @@ def save_cyc(name, color, roughness):
 save_cyc("Cyclorama", (0.78, 0.785, 0.79), 0.62)
 save_cyc("Cyclorama_Dark", (0.022, 0.023, 0.026), 0.3)
 
-# Döner platform: koyu grafit üst, yuvarlatılmış krom kenar, tabanda LED şerit
+# Turntable: dark graphite top, rounded chrome edge, an LED strip at the base
 g = GLB()
 m_top = g.material("Turntable Top", color=(0.035, 0.037, 0.042), roughness=0.42, metallic=0.0)
 m_edge = g.material("Turntable Edge", color=(0.85, 0.86, 0.88), roughness=0.18, metallic=1.0)
@@ -90,7 +90,7 @@ g.mesh("Turntable LED", pos, nrm, uv, idx, m_led)
 g.gj_name = "Turntable"
 g.save(os.path.join(OUT, "Turntable.glb"))
 
-# Temas gölgesi: aracın altına izdüşen yumuşak elips (alfa = koyuluk)
+# Contact shadow: a soft ellipse projected under the car (alpha = darkness)
 w, h = 256, 512
 y, x = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
 nx = (x - w / 2) / (w / 2)
@@ -98,13 +98,13 @@ ny = (y - h / 2) / (h / 2)
 d = np.sqrt((nx / 0.8) ** 2 + (ny / 0.88) ** 2)
 core = np.clip(1.0 - d, 0.0, 1.0)
 alpha = np.clip(core * 1.6, 0.0, 1.0) ** 1.6 * 0.9
-# Tekerlek altları biraz daha koyu (dört temas noktası)
+# A little darker under the wheels (four contact points)
 for wx, wy in ((-0.62, -0.6), (0.62, -0.6), (-0.62, 0.52), (0.62, 0.52)):
     alpha = np.maximum(alpha, np.clip(1.0 - np.hypot((nx - wx) / 0.2, (ny - wy) / 0.12), 0.0, 1.0) ** 2 * 0.95)
 img = np.dstack([np.zeros((h, w)), np.zeros((h, w)), np.zeros((h, w)), alpha])
 Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "ContactShadow.png"))
 
-# Hotspot simgesi: ince halka + merkez nokta + yumuşak parıltı
+# Hotspot icon: thin ring + centre dot + soft glow
 s = 128
 y, x = np.mgrid[0:s, 0:s].astype(np.float32) + 0.5
 r = np.hypot(x - s / 2, y - s / 2) / (s / 2)

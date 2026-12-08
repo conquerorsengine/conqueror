@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Oyuncuya eklenir: kameradan ileri ışınla (yoksa yakındaki) Interactable nesneyi bulur, istemi gösterir,
-// E'ye basınca Interact çağırır. İstem: promptTextName adlı UI Text ("Press E to <prompt>").
+// Added to the player: finds an Interactable object with a forward ray from the camera (otherwise a
+// nearby one), shows the prompt and calls Interact when E is pressed. Prompt: the UI Text named
+// promptTextName ("Press E to <prompt>").
 script Interactor : ConquerorScript
 {
     public string cameraName = "";
@@ -10,7 +11,7 @@ script Interactor : ConquerorScript
     public string promptTextName = "Prompt Text";
     public string promptFormat = "[E] {0}";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public string focusName = "";
     public string promptShown = "";
     public int interactions = 0;
@@ -36,7 +37,7 @@ script Interactor : ConquerorScript
         return false;
     }
 
-    // Işının çarptığı nesne ya da atalarından Interactable olanı
+    // The object the ray hit, or the one of its ancestors that is Interactable
     func InteractableOf(e)
     {
         var cur = e;
@@ -64,7 +65,7 @@ script Interactor : ConquerorScript
                 if (!h.isTrigger) { break; }
             }
         }
-        // Yakın çevre (ışın ıskaladıysa)
+        // Nearby (if the ray missed)
         var p = EntityGetWorldPosition(GetEntityId());
         var best = null;
         var bestD = nearbyRadius;

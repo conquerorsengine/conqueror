@@ -1,8 +1,8 @@
 using nativebridge;
 
-// HUD: playerName nesnesindeki Health (health / maxHealth), weaponName nesnesindeki Weapon (ammo / reserveAmmo)
-// ve GlobalGet("score") değerlerini gösterir. Öğeler adla: "Health Fill", "Health Text", "Ammo Text",
-// "Score Text", "Crosshair", "Damage Flash".
+// HUD: shows the Health (health / maxHealth) on the playerName object, the Weapon (ammo / reserveAmmo) on the
+// weaponName object and the GlobalGet("score") value. Elements by name: "Health Fill", "Health Text", "Ammo
+// Text", "Score Text", "Crosshair", "Damage Flash".
 script HUD : ConquerorScript
 {
     public string playerName = "FPS Player";
@@ -10,7 +10,7 @@ script HUD : ConquerorScript
     public float lowHealth = 0.3;
     public float flashFade = 2.5;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float healthFraction = 1.0;
     public float flashAlpha = 0.0;
     public string ammoText = "";

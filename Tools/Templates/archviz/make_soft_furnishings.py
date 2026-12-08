@@ -16,7 +16,7 @@ from make_track import GLB  # noqa: E402
 ROOT = os.path.join(HERE, "..", "..", "..", "Resources", "Templates", "Projects", "archviz", "Assets")
 rng = np.random.default_rng(5)
 
-# Keten dokusu (perde): ince atkı / çözgü çizgileri, hafif düzensizlik
+# Linen texture (curtain): thin weft / warp lines, a little irregularity
 s = 512
 y, x = np.mgrid[0:s, 0:s].astype(np.float32)
 weave = 0.5 + 0.25 * np.sin(x * 2 * np.pi / 3.0) * 0.4 + 0.25 * np.sin(y * 2 * np.pi / 3.0) * 0.4
@@ -27,7 +27,7 @@ col = np.stack([lin * 0.9, lin * 0.86, lin * 0.79], -1)
 os.makedirs(os.path.join(ROOT, "Textures"), exist_ok=True)
 Image.fromarray((col * 255).astype(np.uint8)).save(os.path.join(ROOT, "Textures", "linen.jpg"), quality=90)
 
-# Yün halı: bej zemin, ilmek dokusu, koyu kenar şeridi
+# Wool rug: beige ground, loop texture, a dark border strip
 s = 1024
 y, x = np.mgrid[0:s, 0:s].astype(np.float32)
 pile = rng.normal(0.0, 1.0, (s, s)).astype(np.float32)
@@ -44,7 +44,8 @@ rgb[border] = rgb[border] * np.array([0.42, 0.36, 0.3]) / base
 rgb[edge < 0.012] *= 0.85
 Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(os.path.join(ROOT, "Textures", "rug_wool.jpg"), quality=90)
 
-# Perde paneli: 0.7 m genişlikte toplanmış, 2.72 m boy; pliler aşağı doğru hafifçe açılır. İki yüzlü (içten ve dıştan).
+# Curtain panel: gathered to 0.7 m width, 2.72 m tall; the pleats open slightly toward the bottom. Two-sided (inside
+# and outside).
 g = GLB()
 mat = g.material("Linen Curtain", color=(1.0, 1.0, 1.0), roughness=0.92, metallic=0.0)
 g.textures_src = None
@@ -78,14 +79,14 @@ for j in range(ny):
         c = a + (nx + 1)
         d = c + 1
         idx += [a, b, d, a, d, c]
-# Arka yüz: aynı köşeler ters normal, ters sarım
+# Back face: the same vertices with reversed normals, reversed winding
 n0 = len(pos)
 pos += pos[:]
 nrm += [(-a, -b, -c) for (a, b, c) in nrm[:n0]]
 uv += uv[:]
 idx += [k + n0 for tri in zip(idx[0::3], idx[2::3], idx[1::3]) for k in tri]
 g.mesh("Curtain", pos, nrm, uv, idx, mat)
-# Mobilyalar ortak pakette (archviz + AR şablonu): Resources/Templates/Shared/Furniture
+# The furniture is in a shared package (archviz + AR template): Resources/Templates/Shared/Furniture
 FURN = os.path.join(HERE, "..", "..", "..", "Resources", "Templates", "Shared", "Furniture")
 os.makedirs(FURN, exist_ok=True)
 g.save(os.path.join(FURN, "linen_curtain.glb"))

@@ -31,18 +31,18 @@ namespace Conqueror
         virtual const std::string& GetName() const = 0;
         virtual bool IsValid() const { return true; }
 
-        // Hot-reload / editor desteği
+        // Hot-reload / editor support
         virtual bool Reload() { return false; }
         virtual const std::string& GetFilePath() const { static std::string empty; return empty; }
         virtual const std::string& GetLastError() const { static std::string empty; return empty; }
         virtual uint32_t GetRendererID() const { return 0; }
-        // Kaynak dosyalardan biri değiştiyse true (include'lar dahil)
+        // True if one of the source files changed (includes too)
         virtual bool IsSourceModified() const { return false; }
-        // SPIR-V hattından geçtiyse yansıtma verisi (uniform/sampler/blok listesi)
+        // Reflection data if it went through the SPIR-V pipeline (uniform / sampler / block list)
         virtual const struct ShaderReflection* GetReflection() const { return nullptr; }
         virtual bool IsCompiledFromSPIRV() const { return false; }
-        // Aşama kodu: view = "source" (include'lar açılmış GLSL), "glsl" (SPIR-V'den), "spirv" (disassembly), "hlsl", "msl"
-        // stage: 0 vertex, 1 fragment, 2 geometry, 3 compute
+        // Stage code: view = "source" (GLSL with the includes expanded), "glsl" (from SPIR-V), "spirv" (disassembly),
+        // "hlsl", "msl"; stage: 0 vertex, 1 fragment, 2 geometry, 3 compute
         virtual std::string GetStageCode(int stage, const std::string& view) const { (void)stage; (void)view; return {}; }
 
         static std::shared_ptr<Shader> Create(const std::string& filepath);

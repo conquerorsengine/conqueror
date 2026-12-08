@@ -1,7 +1,7 @@
 #!/bin/sh
-# GNU/Hurd (hurd-amd64) sistem kökü: Debian debian-ports paketlerinden, Linux'ta çapraz derleme için.
-#   Tools/Hurd/make-sysroot.sh <hedef klasör>
-# Gerekenler: curl, xz, ar (binutils), tar, python3
+# GNU/Hurd (hurd-amd64) sysroot: from the Debian debian-ports packages, for cross-compiling on Linux.
+#   Tools/Hurd/make-sysroot.sh <target folder>
+# Needs: curl, xz, ar (binutils), tar, python3
 set -eu
 DEST="${1:?usage: make-sysroot.sh <sysroot dir>}"
 WORK="$(mktemp -d)"

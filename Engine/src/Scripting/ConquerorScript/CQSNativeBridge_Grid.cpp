@@ -10,7 +10,7 @@
 #include "Grid/GridSystem.h"
 #include "Core/PhysicsSystem/Physics2D/PhysicsWorld2D.h"
 
-// Izgara / karo haritası betik API'si (ilk argüman: karo haritası varlığı; -1/null = bu varlık)
+// Grid / tile map script API (first argument: the tile map entity; -1/null = this entity)
 namespace Conqueror::CQS
 {
     namespace
@@ -107,7 +107,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, 7);
         vm->DefineNative("TilemapGetTileHeight", [](int argc, Value* args) -> Value {
-            // 3D karonun üst yüzü (karo yüksekliği + hücre yüksekliği); boş hücre: 0
+            // Top face of a 3D tile (tile height + cell height); empty cell: 0
             Entity e = MapEntity(argc, args);
             if (!e || argc < 3) return Value::MakeFloat(0.0);
             auto& map = e.GetComponent<TilemapComponent>();
@@ -202,7 +202,8 @@ namespace Conqueror::CQS
             return Cell(GridSystem::WorldToCell(e, { F(argc, args, 1), F(argc, args, 2), F(argc, args, 3) }));
         }, 4);
         vm->DefineNative("GridScreenToCell", [](int argc, Value* args) -> Value {
-            // GridScreenToCell(map, mx, my) -> {x, y} | null: fare altındaki hücre (ızgara düzlemiyle kesişim)
+            // GridScreenToCell(map, mx, my) -> {x, y} | null: the cell under the mouse (intersection with the
+            // grid plane)
             Entity e = MapEntity(argc, args);
             glm::vec3 o, d, hit;
             if (!e || argc < 3 || !ScreenPointToWorldRay(e.GetScene(), F(argc, args, 1), F(argc, args, 2), o, d))

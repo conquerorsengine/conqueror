@@ -1,6 +1,7 @@
 # template: empty
-# 236: Luau ayrı bir betik dili olarak kaldırıldı; LuaQ derleyicisi kaynağı Luau'ya indirger ve gömülü Luau VM'de çalışır.
-# LuaQ betiği varlığa eklenir, Play'de Update her karede çalışır ve nesneyi yukarı taşır; Inspector alanı (speed) okunur
+# 236: Luau was removed as a separate scripting language; the LuaQ compiler lowers the source to Luau and runs it in the
+# embedded Luau VM. A LuaQ script is added to an entity, in Play Update runs every frame and moves the object up; the
+# Inspector field (speed) is read
 wait 40
 content_drop "{dir}/assets/luaq/Mover.luaq"
 wait 10

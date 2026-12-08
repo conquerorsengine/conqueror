@@ -160,12 +160,14 @@ namespace Conqueror
                 const float scale = data.Float("Translation Scale", 1.0f);
                 for (const auto& [s, d] : map)
                 {
-                    // Bağlama pozuna göre fark: kaynak kemiğin bağ poza göre dönüşü hedefin bağ pozuna uygulanır
+                    // Difference relative to the bind pose: the source bone's rotation relative to its bind pose
+                    // is applied to the target's bind pose
                     const glm::quat delta = glm::inverse(s_SrcBind[(size_t)s].Rotation) * s_SrcPose[(size_t)s].Rotation;
                     const glm::quat target = s_DstBind[(size_t)d].Rotation * delta;
                     pose[(size_t)d].Rotation = glm::slerp(pose[(size_t)d].Rotation, target, w);
                 }
-                // Kök hareketi: kaynağın bağ pozundan farklı oynayan kemikler (kalça / kök) hedefe aktarılır
+                // Root motion: the bones that move differently from the source's bind pose (hips / root) are
+                // transferred to the target
                 if (data.Bool("Copy Root Translation", false))
                     for (const auto& [s, d] : map)
                     {
@@ -198,7 +200,8 @@ namespace Conqueror
 
         void Update(Scene& scene)
         {
-            // IK Rig: zincirler oyun başında Chain IK kısıtlarına dönüşür (hedef nesne adıyla bulunur)
+            // IK Rig: the chains become Chain IK constraints at game start (the target object is found
+            // by name)
             std::vector<entt::entity> pending;
             for (auto e : scene.m_Registry.view<IKRigComponent>())
                 if (!scene.m_Registry.get<IKRigComponent>(e).Built)

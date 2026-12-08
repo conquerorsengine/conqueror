@@ -1,6 +1,6 @@
 # template: basic3d
-# Diskte değişen / silinen / geri gelen görsel (Unity / Unreal yeniden içe aktarma): UI Image aynı doku nesnesini kullanır,
-# değişen dosya denetimi (yarım saniyede bir) onu yerinde yeniler. Crunch'lanmış (.crn) kaynak crunch_build'de
+# An image that changes / is deleted / comes back on disk (Unity / Unreal reimport): the UI Image uses the same texture
+# object, the changed-file check (every half second) refreshes it in place. The crunched (.crn) source is in crunch_build
 wait 40
 content_drop "{dir}/assets/loc/flag_blue.png"
 content_drop "{dir}/assets/loc/flag_red.png"
@@ -12,14 +12,14 @@ comp set Flag UIImageComponent Texture Assets/flag_blue.png
 focus Game
 wait_until 20000 game_region 0.4 0.4 0.6 0.6 r mean <90
 game_region 0.4 0.4 0.6 0.6 b mean >150
-# Görselin üzerine başka bir görsel yazıldı: kırmızı
+# Another image was written over the image: red
 bundle copy Assets/flag_red.png Assets/flag_blue.png
 wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean >150
 game_region 0.4 0.4 0.6 0.6 b mean <90
-# Silindi: doku boşalır (gökyüzü görünür, kırmızı kalmaz)
+# Deleted: the texture empties (the sky shows, no red stays)
 bundle move_out Assets/flag_blue.png
 wait_until 10000 game_region 0.4 0.4 0.6 0.6 b mean >150
-# Geri geldi: yeniden yüklenir
+# Came back: reloaded
 bundle copy Assets/flag_red.png Assets/flag_blue.png
 wait_until 10000 game_region 0.4 0.4 0.6 0.6 b mean <90
 game_region 0.4 0.4 0.6 0.6 r mean >150

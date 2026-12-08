@@ -56,7 +56,8 @@ def read_hdr(path):
     return img[..., :3].astype(np.float64) * scale[..., None]
 
 
-# Duvar: panoramanın ortası (boylam 0) duvarın ortasına gelir; CENTER ile kaydırılır (derece, + sağa)
+# Wall: the middle of the panorama (longitude 0) falls on the middle of the wall; shifted with CENTER
+# (degrees, + to the right)
 WALL_DEG = 270.0
 LAT_TOP, LAT_BOTTOM = 30.0, -9.0
 CENTER = {"Forest": -6.0, "Sunset": 0.0}
@@ -99,14 +100,15 @@ def main():
     for name, hid in SETS.items():
         pano = tonemapped(src, hid)
         c = CENTER.get(name, 0.0)
-        # Duvar: 5120 piksel genişlik (270 derece), yükseklik açısal oranla
+        # Wall: 5120 pixels wide (270 degrees), the height by the angular ratio
         W = 5120
         H = int(round(W * (LAT_TOP - LAT_BOTTOM) / WALL_DEG))
         lon = c + (np.arange(W)[None, :] + 0.5) / W * WALL_DEG - WALL_DEG / 2.0
         lat = LAT_TOP - (np.arange(H)[:, None] + 0.5) / H * (LAT_TOP - LAT_BOTTOM)
         wall = sample(pano, np.broadcast_to(lon, (H, W)), np.broadcast_to(lat, (H, W)))
         Image.fromarray((np.clip(wall, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, "Textures", f"LED_{name}.jpg"), quality=90)
-        # Tavan: kapak UV'si (u = +X, v = +Z), merkez başucu; kenar duvarın üst kenarının görüldüğü enlem (30 derece)
+        # Ceiling: cap UV (u = +X, v = +Z), centre at the zenith; the edge is the latitude where the wall's top edge
+        # is seen (30 degrees)
         S = 1024
         yy, xx = np.mgrid[0:S, 0:S].astype(np.float32) + 0.5
         dx = xx / S * 2 - 1

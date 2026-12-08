@@ -14,7 +14,8 @@ os.makedirs(TEX, exist_ok=True)
 os.makedirs(AUD, exist_ok=True)
 rng = np.random.default_rng(7)
 
-# Tel örgü (çapraz kafes): telin olduğu yer opak galvaniz gri, delikler tam saydam (alfa kırpma ile çizilir)
+# Chain-link fence (diagonal lattice): the wire is opaque galvanised grey, the holes fully transparent
+# (drawn with alpha clipping)
 s = 256
 y, x = np.mgrid[0:s, 0:s].astype(np.float32) + 0.5
 period = s / 4.0
@@ -30,7 +31,7 @@ rgb = np.stack([shade * 0.92, shade * 0.95, shade], axis=-1) + rng.normal(0.0, 0
 img = np.dstack([np.clip(rgb, 0, 1), alpha])
 Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(os.path.join(TEX, "ChainLink.png"))
 
-# Konveyör bandı: koyu kauçuk + sarı ok (şerit +V yönünde akar)
+# Conveyor belt: dark rubber + a yellow arrow (the strip flows in +V)
 s = 256
 y, x = np.mgrid[0:s, 0:s].astype(np.float32) + 0.5
 base = 0.09 + rng.normal(0.0, 0.012, (s, s))
@@ -54,7 +55,7 @@ def save_wav(name, samples, rate=22050):
         w.writeframes(pcm.tobytes())
 
 
-# Patlama: alçak geçiren gürültü + düşük frekans gümbürtü, hızlı atak, uzun sönüm
+# Explosion: low-passed noise + a low-frequency rumble, fast attack, long decay
 rate = 22050
 n = int(rate * 1.8)
 t = np.arange(n) / rate
@@ -71,7 +72,7 @@ boom = (low * 2.4 + rumble * 0.55) * env
 boom /= np.max(np.abs(boom)) + 1e-6
 save_wav("explosion.wav", boom * 0.95, rate)
 
-# Alarm: iki tonlu kısa bip
+# Alarm: a short two-tone beep
 n = int(rate * 0.32)
 t = np.arange(n) / rate
 f = np.where(t < 0.16, 1180.0, 880.0)

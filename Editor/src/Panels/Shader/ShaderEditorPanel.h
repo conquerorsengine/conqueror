@@ -20,7 +20,7 @@ namespace Conqueror::Editor
     public:
         ShaderEditorPanel();
         ~ShaderEditorPanel();
-        // Palette (199): düğüm türlerinin adları; düğüm ekle (açık grafiğin ortasına, bir sonraki çizimde)
+        // Palette (199): node type names; add a node (in the middle of the open graph, on the next draw)
         static const char* NodeTypeName(int type);
         static int NodeTypeCount();
         void QueuePaletteNode(int type) { m_PalettePending.push_back(type); }
@@ -28,7 +28,8 @@ namespace Conqueror::Editor
 
         void SetContext(class Scene* scene);
         void SetSelectedEntity(Entity entity);
-        // Bir .cqmat varlığını düzenle (Content Browser çift tık / Inspector "Shader Graph"); boş yol = seçili nesne
+        // Edit a .cqmat asset (Content Browser double click / Inspector "Shader Graph"); empty path = the selected
+        // object
         void SetMaterialAsset(const std::string& path);
         void OnImGuiRender();
 
@@ -42,10 +43,10 @@ namespace Conqueror::Editor
         uint64_t HashGraph(const Conqueror::Material* material) const;
 
         ::ImNodesContext* m_NodesContext = nullptr;
-        // Önizleme
+        // Preview
         std::shared_ptr<Conqueror::Framebuffer> m_PreviewFramebuffer;
         PostProcessStack m_PreviewPost;
-        int m_PreviewMesh = 0;          // 0 küre, 1 küp, 2 düzlem, 3 silindir
+        int m_PreviewMesh = 0;          // 0 sphere, 1 cube, 2 plane, 3 cylinder
         float m_PreviewYaw = 0.6f, m_PreviewPitch = 0.35f, m_PreviewDistance = 4.2f;
         const Conqueror::Material* m_LastMaterial = nullptr;
         bool m_PreviewRotate = true;
@@ -56,9 +57,9 @@ namespace Conqueror::Editor
         float m_DirtyTimer = -1.0f;
         float m_LastCompileMs = 0.0f;
         std::string m_CompileStatus;
-        // Kod görünümü
+        // Code view
         int m_CodeStage = 1;
-        int m_CodeView = 0;             // 0 graf kaynağı, 1 GLSL (SPIR-V'den), 2 SPIR-V, 3 HLSL, 4 MSL
+        int m_CodeView = 0;             // 0 graph source, 1 GLSL (from SPIR-V), 2 SPIR-V, 3 HLSL, 4 MSL
         std::string m_CodeCache;
         uint64_t m_CodeCacheKey = 0;
         int m_SideTab = 0;
@@ -72,7 +73,7 @@ namespace Conqueror::Editor
         std::string m_MaterialAssetPath;
         std::vector<int> m_PalettePending;
         bool m_HadMaterial = false;
-        ImVec2 m_GraphRectMin{ 0, 0 }, m_GraphRectMax{ 0, 0 };   // düğüm ekleme menüsü yalnız bu alanda
+        ImVec2 m_GraphRectMin{ 0, 0 }, m_GraphRectMax{ 0, 0 };   // the add node menu only in this area
         std::shared_ptr<Conqueror::Material> m_AssetMaterial;
     };
 }

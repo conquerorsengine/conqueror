@@ -1,6 +1,7 @@
 # template: basic3d
-# 234: yeni Plane / Cube'un dama deseni nesneye yapışık (Unity gibi taşıyınca nesneyle gider), ölçekte kare boyu korunur (nesne uzayında
-# metre izdüşümü); "World Aligned" malzemede kapalı. Eski sahnelerin dünyaya sabit daması (şablonlar) "Default Grid World" ile aynı kalır
+# 234: the checker pattern of a new Plane / Cube sticks to the object (it moves with the object like Unity's), the square size is kept
+# under scaling (metre projection in object space); off in a "World Aligned" material. The world-fixed checker of old scenes (templates)
+# stays the same with "Default Grid World"
 wait 40
 view_option grid off
 view_option gizmos off

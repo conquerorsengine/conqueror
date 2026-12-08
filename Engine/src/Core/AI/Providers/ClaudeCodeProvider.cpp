@@ -30,7 +30,7 @@ namespace Conqueror::AI
 
     std::string ClaudeCodeProvider::SendChat(const std::vector<ChatMessage>& messages, const std::vector<ToolDefinition>& /*tools*/, StreamingCallback streamCb)
     {
-        // Claude Code kendi oturum geçmişini tutar: yalnız son kullanıcı iletisi gider
+        // Claude Code keeps its own session history: only the last user message is sent
         std::string prompt;
         for (auto it = messages.rbegin(); it != messages.rend(); ++it)
             if (it->Role == "user" && !it->Content.empty())
@@ -48,7 +48,8 @@ namespace Conqueror::AI
             session = m_SessionId;
         }
 
-        // Editörün MCP sunucusu kapalıysa açılır (kayıtlı kapıyla); Claude Code sahneyi onun araçlarıyla düzenler
+        // The editor's MCP server is started if it is off (on the saved port); Claude Code edits the scene with
+        // its tools
         auto& mcp = MCPServer::Get();
         if (!mcp.IsRunning())
         {
@@ -62,7 +63,7 @@ namespace Conqueror::AI
         std::string mcpConfigPath;
         if (mcp.IsRunning())
         {
-            // Jeton komut satırında görünmesin: yalnız kullanıcının okuyabildiği dosyada
+            // Keep the token off the command line: only in a file only the user can read
             const auto path = AIAuth::GetAuthFilePath().parent_path() / "claude_code_mcp.json";
             std::ofstream file(path, std::ios::trunc);
             if (file.is_open())
@@ -92,7 +93,8 @@ namespace Conqueror::AI
         argv.insert(argv.end(), { "--append-system-prompt",
             "You are running inside the Conqueror's Engine editor. Use the conqueror-engine MCP tools to inspect and change the open scene "
             "(entities, transforms, components, lights, materials, physics, cameras, UI, audio). Keep answers short." });
-        // İzin verilen araçlar: editörün MCP araçları ve salt okuma (başka araç onaysız çalışmaz)
+        // Allowed tools: the editor's MCP tools and read-only ones (no other tool runs without
+        // approval)
         argv.insert(argv.end(), { "--allowedTools", "mcp__conqueror-engine", "Read", "Glob", "Grep" });
 
         std::string workDir;

@@ -20,7 +20,7 @@ struct GLFWwindow;
 
 namespace Conqueror::DX
 {
-    // Direct3D 11 cihazı + DXGI takas zinciri. GL çeviri katmanı (DxGL) bunun üstünde çalışır.
+    // Direct3D 11 device + DXGI swap chain. The GL translation layer (DxGL) runs on top of it.
     class Core
     {
     public:
@@ -32,7 +32,7 @@ namespace Conqueror::DX
 
         ID3D11Device* Device() const { return m_Device; }
         ID3D11DeviceContext* Context() const { return m_Context; }
-        ID3D11DeviceContext1* Context1() const { return m_Context1; }   // ClearView için (11.1, olmayabilir)
+        ID3D11DeviceContext1* Context1() const { return m_Context1; }   // For ClearView (11.1, may be missing)
         D3D_FEATURE_LEVEL FeatureLevel() const { return m_FeatureLevel; }
         const std::string& DeviceName() const { return m_DeviceName; }
         uint32_t VendorId() const { return m_VendorId; }
@@ -41,7 +41,8 @@ namespace Conqueror::DX
         uint32_t FramebufferWidth() const;
         uint32_t FramebufferHeight() const;
 
-        // GL yönündeki (satır 0 = alt) kaynağı takas zincirine çevirerek kopyala ve sun
+        // Copy the source in GL orientation (row 0 = bottom) flipped into the swap chain and
+        // present
         void Present(ID3D11ShaderResourceView* source, uint32_t width, uint32_t height);
         void SetVSync(bool enabled) { m_VSync = enabled; }
         uint64_t FrameSerial() const { return m_FrameSerial; }
@@ -49,7 +50,7 @@ namespace Conqueror::DX
         // HLSL -> bayt kodu (d3dcompiler_47)
         static bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
 
-        // Zamanlama: kare başına ayrıklık sorgusu halkası (GL_TIMESTAMP sorgularının frekansı)
+        // Timing: a ring of per-frame disjoint queries (the frequency of the GL_TIMESTAMP queries)
         static constexpr uint32_t kTimingFrames = 8;
         uint32_t TimingFrame() const { return m_TimingIndex; }
         bool TimingFrequency(uint32_t frame, bool wait, uint64_t& frequency, bool& disjoint);
@@ -78,7 +79,7 @@ namespace Conqueror::DX
         uint64_t m_VideoMemory = 0;
         uint64_t m_FrameSerial = 1;
 
-        // Sunum (dikey çevirerek kopyalama)
+        // Present (copy with a vertical flip)
         ID3D11VertexShader* m_BlitVS = nullptr;
         ID3D11PixelShader* m_BlitPS = nullptr;
         ID3D11SamplerState* m_BlitSampler = nullptr;
