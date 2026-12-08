@@ -1,0 +1,22 @@
+# 377 (the user's images 153-154): clicking Add Component opened the popup about 12 pixels too wide on the right (the
+# scrollbar's width), then it shrank by a pixel a frame down to the button's width. The search box was given the width left
+# for it minus one pixel and the popup sizes itself to its contents, so each frame the popup came out a pixel narrower. The
+# search box no longer sets the popup's width. Check: from the first shown frame the search box keeps the same rectangle
+# for 30 frames, on the first open and on a second open
+timeout 200
+wait 60
+entity create Zz
+wait 10
+click_item "##HierarchySearch"
+type Zz
+wait 15
+click_item "##Zz"
+wait 20
+expect_item_steady "##SearchComponent" 30
+click_item "+  Add Component"
+wait 160
+key Escape
+wait 20
+expect_item_steady "##SearchComponent" 30
+click_item "+  Add Component"
+wait 160

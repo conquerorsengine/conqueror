@@ -546,4 +546,15 @@ namespace Conqueror::Editor::UI
         EndProperty();
         return changed;
     }
+
+    bool PopupSearchField(const char* id, const char* hint, char* buffer, size_t bufferSize, ImGuiInputTextFlags flags)
+    {
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        const float contentMaxX = window->DC.CursorMaxPos.x, idealMaxX = window->DC.IdealMaxPos.x;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const bool result = ImGui::InputTextWithHint(id, hint, buffer, bufferSize, flags);
+        window->DC.CursorMaxPos.x = contentMaxX;
+        window->DC.IdealMaxPos.x = idealMaxX;
+        return result;
+    }
 }

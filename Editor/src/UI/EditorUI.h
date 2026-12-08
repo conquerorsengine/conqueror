@@ -31,6 +31,12 @@ namespace Conqueror::Editor::UI
     float LabelWidth();
     void SetLabelRatio(float ratio);
 
+    // Search box at the top of a popup that sizes itself to its contents (Add Component, node search): it fills the popup's
+    // width but does not set that width (377). A box given the width left for it minus a pixel (-1) made the popup a pixel
+    // narrower every frame, so it opened wider and then shrank; the popup's width now comes from its other contents and
+    // its size constraints from the first frame on
+    bool PopupSearchField(const char* id, const char* hint, char* buffer, size_t bufferSize, ImGuiInputTextFlags flags = 0);
+
     // ---- Bölümler
     bool BeginSection(const char* title, bool defaultOpen = true, const char* icon = nullptr);
     void EndSection();

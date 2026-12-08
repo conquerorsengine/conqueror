@@ -3297,8 +3297,9 @@ namespace Conqueror::Editor
                 ImGui::SetKeyboardFocusHere();
                 RefreshAddMenuScripts();
             }
-            ImGui::SetNextItemWidth(-1.0f);
-            ImGui::InputTextWithHint("##SearchComponent", "Search...", searchBuffer, sizeof(searchBuffer));
+            // The search box does not set the popup's width (377: it opened as wide as the button plus the scrollbar and
+            // shrank by a pixel a frame down to the button's width)
+            UI::PopupSearchField("##SearchComponent", "Search...", searchBuffer, sizeof(searchBuffer));
             std::string searchString = searchBuffer;
             
             auto toLower = [](char c) { return (c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c; };

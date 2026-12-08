@@ -17,6 +17,7 @@ namespace CQAutomation
         ImVec2 Max;
         char Label[160] = {};
         char Window[160] = {};
+        bool Hidden = false;   // drawn in a window that is not shown this frame (a popup's measuring frame)
     };
 
     IMGUI_API void EnableItemHooks(bool enabled);

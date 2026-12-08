@@ -69,6 +69,7 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* lab
     }
     CopyTruncated(record.Label, sizeof(record.Label), label);
     CopyTruncated(record.Window, sizeof(record.Window), ctx->CurrentWindow ? ctx->CurrentWindow->Name : "");
+    record.Hidden = ctx->CurrentWindow && ctx->CurrentWindow->Hidden;
     s_Current.push_back(record);
 }
 
