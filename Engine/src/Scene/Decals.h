@@ -7,7 +7,8 @@
 #include <memory>
 #include <string>
 
-// Unity URP/HDRP Decal Projector: kutu hacmindeki yüzeylere doku yansıtır (kurşun izi, leke, yol çizgisi, grafiti).
+// Unity URP/HDRP Decal Projector: projects a texture onto the surfaces in a box volume (bullet holes, stains, road
+// markings, graffiti).
 namespace Conqueror
 {
     class Scene;
@@ -16,20 +17,20 @@ namespace Conqueror
     struct DecalProjectorComponent
     {
         std::string Texture;                       // albedo + alfa
-        glm::vec4 Color{ 1.0f, 1.0f, 1.0f, 1.0f }; // çarpan; alfa = opaklık
-        glm::vec3 Size{ 1.0f, 1.0f, 1.0f };        // genişlik, yükseklik, yansıtma derinliği (yerel -Z)
+        glm::vec4 Color{ 1.0f, 1.0f, 1.0f, 1.0f }; // multiplier; alpha = opacity
+        glm::vec3 Size{ 1.0f, 1.0f, 1.0f };        // width, height, projection depth (local -Z)
         glm::vec2 Tiling{ 1.0f, 1.0f };
         glm::vec2 Offset{ 0.0f, 0.0f };
-        float AngleFade = 80.0f;                   // derece: daha dik yüzeylerde solar
+        float AngleFade = 80.0f;                   // degrees: fades on steeper surfaces
         float Emission = 0.0f;
-        // Çalışma zamanı
+        // Runtime
         std::shared_ptr<Texture2D> RuntimeTexture;
         std::string LoadedPath;
     };
 
     namespace Decals
     {
-        // Opak geometriden sonra (RenderScene3D) çağrılır
+        // Called after the opaque geometry (RenderScene3D)
         CQ_API void Render(Scene& scene);
         CQ_API void DrawGizmo(Scene& scene, uint32_t entity);
     }

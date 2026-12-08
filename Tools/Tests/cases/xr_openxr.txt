@@ -1,8 +1,9 @@
 # template: vr
 # requires: XR_RUNTIME_JSON
 # env: CQ_OPENXR=1 XRT_COMPOSITOR_NULL=1 SIMULATED_ENABLE=1 SIMULATED_ROTATE=1
-# OpenXR gerçek çalışma zamanıyla (Monado: null compositor, dönen simüle gözlük): oturum çalışır, kareler gönderilir,
-# iki gözün görüntüsü boş değil, baş pozu gözlükten gelir ve XR Origin kamerası onunla döner
+# OpenXR with a real runtime (Monado: null compositor, a simulated rotating headset): the session runs, frames are
+# submitted, both eyes' images are not empty, the head pose comes from the headset and the XR Origin camera turns
+# with it
 wait 30
 focus Game
 script_errors mark

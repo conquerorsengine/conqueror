@@ -1,7 +1,8 @@
 #language GLSL
-// NVIDIA Image Scaling (NIS) 1.0.3, MIT lisansı (External/NVIDIAImageScaling): 6 dokunuşlu yön duyarlı ölçekleme +
-// uyarlamalı keskinleştirme. Ton eşlenmiş iç çözünürlük görüntüsünü çıktı çözünürlüğüne (en çok 2x) büyütür.
-// Katsayılar (NIS_Config.h coef_scale / coef_usm) 2x64 RGBA32F dokularda, sabitler std140 tamponunda (NISConfig ile aynı düzen).
+// NVIDIA Image Scaling (NIS) 1.0.3, MIT license (External/NVIDIAImageScaling): 6-tap direction-aware scaling + adaptive
+// sharpening. Scales the tone-mapped internal-resolution image up to the output resolution (at most 2x). The coefficients
+// (NIS_Config.h coef_scale / coef_usm) are in 2x64 RGBA32F textures, the constants in a std140 buffer (the same layout as
+// NISConfig).
 #type compute
 #version 450 core
 #define NIS_GLSL 1

@@ -15,8 +15,8 @@ namespace Conqueror::Net
         std::vector<uint8_t> Payload;
     };
 
-    // Oturumun kullandığı taşıyıcı. Sunucu tarafında her istemci bir bağlantı kimliği alır (1..);
-    // istemci tarafında sunucu bağlantısı tektir.
+    // The transport the session uses. On the server every client gets a connection ID (1..); on the
+    // client there is a single server connection.
     class INetTransport
     {
     public:
@@ -24,7 +24,7 @@ namespace Conqueror::Net
 
         virtual const char* GetName() const = 0;
         virtual bool StartServer(uint16_t port, int maxClients, std::string& error) = 0;
-        // address: UDP için host adı / IP; Steam için 64-bit SteamID (ondalık)
+        // address: host name / IP for UDP; the 64-bit SteamID (decimal) for Steam
         virtual bool StartClient(const std::string& address, uint16_t port, std::string& error) = 0;
         virtual void Shutdown() = 0;
 
@@ -36,6 +36,7 @@ namespace Conqueror::Net
     };
 
     std::unique_ptr<INetTransport> CreateENetTransport();
-    // Steam P2P (ISteamNetworkingMessages). Steam istemcisi + steam_api kitaplığı yoksa nullptr ve hata.
+    // Steam P2P (ISteamNetworkingMessages). Without the Steam client + the steam_api library, nullptr
+    // and an error.
     std::unique_ptr<INetTransport> CreateSteamTransport(std::string& error);
 }

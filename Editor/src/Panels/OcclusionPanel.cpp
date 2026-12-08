@@ -39,7 +39,7 @@ namespace Conqueror::Editor
     {
         if (!m_Baker.IsRunning())
             return;
-        // Sahne değiştiyse (açma / oynatma) pişirme iptal
+        // If the scene changed (open / play), cancel the bake
         if (m_BakeScene != m_Context)
         {
             m_Baker.Cancel();
@@ -60,7 +60,7 @@ namespace Conqueror::Editor
     void OcclusionPanel::DrawObjectTab()
     {
         auto& reg = m_Context->m_Registry;
-        // Sahne süzgeci (Unity "Scene Filter"): listedeki nesneye tıklamak onu seçer
+        // Scene filter (Unity "Scene Filter"): clicking an object in the list selects it
         ImGui::TextDisabled("Scene Filter");
         ImGui::SameLine();
         ImGui::RadioButton("All", &m_ObjectFilter, 0);
@@ -157,8 +157,8 @@ namespace Conqueror::Editor
         }
         UI::InfoBox("Static objects hidden behind other static objects are not drawn. Mark walls and props as Static, add Occlusion Areas "
                     "where the camera can go (optional) and Occlusion Portals on doors, then Bake.", UI::InfoType::Info);
-        // Unity Occlusion Culling penceresi gibi üç sekme: Object (seçili nesnenin Occluder / Occludee Static ayarı, Occlusion Area'lar),
-        // Bake (pişirme ayarları), Visualization (görselleştirme ve istatistik)
+        // Three tabs like Unity's Occlusion Culling window: Object (the selected object's Occluder / Occludee Static setting, Occlusion
+        // Areas), Bake (bake settings), Visualization (visualisation and statistics)
         if (ImGui::BeginTabBar("##OcclusionTabs"))
         {
             if (ImGui::BeginTabItem("Object"))

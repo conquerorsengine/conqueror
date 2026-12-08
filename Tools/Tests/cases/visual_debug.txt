@@ -1,7 +1,7 @@
 # template: empty
-# Blueprint hata ayıklayıcısı: Work fonksiyonundaki Print düğümünde kesme noktası; On Update -> Call Work. Duraklayınca çağrı yığını
-# (Unreal Call Stack) Print [Function: Work] -> Call Work [On Update] -> On Update olmalı; izlenen pin (Watch) ve olay çıkışı canlı
-# değerleri (Unity Values) kaydedilmiş olmalı.
+# Blueprint debugger: a breakpoint on the Print node in the Work function; On Update -> Call Work. When paused the call stack
+# (Unreal Call Stack) must be Print [Function: Work] -> Call Work [On Update] -> On Update; the watched pin (Watch) and the event
+# output's live values (Unity Values) must have been recorded.
 wait 40
 vs new Assets/Scripts/Dbg.cqgraph
 vsx var Count number 0

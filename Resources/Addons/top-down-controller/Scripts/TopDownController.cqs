@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Yukarıdan bakışlı hareket. 3D: Character Controller (XZ düzlemi). 2D: Rigidbody 2D (XY düzlemi).
-// faceMouse açıkken karakter fare imlecine döner (3D'de zemin düzlemiyle kesişim), kapalıysa gittiği yöne.
+// Top-down movement. 3D: Character Controller (XZ plane). 2D: Rigidbody 2D (XY plane). With faceMouse on
+// the character turns toward the mouse cursor (the intersection with the ground plane in 3D), otherwise
+// toward the direction it moves.
 script TopDownController : ConquerorScript
 {
     public float moveSpeed = 6.0;
@@ -13,7 +14,7 @@ script TopDownController : ConquerorScript
     public float dashCooldown = 0.6;
     public float gravity = 20.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool dashing = false;
     public int dashes = 0;
     public float facing = 0.0;
@@ -38,7 +39,7 @@ script TopDownController : ConquerorScript
         facing = is2D ? GetRotation().z : GetRotation().y;
     }
 
-    // Kod / test için atılma
+    // Dash for code / tests
     func Dash() { dashRequest = true; }
 
     func Update(dt)
@@ -53,7 +54,7 @@ script TopDownController : ConquerorScript
         if (IsKeyPressed(Key.A) || IsKeyPressed(Key.Left)) { ix -= 1.0; }
         var il = MathSqrt(ix * ix + iy * iy);
         if (il > 1.0) { ix /= il; iy /= il; }
-        // Dünya yönü: 3D'de ileri -Z, 2D'de yukarı +Y
+        // World direction: forward -Z in 3D, up +Y in 2D
         var mx = ix;
         var mz = is2D ? iy : -iy;
         if (il > 0.01) { lastX = mx; lastZ = mz; }

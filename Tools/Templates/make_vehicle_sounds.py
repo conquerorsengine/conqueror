@@ -63,7 +63,7 @@ def engine(rpm, cycles, roughness):
     period = int(round(SR / fire))
     n = period * cycles
     out = np.zeros(n)
-    # Her ateşleme: kısa basınç darbesi (hızla sönen, biraz farklı genlikte)
+    # Each firing: a short pressure pulse (decaying fast, with a slightly different amplitude)
     pulse_t = np.arange(period) / SR
     for k in range(cycles):
         amp = 1.0 + rng.normal(0, roughness)
@@ -71,10 +71,10 @@ def engine(rpm, cycles, roughness):
         p = amp * np.exp(-pulse_t / tau) * np.sin(2 * np.pi * fire * 3.0 * pulse_t + rng.uniform(0, 0.3))
         p += 0.6 * amp * np.exp(-pulse_t / (tau * 3)) * np.sin(2 * np.pi * fire * pulse_t)
         out[k * period:(k + 1) * period] += p
-    # Krank sesi: ateşleme frekansının yarısı (silindirler arası dengesizlik)
+    # Crank sound: half the firing frequency (imbalance between the cylinders)
     tt = np.arange(n) / SR
     out += 0.25 * np.sin(2 * np.pi * fire / 2 * tt) + 0.15 * np.sin(2 * np.pi * fire * 2 * tt + 0.7)
-    # Egzoz rezonansı + emme hışırtısı (periyodik gürültü: döngü boyunca tekrar)
+    # Exhaust resonance + intake hiss (periodic noise: repeats over the loop)
     noise = rng.normal(0, 1, n)
     body = periodic_lowpass(out, 900) * 1.0 + periodic_band(out, 1400, 3200) * 0.25
     hiss = periodic_band(noise, 2500, 7000) * 0.05 * (1 + 0.6 * np.sin(2 * np.pi * fire * tt))
@@ -86,11 +86,12 @@ def skid():
     n = int(d * SR)
     tt = np.arange(n) / SR
     noise = rng.normal(0, 1, n)
-    # Lastik ötmesi: dar bantlı gürültü + yavaşça dalgalanan ton
+    # Tyre squeal: narrow-band noise + a slowly wavering tone
     tone = np.sin(2 * np.pi * (1150 * tt + 40 * np.sin(2 * np.pi * 3 * tt) / (2 * np.pi * 3)))
     x = periodic_band(noise, 900, 1700) * 1.5 + tone * 0.35 * (0.7 + 0.3 * np.sin(2 * np.pi * 7 * tt))
     x += periodic_band(noise, 300, 600) * 0.4
-    # Döngü: 1/1.5 s çarpanlı modülasyonlar tam devirde biter (3 Hz * 1.5 = 4.5 değil): yumuşak çapraz geçiş
+    # Loop: the modulations with 1/1.5 s factors end on a full cycle (3 Hz * 1.5 = 4.5, not): a soft
+    # crossfade
     fade = int(0.15 * SR)
     w = np.linspace(0, 1, fade)
     x[:fade] = x[:fade] * w + x[-fade:] * (1 - w)

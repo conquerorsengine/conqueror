@@ -1,5 +1,6 @@
-# Silme çökmesi (217): ebeveyn ve çocuğu birlikte seçili silinince ve geri al / ileri al ile silinen seçili nesne yeniden silinince
-# editör çöküyordu (geçersiz tanıtıcı). Yalnız en üstteki seçili nesneler silinir, seçimdeki silinmiş nesneler ayıklanır
+# Delete crash (217): deleting a parent and its child selected together, and deleting a deleted selected object again with undo /
+# redo, crashed the editor (invalid handle). Only the topmost selected objects are deleted, deleted objects are removed from the
+# selection
 # template: empty
 wait 30
 entity create ParentA 0 0 0

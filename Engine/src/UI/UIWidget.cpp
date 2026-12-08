@@ -29,8 +29,9 @@ namespace Conqueror
                     continue;
                 w.Spawned = true;
                 Entity host{ h, &scene };
-                // Öğeler dosyadaki kimliklerini alır: sahnedeki başka varlıklar (Director parçası, betik alanı) onlara kimlikle bağlı olabilir.
-                // Canvas sahnedeyken kurulan bu bağlar canvas widget'a taşınınca kopuyordu (shortfilm şablonunda zaman çizelgesi başlıkları canlandırıyor)
+                // Elements get their IDs from the file: other entities in the scene (a Director track, a script field) may be bound to them by ID. These
+                // bindings, made while the canvas was in the scene, broke when the canvas moved into the widget (the shortfilm template's timeline
+                // animates the titles)
                 Entity root = PrefabSerializer::Instantiate(scene, w.Widget, host, nullptr, true);
                 if (!root)
                     CQ_CORE_ERROR("[UI Widget] {0}: cannot load {1}", host.GetComponent<TagComponent>().Tag, w.Widget);

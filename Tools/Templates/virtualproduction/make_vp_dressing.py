@@ -30,7 +30,7 @@ def smooth_noise(h, w, cell, amp=1.0):
     return (n[cell:cell + h, cell:cell + w] / 255.0 - 0.5) * amp
 
 
-# ---------------------------------------------------------------- orman tabanı (döşenebilir)
+# ---------------------------------------------------------------- forest floor (tileable)
 S = 1024
 soil = 0.5 + smooth_noise(S, S, 64, 0.5) + smooth_noise(S, S, 8, 0.25)
 rgb = np.stack([0.24 + soil * 0.12, 0.19 + soil * 0.09, 0.13 + soil * 0.06], -1)
@@ -62,7 +62,7 @@ os.makedirs(os.path.join(ROOT, "Textures"), exist_ok=True)
 img.save(os.path.join(ROOT, "Textures", "forest_floor.jpg"), quality=88)
 
 
-# ---------------------------------------------------------------- eğrelti yaprağı dokusu (alfa)
+# ---------------------------------------------------------------- fern leaf texture (alpha)
 def frond_texture():
     W, H = 256, 1024
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -86,7 +86,7 @@ def frond_texture():
     return im
 
 
-# ---------------------------------------------------------------- eğrelti: kavisli yaprak şeritleri
+# ---------------------------------------------------------------- fern: curved leaf strips
 g = GLB()
 fern_tex = g.tex(img_bytes(frond_texture(), "PNG"), "image/png")
 m_fern = g.material("Fern", tex=fern_tex, roughness=0.75)
@@ -176,7 +176,7 @@ g.mesh("Rock", pos, nrm, uv, idx, m_rock)
 g.save(os.path.join(ROOT, "Props", "mossy_rock.glb"))
 
 
-# ---------------------------------------------------------------- devrik kütük
+# ---------------------------------------------------------------- fallen log
 def bark_texture():
     w, h = 256, 512
     n = smooth_noise(h, w, 16, 1.0)

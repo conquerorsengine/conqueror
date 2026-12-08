@@ -1,7 +1,7 @@
 # template: basic3d
-# 199: Bind Widgets (betiğin adıyla beklediği öğeler: bağlı / eksik / tür yanlış; eksik zorunlu öğe Play'i durdurur, Unreal'deki derleme
-# hatası gibi), Property Binding (UI Binding bileşeni: yazı başka bir varlığın bileşen alanını her karede gösterir) ve UI Debugger
-# (oyun sırasındaki UI olayları)
+# 199: Bind Widgets (the elements a script expects by name: bound / missing / wrong type; a missing required element stops Play, like a
+# compile error in Unreal), Property Binding (UI Binding component: a text shows another entity's component field every frame) and the
+# UI Debugger (UI events during the game)
 wait 30
 content_drop "{dir}/assets/ui/HudScript.luaq"
 wait 10

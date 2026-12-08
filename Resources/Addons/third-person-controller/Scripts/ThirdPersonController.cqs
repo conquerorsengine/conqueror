@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Üçüncü şahıs karakter: hareket kameranın baktığı yöne göredir, karakter gittiği yöne yumuşakça döner.
-// Gereken: Character Controller. Kamera "cameraName" adlı varlıktır (ThirdPersonCamera betiği önerilir).
+// Third-person character: movement follows the camera's view direction, the character turns smoothly
+// toward where it goes. Needs: Character Controller. The camera is the entity named "cameraName" (the
+// ThirdPersonCamera script is recommended).
 script ThirdPersonController : ConquerorScript
 {
     public float walkSpeed = 4.0;
@@ -13,7 +14,7 @@ script ThirdPersonController : ConquerorScript
     public float airControl = 0.4;
     public string cameraName = "TP Camera";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float speed = 0.0;
     public bool grounded = false;
     public int jumps = 0;
@@ -31,7 +32,8 @@ script ThirdPersonController : ConquerorScript
         facing = GetRotation().y;
     }
 
-    // Kameranın yatay açısı (derece): kamera betiği varsa onun yaw değeri, yoksa dönüşü
+    // The camera's horizontal angle (degrees): the camera script's yaw if it has one, otherwise its
+    // rotation
     func CameraYaw()
     {
         if (cam == null) { return 0.0; }
@@ -65,7 +67,7 @@ script ThirdPersonController : ConquerorScript
         vx = MathLerp(vx, dirX * target, k);
         vz = MathLerp(vz, dirZ * target, k);
 
-        // Gidilen yöne dön (ileri -Z: yaw = atan2(-x, -z))
+        // Turn toward the movement (forward -Z: yaw = atan2(-x, -z))
         if (il > 0.01)
         {
             var want = MathRadToDeg(MathAtan2(-dirX, -dirZ));

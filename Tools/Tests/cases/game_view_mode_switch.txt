@@ -1,6 +1,7 @@
 # template: archviz
-# 275: F1-F4 görünüm modu anında değişir (eski modun TAA geçmişi yeni moda karışıp saydam sönmez, tel kafes pozlamayı / GI'yi kirletmez);
-# 276: Esc ile fare bırakılıp başka panele tıklandıktan sonra Game görünümüne sağ / orta tıkla dönünce F1-F4 çalışır
+# 275: the F1-F4 view mode changes at once (the old mode's TAA history does not blend into the new mode and fade out transparently, the
+# wireframe does not pollute the exposure / GI); 276: after releasing the mouse with Esc and clicking another panel, returning to the
+# Game view with a right / middle click makes F1-F4 work
 wait 60
 focus Game
 play

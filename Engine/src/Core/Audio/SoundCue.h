@@ -6,16 +6,17 @@
 #include <cstdint>
 #include <string>
 
-// Sound Cue (.cqsoundcue, Unreal Sound Cue): düğüm grafiği her çalışta bir ses üretir (Random, Mixer, Modulator, Delay ...).
-// Audio Source'un Clip yuvasına atanır.
+// Sound Cue (.cqsoundcue, Unreal Sound Cue): a node graph produces a sound on every play (Random, Mixer, Modulator, Delay
+// ...). Assigned to an Audio Source's Clip slot.
 namespace Conqueror::SoundCues
 {
     constexpr const char* Extension = ".cqsoundcue";
     constexpr const char* Kind = "SoundCue";
 
-    // Sıradaki ses: ilk gecikmesiz klip kaynakta çalar, diğerleri tek seferlik ses olur. false: kaynakta çalacak klip yok
+    // Next sound: the first clip without delay plays on the source, the others become one-shot sounds. false: no clip to
+    // play on the source
     CQ_API bool Next(const std::string& path, uint64_t owner, AudioRandomContainers::Pick& out);
-    // Gecikmeli klipler (her kare)
+    // Delayed clips (every frame)
     CQ_API void UpdatePending(float dt);
     CQ_API void Reset();
 }

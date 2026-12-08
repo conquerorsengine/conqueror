@@ -28,17 +28,17 @@ namespace Conqueror
         {
             std::mutex Mutex;
             std::map<std::string, PrefEntry> Entries;
-            std::filesystem::path LoadedFile;   // boş: henüz yüklenmedi
+            std::filesystem::path LoadedFile;   // empty: not loaded yet
             bool Dirty = false;
         };
 
         PrefsState& State()
         {
-            static PrefsState* s = new PrefsState();   // kapanışta yok edilmez (statik sıra sorunları yok)
+            static PrefsState* s = new PrefsState();   // not destroyed at shutdown (no static order problems)
             return *s;
         }
 
-        // Dosya adında geçersiz karakterleri temizle (Windows kuralları her yerde)
+        // Clean invalid characters out of the file name (Windows rules everywhere)
         std::string SanitizeName(const std::string& name, const char* fallback)
         {
             std::string out;
@@ -117,7 +117,7 @@ namespace Conqueror
             std::filesystem::rename(tmp, s.LoadedFile, ec);
             if (ec)
             {
-                // Bazı platformlarda hedef varken yeniden adlandırma başarısız olabilir
+                // On some platforms renaming may fail while the target exists
                 std::filesystem::remove(s.LoadedFile, ec);
                 std::filesystem::rename(tmp, s.LoadedFile, ec);
                 if (ec)
@@ -130,13 +130,13 @@ namespace Conqueror
             return true;
         }
 
-        // Etkin projenin dosyası yüklü değilse (ya da proje değiştiyse) yükle
+        // Load the active project's file if it is not loaded (or the project changed)
         void EnsureLoadedLocked(PrefsState& s)
         {
             std::filesystem::path file = PersistentDir() / "prefs.yaml";
             if (file == s.LoadedFile)
                 return;
-            WriteLocked(s);   // önceki projenin bekleyen değişiklikleri
+            WriteLocked(s);   // the previous project's pending changes
             s.Entries.clear();
             s.Dirty = false;
             s.LoadedFile = file;
@@ -287,7 +287,7 @@ namespace Conqueror
     {
         PrefsState& s = State();
         std::lock_guard<std::mutex> lock(s.Mutex);
-        // Hiç kullanılmadıysa dosya oluşturma
+        // Do not create a file if it was never used
         if (s.LoadedFile.empty())
             return true;
         return WriteLocked(s);

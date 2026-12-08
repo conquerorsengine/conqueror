@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Serbest uçuş kamerası (Flax / Stride örnek sahneleri gibi): sağ tuş basılıyken fareyle bak, WASD uç, Q / E aşağı /
-// yukarı, Shift hızlı, tekerlek hızı değiştirir. 1-9 ve 0 (10) istasyonlara ışınlar ("Station N" varlıkları);
-// Tab / Page Down sonraki, Shift + Tab / Page Up önceki istasyon.
+// Free-fly camera (like the Flax / Stride sample scenes): look with the mouse while the right button is held, WASD
+// to fly, Q / E down / up, Shift fast, the wheel changes the speed. 1-9 and 0 (10) teleport to the stations
+// ("Station N" entities); Tab / Page Down the next, Shift + Tab / Page Up the previous station.
 script FreeFlyCamera : ConquerorScript
 {
     public float speed = 6.0;
@@ -33,7 +33,7 @@ script FreeFlyCamera : ConquerorScript
     func GoToStation(i)
     {
         if (stationCount <= 0) { return; }
-        // Baştan / sondan sar (Tab ile dolaşma)
+        // Wrap around at the start / end (cycling with Tab)
         if (i < 1) { i = stationCount; }
         if (i > stationCount) { i = 1; }
         var s = FindEntity("Station " + i);
@@ -42,7 +42,7 @@ script FreeFlyCamera : ConquerorScript
         var p = EntityGetWorldPosition(s);
         var sy = EntityGetRotation(s).y;
         var r = MathDegToRad(sy);
-        // İstasyonun önünde, ona bakan konum
+        // A position in front of the station, facing it
         SetPosition(p.x - MathSin(r) * 9.0, p.y + 3.2, p.z - MathCos(r) * 9.0);
         yaw = sy + 180.0;
         pitch = -12.0;

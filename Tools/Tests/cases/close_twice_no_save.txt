@@ -1,6 +1,7 @@
 # template: basic3d
-# 283: kaydedilmemiş değişiklik varken pencerenin çarpısına basınca "Unsaved Changes" sorusu çıkar; soru açıkken çarpıya yeniden
-# basılınca editör "Don't Save" seçilmiş gibi kaydetmeden kapanır (ikinci kapatmadan sonraki satırlar hiç çalışmamalı)
+# 283: with unsaved changes, pressing the window's close button shows the "Unsaved Changes" question; pressing the close button
+# again while the question is open closes the editor without saving, as if "Don't Save" was chosen (the lines after the second
+# close must never run)
 wait 30
 close_prompt on
 create_primitive Cube Box 0 0.5 0

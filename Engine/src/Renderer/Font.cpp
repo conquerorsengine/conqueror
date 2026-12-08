@@ -65,7 +65,7 @@ namespace Conqueror
         if (FT_Load_Char(face, character, FT_LOAD_RENDER))
         {
             CQ_CORE_WARN("FreeType: Failed to load Glyph '{0}'", (int)character);
-            // Fallback: boş glyph
+            // Fallback: empty glyph
             return Glyph{ nullptr, glm::ivec2(0), glm::ivec2(0), 0 };
         }
 
@@ -76,7 +76,8 @@ namespace Conqueror
         glyph.Bearing = glm::ivec2(face->glyph->bitmap_left, face->glyph->bitmap_top);
         glyph.Advance = static_cast<uint32_t>(face->glyph->advance.x);
 
-        // Kapsama değeri dört kanala (gölgelendirici .r okur); satır adımı FreeType'ın pitch'i
+        // The coverage value into all four channels (the shader reads .r); the row stride is
+        // FreeType's pitch
         std::vector<uint32_t> rgba((size_t)std::max(w, 1) * (size_t)std::max(h, 1), 0u);
         if (bitmap.buffer && w > 0 && h > 0)
             for (int y = 0; y < h; ++y)
@@ -94,7 +95,8 @@ namespace Conqueror
                 std::vector<uint32_t> clear((size_t)kAtlasSize * kAtlasSize, 0u);
                 m_Atlas->SetData(clear.data(), (uint32_t)(clear.size() * sizeof(uint32_t)));
             }
-            // Raf yerleşimi, glifler arasında 1 piksel boşluk (çift doğrusal süzme komşuya taşmasın)
+            // Shelf packing, 1 pixel between glyphs (so bilinear filtering does not spill into a
+            // neighbour)
             if (m_AtlasX + w + 1 > kAtlasSize)
             {
                 m_AtlasX = 1;
@@ -113,7 +115,8 @@ namespace Conqueror
             }
         }
 
-        // Boş glif (boşluk): yalnız ilerleme, doku yok. Atlas doluysa glifin kendi dokusu
+        // Empty glyph (space): advance only, no texture. If the atlas is full, the glyph gets its
+        // own texture
         if (w <= 0 || h <= 0)
             return glyph;
         glyph.Texture = Texture2D::Create((uint32_t)w, (uint32_t)h);
@@ -128,12 +131,12 @@ namespace Conqueror
 
     const Glyph& Font::GetGlyph(wchar_t character) const
     {
-        // Cache'de var mı kontrol et
+        // Check whether it is in the cache
         auto it = m_Glyphs.find(character);
         if (it != m_Glyphs.end())
             return it->second;
         
-        // Yoksa yükle ve cache'e ekle
+        // Otherwise load it and add it to the cache
         Glyph glyph = LoadGlyph(character);
         m_Glyphs[character] = glyph;
         

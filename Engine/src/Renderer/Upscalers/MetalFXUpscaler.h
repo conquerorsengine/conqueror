@@ -10,8 +10,8 @@
 
 namespace Conqueror
 {
-    // Apple MetalFX zamansal yükseltici (Upscaling > MetalFX): yalnız Metal arka ucunda (macOS 13 / iOS 16 ve sonrası, Apple GPU).
-    // GL dokularının Metal karşılıkları MetalFX'e verilir (MtlGL); girdiler DLSS / FSR 2 ile aynı.
+    // Apple MetalFX temporal upscaler (Upscaling > MetalFX): only on the Metal back end (macOS 13 / iOS 16 and later, Apple GPU).
+    // The Metal counterparts of the GL textures are given to MetalFX (MtlGL); the inputs are the same as DLSS / FSR 2's.
     class MetalFXUpscaler
     {
     public:
@@ -31,7 +31,7 @@ namespace Conqueror
         void Destroy();
         bool HasFailed() const;
 
-        // Metal arka ucu + bu GPU MetalFX zamansal yükselticisini destekliyor mu
+        // Metal back end + does this GPU support the MetalFX temporal upscaler
         static bool IsAvailable(std::string& reason);
 
     private:

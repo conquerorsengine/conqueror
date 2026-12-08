@@ -1,6 +1,7 @@
 # template: basic3d
-# 394: sahne ve proje dosyalarının biçim sürümü. Kaydedilen sahne ve proje "FormatVersion: 1" taşır; sürüm satırı olmayan eski sahne
-# açılır ve yeni sürümle kaydedilir; daha yeni bir sürümün yazdığı sahne açılır, bilinmeyen verinin kaydedilince kaybolacağı uyarılır
+# 394: the format version of scene and project files. Saved scenes and projects carry "FormatVersion: 1"; an old scene without the
+# version line opens and is saved with the new version; a scene written by a newer version opens, with a warning that unknown data
+# will be lost when it is saved
 timeout 300
 wait 40
 save_scene_as Assets/Scenes/fv_new.cqscene

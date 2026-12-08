@@ -43,7 +43,7 @@ namespace Conqueror::InputGlyphs
             }
         }
 
-        // GLFW standart kumanda düğmesi -> simge adı
+        // GLFW standard gamepad button -> icon name
         const char* PadButtonName(int button)
         {
             static const char* kNames[] = { "a", "b", "x", "y", "lb", "rb", "back", "start", "guide", "ls", "rs",
@@ -108,7 +108,7 @@ namespace Conqueror::InputGlyphs
             return std::filesystem::exists(path, ec) ? path : std::string();
         }
 
-        // Bir eylemin ilk kumanda / klavye bağı -> "pad|key" belirteci
+        // An action's first gamepad / keyboard binding -> a "pad|key" token
         std::string FromAction(const std::string& action)
         {
             for (const std::string& ctxName : Input::GetContextNames())
@@ -154,7 +154,7 @@ namespace Conqueror::InputGlyphs
             keyboardMouse = Input::IsMouseButtonPressed((MouseCode)b);
         for (int k = 32; k <= 348 && !keyboardMouse; ++k)
             keyboardMouse = Input::IsKeyPressed((KeyCode)k);
-        // ImGui üzerinden gelen girdi (editörün oyun görünümü, otomasyon): fare hareketi / tıklama / klavye tuşu
+        // Input arriving through ImGui (the editor's game view, automation): mouse motion / click / keyboard key
         if (!keyboardMouse && ImGui::GetCurrentContext())
         {
             const ImGuiIO& io = ImGui::GetIO();
@@ -243,7 +243,7 @@ namespace Conqueror::InputGlyphs
     std::string Resolve(const std::string& specIn)
     {
         std::string spec = Lower(specIn);
-        // Bilinen simge adı değilse eylem adı olabilir
+        // If it is not a known icon name it may be an action name
         if (spec.find('|') == std::string::npos && GlyphFile("xbox", spec).empty() && GlyphFile("keyboard", spec).empty() &&
             GlyphFile("deck", spec).empty())
         {
@@ -269,7 +269,7 @@ namespace Conqueror::InputGlyphs
             const Style style = gamepad ? GamepadStyle(0) : (Platform::IsSteamDeck() ? Style::SteamDeck : Style::Xbox);
             if (std::string path = GlyphFile(StyleDir(style), pad); !path.empty())
                 return path;
-            // Bu kumandada olmayan düğme (ör. Xbox'ta L4): Deck simgesi
+            // A button this gamepad does not have (e.g. L4 on Xbox): the Deck icon
             if (std::string path = GlyphFile("deck", pad); !path.empty())
                 return path;
         }

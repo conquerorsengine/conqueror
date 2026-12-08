@@ -6,8 +6,8 @@
 
 namespace Conqueror::ExecutableNames
 {
-    // 395: çalıştırılabilir dosyalar "Conqueror's" adıyla (ConquerorsEngine, ConquerorsLauncher, ConquerorsRuntime). Eski sürümlerin kurulumları ve
-    // indirilen platform modülleri eski adları (ConquerorEngine ...) taşır: arama önce yeni, sonra eski adla yapılır
+    // 395: the executables carry the "Conqueror's" name (ConquerorsEngine, ConquerorsLauncher, ConquerorsRuntime). Installations of old versions
+    // and downloaded platform modules carry the old names (ConquerorEngine ...): the search tries the new name first, then the old one
     inline constexpr const char* Editor = "ConquerorsEngine";
     inline constexpr const char* EditorLegacy = "ConquerorEngine";
     inline constexpr const char* Launcher = "ConquerorsLauncher";
@@ -17,7 +17,8 @@ namespace Conqueror::ExecutableNames
 
     inline std::string WithSuffix(const char* name, bool windows) { return std::string(name) + (windows ? ".exe" : ""); }
 
-    // dir içinde yeni ya da eski adlı dosya; ikisi de yoksa yeni adlı yol (hata iletisi / oluşturulacak dosya için)
+    // the file with the new or old name in dir; if neither exists, the path with the new name (for an error message
+    // / a file to create)
     inline std::filesystem::path Find(const std::filesystem::path& dir, const char* name, const char* legacy, bool windows)
     {
         std::error_code ec;

@@ -1,6 +1,6 @@
 # template: basic3d
-# 232: Debug menüsü. Script Debugging (Unity Debug Mode) açıkken C++ betiği optimizasyonsuz derlenir, kapalıyken optimize;
-# Visible Collision Shapes oyunda çarpıştırıcıları çizer (Godot)
+# 232: Debug menu. With Script Debugging (Unity Debug Mode) on, the C++ script is compiled without optimisation, with it
+# off optimised; Visible Collision Shapes draws the colliders in the game (Godot)
 wait 40
 content_drop "{dir}/assets/debugmode/OptProbe.cpp"
 wait 10
@@ -23,13 +23,13 @@ create_primitive Cube Crate 0 0.5 0
 comp add Crate BoxColliderComponent
 focus Game
 play
-# zamansal kenar yumuşatma otursun (açılışta birkaç saniye yavaş değişir)
+# let the temporal anti-aliasing settle (it changes slowly for a few seconds after opening)
 wait 300
 game_region_change mark 0.1 0.1 0.9 0.9
 cvar debug.CollisionShapes 1
 wait 5
 game_region_change expect 0.1 0.1 0.9 0.9 >0.004
-# kapanınca çizgiler kalkar (görüntü yine değişir)
+# when it is turned off the lines go away (the image changes again)
 game_region_change mark 0.1 0.1 0.9 0.9
 cvar debug.CollisionShapes 0
 wait 5

@@ -19,10 +19,10 @@ namespace Conqueror::Editor::VolumeProfileInspector
 
     namespace
     {
-        // Profil ayarlarını çiz; değişince dosyaya yaz
+        // Draw the profile settings; write to the file when they change
         void DrawProfileFields(const std::string& path)
         {
-            PostProcessVolumeComponent values;   // varsayılanlar + dosyadaki ayarlar (Profile boş: alanlar görünür)
+            PostProcessVolumeComponent values;   // defaults + the settings in the file (Profile empty: the fields are visible)
             if (!VolumeProfiles::Load(path, values))
             {
                 UI::InfoBox("The volume profile could not be read.", UI::InfoType::Error);
@@ -61,7 +61,7 @@ namespace Conqueror::Editor::VolumeProfileInspector
         ImGui::Spacing();
         if (v.Profile.empty())
         {
-            // Unity Volume "New": hacmin şimdiki ayarlarıyla profil oluştur ve ata
+            // Unity Volume "New": create a profile with the volume's current settings and assign it
             if (ImGui::Button(ICON_FA_PLUS "  New Profile", ImVec2(-1.0f, 0.0f)) && Project::GetActive())
             {
                 std::error_code ec;
@@ -79,7 +79,8 @@ namespace Conqueror::Editor::VolumeProfileInspector
         ImGui::TextDisabled("%s", v.Profile.c_str());
         if (ImGui::Button(ICON_FA_CLONE "  Clone"))
         {
-            // Unity "Clone": bu hacme özel kopya (diğer hacimler eski profili kullanmaya devam eder)
+            // Unity "Clone": a copy for this volume only (the other volumes keep using the old
+            // profile)
             const fs::path src = AssetUI::Resolve(v.Profile);
             const fs::path dst = UniquePath(src.parent_path() / (src.stem().string() + " Copy" + src.extension().string()));
             std::error_code ec;

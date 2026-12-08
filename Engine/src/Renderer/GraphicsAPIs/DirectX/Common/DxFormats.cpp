@@ -32,7 +32,7 @@ namespace Conqueror::DXCommon
             return i;
         }
 
-        // ── Texel düzeni (yükleme / geri okuma dönüşümleri, VkGL ile aynı mantık) ──
+        // ── Texel layout (upload / read-back conversions, the same logic as VkGL) ──
         enum class Comp : uint8_t { UNorm8, UNorm16, Half, Float, SInt32, UInt32, SInt8, UInt8, R11G11B10, D16, D24S8, D32F, D32S8 };
         struct TexelLayout
         {
@@ -326,7 +326,7 @@ namespace Conqueror::DXCommon
                 if (cs == 4) std::memcpy(&iv, p, 4);
                 else if (cs == 2) { int16_t s; std::memcpy(&s, p, 2); iv = s; }
                 else iv = (int8_t)*p;
-                color[i] = (float)iv;   // tamsayı hedeflerde D3D değeri türe çevirir
+                color[i] = (float)iv;   // on integer targets D3D converts the value to the type
             }
             else
                 color[i] = (float)ReadGL(p, type);
@@ -369,8 +369,8 @@ namespace Conqueror::DXCommon
         const bool mipLinear = minFilter == GL_NEAREST_MIPMAP_LINEAR || minFilter == GL_LINEAR_MIPMAP_LINEAR;
         const bool minL = !integer && linear(minFilter), magL = !integer && linear(magFilter), mipL = !integer && mipLinear;
         SamplerDesc sd;
-        // D3D_FILTER kodlaması elle (MinGW başlıklarında indirgeme türlü makrolar yok):
-        // min << 4 | mag << 2 | mip, karşılaştırma (indirgeme 1) << 7, anizotropik bit 0x40
+        // D3D_FILTER encoded by hand (the MinGW headers lack the reduction-type macros): min << 4 |
+        // mag << 2 | mip, comparison (reduction 1) << 7, anisotropic bit 0x40
         const UINT reduction = comparison ? 1u : 0u;
         if (!integer && mip && maxAnisotropy > 1.0f)
             sd.Filter = 0x40u | 0x15u | (reduction << 7);
@@ -386,7 +386,7 @@ namespace Conqueror::DXCommon
             sd.ComparisonFunc = 4;
         for (int i = 0; i < 4; ++i)
             sd.BorderColor[i] = borderColor[i];
-        // Mip'siz küçültme yalnızca taban düzeyi örnekler (GL davranışı)
+        // Minification without mips samples the base level only (GL behaviour)
         sd.MinLOD = mip ? std::max(0.0f, minLod) : 0.0f;
         sd.MaxLOD = mip ? std::max(sd.MinLOD, std::min(maxLod, 3.402823466e+38f)) : 0.0f;
 

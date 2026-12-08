@@ -1,7 +1,7 @@
 # template: basic3d
-# 47: Build Settings > platform: o platformun Hub modülü kurulu değilse "Install <modül>" düğmesi bu editör sürümünün modülünü
-# GitHub Releases'tan indirir. Kaynaktan derlenmiş editörde (conqueror-install.json yok) yayımlanmış modül olamaz: düğme bunu açıkça
-# söyler ve Build oyuncuyu kaynaktan derlemeye devam eder
+# 47: Build Settings > platform: if that platform's Hub module is not installed, the "Install <module>" button downloads this editor
+# version's module from GitHub Releases. An editor built from source (no conqueror-install.json) cannot have a published module: the
+# button says so clearly and Build keeps building the player from source
 wait 30
 build open
 build platform Windows

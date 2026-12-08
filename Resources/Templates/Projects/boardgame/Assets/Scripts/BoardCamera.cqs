@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Strateji tahtası kamerası (RTS): sağ fare sürükle = adanın çevresinde dön, tekerlek = yakınlaş, WASD / oklar = kaydır,
-// Q / E = döndür, F = taşa odaklan. Sol tık oyuna (taşı yürütmeye) kalır. Tüm hareketler yumuşatılır.
+// Strategy board camera (RTS): right mouse drag = orbit the island, wheel = zoom, WASD / arrows = pan, Q / E = rotate, F
+// = focus on the piece. Left click is left to the game (moving the piece). Every motion is smoothed.
 script BoardCamera : ConquerorScript
 {
     public float yaw = 30.0;
@@ -12,7 +12,7 @@ script BoardCamera : ConquerorScript
     public float panSpeed = 9.0;
     public float sensitivity = 0.25;
     public float sharpness = 7.0;
-    public float boardRadius = 9.0;            // odak bu yarıçapın dışına kaymaz
+    public float boardRadius = 9.0;            // the focus does not drift outside this radius
     public string focusTarget = "Knight";
 
     private float wantYaw = 30.0;
@@ -49,7 +49,7 @@ script BoardCamera : ConquerorScript
         if (wheel != 0.0) { wantDist = MathClamp(wantDist * (1.0 - wheel * 0.12), minDistance, maxDistance); }
         if (IsKeyPressed("Q")) { wantYaw += 70.0 * dt; }
         if (IsKeyPressed("E")) { wantYaw -= 70.0 * dt; }
-        // Kaydırma kameranın baktığı yöne göre (yakınken yavaş, uzakken hızlı)
+        // Panning follows the camera's view direction (slow when close, fast when far)
         var ix = 0.0;
         var iz = 0.0;
         if (IsKeyPressed("W") || IsKeyPressed("Up")) { iz -= 1.0; }

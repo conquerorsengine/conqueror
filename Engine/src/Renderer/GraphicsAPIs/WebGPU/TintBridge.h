@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 
-// Tint köprüsü (TintBridge.cpp): SPIR-V sözcükleri -> WGSL metni. Başarıda 1 ve *wgsl (cq_tint_free ile bırakılır), hatada 0 ve
-// *error. Birleşik doku + örnekleyiciler ayrılır: doku SPIR-V numarasında kalır, örnekleyici samplerOffset + numara olur
-// (combinedBindings: küme 0'daki birleşik örnekleyici numaraları; köşe ve parça aşamaları aynı numarayı kullansın diye).
+// Tint bridge (TintBridge.cpp): SPIR-V words -> WGSL text. On success 1 and *wgsl (released with cq_tint_free), on error 0 and
+// *error. Combined texture + samplers are split: the texture keeps its SPIR-V binding, the sampler gets samplerOffset + binding
+// (combinedBindings: the combined sampler bindings in set 0; so that the vertex and fragment stages use the same number).
 extern "C"
 {
     int cq_tint_spirv_to_wgsl(const uint32_t* words, size_t count, const uint32_t* combinedBindings, size_t combinedCount,

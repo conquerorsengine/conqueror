@@ -86,7 +86,7 @@ namespace Conqueror
             glfwWindowHint(GLFW_RESIZABLE, w.Resizable ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_FLOATING, w.AlwaysOnTop ? GLFW_TRUE : GLFW_FALSE);
             const int width = std::max(1, (int)w.Size.x), height = std::max(1, (int)w.Size.y);
-            GLFWwindow* win = glfwCreateWindow(width, height, w.Title.c_str(), nullptr, main);   // bağlam paylaşılır (dokular ortak)
+            GLFWwindow* win = glfwCreateWindow(width, height, w.Title.c_str(), nullptr, main);   // the context is shared (textures in common)
             glfwDefaultWindowHints();
             if (!win)
             {
@@ -94,7 +94,7 @@ namespace Conqueror
                 return false;
             }
             glfwMakeContextCurrent(win);
-            glfwSwapInterval(0);   // ana döngüyü dikey eşitlemeyle bekletmesin
+            glfwSwapInterval(0);   // do not let vertical sync hold up the main loop
             glGenVertexArrays(1, &w.VertexArray);
             glfwMakeContextCurrent(main);
             w.Handle = win;
@@ -105,7 +105,7 @@ namespace Conqueror
             return true;
         }
 
-        // Kameranın doku hedefi pencerenin çerçeve boyutunda
+        // The camera's texture target at the window's framebuffer size
         void BindCamera(Scene& scene, uint32_t entity, GameWindowComponent& w, int fbWidth, int fbHeight)
         {
             if (!w.Camera)
@@ -151,7 +151,7 @@ namespace Conqueror
             }
             if (w.ProbeRequest)
             {
-                // Test: gösterilen görüntünün ortası (takastan önce arka arabellek)
+                // Test: the middle of the shown image (the back buffer before the swap)
                 const int pw = std::max(1, fbWidth / 2), ph = std::max(1, fbHeight / 2);
                 std::vector<unsigned char> px((size_t)pw * ph * 4);
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -196,7 +196,7 @@ namespace Conqueror
                 if (!w.Handle && !Create(w))
                     continue;
                 GLFWwindow* win = static_cast<GLFWwindow*>(w.Handle);
-                // Özellik değişiklikleri
+                // Property changes
                 if (w.Title != w.AppliedTitle)
                 {
                     glfwSetWindowTitle(win, w.Title.c_str());
@@ -219,7 +219,7 @@ namespace Conqueror
                 }
                 else if (current != w.AppliedSize && cw > 0 && ch > 0)
                 {
-                    w.Size = current;   // kullanıcı kenardan boyutlandırdı
+                    w.Size = current;   // the user resized it from the edge
                     w.AppliedSize = current;
                 }
                 if (w.Position != w.AppliedPosition)
@@ -316,7 +316,7 @@ namespace Conqueror
             .Field("Open", "Open", &C::Open).ReadOnly()
             .Field("Focused", "Focused", &C::Focused).ReadOnly()
             .Field("Frames", "Frames", &C::Frames).ReadOnly()
-            // Test (otomasyon): sonraki gösterimde pencerenin ortası ölçülür
+            // Test (automation): the middle of the window is measured at the next present
             .Field("ProbeRequest", "Probe Request", &C::ProbeRequest).NoSerialize().VisibleIf([](const C&) { return false; })
             .Field("ProbeMean", "Probe Mean", &C::ProbeMean).ReadOnly().VisibleIf([](const C&) { return false; });
     }

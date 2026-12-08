@@ -28,7 +28,7 @@ namespace Conqueror
 
         struct Cell
         {
-            std::vector<std::pair<entt::entity, bool>> Actors;   // varlık, oynatma başındaki etkinlik
+            std::vector<std::pair<entt::entity, bool>> Actors;   // entity, its enabled state at the start of play
             bool Loaded = true;
         };
 
@@ -45,7 +45,7 @@ namespace Conqueror
             return m;
         }
 
-        // Uzamsal yüklenmeyen nesneler: kamera, güneş, arayüz, oyun kuralları, oyuncu kaynakları
+        // Objects that are not spatially loaded: cameras, the sun, UI, game rules, player sources
         bool AlwaysLoaded(Scene& scene, entt::entity e)
         {
             auto& r = scene.m_Registry;
@@ -77,7 +77,7 @@ namespace Conqueror
             scene.UpdateWorldTransforms();
             for (auto e : reg.view<TransformComponent>())
             {
-                // Kök nesneler hücrelere (çocuklar ebeveyniyle birlikte gelir)
+                // Root objects into cells (children come along with their parent)
                 if (scene.GetEntityParent(Entity{ e, &scene }) || AlwaysLoaded(scene, e))
                     continue;
                 const glm::vec3 p = glm::vec3(reg.get<TransformComponent>(e).WorldTransform[3]);
@@ -88,7 +88,7 @@ namespace Conqueror
             }
             wp.Cells = (int)st.Cells.size();
             wp.StreamedActors = actors;
-            st.Timer = 1e9f;   // ilk karede hemen değerlendir
+            st.Timer = 1e9f;   // evaluate at once on the first frame
             CQ_CORE_INFO("[World Partition] {0} actors in {1} cells ({2:.0f} m)", actors, st.Cells.size(), cell);
         }
 
@@ -106,7 +106,7 @@ namespace Conqueror
             if (st.Timer < std::max(wp.UpdateInterval, 0.0f))
                 return;
             st.Timer = 0.0f;
-            // Akış kaynakları (yoksa ana kamera)
+            // Streaming sources (the main camera if none)
             std::vector<glm::vec2> sources;
             for (auto e : reg.view<WorldPartitionStreamingSourceComponent>())
                 if (scene.IsEntityActive(e) && reg.get<WorldPartitionStreamingSourceComponent>(e).Enabled)
@@ -155,7 +155,7 @@ namespace Conqueror
                 return;
             const auto& wp = reg.get<WorldPartitionComponent>(e);
             const float cell = std::max(wp.CellSize, 1.0f);
-            // Kök nesnelerin kapsadığı alanın ızgarası
+            // Grid of the area the root objects cover
             glm::vec2 mn(1e30f), mx(-1e30f);
             for (auto h : reg.view<TransformComponent>())
             {

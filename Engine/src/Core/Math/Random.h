@@ -32,23 +32,24 @@ namespace Conqueror::Math
         // Vec3 [min, max]
         static glm::vec3 Vec3(const glm::vec3& min, const glm::vec3& max);
         
-        // Unit sphere içinde random nokta
+        // Random point inside the unit sphere
         static glm::vec3 InUnitSphere();
         
-        // Unit sphere üzerinde random nokta
+        // Random point on the unit sphere
         static glm::vec3 OnUnitSphere();
 
-        // Unit circle içinde random nokta
+        // Random point inside the unit circle
         static glm::vec2 InUnitCircle();
 
-        // Unit circle üzerinde random nokta
+        // Random point on the unit circle
         static glm::vec2 OnUnitCircle();
 
-        // Gaussian (normal) dağılım
+        // Gaussian (normal) distribution
         static float Gaussian(float mean, float stddev);
 
     private:
-        // MSVC: thread_local üyeler dll-export edilemez (C2492), fonksiyon-içi thread_local ile davranış korunur
+        // MSVC: thread_local members cannot be dll-exported (C2492); a function-local thread_local keeps the
+        // behaviour
         static std::mt19937& GetEngine();
         static std::uniform_real_distribution<float>& GetDistribution();
     };

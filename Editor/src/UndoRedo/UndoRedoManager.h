@@ -27,7 +27,7 @@ namespace Conqueror::Editor
         std::string GetRedoDescription() const;
 
         void Clear();
-        // 394: varlık taşındı / yeniden adlandırıldı: geri alma ve yineleme komutlarındaki eski yol yenisi olur
+        // 394: an asset was moved / renamed: the old path in the undo and redo commands becomes the new one
         void OnAssetMoved(const std::string& oldRel, const std::string& newRel)
         {
             for (auto* stack : { &m_UndoStack, &m_RedoStack })
@@ -35,9 +35,11 @@ namespace Conqueror::Editor
                     if (command)
                         command->OnAssetMoved(oldRel, newRel);
         }
-        // Her Execute / Undo / Redo / Clear'da artar: bu karede bir komut işlendi mi (oluşturma algılayıcısı)
+        // Increments on every Execute / Undo / Redo / Clear: was a command processed this frame (creation
+        // detector)
         uint64_t GetVersion() const { return m_Version; }
-        // Prefab Mode (218): sahnenin geri alma geçmişi prefab düzenlenirken saklanır, çıkınca geri gelir
+        // Prefab Mode (218): the scene's undo history is kept while a prefab is edited and comes back on
+        // exit
         void SwapStacks(std::vector<std::shared_ptr<EditorCommand>>& undo, std::vector<std::shared_ptr<EditorCommand>>& redo)
         {
             m_UndoStack.swap(undo);

@@ -9,11 +9,11 @@ namespace Conqueror
 
 namespace Conqueror::Editor::CurveInspector
 {
-    // .cqcurve Inspector'ı (Unreal Curve düzenleyicisi / Unity eğri penceresi): tür, ön / son sonsuzluk, hazır eğriler,
-    // eğri düzenleyici (anahtar ekle / sürükle / sil, Auto / Linear / Constant / Free teğetler, teğet tutamaçları,
-    // yakınlaştırma, Frame All), seçili anahtarın alanları; Color eğrisinde renk geçişi önizlemesi.
+    // .cqcurve Inspector (Unreal's Curve editor / Unity's curve window): type, pre / post infinity, preset curves, a
+    // curve editor (add / drag / delete keys, Auto / Linear / Constant / Free tangents, tangent handles, zoom, Frame
+    // All), the selected key's fields; a gradient preview for a Color curve.
     void Draw(const std::string& path);
 
-    // Eğri düzenleyici (başka pencereler de kullanabilir); değişince true
+    // Curve editor (other windows may use it too); true when it changes
     bool CurveEditorWidget(const char* id, CurveAsset& curve, float height = 230.0f);
 }

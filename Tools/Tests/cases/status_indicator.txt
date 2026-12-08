@@ -1,7 +1,7 @@
 # template: basic3d
-# 25 (Godot StatusIndicator): oyunda sistem tepsisi simgesi D-Bus StatusNotifierItem olarak yayınlanır (ipucu, durum, simge,
-# dbusmenu menüsü); tepsi barındırıcısının tıklaması (Activate) ve menü seçimi (dbusmenu Event) betiğe / bileşene ulaşır. Gerçek
-# D-Bus gidiş-dönüşü ayrı bir bağlantıdan
+# 25 (Godot StatusIndicator): in the game the system tray icon is published as a D-Bus StatusNotifierItem (tooltip, status,
+# icon, dbusmenu menu); the tray host's click (Activate) and a menu choice (dbusmenu Event) reach the script / component. A real
+# D-Bus round trip from a separate connection
 wait 40
 entity create Tray 0 0 0
 comp add Tray StatusIndicatorComponent

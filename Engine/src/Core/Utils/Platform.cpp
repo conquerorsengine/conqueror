@@ -30,7 +30,7 @@
         #include <mach/mach.h>
     #endif
     extern char** environ;
-    // BSD'lerde HOST_NAME_MAX tanımlı değil (POSIX en az 255 garanti eder)
+    // HOST_NAME_MAX is not defined on the BSDs (POSIX guarantees at least 255)
     #ifndef HOST_NAME_MAX
         #define HOST_NAME_MAX 255
     #endif
@@ -44,7 +44,8 @@
     #include <windows.h>
     #include <shlobj.h>
     #include <lmcons.h>
-    // windows.h makroları (GetComputerName, GetUserName, ...) Conqueror::Platform üyeleriyle çakışır
+    // The windows.h macros (GetComputerName, GetUserName, ...) clash with the Conqueror::Platform
+    // members
     #ifdef GetComputerName
         #undef GetComputerName
     #endif
@@ -378,7 +379,7 @@ namespace Conqueror
         std::string GetWorkingDirectory()
         {
 #ifdef CQ_PLATFORM_POSIX
-            // GNU/Hurd'de PATH_MAX yok (yol uzunluğu sınırsız): std::filesystem kendi arabelleğini büyütür
+            // No PATH_MAX on GNU/Hurd (path length unlimited): std::filesystem grows its own buffer
             std::error_code ec;
             const std::filesystem::path cwd = std::filesystem::current_path(ec);
             if (!ec)
@@ -437,7 +438,8 @@ namespace Conqueror
         std::string GetUserAppDataDirectory()
         {
 #ifdef CQ_PLATFORM_LINUX
-            // XDG Base Directory: $XDG_DATA_HOME (mutlak yol ise), yoksa ~/.local/share
+            // XDG Base Directory: $XDG_DATA_HOME (if it is an absolute path), otherwise
+            // ~/.local/share
             if (const char* xdg = getenv("XDG_DATA_HOME"); xdg && xdg[0] == '/')
                 return std::string(xdg);
             return GetUserHomeDirectory() + "/.local/share";
@@ -513,7 +515,7 @@ namespace Conqueror
 
         bool IsBatteryPowered()
         {
-            return false; // Desktop varsayımı
+            return false; // Desktop assumption
         }
 
         float GetBatteryLevel()
@@ -528,7 +530,7 @@ namespace Conqueror
 
         bool IsNetworkAvailable()
         {
-            return true; // Basit varsayım
+            return true; // Simple assumption
         }
 
         std::string GetLocalIPAddress()

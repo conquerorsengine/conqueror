@@ -21,12 +21,12 @@ namespace Conqueror
         EditorCamera(float fov, float aspectRatio, float nearClip, float farClip);
 
         void OnUpdate(Timestep ts, bool allowKeyMovement = true);
-        // Tekerlekle yakınlaştırma yalnız fare görünümün üstündeyken
+        // Wheel zoom only while the mouse is over the view
         void SetScrollEnabled(bool enabled) { m_ScrollEnabled = enabled; }
-        // Fare ile gezinme (sağ tıkla bakış, Alt + fare): görünüm yalnız tuş kendi içinde basıldıysa açar. Başka panelde (Hierarchy)
-        // basılı tutulan sağ tuş görünüme gelince kamerayı döndürmesin
+        // Mouse navigation (right-click look, Alt + mouse): the view starts it only if the button was pressed inside it. A right
+        // button held down in another panel (Hierarchy) must not rotate the camera when it reaches the view
         void SetMouseNavigation(bool enabled) { m_MouseNavigation = enabled; }
-        // Görünüm odakta değil ama fare üstünde: yalnız tekerlek
+        // The view is not focused but the mouse is over it: the wheel only
         void UpdateScrollOnly();
         void OnEvent(Event& e);
 

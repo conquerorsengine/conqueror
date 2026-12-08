@@ -10,7 +10,7 @@
 
 namespace Conqueror
 {
-    // Tek bir düğümün yerel dönüşümü
+    // Local transform of a single node
     struct BonePose
     {
         glm::vec3 Translation{ 0.0f };
@@ -18,7 +18,7 @@ namespace Conqueror
         glm::vec3 Scale{ 1.0f };
     };
 
-    // Skeleton::FlatNodes sırasıyla düğüm pozları
+    // Node poses in Skeleton::FlatNodes order
     using Pose = std::vector<BonePose>;
 
     class CQ_API Animator
@@ -27,11 +27,11 @@ namespace Conqueror
         static const std::vector<FlatAnimNode>& Flatten(const Skeleton& skeleton);
 
         static void BindPose(const Skeleton& skeleton, Pose& out);
-        // loop=false: süre sonunda son karede kalır (başa sarmaz)
+        // loop=false: stays on the last frame at the end (does not wrap around)
         static void SamplePose(const Skeleton& skeleton, const AnimationClip& clip, float timeSeconds, bool loop, Pose& out);
-        // out = lerp/slerp(a, b, t); out a veya b ile aynı olabilir
+        // out = lerp/slerp(a, b, t); out may be the same as a or b
         static void BlendPoses(const Pose& a, const Pose& b, float t, Pose& out);
-        // Ağırlıklı toplam (blend tree): Begin -> Add... -> Normalize
+        // Weighted sum (blend tree): Begin -> Add... -> Normalize
         static void BeginAccumulate(size_t nodeCount, Pose& accumulator);
         static void AccumulatePose(const Pose& pose, float weight, Pose& accumulator);
         static void NormalizeAccumulated(Pose& accumulator, float totalWeight, const Pose& fallback);
@@ -39,10 +39,11 @@ namespace Conqueror
         static void ApplyAdditive(Pose& base, const Pose& additive, const Pose& reference, float weight);
         // Pozdan GPU skinning matrisleri
         static void PoseToSkinning(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>& outMatrices);
-        // Pozun blend shape ağırlıkları (Skeleton::MorphNames sırası; kanal yoksa boş)
+        // The pose's blend shape weights (Skeleton::MorphNames order; empty if there are no
+        // channels)
         static void PoseMorphWeights(const Skeleton& skeleton, const Pose& pose, std::vector<float>& outWeights);
 
-        // Eski API: tek klip, döngülü
+        // Old API: a single clip, looping
         static void ComputeBoneMatrices(const Skeleton& skeleton, const AnimationClip& clip, float timeSeconds,
             std::vector<glm::mat4>& outMatrices);
     };

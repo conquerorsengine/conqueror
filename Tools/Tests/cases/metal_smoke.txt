@@ -1,8 +1,8 @@
 # template: basic3d
 # requires: CQ_TEST_METAL
 # env: CQ_RENDERER=metal
-# 35: Metal arka ucu (macOS CI): editör Metal ile açılır (OpenGL'e düşmez), çizim gölgelendiricilerinin hepsi bağlanır (PBR, Terrain, 2B), Game görünümü 3B şablonu çizer (siyah / boş değil),
-# bir kare sonra görüntü oturmuş olur
+# 35: Metal back end (macOS CI): the editor opens with Metal (it does not fall back to OpenGL), all drawing shaders bind (PBR, Terrain, 2D), the Game view draws the 3D template (not black /
+# empty), and the image has settled a frame later
 wait 60
 gpu expect_backend Metal
 focus Game

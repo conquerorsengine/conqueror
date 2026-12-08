@@ -6,9 +6,9 @@
 #include <type_traits>
 #include <utility>
 
-// İş parçacığı olmayan derlemeler (Web oyuncusu, Player Settings > Web > Threads kapalı: SharedArrayBuffer'sız her sunucuda açılır):
-// std::thread / std::async(std::launch::async) orada hata fırlatır. Motor bu başlıkla sorar; arka plan işleri çağıran yerde hemen
-// çalışır (sonuç hazır future döner, "hazır mı" yoklaması aynı kalır).
+// Builds without threads (the Web player with Player Settings > Web > Threads off: opens on any server without SharedArrayBuffer):
+// std::thread / std::async(std::launch::async) throw there. The engine asks through this header; background work runs at once at the
+// call site (a future with the result ready is returned, the "is it ready" polling stays the same).
 namespace Conqueror::Threads
 {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)

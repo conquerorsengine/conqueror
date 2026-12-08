@@ -24,9 +24,9 @@ namespace Conqueror::Editor::AnimatorOverrideInspector
     {
         struct OverrideData
         {
-            std::string Controller;                     // proje göreli .cqcont
-            std::string ClipsFrom;                      // proje göreli model (açılır listedeki klip adları)
-            std::map<std::string, std::string> Map;     // özgün klip adı -> yerine geçen
+            std::string Controller;                     // project-relative .cqcont
+            std::string ClipsFrom;                      // project-relative model (the clip names in the dropdown)
+            std::map<std::string, std::string> Map;     // original clip name -> replacement
         };
 
         bool Read(const std::string& path, OverrideData& out, std::string& error)
@@ -72,7 +72,7 @@ namespace Conqueror::Editor::AnimatorOverrideInspector
             return std::string("# Conqueror's Engine - Animator Override Controller\n") + out.c_str() + "\n";
         }
 
-        // Düzenleme (dosyanın önceki / sonraki metni, Ctrl+Z ile geri alınır)
+        // Edit (the file's previous / next text, undone with Ctrl+Z)
         void Save(const std::string& path, const OverrideData& d)
         {
             const std::string before = AssetFileCommand::ReadFile(path);
@@ -94,7 +94,7 @@ namespace Conqueror::Editor::AnimatorOverrideInspector
         static fs::file_time_type s_Time{};
         static OverrideData s_Data;
         static bool s_Loaded = false;
-        // Temel controller'ın klip adları (dosya değişince yeniden)
+        // Clip names of the base controller (again when the file changes)
         static std::string s_BasePath;
         static fs::file_time_type s_BaseTime{};
         static std::vector<std::string> s_BaseClips;
@@ -143,7 +143,7 @@ namespace Conqueror::Editor::AnimatorOverrideInspector
                 if (auto c = AnimationController::Deserialize(base))
                     s_BaseClips = c->CollectClipNames();
         }
-        // Açılır listedeki klipler: seçilen model
+        // Clips in the dropdown: the selected model
         std::vector<std::string> available;
         if (!edit.ClipsFrom.empty())
             if (auto model = ModelLoader::Load(AssetUI::Resolve(edit.ClipsFrom).string()))

@@ -1,9 +1,9 @@
-// Örnek diyalog. Satır biçimleri:
-//   # etiket                bölüm başlangıcı
-//   Konuşan: metin           ekranda gösterilen satır
-//   -> [Seçenek metni] etiket   seçenek (art arda en fazla 3)
-//   -> etiket               doğrudan atlama
-//   end                     konuşmayı bitirir
+// Sample dialogue. Line formats:
+//   # label                     section start
+//   Speaker: text               a line shown on screen
+//   -> [Choice text] label      a choice (at most 3 in a row)
+//   -> label                    a direct jump
+//   end                         ends the conversation
 # start
 Guard: Halt! Who goes there?
 Player: Just a traveler looking for a place to rest.

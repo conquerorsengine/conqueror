@@ -1,7 +1,7 @@
 # hub
-# 293: Projects'ten New Project'e ilk geçişte Hub kısa bir an donuyordu: 16 şablon küçük resmi aynı karede diskten okunup çözülüyordu
-# (en uzun kare 85 ms). Şimdi Hub açıldığından itibaren her karede ~4 ms bütçeyle yüklenir. Açılış ve her sayfanın ilk açılışı
-# kare süresini aşmamalı (sınır 40 ms; başsız 60 Hz'de kare 16.7 ms)
+# 293: the Hub froze for a moment on the first switch from Projects to New Project: the 16 template thumbnails were read from disk
+# and decoded in the same frame (longest frame 85 ms). Now they load from the moment the Hub opens with a ~4 ms budget per frame.
+# Opening and each page's first opening must not exceed the frame time (limit 40 ms; a frame is 16.7 ms at headless 60 Hz)
 wait 3
 frame_time mark
 wait 30

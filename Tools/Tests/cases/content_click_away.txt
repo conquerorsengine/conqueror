@@ -1,20 +1,20 @@
 # template: empty
-# 219: Content Browser'da bir dosya seçiliyken boş bir yere tıklayınca seçim kalkar ve Inspector boşalır (Unity Project penceresi):
-# öğenin yanındaki boşluk da sayılır (eskiden yalnızca öğelerin altındaki alan seçimi kaldırıyordu)
+# 219: with a file selected in the Content Browser, clicking an empty spot clears the selection and empties the Inspector (Unity's
+# Project window): the space next to an item counts too (it used to be only the area below the items)
 wait 40
 content_drop "{dir}/assets/loc/flag_red.png"
 wait 10
 click_item "##cell_flag_red.png" "Content Browser"
 wait 5
 expect_asset Assets/flag_red.png
-# aynı satırda, son öğenin sağındaki boşluk
+# on the same row, the space right of the last item
 click_item_offset "##cell_flag_red.png" 160 0 "Content Browser"
 wait 5
 expect_asset <none>
 click_item "##cell_flag_red.png" "Content Browser"
 wait 5
 expect_asset Assets/flag_red.png
-# öğelerin altındaki boş alan
+# the empty area below the items
 click_item_offset "##cell_flag_red.png" 0 85 "Content Browser"
 wait 5
 expect_asset <none>

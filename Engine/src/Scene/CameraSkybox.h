@@ -7,25 +7,25 @@
 #include <memory>
 #include <string>
 
-// Unity "Skybox" bileşeni: kameraya özel gökyüzü. Yalnızca o kameranın arka planını değiştirir;
-// ortam ışığı ve yansımalar sahnenin gökyüzünden gelmeye devam eder.
+// Unity "Skybox" component: a sky for one camera. It only changes that camera's background; the
+// ambient light and reflections keep coming from the scene's sky.
 namespace Conqueror
 {
     class Cubemap;
 
     struct CameraSkyboxComponent
     {
-        std::string Skybox;               // HDR / panorama görüntü (equirectangular)
+        std::string Skybox;               // HDR / panorama image (equirectangular)
         float Exposure = 1.0f;
         glm::vec3 Tint{ 1.0f };
-        // Çalışma zamanı
+        // Runtime
         std::shared_ptr<Cubemap> Loaded;
         std::string LoadedSkybox;
     };
 
     namespace CameraSkybox
     {
-        // Yüklü küp haritası (yol değişince yeniden yüklenir); yoksa nullptr
+        // The loaded cube map (reloaded when the path changes); nullptr if none
         CQ_API std::shared_ptr<Cubemap> Resolve(CameraSkyboxComponent& component);
     }
 

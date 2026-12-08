@@ -16,17 +16,18 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Mesh Paint modu (Unreal "Mesh Paint"): seçili nesnenin Vertex Paint bileşeni denetçisinden açılır;
-    // viewport'ta sürükleyerek köşe renkleri boyanır (Shift: silgi = beyaz), her darbe tek adımda geri alınır.
+    // Mesh Paint mode (Unreal "Mesh Paint"): opened from the selected object's Vertex Paint component
+    // inspector; vertex colours are painted by dragging in the viewport (Shift: eraser = white), each stroke
+    // is undone in one step.
     class MeshPaintTool
     {
     public:
         static MeshPaintTool& Get();
 
         void SetSceneProvider(std::function<std::shared_ptr<Scene>()> provider) { m_Scene = std::move(provider); }
-        // Vertex Paint bileşeninin denetçi ek alanı (fırça ayarları, Boya / Doldur / Temizle)
+        // The Vertex Paint component's extra inspector area (brush settings, Paint / Fill / Clear)
         void DrawInspector(Entity entity);
-        // ViewportPanel araç kancası: true = fare bu karede boyamaya gitti
+        // ViewportPanel tool hook: true = the mouse went to painting this frame
         bool OnViewportTool(const ViewportToolContext& ctx);
 
         bool IsActive() const { return m_Active; }

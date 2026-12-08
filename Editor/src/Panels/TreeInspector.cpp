@@ -28,7 +28,7 @@ namespace Conqueror::Editor
             return std::string(g.Type == TreeGroup::Kind::Leaf ? ICON_FA_LEAF "  " : ICON_FA_CODE_BRANCH "  ") + name;
         }
 
-        // Grup hiyerarşisi (kökten derinlik öncelikli): seçilebilir satırlar, girintili
+        // Group hierarchy (depth first from the root): selectable rows, indented
         void DrawHierarchy(TreeComponent& tree)
         {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
@@ -60,7 +60,8 @@ namespace Conqueror::Editor
         {
             const int sel = tree.SelectedGroup;
             const bool selBranch = IsBranch(tree, sel);
-            // Yeni dal grubu: seçili dal grubunun altına (seçim yaprak ya da yoksa kökten)
+            // New branch group: under the selected branch group (from the root if the selection is
+            // a leaf or none)
             if (ImGui::Button(ICON_FA_CODE_BRANCH " Add Branch Group"))
             {
                 const int parent = selBranch ? sel : -1;
@@ -101,14 +102,15 @@ namespace Conqueror::Editor
             const bool leaf = g.Type == TreeGroup::Kind::Leaf;
             UI::SubHeader(leaf ? "Leaf Group" : "Branch Group");
             UI::InputText("Name", g.Name);
-            // Üst grup: yalnız bu gruptan önceki dal grupları (sıra korunur: üst her zaman önce)
+            // Parent group: only the branch groups before this group (the order is kept: the parent
+            // always comes first)
             {
                 std::vector<int> options{ -1 };
                 for (int i = 0; i < tree.SelectedGroup; ++i)
                     if (IsBranch(tree, i))
                         options.push_back(i);
                 if (leaf)
-                    options.erase(options.begin());   // yaprak kökten çıkmaz
+                    options.erase(options.begin());   // leaves do not grow from the root
                 auto nameOf = [&](int i) { return i < 0 ? std::string("Tree Root Node") : GroupLabel(tree, i); };
                 UI::BeginProperty("Parent", "The group this one grows on");
                 if (ImGui::BeginCombo("##treeparent", nameOf(g.Parent).c_str()))
@@ -175,7 +177,7 @@ namespace Conqueror::Editor
                 UI::SliderFloat("Horizontal Align", g.HorizontalAlign, 0.0f, 1.0f, "%.2f", "Lay the leaves flat, facing up");
             }
 
-            // Unity Tree Creator Wind: Wind Zone'lar ağacı sallar (editörde de)
+            // Unity Tree Creator Wind: Wind Zones sway the tree (in the editor too)
             UI::SubHeader("Wind");
             UI::SliderFloat("Main Wind", g.MainWind, 0.0f, 2.0f, "%.2f", "How much this group bends with the main wind of Wind Zones");
             if (!leaf)

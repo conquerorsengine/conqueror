@@ -6,15 +6,15 @@
 
 namespace Conqueror
 {
-    // spdlog için custom sink - ConsolePanel'e mesaj göndermek için
+    // Custom spdlog sink - for sending messages to the ConsolePanel
     template<typename Mutex>
     class ConsoleSink : public spdlog::sinks::base_sink<Mutex>
     {
     public:
         using MessageCallback = std::function<void(const std::string&, int)>; // message, level
         
-        // sink_it_ ile aynı kilidi alır: geri çağrı kaldırıldıktan sonra
-        // (örn. panel yok edilirken) arka plan log thread'i onu çağıramaz.
+        // Takes the same lock as sink_it_: once the callback is removed (e.g. while the panel is
+        // destroyed) the background log thread cannot call it.
         void SetCallback(MessageCallback callback)
         {
             std::lock_guard<Mutex> lock(this->mutex_);
@@ -27,21 +27,21 @@ namespace Conqueror
             if (!m_Callback)
                 return;
 
-            // Mesajı formatla
+            // Format the message
             spdlog::memory_buf_t formatted;
             spdlog::sinks::base_sink<Mutex>::formatter_->format(msg, formatted);
             std::string message = fmt::to_string(formatted);
 
-            // Level'ı int'e çevir (0=trace, 1=debug, 2=info, 3=warn, 4=error, 5=critical)
+            // Convert the level to int (0=trace, 1=debug, 2=info, 3=warn, 4=error, 5=critical)
             int level = static_cast<int>(msg.level);
 
-            // Callback'i çağır
+            // Call the callback
             m_Callback(message, level);
         }
 
         void flush_() override
         {
-            // Flush işlemi gerekirse burada yapılır
+            // A flush, if needed, goes here
         }
 
     private:

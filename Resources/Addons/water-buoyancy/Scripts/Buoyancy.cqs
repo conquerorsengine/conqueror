@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Kaldırma kuvveti: gövdenin köşelerine yakın 4 (ya da 8) örnek noktada su altındaki derinlik kadar yukarı itme.
-// buoyancy 1 = nötr yüzerlik (ağırlığı tam karşılar), daha büyük değer daha çok yüzer. Su: waterName ya da ilk WaterVolume.
+// Buoyancy: an upward push at 4 (or 8) sample points near the body's corners, as large as their depth under water. buoyancy
+// 1 = neutral buoyancy (exactly carries the weight), a larger value floats more. Water: waterName or the first WaterVolume.
 script Buoyancy : ConquerorScript
 {
     public string waterName = "";
@@ -12,7 +12,7 @@ script Buoyancy : ConquerorScript
     public bool eightPoints = false;
     public float sampleSpread = 0.8;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float submerged = 0.0;
     public bool inWater = false;
     public bool underwater = false;
@@ -63,7 +63,7 @@ script Buoyancy : ConquerorScript
         underwater = submerged > 0.999;
         if (inWater)
         {
-            // Su direnci (doğrusal + açısal)
+            // Water drag (linear + angular)
             ApplyForce(-v.x * waterDrag * mass * submerged, -v.y * waterDrag * mass * submerged, -v.z * waterDrag * mass * submerged);
             var w = GetAngularVelocity();
             var damp = MathMax(0.0, 1.0 - waterAngularDrag * submerged * dt);

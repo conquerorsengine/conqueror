@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Dalga üretici: "Spawn Point" ile başlayan çocukların konumlarından (yoksa kendi çevresinden) düşman üretir.
-// Dalga n'de firstWaveCount + (n-1) * countIncrease düşman. Hepsi ölünce (silinince ya da Health.dead) mola, sonra yeni dalga.
+// Wave spawner: spawns enemies at the children whose names start with "Spawn Point" (around itself if none). Wave n has
+// firstWaveCount + (n-1) * countIncrease enemies. When all are dead (deleted or Health.dead) there is a break, then a new
+// wave.
 script WaveSpawner : ConquerorScript
 {
     public string enemyPrefab = "Packages/wave-spawner/Prefabs/WaveEnemy.cqprefab";
@@ -14,7 +15,7 @@ script WaveSpawner : ConquerorScript
     public bool autoStart = true;
     public string statusTextName = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int currentWave = 0;
     public int alive = 0;
     public int spawnedTotal = 0;
@@ -84,7 +85,7 @@ script WaveSpawner : ConquerorScript
         return dead == null || dead == false;
     }
 
-    // Test / hile: canlı düşmanların hepsini yok et
+    // Test / cheat: destroy all living enemies
     func KillAll()
     {
         for (var e in living)

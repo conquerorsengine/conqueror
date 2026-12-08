@@ -1,6 +1,6 @@
 # template: empty
-# Unity Subgraph: ayrı bir .cqgraph dosyası (Inputs / Outputs düğümleri) başka grafikte düğüm olarak iki kez kullanılır; her kullanım
-# satır içi açılır ve kendi grafik değişkenine sahiptir (_sg<düğüm>_ önekli). Add10: Result = X + 10, Calls sayacı.
+# Unity Subgraph: a separate .cqgraph file (Inputs / Outputs nodes) is used twice as a node in another graph; every use is expanded
+# inline and has its own graph variables (prefixed _sg<node>_). Add10: Result = X + 10, a Calls counter.
 wait 40
 vs new Assets/Scripts/Add10.cqgraph
 vsx var Calls number 0

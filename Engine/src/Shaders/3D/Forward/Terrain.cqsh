@@ -1,5 +1,5 @@
 #language GLSL
-// Conqueror's Engine - Terrain: yükseklik haritası mesh'i + 4 katmanlı splat (PBR)
+// Conqueror's Engine - Terrain: height map mesh + 4-layer splat (PBR)
 #type vertex
 #version 450 core
 
@@ -50,7 +50,7 @@ void main()
 #include "Include/Lighting.glsl"
 
 layout(location = 0) out vec4 FragColor;
-// 290: dolaylı aydınlık (ekran uzayı AO yalnız buna uygulanır; PBRForwardFragment.glsl)
+// 290: indirect light (screen-space AO applies to this only; PBRForwardFragment.glsl)
 layout(location = 4) out vec4 CQ_GBufferIndirect;
 
 in VS_OUT {
@@ -67,12 +67,12 @@ uniform sampler2D u_Layer0;
 uniform sampler2D u_Layer1;
 uniform sampler2D u_Layer2;
 uniform sampler2D u_Layer3;
-uniform vec4 u_LayerTint[4];     // rgb (sRGB), a = doku var mı
-uniform vec4 u_LayerParams[4];   // x tekrar, y pürüzlülük, z metaliklik
+uniform vec4 u_LayerTint[4];     // rgb (sRGB), a = has a texture
+uniform vec4 u_LayerParams[4];   // x tiling, y roughness, z metallic
 uniform int u_LayerCount = 1;
 uniform vec2 u_TerrainSize = vec2(100.0);
 
-// Döşeme tekrarını kırmak için iki ölçekte örnekle ve karıştır
+// Sample at two scales and blend to break up the tiling repetition
 vec3 SampleLayer(sampler2D tex, vec2 uv, float tiling, vec4 tint)
 {
     if (tint.a < 0.5)

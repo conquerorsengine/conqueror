@@ -9,20 +9,20 @@
 
 namespace Conqueror
 {
-    // Blend Space (Unreal Blend Space / Blend Space 1D): eksenler ve eksenler üzerinde yerleştirilmiş klipler (.cqblendspace).
-    // Animator durumu "Blend Space" alanında bu dosyayı kullanır: durumun blend parametreleri eksenleri sürer, klipler
-    // en yakın örneklerin ağırlıklarıyla karışır (1D doğrusal, 2D serbest kartezyen).
+    // Blend Space (Unreal Blend Space / Blend Space 1D): axes and clips placed on the axes (.cqblendspace). An Animator state
+    // uses this file in its "Blend Space" field: the state's blend parameters drive the axes, the clips blend with the weights
+    // of the nearest samples (1D linear, 2D freeform Cartesian).
     struct BlendSpaceAxis
     {
         std::string Name = "Speed";
         float Min = 0.0f;
         float Max = 1.0f;
-        int Divisions = 4;   // editörde ızgara
+        int Divisions = 4;   // grid in the editor
     };
 
     struct BlendSpaceSample
     {
-        std::string Clip;    // modeldeki klip adı
+        std::string Clip;    // clip name in the model
         glm::vec2 Position{ 0.0f };
     };
 
@@ -30,7 +30,7 @@ namespace Conqueror
     {
         bool Is2D = true;
         BlendSpaceAxis AxisX, AxisY;
-        std::string ClipsFrom;   // klip listesi için model (editör)
+        std::string ClipsFrom;   // model for the clip list (editor)
         std::vector<BlendSpaceSample> Samples;
     };
 

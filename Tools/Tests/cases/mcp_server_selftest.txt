@@ -1,6 +1,6 @@
-# 267: editörün MCP sunucusu (dış ajanlar: Claude Code ve benzerleri). 127.0.0.1'de başlar; initialize, bildirim (202), tools/list,
-# yanlış jeton (401), yabancı Origin (403), GET (405), bilinmeyen yöntem (-32601) ve list_entities aracının ana iş parçacığında
-# etkin sahnede çalıştırılması gerçek HTTP istekleriyle denenir
+# 267: the editor's MCP server (external agents: Claude Code and the like). It starts on 127.0.0.1; initialize, a notification
+# (202), tools/list, a wrong token (401), a foreign Origin (403), GET (405), an unknown method (-32601) and running the
+# list_entities tool on the main thread in the active scene are tried with real HTTP requests
 wait_until 3000 layout_settled
 wait 10
 mcp_selftest 47899

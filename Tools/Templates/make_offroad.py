@@ -23,7 +23,7 @@ RES = 257
 SPLAT = 512
 LAYERS = [("sparse_grass", (0.78, 1.05, 0.6), 70.0, 0.95), ("grass_path_2", (1.0, 0.95, 0.9), 90.0, 0.9),
           ("rocky_gravel", (0.95, 0.95, 0.95), 60.0, 0.85), ("grass_ground", (0.82, 1.05, 0.62), 55.0, 0.95)]
-# Patika döngüsü (x, z), arazi merkezine göre
+# Trail loop (x, z), relative to the terrain's centre
 TRAIL = [(0, 60), (-40, 30), (-80, -10), (-110, -60), (-80, -120), (-20, -135), (40, -110), (70, -60),
          (110, -30), (130, 30), (100, 90), (40, 120), (-10, 110)]
 TRAIL_HALF = 4.5
@@ -93,12 +93,12 @@ def build_heights(rng):
     X, Z = np.meshgrid(xs, zs)
     h = 9.0 + fbm((RES, RES), rng, 3, 5) * 9.0
     h += np.maximum(fbm((RES, RES), rng, 7, 3), 0) * 6.0          # tümsekler
-    # Kenarlar yükselir (kapalı vadi)
+    # The edges rise (a closed valley)
     r = np.maximum(np.abs(X), np.abs(Z)) / (SIZE / 2)
     h += smoothstep(0.62, 1.0, r) ** 1.5 * 26.0
     pts = trail_points()
     d, idx = distance_field(xs, zs, pts)
-    # Patika yüksekliği: patika boyunca arazinin yumuşatılmış hali
+    # Trail height: a smoothed version of the terrain along the trail
     from scipy.ndimage import gaussian_filter, map_coordinates
     hs = gaussian_filter(h, 6)
     fx = (pts[:, 0] + SIZE / 2) / SIZE * (RES - 1)
@@ -108,7 +108,7 @@ def build_heights(rng):
     path_h = np.convolve(np.r_[path_h[-k:], path_h, path_h[:k]], np.ones(2 * k + 1) / (2 * k + 1), "same")[k:-k]
     w = 1.0 - smoothstep(TRAIL_HALF, TRAIL_HALF + 7.0, d)
     h = h * (1 - w) + (path_h[idx] - 0.15) * w
-    # Başlangıç düzlüğü
+    # Start flat
     ds = np.sqrt((X - START[0]) ** 2 + (Z - START[1]) ** 2)
     sh = float(path_h[np.argmin(np.hypot(pts[:, 0] - START[0], pts[:, 1] - START[1]))])
     ws = 1.0 - smoothstep(14.0, 24.0, ds)
@@ -169,7 +169,7 @@ def main():
             f.write(f"          Tiling: {tiling}\n          Roughness: {rough}\n          Metallic: 0\n")
         f.write("      Heights: " + base64.b64encode(q.tobytes()).decode() + "\n")
         f.write("      Splat: " + base64.b64encode(splat.tobytes()).decode() + "\n")
-    # Kurucu verisi: başlangıç (patikanın yönüne bakar), rampalar, kayalar
+    # Builder data: the start (facing along the trail), ramps, rocks
     i0 = int(np.argmin(np.hypot(pts[:, 0] - START[0], pts[:, 1] - START[1])))
     t = pts[(i0 + 3) % len(pts)] - pts[i0]
     yaw = math.degrees(math.atan2(-t[0], -t[1]))
@@ -196,7 +196,7 @@ def main():
             continue
         rocks.append(f"{{x: {x:.2f}, y: {height_at(h, x, z) - 0.4:.2f}, z: {z:.2f}, yaw: {rr.uniform(0, 360):.1f}, s: {rr.uniform(1.2, 3.4):.2f}}}")
     lines.append("var OFF_ROCKS = [" + ", ".join(rocks) + "];")
-    # Patika üstü yarış çizgisi (VehicleAutopilot): 6 m aralık
+    # Racing line on the trail (VehicleAutopilot): 6 m spacing
     line = [f"{{x: {pts[i, 0]:.2f}, y: {height_at(h, pts[i, 0], pts[i, 1]) + 0.5:.2f}, z: {pts[i, 1]:.2f}}}" for i in range(0, len(pts), 6)]
     lines.append("var OFF_LINE = [" + ", ".join(line) + "];")
     lines.append(f"var OFF_SIZE = {SIZE};")

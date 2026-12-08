@@ -7,9 +7,9 @@
 
 namespace Conqueror
 {
-    // Bir kabuk komutunu alt süreçte çalıştırır; stdout+stderr birleşik olarak
-    // bloklamadan okunur, stdin'e yazılabilir, süreç (ve çocukları) sonlandırılabilir.
-    // Linux/macOS: /bin/sh -c, Windows: cmd.exe /S /C
+    // Runs a shell command in a child process; stdout+stderr are read merged without blocking,
+    // stdin can be written, the process (and its children) can be terminated. Linux/macOS: /bin/sh
+    // -c, Windows: cmd.exe /S /C
     class CQ_API ProcessRunner
     {
     public:
@@ -20,10 +20,10 @@ namespace Conqueror
 
         bool Start(const std::string& command, const std::filesystem::path& workingDirectory);
         bool IsRunning();
-        // Mevcut çıktıyı döndürür (yoksa boş); hiçbir zaman bloklamaz
+        // Returns the available output (empty if none); never blocks
         std::string ReadAvailable();
         bool WriteInput(const std::string& text);
-        // stdin'i kapatır (EOF): ffmpeg gibi araçlar çıktıyı bitirir
+        // Closes stdin (EOF): tools like ffmpeg finish their output
         void CloseInput();
         void Terminate();
         int GetExitCode() const { return m_ExitCode; }

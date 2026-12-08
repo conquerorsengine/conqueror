@@ -7,12 +7,14 @@
 
 namespace Conqueror
 {
-    // Kabuk kullanmadan alt süreç: argümanlar olduğu gibi geçer (kabuk açılımı / enjeksiyon yok), standart girdiye veri yazılır,
-    // standart çıktı parça parça okunur, standart hata atılır. curl (WebClient) ve AI eklentilerinin komut satırı araçları için
+    // A child process without a shell: the arguments pass as they are (no shell expansion / injection), data is written to
+    // standard input, standard output is read piece by piece, standard error is discarded. For curl (WebClient) and the AI
+    // extensions' command line tools
     class CQ_API ChildProcess
     {
     public:
-        // argv[0] PATH'te aranır. Başlatılamazsa false (started = false); çıkış kodu exitCode'a yazılır
+        // argv[0] is searched in PATH. False if it cannot start (started = false); the exit code is
+        // written to exitCode
         static bool Run(const std::vector<std::string>& argv, const std::string& stdinData, const std::string& workingDirectory,
                         const std::function<void(const char* data, size_t size)>& onStdout, int* exitCode = nullptr);
     };

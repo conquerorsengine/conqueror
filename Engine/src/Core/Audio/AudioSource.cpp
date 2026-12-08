@@ -29,7 +29,8 @@ namespace Conqueror
 
     bool AudioSource::LoadFromFile(const std::string& requestedPath)
     {
-        // Yerelleştirme Remaps: etkin dilde bu sesin karşılığı varsa o dosya çalınır
+        // Localization Remaps: if the active language has a counterpart of this sound, that file is
+        // played
         const std::string filepath = Localization::Remap(requestedPath);
         if (m_IsLoaded)
         {
@@ -58,10 +59,10 @@ namespace Conqueror
             return false;
         }
 
-        m_FilePath = requestedPath;   // yeniden yüklemede dilin karşılığı yeniden seçilir
+        m_FilePath = requestedPath;   // the language's counterpart is chosen again on reload
         m_IsLoaded = true;
 
-        // Varsayılan 3D ayarları uygula
+        // Apply the default 3D settings
         if (m_IsSpatialized)
         {
             SetPosition(m_Position);
@@ -77,7 +78,7 @@ namespace Conqueror
     {
         if (m_IsLoaded && m_Sound)
         {
-            // Ses motoru kapandıysa ses verisi motorla birlikte gitti: dokunma
+            // If the audio engine shut down, the sound data went with it: do not touch
             if (AudioEngine::IsInitialized())
                 ma_sound_uninit(m_Sound);
             m_IsLoaded = false;
@@ -181,7 +182,7 @@ namespace Conqueror
     {
         if (m_IsLoaded && m_Sound)
         {
-            // miniaudio'da mute için volume 0 yapıyoruz
+            // For mute in miniaudio we set the volume to 0
             if (mute)
                 ma_sound_set_volume(m_Sound, 0.0f);
             else
@@ -321,7 +322,7 @@ namespace Conqueror
         
         m_IsSpatialized = enabled;
         
-        // Spatialization değişikliği için ses yeniden yüklenmeli
+        // The sound must be reloaded for a spatialization change
         if (m_IsLoaded)
         {
             std::string filepath = m_FilePath;

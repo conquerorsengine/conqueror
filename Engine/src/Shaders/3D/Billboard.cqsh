@@ -2,8 +2,8 @@
 #type vertex
 #version 450 core
 
-// Kameraya dönük dörtgenler: Billboard Renderer (doku, alfa kesme), Halo (parıltı) ve
-// Lens Flare öğeleri (ekran uzayı şekiller). Köşeler CPU'da hazırlanır.
+// Camera-facing quads: Billboard Renderer (texture, alpha cutoff), Halo (glow) and Lens Flare
+// elements (screen-space shapes). The vertices are prepared on the CPU.
 layout(location = 0) in vec3 a_Position;
 layout(location = 1) in vec2 a_UV;
 layout(location = 2) in vec4 a_Color;
@@ -41,7 +41,7 @@ void main()
     float r = length(p);
     if (v_Shape == 0)
     {
-        // Doku (ağaç, ot, uzak nesne): alfa kesme, derinlik yazar
+        // Texture (tree, grass, a far object): alpha cutoff, writes depth
         vec4 c = texture(u_Texture, v_UV) * v_Color;
         if (c.a < u_AlphaCutoff)
             discard;
@@ -50,16 +50,16 @@ void main()
     }
     if (v_Shape == 6)
     {
-        // Örtülme sorgusu: dörtgenin tamamı sayılır (renk yazımı kapalı)
+        // Occlusion query: the whole quad is counted (colour writes off)
         FragColor = vec4(1.0);
         return;
     }
     float a = 0.0;
-    if (v_Shape == 1)        // yumuşak parıltı
+    if (v_Shape == 1)        // soft glow
         a = exp(-r * r * 5.0) * (1.0 - smoothstep(0.7, 1.0, r));
     else if (v_Shape == 2)   // halka
         a = exp(-pow((r - 0.82) / 0.07, 2.0));
-    else if (v_Shape == 3)   // altıgen hayalet
+    else if (v_Shape == 3)   // hexagonal ghost
     {
         vec2 q = abs(p);
         float d = max(q.x * 0.8660254 + q.y * 0.5, q.y);
@@ -67,10 +67,10 @@ void main()
     }
     else if (v_Shape == 4)   // daire hayalet
         a = (1.0 - smoothstep(0.8, 1.0, r)) * (0.5 + 0.5 * r);
-    else if (v_Shape == 5)   // anamorfik çizgi
+    else if (v_Shape == 5)   // anamorphic streak
         a = exp(-p.y * p.y * 80.0) * pow(max(1.0 - abs(p.x), 0.0), 2.0);
     if (a <= 0.001)
         discard;
-    // Toplamalı karışım (GL_ONE, GL_ONE)
+    // Additive blending (GL_ONE, GL_ONE)
     FragColor = vec4(v_Color.rgb * v_Color.a * a, 1.0);
 }

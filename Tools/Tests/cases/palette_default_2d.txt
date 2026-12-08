@@ -1,6 +1,7 @@
 # template: basic2d
-# 306: 2D projede (Viewport 2D görünümde açılır) Terrain ile Palette'in bölmesinde öndeki sekme Palette. Varsayılan yerleşim açılıştan
-# birkaç kare sonra yeniden kurulduğu için seçim o bölmede yapılır; kullanıcının geçtiği sekme önde kalır, Reset Layout'ta yine Palette
+# 306: in a 2D project (the Viewport opens in 2D view) the front tab in the Terrain / Palette dock node is Palette. Since the default
+# layout is rebuilt a few frames after opening, the choice is made in that node; a tab the user switched to stays in front, and Reset
+# Layout brings Palette again
 wait 60
 uieditor palette expect_open 1
 expect_tab_front TilePalette 1

@@ -1,6 +1,6 @@
 # template: basic3d
-# 394: varlık kimlikleri (.meta "Guid") yalnız sahne / prefab / malzeme gerçekten kaydedilince oluşturulur. Kaydedilmemiş değişiklik denetimi
-# (Library'deki geçici yazım) ve Prefab Mode'un değişiklik denetimi oluşturmaz: proje yalnız açılınca varlıkların yanına dosya yazılmaz
+# 394: asset IDs (.meta "Guid") are created only when a scene / prefab / material is really saved. The unsaved-changes check (a temporary
+# write in Library) and Prefab Mode's change check do not create them: merely opening the project writes no files next to the assets
 timeout 300
 wait 40
 content_drop "{dir}/assets/loc/flag_blue.png"

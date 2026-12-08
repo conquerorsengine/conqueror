@@ -86,10 +86,10 @@ namespace Conqueror
                 s.Failed = true;
                 return false;
             }
-            // LDR (ton eşlenmiş) giriş, iç çözünürlükte titreşimsiz hareket vektörleri, standart (ters olmayan) derinlik.
-            // Otomatik pozlama kapalı (pozlama 1): giriş zaten ton eşlenmiş. Açıkken FSR 2 ince ayrıntı kilitlerini ve parlaklık
-            // geçmişini kendi ölçtüğü pozlamayla hesaplıyor, dururken bile ince çizgiler / merdiven kenarları 8 karelik titreşim
-            // döngüsüyle yanıp sönüyordu
+            // LDR (tone-mapped) input, unjittered motion vectors at the internal resolution, standard (not reversed) depth. Auto
+            // exposure off (exposure 1): the input is already tone-mapped. With it on, FSR 2 computed the thin-detail locks and
+            // the luminance history with its own measured exposure, and even when still, thin lines / stair edges blinked with
+            // the 8-frame jitter cycle
             desc.flags = 0;
             desc.maxRenderSize = { p.RenderWidth, p.RenderHeight };
             desc.displaySize = { p.DisplayWidth, p.DisplayHeight };

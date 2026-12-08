@@ -1,12 +1,12 @@
 using nativebridge;
 
-// Patlama: sandık piramidi dizilir, kısa bir süre sonra AddExplosionForce ile savrulur (parlama ışığı, kıvılcım /
-// duman patlaması, ses). Döngü istasyona ne zaman gelinirse gelinsin görülür.
+// Explosion: a pyramid of crates is stacked and blown apart shortly after with AddExplosionForce (flash light,
+// spark / smoke burst, sound). The loop is visible whenever you arrive at the station.
 script ExplosionDemo : ConquerorScript
 {
     public float interval = 8.0;
-    public float fuse = 2.0;             // dizildikten sonra patlamaya kadar
-    public float force = 85.0;           // dürtü (N·s), uzaklıkla azalır: en yakın 10 kg sandık ~7 m/s
+    public float fuse = 2.0;             // from stacking until the explosion
+    public float force = 85.0;           // impulse (N·s), falls off with distance: the nearest 10 kg crate ~7 m/s
     public float radius = 4.0;
     public float upwards = 0.8;
     public string cratePrefix = "Blast Crate";

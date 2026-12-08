@@ -65,7 +65,7 @@ def facade(path, wall, frame, seed):
     shade = tuple(int(c * 0.72) for c in wall)
     for floor in range(2):
         fy = H - m(3.2) * (floor + 1)         # katın üst kenarı (görüntü koordinatı)
-        # Kat silmesi (üstte ince taş bant + gölge)
+        # Floor cornice (a thin stone band on top + shadow)
         d.rectangle([0, fy, W, fy + m(0.14)], fill=stone)
         d.rectangle([0, fy + m(0.14), W, fy + m(0.19)], fill=shade)
         for bay in range(4):
@@ -73,7 +73,7 @@ def facade(path, wall, frame, seed):
             wx0, wx1 = cx - m(0.65), cx + m(0.65)
             wy1 = fy + m(3.2) - m(0.9)       # pencere alt kenarı katın 0.9 m üstünde
             wy0 = wy1 - m(1.7)
-            # Pencere boşluğu (iç gölge), çerçeve, cam, kayıt
+            # Window opening (inner shadow), frame, glass, mullions
             d.rectangle([wx0 - m(0.04), wy0 - m(0.04), wx1 + m(0.04), wy1 + m(0.02)], fill=shade)
             d.rectangle([wx0, wy0, wx1, wy1], fill=frame)
             curtain = None
@@ -84,10 +84,10 @@ def facade(path, wall, frame, seed):
             glass(img, wx0 + fw, wy0 + fw, wx1 - fw, wy1 - fw, rng, curtain, warm=0.25 if r > 0.85 else 0.0)
             d.rectangle([cx - m(0.035), wy0 + fw, cx + m(0.035), wy1 - fw], fill=frame)                 # orta kayıt
             d.rectangle([wx0 + fw, wy0 + m(0.55), wx1 - fw, wy0 + m(0.55) + m(0.05)], fill=frame)        # üst kanat
-            # Taş denizlik + altında gölge
+            # Stone sill + a shadow under it
             d.rectangle([wx0 - m(0.1), wy1, wx1 + m(0.1), wy1 + m(0.08)], fill=stone)
             d.rectangle([wx0 - m(0.1), wy1 + m(0.08), wx1 + m(0.1), wy1 + m(0.12)], fill=shade)
-            # Lento (pencere üstü taş)
+            # Lintel (the stone above the window)
             d.rectangle([wx0 - m(0.06), wy0 - m(0.16), wx1 + m(0.06), wy0 - m(0.04)], fill=stone)
     img = img.filter(ImageFilter.SMOOTH)
     img.save(path, quality=88)
@@ -101,7 +101,7 @@ def shop(path, sign, seed):
     img = Image.fromarray(plaster(W, H, wall, rng, 6))
     d = ImageDraw.Draw(img)
     dark = (40, 42, 46)
-    # Tabela bandı (üstte) ve süpürgelik (altta)
+    # Sign band (top) and skirting (bottom)
     d.rectangle([0, m(0.35), W, m(1.05)], fill=sign)
     d.rectangle([0, m(1.05), W, m(1.12)], fill=tuple(int(c * 0.6) for c in sign))
     d.rectangle([0, H - m(0.35), W, H], fill=(150, 146, 140))
@@ -113,7 +113,7 @@ def shop(path, sign, seed):
         door = bay == 1
         fw = m(0.06)
         if door:
-            # Cam kapı (iki kanat) + üstünde vasistas
+            # Glass door (two leaves) + a transom above it
             glass(img, x0 + fw, y0 + fw, x1 - fw, y0 + m(0.55), rng)
             d.rectangle([x0 + fw, y0 + m(0.55), x1 - fw, y0 + m(0.6)], fill=dark)
             glass(img, x0 + fw, y0 + m(0.6), (x0 + x1) // 2 - fw // 2, y1 - fw, rng, warm=0.6)
@@ -122,7 +122,7 @@ def shop(path, sign, seed):
             d.rectangle([(x0 + x1) // 2 + m(0.1), y0 + m(1.6), (x0 + x1) // 2 + m(0.3), y0 + m(1.64)], fill=(190, 190, 186))
         else:
             glass(img, x0 + fw, y0 + fw, x1 - fw, y1 - fw, rng, warm=0.75)
-            # Vitrin içi: raflar ve ürün siluetleri (sıcak ışıkta)
+            # Inside the shop window: shelves and product silhouettes (in warm light)
             for shelf in range(3):
                 sy = y0 + m(0.9 + shelf * 0.6)
                 d.rectangle([x0 + m(0.15), sy, x1 - m(0.15), sy + m(0.03)], fill=(120, 96, 70))
@@ -132,7 +132,7 @@ def shop(path, sign, seed):
                     col = tuple(int(v) for v in rng.integers(60, 200, 3))
                     d.rectangle([px, sy - ph, px + m(0.18), sy], fill=col)
             d.rectangle([(x0 + x1) // 2 - m(0.02), y0 + fw, (x0 + x1) // 2 + m(0.02), y1 - fw], fill=dark)
-        # Tente gölgesi (vitrin üstü)
+        # Awning shadow (above the shop window)
         d.rectangle([x0, y0, x1, y0 + m(0.08)], fill=(30, 30, 32))
     img = img.filter(ImageFilter.SMOOTH)
     img.save(path, quality=88)

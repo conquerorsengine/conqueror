@@ -4,8 +4,8 @@
 
 namespace Conqueror::Editor::BlendSpaceInspector
 {
-    // .cqblendspace Inspector'ı (Unreal Blend Space / Blend Space 1D düzenleyicisi): eksen adları ve aralıkları, ızgara
-    // üzerinde örnekler (klip noktaları: sürükle, çift tıkla ekle, sağ tık sil), önizleme noktası ve o noktadaki klip
-    // ağırlıkları, örnek tablosu. Animator'da bir Blend Tree durumunun "Blend Space" alanına konur.
+    // .cqblendspace Inspector (Unreal's Blend Space / Blend Space 1D editor): axis names and ranges, samples on a grid
+    // (clip points: drag, double-click to add, right-click to delete), a preview point and the clip weights at that
+    // point, the sample table. Put into the "Blend Space" field of a Blend Tree state in the Animator.
     void Draw(const std::string& path);
 }

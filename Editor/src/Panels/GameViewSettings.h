@@ -7,14 +7,14 @@
 
 namespace Conqueror::Editor
 {
-    // Oyun görünümü çözünürlüğü: Game paneli, viewport çözünürlük seçicisi ve
-    // Canvas çerçevesi aynı ayarı kullanır.
+    // Game view resolution: the Game panel, the viewport's resolution picker and the Canvas frame
+    // use the same setting.
     struct GameResolutionPreset
     {
         std::string Name;
         int Width = 0;       // 0: serbest/oran
         int Height = 0;
-        float Aspect = 0.0f; // >0 ise yalnızca en-boy oranı
+        float Aspect = 0.0f; // if >0, only the aspect ratio
     };
 
     class GameViewSettings
@@ -43,16 +43,16 @@ namespace Conqueror::Editor
             { "1280x800 (Steam Deck)", 1280, 800, 0.0f },
         };
         int Selected = 0;
-        float Scale = 1.0f;        // Game panelinde yakınlaştırma
+        float Scale = 1.0f;        // Zoom in the Game panel
         bool MaximizeOnPlay = false;
         bool MuteAudio = false;
         bool ShowStats = false;
         bool VSync = true;
-        glm::vec2 LastGamePanelSize{ 1920.0f, 1080.0f }; // serbest oran için
+        glm::vec2 LastGamePanelSize{ 1920.0f, 1080.0f }; // for the free aspect
 
         const GameResolutionPreset& Current() const { return Presets[(size_t)std::clamp(Selected, 0, (int)Presets.size() - 1)]; }
 
-        // Panel boyutu verildiğinde render çözünürlüğü
+        // Render resolution for a given panel size
         glm::ivec2 RenderSize(const glm::vec2& panel) const
         {
             const auto& p = Current();
@@ -67,7 +67,7 @@ namespace Conqueror::Editor
             return { std::max(1, (int)panel.x), std::max(1, (int)panel.y) };
         }
 
-        // En-boy oranı (serbestse verilen panel oranı)
+        // Aspect ratio (the given panel's ratio if free)
         float AspectRatio(const glm::vec2& panel) const
         {
             const auto& p = Current();

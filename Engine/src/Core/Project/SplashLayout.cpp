@@ -22,7 +22,8 @@ namespace Conqueror::Splash
                 step.Items.push_back({ {}, true });
             steps.push_back(std::move(step));
         }
-        // Sıralı kipte (ya da proje logosu yoksa) motor logosu kendi adımında, en sonda
+        // In sequential mode (or without a project logo) the engine logo gets its own step, at the
+        // end
         if ((s.ShowEngineLogo && (!combined || logos.empty())) || steps.empty())
         {
             Step step;
@@ -59,7 +60,7 @@ namespace Conqueror::Splash
         out.clear();
         if (steps.empty() || window.x <= 0.0f || window.y <= 0.0f)
             return;
-        // Şimdiki adım ve adımın içindeki zaman
+        // The current step and the time within it
         size_t index = 0;
         float local = std::max(time, 0.0f);
         while (index + 1 < steps.size() && local >= steps[index].Duration)
@@ -69,11 +70,11 @@ namespace Conqueror::Splash
         }
         const Step& step = steps[index];
         local = std::min(local, step.Duration);
-        // 0.45 s belirme, bekleme, 0.45 s kaybolma (yumuşak eğri)
+        // 0.45 s fade in, hold, 0.45 s fade out (soft curve)
         const float fade = std::min(0.45f, step.Duration * 0.3f);
         float alpha = std::clamp(std::min(local / fade, (step.Duration - local) / fade), 0.0f, 1.0f);
         alpha = alpha * alpha * (3.0f - 2.0f * alpha);
-        // Dolly: logo adım boyunca %6 büyür
+        // Dolly: the logo grows 6 % over the step
         const float zoom = s.Animation == SplashSettings::Dolly ? 1.0f + 0.06f * (local / std::max(step.Duration, 0.01f)) : 1.0f;
         const float scale = std::clamp(s.LogoScale, 0.25f, 3.0f) * zoom;
 
@@ -97,7 +98,7 @@ namespace Conqueror::Splash
             return;
         }
 
-        // Proje logosu + motor logosu (Unity "Unity Logo Below"; burada altında / üstünde / solunda / sağında)
+        // Project logo + engine logo (Unity "Unity Logo Below"; here below / above / left / right of it)
         const Item& logo = step.Items[0];
         const Item& engine = step.Items[1];
         const bool horizontal = s.DrawMode == SplashSettings::EngineLeft || s.DrawMode == SplashSettings::EngineRight;

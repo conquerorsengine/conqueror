@@ -6,8 +6,9 @@
 #include <string>
 #include <vector>
 
-// Import Activity (Unity "Import Activity" penceresi): diskten yüklenen / yeniden yüklenen varlıkların kaydı —
-// hangi içe aktarıcı, ne kadar sürdü, sonuç. Editörde Window > Import Activity ve Content Browser sağ tık menüsü.
+// Import Activity (Unity's "Import Activity" window): a record of the assets loaded / reloaded from disk - which
+// importer, how long it took, the result. In the editor Window > Import Activity and the Content Browser's
+// right-click menu.
 namespace Conqueror::ImportActivity
 {
     struct Record
@@ -16,7 +17,7 @@ namespace Conqueror::ImportActivity
         std::string Importer;   // "Texture", "Model", "Material", "Audio"
         std::string Info;       // "2048x2048", "12 meshes, 4 materials"
         double Milliseconds = 0.0;
-        double Time = 0.0;      // kayıt anı (uygulama başından saniye)
+        double Time = 0.0;      // time of the record (seconds since the application started)
         bool Reimport = false;
         bool Ok = true;
     };

@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Wheel Collider tabanlı araç sürüşü. Tekerlekler bu varlığın Wheel Collider bileşenli çocuklarıdır.
-// W/Yukarı gaz, S/Aşağı fren (dururken geri vites), A/D direksiyon, Space el freni.
+// Wheel Collider based vehicle driving. The wheels are this entity's children with Wheel Collider
+// components. W / Up throttle, S / Down brake (reverse when stopped), A / D steering, Space
+// handbrake.
 script VehicleController : ConquerorScript
 {
     public float motorTorque = 2400.0;
@@ -12,12 +13,12 @@ script VehicleController : ConquerorScript
     public float steerSpeed = 5.0;
     public float maxSpeedKmh = 140.0;
     public float maxReverseKmh = 30.0;
-    public int driveMode = 0;            // 0 arkadan, 1 önden, 2 dört çeker
+    public int driveMode = 0;            // 0 rear-wheel, 1 front-wheel, 2 four-wheel drive
     public float downforce = 1.5;
     public string frontWheels = "WheelFL,WheelFR";
     public string rearWheels = "WheelRL,WheelRR";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float speedKmh = 0.0;
     public float throttle = 0.0;
     public float steer = 0.0;
@@ -48,7 +49,7 @@ script VehicleController : ConquerorScript
         return list;
     }
 
-    // Kod / test için: belirli süre gaz (-1..1) ve direksiyon (-1..1)
+    // For code / tests: throttle (-1..1) and steering (-1..1) for a given time
     func Drive(t, s, seconds)
     {
         driveThrottle = t;
@@ -95,7 +96,7 @@ script VehicleController : ConquerorScript
         }
         throttle = inThrottle;
 
-        // Hıza bağlı direksiyon açısı
+        // Speed-dependent steering angle
         var t = MathClamp01(absKmh / 100.0);
         var maxSteer = MathLerp(maxSteerAngle, highSpeedSteerAngle, t);
         steer = MathLerp(steer, inSteer, 1.0 - MathExp(-steerSpeed * dt));
@@ -116,7 +117,7 @@ script VehicleController : ConquerorScript
         groundedWheels = 0;
         for (var w in front) { if (EntityGetComponentField(w, "WheelCollider", "IsGrounded")) { groundedWheels++; } }
         for (var w in rear) { if (EntityGetComponentField(w, "WheelCollider", "IsGrounded")) { groundedWheels++; } }
-        // Yere basma kuvveti: hızla artar (tekerlekler yerdeyken)
+        // Downforce: grows with speed (while the wheels are on the ground)
         if (groundedWheels > 0 && downforce > 0)
         {
             var up = GetUp();

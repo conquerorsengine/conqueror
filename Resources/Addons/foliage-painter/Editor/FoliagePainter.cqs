@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Bitki boyayıcı: seçili nesneler şablondur. Merkez: editör kamerasının odak noktası (ya da useSelectionCenter).
-// Yüzey: surfaceName adlı nesne (boşsa ışının ilk çarptığı görünür nesne, şablonlar hariç).
+// Foliage painter: the selected objects are the templates. Centre: the editor camera's focus point (or
+// useSelectionCenter). Surface: the object named surfaceName (if empty, the first visible object the ray hits,
+// templates excluded).
 script FoliagePainter : ConquerorScript
 {
     public int count = 20;
@@ -54,7 +55,7 @@ script FoliagePainter : ConquerorScript
             if (hit == null) { continue; }
             if (surface == null && IsTemplateOrCopy(hit.entity, templates, group)) { continue; }
             if (hit.normal.y < cosLimit) { continue; }
-            // En küçük aralık
+            // Minimum spacing
             var ok = true;
             for (var p in placed) { if ((p.x - hit.point.x) * (p.x - hit.point.x) + (p.z - hit.point.z) * (p.z - hit.point.z) < minSpacing * minSpacing) { ok = false; break; } }
             if (!ok) { continue; }
@@ -69,7 +70,7 @@ script FoliagePainter : ConquerorScript
             var yaw = randomYaw ? MathRandomRange(0.0, 360.0) : rot.y;
             if (alignToNormal)
             {
-                // Normalden eğim: X/Z eksenleri etrafında yaklaşık döndür
+                // Tilt from the normal: rotate approximately around the X / Z axes
                 var pitch = MathRadToDeg(MathAtan2(hit.normal.z, hit.normal.y));
                 var roll = -MathRadToDeg(MathAtan2(hit.normal.x, hit.normal.y));
                 EntitySetRotation(copy, pitch, yaw, roll);

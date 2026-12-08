@@ -1,7 +1,8 @@
 # template: basic3d
-# 25 (Godot AudioStreamInteractive / Playlist / Synchronized): Audio Source'un Clip yuvasındaki müzik varlıkları. Calm -> Battle
-# "Next Bar" geçişi ölçü başını bekler ve tam orada başlar (çözme imleci), Battle -> Calm dolgu klibinden (Sting) geçer; Playlist
-# parçaları art arda çalar; Synchronized katman sesi betikten değişir. Ses sessiz null aygıtında (CQ_AUDIO_NULL)
+# 25 (Godot AudioStreamInteractive / Playlist / Synchronized): music assets in an Audio Source's Clip slot. The Calm -> Battle
+# "Next Bar" transition waits for the start of the bar and starts exactly there (the decode cursor), Battle -> Calm goes through
+# the filler clip (Sting); the Playlist tracks play one after another; a Synchronized layer's volume changes from a script. Sound
+# on the silent null device (CQ_AUDIO_NULL)
 wait 40
 content_drop "{dir}/assets/music/calm.wav" "{dir}/assets/music/battle.wav" "{dir}/assets/music/sting.wav" "{dir}/assets/music/Music.cqmusicinteractive" "{dir}/assets/music/Tracks.cqmusicplaylist" "{dir}/assets/music/Layers.cqmusicsync"
 wait 10

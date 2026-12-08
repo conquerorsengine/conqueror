@@ -1,7 +1,8 @@
 #ifdef CQ_D3D11_ENABLED
 
-// GLSL -> HLSL -> DXBC çevirisi ve yansıtma ortak katmandadır (DirectX/Common/DxShaderTranslate.cpp);
-// burada yalnızca D3D11 gölgelendirici nesneleri ve globaller sabit arabelleği oluşturulur.
+// The GLSL -> HLSL -> DXBC translation and reflection are in the shared layer
+// (DirectX/Common/DxShaderTranslate.cpp); here only the D3D11 shader objects and the globals constant
+// buffer are created.
 
 #include "DxGL.h"
 #include "Core/Logging/Log.h"
@@ -83,11 +84,11 @@ namespace Conqueror::DxGL
         if (!p.Linked)
             p.Log = "Direct3D 11 shader object creation failed";
         else if (!p.Label.empty())
-            ProgramLabelGL(p);   // yeniden bağlamada yeni nesneler de adını alır
+            ProgramLabelGL(p);   // new objects get the name on relinking too
         return p.Linked;
     }
 
-    // 323: hata ayıklama adı (WKPDID_D3DDebugObjectName: PIX, RenderDoc ve D3D11 hata katmanı iletilerinde görünür)
+    // 323: debug name (WKPDID_D3DDebugObjectName: shown in PIX, RenderDoc and the D3D11 debug layer's messages)
     void ProgramLabelGL(Program& p)
     {
         static const GUID kDebugObjectName = { 0x429b8c22, 0x9188, 0x4b0c, { 0x87, 0x42, 0xac, 0xb0, 0xbf, 0x85, 0xc2, 0x00 } };

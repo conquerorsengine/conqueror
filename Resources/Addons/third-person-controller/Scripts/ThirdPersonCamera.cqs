@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Takip eden yörünge kamerası: hedefin çevresinde fareyle döner, tekerlekle yakınlaşır,
-// araya duvar girerse hedefe yaklaşır (kamera duvarın içine girmez).
+// Follow orbit camera: orbits the target with the mouse, zooms with the wheel, moves closer to the
+// target when a wall comes in between (the camera does not go into the wall).
 script ThirdPersonCamera : ConquerorScript
 {
     public string targetName = "TP Player";
@@ -19,7 +19,7 @@ script ThirdPersonCamera : ConquerorScript
     public float collisionRadius = 0.25;
     public bool lockCursor = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float currentDistance = 5.0;
     public bool blocked = false;
 
@@ -56,7 +56,7 @@ script ThirdPersonCamera : ConquerorScript
         py = MathLerp(py, tp.y + pivotHeight, k);
         pz = MathLerp(pz, tp.z, k);
 
-        // Kameranın geriye bakan yönü: ileri vektörün tersi
+        // The camera's backward direction: the opposite of the forward vector
         var yr = MathDegToRad(yaw);
         var pr = MathDegToRad(pitch);
         var fx = -MathSin(yr) * MathCos(pr);
@@ -72,7 +72,7 @@ script ThirdPersonCamera : ConquerorScript
             blocked = true;
             break;
         }
-        // Engel varken hemen yaklaş, açılınca yumuşakça uzaklaş
+        // Move in at once when blocked, move back out smoothly when clear
         if (want < currentDistance) { currentDistance = want; }
         else { currentDistance = MathLerp(currentDistance, want, 1.0 - MathExp(-6.0 * dt)); }
 

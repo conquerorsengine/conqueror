@@ -6,7 +6,7 @@
 
 namespace Conqueror::AI
 {
-    // Küçük JSON okuyucu / yazıcı yardımcıları (AI sağlayıcılarının yanıtları ve MCP sunucusunun JSON-RPC iletileri için)
+    // Small JSON reader / writer helpers (for the AI providers' responses and the MCP server's JSON-RPC messages)
     struct CQ_API JsonValue
     {
         enum class Type { Null, Bool, Number, String, Array, Object };
@@ -15,7 +15,8 @@ namespace Conqueror::AI
         double Number = 0.0;
         std::string String;
         std::vector<JsonValue> Array;
-        // Nesne: anahtar ve değer ayrı dizilerde (std::pair<string, JsonValue> clang'da eksik tür hatası veriyor)
+        // Object: keys and values in separate arrays (std::pair<string, JsonValue> gives an incomplete type error
+        // in clang)
         std::vector<std::string> ObjectKeys;
         std::vector<JsonValue> ObjectValues;
 
@@ -25,7 +26,7 @@ namespace Conqueror::AI
         bool IsArray() const { return Kind == Type::Array; }
         // Nesnede anahtar (yoksa nullptr)
         const JsonValue* Get(const std::string& key) const;
-        // "a.b.0.c" biçiminde yol (sayı = dizi indisi)
+        // A path like "a.b.0.c" (a number = array index)
         const JsonValue* Path(const std::string& path) const;
         std::string GetString(const std::string& key, const std::string& fallback = "") const;
     };
@@ -33,9 +34,9 @@ namespace Conqueror::AI
     class CQ_API Json
     {
     public:
-        // Başarısızsa false; error ilk hatanın yeri
+        // False on failure; error is where the first error is
         static bool Parse(const std::string& text, JsonValue& out, std::string* error = nullptr);
-        static std::string Escape(const std::string& s);       // tırnaksız kaçışlı içerik
+        static std::string Escape(const std::string& s);       // escaped content without the quotes
         static std::string Quote(const std::string& s) { return "\"" + Escape(s) + "\""; }
         static std::string Serialize(const JsonValue& v);
     };

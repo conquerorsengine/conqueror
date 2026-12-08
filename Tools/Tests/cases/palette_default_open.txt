@@ -1,7 +1,7 @@
 # template: basic3d
-# 306: Palette editör açılınca Terrain'in yanında sekme olarak açık gelir; 3D projede öndeki sekme Terrain. Kullanıcı Palette'i
-# kapattıysa Blueprint (Visual Script) ya da Shader Graph açılınca Palette o kategoride açılır ve açan düzenleyici kapanınca yeniden
-# kapanır; Palette açıkken açılıp kapanan düzenleyici onu kapatmaz
+# 306: when the editor opens, Palette is open as a tab next to Terrain; in a 3D project the front tab is Terrain. If the user closed
+# Palette, opening Blueprint (Visual Script) or Shader Graph opens Palette in that category and it closes again when the editor that
+# opened it closes; an editor opened and closed while Palette is open does not close it
 wait 60
 uieditor palette expect_open 1
 expect_tab_front Terrain 1

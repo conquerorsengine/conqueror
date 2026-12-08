@@ -1,7 +1,7 @@
 # template: basic3d
-# 364: Record, Viewport öndeyken (oynamıyorken) basılınca Viewport'un görüntüsünü kaydeder. Eskiden yalnız Game kaydediliyordu; Game görünümü
-# gizliyken çizilmediğinden kayda tek kare gitmiyor, sayaç 00:00'da kalıyor ve oynatılamayan 261 baytlık bir video kalıyordu.
-# İkinci kısım: Game kaydı sekme arkaya geçince donmaz (kayıt boyunca gizli Game görünümü de çizilir)
+# 364: Record, pressed while the Viewport is in front (not playing), records the Viewport's image. It used to record only Game; since the
+# Game view is not drawn while hidden, not a single frame reached the recording, the counter stayed at 00:00 and an unplayable 261-byte video
+# was left. Second part: a Game recording does not freeze when its tab goes to the back (the hidden Game view is drawn during the recording)
 timeout 240
 wait 60
 focus Viewport

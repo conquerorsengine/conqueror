@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Intel XeSS çalışma zamanını (libxess.dll, yalnız Windows oyunları) indirir. Intel Simplified Software License ile oyunun yanında
-# dağıtılabilir (External/xess/LICENSE-binaries.txt: telif notu ve koşullar dağıtımla birlikte verilir). DLL'i editörün (build/bin)
-# yanına koyun: Build Settings onu Windows oyunlarına kopyalar.
+# Downloads the Intel XeSS runtime (libxess.dll, Windows games only). Under the Intel Simplified Software License it may be shipped
+# next to the game (External/xess/LICENSE-binaries.txt: the copyright notice and the terms go with the distribution). Put the DLL next
+# to the editor (build/bin): Build Settings copies it into Windows games.
 #
-#   Tools/XeSS/fetch-xess.sh <klasör>
+#   Tools/XeSS/fetch-xess.sh <folder>
 set -euo pipefail
 XESS_COMMIT="de0fb9c"
 DEST="${1:?usage: $0 <folder>}"

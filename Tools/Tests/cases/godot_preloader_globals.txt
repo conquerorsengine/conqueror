@@ -1,6 +1,7 @@
 # template: basic3d
-# 25 (Godot ResourcePreloader / ShaderGlobalsOverride): Preloader'ın varlıkları oyun başında yüklenir (Loaded 2), betik adıyla yolu
-# alır; Shader Globals Override etkinken Material Parameter Collection değerleri değişir, nesne devre dışı kalınca geri döner
+# 25 (Godot ResourcePreloader / ShaderGlobalsOverride): the Preloader's assets are loaded at game start (Loaded 2), a script gets
+# the path by name; while Shader Globals Override is enabled the Material Parameter Collection values change, and they return when
+# the object is disabled
 wait 40
 content_drop "{dir}/assets/globals/Globals.cqmpc" "{dir}/assets/loc/flag_blue.png" "{dir}/assets/music/sting.wav"
 wait 10

@@ -1,7 +1,7 @@
 # template: empty
-# 313: malzeme önizleme küresinin kenarı basamaklıydı: 256 x 256 kenar yumuşatmasız çiziliyordu, Inspector başlığındaki küçük küre
-# aynı dokuyu mipmap'siz ~18 piksele küçültüyordu. Şimdi 4x MSAA (silüet piksellerinin kısmen örtülü olanları %28 -> %66) ve her
-# çizimden sonra mipmap (küçük görüntü üç çizgisel örneklenir)
+# 313: the edge of the material preview sphere was stepped: it was drawn at 256 x 256 without anti-aliasing, and the small sphere
+# in the Inspector header shrank the same texture to ~18 pixels without mipmaps. Now 4x MSAA (silhouette pixels partly covered 28
+# % -> 66 %) and mipmaps after every draw (the small image is sampled trilinearly)
 wait 40
 focus Inspector
 select_asset {dir}/assets/matpreview/PreviewRed.cqmat

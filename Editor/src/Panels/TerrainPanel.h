@@ -14,9 +14,9 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Unity Terrain araçları: yükselt/alçalt, yumuşat, düzleştir, gürültü, doku boya;
-    // prosedürel üretim, erozyon, otomatik boyama, heightmap içe/dışa aktarma.
-    // Viewport'ta fırça önizlemesi ve sürükleyerek düzenleme (ViewportToolHook).
+    // Unity Terrain tools: raise / lower, smooth, flatten, noise, paint texture; procedural
+    // generation, erosion, auto paint, heightmap import / export. Brush preview and drag editing in
+    // the Viewport (ViewportToolHook).
     class TerrainPanel
     {
     public:
@@ -26,14 +26,14 @@ namespace Conqueror::Editor
         void OnImGuiRender(bool* open);
         bool OnViewportTool(const ViewportToolContext& ctx);
 
-        // Seçili (ya da sahnedeki ilk) terrain
+        // The selected (or the scene's first) terrain
         Entity GetTarget() const;
         Tool GetTool() const { return m_Tool; }
         void SetTool(Tool tool) { m_Tool = tool; }
         TerrainBrush& GetBrush() { return m_Brush; }
         TerrainNoiseSettings& GetNoise() { return m_Noise; }
 
-        // Otomasyon/test: yerel xz noktasına tek fırça darbesi
+        // Automation / test: a single brush stroke at a local xz point
         void ApplyStroke(Entity terrain, const glm::vec2& localCenter, float dt, bool invert);
 
         static Entity CreateTerrain(Scene* scene, int resolution = 129, float size = 100.0f);

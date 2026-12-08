@@ -1,12 +1,12 @@
 using nativebridge;
 
-// Meydan kamerası: sağ fare sürükle = dön, tekerlek = yakınlaş, WASD = kaydır, Q / E = döndür.
-// F = rastgele bir yayayı izle (arkasından, omuz hizasında), Tab = sıradaki yaya, F / Esc = serbest kameraya dön.
+// Square camera: right mouse drag = orbit, wheel = zoom, WASD = pan, Q / E = rotate. F = follow a random
+// pedestrian (from behind, at shoulder height), Tab = the next pedestrian, F / Esc = back to the free camera.
 script CrowdCamera : ConquerorScript
 {
     public float yaw = 35.0;
     public float pitch = 36.0;
-    public float distance = 20.0;          // açılış: kamera meydanın üstünde (çatılar önü kesmez)
+    public float distance = 20.0;          // opening: the camera above the square (the roofs do not block the view)
     public float focusX = 2.0;
     public float focusZ = 1.0;
     public float minDistance = 4.0;
@@ -83,7 +83,8 @@ script CrowdCamera : ConquerorScript
         var ty = 1.0;
         if (follow >= 0)
         {
-            // İzleme: hedef yayanın omzu; kamera yavaşça yayanın arkasına döner
+            // Following: the target pedestrian's shoulder; the camera slowly swings behind the
+            // pedestrian
             var p = EntityGetWorldPosition(follow);
             wantFx = p.x;
             wantFz = p.z;

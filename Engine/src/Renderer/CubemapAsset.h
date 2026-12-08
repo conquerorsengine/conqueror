@@ -4,18 +4,18 @@
 
 #include <string>
 
-// Cubemap varlığı (.cqcubemap, Unity Create > Legacy > Cubemap): altı yüz dokusu (+X -X +Y -Y +Z -Z) ya da bir panorama
-// (equirectangular HDR / LDR). Cubemap::CreateFromEquirectangular bu dosyayı da kabul eder: Skybox (Lighting penceresi,
-// Camera Skybox, SetSkybox) .cqcubemap ile çalışır; sahne dosyası bu yolu saklar.
+// Cubemap asset (.cqcubemap, Unity Create > Legacy > Cubemap): six face textures (+X -X +Y -Y +Z -Z) or a panorama
+// (equirectangular HDR / LDR). Cubemap::CreateFromEquirectangular accepts this file too: the Skybox (Lighting window,
+// Camera Skybox, SetSkybox) works with .cqcubemap; the scene file stores this path.
 namespace Conqueror
 {
     struct CubemapAssetData
     {
         enum class SourceKind : int { Faces = 0, Panorama };
         SourceKind Source = SourceKind::Faces;
-        std::string Faces[6];      // proje göreli; sıra +X -X +Y -Y +Z -Z
+        std::string Faces[6];      // project-relative; order +X -X +Y -Y +Z -Z
         std::string Panorama;
-        int Resolution = 512;      // panoramadan çevrilen yüz boyutu
+        int Resolution = 512;      // face size converted from the panorama
     };
 
     namespace CubemapAssets

@@ -1,7 +1,7 @@
 # template: fps
-# 380: oynarken Maximize On Play ile büyütülmüş oyundan çıkınca bir kare boyunca Game yerine Viewport sekmesi görünüyordu (sekme sırası da
-# "Viewport, Game" oluyordu): büyütülmüşken yerleşik Game penceresi gönderilmediği için yerleşim düğümü sekmesini kapanmış sayıp
-# Viewport'u öne alıyordu. Büyütme açılırken ve kapanırken her karede Game önde olmalı
+# 380: leaving a game maximized with Maximize On Play while playing showed the Viewport tab instead of Game for one frame (and the tab
+# order became "Viewport, Game"): while maximized the docked Game window was not submitted, so the dock node treated its tab as closed and
+# brought the Viewport forward. Game must be in front on every frame while maximizing turns on and off
 timeout 300
 wait 60
 focus Game

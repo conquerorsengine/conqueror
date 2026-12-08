@@ -1,7 +1,7 @@
 # template: basic3d
-# 218: Unity gibi Prefab Mode: prefab kendi aşamasında açılır (sahnenin nesneleri görünmez), değişiklikler Auto Save ile prefab dosyasına
-# yazılır, geri dönünce sahnedeki değiştirilmemiş kopyalar yeni prefab'le yenilenir; Auto Save kapalıyken "discard" ile çıkmak dosyayı
-# değiştirmez
+# 218: Prefab Mode like Unity's: the prefab opens in its own stage (the scene's objects are hidden), changes are written to the prefab
+# file with Auto Save, on return the unmodified instances in the scene are refreshed with the new prefab; with Auto Save off, leaving
+# with "discard" does not change the file
 wait 40
 create_primitive Cube Box 0 0.5 0
 prefab save Box Assets/Box.cqprefab

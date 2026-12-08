@@ -2,7 +2,7 @@
 
 #include "Scene/Entity.h"
 
-// Yerel betik sınıfını motora tanıtır: Native Script bileşeni .cpp dosyasını kendisi derler ve bu fabrikayı çağırır.
+// Registers a native script class with the engine: the Native Script component compiles the .cpp file itself and calls this factory.
 //   class Spinner : public Conqueror::ScriptableEntity { void OnUpdate(float dt) override { ... } };
 //   CQ_NATIVE_SCRIPT(Spinner)
 #if defined(_WIN32)
@@ -15,18 +15,18 @@
 
 namespace Conqueror
 {
-    // Kullanıcı script'lerinin türeyeceği base class
+    // Base class user scripts derive from
     class CQ_API ScriptableEntity
     {
     public:
         virtual ~ScriptableEntity() = default;
 
-        // Lifecycle fonksiyonları
+        // Lifecycle functions
         virtual void OnCreate() {}
         virtual void OnDestroy() {}
         virtual void OnUpdate(float deltaTime) {}
 
-        // Component erişim helper'ları
+        // Component access helpers
         template<typename T>
         T& GetComponent()
         {

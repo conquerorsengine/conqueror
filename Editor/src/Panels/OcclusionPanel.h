@@ -9,13 +9,13 @@ namespace Conqueror { class Scene; }
 namespace Conqueror::Editor
 {
 
-    // Window > Occlusion Culling (Unity): pişirme ayarları, Bake / Clear, görselleştirme
+    // Window > Occlusion Culling (Unity): bake settings, Bake / Clear, visualisation
     class OcclusionPanel
     {
     public:
         void SetContext(Scene* scene) { m_Context = scene; }
         void OnImGuiRender(bool* open);
-        // Her kare (pencere kapalı olsa da): süren pişirmeyi ilerletir
+        // Every frame (even with the window closed): advances a running bake
         void Tick();
         bool StartBake(std::string& error);
         void Clear();
@@ -24,8 +24,9 @@ namespace Conqueror::Editor
         const std::string& Status() const { return m_Status; }
 
     private:
-        // Object sekmesi (Unity): sahne süzgeci (All / Renderers / Occlusion Areas) ile nesne listesi, seçili Mesh Renderer'ın
-        // Static / Occluder Static / Occludee Static ayarı, seçili Occlusion Area / Portal'ın boyutları, yeni Occlusion Area
+        // Object tab (Unity): the object list with a scene filter (All / Renderers / Occlusion Areas), the selected Mesh
+        // Renderer's Static / Occluder Static / Occludee Static setting, the size of the selected Occlusion Area / Portal, a
+        // new Occlusion Area
         void DrawObjectTab();
         int m_ObjectFilter = 0;   // 0 All, 1 Renderers, 2 Occlusion Areas
         Scene* m_Context = nullptr;
