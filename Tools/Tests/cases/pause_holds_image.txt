@@ -1,0 +1,24 @@
+# template: tpsshooter
+# 392 (the user, 3 December: in the 3D third-person sample where they shoot each other, Pause did not stop the idle animation and the
+# like): Pause stops the game, but the Game view kept being redrawn and the temporal anti-aliasing kept jittering; with nothing moving its
+# 16-frame cycle showed on the edges, the paused character's outline and its shadow seemed to go on moving (133 pixels changed by more
+# than 8 levels a frame). While paused the Game view now holds the last image; an edit made while paused (here an object moved by
+# automation, without input) redraws it
+timeout 400
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 240
+pause
+wait 10
+game_flicker 60 max8% 0.0001
+wait 70
+game_region_change mark 0.3 0.3 0.7 0.95
+entity move Player 3 0.9 3
+wait 40
+game_region_change expect 0.3 0.3 0.7 0.95 >1
+stop
+wait 5
+quit

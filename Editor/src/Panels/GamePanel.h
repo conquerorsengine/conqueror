@@ -99,5 +99,12 @@ namespace Conqueror::Editor
         bool m_WasMuted = false;
         float m_SavedVolume = 1.0f;
         UIInputState m_UIInput;          // ImGui karesinde toplanır, sonraki OnUpdate'te tüketilir
+        // 392: while the game is paused the image holds still (see OnUpdate)
+        bool HoldPausedImage();
+        bool m_WasPaused = false;
+        bool m_PauseInputHeld = false;   // the input that paused the game (click / shortcut) is still held
+        uint32_t m_PauseLiveFrames = 0;
+        uint64_t m_PauseUndoVersion = 0;
+        uint64_t m_PauseSceneSignature = 0;   // entity count + local transforms (changes made without input: automation, MCP tools)
     };
 }
