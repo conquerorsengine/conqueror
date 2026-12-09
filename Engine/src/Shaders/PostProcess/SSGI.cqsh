@@ -1,7 +1,7 @@
 #language GLSL
-// Ekran uzayı küresel aydınlatma (Lumen ekran izleri benzeri, yarım çözünürlük): her pikselden kosinüs ağırlıklı
-// yarım küre ışınları görüş uzayında yürütülür; çarpılan yüzeyin ışıklı rengi dolaylı ışık olarak toplanır.
-// u_Mode 0 = iz, 1 = zamansal birikim (yeniden izdüşüm), 2 = derinlik/normal duyarlı uzamsal süzgeç
+// Screen-space global illumination (like Lumen's screen traces, half resolution): cosine-weighted hemisphere
+// rays are marched from every pixel in view space; the lit colour of the surface hit is gathered as indirect
+// light. u_Mode 0 = trace, 1 = temporal accumulation (reprojection), 2 = depth / normal aware spatial filter
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -25,7 +25,7 @@ uniform int u_Mode = 0;
 uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;
 uniform sampler2D u_GNormal;
-uniform sampler2D u_Source;       // mod 1/2: önceki adımın çıktısı
+uniform sampler2D u_Source;       // modes 1/2: the previous step's output
 uniform sampler2D u_History;      // mod 1
 uniform mat4 u_Projection;
 uniform mat4 u_InvProjection;
@@ -80,7 +80,7 @@ vec4 Trace()
     const int kSteps = 14;
     for (int r = 0; r < rays; ++r)
     {
-        // Kosinüs ağırlıklı yön (her piksel ve karede döner)
+        // Cosine-weighted direction (rotates per pixel and per frame)
         float u1 = fract(noise + float(r) / float(rays));
         float u2 = fract(noise2 + float(r) * 0.618034);
         float rad = sqrt(u1);
@@ -108,7 +108,7 @@ vec4 Trace()
                 vec3 c = textureLod(u_Scene, uv, 0.0).rgb;
                 if (!any(isnan(c)) && !any(isinf(c)))
                 {
-                    // Çok uzak çarpmalar zayıflar (ekran dışı bilgi eksikliğini yumuşatır)
+                    // Very far hits are weakened (softens the lack of off-screen information)
                     float fade = 1.0 - smoothstep(0.6, 1.0, length(pos - P) / u_Radius);
                     sum += min(c, vec3(32.0)) * fade;
                     hits += 1.0;
@@ -147,7 +147,7 @@ void main()
             return;
         }
         vec4 history = texture(u_History, prevUV);
-        // Komşuluk sınırlaması (hızlı değişimde iz bırakmasın)
+        // Neighbourhood clamp (so it leaves no trail on fast changes)
         vec4 mn = current, mx = current;
         for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
@@ -160,7 +160,7 @@ void main()
         FragColor = mix(current, history, u_Feedback);
         return;
     }
-    // Uzamsal süzgeç: 5x5, derinlik ve normal benzerliği ağırlıklı
+    // Spatial filter: 5x5, weighted by depth and normal similarity
     float depth = texture(u_Depth, v_UV).r;
     vec4 g = texture(u_GNormal, v_UV);
     if (depth >= 1.0 || g.w < 1.5)

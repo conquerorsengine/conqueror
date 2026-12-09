@@ -1,6 +1,7 @@
 #ifdef CQ_WEBGPU_ENABLED
 
-// WebGPU çeviri katmanının GL giriş noktaları: arka uçtan bağımsız ön yüz (GLEmu/GLFrontEnd.inl) + WebGPU kancaları.
+// The GL entry points of the WebGPU translation layer: the back-end-independent front end (GLEmu/GLFrontEnd.inl) +
+// the WebGPU hooks.
 
 #include "WgpuGL.h"
 #include "Core/Logging/Log.h"
@@ -41,7 +42,8 @@ namespace Conqueror::WgpuGL
         return samples > 1 ? 4u : 1u;   // WebGPU: 1 ya da 4
     }
 
-    // WebGPU'da komut arası zaman damgası her yerde yok: CPU zamanı (profil çizelgesi CPU tarafını gösterir)
+    // A timestamp between commands is not available everywhere on WebGPU: CPU time (the profiler timeline
+    // shows the CPU side)
     void WriteTimestamp(QueryObject& q)
     {
         q.Ns = NowNs();
@@ -55,7 +57,8 @@ namespace Conqueror::WgpuGL
         return true;
     }
 
-    // Örtüşme sorguları: bu sürümde her nesne görünür sayılır (örtüşme ayıklaması kapalı gibi davranır, çizim doğru kalır)
+    // Occlusion queries: in this version every object counts as visible (behaves as if occlusion culling were off, the
+    // drawing stays correct)
     void BeginOcclusion(QueryObject& q) { q.Frame = FrameSerial(); }
     void EndOcclusion(QueryObject& q) { (void)q; }
 
@@ -69,7 +72,8 @@ namespace Conqueror::WgpuGL
 
     namespace
     {
-        // Ön yüzde olmayan, motorun kullandığı iki giriş: doku kopyası (TAA geçmişi ...) ve çerçeve arabelleği durumu
+        // Two entries the engine uses that are not in the front end: texture copy (the TAA history ...) and the
+        // framebuffer status
         void APIENTRY W_CopyImageSubData(GLuint src, GLenum srcTarget, GLint srcLevel, GLint srcX, GLint srcY, GLint srcZ, GLuint dst,
                                          GLenum dstTarget, GLint dstLevel, GLint dstX, GLint dstY, GLint dstZ, GLsizei w, GLsizei h, GLsizei d)
         {
@@ -95,7 +99,8 @@ namespace Conqueror::WgpuGL
 
         GLenum APIENTRY W_CheckNamedFramebufferStatus(GLuint, GLenum) { return GL_FRAMEBUFFER_COMPLETE; }
 
-        // glClearBuffer*: çizim çerçeve arabelleğinin tek eki (renk eki i, derinlik, şablon) kendi geçişinde temizlenir
+        // glClearBuffer*: a single attachment of the draw framebuffer (colour attachment i, depth, stencil) is cleared
+        // in its own pass
         void ClearAttachment(GLenum buffer, GLint drawbuffer, const float color[4], float depth, int stencil, bool hasDepth, bool hasStencil)
         {
             auto& c = Ctx();
@@ -235,7 +240,7 @@ namespace Conqueror::WgpuGL
         c.NullTextureCube = MakeInternalTexture(GL_TEXTURE_CUBE_MAP, GL_RGBA8, black, GL_RGBA, GL_UNSIGNED_BYTE);
         c.NullTextureInt = MakeInternalTexture(GL_TEXTURE_2D, GL_R32I, &zero, GL_RED_INTEGER, GL_INT);
         {
-            // Gölge örnekleyicisi için boş derinlik dokusu (1.0 = gölgesiz)
+            // An empty depth texture for the shadow sampler (1.0 = no shadow)
             auto t = std::make_unique<Texture>();
             t->MinFilter = t->MagFilter = GL_NEAREST;
             AllocateTexture(*t, GL_TEXTURE_2D, GL_DEPTH_COMPONENT32F, 1, 1, 1, 1);
@@ -260,7 +265,7 @@ namespace Conqueror::WgpuGL
             error = "glad could not load the GL translation layer";
             return false;
         }
-        // Ortak ön yüzün genel kopyası / temizlemesi yerine WebGPU'nun doğrudan komutları
+        // WebGPU's direct commands instead of the shared front end's generic copy / clear
         glad_glCopyImageSubData = &W_CopyImageSubData;
         if (!glad_glCheckNamedFramebufferStatus)
             glad_glCheckNamedFramebufferStatus = &W_CheckNamedFramebufferStatus;
@@ -268,7 +273,7 @@ namespace Conqueror::WgpuGL
         if (!glad_glClearBufferiv) glad_glClearBufferiv = &W_ClearBufferiv;
         if (!glad_glClearBufferuiv) glad_glClearBufferuiv = &W_ClearBufferuiv;
         if (!glad_glClearBufferfi) glad_glClearBufferfi = &W_ClearBufferfi;
-        const int missing = GLProfile::InstallMissingStubs();   // Web: uygulanmamış girişler için imzası aynı saplamalar
+        const int missing = GLProfile::InstallMissingStubs();   // Web: stubs with the same signature for the unimplemented entries
         CQ_CORE_INFO("[WgpuGL] GL 4.6 translation layer ready on {0} ({1}, {2} unimplemented entry points stubbed)", DeviceName(),
                      WGPU::LibraryName(), g_StubCount + (size_t)missing);
         return true;

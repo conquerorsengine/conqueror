@@ -1,6 +1,6 @@
 using nativebridge;
 
-// Editör: sahneye labirent kurar (Maze/Generate, geri alınabilir). Ayarlar panelden.
+// Editor: builds a maze in the scene (Maze/Generate, undoable). Settings from the panel.
 script MazeEditor : ConquerorScript
 {
     public int width = 8;
@@ -46,7 +46,7 @@ script MazeEditor : ConquerorScript
     }
 }
 
-// Hücre duvarları: bit 1 kuzey (+z), 2 doğu (+x), 4 güney (-z), 8 batı (-x); 15 = dört duvar
+// Cell walls: bit 1 north (+z), 2 east (+x), 4 south (-z), 8 west (-x); 15 = four walls
 func MazeCarve(w, h, seed)
 {
     var cells = [];
@@ -76,7 +76,7 @@ func MazeCarve(w, h, seed)
         visited[n] = true;
         stack.Add(n);
     }
-    // Giriş (0. hücrenin güneyi) ve çıkış (son hücrenin kuzeyi)
+    // Entrance (south of cell 0) and exit (north of the last cell)
     cells[0] = cells[0] - 4;
     cells[w * h - 1] = cells[w * h - 1] - 1;
     return cells;
@@ -99,7 +99,8 @@ func MazeWall(parent, name, x, y, z, sx, sy, sz, colliders)
     return e;
 }
 
-// Duvarları kur: güney ve batı duvarları her hücrede, kuzey/doğu yalnızca son satır/sütunda (çift duvar olmaz)
+// Build the walls: south and west walls in every cell, north / east only in the last row / column (no double
+// walls)
 func MazeBuild(cells, w, h, size, wallH, thick, floor, colliders)
 {
     var root = CreateEntity("Maze Walls");
@@ -133,7 +134,7 @@ func MazeWallCount(root)
     return n;
 }
 
-// Giriş hücresinden çıkışa en kısa yol (hücre sayısı), yoksa 0
+// Shortest path from the entrance cell to the exit (number of cells), 0 if none
 func MazeSolve(cells, w, h)
 {
     var dist = [];

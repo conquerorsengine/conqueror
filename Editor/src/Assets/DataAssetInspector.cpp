@@ -23,8 +23,8 @@ namespace Conqueror::Editor::DataAssetInspector
 
     namespace
     {
-        // Düzenleme oturumu (geri al): ilk değişiklikte dosyanın önceki metni alınır; sürükleme / yazma bitince (etkin öğe
-        // kalmayınca) tek bir geri alma adımı olarak eklenir (kaydırıcı sürüklemesi her karede ayrı adım olmaz)
+        // Edit session (undo): the file's previous text is taken at the first change; when the drag / typing ends (no
+        // active item left) it is added as a single undo step (a slider drag is not a separate step every frame)
         struct EditSession
         {
             std::string Path, Before;
@@ -74,7 +74,7 @@ namespace Conqueror::Editor::DataAssetInspector
             return;
         }
 
-        // Başka bir varlığa geçildiyse açık düzenleme oturumu önce geri alma adımı olur
+        // If another asset was selected, an open edit session becomes an undo step first
         if (s_Edit.Open && s_Edit.Path != path)
             CommitEdit(true);
         auto save = [&]() {
@@ -91,7 +91,7 @@ namespace Conqueror::Editor::DataAssetInspector
         {
             ~CommitAtEnd() { CommitEdit(false); }
         } commitAtEnd;
-        // Betiğin DataAsset sınıfları (Class seçimi ve betik atanınca)
+        // The script's DataAsset classes (when choosing the Class and when the script is assigned)
         auto classesOf = [](const std::string& script) { return DataAssets::DataClassesOf(script); };
         auto assignScript = [&](const std::string& picked) {
             const std::string rel = AssetUI::ToProjectRelative(picked);
@@ -102,7 +102,7 @@ namespace Conqueror::Editor::DataAssetInspector
             save();
         };
 
-        // Script: Unity ScriptableObject Inspector'ındaki betik alanı (tıklayınca açılır; sürükle-bırak ya da ◎ ile değişir)
+        // Script: the script field in Unity's ScriptableObject Inspector (opens on click; changed by drag and drop or ◎)
         UI::BeginProperty("Script", "The script that defines this asset's DataAsset class. Drop a script here or pick one to change it.");
         {
             std::vector<std::string> scriptExts;
@@ -139,7 +139,7 @@ namespace Conqueror::Editor::DataAssetInspector
         }
         UI::EndProperty();
 
-        // Class: betikte birden çok DataAsset sınıfı varsa seçilir
+        // Class: chosen if the script has several DataAsset classes
         const auto classes = st.File.Script.empty() ? std::vector<std::string>() : classesOf(st.File.Script);
         if (classes.size() > 1)
         {
@@ -160,7 +160,8 @@ namespace Conqueror::Editor::DataAssetInspector
         else
             UI::Text("Class", "%s", st.File.Class.c_str());
 
-        // Sınıf yoksa (betik silinmiş, sınıf adı değişmiş ya da derlenemiyor) Unity gibi değerler korunur, düzenlenmez
+        // Without the class (the script was deleted, the class renamed or it does not compile) the values are kept and
+        // not edited, as in Unity
         if (st.File.Script.empty() || !DataAssets::IsDataClass(st.File.Script, st.File.Class))
         {
             const std::string scriptName = st.File.Script.empty() ? std::string("the script") : fs::path(st.File.Script).filename().string();
@@ -181,8 +182,9 @@ namespace Conqueror::Editor::DataAssetInspector
             if (fields.empty())
                 ImGui::TextDisabled("The class has no public fields.");
             else if (ScriptFieldUI::DrawFieldTable("##dataFields", fields, st.File.Fields))
-                save();   // Unity'de ScriptableObject değişikliği varlığa yazılır
-            // Sınıfta artık olmayan ama dosyada kalan değerler (sınıf bulunduğunda; derleme hatasında silinmez)
+                save();   // In Unity a ScriptableObject change is written to the asset
+            // Values no longer in the class but still in the file (when the class is found; not deleted on a
+            // compile error)
             std::vector<std::string> stale;
             if (error.empty())
                 for (const auto& [name, v] : st.File.Fields)

@@ -8,31 +8,32 @@
 #include <string>
 #include <vector>
 
-// Unreal Level Streaming / World Partition (sade): başka bir sahne dosyasının nesneleri etkin sahneye "ek olarak"
-// yüklenir (ortam / ışık ayarları yüklenmez, kalıcı seviyeninkiler geçerli) ve "[Level] Ad" kökü altında toplanır;
-// boşaltmak o kökü siler. Level Streaming Volume: oyuncu hacme girince seviye yüklenir, çıkınca (gecikmeyle) boşaltılır.
+// Unreal Level Streaming / World Partition (simple): another scene file's objects are loaded "in addition" into the
+// active scene (the environment / lighting settings are not loaded, the persistent level's stay in effect) and gathered
+// under a "[Level] Name" root; unloading deletes that root. Level Streaming Volume: the level loads when the player
+// enters the volume and unloads (with a delay) when they leave.
 namespace Conqueror
 {
     class Scene;
     class Entity;
 
-    // Ek yüklenmiş seviyenin kök varlığında
+    // On the root entity of an additively loaded level
     struct StreamedLevelComponent
     {
-        std::string Source;              // proje göreli .cqscene yolu
+        std::string Source;              // project-relative .cqscene path
         std::string LevelName;
     };
 
     struct LevelStreamingVolumeComponent
     {
         std::string Level;               // .cqscene
-        glm::vec3 Size{ 20.0f, 10.0f, 20.0f };   // kutu (varlığın ölçeğiyle çarpılır)
-        std::string ActivatorTag = "Player";      // boş = ana kamera
+        glm::vec3 Size{ 20.0f, 10.0f, 20.0f };   // box (multiplied by the entity's scale)
+        std::string ActivatorTag = "Player";      // empty = the main camera
         bool UnloadWhenOutside = true;
         float UnloadDelay = 1.0f;
-        glm::vec3 Offset{ 0.0f };        // yüklenen seviyenin dünya kayması
+        glm::vec3 Offset{ 0.0f };        // world offset of the loaded level
 
-        // Çalışma zamanı
+        // Runtime
         bool Inside = false;
         bool Loaded = false;
         float OutsideTimer = 0.0f;
@@ -40,7 +41,8 @@ namespace Conqueror
 
     namespace LevelStreaming
     {
-        // Seviyeyi ek olarak yükle (zaten yüklüyse mevcut kökü döndürür); kök varlık ya da NullEntity
+        // Load the level additively (returns the existing root if already loaded); the root entity or
+        // NullEntity
         CQ_API uint32_t LoadAdditive(Scene& scene, const std::string& path, const glm::vec3& offset = glm::vec3(0.0f));
         CQ_API bool Unload(Scene& scene, const std::string& nameOrPath);
         CQ_API bool IsLoaded(Scene& scene, const std::string& nameOrPath);

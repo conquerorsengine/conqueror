@@ -1,9 +1,10 @@
 # template: fps
-# 358 (kullanıcının 2-4'ü): TAA + NIS'te köprünün altında ateş edince kirişin kenarı ve tavanın karo çizgileri alev karelerinde hafif
-# merdivenli oluyordu. Kısa ışık değişiminde (namlu alevi) TAAU geçmişi korur, gösterilen = geçmiş + (bu karenin 3x3 ortalaması - geçmişin
-# 3x3 ortalaması); geçmişin ortalaması çıktı pikselinin önceki yerinin çevresinden alınıyor, bu karenin iç örneklerinin yerinden yarım iç
-# piksele kadar kayıyordu: fark silüette ve ince çizgide basamak gibi değişiyordu. Geçmişin ortalaması artık iç örneklerin önceki yerlerinden.
-# Kenar piksellerinde SSAA'dan 12+ seviye sapan: alevden önce 2208, alev karelerinde eski 5849, yeni 3288 (alevin eklediği 3640 -> 1080)
+# 358 (the user's 2-4): with TAA + NIS, firing under the bridge made the beam's edge and the ceiling's tile lines slightly stair-stepped in
+# the flame frames. On a short light change (the muzzle flame) TAAU keeps the history, shown = history + (this frame's 3x3 mean - the
+# history's 3x3 mean); the history's mean was taken around the output pixel's previous place and drifted up to half an internal pixel from
+# where this frame's internal samples were: the difference changed like steps on silhouettes and thin lines. The history's mean now comes from
+# the internal samples' previous places. Edge pixels off SSAA by 12+ levels: before the flame 2208, in the flame frames old 5849, new 3288
+# (what the flame added 3640 -> 1080)
 timeout 500
 wait 60
 focus Game

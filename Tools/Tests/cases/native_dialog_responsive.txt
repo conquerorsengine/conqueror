@@ -1,9 +1,9 @@
 # template: fps
 # env: CQ_NATIVE_DIALOG_TEST_CANCEL_MS=1500
-# 375: File > Open Project... ile açılan sistem dosya iletişim kutusu (GTK) kendi döngüsünde beklerken editörün penceresi hiçbir olay
-# almıyordu: birleştiricinin canlılık yoklamasına yanıt verilmediği için GNOME bir iki saniye sonra "ConquerorEngine Yanıtlamıyor"
-# diyordu (ayrıca NFD_Init hiç çağrılmıyor, GTK başlatılmadan kutu açılmaya çalışılıyordu). Kutu artık pencerenin olaylarını işleyerek
-# açılır. Test kancası kutuyu 1.5 sn sonra iptal eder; kutu açıkken olaylar en fazla 100 ms aralıkla işlenmeli
+# 375: while the system file dialog (GTK) opened with File > Open Project... waited in its own loop, the editor's window received no
+# events: since the compositor's liveness ping got no answer, GNOME said "ConquerorEngine is not responding" after a second or two
+# (also NFD_Init was never called, the dialog was opened without GTK being initialised). The dialog now opens while processing the
+# window's events. A test hook cancels the dialog after 1.5 s; while it is open, events must be processed at most 100 ms apart
 timeout 120
 wait 60
 click_item "File"

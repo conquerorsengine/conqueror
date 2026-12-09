@@ -1,8 +1,9 @@
 # template: basic3d
-# 253: Occlusion Culling penceresi Unity gibi Object / Bake / Visualization sekmeli; Object sekmesindeki Occluder Static / Occludee
-# Static pişirmeye uyar. Duvar (Occluder) arkasındaki küp gizlenir; duvar Occluder değilse gizlenmez; küp Occludee değilse hiç
-# gizlenmez; yalnız Occludee olan (engel olmayan) ince levha, arkasındaki küpü gizlemez ama kendisi duvarın arkasında gizlenir.
-# Göz noktası duvarın önünde (0 1 3, pişirilen hücrelerin içinde), bakılan her şey -Z yönünde.
+# 253: the Occlusion Culling window has Object / Bake / Visualization tabs like Unity's; Occluder Static / Occludee Static in the
+# Object tab are respected by the bake. The cube behind the wall (Occluder) is hidden; if the wall is not an Occluder it is not
+# hidden; if the cube is not an Occludee it is never hidden; a thin slab that is only an Occludee (not an occluder) does not hide
+# the cube behind it but is itself hidden behind the wall. The eye point is in front of the wall (0 1 3, inside the baked cells),
+# everything looked at is in -Z.
 wait 40
 create_primitive Cube Wall 0 1 0
 comp set Wall TransformComponent Scale 12 6 0.5
@@ -18,22 +19,23 @@ occlusion bake 2
 occlusion expect_hidden Front false 0 1 3
 occlusion expect_hidden Box true 0 1 3
 occlusion expect_hidden Sheet true 0 1 3
-# Duvar engel değil: levha (hâlâ engel) kutuyu gizler, levha görünür
+# The wall is not an occluder: the slab (still an occluder) hides the box, the slab is visible
 occlusion flags Wall 0 1
 occlusion bake 2
 occlusion expect_hidden Sheet false 0 1 3
 occlusion expect_hidden Box true 0 1 3
-# Levha da engel değil (yalnız Occludee): kutu görünür, levha görünür
+# The slab is not an occluder either (only an Occludee): the box is visible, the slab is visible
 occlusion flags Sheet 0 1
 occlusion bake 2
 occlusion expect_hidden Box false 0 1 3
 occlusion expect_hidden Sheet false 0 1 3
-# Duvar yeniden engel: ikisi de duvarın arkasında gizlenir (engel olmayan levha da gizlenebilir)
+# The wall is an occluder again: both are hidden behind the wall (a non-occluding slab can be hidden
+# too)
 occlusion flags Wall 1 1
 occlusion bake 2
 occlusion expect_hidden Sheet true 0 1 3
 occlusion expect_hidden Box true 0 1 3
-# Kutu Occludee değil: duvarın arkasında da hiç gizlenmez
+# The box is not an Occludee: it is never hidden, even behind the wall
 occlusion flags Box 1 0
 occlusion bake 2
 occlusion expect_hidden Box false 0 1 3

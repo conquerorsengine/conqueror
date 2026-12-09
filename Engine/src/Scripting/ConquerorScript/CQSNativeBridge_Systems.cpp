@@ -55,7 +55,7 @@ namespace Conqueror::CQS
             {"Space", Key::Space}, {"Enter", Key::Enter}, {"Escape", Key::Escape},
             {"Backspace", Key::Backspace}, {"Tab", Key::Tab},
             {"ArrowUp", Key::Up}, {"ArrowDown", Key::Down}, {"ArrowLeft", Key::Left}, {"ArrowRight", Key::Right},
-            // Yaygın diğer adlar (Unity / Godot alışkanlıkları)
+            // Common other names (Unity / Godot habits)
             {"Up", Key::Up}, {"Down", Key::Down}, {"Left", Key::Left}, {"Right", Key::Right},
             {"UpArrow", Key::Up}, {"DownArrow", Key::Down}, {"LeftArrow", Key::Left}, {"RightArrow", Key::Right},
             {"Return", Key::Enter}, {"Esc", Key::Escape}, {"Delete", Key::Delete}, {"Insert", Key::Insert},
@@ -74,7 +74,7 @@ namespace Conqueror::CQS
         
         auto it = keyMap.find(keyName);
         if (it != keyMap.end()) return it->second;
-        // Büyük/küçük harf duyarsız ikinci deneme ("space", "leftshift")
+        // A case-insensitive second try ("space", "leftshift")
         {
             std::string lower = keyName;
             std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
@@ -192,8 +192,8 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  INPUT: GAMEPAD
     // ════════════════════════════════════════
-    // (pad, button) belgelenen sıra; tek argümanla (button) 0 numaralı kol kullanılır.
-    // Eksik argümanlar VM tarafından null ile doldurulur.
+    // (pad, button) is the documented order; with a single argument (button) gamepad 0 is used.
+    // Missing arguments are filled with null by the VM.
     static bool GamepadArgs(int argCount, Value* args, int& pad, int& index)
     {
         if (argCount >= 2 && args[0].IsNumber() && args[1].IsNumber())
@@ -256,10 +256,10 @@ namespace Conqueror::CQS
         if (!e.HasComponent<AudioSourceComponent>()) return Value::MakeNull();
         auto& asc = e.GetComponent<AudioSourceComponent>();
         if (InteractiveMusic::IsAsset(asc.FilePath))
-            InteractiveMusic::Play(*e.GetScene(), (uint32_t)e);   // etkileşimli müzik: baştan
+            InteractiveMusic::Play(*e.GetScene(), (uint32_t)e);   // interactive music: from the start
         else if (AudioRandomContainers::IsAsset(asc.FilePath))
         {
-            asc.ContainerRequest = true;   // Audio Random Container: her Play yeni klip seçer
+            asc.ContainerRequest = true;   // Audio Random Container: every Play picks a new clip
             asc.IsPlaying = true;
         }
         else if (asc.RuntimeSound)
@@ -628,8 +628,8 @@ namespace Conqueror::CQS
     }
     Value CQSNativeBridge::SetVisible(int argCount, Value* args)
     {
-        // ActiveComponent bayrağını kullanır: kapalı obje hiçbir kameraya
-        // çizilmez, gölge bırakmaz. Bayrak yoksa eski scale hilesine düşülür.
+        // Uses the ActiveComponent flag: a disabled object is drawn to no camera and casts no
+        // shadow. Without the flag it falls back to the old scale trick.
         if (argCount < 1) return Value::MakeNull();
         Entity e = GetCurrentEntity_S(); if (!e) return Value::MakeNull();
         bool vis = args[0].IsTruthy();
@@ -950,7 +950,8 @@ namespace Conqueror::CQS
         Input::BindChord(args[0].AsString()->Value, args[1].AsString()->Value, mods, key);
         return Value::MakeNull();
     }
-    // Project-wide Actions atanmışsa eylemler önce oradan ("Jump" ya da "Player/Jump"), yoksa proje girdi haritasından
+    // If Project-wide Actions are assigned, the actions come from there first ("Jump" or "Player/Jump"), otherwise
+    // from the project input map
     Value CQSNativeBridge::InputGetAction(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsString()) return Value::MakeBool(false);
@@ -1426,7 +1427,8 @@ namespace Conqueror::CQS
         return Value::MakeBool(scene->m_ViewportHovered);
     }
 
-    // Betiklerin gördüğü kamera: editör kamerası seçiliyse o, değilse Primary kamera, o da yoksa editör kamerası
+    // The camera scripts see: the editor camera if it is selected, otherwise the Primary camera, and the editor
+    // camera if there is none
     static bool ScriptViewProjection(Scene* scene, glm::mat4& viewProj)
     {
         bool found = false;

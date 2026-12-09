@@ -7,9 +7,9 @@
 #include <unordered_map>
 #include <vector>
 
-// Unreal Data Table karşılığı: oyun verisi tabloları (eşyalar, düşmanlar, seviyeler, efektler ...).
-// Biçimler: .csv (ilk satır başlık, ilk sütun satır anahtarı), .json / .yaml (nesne dizisi ya da anahtar -> nesne).
-// Tablolar yol başına önbelleklenir ve dosya değişince kendiliğinden yeniden okunur.
+// The counterpart of Unreal's Data Table: game data tables (items, enemies, levels, effects ...). Formats: .csv
+// (the first row is the header, the first column the row key), .json / .yaml (an array of objects or key ->
+// object). Tables are cached per path and re-read by themselves when the file changes.
 namespace Conqueror
 {
     struct DataTableCell
@@ -23,18 +23,19 @@ namespace Conqueror
 
     struct DataTable
     {
-        std::vector<std::string> Columns;                  // Columns[0] = anahtar sütunu
-        std::vector<std::vector<DataTableCell>> Rows;      // her satır Columns.size() hücre
-        std::unordered_map<std::string, size_t> Index;     // anahtar (küçük harf) -> satır
+        std::vector<std::string> Columns;                  // Columns[0] = the key column
+        std::vector<std::vector<DataTableCell>> Rows;      // every row has Columns.size() cells
+        std::unordered_map<std::string, size_t> Index;     // key (lower case) -> row
         std::string Error;
 
-        int ColumnIndex(const std::string& name) const;    // büyük/küçük harf duyarsız; yoksa -1
+        int ColumnIndex(const std::string& name) const;    // case-insensitive; -1 if none
         const std::vector<DataTableCell>* FindRow(const std::string& key) const;
     };
 
     namespace DataTables
     {
-        // Proje göreli ya da mutlak yol; hata durumunda Error dolu boş tablo döner (asla null değil)
+        // Project-relative or absolute path; on an error an empty table with Error set is returned
+        // (never null)
         CQ_API const DataTable& Load(const std::string& path);
         CQ_API bool ParseCSV(const std::string& text, DataTable& out);
         CQ_API bool ParseStructured(const std::string& text, DataTable& out);   // JSON / YAML

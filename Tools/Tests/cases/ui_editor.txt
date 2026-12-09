@@ -1,9 +1,10 @@
 # template: basic3d
-# 199: UI Editor (Unreal UMG Designer gibi): ekran üstü canvas Viewport / Game'in yanındaki sekmede kendi çözünürlüğünde tasarlanır;
-# öğe ekleme (bırakılan noktaya), tıklayıp seçme, taşıma (geri alınabilir), kulpla boyutlandırma, klavye / gamepad gezinmesi
-# (otomatik ve Explicit) ve tasarım yüzeyinin görüntüsü; HUD canvas'ı sahne görünümünde çizilmez
+# 199: UI Editor (like Unreal's UMG Designer): a screen-space canvas is designed at its own resolution in a tab next to the Viewport
+# / Game; adding elements (at the drop point), click to select, moving (undoable), resizing with handles, keyboard / gamepad
+# navigation (automatic and Explicit) and the design surface's image; a HUD canvas is not drawn in the scene view
 wait 30
-# 306: Palette editör açılınca açık gelir; burada kapatılır ki UI Editor onu açıp kendisiyle birlikte yeniden kapatsın
+# 306: Palette is open when the editor opens; it is closed here so that the UI Editor opens it and closes it again
+# along with itself
 panel tilepalette off
 wait 3
 uieditor new_canvas HUD
@@ -39,7 +40,8 @@ uieditor expect_nav Play up Quit
 uieditor expect_nav Play right none
 uieditor navmode Play automatic
 uieditor nav on
-# Evrensel Palette: UI Editor açılınca UI kategorisinde açıktı; tıklanan öğe seçili kabın (canvas) altına eklenir
+# Universal Palette: it was open in the UI category when the UI Editor opened; a clicked item is added under the
+# selected container (canvas)
 uieditor palette expect_open 1
 uieditor palette expect_category ui
 uieditor pick 100 1000

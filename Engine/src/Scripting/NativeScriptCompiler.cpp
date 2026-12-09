@@ -56,7 +56,7 @@ namespace Conqueror::NativeScriptCompiler
 #ifdef _WIN32
             const std::string full = cmd + " 2>&1";
 #else
-            // Derleyici iletileri İngilizce (GCC yerelleştirir)
+            // Compiler messages in English (GCC localises them)
             const std::string full = "LC_ALL=C LANG=C " + cmd + " 2>&1";
 #endif
             std::string output;
@@ -136,7 +136,8 @@ namespace Conqueror::NativeScriptCompiler
             return r;
         }
 #if defined(_WIN32)
-        // Windows'ta motor statik bağlanır: ScriptableEntity sınıfları ayrı DLL'de motor sembollerine bağlanamaz
+        // On Windows the engine is linked statically: ScriptableEntity classes in a separate DLL cannot bind to
+        // the engine symbols
         r.Log = "Native C++ scripts (ScriptableEntity) need the engine as a shared library (Linux / macOS). On Windows use C++ "
                 "scripts on the Script component (Create > Script > C++), which compile everywhere.";
         return r;
@@ -160,9 +161,10 @@ namespace Conqueror::NativeScriptCompiler
                                  "External/imgui", "External/IconFontCppHeaders" })
             cmd += " -I" + Quote(root / inc);
 #if defined(__APPLE__)
-        cmd += " -undefined dynamic_lookup";    // motor sembolleri yükleyen süreçten
+        cmd += " -undefined dynamic_lookup";    // engine symbols from the loading process
 #endif
-        // Native Script Module: tanımlar ve içerme klasörleri; modül dışlandıysa derlenmez
+        // Native Script Module: definitions and include folders; not compiled if the module is
+        // excluded
         {
             const auto modules = NativeModules::Resolve();
             if (const auto* module = NativeModules::ForSource(modules, source))
@@ -186,7 +188,7 @@ namespace Conqueror::NativeScriptCompiler
                 r.Log = "compiler exit code " + std::to_string(code);
             return r;
         }
-        // Yeni dosya + yeniden adlandırma: yüklü eski kitaplığın eşlemesi bozulmaz
+        // New file + rename: the mapping of the old library already loaded is not broken
         fs::rename(tmp, r.Library, ec);
         if (ec)
         {
@@ -202,7 +204,7 @@ namespace Conqueror::NativeScriptCompiler
     Result Resolve(const fs::path& source)
     {
         std::error_code ec;
-        // Derlenmiş oyun: kitaplık oyunla gelir (derleyici gerekmez)
+        // Built game: the library comes with the game (no compiler needed)
         if (Project::GetActive())
         {
             const fs::path packaged = PackagedLibrary(Project::GetActiveProjectDirectory(), source);
@@ -238,7 +240,8 @@ namespace Conqueror::NativeScriptCompiler
                     script.InstantiateScript = nullptr;
                     continue;
                 }
-                // Kaynak değişti: eski modül bırakılır (Play başında örnek yok), yenisi yüklenir
+                // The source changed: the old module is released (no instances at the start of
+                // Play), the new one is loaded
                 if (r.Rebuilt && ScriptEngine::IsModuleLoaded(moduleName))
                     ScriptEngine::UnloadModule(moduleName);
                 if (!ScriptEngine::IsModuleLoaded(moduleName) && !ScriptEngine::LoadModule(moduleName, r.Library.string()))

@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Hedef işaretçisi: "Marker" görüntüsü hedefin ekran konumuna gider (WorldToScreenPoint, çapa ile).
-// Ekran dışındaysa kenara yapışır ve "Marker Arrow" hedef yönünü gösterir. "Distance Text" metre yazar.
+// Objective marker: the "Marker" image goes to the target's screen position (WorldToScreenPoint, with
+// the anchor). Off screen it sticks to the edge and the "Marker Arrow" points toward the target.
+// "Distance Text" shows the metres.
 script ObjectiveMarker : ConquerorScript
 {
     public string targetName = "Objective";
@@ -10,7 +11,7 @@ script ObjectiveMarker : ConquerorScript
     public bool showDistance = true;
     public float hideDistance = 2.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool onScreen = false;
     public float distance = 0.0;
     public float screenU = 0.0;
@@ -36,14 +37,14 @@ script ObjectiveMarker : ConquerorScript
         onScreen = sp.visible;
         if (sp.depth <= 0)
         {
-            // Kameranın arkası: yansıt ve kenara it
+            // Behind the camera: mirror and push to the edge
             u = 1.0 - u;
             v = 1.0 - v;
         }
         var arrow = FindEntity("Marker Arrow");
         if (!onScreen)
         {
-            // Merkezden hedefe doğru ışın: ekran kenarıyla kesişim
+            // A ray from the centre toward the target: its intersection with the screen edge
             var dx = u - 0.5;
             var dy = v - 0.5;
             if (sp.depth <= 0 && MathAbs(dx) < 0.001 && MathAbs(dy) < 0.001) { dy = 0.5; }
@@ -58,7 +59,8 @@ script ObjectiveMarker : ConquerorScript
         screenV = v;
         var visible = distance > hideDistance;
         UISetVisible(marker, visible);
-        // Çapa ile yerleştir (canvas boyutundan bağımsız): v yukarıdan aşağı, UI çapası aşağıdan yukarı
+        // Place with the anchor (independent of the canvas size): v goes top to bottom, the UI anchor
+        // bottom to top
         EntitySetComponentField(marker, "RectTransform", "AnchorMin", [u, 1.0 - v]);
         EntitySetComponentField(marker, "RectTransform", "AnchorMax", [u, 1.0 - v]);
         EntitySetComponentField(marker, "RectTransform", "AnchoredPosition", [0, 0]);

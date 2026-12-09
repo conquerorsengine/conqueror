@@ -41,7 +41,8 @@ namespace Conqueror::Editor
         t.Length = size;
         t.Height = size * 0.3f;
         TerrainSystem::Initialize(t, resolution, 0.0f);
-        // Varsayılan katmanlar: çimen, kaya, kar, kum (renk tonu; doku sonradan sürüklenir)
+        // Default layers: grass, rock, snow, sand (a colour tint; the textures are dragged in
+        // later)
         t.LayerCount = 4;
         t.Layers[0].Tint = glm::vec3(0.36f, 0.52f, 0.24f);
         t.Layers[1].Tint = glm::vec3(0.46f, 0.43f, 0.40f);
@@ -50,7 +51,7 @@ namespace Conqueror::Editor
         t.Layers[2].Roughness = 0.6f;
         t.Layers[3].Tint = glm::vec3(0.82f, 0.74f, 0.52f);
         e.AddComponent<TerrainComponent>(t);
-        e.AddComponent<TerrainColliderComponent>();   // Unity gibi: arazi Terrain Collider ile birlikte oluşur
+        e.AddComponent<TerrainColliderComponent>();   // As in Unity: the terrain is created with a Terrain Collider
         // Merkezi orijine al
         e.GetComponent<TransformComponent>().Position = glm::vec3(-size * 0.5f, 0.0f, -size * 0.5f);
         return e;
@@ -151,7 +152,7 @@ namespace Conqueror::Editor
         if (m_Tool == Tool::None || !EditorState::Get().IsEditing())
             return false;
         Entity e = GetTarget();
-        // Yalnızca terrain seçiliyken aktif (diğer nesneler normal seçilebilsin)
+        // Active only while a terrain is selected (so other objects can be selected normally)
         Entity sel = EditorState::Get().GetSelectedEntity();
         if (!e || sel != e)
         {
@@ -175,7 +176,7 @@ namespace Conqueror::Editor
 
         glm::vec3 local = glm::vec3(glm::inverse(world) * glm::vec4(hit, 1.0f));
 
-        // Fırça halkası (yüzeye oturan)
+        // Brush ring (sitting on the surface)
         if (ctx.DrawList && ctx.WorldToScreen)
         {
             const int segments = 64;
@@ -195,7 +196,7 @@ namespace Conqueror::Editor
                 prev = s;
                 prevOk = ok;
             }
-            // İç halka: sert çekirdek
+            // Inner ring: the hard core
             float inner = m_Brush.Radius * (1.0f - std::clamp(m_Brush.Falloff, 0.0f, 1.0f));
             if (inner > 0.05f)
             {
@@ -218,7 +219,7 @@ namespace Conqueror::Editor
                 ctx.DrawList->AddCircleFilled(c, 3.0f, col);
         }
 
-        // Ctrl+Click (Flatten): hedef yüksekliği örnekle
+        // Ctrl+Click (Flatten): sample the target height
         if (m_Tool == Tool::Flatten && ctx.Ctrl && ctx.MouseClicked)
         {
             m_Brush.TargetHeight = std::clamp(local.y / std::max(t.Height, 1e-4f), 0.0f, 1.0f);
@@ -266,7 +267,7 @@ namespace Conqueror::Editor
         TerrainSystem::EnsureData(t);
         const bool selected = EditorState::Get().GetSelectedEntity() == e;
 
-        // Başlık
+        // Title
         ImGui::TextColored(UI::Colors::Accent, ICON_FA_MOUNTAIN_SUN);
         ImGui::SameLine();
         ImGui::TextUnformatted(e.GetComponent<TagComponent>().Tag.c_str());
@@ -290,7 +291,7 @@ namespace Conqueror::Editor
         DrawSettings(t, e);
         ImGui::EndChild();
 
-        // Kısayollar (panel odaktayken)
+        // Shortcuts (while the panel is focused)
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput)
         {
             if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) Undo();
@@ -344,7 +345,7 @@ namespace Conqueror::Editor
     {
         if (m_Tool == Tool::None || !UI::BeginSection("Brush", true, ICON_FA_PAINTBRUSH))
             return;
-        // Brush varlığı (Unity: fırça şekli maskeden)
+        // Brush asset (Unity: the brush shape from a mask)
         UI::BeginProperty("Brush Shape", "A .cqbrush asset (mask texture). Empty = round brush.");
         {
             std::string shape = m_Brush.Brush.empty() ? std::string() : Editor::AssetUI::ToProjectRelative(m_Brush.Brush);
@@ -413,7 +414,7 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             std::string tex = l.TexturePath.empty() ? std::string("(color)") : std::filesystem::path(l.TexturePath).filename().string();
             ImGui::TextDisabled("%s", tex.c_str());
-            // Terrain Layer varlığı (Unity: katmanlar varlıktır, araziler arasında paylaşılır)
+            // Terrain Layer asset (Unity: layers are assets, shared between terrains)
             const TerrainLayer beforeEdit = l;
             UI::BeginProperty("Terrain Layer", "A .cqterrainlayer asset shared by terrains. Empty = this terrain's own values.");
             {
@@ -474,7 +475,7 @@ namespace Conqueror::Editor
             UI::DragFloat("Tiling", l.Tiling, 0.1f, 0.1f, 1000.0f, "%.1f");
             UI::SliderFloat("Roughness", l.Roughness, 0.0f, 1.0f);
             UI::SliderFloat("Metallic", l.Metallic, 0.0f, 1.0f);
-            // Varlıklı katman: düzenlemeler dosyaya (diğer araziler de güncellenir)
+            // A layer with an asset: edits go to the file (the other terrains update too)
             if (!l.Asset.empty() && (l.TexturePath != beforeEdit.TexturePath || l.Tint != beforeEdit.Tint || l.Tiling != beforeEdit.Tiling ||
                                      l.Roughness != beforeEdit.Roughness || l.Metallic != beforeEdit.Metallic))
                 TerrainAssets::SaveLayer(l.Asset, l);
@@ -548,7 +549,7 @@ namespace Conqueror::Editor
                 if (ImGui::Selectable(std::to_string(r).c_str(), r == t.Resolution))
                 {
                     PushUndo(e);
-                    m_UndoStack.clear(); // boyut değişti; eski anlık görüntüler uyumsuz
+                    m_UndoStack.clear(); // the size changed; the old snapshots are incompatible
                     TerrainSystem::Resample(t, r);
                 }
             ImGui::EndCombo();
@@ -556,7 +557,8 @@ namespace Conqueror::Editor
         UI::EndProperty();
         UI::Checkbox("Cast Shadows", t.CastShadows);
         UI::Checkbox("Receive Shadows", t.ReceiveShadows);
-        // Çarpışma = Terrain Collider bileşeni (Unity gibi ayrı bileşen); bu kutu onu ekler / kaldırır
+        // Collision = the Terrain Collider component (a separate component as in Unity); this box adds
+        // / removes it
         {
             bool collider = e.HasComponent<TerrainColliderComponent>();
             if (UI::Checkbox("Collider", collider, "Adds or removes the Terrain Collider component."))

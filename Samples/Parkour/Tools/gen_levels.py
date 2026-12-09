@@ -193,7 +193,7 @@ class Course:
         dy = {"h": r.uniform(-0.2, 0.5), "hu": r.uniform(0.7, 0.9), "hd": r.uniform(-2.0, -1.4), "hx": r.uniform(-0.2, 0.3)}[kind]
         gap = {"h": r.uniform(4.6, 5.6), "hu": r.uniform(4.2, 4.8), "hd": r.uniform(5.5, 6.5), "hx": r.uniform(4.4, 5.0)}[kind]
         lateral = r.uniform(3.0, 4.0) if kind == "hx" else r.uniform(0.0, 2.2)
-        # Sola / sağa: parkur ±6 m koridorda kalır
+        # Left / right: the course stays within a ±6 m corridor
         side = -1 if p["x"] > 1.5 else (1 if p["x"] < -1.5 else r.choice([-1, 1]))
         x = p["x"] + side * lateral
         top = p["top"] + dy
@@ -344,7 +344,8 @@ class Course:
             self.step("go", x, end - 3)
             self.cur = self.platform(x, top, end - 4, 8, 8, self.acc(3))
 
-    # Koşulacak ilk nokta (kontrol noktasından önce): ilk duvar koşusu platformun yan tarafından başlar
+    # The first point to run along (before the checkpoint): the first wall run starts from the side of
+    # the platform
     def approach(self, nxt):
         p = self.cur
         if nxt in ("wA+", "wA-"):
@@ -416,7 +417,8 @@ def build_course(theme, design, seed):
             c.runway(False, False, True)
         else:
             raise ValueError(t)
-        # Sabit parçanın çıkış platformu sonrakinin girişine uymalı (uymuyorsa araya zıplama gerekir)
+        # The fixed piece's exit platform must match the next one's entry (otherwise a jump is needed
+        # in between)
         if t in FIXED and nxt in ENTRY and (c.cur["sx"], c.cur["sz"]) != ENTRY[nxt]:
             raise ValueError(f"{design}: '{t}' followed by '{nxt}' needs a hop between")
     length = c.finish()
@@ -483,7 +485,7 @@ def materials(t):
 
 
 PIECE_HELPERS = r'''
-// Engel: koyu metal gövde, üstte neon şerit, önde amber uyarı bandı
+// Obstacle: a dark metal body, a neon strip on top, an amber warning band in front
 func Hurdle(name, x, top, z)
 {
     var hb = Solid(Mesh(name, "Cube", x, top + 0.45, z, 6, 0.9, 0.4, {r: 0.62, g: 0.64, b: 0.72, a: 1}));
@@ -493,7 +495,7 @@ func Hurdle(name, x, top, z)
     return hb;
 }
 
-// Kayma tüneli (z = tünelin ortası, 8 m uzunluk)
+// Slide tunnel (z = the middle of the tunnel, 8 m long)
 func Tunnel(name, x, top, z)
 {
     var tn = Solid(Mesh(name, "Cube", x, top + 2.3, z, 6.8, 2.0, 8, {r: 0.52, g: 0.54, b: 0.60, a: 1}));
@@ -541,7 +543,8 @@ func Confetti(x, y, z)
     EntitySetParent(confetti, level);
 }
 
-// Toz: oyuncu sert inişte, kayarken ve duvarda koşarken yayar (Player.cqs ParticleEmitAt)
+// Dust: the player emits it on hard landings, while sliding and while wall running (Player.cqs
+// ParticleEmitAt)
 func Dust()
 {
     var dust = CreateEntity("FX_Dust");
@@ -602,7 +605,7 @@ def scenery(t, length, xmin, xmax):
                   "        Glow(Mesh(\"Tower\" + i + \" Beacon\", \"Sphere\", c.x, -40 + hgt + 1.0, c.z, 1.2, 1.2, 1.2, {r: 0.2, g: 0.02, b: 0.02, a: 1}), {r: 1.0, g: 0.1, b: 0.1}, 9);",
                   "    }"]
         else:
-            # Neon: köşelerde dikey ışık şeritleri ve çatı tabelaları
+            # Neon: vertical light strips at the corners and roof signs
             L += ["    var nc = [ACC0, ACC1, ACC2][int(Rand() * 2.99)];",
                   "    Glow(Mesh(\"Tower\" + i + \" NeonL\", \"Cube\", c.x - w / 2.0, -40 + hgt / 2.0, c.z + d / 2.0, 0.4, hgt, 0.4, dark), nc, 6);",
                   "    Glow(Mesh(\"Tower\" + i + \" NeonR\", \"Cube\", c.x + w / 2.0, -40 + hgt / 2.0, c.z + d / 2.0, 0.4, hgt, 0.4, dark), nc, 6);",
@@ -731,7 +734,8 @@ def medal_times(cat, i, est):
     if os.path.exists(TIMES):
         with open(TIMES) as fp:
             times = json.load(fp)
-    # level_times.json: otopilot süreleri (testlerden); altın ≈ otopilot + %15 (özgün parkurdaki oran)
+    # level_times.json: the autopilot times (from the tests); gold ≈ autopilot + 15 % (the ratio in
+    # the original course)
     t = times.get(level_id(cat, i), est)
     gold = int(t * 1.15 + 1.5)
     return gold, int(gold * 1.3 + 0.5), int(gold * 1.85 + 0.5)
@@ -808,7 +812,8 @@ EntitySetComponentField(fade, "RectTransform", "AnchorMin", {x: 0, y: 0});
 EntitySetComponentField(fade, "RectTransform", "AnchorMax", {x: 1, y: 1});
 EntitySetComponentField(fade, "RectTransform", "SizeDelta", {x: 0, y: 0});
 EntitySetComponentField(fade, "UIImage", "CornerRadius", 0);
-// Sahnede saydam kaydedilir (editörde menü görünsün); ParkourMenu.cqs açılışta 1 yapıp siyahtan açar
+// Saved transparent in the scene (so the menu shows in the editor); ParkourMenu.cqs sets it to 1 at
+// startup and fades in from black
 EntitySetColor(fade, 0, 0, 0, 0);
 EntitySetComponentField(fade, "UIImage", "RaycastTarget", false);
 """.replace("CATEGORY_COUNT", str(len(CATEGORIES))))
@@ -863,8 +868,8 @@ def main():
                sec["Oyuncu"].rstrip() + "\n", post_player(t), game_fields(fields), "\n",
                sec["Arayüz"]]
         out = "".join(src)
-        # HUD bütün bölümlerde aynı Assets/UI/HUD.cqwidget (Unreal Widget Blueprint gibi); bölüm adını ve kontrol noktası sayısını
-        # ParkourGame.cqs oyun başlarken yazar
+        # The HUD is the same Assets/UI/HUD.cqwidget in all levels (like Unreal's Widget Blueprint); ParkourGame.cqs writes the
+        # level name and the checkpoint count when the game starts
         scene = scene_name(cat, i)
         path = os.path.join(OUT, scene + ".cqs")
         with open(path, "w", encoding="utf-8") as fp:

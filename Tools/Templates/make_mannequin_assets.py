@@ -47,10 +47,11 @@ def main():
         return s
 
     base = ("    - Name: Base Layer\n      Weight: 1\n      DefaultState: Locomotion\n      States:\n"
-            # Eşik = klibin ayakları kaymadan oynadığı hız: yere basan ayağın gövdeye göre geriye süpürülme hızı (ileri
-            # kinematikle ölçülür, oyunda GetBonePosition ile doğrulandı). Yürüme 1.03, koşu 6.2 (uzun sıçramalı koşu),
-            # depar 9.6, çömelik yürüme 0.79 m/s. Koşu klibi zaman ölçeğiyle hızlandırılırsa adım uzunluğu değişmez,
-            # yalnız ayak daha çok kayar; bu yüzden 4 m/s'de yürüme ile koşu karışır (adım kısalır, ayak kaymaz).
+            # Threshold = the speed at which the clip plays without the feet sliding: the speed at which the planted
+            # foot sweeps backward relative to the body (measured with forward kinematics, verified in the game with
+            # GetBonePosition). Walk 1.03, run 6.2 (a run with long bounds), sprint 9.6, crouch walk 0.79 m/s. If the
+            # run clip were sped up by time scaling the stride length would not change, only the foot would slide more;
+            # that is why walk and run blend at 4 m/s (the stride shortens, the foot does not slide).
             + tree("Locomotion", "Speed", [("idle", 0), ("walk", 1.03), ("jog", 6.2), ("sprint", 9.6)], 260, 170)
             + tree("Crouch", "Speed", [("crouch_idle", 0), ("crouch_walk", 1.25, 1.58)], 260, 330)
             + st("JumpStart", "jump_start", False, 520, 60)
@@ -81,7 +82,8 @@ def main():
     os.makedirs(os.path.join(DIR, "Animations"), exist_ok=True)
     open(os.path.join(DIR, "Animations", "Mannequin.cqcont"), "w").write(out)
 
-    # Birinci şahıs kolları: hep nişan pozunda (silah görüş alanında); ateş / şarjör montajları üstte
+    # First-person arms: always in the aim pose (the weapon in the field of view); fire / reload
+    # montages on top
     fp = ("AnimationController:\n  Version: 2\n  Layers:\n    - Name: Base Layer\n      Weight: 1\n      DefaultState: Aim\n      States:\n"
           + st("Aim", "pistol_aim", True, 260, 170) + "      Transitions: []\n  Parameters: []\n")
     open(os.path.join(DIR, "Animations", "FPArms.cqcont"), "w").write(fp)
@@ -93,7 +95,7 @@ def main():
         open(os.path.join(DIR, "Animations", name + ".cqmontage"), "w").write(
             f"AnimMontage:\n  Name: {name}\n  ClipName: {clip}\n  ClipIndex: {idx[clip]}\n  Rate: {rate}\n  BlendIn: {bi}\n"
             f"  BlendOut: {bo}\n  FromBone: \"{bone}\"\n  Sections: []\n  Notifies: []\n")
-    # Tek klipli döngüler (sahne figüranları: oturma, konuşma, dans ...)
+    # Single-clip loops (scene extras: sitting, talking, dancing ...)
     loops = os.path.join(DIR, "Animations", "Loops")
     os.makedirs(loops, exist_ok=True)
     for clip in clips:

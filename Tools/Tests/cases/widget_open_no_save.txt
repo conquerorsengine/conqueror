@@ -1,8 +1,8 @@
 # sample-project: EmberTrail
-# 308: UI Widget / prefab yalnız açılıp bakılınca dosyası yeniden yazılmamalı. Prefab Mode değişikliği dosyanın ham metniyle
-# karşılaştırıyordu: örneklerin widget'ları başka araçla yazıldığından (metinler tırnaklı) içerik aynıyken metin farklı çıkıyor, Auto Save
-# açılan Menu.cqwidget'i kaydediyordu; widget'lar ayrıca kimliksiz yazılıp karşılaştırıldığı için açık kaldıkça yarım saniyede bir
-# yeniden kaydediliyordu. Değişiklik yapılınca yine kaydedilir (ui_widget, prefab_mode)
+# 308: a UI Widget / prefab that is only opened and looked at must not have its file rewritten. Prefab Mode compared changes with the
+# file's raw text: since the instances' widgets are written by another tool (the texts quoted), the text differed while the content was
+# the same and Auto Save saved the opened Menu.cqwidget; the widgets were also written and compared without IDs, so while it stayed open
+# it was resaved every half second. A real change is still saved (ui_widget, prefab_mode)
 wait 60
 prefab_mode open Assets/UI/Menu.cqwidget
 prefab_mode expect_active 1

@@ -1,9 +1,10 @@
 using nativebridge;
 
-// Unreal Top Down şablonu karşılığı: farenin altındaki zemine sol tıkla / basılı tut = oraya yürü (NavMesh yolu),
-// kısa tıkta hedefte tıklama efekti; WASD ile doğrudan yürüme; imlecin altında zemine yansıyan halka (Decal).
-// Kamera: sabit açılı yüksek kamera, karakteri yumuşakça izler, tekerlek ile yakınlaş. Manken animasyonu için
-// MannequinAnimation'ın okuduğu alanları (speed, grounded, crouching, aim01, jumps, dead) günceller.
+// The counterpart of Unreal's Top Down template: left click / hold on the ground under the mouse = walk there (a
+// NavMesh path), a click effect at the target on a short click; walking directly with WASD; a ring projected onto
+// the ground under the cursor (Decal). Camera: a high camera at a fixed angle, follows the character smoothly,
+// zooms with the wheel. Updates the fields MannequinAnimation reads for the mannequin's animation (speed,
+// grounded, crouching, aim01, jumps, dead).
 script TopDownController : ConquerorScript
 {
     public float walkSpeed = 3.0;
@@ -52,7 +53,7 @@ script TopDownController : ConquerorScript
         SetCursorMode(0);
     }
 
-    // Test / yapay zekâ: belirli noktaya yürü
+    // Test / AI: walk to a given point
     func MoveTo(x, y, z)
     {
         var p = EntityGetWorldPosition(GetEntityId());
@@ -76,7 +77,7 @@ script TopDownController : ConquerorScript
         if (dt > 0.1) { dt = 0.1; }
         var p = EntityGetWorldPosition(GetEntityId());
         var under = UIIsPointerOver() ? null : GroundUnderMouse();
-        // İmleç halkası: farenin altındaki zemin
+        // Cursor ring: the ground under the mouse
         if (cursor != null && cursor >= 0)
         {
             if (under != null)
@@ -86,7 +87,7 @@ script TopDownController : ConquerorScript
             }
             else { EntitySetActive(cursor, false); }
         }
-        // Tıkla / basılı tut: hedef (basılıyken sürekli güncellenir, Unreal gibi)
+        // Click / hold: the target (updated continuously while held, like Unreal)
         if (IsMouseButtonPressed(0) && under != null)
         {
             holdTime += dt;
@@ -99,12 +100,12 @@ script TopDownController : ConquerorScript
         }
         else if (holdTime > 0.0)
         {
-            // Kısa tık: hedefte efekt
+            // Short click: an effect at the target
             if (holdTime < 0.3 && goal != null) { ParticleEmitAt(clickFxName, goal.x, goal.y + 0.05, goal.z, 16); }
             holdTime = 0.0;
         }
 
-        // WASD: kamera yönüne göre doğrudan yürüme (yolu iptal eder)
+        // WASD: walking directly relative to the camera direction (cancels the path)
         var ix = 0.0;
         var iz = 0.0;
         if (IsKeyPressed("W") || IsKeyPressed("Up")) { iz += 1.0; }
@@ -137,7 +138,7 @@ script TopDownController : ConquerorScript
             {
                 mx = dx / d;
                 mz = dz / d;
-                // Varışta yavaşla
+                // Slow down on arrival
                 if (last && d < 1.2) { mx *= d / 1.2 + 0.15; mz *= d / 1.2 + 0.15; }
             }
         }
@@ -150,8 +151,9 @@ script TopDownController : ConquerorScript
         if (speed > 0.2)
         {
             var target = MathRadToDeg(MathAtan2(vx, vz));
-            // Ters yöne ani dönüşte fark ±180 arasında gidip gelir (dönüş yönü her kare değişip titrer): başlayan dönüş
-            // yönü korunur (MannequinCharacter / Unreal Orient Rotation To Movement gibi tek yönde döner)
+            // On a sudden turn to the opposite direction the difference flips around ±180 (the turn direction changes
+            // every frame and jitters): the turn direction that started is kept (it turns one way, like
+            // MannequinCharacter / Unreal Orient Rotation To Movement)
             var diff = MathNormalizeAngle(target - yaw);
             if (MathAbs(diff) > 150.0 && turnSign != 0.0) { diff = turnSign * MathAbs(diff); }
             else if (MathAbs(diff) > 1.0) { turnSign = diff > 0.0 ? 1.0 : -1.0; }

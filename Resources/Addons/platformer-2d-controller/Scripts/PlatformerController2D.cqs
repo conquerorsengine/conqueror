@@ -1,7 +1,7 @@
 using nativebridge;
 
-// 2D platform denetleyicisi (Rigidbody 2D ile): A/D ya da oklar yürür, Space / W / Yukarı zıplar.
-// Zıplama tuşu erken bırakılırsa zıplama kısalır; kenardan düştükten hemen sonra da zıplanabilir (coyote time).
+// 2D platformer controller (with Rigidbody 2D): A / D or arrows walk, Space / W / Up jump. Releasing the jump
+// key early shortens the jump; jumping is still possible right after walking off an edge (coyote time).
 script PlatformerController2D : ConquerorScript
 {
     public float moveSpeed = 7.0;
@@ -19,7 +19,7 @@ script PlatformerController2D : ConquerorScript
     public float groundCheckDistance = 0.08;
     public bool flipSprite = true;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool grounded = false;
     public int jumps = 0;
     public float velocityX = 0.0;
@@ -45,20 +45,20 @@ script PlatformerController2D : ConquerorScript
         if (size != null) { sx = size.x; sy = size.y; }
         halfHeight = MathAbs(s.y) * sy * 0.5;
         halfWidth = MathAbs(s.x) * sx * 0.5;
-        // Yerçekimini betik uygular (hassas zıplama eğrisi)
+        // The script applies gravity (a precise jump curve)
         SetComponentField("Rigidbody2D", "GravityScale", 0.0);
         SetComponentField("Rigidbody2D", "FixedRotation", true);
         airJumpsLeft = extraJumps;
     }
 
-    // Kod / test için: belirli süre yatay girdi ver (-1..1)
+    // For code / tests: give horizontal input (-1..1) for a given time
     func Steer(x, seconds)
     {
         inputOverride = x;
         overrideTime = seconds;
     }
 
-    // Kod / test için: tam yükseklikte zıpla (tuş basılı sayılır)
+    // For code / tests: jump at full height (the key counts as held)
     func Jump()
     {
         buffer = jumpBufferTime;
@@ -68,7 +68,7 @@ script PlatformerController2D : ConquerorScript
     func CheckGround()
     {
         var p = GetPosition();
-        // Ayakların iki köşesinden ve ortasından aşağı ışın
+        // Downward rays from both corners and the middle of the feet
         var reach = halfHeight + groundCheckDistance;
         var offsets = [-halfWidth * 0.9, 0.0, halfWidth * 0.9];
         for (var o in offsets)
@@ -100,7 +100,7 @@ script PlatformerController2D : ConquerorScript
         else { coyote -= dt; }
         buffer -= dt;
 
-        // Yatay: hedef hıza ivmelen / fren yap
+        // Horizontal: accelerate / brake toward the target speed
         var target = input * moveSpeed;
         var rate = MathAbs(input) > 0.01 ? acceleration : deceleration;
         if (!grounded) { rate *= airAccelerationMultiplier; }
@@ -108,7 +108,7 @@ script PlatformerController2D : ConquerorScript
         if (vx < target) { vx = MathMin(vx + step, target); }
         else if (vx > target) { vx = MathMax(vx - step, target); }
 
-        // Zıplama (tampon + coyote time + ekstra zıplamalar)
+        // Jump (buffer + coyote time + extra jumps)
         if (buffer > 0)
         {
             if (coyote > 0)
@@ -128,10 +128,10 @@ script PlatformerController2D : ConquerorScript
                 jumps++;
             }
         }
-        // Tuş erken bırakılınca kısa zıplama
+        // A short jump when the key is released early
         if (jumping && !jumpHeld && vy > 0) { vy *= jumpCutMultiplier; jumping = false; }
 
-        // Yerçekimi: düşerken daha güçlü
+        // Gravity: stronger while falling
         if (!grounded || vy > 0)
         {
             var g = vy < 0 ? gravity * fallGravityMultiplier : gravity;

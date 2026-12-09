@@ -1,7 +1,8 @@
-// HarmonyOS editörü: Native File Dialog (nfd) API'si sistemin belge seçicisine bağlanır (ArkTS DocumentViewPicker, Index.ets).
-// Açma / çoklu açma / kaydetme / klasör seçme istekleri motor iş parçacığından ArkTS'e gider; seçici kapanana kadar beklenir.
-// Seçilen belgelerin URI'leri ArkTS'te yola çevrilir (fileUri.FileUri.path, ör. /storage/Users/currentUser/Documents/...);
-// kum havuzu dışındaki yollara erişim seçicinin verdiği geçici izinle olur.
+// HarmonyOS editor: the Native File Dialog (nfd) API is bound to the system's document picker (ArkTS DocumentViewPicker,
+// Index.ets). Open / multi-open / save / pick-folder requests go from the engine thread to ArkTS; it waits until the picker
+// closes. The URIs of the chosen documents are converted to paths in ArkTS (fileUri.FileUri.path, e.g.
+// /storage/Users/currentUser/Documents/...); access to paths outside the sandbox works through the temporary permission the
+// picker grants.
 #if defined(__OHOS__)
 
 #include "OHOSPlatform.h"
@@ -17,7 +18,7 @@ namespace
 {
     std::string s_Error;
 
-    // nfd süzgeci: { "Görüntü", "png,jpg" } -> ".png", ".jpg"
+    // nfd filter: { "Image", "png,jpg" } -> ".png", ".jpg"
     std::vector<std::string> Extensions(const nfdu8filteritem_t* filters, nfdfiltersize_t count)
     {
         std::vector<std::string> out;
@@ -97,7 +98,7 @@ namespace
 extern "C"
 {
     nfdresult_t NFD_Init(void) { return NFD_OKAY; }
-    void NFD_SetEventPump(nfdeventpump_t, void*) {}   // 375: sistem seçicisi editörün döngüsünü durdurmaz
+    void NFD_SetEventPump(nfdeventpump_t, void*) {}   // 375: the system picker does not stop the editor's loop
     void NFD_Quit(void) {}
     const char* NFD_GetError(void) { return s_Error.empty() ? nullptr : s_Error.c_str(); }
     void NFD_ClearError(void) { s_Error.clear(); }
@@ -173,7 +174,7 @@ extern "C"
     {
         return NFD_PickFolderU8_With_Impl(version, outPath, args);
     }
-    // Sistem seçicisi tek klasör verir
+    // The system picker gives a single folder
     nfdresult_t NFD_PickFolderMultipleU8(const nfdpathset_t** outPaths, const nfdu8char_t* defaultPath)
     {
         return Multiple(Conqueror::OHOS::PickerMode::PickFolder, outPaths, nullptr, 0, defaultPath);

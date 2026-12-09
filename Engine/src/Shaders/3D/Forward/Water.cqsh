@@ -1,5 +1,5 @@
 #language GLSL
-// Conqueror's Engine - Su yüzeyi (Unreal Water Body): Gerstner dalgaları, Fresnel yansıma, derinliğe göre renk ve kıyı yumuşaması
+// Conqueror's Engine - Water surface (Unreal Water Body): Gerstner waves, Fresnel reflection, colour by depth and shore softening
 #type vertex
 #version 450 core
 
@@ -7,12 +7,12 @@
 
 layout(location = 0) in vec2 a_Grid;            // -0.5..0.5 (yerel XZ)
 
-uniform mat4 u_Transform;                       // su gövdesinin dünya dönüşümü (ölçek dahil)
+uniform mat4 u_Transform;                       // the water body's world transform (scale included)
 uniform vec2 u_Size;                            // yerel boy (m)
-uniform vec2 u_Offset;                          // okyanus: kamerayı izleyen ızgara kayması (dünya XZ)
+uniform vec2 u_Offset;                          // ocean: grid offset following the camera (world XZ)
 uniform int u_WaveCount = 0;
-uniform vec4 u_Waves[4];                        // xy yön, z dalga boyu, w genlik
-uniform vec4 u_WaveParams[4];                   // x hız, y diklik
+uniform vec4 u_Waves[4];                        // xy direction, z wavelength, w amplitude
+uniform vec4 u_WaveParams[4];                   // x speed, y steepness
 
 out vec3 v_World;
 out vec3 v_Normal;
@@ -43,7 +43,7 @@ void main()
     }
     v_World = p;
     v_Normal = normalize(n);
-    // Köpük yalnız dalgaların üst üste bindiği tepelerde: toplam genliğin üst %20'si
+    // Foam only on the crests where the waves stack up: the top 20 % of the total amplitude
     float ampSum = 0.0;
     for (int i = 0; i < u_WaveCount; ++i) ampSum += u_Waves[i].w;
     v_Crest = ampSum > 1e-4 ? smoothstep(0.55, 0.95, crest / ampSum) * clamp(u_WaveParams[0].y, 0.0, 1.0) : 0.0;
@@ -69,7 +69,7 @@ uniform vec3 u_ShallowColor;
 uniform vec3 u_DeepColor;
 uniform float u_Opacity = 0.85;
 uniform float u_DepthFade = 4.0;               // bu derinlikte tam derin renk (m)
-uniform float u_ShoreFade = 0.5;               // kıyıda kenar yumuşaması (m)
+uniform float u_ShoreFade = 0.5;               // edge softening at the shore (m)
 uniform float u_Roughness = 0.05;
 uniform float u_Foam = 0.5;
 
@@ -81,7 +81,7 @@ void main()
     float NdotV = max(dot(N, V), 0.0);
     float fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
 
-    // Arkadaki opak yüzeye uzaklık: sığ / derin renk ve kıyı yumuşaması
+    // Distance to the opaque surface behind: shallow / deep colour and shore softening
     float waterDepth = 1e4;
     if (u_HasSceneDepth == 1)
     {
@@ -95,7 +95,7 @@ void main()
     }
     float depthT = clamp(waterDepth / max(u_DepthFade, 0.01), 0.0, 1.0);
     vec3 body = mix(SRGBToLinear(u_ShallowColor), SRGBToLinear(u_DeepColor), depthT);
-    // Gökyüzü / prob yansıması ve güneş parlaması
+    // Sky / probe reflection and sun glint
     vec3 R = reflect(-V, N);
     vec3 refl = CQ_SpecularEnvironment(R, u_Roughness, v_World);
     vec3 sun = vec3(0.0);

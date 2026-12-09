@@ -5,15 +5,17 @@
 #include <string>
 #include <vector>
 
-// iOS / iPadOS: ARCore API'sinin (XR/ARCore.h) Apple ARKit arka ucu (Platform/iOS/ARKitSession.mm). Betikler ve sahne aynı AR
-// işlevlerini kullanır (ARCameraPose, ARPlanes, ARRaycast, kamera görüntüsü arka planda); Unity AR Foundation'ın ARKit sağlayıcısı gibi.
-// Yalnız iOS derlemesinde vardır
+// iOS / iPadOS: the Apple ARKit back end of the ARCore API (XR/ARCore.h) (Platform/iOS/ARKitSession.mm). Scripts and the scene use the
+// same AR functions (ARCameraPose, ARPlanes, ARRaycast, the camera image in the background); like Unity AR Foundation's ARKit provider.
+// Exists only in the iOS build
 namespace Conqueror::ARKitBridge
 {
-    // Dünya izleme + yatay / dikey düzlem algılama oturumu. Cihaz desteklemiyorsa false (state "Unavailable", error nedeni)
+    // World tracking + horizontal / vertical plane detection session. False if the device does not support it (state
+    // "Unavailable", error the reason)
     bool Start(std::string& state, std::string& error);
     void Stop();
-    // Her kare (ana iş parçacığı, GL bağlamı): yeni ARKit karesi varsa poz, görüş açısı, düzlemler ve kamera görüntüsü
+    // Every frame (main thread, GL context): the pose, field of view, planes and camera image if there is a new ARKit
+    // frame
     void Update(std::string& state, std::string& error, std::vector<ARCore::Plane>& planes);
     bool IsRunning();
     bool CameraPose(glm::vec3& position, glm::quat& rotation);

@@ -1,8 +1,8 @@
 #language GLSL
-// Uzamsal ölçekleme filtreleri (iç çözünürlük -> çıktı):
-//   0 Nearest-Neighbor ve 1 Bilinear (Unity URP Upscaling Filter), 2 Lanczos-2 (Unreal r.Upscale.Quality, Godot),
-//   3 Snapdragon Game Super Resolution 1 (Qualcomm SGSR 1, BSD-3-Clause, Include/ThirdParty/sgsr/LICENSE; kenar yönlü 12 dokunuşlu
-//     Lanczos, yalnız kenarlarda; resmi sgsr1_shader_mobile.frag'in RGBA kipi)
+// Spatial upscaling filters (internal resolution -> output): 0 Nearest-Neighbor and 1 Bilinear (Unity URP Upscaling Filter), 2
+// Lanczos-2 (Unreal r.Upscale.Quality, Godot), 3 Snapdragon Game Super Resolution 1 (Qualcomm SGSR 1, BSD-3-Clause,
+// Include/ThirdParty/sgsr/LICENSE; an edge-directed 12-tap Lanczos, on edges only; the RGBA mode of the official
+// sgsr1_shader_mobile.frag)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -21,7 +21,7 @@ uniform vec2 u_OutOrigin;
 uniform vec2 u_OutSize;
 uniform vec2 u_InSize;
 uniform int u_Mode = 1;
-uniform float u_EdgeSharpness = 2.0;   // SGSR: kenar keskinliği (resmi varsayılan 2)
+uniform float u_EdgeSharpness = 2.0;   // SGSR: edge sharpness (the official default 2)
 
 float Lanczos2(float x)
 {
@@ -54,12 +54,13 @@ vec3 SampleLanczos(vec2 uv)
             weight += w;
         }
     vec3 c = sum / max(weight, 1e-5);
-    // Halka (ringing) bastırma: en yakın 2x2 komşuluğun aralığına kırp (Unreal'in Lanczos'u gibi)
+    // Ringing suppression: clamp to the range of the nearest 2x2 neighbourhood (like Unreal's
+    // Lanczos)
     vec3 a = Fetch(base), b = Fetch(base + ivec2(1, 0)), d = Fetch(base + ivec2(0, 1)), e = Fetch(base + ivec2(1, 1));
     return clamp(c, min(min(a, b), min(d, e)), max(max(a, b), max(d, e)));
 }
 
-// ---- Snapdragon GSR 1 (Qualcomm), RGBA kipi (yeşil kanal kenar ölçüsü)
+// ---- Snapdragon GSR 1 (Qualcomm), RGBA mode (the green channel is the edge measure)
 float fastLanczos2(float x)
 {
     float wA = x - 4.0;
@@ -117,7 +118,7 @@ vec3 SampleSGSR(vec2 uv)
         float minY = min(min(left.y, left.z), min(right.x, right.w));
         finalY = clamp(u_EdgeSharpness * finalY, minY, maxY);
         float deltaY = finalY - color.w;
-        // yüksek karşıtlıklı girişi yumuşat
+        // soften high-contrast input
         deltaY = clamp(deltaY, -23.0 / 255.0, 23.0 / 255.0);
         color.xyz = clamp(color.xyz + deltaY, 0.0, 1.0);
     }

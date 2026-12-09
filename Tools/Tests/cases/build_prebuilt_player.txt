@@ -1,8 +1,8 @@
 # template: basic3d
 # setup: python3 -I {dir}/assets/installs/fake_player_module.py {bin} create
 # teardown: python3 -I {dir}/assets/installs/fake_player_module.py {bin} remove
-# 47: Hub'dan kurulmuş bir platform modülünün hazır derlenmiş oyuncusu varsa Build o oyuncuyu kullanır (kullanıcı araç zinciri
-# kurmaz, oyuncu kaynaktan derlenmez): Windows için sahte "Windows Build Support" modülüyle Linux'tan Windows derlemesi
+# 47: if a platform module installed from the Hub has a prebuilt player, Build uses that player (the user installs no
+# toolchain, the player is not built from source): a Windows build from Linux with a fake "Windows Build Support" module
 wait 30
 build output Builds/PrebuiltWindows
 build platform Windows

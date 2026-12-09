@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Mimari gezinti (Unreal Archviz şablonu gibi): birinci şahıs, yumuşak yürüyüş, fareyle bakış (imleç kilitli,
-// Esc bırakır), 1-4 hazır kamera noktaları (bakış açılarıyla), G gündüz / akşam ışığı, F serbest uçuş.
-// Kök: Character Controller; çocuk "Camera".
+// Architectural walkthrough (like Unreal's Archviz template): first person, smooth walking, mouse look (the
+// cursor locked, Esc releases it), 1-4 preset camera points (with view angles), G day / evening light, F free
+// flight. Root: Character Controller; child "Camera".
 script ArchvizWalker : ConquerorScript
 {
     public float walkSpeed = 1.6;
@@ -42,9 +42,9 @@ script ArchvizWalker : ConquerorScript
         vz = 0.0;
     }
 
-    // Gündüz: yüksek, hafif sıcak güneş + gökyüzü; pencere portal ışıkları serin beyaz.
-    // Akşam (alacakaranlık): alçak turuncu güneş, gün batımı gökyüzü, ortam ışığı azalır; pencerelerden mavi
-    // alacakaranlık ışığı girer, içeride sıcak lambalar (sarkıtlar, lambader, tavan spotları, tezgâh LED'i) yanar.
+    // Day: a high, slightly warm sun + sky; the window portal lights cool white. Evening (dusk): a low orange sun,
+    // a sunset sky, less ambient light; blue dusk light comes in through the windows, warm lamps inside (pendants,
+    // floor lamp, ceiling spots, the counter LED) turn on.
     func SetDaylight(ev)
     {
         evening = ev;
@@ -82,7 +82,7 @@ script ArchvizWalker : ConquerorScript
         for (var i = 1; i <= 4; i++) { if (IsKeyDown("" + i)) { GoToPoint(i); } }
         if (IsKeyDown("G")) { SetDaylight(!evening); }
         if (IsKeyDown("F")) { flying = !flying; }
-        // İmleç: Esc bırakır, görünüme tıklamak geri kilitler (motor yapar)
+        // Cursor: Esc releases it, clicking the view locks it again (the engine does it)
         var md = GetMouseDelta();
         yaw = MathNormalizeAngle(yaw - md.x * sensitivity);
         pitch = MathClamp(pitch - md.y * sensitivity, -80.0, 80.0);
@@ -114,7 +114,7 @@ script ArchvizWalker : ConquerorScript
             vy = CharacterIsGrounded() ? -2.0 : vy - 20.0 * dt;
             CharacterMove(vx * dt, vy * dt, vz * dt);
         }
-        // Yürürken çok hafif kafa salınımı
+        // A very light head sway while walking
         var speed = MathSqrt(vx * vx + vz * vz);
         bob += dt * speed * 4.0;
         if (cam >= 0)

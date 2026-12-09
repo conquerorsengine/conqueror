@@ -1,7 +1,7 @@
 # template: fps
-# 318: ayrı gri tonlu Metallic ve Roughness görünümleri (Unreal Buffer Visualization, Unity HDRP Material > Metal / Smoothness);
-# birleşik Metallic / Roughness görünümü (kırmızı metallik, yeşil pürüzlülük) korunur. FPS şablonunun zemini metal değil, pürüzlülüğü
-# 0.75 (ekranda ham değer: 191 gri)
+# 318: separate greyscale Metallic and Roughness views (Unreal Buffer Visualization, Unity HDRP Material > Metal / Smoothness); the
+# combined Metallic / Roughness view (red metallic, green roughness) is kept. The FPS template's floor is not metal, its roughness is
+# 0.75 (the raw value on screen: 191 grey)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
@@ -9,7 +9,8 @@ camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 0
 shading roughness
 wait 30
-# gri: üç kanal eşit, zeminin en koyu pikseli 0.75 (ızgara çizgileri ortalamayı biraz açar)
+# grey: the three channels equal, the floor's darkest pixel 0.75 (the grid lines lighten the average
+# a little)
 viewport_region 0.10 0.05 0.40 0.20 r mean 194 g mean 194 b mean 194 lum min 191
 shading metallic
 wait 30

@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Metin tabanlı dallanan diyalog. Kaynak: dialogueFile (proje içi .txt) ya da dialogueText ("|" satır ayırıcı).
-// Kutudaki öğeler adla bulunur: panelName, speakerTextName, lineTextName, "Choice 1".."Choice 3" düğmeleri.
-// Space / Enter / E / sol tık: satırı tamamla ya da devam et. 1-3 tuşları: seçenek.
+// Text-based branching dialogue. Source: dialogueFile (a .txt in the project) or dialogueText ("|" line
+// separator). The elements in the box are found by name: panelName, speakerTextName, lineTextName, the "Choice
+// 1".."Choice 3" buttons. Space / Enter / E / left click: complete the line or continue. Keys 1-3: a choice.
 script DialogueRunner : ConquerorScript
 {
     public string dialogueFile = "";
@@ -15,7 +15,7 @@ script DialogueRunner : ConquerorScript
     public string choicePrefix = "Choice ";
     public bool pauseGame = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool active = false;
     public bool finished = false;
     public string currentSpeaker = "";
@@ -63,7 +63,7 @@ script DialogueRunner : ConquerorScript
         }
     }
 
-    // Diyaloğu başlat (etiket boşsa startLabel)
+    // Start the dialogue (startLabel if the label is empty)
     func StartDialogue(label = "")
     {
         Load();
@@ -77,7 +77,7 @@ script DialogueRunner : ConquerorScript
         Advance();
     }
 
-    // Tekrar yüklemek için kaynağı değiştir (ör. NPC kendi dosyasını verir)
+    // Change the source to reload (e.g. an NPC gives its own file)
     func SetSource(file, text = "")
     {
         dialogueFile = file;
@@ -97,7 +97,7 @@ script DialogueRunner : ConquerorScript
             {
                 var target = StringTrim(StringSubstring(line, 2, StringLength(line) - 2));
                 if (!StringStartsWith(target, "[")) { Jump(target); continue; }
-                // Seçenek satırı tek başına gelirse (önceki satırdan sonra okunmadıysa) yine de göster
+                // If a choice line comes alone (not read after the previous line), show it anyway
                 pc--;
                 CollectChoices();
                 ShowChoices();
@@ -117,7 +117,7 @@ script DialogueRunner : ConquerorScript
         End();
     }
 
-    // Geçerli satırdan hemen sonra gelen "-> [..] etiket" seçeneklerini topla
+    // Collect the "-> [..] label" choices right after the current line
     func CollectChoices()
     {
         choiceTargets = [];
@@ -153,7 +153,7 @@ script DialogueRunner : ConquerorScript
         return true;
     }
 
-    // Devam: yazım sürüyorsa tamamla, seçenek yoksa sonraki satır
+    // Continue: complete the typing if it is running, the next line if there are no choices
     func Continue()
     {
         if (!active) { return; }
@@ -199,7 +199,7 @@ script DialogueRunner : ConquerorScript
         if (IsKeyDown(Key.Space) || IsKeyDown(Key.Enter) || IsKeyDown(Key.E) || (IsMouseButtonDown(0) && !UIIsPointerOver())) { Continue(); }
     }
 
-    // Satırın tamamını hemen göster (seçenek varsa düğmeler açılır)
+    // Show the whole line at once (the buttons open if there are choices)
     func CompleteTyping()
     {
         typing = false;

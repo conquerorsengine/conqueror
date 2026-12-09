@@ -19,9 +19,9 @@ namespace Conqueror::Editor
         m_FrameTime = frameTime;
         m_FrameHistory[(size_t)m_HistoryOffset] = frameTime;
         m_HistoryOffset = (m_HistoryOffset + 1) % (int)m_FrameHistory.size();
-        // Açılış: yükleme kareleri (100 ms'de kırpılır) sayılmaz; kareler düzene girince (art arda dört kare, her biri bir öncekinden en
-        // çok %30 farklı) o karelerin ortalaması hemen gösterilir (en geç 3 saniyede). Eskiden Stats ilk anda kırmızı "10 FPS 100 ms"
-        // gösteriyordu (197); sonra da sayı en az yarım saniye boş kalıyordu, görüntü oturmuşken FPS yazmıyordu (238)
+        // Startup: the loading frames (clamped at 100 ms) are not counted; once the frames settle (four frames in a row, each at most 30
+        // % off the previous) their average is shown at once (within 3 seconds at the latest). Stats used to show a red "10 FPS 100 ms"
+        // at first (197); then the number stayed empty for at least half a second, no FPS was written while the image had settled (238)
         m_SinceStartMs += frameTime;
         if (!m_Ready)
         {
@@ -47,7 +47,8 @@ namespace Conqueror::Editor
             m_ShownFPS = 1000.0f / std::max(m_ShownFrameTime, 1e-3f);
             return;
         }
-        // Başlıkta çeyrek saniyelik ortalama (Unreal "stat fps" gibi): tek karelik sıçramalarla titremez
+        // A quarter-second average in the title (like Unreal "stat fps"): does not flicker with
+        // single-frame spikes
         m_AccumMs += frameTime;
         ++m_AccumFrames;
         if (m_AccumMs >= 250.0f || (m_ShownFPS <= 0.0f && m_AccumFrames >= 3))
@@ -98,8 +99,8 @@ namespace Conqueror::Editor
         {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_Text, expanded ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : fpsColor);
-            // Etiket her karede değişiyor (FPS); kimlik sabit olmalı, yoksa basma ile bırakma arasında
-            // değişen etiket tıklamayı yutar (Stats bazen 2-3 tıklamada açılıyordu)
+            // The label changes every frame (FPS); the ID must be fixed, otherwise a label changing
+            // between press and release swallows the click (Stats sometimes opened after 2-3 clicks)
             std::string headerLabel = std::string(header) + "###StatsHeader";
             if (ImGui::Button(headerLabel.c_str(), ImVec2(-1.0f, 0.0f)))
                 expanded = !expanded;
@@ -116,7 +117,7 @@ namespace Conqueror::Editor
 
     void StatsPanel::DrawContents()
     {
-        // Kare süresi grafiği
+        // Frame time graph
         float maxFrame = 1.0f;
         for (float f : m_FrameHistory) maxFrame = std::max(maxFrame, f);
         char overlay[48];

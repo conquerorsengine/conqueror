@@ -1,7 +1,8 @@
 # template: fps
-# 356: Game görünümünde Debug > Navigation (gezinme ağı, yarı saydam hücreler) sahneyle birlikte zamansal kenar yumuşatmaya giriyordu:
-# açılınca birkaç karede beliriyor, kapatılınca geçmişte kalıp sönüyordu. Artık hata ayıklama çizgileri gibi son işlemeden sonra çizilir.
-# Ölçü: kapattıktan 3 kare sonra görüntü açmadan öncekiyle aynı olmalı: 8 seviyeden çok farklı piksel eskiden %3.9, şimdi %0.04 (sınır %0.5)
+# 356: in the Game view Debug > Navigation (the navigation mesh, semi-transparent cells) went into the temporal anti-aliasing with the
+# scene: when turned on it appeared over a few frames, when turned off it stayed in the history and faded. Now it is drawn after
+# post-processing like the debug lines. Measure: 3 frames after turning it off the image must be the same as before turning it on: pixels
+# more than 8 levels off were 3.9 %, now 0.04 % (limit 0.5 %)
 timeout 400
 wait 60
 focus Game

@@ -1,7 +1,8 @@
 #language GLSL
-// MSAA çözümü (HDR): örnekler ton eşlenmiş uzayda ortalanır (Karis ağırlığı 1 / (1 + parlaklık)). Doğrusal HDR ortalamasında
-// gökyüzü / ışık gibi çok parlak tek örnek kenar pikselini tümüyle parlak yapıyor, ton eşlemeden sonra kenar MSAA'sız gibi
-// basamaklı kalıyordu. u_Wide (TXAA): komşu piksellerin örnekleri de 1 piksel yarıçaplı çadır süzgeciyle katılır.
+// MSAA resolve (HDR): the samples are averaged in tone-mapped space (Karis weight 1 / (1 + luminance)). In a linear HDR
+// average a single very bright sample like the sky / a light made the edge pixel fully bright, and after tone mapping the
+// edge stayed stepped as if without MSAA. u_Wide (TXAA): the neighbouring pixels' samples join too, with a tent filter of 1
+// pixel radius.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -17,7 +18,7 @@ layout(location = 0) out vec4 FragColor;
 uniform sampler2DMS u_Color;
 uniform int u_Samples = 4;
 uniform int u_Wide = 0;
-uniform vec2 u_SamplePos[16];   // piksel içi örnek konumları (0..1)
+uniform vec2 u_SamplePos[16];   // sample positions inside the pixel (0..1)
 
 float Lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -41,7 +42,8 @@ void main()
             if (u_Wide == 1)
             {
                 vec2 d = vec2(float(x), float(y)) + u_SamplePos[i] - 0.5;
-                // 1 piksel yarıçap: 1.5 piksellik çadır üstüne TAA birikimiyle görüntü (dokular, ince ayrıntı) belirgin şekilde bulanıktı
+                // 1 pixel radius: with a 1.5-pixel tent, on top of the TAA accumulation the image (textures, fine detail) was clearly
+                // blurred
                 w *= max(0.0, 1.0 - length(d));
             }
             sum += c * w;

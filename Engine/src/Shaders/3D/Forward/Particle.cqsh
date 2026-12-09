@@ -1,17 +1,17 @@
 #language GLSL
-// Conqueror's Engine - Parçacık: örneklenmiş (instanced) billboard'lar
+// Conqueror's Engine - Particles: instanced billboards
 #type vertex
 #version 450 core
 
 #include "Include/FrameData.glsl"
 
 layout(location = 0) in vec2 a_Corner;          // -0.5..0.5
-layout(location = 1) in vec4 i_PosSize;         // xyz dünya, w boyut
+layout(location = 1) in vec4 i_PosSize;         // xyz world, w size
 layout(location = 2) in vec4 i_Color;
-layout(location = 3) in vec4 i_Params;          // x dönüş, y kare indisi, z hız uzunluğu
-layout(location = 4) in vec4 i_Velocity;        // xyz yön (gerilmiş mod)
+layout(location = 3) in vec4 i_Params;          // x rotation, y frame index, z speed length
+layout(location = 4) in vec4 i_Velocity;        // xyz direction (stretched mode)
 
-uniform int u_RenderMode = 0;                   // 0 billboard, 1 gerilmiş, 2 yatay, 3 dikey
+uniform int u_RenderMode = 0;                   // 0 billboard, 1 stretched, 2 horizontal, 3 vertical
 uniform float u_LengthScale = 2.0;
 uniform float u_SpeedScale = 0.1;
 uniform vec2 u_Tiles = vec2(1.0);
@@ -55,7 +55,7 @@ void main()
     else
         world = center + (camRight * rc.x + camUp * rc.y) * size;
 
-    // Doku sayfası (kare indisi soldan sağa, yukarıdan aşağı)
+    // Texture sheet (frame index left to right, top to bottom)
     vec2 uv = a_Corner + 0.5;
     int frame = int(i_Params.y);
     int tx = max(int(u_Tiles.x + 0.5), 1), ty = max(int(u_Tiles.y + 0.5), 1);
@@ -79,11 +79,11 @@ in float v_Size;
 layout(location = 0) out vec4 FragColor;
 
 uniform sampler2D u_Texture;
-uniform sampler2D u_SceneDepth;         // sahne derinliği (opak geometri)
+uniform sampler2D u_SceneDepth;         // scene depth (opaque geometry)
 uniform int u_SoftDepth = 0;
-uniform int u_ReactivePass = 0;         // 1: TAA tepki maskesine örtü (alfa) yazılır
+uniform int u_ReactivePass = 0;         // 1: the coverage (alpha) is written into the TAA reactive mask
 uniform int u_HasTexture = 0;
-uniform int u_Blend = 0;                // 0 alfa, 1 eklemeli, 2 önceden çarpılmış
+uniform int u_Blend = 0;                // 0 alpha, 1 additive, 2 premultiplied
 uniform float u_Emissive = 1.0;
 
 void main()
@@ -93,14 +93,14 @@ void main()
         tex = texture(u_Texture, v_UV);
     else
     {
-        // Yumuşak daire (doku yoksa)
+        // Soft circle (if there is no texture)
         float d = length(v_UV - 0.5) * 2.0;
         float a = 1.0 - smoothstep(0.0, 1.0, d);
         tex = vec4(1.0, 1.0, 1.0, a * a);
     }
     vec4 c = tex * v_Color;
-    // Yumuşak parçacık (Unity soft particles): parçacık arkasındaki yüzeye yaklaştıkça (parçacık boyunun yarısı içinde)
-    // solar. Düz dörtgen küpü / silahı / zemini kestiği yerde dümdüz kesik çizgi kalmaz
+    // Soft particle (Unity soft particles): the particle fades as it nears the surface behind it (within half the
+    // particle's size). No dead-straight cut line is left where a flat quad cuts a cube / the weapon / the ground
     if (u_SoftDepth == 1)
     {
         float scene = texelFetch(u_SceneDepth, ivec2(gl_FragCoord.xy), 0).r;

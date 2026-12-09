@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Bağlı ışınlanma pedi: tetikleyici çarpıştırıcıya giren nesne "destinationName" pedine aktarılır.
-// Varış pedi gelen nesneyi o pedden çıkana kadar geri göndermez (git-gel olmaz).
+// Linked teleport pad: an object entering the trigger collider is moved to the "destinationName"
+// pad. The arrival pad does not send the arriving object back until it leaves that pad (no back and
+// forth).
 script Teleporter : ConquerorScript
 {
     public string destinationName = "Teleporter B";
@@ -11,7 +12,7 @@ script Teleporter : ConquerorScript
     public bool keepVelocity = false;
     public float cooldown = 0.5;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int teleports = 0;
     public string lastTraveller = "";
 
@@ -20,7 +21,7 @@ script Teleporter : ConquerorScript
 
     func Update(dt) { if (timer > 0) { timer -= dt; } }
 
-    // Varış pedi: bu nesne çıkana kadar yok sayılır
+    // Arrival pad: this object is ignored until it leaves
     func Receive(entity)
     {
         if (!ListContains(arrivals, entity)) { arrivals.Add(entity); }
@@ -38,7 +39,7 @@ script Teleporter : ConquerorScript
         if (requiredTag != "" && EntityGetTag(other) != requiredTag) { return; }
         var dest = FindEntity(destinationName);
         if (dest == null) { LogWarn("Teleporter: destination '" + destinationName + "' not found"); return; }
-        // Varış pedi de bir ışınlayıcıysa geleni hemen geri göndermesin
+        // If the arrival pad is a teleporter too, it must not send the arrival straight back
         if (HasScript(dest, "Teleporter")) { SendMessage(dest, "Receive", other); }
         var d = EntityGetWorldPosition(dest);
         var v = keepVelocity ? GetLinearVelocity(other) : null;
@@ -53,7 +54,7 @@ script Teleporter : ConquerorScript
             if (v != null) { SetLinearVelocity(other, v.x, v.y, v.z); }
             else { SetLinearVelocity(other, 0, 0, 0); }
         }
-        // Varış efekti (pedin çocuğunda Particle System varsa)
+        // Arrival effect (if the pad's child has a Particle System)
         for (var c in EntityGetChildren(dest))
         {
             if (EntityHasComponent(c, "ParticleSystem")) { ParticleEmit(c, 30); }
@@ -63,7 +64,7 @@ script Teleporter : ConquerorScript
         timer = cooldown;
     }
 
-    // Yalnızca hareket eden nesneler: karakterler ve dinamik gövdeler (zemin / duvarlar ışınlanmaz)
+    // Only moving objects: characters and dynamic bodies (the ground / walls are not teleported)
     func CanTravel(e)
     {
         if (EntityHasComponent(e, "CharacterController")) { return true; }

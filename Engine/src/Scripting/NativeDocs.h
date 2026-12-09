@@ -5,8 +5,8 @@
 
 namespace Conqueror::Scripting
 {
-    // nativebridge fonksiyonlarının imza ve açıklamaları (kod tamamlama, görsel betik düğümleri, yapay zekâ istemi).
-    // Listede olmayan fonksiyonlar için yalnızca ad ve argüman sayısı gösterilir.
+    // Signatures and descriptions of the nativebridge functions (code completion, visual script nodes, the AI
+    // prompt). For functions not in the list only the name and argument count are shown.
     struct NativeDoc
     {
         const char* Signature;
@@ -51,7 +51,7 @@ namespace Conqueror::Scripting
             { "Teleport2D", { "Teleport2D(x, y, angle = current)", "Moves the entity and its 2D body instantly.", "Physics 2D" } },
             { "SetGravity2D", { "SetGravity2D(x, y)", "Sets 2D world gravity.", "Physics 2D" } },
             { "GetGravity2D", { "GetGravity2D() -> {x, y}", "2D world gravity.", "Physics 2D" } },
-            // Editor (yalnızca addon editör betiklerinde)
+            // Editor (only in addon editor scripts)
             { "EditorAddMenuItem", { "EditorAddMenuItem(\"Category/Item\", \"Method\")", "Adds an item under the Addons menu; calls Method (undoable).", "Editor" } },
             { "EditorAddToolButton", { "EditorAddToolButton(label, icon, \"Method\", tooltip = \"\")", "Adds a button to the ADDONS ribbon tab (Font Awesome icon name, e.g. \"cube\").", "Editor" } },
             { "EditorAddPanel", { "EditorAddPanel(title, \"DrawMethod\", open = false)", "Registers a dockable panel; DrawMethod runs every frame and can use Gui* functions.", "Editor" } },
@@ -90,7 +90,7 @@ namespace Conqueror::Scripting
             { "GuiUnindent", { "GuiUnindent()", "Undo GuiIndent.", "Editor GUI" } },
             { "GuiBeginDisabled", { "GuiBeginDisabled(disabled = true)", "Grey out following widgets until GuiEndDisabled.", "Editor GUI" } },
             { "GuiEndDisabled", { "GuiEndDisabled()", "Ends GuiBeginDisabled.", "Editor GUI" } },
-            // Gürültü (prosedürel içerik)
+            // Noise (procedural content)
             { "NoiseSimplex2D", { "NoiseSimplex2D(x, y, seed = 0) -> float", "Simplex noise in [-1, 1]; scale coordinates to change feature size.", "Noise" } },
             { "NoiseSimplex3D", { "NoiseSimplex3D(x, y, z, seed = 0) -> float", "3D simplex noise in [-1, 1] (use z as time for animation).", "Noise" } },
             { "NoisePerlin2D", { "NoisePerlin2D(x, y, seed = 0) -> float", "Classic Perlin gradient noise in about [-1, 1].", "Noise" } },
@@ -98,7 +98,7 @@ namespace Conqueror::Scripting
             { "NoiseFBM2D", { "NoiseFBM2D(x, y, octaves = 4, lacunarity = 2, gain = 0.5, seed = 0) -> float", "Fractal (layered) simplex noise - terrain, clouds, islands.", "Noise" } },
             { "NoiseWorley2D", { "NoiseWorley2D(x, y, seed = 0) -> float", "Cellular (Voronoi) noise: distance to the nearest feature point.", "Noise" } },
             { "NoiseValueNoise2D", { "NoiseValueNoise2D(x, y, seed = 0) -> float", "Smooth value noise.", "Noise" } },
-            // Grid / Tilemap (ilk argüman: karo haritası varlığı; -1 = bu varlık)
+            // Grid / Tilemap (first argument: the tile map entity; -1 = this entity)
             { "TilemapSetTile", { "TilemapSetTile(map, x, y, tile, r = 1, g = 1, b = 1, a = 1) -> bool", "Paints a palette tile into a cell (optional per-cell tint).", "Grid" } },
             { "TilemapGetTile", { "TilemapGetTile(map, x, y) -> int", "Palette index in a cell, or -1 when empty.", "Grid" } },
             { "TilemapClearTile", { "TilemapClearTile(map, x, y)", "Erases one cell.", "Grid" } },
@@ -345,7 +345,7 @@ namespace Conqueror::Scripting
             { "Vec3Length", { "Vec3Length(v)", "Length of a vector map.", "Math" } },
             { "Vec3Normalize", { "Vec3Normalize(v)", "Unit-length vector.", "Math" } },
             { "Vec3Distance", { "Vec3Distance(a, b)", "Distance between two points.", "Math" } },
-            // UI (hedef: varlık kimliği, varlık adı ya da -1 = bu varlık)
+            // UI (target: the entity ID, the entity name or -1 = this entity)
             { "UISetText", { "UISetText(target, text) -> bool", "Sets the text of a UI Text / Input Field / Text Renderer (or a button's label).", "UI" } },
             { "UIGetText", { "UIGetText(target) -> string", "Text of a UI Text, Input Field, Text Renderer or the selected Dropdown option.", "UI" } },
             { "UISetColor", { "UISetColor(target, r, g, b, a = 1) -> bool", "Tints a UI Image (or UI Text / Sprite Renderer).", "UI" } },
@@ -633,7 +633,7 @@ namespace Conqueror::Scripting
             { "ParticleSetPreset", { "ParticleSetPreset(target, \"Fire\") -> bool", "Applies a preset: Fire, Smoke, Sparks, Rain, Snow, Explosion, Magic, Dust.", "Particles" } },
             { "ParticleSetColor", { "ParticleSetColor(target, r, g, b, a = 1) -> bool", "Start color of new particles.", "Particles" } },
             { "ParticleSetRate", { "ParticleSetRate(target, perSecond) -> bool", "Emission rate over time.", "Particles" } },
-            // Ses (ateşle-unut)
+            // Audio (fire and forget)
             { "AudioPlayOneShot", { "AudioPlayOneShot(\"Assets/Audio/jump.wav\", volume = 1, pitch = 1, pan = 0, group = \"SFX\") -> handle", "Plays a sound once (overlapping allowed) through a mixer group; freed when finished.", "Audio" } },
             { "AudioPlayOneShotAt", { "AudioPlayOneShotAt(path, x, y, z, volume = 1, pitch = 1, group = \"SFX\") -> handle", "3D one-shot at a world position (fades with distance from the listener).", "Audio" } },
             { "AudioStopOneShot", { "AudioStopOneShot(handle)", "Stops a one-shot early.", "Audio" } },
@@ -701,7 +701,7 @@ namespace Conqueror::Scripting
             { "AudioGetGroupVolume", { "AudioGetGroupVolume(\"Music\") -> float", "Mixer group volume (linear).", "Audio" } },
             { "AudioSetGroupMute", { "AudioSetGroupMute(\"SFX\", muted)", "Mutes / unmutes a mixer group.", "Audio" } },
             { "AudioApplySnapshot", { "AudioApplySnapshot(\"Paused\", seconds = 0.5)", "Blends the mixer to a saved snapshot.", "Audio" } },
-            // Betikler arası
+            // Between scripts
             { "SendMessage", { "SendMessage(target, \"Method\", ...args) -> bool", "Calls a method on every script of an entity (true if any script has it).", "Scripts" } },
             { "BroadcastMessage", { "BroadcastMessage(\"Method\", ...args) -> int", "Calls a method on every active script in the scene; returns how many handled it.", "Scripts" } },
             { "GetScriptField", { "GetScriptField(target, \"field\") -> value", "Reads a public field of another entity's script (number, bool or text).", "Scripts" } },
@@ -711,7 +711,7 @@ namespace Conqueror::Scripting
             { "GlobalSet", { "GlobalSet(key, value) -> bool", "Shares a number / bool / text between scripts and scene loads for this play session.", "Scripts" } },
             { "GlobalGet", { "GlobalGet(key, default = null) -> value", "Reads a shared value.", "Scripts" } },
             { "GlobalHas", { "GlobalHas(key) -> bool", "True if a shared value exists.", "Scripts" } },
-            // PlayerPrefs (kalıcı)
+            // PlayerPrefs (persistent)
             { "PrefsSetInt", { "PrefsSetInt(key, value)", "Stores an integer that survives restarts (high scores, settings).", "Prefs" } },
             { "PrefsGetInt", { "PrefsGetInt(key, default = 0) -> int", "Stored integer, or the default.", "Prefs" } },
             { "PrefsSetFloat", { "PrefsSetFloat(key, value)", "Stores a number that survives restarts.", "Prefs" } },

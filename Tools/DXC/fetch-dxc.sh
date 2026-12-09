@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 316: DirectX Shader Compiler çalışma zamanı (dxcompiler.dll + dxil.dll, yalnız Windows). Direct3D 12'de donanım ışın sorgusu (DXR 1.1
-# satır içi ışın izleme) Shader Model 6.5 ister: çeviri katmanı ışın sorgulu hesaplama gölgelendiricilerini DXC ile DXIL'e derler, dxil.dll
-# onu imzalar. DLL'ler editörün (build/bin) yanında yoksa Direct3D 12 ışın izlemeyi hesaplama BVH'si ile yapar. dxcompiler.dll LLVM /
-# NCSA ve MIT, dxil.dll Microsoft'un dağıtım lisansıyla oyunla birlikte dağıtılabilir (lisans dosyaları DLL'lerle birlikte kopyalanır).
-# CMake: -DCQ_DXC_DIR=<klasör> derlemede bin/'e kopyalar; Build Settings oyuncunun yanındaki DLL'leri Windows oyunlarına taşır.
+# 316: the DirectX Shader Compiler runtime (dxcompiler.dll + dxil.dll, Windows only). The hardware ray query on Direct3D 12 (DXR 1.1
+# inline ray tracing) needs Shader Model 6.5: the translation layer compiles the compute shaders with ray queries to DXIL with DXC, dxil.dll
+# signs it. If the DLLs are not next to the editor (build/bin), Direct3D 12 does ray tracing with the compute BVH. dxcompiler.dll (LLVM /
+# NCSA and MIT) and dxil.dll (Microsoft's distribution license) may be shipped with the game (the license files are copied with the DLLs).
+# CMake: -DCQ_DXC_DIR=<folder> copies them into bin/ at build time; Build Settings carries the DLLs next to the player into Windows games.
 #
-#   Tools/DXC/fetch-dxc.sh <klasör> [x64|arm64]
+#   Tools/DXC/fetch-dxc.sh <folder> [x64|arm64]
 set -euo pipefail
 DXC_TAG="v1.9.2609"
 DXC_ZIP="dxc_2026_09_29.zip"

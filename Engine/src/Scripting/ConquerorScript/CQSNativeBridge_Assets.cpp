@@ -19,7 +19,7 @@
 
 #include <unordered_map>
 
-// Create menüsündeki varlık türlerinin betik çağrıları
+// Script calls of the asset types in the Create menu
 namespace Conqueror::CQS
 {
     using Conqueror::CQS::Value;
@@ -43,8 +43,8 @@ namespace Conqueror::CQS
 
     void RegisterAssetNatives(Scripting::NativeRegistry* vm)
     {
-        // Unity AssetBundle: LoadAssetBundle("AssetBundles/Linux/levels.cqbundle") -> tanıtıcı (0: açılamadı). Açık paketteki varlıklar
-        // her yükleyicide (LoadScene, SpawnPrefab, doku, ses ...) normal "Assets/..." yoluyla kullanılır
+        // Unity AssetBundle: LoadAssetBundle("AssetBundles/Linux/levels.cqbundle") -> a handle (0: could not open). The assets in an
+        // open bundle are used with their normal "Assets/..." path in every loader (LoadScene, SpawnPrefab, texture, audio ...)
         vm->DefineNative("LoadAssetBundle", [](int argc, Value* args) -> Value {
             if (argc < 1 || !args[0].IsString()) return Value::MakeInt(0);
             return Value::MakeInt(AssetBundles::Load(args[0].AsString()->Value));
@@ -79,8 +79,8 @@ namespace Conqueror::CQS
             MaterialParameterCollections::SetVector(args[0].AsString()->Value, args[1].AsString()->Value, ColorArg(argc, args, 2));
             return Value::MakeBool(true);
         }, -1);
-        // MPCGetScalar / MPCGetVector: geçerli değer (geçersiz kılma ya da Shader Globals Override dahil; Godot
-        // RenderingServer.global_shader_parameter_get)
+        // MPCGetScalar / MPCGetVector: the current value (including an override or Shader Globals Override;
+        // Godot RenderingServer.global_shader_parameter_get)
         vm->DefineNative("MPCGetScalar", [](int argc, Value* args) -> Value {
             float v = 0.0f;
             if (argc < 2 || !args[0].IsString() || !args[1].IsString() ||
@@ -100,7 +100,7 @@ namespace Conqueror::CQS
             m->Entries["w"] = Value::MakeFloat(v.w);
             return Value::MakeObject(m);
         }, 2);
-        // Canvas Render Target: CanvasBegin(path) ... CanvasEnd(); ardından doku her yerde kullanılabilir
+        // Canvas Render Target: CanvasBegin(path) ... CanvasEnd(); then the texture can be used anywhere
         vm->DefineNative("CanvasBegin", [](int argc, Value* args) -> Value {
             if (argc < 1 || !args[0].IsString()) return Value::MakeBool(false);
             s_Canvas.Target = Texture2D::Create(SceneSerializer::ResolveAssetPath(args[0].AsString()->Value));
@@ -161,7 +161,7 @@ namespace Conqueror::CQS
         ActorComponents::RegisterNatives(vm);
         MetaSounds::RegisterNatives(vm);
         BlendShapes::RegisterNatives(vm);
-        // Ses varlıkları
+        // Audio assets
         vm->DefineNative("SoundMixPush", [](int argc, Value* args) -> Value {
             return Value::MakeBool(argc > 0 && args[0].IsString() && SoundMixes::Push(args[0].AsString()->Value));
         }, 1);

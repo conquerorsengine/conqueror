@@ -1,9 +1,9 @@
 # template: platformer2d
-# 376: 2D Viewport'ta karo haritasından uzaklaşınca (hücre ~7 piksel) karoların üstünde düzensiz koyu dikey / yatay çizgiler ve kesik
-# görünen gri sütun çıkıyordu (kullanıcının 65-68'i). Karo kenarları hücre başına dört ince dörtgendi (hücrenin %4'ü): 1 pikselden ince
-# dörtgen piksel merkezine kimi yerde denk gelip kimi yerde gelmiyordu. Kenar artık hücreyi kaplayan tek dörtgen ve kenar bandının payı
-# mip zincirli bir çerçeve dokusunda: uzakta SSAA gibi tekdüze, yakında keskin. Ölçü: karo bölgesinde SSAA görüntüsünden 32 seviyeden çok
-# ayrılan piksel oranı (önceki derleme %10.9, şimdi %1.7)
+# 376: zooming out from a tile map in the 2D Viewport (cells ~7 pixels) showed irregular dark vertical / horizontal lines over the tiles
+# and a grey column that looked broken (the user's 65-68). The tile edges were four thin quads per cell (4 % of the cell): a quad thinner
+# than 1 pixel hit the pixel centre in some places and not in others. The edge is now a single quad covering the cell, with the edge
+# band's share in a frame texture with a mip chain: uniform like SSAA from afar, sharp up close. Measure: the share of pixels in the tile
+# region more than 32 levels off the SSAA image (previous build 10.9 %, now 1.7 %)
 timeout 300
 wait 60
 focus Viewport

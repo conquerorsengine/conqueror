@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <string>
 
-// Tween (Godot Tween / DOTween): bir özelliği süre boyunca hedef değere yumuşak geçişle taşır.
-// Özellikler: position / rotation (derece) / scale (yerel), color / alpha (Mesh Renderer, Sprite, UI Image / Text),
-// ya da "Bileşen.Alan" (ör. "PointLight.Intensity") ile kayıtlı herhangi bir sayı / vektör alanı.
+// Tween (Godot Tween / DOTween): moves a property to a target value over a duration with easing. Properties:
+// position / rotation (degrees) / scale (local), color / alpha (Mesh Renderer, Sprite, UI Image / Text), or any
+// registered number / vector field via "Component.Field" (e.g. "PointLight.Intensity").
 namespace Conqueror
 {
     class Scene;
@@ -35,14 +35,14 @@ namespace Conqueror
         float Delay = 0.0f;
         TweenEase Ease = TweenEase::SineInOut;
         int Loops = 0;                    // 0 bir kez, -1 sonsuz
-        bool Yoyo = false;                // döngülerde ileri-geri
-        bool Relative = false;            // hedef = başlangıç + değer
-        std::string OnComplete;           // bittiğinde varlığın betik metodu
+        bool Yoyo = false;                // back and forth in loops
+        bool Relative = false;            // target = start + value
+        std::string OnComplete;           // the entity's script method when done
     };
 
     namespace Tweens
     {
-        // Döndürür: tween kimliği (0 = özellik bulunamadı)
+        // Returns: the tween ID (0 = the property was not found)
         CQ_API uint32_t Start(Scene& scene, const TweenDesc& desc);
         CQ_API bool Kill(Scene& scene, uint32_t id, bool complete = false);
         CQ_API int KillAll(Scene& scene, uint32_t entity);

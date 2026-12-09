@@ -85,8 +85,8 @@ namespace Conqueror::Editor
         m_ScrollToBottom = true;
     }
 
-    // Akan çıktıyı satırlara böler ve ANSI SGR renk kodlarını uygular.
-    // Satır sonu gelmemiş kısım m_PartialLine'da bekler (ekranda geçici satır olarak görünür).
+    // Splits the streaming output into lines and applies the ANSI SGR colour codes. The part
+    // without a line break waits in m_PartialLine (shown as a temporary line on screen).
     void ConsolePanel::AppendOutput(const std::string& text, ImU32 defaultColor)
     {
         m_PartialLine += text;
@@ -188,7 +188,8 @@ namespace Conqueror::Editor
                 AppendLine("cd: no such directory: " + target, kErrorColor);
             return true;
         }
-        // Unreal tarzı konsol: "r.Bloom 0", "t.MaxFPS 60", "stat fps", "slomo 0.5", "help r." ('~' ile zorla)
+        // Unreal-style console: "r.Bloom 0", "t.MaxFPS 60", "stat fps", "slomo 0.5", "help r." (forced with
+        // '~')
         if (command[0] == '~' || ConsoleSystem::IsKnown(command))
         {
             std::string line = command[0] == '~' ? Trim(command.substr(1)) : command;
@@ -201,7 +202,7 @@ namespace Conqueror::Editor
         }
         if (command[0] == '>')
         {
-            // ConquerorScript REPL: oyun sırasında çalışan betik VM'inde değerlendirilir
+            // ConquerorScript REPL: evaluated in the script VM running during the game
             std::string code = Trim(command.substr(1));
             if (code.empty())
             {
@@ -254,7 +255,7 @@ namespace Conqueror::Editor
             m_History.erase(m_History.begin());
         m_HistoryPos = -1;
 
-        // Süreç çalışıyorsa satır onun stdin'ine gider
+        // If a process is running the line goes to its stdin
         if (m_Process && m_Process->IsRunning())
         {
             AppendLine(command, kDimColor);
@@ -325,7 +326,7 @@ namespace Conqueror::Editor
         }
         else if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion)
         {
-            // Son kelimeyi çalışma dizinindeki dosya/klasör adlarıyla tamamla
+            // Complete the last word with the file / folder names in the working directory
             const char* end = data->Buf + data->CursorPos;
             const char* start = end;
             while (start > data->Buf && start[-1] != ' ' && start[-1] != '\t' && start[-1] != '"')
@@ -356,7 +357,7 @@ namespace Conqueror::Editor
             }
             else if (matches.size() > 1)
             {
-                // Ortak önek + seçenekleri listele
+                // Common prefix + list the options
                 std::string common = matches[0];
                 for (auto& m : matches)
                 {
@@ -388,7 +389,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Araç çubuğu
+        // Toolbar
         if (ImGui::Button("Clear"))
         {
             m_Lines.clear();
@@ -418,7 +419,7 @@ namespace Conqueror::Editor
             UI::Badge(("running: " + m_RunningCommand).c_str(), UI::Colors::Warning);
         }
 
-        // Çıktı alanı (monospace yoksa varsayılan font)
+        // Output area (the default font if there is no monospace)
         float inputH = ImGui::GetFrameHeightWithSpacing() + 4.0f;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.06f, 0.065f, 0.075f, 1.0f));
         ImGui::BeginChild("##termout", ImVec2(0, -inputH), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
@@ -447,7 +448,7 @@ namespace Conqueror::Editor
         }
         if (!m_PartialLine.empty())
         {
-            // Henüz satır sonu gelmemiş çıktı (ör. "Password: " istemleri)
+            // Output without a line break yet (e.g. "Password: " prompts)
             std::string visible;
             for (size_t k = 0; k < m_PartialLine.size(); ++k)
             {
@@ -465,7 +466,7 @@ namespace Conqueror::Editor
             ImGui::SetScrollHereY(1.0f);
         m_ScrollToBottom = false;
 
-        // Sağ tık: kopyala
+        // Right click: copy
         if (ImGui::BeginPopupContextWindow("##termctx"))
         {
             if (ImGui::MenuItem("Copy All"))
@@ -485,7 +486,7 @@ namespace Conqueror::Editor
         ImGui::EndChild();
         ImGui::PopStyleColor();
 
-        // Komut satırı
+        // Command line
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kPromptColor));
         std::string folder = m_WorkingDirectory.filename().string();
         ImGui::AlignTextToFramePadding();
@@ -505,7 +506,7 @@ namespace Conqueror::Editor
             m_Input[0] = 0;
             m_FocusInput = true;
         }
-        // Ctrl+C: çalışan süreci durdur
+        // Ctrl+C: stop the running process
         if (running && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false) && !ImGui::GetIO().WantTextInput)
         {
             m_Process->Terminate();

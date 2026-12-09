@@ -36,7 +36,7 @@ namespace Conqueror
             return t;
         }
 
-        // Kütüphane tablosu: Kategori, Etiket, Sprite (doku), Sprite Adı (sayfa dilimi, isteğe bağlı)
+        // Library table: Category, Label, Sprite (texture), Sprite Name (sheet slice, optional)
         const std::vector<std::vector<std::string>>* Entries(const std::string& asset, SimpleAssets::Data& data)
         {
             if (asset.empty() || !SimpleAssets::Load(asset, data))
@@ -44,7 +44,7 @@ namespace Conqueror
             return &data.Table("Entries");
         }
 
-        // Kökten ad yoluyla kemik ("" = kök, "Kol/Ön Kol")
+        // A bone by name path from the root ("" = the root, "Arm/Forearm")
         Entity ResolvePath(Entity root, const std::string& path)
         {
             Entity cur = root;
@@ -72,7 +72,7 @@ namespace Conqueror
             return glm::length(p - (a + ab * t));
         }
 
-        // İkili bağlama verisi (sahne YAML'ında base64)
+        // Binary binding data (base64 in the scene YAML)
         std::string PackSkin(const SpriteSkinComponent& s)
         {
             std::string out;
@@ -208,7 +208,7 @@ namespace Conqueror
                 const auto* rows = Entries(lib, data);
                 if (!rows)
                     continue;
-                // Label Index (canlandırılabilir): kategorideki sıradan etiketi seçer
+                // Label Index (animatable): picks the label at that position in the category
                 if (r.LabelIndex >= 0 && r.LabelIndex != r.AppliedIndex)
                 {
                     int i = 0;
@@ -243,7 +243,8 @@ namespace Conqueror
             }
         }
 
-        // Sprite'ın (seçili dilim, yoksa kemikli ilk dilim) Skinning Editor verisi
+        // The sprite's (the selected slice, otherwise the first slice with bones) Skinning Editor
+        // data
         const SpriteDef* SliceWithSkin(const SpriteRendererComponent& sprite)
         {
             if (!sprite.Texture || sprite.Texture->GetPath().empty())
@@ -285,7 +286,7 @@ namespace Conqueror
                 return false;
             }
             auto& skin = e.GetComponent<SpriteSkinComponent>();
-            // Önceki kurulumun kökü
+            // The root of the previous setup
             if (Entity old = skin.RootBone ? scene.FindEntityByUUID(skin.RootBone) : Entity{})
                 if (old.GetParent() == e && old.GetComponent<TagComponent>().Tag == "Bones")
                     scene.DestroyEntity(old);
@@ -362,7 +363,7 @@ namespace Conqueror
                 return false;
             }
             scene.UpdateWorldTransforms();
-            // Kemikler: kök + altındaki Bone 2D'ler (derinlik öncelikli)
+            // Bones: the root + the Bone 2Ds under it (depth first)
             struct BoneInfo { std::string Path; glm::mat4 World; glm::vec2 A, B; };
             std::vector<BoneInfo> bones;
             std::function<void(Entity, const std::string&)> walk = [&](Entity b, const std::string& path) {
@@ -395,7 +396,7 @@ namespace Conqueror
             }
             const glm::mat4 spriteWorld = scene.ComputeWorldMatrix(entity);
             Unbind(skin);
-            // Skinning Editor verisi varsa onun ağı ve ağırlıkları kullanılır (kemikler ada göre eşlenir)
+            // If there is Skinning Editor data, its mesh and weights are used (the bones matched by name)
             if (const SpriteDef* def = SliceWithSkin(sprite))
             {
                 const auto& data = def->Skin;
@@ -449,7 +450,8 @@ namespace Conqueror
                     const glm::vec2 f((float)x / (float)gx, (float)y / (float)gy);
                     const glm::vec2 v = mn + (mx - mn) * f;
                     const glm::vec2 p = glm::vec2(spriteWorld * glm::vec4(v, 0.0f, 1.0f));
-                    // Otomatik ağırlık: kemik parçasına uzaklığın ters 4. kuvveti, en yakın 4 kemik
+                    // Automatic weights: inverse 4th power of the distance to the bone segment, the
+                    // nearest 4 bones
                     std::vector<std::pair<float, int>> w;
                     for (int i = 0; i < (int)bones.size(); ++i)
                     {
@@ -487,7 +489,7 @@ namespace Conqueror
             Entity root = skin->RootBone ? scene.FindEntityByUUID(skin->RootBone) : Entity{};
             if (!root)
                 return false;
-            // Kemiklerin şimdiki dünya matrisi * bağlama tersi
+            // The bones' current world matrix * the bind inverse
             std::vector<glm::mat4> m(skin->BonePaths.size(), glm::mat4(1.0f));
             for (size_t i = 0; i < skin->BonePaths.size(); ++i)
             {

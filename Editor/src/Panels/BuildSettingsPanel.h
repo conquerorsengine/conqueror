@@ -8,20 +8,21 @@
 
 namespace Conqueror::Editor
 {
-    // File > Build Settings (Unity benzeri): derlenecek sahneler (sıra + etkinlik), hedef platform,
-    // oyuncu ayarları (pencere, tam ekran, simge), çıktı klasörü ve "Build" / "Build And Run".
+    // File > Build Settings (like Unity): the scenes to build (order + enabled), the target
+    // platform, player settings (window, fullscreen, icon), the output folder and "Build" / "Build
+    // And Run".
     class BuildSettingsPanel
     {
     public:
         void OnImGuiRender(bool* open);
 
-        // Editör: açık sahnenin yolu ("Add Open Scenes") ve proje kaydı
+        // Editor: the open scene's path ("Add Open Scenes") and the project save
         void SetCurrentSceneProvider(std::function<std::filesystem::path()> fn) { m_CurrentScene = std::move(fn); }
         void SetSaveProject(std::function<void()> fn) { m_SaveProject = std::move(fn); }
 
-        // Otomasyon ve menü
+        // Automation and menu
         bool StartBuild(bool run, std::string* error = nullptr);
-        // Tek tıkla: bu bilgisayarda modülü hazır olan tüm platformlar (Builds/<Platform>)
+        // One click: all platforms whose module is ready on this computer (Builds/<Platform>)
         bool StartBuildAll(std::string* error = nullptr);
         static std::vector<std::string> ReadyPlatforms();
         static std::filesystem::path DefaultOutputDir();
@@ -41,7 +42,8 @@ namespace Conqueror::Editor
         bool m_ShowLog = false;
         int m_DragFrom = -1;
         std::string m_Message;
-        // Taşınabilir paket (.cqspace) hedefi: pakete giremeyen yerel betikler (birkaç saniyede bir yeniden taranır)
+        // Portable package (.cqspace) target: native scripts that cannot go into the package (rescanned every few
+        // seconds)
         std::vector<std::pair<std::string, std::string>> m_PortableBlockers;
         double m_PortableScanTime = -100.0;
     };

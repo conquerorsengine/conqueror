@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Araç kamerası: arkadan izleme (yumuşak dönüş + hızla geri çekilme + hız FOV'u), fare / sağ çubukla etrafa bakma
-// (bırakınca arkaya döner), C / gamepad sağ omuz ile görünüm: Yakın, Uzak, Kaput. Arazide çarpışma: zemine gömülmez.
+// Vehicle camera: chase view (smooth turning + pulling back with speed + speed FOV), look around with the mouse /
+// right stick (turns back when released), C / gamepad right shoulder for the view: Near, Far, Hood. Collision with
+// the terrain: does not sink into the ground.
 script VehicleCamera : ConquerorScript
 {
     public string targetName = "Vehicle";
@@ -17,7 +18,7 @@ script VehicleCamera : ConquerorScript
     public float speedFov = 14.0;
     public float lookSensitivity = 0.18;
     [Header("State")]
-    public int view = 0;                 // 0 yakın, 1 uzak, 2 kaput
+    public int view = 0;                 // 0 near, 1 far, 2 hood
 
     private var target = -1;
     private float yaw = 0.0;
@@ -64,8 +65,9 @@ script VehicleCamera : ConquerorScript
         }
 
         var tp = EntityGetWorldPosition(target);
-        // Aracın yönü ileri / sağ vektörlerinden (Euler açıları belirsiz: fizik gövdesinin dönüşü 90 dereceyi geçince
-        // (180, 180 - yön, 180) biçiminde gelir; kamera aracın yanına geçiyor, kaput görünümü ters dönüyordu)
+        // The car's orientation from its forward / right vectors (the Euler angles are ambiguous: once the physics
+        // body's rotation passes 90 degrees it comes as (180, 180 - yaw, 180); the camera moved beside the car and
+        // the hood view flipped)
         var fwd = EntityGetForward(target);
         var rgt = EntityGetRight(target);
         var carYaw = MathRadToDeg(MathAtan2(-fwd.x, -fwd.z));
@@ -73,7 +75,7 @@ script VehicleCamera : ConquerorScript
         var carRoll = MathRadToDeg(MathAsin(MathClamp(rgt.y, -1.0, 1.0)));
         var v = GetLinearVelocity(target);
         var sp = v != null ? MathSqrt(v.x * v.x + v.z * v.z) : 0.0;
-        // Hareket yönüne bak (geri giderken araç yönü)
+        // Look along the direction of motion (the car's direction when reversing)
         var targetYaw = carYaw;
         var kRot = snapped ? 1.0 - MathExp(-rotationSharpness * dt) : 1.0;
         yaw = yaw + MathNormalizeAngle(targetYaw - yaw) * kRot;
@@ -82,7 +84,7 @@ script VehicleCamera : ConquerorScript
 
         if (view == 2)
         {
-            // Kaput: aracın önünde, hafif yukarıda; aracın yönünü sertçe izler
+            // Hood: in front of the car, slightly up; follows the car's direction tightly
             var hx = tp.x + fwd.x * 0.2;
             var hz = tp.z + fwd.z * 0.2;
             EntitySetWorldPosition(GetEntityId(), hx, tp.y + 1.32, hz);
@@ -98,7 +100,7 @@ script VehicleCamera : ConquerorScript
         var gx = tp.x + MathSin(r) * dist * MathCos(pr);
         var gz = tp.z + MathCos(r) * dist * MathCos(pr);
         var gy = tp.y + h + MathSin(pr) * dist;
-        // Zemine / duvara gömülme: hedeften kameraya ışın
+        // Sinking into the ground / a wall: a ray from the target to the camera
         var dx0 = gx - tp.x;
         var dy0 = gy - (tp.y + lookHeight);
         var dz0 = gz - tp.z;

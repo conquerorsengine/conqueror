@@ -47,7 +47,7 @@ namespace Conqueror
             return BoneKind::Other;
         }
 
-        // İskelet başına kemik türleri (önbellek)
+        // Bone kinds per skeleton (cache)
         const std::vector<BoneKind>& Kinds(const Skeleton& skeleton)
         {
             static std::unordered_map<const Skeleton*, std::vector<BoneKind>> cache;
@@ -125,13 +125,15 @@ namespace Conqueror
             const float width = std::clamp(c.BodyWidth, 0.7f, 1.4f);
             const float arm = std::clamp(c.ArmLength, 0.5f, 2.0f);
             const float leg = std::clamp(c.LegLength, 0.5f, 2.0f);
-            // Kök düğüm (model orijini, ayak hizası): tüm iskelet boyla ölçeklenir
+            // Root node (the model's origin, at foot level): the whole skeleton is scaled by the
+            // height
             pose[0].Scale *= height;
             for (size_t i = 0; i < nodes.size(); ++i)
             {
                 const int parent = nodes[i].Parent;
                 const BoneKind parentKind = parent >= 0 ? kinds[(size_t)parent] : BoneKind::Other;
-                // Uzunluk: kolun / bacağın çocuklarının yerel ötelemesi uzar (kalınlık değişmez)
+                // Length: the local translation of the arm's / leg's children grows (the thickness
+                // does not change)
                 if (parentKind == BoneKind::Arm && arm != 1.0f)
                     pose[i].Translation *= arm;
                 if (parentKind == BoneKind::Leg && leg != 1.0f)
@@ -143,7 +145,8 @@ namespace Conqueror
                     pose[i].Scale.x *= width;
                     pose[i].Scale.z *= width;
                 }
-                // Gövde genişliği çocuklara geçmesin (kollar / baş / bacaklar şişmesin)
+                // The body width must not pass to the children (the arms / head / legs must not
+                // swell)
                 if (parentKind == BoneKind::Spine && kinds[i] != BoneKind::Spine && width != 1.0f)
                 {
                     pose[i].Scale.x /= width;
@@ -161,7 +164,7 @@ namespace Conqueror
                 auto& mc = view.get<MeshRendererComponent>(h);
                 if (!mc.ModelData)
                     continue;
-                // Model değiştiyse (yeni dosya / sahne yükleme / kopyalanan bileşen) örnek kopyası yeniden kurulur
+                // If the model changed (a new file / scene load / a copied component) the instance copy is rebuilt
                 if (mc.ModelData != c.InstanceModel)
                 {
                     c.InstanceModel = std::make_shared<Model>(*mc.ModelData);
@@ -175,7 +178,7 @@ namespace Conqueror
                 if (sig == c.AppliedSignature)
                     continue;
                 const glm::vec3 skin = SkinColor(c.SkinTone);
-                // Kıyafet dokusu (yüklenemezse yok sayılır)
+                // Clothing texture (ignored if it cannot be loaded)
                 std::shared_ptr<Texture2D> outfit;
                 if (!c.OutfitTexture.empty())
                 {

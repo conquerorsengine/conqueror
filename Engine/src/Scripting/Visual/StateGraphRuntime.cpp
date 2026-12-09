@@ -140,7 +140,8 @@ namespace Conqueror::Scripting
                 Enter(g, t.To);
                 break;
             }
-            // Bu karede karşılanmayan tetikleyiciler bekletilmez (Unity: olay o anda geçerlidir)
+            // Triggers not handled this frame are not held (Unity: the event is valid at that
+            // moment)
             g.Triggers.clear();
         }
 
@@ -294,7 +295,7 @@ namespace Conqueror::Scripting
         {
             auto* g = static_cast<Graph*>(instance);
             if (method == "Awake" || method == "OnCreate" || method == "OnUpdate" || method == "OnLateUpdate")
-                return true;    // Awake durum ilk girildiğinde çağrılır; OnUpdate Update içinde iletilir
+                return true;    // Awake is called when the state is first entered; OnUpdate is passed on in Update
             ScriptContext::EntityScope scope(g->Entity);
             if (method == "Start")
             {
@@ -369,7 +370,7 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        // Geçişlerde kullanılan değişkenler Inspector'da Script alanı olarak görünür
+        // The variables used in transitions show in the Inspector as Script fields
         bool GetFields(const std::string& path, const std::string& className, std::vector<ScriptFieldInfo>& fields, std::string* error) override
         {
             (void)className;
@@ -461,17 +462,18 @@ namespace Conqueror::Scripting
         void RegisterNatives(NativeRegistry* vm)
         {
             using CQS::Value;
-            // StateGraphTrigger(entity, "Alert") -> bu varlığın çalışan State Graph'larına tetikleyici
+            // StateGraphTrigger(entity, "Alert") -> a trigger to this entity's running State Graphs
             vm->DefineNative("StateGraphTrigger", [](int argc, Value* args) -> Value {
                 if (argc < 2 || !args[1].IsString()) return Value::MakeBool(false);
                 return Value::MakeBool(Trigger((uint32_t)args[0].ToNumber(), args[1].AsString()->Value));
             }, 2);
-            // StateGraphSetVariable(entity, "HasTarget", true): Variable Is True / False geçişleri için
+            // StateGraphSetVariable(entity, "HasTarget", true): for Variable Is True / False
+            // transitions
             vm->DefineNative("StateGraphSetVariable", [](int argc, Value* args) -> Value {
                 if (argc < 3 || !args[1].IsString()) return Value::MakeBool(false);
                 return Value::MakeBool(SetVariable((uint32_t)args[0].ToNumber(), args[1].AsString()->Value, args[2].IsTruthy()));
             }, 3);
-            // StateGraphGetState(entity) -> geçerli durumun adı
+            // StateGraphGetState(entity) -> the current state's name
             vm->DefineNative("StateGraphGetState", [](int argc, Value* args) -> Value {
                 if (argc < 1) return Value::MakeString("");
                 return Value::MakeString(CurrentState((uint32_t)args[0].ToNumber()));

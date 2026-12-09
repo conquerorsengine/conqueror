@@ -27,7 +27,7 @@ def finish(img, size, name):
     img.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, "AR", name))
 
 
-# Düzlem görselleştirici (ARCore gibi): hafif beyaz dolgu üstünde düzenli beyaz noktalar. 4 x 4 nokta, döşenir.
+# Plane visualiser (like ARCore): regular white dots over a light white fill. 4 x 4 dots, tiled.
 size = 128
 img = canvas(size)
 d = ImageDraw.Draw(img)
@@ -40,7 +40,8 @@ for i in range(4):
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 235))
 finish(img, size, "plane_dots.png")
 
-# Yerleştirme göstergesi: dört boşluklu halka + orta nokta, koyu gölge halkası (açık zeminde de seçilsin)
+# Placement indicator: a ring with four gaps + a centre dot, a dark shadow ring (so it stands out on a
+# light floor too)
 size = 256
 img = canvas(size)
 sh = canvas(size)
@@ -59,7 +60,7 @@ sh = sh.filter(ImageFilter.GaussianBlur(3 * SS))
 out = Image.alpha_composite(sh, img)
 finish(out, size, "reticle.png")
 
-# Seçim halkası: yumuşak kenarlı ince halka (betik renklendirir)
+# Selection ring: a thin soft-edged ring (the script colours it)
 img = canvas(size)
 px = img.load()
 for y in range(0, size * SS, SS):
@@ -73,7 +74,7 @@ for y in range(0, size * SS, SS):
                 px[x + ox, y + oy] = (255, 255, 255, int(255 * a))
 finish(img, size, "selection_ring.png")
 
-# Öznitelik noktası: yumuşak parlak nokta
+# Feature point: a soft bright dot
 size = 64
 img = canvas(size)
 px = img.load()
@@ -85,7 +86,7 @@ for y in range(size * SS):
         px[x, y] = (255, 255, 255, int(255 * a))
 finish(img, size, "feature_point.png")
 
-# Tarama simgesi: eğik telefon + iki yanda hareket yayları (ARCore'un "yüzey bul" animasyonu gibi)
+# Scan icon: a tilted phone + motion arcs on both sides (like ARCore's "find a surface" animation)
 size = 160
 img = canvas(size)
 d = ImageDraw.Draw(img)
@@ -108,7 +109,7 @@ for side in (-1, 1):
         d.arc(box, start, start + 44, fill=(255, 255, 255, 230 - k * 90), width=5 * SS)
 finish(img, 160, "scan_phone.png")
 
-# Yerleştirme sesi: yumuşak "pop" (yükselen kısa ton + hafif tık), 0.18 s
+# Placement sound: a soft "pop" (a short rising tone + a light click), 0.18 s
 rate = 22050
 n = int(rate * 0.18)
 t = np.arange(n) / rate
@@ -123,7 +124,7 @@ with wave.open(os.path.join(OUT, "AR", "place.wav"), "wb") as w:
     w.setframerate(rate)
     w.writeframes(pcm.tobytes())
 
-# Oda dokuları: Archviz şablonuyla aynı (Poly Haven / ambientCG CC0)
+# Room textures: the same as the Archviz template (Poly Haven / ambientCG CC0)
 for name in ("laminate_floor_02.jpg", "white_plaster.jpg", "fabric_pattern_07.jpg", "lawn_grass.jpg"):
     shutil.copy(os.path.join(ROOT, "Projects", "archviz", "Assets", "Textures", name), os.path.join(OUT, "Textures", name))
 print("ok")

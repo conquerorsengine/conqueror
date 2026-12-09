@@ -7,7 +7,8 @@
 
 namespace Conqueror
 {
-    // Yol üstü nokta: LinkIndex >= 0 ise bu noktaya bir NavMesh Link ile (atlama / tırmanma) varılır
+    // A point on the path: if LinkIndex >= 0 this point is reached through a NavMesh Link (jump /
+    // climb)
     struct NavPathPoint
     {
         glm::vec3 Position{ 0.0f };
@@ -22,26 +23,26 @@ namespace Conqueror
         float StoppingDistance = 0.5f;
         float Radius = 0.5f;
         float Height = 2.0f;
-        float BaseOffset = 0.0f;           // pivot ile zemin arası
+        float BaseOffset = 0.0f;           // between the pivot and the ground
         bool AutoBraking = true;
         bool AutoTraverseLinks = true;
         bool AvoidOtherAgents = true;
-        int AvoidancePriority = 50;        // düşük = öncelikli (diğerleri ondan kaçar)
-        uint32_t AreaMask = 0xFFFFFFFFu;   // yürünebilecek alanlar
+        int AvoidancePriority = 50;        // low = priority (the others avoid it)
+        uint32_t AreaMask = 0xFFFFFFFFu;   // walkable areas
 
         bool IsStopped = false;
 
         // Yol durumu
         bool HasPath = false;
-        std::vector<glm::vec3> Path;       // köşe noktaları (betik / eski API)
+        std::vector<glm::vec3> Path;       // corner points (script / old API)
         std::vector<NavPathPoint> PathPoints;
         int CurrentPathIndex = 0;
         glm::vec3 Destination = glm::vec3(0.0f);
         glm::vec3 Velocity = glm::vec3(0.0f);
         float RemainingDistance = 0.0f;
-        bool PathComplete = true;          // hedefe tam ulaşan yol mu (yoksa en yakın nokta)
+        bool PathComplete = true;          // is it a path reaching the target exactly (otherwise the nearest point)
 
-        // Bağlantı (link) geçişi
+        // Link traversal
         bool OnLink = false;
         float LinkT = 0.0f;
         glm::vec3 LinkStart{ 0.0f }, LinkEnd{ 0.0f };
@@ -57,7 +58,7 @@ namespace Conqueror
         glm::vec3 Size = glm::vec3(1.0f);
         glm::vec3 Center = glm::vec3(0.0f);
 
-        bool Carve = true; // NavMesh'te delik açıp açmayacağı
+        bool Carve = true; // whether to carve a hole in the NavMesh
 
         NavMeshObstacleComponent() = default;
         NavMeshObstacleComponent(const NavMeshObstacleComponent&) = default;
@@ -65,10 +66,10 @@ namespace Conqueror
 
     enum class NavCollectObjects : int { All = 0, Children };
 
-    // Unity NavMeshSurface: ajan tipine göre yürünebilir yüzeyi pişirir (voksel yükseklik alanı)
+    // Unity NavMeshSurface: bakes the walkable surface for an agent type (a voxel height field)
     struct NavMeshSurfaceComponent
     {
-        int AreaType = 0;                  // varsayılan alan (0 Walkable, 1 Not Walkable, 2 Jump, 3+ kullanıcı)
+        int AreaType = 0;                  // default area (0 Walkable, 1 Not Walkable, 2 Jump, 3+ user)
         bool OverrideVoxelSize = false;
         float VoxelSize = 0.166f;
         NavCollectObjects CollectObjects = NavCollectObjects::All;
@@ -76,13 +77,14 @@ namespace Conqueror
         float AgentHeight = 2.0f;
         float MaxSlope = 45.0f;            // derece
         float StepHeight = 0.4f;
-        bool BakeOnPlay = true;            // oyun başlarken (veri yoksa / sahne değiştiyse) pişir
+        bool BakeOnPlay = true;            // bake when the game starts (if there is no data / the scene changed)
 
         NavMeshSurfaceComponent() = default;
         NavMeshSurfaceComponent(const NavMeshSurfaceComponent&) = default;
     };
 
-    // Unity NavMeshModifier: bu nesnenin (ve çocuklarının) geometrisinin alanını değiştirir ya da pişirmeden çıkarır
+    // Unity NavMeshModifier: changes the area of this object's (and its children's) geometry or leaves it out of the
+    // bake
     struct NavMeshModifierComponent
     {
         bool OverrideArea = true;
@@ -91,7 +93,8 @@ namespace Conqueror
         bool ApplyToChildren = true;
     };
 
-    // Unity NavMeshModifierVolume: kutu içindeki yüzeylerin alanını değiştirir (su, çamur, yasak bölge)
+    // Unity NavMeshModifierVolume: changes the area of the surfaces inside the box (water, mud, a
+    // forbidden zone)
     struct NavMeshModifierVolumeComponent
     {
         glm::vec3 Size{ 4.0f, 4.0f, 4.0f };
@@ -99,7 +102,8 @@ namespace Conqueror
         int Area = 1;
     };
 
-    // Unity NavMeshLink: iki noktayı bağlar (atlama, merdiven, boşluk); ajan otomatik geçer
+    // Unity NavMeshLink: connects two points (a jump, a ladder, a gap); agents cross it
+    // automatically
     struct NavMeshLinkComponent
     {
         glm::vec3 StartPoint{ 0.0f, 0.0f, -2.0f };   // yerel

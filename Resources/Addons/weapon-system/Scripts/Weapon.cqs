@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Silah: mode 0 anında isabet (ışın), 1 mermi (Projectile prefabı). Nişan "aimFrom" adlı varlıktan
-// (ör. kamera) ya da bu varlıktan ileri yöne. Sol fare ateş, R şarjör değiştir (useInput).
-// Hasar hedefin betiklerine "Damage" iletisiyle gider (Health bileşeni).
+// Weapon: mode 0 hitscan (ray), 1 projectile (a Projectile prefab). Aims forward from the entity
+// named "aimFrom" (e.g. the camera) or from this entity. Left mouse fires, R reloads (useInput).
+// Damage goes to the target's scripts with a "Damage" message (Health component).
 script Weapon : ConquerorScript
 {
     public int mode = 0;
@@ -22,7 +22,7 @@ script Weapon : ConquerorScript
     public bool useInput = true;
     public string fireSound = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int ammo = 30;
     public bool reloading = false;
     public int shotsFired = 0;
@@ -36,7 +36,7 @@ script Weapon : ConquerorScript
     func Start()
     {
         ammo = magazineSize;
-        // Sahip: en üstteki ata (oyuncu); kendi ışınlarımız ona çarpmaz
+        // Owner: the topmost ancestor (the player); our own rays do not hit it
         owner = GetEntityId();
         var p = EntityGetParent(owner);
         while (p != null && p >= 0) { owner = p; p = EntityGetParent(p); }
@@ -75,7 +75,7 @@ script Weapon : ConquerorScript
         SendMessage(GetEntityId(), "OnReloaded");
     }
 
-    // Ateş et (kod / test için de): başarılıysa true
+    // Fire (also for code / tests): true on success
     func Fire()
     {
         if (reloading || cooldown > 0) { return false; }
@@ -150,7 +150,7 @@ script Weapon : ConquerorScript
         SetScriptField(p, "ownerId", owner);
     }
 
-    // Çocuk parçacık sistemini (adıyla) yay: point verilirse oraya
+    // Emit the child particle system (by name): at point if given
     func Flash(name, point)
     {
         var fx = EntityFindChild(GetEntityId(), name);

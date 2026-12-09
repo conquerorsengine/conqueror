@@ -1,7 +1,8 @@
 # template: empty
-# Unreal Event Dispatcher ve Blueprint Interface iki varlık arasında: Listener, Caller'ın OnPing dağıtıcısına iki özel olay bağlar ve
-# birini çözer (Unbind); Caller her 0.1 sn OnPing'i Value=7 ile çağırır. Listener Damageable arayüzünü uygular (TakeDamage, dönüş
-# değeri); Caller Interface Message ile çağırır, Does Implement Interface hedefte true, kendisinde false olmalı.
+# Unreal Event Dispatcher and Blueprint Interface between two entities: Listener binds two custom events to Caller's OnPing
+# dispatcher and unbinds one (Unbind); Caller calls OnPing with Value=7 every 0.1 s. Listener implements the Damageable interface
+# (TakeDamage, a return value); Caller calls it with an Interface Message, Does Implement Interface must be true on the target and
+# false on itself.
 wait 40
 vs new Assets/Scripts/Listener.cqgraph
 vsx interface Assets/Types/Damageable.cqinterface TakeDamage|Amount|true

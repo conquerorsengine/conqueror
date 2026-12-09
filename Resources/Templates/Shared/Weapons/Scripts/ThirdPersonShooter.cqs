@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Üçüncü şahıs nişancı (omuz kamerası): MannequinCharacter'ın üstüne silah kullanımı ekler.
-// Sağ tık / LT nişan (omuz üstü kamera, karakter kameraya döner), sol tık / RT ateş (kameranın ortasından),
-// R şarjör. Silah: "Mesh" altında Muzzle çocuğu olan varlık (el kemiğine bağlı).
+// Third-person shooter (over-the-shoulder camera): adds weapon handling on top of MannequinCharacter. Right
+// click / LT aim (an over-the-shoulder camera, the character turns to the camera), left click / RT fire
+// (from the middle of the camera), R reload. Weapon: the entity under "Mesh" with a Muzzle child (attached
+// to the hand bone).
 script ThirdPersonShooter : ConquerorScript
 {
     public bool fireWithoutAim = false;
@@ -40,7 +41,7 @@ script ThirdPersonShooter : ConquerorScript
         return -1;
     }
 
-    // Silah: doğrudan çocuğu "Muzzle" olan varlık
+    // Weapon: the entity whose direct child is "Muzzle"
     func FindWeapon(e)
     {
         foreach (var c in EntityGetChildren(e))
@@ -65,7 +66,7 @@ script ThirdPersonShooter : ConquerorScript
     {
         if (weapon < 0) { weapon = FindWeapon(GetEntityId()); }
         var dead = GetScriptField(GetEntityId(), "dead") == true;
-        // Şarjör değiştirirken nişan alınmaz
+        // No aiming while reloading
         var reloadingNow = weapon >= 0 && GetScriptField(weapon, "reloading") == true;
         SetScriptField(GetEntityId(), "aimBlocked", reloadingNow);
         SetScriptField(GetEntityId(), "aimHold", aimInput && !reloadingNow);
@@ -82,7 +83,8 @@ script ThirdPersonShooter : ConquerorScript
             {
                 var o = EntityGetWorldPosition(cam);
                 var d = EntityGetForward(cam);
-                // Kamera karakterin arkasında: ışını karakterin önünden başlat (arkadaki engellere çarpmasın)
+                // The camera is behind the character: start the ray in front of the character (so it does not
+                // hit obstacles behind)
                 var arm = GetScriptField(GetEntityId(), "aimArmLength");
                 var skip = arm == null ? 1.7 : arm;
                 o = {x: o.x + d.x * skip, y: o.y + d.y * skip, z: o.z + d.z * skip};

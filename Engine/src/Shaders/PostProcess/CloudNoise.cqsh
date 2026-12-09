@@ -1,6 +1,6 @@
 #language GLSL
-// Bulut gürültüsü: döşenebilir 64³ hacim, 2B atlas olarak tek geçişte çizilir (8x8 karo, karo başına 64² + 1 texel sarmalı kenar;
-// tüm arka uçlarda 2B doku yeterli). R Perlin-Worley (şekil), GBA Worley FBM (aşınma)
+// Cloud noise: a tileable 64³ volume, drawn in one pass as a 2D atlas (8x8 tiles, 64² + 1 texel wrapped border per tile; a 2D
+// texture is enough on every back end). R Perlin-Worley (shape), GBA Worley FBM (erosion)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -18,8 +18,8 @@ void main()
 layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 
-const float kSize = 64.0;   // hacim kenarı
-const float kTile = 66.0;   // karo (kenarlı)
+const float kSize = 64.0;   // volume edge
+const float kTile = 66.0;   // tile (with border)
 
 vec3 Hash33(vec3 p)
 {
@@ -27,7 +27,7 @@ vec3 Hash33(vec3 p)
     return fract(sin(p) * 43758.5453123);
 }
 
-// Döşenebilir gradyan gürültüsü (periyot = freq)
+// Tileable gradient noise (period = freq)
 float GradientNoise(vec3 x, float freq)
 {
     vec3 p = floor(x);
@@ -46,7 +46,7 @@ float GradientNoise(vec3 x, float freq)
     return mix(mix(x0, x1, u.y), mix(x2, x3, u.y), u.z);
 }
 
-// Döşenebilir Worley (hücre gürültüsü): en yakın noktaya uzaklık (0..1)
+// Tileable Worley (cell noise): distance to the nearest point (0..1)
 float Worley(vec3 x, float freq)
 {
     vec3 id = floor(x);
@@ -86,7 +86,8 @@ float Remap(float v, float a, float b, float c, float d) { return c + (v - a) / 
 
 void main()
 {
-    // Atlas texeli -> hacim koordinatı (kenar texelleri karşı kenardan sarılır: donanım çift doğrusal süzmesi doğru kalır)
+    // Atlas texel -> volume coordinate (the border texels wrap from the opposite edge: the hardware's bilinear filtering
+    // stays right)
     vec2 texel = floor(gl_FragCoord.xy);
     vec2 tile = floor(texel / kTile);
     vec2 inTile = texel - tile * kTile - 1.0;

@@ -7,8 +7,8 @@
 
 namespace Conqueror::Editor
 {
-    // İstatistikler: Scene/Game görünümlerinin sağ üst köşesine sabitlenmiş,
-    // ">" ile katlanabilen bir katman olarak çizilir (ayrı yüzen pencere değil).
+    // Statistics: drawn as an overlay pinned to the top right corner of the Scene / Game views,
+    // collapsible with ">" (not a separate floating window).
     class StatsPanel
     {
     public:
@@ -17,17 +17,17 @@ namespace Conqueror::Editor
         StatsPanel() = default;
         ~StatsPanel() = default;
 
-        // Geriye dönük uyumluluk: ayrı pencere
+        // Backward compatibility: a separate window
         void OnImGuiRender();
 
-        // Mevcut pencerenin içinde sabit katman. anchor: alignRight ise sağ üst,
-        // değilse sol üst köşe. expanded: katlanma durumu (görünüm başına ayrı)
+        // A fixed overlay inside the current window. anchor: the top right corner if alignRight,
+        // otherwise the top left. expanded: the collapse state (separate per view)
         void DrawOverlay(const char* id, const ImVec2& anchor, bool alignRight, bool& expanded, float maxHeight = 0.0f);
 
         void SetStats(const RendererStats& stats);
         void SetFPS(float fps, float frameTime);
-        // Ölçüm hazır olana kadar gösterilen tahmin (ekranın yenileme hızı; dikey eşitlemeyle editör bu hızda döner): Stats ilk
-        // karesinde de boş görünmez (259)
+        // The estimate shown until the measurement is ready (the screen's refresh rate; with vertical sync the editor runs at
+        // this rate): Stats does not look empty on its first frame either (259)
         void SetEstimate(float refreshHz) { m_EstimateHz = refreshHz; }
         void SetEntityCount(uint32_t count) { m_EntityCount = count; }
 
@@ -37,11 +37,11 @@ namespace Conqueror::Editor
         RendererStats m_Stats;
         float m_FPS = 0.0f;
         float m_FrameTime = 0.0f;
-        // Başlıkta gösterilen: çeyrek saniyelik ortalama; açılıştaki yükleme kareleri sayılmaz (Stats ilk anda kırmızı 10 FPS gösteriyordu)
+        // Shown in the title: a quarter-second average; the loading frames at startup are not counted (Stats showed a red 10 FPS at first)
         float m_ShownFPS = 0.0f, m_ShownFrameTime = 0.0f;
         float m_AccumMs = 0.0f, m_SinceStartMs = 0.0f;
         int m_AccumFrames = 0, m_GoodFrames = 0;
-        float m_GoodMs = 0.0f, m_PrevFrameMs = 0.0f;   // açılış: art arda düzenli karelerin toplamı / önceki kare
+        float m_GoodMs = 0.0f, m_PrevFrameMs = 0.0f;   // startup: the sum of consecutive regular frames / the previous frame
         bool m_Ready = false;
         float m_EstimateHz = 0.0f;
         uint32_t m_EntityCount = 0;

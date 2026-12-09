@@ -1,7 +1,8 @@
 #pragma once
 
-// Android platform katmanı: NativeActivity (android_native_app_glue) + EGL üzerinde motorun kullandığı GLFW alt kümesi.
-// Motor kodu (pencere, girdi, OpenGL bağlamı) masaüstündeki gibi GLFW çağırır; bu katman o çağrıları Android'e taşır.
+// Android platform layer: the GLFW subset the engine uses, on top of NativeActivity (android_native_app_glue) + EGL.
+// The engine code (window, input, OpenGL context) calls GLFW as on the desktop; this layer carries those calls over to
+// Android.
 #ifdef __ANDROID__
 
 #include "Core/Base/Base.h"
@@ -14,19 +15,20 @@ struct AInputEvent;
 
 namespace Conqueror::Android
 {
-    // android_main ilk iş olarak çağırır
+    // android_main calls it first
     CQ_API void SetApp(android_app* app);
     CQ_API android_app* GetApp();
-    // Uygulamanın yazılabilir dosya dizini (internalDataPath)
+    // The app's writable file directory (internalDataPath)
     CQ_API std::string FilesDirectory();
-    // APK assets/ içeriğini (cq_files.txt listesi) hedef dizine çıkarır; sürüm değişmediyse atlar
+    // Extracts the APK assets/ content (the cq_files.txt list) into the target directory; skipped
+    // if the version did not change
     CQ_API bool ExtractAssets(const std::string& destination);
-    // ImGui gibi ek girdi tüketicileri (ilk tüketen true döndürür)
+    // Extra input consumers like ImGui (the first consumer returns true)
     CQ_API void SetInputForwarder(int32_t (*forwarder)(const AInputEvent* event));
-    // Kapanış istendi mi (APP_CMD_DESTROY)
+    // Was shutdown requested (APP_CMD_DESTROY)
     CQ_API bool DestroyRequested();
-    // Sistem arayüzü (Android Automotive araç çubukları) yüzeyin bir kısmını örtüyorsa oyunun çizileceği alan, OpenGL
-    // görünüm biçiminde (sol-alt köken). Örtme yoksa false (tüm yüzey).
+    // If the system UI (Android Automotive car bars) covers part of the surface, the area the game is drawn in, in
+    // OpenGL viewport form (bottom-left origin). False if nothing covers it (the whole surface).
     CQ_API bool OutputViewport(int& x, int& y, int& width, int& height);
 }
 

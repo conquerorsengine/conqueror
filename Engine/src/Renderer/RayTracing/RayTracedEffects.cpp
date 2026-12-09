@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-// Ortak sahne / BVH / ışık / gökyüzü: Renderer/RayTracing/RayTracingScene (birim 0-3: gökyüzü küpleri, doku ortalamaları, atlas)
+// Shared scene / BVH / lights / sky: Renderer/RayTracing/RayTracingScene (units 0-3: sky cubes, texture averages, atlas)
 namespace Conqueror
 {
     namespace
@@ -23,7 +23,8 @@ vec3 fxWorld(vec2 uv, float d)
     return p.xyz / p.w;
 }
 
-// Tam çözünürlüklü derinliğin texel'i (yarım çözünürlüklü hedefin pikseli en yakın texel'e hizalanır, SSAO gibi)
+// The full-resolution depth texel (the half-resolution target's pixel is aligned to the nearest texel, like
+// SSAO)
 ivec2 fxTexel(ivec2 px)
 {
     ivec2 full = textureSize(u_FxDepth, 0);
@@ -39,7 +40,7 @@ layout(r16f, binding = 1) uniform writeonly image2D u_OutHit;
 uniform sampler2D u_FxScene;
 uniform sampler2D u_FxNormal;
 uniform mat4 u_FxViewProj;
-uniform vec3 u_FxParams;   // x en büyük uzaklık, y en büyük pürüzlülük, z kare
+uniform vec3 u_FxParams;   // x the largest distance, y the largest roughness, z frame
 
 vec3 octDecode(vec2 e)
 {
@@ -78,8 +79,8 @@ void main()
             vec3 hp = o + R * t;
             vec3 color = vec3(0.0);
             bool fromScreen = false;
-            // Ekranda görünen isabet: sahnenin aydınlatılmış rengi (GI, gölge, sis dahil; Unity HDRP "Mixed" izleme gibi).
-            // Ekran dışı / örtülü isabet: BVH'nin malzemesi ve ışıkları ile gölgelendirilir
+            // A hit visible on screen: the scene's lit colour (GI, shadows, fog included; like Unity HDRP's "Mixed"
+            // tracing). An off-screen / occluded hit: shaded with the BVH's materials and lights
             vec4 clip = u_FxViewProj * vec4(hp, 1.0);
             if (clip.w > 0.0)
             {
@@ -122,7 +123,7 @@ void main()
 
         const char* kAOMain = R"(
 layout(r8, binding = 0) uniform writeonly image2D u_OutAO;
-uniform vec4 u_FxAO;      // x yarıçap, y yoğunluk, z üs, w ışın sayısı
+uniform vec4 u_FxAO;      // x radius, y intensity, z exponent, w ray count
 uniform float u_FxFrame;
 
 void main()
@@ -141,7 +142,8 @@ void main()
     vec2 texel = 1.0 / vec2(full);
     vec2 uv = (vec2(tx) + 0.5) * texel;
     vec3 p = fxWorld(uv, d);
-    // Normal derinlikten (komşulardan farkı küçük olan taraf: kenarlarda doğru normal)
+    // Normal from the depth (the side with the smaller difference to the neighbours: the right
+    // normal at edges)
     vec3 pr = fxWorld(uv + vec2(texel.x, 0.0), texelFetch(u_FxDepth, min(tx + ivec2(1, 0), full - 1), 0).r);
     vec3 pl = fxWorld(uv - vec2(texel.x, 0.0), texelFetch(u_FxDepth, max(tx - ivec2(1, 0), ivec2(0)), 0).r);
     vec3 pt = fxWorld(uv + vec2(0.0, texel.y), texelFetch(u_FxDepth, min(tx + ivec2(0, 1), full - 1), 0).r);
@@ -169,7 +171,7 @@ void main()
     float occ = 0.0;
     for (int i = 0; i < rays; ++i)
     {
-        // Kosinüs ağırlıklı, katmanlı yönler (piksel başına döndürülür)
+        // Cosine-weighted, stratified directions (rotated per pixel)
         float u1 = (float(i) + b) / float(rays);
         float phi = 6.2831853 * fract(float(i) * 0.6180339887 + a);
         float r = sqrt(u1);
@@ -178,7 +180,8 @@ void main()
         vec2 bc;
         if (trace(o, dir, radius, t, bc, true) >= 0)
         {
-            // Kameraya 0.7 m'den yakın örtücü (birinci şahıs elleri, silah) daha uzaktaki yüzeyi örtmez (SSAO ile aynı kural)
+            // An occluder closer than 0.7 m to the camera (first-person hands, the weapon) does not occlude a farther surface
+            // (the same rule as SSAO)
             vec3 hp = o + dir * t;
             if (distance(hp, u_FxCamera) < 0.7 && camDist >= 0.7)
                 continue;
@@ -249,7 +252,8 @@ void main()
             SetCommon(p, in.ViewProj, in.CameraPos, w, h, in.Depth);
             glUniformMatrix4fv(U(p, "u_FxViewProj"), 1, GL_FALSE, &in.ViewProj[0][0]);
             glUniform3f(U(p, "u_FxParams"), std::max(in.MaxDistance, 1.0f), std::clamp(in.MaxRoughness, 0.01f, 1.0f), (float)(in.Frame % 4096u));
-            // Doku mip seviyesi için piksel açısı: yansıma ışınının ayak izi yaklaşık olarak görüş ışınınınki
+            // The pixel angle for the texture mip level: the reflection ray's footprint is about that of the
+            // view ray
             const float pixelAngle = 2.0f / (std::max(std::abs(in.ViewProj[1][1]), 1e-3f) * (float)std::max(h * 2, 1));
             glUniform1f(U(p, "u_PixelAngle"), pixelAngle);
             glUniform1i(U(p, "u_FxScene"), 5);

@@ -50,7 +50,7 @@ namespace Conqueror
         glm::vec3 Position = glm::vec3(0.0f);
         SHL2Coefficients SH;
         bool Valid = false;
-        bool Explicit = false;   // Light Probe Group'tan elle yerleştirilmiş (Virtual Offset ile kaydırılmaz)
+        bool Explicit = false;   // Placed by hand from a Light Probe Group (not shifted by Virtual Offset)
     };
 
     struct APVBrick
@@ -62,12 +62,12 @@ namespace Conqueror
         bool HasGeometry = false;
     };
 
-    // Pişirmede gökyüzü / ortam ışığı: shader'daki CQ_AmbientDiffuse ile aynı model (Lighting ayarlarındaki kaynak, yoğunluk, döndürme).
-    // Değerler kosinüs lobu ile evriştirilmiş, π'ye bölünmüş ışınım (irradiance / π) ölçeğindedir
+    // Sky / ambient light in the bake: the same model as CQ_AmbientDiffuse in the shader (the source, intensity and rotation in the
+    // Lighting settings). The values are on the scale of irradiance convolved with the cosine lobe and divided by π (irradiance / π)
     struct APVSkyModel
     {
-        int Source = 1;                     // 0 gökyüzü kutusu, 1 renk, 2 gradyan
-        bool HasSH = false;                 // gökyüzü kutusunun ışınım SH'si var mı
+        int Source = 1;                     // 0 skybox, 1 colour, 2 gradient
+        bool HasSH = false;                 // does the skybox have an irradiance SH
         glm::vec3 SH[9]{};
         glm::vec3 Sky{ 0.5f }, Equator{ 0.4f }, Ground{ 0.3f };
         float Intensity = 1.0f;
@@ -85,9 +85,10 @@ namespace Conqueror
         int BakingMode = 0;
         int NumBounces = 2;
         int ProbeResolution = 32;
-        // Hacim ızgarası yerleştirilsin mi (yalnızca Light Probe Group pişirilirken false)
+        // Whether to place the volume grid (false only while baking a Light Probe Group)
         bool PlaceVolumeProbes = true;
-        // Light Probe Group probları (dünya konumu): listenin başına konur, böylece shader sınırında (APV_MAX_PROBES) önce onlar kalır
+        // Light Probe Group probes (world positions): put at the start of the list, so they stay first at the shader limit
+        // (APV_MAX_PROBES)
         std::vector<glm::vec3> ExplicitProbes;
         APVSkyModel Sky;
     };
@@ -147,7 +148,8 @@ namespace Conqueror
 
         static std::shared_ptr<AdaptiveProbeVolume> Create(const AdaptiveProbeVolumeSettings& settings = {});
 
-        // Pişirilmiş probların ikili kaydı (sahne dosyasında saklanır; sahne açılınca ya da oyunda yeniden pişirmeden kullanılır)
+        // The binary record of the baked probes (kept in the scene file; used when the scene opens or in the game without
+        // rebaking)
         std::string SerializeProbes() const;
         static std::shared_ptr<AdaptiveProbeVolume> DeserializeProbes(const std::string& data);
 

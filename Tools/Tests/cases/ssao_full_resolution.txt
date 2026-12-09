@@ -1,7 +1,8 @@
 # template: fps
-# Lighting > Ambient Occlusion > Full Resolution (Godot / Unity HDRP gibi): açıkken SSAO tam çözünürlükte (326: keskin, kenar dışına hale
-# taşmaz; varsayılan), kapalıyken yarım çözünürlükte (yarı maliyet, aynı bulanıklaştırma ve derinliğe duyarlı büyütme). Ayar sahneyle
-# kaydedilir, r.SSAOFullRes ve ConquerorScript Post.AOFullResolution ile değişir. Ölçü ao_view_sharp'taki gibi bölgedeki ayrıntı
+# Lighting > Ambient Occlusion > Full Resolution (like Godot / Unity HDRP): when on, SSAO is full resolution (326: sharp, no halo
+# spilling past the edges; the default), when off half resolution (half the cost, the same blur and depth-aware upsampling). The setting
+# is saved with the scene and changed with r.SSAOFullRes and ConquerorScript Post.AOFullResolution. The measure is the detail in the
+# region, as in ao_view_sharp
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

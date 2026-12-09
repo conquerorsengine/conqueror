@@ -34,7 +34,7 @@ PROJECT = """Project:
 """
 
 
-# Laser Tag şablonuna dokunulmaz (kullanıcı kararı)
+# The Laser Tag template is not touched (the user's decision)
 NO_BAKE = {"lasertag"}
 
 
@@ -69,14 +69,15 @@ def build(tid):
     shutil.copytree(src, work, ignore=shutil.ignore_patterns("Template.yaml"))
     for pkg in meta["Shared"]:
         shutil.copytree(os.path.join(TEMPLATES, "Shared", pkg), os.path.join(work, "Assets", pkg), dirs_exist_ok=True)
-    # Eklentiler (Template.yaml "Addons"): hub da projeye Packages/<eklenti> olarak kurar
+    # Extensions (Template.yaml "Addons"): the hub also installs them into the project as
+    # Packages/<extension>
     for addon in meta.get("Addons", []):
         shutil.copytree(os.path.join(ROOT, "Resources", "Addons", addon), os.path.join(work, "Packages", addon), dirs_exist_ok=True)
     os.makedirs(os.path.join(work, "Assets", "Scenes"), exist_ok=True)
     with open(os.path.join(work, "Template.cqproj"), "w") as f:
         f.write(PROJECT.format(name=tid))
     kit = open(os.path.join(HERE, "TemplateKit.cqs"), encoding="utf-8").read()
-    # Üretilmiş veri dosyaları (ör. make_track.py -> Track.inc) her sahne kurucunun önüne eklenir
+    # Generated data files (e.g. make_track.py -> Track.inc) are prepended to every scene builder
     for inc in sorted(n for n in os.listdir(os.path.join(HERE, tid)) if n.endswith(".inc")):
         kit += "\n" + open(os.path.join(HERE, tid, inc), encoding="utf-8").read()
     auto = ["wait 30"]
@@ -91,12 +92,13 @@ def build(tid):
         out = os.path.join(work, "Assets", "Scenes", scene + ".cqscene")
         auto += ["new_scene", f'run_cqs_file "{combined}"', "wait 5", "entity expect_active BuildSceneDone true",
                  "entity delete BuildSceneDone"]
-        # Kurucudaki "// @EditorCamera <uzaklık> <eğim> <yön> <odak x y z>" satırı: proje açıldığında editör görünümü
-        # (sahneyle kaydedilir; yoksa varsayılan 10 m bakış kalır)
+        # The "// @EditorCamera <distance> <pitch> <yaw> <focus x y z>" line in the builder: the editor view when the
+        # project opens (saved with the scene; otherwise the default 10 m view stays)
         for line in open(os.path.join(HERE, tid, b), encoding="utf-8"):
             if line.strip().startswith("// @EditorCamera "):
                 auto.append("camera " + " ".join(line.strip()[len("// @EditorCamera "):].split()[:6]))
-        # Gömülü (Instance) malzemeler -> Assets/Materials/*.cqmat (Mesh Renderer yalnız malzeme dosyasına başvurur)
+        # Embedded (Instance) materials -> Assets/Materials/*.cqmat (the Mesh Renderer refers only to the material
+        # file)
         if tid not in NO_BAKE:
             auto.append("material_bake Assets/Materials")
         auto.append(f'save_scene_as "{out}"')
@@ -117,7 +119,8 @@ def build(tid):
     os.makedirs(dst, exist_ok=True)
     for b in builders:
         sc = os.path.join(work, "Assets", "Scenes", b[:-4] + ".cqscene")
-        # Sahneye kurucunun yapamadığı veriyi ekleyen son adım (ör. post_Offroad.py: arazi yükseklik haritası)
+        # The last step adding data the builder cannot make to the scene (e.g. post_Offroad.py: the terrain
+        # height map)
         post = os.path.join(HERE, tid, "post_" + b[:-4] + ".py")
         if os.path.exists(sc) and os.path.exists(post):
             ok = subprocess.run([sys.executable, post, sc], check=False).returncode == 0 and ok

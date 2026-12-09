@@ -41,7 +41,7 @@ namespace Conqueror
             return 0.5f * ((2.0f * p1) + (-p0 + p2) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2 + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
         }
 
-        // Kenarın dış yüzünün açısı: 0 yukarı, 90 sağ, -90 sol, ±180 aşağı
+        // The angle of the edge's outer face: 0 up, 90 right, -90 left, ±180 down
         float EdgeAngle(const glm::vec2& outward)
         {
             return glm::degrees(std::atan2(outward.x, outward.y));
@@ -51,7 +51,7 @@ namespace Conqueror
         {
             if (start <= end)
                 return a >= start && a <= end;
-            return a >= start || a <= end;   // ±180'i aşan aralık (ör. 135 .. -135)
+            return a >= start || a <= end;   // A range across ±180 (e.g. 135 .. -135)
         }
     }
 
@@ -138,7 +138,8 @@ namespace Conqueror
             SimpleAssets::Data profile;
             const bool hasProfile = !c->Profile.empty() && SimpleAssets::Load(c->Profile, profile);
 
-            // Dolgu: kapalı şeklin üçgenleri, doku yerel konumla döşenir (dokunun Wrap Mode'u Repeat olmalı)
+            // Fill: the triangles of the closed shape, the texture tiled by local position (the texture's
+            // Wrap Mode must be Repeat)
             if (c->Closed && !c->FillTriangles.empty())
             {
                 std::shared_ptr<Texture2D> fill = hasProfile ? TextureOf(profile.Str("Fill Texture")) : nullptr;
@@ -157,7 +158,8 @@ namespace Conqueror
             if (!hasProfile)
                 return;
 
-            // Kenar: hattın iki yanında Edge Height kalınlığında şerit; kenar sprite'ı boy oranıyla tekrarlanır
+            // Edge: a strip Edge Height thick on both sides of the line; the edge sprite repeats by its aspect
+            // ratio
             const float height = std::max(profile.Float("Edge Height", 0.5f), 0.0f);
             if (height <= 0.0f)
                 return;
@@ -168,7 +170,8 @@ namespace Conqueror
             const size_t segs = c->Closed ? n : n - 1;
             if (segs == 0)
                 return;
-            // Dış yön: kapalı şekilde dolgunun dışı, açık şekilde çizim yönünün solu (soldan sağa çizilen hat için yukarı)
+            // Outward direction: outside the fill for a closed shape, left of the drawing direction for an open one (up
+            // for a line drawn left to right)
             const bool flip = c->Closed && c->Area > 0.0f;
             std::vector<glm::vec2> segNormal(segs);
             for (size_t s = 0; s < segs; ++s)
@@ -179,7 +182,7 @@ namespace Conqueror
                 glm::vec2 left(-d.y, d.x);
                 segNormal[s] = flip ? -left : left;
             }
-            // Köşe normalleri (birleşimde boşluk kalmasın: gönye)
+            // Vertex normals (no gap at the joints: mitre)
             std::vector<glm::vec2> vNormal(n);
             for (size_t i = 0; i < n; ++i)
             {
@@ -200,7 +203,7 @@ namespace Conqueror
                 const float len = glm::length(b - a);
                 if (len < 1e-6f)
                     continue;
-                // Açı aralığı -> sprite
+                // Angle range -> sprite
                 std::string sprite = defaultEdge;
                 const float ang = EdgeAngle(segNormal[s]);
                 for (const auto& row : ranges)
@@ -217,7 +220,8 @@ namespace Conqueror
                 }
                 const float tile = height * (tex->GetHeight() > 0 ? (float)tex->GetWidth() / (float)tex->GetHeight() : 1.0f);
                 const glm::vec2 na = vNormal[s], nb = vNormal[(s + 1) % n];
-                // Parçalar karo sınırlarında bölünür: her parçanın UV'si 0..1 içinde kalır (doku kenetli olabilir)
+                // The pieces are split at the tile boundaries: each piece's UV stays within 0..1 (the texture may
+                // be clamped)
                 float sPos = 0.0f;
                 while (sPos < 1.0f - 1e-6f)
                 {

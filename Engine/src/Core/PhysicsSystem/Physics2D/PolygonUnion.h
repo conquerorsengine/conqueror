@@ -6,11 +6,11 @@
 
 #include <vector>
 
-// 2D çokgen birleşimi (Composite Collider 2D):
-//  - Tüm kaynaklar eksene hizalı dikdörtgense (karo haritası, kutular): koordinat sıkıştırmalı ızgarada KESİN birleşim
-//  - Aksi halde hücre boyu "cellSize" olan ızgarada örnekleme + Douglas-Peucker sadeleştirme (eğimler düz kalır)
-// Konturlarda dolu bölge her kenarın SOLUNDADIR: dış konturlar saat yönü tersine, delikler saat yönünde
-// (Box2D zincirinin tek yönlü normali boş tarafa bakar).
+// 2D polygon union (Composite Collider 2D):
+//  - If all sources are axis-aligned rectangles (tile map, boxes): an EXACT union on a coordinate-compressed grid
+//  - Otherwise sampling on a grid with cell size "cellSize" + Douglas-Peucker simplification (slopes stay straight)
+// In the contours the filled region is to the LEFT of every edge: outer contours counter-clockwise, holes clockwise
+// (the one-sided normal of a Box2D chain faces the empty side).
 namespace Conqueror::PolygonUnion
 {
     struct Result

@@ -1,9 +1,10 @@
 # template: fps
-# 360 (kullanıcının 7 ve 17-18'i): nişan alıp ateş edince / bırakınca ya da fare oynayınca gökyüzünün alt kısmı titriyordu (TAA + NIS, EQAA; ölçümde
-# bütün kenar yumuşatmalarda). Hacimsel bulutlar çeyrek çözünürlükte ekran uzayında birikiyordu: kamera biraz dönünce geçmiş yeniden örneklenip
-# bulanıklaşıyor ve gürültülü bu kareye kırpılıyordu, aynı poza dönünce bulutlar 8-32 kare boyunca farklıydı. Bulutlar artık kameradan bağımsız
-# yön uzayındaki kubbede birikir. Duvar üstünün hemen üstündeki salt gökyüzü bandı, kamera 0.6 derece sarsılıp aynı poza dönünce: ortalama
-# değişim SSAA 1.32 -> 0.14 (en çok 10 -> 3 seviye), TAA + NIS dönüşte 1.09 -> 0.55, 32 kare sonra 0.47 -> 0.16, EQAA 1.07 -> 0.67
+# 360 (the user's 7 and 17-18): aiming and firing / releasing, or moving the mouse, made the lower part of the sky shimmer (TAA + NIS, EQAA; in the
+# measurement with every anti-aliasing). The volumetric clouds accumulated in screen space at quarter resolution: when the camera turned a little,
+# the history was resampled and blurred and clamped to this noisy frame; returning to the same pose the clouds were different for 8-32 frames. The
+# clouds now accumulate in a dome in direction space, independent of the camera. The pure sky band just above the wall top, when the camera shakes
+# by 0.6 degrees and returns to the same pose: mean change SSAA 1.32 -> 0.14 (max 10 -> 3 levels), TAA + NIS on return 1.09 -> 0.55, 32 frames later
+# 0.47 -> 0.16, EQAA 1.07 -> 0.67
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

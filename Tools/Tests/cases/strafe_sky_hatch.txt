@@ -1,10 +1,11 @@
 # template: fps
-# 366 (kullanıcının 32 ve 34'ü): TAA + NIS'te hızlı yana yürürken piramidin açtığı gökyüzünde dikey çizgili tarak deseni kalıyordu. Kamera
-# hareket ederken TAAU çıktısının tamamına eklenen keskinlik ve NIS, TAAU'nun 1.5 ölçekteki sütun sütun hafif dalgalanmasını büyütüyordu;
-# açılan (genç) gökyüzü pikselleri de dar süzgeçle ve en yakın iç örneğin uzaklığına bağlı hızla biriktiği için sütun sütun farklı
-# oturuyordu. Yalnız gökyüzü olan piksel artık keskinleştirilmez (TAAU / yerel TAA), TAAU gökyüzünde hareket ederken geniş Gauss süzgeç
-# ve her sütunda aynı ağırlıkla biriktirir. Bölgedeki yatay ikinci türevin SSAA'ya göre fazlası: TAA + NIS 0.76 -> 0.006 (yerel TAA 1.16
-# -> 0.42, EQAA 1.12 -> 0.38: yeni açılan gökyüzü bu karenin tek örneğiyle başlıyor; oradaki sınırlar kötüleşmeye karşı)
+# 366 (the user's 32 and 34): with TAA + NIS, strafing fast left a comb pattern of vertical lines in the sky the pyramid uncovered. While
+# the camera moved, the sharpening added to the whole TAAU output and NIS amplified TAAU's slight column-by-column ripple at scale 1.5;
+# the uncovered (young) sky pixels also settled differently column by column, since they accumulated with a narrow filter and at a rate
+# depending on the distance of the nearest internal sample. A sky-only pixel is no longer sharpened (TAAU / native TAA), and while moving
+# in the sky TAAU accumulates with a wide Gaussian filter and the same weight in every column. The excess of the horizontal second
+# derivative in the region over SSAA: TAA + NIS 0.76 -> 0.006 (native TAA 1.16 -> 0.42, EQAA 1.12 -> 0.38: newly uncovered sky starts with
+# this frame's single sample; the limits there guard against getting worse)
 timeout 900
 wait 40
 entity delete "Moving Target 0"

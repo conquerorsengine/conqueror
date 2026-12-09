@@ -1,10 +1,10 @@
 # hub
 # setup: python3 -I {dir}/assets/installs/make_fixture.py {work}/installs_fixture
 # env: CQ_INSTALLS_DIR={work}/installs_fixture/root CQ_RELEASES_API=file://{work}/installs_fixture/releases.json
-# 47: Hub > Installs (Unity Hub gibi). Sahte GitHub Releases (file://): Official / Pre-release / ConquerorX sürümleri listelenir (taslak
-# atlanır); editör + modüllerle kurulum (.tar.gz, GNU uzun ad, sembolik bağlantı, çalıştırma izni), sonradan modül ekleme, bozuk
-# indirmenin (SHA-256) reddi, ConquerorX'in yeni commit'e kendiliğinden güncellenmesi (modüller korunur), Locate, projenin kendi
-# sürümündeki editörle açılması ve kaldırma
+# 47: Hub > Installs (like Unity Hub). A fake GitHub Releases (file://): the Official / Pre-release / ConquerorX versions are listed
+# (the draft is skipped); installing with the editor + modules (.tar.gz, a GNU long name, a symbolic link, the execute permission),
+# adding modules later, rejecting a corrupt download (SHA-256), ConquerorX updating itself to a new commit (the modules are kept),
+# Locate, opening a project with the editor of its own version, and removing
 wait 20
 hub page installs
 installs refresh

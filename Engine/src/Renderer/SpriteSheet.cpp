@@ -36,7 +36,7 @@ namespace Conqueror
 
         inline uint8_t AlphaAt(const uint8_t* rgba, int w, int h, int x, int yBottom)
         {
-            // yBottom: sol-alt köken; görüntü belleğinde satır 0 = üst
+            // yBottom: bottom-left origin; in image memory row 0 = top
             int row = h - 1 - yBottom;
             return rgba[((size_t)row * w + x) * 4 + 3];
         }
@@ -111,7 +111,7 @@ namespace Conqueror
             }
         }
 
-        // Kapalı çokgeni Douglas-Peucker ile sadeleştirir
+        // Simplifies a closed polygon with Douglas-Peucker
         void SimplifyRange(const std::vector<glm::vec2>& p, size_t a, size_t b, float eps, std::vector<char>& keep)
         {
             if (b <= a + 1)
@@ -138,7 +138,7 @@ namespace Conqueror
         {
             if (loop.size() < 4)
                 return loop;
-            // Başlangıç noktasından en uzak noktayla ikiye böl
+            // Split in two at the point farthest from the start point
             size_t far = 0;
             float best = -1.0f;
             for (size_t i = 1; i < loop.size(); ++i)
@@ -170,7 +170,8 @@ namespace Conqueror
             std::vector<glm::vec2> poly = source;
             if (extrude > 0 && source.size() >= 3)
             {
-                // Her köşe, iki kenarının dışa bakan normallerinin ortalaması boyunca kayar (dilimin dışına taşmaz)
+                // Each vertex moves along the average of its two edges' outward normals (does not spill outside the
+                // slice)
                 const float side = Triangulate2D::SignedArea(source) >= 0.0f ? 1.0f : -1.0f;
                 const size_t n = source.size();
                 for (size_t i = 0; i < n; ++i)
@@ -213,7 +214,8 @@ namespace Conqueror
             for (int x = 0; x < w; ++x)
                 solid[(size_t)y * w + x] = AlphaAt(rgba, width, height, x0 + x, y0 + y) >= alphaThreshold ? 1 : 0;
         auto at = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && solid[(size_t)y * w + x] != 0; };
-        // Dolu pikselin solunda kalan yönlü kenarlar (köşe ızgarasında); uç noktadan sonraki kenarlar
+        // Directed edges with the filled pixel on their left (on the vertex grid); the edges after
+        // the end point
         struct Edge { int X0, Y0, X1, Y1; bool Used; };
         std::vector<Edge> edges;
         std::unordered_map<uint64_t, std::vector<int>> from;
@@ -228,8 +230,8 @@ namespace Conqueror
                 if (!at(x, y))
                     continue;
                 if (!at(x, y - 1)) add(x, y, x + 1, y);             // alt
-                if (!at(x + 1, y)) add(x + 1, y, x + 1, y + 1);     // sağ
-                if (!at(x, y + 1)) add(x + 1, y + 1, x, y + 1);     // üst
+                if (!at(x + 1, y)) add(x + 1, y, x + 1, y + 1);     // right
+                if (!at(x, y + 1)) add(x + 1, y + 1, x, y + 1);     // top
                 if (!at(x - 1, y)) add(x, y + 1, x, y);             // sol
             }
         const float eps = glm::mix(std::max(w, h) * 0.08f, 0.5f, std::clamp(tolerance, 0.0f, 1.0f));
@@ -245,7 +247,8 @@ namespace Conqueror
                 Edge& e = edges[(size_t)cur];
                 e.Used = true;
                 loop.push_back({ (float)e.X0, (float)e.Y0 });
-                // Sonraki kenar: bir köşede ikiden çok kenar varsa en sola dönen (komşu adalar ayrı kalsın)
+                // The next edge: if a vertex has more than two edges, the one turning most left (so
+                // neighbouring islands stay separate)
                 const glm::ivec2 dir(e.X1 - e.X0, e.Y1 - e.Y0);
                 int next = -1, bestTurn = -2;
                 auto it = from.find(key(e.X1, e.Y1));
@@ -260,7 +263,7 @@ namespace Conqueror
                     }
                 cur = next;
             }
-            // Dış sınırlar saat yönünün tersi (delikler atlanır)
+            // The outer bounds counter-clockwise (holes are skipped)
             if (loop.size() >= 3 && Triangulate2D::SignedArea(loop) > 0.0f)
                 result.push_back(SimplifyLoop(loop, eps));
         }
@@ -431,7 +434,7 @@ namespace Conqueror
         std::lock_guard<std::mutex> lock(CacheMutex());
         auto& entry = Cache()[texturePath];
         auto now = std::chrono::steady_clock::now();
-        // Dosya değişikliğini en fazla 0.5 sn'de bir kontrol et
+        // Check for file changes at most every 0.5 s
         if (entry.Sheet && now - entry.LastCheck < std::chrono::milliseconds(500))
             return entry.Sheet;
         entry.LastCheck = now;
@@ -467,7 +470,8 @@ namespace Conqueror
         std::vector<glm::vec4> rects;
         if (cellSize.x <= 0 || cellSize.y <= 0)
             return rects;
-        // Unity gibi sol-üstten başlayarak satır satır (ad sırası okuma yönüyle eşleşir)
+        // Row by row starting from the top left, as in Unity (the name order matches the reading
+        // direction)
         for (int top = offset.y; top + cellSize.y <= texHeight; top += cellSize.y + padding.y)
         {
             for (int x = offset.x; x + cellSize.x <= texWidth; x += cellSize.x + padding.x)
@@ -495,7 +499,7 @@ namespace Conqueror
         if (!rgba || width <= 0 || height <= 0)
             return rects;
 
-        // Opak piksel adaları (8-komşu flood fill), sınırlayıcı kutular
+        // Opaque pixel islands (8-neighbour flood fill), bounding boxes
         std::vector<uint8_t> visited((size_t)width * height, 0);
         std::vector<std::pair<int, int>> stack;
         auto opaque = [&](int x, int y) { return rgba[((size_t)y * width + x) * 4 + 3] >= alphaThreshold; };
@@ -537,7 +541,7 @@ namespace Conqueror
             }
         }
 
-        // Çakışan/iç içe kutuları birleştir (ör. "i" harfinin noktası değil, ama gölgeler)
+        // Merge overlapping / nested boxes (e.g. not the dot of an "i", but shadows)
         bool merged = true;
         while (merged)
         {
@@ -558,7 +562,7 @@ namespace Conqueror
                 }
         }
 
-        // Okuma sırası: yukarıdan aşağı, soldan sağa
+        // Reading order: top to bottom, left to right
         std::sort(boxes.begin(), boxes.end(), [](const Box& a, const Box& b) {
             if (std::abs(a.MinY - b.MinY) > 4) return a.MinY < b.MinY;
             return a.MinX < b.MinX;

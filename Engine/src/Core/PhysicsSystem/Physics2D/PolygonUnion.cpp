@@ -24,7 +24,7 @@ namespace Conqueror::PolygonUnion
             return true;
         }
 
-        // Çift-tek kuralı (içbükey çokgenler de)
+        // Even-odd rule (concave polygons too)
         bool Inside(const std::vector<glm::vec2>& poly, const glm::vec2& p)
         {
             bool in = false;
@@ -94,7 +94,8 @@ namespace Conqueror::PolygonUnion
             return out;
         }
 
-        // Kapalı kontur sadeleştirme: en uzak iki noktadan böl, iki yarıya Douglas-Peucker
+        // Closed contour simplification: split at the two farthest points, Douglas-Peucker on the
+        // two halves
         std::vector<glm::vec2> SimplifyLoop(const std::vector<glm::vec2>& loop, float tol)
         {
             const size_t n = loop.size();
@@ -107,7 +108,7 @@ namespace Conqueror::PolygonUnion
                 float d = glm::length(loop[i] - loop[0]);
                 if (d > best) { best = d; b = i; }
             }
-            // a = 0, b = en uzak; döngüyü a'dan başlat
+            // a = 0, b = the farthest; start the loop at a
             std::vector<glm::vec2> pts(loop.begin(), loop.end());
             pts.push_back(loop[0]);
             std::vector<char> keep(pts.size(), 0);
@@ -145,7 +146,7 @@ namespace Conqueror::PolygonUnion
         if (polys.empty())
             return result;
 
-        // Izgara: hepsi dikdörtgense kenar koordinatları (kesin), değilse düzgün hücreler
+        // Grid: the edge coordinates (exact) if all are rectangles, otherwise uniform cells
         std::vector<glm::vec4> rects;
         bool allRects = true;
         for (auto* p : polys)
@@ -165,7 +166,7 @@ namespace Conqueror::PolygonUnion
         else
         {
             float h = std::max(cellSize, 1e-3f);
-            // En fazla ~4 milyon hücre
+            // At most ~4 million cells
             const glm::vec2 extent = mx - mn;
             while ((extent.x / h + 2.0f) * (extent.y / h + 2.0f) > 4.0e6f)
                 h *= 1.5f;
@@ -178,7 +179,7 @@ namespace Conqueror::PolygonUnion
         if (cx <= 0 || cy <= 0)
             return result;
 
-        // Doluluk: hücre merkezi herhangi bir kaynak çokgenin içinde mi
+        // Occupancy: is the cell centre inside any source polygon
         std::vector<char> filled((size_t)cx * (size_t)cy, 0);
         auto at = [&](int i, int j) -> char { return (i < 0 || j < 0 || i >= cx || j >= cy) ? 0 : filled[(size_t)j * (size_t)cx + (size_t)i]; };
         auto findCell = [](const std::vector<float>& v, float x) {
@@ -213,7 +214,8 @@ namespace Conqueror::PolygonUnion
             }
         }
 
-        // Sınır kenarları: dolu hücre solda kalacak yönde; köşe (i, j) -> anahtar
+        // Boundary edges: in the direction that keeps the filled cell on the left; vertex (i, j) ->
+        // key
         struct Edge { int X0, Y0, X1, Y1; bool Used = false; };
         std::vector<Edge> edges;
         std::unordered_multimap<long long, size_t> outgoing;
@@ -227,13 +229,14 @@ namespace Conqueror::PolygonUnion
             {
                 if (!at(i, j))
                     continue;
-                if (!at(i, j - 1)) addEdge(i, j, i + 1, j);           // alt: soldan sağa
-                if (!at(i + 1, j)) addEdge(i + 1, j, i + 1, j + 1);   // sağ: yukarı
-                if (!at(i, j + 1)) addEdge(i + 1, j + 1, i, j + 1);   // üst: sağdan sola
-                if (!at(i - 1, j)) addEdge(i, j + 1, i, j);           // sol: aşağı
+                if (!at(i, j - 1)) addEdge(i, j, i + 1, j);           // bottom: left to right
+                if (!at(i + 1, j)) addEdge(i + 1, j, i + 1, j + 1);   // right: up
+                if (!at(i, j + 1)) addEdge(i + 1, j + 1, i, j + 1);   // top: right to left
+                if (!at(i - 1, j)) addEdge(i, j + 1, i, j);           // left: down
             }
 
-        // Kenarları konturlara bağla; çapraz değen hücrelerde sola dönüş (konturlar ayrı kalır)
+        // Join the edges into contours; turn left at diagonally touching cells (the contours stay
+        // separate)
         for (size_t start = 0; start < edges.size(); ++start)
         {
             if (edges[start].Used)
@@ -257,22 +260,22 @@ namespace Conqueror::PolygonUnion
                     if (c.Used)
                         continue;
                     const int ndx = c.X1 - c.X0, ndy = c.Y1 - c.Y0;
-                    // Dönüş: sol = 1, düz = 0, sağ = -1 (işaretli çapraz çarpım)
+                    // Turn: left = 1, straight = 0, right = -1 (signed cross product)
                     const int turn = ((dx > 0) - (dx < 0)) * ((ndy > 0) - (ndy < 0)) - ((dy > 0) - (dy < 0)) * ((ndx > 0) - (ndx < 0));
                     if (turn > bestTurn) { bestTurn = turn; next = it->second; }
                 }
                 if (next == (size_t)-1)
-                    break;   // açık kalan (olmamalı)
+                    break;   // left open (should not happen)
                 cur = next;
             }
             loop = RemoveCollinear(loop);
             if (!result.Exact)
-                loop = RemoveCollinear(SimplifyLoop(loop, cellSize * 1.5f));   // basamaklar gerçek kenardan ~1 hücre sapar
+                loop = RemoveCollinear(SimplifyLoop(loop, cellSize * 1.5f));   // the steps deviate ~1 cell from the real edge
             if (loop.size() >= 3 && std::fabs(SignedArea(loop)) > 1e-9f)
                 result.Loops.push_back(std::move(loop));
         }
 
-        // Dikdörtgenler: açgözlü birleştirme (önce sağa, sonra yukarı)
+        // Rectangles: greedy merging (right first, then up)
         if (wantBoxes)
         {
             std::vector<char> used(filled.size(), 0);

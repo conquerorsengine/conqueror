@@ -1,10 +1,11 @@
 # template: fps
 # matrix: CQ_RENDERER=opengl vulkan
-# 315: Path Tracing görünümünde hareket ederken görüntü lekeli / bulanıktı ve uzaktaki merdiven siliniyordu (kullanıcının 620'si):
-# kamera kıpırdayınca birikim baştan başlıyor, her karede tek örnek + gürültü giderici kalıyordu. Artık birikim yeni görüşe taşınır
-# (derinlikten önceki kameraya izdüşüm, derinliği tutan texeller Catmull-Rom ağırlığıyla, en çok 12 örnek; gerçek zamanlı yol izlemenin
-# zamansal birikimi: SVGF / ReLAX), gürültü giderici birincil isabet normaline de bakar (basamak yüzü ile alın yüzü ayrılır). Merdiven
-# bölgesinde, ileri uçarken son karenin aynı yerde 700 karede oturmuş görüntüden ortalama farkı: eski 1.30, şimdi 1.08
+# 315: in the Path Tracing view the image was blotchy / blurred while moving and the distant stairs were wiped out (the user's 620):
+# when the camera moved the accumulation restarted, leaving a single sample + the denoiser every frame. The accumulation is now carried
+# into the new view (projection into the previous camera from the depth, the texels holding the depth with Catmull-Rom weights, at most
+# 12 samples; the temporal accumulation of real-time path tracing: SVGF / ReLAX), the denoiser also looks at the primary hit normal
+# (the step face and the riser are separated). In the stairs region, while flying forward, the mean difference of the last frame from
+# the image settled over 700 frames at the same place: old 1.30, now 1.08
 timeout 600
 wait_until 3000 layout_settled
 wait 10

@@ -7,9 +7,9 @@
 
 #include <string>
 
-// Visual Effect (Unity VFX Graph): .cqvfx düğüm grafiği (Spawn -> Initialize Particle -> Update Particle -> Output Particle)
-// GPU'da compute shader'larla simüle edilir; yüz binlerce parçacık. Çizim Particle System'in gölgelendiricisiyle (yumuşak parçacık,
-// TAA tepki maskesi). Düzenleyicide de oynar.
+// Visual Effect (Unity VFX Graph): a .cqvfx node graph (Spawn -> Initialize Particle -> Update Particle -> Output Particle)
+// simulated on the GPU with compute shaders; hundreds of thousands of particles. Drawn with the Particle System's shader (soft
+// particles, TAA reactive mask). Plays in the editor too.
 namespace Conqueror
 {
     class Scene;
@@ -17,7 +17,7 @@ namespace Conqueror
     struct VisualEffectComponent
     {
         std::string Asset;                    // .cqvfx
-        bool Playing = true;                  // Play / Stop (doğurma durur, var olanlar ömrünü tamamlar)
+        bool Playing = true;                  // Play / Stop (spawning stops, the existing ones live out their lifetime)
         float PlayRate = 1.0f;
         int Seed = 0;
         // Bilgi
@@ -29,12 +29,12 @@ namespace Conqueror
     {
         constexpr const char* Kind = "VFXGraph";
         constexpr const char* Extension = ".cqvfx";
-        // Simülasyon (düzenleyicide ve oyunda her kare)
+        // Simulation (every frame in the editor and in the game)
         CQ_API void Update(Scene& scene, float dt);
         CQ_API void Render(Scene& scene);
-        // Parçacıkları sil, baştan başlat
+        // Delete the particles, start over
         CQ_API void Reinit(Scene& scene, entt::entity entity);
-        // Bu karede doğan parçacık sayısı (bilgi / test)
+        // Number of particles spawned this frame (info / test)
         CQ_API uint64_t SpawnedTotal(Scene& scene, entt::entity entity);
     }
 

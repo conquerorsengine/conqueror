@@ -4,9 +4,9 @@
 
 #include <string>
 
-// Unreal ses zayıflatma ayarlarının iki parçası:
-//  - Occlusion: dinleyici ile kaynak arasına fizik ışını atılır; arada çarpıştırıcı varsa ses yumuşakça kısılır
-//  - Sound Concurrency: aynı gruptaki eşzamanlı ses sayısı sınırlanır (en eski / en uzak / en sessiz durur ya da yenisi engellenir)
+// Two parts of Unreal's sound attenuation settings:
+//  - Occlusion: a physics ray is cast between the listener and the source; if a collider is in between, the sound is softened
+//  - Sound Concurrency: the number of simultaneous sounds in the same group is limited (the oldest / farthest / quietest stops, or the new one is blocked)
 namespace Conqueror
 {
     class Scene;
@@ -14,14 +14,14 @@ namespace Conqueror
     struct SoundOcclusionComponent
     {
         bool Enabled = true;
-        float OccludedVolume = 0.3f;      // tamamen örtülünce ses çarpanı
-        float InterpolationTime = 0.15f;  // geçiş süresi (s)
-        float CheckInterval = 0.05f;      // ışın sıklığı (s)
+        float OccludedVolume = 0.3f;      // volume multiplier when fully occluded
+        float InterpolationTime = 0.15f;  // transition time (s)
+        float CheckInterval = 0.05f;      // ray interval (s)
 
-        // Çalışma zamanı
-        float Occlusion = 0.0f;           // 0..1 (yumuşatılmış)
-        bool Occluded = false;            // son ışın sonucu
-        float Gain = 1.0f;                // kaynağa uygulanan ses çarpanı
+        // Runtime
+        float Occlusion = 0.0f;           // 0..1 (smoothed)
+        bool Occluded = false;            // the last ray result
+        float Gain = 1.0f;                // the volume multiplier applied to the source
         float Timer = 0.0f;
     };
 
@@ -33,12 +33,13 @@ namespace Conqueror
         int MaxCount = 4;
         ConcurrencyRule Rule = ConcurrencyRule::StopOldest;
 
-        // Çalışma zamanı
-        double StartTime = -1.0;          // çalmaya başladığı an (oyun zamanı)
-        int Stopped = 0;                  // sınır yüzünden durdurulma sayısı
+        // Runtime
+        double StartTime = -1.0;          // the moment it started playing (game time)
+        int Stopped = 0;                  // the number of times it was stopped by the limit
     };
 
-    // Sound Settings: Audio Source'a ses varlıklarını bağlar (Unreal Sound Attenuation / Class / Concurrency, Reverb Effect)
+    // Sound Settings: binds the audio assets to an Audio Source (Unreal Sound Attenuation / Class / Concurrency, Reverb
+    // Effect)
     struct SoundSettingsComponent
     {
         std::string Attenuation;          // .cqattenuation
@@ -46,12 +47,12 @@ namespace Conqueror
         std::string Concurrency;          // .cqconcurrency
         std::string Reverb;               // .cqreverb
 
-        // Çalışma zamanı
+        // Runtime
         float Gain = 1.0f, Pitch = 1.0f;  // Sound Class zinciri + etkin Sound Mix'ler
         std::string AppliedReverb;
     };
 
-    // Sound Mix: Sound Class'ların sesini geçici olarak değiştirir (Push / Pop)
+    // Sound Mix: temporarily changes the volume of Sound Classes (Push / Pop)
     namespace SoundMixes
     {
         CQ_API bool Push(const std::string& path);
@@ -59,18 +60,18 @@ namespace Conqueror
         CQ_API void Clear();
     }
 
-    // Dialogue Wave: seslendirme + altyazı
+    // Dialogue Wave: voice-over + subtitle
     namespace Dialogue
     {
         CQ_API bool Play(const std::string& path, float volume = 1.0f);
-        // Şu an gösterilecek altyazı (yoksa boş)
+        // The subtitle to show now (empty if none)
         CQ_API bool GetSubtitle(std::string& speaker, std::string& text);
         CQ_API void Clear();
     }
 
     namespace AudioOcclusion
     {
-        // Oyun modunda, ses kaynakları güncellenmeden önce
+        // In game mode, before the audio sources are updated
         CQ_API void Update(Scene& scene, float dt, double time);
         CQ_API float GainOf(Scene& scene, uint32_t entity);
     }

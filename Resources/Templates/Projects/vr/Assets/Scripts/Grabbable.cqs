@@ -1,15 +1,16 @@
 using nativebridge;
 
-// Tutulabilir nesne (Unreal VR Template GrabComponent / Unity XR Grab Interactable karşılığı). XRRig eli bunu bulur:
-// tutunca gövde kinematik olur ve ele bağlanır, bırakınca elin hızıyla fırlatılır. snapToHand: silah gibi nesneler ele
-// sabit pozla oturur (kabza avuçta, namlu ileri). Tetik (Use): çocuktaki silahı namlu yönünde ateşler.
+// Grabbable object (the counterpart of the Unreal VR Template GrabComponent / Unity XR Grab Interactable). The XRRig
+// hand finds it: when grabbed the body becomes kinematic and attaches to the hand, when released it is thrown with the
+// hand's velocity. snapToHand: objects like weapons sit in the hand with a fixed pose (grip in the palm, barrel
+// forward). Trigger (Use): fires the child weapon along the barrel.
 script Grabbable : ConquerorScript
 {
     public bool snapToHand = false;
     public float snapX = 0.0;
     public float snapY = -0.025;
     public float snapZ = 0.035;
-    public string weaponName = "";          // tetikte ateşlenecek çocuk silah (Weapon betikli)
+    public string weaponName = "";          // the child weapon fired on the trigger (with a Weapon script)
     [Header("State")]
     public bool held = false;
     public int uses = 0;
@@ -23,7 +24,7 @@ script Grabbable : ConquerorScript
         startRot = GetRotation();
     }
 
-    // Başlangıç yerine (masaya / rafa) geri koy
+    // Put back in the start place (on the table / shelf)
     func ResetBody()
     {
         if (held || startPos == null) { return; }

@@ -1,8 +1,9 @@
 #language GLSL
-// GBAA (Geometry Buffer Anti-Aliasing, Emil Persson / Humus 2011) 1. geçiş: her pikselin, kendisini kapsayan üçgenin en
-// yakın kenarına o kenarın büyük ekseni boyunca uzaklığı (piksel) yazılır. Geometri gölgelendiricisi üç kenarın ekran uzayı
-// doğru denklemlerinden köşe başına "karşı kenara uzaklık" üretir; ekranda doğrusal (noperspective) aradeğerleme parça başına
-// kesin uzaklığı verir. RG16F: R yatay uzaklık (dikeye yakın kenar), G dikey uzaklık (yataya yakın kenar); kullanılmayan 9.
+// GBAA (Geometry Buffer Anti-Aliasing, Emil Persson / Humus 2011) pass 1: each pixel gets the distance (pixels) to the
+// nearest edge of the triangle covering it, along that edge's major axis. The geometry shader produces a per-vertex "distance
+// to the opposite edge" from the screen-space line equations of the three edges; linear (noperspective) interpolation on
+// screen gives the exact distance per fragment. RG16F: R horizontal distance (a near-vertical edge), G vertical distance (a
+// near-horizontal edge); 9 if unused.
 #type vertex
 #version 450 core
 layout(location = 0) in vec3 a_Position;
@@ -18,8 +19,8 @@ void main()
 layout(triangles) in;
 layout(triangle_strip, max_vertices = 3) out;
 uniform vec2 u_ViewportSize;
-noperspective out vec3 g_EdgeDist;   // üç kenara büyük eksen boyunca işaretli uzaklık (piksel)
-flat out vec3 g_EdgeMajorY;          // 1: kenar yataya yakın (dikey uzaklık), 0: dikeye yakın (yatay uzaklık)
+noperspective out vec3 g_EdgeDist;   // signed distance to the three edges along the major axis (pixels)
+flat out vec3 g_EdgeMajorY;          // 1: the edge is near horizontal (vertical distance), 0: near vertical (horizontal distance)
 void main()
 {
     bool valid = gl_in[0].gl_Position.w > 0.0 && gl_in[1].gl_Position.w > 0.0 && gl_in[2].gl_Position.w > 0.0;
@@ -30,7 +31,7 @@ void main()
     vec3 opposite = vec3(9.0);
     for (int i = 0; i < 3 && valid; ++i)
     {
-        // Kenar i: köşe (i+1) -> (i+2); karşısındaki köşe i
+        // Edge i: vertex (i+1) -> (i+2); the opposite vertex i
         vec2 a = p[(i + 1) % 3];
         vec2 d = p[(i + 2) % 3] - a;
         vec2 c = p[i];
@@ -49,7 +50,7 @@ void main()
     for (int v = 0; v < 3; ++v)
     {
         gl_Position = gl_in[v].gl_Position;
-        // Köşe v, karşısındaki kenar dışındaki iki kenarın üstündedir (uzaklık 0)
+        // Vertex v lies on the two edges other than its opposite edge (distance 0)
         vec3 e = valid ? vec3(0.0) : vec3(9.0);
         if (valid)
             e[v] = opposite[v];

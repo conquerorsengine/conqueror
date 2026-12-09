@@ -41,7 +41,7 @@ namespace Conqueror
             return s;
         }
 
-        // Ses klipleri: (sahne, yönetmen, parça, klip) -> kaynak
+        // Audio clips: (scene, director, track, clip) -> source
         using AudioKey = std::tuple<Scene*, uint32_t, uint32_t, uint32_t>;
         std::map<AudioKey, std::unique_ptr<AudioSource>>& AudioSources()
         {
@@ -49,7 +49,7 @@ namespace Conqueror
             return s;
         }
 
-        // Playable klipleri: her klip için bir davranış örneği; klip süresince OnClipUpdate alır
+        // Playable clips: one behaviour instance per clip; it gets OnClipUpdate during the clip
         struct PlayableInstance
         {
             Scripting::ScriptRuntime* Runtime = nullptr;
@@ -169,7 +169,7 @@ namespace Conqueror
                     const bool crossed = (from < 0.0 ? m.Time >= 0.0f : m.Time > from) && m.Time <= to;
                     if (!crossed)
                         continue;
-                    // Signal Emitter: Signal varlığı bağlı nesnenin Signal Receiver'ına gider
+                    // Signal Emitter: the Signal asset goes to the bound object's Signal Receiver
                     if (!m.Signal.empty())
                         SignalAssets::Send(scene, (uint32_t)(entt::entity)target, m.Signal);
                     if (m.Method.empty())
@@ -417,7 +417,8 @@ namespace Conqueror
                 {
                     if (!target.HasComponent<AnimatorComponent>())
                         break;
-                    // Bu andaki klipler: örtüşen iki klip Unity Timeline gibi örtüşme boyunca yumuşak geçer
+                    // The clips at this moment: two overlapping clips blend smoothly over the overlap, like
+                    // Unity Timeline
                     const TimelineClip* outgoing = nullptr;
                     const TimelineClip* incoming = nullptr;
                     for (const auto& c : track.Clips)
@@ -434,7 +435,7 @@ namespace Conqueror
                     }
                     if (!outgoing)
                         break;
-                    // Klip zamanı; döngüsüz klip animasyon bitince son karede kalır
+                    // Clip time; a non-looping clip stays on its last frame when the animation ends
                     const MeshRendererComponent* model = target.HasComponent<MeshRendererComponent>() ? &target.GetComponent<MeshRendererComponent>() : nullptr;
                     auto clipTime = [&](const TimelineClip& c) {
                         float time = c.ClipIn + (float)(t - c.Start) * c.Speed;
@@ -444,7 +445,7 @@ namespace Conqueror
                         return time;
                     };
                     auto& anim = target.GetComponent<AnimatorComponent>();
-                    anim.Playing = false;   // zaman çizelgesi sürer
+                    anim.Playing = false;   // the timeline goes on
                     anim.ActiveClipIndex = outgoing->AnimationIndex;
                     anim.CurrentTime = clipTime(*outgoing);
                     anim.BlendClipIndex = -1;
@@ -456,12 +457,12 @@ namespace Conqueror
                         w = std::clamp(w, 0.0, 1.0);
                         anim.BlendClipIndex = incoming->AnimationIndex;
                         anim.BlendClipTime = clipTime(*incoming);
-                        anim.BlendWeight = (float)(w * w * (3.0 - 2.0 * w));   // yumuşak başlayıp biten geçiş
+                        anim.BlendWeight = (float)(w * w * (3.0 - 2.0 * w));   // a transition that starts and ends softly
                     }
                     break;
                 }
                 default:
-                    break;   // ses ve sinyaller yalnızca oyunda
+                    break;   // audio and signals only in the game
             }
         }
     }
@@ -502,7 +503,7 @@ namespace Conqueror
             {
                 if (d.WrapMode == 1)
                 {
-                    // Döngü: sondaki sinyaller, sonra baştan
+                    // Loop: the signals at the end, then from the start
                     FireSignals(scene, director, *asset, prev, duration);
                     d.Time = std::fmod(d.Time, duration);
                     prev = -1.0;
@@ -519,18 +520,18 @@ namespace Conqueror
                 continue;
             FireSignals(scene, director, *asset, prev, d.Time);
             if (!scene.m_Registry.valid(e))
-                continue;   // sinyal yönetmeni silmiş olabilir
+                continue;   // the signal may have deleted the director
             auto& dd = scene.m_Registry.get<PlayableDirectorComponent>(e);
             dd.LastSignalTime = dd.Time;
             UpdateAudio(scene, director, *asset, finished ? duration + 1.0 : dd.Time);
             UpdatePlayables(scene, director, *asset, finished ? duration + 1.0 : dd.Time);
             if (!scene.m_Registry.valid(e))
-                continue;   // davranış yönetmeni silmiş olabilir
+                continue;   // the behaviour may have deleted the director
             if (finished)
             {
                 dd.Playing = false;
                 StopDirectorAudio(&scene, (uint32_t)e);
-                // Etkinleştirme parçaları: oynatma sonrası durum
+                // Activation tracks: the state after playback
                 for (size_t i = 0; i < asset->Tracks.size(); ++i)
                 {
                     const auto& track = asset->Tracks[i];
@@ -554,7 +555,7 @@ namespace Conqueror
             return;
         auto& d = director.GetComponent<PlayableDirectorComponent>();
         d.Started = true;
-        // Bitmiş (Hold) bir çizelge yeniden başlar
+        // A finished (Hold) timeline restarts
         if (d.Time >= GetDuration(d) - 1e-6)
         {
             d.Time = 0.0;
@@ -591,7 +592,7 @@ namespace Conqueror
             return;
         auto& d = director.GetComponent<PlayableDirectorComponent>();
         d.Time = std::clamp(time, 0.0, GetDuration(d));
-        d.LastSignalTime = d.Time;   // atlanan sinyaller çalışmaz (Unity gibi)
+        d.LastSignalTime = d.Time;   // skipped signals do not fire (as in Unity)
         StopDirectorAudio(&scene, (uint32_t)(entt::entity)director);
         Evaluate(scene, director, d.Time);
     }

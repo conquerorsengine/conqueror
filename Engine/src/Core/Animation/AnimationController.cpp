@@ -234,7 +234,8 @@ namespace Conqueror
                 out << YAML::Key << "BlendParameter" << YAML::Value << s.BlendParameter;
                 out << YAML::Key << "BlendParameterY" << YAML::Value << s.BlendParameterY;
                 out << YAML::Key << "BlendChildren" << YAML::Value << YAML::BeginSeq;
-                // Blend Space'li durumda çocuklar varlıktan (dosyaya yazılmaz)
+                // In a state with a Blend Space the children come from the asset (not written to
+                // the file)
                 for (const auto& c : s.BlendSpace.empty() ? s.BlendChildren : std::vector<AnimBlendChild>{})
                 {
                     out << YAML::BeginMap;
@@ -302,7 +303,7 @@ namespace Conqueror
             return s;
         }
 
-        // Makine alanlarını AÇIK bir map'in içine yazar
+        // Writes the machine fields into an OPEN map
         void SerializeMachineFields(YAML::Emitter& out, const AnimStateMachine& m)
         {
             out << YAML::Key << "DefaultState" << YAML::Value << m.DefaultState;
@@ -339,7 +340,7 @@ namespace Conqueror
                 return;
             ReadIf(n, "DefaultState", m.DefaultState);
             ReadVec2(n, "EditorPosition", m.EditorPosition);
-            // Eski biçim
+            // Old format
             ReadIf(n, "EditorPosX", m.EditorPosition.x);
             ReadIf(n, "EditorPosY", m.EditorPosition.y);
             ReadVec2(n, "EntryPosition", m.EntryPosition);
@@ -357,7 +358,7 @@ namespace Conqueror
                 ReadIf(subNode, "Name", sub.Name);
                 for (const auto& existing : m.SubStates)
                     if (existing.Name == sub.Name)
-                        return; // eski hatalı dosyalarda tekrarlanan kopyalar
+                        return; // repeated copies in old broken files
                 DeserializeMachineFields(subNode, sub, depth + 1);
                 m.SubStates.push_back(std::move(sub));
             };
@@ -367,7 +368,8 @@ namespace Conqueror
                 for (auto t : transitions)
                 {
                     m.Transitions.push_back(DeserializeTransition(t));
-                    // Eski sürüm hatası: katman sub-state'leri geçişlerin içine yazılmıştı
+                    // An old version's bug: the layer sub-states had been written inside the
+                    // transitions
                     if (auto legacySubs = t["SubStates"])
                         for (auto s : legacySubs)
                             addSub(s);
@@ -443,7 +445,8 @@ namespace Conqueror
         out << YAML::EndMap;
         out << YAML::EndMap;
 
-        // Önce geçici dosyaya yaz, sonra taşı (yazım sırasında çökme dosyayı bozmasın)
+        // Write to a temporary file first, then move it (so a crash while writing does not corrupt
+        // the file)
         std::string target = filepath;
         std::string temp = filepath + ".tmp";
         {
@@ -516,7 +519,7 @@ namespace Conqueror
             child.Position = sample.Position;
             state.BlendChildren.push_back(child);
         }
-        // 1D: eşikler artan sırada olmalı
+        // 1D: the thresholds must be in increasing order
         if (!asset.Is2D)
             std::sort(state.BlendChildren.begin(), state.BlendChildren.end(), [](const AnimBlendChild& a, const AnimBlendChild& b) { return a.Threshold < b.Threshold; });
         return true;
@@ -543,7 +546,8 @@ namespace Conqueror
     {
         std::string resolvedPath = ResolveSerializablePath(filepath);
 
-        // Animator Override Controller: temel controller'ı yükle, klip adlarını değiştir (dizinler modelden ada göre)
+        // Animator Override Controller: load the base controller, swap the clip names (the indices from the model by
+        // name)
         if (std::filesystem::path(resolvedPath).extension() == ".cqoverride")
         {
             YAML::Node root;
@@ -639,7 +643,7 @@ namespace Conqueror
             }
         }
 
-        // Blend Space örnekleri adla gelir: dizinler ilk güncellemede modelden
+        // Blend Space samples come by name: the indices from the model on the first update
         for (auto& layer : controller->Layers)
             ForEachClipRef(layer, [&](std::string& name, int& index) {
                 if (index < 0 && !name.empty())

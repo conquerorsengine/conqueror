@@ -43,7 +43,7 @@ namespace Conqueror::CQS
             return duration<double>(steady_clock::now().time_since_epoch()).count();
         }
 
-        // Dosyadaki sınıf bildirimlerini (sırasıyla) bul
+        // Find the class declarations in the file (in order)
         void CollectClasses(const ASTNodePtr& node, std::vector<std::string>& out, std::vector<ClassDeclNode*>* decls = nullptr)
         {
             if (!node) return;
@@ -121,7 +121,7 @@ namespace Conqueror::CQS
     void CQSEngine::OnScriptError(const std::string& message)
     {
         CountError(message);
-        // Her karede tekrarlanan hatayı (ör. OnUpdate) 3 saniyede bir raporla
+        // Report an error repeating every frame (e.g. OnUpdate) once every 3 seconds
         double now = NowSeconds();
         auto it = s_LastErrorTime.find(message);
         if (it != s_LastErrorTime.end() && now - it->second < 3.0)
@@ -180,7 +180,7 @@ namespace Conqueror::CQS
         if (it != s_LoadedHashes.end() && it->second == hash)
             return true;
 
-        // "using Ad;": projedeki Ad.cqs önce yüklenir (Library / Enum / Struct betikleri)
+        // "using Name;": the project's Name.cqs is loaded first (Library / Enum / Struct scripts)
         LoadUsedLibraries(source, path, error);
 
         std::vector<std::string> errors;
@@ -204,7 +204,8 @@ namespace Conqueror::CQS
         }
         s_LoadedHashes[path] = hash;
 
-        // Dosyadaki sınıf adları (Instantiate'te sınıf adı boşsa ilk script sınıfı)
+        // Class names in the file (the first script class if the class name in Instantiate is
+        // empty)
         CQSLexer lexer;
         CQSParser parser;
         auto ast = parser.Parse(lexer.Tokenize(source));
@@ -218,7 +219,7 @@ namespace Conqueror::CQS
     {
         if (!s_VM)
             return 0;
-        // Yalnızca bu VM'de daha önce yüklenmiş dosyalar (oyun sırasında kullanılanlar)
+        // Only the files loaded before in this VM (the ones used during the game)
         std::error_code ec;
         std::string key = path;
         if (!s_LoadedHashes.count(key))
@@ -238,7 +239,7 @@ namespace Conqueror::CQS
             CQSClassObject* fresh = s_VM->FindClass(inst->ClassName);
             if (!fresh || fresh == inst->Class)
                 continue;
-            // Alanları ada göre taşı; yeni alanlar sabit varsayılanlarını alır
+            // Carry the fields over by name; new fields get their constant defaults
             std::vector<Value> slots(fresh->FieldNames.size());
             for (CQSClassObject* c = fresh; c; c = c->Base)
                 for (auto& f : c->OwnFields)
@@ -299,7 +300,7 @@ namespace Conqueror::CQS
         auto it = s_FileClasses.find(path);
         if (it == s_FileClasses.end() || it->second.empty())
             return "";
-        // Önce "script" ya da ConquerorScript'ten türeyen sınıf
+        // First "script" or a class deriving from ConquerorScript
         for (auto& name : it->second)
         {
             CQSClassObject* cls = s_VM ? s_VM->FindClass(name) : nullptr;
@@ -425,7 +426,8 @@ namespace Conqueror::CQS
             if (error) *error = "Cannot open " + path;
             return false;
         }
-        // Derleyiciyle sınıf şablonunu üret (çalıştırmadan): alan meta verisi şablondadır
+        // Produce the class template with the compiler (without running): the field metadata is in
+        // the template
         CQSVM scratch;
         Scripting::NativeRegistry::Get().BindTo(&scratch);
         std::vector<std::string> errors;

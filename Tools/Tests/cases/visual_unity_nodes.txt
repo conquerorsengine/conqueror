@@ -1,7 +1,7 @@
 # template: empty
-# Unity Visual Scripting düğümleri: Formula (girişler + grafik değişkeni), Try Catch + Throw + Finally, Cooldown, Timer, Wait Until,
-# Wait While, Wait For Next Frame, Toggle Flow, Toggle Value, Cache, Null Check, Null Coalesce, sözlük düğümleri (Create / Set /
-# Add / Remove / Count / Get / Contains Key / Keys / Merge), Exclusive Or, Approximately, Comparison ve Numeric Equal. Üretilen kod derlenir ve oyunda her düğümün sonucu değişkenlerden denetlenir.
+# Unity Visual Scripting nodes: Formula (inputs + a graph variable), Try Catch + Throw + Finally, Cooldown, Timer, Wait Until, Wait While, Wait For Next Frame, Toggle Flow, Toggle Value, Cache,
+# Null Check, Null Coalesce, dictionary nodes (Create / Set / Add / Remove / Count / Get / Contains Key / Keys / Merge), Exclusive Or, Approximately, Comparison and Numeric Equal. The generated
+# code compiles and each node's result is checked from the variables in the game.
 wait 40
 vs new Assets/Scripts/UnityNodes.cqgraph
 vsx var F1 number 0
@@ -119,7 +119,7 @@ vsx node setCached var.set
 vsx prop setCached Variable Cached
 vsx link cache Then setCached In
 vsx link cache Output setCached Value
-# Null Coalesce, sözlük, karşılaştırmalar
+# Null Coalesce, dictionary, comparisons
 vsx node nc logic.nullcoalesce
 vsx default nc Fallback 5
 vsx node setNC var.set
@@ -246,7 +246,7 @@ vsx node setWF var.set
 vsx prop setWF Variable WF
 vsx default setWF Value 1
 vsx link wf Then setWF In
-# Cooldown (her karede girilir: hazır oldukça Ready)
+# Cooldown (entered every frame: Ready whenever it is ready)
 vsx node upd event.update
 vsx node cd flow.cooldown
 vsx default cd Duration 0.25

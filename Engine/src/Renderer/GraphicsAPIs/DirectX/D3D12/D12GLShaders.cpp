@@ -1,7 +1,8 @@
 #ifdef CQ_D3D12_ENABLED
 
-// GLSL -> HLSL -> DXBC çevirisi ve yansıtma ortak katmandadır (DirectX/Common/DxShaderTranslate.cpp). D3D12'de
-// gölgelendirici nesnesi yoktur: bayt kodu boru hattı durumu (PSO) oluşturulurken kullanılır.
+// The GLSL -> HLSL -> DXBC translation and reflection are in the shared layer
+// (DirectX/Common/DxShaderTranslate.cpp). D3D12 has no shader objects: the bytecode is used when the pipeline
+// state (PSO) is created.
 
 #include "D12GL.h"
 #include "Core/Logging/Log.h"
@@ -16,7 +17,7 @@ namespace Conqueror::D12GL
         DeferRelease(p.ComputePSO);
         p.GlobalsAddress = 0;
         p.GlobalsFrame = 0;
-        // Bu programın PSO'ları anahtarda program kimliği taşır; yeni bağlamada yeni kimlik alınır
+        // This program's PSOs carry the program ID in the key; a new link gets a new ID
     }
 
     bool LinkProgram(Program& p)
@@ -63,7 +64,7 @@ namespace Conqueror::D12GL
         p.Id = c.NextProgramId++;
         if (p.IsCompute)
         {
-            // Hesaplama PSO'su programla birlikte (durum anahtarı yok)
+            // The compute PSO with the program (no state key)
             D3D12_COMPUTE_PIPELINE_STATE_DESC d{};
             d.pRootSignature = DX12::Core::Get().RootSignature();
             d.CS = { p.CS.data(), p.CS.size() };
@@ -82,7 +83,7 @@ namespace Conqueror::D12GL
         return p.Linked;
     }
 
-    // 323: ID3D12Object::SetName (PIX / RenderDoc / hata katmanı); çizim PSO'ları oluşturulurken aynı adı alır (D12GLDraw)
+    // 323: ID3D12Object::SetName (PIX / RenderDoc / debug layer); the draw PSOs get the same name when created (D12GLDraw)
     void NameD3D12Object(ID3D12Object* o, const std::string& label)
     {
         if (!o || label.empty())

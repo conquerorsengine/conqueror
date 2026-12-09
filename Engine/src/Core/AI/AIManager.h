@@ -26,24 +26,25 @@ namespace Conqueror::AI
         void Init();
         void Shutdown();
 
-        // Etkin sağlayıcı: seçilen eklentinin modeli ya da kullanıcının API anahtarıyla bağlanan sağlayıcı
+        // Active provider: the selected extension's model or the provider connected with the user's API
+        // key
         AIProvider* GetProvider();
         bool IsLoggedIn() const;
 
-        // 267: kullanıcının kendi API anahtarı. Anahtar arka planda sağlayıcının model listesiyle doğrulanır; başarılıysa kaydedilir
+        // 267: the user's own API key. The key is verified in the background against the provider's model list; saved on success
         enum class ConnectState { Idle, Connecting, Failed };
         void ConnectApi(ApiVendor vendor, const std::string& apiKey, const std::string& baseUrl = "");
         ConnectState GetConnectState() const { return m_ConnectState; }
         ApiKeyProvider* GetApiProvider() { return m_Provider.get(); }
         void Logout();
 
-        // Eklentilerin (Claude Code, Antigravity ... indirilebilir eklentiler) sağlayıcıları: yalnız aynı paneldeki model seçicide
-        // ayrı bir grup olarak görünür, ayrı panel açmaz. Ücretlendirme eklentinin kendi hesabındadır
+        // The extensions' providers (Claude Code, Antigravity ... downloadable extensions): they only show as a separate group in
+        // the model selector of the same panel, they do not open a panel of their own. Billing is on the extension's own account
         struct ExtensionProvider { std::string Name; std::unique_ptr<AIProvider> Provider; };
         void RegisterExtensionProvider(const std::string& name, std::unique_ptr<AIProvider> provider);
         void UnregisterExtensionProvider(const std::string& name);
         const std::vector<ExtensionProvider>& GetExtensionProviders() const { return m_Extensions; }
-        // source -1: API sağlayıcısı, 0..: eklenti sırası
+        // source -1: the API provider, 0..: the extension index
         void SelectModel(int source, const std::string& model);
         int GetActiveSource() const { return m_ActiveSource; }
 

@@ -1,8 +1,8 @@
 # template: empty
-# Unity araç çubuğu ve Unreal düzenleme araçları (oyunsuz): Dim (olaya bağlı olmayan düğüm soluk), Relations sayısı, Align (sol /
-# üst), Distribute (yatay), Straighten Connections, Carry (alt düğümler birlikte taşınır), yorum kutusu içindekilerle taşınır,
-# yer imleri, Find in Blueprints (bu grafik / tüm grafikler), Diff (kayıtlı sürüm ve Git HEAD), Lock (seçim değişince grafik
-# değişmez; kilit açıkken seçili varlığın grafiği açılır).
+# Unity toolbar and Unreal editing tools (without the game): Dim (a node not connected to an event is dimmed), the Relations
+# count, Align (left / top), Distribute (horizontal), Straighten Connections, Carry (child nodes move along), a comment box moves
+# with its contents, bookmarks, Find in Blueprints (this graph / all graphs), Diff (the saved version and Git HEAD), Lock (the
+# graph does not change when the selection changes; when unlocked the selected entity's graph opens).
 wait 40
 vs new Assets/Scripts/Other.cqgraph
 vsx node p action.print
@@ -40,7 +40,7 @@ vsx node d3 action.print 800 1280
 wait 3
 vsx distribute h d1 d2 d3
 vsx expect_pos d2 400 1280 2
-# Straighten: b, a'nın Then çıkışıyla aynı hizaya iner
+# Straighten: b drops to the same height as a's Then output
 vsx node a action.print 0 1600
 vsx node b action.print 320 1737
 vsx link a Then b In
@@ -57,7 +57,7 @@ vsx expect_pos kid 352 1936
 vsx toggle carry off
 vsx move par 32 0
 vsx expect_pos kid 352 1936
-# Yorum kutusu içindekilerle taşınır; yapışkan not
+# A comment box moves with its contents; a sticky note
 vsx node inner action.print 1200 64
 wait 3
 vsx comment cb 1150 0 400 260 Group
@@ -73,7 +73,7 @@ vsx jump Home
 # Find
 vsx find needle 1 this
 vsx find needle 2 all
-# Diff: kayıtlı sürüme göre 1 eklenen, 1 değişen; Git HEAD'e göre 1 eklenen, 1 kaldırılan, 1 değişen
+# Diff: against the saved version 1 added, 1 changed; against Git HEAD 1 added, 1 removed, 1 changed
 vs save
 vsx node extra action.print 0 2400
 vsx default print1 Message changed
@@ -84,7 +84,8 @@ vsx diff head 1 1 1
 vsx expect_bottom_tab 3
 vs expect_errors 0
 vs save
-# Lock: kilitliyken seçim grafiği değiştirmez; açıkken seçili varlığın görsel betiği açılır
+# Lock: while locked the selection does not change the graph; when unlocked the selected entity's
+# visual script opens
 create_primitive sphere Holder 0 3 0
 script add Holder Assets/Scripts/Other.cqgraph
 create_primitive cube Empty 3 3 0

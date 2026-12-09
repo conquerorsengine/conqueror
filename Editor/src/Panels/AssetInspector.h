@@ -6,14 +6,14 @@
 
 namespace Conqueror::Editor::AssetInspector
 {
-    // İçerik Tarayıcısında seçilen dosyanın Inspector görünümü:
-    // dokular -> içe aktarma ayarları + önizleme (kanallar, mip), diğerleri -> dosya bilgisi
+    // The Inspector view of the file selected in the Content Browser: textures -> import settings +
+    // preview (channels, mip), others -> file information
     void Draw(const std::string& path);
     bool IsTexture(const std::string& path);
-    // Otomasyon / araçlar: ayarları yaz ve yüklü dokuyu yerinde yenile
+    // Automation / tools: write the settings and refresh the loaded texture in place
     bool ApplyTextureSettings(const std::string& path);
-    // Apply'ın görsel dışı sonuçları: Sprite Mode / Mesh Type / Extrude Edges (.cqsprite), Texture Shape: Cube (.cqcubemap)
+    // Apply's non-visual results: Sprite Mode / Mesh Type / Extrude Edges (.cqsprite), Texture Shape: Cube (.cqcubemap)
     void ApplyImportSideEffects(const std::string& path, const TextureImportSettings& settings);
-    // Dışarıdan değişen ayarlardan sonra denetçi durumunu yeniden oku
+    // Re-read the inspector state after settings changed from outside
     void Invalidate();
 }

@@ -23,7 +23,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Nokta, nesnenin yerel kutusunun (merkez 0, Size) içinde mi
+        // Is the point inside the object's local box (centre 0, Size)
         bool InsideBox(const glm::mat4& world, const glm::vec3& size, const glm::vec3& p)
         {
             const glm::vec3 l = glm::vec3(glm::inverse(world) * glm::vec4(p, 1.0f));
@@ -35,7 +35,7 @@ namespace Conqueror
             DebugDraw::Box(world * glm::scale(glm::mat4(1.0f), size), col, 0.0f, false);
         }
 
-        // Fiziği olan nesneler (Rigidbody / Character Controller)
+        // Objects with physics (Rigidbody / Character Controller)
         template<typename Fn>
         void ForEachMover(Scene& scene, Fn&& fn)
         {
@@ -173,7 +173,8 @@ namespace Conqueror
             auto& reg = scene.m_Registry;
             PhysicsWorld3D* physics = scene.GetPhysicsWorld3D();
 
-            // Kill Z: oyuncu yeniden doğar (Game Mode), diğerleri silinir (Unreal FellOutOfWorld)
+            // Kill Z: the player respawns (Game Mode), the others are deleted (Unreal
+            // FellOutOfWorld)
             std::vector<entt::entity> destroy;
             bool respawn = false;
             const uint32_t pawn = GameFramework::GetPawn(scene);
@@ -198,7 +199,8 @@ namespace Conqueror
             if (respawn)
                 GameFramework::RestartPlayer(scene);
 
-            // Pain Causing: aralıklı hasar (Ability System "Health" özniteliği + OnTakeDamage(miktar))
+            // Pain Causing: periodic damage (the Ability System "Health" attribute +
+            // OnTakeDamage(amount))
             for (auto v : reg.view<TransformComponent, PainCausingVolumeComponent>())
             {
                 if (!scene.IsEntityActive(v)) continue;
@@ -224,7 +226,7 @@ namespace Conqueror
                 }
             }
 
-            // Radial Force: istenen darbe (kare başına bir kez)
+            // Radial Force: the requested impulse (once per frame)
             if (physics)
                 for (auto e : reg.view<TransformComponent, RadialForceComponent>())
                 {
@@ -242,7 +244,7 @@ namespace Conqueror
         {
             auto& reg = scene.m_Registry;
             PhysicsWorld3D* physics = scene.GetPhysicsWorld3D();
-            // Physics Volume: sıvı sürtünmesi, son hız, su hacminde kaldırma
+            // Physics Volume: fluid friction, terminal velocity, buoyancy in a water volume
             if (physics)
                 for (auto v : reg.view<TransformComponent, PhysicsVolumeComponent>())
                 {
@@ -257,7 +259,8 @@ namespace Conqueror
                         glm::vec3 vel = physics->GetLinearVelocity(be) * std::max(0.0f, 1.0f - pv.FluidFriction * dt);
                         if (pv.WaterVolume && pv.Buoyancy != 0.0f)
                             vel.y += pv.Buoyancy * dt;
-                        // Son hız adım sonundaki hıza uygulanır: bu adımda eklenecek yerçekimi hesaba katılır
+                        // The terminal velocity is applied to the velocity at the end of the step: the
+                        // gravity to be added in this step is taken into account
                         const glm::vec3 g = reg.get<RigidbodyComponent>(e).UseGravity ? physics->GetGravity() * reg.get<RigidbodyComponent>(e).GravityScale : glm::vec3(0.0f);
                         glm::vec3 next = vel + g * dt;
                         const float sp = glm::length(next);
@@ -267,7 +270,7 @@ namespace Conqueror
                     }
                 }
 
-            // Radial Force: sürekli kuvvet
+            // Radial Force: a continuous force
             if (physics)
                 for (auto e : reg.view<TransformComponent, RadialForceComponent>())
                 {
@@ -300,7 +303,7 @@ namespace Conqueror
                     continue;
                 const auto& tc = reg.get<TransformComponent>(e);
                 const glm::vec3 p = glm::vec3(tc.WorldTransform[3]);
-                // Nesne boyu: ağ sınır yarıçapı x en büyük ölçek x 2
+                // Object size: the mesh bounding radius x the largest scale x 2
                 const auto& mr = reg.get<MeshRendererComponent>(e);
                 float radius = 1.0f;
                 if (mr.IsModel())
@@ -321,7 +324,7 @@ namespace Conqueror
                     if (!scene.IsEntityActive(v)) continue;
                     const auto& cv = reg.get<CullDistanceVolumeComponent>(v);
                     if (!InsideBox(scene.ComputeWorldMatrix(v), cv.Size, p)) continue;
-                    // Unreal: nesne boyuna en yakın satırın uzaklığı
+                    // Unreal: the distance of the row closest to the object size
                     float best = -1.0f, bestDiff = 1e30f;
                     for (const auto& row : cv.CullDistances)
                     {

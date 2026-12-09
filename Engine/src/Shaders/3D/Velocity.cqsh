@@ -1,17 +1,17 @@
 #language GLSL
-// Nesne hareket vektörleri (Temporal AA): bu karede dönüşümü değişen opak meshler sahne derinliğine (LEQUAL, derinlik
-// yazmadan) yeniden çizilir; piksel başına ekran hareketi (uv: şimdiki - önceki, titreşimsiz) yazılır. Kameraya bağlı silah
-// gibi nesneler kamera hareketiyle değil kendi hareketleriyle yeniden izdüşürülür.
+// Object motion vectors (Temporal AA): the opaque meshes whose transform changed this frame are redrawn against the scene
+// depth (LEQUAL, without writing depth); the per-pixel screen motion (uv: current - previous, unjittered) is written.
+// Objects attached to the camera like a weapon are reprojected with their own motion, not the camera motion.
 #type vertex
 #version 450 core
 #include "Include/TreeWind.glsl"
 layout(location = 0) in vec3 a_Position;
 layout(location = 3) in vec2 a_TexCoord;
-layout(location = 4) in vec2 a_TexCoord2;   // ağaç rüzgârı ağırlıkları (Tree Creator)
+layout(location = 4) in vec2 a_TexCoord2;   // tree wind weights (Tree Creator)
 uniform mat4 u_Transform;
 uniform mat4 u_PrevTransform;
-uniform mat4 u_ViewProjJittered;   // ana geçişle aynı derinlik
-uniform mat4 u_ViewProj;           // titreşimsiz
+uniform mat4 u_ViewProjJittered;   // the same depth as the main pass
+uniform mat4 u_ViewProj;           // unjittered
 uniform mat4 u_PrevViewProj;
 uniform float u_TreeWindPrevTime = 0.0;
 uniform vec2 u_UVScale = vec2(1.0);
@@ -25,7 +25,8 @@ void main()
     vec4 prevWorld = u_PrevTransform * vec4(a_Position, 1.0);
     if (u_TreeWindParams.y > 0.5)
     {
-        // Rüzgârda salınan ağaç: şimdiki ve önceki karenin zamanında (dönüşüm aynı kalsa da hareket vektörü salınımı taşır)
+        // A tree swaying in the wind: at the time of the current and previous frames (the motion vector carries the sway
+        // even if the transform stays the same)
         world.xyz += TreeWindOffset(world.xyz, u_Transform[3].xyz, a_TexCoord2, u_TreeWindParams.x);
         prevWorld.xyz += TreeWindOffset(prevWorld.xyz, u_PrevTransform[3].xyz, a_TexCoord2, u_TreeWindPrevTime);
     }
@@ -41,10 +42,11 @@ layout(location = 0) out vec4 Velocity;
 in vec4 v_Curr;
 in vec4 v_Prev;
 in vec2 v_UV;
-uniform float u_Exact = 1.0;       // 1: kesin (katı nesne), 0.5: yaklaşık (kemik / shader hareketi dahil değil)
-uniform int u_PrevCoverage = 0;   // 1: nesne önceki konumunda çizilir, yalnız w = 2 (açılan alan işareti) yazılır
-uniform int u_Replaced = 0;       // 1: yeni beliren / görseli değişen sprite: w = 3 (TAA bu piksellerin eski geçmişini atar)
-// Alfa kesmeli malzeme (yaprak kartı, tel örgü): ana geçişte atılan pikseller burada da atılır, arkadaki yüzeyin hareketi kalır
+uniform float u_Exact = 1.0;       // 1: exact (a rigid object), 0.5: approximate (bone / shader motion not included)
+uniform int u_PrevCoverage = 0;   // 1: the object is drawn at its previous position, only w = 2 (the revealed-area mark) is written
+uniform int u_Replaced = 0;       // 1: a sprite that newly appeared / changed its image: w = 3 (TAA drops these pixels' old history)
+// Alpha-clipped material (a leaf card, a chain-link fence): the pixels dropped in the main pass are dropped here too, the
+// motion of the surface behind remains
 uniform int u_Cutout = 0;
 uniform sampler2D u_AlbedoMap;
 uniform float u_AlphaClip = 0.5;

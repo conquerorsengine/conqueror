@@ -1,9 +1,9 @@
 # template: archviz
-# Pre-HN madde 10: ArchViz zemininde kamerayla birlikte yürüyen keskin açık / koyu sınır. Alan ışığının yansıma "temsilci noktası",
-# yansıyan ışın ışık düzlemine gitmeyince (paralel ya da uzaklaşıyor) şeklin ayak noktasına sıçrıyordu; pencerenin dışındaki bahçe
-# ışığında (22 x 4 m, 12 derece eğik) sıçrama çizgisi kameranın 0,34 m yanında, zeminde düz bir çizgi. Kullanıcının kanepe yanı
-# kadrajı (View 1 oraya taşınır, 1 tuşu): çizginin iki yanındaki zemin bölgelerinin ortalama farkı eski gölgelendiricide 11-14,
-# şimdi 2-3 seviye (tahta deseni)
+# Pre-HN item 10: a sharp light / dark border on the ArchViz floor that walked with the camera. The area light's specular
+# "representative point" jumped to the shape's foot point when the reflected ray did not reach the light plane (parallel or moving
+# away); with the garden light outside the window (22 x 4 m, tilted 12 degrees) the jump line was 0.34 m beside the camera, a
+# straight line on the floor. The user's framing next to the sofa (View 1 is moved there, key 1): the mean difference of the floor
+# regions on either side of the line was 11-14 levels with the old shader, now 2-3 (the wood pattern)
 wait 60
 entity move "View 1" 2.2 0.9 -1.4
 entity rotate "View 1" -25 85 0

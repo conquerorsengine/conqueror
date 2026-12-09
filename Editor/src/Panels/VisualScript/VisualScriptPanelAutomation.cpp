@@ -9,8 +9,8 @@
 #include <cmath>
 #include <sstream>
 
-// Görsel betik paneli otomasyonu: "vsx" komutu (Unity / Unreal araçlarının regresyon testleri). Düğüm kurmak için vs komutunun
-// node / link / default / prop / var alt komutlarının takma adlı karşılıkları da buradadır (takma adlar panel başına).
+// Visual script panel automation: the "vsx" command (regression tests of the Unity / Unreal tools). Aliased counterparts of
+// the vs command's node / link / default / prop / var subcommands for building nodes are here too (the aliases are per panel).
 namespace Conqueror::Editor
 {
     using namespace Visual;
@@ -64,7 +64,7 @@ namespace Conqueror::Editor
             auto onOff = [&](size_t i) { return i < a.size() && (a[i] == "on" || a[i] == "true" || a[i] == "1"); };
             Graph& graph = G();
 
-            // ── Grafik kurma (takma adlı) ──
+            // ── Building a graph (aliased) ──
             if (cmd == "node" && a.size() > 3)
             {
                 const float x = a.size() > 5 ? std::stof(a[4]) : 40.0f + 240.0f * (float)(graph.Nodes.size() % 4);
@@ -77,7 +77,7 @@ namespace Conqueror::Editor
             }
             if (cmd == "alias" && a.size() > 3) { m_AutoAlias[a[2]] = std::atoi(a[3].c_str()); return true; }
             if (cmd == "remove" && a.size() > 2) { graph.RemoveNode(node(a[2])); MarkEdited(); return true; }
-            // Saved kapsamındaki değişkenin kalıcı değerini sil (testler temiz başlar)
+            // Delete the persistent value of a Saved-scope variable (tests start clean)
             if (cmd == "saved_clear" && a.size() > 2) { PlayerPrefs::DeleteKey("VS." + a[2]); PlayerPrefs::Save(); return true; }
             if (cmd == "link" && a.size() > 5)
             {
@@ -117,7 +117,7 @@ namespace Conqueror::Editor
             if (cmd == "dispatcher" && a.size() > 2) { m_Graph.Dispatchers.push_back(a[2]); MarkEdited(); return true; }
             if (cmd == "implement" && a.size() > 2) { m_Graph.Interfaces.push_back(a[2]); MarkEdited(); return true; }
 
-            // ── Kullanıcı türü varlıkları ──
+            // ── User type assets ──
             if (cmd == "enum" && a.size() > 3)
             {
                 EnumAsset e;
@@ -128,7 +128,7 @@ namespace Conqueror::Editor
             }
             if (cmd == "struct" && a.size() > 3)
             {
-                // "Ad:tür=varsayılan; ..."
+                // "Name:type=default; ..."
                 StructAsset s;
                 s.Name = std::filesystem::path(a[2]).stem().string();
                 for (auto& f : Split(Unescape(a[3]), ';'))
@@ -145,7 +145,7 @@ namespace Conqueror::Editor
             }
             if (cmd == "interface" && a.size() > 3)
             {
-                // "Fonksiyon|giriş1,giriş2|true; ..."
+                // "Function|input1,input2|true; ..."
                 InterfaceAsset ia;
                 ia.Name = std::filesystem::path(a[2]).stem().string();
                 for (auto& f : Split(Unescape(a[3]), ';'))
@@ -161,7 +161,7 @@ namespace Conqueror::Editor
                 return true;
             }
 
-            // ── Unity araç çubuğu ──
+            // ── Unity toolbar ──
             if (cmd == "toggle" && a.size() > 3)
             {
                 const std::string name = a[2];
@@ -224,7 +224,7 @@ namespace Conqueror::Editor
                 return true;
             }
 
-            // ── Unreal araçları ──
+            // ── Unreal tools ──
             if (cmd == "disable" && a.size() > 3) { SetNodeDisabled(node(a[2]), onOff(3)); return true; }
             if (cmd == "reroute" && a.size() > 6)
             {
@@ -291,7 +291,7 @@ namespace Conqueror::Editor
             }
             if (cmd == "move_box" && a.size() > 4)
             {
-                // Yorum kutusunu başlığından sürüklemenin karşılığı: içindeki düğümler de taşınır
+                // The counterpart of dragging a comment box by its title: the nodes inside move too
                 Node* c = graph.FindNode(node(a[2]));
                 if (!c || !IsBoxNode(*c)) { err = "no comment " + a[2]; return false; }
                 const float dx = std::stof(a[3]), dy = std::stof(a[4]);
@@ -355,7 +355,7 @@ namespace Conqueror::Editor
                 }
                 Automation::Report("VSX DIFF added=" + std::to_string(added) + " removed=" + std::to_string(removed) + " changed=" + std::to_string(changed) +
                                    " moved=" + std::to_string(moved) + " links=" + std::to_string(links));
-                // vsx diff <saved|head> [eklenen kaldırılan değişen]
+                // vsx diff <saved|head> [added removed changed]
                 if (a.size() > 5 && (added != std::atoi(a[3].c_str()) || removed != std::atoi(a[4].c_str()) || changed != std::atoi(a[5].c_str())))
                 {
                     err = "diff counts differ";
@@ -403,9 +403,9 @@ namespace Conqueror::Editor
             }
             if (cmd == "frame") { FrameAll(); return true; }
             if (cmd == "focus") { m_IsOpen = true; m_RequestFocus = true; return true; }
-            // Seçim bir sonraki karede uygulanır (imnodes)
+            // The selection applies on the next frame (imnodes)
             if (cmd == "select" && a.size() > 2) { m_PendingSelect = ids(2); return true; }
-            // Takma adlı kesme noktası / isabet sayısı (vs breakpoint / expect_hits karşılığı)
+            // Aliased breakpoint / hit count (the counterpart of vs breakpoint / expect_hits)
             if (cmd == "breakpoint" && a.size() > 3) { Debugger::SetBreakpoint(DebugKey(), node(a[2]), onOff(3)); return true; }
             if (cmd == "expect_hits" && a.size() > 3)
             {

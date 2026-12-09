@@ -1,7 +1,8 @@
 # template: basic3d
-# 251 Window > Version Control (Perforce, sahte p4 ile: Tools/Tests/cases/assets/vcs/fake_p4.sh): çalışma alanı / akış, Changes (default
-# liste), Submit (seçili dosyalar için yeni numaralı liste), Shelve (numaralı liste; rafı olan liste gönderilirken önce raftan inilir),
-# History (p4 changes, p4 describe, tek dosyanın geçmişi p4 filelog), Diff (p4 diff -du, p4 diff2 -du), Get Latest (p4 sync), Revert
+# 251 Window > Version Control (Perforce, with a fake p4: Tools/Tests/cases/assets/vcs/fake_p4.sh): workspace / stream, Changes (the
+# default list), Submit (a new numbered list for the selected files), Shelve (a numbered list; a list with a shelf is unshelved first
+# when submitted), History (p4 changes, p4 describe, a single file's history with p4 filelog), Diff (p4 diff -du, p4 diff2 -du), Get
+# Latest (p4 sync), Revert
 wait 40
 content_drop "{dir}/assets/loc/flag_red.png" "{dir}/assets/vcs/fake_p4.sh"
 wait 10
@@ -31,7 +32,7 @@ vcsui expect_author 0 tester
 vcsui select_commit 0
 vcsui expect_commit_files 2
 vcsui expect_commit_file Assets/notes.txt Added
-# ---- Düzenleme, fark, Shelve, rafı olan listenin Submit'i
+# ---- Edit, diff, Shelve, Submit of a list with a shelf
 vcs checkout Assets/notes.txt
 vcsui test_write Assets/notes.txt second line
 vcsui diff Assets/notes.txt

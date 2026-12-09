@@ -10,8 +10,8 @@
 
 namespace Conqueror::Editor
 {
-    // Sahnenin tamamını öncesi/sonrası metin anlık görüntüsüyle geri alan komut. Toplu değişiklikler için
-    // (addon eylemleri, betikle düzenleme): eylem zaten uygulandığından ilk Execute bir şey yapmaz.
+    // A command that undoes the whole scene with before / after text snapshots. For bulk changes (addon
+    // actions, editing by script): the action is already applied, so the first Execute does nothing.
     class SceneSnapshotCommand : public EditorCommand
     {
     public:
@@ -27,7 +27,7 @@ namespace Conqueror::Editor
         std::string GetDescription() const override { return m_Label; }
         void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
-        // Sahneyi YAML metnine yaz / metinden geri yükle
+        // Write the scene to YAML text / restore it from the text
         static std::string Capture(const std::shared_ptr<Scene>& scene);
         static void Restore(const std::shared_ptr<Scene>& scene, const std::string& snapshot);
 
@@ -38,8 +38,8 @@ namespace Conqueror::Editor
         bool m_SkipFirstExecute = true;
     };
 
-    // Düzenleyicide komutsuz oluşturulan nesneler (menüler, araç çubuğu, sürükle-bırak, eklentiler): geri al = bu
-    // nesneleri (alt ağaçlarıyla) sil, ileri al = oluşturma sonrası anlık görüntüyü geri yükle
+    // Objects created in the editor without a command (menus, toolbar, drag and drop, extensions): undo = delete
+    // these objects (with their subtrees), redo = restore the snapshot taken after the creation
     class CreateEntitiesCommand : public EditorCommand
     {
     public:

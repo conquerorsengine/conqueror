@@ -1,8 +1,8 @@
 # template: basic3d
-# 251 Window > Version Control (Git, gerçek git): Changes (durum, dahil kutusu, Commit, seçili dosyada Revert), History (git log,
-# kaydın dosyaları, tek varlığın geçmişi), Diff (çalışma kopyası / HEAD, geçmiş kayıt / ebeveyni, ikili dosyada boyutlar), Sync (proje
-# içindeki yerel çıplak depo origin olur, ağ yok: Push, Fetch, Pull rebase, Pull merge çakışması + Use Mine + Continue, ileride / geride
-# sayıları), dallar (Create / Switch kaydedilmemiş değişiklikle reddedilir / Delete, birleştirilmemiş dal Force ister)
+# 251 Window > Version Control (Git, real git): Changes (status, include box, Commit, Revert on the selected file), History (git log, a
+# commit's files, a single asset's history), Diff (working copy / HEAD, a past commit / its parent, sizes for a binary file), Sync (a
+# local bare repository inside the project becomes origin, no network: Push, Fetch, Pull rebase, a Pull merge conflict + Use Mine +
+# Continue, ahead / behind counts), branches (Create / Switch is rejected with unsaved changes / Delete, an unmerged branch needs Force)
 wait 40
 content_drop "{dir}/assets/loc/flag_red.png"
 wait 10
@@ -31,7 +31,7 @@ vcsui expect_author 0 Tester
 vcsui select_commit 0
 vcsui expect_commit_files 1
 vcsui expect_commit_file Assets/notes.txt Added
-# ---- Diff: değişen metin dosyası, ikili dosya (boyutlar)
+# ---- Diff: a changed text file, a binary file (sizes)
 vcsui test_write Assets/notes.txt line two
 vcsui expect_change Assets/notes.txt Modified
 vcsui diff Assets/notes.txt
@@ -40,7 +40,7 @@ vcsui expect_diff added line two
 vcsui test_append_bytes Assets/flag_red.png 100
 vcsui diff Assets/flag_red.png
 vcsui expect_diff binary grew
-# Revert: seçili dosya HEAD'e döner
+# Revert: the selected file returns to HEAD
 vcsui select none
 vcsui select Assets/flag_red.png
 vcsui revert_selected
@@ -54,7 +54,7 @@ vcsui expect_history 2
 vcsui diff_commit 0 Assets/notes.txt
 vcsui expect_diff counts 1 0
 vcsui expect_diff added line two
-# ---- Sync: yerel çıplak depo origin
+# ---- Sync: a local bare repository as origin
 vcsui test_remote_init
 vcsui remote_add origin .vcstest/remote.git
 vcsui push
@@ -67,7 +67,7 @@ vcsui expect_ahead 0 0
 vcsui history
 vcsui expect_commit 0 Remote change to Assets/notes.txt
 vcsui expect_author 0 Other
-# Çakışma: iki taraf da dosyanın sonuna satır ekler
+# Conflict: both sides append a line to the end of the file
 vcsui test_remote_commit Assets/notes.txt theirs line
 vcsui test_write Assets/notes.txt mine line
 vcsui check_all off

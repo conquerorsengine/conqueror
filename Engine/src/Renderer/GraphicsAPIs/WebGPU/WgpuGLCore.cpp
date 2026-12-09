@@ -1,6 +1,6 @@
 #ifdef CQ_WEBGPU_ENABLED
 
-// WebGPU cihazı, yüzey (takas zinciri), gönderim başına komut kodlayıcısı, yükleme halkası ve geri okuma.
+// WebGPU device, surface (swap chain), a command encoder per submission, the upload ring and read-back.
 
 #include "WgpuGL.h"
 #include "Core/Logging/Log.h"
@@ -50,7 +50,7 @@ namespace Conqueror::WgpuGL
             WGPUBuffer Buffer = nullptr;
             uint64_t Size = 0;
             uint64_t Used = 0;
-            uint64_t Submit = 0;                         // son kullanan gönderim
+            uint64_t Submit = 0;                         // the last submission that used it
         };
 
         struct Core
@@ -67,8 +67,8 @@ namespace Conqueror::WgpuGL
             GLFWwindow* Window = nullptr;
             WGPUCommandEncoder Encoder = nullptr;
             WGPURenderPassEncoder Pass = nullptr;
-            uint64_t Submit = 1;                         // kaydedilen gönderim
-            uint64_t Completed = 0;                      // GPU'da biten son gönderim
+            uint64_t Submit = 1;                         // recorded submission
+            uint64_t Completed = 0;                      // the last submission finished on the GPU
             uint64_t Frame = 1;
             std::vector<RingChunk> Ring;
             size_t RingCurrent = 0;
@@ -99,7 +99,7 @@ namespace Conqueror::WgpuGL
         }
 
 #if !defined(__EMSCRIPTEN__)
-        // Masaüstü: geri çağrılar ProcessEvents ile (Dawn ve wgpu-native)
+        // Desktop: the callbacks with ProcessEvents (Dawn and wgpu-native)
         template<typename Pred>
         bool Pump(Pred done, int timeoutMs = 10000)
         {
@@ -128,7 +128,7 @@ namespace Conqueror::WgpuGL
             return W().InstanceCreateSurface(s_Core.Instance, &desc);
     #elif defined(__APPLE__)
             (void)window;
-            return nullptr;   // macOS: Metal arka ucu (WebGPU masaüstünde Linux / Windows)
+            return nullptr;   // macOS: the Metal back end (WebGPU on the desktop on Linux / Windows)
     #else
         #if defined(GLFW_EXPOSE_NATIVE_WAYLAND)
             if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
@@ -190,7 +190,8 @@ namespace Conqueror::WgpuGL
         s_Core = Core{};
         s_Core.Window = window;
 #if defined(__EMSCRIPTEN__)
-        // Sayfanın yükleyicisi cihazı önceden ister (tarayıcıda istek eşzamansızdır): Module.preinitializedWebGPUDevice
+        // The page's loader requests the device beforehand (the request is asynchronous in the browser):
+        // Module.preinitializedWebGPUDevice
         s_Core.Instance = W().CreateInstance(nullptr);
         s_Core.Device = emscripten_webgpu_get_device();
         if (!s_Core.Device)
@@ -255,7 +256,7 @@ namespace Conqueror::WgpuGL
                 s_Core.Name = WGPU::ToString(info.device) + " (" + WGPU::ToString(info.description) + ")";
             W().AdapterInfoFreeMembers(info);
         }
-        // İsteğe bağlı özellikler: 32 bit float filtreleme, RG11B10 çizim hedefi, BC sıkıştırma
+        // Optional features: 32-bit float filtering, RG11B10 render target, BC compression
         std::vector<WGPUFeatureName> wanted;
         for (WGPUFeatureName f : { WGPUFeatureName_Float32Filterable, WGPUFeatureName_RG11B10UfloatRenderable, WGPUFeatureName_TextureCompressionBC,
                                    WGPUFeatureName_Depth32FloatStencil8 })
@@ -263,7 +264,7 @@ namespace Conqueror::WgpuGL
                 wanted.push_back(f);
         WGPULimits adapterLimits{};
         W().AdapterGetLimits(s_Core.Adapter, &adapterLimits);
-        WGPULimits required = adapterLimits;            // adaptörün verdiği en yüksek sınırlar
+        WGPULimits required = adapterLimits;            // the highest limits the adapter gives
         struct DeviceResult { bool Done = false; WGPUDevice Device = nullptr; std::string Message; } dr;
         WGPUDeviceDescriptor dd{};
         dd.label = Str("Conqueror");
@@ -296,7 +297,8 @@ namespace Conqueror::WgpuGL
             WGPUSurfaceCapabilities caps{};
             if (W().SurfaceGetCapabilities(s_Core.Surface, s_Core.Adapter, &caps) == WGPUStatus_Success)
             {
-                // Arka arabellek kendi biçiminde; yüzeyde sRGB olmayan 8 bit tercih edilir (motor ton eşlemeyi kendisi yapar)
+                // The back buffer in its own format; a non-sRGB 8-bit one is preferred on the surface (the engine does the
+                // tone mapping itself)
                 for (size_t i = 0; i < caps.formatCount; ++i)
                     if (caps.formats[i] == WGPUTextureFormat_BGRA8Unorm || caps.formats[i] == WGPUTextureFormat_RGBA8Unorm)
                     {
@@ -433,7 +435,7 @@ namespace Conqueror::WgpuGL
     WGPUBuffer RingWrite(const void* data, uint64_t size, uint64_t alignment, uint64_t& offset)
     {
         alignment = std::max<uint64_t>(alignment, 4);
-        const uint64_t padded = (size + 3) & ~3ull;     // writeBuffer boyu 4'ün katı
+        const uint64_t padded = (size + 3) & ~3ull;     // the writeBuffer size is a multiple of 4
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             if (s_Core.RingCurrent < s_Core.Ring.size())
@@ -456,7 +458,7 @@ namespace Conqueror::WgpuGL
                     return r.Buffer;
                 }
             }
-            // Sıradaki boş parça: GPU'nun bitirdiği bir parça yeniden kullanılır, yoksa yenisi açılır
+            // The next free chunk: a chunk the GPU finished is reused, otherwise a new one is opened
             size_t next = s_Core.Ring.size();
             for (size_t i = 0; i < s_Core.Ring.size(); ++i)
                 if (i != s_Core.RingCurrent && s_Core.Ring[i].Submit <= s_Core.Completed && s_Core.Ring[i].Size >= padded)
@@ -562,7 +564,7 @@ namespace Conqueror::WgpuGL
     {
         Submit();
 #if !defined(__EMSCRIPTEN__)
-        W().SurfacePresent(s_Core.Surface);   // Web: tarayıcı karenin sonunda kendisi gösterir
+        W().SurfacePresent(s_Core.Surface);   // Web: the browser presents by itself at the end of the frame
         W().InstanceProcessEvents(s_Core.Instance);
 #endif
         ++s_Core.Frame;

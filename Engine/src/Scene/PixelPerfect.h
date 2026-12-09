@@ -6,11 +6,11 @@
 
 #include <cstdint>
 
-// Unity 2D Pixel Perfect Camera: piksel sanatı tam sayı katlarla, titremeden gösterilir.
-//  - Kamera boyutu: bir doku pikseli = tam sayı (zoom) ekran pikseli
-//  - Upscale Render Texture: sahne referans çözünürlüğe yakın düşük çözünürlükte çizilir, en yakın komşu ile büyütülür
-//  - Crop Frame X/Y: referans çözünürlük dışı siyah çerçeve (letterbox / pillarbox)
-//  - Pixel Snapping: sprite ve kamera konumları piksel ızgarasına oturtulur
+// Unity 2D Pixel Perfect Camera: pixel art is shown at integer multiples, without jitter.
+//  - Camera size: one texture pixel = an integer (zoom) number of screen pixels
+//  - Upscale Render Texture: the scene is drawn at a low resolution close to the reference resolution and scaled up with nearest neighbour
+//  - Crop Frame X/Y: a black frame outside the reference resolution (letterbox / pillarbox)
+//  - Pixel Snapping: sprite and camera positions are snapped to the pixel grid
 namespace Conqueror
 {
     class Scene;
@@ -24,8 +24,8 @@ namespace Conqueror
         bool PixelSnapping = false;
         bool CropFrameX = false;
         bool CropFrameY = false;
-        bool StretchFill = false;          // iki eksen kırpılırken ekranı doldur (tam sayı olmayan ölçek)
-        // Çalışma zamanı
+        bool StretchFill = false;          // fill the screen when both axes are cropped (a non-integer scale)
+        // Runtime
         int CurrentZoom = 1;
     };
 
@@ -34,15 +34,16 @@ namespace Conqueror
         struct View
         {
             bool Active = false;
-            uint32_t RenderWidth = 0, RenderHeight = 0;   // sahnenin çizildiği çözünürlük
-            glm::ivec4 Output{ 0 };                       // son görüntünün yerleşeceği dikdörtgen (x, y, w, h)
+            uint32_t RenderWidth = 0, RenderHeight = 0;   // the resolution the scene is drawn at
+            glm::ivec4 Output{ 0 };                       // the rectangle the final image goes into (x, y, w, h)
             bool PointSample = false;
             int Zoom = 1;
         };
 
-        // Birincil kamerada Pixel Perfect Camera varsa çözünürlükleri hesaplar ve kameranın boyutunu ayarlar
+        // If the primary camera has a Pixel Perfect Camera, computes the resolutions and sets the camera's
+        // size
         CQ_API View Resolve(Scene& scene, uint32_t screenWidth, uint32_t screenHeight);
-        // Sprite / kamera konumu ızgarası (dünya birimi başına piksel; 0 = kapalı)
+        // Sprite / camera position grid (pixels per world unit; 0 = off)
         CQ_API float SnapGrid(Scene& scene, Entity camera);
     }
 

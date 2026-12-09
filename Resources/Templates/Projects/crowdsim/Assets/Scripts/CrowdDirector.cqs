@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Kalabalık yönetmeni: bank yerleri ("Seat") ve vitrin önleri ("Window Spot") için rezervasyon, iki yayayı sohbete
-// eşleştirme, sokak uçları ("Exit"), meydanda rastgele yürünebilir nokta. Yukarı / aşağı ok tuşları kalabalığı
-// büyütür / küçültür (yaya kopyalanır / silinir). Arayüzde anlık sayım: yürüyen, oturan, sohbet eden, vitrine bakan.
+// Crowd director: reservations for bench places ("Seat") and spots in front of shop windows ("Window Spot"), pairing
+// two pedestrians for a chat, the street ends ("Exit"), a random walkable point in the square. The up / down arrow
+// keys grow / shrink the crowd (pedestrians are copied / deleted). A live count in the UI: walking, sitting,
+// chatting, window-shopping.
 script CrowdDirector : ConquerorScript
 {
     public float plazaHalfX = 18.5;
@@ -31,7 +32,7 @@ script CrowdDirector : ConquerorScript
         palette = [{r: 0.24, g: 0.3, b: 0.48}, {r: 0.32, g: 0.33, b: 0.36}, {r: 0.78, g: 0.7, b: 0.56}, {r: 0.42, g: 0.46, b: 0.3},
                    {r: 0.56, g: 0.24, b: 0.26}, {r: 0.36, g: 0.5, b: 0.66}, {r: 1.15, g: 1.12, b: 1.05}, {r: 0.7, g: 0.5, b: 0.34},
                    {r: 0.46, g: 0.5, b: 0.56}, {r: 0.74, g: 0.52, b: 0.55}, {r: 0.2, g: 0.2, b: 0.22}, {r: 0.58, g: 0.62, b: 0.5}];
-        // Her yayaya farklı kıyafet rengi (Model.Tint; malzeme paylaşılır)
+        // A different clothing colour for each pedestrian (Model.Tint; the material is shared)
         var i = 0;
         foreach (var p in FindEntitiesWithTag("Pedestrian"))
         {
@@ -57,7 +58,7 @@ script CrowdDirector : ConquerorScript
     func ReleaseSeat(e) { taken.Remove("" + e); }
     func ReleaseSpot(e) { taken.Remove("" + e); }
 
-    // Aynı bankın diğer yerinde oturan var mı ("Seat <n> A" / "Seat <n> B")
+    // Is someone sitting in the other place of the same bench ("Seat <n> A" / "Seat <n> B")
     func NeighborSeated(seat)
     {
         var name = EntityGetName(seat);
@@ -74,7 +75,7 @@ script CrowdDirector : ConquerorScript
         return exits[MathRandomInt(0, len(exits) - 1)];
     }
 
-    // Meydanda (çeşme ve bankların dışında) rastgele yürünebilir nokta
+    // A random walkable point in the square (outside the fountain and the benches)
     func RandomPoint()
     {
         for (var k = 0; k < 12; k++)
@@ -88,7 +89,7 @@ script CrowdDirector : ConquerorScript
         return {x: RandomRange(-8.0, 8.0), z: 10.0};
     }
 
-    // Yakında gezinen biriyle buluşma: ikisi ortada, 1.3 m arayla birbirine dönük durur
+    // Meeting someone wandering nearby: the two stand in the middle, 1.3 m apart, facing each other
     func RequestChat(who)
     {
         var a = EntityGetWorldPosition(who);

@@ -18,8 +18,9 @@ void main()
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 
-// Ekran uzayı çıkartma: derinlikten dünya konumu kurulur, çıkartma kutusunun (-1..1) yerel uzayına
-// çevrilir; kutu dışı atılır. Doku yerel XY düzlemine, -Z yönünde yansıtılır.
+// Screen-space decal: the world position is rebuilt from the depth and converted to the decal box's
+// local space (-1..1); outside the box it is discarded. The texture is projected onto the local XY
+// plane, along -Z.
 layout(location = 0) out vec4 FragColor;
 
 uniform sampler2D u_Depth;
@@ -48,18 +49,19 @@ void main()
     vec2 uv = (gl_FragCoord.xy - u_ViewportOrigin) / u_ViewportSize;
     float depth = texture(u_Depth, uv).r;
     if (depth >= 1.0)
-        discard;   // gökyüzü
+        discard;   // sky
     vec3 world = WorldFromDepth(uv, depth);
     vec3 local = (u_InvTransform * vec4(world, 1.0)).xyz;
     if (any(greaterThan(abs(local), vec3(1.0))))
         discard;
 
-    // Yüzey normali (derinlik türevlerinden) ile yansıtma ekseni arası açıya göre solma
+    // Fade by the angle between the surface normal (from the depth derivatives) and the projection
+    // axis
     vec3 n = normalize(cross(dFdx(world), dFdy(world)));
     vec3 axis = normalize(mat3(u_Transform) * vec3(0.0, 0.0, 1.0));
     float facing = abs(dot(n, axis));
     float angleFade = smoothstep(u_AngleFadeCos, min(u_AngleFadeCos + 0.2, 1.0), facing);
-    // Yansıtma derinliğinin uçlarında yumuşak geçiş
+    // Soft transition at the ends of the projection depth
     float depthFade = 1.0 - smoothstep(0.8, 1.0, abs(local.z));
 
     vec2 tuv = (local.xy * 0.5 + 0.5) * u_Tiling + u_Offset;
@@ -73,17 +75,17 @@ void main()
     if (alpha < 0.003)
         discard;
 
-    // Basit aydınlatma: ortam + güneş (gölgesiz)
+    // Simple lighting: ambient + sun (no shadow)
     vec3 ambient = CQ_Frame.AmbientSkyColor.rgb * CQ_Frame.AmbientSkyColor.a;
     vec3 lit = ambient;
     if (CQ_Frame.SunDirection.w > 0.5)
     {
         vec3 viewDir = normalize(world - CQ_Frame.CameraPosTime.xyz);
-        vec3 nn = dot(n, viewDir) > 0.0 ? -n : n;   // kameraya bakan yüz
+        vec3 nn = dot(n, viewDir) > 0.0 ? -n : n;   // the face looking at the camera
         lit += CQ_Frame.SunColor.rgb * max(dot(nn, -normalize(CQ_Frame.SunDirection.xyz)), 0.0);
     }
     vec3 color = albedo.rgb * lit + albedo.rgb * u_Emission;
-    // HDR hattında doğrusal; değilse sahne gölgelendiricileri gibi ton eşleyip sRGB'ye çevir
+    // Linear in the HDR pipeline; otherwise tone-map and convert to sRGB like the scene shaders
     if (CQ_Frame.FeatureFlags.x != 1)
         color = LinearToSRGB(clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0));
     FragColor = vec4(color, alpha);

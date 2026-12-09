@@ -1,9 +1,9 @@
 # template: empty
-# Godot düğümleri (madde 25): Fog Volume (ışıyan yerel sis), Timer (tekrar / tek atış), Shape Cast 3D (zemine değme, güvenli oran; küp 2 birim: üstü y = 0.5),
-# Shape Cast 2D, Character Body 2D
-# (Auto Move: düşer, zemine iner ve durur), Visible On Screen Enabler (ekran dışındaki hedefin Timer'ı durur, görünenin sürer)
+# Godot nodes (item 25): Fog Volume (glowing local fog), Timer (repeat / one shot), Shape Cast 3D (touching the ground, safe fraction; the cube is 2 units:
+# its top y = 0.5), Shape Cast 2D, Character Body 2D (Auto Move: falls, lands and stops), Visible On Screen Enabler (an off-screen target's Timer stops, a
+# visible one's keeps running)
 wait 40
-# Fog Volume: hacimsel sis açıkken kutu hacmin olduğu bölge ışıyan sisle aydınlanır
+# Fog Volume: with volumetric fog on, the region of the box volume is lit by glowing fog
 focus Game
 cvar r.VolumetricFog 1
 wait 20

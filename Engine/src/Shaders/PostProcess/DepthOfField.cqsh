@@ -1,5 +1,5 @@
 #language GLSL
-// Alan derinliği: u_Mode 0 = CoC + yarım çözünürlüğe indirme, 1 = disk toplama bulanıklığı (bokeh), 2 = birleştirme
+// Depth of field: u_Mode 0 = CoC + downsample to half resolution, 1 = disc gather blur (bokeh), 2 = composite
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -19,7 +19,7 @@ void main()
 layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 
-uniform sampler2D u_Source;     // mod 0/2: tam çözünürlüklü sahne; mod 1: yarım çözünürlük (rgb + CoC)
+uniform sampler2D u_Source;     // modes 0/2: the full-resolution scene; mode 1: half resolution (rgb + CoC)
 uniform sampler2D u_Blurred;    // mod 2
 uniform sampler2D u_Depth;
 uniform int u_Mode = 0;
@@ -29,7 +29,7 @@ uniform float u_Far = 1000.0;
 uniform float u_FocusDistance = 10.0;
 uniform float u_Aperture = 2.8;
 uniform float u_FocalLength = 50.0;
-uniform float u_MaxBlur = 10.0; // piksel (tam çözünürlük)
+uniform float u_MaxBlur = 10.0; // pixels (full resolution)
 uniform float u_ScreenHeight = 1080.0;
 uniform int u_Orthographic = 0;
 
@@ -41,7 +41,7 @@ float LinearDepth(float d)
     return 2.0 * u_Near * u_Far / (u_Far + u_Near - z * (u_Far - u_Near));
 }
 
-// İnce mercek CoC (piksel, işaretli: < 0 önde, > 0 arkada)
+// Thin lens CoC (pixels, signed: < 0 in front, > 0 behind)
 float CircleOfConfusion(float depth)
 {
     float S2 = max(LinearDepth(depth), 1e-3) * 1000.0;   // mm
@@ -49,19 +49,20 @@ float CircleOfConfusion(float depth)
     float f = max(u_FocalLength, 1.0);
     float A = f / max(u_Aperture, 0.5);
     float cocMM = A * f * (S2 - S1) / (S2 * max(S1 - f, 1.0));
-    float px = cocMM / 24.0 * u_ScreenHeight;           // 24 mm sensör yüksekliği
+    float px = cocMM / 24.0 * u_ScreenHeight;           // 24 mm sensor height
     float maxPx = u_MaxBlur * u_ScreenHeight / 1080.0;
     return clamp(px, -maxPx, maxPx);
 }
 
-// Altın açı spirali: 1 merkez + 32 örnek
+// Golden angle spiral: 1 centre + 32 samples
 const int kSamples = 32;
 
 void main()
 {
     if (u_Mode == 0)
     {
-        // 4 dokunuşla indir; CoC en büyük mutlak değer (bulanıklık kenarlardan taşsın)
+        // Downsample with 4 taps; CoC the largest absolute value (so the blur spills over the
+        // edges)
         vec3 c = vec3(0.0);
         float coc = 0.0;
         for (int i = 0; i < 4; ++i)
@@ -77,7 +78,7 @@ void main()
     if (u_Mode == 1)
     {
         vec4 center = texture(u_Source, v_UV);
-        float radius = abs(center.a) * 0.5;               // yarım çözünürlükte piksel
+        float radius = abs(center.a) * 0.5;               // pixel at half resolution
         vec3 sum = center.rgb;
         float weight = 1.0;
         for (int i = 1; i <= kSamples; ++i)
@@ -86,7 +87,8 @@ void main()
             float a = float(i) * 2.39996323;
             vec2 o = vec2(cos(a), sin(a)) * r;
             vec4 s = texture(u_Source, v_UV + o * u_Texel);
-            // Örnek yalnızca kendi bulanıklığı bu uzaklığa ulaşıyorsa katkı verir (keskin ön plan arka plana taşmaz)
+            // A sample contributes only if its own blur reaches this distance (a sharp foreground does not spill
+            // onto the background)
             float sampleRadius = abs(s.a) * 0.5;
             float w = smoothstep(r - 1.0, r + 1.0, max(min(sampleRadius, radius) , s.a < 0.0 ? sampleRadius : 0.0));
             sum += s.rgb * w;

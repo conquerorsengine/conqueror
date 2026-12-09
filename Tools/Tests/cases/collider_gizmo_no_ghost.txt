@@ -1,10 +1,11 @@
 # template: fps
 # matrix: UP=0 3
-# 331 (kullanıcının 593-595'i, bütün AA'larda): seçili nesnenin çarpıştırıcı çerçevesi (yeşil tel çerçeve, Colliders görünüm seçeneği)
-# sahneye kenar yumuşatmadan önce çiziliyordu; seçim kalkınca ya da nesne silinince TAA'nın (tek kare yöntemlerde Temporal Stability'nin)
-# geçmişinde 20 kare kadar soluk yeşil hayalet olarak kalıyordu (silmede duvarın üstünde ince çerçeve, 592). Editör çizgileri artık zamansal
-# yöntemde son görüntünün üstüne çizilir (Unity gizmo'ları / Unreal editör ilkelleri gibi). Küre çarpıştırıcılı nesne seçilip seçim
-# kaldırılır: 2 kare sonra küre bölgesinde yeşil baskınlığı eski 25 (1464 piksel 10'un üstünde), şimdi 0; seçiliyken halkalar çizilir (170)
+# 331 (the user's 593-595, in every AA): the selected object's collider frame (a green wireframe, the Colliders view option) was drawn into
+# the scene before anti-aliasing; when the selection was cleared or the object deleted, it stayed for some 20 frames as a faint green ghost
+# in the history of TAA (of Temporal Stability in the single-frame methods) (a thin frame on top of the wall when deleting, 592). Editor
+# lines are now drawn over the final image in a temporal method (like Unity's gizmos / Unreal's editor primitives). An object with a sphere
+# collider is selected and deselected: 2 frames later the green dominance in the sphere region was 25 before (1464 pixels above 10), now 0;
+# while selected the rings are drawn (170)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

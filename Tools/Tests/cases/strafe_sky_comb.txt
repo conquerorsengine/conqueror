@@ -1,9 +1,9 @@
 # template: fps
-# 329: TAA + NIS'te yana yürürken (A / D) mavi küplerin arkasında gökyüzünde dikey tarak deseni kalıyordu. Küpün kenarı geçerken gökyüzü
-# pikseline bulaşan renk, küp uzaklaşınca TAAU'nun geniş kutusu ve %96 geçmiş ağırlığıyla (güvenilir yol) yavaşça sönüyordu. Gökyüzü artık
-# güvenilir yola girmez (yerel TAA gibi; geniş kutu yalnız pikselin kendi yüzeyi 3x3'ün en yakın yüzeyiyse). Ölçü TAAU'nun hata ayıklama
-# görünümü (r.TAADebug): yürürken gökyüzü pikselleri güvenilir yolun mavisiyle değil, gökyüzü komşusunun eflatunuyla boyanmalı (eskiden
-# mavi baskınlığı 64, şimdi 0)
+# 329: with TAA + NIS, strafing (A / D) left a vertical comb pattern in the sky behind the blue cubes. The colour smeared onto a sky pixel
+# while a cube edge passed faded slowly once the cube moved away, with TAAU's wide box and 96 % history weight (the trusted path). The sky
+# no longer enters the trusted path (as in native TAA; the wide box only if the pixel's own surface is the nearest surface of the 3x3).
+# The measure is TAAU's debug view (r.TAADebug): while walking, sky pixels must be painted with the sky neighbour's magenta, not the
+# trusted path's blue (blue dominance 64 before, now 0)
 timeout 400
 wait 60
 focus Game

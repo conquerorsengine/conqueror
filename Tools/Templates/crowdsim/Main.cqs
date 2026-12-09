@@ -1,7 +1,8 @@
-// Crowd (Unreal City Sample / Mass kalabalığı karşılığı): taş döşeli bir şehir meydanı. Dört yanda dükkânlı, iki-üç katlı
-// binalar (kodla üretilmiş cephe dokuları), ortada çeşme, çevresinde banklar, kafe masaları, çiçeklikler; üç sokak çıkışı.
-// Yayalar NavMesh üzerinde görev alarak yaşar: gezinir, vitrinlere bakar, banklarda oturur, buluşup sohbet eder, bir
-// sokaktan çıkıp başka birinden döner. Kamera: serbest yörünge ya da F ile bir yayayı izleme.
+// Crowd (the counterpart of Unreal's City Sample / Mass crowd): a stone-paved city square. Two- and three-storey buildings
+// with shops on all four sides (facade textures generated in code), a fountain in the middle with benches, café tables and
+// planters around it; three street exits. The pedestrians live on the NavMesh taking tasks: they wander, look at shop
+// windows, sit on benches, meet and chat, leave by one street and come back by another. Camera: a free orbit, or following
+// a pedestrian with F.
 // @EditorCamera 24 36 35 2 1 1   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 var sun = OutdoorLighting(-42, 205);
 RenderSettingSet("Shadows.Distance", 90);
@@ -9,7 +10,7 @@ RenderSettingSet("Post.CloudCoverage", 0.3);
 RenderSettingSet("Fog.Density", 0.004);
 RenderSettingSet("Post.ScreenSpaceReflections", true);
 RenderSettingSet("Post.SSRIntensity", 0.5);
-RenderSettingSet("Post.Exposure", -0.2);   // açık renkli taş zemin beyaza kaçmasın
+RenderSettingSet("Post.Exposure", -0.2);   // so the light stone floor does not drift into white
 
 // Meydan seti: TemplateKit.cqs PlazaSet() (Shared/Plaza paketi)
 PlazaSet();
@@ -42,7 +43,8 @@ func SpawnPedestrian(i, x, z)
     EntitySetComponentField(e, "NavMeshAgent", "AvoidancePriority", 30 + (i * 7) % 40);
     AddScript(e, "Assets/Scripts/Pedestrian.cqs");
     SetFields(e, {walkSpeed: 1.15 + ((i * 37) % 10) * 0.04});
-    // Kalabalık tek tip görünmesin: her yayanın boyu, omuz genişliği ve baş oranı biraz farklı
+    // So the crowd does not look uniform: each pedestrian's height, shoulder width and head ratio
+    // differ a little
     EntityAddComponent(e, "CharacterCustomizer");
     EntitySetComponentField(e, "CharacterCustomizer", "Height", 0.93 + ((i * 53) % 13) * 0.011);
     EntitySetComponentField(e, "CharacterCustomizer", "BodyWidth", 0.92 + ((i * 29) % 11) * 0.016);
@@ -53,14 +55,14 @@ func SpawnPedestrian(i, x, z)
 }
 for (var pi = 0; pi < 36; pi++)
 {
-    var a = pi * 2.399963;                       // altın açı: meydana dağılmış başlangıç
+    var a = pi * 2.399963;                       // golden angle: a start spread over the square
     var rr = 8.5 + (pi % 6) * 1.6;
     SpawnPedestrian(pi, MathClamp(MathSin(a) * rr * 1.3, -18.5, 18.5), MathClamp(MathCos(a) * rr, -13.5, 13.5));
 }
 var director = CreateEntity("Crowd Director");
 AddScript(director, "Assets/Scripts/CrowdDirector.cqs");
 
-// ---------------------------------------------------------------- kamera ve arayüz
+// ---------------------------------------------------------------- camera and UI
 var cam = CreateEntity("Main Camera");
 EntityAddComponent(cam, "Camera");
 EntitySetComponentField(cam, "Camera", "Primary", true);

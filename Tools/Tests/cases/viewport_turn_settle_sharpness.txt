@@ -1,10 +1,11 @@
 # template: fps
-# 341: Viewport'ta TAA + NIS, sınır duvarının üstünden duvar boyunca bakarken ani bir dönüşten sonra duvar üstü bir anda bulanıklaşıp yarım
-# saniyede netleşiyordu (kullanıcının 20-21. resimleri). Hareket boyunca geçmiş her karede yeniden örneklenip bulanıklaşır, keskinlik artışı
-# bunu karşılar; artış durulan karede birden kalkıyor, bulanık geçmiş de 4 örnek değerinde sayıldığı için yavaş çekiliyordu (yüksek frekans
-# dönüşte 3.54, durunca 2.84, 30 karede 3.20). Artık durulan ilk karede yeni örnek en az yarı ağırlıkla girer, keskinlik artışı geçmişin
-# oturma hızıyla (8 / (8 + n), 90 karede sıfır) söner: 3.54 -> 3.65 -> 3.37 -> 3.26, sonra düz. Ölçü: dönüşten sonraki 50 karede yüksek
-# frekansın 100. karedekine en küçük oranı (eski 0.85, yeni 1.00)
+# 341: in the Viewport with TAA + NIS, looking along the boundary wall from above it, after a sudden turn the wall top blurred at once and
+# sharpened over half a second (the user's images 20-21). During motion the history is resampled and blurred every frame and a sharpness
+# boost makes up for it; the boost went away all at once on the stopping frame, and since the blurred history also counted as 4 samples it
+# was withdrawn slowly (high frequency 3.54 while turning, 2.84 when stopping, 3.20 over 30 frames). Now on the first still frame the new
+# sample enters with at least half the weight and the sharpness boost fades at the history's settling rate (8 / (8 + n), zero at 90 frames):
+# 3.54 -> 3.65 -> 3.37 -> 3.26, then flat. Measure: the smallest ratio of the high frequency over the 50 frames after the turn to that at
+# frame 100 (old 0.85, new 1.00)
 timeout 400
 wait_until 3000 layout_settled
 wait 10

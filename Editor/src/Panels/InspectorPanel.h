@@ -10,7 +10,7 @@ namespace Conqueror { struct ParticleSystemComponent; }
 
 namespace Conqueror::Editor
 {
-    // Particle System ayarları arayüzü (bileşen ve .cqparticle varlığı)
+    // Particle System settings UI (the component and the .cqparticle asset)
     void DrawParticleSystemUI(ParticleSystemComponent& ps);
 
     class InspectorPanel
@@ -21,22 +21,24 @@ namespace Conqueror::Editor
 
         void OnImGuiRender();
 
-        // Sprite Renderer -> "Open Sprite Editor" (EditorLayer bağlar)
+        // Sprite Renderer -> "Open Sprite Editor" (bound by EditorLayer)
         static std::function<void(const std::string&)> s_OpenSpriteEditor;
-        // Input Actions penceresini bu varlıkla aç (Inspector > Edit Asset)
+        // Open the Input Actions window with this asset (Inspector > Edit Asset)
         static std::function<void(const std::string&)> s_OpenInputActions;
-        // Kayıtlı bir bileşen türünün alanlarını sahneden bağımsız bir nesne üzerinde çiz (ör. Volume Profile varlığı); değişince true
+        // Draw the fields of a registered component type on an object independent of the scene (e.g. a Volume Profile asset); true
+        // when it changes
         static bool DrawObjectFields(const std::string& componentType, void* object, const std::function<bool(const std::string&)>& include);
         static std::function<void(const std::string&)> s_OpenCodeEditor;
-        // Geri alma komutlarının tuttuğu sahne (EditorLayer bağlar)
+        // The scene the undo commands keep (bound by EditorLayer)
         static std::function<std::shared_ptr<class Scene>()> s_SharedScene;
-        static inline std::function<void(Entity)> s_SaveCanvasAsWidget;   // 199: canvas -> UI Widget dosyası
+        static inline std::function<void(Entity)> s_SaveCanvasAsWidget;   // 199: canvas -> UI Widget file
         void SetSelectedEntity(Entity entity);
         Entity GetSelectedEntity() const { return m_SelectionContext; }
         void SetContext(class Scene* scene) 
         { 
             m_Context = scene;
-            // Başka sahneye ait seçimi bırak (aynı sahne yeniden bağlanınca seçim korunur)
+            // Drop a selection that belongs to another scene (the selection is kept when the same
+            // scene is bound again)
             if (m_SelectionContext.GetScene() != scene)
                 m_SelectionContext = {};
         }
@@ -50,7 +52,8 @@ namespace Conqueror::Editor
         template<typename T>
         void DrawAddComponentEntry(const std::string& entryName);
 
-        // Geri alma: düzenleme başlarken seçili varlığın kopyası, bitince değiştiyse tek adım
+        // Undo: a copy of the selected entity when an edit starts, one step if it changed when it
+        // ends
         bool IsInspectorHovered() const;
         void BeginUndoCapture();
         void EndUndoCapture();

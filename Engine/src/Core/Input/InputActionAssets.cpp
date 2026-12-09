@@ -52,7 +52,7 @@ namespace Conqueror
     {
         namespace
         {
-            // ---------------------------------------------------------------- kontrol kataloğu
+            // ---------------------------------------------------------------- control catalogue
             std::vector<InputControlInfo> BuildControls()
             {
                 std::vector<InputControlInfo> c;
@@ -167,7 +167,7 @@ namespace Conqueror
                 return c;
             }
 
-            // ---------------------------------------------------------------- önbellek
+            // ---------------------------------------------------------------- cache
             struct CacheEntry
             {
                 fs::file_time_type Time{};
@@ -444,7 +444,7 @@ namespace Conqueror
             s_Cache.erase(Resolve(path));
         }
 
-        // ---------------------------------------------------------------- varsayılan varlık
+        // ---------------------------------------------------------------- default asset
         InputActionAssetData MakeDefault()
         {
             InputActionAssetData d;
@@ -559,7 +559,8 @@ namespace Conqueror
             return Save(path, MakeDefault());
         }
 
-        // ---------------------------------------------------------------- katalog / görünen adlar
+        // ---------------------------------------------------------------- catalogue / display
+        // names
         const std::vector<InputControlInfo>& Controls()
         {
             static const std::vector<InputControlInfo> s_Controls = BuildControls();
@@ -612,7 +613,8 @@ namespace Conqueror
             return ControlDisplay(b.Path);
         }
 
-        // ---------------------------------------------------------------- etkileşim / işlemci dizgeleri
+        // ---------------------------------------------------------------- interaction / processor
+        // strings
         float Spec::Get(const std::string& key, float def) const
         {
             for (const auto& [k, v] : Params)

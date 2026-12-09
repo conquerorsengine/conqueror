@@ -1,7 +1,7 @@
 #language GLSL
-// 386 (TAAU maliyeti): hareket eden nesnelerin gölge hacmi maskesi, iç çözünürlükte (her iç örnek için bir kez). TAAU her çıktı pikselinde
-// 3x3 iç örneğin dokuzu için ters izdüşüm ve kutu testini yeniden yapıyordu: büyütülmüş Game görünümünde TAA + NIS'in 22 ms'lik
-// geçişinin 8.6 ms'i. Örnek başına aynı formül (TAAU.cqsh'nin eski döngüsüyle aynı): gökyüzü 0
+// 386 (TAAU cost): the shadow volume mask of moving objects, at the internal resolution (once per internal sample). For every output pixel
+// TAAU redid the back-projection and the box test for all nine of the 3x3 internal samples: 8.6 ms of TAA + NIS's 22 ms pass in the
+// maximized Game view. The same formula per sample (the same as TAAU.cqsh's old loop): sky 0
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -18,14 +18,15 @@ void main()
 layout(location = 0) out float Mask;
 in vec2 v_UV;
 
-uniform sampler2D u_Depth;        // sahnenin derinliği (iç çözünürlük, titreşimli)
-uniform mat4 u_InvViewProj;       // bu karenin titreşimli ters görüş-izdüşümü
+uniform sampler2D u_Depth;        // the scene's depth (internal resolution, jittered)
+uniform mat4 u_InvViewProj;       // this frame's jittered inverse view-projection
 uniform vec2 u_InTexel;
-uniform vec4 u_ShadowBoxes[64];   // hareket eden gölge düşürücülerin dünya kutuları: [2i] min, [2i+1] max
+uniform vec4 u_ShadowBoxes[64];   // world boxes of the moving shadow casters: [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun;
 
-// Dünya noktası hareket eden bir nesnenin gölge hacminde mi: noktadan güneşe giden ışın kutulardan birine çarpıyor mu (TAAU / TAA ile aynı)
+// Is the world point in the shadow volume of a moving object: does the ray from the point to the sun hit one of the boxes (the same as TAAU
+// / TAA)
 bool InMovingShadow(vec3 p)
 {
     vec3 dir = u_TowardSun;

@@ -6,9 +6,9 @@
 #include <cstring>
 #include <unordered_map>
 
-// Steamworks "flat" C API'si dlopen ile çağrılır. Yapı düzenleri Steamworks SDK 1.5x-1.6x başlıklarından
-// alınmıştır (steam_api_flat.h, steamnetworkingtypes.h, isteammatchmaking.h). Arayüz sürümleri SDK'ya göre
-// değiştiğinden birkaç sürüm adı sırayla denenir.
+// The Steamworks "flat" C API is called through dlopen. The struct layouts are taken from the Steamworks
+// SDK 1.5x-1.6x headers (steam_api_flat.h, steamnetworkingtypes.h, isteammatchmaking.h). Since the
+// interface versions change with the SDK, several version names are tried in order.
 
 namespace Conqueror
 {
@@ -123,7 +123,7 @@ namespace Conqueror
             FnSessionInfo SessionInfo = nullptr;
 
             uint64_t CurrentLobby = 0;
-            std::unordered_map<SteamAPICall_t, int> PendingCalls;  // çağrı -> beklenen geri çağrı kimliği
+            std::unordered_map<SteamAPICall_t, int> PendingCalls;  // call -> the expected callback ID
             SteamPlatform::Events Events;
             std::function<void(uint64_t)> SessionRequest;
             std::function<void(uint64_t)> SessionFailed;
@@ -153,7 +153,7 @@ namespace Conqueror
             }
             else
             {
-                // Yedek: m_eType=SteamID, m_cbSize=8, birleşimde 64-bit kimlik
+                // Fallback: m_eType=SteamID, m_cbSize=8, the 64-bit ID in the union
                 int32_t type = kIdentityTypeSteamID, size = 8;
                 std::memcpy(id.Bytes, &type, 4);
                 std::memcpy(id.Bytes + 4, &size, 4);
@@ -508,7 +508,7 @@ namespace Conqueror
         if (!a.Initialized || !a.Messages || !a.SendToUser)
             return false;
         const Identity id = MakeIdentity(steamId);
-        // k_nSteamNetworkingSend_Reliable(8) | AutoRestartBrokenSession(32); güvenilmez: NoNagle(1) | AutoRestart
+        // k_nSteamNetworkingSend_Reliable(8) | AutoRestartBrokenSession(32); unreliable: NoNagle(1) | AutoRestart
         const int flags = reliable ? (8 | 32) : (1 | 32);
         return a.SendToUser(a.Messages, id.Bytes, data, size, flags, channel) == 1;   // k_EResultOK
     }

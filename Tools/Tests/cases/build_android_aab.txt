@@ -1,9 +1,9 @@
 # template: basic3d
 # requires: CQ_TEST_ANDROID
 # env: CQ_ANDROID_BUILD_ROOT={work}/.. CQ_ANDROID_KEYSTORE_PASS=regression-pass CQ_ENGINE_SOURCE_DIR={dir}/../../..
-# 47: Android yayını motorun içinden: Player Settings > Android > Create Keystore (Unity'nin Keystore Manager'ı, keytool) ile yeni
-# yayın anahtarı ve "Build App Bundle (Google Play)" ile o anahtarla imzalı .aab (bundletool + jarsigner). Android SDK + JDK ister
-# (CQ_TEST_ANDROID=1 ile çalışır)
+# 47: Android release from inside the engine: a new release key with Player Settings > Android > Create Keystore (Unity's Keystore
+# Manager, keytool) and an .aab signed with that key with "Build App Bundle (Google Play)" (bundletool + jarsigner). Needs the
+# Android SDK + JDK (runs with CQ_TEST_ANDROID=1)
 wait 30
 android_keystore create Android/release.keystore release regression-pass
 build output Builds/AndroidAAB

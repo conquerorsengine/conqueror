@@ -1,5 +1,5 @@
 #language GLSL
-// Animasyonlu modeller için hareket vektörleri. OWN-3: the previous position from the previous frame's bones (u_PrevBonePalette) and
+// Motion vectors for animated models. OWN-3: the previous position from the previous frame's bones (u_PrevBonePalette) and
 // transform, as Unreal's and Unity's skinned motion vectors: the vector is exact (TAA keeps the history inside the animated surface; with
 // an approximate vector an idle animation's arms were clamped every frame and their edges flickered). Without the previous bones the bone
 // motion is unknown: the current bones and the previous transform, approximate (u_Exact 0.5)
@@ -61,7 +61,7 @@ layout(location = 0) out vec4 Velocity;
 in vec4 v_Curr;
 in vec4 v_Prev;
 uniform float u_Exact = 0.5;
-uniform int u_PrevCoverage = 0;   // 1: nesne önceki konumunda çizilir, yalnız w = 2 (açılan alan işareti) yazılır
+uniform int u_PrevCoverage = 0;   // 1: the object is drawn at its previous position, only w = 2 (the revealed-area mark) is written
 void main()
 {
     if (u_PrevCoverage == 1)

@@ -1,15 +1,15 @@
 using nativebridge;
 
-// Genel durum makinesi. Aynı varlıktaki betik şu yöntemleri yazar (isteğe bağlı):
-//   Enter_<Durum>()  Update_<Durum>(dt)  Exit_<Durum>()
-// Durum değiştirmek: SendMessage(varlık, "ChangeState", "Durum") ya da kendi betiğinden InvokeMethod.
-// Update_X "Durum" adını döndürürse o duruma geçilir (null / "" dönerse kalınır).
+// General state machine. A script on the same entity writes these methods (optional):
+//   Enter_<State>()  Update_<State>(dt)  Exit_<State>()
+// To change the state: SendMessage(entity, "ChangeState", "State") or InvokeMethod from its own script.
+// If Update_X returns a "State" name, that state is entered (it stays when it returns null / "").
 script StateMachine : ConquerorScript
 {
     public string initialState = "Idle";
     public bool logChanges = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public string currentState = "";
     public string previousState = "";
     public float timeInState = 0.0;
@@ -36,7 +36,7 @@ script StateMachine : ConquerorScript
         return true;
     }
 
-    // Bir sonraki karede geçiş (Update_X içinden güvenli)
+    // Transition on the next frame (safe from inside Update_X)
     func QueueState(name) { pending = name; }
 
     func IsInState(name) { return currentState == name; }

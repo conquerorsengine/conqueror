@@ -42,13 +42,15 @@ namespace Conqueror
         bool ReloadFrom(const std::string& file) override;
         void SetMissing() override;
 
-        // Texture Streaming (Unity Mipmap Streaming). GPU'daki en ayrıntılı seviye (0 = tam boyut)
+        // Texture Streaming (Unity Mipmap Streaming). The most detailed level on the GPU (0 = full
+        // size)
         bool IsStreamed() const override { return m_Streamed; }
         int GetStreamingLevel() const override { return m_StreamLevel; }
         int GetStreamingMaxLevel() const override;
-        // Daha kaba seviyeye in: GPU'da kopya, anında
+        // Go down to a coarser level: a copy on the GPU, immediate
         bool StreamDropTo(int level) override;
-        // Arka planda çözülmüş daha ayrıntılı seviye (TextureStreaming ana iş parçacığında çağırır)
+        // A more detailed level decoded in the background (TextureStreaming calls it on the main
+        // thread)
         struct StreamingPixels
         {
             std::vector<uint8_t> Pixels;
@@ -58,18 +60,20 @@ namespace Conqueror
             int Level = 0;
         };
         void StreamUpload(const StreamingPixels& pixels);
-        // Dosyadan "level" seviyesinin pikselleri (yalnız CPU: arka plan iş parçacığında çalışır)
+        // The pixels of level "level" from the file (CPU only: runs on a background thread)
         static bool DecodeStreamingLevel(const std::string& path, const TextureImportSettings& settings, int level, StreamingPixels& out);
 
-        /// stbi_load_from_memory ile yüklenen sıkıştırılmış görüntü (png/jpg vb.)
+        /// A compressed image (png / jpg etc.) loaded with stbi_load_from_memory
         OpenGLTexture2D(const unsigned char* imageBytes, uint32_t byteLength);
-        /// Assimp sıkıştırılmamış gömülü; pcData BGRA (aiTexel), veri kopyalanır
+        /// Assimp uncompressed embedded; pcData is BGRA (aiTexel), the data is copied
         OpenGLTexture2D(uint32_t width, uint32_t height, const unsigned char* bgraPixels);
 
     private:
-        // Kodlanmış görüntüyü çöz + ayarları uygula (boyut sınırı, normal üretimi) + GPU'ya yükle
+        // Decode the encoded image + apply the settings (size limit, normal generation) + upload to
+        // the GPU
         bool LoadEncoded(const unsigned char* bytes, size_t size);
-        // Crunch (.crn): DXT1 / DXT5 bloklarına çözülüp sürücü sıkıştırması olmadan yüklenir (Unity Crunch Compression)
+        // Crunch (.crn): decoded into DXT1 / DXT5 blocks and uploaded without driver compression (Unity Crunch
+        // Compression)
         bool LoadCrunched(const std::vector<uint8_t>& data);
         void Upload(const void* pixels, uint32_t width, uint32_t height, GLenum internalFormat, GLenum dataFormat, GLenum type,
                     uint32_t bytesPerPixel);

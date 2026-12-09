@@ -5,16 +5,16 @@
 #include <glm/glm.hpp>
 #include <vector>
 
-// Light Probe Group (Unity): elle yerleştirilen ışık probları. Generate Lighting her probun konumunda dolaylı ışığı (L2 küresel harmonik)
-// pişirir; hareketli nesneler ortam ışığını en yakın problardan alır (Adaptive Probe Volume problarıyla aynı örnekleme yolu).
-// Pişirilen problar sahne dosyasına kaydedilir, oyunda yeniden pişirmeden kullanılır.
+// Light Probe Group (Unity): hand-placed light probes. Generate Lighting bakes the indirect light (L2 spherical harmonics) at every
+// probe's position; moving objects take their ambient light from the nearest probes (the same sampling path as the Adaptive Probe Volume
+// probes). The baked probes are saved in the scene file and used in the game without rebaking.
 namespace Conqueror
 {
     class Scene;
 
     struct LightProbeGroupComponent
     {
-        // Yerel konumlar (Unity'deki gibi varsayılan: 1 m'lik küpün 8 köşesi)
+        // Local positions (the default as in Unity: the 8 corners of a 1 m cube)
         std::vector<glm::vec3> Probes = {
             { -0.5f, -0.5f, -0.5f }, { 0.5f, -0.5f, -0.5f }, { -0.5f, 0.5f, -0.5f }, { 0.5f, 0.5f, -0.5f },
             { -0.5f, -0.5f, 0.5f }, { 0.5f, -0.5f, 0.5f }, { -0.5f, 0.5f, 0.5f }, { 0.5f, 0.5f, 0.5f } };
@@ -22,10 +22,10 @@ namespace Conqueror
 
     namespace LightProbeGroups
     {
-        // Etkin Light Probe Group'ların tüm problarının dünya konumları
+        // World positions of all probes of the enabled Light Probe Groups
         CQ_API void CollectWorldProbes(Scene& scene, std::vector<glm::vec3>& out);
         CQ_API bool Any(Scene& scene);
-        // Seçiliyken sahne görünümünde problar (sarı küreler) ve komşu bağlantıları
+        // While selected, the probes (yellow spheres) and their neighbour links in the scene view
         CQ_API void DrawGizmo(Scene& scene, uint32_t entity);
     }
 

@@ -4,8 +4,9 @@
 
 #include <cstdint>
 
-// World Partition (Unreal): dünya ızgara hücrelerine bölünür; oyunda akış kaynaklarının (Streaming Source, yoksa ana kamera) yükleme
-// menzilindeki hücreler yüklü, uzaktakiler boşaltılır (çizilmez, fizik / betik çalışmaz). Büyük açık dünyalar tek sahnede kalır.
+// World Partition (Unreal): the world is split into grid cells; in the game the cells within the loading range of the streaming
+// sources (Streaming Source, otherwise the main camera) are loaded and the far ones unloaded (not drawn, no physics / scripts).
+// Large open worlds stay in a single scene.
 namespace Conqueror
 {
     class Scene;
@@ -14,7 +15,7 @@ namespace Conqueror
     {
         bool EnableStreaming = true;
         float CellSize = 64.0f;               // m
-        float LoadingRange = 128.0f;          // m (akış kaynağından hücre kenarına)
+        float LoadingRange = 128.0f;          // m (from the streaming source to the cell edge)
         float UpdateInterval = 0.25f;         // s
         // Bilgi
         int Cells = 0;
@@ -27,10 +28,10 @@ namespace Conqueror
         bool Enabled = true;
     };
 
-    // Uzamsal yüklemeye girmeyen, her zaman yüklü nesne (Unreal "Is Spatially Loaded" kapalı)
+    // An always-loaded object outside spatial loading (Unreal "Is Spatially Loaded" off)
     struct AlwaysLoadedComponent
     {
-        bool Enabled = true;                  // (boş bileşen entt'de etiket olur; alan gerekli)
+        bool Enabled = true;                  // (an empty component becomes a tag in entt; a field is needed)
     };
 
     namespace WorldPartition

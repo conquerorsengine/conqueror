@@ -1,6 +1,7 @@
-// 360: bulut kubbesi. Bulutlar ekran uzayında değil yön uzayında (boylam x yükseklik açısı) biriktirilir: kamera dönerken, nişan alırken,
-// geri teperken geçmiş yeniden örneklenmez ve kırpılmaz; aynı yöne bakınca bulut hep aynıdır (gökyüzü sonsuzda, bulutlar kameranın yatay
-// konumuna bağlı değil). Satırlar ufka yakın sıklaşır (ufka yakın bulutlar ekranda dikeyde sıkışır): yükseklik = min + aralık x (0.3 t + 0.7 t²)
+// 360: cloud dome. The clouds accumulate not in screen space but in direction space (longitude x elevation angle): while the camera turns, aims
+// or recoils the history is not resampled and not clamped; looking the same way always gives the same cloud (the sky is at infinity, the clouds
+// do not depend on the camera's horizontal position). The rows get denser near the horizon (clouds near the horizon are squeezed vertically on
+// screen): elevation = min + range x (0.3 t + 0.7 t²)
 const float kCloudDomeMinElev = -0.035;
 const float kCloudDomeRange = 1.5707963 + 0.035;
 

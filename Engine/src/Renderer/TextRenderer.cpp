@@ -31,11 +31,12 @@ namespace Conqueror
         // 404: world text uses the UI's signed-distance glyph atlas (same font, same 48 px base size); the bitmap font is the fallback
         std::shared_ptr<FontAtlas> SDFFont;
 
-        // Toplu çizim: bir metnin tüm glifleri (atlas) tek köşe tamponunda, tek çizim çağrısında
+        // Batched drawing: all glyphs of a text (atlas) in a single vertex buffer, in a single draw
+        // call
         static constexpr uint32_t MaxGlyphs = 2048;
         std::shared_ptr<VertexArray> BatchVA;
         std::shared_ptr<VertexBuffer> BatchVB;
-        std::vector<float> BatchVertices;   // glif başına 4 köşe: konum (3) + uv (2)
+        std::vector<float> BatchVertices;   // 4 vertices per glyph: position (3) + uv (2)
         
         glm::mat4 ViewProjection{ 1.0f };
     };
@@ -67,7 +68,7 @@ namespace Conqueror
         std::shared_ptr<IndexBuffer> quadIB = IndexBuffer::Create(quadIndices, 6);
         s_Data.QuadVA->SetIndexBuffer(quadIB);
         
-        // Toplu glif tamponu (dörtgen indeksleri sabit)
+        // Batched glyph buffer (the quad indices are fixed)
         s_Data.BatchVA = VertexArray::Create();
         s_Data.BatchVB = VertexBuffer::Create(TextRendererData::MaxGlyphs * 4 * 5 * (uint32_t)sizeof(float));
         s_Data.BatchVB->SetLayout({
@@ -100,7 +101,7 @@ namespace Conqueror
 
     void TextRenderer::Shutdown()
     {
-        // GL nesneleri bağlam kapanmadan bırakılır
+        // The GL objects are released before the context closes
         s_Data = TextRendererData{};
         Font::ReleaseDefault();
     }
@@ -109,14 +110,14 @@ namespace Conqueror
     {
         s_DepthTestEnabled = enableDepthTest;
         s_Data.ViewProjection = camera.GetViewProjection();
-        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: 3D sahneyle aynı titreşim
+        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: the same jitter as the 3D scene
     }
 
     void TextRenderer::BeginScene(const SceneCamera& camera, const glm::mat4& transform, bool enableDepthTest)
     {
         s_DepthTestEnabled = enableDepthTest;
         s_Data.ViewProjection = camera.GetProjection() * glm::inverse(transform);
-        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: 3D sahneyle aynı titreşim
+        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: the same jitter as the 3D scene
     }
 
     void TextRenderer::BeginScene(const glm::mat4& viewProjection, bool enableDepthTest)
@@ -200,7 +201,7 @@ namespace Conqueror
             {
                 if (i + 3 < text.length())
                 {
-                    // 4-byte UTF-8 için surrogate pair gerekir, şimdilik skip
+                    // 4-byte UTF-8 needs a surrogate pair, skipped for now
                     i += 4;
                     continue;
                 }
@@ -223,7 +224,7 @@ namespace Conqueror
             return (float)(s_Data.DefaultFont->GetGlyph(wc).Advance >> 6);
         };
 
-        // Hizalama: satır genişliği (ilerleme toplamı) ile satır başı kaydırılır
+        // Alignment: the line start is shifted by the line width (the sum of the advances)
         auto lineStart = [&](size_t from) -> float {
             if (alignment <= 0)
                 return 0.0f;
@@ -240,11 +241,11 @@ namespace Conqueror
         s_Data.TextShader->SetFloat4("u_Color", color);
         s_Data.TextShader->SetInt("u_SDF", sdf ? 1 : 0);
         s_Data.TextShader->SetFloat("u_SDFTexelStep", 128.0f / ((float)FontAtlas::SDFSpread * 255.0f));
-        // Metnin dönüşümü bir kez: glif köşeleri metnin yerel düzleminde
+        // The text's transform once: the glyph vertices in the text's local plane
         s_Data.TextShader->SetMat4("u_ViewProjection", s_Data.ViewProjection * transform);
         s_Data.TextShader->SetInt("u_Texture", 0);
 
-        // Aynı dokudaki glifler tek çağrıda (atlas: genelde metnin tamamı)
+        // Glyphs on the same texture in one call (atlas: usually the whole text)
         std::shared_ptr<Texture2D> batchTexture;
         auto flush = [&]() {
             if (s_Data.BatchVertices.empty() || !batchTexture)
@@ -260,11 +261,11 @@ namespace Conqueror
         for (size_t ci = 0; ci < wtext.size(); ++ci)
         {
             const wchar_t wc = wtext[ci];
-            // Newline desteği
+            // Newline support
             if (wc == L'\n')
             {
                 x = lineStart(ci + 1);
-                y -= lineHeight; // Aşağı git (negatif yön)
+                y -= lineHeight; // Go down (negative direction)
                 continue;
             }
 
@@ -311,9 +312,9 @@ namespace Conqueror
                 const float y1 = y0 + glyph.Size.y * scale;
                 const glm::vec2 a = glyph.UV0, b = glyph.UV1;
                 const float quad[20] = {
-                    x0, y1, 0.0f, a.x, a.y,     // sol üst
-                    x1, y1, 0.0f, b.x, a.y,     // sağ üst
-                    x1, y0, 0.0f, b.x, b.y,     // sağ alt
+                    x0, y1, 0.0f, a.x, a.y,     // top left
+                    x1, y1, 0.0f, b.x, a.y,     // top right
+                    x1, y0, 0.0f, b.x, b.y,     // bottom right
                     x0, y0, 0.0f, a.x, b.y      // sol alt
                 };
                 s_Data.BatchVertices.insert(s_Data.BatchVertices.end(), quad, quad + 20);
@@ -322,10 +323,10 @@ namespace Conqueror
         }
         flush();
 
-        // Stats güncelle
+        // Update the stats
         Renderer::GetStats().TextCount++;
 
-        // Restore OpenGL state (depth test zaten doğru durumda)
+        // Restore the OpenGL state (the depth test is already in the right state)
     }
 
     void TextRenderer::FlushText()

@@ -1,8 +1,9 @@
 # template: fps
-# 291: Viewport'ta TAA + NIS, duvarın önündeki küp silinince açılan alan (duvarın üst kenarı, karo çizgileri) ilk karede tek titreşimli düşük
-# çözünürlüklü örnekten oluşuyor, sekiz karede oturuyordu (oturmuş kareden 8 seviyeden çok farklı piksel: ilk kare ~1970, ikinci ~920,
-# üçüncü ~430). Düzenlerken kamera dururken bir nesne silinince / gizlenince aynı karede titreşim döngüsünün kalanı çizilir (ilk görünümün
-# ısınması gibi): ilk kare ~240, ikinci 7. Ölçü: silmeden sonraki ikinci karenin oturmuş kareden farkı (eski %0.15, yeni %0.001)
+# 291: with TAA + NIS in the Viewport, the area revealed when the cube in front of the wall was deleted (the wall's top edge, the tile lines)
+# consisted of a single jittered low-resolution sample in the first frame and settled over eight frames (pixels more than 8 levels off the
+# settled frame: first frame ~1970, second ~920, third ~430). While editing with a still camera, when an object is deleted / hidden the rest
+# of the jitter cycle is drawn in the same frame (like the first view's warm-up): first frame ~240, second 7. Measure: the difference of the
+# second frame after the delete from the settled frame (old 0.15 %, new 0.001 %)
 timeout 400
 wait_until 3000 layout_settled
 wait 10

@@ -182,7 +182,7 @@ namespace Conqueror::Networking {
 
     namespace
     {
-        // curl yapılandırma dosyası sözdiziminde tırnaklı değer (\\ \" \n \r \t kaçışları)
+        // A quoted value in curl config file syntax (\\ \" \n \r \t escapes)
         std::string CurlQuote(const std::string& v)
         {
             std::string out = "\"";
@@ -205,9 +205,9 @@ namespace Conqueror::Networking {
 
         const char* kStatusMarker = "__CQ_HTTP_STATUS__";
 
-        // İstek curl'e komut satırıyla değil standart girdiden yapılandırma olarak verilir: API anahtarı / yetki başlığı süreç listesinde
-        // (ps) görünmez, başlık ve gövde kabuğa hiç gitmez (eski hâli "curl -H \"...\"" komutunu kabukla çalıştırıyordu: değerdeki $( ) ya da
-        // ters tırnak kabukta çalışırdı). Gövde data-raw ile gider (@ ile başlasa da dosya okunmaz)
+        // The request is given to curl as configuration on standard input, not on the command line: the API key / authorization header does
+        // not show in the process list (ps), the header and body never go to a shell (the old version ran a "curl -H \"...\"" command through
+        // the shell: a $( ) or backquote in a value ran in the shell). The body goes with data-raw (no file is read even if it starts with @)
         std::string BuildCurlConfig(const std::string& url, const std::string& method, const std::string& body,
                                     const std::unordered_map<std::string, std::string>& headers, bool stream)
         {
@@ -225,7 +225,8 @@ namespace Conqueror::Networking {
             return cfg;
         }
 
-        // curl'ü kabuksuz başlatır, yapılandırmayı standart girdisine yazar, çıktısını parça parça onData'ya verir
+        // Starts curl without a shell, writes the configuration to its standard input, hands its output to onData
+        // piece by piece
         bool RunCurl(const std::string& config, const std::function<void(const char*, size_t)>& onData)
         {
 #ifdef _WIN32
@@ -303,7 +304,7 @@ namespace Conqueror::Networking {
         }
         if (!currentLine.empty())
             emit(currentLine);
-        // Son satırdan önceki boş satır durum kodu işaretinin ayıracıdır
+        // The empty line before the last line separates the status code marker
         if (fullBody.size() >= 2 && fullBody.compare(fullBody.size() - 2, 2, "\n\n") == 0)
             fullBody.pop_back();
         response.Body = fullBody;

@@ -10,7 +10,7 @@ typedef struct ma_sound ma_sound;
 
 namespace Conqueror
 {
-    // Audio Engine - Singleton pattern ile tek instance
+    // Audio Engine - a single instance with the singleton pattern
     class CQ_API AudioEngine
     {
     public:
@@ -20,14 +20,15 @@ namespace Conqueror
         static AudioEngine& Get() { return *s_Instance; }
         static bool IsInitialized() { return s_Instance && s_Instance->m_Engine; }
         
-        // Engine kontrolü
+        // Engine control
         void SetMasterVolume(float volume);
-        // Tüm ses çıkışını dondur / sürdür (oyun duraklatılınca); kaynakların konumu korunur
+        // Pause / resume all audio output (when the game is paused); the sources' positions are
+        // kept
         void SetPaused(bool paused);
         bool IsPaused() const { return m_Paused; }
         float GetMasterVolume() const;
         
-        // Listener pozisyonu (3D ses için)
+        // Listener position (for 3D audio)
         void SetListenerPosition(const glm::vec3& position);
         void SetListenerDirection(const glm::vec3& forward, const glm::vec3& up);
         void SetListenerVelocity(const glm::vec3& velocity);
@@ -42,8 +43,8 @@ namespace Conqueror
         // Visualization
         void GetSpectrumData(float* buffer, uint32_t count, bool isPlaying = true, float volume = 1.0f);
 
-        // Kayıt (Recorder, 249): hoparlöre giden karıştırılmış sesin kopyası (Unity Recorder "Capture Audio"). Ses iş parçacığı
-        // halka tampona yazar, ReadCapture ana iş parçacığında boşaltır (aralıklı, float, kanallar iç içe)
+        // Capture (Recorder, 249): a copy of the mixed audio going to the speakers (Unity Recorder "Capture Audio"). The audio
+        // thread writes into a ring buffer, ReadCapture drains it on the main thread (interleaved float channels)
         bool BeginCapture(uint32_t& channels, uint32_t& sampleRate);
         size_t ReadCapture(float* out, size_t maxFrames);
         void EndCapture();
@@ -59,8 +60,8 @@ namespace Conqueror
         static AudioEngine* s_Instance;
         
         ma_engine* m_Engine = nullptr;
-        ma_context* m_Context = nullptr;   // CQ_AUDIO_NULL: sessiz sanal aygıt (testler hoparlörden ses çıkarmasın)
-        void* m_CaptureRing = nullptr;     // ma_pcm_rb (yalnız kayıt sırasında)
+        ma_context* m_Context = nullptr;   // CQ_AUDIO_NULL: a silent virtual device (so tests do not play sound through the speakers)
+        void* m_CaptureRing = nullptr;     // ma_pcm_rb (only while capturing)
         bool m_Paused = false;
         
         glm::vec3 m_ListenerPosition = glm::vec3(0.0f);

@@ -1,9 +1,9 @@
-// Kemik paleti ve blend shape (morph target) farkları: animasyonlu modellerin köşe aşaması.
-//  - <= 128 kemik: u_BoneTransforms uniform dizisi (eski yol)
-//  - daha çok kemik (MetaHuman yüz / gövde): u_BonePalette RGBA32F dokusu, kemik başına 4 texel, satır 1024 texel
-//  - morph: u_MorphDeltas RGBA32F dokusu, köşe başına 2 texel (konum farkı, normal farkı), satır 1024 texel;
-//    farklar CPU'da etkin ağırlıklarla toplanır (BlendShapes), köşe gl_VertexID ile bulunur
-// Doku yolu GL 3.3 / 4.1 / ES 3.0 profillerinde de çalışır (SSBO / doku tamponu gerekmez).
+// Bone palette and blend shape (morph target) deltas: the vertex stage of animated models.
+//  - <= 128 bones: the u_BoneTransforms uniform array (the old path)
+//  - more bones (MetaHuman face / body): the u_BonePalette RGBA32F texture, 4 texels per bone, 1024 texels per row
+//  - morph: the u_MorphDeltas RGBA32F texture, 2 texels per vertex (position delta, normal delta), 1024 texels per row;
+//    the deltas are summed with the active weights on the CPU (BlendShapes), the vertex is found by gl_VertexID
+// The texture path works on the GL 3.3 / 4.1 / ES 3.0 profiles too (no SSBO / texture buffer needed).
 #ifndef CQ_SKINNING_GLSL
 #define CQ_SKINNING_GLSL
 

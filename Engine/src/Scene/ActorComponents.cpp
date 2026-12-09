@@ -22,7 +22,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Dünya pozuna taşı (ebeveyn varsa yerel uzaya çevirerek)
+        // Move to the world pose (converting to local space if there is a parent)
         void MoveTo(Scene& scene, Entity e, const glm::vec3& worldPos)
         {
             auto& tc = e.GetComponent<TransformComponent>();
@@ -36,7 +36,7 @@ namespace Conqueror
         {
             if (pts.empty()) return glm::vec3(0.0f);
             if (pts.size() == 1) return pts[0];
-            // Uzunluğa göre eşit hız (Unreal: her parçanın payı boyuna göre)
+            // Even speed by length (Unreal: each segment's share by its length)
             float total = 0.0f;
             for (size_t i = 1; i < pts.size(); ++i) total += glm::distance(pts[i - 1], pts[i]);
             if (total < 1e-6f) return pts[0];
@@ -67,7 +67,7 @@ namespace Conqueror
                     c.Particles[(size_t)i] = glm::mix(a, b, (float)i / (float)n);
                 c.Previous = c.Particles;
             }
-            // Verlet: yerçekimi + sönüm, sonra parça boyu kısıtları (uçlar sabit)
+            // Verlet: gravity + damping, then the segment length constraints (ends fixed)
             const float step = std::min(dt, 1.0f / 30.0f);
             const glm::vec3 g(0.0f, -9.81f * c.GravityScale, 0.0f);
             for (int i = 1; i < n; ++i)
@@ -95,7 +95,7 @@ namespace Conqueror
                     else if (fix1) p0 += corr;
                     else { p0 += corr * 0.5f; p1 -= corr * 0.5f; }
                 }
-            // Çizim: dünya uzayında çizgi (Line Renderer)
+            // Drawing: a world-space line (Line Renderer)
             Entity ent{ e, &scene };
             if (!ent.HasComponent<LineRendererComponent>())
                 ent.AddComponent<LineRendererComponent>();
@@ -118,11 +118,11 @@ namespace Conqueror
         void Update(Scene& scene, float dt, bool runtime)
         {
             auto& reg = scene.m_Registry;
-            // Cable: düzenleyicide de sarkar (Unreal gibi)
+            // Cable: sags in the editor too (like Unreal)
             for (auto e : reg.view<TransformComponent, CableComponent>())
                 if (scene.IsEntityActive(e))
                     UpdateCable(scene, e, reg.get<CableComponent>(e), dt);
-            // Cine Camera: sensör + odak uzaklığından görüş açısı
+            // Cine Camera: the field of view from the sensor + focal length
             for (auto e : reg.view<CameraComponent, CineCameraComponent>())
             {
                 auto& cc = reg.get<CineCameraComponent>(e);
@@ -162,7 +162,8 @@ namespace Conqueror
                     input = glm::normalize(input);
                 if (glm::length(input) > 1e-4f)
                 {
-                    // Dönüş takviyesi: hız yönü istenen yöne çabuk döner (Unreal TurningBoost)
+                    // Turning boost: the velocity turns quickly to the wanted direction (Unreal
+                    // TurningBoost)
                     const float speed = glm::length(m.Velocity);
                     m.Velocity -= (m.Velocity - glm::normalize(input) * speed) * std::min(dt * m.TurningBoost, 1.0f);
                     m.Velocity += input * m.Acceleration * dt;
@@ -239,7 +240,8 @@ namespace Conqueror
         void RegisterNatives(Scripting::NativeRegistry* vm)
         {
             using CQS::Value;
-            // AddMovementInput(varlık, x, y, z [, ölçek]): Floating Pawn Movement'a bu karenin hareket isteği (dünya yönü)
+            // AddMovementInput(entity, x, y, z [, scale]): this frame's movement request to the Floating Pawn Movement (a
+            // world direction)
             vm->DefineNative("AddMovementInput", [](int argc, Value* args) -> Value {
                 Scene* scene = ScriptContext::GetActiveScene();
                 if (!scene || argc < 4 || !args[0].IsNumber())

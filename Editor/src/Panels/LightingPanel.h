@@ -17,14 +17,14 @@
 
 namespace Conqueror::Editor
 {
-    // Unity "Lighting" penceresinin karşılığı:
-    //  Scene        : GI modları, lightmapper, örnek sayıları, çözünürlük, otomatik üretim
-    //  Environment  : gökyüzü (skybox / prosedürel / düz renk), güneş, ortam ışığı, yansımalar, sis, hale/parlama
-    //  Shadows      : kalite, çözünürlük, mesafe, cascade'ler (önizlemeli), bias
-    //  Post FX      : ton eşleme, pozlama, bloom, SSAO, renk derecelendirme, vinyet, CA, gren, AA (+ hazır ayarlar)
-    //  Lightmaps    : pişirilmiş / gerçek zamanlı lightmap durumu ve önizleme
-    //  Probes       : Adaptive Probe Volume + yansıma probları
-    //  Light Explorer: sahnedeki tüm ışıkların tablo halinde düzenlenmesi
+    // The counterpart of Unity's "Lighting" window:
+    //  Scene        : GI modes, lightmapper, sample counts, resolution, auto generate
+    //  Environment  : sky (skybox / procedural / solid colour), sun, ambient light, reflections, fog, halo / flare
+    //  Shadows      : quality, resolution, distance, cascades (with a preview), bias
+    //  Post FX      : tone mapping, exposure, bloom, SSAO, colour grading, vignette, CA, grain, AA (+ presets)
+    //  Lightmaps    : baked / real-time lightmap state and preview
+    //  Probes       : Adaptive Probe Volume + reflection probes
+    //  Light Explorer: editing all the lights in the scene in a table
     class LightingPanel
     {
     public:
@@ -36,15 +36,16 @@ namespace Conqueror::Editor
         void SetSelectionCallback(std::function<void(Entity)> callback) { m_SelectCallback = std::move(callback); }
 
         bool IsBaking() const { return m_Bake.Active; }
-        // Otomasyon / menü erişimi
+        // Automation / menu access
         void GenerateLighting();
         void ClearBakedData();
         void SelectTab(int tab) { m_RequestedTab = tab; }
 
     private:
-        // Bake Probe Volume düğmesi: hacim ızgarası her zaman (bileşen yoksa Lighting ayarlarındaki hacim)
+        // The Bake Probe Volume button: the volume grid always (the volume in the Lighting settings if
+        // there is no component)
         bool m_APVVolumeRequested = false;
-        std::shared_ptr<struct LightBakeSettings> m_LightingAssetBefore;   // Lighting Settings varlığı: kare başındaki ayarlar
+        std::shared_ptr<struct LightBakeSettings> m_LightingAssetBefore;   // Lighting Settings asset: the settings at the start of the frame
         bool m_PendingLightingSave = false;
         enum class BakeKind { None, BakedLightmap, RealtimeLightmap, APV };
 
@@ -57,7 +58,7 @@ namespace Conqueror::Editor
             std::atomic<float> Progress{ 0.0f };
             std::mutex StepMutex;
             std::string Step;
-            std::shared_ptr<Scene> Snapshot;           // bake thread'i yalnızca bu kopyayı okur
+            std::shared_ptr<Scene> Snapshot;           // the bake thread only reads this copy
             std::shared_ptr<LightmapBaker> Baker;
             std::shared_ptr<AdaptiveProbeVolume> APV;
             std::chrono::steady_clock::time_point Start;
@@ -85,7 +86,7 @@ namespace Conqueror::Editor
         void DrawProbesTab();
         void DrawLightExplorerTab();
 
-        // Yardımcılar
+        // Helpers
         void DrawSkyboxPicker();
         void DrawTexturePicker(const char* label, std::shared_ptr<Texture2D> texture, const std::function<void(std::shared_ptr<Texture2D>)>& setter);
         void DrawCascadePreview();
@@ -114,7 +115,7 @@ namespace Conqueror::Editor
         int m_APVLevels = 0;
         std::shared_ptr<Texture2D> m_RealtimeLightmap;
 
-        // Otomatik üretim
+        // Automatic generation
         uint64_t m_LastLightingHash = 0;
         bool m_AutoPending = false;
         std::chrono::steady_clock::time_point m_AutoChangeTime{};

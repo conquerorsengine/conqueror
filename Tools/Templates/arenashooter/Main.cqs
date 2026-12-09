@@ -1,5 +1,5 @@
-// Arena Shooter (Unreal 5.6 First Person "Arena Shooter" çeşitlemesi): birinci şahıs, tabanca + keskin nişancı tüfeği,
-// yeniden doğan yapay zekâ nişancılara karşı 15 leşe ulaş. Siperler, orta kule, rampalar.
+// Arena Shooter (a variation of Unreal 5.6 First Person "Arena Shooter"): first person, pistol + sniper rifle, reach
+// 15 kills against respawning AI shooters. Cover, a central tower, ramps.
 // @EditorCamera 52 35 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 OutdoorLighting(-42, -30);
 ShooterFX();
@@ -9,8 +9,9 @@ for (var i = 0; i < bots.Count; i++)
 {
     Bot("Bot " + (i + 1), bots[i][0], 0, bots[i][1], RandomRange(0, 360), i % 2 == 0 ? "Mannequin_Male" : "Mannequin_Female", "Pistol", "", 4.0);
 }
-FPPlayer("Player", 0, 0, 27, 0, ["Pistol", "Rifle"], "", 100, 3);    // takımsız: herkes herkese karşı
-// Silah duvara / kübe yaklaşınca geri çekilip iner (içine girmez); yürürken kamera yatması hafif
+FPPlayer("Player", 0, 0, 27, 0, ["Pistol", "Rifle"], "", 100, 3);    // no teams: free for all
+// The weapon pulls back and lowers near a wall / cube (it does not go into it); a light camera tilt
+// while walking
 SetFields(FindEntity("Player"), {avoidWalls: true, crispStop: true, bobRoll: 0.32});
 SetFields(FindEntity("Player"), {regenDelay: 4.0, regenRate: 15.0});
 Game("Arena", 15, 600);

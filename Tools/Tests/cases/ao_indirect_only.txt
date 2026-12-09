@@ -1,10 +1,10 @@
 # template: fps
-# 290: MSAA'da vurulup yere yatan hedef tahtasının sağ / alt kenarı boyunca mavimsi, bulanık bir gölge halesi kalıyordu (kullanıcının
-# 544 / 545 resimleri). Gölgenin kendisi yol izlemeli referansla aynı yerde ve genişlikteydi; hale ekran uzayı AO'sundandı: AO bütün
-# rengi, güneşin doğrudan ışığı dahil karartıyordu (tahtanın yanındaki güneşli zeminde 22 seviyeye kadar). AO artık
-# yalnız dolaylı aydınlığa uygulanır (Unreal / HDRP; ileri gölgelendiricinin dolaylı payı sahnenin 4. ekinde). Ölçü: aynı görüntü AO
-# açık / kapalı; tahtanın gölgesinin sağındaki güneşli zeminde 8 seviyeden (eski %36.3, yeni %1.8), tahtanın solundaki zeminde 5
-# seviyeden çok değişen piksel oranı (eski %11.0, yeni %0)
+# 290: with MSAA a bluish, blurred shadow halo stayed along the right / bottom edge of a target board that was shot and fell over
+# (the user's images 544 / 545). The shadow itself was in the same place and width as the path-traced reference; the halo came from
+# the screen-space AO: AO darkened the whole colour, including the sun's direct light (up to 22 levels on the sunny floor next to the
+# board). AO now applies only to the indirect light (Unreal / HDRP; the forward shader's indirect share is in the scene's 4th
+# attachment). Measure: the same image with AO on / off; the share of pixels changing by more than 8 levels on the sunny floor right
+# of the board's shadow (old 36.3 %, new 1.8 %) and by more than 5 levels on the floor left of the board (old 11.0 %, new 0 %)
 timeout 400
 wait 60
 focus Game

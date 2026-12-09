@@ -1,8 +1,9 @@
 #pragma once
 
-// Çalışan sürecin yürütülebilir dosya yolu (POSIX): Linux / Android'de /proc/self/exe bağı, QNX'te /proc/self/exefile
-// metin dosyası, macOS'ta _NSGetExecutablePath, FreeBSD / NetBSD / DragonFly'da sysctl (KERN_PROC_PATHNAME). OpenBSD
-// yolu vermez (boş döner, çağıran çalışma klasörüne düşer). Windows GetModuleFileName kullanır.
+// The executable path of the running process (POSIX): the /proc/self/exe link on Linux / Android, the
+// /proc/self/exefile text file on QNX, _NSGetExecutablePath on macOS, sysctl (KERN_PROC_PATHNAME) on FreeBSD / NetBSD
+// / DragonFly. OpenBSD does not give the path (returns empty, the caller falls back to the working folder). Windows
+// uses GetModuleFileName.
 #if !defined(_WIN32)
 
 #include <unistd.h>
@@ -38,8 +39,9 @@ namespace Conqueror
         (void)buffer;
         return {};
 #elif defined(__OHOS__)
-        // HarmonyOS: süreç sistemin uygulama başlatıcısıdır (appspawn), /proc/self/exe onu gösterir. Motorun "yürütülebilir
-        // dosya klasörü" HAP içeriğinin çıkarıldığı klasördür (Platform/OHOS modülü CQ_OHOS_EXECUTABLE ile bildirir)
+        // HarmonyOS: the process is the system's app launcher (appspawn), /proc/self/exe points to it. The engine's
+        // "executable folder" is the folder the HAP contents are extracted to (the Platform/OHOS module reports it with
+        // CQ_OHOS_EXECUTABLE)
         (void)buffer;
         const char* exe = std::getenv("CQ_OHOS_EXECUTABLE");
         return exe && *exe ? std::string(exe) : std::string();

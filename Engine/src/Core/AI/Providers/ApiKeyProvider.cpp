@@ -42,8 +42,9 @@ namespace Conqueror::AI
     {
         struct Turn { std::string Role; std::string Text; };
 
-        // Sohbet geçmişini sağlayıcının beklediği biçime indirger: sistem iletileri tek metin, boş / yer tutucu iletiler atlanır,
-        // araç sonuçları kullanıcı iletisi olur, aynı rolden art arda gelenler birleşir (Anthropic ve Gemini sıra ister)
+        // Reduces the chat history to the form the provider expects: system messages into one text, empty / placeholder messages
+        // skipped, tool results become user messages, consecutive messages of the same role are merged (Anthropic and Gemini
+        // require alternation)
         void Flatten(const std::vector<ChatMessage>& messages, std::string& system, std::vector<Turn>& turns)
         {
             for (const auto& m : messages)
@@ -63,7 +64,7 @@ namespace Conqueror::AI
                 else
                     turns.push_back({ role, text });
             }
-            // Anthropic ve Gemini ilk iletinin kullanıcıdan gelmesini ister
+            // Anthropic and Gemini want the first message to come from the user
             while (!turns.empty() && turns.front().Role != "user")
                 turns.erase(turns.begin());
         }
@@ -140,7 +141,7 @@ namespace Conqueror::AI
     {
         std::lock_guard<std::mutex> lock(m_Mutex);
         m_ApiKey = apiKey;
-        // OpenAI uyumlu yerel sunucular (Ollama, LM Studio) anahtarsız da çalışır
+        // OpenAI-compatible local servers (Ollama, LM Studio) work without a key too
         if (m_ApiKey.empty() && m_Vendor == ApiVendor::OpenAICompatible && !m_BaseUrl.empty())
             m_ApiKey = "none";
         return !m_ApiKey.empty();
@@ -189,7 +190,7 @@ namespace Conqueror::AI
                     const std::string id = m.GetString("id");
                     if (id.empty())
                         continue;
-                    // OpenAI'nin listesi gömme / ses / görüntü modellerini de verir: yalnız sohbet modelleri
+                    // OpenAI's list includes embedding / audio / image models too: chat models only
                     if (m_Vendor == ApiVendor::OpenAI)
                     {
                         const bool chat = id.rfind("gpt-", 0) == 0 || id.rfind("chatgpt", 0) == 0 ||
@@ -215,7 +216,8 @@ namespace Conqueror::AI
         m_Models = models;
         if (m_SelectedModel.empty() || std::find(m_Models.begin(), m_Models.end(), m_SelectedModel) == m_Models.end())
         {
-            // Varsayılan: sağlayıcının güncel genel amaçlı modeli listedeyse o, değilse ilk model
+            // Default: the provider's current general-purpose model if it is in the list, otherwise
+            // the first model
             const char* preferred = m_Vendor == ApiVendor::Anthropic ? "claude-opus-5-5" : m_Vendor == ApiVendor::Gemini ? "gemini-2.5-pro" : "gpt-5";
             if (std::find(m_Models.begin(), m_Models.end(), preferred) != m_Models.end())
                 m_SelectedModel = preferred;

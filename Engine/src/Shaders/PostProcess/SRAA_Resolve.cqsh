@@ -1,7 +1,8 @@
 #language GLSL
-// SRAA çözümü: her pikselin her alt örneği (çok örnekli geometri) için 3x3 komşu piksellerden (tek örnekli gölgelendirme) en çok
-// benzeyen geometriye sahip olanın rengi alınır (göreli derinlik + normal farkı; yumuşak argmin, eşitlikte merkez). Alt
-// örneklerin ortalaması pikselin rengidir: kenarı geçen piksel iki yüzeyin rengini alt örneklerinin oranında karıştırır.
+// SRAA resolve: for every sub-sample of every pixel (multisampled geometry), the colour of the one of the 3x3 neighbouring
+// pixels (single-sample shading) with the most similar geometry is taken (relative depth + normal difference; a soft argmin, the
+// centre on ties). The average of the sub-samples is the pixel's colour: a pixel crossed by an edge blends the colours of both
+// surfaces in the ratio of its sub-samples.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -14,11 +15,11 @@ void main()
 #type fragment
 #version 450 core
 layout(location = 0) out vec4 FragColor;
-uniform sampler2D u_Color;          // tek örnekli renk (ton eşlenmiş)
-uniform sampler2D u_Depth;          // tek örnekli sahne derinliği
-uniform sampler2D u_Normal;         // tek örnekli G-buffer (xy oktahedral dünya normali)
-uniform sampler2DMS u_SubNormal;    // çok örnekli normal (xy)
-uniform sampler2DMS u_SubDepth;     // çok örnekli derinlik
+uniform sampler2D u_Color;          // single-sample colour (tone-mapped)
+uniform sampler2D u_Depth;          // single-sample scene depth
+uniform sampler2D u_Normal;         // single-sample G-buffer (xy octahedral world normal)
+uniform sampler2DMS u_SubNormal;    // multisampled normal (xy)
+uniform sampler2DMS u_SubDepth;     // multisampled depth
 uniform int u_HasNormal = 1;
 uniform int u_Samples = 4;
 uniform float u_Near = 0.1;
@@ -56,8 +57,8 @@ void main()
     {
         float sz = ViewDepth(texelFetch(u_SubDepth, p, s).r);
         vec3 sn = OctDecode(texelFetch(u_SubNormal, p, s).xy);
-        // Alt örneğe en çok benzeyen gölgelendirilmiş örnek (yumuşak argmin); eşitlikte merkez kazanır (düz yüzeyde komşular
-        // karışmaz, görüntü bulanıklaşmaz)
+        // The shaded sample most similar to the sub-sample (soft argmin); the centre wins on ties (on a flat surface the
+        // neighbours do not mix, the image does not blur)
         float score[9];
         float best = 1e9;
         for (int j = 0; j < 9; ++j)

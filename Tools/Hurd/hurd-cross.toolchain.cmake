@@ -1,10 +1,10 @@
-# GNU/Hurd'a (Debian GNU/Hurd, hurd-amd64) Linux'tan çapraz derleme (clang + Debian paketlerinden sistem kökü). Hurd'ün kendisinde
-# bu dosyaya gerek yok:
+# Cross-compiling to GNU/Hurd (Debian GNU/Hurd, hurd-amd64) from Linux (clang + a sysroot from Debian packages). On Hurd itself
+# this file is not needed:
 #   apt install cmake ninja-build g++ libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgtk-3-dev
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF && cmake --build build
 #
-# Sistem kökü: debian-ports hurd-amd64 paketleri (libc0.3-dev, hurd-dev, gnumach-dev, libstdc++-15-dev, libgcc-15-dev, libx11-dev ...)
-# her .deb için: ar x paket.deb && tar -xf data.tar.* -C sysroot
+# Sysroot: the debian-ports hurd-amd64 packages (libc0.3-dev, hurd-dev, gnumach-dev, libstdc++-15-dev, libgcc-15-dev, libx11-dev ...)
+# for each .deb: ar x package.deb && tar -xf data.tar.* -C sysroot
 #   cmake -S . -B build-hurd -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
 #         -DCQ_HURD_SYSROOT=/path/to/sysroot [-DCQ_HURD_LLD=/path/to/ld.lld] -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
 set(CMAKE_SYSTEM_NAME GNU)

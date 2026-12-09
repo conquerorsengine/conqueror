@@ -1,7 +1,7 @@
 #language GLSL
-// Hacimsel sis (yarım çözünürlük): kameradan yüzeye (ya da en fazla mesafeye) ışın yürütme; üstel yükseklik sisi
-// yoğunluğu, gölge haritasıyla örtülen güneş saçılması (Henyey-Greenstein) ve gökyüzü ortam ışığı.
-// Çıktı: rgb içe saçılan ışık, a geçirgenlik (sahne * a + rgb)
+// Volumetric fog (half resolution): ray marching from the camera to the surface (or to the maximum distance);
+// exponential height fog density, sun scattering occluded by the shadow map (Henyey-Greenstein) and the sky's
+// ambient light. Output: rgb in-scattered light, a transmittance (scene * a + rgb)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -45,7 +45,8 @@ float PhaseHG(float cosTheta, float g)
     return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4), 1.5));
 }
 
-// Fog Volume (Godot FogVolume): birim uzaya dönüşüm ve parametreler (x şekil, y yoğunluk, z yükseklik incelmesi, w kenar)
+// Fog Volume (Godot FogVolume): the transform to unit space and the parameters (x shape, y density, z height falloff, w
+// edge)
 #define CQ_MAX_FOG_VOLUMES 32
 uniform int u_VolumeCount = 0;
 uniform mat4 u_VolumeToUnit[CQ_MAX_FOG_VOLUMES];
@@ -58,7 +59,8 @@ float FogDensity(vec3 p)
     return u_Density * exp(-max(u_HeightFalloff, 0.0) * (p.y - u_BaseHeight));
 }
 
-// Noktadaki toplam yoğunluk; albedo yoğunluk ağırlıklı karışım, emission ışık katkısı (yoğunlukla)
+// The total density at the point; albedo is the density-weighted mix, emission the light
+// contribution (with the density)
 float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
 {
     float base = FogDensity(p);
@@ -69,12 +71,12 @@ float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
     {
         vec4 params = u_VolumeParams[i];
         int shape = int(params.x + 0.5);
-        float d = 0.0;   // 1: kenar, < 1 içeride
+        float d = 0.0;   // 1: edge, < 1 inside
         vec3 u = (u_VolumeToUnit[i] * vec4(p, 1.0)).xyz;
         if (shape == 0)       d = max(max(abs(u.x), abs(u.y)), abs(u.z));      // kutu
         else if (shape == 1)  d = length(u);                                    // elipsoit
         else if (shape == 2)  d = max(length(u.xz), abs(u.y));                  // silindir (Y ekseni)
-        else if (shape == 3)                                                    // koni: tabanı aşağıda (y = -1), ucu yukarıda
+        else if (shape == 3)                                                    // cone: base down (y = -1), tip up
         {
             float h = clamp(u.y * 0.5 + 0.5, 0.0, 1.0);
             float r = max(1.0 - h, 1e-3);
@@ -95,7 +97,7 @@ float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
     return density;
 }
 
-// Güneş görünürlüğü: cascade gölge atlasından tek örnek (1 aydınlık, 0 gölge)
+// Sun visibility: a single sample from the cascade shadow atlas (1 lit, 0 shadow)
 float SunVisibility(vec3 worldPos)
 {
     if (u_UseShadows == 0 || CQ_Frame.ShadowParams.x < 0.5)
@@ -120,7 +122,7 @@ float SunVisibility(vec3 worldPos)
 
 vec3 SkyAmbient()
 {
-    // Yukarı bakan SH ışınımı (π'ye bölünmüş) ~ gökyüzünün ortalama parlaklığı
+    // The upward SH irradiance (divided by π) ~ the sky's mean brightness
     vec3 up = CQ_Frame.IrradianceSH[0].rgb * 0.282095 + CQ_Frame.IrradianceSH[1].rgb * 0.488603;
     if (CQ_Frame.AmbientParams.y == 0)
         up = CQ_Frame.AmbientSkyColor.rgb;
@@ -161,7 +163,7 @@ void main()
         vec3 light = ambient;
         if (hasSun)
             light += sunColor * phase * 4.0 * PI * 0.25 * SunVisibility(p);
-        // Enerji korunumlu adım integrali (Frostbite): (L - L*T) / yoğunluk; ışıyan sis kendi ışığını ekler
+        // Energy-conserving step integral (Frostbite): (L - L*T) / density; glowing fog adds its own light
         vec3 S = light * albedo * density + emission;
         scattered += transmittance * (S - S * stepT) / max(density, 1e-6);
         transmittance *= stepT;

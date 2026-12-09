@@ -7,9 +7,10 @@
 #include <cstdint>
 #include <memory>
 
-// CSG (Godot CSGShape3D): kutu / küre / silindir / koni şekilleri hiyerarşide birleşim, çıkarma ve kesişimle
-// tek bir meshe dönüştürülür (BSP ağacı). Kök CSG nesnesi sonucu Mesh Renderer ile çizer, isteğe bağlı statik
-// Mesh Collider alır; alt CSG nesneleri yalnızca geometri verir. Değişiklikte (dönüşüm / ayar) yeniden kurulur.
+// CSG (Godot CSGShape3D): box / sphere / cylinder / cone shapes are combined in the hierarchy with union,
+// subtraction and intersection into a single mesh (BSP tree). The root CSG object draws the result with a Mesh
+// Renderer and optionally gets a static Mesh Collider; child CSG objects only provide geometry. Rebuilt on a
+// change (transform / settings).
 namespace Conqueror
 {
     class Scene;
@@ -21,24 +22,24 @@ namespace Conqueror
     struct CSGShapeComponent
     {
         CSGShapeType Shape = CSGShapeType::Box;
-        CSGOperation Operation = CSGOperation::Union;    // üst CSG'ye uygulanış biçimi (kökte yok sayılır)
+        CSGOperation Operation = CSGOperation::Union;    // how it applies to the parent CSG (ignored on the root)
         glm::vec3 Size{ 2.0f };           // kutu
-        float Radius = 1.0f;              // küre / silindir / koni
+        float Radius = 1.0f;              // sphere / cylinder / cone
         float Height = 2.0f;
-        int Sides = 24;                   // küre / silindir dilim sayısı
-        bool SmoothFaces = false;         // küre / silindir yumuşak normaller
-        bool UseCollision = true;         // kökte statik çarpıştırıcı
+        int Sides = 24;                   // sphere / cylinder segment count
+        bool SmoothFaces = false;         // sphere / cylinder smooth normals
+        bool UseCollision = true;         // static collider on the root
 
-        // Çalışma zamanı
+        // Runtime
         uint64_t BuiltSignature = 0;
         int Triangles = 0;
     };
 
     namespace CSG
     {
-        // Kök CSG nesnelerinin meshlerini gerekirse yeniden kur (düzenleyicide ve oyunda)
+        // Rebuild the meshes of the root CSG objects if needed (in the editor and in the game)
         CQ_API void Update(Scene& scene);
-        // Bir kökü hemen kur; üçgen sayısı
+        // Build a root at once; the triangle count
         CQ_API int Rebuild(Scene& scene, uint32_t root);
     }
 

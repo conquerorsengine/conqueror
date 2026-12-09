@@ -20,12 +20,13 @@ namespace Conqueror
 {
     namespace
     {
-        // Doğrusal HDR ara hedef (renk RGBA16F + derinlik)
+        // Linear HDR intermediate target (colour RGBA16F + depth)
         struct HDRTarget
         {
             GLuint Framebuffer = 0, Color = 0, Depth = 0;
             uint32_t Width = 0, Height = 0;
-            // 313: çok örnekli çizim hedefi (renk + derinlik çok örnekli dokular); çizimden sonra Framebuffer'a çözülür
+            // 313: a multisampled draw target (colour + depth multisampled textures); resolved into the Framebuffer
+            // after drawing
             GLuint MSFramebuffer = 0, MSColor = 0, MSDepth = 0;
             int Samples = 1;
         };
@@ -111,7 +112,8 @@ namespace Conqueror
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, t.MSDepth, 0);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             {
-                // Çok örnekli hedef kurulamadı (WebGL 2, sürücü): tek örnekli çizim
+                // The multisampled target could not be created (WebGL 2, driver): single-sample
+                // drawing
                 glDeleteFramebuffers(1, &t.MSFramebuffer);
                 glDeleteTextures(1, &t.MSColor);
                 glDeleteTextures(1, &t.MSDepth);
@@ -127,7 +129,7 @@ namespace Conqueror
             auto view = scene.m_Registry.view<CameraComponent, RenderTargetComponent>();
             if (view.begin() == view.end())
                 return;
-            // Düzenleyici + oyun paneli aynı karede çizebilir: hedefler sahne başına kare başına bir kez
+            // The editor + game panel may draw in the same frame: the targets once per scene per frame
             const uint64_t frame = Profiling::FrameProfiler::GetCurrentFrameIndex();
             uint64_t& last = s_LastFrame[&scene];
             if (last == frame)
@@ -152,7 +154,8 @@ namespace Conqueror
                 auto& rt = view.get<RenderTargetComponent>(e);
                 if (!rt.Asset.empty())
                 {
-                    // Render Texture varlığı: ad ve boyut dosyadan (Unity Camera.targetTexture)
+                    // Render Texture asset: the name and size from the file (Unity
+                    // Camera.targetTexture)
                     std::string name;
                     int w = 0, h = 0;
                     if (RenderTargetRegistry::ReadAsset(rt.Asset, name, w, h))
@@ -181,8 +184,8 @@ namespace Conqueror
 
                 glBindFramebuffer(GL_FRAMEBUFFER, hdr.MSFramebuffer ? hdr.MSFramebuffer : hdr.Framebuffer);
                 glViewport(0, 0, (GLsizei)width, (GLsizei)height);
-                // Unity Camera.targetTexture gibi: gökyüzü çizilmeyen kamera (Solid Color) dokuyu kendi arka plan rengiyle temizler
-                // (eskiden hep siyah). Renk sRGB, HDR hedefi doğrusal
+                // Like Unity's Camera.targetTexture: a camera that does not draw the sky (Solid Color) clears the texture with its
+                // own background colour (it used to be always black). The colour is sRGB, the HDR target linear
                 {
                     const Scene::CameraBackground bg = scene.ResolveCameraBackground(Entity{ e, &scene });
                     auto lin = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
@@ -196,13 +199,14 @@ namespace Conqueror
                 scene.RenderSceneFromCamera(e, width, height);
                 if (hdr.MSFramebuffer)
                 {
-                    // Çok örnekli renk tek örnekli HDR dokusuna çözülür (kenarlar örneklerin ortalaması)
+                    // The multisampled colour is resolved into the single-sample HDR texture (edges are
+                    // the average of the samples)
                     glBindFramebuffer(GL_READ_FRAMEBUFFER, hdr.MSFramebuffer);
                     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.Framebuffer);
                     glBlitFramebuffer(0, 0, (GLint)width, (GLint)height, 0, 0, (GLint)width, (GLint)height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                 }
 
-                // Çözüm: ton eşleme + sRGB, herkesin örneklediği dokuya
+                // Resolve: tone mapping + sRGB, into the texture everyone samples
                 glBindFramebuffer(GL_FRAMEBUFFER, target->GetFramebuffer());
                 glViewport(0, 0, (GLsizei)width, (GLsizei)height);
                 glDisable(GL_DEPTH_TEST);
@@ -230,7 +234,7 @@ namespace Conqueror
 
         void Shutdown()
         {
-            GameWindows::Shutdown();   // pencerelerin blit gölgelendiricisi de bağlam kapanmadan
+            GameWindows::Shutdown();   // the windows' blit shader too, before the context closes
             for (auto& [name, hdr] : s_HDR)
                 ReleaseHDR(hdr);
             s_HDR.clear();

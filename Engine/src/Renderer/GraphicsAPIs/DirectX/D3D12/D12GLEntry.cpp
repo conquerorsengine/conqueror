@@ -1,6 +1,7 @@
 #ifdef CQ_D3D12_ENABLED
 
-// Direct3D 12 çeviri katmanının GL giriş noktaları: arka uçtan bağımsız ön yüz (GLEmu/GLFrontEnd.inl) + D3D12 kancaları.
+// The GL entry points of the Direct3D 12 translation layer: the back-end-independent front end (GLEmu/GLFrontEnd.inl) +
+// the D3D12 hooks.
 
 #include "D12GL.h"
 #include "Core/Logging/Log.h"
@@ -118,7 +119,7 @@ namespace Conqueror::D12GL
         c.Version = "4.6.0 Conqueror D12GL";
         c.Extensions = { "GL_ARB_clip_control", "GL_ARB_direct_state_access", "GL_ARB_texture_storage", "GL_ARB_texture_filter_anisotropic",
                          "GL_EXT_texture_filter_anisotropic" };
-        // 307: hesaplama gölgelendiricisi (cs_5_0, hesaplama PSO'su, ExecuteIndirect): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları
+        // 307: compute shaders (cs_5_0, the compute PSO, ExecuteIndirect): NIS, CMAA2, FSR 2, ray tracing, GPU particles
         s_Limits.Compute = true;
         for (const char* e : { "GL_ARB_compute_shader", "GL_ARB_shader_image_load_store", "GL_ARB_shader_storage_buffer_object",
                                "GL_CQ_image_atomics" })
@@ -126,10 +127,10 @@ namespace Conqueror::D12GL
         s_Limits.MaxTextureSize = D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION;
         s_Limits.MaxCubeMapSize = D3D12_REQ_TEXTURECUBE_DIMENSION;
         s_Limits.MaxTextureUnits = 32;
-        // D3D12 (SM 5.0 / kök tablosu) aşama başına en çok 16 örnekleyici, 64 doku bağlar. Motorun aydınlatma dokuları (BRDF LUT, IBL /
-        // yansıtma probu küpleri, APV, düzlemsel yansıma, Ray Traced GI atlasları) sabit durumlu ortak örnekleyicileri paylaşır
-        // (GLEmu::GroupEngineSamplers, Unreal'in paylaşımlı örnekleyicileri gibi): PBR / Terrain 19 - 22 yerine 9 - 10 örnekleyici, tüm
-        // özellikler örneklenir (önceki 16 dokuluk bütçe yansıtma probu, APV, düzlemsel yansıma ve dinamik GI'yi kapatıyordu)
+        // D3D12 (SM 5.0 / root table) binds at most 16 samplers and 64 textures per stage. The engine's lighting textures (the BRDF
+        // LUT, the IBL / reflection probe cubes, APV, planar reflection, the Ray Traced GI atlases) share fixed-state common samplers
+        // (GLEmu::GroupEngineSamplers, like Unreal's shared samplers): 9 - 10 samplers instead of 19 - 22 for PBR / Terrain, every
+        // feature is sampled (the old 16-texture budget turned off the reflection probe, APV, planar reflection and dynamic GI)
         ShaderCompiler::SetTextureBudget16(false);
         s_Limits.MaxVertexAttribs = 16;
         s_Limits.MaxUniformBufferBindings = DX12::kRootCBVs;
@@ -141,7 +142,7 @@ namespace Conqueror::D12GL
         s_Limits.LineWidthRange[0] = s_Limits.LineWidthRange[1] = 1.0f;
         s_Limits.VideoMemoryKB = (int32_t)std::min<uint64_t>(core.VideoMemory() / 1024, 0x7FFFFFFF);
 
-        // Kapalı öznitelikler: GL varsayılanı (0,0,0,1) — float ve tamsayı sürümü
+        // Disabled attributes: the GL default (0,0,0,1) - the float and integer versions
         const float fdef[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
         const int32_t idef[4] = { 0, 0, 0, 1 };
         uint8_t defaults[32];
@@ -239,7 +240,7 @@ namespace Conqueror::D12GL
         c.QueryObjects.clear();
         c.NullTexture2D = c.NullTextureCube = c.NullTextureInt = nullptr;
         c.NullSRV = c.NullRTV = c.NullSampler = c.NullUAV = CpuDescriptor{};
-        core.Flush();   // ertelenen bırakmalar
+        core.Flush();   // deferred releases
     }
 }
 

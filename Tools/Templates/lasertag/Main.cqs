@@ -1,5 +1,5 @@
-// Laser Tag (Roblox Laser Tag şablonu gibi): Mavi (sen + 3 bot) - Kırmızı (4 bot), lazer silahları, ışıklı yelekler,
-// karanlık neon arena; ilk 25 vuruşa ulaşan takım kazanır, vurulan oyuncu 3 sn sonra üssünde doğar.
+// Laser Tag (like Roblox's Laser Tag template): Blue (you + 3 bots) - Red (4 bots), laser guns, lit vests, a dark
+// neon arena; the first team to reach 25 hits wins, a hit player respawns at their base after 3 s.
 // @EditorCamera 26 10 20 0 1.5 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 var sun = OutdoorLighting(-60, 20);
 EntitySetComponentField(sun, "DirectionalLight", "Intensity", 0.7);
@@ -14,7 +14,7 @@ RenderSettingSet("Post.BloomIntensity", 0.7);
 RenderSettingSet("Post.Exposure", 1.1);
 ShooterFX();
 CombatArena(GRID_DARK, GRID_DARK, GRID, GRID_DARK);
-// Neon şeritler: duvar dipleri ve siperlerin üstü (takım üsleri renginde)
+// Neon strips: along the wall bases and on top of the cover (in the team base colours)
 func Neon(name, x, y, z, sx, sy, sz, c)
 {
     var e = Mesh(name, "Cube", x, y, z, sx, sy, sz, "", {r: c.r, g: c.g, b: c.b, a: 1});
@@ -30,14 +30,15 @@ Neon("Neon South", 0, 0.15, 31.9, 64, 0.08, 0.1, blue);
 Neon("Neon North", 0, 0.15, -31.9, 64, 0.08, 0.1, red);
 Neon("Neon East", 31.9, 0.15, 0, 0.1, 0.08, 64, pink);
 Neon("Neon West", -31.9, 0.15, 0, 0.1, 0.08, 64, pink);
-// Ortadaki kule: üst yüzün tamamı değil yalnızca kenarları neon şerit (gerçek lazer tag salonları gibi; göz almaz)
+// The central tower: neon strips only along the edges, not the whole top face (like real laser tag halls; not
+// glaring)
 foreach (var ts in [{n: "N", x: 0, z: -4.0, sx: 8.1, sz: 0.1}, {n: "S", x: 0, z: 4.0, sx: 8.1, sz: 0.1},
                     {n: "E", x: 4.0, z: 0, sx: 0.1, sz: 8.1}, {n: "W", x: -4.0, z: 0, sx: 0.1, sz: 8.1}])
 {
     var trim = Neon("Neon Tower " + ts.n, ts.x, 3.04, ts.z, ts.sx, 0.08, ts.sz, pink);
     EntitySetComponentField(trim, "MeshRenderer", "EmissionStrength", 4.0);
 }
-// Kapalı salon: tavan, tavan kirişleri ve ışık panelleri (siyah boşluk yerine gerçek bir iç mekân)
+// Indoor hall: ceiling, ceiling beams and light panels (a real interior instead of black emptiness)
 Box("Ceiling", 0, 7.5, 0, 66, 0.5, 66, GRID_DARK);
 for (var bi = 0; bi < 5; bi++)
 {

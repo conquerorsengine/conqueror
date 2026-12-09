@@ -1,10 +1,10 @@
-# QNX SDP 7.1 / 8.0 araç zinciri (qcc / q++). Önce SDP ortamını yükleyin:
+# QNX SDP 7.1 / 8.0 toolchain (qcc / q++). Load the SDP environment first:
 #   source ~/qnx800/qnxsdp-env.sh
 #   cmake -S . -B build-qnx -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/QNX/qnx.toolchain.cmake -DCQ_QNX_ARCH=aarch64le \
 #         -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build-qnx --target ConquerorRuntime
-# Yalnızca oyuncu derlenir (editör masaüstü uygulamasıdır). Grafik: OpenGL ES 3.x (Screen + EGL), 3B fizik (Jolt)
-# QNX'i tanımadığı için kapalı (CQ_ENABLE_JOLT), ses: miniaudio'nun QNX arka ucu yok (sessiz "null" aygıt).
+# Only the player is built (the editor is a desktop application). Graphics: OpenGL ES 3.x (Screen + EGL), 3D physics (Jolt) off
+# since Jolt does not know QNX (CQ_ENABLE_JOLT), audio: miniaudio has no QNX back end (a silent "null" device).
 set(CMAKE_SYSTEM_NAME QNX)
 
 set(CQ_QNX_ARCH "aarch64le" CACHE STRING "QNX target architecture: aarch64le or x86_64")

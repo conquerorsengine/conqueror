@@ -1,11 +1,11 @@
 # template: fps
-# 354: FSR AA'da (yerel çözünürlükte FSR 2) köprünün altında nişan alıp ateş edince tavan karolarının çizgileri beyazlıyor, ~1.5
-# saniyede sönüyordu (TAA + NIS'teki 338'in FSR 2 karşılığı). Yerel çözünürlükte kamera dururken FSR 2'nin geçmiş ağırlığı yüksek ve
-# ince ayrıntı yalnız varyans kutusuyla kırpılıyor: alevin ışığı geçmişe girip çizgilerde kalıyordu. En çok 6 kare süren ışık
-# değişiminde FSR 2'nin birikim geçişi duran, açılmamış, tepkisiz pikselin geçmişini değiştirmeden saklar, görüntüyü eskisi gibi
-# gösterir (ffx_fsr2_accumulate.h; kendi hızıyla hareket eden nesneler FSR2FreezeMask.cqsh ile dışarıda). random_seed: alevin dönüşü /
-# boyu iki geçişte aynı. Ölçü: alevden sonraki 31 karede SSAA'nın düz olduğu yerde 12 seviyeden çok sapan piksel, kare başına
-# (eski ortalama 12298, en çok 22347; yeni 0)
+# 354: with FSR AA (FSR 2 at native resolution), aiming and firing under the bridge whitened the lines of the ceiling tiles, fading
+# over ~1.5 seconds (the FSR 2 counterpart of 338 in TAA + NIS). At native resolution with a still camera FSR 2's history weight is
+# high and thin detail is clamped only by the variance box: the flame's light entered the history and stayed on the lines. On a light
+# change lasting at most 6 frames, FSR 2's accumulation pass keeps the history of a still, not revealed, non-reactive pixel unchanged
+# and shows the image as before (ffx_fsr2_accumulate.h; objects moving with their own velocity are left out with FSR2FreezeMask.cqsh).
+# random_seed: the flame's rotation / size is the same in both passes. Measure: pixels more than 12 levels off where SSAA is flat over
+# the 31 frames after the flame, per frame (old mean 12298, max 22347; new 0)
 timeout 400
 wait 60
 focus Game

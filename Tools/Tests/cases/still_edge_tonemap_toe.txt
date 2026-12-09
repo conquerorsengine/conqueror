@@ -1,9 +1,10 @@
 # template: basic3d
-# 356: basic3d şablonunda (FXAA + Zamansal Kararlılık = yerel TAA çözümü) Game görünümünde kamera dururken küpün gökyüzüne bakan kenarları dört
-# karede bir ~11 seviye parlıyordu. TAA'nın geçmişi kesintisizdi; neden Composite'teki Neutral ton eşleyicinin tabanıydı (gökyüzüne uygulanmaz):
-# zamansal çözümden sonra kenar pikseli küp ile gökyüzünün zamanla ortalanmış rengiyken taban bu karenin titreşimli derinliğinden ikili
-# seçiliyordu, örnek gökyüzüne düşen karelerde kalkıyordu. Artık TAA pikselin geometri kapsamasını rengiyle aynı ağırlıkla biriktirir,
-# taban ona göre uygulanır. Ölçü: art arda iki kare arasında küpün çevresinde 8 seviyeden çok değişen piksel (eski en çok 477, yeni 0)
+# 356: in the basic3d template (FXAA + Temporal Stability = the native TAA resolve), with the camera still in the Game view the cube's edges
+# against the sky brightened by ~11 levels every fourth frame. TAA's history was continuous; the cause was the toe of the Neutral tone mapper in
+# the Composite (not applied to the sky): after the temporal resolve the edge pixel was the time-averaged colour of the cube and the sky, while
+# the toe was chosen binarily from this frame's jittered depth and went away in frames where the sample fell on the sky. TAA now accumulates the
+# pixel's geometry coverage with the same weight as its colour, and the toe is applied by it. Measure: pixels around the cube changing by more
+# than 8 levels between two consecutive frames (old max 477, new 0)
 timeout 300
 wait 40
 create_primitive Cube Crate 0 0.5 0

@@ -1,23 +1,24 @@
-// Vehicle - Offroad (Unreal Vehicle şablonunun arazi haritası karşılığı): tepelerle çevrili 400 x 400 m vadi
-// (Terrain: çim / toprak patika / kaya / kuru çayır katmanları, make_offroad.py + post_Offroad.py), patika döngüsü,
-// atlama rampaları, kayalar; dört çeker, uzun süspansiyonlu araç ayarı.
+// Vehicle - Offroad (the counterpart of the terrain map of Unreal's Vehicle template): a 400 x 400 m valley
+// surrounded by hills (Terrain: grass / dirt track / rock / dry meadow layers, make_offroad.py + post_Offroad.py),
+// a track loop, jump ramps, rocks; a four-wheel-drive, long-suspension vehicle setup.
 // @EditorCamera 18 22 -24.9 0 12.1 60   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 var sun = OutdoorLighting(-32, 35);
 RenderSettingSet("Fog.Density", 0.0022);
 RenderSettingSet("Post.CloudCoverage", 0.38);
 RenderSettingSet("Shadows.Distance", 140);
 
-// Arazi (yükseklik haritası ve katmanlar kurulumdan sonra eklenir)
+// Terrain (the height map and layers are added after setup)
 var terrain = CreateEntity("Terrain");
 EntitySetPosition(terrain, -OFF_SIZE / 2.0, 0, -OFF_SIZE / 2.0);
 
-// Rampalar (patika üstünde, sürüş yönünde yükselen)
+// Ramps (on the track, rising in the driving direction)
 var WOOD = {r: 0.55, g: 0.4, b: 0.26, a: 1};
 for (var i = 0; i < OFF_RAMPS.Count; i++)
 {
     var rp = OFF_RAMPS[i];
-    // Ramp(): alt kenar (x, y0, z), +Z'ye göre yön; yolun yönü (yaw) ileri -Z olduğundan +180
-    // Üst kenar, altındaki arazinin 1.6 m üstünde (eğimli patikada rampa ne gömülür ne havada kalır)
+    // Ramp(): the bottom edge (x, y0, z), the direction relative to +Z; since the track direction
+    // (yaw) faces forward -Z, +180. The top edge is 1.6 m above the terrain under it (on a sloped
+    // track the ramp neither sinks nor floats)
     var r = Ramp("Jump Ramp " + i, rp.x, rp.y - 0.05, rp.z, rp.length, rp.yEnd + 1.6 - (rp.y - 0.05), 5.0, rp.yaw + 180, "");
     EntitySetColor(r, {r: 0.95, g: 0.9, b: 0.85, a: 1});
     EntitySetComponentField(r, "MeshRenderer", "Texture", "Assets/Props/WoodPlanks.jpg");
@@ -27,7 +28,7 @@ for (var i = 0; i < OFF_RAMPS.Count; i++)
     EntitySetComponentField(r, "MeshRenderer", "Roughness", 0.85);
 }
 
-// Kayalar (görsel: Multi Mesh; çarpışma: küre)
+// Rocks (visual: Multi Mesh; collision: sphere)
 var rockData = "";
 for (var k = 0; k < OFF_ROCKS.Count; k++)
 {

@@ -1,10 +1,10 @@
 # sample-project: Parkour
-# 297: Parkour Menu sahnesinde P1 platformunun üstü ızgara düzleminin (y = 0) 3 cm üstünde: ızgara yakından platformun altında
-# kalıyor, ~30 m'den uzakta platformun üstünde görünüyordu (ızgaranın öne alma payındaki "örnek pikselin merkezinde değil" terimi
-# MSAA olmadan da uygulanıyor, mesafeyle büyüyüp 3 cm'yi aşıyordu). Izgara her mesafede P1'in üstünü değiştirmemeli; y = 0'daki Start
-# platformunda (eş düzlemli) görünmeli. Sahnenin kendi ayarı (SMAA + Temporal Stability: ızgara son görüntüye eklenir) ve Temporal
-# Stability kapalı (ızgara sahneye çizilir) yollar. Örnek proje Vulkan'da açılır: son görüntüye ekleme glCopyImageSubData kullanır,
-# Vulkan katmanında yoktu ve Viewport boş kalıyordu (P1 denetimi bunu da yakalar)
+# 297: in the Parkour Menu scene the top of platform P1 is 3 cm above the grid plane (y = 0): up close the grid stayed under the
+# platform, from about 30 m it showed on top of the platform (the "sample not at the pixel centre" term in the grid's forward bias
+# applied without MSAA too and grew with distance past 3 cm). The grid must not change the top of P1 at any distance; it must show on
+# the Start platform at y = 0 (coplanar). Both the scene's own setting (SMAA + Temporal Stability: the grid is added to the final
+# image) and Temporal Stability off (the grid is drawn into the scene). The sample project opens on Vulkan: adding to the final image
+# uses glCopyImageSubData, which the Vulkan layer lacked, and the Viewport stayed empty (the P1 check catches that too)
 wait 60
 open_scene Assets/Scenes/Menu.cqscene
 wait 30

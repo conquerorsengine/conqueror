@@ -36,15 +36,16 @@ namespace Conqueror::Editor::ObjectPicker
             char Filter[96] = {};
             float Size = 72.0f;
             std::vector<std::string> Lists[3];
-            // Sonuç: sahibi bir sonraki karede alır
+            // Result: the owner takes it on the next frame
             bool HasResult = false;
-            int UnconsumedFrames = 0;   // kapandıktan sonra alınmayan seçim (yuva artık çizilmiyor) birkaç karede düşer
+            int UnconsumedFrames = 0;   // a selection not taken after closing (the slot is no longer drawn) drops after a few frames
             std::string Result;
-            bool CloseRequested = false;   // çift tıklama: fare bırakılınca kapanır (tık alttaki Viewport'a geçmesin)
+            bool CloseRequested = false;   // double click: closes when the mouse is released (so the click does not pass to the Viewport below)
         };
         State s;
         std::function<std::vector<std::string>()> s_SceneProvider;
-        // GL dokuları: bilerek yok edilmez (statik yıkıcı GL bağlamı kapandıktan sonra çalışır, çıkışta çökerdi)
+        // GL textures: deliberately not destroyed (the static destructor runs after the GL context closed and
+        // crashed at exit)
         auto& s_Thumbs = *new std::unordered_map<std::string, std::shared_ptr<Texture2D>>();
 
         std::string Lower(std::string v)
@@ -56,7 +57,7 @@ namespace Conqueror::Editor::ObjectPicker
         bool Matches(const std::string& path)
         {
             if (s.Extensions.empty())
-                return fs::path(path).filename().string()[0] != '.';   // her dosya (gizliler hariç)
+                return fs::path(path).filename().string()[0] != '.';   // every file (hidden ones excluded)
             const std::string ext = Lower(fs::path(path).extension().string());
             return std::find(s.Extensions.begin(), s.Extensions.end(), ext) != s.Extensions.end();
         }
@@ -118,7 +119,7 @@ namespace Conqueror::Editor::ObjectPicker
                 s.CloseRequested = true;
         }
 
-        // Tek öğe: küçük resim (görsel) ya da tür simgesi + ad
+        // A single item: a thumbnail (image) or the type icon + name
         void Item(const std::string& path, const std::string& name)
         {
             const float size = s.Size;
@@ -127,7 +128,8 @@ namespace Conqueror::Editor::ObjectPicker
             ImGui::BeginGroup();
             const ImVec2 p0 = ImGui::GetCursorScreenPos();
             const bool selected = s.Selected == path;
-            // Görünmez düğmenin etiketi ad (otomasyon / ekran okuyucu öğeyi adıyla bulur), çizim aşağıda
+            // The invisible button's label is the name (automation / screen readers find the item by
+            // name), the drawing is below
             if (ImGui::InvisibleButton((name + "##cell").c_str(), cell))
                 Pick(path, false);
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
@@ -144,7 +146,7 @@ namespace Conqueror::Editor::ObjectPicker
                             ICON_FA_BAN);
             else if (auto t = Thumb(path); t && t->GetRendererID())
             {
-                // En-boy oranını koru
+                // Keep the aspect ratio
                 float w = (float)t->GetWidth(), h = (float)t->GetHeight(), k = size / std::max(w, h);
                 ImVec2 c((imgMin.x + imgMax.x) * 0.5f, (imgMin.y + imgMax.y) * 0.5f);
                 dl->AddImage((ImTextureID)(uintptr_t)t->GetRendererID(), ImVec2(c.x - w * k * 0.5f, c.y - h * k * 0.5f),
@@ -156,7 +158,7 @@ namespace Conqueror::Editor::ObjectPicker
                 dl->AddRectFilled(imgMin, imgMax, IM_COL32(48, 50, 56, 255), 6.0f);
                 dl->AddText(ImGui::GetFont(), size * 0.42f, ImVec2(imgMin.x + size * 0.29f, imgMin.y + size * 0.28f), info.Color, info.Icon);
             }
-            // Ad (kırpılmış)
+            // Name (truncated)
             std::string label = name;
             const float maxW = cell.x - 4.0f;
             while (label.size() > 3 && ImGui::CalcTextSize(label.c_str()).x > maxW)
@@ -280,8 +282,8 @@ namespace Conqueror::Editor::ObjectPicker
         const float h = ImGui::GetFrameHeight();
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const bool pressed = ImGui::Button(label, ImVec2(h, h));
-        // Simge görünen (mürekkep) sınırlarına göre piksel hassasında ortalanır: metin hizalaması glyph'in ilerleme
-        // genişliğini kullandığından daire-nokta simgesi kutunun ortasından kayık duruyordu
+        // The icon is centred to the pixel by its visible (ink) bounds: the text alignment used the glyph's advance
+        // width, so the circle-dot icon sat off the box's centre
         if (ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyphNoFallback((ImWchar)0xf140))
         {
             const float x = std::round(pos.x + h * 0.5f - (glyph->X0 + glyph->X1) * 0.5f);
@@ -318,7 +320,7 @@ namespace Conqueror::Editor::ObjectPicker
         s.HasResult = false;
         s.CloseRequested = false;
         Refresh();
-        // Geçerli seçim paketteyse Packages sekmesiyle aç
+        // If the current selection is in a package, open with the Packages tab
         s.Tab = 0;
         if (!s.Selected.empty() && std::find(s.Lists[1].begin(), s.Lists[1].end(), s.Selected) != s.Lists[1].end())
             s.Tab = 1;
@@ -429,7 +431,7 @@ namespace Conqueror::Editor::ObjectPicker
         }
         ImGui::EndChild();
 
-        // Alt bilgi: seçili öğe
+        // Footer: the selected item
         if (s.Selected.empty())
             ImGui::TextUnformatted("None");
         else

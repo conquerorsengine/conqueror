@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Birinci şahıs karakter denetleyicisi.
-// Gereken: bu varlıkta Character Controller; kamera "cameraName" adlı alt nesne (yoksa Camera bileşenli ilk çocuk).
-// Tuşlar: WASD / ok tuşları yürüme, Shift koşu, Ctrl ya da C çömelme, Space zıplama, Esc imleci serbest bırakır.
+// First-person character controller. Needs: a Character Controller on this entity; the camera is the child named
+// "cameraName" (the first child with a Camera component if none). Keys: WASD / arrow keys walk, Shift run, Ctrl or
+// C crouch, Space jump, Esc releases the cursor.
 script FirstPersonController : ConquerorScript
 {
     public float walkSpeed = 4.5;
@@ -22,7 +22,7 @@ script FirstPersonController : ConquerorScript
     public float bobAmount = 0.05;
     public string cameraName = "FPS Camera";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float speed = 0.0;
     public bool grounded = false;
     public bool crouching = false;
@@ -61,7 +61,7 @@ script FirstPersonController : ConquerorScript
         SetCursorMode(locked ? 2 : 0);
     }
 
-    // Bakış yönünü kod ile ayarla (derece)
+    // Set the view direction from code (degrees)
     func SetLook(newYaw, newPitch)
     {
         yaw = newYaw;
@@ -69,7 +69,7 @@ script FirstPersonController : ConquerorScript
         ApplyLook();
     }
 
-    // Dış kuvvetler (kanca, platform fırlatması) için: biriken hızı sıfırla
+    // For external forces (hook, platform launch): reset the accumulated velocity
     func ResetVelocity()
     {
         vx = 0.0;
@@ -97,7 +97,7 @@ script FirstPersonController : ConquerorScript
         }
         ApplyLook();
 
-        // Girdi (yerel): ix sağ, iz ileri
+        // Input (local): ix right, iz forward
         var ix = 0.0;
         var iz = 0.0;
         if (IsKeyPressed(Key.W) || IsKeyPressed(Key.Up)) { iz += 1.0; }
@@ -110,7 +110,7 @@ script FirstPersonController : ConquerorScript
         crouching = IsKeyPressed(Key.LeftControl) || IsKeyPressed(Key.C);
         var target = crouching ? crouchSpeed : (IsKeyPressed(Key.LeftShift) ? sprintSpeed : walkSpeed);
 
-        // Yaw'a göre dünya yönleri (ileri -Z)
+        // World directions by the yaw (forward -Z)
         var r = MathDegToRad(yaw);
         var fx = -MathSin(r);
         var fz = -MathCos(r);
@@ -143,7 +143,7 @@ script FirstPersonController : ConquerorScript
         distanceMoved += moved;
         speed = moved / dt;
 
-        // Göz yüksekliği (çömelme) + yürürken baş sallanması
+        // Eye height (crouch) + head bob while walking
         eye = MathLerp(eye, crouching ? crouchEyeHeight : eyeHeight, 1.0 - MathExp(-12.0 * dt));
         var bob = 0.0;
         if (headBob && grounded && speed > 0.5)

@@ -21,9 +21,10 @@ namespace Conqueror::AssetGuid
     namespace
     {
         std::mutex s_Mutex;
-        // .meta yolu -> (yazma zamanı, kimlik): sahne her kaydedildiğinde (kirli denetimi dahil) yüzlerce .meta okunmasın
+        // .meta path -> (write time, ID): so that hundreds of .meta files are not read every time the scene is saved (the
+        // dirty check included)
         std::unordered_map<std::string, std::pair<fs::file_time_type, std::string>> s_ReadCache;
-        // kimlik -> varlık yolları (proje taraması)
+        // ID -> asset paths (project scan)
         std::unordered_map<std::string, std::vector<fs::path>> s_Index;
         fs::path s_IndexRoot;
         thread_local bool s_CreateEnabled = true;
@@ -47,7 +48,7 @@ namespace Conqueror::AssetGuid
             return out.good();
         }
 
-        // "Guid: <değer>" satırı (kök eşlemede, satır başında)
+        // The "Guid: <value>" line (in the root mapping, at the start of a line)
         std::string GuidInText(const std::string& text)
         {
             for (size_t pos = 0; pos < text.size();)
@@ -68,7 +69,7 @@ namespace Conqueror::AssetGuid
             return {};
         }
 
-        // Kimlik satırını baştaki yorum satırlarından sonra ekle (ya da var olanı değiştir)
+        // Insert the ID line after the leading comment lines (or replace the existing one)
         std::string WithGuid(const std::string& text, const std::string& guid)
         {
             const std::string line = "Guid: " + guid + "\n";
@@ -313,7 +314,8 @@ namespace Conqueror::AssetGuid
 
     std::string ResolveMoved(const std::string& yamlText, const std::string& what)
     {
-        // Tablo kök eşlemenin "AssetIds:" anahtarı; yalnız o bölüm ayrıştırılır (büyük sahne iki kez ayrıştırılmasın)
+        // The table is the root mapping's "AssetIds:" key; only that section is parsed (so a large scene is not
+        // parsed twice)
         size_t start = yamlText.rfind("\nAssetIds:");
         if (start == std::string::npos)
             return yamlText;

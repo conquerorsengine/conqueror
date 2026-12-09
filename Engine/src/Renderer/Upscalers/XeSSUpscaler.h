@@ -10,9 +10,9 @@
 
 namespace Conqueror
 {
-    // Intel XeSS (Upscaling > XeSS, Anti-Aliasing > XeSS AA): Intel'in XeSS çalışma zamanı (libxess.dll, yalnız Windows) çalışma
-    // anında açılır; başlıklar External/xess (MIT). Motor OpenGL ile çizer; XeSS'in Vulkan yolu OpenGL <-> Vulkan görüntü paylaşımıyla
-    // (VkGLInterop) çalışır. Girdiler DLSS / FSR 2 ile aynı.
+    // Intel XeSS (Upscaling > XeSS, Anti-Aliasing > XeSS AA): Intel's XeSS runtime (libxess.dll, Windows only) is opened at run time;
+    // the headers are in External/xess (MIT). The engine draws with OpenGL; XeSS's Vulkan path works through OpenGL <-> Vulkan image
+    // sharing (VkGLInterop). The inputs are the same as DLSS / FSR 2's.
     class XeSSUpscaler
     {
     public:
@@ -34,7 +34,7 @@ namespace Conqueror
         void Destroy();
         bool HasFailed() const;
 
-        // Bu sistem XeSS çalıştırabilir mi (Windows + libxess.dll + Vulkan aygıtı XeSS'in istediklerini destekliyor); sonuç saklanır
+        // Can this system run XeSS (Windows + libxess.dll + a Vulkan device supporting what XeSS needs); the result is kept
         static bool IsAvailable(std::string& reason);
 
     private:

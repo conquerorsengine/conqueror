@@ -1,9 +1,10 @@
 # template: fps
-# 326: AO görünümünde uzaktaki küplerin ve merdivenin çevresi bulanık ve gri haleliydi. SSAO yarım çözünürlükte hesaplanıyor, gürültüsünü
-# silen bulanıklaştırma ekranda ~10 piksele yayılıyor ve sonuç derinliğe bakılmadan çift doğrusal büyütülüyordu (örtü silüetin dışına
-# taşıyordu). Şimdi SSAO tam çözünürlükte (Godot / HDRP "Full Resolution"), bulanıklaştırma görüş uzaklığı ve yüzey eğimiyle ağırlıklı,
-# büyütme derinliğe duyarlı (ışın izlemeli AO yarım çözünürlükte kalır). Ölçü: bölgede yan yana piksellerin ortalama parlaklık farkı
-# (ayrıntı). Piramit (orta uzaklık) 1.19 -> 1.60, uzaktan merdiven ve platform 1.52 -> 1.96; SSAO 0.26 -> 0.53 ms (1034 x 595)
+# 326: in the AO view the surroundings of the distant cubes and the stairs were blurred with a grey halo. SSAO was computed at half
+# resolution, the blur removing its noise spread over ~10 pixels on screen and the result was upscaled bilinearly without looking at the
+# depth (the occlusion spilled outside the silhouette). Now SSAO is full resolution (Godot / HDRP "Full Resolution"), the blur is
+# weighted by view distance and surface slope, the upscale is depth-aware (ray-traced AO stays at half resolution). Measure: the mean
+# brightness difference of neighbouring pixels in the region (detail). Pyramid (medium distance) 1.19 -> 1.60, the stairs and platform
+# from afar 1.52 -> 1.96; SSAO 0.26 -> 0.53 ms (1034 x 595)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

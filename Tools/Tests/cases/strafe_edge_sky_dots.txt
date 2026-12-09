@@ -1,10 +1,10 @@
 # template: fps
-# 336 (kendi 2 Aralık önce / sonra fotoğrafımdaki çizgi, kullanıcının 61 ve 62'si): yerel TAA'da yana yürürken piramidin silüetinin 1-3
-# piksel yanında gökyüzünde noktalı koyu çizgi kalıyordu. Gökyüzü pikselinin geçmişi gökyüzünün hızıyla aynı yerden alınır; geri çekilen
-# (yavaşlayan / dönen) küp kenarının koyu rengi orada kalıyor, bulut kubbesinin satırdan satıra değişen parlaklığı kırpma kutusunu
-# genişlettiği için atılamıyordu. TAA geçmişin yüzey payını (356'nın biriken kapsaması) şimdi gelmesi gereken payla karşılaştırır.
-# Gökyüzü bandında (SSAA'da yatay 5 pikseli 130'dan parlak yerler) iki yatay komşusundan 8 seviyeden çok koyu tek piksellerin SSAA'ya göre
-# fazlası, kare başına: önce 7.1 (en kötü kare 27), sonra 1.6 (12)
+# 336 (the line in my own before / after photo of 2 December, the user's 61 and 62): with native TAA, while strafing a dotted dark line
+# stayed in the sky 1-3 pixels beside the pyramid's silhouette. A sky pixel's history is taken from the same place with the sky's
+# velocity; the dark colour of a receding (slowing / turning) cube edge stayed there and could not be dropped, since the cloud dome's
+# row-to-row brightness change widened the clamp box. TAA now compares the history's surface share (356's accumulated coverage) with the
+# share that should be there now. In the sky band (where SSAA's horizontal 5 pixels are brighter than 130), single pixels darker than both
+# horizontal neighbours by more than 8 levels in excess of SSAA, per frame: before 7.1 (worst frame 27), after 1.6 (12)
 timeout 900
 wait 40
 entity delete "Moving Target 0"

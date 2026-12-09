@@ -8,18 +8,18 @@
 
 namespace Conqueror::AI
 {
-    // 267: kullanıcının kendi API anahtarıyla çalışan sağlayıcı (AI panelindeki "API key" seçeneği). Anahtar yalnız kullanıcının
-    // makinesinde durur (~/.conqueror_engine, 0600) ve istekler doğrudan sağlayıcıya gider; ücretlendirme kullanıcının kendi hesabındadır
+    // 267: the provider working with the user's own API key (the "API key" option in the AI panel). The key stays only on the user's
+    // machine (~/.conqueror_engine, 0600) and the requests go straight to the provider; billing is on the user's own account
     enum class ApiVendor
     {
         Anthropic,          // Claude (api.anthropic.com, Messages API)
         OpenAI,             // api.openai.com, Chat Completions
         Gemini,             // Google AI Studio (generativelanguage.googleapis.com)
-        OpenAICompatible    // OpenAI uyumlu herhangi bir uç nokta (OpenRouter, Groq, yerel LM Studio / Ollama ...)
+        OpenAICompatible    // Any OpenAI-compatible endpoint (OpenRouter, Groq, a local LM Studio / Ollama ...)
     };
 
-    const char* ApiVendorId(ApiVendor vendor);           // kayıt dosyasındaki ad ("anthropic" ...)
-    const char* ApiVendorDisplayName(ApiVendor vendor);  // arayüzdeki ad
+    const char* ApiVendorId(ApiVendor vendor);           // name in the saved file ("anthropic" ...)
+    const char* ApiVendorDisplayName(ApiVendor vendor);  // name in the UI
     bool ApiVendorFromId(const std::string& id, ApiVendor& out);
 
     class CQ_API ApiKeyProvider : public AIProvider
@@ -45,7 +45,8 @@ namespace Conqueror::AI
         ApiVendor GetVendor() const { return m_Vendor; }
         const std::string& GetBaseUrl() const { return m_BaseUrl; }
 
-        // Anahtarı sağlayıcının model listesiyle doğrular (ağ isteği; arka planda çağrılır). Başarısızsa hata metni döner
+        // Verifies the key against the provider's model list (a network request; called in the background). Returns an
+        // error text on failure
         bool Verify(std::string& error);
 
     private:

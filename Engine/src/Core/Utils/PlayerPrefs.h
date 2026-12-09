@@ -7,9 +7,9 @@
 
 namespace Conqueror
 {
-    // Unity PlayerPrefs karşılığı: kullanıcı başına kalıcı anahtar/değer deposu (yüksek skor, ayarlar...).
-    // Dosya: <GetPersistentDataPath()>/prefs.yaml. Değişiklikler Save() çağrıldığında, oyun durduğunda
-    // ve uygulama kapanırken yazılır (atomik: geçici dosya + yeniden adlandırma).
+    // The counterpart of Unity PlayerPrefs: a persistent key / value store per user (high scores, settings
+    // ...). File: <GetPersistentDataPath()>/prefs.yaml. Changes are written when Save() is called, when
+    // the game stops and when the application closes (atomic: a temporary file + rename).
     class CQ_API PlayerPrefs
     {
     public:
@@ -25,11 +25,11 @@ namespace Conqueror
         static void DeleteKey(const std::string& key);
         static void DeleteAll();
 
-        // Değişiklik varsa diske yaz; başarı (değişiklik yoksa true)
+        // Write to disk if there are changes; success (true if there are no changes)
         static bool Save();
 
-        // Oyun verisi klasörü: <kullanıcı veri dizini>/<Organization>/<Product> (yoksa oluşturulur).
-        // Linux: $XDG_DATA_HOME ya da ~/.local/share, Windows: %APPDATA%, macOS: ~/Library/Application Support
+        // Game data folder: <user data directory>/<Organization>/<Product> (created if missing). Linux:
+        // $XDG_DATA_HOME or ~/.local/share, Windows: %APPDATA%, macOS: ~/Library/Application Support
         static std::string GetPersistentDataPath();
     };
 }

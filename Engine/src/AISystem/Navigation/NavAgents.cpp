@@ -17,7 +17,8 @@ namespace Conqueror
 {
     namespace
     {
-        // Aynı sahne geometrisi için pişirme sonucu (oyuna her girişte yeniden pişirmemek için)
+        // The bake result for the same scene geometry (so it is not rebaked on every entry into the
+        // game)
         struct BakeCache
         {
             uint64_t Signature = 0;
@@ -70,7 +71,7 @@ namespace Conqueror
 
     namespace NavAgents
     {
-        // Project Settings > Navigation alan maliyetleri (Not Walkable her zaman geçilemez)
+        // Project Settings > Navigation area costs (Not Walkable is never passable)
         static void ApplyAreaCosts(NavMesh& nav)
         {
             const auto& areas = ProjectSettings::Navigation().Areas;
@@ -201,7 +202,8 @@ namespace Conqueror
             if (dt <= 0.0f)
                 return;
 
-            // Carve engeller: ağda delik (her kare yeniden; sürüm değişince ajanlar yolu yeniler)
+            // Carving obstacles: holes in the mesh (again every frame; agents refresh their path
+            // when the version changes)
             const uint64_t blockedBefore = nav.GetBlockedVersion();
             if (nav.IsBaked())
             {
@@ -226,7 +228,7 @@ namespace Conqueror
                 auto& t = agents.get<TransformComponent>(e);
                 glm::vec3 pos = t.Position - glm::vec3(0.0f, a.BaseOffset, 0.0f);
 
-                // Yol üstünde engel belirdiyse yeniden hesapla
+                // Recompute if an obstacle appeared on the path
                 a.RepathTimer -= dt;
                 if (a.HasPath && !a.OnLink && blockersChanged && a.RepathTimer <= 0.0f)
                 {
@@ -236,7 +238,7 @@ namespace Conqueror
 
                 if (a.IsStopped || !a.HasPath || a.CurrentPathIndex >= (int)a.PathPoints.size())
                 {
-                    // Dur: hız sönümlenir
+                    // Stop: the speed is damped
                     float speed = glm::length(a.Velocity);
                     if (speed > 0.0f)
                     {
@@ -251,7 +253,7 @@ namespace Conqueror
                     continue;
                 }
 
-                // Bağlantı geçişi (atlama yayı / düz)
+                // Link traversal (a jump arc / straight)
                 if (a.OnLink)
                 {
                     const float len = std::max(glm::length(a.LinkEnd - a.LinkStart), 0.01f);
@@ -299,7 +301,8 @@ namespace Conqueror
                     a.RemainingDistance = 0.0f;
                     continue;
                 }
-                // Köşeye varıldı ya da geçildi (köşeden sonraki bölümün yönünde ilerideyiz)
+                // The corner was reached or passed (we are ahead in the direction of the segment
+                // after the corner)
                 if (!isLast)
                 {
                     const glm::vec3 nextPoint = a.PathPoints[(size_t)a.CurrentPathIndex + 1].Position;
@@ -313,13 +316,14 @@ namespace Conqueror
                     }
                 }
 
-                // İstenen hız: varışta yumuşak frenleme
+                // Desired velocity: soft braking on arrival
                 float desiredSpeed = std::max(a.Speed, 0.0f);
                 if (a.AutoBraking && isLast)
                     desiredSpeed = std::min(desiredSpeed, std::sqrt(2.0f * std::max(a.Acceleration, 0.1f) * std::max(a.RemainingDistance - a.StoppingDistance, 0.0f)) + 0.05f);
                 glm::vec3 desired = dist > 1e-5f ? to / dist * desiredSpeed : glm::vec3(0.0f);
 
-                // Ajanlar arası kaçınma (ayrılma kuvveti; düşük öncelikli ajan kenara çekilir)
+                // Avoidance between agents (a separation force; the lower-priority agent steps
+                // aside)
                 if (a.AvoidOtherAgents)
                     for (auto o : list)
                     {
@@ -336,7 +340,7 @@ namespace Conqueror
                             desired += d / l * (minDist * 1.25f - l) / (minDist * 1.25f) * desiredSpeed * 1.5f;
                     }
 
-                // İvme sınırı
+                // Acceleration limit
                 glm::vec3 dv = desired - a.Velocity;
                 dv.y = 0.0f;
                 const float maxDv = std::max(a.Acceleration, 0.1f) * dt;
@@ -346,7 +350,8 @@ namespace Conqueror
                 a.Velocity += dv;
                 glm::vec3 next = pos + a.Velocity * dt;
 
-                // Ağın üstünde kal: yeni konum ağ dışındaysa duvar boyunca kay (önce x sonra z ekseni)
+                // Stay on the mesh: if the new position is off the mesh, slide along the wall (x axis
+                // first, then z)
                 if (nav.IsBaked())
                 {
                     const float cs = nav.GetSettings().CellSize;
@@ -361,12 +366,12 @@ namespace Conqueror
                         glm::vec3 slideX(next.x, pos.y, pos.z), slideZ(pos.x, pos.y, next.z), s2;
                         if (onMesh(slideX, s2)) { next = s2; a.Velocity.z = 0.0f; }
                         else if (onMesh(slideZ, s2)) { next = s2; a.Velocity.x = 0.0f; }
-                        else if (nav.SamplePosition(next, cs * 3.0f, s2)) next = s2;   // ağa geri çek
+                        else if (nav.SamplePosition(next, cs * 3.0f, s2)) next = s2;   // pull back onto the mesh
                     }
                 }
                 pos = next;
 
-                // Hareket yönüne dön (açısal hız sınırı; y ekseni)
+                // Turn toward the direction of motion (angular speed limit; y axis)
                 const glm::vec3 v = a.Velocity;
                 if (v.x * v.x + v.z * v.z > 1e-4f)
                 {
@@ -427,7 +432,8 @@ namespace Conqueror
                     push(a, col); push(b, col); push(c, col);
                     push(a, col); push(c, col); push(e, col);
                 }
-                // Bağlantılar: ince yükselen yay şeridi yerine iki uçta işaret (dikdörtgen sütun)
+                // Links: a marker at both ends (a rectangular column) instead of a thin rising arc
+                // strip
                 for (const auto& l : nav.GetLinks())
                     for (const glm::vec3& q : { l.Start, l.End })
                     {

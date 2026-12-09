@@ -1,10 +1,10 @@
 #language GLSL
-// 354: FSR AA (FSR 2 yerel çözünürlükte) kısa ışık değişimi (namlu alevinin ışığı, en çok 6 kare). Yerel çözünürlükte kamera dururken
-// FSR 2'nin geçmiş ağırlığı yüksektir ve ince ayrıntılar (tavan karolarının çizgileri) yalnız varyans kutusuyla kırpılır: alevin
-// aydınlattığı kare geçmişe girip çizgilerde ~1.5 saniye beyaz kalıyordu. Yerel TAA ve TAAU'daki gibi (338) kısa ışık değişimi geçmişe
-// yazılmaz: FSR 2'nin birikim geçişi o karelerde duran, var olan, açılmamış, tepkisiz pikselin geçmişini değiştirmeden saklar, görüntüyü
-// eskisi gibi gösterir (ffx_fsr2_accumulate.h). Bu geçiş, donmayacak pikselleri işaretler: kendi hızıyla hareket eden nesneler (silah,
-// hedef); onların yansıması ve konumu ışıktan bağımsız değişir
+// 354: FSR AA (FSR 2 at native resolution), a short light change (the muzzle flame's light, at most 6 frames). At native resolution with
+// a still camera FSR 2's history weight is high and thin details (the ceiling tile lines) are clamped only by the variance box: the
+// frame lit by the flame entered the history and stayed white on the lines for ~1.5 seconds. As in native TAA and TAAU (338), a short
+// light change is not written into the history: in those frames FSR 2's accumulation pass keeps the history of a still, existing, not
+// revealed, non-reactive pixel unchanged and shows the image as before (ffx_fsr2_accumulate.h). This pass marks the pixels that must not
+// freeze: objects moving with their own velocity (the weapon, a target); their reflection and position change independently of the light
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -20,7 +20,7 @@ void main()
 #version 450 core
 layout(location = 0) out vec4 o_Color;
 in vec2 v_UV;
-uniform sampler2D u_Velocity;   // nesne hız tamponu (xy uv: şimdiki - önceki; x >= 5000 hızı yok)
+uniform sampler2D u_Velocity;   // object velocity buffer (xy uv: current - previous; x >= 5000 no velocity)
 uniform int u_HasVelocity = 0;
 uniform vec2 u_Texel;
 

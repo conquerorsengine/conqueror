@@ -1,9 +1,9 @@
-# Linux oyuncusunu x86_64 Linux'tan başka işlemcilere çapraz derleme (clang + lld + Tools/Linux/make-linux-sysroot.sh sistem kökü):
+# Cross-compiling the Linux player from x86_64 Linux to other processors (clang + lld + a Tools/Linux/make-linux-sysroot.sh sysroot):
 #   Tools/Linux/make-linux-sysroot.sh riscv64 ~/riscv64-sysroot
 #   cmake -S . -B build-riscv64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake \
 #         -DCQ_LINUX_ARCH=riscv64 -DCQ_LINUX_SYSROOT=~/riscv64-sysroot [-DCQ_LINUX_LLD=/path/to/ld.lld] \
 #         -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
-# CQ_LINUX_ARCH: arm64, armhf, i386, riscv64, ppc64el, loong64 (Debian adları)
+# CQ_LINUX_ARCH: arm64, armhf, i386, riscv64, ppc64el, loong64 (Debian names)
 set(CMAKE_SYSTEM_NAME Linux)
 
 foreach(_v CQ_LINUX_ARCH CQ_LINUX_SYSROOT CQ_LINUX_LLD)
@@ -32,7 +32,8 @@ elseif(CQ_LINUX_ARCH STREQUAL "i386")
     set(_triple i686-linux-gnu)
     set(_multiarch i386-linux-gnu)
     set(CMAKE_SYSTEM_PROCESSOR i686)
-    # SSE2 (Pentium 4+): Jolt ve glm SIMD yolları; x87 kayan noktası sonuçları kare kare değiştirir
+    # SSE2 (Pentium 4+): the Jolt and glm SIMD paths; x87 floating point changes results from frame
+    # to frame
     set(_flags "-msse2 -mfpmath=sse")
 elseif(CQ_LINUX_ARCH STREQUAL "riscv64")
     set(_triple riscv64-linux-gnu)
@@ -60,8 +61,8 @@ if(_flags)
     set(CMAKE_C_FLAGS_INIT "${_flags}")
     set(CMAKE_CXX_FLAGS_INIT "${_flags}")
 endif()
-# Debian'ın GCC kitaplıkları <sysroot>/usr/lib/gcc/<multiarch>/<sürüm> altında; clang üçlü adı farklı olduğunda (armv7a, i686)
-# bulamaz: açıkça göster
+# Debian's GCC libraries are under <sysroot>/usr/lib/gcc/<multiarch>/<version>; clang does not find them when its triple name
+# differs (armv7a, i686): point to them explicitly
 file(GLOB _gccdirs LIST_DIRECTORIES true "${CQ_LINUX_SYSROOT}/usr/lib/gcc/${_multiarch}/*")
 if(_gccdirs)
     list(SORT _gccdirs COMPARE NATURAL ORDER DESCENDING)

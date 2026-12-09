@@ -5,8 +5,8 @@
 
 namespace Conqueror
 {
-    // std140 düzeni: Shaders/Include/FrameData.glsl ile BİREBİR aynı olmalı.
-    // Tüm üyeler vec4/mat4 olduğundan C++ düzeni std140 ile örtüşür.
+    // std140 layout: must be EXACTLY the same as Shaders/Include/FrameData.glsl. Since all members
+    // are vec4 / mat4, the C++ layout matches std140.
     constexpr int kMaxCascades = 4;
     constexpr int kMaxPointLights = 64;
     constexpr int kMaxSpotLights = 32;
@@ -45,13 +45,13 @@ namespace Conqueror
         glm::vec4 CascadeRects[kMaxCascades];
 
         glm::ivec4 FeatureFlags;
-        glm::ivec4 DebugParams;   // x: görünüm modu (0 normal, 1 unlit, 2 normals, 3 lighting only, 4 metal/rough, 5 AO), y: alan ışığı sayısı
-        glm::vec4 RenderParams;   // x: malzeme dokusu mip sapması (yükseltici iç çözünürlüğü: log2(ölçek), yerelde 0)
+        glm::ivec4 DebugParams;   // x: view mode (0 normal, 1 unlit, 2 normals, 3 lighting only, 4 metal/rough, 5 AO), y: area light count
+        glm::vec4 RenderParams;   // x: material texture mip bias (the upscaler's internal resolution: log2(scale), 0 at native)
 
-        // Ray Traced GI prob hacmi (RayTracedGI): sıfır = kapalı
-        glm::vec4 GIVolume0;      // xyz en küçük hücre, w prob aralığı
-        glm::vec4 GIVolume1;      // xyz prob sayısı, w atlas katman sütunu
-        glm::vec4 GIVolume2;      // x normal kaydırma, y görüş kaydırma, z yoğunluk, w gökyüzü sızıntısı
+        // Ray Traced GI probe volume (RayTracedGI): zero = off
+        glm::vec4 GIVolume0;      // xyz the smallest cell, w the probe spacing
+        glm::vec4 GIVolume1;      // xyz probe count, w the atlas layer column
+        glm::vec4 GIVolume2;      // x normal offset, y view offset, z intensity, w sky leak
     };
     static_assert(sizeof(FrameUBO) == 1152, "FrameUBO must match std140 CQ_FrameBlock");
 
@@ -60,7 +60,7 @@ namespace Conqueror
         glm::vec4 PositionRange;
         glm::vec4 ColorIntensity;
         glm::vec4 Attenuation;
-        glm::vec4 Profile0{ 1.0f }, Profile1{ 1.0f };   // Light Profile (8 örnek)
+        glm::vec4 Profile0{ 1.0f }, Profile1{ 1.0f };   // Light Profile (8 samples)
     };
 
     struct GPUSpotLight
@@ -69,16 +69,16 @@ namespace Conqueror
         glm::vec4 ColorIntensity;
         glm::vec4 DirectionCosOuter;
         glm::vec4 AttenuationCosInner;
-        glm::vec4 Profile0{ 1.0f }, Profile1{ 1.0f };   // Light Profile (8 örnek)
+        glm::vec4 Profile0{ 1.0f }, Profile1{ 1.0f };   // Light Profile (8 samples)
     };
 
-    // Dikdörtgen / disk alan ışığı: merkez + yarım genişlik / yükseklik vektörleri, ışık +Z (sağ x yukarı) yönüne yayar
+    // Rectangle / disc area light: centre + half width / height vectors, the light emits along +Z (right x up)
     struct GPUAreaLight
     {
         glm::vec4 PositionRange;
-        glm::vec4 ColorIntensity;     // w: iki yüzlü
-        glm::vec4 Right;              // xyz yarım genişlik vektörü, w: şekil (0 dikdörtgen, 1 disk)
-        glm::vec4 Up;                 // xyz yarım yükseklik vektörü
+        glm::vec4 ColorIntensity;     // w: two-sided
+        glm::vec4 Right;              // xyz half width vector, w: shape (0 rectangle, 1 disc)
+        glm::vec4 Up;                 // xyz half height vector
     };
 
     struct LightsUBO

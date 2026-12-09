@@ -1,5 +1,5 @@
-// Apple MetalFX zamansal yükseltici: GL dokularının Metal karşılıkları (MtlGL) MTLFXTemporalScaler'a verilir. Çıktı MetalFX'in
-// istediği kullanım bayraklarıyla ayrı bir dokuya yazılır, sonra GL çıktı dokusuna kopyalanır.
+// Apple MetalFX temporal upscaler: the Metal counterparts of the GL textures (MtlGL) are given to MTLFXTemporalScaler. The
+// output is written to a separate texture with the usage flags MetalFX wants, then copied into the GL output texture.
 #ifdef CQ_METAL_ENABLED
 
 #include "Renderer/Upscalers/MetalFXUpscaler.h"
@@ -9,7 +9,8 @@
 
 #include <TargetConditionals.h>
 
-// iOS Simülatöründe MetalFX yok (SDK'da başlığı da yok): orada yer tutucu (aşağıda); CMake de simülatörde MetalFX'e bağlamaz
+// The iOS Simulator has no MetalFX (the SDK does not even have the header): a placeholder there (below); CMake does not link
+// MetalFX on the simulator either
 #if __has_include(<MetalFX/MetalFX.h>) && !TARGET_OS_SIMULATOR
 #import <MetalFX/MetalFX.h>
 
@@ -110,7 +111,8 @@ namespace Conqueror
                 s.DepthFormat = depth->Image.pixelFormat;
                 s.MotionFormat = motion->Image.pixelFormat;
             }
-            // MtlGL dokuları GL'in satır düzeninde (alt satır önce): MetalFX'in gördüğü dikey eksen ters, hareketin ve titreşimin y'si eksi
+            // MtlGL textures are in GL's row order (bottom row first): the vertical axis MetalFX sees is flipped, the y of the motion and
+            // the jitter is negative
             MtlGL::EndRendering();
             id<MTLCommandBuffer> cb = MTL::Core::Get().CommandBuffer();
             s.Scaler.colorTexture = color->Image;
@@ -121,7 +123,7 @@ namespace Conqueror
             s.Scaler.inputContentHeight = p.RenderHeight;
             s.Scaler.jitterOffsetX = p.JitterPixels.x;
             s.Scaler.jitterOffsetY = -p.JitterPixels.y;
-            // Hareket uv (önceki - şimdiki) -> iç çözünürlük pikseli
+            // Motion uv (previous - current) -> internal resolution pixels
             s.Scaler.motionVectorScaleX = (float)p.RenderWidth;
             s.Scaler.motionVectorScaleY = -(float)p.RenderHeight;
             s.Scaler.depthReversed = NO;

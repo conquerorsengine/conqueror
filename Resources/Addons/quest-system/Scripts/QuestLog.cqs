@@ -1,15 +1,16 @@
 using nativebridge;
 
-// Görev günlüğü (sahnede bir tane, adı "Quest Log"). Görevler: {id, title, goal, progress, state, next}
-// state: 1 etkin, 2 tamamlandı. API: StartQuest(id, title, goal, next), AddProgress(id, n), CompleteQuest(id),
-// IsActive(id), IsComplete(id), GetProgress(id). trackerTextName adlı UI Text'e etkin görevler yazılır.
+// Quest log (one in the scene, named "Quest Log"). Quests: {id, title, goal, progress, state, next}; state: 1
+// active, 2 complete. API: StartQuest(id, title, goal, next), AddProgress(id, n), CompleteQuest(id),
+// IsActive(id), IsComplete(id), GetProgress(id). The active quests are written to the UI Text named
+// trackerTextName.
 script QuestLog : ConquerorScript
 {
     public string trackerTextName = "Quest Tracker";
     public string header = "Quests";
     public bool showCompleted = false;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public int activeCount = 0;
     public int completedCount = 0;
     public string trackerText = "";
@@ -79,7 +80,8 @@ script QuestLog : ConquerorScript
         if (t != null) { UISetText(t, text); }
     }
 
-    // Zincirleme görevler: bir görev bitince "next" tanımlıysa onu veren QuestGiver'a haber verilir
+    // Chained quests: when a quest finishes and "next" is set, the QuestGiver that gives it is
+    // notified
     func Update(dt)
     {
         for (var q in quests)

@@ -8,10 +8,10 @@
 #include <memory>
 #include <string>
 
-// UI Debugger (199, Unreal Widget Reflector / Unity UI Toolkit Debugger gibi): oyun oynarken (ve düzenlerken) canlı UI ağacı: her öğenin
-// türü, hesaplanan dikdörtgeni, görünürlüğü, ışın hedefi, etkileşim durumu (üzerinde / basılı / seçili / etkileşimli), klavye-gamepad
-// seçimi ve son UI olayları (tık, değer değişimi). Satıra tıklamak öğeyi Hierarchy / Inspector'da seçer; "Only hovered" fare altındaki
-// zinciri gösterir.
+// UI Debugger (199, like Unreal's Widget Reflector / Unity's UI Toolkit Debugger): the live UI tree while playing (and editing): each
+// element's type, computed rectangle, visibility, raycast target, interaction state (hovered / pressed / selected / interactable), the
+// keyboard / gamepad selection and the last UI events (click, value change). Clicking a row selects the element in the Hierarchy /
+// Inspector; "Only hovered" shows the chain under the mouse.
 namespace Conqueror::Editor
 {
     class UIDebuggerPanel
@@ -19,7 +19,7 @@ namespace Conqueror::Editor
     public:
         void SetContext(const std::shared_ptr<Scene>& scene) { m_Context = scene; }
         void OnImGuiRender(bool* open);
-        // Her karenin UI olayları (oyun sırasında GetEvents temizlenmeden önce)
+        // Each frame's UI events (before GetEvents clears them during the game)
         void CollectEvents();
         std::function<void(Entity)> OnSelect;
         size_t EventCount() const { return m_Events.size(); }

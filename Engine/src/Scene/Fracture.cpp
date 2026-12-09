@@ -23,7 +23,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Çokyüzlü köşesi: konum + kaynak öznitelikleri (kırpmada doğrusal karışır)
+        // Polyhedron vertex: position + source attributes (blended linearly when clipping)
         struct PV
         {
             glm::dvec3 P{ 0.0 };
@@ -33,7 +33,7 @@ namespace Conqueror
 
         struct Face
         {
-            std::vector<PV> Points;   // dışarıdan bakınca saat yönü tersine
+            std::vector<PV> Points;   // counter-clockwise seen from outside
             bool Interior = false;
         };
 
@@ -56,7 +56,8 @@ namespace Conqueror
             return glm::vec2((float)p.x, (float)p.y) * 0.5f;
         }
 
-        // Düzlemle kırp: n·x + d <= 0 tarafı kalır; kesit kapak yüzü (iç yüz) olarak eklenir
+        // Clip with a plane: the n·x + d <= 0 side stays; the cross-section is added as a cap face
+        // (inner face)
         void Clip(Poly& poly, const glm::dvec3& n, double d, double eps)
         {
             Poly out;
@@ -89,7 +90,7 @@ namespace Conqueror
                 if (nf.Points.size() >= 3)
                     out.push_back(std::move(nf));
             }
-            // Kapak: kesit noktaları düzlem içinde açıya göre sıralı (dış normal = +n)
+            // Cap: the cross-section points sorted by angle in the plane (outer normal = +n)
             if (cut.size() >= 3)
             {
                 glm::dvec3 c(0.0);
@@ -198,7 +199,8 @@ namespace Conqueror
             const double diag = std::max(glm::length(bmax - bmin), 1e-6);
             const double eps = diag * 1e-6;
 
-            // Kaynak çokyüzlü: mesh konveksse kendi üçgenleri (UV / normal korunur), değilse sınır kutusu
+            // Source polyhedron: the mesh's own triangles if it is convex (UV / normal kept), otherwise
+            // the bounding box
             std::vector<std::pair<glm::dvec3, double>> planes;
             Poly base;
             bool convex = true;
@@ -247,7 +249,7 @@ namespace Conqueror
                 }
             }
 
-            // Voronoi tohumları: çokyüzlünün içinde (tekrarlanabilir rastgele)
+            // Voronoi seeds: inside the polyhedron (reproducible random)
             std::mt19937 rng(seed);
             std::uniform_real_distribution<double> ux(bmin.x, bmax.x), uy(bmin.y, bmax.y), uz(bmin.z, bmax.z);
             std::vector<glm::dvec3> sites;
@@ -278,7 +280,7 @@ namespace Conqueror
                 }
                 if (cell.size() < 4)
                     continue;
-                // Üçgenle (yelpaze), hacim ve ağırlık merkezi
+                // With triangles (a fan), the volume and the centre of mass
                 std::vector<Vertex> mv;
                 std::vector<uint32_t> mi;
                 Piece piece;
@@ -344,13 +346,14 @@ namespace Conqueror
             const std::string name = src.GetComponent<TagComponent>().Tag + " Piece";
             PhysicsWorld3D* physics = scene.GetPhysicsWorld3D();
 
-            // Kaynağın görünümü ve kütlesi
+            // The source's appearance and mass
             MeshRendererComponent look;
             if (src.HasComponent<MeshRendererComponent>() && !src.GetComponent<MeshRendererComponent>().IsModel())
                 look = src.GetComponent<MeshRendererComponent>();
             else if (src.HasComponent<MeshRendererComponent>() && src.GetComponent<MeshRendererComponent>().ModelData)
             {
-                // Model: parçalar ilk malzemesiyle (parçalar model değil, ilkel / özel ağ)
+                // Model: the pieces with its first material (the pieces are primitives / custom
+                // meshes, not models)
                 const auto& src3 = src.GetComponent<MeshRendererComponent>();
                 look.CastShadows = src3.CastShadows;
                 look.ReceiveShadows = src3.ReceiveShadows;
@@ -438,7 +441,7 @@ namespace Conqueror
                 for (const auto& b : pending)
                     Break(scene, b.Entity, b.Point, b.Impulse);
             }
-            // Ömür: son saniyede küçülerek kaybolur
+            // Lifetime: shrinks away in the last second
             for (size_t i = 0; i < state.Pieces.size();)
             {
                 SpawnedPiece& p = state.Pieces[i];
@@ -448,7 +451,7 @@ namespace Conqueror
                     state.Pieces.erase(state.Pieces.begin() + (long)i);
                     continue;
                 }
-                if (p.Remaining <= 0.0f && p.Remaining > -1.0f)   // kalıcı parçalar (ömür 0) -1'e ayarlanır
+                if (p.Remaining <= 0.0f && p.Remaining > -1.0f)   // persistent pieces (lifetime 0) are set to -1
                 {
                     p.Remaining = -2.0f;
                 }

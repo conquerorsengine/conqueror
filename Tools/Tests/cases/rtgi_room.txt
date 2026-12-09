@@ -1,7 +1,8 @@
 # template: empty
-# Ray Traced GI (Lumen benzeri): kapalı oda (zemin, 4 duvar, tavan) kameranın çevresinde. GI kapalıyken oda içi gökyüzü ortam
-# ışığıyla aydınlanır (raster ortam ışığı gökyüzünün görünmediğini bilmez); GI açılınca problar gökyüzünü göremez, oda kararır.
-# Duvara ışıyan bir panel konunca GI açıkken zemini aydınlatır (kapalıyken yalnız kendisi parlar)
+# Ray Traced GI (like Lumen): a closed room (floor, 4 walls, ceiling) around the camera. With GI off the room is lit by the
+# sky's ambient light (the raster ambient light does not know the sky is not visible); with GI on the probes cannot see the sky
+# and the room goes dark. A glowing panel placed on the wall lights the floor with GI on (with it off only the panel itself
+# glows)
 wait 40
 create_primitive Cube Floor 0 -0.1 4
 entity scale Floor 8.4 0.2 9.4
@@ -17,22 +18,23 @@ create_primitive Cube WallF 0 2 8.6
 entity scale WallF 8.4 4.4 0.2
 focus Game
 wait 60
-# GI kapalı: oda içi gökyüzü ortam ışığıyla aydınlık
+# GI off: the room is lit by the sky's ambient light
 game_region 0.40 0.05 0.60 0.20 lum mean >40
 game_region 0.40 0.45 0.60 0.60 lum mean >40
 cvar r.RTGI 1
 wait 120
-# GI açık: gökyüzü görünmüyor, ışık yok -> karanlık
+# GI on: the sky is not visible, no light -> dark
 game_region 0.40 0.05 0.60 0.20 lum mean <20
 game_region 0.40 0.45 0.60 0.60 lum mean <20
-# Işıyan panel (arka duvar önünde): zemini aydınlatır
+# Glowing panel (in front of the back wall): lights the floor
 create_primitive Cube Panel 0 1.2 -0.4
 entity scale Panel 3 1.2 0.1
 comp set Panel MeshRendererComponent EmissionColor 1 1 1
 comp set Panel MeshRendererComponent EmissionStrength 6
 wait 120
 game_region 0.40 0.05 0.60 0.20 lum mean >60
-# Kamera dururken ışık sabit (prob gürültüsü titretmez; kapalı beyaz odada sekmelerle biriken ışık birkaç saniyede oturur)
+# While the camera is still the light is steady (the probe noise does not flicker; in a closed white room the light
+# accumulating over bounces settles in a few seconds)
 wait 360
 game_region_change mark 0.30 0.05 0.70 0.40
 wait 30

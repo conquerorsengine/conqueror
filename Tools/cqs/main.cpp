@@ -1,7 +1,7 @@
-// cqs: ConquerorScript komut satırı aracı
-//   cqs <dosya.cqs> [--nojit] [--stats]   betiği çalıştır
-//   cqs -e "<ifade>"                      ifadeyi değerlendir
-//   cqs                                   etkileşimli REPL
+// cqs: ConquerorScript command line tool
+//   cqs <file.cqs> [--nojit] [--stats]    run the script
+//   cqs -e "<expression>"                 evaluate the expression
+//   cqs                                   interactive REPL
 #include "Scripting/ConquerorScript/CQSVM.h"
 #include "Scripting/ConquerorScript/CQSJit.h"
 #include "Scripting/NativeRegistry.h"
@@ -26,12 +26,12 @@ int main(int argc, char** argv)
         if (!std::strcmp(argv[i], "--nojit")) jit = false;
         else if (!std::strcmp(argv[i], "--stats")) stats = true;
         else if (!std::strcmp(argv[i], "--nonatives")) noNatives = true;
-        else if (!std::strcmp(argv[i], "--recreate-vm")) recreate = true;   // regresyon: VM yok et/yeniden oluştur (editör başlangıcı gibi)
+        else if (!std::strcmp(argv[i], "--recreate-vm")) recreate = true;   // regression: destroy / recreate the VM (like the editor's startup)
         else if (!std::strcmp(argv[i], "-e") && i + 1 < argc) expr = argv[++i];
         else file = argv[i];
     }
 
-    // Motor günlüğü (native köprüsü kullanır): yalnızca konsol, dosya/izleme yok
+    // Engine log (used by the native bridge): console only, no file / tracing
     {
         Conqueror::LogConfig cfg;
         cfg.UseAsyncLogger = false;
@@ -59,7 +59,8 @@ int main(int argc, char** argv)
         if (!noNatives)
         {
             Conqueror::Scripting::NativeRegistry::Get().BindTo(&vm);
-            // Konsol aracında print stdout'a yazsın (köprüdeki print motor günlüğüne yazar)
+            // In the console tool print writes to stdout (print in the bridge writes to the engine
+            // log)
             vm.DefineNative("print", [&vm](int n, Value* args) -> Value {
                 std::string line;
                 for (int i = 0; i < n; ++i)

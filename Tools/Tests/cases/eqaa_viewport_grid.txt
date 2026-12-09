@@ -1,9 +1,9 @@
 # template: fps
-# 321: EQAA'da (8 kapsam / 4 renk örneği) Viewport'ta zemindeki editör ızgarası ve kırmızı / mavi eksen çizgileri hiç görünmüyordu
-# (yalnız mavi eksenin gökyüzü önündeki parçası); diğer bütün AA'larda görünüyordu. EQAA'da sahne hedefi tek örnek ama sahne kapsam
-# örnekli çerçeve tamponuna çizilir ve derinlik testi o örneklerde yapılır; ızgara ise örnek sayısını 1 sanıp eğim payı vermiyor, alçak
-# açıda zeminin örnekleri ızgaranın önünde kalıyordu. Kırmızı eksenin geçtiği şeritte kırmızının baskınlığı: MSAA 4.1, EQAA eski -15.4
-# (çizgi yok, mavi-gri zemin), yeni 4.0
+# 321: with EQAA (8 coverage / 4 colour samples) the editor grid on the floor and the red / blue axis lines did not show at all in the
+# Viewport (only the part of the blue axis in front of the sky); they showed with all other AAs. With EQAA the scene target is
+# single-sample, but the scene is drawn into a framebuffer with coverage samples and the depth test happens at those samples; the grid
+# assumed a sample count of 1 and gave no slope bias, so at a low angle the floor's samples stayed in front of the grid. Dominance of
+# red in the strip the red axis crosses: MSAA 4.1, EQAA old -15.4 (no line, blue-grey floor), new 4.0
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

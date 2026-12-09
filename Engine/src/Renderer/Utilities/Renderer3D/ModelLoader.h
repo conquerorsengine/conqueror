@@ -31,25 +31,29 @@ namespace Conqueror
     public:
         static std::shared_ptr<Model> Load(const std::string& path);
         static void ClearCache() { s_Cache.clear(); }
-        // Reimport: dosya bir sonraki Load'da diskten yeniden okunur
+        // Reimport: the file is read from disk again on the next Load
         static void Invalidate(const std::string& path) { s_Cache.erase(path); }
 
-        // Unity "Extract Materials" / "Extract Material SubAsset": gömülü dokular dosyaya, her malzeme bir .cqmat'a yazılır;
-        // model içe aktarma ayarı (<model>.meta, ModelImport > MaterialRemap) bundan sonra modelin bu .cqmat'ları
-        // kullanmasını sağlar (bütün örnekler; .cqmat düzenlenince model de değişir). Oluşturulan dosyalar created'a eklenir.
+        // Unity "Extract Materials" / "Extract Material SubAsset": the embedded textures are written to files, every material
+        // to a .cqmat; the model import setting (<model>.meta, ModelImport > MaterialRemap) makes the model use these .cqmats
+        // from then on (all instances; when a .cqmat is edited the model changes too). The created files are added to
+        // created.
         static bool ExtractMaterials(const std::string& path, const std::string& outDirectory, std::vector<std::string>& created,
                                      std::string* error = nullptr);
-        // Modeldeki malzeme adları (dosya sırasıyla, tekrarsız)
+        // Material names in the model (in file order, without repeats)
         static std::vector<std::string> MaterialNames(const std::string& path);
-        // Malzeme eşlemesi (<model>.meta): ad -> proje göreli .cqmat yolu; boş yol eşlemeyi kaldırır
+        // Material mapping (<model>.meta): name -> project-relative .cqmat path; an empty path
+        // removes the mapping
         static std::vector<std::pair<std::string, std::string>> ReadMaterialRemap(const std::string& path);
         static bool WriteMaterialRemap(const std::string& path, const std::vector<std::pair<std::string, std::string>>& remap);
 
     private:
-        // parentTransform: düğüm dönüşümleri (kök hariç) statik ağlara uygulanır (ör. glTF'de ayrı düğümdeki tekerlekler)
+        // parentTransform: the node transforms (except the root) are applied to static meshes (e.g. wheels in separate
+        // nodes in glTF)
         static void ProcessNode(void* node, const void* scene, std::shared_ptr<Model> model, const glm::mat4& parentTransform, bool isRoot);
         static std::shared_ptr<Mesh> ProcessStaticMesh(void* mesh, const void* scene, const glm::mat4& transform);
-        // rigidBone: kemiksiz (yalnız blend shape'li) ağ, tüm köşeleri bu düğüm kemiğine bağlanır (düğüm animasyonu da işler)
+        // rigidBone: a boneless (blend shapes only) mesh, all its vertices are bound to this node bone (node animation works
+        // too)
         static std::shared_ptr<SkinnedMesh> ProcessSkinnedMesh(void* mesh, std::shared_ptr<Model> model, const std::string& rigidBone = "");
         static std::shared_ptr<Material> ProcessMaterial(void* material, const void* scene, const std::string& directory);
 

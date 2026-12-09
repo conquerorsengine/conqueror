@@ -13,7 +13,8 @@
 
 namespace Conqueror::Scripting
 {
-    // Diğer dillerin fabrikaları (her biri kendi dosyasında; derleme seçeneklerine göre boş olabilir)
+    // The other languages' factories (each in its own file; may be empty depending on the build
+    // options)
     std::unique_ptr<ScriptRuntime> CreateLuaQRuntime();
     std::unique_ptr<ScriptRuntime> CreatePythonRuntime();
     std::unique_ptr<ScriptRuntime> CreateCSharpRuntime();
@@ -26,11 +27,11 @@ namespace Conqueror::Scripting
     std::unique_ptr<ScriptRuntime> CreateStateGraphRuntime();
 
 #ifdef CQ_PYTHON_MODULE
-    // Python ayrı modülde (libCQPython.so, libEngine.so'nun yanında): yalnızca açılabiliyorsa (sistemde libpython
-    // varsa) dil etkin olur; yoksa oyun Python'suz çalışır.
+    // Python is in a separate module (libCQPython.so, next to libEngine.so): the language is enabled only if it
+    // can be opened (if the system has libpython); otherwise the game runs without Python.
     std::unique_ptr<ScriptRuntime> CreatePythonRuntime()
     {
-        static DynamicLibrary s_Module;   // süreç boyunca açık kalır (CPython kaldırılamaz)
+        static DynamicLibrary s_Module;   // stays open for the whole process (CPython cannot be unloaded)
         if (!s_Module.IsOpen())
         {
             std::vector<std::filesystem::path> candidates;
@@ -191,7 +192,7 @@ namespace Conqueror::Scripting
     void ScriptRuntimes::FlushRetired()
     {
         auto& r = Retired();
-        // Yok etme (ör. Python __del__) yeni örnekleri emekliye ayırabilir: liste boşalana kadar
+        // Destruction (e.g. Python __del__) may retire new instances: until the list is empty
         for (int guard = 0; !r.Order.empty() && guard < 64; ++guard)
         {
             auto batch = std::move(r.Order);

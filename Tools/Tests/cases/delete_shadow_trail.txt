@@ -1,10 +1,11 @@
 # template: fps
 # matrix: UP=0 3
-# 291: kullanıcının kadrajı (kamera kuzey duvarın arkasından ve üstünden bakar), duvarın üstündeki küp silinir. TAA + NIS'te (TAAU) küpün
-# duvara düşen gölgesinin / AO'sunun kenarı yarım saniye ince koyu çizgiler halinde kalıyordu: TAAU silinen gölge düşürücünün gölge
-# hacmini yalnız merkez örnekte ve tek karede görüyor, birikimi sıfırlamıyordu; kamera dururken çalışan ince boşluk tutucu da derinlik
-# kenarındaki kalıntıyı yavaş ortalamayla tutuyordu. Silmeden 15 kare sonra işaretlenir (TAAU'nun kenarı yeniden oturttuğu ilk kareler
-# geçtikten sonra), 40 kare sonra işaretteki koyu kalıntı sayılır (eski TAAU 83, şimdi 3; yerel TAA 0). UP=0: yerel TAA, UP=3: TAA + NIS
+# 291: the user's framing (the camera looks from behind and above the north wall), the cube on top of the wall is deleted. With TAA + NIS
+# (TAAU) the edge of the cube's shadow / AO on the wall stayed for half a second as thin dark lines: TAAU saw the deleted shadow caster's
+# shadow volume only at the centre sample and for a single frame and did not reset the accumulation; the thin gap keeper that runs while
+# the camera is still also held the residue at the depth edge with a slow average. Marked 15 frames after the delete (after the first
+# frames in which TAAU re-settles the edge), the dark residue in the mark is counted 40 frames later (old TAAU 83, now 3; native TAA 0).
+# UP=0: native TAA, UP=3: TAA + NIS
 wait_until 3000 layout_settled
 wait 10
 cvar r.TemporalStability 1

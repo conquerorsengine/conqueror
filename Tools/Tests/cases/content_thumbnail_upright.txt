@@ -1,7 +1,8 @@
 # template: basic3d
-# 278: aynı fotoğraf dosya yöneticisinden ikinci kez bırakılınca ("updown 1") Content Browser küçük resmi baş aşağı çıkıyordu: küçük
-# resim stb_image'in programın tamamında ortak "dikey çevir" ayarına bakıyordu, hemen önce seçili sprite'ın çerçevesi için yapılan
-# yükleme ayarı kapatınca ters yükleniyordu. Resmin üst yarısı kırmızı, alt yarısı mavi: iki kartta da üstte kırmızı görünmeli
+# 278: when the same photo was dropped from the file manager a second time ("updown 1") its Content Browser thumbnail came out
+# upside down: the thumbnail relied on stb_image's process-wide "flip vertically" setting, and the load made just before for the
+# selected sprite's frame had turned it off, so it loaded upside down. The image's top half is red, its bottom half blue: both cards
+# must show red on top
 wait 40
 camera 8 20 0 0 1 0
 content_drop "{dir}/assets/photo/updown.png"

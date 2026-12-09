@@ -38,13 +38,13 @@ namespace Conqueror
         // Lightmap UV2 guncelle + GPU'ya yukle
         void UpdateUV2(const std::vector<glm::vec2>& newUV2);
 
-        // Vertex aralığını güncelle (CPU kopyası + GPU alt bölümü); terrain fırçaları için
+        // Update a vertex range (CPU copy + GPU sub-range); for the terrain brushes
         void UpdateVertices(const Vertex* vertices, uint32_t first, uint32_t count);
-        // Köşe verisi her değiştiğinde artar (ışın izleme BLAS'ı yeniden dizilir)
+        // Increments whenever the vertex data changes (the ray tracing BLAS is rebuilt)
         uint32_t GetVersion() const { return m_Version; }
 
-        // Otomatik LOD (Unreal Static Mesh LOD'ları). Seviye 0 meshin kendisi; ekran boyutu (sınır küresi
-        // yarıçapı * izdüşüm / uzaklık) bir seviyenin eşiğinin altına inince o seviye çizilir.
+        // Automatic LOD (Unreal Static Mesh LODs). Level 0 is the mesh itself; a level is drawn once the
+        // screen size (bounding sphere radius * projection / distance) drops below its threshold.
         struct LODLevel
         {
             std::shared_ptr<Mesh> LODMesh;
@@ -55,30 +55,31 @@ namespace Conqueror
         const std::vector<LODLevel>& GetLODs() const { return m_LODs; }
         bool HasLODs() const { return !m_LODs.empty(); }
         int GetLODCount() const { return 1 + (int)m_LODs.size(); }
-        // level 0 = kendisi; aralık dışı -> son seviye
+        // level 0 = itself; out of range -> the last level
         const Mesh* GetLOD(int level) const;
         int SelectLOD(float screenSize) const;
-        // Yerel sınırlar: kutunun merkezi, yarı boyutu (görüş kırpması) ve bu merkeze göre sınır küresi (LOD)
+        // Local bounds: the box centre, the half size (frustum culling) and the bounding sphere around this
+        // centre (LOD)
         const glm::vec3& GetBoundsCenter() const { return m_BoundsCenter; }
         const glm::vec3& GetBoundsExtents() const { return m_BoundsExtents; }
         float GetBoundsRadius() const { return m_BoundsRadius; }
 
-        // Cube mesh oluştur
+        // Create a cube mesh
         static std::shared_ptr<Mesh> CreateCube();
         
-        // Sphere mesh oluştur (light gizmo için)
+        // Create a sphere mesh (for the light gizmo)
         static std::shared_ptr<Mesh> CreateSphere(float radius = 0.5f, uint32_t segments = 16);
         
-        // Plane mesh oluştur
+        // Create a plane mesh
         static std::shared_ptr<Mesh> CreatePlane(float size = 1.0f, uint32_t subdivisions = 1);
         
-        // Cylinder mesh oluştur
+        // Create a cylinder mesh
         static std::shared_ptr<Mesh> CreateCylinder(float radius = 0.5f, float height = 1.0f, uint32_t segments = 32);
         
-        // Cone mesh oluştur (spot light gizmo için)
+        // Create a cone mesh (for the spot light gizmo)
         static std::shared_ptr<Mesh> CreateCone(float radius = 0.5f, float height = 1.0f, uint32_t segments = 64);
         
-        // Arrow mesh oluştur (directional light gizmo için)
+        // Create an arrow mesh (for the directional light gizmo)
         static std::shared_ptr<Mesh> CreateArrow(float shaftRadius = 0.05f, float shaftLength = 0.8f, 
                                                   float headRadius = 0.15f, float headLength = 0.3f, uint32_t segments = 32);
 

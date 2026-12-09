@@ -13,15 +13,15 @@
 
 namespace Conqueror::Editor
 {
-    // Window > Timeline (Unity Timeline benzeri): seçili Playable Director'ın parçaları, klipleri, anahtarları
-    // ve sinyalleri; çizelge üzerinde sürükleme, oynatma kafası ile önizleme (sahne durumu sonra geri yüklenir),
-    // anahtar kaydı ve geri alma.
+    // Window > Timeline (like Unity Timeline): the selected Playable Director's tracks, clips, keys and signals;
+    // dragging on the timeline, preview with the playhead (the scene state is restored afterwards), key
+    // recording and undo.
     class TimelinePanel
     {
     public:
         void SetContext(const std::shared_ptr<Scene>& scene);
         void OnImGuiRender(bool* open, bool playing);
-        // Önizlemeyi kapat (Play'den önce, sahne değişiminde): bağlı varlıklar geri yüklenir
+        // Close the preview (before Play, on a scene change): the bound entities are restored
         void StopPreview();
 
         // Otomasyon
@@ -44,8 +44,8 @@ namespace Conqueror::Editor
         {
             SelKind Kind = SelKind::None;
             int Track = -1;
-            int Index = -1;          // klip / işaretçi
-            float KeyTime = 0.0f;    // anahtar (tüm kanallarda bu zamandaki anahtarlar)
+            int Index = -1;          // clip / marker
+            float KeyTime = 0.0f;    // key (the keys at this time on all channels)
         };
         enum class DragKind { None, Playhead, ClipMove, ClipStart, ClipEnd, Key, Marker, Pan };
 
@@ -78,14 +78,14 @@ namespace Conqueror::Editor
         std::string m_AssetPath;
         std::shared_ptr<TimelineAsset> m_Asset;
 
-        // Önizleme
+        // Preview
         bool m_Previewing = false;
         bool m_PreviewPlaying = false;
         double m_PreviewTime = 0.0;
         double m_LastEvaluated = -1.0;
         std::vector<std::pair<uint64_t, std::shared_ptr<Scene>>> m_Snapshots;
 
-        // Görünüm
+        // View
         float m_Zoom = 120.0f;            // piksel / saniye
         float m_ScrollTime = -0.2f;
         float m_LanesX0 = 0.0f;

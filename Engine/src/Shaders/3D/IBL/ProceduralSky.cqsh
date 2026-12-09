@@ -1,6 +1,6 @@
 #language GLSL
-// Fiziksel esinli prosedürel gökyüzü (Rayleigh + Mie yaklaşımı + güneş diski).
-// Sahnede skybox yokken varsayılan gökyüzü ve IBL kaynağı olarak küp haritaya çizilir.
+// A physically inspired procedural sky (a Rayleigh + Mie approximation + a sun disc). When the
+// scene has no skybox it is drawn into a cube map as the default sky and the IBL source.
 #type vertex
 #version 450 core
 
@@ -23,16 +23,17 @@ void main()
 layout(location = 0) out vec4 FragColor;
 in vec3 v_Dir;
 
-uniform vec3 u_SunDirection;      // ışığın GİTTİĞİ yön
+uniform vec3 u_SunDirection;      // the direction the light TRAVELS
 uniform vec3 u_SunColor = vec3(1.0);
 uniform float u_SunIntensity = 1.0;
 uniform vec3 u_ZenithColor = vec3(0.16, 0.36, 0.78);
 uniform vec3 u_HorizonColor = vec3(0.65, 0.78, 0.92);
 uniform vec3 u_GroundColor = vec3(0.30, 0.28, 0.26);
-uniform float u_SunSize = 0.9995;  // cos(açısal yarıçap)
+uniform float u_SunSize = 0.9995;  // cos(angular radius)
 uniform float u_Turbidity = 2.0;
 
-// ---- Fiziksel atmosfer (Sky Atmosphere): Dünya ölçekli gezegen, tek saçılma (Rayleigh + Mie + ozon soğurması)
+// ---- Physical atmosphere (Sky Atmosphere): an Earth-scale planet, single scattering (Rayleigh + Mie + ozone
+// absorption)
 uniform int u_Physical = 0;
 uniform float u_Rayleigh = 1.0;
 uniform float u_Mie = 1.0;
@@ -49,9 +50,10 @@ const float kMieBeta = 3.996e-6;
 const float kMieExtinction = 4.40e-6;
 const float kMieHeight = 1200.0;
 const vec3 kOzoneBeta = vec3(0.650e-6, 1.881e-6, 0.085e-6);
-const float kSunRadiance = 22.0;      // HDR ölçeği: öğle göğü ~0.5 parlaklık
+const float kSunRadiance = 22.0;      // HDR scale: a midday sky ~0.5 brightness
 
-// Işın-küre kesişimi (merkez orijin): x giriş, y çıkış uzaklığı; kesişme yoksa y < 0
+// Ray-sphere intersection (centre at the origin): x entry, y exit distance; y < 0 if there is no
+// intersection
 vec2 RaySphere(vec3 ro, vec3 rd, float radius)
 {
     float b = dot(ro, rd);
@@ -63,7 +65,7 @@ vec2 RaySphere(vec3 ro, vec3 rd, float radius)
     return vec2(-b - h, -b + h);
 }
 
-// Yükseklikte yoğunluklar: x Rayleigh, y Mie, z ozon
+// Densities at a height: x Rayleigh, y Mie, z ozone
 vec3 Densities(float height)
 {
     float ozone = max(0.0, 1.0 - abs(height - 25000.0) / 15000.0);
@@ -75,7 +77,7 @@ vec3 Extinction(vec3 optical)
     return kRayleighBeta * u_Rayleigh * optical.x + vec3(kMieExtinction * u_Mie) * optical.y + kOzoneBeta * u_Ozone * optical.z;
 }
 
-// Noktadan güneşe optik derinlik (gezegen gölgesindeyse büyük değer)
+// Optical depth from the point to the sun (a large value if in the planet's shadow)
 vec3 SunOpticalDepth(vec3 p, vec3 toSun)
 {
     vec2 planet = RaySphere(p, toSun, kPlanetRadius);
@@ -124,7 +126,8 @@ vec3 PhysicalSky(vec3 dir, vec3 toSun)
     vec3 viewTransmittance = exp(-Extinction(optical));
     if (hitsGround)
     {
-        // Zemin: güneş ışığı (geçirgenlikle) + gökyüzü ışığı yaklaşımı, izleyiciye kadar söner
+        // Ground: sunlight (with transmittance) + a sky light approximation, fading out toward the
+        // viewer
         vec3 p = origin + dir * ground.x;
         vec3 n = normalize(p);
         vec3 sunAtGround = exp(-Extinction(SunOpticalDepth(p + n * 1.0, toSun)));
@@ -134,13 +137,13 @@ vec3 PhysicalSky(vec3 dir, vec3 toSun)
     }
     else
     {
-        // Güneş diski (HDR; bloom yakalar), ufka yakınken kızarır
+        // Sun disc (HDR; bloom catches it), reddens near the horizon
         float radius = 0.0125 * max(u_SunDiskScale, 0.05);
         float cosDisk = cos(radius);
         float disk = smoothstep(cosDisk - radius * radius * 0.15, cosDisk, mu);
         color += kSunRadiance * 60.0 * disk * viewTransmittance;
     }
-    // Gece: çok hafif mavi taban (tam siyah olmasın)
+    // Night: a very faint blue floor (so it is not fully black)
     color += vec3(0.0015, 0.002, 0.004);
     return color;
 }
@@ -157,7 +160,7 @@ void main()
     vec3 toSun = normalize(-u_SunDirection);
     float sunHeight = toSun.y;
 
-    // Gün batımında renkler ısınır, gece kararır
+    // The colours warm at sunset and darken at night
     float day = smoothstep(-0.25, 0.25, sunHeight);
     float sunset = 1.0 - smoothstep(0.0, 0.45, abs(sunHeight));
     vec3 zenith = mix(vec3(0.01, 0.015, 0.04), u_ZenithColor, day);
@@ -178,12 +181,12 @@ void main()
         sky = mix(ground, horizon * 0.8, t);
     }
 
-    // Mie benzeri güneş halesi (ufukta daha geniş)
+    // A Mie-like sun halo (wider at the horizon)
     float cosSun = dot(dir, toSun);
     float mie = pow(Saturate(cosSun), mix(8.0, 48.0, Saturate(sunHeight * 2.0 + 0.2))) * (0.35 + 0.25 * u_Turbidity * 0.25);
     sky += u_SunColor * mie * day;
 
-    // Güneş diski (HDR, bloom yakalar)
+    // Sun disc (HDR, bloom catches it)
     float disk = smoothstep(u_SunSize - 0.0004, u_SunSize, cosSun);
     if (up > -0.02)
         sky += u_SunColor * disk * 40.0 * max(sunHeight + 0.1, 0.0);

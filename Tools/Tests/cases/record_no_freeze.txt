@@ -1,9 +1,9 @@
 # template: fps
-# 385 / 393: oynarken Record'a basınca editör ~0.25 sn donuyor, kayıt ondan sonra başlıyordu; kaydı bitirmek için basınca da ~0.2 sn
-# donuyordu; Record'un açılır menüsü ilk açılışta geç açılıyordu. Nedenleri: ffmpeg yoklaması (ffmpeg -version ve -encoders, iki süreç)
-# ilk kullanımda ana iş parçacığında bekleniyordu; kayıt bitince kalan karelerin yazılması, ffmpeg'in kapanması ve sesin eklenmesi ana
-# döngüde bekleniyordu. Yoklama editör açılırken arka planda başlar, dosyanın bitirilmesi arka planda sürer. Hiçbir kare 80 ms'yi geçmemeli;
-# kaydedilen video oynatılabilir olmalı (görüntü ve ses akışı)
+# 385 / 393: pressing Record while playing froze the editor for ~0.25 s before the recording started; pressing it to stop the recording also
+# froze it for ~0.2 s; Record's dropdown opened late the first time. Causes: the ffmpeg probe (ffmpeg -version and -encoders, two processes)
+# was waited for on the main thread on first use; when a recording ended, writing the remaining frames, closing ffmpeg and adding the audio
+# were waited for in the main loop. The probe starts in the background while the editor opens, finishing the file continues in the
+# background. No frame may exceed 80 ms; the recorded video must be playable (video and audio streams)
 timeout 300
 wait 60
 focus Game

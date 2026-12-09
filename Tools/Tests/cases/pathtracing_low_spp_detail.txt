@@ -1,8 +1,9 @@
 # template: fps
-# 315: Path Tracing görünümü hareket ederken (az örnek: kullanıcının 576'sı 21 örnekte) lekeli ve bulanıktı. Az örnekli sonucun gürültü
-# gidericisi (à-trous) renk dokusuyla birlikte süzüyordu: zemin ve duvar karoları siliniyordu. Artık albedo ayrılır (SVGF / OIDN'nin
-# albedo kılavuzu / Unreal'ın gürültü gidericileri gibi): yalnız aydınlatma süzülür, pikselin albedosuyla geri çarpılır. Zemin bölgesinin
-# ayrıntısı 21 örnekte 0.72 -> 1.08 (ekran görüntüsünde 1.37 -> 1.72, 500 örnek 1.78; 500 örneğe göre ortalama fark 1.60 -> 1.04)
+# 315: the Path Tracing view was blotchy and blurred while moving (few samples: the user's 576 at 21 samples). The low-sample result's
+# denoiser (à-trous) filtered it together with the colour texture: the floor and wall tiles were wiped out. Now the albedo is split off
+# (like SVGF / OIDN's albedo guide / Unreal's denoisers): only the lighting is filtered and multiplied back by the pixel's albedo. Detail
+# of the floor region at 21 samples 0.72 -> 1.08 (in the screenshot 1.37 -> 1.72, 500 samples 1.78; mean difference to 500 samples 1.60
+# -> 1.04)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

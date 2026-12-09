@@ -19,10 +19,10 @@ namespace Conqueror
         const char* message,
         [[maybe_unused]] const void* userParam)
     {
-        // Mesaj biçim dizesi olarak verilmez ({} içeren GL mesajları fmt istisnası atardı).
-        // GL hataları çökme dökümü üretmez: kritik log + dosya diyaloğu motoru dondururdu.
-        // Gölgelendirici derleyicisinin uyarıları (Mesa bunları yüksek önemle bildirir, ör. FSR 2'nin çalışma anında derlenen
-        // geçişlerindeki "used uninitialized") hata değildir: konsolda kırmızı hata olarak görünmesin
+        // The message is not passed as a format string (GL messages containing {} would throw a fmt exception). GL errors
+        // produce no crash dump: a critical log + a file dialog would freeze the engine. The shader compiler's warnings (Mesa
+        // reports them with high severity, e.g. "used uninitialized" in FSR 2's passes compiled at run time) are not errors:
+        // they must not show as red errors in the console
         if (message && std::strstr(message, ": warning:"))
         {
             CQ_CORE_WARN("[GL] {0}", message);
@@ -35,7 +35,8 @@ namespace Conqueror
             case GL_DEBUG_SEVERITY_LOW:
             case GL_DEBUG_SEVERITY_NOTIFICATION:
             default:
-                // CQ_GL_DEBUG=2: sürücünün bilgi iletileri de Log'a (radeonsi her derlenen gölgelendirici için "Shader Stats": VGPR, dalga sayısı)
+                // CQ_GL_DEBUG=2: the driver's info messages go to the Log too (radeonsi's "Shader Stats" for every compiled shader: VGPRs, wave
+                // count)
                 if (userParam)
                     CQ_CORE_INFO("[GL] {0}", message);
                 else
@@ -50,7 +51,8 @@ namespace Conqueror
         #ifdef CQ_DEBUG
             debugOutput = true;
         #endif
-        // Sürüm derlemesinde de: CQ_GL_DEBUG=1 (performans / API uyarıları Log paneline); CQ_GL_DEBUG=2 sürücünün bilgi iletileriyle
+        // In release builds too: CQ_GL_DEBUG=1 (performance / API warnings to the Log panel); CQ_GL_DEBUG=2 with the driver's info
+        // messages
         bool verbose = false;
         if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
         {
@@ -109,9 +111,9 @@ namespace Conqueror
 
     void OpenGLRendererAPI::SetLineWidth(float width)
     {
-        // Core profile'da taşınabilir tek çizgi genişliği 1.0'dır; daha büyük
-        // değerler deprecated'tir ve sürücü her çağrıda uyarı basar. Sebebi
-        // ortadan kaldır: kelepçele (ilk seferde tek satır bilgi ver).
+        // In the core profile the only portable line width is 1.0; larger values are deprecated and
+        // the driver prints a warning on every call. Remove the cause: clamp it (one line of info
+        // the first time).
         if (width != 1.0f)
         {
             static bool s_Warned = false;

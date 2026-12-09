@@ -7,10 +7,10 @@
 
 namespace Conqueror::AI
 {
-    // 267: "Claude Code" eklentisinin sağlayıcısı. Kullanıcının kendi kurduğu, değiştirilmemiş Claude Code programını (claude) yazdırma
-    // kipinde çalıştırır (--print --output-format stream-json); giriş ve ücretlendirme kullanıcının kendi Claude hesabındadır, motor hiçbir
-    // kimlik bilgisi görmez. Claude Code sahneyi editörün MCP sunucusu üzerinden düzenler (yalnız o sunucunun araçlarına ve okuma
-    // araçlarına izin verilir). Eklenti etkinken AI panelinin model seçicisinde ayrı bir grup olarak görünür
+    // 267: the provider of the "Claude Code" extension. Runs the unmodified Claude Code program (claude) that the user installed themselves
+    // in print mode (--print --output-format stream-json); the sign-in and billing are on the user's own Claude account, the engine sees no
+    // credentials. Claude Code edits the scene through the editor's MCP server (only that server's tools and the read tools are allowed).
+    // While the extension is enabled it shows as a separate group in the AI panel's model selector
     class CQ_API ClaudeCodeProvider : public AIProvider
     {
     public:
@@ -30,6 +30,6 @@ namespace Conqueror::AI
     private:
         mutable std::mutex m_Mutex;
         std::string m_Model = "default";
-        std::string m_SessionId;   // sohbet Claude Code'un kendi oturumunda sürer (--resume)
+        std::string m_SessionId;   // the conversation continues in Claude Code's own session (--resume)
     };
 }

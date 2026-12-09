@@ -1,8 +1,8 @@
-// 326: yarım çözünürlüklü ortam örtmesinin (SSAO / ışın izlemeli AO) derinliğe duyarlı büyütmesi (Unreal'ın GTAO'su ve HDRP'nin AO'su
-// gibi). Eskiden AO dokusu çift doğrusal büyütülüyordu: nesne kenarında örtü 1-2 piksel arka plana (gökyüzüne, uzaktaki zemine) taşıyor,
-// AO görünümünde uzaktaki nesnelerin çevresinde gri haleler görünüyordu. AO'nun her iç dokusu tam çözünürlüklü derinliğin (2i + 1)
-// dokusunda hesaplandı (SSAO.cqsh hizalaması): dört komşu doku, çift doğrusal ağırlık x bu pikselin uzaklığına yakınlıkla toplanır.
-// nearFar: izdüşümün yakın / uzak düzlemi (görüş uzaklığı için)
+// 326: depth-aware upsampling of half-resolution ambient occlusion (SSAO / ray-traced AO) (like Unreal's GTAO and HDRP's AO). The AO
+// texture used to be upsampled bilinearly: at an object's edge the occlusion spilled 1-2 pixels onto the background (the sky, the
+// distant floor), and grey halos showed around distant objects in the AO view. Each inner AO texel was computed at the (2i + 1) texel of
+// the full-resolution depth (the SSAO.cqsh alignment): the four neighbouring texels are summed with bilinear weight x closeness to this
+// pixel's distance. nearFar: the projection's near / far plane (for the view distance)
 
 float AOViewDepth(float d, vec2 nearFar)
 {
@@ -10,7 +10,7 @@ float AOViewDepth(float d, vec2 nearFar)
     return 2.0 * nearFar.x * nearFar.y / max(nearFar.y + nearFar.x - z * (nearFar.y - nearFar.x), 1e-6);
 }
 
-// AO dokusu t'nin hesaplandığı tam çözünürlüklü derinlik dokusu
+// the full-resolution depth texel at which AO texel t was computed
 ivec2 AOSourceTexel(ivec2 t, ivec2 aoSize, ivec2 depthSize)
 {
     return clamp(ivec2((vec2(t) + 0.5) * vec2(depthSize) / vec2(aoSize)), ivec2(0), depthSize - 1);
@@ -22,7 +22,7 @@ float SampleAOUpsampled(sampler2D ao, sampler2D depth, vec2 uv, vec2 nearFar)
     ivec2 hsz = textureSize(ao, 0);
     float dc = texelFetch(depth, clamp(ivec2(uv * vec2(fsz)), ivec2(0), fsz - 1), 0).r;
     if (dc >= 1.0)
-        return 1.0;   // gökyüzü örtülmez (eskiden kenardaki nesnenin örtüsü gökyüzüne taşıyordu)
+        return 1.0;   // the sky is not occluded (the occlusion of an object at the edge used to spill onto the sky)
     float zc = AOViewDepth(dc, nearFar);
     vec2 p = uv * vec2(hsz) - 0.5;
     ivec2 b = ivec2(floor(p));
@@ -46,6 +46,7 @@ float SampleAOUpsampled(sampler2D ao, sampler2D depth, vec2 uv, vec2 nearFar)
             nearest = a;
         }
     }
-    // Dört dokunun hiçbiri bu yüzeyde değil (bir pikselden ince nesne): uzaklığı en yakın olanın örtüsü
+    // None of the four texels is on this surface (an object thinner than a pixel): the occlusion of the
+    // one closest in distance
     return wsum > 1e-4 ? sum / wsum : nearest;
 }

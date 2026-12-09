@@ -1,7 +1,8 @@
 #pragma once
 
-// <execinfo.h> (backtrace, backtrace_symbols, backtrace_symbols_fd) Android'de ancak API 33'te geldi, QNX'te hiç yok.
-// Bu sistemlerde aynı işlevler _Unwind_Backtrace + dladdr ile sağlanır; çıktı glibc biçimindedir: "dosya(sembol+0xN) [adres]".
+// <execinfo.h> (backtrace, backtrace_symbols, backtrace_symbols_fd) only arrived in Android API 33 and does not exist on QNX.
+// On these systems the same functions are provided with _Unwind_Backtrace + dladdr; the output is in the glibc format:
+// "file(symbol+0xN) [address]".
 #if (defined(__ANDROID__) && __ANDROID_API__ < 33) || defined(__QNX__) || defined(__FreeBSD__) || defined(__OpenBSD__) || \
     defined(__NetBSD__) || defined(__DragonFly__)
 
@@ -57,7 +58,8 @@ inline int backtrace(void** frames, int max)
     return state.Count;
 }
 
-// glibc gibi tek bellek bloğu: işaretçi tablosu + dizeler (çağıran free() ile bırakır)
+// A single memory block like glibc: the pointer table + the strings (the caller releases it with
+// free())
 inline char** backtrace_symbols(void* const* frames, int count)
 {
     if (count <= 0)
@@ -92,7 +94,8 @@ inline void backtrace_symbols_fd(void* const* frames, int count, int fd)
 }
 
 #elif defined(__EMSCRIPTEN__)
-// Web: WebAssembly yığını adres olarak okunamaz; çağrı yığını Emscripten'den metin olarak yazılır (tarayıcı konsolu)
+// Web: the WebAssembly stack cannot be read as addresses; the call stack is written as text by Emscripten (browser
+// console)
 #include <emscripten/emscripten.h>
 #include <cstdlib>
 #include <cstring>

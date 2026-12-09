@@ -28,11 +28,11 @@ namespace Conqueror
         {
             int Node = -1;
             uint64_t Body = 0;
-            glm::mat4 Offset{ 1.0f };     // gövde -> kemik (etkinleştirme anında)
+            glm::mat4 Offset{ 1.0f };     // body -> bone (at activation)
         };
         std::vector<Bone> Bones;
-        std::vector<int> NodeToBone;      // düğüm -> Bones indeksi (-1: üst kemiği izler)
-        std::vector<glm::mat4> LocalAct;  // etkinleştirme anındaki yerel düğüm dönüşümleri
+        std::vector<int> NodeToBone;      // node -> Bones index (-1: follows the parent bone)
+        std::vector<glm::mat4> LocalAct;  // the local node transforms at activation
     };
 
     namespace
@@ -60,7 +60,7 @@ namespace Conqueror
             return model && model->IsSkinned && model->SkeletonData ? model.get() : nullptr;
         }
 
-        // Son animasyon pozu (yoksa bağlama pozu)
+        // The last animation pose (the bind pose if none)
         void CurrentPose(Entity e, const Skeleton& skeleton, Pose& out)
         {
             if (e.HasComponent<AnimationComponent>() && !e.GetComponent<AnimationComponent>().FinalPose.empty())
@@ -107,7 +107,7 @@ namespace Conqueror
             if (pose.size() < nodes.size())
                 return false;
 
-            // Model uzayı küresel dönüşümler ve dünya konumları
+            // Model-space global transforms and world positions
             std::vector<glm::mat4> global(nodes.size()), local(nodes.size());
             for (size_t i = 0; i < nodes.size(); ++i)
             {
@@ -132,7 +132,7 @@ namespace Conqueror
                 if (nodes[i].Parent >= 0)
                     children[(size_t)nodes[i].Parent].push_back((int)i);
 
-            // Aday kemikler: çocuklarının ortalamasına uzanan, yeterince uzun bölütler
+            // Candidate bones: long enough segments reaching to the average of their children
             struct Candidate { int Node; glm::vec3 Start, End; float Length; };
             std::vector<Candidate> candidates;
             for (size_t i = 0; i < nodes.size(); ++i)
@@ -158,7 +158,7 @@ namespace Conqueror
                 std::sort(sorted.begin(), sorted.end(), [](const Candidate& a, const Candidate& b) { return a.Node < b.Node; });
                 candidates = std::move(sorted);
             }
-            // Physics Asset: yalnız listedeki kemikler, yarıçap / kütle / sınırlar dosyadan
+            // Physics Asset: only the bones in the list, radius / mass / limits from the file
             SimpleAssets::Data physicsAsset;
             const bool hasPhysicsAsset = !rc.PhysicsAsset.empty() && SimpleAssets::Load(rc.PhysicsAsset, physicsAsset);
             const auto assetRow = [&](int node) -> const std::vector<std::string>* {
@@ -216,7 +216,7 @@ namespace Conqueror
                 cap.Height = std::max(c.Length, r * 2.0f + 0.001f);
                 cap.Direction = 1;
 
-                // Üst gövde: en yakın seçili ata
+                // Parent body: the nearest selected ancestor
                 int parentBone = -1;
                 for (int p = nodes[(size_t)c.Node].Parent; p >= 0; p = nodes[(size_t)p].Parent)
                     if (runtime->NodeToBone[(size_t)p] >= 0) { parentBone = runtime->NodeToBone[(size_t)p]; break; }
@@ -354,7 +354,7 @@ namespace Conqueror
             for (auto h : start)
             {
                 Activate(scene, (uint32_t)h);
-                // Başarısızsa bir daha denenmesin
+                // Do not try again if it failed
                 if (scene.m_Registry.valid(h) && !scene.m_Registry.get<RagdollComponent>(h).Simulating)
                     scene.m_Registry.get<RagdollComponent>(h).StartActive = false;
             }

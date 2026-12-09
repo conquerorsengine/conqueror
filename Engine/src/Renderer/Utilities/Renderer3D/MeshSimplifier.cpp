@@ -13,7 +13,8 @@ namespace Conqueror::MeshSimplifier
 {
     namespace
     {
-        // Simetrik 4x4 quadric (10 katsayı) + yalnızca yüz düzlemlerinin alan toplamı (hata normalleştirme)
+        // A symmetric 4x4 quadric (10 coefficients) + the area sum of the face planes only (error
+        // normalisation)
         struct Quadric
         {
             double M[10] = {};
@@ -56,7 +57,7 @@ namespace Conqueror::MeshSimplifier
         {
             uint32_t Count = 0;
             uint32_t Triangle = 0;
-            uint32_t VertexA = 0, VertexB = 0;   // ilk üçgendeki öznitelik köşeleri (konum sırasına göre)
+            uint32_t VertexA = 0, VertexB = 0;   // the attribute vertices in the first triangle (in position order)
             bool Seam = false;
         };
 
@@ -78,7 +79,7 @@ namespace Conqueror::MeshSimplifier
             return result;
         }
 
-        // 1) Konum kaynaklama: aynı konumdaki dikiş köşeleri tek düğüm
+        // 1) Position welding: seam vertices at the same position become a single node
         glm::vec3 bmin(FLT_MAX), bmax(-FLT_MAX);
         for (const auto& v : vertices)
         {
@@ -104,7 +105,7 @@ namespace Conqueror::MeshSimplifier
         }
         const size_t posCount = positions.size();
 
-        // 2) Üçgenler ve geliş listeleri
+        // 2) Triangles and incidence lists
         std::vector<uint32_t> tri(indices.begin(), indices.begin() + (long)(triCount * 3));
         std::vector<uint8_t> triAlive(triCount, 0);
         std::vector<std::vector<uint32_t>> incident(posCount);
@@ -126,7 +127,8 @@ namespace Conqueror::MeshSimplifier
         auto corner = [&](uint32_t t, int c) { return glm::dvec3(positions[posOf[tri[t * 3 + c]]]); };
         auto faceNormal = [&](const glm::dvec3& a, const glm::dvec3& b, const glm::dvec3& c) { return glm::cross(b - a, c - a); };
 
-        // 3) Quadric'ler: alan ağırlıklı yüz düzlemleri (+ özgün yüz normalleri: birikerek ters dönmeyi önler)
+        // 3) Quadrics: area-weighted face planes (+ the original face normals: prevents flips from
+        // accumulating)
         std::vector<Quadric> Q(posCount);
         std::vector<glm::dvec3> originalNormal(triCount, glm::dvec3(0.0));
         for (size_t t = 0; t < triCount; ++t)
@@ -150,7 +152,7 @@ namespace Conqueror::MeshSimplifier
             }
         }
 
-        // 4) Kenarlar: açık kenar / dikiş ceza düzlemleri
+        // 4) Edges: open edge / seam penalty planes
         std::unordered_map<uint64_t, EdgeInfo> edges;
         edges.reserve(alive * 2);
         for (size_t t = 0; t < triCount; ++t)
@@ -207,7 +209,7 @@ namespace Conqueror::MeshSimplifier
                 boundary[pa] = boundary[pb] = 1;
         }
 
-        // 5) Aday kenarlar (en düşük maliyet önce; eski sürümlü girdiler atlanır)
+        // 5) Candidate edges (lowest cost first; stale-version entries are skipped)
         std::vector<uint32_t> version(posCount, 0);
         std::vector<uint8_t> posAlive(posCount, 1);
         const double kInf = std::numeric_limits<double>::infinity();
@@ -244,7 +246,7 @@ namespace Conqueror::MeshSimplifier
                 const uint32_t t = list[i];
                 if (!triAlive[t])
                     continue;
-                list[w++] = t;   // ölü üçgenleri sıkıştır
+                list[w++] = t;   // compact the dead triangles
                 for (int c = 0; c < 3; ++c)
                 {
                     const uint32_t q = posOf[tri[t * 3 + c]];
@@ -269,7 +271,8 @@ namespace Conqueror::MeshSimplifier
             if (cand.Cost > maxError)
                 break;
 
-            // Bağlantı koşulu: ortak komşu sayısı <= 2 (manifold korunur), kenar hâlâ var
+            // Link condition: the number of shared neighbours <= 2 (the manifold is kept), the edge
+            // still exists
             gatherNeighbors(a, scratchA);
             gatherNeighbors(b, scratchB);
             if (!std::binary_search(scratchA.begin(), scratchA.end(), b))
@@ -281,7 +284,7 @@ namespace Conqueror::MeshSimplifier
             if (common > 2)
                 continue;
 
-            // Ters dönme / bozulma denetimi: a'yı b'ye taşıyınca a'nın (b'yi içermeyen) üçgenleri
+            // Flip / degeneration check: moving a to b, the triangles of a (not containing b)
             bool ok = true;
             for (uint32_t t : incident[a])
             {
@@ -312,7 +315,7 @@ namespace Conqueror::MeshSimplifier
             if (!ok)
                 continue;
 
-            // b'nin öznitelik köşeleri (dikişlerde birden fazla)
+            // b's attribute vertices (several at seams)
             attribsB.clear();
             for (uint32_t t : incident[b])
                 if (triAlive[t])
@@ -341,7 +344,7 @@ namespace Conqueror::MeshSimplifier
                 return best;
             };
 
-            // Çöktür: kenarı içeren üçgenler silinir, diğerleri b'ye bağlanır
+            // Collapse: the triangles containing the edge are deleted, the others are attached to b
             for (uint32_t t : incident[a])
             {
                 if (!triAlive[t])
@@ -370,7 +373,7 @@ namespace Conqueror::MeshSimplifier
                 pushEdge(b, n);
         }
 
-        // 6) Çıktı: yaşayan üçgenler ve kullanılan köşeler (sıkıştırılmış)
+        // 6) Output: the living triangles and the used vertices (compacted)
         std::vector<uint32_t> remap(vertices.size(), 0xFFFFFFFFu);
         result.Indices.reserve(alive * 3);
         for (size_t t = 0; t < triCount; ++t)

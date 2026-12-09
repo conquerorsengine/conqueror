@@ -1,11 +1,12 @@
 # template: fps
 # matrix: AA=3 26
-# 334 / 351: zıplarken (ve yürürken) TAA + NIS ile yerel TAA'da gölge sınırları testere dişli, çizgiler kırık, hedef tahtaları çift
-# görünüyordu. Kameraya bağlı kolların ve silahın eski yeri (hareket vektörü geçişinde w = 2, TAA / TAAU orada geçmişi atar) bu karenin
-# kamerasıyla eski dünya konumlarında işaretleniyordu: kollar kamerayla birlikte gidip ekranda kıpırdamasa da yakında durduklarından
-# eski yerleri ekranın büyük bir bölümüne düşüyordu (TAAU'da zıplamanın tepesinde ekranın %44'ü geçmişsiz, ham iç çözünürlük karesi).
-# Artık kameraya göre yeri neredeyse değişmeyen nesnenin eski yeri önceki karedeki ekran yeridir (yalnız kolların kenarı). Ölçü: zıplama
-# boyunca işaretli (hızı yazılmamış) piksellerin en büyük oranı: eski %19.1, yeni %0.0
+# 334 / 351: while jumping (and walking) with TAA + NIS and native TAA the shadow borders looked serrated, lines broken, target boards
+# doubled. The old place of the arms and weapon attached to the camera (w = 2 in the motion vector pass, TAA / TAAU drop the history
+# there) was marked at their old world positions with this frame's camera: although the arms go with the camera and do not move on
+# screen, they are close, so their old place fell on a large part of the screen (in TAAU at the top of a jump 44 % of the screen had no
+# history, the raw internal-resolution frame). Now the old place of an object whose position relative to the camera barely changes is
+# its screen place in the previous frame (only the edge of the arms). Measure: the largest share of marked pixels (with no velocity
+# written) during the jump: old 19.1 %, new 0.0 %
 timeout 400
 wait 60
 focus Game

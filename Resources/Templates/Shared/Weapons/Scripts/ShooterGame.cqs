@@ -1,11 +1,11 @@
 using nativebridge;
 
-// Oyun kuralları ("Game" varlığı). Mod:
-//   Range    : hedeflere ateş et, puan topla (atış poligonu)
-//   Arena    : herkes herkese karşı (deathmatch): oyuncu ve botlar birbirini vurur; scoreLimit leşe ilk ulaşan kazanır
-//              (oyuncu ya da bir bot), öldükçe yeniden doğulur. Skor satırında lider gösterilir.
-//   LaserTag : Mavi (oyuncu + botlar) - Kırmızı takım; ilk scoreLimit vuruşa ulaşan takım kazanır
-// Oyun başında NavMesh pişirilir (yapay zekâ yol bulması).
+// Game rules (the "Game" entity). Mode:
+//   Range    : shoot at targets, collect points (shooting range)
+//   Arena    : free for all (deathmatch): the player and the bots shoot each other; the first to reach scoreLimit kills wins
+//              (the player or a bot), everyone respawns after dying. The leader is shown in the score line.
+//   LaserTag : Blue (player + bots) - Red team; the first team to reach scoreLimit hits wins
+// The NavMesh is baked at game start (AI pathfinding).
 script ShooterGame : ConquerorScript
 {
     public string mode = "Arena";
@@ -22,7 +22,7 @@ script ShooterGame : ConquerorScript
     public int navCells = 0;
 
     private var player = -1;
-    private var frags = Map();              // varlık -> leş (deathmatch)
+    private var frags = Map();              // entity -> kills (deathmatch)
     private var leaderName = "-";
     private int leaderFrags = 0;
     private var feed = [];
@@ -33,7 +33,8 @@ script ShooterGame : ConquerorScript
     func Start()
     {
         player = FindEntity("Player");
-        // Yol ağı yalnız botlar için (atış poligonunda bot yok: Play başında boşuna ~60 ms pişirme yapılmaz)
+        // The path network only for bots (the shooting range has no bots: no needless ~60 ms bake at the
+        // start of Play)
         if (FindEntitiesWithScript("ShooterAI").Count > 0) { navCells = NavBake(); }
         if (mode == "Range") { Message("SHOOT THE TARGETS", 3.0); }
         else if (mode == "LaserTag") { Message("BLUE VS RED  -  FIRST TO " + scoreLimit, 3.0); }
@@ -108,7 +109,7 @@ script ShooterGame : ConquerorScript
         else if (mode == "Arena")
         {
             if (instigator == player && victim != player) { score += 1; }
-            // Herkesin leşi (botlar da puan alır); kendini öldürme / ortam leşi saymaz
+            // Everyone's kills (bots score too); suicide / environment kills do not count
             if (instigator != null && instigator >= 0 && instigator != victim)
             {
                 var key = "" + instigator;

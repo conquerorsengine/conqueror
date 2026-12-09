@@ -66,7 +66,7 @@ namespace Conqueror::DataAssets
             return {};
         }
 
-        // Alan tanımları önbelleği (betik değişince yenilenir)
+        // Field definition cache (refreshed when the script changes)
         struct FieldCache
         {
             fs::file_time_type Time{};
@@ -162,7 +162,7 @@ namespace Conqueror::DataAssets
             auto it = file.Fields.find(f.Name);
             out.push_back({ f.Name, it != file.Fields.end() ? it->second : f.Default });
         }
-        // Sınıfta artık olmayan ama dosyada kalan değerler de okunabilir kalsın
+        // Values no longer in the class but still in the file stay readable too
         for (const auto& [name, v] : file.Fields)
         {
             bool known = false;
@@ -190,7 +190,8 @@ namespace Conqueror::DataAssets
 
     namespace
     {
-        // Dosyanın sözdizimi ailesi: "py" (# yorum, class X(Base)), "java", "cpp" (C/C++ kaynak ve başlık), "cs", "cqs"
+        // The file's syntax family: "py" (# comments, class X(Base)), "java", "cpp" (C / C++ source and header), "cs",
+        // "cqs"
         std::string LanguageOf(const std::string& path)
         {
             if (IsCppHeader(path))
@@ -200,7 +201,8 @@ namespace Conqueror::DataAssets
             return {};
         }
 
-        // Yorumları at (yorum satırındaki "class X : DataAsset" sınıf sayılmasın); dizgeler korunur
+        // Drop the comments (so "class X : DataAsset" in a comment line does not count as a class);
+        // strings are kept
         std::string StripComments(const std::string& text, bool hashComments)
         {
             std::string out;
@@ -261,8 +263,9 @@ namespace Conqueror::DataAssets
             return out;
         const bool python = languageId == "py";
         const std::string text = StripComments(textIn, python);
-        // Taban sınıf ad alanıyla da yazılabilir: cq::DataAsset, Conqueror.DataAsset, conqueror.DataAsset, nativebridge.DataAsset
-        // CQS "script X : DataAsset", C# "class X : DataAsset", C++ "class X final : public cq::DataAsset", LuaQ "class X : DataAsset"
+        // The base class may be written with a namespace too: cq::DataAsset, Conqueror.DataAsset, conqueror.DataAsset,
+        // nativebridge.DataAsset. CQS "script X : DataAsset", C# "class X : DataAsset", C++ "class X final : public cq::DataAsset",
+        // LuaQ "class X : DataAsset"
         static const std::regex colon("\\b(?:script|class|struct)\\s+([A-Za-z_]\\w*)\\s*(?:final\\s*)?:\\s*(?:(?:public|private|protected|virtual)\\s+)*" +
                                       std::string("(?:[A-Za-z_]\\w*(?:::|\\.))*DataAsset\\b"));
         // Python "class X(DataAsset)" / "class X(Mixin, DataAsset)"
@@ -313,10 +316,11 @@ namespace Conqueror::DataAssets
         auto isData = [&](const std::string& n) { return std::find(data.begin(), data.end(), n) != data.end(); };
         const std::string lang = LanguageOf(file);
         const std::string stem = fs::path(file).stem().string();
-        // C#/Java/C++: çalışma zamanı dosya adıyla aynı sınıfı seçer
+        // C# / Java / C++: the runtime picks the class with the same name as the file
         if ((lang == "cs" || lang == "java" || lang == "cpp") && isData(stem))
             return true;
-        // Diğerleri (ve dosya adıyla sınıf yoksa): dosyadaki bütün sınıflar veri sınıfıysa
+        // Others (and if there is no class with the file's name): if all classes in the file are
+        // data classes
         const std::string text = StripComments(ReadText(file), lang == "py");
         static const std::regex decl("\\b(?:script|class|struct)\\s+([A-Za-z_]\\w*)");
         bool stemDeclared = false;
@@ -330,7 +334,7 @@ namespace Conqueror::DataAssets
         if (lang == "cs" || lang == "java" || lang == "cpp")
         {
             if (stemDeclared)
-                return false;   // dosya adıyla aynı davranış sınıfı var
+                return false;   // there is a behaviour class with the file's name
             for (auto it = std::sregex_iterator(text.begin(), text.end(), decl); it != std::sregex_iterator(); ++it)
                 if (!isData((*it)[1].str()))
                     return false;

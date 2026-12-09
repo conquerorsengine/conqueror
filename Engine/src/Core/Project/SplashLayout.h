@@ -9,13 +9,14 @@
 #include <string>
 #include <vector>
 
-// Açılış ekranı yerleşimi (Player Settings > Splash Image): derlenmiş oyun (RuntimeLayer) ve editördeki önizleme aynı hesabı
-// kullanır. Adımlar sırayla gösterilir; her adımda bir ya da iki logo (proje logosu + yanında / üstünde / altında motor logosu).
+// Splash screen layout (Player Settings > Splash Image): the built game (RuntimeLayer) and the editor's preview use the same
+// calculation. The steps are shown in order; one or two logos per step (the project logo + the engine logo next to / above /
+// below it).
 namespace Conqueror::Splash
 {
     struct Item
     {
-        std::string Image;           // proje göreli yol (motor logosunda boş)
+        std::string Image;           // project-relative path (empty for the engine logo)
         bool EngineLogo = false;
     };
 
@@ -28,16 +29,16 @@ namespace Conqueror::Splash
     struct DrawItem
     {
         const Item* Source = nullptr;
-        glm::vec2 Center{ 0.0f };    // piksel, sol üst köken
+        glm::vec2 Center{ 0.0f };    // pixels, top-left origin
         glm::vec2 Size{ 0.0f };
         float Alpha = 1.0f;
     };
 
     CQ_API std::vector<Step> BuildSteps(const SplashSettings& settings);
     CQ_API float TotalDuration(const std::vector<Step>& steps);
-    // aspectOf: resmin en / boy oranı (yüklenemiyorsa 0: çizilmez)
+    // aspectOf: the image's width / height ratio (0 if it cannot be loaded: not drawn)
     CQ_API void Layout(const SplashSettings& settings, const std::vector<Step>& steps, float time, const glm::vec2& window,
                        const std::function<float(const Item&)>& aspectOf, std::vector<DrawItem>& out);
-    // Arka plan resmi: ekranı kaplayan (taşanı kırpılan) dikdörtgen
+    // Background image: a rectangle covering the screen (the overflow cropped)
     CQ_API void CoverRect(float imageAspect, const glm::vec2& window, glm::vec2& center, glm::vec2& size);
 }

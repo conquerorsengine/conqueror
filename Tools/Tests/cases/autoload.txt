@@ -1,7 +1,8 @@
 # template: empty
-# Autoload (madde 25, Godot) ve DontDestroyOnLoad (Unity): Project Settings > Autoload'daki betik Play'de sahneden önce oluşur; LoadScene ile sahne
-# değişince nesne, betik alanları (marker), sayaç (ticks sürer) ve Start'ın bir kez çalışması korunur. DontDestroyOnLoad'lı kök nesne çocuğuyla
-# yeni sahneye geçer (çocuğun kendisi kök olmadığı için reddedilir, Unity gibi), işaretlenmeyen nesne gider. Stop'ta Autoload kalmaz
+# Autoload (item 25, Godot) and DontDestroyOnLoad (Unity): the script in Project Settings > Autoload is created before the scene in Play; when the
+# scene changes with LoadScene, the object, its script fields (marker), the counter (ticks keep going) and Start running once are kept. A root
+# object with DontDestroyOnLoad moves to the new scene with its child (the child itself is rejected since it is not a root, as in Unity), an
+# unmarked object goes away. The Autoload does not remain after Stop
 wait 40
 content_drop "{dir}/assets/autoload/GameState.cqs"
 wait 10

@@ -1,8 +1,9 @@
 # hub
-# 304: Hub imlecin altında açılınca (uygulama ızgarasından ya da terminalden başlatınca) altında kalan proje kartı kullanıcı hiçbir şey
-# yapmadan mavi çerçeve ve açık renkle işaretli geliyordu, bir piksellik kıpırdamada yol ipucu da açılıyordu. Fare 6 pikselden fazla
-# kaymadan kart imlecin altında sayılmamalı; gerçekten kayınca normal şekilde işaretlenmeli ve ipucu 0.6 sn sonra açılmalı
-# (fare oynamadan tıklama: hub_resting_pointer_click). Proje, her koşuda yeniden açılan Hub ayar klasörüne kurulur
+# 304: when the Hub opened under the cursor (launched from the app grid or a terminal), the project card under it came marked with a
+# blue frame and a light colour without the user doing anything, and a one-pixel twitch also opened the path tooltip. The card must not
+# count as under the cursor until the mouse moves more than 6 pixels; when it really moves it is marked as usual and the tooltip opens
+# after 0.6 s (clicking without moving the mouse: hub_resting_pointer_click). The project is set up in a Hub settings folder that is
+# recreated on every run
 wait 5
 hub create empty P304 {work}/_hubcfg_Reg_hub_resting_pointer
 wait 30

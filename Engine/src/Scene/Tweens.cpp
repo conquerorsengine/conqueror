@@ -18,14 +18,14 @@ namespace Conqueror
 {
     namespace
     {
-        // Özellik erişimi: değeri vec4 olarak oku / yaz (boyut 1..4)
+        // Property access: read / write the value as a vec4 (size 1..4)
         struct Accessor
         {
             enum class Kind { None, Position, Rotation, Scale, Field } Type = Kind::None;
             const ComponentInfo* Info = nullptr;
             const ComponentField* Field = nullptr;
             int Size = 1;
-            int Channel = -1;   // "alpha" gibi tek bileşen (yoksa -1)
+            int Channel = -1;   // A single component like "alpha" (-1 if none)
         };
 
         struct Tween
@@ -82,7 +82,7 @@ namespace Conqueror
                 if (!info || !info->Has || !info->Has(e))
                     return false;
                 const ComponentField* f = ComponentRegistry::FindField(*info, field);
-                // Üye alanı ya da erişimcili alan (ör. Mesh Renderer Color -> malzeme)
+                // A member field or a field with an accessor (e.g. Mesh Renderer Color -> material)
                 if (!f || (!f->Ptr && !(f->GetString && f->SetString)) || SizeOf(f->Kind) == 0)
                     return false;
                 out.Type = Accessor::Kind::Field;
@@ -243,7 +243,8 @@ namespace Conqueror
                 { "expo_in", TweenEase::ExpoIn }, { "expo_out", TweenEase::ExpoOut }, { "expo_inout", TweenEase::ExpoInOut },
                 { "back_in", TweenEase::BackIn }, { "back_out", TweenEase::BackOut }, { "back_inout", TweenEase::BackInOut },
                 { "elastic_out", TweenEase::ElasticOut }, { "bounce_out", TweenEase::BounceOut } };
-            // "sine_inout", "SineInOut", "easeOutBounce", "back-out" ... hepsi aynı: küçük harf, ayraçsız, "ease" öneki yok
+            // "sine_inout", "SineInOut", "easeOutBounce", "back-out" ... all the same: lower case, no separators, no "ease"
+            // prefix
             auto normalize = [](std::string s) {
                 s = Lower(s);
                 s.erase(std::remove_if(s.begin(), s.end(), [](char c) { return c == '_' || c == '-' || c == ' '; }), s.end());
@@ -255,7 +256,7 @@ namespace Conqueror
             for (auto& [k, v] : kNames)
                 if (n == normalize(k))
                     return v;
-            // Ters sıra (DOTween / easings.net): "outbounce" -> "bounceout"
+            // Reversed order (DOTween / easings.net): "outbounce" -> "bounceout"
             for (const char* dir : { "inout", "out", "in" })
             {
                 const std::string d = dir;
@@ -371,7 +372,7 @@ namespace Conqueror
                         ++i;
                         continue;
                     }
-                    // Başlangıç değeri gecikme bitince okunur (zincirleme tween'ler doğru başlar)
+                    // The start value is read when the delay ends (chained tweens start correctly)
                     t.From = Read(e, t.Access);
                     t.To = t.Desc.Target;
                     if (t.Access.Size < 4)
@@ -392,7 +393,7 @@ namespace Conqueror
                     ++i;
                     continue;
                 }
-                // Döngü / bitiş
+                // Loop / end
                 const bool infinite = t.Desc.Loops < 0;
                 if (infinite || t.LoopsDone < t.Desc.Loops)
                 {

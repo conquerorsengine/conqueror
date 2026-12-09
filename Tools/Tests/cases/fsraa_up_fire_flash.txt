@@ -1,8 +1,8 @@
 # template: fps
-# 362: FSR AA + yükselticide (FSR 2 çıktı çözünürlüğüne büyütür) köprünün altında ateş edince alev karesinde tavanın siyah karo çizgileri
-# kalın / çift / merdivenli görünüyordu. Kısa ışık değişimi (namlu alevinin ışığı) yalnız yerel FSR AA'da FSR 2'nin girdisinden ayrılıyordu
-# (354); artık yükseltirken de ayrılır, ışıklı / ışıksız fark iki doğrusal büyütülerek eklenir. Kenar piksellerinde SSAA'dan 12+ seviye
-# sapan: ateşten önce 804, alev karelerinde eski 7414 (alev karesinde 18632), yeni 2144 (3540)
+# 362: with FSR AA + an upscaler (FSR 2 scales up to the output resolution), firing under the bridge made the ceiling's black tile lines
+# look thick / doubled / stepped in the flame frame. A short light change (the muzzle flame's light) was split from FSR 2's input only in
+# native FSR AA (354); now it is split when upscaling too, and the lit / unlit difference is upscaled bilinearly and added. Edge pixels off
+# SSAA by 12+ levels: 804 before the shot, in the flame frames 7414 before (18632 in the flame frame), now 2144 (3540)
 timeout 500
 wait 60
 focus Game

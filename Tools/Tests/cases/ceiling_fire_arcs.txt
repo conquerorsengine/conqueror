@@ -1,11 +1,11 @@
 # template: fps
-# 349: TAA + NIS'te köprünün altında nişan alıp seri ateş edince tavanda hilal / yay biçiminde sarımsı izler ve noktalı halkalar
-# kalıyordu (SSAA'da hiçbiri yok). Namlu dumanının soluk kenarı TAAU'nun parçacık maskesinde sayılmıyordu (yalnız merkez örnek, 0.02
-# eşik); alev ışığıyla sararmış duman geçmişe giriyor, titreme tutması onu duman çekildikten sonra da tutuyordu. Artık maske 3x3'ün en
-# büyüğü (0.003, yerel TAA gibi) ve parçacığın altındaki yüzeyin geçmişi korunur (yerel TAA'nın duman altındaki dondurması), parçacık
-# yalnız gösterilir. Ölçü: atışlar boyunca tavanın düz yerlerinde SSAA'dan 12 seviyeden çok sapan piksel, kare başına ortalama (rastgele
-# duman ve zamanla kayan bulutlar iki geçişte aynı olsun diye her geçiş ayrı Play'le başlar; gökyüzü bandı ve oyun başı yazısı ölçülmez).
-# Eski ~2000 piksel (en çok ~11700), yeni ~10
+# 349: with TAA + NIS, aiming and firing a burst under the bridge left yellowish crescent / arc trails and dotted rings on the ceiling
+# (none in SSAA). The faint edge of the muzzle smoke did not count in TAAU's particle mask (only the centre sample, a 0.02 threshold);
+# the smoke yellowed by the flame's light entered the history, and the flicker keeper held it even after the smoke cleared. The mask is
+# now the 3x3 maximum (0.003, like native TAA) and the history of the surface under the particle is kept (native TAA's freeze under the
+# smoke), the particle is only shown. Measure: pixels more than 12 levels off SSAA on the flat parts of the ceiling during the shots,
+# mean per frame (each pass starts with its own Play so the random smoke and the clouds moving over time are the same in both passes; the
+# sky band and the start-of-game text are not measured). Old ~2000 pixels (max ~11700), new ~10
 timeout 900
 wait 60
 focus Game

@@ -20,7 +20,7 @@ namespace Conqueror
     {
         struct Bounds { glm::vec3 Min{ 0.0f }, Max{ 0.0f }; };
 
-        // Mesh nesnesi başına önbellek (meshler değişmez)
+        // Cache per mesh object (the meshes do not change)
         std::unordered_map<const void*, Bounds> s_MeshBounds;
         std::mutex s_BoundsMutex;
 
@@ -62,7 +62,7 @@ namespace Conqueror
             return b;
         }
 
-        // Yerel uzayda ışın-AABB (slab); t ışın parametresi
+        // Ray-AABB in local space (slab); t is the ray parameter
         bool RayAABB(const glm::vec3& o, const glm::vec3& d, const glm::vec3& mn, const glm::vec3& mx, float& tOut)
         {
             float tmin = 0.0f, tmax = std::numeric_limits<float>::max();
@@ -87,7 +87,7 @@ namespace Conqueror
             return true;
         }
 
-        // Möller-Trumbore (iki yüzlü): ışın parametresi t
+        // Möller-Trumbore (two-sided): the ray parameter t
         bool RayTriangle(const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t)
         {
             const glm::vec3 e1 = b - a, e2 = c - a;
@@ -137,7 +137,7 @@ namespace Conqueror
         if (entity.HasComponent<MeshRendererComponent>() && !entity.GetComponent<MeshRendererComponent>().IsModel())
         {
             auto& mr = entity.GetComponent<MeshRendererComponent>();
-            std::shared_ptr<Mesh> mesh = mr.CustomMesh;   // prosedürel ağ (kumaş, Spline Extrude) çizildiği gibi seçilir
+            std::shared_ptr<Mesh> mesh = mr.CustomMesh;   // a procedural mesh (cloth, Spline Extrude) is picked as it is drawn
             if (!mesh)
             {
                 switch (mr.Type)
@@ -151,14 +151,14 @@ namespace Conqueror
             if (mesh)
             {
                 Bounds b = MeshBounds(mesh);
-                // Düzlem sonsuz ince: seçilebilsin diye biraz kalınlaştır
+                // A plane is infinitely thin: thicken it a little so it can be picked
                 if (b.Max.y - b.Min.y < 1e-3f) { b.Min.y -= 0.01f; b.Max.y += 0.01f; }
                 merge(b);
             }
         }
         if (entity.HasComponent<RectTransformComponent>())
         {
-            // UI öğesi: WorldTransform pivot merkezli (UISystem::UpdateEditorTransforms)
+            // UI element: WorldTransform centred on the pivot (UISystem::UpdateEditorTransforms)
             const auto& rt = entity.GetComponent<RectTransformComponent>();
             glm::vec2 size(rt.ComputedRect.z, rt.ComputedRect.w);
             outMin = glm::vec3(-size * rt.Pivot, -0.5f);
@@ -247,7 +247,7 @@ namespace Conqueror
             Entity entity{ e, &scene };
             const auto& tc = view.get<TransformComponent>(e);
 
-            // Terrain: yükseklik alanına tam ışın testi
+            // Terrain: an exact ray test against the height field
             if (entity.HasComponent<TerrainComponent>())
             {
                 glm::vec3 hit;
@@ -340,7 +340,7 @@ namespace Conqueror
             Entity entity{ e, &scene };
             const glm::mat4& world = view.get<TransformComponent>(e).WorldTransform;
 
-            // Arazi: yükseklik alanına tam ışın testi (yerleştirilen nesne dik durur)
+            // Terrain: an exact ray test against the height field (a placed object stands upright)
             if (entity.HasComponent<TerrainComponent>())
             {
                 glm::vec3 hit;
@@ -361,7 +361,8 @@ namespace Conqueror
             float tBox;
             if (!RayAABB(lo, ld, mn, mx, tBox))
                 continue;
-            // Kutusunun girişi bulunan en yakın yüzeyden uzaksa üçgenlerine bakılmaz
+            // If its box's entry is farther than the nearest surface found, its triangles are not
+            // checked
             if (glm::dot(glm::vec3(world * glm::vec4(lo + ld * tBox, 1.0f)) - origin, dir) >= best)
                 continue;
 
@@ -414,7 +415,7 @@ namespace Conqueror
                         test(mesh->GetVertices(), mesh->GetIndices());
                 }
             }
-            // Sprite: kendi düzlemi (yerel z = 0), görünen sınırlar içinde
+            // Sprite: its own plane (local z = 0), within the visible bounds
             if (!hit && hasSprite && std::abs(ld.z) > 1e-9f)
             {
                 const float t = -lo.z / ld.z;

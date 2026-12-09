@@ -31,15 +31,15 @@ namespace Conqueror
 
     std::shared_ptr<Texture2D> Texture2D::Create(const std::string& path)
     {
-        if (LoadingProgress::Active())   // proje açılış ekranı (270)
+        if (LoadingProgress::Active())   // project-open splash screen (270)
             LoadingProgress::Report("", "Loading " + std::filesystem::path(path).filename().string());
         // "rt://Ad": kamera render hedefi (SubViewport)
         if (std::string target; RenderTargetRegistry::ParsePath(path, target))
             return RenderTargetRegistry::Acquire(target);
-        // Custom Render Texture (.cqcrt): shader'ın güncellediği doku
+        // Custom Render Texture (.cqcrt): a texture the shader updates
         if (CustomRenderTextures::IsAsset(path))
             return CustomRenderTextures::Acquire(path);
-        // Render Texture varlığı (.cqrt): aynı adlı render hedefi, dosyadaki boyutta
+        // Render Texture asset (.cqrt): a render target with the same name, at the size in the file
         if (RenderTargetRegistry::IsAsset(path))
         {
             std::string name;
@@ -85,12 +85,12 @@ namespace Conqueror
 
     namespace
     {
-        // Yüklenen dokuların kaynak dosyaları (çözülmüş yol -> son bilinen yazma zamanı)
+        // The source files of the loaded textures (resolved path -> last known write time)
         struct WatchedFile
         {
             std::weak_ptr<Texture2D> Texture;
             std::filesystem::file_time_type Time{};
-            std::string Source;   // yüklendiği dosya (görsel ya da .crn)
+            std::string Source;   // the file it was loaded from (an image or .crn)
             bool Missing = false;
         };
         std::unordered_map<std::string, WatchedFile>& Watched()
@@ -98,8 +98,9 @@ namespace Conqueror
             static std::unordered_map<std::string, WatchedFile> s;
             return s;
         }
-        // Dokunun yüklendiği dosya: yükleyici gibi önce Crunch'lanmış "<görsel>.crn" (oyun derlemesinde ve özgün görseli
-        // çıkarılmış projede tek kaynak), yoksa görselin kendisi; ikisi de yoksa boş (dosya silinmiş)
+        // The file the texture was loaded from: like the loader, first the crunched "<image>.crn" (the only source in a
+        // game build and in a project whose original image was removed), otherwise the image itself; empty if neither
+        // exists (the file was deleted)
         std::string SourceFile(const std::string& path)
         {
             std::error_code ec;
@@ -150,11 +151,13 @@ namespace Conqueror
             else
             {
                 const auto time = std::filesystem::last_write_time(source, ec);
-                // Kaynak değiştiyse de (görsel çıkarıldı, yanında .crn var ya da .crn silindi) yeniden yükle
+                // Also reload if the source changed (the image was removed and there is a .crn next to it,
+                // or the .crn was deleted)
                 const bool switched = source != it->second.Source;
                 if (!ec && (it->second.Missing || switched || time != it->second.Time))
                 {
-                    // Dosya yazılırken okunmasın: zaman bir sonraki denetimde de aynıysa yükle
+                    // Do not read while the file is being written: load if the time is the same at
+                    // the next check too
                     if (!it->second.Missing && (switched || time != it->second.Time) && std::chrono::file_clock::now() - time < std::chrono::milliseconds(300))
                     {
                         ++it;
@@ -185,7 +188,7 @@ namespace Conqueror
         std::error_code ec;
         const std::string oldAbs = std::filesystem::weakly_canonical(oldPath, ec).generic_string();
         const std::string newAbs = std::filesystem::weakly_canonical(newPath, ec).generic_string();
-        // Aynı dosya ya da taşınan klasörün içindeki bir dosya: yeni yol (değilse boş)
+        // The same file or a file inside the moved folder: the new path (empty otherwise)
         auto moved = [](const std::string& path, const std::string& from, const std::string& to) -> std::string {
             if (path == from)
                 return to;
@@ -205,7 +208,8 @@ namespace Conqueror
                 continue;
             }
             tex->SetPath(std::filesystem::path(target).make_preferred().string());
-            // Önbellek anahtarı çağıranın verdiği yazımdı (göreli ya da mutlak): yeni dosyanın mutlak yoluyla
+            // The cache key was the spelling the caller gave (relative or absolute): with the new file's
+            // absolute path
             rekeyed.push_back({ tex->GetPath(), it->second });
             it = s_Cache.erase(it);
         }

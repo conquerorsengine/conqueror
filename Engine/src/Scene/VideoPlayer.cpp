@@ -57,7 +57,7 @@ namespace Conqueror
             virtual int FrameCount() const = 0;
             virtual double FrameTime(int i) const = 0;
             virtual double Duration() const = 0;
-            // false: bu kare boş (önceki kare kalır)
+            // false: this frame is empty (the previous frame stays)
             virtual bool Decode(int frame, std::vector<uint8_t>& rgba, int& w, int& h) = 0;
             bool HasAudio() const { return !Audio.empty() && AudioChannels > 0 && AudioRate > 0; }
             std::vector<int16_t> Audio;
@@ -119,7 +119,7 @@ namespace Conqueror
                 if (!ReadAt(m_Frames[(size_t)frame].first, data.data(), data.size()))
                     return false;
                 int comp = 0;
-                const StbFlipScope stbFlip(false);   // satırlar aşağıda FlipRows ile çevrilir
+                const StbFlipScope stbFlip(false);   // the rows are flipped below with FlipRows
                 stbi_uc* pixels = stbi_load_from_memory(data.data(), (int)data.size(), &w, &h, &comp, 4);
                 if (!pixels)
                     return false;
@@ -233,7 +233,7 @@ namespace Conqueror
             char m_Codec[4] = { 0, 0, 0, 0 };
         };
 
-        // Animasyonlu GIF (tüm kareler belleğe çözülür)
+        // Animated GIF (all frames are decoded into memory)
         class GifSource : public VideoSource
         {
         public:
@@ -286,7 +286,7 @@ namespace Conqueror
             double m_Duration = 0.0;
         };
 
-        // Klasördeki PNG / JPG / TGA dizisi (ada göre sıralı)
+        // A PNG / JPG / TGA sequence in a folder (sorted by name)
         class SequenceSource : public VideoSource
         {
         public:
@@ -337,7 +337,7 @@ namespace Conqueror
             std::vector<std::string> m_Files;
         };
 
-        // ---------------------------------------------------------------- ffmpeg ile dönüştürme
+        // ---------------------------------------------------------------- converting with ffmpeg
         std::string ShellQuote(const std::string& s)
         {
             std::string out = "\"";
@@ -370,7 +370,7 @@ namespace Conqueror
             fs::path project = Project::GetActiveProjectDirectory();
             fs::path cacheDir = (project.empty() ? fs::temp_directory_path(ec) : project / "Library") / "VideoCache";
             fs::create_directories(cacheDir, ec);
-            // libc++'ta file_time_type sayacı __int128: to_string için 64 bite indir
+            // In libc++ the file_time_type counter is __int128: reduce to 64 bits for to_string
             const long long stamp = (long long)fs::last_write_time(source, ec).time_since_epoch().count();
             const size_t key = std::hash<std::string>()(fs::absolute(source, ec).string() + "|" + std::to_string(stamp));
             fs::path out = cacheDir / (fs::path(source).stem().string() + "_" + std::to_string(key) + ".avi");
@@ -396,7 +396,7 @@ namespace Conqueror
             return out.string();
         }
 
-        // ---------------------------------------------------------------- Oynatıcı örnekleri
+        // ---------------------------------------------------------------- Player instances
         struct Instance
         {
             std::unique_ptr<VideoSource> Source;
@@ -432,7 +432,7 @@ namespace Conqueror
         std::shared_ptr<Shader> s_PlaneShader;
         GLuint s_PlaneVao = 0;
 
-        // Media Source / Playlist / Player -> oynatılacak dosya
+        // Media Source / Playlist / Player -> the file to play
         std::string MediaFileOf(const std::string& item)
         {
             if (!SimpleAssets::IsKind(item, "MediaSource"))
@@ -509,7 +509,7 @@ namespace Conqueror
                     std::string err;
                     if (ext != ".avi" || !s->Open(path, err))
                     {
-                        // MJPEG olmayan AVI ya da başka kap: ffmpeg ile bir kez dönüştür
+                        // A non-MJPEG AVI or another container: convert once with ffmpeg
                         std::string converted = TranscodeToMjpeg(path, inst.Error);
                         if (converted.empty())
                         {
@@ -523,7 +523,7 @@ namespace Conqueror
                     inst.Source = std::move(s);
                 }
             }
-            // Ses (PCM 16 bit): miniaudio veri kaynağı
+            // Audio (PCM 16-bit): a miniaudio data source
             if (inst.Source->HasAudio() && vp.AudioOutput == VideoAudioOutput::Direct && AudioEngine::IsInitialized())
             {
                 const auto& pcm = inst.Source->Audio;
@@ -575,7 +575,8 @@ namespace Conqueror
                 case VideoRenderMode::MaterialOverride:
                     if (auto* mr = reg.try_get<MeshRendererComponent>(target))
                     {
-                        // Malzemenin taban dokusu video karesi (Unity VideoPlayer Material Override); nesneye özel örnek
+                        // The material's base texture is the video frame (Unity VideoPlayer Material Override); an
+                        // instance for the object
                         MeshRendererMaterial::SetTexture(*mr, tex);
                         if (vp.Emissive)
                         {
@@ -658,7 +659,8 @@ namespace Conqueror
                         ma_sound_stop(inst.Sound);
                 }
 
-                // Zaman: ses varsa ses imlecini izle (dudak senkronu), yoksa kare süresi
+                // Time: follow the audio cursor if there is audio (lip sync), otherwise the frame
+                // duration
                 const double duration = std::max(src.Duration(), 1e-3);
                 if (inst.Playing)
                 {
@@ -676,7 +678,7 @@ namespace Conqueror
                         }
                         else if (inst.Playlist.size() > 0 && (inst.PlaylistIndex + 1 < (int)inst.Playlist.size() || inst.MediaLoop))
                         {
-                            // Sıradaki öğe (Shuffle: rastgele, aynısı tekrar seçilmez)
+                            // The next item (Shuffle: random, the same one is not picked again)
                             if (inst.MediaShuffle && inst.Playlist.size() > 1)
                             {
                                 int next = inst.PlaylistIndex;
@@ -697,7 +699,7 @@ namespace Conqueror
                     }
                 }
 
-                // Kare çöz + yükle (yalnızca değişince)
+                // Decode + upload a frame (only when it changes)
                 const int frame = std::min(FrameAt(src, inst.Time), src.FrameCount() - 1);
                 if (frame != inst.UploadedFrame)
                 {
@@ -716,7 +718,7 @@ namespace Conqueror
                 if (inst.Texture)
                     ApplyToTargets(scene, e, vp, inst.Texture);
             }
-            // Silinmiş varlıkların oynatıcıları
+            // Players of deleted entities
             for (auto it = all.begin(); it != all.end();)
             {
                 if (it->first.first == &scene && (!reg.valid((entt::entity)it->first.second) || !reg.all_of<VideoPlayerComponent>((entt::entity)it->first.second)))

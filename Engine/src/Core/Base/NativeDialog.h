@@ -4,17 +4,19 @@
 
 namespace Conqueror
 {
-    // 375: sistemin dosya iletişim kutusu (NFD) açıkken uygulamanın pencere olayları işlenir. Eskiden GTK iletişim kutusu kendi döngüsünde
-    // beklerken editörün penceresi hiçbir olay almıyor, birleştiricinin canlılık yoklamasına (ping) yanıt vermiyordu: GNOME bir iki saniye
-    // sonra "ConquerorEngine Yanıtlamıyor" diyordu. Pump iletişim kutusunun döngüsünden sık sık çağrılır: olaylar işlenir (yoklama
-    // yanıtlanır), kutu kipli olduğundan editöre giden tuş / fare girdisi atılır, boyut ve kapatma isteği kutu kapanınca uygulanır
+    // 375: while the system's file dialog (NFD) is open, the application's window events are processed. While the GTK dialog waited in its
+    // own loop, the editor's window used to receive no events and did not answer the compositor's liveness ping: GNOME said
+    // "ConquerorEngine is not responding" after a second or two. Pump is called often from the dialog's loop: the events are processed
+    // (the ping is answered), since the dialog is modal the key / mouse input going to the editor is dropped, and a resize or close
+    // request is applied when the dialog closes
     namespace NativeDialog
     {
-        // NFD_SetEventPump'a verilir; sıfırdan farklı dönerse açık iletişim kutusu iptal edilir (test: CQ_NATIVE_DIALOG_TEST_CANCEL_MS)
+        // Given to NFD_SetEventPump; if it returns non-zero the open dialog is cancelled (test: CQ_NATIVE_DIALOG_TEST_CANCEL_MS)
         CQ_API int Pump(void* user);
-        // Kutu şu an açık mı (Pump çağrıldı, ana döngüye dönülmedi)
+        // Is a dialog open now (Pump was called, the main loop has not been returned to)
         CQ_API bool Active();
-        // Son kapanan kutu: açık kaldığı süre, olayların işlenme sayısı ve iki işleme arasındaki en uzun süre (saniye; test / tanı)
+        // The last closed dialog: how long it stayed open, how many times the events were processed and the longest time between
+        // two passes (seconds; test / diagnosis)
         struct Stats
         {
             uint32_t Dialogs = 0;

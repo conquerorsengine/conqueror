@@ -9,17 +9,19 @@
 
 namespace Conqueror
 {
-    // Ateşle-unut sesler (efekt, arayüz, adım sesi): aynı ses üst üste çalabilir, bitince kendiliğinden silinir.
-    // Kısa dosyalar bir kez çözülür ve miniaudio kaynak yöneticisinde paylaşılır; çıkış mikser grubuna gider.
+    // Fire-and-forget sounds (effects, UI, footsteps): the same sound may play overlapping and is deleted by
+    // itself when done. Short files are decoded once and shared in miniaudio's resource manager; the output goes
+    // to a mixer group.
     class CQ_API AudioOneShots
     {
     public:
-        static constexpr int MaxVoices = 64;      // aşılırsa en eski ses kesilir
+        static constexpr int MaxVoices = 64;      // if exceeded, the oldest sound is cut
 
-        // path: mutlak ya da çalışma klasörüne göreli dosya. Döndürür: tutamaç (0: çalınamadı)
+        // path: an absolute file or one relative to the working folder. Returns: a handle (0: could
+        // not play)
         static uint32_t Play(const std::string& path, float volume = 1.0f, float pitch = 1.0f, float pan = 0.0f,
                              const std::string& group = "SFX");
-        // 3B konumlu (dinleyiciye uzaklıkla azalır)
+        // positioned in 3D (attenuates with the distance to the listener)
         static uint32_t PlayAt(const std::string& path, const glm::vec3& position, float volume = 1.0f, float pitch = 1.0f,
                                const std::string& group = "SFX", float minDistance = 1.0f, float maxDistance = 50.0f);
         static bool IsPlaying(uint32_t handle);
@@ -27,9 +29,9 @@ namespace Conqueror
         static void StopAll();
         static int GetActiveCount();
 
-        // Biten sesleri temizle (oyun döngüsü her karede çağırır)
+        // Clean up finished sounds (the game loop calls it every frame)
         static void Update();
-        // Ses motoru kapanmadan önce
+        // Before the audio engine shuts down
         static void Shutdown();
     };
 }

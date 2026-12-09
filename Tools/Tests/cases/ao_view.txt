@@ -1,7 +1,7 @@
 # template: fps
-# 317: Viewport'un Ambient Occlusion görünümü bembeyazdı: hata ayıklama görünümlerinde son işleme kapalı olduğu için SSAO hiç
-# hesaplanmıyor, yalnız malzemenin AO dokusu (şablonlarda yok, 1) görünüyordu. Şimdi malzeme AO'su x SSAO ham olarak gösterilir
-# (Unreal'ın AO görselleştirmesi, Unity HDRP'nin SSAO hata ayıklama görünümü gibi): piramidin küp araları ve diplerindeki koyuluk
+# 317: the Viewport's Ambient Occlusion view was pure white: since post-processing is off in the debug views, SSAO was never
+# computed and only the material's AO texture (none in the templates, 1) showed. Now material AO x SSAO is shown raw (like
+# Unreal's AO visualisation and Unity HDRP's SSAO debug view): the darkness in the pyramid's cube gaps and at their bases
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
@@ -12,7 +12,7 @@ wait 40
 viewport_region 0.41 0.45 0.56 0.62 lum min <200
 cvar r.SSAO 0
 wait 30
-# SSAO kapalıyken yalnız malzeme AO'su: beyaz
+# With SSAO off, only the material AO: white
 viewport_region 0.41 0.45 0.56 0.62 lum min >235
 shading shaded
 quit

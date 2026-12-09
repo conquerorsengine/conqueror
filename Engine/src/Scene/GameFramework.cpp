@@ -51,7 +51,7 @@ namespace Conqueror
             return {};
         }
 
-        // Pawn'ın (kendisi ya da çocuklarından) ilk kamerasını birincil yap
+        // Make the Pawn's (its own or its children's) first camera the primary one
         void Possess(Scene& scene, Entity pawn)
         {
             Entity cam;
@@ -90,7 +90,7 @@ namespace Conqueror
             }
             if (starts.empty())
                 return kNull;
-            // Kararlı sıra (sahnedeki ad sırası değil, oluşturulma sırası)
+            // A stable order (the creation order, not the order of names in the scene)
             std::sort(starts.begin(), starts.end());
             size_t pick = 0;
             if (mode && mode->ChooseStart == PlayerStartChoice::Random)
@@ -134,7 +134,7 @@ namespace Conqueror
                 scene.DestroyEntity(Entity{ (entt::entity)mode.Pawn, &scene });
             mode.Pawn = kNull;
 
-            // Doğuş noktası: Player Start (etiket filtreli) ya da Game Mode'un kendi konumu
+            // Spawn point: a Player Start (tag filtered) or the Game Mode's own position
             const std::string tag = startTag.empty() ? mode.PlayerStartTag : startTag;
             uint32_t start = FindPlayerStart(scene, tag);
             Entity at = start != kNull ? Entity{ (entt::entity)start, &scene } : gm;
@@ -157,7 +157,8 @@ namespace Conqueror
             mode.RespawnTimer = -1.0f;
             if (mode.PossessCamera)
                 Possess(scene, pawn);
-            // Oyun başında betikler henüz başlamadı: olaylar ilk karede (Update) gönderilir
+            // At game start the scripts have not started yet: the events are sent on the first
+            // frame (Update)
             if (s_DeferSpawnEvents)
                 mode.PendingSpawnEvents = true;
             else
@@ -255,7 +256,8 @@ namespace Conqueror
                 }
                 sa.LaggedSocket = socket;
                 sa.HasLagged = true;
-                // Çocukları kolun ucuna yerleştir (yerel uzayda), kontrol dönüşünde kameraya yön ver
+                // Place the children at the end of the arm (in local space), point the camera with
+                // the control rotation
                 glm::mat4 inv = glm::inverse(world);
                 glm::vec3 local = glm::vec3(inv * glm::vec4(socket, 1.0f));
                 for (Entity child : arm.GetChildren())
@@ -264,7 +266,7 @@ namespace Conqueror
                     tc.Position = local;
                     if (sa.UseControlRotation)
                     {
-                        // Dünya dönüşü = kontrol dönüşü: üst dönüşü telafi et
+                        // World rotation = control rotation: compensate the parent rotation
                         glm::quat parentRot = glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(world[0])), glm::normalize(glm::vec3(world[1])), glm::normalize(glm::vec3(world[2]))));
                         tc.Rotation = glm::eulerAngles(glm::inverse(parentRot) * rot);
                     }
@@ -283,7 +285,7 @@ namespace Conqueror
             {
                 Entity e{ h, &scene };
                 const auto& ba = view.get<BoneAttachmentComponent>(h);
-                // İskeletli model: en yakın ata (ya da varlığın kendisi değil)
+                // A skinned model: the nearest ancestor (not the entity itself)
                 Entity model;
                 for (Entity p = e.GetParent(); p; p = p.GetParent())
                     if (p.HasComponent<MeshRendererComponent>() && p.GetComponent<MeshRendererComponent>().IsModel())
@@ -294,7 +296,8 @@ namespace Conqueror
                 glm::mat4 bone;
                 if (!model || !RigConstraints::GetBoneWorldTransform(scene, (uint32_t)(entt::entity)model, ba.Bone, bone))
                     continue;
-                // Kemik matrisi modelin ölçeğini içerir: yönü ve konumu al, ölçeği varlığın kendisinden
+                // The bone matrix contains the model's scale: take the direction and position, the
+                // scale from the entity itself
                 glm::vec3 pos = glm::vec3(bone[3]);
                 glm::quat rot = glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(bone[0])), glm::normalize(glm::vec3(bone[1])), glm::normalize(glm::vec3(bone[2]))));
                 rot = rot * glm::quat(glm::radians(ba.RotationOffset));

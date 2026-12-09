@@ -63,7 +63,7 @@ namespace Conqueror::Editor
             return Value::MakeObject(m);
         }
 
-        // Addon çağrıları sırasında betik bağlamı: editör sahnesi, varlık yok
+        // The script context during addon calls: the editor scene, no entity
         struct EditorScriptScope
         {
             Scene* PrevScene;
@@ -103,7 +103,7 @@ namespace Conqueror::Editor
             inst.Messages.erase(inst.Messages.begin());
     }
 
-    // ------------------------------------------------------------------ Yükleme
+    // ------------------------------------------------------------------ Loading
 
     void AddonHost::Sync()
     {
@@ -130,7 +130,7 @@ namespace Conqueror::Editor
 
     void AddonHost::ReloadAll()
     {
-        // Panel açık/kapalı durumunu yeniden yüklemede koru
+        // Keep the panel open / closed state across reloads
         std::vector<std::pair<std::string, std::string>> openPanels;
         for (auto& inst : m_Instances)
             for (auto& p : inst->Panels)
@@ -198,7 +198,7 @@ namespace Conqueror::Editor
             return false;
         }
 
-        // İlk script/class bildirimi addon nesnesidir
+        // The first script / class declaration is the addon object
         CQS::CQSLexer lexer;
         CQS::CQSParser parser;
         std::vector<std::string> classes;
@@ -308,7 +308,7 @@ namespace Conqueror::Editor
             if (inst->Menu.empty() && inst->Panels.empty())
                 continue;
             any = true;
-            // "Kategori/Öğe" yolu: alt menüler
+            // A "Category/Item" path: submenus
             for (auto& item : inst->Menu)
             {
                 std::vector<std::string> parts;
@@ -374,9 +374,9 @@ namespace Conqueror::Editor
                     m_InPanel = true;
                     m_DisabledDepth = 0;
                     m_IndentDepth = 0;
-                    const std::string method = panel.Method;  // çizim sırasında panel listesi değişebilir
+                    const std::string method = panel.Method;  // the panel list may change while drawing
                     Call(*inst, method);
-                    // Betik dengesiz bıraktıysa ImGui yığınını düzelt
+                    // Fix the ImGui stack if the script left it unbalanced
                     for (; m_DisabledDepth > 0; --m_DisabledDepth) ImGui::EndDisabled();
                     for (; m_IndentDepth > 0; --m_IndentDepth) ImGui::Unindent();
                     m_InPanel = false;
@@ -402,7 +402,7 @@ namespace Conqueror::Editor
         AddonHost* host = this;
         auto scene = [host]() -> Scene* { return host->m_Hooks.GetScene ? host->m_Hooks.GetScene().get() : nullptr; };
 
-        // ---- Kayıt
+        // ---- Registration
         vm->DefineNative("EditorAddMenuItem", [self](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             self->Menu.push_back({ Arg(argc, args, 0), Arg(argc, args, 1) });
@@ -435,7 +435,7 @@ namespace Conqueror::Editor
             return Value::MakeNull();
         }, 1);
 
-        // ---- Editör durumu
+        // ---- Editor state
         vm->DefineNative("EditorGetSelection", [host](int, Value*) -> Value {
             auto* list = new CQS::CQSListObject();
             if (host->m_Hooks.GetSelection)
@@ -466,8 +466,8 @@ namespace Conqueror::Editor
             if (s->m_Registry.valid(h)) host->m_Hooks.Focus(Entity{ h, s });
             return Value::MakeNull();
         }, 1);
-        // 267: AI paneline sağlayıcı ekleyen eklentiler (model seçicide eklentinin adıyla ayrı grup). Claude Code: kullanıcının kurulu
-        // claude programı (değiştirilmeden; kendi girişi ve aboneliğiyle)
+        // 267: extensions that add a provider to the AI panel (a separate group with the extension's name in the model selector).
+        // Claude Code: the user's installed claude program (unmodified; with its own sign-in and subscription)
         vm->DefineNative("EditorAIRegisterClaudeCode", [self](int, Value*) -> Value {
             const std::string name = "Claude Code";
             AI::AIManager::Get().RegisterExtensionProvider(name, std::make_unique<AI::ClaudeCodeProvider>());
@@ -495,7 +495,7 @@ namespace Conqueror::Editor
             return Value::MakeString(Project::GetActiveProjectDirectory().generic_string());
         }, 0);
         vm->DefineNative("EditorRunUndoable", [host, self](int argc, Value* args) -> Value {
-            // Panel düğmelerinden: metodu geri alınabilir eylem olarak çalıştır
+            // From the panel buttons: run the method as an undoable action
             if (argc < 2) return Value::MakeBool(false);
             host->Run(*self, Arg(argc, args, 1), Arg(argc, args, 0));
             return Value::MakeBool(self->Error.empty());
@@ -511,7 +511,7 @@ namespace Conqueror::Editor
             return Value::MakeObject(list);
         }, 0);
 
-        // ---- Gui (yalnızca panel çiziminde)
+        // ---- Gui (only while drawing a panel)
         vm->DefineNative("GuiText", [host](int argc, Value* args) -> Value {
             if (host->m_InPanel) ImGui::TextWrapped("%s", Arg(argc, args, 0).c_str());
             return Value::MakeNull();

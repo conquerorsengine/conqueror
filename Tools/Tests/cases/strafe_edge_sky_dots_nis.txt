@@ -1,8 +1,9 @@
 # template: fps
-# 366 (TAA + NIS): yana hızlı yürürken piramidin açtığı gökyüzünde silüetin 1-3 piksel yanında noktalı koyu sütun kalıyordu (yerel TAA'daki
-# 336 çizgisinin TAAU karşılığı). Tam derinliğe göre bu karede tamamen gökyüzü olan pikselin geçmişinin yerinde önceki karede belirgin bir
-# yüzey payı varsa ve o yüzey buraya kendi hareketiyle gelmiyorsa (geri çekilen kenar) geçmiş atılır; yalnız gökyüzü örnekleriyle yeniden
-# başlar. Ölçü: SSAA kaydına göre gökyüzü bandında iki yatay komşusundan koyu tek pikseller (kare başına)
+# 366 (TAA + NIS): strafing quickly, a dotted dark column stayed in the sky the pyramid uncovered, 1-3 pixels beside the silhouette (the
+# TAAU counterpart of native TAA's 336 line). By the exact depth, if a pixel that is all sky in this frame had a clear surface share at its
+# history's place in the previous frame and that surface does not come here by its own motion (a receding edge), the history is dropped; it
+# restarts with only sky samples. Measure: against the SSAA recording, single pixels darker than their two horizontal neighbours in the sky
+# band (per frame)
 timeout 900
 wait 40
 entity delete "Moving Target 0"

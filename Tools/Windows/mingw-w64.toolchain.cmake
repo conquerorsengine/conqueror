@@ -1,15 +1,15 @@
-# Windows (x64) oyuncusunu / editörünü Linux'tan MinGW-w64 ile çapraz derleme.
+# Cross-compiling the Windows (x64) player / editor from Linux with MinGW-w64.
 #   Fedora: sudo dnf install mingw64-gcc-c++ mingw64-winpthreads-static
 #   Debian / Ubuntu: sudo apt install g++-mingw-w64-x86-64-posix
 #   cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/Windows/mingw-w64.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
-# C++ çalışma zamanı statik bağlanır (CMakeLists: WIN32 AND NOT MSVC -> -static): oyun klasörüne libstdc++ DLL'i gerekmez.
+# The C++ runtime is linked statically (CMakeLists: WIN32 AND NOT MSVC -> -static): the game folder needs no libstdc++ DLL.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
 
 set(CQ_MINGW_PREFIX "x86_64-w64-mingw32" CACHE STRING "MinGW-w64 tool prefix")
 find_program(CMAKE_C_COMPILER NAMES ${CQ_MINGW_PREFIX}-gcc ${CQ_MINGW_PREFIX}-clang REQUIRED)
 find_program(CMAKE_CXX_COMPILER NAMES ${CQ_MINGW_PREFIX}-g++ ${CQ_MINGW_PREFIX}-clang++ REQUIRED)
-# windres yolda kesme işareti olunca bozulur: sarmalayıcı (Python 3) üzerinden
+# windres breaks with an apostrophe in the path: through a wrapper (Python 3)
 find_program(CQ_REAL_WINDRES NAMES ${CQ_MINGW_PREFIX}-windres)
 set(ENV{CQ_WINDRES} "${CQ_REAL_WINDRES}")
 set(CMAKE_RC_COMPILER "${CMAKE_CURRENT_LIST_DIR}/windres-wrapper.py")
