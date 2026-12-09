@@ -1,6 +1,6 @@
 #language GLSL
-// Tam ekran hareket vektörleri (FSR 2 girişi): her pikselin önceki karedeki titreşimsiz konumu - bu karedeki titreşimsiz konumu
-// (uv). Kamera hareketi derinlikten yeniden izdüşümle; hareket eden opak nesnelerde kendi hız vektörü (m_Velocity).
+// Full-screen motion vectors (FSR 2 input): each pixel's unjittered position in the previous frame - its unjittered position in
+// this frame (uv). Camera motion by reprojection from the depth; on moving opaque objects their own velocity (m_Velocity).
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -17,11 +17,11 @@ void main()
 layout(location = 0) out vec2 MotionOut;
 in vec2 v_UV;
 uniform sampler2D u_Depth;
-uniform sampler2D u_Velocity;    // xy uv: şimdiki - önceki; x > 5000: yok
+uniform sampler2D u_Velocity;    // xy uv: current - previous; x > 5000: none
 uniform int u_HasVelocity = 0;
 uniform int u_CameraStill = 0;
-uniform mat4 u_InvViewProj;      // titreşimli
-uniform mat4 u_PrevViewProj;     // önceki karenin titreşimsiz matrisi
+uniform mat4 u_InvViewProj;      // jittered
+uniform mat4 u_PrevViewProj;     // the previous frame's unjittered matrix
 uniform vec2 u_JitterUV;
 float ViewW(vec2 uv, float d)
 {
@@ -44,10 +44,11 @@ void main()
             velocity = ov.xy;
         else if (depth < 1.0)
         {
-            // 309: hareket eden nesnenin temas kenarı (zeminde sürüklenen küpün alt kenarı). FSR 2 hareket vektörünü 3x3'ün en yakın
-            // derinliğinden alır; küpün alt kenarında en yakın örnek önündeki durağan zemindir, kenarın geçmişi zeminin hareketiyle
-            // (kenarın eski yerinden) gelip reddediliyor, sürüklenen küpün alt kenarı merdivenli kalıyordu. Kesin hızlı hareket eden
-            // nesnenin yalnız temas payı kadar önündeki durağan piksel nesnenin hareketini yazar (TAA / TAAU'daki temas kenarı kuralı)
+            // 309: the contact edge of a moving object (the bottom edge of a cube dragged on the floor). FSR 2 takes the motion vector
+            // from the nearest depth of the 3x3; at the cube's bottom edge the nearest sample is the static floor in front of it, the
+            // edge's history came with the floor's motion (from the edge's old place) and was rejected, and the dragged cube's bottom
+            // edge stayed stair-stepped. A static pixel in front of an object moving with an exact velocity, only within the contact
+            // margin, writes the object's motion (the contact edge rule in TAA / TAAU)
             ivec2 p = ivec2(gl_FragCoord.xy);
             ivec2 sz = textureSize(u_Velocity, 0);
             float wSelf = ViewW(v_UV, depth);
@@ -71,5 +72,5 @@ void main()
             }
         }
     }
-    MotionOut = -velocity;   // FSR 2: önceki konum = uv + hareket
+    MotionOut = -velocity;   // FSR 2: previous position = uv + motion
 }

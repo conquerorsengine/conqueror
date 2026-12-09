@@ -1,9 +1,10 @@
 # template: fps
 # second-project: Tetris
-# 303: File > Open Project projeyi aynı süreçte değiştiriyordu; açık Prefab Mode kapanmıyor, Play'e basınca (Prefab Mode kapanırken)
-# önceki projenin sakladığı sahne geri yükleniyordu (EmberTrail'den Tetris'e geçince Tetris'te EmberTrail'in Menu sahnesi oynuyordu).
-# 302: İçerik Tarayıcısı'nın araması yeni projeye taşınıyordu. Şimdi editör Unity / Unreal / Godot gibi yeni projeyle yeniden başlar:
-# Prefab Mode kaydedilip kapanır, süreç yeni projeyle açılır (ikinci betik #@relaunch'tan sonra yeniden başlayan editörde çalışır)
+# 303: File > Open Project switched the project in the same process; an open Prefab Mode did not close, and pressing Play (while
+# Prefab Mode closed) restored the scene the previous project had stored (going from EmberTrail to Tetris, EmberTrail's Menu scene
+# played in Tetris). 302: the Content Browser's search carried over to the new project. Now the editor restarts with the new project
+# like Unity / Unreal / Godot: Prefab Mode is saved and closed, the process opens with the new project (the second script runs in the
+# editor restarted after #@relaunch)
 wait 40
 uieditor open_widget Assets/UI/HUD.cqwidget
 wait 10

@@ -21,10 +21,11 @@ namespace Conqueror
             return s;
         }
 
-        int s_Quiet = 0;    // fare farkı bastırılacak kare sayısı (imleç kilidi geçişi, geçersiz konumdan dönüş)
-        int s_ConsumeFrames = 0;                              // ConsumeHeldButtons: bu kadar kare içinde basılı görülenler
-                                                              // (tık GLFW'de ImGui'den bir kare önce görülebilir)
-        bool s_Consumed[GameInput::ButtonCount] = {};         // bırakılana kadar oyuna gitmeyen tuşlar
+        int s_Quiet = 0;    // number of frames the mouse delta is suppressed (a cursor lock transition, coming back from an invalid position)
+        int s_ConsumeFrames = 0;                              // ConsumeHeldButtons: the ones seen held within this many frames
+                                                              // (a click may be seen in GLFW a frame before
+                                                              // ImGui)
+        bool s_Consumed[GameInput::ButtonCount] = {};         // keys that do not go to the game until released
 
         bool ValidKey(KeyCode key) { return (int)key >= 0 && (int)key < GameInput::KeyCount; }
         bool ValidButton(MouseCode b) { return (int)b >= 0 && (int)b < GameInput::ButtonCount; }
@@ -35,8 +36,8 @@ namespace Conqueror
         auto& s = S();
         s.Previous = s.Fed ? s.Current : frame;
         s.Current = frame;
-        // İmleç kilitlendi / bırakıldı: bu karede fare hareketi yok
-        // (GLFW kilitten sonraki ilk olayda imleci merkeze alabilir: iki kare)
+        // The cursor was locked / released: no mouse motion this frame (GLFW may centre the cursor
+        // on the first event after the lock: two frames)
         static uint32_t s_Epoch = 0;
         if (Input::GetCursorModeEpoch() != s_Epoch)
         {
@@ -48,7 +49,8 @@ namespace Conqueror
             --s_Quiet;
             s.Previous.MousePosition = frame.MousePosition;
         }
-        // Odak yoksa tuşlar oyuna gitmez; fare yalnızca görünüm üzerindeyken başlayan basışları alır
+        // Without focus the keys do not go to the game; the mouse only takes presses that started
+        // over the view
         if (!frame.KeyboardFocus)
             for (bool& k : s.Current.Keys) k = false;
         for (int b = 0; b < ButtonCount; ++b)
@@ -59,7 +61,8 @@ namespace Conqueror
         }
         if (!frame.MouseHover)
             s.Current.Scroll = 0.0f;
-        // Geri kilitleyen tık (ve onunla basılı tutulanlar) bırakılana kadar oyuna gitmez
+        // The click that locks again (and what is held with it) does not go to the game until
+        // released
         for (int b = 0; b < ButtonCount; ++b)
         {
             if (s_ConsumeFrames > 0 && frame.Buttons[b])
@@ -71,8 +74,8 @@ namespace Conqueror
         }
         if (s_ConsumeFrames > 0)
             --s_ConsumeFrames;
-        // Oyunun istediği imleç kilidi kullanıcı tarafından bırakıldı (Esc): oyun fareyi görmez; serbest imleç kamerayı
-        // döndürmez, editörde yapılan tıklamalar ateş etmez
+        // The cursor lock the game wants was released by the user (Esc): the game does not see the mouse; the free
+        // cursor does not turn the camera, clicks in the editor do not fire
         if (Input::IsCursorReleased())
         {
             s.Previous.MousePosition = frame.MousePosition;
@@ -154,7 +157,7 @@ namespace Conqueror
     {
         auto& s = S();
         glm::vec2 d = s.Fed ? s.Current.MousePosition - s.Previous.MousePosition : Input::GetMouseDelta();
-        // Sonsuz / anlamsız fark (geçersiz imleç konumu) oyuna hiç gitmez
+        // An infinite / meaningless delta (an invalid cursor position) never goes to the game
         if (!std::isfinite(d.x) || !std::isfinite(d.y) || std::fabs(d.x) > 1.0e5f || std::fabs(d.y) > 1.0e5f)
             return glm::vec2(0.0f);
         return d;

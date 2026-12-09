@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Conqueror's Engine — Parkur örneği: seviye seçim menüsü.
-// Solda kategoriler, sağda seçili kategorinin seviyeleri (en iyi süre, madalya, kilit).
-// Bir kategorinin ilk seviyesi hep açıktır; sonrakiler bir öncekini bitirince açılır ("Parkour.<id>.Done").
+// Conqueror's Engine - Parkour sample: the level select menu. Categories on the left, the selected
+// category's levels on the right (best time, medal, lock). A category's first level is always open; the
+// next ones open when the previous one is finished ("Parkour.<id>.Done").
 script ParkourMenu : ConquerorScript
 {
     [Tooltip("Kategoriler ';' ile; her biri 'AD:sahne|id|seviye adı,...' (Tools/gen_levels.py yazar)")]
@@ -41,7 +41,7 @@ script ParkourMenu : ConquerorScript
             }
             cats.Add({name: parts[0], levels: levels});
         }
-        // Son oynanan kategoriden başla
+        // Start from the last played category
         category = int(MathClamp(PrefsGetInt("Parkour.MenuCategory", 0), 0, MathMax(0, cats.Count - 1)));
         level = 0;
         SetCursorMode(0);
@@ -181,7 +181,7 @@ script ParkourMenu : ConquerorScript
     {
         var udt = GetUnscaledDeltaTime();
         time += udt;
-        // Arka plan: parkurun üzerinde yavaşça dönen kamera
+        // Background: a camera slowly orbiting over the course
         camAngle += udt * 0.05;
         var r = 22;
         EntitySetPosition(cam, MathSin(camAngle) * r, 15 + MathSin(camAngle * 0.7) * 2, -40 + MathCos(camAngle) * r);
@@ -196,7 +196,8 @@ script ParkourMenu : ConquerorScript
         }
         if (cats.Count == 0) { return; }
 
-        // Fare: üzerine gelme yalnızca fare hareket edince seçimi değiştirir (klavye seçimini ezmesin)
+        // Mouse: hovering changes the selection only when the mouse moves (so it does not override the
+        // keyboard selection)
         var mx = GetMouseX();
         var my = GetMouseY();
         var moved = mouseX >= 0 && (MathAbs(mx - mouseX) > 0.5 || MathAbs(my - mouseY) > 0.5);
@@ -239,7 +240,7 @@ script ParkourMenu : ConquerorScript
         UISetScale("MenuTitle", pulse, pulse);
     }
 
-    // Test kancası: bir seviyeyi doğrudan aç
+    // Test hook: open a level directly
     func DebugPlay(ci, li)
     {
         category = ci;

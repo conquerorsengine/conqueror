@@ -18,7 +18,7 @@ import tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKIP_DIRS = {"Library", "Logs", "logs", "Temp", "regression", "__pycache__", ".cache", "Cache", "Modules"}
-# Günlükler, hata ayıklama dosyaları, yerel önbellek / kara kutu; NVIDIA DLSS çalışma zamanı ASLA dağıtılmaz (ayrı lisans)
+# Logs, debug files, the local cache / black box; the NVIDIA DLSS runtime is NEVER distributed (separate license)
 SKIP_FILES = re.compile(r"(\.log|\.pdb|\.ilk|\.exp|\.lib|\.a|imgui\.ini|\.result\.txt|blackbox\.bin|\.log\.\d+)$|^libnvidia-ngx|^nvngx", re.I)
 
 
@@ -28,7 +28,7 @@ def engine_version():
 
 
 def tar_filter(info):
-    # Herkes okuyabilir, çalıştırılabilirler çalıştırılabilir kalır; sahiplik sıfır (tekrarlanabilir arşiv)
+    # Readable by everyone, executables stay executable; ownership zero (reproducible archive)
     info.uid = info.gid = 0
     info.uname = info.gname = ""
     info.mtime = 0
@@ -86,14 +86,14 @@ def main():
         path = os.path.join(args.out, name)
         info = json.dumps({"version": version, "commit": args.commit, "channel": args.channel}, indent=1).encode()
         with tarfile.open(path, "w:gz", compresslevel=9, format=tarfile.GNU_FORMAT) as tar:
-            # Düzen: bin/ (editör, Hub, oyuncu; RUNPATH $ORIGIN/../lib) + lib/ (paylaşımlı kitaplıklar)
+            # Layout: bin/ (editor, Hub, player; RUNPATH $ORIGIN/../lib) + lib/ (shared libraries)
             size = add_tree(tar, args.bin, "bin")
             if args.lib and os.path.isdir(args.lib):
                 for lib in sorted(os.listdir(args.lib)):
                     p = os.path.join(args.lib, lib)
                     if (".so" in lib or lib.endswith(".dylib")) and not SKIP_FILES.search(lib) and (os.path.isfile(p) or os.path.islink(p)):
                         size += add_tree(tar, p, os.path.join("lib", lib))
-            # Paketleyiciler (Build, betikleri editörün klasöründen yukarı doğru arar): Tools/<platform>
+            # Packagers (Build looks for the scripts upward from the editor's folder): Tools/<platform>
             for tool in ("Android", "Web", "iOS", "HarmonyOS", "Linux", "Windows", "macOS", "QNX", "Hurd", "FFmpeg"):
                 src = os.path.join(ROOT, "Tools", tool)
                 if os.path.isdir(src):

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# NVIDIA DLSS SDK'sını indirir (isteğe bağlı DLSS eklentisi için). SDK depoya girmez: NVIDIA RTX SDKs lisansı
-# (https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) SDK'nın açık kaynak lisansa tabi dağıtımını yasaklar. İndirip motoru
-# -DCQ_DLSS_SDK_DIR=<klasör> ile derleyen kişi bu lisansı kabul etmiş olur; DLSS'li oyunu dağıtırken lisansın dağıtım koşullarına uyar.
+# Downloads the NVIDIA DLSS SDK (for the optional DLSS plug-in). The SDK does not go into the repository: the NVIDIA RTX SDKs license
+# (https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) forbids distributing the SDK under an open source license. Whoever downloads
+# it and builds the engine with -DCQ_DLSS_SDK_DIR=<folder> accepts that license; when shipping a game with DLSS they follow its terms.
 #
-#   Tools/DLSS/fetch-dlss-sdk.sh <klasör> --accept-nvidia-license
-#   cmake -S . -B build -DCQ_DLSS_SDK_DIR=<klasör>
+#   Tools/DLSS/fetch-dlss-sdk.sh <folder> --accept-nvidia-license
+#   cmake -S . -B build -DCQ_DLSS_SDK_DIR=<folder>
 set -euo pipefail
 DLSS_TAG="v310.9.16"
 if [ $# -lt 2 ] || [ "$2" != "--accept-nvidia-license" ]; then

@@ -10,8 +10,8 @@
 
 namespace Conqueror::Editor
 {
-    // Çok sekmeli kod düzenleyici: sözdizimi renklendirme (CQS, C#, C++, Lua, Python, Java, GLSL, HLSL),
-    // canlı CQS teşhisi, bağlama duyarlı otomatik tamamlama, bul/değiştir, satıra git.
+    // Multi-tab code editor: syntax highlighting (CQS, C#, C++, Lua, Python, Java, GLSL, HLSL), live CQS
+    // diagnostics, context-aware auto completion, find / replace, go to line.
     class CodeEditorPanel
     {
     public:
@@ -26,10 +26,10 @@ namespace Conqueror::Editor
         bool HasUnsavedChanges() const;
 
         bool& GetIsOpen() { return m_IsOpen; }
-        // Kaydetme sonrası (ör. oyun sırasında betik sıcak yükleme)
+        // After saving (e.g. script hot reload during the game)
         std::function<void(const std::filesystem::path&)> OnFileSaved;
 
-        // Otomasyon/test: etkin belgeye metin yaz ve tamamlama listesini döndür
+        // Automation / test: write text into the active document and return the completion list
         bool TypeText(const std::string& text);
         std::vector<std::string> GetCompletionLabels() const;
         bool AcceptCompletion(int index = -1);
@@ -57,7 +57,7 @@ namespace Conqueror::Editor
             std::vector<Diagnostic> Diagnostics;
             std::filesystem::file_time_type DiskTime{};
             bool ChangedOnDisk = false;
-            bool UsesCRLF = false;              // kaydederken satır sonlarını koru
+            bool UsesCRLF = false;              // keep the line endings when saving
             int PendingGotoLine = -1;
         };
 
@@ -67,7 +67,7 @@ namespace Conqueror::Editor
             std::string Insert;
             std::string Detail;
             std::string Doc;
-            int Kind = 0;                       // 0 anahtar kelime, 1 fonksiyon, 2 değişken/alan, 3 sınıf, 4 kod parçası, 5 üye
+            int Kind = 0;                       // 0 keyword, 1 function, 2 variable / field, 3 class, 4 snippet, 5 member
             int Score = 0;
         };
 
@@ -98,7 +98,7 @@ namespace Conqueror::Editor
         bool m_ShowWhitespace = false;
         bool m_ShowProblems = true;
 
-        // Bul / değiştir / satıra git
+        // Find / replace / go to line
         bool m_ShowFind = false;
         bool m_ShowReplace = false;
         bool m_FindCase = false;

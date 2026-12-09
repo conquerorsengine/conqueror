@@ -1,8 +1,9 @@
 # template: fps
-# 394: sahne kaydı ve Hierarchy etiket deposunun iç sırasını kullanıyordu. EnTT silinen nesnenin yerine son nesneyi taşıdığından ortadan
-# bir nesne silinince en son oluşturulan nesne Hierarchy'de ve kaydedilen dosyada silinenin yerine atlıyordu (Git'te büyük sahte fark);
-# silme geri alınınca nesne sona ekleniyordu. Sahne artık kalıcı bir nesne sırası tutar: değişmeden kaydedilen dosya bayt bayt aynıdır,
-# silme diğerlerinin sırasını değiştirmez, geri alınan silme eski yerine döner
+# 394: the scene save and the Hierarchy used the tag storage's internal order. Since EnTT moves the last object into a deleted object's
+# place, deleting an object in the middle made the most recently created object jump into the deleted one's place in the Hierarchy and
+# in the saved file (a large fake diff in Git); undoing the delete appended the object at the end. The scene now keeps a persistent
+# object order: a file saved unchanged is byte for byte identical, a delete does not change the others' order, an undone delete goes
+# back to its old place
 timeout 300
 wait 60
 entity create OrderA

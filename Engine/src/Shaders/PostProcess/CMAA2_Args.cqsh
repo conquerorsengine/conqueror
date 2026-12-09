@@ -1,9 +1,9 @@
 #language GLSL
-// Intel CMAA2 (Conservative Morphological Anti-Aliasing 2.0), Apache 2.0 lisansı (External/CMAA2/license.txt): dolaylı gönderim argümanları ve sayaçlar.
-// External/CMAA2/CMAA2.hlsl (kalite HIGH, luma kenar algılama, LDR) glslang (HLSL -> SPIR-V) ve SPIRV-Cross (SPIR-V ->
-// GLSL 450) ile çevrildi. Elle değişiklikler: renk görüntüsü rgba8, değişken ofsetli texelFetchOffset -> texelFetch,
-// ekleme tamponlarına sınır denetimi (D3D taşan yazmaları yok sayar, OpenGL'de tanımsız), inout geçici değişkenleri 0 ile
-// başlatılır (sürücü uyarısı). Motor görüntü / örnekleyici layout(binding)'ini siler: birimler RunCMAA2'de adla atanır.
+// Intel CMAA2 (Conservative Morphological Anti-Aliasing 2.0), Apache 2.0 license (External/CMAA2/license.txt): the indirect dispatch arguments and
+// counters. External/CMAA2/CMAA2.hlsl (quality HIGH, luma edge detection, LDR) was translated with glslang (HLSL -> SPIR-V) and SPIRV-Cross (SPIR-V ->
+// GLSL 450). Manual changes: the colour image is rgba8, texelFetchOffset with a variable offset -> texelFetch, bounds checks on the append buffers (D3D
+// ignores out-of-range writes, undefined in OpenGL), the inout temporaries are initialised with 0 (a driver warning). The engine strips the image /
+// sampler layout(binding): the units are assigned by name in RunCMAA2.
 #type compute
 #version 450
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;

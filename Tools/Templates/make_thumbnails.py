@@ -27,8 +27,8 @@ OUT = os.path.join(ROOT, "Resources", "Templates", "Thumbnails")
 WORK = os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "thumbnails")
 RECT = tuple(int(v) for v in os.environ.get("CQ_THUMB_RECT", "405 185 1437 770").split())
 
-# Şablon başına oynatma süresi (kare) ve isteğe bağlı ek otomasyon satırları (ör. kamera / tuş). Çekirdek şablonlar
-# (empty, basic3d, basic2d) resimsiz kalır: kartlarında degrade + ikon.
+# Play time per template (frames) and optional extra automation lines (e.g. camera / keys). The core templates
+# (empty, basic3d, basic2d) stay without images: a gradient + icon on their cards.
 SHOTS = {
     "platformer2d": {"frames": 150},
     "fps": {"frames": 120},
@@ -48,8 +48,9 @@ SHOTS = {
     "featuretest": {"frames": 240},
 }
 
-# Nişancılar: oyuncu doğduğu yerde siper duvarına bakar; çekimden önce bakış görüş hattındaki en yakın bota çevrilir
-# (FirstPersonShooter yaw / pitch, MannequinCharacter controlYaw / controlPitch). Görünen bot yoksa arena ortasına.
+# Shooters: the player looks at a cover wall where they spawn; before the shot the view is turned to the nearest bot
+# in line of sight (FirstPersonShooter yaw / pitch, MannequinCharacter controlYaw / controlPitch). To the arena
+# centre if no bot is visible.
 AIM = """using nativebridge;
 var player = FindEntity("Player");
 var eye = EntityGetWorldPosition(player);
@@ -81,14 +82,14 @@ LogInfo("THUMB aim " + MODE + " yaw=" + yaw + " pitch=" + pitch + " target_dista
 """
 
 HIDE_UI = """using nativebridge;
-// Küçük resim: arayüz katmanları (HUD, ipuçları) görünmesin
+// Thumbnail: the UI layers (HUD, hints) must not show
 foreach (var c in FindEntitiesWithComponent("Canvas")) { EntitySetActive(c, false); }
 """
 
 
 
 def exe(name, legacy):
-    # 395: yeni ad (ConquerorsEngine ...); eski derleme klasörlerinde eski ad
+    # 395: the new name (ConquerorsEngine ...); the old name in old build folders
     for n in (name, legacy):
         for suffix in ("", ".exe"):
             p = os.path.join(BIN, n + suffix)
@@ -135,7 +136,8 @@ def shoot(tid):
     extra = list(spec.get("extra", []))
     pre = []
     if spec.get("sturdy"):
-        # Çekim bitene kadar oyuncu ölmesin (botlar onu arayıp görüş alanına gelsin)
+        # The player must not die until the shot is done (so the bots look for them and come into
+        # view)
         sturdy = os.path.join(WORK, "_sturdy.cqs")
         with open(sturdy, "w") as f:
             f.write('using nativebridge;\nvar p = FindEntity("Player");\nSetScriptField(p, "maxHealth", 1000000.0);\n'
@@ -145,7 +147,8 @@ def shoot(tid):
         aim = os.path.join(WORK, f"_aim_{tid}.cqs")
         with open(aim, "w") as f:
             f.write(AIM.replace("MODE", '"' + spec["aim"] + '"'))
-        # FPS bakışı aynı karede uygulanır (bot kaçmadan çek); TPS kamerası yay kolla yumuşak döner
+        # The FPS view is applied in the same frame (shoot before the bot escapes); the TPS camera
+        # turns smoothly with a spring arm
         extra += [f'run_cqs_file "{aim}"', "wait 3" if spec["aim"] == "fps" else "wait 30"]
     lines = ["wait 30", "focus Game", "play"] + pre + [f"wait {spec['frames']}"] + extra + \
             [f'run_cqs_file "{hide}"', "wait 4", f'screenshot "{shot}"', "stop", "quit"]
@@ -157,7 +160,7 @@ def shoot(tid):
         print(f"{tid}: no screenshot")
         return False
     img = Image.open(shot).convert("RGB").crop(RECT)
-    # 16:9 ortadan kırp, 640 x 360
+    # Crop 16:9 from the middle, 640 x 360
     w, h = img.size
     tw, th = (w, round(w * 9 / 16)) if w * 9 / 16 <= h else (round(h * 16 / 9), h)
     x0, y0 = (w - tw) // 2, (h - th) // 2

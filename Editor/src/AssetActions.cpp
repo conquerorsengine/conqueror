@@ -74,8 +74,8 @@ namespace Conqueror::Editor::AssetActions
         }
         if (e == ".cqanim")
         {
-            // Animation Clip bir nesneye bırakılınca: Animation bileşeni (yoksa) ve klip (varsayılan boşsa o, değilse listeye);
-            // Ctrl+Z ile geri alınır
+            // When an Animation Clip is dropped on an object: the Animation component (if missing) and the clip (the default if
+            // it is empty, otherwise into the list); undone with Ctrl+Z
             const std::string clip = SceneSerializer::ToAssetPath(path);
             auto before = EntitySnapshotCommand::Capture(entity);
             if (!entity.HasComponent<AnimationPlayerComponent>())
@@ -99,7 +99,8 @@ namespace Conqueror::Editor::AssetActions
         }
         if (e == ".cqvolume")
         {
-            // Volume Profile: nesnedeki Post Process Volume'a atanır (yoksa global hacim eklenir)
+            // Volume Profile: assigned to the object's Post Process Volume (a global volume is
+            // added if none)
             if (!entity.HasComponent<PostProcessVolumeComponent>())
                 entity.AddComponent<PostProcessVolumeComponent>().Shape = VolumeShape::Global;
             entity.GetComponent<PostProcessVolumeComponent>().Profile = SceneSerializer::ToAssetPath(path);
@@ -107,7 +108,8 @@ namespace Conqueror::Editor::AssetActions
         }
         if (e == ".cqphysmat2d")
         {
-            // Unity: Physics Material 2D bir nesneye bırakılınca Rigidbody 2D'ye (yoksa 2D çarpıştırıcılara) atanır
+            // Unity: a Physics Material 2D dropped on an object is assigned to the Rigidbody 2D (to the 2D
+            // colliders if none)
             if (entity.HasComponent<RigidBody2DComponent>()) { entity.GetComponent<RigidBody2DComponent>().PhysicsMaterial = path; return true; }
             bool any = false;
             if (entity.HasComponent<BoxCollider2DComponent>()) { entity.GetComponent<BoxCollider2DComponent>().PhysicsMaterial = path; any = true; }
@@ -158,7 +160,8 @@ namespace Conqueror::Editor::AssetActions
         else if (IsModel(e))
         {
             created = scene->CreateEntity(name);
-            // Model dosyası: Mesh Renderer'ın Mesh alanında (eski Model bileşeni Mesh Renderer'a katıldı)
+            // Model file: in the Mesh Renderer's Mesh field (the old Model component merged into the Mesh
+            // Renderer)
             auto& model = created.AddComponent<MeshRendererComponent>();
             model.MaterialInstance = nullptr;
             model.MaterialPath.clear();
@@ -183,10 +186,12 @@ namespace Conqueror::Editor::AssetActions
         }
         else if (Scripting::ScriptRuntimes::IsScriptFile(path))
         {
-            // Data Asset sınıfı nesneye eklenmez (Unity: ScriptableObject betiği GameObject'e eklenemez)
+            // A Data Asset class is not added to an object (Unity: a ScriptableObject script cannot be
+            // added to a GameObject)
             if (RefuseDataScript(path))
                 return {};
-            // Betik: hedef varlığa bileşen olarak eklenir (hedef yoksa betik adıyla yeni nesne)
+            // Script: added to the target entity as a component (a new object named after the
+            // script if there is no target)
             Entity target = parent ? parent : scene->CreateEntity(name);
             if (!target.HasComponent<ConquerorScriptComponent>())
                 target.AddComponent<ConquerorScriptComponent>();
@@ -246,7 +251,7 @@ namespace Conqueror::Editor::AssetActions
         if (!root)
             return {};
         std::string base = root.GetComponent<TagComponent>().Tag;
-        // Dosya adı için güvenli karakterler
+        // Safe characters for a file name
         for (char& c : base)
             if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
                 c = '_';
@@ -259,7 +264,7 @@ namespace Conqueror::Editor::AssetActions
             target = directory / (base + " " + std::to_string(i) + PrefabSerializer::Extension);
         if (!PrefabSerializer::Serialize(root, target))
             return {};
-        // Kaynak varlık artık bu prefab'ın örneği (Unity davranışı)
+        // The source entity is now an instance of this prefab (Unity behaviour)
         if (!root.HasComponent<PrefabInstanceComponent>())
             root.AddComponent<PrefabInstanceComponent>();
         root.GetComponent<PrefabInstanceComponent>().Prefab = PrefabSerializer::ToProjectPath(target);

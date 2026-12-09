@@ -24,8 +24,9 @@ namespace Conqueror
         std::copy(vertices, vertices + count, m_Vertices.begin() + first);
         ++m_Version;
         m_VertexBuffer->SetSubData(vertices, first * (uint32_t)sizeof(Vertex), count * (uint32_t)sizeof(Vertex));
-        // Kumaş gibi her karede değişen meshler: sınırlar köşelerle birlikte güncellenir (görüş kırpması onları yanlışlıkla
-        // gizlemesin). Tüm aralık yenilenince tam hesap, kısmi güncellemede (terrain fırçası) kutu yalnız büyür.
+        // Meshes that change every frame like cloth: the bounds are updated together with the vertices (so frustum culling
+        // does not hide them by mistake). When the whole range is refreshed it is a full computation; on a partial update
+        // (terrain brush) the box only grows.
         if (first == 0 && count == (uint32_t)m_Vertices.size())
         {
             ComputeBounds();
@@ -51,7 +52,8 @@ namespace Conqueror
 
     void Mesh::ComputeBounds()
     {
-        // Kutunun merkezi + yarı boyutu, sınır küresi aynı merkezden en uzak köşe
+        // The box centre + half size, the bounding sphere is the farthest corner from the same
+        // centre
         if (m_Vertices.empty())
             return;
         glm::vec3 mn = m_Vertices[0].Position, mx = mn;
@@ -90,17 +92,17 @@ namespace Conqueror
 
     void Mesh::SetupMesh()
     {
-        // Sınırlar: LOD seçimi (küre) ve görüş kırpması (kutu)
+        // Bounds: LOD selection (sphere) and frustum culling (box)
         ComputeBounds();
 
-        // Vertex Array oluştur
+        // Create the Vertex Array
         m_VertexArray = VertexArray::Create();
 
-        // Vertex Buffer oluştur
+        // Create the Vertex Buffer
         m_VertexBuffer = VertexBuffer::Create((float*)m_Vertices.data(), 
                                                (uint32_t)(m_Vertices.size() * sizeof(Vertex)));
 
-        // Vertex layout tanımla
+        // Define the vertex layout
         BufferLayout layout = {
             { ShaderDataType::Float3, "a_Position" },
             { ShaderDataType::Float3, "a_Normal" },
@@ -111,7 +113,7 @@ namespace Conqueror
         m_VertexBuffer->SetLayout(layout);
         m_VertexArray->AddVertexBuffer(m_VertexBuffer);
 
-        // Index Buffer oluştur
+        // Create the Index Buffer
         m_IndexBuffer = IndexBuffer::Create(m_Indices.data(), m_IndexCount);
         m_VertexArray->SetIndexBuffer(m_IndexBuffer);
     }
@@ -144,8 +146,7 @@ namespace Conqueror
         std::vector<Vertex> vertices;
         std::vector<uint32_t> indices;
 
-        // Cube vertices (24 vertex - her yüz için 4)
-        // Front face
+        // Cube vertices (24 vertices - 4 per face). Front face
         vertices.push_back({ {-1.0f, -1.0f,  1.0f}, { 0.0f,  0.0f,  1.0f}, { 1.0f,  0.0f,  0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f} });
         vertices.push_back({ { 1.0f, -1.0f,  1.0f}, { 0.0f,  0.0f,  1.0f}, { 1.0f,  0.0f,  0.0f}, {1.0f, 0.0f}, {1.0f, 0.0f} });
         vertices.push_back({ { 1.0f,  1.0f,  1.0f}, { 0.0f,  0.0f,  1.0f}, { 1.0f,  0.0f,  0.0f}, {1.0f, 1.0f}, {1.0f, 1.0f} });
@@ -181,7 +182,7 @@ namespace Conqueror
         vertices.push_back({ {-1.0f,  1.0f,  1.0f}, {-1.0f,  0.0f,  0.0f}, { 0.0f,  0.0f,  1.0f}, {1.0f, 1.0f}, {1.0f, 1.0f} });
         vertices.push_back({ {-1.0f,  1.0f, -1.0f}, {-1.0f,  0.0f,  0.0f}, { 0.0f,  0.0f,  1.0f}, {0.0f, 1.0f}, {0.0f, 1.0f} });
 
-        // Indices (her yüz için 2 triangle = 6 index)
+        // Indices (2 triangles per face = 6 indices)
         for (uint32_t i = 0; i < 6; i++)
         {
             uint32_t offset = i * 4;
@@ -296,7 +297,7 @@ namespace Conqueror
 
         float halfHeight = height * 0.5f;
 
-        // Yan yüzey
+        // Side surface
         for (uint32_t i = 0; i <= segments; i++)
         {
             float angle = (float)i / (float)segments * 2.0f * 3.14159f;
@@ -336,7 +337,7 @@ namespace Conqueror
             indices.push_back(next);
         }
 
-        // Üst kapak
+        // Top cap
         uint32_t topCenter = (uint32_t)vertices.size();
         Vertex tc;
         tc.Position = glm::vec3(0.0f, halfHeight, 0.0f);
@@ -402,7 +403,7 @@ namespace Conqueror
         std::vector<Vertex> vertices;
         std::vector<uint32_t> indices;
 
-        // Tepe noktası
+        // Apex
         Vertex apex;
         apex.Position = glm::vec3(0.0f, height, 0.0f);
         apex.Normal = glm::vec3(0.0f, 1.0f, 0.0f);
@@ -420,14 +421,14 @@ namespace Conqueror
         baseCenter.TexCoords2 = glm::vec2(0.5f, 0.0f);
         vertices.push_back(baseCenter);
 
-        // Taban çevresi
+        // Base circumference
         for (uint32_t i = 0; i <= segments; i++)
         {
             float angle = (float)i / (float)segments * 2.0f * 3.14159f;
             float x = std::cos(angle) * radius;
             float z = std::sin(angle) * radius;
 
-            // Yan yüzey için vertex
+            // Vertex for the side surface
             Vertex sideVertex;
             sideVertex.Position = glm::vec3(x, 0.0f, z);
             glm::vec3 toApex = glm::normalize(apex.Position - sideVertex.Position);
@@ -438,7 +439,7 @@ namespace Conqueror
             sideVertex.TexCoords2 = sideVertex.TexCoords;
             vertices.push_back(sideVertex);
 
-            // Taban için vertex
+            // Vertex for the base
             Vertex baseVertex;
             baseVertex.Position = glm::vec3(x, 0.0f, z);
             baseVertex.Normal = glm::vec3(0.0f, -1.0f, 0.0f);
@@ -448,7 +449,7 @@ namespace Conqueror
             vertices.push_back(baseVertex);
         }
 
-        // Yan yüzey üçgenleri (apex'ten taban'a)
+        // Side surface triangles (from the apex to the base)
         for (uint32_t i = 0; i < segments; i++)
         {
             uint32_t current = 2 + i * 2;
@@ -459,7 +460,7 @@ namespace Conqueror
             indices.push_back(next);
         }
 
-        // Taban üçgenleri
+        // Base triangles
         for (uint32_t i = 0; i < segments; i++)
         {
             uint32_t current = 3 + i * 2;
@@ -495,7 +496,7 @@ namespace Conqueror
             bottom.TexCoords2 = bottom.TexCoords;
             vertices.push_back(bottom);
 
-            // Üst
+            // Top
             Vertex top;
             top.Position = glm::vec3(x, shaftLength, z);
             top.Normal = normal;
@@ -505,7 +506,7 @@ namespace Conqueror
             vertices.push_back(top);
         }
 
-        // Shaft üçgenleri
+        // Shaft triangles
         for (uint32_t i = 0; i < segments; i++)
         {
             uint32_t current = i * 2;
@@ -548,7 +549,7 @@ namespace Conqueror
             vertices.push_back(headBase);
         }
 
-        // Head üçgenleri
+        // Head triangles
         for (uint32_t i = 0; i < segments; i++)
         {
             uint32_t current = headBaseStart + 1 + i;

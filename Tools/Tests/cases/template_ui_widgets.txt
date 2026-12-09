@@ -1,7 +1,8 @@
 # template: shortfilm
-# 199: şablonların ekran üstü canvas'ları UI Widget dosyasında (Assets/UI/*.cqwidget, Unreal'ın Widget Blueprint'i gibi); sahnede yalnız
-# UI Widget bileşenli varlık durur. Oyun başında widget kurulur ve öğeler dosyadaki kimliklerini alır: Director'ın canlandırdığı başlıklar
-# (Title, End Card, Fade) sahnedeki eski bağlarıyla bulunur. Kimlikler korunmayınca "THE LANTERN" başlığı hiç görünmüyordu
+# 199: the templates' screen-space canvases are in UI Widget files (Assets/UI/*.cqwidget, like Unreal's Widget Blueprint); only an entity
+# with a UI Widget component stays in the scene. At game start the widget is built and its elements get their IDs from the file: the
+# titles the Director animates (Title, End Card, Fade) are found with their old bindings in the scene. Without the IDs kept, the "THE
+# LANTERN" title never showed
 wait 60
 focus Game
 play

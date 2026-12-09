@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-// Test Script + Test Runner (Unity Test Framework karşılığı): TestScript'ten türeyen betiklerdeki Test* metotları
-// Edit Mode'da, PlayTest* metotları Play Mode'da çalışır. Assert çağrıları sonucu yazar.
+// Test Script + Test Runner (the counterpart of the Unity Test Framework): the Test* methods in scripts deriving
+// from TestScript run in Edit Mode, the PlayTest* methods in Play Mode. Assert calls write the result.
 namespace Conqueror
 {
     class Scene;
@@ -34,19 +34,19 @@ namespace Conqueror::Scripting::TestRunner
 
     CQ_API std::vector<Test>& Tests();
     CQ_API void Refresh();
-    // Seçili ad boşsa hepsi
+    // All if the selected name is empty
     CQ_API void RunEditMode(const std::string& onlyMethod = "");
-    // Play Mode testlerini başlatmaya hazırla; EditorLayer Play'e geçer, sonra her kare Update çağrılır
+    // Prepare to start the Play Mode tests; EditorLayer enters Play, then Update is called every frame
     CQ_API void QueuePlayMode(const std::string& onlyMethod = "");
     CQ_API bool HasQueuedPlayMode();
     // true: bitti, Play durdurulabilir
     CQ_API bool UpdatePlayMode(Scene& scene, float dt);
     CQ_API void CancelPlayMode();
     CQ_API int CountWithStatus(Status status);
-    // "Test Script" şablonu
+    // The "Test Script" template
     CQ_API std::string NewScriptTemplate(const std::string& className);
     void RegisterNatives(NativeRegistry* vm);
-    // Editor Utility betiği: Run metodu düzenleyici sahnesinde çalışır
+    // Editor Utility script: the Run method runs in the editor scene
     CQ_API bool RunEditorUtility(const std::string& script, Scene* scene, std::string* error = nullptr);
     CQ_API bool IsEditorUtility(const std::string& script);
 }

@@ -1,13 +1,14 @@
 using nativebridge;
 
-// Ragdoll istasyonu: manken merdivenin tepesinde bir an ayakta durur (idle animasyonu), sonra izleyiciye doğru itilir ve
-// basamaklardan yuvarlanır; birkaç saniyede bir başa döner (istasyona ne zaman gelinirse gelinsin düşüş görülür).
+// Ragdoll station: the mannequin stands for a moment at the top of the stairs (idle animation), then is pushed toward
+// the viewer and tumbles down the steps; every few seconds it starts over (the fall is visible whenever you arrive at
+// the station).
 script RagdollDemo : ConquerorScript
 {
     public float interval = 7.0;
-    public float standTime = 0.8;        // itilmeden önce ayakta durma (animasyon pozu oturur)
-    public float push = 260.0;           // tüm gövdeye dağıtılan itme (N·s; 60 kg -> ~4.3 m/s), basamakların inişi yönünde (-Z)
-    public float pushUp = 70.0;          // hafif yukarı: gövde öne devrilip basamaklardan yuvarlanır
+    public float standTime = 0.8;        // standing before the push (the animation pose settles)
+    public float push = 260.0;           // push spread over the whole body (N·s; 60 kg -> ~4.3 m/s), down the steps (-Z)
+    public float pushUp = 70.0;          // slightly up: the body tips forward and tumbles down the steps
     [Header("State")]
     public int drops = 0;
 
@@ -39,7 +40,7 @@ script RagdollDemo : ConquerorScript
             standTimer -= dt;
             if (standTimer <= 0.0)
             {
-                RagdollActivate(GetEntityId(), 0, pushUp, -push);   // nokta yok: itme kütleye oranla bütün gövdeye
+                RagdollActivate(GetEntityId(), 0, pushUp, -push);   // no point: the push goes to the whole body in proportion to the mass
                 drops++;
             }
             return;

@@ -31,9 +31,9 @@ namespace Conqueror::RayTracingShaders
 
     namespace
     {
-        // GPU düzeni (std430): üçgen = 3 köşe + normal + albedo (vec4'lerle hizalı)
+        // GPU layout (std430): triangle = 3 vertices + normal + albedo (aligned with vec4s)
         struct GpuTriangle { glm::vec4 V0, V1, V2, Normal, Albedo; };
-        // BVH düğümü: Min.w = sol çocuk / ilk üçgen, Max.w = üçgen sayısı (0: iç düğüm)
+        // BVH node: Min.w = left child / first triangle, Max.w = triangle count (0: inner node)
         struct GpuNode { glm::vec4 Min, Max; };
 
         struct Accel
@@ -77,7 +77,7 @@ namespace Conqueror::RayTracingShaders
             {
                 if (!scene.IsEntityActive(e)) continue;
                 const auto& mr = view.get<MeshRendererComponent>(e);
-                if (mr.IsModel()) continue;   // model ağları bu (deneysel) ışın izleme sahnesinde yok (önceden de yoktu)
+                if (mr.IsModel()) continue;   // model meshes are not in this (experimental) ray-tracing scene (they were not before either)
                 std::shared_ptr<Mesh> mesh = mr.CustomMesh;
                 if (!mesh)
                     switch (mr.Type)
@@ -107,7 +107,7 @@ namespace Conqueror::RayTracingShaders
                     tris.push_back(t);
                 }
             }
-            // BVH: ağırlık merkezine göre en uzun eksende ortadan bölme (yaprak <= 4 üçgen)
+            // BVH: split in the middle of the longest axis by centroid (leaf <= 4 triangles)
             std::vector<GpuNode> nodes;
             std::vector<int> order(tris.size());
             for (size_t i = 0; i < order.size(); ++i) order[i] = (int)i;
@@ -123,7 +123,7 @@ namespace Conqueror::RayTracingShaders
                     const glm::vec3 c = centroid(order[(size_t)i]);
                     cmn = glm::min(cmn, c); cmx = glm::max(cmx, c);
                 }
-                // Düz yüzeyler (düzlem) sıfır kalınlıklı kutu vermesin: hassasiyet payı
+                // Flat surfaces (a plane) must not give a zero-thickness box: a precision margin
                 mn -= glm::vec3(1e-3f);
                 mx += glm::vec3(1e-3f);
                 const int count = end - begin;
@@ -138,17 +138,18 @@ namespace Conqueror::RayTracingShaders
                 std::nth_element(order.begin() + begin, order.begin() + mid, order.begin() + end,
                                  [&](int a, int b) { return centroid(a)[axis] < centroid(b)[axis]; });
                 const int left = build(begin, mid);
-                build(mid, end);   // sağ çocuk = sol + 1 alt ağacın hemen ardı (left + boyut); indeks aşağıda saklanır
+                build(mid, end);   // right child = right after the left + 1 subtree (left + size); the index is stored below
                 nodes[(size_t)index] = { glm::vec4(mn, (float)left), glm::vec4(mx, 0.0f) };
                 return index;
             };
             if (!tris.empty())
                 build(0, (int)tris.size());
-            // İç düğümde sağ çocuk: sol alt ağacın bitişi. GPU'da kolay olsun diye Max.w'ye -(sağ+1) yazılır
+            // Right child of an inner node: the end of the left subtree. Written as -(right+1) into Max.w to
+            // keep it easy on the GPU
             std::function<int(int)> fixRight = [&](int index) -> int {
                 GpuNode& n = nodes[(size_t)index];
                 if (n.Max.w > 0.0f)
-                    return index + 1;   // yaprak: sonraki düğüm
+                    return index + 1;   // leaf: the next node
                 const int left = (int)n.Min.w;
                 const int right = fixRight(left);
                 nodes[(size_t)index].Max.w = -(float)(right + 1);
@@ -178,7 +179,7 @@ layout(std430, binding = 1) readonly buffer CQ_Nodes { CQ_Node cq_Nodes[]; };
 uniform int u_NodeCount;
 uniform mat4 u_InvViewProj;
 uniform vec3 u_CameraPos;
-uniform vec3 u_SunDirection;   // ışığın gittiği yön
+uniform vec3 u_SunDirection;   // the direction the light travels
 uniform vec3 u_SunColor;
 uniform float u_Time;
 
@@ -187,14 +188,14 @@ struct CQ_RayHit { float Distance; vec3 Position; vec3 Normal; vec4 Albedo; int 
 bool cq_Box(vec3 o, vec3 inv, vec3 mn, vec3 mx, float tMax)
 {
     vec3 t0 = (mn - o) * inv, t1 = (mx - o) * inv;
-    // Eksene paralel ışın: 0 * sonsuz = NaN olmasın
+    // A ray parallel to an axis: 0 * infinity must not become NaN
     t0 = mix(t0, vec3(-1e30), isnan(t0)); t1 = mix(t1, vec3(1e30), isnan(t1));
     vec3 a = min(t0, t1), b = max(t0, t1);
     float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
     return tf >= max(tn, 0.0) && tn < tMax;
 }
 
-// Işın - sahne (BVH). En yakın çarpma; yoksa false
+// Ray - scene (BVH). The nearest hit; false if none
 bool CQ_TraceRay(vec3 origin, vec3 direction, float maxDistance, out CQ_RayHit hit)
 {
     hit.Distance = maxDistance; hit.Triangle = -1; hit.Position = vec3(0); hit.Normal = vec3(0); hit.Albedo = vec4(0);
@@ -242,7 +243,7 @@ bool CQ_TraceRay(vec3 origin, vec3 direction, float maxDistance, out CQ_RayHit h
     return true;
 }
 
-// Kameradan piksele ışın (uv 0..1)
+// A ray from the camera through the pixel (uv 0..1)
 void CQ_CameraRay(vec2 uv, out vec3 origin, out vec3 direction)
 {
     vec4 farP = u_InvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
@@ -315,7 +316,7 @@ void main()
             p.Error = "Target texture not found: " + targetTexture;
             return false;
         }
-        // İvme yapısı: sahne değiştiyse yeniden kur
+        // Acceleration structure: rebuild if the scene changed
         scene.UpdateWorldTransforms();
         const size_t h = SceneHash(scene);
         if (h != s_Accel.Hash || !s_Accel.TriBuffer)

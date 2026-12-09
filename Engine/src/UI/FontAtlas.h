@@ -17,35 +17,35 @@ namespace Conqueror
     struct SDFGlyph
     {
         glm::vec2 UVMin{ 0.0f }, UVMax{ 0.0f };
-        glm::vec2 Size{ 0.0f };      // piksel (temel boyutta, SDF yayılımı dahil)
-        glm::vec2 Bearing{ 0.0f };   // sol, üst (temel boyutta)
+        glm::vec2 Size{ 0.0f };      // pixels (at the base size, the SDF spread included)
+        glm::vec2 Bearing{ 0.0f };   // left, top (at the base size)
         float Advance = 0.0f;        // temel boyutta
         bool Valid = false;
     };
 
-    // FreeType SDF glif atlası: glifler istendikçe tek dokuya paketlenir.
-    // Metin her boyutta keskin çizilir (shader'da smoothstep) ve Renderer2D ile toplu çizilir.
+    // FreeType SDF glyph atlas: glyphs are packed into a single texture on demand. Text is drawn
+    // sharp at every size (smoothstep in the shader) and batched with Renderer2D.
     class CQ_API FontAtlas
     {
     public:
         static constexpr float BaseSize = 48.0f;
         static constexpr int SDFSpread = 6;   // distance range of the glyphs (pixels at BaseSize; 8-bit, 128 = edge)
 
-        // Font Asset (.cqfontasset) ayarları
+        // Font Asset (.cqfontasset) settings
         struct Options
         {
-            std::vector<std::string> Fallbacks;   // eksik karakterler sırayla bu yazı tiplerinden
-            bool Static = false;                  // yalnız Characters'daki karakterler kullanılabilir
-            std::string Characters;               // önceden üretilen karakterler
+            std::vector<std::string> Fallbacks;   // missing characters from these fonts in order
+            bool Static = false;                  // only the characters in Characters can be used
+            std::string Characters;               // the characters generated in advance
             float LineSpacing = 1.0f;
         };
-        // Custom Font (.cqcustomfont): doku üzerinde ızgara hücreleri
+        // Custom Font (.cqcustomfont): grid cells on a texture
         struct BitmapOptions
         {
             std::string Texture, Characters;
             int Columns = 16, Rows = 16;
             float Spacing = 0.0f, LineSpacing = 1.0f;
-            std::vector<std::pair<uint32_t, float>> Widths;   // karakter, hücre genişliğine oran
+            std::vector<std::pair<uint32_t, float>> Widths;   // character, the ratio to the cell width
         };
 
         explicit FontAtlas(const std::string& path);
@@ -53,16 +53,16 @@ namespace Conqueror
         explicit FontAtlas(const BitmapOptions& bitmap);
         ~FontAtlas();
 
-        // Boş yol: varsayılan (OpenSans Regular)
+        // Empty path: the default (OpenSans Regular)
         static std::shared_ptr<FontAtlas> Get(const std::string& path = "");
         static void ShutdownAll();
 
         bool IsValid() const { return m_Face != nullptr || m_Bitmap != nullptr; }
-        // Bit eşlem yazı tipi: SDF değil, doku olduğu gibi çizilir
+        // Bitmap font: not SDF, the texture is drawn as it is
         bool IsBitmap() const { return m_Bitmap != nullptr; }
         const SDFGlyph& GetGlyph(uint32_t codepoint);
         float GetKerning(uint32_t left, uint32_t right) const;
-        std::shared_ptr<Texture2D> GetTexture();   // gerekirse yükler
+        std::shared_ptr<Texture2D> GetTexture();   // loads it if needed
         // 404: the same atlas with a mip chain, for text drawn in the 3D scene (a sign seen from far away shows its 48 px glyphs
         // many times smaller); the UI keeps sampling GetTexture() without mips
         std::shared_ptr<Texture2D> GetMipTexture();
@@ -72,16 +72,16 @@ namespace Conqueror
         float GetLineHeight() const { return m_LineHeight; }
         const std::string& GetPath() const { return m_Path; }
 
-        // UTF-8 -> kod noktaları
+        // UTF-8 -> code points
         static void DecodeUTF8(const std::string& text, std::vector<uint32_t>& out);
-        // Tek satır genişliği (verilen piksel boyutunda)
+        // The width of a single line (at the given pixel size)
         float MeasureWidth(const std::vector<uint32_t>& codepoints, size_t begin, size_t end, float fontSize);
 
     private:
         bool Rasterize(uint32_t codepoint, SDFGlyph& out);
         void InitFace(const std::string& path);
-        // Önceden üretilen glifler (ASCII + Türkçe) disk önbelleğinde: FreeType SDF üretimi ~200 ms sürüyor (açılışın ilk karesi).
-        // Aynı yazı tipi dosyası / boyut / FreeType sürümü için sonuç bit bit aynıdır
+        // The glyphs generated in advance (ASCII + Turkish) are in a disk cache: FreeType SDF generation takes ~200 ms (the first
+        // frame of startup). For the same font file / size / FreeType version the result is bit-identical
         bool LoadPreloadCache(const std::string& file);
         void SavePreloadCache(const std::string& file) const;
 

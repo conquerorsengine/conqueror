@@ -8,20 +8,21 @@ namespace Conqueror
 {
     class Scene;
 
-    // Ray Tracing Shader (Unity RayTracingShader): sahnenin üçgenlerine ışın gönderen shader. OpenGL'de donanım ışın
-    // izleme hattı olmadığından compute shader üzerinde çalışır: sahnedeki Mesh Renderer'lardan BVH (sınırlayıcı hacim
-    // ağacı) kurulur ve GPU'ya yüklenir. Dosya (.cqraytrace) yalnızca şu işlevi yazar:
+    // Ray Tracing Shader (Unity RayTracingShader): a shader sending rays at the scene's triangles. Since OpenGL has no hardware
+    // ray tracing pipeline, it runs on a compute shader: a BVH (bounding volume hierarchy) is built from the Mesh Renderers in the
+    // scene and uploaded to the GPU. The file (.cqraytrace) writes only this function:
     //     vec4 RayGeneration(ivec2 pixel, vec2 uv)
-    // Hazır: bool CQ_TraceRay(vec3 origin, vec3 direction, float maxDistance, out CQ_RayHit hit),
+    // Ready: bool CQ_TraceRay(vec3 origin, vec3 direction, float maxDistance, out CQ_RayHit hit),
     //        CQ_CameraRay(uv, out origin, out direction), u_SunDirection, u_SunColor, u_Time.
-    // Betikten: RayTracingDispatch("Assets/Shadows.cqraytrace", "Assets/Result.cqrt") -> sonuç render texture'a yazılır.
+    // From a script: RayTracingDispatch("Assets/Shadows.cqraytrace", "Assets/Result.cqrt") -> the result is written to the render texture.
     namespace RayTracingShaders
     {
         constexpr const char* Extension = ".cqraytrace";
-        // Etkin sahnenin birincil kamerasından; hedef .cqrt render texture. Başarısızsa false (GetError)
+        // From the active scene's primary camera; the target is a .cqrt render texture. False on failure
+        // (GetError)
         CQ_API bool Dispatch(Scene& scene, const std::string& shader, const std::string& targetTexture);
         CQ_API std::string GetError(const std::string& shader);
-        // Son kurulan ivme yapısı (BVH) bilgisi
+        // Info about the last built acceleration structure (BVH)
         CQ_API int GetTriangleCount();
         CQ_API int GetNodeCount();
         CQ_API void Shutdown();

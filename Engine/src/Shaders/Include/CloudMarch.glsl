@@ -1,7 +1,9 @@
-// Hacimsel bulutların ışın yürütmesi (Clouds.cqsh: ekran uzayı, CloudDome.cqsh: 360 bulut kubbesi). Common.glsl ve FrameData.glsl önce eklenir
+// Ray marching of the volumetric clouds (Clouds.cqsh: screen space, CloudDome.cqsh: the 360 cloud dome). Common.glsl and FrameData.glsl are
+// included first
 uniform sampler2D u_Noise;   // 64³ hacim, 8x8 karolu 2B atlas (CloudNoise.cqsh)
 
-// Döşenebilir hacimden örnek: iki komşu katman (karo) çift doğrusal örneklenip z'de karıştırılır
+// A sample from the tileable volume: two neighbouring layers (tiles) sampled bilinearly and blended
+// in z
 vec4 SampleNoise(vec3 p)
 {
     const float kSize = 64.0, kTile = 66.0, kAtlas = 528.0;
@@ -21,7 +23,7 @@ uniform float u_Density = 1.0;
 uniform float u_Bottom = 1500.0;
 uniform float u_Thickness = 1800.0;
 uniform float u_Scale = 1.0;
-uniform vec2 u_Wind = vec2(0.0);      // birikmiş rüzgâr kayması (m)
+uniform vec2 u_Wind = vec2(0.0);      // accumulated wind offset (m)
 uniform vec3 u_CloudColor = vec3(1.0);
 uniform float u_Time = 0.0;
 
@@ -52,11 +54,11 @@ float CloudDensity(vec3 p, bool detail)
     q.xz += u_Wind;
     float baseScale = 1.0 / (9000.0 / max(u_Scale, 0.05));
     vec4 n = SampleNoise(q * baseScale);
-    // Kapsama: düşük frekanslı hava durumu (aynı dokudan, büyük ölçekte)
+    // Coverage: low-frequency weather (from the same texture, at a large scale)
     float weather = SampleNoise(vec3(q.xz * baseScale * 0.18, 0.37)).r;
     float coverage = clamp(u_Coverage * mix(0.75, 1.25, weather), 0.0, 1.0);
     float shape = n.r;
-    // Yükseklik profili: altta yumuşak başlangıç, üstte yuvarlanma (kümülüs)
+    // Height profile: a soft start at the bottom, rounding off at the top (cumulus)
     float profile = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.55, h);
     float base = Remap(shape * profile, 1.0 - coverage, 1.0, 0.0, 1.0);
     if (base <= 0.0 || !detail)
@@ -75,7 +77,8 @@ float PhaseHG(float c, float g)
 }
 
 
-// Bir yöndeki bulutlar (ışın yürütme): rgb içe saçılım, a geçirgenlik. camHeight: kameranın yüksekliği (m); jitter 0..1
+// The clouds in one direction (ray marching): rgb in-scattering, a transmittance. camHeight: the camera's height (m);
+// jitter 0..1
 vec4 MarchClouds(vec3 dir, float jitter, float camHeight)
 {
     if (dir.y < -0.02)
@@ -103,14 +106,14 @@ vec4 MarchClouds(vec3 dir, float jitter, float camHeight)
 
     vec3 scattered = vec3(0.0);
     float transmittance = 1.0;
-    const float kSigma = 0.04;          // yoğunluk 1 için sönüm (1/m), bulutun opaklığı
+    const float kSigma = 0.04;          // extinction for density 1 (1/m), the cloud's opacity
     for (int i = 0; i < kSteps; ++i)
     {
         vec3 p = origin + dir * (tStart + (float(i) + jitter) * ds);
         float density = CloudDensity(p, true);
         if (density <= 1e-4)
             continue;
-        // Güneşe doğru gölge yürütmesi (6 adım, artan)
+        // Shadow march toward the sun (6 steps, growing)
         float lightOptical = 0.0;
         float lstep = u_Thickness / 12.0;
         for (int j = 0; j < 6; ++j)
@@ -131,7 +134,7 @@ vec4 MarchClouds(vec3 dir, float jitter, float camHeight)
         if (transmittance < 0.01)
             break;
     }
-    // Ufka doğru atmosferik solma (uzak bulutlar gökyüzüne karışır)
+    // Atmospheric fade toward the horizon (far clouds blend into the sky)
     float fade = exp(-tStart / 28000.0) * smoothstep(-0.02, 0.06, dir.y);
     scattered *= fade;
     transmittance = mix(1.0, transmittance, fade);

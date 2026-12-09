@@ -12,7 +12,7 @@ namespace Conqueror::InputActionRuntime
     namespace
     {
         constexpr float kDefaultPressPoint = 0.5f;
-        constexpr float kReleaseFactor = 0.75f;   // bırakma noktası = basma noktası * 0.75 (Unity)
+        constexpr float kReleaseFactor = 0.75f;   // release point = press point * 0.75 (Unity)
         constexpr float kStickDeadzoneMin = 0.125f;
         constexpr float kStickDeadzoneMax = 0.925f;
 
@@ -56,7 +56,7 @@ namespace Conqueror::InputActionRuntime
         glm::vec2 ReadStick(int stick, int pad)
         {
             glm::vec2 raw = stick == 0 ? Input::GetGamepadLeftStick(pad) : Input::GetGamepadRightStick(pad);
-            raw.y = -raw.y;   // GLFW: aşağı artı; Input System: yukarı artı
+            raw.y = -raw.y;   // GLFW: positive down; Input System: positive up
             return StickDeadzone(raw, kStickDeadzoneMin, kStickDeadzoneMax);
         }
 
@@ -93,11 +93,11 @@ namespace Conqueror::InputActionRuntime
             return vector ? glm::length(v) : std::fabs(v.x);
         }
 
-        // Composite: kökten sonraki parçalar
+        // Composite: the parts after the root
         bool EvaluateComposite(const InputBindingDef& root, const std::vector<const InputBindingDef*>& parts, const std::string& scheme,
                                const InputDeviceFilter& devices, glm::vec2& out)
         {
-            // Parça başına en büyük değer (bir parçaya birden çok bağlama olabilir)
+            // The largest value per part (a part may have several bindings)
             auto part = [&](const char* name, bool& any) {
                 float best = 0.0f;
                 for (const auto* p : parts)
@@ -141,7 +141,7 @@ namespace Conqueror::InputActionRuntime
             }
             else if (type == "OneModifier" || type == "TwoModifiers")
             {
-                // Bağlama değeri, değiştirici(ler) basılıyken geçer (Ctrl+S gibi)
+                // The binding's value passes while the modifier(s) are held (like Ctrl+S)
                 bool modsDown = true;
                 if (type == "OneModifier")
                     modsDown = part("modifier", any) >= kDefaultPressPoint;
@@ -167,7 +167,7 @@ namespace Conqueror::InputActionRuntime
             return any;
         }
 
-        // Bir etkileşimin bu karedeki geçişleri
+        // An interaction's transitions this frame
         void Step(const InputActionAssets::Spec& s, InputInteractionState& m, float mag, float t, std::vector<InputActionPhase>& out)
         {
             const float pressPoint = s.Get("pressPoint", kDefaultPressPoint);
@@ -213,7 +213,7 @@ namespace Conqueror::InputActionRuntime
                 else if (m.Phase == P::Started && t - m.PressTime > dur)
                 {
                     out.push_back(P::Canceled);
-                    m.Phase = P::Canceled;   // bırakılana kadar yeniden başlamaz
+                    m.Phase = P::Canceled;   // does not restart until released
                 }
                 else if (m.Phase == P::Canceled && up)
                     m.Phase = P::Waiting;
@@ -291,7 +291,7 @@ namespace Conqueror::InputActionRuntime
                     m.Pressed = false;
                 }
             }
-            else   // press (bilinmeyen ad da Press Only gibi)
+            else   // press (an unknown name acts like Press Only too)
             {
                 const int behavior = s.Name == "press" ? (int)std::lround(s.Get("behavior", 0.0f)) : 0;
                 if (!m.Pressed && down)
@@ -366,7 +366,7 @@ namespace Conqueror::InputActionRuntime
         case InputControlSource::MousePosition: return d.KeyboardMouse ? GameInput::GetMousePosition() : glm::vec2(0.0f);
         default: break;
         }
-        // Gamepad: oyuncunun gamepad'i (ya da bağlı her gamepad: en çok basılanı)
+        // Gamepad: the player's gamepad (or every connected gamepad: the most pressed one)
         int pads[16], n = 0;
         Pads(d, pads, n);
         glm::vec2 best(0.0f);
@@ -443,7 +443,7 @@ namespace Conqueror::InputActionRuntime
             if (st.Phase == P::Canceled)
                 st.Phase = P::Waiting;
 
-            // ---- 1) bağlamalar: en çok basılan kazanır
+            // ---- 1) bindings: the most pressed one wins
             bool vector = action.Control == InputControlKind::Vector2;
             glm::vec2 best(0.0f);
             float bestMag = -1.0f;
@@ -487,7 +487,7 @@ namespace Conqueror::InputActionRuntime
             if (bestMag < 0.0f)
                 best = glm::vec2(0.0f);
 
-            // ---- 2) eylem işlemcileri, kontrol türü
+            // ---- 2) action processors, control type
             glm::vec2 value = ApplyProcessors(action.Processors, best, vector);
             if (!vector)
                 value.y = 0.0f;
@@ -517,7 +517,8 @@ namespace Conqueror::InputActionRuntime
                                         vector, action.Kind });
             };
 
-            // Basıldı / bırakıldı (her eylem türü için, Unity WasPressedThisFrame / WasReleasedThisFrame)
+            // Pressed / released (for every action type, Unity WasPressedThisFrame /
+            // WasReleasedThisFrame)
             const bool wasPressed = st.Pressed;
             if (!st.Pressed && mag >= kDefaultPressPoint)
                 st.Pressed = st.PressedThisFrame = true;
@@ -527,7 +528,8 @@ namespace Conqueror::InputActionRuntime
                 st.ReleasedThisFrame = true;
             }
 
-            // İlk değerlendirme: Initial State Check yoksa o anki durum olay üretmez (Value eylemleri hep denetler)
+            // First evaluation: without Initial State Check the current state produces no event (Value actions
+            // always check)
             if (!st.Initialized)
             {
                 st.Initialized = true;
@@ -543,7 +545,7 @@ namespace Conqueror::InputActionRuntime
                 }
             }
 
-            // ---- 3) aşamalar
+            // ---- 3) phases
             const std::string interactions = st.ActiveInteraction >= 0 ? st.InteractionSource
                                              : (!bestInteractions.empty() ? bestInteractions : action.Interactions);
             const bool changed = value != st.Value;
@@ -619,7 +621,7 @@ namespace Conqueror::InputActionRuntime
                         st.ActiveInteraction = -1;
                         if (canceled)
                         {
-                            // İptal: başlamış bir sonraki etkileşim eylemi sürmeye devam eder
+                            // Cancel: an action whose next interaction has started keeps going
                             for (size_t k = (size_t)active + 1; k < specs.size(); ++k)
                                 if (st.Interactions[k].Phase == P::Started || st.Interactions[k].Phase == P::Performed)
                                 {
@@ -632,7 +634,7 @@ namespace Conqueror::InputActionRuntime
                                 }
                         }
                         else if (st.Phase == P::Performed)
-                            st.Phase = P::Waiting;   // tek seferlik (Tap, Press) tamamlandı
+                            st.Phase = P::Waiting;   // one-shot (Tap, Press) completed
                     }
                 }
             }

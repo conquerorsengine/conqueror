@@ -109,7 +109,7 @@ namespace Conqueror
             return mips;
         }
 
-        // GL küp yüzü + (u,v) ∈ [-1,1] -> yön (OpenGL küp harita kuralı)
+        // GL cube face + (u,v) ∈ [-1,1] -> direction (the OpenGL cube map convention)
         glm::vec3 CubeDirection(int face, float u, float v)
         {
             switch (face)
@@ -151,7 +151,7 @@ namespace Conqueror
         EnsureGeometry();
         glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
-        // Kaynak mip zinciri: hem gökyüzü örneklemesi hem filtrelenmiş önem örneklemesi için
+        // Source mip chain: for both the sky sampling and the filtered importance sampling
         glBindTexture(GL_TEXTURE_CUBE_MAP, cubemapID);
         glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
@@ -230,7 +230,8 @@ namespace Conqueror
 
     void EnvironmentMap::RetrySH() const
     {
-        // Web + WebGPU: ilk okuma sıfır döner, istek kuyruğa girer; her çağrıda son tamamlanan sonuç okunur
+        // Web + WebGPU: the first read returns zero and the request is queued; every call reads the last
+        // completed result
         auto* self = const_cast<EnvironmentMap*>(this);
         if (self->ComputeSH(m_SHSource, m_SHResolution))
             m_SHRetries = 0;
@@ -240,7 +241,7 @@ namespace Conqueror
 
     bool EnvironmentMap::ComputeSH(uint32_t cubemapID, uint32_t resolution)
     {
-        // ~32px'lik mip seviyesini oku (difüz için fazlasıyla yeterli)
+        // Read the ~32 px mip level (more than enough for the diffuse)
         int level = 0;
         uint32_t size = resolution;
         while (size > 32) { size >>= 1; ++level; }
@@ -250,7 +251,7 @@ namespace Conqueror
         bool anyData = false;
         std::vector<float> pixels((size_t)size * size * 4);
 
-        // Kare ortasında yeniden denenebilir (RetrySH): etkin birimin küp bağlantısı geri yüklenir
+        // May be retried mid-frame (RetrySH): the cube binding of the active unit is restored
         GLint prevCube = 0;
         glGetIntegerv(GL_TEXTURE_BINDING_CUBE_MAP, &prevCube);
         glBindTexture(GL_TEXTURE_CUBE_MAP, cubemapID);
@@ -271,7 +272,7 @@ namespace Conqueror
                     glm::vec3 c(p[0], p[1], p[2]);
                     if (!std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.z))
                         continue;
-                    c = glm::min(c, glm::vec3(64.0f)); // güneş gibi aşırı değerler SH'ı çınlatmasın
+                    c = glm::min(c, glm::vec3(64.0f)); // so that extreme values like the sun do not make the SH ring
                     anyData = anyData || c.x != 0.0f || c.y != 0.0f || c.z != 0.0f || p[3] != 0.0f;
 
                     float basis[9] = {
@@ -289,7 +290,8 @@ namespace Conqueror
 
         glBindTexture(GL_TEXTURE_CUBE_MAP, (GLuint)prevCube);
 #if defined(__EMSCRIPTEN__)
-        // Tarayıcıda WebGPU geri okuması eşzamansız: veri yoksa (tamamı sıfır) sonraki karelerde yeniden dene (en çok ~4 saniye)
+        // The WebGPU read-back is asynchronous in the browser: with no data (all zero) retry on the next frames (at most ~4
+        // seconds)
         if (!anyData && RendererAPI::GetBackend() == RendererAPI::Backend::WebGPU)
         {
             if (m_SHRetries == 0)
@@ -304,7 +306,7 @@ namespace Conqueror
         if (weightSum <= 0.0f)
             return true;
         const float norm = 4.0f * glm::pi<float>() / weightSum;
-        // Kosinüs lobu konvolüsyonu (Ramamoorthi & Hanrahan), sonra /π
+        // Cosine lobe convolution (Ramamoorthi & Hanrahan), then /π
         const float band[9] = { glm::pi<float>(), 2.094395f, 2.094395f, 2.094395f, 0.785398f, 0.785398f, 0.785398f, 0.785398f, 0.785398f };
         for (int i = 0; i < 9; ++i)
             m_SH[i] = sh[i] * norm * band[i] / glm::pi<float>();

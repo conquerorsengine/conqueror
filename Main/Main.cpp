@@ -7,14 +7,14 @@
 extern Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args);
 
 #if defined(CQ_PLATFORM_OHOS)
-// HarmonyOS: editör HAP'in yüklediği paylaşımlı kitaplıktır (libConquerorEditor.so); bu gövdeyi NAPI modülü motor iş
-// parçacığında çağırır (OhosMain.cpp)
+// HarmonyOS: the editor is the shared library the HAP loads (libConquerorEditor.so); the NAPI module calls this body
+// on the engine thread (OhosMain.cpp)
 int CQ_EditorMain(int argc, char** argv)
 #else
 int main(int argc, char** argv)
 #endif
 {
-    // Working directory'yi executable'ın bulunduğu yere ayarla
+    // Set the working directory to where the executable is
     std::filesystem::path exePath = argv[0];
     std::filesystem::path exeDir = exePath.parent_path();
     
@@ -31,9 +31,11 @@ int main(int argc, char** argv)
     auto app = Conqueror::CreateApplication({ argc, argv });
     app->Run();
     delete app;
-    // Open Project / New Project: editör kendini yeni projeyle yeniden açar (303); başarılıysa buradan dönülmez
+    // Open Project / New Project: the editor reopens itself with the new project (303); on success this does
+    // not return
     Conqueror::Application::RunRelaunch();
-    // Eşzamansız günlüğün kuyruğu dosyaya yazılsın (yoksa kapanıştan önceki son satırlar kayboluyordu)
+    // Let the async log's queue be written to the file (otherwise the last lines before shutdown were
+    // lost)
     Conqueror::Log::Shutdown();
 
     return 0;

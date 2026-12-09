@@ -9,8 +9,9 @@
 #include <sstream>
 #include <unordered_map>
 
-// Görsel betikler (.cqgraph): grafik ConquerorScript'e çevrilir ve CQS çalışma zamanında (JIT) çalışır.
-// Üretilen kod Library/ScriptAssemblies/visual altında saklanır; derleme hataları düğümlere eşlenir.
+// Visual scripts (.cqgraph): the graph is translated into ConquerorScript and runs in the CQS runtime
+// (JIT). The generated code is kept under Library/ScriptAssemblies/visual; compile errors are mapped to
+// the nodes.
 
 namespace Conqueror::Scripting
 {
@@ -47,7 +48,7 @@ namespace Conqueror::Scripting
         std::vector<std::string> GetExtensions() const override { return { ".cqgraph" }; }
 
         void EndFrame() override {}
-        // Event Dispatcher bağları oyun oturumuna aittir; alt grafik / kullanıcı türü dosyaları yeniden okunur
+        // Event Dispatcher bindings belong to the game session; subgraph / user type files are re-read
         void OnPlayStart() override
         {
             Visual::DispatcherRegistry::Clear();
@@ -90,7 +91,7 @@ namespace Conqueror::Scripting
             return CQS::CQSEngine::InvokeMethod(instance, method, args, argc);
         }
 
-        // InvokeMethod / Interface Message: fonksiyonun (Return Value) dönüş değeri
+        // InvokeMethod / Interface Message: the function's return value (Return Value)
         bool InvokeWithResult(void* instance, const std::string& method, const CQS::Value* args, int argc, CQS::Value* result) override
         {
             return CQS::CQSEngine::InvokeMethod(instance, method, args, argc, result);
@@ -134,7 +135,7 @@ namespace Conqueror::Scripting
                 return false;
             for (auto& v : graph.Variables)
             {
-                // Inspector'da yalnız grafik kapsamındaki açık değişkenler (diğer kapsamlar sınıf alanı değildir)
+                // Only the open variables of graph scope in the Inspector (the other scopes are not class fields)
                 if (!v.Public || v.Scope != Visual::VariableScope::Graph) continue;
                 ScriptFieldInfo info;
                 info.Name = Visual::SanitizeIdentifier(v.Name);
@@ -208,7 +209,7 @@ namespace Conqueror::Scripting
             return graph.ToJson();
         }
 
-        // Üretilen kod yolu (hata ayıklama ve derleme)
+        // The generated code path (debugging and compilation)
         static fs::path GeneratedPath(const std::string& graphPath)
         {
             fs::path projectDir = Project::GetActiveProjectDirectory();
@@ -231,7 +232,7 @@ namespace Conqueror::Scripting
             }
             std::vector<Visual::CompileMessage> messages;
             std::vector<int> lineToNode;
-            // Editörde düğüm izleri (Blueprint hata ayıklayıcısı: vurgu, isabet sayısı, kesme noktası)
+            // Node traces in the editor (the Blueprint debugger: highlight, hit count, breakpoint)
             const bool trace = Visual::Debugger::IsEnabled();
             if (trace)
                 Visual::Debugger::RegisterGraph(GetDefaultClass(path), path);

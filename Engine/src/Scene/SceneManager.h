@@ -8,28 +8,30 @@
 
 namespace Conqueror
 {
-    // Unity SceneManager benzeri: betikler sahne yükleme ister, ev sahibi katman (editörün Play modu ya da
-    // derlenmiş oyun) karenin sonunda yeni sahneyi yükleyip çalıştırır. Sahneler Build Settings listesindeki
-    // sıraya göre indekslenir; adla ("Level2"), proje göreli yolla ya da indeksle istenebilir.
+    // Like Unity's SceneManager: scripts request a scene load, the host layer (the editor's Play mode or the
+    // built game) loads and runs the new scene at the end of the frame. Scenes are indexed in the order of
+    // the Build Settings list; they can be requested by name ("Level2"), by project-relative path or by
+    // index.
     class CQ_API SceneManager
     {
     public:
-        // İstekler karenin sonunda işlenir; çözülemezse false (GetLastError)
+        // Requests are processed at the end of the frame; false if it cannot be resolved
+        // (GetLastError)
         static bool RequestLoad(const std::string& nameOrPath);
         static bool RequestLoadIndex(int index);
         static bool RequestReload();
         static bool HasPendingLoad();
         static std::filesystem::path TakePendingLoad();
 
-        // Oyundan çıkış (editörde Play durur)
+        // Quit the game (Play stops in the editor)
         static void RequestQuit();
         static bool TakeQuitRequest();
 
-        // Derleme listesi (etkin sahneler, proje göreli)
+        // Build list (enabled scenes, project-relative)
         static std::vector<std::string> GetBuildScenes();
         static int GetSceneCount();
 
-        // Ev sahibi katman yüklediği sahneyi bildirir
+        // The host layer reports the scene it loaded
         static void SetActiveScenePath(const std::filesystem::path& path);
         static const std::filesystem::path& GetActiveScenePath();
         static std::string GetActiveSceneName();

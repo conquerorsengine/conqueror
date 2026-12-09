@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Yol noktaları arasında giden platform. Yol: "pathName" nesnesinin çocukları (dünya konumları);
-// boşsa başlangıç ile başlangıç + (offsetX, offsetY, offsetZ) arası. Üstündekiler platformla taşınır.
-// mode: 0 git-gel, 1 döngü (sondan başa), 2 bir kez (Activate ile yeniden başlar)
+// A platform travelling between waypoints. Path: the children of the "pathName" object (world
+// positions); if empty, between the start and the start + (offsetX, offsetY, offsetZ). What stands on
+// it is carried with the platform. mode: 0 back and forth, 1 loop (from the end to the start), 2 once
+// (restarts with Activate)
 script MovingPlatform : ConquerorScript
 {
     public string pathName = "";
@@ -17,7 +18,7 @@ script MovingPlatform : ConquerorScript
     public bool carryRiders = true;
     public float riderCheckHeight = 0.6;
 
-    // Çalışma zamanı bilgisi (başka betikler de okuyabilir: bu karedeki yer değiştirme)
+    // Runtime state (other scripts may read it too: this frame's displacement)
     public float dx = 0.0;
     public float dy = 0.0;
     public float dz = 0.0;
@@ -54,11 +55,11 @@ script MovingPlatform : ConquerorScript
         targetIndex = 1;
         legLength = Distance(points[0], points[1]);
         active = activeOnStart;
-        // Yolun ilk noktasından başla
+        // Start from the first point of the path
         EntitySetWorldPosition(GetEntityId(), points[0].x, points[0].y, points[0].z);
     }
 
-    // Bir kez modunda (ya da durdurulmuşsa) yeniden harekete geçir
+    // In once mode (or if stopped), set it moving again
     func Activate() { active = true; wait = 0; }
     func Stop() { active = false; }
 
@@ -125,7 +126,7 @@ script MovingPlatform : ConquerorScript
         }
     }
 
-    // Üst yüzeyin hemen üstündeki karakterler / taşınabilir nesneler (kendisi ve alt nesneleri hariç)
+    // Characters / carriable objects just above the top surface (itself and its children excluded)
     func FindRiders(p)
     {
         var s = GetScale();

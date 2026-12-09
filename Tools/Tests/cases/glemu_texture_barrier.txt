@@ -1,10 +1,10 @@
 # template: fps
 # matrix: CQ_RENDERER=vulkan
-# 381: Parkour açılırken Log'a "[GLEmu] Unimplemented GL function called: glTextureBarrier" düşüyordu. Yumuşak parçacıklar (namlu alevi,
-# toz) ve su, derinlik yazımı kapalıyken sahne derinliğini örneklemeden önce glTextureBarrier çağırır; GL çeviri katmanlarında (Vulkan,
-# Direct3D 11 / 12, Metal, WebGPU) bu işlevin giriş noktası yoktu, saplama çağrıyı yok sayıp uyarı yazıyordu. Vulkan'da artık render geçişi
-# bitirilir ve tam bariyer konur (yazılan hedefler sonraki çizimin doku okumasında görünür). Oynarken ateş edilir (alev ve toz yumuşak
-# parçacıklarla çizilir), hiçbir uygulanmamış GL işlevi çağrılmamalı
+# 381: while Parkour opened, "[GLEmu] Unimplemented GL function called: glTextureBarrier" went to the Log. Soft particles (muzzle flame,
+# dust) and water call glTextureBarrier before sampling the scene depth with depth writes off; the GL translation layers (Vulkan, Direct3D
+# 11 / 12, Metal, WebGPU) had no entry point for this function, the stub ignored the call and wrote a warning. On Vulkan the render pass is
+# now ended and a full barrier placed (the written targets are visible to the next draw's texture reads). Firing while playing (the flame
+# and dust are drawn with soft particles), no unimplemented GL function may be called
 timeout 300
 wait 60
 focus Game

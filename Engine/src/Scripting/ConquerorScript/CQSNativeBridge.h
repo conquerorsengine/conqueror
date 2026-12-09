@@ -24,26 +24,28 @@ namespace Conqueror::CQS
     // CQSNativeBridge_Grid.cpp
     void RegisterGridNatives(Scripting::NativeRegistry* vm);
     void RegisterNetNatives(Scripting::NativeRegistry* vm);
-    // CQSNativeBridge_UI.cpp: UI öğeleri, parçacıklar, PlayerPrefs
+    // CQSNativeBridge_UI.cpp: UI elements, particles, PlayerPrefs
     void RegisterUINatives(Scripting::NativeRegistry* vm);
-    // CQSNativeBridge_Render.cpp: sahne görüntü ayarları (sis, bloom, gölge...), kamera
+    // CQSNativeBridge_Render.cpp: scene display settings (fog, bloom, shadows ...), camera
     void RegisterRenderNatives(Scripting::NativeRegistry* vm);
-    // Sahnenin görüntü ayarını betikteki adıyla yazar (RenderSettingSet ile aynı tablo: "Post.AOIntensity" ...); bool / int / float
+    // Writes the scene's display setting by its script name (the same table as RenderSettingSet: "Post.AOIntensity" ...); bool /
+    // int / float
     bool SetRenderSettingFromText(Conqueror::Scene& scene, const std::string& name, const std::string& value);
     // CQSNativeBridge_Gameplay.cpp: Gameplay Tags, Data Tables, Ability System
     void RegisterGameplayNatives(Scripting::NativeRegistry* vm);
-    // CQSNativeBridge_Assets.cpp: State Graph, Behavior Tree, ses varlıkları ve diğer varlık türlerinin çağrıları
+    // CQSNativeBridge_Assets.cpp: the calls of State Graph, Behavior Tree, audio assets and the other asset types
     void RegisterAssetNatives(Scripting::NativeRegistry* vm);
-    // Ekran (pencere/viewport piksel) noktasından dünya ışını: betik kamerası (Primary ya da editör kamerası)
+    // A world ray from a screen (window / viewport pixel) point: the script camera (Primary or the editor
+    // camera)
     bool ScreenPointToWorldRay(Conqueror::Scene* scene, float sx, float sy, glm::vec3& origin, glm::vec3& direction);
-    // Dünya noktası -> ekran pikseli (GetMousePosition ile aynı uzay) ve viewport içi 0..1 (sol üst köşe 0,0).
-    // Nokta kameranın arkasındaysa false döner (yine de hesaplanan değerler doldurulur).
+    // World point -> screen pixel (the same space as GetMousePosition) and 0..1 inside the viewport (top-left
+    // corner 0,0). Returns false if the point is behind the camera (the computed values are still filled in).
     bool WorldToScreenPoint(Conqueror::Scene* scene, const glm::vec3& world, glm::vec2& screen, glm::vec2& uv, float& depth);
 
     class CQSNativeBridge
     {
     public:
-        // Engine fonksiyonlarını VM'e kaydet
+        // Register the Engine functions in the VM
         static void RegisterGlobals(Scripting::NativeRegistry* vm);
 
     private:

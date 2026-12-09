@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Recorder (249) için ffmpeg + ffprobe indirir: depoya konmaz (büyük ve GPL; motor onu ayrı bir program olarak boru üzerinden
-# çalıştırır). Varsayılan hedef Recorder'ın baktığı kullanıcı klasörüdür; sürüm paketi için editörün yanındaki Tools/ffmpeg verilebilir:
+# Downloads ffmpeg + ffprobe for the Recorder (249): not put into the repository (large and GPL; the engine runs it as a separate program
+# through a pipe). The default target is the user folder the Recorder looks in; for a release package Tools/ffmpeg next to the editor can be given:
 #
 #   Tools/FFmpeg/fetch-ffmpeg.sh                 -> ~/.local/share/ConquerorEngine/ffmpeg (macOS: ~/Library/Application Support/...)
 #   Tools/FFmpeg/fetch-ffmpeg.sh build/bin/Tools/ffmpeg
 #
-# Linux: John Van Sickle'ın statik sürüm derlemeleri (x86_64 / arm64), yayımlanan MD5 ile doğrulanır.
-# macOS: Homebrew varsa "brew install ffmpeg" önerilir (Recorder PATH'tekini de bulur); yoksa evermeet.cx statik derlemesi (HTTPS).
+# Linux: John Van Sickle's static release builds (x86_64 / arm64), verified with the published MD5.
+# macOS: with Homebrew, "brew install ffmpeg" is recommended (the Recorder finds the one on PATH too); otherwise the evermeet.cx static build (HTTPS).
 # Windows: Tools/FFmpeg/fetch-ffmpeg.ps1
 set -euo pipefail
 

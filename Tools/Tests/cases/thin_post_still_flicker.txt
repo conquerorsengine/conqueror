@@ -1,11 +1,12 @@
 # template: fps
 # matrix: UP=0 3
-# Kamera dururken ince nesnelerin (hedef tahtalarının direkleri ve ayakları) çevresi titremez. Titreyen, editör ızgarasıydı: direğin
-# arkasından geçen mavi eksen çizgisi ve ayakların yanındaki zemin çizgileri. Izgara son görüntünün üstüne çizilir, sahnenin önünde kalan
-# payını titreşimli derinlikten biriktirir ve geçmişi bu karenin artı komşuluğuna kırpardı; direk iç çözünürlükte pikselden ince olduğu
-# için titreşimin bazı karelerinde hiçbir derinlik örneğine düşmüyor, komşuluk tamamen "açık" görünüp birikmiş pay 1'e atılıyordu: çizgi
-# direğin üstünde kare kare görünüp kayboluyordu. Kamera dururken geçmiş artık yalnız yukarıdan kırpılır. 40 karede 16 seviyeden fazla
-# değişen piksel: TAA + NIS 0.029 % -> 0.000 %, yerel TAA 0.011 % -> 0.000 %
+# With a still camera the surroundings of thin objects (the posts and feet of the target boards) do not flicker. What flickered was the
+# editor grid: the blue axis line passing behind the post and the floor lines next to the feet. The grid is drawn over the final image,
+# accumulates the share of it in front of the scene from the jittered depth, and used to clamp its history to this frame's plus-shaped
+# neighbourhood; since the post is thinner than a pixel at the internal resolution, in some frames of the jitter it fell on no depth
+# sample, the neighbourhood looked entirely "open" and the accumulated share was thrown to 1: the line appeared and vanished frame by
+# frame over the post. With a still camera the history is now clamped only from above. Pixels changing by more than 16 levels over 40
+# frames: TAA + NIS 0.029 % -> 0.000 %, native TAA 0.011 % -> 0.000 %
 wait_until 3000 layout_settled
 wait 10
 cvar r.TemporalStability 1

@@ -20,8 +20,8 @@ namespace Conqueror
         {
             std::vector<AddonManifest> Installed;
             std::vector<AddonManifest> Catalog;
-            std::set<std::string> Disabled;   // kurulu ama kapalı (varsayılan: açık)
-            fs::path LoadedFor;               // devre dışı listesinin okunduğu Packages klasörü
+            std::set<std::string> Disabled;   // installed but disabled (default: enabled)
+            fs::path LoadedFor;               // the Packages folder the disabled list was read from
             uint32_t Version = 1;
         };
 
@@ -229,7 +229,7 @@ namespace Conqueror
             if (error) *error = "Addon '" + catalogId + "' is not in the catalog";
             return false;
         }
-        // Bağımlılıklar önce (döngüye karşı: kurulmakta olanlar atlanır)
+        // Dependencies first (against cycles: the ones being installed are skipped)
         static std::vector<std::string> s_Installing;
         if (std::find(s_Installing.begin(), s_Installing.end(), catalogId) != s_Installing.end())
             return true;
@@ -248,7 +248,7 @@ namespace Conqueror
             }
         }
         s_Installing.pop_back();
-        m = FindInCatalog(catalogId);   // bağımlılık kurulumu listeleri yeniden taradı
+        m = FindInCatalog(catalogId);   // the dependency install rescanned the lists
         if (!m)
         {
             if (error) *error = "Addon '" + catalogId + "' is not in the catalog";
@@ -258,7 +258,7 @@ namespace Conqueror
         fs::path target = GetPackagesDirectory() / m->Directory.filename();
         fs::create_directories(GetPackagesDirectory(), ec);
         if (fs::exists(target, ec))
-            fs::remove_all(target, ec);   // güncelleme: katalog sürümüyle değiştir
+            fs::remove_all(target, ec);   // update: replace with the catalogue version
         fs::copy(m->Directory, target, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         if (ec)
         {
@@ -298,7 +298,7 @@ namespace Conqueror
             return false;
         }
         const fs::path packages = projectDir / "Packages";
-        // Bağımlılıklar önce (döngüye karşı: kurulmakta olanlar atlanır)
+        // Dependencies first (against cycles: the ones being installed are skipped)
         static std::vector<std::string> s_Installing;
         if (std::find(s_Installing.begin(), s_Installing.end(), catalogId) != s_Installing.end())
             return true;
@@ -333,14 +333,15 @@ namespace Conqueror
         const fs::path target = packages / m->Directory.filename();
         fs::create_directories(packages, ec);
         if (fs::exists(target, ec))
-            fs::remove_all(target, ec);   // güncelleme: katalog sürümüyle değiştir
+            fs::remove_all(target, ec);   // update: replace with the catalogue version
         fs::copy(m->Directory, target, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         if (ec)
         {
             if (error) *error = ec.message();
             return false;
         }
-        // Projenin addon durumu: kapalı listesindeyse çıkarılır (editördeki Install gibi kurulan addon açık başlar)
+        // The project's addon state: removed from the disabled list if it is there (an addon installed like the
+        // editor's Install starts enabled)
         const fs::path stateFile = packages / "addons.yaml";
         if (fs::exists(stateFile, ec))
         {
@@ -380,7 +381,7 @@ namespace Conqueror
         }
         std::error_code ec;
         fs::path dir = m->Directory;
-        // Güvenlik: yalnızca Packages altındaki klasörler silinir
+        // Safety: only folders under Packages are deleted
         fs::path packages = fs::weakly_canonical(GetPackagesDirectory(), ec);
         fs::path canonical = fs::weakly_canonical(dir, ec);
         auto rel = fs::relative(canonical, packages, ec);
@@ -417,7 +418,7 @@ namespace Conqueror
             if (error) *error = ec.message();
             return false;
         }
-        // Betik sınıf adı: boşluksuz PascalCase
+        // Script class name: PascalCase without spaces
         std::string cls;
         bool up = true;
         for (unsigned char c : clean)

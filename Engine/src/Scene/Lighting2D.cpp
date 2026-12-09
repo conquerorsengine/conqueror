@@ -23,7 +23,8 @@ namespace Conqueror
 {
     namespace
     {
-        // Görünüm başına ışık hedefi (oyun ve editör görünümü aynı karede farklı boyutta çizer)
+        // A light target per view (the game and editor views draw at different sizes in the same
+        // frame)
         struct LightTarget
         {
             GLuint Fbo = 0, Tex = 0, Rbo = 0;
@@ -112,7 +113,7 @@ namespace Conqueror
                     t.LastUse = st.Use;
                     return &t;
                 }
-            // Yeni hedef (en fazla 3; en eski kullanılan yeniden boyutlanır)
+            // A new target (at most 3; the least recently used one is resized)
             LightTarget* t = nullptr;
             if (st.Targets.size() < 3)
                 t = &st.Targets.emplace_back();
@@ -162,7 +163,8 @@ namespace Conqueror
             bool SelfShadows = false;
         };
 
-        // Yerel şekil: özel çokgen > Box / Circle / Capsule / Polygon Collider 2D > sprite sınırı > birim kare
+        // Local shape: a custom polygon > Box / Circle / Capsule / Polygon Collider 2D > the sprite bounds > a
+        // unit square
         std::vector<glm::vec2> CasterShape(Scene& scene, entt::entity e, const ShadowCaster2DComponent& sc)
         {
             auto& reg = scene.m_Registry;
@@ -190,7 +192,7 @@ namespace Conqueror
                 const float half = std::max(0.0f, (vertical ? cap->Size.y : cap->Size.x) * 0.5f - r);
                 const glm::vec2 axis = vertical ? glm::vec2(0, 1) : glm::vec2(1, 0);
                 const float base = vertical ? 0.0f : -kPi * 0.5f;
-                for (int i = 0; i <= 10; ++i)   // üst / sağ yarım daire
+                for (int i = 0; i <= 10; ++i)   // top / right half circle
                 {
                     float a = base + (float)i / 10.0f * kPi;
                     local.push_back(cap->Offset + axis * half + glm::vec2(std::cos(a), std::sin(a)) * r);
@@ -244,7 +246,7 @@ namespace Conqueror
             return out;
         }
 
-        // Işık geometrisi (dünya) + etki alanı sınırı
+        // Light geometry (world) + the bounds of its area
         struct LightDraw
         {
             const Light2DComponent* L = nullptr;
@@ -252,7 +254,7 @@ namespace Conqueror
             glm::vec2 Center{ 0.0f }, Axis{ 0, 1 };
             glm::vec2 Min{ 0.0f }, Max{ 0.0f };
             std::vector<glm::vec4> Geometry;
-            std::vector<glm::vec2> Poly;          // Freeform (dünya)
+            std::vector<glm::vec2> Poly;          // Freeform (world)
             std::shared_ptr<Texture2D> Cookie;
         };
 
@@ -322,7 +324,7 @@ void main()
 }
 )";
 
-        // Ekran boyutunda sprite normalleri: _NormalMap ikincil dokusu olan sprite'lar (a = 1), diğer pikseller a = 0
+        // Screen-sized sprite normals: sprites with a _NormalMap secondary texture (a = 1), other pixels a = 0
         bool DrawSpriteNormals(Scene& scene, const glm::mat4& viewProjection, int w, int h, GLint restoreFbo)
         {
             auto& reg = scene.m_Registry;
@@ -430,7 +432,7 @@ void main()
             return aMin.x <= bMax.x && aMax.x >= bMin.x && aMin.y <= bMax.y && aMax.y >= bMin.y;
         }
 
-        // Kamera görünür dikdörtgeni (z = 0 düzlemi; ortografik/perspektif)
+        // The camera's visible rectangle (the z = 0 plane; orthographic / perspective)
         void ViewBounds(const glm::mat4& viewProjection, glm::vec2& mn, glm::vec2& mx)
         {
             glm::mat4 inv = glm::inverse(viewProjection);
@@ -454,7 +456,7 @@ void main()
                 mn = glm::min(mn, hit);
                 mx = glm::max(mx, hit);
             }
-            // Perspektif + eğik görünümde güvenli pay
+            // A safe margin for a perspective + tilted view
             glm::vec2 pad = (mx - mn) * 0.1f;
             mn -= pad;
             mx += pad;
@@ -490,7 +492,7 @@ void main()
             glDepthMask(GL_FALSE);
             State& st = S();
 
-            // ---- Işık dokusu
+            // ---- Light texture
             if (anyLight)
             {
                 glm::vec3 ambient(0.0f);
@@ -519,7 +521,7 @@ void main()
                         break;
                     }
 
-                // Normal haritalı sprite'lar (en az bir ışık istiyorsa)
+                // Normal-mapped sprites (if at least one light wants them)
                 bool haveNormals = false;
                 for (auto& d : draws)
                     if (d.L->UseNormalMap && d.L->NormalDistance > 0.0f)
@@ -545,7 +547,7 @@ void main()
                     bool shadowed = false;
                     if (l.Shadows && strength > 0.0f && !casters.empty())
                     {
-                        // Gölge hacimleri: her kenar ışıktan uzağa uzatılır (stencil = 1)
+                        // Shadow volumes: each edge is extruded away from the light (stencil = 1)
                         const float far = glm::length(d.Max - d.Min) * 2.0f + 10.0f;
                         std::vector<glm::vec4> volumes, clears;
                         for (auto& c : casters)
@@ -692,7 +694,7 @@ void main()
             if (!s_PassLit)
                 return;
             s_PassLit = false;
-            // Hacim ışıkları: sahnenin üstüne eklenir (sis / toz içindeki hüzme)
+            // Volume lights: added on top of the scene (a beam in fog / dust)
             auto lights = scene.m_Registry.view<Light2DComponent, TransformComponent>();
             std::vector<LightDraw> draws;
             for (auto e : lights)

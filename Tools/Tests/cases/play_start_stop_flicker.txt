@@ -1,10 +1,11 @@
 # template: fps
-# 328: TAA + NIS'te oyun başlarken ve Stop'tan sonra piramidin küplerinin arası hafif yanıp sönüyordu. Başlangıçta oyuncu yerine
-# otururken ve Stop'ta kamera piksel altı oynuyor, zamansal yöntemler bunu hareket sayıp dururken birikimi ve titreme tutucuyu
-# kapatıyordu (327'deki gibi; ekranda 0.05 pikselden az kayan kamera artık duruyor sayılır), NIS de kenarları keskinleştirip oynatıyordu
-# (330). Piramit bölgesinde 8 seviyeden fazla değişen piksel (main -> bu dal): ilk başlangıcın 30-70. kareleri 1.25 % -> 0.21 %, Stop'tan
-# sonra 0.69 % -> 0 %, ikinci başlangıç 0.68 % -> 0 %; ilk 25 karede 16 seviyeden fazla değişen 1.16 % -> 0.03 % (kalan 8-16 seviyelik
-# değişim TAAU'nun boş geçmişten ilk titreşim döngüsünde oturması)
+# 328: with TAA + NIS the gaps between the pyramid's cubes blinked slightly while the game started and after Stop. At the start, while
+# the player settles into place, and at Stop, the camera moves by a sub-pixel amount; the temporal methods counted that as motion and
+# turned off the still accumulation and the flicker keeper (as in 327; a camera moving less than 0.05 pixels on screen now counts as
+# still), and NIS sharpened and moved the edges (330). Pixels in the pyramid region changing by more than 8 levels (main -> this branch):
+# frames 30-70 of the first start 1.25 % -> 0.21 %, after Stop 0.69 % -> 0 %, the second start 0.68 % -> 0 %; changing by more than 16
+# levels in the first 25 frames 1.16 % -> 0.03 % (the remaining 8-16 level change is TAAU settling in its first jitter cycle from an
+# empty history)
 timeout 400
 wait 60
 focus Game

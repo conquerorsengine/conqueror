@@ -1,7 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
-// Vulkan çeviri katmanının GL giriş noktaları: arka uçtan bağımsız ön yüz (GLEmu/GLFrontEnd.inl) + Vulkan kancaları.
-// glad işlev göstericileri Install'da bu katmana yönlendirilir.
+// The GL entry points of the Vulkan translation layer: the back-end-independent front end (GLEmu/GLFrontEnd.inl) +
+// the Vulkan hooks. The glad function pointers are redirected to this layer in Install.
 
 #include "VkGL.h"
 #include "Core/Logging/Log.h"
@@ -19,7 +19,7 @@ namespace Conqueror::VkGL
 #include "../GLEmu/GLFrontEnd.inl"
 
     // ════════════════════════════════════════════════════════════════════════════════════════════
-    //  Vulkan kancaları
+    //  Vulkan hooks
     // ════════════════════════════════════════════════════════════════════════════════════════════
     namespace
     {
@@ -76,7 +76,7 @@ namespace Conqueror::VkGL
             return;
         auto& core = Core::Get();
         VkCommandBuffer cmd = core.Cmd();
-        // Döngüsel dizin: 4096 yazım önce kullanılmış dizin çoktan tamamlanmıştır
+        // A circular index: the index used 4096 writes ago has long completed
         const uint32_t index = c.NextQueryIndex;
         c.NextQueryIndex = (c.NextQueryIndex + 1) % Context::kQueryCount;
         vkResetQueryPool(core.Device(), c.QueryPool, index, 1);
@@ -95,7 +95,7 @@ namespace Conqueror::VkGL
             return true;
         if (q.Serial > core.CompletedSerial() && q.Serial == core.FrameSerial() && core.InFrame())
         {
-            // Henüz gönderilmedi
+            // Not submitted yet
             if (!wait)
                 return false;
             FlushAndWaitGL();
@@ -140,7 +140,7 @@ namespace Conqueror::VkGL
         q.OcclIndices.clear();
         q.OcclSerial = Core::Get().FrameSerial();
         c.ActiveOcclusion = &q;
-        StartOcclusionSegment();   // açık kapsam yoksa ilk çizimde başlar
+        StartOcclusionSegment();   // starts at the first draw if there is no open scope
     }
 
     void EndOcclusion(QueryObject& q)
@@ -190,7 +190,7 @@ namespace Conqueror::VkGL
                      std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_PATCH(props.apiVersion)) + ")";
         c.Version = "4.6.0 Conqueror VkGL";
         c.Extensions = { "GL_ARB_clip_control", "GL_ARB_direct_state_access", "GL_ARB_texture_storage" };
-        // 307: hesaplama gölgelendiricisi (NIS, CMAA2, FSR 2)
+        // 307: compute shaders (NIS, CMAA2, FSR 2)
         s_Limits.Compute = true;
         for (const char* e : { "GL_ARB_compute_shader", "GL_ARB_shader_image_load_store", "GL_ARB_shader_storage_buffer_object",
                                "GL_CQ_image_atomics" })
@@ -225,7 +225,7 @@ namespace Conqueror::VkGL
         }
         VkDevice dev = core.Device();
 
-        // Zaman damgası havuzu
+        // Timestamp pool
         c.TimestampPeriod = props.limits.timestampPeriod;
         c.TimestampsSupported = props.limits.timestampComputeAndGraphics == VK_TRUE;
         VkQueryPoolCreateInfo qi{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
@@ -236,7 +236,7 @@ namespace Conqueror::VkGL
         else
             c.QueryPool = VK_NULL_HANDLE;
 
-        // Örtüşme sorgusu havuzu
+        // Occlusion query pool
         VkQueryPoolCreateInfo oi{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
         oi.queryType = VK_QUERY_TYPE_OCCLUSION;
         oi.queryCount = Context::kQueryCount;
@@ -245,7 +245,7 @@ namespace Conqueror::VkGL
         else
             c.OcclusionPool = VK_NULL_HANDLE;
 
-        // Kapalı öznitelikler için sıfır adımlı arabellek: GL varsayılanı (0,0,0,1)
+        // A zero-stride buffer for disabled attributes: the GL default (0,0,0,1)
         void* mapped = nullptr;
         if (!core.CreateBuffer(32, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                c.NullVertexBuffer, c.NullVertexMemory, &mapped))
@@ -260,14 +260,14 @@ namespace Conqueror::VkGL
 
         c.Live = true;
 
-        // Eksik dokular GL gibi (0,0,0,1) döndürür
+        // Missing textures return (0,0,0,1) like GL
         const uint8_t black[4] = { 0, 0, 0, 255 };
         const int32_t zero = 0;
         c.NullTexture2D = MakeInternalTexture(GL_TEXTURE_2D, GL_RGBA8, black, GL_RGBA, GL_UNSIGNED_BYTE);
         c.NullTextureCube = MakeInternalTexture(GL_TEXTURE_CUBE_MAP, GL_RGBA8, black, GL_RGBA, GL_UNSIGNED_BYTE);
         c.NullTextureInt = MakeInternalTexture(GL_TEXTURE_2D, GL_R32I, &zero, GL_RED_INTEGER, GL_INT);
 
-        // Varsayılan çerçeve arabelleği
+        // Default framebuffer
         c.DefaultFB.Color[0].Texture = 0xFFFFFFF0u;
         c.DefaultFB.Depth.Texture = 0xFFFFFFF1u;
         c.DefaultFB.Stencil.Texture = 0xFFFFFFF1u;
@@ -283,7 +283,7 @@ namespace Conqueror::VkGL
             return false;
         }
         CQ_CORE_INFO("[VkGL] GL 4.6 translation layer ready on {0} ({1} unimplemented entry points stubbed)", core.DeviceName(), g_StubCount);
-        InstallRayQuery();   // 316: donanım ışın sorgusu (destekleniyorsa)
+        InstallRayQuery();   // 316: hardware ray queries (if supported)
         return true;
     }
 

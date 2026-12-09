@@ -1,11 +1,10 @@
 # template: fps
 # env: CQ_RAY_QUERY=0
 # matrix: CQ_RENDERER=opengl vulkan
-# 316: ışın izlemeli yansıma ve AO (Unity HDRP Ray-Traced Reflections / Ambient Occlusion, Unreal'ın ışın izlemeli yansıma ve AO'su).
-# Path Tracing ile Ray Traced GI'nin sahne BVH'si son işlemede de izlenir. Yansıma: piramidin önünde ayna gibi bir zemin (metal, pürüz
-# 0.02), kameranın görüş alanının üstünde (ekranda yok) kırmızı bir kutu. Ekran uzayı yansıma (SSR) ekranda olmayanı yansıtamaz: aynanın
-# o bölgesi koyu lacivert (kırmızı baskınlık -51); Ray Traced açılınca kutu aynada kırmızı görünür (+67). AO görünümü: piramidin
-# tabanı boyunca zemin, SSAO'da neredeyse beyaz (239), ışın izlemeli AO'da temas gölgesi (195); açık zemin ikisinde de beyaz (255). CQ_RAY_QUERY=0: yazılım BVH'si (donanım ışın sorgusu: raytraced_hardware)
+# 316: ray-traced reflections and AO (Unity HDRP Ray-Traced Reflections / Ambient Occlusion, Unreal's ray-traced reflections and AO). The scene BVH of Path Tracing and Ray Traced GI is traced in
+# post-processing too. Reflection: a mirror-like floor in front of the pyramid (metal, roughness 0.02), a red box above the camera's field of view (not on screen). Screen-space reflections (SSR) cannot
+# reflect what is not on screen: that region of the mirror is dark navy (red dominance -51); with Ray Traced on the box shows red in the mirror (+67). AO view: the floor along the pyramid's base, almost
+# white with SSAO (239), a contact shadow with ray-traced AO (195); the open floor white in both (255). CQ_RAY_QUERY=0: the software BVH (hardware ray queries: raytraced_hardware)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

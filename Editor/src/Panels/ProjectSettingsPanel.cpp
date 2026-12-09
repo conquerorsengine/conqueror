@@ -113,7 +113,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Üst çubuk: arama + kaydet
+        // Top bar: search + save
         {
             ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - 110.0f));
             ImGui::InputTextWithHint("##settingsSearch", ICON_FA_MAGNIFYING_GLASS "  Search settings", m_Search, sizeof(m_Search));
@@ -228,7 +228,8 @@ namespace Conqueror::Editor
         static bool s_HasCheck = false;
         if (ImGui::Button(ICON_FA_PLUG "  Check Runtime"))
         {
-            // Oturum aç, durumu oku, kapat (oyun başlamadan gözlük ve bağlama sınanır)
+            // Open a session, read the state, close it (the headset and the binding are tested
+            // before the game starts)
             if (!OpenXR::GetStatus().SessionCreated)
             {
                 OpenXR::Start();
@@ -259,7 +260,7 @@ namespace Conqueror::Editor
         m_Dirty |= InputString("Product Name", config.Name);
         m_Dirty |= InputString("Company", config.Organization);
         m_Dirty |= InputString("Version", config.Version);
-        // Build Settings ile aynı platform listesi (konsollar yok); boş = editörün çalıştığı PC
+        // The same platform list as Build Settings (no consoles); empty = the PC the editor runs on
         {
             const auto& list = BuildPipeline::Platforms();
             const std::string hostLabel = "This PC (" + BuildPipeline::HostPlatform() + ")";
@@ -373,7 +374,7 @@ namespace Conqueror::Editor
     void ProjectSettingsPanel::DrawCollisionMatrix()
     {
         auto& s = PhysicsSettings::Get();
-        // Sahnede adı olan katmanlar (Unity: yalnızca adlandırılmış katmanlar gösterilir)
+        // Layers that have a name in the scene (Unity: only named layers are shown)
         std::vector<std::pair<int, std::string>> layers;
         if (m_Context)
             for (auto& l : m_Context->GetLayers())
@@ -392,12 +393,12 @@ namespace Conqueror::Editor
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         const float headerHeight = labelWidth * 0.75f + 6.0f;
         const size_t n = layers.size();
-        // Sütun başlıkları (eğik metin yerine dikey yığılmış kısaltma + ipucu)
+        // Column headers (a vertically stacked abbreviation + tooltip instead of slanted text)
         for (size_t c = 0; c < n; ++c)
         {
             const std::string& name = layers[n - 1 - c].second;
             ImVec2 base(origin.x + labelWidth + c * cell + cell * 0.25f, origin.y + headerHeight - 4.0f);
-            // 45° döndürülmüş metin
+            // Text rotated by 45°
             int vtxStart = dl->VtxBuffer.Size;
             dl->AddText(base, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
             int vtxEnd = dl->VtxBuffer.Size;
@@ -416,7 +417,7 @@ namespace Conqueror::Editor
             const auto& [rowId, rowName] = layers[r];
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(rowName.c_str());
-            // Üçgen matris: satır r, sütunlar n-1 .. r
+            // Triangular matrix: row r, columns n-1 .. r
             for (size_t c = 0; c < n - r; ++c)
             {
                 const int colId = layers[n - 1 - c].first;

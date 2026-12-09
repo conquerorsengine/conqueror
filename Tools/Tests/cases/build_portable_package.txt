@@ -1,8 +1,8 @@
 # template: basic3d
 # check: python3 -I {dir}/assets/package/run_player.py {bin} {work}/Reg_build_portable_package/Builds/Portable
-# 264: taşınabilir oyun paketi (.cqspace, LÖVE .love / Godot .pck gibi): Build Settings > "Portable Game (.cqspace)" tek dosya yazar;
-# oyuncu (ConquerorRuntime <oyun>.cqspace) paketi önbelleğe çözüp başlangıç sahnesini açar; daha yeni motor isteyen paketi açık bir
-# mesajla reddeder
+# 264: portable game package (.cqspace, like LÖVE .love / Godot .pck): Build Settings > "Portable Game (.cqspace)" writes a single
+# file; the player (ConquerorRuntime <game>.cqspace) unpacks the package into a cache and opens the start scene; it rejects a package
+# that needs a newer engine with a clear message
 wait 30
 build output Builds/Portable
 build platform "Portable Game (.cqspace)"

@@ -6,10 +6,11 @@
 #include <string>
 #include <vector>
 
-// Blend shape'ler (Unity Skinned Mesh Renderer BlendShapes, Unreal Morph Targets, Godot Blend Shapes): modeldeki morph hedefleri
-// ağırlıklarıyla karıştırılır. Etkin ağırlık = animasyon (klipteki morph eğrileri, durum makinesi / karışım / katmanlar dahil)
-// + bu bileşendeki ağırlık (Inspector kaydırıcıları, betik SetBlendShapeWeight). Farklar CPU'da yalnız ağırlıklar değişince
-// toplanır ve köşe aşamasında eklenir (renk, gölge, hareket vektörü geçişleri aynı şekli görür).
+// Blend shapes (Unity Skinned Mesh Renderer BlendShapes, Unreal Morph Targets, Godot Blend Shapes): the morph targets in the
+// model are blended with their weights. The active weight = the animation (the morph curves in the clip, including the state
+// machine / blending / layers) + the weight in this component (Inspector sliders, the script's SetBlendShapeWeight). The deltas
+// are summed on the CPU only when the weights change and added in the vertex stage (the colour, shadow and motion vector passes
+// see the same shape).
 namespace Conqueror
 {
     class Scene;
@@ -24,20 +25,22 @@ namespace Conqueror
 
     struct BlendShapesComponent
     {
-        std::vector<BlendShapeWeight> Weights;   // elle verilen ağırlıklar (ad ile)
+        std::vector<BlendShapeWeight> Weights;   // weights given by hand (by name)
         // Bilgi
-        int Count = 0;                           // modeldeki blend shape sayısı
-        int Active = 0;                          // son karede sıfırdan farklı etkin ağırlık sayısı
+        int Count = 0;                           // the number of blend shapes in the model
+        int Active = 0;                          // the number of non-zero active weights in the last frame
     };
 
     namespace BlendShapes
     {
-        // Her karede çizimden önce: etkin ağırlıklar -> fark dokuları (değişmeyenler yeniden hesaplanmaz)
+        // Every frame before drawing: active weights -> delta textures (unchanged ones are not
+        // recomputed)
         CQ_API void Update(Scene& scene);
-        // Varlığın animasyonlu ağları için fark dokuları (ağ sırasıyla, 0: morph yok); yoksa nullptr
+        // The delta textures for the entity's animated meshes (in mesh order, 0: no morph); nullptr
+        // if none
         CQ_API const std::vector<uint32_t>* GetTextures(const Scene& scene, uint32_t entity);
         CQ_API void Forget(const Scene& scene);
-        // Modelin blend shape adları (Skeleton::MorphNames)
+        // The model's blend shape names (Skeleton::MorphNames)
         CQ_API const std::vector<std::string>* Names(Scene& scene, uint32_t entity);
         CQ_API bool SetWeight(Scene& scene, uint32_t entity, const std::string& name, float weight);
         CQ_API float GetWeight(Scene& scene, uint32_t entity, const std::string& name);

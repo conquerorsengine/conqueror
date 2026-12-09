@@ -12,7 +12,7 @@
 
 namespace Conqueror::Profiling
 {
-    // Unity Profiler'daki CPU kategorileri (grafikte yığılmış alanlar)
+    // The CPU categories in Unity's Profiler (stacked areas in the graph)
     enum class Category : uint8_t
     {
         Other = 0,
@@ -32,10 +32,10 @@ namespace Conqueror::Profiling
 
     struct Sample
     {
-        const char* Name = "";          // kalıcı (string literal ya da Intern)
-        uint64_t StartNs = 0;           // kare başından itibaren
+        const char* Name = "";          // persistent (a string literal or Intern)
+        uint64_t StartNs = 0;           // from the start of the frame
         uint64_t DurationNs = 0;
-        uint32_t Parent = UINT32_MAX;   // aynı karedeki üst örnek
+        uint32_t Parent = UINT32_MAX;   // the parent sample in the same frame
         uint16_t Depth = 0;
         Category Cat = Category::Other;
     };
@@ -43,12 +43,12 @@ namespace Conqueror::Profiling
     struct GPUSample
     {
         const char* Name = "";
-        double StartMs = 0.0;           // karenin ilk GPU damgasından itibaren
+        double StartMs = 0.0;           // from the frame's first GPU timestamp
         double DurationMs = 0.0;
         uint16_t Depth = 0;
     };
 
-    // Kare başına sayaçlar (grafikler)
+    // Per-frame counters (graphs)
     enum class Counter : uint8_t
     {
         DrawCalls = 0,
@@ -67,14 +67,14 @@ namespace Conqueror::Profiling
     {
         uint64_t Index = 0;
         double CPUMs = 0.0;
-        double GPUMs = -1.0;            // < 0: henüz çözülmedi / desteklenmiyor
-        float CategoryMs[(size_t)Category::Count] = {};   // kategori başına öz (self) süre
+        double GPUMs = -1.0;            // < 0: not resolved yet / not supported
+        float CategoryMs[(size_t)Category::Count] = {};   // self time per category
         double Counters[(size_t)Counter::Count] = {};
         std::vector<Sample> Samples;
         std::vector<GPUSample> GPUSamples;
     };
 
-    // Ana iş parçacığı kare profilleyicisi. Kayıt kapalıyken örnek maliyeti tek bir bool denetimidir.
+    // Main thread frame profiler. While recording is off, a sample costs a single bool check.
     class CQ_API FrameProfiler
     {
     public:
@@ -86,7 +86,7 @@ namespace Conqueror::Profiling
         static void BeginSample(const char* name, Category cat = Category::Other);
         static void EndSample();
 
-        // GPU zaman damgaları (GL_TIMESTAMP; iç içe geçebilir, sonuçlar 2-3 kare sonra çözülür)
+        // GPU timestamps (GL_TIMESTAMP; may nest, the results resolve 2-3 frames later)
         static void BeginGPUSample(const char* name);
         static void EndGPUSample();
 
@@ -100,7 +100,7 @@ namespace Conqueror::Profiling
         static const FrameData* FindFrame(uint64_t index);
         static uint64_t GetCurrentFrameIndex();
 
-        // Betik örnek adları gibi geçici dizgiler için kalıcı kopya
+        // A persistent copy for temporary strings like script sample names
         static const char* Intern(const std::string& name);
 
         // chrome://tracing / Perfetto JSON
@@ -110,7 +110,7 @@ namespace Conqueror::Profiling
         static glm::vec4 CategoryColor(Category c);
         static const char* CounterName(Counter c);
 
-        // Kapanışta GPU sorgularını sil (GL bağlamı hâlâ geçerliyken)
+        // Delete the GPU queries at shutdown (while the GL context is still valid)
         static void Shutdown();
     };
 
@@ -157,7 +157,7 @@ namespace Conqueror::Profiling
 
 #define CQ_PROFILE_CONCAT_INNER(a, b) a##b
 #define CQ_PROFILE_CONCAT(a, b) CQ_PROFILE_CONCAT_INNER(a, b)
-// Örnek: CQ_PROFILE_SAMPLE("Physics.Step", Physics);
+// Example: CQ_PROFILE_SAMPLE("Physics.Step", Physics);
 #define CQ_PROFILE_SAMPLE(name, cat) \
     ::Conqueror::Profiling::ScopedSample CQ_PROFILE_CONCAT(cqProfileSample_, __LINE__)(name, ::Conqueror::Profiling::Category::cat)
 #define CQ_PROFILE_GPU(name) \

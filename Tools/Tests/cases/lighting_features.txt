@@ -1,10 +1,10 @@
 # template: fps
 # matrix: CQ_RENDERER=opengl vulkan
-# Aydınlatma özellikleri örnekleniyor mu: yansıtma probu (metal top probun kutusunda, odayı ve arkadaki kırmızı duvarı yansıtır),
-# düzlemsel yansıma (ayna zemin), Ray Traced GI. Direct3D 11 / 12 ve Metal'de 16 örnekleyici sınırı yüzünden bunlar kapalıydı (16 doku
-# bütçesi); motor dokuları artık sabit durumlu ortak örnekleyicileri paylaşıyor (GLEmu::GroupEngineSamplers). Aynı sahne Wine altında
-# Direct3D 12 (vkd3d-proton) ve Direct3D 11 (DXVK) ile çalıştırıldı, görüntüler bu iki API ile aynı. Ayrıca düzlemsel yansımanın aynalı
-# çizimi glFrontFace(GL_CW) ister: çeviri katmanlarında giriş noktası yoktu (expect_no_unimplemented)
+# Are the lighting features sampled: the reflection probe (a metal ball in the probe's box reflects the room and the red wall behind),
+# planar reflection (a mirror floor), Ray Traced GI. On Direct3D 11 / 12 and Metal these were off because of the 16-sampler limit (a
+# 16-texture budget); the engine textures now share fixed-state common samplers (GLEmu::GroupEngineSamplers). The same scene was run
+# under Wine with Direct3D 12 (vkd3d-proton) and Direct3D 11 (DXVK), the images are the same with these two APIs. Also, the mirrored
+# drawing of the planar reflection needs glFrontFace(GL_CW): the translation layers had no entry point for it (expect_no_unimplemented)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

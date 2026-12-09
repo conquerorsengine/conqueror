@@ -1,8 +1,8 @@
 # template: fps
-# 391: oyun oynanırken (fare oyuna kilitli, Game görünümü odakta) tıklamalar ve tuşlar editörün panellerine, menülerine geçip bir şey
-# seçmemeli. Fare kilitliyken ImGui fareyi görmez (NoMouse), oyun odaktayken editör kısayolları (Ctrl+D, Ctrl+A, Delete, F2, W/E/R) çalışmaz.
-# Hierarchy, Inspector, menü çubuğu ve araç çubuğunun üstündeki noktalara tıklanır, kısayollara basılır: hiçbir nesne seçilmemeli,
-# menü açılmamalı, sahne değişmemeli
+# 391: while the game is played (the mouse locked to the game, the Game view focused) clicks and keys must not reach the editor's panels and
+# menus and select something. While the mouse is locked ImGui does not see the mouse (NoMouse), while the game is focused the editor
+# shortcuts (Ctrl+D, Ctrl+A, Delete, F2, W/E/R) do not work. Points over the Hierarchy, Inspector, menu bar and toolbar are clicked and the
+# shortcuts pressed: no object may be selected, no menu may open, the scene must not change
 timeout 300
 wait 60
 focus Game

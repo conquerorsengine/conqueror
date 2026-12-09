@@ -1,12 +1,13 @@
 # template: basic3d
-# 216 (Unreal Place Actors): Create menüsündeki giriş Viewport'a sürüklenip bırakılır, imlecin altındaki yüzeye oturur (küpün yanına
-# yaslanır, küre zemine değer), seçilir ve Geri Al ile kalkar. Menü öğesinden fareyle sürükleme: basıp sürükleyince menü kapanır
+# 216 (Unreal Place Actors): an entry from the Create menu is dragged and dropped into the Viewport, sits on the surface under the
+# cursor (leans against the side of the cube, the sphere touches the floor), is selected and goes away with Undo. Dragging with the
+# mouse from the menu item: the menu closes when you press and drag
 wait 40
 create_primitive Cube Base 0 0.5 0
 camera 8 30 25 0 0.5 0
 wait 10
-# Hierarchy "+" -> 3D Object -> Cube, fareyle Viewport'un ortasına. Menü girişleri adlarıyla bulunur: menünün üstüne arama kutusu
-# eklenince (248) sabit koordinatlar "Create Empty"ye düşüyor, test hiçbir şey sürüklemiyordu
+# Hierarchy "+" -> 3D Object -> Cube, with the mouse into the middle of the Viewport. The menu entries are found by name: when
+# the search box was added above the menu (248) the fixed coordinates landed on "Create Empty" and the test dragged nothing
 click 24 175
 wait 5
 hover_item "3D Object"
@@ -18,7 +19,8 @@ expect_selected Cube
 undo
 wait 5
 expect_entities 0 Cube
-# Kod yolu: zemine bırakılan küre (yarıçap 1) merkeziyle y = 1'de, önizlemeli sürükleme bırakınca kalır
+# Code path: a sphere (radius 1) dropped on the floor has its centre at y = 1, a drag with preview
+# stays on release
 place_entry "3D Object/Sphere" 0.15 0.85
 expect_entities 1 Sphere
 place_drag "3D Object/Cylinder" 0.3 0.6 hold

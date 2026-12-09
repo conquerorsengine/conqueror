@@ -14,7 +14,8 @@ namespace Conqueror {
     {
     }
 
-    // 394: .cqproj biçiminin sürümü; biçim değiştiğinde artar, eski dosyalar DeserializeText'te çevrilir
+    // 394: the version of the .cqproj format; increases when the format changes, old files are converted
+    // in DeserializeText
     static constexpr int kProjectFormatVersion = 1;
 
     bool ProjectSerializer::Serialize(const std::filesystem::path& filepath)
@@ -35,7 +36,8 @@ namespace Conqueror {
         out << YAML::Key << "Name" << YAML::Value << config.Name;
         out << YAML::Key << "Organization" << YAML::Value << config.Organization;
         out << YAML::Key << "Version" << YAML::Value << config.Version;
-        // Projeyi son kaydeden editör (Hub bu sürümün editörüyle açar, Unity'nin ProjectVersion.txt'si gibi) (47)
+        // The editor that last saved the project (the Hub opens it with this version's editor, like Unity's
+        // ProjectVersion.txt) (47)
         out << YAML::Key << "EditorVersion" << YAML::Value << CQ_ENGINE_VERSION;
         out << YAML::Key << "TargetPlatform" << YAML::Value << config.TargetPlatform;
         out << YAML::Key << "StartScene" << YAML::Value << config.StartScene;
@@ -70,7 +72,7 @@ namespace Conqueror {
         out << YAML::Key << "Background" << YAML::Value << YAML::Flow << YAML::BeginSeq << player.Splash.BackgroundR << player.Splash.BackgroundG
             << player.Splash.BackgroundB << YAML::EndSeq;
         out << YAML::EndMap;
-        // Platforma özel ayarlar
+        // Platform-specific settings
         out << YAML::Key << "macOS" << YAML::Value << YAML::BeginMap;
         out << YAML::Key << "BundleIdentifier" << YAML::Value << player.Mac.BundleIdentifier;
         out << YAML::Key << "BuildNumber" << YAML::Value << player.Mac.BuildNumber;
@@ -196,7 +198,8 @@ namespace Conqueror {
         auto projectNode = data["Project"];
         if (!projectNode || !projectNode.IsMap())
             return false;
-        // 394: proje dosyası biçiminin sürümü (yoksa 0 = 4 Aralık 2026 öncesi, yapısı 1 ile aynı)
+        // 394: the version of the project file format (0 if missing = before 4 December 2026, the
+        // same structure as 1)
         if (const int format = data["FormatVersion"] ? data["FormatVersion"].as<int>(0) : 0; format > kProjectFormatVersion)
             CQ_CORE_WARN("{0} was saved by a newer version of Conqueror's Engine (project format {1}, this editor reads up to {2}); settings it does "
                          "not know are not kept when the project is saved here", filepath.filename().string(), format, kProjectFormatVersion);
@@ -218,7 +221,7 @@ namespace Conqueror {
         if (projectNode["ScriptModulePath"])
             config.ScriptModulePath = projectNode["ScriptModulePath"].as<std::string>();
 
-        // Oyuncu (pencere) ayarları
+        // Player (window) settings
         config.Player = PlayerSettings{};
         if (auto player = data["Player"]; player && player.IsMap())
         {
@@ -235,7 +238,8 @@ namespace Conqueror {
                 if (player["GraphicsAPI"]) p.GraphicsAPI = player["GraphicsAPI"].as<std::string>();
             }
             catch (const YAML::Exception&) {}
-            // Platforma özel ayarlar: her alan ayrı okunur (eksik / bozuk alan ötekileri silmez)
+            // Platform-specific settings: each field is read separately (a missing / broken field
+            // does not wipe the others)
             auto readStr = [](const YAML::Node& n, const char* key, std::string& v) {
                 try { if (n[key]) v = n[key].as<std::string>(); } catch (const YAML::Exception&) {}
             };
@@ -269,7 +273,7 @@ namespace Conqueror {
                         }
                 }
                 catch (const YAML::Exception&) {}
-                // Eski projeler: tek logo alanı
+                // Old projects: a single logo field
                 if (p.Splash.Logos.empty() && !p.Splash.Logo.empty())
                     p.Splash.Logos.push_back({ p.Splash.Logo, p.Splash.Duration });
                 try
@@ -357,7 +361,7 @@ namespace Conqueror {
             config.XR.ARKit = xr["ARKit"].as<bool>(false);
         }
 
-        // Derleme ayarları (sahne listesi)
+        // Build settings (scene list)
         config.Build = BuildSettings{};
         if (auto build = data["Build"]; build && build.IsMap())
         {
@@ -382,9 +386,9 @@ namespace Conqueror {
             catch (const YAML::Exception&) {}
         }
 
-        // Proje fizik ayarları (yoksa varsayılanlar)
+        // Project physics settings (the defaults if missing)
         PhysicsSettings::Get().Deserialize(data["Physics"]);
-        // Ses, kalite, grafik, gezinme, editör ve betik sırası ayarları
+        // Audio, quality, graphics, navigation, editor and script order settings
         ProjectSettings::Deserialize(data);
         ProjectSettings::Apply();
 

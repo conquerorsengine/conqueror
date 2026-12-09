@@ -1,7 +1,8 @@
 # template: empty
-# Unreal Blueprint araçları oyunda: exec ve veri reroute düğümleri, Disable Node (akış geçer), Collapse to Function (dış veri girişi
-# fonksiyon girişi olur), saf düğümü Collapse to Function (Pure çağrı), Collapse to Macro, Promote to Variable, yapı (Make / Break /
-# Set Members, yapı türünde değişken) ve sayım (Literal, To String, Switch on Enum) varlıkları. Sonuçlar değişkenlerden denetlenir.
+# Unreal Blueprint tools in the game: exec and data reroute nodes, Disable Node (the flow passes), Collapse to Function (an outer
+# data input becomes a function input), Collapse to Function of a pure node (a Pure call), Collapse to Macro, Promote to Variable,
+# struct (Make / Break / Set Members, a variable of struct type) and enum (Literal, To String, Switch on Enum) assets. The results
+# are checked from the variables.
 wait 40
 vs new Assets/Scripts/BP.cqgraph
 vsx struct Assets/Types/Item.cqstruct Name:string=Sword;Count:number=3
@@ -34,7 +35,7 @@ vsx link lit7 Value setA Value
 vsx reroute r1 start Then setA In
 vsx reroute r2 lit7 Value setA Value
 vsx expect_type_count reroute 2
-# Disable Node: C = 1, (devre dışı: C = 2), D = 3
+# Disable Node: C = 1, (disabled: C = 2), D = 3
 vsx node setC var.set
 vsx prop setC Variable C
 vsx default setC Value 1
@@ -88,7 +89,7 @@ vsx expect_macro TimesThree
 vsx promote getF mulP B in Factor
 vsx expect_variable Factor number
 vs expect_errors 0
-# Yapı ve sayım
+# Struct and enum
 vsx node mk struct.make
 vsx prop mk Struct Assets/Types/Item.cqstruct
 vsx default mk Count 5
@@ -150,7 +151,7 @@ vsx node setHC var.set
 vsx prop setHC Variable HeroCount
 vsx link setSH Then setHC In
 vsx link brk3 Count setHC Value
-# Saf seçimi Collapse to Function: X = PureMul(Base) = Base * 2
+# Collapse to Function of a pure selection: X = PureMul(Base) = Base * 2
 vsx node getBase3 var.get
 vsx prop getBase3 Variable Base
 vsx node mulX math.mul

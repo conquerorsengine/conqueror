@@ -5,9 +5,10 @@
 #include <cstdint>
 #include <memory>
 
-// Virtual Geometry (Unreal Nanite benzeri): modelin statik meshleri küme DAG'ına dönüştürülür (arka planda), sonra
-// her karede ekran uzayı hatasına göre küme seçilerek çizilir — yakında tam ayrıntı, uzakta birkaç küme, çatlaksız.
-// Kümeler mesh varlığına bağlıdır (aynı modeli kullanan tüm nesneler paylaşır). Gölge geçişi daha kaba eşik kullanır.
+// Virtual Geometry (like Unreal Nanite): the model's static meshes are turned into a cluster DAG (in the background),
+// then every frame the clusters are chosen by screen-space error and drawn - full detail up close, a few clusters far
+// away, without cracks. The clusters belong to the mesh asset (all objects using the same model share them). The
+// shadow pass uses a coarser threshold.
 namespace Conqueror
 {
     class Scene;
@@ -17,12 +18,12 @@ namespace Conqueror
     struct VirtualGeometryComponent
     {
         bool Enabled = true;
-        float ErrorThreshold = 1.0f;      // piksel: küme sadeleşme hatası ekranda bundan büyükse ayrıntılı kümeler
+        float ErrorThreshold = 1.0f;      // pixels: the detailed clusters if the cluster simplification error on screen is larger than this
         float ShadowErrorThreshold = 4.0f;
-        int ClusterSize = 128;            // küme başına üçgen
-        bool VisualizeClusters = false;   // her küme ayrı renkte
+        int ClusterSize = 128;            // triangles per cluster
+        bool VisualizeClusters = false;   // each cluster in a different colour
 
-        // Bilgi (çalışma zamanı)
+        // Info (runtime)
         bool Ready = false;
         int Clusters = 0;
         int Levels = 0;
@@ -33,9 +34,10 @@ namespace Conqueror
 
     namespace VirtualGeometry
     {
-        // Hazırsa küme meshi (yoksa arka planda yapımı başlatır ve nullptr döner)
+        // The cluster mesh if ready (otherwise starts building it in the background and returns
+        // nullptr)
         CQ_API std::shared_ptr<ClusterMesh> Acquire(const std::shared_ptr<Mesh>& mesh, int clusterSize, bool wait = false);
-        // Biten yapımları GPU'ya yükle (her karede ana iş parçacığında)
+        // Upload finished builds to the GPU (every frame on the main thread)
         CQ_API void Update();
         CQ_API void ClearCache();
     }

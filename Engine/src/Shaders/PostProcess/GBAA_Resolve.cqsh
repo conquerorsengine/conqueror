@@ -1,7 +1,8 @@
 #language GLSL
-// GBAA 2. geçiş: kenarın geçtiği piksel, kenarın öbür yanındaki komşuyla örtü oranında karıştırılır (|uzaklık| < 0.5 ise öbür
-// yanın payı 0.5 - |uzaklık|). Kendi kenar bilgisi olmayan piksel (siluetin arkasındaki gökyüzü / zemin) komşunun kenarı bu
-// piksele taşıyorsa (komşu uzaklığı 0.5 .. 1) o komşuyla taşan pay kadar karıştırılır: siluetin iki yanı da yumuşar.
+// GBAA pass 2: a pixel an edge crosses is blended with the neighbour on the other side of the edge by the coverage (if
+// |distance| < 0.5 the other side's share is 0.5 - |distance|). A pixel without edge information of its own (the sky / ground
+// behind a silhouette) is blended with a neighbour by the spilled share if that neighbour's edge spills into this pixel
+// (neighbour distance 0.5 .. 1): both sides of the silhouette get smoothed.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -31,7 +32,8 @@ void main()
         result = mix(c, texture(u_Color, v_UV + vec2(0.0, sign(o.y) * u_Texel.y)).rgb, 0.5 - abs(o.y));
     else
     {
-        // Komşunun kenarı bu piksele taşıyor mu (sol: +0.5..1, sağ: -1..-0.5, alt / üst aynı)
+        // Does the neighbour's edge spill into this pixel (left: +0.5..1, right: -1..-0.5, the same
+        // for bottom / top)
         vec2 l = texture(u_Edges, v_UV - vec2(u_Texel.x, 0.0)).xy;
         vec2 r = texture(u_Edges, v_UV + vec2(u_Texel.x, 0.0)).xy;
         vec2 dn = texture(u_Edges, v_UV - vec2(0.0, u_Texel.y)).xy;

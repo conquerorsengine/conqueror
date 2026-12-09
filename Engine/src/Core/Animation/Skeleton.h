@@ -15,7 +15,8 @@ namespace Conqueror
     struct AnimSceneNode
     {
         std::string Name;
-        /// Assimp'in node matrisinden (aiMatrix Constructor) çıkarılan bind bileşenleri — animasyon interp ile aynı TRS sırası
+        /// The bind components extracted from Assimp's node matrix (aiMatrix Constructor) - the same TRS order as the
+        /// animation interpolation
         glm::vec3 BindPosition{ 0.f };
         glm::quat BindRotation{ 1.f, 0.f, 0.f, 0.f };
         glm::vec3 BindScale{ 1.f, 1.f, 1.f };
@@ -30,7 +31,7 @@ namespace Conqueror
         glm::mat4 OffsetMatrix{ 1.f };
     };
 
-    // Animasyon düğüm ağacının düz (ebeveyn önce) listesi: poz örnekleme/karıştırma için
+    // A flat (parent first) list of the animation node tree: for pose sampling / blending
     struct FlatAnimNode
     {
         const AnimSceneNode* Node = nullptr;
@@ -41,15 +42,15 @@ namespace Conqueror
     class CQ_API Skeleton
     {
     public:
-        // İlk kullanımda RootAnimNode'dan oluşturulur (Animator::Flatten)
+        // Built from RootAnimNode on first use (Animator::Flatten)
         mutable std::vector<FlatAnimNode> FlatNodes;
 
         glm::mat4 GlobalInverseRoot{ 1.f };
         std::vector<SkeletonBone> Bones;
         std::unordered_map<std::string, uint32_t> BoneNameToIndex;
         std::unique_ptr<AnimSceneNode> RootAnimNode;
-        // Blend shape (morph target) kanalları: modelin tüm ağlarındaki adların birleşimi. Pozun FlatNodes'tan sonraki öğeleri
-        // bu kanalların ağırlıklarıdır (Translation.x): klip örnekleme, karıştırma, katmanlar ve eklemeli pozlar ağırlıkları da taşır.
+        // Blend shape (morph target) channels: the union of the names in all the model's meshes. The pose's elements after FlatNodes
+        // are these channels' weights (Translation.x): clip sampling, blending, layers and additive poses carry the weights too.
         std::vector<std::string> MorphNames;
 
         uint32_t GetBoneCount() const { return static_cast<uint32_t>(Bones.size()); }

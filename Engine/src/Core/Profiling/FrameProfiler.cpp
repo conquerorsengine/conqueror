@@ -23,7 +23,7 @@ namespace Conqueror::Profiling
             Clock::time_point Start;
         };
 
-        // GPU damgası bekleyen örnekler (kare kare)
+        // Samples waiting for a GPU timestamp (frame by frame)
         struct PendingGPUSample
         {
             const char* Name;
@@ -41,7 +41,7 @@ namespace Conqueror::Profiling
 
         struct State
         {
-            bool Recording = false;     // Profiler penceresi açıkken kayıt yapar (Unity gibi)
+            bool Recording = false;     // Records while the Profiler window is open (as in Unity)
             bool InFrame = false;
             std::thread::id MainThread;
             uint64_t FrameIndex = 0;
@@ -58,7 +58,7 @@ namespace Conqueror::Profiling
             std::vector<uint32_t> AllQueries;
             PendingGPUFrame GPUCurrent;
             std::deque<PendingGPUFrame> GPUPending;
-            std::vector<std::pair<const char*, uint32_t>> GPUStack;   // ad, başlangıç sorgusu
+            std::vector<std::pair<const char*, uint32_t>> GPUStack;   // name, start query
             std::vector<size_t> GPUStackSlot;
         };
 
@@ -84,7 +84,8 @@ namespace Conqueror::Profiling
             if (!s.GPUChecked)
             {
                 s.GPUChecked = true;
-                // GL_TIMESTAMP sorguları GL 3.3+ çekirdek; Vulkan yolunda ayrı uygulanacak
+                // GL_TIMESTAMP queries are GL 3.3+ core; to be implemented separately on the Vulkan
+                // path
                 s.GPUSupported = RendererAPI::GetAPI() == RendererAPI::API::OpenGL && glQueryCounter != nullptr && glGenQueries != nullptr;
             }
             return s.GPUSupported;
@@ -95,7 +96,7 @@ namespace Conqueror::Profiling
             State& s = S();
             if (s.FreeQueries.empty())
             {
-                // En fazla 4096 sorgu: bir şey sızarsa kendini sınırla
+                // At most 4096 queries: limit itself if something leaks
                 if (s.AllQueries.size() >= 4096)
                     return 0;
                 uint32_t ids[32];
@@ -134,7 +135,7 @@ namespace Conqueror::Profiling
             return nullptr;
         }
 
-        // Hazır olan GPU karelerini çöz (bloklamadan)
+        // Resolve the GPU frames that are ready (without blocking)
         void ResolveGPU()
         {
             State& s = S();
@@ -144,7 +145,7 @@ namespace Conqueror::Profiling
                 GLint available = 0;
                 if (f.FrameEnd)
                     glGetQueryObjectiv(f.FrameEnd, GL_QUERY_RESULT_AVAILABLE, &available);
-                // 8 kareden eski ve hâlâ hazır değilse bırak (sürücü sorunları)
+                // Drop if older than 8 frames and still not ready (driver issues)
                 const bool stale = s.FrameIndex > f.FrameIndex + 8;
                 if (!available && !stale)
                     break;
@@ -155,7 +156,8 @@ namespace Conqueror::Profiling
                     glGetQueryObjectui64v(f.FrameEnd, GL_QUERY_RESULT, &t1);
                     if (FrameData* fd = FindFrameMutable(f.FrameIndex))
                     {
-                        // GPU süresi = üst düzey örneklerin toplamı (kare damgaları arası süre CPU beklemelerini de içerir)
+                        // GPU time = the sum of the top-level samples (the time between frame timestamps includes the CPU
+                        // waits too)
                         const double spanMs = t1 > t0 ? (double)(t1 - t0) / 1.0e6 : 0.0;
                         fd->GPUMs = 0.0;
                         fd->GPUSamples.clear();
@@ -223,7 +225,7 @@ namespace Conqueror::Profiling
         s.InFrame = false;
 
         const auto now = Clock::now();
-        // Kapanmamış örnekleri kapat (istisna / erken dönüş)
+        // Close unclosed samples (exception / early return)
         while (!s.Stack.empty())
         {
             auto& open = s.Stack.back();
@@ -232,7 +234,7 @@ namespace Conqueror::Profiling
         }
         s.Current.CPUMs = (double)NsSince(s.FrameStart, now) / 1.0e6;
 
-        // Kategori öz süreleri: çocukların süresi üst örnekten düşülür
+        // Category self times: the children's time is subtracted from the parent sample
         std::vector<uint64_t> childNs(s.Current.Samples.size(), 0);
         uint64_t topLevelNs = 0;
         for (const auto& smp : s.Current.Samples)
@@ -248,7 +250,7 @@ namespace Conqueror::Profiling
             const uint64_t self = smp.DurationNs > childNs[i] ? smp.DurationNs - childNs[i] : 0;
             s.Current.CategoryMs[(size_t)smp.Cat] += (float)((double)self / 1.0e6);
         }
-        // Ölçülmeyen süre "Other"
+        // Unmeasured time is "Other"
         const double untracked = s.Current.CPUMs - (double)topLevelNs / 1.0e6;
         if (untracked > 0.0)
             s.Current.CategoryMs[(size_t)Category::Other] += (float)untracked;
@@ -288,7 +290,7 @@ namespace Conqueror::Profiling
         smp.Parent = s.Stack.empty() ? UINT32_MAX : s.Stack.back().Index;
         const auto now = Clock::now();
         smp.StartNs = NsSince(s.FrameStart, now);
-        // Bir karede aşırı örnek (sonsuz döngüdeki betik) belleği şişirmesin
+        // Too many samples in a frame (a script in an endless loop) must not bloat the memory
         if (s.Current.Samples.size() >= 200000)
             return;
         s.Current.Samples.push_back(smp);
@@ -448,7 +450,7 @@ namespace Conqueror::Profiling
 
     glm::vec4 FrameProfiler::CategoryColor(Category c)
     {
-        // Unity Profiler renk düzenine yakın
+        // Close to the Unity Profiler's colour scheme
         switch (c)
         {
             case Category::Scripts: return { 0.29f, 0.56f, 0.89f, 1.0f };

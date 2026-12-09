@@ -1,9 +1,9 @@
 using nativebridge;
 
-// Travma tabanlı kamera sarsıntısı (Perlin gürültüsü). Kameraya (ya da kamera tutucusuna) ekleyin.
-// Başka betikten: SendMessage(kamera, "Shake", 0.6)  ya da  BroadcastMessage("ShakeAt", x, y, z, 1.0, 20.0)
-// Sarsıntı, varlığın "dinlenme" konum/dönüşü üzerine eklenir; başka bir betik kamerayı taşıyorsa
-// sarsıntıyı alt nesneye (ör. kamera) koyun.
+// Trauma-based camera shake (Perlin noise). Add it to the camera (or to the camera holder).
+// From another script: SendMessage(camera, "Shake", 0.6)  or  BroadcastMessage("ShakeAt", x, y, z, 1.0, 20.0)
+// The shake is added on top of the entity's "rest" position / rotation; if another script moves the camera,
+// put the shake on a child object (e.g. the camera).
 script CameraShake : ConquerorScript
 {
     public float maxOffset = 0.35;
@@ -13,7 +13,7 @@ script CameraShake : ConquerorScript
     public float traumaPower = 2.0;
     public int seed = 7;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public float trauma = 0.0;
     public float shakeAmount = 0.0;
     public int shakes = 0;
@@ -34,7 +34,7 @@ script CameraShake : ConquerorScript
         shakes++;
     }
 
-    // Dünya noktasında patlama: uzaklığa göre zayıflar
+    // An explosion at a world point: weakens with distance
     func ShakeAt(x, y, z, amount, radius)
     {
         var p = EntityGetWorldPosition(GetEntityId());
@@ -45,8 +45,8 @@ script CameraShake : ConquerorScript
 
     func LateUpdate(dt)
     {
-        // Önceki karenin sarsıntısını geri al. Başka bir betik bu karede konumu yeniden yazdıysa
-        // (yazdığımız değer değiştiyse) o değer yeni dinlenme pozudur.
+        // Undo the previous frame's shake. If another script rewrote the position this frame (the
+        // value we wrote changed), that value is the new rest pose.
         var p = GetPosition();
         var r = GetRotation();
         var bx = p.x;

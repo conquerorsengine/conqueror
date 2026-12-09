@@ -25,7 +25,8 @@ namespace Conqueror
     {
         struct Wave { glm::vec2 Dir; float Length, Amplitude, Speed, Steepness; };
 
-        // Taban dalgadan türetilen dalga takımı (Unreal Gerstner Wave Generator gibi): yön yelpazesi, kısalan boy ve genlik
+        // A wave set derived from the base wave (like Unreal's Gerstner Wave Generator): a fan of directions, shortening
+        // length and amplitude
         int MakeWaves(const WaterBodyComponent& w, Wave out[4])
         {
             const int n = std::clamp(w.WaveCount, 0, 4);
@@ -41,7 +42,7 @@ namespace Conqueror
             return n;
         }
 
-        // Gerstner yer değiştirmesi (shader ile aynı)
+        // Gerstner displacement (the same as the shader)
         glm::vec3 Displace(const Wave* waves, int n, const glm::vec2& base, float t)
         {
             glm::vec3 d(0.0f);
@@ -93,7 +94,8 @@ namespace Conqueror
             return g;
         }
 
-        // Okyanus ızgarası kamerayı yatayda izler (hücre boyuna kenetli: dalgalar kaymaz)
+        // The ocean grid follows the camera horizontally (snapped to the cell size: the waves do
+        // not slide)
         glm::vec2 OceanOffset(const WaterBodyComponent& w, const glm::mat4& world, const glm::vec3& cam)
         {
             if (w.Type != WaterBodyType::Ocean)
@@ -118,7 +120,7 @@ namespace Conqueror
                 const auto& w = scene.m_Registry.get<WaterBodyComponent>(e);
                 const glm::mat4 world = scene.ComputeWorldMatrix(e);
                 const glm::vec3 l = glm::vec3(glm::inverse(world) * glm::vec4(p, 1.0f));
-                // Yerel boyun dışında (okyanus hariç) su yok
+                // No water outside the local size (except the ocean)
                 const glm::vec3 scale(glm::length(glm::vec3(world[0])), 1.0f, glm::length(glm::vec3(world[2])));
                 (void)scale;
                 if (w.Type != WaterBodyType::Ocean && (std::abs(l.x) > w.Size.x * 0.5f || std::abs(l.z) > w.Size.y * 0.5f))
@@ -126,7 +128,8 @@ namespace Conqueror
                 Wave waves[4];
                 const int n = MakeWaves(w, waves);
                 const float surfaceY = world[3][1];
-                // Gerstner yatay kaymasını iki adımda geri çöz: bu noktanın üstüne gelen taban noktası
+                // Undo the Gerstner horizontal shift in two steps: the base point that lands on this
+                // point
                 glm::vec2 base(p.x, p.z);
                 for (int it = 0; it < 2; ++it)
                 {
@@ -172,7 +175,8 @@ namespace Conqueror
                     if (s <= 0.0f)
                         continue;
                     total += s;
-                    // Kaldırma: yarıya batınca ağırlığı taşır (katsayı 1), noktada uygulanır (eğilir, sallanır)
+                    // Buoyancy: carries the weight when half submerged (coefficient 1), applied at the point
+                    // (it tilts, it rocks)
                     const glm::vec3 lift(0.0f, 9.81f * mass * 2.0f * s * b.BuoyancyCoefficient / (float)n, 0.0f);
                     physics->AddForceAtPosition(ent, lift, p);
                 }
@@ -180,7 +184,7 @@ namespace Conqueror
                 b.InWater = total > 0.0f;
                 if (b.InWater)
                 {
-                    // Su sürtünmesi (batma oranıyla)
+                    // Water drag (by the submerged share)
                     const float k = std::clamp(b.Submerged, 0.0f, 1.0f);
                     physics->SetLinearVelocity(ent, physics->GetLinearVelocity(ent) * std::max(0.0f, 1.0f - b.WaterDrag * k * dt));
                     physics->SetAngularVelocity(ent, physics->GetAngularVelocity(ent) * std::max(0.0f, 1.0f - b.WaterAngularDrag * k * dt));
@@ -193,7 +197,7 @@ namespace Conqueror
             auto view = scene.m_Registry.view<TransformComponent, WaterBodyComponent>();
             if (view.begin() == view.end())
                 return;
-            // Çıkışta GL bağlamı kapandıktan sonra yok edilmesin (bilerek bırakılır)
+            // Must not be destroyed after the GL context closes at exit (deliberately left)
             static auto& s_Shader = *new std::shared_ptr<Shader>();
             static bool s_Tried = false;
             if (!s_Tried)
@@ -238,7 +242,7 @@ namespace Conqueror
                 sh->SetFloat("u_Foam", w.Foam);
                 const uint32_t sceneDepth = PostProcessStack::GetCurrentSceneDepth();
                 sh->SetInt("u_HasSceneDepth", sceneDepth ? 1 : 0);
-                // Sahne derinliği: çerçeve kaynaklarının kullanmadığı birim (0-5 malzeme, 8+ grafik / gölge / IBL / prob)
+                // Scene depth: a unit the frame resources do not use (0-5 materials, 8+ graphics / shadow / IBL / probe)
                 sh->SetInt("u_WaterSceneDepth", 7);
                 if (sceneDepth)
                 {
@@ -253,8 +257,9 @@ namespace Conqueror
                 const Grid& g = GridOf(res);
                 glBindVertexArray(g.Vao);
                 glDrawElements(GL_TRIANGLES, g.Count, GL_UNSIGNED_INT, nullptr);
-                // TAA: dalgalar her karede değişir; tepki maskesi (geçmişe az güven). Çok örnekli sahnede maske derinlik testsizdir:
-                // geniş su yüzeyi önündeki karayı da işaretlerdi, orada yazılmaz (eskisi gibi)
+                // TAA: the waves change every frame; the reactive mask (little trust in the history). In a multisampled scene the
+                // mask has no depth test: it would also mark the land in front of a wide water surface, so it is not written there
+                // (as before)
                 if (PostProcessStack::CanDrawReactive() && PostProcessStack::BeginReactiveDraw())
                 {
                     sh->SetInt("u_ReactivePass", 1);

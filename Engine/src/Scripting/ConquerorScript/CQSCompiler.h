@@ -14,13 +14,13 @@ namespace Conqueror::CQS
 {
     class CQSVM;
 
-    // AST -> bytecode. Global adları derleme anında VM global slotlarına çözülür.
+    // AST -> bytecode. Global names are resolved to the VM's global slots at compile time.
     class CQSCompiler
     {
     public:
         explicit CQSCompiler(CQSVM* vm) : m_VM(vm) {}
 
-        // Modül fonksiyonu döndürür (hata varsa nullptr)
+        // Returns the module function (nullptr on errors)
         CQSFunctionObject* Compile(const ASTNodePtr& root, const std::string& sourceName);
         // REPL: tek ifadeyi "return <ifade>" fonksiyonuna derler
         CQSFunctionObject* CompileExpression(const ASTNodePtr& expr, const std::string& sourceName);
@@ -48,17 +48,17 @@ namespace Conqueror::CQS
         struct LoopState
         {
             bool IsSwitch = false;
-            int  ContinueTarget = -1;            // bilinmiyorsa ileri atlamalar yamalanır
+            int  ContinueTarget = -1;            // forward jumps are patched if unknown
             std::vector<int> BreakJumps;
             std::vector<int> ContinueJumps;
-            size_t LocalCount = 0;               // döngü başındaki yerel sayısı
+            size_t LocalCount = 0;               // number of locals at the start of the loop
             int    Depth = 0;
             size_t TryCount = 0;
         };
 
         struct TryState
         {
-            ASTNode* FinallyBody = nullptr;      // null: yalnızca catch
+            ASTNode* FinallyBody = nullptr;      // null: catch only
             size_t   LocalCount = 0;
         };
 
@@ -66,9 +66,9 @@ namespace Conqueror::CQS
         {
             std::string Name;
             CQSClassObject* Template = nullptr;
-            std::vector<std::string> Layout;     // tam alan yerleşimi (taban + kendi)
+            std::vector<std::string> Layout;     // the full field layout (base + own)
             bool LayoutKnown = true;
-            bool BaseUnknown = false;            // taban derleme anında bilinmiyor
+            bool BaseUnknown = false;            // the base is not known at compile time
             std::unordered_set<std::string> Methods;
             std::unordered_set<std::string> StaticNames;
             ClassState* Enclosing = nullptr;
@@ -82,9 +82,9 @@ namespace Conqueror::CQS
             std::vector<UpvalueInfo> Upvalues;
             std::vector<LoopState>   Loops;
             std::vector<TryState>    Trys;
-            std::vector<int>         CatchSlots;          // "throw;" için en yakın catch değişkeni
+            std::vector<int>         CatchSlots;          // the nearest catch variable for "throw;"
             int  ScopeDepth = 0;
-            int  Depth = 0;                      // taban üstündeki slot sayısı (slot 0 dahil)
+            int  Depth = 0;                      // the number of slots above the base (slot 0 included)
             bool IsMethod = false;               // slot 0 = this
             bool IsStatic = false;
             bool IsInitializer = false;
@@ -101,9 +101,9 @@ namespace Conqueror::CQS
         std::vector<std::string> m_Errors;
         std::vector<std::string> m_Warnings;
         std::unordered_set<std::string> m_Namespaces;
-        std::unordered_map<std::string, CQSClassObject*> m_UnitClasses;   // bu birimde tanımlanan sınıflar (şablon)
+        std::unordered_map<std::string, CQSClassObject*> m_UnitClasses;   // the classes defined in this unit (templates)
         std::unordered_map<std::string, std::unordered_set<std::string>> m_UnitMethods;
-        std::unordered_map<int, int> m_GlobalRefs;      // global slot -> ilk kullanım satırı (bilinmeyen ad uyarısı)
+        std::unordered_map<int, int> m_GlobalRefs;      // global slot -> the line of first use (unknown name warning)
         std::unordered_set<int> m_GlobalDefs;
 
         // ── Hata ──
@@ -134,13 +134,13 @@ namespace Conqueror::CQS
         // ── Kapsam / yereller ──
         void BeginScope();
         void EndScope();
-        int  DeclareLocal(const std::string& name, int line);   // üstteki değeri yerel yapar
+        int  DeclareLocal(const std::string& name, int line);   // makes the value on top a local
         int  AddHiddenLocal(const std::string& name);
-        void EmitPopLocalsAbove(size_t localCount);              // derleme durumunu değiştirmeden (break/continue/return)
+        void EmitPopLocalsAbove(size_t localCount);              // without changing the compile state (break / continue / return)
         int  ResolveLocal(FunctionState* fs, const std::string& name);
         int  ResolveUpvalue(FunctionState* fs, const std::string& name);
         int  AddUpvalue(FunctionState* fs, uint16_t index, bool isLocal, const std::string& name);
-        bool EmitThis(int line);                                  // this'i yığına koy
+        bool EmitThis(int line);                                  // push this onto the stack
 
         // ── Bildirimler ──
         void CompileStatement(const ASTNodePtr& node);
@@ -161,7 +161,7 @@ namespace Conqueror::CQS
         void CompileThrow(ThrowNode* node);
         void EmitFinallyBlocks(size_t downToTryCount);
 
-        // ── İfadeler ──
+        // ── Expressions ──
         void CompileExpr(const ASTNodePtr& node);
         void CompileLiteral(LiteralNode* node);
         void CompileIdentifier(IdentifierNode* node);
@@ -182,7 +182,7 @@ namespace Conqueror::CQS
         void CompileInterpolated(InterpolatedStringNode* node);
         void CompileTypeTest(TypeTestNode* node);
 
-        // Değişken hedefleri (okuma/yazma ortak çözümleme)
+        // Variable targets (shared resolution for reading / writing)
         enum class VarKind { Local, Upvalue, ThisField, ThisProp, StaticProp, Global, Dynamic };
         struct VarRef
         {

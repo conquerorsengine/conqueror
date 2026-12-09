@@ -1,5 +1,5 @@
-# ARM64 Linux'a (aarch64-linux-gnu: Raspberry Pi 4 / 5, ARM dizüstüleri, Jetson ...) x86_64 Linux'tan çapraz derleme
-# (clang + lld + Debian arm64 paketlerinden sistem kökü). ARM64 makinenin kendisinde bu dosyaya gerek yok:
+# Cross-compiling to ARM64 Linux (aarch64-linux-gnu: Raspberry Pi 4 / 5, ARM laptops, Jetson ...) from x86_64 Linux
+# (clang + lld + a sysroot from Debian arm64 packages). On the ARM64 machine itself this file is not needed:
 #   apt install cmake ninja-build g++ libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgtk-3-dev
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 #

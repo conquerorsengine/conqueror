@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-// Environment Query System (Unreal EQS): bir üreteç aday noktalar / varlıklar çıkarır, testler her adayı
-// süzer ya da puanlar (her testin ham değerleri 0..1'e normalleştirilir, ağırlıkla toplanır), en iyiler döner.
-// Örnek: "oyuncuyu görmeyen, bana yakın, yolla ulaşılabilir siper noktası".
+// Environment Query System (Unreal EQS): a generator produces candidate points / entities, tests filter or
+// score each candidate (each test's raw values are normalised to 0..1 and summed with weights), the best ones
+// are returned. Example: "a cover point that does not see the player, close to me, reachable by path".
 namespace Conqueror
 {
     class Scene;
@@ -19,7 +19,7 @@ namespace Conqueror
     enum class EnvTestType : int { Distance = 0, Visibility, Dot, PathLength, Height };
     enum class EnvTestMode : int { Score = 0, Filter, FilterAndScore };
 
-    // Bağlam: sorgulayan, bir varlık ya da sabit nokta
+    // Context: the querier, an entity or a fixed point
     struct EnvContext
     {
         enum class Kind : int { Querier = 0, Entity, Point } Type = Kind::Querier;
@@ -30,24 +30,24 @@ namespace Conqueror
     struct EnvGenerator
     {
         EnvGeneratorType Type = EnvGeneratorType::Grid;
-        EnvContext Center;                // ızgara / halka merkezi
-        float Radius = 10.0f;             // ızgara yarı genişliği / halka dış yarıçapı
-        float Spacing = 2.0f;             // ızgara aralığı
+        EnvContext Center;                // grid / ring centre
+        float Radius = 10.0f;             // grid half width / ring outer radius
+        float Spacing = 2.0f;             // grid spacing
         int Rings = 3;
         int PointsPerRing = 12;
         std::string Tag;                  // Entities: oyun etiketi (GameTag) ya da gameplay tag
-        bool ProjectToNavMesh = true;     // noktaları gezinme ağına oturt (ağ yoksa zemine ışınla)
+        bool ProjectToNavMesh = true;     // snap the points to the navigation mesh (to the ground with a ray if there is no mesh)
     };
 
     struct EnvTest
     {
         EnvTestType Type = EnvTestType::Distance;
         EnvTestMode Mode = EnvTestMode::Score;
-        EnvContext Context;               // mesafe / görünürlük / yön ölçülen bağlam
-        float FilterMin = -1e30f, FilterMax = 1e30f;   // ham değer aralığı (Filter)
-        bool Visible = true;              // Visibility: görünür olanlar mı istenir
-        float Weight = 1.0f;              // < 0: düşük değer tercih edilir (ör. yakın)
-        float EyeHeight = 1.6f;           // görünürlük ışını yükseklikleri
+        EnvContext Context;               // the context the distance / visibility / direction is measured against
+        float FilterMin = -1e30f, FilterMax = 1e30f;   // raw value range (Filter)
+        bool Visible = true;              // Visibility: are the visible ones wanted
+        float Weight = 1.0f;              // < 0: a low value is preferred (e.g. near)
+        float EyeHeight = 1.6f;           // visibility ray heights
         float ItemHeight = 0.6f;
     };
 
@@ -68,12 +68,13 @@ namespace Conqueror
 
     namespace EnvQuery
     {
-        // Sorguyu çalıştır: sonuçlar puana göre azalan, yalnızca geçerliler (en fazla MaxResults); tümü 'all' içine
+        // Run the query: results in descending score, only the valid ones (at most MaxResults); all of them into
+        // 'all'
         CQ_API std::vector<EnvQueryItem> Run(Scene& scene, uint32_t querier, const EnvQueryDesc& desc, std::vector<EnvQueryItem>* all = nullptr);
-        // .cqeqs (YAML) sorgu dosyası
+        // .cqeqs (YAML) query file
         CQ_API bool Load(const std::string& path, EnvQueryDesc& out, std::string* error = nullptr);
         CQ_API bool Save(const std::string& path, const EnvQueryDesc& desc);
-        // Son sorgunun hata ayıklama çizimi (yeşil = iyi, kırmızı = süzülen), seconds süreyle
+        // Debug drawing of the last query (green = good, red = filtered) for seconds seconds
         CQ_API void DebugDraw(const std::vector<EnvQueryItem>& items, float seconds);
     }
 }

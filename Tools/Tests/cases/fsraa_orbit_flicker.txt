@@ -1,9 +1,10 @@
 # template: fps
-# 344: FSR AA + NIS'te Viewport'ta sağ tıkla yörüngede dönerken (odak noktası çevresinde, kamera yer değiştirir) biraz uzaktan bakınca hafif
-# yanıp sönme vardı. Uzak pozda (45 m) yakındaki sınır duvarının doku çizgileri her karede ileri geri titriyordu: FSR 2 geçmişini Lanczos-2
-# (4x4) ile yeniden örnekliyordu, yarım piksel kaymada ince çizgi karede ~%10 zayıflıyordu. Lanczos-3 (6x6) ile: duvar yüzünde titreyen
-# piksel 18733 -> 6238 (yerel TAA 6141). Ölçü: SSAA ve FSR AA + NIS aynı yörüngede kaydedilir, duvar yüzü bölgesinde SSAA'ya göre hatası
-# art arda iki karede ters yönde 8 seviyeden çok değişen piksellerin kare başına oranı (eski ~%0.155, yeni ~%0.052)
+# 344: with FSR AA + NIS, orbiting with the right mouse button in the Viewport (around the focus point, the camera moves) there was a slight
+# blinking when looking from a little farther away. At the far pose (45 m) the texture lines of the nearby boundary wall wobbled back and
+# forth every frame: FSR 2 resampled its history with Lanczos-2 (4x4), a thin line weakened by ~10 % a frame at a half-pixel shift. With
+# Lanczos-3 (6x6): flickering pixels on the wall face 18733 -> 6238 (native TAA 6141). Measure: SSAA and FSR AA + NIS are recorded on the
+# same orbit; in the wall face region, the per-frame share of pixels whose error against SSAA changes by more than 8 levels in opposite
+# directions on two consecutive frames (old ~0.155 %, new ~0.052 %)
 timeout 600
 wait_until 3000 layout_settled
 wait 10

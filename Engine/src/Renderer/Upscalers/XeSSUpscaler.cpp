@@ -21,7 +21,8 @@ namespace Conqueror
 {
     namespace
     {
-        // libxess.dll çalışma anında: oyunun yanında yoksa XeSS kullanılamaz (Intel Simplified Software License ile dağıtılabilir)
+        // libxess.dll at run time: if it is not next to the game, XeSS cannot be used (it may be distributed under the Intel
+        // Simplified Software License)
         struct XeSSApi
         {
             HMODULE Dll = nullptr;
@@ -124,7 +125,7 @@ namespace Conqueror
                 return true;
             };
             auto& dev = VkGLInterop::Device::Get();
-            dev.Shutdown();   // XeSS'in uzantı ve özellikleriyle yeniden
+            dev.Shutdown();   // again with XeSS's extensions and features
             std::string error;
             if (!dev.Init(req, error))
             {
@@ -209,7 +210,7 @@ namespace Conqueror
             xess_vk_init_params_t init{};
             init.outputResolution = { p.DisplayWidth, p.DisplayHeight };
             init.qualitySetting = quality;
-            init.initFlags = XESS_INIT_FLAG_LDR_INPUT_COLOR;   // ton eşlenmiş girdi, OpenGL derinliği (ters değil), düşük çözünürlüklü hareket
+            init.initFlags = XESS_INIT_FLAG_LDR_INPUT_COLOR;   // tone-mapped input, OpenGL depth (not reversed), low-resolution motion
             init.creationNodeMask = 1;
             init.visibleNodeMask = 1;
             if (a.CreateContext(dev.Instance(), dev.Physical(), dev.Handle(), &s.Context) != XESS_RESULT_SUCCESS ||
@@ -219,7 +220,8 @@ namespace Conqueror
                 s.Failed = true;
                 return false;
             }
-            // Hareket uv (önceki - şimdiki) -> piksel; paylaşımlı görüntüler Vulkan'da dikey ters
+            // Motion uv (previous - current) -> pixels; the shared images are vertically flipped in
+            // Vulkan
             a.SetVelocityScale(s.Context, (float)p.RenderWidth, -(float)p.RenderHeight);
             s.RenderW = p.RenderWidth;
             s.RenderH = p.RenderHeight;
@@ -235,7 +237,8 @@ namespace Conqueror
         dev.CopyDepth(p.Depth, s.Depth);
 
         const bool ok = dev.Execute({ &s.Color, &s.Depth, &s.Motion, &s.Output }, [&](VkCommandBuffer cb) {
-            // XeSS girdileri SHADER_READ_ONLY_OPTIMAL ister, çıktı GENERAL: girdiler geçici olarak geçirilir, sonra GENERAL'a döner
+            // XeSS wants the inputs in SHADER_READ_ONLY_OPTIMAL and the output in GENERAL: the inputs are transitioned temporarily,
+            // then back to GENERAL
             VkImageMemoryBarrier barriers[3] = {};
             VkImage inputs[3] = { s.Color.Handle, s.Depth.Handle, s.Motion.Handle };
             auto transition = [&](VkImageLayout from, VkImageLayout to) {

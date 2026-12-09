@@ -22,7 +22,7 @@ namespace Conqueror
 {
     namespace
     {
-        constexpr int kRowTexels = 1024;   // Skinning.glsl ile aynı
+        constexpr int kRowTexels = 1024;   // The same as Skinning.glsl
 
         struct MeshDeltas
         {
@@ -35,7 +35,7 @@ namespace Conqueror
             const Model* ModelPtr = nullptr;
             std::vector<float> LastWeights;
             std::vector<MeshDeltas> Meshes;
-            std::vector<uint32_t> Bound;     // çizimde kullanılan (0: bu ağda etkin ağırlık yok)
+            std::vector<uint32_t> Bound;     // used for drawing (0: no active weight in this mesh)
             uint64_t Seen = 0;
             bool Valid = false;
         };
@@ -63,7 +63,7 @@ namespace Conqueror
             return mr->ModelData.get();
         }
 
-        // Etkin ağırlıklar (MorphNames sırası): animasyon pozu + bileşen
+        // Active weights (MorphNames order): animation pose + component
         void EffectiveWeights(Scene& scene, entt::entity e, const Model& model, std::vector<float>& out)
         {
             const Skeleton& skel = *model.SkeletonData;
@@ -145,7 +145,7 @@ namespace Conqueror
                             any = true;
                     if (!any)
                         continue;
-                    // Yoğun fark dizisi: köşe başına konum + normal
+                    // Dense delta array: position + normal per vertex
                     const int texels = (int)mesh->GetVertexCount() * 2;
                     const int rows = std::max(1, (texels + kRowTexels - 1) / kRowTexels);
                     s_Staging.assign((size_t)rows * kRowTexels, glm::vec4(0.0f));
@@ -177,7 +177,7 @@ namespace Conqueror
                     entry.Bound[m] = d.Texture;
                 }
             }
-            // Bu güncellemede görülmeyen (silinen / model değişen) varlıklar
+            // Entities not seen in this update (deleted / the model changed)
             for (auto it = entries.begin(); it != entries.end();)
             {
                 if (it->second.Seen + 2 < s_UpdateCounter)
@@ -254,13 +254,14 @@ namespace Conqueror
         void RegisterNatives(Scripting::NativeRegistry* vm)
         {
             using CQS::Value;
-            // SetBlendShapeWeight(varlık, "Ad", ağırlık): bileşendeki ağırlık (animasyona eklenir)
+            // SetBlendShapeWeight(entity, "Name", weight): the weight in the component (added to
+            // the animation)
             vm->DefineNative("SetBlendShapeWeight", [](int argc, Value* args) -> Value {
                 Scene* s = ScriptContext::GetActiveScene();
                 return Value::MakeBool(s && argc > 2 && args[0].IsNumber() && args[1].IsString() &&
                                        SetWeight(*s, (uint32_t)(int64_t)args[0].ToNumber(), args[1].AsString()->Value, (float)args[2].ToNumber()));
             }, 3);
-            // GetBlendShapeWeight(varlık, "Ad") -> etkin ağırlık (animasyon + bileşen)
+            // GetBlendShapeWeight(entity, "Name") -> the active weight (animation + component)
             vm->DefineNative("GetBlendShapeWeight", [](int argc, Value* args) -> Value {
                 Scene* s = ScriptContext::GetActiveScene();
                 if (!s || argc < 2 || !args[0].IsNumber() || !args[1].IsString()) return Value::MakeFloat(0.0);

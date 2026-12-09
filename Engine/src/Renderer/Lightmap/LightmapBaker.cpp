@@ -30,7 +30,7 @@ namespace Conqueror
         glm::vec3 albedo;
         int meshID;
         float cellUMin, cellUMax, cellVMin, cellVMax;
-        // Lightmap Parameters (nesne başına)
+        // Lightmap Parameters (per object)
         float pushoff = 0.02f;
         float backfaceTolerance = 0.9f;
         int aaSamples = 1;
@@ -155,7 +155,7 @@ namespace Conqueror
             }
 
             auto [tf, mr] = meshView.get<TransformComponent, MeshRendererComponent>(e);
-            if (mr.IsModel()) continue;   // model ağı model döngüsünde
+            if (mr.IsModel()) continue;   // the model's mesh in the model loop
 
             // Realtime modda sadece RealtimeGI=true olan entity'ler
             if (m_RealtimeMode && !mr.RealtimeGI) continue;
@@ -276,10 +276,9 @@ namespace Conqueror
             }
         }
 
-        // Atlas - her triangle icin ayri bolge
-        // Triangle'larin UV1'i [0,1] arasi, bunu dogrudan kullanacagiz
-        // Ama mesh'ler arasi cakismayi onlemek icin:
-        // Her triangle'in meshID'sine gore UV offset uygula
+        // Atlas - a separate region for each triangle. The triangles' UV1 is in [0,1] and we use it
+        // directly, but to avoid overlaps between meshes, apply a UV offset by each triangle's
+        // meshID
         uint32_t W = (uint32_t)std::min(m_Settings.MaxLightmapSize, 512);
         uint32_t H = W;
 
@@ -396,7 +395,8 @@ namespace Conqueror
                     if (!BaryTest(glm::vec2(pu, pv), tri.uv0, tri.uv1, tri.uv2, b0, b1, b2))
                         continue;
 
-                    // Anti-aliasing: texel içinde n x n alt örnek (aynı üçgenin düzleminde)
+                    // Anti-aliasing: n x n sub-samples inside the texel (in the plane of the same
+                    // triangle)
                     const int aa = std::max(1, (int)std::lround(std::sqrt((float)tri.aaSamples)));
                     glm::vec3 sum(0.0f);
                     for (int sy = 0; sy < aa; ++sy)
@@ -422,7 +422,7 @@ namespace Conqueror
         // Indirect (1 bounce)
         ReportProgress(0.4f, "Indirect lighting...");
         std::vector<glm::vec3> ind(W * H, glm::vec3(0));
-        std::vector<uint8_t> invalid(W * H, 0);   // Backface Tolerance: arka yüz gören texel
+        std::vector<uint8_t> invalid(W * H, 0);   // Backface Tolerance: a texel that sees back faces
         for (uint32_t py = 0; py < H; py++)
         {
             if (py % 16 == 0) ReportProgress(0.4f + 0.3f * ((float)py / (float)H), "Indirect: " + std::to_string(py) + "/" + std::to_string(H));
@@ -459,7 +459,8 @@ namespace Conqueror
                         }
                     }
                     ind[py * W + px] = il / (float)samples;
-                    // Ön yüze çarpan oran toleransın altındaysa texel geometrinin içinde: geçersiz
+                    // If the share hitting front faces is below the tolerance, the texel is inside
+                    // the geometry: invalid
                     if (hits > 0 && (float)(hits - backHits) / (float)hits < tri.backfaceTolerance)
                         invalid[py * W + px] = 1;
                     break;
@@ -468,7 +469,7 @@ namespace Conqueror
         }
         for (size_t i = 0; i < m_Atlas.Texels.size(); i++)
             m_Atlas.Texels[i] += ind[i] * 1.0f;
-        // Geçersiz texel'ler geçerli komşularının ortalamasıyla doldurulur (sızıntı yerine)
+        // Invalid texels are filled with the average of their valid neighbours (instead of leaking)
         for (int pass = 0; pass < 4; ++pass)
         {
             bool any = false;

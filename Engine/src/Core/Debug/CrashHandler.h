@@ -6,10 +6,10 @@
 
 namespace Conqueror
 {
-    // Çökme raporlayıcı (Unreal CrashReporter benzeri, süreç içi):
-    //  - Linux/macOS: SIGSEGV/SIGABRT/SIGFPE/SIGILL/SIGBUS için alternatif yığında işleyici, backtrace -> rapor dosyası + stderr
-    //  - Windows: işlenmeyen istisna filtresi -> modül+adres yığını içeren rapor + minidump (.dmp, dbghelp varsa)
-    // Rapor: <ReportDirectory>/crash_<zaman>_<pid>.txt. Sanitizer derlemelerinde kurulmaz (ASan raporu bozulmasın).
+    // Crash reporter (like Unreal's CrashReporter, in-process):
+    //  - Linux/macOS: a handler on an alternate stack for SIGSEGV/SIGABRT/SIGFPE/SIGILL/SIGBUS, backtrace -> report file + stderr
+    //  - Windows: an unhandled exception filter -> a report with the module+address stack + a minidump (.dmp, if dbghelp exists)
+    // Report: <ReportDirectory>/crash_<time>_<pid>.txt. Not installed in sanitizer builds (so the ASan report is not disturbed).
     class CQ_API CrashHandler
     {
     public:

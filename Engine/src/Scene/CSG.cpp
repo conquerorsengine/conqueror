@@ -165,7 +165,7 @@ namespace Conqueror
                     Split(Plane, p, Polygons, Polygons, f, b);
                 if (depth > 4000)
                 {
-                    // Aşırı derinlik: kalanlar bu düğümde kalır (yığın taşmasın)
+                    // Excessive depth: the rest stay in this node (so the stack does not overflow)
                     Polygons.insert(Polygons.end(), f.begin(), f.end());
                     Polygons.insert(Polygons.end(), b.begin(), b.end());
                     return;
@@ -244,7 +244,7 @@ namespace Conqueror
             out.push_back(std::move(p));
         }
 
-        // Şekil poligonları (yerel uzay, dışa bakan yüzler saat yönü tersine)
+        // Shape polygons (local space, outward faces counter-clockwise)
         std::vector<CPolygon> ShapePolygons(const CSGShapeComponent& c)
         {
             std::vector<CPolygon> out;
@@ -346,7 +346,7 @@ namespace Conqueror
 
         bool IsCSG(Entity e) { return e && e.HasComponent<CSGShapeComponent>(); }
 
-        // Düğüm ve CSG çocukları (hiyerarşi sırasıyla) kökün yerel uzayında
+        // The node and its CSG children (in hierarchy order) in the root's local space
         std::vector<CPolygon> Evaluate(Entity e, const glm::mat4& rootInv)
         {
             const auto& c = e.GetComponent<CSGShapeComponent>();
@@ -373,8 +373,9 @@ namespace Conqueror
             for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; }
         }
 
-        // rel: köke göre dönüşüm, yerel dönüşümlerin çarpımı (dünya matrislerinden değil: kök döndükçe / taşındıkça
-        // rootInv * world kayan nokta gürültüsüyle her karede değişip CSG'yi her karede yeniden kurduruyordu)
+        // rel: the transform relative to the root, the product of the local transforms (not from the world
+        // matrices: as the root rotated / moved, rootInv * world changed every frame by floating-point noise and
+        // rebuilt the CSG every frame)
         void Signature(Entity e, const glm::mat4& rel, uint64_t& h)
         {
             const auto& c = e.GetComponent<CSGShapeComponent>();
@@ -455,7 +456,7 @@ namespace Conqueror
             {
                 Entity e{ h, &scene };
                 if (IsCSG(e.GetParent()))
-                    continue;   // yalnızca kökler
+                    continue;   // roots only
                 uint64_t sig = 1469598103934665603ull;
                 Signature(e, glm::mat4(1.0f), sig);
                 auto& c = view.get<CSGShapeComponent>(h);

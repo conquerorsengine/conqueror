@@ -190,7 +190,7 @@ namespace Conqueror
             for (const auto& alias : info.Aliases)
                 if (Lower(alias) == key)
                     return &info;
-        // Boşluksuz ad ("CharacterController" == "Character Controller")
+        // Name without spaces ("CharacterController" == "Character Controller")
         for (auto& info : All())
         {
             std::string n = Lower(info.Name);
@@ -203,8 +203,8 @@ namespace Conqueror
 
     const ComponentField* ComponentRegistry::FindField(const ComponentInfo& info, const std::string& name)
     {
-        // Önce alan adı, sonra görünen etiket: ör. Particle System'de "Shape" alanı, etiketi "Shape" olan
-        // ShapeEnabled'dan önce eşleşmeli
+        // The field name first, then the visible label: e.g. in Particle System the "Shape" field must
+        // match before ShapeEnabled, whose label is "Shape"
         std::string key = Lower(name);
         for (auto& f : info.Fields)
             if (Lower(f.Name) == key)
@@ -212,7 +212,7 @@ namespace Conqueror
         for (auto& f : info.Fields)
             if (Lower(f.Label) == key)
                 return &f;
-        // Boşluksuz etiket ("Start Lifetime" == "StartLifetime")
+        // Label without spaces ("Start Lifetime" == "StartLifetime")
         for (auto& f : info.Fields)
         {
             std::string label = Lower(f.Label);
@@ -249,7 +249,8 @@ namespace Conqueror
                 case FieldKind::Vec4:
                 case FieldKind::Color4: WriteSeq<4>(out, (float*)p); break;
                 case FieldKind::String: out << *(std::string*)p; break;
-                // Dosya yolu proje göreli / CQ:Resources yazılır (mutlak yol proje taşınınca bozulurdu)
+                // The file path is written project-relative / CQ:Resources (an absolute path would
+                // break when the project moves)
                 case FieldKind::Asset: out << SceneSerializer::ToAssetPath(*(std::string*)p); break;
                 case FieldKind::Enum: out << ReadEnum(f, p); break;
                 case FieldKind::EntityRef: out << *(uint64_t*)p; break;
@@ -492,7 +493,7 @@ namespace Conqueror
             case FieldKind::LayerMask: return (bool)(in >> *(uint32_t*)p);
             case FieldKind::Vec2List:
             {
-                // "x y, x y, ..." (virgüller boşluğa çevrildi: çiftler halinde oku)
+                // "x y, x y, ..." (the commas were turned into spaces: read in pairs)
                 std::vector<glm::vec2> list;
                 float x, y;
                 while (in >> x >> y)

@@ -1,8 +1,9 @@
 # template: basic3d
 # setup: python3 -I {dir}/assets/installs/fake_player_module.py {bin} create embedded-linux embedded-linux ConquerorRuntime
 # teardown: python3 -I {dir}/assets/installs/fake_player_module.py {bin} remove embedded-linux
-# 47: kaynaktan derlenemeyen Embedded Linux hedefi, Hub'dan kurulan "Embedded Linux Build Support" modülünün hazır oyuncusuyla
-# editörden derlenir (sahte modül: oyuncu ve lib/ kitaplıkları oyunun yanına kopyalanır)
+# 47: the Embedded Linux target, which cannot be built from source, is built from the editor with the prebuilt player of the
+# "Embedded Linux Build Support" module installed from the Hub (a fake module: the player and the lib/ libraries are copied
+# next to the game)
 wait 30
 build output Builds/Embedded
 build platform "Embedded Linux"

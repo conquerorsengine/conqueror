@@ -1,8 +1,9 @@
 # template: ar
 # requires: CQ_TEST_IOS
-# 256: AR şablonu (Project Settings > XR > ARKit açık) iOS Simülatörü için derlenir. CI (macOS) Tools/iOS/simulator_test.py ile kurar,
-# başlatır: simülatörde ARKit dünya izleme yoktur, oyun çökmeden açılmalı, sahneyi çizmeli ve "[ARKit] This device does not support
-# ARKit world tracking" demeli (gerçek iPhone'da izleme, düzlemler ve kamera görüntüsü burada denenemez)
+# 256: the AR template (Project Settings > XR > ARKit on) is built for the iOS Simulator. CI (macOS) installs and launches it with
+# Tools/iOS/simulator_test.py: the simulator has no ARKit world tracking, the game must open without crashing, draw the scene and say
+# "[ARKit] This device does not support ARKit world tracking" (tracking, planes and the camera image on a real iPhone cannot be tried
+# here)
 timeout 5400
 wait 30
 build output Builds/iOS

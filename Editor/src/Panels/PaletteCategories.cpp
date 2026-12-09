@@ -26,9 +26,9 @@ namespace Conqueror::Editor::Palette
         struct State
         {
             int Category = Tiles;
-            int LastFocus = -1;            // son odaklanan düzenleyicinin kategorisi
+            int LastFocus = -1;            // the category of the last focused editor
             char Search[128] = {};
-            bool Thumbnails = false;       // büyük kutu görünümü
+            bool Thumbnails = false;       // large tile view
             int Source = 0;                // 0 hepsi, 1 Library, 2 User Created
             std::set<std::string> Favorites;
             std::vector<std::string> Recent;
@@ -44,7 +44,7 @@ namespace Conqueror::Editor::Palette
 
         fs::path PrefsFile() { return Project::GetActiveProjectDirectory() / "Library" / "palette.yaml"; }
 
-        // Favoriler ve son kullanılanlar projeyle (Library/palette.yaml, sürüm kontrolüne girmez)
+        // Favourites and recents with the project (Library/palette.yaml, not in version control)
         void LoadPrefs()
         {
             State& s = S();
@@ -105,7 +105,8 @@ namespace Conqueror::Editor::Palette
             return item.rfind("prefab:", 0) == 0 ? fs::path(item.substr(7)).stem().string() : item;
         }
 
-        // Bir öğe kutusu: tık ekler, sürükleme bırakılacak düzenleyiciye taşır, sağ tık favori
+        // An item tile: a click adds it, a drag carries it to the editor it is dropped on, right
+        // click toggles favourite
         bool ItemButton(const std::string& id, const std::string& label, const char* icon, bool enabled, const char* payloadType,
                         const std::string& payload, const std::string& tooltip)
         {
@@ -216,7 +217,7 @@ namespace Conqueror::Editor::Palette
                     byCategory[d.Category.empty() ? "Other" : d.Category].push_back(&d);
             for (auto& [category, defs] : byCategory)
             {
-                // Arama yokken kategoriler kapalı başlar (yüzlerce düğüm)
+                // Without a search the categories start closed (hundreds of nodes)
                 if (!q.empty())
                     ImGui::SetNextItemOpen(true, ImGuiCond_Always);
                 if (!ImGui::CollapsingHeader((category + " (" + std::to_string(defs.size()) + ")").c_str()))
@@ -268,7 +269,8 @@ namespace Conqueror::Editor::Palette
 
     void FollowFocus()
     {
-        // Odaktaki pencerenin kökü: UI Editor -> UI, Visual Script -> Blueprint, Shader Graph -> Shader
+        // The root of the focused window: UI Editor -> UI, Visual Script -> Blueprint, Shader Graph ->
+        // Shader
         ImGuiContext* g = ImGui::GetCurrentContext();
         if (!g || !g->NavWindow)
             return;
@@ -303,7 +305,7 @@ namespace Conqueror::Editor::Palette
         std::error_code ec;
         if (project.empty() || !fs::is_directory(project / "Assets", ec))
             return s.UserItems;
-        // UI prefab'leri: kök öğesi RectTransform olan .cqprefab dosyaları
+        // UI prefabs: .cqprefab files whose root element is a RectTransform
         for (auto it = fs::recursive_directory_iterator(project / "Assets", fs::directory_options::skip_permission_denied, ec);
              it != fs::recursive_directory_iterator(); it.increment(ec))
         {
@@ -363,7 +365,7 @@ namespace Conqueror::Editor::Palette
             ImGui::Separator();
             return true;
         }
-        // Arama + görünüm + (UI) kaynak süzgeci
+        // Search + view + (UI) source filter
         ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - (s.Category == UI ? 170.0f : 40.0f)));
         ImGui::InputTextWithHint("##palsearch", ICON_FA_MAGNIFYING_GLASS "  Search", s.Search, sizeof(s.Search));
         ImGui::SameLine();

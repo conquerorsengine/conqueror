@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Zamana karşı yarış (Unreal Vehicle Time Trial karşılığı): 3-2-1 geri sayım, sıralı kontrol noktaları
-// ("Checkpoint 0" = start / bitiş), tur sayacı, tur süresi, en iyi tur (kalıcı), kontrol noktası farkı (+/-),
-// ters yön uyarısı, sonuç ekranı. Kontrol noktası geçişi: aracın kapı düzlemini doğru yönde kesmesi.
+// Time trial (the counterpart of Unreal's Vehicle Time Trial): a 3-2-1 countdown, ordered checkpoints
+// ("Checkpoint 0" = start / finish), lap counter, lap time, best lap (persistent), checkpoint split (+/-), a
+// wrong-way warning, a results screen. Passing a checkpoint: the car crossing the gate plane in the right
+// direction.
 script TimeTrial : ConquerorScript
 {
     public string vehicleName = "Vehicle";
@@ -23,7 +24,7 @@ script TimeTrial : ConquerorScript
     private var vehicle = -1;
     private var gates = [];
     private var gateSide = [];
-    private var splits = [];             // bu turun kontrol noktası süreleri
+    private var splits = [];             // the checkpoint times of this lap
     private var bestSplits = [];
     private float count = 0.0;
     private int lastBeep = 4;
@@ -64,7 +65,8 @@ script TimeTrial : ConquerorScript
         if (vehicle >= 0) { SetScriptField(vehicle, "inputEnabled", on); }
     }
 
-    // Aracın kapıya göre konumu: kapı ileri ekseninde işaretli uzaklık (önünde +)
+    // The car's position relative to the gate: the signed distance along the gate's forward axis (+
+    // in front)
     func Side(i)
     {
         var g = gates[i];
@@ -101,7 +103,7 @@ script TimeTrial : ConquerorScript
 
     func UpdateGates()
     {
-        // Sıradaki kapı parlak, diğerleri sönük
+        // The next gate bright, the others dim
         for (var i = 0; i < gates.Count; i++)
         {
             var on = i == nextCheckpoint % gates.Count && !finished;
@@ -125,7 +127,7 @@ script TimeTrial : ConquerorScript
             if (IsKeyDown("Enter") || (IsGamepadConnected(0) && IsGamepadButtonPressed(0, 7))) { LoadScene("Assets/Scenes/" + GetSceneName() + ".cqscene"); }
             return;
         }
-        // Geri sayım
+        // Countdown
         if (!racing)
         {
             count -= dt;
@@ -151,7 +153,7 @@ script TimeTrial : ConquerorScript
         if (messageTimer > 0.0) { messageTimer -= dt; if (messageTimer <= 0.0) { UISetText("CenterText", ""); } }
         if (deltaTimer > 0.0) { deltaTimer -= dt; if (deltaTimer <= 0.0) { UISetText("DeltaText", ""); } }
 
-        // Kapı geçişleri (yalnızca sıradaki kapı sayılır)
+        // Gate crossings (only the next gate counts)
         for (var i = 0; i < gates.Count; i++)
         {
             var side = Side(i);
@@ -160,7 +162,7 @@ script TimeTrial : ConquerorScript
             if (i != nextCheckpoint % gates.Count) { continue; }
             if (prev < 0.0 && side >= 0.0 && MathAbs(Lateral(i)) < gateWidth * 0.5 + 2.0) { PassGate(i); }
         }
-        // Ters yön: araç sıradaki kapıdan uzaklaşıyor ve ona sırtını dönmüş
+        // Wrong way: the car is moving away from the next gate and facing away from it
         var g = gates[nextCheckpoint % gates.Count];
         var gp = EntityGetWorldPosition(g);
         var vp = EntityGetWorldPosition(vehicle);
@@ -213,7 +215,7 @@ script TimeTrial : ConquerorScript
         {
             splits.Add(lapTime);
             AudioPlayOneShot("Assets/Vehicles/Audio/checkpoint.wav", 0.6, 1.0, 0, "SFX");
-            // En iyi tura göre fark
+            // Split against the best lap
             var k = splits.Count - 1;
             if (k < bestSplits.Count)
             {

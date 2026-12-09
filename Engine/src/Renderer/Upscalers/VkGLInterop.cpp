@@ -27,7 +27,7 @@ namespace Conqueror::VkGLInterop
 {
     namespace
     {
-        // Yükleyici tablosunda olmayan işlevler (yalnız bu katman kullanır)
+        // Functions not in the loader table (used only by this layer)
         PFN_vkGetPhysicalDeviceProperties2 s_GetProperties2 = nullptr;
 #if defined(_WIN32)
         PFN_vkGetMemoryWin32HandleKHR s_GetMemoryHandle = nullptr;
@@ -88,7 +88,7 @@ namespace Conqueror::VkGLInterop
         if (!VK::OpenRuntime(error))
             return false;
 
-        // GL'in GPU'su: aygıt UUID'si
+        // GL's GPU: device UUID
         uint8_t glUUID[GL_UUID_SIZE_EXT] = {};
         glGetUnsignedBytei_vEXT(GL_DEVICE_UUID_EXT, 0, glUUID);
 
@@ -259,7 +259,7 @@ namespace Conqueror::VkGLInterop
             error = "Cannot export the Vulkan semaphore";
             return false;
         }
-        glImportSemaphoreFdEXT(gl, GL_HANDLE_TYPE_OPAQUE_FD_EXT, fd);   // tanıtıcının sahibi artık GL
+        glImportSemaphoreFdEXT(gl, GL_HANDLE_TYPE_OPAQUE_FD_EXT, fd);   // GL now owns the handle
 #endif
         return glIsSemaphoreEXT(gl) == GL_TRUE;
     }
@@ -320,7 +320,7 @@ namespace Conqueror::VkGLInterop
         image.Width = width;
         image.Height = height;
 
-        // GL: aynı bellek (adanmış nesne) + aynı biçimde doku
+        // GL: the same memory (dedicated object) + a texture in the same format
         glCreateMemoryObjectsEXT(1, &image.GLMemory);
         const GLint isDedicated = GL_TRUE;
         glMemoryObjectParameterivEXT(image.GLMemory, GL_DEDICATED_MEMORY_OBJECT_EXT, &isDedicated);
@@ -365,7 +365,7 @@ namespace Conqueror::VkGLInterop
         return Transition(image, error);
     }
 
-    // İlk kullanımdan önce GENERAL düzenine (içerik henüz yok); ondan sonra her iki API de GENERAL'da kullanır
+    // To the GENERAL layout before the first use (no contents yet); after that both APIs use it in GENERAL
     bool Device::Transition(Image& image, std::string& error)
     {
         const int f = m_Frame;
@@ -432,7 +432,7 @@ namespace Conqueror::VkGLInterop
                 textures.push_back(img->GLTexture);
                 layouts.push_back(GL_LAYOUT_GENERAL_EXT);
             }
-        // GL: buraya kadarki yazmalar bitince "hazır"
+        // GL: "ready" once the writes so far are done
         glSignalSemaphoreEXT(m_GLReady, 0, nullptr, (GLuint)textures.size(), textures.data(), layouts.data());
         glFlush();
 
@@ -446,7 +446,7 @@ namespace Conqueror::VkGLInterop
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cb, &bi);
         const bool ok = record(cb);
-        // Vulkan yazmaları GL okumadan önce görünür olsun
+        // Make the Vulkan writes visible before GL reads
         VkMemoryBarrier mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
         mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
         mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
@@ -466,7 +466,7 @@ namespace Conqueror::VkGLInterop
             error = "vkQueueSubmit failed";
             return false;
         }
-        // GL: Vulkan bitirene kadar bu görüntülere dokunmaz
+        // GL: does not touch these images until Vulkan is done
         glWaitSemaphoreEXT(m_GLDone, 0, nullptr, (GLuint)textures.size(), textures.data(), layouts.data());
         if (!ok)
             error = "Recording the Vulkan commands failed";
@@ -576,14 +576,14 @@ namespace Conqueror::VkGLInterop
             report = "FAIL: " + error;
             return false;
         }
-        // GL yazar: dört çeyrek dört renk (kırmızı, yeşil, mavi, beyaz)
+        // GL writes: four quadrants in four colours (red, green, blue, white)
         const uint32_t colors[4] = { 0xff0000ffu, 0xff00ff00u, 0xffff0000u, 0xffffffffu };
         std::vector<uint32_t> pixels(64 * 64);
         for (uint32_t y = 0; y < 64; ++y)
             for (uint32_t x = 0; x < 64; ++x)
                 pixels[y * 64 + x] = colors[(y >= 32 ? 2 : 0) + (x >= 32 ? 1 : 0)];
         glTextureSubImage2D(in.GLTexture, 0, 0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-        // Vulkan büyütür (GL'in yazdığını okuyup GL'in okuyacağı görüntüye yazar)
+        // Vulkan scales up (reads what GL wrote and writes into the image GL will read)
         const bool ok = dev.Execute({ &in, &out }, [&](VkCommandBuffer cb) {
             VkImageBlit blit{};
             blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };

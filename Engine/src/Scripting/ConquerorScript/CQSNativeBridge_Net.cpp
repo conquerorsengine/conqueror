@@ -11,7 +11,7 @@
 #include <cmath>
 #include <string>
 
-// Çok oyunculu betik API'si (Unity Netcode benzeri). Varlık argümanları -1/null ise "bu varlık".
+// Multiplayer script API (like Unity Netcode). If the entity arguments are -1/null, "this entity".
 namespace Conqueror::CQS
 {
     namespace
@@ -35,7 +35,7 @@ namespace Conqueror::CQS
             return i < argc && args[i].IsNumber() ? args[i].ToNumber() : def;
         }
 
-        // Sahnedeki NetworkManager (adres/port/taşıyıcı varsayılanları)
+        // The NetworkManager in the scene (address / port / transport defaults)
         NetworkManagerComponent ManagerSettings()
         {
             if (Scene* scene = ScriptContext::GetActiveScene())
@@ -65,7 +65,7 @@ namespace Conqueror::CQS
             return Net::RpcTarget::Clients;
         }
 
-        // NetRpc*(method, args...) bu varlıkta; NetEntityRpc(entity, target, method, args...)
+        // NetRpc*(method, args...) on this entity; NetEntityRpc(entity, target, method, args...)
         Value SendRpc(uint32_t entity, Net::RpcTarget target, int argc, Value* args, int methodIndex)
         {
             const std::string method = StrArg(argc, args, methodIndex);
@@ -150,7 +150,7 @@ namespace Conqueror::CQS
             return e == UINT32_MAX ? Value::MakeInt(-1) : Value::MakeInt((int64_t)e);
         }, 1);
 
-        // ── RPC'ler (bu varlıkta): sunucuya, tüm istemcilere, sahibine, herkese ──
+        // ── RPCs (on this entity): to the server, to all clients, to the owner, to everyone ──
         vm->DefineNative("NetRpcServer", [](int argc, Value* args) -> Value {
             return SendRpc(ScriptContext::GetCurrentEntity(), Net::RpcTarget::Server, argc, args, 0);
         }, -1);
@@ -168,7 +168,7 @@ namespace Conqueror::CQS
             return SendRpc(EntityArg(argc, args, 0), TargetFromName(StrArg(argc, args, 1, "clients")), argc, args, 2);
         }, -1);
 
-        // ── Ağ değişkenleri ve mesajlar ──
+        // ── Network variables and messages ──
         vm->DefineNative("NetSetVar", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             return Value::MakeBool(NetworkSession::Get().SetVar(ScriptContext::GetCurrentEntity(), StrArg(argc, args, 0), args[1]));
@@ -193,7 +193,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(NetworkSession::Get().SendNetMessage(StrArg(argc, args, 0), argc > 1 ? args[1] : Value::MakeNull()));
         }, -1);
 
-        // ── Eski adlar (önceki düşük seviye API) yeni oturuma yönlendirilir ──
+        // ── Old names (the previous low-level API) are redirected to the new session ──
         vm->DefineNative("NetConnect", [](int argc, Value* args) -> Value {
             auto& s = NetworkSession::Get();
             if (s.IsOnline())

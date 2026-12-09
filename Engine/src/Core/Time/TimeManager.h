@@ -44,10 +44,10 @@ namespace Conqueror
         static float GetSmoothDeltaTime() { return s_SmoothDeltaTime; }
         static void SetDeltaSmoothingFactor(float factor);
 
-        // Çevrimdışı kayıt (Unity Time.captureDeltaTime): > 0 iken her kare gerçek süre yerine tam bu kadar ilerler
-        // (film kaydı makine yavaş da olsa takılmaz; 0 = kapalı)
-        // Time.captureDeltaTime: sabit adımlı kayıt. Açıldığı karenin süresi de kayıt adımına çevrilir (kayıt otomasyonla karenin başında,
-        // sahne güncellemesinden önce başlar: o kare de sabit adımlı olur, kayıt her koşuda aynı kareleri verir)
+        // Offline capture (Unity Time.captureDeltaTime): while > 0 every frame advances by exactly this much instead of the real time
+        // (a film capture does not stutter even on a slow machine; 0 = off)
+        // Time.captureDeltaTime: fixed-step capture. The frame it is turned on in is converted to the capture step too (automation starts
+        // the capture at the start of the frame, before the scene update: that frame is fixed-step too, every run gives the same frames)
         static void SetCaptureDeltaTime(float dt);
         static float GetCaptureDeltaTime() { return s_CaptureDeltaTime; }
         

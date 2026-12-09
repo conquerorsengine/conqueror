@@ -57,22 +57,22 @@ namespace Conqueror
         std::string Category;
         std::string Time;
         
-        // Gelişmiş Telemetri Verileri
+        // Advanced telemetry data
         uint32_t ThreadID{};
         std::string ThreadName;
         size_t MemoryUsageMB{};
         std::vector<LogTag> Tags;
         
-        // Olay Bağlamı (Context) ve Routing (Yönlendirme)
+        // Event context and routing
         std::string ContextStack;
         uint64_t CategoryBitmask{};
     };
 
     struct LogConfig
     {
-        bool UseAsyncLogger = true;        // Performans için asenkron loglama
+        bool UseAsyncLogger = true;        // Asynchronous logging for performance
         size_t AsyncQueueSize = 8192;      // Asenkron kuyruk boyutu
-        size_t AsyncNumThreads = 1;        // Arka plan log thread sayısı
+        size_t AsyncNumThreads = 1;        // Number of background log threads
 
         bool EnableConsole = true;
         bool EnableFile = true;
@@ -82,7 +82,7 @@ namespace Conqueror
         size_t FileMaxSize = 1048576 * 10; // 10 MB limit
         size_t FileMaxCount = 5;           // Rotasyon limiti
         
-        size_t RingBufferSize = 2500;      // Oyun içi konsol için history
+        size_t RingBufferSize = 2500;      // History for the in-game console
         
         std::string DefaultLogPath = "Conqueror.log";
         std::string CrashDumpPath = "crash_dumps/";
@@ -146,25 +146,26 @@ namespace Conqueror
         static LogLevel GetGlobalLevel();
 
         static void FlushAll();
-        // Etkin günlük dosyası (çalışma klasörü yazılamıyorsa kullanıcı veri klasöründe); dosya yoksa boş
+        // The active log file (in the user data folder if the working folder is not writable); empty if
+        // there is no file
         static const std::string& GetLogFilePath();
         static void RotateLogFile();
 
-        // Olay Bağlamı (Context Yığıtı)
+        // Event context (context stack)
         static void PushContext(const std::string& context);
         static void PopContext();
         static std::string GetCurrentContext();
 
-        // Yapılandırılmış (Structured) Loglama
+        // Structured logging
         static void LogStructured(const std::string& category, const std::unordered_map<std::string, std::string>& data, LogLevel level = LogLevel::Info);
         static void LogJSON(const std::string& category, const std::string& jsonString, LogLevel level = LogLevel::Info);
 
-        // Ağ üzerinden Telemetri (Canlı Log Akışı)
+        // Telemetry over the network (live log stream)
         static void EnableNetworkBroadcaster(int port = 49152);
         static void DisableNetworkBroadcaster();
         static void InternalBroadcastUDP(const LogMessage& msg);
 
-        // Metrik ve Performans Analizi (Grafana/Prometheus uyumlu altyapı)
+        // Metrics and performance analysis (Grafana / Prometheus compatible infrastructure)
         static void MetricIncrement(const std::string& name, double amount = 1.0);
         static void MetricSetGauge(const std::string& name, double value);
         static void MetricRecordTime(const std::string& name, double timeMs);
@@ -178,13 +179,13 @@ namespace Conqueror
         static size_t GetProcessMemoryUsage();
         static size_t GetSystemTotalMemory();
 
-        // Oyun İçi Geçmiş ve Dışa Aktarma
+        // In-game history and export
         static std::vector<LogMessage> GetLogHistory(); // Returned by value for thread-safety
         static void ClearLogHistory();
         static void ExportHistoryToHtml(const std::string& filepath = "LogExport.html");
         static void ExportHistoryToJson(const std::string& filepath = "LogExport.json");
 
-        // Crash (Çökme) Raporlama - Minidump altyapısı
+        // Crash reporting - minidump infrastructure
         static std::string GetCallstack(int skipFrames = 1);
         static void GenerateCrashDump(const std::string& reason);
 
@@ -195,7 +196,7 @@ namespace Conqueror
         static void SendWebhookAlert(const std::string& message);
 
     public:
-        // Sink'ler tarafından erişilmesi için
+        // For access by the sinks
         static constexpr size_t MAX_LOG_HISTORY = 4096;
         static LogMessage s_LogHistoryArray[MAX_LOG_HISTORY];
         static std::atomic<size_t> s_LogHistoryIndex;
@@ -216,17 +217,17 @@ namespace Conqueror
         static std::mutex s_MetricsMutex;
         static std::unordered_map<std::string, std::shared_ptr<MetricData>> s_Metrics;
 
-        // Thread İsimlendirmesi
+        // Thread naming
         static std::mutex s_ThreadNamesMutex;
         static std::unordered_map<uint32_t, std::string> s_ThreadNames;
 
-        // Ağ Soket Verileri
+        // Network socket data
         static std::atomic<bool> s_NetworkEnabled;
         static int s_NetworkPort;
         static int s_NetworkSocket;
     };
 
-    // Belirli bir scope'un çalışma süresini otomatik ölçen ve loglayan sınıf
+    // A class that measures and logs a scope's run time automatically
     class CQ_API ScopedLogTimer
     {
     public:
@@ -239,7 +240,7 @@ namespace Conqueror
     };
 }
 
-// Standart Core Makroları
+// Standard core macros
 #define CQ_CORE_TRACE(...)    ::Conqueror::Log::GetCoreLogger()->trace(__VA_ARGS__)
 #define CQ_CORE_DEBUG(...)    ::Conqueror::Log::GetCoreLogger()->debug(__VA_ARGS__)
 #define CQ_CORE_INFO(...)     ::Conqueror::Log::GetCoreLogger()->info(__VA_ARGS__)
@@ -247,7 +248,7 @@ namespace Conqueror
 #define CQ_CORE_ERROR(...)    ::Conqueror::Log::GetCoreLogger()->error(__VA_ARGS__)
 #define CQ_CORE_CRITICAL(...) do { ::Conqueror::Log::GetCoreLogger()->critical(__VA_ARGS__); ::Conqueror::Log::GenerateCrashDump("Critical Error - Check Log History"); } while(0)
 
-// Standart Client Makroları
+// Standard client macros
 #define CQ_TRACE(...)         ::Conqueror::Log::GetClientLogger()->trace(__VA_ARGS__)
 #define CQ_DEBUG(...)         ::Conqueror::Log::GetClientLogger()->debug(__VA_ARGS__)
 #define CQ_INFO(...)          ::Conqueror::Log::GetClientLogger()->info(__VA_ARGS__)
@@ -255,7 +256,7 @@ namespace Conqueror
 #define CQ_ERROR(...)         ::Conqueror::Log::GetClientLogger()->error(__VA_ARGS__)
 #define CQ_CRITICAL(...)      do { ::Conqueror::Log::GetClientLogger()->critical(__VA_ARGS__); ::Conqueror::Log::GenerateCrashDump("Critical Error - Check Log History"); } while(0)
 
-// Kategori Makroları
+// Category macros
 #define CQ_LOG_CATEGORY(category, level, ...) \
     do { \
         if (::Conqueror::Log::IsCategoryEnabled(category)) { \
@@ -264,11 +265,11 @@ namespace Conqueror
         } \
     } while(0)
 
-// Performans Analiz Makroları
+// Performance analysis macros
 #define CQ_LOG_TIME_SCOPE(name) ::Conqueror::ScopedLogTimer timer_##__LINE__(name)
 #define CQ_LOG_TIME_SCOPE_CAT(name, cat) ::Conqueror::ScopedLogTimer timer_##__LINE__(name, cat)
 
-// Telemetri/Metrik Makroları
+// Telemetry / metric macros
 #define CQ_METRIC_INC(name) ::Conqueror::Log::MetricIncrement(name)
 #define CQ_METRIC_INC_VAL(name, val) ::Conqueror::Log::MetricIncrement(name, val)
 #define CQ_METRIC_GAUGE(name, val) ::Conqueror::Log::MetricSetGauge(name, val)

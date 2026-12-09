@@ -6,8 +6,9 @@
 
 #include <cstdint>
 
-// Planar Reflection (Unreal): bu nesnenin yukarı (+Y) yönüne dik düzlemde ayna. Her karede sahne düzleme göre aynalanmış kameradan
-// ayrı bir dokuya çizilir; düzleme yakın ve ona bakan yüzeyler (zemin, su birikintisi, ayna) yansımayı ekrandan örnekler.
+// Planar Reflection (Unreal): a mirror in the plane perpendicular to this object's up (+Y). Every frame the scene is drawn into a
+// separate texture from a camera mirrored across the plane; surfaces close to the plane and facing it (floor, puddle, mirror)
+// sample the reflection from the screen.
 namespace Conqueror
 {
     class Scene;
@@ -15,17 +16,18 @@ namespace Conqueror
 
     struct PlanarReflectionComponent
     {
-        float ScreenPercentage = 50.0f;       // yansıma dokusunun çözünürlüğü (görünümün yüzdesi)
-        float DistanceFromPlaneFadeEnd = 1.0f;   // m: düzlemden bu kadar uzak yüzeyler yansıma almaz
+        float ScreenPercentage = 50.0f;       // resolution of the reflection texture (percentage of the view)
+        float DistanceFromPlaneFadeEnd = 1.0f;   // m: surfaces farther than this from the plane get no reflection
         float NormalDistortionStrength = 0.03f;
-        float MaxRoughness = 0.6f;            // daha pürüzlü yüzeyler gökyüzü yansımasında kalır
+        float MaxRoughness = 0.6f;            // rougher surfaces stay with the sky reflection
         // Bilgi
         int Renders = 0;
     };
 
     namespace PlanarReflections
     {
-        // Ana görünümden önce: en yakın etkin düzlem için aynalanmış kameradan çizim (draw = sahnenin çizim fonksiyonu)
+        // Before the main view: draw from the mirrored camera for the nearest active plane (draw = the scene's drawing
+        // function)
         CQ_API bool BuildMirroredCamera(const RenderCamera& camera, const glm::vec3& planePoint, const glm::vec3& planeNormal,
                                         RenderCamera& out);
     }

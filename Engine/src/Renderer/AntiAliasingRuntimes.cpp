@@ -1,5 +1,5 @@
-// Üretici yükselticilerinin çalışma zamanı kütüphaneleri bu bilgisayarda var mı (AntiAliasing::Caps): kartın ve sürücünün kendisine
-// sorulur, sabit listeden değil. windows.h ayrı dosyada (GL başlıklarıyla ve min / max makrolarıyla karışmasın).
+// Are the vendor upscalers' runtime libraries on this computer (AntiAliasing::Caps): the card and the driver themselves are asked,
+// not a fixed list. windows.h is in a separate file (so it does not mix with the GL headers and the min / max macros).
 #include "Core/Base/Base.h"
 
 #include <filesystem>
@@ -16,8 +16,8 @@
 
 namespace Conqueror::AntiAliasing::Detail
 {
-    // NVIDIA NGX: DLSS'i yükleyen çalışma zamanı NVIDIA sürücüsüyle kurulur. Windows: sürücü yolunu
-    // HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore\FullPath'e yazar; Linux: libnvidia-ngx.so.1 (sürücü 470 ve sonrası)
+    // NVIDIA NGX: the runtime that loads DLSS is installed with the NVIDIA driver. Windows: the driver writes its path to
+    // HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore\FullPath; Linux: libnvidia-ngx.so.1 (driver 470 and later)
     bool FindNGXRuntime()
     {
 #if defined(_WIN32)
@@ -38,7 +38,7 @@ namespace Conqueror::AntiAliasing::Detail
 #endif
     }
 
-    // Intel XeSS: oyunla birlikte dağıtılan libxess.dll (yalnız Windows): oyun klasöründe ya da DLL arama yolunda
+    // Intel XeSS: libxess.dll shipped with the game (Windows only): in the game folder or on the DLL search path
     bool FindXeSSRuntime()
     {
 #if defined(_WIN32)

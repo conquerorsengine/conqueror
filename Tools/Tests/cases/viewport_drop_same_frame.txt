@@ -1,7 +1,8 @@
 # template: basic3d
-# 277: İçerik Tarayıcısından Viewport'a bırakılan fotoğraf, gizmosu ve seçim çizgisiyle AYNI karede görünür. Eskiden sahne o karede
-# bırakmadan önce çizildiği için bir kare boyunca gri ızgaranın üstünde yalnız gizmo görünüyor, fotoğraf bir sonraki karede geliyordu.
-# Bırakmadan sonraki her karede, nesne seçiliyken Viewport ortası renkli olmalı (ızgara doygunluğu ~8, fotoğraf ~100)
+# 277: a photo dropped from the Content Browser into the Viewport shows in the SAME frame as its gizmo and selection outline. The
+# scene used to be drawn before the drop in that frame, so for one frame only the gizmo showed over the grey grid and the photo came
+# in the next frame. On every frame after the drop, with the object selected, the middle of the Viewport must be coloured (grid
+# saturation ~8, photo ~100)
 wait 40
 camera 8 20 0 0 1 0
 content_drop "{dir}/assets/photo/colors.png"

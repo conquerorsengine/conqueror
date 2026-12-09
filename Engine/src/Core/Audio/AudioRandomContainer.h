@@ -8,22 +8,22 @@
 
 namespace Conqueror
 {
-    // Audio Random Container (Unity 2023 Audio Random Container): her çalışta listeden bir klip seçer (adım sesleri,
-    // silah sesleri, ortam). Audio Source'un Clip yuvasına atanır. Ses / perde her seferinde rastgele değişebilir;
-    // Automatic tetiklemede kaynak belirli aralıklarla kendiliğinden yeni klip çalar.
+    // Audio Random Container (Unity 2023 Audio Random Container): picks a clip from the list on every play
+    // (footsteps, gunshots, ambience). Assigned to an Audio Source's Clip slot. The volume / pitch may change
+    // randomly each time; with Automatic triggering the source plays a new clip by itself at intervals.
     struct AudioRandomContainerAsset
     {
-        std::vector<std::string> Clips;   // proje göreli ses dosyaları
+        std::vector<std::string> Clips;   // project-relative audio files
         float VolumeDb = 0.0f;
-        float VolumeRandomDb = 0.0f;      // +- aralık (dB)
+        float VolumeRandomDb = 0.0f;      // +- range (dB)
         float PitchSemitones = 0.0f;
-        float PitchRandomSemitones = 0.0f;// +- aralık (yarım ton)
+        float PitchRandomSemitones = 0.0f;// +- range (semitones)
         int Mode = 2;                     // 0 Sequential, 1 Shuffle, 2 Random
-        int AvoidRepeat = 1;              // Random: son N klip tekrar seçilmez
-        int Trigger = 0;                  // 0 Manual (Play ile), 1 Automatic (aralıkla)
+        int AvoidRepeat = 1;              // Random: the last N clips are not picked again
+        int Trigger = 0;                  // 0 Manual (with Play), 1 Automatic (by interval)
         float Interval = 1.0f;            // Automatic: saniye
         float IntervalRandom = 0.0f;      // +- saniye
-        int Count = 0;                    // Automatic: kaç kez (0 = sınırsız)
+        int Count = 0;                    // Automatic: how many times (0 = unlimited)
     };
 
     namespace AudioRandomContainers
@@ -38,13 +38,13 @@ namespace Conqueror
             std::string Clip;
             float VolumeScale = 1.0f;
             float PitchScale = 1.0f;
-            bool Loop = false;      // Sound Cue: Looping düğümü
+            bool Loop = false;      // Sound Cue: the Looping node
         };
-        // Sıradaki klip (owner: kaynak başına sıra / karıştırma / geçmiş durumu)
+        // The next clip (owner: the order / shuffle / history state per source)
         CQ_API bool Next(const std::string& path, uint64_t owner, Pick& out);
         CQ_API void Reset(uint64_t owner);
-        CQ_API void ResetAll();   // oyun başında: sıralar baştan
-        // Otomatik tetikleme aralığı (rastgele sapma dahil)
+        CQ_API void ResetAll();   // at game start: the orders start over
+        // Automatic trigger interval (random deviation included)
         CQ_API float NextInterval(const AudioRandomContainerAsset& asset);
     }
 }

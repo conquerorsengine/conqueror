@@ -26,7 +26,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Hacmin bu noktadaki etkisi (içeride 1, dışarıda BlendDistance boyunca 0'a iner)
+        // The volume's influence at this point (1 inside, falls to 0 over BlendDistance outside)
         float Influence(Scene& scene, entt::entity e, const PostProcessVolumeComponent& v, const glm::vec3& p)
         {
             if (v.Shape == VolumeShape::Global)
@@ -35,7 +35,8 @@ namespace Conqueror
             float outside = 0.0f;
             if (v.Shape == VolumeShape::Box)
             {
-                // Ölçekli kutu: yerel uzayda yarı boyutlara uzaklık, dünya ölçeğine çevrilir
+                // Scaled box: the distance to the half sizes in local space, converted to the world
+                // scale
                 glm::vec3 pos, euler, scale;
                 Math::DecomposeTransform(world, pos, euler, scale);
                 glm::mat4 frame = glm::translate(glm::mat4(1.0f), pos) * glm::mat4_cast(glm::quat(euler));
@@ -69,7 +70,7 @@ namespace Conqueror
         PostProcessSettings Resolve(Scene& scene, const PostProcessSettings& base, const glm::vec3& cameraPosition)
         {
             PostProcessSettings out = ResolveVolumes(scene, base, cameraPosition);
-            // Full Screen Pass bileşenleri (Order sırasıyla)
+            // Full Screen Pass components (in Order)
             {
                 std::vector<std::pair<int, FullScreenPassEntry>> passes;
                 auto view = scene.m_Registry.view<FullScreenPassComponent>();
@@ -85,7 +86,7 @@ namespace Conqueror
                 for (auto& p : passes)
                     out.FullScreenPasses.push_back(p.second);
             }
-            ConsoleSystem::ApplyPostOverrides(out);   // r.* konsol değişkenleri en son uygulanır
+            ConsoleSystem::ApplyPostOverrides(out);   // r.* console variables are applied last
             return out;
         }
 
@@ -102,7 +103,7 @@ namespace Conqueror
             for (entt::entity e : volumes)
             {
                 auto& vol = view.get<PostProcessVolumeComponent>(e);
-                // Profil kullanan hacim: efekt ayarları paylaşılan .cqvolume dosyasından
+                // A volume using a profile: the effect settings come from the shared .cqvolume file
                 PostProcessVolumeComponent fromProfile;
                 const bool useProfile = !vol.Profile.empty() && (fromProfile = vol, VolumeProfiles::Load(vol.Profile, fromProfile));
                 const PostProcessVolumeComponent& v = useProfile ? fromProfile : vol;
@@ -114,7 +115,8 @@ namespace Conqueror
                     out.Exposure = Lerp(out.Exposure, v.Exposure, w);
                 if (v.OverrideBloom)
                 {
-                    // Kapalı bloom açılırken yoğunluk sıfırdan büyür (ani patlama olmaz)
+                    // When a disabled bloom turns on, the intensity grows from zero (no sudden
+                    // burst)
                     float from = out.Bloom ? out.BloomIntensity : 0.0f;
                     out.Bloom = true;
                     out.BloomIntensity = Lerp(from, v.BloomIntensity, w);
@@ -158,7 +160,8 @@ namespace Conqueror
                 }
                 if (v.OverrideDepthOfField)
                 {
-                    // Kapalı DOF açılırken bulanıklık kısık diyaframdan (f/32, neredeyse her şey net) büyür
+                    // When a disabled DOF turns on, the blur grows from a stopped-down aperture (f/32,
+                    // almost everything sharp)
                     const float fromAperture = out.DepthOfField ? out.Aperture : 32.0f;
                     out.DepthOfField = true;
                     out.FocusDistance = Lerp(out.FocusDistance, v.FocusDistance, w);
@@ -300,7 +303,8 @@ namespace Conqueror
             .Field("Aperture", "Aperture (f-stop)", &V::Aperture).Range(0.7f, 32.0f, 0.05f).VisibleIf([](const V& v) { return v.OverrideDepthOfField; })
             .Field("FocalLength", "Focal Length (mm)", &V::FocalLength).Range(8.0f, 300.0f, 0.5f).VisibleIf([](const V& v) { return v.OverrideDepthOfField; })
             .Field("CurrentInfluence", "Current Influence", &V::CurrentInfluence).ReadOnly().Header("Runtime");
-        // Profil kullanılırken hacmin kendi efekt alanları gizlenir (profil düzenlenir)
+        // While a profile is used, the volume's own effect fields are hidden (the profile is
+        // edited)
         if (ComponentInfo* info = ComponentRegistry::Find("PostProcessVolumeComponent"))
             for (auto& f : info->Fields)
                 if (VolumeProfiles::IsProfileField(f.Name))

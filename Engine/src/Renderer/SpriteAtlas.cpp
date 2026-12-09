@@ -33,7 +33,7 @@ namespace Conqueror::SpriteAtlases
         {
             const std::string e = Lower(p.extension().string());
             if (Lower(p.filename().string()).find(".cqspriteatlas.") != std::string::npos)
-                return false;   // başka bir atlasın paketi
+                return false;   // another atlas's package
             return e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".tga" || e == ".bmp";
         }
 
@@ -90,13 +90,13 @@ namespace Conqueror::SpriteAtlases
         {
             bool Built = false;
             struct Item { std::string AtlasPng; glm::vec2 Offset; glm::vec2 Size; };
-            std::unordered_map<std::string, Item> Sources;                       // kaynak anahtarı -> yerleşim
+            std::unordered_map<std::string, Item> Sources;                       // source key -> placement
             std::unordered_map<std::string, std::shared_ptr<Texture2D>> Textures;   // atlas png -> doku
-            std::unordered_map<std::string, std::string> PathKeys;               // doku yolu -> anahtar (önbellek)
+            std::unordered_map<std::string, std::string> PathKeys;               // texture path -> key (cache)
         };
         Table& T()
         {
-            static Table* t = new Table();   // GL dokuları bağlam kapanırken Shutdown ile bırakılır
+            static Table* t = new Table();   // The GL textures are released with Shutdown when the context closes
             return *t;
         }
 
@@ -216,7 +216,7 @@ namespace Conqueror::SpriteAtlases
             if (error) *error = "no images to pack (add sprites or folders to Objects for Packing)";
             return false;
         }
-        // Raf (shelf) paketleme: yüksekliğe göre azalan; en küçük uygun 2^n boyut
+        // Shelf packing: descending by height; the smallest fitting 2^n size
         std::vector<size_t> order(imgs.size());
         for (size_t i = 0; i < order.size(); ++i) order[i] = i;
         std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return imgs[a].H != imgs[b].H ? imgs[a].H > imgs[b].H : imgs[a].W > imgs[b].W; });
@@ -225,7 +225,7 @@ namespace Conqueror::SpriteAtlases
         bool placed = false;
         for (int size = 64; size <= atlas.MaxSize && !placed; size *= 2)
         {
-            for (int hMul = 1; hMul >= 0 && !placed; --hMul)   // önce kare, sonra yarı yükseklik dene değil: kare yeterli
+            for (int hMul = 1; hMul >= 0 && !placed; --hMul)   // not trying a square first, then half the height: a square is enough
             {
                 const int w = size, h = size;
                 int x = pad, y = pad, rowH = 0;
@@ -243,7 +243,7 @@ namespace Conqueror::SpriteAtlases
                 if (ok)
                 {
                     W = w;
-                    // Kullanılan yüksekliğe göre kırp (2^n)
+                    // Crop to the used height (2^n)
                     int used = 0;
                     for (auto& img : imgs) used = std::max(used, img.Y + img.H + pad);
                     H = 1;
@@ -270,11 +270,12 @@ namespace Conqueror::SpriteAtlases
             for (int y = -extrude; y < img.H + extrude; ++y)
                 for (int x = -extrude; x < img.W + extrude; ++x)
                 {
-                    // Kenar taşırma (bilinear süzgeçte komşu sprite'tan renk sızmasın)
+                    // Edge bleeding (so bilinear filtering does not leak colour from a neighbouring
+                    // sprite)
                     const int sx = std::clamp(x, 0, img.W - 1), sy = std::clamp(y, 0, img.H - 1);
                     put(img.X + x, img.Y + y, &img.Px[((size_t)sy * img.W + sx) * 4]);
                 }
-            // Görüntü satırları üstten; doku sol-alttan (yükleyici çevirir)
+            // Image rows from the top; the texture from the bottom left (the loader flips)
             atlas.Packed.push_back({ Rel(img.Path), glm::ivec4(img.X, H - img.Y - img.H, img.W, img.H) });
         }
         atlas.PackedSize = { W, H };

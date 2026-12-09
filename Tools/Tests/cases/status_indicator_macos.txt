@@ -1,8 +1,9 @@
 # template: basic3d
 # requires: CQ_TEST_MACOS_TRAY
-# 25 (Godot StatusIndicator), macOS CI: oyunda simge NSStatusItem olarak gerçekten menü çubuğunda (öğe görünür, düğmesinin
-# penceresi ekranda), ipucu / simge / NSMenu bileşenden gelir ve değişince güncellenir; düğmenin hedef / eylemi (performClick)
-# "pressed" sinyalini, NSMenuItem eylemi menu_item_pressed'i verir; Visible kapanınca öğe menü çubuğundan çekilir
+# 25 (Godot StatusIndicator), macOS CI: in the game the icon is really in the menu bar as an NSStatusItem (the item is
+# visible, its button's window is on screen), the tooltip / icon / NSMenu come from the component and update when it changes;
+# the button's target / action (performClick) gives the "pressed" signal, the NSMenuItem action gives menu_item_pressed; when
+# Visible turns off the item leaves the menu bar
 wait 40
 entity create Tray 0 0 0
 comp add Tray StatusIndicatorComponent

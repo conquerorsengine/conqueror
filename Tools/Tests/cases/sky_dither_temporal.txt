@@ -1,9 +1,9 @@
 # template: fps
-# 336: yerel TAA'da gökyüzünde ince bir desen vardı, yana yürürken titreşiyordu. Composite'in 8-bit bantlaşmayı önleyen titreşimi ekrana
-# sabitti; yerel TAA ondan önce çalıştığı için ±1 seviyelik çapraz desen olduğu gibi kalıyordu (ikinci fark 0.86, SSAA 0.31, AA kapalı
-# 0.85; titreşim kapalıyken TAA 0.27) ve yana yürürken içerik onun üstünden kayıyordu. Kamera hareket ederken desen artık her karede kayar
-# (Unreal'ın ton eşleyicisindeki nicemleme titreşimi gibi): göz kareleri birleştirir; dururken sabit kalır (kareler bit bit aynı). Ölçü:
-# yana yürürken kaydedilen 4 karenin ortalamasında gökyüzünün yüksek frekansı (eski 1.002, yeni 0.336)
+# 336: native TAA had a fine pattern in the sky that shimmered while strafing. The composite's dither against 8-bit banding was fixed to
+# the screen; native TAA runs before it, so the ±1-level diagonal pattern stayed as it was (second difference 0.86, SSAA 0.31, AA off
+# 0.85; TAA with the dither off 0.27) and while strafing the content slid over it. While the camera moves the pattern now shifts every
+# frame (like the quantisation dither in Unreal's tone mapper): the eye merges the frames; when still it stays fixed (the frames are
+# bit-identical). Measure: the sky's high frequency in the average of 4 frames recorded while strafing (old 1.002, new 0.336)
 timeout 300
 wait 60
 focus Game

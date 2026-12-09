@@ -1,9 +1,9 @@
 using nativebridge;
 
-// Can (oyuncu, yapay zekâ, hasar alabilen her şey). Weapon.cqs isabet edince TakeDamage çağırır.
-// Ölünce: karakterin Kill() metodu (MannequinCharacter / ShooterAI / FirstPersonShooter), varsa "Mesh" ragdoll'u,
-// "Game" varlığına OnActorKilled(victim, instigator) mesajı. respawnDelay > 0 ise doğduğu yerde (ya da takımının
-// rastgele bir "Spawn <takım>" noktasında) yeniden doğar.
+// Health (the player, AI, anything that can take damage). Weapon.cqs calls TakeDamage on a hit. On death: the
+// character's Kill() method (MannequinCharacter / ShooterAI / FirstPersonShooter), the "Mesh" ragdoll if any, an
+// OnActorKilled(victim, instigator) message to the "Game" entity. If respawnDelay > 0 it respawns where it
+// spawned (or at a random "Spawn <team>" point of its team).
 script Health : ConquerorScript
 {
     public float maxHealth = 100.0;
@@ -12,7 +12,7 @@ script Health : ConquerorScript
     public float respawnDelay = 0.0;
     public float regenDelay = 0.0;
     public float regenRate = 0.0;
-    public float spawnProtection = 0.0;     // doğuştan (ve her yeniden doğuştan) sonra bu kadar saniye hasar almaz
+    public float spawnProtection = 0.0;     // takes no damage for this many seconds after spawning (and every respawn)
     [Header("State")]
     public bool isDead = false;
     public int deathCount = 0;
@@ -54,13 +54,13 @@ script Health : ConquerorScript
         }
     }
 
-    // TakeDamage(miktar, saldıran kök varlık, isabet noktası, kafa vuruşu) -> true: öldü
+    // TakeDamage(amount, the attacker's root entity, hit point, headshot) -> true: died
     func TakeDamage(amount, instigator, px, py, pz, head)
     {
         if (isDead) { return false; }
-        // Doğuş koruması (oyuncu Play'e basar basmaz ya da yeniden doğar doğmaz vurulmasın)
+        // Spawn protection (so the player is not shot the moment they press Play or respawn)
         if (clock < protectedUntil) { return false; }
-        // Takım arkadaşı ateşi yok
+        // No friendly fire
         if (team != "" && instigator != null && instigator >= 0)
         {
             var t = GetScriptField(instigator, "team");
@@ -103,7 +103,7 @@ script Health : ConquerorScript
         protectedUntil = clock + spawnProtection;
         var p = spawnPos;
         var yaw = spawnYaw;
-        // Takım doğuş noktaları: "Spawn Blue 0", "Spawn Blue 1", ...
+        // Team spawn points: "Spawn Blue 0", "Spawn Blue 1", ...
         if (team != "")
         {
             var points = [];

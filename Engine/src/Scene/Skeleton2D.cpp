@@ -25,7 +25,7 @@ namespace Conqueror
             return a;
         }
 
-        // Yerel Z dönüşü dünyada hangi yönde döndürür (aynalanmış ata: ters)
+        // Which way a local Z rotation turns in the world (mirrored ancestor: reversed)
         float RotationSign(Scene& scene, entt::entity e)
         {
             Entity parent = Entity{ e, &scene }.GetParent();
@@ -40,7 +40,7 @@ namespace Conqueror
             return glm::vec2(scene.ComputeWorldMatrix(e)[3]);
         }
 
-        // Kemik ucu (Bone 2D uzunluğu yerel +X boyunca), uzunluk yoksa eklem
+        // Bone tip (the Bone 2D length along local +X), the joint if there is no length
         glm::vec2 BoneEnd(Scene& scene, entt::entity e)
         {
             const glm::mat4 w = scene.ComputeWorldMatrix(e);
@@ -70,7 +70,7 @@ namespace Conqueror
 
         void SolveCCD(Scene& scene, entt::entity tip, const IK2DComponent& ik, const glm::vec2& target)
         {
-            // Döndürülen eklemler: uç kemik uzunluklu ise kendisi, sonra atalar
+            // Rotated joints: the tip bone itself if it has a length, then the ancestors
             std::vector<entt::entity> chain;
             entt::entity j = HasLength(scene, tip) ? tip : ParentOf(scene, tip);
             while (j != entt::null && (int)chain.size() < std::max(ik.ChainLength, 1))
@@ -97,7 +97,8 @@ namespace Conqueror
 
         void SolveTwoBone(Scene& scene, entt::entity tip, const IK2DComponent& ik, const glm::vec2& target)
         {
-            // alt kemik: uzunluklu uç ya da ucun atası; üst kemik onun atası
+            // lower bone: the tip with a length or the tip's ancestor; the upper bone is its
+            // ancestor
             const entt::entity lower = HasLength(scene, tip) ? tip : ParentOf(scene, tip);
             const entt::entity upper = lower != entt::null ? ParentOf(scene, lower) : entt::null;
             if (lower == entt::null || upper == entt::null)
@@ -115,7 +116,8 @@ namespace Conqueror
             const float upperAngle = AngleOf(toTarget) + bend * std::acos(cosA);
             const float weight = std::clamp(ik.Weight, 0.0f, 1.0f);
             Rotate(scene, upper, WrapAngle(upperAngle - AngleOf(m - s)) * weight);
-            // Üst kemik döndü: dirsek yeni konumunda, alt kemiği hedefe çevir
+            // The upper bone turned: the elbow is at its new position, turn the lower bone toward
+            // the target
             const glm::vec2 m2 = JointOf(scene, lower);
             const glm::vec2 e2 = BoneEnd(scene, tip);
             Rotate(scene, lower, WrapAngle(AngleOf(target - m2) - AngleOf(e2 - m2)) * weight);
@@ -161,7 +163,7 @@ namespace Conqueror
                     continue;
                 const bool selected = std::find(selection.begin(), selection.end(), (uint32_t)e) != selection.end();
                 const glm::vec4 color = selected ? glm::vec4(1.0f, 1.0f, 1.0f, 1.0f) : bone.GizmoColor;
-                // Godot kemik biçimi: eklemden %20 ileride geniş, uçta sivri baklava
+                // Godot bone shape: wide 20 % ahead of the joint, a diamond pointed at the tip
                 const glm::vec3 dir = axis / len;
                 const glm::vec3 side = glm::vec3(-dir.y, dir.x, 0.0f) * len * 0.12f;
                 const glm::vec3 waist = a + axis * 0.2f;

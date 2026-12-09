@@ -105,11 +105,12 @@ def main():
     sh(["xcrun", "simctl", "boot", udid], check=False)
     sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
     sh(["xcrun", "simctl", "install", udid, args.app])
-    # Önceki adımın bıraktığı oyun kapatılır: test oyunu simülatörün GPU sunucusunu (SimMetalHost) tek başına kullanır
+    # The game left by the previous step is closed: the test game uses the simulator's GPU server (SimMetalHost) alone
     for other in args.close:
         if other != bundle_id:
             sh(["xcrun", "simctl", "terminate", udid, other], check=False)
-    # Simülatör uygulamayı kendi tarafında başlatır: göreli yol orada çözülür, açılamayınca SpringBoard başlatmayı reddediyordu
+    # The simulator starts the app on its own side: a relative path is resolved there, and when it could not open SpringBoard
+    # refused to launch
     out_log = Path(args.screenshot).resolve().with_suffix(".log")
 
     def attempt():
@@ -128,7 +129,7 @@ def main():
         ok = alive and mean > 8.0 and std > 3.0
         if args.expect_log:
             text = out_log.read_text(errors="replace") if out_log.exists() else ""
-            # Motorun kendi günlük dosyaları da (uygulamanın veri kapsayıcısında)
+            # The engine's own log files too (in the app's data container)
             container = sh(["xcrun", "simctl", "get_app_container", udid, bundle_id, "data"], check=False).stdout.strip()
             if container and Path(container).is_dir():
                 for f in sorted(Path(container).rglob("*.log"))[:20]:
@@ -145,11 +146,10 @@ def main():
         return ok, alive, logs
 
     ok, alive, logs = attempt()
-    # iOS Simulator'ün Metal sunucusu (SimMetalHost) ara sıra çöküp yeniden başlıyor (komut arabelleği hatası 2 / 4, "XPC service was
-    # lost"); oyun o anda kapanıyor. Bu simülatörün kendi hatası (a42424d6 öncesi ve sonrası aynı oranda: CI tanı koşuları 4-6): bir kez
-    # yeniden denenir ve uyarı olarak bildirilir
-    # Zaman aşımıyla iptal edilen komut arabelleği (hata 2) de aynı sunucu sorunu: oyun açık kalır ama kare siyah kalır (CI 45113494501:
-    # aynı commit bir sonraki koşuda geçti)
+    # The iOS Simulator's Metal server (SimMetalHost) occasionally crashes and restarts (command buffer error 2 / 4, "XPC service was
+    # lost"); the game closes at that moment. This is the simulator's own fault (the same rate before and after a42424d6: CI diagnosis
+    # runs 4-6): it is retried once and reported as a warning. A command buffer cancelled by a timeout (error 2) is the same server
+    # problem: the game stays open but the frame stays black (CI 45113494501: the same commit passed on the next run)
     host_lost = "XPC service was lost" in logs or "MTLCommandBufferErrorDomain error 4" in logs or "MTLCommandBufferErrorDomain error 2" in logs
     if not ok and host_lost:
         print("::warning title=iOS Simulator::the simulator's Metal host (SimMetalHost) restarted during the run; the game is launched once more")

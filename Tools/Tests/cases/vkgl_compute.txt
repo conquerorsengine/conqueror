@@ -1,9 +1,10 @@
 # template: fps
 # matrix: CQ_RENDERER=opengl vulkan
-# 307: hesaplama gölgelendiricisi GL çeviri katmanlarında da (Vulkan; Direct3D 11 / 12 ve Metal aynı ön yüzle): CMAA 2, FSR AA (FSR 2),
-# FSR AA + NIS, TAA + NIS ve TAA + FSR 2 seçilebilir ve OpenGL'deki gibi çizer. Eskiden Vulkan'da hepsi "kullanılamaz"dı; açılınca FSR 2'nin
-# örnekleyici nesneleri, program arayüzü sorguları ve R16_SNORM / RG16UI dokuları eksik olduğu için Game görünümü kararıyordu. Ölçü: her
-# kipte görüntü kenar yumuşatmasız kareden ancak kenarlarda ayrılır (ortalama fark 1-4.3; kararmış / bozuk kare 30-40: sınır 8)
+# 307: compute shaders in the GL translation layers too (Vulkan; Direct3D 11 / 12 and Metal with the same front end): CMAA 2, FSR AA (FSR
+# 2), FSR AA + NIS, TAA + NIS and TAA + FSR 2 can be chosen and draw as on OpenGL. On Vulkan they were all "unavailable" before; once turned
+# on, the Game view went dark because FSR 2's sampler objects, the program interface queries and the R16_SNORM / RG16UI textures were
+# missing. Measure: in every mode the image differs from the non-anti-aliased frame only at the edges (mean difference 1-4.3; a dark /
+# broken frame 30-40: limit 8)
 wait 40
 gpu expect_aa CMAA available
 gpu expect_aa FSR_AA available
@@ -42,6 +43,7 @@ screenshot {work}/vkgl_compute_{matrix}_taa_fsr2.png
 cvar r.Upscaler 0
 cvar r.AntiAliasing 0
 script_errors expect 0
-# 323: açılışta ve bütün bu kiplerde çeviri katmanı uygulanmamış GL işlevi çağırmadı (glObjectLabel her açılışta uyarı veriyordu)
+# 323: at startup and in all these modes the translation layer called no unimplemented GL function (glObjectLabel warned on every
+# start)
 gpu expect_no_unimplemented
 quit

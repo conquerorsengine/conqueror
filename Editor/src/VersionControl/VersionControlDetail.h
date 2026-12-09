@@ -4,20 +4,21 @@
 
 #include <string>
 
-// Sürüm denetimi iç yardımcıları (VersionControl.cpp ve VersionControlOps.cpp ortak): kabuk komutu çalıştırma, tırnaklama, p4 komut
-// öneki, geçici dosya. Editör dışından kullanılmaz.
+// Version control internal helpers (shared by VersionControl.cpp and VersionControlOps.cpp): running a shell command, quoting, the
+// p4 command prefix, a temporary file. Not used outside the editor.
 namespace Conqueror::Editor::VersionControl::Detail
 {
-    // Kabuk için tek argüman (POSIX: tek tırnak, Windows: çift tırnak)
+    // A single argument for the shell (POSIX: single quotes, Windows: double quotes)
     std::string Quote(const std::string& s);
-    // Komutu dir klasöründe çalıştırır: stdin boş (/dev/null: git / p4 parola sormak için beklemez), GIT_TERMINAL_PROMPT=0;
-    // stdout + stderr birlikte output'a. Çıkış kodu (-1: başlatılamadı)
+    // Runs the command in the dir folder: stdin empty (/dev/null: git / p4 do not wait to ask for a password),
+    // GIT_TERMINAL_PROMPT=0; stdout + stderr together into output. The exit code (-1: could not start)
     int Run(const std::string& dir, const std::string& command, std::string& output);
-    // Run gibi; stderr ayrı (çıktısı ayrıştırılan komutlar: git log, p4 -ztag ...)
+    // Like Run; stderr separate (commands whose output is parsed: git log, p4 -ztag ...)
     int RunSplit(const std::string& dir, const std::string& command, std::string& out, std::string& err);
-    // p4 [-p sunucu] [-u kullanıcı] [-c çalışma alanı] (proje göreli p4 yolu projeye göre çözülür)
+    // p4 [-p server] [-u user] [-c workspace] (a project-relative p4 path is resolved against the
+    // project)
     std::string P4Command(const VersionControlSettings& s, const std::string& projectDir);
-    // Geçici dosya (yol + içerik); nesne yok olunca silinir
+    // Temporary file (path + contents); deleted when the object goes away
     struct TempFile
     {
         std::string Path;

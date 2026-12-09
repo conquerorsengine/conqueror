@@ -41,7 +41,7 @@ namespace Conqueror
 
         struct State
         {
-            std::map<std::string, ConsoleVariable> Variables;   // anahtar: küçük harf
+            std::map<std::string, ConsoleVariable> Variables;   // key: lower case
             std::map<std::string, CommandEntry> Commands;
             std::function<Scene*()> SceneProvider;
             RenderOverrides Overrides;
@@ -108,7 +108,7 @@ namespace Conqueror
             return o.str();
         }
 
-        // ---- r.* override yardımcıları
+        // ---- r.* override helpers
         void AddBoolOverride(const char* name, const char* description, int RenderOverrides::* field, std::function<bool(Scene&)> sceneValue)
         {
             ConsoleVariable v;
@@ -175,7 +175,7 @@ namespace Conqueror
             ConsoleSystem::RegisterVariable(std::move(v));
         }
 
-        // Motor genelindeki değerler (getter / setter)
+        // Engine-wide values (getter / setter)
         void AddValue(const char* name, const char* description, CVarType type, std::function<std::string()> get, std::function<bool(const std::string&)> set)
         {
             ConsoleVariable v;
@@ -219,7 +219,7 @@ namespace Conqueror
             return true;
         if (!S().Commands.count(first))
             return false;
-        // "stat" bir Unix komutu da: yalnızca bilinen istatistik adlarıyla (ya da tek başına) konsolundur
+        // "stat" is a Unix command too: it is a console command only with known stat names (or alone)
         if (first == "stat" && tokens.size() > 1)
         {
             static const char* kStats[] = { "fps", "unit", "none", "memory", "game", "physics", "rendering", "audio", "scene" };
@@ -235,7 +235,7 @@ namespace Conqueror
         std::lock_guard lock(S().Mutex);
         output.clear();
         std::string line = Trim(rawLine);
-        // "r.Bloom=0" biçimi (ini) de kabul edilir
+        // The "r.Bloom=0" form (ini) is accepted too
         if (size_t eq = line.find('='); eq != std::string::npos && line.find(' ') > eq)
             line = Trim(line.substr(0, eq)) + " " + Trim(line.substr(eq + 1));
         auto tokens = Split(line);
@@ -394,7 +394,7 @@ namespace Conqueror
             p.UpscaleQuality = UpscaleQualityMode::Custom;
             p.UpscaleRenderScale = std::clamp(o.ScreenPercentage / 100.0f, 0.33f, 1.0f);
         }
-        // Eski numaralar (r.AntiAliasing 20 = FSR ...): TAA + Upscaling karşılığı
+        // Old numbers (r.AntiAliasing 20 = FSR ...): the TAA + Upscaling counterpart
         AntiAliasing::MigrateLegacy(p);
         if (o.Tonemapper >= 0) p.Tonemap = (Tonemapper)o.Tonemapper;
         if (o.Vignette >= 0) p.Vignette = o.Vignette != 0;
@@ -433,7 +433,7 @@ namespace Conqueror
         }
         InputGlyphs::RegisterConsoleVariables();
         using R = RenderOverrides;
-        // ---- Çizim (r.*): sahnenin ayarı üzerine oturum geçerliliğinde
+        // ---- Rendering (r.*): over the scene's setting, valid for the session
         AddBoolOverride("r.Shadows", "Realtime shadows on/off", &R::Shadows, [](Scene& s) { return s.GetRenderSettings().Shadows.Enabled; });
         AddIntOverride("r.Shadows.Resolution", "Shadow atlas width in pixels (512..8192)", &R::ShadowResolution, [](Scene& s) { return s.GetRenderSettings().Shadows.Resolution; }, 256, 8192);
         AddIntOverride("r.Shadows.Cascades", "Directional light shadow cascades (1..4)", &R::ShadowCascades, [](Scene& s) { return s.GetRenderSettings().Shadows.CascadeCount; }, 1, 4);
@@ -539,7 +539,7 @@ namespace Conqueror
                     scene->GetPhysicsWorld3D()->SetGravity(PhysicsSettings::Get().Gravity);
                 return true;
             });
-        // Debug menüsü karşılıkları (Unreal "show collision", Godot Visible Collision Shapes / Navigation / Paths)
+        // Debug menu counterparts (Unreal "show collision", Godot Visible Collision Shapes / Navigation / Paths)
         AddValue("debug.CollisionShapes", "Draw every collider in the game view while playing", CVarType::Bool,
             []() { return std::string(Scene::RuntimeDebug().CollisionShapes ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; Scene::RuntimeDebug().CollisionShapes = b; return true; });

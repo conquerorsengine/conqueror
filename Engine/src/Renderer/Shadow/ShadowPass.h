@@ -18,8 +18,8 @@ namespace Conqueror
     class Scene;
     class Entity;
 
-    // Güneş (yönlü ışık) için cascaded shadow map.
-    // Cascade'ler tek bir atlasa yerleştirilir: 1 -> tam, 2 -> 2x1, 3-4 -> 2x2.
+    // Cascaded shadow map for the sun (directional light). The cascades are packed into a single
+    // atlas: 1 -> full, 2 -> 2x1, 3-4 -> 2x2.
     class CQ_API ShadowPass
     {
     public:
@@ -36,7 +36,7 @@ namespace Conqueror
                      const glm::mat4& cameraView, const glm::mat4& cameraProj,
                      const glm::vec3& cameraPos, const ShadowSettings& settings);
 
-        // Geriye uyumluluk: varsayılan ayarlarla çalışır
+        // Backward compatibility: works with the default settings
         void Execute(Scene* scene, const DirectionalLightComponent& dirLight,
                      const glm::vec3& lightDirection,
                      const glm::mat4& cameraView = glm::mat4(1.0f),
@@ -52,11 +52,11 @@ namespace Conqueror
         int GetActiveCascadeCount() const { return m_ActiveCascades; }
         bool HasValidData() const { return m_ActiveCascades > 0; }
 
-        // Eski API (shader uniform'larına doğrudan yazar) - özel shader'lar için
+        // Old API (writes straight into the shader uniforms) - for custom shaders
         void BindShadowMapsToShader(std::shared_ptr<Shader> shader);
 
-        // 355: editör ızgarasının tam derinlik geçişi (Renderer3D::RenderGeometryDepth) bu derinlik gölgelendiricilerini kameranın
-        // titreşimsiz görüş-izdüşümüyle (u_LightSpaceMatrix) kullanır. Derlenmemişse nullptr
+        // 355: the editor grid's exact depth pass (Renderer3D::RenderGeometryDepth) uses these depth shaders with the camera's
+        // unjittered view-projection (u_LightSpaceMatrix). nullptr if not compiled
         std::shared_ptr<Shader> GetDepthShader() const { return m_DepthShader && m_DepthShader->IsValid() ? m_DepthShader : nullptr; }
         std::shared_ptr<Shader> GetSkinnedDepthShader() const { return m_SkinnedDepthShader && m_SkinnedDepthShader->IsValid() ? m_SkinnedDepthShader : nullptr; }
         std::shared_ptr<Shader> GetInstancedDepthShader() const { return m_InstancedDepthShader && m_InstancedDepthShader->IsValid() ? m_InstancedDepthShader : nullptr; }
@@ -73,7 +73,7 @@ namespace Conqueror
         std::shared_ptr<Shader> m_DepthShader;
         std::shared_ptr<Shader> m_SkinnedDepthShader;
         std::shared_ptr<Shader> m_InstancedDepthShader;
-        std::shared_ptr<Shader> m_CutoutDepthShader;     // alfa kırpmalı malzemeler (yaprak, tel örgü)
+        std::shared_ptr<Shader> m_CutoutDepthShader;     // alpha-clipped materials (leaves, chain-link fence)
 
         std::vector<glm::mat4> m_LightSpaceMatrices;
         std::vector<float> m_CascadeSplits;

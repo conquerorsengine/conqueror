@@ -6,7 +6,8 @@
 #include <cstring>
 #include <thread>
 
-// OGG Vorbis desteği (miniaudio 0.11: stb_vorbis başlığı önce, uygulaması miniaudio'dan sonra)
+// OGG Vorbis support (miniaudio 0.11: the stb_vorbis header first, its implementation after
+// miniaudio)
 #if defined(__GNUC__)
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wunused-value"
@@ -36,7 +37,7 @@
 #endif
 #undef STB_VORBIS_HEADER_ONLY
 #include <stb_vorbis.c>
-// stb_vorbis kısa makro adları tanımlar (L, C, R): motor koduna sızmasın
+// stb_vorbis defines short macro names (L, C, R): keep them out of the engine code
 #undef L
 #undef C
 #undef R
@@ -50,8 +51,8 @@ namespace Conqueror
 
     namespace
     {
-        // Kayıt: ses iş parçacığı (onProcess) yalnızca capturing açıkken ve halka tampon hazırken yazar; EndCapture busy sıfırlanana
-        // kadar bekleyip tamponu kapatır
+        // Capture: the audio thread (onProcess) writes only while capturing is on and the ring buffer is ready; EndCapture waits
+        // until busy is cleared and closes the buffer
         std::atomic<bool> s_Capturing{ false };
         std::atomic<int> s_CaptureBusy{ 0 };
         std::atomic<ma_pcm_rb*> s_CaptureRb{ nullptr };
@@ -70,7 +71,7 @@ namespace Conqueror
                     ma_uint32 n = (ma_uint32)std::min<ma_uint64>(left, 4096);
                     void* dst = nullptr;
                     if (ma_pcm_rb_acquire_write(rb, &n, &dst) != MA_SUCCESS || n == 0)
-                        break;   // dolu: kayıt geride kaldı, fazlası atılır
+                        break;   // full: the capture fell behind, the excess is dropped
                     std::memcpy(dst, src, (size_t)n * channels * sizeof(float));
                     ma_pcm_rb_commit_write(rb, n);
                     src += (size_t)n * channels;
@@ -139,8 +140,8 @@ namespace Conqueror
     {
         m_Engine = new ma_engine();
 
-        // CQ_AUDIO_NULL=1 (otomatik testler): miniaudio'nun sessiz "null" aygıtı; saat gerçek zamanda ilerler, karıştırma çalışır,
-        // ama hoparlörden ses çıkmaz
+        // CQ_AUDIO_NULL=1 (automated tests): miniaudio's silent "null" device; the clock runs in real time and mixing works, but
+        // no sound comes out of the speakers
         ma_engine_config config = ma_engine_config_init();
         if (const char* nullAudio = std::getenv("CQ_AUDIO_NULL"); nullAudio && nullAudio[0] && nullAudio[0] != '0')
         {
@@ -157,7 +158,7 @@ namespace Conqueror
                 m_Context = nullptr;
             }
         }
-        config.onProcess = OnEngineProcess;   // kayıt için karıştırılmış çıkışın kopyası (yalnız kayıt sırasında yazar)
+        config.onProcess = OnEngineProcess;   // a copy of the mixed output for capture (writes only while capturing)
         ma_result result = ma_engine_init(&config, m_Engine);
         if (result != MA_SUCCESS)
         {
@@ -290,7 +291,7 @@ namespace Conqueror
             }
             else
             {
-                prevBuffer[i] *= 0.85f; // Yumuşak düşüş
+                prevBuffer[i] *= 0.85f; // Soft rolloff
             }
             buffer[i] = prevBuffer[i];
         }

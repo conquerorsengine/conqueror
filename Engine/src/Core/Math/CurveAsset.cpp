@@ -15,7 +15,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Hermite parçası: s 0..1, dt parça süresi, m0 / m1 eğim (değer / saniye)
+        // Hermite segment: s 0..1, dt the segment length, m0 / m1 slopes (value / second)
         float Hermite(float v0, float m0, float v1, float m1, float dt, float s)
         {
             const float s2 = s * s, s3 = s2 * s;
@@ -76,7 +76,8 @@ namespace Conqueror
                 break;
             case CurveKeyMode::Auto:
             {
-                // Catmull-Rom; tepe / çukurda ve uçlarda düz (Unreal "Auto" gibi taşma yapmaz)
+                // Catmull-Rom; flat at peaks / valleys and at the ends (does not overshoot, like
+                // Unreal "Auto")
                 float m = 0.0f;
                 if (prev && next)
                 {
@@ -123,7 +124,8 @@ namespace Conqueror
             return Keys.front().Value;
         const CurveKey& first = Keys.front();
         const CurveKey& last = Keys.back();
-        // Sonsuzluk: Linear uçtaki eğimle devam eder, diğerleri zamanı aralığa geri getirir
+        // Infinity: Linear continues with the slope at the end, the others bring the time back into
+        // the range
         if (time < first.Time)
         {
             if (pre == CurveInfinity::Linear)
@@ -136,7 +138,7 @@ namespace Conqueror
                 return last.Value + last.OutTangent * (time - last.Time);
             time = Wrap(time, first.Time, last.Time, post);
         }
-        // Parça (ikili arama)
+        // Segment (binary search)
         size_t hi = (size_t)(std::upper_bound(Keys.begin(), Keys.end(), time, [](float t, const CurveKey& k) { return t < k.Time; }) - Keys.begin());
         if (hi == 0)
             return first.Value;
@@ -152,7 +154,7 @@ namespace Conqueror
         return Hermite(a.Value, a.OutTangent, b.Value, b.InTangent, dt, (time - a.Time) / dt);
     }
 
-    // ------------------------------------------------------------------ Varlık
+    // ------------------------------------------------------------------ Asset
 
     CurveAsset CurveAsset::Default(CurveType type)
     {
@@ -219,7 +221,7 @@ namespace Conqueror
             minValue = 0.0f;
             maxValue = 1.0f;
         }
-        // Teğetli eğri anahtarların dışına taşabilir: örneklenmiş değerler de aralığa
+        // A curve with tangents may overshoot the keys: the sampled values go into the range too
         for (const auto& ch : Channels)
             for (int i = 0; i <= 64; ++i)
             {
@@ -306,7 +308,7 @@ namespace Conqueror
             for (const auto& ch : curve.Channels)
             {
                 out << YAML::BeginMap << YAML::Key << "Name" << YAML::Value << ch.Name;
-                // Anahtar: [zaman, değer, giriş teğeti, çıkış teğeti, mod]
+                // Key: [time, value, in tangent, out tangent, mode]
                 out << YAML::Key << "Keys" << YAML::Value << YAML::BeginSeq;
                 for (const auto& k : ch.Keys)
                     out << YAML::Flow << YAML::BeginSeq << k.Time << k.Value << k.InTangent << k.OutTangent << ModeName(k.Mode) << YAML::EndSeq;

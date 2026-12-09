@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_mannequin import Writer  # noqa: E402
 
-# Orta çizgi kontrol noktaları (x, z) metre; araç -Z yönünde başlar. Saat yönünün tersine tur.
+# Centre line control points (x, z) in metres; the car starts toward -Z. A counter-clockwise lap.
 CONTROL = [(0, 70), (0, -60), (4, -110), (28, -142), (66, -152), (102, -136), (116, -102), (106, -70),
            (82, -50), (70, -22), (84, 6), (116, 22), (150, 44), (166, 84), (154, 124), (118, 146),
            (72, 152), (32, 140), (8, 112)]
@@ -51,7 +51,7 @@ def catmull_rom_closed(pts, step):
             t2, t3 = t * t, t * t * t
             dense.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
     dense = np.array(dense)
-    # Eşit aralıklı yeniden örnekleme
+    # Equally spaced resampling
     d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.vstack([dense, dense[:1]]), axis=0), axis=1))]
     total = d[-1]
     count = int(round(total / step))
@@ -67,7 +67,7 @@ def frames(c):
     t = np.roll(c, -1, 0) - np.roll(c, 1, 0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
     left = np.stack([t[:, 1], -t[:, 0]], 1)     # ileri (tx, tz) -> sol (tz, -tx)  (y yukarı, sağ el)
-    # Eğrilik (işaretli: + sola dönüş)
+    # Curvature (signed: + left turn)
     a = np.arctan2(t[:, 1], t[:, 0])
     da = np.angle(np.exp(1j * (np.roll(a, -1) - np.roll(a, 1))))
     curv = da / (2 * STEP)
@@ -99,7 +99,7 @@ def kerb_texture():
 
 
 def wall_texture():
-    # Beyaz beton bariyer, üstte kırmızı şerit, aralıklı reklam panosu yerine koyu bant
+    # White concrete barrier, a red stripe on top, a dark band instead of spaced ad boards
     w, h = 512, 128
     img = Image.new("RGB", (w, h), (226, 226, 222))
     d = ImageDraw.Draw(img)
@@ -206,7 +206,7 @@ def ribbon(c, left, s, a, b, ya, yb, u0, u1, vscale, closed=True, mask=None):
                 p = c[k] + left[k] * off
                 pos.append((p[0], y, p[1]))
                 uv.append((u, sv / vscale))
-        # Normal: şerit eğimi
+        # Normal: the strip slope
         e = c[i] + left[i] * b - (c[i] + left[i] * a)
         across = np.array([e[0], yb - ya, e[1]])
         along = np.array([c[j][0] - c[i][0], 0.0, c[j][1] - c[i][1]])
@@ -215,7 +215,7 @@ def ribbon(c, left, s, a, b, ya, yb, u0, u1, vscale, closed=True, mask=None):
             nv = -nv
         nv /= np.linalg.norm(nv) + 1e-9
         nrm += [nv] * 4
-        # Üçgenler yukarı baksın (saat yönünün tersi, y yukarıdan)
+        # Triangles face up (counter-clockwise, y from above)
         tri = [(base, base + 2, base + 1), (base + 1, base + 2, base + 3)]
         for t in tri:
             p0, p1, p2 = (np.array(pos[q]) for q in t)
@@ -235,7 +235,7 @@ def wall(c, left, s, off, inner_face_sign):
         j = (i + 1) % n
         sa, sb = s[i] / 4.0, (s[i] + STEP) / 4.0
         for side in (-1, 1):
-            # yan yüz
+            # side face
             pa = pts[i] + left[i] * side * half
             pb = pts[j] + left[j] * side * half
             base = len(pos)
@@ -252,7 +252,7 @@ def wall(c, left, s, off, inner_face_sign):
                 if np.dot(np.cross(p1 - p0, p2 - p0), nv) < 0:
                     t = (t[0], t[2], t[1])
                 idx += list(t)
-        # üst yüz
+        # top face
         base = len(pos)
         for p, k, v in ((pts[i], i, sa), (pts[j], j, sb)):
             for side in (-1, 1):
@@ -288,7 +288,7 @@ def main():
 
     outdir = out_dir
     os.makedirs(outdir, exist_ok=True)
-    # Dokular ayrı dosyalar (Mesh Renderer: renk, normal, maske haritası)
+    # Textures in separate files (Mesh Renderer: colour, normal, mask map)
     def put(name, data):
         with open(os.path.join(outdir, name), "wb") as f:
             f.write(data)
@@ -311,7 +311,8 @@ def main():
     lo = c.min(0) - GROUND_MARGIN
     hi = c.max(0) + GROUND_MARGIN
 
-    # Sahne verisi: kontrol noktaları (eşit aralıklı, ilk = start), başlangıç ızgarası, süs nesneleri
+    # Scene data: control points (equally spaced, first = start), the starting grid, decoration
+    # objects
     cps = []
     count = 8
     for k in range(count):
@@ -319,7 +320,8 @@ def main():
         cps.append((float(c[i][0]), float(c[i][1]), yaw_of(t[i])))
     start_i = n - int(14 / STEP)
     st = (float(c[start_i][0]), float(c[start_i][1]), yaw_of(t[start_i]))
-    # Lastik yığınları: viraj dışında bariyer önü; ışıklar: düzlüklerde dış duvar arkası
+    # Tyre stacks: in front of the barrier on the outside of corners; lights: behind the outer wall
+    # on the straights
     tyres, lamps = [], []
     for i in range(0, n, 3):
         if outer_left[i] or outer_right[i]:
@@ -345,7 +347,7 @@ def main():
         f.write(f"var TRACK_MIN = {{x: {c.min(0)[0]:.1f}, z: {c.min(0)[1]:.1f}}};\nvar TRACK_MAX = {{x: {c.max(0)[0]:.1f}, z: {c.max(0)[1]:.1f}}};\n")
     if not preview:
         return
-    # Önizleme (üstten)
+    # Preview (from above)
     prev = Image.new("RGB", (800, 800), (40, 90, 40))
     d = ImageDraw.Draw(prev)
     sc = 780 / max(hi[0] - lo[0] - 2 * GROUND_MARGIN + 40, hi[1] - lo[1] - 2 * GROUND_MARGIN + 40)

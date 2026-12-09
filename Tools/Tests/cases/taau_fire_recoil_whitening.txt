@@ -1,9 +1,9 @@
 # template: fps
-# 338 (yeniden doğrulamada bulundu): TAA + NIS'te köprünün altında geri tepmeyle ateş edince tavanın karo çizgileri yarım saniye beyaz
-# kalıyordu (şablonun varsayılanı geri tepme açık; eski ceiling_fire_whitening testi onu kapatıyordu). TAAU'nun ışık dondurması yalnız duran
-# pikseli korur; kamera kıpırdayınca alevli kare geçmişe giriyordu. Kısa ışık değişimi artık TAAU'nun girdisinden çıkarılır (FSR AA'daki
-# gibi, 354), gösterilene farkı eklenir. Ölçü: SSAA'ya göre düz tavan alanında 12 seviyeden çok sapan piksel, ateşten sonraki 31 karede
-# (eski kare başına 182, yeni 3; yerel TAA 17)
+# 338 (found while re-verifying): with TAA + NIS, firing with recoil under the bridge left the ceiling's tile lines white for half a second
+# (the template's default has recoil on; the old ceiling_fire_whitening test turned it off). TAAU's light freeze only protects a still
+# pixel; once the camera moved, the frame with the flame went into the history. A short light change is now taken out of TAAU's input (as in
+# FSR AA, 354) and its difference is added to what is shown. Measure: pixels more than 12 levels off SSAA in the flat ceiling area over the
+# 31 frames after the shot (old 182 per frame, new 3; native TAA 17)
 timeout 400
 wait 60
 focus Game

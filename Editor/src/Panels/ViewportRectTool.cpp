@@ -1,4 +1,5 @@
-// 2D görünümde gizmosuz düzenleme: sprite'ı doğrudan tutup taşıma (Move ve Rect araçları) ve Rect Tool (T) tutamaçlarıyla boyutlandırma.
+// Editing without gizmos in the 2D view: grabbing and moving a sprite directly (Move and Rect tools) and resizing with the Rect Tool (T)
+// handles.
 #include "ViewportPanel.h"
 #include "EditorState.h"
 #include "UndoRedo/UndoRedoManager.h"
@@ -24,7 +25,7 @@ namespace Conqueror::Editor
             bool HasSize = false;
         };
 
-        // Bir sürüklemenin tüm nesneleri tek geri alma adımı
+        // All objects of one drag are a single undo step
         class Drag2DCommand : public EditorCommand
         {
         public:
@@ -148,7 +149,7 @@ namespace Conqueror::Editor
                 dl->AddCircle(ImVec2(p.x, p.y), h == hoverHandle ? 6.0f : 4.5f, IM_COL32(12, 14, 20, 255), 14);
             }
             dl->PopClipRect();
-            // Fare dikdörtgenin içinde mi (nesnenin yerel uzayında)
+            // Is the mouse inside the rectangle (in the object's local space)
             const glm::vec4 local = glm::inverse(world) * glm::vec4(ScreenToWorld2D(io.MousePos), 0.0f, 1.0f);
             insideRect = local.x >= mn.x && local.x <= mx.x && local.y >= mn.y && local.y <= mx.y;
         }
@@ -165,7 +166,7 @@ namespace Conqueror::Editor
         {
             if (hoverHandle >= 0)
             {
-                // Tutamaç: seçim değişmez, karşı köşe sabit boyutlandırma
+                // Handle: the selection does not change, resize with the opposite corner fixed
                 m_PickPending = false;
                 auto& tc = primary.GetComponent<TransformComponent>();
                 auto& sr = primary.GetComponent<SpriteRendererComponent>();
@@ -180,7 +181,8 @@ namespace Conqueror::Editor
                 m_Drag2D.AxisY = glm::normalize(glm::vec2(tc.WorldTransform[1]));
                 m_Drag2D.WorldScale = glm::vec2(glm::length(glm::vec3(tc.WorldTransform[0])), glm::length(glm::vec3(tc.WorldTransform[1])));
                 m_Drag2D.UsesSize = sr.DrawMode != SpriteDrawMode::Simple;
-                // Tutamaç fareyle tam birlikte gitsin: basılan nokta ile tutamaç arasındaki fark
+                // The handle must go exactly with the mouse: the offset between the pressed point
+                // and the handle
                 const glm::vec2 handleLocal = mn + (mx - mn) * glm::vec2(kHandleX[hoverHandle], kHandleY[hoverHandle]);
                 m_Drag2D.GrabOffset = glm::vec2(tc.WorldTransform * glm::vec4(handleLocal, 0.0f, 1.0f)) - ScreenToWorld2D(io.MousePos);
                 Drag2DItem item;
@@ -208,7 +210,7 @@ namespace Conqueror::Editor
             return;
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
-            // Bitti: değişen nesneler tek geri alma adımında
+            // Done: the changed objects in a single undo step
             std::vector<Drag2DRecord> records;
             for (const auto& item : m_Drag2D.Items)
             {
@@ -241,7 +243,8 @@ namespace Conqueror::Editor
             const float dx = io.MousePos.x - m_Drag2D.Start.x, dy = io.MousePos.y - m_Drag2D.Start.y;
             if (dx * dx + dy * dy <= 16.0f)
                 return;
-            // Sürükleme başladı: seçili değilse seçilir; seçimin parçasıysa bütün seçim taşınır
+            // A drag started: selected if not selected; if it is part of the selection the whole
+            // selection moves
             auto& selected = state.GetSelectedEntities();
             if (std::find(selected.begin(), selected.end(), m_Drag2D.Target) == selected.end() && m_SelectionCallback)
                 m_SelectionCallback(m_Drag2D.Target, false);
@@ -281,7 +284,8 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Boyutlandırma: karşı kenar / köşe dünyada sabit kalır; Alt: merkeze göre, Shift: en-boy oranı korunur
+        // Resize: the opposite edge / corner stays fixed in the world; Alt: around the centre, Shift: keep the
+        // aspect ratio
         Entity e = m_Drag2D.Target;
         if (!e || !e.HasComponent<SpriteRendererComponent>() || m_Drag2D.Items.empty())
         {

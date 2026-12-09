@@ -20,16 +20,16 @@ namespace Conqueror::UpscalerSelfTest
 {
     namespace
     {
-        // Her yöntem kWarmup kare çalışır (zamansal yöntemlerin birikimi oturur, gölgelendiriciler derlenir); kare süresi son
-        // kMeasure karenin ortalaması (sahne dahil bütün kare)
+        // Each method runs kWarmup frames (the temporal methods' accumulation settles, the shaders compile); the frame time
+        // is the average of the last kMeasure frames (the whole frame, scene included)
         constexpr int kWarmup = 30;
         constexpr int kMeasure = 10;
-        constexpr int kGridW = 64, kGridH = 36;   // görüntü karşılaştırması için blok ortalamaları
+        constexpr int kGridW = 64, kGridH = 36;   // block averages for the image comparison
 
         struct Step
         {
             bool Upscaler = false;
-            int Mode = 0;          // 0 + !Upscaler: temel ölçüm (kenar yumuşatma yok, yerel çözünürlük)
+            int Mode = 0;          // 0 + !Upscaler: the baseline measurement (no anti-aliasing, native resolution)
             std::string Name;
         };
 
@@ -63,7 +63,7 @@ namespace Conqueror::UpscalerSelfTest
             return s;
         }
 
-        // Oyun: arka arabellek (arayüz çizilmeden önce)
+        // Game: the back buffer (before the UI is drawn)
         bool ReadDefaultFramebuffer(std::vector<uint8_t>& rgba, int& width, int& height)
         {
             auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
@@ -121,7 +121,7 @@ namespace Conqueror::UpscalerSelfTest
             auto& o = ConsoleSystem::Overrides();
             if (step.Upscaler)
             {
-                // Yükseltici: TAA ile, Quality kipinin iç çözünürlüğünde (%67)
+                // Upscaler: with TAA, at the Quality mode's internal resolution (67 %)
                 o.AntiAliasing = (int)AntiAliasingMode::TAA;
                 o.Upscaler = step.Mode;
                 o.ScreenPercentage = 67.0f;
@@ -211,7 +211,8 @@ namespace Conqueror::UpscalerSelfTest
                 Application::Get().Close();
         }
 
-        // Sıradaki çalıştırılabilir adıma geç: kullanılamayanlar nedeniyle rapora yazılır, çalıştırılmaz
+        // Move to the next runnable step: unavailable ones are written to the report with the reason and
+        // not run
         void Advance()
         {
             State& s = S();
@@ -326,7 +327,7 @@ namespace Conqueror::UpscalerSelfTest
         for (int i = 1; i < AntiAliasing::GetUpscalerCount(); ++i)
             s.Steps.push_back({ true, i, AntiAliasing::GetUpscalerInfo((UpscalerMode)i).Name });
         s.Saved = ConsoleSystem::Overrides();
-        // Kare süreleri yöntemin maliyetini göstersin: test boyunca dikey eşitleme kapalı
+        // So that the frame times show the method's cost: vertical sync off during the test
         s.SavedVSync = Application::Get().GetWindow().IsVSync();
         Application::Get().GetWindow().SetVSync(false);
         s.Index = 0;
@@ -363,7 +364,7 @@ namespace Conqueror::UpscalerSelfTest
             s.TimeSum += dt;
             ++s.TimeCount;
         }
-        // Yöntem değişiminin ilk karelerindeki hedef yeniden oluşturma dışında GL hatası sayılır
+        // A GL error counts except for the target recreation in the first frames of a method change
         for (int guard = 0; guard < 64; ++guard)
         {
             const GLenum e = glGetError();

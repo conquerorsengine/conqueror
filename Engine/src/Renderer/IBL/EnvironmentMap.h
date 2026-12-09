@@ -11,7 +11,7 @@ namespace Conqueror
 {
     struct ProceduralSkySettings
     {
-        glm::vec3 SunDirection = glm::vec3(-0.4f, -0.8f, -0.3f); // ışığın gittiği yön
+        glm::vec3 SunDirection = glm::vec3(-0.4f, -0.8f, -0.3f); // the direction the light travels
         glm::vec3 SunColor = glm::vec3(1.0f, 0.96f, 0.9f);
         float SunIntensity = 1.0f;
         glm::vec3 ZenithColor = glm::vec3(0.16f, 0.36f, 0.78f);
@@ -19,7 +19,7 @@ namespace Conqueror
         glm::vec3 GroundColor = glm::vec3(0.30f, 0.28f, 0.26f);
         float Turbidity = 2.0f;
 
-        // Fiziksel atmosfer (Sky Atmosphere): Rayleigh + Mie + ozon tek saçılma
+        // Physical atmosphere (Sky Atmosphere): Rayleigh + Mie + ozone single scattering
         bool Physical = false;
         float Rayleigh = 1.0f;
         float Mie = 1.0f;
@@ -31,18 +31,18 @@ namespace Conqueror
         bool operator==(const ProceduralSkySettings& o) const;
     };
 
-    // Görüntü tabanlı aydınlatma verisi:
-    //  - difüz: L2 küresel harmonikler (kosinüs lobu ile konvolüsyonlu, /π)
-    //  - speküler: GGX ile ön filtrelenmiş mip zincirli küp harita
-    //  - BRDF LUT: tüm ortamlar için paylaşılan 2D tablo
+    // Image-based lighting data:
+    //  - diffuse: L2 spherical harmonics (convolved with the cosine lobe, /π)
+    //  - specular: a cube map with a mip chain prefiltered with GGX
+    //  - BRDF LUT: a 2D table shared by all environments
     class CQ_API EnvironmentMap
     {
     public:
         ~EnvironmentMap();
 
-        // Mevcut bir HDR küp haritadan üretir (GL bağlamı gerekli)
+        // Generates it from an existing HDR cube map (needs a GL context)
         static std::shared_ptr<EnvironmentMap> FromCubemap(uint32_t cubemapID, uint32_t resolution);
-        // Prosedürel gökyüzü küp haritası çizer ve ondan IBL üretir
+        // Draws a procedural sky cube map and generates the IBL from it
         static std::shared_ptr<EnvironmentMap> FromProceduralSky(const ProceduralSkySettings& settings, uint32_t resolution = 128);
 
         uint32_t GetPrefilteredID() const { return m_Prefiltered; }
@@ -53,7 +53,7 @@ namespace Conqueror
                 RetrySH();
             return m_SH;
         }
-        // Prosedürel gökyüzünde skybox olarak çizilecek küp (yoksa 0)
+        // The cube to draw as the skybox for the procedural sky (0 if none)
         uint32_t GetSkyCubemapID() const { return m_OwnedSky; }
 
         static uint32_t GetBRDFLUT();
@@ -61,7 +61,8 @@ namespace Conqueror
 
     private:
         EnvironmentMap() = default;
-        // false: okuma henüz veri getirmedi (web'de WebGPU geri okuması eşzamansızdır, sonuç bir iki kare sonra gelir)
+        // false: the read has not brought data yet (on the web the WebGPU read-back is asynchronous, the result comes
+        // a frame or two later)
         bool ComputeSH(uint32_t cubemapID, uint32_t resolution);
         void RetrySH() const;
         void Prefilter(uint32_t cubemapID, uint32_t resolution);
@@ -70,7 +71,8 @@ namespace Conqueror
         int m_PrefilteredMips = 1;
         uint32_t m_OwnedSky = 0;
         std::array<glm::vec3, 9> m_SH{};
-        // Eşzamansız geri okumada SH, veri gelene kadar sonraki karelerde yeniden hesaplanır
+        // With an asynchronous read-back the SH is recomputed on the next frames until the data
+        // arrives
         mutable int m_SHRetries = 0;
         uint32_t m_SHSource = 0, m_SHResolution = 0;
     };

@@ -1,11 +1,11 @@
 # template: fps
 # env: CQ_RENDERER=vulkan RADV_PERFTEST=emulate_rt
-# 316: donanım ışın sorgusu (Vulkan VK_KHR_ray_query + VK_KHR_acceleration_structure). Sürücü destekliyorsa ışın izleyen her geçiş
-# (ışın izlemeli yansıma / AO, Path Tracing, Ray Traced GI) yazılım BVH'si yerine sürücünün hızlandırma yapılarını izler. Bu GPU'da
-# (RX 580, RADV) uzantılar RADV_PERFTEST=emulate_rt ile açılır (sürücü gölgelendiricide öykünür; RT çekirdekli kartlarda donanımda).
-# Sonuç yazılım yoluyla aynı olmalı (raytraced_reflections_ao ile aynı sahne ve eşikler: SSR -51, ışın izlemeli yansıma +66, AO tabanı
-# 239 / 196); Path Tracing örnek biriktirir. Süre (1034 x 595, öykünmeli): yansıma 0,38 -> 0,29 ms, AO 0,68 -> 0,40 ms, Path Tracing
-# karesi 36,4 -> 24,9 ms
+# 316: hardware ray queries (Vulkan VK_KHR_ray_query + VK_KHR_acceleration_structure). If the driver supports them, every ray-tracing
+# pass (ray-traced reflections / AO, Path Tracing, Ray Traced GI) traces the driver's acceleration structures instead of the software
+# BVH. On this GPU (RX 580, RADV) the extensions are enabled with RADV_PERFTEST=emulate_rt (the driver emulates them in the shader; in
+# hardware on cards with RT cores). The result must be the same as the software path (the same scene and thresholds as
+# raytraced_reflections_ao: SSR -51, ray-traced reflection +66, AO base 239 / 196); Path Tracing accumulates samples. Time (1034 x
+# 595, emulated): reflection 0.38 -> 0.29 ms, AO 0.68 -> 0.40 ms, a Path Tracing frame 36.4 -> 24.9 ms
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

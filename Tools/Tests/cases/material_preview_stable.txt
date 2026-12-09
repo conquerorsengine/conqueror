@@ -1,7 +1,7 @@
 # template: fps
-# 300: Inspector'daki malzeme önizleme küresi hafifçe yanıp sönüyordu: önizleme sahnesinin prosedürel gökyüzü ile açık sahnenin
-# gökyüzü tek bir ortam haritası yuvasını paylaşıyor, harita saniyede 8 kez baştan üretilip ikisi arasında gidip geliyordu (küre iki
-# aydınlatma arasında, en çok 7 seviye). Şimdi üretilen haritalar gökyüzü başına önbellekte; önizleme kareden kareye aynı kalmalı
+# 300: the material preview sphere in the Inspector blinked slightly: the preview scene's procedural sky and the open scene's sky
+# shared a single environment map slot, the map was regenerated 8 times a second and flipped between the two (the sphere between two
+# lightings, up to 7 levels). Now the generated maps are cached per sky; the preview must stay the same from frame to frame
 wait 40
 select_asset Assets/Materials/Plywood.cqmat
 wait 40

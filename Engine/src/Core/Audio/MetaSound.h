@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string>
 
-// MetaSounds (Unreal): .cqmetasound düğüm grafiği sesi örnek örnek üretir (dosya çalmaz): Oscillator, Envelope (ADSR), Filter,
-// Mixer, Delay, Input (betikten değiştirilen parametre) -> Output. Ses iş parçacığında miniaudio veri kaynağı olarak çalışır,
-// 3B konumlanır ve mikser grubuna gider.
+// MetaSounds (Unreal): a .cqmetasound node graph produces the sound sample by sample (it does not play a file): Oscillator,
+// Envelope (ADSR), Filter, Mixer, Delay, Input (a parameter changed from a script) -> Output. It runs on the audio thread as a
+// miniaudio data source, is positioned in 3D and goes to a mixer group.
 namespace Conqueror
 {
     class Scene;
@@ -24,15 +24,15 @@ namespace Conqueror
         std::string Group = "SFX";            // Audio Mixer grubu (yoksa Master)
         // Bilgi
         bool Playing = false;
-        float PeakLevel = 0.0f;               // son ses bloğunun tepe değeri
-        bool AutoStarted = false;             // Play On Awake bu oturumda yapıldı
+        float PeakLevel = 0.0f;               // peak of the last audio block
+        bool AutoStarted = false;             // Play On Awake done in this session
     };
 
     namespace MetaSounds
     {
         constexpr const char* Kind = "MetaSound";
         constexpr const char* Extension = ".cqmetasound";
-        // Oyunda her kare: oynat / konum / bitiş
+        // Every frame in the game: play / position / end
         CQ_API void Update(Scene& scene);
         CQ_API void StopAll(Scene& scene);
         CQ_API bool Play(Scene& scene, uint32_t entity);

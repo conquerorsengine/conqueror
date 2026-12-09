@@ -5,11 +5,11 @@ OpenHarmony NDK ile derlenen editörü (libConquerorEditor.so) ya da oyuncuyu (l
 şablonundan bir DevEco / hvigor projesine koyar: .so dosyaları entry/libs/<abi>/, motor kaynakları (editör) ya da derlenmiş oyun
 klasörü (oyuncu) entry/src/main/resources/rawfile/ altına (cq_files.txt listesiyle; uygulama ilk açılışta filesDir'e çıkarır).
 
-  # editör (arm64-v8a ve x86_64 derleme klasörleri)
+  # editor (the arm64-v8a and x86_64 build folders)
   python3 Tools/HarmonyOS/package_hap.py --out build/hap-editor --build-dir build/ohos-arm64 --build-dir build/ohos-x86_64
-  # oyuncu: editörde Build ile üretilen oyun klasörü
+  # player: the game folder produced with Build in the editor
   python3 Tools/HarmonyOS/package_hap.py --out build/hap-game --player Builds/MyGame --build-dir build/ohos-arm64
-  # isteğe bağlı: HAP'i hvigor ile derle (DevEco Studio ya da HarmonyOS komut satırı araçları; hvigorw PATH'te)
+  # optional: build the HAP with hvigor (DevEco Studio or the HarmonyOS command line tools; hvigorw on PATH)
   python3 Tools/HarmonyOS/package_hap.py ... --assemble
 
 Derleme (OpenHarmony native SDK, ör. 6.0 Release):
@@ -35,7 +35,7 @@ TEMPLATE = Path(__file__).resolve().parent / "template"
 MARKER = ".cq_hap_project"
 ABIS = ("arm64-v8a", "x86_64", "armeabi-v7a")
 TEXT_SUFFIXES = {".json5", ".json", ".ets", ".ts"}
-# Libc++ paylaşımlı derlemede (OHOS_STL=c++_shared) .so'nun yanına konur
+# In a shared libc++ build (OHOS_STL=c++_shared) it is put next to the .so
 LIBCXX_TRIPLES = {"arm64-v8a": "aarch64-linux-ohos", "x86_64": "x86_64-linux-ohos", "armeabi-v7a": "arm-linux-ohos"}
 
 
@@ -55,7 +55,7 @@ def engine_version():
 
 
 def version_code(version):
-    # 0.571.3 -> 571003 (HarmonyOS versionCode: artan tam sayı)
+    # 0.571.3 -> 571003 (HarmonyOS versionCode: an increasing integer)
     parts = [int(p) for p in version.split(".")[:3]] + [0, 0, 0]
     return parts[0] * 100000000 + parts[1] * 1000 + parts[2]
 
@@ -64,7 +64,8 @@ def prepare_output(out):
     if out.exists():
         if not (out / MARKER).is_file() and any(out.iterdir()):
             fail(f"{out} exists and is not a previous HAP project from this script (no {MARKER}); choose an empty folder")
-        # Önceki çıktının yalnız üretilen kısımları yenilenir (hvigor önbelleği / imza ayarları kalır)
+        # Only the generated parts of the previous output are renewed (the hvigor cache / signing
+        # settings stay)
         for generated in (out / "entry" / "libs", out / "entry" / "src" / "main" / "resources" / "rawfile"):
             if generated.is_dir():
                 shutil.rmtree(generated)
@@ -84,7 +85,8 @@ def copy_template(out, values, openharmony):
             for key, value in values.items():
                 text = text.replace(f"@{key}@", value)
             if openharmony and rel.as_posix() == "build-profile.json5":
-                # OpenHarmony SDK ile derleme (DevEco olmadan, hvigor + OpenHarmony public SDK): sürümler API numarası
+                # Building with the OpenHarmony SDK (without DevEco, hvigor + the OpenHarmony public SDK): the
+                # versions are API numbers
                 text = text.replace('"compatibleSdkVersion": "5.0.0(12)",\n        "runtimeOS": "HarmonyOS",',
                                     '"compileSdkVersion": 20,\n        "compatibleSdkVersion": 12,\n        "runtimeOS": "OpenHarmony",')
             dst.write_text(text, encoding="utf-8")
@@ -124,7 +126,8 @@ def copy_libraries(out, build_dirs, library, sdk_native):
             shutil.copy2(lib, dst_dir / lib.name)
             found.append(abi)
             log(f"{abi}: {lib} ({lib.stat().st_size // (1024 * 1024)} MB)")
-            # c++_shared ile derlendiyse libc++_shared.so da gerekir (NEEDED kaydı .dynstr'de)
+            # If built with c++_shared, libc++_shared.so is needed too (the NEEDED record in
+            # .dynstr)
             if b"libc++_shared.so" in lib.read_bytes():
                 if not sdk_native:
                     fail(f"{lib.name} needs libc++_shared.so: pass --sdk <OpenHarmony SDK native folder> or build with -DOHOS_STL=c++_static")
@@ -155,7 +158,8 @@ def content_files(player):
             fail(f"{player} is not a built game folder (no .cqproj)")
         add_tree(player, "")
     else:
-        # Editörün masaüstündeki çıktı düzeni (Main/CMakeLists.txt SyncResources): Resources/, Engine/src/Shaders, giriş eşlemesi
+        # The editor's desktop output layout (Main/CMakeLists.txt SyncResources): Resources/, Engine/src/Shaders, the input
+        # mapping
         add_tree(ENGINE_ROOT / "Resources", "Resources")
         add_tree(ENGINE_ROOT / "Engine" / "src" / "Shaders", "Engine/src/Shaders")
         default_input = ENGINE_ROOT / "Engine" / "src" / "Core" / "Input" / "default.cqinput"
@@ -175,7 +179,8 @@ def copy_content(out, pairs):
         st = src.stat()
         digest.update(f"{rel}\0{st.st_size}\0{int(st.st_mtime)}\n".encode("utf-8"))
         total += st.st_size
-    # İlk satır içerik sürümü: değişmediyse uygulama yeniden çıkarmaz (OHOSModule.cpp ExtractRawFiles)
+    # The first line is the content version: if unchanged the app does not extract again
+    # (OHOSModule.cpp ExtractRawFiles)
     manifest = [digest.hexdigest()[:16]] + [rel for _, rel in pairs]
     (rawfile / "cq_files.txt").write_text("\n".join(manifest) + "\n", encoding="utf-8")
     log(f"rawfile: {len(pairs)} files, {total // (1024 * 1024)} MB")

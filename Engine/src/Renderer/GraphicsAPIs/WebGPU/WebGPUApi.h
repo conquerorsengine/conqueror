@@ -2,9 +2,10 @@
 
 #ifdef CQ_WEBGPU_ENABLED
 
-// WebGPU C API (webgpu.h) işlev tablosu. Masaüstünde uygulama çalışma anında açılır (Vulkan yükleyicisi gibi: Dawn'ın
-// libwebgpu_dawn'ı ya da wgpu-native'in libwgpu_native'i; oyun onsuz da açılır ve OpenGL'e düşer). Web'de tarayıcının WebGPU'su
-// Emscripten'in emdawnwebgpu portuyla doğrudan bağlanır. Motor her çağrıyı W().Xxx(...) ile yapar.
+// WebGPU C API (webgpu.h) function table. On the desktop the implementation is opened at run time (like the Vulkan loader:
+// Dawn's libwebgpu_dawn or wgpu-native's libwgpu_native; the game opens without it too and falls back to OpenGL). On the web
+// the browser's WebGPU is linked directly through Emscripten's emdawnwebgpu port. The engine makes every call with
+// W().Xxx(...).
 
 #if defined(__EMSCRIPTEN__)
     #include <webgpu/webgpu.h>
@@ -42,9 +43,10 @@ namespace Conqueror::WGPU
 #undef CQ_WGPU_MEMBER
     };
 
-    // Çağrı tablosu (Load sonrası dolu)
+    // Call table (filled after Load)
     Procs& W();
-    // Masaüstü: $CQ_WEBGPU_LIBRARY, oyunun yanındaki / sistemdeki libwebgpu_dawn ve libwgpu_native denenir. Web: her zaman true.
+    // Desktop: $CQ_WEBGPU_LIBRARY, libwebgpu_dawn and libwgpu_native next to the game / in the system are tried. Web: always
+    // true.
     bool Load(std::string& error);
     const std::string& LibraryName();
 

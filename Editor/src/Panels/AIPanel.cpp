@@ -22,8 +22,9 @@ namespace Conqueror::Editor
             ImGui::End();
             return;
         }
-        // 267: tek AI paneli. Başta iki seçenek: kullanıcının kendi API anahtarı ya da Conqueror aboneliği (henüz yok). Eklentiler
-        // (Claude Code ve benzerleri) kurulunca ayrı panel açmaz, yalnız sohbetin model seçicisinde ayrı bir grup olarak görünür
+        // 267: a single AI panel. Two choices at first: the user's own API key or the Conqueror subscription (not yet available).
+        // Extensions (Claude Code and the like) do not open a separate panel when installed, they only show as a separate group in
+        // the chat's model selector
         if (AI::AIManager::Get().IsLoggedIn())
             DrawChat();
         else
@@ -88,7 +89,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // API anahtarı
+        // API key
         const AI::ApiVendor vendors[] = { AI::ApiVendor::Anthropic, AI::ApiVendor::OpenAI, AI::ApiVendor::Gemini, AI::ApiVendor::OpenAICompatible };
         m_Vendor = std::clamp(m_Vendor, 0, 3);
         ImGui::TextUnformatted("Provider");
@@ -128,7 +129,8 @@ namespace Conqueror::Editor
             ImGui::TextWrapped("%s", message.c_str());
             ImGui::PopStyleColor();
         }
-        // Bağlanınca anahtar bellekten silinir (panel kapalıyken ekranda kalmasın)
+        // Once connected the key is wiped from memory (so it does not stay on screen while the
+        // panel is closed)
         if (ai.IsLoggedIn())
         {
             std::memset(m_ApiKeyBuffer, 0, sizeof(m_ApiKeyBuffer));
@@ -138,7 +140,8 @@ namespace Conqueror::Editor
 
     void AIPanel::DrawMCP()
     {
-        // MCP sunucusu: Claude Code gibi dış ajanlar editörün araçlarını kullanır (sahnedeki nesneler, bileşenler, ışık, malzeme ...)
+        // MCP server: external agents like Claude Code use the editor's tools (objects in the scene, components, lights, materials
+        // ...)
         auto& mcp = AI::MCPServer::Get();
         if (!ImGui::CollapsingHeader("MCP server for external agents"))
             return;
@@ -182,7 +185,8 @@ namespace Conqueror::Editor
         AI::AIProvider* provider = aiManager.GetProvider();
         if (provider)
         {
-            // Model seçici: API sağlayıcısının modelleri ve kurulu eklentilerin modelleri (her biri kendi grubunda)
+            // Model selector: the API provider's models and the installed extensions' models (each in its own
+            // group)
             const std::string currentModel = provider->GetSelectedModel();
             const int active = aiManager.GetActiveSource();
             std::string label = currentModel.empty() ? std::string("Select a model") : currentModel;

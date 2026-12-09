@@ -4,10 +4,10 @@
 
 #include <glm/glm.hpp>
 
-// Articulation Body (Unity): robot kolu, vinç, araç süspansiyonu gibi birbirine eklemlerle bağlı gövde zinciri. Her bağlantı (link)
-// bir nesnedir; hiyerarşide üstteki Articulation Body'ye eklem tipiyle (Fixed / Prismatic / Revolute / Spherical) bağlanır.
-// Kök Immovable ise yerinde sabit kalır. Sürücüler (Drive) eklemi hedef konuma / hıza PD kuvvetiyle çeker.
-// Oyun başlarken her bağlantı bir gövde ve üst bağlantıya altı serbestlik dereceli eklem olarak kurulur.
+// Articulation Body (Unity): a chain of bodies connected by joints, like a robot arm, a crane or a vehicle suspension. Each link is
+// an object; it connects to the Articulation Body above it in the hierarchy with a joint type (Fixed / Prismatic / Revolute /
+// Spherical). If the root is Immovable it stays fixed in place. Drives pull the joint toward a target position / velocity with a PD
+// force. When the game starts each link is set up as a body with a six-degrees-of-freedom joint to its parent link.
 namespace Conqueror
 {
     class Scene;
@@ -30,32 +30,32 @@ namespace Conqueror
     struct ArticulationBodyComponent
     {
         float Mass = 1.0f;
-        bool Immovable = false;               // yalnız kök: yerinde sabit
+        bool Immovable = false;               // root only: fixed in place
         bool UseGravity = true;
         float LinearDamping = 0.05f;
         float AngularDamping = 0.05f;
         ArticulationJointType JointType = ArticulationJointType::Revolute;
-        glm::vec3 AnchorPosition{ 0.0f };     // bu nesnenin yerel uzayında eklem noktası
-        glm::vec3 AnchorRotation{ 0.0f };     // derece: eklem çerçevesi (X = dönme / kayma ekseni)
+        glm::vec3 AnchorPosition{ 0.0f };     // the joint point in this object's local space
+        glm::vec3 AnchorRotation{ 0.0f };     // degrees: the joint frame (X = the rotation / slide axis)
         ArticulationAxis PrismaticAxis = ArticulationAxis::X;
         ArticulationMotion LinearMotion = ArticulationMotion::Limited;   // prismatic
         ArticulationMotion TwistMotion = ArticulationMotion::Limited;    // revolute / spherical X
         ArticulationMotion SwingYMotion = ArticulationMotion::Limited;   // spherical
         ArticulationMotion SwingZMotion = ArticulationMotion::Limited;
-        ArticulationDrive XDrive;             // revolute / prismatic / spherical bükülme
-        ArticulationDrive YDrive;             // spherical salınım Y
-        ArticulationDrive ZDrive;             // spherical salınım Z
+        ArticulationDrive XDrive;             // revolute / prismatic / spherical twist
+        ArticulationDrive YDrive;             // spherical swing Y
+        ArticulationDrive ZDrive;             // spherical swing Z
 
-        // Çalışma zamanı (bilgi)
+        // Runtime (info)
         float JointPosition = 0.0f;           // ana serbestlik derecesi: derece (prismatic: m)
         bool IsRoot = false;
     };
 
     namespace Articulations
     {
-        // Oyun başlarken (fizik kurulmadan önce): bağlantılar için gövde ve eklemler
+        // When the game starts (before the physics is set up): the bodies and joints for the links
         CQ_API void PrepareRuntime(Scene& scene);
-        // Her fizik adımından önce: sürücü hedefleri; sonra: eklem konumları
+        // Before every physics step: the drive targets; after it: the joint positions
         CQ_API void PreStep(Scene& scene);
         CQ_API void PostStep(Scene& scene);
     }

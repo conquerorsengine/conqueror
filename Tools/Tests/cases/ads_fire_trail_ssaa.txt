@@ -1,15 +1,17 @@
 # template: fps
-# 357: SSAA'da nişanlı atıştan sonra düz yüzeylerde iz kalıyor mu (ads_fire_trail'in SSAA hâli). İki kayıt da random_seed 7 ile başlar
-# (alevin dönüşü / boyu iki kayıtta aynı olsun); ilk kaydın bıraktığı mermi izi ikinci kayıtta önceden vardır, atıştan sonra ikisinde de
-# aynı yerdedir. Nişan bırakıldıktan sonra referanstan (kenar yumuşatmasız) sapan piksel: SSAA kare başına 0.2-0.3 (en çok 1), aynı
-# kaydın AA kapalı / AA kapalı karşılaştırması 0.0 (en çok 1). 30 Kasım'daki 5.2 / 9 tohumsuz kayıttan (alev ve mermi izi farkı) geliyordu
+# 357: does an aimed shot with SSAA leave a trail on flat surfaces (the SSAA version of ads_fire_trail). Both recordings start with
+# random_seed 7 (so the flame's rotation / size is the same in both); the bullet hole the first recording leaves is already there in the
+# second and in the same place in both after the shot. Pixels off the reference (without anti-aliasing) after the aim is released: SSAA
+# 0.2-0.3 per frame (at most 1), the same recording's AA off / AA off comparison 0.0 (at most 1). The 5.2 / 9 of 30 November came from
+# unseeded recordings (a flame and bullet hole difference)
 timeout 400
 wait 60
 focus Game
 play
 wait 30
-# Kapı aralığından görünen kayan hedefler ölçülen bölgede: iki kayıt arasında konumları zamanlamaya göre değişiyordu (yük altında
-# karşılaştırma hedefin yerinde 10-20 piksel buluyordu); ölçü namlu alevinin izi olsun diye durdurulur
+# The sliding targets seen through the door gap are in the measured region: their positions changed with timing between the two
+# recordings (under load the comparison found 10-20 pixels at the target's place); they are stopped so the measure is the muzzle
+# flame's trail
 script set "Moving Target 0@ShootingTarget" moving bool false
 script set "Moving Target 1@ShootingTarget" moving bool false
 script set "Moving Target 2@ShootingTarget" moving bool false

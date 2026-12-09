@@ -1,9 +1,11 @@
 # template: basic3d
-# 235: DLSS / XeSS köprüsü: OpenGL ile çizen motor, GL ile aynı GPU'da açılan Vulkan aygıtıyla görüntü paylaşır (bellek + semafor).
-# GL'in yazdığı desen Vulkan'da büyütülür, GL geri okur; dört rengin dördü de doğru olmalı (her Vulkan + GL_EXT_memory_object GPU'sunda)
+# 235: DLSS / XeSS bridge: the engine drawing with OpenGL shares images (memory + semaphores) with a Vulkan device opened on the same
+# GPU as GL. The pattern GL wrote is scaled up in Vulkan and read back by GL; all four colours must be right (on every Vulkan +
+# GL_EXT_memory_object GPU)
 wait 40
 gpu interop_test
-# DLSS: NGX'i doğrudan başlatmak NVIDIA olmayan kartta çökmez, kullanılamaz nedenini verir (eklentisiz derlemede: eklenti yok)
+# DLSS: starting NGX directly does not crash on a non-NVIDIA card, it gives the reason it is unavailable (in a build without
+# the plug-in: no plug-in)
 gpu dlss_probe
 gpu interop_test
 quit

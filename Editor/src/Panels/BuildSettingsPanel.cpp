@@ -74,7 +74,7 @@ namespace Conqueror::Editor
             fs::path p(cfg.Build.OutputDirectory);
             return p.is_absolute() ? p : project->GetProjectDirectory() / p;
         }
-        // Taşınabilir paket tek dosyadır: Builds/<Oyun>.cqspace
+        // A portable package is a single file: Builds/<Game>.cqspace
         if (BuildPipeline::IsPortable(cfg.TargetPlatform))
             return project->GetProjectDirectory() / "Builds";
         return project->GetProjectDirectory() / "Builds" / (cfg.TargetPlatform.empty() ? BuildPipeline::HostPlatform() : cfg.TargetPlatform);
@@ -93,7 +93,7 @@ namespace Conqueror::Editor
             if (error) *error = "A build is already running";
             return false;
         }
-        // Derlemeden önce sahne ve proje kaydedilir (Unity de sorar; burada otomatik)
+        // The scene and the project are saved before building (Unity asks too; here automatic)
         if (m_SaveProject)
             m_SaveProject();
         BuildOptions o;
@@ -146,7 +146,7 @@ namespace Conqueror::Editor
         o.ProjectDir = project->GetProjectDirectory();
         o.ProjectFile = Project::GetActiveProjectFile();
         o.Config = project->GetConfig();
-        // Her platform kendi klasörüne: <çıktı klasörü ya da Builds>/<Platform>
+        // Each platform into its own folder: <output folder or Builds>/<Platform>
         const auto& cfg = project->GetConfig();
         fs::path base = project->GetProjectDirectory() / "Builds";
         if (!cfg.Build.OutputDirectory.empty())
@@ -173,7 +173,7 @@ namespace Conqueror::Editor
         auto project = Project::GetActive();
         if (!project)
             return;
-        // Yalnızca proje dosyası (sahneyi kaydetmeden)
+        // Only the project file (without saving the scene)
         const fs::path file = Project::GetActiveProjectFile();
         if (!file.empty())
             ProjectSerializer(project).Serialize(file);
@@ -233,7 +233,7 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             const std::string label = ICON_FA_GRIP_VERTICAL "  " + s.Path;
             ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 60.0f, 0));
-            // Sürükleyerek sıralama
+            // Reorder by dragging
             if (ImGui::BeginDragDropSource())
             {
                 ImGui::SetDragDropPayload("BUILD_SCENE_ROW", &i, sizeof(int));
@@ -273,7 +273,7 @@ namespace Conqueror::Editor
             MarkDirty();
         }
         ImGui::EndChild();
-        // İçerik tarayıcısından sahne bırakma
+        // Dropping a scene from the content browser
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -316,7 +316,8 @@ namespace Conqueror::Editor
         ImGui::TextUnformatted("Platform");
         const std::string host = BuildPipeline::HostPlatform();
         const std::string target = cfg.TargetPlatform.empty() ? host : cfg.TargetPlatform;
-        // Project Settings > Player ile aynı liste (konsollar yok); burada derlenemeyenler soluk
+        // The same list as Project Settings > Player (no consoles); the ones that cannot be built
+        // here are dimmed
         const BuildPipeline::PlatformInfo* current = nullptr;
         for (const auto& p : BuildPipeline::Platforms())
         {
@@ -339,13 +340,14 @@ namespace Conqueror::Editor
         }
         if (current)
         {
-            // 47: Hub modülü (hazır derlenmiş oyuncu) kuruluysa araç zinciri gerekmez; değilse Install düğmesi
+            // 47: if the Hub module (a prebuilt player) is installed no toolchain is needed; otherwise the
+            // Install button
             if (ModuleInstaller::Draw(current->Name))
             {
                 ImGui::TextDisabled("Platform specific settings: Project Settings > Player > Platform Settings.");
                 return;
             }
-            // Platform modülü: bu bilgisayarda gereken araç zinciri (Unity Hub "Modules")
+            // Platform module: the toolchain needed on this computer (Unity Hub "Modules")
             const PlatformModules::Module module = PlatformModules::Detect(current->Name);
             const bool ready = module.State == PlatformModules::Status::Ready;
             std::string text = current->Status;
@@ -469,7 +471,8 @@ namespace Conqueror::Editor
             UI::Text("Build Location", "%s", DefaultOutputDir().string().c_str());
         if (UI::Checkbox("Development Build", cfg.Build.DevelopmentBuild, "Keeps the log file and console output in the build."))
             MarkDirty();
-        // Unity: Script Debugging / Wait For Managed Debugger (yalnız Development Build ile); Unreal: DebugGame yapılandırması
+        // Unity: Script Debugging / Wait For Managed Debugger (only with Development Build); Unreal: the DebugGame
+        // configuration
         ImGui::BeginDisabled(!cfg.Build.DevelopmentBuild);
         ImGui::Indent(12.0f);
         if (UI::Checkbox("Script Debugging", cfg.Build.ScriptDebugging,
@@ -485,7 +488,8 @@ namespace Conqueror::Editor
             MarkDirty();
         if (portable)
         {
-            // Makine koduna derlenen betikler pakete giremez: hangileri olduğu derlemeden önce görünür, istenirse dışarıda bırakılır
+            // Scripts compiled to machine code cannot go into the package: which ones they are shows before the build, and they can
+            // be left out
             const double now = ImGui::GetTime();
             if (now - m_PortableScanTime > 3.0 && !running)
             {
@@ -534,7 +538,7 @@ namespace Conqueror::Editor
         }
         ImGui::EndDisabled();
         {
-            // Tek tıkla tüm hazır platformlar
+            // All ready platforms with one click
             const auto ready = ReadyPlatforms();
             std::string label = std::string(ICON_FA_LAYER_GROUP "  Build All Ready Platforms (") + std::to_string(ready.size()) + ")";
             ImGui::BeginDisabled(running || ready.empty());

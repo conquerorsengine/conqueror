@@ -1,10 +1,11 @@
 # template: fps
-# 315: Path Tracing görünümü son işlemeyi tamamen kapatıyordu: HDR görüntü ton eşlemesiz kırpılıyor, sahnenin pozlaması uygulanmıyor,
-# görüntü soluk ve aşırı parlak çıkıyordu (ortalama parlaklık 200, normal görünüm 159). Şimdi Unreal'daki gibi pozlama / ton eşleme /
-# renk derecelendirmesi uygulanır (ortalama 172; ışın izlemenin hesapladığı AO / yansıma / GI ve zamansal AA kapalı). Pozlama -2 EV
-# yapılınca görüntü belirgin kararmalı (eskiden hiç değişmiyordu). Birincil isabette malzeme dokuları örneklenir (eskiden yalnız dokunun
-# ortalama rengi: zemin düz beyazdı; dokular 2D atlasta, çeviri katmanlarında da): atlas dolu, görüntü siyah değil. Gökyüzünde
-# hacimsel bulutlar görünür (eskiden Path Tracing görünümünde bulutsuz düz renk geçişi: ayrıntı ~0.15, bulutlu ~0.6)
+# 315: the Path Tracing view turned post-processing off entirely: the HDR image was clipped without tone mapping, the scene's exposure
+# was not applied, and the image came out washed out and too bright (mean brightness 200, the normal view 159). Now exposure / tone
+# mapping / colour grading are applied as in Unreal (mean 172; the AO / reflection / GI the ray tracing computes and the temporal AA are
+# off). Setting the exposure to -2 EV must darken the image clearly (it used to not change at all). At the primary hit the material
+# textures are sampled (it used to be only the texture's average colour: the floor was plain white; the textures are in a 2D atlas, on
+# the translation layers too): the atlas is filled, the image is not black. Volumetric clouds show in the sky (in the Path Tracing view
+# it used to be a plain gradient without clouds: detail ~0.15, with clouds ~0.6)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

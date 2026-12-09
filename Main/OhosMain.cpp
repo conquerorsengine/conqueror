@@ -1,8 +1,9 @@
-// HarmonyOS giriş noktası (editör): libConquerorEditor.so yüklenirken NAPI modülü "ConquerorEditor" kaydedilir (ArkTS:
-// import engine from 'libConquerorEditor.so', XComponent libraryname: 'ConquerorEditor'). HAP'teki motor kaynakları
-// filesDir/editor'e çıkarılır ve editör masaüstündeki main gövdesiyle (CQ_EditorMain) motor iş parçacığında çalışır.
-// HAP uygulaması tek süreçtir, başlatıcı (hub) yoktur: proje verilmezse (ArkTS start() argümanı) ilk açılışta örnek 3B proje
-// filesDir/Projects/My Project'e kopyalanır ve o açılır; başka projeler Dosya menüsünden sistem belge seçicisiyle açılır.
+// HarmonyOS entry point (editor): while libConquerorEditor.so loads, the NAPI module "ConquerorEditor" is registered (ArkTS:
+// import engine from 'libConquerorEditor.so', XComponent libraryname: 'ConquerorEditor'). The engine resources in the HAP
+// are extracted to filesDir/editor and the editor runs with the desktop's main body (CQ_EditorMain) on the engine thread.
+// The HAP app is a single process, there is no launcher (hub): if no project is given (the ArkTS start() argument), on first
+// launch the sample 3D project is copied to filesDir/Projects/My Project and opened; other projects are opened from the File
+// menu with the system document picker.
 #include "Core/Base/Base.h"
 
 #if defined(CQ_PLATFORM_OHOS)
@@ -25,7 +26,8 @@ namespace
         for (const auto& entry : fs::directory_iterator(target, ec))
             if (entry.path().extension() == ".cqproj")
                 return target.string();
-        // Çalışma klasörü çıkarılan motor içeriğidir (Resources/DefaultProjects/3d: hub'ın "3D" şablonu)
+        // The working folder is the extracted engine content (Resources/DefaultProjects/3d: the hub's
+        // "3D" template)
         const fs::path source = fs::current_path(ec) / "Resources" / "DefaultProjects" / "3d";
         fs::create_directories(target, ec);
         fs::copy(source, target, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);

@@ -36,14 +36,14 @@ namespace Conqueror
         struct DspNode
         {
             NodeType Type = NodeType::Output;
-            int In[4] = { -1, -1, -1, -1 };   // sıralı listedeki kaynak düğüm
+            int In[4] = { -1, -1, -1, -1 };   // the source node in the sorted list
             float P[8] = {};
             int Param = -1;                    // Input: parametre dizini
         };
 
         struct Graph
         {
-            std::vector<DspNode> Nodes;        // kaynaklardan çıkışa sıralı; son = Output
+            std::vector<DspNode> Nodes;        // sorted from the sources to the output; last = Output
             std::vector<std::string> ParamNames;
             std::vector<float> ParamDefaults;
             float Volume = 1.0f;
@@ -57,7 +57,7 @@ namespace Conqueror
             return 0;
         }
 
-        // Grafiği çıkıştan geriye derinlik öncelikli sırala (bağlı olmayan düğümler atlanır, döngüler kesilir)
+        // Sort the graph depth-first backward from the output (unconnected nodes are skipped, cycles are cut)
         std::shared_ptr<Graph> Compile(const NodeAssets::File& f)
         {
             auto g = std::make_shared<Graph>();
@@ -66,11 +66,11 @@ namespace Conqueror
                 if (n.Type == "output") { out = &n; break; }
             if (!out)
                 return nullptr;
-            std::map<int, int> index;          // dosya kimliği -> sıralı dizin
+            std::map<int, int> index;          // file ID -> sorted index
             std::map<int, int> state;          // 1 ziyarette, 2 bitti
             std::function<int(const NodeAssets::Node&)> visit = [&](const NodeAssets::Node& n) -> int {
                 if (state[n.Id] == 2) return index[n.Id];
-                if (state[n.Id] == 1) return -1;   // döngü
+                if (state[n.Id] == 1) return -1;   // cycle
                 state[n.Id] = 1;
                 DspNode d;
                 if (n.Type == "oscillator")
@@ -149,7 +149,8 @@ namespace Conqueror
         ma_result VoiceLength(ma_data_source*, ma_uint64* length) { *length = 0; return MA_NOT_IMPLEMENTED; }
         ma_data_source_vtable s_VoiceVTable = { VoiceRead, VoiceSeek, VoiceFormat, VoiceCursor, VoiceLength, nullptr, 0 };
 
-        // Ses iş parçacığında çalışan örnek (veri kaynağı ilk üye olmalı: miniaudio işaretçiyi buna çevirir)
+        // The instance running on the audio thread (the data source must be the first member: miniaudio
+        // casts the pointer to it)
         struct Voice
         {
             ma_data_source_base Base;
@@ -161,7 +162,7 @@ namespace Conqueror
             std::atomic<bool> Ended{ false };
             std::atomic<float> Peak{ 0.0f };
             std::atomic<float> Params[kMaxParams];
-            std::vector<float> Buffers;        // düğüm x kBlock
+            std::vector<float> Buffers;        // nodes x kBlock
             struct State { double Phase = 0.0; float Z1 = 0.0f, Z2 = 0.0f; std::vector<float> Delay; uint32_t DelayPos = 0; };
             std::vector<State> States;
             std::minstd_rand Rng{ 12345 };
@@ -224,7 +225,8 @@ namespace Conqueror
                         {
                             const float* src = in(0);
                             const float* mod = in(1);
-                            // RBJ biquad, katsayılar blok başına (kesim modülasyonu bloğun ilk örneğinden)
+                            // RBJ biquad, coefficients per block (the cutoff modulation from the block's
+                            // first sample)
                             const float cutoff = std::clamp(d.P[1] * (mod ? 1.0f + mod[0] : 1.0f), 10.0f, sr * 0.45f);
                             const float w0 = 6.2831853f * cutoff / sr, cw = std::cos(w0), alpha = std::sin(w0) / (2.0f * d.P[2]);
                             float b0, b1, b2;
@@ -238,7 +240,7 @@ namespace Conqueror
                             for (uint32_t i = 0; i < frames; ++i)
                             {
                                 const float x = src ? src[i] : 0.0f;
-                                const float y = b0 * x + st.Z1;      // dönüştürülmüş doğrudan biçim II
+                                const float y = b0 * x + st.Z1;      // transposed direct form II
                                 st.Z1 = b1 * x - na1 * y + st.Z2;
                                 st.Z2 = b2 * x - na2 * y;
                                 dst[i] = y;
@@ -477,7 +479,8 @@ namespace Conqueror
                 }
                 if (it == Voices().end())
                 {
-                    // Oynatma başında bir kez (Play On Awake); sonra betikler MetaSoundPlay ile
+                    // Once at the start of play (Play On Awake); after that scripts use
+                    // MetaSoundPlay
                     if (c.PlayOnAwake && !c.AutoStarted)
                     {
                         c.AutoStarted = true;
@@ -524,7 +527,7 @@ namespace Conqueror
                 if (s && argc > 0 && args[0].IsNumber()) Stop(*s, (uint32_t)(int64_t)args[0].ToNumber());
                 return Value::MakeNull();
             }, 1);
-            // MetaSoundSetFloat(varlık, "Parametre", değer): grafiğin Input düğümü
+            // MetaSoundSetFloat(entity, "Parameter", value): the graph's Input node
             vm->DefineNative("MetaSoundSetFloat", [](int argc, Value* args) -> Value {
                 Scene* s = ScriptContext::GetActiveScene();
                 return Value::MakeBool(s && argc > 2 && args[0].IsNumber() && args[1].IsString() &&

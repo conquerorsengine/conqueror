@@ -1,7 +1,8 @@
 #language GLSL
-// NVIDIA Image Scaling (NIS) 1.0.3, MIT lisansı (External/NVIDIAImageScaling): NVSharpen (yalnız keskinleştirme, ölçekleme yok).
-// Zamansal AA (TAA, FSR AA, DLAA ...) + NIS seçilince büyütmeyi AA'nın zamansal yükselticisi yapar, NIS çıktı çözünürlüğünde yalnız
-// keskinleştirir (Unreal'in NIS eklentisinin ikincil yükseltici kipi; NVIDIA'nın 1:1 önerisi NVSharpen). Sabitler NIS.cqsh ile aynı düzende.
+// NVIDIA Image Scaling (NIS) 1.0.3, MIT license (External/NVIDIAImageScaling): NVSharpen (sharpening only, no scaling). When a temporal AA
+// (TAA, FSR AA, DLAA ...) + NIS is chosen, the AA's temporal upscaler does the upscaling and NIS only sharpens at the output resolution (the
+// secondary upscaler mode of Unreal's NIS plugin; NVIDIA's recommendation for 1:1 is NVSharpen). The constants have the same layout as
+// NIS.cqsh.
 #type compute
 #version 450 core
 #define NIS_GLSL 1

@@ -15,7 +15,7 @@ namespace Conqueror::Editor
 {
     namespace
     {
-        // Fader konumu <-> dB (Unity benzeri: -80..-60 alt %15, -60..+20 doğrusal)
+        // Fader position <-> dB (like Unity: -80..-60 the bottom 15 %, -60..+20 linear)
         float DbToPos(float db)
         {
             db = std::clamp(db, -80.0f, 20.0f);
@@ -87,7 +87,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s dB  (double-click: 0 dB, wheel: +-1 dB, Shift: fine)", FormatDb(db).c_str());
 
-        // Ray + 0 dB çizgisi
+        // Rail + 0 dB line
         const float cx = pos.x + size.x * 0.5f;
         dl->AddRectFilled(ImVec2(cx - 2.0f, pos.y + knobH * 0.5f), ImVec2(cx + 2.0f, pos.y + size.y - knobH * 0.5f), IM_COL32(15, 15, 18, 255), 2.0f);
         float zeroY = pos.y + (1.0f - DbToPos(0.0f)) * travel + knobH * 0.5f;
@@ -130,8 +130,8 @@ namespace Conqueror::Editor
         }
 
         const ImVec2 c(pos.x + radius, pos.y + radius);
-        const float a0 = IM_PI * 0.75f, a1 = IM_PI * 2.25f;      // -135°..+135° (ekran açısı)
-        const float mid = IM_PI * 1.5f;                            // üst
+        const float a0 = IM_PI * 0.75f, a1 = IM_PI * 2.25f;      // -135°..+135° (screen angle)
+        const float mid = IM_PI * 1.5f;                            // top
         const float a = mid + pan * IM_PI * 0.75f;
         dl->AddCircleFilled(c, radius - 1.0f, IM_COL32(28, 29, 33, 255), 24);
         dl->PathArcTo(c, radius - 3.0f, a0, a1, 24);
@@ -150,7 +150,7 @@ namespace Conqueror::Editor
         auto yFor = [&](float db) { return pos.y + (1.0f - DbToPos(db)) * size.y; };
         const float peakDb = AudioMixer::LinearToDb(peak), rmsDb = AudioMixer::LinearToDb(rms), holdDb = AudioMixer::LinearToDb(hold);
 
-        // Renk bölgeleri: yeşil < -12, sarı -12..-3, kırmızı > -3
+        // Colour zones: green < -12, yellow -12..-3, red > -3
         struct Zone { float From, To; ImU32 Col; };
         const Zone zones[] = { { -80.0f, -12.0f, IM_COL32(60, 200, 90, 255) }, { -12.0f, -3.0f, IM_COL32(230, 200, 60, 255) },
                                { -3.0f, 20.0f, IM_COL32(235, 70, 60, 255) } };
@@ -191,7 +191,7 @@ namespace Conqueror::Editor
             return;
         }
         mixer.EnsureProjectLoaded(Project::GetActiveProjectDirectory());
-        // Audio Mixer varlıkları dışarıda değiştiyse / silindiyse (saniyede bir)
+        // If Audio Mixer assets changed / were deleted outside (once a second)
         {
             static double lastCheck = 0.0;
             if (ImGui::GetTime() - lastCheck > 1.0 && !m_Dirty)
@@ -227,13 +227,13 @@ namespace Conqueror::Editor
         DrawInspector();
         ImGui::EndChild();
 
-        // Otomatik kayıt (değişiklikten 1 sn sonra)
+        // Auto save (1 s after a change)
         if (m_Dirty && m_AutoSave)
         {
             m_AutoSaveTimer += ImGui::GetIO().DeltaTime;
             if (m_AutoSaveTimer > 1.0f && !ImGui::IsAnyItemActive())
             {
-                mixer.SaveAll();   // proje mikseri + Audio Mixer varlıkları
+                mixer.SaveAll();   // project mixer + Audio Mixer assets
                 m_Dirty = false;
                 m_AutoSaveTimer = 0.0f;
             }
@@ -541,7 +541,7 @@ namespace Conqueror::Editor
     {
         auto& mixer = AudioMixer::Get();
         MixerGroup& g = mixer.GetGroups()[(size_t)index];
-        const std::string name = g.Name; // grup listesi bu karede değişebilir
+        const std::string name = g.Name; // the group list may change this frame
         const bool selected = m_SelectedGroup == name;
         const float W = 112.0f;
 
@@ -555,7 +555,7 @@ namespace Conqueror::Editor
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float innerW = ImGui::GetContentRegionAvail().x;
 
-        // Başlık
+        // Title
         {
             ImVec2 p = ImGui::GetCursorScreenPos();
             dl->AddRectFilled(p, ImVec2(p.x + innerW, p.y + 22.0f), ToU32(g.Color, 0.85f), 3.0f);
@@ -570,12 +570,12 @@ namespace Conqueror::Editor
             ImGui::TextDisabled("%s %s", ICON_FA_ARROW_RIGHT, g.Parent.empty() ? "Output" : g.Parent.c_str());
         }
 
-        // Ölçer + fader
+        // Meter + fader
         const float bottomBlock = 210.0f;
         const float meterH = std::max(90.0f, height - bottomBlock - 50.0f);
         {
             ImVec2 p = ImGui::GetCursorScreenPos();
-            // dB ölçeği
+            // dB scale
             const float scaleW = 24.0f;
             static const float ticks[] = { 20, 10, 0, -10, -20, -40, -60, -80 };
             ImFont* font = ImGui::GetFont();
@@ -590,7 +590,7 @@ namespace Conqueror::Editor
             auto& rt = *g.RT;
             Meter(ImVec2(p.x + scaleW + 2.0f, p.y + 6.0f), ImVec2(8.0f, meterH - 12.0f), rt.DisplayPeakL, rt.DisplayRmsL, rt.HoldL);
             Meter(ImVec2(p.x + scaleW + 12.0f, p.y + 6.0f), ImVec2(8.0f, meterH - 12.0f), rt.DisplayPeakR, rt.DisplayRmsR, rt.HoldR);
-            // Klip göstergesi
+            // Clip indicator
             ImVec2 clipMin(p.x + scaleW + 2.0f, p.y - 2.0f);
             dl->AddRectFilled(clipMin, ImVec2(clipMin.x + 18.0f, clipMin.y + 5.0f), rt.Clipped ? IM_COL32(255, 60, 50, 255) : IM_COL32(50, 25, 25, 255), 1.0f);
 
@@ -606,7 +606,7 @@ namespace Conqueror::Editor
             ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + meterH + 4.0f));
         }
 
-        // Ses düzeyi değeri
+        // Volume value
         ImGui::SetNextItemWidth(innerW);
         if (ImGui::DragFloat("##vol", &g.VolumeDb, 0.1f, -80.0f, 20.0f, g.VolumeDb <= -79.9f ? "-inf dB" : "%.1f dB"))
             MarkDirty();
@@ -650,7 +650,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Efekt yuvaları
+        // Effect slots
         ImGui::Spacing();
         int moveUp = -1, removeIdx = -1;
         for (int e = 0; e < (int)g.Effects.size(); ++e)

@@ -1,8 +1,8 @@
 project(ConquerorEngine)
 
-# HarmonyOS: editör HAP'in yüklediği paylaşımlı kitaplıktır: lib/<OHOS_ARCH>/libConquerorEditor.so (NAPI modülü
-# "ConquerorEditor", XComponent libraryname). Kaynaklar .so'nun yanına kopyalanmaz: Tools/HarmonyOS/package_hap.py onları HAP'in
-# rawfile klasörüne koyar, uygulama ilk açılışta çıkarır
+# HarmonyOS: the editor is the shared library the HAP loads: lib/<OHOS_ARCH>/libConquerorEditor.so (the NAPI module
+# "ConquerorEditor", XComponent libraryname). The resources are not copied next to the .so: Tools/HarmonyOS/package_hap.py puts
+# them into the HAP's rawfile folder, the app extracts them on first launch
 if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     add_library(${PROJECT_NAME} SHARED Main.cpp OhosMain.cpp)
     target_include_directories(${PROJECT_NAME} PRIVATE
@@ -54,15 +54,16 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 # Set as startup project in Visual Studio
 set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT ${PROJECT_NAME})
 
-# Kaynakları çıktı klasörüne eşitle: her derlemede çalışır (yalnızca değişen dosyalar kopyalanır),
-# böylece yalnızca Resources değiştiğinde de (ör. C# barındırıcı kaynakları) güncel kalır.
+# Sync the resources to the output folder: runs on every build (only changed files are copied), so
+# they stay current even when only Resources change (e.g. the C# host resources).
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
     set(CQ_COPY_DIR_CMD copy_directory_if_different)
 else()
     set(CQ_COPY_DIR_CMD copy_directory)
 endif()
 add_custom_target(SyncResources ALL
-    # Proje şablonlarından silinen dosyalar çıktıdan da silinir (yoksa yeni projelere kopyalanırlardı)
+    # Files deleted from the project templates are deleted from the output too (otherwise they would
+    # be copied into new projects)
     COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/Resources/Templates/Projects
     -DDST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources/Templates/Projects
     -P ${CMAKE_SOURCE_DIR}/Tools/Templates/PruneStale.cmake
@@ -72,7 +73,8 @@ add_custom_target(SyncResources ALL
     COMMAND ${CMAKE_COMMAND} -E ${CQ_COPY_DIR_CMD}
     ${CMAKE_SOURCE_DIR}/Engine/src/Shaders
     $<TARGET_FILE_DIR:${PROJECT_NAME}>/Engine/src/Shaders
-    # Varsayılan giriş eşlemeleri: editör kaynak ağacı dışında (kurulum / dağıtım) da bulsun
+    # Default input mappings: so that the editor finds them outside the source tree too (install /
+    # distribution)
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${PROJECT_NAME}>/Engine/src/Core/Input
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_SOURCE_DIR}/Engine/src/Core/Input/default.cqinput

@@ -1,10 +1,10 @@
-# FreeBSD'ye Linux'tan çapraz derleme (clang + FreeBSD sistem kökü). FreeBSD'nin kendisinde bu dosyaya gerek yok:
+# Cross-compiling to FreeBSD from Linux (clang + a FreeBSD sysroot). On FreeBSD itself this file is not needed:
 #   pkg install cmake ninja pkgconf xorgproto libX11 libXrandr libXinerama libXcursor libXi libxkbcommon wayland gtk3
 #   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 #
-# Sistem kökü: FreeBSD sürümünün base.txz dosyasından
+# Sysroot: from the FreeBSD release's base.txz
 #   mkdir -p sysroot && tar -xf base.txz -C sysroot ./usr/include ./usr/lib ./lib
-# X11 başlıkları (GLFW X11 arka ucu) sistem kökünde /usr/local/include altında olmalı (xorgproto + libX11 paketleri).
+# The X11 headers (GLFW X11 back end) must be in the sysroot under /usr/local/include (the xorgproto + libX11 packages).
 #   cmake -S . -B build-freebsd -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/BSD/freebsd-cross.toolchain.cmake \
 #         -DCQ_FREEBSD_SYSROOT=/path/to/sysroot [-DCQ_FREEBSD_LLD=/path/to/ld.lld]
 set(CMAKE_SYSTEM_NAME FreeBSD)
@@ -17,7 +17,7 @@ endif()
 if(NOT CQ_FREEBSD_SYSROOT)
     message(FATAL_ERROR "Set CQ_FREEBSD_SYSROOT to an extracted FreeBSD base.txz")
 endif()
-# try_compile alt projeleri de aynı değerleri görsün
+# so that the try_compile subprojects see the same values
 set(ENV{CQ_FREEBSD_SYSROOT} "${CQ_FREEBSD_SYSROOT}")
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CQ_FREEBSD_SYSROOT CQ_FREEBSD_LLD)
 
@@ -27,7 +27,7 @@ set(CMAKE_CXX_COMPILER clang++)
 set(CMAKE_C_COMPILER_TARGET x86_64-unknown-freebsd14.5)
 set(CMAKE_CXX_COMPILER_TARGET x86_64-unknown-freebsd14.5)
 
-# FreeBSD ELF bağlayıcısı: lld (ana makinedeki GNU ld FreeBSD hedefini bilmez)
+# FreeBSD ELF linker: lld (the host's GNU ld does not know the FreeBSD target)
 if(NOT CQ_FREEBSD_LLD AND DEFINED ENV{CQ_FREEBSD_LLD})
     set(CQ_FREEBSD_LLD "$ENV{CQ_FREEBSD_LLD}")
 endif()

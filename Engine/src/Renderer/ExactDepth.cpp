@@ -149,7 +149,7 @@ namespace Conqueror
         glGetIntegerv(GL_POLYGON_MODE, polygonMode);
         GLint program = 0;
         glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-        // Aralık geçişinin kullandığı doku birimleri (0, 1): çağıranın bağları geri yüklenir
+        // The texture units the range pass uses (0, 1): the caller's bindings are restored
         GLint activeUnit = GL_TEXTURE0;
         glGetIntegerv(GL_ACTIVE_TEXTURE, &activeUnit);
         GLint unitTex[2] = { 0, 0 };
@@ -169,8 +169,9 @@ namespace Conqueror
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
-        // Bağlı çerçeve tamponunun temizlemesi: GL öykünme katmanı (Vulkan / Direct3D arka ucu) DSA temizlemeyi (glClearNamedFramebufferfv)
-        // desteklemiyor, çağrı yok sayılıyor ve önceki karelerin derinliği kalıyordu (sürüklenen küpün eski yerleri ızgarayı örtüyordu)
+        // Clearing the bound framebuffer: the GL emulation layer (Vulkan / Direct3D back end) does not support the DSA clear
+        // (glClearNamedFramebufferfv), the call was ignored and the depth of earlier frames stayed (the old places of a dragged cube
+        // covered the grid)
         bool drew = false;
         {
             CQ_PROFILE_GPU("Exact Depth");
@@ -191,7 +192,7 @@ namespace Conqueror
             s_RangeShader->SetInt("u_Factor", m_Factor);
             s_RangeShader->SetFloat2("u_ProjZ", ProjZ(projection));
             glBindTextureUnit(0, m_Depth);
-            glBindTextureUnit(1, 0);   // u_RangeIn: hedefin kendisi bağlı kalmasın (geri besleme döngüsü)
+            glBindTextureUnit(1, 0);   // u_RangeIn: the target itself must not stay bound (feedback loop)
             s_RangeShader->SetInt("u_Depth", 0);
             s_RangeShader->SetInt("u_RangeIn", 1);
             glBindVertexArray(s_EmptyVAO);
@@ -199,7 +200,7 @@ namespace Conqueror
             Renderer::GetStats().DrawCalls++;
             if (neighbourhoodRadius > 0)
             {
-                // (2 r + 1)^2 en yakın / en uzak: önce yatay, sonra dikey
+                // (2 r + 1)^2 nearest / farthest: first horizontal, then vertical
                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideTmpFramebuffer);
                 s_RangeShader->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
                 s_RangeShader->SetInt("u_Mode", 1);

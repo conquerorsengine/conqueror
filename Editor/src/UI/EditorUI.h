@@ -7,8 +7,8 @@
 
 #include "Particles/ParticleSystem.h"
 
-// Conqueror editör widget kütüphanesi: tüm panellerde tutarlı, hizalı
-// "etiket | değer" özellik satırları, bölüm başlıkları, bilgi kutuları.
+// Conqueror editor widget library: consistent, aligned "label | value" property rows, section
+// headers and info boxes in all panels.
 namespace Conqueror::Editor::UI
 {
     // Renk paleti (tema ile uyumlu vurgu renkleri)
@@ -27,7 +27,7 @@ namespace Conqueror::Editor::UI
 
     enum class InfoType { Info, Warning, Error, Success };
 
-    // Etiket sütun genişliği (pencere genişliğine oranla, sınırlı)
+    // Label column width (relative to the window width, clamped)
     float LabelWidth();
     void SetLabelRatio(float ratio);
 
@@ -37,17 +37,17 @@ namespace Conqueror::Editor::UI
     // its size constraints from the first frame on
     bool PopupSearchField(const char* id, const char* hint, char* buffer, size_t bufferSize, ImGuiInputTextFlags flags = 0);
 
-    // ---- Bölümler
+    // ---- Sections
     bool BeginSection(const char* title, bool defaultOpen = true, const char* icon = nullptr);
     void EndSection();
     void SubHeader(const char* text);
     void Separator(float spacing = 4.0f);
 
-    // ---- Satır temel yapı taşları
+    // ---- Row building blocks
     void BeginProperty(const char* label, const char* tooltip = nullptr);
     void EndProperty();
 
-    // ---- Özellik satırları (değişince true döner)
+    // ---- Property rows (return true when changed)
     bool Checkbox(const char* label, bool& value, const char* tooltip = nullptr);
     bool DragFloat(const char* label, float& value, float speed = 0.01f, float min = 0.0f, float max = 0.0f, const char* format = "%.3f", const char* tooltip = nullptr);
     bool SliderFloat(const char* label, float& value, float min, float max, const char* format = "%.2f", const char* tooltip = nullptr);
@@ -61,7 +61,7 @@ namespace Conqueror::Editor::UI
     bool InputText(const char* label, std::string& value, const char* tooltip = nullptr);
     void Text(const char* label, const char* fmt, ...) IM_FMTARGS(2);
 
-    // Enum yardımcıları
+    // Enum helpers
     template<typename E>
     bool ComboEnum(const char* label, E& value, const char* const items[], int count, const char* tooltip = nullptr)
     {
@@ -74,7 +74,7 @@ namespace Conqueror::Editor::UI
         return false;
     }
 
-    // ---- Diğer
+    // ---- Other
     void InfoBox(const char* text, InfoType type = InfoType::Info);
     void HelpMarker(const char* text);
     bool ButtonFullWidth(const char* label, float height = 0.0f);
@@ -82,14 +82,14 @@ namespace Conqueror::Editor::UI
     bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));
     bool ToggleButton(const char* label, bool& value, const ImVec2& size = ImVec2(0, 0));
     void StatusDot(const ImVec4& color);
-    // Arka planlı küçük etiket (rozet)
+    // A small label with a background (badge)
     void Badge(const char* text, const ImVec4& color);
-    // Yatay yüzde çubuğu (ör. cascade önizlemesi)
+    // Horizontal percentage bar (e.g. the cascade preview)
     void ProgressBarLabeled(float fraction, const char* overlay, const ImVec4& color);
 
-    // Renk geçişi düzenleyici: tıkla = anahtar ekle, sürükle = taşı, sağ tık = sil,
-    // çift tık = renk seç. Değişince true.
+    // Gradient editor: click = add a key, drag = move, right click = delete, double click = pick a
+    // colour. True when it changes.
     bool GradientEditor(const char* label, Conqueror::ColorGradient& gradient);
-    // 0..1 zaman eğrisi düzenleyici (grafik): çift tık = nokta ekle, sağ tık = sil
+    // 0..1 time curve editor (graph): double click = add a point, right click = delete
     bool CurveEditor(const char* label, Conqueror::FloatCurve& curve, float minValue = 0.0f, float maxValue = 1.0f, float height = 90.0f);
 }

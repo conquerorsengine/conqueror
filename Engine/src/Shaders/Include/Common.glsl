@@ -1,5 +1,5 @@
-// Conqueror's Engine - ortak shader yardımcıları
-// Kullanım: #include "Include/Common.glsl"
+// Conqueror's Engine - shared shader helpers
+// Usage: #include "Include/Common.glsl"
 
 const float PI = 3.14159265359;
 const float INV_PI = 0.31830988618;
@@ -27,9 +27,9 @@ vec3 LinearToSRGB(vec3 c)
     return mix(lo, hi, step(vec3(0.0031308), c));
 }
 
-// Derinlik dokusu okuması. OpenGL ES'de derinlik dokuları doğrusal filtrelenemez (sürücüye NEAREST gider); ekran uzayı
-// efektleri (SSAO, SSR) masaüstündeki gibi ara değerlenmiş derinlik bekler: ES hedefinde 4 okuma ile elle çift doğrusal.
-// CQ_GLES gölgelendirici derleyicisi tarafından OpenGL ES hedeflerinde tanımlanır.
+// Depth texture read. On OpenGL ES depth textures cannot be filtered linearly (NEAREST goes to the driver); the
+// screen-space effects (SSAO, SSR) expect interpolated depth as on desktop: on an ES target, manual bilinear with 4
+// reads. CQ_GLES is defined by the shader compiler on OpenGL ES targets.
 float SampleDepth(sampler2D depthTex, vec2 uv)
 {
 #ifdef CQ_GLES
@@ -48,7 +48,7 @@ float SampleDepth(sampler2D depthTex, vec2 uv)
 #endif
 }
 
-// Interleaved gradient noise (Jimenez 2014) - banding/dither için
+// Interleaved gradient noise (Jimenez 2014) - for banding / dither
 float InterleavedGradientNoise(vec2 pixel)
 {
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));

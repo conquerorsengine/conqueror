@@ -1,8 +1,8 @@
 # template: basic3d
 # requires: CQ_TEST_WEB
-# Build Settings > Web: oyun WebAssembly + WebGL 2 web sitesi olarak paketlenir (index.html + Build/conqueror.wasm + game.data);
-# ilk derlemede oyuncu Emscripten ile derlenir (emsdk gerekir; bağlama + wasm-opt birkaç dakika). Gerçek build/bin'den ve uzun
-# süreli çalıştırıcıyla çalıştırın (Tools/Web gerekir; editör en az 40 dakika açık kalabilmeli).
+# Build Settings > Web: the game is packaged as a WebAssembly + WebGL 2 website (index.html + Build/conqueror.wasm + game.data);
+# on the first build the player is compiled with Emscripten (needs emsdk; linking + wasm-opt take a few minutes). Run from the
+# real build/bin with a long-running runner (needs Tools/Web; the editor must be able to stay open for at least 40 minutes).
 timeout 2400
 wait 30
 build output Builds/Web

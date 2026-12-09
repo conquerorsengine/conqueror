@@ -2,9 +2,10 @@
 
 #ifdef CQ_VULKAN_ENABLED
 
-// Vulkan yükleyicisi çalışma anında açılır (volk benzeri): yürütülebilir dosyalar vulkan-1.dll / libvulkan'a
-// bağlanmaz. Vulkan sürücüsü olmayan sistemde program yine açılır ve OpenGL/D3D11'e düşer.
-// Bu başlık <vulkan/vulkan.h>'yi VK_NO_PROTOTYPES ile içerir; motorda Vulkan'ı hep buradan içerin.
+// The Vulkan loader is opened at run time (like volk): the executables do not link to vulkan-1.dll /
+// libvulkan. On a system without a Vulkan driver the program still opens and falls back to OpenGL / D3D11.
+// This header includes <vulkan/vulkan.h> with VK_NO_PROTOTYPES; always include Vulkan from here in the
+// engine.
 
 #ifndef VK_NO_PROTOTYPES
     #define VK_NO_PROTOTYPES
@@ -143,9 +144,9 @@
     X(vkCmdBuildAccelerationStructuresKHR) \
     X(vkGetAccelerationStructureDeviceAddressKHR)
 
-// Göstericiler "cq_" önekli: Vulkan API adlarıyla aynı adlı sembol tanımlanırsa ELF sembol araya girmesi
-// (interposition) yükleyicinin kendi iç çağrılarını bu değişkenlere bağlar ve çöker. Motor kodu makrolarla
-// aynı adları kullanmaya devam eder.
+// The pointers have a "cq_" prefix: if a symbol with the same name as a Vulkan API name is defined, ELF
+// symbol interposition binds the loader's own internal calls to these variables and it crashes. The engine
+// code keeps using the same names through macros.
 #define CQ_VK_DECLARE(name) extern PFN_##name cq_##name;
 extern PFN_vkGetInstanceProcAddr cq_vkGetInstanceProcAddr;
 CQ_VK_GLOBAL_FUNCTIONS(CQ_VK_DECLARE)
@@ -281,10 +282,10 @@ CQ_VK_DEVICE_FUNCTIONS(CQ_VK_DECLARE)
 
 namespace Conqueror::VK
 {
-    // Yükleyici kitaplığını aç ve küresel işlevleri çöz (false: Vulkan çalışma zamanı yok)
+    // Open the loader library and resolve the global functions (false: no Vulkan runtime)
     bool OpenRuntime(std::string& error);
     void LoadInstanceFunctions(VkInstance instance);
-    void LoadDeviceFunctions(VkDevice device);   // sürücüye doğrudan göstericiler (yükleyici sıçraması yok)
+    void LoadDeviceFunctions(VkDevice device);   // pointers straight into the driver (no loader trampoline)
     void CloseRuntime();
 }
 

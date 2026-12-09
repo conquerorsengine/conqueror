@@ -1,8 +1,8 @@
 # template: fps
-# Kaydedici PNG dizisi yazarken stb'nin işlemin tamamında geçerli yazma ters çevirme bayrağını kendi iş parçacığında açıp kapatıyordu:
-# kayıt sürerken ana iş parçacığında yazılan PNG'ler (otomasyon ekran görüntüleri, küçük resimler, atlaslar) baş aşağı kaydediliyordu.
-# Kaydedici satırları artık kendisi çevirir. Ölçü: kayıt sırasında ve kayıt yokken alınan pencere görüntüleri arasında 8 düzeyden çok
-# farklı kenar pikseli: düzeltmeyle 164 (oyunda dururken silah sallanması), eski kaydediciyle 57.796 (bütün görüntüler ters)
+# While writing a PNG sequence the recorder turned stb's process-wide write flip flag on and off on its own thread: PNGs written on
+# the main thread during a recording (automation screenshots, thumbnails, atlases) were saved upside down. The recorder now flips the
+# rows itself. Measure: edge pixels differing by more than 8 levels between window images taken during a recording and without one:
+# 164 with the fix (the weapon sway while standing in the game), 57,796 with the old recorder (all images upside down)
 timeout 500
 wait 60
 focus Game

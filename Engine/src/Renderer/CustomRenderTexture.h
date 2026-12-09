@@ -11,21 +11,21 @@ namespace Conqueror
 {
     class RenderTargetTexture;
 
-    // Custom Render Texture (Unity Custom Render Texture): içeriği bir shader tarafından (her karede, açılışta ya da
-    // istenince) güncellenen doku. Önceki kare shader'a verilir (çift tampon): su dalgaları, yanma, simülasyon, prosedürel
-    // desen. Her doku yuvasına sürüklenir (malzeme, sprite, UI, Billboard ...).
+    // Custom Render Texture (Unity Custom Render Texture): a texture whose contents a shader updates (every frame, at load or
+    // on request). The previous frame is given to the shader (double buffer): water ripples, burning, simulation, a procedural
+    // pattern. Dragged into any texture slot (material, sprite, UI, Billboard ...).
     //
-    // Shader dosyası (.glsl) yalnızca şu işlevi yazar:  vec4 Update(vec2 uv)
-    // Hazır değişkenler: u_Time, u_DeltaTime, u_Resolution, u_FrameCount, sampler2D u_SelfTexture (önceki kare),
+    // The shader file (.glsl) writes only this function:  vec4 Update(vec2 uv)
+    // Ready variables: u_Time, u_DeltaTime, u_Resolution, u_FrameCount, sampler2D u_SelfTexture (the previous frame),
     // sampler2D u_InitTexture.
     struct CustomRenderTextureAsset
     {
         int Width = 256, Height = 256;
-        std::string Shader;            // proje göreli .glsl
+        std::string Shader;            // project-relative .glsl
         int UpdateMode = 1;            // 0 OnLoad, 1 Realtime, 2 OnDemand
-        float UpdatePeriod = 0.0f;     // Realtime: saniye (0 = her kare)
+        float UpdatePeriod = 0.0f;     // Realtime: seconds (0 = every frame)
         glm::vec4 InitColor{ 0.0f, 0.0f, 0.0f, 1.0f };
-        std::string InitTexture;       // boşsa InitColor
+        std::string InitTexture;       // InitColor if empty
         bool DoubleBuffered = true;
         bool Repeat = false;           // doku sarma (kenarlar)
     };
@@ -36,13 +36,14 @@ namespace Conqueror
         CQ_API bool IsAsset(const std::string& path);
         CQ_API bool Load(const std::string& path, CustomRenderTextureAsset& out);
         CQ_API bool Save(const std::string& path, const CustomRenderTextureAsset& asset);
-        // Dokuyu al (ilk kez: oluşturulur ve başlangıç değerine getirilir)
+        // Get the texture (the first time: created and set to the initial value)
         CQ_API std::shared_ptr<RenderTargetTexture> Acquire(const std::string& path);
-        // Her karede bir kez (sahne çizimi başında): Realtime / OnLoad / istenen güncellemeler
+        // Once every frame (at the start of the scene drawing): Realtime / OnLoad / requested
+        // updates
         CQ_API void UpdateAll();
-        // OnDemand: bir sonraki karede güncelle; initialize = başlangıç değerine dön
+        // OnDemand: update on the next frame; initialize = return to the initial value
         CQ_API void RequestUpdate(const std::string& path, bool initialize = false);
-        // Son derleme hatası (Inspector gösterir)
+        // The last compile error (the Inspector shows it)
         CQ_API std::string GetError(const std::string& path);
         CQ_API uint64_t GetUpdateCount(const std::string& path);
         CQ_API void Shutdown();

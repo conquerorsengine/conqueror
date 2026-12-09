@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-// Düğüm grafiği varlıkları için ortak dosya biçimi (State Graph, Behavior Tree, Sound Cue, PCG Graph ...):
-// türü dosyadaki "NodeAsset" alanıyla belli olan düğümler, özellikleri ve aralarındaki bağlantılar. Çalışma zamanı
-// kendi türünün anlamını okur; düzenleyicide hepsi aynı genel panelle açılır.
+// Shared file format for node graph assets (State Graph, Behavior Tree, Sound Cue, PCG Graph ...): nodes whose
+// kind is given by the file's "NodeAsset" field, their properties and the links between them. The runtime reads
+// its own kind's meaning; in the editor all open with the same generic panel.
 namespace Conqueror::NodeAssets
 {
     struct Node
@@ -46,16 +46,16 @@ namespace Conqueror::NodeAssets
         void Remove(int id);
         bool Connect(int from, int fromPin, int to, int toPin);
         void Disconnect(int linkId);
-        // pin < 0: düğümün tüm çıkış / giriş bağlantıları
+        // pin < 0: all output / input links of the node
         std::vector<const Link*> Out(int node, int pin = -1) const;
         std::vector<const Link*> In(int node, int pin = -1) const;
         std::string ToText() const;
         bool FromText(const std::string& text);
     };
 
-    // Yol proje göreli olabilir; dosya değişmedikçe önbellekten döner
+    // The path may be project-relative; returned from the cache unless the file changed
     CQ_API bool Load(const std::string& path, File& out);
     CQ_API bool Save(const std::string& path, const File& file);
-    // Dosyanın "NodeAsset" türü (yoksa boş)
+    // The file's "NodeAsset" kind (empty if none)
     CQ_API std::string KindOf(const std::string& path);
 }

@@ -5,9 +5,10 @@
 #include <cstdint>
 #include <string>
 
-// Kamera -> doku (Godot SubViewport + ViewportTexture / Unity Camera.targetTexture): bu bileşenli kamera ekrana
-// değil "rt://Ad" dokusuna çizer; doku her doku alanında kullanılabilir (güvenlik kamerası, mini harita, ayna, portal).
-// Sahne HDR çizilir, ACES ton eşleme + pozlama ile sRGB dokuya çözülür. Kare başına sahne başına bir kez güncellenir.
+// Camera -> texture (Godot SubViewport + ViewportTexture / Unity Camera.targetTexture): a camera with this component
+// draws not to the screen but to the "rt://Name" texture; the texture can be used in any texture field (security
+// camera, minimap, mirror, portal). The scene is drawn in HDR and resolved into an sRGB texture with ACES tone mapping
+// + exposure. Updated once per frame per scene.
 namespace Conqueror
 {
     class Scene;
@@ -16,28 +17,28 @@ namespace Conqueror
 
     struct RenderTargetComponent
     {
-        std::string Asset;                    // .cqrt Render Texture (doluysa ad ve boyut ondan gelir)
+        std::string Asset;                    // .cqrt Render Texture (if set, the name and size come from it)
         std::string Name = "CameraView";
         int Width = 512;
         int Height = 512;
         RenderTargetUpdate UpdateMode = RenderTargetUpdate::Always;
-        float Exposure = 0.0f;                // EV (sahnenin pozlamasına eklenir)
-        // 313: Unity RenderTexture.antiAliasing / useMipMap + autoGenerateMips. Kenar yumuşatma: 0 yok, 1 2x, 2 4x, 3 8x MSAA
-        // (sahne çok örnekli hedefe çizilir, sonra çözülür); mipmap: her çizimden sonra üretilir, küçültülen doku (küçük önizleme,
-        // uzaktaki monitör) basamaklı / karıncalı görünmez
+        float Exposure = 0.0f;                // EV (added to the scene's exposure)
+        // 313: Unity RenderTexture.antiAliasing / useMipMap + autoGenerateMips. Anti-aliasing: 0 none, 1 2x, 2 4x, 3 8x MSAA (the
+        // scene is drawn into a multisampled target, then resolved); mipmaps: generated after every draw, so a minified texture (a
+        // small preview, a distant monitor) does not look stepped / grainy
         int AntiAliasing = 0;
         bool GenerateMipmaps = false;
 
-        // Çalışma zamanı
+        // Runtime
         bool RenderedOnce = false;
         int Renders = 0;                      // bilgi
     };
 
     namespace CameraRenderTargets
     {
-        // Ana görünümden önce çağrılır (sahne başına kare başına bir kez)
+        // Called before the main view (once per frame per scene)
         CQ_API void Render(Scene& scene);
-        // GPU kaynakları (Renderer kapanmadan önce)
+        // GPU resources (before the Renderer shuts down)
         CQ_API void Shutdown();
     }
 

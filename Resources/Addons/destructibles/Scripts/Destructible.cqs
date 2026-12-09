@@ -1,7 +1,8 @@
 using nativebridge;
 
-// Kırılabilir nesne: health biter (Damage iletisi) ya da breakImpulse'tan güçlü çarpışma olursa parçalanır.
-// Parçalar: pieces^3 küçük küp (nesnenin rengi ve boyutuyla), dışa itilir, fragmentLifetime sonra küçülüp silinir.
+// Destructible object: breaks apart when its health runs out (Damage message) or on a collision stronger than
+// breakImpulse. Pieces: pieces^3 small cubes (with the object's colour and size), pushed outward, shrunk and
+// deleted after fragmentLifetime.
 script Destructible : ConquerorScript
 {
     public float health = 50.0;
@@ -11,7 +12,7 @@ script Destructible : ConquerorScript
     public float fragmentLifetime = 4.0;
     public string lootPrefab = "";
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public bool broken = false;
     public int fragmentsSpawned = 0;
 
@@ -46,7 +47,7 @@ script Destructible : ConquerorScript
             {
                 for (var k = 0; k < n; k++)
                 {
-                    // Küp 2 birim: yerel konum -s..s aralığında hücre merkezleri
+                    // The cube is 2 units: cell centres in the local range -s..s
                     var lx = (-1.0 + (2.0 * i + 1.0) / n) * MathAbs(s.x);
                     var ly = (-1.0 + (2.0 * j + 1.0) / n) * MathAbs(s.y);
                     var lz = (-1.0 + (2.0 * k + 1.0) / n) * MathAbs(s.z);
@@ -64,7 +65,8 @@ script Destructible : ConquerorScript
                     EntityAddComponent(e, "BoxCollider");
                     AddScript(e, "Packages/destructibles/Scripts/Fragment.cqs");
                     SetScriptField(e, "lifetime", fragmentLifetime + MathRandom() * 0.5);
-                    // Patlama yönünde ilk hız (gövde bir sonraki karede kurulur: parça betiği Start'ta uygular)
+                    // Initial velocity along the blast (the body is set up next frame: the piece script applies
+                    // it at Start)
                     var dx = wx - p.x; var dy = wy - p.y + 0.3; var dz = wz - p.z;
                     var dl = MathMax(0.001, MathSqrt(dx * dx + dy * dy + dz * dz));
                     SetScriptField(e, "launchX", dx / dl * explosionForce);

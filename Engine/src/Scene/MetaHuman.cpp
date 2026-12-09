@@ -37,7 +37,8 @@ namespace Conqueror
 
         bool Has(const std::string& s, const char* word) { return s.find(word) != std::string::npos; }
 
-        // Ad eşleme biçimi: küçük harf, yalnız harf / rakam, "Maya.ön ek" atılır, sondaki left/right -> l/r
+        // Name matching form: lower case, letters / digits only, the "Maya." prefix dropped, a trailing
+        // left/right -> l/r
         std::string NormalizeShape(const std::string& name)
         {
             std::string n = name;
@@ -56,12 +57,12 @@ namespace Conqueror
             return out;
         }
 
-        // ── Live Link Face kayıtları (önbellek) ──
+        // ── Live Link Face recordings (cache) ──
         struct FaceRecording
         {
             std::vector<std::string> Curves;
-            std::vector<float> Times;                 // saniye (ilk satır 0)
-            std::vector<std::vector<float>> Rows;     // satır başına eğri değerleri
+            std::vector<float> Times;                 // seconds (the first row 0)
+            std::vector<std::vector<float>> Rows;     // curve values per row
             float Duration = 0.0f;
             fs::file_time_type Stamp{};
         };
@@ -136,7 +137,7 @@ namespace Conqueror
                 if (first < 0.0f) first = t;
                 t -= first;
                 if (!rec.Times.empty() && t < rec.Times.back())
-                    t = rec.Times.back();   // gün dönümü / bozuk zaman kodu
+                    t = rec.Times.back();   // day rollover / broken timecode
                 std::vector<float> values(cols.size(), 0.0f);
                 for (size_t c = 0; c < cols.size(); ++c)
                     if (cols[c] < (int)cells.size())
@@ -171,7 +172,7 @@ namespace Conqueror
         void UpdateLeaderPose(Scene& scene)
         {
             auto& reg = scene.m_Registry;
-            // İskelet çifti -> izleyen düğüm dizini başına önder düğüm dizini (-1 yok)
+            // Skeleton pair -> the leader node index per follower node index (-1 none)
             static auto& maps = *new std::map<std::pair<const Skeleton*, const Skeleton*>, std::vector<int>>();
             static thread_local Pose s_Pose;
             for (auto e : reg.view<LeaderPoseComponent>())
@@ -204,7 +205,8 @@ namespace Conqueror
                             map[i] = f->second;
                     it = maps.emplace(key, std::move(map)).first;
                 }
-                // Kendi pozu (yüz animasyonu, blend shape eğrileri) + ortak kemikler önderden
+                // Its own pose (face animation, blend shape curves) + the shared bones from the
+                // leader
                 if (const Pose* own = FinalPoseOf(scene, e); own && own->size() >= fNodes.size())
                     s_Pose = *own;
                 else
@@ -245,7 +247,7 @@ namespace Conqueror
                     if (lf.Time < 0.0f)
                         lf.Time = 0.0f;
                 }
-                // Satır arası doğrusal
+                // Linear between rows
                 auto hi = std::upper_bound(rec->Times.begin(), rec->Times.end(), lf.Time);
                 size_t i1 = (size_t)std::min<std::ptrdiff_t>(hi - rec->Times.begin(), (std::ptrdiff_t)rec->Times.size() - 1);
                 size_t i0 = i1 > 0 ? i1 - 1 : 0;
@@ -257,7 +259,7 @@ namespace Conqueror
                     lf.Mapped = 0;
                     continue;
                 }
-                // Eşleme: Remap tablosu, sonra normalize ad
+                // Matching: the Remap table, then the normalised name
                 std::unordered_map<std::string, std::string> remap;
                 {
                     std::stringstream ss(lf.Remap);
@@ -370,14 +372,14 @@ namespace Conqueror
                 error = "folder not found: " + mh.Folder;
                 return 0;
             }
-            // Önceki kurulumun parçaları
+            // The parts of the previous setup
             for (uint64_t id : mh.PartIds)
                 if (Entity old = scene.FindEntityByUUID(id))
                     scene.DestroyEntity(old);
             mh.PartIds.clear();
             mh.Body.clear();
             mh.Face.clear();
-            // Parçalar (alt klasörler dahil, ada göre sıralı)
+            // Parts (subfolders included, sorted by name)
             std::vector<fs::path> files;
             for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
             {
@@ -417,7 +419,8 @@ namespace Conqueror
                 mh.PartIds.push_back(e.GetComponent<IDComponent>().ID);
                 parts.push_back({ e, kind, model });
             }
-            // Gövde: "body" adlı (yoksa en çok kemikli) animasyonlu parça; yüz: "face"
+            // Body: the animated part named "body" (otherwise the one with the most bones); face:
+            // "face"
             Part* body = nullptr;
             for (auto& p : parts)
                 if (p.Kind == "body" && p.M->IsSkinned) { body = &p; break; }

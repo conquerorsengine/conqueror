@@ -28,15 +28,16 @@ namespace Conqueror
         void SetDarkThemeColors();
 
         enum class FontRole { Regular = 0, Bold, Large, Mono, Count };
-        // Editör fontları (Font Awesome ikonları Regular/Bold/Large'a birleştirilmiştir)
+        // Editor fonts (the Font Awesome icons are merged into Regular / Bold / Large)
         static ::ImFont* GetFont(FontRole role);
-        // Pencere bu kareyi göstermesin mi (bir kez okunur). ImGui ilk karesinde paneller henüz görünmez (yalnız menü çubuğu, gerisi
-        // siyah): o kare ekrana verilmez, pencere ilk kez tam yerleşimle görünür (238)
+        // Should the window not show this frame (read once). On ImGui's first frame the panels are not visible yet (only the menu
+        // bar, the rest black): that frame is not presented, the window first appears with the full layout (238)
         static bool ConsumeSkipPresent();
-        // Bu kare ekrana gönderilmez (editör açılırken düzen oturana kadar)
+        // This frame is not sent to the screen (until the layout settles while the editor opens)
         static void RequestSkipPresent();
-        // Açılış penceresi (270): sonraki Begin'de ImGui ekran boyutu bu olur (ana pencere yerine); EndInto kareyi o pencereye
-        // (ana bağlamla paylaşımlı OpenGL bağlamı) çizer ve gösterir, sonra ana bağlama döner
+        // Splash window (270): on the next Begin ImGui's display size becomes this (instead of the main window's); EndInto
+        // draws the frame into that window (an OpenGL context shared with the main context) and shows it, then returns to the
+        // main context
         static void OverrideNextDisplaySize(float width, float height, float fbScaleX, float fbScaleY);
         void EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA);
 

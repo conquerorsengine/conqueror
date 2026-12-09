@@ -26,7 +26,7 @@ namespace Conqueror
 
     namespace
     {
-        // Windows derlemesi Wine/Proton altında mı (ntdll Wine'a özgü işlevi dışa aktarır)
+        // Is the Windows build running under Wine / Proton (ntdll exports a Wine-specific function)
         bool RunningUnderWine()
         {
 #ifdef _WIN32
@@ -149,14 +149,15 @@ namespace Conqueror
                 decided = ParseBackend(env, chosen);
         if (!decided)
             decided = ParseBackend(requested, chosen);
-        // "Auto": platformun yerel API'si — Windows: Direct3D 11, macOS: Metal (yoksa Vulkan / MoltenVK);
-        // Linux'ta en olgun yol OpenGL (Vulkan isteğe bağlı). Başlatılamazsa pencere OpenGL'e düşer.
+        // "Auto": the platform's native API - Windows: Direct3D 11, macOS: Metal (Vulkan / MoltenVK if
+        // not); on Linux the most mature path is OpenGL (Vulkan optional). If it cannot start, the window
+        // falls back to OpenGL.
         if (!decided)
         {
 #if defined(_WIN32) && defined(CQ_D3D11_ENABLED)
             chosen = Backend::Direct3D11;
     #ifdef CQ_VULKAN_ENABLED
-            // Wine'ın HLSL derleyicisi (vkd3d) çok yavaş (açılış dakikalar sürer); Wine'da Vulkan daha hızlı
+            // Wine's HLSL compiler (vkd3d) is very slow (startup takes minutes); on Wine Vulkan is faster
             if (RunningUnderWine())
                 chosen = Backend::Vulkan;
     #endif
@@ -169,7 +170,7 @@ namespace Conqueror
 #endif
         }
 #if defined(CQ_PLATFORM_IOS)
-        // iOS / iPadOS: OpenGL ES Apple'da kullanımdan kalktı; yalnız Metal
+        // iOS / iPadOS: OpenGL ES is deprecated on Apple; Metal only
         (void)decided;
         return Backend::Metal;
 #else

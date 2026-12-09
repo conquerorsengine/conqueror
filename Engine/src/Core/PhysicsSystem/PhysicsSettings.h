@@ -19,13 +19,13 @@ namespace Conqueror
     // 3D fizik motoru arka ucu (Project Settings > Physics)
     enum class PhysicsBackend3D : int
     {
-        Jolt = 0,   // varsayılan: oyun fiziği (karakter, eklemler, tetikleyiciler)
-        MuJoCo = 1  // DeepMind MuJoCo: hassas çok gövdeli dinamik (çalışma zamanında yüklenir)
+        Jolt = 0,   // default: game physics (characters, joints, triggers)
+        MuJoCo = 1  // DeepMind MuJoCo: precise multi-body dynamics (loaded at run time)
     };
 
     enum class MuJoCoIntegrator : int { Euler = 0, RK4, Implicit, ImplicitFast };
 
-    // Proje genelinde fizik ayarları (.cqproj içinde "Physics" altında saklanır)
+    // Project-wide physics settings (kept under "Physics" in the .cqproj)
     struct CQ_API PhysicsSettings
     {
         static constexpr int MaxLayers = 32;
@@ -35,26 +35,26 @@ namespace Conqueror
         glm::vec2 Gravity2D{ 0.0f, -9.81f };
 
         float FixedTimestep = 1.0f / 60.0f;  // saniye
-        int MaxSubSteps = 8;                 // kare başına en fazla sabit adım (yavaş karelerde patlamayı önler)
-        int CollisionSteps = 1;              // Jolt: adım başına çarpışma alt adımı
+        int MaxSubSteps = 8;                 // the maximum fixed steps per frame (prevents blow-ups on slow frames)
+        int CollisionSteps = 1;              // Jolt: collision sub-steps per step
         int VelocityIterations = 10;
         int PositionIterations = 2;
-        bool Interpolation = true;           // görsel dönüşümleri sabit adımlar arasında yumuşat
+        bool Interpolation = true;           // smooth the visual transforms between fixed steps
 
         float DefaultFriction = 0.6f;
         float DefaultRestitution = 0.0f;
         float SleepThreshold = 0.05f;        // m/s
         bool QueriesHitTriggers = true;
-        bool AutoSyncTransforms = true;      // betiklerin konum değişikliklerini gövdelere aktar
+        bool AutoSyncTransforms = true;      // carry the scripts' position changes over to the bodies
 
-        // Katman çarpışma matrisi: CollisionMatrix[i] bit j => i ve j katmanları çarpışır
+        // Layer collision matrix: CollisionMatrix[i] bit j => layers i and j collide
         std::array<uint32_t, MaxLayers> CollisionMatrix{};
 
         // MuJoCo
-        std::string MuJoCoLibraryPath;       // boşsa standart konumlarda aranır
+        std::string MuJoCoLibraryPath;       // searched in the standard locations if empty
         MuJoCoIntegrator Integrator = MuJoCoIntegrator::ImplicitFast;
         int MuJoCoIterations = 50;
-        float MuJoCoTimestepScale = 1.0f;     // MuJoCo iç adımı = FixedTimestep * ölçek
+        float MuJoCoTimestepScale = 1.0f;     // MuJoCo inner step = FixedTimestep * scale
 
         PhysicsSettings() { CollisionMatrix.fill(0xFFFFFFFFu); }
 
@@ -80,7 +80,7 @@ namespace Conqueror
             }
         }
 
-        // Etkin proje ayarları (proje yoksa varsayılanlar)
+        // The active project settings (the defaults without a project)
         static PhysicsSettings& Get();
 
         void Serialize(YAML::Emitter& out) const;

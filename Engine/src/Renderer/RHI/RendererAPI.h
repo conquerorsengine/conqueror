@@ -35,8 +35,9 @@ namespace Conqueror
         static API GetAPI() { return s_API; }
         static std::unique_ptr<RendererAPI> Create();
 
-        // Grafik arka ucu. Kaynak sınıfları (OpenGL*) her iki arka uçta da kullanılır: Vulkan arka ucu GL
-        // çağrılarını Vulkan'a çeviren katmandır (VkGL). Pencere oluşturulmadan önce seçilmelidir.
+        // Graphics back end. The resource classes (OpenGL*) are used on both back ends: the Vulkan back
+        // end is a layer translating GL calls into Vulkan (VkGL). Must be chosen before the window is
+        // created.
         enum class Backend
         {
             OpenGL = 0,
@@ -51,11 +52,12 @@ namespace Conqueror
         static const char* GetBackendName(Backend backend);
         static const char* GetBackendName() { return GetBackendName(s_Backend); }
         static bool IsBackendCompiled(Backend backend);
-        // Öncelik: komut satırı (--vulkan / --d3d11 / --d3d12 / --metal / --opengl / --renderer <ad>) > CQ_RENDERER ortam değişkeni >
-        // istenen ("Auto"/"OpenGL"/"Vulkan"/"Direct3D11"/"Direct3D12"/"Metal"). Auto: Windows'ta Direct3D 11, macOS'ta Metal, diğerlerinde OpenGL.
+        // Priority: the command line (--vulkan / --d3d11 / --d3d12 / --metal / --opengl / --renderer <name>) > the CQ_RENDERER environment
+        // variable > the requested one ("Auto" / "OpenGL" / "Vulkan" / "Direct3D11" / "Direct3D12" / "Metal"). Auto: Direct3D 11 on Windows, Metal
+        // on macOS, OpenGL elsewhere.
         static Backend ResolveBackend(int argc, char** argv, const std::string& requested);
         static bool ParseBackend(const std::string& name, Backend& out);
-        // Etkin GPU açıklaması (GL_RENDERER; Vulkan'da cihaz adı + API sürümü)
+        // Description of the active GPU (GL_RENDERER; on Vulkan the device name + API version)
         static std::string GetDeviceDescription();
 
     private:

@@ -1,7 +1,8 @@
 # template: basic3d
-# 199: UI kendi dosyasında (UI Widget .cqwidget, Unreal Widget Blueprint gibi): sahnedeki canvas "Save as UI Widget" ile dosyaya
-# taşınır, sahnede aynı adlı UI Widget bileşenli varlık kalır; Play'de widget'ın öğeleri betiklerden önce kurulur (adla bulunur);
-# widget çift tıklanınca kendi aşamasında (Prefab Mode) UI Editor'de açılır, değişiklik dosyaya yazılır; geri alma canvas'ı geri getirir
+# 199: UI in its own file (UI Widget .cqwidget, like Unreal's Widget Blueprint): a canvas in the scene moves into a file with "Save as
+# UI Widget", an entity with a UI Widget component of the same name stays in the scene; in Play the widget's elements are built before
+# the scripts (found by name); double-clicking the widget opens it in its own stage (Prefab Mode) in the UI Editor, changes are written
+# to the file; undo brings the canvas back
 wait 30
 uieditor new_canvas HUD
 uieditor add Button 400 300

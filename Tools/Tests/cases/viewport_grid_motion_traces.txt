@@ -1,10 +1,10 @@
 # template: fps
-# 355: Viewport'ta (yerel TAA ve TAA + NIS) kamera hızla hareket ederken ızgara çizgileri ve eksenler mavi küplerin üstünde parça parça
-# kalıyordu (kullanıcının yenihata.mp4'ü, 70-80. resimleri). 337 / 353 için eklenen titreme sayacı hareket ederken geçmişin kırpılmasını
-# atlatıyor, eski "açık" örtme payı küplerin üstüne taşınıyordu. Izgaranın örtülmesi artık görünümün opak çizimleri titreşimsiz, çıktı
-# çözünürlüğünün 3 katında yeniden çizilerek bulunur (hareket ederken geçmiş yok). Ölçü: aynı karenin ızgaradan önceki görüntüsünde mavi
-# olan (kenarından 3 piksel içeride) piksellerde ızgaranın 24 seviyeden çok değiştirdiği piksel, kare başına en çok. Hızlı yana kayma,
-# ileri geri uçuş ve dönme boyunca
+# 355: in the Viewport (native TAA and TAA + NIS), while the camera moved fast the grid lines and the axes stayed in pieces over the
+# blue cubes (the user's yenihata.mp4, images 70-80). The flicker counter added for 337 / 353 made the history skip its clamp while
+# moving, and the old "open" coverage share carried onto the cubes. The grid's occlusion is now found by redrawing the view's opaque
+# draws unjittered at 3 times the output resolution (no history while moving). Measure: in pixels that are blue in the same frame's
+# image before the grid (3 pixels in from their edge), the pixels the grid changes by more than 24 levels, the maximum per frame.
+# Through a fast strafe, a back and forth flight and a turn
 timeout 600
 wait_until 3000 layout_settled
 wait 10

@@ -21,7 +21,7 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Inspector ile paylaşılan seçim bilgisi (eski API)
+    // Selection info shared with the Inspector (old API)
     struct AnimatorSelectionInfo
     {
         bool HasSelection = false;
@@ -32,9 +32,9 @@ namespace Conqueror::Editor
         std::string TransitionTo;
     };
 
-    // Unity Animator penceresinin karşılığı: katmanlar, parametreler, durum
-    // makinesi grafiği (pan/zoom, kutu seçimi, sürükle, kopyala/yapıştır, geri al),
-    // sub-state machine gezinmesi, blend tree düzenleyici, canlı oynatma görünümü.
+    // The counterpart of Unity's Animator window: layers, parameters, the state machine graph (pan
+    // / zoom, box selection, drag, copy / paste, undo), sub-state machine navigation, a blend tree
+    // editor, a live playback view.
     class AnimatorPanel
     {
     public:
@@ -51,27 +51,27 @@ namespace Conqueror::Editor
         bool IsOpen() const { return m_IsOpen; }
         void SetOpen(bool open) { m_IsOpen = open; }
 
-        // Inspector: animator seçimi varsa özelliklerini çizer ve true döner
+        // Inspector: if there is an animator selection, draws its properties and returns true
         static bool DrawInspectorForSelection();
         static AnimatorSelectionInfo& GetSelectionInfo() { static AnimatorSelectionInfo s_Info; return s_Info; }
         static AnimationController* GetActiveController();
 
-        // Otomasyon / test erişimi
+        // Automation / test access
         AnimationController* GetController() { return m_Controller.get(); }
         void CreateStateAt(const std::string& name, const glm::vec2& position);
         void CreateTransition(const std::string& from, const std::string& to);
         void SelectNode(const std::string& name);
 
     private:
-        // ---- Seçim
+        // ---- Selection
         enum class SelectionKind { None, Node, Transition, Layer };
         enum class NodeKind { State, BlendTree, SubMachine, Entry, AnyState, Exit, Up };
 
         struct GraphNode
         {
             NodeKind Kind = NodeKind::State;
-            std::string Name;          // durum/alt makine adı ya da özel düğüm adı
-            glm::vec2* Position = nullptr; // modeldeki konuma doğrudan işaretçi
+            std::string Name;          // state / sub-machine name or a special node name
+            glm::vec2* Position = nullptr; // a direct pointer to the position in the model
             glm::vec2 Size{ 0.0f };
         };
 
@@ -81,7 +81,7 @@ namespace Conqueror::Editor
             int Index = -1;
         };
 
-        // ---- Çizim bölümleri
+        // ---- Drawing sections
         void DrawToolbar();
         void DrawLeftPane();
         void DrawLayersTab();
@@ -97,7 +97,7 @@ namespace Conqueror::Editor
         void DrawConditionsEditor(AnimTransition& transition);
         bool DrawClipCombo(const char* id, int& clipIndex, std::string& clipName);
 
-        // ---- Grafik yardımcıları
+        // ---- Graph helpers
         void BuildGraphNodes(std::vector<GraphNode>& nodes);
         AnimStateMachine* CurrentMachine();
         AnimLayer* CurrentLayer();
@@ -112,7 +112,7 @@ namespace Conqueror::Editor
         void HandleGraphContextMenu(std::vector<GraphNode>& nodes);
         void HandleKeyboard();
 
-        // ---- Düzenleme işlemleri
+        // ---- Edit operations
         void MarkDirty(const char* reason);
         void PushUndo();
         void Undo();
@@ -131,7 +131,7 @@ namespace Conqueror::Editor
         void NavigateUp();
         void ResetNavigation();
 
-        // ---- Hedef entity (klipler + canlı durum)
+        // ---- Target entity (clips + live state)
         const Model* TargetModel() const;
         AnimationComponent* TargetComponent() const;
         bool IsLive() const;
@@ -148,28 +148,28 @@ namespace Conqueror::Editor
         bool m_AutoSave = true;
         float m_AutoSaveTimer = 0.0f;
 
-        // Geri al / yinele (controller anlık görüntüleri)
+        // Undo / redo (controller snapshots)
         std::deque<AnimationController> m_UndoStack;
         std::deque<AnimationController> m_RedoStack;
 
         // Katman + gezinme
         int m_LayerIndex = 0;
-        std::vector<std::string> m_Path;  // aktif katman içindeki alt makine yolu
-        std::string m_BlendTreeState;     // boş değilse blend tree görünümü
+        std::vector<std::string> m_Path;  // the sub-machine path inside the active layer
+        std::string m_BlendTreeState;     // the blend tree view if not empty
 
-        // Grafik görünümü
+        // Graph view
         glm::vec2 m_Pan{ 40.0f, 40.0f };
         float m_Zoom = 1.0f;
         ImVec2 m_CanvasOrigin{ 0, 0 };
         ImVec2 m_CanvasSize{ 0, 0 };
         bool m_RequestFrameAll = true;
 
-        // Seçim
+        // Selection
         SelectionKind m_SelectionKind = SelectionKind::None;
         std::vector<std::string> m_SelectedNodes;
         TransitionRef m_SelectedTransition;
 
-        // Etkileşim durumu
+        // Interaction state
         bool m_DraggingNodes = false;
         bool m_DragMoved = false;
         bool m_BoxSelecting = false;

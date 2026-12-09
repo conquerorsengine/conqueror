@@ -46,7 +46,7 @@ float calculateOcclusion(vec2 lightPos)
     // Ekran merkezi
     vec2 screenCenter = vec2(0.5, 0.5);
     
-    // Light'tan merkeze doğru ray direction
+    // Ray direction from the light toward the centre
     vec2 rayDir = screenCenter - lightPos;
     float rayLength = length(rayDir);
     
@@ -56,7 +56,7 @@ float calculateOcclusion(vec2 lightPos)
     else
         return 1.0; // Light tam merkezde
     
-    // Ray marching: Light'tan merkeze doğru depth sample'ları al
+    // Ray marching: take depth samples from the light toward the centre
     int sampleCount = 16; // 16 sample
     float stepSize = rayLength / float(sampleCount);
     
@@ -68,15 +68,15 @@ float calculateOcclusion(vec2 lightPos)
         float t = float(i) / float(sampleCount);
         vec2 samplePos = lightPos + rayDir * (t * rayLength);
         
-        // Ekran sınırları içinde mi?
+        // Is it within the screen bounds?
         if (samplePos.x >= 0.0 && samplePos.x <= 1.0 && samplePos.y >= 0.0 && samplePos.y <= 1.0)
         {
             float depth = texture(u_DepthTexture, samplePos).r;
             
-            // Depth 0.99'dan küçükse (obje var) → engellenmiş
+            // If the depth is below 0.99 (there is an object) → occluded
             if (depth < 0.99)
             {
-                // Obje bulundu, occlusion arttır
+                // An object was found, increase the occlusion
                 occlusionSum += 1.0;
             }
             
@@ -84,12 +84,12 @@ float calculateOcclusion(vec2 lightPos)
         }
     }
     
-    // Eğer ray üzerinde obje varsa occlusion uygula
+    // If there are objects on the ray, apply the occlusion
     if (validSamples > 0)
     {
         float occlusionRatio = occlusionSum / float(validSamples);
         
-        // Occlusion ratio > 0.5 ise (yarıdan fazla sample engellenmiş) → tamamen kapat
+        // If the occlusion ratio > 0.5 (more than half the samples blocked) → hide completely
         if (occlusionRatio > 0.3)
             return 0.0;
         
@@ -97,14 +97,14 @@ float calculateOcclusion(vec2 lightPos)
         return 1.0 - (occlusionRatio * 3.0);
     }
     
-    return 1.0; // Hiç sample alınamadıysa tam görünür
+    return 1.0; // Fully visible if no sample could be taken
 }
 
 void main()
 {
     vec3 finalColor = vec3(0.0);
     
-    // Aspect ratio düzeltmesi (yuvarlak flare için)
+    // Aspect ratio correction (for a round flare)
     float aspectRatio = u_ViewportSize.x / u_ViewportSize.y;
     vec2 aspectCorrection = vec2(aspectRatio, 1.0);
     
@@ -113,7 +113,7 @@ void main()
         // Occlusion test
         float occlusion = calculateOcclusion(u_LightScreenPos);
         
-        // Eğer tamamen engellenmiş ise hiçbir şey çizme
+        // Draw nothing if fully occluded
         if (occlusion < 0.01)
         {
             FragColor = vec4(0.0);
@@ -132,7 +132,7 @@ void main()
                 float t = float(i) * 0.2;
                 vec2 haloPos = u_LightScreenPos - haloDir * t;
                 
-                // Aspect ratio düzeltmesi ile mesafe hesapla
+                // Compute the distance with the aspect ratio correction
                 vec2 diff = (v_TexCoord - haloPos) * aspectCorrection;
                 float haloDist = length(diff);
                 
@@ -143,7 +143,7 @@ void main()
             }
         }
         
-        // FLARE: Yumuşak parlama (texture-based or procedural glow) - dynamic element count
+        // FLARE: soft glow (texture-based or procedural glow) - dynamic element count
         if (u_FlareEnabled == 1 && u_FlareStrength > 0.0 && u_FlareElementCount > 0)
         {
             // Ekran merkezi
@@ -152,10 +152,10 @@ void main()
             
             for (int i = 0; i < u_FlareElementCount; i++)
             {
-                // Light'tan merkeze doğru farklı mesafelerde yerleştir
+                // Place at different distances from the light toward the centre
                 vec2 flareCenter = u_LightScreenPos + lightToCenter * u_FlareOffsets[i];
                 
-                // Aspect ratio düzeltmesi ile mesafe hesapla (yuvarlak flare)
+                // Compute the distance with the aspect ratio correction (a round flare)
                 vec2 diff = (v_TexCoord - flareCenter) * aspectCorrection;
                 float flareDist = length(diff);
                 

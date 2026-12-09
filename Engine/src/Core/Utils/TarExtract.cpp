@@ -20,18 +20,18 @@ namespace Conqueror::TarExtract
 
     namespace
     {
-        // Sıkıştırılmış dosyadan düz tar akışı
+        // A plain tar stream from a compressed file
         class Reader
         {
         public:
             virtual ~Reader() = default;
-            virtual size_t Read(void* dst, size_t n) = 0;   // 0: son ya da hata (Failed)
+            virtual size_t Read(void* dst, size_t n) = 0;   // 0: end or error (Failed)
             virtual float Progress() = 0;
             bool Failed = false;
             std::string Error;
         };
 
-        // gzip (ya da sıkıştırılmamış tar: zlib düz dosyayı da olduğu gibi okur)
+        // gzip (or an uncompressed tar: zlib reads a plain file as it is too)
         class GzReader : public Reader
         {
         public:
@@ -111,7 +111,8 @@ namespace Conqueror::TarExtract
                         got += k;
                         continue;
                     }
-                    // Girdi bittiyse ve çözücünün bekleyen çıktısı yoksa dosyadan oku
+                    // If the input ran out and the decoder has no pending output, read from the
+                    // file
                     if (m_InBuf.pos == m_InBuf.size && !m_LastOutputFull)
                     {
                         m_In.read(m_InData.data(), (std::streamsize)m_InData.size());
@@ -192,7 +193,7 @@ namespace Conqueror::TarExtract
 
         uint64_t Number(const char* p, size_t n)
         {
-            // GNU base-256 (büyük dosyalar) ya da sekizlik
+            // GNU base-256 (large files) or octal
             if ((unsigned char)p[0] & 0x80)
             {
                 uint64_t v = (unsigned char)p[0] & 0x7f;
@@ -209,7 +210,7 @@ namespace Conqueror::TarExtract
 
         fs::path FromUtf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 
-        // Hedefin içinde kalan normalleştirilmiş göreli yol; dışarı çıkıyorsa boş
+        // A normalised relative path that stays inside the target; empty if it leaves it
         fs::path SafeRelative(const std::string& name)
         {
             fs::path rel = FromUtf8(name).lexically_normal();
@@ -225,7 +226,7 @@ namespace Conqueror::TarExtract
 
         void ParsePax(const std::string& data, std::string& path, std::string& link)
         {
-            // "<uzunluk> anahtar=değer\n" kayıtları
+            // "<length> key=value\n" records
             size_t i = 0;
             while (i < data.size())
             {
@@ -235,7 +236,7 @@ namespace Conqueror::TarExtract
                 const size_t len = (size_t)std::strtoull(data.c_str() + i, nullptr, 10);
                 if (len == 0 || i + len > data.size())
                     break;
-                const std::string rec = data.substr(sp + 1, i + len - sp - 2);   // sondaki \n hariç
+                const std::string rec = data.substr(sp + 1, i + len - sp - 2);   // without the trailing \n
                 const size_t eq = rec.find('=');
                 if (eq != std::string::npos)
                 {
@@ -281,7 +282,7 @@ namespace Conqueror::TarExtract
                     error = reader->Error;
                     return false;
                 }
-                break;   // bitiş blokları olmadan biten arşiv de kabul
+                break;   // an archive ending without the end blocks is accepted too
             }
             if (std::all_of(header, header + 512, [](char c) { return c == 0; }))
             {
@@ -290,7 +291,7 @@ namespace Conqueror::TarExtract
                 continue;
             }
             zeroBlocks = 0;
-            // Sağlama toplamı (bozuk indirme)
+            // Checksum (a corrupt download)
             {
                 uint64_t sum = 0;
                 for (int i = 0; i < 512; ++i)
@@ -367,7 +368,7 @@ namespace Conqueror::TarExtract
             }
             if (type == '2' || type == '1')
             {
-                // Bağlantı hedefi de klasörün içinde kalmalı
+                // The link target must stay inside the folder too
                 const fs::path linkRel = type == '1' ? SafeRelative(link) : SafeRelative((rel.parent_path() / FromUtf8(link)).lexically_normal().generic_string());
                 if (linkRel.empty())
                 {
@@ -380,7 +381,7 @@ namespace Conqueror::TarExtract
                 else
                 {
 #ifdef _WIN32
-                    // Windows'ta sembolik bağlantı yetki ister: hedefi kopyala
+                    // Symbolic links need privileges on Windows: copy the target
                     if (fs::is_directory(root / linkRel, ec))
                         fs::copy(root / linkRel, target, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
                     else
@@ -400,7 +401,7 @@ namespace Conqueror::TarExtract
                 continue;
             }
             {
-                fs::remove(target, ec);   // eski sürümden kalan sembolik bağlantının içine yazılmasın
+                fs::remove(target, ec);   // do not write into a symbolic link left by an old version
                 std::ofstream out(target, std::ios::binary | std::ios::trunc);
                 if (!out)
                 {

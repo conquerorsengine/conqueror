@@ -9,9 +9,10 @@ namespace Conqueror
 {
     class Scene;
 
-    // Native Script bileşeninin .cpp kaynakları (ScriptableEntity sınıfları, motorun C++ API'si): motor kaynağı
-    // sistemin C++ derleyicisiyle paylaşımlı kitaplığa kendisi derler; kullanıcı DLL derlemez. Kaynak değişince Play'de
-    // yeniden derlenir. Derlenmiş oyunda kitaplık oyunun NativeScripts/ klasöründen yüklenir (derleyici gerekmez).
+    // The .cpp sources of the Native Script component (ScriptableEntity classes, the engine's C++ API): the engine
+    // compiles the source into a shared library itself with the system's C++ compiler; the user does not build a DLL.
+    // When the source changes it is recompiled at Play. In a built game the library is loaded from the game's
+    // NativeScripts/ folder (no compiler needed).
     namespace NativeScriptCompiler
     {
         struct Result
@@ -24,17 +25,20 @@ namespace Conqueror
 
         // .cpp / .cc / .cxx
         CQ_API bool IsSource(const std::string& path);
-        // Editörde derlenen kitaplık: <proje>/Library/NativeScripts/lib<ad>.so|.dll|.dylib
+        // The library compiled in the editor:
+        // <project>/Library/NativeScripts/lib<name>.so|.dll|.dylib
         CQ_API std::filesystem::path CompiledLibrary(const std::filesystem::path& source);
-        // Derlenmiş oyundaki hazır kitaplık: <oyun>/NativeScripts/lib<ad>.so|.dll|.dylib
+        // The ready library in a built game: <game>/NativeScripts/lib<name>.so|.dll|.dylib
         CQ_API std::filesystem::path PackagedLibrary(const std::filesystem::path& projectDir, const std::filesystem::path& source);
-        // Kitaplık yoksa ya da kaynaktan eskiyse derler (force: her durumda)
+        // Compiles if the library is missing or older than the source (force: always)
         CQ_API Result Compile(const std::filesystem::path& source, bool force = false);
-        // Yüklenecek kitaplık: oyunda hazır olanı, editörde derlenmişi (gerekirse derleyerek)
+        // The library to load: the ready one in the game, the compiled one in the editor (compiling
+        // if needed)
         CQ_API Result Resolve(const std::filesystem::path& source);
-        // Play başında: sahnedeki .cpp kaynaklı Native Script'ler derlenir (eskiyse), modül yeniden yüklenir, sınıf bağlanır
+        // At the start of Play: the Native Scripts with .cpp sources in the scene are compiled (if out of date), the module
+        // is reloaded, the class is bound
         CQ_API void PrepareScene(Scene& scene);
-        // Bulunan derleyici (boşsa yok) ve motor başlıkları kökü
+        // The compiler found (none if empty) and the root of the engine headers
         CQ_API std::string FindCompiler();
         CQ_API std::filesystem::path EngineSourceRoot();
     }

@@ -1,6 +1,7 @@
 #pragma once
 
-// LuaQ derleyicisinin iç yapıları: sözcükler, AST, ayrıştırıcı ve Luau yayıcısı (yalnızca LuaQ*.cpp)
+// Internal structures of the LuaQ compiler: tokens, AST, the parser and the Luau emitter (LuaQ*.cpp
+// only)
 
 #include <memory>
 #include <stdexcept>
@@ -15,13 +16,13 @@ namespace Conqueror::LuaQ::Detail
         std::string Message;
     };
 
-    // ───────────────────────────── Sözcükler
+    // ───────────────────────────── Tokens
     enum class Tok { Eof, Name, Number, String, Interp, Op };
 
     struct Token
     {
         Tok Type = Tok::Eof;
-        std::string Text;          // ad, ham sayı, ham dize (tırnaklarıyla), işleç
+        std::string Text;          // name, raw number, raw string (with its quotes), operator
         int Line = 1, Col = 1;
     };
 
@@ -37,7 +38,7 @@ namespace Conqueror::LuaQ::Detail
     struct Param
     {
         std::string Name;
-        ExprP Default;             // LuaQ: varsayılan değer
+        ExprP Default;             // LuaQ: default value
     };
 
     struct FuncBody
@@ -45,7 +46,7 @@ namespace Conqueror::LuaQ::Detail
         std::vector<Param> Params;
         bool Vararg = false;
         bool Async = false;
-        bool ImplicitSelf = false; // class yöntemleri ve a:b() bildirimleri
+        bool ImplicitSelf = false; // class methods and a:b() declarations
         std::unique_ptr<Block> Body;
         int Line = 0;
     };
@@ -67,13 +68,13 @@ namespace Conqueror::LuaQ::Detail
     {
         EK Kind = EK::Nil;
         int Line = 0, Col = 0;
-        std::string Text;          // ad / sayı / dize / işleç / alan ya da yöntem adı
-        ExprP A, B;                // ikili (A op B), tekli (A), alan (A.Text), indeks (A[B]), çağrı (A(...)), paren, ??
-        std::vector<ExprP> List;   // çağrı argümanları; if-ifadesi: [k1, d1, k2, d2, ..., değilse]; interp ifadeleri
+        std::string Text;          // name / number / string / operator / field or method name
+        ExprP A, B;                // binary (A op B), unary (A), field (A.Text), index (A[B]), call (A(...)), paren, ??
+        std::vector<ExprP> List;   // call arguments; if-expression: [c1, v1, c2, v2, ..., else]; interp expressions
         std::vector<TableItem> Items;
         std::unique_ptr<FuncBody> Func;
-        std::vector<std::string> Parts;  // interp: ham metin parçaları (List.size() + 1)
-        bool Optional = false;     // ?. ?[ ?: ?( : nesne nil ise zincirin geri kalanı nil
+        std::vector<std::string> Parts;  // interp: raw text pieces (List.size() + 1)
+        bool Optional = false;     // ?. ?[ ?: ?( : if the object is nil the rest of the chain is nil
     };
 
     enum class SK
@@ -105,16 +106,16 @@ namespace Conqueror::LuaQ::Detail
     {
         SK Kind = SK::Empty;
         int Line = 0, Col = 0;
-        std::vector<std::string> Names;      // local / for / destructure / enum adları
+        std::vector<std::string> Names;      // local / for / destructure / enum names
         std::vector<std::string> Attribs;    // local: "", "const", "close"
-        std::vector<ExprP> Targets, Values;  // atama hedefleri / değerler; return; for sınırları; if koşulları
-        std::string Op;                      // bileşik işleç; goto / etiket adı
+        std::vector<ExprP> Targets, Values;  // assignment targets / values; return; for bounds; if conditions
+        std::string Op;                      // compound operator; goto / label name
         std::vector<std::string> FuncPath;   // function a.b.c:d
         bool FuncMethod = false;
         std::unique_ptr<FuncBody> Func;
         std::unique_ptr<Block> Body, Else;
-        std::vector<std::unique_ptr<Block>> Blocks;  // if dalları
-        ExprP Cond;                          // while / repeat koşulu, match konusu
+        std::vector<std::unique_ptr<Block>> Blocks;  // if branches
+        ExprP Cond;                          // while / repeat condition, match subject
         std::string ClassName;
         ExprP Base;
         std::vector<ClassMember> Members;

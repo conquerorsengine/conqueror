@@ -21,7 +21,7 @@ namespace Conqueror::Editor
         Kind Type = Kind::Text;
         std::string Default;
         std::string Tooltip;
-        std::vector<std::string> Options;   // Choice: seçenekler; Asset: uzantılar ("@scripts" = tüm betik uzantıları)
+        std::vector<std::string> Options;   // Choice: options; Asset: extensions ("@scripts" = all script extensions)
     };
 
     struct NodeAssetType
@@ -30,29 +30,29 @@ namespace Conqueror::Editor
         ImU32 Color = IM_COL32(70, 90, 130, 255);
         std::vector<std::string> Inputs, Outputs;
         std::vector<NodeAssetProp> Props;
-        std::string TitleProp;              // doluysa başlıkta bu özellik gösterilir (durum adı gibi)
-        bool Single = false;                // grafikte yalnızca bir tane olabilir (Root / Output)
-        bool SingleInput = false;           // giriş pini tek bağlantı alır
+        std::string TitleProp;              // if set, this property is shown in the title (like a state name)
+        bool Single = false;                // there can be only one in the graph (Root / Output)
+        bool SingleInput = false;           // the input pin takes a single link
     };
 
     struct NodeAssetSchema
     {
-        std::string Kind;                   // dosyadaki NodeAsset değeri
+        std::string Kind;                   // the NodeAsset value in the file
         std::string Extension;
         std::string Title;
         std::string Icon;
-        std::string Hint;                   // araç çubuğundaki kısa kullanım notu
-        std::string MenuCategory;           // Create menüsü kategorisi
+        std::string Hint;                   // a short usage note in the toolbar
+        std::string MenuCategory;           // Create menu category
         std::string MenuSubmenu;
         std::string MenuTooltip;
         ImU32 Color = IM_COL32(120, 220, 200, 255);   // Content Browser simgesi
         std::vector<NodeAssetType> Types;
-        std::function<void(NodeAssets::File&)> Populate;                      // yeni dosyanın başlangıç içeriği
-        std::function<std::string(const NodeAssets::File&)> Validate;         // boş değilse uyarı olarak gösterilir
-        std::function<std::vector<int>(const std::string&)> ActiveNodes;      // oyun sırasında çalışan düğümler
+        std::function<void(NodeAssets::File&)> Populate;                      // the starting contents of a new file
+        std::function<std::string(const NodeAssets::File&)> Validate;         // shown as a warning if not empty
+        std::function<std::vector<int>(const std::string&)> ActiveNodes;      // nodes running during the game
     };
 
-    // Düğüm grafiği varlıklarının ortak düzenleyicisi: tuval, düğüm arama, bağlantılar, özellikler, geri al, otomatik kayıt.
+    // The shared editor of the node graph assets: canvas, node search, links, properties, undo, auto save.
     class NodeAssetPanel
     {
     public:
@@ -65,7 +65,7 @@ namespace Conqueror::Editor
         bool& GetIsOpen() { return m_IsOpen; }
         const std::filesystem::path& GetPath() const { return m_Path; }
 
-        // Varlığı panelde aç (Inspector düğmesi, çift tıklama)
+        // Open the asset in the panel (the Inspector button, double click)
         static inline std::function<void(const std::string&)> s_Open;
 
         static void Register(NodeAssetSchema schema);
@@ -73,9 +73,9 @@ namespace Conqueror::Editor
         static const NodeAssetSchema* SchemaForKind(const std::string& kind);
         static bool IsNodeAsset(const std::filesystem::path& path);
         static const std::vector<NodeAssetSchema>& Schemas();
-        // Yeni dosya: türün başlangıç içeriğiyle yazar
+        // New file: writes it with the type's starting contents
         static bool CreateFile(const NodeAssetSchema& schema, const std::filesystem::path& path);
-        // Düğüm özelliklerini türün varsayılanlarıyla doldurur
+        // Fills the node properties with the type's defaults
         static void FillDefaults(const NodeAssetSchema& schema, NodeAssets::Node& node);
 
         // Otomasyon
@@ -139,6 +139,6 @@ namespace Conqueror::Editor
         std::vector<int> m_PendingSelect;
     };
 
-    // Yerleşik grafik türlerini kaydeder (bir kez)
+    // Registers the built-in graph types (once)
     void RegisterBuiltinNodeAssetSchemas();
 }

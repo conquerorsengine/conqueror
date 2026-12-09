@@ -26,9 +26,9 @@ namespace Conqueror::AssetBundles
 
         struct Mounted
         {
-            std::string Name;           // arşiv adı (uzantısız)
-            std::string File;           // arşivin tam yolu
-            fs::path Root;              // çözüldüğü önbellek klasörü
+            std::string Name;           // archive name (without extension)
+            std::string File;           // the archive's full path
+            fs::path Root;              // the cache folder it is extracted to
             std::vector<std::string> Assets;
         };
 
@@ -51,7 +51,8 @@ namespace Conqueror::AssetBundles
         template<typename T> void Put(std::string& out, T v) { out.append(reinterpret_cast<const char*>(&v), sizeof(T)); }
         template<typename T> bool Take(std::ifstream& in, T& v) { return (bool)in.read(reinterpret_cast<char*>(&v), sizeof(T)); }
 
-        // CRC32 (IEEE, Crypto::CRC32Compute ile aynı değer): zlib'in tablolu sürümü, büyük oyun paketlerinde bit bit hesaptan çok hızlı
+        // CRC32 (IEEE, the same value as Crypto::CRC32Compute): zlib's table-driven version, much faster than bit-by-bit on large game
+        // bundles
         uint32_t Crc(const void* data, size_t size)
         {
             uLong crc = crc32(0L, Z_NULL, 0);
@@ -66,7 +67,8 @@ namespace Conqueror::AssetBundles
             return (uint32_t)crc;
         }
 
-        // Güvenlik: arşivdeki yol çıkarıldığı klasörün dışına çıkamaz (mutlak yol, sürücü adı, "..")
+        // Safety: a path in the archive cannot leave the folder it is extracted to (an absolute
+        // path, a drive name, "..")
         bool SafeRelativePath(const std::string& path)
         {
             const fs::path p = fs::path(path).lexically_normal();
@@ -87,7 +89,7 @@ namespace Conqueror::AssetBundles
             return true;
         }
 
-        // Tablo + veri başlangıcı
+        // Table + start of the data
         bool ReadHeader(std::ifstream& in, std::vector<FileEntry>& entries, std::string* error)
         {
             char magic[4];
@@ -114,7 +116,7 @@ namespace Conqueror::AssetBundles
                     if (error) *error = "corrupt file table";
                     return false;
                 }
-                // Güvenlik: arşivdeki yol önbellek klasörünün dışına çıkamaz
+                // Safety: a path in the archive cannot leave the cache folder
                 if (!SafeRelativePath(e.Path))
                 {
                     if (error) *error = "unsafe path in the bundle: " + e.Path;
@@ -159,7 +161,8 @@ namespace Conqueror::AssetBundles
     bool WriteEntries(const std::string& bundleFile, const std::vector<WriteEntry>& entries, std::string* error, const Progress& progress,
                       std::vector<FileEntry>* written)
     {
-        // Tablo kayıtları sabit boyutludur (yol uzunluğu belli): önce yer tutucu tablo, veri blokları, sonra gerçek tablo aynı yere
+        // Table records are fixed-size (the path length is known): first a placeholder table, the data blocks, then the real table
+        // in the same place
         std::vector<FileEntry> table(entries.size());
         for (size_t i = 0; i < entries.size(); ++i)
         {
@@ -211,7 +214,7 @@ namespace Conqueror::AssetBundles
                 return false;
             }
             const std::string& data = entries[i].Source.empty() && !entries[i].Generate ? entries[i].Data : loaded;
-            // Boş dosya: veri bloğu yok (zstd boş girdiyi sıkıştırmaz)
+            // Empty file: no data block (zstd does not compress empty input)
             std::vector<uint8_t> packed;
             if (!data.empty() && !Compression::Compress(data.data(), data.size(), packed, CompressionAlgorithm::Zstd, CompressionLevel::Default))
             {
@@ -255,7 +258,8 @@ namespace Conqueror::AssetBundles
         }
         if (!ReadHeader(in, entries, error))
             return false;
-        // Veri blokları tablo sırasıyla art arda: aranan girdinin konumu öncekilerin sıkıştırılmış boyutlarının toplamı
+        // The data blocks follow each other in table order: an entry's position is the sum of the compressed sizes of
+        // the ones before it
         const std::string key = fs::path(path).lexically_normal().generic_string();
         uint64_t offset = (uint64_t)in.tellg();
         for (const auto& e : entries)
@@ -357,7 +361,7 @@ namespace Conqueror::AssetBundles
     {
         fs::path file(bundleFileIn);
         std::error_code ec;
-        // Göreli yol: proje (editör) ya da oyunun veri klasörü
+        // Relative path: the project (editor) or the game's data folder
         if (file.is_relative() && Project::GetActive())
             if (fs::path p = Project::GetActiveProjectDirectory() / file; fs::exists(p, ec))
                 file = p;
@@ -385,7 +389,7 @@ namespace Conqueror::AssetBundles
         m.Root = root;
         if (!fs::exists(marker, ec))
         {
-            // İlk açılış: dosyalar önbelleğe çözülür ve doğrulanır
+            // First open: the files are extracted into the cache and verified
             in.close();
             fs::remove_all(root, ec);
             std::string extractError;

@@ -6,7 +6,8 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
-// Mobil / web / kum havuzlu sistemlerde dış program çalıştırılamaz (Android API < 28'de posix_spawn yok, iOS'ta yasak)
+// External programs cannot run on mobile / web / sandboxed systems (no posix_spawn below Android API 28, forbidden on
+// iOS)
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
 #define CQ_NO_CHILD_PROCESS 1
 #endif
@@ -32,7 +33,7 @@ namespace Conqueror
 #if defined(_WIN32) && !defined(CQ_NO_CHILD_PROCESS)
     namespace
     {
-        // CommandLineToArgvW kurallarına göre tek argüman (boşluk / tırnak / ters bölü)
+        // A single argument by the CommandLineToArgvW rules (spaces / quotes / backslashes)
         std::wstring QuoteArg(const std::wstring& arg)
         {
             if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos)
@@ -168,7 +169,8 @@ namespace Conqueror
             close(in[1]); close(out[0]);
             return false;
         }
-        // Süreç erken çıkarsa yazma SIGPIPE üretir: bu iş parçacığında engellenir, bekleyen sinyal sonra tüketilir
+        // If the process exits early, writing raises SIGPIPE: it is blocked on this thread and the pending signal
+        // is consumed afterwards
         sigset_t pipeSet, oldSet;
         sigemptyset(&pipeSet);
         sigaddset(&pipeSet, SIGPIPE);
@@ -186,7 +188,8 @@ namespace Conqueror
             off += (size_t)n;
         }
         close(in[1]);
-        // Bekleyen SIGPIPE (sigtimedwait macOS / iOS'ta yok): beklemedeyse sigwait hemen döner
+        // A pending SIGPIPE (sigtimedwait does not exist on macOS / iOS): if it is pending, sigwait
+        // returns at once
         sigset_t pending;
         sigemptyset(&pending);
         if (sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE))
@@ -210,7 +213,7 @@ namespace Conqueror
         while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
         if (exitCode)
             *exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-        // posix_spawnp programı bulamazsa çocuk 127 ile çıkar
+        // If posix_spawnp cannot find the program, the child exits with 127
         return !(WIFEXITED(status) && WEXITSTATUS(status) == 127);
 #endif
     }

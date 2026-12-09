@@ -1,10 +1,10 @@
 # sample-project: Parkour
-# 309: Create menüsünden Viewport'a sürüklenen küpün (Unreal Place Actors önizlemesi) kenarları sürüklerken merdivenliydi (kullanıcının
-# 629 / 630'u, Parkour Menu sahnesi). İki neden: TAA + NIS'te (TAAU) 3x3'ünde hareket eden nesne olan her pikselin geçmiş ağırlığı hız
-# vektörü kesin olsa da %50'ye iniyordu; ve küpün zemine değen alt kenarında 3x3'ün en yakın örneği önündeki durağan zemin olduğu için
-# kenarın geçmişi zeminin hareketiyle (kenarın eski yerinden) alınıp sıkı kırpılıyordu (TAA ve TAAU). Aynı sürükleme sabit adımla SSAA
-# (referans), TAA ve TAA + NIS ile kaydedilir; küpün alt kenarı çevresinde referanstan 8 seviyeden çok sapan kenar pikseli, kare başına:
-# TAA 75 -> 40, TAA + NIS 135 -> 96
+# 309: the edges of a cube dragged from the Create menu into the Viewport (Unreal's Place Actors preview) were stair-stepped while
+# dragging (the user's 629 / 630, the Parkour Menu scene). Two causes: with TAA + NIS (TAAU) every pixel with a moving object in its 3x3
+# had its history weight dropped to 50 % even with an exact velocity; and at the cube's bottom edge touching the floor the nearest
+# sample of the 3x3 was the static floor in front of it, so the edge's history was taken with the floor's motion (from the edge's old
+# place) and clamped tightly (TAA and TAAU). The same drag is recorded with a fixed step with SSAA (the reference), TAA and TAA + NIS;
+# edge pixels around the cube's bottom edge more than 8 levels off the reference, per frame: TAA 75 -> 40, TAA + NIS 135 -> 96
 timeout 600
 wait 60
 open_scene Assets/Scenes/Menu.cqscene

@@ -27,7 +27,7 @@ namespace Conqueror
 
         std::unordered_map<std::string, Entry>& Cache()
         {
-            static auto* cache = new std::unordered_map<std::string, Entry>();   // GL kaynakları: bilinçli sızdırılır
+            static auto* cache = new std::unordered_map<std::string, Entry>();   // GL resources: deliberately leaked
             return *cache;
         }
 
@@ -52,7 +52,7 @@ namespace Conqueror
                 return false;
             std::stringstream ss;
             ss << in.rdbuf();
-            // 394: editörün dışında taşınan dokular kimlikleriyle bulunur (AssetIds)
+            // 394: textures moved outside the editor are found by their IDs (AssetIds)
             out = AssetGuid::ResolveMoved(ss.str(), std::filesystem::path(path).filename().string());
             return true;
         }
@@ -60,7 +60,7 @@ namespace Conqueror
 
     namespace MaterialAsset
     {
-        // Dosyayı mevcut nesnenin üstüne yeniden oku (tüm kullanıcılar yeni hali görür)
+        // Re-read the file over the existing object (all users see the new state)
         static bool ReloadInPlace(const std::string& key, Entry& entry)
         {
             std::string text;
@@ -75,12 +75,12 @@ namespace Conqueror
             }
             fresh.Name = std::filesystem::path(key).stem().string();
             if ((fresh.GraphNodes.empty() || !fresh.GraphInitialized) && !fresh.LoadShaderFile())
-                fresh.MaterialShader = nullptr;   // graph / kod shader'ı yok: varsayılan PBR
+                fresh.MaterialShader = nullptr;   // no graph / code shader: the default PBR
             *entry.Mat = fresh;
             return true;
         }
 
-        // Üstü değişen varyantları yenile (zincir: varyantın varyantı)
+        // Refresh the variants whose parent changed (chain: a variant of a variant)
         static void RefreshVariantsOf(std::vector<std::string> changedKeys)
         {
             for (size_t i = 0; i < changedKeys.size() && i < 64; ++i)
@@ -180,7 +180,7 @@ namespace Conqueror
             std::vector<std::pair<std::string, Entry>> moved;
             for (auto it = cache.begin(); it != cache.end();)
             {
-                // Klasör taşındıysa içindeki malzemeler de
+                // If a folder moved, the materials in it too
                 if (it->first == a || it->first.rfind(a + "/", 0) == 0)
                 {
                     moved.push_back({ b + it->first.substr(a.size()), it->second });
@@ -238,7 +238,7 @@ namespace Conqueror
             const std::string k = Key(path);
             if (k.rfind(root + "/", 0) == 0)
                 return true;
-            // Projenin Packages klasörü de salt okunur (Content Browser ile aynı kural)
+            // The project's Packages folder is read-only too (the same rule as the Content Browser)
             const std::filesystem::path project = Project::GetActiveProjectDirectory();
             if (project.empty())
                 return false;
@@ -253,7 +253,7 @@ namespace Conqueror
             {
                 std::error_code ec;
                 if (!std::filesystem::exists(key, ec))
-                    continue;   // silindi: son yüklenen hali kalır
+                    continue;   // deleted: the last loaded state stays
                 auto t = MTime(key);
                 if (t == entry.Time)
                     continue;
@@ -264,7 +264,7 @@ namespace Conqueror
                     CQ_CORE_INFO("Material reloaded: {0}", key);
                 }
             }
-            // Kod shader'ı (.cqsh) dosyası değiştiyse yeniden derle (Unity: shader kaydedilince malzemeler güncellenir)
+            // Recompile if the code shader (.cqsh) file changed (Unity: the materials update when the shader is saved)
             for (auto& [key, entry] : Cache())
                 if (entry.Mat && !entry.Mat->ShaderPath.empty() && entry.Mat->MaterialShader && entry.Mat->MaterialShader->IsSourceModified())
                     entry.Mat->LoadShaderFile();

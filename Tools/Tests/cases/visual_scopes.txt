@@ -1,7 +1,7 @@
 # template: empty
-# Unity değişken kapsamları ve Unreal yerel değişkenleri: Object (aynı varlıktaki grafikler paylaşır, başka varlık görmez), Scene
-# (sahnedeki tüm grafikler), Application (oyun boyunca; Play durunca sıfırlanır), Saved (PlayerPrefs: iki Play arasında kalır),
-# Local (yalnız fonksiyonunda; dışarıda kullanılınca derleme hatası). İki grafik, iki varlık, iki Play turu.
+# Unity variable scopes and Unreal local variables: Object (graphs on the same entity share it, another entity does not see it),
+# Scene (all graphs in the scene), Application (for the whole game; reset when Play stops), Saved (PlayerPrefs: kept between two
+# Plays), Local (only in its function; a compile error when used outside). Two graphs, two entities, two Play rounds.
 wait 40
 vs new Assets/Scripts/ScopeA.cqgraph
 vsx saved_clear Runs
@@ -45,7 +45,7 @@ vsx node setBoots var.set
 vsx prop setBoots Variable Boots
 vsx link setRuns Then setBoots In
 vsx link addBoots Result setBoots Value
-# Fonksiyon + yerel değişken: Twice(X) { Tmp = X * 2; return Tmp; }
+# Function + local variable: Twice(X) { Tmp = X * 2; return Tmp; }
 vsx node fn event.function
 vsx prop fn Name Twice
 vsx prop fn Inputs X
@@ -85,7 +85,7 @@ vsx link getBoots2 Value setBootsSeen Value
 vs expect_errors 0
 vs expect_code VSSetVar(
 vs expect_code var\s_l_Tmp
-# Yerel değişken fonksiyonun dışında: hata
+# A local variable outside its function: error
 vsx node badGet var.get
 vsx prop badGet Variable Tmp
 vsx node badPrint action.print

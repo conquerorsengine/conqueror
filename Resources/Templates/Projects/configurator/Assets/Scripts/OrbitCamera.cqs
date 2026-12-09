@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Sergi kamerası: sol / sağ fare sürükle = etrafında dön, tekerlek = yakınlaş, boşta kalınca yavaşça kendiliğinden döner.
-// Configurator hazır açılar için GoTo(yaw, pitch, distance) çağırır (yumuşak geçiş). Arayüz üstündeyken fare yok sayılır.
+// Showcase camera: left / right mouse drag = orbit, wheel = zoom, slowly turns by itself when idle. The Configurator
+// calls GoTo(yaw, pitch, distance) for preset angles (smooth transition). The mouse is ignored over the UI.
 script OrbitCamera : ConquerorScript
 {
     public float targetX = 0.0;
@@ -13,7 +13,7 @@ script OrbitCamera : ConquerorScript
     public float minDistance = 2.0;
     public float maxDistance = 13.0;
     public float sensitivity = 0.25;
-    public float idleSpin = 4.0;              // derece / s (boştayken)
+    public float idleSpin = 4.0;              // degrees / s (when idle)
     public float sharpness = 6.0;
 
     private float wantYaw = 145.0;
@@ -44,14 +44,15 @@ script OrbitCamera : ConquerorScript
         idle = -4.0;
     }
 
-    // Detay görünümü (jant, far): hedef yüksekliği de değişir
+    // Detail view (rim, headlight): the target height changes too
     func GoToPoint(y, p, d, ty)
     {
         GoTo(y, p, d);
         wantTY = ty;
     }
 
-    // Sürücü koltuğu: hedef aracın içinde, kamera hedefin çevresinde değil hedefin yerinde döner
+    // Driver's seat: the target is inside the car, the camera turns in place at the target instead
+    // of around it
     func Interior()
     {
         interior = true;
@@ -92,7 +93,7 @@ script OrbitCamera : ConquerorScript
         var pr = MathDegToRad(pitch);
         if (interior)
         {
-            // Sürücü göz hizası (ortadaki koltuk), ileri bakış
+            // Driver's eye level (the middle seat), looking ahead
             EntitySetWorldPosition(GetEntityId(), targetX, targetY, targetZ - 0.22);
             SetRotation(pitch, yaw, 0);
         }
@@ -105,7 +106,7 @@ script OrbitCamera : ConquerorScript
             SetRotation(-pitch, yaw, 0);
         }
         EntitySetComponentField(GetEntityId(), "Camera", "FieldOfView", fov);
-        // Odak mesafesi (alan derinliği)
+        // Focus distance (depth of field)
         RenderSettingSet("Post.FocusDistance", interior ? 1.0 : distance);
     }
 }

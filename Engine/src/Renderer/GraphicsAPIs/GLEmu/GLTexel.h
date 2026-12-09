@@ -1,7 +1,7 @@
 #pragma once
 
-// GL çeviri katmanlarının API'den bağımsız texel dönüşümleri (MtlGL, WebGPU). GL iç biçimi -> texel türü,
-// GL kaynak verisi -> sıkı paketlenmiş satırlar, geri okuma, glClearTexImage değeri.
+// API-independent texel conversions of the GL translation layers (MtlGL, WebGPU). GL internal format ->
+// texel type, GL source data -> tightly packed rows, read-back, the glClearTexImage value.
 
 #include <glad/glad.h>
 
@@ -22,7 +22,7 @@ namespace Conqueror::GLEmu
     {
         TexelKind Kind = TexelKind::RGBA8;
         int Channels = 4;
-        int Bytes = 4;                                   // texel başına bayt (derinlikte yalnızca derinlik düzlemi)
+        int Bytes = 4;                                   // bytes per texel (for depth only the depth plane)
         bool Depth = false, Stencil = false, Integer = false;
     };
 
@@ -32,11 +32,12 @@ namespace Conqueror::GLEmu
     int GLChannels(GLenum format);
     int GLTypeSize(GLenum type);
 
-    // GL kaynak verisini texel türünün satırlarına çevirir (sıkı paket: genişlik * Bytes). Dönüşüm gerekmiyorsa data'yı döndürür.
+    // Converts GL source data into rows of the texel type (tightly packed: width * Bytes). Returns data if no conversion is
+    // needed.
     const uint8_t* ConvertUpload(TexelKind dst, int w, int h, GLenum format, GLenum type, const void* data, int unpackRowLength, int unpackAlignment,
                                  std::vector<uint8_t>& staging, size_t& pitch);
-    // Texel satırlarını (src, srcPitch) GL biçimine yazar
+    // Writes texel rows (src, srcPitch) in the GL format
     void ConvertReadback(TexelKind src, const uint8_t* data, size_t srcPitch, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
-    // glClearTexImage verisi -> renk / derinlik + şablon
+    // glClearTexImage data -> colour / depth + stencil
     void ParseClearValue(bool depth, bool integer, GLenum format, GLenum type, const void* data, float color[4], float& depthValue, uint8_t& stencil);
 }

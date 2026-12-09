@@ -1,10 +1,10 @@
 # template: fps
-# 286: uzaktan (45 m) piramidin küpleri arasındaki çizgiler TAA + NIS'te birbirine karışıyordu. Ölçü: SSAA'da işaretlenen aralık
-# noktalarında parlaklık düşüşü (viewport_gap_dip). Eskiden SSAA 22.1, yerel TAA 18.6, TAA + NIS 17.0 (yerelin %91'i). Nedenler: SSAO
-# iç çözünürlükte hesaplanıp 5x5 bulanıklaştırması ekranda 1.5 kat geniş yayılıyordu (zamansal yükseltmede süzgeç çıktı pikselinde
-# yerel kadar dar), ince aralıkta TAAU'nun dur-birik süzgeci yerel TAA'nınkinden genişti ve kenar maskesi aralığı hiç keskinleştirmiyordu
-# (yerel TAA TAA Sharpness uygular; siluetler 330 / 314 merdiveni yüzünden keskinleşmez, taau_nis_edge_stairs). Bu ölçüyle yerel TAA 19.4-19.6,
-# TAA + NIS eskiden yerelin %90.7'si (17.76), şimdi %94.0'ı (18.18)
+# 286: from afar (45 m) the lines between the pyramid's cubes ran together with TAA + NIS. Measure: the brightness dip at the gap points marked
+# in SSAA (viewport_gap_dip). Before: SSAA 22.1, native TAA 18.6, TAA + NIS 17.0 (91 % of native). Causes: SSAO was computed at the internal
+# resolution and its 5x5 blur spread 1.5 times wider on screen (with temporal upscaling the filter is as narrow as native at the output pixel),
+# in a thin gap TAAU's still-accumulation filter was wider than native TAA's, and the edge mask did not sharpen the gap at all (native TAA
+# applies TAA Sharpness; silhouettes are not sharpened because of the 330 / 314 stairs, taau_nis_edge_stairs). With this measure native TAA
+# 19.4-19.6, TAA + NIS 90.7 % of native before (17.76), now 94.0 % (18.18)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

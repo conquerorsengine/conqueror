@@ -1,8 +1,9 @@
 using nativebridge;
 
-// Düşman beyni: Devriye -> (görünce) Kovala -> (menzilde) Saldır -> (kaybedince) Ara -> Devriye
-// Hedef: targetTag etiketli en yakın nesne (ya da targetName). Görüş: menzil + açı + engelsiz ışın.
-// NavMesh Agent varsa yol bulma onunla; yoksa Character Controller ile düz yürür.
+// Enemy brain: Patrol -> (on sight) Chase -> (in range) Attack -> (when lost) Search -> Patrol.
+// Target: the nearest object tagged targetTag (or targetName). Sight: range + angle + an
+// unobstructed ray. With a NavMesh Agent, pathfinding uses it; otherwise it walks straight with the
+// Character Controller.
 script EnemyAI : ConquerorScript
 {
     public string targetTag = "Player";
@@ -23,7 +24,7 @@ script EnemyAI : ConquerorScript
     public float turnSpeed = 540.0;
     public float gravity = 20.0;
 
-    // Çalışma zamanı bilgisi
+    // Runtime state
     public string state = "Patrol";
     public bool seesTarget = false;
     public int attacks = 0;
@@ -102,7 +103,8 @@ script EnemyAI : ConquerorScript
         return false;
     }
 
-    // Menzil, görüş açısı ve engelsiz ışın; çok yakındaysa (duyma menzili) açıya bakılmaz
+    // Range, field of view and an unobstructed ray; when very close (hearing range) the angle is
+    // ignored
     func CanSee()
     {
         if (target == null || !EntityIsValid(target)) { return false; }
@@ -120,7 +122,7 @@ script EnemyAI : ConquerorScript
             var cosA = (f.x * dx + f.z * dz) / MathMax(0.0001, d * MathSqrt(f.x * f.x + f.z * f.z));
             if (cosA < MathCos(MathDegToRad(sightAngle * 0.5))) { return false; }
         }
-        // Göz hizasından hedefin gövde ortasına ışın
+        // A ray from eye level to the middle of the target's body
         var ey = me.y + eyeHeight;
         var ty = t.y + 1.0;
         var rx = dx;
@@ -202,7 +204,7 @@ script EnemyAI : ConquerorScript
         var arrived = MoveTowards(lastX, lastZ, patrolSpeed * 1.4, dt, 0.6);
         if (arrived)
         {
-            // Bulunduğu yerde dönerek bak
+            // Look around by turning in place
             var r = GetRotation();
             SetRotation(r.x, r.y + 90 * dt, r.z);
         }
@@ -221,7 +223,7 @@ script EnemyAI : ConquerorScript
         if (useNav) { NavStop(); navX = 1e9; navZ = 1e9; }
     }
 
-    // Hedefe yürü (NavMesh ya da düz); vardıysa true
+    // Walk to the target (NavMesh or straight); true when arrived
     func MoveTowards(x, z, speed, dt, stopDistance)
     {
         var me = EntityGetWorldPosition(GetEntityId());
@@ -231,7 +233,8 @@ script EnemyAI : ConquerorScript
         if (d <= stopDistance) { return true; }
         if (useNav)
         {
-            // Hedef belirgin şekilde değişince ya da aralıklarla yeniden yol iste (her kare değil)
+            // Request a path again when the target changes clearly or at intervals (not every
+            // frame)
             repath -= dt;
             var moved = (x - navX) * (x - navX) + (z - navZ) * (z - navZ) > 0.25;
             if (moved || repath <= 0 || NavIsStopped())
@@ -274,7 +277,7 @@ script EnemyAI : ConquerorScript
 
     func OnDamaged(amount)
     {
-        // Saldırıya uğrayınca hedefi fark eder
+        // Notices the target when attacked
         if (state == "Patrol" || state == "Search")
         {
             if (target == null) { target = FindTarget(); }

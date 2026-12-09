@@ -1,9 +1,9 @@
 # template: fps
-# 354 (geri tepmeyle): FSR AA'da köprünün altında ateş edince tavan karolarının çizgileri ~1.5 saniye beyaz kalıyordu. Geri tepme
-# kamerayı her atışta kıpırdattığı için pikseller hareketli sayılıyor, FSR 2'nin birikim geçişindeki ışık dondurması onlara
-# uygulanmıyordu (fsraa_fire_whitening kamera dururken). Namlu alevinin nokta ışığının katkısı artık FSR 2'nin girdisinden
-# çıkarılıp gösterilen görüntüye eklenir (TransientLight.cqsh). Ölçü: alevden sonraki 31 karede SSAA'nın düz olduğu yerde 12
-# seviyeden çok sapan piksel, kare başına (eski ortalama 26.3 / 27.8, en çok 471 / 488; yeni 2.8 / 1.5, en çok 18 / 15)
+# 354 (with recoil): with FSR AA, firing under the bridge left the lines of the ceiling tiles white for ~1.5 seconds. Since the
+# recoil moved the camera on every shot, the pixels counted as moving and the light freeze in FSR 2's accumulation pass did not
+# apply to them (fsraa_fire_whitening is with a still camera). The muzzle flame's point light contribution is now taken out of
+# FSR 2's input and added to the displayed image (TransientLight.cqsh). Measure: pixels more than 12 levels off where SSAA is
+# flat over the 31 frames after the flame, per frame (old mean 26.3 / 27.8, max 471 / 488; new 2.8 / 1.5, max 18 / 15)
 timeout 400
 wait 60
 focus Game

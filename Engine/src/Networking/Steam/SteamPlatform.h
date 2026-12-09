@@ -9,28 +9,28 @@
 
 namespace Conqueror
 {
-    // Steamworks entegrasyonu. steam_api kitaplığı (libsteam_api.so / steam_api64.dll / libsteam_api.dylib)
-    // çalışma zamanında yüklenir; SDK derleme bağımlılığı yoktur. Steam istemcisi çalışmıyorsa ya da
-    // kitaplık bulunamazsa her şey zararsızca devre dışı kalır (IsAvailable() == false).
+    // Steamworks integration. The steam_api library (libsteam_api.so / steam_api64.dll / libsteam_api.dylib)
+    // is loaded at run time; there is no SDK build dependency. If the Steam client is not running or the
+    // library is not found, everything is harmlessly disabled (IsAvailable() == false).
     //
-    // Geliştirmede oyun klasörüne steam_appid.txt (ör. 480 = Spacewar test uygulaması) konmalıdır.
+    // During development steam_appid.txt (e.g. 480 = the Spacewar test app) must be put into the game folder.
     class CQ_API SteamPlatform
     {
     public:
-        // Kitaplığı yükler ve SteamAPI'yi başlatır (tekrar çağrılabilir)
+        // Loads the library and starts SteamAPI (may be called again)
         static bool Initialize();
         static void Shutdown();
         static bool IsAvailable();
         static const std::string& GetLastError();
 
-        // Her karede: geri çağrıları işler (lobi sonuçları, P2P oturum istekleri)
+        // Every frame: processes the callbacks (lobby results, P2P session requests)
         static void RunCallbacks();
 
         static uint64_t GetSteamID();
         static std::string GetPersonaName();
 
-        // ── Lobiler ──
-        // Sonuç geri çağrı ile gelir: lobi kimliği (başarısızsa 0)
+        // ── Lobbies ──
+        // The result comes with a callback: the lobby ID (0 on failure)
         static bool CreateLobby(int maxMembers, bool publicLobby);
         static bool JoinLobby(uint64_t lobbyId);
         static void LeaveLobby();
@@ -45,18 +45,18 @@ namespace Conqueror
             std::function<void(uint64_t lobbyId)> LobbyCreated;
             std::function<void(uint64_t lobbyId, uint64_t ownerId)> LobbyEntered;
             std::function<void(const std::vector<uint64_t>& lobbies)> LobbyList;
-            std::function<void(uint64_t lobbyId)> JoinRequested;   // arkadaş daveti / overlay "Join game"
+            std::function<void(uint64_t lobbyId)> JoinRequested;   // friend invite / overlay "Join game"
         };
         static Events& GetEvents();
 
-        // ── P2P mesajları (ISteamNetworkingMessages) — NetTransportSteam kullanır ──
+        // ── P2P messages (ISteamNetworkingMessages) - used by NetTransportSteam ──
         static bool SendP2P(uint64_t steamId, const void* data, uint32_t size, bool reliable, int channel);
-        // Bir kanaldaki bekleyen mesajları alır: (gönderen, veri)
+        // Receives the pending messages on a channel: (sender, data)
         static void ReceiveP2P(int channel, std::vector<std::pair<uint64_t, std::vector<uint8_t>>>& out);
         static void AcceptP2PSession(uint64_t steamId);
         static void CloseP2PSession(uint64_t steamId);
         static float GetP2PPing(uint64_t steamId);
-        // Oturum isteği / hata bildirimleri (taşıyıcı bağlantı olaylarına çevirir)
+        // Session request / error notifications (the transport turns them into connection events)
         static std::function<void(uint64_t steamId)>& OnSessionRequest();
         static std::function<void(uint64_t steamId)>& OnSessionFailed();
     };

@@ -31,7 +31,7 @@ namespace Conqueror
             return t.Heights[(size_t)Idx(t, x, z)];
         }
 
-        // ---------------------------------------------------------- Gürültü (Perlin)
+        // ---------------------------------------------------------- Noise (Perlin)
         struct Perlin
         {
             std::array<int, 512> P{};
@@ -235,7 +235,7 @@ namespace Conqueror
             return false;
         d /= dl;
 
-        // Sınırlayıcı kutuya giriş/çıkış
+        // Entry / exit of the bounding box
         glm::vec3 bmin, bmax;
         GetLocalBounds(t, bmin, bmax);
         bmin.y -= 0.01f; bmax.y += 0.01f;
@@ -256,7 +256,7 @@ namespace Conqueror
                 return false;
         }
 
-        // Hücre boyutunun yarısı adımla ilerle, işaret değişince ikili arama
+        // March in half-cell steps, binary search when the sign changes
         const float cell = std::min(t.Width, t.Length) / std::max(1, t.Resolution - 1);
         const float step = std::max(cell * 0.5f, 1e-3f);
         auto above = [&](float s) { glm::vec3 p = o + d * s; return p.y - GetHeightLocal(t, p.x, p.z); };
@@ -333,7 +333,7 @@ namespace Conqueror
         }
         else if (t.DirtyRegion.z >= t.DirtyRegion.x)
         {
-            // Değişen satırlar (+1 kenar normaller için)
+            // Changed rows (+1 edge for the normals)
             int z0 = std::max(0, t.DirtyRegion.y - 1), z1 = std::min(r - 1, t.DirtyRegion.w + 1);
             int x0 = std::max(0, t.DirtyRegion.x - 1), x1 = std::min(r - 1, t.DirtyRegion.z + 1);
             for (int z = z0; z <= z1; ++z)
@@ -357,7 +357,7 @@ namespace Conqueror
         for (int i = 0; i < t.LayerCount; ++i)
         {
             auto& layer = t.Layers[(size_t)i];
-            // Terrain Layer varlığı: değerler dosyadan
+            // Terrain Layer asset: the values from the file
             if (!layer.Asset.empty())
             {
                 TerrainLayer fromAsset;
@@ -399,7 +399,7 @@ namespace Conqueror
         Renderer3D::DrawTerrain(t.RuntimeMesh, transform, params);
     }
 
-    // ------------------------------------------------------------------ Fırçalar
+    // ------------------------------------------------------------------ Brushes
 
     void TerrainSystem::ApplyBrush(TerrainComponent& t, TerrainBrushOp op, const TerrainBrush& brush, const glm::vec2& c, float dt)
     {
@@ -407,7 +407,7 @@ namespace Conqueror
         const float radius = std::max(brush.Radius, 0.01f);
         const float strength = std::clamp(brush.Strength, 0.0f, 1.0f);
 
-        // Brush varlığı: maske dokusu şekli verir (döndürme / ölçek / ek yumuşatma)
+        // Brush asset: the mask texture gives the shape (rotation / scale / extra softening)
         TerrainBrushAsset shape;
         const bool masked = !brush.Brush.empty() && TerrainAssets::LoadBrush(brush.Brush, shape) && !shape.Mask.empty();
         const float shapeRadius = radius * (masked ? std::max(shape.Scale, 0.05f) : 1.0f);
@@ -416,7 +416,7 @@ namespace Conqueror
             const float dist = glm::length(d);
             if (masked)
             {
-                // Fırça alanı kare: maske uv'si (döndürülmüş)
+                // The brush area is a square: the mask uv (rotated)
                 glm::vec2 q(d.x * cr + d.y * sr2, -d.x * sr2 + d.y * cr);
                 glm::vec2 uv = q / (2.0f * shapeRadius) + 0.5f;
                 if (uv.x < 0.0f || uv.y < 0.0f || uv.x > 1.0f || uv.y > 1.0f)
@@ -438,11 +438,11 @@ namespace Conqueror
             float hard = 1.0f - std::clamp(brush.Falloff, 0.0f, 1.0f);
             if (x <= hard) return 1.0f;
             float s = (x - hard) / std::max(1e-4f, 1.0f - hard);
-            return 0.5f * (1.0f + std::cos(s * 3.14159265f)); // kosinüs düşüşü
+            return 0.5f * (1.0f + std::cos(s * 3.14159265f)); // cosine falloff
         };
         auto weightAt = [&](float dist) { return weightAtVec(glm::vec2(dist, 0.0f)); };
         (void)weightAt;
-        const float reach = masked ? shapeRadius * 1.415f : radius;   // döndürülmüş kare maskenin köşeleri dahil
+        const float reach = masked ? shapeRadius * 1.415f : radius;   // including the corners of a rotated square mask
 
         if (op == TerrainBrushOp::Paint)
         {
@@ -478,7 +478,7 @@ namespace Conqueror
         if (x0 > x1 || z0 > z1)
             return;
 
-        // Saniye başına yaklaşık %50 yükseklik (Strength=1)
+        // About 50 % of the height per second (Strength=1)
         const float rate = strength * dt * 0.5f;
         std::vector<float> src;
         if (op == TerrainBrushOp::Smooth)
@@ -528,7 +528,7 @@ namespace Conqueror
         t.ColliderVersion++;
     }
 
-    // ------------------------------------------------------------------ Üretim
+    // ------------------------------------------------------------------ Generation
 
     void TerrainSystem::GenerateNoise(TerrainComponent& t, const TerrainNoiseSettings& s)
     {
@@ -663,7 +663,7 @@ namespace Conqueror
             {
                 float lx = (x + 0.5f) / sr * t.Width, lz = (z + 0.5f) / sr * t.Length;
                 float h01 = (GetHeightLocal(t, lx, lz) / std::max(t.Height, 1e-4f) - mn) / range;
-                float slope = 1.0f - GetNormalLocal(t, lx, lz).y; // 0 düz .. 1 dikey
+                float slope = 1.0f - GetNormalLocal(t, lx, lz).y; // 0 flat .. 1 vertical
                 float w[4];
                 w[1] = std::clamp((slope - 0.12f) / 0.15f, 0.0f, 1.0f);                       // kaya
                 w[2] = t.LayerCount > 2 ? std::clamp((h01 - 0.72f) / 0.12f, 0.0f, 1.0f) * (1.0f - w[1] * 0.6f) : 0.0f; // kar
@@ -691,7 +691,7 @@ namespace Conqueror
         t.DataVersion++;
     }
 
-    // ------------------------------------------------------------------ İçe/dışa aktarma
+    // ------------------------------------------------------------------ Import / export
 
     bool TerrainSystem::ImportHeightmap(TerrainComponent& t, const std::filesystem::path& path)
     {
@@ -742,7 +742,7 @@ namespace Conqueror
                 stbi_image_free(data);
             }
         }
-        // Terrain çözünürlüğüne bilinear örnekle (görüntü satırı 0 = üst = +z sonu)
+        // Sample bilinearly to the terrain resolution (image row 0 = top = the +z end)
         const int r = t.Resolution;
         for (int z = 0; z < r; ++z)
             for (int x = 0; x < r; ++x)
@@ -781,7 +781,7 @@ namespace Conqueror
         return stbi_write_png(path.string().c_str(), r, r, 1, img.data(), r) != 0;
     }
 
-    // ------------------------------------------------------------------ Serileştirme
+    // ------------------------------------------------------------------ Serialisation
 
     std::string TerrainSystem::EncodeHeights(const TerrainComponent& t)
     {

@@ -1,9 +1,10 @@
 # template: basic3d
-# 274: View > Screen UI in Scene açıkken tuvalin tamamını kaplayan yarı saydam karartma (Parkour menüsündeki %35'lik MenuRoot) sahne
-# derinliğine tuvalin düzlemini yazıyordu; TAA arkadaki binaları bu derinlikle geri izlediği için kamera dönerken onlar parçalanıp
-# bulaşıyordu. Yalnız opak UI pikselleri derinlik yazar: karartmanın ve %90 opak koyu panelin (menü düğmeleri) arkasındaki küpün
-# derinliği UI kapalıykenkiyle aynı kalmalı. 274 (ikinci düzeltme): Screen UI artık son işlemden sonra çizildiği için tam opak düğmenin
-# olduğu yerde de sahne derinliği (TAA'nın geri izlediği) değişmez; tuval Viewport'un kendi derinliğiyle nesnelerin arkasında kalır
+# 274: with View > Screen UI in Scene on, a semi-transparent dimmer covering the whole canvas (the 35 % MenuRoot in the Parkour menu)
+# wrote the canvas plane into the scene depth; since TAA reprojected the buildings behind with this depth, they broke up and smeared
+# while the camera turned. Only opaque UI pixels write depth: the depth of the cube behind the dimmer and the 90 % opaque dark panel
+# (the menu buttons) must stay the same as with the UI off. 274 (second fix): since Screen UI is now drawn after post-processing, the
+# scene depth (which TAA reprojects with) does not change where a fully opaque button is either; the canvas stays behind the objects
+# with the Viewport's own depth
 wait 30
 create_primitive Cube Far 0 20 -60
 entity scale Far 80 80 4

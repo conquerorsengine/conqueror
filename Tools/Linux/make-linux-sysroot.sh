@@ -1,14 +1,14 @@
 #!/bin/sh
-# Linux oyuncusunu x86_64 Linux'tan başka işlemcilere çapraz derlemek için sistem kökü (Debian paketlerinden):
-#   arm64    aarch64: Raspberry Pi 4 / 5 (64-bit), ARM dizüstüleri ve sunucuları, NVIDIA Jetson
-#   armhf    ARMv7 32-bit: Raspberry Pi OS 32-bit, eski tek kart bilgisayarlar
-#   i386     x86 32-bit: eski PC'ler
+# A sysroot (from Debian packages) for cross-compiling the Linux player from x86_64 Linux to other processors:
+#   arm64    aarch64: Raspberry Pi 4 / 5 (64-bit), ARM laptops and servers, NVIDIA Jetson
+#   armhf    ARMv7 32-bit: Raspberry Pi OS 32-bit, older single-board computers
+#   i386     x86 32-bit: old PCs
 #   riscv64  RISC-V 64: StarFive VisionFive 2, Milk-V, SiFive
 #   ppc64el  POWER8+ little endian: IBM POWER, Raptor Talos
 #   loong64  LoongArch 64: Loongson 3A5000 / 3A6000 (Debian forky)
-#   Tools/Linux/make-linux-sysroot.sh <arch> <hedef klasör>
-# Raspberry Pi OS bookworm'un glibc'si (2.36) trixie'ninkinden (2.41) eski olduğundan Pi için CQ_LINUX_SUITE=bookworm verin.
-# Gerekenler: curl, xz, ar (binutils), tar, python3
+#   Tools/Linux/make-linux-sysroot.sh <arch> <target folder>
+# Raspberry Pi OS bookworm's glibc (2.36) is older than trixie's (2.41), so give CQ_LINUX_SUITE=bookworm for the Pi.
+# Needs: curl, xz, ar (binutils), tar, python3
 set -eu
 ARCH="${1:?usage: make-linux-sysroot.sh <arm64|armhf|i386|riscv64|ppc64el|loong64> <sysroot dir>}"
 DEST="${2:?usage: make-linux-sysroot.sh <arch> <sysroot dir>}"
@@ -38,7 +38,7 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
     m = re.match(r"^([A-Za-z0-9.+-]+): (.*)$", line)
     if m:
         cur[m.group(1)] = m.group(2)
-# GCC'nin C++ kitaplığı: libstdc++-N-dev'in en yeni sürümü (N dağıtıma göre değişir)
+# GCC's C++ library: the newest version of libstdc++-N-dev (N depends on the distribution)
 def newest(prefix, suffix):
     best = None
     for name in pk:
@@ -65,7 +65,7 @@ while read -r f; do
     curl -sfL -o "$WORK/$n" "$MIRROR/$f"
     (cd "$WORK/deb" && rm -f data.tar.* control.tar.* debian-binary && ar x "$WORK/$n" && tar -xf data.tar.* -C "$DEST")
 done < "$WORK/files.txt"
-# Debian birleşik /usr düzeni: libc.so betiği /lib/ld-linux-*.so arar
+# Debian merged /usr layout: the libc.so script looks for /lib/ld-linux-*.so
 [ -e "$DEST/lib" ] || ln -s usr/lib "$DEST/lib"
 [ -e "$DEST/lib64" ] || ln -s usr/lib64 "$DEST/lib64" 2>/dev/null || true
 echo "Linux $ARCH sysroot ($SUITE) ready: $DEST"

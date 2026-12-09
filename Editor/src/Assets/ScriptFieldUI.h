@@ -6,24 +6,24 @@
 #include <string>
 #include <vector>
 
-// Betik alanları için ortak Inspector düzenleyicisi (betik bileşeni ve Data Asset aynı arayüzü kullanır).
-// Nitelikler (Unity gibi): [Range(a, b)], [Tooltip("...")], [Header("...")], [Space], [Asset(".cqdata")]:
-// metin alanı bir dosya yuvası olur (yol kutusu + Content Browser'dan sürükle-bırak + ◎ seçici).
+// Shared Inspector editor for script fields (the script component and the Data Asset use the same UI).
+// Attributes (like Unity): [Range(a, b)], [Tooltip("...")], [Header("...")], [Space], [Asset(".cqdata")]:
+// the text field becomes a file slot (a path box + drag and drop from the Content Browser + a ◎ picker).
 namespace Conqueror::Editor::ScriptFieldUI
 {
     bool ParseRange(const std::vector<std::string>& attrs, float& mn, float& mx);
     std::string Quoted(const std::vector<std::string>& attrs, const char* prefix);
     std::string Tooltip(const std::vector<std::string>& attrs);
     bool HasSpace(const std::vector<std::string>& attrs);
-    // [Asset(".cqdata")] / [Asset(".png;.jpg")]: dosya süzgeci (yoksa boş)
+    // [Asset(".cqdata")] / [Asset(".png;.jpg")]: file filter (empty if none)
     std::string AssetFilter(const std::vector<std::string>& attrs);
     std::string PrettyName(const std::string& name);
 
-    // Tek alan değeri; değiştiyse true
+    // A single field value; true if it changed
     bool DrawValue(const char* id, Scripting::ScriptValue& value, const Scripting::ScriptFieldInfo& field);
 
-    // Alan tablosu (başlık / boşluk / ipucu / değiştirilmiş işareti / sağ tık "Reset to Default"); overrides yalnız
-    // varsayılandan farklı değerleri tutar. Değiştiyse true
+    // The field table (header / space / tooltip / modified mark / right click "Reset to Default"); overrides keeps
+    // only values that differ from the default. True if it changed
     bool DrawFieldTable(const char* id, const std::vector<Scripting::ScriptFieldInfo>& fields,
                         std::map<std::string, Scripting::ScriptValue>& overrides);
 }

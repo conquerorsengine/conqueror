@@ -124,8 +124,8 @@ namespace Conqueror
 
     void OpenGLFramebuffer::Invalidate()
     {
-        // Boyutsuz (henüz yerleşmemiş panel, 0 boyutlu render hedefi) framebuffer: GL 0 boyutlu doku kabul etmez
-        // (GL_INVALID_VALUE). En az 1 x 1 oluşturulur; gerçek boyut Resize ile gelir.
+        // A sizeless framebuffer (a panel not laid out yet, a render target of size 0): GL does not accept
+        // 0-sized textures (GL_INVALID_VALUE). It is created at least 1 x 1; the real size comes with Resize.
         if (m_Specification.Width == 0 || m_Specification.Height == 0)
         {
             static bool s_Warned = false;
@@ -150,7 +150,7 @@ namespace Conqueror
         glCreateFramebuffers(1, &m_RendererID);
         glBindFramebuffer(GL_FRAMEBUFFER, m_RendererID);
 
-        // OpenGL ES 3.0 (WebGL 2 düzeyi) çoklu örnekli doku desteklemez: tek örnek
+        // OpenGL ES 3.0 (WebGL 2 level) does not support multisampled textures: single sample
         if (m_Specification.Samples > 1 && !GLProfile::Current().MultisampleTextures)
             m_Specification.Samples = 1;
         bool multisample = m_Specification.Samples > 1;
@@ -171,7 +171,8 @@ namespace Conqueror
                         break;
                     case FramebufferTextureFormat::RED_INTEGER:
                         Utils::AttachColorTexture(m_ColorAttachments[i], m_Specification.Samples, GL_R32I, GL_RED_INTEGER, m_Specification.Width, m_Specification.Height, (int)i, GL_INT);
-                        // Tamsayı dokular doğrusal filtrelenemez (picking için NEAREST şart)
+                        // Integer textures cannot be filtered linearly (NEAREST is required for
+                        // picking)
                         if (m_Specification.Samples <= 1)
                         {
                             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -218,7 +219,8 @@ namespace Conqueror
 
         if (m_ColorAttachments.size() > 1)
         {
-            // Sahne hedefi AO açıkken 5 renk eki taşır (renk, normal, albedo, güneş gölgesi, dolaylı aydınlık; 290)
+            // With AO on, the scene target carries 5 colour attachments (colour, normal, albedo, sun shadow,
+            // indirect light; 290)
             CQ_CORE_ASSERT(m_ColorAttachments.size() <= 8, "Too many color attachments!");
             GLenum buffers[8];
             const size_t count = std::min<size_t>(m_ColorAttachments.size(), 8);

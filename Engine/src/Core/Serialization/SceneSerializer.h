@@ -16,26 +16,27 @@ namespace Conqueror
         bool Deserialize(const std::filesystem::path& filepath);
         bool DeserializeRuntime(const std::filesystem::path& filepath);
         
-        // Stream-based serialization (scene kopyalama için)
+        // Stream-based serialization (for copying a scene)
         void SerializeToStream(std::ostream& stream);
         bool DeserializeFromStream(std::istream& stream);
         
         void SetEditorCamera(class EditorCamera* camera) { m_EditorCamera = camera; }
 
-        // Taşınabilir varlık yolları: proje göreli ya da "CQ:Resources/..." (motor kaynakları)
+        // Portable asset paths: project-relative or "CQ:Resources/..." (engine resources)
         static std::string ToAssetPath(const std::string& absolutePath);
-        // Tek varlığın YAML metni (değişiklik algılama: geri alma, kirli işareti)
+        // A single entity's YAML text (change detection: undo, the dirty mark)
         static std::string SerializeEntityToString(Entity entity);
-        // 394: varlık yolu başvuruları. text içinde proje göreli oldRel yolunu (dosya ya da "klasör/" öneki; tırnak, boşluk, ':'
-        // ya da satır sonuyla sınırlı) newRel ile değiştirir; değişiklik yoksa changed false
+        // 394: asset path references. Replaces the project-relative oldRel path (a file or a "folder/" prefix; bounded by a
+        // quote, space, ':' or line break) in text with newRel; changed is false if nothing changed
         static std::string ReplaceAssetPath(const std::string& text, const std::string& oldRel, const std::string& newRel, bool* changed = nullptr);
-        // Nesnenin YAML metnini (SerializeEntityToString biçimi) aynı nesneye yerinde uygular: bileşenler metinden yeniden kurulur,
-        // kimlik, ad, hiyerarşi ve sahne sırası korunur (geri alma anlık görüntüsü gibi)
+        // Applies an object's YAML text (the SerializeEntityToString format) in place to the same object: the components are
+        // rebuilt from the text, the ID, name, hierarchy and scene order are kept (like an undo snapshot)
         static bool DeserializeEntityInto(const std::string& entityYaml, Entity target);
-        // Sahnede oldRel'e başvuran her nesnede yolu newRel yapar (editörde taşınan / yeniden adlandırılan varlık); değişen nesne sayısı
+        // Makes the path newRel in every object in the scene referring to oldRel (an asset moved / renamed in the editor); the number of
+        // objects changed
         static int RewriteAssetReferences(Scene& scene, const std::string& oldRel, const std::string& newRel);
         static std::string ResolveAssetPath(const std::string& path);
-        // Lighting Settings varlığı (.cqlighting): sahnenin pişirme ayarları ayrı dosyada
+        // Lighting Settings asset (.cqlighting): the scene's bake settings in a separate file
         static bool SaveLightingSettings(const std::string& path, const struct LightBakeSettings& settings);
         static bool LoadLightingSettings(const std::string& path, struct LightBakeSettings& settings);
         static std::string LightingSettingsToString(const struct LightBakeSettings& settings);

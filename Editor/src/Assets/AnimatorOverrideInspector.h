@@ -4,11 +4,12 @@
 
 namespace Conqueror::Editor::AnimatorOverrideInspector
 {
-    // .cqoverride Inspector'ı (Unity Animator Override Controller): temel Animator Controller, klip listesini almak için
-    // model, temel controller'daki her klip için yerine geçecek klip (Original -> Override). Animation bileşeninin
-    // Controller yuvası bu dosyayı da alır: durumlar, geçişler, parametreler temelden; klipler buradan
+    // .cqoverride Inspector (Unity Animator Override Controller): the base Animator Controller, a model to get the clip
+    // list from, a replacement clip for every clip in the base controller (Original -> Override). The Animation
+    // component's Controller slot takes this file too: states, transitions and parameters come from the base, the clips
+    // from here
     void Draw(const std::string& path);
 
-    // Varsayılan dosya içeriği (Create > Animation > Animator Override Controller)
+    // Default file contents (Create > Animation > Animator Override Controller)
     std::string DefaultContent();
 }

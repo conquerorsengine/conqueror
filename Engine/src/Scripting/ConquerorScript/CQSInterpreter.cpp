@@ -13,8 +13,8 @@ namespace Conqueror::CQS
         inline int64_t WrapMul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
     }
 
-    // Bytecode yorumlayıcısı. Her çağrı C yığınında yeni bir Execute çağrısıdır (JIT ile karışık
-    // çağrılara izin verir). İstisnalar 'false' dönüşüyle yayılır; try bölgeleri burada yakalanır.
+    // Bytecode interpreter. Every call is a new Execute call on the C stack (allows calls mixed
+    // with the JIT). Exceptions propagate with a 'false' return; try regions are caught here.
     bool CQSVM::Execute(CQSFrame& frame)
     {
         CQSFunctionObject* fn = frame.Closure->Function;
@@ -24,7 +24,7 @@ namespace Conqueror::CQS
         Value* sp = base + 1 + fn->Arity;
         const Value* k = fn->Constants.data();
 
-        // Yardımcı çağrılardan önce: hata satırı ve GC kökleri için durum senkronu
+        // Before helper calls: sync the state for the error line and the GC roots
 #define SYNC() do { frame.IP = ip - 1; m_StackTop = sp; } while (0)
 #define THROW() goto exception_handler
 
@@ -404,7 +404,8 @@ namespace Conqueror::CQS
                         SYNC();
                         CollectGarbage();
                     }
-                    // Sıcak döngü: fonksiyonu derle ve döngü başlığından yerel koda geç (OSR)
+                    // Hot loop: compile the function and switch to native code from the loop header
+                    // (OSR)
                     if (m_JitEnabled && !fn->JitFailed && ++fn->BackEdges >= m_OsrThreshold && CQSJit::IsSupported())
                     {
                         if (fn->JitCode || CQSJit::Compile(this, fn))
@@ -580,7 +581,7 @@ namespace Conqueror::CQS
 
         exception_handler:
         {
-            // İstisna beklemede: bu fonksiyonda kapsayan try bölgesi var mı?
+            // An exception is pending: is there an enclosing try region in this function?
             size_t pc = (size_t)((ip - 1) - code);
             const CQSTryHandler* handler = nullptr;
             for (const CQSTryHandler& h : fn->Handlers)

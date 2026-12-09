@@ -1,8 +1,8 @@
 # template: fps
-# 299: Path Tracing kipinde kamera hareket ederken (birikim her karede baştan başlar) görüntü noktalı / karıncalıydı. Az örnekte sonuç
-# kenar korumalı à-trous süzgeciyle (SVGF'nin uzamsal geçişi gibi, sahne derinliği + yerel parlaklık varyansı) temizlenir; örnek
-# arttıkça süzgeç küçülür, 128 örnekten sonra dokunulmaz. Ölçü: 1-2 örnekli karenin yakınsamış (~600 örnek) kareden farkı
-# (eskiden 7.96, şimdi 1.39)
+# 299: in Path Tracing mode, while the camera moved (the accumulation restarts every frame) the image was dotted / grainy. With few
+# samples the result is cleaned with an edge-preserving à-trous filter (like SVGF's spatial pass, scene depth + local luminance
+# variance); the filter shrinks as the samples grow and is left alone after 128 samples. Measure: the difference of a 1-2 sample frame
+# from the converged (~600 samples) frame (7.96 before, now 1.39)
 wait 40
 focus Viewport
 camera 14 25 30 0 1 0

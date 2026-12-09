@@ -31,7 +31,8 @@ from pathlib import Path
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_DIR = Path(__file__).resolve().parent / "template"
-# Brotli kalitesi: 9 hızlı ve 11'e yakın boyut (11, 100 MB veride dakikalar sürer); CQ_WEB_BROTLI_QUALITY ile değişir
+# Brotli quality: 9 is fast with a size close to 11 (11 takes minutes on 100 MB of data); changed with
+# CQ_WEB_BROTLI_QUALITY
 BROTLI_QUALITY = max(1, min(11, int(os.environ.get("CQ_WEB_BROTLI_QUALITY", "9") or 9)))
 
 
@@ -251,7 +252,7 @@ def main():
         fail("the output folder must not be inside the game folder (except its Web/ or Build/ folder)")
     build_dir = out / "Build"
     if build_dir.is_dir():
-        # yalnız önceki web paketinin klasörü silinir (başka bir şeyin Build klasörü değil)
+        # only the previous web package's folder is deleted (not some other Build folder)
         if not ((build_dir / "game.json").is_file() or (build_dir / "conqueror.js").is_file()):
             fail(f"{build_dir} exists and is not a previous web build: choose another output folder")
         shutil.rmtree(build_dir)
@@ -267,7 +268,8 @@ def main():
         log(f"{name} {version}: {len(files)} files, {'threads' if threads else 'single thread'}, compression {compression}")
         manifest = write_data(game_dir, files, build_dir)
 
-    # Player Settings > Web > Graphics API: WebGPU (oyuncu WebGPU arka ucuyla derlendiyse; tarayıcıda yoksa WebGL 2'ye düşülür)
+    # Player Settings > Web > Graphics API: WebGPU (if the player was built with the WebGPU back end; falls back to WebGL 2 if
+    # the browser lacks it)
     framework = (runtime / "conqueror.js").read_text(encoding="utf-8", errors="replace")
     runtime_webgpu = "preinitializedWebGPUDevice" in framework
     want_webgpu = args.graphics_api == "webgpu" if args.graphics_api else str(web.get("GraphicsAPI", "0")) == "1"
@@ -282,7 +284,7 @@ def main():
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         return h.hexdigest()[:16]
-    # Önbellek anahtarları dosya başına: oyuncu ya da veri değişince tarayıcı eskisini kullanmaz
+    # Cache keys per file: when the player or the data changes, the browser does not use the old one
     wasm_hash = file_hash(wasm)
     data_name = "" if args.player else compress(build_dir / "game.data", compression).name
     wasm_name = compress(wasm, compression).name

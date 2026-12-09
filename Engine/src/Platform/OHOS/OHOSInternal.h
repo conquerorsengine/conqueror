@@ -1,7 +1,7 @@
 #pragma once
 
-// Platform/OHOS iç arayüzü: NAPI modülü (OHOSModule.cpp) ile GLFW katmanı (GLFWOhos.cpp) arasında. Motorun geri kalanı
-// OHOSPlatform.h'yi kullanır.
+// The internal interface of Platform/OHOS: between the NAPI module (OHOSModule.cpp) and the GLFW layer (GLFWOhos.cpp).
+// The rest of the engine uses OHOSPlatform.h.
 #if defined(__OHOS__)
 
 #include <string>
@@ -10,16 +10,19 @@ struct OH_NativeXComponent;
 
 namespace Conqueror::OHOS::Detail
 {
-    // XComponent yüklendi (NAPI Init'te dışa aktarılan OH_NATIVE_XCOMPONENT_OBJ): yüzey, girdi ve kare geri çağrıları kaydedilir.
-    // ArkTS ana iş parçacığında çağrılır
+    // The XComponent was loaded (the OH_NATIVE_XCOMPONENT_OBJ exported in NAPI Init): the surface, input and frame callbacks are
+    // registered. Called on the ArkTS main thread
     void AttachXComponent(OH_NativeXComponent* component);
-    // Yazılım / donanım giriş yönteminden metin (UTF-8): karakter olayları olarak motora gider
+    // Text from the software / hardware input method (UTF-8): goes to the engine as character
+    // events
     void InsertText(const std::string& utf8);
-    // Pencere kapatılmak isteniyor (geri hareketi, pencerenin kapat düğmesi): motor kendi kapanış akışını yürütür
+    // The window is asked to close (back gesture, the window's close button): the engine runs its own shutdown
+    // flow
     void RequestClose();
-    // Uygulama sonlanıyor (EntryAbility.onDestroy): motor döngüsü biter, yüzey beklenmez
+    // The app is ending (EntryAbility.onDestroy): the engine loop ends, the surface is not waited
+    // for
     void RequestDestroy();
-    // Motor iş parçacığı bitti (main döndü)
+    // The engine thread finished (main returned)
     void EngineFinished();
 }
 

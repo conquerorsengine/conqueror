@@ -62,7 +62,7 @@ namespace Conqueror
             scene.InvokeScriptMethod((uint32_t)e, method.c_str(), args, argc);
         }
 
-        // Broadcast Messages: nesne ve bütün çocukları
+        // Broadcast Messages: the object and all its children
         void Broadcast(Scene& scene, entt::entity e, const std::string& method, const CQS::Value* args, int argc)
         {
             Send(scene, e, method, args, argc);
@@ -70,7 +70,8 @@ namespace Conqueror
                 Broadcast(scene, (entt::entity)child, method, args, argc);
         }
 
-        // Actions varlığıyla oyuncu: eylemleri değerlendir, olayları betiklere gönder. false: varlık / harita yok
+        // A player with an Actions asset: evaluate the actions, send the events to the scripts. false: no asset /
+        // map
         bool UpdateAssetPlayer(Scene& scene, entt::entity e, PlayerInputComponent& p, bool& hasMove, bool& hasLook)
         {
             const InputActionAssetData* asset = InputActionAssets::Get(p.Actions);
@@ -103,7 +104,8 @@ namespace Conqueror
                 return true;
             for (const auto& ev : events)
             {
-                // Unity Send / Broadcast Messages: gerçekleşince; Value eylemleri bırakılınca da (sıfır değerle)
+                // Unity Send / Broadcast Messages: when performed; Value actions also when released (with a zero
+                // value)
                 const bool send = ev.Phase == InputActionPhase::Performed || (ev.Phase == InputActionPhase::Canceled && ev.Kind == InputActionKind::Value);
                 if (!send)
                     continue;
@@ -203,10 +205,11 @@ namespace Conqueror
 
         void Update(Scene& scene)
         {
-            // ---- Project-wide Actions (Project Settings > Input): betiklerin genel eylem sorguları için
+            // ---- Project-wide Actions (Project Settings > Input): for the scripts' general action
+            // queries
             InputActionRuntime::UpdateProjectWide();
 
-            // ---- Yerel çok oyunculu katılım
+            // ---- Local multiplayer joining
             auto managers = scene.m_Registry.view<PlayerInputManagerComponent>();
             for (auto m : managers)
             {
@@ -232,7 +235,7 @@ namespace Conqueror
                     JoinPlayer(scene, (uint32_t)m, -1);
             }
 
-            // ---- Oyuncular: eylemleri değerlendir, değişenleri betiklere gönder
+            // ---- Players: evaluate the actions, send the changed ones to the scripts
             auto players = scene.m_Registry.view<PlayerInputComponent>();
             for (auto e : players)
             {
@@ -241,7 +244,8 @@ namespace Conqueror
                 auto& p = players.get<PlayerInputComponent>(e);
                 p.Previous = p.Values;
                 bool hasMove = false, hasLook = false;
-                // Actions varlığı atanmışsa eylemler, aşamalar ve olaylar oradan (Unity Player Input > Actions)
+                // If an Actions asset is assigned, the actions, phases and events come from it (Unity Player
+                // Input > Actions)
                 const bool assetPlayer = !p.Actions.empty() && UpdateAssetPlayer(scene, e, p, hasMove, hasLook);
                 const InputContext* ctx = assetPlayer ? nullptr : Input::FindContext(p.ActionMap);
                 if (ctx && ctx->Enabled)
@@ -252,7 +256,7 @@ namespace Conqueror
                         p.Values[name] = EvaluateAction(action, p);
                     }
 
-                // Hareket / bakış vektörleri (haritada yoksa üretilir)
+                // Move / look vectors (generated if not in the map)
                 glm::vec2 move(0.0f), look(0.0f);
                 if (p.GenerateMoveLook)
                 {

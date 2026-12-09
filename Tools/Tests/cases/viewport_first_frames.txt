@@ -1,7 +1,7 @@
 # template: basic3d
-# 238: açılışta pencere büyürken (ilk karelerde boyut her kare değişir) Viewport'ta EKRANDA hep sahne görünür: koyu alan (eskiden yerleşim
-# oturana kadar gösteriliyordu, ortalama ~12) ya da gerilmiş eski kare yok; Stats FPS sayısı yarım saniye beklemeden kareler düzene girince
-# görünür. Play başında Game görünümü de ilk karesinden oyunu gösterir
+# 238: while the window grows at startup (the size changes every frame in the first frames) the Viewport ON SCREEN always shows the scene:
+# no dark area (it used to be shown until the layout settled, mean ~12) and no stretched old frame; the Stats FPS number appears as soon as
+# the frames settle, without waiting half a second. At the start of Play the Game view also shows the game from its first frame
 wait_until 3000 layout_settled
 wait 1
 app_window_size 1500 850
@@ -12,7 +12,7 @@ wait 1
 app_window_size 1800 1000
 wait_until 2500 stats_ready
 wait 20
-# elle boyutlandırma: her kare yeni boyut
+# manual resizing: a new size every frame
 app_window_size 1300 760
 viewport_shown 6 >40
 wait 1

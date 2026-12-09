@@ -129,7 +129,7 @@ namespace Conqueror::CQS
             default:
                 break;
         }
-        // Özel desen: "0.00", "#.##", "000"
+        // Custom pattern: "0.00", "#.##", "000"
         size_t dot = format.find('.');
         if (format.find_first_not_of("0#.,") == std::string::npos)
         {
@@ -139,13 +139,13 @@ namespace Conqueror::CQS
                 if (format[i] == '0') ++minInt;
             bool grouping = format.find(',') != std::string::npos;
             std::string s = FormatWithDecimals(d, decimals, grouping);
-            // '#' ondalıklar: sondaki sıfırları at
+            // '#' decimals: drop the trailing zeros
             if (dot != std::string::npos && format.find('#', dot) != std::string::npos && s.find('.') != std::string::npos)
             {
                 while (!s.empty() && s.back() == '0') s.pop_back();
                 if (!s.empty() && s.back() == '.') s.pop_back();
             }
-            // En az tam sayı basamağı
+            // At least the integer digits
             size_t neg = (!s.empty() && s[0] == '-') ? 1 : 0;
             size_t intLen = (s.find('.') == std::string::npos ? s.size() : s.find('.')) - neg;
             if ((int)intLen < minInt)
@@ -281,7 +281,7 @@ namespace Conqueror::CQS
     }
 
     // ════════════════════════════════════════
-    //  Builtin methods (List / Map / String / Range / sayılar)
+    //  Builtin methods (List / Map / String / Range / numbers)
     // ════════════════════════════════════════
     bool CQSVM::InvokeBuiltinMethod(Value* base, int argc, const std::string& name, bool& handled)
     {
@@ -299,7 +299,7 @@ namespace Conqueror::CQS
             }
             return true;
         };
-        // Geri çağırma (comparator / predicate): m_StackTop üstünü kullanır
+        // Callbacks (comparator / predicate): use the top of m_StackTop
         auto callFn = [&](const Value& f, std::initializer_list<Value> a, Value& out) -> bool {
             Value* cb = m_StackTop;
             if (cb + a.size() + 8 >= m_StackEnd)
@@ -311,10 +311,10 @@ namespace Conqueror::CQS
             int i = 1;
             for (const Value& v : a) cb[i++] = v;
             m_StackTop = cb + i;
-            // Geri çağırma sırasında C++ tarafında tutulan değerler (sıralama anahtarları vb.) GC'den korunmalı
+            // Values held on the C++ side during a callback (sort keys etc.) must be protected from the GC
             CQSNoGCScope noGC;
             bool lenient = m_HostLenient;
-            m_HostLenient = true; // (x) => ... yerine (x, i) => ... ile çağrılabilsin diye fazlalık kırpılır
+            m_HostLenient = true; // The excess is trimmed so it can be called with (x, i) => ... instead of (x) => ...
             bool ok = CallValue(cb, (int)a.size());
             m_HostLenient = lenient;
             out = cb[0];
@@ -322,7 +322,7 @@ namespace Conqueror::CQS
             return ok;
         };
 
-        // ── Her değer: ToString / GetType / Equals ──
+        // ── Every value: ToString / GetType / Equals ──
         if (name == "ToString" && argc == 0)
         {
             std::string s;
@@ -488,7 +488,7 @@ namespace Conqueror::CQS
             if (name == "Reverse") { std::reverse(e.begin(), e.end()); return ret(self); }
             if (name == "Sort" || name == "SortBy")
             {
-                // Karşılaştırıcı yoksa sayı/metin sıralaması; hata güvenli (exception yayılır)
+                // Without a comparator, number / text order; error safe (the exception propagates)
                 bool failed = false;
                 std::vector<Value> copy = e;
                 if (argc == 0)
@@ -571,7 +571,7 @@ namespace Conqueror::CQS
                 if (!need(1)) return false;
                 auto* out = new CQSListObject();
                 Value outVal = Value::MakeObject(out);
-                base[0] = outVal; // GC kökü
+                base[0] = outVal; // GC root
                 std::vector<Value> snapshot = e;
                 for (size_t i = 0; i < snapshot.size(); ++i)
                 {
@@ -628,7 +628,7 @@ namespace Conqueror::CQS
                 }
                 for (size_t i = start; i < snapshot.size(); ++i)
                 {
-                    base[0] = acc; // GC kökü
+                    base[0] = acc; // GC root
                     if (!callFn(args[0], { acc, snapshot[i] }, acc)) return false;
                 }
                 return ret(acc);
@@ -971,7 +971,7 @@ namespace Conqueror::CQS
             if (name == "Count") return ret(Value::MakeInt(r->Count()));
         }
 
-        // ── Sayılar ──
+        // ── Numbers ──
         if (self.IsNumber())
         {
             double d = self.ToNumber();

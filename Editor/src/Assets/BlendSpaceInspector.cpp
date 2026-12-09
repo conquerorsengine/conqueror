@@ -24,7 +24,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
 
     namespace
     {
-        // Sürükleme gibi süren düzenlemeler tek geri alma adımı: başlangıç metni tutulur, bırakınca kaydedilir
+        // Continuous edits like a drag are one undo step: the starting text is kept and saved on release
         struct EditSession
         {
             std::string Path, Before;
@@ -51,7 +51,8 @@ namespace Conqueror::Editor::BlendSpaceInspector
                                                                                     "Edit " + fs::path(s_Edit.Path).filename().string()));
         }
 
-        // Önizleme noktasındaki örnek ağırlıkları (Animator'ın blend tree hesabıyla aynı)
+        // The sample weights at the preview point (the same as the Animator's blend tree
+        // calculation)
         std::vector<float> PreviewWeights(const BlendSpaceAsset& a, const glm::vec2& p)
         {
             AnimState st;
@@ -178,7 +179,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
             v.y = a.Is2D ? a.AxisY.Min + std::clamp((g1.y - s.y) / (g1.y - g0.y), 0.0f, 1.0f) * (a.AxisY.Max - a.AxisY.Min) : 0.0f;
             return v;
         };
-        // Izgara çizgisine yapıştır (Unreal gibi): Shift basılıysa serbest
+        // Snap to the grid lines (like Unreal): free with Shift held
         auto snap = [&](glm::vec2 v) {
             if (ImGui::GetIO().KeyShift)
                 return v;
@@ -206,7 +207,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
         else
             dl->AddLine(ImVec2(g0.x, (g0.y + g1.y) * 0.5f), ImVec2(g1.x, (g0.y + g1.y) * 0.5f), IM_COL32(255, 255, 255, 50));
 
-        // Önizleme noktası ve ağırlıklar
+        // Preview point and weights
         const std::vector<float> weights = a.Samples.empty() ? std::vector<float>{} : PreviewWeights(a, s_Preview);
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         int hoveredSample = -1;
@@ -232,12 +233,13 @@ namespace Conqueror::Editor::BlendSpaceInspector
         dl->AddCircle(pp, 7.0f, IM_COL32(120, 255, 140, 255), 0, 2.0f);
         dl->AddLine(ImVec2(pp.x - 10, pp.y), ImVec2(pp.x + 10, pp.y), IM_COL32(120, 255, 140, 200));
         dl->AddLine(ImVec2(pp.x, pp.y - 10), ImVec2(pp.x, pp.y + 10), IM_COL32(120, 255, 140, 200));
-        // Eksen adları
+        // Axis names
         dl->AddText(ImVec2(g1.x - ImGui::CalcTextSize(a.AxisX.Name.c_str()).x, g1.y + 1), IM_COL32(200, 200, 210, 200), a.AxisX.Name.c_str());
         if (a.Is2D)
             dl->AddText(ImVec2(g0.x + 2, g0.y - 13), IM_COL32(200, 200, 210, 200), a.AxisY.Name.c_str());
 
-        // Etkileşim: örnek sürükle / seç, boş yerde sürükle = önizleme, çift tık = örnek ekle, sağ tık = örneği sil
+        // Interaction: drag / select a sample, drag on an empty spot = preview, double click = add a sample, right
+        // click = delete the sample
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
             if (hoveredSample >= 0)
@@ -282,7 +284,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
         ImGui::TextDisabled("Drag a sample to move it (Shift: no snapping), double-click to add, right-click to delete. "
                             "Drag on the grid to preview.");
 
-        // ---- Örnek tablosu
+        // ---- Sample table
         int removeIdx = -1;
         if (ImGui::BeginTable("##samples", a.Is2D ? 5 : 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
         {

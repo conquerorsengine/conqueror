@@ -17,8 +17,8 @@ namespace Conqueror::Editor
         virtual void Execute() = 0;
         virtual void Unexecute() = 0;
         virtual std::string GetDescription() const = 0;
-        // 394: varlık editörde taşındı / yeniden adlandırıldı: komutun sakladığı nesne verisindeki eski yol yenisi olur (yoksa
-        // geri alma kırık başvuruyu geri getirirdi). oldRel / newRel proje göreli
+        // 394: an asset was moved / renamed in the editor: the old path in the object data the command keeps becomes the new
+        // one (otherwise undo would bring back a broken reference). oldRel / newRel are project-relative
         virtual void OnAssetMoved(const std::string& oldRel, const std::string& newRel) { (void)oldRel; (void)newRel; }
     };
 
@@ -38,8 +38,9 @@ namespace Conqueror::Editor
         bool m_Created = false;
     };
 
-    // Silme: nesne, tüm bileşenleri ve çocuklarıyla AYNI kimlikle (UUID) yedeklenir; geri alınca aynı üst nesnenin altına
-    // döner (eskiden yalnız ad, Transform ve Layer geri geliyordu: Mesh Renderer, betikler, çocuklar kayboluyordu)
+    // Delete: the object is backed up with all its components and children with the SAME ID (UUID); on undo it returns
+    // under the same parent (it used to bring back only the name, Transform and Layer: the Mesh Renderer, scripts and
+    // children were lost)
     class DestroyEntityCommand : public EditorCommand
     {
     public:
@@ -49,7 +50,7 @@ namespace Conqueror::Editor
         std::string GetDescription() const override { return "Delete Entity: " + m_EntityName; }
         void OnAssetMoved(const std::string& oldRel, const std::string& newRel) override;
 
-        // Alt ağacı başka bir sahneye aynı UUID'lerle kopyala
+        // Copy the subtree into another scene with the same UUIDs
         static Entity CloneTree(Scene& destination, Entity source, Entity parent);
 
     private:
@@ -58,7 +59,8 @@ namespace Conqueror::Editor
         std::string m_EntityName;
         std::shared_ptr<Scene> m_Backup;
         uint64_t m_BackupRoot = 0;
-        // 394: silinen alt ağacın sahne sırasındaki yerleri ve kökün kardeşleri arasındaki yeri (geri alınınca eski yerine döner)
+        // 394: the deleted subtree's places in the scene order and the root's place among its siblings (an undo returns it to its
+        // old place)
         std::vector<std::pair<size_t, uint64_t>> m_OrderIndices;
         size_t m_SiblingIndex = SIZE_MAX;
         bool m_Destroyed = false;
@@ -89,7 +91,7 @@ namespace Conqueror::Editor
 
     private:
         Scene* m_Scene = nullptr;
-        uint64_t m_UUID = 0, m_NewParent = 0, m_OldParent = 0;   // 0 = kök
+        uint64_t m_UUID = 0, m_NewParent = 0, m_OldParent = 0;   // 0 = root
     };
 
     class DuplicateEntityCommand : public EditorCommand

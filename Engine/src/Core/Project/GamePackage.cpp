@@ -30,7 +30,7 @@ namespace Conqueror::GamePackage
 
     namespace
     {
-        // Bu oyuncunun bildiği özellikler: bilinmeyen bir özellik isteyen paket daha yeni bir motorla yapılmıştır
+        // The features this player knows: a package asking for an unknown feature was made with a newer engine
         const char* kKnownFeatures[] = { "python", "dotnet", "java", "openxr" };
 
         std::string Hex64(uint64_t v)
@@ -51,7 +51,7 @@ namespace Conqueror::GamePackage
             }
         }
 
-        // Klasör adı için güvenli parça (harf, rakam, - _ .)
+        // A safe piece for a folder name (letters, digits, - _ .)
         std::string SafeName(const std::string& name)
         {
             std::string out;
@@ -210,7 +210,8 @@ namespace Conqueror::GamePackage
             std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", std::localtime(&t));
             manifest.Created = date;
         }
-        // Bildirim son girdi: içerik özeti (yol, boyut, CRC) yazılmış girdilerden hesaplanır; aynı içerik aynı BuildId'yi verir
+        // The manifest is the last entry: the content digest (path, size, CRC) is computed from the written entries; the same
+        // content gives the same BuildId
         Manifest result;
         AssetBundles::WriteEntry last;
         last.Path = ManifestName;
@@ -232,7 +233,7 @@ namespace Conqueror::GamePackage
             return SerializeManifest(m);
         };
         entries.push_back(std::move(last));
-        // Önce geçici dosyaya: yarım kalan derleme eski paketi bozmasın
+        // A temporary file first: an interrupted build must not corrupt the old package
         const std::string temp = packageFile + ".partial";
         std::string err;
         if (!AssetBundles::WriteEntries(temp, entries, &err, progress))
@@ -246,7 +247,7 @@ namespace Conqueror::GamePackage
         fs::rename(temp, packageFile, ec);
         if (ec)
         {
-            // Windows: hedef açıksa yeniden adlandırma başarısız olabilir
+            // Windows: renaming may fail if the target is open
             fs::remove(packageFile, ec);
             fs::rename(temp, packageFile, ec);
             if (ec)
@@ -308,7 +309,7 @@ namespace Conqueror::GamePackage
                     out.push_back(cur.empty() ? 0 : std::strtol(cur.c_str(), nullptr, 10));
                     cur.clear();
                     if (c != '.')
-                        break;   // "-beta" / "+build": sayısal kısım yeter
+                        break;   // "-beta" / "+build": the numeric part is enough
                 }
             }
             return out;
@@ -370,7 +371,7 @@ namespace Conqueror::GamePackage
     {
         const std::string name = m.Name.empty() ? std::string("This game") : "\"" + m.Name + "\"";
         std::vector<std::string> languages = m.ScriptLanguages;
-        // Özellikten dile (eski / elle yazılmış bildirimler için)
+        // From the feature to the language (for old / hand-written manifests)
         for (const auto& f : m.Features)
         {
             const char* id = f == "python" ? "py" : f == "dotnet" ? "cs" : f == "java" ? "java" : nullptr;
@@ -491,7 +492,8 @@ namespace Conqueror::GamePackage
                 return true;
             }
         }
-        // İlk açılış (ya da yarım kalmış çözme): geçici klasöre çöz, sonra adını ver (aynı anda açılan ikinci oyuncu yarım kopya görmesin)
+        // First open (or an interrupted extraction): extract into a temporary folder, then rename it (so a second player opening at the
+        // same time does not see a half copy)
         CQ_CORE_INFO("[GamePackage] Unpacking {0} {1} ({2} files, {3} KB) to {4}", manifest.Name, manifest.Version, manifest.Files,
                      manifest.Size / 1024, dir.string());
         fs::create_directories(dir.parent_path(), ec);
@@ -508,8 +510,8 @@ namespace Conqueror::GamePackage
             return false;
         }
         std::ofstream(temp / ".cqspace_complete") << manifest.BuildId << "\n" << packageFile << "\n";
-        // Eski kopya (yarım çözme) ve aynı oyunun önceki sürümlerinin kopyaları silinir: yalnız bu önbellek kökündeki "<ad>-<16 onaltılık>"
-        // klasörleri
+        // The old copy (an interrupted extraction) and the copies of earlier versions of the same game are deleted: only the "<name>-<16
+        // hex>" folders in this cache root
         const std::string prefix = SafeName(manifest.Name) + "-";
         for (const auto& entry : fs::directory_iterator(dir.parent_path(), ec))
         {
@@ -522,7 +524,7 @@ namespace Conqueror::GamePackage
         fs::rename(temp, dir, ec);
         if (ec)
         {
-            // Başka bir oyuncu aynı anda çözdüyse onunki kullanılır
+            // If another player extracted it at the same time, that one is used
             std::ifstream in(marker);
             std::string id;
             std::getline(in, id);

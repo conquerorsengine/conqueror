@@ -6,12 +6,12 @@
 
 namespace Conqueror
 {
-    // Full Screen Pass (Unity URP Full Screen Pass / Image Effect Shader, HDRP Custom Pass): kendi yazdığınız tam ekran
-    // shader'ı (Create > Shader > Image Effect Shader) sahne görüntüsüne uygular. Hacim gibi sahnede bir nesneye eklenir;
-    // etkin olanlar Order sırasıyla çalışır.
+    // Full Screen Pass (Unity URP Full Screen Pass / Image Effect Shader, HDRP Custom Pass): applies a full-screen shader you write
+    // (Create > Shader > Image Effect Shader) to the scene image. Added to an object in the scene like a volume; the enabled ones
+    // run in Order.
     //
-    // Shader dosyası (.glsl) yalnızca şu işlevi yazar:  vec4 Effect(vec2 uv)
-    // Hazır değişkenler: sampler2D u_Source (HDR sahne rengi), sampler2D u_Depth, u_Time, u_Resolution, u_Intensity
+    // The shader file (.glsl) writes only this function:  vec4 Effect(vec2 uv)
+    // Ready variables: sampler2D u_Source (HDR scene colour), sampler2D u_Depth, u_Time, u_Resolution, u_Intensity
     enum class FullScreenPassInjection : int { BeforePostProcess = 0, AfterPostProcess };
 
     struct FullScreenPassComponent

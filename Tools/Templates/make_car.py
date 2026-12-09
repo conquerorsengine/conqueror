@@ -20,11 +20,12 @@ from make_mannequin import Writer, accessor_bytes, load_gltf  # noqa: E402
 
 WHEELS = {"WheelFrontL": "FL", "WheelFrontR": "FR", "WheelRearL": "RL", "WheelRearR": "RR"}
 VARIANTS = ["Carmine", "Pearl", "Graphite"]
-# Fren kaliperi renkleri (doğrusal) ve jant kaplamaları (Rim2 = parlak jant yüzü, Rim1 = koyu iç kısım)
+# Brake caliper colours (linear) and rim finishes (Rim2 = the glossy rim face, Rim1 = the dark inner
+# part)
 CALIPERS = {"Red": [0.65, 0.0, 0.0], "Yellow": [0.9, 0.55, 0.02], "Black": [0.02, 0.02, 0.022]}
 RIMS = {"Chrome": {}, "Black": {"Rim2": {"baseColorFactor": [0.03, 0.03, 0.035, 1.0], "metallicFactor": 0.9, "roughnessFactor": 0.28}},
         "Bronze": {"Rim2": {"baseColorFactor": [0.5, 0.3, 0.12, 1.0], "metallicFactor": 1.0, "roughnessFactor": 0.22}}}
-# Z yukarı -> Y yukarı, ardından 180° (ön -Z): yerel (x, y, z) -> dünya (-x, z, y)
+# Z up -> Y up, then 180° (front -Z): local (x, y, z) -> world (-x, z, y)
 ROOT = [-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1]
 KEEP_EXT = ("KHR_materials_emissive_strength", "KHR_materials_transmission")
 
@@ -120,7 +121,7 @@ def build(j, bins, root_children, out_path, variant=None, mesh_filter=None, mat_
     def copy_mat(mi):
         if mi not in mat_remap:
             m = sanitize_material(j["materials"][mi], "plate")
-            # Varyant (kaliper rengi, jant kaplaması): malzeme adına göre PBR değerleri değişir
+            # Variant (caliper colour, rim finish): the PBR values change by the material name
             if mat_override and j["materials"][mi].get("name") in mat_override:
                 m["pbrMetallicRoughness"].update(mat_override[j["materials"][mi]["name"]])
             pbr = m["pbrMetallicRoughness"]
@@ -182,7 +183,8 @@ def build(j, bins, root_children, out_path, variant=None, mesh_filter=None, mat_
             out["children"] = kids
         return idx
 
-    # Motorun yükleyicisi kök düğümün dönüşümünü uygulamaz: eksen çevirmesi birim kökün altındaki düğümde
+    # The engine's loader does not apply the root node's transform: the axis flip is in the node under an
+    # identity root
     nodes.append({"name": "Root", "children": [1]})
     nodes.append({"name": "Axes", "matrix": ROOT})
     kids = [copy_node(ni, mtx, skip) for ni, mtx, skip in root_children]
@@ -217,7 +219,8 @@ def main():
     body = names["BodyUnderside"]
     wheel_nodes = [names[k] for k in WHEELS]
     info = {"wheels": {}}
-    # Fren kaliperleri gövdede kalır (tekerlekle dönmez): tekerleğin yönü sıfırlanmış dünya konumuyla
+    # The brake calipers stay on the body (they do not spin with the wheel): with the world position
+    # with the wheel's rotation reset
     calipers = []
     for wn in wheel_nodes:
         wm = mat4(j["nodes"][wn])
@@ -226,7 +229,7 @@ def main():
         for c in j["nodes"][wn].get("children", []):
             if "BrakePad" in j["nodes"][c].get("name", ""):
                 calipers.append((c, pos @ mat4(j["nodes"][c])))
-        # Dünya (ROOT sonrası) tekerlek merkezi
+        # World (after ROOT) wheel centre
         r = np.array(ROOT, np.float64).reshape(4, 4).T
         p = r @ np.append(wm[:3, 3], 1.0)
         info["wheels"][WHEELS[j["nodes"][wn]["name"]]] = [round(float(x), 4) for x in p[:3]]
@@ -248,7 +251,8 @@ def main():
 
     body_parts = [(body, np.eye(4), set(wheel_nodes))]
     for vi, vname in enumerate(VARIANTS):
-        # Gövde düğümü kendi Z-yukarı matrisini taşır: ROOT zaten çevirdiği için gövdeninki birim olmalı
+        # The body node carries its own Z-up matrix: since ROOT already flips, the body's must be
+        # identity
         build(j, bins, body_parts, os.path.join(out, f"Body_{vname}.glb"), vi, mesh_filter=lambda ni: not is_interior(ni))
         build(j, bins, body_parts, os.path.join(out, f"Interior_{vname}.glb"), vi, mesh_filter=is_interior)
     for cname, color in CALIPERS.items():
@@ -261,7 +265,7 @@ def main():
         build(j, bins, [(wn, np.eye(4), skip)], os.path.join(out, f"Wheel_{pos}.glb"), mesh_filter=lambda ni: not is_rim(ni))
         for fname, ov in RIMS.items():
             build(j, bins, [(wn, np.eye(4), skip)], os.path.join(out, f"Rim_{pos}_{fname}.glb"), mesh_filter=is_rim, mat_override=ov)
-    # Tekerlek yarıçapı (lastik ağının tüm parçaları)
+    # Wheel radius (all parts of the tyre mesh)
     tire = next(c for c in j["nodes"][wheel_nodes[0]]["children"] if "mesh" in j["nodes"][c] and not j["nodes"][c].get("name"))
     prims = j["meshes"][j["nodes"][tire]["mesh"]]["primitives"]
     pmin = np.min([j["accessors"][p["attributes"]["POSITION"]]["min"] for p in prims], axis=0)

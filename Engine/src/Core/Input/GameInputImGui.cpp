@@ -10,7 +10,7 @@ namespace Conqueror
 {
     namespace
     {
-        // ImGuiKey -> GLFW tuş kodu (KeyCode)
+        // ImGuiKey -> GLFW key code (KeyCode)
         const std::pair<ImGuiKey, int> kKeys[] = {
             { ImGuiKey_Space, 32 }, { ImGuiKey_Apostrophe, 39 }, { ImGuiKey_Comma, 44 }, { ImGuiKey_Minus, 45 }, { ImGuiKey_Period, 46 },
             { ImGuiKey_Slash, 47 }, { ImGuiKey_Semicolon, 59 }, { ImGuiKey_Equal, 61 }, { ImGuiKey_LeftBracket, 91 }, { ImGuiKey_Backslash, 92 },
@@ -39,7 +39,7 @@ namespace Conqueror
 
     namespace
     {
-        float s_ImGuiWheel = 0.0f;   // ImGui karesi içinde biriken tekerlek (EndFrame sıfırlar, Feed karenin dışında çalışır)
+        float s_ImGuiWheel = 0.0f;   // The wheel accumulated within the ImGui frame (EndFrame resets it, Feed runs outside the frame)
     }
 
     void GameInput::CaptureImGuiFrameInput()
@@ -54,12 +54,14 @@ namespace Conqueror
             return;
         ImGuiIO& io = ImGui::GetIO();
         Frame f;
-        // Geçersiz konum (-FLT_MAX: imleç pencereden çıktı / kilit geçişi) son geçerli konumla değişir; yoksa tek karelik
-        // devasa fare farkı kameranın açısını sonsuza fırlatır (sonra yatay bakış hiç çalışmaz)
+        // An invalid position (-FLT_MAX: the cursor left the window / a lock transition) is replaced by the last valid
+        // position; otherwise a huge one-frame mouse delta flings the camera's angle to infinity (and then horizontal
+        // looking never works)
         static ImVec2 s_LastValid(0.0f, 0.0f);
         static bool s_WasInvalid = false;
-        // İmleç oyuna kilitliyken konum doğrudan GLFW'den (sınırsız sanal imleç): ImGui'nin konumu kilitte geçersiz olabilir
-        // ya da pencere / görünüm sınırına takılır (fare donar). Otomasyon fareyi ImGui üzerinden sürer, o zaman ImGui kullanılır.
+        // While the cursor is locked to the game, the position comes straight from GLFW (an unbounded virtual cursor): ImGui's
+        // position may be invalid while locked or catch on the window / view edge (the mouse freezes). Automation drives the mouse
+        // through ImGui, then ImGui is used.
         if (Input::GetAppliedCursorMode() == 2 && !Automation::IsActive())
         {
             const glm::vec2 p = Input::GetMousePosition();
@@ -68,7 +70,8 @@ namespace Conqueror
         }
         else if (ImGui::IsMousePosValid(&io.MousePos))
         {
-            // Geçersizlikten dönünce konum başka yerde olabilir: o karenin farkı atılır
+            // Coming back from invalid, the position may be elsewhere: that frame's delta is
+            // dropped
             if (s_WasInvalid)
                 SuppressMouseDelta(1);
             s_WasInvalid = false;
@@ -83,7 +86,8 @@ namespace Conqueror
             f.Buttons[b] = io.MouseDown[b];
         f.Scroll = s_ImGuiWheel;
         s_ImGuiWheel = 0.0f;
-        // Kilitli imleçte tekerlek de doğrudan pencereden (ImGui fare kapalıyken tekerleği bildirmeyebilir)
+        // With a locked cursor the wheel also comes straight from the window (ImGui may not report the
+        // wheel while its mouse is off)
         if (Input::GetAppliedCursorMode() == 2 && !Automation::IsActive())
             f.Scroll = Input::GetMouseScrollDelta();
         for (int k = 0; k < 26; ++k)
