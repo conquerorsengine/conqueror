@@ -1,7 +1,7 @@
 #if defined(CQ_D3D11_ENABLED) || defined(CQ_D3D12_ENABLED)
 
-// Yansıtma ortak (GLEmu/GLReflect.cpp); burada SPIR-V -> HLSL (SPIRV-Cross, SM 5.0, y çevirme + derinlik [0,1]) ->
-// DXBC (d3dcompiler_47). D3D11 ve D3D12 aynı DXBC'yi kullanır.
+// The reflection is shared (GLEmu/GLReflect.cpp); here SPIR-V -> HLSL (SPIRV-Cross, SM 5.0, y flip + depth [0,1])
+// -> DXBC (d3dcompiler_47). D3D11 and D3D12 use the same DXBC.
 
 #include "DxShared.h"
 #include "Core/Logging/Log.h"
@@ -18,7 +18,8 @@ namespace Conqueror::DXCommon
 {
     namespace
     {
-        // Bazı HLSL derleyicileri (Wine/vkd3d) isnan/isinf içsel işlevlerini tanımaz: bit deseniyle birebir eşdeğeri
+        // Some HLSL compilers (Wine/vkd3d) do not know the isnan/isinf intrinsics: an exact equivalent with the bit
+        // pattern
         std::string PortableHLSL(const std::string& hlsl)
         {
             static const std::regex s_IsNan(R"(\bisnan\s*\()"), s_IsInf(R"(\bisinf\s*\()");
@@ -43,8 +44,8 @@ namespace Conqueror::DXCommon
 
     namespace
     {
-        // 316: DXIL derleyicisi (DirectXShaderCompiler, dxcompiler.dll + imzalama için dxil.dll) çalışma anında açılır: satır içi ışın
-        // sorgusu (RayQuery, DXR 1.1) Shader Model 6.5 ister, d3dcompiler_47 (FXC) en çok 5.1 derler
+        // 316: the DXIL compiler (DirectXShaderCompiler, dxcompiler.dll + dxil.dll for signing) is opened at run time: inline ray
+        // queries (RayQuery, DXR 1.1) need Shader Model 6.5, d3dcompiler_47 (FXC) compiles at most 5.1
         DxcCreateInstanceProc DxcCreate()
         {
             static const DxcCreateInstanceProc s_Create = []() -> DxcCreateInstanceProc {
@@ -55,7 +56,8 @@ namespace Conqueror::DXCommon
         }
     }
 
-    // dxil.dll de gerekir: DXC derlediği DXIL'i onunla imzalar (imzasız DXIL'den D3D12 boru hattı oluşturmaz)
+    // dxil.dll is needed too: DXC signs the DXIL it compiled with it (D3D12 does not create a pipeline from
+    // unsigned DXIL)
     bool HasDXC()
     {
         static const bool s_Dxil = LoadLibraryA("dxil.dll") != nullptr;
@@ -143,16 +145,17 @@ namespace Conqueror::DXCommon
         static const char* s_Dump = std::getenv("CQ_DXGL_DUMP");
         if (p.Compute)
         {
-            // Hesaplama (307): salt okunur depolama görüntüleri Texture2D (t#; UAV okuması D3D11'de yalnız R32 biçimlerinde garanti),
-            // yazılabilirler RWTexture2D (u#); depolama blokları ByteAddressBuffer / RWByteAddressBuffer
-            // 316: hızlandırma yapısı kullanan (GL_EXT_ray_query) program satır içi ışın sorgusuyla SM 6.5'e (DXC, DXIL)
+            // Compute (307): read-only storage images are Texture2D (t#; a UAV read is guaranteed in D3D11 only for R32 formats),
+            // writable ones RWTexture2D (u#); storage blocks ByteAddressBuffer / RWByteAddressBuffer
+            // 316: a program using an acceleration structure (GL_EXT_ray_query) goes to SM 6.5 with inline ray queries (DXC, DXIL)
             const bool rayQuery = p.AccelStructRegister >= 0;
             std::string hlsl;
             try
             {
                 spirv_cross::CompilerHLSL hc(p.ComputeSpirv);
-                // Ortak ışın izleme başlığını içeren ama u_TLAS'ı kullanmayan program (Path Tracer'ın yeniden izdüşüm / gürültü
-                // giderme geçişleri): kullanılmayan hızlandırma yapısı bildirilmez (FXC RaytracingAccelerationStructure türünü tanımaz)
+                // A program that includes the common ray tracing header but does not use u_TLAS (the Path Tracer's reprojection /
+                // denoising passes): the unused acceleration structure is not declared (FXC does not know the
+                // RaytracingAccelerationStructure type)
                 if (!rayQuery && !hc.get_shader_resources().acceleration_structures.empty())
                     hc.set_enabled_interface_variables(hc.get_active_interface_variables());
                 spirv_cross::CompilerHLSL::Options ho;
@@ -186,10 +189,10 @@ namespace Conqueror::DXCommon
                 spirv_cross::CompilerHLSL::Options ho;
                 ho.shader_model = 50;
                 ho.flatten_matrix_vertex_input_semantics = true;
-                ho.nonwritable_uav_texture_as_srv = true;   // salt okunur depolama görüntüsü t# (GLReflect yazmaç düzeni)
+                ho.nonwritable_uav_texture_as_srv = true;   // a read-only storage image t# (the GLReflect register layout)
                 hc.set_hlsl_options(ho);
                 spirv_cross::CompilerGLSL::Options go = hc.get_common_options();
-                go.vertex.flip_vert_y = true;          // GL satır düzeni korunur (görüntüler GL yönünde tutulur)
+                go.vertex.flip_vert_y = true;          // The GL row order is kept (images are kept in the GL orientation)
                 go.vertex.fixup_clipspace = true;      // z: [-w,w] -> [0,w]
                 hc.set_common_options(go);
                 hlsl = PortableHLSL(hc.compile());

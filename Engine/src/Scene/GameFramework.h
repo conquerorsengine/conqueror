@@ -7,19 +7,19 @@
 #include <cstdint>
 #include <string>
 
-// Unreal oyun çerçevesi parçaları:
-//  - Player Start: oyuncunun doğacağı nokta (isteğe bağlı etiket ile seçilir)
-//  - Game Mode: oyun başlayınca varsayılan oyuncu prefabını (Default Pawn) bir Player Start'ta oluşturur,
-//    kamerasını birincil yapar, betiklerden yeniden doğurma (RestartPlayer) sağlar
-//  - Spring Arm: kamera kolu — çocuklarını (kamerayı) hedefin arkasında tutar, araya engel girerse kısalır,
-//    konum / dönüş gecikmesiyle yumuşak takip
+// Parts of Unreal's game framework:
+//  - Player Start: the point where the player spawns (chosen by an optional tag)
+//  - Game Mode: when the game starts it creates the default player prefab (Default Pawn) at a Player Start,
+//    makes its camera the primary one, and provides respawning from scripts (RestartPlayer)
+//  - Spring Arm: a camera boom — keeps its children (the camera) behind the target, shortens if an obstacle gets in between,
+//    smooth following with position / rotation lag
 namespace Conqueror
 {
     class Scene;
 
     struct PlayerStartComponent
     {
-        std::string StartTag;            // boş değilse Game Mode yalnızca bu etiketi isteyen doğuşlarda kullanır
+        std::string StartTag;            // if not empty, the Game Mode uses it only for spawns asking for this tag
         bool Enabled = true;
     };
 
@@ -28,57 +28,58 @@ namespace Conqueror
     struct GameModeComponent
     {
         std::string DefaultPawn;         // .cqprefab
-        std::string PlayerStartTag;      // boş = herhangi bir Player Start
+        std::string PlayerStartTag;      // empty = any Player Start
         PlayerStartChoice ChooseStart = PlayerStartChoice::First;
         bool SpawnOnStart = true;
-        bool PossessCamera = true;       // pawn'ın (ya da çocuklarının) kamerasını birincil yap
+        bool PossessCamera = true;       // make the pawn's (or its children's) camera the primary one
         float RespawnDelay = 2.0f;
 
-        // Çalışma zamanı
+        // Runtime
         uint32_t Pawn = 0xFFFFFFFFu;
         int Spawns = 0;
         float RespawnTimer = -1.0f;
         int NextStart = 0;
-        bool PendingSpawnEvents = false;   // oyun başındaki doğuşun OnPlayerSpawned / OnPossessed olayları
+        bool PendingSpawnEvents = false;   // the OnPlayerSpawned / OnPossessed events of the spawn at game start
     };
 
     struct SpringArmComponent
     {
         float TargetArmLength = 4.0f;
-        glm::vec3 SocketOffset{ 0.0f, 0.0f, 0.0f };   // kol uzayında (kolun ucundan kayma)
-        glm::vec3 TargetOffset{ 0.0f, 0.0f, 0.0f };   // dünya uzayında (kolun başlangıç noktası kayması)
+        glm::vec3 SocketOffset{ 0.0f, 0.0f, 0.0f };   // in arm space (an offset from the arm's tip)
+        glm::vec3 TargetOffset{ 0.0f, 0.0f, 0.0f };   // in world space (an offset of the arm's start point)
         bool DoCollisionTest = true;
         float ProbeSize = 0.15f;
         bool EnableCameraLag = false;
         float CameraLagSpeed = 10.0f;
-        bool UseControlRotation = false;               // true: ControlYaw / ControlPitch (betik sürer), false: kolun kendi dönüşü
+        bool UseControlRotation = false;               // true: ControlYaw / ControlPitch (driven by a script), false: the arm's own rotation
         float ControlYaw = 0.0f;
         float ControlPitch = -15.0f;
 
-        // Çalışma zamanı (bilgi)
+        // Runtime (info)
         float CurrentLength = 0.0f;
         bool Colliding = false;
         glm::vec3 LaggedSocket{ 0.0f };
         bool HasLagged = false;
     };
 
-    // Bone Attachment (Unreal socket): varlığı atasındaki iskeletli modelin bir kemiğine bağlar (silah, şapka, fener).
-    // Her karede animasyondan sonra varlığın dünya dönüşümü = kemik * ofset olur (ölçeği korunur).
+    // Bone Attachment (Unreal socket): attaches the entity to a bone of the skinned model among its ancestors (a
+    // weapon, a hat, a lantern). Every frame after the animation, the entity's world transform = bone * offset (its
+    // scale is kept).
     struct BoneAttachmentComponent
     {
         std::string Bone = "hand_r";
-        glm::vec3 PositionOffset{ 0.0f };     // kemik uzayında (metre)
-        glm::vec3 RotationOffset{ 0.0f };     // kemik uzayında (derece)
+        glm::vec3 PositionOffset{ 0.0f };     // in bone space (metres)
+        glm::vec3 RotationOffset{ 0.0f };     // in bone space (degrees)
     };
 
     namespace GameFramework
     {
-        // Animasyonlar değerlendirildikten sonra (Scene::UpdateAnimators sonunda)
+        // After the animations are evaluated (at the end of Scene::UpdateAnimators)
         CQ_API void UpdateBoneAttachments(Scene& scene);
         CQ_API void BeginPlay(Scene& scene);
         CQ_API void Update(Scene& scene, float dt);
         CQ_API void LateUpdate(Scene& scene, float dt);
-        // Varsayılan pawn'ı yeniden oluştur (eskisi varsa silinir); oluşturulan varlık ya da NullEntity
+        // Recreate the default pawn (the old one is deleted if any); the created entity or NullEntity
         CQ_API uint32_t RestartPlayer(Scene& scene, const std::string& startTag = "");
         CQ_API uint32_t FindPlayerStart(Scene& scene, const std::string& startTag = "");
         CQ_API uint32_t GetPawn(Scene& scene);

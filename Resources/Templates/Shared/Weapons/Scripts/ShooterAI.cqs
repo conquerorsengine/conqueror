@@ -1,26 +1,26 @@
 using nativebridge;
 
-// Nişancı yapay zekâ (Conqueror Mannequin + Character Controller + Health + elde silah).
-// Avlanma / devriye -> hedefi görünce (görüş açısı + ışın) yaklaşır, uygun mesafede yan adım atarak ateş eder ->
-// hedefi kaybedince son görüldüğü yere gider. Hedef yokken çoğunlukla düşmanların bulunduğu bölgeye ilerler (Unreal
-// Tournament botları gibi), yakında düşman ateş ederse sesi duyup oraya döner (Unreal AI Perception: Hearing).
-// Takım: Health.team ("Red", "Blue"; boş = oyuncuya düşman).
-// Yol bulma: NavMesh (Game varlığı oyun başında NavBake çağırır). Animasyon: MannequinAnimation aynı alanları okur.
+// Shooter AI (Conqueror Mannequin + Character Controller + Health + a weapon in hand). Hunting / patrolling -> on
+// seeing the target (field of view + a ray) it closes in and fires while side-stepping at a suitable distance ->
+// when it loses the target it goes to the last seen place. Without a target it mostly advances to the area where
+// the enemies are (like Unreal Tournament bots), and if an enemy fires nearby it hears the sound and turns there
+// (Unreal AI Perception: Hearing). Team: Health.team ("Red", "Blue"; empty = hostile to the player). Pathfinding:
+// NavMesh (the Game entity calls NavBake at game start). Animation: MannequinAnimation reads the same fields.
 script ShooterAI : ConquerorScript
 {
     [Header("Behaviour")]
     public float sightRange = 32.0;
-    public float sightAngle = 75.0;          // yarım açı (derece)
+    public float sightAngle = 75.0;          // half angle (degrees)
     public float preferredRange = 11.0;
     public float walkSpeed = 1.7;
     public float runSpeed = 4.2;
     public float reactionTime = 0.45;
-    public float accuracy = 2.2;             // dağılma (derece)
+    public float accuracy = 2.2;             // spread (degrees)
     public float burstPause = 0.9;
     public int burstSize = 3;
     public float patrolRadius = 14.0;
-    public bool hunt = true;                 // hedef yokken düşman bölgesine ilerler (yoksa evin çevresinde devriye)
-    public float hearingRange = 30.0;        // düşman silah sesini bu mesafeden duyar
+    public bool hunt = true;                 // without a target it advances to the enemy area (otherwise patrols around home)
+    public float hearingRange = 30.0;        // hears enemy gunfire from this distance
     public string weaponName = "Weapon";
 
     [Header("State (MannequinAnimation)")]
@@ -42,7 +42,7 @@ script ShooterAI : ConquerorScript
     private float repath = 0.0;
     private float seeTimer = 0.0;
     private float engageTime = 0.0;
-    private float targetSpeed = 0.0;          // hedefin yatay hızı (konum farkından; karakterlerde rigidbody yok)
+    private float targetSpeed = 0.0;          // the target's horizontal velocity (from the position change; characters have no rigidbody)
     private var lastTargetPos = null;
     private float fireTimer = 0.0;
     private int burstLeft = 0;
@@ -88,8 +88,8 @@ script ShooterAI : ConquerorScript
         return t == null ? "" : t;
     }
 
-    // Düşman mı: takımlı yapay zekâ için öbür takım (oyuncu dahil, Laser Tag); takımsız yapay zekâ herkes herkese karşı
-    // (deathmatch: oyuncu da öbür botlar da düşman)
+    // Is it an enemy: for a team AI the other team (the player included, Laser Tag); a teamless AI is everyone against
+    // everyone (deathmatch: both the player and the other bots are enemies)
     func IsEnemy(c)
     {
         if (c == null || c < 0 || c == GetEntityId() || GetScriptField(c, "isDead") == true) { return false; }
@@ -100,7 +100,8 @@ script ShooterAI : ConquerorScript
         return t != team;
     }
 
-    // Avlanma hedefi: canlı bir düşmanın çevresinde yürünebilir bir nokta (konumunu "bilir"; görünce savaşır)
+    // Hunting target: a walkable point around a living enemy (it "knows" the position; fights when it sees
+    // it)
     func HuntGoal()
     {
         var enemies = [];
@@ -112,7 +113,8 @@ script ShooterAI : ConquerorScript
         return NavSamplePosition(p.x + MathCos(a) * r, p.y, p.z + MathSin(a) * r, 4.0);
     }
 
-    // Duyma: Weapon her atışta yakındaki yapay zekâya bildirir; hedefi olmayan bot sese döner ve oraya koşar
+    // Hearing: Weapon notifies the nearby AI on every shot; a bot without a target turns to the sound and
+    // runs there
     func HearNoise(x, y, z, instigator)
     {
         if (dead || target >= 0 || !IsEnemy(instigator)) { return; }
@@ -124,11 +126,11 @@ script ShooterAI : ConquerorScript
         state = "Search";
         repath = 0.0;
         path = [];
-        // Sese dön: görüş konisine girerse hemen fark eder
+        // Turn to the sound: notices at once if it enters the view cone
         yaw = MathRadToDeg(MathAtan2(dx, dz));
     }
 
-    // En yakın görünür düşman (oyuncu ya da öbür takım)
+    // The nearest visible enemy (the player or the other team)
     func FindTarget()
     {
         var me = EntityGetPosition(GetEntityId());
@@ -142,7 +144,7 @@ script ShooterAI : ConquerorScript
             if (GetScriptField(c, "isDead") == true) { continue; }
             var t = GetScriptField(c, "team");
             if (t == null) { t = ""; }
-            // Takımlı yapay zekâ (Laser Tag) kendi takımını hedeflemez; takımsız herkes herkese karşı
+            // A team AI (Laser Tag) does not target its own team; teamless everyone against everyone
             if (team != "" && t == team) { continue; }
             var p = EntityGetPosition(c);
             var dx = p.x - me.x;
@@ -168,7 +170,7 @@ script ShooterAI : ConquerorScript
         var dz = p.z - ez;
         var d = MathSqrt(dx * dx + dy * dy + dz * dz);
         if (d < 0.01) { return true; }
-        // Görüş açısı (hedef zaten takipteyse açı aranmaz)
+        // Field of view (no angle check if the target is already being tracked)
         if (e != target)
         {
             var fx = MathSin(MathDegToRad(yaw));
@@ -200,7 +202,7 @@ script ShooterAI : ConquerorScript
         grounded = CharacterIsGrounded();
         vy = grounded ? -2.0 : vy - 20.0 * dt;
 
-        // Hedef seçimi
+        // Target selection
         if (target >= 0 && (GetScriptField(target, "isDead") == true || !CanSee(target)))
         {
             if (GetScriptField(target, "isDead") != true) { lastSeen = EntityGetPosition(target); state = "Search"; }
@@ -233,7 +235,7 @@ script ShooterAI : ConquerorScript
             var dz = tp.z - me.z;
             var d = MathMax(MathSqrt(dx * dx + dz * dz), 0.001);
             face = {x: dx / d, z: dz / d};
-            // Mesafe ayarla + yan adım
+            // Adjust the distance + side-step
             strafeTimer -= dt;
             if (strafeTimer <= 0.0) { strafeTimer = RandomRange(1.2, 2.6); strafeDir = -strafeDir; }
             var adv = d > preferredRange + 3.0 ? 1.0 : (d < preferredRange - 3.0 ? -0.7 : 0.0);
@@ -264,8 +266,9 @@ script ShooterAI : ConquerorScript
                     var ay = tp.y + RandomRange(-0.1, 0.45) - oy;
                     var az = tp.z - oz;
                     var al = MathSqrt(ax * ax + ay * ay + az * az);
-                    // Nişan oturması: hedefe yeni dönünce dağılma 3.5 kat, ~1.6 s'de olağana iner (Unreal botlarındaki
-                    // "aim error" gibi); hedef koşuyorsa ek dağılma. Botlar Play'in ilk saniyelerinde oyuncuyu delik deşik etmez.
+                    // Aim settling: right after turning to a target the spread is 3.5 times, dropping to normal in ~1.6 s (like
+                    // the "aim error" in Unreal bots); extra spread if the target is running. Bots do not riddle the player in
+                    // the first seconds of Play.
                     var settle = MathClamp01(engageTime / 1.6);
                     var spread = accuracy * (1.0 + 2.5 * (1.0 - settle)) + (speed > 0.5 ? 1.0 : 0.0) + MathMin(targetSpeed * 0.35, 2.0);
                     var res = InvokeMethod(weapon, "Fire", ox, oy, oz, ax / al, ay / al, az / al, spread, GetEntityId());
@@ -290,7 +293,7 @@ script ShooterAI : ConquerorScript
                 else
                 {
                     state = "Patrol";
-                    // Avlanma: çoğunlukla düşman bölgesine (takımsız botlar daha az ısrarcı)
+                    // Hunting: mostly toward the enemy area (teamless bots are less persistent)
                     var huntChance = MyTeam() == "" ? 0.5 : 0.8;
                     if (hunt && RandomRange(0.0, 1.0) < huntChance)
                     {
@@ -343,7 +346,7 @@ script ShooterAI : ConquerorScript
 
     func OnDamaged(amount, instigator)
     {
-        // Ateş edeni hemen hedef al
+        // Target the shooter at once
         if (instigator != null && instigator >= 0 && instigator != GetEntityId() && !dead)
         {
             target = instigator;

@@ -27,20 +27,20 @@ namespace Conqueror
     struct ShaderReflection
     {
         std::vector<ShaderUniformInfo> Uniforms;
-        uint32_t InstructionCount = 0;   // SPIR-V kelime sayısı (karmaşıklık göstergesi)
+        uint32_t InstructionCount = 0;   // SPIR-V word count (an indicator of complexity)
     };
 
-    // GLSL -> SPIR-V (glslang) -> hedef dil (SPIRV-Cross) hattı.
-    // OpenGL arka ucu çapraz derlenmiş GLSL 450 kullanır; aynı SPIR-V ileride
-    // Vulkan'a doğrudan, DirectX'e HLSL, Metal'e MSL olarak verilir.
+    // The GLSL -> SPIR-V (glslang) -> target language (SPIRV-Cross) pipeline. The OpenGL back end
+    // uses cross-compiled GLSL 450; the same SPIR-V is later given directly to Vulkan, as HLSL to
+    // DirectX and as MSL to Metal.
     class CQ_API ShaderCompiler
     {
     public:
         struct Settings
         {
-            bool Enabled = true;                 // CQ_SHADER_SPIRV=0 ile kapatılır
+            bool Enabled = true;                 // turned off with CQ_SHADER_SPIRV=0
             bool UseCache = true;
-            std::filesystem::path CacheDirectory;  // boşsa <çalışma dizini>/Cache/ShaderCache
+            std::filesystem::path CacheDirectory;  // <working directory>/Cache/ShaderCache if empty
         };
 
         struct Stats
@@ -55,22 +55,24 @@ namespace Conqueror
         static Settings& GetSettings();
         static const Stats& GetStats();
 
-        // Tüm aşamaları birlikte derle + bağla (aşamalar arası arayüz eşleşmesi).
-        // outGLSL: OpenGL için çapraz derlenmiş kaynaklar. Başarısızsa false ve errors.
+        // Compile + link all stages together (interface matching between stages). outGLSL: the
+        // cross-compiled sources for OpenGL. false and errors on failure.
         static bool CompileForOpenGL(const std::map<ShaderStage, std::string>& sources, const std::string& name,
                                      std::map<ShaderStage, std::string>& outGLSL, ShaderReflection* reflection, std::string& errors,
                                      std::map<ShaderStage, std::vector<uint32_t>>* outSpirv = nullptr);
 
-        // vulkanRelaxed: Vulkan SPIR-V üretir; gevşek uniform'lar "CQ_Globals" bloğuna toplanır
-        // (Vulkan doğrudan, DirectX için HLSL, Metal için MSL bu SPIR-V'den üretilir)
-        // GL çeviri katmanlarının gevşek Vulkan derlemesi: WebGPU (Tint) en çok SPIR-V 1.3 / Vulkan 1.1 kabul eder
+        // vulkanRelaxed: produces Vulkan SPIR-V; loose uniforms are gathered into the "CQ_Globals" block
+        // (Vulkan directly, HLSL for DirectX and MSL for Metal are produced from this SPIR-V)
+        // The relaxed Vulkan compile of the GL translation layers: WebGPU (Tint) accepts at most SPIR-V 1.3 / Vulkan 1.1
         static void SetRelaxedTargetVulkan11(bool enabled);
-        // Aşama başına 16 doku sınırlı GPU (WebGPU varsayılanı, WebGL 2, birçok mobil GPU): CQ_TEXTURE_BUDGET_16 tanımlanır
-        // (PBR yansıtma probu / APV / dinamik GI / düzlemsel yansıma örneklemez). OpenGL'de kendiliğinden (GL_MAX_TEXTURE_IMAGE_UNITS)
+        // A GPU limited to 16 textures per stage (the WebGPU default, WebGL 2, many mobile GPUs): CQ_TEXTURE_BUDGET_16 is defined (PBR
+        // does not sample the reflection probe / APV / dynamic GI / planar reflection). Automatic in OpenGL
+        // (GL_MAX_TEXTURE_IMAGE_UNITS)
         static void SetTextureBudget16(bool enabled);
         static bool IsTextureBudget16();
-        // 2B toplu çizimin doku yuvası sayısı (ışık dokusu ayrıca bir birim): aşama başına doku sınırı - 1, en çok 31. 31 değilse
-        // gölgelendiricilere CQ_2D_SLOTS tanımlanır (Metal aşama başına 31 doku: 30 yuva). OpenGL'de GL_MAX_TEXTURE_IMAGE_UNITS'ten
+        // The number of texture slots of the 2D batch draw (the light texture is one more unit): the per-stage texture limit - 1,
+        // at most 31. If not 31, CQ_2D_SLOTS is defined for the shaders (Metal has 31 textures per stage: 30 slots). In OpenGL from
+        // GL_MAX_TEXTURE_IMAGE_UNITS
         static void Set2DTextureSlots(uint32_t slots);
         static uint32_t Get2DTextureSlots();
         static bool CompileToSPIRV(const std::map<ShaderStage, std::string>& sources, const std::string& name,

@@ -8,11 +8,12 @@
 #include <cstdint>
 #include <string>
 
-// OpenXR (Unity XR Plug-in Management > OpenXR, Unreal OpenXR eklentisi, Godot OpenXR): gerçek gözlük. Yükleyici çalışma zamanında
-// açılır (libopenxr_loader.so.1 / openxr_loader.dll); etkin çalışma zamanı (Monado, SteamVR, Meta Quest Link, WMR ...) gözlüğü
-// sağlar. OpenGL bağlamı oturuma bağlanır (Wayland: EGL / XR_MNDX_egl_enable, X11: GLX / XR_KHR_opengl_enable, Windows: WGL),
-// her göz için bir swapchain; sahne her göz için kendi pozu ve görüş açısıyla HDR çizilir, ton eşlenip gözlüğe gönderilir.
-// Baş ve el pozları + düğmeler XR Origin / XR Controller'ı sürer (gözlük yokken XR Device Simulator çalışır).
+// OpenXR (Unity XR Plug-in Management > OpenXR, Unreal's OpenXR plug-in, Godot OpenXR): a real headset. The loader is opened at
+// run time (libopenxr_loader.so.1 / openxr_loader.dll); the active runtime (Monado, SteamVR, Meta Quest Link, WMR ...) provides
+// the headset. The OpenGL context is bound to the session (Wayland: EGL / XR_MNDX_egl_enable, X11: GLX / XR_KHR_opengl_enable,
+// Windows: WGL), one swapchain per eye; the scene is drawn in HDR for each eye with its own pose and field of view, tone-mapped
+// and sent to the headset. The head and hand poses + buttons drive the XR Origin / XR Controller (without a headset the XR Device
+// Simulator runs).
 namespace Conqueror
 {
     class Scene;
@@ -32,31 +33,33 @@ namespace Conqueror
             bool LoaderFound = false;
             bool InstanceCreated = false;
             bool SessionCreated = false;
-            bool Running = false;           // oturum çalışıyor (kareler gözlüğe gidiyor)
+            bool Running = false;           // the session is running (frames go to the headset)
             int SessionState = 0;           // XrSessionState
-            std::string Runtime;            // çalışma zamanı adı ve sürümü
-            std::string System;             // gözlüğün adı
+            std::string Runtime;            // the runtime's name and version
+            std::string System;             // the headset's name
             std::string Binding;            // EGL / GLX / WGL
             uint32_t EyeWidth = 0, EyeHeight = 0;
-            uint64_t FramesSubmitted = 0;   // xrEndFrame başarılı ve katmanlı kareler
+            uint64_t FramesSubmitted = 0;   // frames with a successful xrEndFrame and layers
             std::string Error;
         };
 
-        // Etkin OpenGL bağlamıyla oturum aç (oyun başlarken). Çalışma zamanı yoksa false: simülatör kalır
+        // Open a session with the active OpenGL context (when the game starts). false if there is no
+        // runtime: the simulator stays
         CQ_API bool Start();
         CQ_API void Stop();
         CQ_API bool IsRunning();
         CQ_API const Status& GetStatus();
-        // Her oyun karesi: olaylar, eylemler, kare bekleme, iki gözün çizimi ve gönderimi (GL durumu geri yüklenir)
+        // Every game frame: events, actions, frame wait, drawing and submitting both eyes (the GL state is
+        // restored)
         CQ_API void RenderFrame(Scene& scene);
-        // Takip uzayında (Stage: zemin kökenli, metre)
+        // In tracking space (Stage: floor origin, metres)
         CQ_API bool HeadPose(glm::vec3& position, glm::quat& rotation);
-        CQ_API bool HandPose(int hand, glm::vec3& position, glm::quat& rotation);   // 0 sol, 1 sağ (aim pozu)
+        CQ_API bool HandPose(int hand, glm::vec3& position, glm::quat& rotation);   // 0 left, 1 right (aim pose)
         CQ_API HandInput Hand(int hand);
         CQ_API void Haptic(int hand, float amplitude, float seconds);
-        // Proje ayarı ya da CQ_OPENXR=1 ile oyun başlarken açılsın mı
+        // Should it open when the game starts, by the project setting or CQ_OPENXR=1
         CQ_API bool WantedAtStartup();
-        // Test: bir gözün son çizilen HDR görüntüsünün ortalama doğrusal rengi
+        // Test: the mean linear colour of an eye's last drawn HDR image
         CQ_API bool ProbeEyeMean(int eye, glm::vec3& mean);
     }
 }

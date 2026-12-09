@@ -9,14 +9,14 @@
 #include <functional>
 #include <sstream>
 
-// Görsel betik düzenleme araçları (Unreal Blueprint: Collapse to Function / Macro, Promote to Variable, Reroute, Diff) ve
-// grafiklerde kullanılan kullanıcı türü varlıkları (.cqenum, .cqstruct, .cqinterface) ile alt grafik dosyaları
+// Visual script editing tools (Unreal Blueprint: Collapse to Function / Macro, Promote to Variable, Reroute, Diff) and
+// the user type assets used in graphs (.cqenum, .cqstruct, .cqinterface) and subgraph files
 namespace Conqueror::Visual
 {
     namespace fs = std::filesystem;
 
     // ════════════════════════════════════════
-    //  Kullanıcı türleri / alt grafikler
+    //  User types / subgraphs
     // ════════════════════════════════════════
     namespace
     {
@@ -45,7 +45,8 @@ namespace Conqueror::Visual
             return true;
         }
 
-        // Dosya değişince yeniden okunur; her karede yüzlerce ResolveDef çağrısı olduğundan disk en fazla 0.5 sn'de bir denetlenir
+        // Re-read when the file changes; since there are hundreds of ResolveDef calls every frame, the disk is checked at most
+        // once every 0.5 s
         template <typename T>
         std::shared_ptr<T> Cached(const std::string& path, const std::function<std::shared_ptr<T>(const std::string&)>& parse)
         {
@@ -171,7 +172,8 @@ namespace Conqueror::Visual
         return Cached<Graph>(path, [&](const std::string& text) -> std::shared_ptr<Graph> {
             auto g = std::make_shared<Graph>();
             if (!g->FromJson(text, nullptr)) return nullptr;
-            // Makro gövdeleri kendi grafiğini gösterir (paylaşılan nesne taşınmaz: shared_ptr içinde sabit adres)
+            // Macro bodies show their own graph (the shared object does not move: a fixed address inside the
+            // shared_ptr)
             for (auto& m : g->Macros)
                 if (m.Body) m.Body->MacroScope = g.get();
             return g;
@@ -255,7 +257,7 @@ namespace Conqueror::Visual
 
     std::vector<std::string> UserTypes::FindAssets(const std::string& extension)
     {
-        // Arama menüsü her karede sorar: tarama 2 sn önbellekte
+        // The search menu asks every frame: the scan is cached for 2 s
         struct Scan { double Time = -100.0; std::string Project; std::vector<std::string> Paths; };
         static auto& scans = *new std::unordered_map<std::string, Scan>();
         const fs::path project = Project::GetActiveProjectDirectory();
@@ -326,7 +328,8 @@ namespace Conqueror::Visual
             }
             for (auto& [k, v] : old->Properties)
                 if (!n.Properties.count(k) && !v.empty()) note(k);
-            // Pin değerleri: boş değer pinin varsayılanıyla aynıdır (düzenleyici çizerken varsayılanı yazar)
+            // Pin values: an empty value equals the pin's default (the editor writes the default while
+            // drawing)
             std::unordered_map<std::string, std::string> pinDefaults;
             for (auto& p : current.ResolveDef(n).Inputs) pinDefaults[p.Name] = p.Default;
             auto effective = [&](const std::map<std::string, std::string>& values, const std::string& key) {
@@ -394,7 +397,7 @@ namespace Conqueror::Visual
     }
 
     // ════════════════════════════════════════
-    //  Ulaşılabilirlik (Unity Dim)
+    //  Reachability (Unity Dim)
     // ════════════════════════════════════════
     std::set<int> Graph::ReachableNodes() const
     {
@@ -418,7 +421,7 @@ namespace Conqueror::Visual
                 stack.push_back(n.Id);
             }
         }
-        // 1) Exec ile ulaşılanlar
+        // 1) Those reached through Exec
         while (!stack.empty())
         {
             const int id = stack.back();
@@ -427,7 +430,7 @@ namespace Conqueror::Visual
                 if (l.FromNode == id && outType(l.FromNode, l.FromPin) == PinType::Exec && reached.insert(l.ToNode).second)
                     stack.push_back(l.ToNode);
         }
-        // 2) Onların veri bağımlılıkları
+        // 2) Their data dependencies
         stack.assign(reached.begin(), reached.end());
         while (!stack.empty())
         {
@@ -463,7 +466,7 @@ namespace Conqueror::Visual
             return name;
         }
 
-        // Seçim sınırları ve dış bağlantıların sınıflandırması
+        // The selection bounds and the classification of the external connections
         struct SelectionLinks
         {
             std::vector<Link> Internal, ExecIn, ExecOut, DataIn, DataOut;
@@ -556,13 +559,13 @@ namespace Conqueror::Visual
         }
         const bool pure = execTargets.empty();
 
-        // Benzersiz fonksiyon adı
+        // A unique function name
         std::set<std::string> usedNames;
         for (auto& n : Nodes)
             if (n.Type == "event.function") usedNames.insert(n.Properties.count("Name") ? n.Properties.at("Name") : "");
         const std::string name = UniqueName(SanitizeIdentifier(requestedName.empty() ? "NewFunction" : requestedName), usedNames);
 
-        // Fonksiyon girişleri: her dış veri kaynağı bir giriş
+        // Function inputs: every external data source an input
         std::map<std::pair<int, std::string>, std::string> inputOf;
         std::set<std::string> inputNames;
         std::string inputList;
@@ -576,7 +579,7 @@ namespace Conqueror::Visual
             inputList += (inputList.empty() ? "" : ", ") + in;
         }
 
-        // Seçimi boş bir alana taşı (fonksiyon bölgesi): diğer düğümlerin altına
+        // Move the selection into an empty area (the function region): below the other nodes
         float bottom = -1e9f;
         for (auto& n : Nodes)
             if (!nodes.count(n.Id)) bottom = std::max(bottom, n.Y + 160.0f);
@@ -599,7 +602,7 @@ namespace Conqueror::Visual
         drop(s.ExecOut);
         drop(s.DataIn);
         drop(s.DataOut);
-        // Fonksiyon gövdesi
+        // Function body
         if (!pure)
             AddLinkRaw(*this, entry, "Then", execTargets.begin()->first, execTargets.begin()->second);
         for (auto& l : s.DataIn)
@@ -615,7 +618,7 @@ namespace Conqueror::Visual
                 AddLinkRaw(*this, execSources.begin()->first, execSources.begin()->second, ret, "In");
             else
             {
-                // Zincirin bağlı olmayan ilk exec çıkışı
+                // The chain's first unconnected exec output
                 bool linked = false;
                 for (int id : nodes)
                 {
@@ -630,7 +633,7 @@ namespace Conqueror::Visual
                 }
             }
         }
-        // Çağıran taraf
+        // The calling side
         for (auto& l : s.ExecIn)
             AddLinkRaw(*this, l.FromNode, l.FromPin, call, "In");
         for (auto& l : s.ExecOut)
@@ -651,7 +654,7 @@ namespace Conqueror::Visual
         for (auto& m : Macros) used.insert(m.Name);
         const std::string name = UniqueName(requestedName.empty() ? std::string("Macro") : requestedName, used);
 
-        // Tünel pinleri
+        // Tunnel pins
         std::set<std::string> inNames, outNames;
         std::map<std::pair<int, std::string>, std::string> execInPin, dataInPin, execOutPin, dataOutPin;
         std::string inPins, outPins;
@@ -701,7 +704,7 @@ namespace Conqueror::Visual
             if (n.Type == "macro.inputs") { inputsNode = n.Id; n.Properties["Pins"] = inPins; n.X = -320.0f; n.Y = 0.0f; }
             if (n.Type == "macro.outputs") { outputsNode = n.Id; n.Properties["Pins"] = outPins; n.X = s.MaxX - s.MinX + 360.0f; n.Y = 0.0f; }
         }
-        // Düğümler gövdeye (aynı kimliklerle; tüneller benzersiz kimlik alır)
+        // The nodes into the body (with the same IDs; the tunnels get unique IDs)
         int maxId = 0;
         for (int id : nodes)
         {
@@ -723,7 +726,7 @@ namespace Conqueror::Visual
         for (auto& [key, pin] : execOutPin) AddLinkRaw(body, key.first, key.second, outputsNode, pin);
         for (auto& [key, pin] : dataOutPin) AddLinkRaw(body, key.first, key.second, outputsNode, pin);
 
-        // Olay grafiğinde seçim makro düğümüyle değişir
+        // In the event graph the selection is replaced by the macro node
         for (int id : nodes) RemoveNode(id);
         const int inst = AddNode("macro.instance", s.MinX, s.MinY);
         FindNode(inst)->Properties["Macro"] = name;
@@ -777,7 +780,7 @@ namespace Conqueror::Visual
         const int set = AddNode("var.set", x + 280.0f, y + 40.0f);
         FindNode(set)->Properties["Variable"] = v.Name;
         Connect(nodeId, pin, set, "Value");
-        // Kaynak eylemse Set akışa eklenir (Then -> Set -> eski hedef)
+        // If the source is an action, the Set is added to the flow (Then -> Set -> the old target)
         bool hasThen = false;
         for (auto& o : def.Outputs)
             if (o.Name == "Then" && o.Type == PinType::Exec) hasThen = true;

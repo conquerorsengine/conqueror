@@ -84,7 +84,7 @@ namespace Conqueror::GameplaySystems
             return p ? WorldOf(p) : glm::mat4(1.0f);
         }
 
-        // Dünya konumunu yerel Position'a çevir
+        // Convert the world position into the local Position
         void SetWorldPosition(Entity e, const glm::vec3& world)
         {
             auto& tc = e.GetComponent<TransformComponent>();
@@ -104,7 +104,7 @@ namespace Conqueror::GameplaySystems
             return uuid ? scene.FindEntityByUUID(uuid) : Entity{};
         }
 
-        // -Z ileri (motor kuralı) için bakış dönüşü
+        // The look rotation for -Z forward (the engine's rule)
         glm::quat LookRotation(const glm::vec3& forward, const glm::vec3& up)
         {
             glm::vec3 f = glm::normalize(forward);
@@ -122,7 +122,7 @@ namespace Conqueror::GameplaySystems
     }
 
     // ════════════════════════════════════════
-    //  Güncelleme
+    //  Update
     // ════════════════════════════════════════
     void Update(Scene& scene, float dt, bool runtime)
     {
@@ -130,10 +130,10 @@ namespace Conqueror::GameplaySystems
         SceneState& state = States()[&scene];
         state.Time += dt;
 
-        // Eğriler: Spline Animate / Extrude / Instantiate
+        // Splines: Spline Animate / Extrude / Instantiate
         Splines::Update(scene, dt, runtime);
 
-        // ── Döndürücü (Unreal RotatingMovement) ──
+        // ── Rotator (Unreal RotatingMovement) ──
         for (auto h : reg.view<TransformComponent, RotatorComponent>())
         {
             if (!scene.IsEntityActive(h)) continue;
@@ -212,7 +212,7 @@ namespace Conqueror::GameplaySystems
                     scene.DestroyEntity(Entity{ h, &scene });
         }
 
-        // ── Kısıtlar (düzenleyicide de çalışır, Unity gibi) ──
+        // ── Constraints (they work in the editor too, as in Unity) ──
         auto blendPos = [](const glm::vec3& a, const glm::vec3& b, float w) { return glm::mix(a, b, std::clamp(w, 0.0f, 1.0f)); };
         for (auto h : reg.view<TransformComponent, PositionConstraintComponent>())
         {
@@ -303,7 +303,7 @@ namespace Conqueror::GameplaySystems
             Decompose(WorldOf(e), p, cur, s);
             glm::vec3 dir = glm::vec3(WorldOf(src)[3]) - p;
             if (glm::length(dir) < 1e-5f || glm::length(c.AimVector) < 1e-5f) continue;
-            // Yerel Aim vektörünü hedef yönüne, Up vektörünü dünya yukarısına hizala
+            // Align the local Aim vector to the target direction, the Up vector to the world up
             glm::vec3 aimL = glm::normalize(c.AimVector);
             glm::vec3 upL = glm::length(c.UpVector) > 1e-5f ? glm::normalize(c.UpVector) : glm::vec3(0, 1, 0);
             glm::vec3 f = glm::normalize(dir);
@@ -312,15 +312,15 @@ namespace Conqueror::GameplaySystems
             if (glm::length(r) < 1e-5f) r = glm::cross(glm::vec3(1, 0, 0), f);
             r = glm::normalize(r);
             glm::vec3 u = glm::cross(f, r);
-            glm::mat3 world(r, u, f);                                     // hedef çerçeve (sağ, yukarı, ileri)
+            glm::mat3 world(r, u, f);                                     // the target frame (right, up, forward)
             glm::vec3 rl = glm::normalize(glm::cross(upL, aimL));
             glm::vec3 ul = glm::cross(aimL, rl);
-            glm::mat3 local(rl, ul, aimL);                                // yerel çerçeve
+            glm::mat3 local(rl, ul, aimL);                                // the local frame
             glm::quat target = glm::quat_cast(world * glm::transpose(local)) * glm::quat(glm::radians(c.RotationOffset));
             SetWorldRotation(e, glm::slerp(cur, glm::normalize(target), std::clamp(c.Weight, 0.0f, 1.0f)));
         }
 
-        // ── Trail kayıtları ──
+        // ── Trail records ──
         for (auto h : reg.view<TransformComponent, TrailRendererComponent>())
         {
             auto& tr = reg.get<TrailRendererComponent>(h);
@@ -335,14 +335,14 @@ namespace Conqueror::GameplaySystems
                 points.pop_front();
         }
 
-        // ── Parçacık kuvvet alanları ──
+        // ── Particle force fields ──
         s_ForceFields.clear();
         for (auto h : reg.view<TransformComponent, ParticleForceFieldComponent>())
         {
             if (!scene.IsEntityActive(h)) continue;
             Entity e{ h, &scene };
             glm::mat4 w = WorldOf(e);
-            // Ölçeksiz çerçeve: menziller metre cinsinden
+            // An unscaled frame: the ranges are in metres
             glm::vec3 p, sc;
             glm::quat r;
             Decompose(w, p, r, sc);
@@ -350,7 +350,7 @@ namespace Conqueror::GameplaySystems
             s_ForceFields.push_back({ reg.get<ParticleForceFieldComponent>(h), frame, glm::inverse(frame) });
         }
 
-        // ── Rüzgâr bölgeleri ──
+        // ── Wind zones ──
         s_Wind.clear();
         s_WindTime += dt;
         for (auto h : reg.view<TransformComponent, WindZoneComponent>())
@@ -362,7 +362,7 @@ namespace Conqueror::GameplaySystems
             glm::quat r;
             Decompose(WorldOf(e), p, r, s);
             s_Wind.push_back({ wz.Mode, p, r * glm::vec3(0, 0, -1), wz.Radius, wz.Main, wz.Turbulence, wz.PulseMagnitude, wz.PulseFrequency });
-            // İsteğe bağlı: dinamik gövdelere kuvvet
+            // Optional: a force on dynamic bodies
             if (runtime && wz.AffectRigidbodies)
                 if (PhysicsWorld3D* physics = scene.GetPhysicsWorld3D(); physics && physics->IsRunning())
                     for (auto b : reg.view<TransformComponent, RigidbodyComponent>())
@@ -387,9 +387,10 @@ namespace Conqueror::GameplaySystems
         {
             const auto& s = f.Settings;
             glm::vec3 local = glm::vec3(f.InvWorld * glm::vec4(position, 1.0f));
-            // Şekil içinde mi? Etki merkezden uzaklığa göre (yarıçap boyunca sabit)
+            // Inside the shape? The influence by the distance from the centre (constant along the
+            // radius)
             float dist = 0.0f;
-            glm::vec3 toCenter(0.0f);      // yerel uzayda, merkezden parçacığa
+            glm::vec3 toCenter(0.0f);      // in local space, from the centre to the particle
             switch (s.Shape)
             {
                 case ForceFieldShape::Sphere:
@@ -415,7 +416,7 @@ namespace Conqueror::GameplaySystems
             glm::vec3 accel = rot * s.Directional;
             if (s.Gravity != 0.0f && dist > 1e-4f)
             {
-                // Odak: 0 merkeze, 1 dış yüzeye doğru çeker
+                // Focus: 0 pulls toward the centre, 1 toward the outer surface
                 float targetDist = s.GravityFocus * s.EndRange;
                 float sign = dist > targetDist ? -1.0f : 1.0f;
                 accel += rot * (glm::normalize(toCenter) * sign) * s.Gravity;
@@ -428,7 +429,7 @@ namespace Conqueror::GameplaySystems
                 glm::vec3 radial = rel - axis * glm::dot(rel, axis);
                 glm::vec3 swirl = glm::cross(axis, radial) * s.RotationSpeed;
                 float k = std::clamp(s.RotationAttraction, 0.0f, 1.0f);
-                // Girdap bileşenine doğru çek (eksen boyunca hız korunur)
+                // Pull toward the vortex component (the velocity along the axis is kept)
                 glm::vec3 alongAxis = axis * glm::dot(velocity, axis);
                 glm::vec3 planar = velocity - alongAxis;
                 planar = glm::mix(planar, swirl, std::min(1.0f, k * dt * 10.0f));
@@ -448,7 +449,7 @@ namespace Conqueror::GameplaySystems
         for (const auto& w : s_Wind)
         {
             float pulse = 1.0f + w.PulseMagnitude * std::sin(s_WindTime * w.PulseFrequency * 6.2831853f * 10.0f);
-            // Basit, ucuz türbülans (konuma ve zamana bağlı)
+            // Simple, cheap turbulence (depends on position and time)
             glm::vec3 turbulence(std::sin(position.x * 0.73f + s_WindTime * 1.9f), std::sin(position.y * 0.61f + s_WindTime * 2.3f),
                                  std::sin(position.z * 0.67f + s_WindTime * 1.7f));
             if (w.Mode == WindZoneMode::Directional)
@@ -495,7 +496,7 @@ namespace Conqueror::GameplaySystems
         if (!runtime)
             return;
         auto& reg = scene.m_Registry;
-        // Sanal kameralar + kamera beyni + sarsıntı (betiklerin LateUpdate'inden sonra)
+        // Virtual cameras + the camera brain + shake (after the scripts' LateUpdate)
         CameraRig::LateUpdate(scene, dt);
         for (auto h : reg.view<TransformComponent, CameraFollowComponent>())
         {
@@ -514,7 +515,7 @@ namespace Conqueror::GameplaySystems
             switch (cf.Mode)
             {
                 case CameraFollowMode::Follow:
-                    // Hedefin arkasında (hedefin yönelimine göre ofset)
+                    // Behind the target (an offset relative to the target's orientation)
                     desired = tp + tr * cf.Offset;
                     break;
                 case CameraFollowMode::Orbit:
@@ -555,7 +556,7 @@ namespace Conqueror::GameplaySystems
     }
 
     // ════════════════════════════════════════
-    //  Çizim ve LOD
+    //  Drawing and LOD
     // ════════════════════════════════════════
     void RenderRibbons(Scene& scene)
     {
@@ -595,13 +596,13 @@ namespace Conqueror::GameplaySystems
             const auto& src = it->second;
             std::vector<RibbonRenderer::Point> pts;
             pts.reserve(src.size() + 1);
-            // En eski -> en yeni; genişlik/renk yaşa göre (yeni = başlangıç)
+            // Oldest -> newest; width / colour by age (new = start)
             for (const auto& p : src)
             {
                 float age = std::clamp((state.Time - p.Time) / std::max(0.01f, tr.Time), 0.0f, 1.0f);
                 pts.push_back({ p.Position, glm::mix(tr.StartWidth, tr.EndWidth, age), glm::mix(tr.StartColor, tr.EndColor, age) });
             }
-            // Baş: varlığın şu anki konumu
+            // Head: the entity's current position
             Entity e{ h, &scene };
             glm::vec3 head = glm::vec3(WorldOf(e)[3]);
             if (scene.IsEntityActive(h) && glm::distance(head, src.back().Position) > 1e-4f)
@@ -638,9 +639,9 @@ namespace Conqueror::GameplaySystems
             else
             {
                 float dist = std::max(glm::distance(center, camera.Position), 1e-3f);
-                ratio = size * projScale * 0.5f / dist; // ekran yüksekliğine oran (0..1+)
+                ratio = size * projScale * 0.5f / dist; // ratio of the screen height (0..1+)
             }
-            // Kalite "LOD Bias": büyük değer ayrıntılı seviyeyi daha uzakta tutar
+            // Quality "LOD Bias": a larger value keeps the detailed level further away
             float percent = ratio * 100.0f * std::max(QualitySettings::GetPreset().LODBias, 0.01f);
             const uint64_t levels[4] = { lod.LOD0, lod.LOD1, lod.LOD2, lod.LOD3 };
             const float thresholds[4] = { lod.Threshold0, lod.Threshold1, lod.Threshold2, lod.Threshold3 };
@@ -661,7 +662,7 @@ namespace Conqueror::GameplaySystems
                 if (!levels[i] || i == selected) continue;
                 Entity child = scene.FindEntityByUUID(levels[i]);
                 if (!child) continue;
-                // Seviye ve tüm altı gizlenir
+                // The level and all below it are hidden
                 std::vector<Entity> stack{ child };
                 while (!stack.empty())
                 {

@@ -9,10 +9,10 @@
 #include <unordered_map>
 #include <vector>
 
-// 316: donanım ışın sorgusu (VK_KHR_acceleration_structure + VK_KHR_ray_query). Motorun ışın izleyicisi (RayTracingScene) BLAS'ları
-// mesh başına bir kez, TLAS'ı örnekler değişince kurar; kurulum komutları VkGL'nin kare komut arabelleğine sırayla kaydedilir (tam
-// bariyerle): aynı karede önce kaydedilen dispatch'ler eski yapıyı, sonrakiler yenisini görür. Hesaplama gölgelendiricileri
-// GL_EXT_ray_query ile "u_TLAS"ı izler (VkGLDraw: hızlandırma yapısı tanımlayıcısı)
+// 316: hardware ray queries (VK_KHR_acceleration_structure + VK_KHR_ray_query). The engine's ray tracer (RayTracingScene) builds
+// the BLASes once per mesh and the TLAS when the instances change; the build commands are recorded in order into VkGL's frame
+// command buffer (with a full barrier): dispatches recorded earlier in the same frame see the old structure, later ones the new
+// one. Compute shaders trace "u_TLAS" with GL_EXT_ray_query (VkGLDraw: the acceleration structure descriptor)
 namespace Conqueror::VkGL
 {
     using VK::Core;
@@ -44,7 +44,7 @@ namespace Conqueror::VkGL
             return Core::Get().CreateBuffer(a.Size, usage | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, props, a.Buffer, a.Memory, hostVisible ? &a.Mapped : nullptr);
         }
 
-        // Kare bitince (GPU artık kullanmıyorken) silinir
+        // Deleted when the frame ends (when the GPU no longer uses it)
         void Release(Allocation& a)
         {
             if (!a.Buffer)
@@ -76,7 +76,7 @@ namespace Conqueror::VkGL
             {
                 if (!positions || triCount == 0)
                     return 0;
-                // Köşeler: ana bilgisayardan görünür arabellek (bir kez kurulur; kurulum bitince silinir)
+                // Vertices: a host-visible buffer (built once; deleted when the build finishes)
                 Allocation vertices;
                 const VkDeviceSize bytes = (VkDeviceSize)triCount * 9 * sizeof(float);
                 if (!Allocate(vertices, bytes, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true))
@@ -85,7 +85,7 @@ namespace Conqueror::VkGL
 
                 VkAccelerationStructureGeometryKHR geom{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
                 geom.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-                geom.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;   // opak olmayan örnek FORCE_NO_OPAQUE ile (Cutout / saydam)
+                geom.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;   // a non-opaque instance with FORCE_NO_OPAQUE (Cutout / transparent)
                 geom.geometry.triangles = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR };
                 geom.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
                 geom.geometry.triangles.vertexData.deviceAddress = AddressOf(vertices.Buffer);
@@ -99,7 +99,7 @@ namespace Conqueror::VkGL
                     Release(vertices);
                     return 0;
                 }
-                Release(vertices);   // kurulum komutu çalıştıktan sonra silinir (kare sonu)
+                Release(vertices);   // deleted after the build command has run (end of the frame)
                 VkAccelerationStructureDeviceAddressInfoKHR ai{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
                 ai.accelerationStructure = blas.AS;
                 blas.Address = vkGetAccelerationStructureDeviceAddressKHR(Core::Get().Device(), &ai);
@@ -137,7 +137,8 @@ namespace Conqueror::VkGL
                     v.accelerationStructureReference = it->second.Address;
                     data.push_back(v);
                 }
-                // Örnek verisi: her kurulumda yeni arabellek (aynı karede ikinci kurulum ilkinin okuyacağını ezmesin), kare sonunda silinir
+                // Instance data: a new buffer on every build (so a second build in the same frame does not overwrite what the first will
+                // read), deleted at the end of the frame
                 Allocation inst;
                 if (!Allocate(inst, std::max<size_t>(data.size(), 1) * sizeof(VkAccelerationStructureInstanceKHR),
                               VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true))
@@ -149,8 +150,8 @@ namespace Conqueror::VkGL
                 geom.geometry.instances = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR };
                 geom.geometry.instances.arrayOfPointers = VK_FALSE;
                 geom.geometry.instances.data.deviceAddress = AddressOf(inst.Buffer);
-                // Yer yetiyorsa aynı yapı yeniden kurulur (önce kaydedilen dispatch'ler bariyerden önce eskisini okur); büyürse yenisi,
-                // eskisi kare sonunda silinir
+                // If there is enough room the same structure is rebuilt (the dispatches recorded earlier read the old one before the
+                // barrier); if it grows, a new one, the old one deleted at the end of the frame
                 const bool ok = Build(VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, geom, (uint32_t)data.size(), m_Tlas, m_TlasStorage);
                 Release(inst);
                 return ok;
@@ -183,7 +184,8 @@ namespace Conqueror::VkGL
                 VkDeviceAddress Address = 0;
             };
 
-            // Yapıyı (as boşsa ya da yer yetmiyorsa yenisini oluşturarak) kurar; komutlar kare komut arabelleğine kaydedilir
+            // Builds the structure (creating a new one if as is empty or there is not enough room); the commands are
+            // recorded into the frame command buffer
             bool Build(VkAccelerationStructureTypeKHR type, const VkAccelerationStructureGeometryKHR& geom, uint32_t primitives,
                        VkAccelerationStructureKHR& as, Allocation& storage)
             {
@@ -203,7 +205,7 @@ namespace Conqueror::VkGL
                     ReleaseAS(as);
                     Release(storage);
                     as = VK_NULL_HANDLE;
-                    // TLAS: büyüdükçe yeniden oluşturmasın diye pay
+                    // TLAS: headroom so it is not recreated as it grows
                     const VkDeviceSize want = type == VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR ? sizes.accelerationStructureSize * 3 / 2
                                                                                                    : sizes.accelerationStructureSize;
                     if (!Allocate(storage, want, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false))
@@ -219,7 +221,8 @@ namespace Conqueror::VkGL
                         return false;
                     }
                 }
-                // Karalama alanı: tek arabellek (kurulumlar arasında tam bariyer), büyürse eskisi kare sonunda silinir
+                // Scratch space: a single buffer (a full barrier between builds), if it grows the old one is deleted
+                // at the end of the frame
                 const VkDeviceSize scratchNeed = sizes.buildScratchSize + 256;
                 if (m_Scratch.Size < scratchNeed)
                 {
@@ -233,7 +236,7 @@ namespace Conqueror::VkGL
                 VkAccelerationStructureBuildRangeInfoKHR range{};
                 range.primitiveCount = primitives;
                 const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
-                VkCommandBuffer cmd = TransferCmd();   // render geçişi dışında
+                VkCommandBuffer cmd = TransferCmd();   // outside a render pass
                 Core::Get().FullBarrier(cmd);
                 vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
                 Core::Get().FullBarrier(cmd);

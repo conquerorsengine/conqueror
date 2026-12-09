@@ -15,7 +15,7 @@ namespace Conqueror::VK
 {
     constexpr uint32_t kFramesInFlight = 2;
 
-    // Kare başına kalıcı eşlenmiş halka arabellek (köşe / indeks / uniform verisi, yükleme)
+    // A persistently mapped ring buffer per frame (vertex / index / uniform data, uploads)
     struct RingChunk
     {
         VkBuffer Buffer = VK_NULL_HANDLE;
@@ -32,7 +32,8 @@ namespace Conqueror::VK
         uint8_t* Ptr = nullptr;
     };
 
-    // Vulkan 1.3 çekirdeğindeki işlevler: 1.2 sürücülerinde (MoltenVK dahil) KHR/EXT karşılıklarından yüklenir
+    // Functions in the Vulkan 1.3 core: loaded from their KHR / EXT counterparts on 1.2 drivers (MoltenVK
+    // included)
     struct Dispatch
     {
         PFN_vkCmdBeginRendering CmdBeginRendering = nullptr;
@@ -44,7 +45,7 @@ namespace Conqueror::VK
         PFN_vkCmdSetDepthCompareOp CmdSetDepthCompareOp = nullptr;
         PFN_vkCmdSetStencilTestEnable CmdSetStencilTestEnable = nullptr;
         PFN_vkCmdSetStencilOp CmdSetStencilOp = nullptr;
-        PFN_vkCmdSetDepthBiasEnable CmdSetDepthBiasEnable = nullptr;   // yoksa boru hattına gömülür
+        PFN_vkCmdSetDepthBiasEnable CmdSetDepthBiasEnable = nullptr;   // baked into the pipeline otherwise
         PFN_vkResetQueryPool ResetQueryPool = nullptr;
         PFN_vkCmdDrawIndirectCount CmdDrawIndirectCount = nullptr;                 // 1.2 / VK_KHR_draw_indirect_count (307)
         PFN_vkCmdDrawIndexedIndirectCount CmdDrawIndexedIndirectCount = nullptr;
@@ -56,12 +57,12 @@ namespace Conqueror::VK
         VkCommandBuffer Cmd = VK_NULL_HANDLE;
         VkFence Fence = VK_NULL_HANDLE;
         VkSemaphore ImageAvailable = VK_NULL_HANDLE;
-        std::vector<RingChunk> Chunks;          // ilk parça kalıcı, taşmalar kare bitince silinir
+        std::vector<RingChunk> Chunks;          // the first piece persistent, the overflows deleted when the frame ends
         std::vector<std::function<void()>> Deletions;
-        uint64_t Serial = 0;                    // bu kareyi başlatan küresel sayaç
+        uint64_t Serial = 0;                    // the global counter that started this frame
     };
 
-    // Vulkan cihazı + takas zinciri + kareler. GL çeviri katmanı (VkGL) bunun üstünde çalışır.
+    // Vulkan device + swap chain + frames. The GL translation layer (VkGL) runs on top of it.
     class Core
     {
     public:
@@ -71,29 +72,30 @@ namespace Conqueror::VK
         void Shutdown();
         bool IsInitialized() const { return m_Device != VK_NULL_HANDLE; }
 
-        // Kare akışı
+        // Frame flow
         VkCommandBuffer BeginFrameIfNeeded();
         VkCommandBuffer Cmd() { return BeginFrameIfNeeded(); }
         bool InFrame() const { return m_InFrame; }
-        // Komutları gönder ve GPU'nun bitirmesini bekle (geri okuma için); kayıt yeni komut arabelleğiyle sürer
+        // Submit the commands and wait for the GPU to finish (for a read-back); recording continues with a new
+        // command buffer
         void FlushAndWait();
-        // Kare sonu: src görüntüsünü takas zincirine (dikey çevrilmiş) kopyala ve sun
+        // End of frame: copy the src image into the swap chain (flipped vertically) and present
         void Present(VkImage src, uint32_t srcWidth, uint32_t srcHeight);
         void SetVSync(bool enabled);
         void OnResize();
 
         RingAlloc AllocRing(VkDeviceSize size, VkDeviceSize alignment);
         void DeferDelete(std::function<void()> fn);
-        uint64_t FrameSerial() const { return m_Serial; }            // gönderim (batch) sayacı
+        uint64_t FrameSerial() const { return m_Serial; }            // submission (batch) counter
         uint64_t CompletedSerial() const { return m_CompletedSerial; }
-        uint64_t FrameNumber() const { return m_FrameNumber; }       // BeginFrame başına artar
+        uint64_t FrameNumber() const { return m_FrameNumber; }       // increments per BeginFrame
         uint32_t FrameSlot() const { return m_FrameIndex; }
 
         uint32_t FindMemoryType(uint32_t typeBits, VkMemoryPropertyFlags props) const;
         bool CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags props, VkBuffer& buffer, VkDeviceMemory& memory, void** mapped);
         bool CreateImage(const VkImageCreateInfo& info, VkImage& image, VkDeviceMemory& memory);
 
-        // Görüntü bariyeri: GENERAL düzeni tüm kaynaklar için; erişim sıralaması kaba (tüm komutlar)
+        // Image barrier: the GENERAL layout for all resources; coarse access ordering (all commands)
         void FullBarrier(VkCommandBuffer cmd);
         void TransitionToGeneral(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect, uint32_t levels, uint32_t layers, VkImageLayout from);
 
@@ -114,11 +116,12 @@ namespace Conqueror::VK
         uint32_t ApiVersion() const { return m_ApiVersion; }
         bool HasDynamicDepthBiasEnable() const { return g_Fn.CmdSetDepthBiasEnable != nullptr; }
         bool HasDrawIndirectCount() const { return m_DrawIndirectCount && g_Fn.CmdDrawIndexedIndirectCount && g_Fn.CmdDrawIndirectCount; }
-        // 323: VK_EXT_debug_utils örnekte açık (nesne adları için)
+        // 323: VK_EXT_debug_utils enabled on the instance (for object names)
         bool HasDebugUtils() const { return m_DebugUtils; }
         bool IsInFrame() const { return m_InFrame; }
         bool IsPortability() const { return m_Portability; }
-        // 316: donanım ışın sorgusu (VK_KHR_acceleration_structure + VK_KHR_ray_query, arabellek aygıt adresi). CQ_RAY_QUERY=0 kapatır
+        // 316: hardware ray queries (VK_KHR_acceleration_structure + VK_KHR_ray_query, buffer device address). CQ_RAY_QUERY=0 turns
+        // them off
         bool HasRayQuery() const { return m_RayQuery && vkCreateAccelerationStructureKHR && vkCmdBuildAccelerationStructuresKHR && vkGetBufferDeviceAddress; }
         bool RayQueryEnabled() const { return m_RayQuery; }
 
@@ -155,7 +158,7 @@ namespace Conqueror::VK
         VkFormat m_SwapFormat = VK_FORMAT_B8G8R8A8_UNORM;
         VkExtent2D m_SwapExtent{ 0, 0 };
         std::vector<VkImage> m_SwapImages;
-        std::vector<VkSemaphore> m_RenderFinished;   // takas görüntüsü başına
+        std::vector<VkSemaphore> m_RenderFinished;   // per swap chain image
         bool m_VSync = true;
         bool m_SwapchainDirty = false;
 

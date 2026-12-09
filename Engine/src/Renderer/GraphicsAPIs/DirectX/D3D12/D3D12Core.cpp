@@ -21,7 +21,8 @@ namespace Conqueror::DX12
         constexpr uint32_t kSamplerHeapSize = 2048;
         constexpr uint32_t kTimestamps = 4096;
 
-        // d3d12.dll çalışma anında açılır: yürütülebilir dosya D3D12'siz sistemlerde de başlar (D3D11 / OpenGL'e düşer)
+        // d3d12.dll is opened at run time: the executable starts on systems without D3D12 too (falls back to D3D11 /
+        // OpenGL)
         PFN_D3D12_CREATE_DEVICE s_CreateDevice = nullptr;
         PFN_D3D12_SERIALIZE_ROOT_SIGNATURE s_SerializeRootSignature = nullptr;
         PFN_D3D12_GET_DEBUG_INTERFACE s_GetDebugInterface = nullptr;
@@ -72,7 +73,7 @@ namespace Conqueror::DX12
         }
     }
 
-    // ── Tanımlayıcı havuzu ──
+    // ── Descriptor pool ──
     bool DescriptorPool::Init(ID3D12Device* device, D3D12_DESCRIPTOR_HEAP_TYPE type, uint32_t count)
     {
         D3D12_DESCRIPTOR_HEAP_DESC hd{};
@@ -122,7 +123,7 @@ namespace Conqueror::DX12
         d = CpuDescriptor{};
     }
 
-    // ── Çekirdek ──
+    // ── Core ──
     Core& Core::Get()
     {
         static Core s;
@@ -195,7 +196,7 @@ namespace Conqueror::DX12
             return false;
         }
 
-        // Donanım bağdaştırıcısı (yazılımsal olanları atla); bulunamazsa varsayılan
+        // Hardware adapter (skip the software ones); the default if none is found
         IDXGIAdapter1* adapter = nullptr;
         for (UINT i = 0; m_Factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
         {
@@ -232,7 +233,7 @@ namespace Conqueror::DX12
         m_FenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         m_Queue->GetTimestampFrequency(&m_TimestampFrequency);
 
-        // Kök imzası: b0..b11 kök CBV, SRV tablosu t0..t63, örnekleyici tablosu s0..s15
+        // Root signature: b0..b11 root CBVs, an SRV table t0..t63, a sampler table s0..s15
         D3D12_ROOT_PARAMETER params[kRootCBVs + 3] = {};
         for (uint32_t i = 0; i < kRootCBVs; ++i)
         {
@@ -248,8 +249,8 @@ namespace Conqueror::DX12
         params[kRootSamplerTable].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[kRootSamplerTable].DescriptorTable = { 1, &smpRange };
         params[kRootSamplerTable].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-        // UAV tablosu u0..u7 (307): hesaplama gölgelendiricisi ve parça gölgelendiricisinin depolama yazımları; aynı kök imzası hesaplama
-        // listesine de bağlanır (SetComputeRootSignature)
+        // UAV table u0..u7 (307): the storage writes of compute shaders and fragment shaders; the same root signature is bound to the
+        // compute list too (SetComputeRootSignature)
         D3D12_DESCRIPTOR_RANGE uavRange{ D3D12_DESCRIPTOR_RANGE_TYPE_UAV, kMaxUAVs, 0, 0, 0 };
         params[kRootUAVTable].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
         params[kRootUAVTable].DescriptorTable = { 1, &uavRange };
@@ -273,7 +274,7 @@ namespace Conqueror::DX12
         Release(blob);
         Release(blobErr);
 
-        // Tanımlayıcı yığınları
+        // Descriptor heaps
         if (!m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV].Init(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 65536) ||
             !m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER].Init(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER, 2048) ||
             !m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_RTV].Init(m_Device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 16384) ||
@@ -302,7 +303,7 @@ namespace Conqueror::DX12
         m_ShaderIncrement = m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         m_SamplerIncrement = m_Device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
 
-        // Zaman damgaları
+        // Timestamps
         D3D12_QUERY_HEAP_DESC qhd{};
         qhd.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
         qhd.Count = kTimestamps;
@@ -357,7 +358,7 @@ namespace Conqueror::DX12
         DXGI_SWAP_CHAIN_DESC1 sd{};
         sd.Width = FramebufferWidth();
         sd.Height = FramebufferHeight();
-        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // motor çıktısı zaten sRGB kodlu
+        sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // the engine's output is already sRGB-encoded
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         sd.BufferCount = kBackbuffers;
@@ -377,7 +378,7 @@ namespace Conqueror::DX12
             error = "IDXGISwapChain3 unavailable";
             return false;
         }
-        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // tam ekranı GLFW yönetir
+        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
         m_SwapWidth = sd.Width;
         m_SwapHeight = sd.Height;
         AcquireBackbuffers();
@@ -451,7 +452,8 @@ namespace Conqueror::DX12
             return;
         Submit();
         WaitSerial(m_NextSerial - 1);
-        // GPU boşta: tüm karelerin çöpü bırakılabilir, bu karenin tanımlayıcı bölümü baştan kullanılabilir
+        // The GPU is idle: the garbage of all frames can be released, this frame's descriptor section can
+        // be reused from the start
         for (Frame& f : m_Frames)
         {
             for (IUnknown* o : f.Garbage)
@@ -519,7 +521,7 @@ namespace Conqueror::DX12
         Frame& f = m_Frames[m_FrameIndex];
         const uint32_t end = (m_FrameIndex + 1) * kShaderDescriptorsPerFrame;
         if (f.DescriptorCursor + count > end)
-            Flush();   // bölüm doldu: GPU'yu bekle, bölüm baştan
+            Flush();   // the section is full: wait for the GPU, the section from the start
         const uint32_t at = f.DescriptorCursor;
         f.DescriptorCursor += std::max(count, 1u);
         D3D12_CPU_DESCRIPTOR_HANDLE dst = m_ShaderHeap->GetCPUDescriptorHandleForHeapStart();
@@ -542,7 +544,7 @@ namespace Conqueror::DX12
         count = std::max(count, 1u);
         if (m_SamplerCursor + count > kSamplerHeapSize)
         {
-            // Önbellek doldu: GPU bitirince yığın baştan doldurulur
+            // The cache is full: the heap is refilled from the start once the GPU is done
             Flush();
             m_SamplerTables.clear();
             m_SamplerCursor = 0;
@@ -607,7 +609,7 @@ namespace Conqueror::DX12
         for (IUnknown* o : f.Garbage)
             o->Release();
         f.Garbage.clear();
-        // Taşma parçaları bırakılır, ilk parça kalıcı
+        // The overflow pieces are released, the first piece stays
         for (size_t i = 1; i < f.Chunks.size(); ++i)
             f.Chunks[i].Resource->Release();
         if (f.Chunks.size() > 1)
@@ -658,7 +660,7 @@ namespace Conqueror::DX12
             if (!wait)
                 return false;
             if (serial >= m_NextSerial)
-                Flush();   // sorgu henüz gönderilmemiş komut listesinde
+                Flush();   // the query is in a command list not submitted yet
             else
                 WaitSerial(serial);
         }
@@ -695,7 +697,7 @@ namespace Conqueror::DX12
             if (!wait)
                 return false;
             if (serial >= m_NextSerial)
-                Flush();   // sorgu henüz gönderilmemiş komut listesinde
+                Flush();   // the query is in a command list not submitted yet
             else
                 WaitSerial(serial);
         }

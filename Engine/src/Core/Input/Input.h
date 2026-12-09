@@ -98,8 +98,8 @@ namespace Conqueror
         static float GetMouseX();
         static float GetMouseY();
         static float GetMouseScrollDelta();
-        // GLFW scroll callback'i buraya biriktirir; Input::Update frame başında
-        // kopyalayıp sıfırlar. Böylece scroll, ImGui event yutmasından bağımsız okunur.
+        // The GLFW scroll callback accumulates here; Input::Update copies and resets it at the
+        // start of the frame. So the scroll is read independently of ImGui swallowing the event.
         static void AddMouseScrollDelta(float delta);
         
         // Gamepad support
@@ -117,9 +117,10 @@ namespace Conqueror
         static float GetGamepadLeftTrigger(int gamepadID = 0);
         static float GetGamepadRightTrigger(int gamepadID = 0);
         
-        // Kumanda adı (SDL eşleme adı: "Xbox Controller", "PS5 Controller", "Steam Deck" ...)
+        // The pad name (the SDL mapping name: "Xbox Controller", "PS5 Controller", "Steam Deck"
+        // ...)
         static std::string GetGamepadName(int gamepadID = 0);
-        // Sanal kumanda (otomasyon testleri): bağlıyken 0 numaralı gerçek kumandanın yerine geçer
+        // A virtual pad (automation tests): while connected it replaces real pad number 0
         static void SetVirtualGamepad(bool connected, const std::string& name = "Xbox Controller");
         static bool IsVirtualGamepad();
         static void SetVirtualGamepadButton(int button, bool down);
@@ -148,7 +149,8 @@ namespace Conqueror
         static void BindGamepadAction(const std::string& contextName, const std::string& actionName, 
                                       InputActionType type, const std::vector<int>& buttons, const std::vector<int>& axes);
         
-        // Bağlam tanımı (Player Input bileşeni eylemleri kendisi değerlendirir); yoksa nullptr
+        // The context definition (the Player Input component evaluates the actions itself); nullptr
+        // if none
         static const InputContext* FindContext(const std::string& name);
         static std::vector<std::string> GetContextNames();
         static bool GetActionButton(const std::string& actionName);
@@ -160,7 +162,8 @@ namespace Conqueror
         
         // Input Map File Parsing
         static bool LoadConfig(const std::string& filepath);
-        // Proje ayarları: .cqinput biçimindeki metinden yükle / metne yaz (Project Settings > Input)
+        // Project settings: load from / write to text in the .cqinput format (Project Settings >
+        // Input)
         static bool LoadConfigFromString(const std::string& text);
         static std::string SaveConfigToString();
         static void ClearContexts();
@@ -194,21 +197,25 @@ namespace Conqueror
         static void SetDeadZone(float deadZone);
         static float GetDeadZone();
         
-        // Cursor control
-        // 0 normal, 1 gizli, 2 kilitli (GLFW_CURSOR_* sabitleri de kabul edilir). Oyunun istediği kip saklanır.
+        // Cursor control 0 normal, 1 hidden, 2 locked (the GLFW_CURSOR_* constants are accepted too). The mode
+        // the game asked for is kept.
         static void SetCursorMode(int mode);
         static int GetCursorMode() { return s_CursorMode; }
-        // Yalnızca pencereye uygular, istenen kipi değiştirmez (editör: duraklatınca imleci geçici bırakmak için)
+        // Applies only to the window, does not change the requested mode (editor: to release the cursor
+        // temporarily on pause)
         static void ApplyCursorMode(int mode);
-        // İmleç kipi her değiştiğinde artar: o karede fare hareketi sıfırlanır (kilitlenirken imleç sıçraması kamerayı çevirmesin)
+        // Increases every time the cursor mode changes: the mouse motion is zeroed that frame (so the cursor jump while locking
+        // does not turn the camera)
         static uint32_t GetCursorModeEpoch();
         static int GetAppliedCursorMode() { return s_AppliedCursorMode; }
-        // Oyunun istediği kilit kullanıcı tarafından geçici bırakıldı (Esc / Shift+F1 / odak kaybı): bu sırada oyun fare
-        // hareketi, tıklaması ve tekerleği almaz; oyunun yeni kilit istekleri de oyun alanına tıklanana kadar bekler
+        // The lock the game asked for was released temporarily by the user (Esc / Shift+F1 / focus loss): meanwhile the
+        // game gets no mouse motion, clicks or wheel; the game's new lock requests also wait until the game area is
+        // clicked
         static bool IsCursorReleased() { return s_CursorReleased; }
-        // İmleç (x, y) pencere noktasında görünür (Unity: Game görünümünün ortası); x < 0: olduğu yerde
+        // The cursor appears at the (x, y) window point (Unity: the middle of the Game view); x < 0:
+        // where it is
         static void ReleaseCursor(float x = -1.0f, float y = -1.0f);
-        // Oyun alanına tıklandı: oyunun istediği kip geri gelir
+        // The game area was clicked: the mode the game asked for comes back
         static void RecaptureCursor();
         static void SetCursorPosition(float x, float y);
         

@@ -34,12 +34,13 @@ namespace Conqueror
     {
         constexpr int kMaxInstances = 1000000;
 
-        // Örnek kümeleri (Unreal HISM): örnekler uzaysal (Morton) sırayla 64'lük kümelere ayrılır ve GPU tamponuna bu sırayla
-        // yazılır. Kamera ya da gölge kademesi dışındaki kümeler çizilmez; ardışık görünür kümeler tek çağrıda birleşir.
+        // Instance clusters (Unreal HISM): the instances are split into clusters of 64 in spatial (Morton) order and written
+        // into the GPU buffer in that order. Clusters outside the camera or the shadow cascade are not drawn; consecutive
+        // visible clusters are merged into one call.
         struct InstanceCluster
         {
             uint32_t First = 0, Count = 0;
-            glm::vec3 Center{ 0.0f }, Extents{ 0.0f };   // bileşenin yerel uzayında kutu
+            glm::vec3 Center{ 0.0f }, Extents{ 0.0f };   // a box in the component's local space
         };
         constexpr uint32_t kClusterSize = 64;
 
@@ -51,7 +52,7 @@ namespace Conqueror
             uint32_t Count = 0;
             std::vector<InstanceCluster> Clusters;
         };
-        // Sahne başına (oyun kopyası kendi tamponunu tutar) varlık -> örnek tamponu
+        // Per scene (the game copy keeps its own buffer) entity -> instance buffer
         std::unordered_map<Scene*, std::unordered_map<uint32_t, GPUBatch>> s_Batches;
         uint64_t s_NextVersion = 0;
 
@@ -80,7 +81,7 @@ namespace Conqueror
             h = Mix(h, c.RandomYaw ? 1 : 0);
             h = MixF(h, c.ColorVariation);
             h = Mix(h, c.SnapToTerrain ? 1 : 0);
-            // Terrain'e oturtmada sonuç dünya konumuna bağlıdır
+            // When sitting on the terrain the result depends on the world position
             if (c.SnapToTerrain)
                 for (int i = 0; i < 4; ++i)
                     for (int j = 0; j < 4; ++j)
@@ -134,7 +135,7 @@ namespace Conqueror
                 const float b = U(rng), t = U(rng);
                 if (c.ColorVariation > 0.0f)
                 {
-                    // Parlaklık + hafif sıcak/soğuk ton oynaması (çimen / yaprak doğallığı)
+                    // Brightness + a slight warm / cool hue variation (natural grass / leaves)
                     const float bright = 1.0f + (b * 2.0f - 1.0f) * c.ColorVariation;
                     const float tone = (t * 2.0f - 1.0f) * c.ColorVariation * 0.5f;
                     color = glm::vec4(glm::max(glm::vec3(bright + tone, bright, bright - tone), glm::vec3(0.0f)), 1.0f);
@@ -168,7 +169,7 @@ namespace Conqueror
                 c.Transforms.reserve((size_t)total);
                 c.Colors.reserve((size_t)total);
                 long long made = 0;
-                // x ve z merkezli, y tabandan yukarı istiflenir
+                // x and z centred, y stacked up from the base
                 for (int iy = 0; iy < ny && made < total; ++iy)
                     for (int iz = 0; iz < nz && made < total; ++iz)
                         for (int ix = 0; ix < nx && made < total; ++ix, ++made)
@@ -269,7 +270,7 @@ namespace Conqueror
             c.BoundsMax = mx;
         }
 
-        // 10 bitlik tamsayının bitlerini 3 aralıkla yay (Morton kodu)
+        // Spread the bits of a 10-bit integer at intervals of 3 (Morton code)
         uint32_t Spread10(uint32_t v)
         {
             v &= 1023u;
@@ -283,11 +284,11 @@ namespace Conqueror
         void Upload(GPUBatch& batch, const MultiMeshComponent& c)
         {
             const uint32_t count = (uint32_t)c.Transforms.size();
-            // Örneklerin yerel sınır küreleri ve uzaysal sıra
+            // The instances' local bounding spheres and the spatial order
             glm::vec3 srcCenter;
             const float srcRadius = SourceRadius(c, srcCenter);
-            static thread_local std::vector<glm::vec4> s_Spheres;      // xyz merkez, w yarıçap
-            static thread_local std::vector<std::pair<uint32_t, uint32_t>> s_Order;   // Morton kodu, örnek
+            static thread_local std::vector<glm::vec4> s_Spheres;      // xyz centre, w radius
+            static thread_local std::vector<std::pair<uint32_t, uint32_t>> s_Order;   // Morton code, instance
             s_Spheres.resize(count);
             s_Order.resize(count);
             const glm::vec3 extent = glm::max(c.BoundsMax - c.BoundsMin, glm::vec3(1e-6f));
@@ -377,7 +378,7 @@ namespace Conqueror
 
         bool BoundsVisible(const glm::mat4& world, const glm::vec3& mn, const glm::vec3& mx, const glm::vec4 planes[6])
         {
-            // Yerel AABB'nin dünya AABB'si (8 köşe), sonra düzlem testi
+            // The world AABB of the local AABB (8 corners), then the plane test
             glm::vec3 wmn(1e30f), wmx(-1e30f);
             for (int i = 0; i < 8; ++i)
             {
@@ -403,7 +404,8 @@ namespace Conqueror
             return glm::length(glm::vec3(world * glm::vec4(closest, 1.0f)) - point);
         }
 
-        // Düzlemlerin içindeki kümeler ardışık aralıklara birleştirilir (ilk örnek, sayı); düzlem yoksa tüm tampon
+        // The clusters inside the planes are merged into consecutive ranges (first instance, count); the whole
+        // buffer if there are no planes
         void VisibleRanges(const GPUBatch& batch, const glm::mat4& world, const glm::vec4* planes,
                            std::vector<std::pair<uint32_t, uint32_t>>& out)
         {
@@ -503,7 +505,8 @@ namespace Conqueror
                 ResolveResources(c);
                 if (c.Mode == MultiMeshMode::Manual)
                 {
-                    // Kayıttan yüklenen Manual veri bir kez çözülür; betik değişiklikleri kayda geri yazılır (düzenleyici)
+                    // Manual data loaded from the save is decoded once; script changes are written back into the save
+                    // (editor)
                     if (c.Version == 0)
                     {
                         ParseInstanceData(c);
@@ -527,7 +530,7 @@ namespace Conqueror
                 if (batch.Version != c.Version)
                     Upload(batch, c);
             }
-            // Silinen varlıkların tamponları
+            // The buffers of deleted entities
             for (auto it = batches.begin(); it != batches.end();)
             {
                 const auto e = (entt::entity)it->first;
@@ -566,7 +569,8 @@ namespace Conqueror
                 if (c.CullDistance > 0.0f && DistanceToBounds(world, c.BoundsMin, c.BoundsMax, cam.Position) > c.CullDistance)
                     continue;
 
-                // Görünür örnek kümeleri (Shader Graph malzemesi örnek başına çizilir: orada her örnek ayrıca kırpılır)
+                // The visible instance clusters (a Shader Graph material is drawn per instance: each instance is culled
+                // separately there)
                 static thread_local std::vector<std::pair<uint32_t, uint32_t>> s_Ranges;
                 VisibleRanges(batch, world, Renderer3D::GetFrustumCulling() ? planes : nullptr, s_Ranges);
                 {
@@ -575,7 +579,8 @@ namespace Conqueror
                         visible += r.second;
                     Renderer::GetStats().CulledObjects += batch.Count - std::min(visible, batch.Count);
                 }
-                // Yapılandırılmış bağlama (c) başlatıcılı yakalamayla: clang 15 (OpenHarmony NDK) onu doğrudan yakalayamaz
+                // The structured binding (c) through an init-capture: clang 15 (OpenHarmony NDK) cannot capture it
+                // directly
                 auto drawRanges = [&, &c = c](const std::shared_ptr<Mesh>& mesh, const std::shared_ptr<Material>& material, bool doubleSided) {
                     if (material && material->MaterialShader && material->MaterialShader->IsValid())
                     {
@@ -635,7 +640,7 @@ namespace Conqueror
                 if (batchIt == sceneIt->second.end() || !batchIt->second.Buffer || batchIt->second.Version != c.Version)
                     continue;
                 const GPUBatch& batch = batchIt->second;
-                // Kademenin ışık hacmindeki örnek kümeleri
+                // The instance clusters in the cascade's light volume
                 static thread_local std::vector<std::pair<uint32_t, uint32_t>> s_Ranges;
                 VisibleRanges(batch, tc.WorldTransform, planes, s_Ranges);
                 for (const auto& [first, count] : s_Ranges)

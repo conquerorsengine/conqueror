@@ -1,17 +1,18 @@
 #language GLSL
-// 334: TAAU'nun tam derinlikli yeniden kurulumu için iki yüzeyli çıktı pikselinin uzak yüzeyinin rengi, o yüzey bu karenin 3x3 iç örneğine
-// düşmediyse. TAAU'nun içinde hesaplanınca gölgelendiricinin yazmaç ihtiyacı eşiği aşıyor, geçiş 3.1 ms'den 4.3 ms'ye çıkıyordu; burada
-// yalnız iki yüzeyli pikseller çalışır.
-// Önce 5x5'in dış halkasındaki (8 nokta) aynı yüzeyin iç örneklerinden: ince gökyüzü şeridi yatay bir bant, 3x3 onu ıskalasa da yanlardaki
-// sütunlarda genellikle bir örnek ona düşer. Yoksa yüzeyin önceki yerindeki geçmişten (önceki tam derinlikte yalnız o yüzeyi gören piksel).
-// Gökyüzü sonsuzdadır: zıplarken köprü ve duvar ekranda kayar, gökyüzü kaymaz, şeridin bu karedeki yeri önceki karede duvardı; gökyüzünün
-// rengi yavaş değişir, önceki karede gökyüzü olan en yakın piksel dikeyde ±3 piksel içinde aranır.
-// Çıktı: rgb uzak yüzeyin rengi, a 1 (bulundu) / 0 (3x3'te örneği var ya da bulunamadı ya da tek yüzeyli piksel)
-// Kamera dururken ExactFillStill.cqsh (314 / 330: siluetin yakınındaki pikselin TAAU birikimi için örneği)
-// 352: ikinci çıktı uzak yüzeyin renk geçmişi (katmanlı geçmiş): iki yüzeyli pikselin uzak yüzeyi bu karede 3x3'te örneklendiyse rengi
-// saklanır, örneklenmediyse önceki karedeki saklı renk o yüzeyin kendi hareketiyle alınır (en çok 60 kare). İç pikselden ince aralık
-// (piramidin küplerinin arası) titreşimin yalnız bazı karelerinde örneklenir; halka ve tek yüzeyli geçmiş ince aralıkta bulunmadığından
-// kurulum o karelerde başarısız oluyor, piksel karede bir başka yoldan çizilip ileri geri giderken aralıklar yanıp sönüyordu
+// 334: for TAAU's reconstruction with the exact depth, the colour of the far surface of a two-surface output pixel, if that surface did not
+// fall on this frame's 3x3 internal samples. Computed inside TAAU, the shader's register need crossed the threshold and the pass went from
+// 3.1 ms to 4.3 ms; here only the two-surface pixels run. First from the internal samples of the same surface on the outer ring of the 5x5
+// (8 points): a thin strip of sky is a horizontal band, and even if the 3x3 misses it a sample in the side columns usually falls on it.
+// Otherwise from the history at the surface's previous place (a pixel that saw only that surface in the previous exact depth). The sky is
+// at infinity: while jumping the bridge and the wall slide on screen and the sky does not, and the strip's place this frame was the wall in
+// the previous frame; the sky's colour changes slowly, so the nearest pixel that was sky in the previous frame is searched within ±3 pixels
+// vertically. Output: rgb the far surface's colour, a 1 (found) / 0 (there is a sample in the 3x3, or not found, or a single-surface
+// pixel). With the camera still ExactFillStill.cqsh (314 / 330: the sample for TAAU's accumulation of a pixel near the silhouette). 352:
+// the second output is the far surface's colour history (a layered history): if the far surface of a two-surface pixel was sampled in the
+// 3x3 this frame its colour is kept, if not the kept colour from the previous frame is taken along that surface's own motion (at most 60
+// frames). A gap thinner than an internal pixel (between the pyramid's cubes) is sampled only on some frames of the jitter; since the ring
+// and the single-surface history are not found in a thin gap, the reconstruction failed on those frames, the pixel was drawn through
+// another path every other frame and the gaps flickered while moving back and forth
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -26,7 +27,7 @@ void main()
 #type fragment
 #version 450 core
 layout(location = 0) out vec4 FragColor;
-layout(location = 1) out vec4 FarHistOut;   // 352: rgb uzak yüzeyin rengi, a yaşı + 1 (0: yok)
+layout(location = 1) out vec4 FarHistOut;   // 352: rgb the far surface's colour, a age + 1 (0: none)
 #include "Include/ExactFillCommon.glsl"
 
 void main()

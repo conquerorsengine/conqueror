@@ -1,25 +1,25 @@
 using nativebridge;
 
-// Silah: atış modu, cephane, şarjör değiştirme, dağılma, sekme, ışın izleme (hitscan) isabeti, hasar ve efektler.
-// Kullanan (oyuncu ya da yapay zekâ) Fire(...) çağırır; Weapon kimin ateş ettiğini (instigator) bilir, kendine isabet etmez.
-// Çocuk "Muzzle": namlu ucu (Point Light namlu alevi için yanıp söner, "Muzzle Flash" çocuğu kısa süre görünür).
+// Weapon: fire mode, ammo, reloading, spread, recoil, hitscan hits, damage and effects. The user (the player or the AI)
+// calls Fire(...); Weapon knows who fires (instigator) and does not hit itself. Child "Muzzle": the muzzle tip (the Point
+// Light flashes for the muzzle flame, the "Muzzle Flash" child shows briefly).
 script Weapon : ConquerorScript
 {
     [Header("Weapon")]
     public string weaponName = "Pistol";
     [Tooltip("Semi: tıklama başına bir atış. Auto: basılı tutunca. Bolt: atıştan sonra mekanizma (bolt) süresi")]
     public string fireMode = "Semi";
-    public float fireRate = 6.0;            // atış / saniye
+    public float fireRate = 6.0;            // shots / second
     public float damage = 25.0;
     public float headshotMultiplier = 2.0;
     public float range = 200.0;
     public float impulse = 8.0;             // fizik nesnelerine itki
-    public int pellets = 1;                 // pompalı için > 1
+    public int pellets = 1;                 // > 1 for a shotgun
 
     [Header("Accuracy (degrees)")]
     public float hipSpread = 1.2;
     public float aimSpread = 0.15;
-    public float moveSpread = 1.5;          // tam hızda koşarken eklenen
+    public float moveSpread = 1.5;          // added while running at full speed
     public float recoilPitch = 1.6;         // kameraya tepme
     public float recoilYaw = 0.5;
 
@@ -57,7 +57,7 @@ script Weapon : ConquerorScript
     private int reloadStage = 0;
     private var muzzle = -1;
     private var flashSprite = -1;
-    private bool flashRig = false;          // yeni alev: kökün çocukları (Flash Front / Flash Side A, B)
+    private bool flashRig = false;          // the new flame: the root's children (Flash Front / Flash Side A, B)
     private float flashTime = 0.05;
 
     func Start()
@@ -96,7 +96,7 @@ script Weapon : ConquerorScript
         {
             reloadTimer -= dt;
             var p = MuzzlePos();
-            // Şarjör sesleri: çıkar (%15), tak (%55), mekanizma (%85)
+            // Reload sounds: out (15 %), in (55 %), mechanism (85 %)
             var f = 1.0 - reloadTimer / reloadTime;
             if (reloadStage == 0 && f > 0.15) { reloadStage = 1; AudioPlayOneShotAt("Assets/Weapons/Audio/mag_out.wav", p.x, p.y, p.z, 0.7); }
             if (reloadStage == 1 && f > 0.55) { reloadStage = 2; AudioPlayOneShotAt("Assets/Weapons/Audio/mag_in.wav", p.x, p.y, p.z, 0.8); }
@@ -136,7 +136,7 @@ script Weapon : ConquerorScript
 
     func CancelReload() { reloading = false; }
 
-    // Kök varlık (sahip) mi? ebeveyn zinciri
+    // Is it the root entity (the owner)? the parent chain
     func IsOwnedBy(e, root)
     {
         var c = e;
@@ -159,8 +159,9 @@ script Weapon : ConquerorScript
         return -1;
     }
 
-    // Ateş: (ox..) bakış başlangıcı, (dx..) yön (birim), spread derece, instigator: ateş edenin kök varlığı.
-    // Sonuç: {fired, hit, kill, head, damage} — sekme (recoil) uygulamak kullananın işi
+    // Fire: (ox..) the view origin, (dx..) the direction (unit), spread in degrees, instigator: the root
+    // entity of the shooter. Result: {fired, hit, kill, head, damage} — applying the recoil is the user's
+    // job
     func Fire(ox, oy, oz, dx, dy, dz, spread, instigator)
     {
         var result = {fired: false, hit: false, kill: false, head: false, damage: 0.0};
@@ -184,7 +185,7 @@ script Weapon : ConquerorScript
             EntitySetActive(flashSprite, true);
             if (flashRig)
             {
-                // Namlu ekseni (yerel Z) etrafında rastgele dönüş ve boy: her atış farklı
+                // A random rotation around the barrel axis (local Z) and size: every shot different
                 EntitySetRotation(flashSprite, 0, 0, RandomRange(0, 360));
                 var fsc = RandomRange(0.8, 1.25);
                 EntitySetScale(flashSprite, fsc, fsc, RandomRange(0.85, 1.3));
@@ -192,7 +193,8 @@ script Weapon : ConquerorScript
             else { EntitySetRotation(flashSprite, 0, 0, RandomRange(0, 360)); }
         }
         if (!laser) { ParticleEmitAt("FX Muzzle", mp.x, mp.y, mp.z, 6); }
-        // Silah sesi: yakındaki yapay zekâ duyar (hedefi yoksa sese döner ve oraya gider)
+        // The gunshot: nearby AI hears it (if it has no target it turns to the sound and goes
+        // there)
         foreach (var ai in FindEntitiesWithScript("ShooterAI"))
         {
             if (ai != instigator) { InvokeMethod(ai, "HearNoise", mp.x, mp.y, mp.z, instigator); }
@@ -205,10 +207,10 @@ script Weapon : ConquerorScript
 
         for (var pi = 0; pi < pellets; pi++)
         {
-            // Koni içinde rastgele yön
+            // A random direction inside the cone
             var sr = MathDegToRad(spread) * MathSqrt(RandomRange(0, 1));
             var sa = RandomRange(0, 6.2831853);
-            // Yöne dik iki eksen
+            // Two axes perpendicular to the direction
             var ux = 0.0;
             var uy = 1.0;
             var uz = 0.0;
@@ -229,12 +231,13 @@ script Weapon : ConquerorScript
             var el = MathSqrt(ex * ex + ey * ey + ez * ez);
             ex /= el; ey /= el; ez /= el;
 
-            // Kendi gövdemizi atla (en çok 3 kez yeniden at)
+            // Skip our own body (cast again at most 3 times)
             var sx = ox;
             var sy = oy;
             var sz = oz;
             var hit = null;
-            // Işın kapsülün içinden başlar (kamera / göğüs): kendine çarparsa kapsülü aşacak kadar ileriden yeniden at
+            // The ray starts inside the capsule (camera / chest): if it hits itself, cast again from far enough ahead
+            // to clear the capsule
             for (var k = 0; k < 4; k++)
             {
                 hit = Raycast(sx, sy, sz, ex, ey, ez, range);
@@ -257,7 +260,8 @@ script Weapon : ConquerorScript
                 if (target >= 0)
                 {
                     var tp = EntityGetWorldPosition(target);
-                    // Karakter kökü kapsül merkezinde: başın üstü (merkezden 0.55 m yukarısı) kafa sayılır
+                    // The character root is at the capsule centre: above the head (0.55 m above the
+                    // centre) counts as the head
                     var head = hit.point.y > tp.y + 0.55;
                     var dmg = damage / pellets * (head ? headshotMultiplier : 1.0);
                     var killed = InvokeMethod(target, "TakeDamage", dmg, instigator, hit.point.x, hit.point.y, hit.point.z, head);
@@ -275,7 +279,7 @@ script Weapon : ConquerorScript
                 }
                 // Fizik nesnelerini it
                 EntityAddImpulse(hit.entity, ex * impulse, ey * impulse, ez * impulse, hit.point.x, hit.point.y, hit.point.z);
-                // Vurulan varlık ve ataları OnShot alır (hedef tahtası -> hedef kökü)
+                // The hit entity and its ancestors get OnShot (target board -> target root)
                 var se = hit.entity;
                 for (var si = 0; si < 4 && se != null && se >= 0; si++)
                 {
@@ -283,7 +287,8 @@ script Weapon : ConquerorScript
                     se = EntityGetParent(se);
                 }
             }
-            // Mermi: namludan hedefe uçan tek kısa iz (Laser Tag ışını eskisi gibi sabit)
+            // Bullet: a single short trail flying from the muzzle to the target (the Laser Tag beam
+            // stays fixed as before)
             if (laser) { InvokeMethod("Impacts", "Tracer", mp.x, mp.y, mp.z, endX, endY, endZ, tracerR, tracerG, tracerB, 0.03, 0.12); }
             else { InvokeMethod("Impacts", "Bullet", mp.x, mp.y, mp.z, endX, endY, endZ, tracerR, tracerG, tracerB, 0.012); }
         }

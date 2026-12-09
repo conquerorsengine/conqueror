@@ -1,6 +1,6 @@
-// 3D Board Game (altıgen strateji tahtası): Hex Board Kit eklentisinin ürettiği ada, denizin ortasında alçak poligon
-// bir diorama. Ormanlar, köyler, karlı zirveler; beyaz at A* yoluyla tıklanan karoya yürür. Güneş Day Night Cycle
-// eklentisiyle döner (T zaman atlamalı). R her seferinde yeni bir ada üretir.
+// 3D Board Game (a hexagonal strategy board): the island the Hex Board Kit extension generates, a low-poly diorama
+// in the middle of the sea. Forests, villages, snowy peaks; a white horse walks to the clicked tile along an A*
+// path. The sun turns with the Day Night Cycle extension (T for a time lapse). R generates a new island every time.
 // @EditorCamera 20 50 30 0 0 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 RenderSettingSet("Environment.Sky", "Atmosphere");
 RenderSettingSet("Environment.SkyboxIntensity", 1.0);
@@ -17,7 +17,8 @@ RenderSettingSet("Post.Bloom", true);
 RenderSettingSet("Post.BloomIntensity", 0.12);
 RenderSettingSet("Post.Vignette", true);
 RenderSettingSet("Post.VignetteIntensity", 0.22);
-// Minyatür (tilt-shift) hissi: tahta merkezine odaklı hafif alan derinliği; kamera odağı uzaklığa göre günceller
+// A miniature (tilt-shift) feel: a light depth of field focused on the board's centre; the camera updates the
+// focus by the distance
 RenderSettingSet("Post.DepthOfField", true);
 RenderSettingSet("Post.FocusDistance", 17);
 RenderSettingSet("Post.Aperture", 2.8);
@@ -29,19 +30,21 @@ RenderSettingSet("Fog.Mode", "Exponential");
 RenderSettingSet("Fog.Density", 0.012);
 RenderSettingSet("Fog.Color", {r: 0.62, g: 0.74, b: 0.86});
 
-// Deniz: ufka uzanan yansıtıcı su (su karoları görünmez; altıgen kıyılar doğrudan suya iner)
+// Sea: reflective water reaching to the horizon (the water tiles are invisible; the hexagonal
+// shores go straight into the water)
 var sea = Mesh("Sea", "Plane", 0, 0.1, 0, 600, 1, 600, "", {r: 0.05, g: 0.26, b: 0.34, a: 1});
 EntitySetComponentField(sea, "MeshRenderer", "Roughness", 0.06);
 EntitySetComponentField(sea, "MeshRenderer", "CastShadows", false);
-// Sığlık: adanın çevresinde açık turkuaz halka (kumsalın suya geçişi)
+// Shallows: a light turquoise ring around the island (the beach's transition into the water)
 var shallow = Mesh("Shallows", "Cylinder", 0, 0.03, 0, 17.5, 0.1, 17.5, "", {r: 0.16, g: 0.52, b: 0.56, a: 1});
 EntitySetComponentField(shallow, "MeshRenderer", "Roughness", 0.3);
 EntitySetComponentField(shallow, "MeshRenderer", "CastShadows", false);
 
-// Tahta (Hex Board Kit): her oyunda yeni ada; üretimi oyun yöneticisi tetikler (süs + taş yerleşimi ardından)
+// Board (Hex Board Kit): a new island every game; the game manager triggers the generation (then the
+// decoration + piece placement)
 var boardRoot = Instantiate("Packages/hex-board-kit/Prefabs/HexBoard.cqprefab", 0, 0, 0);
 SetFields(boardRoot, {generateOnStart: false, radius: 7});
-var map = EntityFindChild(boardRoot, "Tilemap");   // karo paleti çocuktaki Tilemap'te (Grid kökte)
+var map = EntityFindChild(boardRoot, "Tilemap");   // the tile palette in the child Tilemap (Grid on the root)
 TilemapSetTileType(map, 0, {Name: "Grass", Color: {r: 0.47, g: 0.71, b: 0.33, a: 1}, Height: 0.3, Walkable: true, Cost: 1});
 TilemapSetTileType(map, 1, {Name: "Water", Color: {r: 0.2, g: 0.5, b: 0.6, a: 0.0}, Height: 0.05, Walkable: false});
 TilemapSetTileType(map, 2, {Name: "Stone", Color: {r: 0.58, g: 0.6, b: 0.4, a: 1}, Height: 0.55, Walkable: true, Cost: 2});
@@ -54,14 +57,14 @@ TilemapSetTileType(map, villageTile, {Height: 0.3, Walkable: false});
 
 var propsRoot = CreateEntity("Board Props");
 
-// Oyun taşı: beyaz at (Hex Board Kit HexUnit: tıklanan karoya A* ile zıplayarak gider)
+// Game piece: a white horse (Hex Board Kit HexUnit: hops to the clicked tile along A*)
 var knight = CreateEntity("Knight");
 EntitySetModel(knight, "Assets/Models/Knight.glb");
-EntitySetScale(knight, 1.5, 1.5, 1.5);   // kahraman taş: karoda belirgin (~0.65 m)
+EntitySetScale(knight, 1.5, 1.5, 1.5);   // the hero piece: prominent on a tile (~0.65 m)
 AddScript(knight, "Packages/hex-board-kit/Scripts/HexUnit.cqs");
 SetFields(knight, {board: "Tilemap", standHeight: 0.0, hop: 0.22, speed: 3.2});
 
-// Vurgu ve yol noktaları
+// Highlight and path points
 var hl = Mesh("Hover Highlight", "Cylinder", 0, 0, 0, 0.9, 0.02, 0.9, "", {r: 1, g: 1, b: 1, a: 0.35});
 EntitySetComponentField(hl, "MeshRenderer", "EmissionColor", {r: 1.0, g: 0.95, b: 0.75});
 EntitySetComponentField(hl, "MeshRenderer", "EmissionStrength", 0.8);
@@ -74,7 +77,7 @@ for (var di = 0; di < 24; di++)
     EntitySetComponentField(dot, "MeshRenderer", "CastShadows", false);
 }
 
-// Güneş (Day Night Cycle): sabah 09:30, gün 15 dakika (T ile zaman atlamalı)
+// Sun (Day Night Cycle): 09:30 in the morning, a 15-minute day (time lapse with T)
 var sun = Instantiate("Packages/day-night-cycle/Prefabs/Sun.cqprefab", 0, 8, 0);
 SetFields(sun, {timeOfDay: 9.5, dayLengthSeconds: 900.0, sunYaw: 35.0, maxIntensity: 3.2});
 
@@ -91,7 +94,7 @@ EntitySetPosition(cam, 8, 13, 11);
 EntitySetRotation(cam, -52, 30, 0);
 AddScript(cam, "Assets/Scripts/BoardCamera.cqs");
 
-// Arayüz
+// UI
 var hud = UICreateCanvas("HUD");
 EntitySetComponentField(hud, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(hud, "CanvasScaler", "MatchWidthOrHeight", 0.5);

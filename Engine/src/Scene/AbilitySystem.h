@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-// Unreal Gameplay Ability System (GAS) karşılığı, betiklerden kullanılır:
-//  - Nitelikler (Attributes): Health, Mana, Stamina ... taban (Base) ve geçerli (Current) değer, alt/üst sınır
-//  - Efektler (Gameplay Effects): anlık (Base'i değiştirir), süreli (Current'a geçici değiştirici), periyodik (her
-//    periyotta Base'e uygulanır: zehir, iyileşme), yığılma (yenile / yığ / ayrı), süre boyunca verilen gameplay tag'ler
-//  - Yetenekler (Abilities): bekleme süresi, maliyet (nitelik + miktar), gerekli / engelleyen tag'ler; etkinleşince
-//    betiklere OnAbilityActivated(ad) gider, davranışı betik yazar
-//  - Olaylar: OnAttributeChanged(ad, eski, yeni), OnAttributeDepleted(ad), OnEffectApplied(ad), OnEffectRemoved(ad)
+// The counterpart of Unreal's Gameplay Ability System (GAS), used from scripts:
+//  - Attributes: Health, Mana, Stamina ... a base (Base) and a current (Current) value, lower / upper limits
+//  - Gameplay Effects: instant (changes Base), with a duration (a temporary modifier on Current), periodic (applied to Base
+//    every period: poison, healing), stacking (refresh / stack / separate), gameplay tags granted for the duration
+//  - Abilities: cooldown, cost (attribute + amount), required / blocking tags; when activated
+//    OnAbilityActivated(name) goes to the scripts, the script writes the behaviour
+//  - Events: OnAttributeChanged(name, old, new), OnAttributeDepleted(name), OnEffectApplied(name), OnEffectRemoved(name)
 namespace Conqueror
 {
     class Scene;
@@ -42,13 +42,13 @@ namespace Conqueror
     struct GameplayEffectSpec
     {
         std::string Name;
-        float Duration = 0.0f;          // 0 anlık, < 0 sonsuz, > 0 saniye
+        float Duration = 0.0f;          // 0 instant, < 0 infinite, > 0 seconds
         float Period = 0.0f;            // > 0: periyodik (her periyotta Base'e uygula)
-        bool ExecuteOnApply = true;     // periyodik efektte ilk tik uygulanınca
+        bool ExecuteOnApply = true;     // in a periodic effect, the first tick when applied
         std::vector<AttributeModifier> Modifiers;
         std::vector<std::string> GrantedTags;
         std::vector<std::string> RequiredTags;    // hedefte yoksa uygulanmaz
-        std::vector<std::string> BlockedTags;     // hedefte varsa uygulanmaz (ör. "Status.Immune")
+        std::vector<std::string> BlockedTags;     // not applied if the target has it (e.g. "Status.Immune")
         EffectStacking Stacking = EffectStacking::Refresh;
         int MaxStacks = 1;
     };
@@ -77,24 +77,25 @@ namespace Conqueror
 
     struct AbilitySystemComponent
     {
-        // Inspector tanımları (satır başına bir öğe):
-        //   Attributes: "Health 100 0 100"  (ad taban [min max])
+        // Inspector definitions (one item per line):
+        //   Attributes: "Health 100 0 100"  (name base [min max])
         //   Abilities:  "Fireball cooldown=2 cost=Mana:20 blocked=Status.Stunned required=State.Armed"
         std::string Attributes = "Health 100 0 100\nMana 50 0 50";
         std::string Abilities;
         bool ShowDebug = false;
 
-        // Çalışma zamanı
+        // Runtime
         bool Initialized = false;
         std::vector<GameplayAttribute> AttributeList;
         std::vector<ActiveGameplayEffect> Effects;
         std::vector<GameplayAbilitySpec> AbilityList;
         uint32_t NextHandle = 1;
         std::string LastFailure;
-        std::string State;              // Inspector'da salt okunur özet (Show Debug açıkken)
+        std::string State;              // A read-only summary in the Inspector (while Show Debug is on)
 
         AbilitySystemComponent() = default;
-        // Kopya yalnızca tanımları taşır: oyun moduna geçişte / prefab örneğinde çalışma durumu baştan kurulur
+        // A copy carries only the definitions: the runtime state is set up from scratch when entering play
+        // mode / in a prefab instance
         AbilitySystemComponent(const AbilitySystemComponent& o) : Attributes(o.Attributes), Abilities(o.Abilities), ShowDebug(o.ShowDebug) {}
         AbilitySystemComponent& operator=(const AbilitySystemComponent& o)
         {
@@ -123,7 +124,8 @@ namespace Conqueror
         CQ_API bool SetAttributeBase(Entity entity, const std::string& name, float value);
         CQ_API bool DefineAttribute(Entity entity, const std::string& name, float base, float minValue, float maxValue);
 
-        // 0 = uygulanmadı (gerekli / engelleyen tag), anlık efekt için 0 değil 1 döner (iz bırakmaz)
+        // 0 = not applied (a required / blocking tag), returns 1 instead of 0 for an instant effect
+        // (leaves no trace)
         CQ_API uint32_t ApplyEffect(Entity target, const GameplayEffectSpec& spec, uint32_t source = 0xFFFFFFFFu);
         CQ_API int RemoveEffect(Entity target, uint32_t handle);
         CQ_API int RemoveEffectsByName(Entity target, const std::string& name);
@@ -133,7 +135,7 @@ namespace Conqueror
         CQ_API bool TryActivateAbility(Entity entity, const std::string& name);
         CQ_API float GetCooldownRemaining(Entity entity, const std::string& name);
 
-        // Tanım ayrıştırıcıları (Inspector metni, Data Table satırı)
+        // Definition parsers (Inspector text, a Data Table row)
         CQ_API bool ParseModifiers(const std::string& text, std::vector<AttributeModifier>& out);   // "Health:add:-10; Speed:mul:0.5"
         CQ_API std::vector<std::string> ParseTagList(const std::string& text);                     // "A.B, C" ya da "A.B|C"
 

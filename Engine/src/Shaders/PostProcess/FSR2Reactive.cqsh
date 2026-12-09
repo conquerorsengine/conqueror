@@ -1,7 +1,8 @@
 #language GLSL
-// FSR 2 tepki maskesi: parçacık / saydam hareketli nesne maskesi (varsa) + hareket eden nesnelerin gölge hacimleri. Hareket eden
-// hedefin gölgesi duran zeminin üstünde kayar (yüzey aynı, hız sıfır): FSR 2 eski gölgeyi geçmişte tutup kenarını benekli
-// bırakıyordu. Noktadan güneşe giden ışın hareket eden bir nesnenin (bu + önceki karedeki) kutusuna çarpıyorsa piksel tepkili
+// FSR 2 reactive mask: the particle / transparent moving object mask (if any) + the shadow volumes of the moving objects. A
+// moving target's shadow slides over the still floor (the surface is the same, the velocity zero): FSR 2 kept the old shadow in
+// the history and left its edge speckled. If the ray from the point to the sun hits the box (this + the previous frame) of a
+// moving object, the pixel is reactive
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -20,17 +21,18 @@ in vec2 v_UV;
 uniform sampler2D u_Depth;
 uniform sampler2D u_Reactive;
 uniform int u_HasReactive = 0;
-uniform sampler2D u_Shadow;       // bu karenin güneş gölgesi (G-buffer, 0 gölge .. 1 aydınlık)
-uniform sampler2D u_PrevShadow;   // önceki karenin güneş gölgesi
-uniform sampler2D u_Motion;       // FSR 2 hareket vektörleri (uv: önceki konum = uv + hareket)
+uniform sampler2D u_Shadow;       // this frame's sun shadow (G-buffer, 0 shadow .. 1 lit)
+uniform sampler2D u_PrevShadow;   // the previous frame's sun shadow
+uniform sampler2D u_Motion;       // FSR 2 motion vectors (uv: previous position = uv + motion)
 uniform int u_HasPrevShadow = 0;
 uniform mat4 u_InvViewProj;
-uniform vec4 u_ShadowBoxes[64];   // [2i] min, [2i+1] max (dünya)
+uniform vec4 u_ShadowBoxes[64];   // [2i] min, [2i+1] max (world)
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
-// 287: nesne hız tamponu (Velocity.cqsh): w = 1 hareket eden nesne, 2 nesnenin önceki karede durduğu ve şimdi açılan alan, 3 yeni beliren /
-// görseli değişen nesne. Açılan / yeni alanda FSR 2 geçmişi tamamen bırakır (doğal FSR AA'da sıfır hareketli piksel kırpılmadan tutulduğu
-// için sürüklenen küpün eski görüntüsü yerinde kalıyor, zemin çizgileri küpün üstünde çizgi çizgi kalıyordu)
+// 287: the object velocity buffer (Velocity.cqsh): w = 1 a moving object, 2 the area where the object stood in the previous frame and that
+// is now uncovered, 3 a newly appearing object / one whose visuals changed. In the uncovered / new area FSR 2 drops the history completely
+// (in native FSR AA a pixel with zero motion is kept without clipping, so the old image of a dragged cube stayed in place and the floor
+// lines stayed streaked over the cube)
 uniform sampler2D u_Velocity;
 uniform int u_HasVelocity = 0;
 
@@ -58,11 +60,12 @@ void main()
     if (u_HasVelocity == 1)
     {
         vec4 vel = texture(u_Velocity, v_UV);
-        // Hareket eden nesnenin kendisi işaretlenmez: FSR 2 onu hareket vektörüyle izler (işaretlenince geçmişini bırakıp kenarlarını
-        // merdivenli gösteriyordu: boşta sallanan silah 288, sürüklenen küp 289). Yalnız yeni beliren / görseli değişen nesne (w = 3) ve
-        // nesnenin önceki karede durup şimdi açılan durağan arka plan (w = 2, nesne hızı yok) tam işaretlenir: FSR AA'da sıfır hareketli
-        // piksel kırpılmadan tutulduğu için sürüklenen küpün eski görüntüsü orada kalıyordu (287). w = 2 nesnenin kendi üstüne de düşer
-        // (önceki pozu öndeyse); eskiden bu da işaretleniyordu
+        // The moving object itself is not marked: FSR 2 tracks it with the motion vector (when marked it dropped its history and showed
+        // its edges stair-stepped: the gun swaying while idle 288, a dragged cube 289). Only a newly appearing object / one whose
+        // visuals changed (w = 3) and the still background where the object stood in the previous frame and that is now uncovered (w =
+        // 2, no object velocity) are fully marked: in FSR AA a pixel with zero motion is kept without clipping, so the old image of the
+        // dragged cube stayed there (287). w = 2 also falls on the object itself (if its previous pose is in front); this used to be
+        // marked too
         if (vel.x < 5000.0)
         {
             if (vel.w > 2.5)
@@ -75,8 +78,9 @@ void main()
     if (depth < 1.0 && u_ShadowBoxCount > 0)
     {
         vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-        // Yalnız gölgesi gerçekten değişen piksel (hareketli gölgenin yeni ve eski kenarı): gölge hacminin tamamı (hedefin arkasındaki
-        // uzak duvar dahil) tepkili sayılınca FSR 2 orada geçmişi bırakıyor, duvar üstü merdivenleniyordu
+        // Only the pixels whose shadow really changes (the new and old edges of a moving shadow): when the whole shadow volume
+        // (including the far wall behind the target) counted as reactive, FSR 2 dropped the history there and the top of the wall
+        // stair-stepped
         if (u_HasPrevShadow == 1 && InMovingShadow(wp.xyz / wp.w))
         {
             vec2 prevUV = v_UV + texture(u_Motion, v_UV).xy;

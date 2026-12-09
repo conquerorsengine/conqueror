@@ -11,9 +11,10 @@
 #include <unordered_set>
 #include <vector>
 
-// Occlusion Culling (Unity): pişirilmiş görünürlük. Görünüm hacmi (Occlusion Area, yoksa statik nesnelerin kapsadığı alan)
-// hücrelere bölünür; her hücreden statik nesnelerin hangilerinin görülebildiği GPU'da kimlik görüntüleriyle bulunur. Oyunda kamera
-// hangi hücredeyse oradan görünmeyen statik nesneler çizilmez (gölgeleri kalır). Occlusion Portal (kapı) kapalıyken arkası da gizlenir.
+// Occlusion Culling (Unity): baked visibility. The view volume (the Occlusion Area, otherwise the area the static objects cover) is
+// split into cells; which static objects can be seen from each cell is found on the GPU with ID images. In the game, the static objects
+// not visible from the cell the camera is in are not drawn (their shadows stay). While an Occlusion Portal (door) is closed, what is
+// behind it is hidden too.
 namespace Conqueror
 {
     class Scene;
@@ -22,12 +23,12 @@ namespace Conqueror
     {
         glm::vec3 Center{ 0.0f };
         glm::vec3 Size{ 10.0f, 5.0f, 10.0f };
-        bool IsViewVolume = true;             // kamera bu hacimde dolaşabilir (hücreler burada)
+        bool IsViewVolume = true;             // the camera can roam in this volume (the cells are here)
     };
 
     struct OcclusionPortalComponent
     {
-        bool Open = true;                     // kapalıyken arkasındakiler gizlenir (oyunda kapı açılınca Open = true)
+        bool Open = true;                     // while closed what is behind it is hidden (Open = true when the door opens in the game)
         glm::vec3 Center{ 0.0f };
         glm::vec3 Size{ 1.0f, 2.0f, 0.2f };
     };
@@ -35,8 +36,8 @@ namespace Conqueror
     struct OcclusionBakeSettings
     {
         float CellSize = 3.0f;                // m
-        int Resolution = 64;                  // yön başına piksel (6 yön)
-        int SamplesPerCell = 5;               // 1: merkez, 5: merkez + 4 köşe, 9: + üst köşeler
+        int Resolution = 64;                  // pixels per direction (6 directions)
+        int SamplesPerCell = 5;               // 1: centre, 5: centre + 4 corners, 9: + the upper corners
     };
 
     struct OcclusionData
@@ -44,13 +45,13 @@ namespace Conqueror
         glm::vec3 Origin{ 0.0f };
         glm::vec3 CellSize{ 3.0f };
         glm::ivec3 Dims{ 0 };
-        std::vector<uint64_t> Renderers;              // statik nesneler (sıra -> UUID)
-        std::vector<uint64_t> Portals;                // portal UUID'leri (en çok 32)
-        std::vector<int32_t> CellIndex;               // hücre -> Cells dizini (-1: görünüm hacmi dışı)
+        std::vector<uint64_t> Renderers;              // static objects (index -> UUID)
+        std::vector<uint64_t> Portals;                // portal UUIDs (at most 32)
+        std::vector<int32_t> CellIndex;               // cell -> index into Cells (-1: outside the view volume)
         struct Cell
         {
-            std::vector<uint32_t> Visible;            // görünen nesne sıraları
-            std::vector<uint32_t> PortalMask;         // her biri için: kapanınca gizleyen portallar (bit)
+            std::vector<uint32_t> Visible;            // the visible object indices
+            std::vector<uint32_t> PortalMask;         // for each: the portals that hide it when closed (bits)
         };
         std::vector<Cell> Cells;
         float BakeSeconds = 0.0f;
@@ -59,14 +60,14 @@ namespace Conqueror
         CQ_API static std::shared_ptr<OcclusionData> Deserialize(const std::string& data);
     };
 
-    // Pişirme işi: ana iş parçacığında (GL) karelere bölünerek yürür, düzenleyici donmaz
+    // The bake job: runs on the main thread (GL) split over frames, the editor does not freeze
     class CQ_API OcclusionBaker
     {
     public:
         OcclusionBaker();
         ~OcclusionBaker();
         bool Begin(Scene& scene, const OcclusionBakeSettings& settings, std::string& error);
-        // budgetMs kadar çalışır; bitince true
+        // Runs for budgetMs; true when done
         bool Step(float budgetMs);
         void Cancel();
         bool IsRunning() const;
@@ -79,9 +80,10 @@ namespace Conqueror
 
     namespace OcclusionCulling
     {
-        // Kameranın bulunduğu hücreden görünmeyen statik nesneler (pişirme yoksa / kamera hücrelerin dışındaysa boş)
+        // The static objects not visible from the camera's cell (empty if there is no bake / the camera is outside
+        // the cells)
         CQ_API void ComputeHidden(Scene& scene, const glm::vec3& cameraPosition, std::unordered_set<uint32_t>& hidden);
-        // Seçiliyken / görselleştirmede: hücreler ve portallar
+        // While selected / in the visualisation: the cells and portals
         CQ_API void DrawGizmo(Scene& scene, uint32_t entity);
         CQ_API void DrawCells(Scene& scene, const glm::vec3& cameraPosition);
     }

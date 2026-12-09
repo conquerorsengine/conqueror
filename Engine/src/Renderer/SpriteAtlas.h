@@ -12,18 +12,19 @@ namespace Conqueror
 {
     class Texture2D;
 
-    // Sprite Atlas (Unity Sprite Atlas): listedeki görseller (ve klasörlerdeki tüm görseller) tek dokuya paketlenir.
-    // Sprite Renderer'lar bu görselleri çizerken atlas dokusunu kullanır (daha az doku değişimi / çizim çağrısı).
-    // Paket "<atlas>.cqspriteatlas.png" olarak varlığın yanına yazılır (oyunla birlikte gider), yerleşimler varlık dosyasında.
+    // Sprite Atlas (Unity Sprite Atlas): the images in the list (and all images in the folders) are packed into a single
+    // texture. Sprite Renderers use the atlas texture when drawing these images (fewer texture changes / draw calls). The
+    // package is written next to the asset as "<atlas>.cqspriteatlas.png" (it goes with the game), the placements are in the
+    // asset file.
     struct SpriteAtlasAsset
     {
-        std::vector<std::string> Objects;   // görsel ya da klasör yolları (proje göreli)
-        int Padding = 4;                    // sprite'lar arası piksel (kenarlar taşırılarak doldurulur)
+        std::vector<std::string> Objects;   // image or folder paths (project-relative)
+        int Padding = 4;                    // pixels between sprites (filled by bleeding the edges)
         int MaxSize = 2048;
-        bool PointFilter = false;           // piksel sanatı
-        bool IncludeInBuild = true;         // kapalıysa çalışma zamanında atlas kullanılmaz
+        bool PointFilter = false;           // pixel art
+        bool IncludeInBuild = true;         // if off, the atlas is not used at run time
         // Paketleme sonucu
-        struct Entry { std::string Source; glm::ivec4 Rect{ 0 }; };   // proje göreli kaynak, atlas pikseli (x, y sol-alt, w, h)
+        struct Entry { std::string Source; glm::ivec4 Rect{ 0 }; };   // project-relative source, the atlas pixel (x, y bottom-left, w, h)
         std::vector<Entry> Packed;
         glm::ivec2 PackedSize{ 0 };
     };
@@ -34,13 +35,16 @@ namespace Conqueror
 
         CQ_API bool Load(const std::string& path, SpriteAtlasAsset& out);
         CQ_API bool Save(const std::string& path, const SpriteAtlasAsset& atlas);
-        // Görselleri topla, paketle, PNG'yi ve yerleşimleri yaz. Hata olursa false (error doldurulur)
+        // Gather the images, pack them, write the PNG and the placements. False on an error (error is
+        // filled)
         CQ_API bool Pack(const std::string& path, std::string* error = nullptr);
-        // Kaynaklar paketten yeniyse (ya da paket yoksa) yeniden paketle; projedeki tüm atlaslar (Play / Build öncesi)
+        // Repack if the sources are newer than the package (or there is no package); all atlases in the project
+        // (before Play / Build)
         CQ_API int PackAllIfStale();
         CQ_API std::string PackedTexturePath(const std::string& atlasPath);
 
-        // Çalışma zamanı: görsel bir atlasa paketlenmişse atlas dokusu ve görselin atlas içindeki dikdörtgeni
+        // Runtime: if an image is packed into an atlas, the atlas texture and the image's rectangle in the
+        // atlas
         struct Lookup
         {
             std::shared_ptr<Texture2D> Texture;
@@ -48,7 +52,7 @@ namespace Conqueror
             glm::vec2 Size{ 0.0f };     // atlas boyutu
         };
         CQ_API bool Find(const std::string& sourceTexturePath, Lookup& out);
-        // Atlas dosyaları değişti (paketleme, silme): tablo yeniden kurulur
+        // The atlas files changed (packing, deletion): the table is rebuilt
         CQ_API void Invalidate();
         CQ_API void Shutdown();
     }

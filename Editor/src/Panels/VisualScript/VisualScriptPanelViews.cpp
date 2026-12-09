@@ -16,9 +16,10 @@
 #include <cmath>
 #include <cstring>
 
-// Görsel betik paneli görünümleri: ikinci araç çubuğu (Unity Relations / Values / Dim / Carry / Align / Distribute / Lock / Graph
-// Inspector, Unreal Find / Bookmarks / Diff / Debug), Graph Inspector, alt panel (Find Results, Call Stack, Watches, Diff), yorum
-// kutuları ve yapışkan notlar, pin / düğüm bağlam menüleri, Event Dispatcher / Interface ve kullanıcı türleri kenar çubuğu bölümleri
+// The visual script panel's views: the second toolbar (Unity Relations / Values / Dim / Carry / Align / Distribute / Lock / Graph
+// Inspector, Unreal Find / Bookmarks / Diff / Debug), the Graph Inspector, the bottom panel (Find Results, Call Stack, Watches,
+// Diff), comment boxes and sticky notes, the pin / node context menus, the Event Dispatcher / Interface and user type sections of
+// the side bar
 namespace Conqueror::Editor
 {
     using namespace Visual;
@@ -33,7 +34,7 @@ namespace Conqueror::Editor
             ~ContextScope() { if (Previous) ImNodes::SetCurrentContext(Previous); }
         };
 
-        // Açık / kapalı metin düğmesi (Unity araç çubuğu anahtarları)
+        // An on / off text button (Unity toolbar toggles)
         bool ToggleButton(const char* label, bool& value, const char* tip)
         {
             if (value) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
@@ -67,7 +68,7 @@ namespace Conqueror::Editor
         constexpr const char* kColors[] = { "Gray", "Red", "Green", "Blue", "Yellow", "Purple", "Orange", "Teal" };
         constexpr const char* kThemes[] = { "Classic", "Black", "Dark", "Green", "Blue" };
 
-        // Yeni varlık yolu: grafiğin klasöründe benzersiz ad (proje göreli)
+        // A new asset path: a unique name in the graph's folder (project-relative)
         std::string NewAssetPath(const fs::path& graphPath, const std::string& base, const std::string& ext)
         {
             fs::path dir = graphPath.parent_path();
@@ -80,7 +81,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  İkinci araç çubuğu
+    //  Second toolbar
     // ════════════════════════════════════════
     void VisualScriptPanel::RenderSecondToolbar()
     {
@@ -234,7 +235,7 @@ namespace Conqueror::Editor
         ImGui::TextUnformatted(box ? (node->Type == "comment" ? "Comment" : "Sticky Note") : d.Title.c_str());
         ImGui::PopTextWrapPos();
         ImGui::TextDisabled("%s  -  #%d  -  %s", d.Category.c_str(), node->Id, node->Type.c_str());
-        // Düzenleme alanları yakınlaştırmadan bağımsız (Z() m_Zoom ile ölçekler)
+        // The edit fields are independent of the zoom (Z() scales by m_Zoom)
         const float savedZoom = m_Zoom;
         m_Zoom = 1.0f;
         bool changed = false;
@@ -382,7 +383,8 @@ namespace Conqueror::Editor
         if (ImGui::BeginTabBar("##vs_bottom_tabs"))
         {
             const char* tabs[] = { ICON_FA_MAGNIFYING_GLASS " Find Results", ICON_FA_LIST " Call Stack", ICON_FA_EYE " Watches", ICON_FA_CODE_COMPARE " Diff" };
-            // Seçili sekme m_BottomTab'dır (kod da değiştirebilir: Find, Diff, Debug düğmeleri); tıklama onu günceller
+            // The selected tab is m_BottomTab (the code may change it too: the Find, Diff, Debug buttons); a click
+            // updates it
             for (int t = 0; t < 4; ++t)
             {
                 if (ImGui::BeginTabItem(tabs[t], nullptr, m_BottomTab == t ? ImGuiTabItemFlags_SetSelected : 0))
@@ -459,7 +461,7 @@ namespace Conqueror::Editor
                     ImGui::PopID();
                 }
                 if (removeWatch >= 0) { G().Watches.erase(G().Watches.begin() + removeWatch); m_Dirty = true; }
-                // Grafik değişkenlerinin canlı değerleri (bu grafiği çalıştıran varlıklar)
+                // The live values of the graph variables (the entities running this graph)
                 Scene* scene = running ? ScriptContext::GetActiveScene() : nullptr;
                 if (scene)
                 {
@@ -530,7 +532,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Yorum kutuları (Unreal) ve yapışkan notlar (Unity)
+    //  Comment boxes (Unreal) and sticky notes (Unity)
     // ════════════════════════════════════════
     void VisualScriptPanel::RenderBoxes()
     {
@@ -576,10 +578,11 @@ namespace Conqueror::Editor
                             n.Width * m_Zoom - 16.0f * m_Zoom);
             }
             dl->PopClipRect();
-            // Boyutlandırma tutamacı
+            // Resize handle
             const float grip = 12.0f * m_Zoom;
             dl->AddTriangleFilled(ImVec2(br.x - grip, br.y - 2.0f), ImVec2(br.x - 2.0f, br.y - grip), ImVec2(br.x - 2.0f, br.y - 2.0f), sticky ? IM_COL32(0, 0, 0, 80) : head);
-            // Etkileşim: üstünde düğüm yokken başlık sürükleme / çift tık düzenleme / sağ tık menü, köşeden boyutlandırma
+            // Interaction: dragging the title / double-click editing / the right-click menu while there is no node on it,
+            // resizing from the corner
             if (m_LastHoveredNode != 0 && m_DragBox != n.Id)
                 continue;
             ImGui::PushID(n.Id);
@@ -593,7 +596,7 @@ namespace Conqueror::Editor
                 m_BoxMoved = false;
                 ImNodes::ClearNodeSelection();
                 ImNodes::ClearLinkSelection();
-                // Yorum kutusu içindeki düğümler onunla taşınır (Unreal)
+                // The nodes inside a comment box move with it (Unreal)
                 m_BoxContents.clear();
                 if (!sticky)
                     for (auto& other : G().Nodes)
@@ -650,7 +653,7 @@ namespace Conqueror::Editor
             ImGui::PopID();
         }
         ImGui::SetCursorScreenPos(cursor);
-        // Düzenleme menüsü (çift tık / sağ tık)
+        // Edit menu (double click / right click)
         if (m_OpenBoxEdit)
         {
             ImGui::OpenPopup("##boxedit");
@@ -717,7 +720,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Bağlam menüleri
+    //  Context menus
     // ════════════════════════════════════════
     void VisualScriptPanel::RenderNodeContextMenu()
     {
@@ -804,7 +807,7 @@ namespace Conqueror::Editor
         ImGui::Separator();
         if (pin.Type != PinType::Exec)
         {
-            // Giriş pini: bağlı kaynağın değeri izlenir
+            // Input pin: the value of the connected source is watched
             int watchNode = nodeId;
             std::string watchPin = pin.Name;
             if (!output)
@@ -828,7 +831,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Kenar çubuğu: Event Dispatchers / Interfaces, kullanıcı türleri
+    //  Side bar: Event Dispatchers / Interfaces, user types
     // ════════════════════════════════════════
     void VisualScriptPanel::RenderDispatchersAndInterfaces()
     {
@@ -979,7 +982,7 @@ namespace Conqueror::Editor
             ImGui::EndPopup();
         }
         int shown = 0;
-        // Yapılar
+        // Structures
         for (auto& path : UserTypes::FindAssets(".cqstruct"))
         {
             const StructAsset* sa = UserTypes::LoadStruct(path);
@@ -1033,7 +1036,7 @@ namespace Conqueror::Editor
             }
             ImGui::PopID();
         }
-        // Sayımlar
+        // Enums
         for (auto& path : UserTypes::FindAssets(".cqenum"))
         {
             const EnumAsset* ea = UserTypes::LoadEnum(path);
@@ -1073,7 +1076,7 @@ namespace Conqueror::Editor
             }
             ImGui::PopID();
         }
-        // Arayüzler
+        // Interfaces
         for (auto& path : UserTypes::FindAssets(".cqinterface"))
         {
             const InterfaceAsset* ia = UserTypes::LoadInterface(path);

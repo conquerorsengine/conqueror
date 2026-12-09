@@ -38,7 +38,7 @@ class Exception
         inline int64_t WrapSub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
         inline int64_t WrapMul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
 
-        // Kaynak adının kısa biçimi (hata mesajları)
+        // The short form of the source name (error messages)
         std::string ShortSourceName(const std::string& path)
         {
             size_t slash = path.find_last_of("/\\");
@@ -57,7 +57,8 @@ class Exception
         m_GlobalValues.reset(new Value[kMaxGlobals]);
         m_GlobalDefined.reset(new uint8_t[kMaxGlobals]());
         LiveVMs().push_back(this);
-        // Test: CQS_JIT_EAGER=1 -> her fonksiyon ilk çağrıda / ilk döngü dönüşünde derlenir
+        // Test: CQS_JIT_EAGER=1 -> every function is compiled on its first call / first loop
+        // iteration
         if (const char* eager = std::getenv("CQS_JIT_EAGER"); eager && eager[0] == '1')
         {
             m_JitThreshold = 1;
@@ -69,7 +70,8 @@ class Exception
 
     CQSVM::~CQSVM()
     {
-        // Nesneler paylaşılan yığında: kökleri bırakıp topla (diğer VM'lerin nesneleri onların kökleriyle korunur)
+        // Objects are on the shared heap: drop the roots and collect (the other VMs' objects are protected by
+        // their roots)
         for (size_t i = 0; i < m_GlobalCount; ++i)
         {
             m_GlobalValues[i] = Value();
@@ -250,7 +252,7 @@ class Exception
             }
             return true;
         }
-        // Deyim(ler) olarak çalıştır
+        // Run as statement(s)
         std::vector<std::string> errors;
         fn = Compile(source, "<console>", errors);
         if (!fn)
@@ -329,7 +331,7 @@ class Exception
     bool CQSVM::CallMethod(Value receiver, const std::string& name, const Value* args, int argc, Value* result, bool* found)
     {
         if (found) *found = true;
-        // Örnek metodu yoksa sessizce geç (OnUpdate tanımlanmamış olabilir)
+        // If the instance has no method, skip silently (OnUpdate may not be defined)
         if (receiver.IsInstance())
         {
             auto* inst = receiver.AsInstance();
@@ -441,7 +443,7 @@ class Exception
 
     void CQSVM::SetException(Value ex)
     {
-        // Exception örneğine iz ekle (yoksa)
+        // Add a trace to the Exception instance (if missing)
         if (ex.IsInstance() && ex.AsInstance()->Class)
         {
             auto* inst = ex.AsInstance();
@@ -467,14 +469,14 @@ class Exception
 
         std::string message = buffer;
         std::string type = "Exception";
-        // "TypeError: ..." biçimi tür adını taşır
+        // The "TypeError: ..." format carries the type name
         size_t colon = message.find(": ");
         if (colon != std::string::npos && colon < 40 && message.find(' ') > colon)
         {
             type = message.substr(0, colon);
             message = message.substr(colon + 2);
         }
-        // Konum: en içteki çerçevenin satırı
+        // Location: the line of the innermost frame
         if (m_CurrentFrame && m_CurrentFrame->Closure && m_CurrentFrame->IP)
         {
             const CQSFunctionObject* fn = m_CurrentFrame->Closure->Function;
@@ -530,7 +532,7 @@ class Exception
                     RuntimeError("ArgumentError: %s() takes %d argument(s) but %d were given.", native->Name.c_str(), native->Arity, argc);
                     return false;
                 }
-                // Eksik argümanları null ile doldur (native'ler sabit indeksle okuyabilir)
+                // Fill the missing arguments with null (natives may read by a fixed index)
                 int padded = argc;
                 if (native->Arity > argc)
                 {
@@ -569,7 +571,7 @@ class Exception
                 return ConstructInstance(base, argc, callee.AsClass());
             case ObjectType::Function:
             {
-                // Çıplak prototip (normalde Closure ile sarılır)
+                // A bare prototype (normally wrapped by Closure)
                 auto* closure = new CQSClosureObject(callee.AsFunction());
                 base[0] = Value::MakeObject(closure);
                 return CallClosure(closure, base, argc);
@@ -590,7 +592,7 @@ class Exception
         m_PendingEntity = 0xFFFFFFFF;
         base[0] = Value::MakeObject(inst);
 
-        // Varsayılan alan değerleri ve başlatıcılar: kökten yaprağa
+        // Default field values and initialisers: from the root to the leaf
         CQSClassObject* chain[64];
         int depth = 0;
         for (CQSClassObject* c = cls; c && depth < 64; c = c->Base)
@@ -605,7 +607,8 @@ class Exception
                     inst->Slots[(size_t)it->second] = f.DefaultValue;
             }
         }
-        // Yapıcı argümanları başlatıcılar çalışırken korunmalı: argümanların üstünü kullan
+        // The constructor arguments must be kept while the initialisers run: use the space above
+        // the arguments
         Value* top = base + 1 + argc;
         m_StackTop = top;
         for (int i = depth - 1; i >= 0; --i)
@@ -631,7 +634,7 @@ class Exception
         {
             if (cls->IsStruct && (size_t)argc <= inst->Slots.size())
             {
-                // struct: konumsal alan ataması
+                // struct: positional field assignment
                 for (int i = 0; i < argc; ++i)
                     inst->Slots[(size_t)i] = base[1 + i];
             }
@@ -678,7 +681,7 @@ class Exception
                     RuntimeError("ArgumentError: %s() takes %d argument(s) but %d were given.", fn->Name.c_str(), fn->Arity, argc);
                     return false;
                 }
-                argc = fn->Arity; // ana programdan gelen fazla argümanlar (ör. OnUpdate(ts) yerine OnUpdate())
+                argc = fn->Arity; // extra arguments from the main program (e.g. OnUpdate() instead of OnUpdate(ts))
             }
             else if (argc < fn->RequiredArgs && !m_HostLenient)
             {
@@ -805,7 +808,7 @@ class Exception
         }
         cls->Base = b;
         cls->IsScript = cls->IsScript || b->IsScript;
-        // Yerleşim: taban alanları önce
+        // Layout: the base fields first
         std::vector<std::string> names = b->FieldNames;
         for (auto& f : cls->OwnFields)
         {
@@ -820,7 +823,7 @@ class Exception
         cls->FieldIndex.clear();
         for (size_t i = 0; i < names.size(); ++i)
             cls->FieldIndex[names[i]] = (int)i;
-        // Metotları kopyala (alt sınıf sonra üzerine yazar)
+        // Copy the methods (the subclass overwrites them later)
         for (auto& [name, m] : b->Methods)
             cls->Methods[name] = m;
         if (b->Constructor.IsObjType(ObjectType::Closure) && cls->Constructor.IsNull())
@@ -921,7 +924,7 @@ class Exception
                         base[0] = *method;
                         return CallValue(base, argc);
                     }
-                    // Alan içinde fonksiyon (ör. callback)
+                    // A function inside a field (e.g. a callback)
                     if (cls)
                     {
                         auto it = cls->FieldIndex.find(name);
@@ -1070,7 +1073,7 @@ class Exception
                     *slot = Value::MakeInt((int64_t)map->Entries.size());
                     return true;
                 }
-                *slot = Value(); // olmayan anahtar: null (dinamik nesneler için)
+                *slot = Value(); // a missing key: null (for dynamic objects)
                 return true;
             }
             case ObjectType::List:
@@ -1381,7 +1384,7 @@ class Exception
             return true;
         if (v.IsMap())
         {
-            // Anahtarların anlık görüntüsü (döngüde değişiklik güvenli), sıralı
+            // A snapshot of the keys (safe against changes in the loop), sorted
             auto* map = v.AsMap();
             auto* list = new CQSListObject();
             std::vector<const std::string*> keys;
@@ -1400,14 +1403,14 @@ class Exception
                 else
                     list->Elements.push_back(Value::MakeString(*k));
             }
-            // vars==2 için çiftler listesi: IterNext çifti açar
+            // A list of pairs for vars==2: IterNext unpacks the pair
             list->IsPairList = (vars == 2);
             *slot = Value::MakeObject(list);
             return true;
         }
         if (v.IsInstance())
         {
-            // Örnek alanları üzerinde (debug) ya da Items listesi
+            // Over the instance fields (debug) or the Items list
             auto* inst = v.AsInstance();
             auto* list = new CQSListObject();
             if (inst->Class)
@@ -1438,7 +1441,7 @@ class Exception
             const Value& e = elems[(size_t)i];
             if (vars == 2)
             {
-                // Harita çiftleri ([k, v]) ya da liste (indeks, öğe)
+                // Map pairs ([k, v]) or a list (index, element)
                 if (e.IsList() && e.AsList()->Elements.size() == 2 && seq.AsList()->IsPairList)
                 {
                     out[0] = e.AsList()->Elements[0];
@@ -1475,7 +1478,7 @@ class Exception
             const std::string& s = seq.AsString()->Value;
             if (i >= (int64_t)s.size())
                 return 0;
-            // UTF-8 karakter bütünlüğünü koru
+            // Keep UTF-8 characters intact
             size_t start = (size_t)i, len = 1;
             unsigned char c = (unsigned char)s[start];
             if (c >= 0xF0) len = 4;
@@ -1519,7 +1522,7 @@ class Exception
             for (CQSClassObject* c = inst->Class; c; c = c->Base)
                 if (c->Name == type) return true;
             if (inst->ClassName == type) return true;
-            // Çalışma zamanı hataları: Exception örneğinin "type" alanı
+            // Runtime errors: the "type" field of the Exception instance
             if (inst->Class)
             {
                 auto it = inst->Class->FieldIndex.find("type");
@@ -1614,7 +1617,7 @@ class Exception
             *slot = Value::MakeString(s);
             return true;
         }
-        // Sınıf / koleksiyon: C# "as" gibi uyumsuzsa null
+        // Class / collection: null if incompatible, like C# "as"
         if (!IsInstanceOfType(v, type))
             *slot = Value();
         return true;
@@ -1664,7 +1667,7 @@ class Exception
 
     bool CQSVM::ArithSlow(OpCode op, Value* a, const Value* b)
     {
-        // Sayılar (karışık int/float, bool)
+        // Numbers (mixed int/float, bool)
         if ((a->IsNumber() || a->IsBool()) && (b->IsNumber() || b->IsBool()) && !(a->IsBool() && b->IsBool() && op == OpCode::Add))
         {
             bool ints = (a->IsInt() || a->IsBool()) && (b->IsInt() || b->IsBool());
@@ -1724,7 +1727,7 @@ class Exception
         }
         if (op == OpCode::Add)
         {
-            // Metin birleştirme
+            // String concatenation
             if (a->IsString() || b->IsString())
             {
                 std::string sa, sb;
@@ -1744,7 +1747,7 @@ class Exception
                 return true;
             }
         }
-        // Vektör haritaları: {x,y,z} + {x,y,z}, vec * sayı, sayı * vec, vec / sayı
+        // Vector maps: {x,y,z} + {x,y,z}, vec * number, number * vec, vec / number
         int da = 0, db = 0;
         bool va = IsVectorMap(*a, da), vb = IsVectorMap(*b, db);
         if ((va || vb) && (op == OpCode::Add || op == OpCode::Sub || op == OpCode::Mul || op == OpCode::Div))
@@ -1857,9 +1860,10 @@ class Exception
         CQSHeap& heap = CQSHeap::Get();
         if (heap.IsDisabled())
             return;
-        // Kalıcı kökler (native köprüsü tabloları) her zaman: hiç VM kalmasa bile sonraki VM'ler kullanır
+        // The persistent roots (the native bridge tables) always: later VMs use them even if no VM is
+        // left
         heap.MarkPersistentRoots();
-        // Tüm canlı VM'lerin köklerini işaretle (yığın paylaşılır)
+        // Mark the roots of all live VMs (the heap is shared)
         for (CQSVM* vm : LiveVMs())
             vm->MarkRoots();
         heap.TraceReferences();
@@ -1870,7 +1874,7 @@ class Exception
 
     std::vector<CQSVM*>& CQSVM::LiveVMs()
     {
-        static auto* s_VMs = new std::vector<CQSVM*>(); // süreç sonunda yıkım sırasından bağımsız
+        static auto* s_VMs = new std::vector<CQSVM*>(); // independent of the destruction order at process exit
         return *s_VMs;
     }
 }

@@ -8,12 +8,12 @@
 #include <string>
 #include <vector>
 
-// URP 2D Renderer karşılığı:
-//  - Light 2D: Global (ortam), Point (spot açılarıyla), Sprite (çerez dokusu), Freeform (çokgen)
-//  - Shadow Caster 2D: çarpıştırıcı / sprite / özel çokgen şeklinden sert gölge
-//  - Sprite Mask: Sprite Renderer "Mask Interaction" ile içeride / dışarıda görünürlük
-// Sahnede en az bir Light 2D varsa sprite'lar ve karo haritaları ışık dokusuyla çarpılır;
-// hiç yoksa her şey eskisi gibi ışıksız çizilir.
+// The counterpart of the URP 2D Renderer:
+//  - Light 2D: Global (ambient), Point (with spot angles), Sprite (a cookie texture), Freeform (polygon)
+//  - Shadow Caster 2D: a hard shadow from a collider / sprite / custom polygon shape
+//  - Sprite Mask: visibility inside / outside with the Sprite Renderer's "Mask Interaction"
+// If there is at least one Light 2D in the scene, sprites and tilemaps are multiplied by the light texture;
+// if there is none, everything is drawn unlit as before.
 namespace Conqueror
 {
     class Scene;
@@ -27,29 +27,29 @@ namespace Conqueror
         glm::vec3 Color{ 1.0f };
         float Intensity = 1.0f;
 
-        // Point / Spot (dünya birimi, ölçekten bağımsız)
+        // Point / Spot (world units, independent of the scale)
         float InnerRadius = 0.0f;
         float OuterRadius = 5.0f;
         float InnerAngle = 360.0f;        // derece (360 = tam daire)
         float OuterAngle = 360.0f;
-        float FalloffStrength = 0.5f;     // 0 doğrusal .. 1 keskin merkez
+        float FalloffStrength = 0.5f;     // 0 linear .. 1 a sharp centre
 
-        // Sprite ışığı: dokunun rengi ışık olarak yansıtılır (boyut: piksel / 100 x ölçek)
+        // Sprite light: the texture's colour is projected as light (size: pixels / 100 x scale)
         std::string Sprite;
 
-        // Freeform: yerel çokgen + dışa doğru yumuşak kenar
+        // Freeform: a local polygon + a soft edge outward
         std::vector<glm::vec2> Points{ { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
         float FalloffDistance = 0.5f;
 
         bool Shadows = false;
-        float ShadowStrength = 0.8f;      // 0..1 (1 = tam karanlık)
+        float ShadowStrength = 0.8f;      // 0..1 (1 = completely dark)
 
-        // Normal haritası: Sprite Editor > Secondary Textures'taki _NormalMap dokuları bu ışığa tepki verir (Point / Spot)
+        // Normal map: the _NormalMap textures in Sprite Editor > Secondary Textures react to this light (Point / Spot)
         bool UseNormalMap = false;
-        float NormalDistance = 3.0f;      // ışığın sprite düzleminden yüksekliği (dünya birimi)
-        float VolumeIntensity = 0.0f;     // sisli ortamda görünen ışık hüzmesi (sprite'ların üstüne eklenir)
+        float NormalDistance = 3.0f;      // the light's height above the sprite plane (world units)
+        float VolumeIntensity = 0.0f;     // a light beam visible in a foggy environment (added over the sprites)
 
-        // Çalışma zamanı
+        // Runtime
         std::shared_ptr<Texture2D> SpriteTexture;
         std::string LoadedSprite;
     };
@@ -59,29 +59,30 @@ namespace Conqueror
     struct ShadowCaster2DComponent
     {
         bool CastsShadows = true;
-        bool SelfShadows = false;         // kapalıyken kendi yüzeyi kendi gölgesinde kalmaz
-        ShadowCasterShape Shape = ShadowCasterShape::Auto;   // Auto: 2D çarpıştırıcı, yoksa sprite sınırı
+        bool SelfShadows = false;         // when off its own surface does not stay in its own shadow
+        ShadowCasterShape Shape = ShadowCasterShape::Auto;   // Auto: the 2D collider, otherwise the sprite bounds
         std::vector<glm::vec2> Points{ { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };
     };
 
     struct SpriteMaskComponent
     {
-        std::string Sprite;               // boşsa düz dikdörtgen (1x1 x ölçek)
+        std::string Sprite;               // a plain rectangle if empty (1x1 x scale)
         float AlphaCutoff = 0.2f;
         float PixelsPerUnit = 100.0f;
-        // Çalışma zamanı
+        // Runtime
         std::shared_ptr<Texture2D> SpriteTexture;
         std::string LoadedSprite;
     };
 
     namespace Lighting2D
     {
-        // 2D geçişinden önce: ışık dokusunu üretir, maskeleri stencil'e yazar ve Renderer2D'yi ayarlar.
-        // Dönüş: sprite'lar ışıkla çarpılacak mı (sahnede Light 2D var mı)
+        // Before the 2D pass: produces the light texture, writes the masks into the stencil and sets up
+        // Renderer2D. Returns: are the sprites multiplied by the light (is there a Light 2D in the
+        // scene)
         CQ_API bool BeginPass(Scene& scene, const glm::mat4& viewProjection);
-        // 2D geçişinden sonra: hacim ışıkları + Renderer2D ışık durumunu sıfırla
+        // After the 2D pass: volume lights + reset the Renderer2D light state
         CQ_API void EndPass(Scene& scene, const glm::mat4& viewProjection);
-        // Bir dünya noktasındaki toplam ışık (betik / test): gölgeler dahil değil
+        // The total light at a world point (script / test): shadows not included
         CQ_API glm::vec3 SampleLight(Scene& scene, const glm::vec2& worldPoint);
         CQ_API void DrawGizmo(Scene& scene, uint32_t entity);
         CQ_API void Shutdown();

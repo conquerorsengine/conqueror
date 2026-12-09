@@ -1,12 +1,12 @@
 # template: archviz
 # matrix: AA=3 7
-# Archviz şablonunda Game görünümü öndeyken Play'e basınca görüntü bir kare siyah geliyor, sonra ~3 saniyede siyahtan açılıyordu
-# (TAA'da da SSAA'da da). Şablonun script'i Start'ta SceneSetSkybox ile gökyüzünü yükler; panoramadan küp haritası dönüştürülürken framebuffer 0'a ve viewport 512x512'ye
-# bırakılıyordu. Start, Play'in ilk karesinde sahnenin framebuffer'ı bağlıyken çalıştığından o karenin sahnesi hiç çizilmiyor (yalnız
-# arka plan ve HUD), TAA bu boş kareyi geçmişe yazıp kamera dururken ancak yavaş yavaş unutuyordu (ortalama parlaklık 5 -> 101 -> 133,
-# 190 karede). Dönüştürme artık çağıranın GL durumunu (framebuffer, viewport, program, köşe dizisi, dokular, testler) geri koyar.
-# (Viewport öndeyken ilk kare sekmenin arkasında çizilir ve sekme öne gelince yeniden çizilir; hata görünmüyordu). Ölçü: Play'in ilk karesi
-# ile üç kare ve 90 kare sonrası arasındaki fark (8 seviyeden çok değişen piksel): eski TAA %85 / %95, SSAA %87 / %95; yeni %0-0.01
+# In the Archviz template, pressing Play with the Game view in front made the image black for a frame, then it faded in from black over ~3 seconds (with TAA and SSAA
+# alike). The template's script loads the sky with SceneSetSkybox at Start; while converting the panorama into a cube map, the framebuffer was left at 0 and the viewport
+# at 512x512. Start runs on Play's first frame with the scene's framebuffer bound, so that frame's scene was never drawn (only the background and the HUD), and TAA wrote
+# this empty frame into the history and forgot it only slowly while the camera was still (mean brightness 5 -> 101 -> 133, over 190 frames). The conversion now restores
+# the caller's GL state (framebuffer, viewport, program, vertex array, textures, tests). (With the Viewport in front, the first frame is drawn behind the tab and redrawn
+# when the tab comes forward; the bug did not show.) Measure: the difference between Play's first frame and three frames / 90 frames later (pixels changing by more than
+# 8 levels): old TAA 85 % / 95 %, SSAA 87 % / 95 %; new 0-0.01 %
 wait_until 3000 layout_settled
 wait 10
 focus Game

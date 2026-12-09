@@ -48,7 +48,7 @@ namespace Conqueror
             return h;
         }
 
-        // Çalışma klasöründeki Cache/FontCache (yazılamıyorsa kullanıcı veri klasörü)
+        // Cache/FontCache in the working folder (the user data folder if it is not writable)
         std::filesystem::path FontCacheDir()
         {
             static std::filesystem::path s_Dir;
@@ -86,7 +86,8 @@ namespace Conqueror
             return s_Dir;
         }
 
-        // Önbellek dosyası: yazı tipi dosyası (yol, boyut, değişim zamanı), temel boyut, SDF yayılımı, FreeType sürümü
+        // Cache file: the font file (path, size, modification time), the base size, the SDF spread, the FreeType
+        // version
         std::string PreloadCacheFile(const std::string& fontPath)
         {
             const auto dir = FontCacheDir();
@@ -247,7 +248,7 @@ namespace Conqueror
         DecodeUTF8(options.Characters, cps);
         for (uint32_t c : cps)
             GetGlyph(c);
-        // Statik atlas: başlangıçta üretilen ASCII yalnız Characters boşsa kalır
+        // Static atlas: the ASCII generated at startup stays only if Characters is empty
         if (options.Static && !cps.empty())
             for (auto it = m_Glyphs.begin(); it != m_Glyphs.end();)
             {
@@ -282,7 +283,7 @@ namespace Conqueror
         {
             const int col = (int)i % columns, row = (int)i / columns;
             SDFGlyph g;
-            // Dokular alttan yukarı: ilk satır üstte
+            // Textures go bottom to top: the first row on top
             g.UVMin = { (float)col / columns, 1.0f - (float)(row + 1) / rows };
             g.UVMax = { (float)(col + 1) / columns, 1.0f - (float)row / rows };
             float ratio = 1.0f;
@@ -317,7 +318,7 @@ namespace Conqueror
         }
         m_Face = face;
         FT_Set_Pixel_Sizes(face, 0, (FT_UInt)BaseSize);
-        // SDF yayılımı (piksel)
+        // SDF spread (pixels)
         FT_Int spread = kSdfSpread;
         FT_Property_Set(lib, "sdf", "spread", &spread);
         m_Ascender = face->size->metrics.ascender / 64.0f;
@@ -329,7 +330,8 @@ namespace Conqueror
         {
             m_Pixels[i] = m_Pixels[i + 1] = m_Pixels[i + 2] = 255;
         }
-        // Sık kullanılan glifleri önceden yükle (ASCII + Türkçe): diskteki önbellekten, yoksa üret ve kaydet
+        // Preload the frequently used glyphs (ASCII + Turkish): from the disk cache, otherwise generate and
+        // save them
         const std::string cacheFile = PreloadCacheFile(path);
         if (LoadPreloadCache(cacheFile))
             return;
@@ -348,7 +350,8 @@ namespace Conqueror
 
     namespace
     {
-        // Varlıktan yazı tipi; dosya değişince yeniden üretilir (eskisi önbellekte kalır: çizimde kullanılıyor olabilir)
+        // A font from an asset; regenerated when the file changes (the old one stays in the cache: it may be in use for
+        // drawing)
         std::shared_ptr<FontAtlas> GetFromAsset(const std::string& path, bool bitmap)
         {
             std::error_code ec;
@@ -401,7 +404,8 @@ namespace Conqueror
 
     std::shared_ptr<FontAtlas> FontAtlas::Get(const std::string& requestedPath)
     {
-        // Yerelleştirme Remaps: etkin dilde bu yazı tipinin karşılığı (ör. Japonca için CJK yazı tipi); dil değişince sonraki çizim onu kullanır
+        // Localization Remaps: this font's counterpart in the active language (e.g. a CJK font for Japanese); when the language changes the next
+        // draw uses it
         const std::string path = Localization::Remap(requestedPath);
         const std::string ext = std::filesystem::path(path).extension().string();
         if (ext == ".cqfontasset" || ext == ".cqcustomfont")
@@ -413,7 +417,7 @@ namespace Conqueror
             return it->second;
         auto atlas = std::make_shared<FontAtlas>(key);
         if (!atlas->IsValid() && !path.empty())
-            return Get(""); // geçersiz yazı tipi: varsayılana düş
+            return Get(""); // invalid font: fall back to the default
         cache[key] = atlas;
         return atlas;
     }
@@ -429,7 +433,7 @@ namespace Conqueror
         if (!face)
             return false;
         FT_UInt index = FT_Get_Char_Index(face, codepoint);
-        // Eksik karakter: yedek yazı tipleri (Font Asset Fallback listesi)
+        // A missing character: the fallback fonts (the Font Asset Fallback list)
         if (index == 0)
             for (void* fallback : m_Fallbacks)
                 if (FT_UInt i = FT_Get_Char_Index((FT_Face)fallback, codepoint); i != 0)
@@ -443,12 +447,12 @@ namespace Conqueror
         out.Advance = face->glyph->advance.x / 64.0f;
         if (face->glyph->outline.n_points == 0)
         {
-            out.Valid = true; // boşluk vb.
+            out.Valid = true; // space etc.
             return true;
         }
         if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_SDF) != 0)
         {
-            // SDF desteklenmiyorsa normal kenar yumuşatma
+            // Normal anti-aliasing if SDF is not supported
             if (FT_Render_Glyph(face->glyph, FT_RENDER_MODE_NORMAL) != 0)
                 return false;
         }
@@ -467,7 +471,7 @@ namespace Conqueror
                 CQ_CORE_WARN("FontAtlas: atlas full ({0})", m_Path);
                 return false;
             }
-            // Atlası iki katına çıkar (yükseklik), mevcut UV'leri ölçekle
+            // Double the atlas (height), scale the existing UVs
             int newH = m_Height * 2;
             m_Pixels.resize((size_t)m_Width * newH * 4, 0);
             for (size_t i = (size_t)m_Width * m_Height * 4; i < m_Pixels.size(); i += 4)
@@ -486,7 +490,8 @@ namespace Conqueror
             for (int x = 0; x < w; ++x)
             {
                 uint8_t v = bmp.buffer[y * bmp.pitch + x];
-                // Doku satırı 0 = alt (yükleyici kuralıyla aynı): glifi dikey çevirerek yaz
+                // Texture row 0 = bottom (the same as the loader's rule): write the glyph flipped
+                // vertically
                 size_t dst = ((size_t)(m_CursorY + (h - 1 - y)) * m_Width + (m_CursorX + x)) * 4;
                 m_Pixels[dst + 3] = v;
             }
@@ -507,7 +512,7 @@ namespace Conqueror
         auto it = m_Glyphs.find(codepoint);
         if (it != m_Glyphs.end())
             return it->second;
-        // Statik atlas (Font Asset / Custom Font): listede olmayan karakter üretilmez
+        // Static atlas (Font Asset / Custom Font): a character not in the list is not generated
         if (m_Static)
         {
             if (codepoint != '?' && m_Glyphs.count('?'))

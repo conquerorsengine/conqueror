@@ -33,7 +33,7 @@ namespace Conqueror
         using Table = std::unordered_map<std::string, std::string>;
         using PluralTable = std::unordered_map<std::string, std::vector<std::string>>;
 
-        // gettext: bağlamlı anahtar = bağlam + EOT + msgid
+        // gettext: a key with a context = context + EOT + msgid
         std::string ContextKey(const std::string& context, const std::string& key)
         {
             return context.empty() ? key : context + '\x04' + key;
@@ -43,24 +43,25 @@ namespace Conqueror
         {
             Table Strings;
             PluralTable Plurals;
-            std::string PluralRule;   // PO "plural=" ifadesi (boş: n != 1)
+            std::string PluralRule;   // the PO "plural=" expression (empty: n != 1)
             int PluralCount = 2;
         };
 
         struct State
         {
             LocalizationSettings Settings;
-            std::unordered_map<std::string, Language> Tables;   // dil -> çeviriler
+            std::unordered_map<std::string, Language> Tables;   // language -> translations
             std::string Locale;                                   // etkin
             const Language* Active = nullptr;
             const Language* Fallback = nullptr;
             uint64_t Version = 1;
-            bool LocaleOverridden = false;                        // betik SetLocale çağırdı (Reload'da korunur)
+            bool LocaleOverridden = false;                        // a script called SetLocale (kept on Reload)
             std::unordered_map<std::string, std::string> PseudoCache;
-            // Remaps (etkin dilde): asıl dosya (proje göreli ve mutlak yazımlarıyla) -> karşılığı (mutlak)
+            // Remaps (in the active language): the original file (with its project-relative and absolute
+            // spellings) -> the counterpart (absolute)
             bool RemapsActive = false;
             std::unordered_map<std::string, std::string> RemapLookup;
-            std::unordered_map<Texture2D*, std::string> RemappedTextures;   // şu an karşılığından yüklü dokular
+            std::unordered_map<Texture2D*, std::string> RemappedTextures;   // textures currently loaded from a counterpart
         };
         State& S() { static auto& s = *new State(); return s; }
 
@@ -112,8 +113,8 @@ namespace Conqueror
             return ss.str();
         }
 
-        // ------------------------------------------------------------------ Çoğul kuralı (PO Plural-Forms "plural=" ifadesi)
-        // C ifadesi: n, tamsayılar, ( ), ! - * / % + < > <= >= == != && || ?:
+        // ------------------------------------------------------------------ Plural rule (the PO Plural-Forms "plural=" expression)
+        // A C expression: n, integers, ( ), ! - * / % + < > <= >= == != && || ?:
         class PluralExpr
         {
         public:
@@ -135,7 +136,7 @@ namespace Conqueror
                 const size_t len = std::char_traits<char>::length(tok);
                 if (m_Text.compare(m_Pos, len, tok) == 0)
                 {
-                    // "<" ile "<=" / "!" ile "!=" karışmasın
+                    // so "<" does not mix with "<=" / "!" with "!="
                     if (len == 1 && m_Pos + 1 < m_Text.size() && (tok[0] == '<' || tok[0] == '>' || tok[0] == '!' || tok[0] == '=') && m_Text[m_Pos + 1] == '=')
                         return false;
                     if (len == 1 && (tok[0] == '&' || tok[0] == '|'))
@@ -248,7 +249,7 @@ namespace Conqueror
         }
 
         // ------------------------------------------------------------------ CSV
-        // RFC 4180 CSV: tırnaklı alanlarda virgül, satır sonu ve "" kaçışı
+        // RFC 4180 CSV: commas, line breaks and the "" escape in quoted fields
         std::vector<std::vector<std::string>> ParseCSV(const std::string& text)
         {
             std::vector<std::vector<std::string>> rows;
@@ -293,7 +294,8 @@ namespace Conqueror
             return rows;
         }
 
-        // Başlık: "keys,en,tr" (Godot); "?context" sütunu varsa satırın bağlamı. '_' ile başlayan sütunlar not
+        // Header: "keys,en,tr" (Godot); if there is a "?context" column, the row's context. Columns starting
+        // with '_' are notes
         void LoadCSV(State& s, const std::string& text, const std::string& name)
         {
             const auto rows = ParseCSV(text);
@@ -324,7 +326,7 @@ namespace Conqueror
         }
 
         // ------------------------------------------------------------------ PO
-        // "..." parçasını çöz (\n, \t, \", \\ kaçışları)
+        // Decode a "..." piece (the \n, \t, \", \\ escapes)
         std::string Unquote(const std::string& line)
         {
             const size_t a = line.find('"'), b = line.rfind('"');
@@ -476,7 +478,7 @@ namespace Conqueror
             {
                 if (r.Resource.empty())
                     continue;
-                // Tam dil, yoksa yalnız dil kodu ("pt_BR" -> "pt")
+                // The full language, otherwise only the language code ("pt_BR" -> "pt")
                 const std::string* target = nullptr;
                 for (const auto& [loc, file] : r.Locales)
                     if (Normalize(loc) == locale && !file.empty()) { target = &file; break; }
@@ -555,7 +557,7 @@ namespace Conqueror
             return it->second;
         }
 
-        // UTF-8 kod noktalarına böl
+        // Split into UTF-8 code points
         std::vector<std::string> SplitUTF8(const std::string& s)
         {
             std::vector<std::string> out;
@@ -588,7 +590,7 @@ namespace Conqueror
             }
         }
 
-        // Yer tutucu uzunluğu (%s, %d, %5.2f, %%, {0}, {name}); değilse 0
+        // Placeholder length (%s, %d, %5.2f, %%, {0}, {name}); 0 otherwise
         size_t PlaceholderAt(const std::string& s, size_t i)
         {
             if (s[i] == '%' && i + 1 < s.size())
@@ -621,7 +623,7 @@ namespace Conqueror
             return out;
         }
 
-        // Betikteki "..." dizgisinin kaçışlarını çöz
+        // Unescape the "..." string in a script
         std::string UnescapeLiteral(const std::string& s)
         {
             std::string out;
@@ -773,7 +775,7 @@ namespace Conqueror
                 const unsigned char c = (unsigned char)text[i];
                 if (c >= 0x80)
                 {
-                    // ASCII dışı karakter olduğu gibi (çok baytlı)
+                    // A non-ASCII character as is (multi-byte)
                     const size_t len = (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
                     body += p.Override && c >= 0xC0 ? std::string("*") : text.substr(i, len);
                     i += len;
@@ -798,7 +800,8 @@ namespace Conqueror
             }
             if (p.FakeBiDi)
             {
-                // Sağdan sola dilleri taklit: karakterler ters sırada yazılır (arayüzün sağdan sola metne dayanıklılığını görmek için)
+                // Mimic right-to-left languages: the characters are written in reverse order (to see how robust the UI is against
+                // right-to-left text)
                 auto cps = SplitUTF8(body);
                 std::reverse(cps.begin(), cps.end());
                 body.clear();
@@ -834,7 +837,8 @@ namespace Conqueror
         void ApplyTextureRemaps()
         {
             State& s = S();
-            // Yüklü dokular: karşılığı olan karşılığından, olmayan (ya da Remaps kapalıyken) asıl dosyasından
+            // Loaded textures: those with a counterpart from the counterpart, those without (or with Remaps
+            // off) from the original file
             std::vector<std::shared_ptr<Texture2D>> live;
             for (auto& [key, weak] : Texture2D::GetCache())
                 if (auto tex = weak.lock())
@@ -876,7 +880,7 @@ namespace Conqueror
 
         int GeneratePOT(const std::string& outPath, const std::vector<std::string>& files)
         {
-            // msgctxt + msgid -> (çoğul, kaynak dosyalar)
+            // msgctxt + msgid -> (plural, source files)
             struct Item { std::string Context, Id, Plural; std::set<std::string> Sources; };
             std::map<std::pair<std::string, std::string>, Item> items;
             auto add = [&](const std::string& ctx, const std::string& id, const std::string& plural, const std::string& source) {
@@ -1080,7 +1084,8 @@ namespace Conqueror
                 catch (const YAML::Exception&) {}
             }
             S().LocaleOverridden = false;
-            // Dosyalar proje etkinleşince yüklenir (Project::SetActive: proje klasörü o zaman belli)
+            // The files are loaded when the project activates (Project::SetActive: the project
+            // folder is known then)
             S().Tables.clear();
             Choose(S());
         }

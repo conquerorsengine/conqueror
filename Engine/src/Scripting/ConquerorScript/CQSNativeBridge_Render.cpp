@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-// Sahne görüntü ayarları (Unity RenderSettings / Volume karşılığı) ve kamera denetimi.
+// Scene display settings (the counterpart of Unity RenderSettings / Volume) and camera control.
 // RenderSettingSet("Post.BloomIntensity", 0.8), RenderSettingSet("Fog.Color", {r: 0.5, g: 0.6, b: 0.7}) ...
 namespace Conqueror::CQS
 {
@@ -36,7 +36,7 @@ namespace Conqueror::CQS
             const char* Name;
             Kind K;
             void* (*Ptr)(RenderSettings&);
-            std::vector<const char*> Options;   // Enum adları (değer = sıra)
+            std::vector<const char*> Options;   // Enum names (value = index)
         };
 
 #define CQ_RS(name, kind, member, ...) SettingDef{ name, kind, [](RenderSettings& r) -> void* { return &(r.member); }, { __VA_ARGS__ } }
@@ -188,7 +188,7 @@ namespace Conqueror::CQS
             {
                 if (Lower(d.Name) == key)
                     return &d;
-                // "PostProcess.X" de kabul edilir
+                // "PostProcess.X" is accepted too
                 if (key.rfind("postprocess.", 0) == 0 && Lower(d.Name) == "post." + key.substr(12))
                     return &d;
             }
@@ -243,8 +243,8 @@ namespace Conqueror::CQS
             return scene->m_Registry.valid(h) ? Entity{ h, scene } : Entity{};
         }
 
-        // Varlık argümanı: kimlik (sayı) ya da ad (metin). Ad bulunamazsa boş varlık (eskiden metin 0'a
-        // çevrilip 0 numaralı varlık değişiyordu).
+        // Entity argument: an ID (number) or a name (text). An empty entity if the name is not found
+        // (the text used to be converted to 0 and entity number 0 changed).
         Entity EntityFromValue(const Value& v)
         {
             if (!v.IsString())
@@ -260,7 +260,7 @@ namespace Conqueror::CQS
             return {};
         }
 
-        // Hedef kamera: kimlik / ad / yoksa sahnenin birincil kamerası
+        // The target camera: ID / name / otherwise the scene's primary camera
         CameraComponent* CameraOf(int argc, Value* args)
         {
             Scene* scene = ActiveScene();
@@ -294,7 +294,7 @@ namespace Conqueror::CQS
             return i < argc && args[i].IsNumber() ? (float)args[i].ToNumber() : def;
         }
 
-        // Lighting penceresinin ortam ışığı / gökyüzü değerleri (RenderSettings dışında, Scene üyeleri)
+        // The Lighting window's ambient light / sky values (outside RenderSettings, Scene members)
         const std::vector<std::string>& LightingKeys()
         {
             static const std::vector<std::string> keys = {
@@ -350,7 +350,7 @@ namespace Conqueror::CQS
                 case Kind::Float: *(float*)p = std::stof(value); return true;
                 case Kind::Enum:
                 {
-                    // Adla (büyük / küçük harf fark etmez; betiklerdeki RenderSettingSet gibi) ya da sırayla
+                    // By name (case-insensitive; like RenderSettingSet in scripts) or by index
                     const std::string want = Lower(value);
                     for (size_t i = 0; i < d->Options.size(); ++i)
                         if (Lower(d->Options[i]) == want)
@@ -408,7 +408,8 @@ namespace Conqueror::CQS
                 v[0] = (float)args[2].ToNumber();
             return Value::MakeBool(ComputeShaders::SetVector(args[0].AsString()->Value, args[1].AsString()->Value, glm::vec4(v[0], v[1], v[2], v[3])));
         }, 3);
-        // Signal (Unity Signal asset): SignalSend(entity, "Assets/Door Open.cqsignal") -> çalışan tepki sayısı (Signal Receiver)
+        // Signal (Unity Signal asset): SignalSend(entity, "Assets/Door Open.cqsignal") -> the number of reactions run (Signal
+        // Receiver)
         vm->DefineNative("SignalSend", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 2 || !args[1].IsString()) return Value::MakeInt(0);
@@ -416,7 +417,8 @@ namespace Conqueror::CQS
             if (!e) return Value::MakeInt(0);
             return Value::MakeInt(SignalAssets::Send(*scene, (uint32_t)(entt::entity)e, args[1].AsString()->Value));
         }, 2);
-        // Ray Tracing Shader: RayTracingDispatch("Assets/X.cqraytrace", "Assets/Result.cqrt") -> bool (etkin sahne, birincil kamera)
+        // Ray Tracing Shader: RayTracingDispatch("Assets/X.cqraytrace", "Assets/Result.cqrt") -> bool (the active scene, the primary
+        // camera)
         vm->DefineNative("RayTracingDispatch", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 2 || !args[0].IsString() || !args[1].IsString()) return Value::MakeBool(false);
@@ -427,8 +429,8 @@ namespace Conqueror::CQS
             const int x = (int)args[1].ToNumber(), y = argc > 2 ? (int)args[2].ToNumber() : 1, z = argc > 3 ? (int)args[3].ToNumber() : 1;
             return Value::MakeBool(ComputeShaders::Dispatch(args[0].AsString()->Value, x, y, z));
         }, -1);
-        // SceneSetSkybox("Assets/Sky/studio.hdr") -> bool: sahnenin HDR gökyüzü (arka plan + görüntü tabanlı aydınlatma
-        // ve yansımalar; Environment.Sky = Auto iken). Boş yol kaldırır. Sahneyle birlikte kaydedilir.
+        // SceneSetSkybox("Assets/Sky/studio.hdr") -> bool: the scene's HDR sky (background + image-based lighting and
+        // reflections; while Environment.Sky = Auto). An empty path removes it. Saved with the scene.
         vm->DefineNative("SceneSetSkybox", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 1 || !args[0].IsString()) return Value::MakeBool(false);
@@ -509,7 +511,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(list);
         }, 0);
 
-        // ---- Kamera (hedef: kimlik, ad ya da birincil kamera)
+        // ---- Camera (target: ID, name or the primary camera)
         vm->DefineNative("CameraSetOrthographic", [](int argc, Value* args) -> Value {
             // CameraSetOrthographic(size) birincil kamera; CameraSetOrthographic(target, size)
             const bool targeted = argc >= 2;
@@ -547,7 +549,7 @@ namespace Conqueror::CQS
                 view.get<CameraComponent>(h).Primary = &view.get<CameraComponent>(h) == cam;
             return Value::MakeBool(true);
         }, 1);
-        // Konsol değişkenleri: CVarGet("r.Bloom") -> "1", CVarSet("t.MaxFPS", 60) -> bool, ConsoleCommand("stat fps") -> çıktı
+        // Console variables: CVarGet("r.Bloom") -> "1", CVarSet("t.MaxFPS", 60) -> bool, ConsoleCommand("stat fps") -> output
         vm->DefineNative("CVarGet", [](int argc, Value* args) -> Value {
             ConsoleVariable* v = argc > 0 ? ConsoleSystem::FindVariable(args[0].ToString()) : nullptr;
             return v && v->Get ? Value::MakeString(v->Get()) : Value::MakeNull();
@@ -562,7 +564,8 @@ namespace Conqueror::CQS
             if (argc < 1) return Value::MakeString("");
             return Value::MakeString(ConsoleSystem::ExecuteText(args[0].ToString()));
         }, 1);
-        // GetMainCamera() -> entity | null: Primary kamera (Unity Camera.main); yoksa ilk kamera
+        // GetMainCamera() -> entity | null: the Primary camera (Unity Camera.main); otherwise the
+        // first camera
         vm->DefineNative("GetMainCamera", [](int, Value*) -> Value {
             Scene* scene = ActiveScene();
             if (!scene) return Value::MakeNull();

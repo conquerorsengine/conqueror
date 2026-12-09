@@ -1,14 +1,15 @@
 # template: fps
-# 310 / 149: zamansal AA + uzamsal yükseltici diğer motorlardaki gibi: büyütmeyi AA'nın zamansal yükselticisi yapar (TAA -> TAAU,
-# FSR AA -> FSR 2; Zamansal Kararlılık açıkken FXAA / SMAA da TAA çözümüyle biriktiği için TAAU), NIS / FSR 1 / CAS çıktı çözünürlüğünde
-# yalnız keskinleştirir (FSR AA'da FSR 2'nin kendi RCAS'ı); NIS'ten sonraki standart dışı FXAA yok. Eskiden TAA iç çözünürlükte çalışıp NIS
-# büyütüyordu: ileri geri giderken küplerin arası yanıp sönüyordu, FSR AA + NIS bulanıktı. Ölçü: kullanıcının Viewport kadrajı (piramit ve
-# mavi küpler), kamera dururken 120 karelik parlaklık aralığı, ileri / geri uçarken mavi yüzeyler arasındaki aralıkların görünürlüğünün
-# kareden kareye ikinci farkı (eski TAA + NIS'te ~0.3, eski FXAA / SMAA + NIS ~0.3; şimdi 0.16-0.21)
+# 310 / 149: temporal AA + a spatial upscaler as in other engines: the AA's temporal upscaler does the upscaling (TAA -> TAAU, FSR AA ->
+# FSR 2; with Temporal Stability on FXAA / SMAA also accumulate through the TAA resolve, so TAAU), NIS / FSR 1 / CAS only sharpen at the
+# output resolution (with FSR AA, FSR 2's own RCAS); no non-standard FXAA after NIS. TAA used to run at the internal resolution and NIS
+# upscaled: moving back and forth made the gaps between the cubes flicker, FSR AA + NIS was blurry. Measure: the user's Viewport framing
+# (the pyramid and blue cubes), the 120-frame brightness range with the camera still, the frame-to-frame second difference of the
+# visibility of the gaps between the blue faces while flying forward / back (~0.3 with the old TAA + NIS, ~0.3 with the old FXAA / SMAA +
+# NIS; now 0.16-0.21)
 wait 40
 focus Viewport
 cvar r.TemporalStability 1
-# TAA + NIS: TAAU büyütür, NIS yarı keskinlikte keskinleştirir (duran %0.030, uçuş 0.16 / 0.17)
+# TAA + NIS: TAAU upscales, NIS sharpens at half sharpness (still 0.030 %, flight 0.16 / 0.17)
 camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3
@@ -22,7 +23,7 @@ wait 62
 camera_fly 0 0 -5 60
 viewport_motion_blink 56 0.3 0.25 0.65 0.75 blue max 0.25
 wait 70
-# FXAA + NIS (Zamansal Kararlılık): TAAU + tam keskinlikte NIS (duran %0.048, uçuş 0.18 / 0.19)
+# FXAA + NIS (Temporal Stability): TAAU + NIS at full sharpness (still 0.048 %, flight 0.18 / 0.19)
 camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 1
 cvar r.Upscaler 3
@@ -36,7 +37,7 @@ wait 62
 camera_fly 0 0 -5 60
 viewport_motion_blink 56 0.3 0.25 0.65 0.75 blue max 0.26
 wait 70
-# SMAA + NIS (Zamansal Kararlılık): TAAU + NIS (duran %0.066, uçuş 0.20 / 0.21)
+# SMAA + NIS (Temporal Stability): TAAU + NIS (still 0.066 %, flight 0.20 / 0.21)
 camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 2
 cvar r.Upscaler 3
@@ -50,7 +51,7 @@ wait 62
 camera_fly 0 0 -5 60
 viewport_motion_blink 56 0.3 0.25 0.65 0.75 blue max 0.28
 wait 70
-# FSR AA + NIS: FSR 2 büyütür, kendi RCAS'ıyla keskinleştirir
+# FSR AA + NIS: FSR 2 upscales, sharpens with its own RCAS
 camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 26
 cvar r.Upscaler 3
@@ -64,7 +65,7 @@ wait 62
 camera_fly 0 0 -5 60
 viewport_motion_blink 56 0.3 0.25 0.65 0.75 blue max 0.25
 wait 70
-# TAA + FSR 1: RCAS keskinleştirir
+# TAA + FSR 1: RCAS sharpens
 cvar r.AntiAliasing 3
 cvar r.Upscaler 1
 wait 20
@@ -74,13 +75,14 @@ cvar r.AntiAliasing 3
 cvar r.Upscaler 2
 wait 20
 viewport_route TAAU CAS
-# TAA + Bilinear: keskinleştirme yok
+# TAA + Bilinear: no sharpening
 cvar r.AntiAliasing 3
 cvar r.Upscaler 11
 wait 20
 viewport_route TAAU none
 cvar r.TemporalStability 0
-# Zamansal Kararlılık kapalı FXAA + NIS: birikim yok, NIS büyütür (Unreal'daki gibi FXAA iç çözünürlükte, sonra uzamsal yükseltici)
+# FXAA + NIS with Temporal Stability off: no accumulation, NIS upscales (as in Unreal, FXAA at the internal resolution, then a
+# spatial upscaler)
 cvar r.AntiAliasing 1
 cvar r.Upscaler 3
 wait 20

@@ -60,7 +60,7 @@ namespace Conqueror
     static std::unordered_map<std::string, DeduplicationEntry> s_DeduplicationCache;
 
     // -----------------------------------------------------------------------------------------
-    // Advanced Ring Buffer Sink - Kayıt geçmişi, bellek durumu, thread isimleri tutar
+    // Advanced Ring Buffer Sink - keeps the log history, the memory state, the thread names
     // -----------------------------------------------------------------------------------------
     template<typename Mutex>
     class AdvancedRingBufferSink : public spdlog::sinks::base_sink<Mutex>
@@ -92,7 +92,8 @@ namespace Conqueror
                 if (entry.LastMessage == m.Text && (std::chrono::system_clock::now() - entry.LastTime) < std::chrono::milliseconds(2000))
                 {
                     entry.Count++;
-                    // Lock-free dizide geriye dönük silme/değiştirme çok tehlikelidir, bu yüzden spami yutuyoruz.
+                    // Deleting / changing backwards in a lock-free array is very dangerous, so we swallow the
+                    // spam.
                     return; 
                 }
                 else
@@ -107,8 +108,8 @@ namespace Conqueror
             size_t index = Log::s_LogHistoryIndex.fetch_add(1, std::memory_order_relaxed) % Log::MAX_LOG_HISTORY;
             Log::s_LogHistoryArray[index] = m;
 
-            // Black Box (Unbuffered Memory I/O): günlük dosyasının yanında, oturum başında sıfırlanır, boyutu sınırlı.
-            // Birden çok halka tampon örneği (özel günlükçüler) aynı dosyayı paylaşır: kendi kilidi var.
+            // Black Box (Unbuffered Memory I/O): next to the log file, reset at the start of the session, limited in
+            // size. Several ring buffer instances (custom loggers) share the same file: it has its own lock.
             static std::mutex s_BlackBoxMutex;
             static std::ofstream s_BlackBox;
             static size_t s_BlackBoxBytes = 0;
@@ -122,7 +123,7 @@ namespace Conqueror
                         return;
                     const auto path = std::filesystem::path(logPath).parent_path() / "conqueror_blackbox.bin";
                     s_BlackBox.open(path, std::ios::binary | std::ios::trunc);
-                    if (s_BlackBox.is_open()) s_BlackBox.rdbuf()->pubsetbuf(nullptr, 0); // İşletim sistemine anında flush
+                    if (s_BlackBox.is_open()) s_BlackBox.rdbuf()->pubsetbuf(nullptr, 0); // Flush to the operating system at once
                     s_BlackBoxBytes = 0;
                 };
                 if (!s_BlackBoxOpened)
@@ -145,14 +146,14 @@ namespace Conqueror
                 }
             }
 
-            // UDP Ağ Yayını Açıksa
+            // If UDP network broadcast is on
             Log::InternalBroadcastUDP(m);
         }
         void flush_() override {}
     };
 
     // -----------------------------------------------------------------------------------------
-    // Static Member İlklemeleri
+    // Static member initialisation
     // -----------------------------------------------------------------------------------------
     Ref<spdlog::logger> Log::s_CoreLogger;
     Ref<spdlog::logger> Log::s_ClientLogger;
@@ -220,7 +221,7 @@ namespace Conqueror
     {
         s_Config = config;
         if constexpr (!Threads::Available)
-            s_Config.UseAsyncLogger = false;   // Web (Threads kapalı): arka plan günlük iş parçacığı yok
+            s_Config.UseAsyncLogger = false;   // Web (Threads off): no background logging thread
 
         // Kilit gerektiren log sistemi (stdout)
         s_ConsoleSink = std::make_shared<ConsoleSink<std::mutex>>();
@@ -229,7 +230,7 @@ namespace Conqueror
 
         std::vector<spdlog::sink_ptr> logSinks;
 
-        // 1. Console Sink (Renkli, Detaylı)
+        // 1. Console Sink (coloured, detailed)
         if (config.EnableConsole)
         {
             auto stdout_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
@@ -237,20 +238,22 @@ namespace Conqueror
             stdout_sink->set_pattern("%^[%T] [T:%t] [%n] %v%$");
             logSinks.push_back(stdout_sink);
 #ifdef __ANDROID__
-            // Android'de stdout görünmez: günlükler logcat'e ("adb logcat -s Conqueror")
+            // stdout is not visible on Android: the logs go to logcat ("adb logcat -s Conqueror")
             auto logcat_sink = std::make_shared<spdlog::sinks::android_sink_mt>("Conqueror");
             logcat_sink->set_pattern("[%n] %v");
             logSinks.push_back(logcat_sink);
 #elif defined(__OHOS__)
-            // HarmonyOS'ta stdout görünmez: günlükler hilog'a ("hdc shell hilog -T Conqueror")
+            // stdout is not visible on HarmonyOS: the logs go to hilog ("hdc shell hilog -T
+            // Conqueror")
             auto hilog_sink = std::make_shared<HilogSinkMt>("Conqueror");
             hilog_sink->set_pattern("[%n] %v");
             logSinks.push_back(hilog_sink);
 #endif
         }
 
-        // 2. Rotating File Sink: çalışma klasörü yazılamıyorsa (ör. Program Files altına kurulmuş oyun)
-        //    kullanıcı veri klasörüne düş; dosya hiç açılamazsa dosyasız devam et (asla çökme)
+        // 2. Rotating File Sink: if the working folder is not writable (e.g. a game installed under
+        // Program Files) fall back to the user data folder; if the file cannot be opened at all,
+        // continue without a file (never crash)
         if (config.EnableFile)
         {
             std::vector<std::filesystem::path> candidates{ std::filesystem::path(config.DefaultLogPath) };
@@ -283,7 +286,7 @@ namespace Conqueror
 
         // 3. UI/Editor Console Sink
         s_ConsoleSink = std::make_shared<ConsoleSink<std::mutex>>();
-        // Editör Log paneli alanları ayrıştırır: zaman \x1f logger \x1f mesaj
+        // The editor's Log panel parses the fields: time \x1f logger \x1f message
         s_ConsoleSink->set_pattern("%T\x1f%n\x1f%v");
         logSinks.push_back(s_ConsoleSink);
 
@@ -291,7 +294,7 @@ namespace Conqueror
         auto ring_buffer_sink = std::make_shared<AdvancedRingBufferSink<std::mutex>>();
         logSinks.push_back(ring_buffer_sink);
 
-        // Logger Nesnelerini Oluşturma
+        // Creating the logger objects
         if (s_Config.UseAsyncLogger)
         {
             s_CoreLogger = std::make_shared<spdlog::async_logger>("CORE", begin(logSinks), end(logSinks), spdlog::thread_pool(), spdlog::async_overflow_policy::block);
@@ -370,7 +373,7 @@ namespace Conqueror
         std::vector<spdlog::sink_ptr> sinks;
         sinks.emplace_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
         std::string path = filePath.empty() ? name + ".log" : filePath;
-        // Ana günlük kullanıcı klasörüne düştüyse göreli özel günlükler de onun yanına
+        // If the main log fell back to the user folder, the relative custom logs go next to it too
         if (std::filesystem::path(path).is_relative() && !s_LogFilePath.empty())
             path = (std::filesystem::path(s_LogFilePath).parent_path() / path).string();
         spdlog::sink_ptr fileSink;
@@ -388,7 +391,8 @@ namespace Conqueror
             fileSink->set_pattern("[%T] [%l] [" + name + "] %v");
             sinks.emplace_back(fileSink);
         }
-        // Paylaşılan editör konsol havuzunun deseni değiştirilmez (Log paneli "%T\x1f%n\x1f%v" ayrıştırır)
+        // The pattern of the shared editor console sink is not changed (the Log panel parses
+        // "%T\x1f%n\x1f%v")
         if (s_ConsoleSink)
             sinks.emplace_back(s_ConsoleSink);
         sinks.emplace_back(std::make_shared<AdvancedRingBufferSink<std::mutex>>());
@@ -510,7 +514,7 @@ namespace Conqueror
     {
         if (!s_NetworkEnabled || s_NetworkSocket < 0) return;
 
-        // JSON formatında stream
+        // Stream in JSON format
         std::string payload = fmt::format(
             "{{\"time\":\"{}\", \"level\":\"{}\", \"category\":\"{}\", \"thread\":\"{}\", \"memory_mb\":{}, \"msg\":\"{}\"}}",
             msg.Time, LogLevelToString(msg.Level), msg.Category, msg.ThreadName, msg.MemoryUsageMB, msg.Text
@@ -813,8 +817,8 @@ namespace Conqueror
             }
         }
         
-        // 2. Proje yoksa motor klasöründeki crash_dumps/ (ASLA modal diyalog açma:
-        //    çökme anında/yükleme sırasında diyalog motoru kilitliyordu)
+        // 2. If there is no project, crash_dumps/ in the engine folder (NEVER open a modal dialog:
+        // a dialog at crash time / during loading locked the engine)
         if (finalPath.empty())
         {
             std::error_code ec;
@@ -981,7 +985,7 @@ namespace Conqueror
         std::string safeMessage = message; 
         
         if constexpr (!Threads::Available)
-            return;   // Web: süreç / kabuk yok
+            return;   // Web: no processes / shell
         std::thread([url, safeMessage]() {
             std::string payload = "{\"content\": \"**[Conqueror Engine Alert]** " + safeMessage + "\"}";
             std::string curlCmd = "curl -s -H \"Content-Type: application/json\" -X POST -d '" + payload + "' " + url + " > /dev/null 2>&1";

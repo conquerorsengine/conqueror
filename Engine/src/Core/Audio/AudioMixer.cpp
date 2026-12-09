@@ -27,8 +27,8 @@ namespace Conqueror
             return AudioEngine::IsInitialized() ? AudioEngine::Get().GetNativeEngine() : nullptr;
         }
 
-        // ------------------------------------------------------------ Özel düğüm temeli
-        // ma_node_base ilk üye olmalı (miniaudio düğüm işaretçisi olarak kullanılır)
+        // ------------------------------------------------------------ Custom node base
+        // ma_node_base must be the first member (it is used as the miniaudio node pointer)
         template<typename Derived>
         struct CustomNode
         {
@@ -57,7 +57,7 @@ namespace Conqueror
             }
         };
 
-        // Ölçer: geçiş + tepe/RMS
+        // Meter: pass-through + peak / RMS
         struct MeterNode : CustomNode<MeterNode>
         {
             std::shared_ptr<MixerMeterData> Data;
@@ -87,7 +87,7 @@ namespace Conqueror
             }
         };
 
-        // Kompresör (tepe izleyici, yumuşak diz yok; stereo bağlı)
+        // Compressor (peak follower, no soft knee; stereo linked)
         struct CompressorNode : CustomNode<CompressorNode>
         {
             std::atomic<float> ThresholdDb{ -18.0f }, Ratio{ 4.0f }, AttackMs{ 10.0f }, ReleaseMs{ 120.0f }, MakeupDb{ 0.0f };
@@ -115,7 +115,7 @@ namespace Conqueror
             }
         };
 
-        // Tepe sınırlayıcı (anlık atak, ayarlanabilir bırakma)
+        // Peak limiter (instant attack, adjustable release)
         struct LimiterNode : CustomNode<LimiterNode>
         {
             std::atomic<float> CeilingDb{ -0.3f }, ReleaseMs{ 80.0f };
@@ -140,7 +140,7 @@ namespace Conqueror
             }
         };
 
-        // Kazanç (dB)
+        // Gain (dB)
         struct GainDbNode : CustomNode<GainDbNode>
         {
             std::atomic<float> GainDb{ 0.0f };
@@ -152,7 +152,7 @@ namespace Conqueror
             }
         };
 
-        // Freeverb (Jezar) — 8 tarak + 4 tüm geçiren filtre, stereo
+        // Freeverb (Jezar) — 8 comb + 4 all-pass filters, stereo
         struct ReverbNode : CustomNode<ReverbNode>
         {
             struct Comb
@@ -232,7 +232,7 @@ namespace Conqueror
             }
         };
 
-        // Özel düğümü AudioNode olarak saran sınıf
+        // A class wrapping the custom node as an AudioNode
         template<typename NodeT>
         class CustomAudioNode : public AudioNode
         {
@@ -476,7 +476,7 @@ namespace Conqueror
         if (!m_Initialized)
             return;
         m_TestTones.clear();
-        // Çocuklar önce (Master en son)
+        // Children first (Master last)
         for (auto it = m_Groups.rbegin(); it != m_Groups.rend(); ++it)
             DestroyRuntime(*it);
         m_Initialized = false;
@@ -531,7 +531,7 @@ namespace Conqueror
         add("UI", glm::vec3(0.35f, 0.80f, 0.90f));
         add("Voice", glm::vec3(0.95f, 0.45f, 0.55f));
 
-        // Diyalog konuşurken müziği kıs (örnek ducking)
+        // Duck the music while dialogue speaks (example ducking)
         m_Groups[1].DuckSource = "Voice";
 
         CaptureSnapshot("Default");
@@ -584,7 +584,7 @@ namespace Conqueror
     {
         MixerGroup g;
         g.Parent = FindGroupIndex(parent) >= 0 ? parent : std::string("Master");
-        // Audio Mixer varlığının grubuna eklenen grup o varlığa ait ("<Mikser>/<ad>")
+        // A group added to an Audio Mixer asset's group belongs to that asset ("<Mixer>/<name>")
         std::string base = name.empty() ? std::string("Group") : name;
         if (const MixerGroup* p = FindGroup(g.Parent); p && !p->Asset.empty())
         {
@@ -613,7 +613,7 @@ namespace Conqueror
         if (idx <= 0) // Master silinemez
             return false;
         std::string parent = m_Groups[(size_t)idx].Parent;
-        // Çocuklar üst gruba
+        // The children to the parent group
         for (auto& g : m_Groups)
             if (g.Parent == name)
                 g.Parent = parent;
@@ -637,7 +637,7 @@ namespace Conqueror
         int idx = FindGroupIndex(oldName);
         if (idx <= 0 || newName.empty())
             return false;
-        // Varlık grubu: "<Mikser>/" öneki korunur; varlığın Master'ı yeniden adlandırılamaz
+        // An asset group: the "<Mixer>/" prefix is kept; the asset's Master cannot be renamed
         std::string finalName = newName;
         if (const std::string& asset = m_Groups[(size_t)idx].Asset; !asset.empty())
         {
@@ -661,7 +661,7 @@ namespace Conqueror
             if (auto it = s.VolumesDb.find(oldName); it != s.VolumesDb.end()) { s.VolumesDb[resolvedNew] = it->second; s.VolumesDb.erase(it); }
             if (auto it = s.Mutes.find(oldName); it != s.Mutes.end()) { s.Mutes[resolvedNew] = it->second; s.Mutes.erase(it); }
         }
-        ++m_RoutingGeneration; // kaynaklar adla bağlanır
+        ++m_RoutingGeneration; // sources connect by name
         return true;
     }
 
@@ -705,7 +705,7 @@ namespace Conqueror
 
     void AudioMixer::DestroyRuntime(MixerGroup& group)
     {
-        // Bu gruba bağlı test tonları önce kapatılır
+        // The test tones connected to this group are stopped first
         m_TestTones.erase(std::remove_if(m_TestTones.begin(), m_TestTones.end(), [&](const std::shared_ptr<TestTone>& t) {
             return t->GroupName == group.Name;
         }), m_TestTones.end());
@@ -727,7 +727,7 @@ namespace Conqueror
         if (!engine || !group.RT->Group)
             return;
 
-        // Zincir: grup -> efektler -> ölçer -> üst grup (Master: uç nokta)
+        // Chain: group -> effects -> meter -> parent group (Master: the endpoint)
         std::vector<ma_node*> chain;
         chain.push_back((ma_node*)group.RT->Group);
         if (!group.BypassEffects)
@@ -739,7 +739,7 @@ namespace Conqueror
         if (group.RT->Meter && group.RT->Meter->GetNativeNode())
             chain.push_back((ma_node*)group.RT->Meter->GetNativeNode());
 
-        // Önce bypass edilmiş efektlerin çıkışlarını kopar
+        // First detach the outputs of the bypassed effects
         for (auto& e : group.Effects)
             if (e.Runtime && e.Runtime->GetNativeNode())
                 ma_node_detach_output_bus(e.Runtime->GetNativeNode(), 0);
@@ -812,7 +812,7 @@ namespace Conqueror
 
     bool AudioMixer::IsAudible(const MixerGroup& group, bool anySolo) const
     {
-        // Kendisi ya da atalarından biri susturulmuşsa duyulmaz
+        // Not heard if it or one of its ancestors is muted
         const MixerGroup* cur = &group;
         for (int depth = 0; cur && depth < 64; ++depth)
         {
@@ -823,7 +823,7 @@ namespace Conqueror
         }
         if (!anySolo || group.Name == "Master")
             return true;
-        // Solo: kendisi/atası/torunu solo ise duyulur
+        // Solo: heard if it / an ancestor / a descendant is soloed
         for (const auto& g : m_Groups)
         {
             if (!g.Solo)
@@ -841,16 +841,16 @@ namespace Conqueror
         const double now = NowSeconds();
         float dt = m_LastUpdate > 0.0 ? (float)(now - m_LastUpdate) : 0.016f;
         if (dt < 0.002f)
-            return; // aynı karede ikinci çağrı
+            return; // a second call in the same frame
         dt = std::min(dt, 0.25f);
         m_LastUpdate = now;
 
-        // Süresi dolan test tonları
+        // Expired test tones
         m_TestTones.erase(std::remove_if(m_TestTones.begin(), m_TestTones.end(),
                                          [&](const std::shared_ptr<TestTone>& t) { return now >= t->EndTime; }),
                           m_TestTones.end());
 
-        // Snapshot geçişi
+        // Snapshot transition
         if (m_SnapshotT < 1.0f)
         {
             m_SnapshotT = m_SnapshotDuration > 0.0f ? std::min(1.0f, m_SnapshotT + dt / m_SnapshotDuration) : 1.0f;
@@ -867,8 +867,8 @@ namespace Conqueror
         {
             auto& rt = *g.RT;
 
-            // Ölçer okuma (tepe: son okumadan beri en yüksek)
-            // Ses çıkışı duraklatılınca ölçüm callback'i çalışmaz: son RMS değeri donmasın
+            // Meter read (peak: the highest since the last read)
+            // When the audio output is paused the metering callback does not run: so the last RMS value does not freeze
             if (AudioEngine::IsInitialized() && AudioEngine::Get().IsPaused())
             {
                 rt.MeterData->RmsL.store(0.0f);
@@ -876,7 +876,7 @@ namespace Conqueror
             }
             float pl = rt.MeterData->PeakL.exchange(0.0f), pr = rt.MeterData->PeakR.exchange(0.0f);
             float rl = rt.MeterData->RmsL.load(), rr = rt.MeterData->RmsR.load();
-            const float fall = std::pow(10.0f, -24.0f * dt / 20.0f); // 24 dB/s düşüş
+            const float fall = std::pow(10.0f, -24.0f * dt / 20.0f); // a 24 dB/s fall
             rt.DisplayPeakL = std::max(pl, rt.DisplayPeakL * fall);
             rt.DisplayPeakR = std::max(pr, rt.DisplayPeakR * fall);
             rt.DisplayRmsL = std::max(rl, rt.DisplayRmsL * fall);
@@ -996,9 +996,9 @@ namespace Conqueror
         m_TestTones.clear();
     }
 
-    // ------------------------------------------------------------------ Kayıt
+    // ------------------------------------------------------------------ Save
 
-    // Mikser dosyası yazıcı (proje mikseri ve .cqmixer varlıkları aynı biçim)
+    // Mixer file writer (the project mixer and the .cqmixer assets use the same format)
     static bool WriteMixerFile(const std::filesystem::path& path, const std::vector<MixerGroup>& m_Groups, const std::vector<MixerSnapshot>& m_Snapshots)
     {
         YAML::Emitter out;
@@ -1069,7 +1069,7 @@ namespace Conqueror
         return true;
     }
 
-    // Mikser dosyası okuyucu
+    // Mixer file reader
     static bool ParseMixerFile(const std::filesystem::path& path, std::vector<MixerGroup>& outGroups, std::vector<MixerSnapshot>& outSnapshots)
     {
         YAML::Node root;
@@ -1123,7 +1123,7 @@ namespace Conqueror
             }
             groups.push_back(std::move(g));
         }
-        // Master her zaman ilk ve kök
+        // Master is always first and the root
         auto masterIt = std::find_if(groups.begin(), groups.end(), [](const MixerGroup& g) { return g.Name == "Master"; });
         if (masterIt == groups.end())
         {
@@ -1161,7 +1161,7 @@ namespace Conqueror
         std::vector<MixerSnapshot> snapshots;
         if (!ParseMixerFile(path, groups, snapshots))
             return false;
-        // Yüklü Audio Mixer varlıklarının grupları korunur
+        // The groups of the loaded Audio Mixer assets are kept
         for (auto& g : m_Groups)
             if (!g.Asset.empty())
                 groups.push_back(g);
@@ -1179,7 +1179,7 @@ namespace Conqueror
 
     bool AudioMixer::Save(const std::filesystem::path& path) const
     {
-        // Proje mikseri: yalnız varlığa ait olmayan gruplar
+        // Project mixer: only the groups not belonging to an asset
         std::vector<MixerGroup> project;
         for (const auto& g : m_Groups)
             if (g.Asset.empty())
@@ -1258,7 +1258,7 @@ namespace Conqueror
             return false;
         if (!WriteMixerFile(path, groups, {}))
             return false;
-        // Çıkış grubu (başka miksere yönlendirme)
+        // Output group (routing to another mixer)
         try
         {
             YAML::Node root = YAML::LoadFile(path.string());
@@ -1335,7 +1335,7 @@ namespace Conqueror
             ResetToDefault();
             m_FilePath = path;
         }
-        // Projedeki Audio Mixer varlıkları (Unity: her .mixer kendi grup ağacı)
+        // The Audio Mixer assets in the project (Unity: each .mixer its own group tree)
         m_Groups.erase(std::remove_if(m_Groups.begin(), m_Groups.end(), [](const MixerGroup& g) { return !g.Asset.empty(); }), m_Groups.end());
         m_AssetTimes.clear();
         LoadAllAssetMixers();

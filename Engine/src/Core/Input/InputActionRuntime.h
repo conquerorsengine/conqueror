@@ -10,24 +10,24 @@
 #include <unordered_map>
 #include <vector>
 
-// Input Actions çalışma zamanı (Unity Input System davranışı):
-//  - Kontroller oyuncunun aygıtlarından okunur (klavye + fare ve / veya kendi gamepad'i); gamepad çubuklarına Unity gibi
-//    varsayılan Stick Deadzone (0.125 .. 0.925) uygulanır.
-//  - Birden çok bağlamada en çok basılan kontrol eylemi sürer (Unity çakışma çözümü).
-//  - Aşamalar: Waiting -> Started -> Performed -> Canceled. Value eylemi kontrol ilk oynadığında Started + Performed,
-//    her değer değişiminde Performed, bırakılınca Canceled; Button eylemi basma noktasını (0.5) geçince Started +
-//    Performed, bırakma noktasının (0.375) altına düşünce Canceled; Pass Through her değişiklikte Performed.
-//  - Etkileşimler (Hold, Tap, Slow Tap, Multi Tap, Press) bağlamada ya da eylemde; birden çok etkileşimde ilk başlayan
-//    eylemi sürer, o iptal olursa sıradaki başlamış etkileşime geçilir.
+// Input Actions runtime (the Unity Input System behaviour):
+//  - Controls are read from the player's devices (keyboard + mouse and / or their own gamepad); the default Stick Deadzone
+//    (0.125 .. 0.925) is applied to the gamepad sticks as in Unity.
+//  - With several bindings the most actuated control drives the action (Unity's conflict resolution).
+//  - Phases: Waiting -> Started -> Performed -> Canceled. A Value action: Started + Performed when the control first moves,
+//    Performed on every value change, Canceled when released; a Button action: Started + Performed when it passes the press
+//    point (0.5), Canceled when it drops below the release point (0.375); Pass Through: Performed on every change.
+//  - Interactions (Hold, Tap, Slow Tap, Multi Tap, Press) on the binding or the action; with several interactions the first one to start
+//    drives the action, and if it is canceled the next started interaction takes over.
 namespace Conqueror
 {
     enum class InputActionPhase : int { Disabled = 0, Waiting, Started, Performed, Canceled };
 
-    // Oyuncunun okuyabildiği aygıtlar
+    // The devices the player can read
     struct InputDeviceFilter
     {
         bool KeyboardMouse = true;
-        int Gamepad = 0;   // >= 0: o gamepad, -1: yok, -2: bağlı her gamepad
+        int Gamepad = 0;   // >= 0: that gamepad, -1: none, -2: every connected gamepad
     };
 
     struct InputActionEvent
@@ -55,13 +55,13 @@ namespace Conqueror
         glm::vec2 Value{ 0.0f };
         float Magnitude = 0.0f;
         bool Vector = false;
-        bool Pressed = false;              // basma noktasının üstünde
+        bool Pressed = false;              // above the press point
         bool PressedThisFrame = false, ReleasedThisFrame = false;
         bool StartedThisFrame = false, PerformedThisFrame = false, CanceledThisFrame = false;
         float StartTime = -1.0f;
-        float Duration = 0.0f;             // son Started -> Performed / Canceled süresi
+        float Duration = 0.0f;             // the last Started -> Performed / Canceled duration
         int ActiveInteraction = -1;
-        std::string InteractionSource;     // sürülen etkileşim tanımı (bağlamadan ya da eylemden)
+        std::string InteractionSource;     // the driven interaction definition (from the binding or the action)
         std::vector<InputInteractionState> Interactions;
         bool Initialized = false;
     };
@@ -81,21 +81,22 @@ namespace Conqueror
     namespace InputActionRuntime
     {
         CQ_API bool DeviceAvailable(const std::string& device, const InputDeviceFilter& devices);
-        // Kontrol değeri: 2B kontrollerde (x, y), diğerlerinde x
+        // Control value: (x, y) for 2D controls, x for the others
         CQ_API glm::vec2 ReadControl(const InputControlInfo& control, const InputDeviceFilter& devices);
         CQ_API glm::vec2 ApplyProcessors(const std::string& processors, glm::vec2 value, bool vector);
-        // Haritanın bütün eylemlerini değerlendir; olaylar (Started / Performed / Canceled) sırasıyla events'e eklenir
+        // Evaluate all actions of the map; the events (Started / Performed / Canceled) are added to events in order
         CQ_API void Evaluate(const InputActionMapDef& map, const std::string& scheme, const InputDeviceFilter& devices, float time,
                              InputActionPlayerState& state, std::vector<InputActionEvent>* events);
         CQ_API const char* PhaseName(InputActionPhase phase);
-        // Girdi zamanı (saniye, oyunun zaman ölçeğinden bağımsız; Unity'de girdi gerçek zamanla ölçülür)
+        // Input time (seconds, independent of the game's time scale; in Unity input is measured in real
+        // time)
         CQ_API float Now();
 
-        // Project-wide Actions (Project Settings > Input): her karede bütün haritalar, klavye + fare + her gamepad
+        // Project-wide Actions (Project Settings > Input): every frame all maps, keyboard + mouse + every gamepad
         CQ_API void SetProjectWideAsset(const std::string& path);
         CQ_API const std::string& GetProjectWideAsset();
         CQ_API void UpdateProjectWide();
-        // "Jump" (ilk eşleşen harita) ya da "Player/Jump"
+        // "Jump" (the first matching map) or "Player/Jump"
         CQ_API const InputActionState* FindProjectWide(const std::string& action);
     }
 }

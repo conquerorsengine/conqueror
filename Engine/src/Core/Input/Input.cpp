@@ -179,8 +179,8 @@ namespace Conqueror
         return count;
     }
 
-    // SDL eşlemesi bilinen kollar için standart düzen (A=0, B=1, X=2, Y=3, LB, RB, Back, Start, Guide,
-    // LS, RS, D-pad yukarı/sağ/aşağı/sol; eksenler LX, LY, RX, RY, LT, RT). Bilinmeyen cihazlar ham joystick verisine düşer.
+    // The standard layout for pads with a known SDL mapping (A=0, B=1, X=2, Y=3, LB, RB, Back, Start, Guide, LS, RS, D-pad
+    // up/right/down/left; axes LX, LY, RX, RY, LT, RT). Unknown devices fall back to raw joystick data.
     static bool ReadGamepadState(int gamepadID, GLFWgamepadstate& state)
     {
         if (gamepadID == 0 && s_VirtualPad)
@@ -244,7 +244,8 @@ namespace Conqueror
         {
             if (axis < 0 || axis > GLFW_GAMEPAD_AXIS_LAST)
                 return 0.0f;
-            // Tetikler -1 (bırakılmış) .. 1 aralığındadır; ölü bölge yalnızca çubuklara uygulanır
+            // The triggers are in the range -1 (released) .. 1; the dead zone applies only to the
+            // sticks
             if (axis >= GLFW_GAMEPAD_AXIS_LEFT_TRIGGER)
                 return state.axes[axis];
             return ApplyDeadZone(state.axes[axis], s_DeadZone);
@@ -269,7 +270,7 @@ namespace Conqueror
         return glm::vec2(GetGamepadAxis(2, gamepadID), GetGamepadAxis(3, gamepadID));
     }
 
-    // 0 (bırakılmış) .. 1 (tam basılı)
+    // 0 (released) .. 1 (fully pressed)
     float Input::GetGamepadLeftTrigger(int gamepadID)
     {
         GLFWgamepadstate state;
@@ -323,7 +324,8 @@ namespace Conqueror
         return !s_MouseButtonStates[button] && s_PreviousMouseButtonStates[button];
     }
 
-    // Betik API'si: 0 normal, 1 gizli, 2 kilitli (FPS). GLFW sabitleri (GLFW_CURSOR_*) de kabul edilir.
+    // Script API: 0 normal, 1 hidden, 2 locked (FPS). The GLFW constants (GLFW_CURSOR_*) are accepted
+    // too.
     static int NormalizeCursorMode(int mode)
     {
         if (mode == GLFW_CURSOR_NORMAL) return 0;
@@ -338,8 +340,8 @@ namespace Conqueror
         if (m < 0)
             return;
         s_CursorMode = m;
-        // Kullanıcı bıraktıysa (Esc) yeni kilit isteği oyun alanına tıklanana kadar bekler (Unreal Shift+F1 gibi);
-        // aksi halde her karede kilit isteyen bir betik imleci hiç bırakmazdı
+        // If the user released it (Esc), a new lock request waits until the game area is clicked (like Unreal's
+        // Shift+F1); otherwise a script asking for the lock every frame would never let the cursor go
         if (m == 0)
             s_CursorReleased = false;
         if (!s_CursorReleased)
@@ -358,8 +360,9 @@ namespace Conqueror
 #else
         const bool wayland = false;
 #endif
-        // Wayland imleci kendisi taşıyamaz: kilit bırakılmadan önce konum ipucu verilir, imleç orada çıkar.
-        // Diğer platformlar kilidi bırakırken eski konuma döner: bıraktıktan sonra taşınır.
+        // Wayland cannot move the cursor itself: a position hint is given before the lock is released, and
+        // the cursor comes out there. Other platforms return to the old position when releasing the lock:
+        // moved after the release.
         const bool place = x >= 0.0f && y >= 0.0f;
         if (place && wayland && s_AppliedCursorMode == 2)
             glfwSetCursorPos(window, (double)x, (double)y);
@@ -386,7 +389,7 @@ namespace Conqueror
             return;
         const int glfwMode = m == 0 ? GLFW_CURSOR_NORMAL : (m == 1 ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_DISABLED);
         glfwSetInputMode(window, GLFW_CURSOR, glfwMode);
-        // Kilitli imleçte ham fare hareketi (hızlanmasız, FPS kamerası için)
+        // Raw mouse motion with a locked cursor (no acceleration, for an FPS camera)
         if (glfwRawMouseMotionSupported())
             glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, m == 2 ? GLFW_TRUE : GLFW_FALSE);
         if (s_AppliedCursorMode != m)
@@ -450,8 +453,8 @@ namespace Conqueror
 
         s_PreviousMousePosition = s_MousePosition;
         s_MousePosition = GetMousePosition();
-        // Callback'lerde biriken scroll bu frame'in değeri olur, sonra sıfırlanır.
-        // (Run döngüsü: Update -> katman OnUpdate'leri, o yüzden okuma güncel kalır.)
+        // The scroll accumulated in the callbacks becomes this frame's value, then it is reset.
+        // (Run loop: Update -> the layers' OnUpdate, so the read stays current.)
         s_MouseScrollDelta = s_MouseScrollAccumulator;
         s_MouseScrollAccumulator = 0.0f;
         
@@ -974,7 +977,8 @@ namespace Conqueror
                     std::string keyStr;
                     if (std::getline(viss, actionName, ',') && std::getline(viss, keyStr)) {
                         int code = std::stoi(keyStr);
-                        // Aynı eylemin birden çok satırı tuşları birleştirir (W ve Yukarı ok gibi)
+                        // Several rows of the same action combine their keys (like W and the Up
+                        // arrow)
                         auto& actions = s_Contexts[currentContext].Actions;
                         if (actions.count(actionName) && !actions[actionName].IsChord)
                             actions[actionName].Keys.push_back((KeyCode)code);

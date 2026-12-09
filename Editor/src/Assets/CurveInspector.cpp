@@ -30,12 +30,12 @@ namespace Conqueror::Editor::CurveInspector
             return rgb[std::min<size_t>(i, 3)];
         }
 
-        // Düzenleyici durumu (bir anda tek düzenleyici etkileşimde)
+        // Editor state (a single editor interacting at a time)
         struct EditorState
         {
             std::string Id;
             int Channel = 0, Key = -1;
-            int Drag = 0;            // 0 yok, 1 anahtar, 2 giriş teğeti, 3 çıkış teğeti, 4 kaydırma
+            int Drag = 0;            // 0 none, 1 key, 2 in tangent, 3 out tangent, 4 pan
             float T0 = 0.0f, T1 = 1.0f, V0 = 0.0f, V1 = 1.0f;
             bool Fit = true;
             bool Visible[4] = { true, true, true, true };
@@ -72,7 +72,7 @@ namespace Conqueror::Editor::CurveInspector
             st.V1 = v1 + pv;
         }
 
-        // Izgara adımı: 1-2-5 dizisinden ~hedef piksel aralığına en yakın
+        // Grid step: from the 1-2-5 series, the nearest to the target pixel spacing
         float NiceStep(float range, float pixels, float targetPx)
         {
             const float raw = range * targetPx / std::max(pixels, 1.0f);
@@ -83,7 +83,8 @@ namespace Conqueror::Editor::CurveInspector
             return p * 10.0f;
         }
 
-        // Düzenleme oturumu (Data Asset gibi): ilk değişiklikte önceki dosya, etkileşim bitince tek geri alma adımı
+        // Edit session (like the Data Asset): the previous file at the first change, a single undo step when the
+        // interaction ends
         struct EditSession
         {
             std::string Path, Before;
@@ -115,7 +116,7 @@ namespace Conqueror::Editor::CurveInspector
         if (st.Channel >= (int)curve.Channels.size())
             st.Channel = 0;
 
-        // Kanal görünürlüğü (Vector / Color)
+        // Channel visibility (Vector / Color)
         if (curve.Channels.size() > 1)
         {
             for (size_t i = 0; i < curve.Channels.size() && i < 4; ++i)
@@ -151,7 +152,7 @@ namespace Conqueror::Editor::CurveInspector
             const float x = toScreen(t, 0).x;
             dl->AddLine(ImVec2(x, p.y), ImVec2(x, p.y + height), std::fabs(t) < ts * 0.01f ? IM_COL32(255, 255, 255, 60) : IM_COL32(255, 255, 255, 16));
             char b[32];
-            std::snprintf(b, sizeof(b), "%g", std::round(t / ts) * ts + 0.0);   // + 0.0: "-0" yazmasın
+            std::snprintf(b, sizeof(b), "%g", std::round(t / ts) * ts + 0.0);   // + 0.0: so it does not write "-0"
             dl->AddText(ImVec2(x + 3, p.y + height - 16), IM_COL32(255, 255, 255, 90), b);
         }
         for (float v = std::ceil(st.V0 / vs) * vs; v <= st.V1; v += vs)
@@ -163,7 +164,7 @@ namespace Conqueror::Editor::CurveInspector
             dl->AddText(ImVec2(p.x + 3, y - 15), IM_COL32(255, 255, 255, 90), b);
         }
 
-        // Eğriler (anahtar aralığının dışı soluk: sonsuzluk modu)
+        // Curves (outside the key range dimmed: the infinity mode)
         for (size_t c = 0; c < curve.Channels.size(); ++c)
         {
             if (c < 4 && !st.Visible[c])
@@ -190,7 +191,7 @@ namespace Conqueror::Editor::CurveInspector
         ImGuiIO& io = ImGui::GetIO();
         const ImVec2 mouse = io.MousePos;
 
-        // Anahtar ve teğet tutamaçları
+        // Key and tangent handles
         int hoverChannel = -1, hoverKey = -1, hoverHandle = 0;
         auto handlePos = [&](const CurveKey& k, bool out) {
             const ImVec2 kp = toScreen(k.Time, k.Value);
@@ -240,7 +241,7 @@ namespace Conqueror::Editor::CurveInspector
         }
         dl->PopClipRect();
 
-        // Etkileşim
+        // Interaction
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
             if (hoverKey >= 0)
@@ -254,7 +255,8 @@ namespace Conqueror::Editor::CurveInspector
         }
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hoverKey < 0)
         {
-            // Eğrinin üstüne çift tık: o kanala eğri değeriyle; boşluğa: seçili kanala imlecin değeriyle
+            // Double click on a curve: on that channel with the curve's value; on empty space: on the
+            // selected channel with the cursor's value
             const ImVec2 cv = toCurve(mouse);
             int target = -1;
             float best = 12.0f;
@@ -299,7 +301,7 @@ namespace Conqueror::Editor::CurveInspector
                 const ImVec2 cv = toCurve(mouse);
                 if (st.Drag == 1)
                 {
-                    // Komşu anahtarların arasında kalır (sıra değişmez)
+                    // Stays between the neighbouring keys (the order does not change)
                     const float lo = st.Key > 0 ? ch.Keys[(size_t)st.Key - 1].Time + 1e-3f : -1e9f;
                     const float hi = st.Key + 1 < (int)ch.Keys.size() ? ch.Keys[(size_t)st.Key + 1].Time - 1e-3f : 1e9f;
                     k.Time = std::clamp(cv.x, lo, hi);
@@ -307,7 +309,8 @@ namespace Conqueror::Editor::CurveInspector
                 }
                 else
                 {
-                    // Teğet: anahtardan imlece eğim; sürüklenen teğet Free olur (kırık teğet)
+                    // Tangent: the slope from the key to the cursor; a dragged tangent becomes Free
+                    // (a broken tangent)
                     const float dt = cv.x - k.Time, dv = cv.y - k.Value;
                     float slope = std::fabs(dt) > 1e-5f ? dv / dt : (dv > 0 ? 1e4f : -1e4f);
                     slope = std::clamp(slope, -1e4f, 1e4f);
@@ -316,7 +319,7 @@ namespace Conqueror::Editor::CurveInspector
                         k.OutTangent = slope;
                     else
                         k.InTangent = slope;
-                    if (!io.KeyAlt)   // Alt: kırık teğet, değilse iki taraf aynı eğim
+                    if (!io.KeyAlt)   // Alt: a broken tangent, otherwise both sides the same slope
                     {
                         k.InTangent = slope;
                         k.OutTangent = slope;
@@ -326,7 +329,7 @@ namespace Conqueror::Editor::CurveInspector
                 changed = true;
             }
         }
-        // Yakınlaştırma: tekerlek zaman ekseni, Ctrl + tekerlek değer ekseni (imleç sabit)
+        // Zoom: the wheel the time axis, Ctrl + wheel the value axis (the cursor fixed)
         if (hovered && io.MouseWheel != 0.0f)
         {
             const ImVec2 cv = toCurve(mouse);
@@ -344,7 +347,7 @@ namespace Conqueror::Editor::CurveInspector
         }
         if (hovered && ImGui::IsKeyPressed(ImGuiKey_F, false))
             FitView(st, curve);
-        // Sağ tık: anahtar menüsü
+        // Right click: the key menu
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hoverKey >= 0)
         {
             st.Channel = hoverChannel;
@@ -394,7 +397,7 @@ namespace Conqueror::Editor::CurveInspector
                               CurveAssets::ModeName(k.Mode));
         }
 
-        // Seçili anahtarın alanları
+        // The selected key's fields
         if (st.Channel < (int)curve.Channels.size() && st.Key >= 0 && st.Key < (int)curve.Channels[(size_t)st.Channel].Keys.size())
         {
             auto& ch = curve.Channels[(size_t)st.Channel];
@@ -505,7 +508,7 @@ namespace Conqueror::Editor::CurveInspector
         }
         UI::EndProperty();
 
-        // Hazır eğriler (Unity eğri ön ayarları): seçili / ilk kanala
+        // Preset curves (Unity curve presets): on the selected / first channel
         if (s_Curve.Type == CurveType::Float)
         {
             UI::BeginProperty("Presets", "Replace the keys with a preset shape (0..1 over 0..1 s).");
@@ -531,7 +534,7 @@ namespace Conqueror::Editor::CurveInspector
 
         changed |= CurveEditorWidget(("##curve" + path).c_str(), s_Curve);
 
-        // Color: renk geçişi önizlemesi
+        // Color: gradient preview
         if (s_Curve.Type == CurveType::Color)
         {
             float t0, t1, v0, v1;

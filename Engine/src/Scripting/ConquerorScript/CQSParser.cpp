@@ -14,7 +14,7 @@ namespace Conqueror::CQS
             return s == "int" || s == "float" || s == "double" || s == "string" || s == "bool" || s == "long" || s == "short" || s == "byte" || s == "uint";
         }
 
-        // Üye adı olarak anahtar kelimeleri de kabul et (obj.default, map.in ...)
+        // Accept keywords as member names too (obj.default, map.in ...)
         bool IsNameToken(TokenType t)
         {
             if (t == TokenType::Identifier) return true;
@@ -120,7 +120,7 @@ namespace Conqueror::CQS
     const Token& CQSParser::Consume(TokenType type, const std::string& message)
     {
         if (Check(type)) return Advance();
-        // Unutulan ';' / ')' gibi kapanışlar: hatayı önceki token'ın satırında göster
+        // Forgotten closings like ';' / ')': show the error on the previous token's line
         if ((type == TokenType::Semicolon || type == TokenType::RightParen || type == TokenType::RightBracket) &&
             m_Current > 0 && Previous().Line < Peek().Line)
         {
@@ -152,7 +152,8 @@ namespace Conqueror::CQS
 
     void CQSParser::Synchronize()
     {
-        // Hata token'ını geç (bir deyim başlatmıyorsa); ardından bir sonraki deyim sınırına kadar ilerle
+        // Skip the error token (if it does not start a statement); then advance to the next statement
+        // boundary
         auto startsStatement = [](TokenType t) {
             switch (t)
             {
@@ -252,7 +253,7 @@ namespace Conqueror::CQS
 
     bool CQSParser::LooksLikeTypedDeclaration(size_t& nameIndex) const
     {
-        // Tip Ad ( = | ; | ( | , )   ör. "float speed = 5;", "void Update(float dt)"
+        // Type Name ( = | ; | ( | , )   e.g. "float speed = 5;", "void Update(float dt)"
         CQSParser& self = const_cast<CQSParser&>(*this);
         size_t save = self.m_Current;
         std::string type;
@@ -282,7 +283,7 @@ namespace Conqueror::CQS
                 std::string attr = ConsumeIdentifier("Expected attribute name.");
                 if (Match(TokenType::LeftParen))
                 {
-                    // [Range(0, 10)], [Tooltip("...")]: argümanları metin olarak sakla
+                    // [Range(0, 10)], [Tooltip("...")]: keep the arguments as text
                     attr += "(";
                     int depth = 1;
                     bool first = true;
@@ -390,7 +391,7 @@ namespace Conqueror::CQS
         auto node = std::make_shared<NamespaceNode>(name, line);
         if (Match(TokenType::Semicolon))
         {
-            // dosya kapsamlı namespace: geri kalan her şey bu namespace'te
+            // file-scoped namespace: everything else is in this namespace
             while (!IsAtEnd())
                 if (auto d = ParseDeclaration()) node->Body.push_back(d);
             return node;
@@ -468,7 +469,7 @@ namespace Conqueror::CQS
             const Token& name = Consume(TokenType::Identifier, "Expected event name.");
             return ParseTypedVar(type, name.Lexeme, name.Line, isPublic, isPrivate, isStatic, attributes);
         }
-        // C# tarzı yapıcı: ClassName(...) { }
+        // A C#-style constructor: ClassName(...) { }
         if (Check(TokenType::Identifier) && Peek().Lexeme == className && CheckAhead(1, TokenType::LeftParen))
         {
             const Token& name = Advance();
@@ -516,7 +517,7 @@ namespace Conqueror::CQS
             while (Match(TokenType::Comma)) ParseTypeName();
         }
         Consume(TokenType::LeftBrace, "Expected '{' before interface body.");
-        // Gövdesiz imzaları atla (yalnızca belgeleme amaçlı)
+        // Skip signatures without a body (documentation only)
         int depth = 1;
         while (!IsAtEnd() && depth > 0)
         {
@@ -537,7 +538,7 @@ namespace Conqueror::CQS
             return params;
         do
         {
-            // "ref"/"out"/"params" gibi C# değiştiricilerini yok say
+            // Ignore C# modifiers like "ref"/"out"/"params"
             while (Check(TokenType::Identifier) && (Peek().Lexeme == "ref" || Peek().Lexeme == "out" || Peek().Lexeme == "params" || Peek().Lexeme == "in") &&
                    CheckAhead(1, TokenType::Identifier))
                 Advance();
@@ -545,7 +546,7 @@ namespace Conqueror::CQS
             int line = Peek().Line;
             size_t nameIndex = 0;
             (void)nameIndex;
-            // "Tip ad" mı "ad: Tip" mi?
+            // "Type name" or "name: Type"?
             size_t save = m_Current;
             std::string maybeType;
             if (TryParseTypeName(maybeType) && Check(TokenType::Identifier))
@@ -634,7 +635,7 @@ namespace Conqueror::CQS
             Consume(TokenType::Semicolon, "Expected ';' after variable declaration.");
             return first;
         }
-        // var a = 1, b = 2;  -> blok olmadan çoklu bildirim (aynı kapsama eklenir)
+        // var a = 1, b = 2;  -> multiple declarations without a block (added to the same scope)
         auto block = std::make_shared<BlockNode>(line);
         block->Statements.push_back(first);
         while (Match(TokenType::Comma))
@@ -643,7 +644,7 @@ namespace Conqueror::CQS
             block->Statements.push_back(makeDecl(n.Lexeme, n.Line));
         }
         Consume(TokenType::Semicolon, "Expected ';' after variable declaration.");
-        block->Column = -1; // işaret: kapsam açmayan blok
+        block->Column = -1; // mark: a block that does not open a scope
         return block;
     }
 
@@ -816,7 +817,7 @@ namespace Conqueror::CQS
         while (!Check(TokenType::RightBrace) && !IsAtEnd())
         {
             auto c = std::make_shared<CaseNode>(Peek().Line);
-            // Ardışık etiketler aynı gövdeyi paylaşır: case 1: case 2: ...
+            // Consecutive labels share the same body: case 1: case 2: ...
             bool any = false;
             while (Check(TokenType::Case) || Check(TokenType::Default))
             {
@@ -924,7 +925,7 @@ namespace Conqueror::CQS
         auto expr = ParseExpression();
         if (!Check(TokenType::Semicolon))
         {
-            // Yaygın hata: noktalı virgül unutulmuş -> hatayı önceki token'ın satırında göster
+            // A common error: a forgotten semicolon -> show the error on the previous token's line
             const Token& prev = Previous();
             Report(prev.Line < Peek().Line ? prev : Peek(), "Expected ';' after expression.");
             throw ParseError{};
@@ -991,7 +992,7 @@ namespace Conqueror::CQS
         if (Match(TokenType::QuestionQuestion))
         {
             int line = Previous().Line;
-            auto right = ParseNullCoalesce(); // sağdan birleşir
+            auto right = ParseNullCoalesce(); // right-associative
             return std::make_shared<BinaryNode>(expr, TokenType::QuestionQuestion, right, line, NodeType::LogicalExpr);
         }
         return expr;
@@ -1112,7 +1113,7 @@ namespace Conqueror::CQS
             auto operand = ParseUnary();
             if (op == TokenType::Plus)
                 return operand;
-            // Sabit katlama: -5 doğrudan sabit olsun
+            // Constant folding: let -5 be a constant directly
             if (op == TokenType::Minus && operand->Type == NodeType::LiteralExpr)
             {
                 auto* lit = static_cast<LiteralNode*>(operand.get());
@@ -1236,7 +1237,7 @@ namespace Conqueror::CQS
         {
             do
             {
-                // Adlandırılmış argümanlar (ad: değer) desteklenmez; "out"/"ref" yok sayılır
+                // Named arguments (name: value) are not supported; "out"/"ref" are ignored
                 while (Check(TokenType::Identifier) && (Peek().Lexeme == "ref" || Peek().Lexeme == "out") && CheckAhead(1, TokenType::Identifier))
                     Advance();
                 node->Arguments.push_back(ParseExpression());
@@ -1255,7 +1256,7 @@ namespace Conqueror::CQS
             return true;
         if (!Check(TokenType::LeftParen))
             return false;
-        // ( ... ) =>  : parantezleri eşle
+        // ( ... ) =>  : match the parentheses
         size_t i = m_Current;
         int depth = 0;
         while (i < m_Tokens.size())
@@ -1312,7 +1313,7 @@ namespace Conqueror::CQS
             {
                 Advance();
                 std::string s = tok.Lexeme;
-                // Bitişik metinler birleşir: "a" "b"
+                // Adjacent strings are concatenated: "a" "b"
                 while (Check(TokenType::StringLiteral))
                     s += Advance().Lexeme;
                 return std::make_shared<LiteralNode>(s, tok.Line);
@@ -1378,12 +1379,12 @@ namespace Conqueror::CQS
                 return node;
             }
             typeName = ParseTypeName();
-            // Generic argümanlarını ve dizi işaretini at: List<int> -> List
+            // Drop the generic arguments and the array mark: List<int> -> List
             std::string baseName = typeName.substr(0, typeName.find('<'));
             bool isArray = typeName.size() >= 2 && typeName.compare(typeName.size() - 2, 2, "[]") == 0;
             ASTNodePtr classExpr;
             {
-                // Namespace.Class -> üye erişimi zinciri
+                // Namespace.Class -> a member access chain
                 size_t start = 0;
                 std::string part;
                 for (size_t i = 0; i <= baseName.size(); ++i)
@@ -1412,7 +1413,8 @@ namespace Conqueror::CQS
                 ErrorAt(Peek(), "Expected '(' after type name in 'new' expression.");
             if (Match(TokenType::LeftBrace))
             {
-                // Nesne başlatıcı: new X { a = 1, b = 2 }  ya da koleksiyon: new List<int> { 1, 2 }
+                // Object initialiser: new X { a = 1, b = 2 }  or a collection: new List<int> { 1, 2
+                // }
                 while (!Check(TokenType::RightBrace) && !IsAtEnd())
                 {
                     if (Check(TokenType::Identifier) && CheckAhead(1, TokenType::Equal))
@@ -1505,7 +1507,7 @@ namespace Conqueror::CQS
                 literal += c;
                 continue;
             }
-            // { ifade[:biçim] }
+            // { expression[:format] }
             size_t start = i + 1, j = start;
             int depth = 1, parens = 0;
             bool inString = false, hasTernary = false;

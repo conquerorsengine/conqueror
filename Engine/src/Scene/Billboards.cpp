@@ -35,18 +35,18 @@ namespace Conqueror
             float Shape;
         };
 
-        // Örtülme sorgusu: görünüm (çizim tamponu) başına, bir önceki karenin sonucu okunur (bekleme yok)
-        // OpenGL ES 3.x'te örnek sayan GL_SAMPLES_PASSED yok, yalnızca var/yok bildiren GL_ANY_SAMPLES_PASSED var:
-        // ES'de test dörtgeni kEsGrid x kEsGrid parçaya bölünür, görünürlük = görünen parça oranı
+        // Occlusion query: per view (framebuffer), the previous frame's result is read (no waiting)
+        // OpenGL ES 3.x has no sample-counting GL_SAMPLES_PASSED, only GL_ANY_SAMPLES_PASSED reporting yes / no:
+        // on ES the test quad is split into kEsGrid x kEsGrid pieces, visibility = the share of visible pieces
         constexpr int kEsGrid = 4;
         constexpr int kMaxQueries = kEsGrid * kEsGrid;
 
         struct OcclusionQuery
         {
             GLuint Query[kMaxQueries] = {};
-            int Count = 0;             // masaüstü 1 (örnek sayımı), ES kMaxQueries
+            int Count = 0;             // desktop 1 (sample counting), ES kMaxQueries
             bool Pending = false;
-            float Expected = 1.0f;     // test dörtgeninin beklenen örnek sayısı
+            float Expected = 1.0f;     // the expected sample count of the test quad
             float Visibility = 1.0f;
             uint64_t LastFrame = 0;
         };
@@ -135,7 +135,7 @@ namespace Conqueror
             return cache;
         }
 
-        // Sahnenin ışıkları: billboard'ları kabaca aydınlatmak için ortam + güneş
+        // The scene's lights: ambient + sun to light the billboards roughly
         void SunAndAmbient(Scene& scene, glm::vec3& sunDir, glm::vec3& sunColor, glm::vec3& ambient)
         {
             sunDir = glm::normalize(glm::vec3(-0.5f, -1.0f, -0.3f));
@@ -202,7 +202,7 @@ namespace Conqueror
             SunAndAmbient(scene, sunDir, sunColor, ambient);
             const glm::vec3 camRight = CameraRight(camera), camUp = CameraUp(camera), camFwd = CameraForward(camera);
 
-            // Dokuya göre gruplanır (doku başına tek çizim)
+            // Grouped by texture (a single draw per texture)
             std::unordered_map<Texture2D*, std::pair<std::shared_ptr<Texture2D>, std::vector<BillboardVertex>>> batches;
             for (auto e : view)
             {
@@ -217,7 +217,8 @@ namespace Conqueror
                 glm::vec3 right, up;
                 if (b.Alignment == BillboardAlignment::VerticalAxis)
                 {
-                    // Dünya yukarı ekseni sabit (ağaçlar eğilmez), kameraya yatayda döner
+                    // The world up axis is fixed (trees do not tilt), it turns horizontally toward
+                    // the camera
                     up = glm::vec3(0, 1, 0);
                     glm::vec3 toCam = camera.Orthographic ? -camFwd : camera.Position - pos;
                     toCam.y = 0.0f;
@@ -232,7 +233,7 @@ namespace Conqueror
                 glm::vec4 color = b.Color;
                 if (b.Lit)
                 {
-                    // Yarım Lambert: kameraya dönük yüzey normali ile güneş
+                    // Half Lambert: the surface normal facing the camera and the sun
                     glm::vec3 n = glm::normalize(glm::cross(right, up));
                     if (glm::dot(n, camera.Position - center) < 0.0f) n = -n;
                     float wrap = 0.5f + 0.5f * glm::dot(n, -sunDir);
@@ -300,7 +301,7 @@ namespace Conqueror
             Shader& sh = *st.BillboardShader;
             sh.Bind();
 
-            // ---- Halolar: derinlik testli dünya uzayı parıltı
+            // ---- Halos: a depth-tested world-space glow
             {
                 std::vector<BillboardVertex> verts;
                 for (auto e : halos)
@@ -322,7 +323,7 @@ namespace Conqueror
                 }
             }
 
-            // ---- Lens parlamaları
+            // ---- Lens flares
             struct FlareDraw { LensFlareComponent* F; glm::vec2 Ndc; glm::vec3 Color; float Fade; };
             std::vector<FlareDraw> draws;
             std::vector<std::pair<OcclusionQuery*, std::vector<BillboardVertex>>> tests;
@@ -338,7 +339,8 @@ namespace Conqueror
                 Entity ent{ e, &scene };
                 if (ent.HasComponent<DirectionalLightComponent>())
                 {
-                    // Güneş: kameradan ışık yönünün tersine, uzak düzlemin hemen önü
+                    // Sun: from the camera opposite to the light direction, just in front of the
+                    // far plane
                     const auto& d = ent.GetComponent<DirectionalLightComponent>();
                     glm::vec3 dir = glm::length(d.Direction) > 1e-5f ? glm::normalize(d.Direction) : glm::vec3(0, -1, 0);
                     const float far = camera.Orthographic ? 500.0f : camera.FarClip * 0.9f;
@@ -357,7 +359,7 @@ namespace Conqueror
                     continue;
                 }
                 glm::vec2 ndc = glm::vec2(clip) / clip.w;
-                // Ekran kenarına yaklaşınca söner
+                // Fades out near the screen edge
                 float edge = std::max(std::fabs(ndc.x), std::fabs(ndc.y));
                 float fade = 1.0f - std::clamp((edge - 0.85f) / 0.3f, 0.0f, 1.0f);
                 if (f.MaxDistance > 0.0f)
@@ -379,7 +381,7 @@ namespace Conqueror
                     }
                     if (q.Pending)
                     {
-                        // Sonuçlar sırayla hazır olur: son sorgu hazırsa hepsi hazır
+                        // The results become ready in order: if the last query is ready all are
                         GLuint available = 0;
                         glGetQueryObjectuiv(q.Query[q.Count - 1], GL_QUERY_RESULT_AVAILABLE, &available);
                         if (available)
@@ -402,7 +404,7 @@ namespace Conqueror
                                 }
                                 measured = (float)visibleParts / (float)q.Count;
                             }
-                            // Yumuşak geçiş (ani kesilme olmasın)
+                            // A smooth transition (no sudden cut)
                             q.Visibility += (measured - q.Visibility) * 0.5f;
                             q.Pending = false;
                         }
@@ -411,7 +413,7 @@ namespace Conqueror
                     visibility = q.Visibility;
                     if (!q.Pending)
                     {
-                        // Test dörtgeni: ışığın konumunda kameraya dönük, derinlik testli
+                        // Test quad: at the light's position facing the camera, depth-tested
                         std::vector<BillboardVertex> quad;
                         if (q.Count == 1)
                             PushQuad(quad, pos, camRight * testRadius, camUp * testRadius, glm::vec4(1.0f), 6.0f);
@@ -426,7 +428,7 @@ namespace Conqueror
                                     PushQuad(quad, c, camRight * part, camUp * part, glm::vec4(1.0f), 6.0f);
                                 }
                         }
-                        // Beklenen örnek sayısı: dörtgenin ekrandaki piksel alanı
+                        // The expected sample count: the quad's pixel area on screen
                         glm::vec4 a = viewProj * glm::vec4(pos - camRight * testRadius - camUp * testRadius, 1.0f);
                         glm::vec4 b = viewProj * glm::vec4(pos + camRight * testRadius + camUp * testRadius, 1.0f);
                         glm::vec2 na = glm::vec2(a) / std::max(a.w, 1e-6f), nb = glm::vec2(b) / std::max(b.w, 1e-6f);
@@ -440,7 +442,8 @@ namespace Conqueror
                     draws.push_back({ &f, ndc, color, f.Visibility });
             }
 
-            // Örtülme testleri: renk yazmadan derinlik testli örnek sayımı (sonuç bir sonraki karede)
+            // Occlusion tests: depth-tested sample counting without writing colour (the result on the
+            // next frame)
             if (!tests.empty())
             {
                 glEnable(GL_DEPTH_TEST);
@@ -475,7 +478,7 @@ namespace Conqueror
                     glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             }
 
-            // Parlama öğeleri: ekran uzayı (NDC), derinlik testi yok
+            // Flare elements: screen space (NDC), no depth test
             if (!draws.empty())
             {
                 std::vector<BillboardVertex> verts;
@@ -491,7 +494,7 @@ namespace Conqueror
                     const LensFlareComponent& f = *d.F;
                     const float s = std::max(f.Scale, 0.0f);
                     const glm::vec3 col = d.Color * d.Fade;
-                    // Lens Flare varlığı: öğeler dosyadan
+                    // Lens Flare asset: the elements from the file
                     std::vector<LensFlareElement> elements;
                     if (!f.Flare.empty() && LensFlareAssets::Load(f.Flare, elements))
                     {
@@ -509,7 +512,8 @@ namespace Conqueror
                     element(d.Ndc, f.GlowSize * s, col, f.GlowIntensity, 1.0f);
                     element(d.Ndc, f.RingSize * s, col, f.RingIntensity, 2.0f);
                     element(d.Ndc, f.GlowSize * s, col, f.StreakIntensity, 5.0f, std::max(f.StreakLength, 0.0f) / std::max(f.GlowSize, 1e-3f) * 1.5f);
-                    // Hayaletler: ışıktan ekran merkezinin karşı tarafına doğru, renkleri hafifçe kayar
+                    // Ghosts: from the light toward the opposite side of the screen centre, their
+                    // colours shift slightly
                     for (int i = 0; i < std::clamp(f.GhostCount, 0, 16); ++i)
                     {
                         const float t = 0.5f + (float)i * f.GhostSpacing;
@@ -527,7 +531,7 @@ namespace Conqueror
                 Draw(verts);
             }
 
-            // Uzun süredir kullanılmayan sorgular (silinmiş varlık / kapanmış görünüm)
+            // Queries unused for a long time (a deleted entity / a closed view)
             for (auto it = st.Queries.begin(); it != st.Queries.end();)
             {
                 if (st.Frame - it->second.LastFrame > 600)
@@ -579,7 +583,7 @@ namespace Conqueror
     {
         std::vector<LensFlareElement> DefaultElements()
         {
-            LensFlareComponent f;   // yerleşik görünümün aynısı
+            LensFlareComponent f;   // the same as the built-in look
             std::vector<LensFlareElement> e;
             e.push_back({ LensFlareShape::Glow, glm::vec3(1.0f), f.GlowSize, f.GlowIntensity, 0.0f, 1, 0.0f, 1.0f });
             e.push_back({ LensFlareShape::Ring, glm::vec3(1.0f), f.RingSize, f.RingIntensity, 0.0f, 1, 0.0f, 1.0f });
@@ -700,7 +704,7 @@ namespace Conqueror
             .Field("StreakLength", "Streak Length", &F::StreakLength).Range(0.0f, 4.0f, 0.01f)
             .Field("StreakIntensity", "Streak Intensity", &F::StreakIntensity).Range(0.0f, 20.0f, 0.01f)
             .Field("Visibility", "Visibility", &F::Visibility).ReadOnly();
-        // Varlık kullanılırken yerleşik öğe ayarları gizli
+        // While the asset is used the built-in element settings are hidden
         if (ComponentInfo* info = ComponentRegistry::Find("LensFlareComponent"))
         {
             bool elements = false;

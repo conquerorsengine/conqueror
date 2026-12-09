@@ -41,7 +41,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Çökme anında bellek ayırmadan kullanılacak, önceden hazırlanmış tamponlar
+        // Buffers prepared in advance, used at crash time without allocating memory
         char s_AppName[128] = "Conqueror";
         char s_ReportDir[2048] = "";
         char s_TerminateMessage[1024] = "";
@@ -56,7 +56,7 @@ namespace Conqueror
             dst[n] = '\0';
         }
 
-        // Sinyal güvenli küçük biçimlendirme yardımcıları
+        // Small signal-safe formatting helpers
         size_t AppendStr(char* buf, size_t pos, size_t cap, const char* s)
         {
             while (*s && pos + 1 < cap) buf[pos++] = *s++;
@@ -92,7 +92,8 @@ namespace Conqueror
 
         void OnTerminate()
         {
-            // Yakalanmamış C++ istisnası: mesajı rapora ekle, sonra abort (SIGABRT işleyicisi raporu yazar)
+            // An uncaught C++ exception: add the message to the report, then abort (the SIGABRT handler
+            // writes the report)
             const char* msg = "std::terminate called";
             static char buffer[1024];
             if (std::exception_ptr ex = std::current_exception())
@@ -141,12 +142,12 @@ namespace Conqueror
         {
             if (s_InHandler.fetch_add(1) > 0)
             {
-                // İşleyici içinde ikinci çökme: varsayılan davranış
+                // A second crash inside the handler: the default behaviour
                 ::signal(sig, SIG_DFL);
                 ::raise(sig);
                 return;
             }
-            ::alarm(5);   // bir şey asılı kalırsa SIGALRM süreci sonlandırır
+            ::alarm(5);   // if something hangs, SIGALRM ends the process
 
             char line[512];
             size_t p = 0;
@@ -164,7 +165,7 @@ namespace Conqueror
 
             char path[2300];
             BuildReportPath(path, sizeof(path), ".txt", (unsigned long long)::getpid());
-            ::mkdir(s_ReportDir, 0755);   // sinyal güvenli; zaten varsa EEXIST
+            ::mkdir(s_ReportDir, 0755);   // signal-safe; EEXIST if it already exists
             const int fd = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
             void* frames[96];
@@ -190,7 +191,7 @@ namespace Conqueror
                 WriteAll(STDERR_FILENO, "\n");
             }
 
-            // En iyi çaba: günlük tamponlarını diske yaz (kilit tutuluyorsa alarm sonlandırır)
+            // Best effort: write the log buffers to disk (if the lock is held, the alarm ends it)
             Log::FlushAll();
 
             ::signal(sig, SIG_DFL);
@@ -199,7 +200,8 @@ namespace Conqueror
 
         void InstallPlatform()
         {
-            // backtrace ilk çağrıda libgcc yükler (bellek ayırır): işleyiciden önce bir kez çağır
+            // backtrace loads libgcc on the first call (allocates memory): call it once before the
+            // handler
             void* warm[4];
             ::backtrace(warm, 4);
 
@@ -207,7 +209,7 @@ namespace Conqueror
             ss.ss_sp = s_AltStack;
             ss.ss_size = sizeof(s_AltStack);
             ss.ss_flags = 0;
-            ::sigaltstack(&ss, nullptr);   // yığın taşmasında da işleyici çalışabilsin
+            ::sigaltstack(&ss, nullptr);   // so the handler can run on a stack overflow too
 
             struct sigaction sa{};
             sa.sa_sigaction = SignalHandler;
@@ -241,7 +243,8 @@ namespace Conqueror
             }
         }
 
-        // "modul.dll+0x1234" (sembolleri addr2line / llvm-symbolizer ya da .pdb ile çözülür)
+        // "module.dll+0x1234" (the symbols are resolved with addr2line / llvm-symbolizer or the
+        // .pdb)
         void DescribeAddress(char* out, size_t cap, void* address)
         {
             size_t p = 0;
@@ -269,7 +272,7 @@ namespace Conqueror
         {
             char path[2300];
             BuildReportPath(path, sizeof(path), ".txt", (unsigned long long)::GetCurrentProcessId());
-            ::CreateDirectoryA(s_ReportDir, nullptr);   // zaten varsa başarısız olur, sorun değil
+            ::CreateDirectoryA(s_ReportDir, nullptr);   // fails if it already exists, no problem
             HANDLE file = ::CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
             char line[1024];
@@ -315,7 +318,7 @@ namespace Conqueror
                 ::CloseHandle(file);
             std::fprintf(stderr, "%s crashed (%s). Report: %s\n", s_AppName, reason, path);
 
-            // Minidump (Visual Studio / WinDbg ile açılır)
+            // Minidump (opens with Visual Studio / WinDbg)
             if (HMODULE dbghelp = ::LoadLibraryA("dbghelp.dll"))
             {
                 using MiniDumpWriteDumpFn = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, int, void*, void*, void*);
@@ -356,7 +359,7 @@ namespace Conqueror
 
         void InstallPlatform()
         {
-            ULONG guarantee = 64 * 1024;   // yığın taşmasında filtre için yer
+            ULONG guarantee = 64 * 1024;   // room for the filter on a stack overflow
             ::SetThreadStackGuarantee(&guarantee);
             ::SetUnhandledExceptionFilter(UnhandledFilter);
             ::signal(SIGABRT, AbortHandler);
@@ -391,7 +394,8 @@ namespace Conqueror
 
     void CrashHandler::SetReportDirectory(const std::string& directory)
     {
-        // Klasör yalnızca çökme anında oluşturulur (her açılan projede boş "crash_dumps" bırakmamak için)
+        // The folder is created only at crash time (so no empty "crash_dumps" is left in every opened
+        // project)
         std::lock_guard<std::mutex> lock(s_DirMutex);
         CopyString(s_ReportDir, sizeof(s_ReportDir), directory);
     }
@@ -412,7 +416,7 @@ namespace Conqueror
             std::abort();
         if (kind == "throw")
         {
-            // İş parçacığından kaçan istisna -> std::terminate (yakalayan bir çağıran olsa bile)
+            // An exception escaping a thread -> std::terminate (even if a caller would catch it)
             if constexpr (Threads::Available)
                 std::thread([] { throw std::runtime_error("test exception from CrashHandler::TriggerTestCrash"); }).join();
             else
@@ -420,7 +424,8 @@ namespace Conqueror
         }
         if (kind == "fpe")
         {
-            // "1 / x" derleyici tarafından bölmesiz karşılaştırmaya çevrilebilir: iki uçucu değişken
+            // "1 / x" may be turned into a comparison without division by the compiler: two volatile
+            // variables
             volatile int numerator = 7;
             volatile int zero = 0;
             volatile int r = numerator / zero;

@@ -1,10 +1,11 @@
 # template: fps
-# 334: TAA + NIS'te zıplarken uzak duvarın üst kenarında çizikler ve piramidin basamak köşelerinde hayalet / çift kenar kalıyordu
-# (kullanıcının 625-627'si). Kamera yer değiştirirken kenarın iki yanındaki yüzeyler ekranda farklı hızda kayar (paralaks); TAAU'nun
-# titreme tutması ve geniş kutusu (güvenilir yol) orada geçmişi kırpmadan tutuyordu. Artık yerel TAA'daki gibi: 3x3'teki en yakın ve en
-# uzak yüzeyin hareketi ayrışırsa tutma kapanır (iki yanı aynı uzaklıktaki ön yüzlerle çevrili ince aralık hariç), geçmişin geldiği yerin
-# önceki kare derinliği tutmazsa geçmişe güvenilmez. Aynı zıplama sabit adımla iki kez kaydedilir: SSAA (referans) ve TAA + NIS; havadaki
-# karelerde ufkun altındaki düz bölgelerde referanstan belirgin sapan piksel, kare başına (rampa tarafı): eski TAAU 33.6, şimdi 0
+# 334: with TAA + NIS, while jumping, scratches stayed on the far wall's top edge and ghost / double edges at the pyramid's step corners
+# (the user's 625-627). While the camera moves, the surfaces on both sides of an edge slide at different speeds on screen (parallax);
+# TAAU's flicker keeper and wide box (the trusted path) kept the history there without clamping. Now as in native TAA: if the motions of
+# the nearest and farthest surfaces in the 3x3 separate, the keeping turns off (except a thin gap surrounded on both sides by front faces
+# at the same distance), and if the previous frame's depth at the place the history comes from does not match, the history is not
+# trusted. The same jump is recorded twice with a fixed step: SSAA (the reference) and TAA + NIS; pixels clearly off the reference in the
+# flat regions below the horizon in the airborne frames, per frame (the ramp side): old TAAU 33.6, now 0
 timeout 400
 wait 60
 focus Game
@@ -38,7 +39,8 @@ wait 10
 key Space
 wait 70
 record_stop
-# Kapı aralığındaki hedef tahtaları kendiliğinden sallanıp iki kayıtta farklı durabildiği için ölçülmez: piramidin solu ve rampa tarafı
+# The target boards in the door gap are not measured since they sway by themselves and may stand differently in the two recordings: the
+# left of the pyramid and the ramp side
 image_seq_trail {work}/jump334_ref {work}/jump334_nis 24 46 330 272 480 420 max 5
 image_seq_trail {work}/jump334_ref {work}/jump334_nis 24 46 590 272 760 420 max 5
 stop

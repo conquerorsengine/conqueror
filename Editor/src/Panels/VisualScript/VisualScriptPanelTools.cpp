@@ -25,9 +25,9 @@
 #include <sys/wait.h>
 #endif
 
-// Görsel betik paneli: Unity Visual Scripting araç çubuğu (Relations, Values, Dim, Carry, Align, Distribute, Lock, Graph Inspector) ve
-// Unreal Blueprint araçları (reroute, Collapse to Function / Macro, Watch, Promote to Variable, Straighten, Find in Blueprints,
-// yer imleri, Disable Node, yorum kutuları, çağrı yığını + izleme penceresi, Diff), kullanıcı türleri ve otomasyon (vsx)
+// Visual script panel: the Unity Visual Scripting toolbar (Relations, Values, Dim, Carry, Align, Distribute, Lock, Graph Inspector)
+// and the Unreal Blueprint tools (reroute, Collapse to Function / Macro, Watch, Promote to Variable, Straighten, Find in Blueprints,
+// bookmarks, Disable Node, comment boxes, the call stack + watch window, Diff), user types and automation (vsx)
 namespace Conqueror::Editor
 {
     using namespace Visual;
@@ -35,7 +35,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // ImNodes bağlamını bir kapsam boyunca bu panelinkine ayarlar
+        // Sets the ImNodes context to this panel's for the duration of a scope
         struct ContextScope
         {
             ImNodesContext* Previous;
@@ -61,7 +61,7 @@ namespace Conqueror::Editor
 #endif
         }
 
-        // Komutu çalıştırır, stdout'u döndürür (git show HEAD:...)
+        // Runs the command, returns stdout (git show HEAD:...)
         int RunCapture(const std::string& command, std::string& output)
         {
             output.clear();
@@ -86,7 +86,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Yardımcılar
+    //  Helpers
     // ════════════════════════════════════════
     bool VisualScriptPanel::IsBoxNode(const Node& n) const { return n.Type == "comment" || n.Type == "stickynote"; }
 
@@ -156,7 +156,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Seçimi izleme / kilit (Unity Lock)
+    //  Following the selection / lock (Unity Lock)
     // ════════════════════════════════════════
     void VisualScriptPanel::FollowSelection()
     {
@@ -182,7 +182,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Hizala / dağıt / düzleştir / taşı
+    //  Align / distribute / straighten / move
     // ════════════════════════════════════════
     namespace
     {
@@ -257,7 +257,8 @@ namespace Conqueror::Editor
 
     void VisualScriptPanel::StraightenNodes(const std::vector<int>& ids)
     {
-        // Unreal Straighten Connections: her düğüm ilk (tercihen exec) giriş bağlantısının kaynağına göre dikeyde hizalanır
+        // Unreal Straighten Connections: every node is aligned vertically to the source of its first (preferably exec)
+        // input connection
         std::vector<Node*> nodes;
         for (int id : ids)
             if (Node* n = G().FindNode(id)) nodes.push_back(n);
@@ -388,7 +389,7 @@ namespace Conqueror::Editor
             m_ToastTime = ImGui::GetTime();
             return 0;
         }
-        // Makro gövdesinde: değişken olay grafiğine aittir
+        // In a macro body: the variable belongs to the event graph
         if (&G() != &m_Graph && G().Variables.size() > before)
         {
             Variable v = G().Variables.back();
@@ -449,7 +450,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  Bul / Fark / Yer imleri / Çağrı yığını
+    //  Find / Diff / Bookmarks / Call stack
     // ════════════════════════════════════════
     const std::vector<VisualScriptPanel::FindResult>& VisualScriptPanel::RunFind(const std::string& text, bool allGraphs)
     {
@@ -489,7 +490,7 @@ namespace Conqueror::Editor
                 const fs::path full = UserTypes::ResolvePath(rel);
                 if (!m_Path.empty() && fs::equivalent(full, m_Path, ec))
                 {
-                    searchFile(m_Graph, m_Path);   // açık grafiğin kaydedilmemiş hali
+                    searchFile(m_Graph, m_Path);   // the unsaved state of the open graph
                     continue;
                 }
                 Graph g;
@@ -575,7 +576,7 @@ namespace Conqueror::Editor
 
     void VisualScriptPanel::AddBookmark(const std::string& name)
     {
-        // Görünümün ortası (grafik birimi) ve yakınlaştırma
+        // The middle of the view (graph units) and the zoom
         ContextScope scope(m_Context);
         const ImVec2 pan = ImNodes::EditorContextGetPanning();
         const ImVec2 size = m_CanvasSize.x > 1.0f ? m_CanvasSize : ImVec2(800, 600);
@@ -610,7 +611,8 @@ namespace Conqueror::Editor
 
     std::vector<std::string> VisualScriptPanel::BuildCallStack() const
     {
-        // Kesme noktasına kadar yürütülen düğümlerden: bulunduğu olay / fonksiyon, fonksiyonu çağıran düğüm, ... (Unreal Call Stack)
+        // From the nodes executed up to the breakpoint: the event / function it is in, the node calling the function, ... (Unreal
+        // Call Stack)
         std::vector<std::string> frames;
         const auto trail = Debugger::GetBreakTrail();
         if (trail.empty()) return frames;
@@ -660,7 +662,7 @@ namespace Conqueror::Editor
                 if (entry != i) frames.push_back(entryDef.Title + "  [" + g + "]");
                 break;
             }
-            // Fonksiyon: onu çağıran en son Call Function düğümü
+            // Function: the most recent Call Function node calling it
             const Graph* gr = graphOf(g);
             const Node* en = gr ? gr->FindNode(trail[(size_t)entry].second) : nullptr;
             const std::string fn = en && en->Properties.count("Name") ? en->Properties.at("Name") : std::string();

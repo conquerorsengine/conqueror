@@ -38,25 +38,27 @@ in flat int v_TexIndex;
 in float v_TilingFactor;
 
 #ifdef CQ_TEXTURE_BUDGET_16
-// Aşama başına 16 doku sınırı (WebGPU, WebGL 2, birçok mobil GPU): 14 ayrı örnekleyici + ışık dokusu. WGSL'de örnekleyici dizisi
-// yoktur; Renderer2D bu kipte u_Tex0..u_Tex13'ü kurar
+// A limit of 16 textures per stage (WebGPU, WebGL 2, many mobile GPUs): 14 separate samplers + the light texture. WGSL has no
+// sampler arrays; Renderer2D sets up u_Tex0..u_Tex13 in this mode
 uniform sampler2D u_Tex0, u_Tex1, u_Tex2, u_Tex3, u_Tex4, u_Tex5, u_Tex6, u_Tex7, u_Tex8, u_Tex9, u_Tex10, u_Tex11, u_Tex12, u_Tex13;
 #else
-// Doku yuvası sayısı: 31 (+ ışık dokusu = 32 birim); aşama başına 31 doku bağlayan API'de (Metal) 30 (ShaderCompiler CQ_2D_SLOTS)
+// The number of texture slots: 31 (+ the light texture = 32 units); 30 on an API binding 31 textures per stage (Metal)
+// (ShaderCompiler CQ_2D_SLOTS)
 #ifndef CQ_2D_SLOTS
 #define CQ_2D_SLOTS 31
 #endif
 uniform sampler2D u_Textures[CQ_2D_SLOTS];
 #endif
-uniform float u_AlphaClip = 0.01;   // bu alfanın altındaki pikseller atılır (Renderer2D::SetAlphaClip)
-uniform int u_OutputMode = -1;   // -1 kare ayarına göre, 0 sRGB (UI üst katmanı), 1 doğrusal
-// Light 2D: ekran boyutlu ışık birikim dokusu (doğrusal HDR); sprite rengi bununla çarpılır
+uniform float u_AlphaClip = 0.01;   // pixels below this alpha are discarded (Renderer2D::SetAlphaClip)
+uniform int u_OutputMode = -1;   // -1 by the frame setting, 0 sRGB (the UI overlay), 1 linear
+// Light 2D: a screen-sized light accumulation texture (linear HDR); the sprite colour is multiplied
+// by it
 uniform sampler2D u_LightTex;
 uniform int u_Lit = 0;
 uniform vec2 u_LightOrigin = vec2(0.0);
 
-// Sampler dizisini uniform olmayan indisle örneklemek GLSL'de tanımsızdır
-// (AMD/Intel'de bozulma). switch ile her dal sabit indis kullanır.
+// Sampling a sampler array with a non-uniform index is undefined in GLSL (corruption on AMD/Intel).
+// With switch, every branch uses a constant index.
 vec4 SampleTexture(int index, vec2 uv)
 {
     switch (index)
@@ -124,9 +126,9 @@ void main()
     vec4 texColor;
     if (v_TilingFactor < 0.0)
     {
-        // SDF metin: alfa kanalı işaretli mesafe (0.5 = kenar). Küçük yazıda (atlas çok küçültülünce) ince dikey çizgiler
-        // (I, l, r, H) piksel arasına düşüp kayboluyordu: piksel içinde 4 örnek alınır ve küçüldükçe kenar hafifçe
-        // kalınlaştırılır (her harf okunur kalır); büyük yazıda etkisi yoktur.
+        // SDF text: the alpha channel is a signed distance (0.5 = edge). In small text (when the atlas is shrunk a lot)
+        // thin vertical strokes (I, l, r, H) fell between pixels and disappeared: 4 samples are taken inside the pixel
+        // and the edge is thickened slightly as it shrinks (every letter stays readable); no effect on large text.
         float d = SampleTexture(v_TexIndex, v_TexCoord).a;
         float fw = fwidth(d);
         float w = max(fw * 0.75, 1e-4);
@@ -146,12 +148,12 @@ void main()
     if (texColor.a < u_AlphaClip)
         discard;
 
-    // Not: sprite'lar arkadan öne sıralı çizilir; yarı saydam pikseller gerçek derinliğini yazar.
-    // (Eskiden derinlik 0.999999'a atılıyordu: önceden çizilmiş opak bir sprite'ın önündeki
-    //  yarı saydam sprite/metin kenarları derinlik testinde eleniyordu.)
+    // Note: sprites are drawn sorted back to front; semi-transparent pixels write their real depth.
+    // (The depth used to be pushed to 0.999999: the edges of a semi-transparent sprite / text in
+    // front of an opaque sprite drawn earlier were culled by the depth test.)
 
-    // HDR hattında sprite rengi doğrusal uzaya çevrilir; nötr ton eşleme + sRGB
-    // kodlaması sonrası ekranda orijinal renk aynen görünür.
+    // In the HDR pipeline the sprite colour is converted to linear space; after the neutral tone
+    // mapping + sRGB encoding the original colour shows exactly on screen.
     bool linearOut = u_OutputMode == 1 || (u_OutputMode < 0 && CQ_Frame.FeatureFlags.x == 1);
     if (linearOut)
         texColor.rgb = SRGBToLinear(texColor.rgb);

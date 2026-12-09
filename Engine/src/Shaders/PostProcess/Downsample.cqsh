@@ -1,7 +1,8 @@
 #language GLSL
-// Süper örnekleme küçültmesi (SSAA / OGSSAA / FSAA): iç çözünürlükteki görüntü çıktı çözünürlüğüne doğrusal ışıkta süzülür.
-// u_Mode 0: Lanczos-2 (SSAA, kesirli çarpan da olur), 1: kutu (OGSSAA, tam sayı ızgara: her çıktı pikseli kendi k x k
-// örneğinin tam ortalaması), 2: çadır (FSAA, komşu çıktı piksellerine yarım piksel taşan yumuşak süzgeç)
+// Supersampling downscale (SSAA / OGSSAA / FSAA): the image at the internal resolution is filtered to the output resolution
+// in linear light. u_Mode 0: Lanczos-2 (SSAA, a fractional factor works too), 1: box (OGSSAA, an integer grid: every output
+// pixel the exact mean of its own k x k samples), 2: tent (FSAA, a soft filter spilling half a pixel into the neighbouring
+// output pixels)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -15,8 +16,8 @@ void main()
 #version 450 core
 layout(location = 0) out vec4 FragColor;
 uniform sampler2D u_Source;
-uniform vec2 u_OutOrigin;      // çıktı görünüm alanının sol alt köşesi (piksel)
-uniform vec2 u_Scale;          // kaynak piksel / çıktı pikseli (eksen başına)
+uniform vec2 u_OutOrigin;      // the bottom-left corner of the output viewport (pixels)
+uniform vec2 u_Scale;          // source pixels / output pixel (per axis)
 uniform int u_Mode = 0;
 
 float Lanczos2(float x)
@@ -34,12 +35,13 @@ vec3 ToGamma(vec3 c) { return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)); }
 void main()
 {
     ivec2 srcSize = textureSize(u_Source, 0);
-    vec2 dst = gl_FragCoord.xy - u_OutOrigin;            // çıktı pikseli (merkezi .5)
-    vec2 center = dst * u_Scale;                          // kaynak piksel uzayında çıktı pikselinin merkezi
+    vec2 dst = gl_FragCoord.xy - u_OutOrigin;            // output pixel (centre .5)
+    vec2 center = dst * u_Scale;                          // the centre of the output pixel in source pixel space
     vec3 sum = vec3(0.0);
     float wsum = 0.0;
-    // Kutu süzgeci yalnız tam sayı çarpanda: yöntem değiştiği karede (yükseltici açık FSR AA'dan OGSSAA'ya) iç çözünürlük henüz eski
-    // (%67) oluyor, tam sayıya yuvarlanan çarpan (1) görüntüyü çıktının sol alt 2/3'üne çiziyor, gerisi kenardan uzuyordu
+    // The box filter only with an integer factor: on the frame the method changes (from FSR AA with the upscaler on to OGSSAA) the
+    // internal resolution is still the old one (67 %), the factor rounded to an integer (1) drew the image into the bottom-left 2/3
+    // of the output and the rest stretched from the edge
     if (u_Mode == 1 && all(lessThan(abs(u_Scale - round(u_Scale)), vec2(1e-3))))
     {
         ivec2 k = ivec2(round(u_Scale));
@@ -50,19 +52,19 @@ void main()
         FragColor = vec4(ToGamma(sum / float(k.x * k.y)), 1.0);
         return;
     }
-    // Çıktı pikseli cinsinden süzgeç yarıçapı. FSAA çadırı 0.8 (komşu pikselin en yakın alt örnekleri 1/11 ağırlıkla): 1.0 iken
-    // görüntü SSAA'dan %11-20 bulanıktı (288; zemin dokusu ayrıntısı %80, şimdi %96)
+    // The filter radius in output pixels. FSAA tent 0.8 (the nearest subsamples of the neighbouring pixel with a weight of
+    // 1/11): at 1.0 the image was 11-20 % blurrier than SSAA (288; the floor texture detail 80 %, now 96 %)
     float radius = u_Mode == 2 ? 0.8 : 2.0;
     vec2 r = radius * u_Scale;
     ivec2 lo = ivec2(floor(center - r));
     ivec2 hi = ivec2(ceil(center + r));
-    // Halka önleme: Lanczos'un eksi lobları gökyüzü / koyu küp gibi sert kenarda kenarın yanında daha koyu / daha parlak
-    // pikseller üretiyordu (kenar basamaklı görünüyordu); sonuç çıktı pikselinin kendi ayak izindeki örneklerin aralığında kalır
+    // Anti-ringing: Lanczos's negative lobes produced darker / brighter pixels next to a hard edge like the sky / a dark cube
+    // (the edge looked stepped); the result stays within the range of the samples in the output pixel's own footprint
     vec3 cmin = vec3(1e9), cmax = vec3(-1e9);
     for (int y = lo.y; y <= hi.y; ++y)
     for (int x = lo.x; x <= hi.x; ++x)
     {
-        vec2 d = (vec2(x, y) + 0.5 - center) / u_Scale;     // çıktı pikseli cinsinden uzaklık
+        vec2 d = (vec2(x, y) + 0.5 - center) / u_Scale;     // distance in output pixels
         float w = u_Mode == 2 ? max(0.0, 1.0 - abs(d.x) / radius) * max(0.0, 1.0 - abs(d.y) / radius) : Lanczos2(d.x) * Lanczos2(d.y);
         if (w == 0.0) continue;
         vec3 c = ToLinear(texelFetch(u_Source, clamp(ivec2(x, y), ivec2(0), srcSize - 1), 0).rgb);

@@ -1,8 +1,8 @@
 #language GLSL
-// DEAA (Directionally Enhanced Anti-Aliasing): kenarın yönü Sobel gradyanıyla bulunur ve görüntü YALNIZ kenar boyunca
-// yumuşatılır (kenara dik bulanıklık yok, ayrıntı korunur). Kısa geçiş ±0.5 / ±1.5 piksel; neredeyse yatay / dikey uzun
-// basamaklarda (duvar üstü, ufuk çizgisi) uzun geçiş ±3.5 / ±6 piksel (Andreev DLAA'nın uzun kenar fikri). Sonuç 3x3'ün
-// aralığında kalır (hale yok).
+// DEAA (Directionally Enhanced Anti-Aliasing): the edge direction is found with a Sobel gradient and the image is
+// smoothed ONLY along the edge (no blur across the edge, detail is kept). A short transition ±0.5 / ±1.5 pixels; on
+// nearly horizontal / vertical long steps (a wall top, the horizon line) a long transition ±3.5 / ±6 pixels (the
+// long-edge idea of Andreev's DLAA). The result stays within the 3x3's range (no halo).
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -44,15 +44,16 @@ void main()
         FragColor = vec4(c, 1.0);
         return;
     }
-    // Kenar boyunca (gradyana dik) birim yön
+    // A unit direction along the edge (perpendicular to the gradient)
     vec2 dir = normalize(vec2(-gy, gx));
     vec3 shortBlur = (Tex(v_TexCoord + dir * 0.5 * t) + Tex(v_TexCoord - dir * 0.5 * t)
                     + Tex(v_TexCoord + dir * 1.5 * t) + Tex(v_TexCoord - dir * 1.5 * t)) * 0.25;
     vec3 blur = shortBlur;
-    // Neredeyse yatay / dikey kenar (duvar üstü / gökyüzü, ufuk çizgisi): basamaklar 20-60 piksel uzun, kısa geçiş yetmez. Kenar
-    // boyunca ±3.5 .. ±28 piksele kadar örneklenir; her uzaklıktaki çift ancak hâlâ aynı kenarın üstündeyse (iki örneğin ortalaması
-    // bu kenarın iki yüzünün aralığında, kenar boyunca kontrast benzer) katılır, köşede / başka nesnede durur. Basamak sınırında
-    // uzun ortalama kaplamanın doğrusal geçişine yaklaşır (eskiden ±6 pikselle duvar üstü neredeyse AA'sız kalıyordu)
+    // A nearly horizontal / vertical edge (a wall top / the sky, the horizon line): the steps are 20-60 pixels long, a short
+    // transition is not enough. It is sampled along the edge out to ±3.5 .. ±28 pixels; the pair at each distance joins only if it
+    // is still on the same edge (the average of the two samples within the range of the edge's two sides, a similar contrast along
+    // the edge), and it stops at a corner / another object. At a step boundary the long average approaches the linear transition of
+    // the coverage (with ±6 pixels the wall top used to stay almost without AA)
     if (max(abs(dir.x), abs(dir.y)) > 0.92)
     {
         vec2 axis = abs(dir.x) > abs(dir.y) ? vec2(sign(dir.x), 0.0) : vec2(0.0, sign(dir.y));
@@ -64,7 +65,8 @@ void main()
             vec3 a = Tex(v_TexCoord + axis * kDist[i] * t);
             vec3 b = Tex(v_TexCoord - axis * kDist[i] * t);
             float la = L(a), lb = L(b);
-            // Aynı kenar: iki örnek de bu 3x3'ün parlaklık aralığında (kenarın iki yüzü arasında)
+            // The same edge: both samples within this 3x3's brightness range (between the edge's
+            // two sides)
             bool sameEdge = la >= lmin - 0.03 && la <= lmax + 0.03 && lb >= lmin - 0.03 && lb <= lmax + 0.03;
             if (!sameEdge)
                 break;

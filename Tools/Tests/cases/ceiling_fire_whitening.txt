@@ -1,12 +1,13 @@
 # template: fps
-# 338: TAA + NIS'te köprünün altında ateş edince tavan yarım saniye açık kalıyor, ince karo çizgileri beyaz kesik çizgilere dönüyordu
-# (kullanıcının 12-14. resimleri). Namlu alevinin ışığı tek karelik; SSAA, yerel TAA ve FSR AA'da tavan bir sonraki karede eski
-# parlaklığına döner. TAAU'da ise alev karesi geçmişe yazılıyor, kamera dururken birikimin 1/18 ağırlığıyla sönüyordu (dokulu tavanda
-# 3x3 kırpma kutusu +14 seviyelik farkı kırpamaz). Yerel TAA'daki gibi kısa ışık değişimi (motor bildirir, en çok 6 kare) artık TAAU
-# geçmişine yazılmaz: geçmiş ışıktan önceki haliyle kalır, alev yalnız gösterilen görüntüye düşük frekanslı katkı olarak eklenir.
-# Tavanın ortalama parlaklığı (SSAA 112 -> alev 163 -> 115 -> 112): eski TAAU 113 -> 143 -> 130 -> 127 ... 35. karede 120, yeni
-# 113 -> 162 -> 115 -> 112. Alevden sonraki 31 karede referansın düz olduğu yerde 28 seviyeden çok sapan piksel: eski kare başına 570
-# (en çok 1892), yeni 0
+# 338: with TAA + NIS, firing under the bridge left the ceiling bright for half a second and the thin tile lines turned into broken
+# white lines (the user's images 12-14). The muzzle flame's light lasts a single frame; with SSAA, native TAA and FSR AA the ceiling
+# returns to its old brightness on the next frame. In TAAU, though, the flame frame was written into the history and faded with the
+# accumulation's 1/18 weight while the camera was still (on a textured ceiling the 3x3 clamp box cannot clamp a +14 level
+# difference). As in native TAA, a short light change (the engine reports it, at most 6 frames) is no longer written into the TAAU
+# history: the history stays as it was before the light, and the flame is only added to the displayed image as a low-frequency
+# contribution. The ceiling's mean brightness (SSAA 112 -> flame 163 -> 115 -> 112): old TAAU 113 -> 143 -> 130 -> 127 ... 120 at
+# frame 35, new 113 -> 162 -> 115 -> 112. Pixels more than 28 levels off where the reference is flat over the 31 frames after the
+# flame: old 570 per frame (max 1892), new 0
 timeout 400
 wait 60
 focus Game

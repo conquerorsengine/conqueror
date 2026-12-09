@@ -1,11 +1,11 @@
 using nativebridge;
 
-// Araç yapılandırıcı (Unreal Automotive / Product Configurator karşılığı, Variant Manager mantığıyla):
-//   Boya, İç döşeme, Jant, Kaliper varyant setleri (her biri ilgili parçanın modelini değiştirir), fiyat hesabı,
-//   hazır kamera açıları + sürücü koltuğu, ortam (beyaz stüdyo / koyu stüdyo / dış mekân), döner platform, farlar,
-//   araç üstünde tıklanabilir noktalar (hotspot: jant, kokpit, farlar).
-// Arayüz düğmeleri "<Set> <Seçenek>" adlarını taşır (Paint Carmine, Interior Pearl, Rims Black, Calipers Yellow,
-// View Front, Env Outdoor, Turntable, Lights). Klavye: 1-3 boya, F / S / R / T / I / O görünüm, Space platform, L farlar.
+// Car configurator (the counterpart of Unreal's Automotive / Product Configurator, with Variant Manager logic): Paint,
+// Interior, Rims, Calipers variant sets (each changes the model of the related part), the price calculation, preset
+// camera angles + the driver's seat, environment (white studio / dark studio / outdoor), turntable, headlights, clickable
+// points on the car (hotspots: rim, cockpit, headlights). The UI buttons carry "<Set> <Option>" names (Paint Carmine,
+// Interior Pearl, Rims Black, Calipers Yellow, View Front, Env Outdoor, Turntable, Lights). Keyboard: 1-3 paint, F / S /
+// R / T / I / O view, Space turntable, L headlights.
 script Configurator : ConquerorScript
 {
     public string modelPath = "Assets/Vehicles/Models/ConceptCar/";
@@ -77,7 +77,7 @@ script Configurator : ConquerorScript
         return th + " " + StringPadLeft("" + rest, 3, "0") + " EUR";
     }
 
-    // Seçili varyantları modellere uygula
+    // Apply the selected variants to the models
     func Apply()
     {
         EntitySetComponentField(body, "Model", "FilePath", modelPath + "Body_" + paint + ".glb");
@@ -109,7 +109,8 @@ script Configurator : ConquerorScript
         Refresh();
     }
 
-    // Ortam: beyaz siklorama stüdyo, koyu (parlak siyah zeminli) stüdyo, dış mekân (HDR gökyüzü + geniş zemin)
+    // Environment: a white cyclorama studio, a dark studio (with a glossy black floor), outdoor (an HDR sky +
+    // a wide floor)
     func SetEnvironment(env)
     {
         environment = env;
@@ -130,7 +131,8 @@ script Configurator : ConquerorScript
     func SetView(v)
     {
         view = v;
-        // Hazır açılar araca göre (platform durur); araç önü -Z: ön = 180°, yan = 90°, arka = 0°
+        // The preset angles relative to the car (the turntable stops); the car's front is -Z: front
+        // = 180°, side = 90°, back = 0°
         if (v != "Orbit") { turntable = false; }
         if (v == "Front") { InvokeMethod(cam, "GoTo", angle + 180.0, 8.0, 6.4); }
         else if (v == "Side") { InvokeMethod(cam, "GoTo", angle + 90.0, 6.0, 7.0); }
@@ -145,7 +147,7 @@ script Configurator : ConquerorScript
             InvokeMethod(cam, "GoTo", angle + 145.0, 12.0, 7.2);
         }
         foreach (var hs in hotspots) { EntitySetActive(hs, v != "Interior"); }
-        // Sürücü koltuğunda alan derinliği kapalı (yakın gösterge ve direksiyon bulanıklaşıyordu)
+        // Depth of field off in the driver's seat (the near gauges and the steering wheel blurred)
         RenderSettingSet("Post.DepthOfField", v != "Interior");
         Refresh();
     }
@@ -188,7 +190,7 @@ script Configurator : ConquerorScript
             else if (n == "Turntable") { turntable = !turntable; Refresh(); }
             else if (n == "Lights") { SetLights(!lights); }
         }
-        // Hotspot: araç üstündeki noktalara tıklayınca o detaya geçiş
+        // Hotspot: clicking the points on the car moves to that detail
         if (IsMouseButtonDown(0) && !UIIsPointerOver())
         {
             var mp = GetMousePosition();
@@ -210,7 +212,7 @@ script Configurator : ConquerorScript
         if (turntable) { angle = MathNormalizeAngle(angle + turntableSpeed * dt); }
         else if (view == "Interior") { angle = angle * MathExp(-6.0 * dt); }
         if (table >= 0) { EntitySetRotation(table, 0, angle, 0); }
-        // Hotspot simgeleri hafifçe nabız gibi atar
+        // The hotspot icons pulse slightly
         pulse += dt;
         var hsz = 0.24 + 0.03 * MathSin(pulse * 3.2);
         foreach (var hs in hotspots) { EntitySetComponentField(hs, "BillboardRenderer", "Size", {x: hsz, y: hsz}); }

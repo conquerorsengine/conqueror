@@ -16,8 +16,8 @@ namespace YAML
     class Node;
 }
 
-// Yansıma tabanlı bileşen kaydı: alan tanımlarından genel serileştirme, kopyalama,
-// denetçi arayüzü (Editor), "Add Component" menüsü ve betik erişimi üretilir.
+// A reflection-based component registry: the general serialisation, copying, the inspector UI
+// (Editor), the "Add Component" menu and script access are produced from the field definitions.
 namespace Conqueror
 {
     enum class FieldKind : int
@@ -27,41 +27,42 @@ namespace Conqueror
 
     struct ComponentField
     {
-        std::string Name;                    // serileştirme / betik anahtarı
-        std::string Label;                   // arayüz etiketi
+        std::string Name;                    // serialisation / script key
+        std::string Label;                   // UI label
         FieldKind Kind = FieldKind::Float;
-        std::function<void*(void*)> Ptr;     // bileşen -> alan
+        std::function<void*(void*)> Ptr;     // component -> field
         float Min = 0.0f, Max = 0.0f, Speed = 0.05f;
         std::string Format;
         std::string Tooltip;
-        std::vector<std::string> Options;    // Enum seçenekleri
+        std::vector<std::string> Options;    // Enum options
         std::string AssetFilter;             // Asset: ".png;.jpg"
-        std::string Header;                  // bu alandan önce çizilen bölüm başlığı
+        std::string Header;                  // a section header drawn before this field
         std::function<bool(const void*)> VisibleIf;
-        bool ReadOnly = false;               // çalışma zamanı bilgisi
+        bool ReadOnly = false;               // runtime info
         bool Serialize = true;
         int EnumSize = 4;                    // enum altta yatan tip boyutu
-        // Sanal alan (Ptr yok): metin erişimcileri (ör. doku yolu <-> Texture2D)
+        // A virtual field (no Ptr): text accessors (e.g. texture path <-> Texture2D)
         std::function<std::string(void*)> GetString;
         std::function<void(void*, const std::string&)> SetString;
-        // Inspector düğmesi (Action): alan değil, tıklanınca çalışan işlem
+        // An Inspector button (Action): not a field, an operation run when clicked
         std::function<void(Entity, void*)> Action;
     };
 
     struct ComponentInfo
     {
         std::string Name;                    // "Character Controller"
-        std::string TypeName;                // "CharacterControllerComponent" (YAML anahtarı)
-        std::string ScriptName;              // "CharacterController" (betik adı)
-        std::vector<std::string> Aliases;    // eski adlar (ör. Mesh Renderer'a katılan "Model"): betikler / otomasyon çalışmaya devam eder
+        std::string TypeName;                // "CharacterControllerComponent" (YAML key)
+        std::string ScriptName;              // "CharacterController" (script name)
+        std::vector<std::string> Aliases;    // old names (e.g. "Model", merged into the Mesh Renderer): scripts / automation keep working
         std::string Category;                // "Physics"
         std::string Icon;                    // Font Awesome glifi (UTF-8)
         glm::vec4 IconColor{ 0.55f, 0.80f, 1.0f, 1.0f };
         std::string Description;
         std::vector<ComponentField> Fields;
-        std::vector<std::string> Requires;   // otomatik eklenen bileşenler (TypeName / ScriptName)
+        std::vector<std::string> Requires;   // automatically added components (TypeName / ScriptName)
         bool AllowInAddMenu = true;
-        // Elle yazılmış bileşen (serileştirme/denetçi/kopya kendi kodunda): kayıt yalnızca betik erişimi için
+        // A hand-written component (serialisation / inspector / copy in its own code): the registration is
+        // only for script access
         bool Builtin = false;
 
         std::function<bool(Entity)> Has;
@@ -70,10 +71,10 @@ namespace Conqueror
         std::function<void(Entity)> Remove;
         std::function<void(Entity, Entity)> Copy;   // kaynak -> hedef (hedefte yoksa eklenir)
         std::function<void(Entity)> Reset;
-        std::function<void(Entity)> OnAddedInEditor; // ör. çarpıştırıcıyı ağa sığdır
-        // İsteğe bağlı: denetçide alanlardan sonra özel çizim (Editor kaydeder)
+        std::function<void(Entity)> OnAddedInEditor; // e.g. fit the collider to the mesh
+        // Optional: custom drawing after the fields in the inspector (registered by the Editor)
         std::function<void(Entity)> ExtraInspector;
-        // İsteğe bağlı: alanların ötesinde ek veri (ör. karo haritası hücreleri)
+        // Optional: extra data beyond the fields (e.g. tilemap cells)
         std::function<void(YAML::Emitter&, void*)> CustomSerialize;
         std::function<void(const YAML::Node&, void*)> CustomDeserialize;
     };
@@ -88,18 +89,19 @@ namespace Conqueror
 
         static void SerializeEntity(YAML::Emitter& out, Entity entity);
         static void DeserializeEntity(const YAML::Node& entityNode, Entity entity);
-        // Tek bileşenin alanları (varlık dosyaları: .cqparticle ...)
+        // The fields of a single component (asset files: .cqparticle ...)
         static void WriteComponentFields(YAML::Emitter& out, const ComponentInfo& info, void* component);
         static void ReadComponentFields(const YAML::Node& node, const ComponentInfo& info, void* component);
         static void CopyAll(Entity source, Entity destination);
         static void AddWithRequirements(const ComponentInfo& info, Entity entity);
 
-        // Alan değeri metin olarak (betik / otomasyon / hata ayıklama)
+        // The field value as text (script / automation / debugging)
         static std::string FieldToString(const ComponentField& field, void* component);
         static bool FieldFromString(const ComponentField& field, void* component, const std::string& text);
     };
 
-    // Kayıt yardımcı: ComponentDef<T>("Character Controller", "CharacterControllerComponent", "Physics", icon).Float(...)...
+    // Registration helper: ComponentDef<T>("Character Controller", "CharacterControllerComponent", "Physics",
+    // icon).Float(...)...
     template<typename T>
     class ComponentDef
     {
@@ -157,7 +159,8 @@ namespace Conqueror
             return *this;
         }
 
-        // İç içe üyeler için erişimciyle tanımlanan alan (ör. [](Scrollbar& c) -> bool& { return c.Selectable.Interactable; })
+        // A field defined with an accessor for nested members (e.g. [](Scrollbar& c) -> bool& { return
+        // c.Selectable.Interactable; })
         template<typename F>
         ComponentDef& FieldVia(const char* name, const char* label, F accessor, FieldKind kindOverride = (FieldKind)-1)
         {
@@ -191,7 +194,8 @@ namespace Conqueror
             if constexpr (std::is_enum_v<V>) f.EnumSize = (int)sizeof(V);
         }
 
-        // Üye yerine erişimcilerle tanımlanan metin/varlık alanı (ör. "Texture": yol <-> Texture2D)
+        // A text / asset field defined with accessors instead of a member (e.g. "Texture": path <->
+        // Texture2D)
         ComponentDef& Property(const char* name, const char* label, FieldKind kind, std::function<std::string(const T&)> get,
                                std::function<void(T&, const std::string&)> set)
         {
@@ -205,7 +209,7 @@ namespace Conqueror
             return *this;
         }
 
-        // Son alanın ayarları
+        // The settings of the last field
         ComponentDef& Range(float min, float max, float speed = 0.05f) { Last().Min = min; Last().Max = max; Last().Speed = speed; return *this; }
         ComponentDef& Speed(float speed) { Last().Speed = speed; return *this; }
         ComponentDef& Format(const char* fmt) { Last().Format = fmt; return *this; }
@@ -215,7 +219,7 @@ namespace Conqueror
         ComponentDef& ReadOnly() { Last().ReadOnly = true; Last().Serialize = false; return *this; }
         ComponentDef& NoSerialize() { Last().Serialize = false; return *this; }
         ComponentDef& Filter(const char* filter) { Last().AssetFilter = filter; return *this; }
-        // Inspector'da düğme
+        // A button in the Inspector
         ComponentDef& Action(const char* label, std::function<void(Entity, T&)> action)
         {
             ComponentField f;
@@ -239,7 +243,7 @@ namespace Conqueror
         ComponentInfo m_Info;
     };
 
-    // Yerleşik kayıtlar (ComponentRegistry::All ilk çağrıldığında)
+    // Built-in registrations (when ComponentRegistry::All is first called)
     void RegisterPhysicsComponents();
     void RegisterBuiltinComponents();
     void RegisterGameplayComponents();

@@ -11,10 +11,10 @@
 #include <string>
 #include <vector>
 
-// OpenGL <-> Vulkan görüntü paylaşımı: OpenGL ile çizen motorda yalnız Vulkan / Direct3D'de çalışan üretici yükselticileri (NVIDIA DLSS,
-// Intel XeSS) için. GL ile aynı GPU'da (aygıt UUID'si eşleşir) ayrı bir Vulkan aygıtı açılır; görüntüler Vulkan'da dışa aktarılabilir
-// bellekle oluşturulup GL'e içe aktarılır (GL_EXT_memory_object), iki API dışa aktarılan semaforlarla sıralanır (GL_EXT_semaphore).
-// Linux: dosya tanıtıcıları (OPAQUE_FD), Windows: NT tanıtıcıları (OPAQUE_WIN32).
+// OpenGL <-> Vulkan image sharing: for the vendor upscalers that run only on Vulkan / Direct3D (NVIDIA DLSS, Intel XeSS) in an engine
+// drawing with OpenGL. A separate Vulkan device is opened on the same GPU as GL (the device UUID matches); images are created in Vulkan
+// with exportable memory and imported into GL (GL_EXT_memory_object), and the two APIs are ordered with exported semaphores
+// (GL_EXT_semaphore). Linux: file descriptors (OPAQUE_FD), Windows: NT handles (OPAQUE_WIN32).
 namespace Conqueror::VkGLInterop
 {
     struct Image
@@ -24,28 +24,31 @@ namespace Conqueror::VkGLInterop
         VkImageView View = VK_NULL_HANDLE;
         VkFormat Format = VK_FORMAT_UNDEFINED;
         uint32_t Width = 0, Height = 0;
-        uint32_t GLTexture = 0;   // aynı belleği kullanan GL dokusu
+        uint32_t GLTexture = 0;   // the GL texture using the same memory
         uint32_t GLMemory = 0;    // GL bellek nesnesi
     };
 
-    // Yükselticinin istediği ek Vulkan uzantıları (ör. NVSDK_NGX_VULKAN_RequiredExtensions)
+    // Extra Vulkan extensions the upscaler wants (e.g. NVSDK_NGX_VULKAN_RequiredExtensions)
     struct Requirements
     {
         std::vector<std::string> InstanceExtensions;
         std::vector<std::string> DeviceExtensions;
         uint32_t ApiVersion = 0;               // 0: Vulkan 1.2
-        void* FeatureChain = nullptr;          // vkCreateDevice pNext zinciri (ör. xessVKGetRequiredDeviceFeatures)
-        // Fiziksel aygıt seçildikten sonra, aygıt oluşturulmadan önce: aygıta bağlı uzantılar / özellikler (XeSS bunları aygıta göre verir)
+        void* FeatureChain = nullptr;          // vkCreateDevice pNext chain (e.g. xessVKGetRequiredDeviceFeatures)
+        // After the physical device is chosen, before the device is created: device-dependent extensions / features (XeSS gives them per
+        // device)
         std::function<bool(VkInstance, VkPhysicalDevice, Requirements&, std::string& error)> BeforeDevice;
     };
 
-    // GL'in kullandığı GPU'nun Vulkan karşılığı + paylaşım (yalnız OpenGL arka ucunda; tek örnek)
+    // The Vulkan counterpart of the GPU GL uses + the sharing (only on the OpenGL back end; a
+    // single instance)
     class Device
     {
     public:
         static Device& Get();
 
-        // GL bağlamı geçerliyken çağrılır. Uzantılar yoksa (GL_EXT_memory_object / semaphore, Vulkan sürücüsü) false + neden
+        // Called while the GL context is current. false + the reason if the extensions are missing (GL_EXT_memory_object /
+        // semaphore, a Vulkan driver)
         bool Init(const Requirements& extra, std::string& error);
         void Shutdown();
         bool IsReady() const { return m_Device != VK_NULL_HANDLE; }
@@ -53,12 +56,12 @@ namespace Conqueror::VkGLInterop
         bool CreateImage(Image& image, uint32_t width, uint32_t height, VkFormat format, uint32_t glInternalFormat, std::string& error);
         void DestroyImage(Image& image);
 
-        // GL'in yazdığı görüntüler Vulkan'a geçer, record komutları kaydeder (görüntüler VK_IMAGE_LAYOUT_GENERAL), sonra GL bekler
+        // The images GL wrote pass to Vulkan, record records the commands (images in VK_IMAGE_LAYOUT_GENERAL), then GL waits
         bool Execute(const std::vector<Image*>& images, const std::function<bool(VkCommandBuffer)>& record, std::string& error);
-        // Bekleyen Vulkan işinin bitmesini bekler (yeniden boyutlandırma / kapanış)
+        // Waits for the pending Vulkan work to finish (resizing / shutdown)
         void WaitIdle();
-        // GL derinlik dokusu (D24S8 / D32F) -> paylaşımlı R32F görüntü (yükselticiler derinliği renk görüntüsü olarak okur; Vulkan'da
-        // D24S8 her GPU'da yok). GL durumu (program, çerçeve arabelleği, görüntü alanı, VAO) korunur
+        // GL depth texture (D24S8 / D32F) -> a shared R32F image (upscalers read the depth as a colour image; D24S8 is not on every
+        // GPU in Vulkan). The GL state (program, framebuffer, viewport, VAO) is kept
         void CopyDepth(uint32_t glDepthTexture, Image& destination);
 
         VkInstance Instance() const { return m_Instance; }
@@ -88,7 +91,8 @@ namespace Conqueror::VkGLInterop
         VkPhysicalDeviceMemoryProperties m_MemoryProps{};
     };
 
-    // Paylaşımı uçtan uca sınar (DLSS / XeSS olmadan, her GPU'da): GL dokusuna desen yazılır, Vulkan iki katına büyütür, GL geri okur
+    // Tests the sharing end to end (without DLSS / XeSS, on every GPU): a pattern is written into a GL texture, Vulkan doubles it, GL
+    // reads it back
     CQ_API bool SelfTest(std::string& report);
 }
 

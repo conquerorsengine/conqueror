@@ -12,11 +12,11 @@
 #include <memory>
 #include <string>
 
-// UI Editor (199, Unreal UMG Designer gibi): ekran üstü (HUD) canvas'lar sahne görünümünde değil burada tasarlanır. Viewport / Game'in
-// yanında bir sekme: seçilen canvas kendi çözünürlüğünde (hazır ayarlar, DPI ölçeği, güvenli alan önizlemesi) ayrı bir framebuffer'a
-// çizilir; yakınlaştırma / kaydırma, tıklayıp seçme (Hierarchy ve Inspector ile eş), sürükleyip taşıma, kulplarla boyutlandırma,
-// çapaların (anchor) gösterimi, ok tuşlarıyla kaydırma, klavye / gamepad gezinme oklarının gösterimi. Palette'ten öğe bırakılır.
-// Sekmeler: Designer | Graph (canvas'ın görsel betiği) | Animations (Timeline). Mevcut Hierarchy / Inspector kullanılır.
+// UI Editor (199, like Unreal's UMG Designer): screen-space (HUD) canvases are designed here, not in the scene view. A tab next to the
+// Viewport / Game: the selected canvas is drawn into a separate framebuffer at its own resolution (presets, DPI scale, a safe area
+// preview); zoom / pan, click to select (in sync with the Hierarchy and the Inspector), drag to move, resize with handles, the anchors
+// shown, nudging with the arrow keys, the keyboard / gamepad navigation arrows shown. Elements are dropped from the Palette. Tabs:
+// Designer | Graph (the canvas's visual script) | Animations (Timeline). The existing Hierarchy / Inspector are used.
 namespace Conqueror::Editor
 {
     class UIEditorPanel
@@ -25,7 +25,7 @@ namespace Conqueror::Editor
         UIEditorPanel();
 
         void SetContext(const std::shared_ptr<Scene>& scene) { m_Context = scene; }
-        // Canvas ya da bir UI öğesi (onun canvas'ı açılır)
+        // A canvas or a UI element (its canvas is opened)
         bool Open(Entity entityOrCanvas);
         uint64_t GetCanvas() const { return m_Canvas; }
         Entity GetCanvasEntity() const;
@@ -33,23 +33,25 @@ namespace Conqueror::Editor
         void Close() { m_Open = false; }
         void Show() { m_Open = true; }
 
-        // ImGui'den önce: canvas'ı framebuffer'a çiz
+        // Before ImGui: draw the canvas into the framebuffer
         void OnRender();
         void OnImGuiRender();
 
-        // Tasarım (canvas pikseli, sol-alt köken)
+        // Design (canvas pixels, bottom-left origin)
         glm::ivec2 GetResolution() const { return m_Resolution; }
         void SetResolution(int width, int height);
         void SetSafeZone(int mode) { m_SafeZone = mode; }
         void SetShowNavigation(bool on) { m_ShowNavigation = on; }
         float GetScaleFactor() const;
         Entity PickAt(const glm::vec2& canvasPixel) const;
-        // Tıklama: üstteki öğenin içinde bulunduğu seçilebilir (düğme ...) önce, aynı yere yeniden tıklayınca içteki öğe
+        // Click: the selectable (button ...) containing the top element first, the inner element when the same place is
+        // clicked again
         Entity PickForClick(const glm::vec2& canvasPixel) const;
-        // Seçili öğeyi tasarım pikseli kadar taşı / boyutlandır (handle: 0..7 köşe ve kenarlar, -1 taşı); geri alınabilir
+        // Move / resize the selected element by design pixels (handle: 0..7 corners and edges, -1 move); undoable
         bool MoveSelected(const glm::vec2& deltaPixels);
         bool ResizeSelected(int handle, const glm::vec2& deltaPixels);
-        // Palette'ten öğe ekle: seçili öğenin (yoksa canvas'ın) altına, tasarım pikseline (konum < 0: ortaya)
+        // Add an element from the Palette: under the selected element (otherwise the canvas), at a design
+        // pixel (position < 0: in the middle)
         Entity AddElement(const std::string& type, const glm::vec2& canvasPixel = { -1.0f, -1.0f });
         std::string LastImagePath() const { return m_LastShot; }
         bool SaveImage(const std::string& path) const;
@@ -65,8 +67,8 @@ namespace Conqueror::Editor
         void DrawOverlays(ImDrawList* dl, const glm::vec2& imageMin);
         void DrawNavigation(ImDrawList* dl, const glm::vec2& imageMin);
     public:
-        glm::vec4 ElementRect(Entity e) const;   // tasarım pikseli: x, y (sol-alt), w, h (son tasarım yerleşiminden)
-        // Tasarım yüzeyinin yerleşimini şimdi hesapla (komutlardan sonra, kare beklemeden)
+        glm::vec4 ElementRect(Entity e) const;   // design pixels: x, y (bottom-left), w, h (from the last design layout)
+        // Compute the design surface's layout now (after the commands, without waiting for a frame)
         void Relayout();
     private:
         glm::vec2 ToScreen(const glm::vec2& canvasPixel, const glm::vec2& imageMin) const;
@@ -83,21 +85,21 @@ namespace Conqueror::Editor
         glm::ivec2 m_Resolution{ 1920, 1080 };
         int m_Preset = 0;
         float m_Dpi = 1.0f;
-        int m_SafeZone = 0;               // 0 yok, 1 TV (yazı güvenli alanı %90), 2 telefon çentiği
+        int m_SafeZone = 0;               // 0 none, 1 TV (title safe area 90 %), 2 phone notch
         bool m_ShowNavigation = false;
         bool m_ShowAnchors = true;
         int m_Tab = 0;                    // 0 Designer, 1 Graph, 2 Animations
         float m_Zoom = 0.5f;
         bool m_Fit = true;
         glm::vec2 m_Pan{ 0.0f };
-        // Sürükleme
-        int m_DragHandle = -2;            // -2 yok, -1 taşı, 0..7 kulp
+        // Dragging
+        int m_DragHandle = -2;            // -2 none, -1 move, 0..7 handle
         glm::vec2 m_DragLast{ 0.0f };
         std::shared_ptr<Scene> m_EditBefore;
         uint64_t m_EditEntity = 0;
         std::string m_LastShot;
-        // Tasarım çözünürlüğündeki yerleşim (UUID -> dikdörtgen). Sahne görünümü / Game aynı karede yerleşimi kendi boyutlarıyla
-        // yeniden hesaplar; seçim ve kulplar bu kopyayı kullanır
+        // The layout at the design resolution (UUID -> rectangle). The scene view / Game recompute the layout with their own sizes
+        // in the same frame; the selection and the handles use this copy
         std::unordered_map<uint64_t, glm::vec4> m_Rects;
     };
 }

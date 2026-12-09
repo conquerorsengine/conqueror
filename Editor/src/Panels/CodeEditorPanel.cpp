@@ -35,7 +35,7 @@ namespace Conqueror::Editor
             return std::isalnum((unsigned char)c) || c == '_' || ((unsigned char)c & 0x80);
         }
 
-        // ── Dil tanımları ──
+        // ── Language definitions ──
         const TextEditor::LanguageDefinition& CQSLanguage()
         {
             static TextEditor::LanguageDefinition def = [] {
@@ -108,8 +108,8 @@ namespace Conqueror::Editor
             return def;
         }
 
-        // LuaQ: Lua sözcükleri + Luau (continue, type, export) + LuaQ (class, extends, static, super, enum, const, match, case,
-        // defer, async, await, goto)
+        // LuaQ: the Lua keywords + Luau (continue, type, export) + LuaQ (class, extends, static, super, enum, const, match,
+        // case, defer, async, await, goto)
         const TextEditor::LanguageDefinition& LuaQLanguage()
         {
             static TextEditor::LanguageDefinition def = [] {
@@ -192,7 +192,7 @@ namespace Conqueror::Editor
             else editor.SetColorizerEnable(false);
         }
 
-        // Görsel sütun <-> karakter indeksi (tab genişliği)
+        // Visual column <-> character index (tab width)
         int ColumnToIndex(const std::string& line, int column, int tabSize)
         {
             int col = 0;
@@ -229,7 +229,7 @@ namespace Conqueror::Editor
             return lines;
         }
 
-        // Dosyadaki sembol bilgisi (tamamlama için)
+        // Symbol info in the file (for completion)
         struct FileSymbols
         {
             std::unordered_set<std::string> Identifiers;
@@ -318,7 +318,7 @@ namespace Conqueror::Editor
                 // String
                 "ToUpper", "ToLower", "Trim", "TrimStart", "TrimEnd", "StartsWith", "EndsWith", "LastIndexOf", "Substring", "Replace", "Split",
                 "Repeat", "PadLeft", "PadRight", "CharAt", "CharCodeAt", "ToInt", "ToFloat", "Lines", "Format",
-                // Her değer / vektör
+                // Every value / vector
                 "ToString", "GetType", "Equals", "x", "y", "z", "w", "r", "g", "b", "a",
             };
             return s_Names;
@@ -523,7 +523,7 @@ namespace Conqueror::Editor
                     std::sscanf(e.c_str() + p, "Line %d:%d", &d.Line, &d.Column);
                     size_t colon = e.find(": ", p);
                     d.Message = colon != std::string::npos ? e.substr(colon + 2) : e;
-                    // "at 'x': mesaj" biçimi
+                    // The "at 'x': message" format
                     size_t at = d.Message.find("': ");
                     if (d.Message.rfind("at '", 0) == 0 && at != std::string::npos)
                         d.Message = d.Message.substr(at + 3);
@@ -543,7 +543,7 @@ namespace Conqueror::Editor
             }
         }
         doc.Editor->SetErrorMarkers(markers);
-        // Arka plan denetimi sürüyorsa kısa süre sonra tekrar sor
+        // If the background check is still running, ask again shortly
         if (runtime && runtime->HasPendingSyntaxCheck())
         {
             doc.NeedsCheck = true;
@@ -583,7 +583,7 @@ namespace Conqueror::Editor
             if (score == 0)
                 return;
             if (label == prefix && kind != 4)
-                return; // zaten tam yazılmış
+                return; // already typed in full
             seen.insert(label + "#" + std::to_string(kind));
             Completion c;
             c.Label = label;
@@ -604,7 +604,7 @@ namespace Conqueror::Editor
 
         if (doc.Language != "cqs")
         {
-            // Diğer diller: anahtar kelimeler + dosyadaki kelimeler
+            // Other languages: keywords + the words in the file
             for (auto& k : doc.Editor->GetLanguageDefinition().mKeywords)
                 add(k, k, "keyword", "", 0);
             std::string text = doc.Editor->GetText();
@@ -651,7 +651,7 @@ namespace Conqueror::Editor
                 }
                 if (!handled)
                 {
-                    // Bilinmeyen nesne: dosyadaki sınıf üyeleri + yerleşik metotlar
+                    // Unknown object: the class members in the file + the built-in methods
                     for (auto& [cname, info] : sym.Classes)
                     {
                         for (auto& f : info.Fields) add(f, f, cname + "." + f, "field", 2);
@@ -672,7 +672,7 @@ namespace Conqueror::Editor
                 for (auto& [cname, info] : sym.Classes)
                 {
                     add(cname, cname, info.IsEnum ? "enum" : "class", "", 3);
-                    // Sınıf içindeyken alanlar ve metotlar çıplak kullanılabilir
+                    // Inside a class, fields and methods can be used bare
                     for (auto& f : info.Fields) add(f, f, cname + "." + f, "field", 2);
                     for (auto& m : info.Methods) add(m, m + "(", cname + "." + m + "()", "method", 1);
                 }
@@ -695,7 +695,7 @@ namespace Conqueror::Editor
 
         std::stable_sort(m_Completions.begin(), m_Completions.end(), [](const Completion& a, const Completion& b) {
             if (a.Score != b.Score) return a.Score > b.Score;
-            // Üyeler ve dosya sembolleri önce, sonra fonksiyonlar, anahtar kelimeler
+            // Members and file symbols first, then functions, keywords
             static const int order[] = { 3, 2, 1, 2, 4, 0 };
             int oa = order[std::clamp(a.Kind, 0, 5)], ob = order[std::clamp(b.Kind, 0, 5)];
             if (oa != ob) return oa < ob;
@@ -715,7 +715,7 @@ namespace Conqueror::Editor
         auto pos = ed.GetCursorPosition();
         int idx = ColumnToIndex(line, pos.mColumn, ed.GetTabSize());
 
-        // Yorum ya da metin içinde öneri gösterme
+        // No suggestions inside a comment or a string
         std::string head = line.substr(0, (size_t)std::min<int>(idx, (int)line.size()));
         size_t comment = head.find("//");
         int quotes = 0;
@@ -726,7 +726,7 @@ namespace Conqueror::Editor
             m_CompletionOpen = false;
             return;
         }
-        // Sayı yazılıyor
+        // A number is being typed
         if (!word.empty() && std::isdigit((unsigned char)word[0]))
         {
             m_CompletionOpen = false;
@@ -757,7 +757,7 @@ namespace Conqueror::Editor
         std::string insert = c.Insert;
         if (insert.find('\n') != std::string::npos)
         {
-            // Kod parçası: satır girintisini sonraki satırlara uygula
+            // Snippet: apply the line's indentation to the following lines
             std::string line = ed.GetCurrentLineText();
             std::string indent;
             for (char ch : line) { if (ch == ' ' || ch == '\t') indent += ch; else break; }
@@ -770,7 +770,7 @@ namespace Conqueror::Editor
             insert = out;
         }
         ed.ReplaceWordBeforeCursor(insert);
-        // "Fonksiyon(" : kapanış parantezi ekle ve imleci içeri al
+        // "Function(" : add the closing parenthesis and put the cursor inside
         if (!insert.empty() && insert.back() == '(')
         {
             ed.InsertText(")");
@@ -862,7 +862,7 @@ namespace Conqueror::Editor
         std::vector<std::string> lines = SplitLines(ed.GetText());
         auto lower = [&](std::string s) { if (!m_FindCase) for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; };
         std::string n = lower(needle);
-        // Doğrusal metin + satır başlangıçları
+        // Linear text + line starts
         std::string flat;
         std::vector<size_t> starts;
         for (auto& l : lines) { starts.push_back(flat.size()); flat += lower(l); flat += '\n'; }
@@ -873,16 +873,16 @@ namespace Conqueror::Editor
         if (!backwards)
         {
             found = flat.find(n, cursor);
-            if (found == std::string::npos && wrap) found = flat.find(n);   // başa sar
+            if (found == std::string::npos && wrap) found = flat.find(n);   // wrap to the start
         }
         else
         {
-            // Seçili eşleşmenin başından önce ara
+            // Search before the start of the selected match
             size_t from = cursor >= n.size() + 1 ? cursor - n.size() - 1 : std::string::npos;
             found = from == std::string::npos ? std::string::npos : flat.rfind(n, from);
             if (found == std::string::npos && wrap) found = flat.rfind(n);
         }
-        // Eşleşme sayısı
+        // Number of matches
         int count = 0;
         for (size_t p = flat.find(n); p != std::string::npos; p = flat.find(n, p + 1)) ++count;
         if (found == std::string::npos)
@@ -905,8 +905,8 @@ namespace Conqueror::Editor
         if (m_FindBuffer[0] == 0)
             return;
         TextEditor& ed = *doc.Editor;
-        // Baştan sona tek geçiş (başa sarmadan): değiştirilen metin aranan metni içerse bile sonlanır.
-        // Her değiştirme ayrı geri alma adımıdır.
+        // A single pass from start to end (no wrapping): it terminates even if the replacement
+        // contains the searched text. Every replacement is a separate undo step.
         ed.SetSelection(TextEditor::Coordinates(0, 0), TextEditor::Coordinates(0, 0));
         ed.SetCursorPosition(TextEditor::Coordinates(0, 0));
         int replaced = 0;
@@ -1122,7 +1122,7 @@ namespace Conqueror::Editor
         ImGuiIO& io = ImGui::GetIO();
         const bool ctrl = io.KeyCtrl || io.KeySuper;
 
-        // Kısayollar
+        // Shortcuts
         if (panelFocused && active)
         {
             if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) { if (io.KeyShift) SaveAll(); else SaveFile(); }
@@ -1229,7 +1229,7 @@ namespace Conqueror::Editor
                 doc.PendingGotoLine = -1;
             }
 
-            // Tamamlama penceresi açıkken gezinme tuşları düzenleyiciye gitmez
+            // While the completion window is open the navigation keys do not go to the editor
             bool navigated = false;
             if (m_CompletionOpen && m_EditorFocused)
             {
@@ -1290,14 +1290,14 @@ namespace Conqueror::Editor
                     m_CompletionOpen = false;
             }
             else if (!changed && !navigated && m_CompletionOpen && !(doc.Editor->GetCursorPosition() == cursorBefore))
-                m_CompletionOpen = false; // imleç taşındı
+                m_CompletionOpen = false; // the cursor moved
             m_SuppressCompletion = false;
             if (!m_EditorFocused && !ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
                 m_CompletionOpen = false;
 
             RenderCompletionPopup(doc);
 
-            // Teşhis (yazma durduktan 350 ms sonra)
+            // Diagnostics (350 ms after typing stops)
             if (doc.NeedsCheck && Now() - doc.LastEdit > 0.35)
                 RunDiagnostics(doc);
 
@@ -1305,7 +1305,7 @@ namespace Conqueror::Editor
             RenderStatusBar(&doc);
         }
 
-        // Kaydedilmemiş belgeyi kapatma onayı
+        // Confirmation for closing an unsaved document
         if (m_ConfirmClose >= 0)
         {
             ImGui::OpenPopup("Unsaved Changes##code");

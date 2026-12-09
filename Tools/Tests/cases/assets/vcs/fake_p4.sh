@@ -1,10 +1,10 @@
 #!/bin/sh
-# Testler için sahte p4 (Perforce burada kurulu değil): depo = projenin Assets klasöründeki dosyalar; açma (edit/add), kilit ve
-# değişiklik listesi durumu proje klasöründeki .fakep4 klasöründe. Gerçek p4'ün -ztag çıktı biçimlerini taklit eder:
-#   info, fstat (durum / -Ro açık dosyalar / -Ol boyut), edit, add, lock, unlock, revert, change -o / -i, reopen -c, submit -c,
-#   shelve -f / -d -c, changes -s pending|submitted, filelog, describe -s, print -q, diff -du, diff2 -du, sync.
-# Gönderilen sürümler .fakep4/depot altında "<yerel yol>#<sürüm>" dosyalarıdır. sync, .fakep4incoming altındaki dosyaları
-# "sunucudan gelen" değişiklik olarak projeye kopyalar (Get Latest testi).
+# A fake p4 for the tests (Perforce is not installed here): depot = the files in the project's Assets folder; the open (edit /
+# add), lock and changelist state is in the .fakep4 folder in the project folder. Imitates the real p4's -ztag output formats:
+# info, fstat (state / -Ro open files / -Ol size), edit, add, lock, unlock, revert, change -o / -i, reopen -c, submit -c,
+# shelve -f / -d -c, changes -s pending|submitted, filelog, describe -s, print -q, diff -du, diff2 -du, sync. Submitted
+# revisions are "<local path>#<revision>" files under .fakep4/depot. sync copies the files under .fakep4incoming into the
+# project as changes "from the server" (the Get Latest test).
 D="$(pwd)/.fakep4"
 STATE="$D/state"           # yol|eylem|kilit|liste
 mkdir -p "$D/pending" "$D/submitted" "$D/depot"
@@ -35,9 +35,9 @@ headrev() {
     done
     echo "$n"
 }
-# -x listesi ya da argümanlar: satır başına bir dosya
+# -x list or arguments: one file per line
 files() { if [ -n "$LIST" ]; then cat "$LIST"; else for a in "$@"; do echo "$a"; done; fi; }
-# //depot/yol#n ya da /yerel/yol#have -> yerel yol ve sürüm
+# //depot/path#n or /local/path#have -> local path and revision
 spec_path() { p="${1%%#*}"; echo "${p#//depot}"; }
 spec_rev() {
     case "$1" in
@@ -77,7 +77,8 @@ case "$cmd" in
         exit 0 ;;
     edit|add)
         files "$@" | while IFS= read -r f; do
-            # Sunucuda henüz sürümü olmayan dosya: açıldığı andaki içerik #1 sayılır (farkın "sahip olunan sürümü")
+            # A file with no revision on the server yet: its contents at the moment it was opened count as #1 (the
+            # "have revision" of the diff)
             if [ "$cmd" = edit ] && [ "$(headrev "$f")" = 0 ]; then mkdir -p "$(dirname "$D/depot$f")"; cp "$f" "$D/depot$f#1"; fi
             setstate "$f" "$cmd" "$(field "$f" 3)" "default"; echo "$f - opened for $cmd"
         done

@@ -22,10 +22,10 @@ namespace Conqueror::Editor::MaterialPreview
     namespace
     {
         constexpr int kSize = 256;
-        constexpr size_t kSlots = 8;   // aynı anda çizilebilen önizleme (büyük önizleme + Inspector'daki küçük küreler)
+        constexpr size_t kSlots = 8;   // previews that can be drawn at the same time (the large preview + the small spheres in the Inspector)
 
-        // Her yuva kendi küçük sahnesi: küre (ya da küp / silindir / düzlem), güneş ışığı ve hedef dokuya çizen kamera. Sahne başına
-        // kare başına bir çizim olduğundan (CameraRenderTargets) her malzeme kendi yuvasında
+        // Each slot its own small scene: a sphere (or a cube / cylinder / plane), a sun light and a camera drawing into the target
+        // texture. Since there is one draw per scene per frame (CameraRenderTargets), each material is in its own slot
         struct Slot
         {
             std::shared_ptr<Scene> Preview;
@@ -39,14 +39,14 @@ namespace Conqueror::Editor::MaterialPreview
         {
             std::vector<Slot> Slots;
             uint64_t Tick = 0;
-            int ShapeType = 0;              // büyük önizleme: 0 küre, 1 küp, 2 silindir, 3 düzlem
+            int ShapeType = 0;              // the large preview: 0 sphere, 1 cube, 2 cylinder, 3 plane
             float Yaw = -25.0f, Pitch = 12.0f;
-            uint32_t Framebuffer = 0;       // son büyük önizlemenin çıktısı (testler)
+            uint32_t Framebuffer = 0;       // the output of the last large preview (tests)
             uint32_t Texture = 0;
             int Renders = 0;
         };
 
-        // Kapanışta yok edilmez (GL bağlamı o sırada gitmiş olur)
+        // Not destroyed at shutdown (the GL context is gone by then)
         State& S()
         {
             static auto& s = *new State();
@@ -73,7 +73,8 @@ namespace Conqueror::Editor::MaterialPreview
             shape.AddComponent<MeshRendererComponent>().Type = MeshType::Sphere;
             slot.Shape = (entt::entity)shape;
 
-            // Unity önizlemesi gibi: sol üst önden anahtar ışık, gölge yok (tek nesne)
+            // Like Unity's preview: a key light from the top left front, no shadows (a single
+            // object)
             Entity sun = scene.CreateEntity("Preview Light");
             auto& light = sun.AddComponent<DirectionalLightComponent>();
             light.Color = glm::vec3(1.0f);
@@ -86,19 +87,19 @@ namespace Conqueror::Editor::MaterialPreview
             cc.Camera.SetPerspective(glm::radians(30.0f), 0.05f, 50.0f);
             cc.Background = CameraComponent::BackgroundMode::SolidColor;
             cc.BackgroundColor = { 0.19f, 0.20f, 0.23f, 1.0f };
-            cam.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, 4.8f };   // kamera -Z'ye bakar; birim küre karenin ~%80'i
+            cam.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, 4.8f };   // the camera looks at -Z; the unit sphere ~80 % of the frame
             auto& rt = cam.AddComponent<RenderTargetComponent>();
             rt.Name = slot.Target;
             rt.Width = kSize;
             rt.Height = kSize;
             rt.UpdateMode = RenderTargetUpdate::Always;
-            // 313: kürenin kenarları basamaklıydı (kenar yumuşatmasız 256 x 256 çizim; Inspector başlığındaki küçük küre aynı dokuyu
-            // mipmap'siz ~18 piksele küçültüyordu). Unity'nin önizlemesi gibi 4x MSAA, küçük görüntü için mipmap
+            // 313: the sphere's edges were stepped (a 256 x 256 draw without anti-aliasing; the small sphere in the Inspector header
+            // shrank the same texture to ~18 pixels without mipmaps). 4x MSAA like Unity's preview, mipmaps for the small image
             rt.AntiAliasing = 2;
             rt.GenerateMipmaps = true;
         }
 
-        // Anahtar için yuva (yoksa en uzun süredir kullanılmayan yuva bu malzemeye geçer)
+        // The slot for the key (otherwise the least recently used slot moves to this material)
         Slot& Acquire(const std::string& key)
         {
             State& s = S();
@@ -124,7 +125,7 @@ namespace Conqueror::Editor::MaterialPreview
             return *use;
         }
 
-        // Yuvayı bu malzeme ve pozla çizer; çıktı dokusu (yoksa nullptr)
+        // Draws the slot with this material and pose; the output texture (nullptr if none)
         std::shared_ptr<RenderTargetTexture> Render(Slot& slot, const std::shared_ptr<Material>& material, const std::string& path, int shapeType,
                                                     float yaw, float pitch)
         {
@@ -132,11 +133,12 @@ namespace Conqueror::Editor::MaterialPreview
             Entity shape{ slot.Shape, &scene };
             auto& mr = shape.GetComponent<MeshRendererComponent>();
             mr.MaterialPath = path;
-            mr.MaterialInstance = material;   // paylaşılan örnek: Inspector'daki değişiklik aynı karede görünür
+            mr.MaterialInstance = material;   // the shared instance: a change in the Inspector shows in the same frame
             mr.Type = ShapeMesh(shapeType);
             auto& tc = shape.GetComponent<TransformComponent>();
-            tc.Rotation = glm::radians(glm::vec3(shapeType == 3 ? pitch + 60.0f : pitch, yaw, 0.0f));   // düzlem kameraya eğik bakar
-            // İlkeller renderer boyutunda (küre yarıçapı 1, küp / düzlem 2 m, silindir 1 x 2): hepsi yarıçapı ~1 olan küreye sığar
+            tc.Rotation = glm::radians(glm::vec3(shapeType == 3 ? pitch + 60.0f : pitch, yaw, 0.0f));   // the plane faces the camera at an angle
+            // The primitives at renderer size (sphere radius 1, cube / plane 2 m, cylinder 1 x 2): all fit in a sphere of radius
+            // ~1
             tc.Scale = shapeType == 1 ? glm::vec3(0.6f) : shapeType == 2 ? glm::vec3(0.72f) : shapeType == 3 ? glm::vec3(0.75f) : glm::vec3(1.0f);
             scene.UpdateWorldTransforms();
             CameraRenderTargets::Render(scene);
@@ -144,7 +146,7 @@ namespace Conqueror::Editor::MaterialPreview
             return target && target->GetRendererID() ? target : nullptr;
         }
 
-        // Yalnız testler sorduğunda okunur (her karede okumak GPU'yu bekletir)
+        // Read only when the tests ask (reading every frame makes the GPU wait)
         void ReadMean(uint32_t framebuffer, float mean[3])
         {
             std::vector<unsigned char> px((size_t)kSize * kSize * 4);
@@ -153,7 +155,7 @@ namespace Conqueror::Editor::MaterialPreview
             glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
             glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
             glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)previous);
-            // Yalnız ortadaki bölge (şekil): arka plan ortalamayı boğmasın
+            // Only the middle region (the shape): so the background does not drown the mean
             double sum[3] = { 0, 0, 0 };
             int n = 0;
             for (int y = kSize * 3 / 8; y < kSize * 5 / 8; ++y)

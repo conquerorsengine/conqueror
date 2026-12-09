@@ -16,9 +16,9 @@
 #include <cstdio>
 #include <cstdlib>
 
-// Elle yazılmış (özel serileştirme/denetçi) bileşenlerin betik erişimi için kaydı.
-// Builtin(): genel serileştirme/kopya/denetçi bunları atlar; yalnızca ad/alan erişimi sağlanır
-// (HasComponent("Rigidbody"), SetComponentField("Rigidbody", "Mass", 5) ...).
+// Registration of the hand-written (custom serialisation / inspector) components for script access.
+// Builtin(): the general serialisation / copy / inspector skip them; only name / field access is
+// provided (HasComponent("Rigidbody"), SetComponentField("Rigidbody", "Mass", 5) ...).
 namespace Conqueror
 {
     namespace
@@ -170,8 +170,9 @@ namespace Conqueror
             .Field("Restitution", "Bounciness", &CircleCollider2DComponent::Restitution)
             .Field("PhysicsMaterial", "Material", &CircleCollider2DComponent::PhysicsMaterial, FieldKind::Asset).Filter(".cqphysmat2d");
 
-        // Mesh Renderer: renk / doku / metalik ... malzemede. Bu adlar betikler, tween'ler ve otomasyon için malzemeye
-        // yönlendirilir (Unity renderer.material.color): paylaşılan malzemeye yazınca nesneye özel örnek çıkar.
+        // Mesh Renderer: colour / texture / metallic ... are in the material. These names are routed to the material
+        // for scripts, tweens and automation (Unity renderer.material.color): writing into a shared material creates
+        // an instance specific to the object.
         {
             using MRM = MeshRendererComponent;
             namespace RM = MeshRendererMaterial;
@@ -191,7 +192,8 @@ namespace Conqueror
                 return path.empty() ? nullptr : Texture2D::Create(SceneSerializer::ResolveAssetPath(path));
             };
             ComponentDef<MRM>("Mesh Renderer", "MeshRendererComponent", "Rendering", ICON_FA_CUBES).Builtin()
-                // Eski "Model" bileşeni buraya katıldı: EntityAddComponent(e, "Model") ve "FilePath" alanı çalışmaya devam eder
+                // The old "Model" component was merged here: EntityAddComponent(e, "Model") and the "FilePath" field keep
+                // working
                 .Alias("Model").Alias("ModelComponent")
                 .Field("Mesh", "Mesh", &MRM::Type).Options({ "Cube", "Sphere", "Plane", "Cylinder" })
                 .Property("FilePath", "Model", FieldKind::Asset,
@@ -213,7 +215,7 @@ namespace Conqueror
                 .Field("ReceiveShadows", "Receive Shadows", &MRM::ReceiveShadows)
                 .Field("RealtimeGI", "Realtime GI", &MRM::RealtimeGI)
                 .Field("LightmapParameters", "Lightmap Parameters", &MRM::LightmapParameters, FieldKind::Asset).Filter(".cqlmparams")
-                // --- malzeme özellikleri (renderer.material)
+                // --- material properties (renderer.material)
                 .Property("Color", "Color", FieldKind::Color4,
                     [vec](const MRM& m) { glm::vec4 c = RM::GetColor(m); return vec(&c.x, 4); },
                     [parse](MRM& m, const std::string& t) { glm::vec4 c = RM::GetColor(m); parse(t, &c.x, 4); RM::SetColor(m, c); })
@@ -296,8 +298,8 @@ namespace Conqueror
             .Field("DrawMode", "Draw Mode", &SpriteRendererComponent::DrawMode).Options({ "Simple", "Sliced", "Tiled" })
             .Field("Pivot", "Pivot", &SpriteRendererComponent::Pivot)
             .Field("PixelsPerUnit", "Pixels Per Unit", &SpriteRendererComponent::PixelsPerUnit)
-            .Field("Border", "Border", &SpriteRendererComponent::Border)          // 9-slice piksel: sol, alt, sağ, üst
-            .Field("Rect", "Rect", &SpriteRendererComponent::Rect)                // alt dikdörtgen (piksel)
+            .Field("Border", "Border", &SpriteRendererComponent::Border)          // 9-slice pixels: left, bottom, right, top
+            .Field("Rect", "Rect", &SpriteRendererComponent::Rect)                // sub-rectangle (pixels)
             .Field("TilingFactor", "Tiling", &SpriteRendererComponent::TilingFactor)
             .Field("MaskInteraction", "Mask Interaction", &SpriteRendererComponent::MaskInteraction).Options({ "None", "Visible Inside Mask", "Visible Outside Mask" })
             .Property("Texture", "Texture", FieldKind::Asset,
@@ -315,10 +317,10 @@ namespace Conqueror
             .Field("AutoTranslate", "Auto Translate", &TextRendererComponent::AutoTranslate)
                 .Tooltip("When the text is a translation key (Project Settings > Localization), draw its translation in the current language");
 
-        // Kamera (SceneCamera erişimcileri üzerinden): EntitySetComponentField(cam, "Camera", "OrthographicSize", 25)
+        // Camera (through the SceneCamera accessors): EntitySetComponentField(cam, "Camera", "OrthographicSize", 25)
         auto toText = [](float v) { char b[32]; std::snprintf(b, sizeof(b), "%g", v); return std::string(b); };
-        // Model / Animation / Audio Listener: özel inspector + serileştirici; betikler ve otomasyon için alanlar
-        // Basit klip oynatıcı: Timeline Animation parçası bunu sürer (betikten EntityAddComponent(e, "Animator"))
+        // Model / Animation / Audio Listener: a custom inspector + serialiser; fields for scripts and automation
+        // A simple clip player: the Timeline Animation track drives it (from a script EntityAddComponent(e, "Animator"))
         ComponentDef<AnimatorComponent>("Animator", "AnimatorComponent", "Animation", ICON_FA_PERSON_WALKING).Builtin()
             .Field("Playing", "Playing", &AnimatorComponent::Playing)
             .Field("Speed", "Speed", &AnimatorComponent::Speed)
@@ -339,7 +341,8 @@ namespace Conqueror
         ComponentDef<AudioListenerComponent>("Audio Listener", "AudioListenerComponent", "Audio", ICON_FA_EAR_LISTEN).Builtin()
             .Field("IsActive", "Active", &AudioListenerComponent::IsActive);
 
-        // Yansıma probu ve uyarlanabilir prob hacmi: serileştirme ve denetçi kendi kodlarında; kayıt betik / otomasyon erişimi için
+        // The reflection probe and the adaptive probe volume: serialisation and inspector in their own code; registered for script
+        // / automation access
         ComponentDef<ReflectionProbeComponent>("Reflection Probe", "ReflectionProbeComponent", "Rendering", ICON_FA_GLOBE).Builtin()
             .Field("Intensity", "Intensity", &ReflectionProbeComponent::Intensity)
             .Property("Resolution", "Resolution", FieldKind::Int,
@@ -408,7 +411,7 @@ namespace Conqueror
             .Field("MaxDistance", "Max Distance", &AudioSourceComponent::MaxDistance)
             .Field("OutputGroup", "Output", &AudioSourceComponent::OutputGroup);
 
-        // ---- UI (UGUI): EntitySetComponentField(id, "UIText", "Text", "Score: 10") ve Timeline animasyonu için
+        // ---- UI (UGUI): for EntitySetComponentField(id, "UIText", "Text", "Score: 10") and Timeline animation
         auto resolveAsset = [](const std::string& path) { return path.empty() ? std::string() : SceneSerializer::ResolveAssetPath(path); };
         ComponentDef<CanvasComponent>("Canvas", "CanvasComponent", "UI", ICON_FA_TABLE_CELLS_LARGE).Builtin()
             .Field("RenderMode", "Render Mode", &CanvasComponent::Mode).Options({ "ScreenSpaceOverlay", "ScreenSpaceCamera", "WorldSpace" })
@@ -507,7 +510,7 @@ namespace Conqueror
             .Field("ShowScrollbar", "Show Scrollbar", &UIScrollRectComponent::ShowScrollbar)
             .Field("HorizontalScrollbar", "Horizontal Scrollbar", &UIScrollRectComponent::HorizontalScrollbar)
             .Field("VerticalScrollbar", "Vertical Scrollbar", &UIScrollRectComponent::VerticalScrollbar);
-        // ── Unity UGUI tamamlayıcıları ──
+        // ── Unity UGUI complements ──
         ComponentDef<UICanvasGroupComponent>("Canvas Group", "UICanvasGroupComponent", "UI", ICON_FA_LAYER_GROUP)
             .Describe("Fades and enables / disables a whole UI subtree (menus, pop-ups).")
             .Field("Alpha", "Alpha", &UICanvasGroupComponent::Alpha).Range(0.0f, 1.0f, 0.01f)
@@ -599,7 +602,7 @@ namespace Conqueror
                 .Options({ "UpperLeft", "UpperCenter", "UpperRight", "MiddleLeft", "MiddleCenter", "MiddleRight", "LowerLeft", "LowerCenter", "LowerRight" })
             .Field("FitContent", "Fit Content", &UILayoutGroupComponent::FitContent);
 
-        // ---- Particle System (Shuriken): ana modül, emisyon, şekil, oluşturucu
+        // ---- Particle System (Shuriken): main module, emission, shape, renderer
         ComponentDef<ParticleSystemComponent>("Particle System", "ParticleSystemComponent", "Effects", ICON_FA_FIRE).Builtin()
             .Field("Asset", "Asset", &ParticleSystemComponent::Asset, FieldKind::Asset).Filter(".cqparticle")
             .Field("SubUV", "Sub UV", &ParticleSystemComponent::SubUV, FieldKind::Asset).Filter(".cqsubuv")
@@ -648,7 +651,7 @@ namespace Conqueror
                 [resolveAsset](ParticleSystemComponent& ps, const std::string& path) { ps.TexturePath = resolveAsset(path); })
             .Field("SortByDistance", "Sort By Distance", &ParticleSystemComponent::SortByDistance)
             .Field("EmissiveIntensity", "Emissive Intensity", &ParticleSystemComponent::EmissiveIntensity)
-            // Ömür eğrileri metin olarak (betik / Timeline): "zaman:r,g,b,a; ..." ve "zaman:değer; ..." (zaman 0..1)
+            // Lifetime curves as text (script / Timeline): "time:r,g,b,a; ..." and "time:value; ..." (time 0..1)
             .Property("ColorOverLifetimeKeys", "Color Keys", FieldKind::String,
                 [](const ParticleSystemComponent& ps) { return FormatColorKeys(ps.ColorOverLifetime); },
                 [](ParticleSystemComponent& ps, const std::string& text) { ParseColorKeys(text, ps.ColorOverLifetime); })

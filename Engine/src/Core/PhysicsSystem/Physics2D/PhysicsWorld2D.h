@@ -39,9 +39,9 @@ namespace Conqueror
         bool IsTrigger = false;
     };
 
-    // Box2D 3 ile 2D fizik: Unity Physics2D kuralları (Rigidbody2D'siz çarpıştırıcı = statik,
-    // çocuk çarpıştırıcılar ata gövdeye bağlanır), sabit adım + ara değer, olaylar, sorgular,
-    // eklemler (Distance/Spring/Hinge/Slider/Wheel/Fixed) ve efektörler (Platform/Area/Point/Surface/Buoyancy).
+    // 2D physics with Box2D 3: Unity Physics2D rules (a collider without a Rigidbody2D = static, child
+    // colliders attach to the ancestor body), a fixed step + interpolation, events, queries, joints
+    // (Distance/Spring/Hinge/Slider/Wheel/Fixed) and effectors (Platform/Area/Point/Surface/Buoyancy).
     class CQ_API PhysicsWorld2D
     {
     public:
@@ -89,23 +89,24 @@ namespace Conqueror
         void RaycastAll(const glm::vec2& origin, const glm::vec2& direction, float maxDistance, std::vector<RaycastHit2D>& hits,
                         uint32_t layerMask = 0xFFFFFFFFu);
         void OverlapCircle(const glm::vec2& center, float radius, std::vector<uint32_t>& entities, uint32_t layerMask = 0xFFFFFFFFu);
-        // Kinematik karakter hareketi (Godot CharacterBody2D.move_and_slide, Box2D mover): kapsül (dünya; c1 - c2 ekseni, yarıçap) önce
-        // iç içe olduğu şekillerden dışarı itilir, sonra motion kadar yüzeylerde kayarak ilerler (temas düzlemleri b2SolvePlanes ile
-        // çözülür, süpürmeler kendi şekillerini yok sayar). Dönüş: kapsülün gittiği öteleme; planes: son konumdaki temaslar
+        // Kinematic character movement (Godot CharacterBody2D.move_and_slide, the Box2D mover): the capsule (world; the c1 - c2 axis,
+        // radius) is first pushed out of the shapes it overlaps, then advances by motion sliding along the surfaces (the contact planes
+        // are solved with b2SolvePlanes, the sweeps ignore its own shapes). Returns: the translation the capsule moved; planes: the
+        // contacts at the final position
         struct MoverPlane2D
         {
-            glm::vec2 Normal{ 0.0f, 1.0f };   // yüzeyden karaktere
-            float Offset = 0.0f;              // > 0 boşluk, < 0 iç içe
+            glm::vec2 Normal{ 0.0f, 1.0f };   // from the surface to the character
+            float Offset = 0.0f;              // > 0 gap, < 0 overlap
             glm::vec2 Point{ 0.0f };
             uint32_t Entity = 0xFFFFFFFFu;
         };
         glm::vec2 MoveCapsule(uint32_t self, const glm::vec2& c1, const glm::vec2& c2, float radius, const glm::vec2& motion,
                               uint32_t layerMask, std::vector<MoverPlane2D>& planes, int maxIterations = 5);
-        // Hızın yüzeylere giren bileşenini sil (b2ClipVector)
+        // Remove the component of the velocity going into the surfaces (b2ClipVector)
         static glm::vec2 ClipVelocity(const glm::vec2& velocity, const std::vector<MoverPlane2D>& planes);
 
-        // Şekil süpürme (Godot ShapeCast2D): dışbükey şekil (dünya noktaları + yuvarlama yarıçapı: daire 1 nokta, kapsül 2, kutu 4)
-        // translation boyunca; yakından uzağa, nesne başına bir isabet
+        // Shape sweep (Godot ShapeCast2D): a convex shape (world points + rounding radius: circle 1 point, capsule 2, box 4) along
+        // translation; near to far, one hit per object
         void ShapeCastAll(const glm::vec2* points, int count, float radius, const glm::vec2& translation, std::vector<RaycastHit2D>& hits,
                           uint32_t layerMask = 0xFFFFFFFFu, bool hitTriggers = false, int maxResults = 32);
         void OverlapBox(const glm::vec2& center, const glm::vec2& halfExtents, float angle, std::vector<uint32_t>& entities,
@@ -115,7 +116,7 @@ namespace Conqueror
         int GetBodyCount() const { return (int)m_Bodies.size(); }
         b2WorldId GetWorldId() const { return m_WorldId; }
 
-        // Tek yönlü platform çağrısı için (Box2D iş parçacıklarından okunur)
+        // For the one-way platform callback (read from the Box2D threads)
         struct PlatformInfo { float SurfaceArc; float RotationalOffset; };
 
     private:
@@ -173,17 +174,17 @@ namespace Conqueror
         std::unordered_set<uint32_t> m_Dirty;
         std::vector<ContactEvent2D> m_PendingEvents;
 
-        // Aktif temas çiftleri (Stay üretimi) ve efektör örtüşmeleri
+        // Active contact pairs (producing Stay) and effector overlaps
         struct PairInfo { uint32_t A, B; bool Trigger; };
         std::unordered_map<uint64_t, PairInfo> m_ActivePairs;
-        std::unordered_map<uint32_t, std::set<uint32_t>> m_SensorVisitors; // tetikleyici varlık -> içindeki gövde varlıkları
-        std::unordered_map<uint64_t, int> m_SensorPairCounts;              // (sensör şekil varlığı, ziyaretçi) şekil sayısı
+        std::unordered_map<uint32_t, std::set<uint32_t>> m_SensorVisitors; // trigger entity -> the body entities inside it
+        std::unordered_map<uint64_t, int> m_SensorPairCounts;              // (sensor shape entity, visitor) shape count
 
-        // Tek yönlü platform şekilleri: şekil kimliği -> ayarlar (ön çözüm çağrısı salt okur)
+        // One-way platform shapes: shape ID -> settings (the pre-solve callback only reads)
         std::unordered_map<uint64_t, PlatformInfo> m_Platforms;
 
         float m_Accumulator = 0.0f;
-        bool m_WasCapturing = false;      // önceki adımda sabit adımlı kayıt sürüyordu
+        bool m_WasCapturing = false;      // a fixed-step recording was running in the previous step
         float m_FixedDt = 1.0f / 60.0f;
         int m_SignatureCursor = 0;
 

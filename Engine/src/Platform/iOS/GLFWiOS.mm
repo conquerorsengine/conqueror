@@ -1,7 +1,8 @@
-// iOS / iPadOS'ta GLFW yok: motorun kullandığı GLFW işlevleri burada UIKit ile uygulanır (Android'deki GLFWAndroid.cpp gibi).
-// Pencere = tam ekran UIWindow + katmanı CAMetalLayer olan görünüm (yalnız Metal; GL bağlamı yok). Boyutlar ve imleç piksel
-// cinsinden (Android ile aynı; içerik ölçeği UIScreen.scale), ilk parmak birincil fare düğmesi, donanım klavyesi GLFW tuşları,
-// Game Controller kumandaları GLFW kumanda durumu olur. Kareler CADisplayLink ile (RunFrameLoop), olaylar UIKit ana döngüsünden.
+// iOS / iPadOS have no GLFW: the GLFW functions the engine uses are implemented here with UIKit (like GLFWAndroid.cpp on
+// Android). Window = a fullscreen UIWindow + a view whose layer is a CAMetalLayer (Metal only; no GL context). Sizes and the
+// cursor are in pixels (the same as Android; content scale UIScreen.scale), the first finger is the primary mouse button, the
+// hardware keyboard gives GLFW keys, Game Controller pads become the GLFW gamepad state. Frames with CADisplayLink
+// (RunFrameLoop), events from the UIKit main loop.
 #include "Core/Base/Base.h"
 
 #if defined(CQ_PLATFORM_IOS)
@@ -42,7 +43,8 @@ struct GLFWwindow
     GLFWwindowclosefun CloseCallback = nullptr;
     GLFWframebuffersizefun FramebufferSizeCallback = nullptr;
     GLFWwindowfocusfun FocusCallback = nullptr;
-    // Motor tuş / düğme durumunu kare başına okur: aynı karede basılıp bırakılan (kısa dokunuş) bırakma sonraki kareye ertelenir
+    // The engine reads the key / button state per frame: a release in the same frame as the press (a short tap) is deferred to
+    // the next frame
     uint64_t KeyPressFrame[GLFW_KEY_LAST + 1] = {};
     uint64_t MousePressFrame[GLFW_MOUSE_BUTTON_LAST + 1] = {};
     std::vector<std::pair<int, int>> DeferredKeyUps;
@@ -150,7 +152,7 @@ namespace
         if (w->FramebufferSizeCallback) w->FramebufferSizeCallback(w, width, height);
     }
 
-    // UIKeyboardHIDUsage (USB HID kullanım kodları) -> GLFW tuşu
+    // UIKeyboardHIDUsage (USB HID usage codes) -> GLFW key
     int MapKey(long hid)
     {
         if (hid >= 4 && hid <= 29) return GLFW_KEY_A + (int)(hid - 4);
@@ -232,7 +234,8 @@ namespace
         }
     }
 
-    // İlk bağlı oyun kumandası (Game Controller: MFi, Xbox, PlayStation, Switch Pro) GLFW kumanda düzenine
+    // The first connected game controller (Game Controller: MFi, Xbox, PlayStation, Switch Pro) into the
+    // GLFW gamepad layout
     bool PollGamepad()
     {
         GCController* pad = nil;
@@ -261,7 +264,7 @@ namespace
         s.PadButtons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = b(g.dpad.right);
         s.PadButtons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = b(g.dpad.down);
         s.PadButtons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = b(g.dpad.left);
-        // GLFW: y ekseni aşağı pozitif, tetikler -1 .. 1
+        // GLFW: the y axis is positive down, the triggers -1 .. 1
         s.PadAxes[GLFW_GAMEPAD_AXIS_LEFT_X] = g.leftThumbstick.xAxis.value;
         s.PadAxes[GLFW_GAMEPAD_AXIS_LEFT_Y] = -g.leftThumbstick.yAxis.value;
         s.PadAxes[GLFW_GAMEPAD_AXIS_RIGHT_X] = g.rightThumbstick.xAxis.value;
@@ -298,7 +301,8 @@ namespace
         if (s.UIWin)
             return true;
         UIWindow* window = nil;
-        // Sahne tabanlı yaşam döngüsü (iOS 13+): etkin sahnenin penceresi; yoksa eski tek pencereli yol
+        // Scene-based life cycle (iOS 13+): the active scene's window; otherwise the old single-window
+        // path
         for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
             if ([scene isKindOfClass:[UIWindowScene class]])
             {
@@ -403,7 +407,8 @@ namespace
     self.view = [[CQMetalView alloc] initWithFrame:UIScreen.mainScreen.bounds];
 }
 
-// Oyun: tam ekran, durum çubuğu ve ana ekran çizgisi gizli, sistem kenar hareketleri ilk dokunuşta oyuna gider
+// Game: fullscreen, the status bar and the home indicator hidden, the system edge gestures go to the game on
+// the first touch
 - (BOOL)prefersStatusBarHidden
 {
     return YES;
@@ -421,7 +426,7 @@ namespace
 
 @end
 
-// Kare döngüsü: CADisplayLink hedefi
+// Frame loop: the CADisplayLink target
 @interface CQFrameDriver : NSObject
 @property(nonatomic, assign) Conqueror::Application* App;
 @property(nonatomic, strong) CADisplayLink* Link;
@@ -437,7 +442,7 @@ namespace
         return;
     if (!app->IsRunning())
     {
-        // Oyun kendini kapattı (Application.Quit): Android'deki gibi süreç biter
+        // The game closed itself (Application.Quit): the process ends as on Android
         [self.Link invalidate];
         self.Link = nil;
         std::exit(0);
@@ -477,7 +482,8 @@ namespace Conqueror::iOS
         const fs::path destination = fs::path(LibraryDirectory()) / "Application Support" / "game";
         if (!fs::is_directory(source, ec))
             return {};
-        // Paketleyicinin yazdığı sürüm damgası (oyun her derlendiğinde değişir): aynıysa kopya güncel
+        // The version stamp written by the packager (changes every time the game is built): if the
+        // same, the copy is current
         std::string bundleVersion, haveVersion;
         {
             std::ifstream in(source / ".cq_game_version");
@@ -498,7 +504,7 @@ namespace Conqueror::iOS
             NSLog(@"[Conqueror] Copying the game files failed: %s", ec.message().c_str());
             return {};
         }
-        // Yedeklenmesin (iCloud): kurulumda yeniden üretilebilir veri
+        // Not backed up (iCloud): data that can be regenerated at installation
         NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:destination.c_str()]];
         [url setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
         return destination.string();
@@ -514,7 +520,8 @@ namespace Conqueror::iOS
         link.preferredFrameRateRange = CAFrameRateRangeMake(30.0f, 120.0f, 60.0f);
         [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         s_Driver.Link = link;
-        // Arka planda GPU işi yasak: uygulama etkin değilken kare çizilmez, odak bilgisi oyuna gider
+        // GPU work in the background is forbidden: no frames are drawn while the app is not active,
+        // the focus info goes to the game
         NSNotificationCenter* nc = NSNotificationCenter.defaultCenter;
         [nc addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
             s_Driver.Link.paused = YES;
@@ -605,7 +612,7 @@ extern "C"
     GLFWwindow* glfwGetCurrentContext(void) { return s.Current; }
     void glfwSwapBuffers(GLFWwindow*) {}   // Metal arka ucu sunar
     void glfwSwapInterval(int) {}
-    GLFWglproc glfwGetProcAddress(const char*) { return nullptr; }   // GL yok: glad göstericileri Metal katmanına bağlanır
+    GLFWglproc glfwGetProcAddress(const char*) { return nullptr; }   // No GL: the glad pointers are bound to the Metal layer
 
     void glfwPollEvents(void)
     {
@@ -756,7 +763,7 @@ extern "C"
     }
     void glfwFocusWindow(GLFWwindow*) {}
     void glfwShowWindow(GLFWwindow*) {}
-    void glfwHideWindow(GLFWwindow*) {}   // tek tam ekran pencere: ek pencereler (Window bileşeni) bu platformda açılmaz
+    void glfwHideWindow(GLFWwindow*) {}   // a single fullscreen window: extra windows (the Window component) do not open on this platform
     void glfwSetWindowOpacity(GLFWwindow*, float) {}
     GLFWmonitor** glfwGetMonitors(int* count)
     {

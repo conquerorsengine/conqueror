@@ -64,7 +64,7 @@ namespace Conqueror
     void AdaptiveProbeVolume::PlaceProbes(Scene* scene)
     {
         m_Probes.clear();
-        // Light Probe Group probları önce (elle yerleştirilmiş, olduğu yerde pişer)
+        // Light Probe Group probes first (placed by hand, baked where they are)
         for (const glm::vec3& p : m_Settings.ExplicitProbes)
         {
             APVProbe probe;
@@ -118,7 +118,7 @@ namespace Conqueror
         for (auto e : meshView)
         {
             auto [tf, mr] = meshView.get<TransformComponent, MeshRendererComponent>(e);
-            if (mr.IsModel()) continue;   // model ağı model döngüsünde
+            if (mr.IsModel()) continue;   // the model mesh in the model loop
             glm::mat4 wt = tf.WorldTransform;
             std::shared_ptr<Mesh> mesh;
             switch (mr.Type) {
@@ -375,7 +375,7 @@ namespace Conqueror
         for (auto e : meshView)
         {
             auto [tf, mr] = meshView.get<TransformComponent, MeshRendererComponent>(e);
-            if (mr.IsModel()) continue;   // model ağı model döngüsünde
+            if (mr.IsModel()) continue;   // the model mesh in the model loop
             glm::mat4 wt = tf.WorldTransform;
             glm::mat3 nm = glm::mat3(glm::transpose(glm::inverse(wt)));
             glm::vec3 alb = MeshRendererMaterial::Shared(mr).Albedo;
@@ -447,7 +447,8 @@ namespace Conqueror
 
         if (tris.empty()) return;
 
-        // Işıklar (gerçek zamanlı çizimle aynı birimler: Lambert yüzeyin çıkan ışıması = albedo / π * ışınım)
+        // Lights (the same units as the real-time drawing: the outgoing radiance of a Lambert surface =
+        // albedo / π * irradiance)
         glm::vec3 lightDir(0, -1, 0);
         glm::vec3 lightColor(0, 0, 0);
         float lightIntensity = 0.0f;
@@ -509,7 +510,8 @@ namespace Conqueror
             return ci >= 0;
         };
 
-        // Bir yüzey noktasına doğrudan gelen ışınım (güneş + nokta ışıklar, gölgeli); shader'daki zayıflama ve menzil penceresiyle
+        // The direct irradiance arriving at a surface point (sun + point lights, shadowed); with the attenuation and range window
+        // of the shader
         auto directIrradiance = [&](const glm::vec3& p, const glm::vec3& n) -> glm::vec3 {
             glm::vec3 E(0.0f);
             const glm::vec3 o = p + n * 0.02f;
@@ -581,10 +583,10 @@ namespace Conqueror
                         glm::vec3 hitPos = ht.v0 * (1 - cu - cv) + ht.v1 * cu + ht.v2 * cv;
                         glm::vec3 hitNormal = glm::normalize(ht.n0 * (1 - cu - cv) + ht.n1 * cu + ht.n2 * cv);
                         if (glm::dot(hitNormal, rayDir) > 0.0f)
-                            hitNormal = -hitNormal;   // arka yüz: ışına bakan taraf
+                            hitNormal = -hitNormal;   // back face: the side facing the ray
 
-                        // Dolaylı: kosinüs ağırlıklı yarıküre örnekleri (ortalama gelen ışıma = ışınım / π); ıska giden örnek gökyüzünü görür,
-                        // çarpan örnek o yüzeyin doğrudan ışıkla aydınlanmış ışımasını (ikinci sekme)
+                        // Indirect: cosine-weighted hemisphere samples (mean incoming radiance = irradiance / π); a sample that misses sees
+                        // the sky, a sample that hits takes the radiance of that surface lit by the direct light (second bounce)
                         glm::vec3 indirect(0.0f);
                         const int numSamples = 8;
                         glm::vec3 upVec = (std::abs(hitNormal.y) < 0.999f) ? glm::vec3(0,1,0) : glm::vec3(1,0,0);
@@ -617,7 +619,7 @@ namespace Conqueror
                     }
                     else
                     {
-                        // Gökyüzü: gerçek zamanlı çizimdeki ortam ışığıyla aynı model
+                        // Sky: the same model as the ambient light in the real-time drawing
                         color = sky.Evaluate(dir);
                     }
 
@@ -660,7 +662,7 @@ namespace Conqueror
 
                     float x = dir.x, y = dir.y, z = dir.z;
 
-                    // Texel'in katı açısı: dA / (1 + u² + v²)^(3/2)
+                    // The texel's solid angle: dA / (1 + u² + v²)^(3/2)
                     float weight = texelSolidAngle / std::pow(1.0f + u * u + v * v, 1.5f);
 
                     glm::vec3 color = cubemapData[face * resolution * resolution + py * resolution + px];
@@ -681,8 +683,9 @@ namespace Conqueror
             }
         }
 
-        // Işıma SH'si (∫ L Y dω): ayrıklaştırma hatası toplam katı açıyı 4π'ye eşitleyerek düzeltilir. Sonra kosinüs lobu ile evrişim
-        // (Ramamoorthi & Hanrahan: π, 2π/3, π/4) ve π'ye bölme: shader'daki CQ_EvaluateSH ile aynı ölçek (ışınım / π)
+        // Radiance SH (∫ L Y dω): the discretisation error is corrected by making the total solid angle equal to 4π. Then the
+        // convolution with the cosine lobe (Ramamoorthi & Hanrahan: π, 2π/3, π/4) and division by π: the same scale as CQ_EvaluateSH
+        // in the shader (irradiance / π)
         if (totalWeight > 0.0f)
         {
             const float norm = 4.0f * 3.14159265f / totalWeight;
@@ -715,7 +718,7 @@ namespace Conqueror
         for (auto e : meshView)
         {
             auto [tf, mr] = meshView.get<TransformComponent, MeshRendererComponent>(e);
-            if (mr.IsModel()) continue;   // model ağı model döngüsünde
+            if (mr.IsModel()) continue;   // the model mesh in the model loop
             glm::mat4 wt = tf.WorldTransform;
             std::shared_ptr<Mesh> mesh;
             switch (mr.Type) {
@@ -784,7 +787,7 @@ namespace Conqueror
         for (auto& probe : m_Probes)
         {
             if (probe.Explicit)
-                continue;   // Light Probe Group probu: kullanıcının koyduğu yerde kalır
+                continue;   // Light Probe Group probe: stays where the user put it
             glm::vec3 offset(0.0f);
 
             glm::vec3 dirs[6] = {
@@ -946,8 +949,8 @@ namespace Conqueror
         return std::make_shared<AdaptiveProbeVolume>(settings);
     }
 
-    // Biçim: "CQPR" + sürüm(uint32) + prob sayısı(uint32) + her prob için konum(3 float) + bayraklar(float: bit0 geçerli, bit1 elle)
-    // + 27 float SH (küçük-endian; tüm hedef platformlar küçük-endian)
+    // Format: "CQPR" + version (uint32) + probe count (uint32) + for each probe the position (3 floats) + flags (float: bit0 valid,
+    // bit1 manual) + 27 float SH (little-endian; all target platforms are little-endian)
     std::string AdaptiveProbeVolume::SerializeProbes() const
     {
         std::string out;

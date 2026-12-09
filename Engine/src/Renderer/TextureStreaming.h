@@ -11,18 +11,19 @@ namespace Conqueror
     class Texture2D;
     struct RenderCamera;
 
-    // Unity Quality Settings > Texture Streaming (Mipmap Streaming): ayarlar ProjectSettings::Quality().Streaming'de.
-    // İçe aktarmada "Streaming Mipmaps" açık dokular GPU'ya yalnız kameraların gerektirdiği mip seviyesine kadar yüklenir:
-    // uzaktaki nesnenin dokusu küçük kalır, yaklaşınca arka planda ayrıntılı seviye çözülüp yüklenir. Toplam doku belleği
-    // bütçeyi aşarsa önce düşük öncelikli dokular küçülür
+    // Unity Quality Settings > Texture Streaming (Mipmap Streaming): the settings are in
+    // ProjectSettings::Quality().Streaming. Textures with "Streaming Mipmaps" on at import are uploaded to the GPU only
+    // down to the mip level the cameras need: a distant object's texture stays small, and when you get closer the detailed
+    // level is decoded and uploaded in the background. If the total texture memory exceeds the budget, the low-priority
+    // textures shrink first
 
-    // Unity Streaming Controller: kameraya eklenir. Add All Cameras kapalıyken yalnız bu kameraların gördüğü dokular
-    // yüklenir. Mip Bias > 0 daha kaba seviye (bellek tasarrufu), < 0 daha ayrıntılı. Preload: kamera çizilmeden önce
-    // (ör. kamera geçişinden önce) dokuları yüklet (StreamingSetPreloading)
+    // Unity Streaming Controller: added to a camera. With Add All Cameras off, only the textures these cameras see
+    // are loaded. Mip Bias > 0 a coarser level (saves memory), < 0 more detailed. Preload: load the textures before
+    // the camera draws (e.g. before a camera cut) (StreamingSetPreloading)
     struct StreamingControllerComponent
     {
         float StreamingMipBias = 0.0f;
-        float PreloadTimeLeft = 0.0f;   // çalışma zamanı (saniye)
+        float PreloadTimeLeft = 0.0f;   // runtime (seconds)
     };
 
     namespace TextureStreaming
@@ -32,23 +33,25 @@ namespace Conqueror
             bool Enabled = false;
             int StreamingTextures = 0;
             int PendingLoads = 0;
-            float StreamingMB = 0.0f;   // akıştaki dokuların şu anki belleği
-            float DesiredMB = 0.0f;     // istenen seviyelerdeki belleği
-            float TotalMB = 0.0f;       // tüm dokular
+            float StreamingMB = 0.0f;   // the current memory of the streamed textures
+            float DesiredMB = 0.0f;     // the memory at the requested levels
+            float TotalMB = 0.0f;       // all textures
             float BudgetMB = 0.0f;
         };
 
         CQ_API const TextureStreamingSettings& Settings();
-        // Yeni yüklenen akış dokusunun başlangıç seviyesi (akış kapalıysa 0 = tam)
+        // The starting level of a newly loaded streamed texture (0 = full if streaming is off)
         CQ_API int InitialLevel(uint32_t width, uint32_t height);
         CQ_API void Register(Texture2D* texture);
         CQ_API void Unregister(Texture2D* texture);
-        // Bir görünümün (kamera) gerektirdiği seviyeler: sahnedeki Mesh Renderer'ların uzaklığı, ağ UV yoğunluğu, malzeme
-        // Tiling'i ve ekran yüksekliğinden
+        // The levels a view (camera) needs: from the distance of the Mesh Renderers in the scene, the mesh UV density,
+        // the material Tiling and the screen height
         CQ_API void RequestView(Scene& scene, const RenderCamera& camera, float mipBias);
-        // Preloading süresi süren Streaming Controller kameraları (oyun görünümü çizilirken)
+        // The Streaming Controller cameras whose Preloading time is running (while the game view is
+        // drawn)
         CQ_API void RequestPreloads(Scene& scene, uint32_t width, uint32_t height);
-        // Karede bir kez (kare başında): biten çözmeleri yükler, istenen seviyeleri bütçeyle uygular
+        // Once per frame (at the start of the frame): uploads the finished decodes, applies the
+        // requested levels with the budget
         CQ_API void Tick();
         CQ_API Stats GetStats();
         CQ_API int PendingCount();

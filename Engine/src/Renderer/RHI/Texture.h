@@ -25,7 +25,7 @@ namespace Conqueror
 
         virtual bool operator==(const Texture& other) const = 0;
 
-        // Ayrıntılar (doku denetçisi / istatistikler)
+        // Details (texture inspector / statistics)
         virtual uint32_t GetMipLevels() const { return 1; }
         virtual uint64_t GetMemoryBytes() const { return 0; }
         virtual std::string GetFormatName() const { return {}; }
@@ -37,16 +37,19 @@ namespace Conqueror
             static const TextureImportSettings s_Default;
             return s_Default;
         }
-        // Dosyadan ve .meta ayarlarından yerinde yeniden yükle (aynı nesne, yeni GPU dokusu)
+        // Reload in place from the file and the .meta settings (the same object, a new GPU texture)
         virtual bool Reload() { return false; }
-        // Yolu (GetPath) değiştirmeden içeriği başka bir dosyadan yükle (yerelleştirme Remaps: dile göre karşılık dosyası)
+        // Load the contents from another file without changing the path (GetPath) (localisation Remaps: the counterpart
+        // file by language)
         virtual bool ReloadFrom(const std::string& file) { (void)file; return false; }
-        // Kaynak dosya silindi: içerik saydam 1x1 olur (Unity'de referansı kayıp doku gibi görünmez), yol korunur
+        // The source file was deleted: the contents become a transparent 1x1 (in Unity a texture with a missing
+        // reference does not show), the path is kept
         virtual void SetMissing() {}
-        // Kaynak dosya editörde taşındı / yeniden adlandırıldı (394): aynı nesne yeni yolu bildirir (içerik değişmez)
+        // The source file was moved / renamed in the editor (394): the same object reports the new path (the contents
+        // do not change)
         virtual void SetPath(const std::string& path) { (void)path; }
-        // Texture Streaming (Unity Mipmap Streaming, içe aktarmada Streaming Mipmaps): GPU'daki en ayrıntılı mip seviyesi
-        // (0 = tam boyut) ve dokunun en kaba seviyesi. Genişlik / yükseklik her zaman tam boyuttur
+        // Texture Streaming (Unity Mipmap Streaming, Streaming Mipmaps at import): the most detailed mip level on the GPU
+        // (0 = full size) and the texture's coarsest level. The width / height are always the full size
         virtual bool IsStreamed() const { return false; }
         virtual int GetStreamingLevel() const { return 0; }
         virtual int GetStreamingMaxLevel() const { return 0; }
@@ -58,23 +61,24 @@ namespace Conqueror
     public:
         static std::shared_ptr<Texture2D> Create(uint32_t width, uint32_t height);
         static std::shared_ptr<Texture2D> Create(const std::string& path);
-        /// stb destekleyen sıkıştırılmış görüntü tamponu (FBX/Assimp gömülü)
+        /// a compressed image buffer stb supports (FBX/Assimp embedded)
         static std::shared_ptr<Texture2D> CreateFromCompressedImageMemory(const unsigned char* data, uint32_t byteSize);
-        /// Assimp sıkıştırılmamış gömülü doku (BGRA)
+        /// an uncompressed Assimp embedded texture (BGRA)
         static std::shared_ptr<Texture2D> CreateFromRawBGRA(uint32_t width, uint32_t height, const unsigned char* bgraPixels);
-        // Küçük önizleme (Content Browser, 272): görsel içe aktarma ayarından bağımsız olarak sRGB doğru süzgeçle (Mitchell) en uzun
-        // kenarı maxSize olacak şekilde küçültülür, mip zinciriyle yüklenir. Mipmap'siz Sprite / UI görselinin kendisi 60-160 piksele
-        // çizilince örnekleme seyrek kalıyor, küçük resim noktalı görünüyordu. Çözülemeyen biçimde nullptr
+        // A small preview (Content Browser, 272): independently of the image import settings it is downscaled with an sRGB-correct
+        // filter (Mitchell) so the longest side is maxSize, and uploaded with a mip chain. When a Sprite / UI image without mipmaps
+        // was itself drawn at 60-160 pixels, the sampling stayed sparse and the thumbnail looked dotted. nullptr for a format that
+        // cannot be decoded
         static std::shared_ptr<Texture2D> CreateThumbnail(const std::string& path, uint32_t maxSize);
 
         static void ClearCache() { s_Cache.clear(); }
-        // 394: dosya ya da klasör editörde taşındı / yeniden adlandırıldı: önbellekteki dokular (ve değişen dosya denetimi) yeni
-        // yolu izler, sahnedeki ve malzemelerdeki ortak doku nesneleri boşalmaz. oldPath / newPath mutlak
+        // 394: a file or folder was moved / renamed in the editor: the cached textures (and the changed-file check) follow the
+        // new path, the shared texture objects in the scene and the materials do not go empty. oldPath / newPath absolute
         static void OnFileMoved(const std::string& oldPath, const std::string& newPath);
-        // Önbellekteki (yüklü) dokuyu yerinde yenile: içe aktarma ayarları değişince tüm kullanıcılar güncellenir
+        // Refresh a cached (loaded) texture in place: when the import settings change all users are updated
         static bool ReloadFromDisk(const std::string& path);
-        // Yüklü dokuların kaynak dosyalarını denetler (editör çağırır): değişen dosya yerinde yeniden yüklenir, silinen
-        // dosyanın dokusu boşalır, geri gelen dosya yeniden yüklenir. Değişen doku sayısı
+        // Checks the source files of the loaded textures (the editor calls it): a changed file is reloaded in place,
+        // the texture of a deleted file goes empty, a file that comes back is reloaded. The number of changed textures
         static int CheckFileChanges();
         static std::unordered_map<std::string, std::weak_ptr<Texture2D>>& GetCache() { return s_Cache; }
 

@@ -1,7 +1,8 @@
 # template: basic3d
-# 25 (Godot denetimleri): Spin Box okları, Menu Button menüsü, Tab Container sekmesi, Item List seçimi, Tree katlama, Color Picker
-# Button açılır seçicisi, Split Container tutamacı, Graph Edit bağlantısı (çıkıştan girişe sürükle), Code Edit yazma, Confirmation
-# Dialog OK, File Dialog ile dosya adı yazıp kaydetme, Flow Container satır kaydırma; hepsi Game görünümünde gerçek fare / klavye ile
+# 25 (Godot controls): Spin Box arrows, the Menu Button menu, a Tab Container tab, an Item List selection, a Tree fold, the Color
+# Picker Button popup picker, the Split Container handle, a Graph Edit connection (drag from an output to an input), Code Edit
+# typing, Confirmation Dialog OK, typing a file name and saving with File Dialog, Flow Container row wrapping; all in the Game view
+# with a real mouse / keyboard
 wait 40
 ui create SpinBox Spin -820 440
 ui create ProgressBar Progress -820 380
@@ -24,7 +25,8 @@ comp set Files RectTransformComponent AnchorMax 0.5 0.5
 comp set Files RectTransformComponent SizeDelta 800 600
 comp set Files UIFileDialogComponent FileMode 3
 comp set Progress UIProgressBarComponent Value 75
-# Flow Container (Godot HFlowContainer): Layout Group'un Horizontal Flow türü; 520 genişlikte iki düğme bir satıra sığar, üçüncüsü alta
+# Flow Container (Godot HFlowContainer): the Horizontal Flow type of Layout Group; at width 520 two buttons fit on a row, the third
+# goes below
 ui create LayoutGroup Flow 0 -700
 comp set Flow RectTransformComponent SizeDelta 520 400
 comp set Flow UILayoutGroupComponent LayoutType 3
@@ -37,7 +39,7 @@ entity parent B3 Flow
 focus Game
 play
 wait 10
-# Spin Box: yukarı iki, aşağı bir
+# Spin Box: up twice, down once
 ui click_at Spin 190 36
 wait 3
 ui click_at Spin 190 36
@@ -46,7 +48,7 @@ ui click_at Spin 190 12
 wait 3
 comp expect Spin UISpinBoxComponent Value >0.5
 comp expect Spin UISpinBoxComponent Value <1.5
-# Menu Button: aç, ikinci öğe (Open)
+# Menu Button: open, the second item (Open)
 ui click MenuBtn
 wait 3
 ui click_at MenuBtn 40 -63
@@ -56,7 +58,7 @@ comp expect MenuBtn UIMenuButtonComponent LastPressed 1
 ui click_at Tabs 140 338
 wait 3
 comp expect Tabs UITabContainerComponent CurrentTab 1
-# Item List: ikinci satır; Tree: kökü katla, kökü seç, alttaki satır artık yok
+# Item List: the second row; Tree: fold the root, select the root, the row below is gone
 ui click_at List 100 200
 wait 3
 ui click_at TreeView 14 237
@@ -67,7 +69,7 @@ ui click_at TreeView 120 200
 wait 3
 run_cqs_file "{dir}/checks/godot_ui_list.cqs"
 expect_entities 1 G_Lists
-# Color Picker Button: aç, doygunluk / değer karesinden renk seç
+# Color Picker Button: open, pick a colour from the saturation / value square
 ui click ColorBtn
 wait 3
 ui click_at ColorBtn 200 -40
@@ -77,11 +79,11 @@ expect_entities 1 G_Color
 ui click Progress
 wait 3
 comp expect ColorBtn UIColorPickerButtonComponent Open false
-# Split Container: tutamacı sola sürükle
+# Split Container: drag the handle to the left
 ui drag_to Split 200 120 Split 120 120
 wait 5
 comp expect Split UISplitContainerComponent SplitRatio <0.35
-# Graph Edit: Node A çıkış 0 -> Node B giriş 0; Code Edit: ilk satırın sonuna yaz
+# Graph Edit: Node A output 0 -> Node B input 0; Code Edit: type at the end of the first line
 ui drag_to "Node A" 160 62 "Node B" 0 62
 wait 5
 ui click_at Code 400 270
@@ -91,7 +93,7 @@ type "!"
 wait 3
 run_cqs_file "{dir}/checks/godot_ui_graph.cqs"
 expect_entities 1 G_Graph
-# Confirmation Dialog: aç, OK
+# Confirmation Dialog: open, OK
 run_cqs_file "{dir}/checks/godot_ui_dialog_open.cqs"
 wait 3
 comp expect Confirm UIDialogComponent Visible true

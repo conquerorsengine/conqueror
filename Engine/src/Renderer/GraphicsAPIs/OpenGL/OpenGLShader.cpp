@@ -23,7 +23,7 @@ namespace Conqueror
         std::vector<std::pair<std::string, std::string>> s_ShaderFailures;
     }
 
-    // Bu GL profilinde sürücüye verilemeyecek aşama: neden, verilebilirse nullptr
+    // A stage that cannot be given to the driver in this GL profile: the reason, nullptr if it can
     static const char* UnsupportedInProfile(GLenum type, const std::string& source)
     {
         if (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL)
@@ -60,7 +60,7 @@ namespace Conqueror
 
     const std::vector<std::pair<std::string, std::string>>& GetShaderFailures() { return s_ShaderFailures; }
 
-    // Yeniden derleme / yedek yol başarılı: kayıt silinir
+    // The recompile / fallback path succeeded: the record is deleted
     static void ClearShaderFailure(const std::string& name)
     {
         s_ShaderFailures.erase(std::remove_if(s_ShaderFailures.begin(), s_ShaderFailures.end(), [&](const auto& f) { return f.first == name; }),
@@ -160,7 +160,7 @@ namespace Conqueror
         m_RendererID = 0;
         if (!LoadFromFile(m_FilePath))
         {
-            // Derleme başarısızsa eski programla devam et (editör çökmesin)
+            // If the compile fails, continue with the old program (so the editor does not crash)
             if (m_RendererID == 0)
                 m_RendererID = oldProgram;
             return false;
@@ -254,10 +254,10 @@ namespace Conqueror
                 continue;
             }
 
-            // Satır numaraları dosyadakiyle eşleşsin diye kaç satır atlandığını ekle
+            // Add how many lines were skipped so the line numbers match the file
             size_t lineOffset = (size_t)std::count(source.begin(), source.begin() + (std::ptrdiff_t)nextLinePos, '\n');
             std::string body = (pos == std::string::npos) ? source.substr(nextLinePos) : source.substr(nextLinePos, pos - nextLinePos);
-            // "#version" ilk satır olmalı; #line onun hemen arkasına eklenir
+            // "#version" must be the first line; #line is added right after it
             size_t versionEnd = body.find('\n');
             if (body.rfind("#version", 0) == 0 && versionEnd != std::string::npos)
                 body.insert(versionEnd + 1, "#line " + std::to_string(lineOffset + 2) + "\n");
@@ -285,7 +285,7 @@ namespace Conqueror
             auto it = m_SPIRV.find(st);
             return it != m_SPIRV.end() ? ShaderCompiler::Disassemble(it->second) : std::string("// No SPIR-V for this stage");
         }
-        // HLSL / MSL: Vulkan kurallarıyla (global uniform bloğu) yeniden derle ve çapraz derle
+        // HLSL / MSL: recompile with the Vulkan rules (the global uniform block) and cross-compile
         if (m_ExpandedSources.empty())
             return "// No source";
         std::map<ShaderStage, std::vector<uint32_t>> vk;
@@ -312,7 +312,7 @@ namespace Conqueror
             return false;
         }
 
-        // GLSL -> SPIR-V -> GLSL 450 (doğrulama, yansıtma, önbellek). Başarısızsa doğrudan GLSL.
+        // GLSL -> SPIR-V -> GLSL 450 (validation, reflection, cache). Plain GLSL if it fails.
         std::unordered_map<GLenum, std::string> finalSources = shaderSources;
         m_FromSPIRV = false;
         if (ShaderCompiler::GetSettings().Enabled)
@@ -356,12 +356,12 @@ namespace Conqueror
         }
 
         GLuint program = glCreateProgram();
-        // Hata ayıklama etiketi (RenderDoc, GL çeviri katmanlarının izleme günlüğü)
+        // Debug label (RenderDoc, the trace log of the GL translation layers)
         if (glad_glObjectLabel && program && !GLProfile::Current().ES)
             glObjectLabel(GL_PROGRAM, program, -1, m_Name.c_str());
         std::vector<GLuint> glShaderIDs;
         bool failed = false;
-        bool profileGap = false;   // profilin çalıştıramadığı aşama: özgün GLSL ile yeniden denemenin anlamı yok
+        bool profileGap = false;   // a stage the profile cannot run: no point retrying with the original GLSL
         m_LastError.clear();
 
         for (auto& kv : finalSources)
@@ -369,8 +369,8 @@ namespace Conqueror
             GLenum type = kv.first;
             const std::string& source = kv.second;
 
-            // Profilin çalıştıramadığı aşama sürücüye hiç verilmez: gerçek ES 3.0 / GL 3.3 / 4.1 kartı hesaplama gölgelendiricisini reddeder,
-            // ES'de masaüstü "#version 450" kaynağı derlenemez (Mesa, ES bağlamında bunları derlerken çöküyordu: --gl=es3.0 sınaması)
+            // A stage the profile cannot run is never given to the driver: a real ES 3.0 / GL 3.3 / 4.1 card rejects a compute shader, and
+            // desktop "#version 450" source cannot be compiled in ES (Mesa crashed compiling these in an ES context: the --gl=es3.0 test)
             if (const char* why = UnsupportedInProfile(type, source))
             {
                 m_LastError += std::string("[") + ShaderStageName(type) + "] " + why + "\n";
@@ -464,8 +464,9 @@ namespace Conqueror
         return true;
     }
 
-    // Çapraz derleyicinin bıraktığı yönergeler (layout(binding) / uniform başlangıç değeri yazılamayan
-    // OpenGL 3.3, 4.1 ve ES hedefleri): "// CQ_UBO_BINDING Blok N", "// CQ_UNIFORM_DEFAULT tür ad değer"
+    // Directives left by the cross-compiler (the OpenGL 3.3, 4.1 and ES targets that cannot write
+    // layout(binding) / uniform initial values): "// CQ_UBO_BINDING Block N", "// CQ_UNIFORM_DEFAULT
+    // type name value"
     void OpenGLShader::ApplyLinkDirectives(unsigned int program, const std::unordered_map<GLenum, std::string>& sources)
     {
         GLint previous = 0;
@@ -503,7 +504,8 @@ namespace Conqueror
                         glUseProgram(program);
                         used = true;
                     }
-                    // Bileşen sayısı türden (vec3 -> 3); sayılar kurucu adından sonra (vec3(1.0) -> tek değer yayılır)
+                    // The component count from the type (vec3 -> 3); the numbers after the constructor name (vec3(1.0)
+                    // -> a single value spreads)
                     int components = 1;
                     if (type.size() > 3 && std::isdigit((unsigned char)type.back()) && type.find("vec") != std::string::npos)
                         components = type.back() - '0';
@@ -538,8 +540,9 @@ namespace Conqueror
 
     void OpenGLShader::Bind() const
     {
-        // Bağlanamamış gölgelendirici: önceki program bağlı kalırsa sonraki çizimler onunla yapılıp ekranı boyuyordu
-        // (WebGPU'da 2D toplu çizim Sharpen programıyla tüm görüntüyü beyazlatıyordu); program 0 ile çizim atlanır
+        // A shader that failed to link: if the previous program stayed bound, the next draws were done with it and
+        // painted the screen (on WebGPU the 2D batch draw whitened the whole image with the Sharpen program); with
+        // program 0 the draw is skipped
         glUseProgram(m_RendererID);
     }
 

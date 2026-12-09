@@ -1,11 +1,12 @@
 # template: fps
-# 337 / 353: Viewport'ta TAA + NIS'te kamera dururken piramidin alt sırasındaki küplerin arasından görünen kırmızı / beyaz eksen çizgisi
-# bir görünüp bir kayboluyordu. Izgara ve eksenler kenar yumuşatmadan sonra çizilir; nesnelerin önünde / arkasında kalma payı sahnenin
-# titreşimli derinliğinden biriktirilir ve kamera dururken geçmiş bu karenin artı komşuluğunun en büyüğüne (yukarıdan) kırpılırdı. İç
-# çözünürlükte pikselden ince aralıkta titreşimin bazı karelerinde hiçbir derinlik örneği aralığa düşmüyor, kırpma birikmiş payı 0'a
-# atıyor, çizgi 18 karelik döngüyle kaybolup yavaşça geri geliyordu (101 -> 47 seviye). Kırpma karede bir gelip giden pikselde TAA'nın
-# titreme tutması gibi bir sayaçla yapılmaz; sürekli kırpılan pikselde (gerçekten beliren nesne) eskisi gibi hemen yapılır. Ölçü: piramidin
-# tabanında 60 karede 8 seviyeden çok değişen piksel oranı (eski %0.242, yeni %0.020; 16 seviyeden çok: %0.121 -> %0)
+# 337 / 353: in the Viewport with TAA + NIS and a still camera, the red / white axis line visible between the cubes of the pyramid's bottom
+# row appeared and disappeared. The grid and the axes are drawn after anti-aliasing; their share in front of / behind the objects is
+# accumulated from the scene's jittered depth, and with a still camera the history used to be clamped (from above) to the maximum of this
+# frame's plus-shaped neighbourhood. In a gap thinner than a pixel at the internal resolution, in some frames of the jitter no depth sample
+# fell into the gap, the clamp threw the accumulated share to 0 and the line vanished with an 18-frame cycle and slowly came back (101 ->
+# 47 levels). For a pixel clamped one frame and not the next, the clamp is done with a counter like TAA's flicker keeper; for a pixel
+# clamped continuously (a really appearing object) it is done at once as before. Measure: the share of pixels at the pyramid's base
+# changing by more than 8 levels over 60 frames (old 0.242 %, new 0.020 %; by more than 16 levels: 0.121 % -> 0 %)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

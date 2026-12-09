@@ -5,36 +5,36 @@
 
 namespace Conqueror::CQS
 {
-    // Sabit genişlikli komut: { Op, A(u8), B(u16), C(i32) }
-    // Yığın etkileri açıklamalarda [önce] -> [sonra] biçimindedir.
+    // A fixed-width instruction: { Op, A(u8), B(u16), C(i32) }
+    // The stack effects in the comments are in the form [before] -> [after].
     enum class OpCode : uint8_t
     {
         Nop,
 
         PushNull, PushTrue, PushFalse,
-        PushInt,            // C = değer                         [] -> [int]
-        PushConst,          // B = sabit indeksi                 [] -> [k]
+        PushInt,            // C = value                         [] -> [int]
+        PushConst,          // B = constant index                [] -> [k]
 
         Pop,                //                                   [a] -> []
-        PopN,               // B = adet
+        PopN,               // B = count
         Dup,                //                                   [a] -> [a a]
         Dup2,               //                                   [a b] -> [a b a b]
         Swap,               //                                   [a b] -> [b a]
-        Bury,               // B = n: üstteki değeri n slot aşağı taşı   [x1..xn v] -> [v x1..xn]
+        Bury,               // B = n: move the top value n slots down    [x1..xn v] -> [v x1..xn]
 
         GetLocal,           // B = slot                          [] -> [v]
         SetLocal,           // B = slot                          [v] -> [v]
-        GetUpval,           // B = indeks
-        SetUpval,           // B = indeks                        [v] -> [v]
-        CloseUpval,         // üstteki slotu kapat ve at          [v] -> []
+        GetUpval,           // B = index
+        SetUpval,           // B = index                         [v] -> [v]
+        CloseUpval,         // close the top slot and pop it      [v] -> []
 
-        GetGlobal,          // C = global indeksi
+        GetGlobal,          // C = global index
         SetGlobal,          // C                                 [v] -> [v]
         DefineGlobal,       // C                                 [v] -> []
-        GetDynamic,         // B = ad, C = global: this özelliği ya da global   [this] -> [v]
+        GetDynamic,         // B = name, C = global: a this property or a global   [this] -> [v]
 
-        GetProp,            // B = ad, C = önbellek              [obj] -> [v]
-        SetProp,            // B = ad, C = önbellek              [obj v] -> [v]
+        GetProp,            // B = name, C = cache               [obj] -> [v]
+        SetProp,            // B = name, C = cache               [obj v] -> [v]
         GetField,           // B = slot                          [obj] -> [v]
         SetField,           // B = slot                          [obj v] -> [v]
         GetThisField,       // B = slot                          [] -> [v]
@@ -49,37 +49,37 @@ namespace Conqueror::CQS
         Eq, Ne, Lt, Le, Gt, Ge,
         ToBool,             //                                   [a] -> [bool]
         MakeRange,          //                                   [a b] -> [range]
-        IsType,             // B = tip adı                       [v] -> [bool]
-        CastType,           // B = tip adı                       [v] -> [v']
+        IsType,             // B = type name                     [v] -> [bool]
+        CastType,           // B = type name                     [v] -> [v']
 
-        Jump,               // C = hedef
+        Jump,               // C = target
         JumpIfFalse,        // C                                 [c] -> []
         JumpIfTrue,         // C                                 [c] -> []
-        JumpIfNullKeep,     // C: null ise kalır ve atlar, değilse dokunmaz
-        JumpIfNotNullKeep,  // C: null değilse kalır ve atlar, null ise atılır
-        Loop,               // C = hedef (geri kenar, GC güvenli noktası)
-        JumpIfArg,          // B = parametre indeksi, C: argüman verilmişse atla
+        JumpIfNullKeep,     // C: if null it stays and jumps, otherwise untouched
+        JumpIfNotNullKeep,  // C: if not null it stays and jumps, if null it is popped
+        Loop,               // C = target (back edge, GC safepoint)
+        JumpIfArg,          // B = parameter index, C: skip if the argument was given
 
         Call,               // A = argc                          [f a1..an] -> [r]
-        Invoke,             // A = argc, B = ad, C = önbellek    [o a1..an] -> [r]
+        Invoke,             // A = argc, B = name, C = cache     [o a1..an] -> [r]
         SuperInvoke,        // A = argc, B = ad                  [this a1..an] -> [r]
-        Return,             //                                   [v] -> (çağırana)
+        Return,             //                                   [v] -> (to the caller)
         ReturnNull,
 
-        Closure,            // B = sabit (fonksiyon prototipi)   [] -> [closure]
-        Class,              // B = sabit (sınıf şablonu)         [] -> [class]
+        Closure,            // B = constant (function prototype)   [] -> [closure]
+        Class,              // B = constant (class template)     [] -> [class]
         Inherit,            // A = 1: taban bulunamazsa yok say  [class base] -> [class]
-        Method,             // A = tür (0 metot, 1 statik, 2 yapıcı, 3 alan başlatıcı), B = ad   [class f] -> [class]
+        Method,             // A = kind (0 method, 1 static, 2 constructor, 3 field initialiser), B = name   [class f] -> [class]
         StaticField,        // B = ad                            [class v] -> [class]
 
-        NewList,            // B = adet                          [e1..en] -> [list]
-        NewMap,             // B = çift sayısı                   [k1 v1 ..] -> [map]
-        IterPrep,           // A = değişken sayısı (1/2)         [x] -> [seq]
-        IterNext,           // A = değişken sayısı, B = seq slotu (indeks slotu B+1), C = çıkış   [] -> [e] / [k v]
-        Throw,              //                                   [v] -> (yayılır)
-        ToStr,              // B = biçim sabiti (0xFFFF: yok)    [v] -> [str]
-        Concat,             // B = adet                          [s1..sn] -> [str]
-        NewArray,           // B = öğe tipi adı                  [n] -> [list]
+        NewList,            // B = count                         [e1..en] -> [list]
+        NewMap,             // B = pair count                    [k1 v1 ..] -> [map]
+        IterPrep,           // A = variable count (1/2)          [x] -> [seq]
+        IterNext,           // A = variable count, B = seq slot (index slot B+1), C = exit        [] -> [e] / [k v]
+        Throw,              //                                   [v] -> (propagates)
+        ToStr,              // B = format constant (0xFFFF: none)   [v] -> [str]
+        Concat,             // B = count                         [s1..sn] -> [str]
+        NewArray,           // B = element type name             [n] -> [list]
 
         Count_
     };
@@ -105,9 +105,9 @@ namespace Conqueror::CQS
         return (size_t)op < (size_t)OpCode::Count_ ? names[(size_t)op] : "???";
     }
 
-    // Komutun düşmeyen (fall-through) yoldaki yığın etkisi.
-    // Atlama hedefindeki derinlik farklı olan komutlar: JumpIfNotNullKeep (hedef: +0, düşen: -1),
-    // IterNext (hedef/çıkış: +0, düşen: +A). Return/ReturnNull/Throw sonlandırıcıdır.
+    // The instruction's stack effect on the fall-through path.
+    // Instructions whose depth at the jump target differs: JumpIfNotNullKeep (target: +0, fall-through: -1),
+    // IterNext (target/exit: +0, fall-through: +A). Return/ReturnNull/Throw are terminators.
     inline int StackEffect(OpCode op, int a, int b)
     {
         switch (op)
@@ -181,13 +181,13 @@ namespace Conqueror::CQS
         }
     }
 
-    // Atlama hedefine ulaşıldığında (komut öncesi derinliğe göre) yığın etkisi
+    // The stack effect when the jump target is reached (relative to the depth before the instruction)
     inline int BranchStackEffect(OpCode op)
     {
         switch (op)
         {
             case OpCode::JumpIfFalse: case OpCode::JumpIfTrue: return -1;
-            default: return 0;  // JumpIfNullKeep/NotNullKeep hedefte değeri tutar, IterNext çıkışı iter. değeri itmez
+            default: return 0;  // JumpIfNullKeep/NotNullKeep keep the value at the target, IterNext's exit does not push the iter. value
         }
     }
 }

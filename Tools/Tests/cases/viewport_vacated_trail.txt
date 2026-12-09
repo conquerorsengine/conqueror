@@ -1,13 +1,14 @@
 # template: fps
 # matrix: AA=3 5
-# 291 / 292: Viewport'ta silinen ya da sürüklenen küpün yerinde 1-1,5 saniye iz kalıyordu (TAA ve Temporal Stability açık MSAA: ikisi
-# de TAA çözümünden geçer). İki neden: ızgaranın örtme payı geçmişi duvarın dibi / duvar üstünün kenarı gibi durağan örtme kenarlarında
-# küpün bıraktığı "örtülü" payı %93 ağırlıkla tutuyordu (ızgara çizgileri küpün yerinde yavaşça beliriyordu) ve TAA nesnenin ayrıldığı
-# yerin yalnız kendi pikseline bakıyordu (kenar / çizgi pikselinde ve silüetin bir piksel dışında geçmiş kalıyordu). Sürüklemede aynı
-# işaret (hareket vektörü geçişinde nesnenin önceki yeri) kullanılır; duvarın üstündeki iz yalnız bazı kadrajlarda oluştuğu için burada
-# silme ölçülür. İz yalnız 20 seviyeden çok değişen piksel sayısıyla görünür (ince çizgi; ortalama değişim titreşim gürültüsünde
-# kaybolur). Geçmişi atılan piksel ilk 10 karede yeni titreşim örnekleriyle yeniden yumuşar (duvarın dibi bir an hafif kesik): ölçüm
-# silmeden 10 kare sonra başlar. Eski kodla 80'den çok piksel
+# 291 / 292: in the Viewport a trail stayed for 1-1.5 seconds where a cube was deleted or dragged (TAA and MSAA with Temporal Stability
+# on: both go through the TAA resolve). Two causes: the grid's coverage share history kept the "covered" share the cube left at static
+# occlusion edges like the bottom of the wall / the edge of the wall top with a 93 % weight (the grid lines slowly appeared at the
+# cube's place), and TAA looked only at the pixel itself where an object left (the history stayed at an edge / line pixel and one pixel
+# outside the silhouette). Dragging uses the same mark (the object's previous place in the motion vector pass); since the trail on top
+# of the wall formed only in some framings, deletion is measured here. The trail shows only in the number of pixels changing by more
+# than 20 levels (a thin line; the mean change is lost in the jitter noise). A pixel whose history was dropped re-smooths with new
+# jitter samples in the first 10 frames (the bottom of the wall briefly slightly broken): the measurement starts 10 frames after the
+# delete. More than 80 pixels with the old code
 wait_until 3000 layout_settled
 wait 10
 cvar r.AntiAliasing {matrix}

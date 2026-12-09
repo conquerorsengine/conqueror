@@ -40,7 +40,7 @@ namespace Conqueror::Editor
             return e && e.HasComponent<CanvasComponent>() && e.GetComponent<CanvasComponent>().Mode != CanvasComponent::RenderMode::WorldSpace;
         }
 
-        // Canvas'ın altındaki UI öğeleri, çizim sırasıyla (derinlik önce; sonraki üstte)
+        // The UI elements under the canvas, in drawing order (depth first; the later one on top)
         void Collect(Entity e, std::vector<Entity>& out)
         {
             for (Entity c : e.GetChildren())
@@ -71,13 +71,13 @@ namespace Conqueror::Editor
 
     bool UIEditorPanel::Open(Entity e)
     {
-        // UI öğesinden yukarı doğru canvas'ı bul
+        // Find the canvas going up from a UI element
         for (Entity p = e; p; p = p.GetParent())
             if (IsScreenCanvas(p))
             {
                 m_Canvas = (uint64_t)p.GetComponent<IDComponent>().ID;
                 m_Open = true;
-                // Canvas Scaler'ın referans çözünürlüğü tasarım boyutudur (Unity / UMG gibi)
+                // The Canvas Scaler's reference resolution is the design size (like Unity / UMG)
                 if (p.HasComponent<CanvasScalerComponent>())
                 {
                     const auto& cs = p.GetComponent<CanvasScalerComponent>();
@@ -118,7 +118,8 @@ namespace Conqueror::Editor
         RenderCommand::SetViewport(0, 0, (uint32_t)m_Resolution.x, (uint32_t)m_Resolution.y);
         RenderCommand::SetClearColor({ 0.18f, 0.19f, 0.22f, 1.0f });
         RenderCommand::Clear();
-        // Yalnız bu canvas; DPI ölçeği tasarım boyutunu küçültür (aynı piksel, daha yüksek yoğunluk önizlemesi)
+        // Only this canvas; the DPI scale shrinks the design size (a preview of the same pixels at a higher
+        // density)
         const glm::vec2 size = glm::vec2(m_Resolution) / m_Dpi;
         UISystem::SetSoloCanvas(m_Canvas);
         UISystem::Update(*m_Context, size, UIInputState{}, 0.0f);
@@ -138,9 +139,10 @@ namespace Conqueror::Editor
         const float s = UISystem::GetCanvasScaleFactor(canvas, glm::vec2(m_Resolution) / m_Dpi) * m_Dpi;
         std::vector<Entity> elements;
         Collect(canvas, elements);
-        // ComputedRect ebeveyninin dikdörtgenine göreli (sol-alt köken): canvas pikseli = ebeveyn zinciri boyunca toplam
+        // ComputedRect is relative to the parent's rectangle (bottom-left origin): canvas pixels = the sum along the
+        // parent chain
         std::unordered_map<uint64_t, glm::vec2> origin;
-        for (Entity e : elements)   // Collect ebeveyni çocuktan önce verir
+        for (Entity e : elements)   // Collect gives the parent before the child
         {
             const glm::vec4 r = e.GetComponent<RectTransformComponent>().ComputedRect;
             glm::vec2 base(0.0f);
@@ -199,7 +201,7 @@ namespace Conqueror::Editor
                 continue;
             const glm::vec4 r = ElementRect(e);
             if (p.x >= r.x && p.x <= r.x + r.z && p.y >= r.y && p.y <= r.y + r.w)
-                hit = e;   // sonraki (üstte çizilen) kazanır
+                hit = e;   // the later one (drawn on top) wins
         }
         return hit;
     }
@@ -251,7 +253,8 @@ namespace Conqueror::Editor
             return false;
         auto& rt = e.GetComponent<RectTransformComponent>();
         const glm::vec2 d = delta / std::max(1e-4f, GetScaleFactor());
-        // Kulp düzeni: 0 sol-alt, 1 alt, 2 sağ-alt, 3 sağ, 4 sağ-üst, 5 üst, 6 sol-üst, 7 sol
+        // Handle layout: 0 bottom-left, 1 bottom, 2 bottom-right, 3 right, 4 top-right, 5 top, 6
+        // top-left, 7 left
         const bool left = handle == 0 || handle == 6 || handle == 7, right = handle == 2 || handle == 3 || handle == 4;
         const bool bottom = handle == 0 || handle == 1 || handle == 2, top = handle == 4 || handle == 5 || handle == 6;
         if (left) { rt.SizeDelta.x -= d.x; rt.AnchoredPosition.x += d.x * (1.0f - rt.Pivot.x); }
@@ -266,8 +269,8 @@ namespace Conqueror::Editor
         Entity canvas = GetCanvasEntity();
         if (!canvas)
             return {};
-        // Ebeveyn: seçili kap (Panel, Image, Layout Group, Scroll View içeriği); seçili öğe bir denetimse (düğme, yazı ...) onun kardeşi
-        // olur (Unreal UMG gibi). Canvas dışında bir şey seçiliyse canvas
+        // Parent: the selected container (Panel, Image, Layout Group, Scroll View content); if the selected element is a control
+        // (button, text ...) it becomes its sibling (like Unreal UMG). The canvas if something outside a canvas is selected
         Entity parent = EditorState::Get().GetSelectedEntity();
         bool underCanvas = false;
         for (Entity q = parent; q; q = q.GetParent())
@@ -282,14 +285,14 @@ namespace Conqueror::Editor
             parent = parent.GetParent() ? parent.GetParent() : canvas;
         Entity e;
         if (type.rfind("prefab:", 0) == 0)
-            e = PrefabSerializer::Instantiate(*m_Context, type.substr(7), parent);   // kullanıcının UI prefab'i (Palette > User Created)
+            e = PrefabSerializer::Instantiate(*m_Context, type.substr(7), parent);   // the user's UI prefab (Palette > User Created)
         else
             e = UISystem::CreateElement(*m_Context, type, parent);
         if (!e)
             return {};
         if (p.x >= 0.0f && e.HasComponent<RectTransformComponent>())
         {
-            // Bırakılan noktaya: yeni öğenin tasarım yerleşimindeki yerinden kaydırılır
+            // To the drop point: shifted from the new element's place in the design layout
             Relayout();
             auto& rt = e.GetComponent<RectTransformComponent>();
             const glm::vec4 r = ElementRect(e);
@@ -297,7 +300,7 @@ namespace Conqueror::Editor
             rt.AnchoredPosition += (p - center) / std::max(1e-4f, GetScaleFactor());
             Relayout();
         }
-        // Geri alma: editörün oluşturma algılayıcısı (komutsuz oluşturulan varlıklar) kaydeder
+        // Undo: the editor's creation detector (entities created without a command) records it
         if (OnSelect)
             OnSelect(e);
         return e;
@@ -316,7 +319,7 @@ namespace Conqueror::Editor
 
     void UIEditorPanel::DrawToolbar()
     {
-        // Canvas seçici: sahnedeki ekran üstü canvas'lar
+        // Canvas picker: the screen-space canvases in the scene
         Entity canvas = GetCanvasEntity();
         ImGui::SetNextItemWidth(200.0f);
         const std::string current = canvas ? canvas.GetComponent<TagComponent>().Tag : std::string("(no canvas)");
@@ -377,7 +380,8 @@ namespace Conqueror::Editor
         static const char* safe[] = { "No safe zone", "TV title safe (90%)", "Phone notch" };
         ImGui::Combo("##uisafe", &m_SafeZone, safe, 3);
         ImGui::SameLine();
-        // Tema (Style / Theme, 199): GUI Skin (.cqguiskin) canvas'ın UI Skin bileşeniyle oyunda uygulanır
+        // Theme (Style / Theme, 199): the GUI Skin (.cqguiskin) is applied in the game with the canvas's
+        // UI Skin component
         if (canvas)
         {
             const std::string skin = canvas.HasComponent<UISkinComponent>() ? canvas.GetComponent<UISkinComponent>().Skin : std::string();
@@ -421,7 +425,8 @@ namespace Conqueror::Editor
 
     void UIEditorPanel::DrawNavigation(ImDrawList* dl, const glm::vec2& imageMin)
     {
-        // Her seçilebilir öğeden dört yöndeki komşusuna ok (UISystem'in uzamsal kuralı / açık hedefler)
+        // An arrow from every selectable element to its neighbour in four directions (UISystem's
+        // spatial rule / explicit targets)
         Entity canvas = GetCanvasEntity();
         std::vector<Entity> elements;
         Collect(canvas, elements);
@@ -441,7 +446,7 @@ namespace Conqueror::Editor
                     continue;
                 const glm::vec4 r = ElementRect(n);
                 const glm::vec2 to(r.x + r.z * 0.5f, r.y + r.w * 0.5f);
-                // Çift yönlü oklar üst üste binmesin: hafif yana kaydır
+                // So two-way arrows do not overlap: shift slightly sideways
                 const glm::vec2 side = glm::vec2(-(float)dir.y, (float)dir.x) * 4.0f;
                 const glm::vec2 a = ToScreen(c, imageMin) + side, b = ToScreen(to, imageMin) + side;
                 dl->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, b.y), col, 1.5f);
@@ -456,10 +461,10 @@ namespace Conqueror::Editor
     {
         const glm::vec2 a = ToScreen({ 0.0f, (float)m_Resolution.y }, imageMin), b = ToScreen({ (float)m_Resolution.x, 0.0f }, imageMin);
         dl->AddRect(ImVec2(a.x, a.y), ImVec2(b.x, b.y), IM_COL32(120, 125, 140, 255));
-        // Güvenli alan
+        // Safe area
         if (m_SafeZone > 0)
         {
-            glm::vec4 inset(0.0f);   // sol, alt, sağ, üst (tasarım pikseli)
+            glm::vec4 inset(0.0f);   // left, bottom, right, top (design pixels)
             if (m_SafeZone == 1)
                 inset = glm::vec4(m_Resolution.x, m_Resolution.y, m_Resolution.x, m_Resolution.y) * 0.05f;
             else
@@ -491,7 +496,7 @@ namespace Conqueror::Editor
             dl->AddRectFilled(ImVec2(s.x - 4, s.y - 4), ImVec2(s.x + 4, s.y + 4), IM_COL32(255, 255, 255, 255));
             dl->AddRect(ImVec2(s.x - 4, s.y - 4), ImVec2(s.x + 4, s.y + 4), IM_COL32(70, 150, 255, 255));
         }
-        // Çapalar: ebeveyn dikdörtgeninde AnchorMin / AnchorMax (Unity'nin çapa çiçeği)
+        // Anchors: AnchorMin / AnchorMax in the parent rectangle (Unity's anchor flower)
         Entity parent = selected.GetParent();
         if (m_ShowAnchors && parent && parent.HasComponent<RectTransformComponent>())
         {
@@ -501,7 +506,7 @@ namespace Conqueror::Editor
             for (const glm::vec2 an : { rt.AnchorMin, glm::vec2(rt.AnchorMax.x, rt.AnchorMin.y), rt.AnchorMax, glm::vec2(rt.AnchorMin.x, rt.AnchorMax.y) })
             {
                 const glm::vec2 s = ToScreen({ pr.x + pr.z * an.x, pr.y + pr.w * an.y }, imageMin);
-                const float dx = an.x <= 0.5f ? -1.0f : 1.0f, dy = an.y <= 0.5f ? 1.0f : -1.0f;   // ekran y aşağı
+                const float dx = an.x <= 0.5f ? -1.0f : 1.0f, dy = an.y <= 0.5f ? 1.0f : -1.0f;   // screen y down
                 dl->AddTriangleFilled(ImVec2(s.x, s.y), ImVec2(s.x + dx * 9, s.y), ImVec2(s.x, s.y + dy * 9), col);
             }
         }
@@ -543,7 +548,7 @@ namespace Conqueror::Editor
         DrawOverlays(dl, imageMin);
         if (m_ShowNavigation)
             DrawNavigation(dl, imageMin);
-        // Fareyle üzerindeki öğe (ince çerçeve)
+        // The element under the mouse (a thin frame)
         const ImGuiIO& io = ImGui::GetIO();
         const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
         const glm::vec2 cp = ToCanvas(mouse, imageMin);
@@ -556,19 +561,19 @@ namespace Conqueror::Editor
             }
         dl->PopClipRect();
 
-        // Yakınlaştırma (imlecin altındaki nokta yerinde kalır) ve kaydırma (orta / sağ sürükleme)
+        // Zoom (the point under the cursor stays in place) and pan (middle / right drag)
         if (hovered && io.MouseWheel != 0.0f)
         {
             const float old = m_Zoom;
             m_Zoom = std::clamp(m_Zoom * (io.MouseWheel > 0 ? 1.15f : 1.0f / 1.15f), 0.05f, 8.0f);
             const glm::vec2 centerMin = glm::vec2(origin.x + (size.x - m_Resolution.x * m_Zoom) * 0.5f, origin.y + (size.y - m_Resolution.y * m_Zoom) * 0.5f);
-            const glm::vec2 keep = (mouse - imageMin) / old;   // görüntü pikseli
+            const glm::vec2 keep = (mouse - imageMin) / old;   // image pixels
             m_Pan = mouse - keep * m_Zoom - centerMin;
         }
         if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || ImGui::IsMouseDragging(ImGuiMouseButton_Right)))
             m_Pan += glm::vec2(io.MouseDelta.x, io.MouseDelta.y);
 
-        // Seçme / taşıma / boyutlandırma (sol)
+        // Select / move / resize (left)
         Entity selected = EditorState::Get().GetSelectedEntity();
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
@@ -618,7 +623,7 @@ namespace Conqueror::Editor
             EndEdit(EditorState::Get().GetSelectedEntity(), m_DragHandle == -1 ? "Move UI Element" : "Resize UI Element");
             m_DragHandle = -2;
         }
-        // Klavye: oklar 1 piksel (Shift: 10), Delete siler, F sığdırır
+        // Keyboard: the arrows 1 pixel (Shift: 10), Delete deletes, F fits
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && selected && selected != canvas &&
             selected.HasComponent<RectTransformComponent>())
         {
@@ -640,7 +645,7 @@ namespace Conqueror::Editor
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F))
             m_Fit = true;
 
-        // Palette'ten bırakma
+        // Dropping from the Palette
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("UI_PALETTE_ITEM"))

@@ -15,18 +15,19 @@ namespace Conqueror
     class Texture2D;
     struct MeshRendererComponent;
 
-    // Mesh Renderer'ın malzemesine erişim (Unity renderer.sharedMaterial / renderer.material)
+    // Access to the Mesh Renderer's material (Unity renderer.sharedMaterial / renderer.material)
     namespace MeshRendererMaterial
     {
-        // Çizimde kullanılan malzeme (atanmamışsa paketteki Default Grid). Asla nullptr değil.
+        // The material used for drawing (the package's Default Grid if unassigned). Never nullptr.
         CQ_API const Material& Shared(const MeshRendererComponent& renderer);
 
-        // Değiştirilecek malzeme: paylaşılan bir varlıksa (.cqmat, paket malzemesi) ya da başka nesnelerle ortaksa bu
-        // nesne için "<ad> (Instance)" kopyası çıkarılır ve ona yazılır (Unity renderer.material). Dosya değişmez.
+        // The material to change: if it is a shared asset (a .cqmat, a package material) or shared with other
+        // objects, a "<name> (Instance)" copy is made for this object and written to (Unity renderer.material). The
+        // file does not change.
         CQ_API Material& Edit(MeshRendererComponent& renderer);
 
-        // Eski Mesh Renderer alanlarından (renk, doku, normal / maske haritası, ışıma, döşeme, kırpma, unlit) malzeme
-        // (eski sahneler, betiklerin eski alan adları)
+        // A material from the old Mesh Renderer fields (colour, texture, normal / mask map, emission, tiling,
+        // clipping, unlit) (old scenes, the scripts' old field names)
         struct LegacyFields
         {
             glm::vec4 Color{ 1.0f };
@@ -42,14 +43,15 @@ namespace Conqueror
         };
         CQ_API void Apply(Material& material, const LegacyFields& fields);
 
-        // Kısayollar (betikler / tween'ler / araçlar)
+        // Shortcuts (scripts / tweens / tools)
         CQ_API glm::vec4 GetColor(const MeshRendererComponent& renderer);
         CQ_API void SetColor(MeshRendererComponent& renderer, const glm::vec4& color);
         CQ_API void SetTexture(MeshRendererComponent& renderer, const std::shared_ptr<Texture2D>& texture);
 
-        // Sahnedeki gömülü (Instance) malzemeleri içerik bazında tekilleştirip <dir>/*.cqmat dosyalarına yazar ve
-        // Mesh Renderer'lara atar (eski sahne / şablon taşıma). relativeTo verilirse (etkin proje yokken, ör. Hub)
-        // MaterialPath o klasöre göreli yazılır. Atanan renderer sayısı; created = yeni dosya sayısı.
+        // Deduplicates the embedded (Instance) materials in the scene by content, writes them to <dir>/*.cqmat
+        // files and assigns them to the Mesh Renderers (migrating old scenes / templates). If relativeTo is given
+        // (without an active project, e.g. the Hub), MaterialPath is written relative to that folder. The number
+        // of renderers assigned; created = the number of new files.
         CQ_API int BakeInstances(Scene& scene, const std::filesystem::path& dir, int* created = nullptr,
                                  const std::filesystem::path& relativeTo = {});
     }

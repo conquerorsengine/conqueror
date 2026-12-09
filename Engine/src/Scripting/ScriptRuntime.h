@@ -11,8 +11,9 @@
 
 namespace Conqueror::Scripting
 {
-    // Bir betik dilinin motor tarafı. Sahne, Inspector ve Kod Düzenleyici dilden bağımsız olarak bu arayüzü kullanır.
-    // Tüm diller motor API'sine aynı "nativebridge" kayıt tablosu üzerinden erişir; argümanlar CQS::Value olarak taşınır.
+    // The engine side of a scripting language. The scene, the Inspector and the Code Editor use this interface
+    // independently of the language. All languages reach the engine API through the same "nativebridge" registration
+    // table; arguments are carried as CQS::Value.
     class CQ_API ScriptRuntime
     {
     public:
@@ -24,7 +25,7 @@ namespace Conqueror::Scripting
         virtual bool IsAvailable() const { return true; }
         virtual std::string GetUnavailableReason() const { return ""; }
 
-        // Oyun modu yaşam döngüsü
+        // Play mode life cycle
         virtual void OnPlayStart() {}
         virtual void OnPlayStop() {}
         virtual void EndFrame() {}
@@ -35,7 +36,8 @@ namespace Conqueror::Scripting
         virtual void DestroyInstance(void* instance) = 0;
         virtual bool HasMethod(void* instance, const std::string& method) = 0;
         virtual bool Invoke(void* instance, const std::string& method, const CQS::Value* args, int argc) = 0;
-        // Dönüş değerini de isteyen çağrı (InvokeMethod); desteklemeyen diller null döndürür
+        // A call that also wants the return value (InvokeMethod); languages that do not support it
+        // return null
         virtual bool InvokeWithResult(void* instance, const std::string& method, const CQS::Value* args, int argc, CQS::Value* result)
         {
             if (result)
@@ -46,7 +48,7 @@ namespace Conqueror::Scripting
         virtual bool GetField(void* instance, const std::string& field, ScriptValue& value, std::string* display = nullptr) = 0;
         virtual int  HotReload(const std::string& path, std::string* error) { (void)path; (void)error; return 0; }
 
-        // Çalıştırmadan inceleme (Inspector / Kod Düzenleyici)
+        // Inspection without running (Inspector / Code Editor)
         virtual bool GetClasses(const std::string& path, std::vector<std::string>& classes, std::string* error) = 0;
         virtual bool GetFields(const std::string& path, const std::string& className, std::vector<ScriptFieldInfo>& fields, std::string* error) = 0;
         virtual bool CheckSyntax(const std::string& source, const std::string& name, std::vector<std::string>& errors, std::vector<std::string>* warnings)
@@ -54,7 +56,7 @@ namespace Conqueror::Scripting
             (void)source; (void)name; (void)errors; (void)warnings;
             return true;
         }
-        // Arka planda süren sözdizimi denetimi var mı (düzenleyici sonucu almak için tekrar sorar)
+        // Is a syntax check running in the background (the editor asks again to get the result)
         virtual bool HasPendingSyntaxCheck() const { return false; }
         virtual std::string GetNewScriptTemplate(const std::string& className) const = 0;
     };
@@ -74,14 +76,15 @@ namespace Conqueror::Scripting
         static void PlayStop();
         static void EndFrame();
 
-        // Oyun sırasında varlığı silinen betik örnekleri (OnDestroy çağrıldıktan sonra): aynı karede artık
-        // çağrılmazlar (IsRetired) ve çağrı yığını boşken (kare sonu / oyun durdurma) FlushRetired ile yok edilirler.
-        // Kendi varlığını Update içinde silen bir betiğin örneği böylece hâlâ çalışırken serbest bırakılmaz.
+        // Script instances whose entity was deleted during the game (after OnDestroy was called): they are no longer
+        // called in the same frame (IsRetired) and are destroyed with FlushRetired while the call stack is empty (end
+        // of the frame / stopping the game). So the instance of a script that deletes its own entity in Update is not
+        // freed while it is still running.
         static void RetireInstance(ScriptRuntime* runtime, void* instance);
         static bool IsRetired(void* instance);
         static void FlushRetired();
 
-        // Betikler arası paylaşılan değerler (GlobalSet/GlobalGet): oyun oturumu boyunca, sahne geçişlerinde korunur
+        // Values shared between scripts (GlobalSet/GlobalGet): kept for the whole game session, across scene changes
         static std::unordered_map<std::string, ScriptValue>& Globals();
 
         // CQS::Value <-> ScriptValue
@@ -89,8 +92,8 @@ namespace Conqueror::Scripting
         static ScriptValue FromValue(const CQS::Value& v, bool* representable = nullptr);
     };
 
-    // Unity Code Optimization (durum çubuğu Debug Mode / Release Mode) ve Build Settings > Script Debugging: açıkken derlenen betikler
-    // (C++, C, Rust, Zig, C#) optimizasyonsuz ve tam hata ayıklama bilgisiyle derlenir; editöre / oyuna bir hata ayıklayıcı bağlanıp
-    // betikte adım adım ilerlenebilir. Kapalıyken (Release) optimize edilir. Değişince betikler yeniden derlenir
+    // Unity Code Optimization (the status bar's Debug Mode / Release Mode) and Build Settings > Script Debugging: when on, compiled
+    // scripts (C++, C, Rust, Zig, C#) are built without optimisation and with full debug info; a debugger can be attached to the
+    // editor / game and step through the script. When off (Release) they are optimised. The scripts are recompiled when it changes
     CQ_API bool& ScriptDebugMode();
 }

@@ -10,10 +10,11 @@
 
 namespace Conqueror
 {
-    // NVIDIA DLSS (Upscaling > DLSS, Anti-Aliasing > DLAA): isteğe bağlı eklenti. NVIDIA'nın DLSS SDK'sı depoda değil (NVIDIA RTX SDKs
-    // lisansı açık kaynak dağıtıma izin vermez): Tools/DLSS/fetch-dlss-sdk.sh ile indirilip -DCQ_DLSS_SDK_DIR=<klasör> verilince derlenir
-    // (CQ_DLSS_ENABLED). Motor OpenGL ile çizer; DLSS NGX'in Vulkan yolundan, OpenGL <-> Vulkan görüntü paylaşımıyla çalışır
-    // (VkGLInterop). Girdiler FSR 2 ile aynı: iç çözünürlükte renk (ton eşlenmiş), derinlik, hareket vektörleri; çıktı çözünürlüğünde görüntü.
+    // NVIDIA DLSS (Upscaling > DLSS, Anti-Aliasing > DLAA): an optional plug-in. NVIDIA's DLSS SDK is not in the repository (the NVIDIA RTX
+    // SDKs license does not allow open source distribution): it is built when downloaded with Tools/DLSS/fetch-dlss-sdk.sh and given with
+    // -DCQ_DLSS_SDK_DIR=<folder> (CQ_DLSS_ENABLED). The engine draws with OpenGL; DLSS runs on NGX's Vulkan path through OpenGL <-> Vulkan
+    // image sharing (VkGLInterop). The inputs are the same as FSR 2's: colour at the internal resolution (tone-mapped), depth, motion vectors;
+    // the image at the output resolution.
     class DLSSUpscaler
     {
     public:
@@ -22,16 +23,16 @@ namespace Conqueror
 
         struct Params
         {
-            uint32_t Color = 0;                     // RGBA8 iç çözünürlükte renk
-            uint32_t Depth = 0;                     // iç çözünürlükte derinlik (OpenGL, 0 yakın / 1 uzak)
-            uint32_t Motion = 0;                    // RG16F hareket vektörleri (uv, önceki - şimdiki, titreşimsiz)
-            uint32_t Output = 0;                    // RGBA8 çıktı çözünürlüğünde görüntü
+            uint32_t Color = 0;                     // RGBA8 colour at the internal resolution
+            uint32_t Depth = 0;                     // depth at the internal resolution (OpenGL, 0 near / 1 far)
+            uint32_t Motion = 0;                    // RG16F motion vectors (uv, previous - current, unjittered)
+            uint32_t Output = 0;                    // RGBA8 image at the output resolution
             uint32_t RenderWidth = 0, RenderHeight = 0;
             uint32_t DisplayWidth = 0, DisplayHeight = 0;
-            glm::vec2 JitterPixels{ 0.0f };         // bu karenin titreşimi (iç çözünürlük pikseli, GL: y yukarı)
+            glm::vec2 JitterPixels{ 0.0f };         // this frame's jitter (internal resolution pixels, GL: y up)
             int Quality = 1;                        // UpscaleQualityMode (0 Ultra Quality .. 4 Ultra Performance, 5 Custom)
-            bool Native = false;                    // DLAA (yerel çözünürlükte kenar yumuşatma)
-            bool Reset = false;                     // geçmiş geçersiz (kamera kesmesi)
+            bool Native = false;                    // DLAA (anti-aliasing at native resolution)
+            bool Reset = false;                     // history invalid (camera cut)
             float FrameTimeMs = 16.6f;
         };
 
@@ -39,9 +40,9 @@ namespace Conqueror
         void Destroy();
         bool HasFailed() const;
 
-        // Bu derlemede DLSS var mı (SDK ile derlendi mi)
+        // Does this build have DLSS (was it built with the SDK)
         static bool IsCompiled();
-        // Bu GPU + sürücü DLSS çalıştırabilir mi: NGX'e sorulur (bir kez, sonuç saklanır). false ise reason neden
+        // Can this GPU + driver run DLSS: NGX is asked (once, the result is kept). If false, reason is why
         static bool IsAvailable(std::string& reason);
 
     private:

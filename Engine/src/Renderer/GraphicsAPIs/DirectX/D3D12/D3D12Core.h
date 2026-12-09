@@ -21,13 +21,14 @@ struct GLFWwindow;
 
 namespace Conqueror::DX12
 {
-    // Kökler (tek kök imzası, her çizimde aynı): b0..b11 kök CBV, t0..t63 tablo, s0..s15 tablo
+    // Roots (a single root signature, the same on every draw): b0..b11 root CBVs, t0..t63 table,
+    // s0..s15 table
     constexpr uint32_t kRootCBVs = 12;
     constexpr uint32_t kMaxSRVs = 64;
     constexpr uint32_t kMaxSamplers = 16;
     constexpr uint32_t kRootSRVTable = kRootCBVs;
     constexpr uint32_t kRootSamplerTable = kRootCBVs + 1;
-    constexpr uint32_t kMaxUAVs = 8;                     // hesaplama / parça gölgelendiricisi depolama görüntüleri ve blokları (307)
+    constexpr uint32_t kMaxUAVs = 8;                     // compute / fragment shader storage images and blocks (307)
     constexpr uint32_t kRootUAVTable = kRootCBVs + 2;
 
     constexpr uint32_t kFrames = 3;
@@ -47,7 +48,7 @@ namespace Conqueror::DX12
         bool Valid() const { return Index != UINT32_MAX; }
     };
 
-    // Gölgelendiriciye görünmeyen tanımlayıcı yığını (sabit boy, boş liste)
+    // A descriptor heap not visible to shaders (fixed size, free list)
     class DescriptorPool
     {
     public:
@@ -64,8 +65,8 @@ namespace Conqueror::DX12
         D3D12_DESCRIPTOR_HEAP_TYPE m_Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     };
 
-    // Direct3D 12 cihazı, komut kuyruğu, kare halkası, yükleme halkası, tanımlayıcı yığınları ve takas zinciri.
-    // GL çeviri katmanı (D12GL) tek bir komut listesine kaydeder; kare sonunda gönderilir.
+    // The Direct3D 12 device, command queue, frame ring, upload ring, descriptor heaps and swap chain. The GL
+    // translation layer (D12GL) records into a single command list; it is submitted at the end of the frame.
     class Core
     {
     public:
@@ -85,36 +86,40 @@ namespace Conqueror::DX12
         uint32_t FramebufferHeight() const;
         void SetVSync(bool enabled) { m_VSync = enabled; }
 
-        // Gönderim sırası: kaydedilen komutlar bu değer işaretlenince biter. Kare sayacı her sunumda artar.
+        // Submit order: the recorded commands finish when this value is signalled. The frame counter
+        // increases on every present.
         uint64_t SubmitSerial() const { return m_NextSerial; }
         uint64_t CompletedSerial() const;
         uint64_t FrameSerial() const { return m_FrameSerial; }
-        // Her komut listesi yeniden açıldığında artar (D12GL bağlı durum önbelleğini sıfırlar)
+        // Increases every time the command list is reopened (D12GL resets its bound state cache)
         uint64_t ListEpoch() const { return m_ListEpoch; }
 
-        // Kayıtlı komutları gönder, GPU'yu bekle, listeyi yeniden aç (geri okuma / halka taşması)
+        // Submit the recorded commands, wait for the GPU, reopen the list (read-back / ring
+        // overflow)
         void Flush();
-        // Kaynak GPU işi bittiğinde bırakılır
+        // The resource is released when the GPU work finishes
         void DeferRelease(IUnknown* object);
 
         UploadAlloc AllocUpload(uint64_t size, uint64_t alignment);
 
         DescriptorPool& Pool(D3D12_DESCRIPTOR_HEAP_TYPE type) { return m_Pools[type]; }
-        // Gölgelendiriciye görünür CBV/SRV tablosu (bu karenin halkasından): kaynak tanımlayıcılar kopyalanır
+        // A shader-visible CBV/SRV table (from this frame's ring): the source descriptors are copied
         D3D12_GPU_DESCRIPTOR_HANDLE CopyResourceTable(const D3D12_CPU_DESCRIPTOR_HANDLE* source, uint32_t count);
-        // Örnekleyici tablosu (anahtar başına kalıcı önbellek; 2048 sınırı dolunca boşaltılır)
+        // Sampler table (a persistent cache per key; emptied when the 2048 limit fills)
         D3D12_GPU_DESCRIPTOR_HANDLE SamplerTable(const D3D12_CPU_DESCRIPTOR_HANDLE* source, uint32_t count, uint64_t key);
-        // Başlangıç durumu: kök imzası + görünür yığınlar (yeni listede ve yardımcı çizimden sonra)
+        // Initial state: the root signature + the visible heaps (in a new list and after a helper
+        // draw)
         void BindRoot();
 
-        // Takas zinciri: geçerli arka arabellek (RENDER_TARGET durumuna getirilmiş) ve sunum
+        // Swap chain: the current back buffer (brought to the RENDER_TARGET state) and present
         ID3D12Resource* BeginBackbuffer(D3D12_CPU_DESCRIPTOR_HANDLE& rtv);
         void Present();
 
-        // Zaman damgaları (GL_TIMESTAMP)
+        // Timestamps (GL_TIMESTAMP)
         uint32_t WriteTimestamp();
         bool ReadTimestamp(uint32_t index, uint64_t serial, bool wait, uint64_t& ns);
-        // Örtüşme sorguları (GL_SAMPLES_PASSED): başlat / bitir (aynı komut listesinde), sonuç geri okuma arabelleğinden
+        // Occlusion queries (GL_SAMPLES_PASSED): begin / end (in the same command list), the result from the read-back
+        // buffer
         uint32_t BeginOcclusion();
         void EndOcclusion(uint32_t index);
         bool ReadOcclusion(uint32_t index, uint64_t serial, bool wait, uint64_t& samples);
@@ -135,8 +140,8 @@ namespace Conqueror::DX12
         struct Frame
         {
             ID3D12CommandAllocator* Allocator = nullptr;
-            uint64_t Serial = 0;                          // son gönderimin işareti
-            std::vector<RingChunk> Chunks;                // ilk parça kalıcı, taşmalar kare bitince bırakılır
+            uint64_t Serial = 0;                          // the last submit's signal
+            std::vector<RingChunk> Chunks;                // the first chunk persistent, overflows released when the frame finishes
             size_t Chunk = 0;
             uint64_t Offset = 0;
             std::vector<IUnknown*> Garbage;
@@ -169,7 +174,7 @@ namespace Conqueror::DX12
         ID3D12RootSignature* m_RootSignature = nullptr;
 
         DescriptorPool m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_NUM_TYPES];
-        ID3D12DescriptorHeap* m_ShaderHeap = nullptr;    // CBV/SRV/UAV, kare başına bölüm
+        ID3D12DescriptorHeap* m_ShaderHeap = nullptr;    // CBV/SRV/UAV, a section per frame
         ID3D12DescriptorHeap* m_SamplerHeap = nullptr;
         uint32_t m_ShaderHeapSize = 0, m_ShaderIncrement = 0, m_SamplerIncrement = 0, m_SamplerCursor = 0;
         std::unordered_map<uint64_t, D3D12_GPU_DESCRIPTOR_HANDLE> m_SamplerTables;

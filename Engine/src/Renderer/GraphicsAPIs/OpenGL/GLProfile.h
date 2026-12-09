@@ -4,10 +4,10 @@
 
 #include <string>
 
-// OpenGL profil seçimi ve uyumluluk katmanı. Motor OpenGL 4.5 (DSA) API'siyle yazılmıştır; daha eski masaüstü
-// bağlamlarında (3.3 / 4.1 core, macOS) ve OpenGL ES 3.x'te (Android, AGL, WebGL2'nin temeli) eksik işlevler
-// bağla-düzenle (bind-to-edit) taklitleriyle doldurulur, gölgelendiriciler hedef GLSL sürümüne çevrilir.
-//   Seçim: --gl=4.6 | 4.5 | 4.1 | 3.3 | es | es3.2 | es3.1 | es3.0 | webgl2   ya da CQ_GL_PROFILE ortam değişkeni
+// OpenGL profile selection and compatibility layer. The engine is written against the OpenGL 4.5 (DSA) API; in older desktop
+// contexts (3.3 / 4.1 core, macOS) and in OpenGL ES 3.x (Android, AGL, the basis of WebGL2) the missing functions
+// are filled in with bind-to-edit emulations, and the shaders are translated to the target GLSL version.
+//   Selection: --gl=4.6 | 4.5 | 4.1 | 3.3 | es | es3.2 | es3.1 | es3.0 | webgl2   or the CQ_GL_PROFILE environment variable
 namespace Conqueror::GLProfile
 {
     enum class Kind : int { Auto = 0, GL46, GL45, GL41, GL33, GLES32, GLES31, GLES30 };
@@ -16,14 +16,14 @@ namespace Conqueror::GLProfile
     {
         bool ES = false;
         int Major = 4, Minor = 6;
-        bool HasDSA = true;                 // 4.5+ masaüstü
-        int GLSLVersion = 450;              // gölgelendirici hedefi
+        bool HasDSA = true;                 // 4.5+ desktop
+        int GLSLVersion = 450;              // shader target
         bool GLSLES = false;
-        bool UniformBindingLayouts = true;  // layout(binding=N) yazılabilir (420+, ES 3.1+, ya da 420pack)
-        bool Use420Pack = false;            // 3.3 / 4.1'de GL_ARB_shading_language_420pack ile
-        bool UniformInitializers = true;    // ES'de uniform başlangıç değeri yazılamaz
-        bool MultisampleTextures = true;    // ES 3.0'da yok
-        bool PolygonMode = true;            // ES'de tel kafes yok
+        bool UniformBindingLayouts = true;  // layout(binding=N) can be written (420+, ES 3.1+, or 420pack)
+        bool Use420Pack = false;            // with GL_ARB_shading_language_420pack on 3.3 / 4.1
+        bool UniformInitializers = true;    // no uniform initial values in ES
+        bool MultisampleTextures = true;    // not in ES 3.0
+        bool PolygonMode = true;            // no wireframe in ES
         bool TimerQueries = true;
         std::string Description;            // "OpenGL ES 3.2 (Mesa ...)"
     };
@@ -33,18 +33,19 @@ namespace Conqueror::GLProfile
     // "4.1", "es3.2", "webgl2" ...
     CQ_API bool Parse(const std::string& text, Kind& out);
     CQ_API const char* KindName(Kind kind);
-    // Komut satırı (--gl=X / --gl X) > CQ_GL_PROFILE > Auto
+    // Command line (--gl=X / --gl X) > CQ_GL_PROFILE > Auto
     CQ_API Kind Resolve(int argc, char** argv);
 
-    // Pencere oluşturulmadan önce GLFW ipuçları (glfwDefaultWindowHints sonrasında)
+    // GLFW hints before the window is created (after glfwDefaultWindowHints)
     CQ_API void ApplyWindowHints();
-    // Bağlam güncel + glad yüklendikten sonra: sürümü algıla, eksik işlevleri yükle / taklit et
+    // After the context is current + glad is loaded: detect the version, load / emulate the missing
+    // functions
     CQ_API void OnContextCreated(void* (*getProc)(const char* name));
     CQ_API const Info& Current();
-    // Motorun çevrilmeden derlenen masaüstü gölgelendiricileri ("#version 450 core": hesaplama yolları, sanal geometri, GPU parçacıkları,
-    // ışın izleme, örtme pişirme) bu profilde çalışır mı: masaüstü GL 4.3+. ES / WebGL 2 / 3.3 / 4.1'de bu yollar kapalı, motor yedek yola
-    // geçer (4.6 sürücüde --gl=3.3 / es3.2 de gerçek kart gibi)
+    // Do the engine's desktop shaders compiled without translation ("#version 450 core": compute paths, virtual geometry, GPU particles,
+    // ray tracing, occlusion baking) run in this profile: desktop GL 4.3+. On ES / WebGL 2 / 3.3 / 4.1 these paths are off and the engine
+    // switches to the fallback path (on a 4.6 driver --gl=3.3 / es3.2 behave like the real card too)
     CQ_API bool RawComputeShaders();
-    // ImGui OpenGL3 arka ucu için "#version ..." dizesi
+    // The "#version ..." string for the ImGui OpenGL3 back end
     CQ_API const char* ImGuiGLSLVersion();
 }

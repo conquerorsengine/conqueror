@@ -1,12 +1,13 @@
 # template: fps
 # matrix: UP=0 3
-# 291 (kullanıcının 585-588, 592-593'ü): duvarın üst kenarındaki küp seçilip Delete ile silinir, kamera duvara içeriden yukarıdan bakar.
-# TAA + NIS'te (TAAU) silmeden sonra duvarın üst ön kenarı ve karo çizgileri titreyip beyaz çizgiler halinde görünüyordu: silinen küpün
-# gölge hacmi (güneş yönüne uzanıp duvarı kaplar) 8 kare boyunca içindeki her pikselde birikimi zayıflatıyor, titreme koruması kalkıyordu;
-# titreme tutucu da hacmi ve silinen nesnenin yerini 48 kare ham (keskinleştirilmiş titreşimli) bırakıyordu. Şimdi hacimde yalnız ışığı
-# değişen piksel hızlı güncellenir, silinen nesnenin yeri / gölge değişimi 12 kare bekler. Duvar şeridinde 10 karede 16 seviyeden fazla
-# değişen piksel: silmeden sonraki ilk 10 kare eski 1.275 %, şimdi 0.477 % (kalanı gölgenin kalkması; yerel TAA 0.146 %), sonraki 10 kare
-# eski 0.212 %, şimdi 0 % (yerel TAA 0 %). UP=0: yerel TAA, UP=3: TAA + NIS
+# 291 (the user's 585-588, 592-593): the cube on the wall's top edge is selected and deleted with Delete, the camera looks at the wall
+# from inside and above. With TAA + NIS (TAAU), after the delete the wall's top front edge and the tile lines flickered and showed as
+# white lines: the deleted cube's shadow volume (reaching along the sun direction over the wall) weakened the accumulation of every pixel
+# inside it for 8 frames and turned the flicker protection off; the flicker keeper also left the volume and the deleted object's place raw
+# (sharpened, jittered) for 48 frames. Now in the volume only a pixel whose light changed is updated fast, the deleted object's place /
+# the shadow change waits 12 frames. Pixels in the wall strip changing by more than 16 levels over 10 frames: the first 10 frames after
+# the delete old 1.275 %, now 0.477 % (the rest is the shadow going away; native TAA 0.146 %), the next 10 frames old 0.212 %, now 0 %
+# (native TAA 0 %). UP=0: native TAA, UP=3: TAA + NIS
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

@@ -1,7 +1,7 @@
-// Conqueror Engine web yükleyicisi (package_web.py sayfaya gömer). Oyuncuyu (conqueror.js / .wasm) ve oyun verisini indirir,
-// gerekirse açar (gzip), tarayıcıda önbellekler (Cache Storage), oyun dosyalarını belleğe (/game) yazar, kayıtları IndexedDB'de
-// tutar (/persist: PlayerPrefs, kayıt dosyaları) ve motoru başlatır. Sayfa şunları sağlar: <canvas id="canvas">, isteğe bağlı
-// #cq-progress-bar, #cq-status, #cq-loading, #cq-error ve CQ_CONFIG.
+// The Conqueror Engine web loader (package_web.py embeds it into the page). Downloads the player (conqueror.js / .wasm) and the game data,
+// decompresses them if needed (gzip), caches them in the browser (Cache Storage), writes the game files into memory (/game), keeps the saves
+// in IndexedDB (/persist: PlayerPrefs, save files) and starts the engine. The page provides: <canvas id="canvas">, optional
+// #cq-progress-bar, #cq-status, #cq-loading, #cq-error and CQ_CONFIG.
 (function () {
   "use strict";
   const cfg = window.CQ_CONFIG;
@@ -31,7 +31,8 @@
   });
   window.addEventListener("unhandledrejection", (e) => showError("Error: " + (e.reason && e.reason.message || e.reason)));
 
-  // Çok iş parçacıklı oyuncu SharedArrayBuffer ister: sayfa COOP / COEP başlıklarıyla gelmediyse servis çalışanı ekler ve yeniler
+  // A multithreaded player needs SharedArrayBuffer: if the page did not come with COOP / COEP headers, it adds a service worker
+  // and reloads
   if (cfg.threads && !window.crossOriginIsolated) {
     if (!window.isSecureContext || !("serviceWorker" in navigator)) {
       showError("This game uses threads and needs a secure (https or localhost) page with cross-origin isolation.");
@@ -64,7 +65,7 @@
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
 
-  // İndirme (ilerleme ile) + açma + önbellek
+  // Download (with progress) + decompress + cache
   async function download(url, weight, base, hash) {
     const key = url + "?v=" + hash;
     let cache = null;
@@ -104,7 +105,8 @@
     return bytes;
   }
 
-  // Taşınabilir oyun paketi (.cqspace, 264): ?game=<adres> ile ya da oyun verisi olmayan oyuncu sitesinde dosya seçiciyle
+  // A portable game package (.cqspace, 264): with ?game=<address>, or with a file picker on a player site without game
+  // data
   function pickPackage() {
     return new Promise((resolve) => {
       status("Open a Conqueror game (.cqspace)");
@@ -144,7 +146,8 @@
       document.body.appendChild(s);
     });
 
-    // Graphics API: WebGPU (tarayıcıda cihaz önceden istenir, istek eşzamansızdır); yoksa ya da başarısızsa WebGL 2
+    // Graphics API: WebGPU (the device is requested in advance in the browser, the request is asynchronous);
+    // otherwise or on failure WebGL 2
     let gpuDevice = null;
     if (cfg.webgpu && navigator.gpu) {
       try {
@@ -152,7 +155,7 @@
         if (adapter) {
           const wanted = ["float32-filterable", "rg11b10ufloat-renderable", "texture-compression-bc", "depth32float-stencil8"];
           const features = wanted.filter((f) => adapter.features.has(f));
-          // Adaptörün izin verdiği en yüksek sınırlar (doku / örnekleyici sayısı, köşe arabellekleri, doku boyu ...)
+          // The highest limits the adapter allows (texture / sampler counts, vertex buffers, texture size ...)
           const names = ["maxSampledTexturesPerShaderStage", "maxSamplersPerShaderStage", "maxUniformBuffersPerShaderStage",
                          "maxBindingsPerBindGroup", "maxVertexBuffers", "maxVertexAttributes", "maxColorAttachments",
                          "maxTextureDimension2D", "maxTextureArrayLayers", "maxBufferSize", "maxUniformBufferBindingSize",
@@ -171,7 +174,7 @@
     const canvas = $("canvas");
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); showError("The WebGL context was lost. Reload the page."); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    // Oyun tuşları (boşluk, oklar, sekme) sayfayı kaydırmasın / odağı taşımasın
+    // So the game keys (space, arrows, tab) do not scroll the page / move the focus
     canvas.addEventListener("keydown", (e) => {
       if ([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "PageUp", "PageDown", "Home", "End"].includes(e.key)) e.preventDefault();
     });
@@ -192,15 +195,16 @@
       onAbort: (what) => showError("The game stopped: " + what),
       preRun: [(M) => {
         const FS = M.FS || Module.FS;
-        // Oyun dosyaları (ya da tek .cqspace paketi: oyuncu onu açar)
+        // The game files (or a single .cqspace package: the player opens it)
         if (packageBytes) FS.writeFile("/game.cqspace", packageBytes, { canOwn: true });
         FS.mkdirTree("/game");
         for (const d of manifest.dirs) FS.mkdirTree("/game/" + d);
         for (const [path, offset, size] of manifest.files)
           FS.writeFile("/game/" + path, dataBytes.subarray(offset, offset + size), { canOwn: false });
-        // Motor oyun dosyalarını çalışma klasörüne göre açar (masaüstünde oyunun klasörü)
+        // The engine opens the game files relative to the working folder (the game's folder on the
+        // desktop)
         FS.chdir("/game");
-        // Kayıtlar (PlayerPrefs, kayıt dosyaları): IndexedDB'de kalıcı
+        // Saves (PlayerPrefs, save files): persistent in IndexedDB
         FS.mkdirTree("/persist");
         try { FS.mount(M.IDBFS || Module.IDBFS || (FS.filesystems && FS.filesystems.IDBFS), {}, "/persist"); }
         catch (e) { console.warn("IDBFS:", e); }
@@ -212,7 +216,8 @@
         env.TMPDIR = "/tmp";
         env.CQ_WEB_TEMPLATE = cfg.template || "";
         env.CQ_RENDERER = gpuDevice ? "webgpu" : "opengl";
-        // Hata ayıklama: adres çubuğundaki CQ_ ile başlayan değerler ortam değişkeni olur (?CQ_WGPUGL_TRACE=3)
+        // Debugging: values starting with CQ_ in the address bar become environment variables
+        // (?CQ_WGPUGL_TRACE=3)
         for (const [k, v] of new URLSearchParams(location.search)) if (/^CQ_[A-Z0-9_]+$/.test(k)) env[k] = v;
         M.addRunDependency("cq-persist");
         FS.syncfs(true, (err) => {

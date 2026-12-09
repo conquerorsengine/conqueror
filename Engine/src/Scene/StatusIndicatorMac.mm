@@ -1,5 +1,6 @@
-// Godot StatusIndicator, macOS: menü çubuğunda NSStatusItem (simge, ipucu, görünürlük, sağ tıkta NSMenu). Godot'un macOS
-// uygulaması gibi düğme fare inişinde eylem gönderir. Yalnız macOS'ta derlenir (iOS'ta menü çubuğu yok); ARC açık (-fobjc-arc)
+// Godot StatusIndicator, macOS: an NSStatusItem in the menu bar (icon, tooltip, visibility, an NSMenu on right click). Like
+// Godot's macOS implementation the button sends the action on mouse down. Built only on macOS (iOS has no menu bar); ARC on
+// (-fobjc-arc)
 #include "Scene/StatusIndicatorMac.h"
 
 #import <AppKit/AppKit.h>
@@ -14,10 +15,10 @@ namespace Conqueror::StatusIndicatorMac
     struct Item
     {
         NSStatusItem* Status = nil;
-        NSMenu* Menu = nil;                      // yoksa sağ tık yalnız "pressed" verir
-        CQStatusIndicatorTarget* Target = nil;   // düğmenin ve menü öğelerinin hedefi (onlar hedefi zayıf tutar)
+        NSMenu* Menu = nil;                      // otherwise a right click gives only "pressed"
+        CQStatusIndicatorTarget* Target = nil;   // the target of the button and the menu items (they hold the target weakly)
         std::vector<Event> Events;
-        int SyntheticButton = 0;                 // otomasyonun performClick'i: fare düğmesi olaydan değil buradan
+        int SyntheticButton = 0;                 // the automation's performClick: the mouse button from here, not from the event
     };
 }
 
@@ -31,7 +32,8 @@ namespace
         return text ? text : @"";
     }
 
-    // Fare konumu: Cocoa'nın sol alt kökünden GLFW'nin masaüstü noktalarına (sol üst kök, menü çubuklu ekran)
+    // Mouse position: from Cocoa's bottom-left origin to GLFW's desktop points (top-left origin, the screen
+    // with the menu bar)
     void MousePosition(SIM::Event& e)
     {
         const NSPoint p = [NSEvent mouseLocation];
@@ -59,7 +61,7 @@ namespace
     int button = item->SyntheticButton;
     if (!button)
     {
-        button = 1;   // Godot gibi: olay fare olayı değilse (ör. erişilebilirlik ile basma) sol
+        button = 1;   // Like Godot: left if the event is not a mouse event (e.g. pressed through accessibility)
         NSEvent* event = [NSApp currentEvent];
         if (event)
         {
@@ -71,12 +73,12 @@ namespace
                     break;
                 case NSEventTypeOtherMouseDown:
                 case NSEventTypeOtherMouseUp:
-                    button = event.buttonNumber == 2 ? 3 : 0;   // yan düğmeler Linux / Windows tepsisinde de yok
+                    button = event.buttonNumber == 2 ? 3 : 0;   // the side buttons are not in the Linux / Windows tray either
                     break;
                 case NSEventTypeLeftMouseDown:
                 case NSEventTypeLeftMouseUp:
                     if (event.modifierFlags & NSEventModifierFlagControl)
-                        button = 2;   // Ctrl+tık macOS'ta sağ tıktır
+                        button = 2;   // Ctrl+click is a right click on macOS
                     break;
                 default:
                     break;
@@ -89,7 +91,8 @@ namespace
     e.Button = button;
     MousePosition(e);
     item->Events.push_back(e);
-    // Sağ tık: menü düğmenin altında (Windows'taki gibi; seçim menuItemChosen ile gelir). Otomasyonun tıklaması kalıcı menü açmaz
+    // Right click: the menu below the button (as on Windows; the choice comes through menuItemChosen). The automation's click
+    // does not open a modal menu
     if (button == 2 && item->Menu && !item->SyntheticButton)
     {
         NSStatusBarButton* view = item->Status.button;
@@ -119,7 +122,7 @@ namespace Conqueror::StatusIndicatorMac
 
     Item* Create()
     {
-        [NSApplication sharedApplication];   // GLFW zaten açar; menü çubuğu bağlantısı uygulama nesnesini ister
+        [NSApplication sharedApplication];   // GLFW already opens it; the menu bar connection wants the application object
         NSStatusItem* status = [[NSStatusBar systemStatusBar] statusItemWithLength:NSSquareStatusItemLength];
         if (!status)
             return nullptr;
@@ -147,12 +150,12 @@ namespace Conqueror::StatusIndicatorMac
                 item->Status.button.target = nil;
                 [[NSStatusBar systemStatusBar] removeStatusItem:item->Status];
             }
-            delete item;   // ARC: öğe, menü ve hedef bırakılır
+            delete item;   // ARC: the item, the menu and the target are released
         };
         if ([NSThread isMainThread])
             destroy();
         else
-            dispatch_async(dispatch_get_main_queue(), destroy);   // AppKit nesnelerine yalnız ana iş parçacığı dokunur
+            dispatch_async(dispatch_get_main_queue(), destroy);   // Only the main thread touches AppKit objects
     }
 
     void SetTooltip(Item* item, const std::string& tooltip)
@@ -163,7 +166,8 @@ namespace Conqueror::StatusIndicatorMac
 
     void SetVisible(Item* item, bool visible)
     {
-        // Görünürlük her zaman açıkça verilir: AppKit gizlenmiş öğeyi kullanıcı ayarlarına yazar, sonraki açılışta da gizli gelirdi
+        // The visibility is always given explicitly: AppKit writes a hidden item into the user defaults, and it would come hidden
+        // on the next launch too
         if (item)
             [item->Status setVisible:visible ? YES : NO];
     }
@@ -180,7 +184,7 @@ namespace Conqueror::StatusIndicatorMac
                                                          bytesPerRow:width * 4 bitsPerPixel:32];
         if (rep)
         {
-            // NSBitmapImageRep varsayılanı ön çarpımlı alfa (Godot'un macOS simgesi gibi)
+            // The NSBitmapImageRep default is premultiplied alpha (like Godot's macOS icon)
             unsigned char* dst = rep.bitmapData;
             const NSInteger stride = rep.bytesPerRow;
             for (int y = 0; y < height; ++y)
@@ -194,7 +198,8 @@ namespace Conqueror::StatusIndicatorMac
                     d[2] = (unsigned char)(s[2] * a / 255);
                     d[3] = (unsigned char)a;
                 }
-            // Menü çubuğu ~22 pt: simge 18 pt'ye sığar, pikseller Retina ekranda keskinlik için korunur
+            // The menu bar is ~22 pt: the icon fits in 18 pt, the pixels are kept for sharpness on a
+            // Retina display
             const CGFloat side = 18.0, longest = (CGFloat)std::max(width, height);
             const NSSize size = NSMakeSize(side * width / longest, side * height / longest);
             rep.size = size;
@@ -224,7 +229,7 @@ namespace Conqueror::StatusIndicatorMac
             }
             NSMenuItem* entry = [[NSMenuItem alloc] initWithTitle:Text(labels[i]) action:@selector(menuItemChosen:) keyEquivalent:@""];
             entry.target = item->Target;
-            entry.tag = (NSInteger)i;   // Linux / Windows gibi ayraçlar dahil sıra
+            entry.tag = (NSInteger)i;   // The order including the separators, like Linux / Windows
             [menu addItem:entry];
         }
         item->Menu = menu;

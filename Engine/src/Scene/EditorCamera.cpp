@@ -59,8 +59,8 @@ namespace Conqueror
             return;
         }
 
-        // Dinamik kırpma (Unity "Dynamic Clipping"): çok uzaklaşınca yakın düzlem uzaklıkla büyür; sabit 0.1 m'de
-        // 3000 m'deki derinlik çözünürlüğü ~5 m'ye düşüp yüzeyler ve ızgara titriyordu
+        // Dynamic clipping (Unity "Dynamic Clipping"): when far away the near plane grows with the distance; at a
+        // fixed 0.1 m the depth resolution at 3000 m dropped to ~5 m and surfaces and the grid flickered
         const float nearClip = std::max(m_NearClip, m_Distance * 0.0005f);
         const float farClip = std::max(m_FarClip, m_Distance * 50.0f);
         m_Projection = glm::perspective(glm::radians(m_FOV), m_AspectRatio, nearClip, farClip);
@@ -81,7 +81,7 @@ namespace Conqueror
         glm::quat orientation = GetOrientation();
         m_ViewMatrix = glm::translate(glm::mat4(1.0f), m_Position) * glm::toMat4(orientation);
         m_ViewMatrix = glm::inverse(m_ViewMatrix);
-        // Uzaklık değişince (zoom) dinamik kırpma güncellensin
+        // Let the dynamic clipping update when the distance changes (zoom)
         UpdateProjection();
     }
 
@@ -113,11 +113,12 @@ namespace Conqueror
         glm::vec2 delta = (mouse - m_InitialMousePosition) * 0.003f;
         m_InitialMousePosition = mouse;
 
-        // Tuş görünümün dışında basıldı (ör. Hierarchy'de sağ tık): fare gezinmesi yok, klavye ve tekerlek çalışır
+        // The button was pressed outside the view (e.g. a right click in the Hierarchy): no mouse navigation, the
+        // keyboard and the wheel work
         if (!m_MouseNavigation)
         {
         }
-        // 1. Alt Tuşu İle Fare Kontrolü (Orbit, Pan, Zoom)
+        // 1. Mouse control with the Alt key (Orbit, Pan, Zoom)
         else if (Input::IsKeyPressed(Key::LeftAlt))
         {
             if (m_CameraMode == EditorCameraMode::Orthographic2D)
@@ -137,7 +138,7 @@ namespace Conqueror
                     MouseZoom(delta.y);
             }
         }
-        // 2. Sağ Tık Serbest Serbest Bakış (Unreal / Unity Stili RMB Rotate)
+        // 2. Right-click free look (Unreal / Unity style RMB Rotate)
         else if (Input::IsMouseButtonPressed(Mouse::ButtonRight))
         {
             if (m_CameraMode == EditorCameraMode::Perspective3D)
@@ -146,10 +147,10 @@ namespace Conqueror
                 MousePan2D(delta);
         }
 
-        // 3. WASD + QE Kamera Gezinmesi (W: İleri, S: Geri, A: Sol, D: Sağ, E: Yukarı, Q: Aşağı)
+        // 3. WASD + QE camera movement (W: forward, S: back, A: left, D: right, E: up, Q: down)
         if (allowKeyMovement)
         {
-        // Uzaklaşınca tuşla gezinme de hızlanır (3000 m'de 12 m/s piksel altında kalıyordu)
+        // Key movement speeds up too when far away (at 3000 m, 12 m/s stayed below a pixel)
         float moveSpeed = std::max(12.0f, m_Distance * 0.5f);
         if (m_CameraMode == EditorCameraMode::Orthographic2D)
             moveSpeed = m_OrthographicSize * 2.0f;
@@ -182,9 +183,9 @@ namespace Conqueror
         }
         }
 
-        // Scroll zoom: poll yoluyla okunur (ImGui'nin event yutmasından bağımsız).
-        // Event yolu (OnMouseScroll) bilerek boştur, çift uygulamamak için.
-        // Yalnız fare görünümün üstündeyken (Unity: tekerlek, altındaki pencereyi kaydırır)
+        // Scroll zoom: read by polling (independent of ImGui swallowing the event). The event path
+        // (OnMouseScroll) is empty on purpose, so it is not applied twice. Only while the mouse is
+        // over the view (Unity: the wheel scrolls the window under it)
         if (m_ScrollEnabled)
             ApplyScroll();
 
@@ -217,8 +218,8 @@ namespace Conqueror
 
     bool EditorCamera::OnMouseScroll([[maybe_unused]] MouseScrolledEvent& e)
     {
-        // Bilerek boş: scroll, OnUpdate içinde poll yoluyla uygulanır.
-        // Event yolu da açık kalsa çift zoom olurdu (ImGui yutmadığında).
+        // Empty on purpose: the scroll is applied by polling in OnUpdate. If the event path stayed
+        // on as well, it would zoom twice (when ImGui does not swallow it).
         return false;
     }
 
@@ -233,7 +234,8 @@ namespace Conqueror
     void EditorCamera::MouseZoom2D(float delta)
     {
         m_OrthographicSize -= delta * m_OrthographicSize;
-        // 3D gibi pratikte sınırsız (eskiden 1..500 arasına sıkışıyordu); çarpımsal adım hiç sıfıra inmez
+        // Practically unlimited like 3D (it used to be clamped to 1..500); the multiplicative step never
+        // reaches zero
         m_OrthographicSize = std::clamp(m_OrthographicSize, 0.01f, 1.0e6f);
         UpdateProjection();
     }

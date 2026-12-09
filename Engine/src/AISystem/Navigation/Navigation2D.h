@@ -8,22 +8,22 @@
 #include <string>
 #include <vector>
 
-// 2D gezinme (Godot NavigationRegion2D / NavigationAgent2D / NavigationObstacle2D / NavigationLink2D): XY düzleminde yürünebilir
-// bölgeler (dış çizgi çokgeni) hücre ızgarasına rasterleştirilir; bölgenin içindeki statik 2D çarpıştırıcılar (kutu, daire, kapsül,
-// çokgen, katı karolar) ve Carve engeller ajan yarıçapı kadar şişirilip çıkarılır. Örtüşen / bitişik bölgeler birleşir. Yol bulma
-// 8 komşulu A* (köşe kesmeden, bağlantılarla) + görüş hattı ile köşe noktalarına indirgeme. Ajanlar yolu izler, birbirinden ve
-// kaçınma engellerinden sakınır; hedefe ulaşamazsa en yakın noktaya gider
+// 2D navigation (Godot NavigationRegion2D / NavigationAgent2D / NavigationObstacle2D / NavigationLink2D): walkable regions on the
+// XY plane (an outline polygon) are rasterised into a cell grid; the static 2D colliders inside the region (box, circle, capsule,
+// polygon, solid tiles) and Carve obstacles are inflated by the agent radius and subtracted. Overlapping / adjacent regions merge.
+// Pathfinding is 8-neighbour A* (without cutting corners, with links) + reduction to corner points with line of sight. Agents
+// follow the path and avoid each other and the avoidance obstacles; if they cannot reach the target they go to the nearest point
 namespace Conqueror
 {
     class Scene;
 
     struct NavigationRegion2DComponent
     {
-        std::vector<glm::vec2> Outline{ { -5.0f, -5.0f }, { 5.0f, -5.0f }, { 5.0f, 5.0f }, { -5.0f, 5.0f } };   // yerel, yürünebilir alan
-        float CellSize = 0.1f;          // ızgara çözünürlüğü (birim)
-        float AgentRadius = 0.25f;      // kenarlardan ve engellerden bu kadar uzak durulur
-        bool ParseColliders = true;     // bölge içindeki statik 2D çarpıştırıcılar ve katı karolar engel
-        float TravelCost = 1.0f;        // bu bölgede yürümenin maliyet çarpanı
+        std::vector<glm::vec2> Outline{ { -5.0f, -5.0f }, { 5.0f, -5.0f }, { 5.0f, 5.0f }, { -5.0f, 5.0f } };   // local, the walkable area
+        float CellSize = 0.1f;          // grid resolution (units)
+        float AgentRadius = 0.25f;      // stays this far away from the edges and obstacles
+        bool ParseColliders = true;     // the static 2D colliders and solid tiles inside the region are obstacles
+        float TravelCost = 1.0f;        // the cost multiplier of walking in this region
         bool Enabled = true;
         // Okunur
         int WalkableCells = 0;
@@ -33,21 +33,21 @@ namespace Conqueror
     struct NavigationAgent2DComponent
     {
         glm::vec2 TargetPosition{ 0.0f };
-        bool HasTarget = false;               // TargetPosition ayarlanınca (Inspector / betik) true
+        bool HasTarget = false;               // true when TargetPosition is set (Inspector / script)
         float MaxSpeed = 3.0f;                // birim / saniye
-        float PathDesiredDistance = 0.15f;    // bir yol noktasına bu kadar yaklaşınca sıradakine geçer
-        float TargetDesiredDistance = 0.15f;  // hedefe bu kadar yaklaşınca biter
-        float Radius = 0.25f;                 // kaçınma yarıçapı
+        float PathDesiredDistance = 0.15f;    // moves on to the next path point when this close to one
+        float TargetDesiredDistance = 0.15f;  // finishes when this close to the target
+        float Radius = 0.25f;                 // avoidance radius
         bool AvoidanceEnabled = true;
-        bool AutoMove = true;                 // nesneyi kendisi yürütür (Character Body 2D / Rigidbody 2D varsa onlarla)
-        float RepathInterval = 0.25f;         // hedef hareket ediyorsa yol bu sıklıkta yenilenir (saniye)
+        bool AutoMove = true;                 // moves the object itself (with the Character Body 2D / Rigidbody 2D if present)
+        float RepathInterval = 0.25f;         // if the target moves, the path is refreshed at this interval (seconds)
         // Okunur
         bool Finished = true;
         bool Reachable = true;
         glm::vec2 NextPathPosition{ 0.0f };
         glm::vec2 Velocity{ 0.0f };
         float PathLength = 0.0f;
-        // Çalışma zamanı
+        // Runtime
         std::vector<glm::vec2> Path;
         int PathIndex = 0;
         glm::vec2 PathTarget{ 1e30f };
@@ -56,10 +56,10 @@ namespace Conqueror
 
     struct NavigationObstacle2DComponent
     {
-        float Radius = 0.5f;                  // daire engel (Size sıfırsa)
+        float Radius = 0.5f;                  // a circle obstacle (if Size is zero)
         glm::vec2 Size{ 0.0f };               // kutu engel (yerel, tam boyut)
-        bool CarveNavigation = true;          // gezinme alanından oyar (hareket edince güncellenir)
-        bool AvoidanceEnabled = true;         // ajanlar ondan sakınır
+        bool CarveNavigation = true;          // carves the navigation area (updated when it moves)
+        bool AvoidanceEnabled = true;         // agents avoid it
     };
 
     struct NavigationLink2DComponent
@@ -73,20 +73,21 @@ namespace Conqueror
 
     namespace Navigation2D
     {
-        // Bölgeleri (yeniden) ızgaraya dök; Play başında ve değişiklikte kendiliğinden çağrılır
+        // (Re)rasterise the regions into the grid; called by itself at Play start and on changes
         CQ_API void Bake(Scene& scene);
         CQ_API bool IsBaked(Scene& scene);
-        // Yol: köşe noktaları (başlangıç dahil); hedefe varılamazsa en yakın noktaya, complete = false. Yol yoksa false
+        // Path: corner points (the start included); if the target cannot be reached, to the nearest point, complete =
+        // false. false if there is no path
         CQ_API bool FindPath(Scene& scene, const glm::vec2& start, const glm::vec2& end, std::vector<glm::vec2>& outPath, bool* complete = nullptr);
         CQ_API bool IsWalkable(Scene& scene, const glm::vec2& point);
-        // En yakın yürünebilir nokta (maxDistance içinde)
+        // The nearest walkable point (within maxDistance)
         CQ_API bool ClosestPoint(Scene& scene, const glm::vec2& point, glm::vec2& out, float maxDistance = 5.0f);
-        // Ajanlar (oyunda her kare)
+        // Agents (every frame in the game)
         CQ_API void Update(Scene& scene, float dt);
         CQ_API void OnRuntimeStart(Scene& scene);
         CQ_API void ForgetScene(Scene* scene);
         CQ_API bool SetTarget(Scene& scene, uint32_t entity, const glm::vec2& target);
-        // Düzenleyici: seçili bölgelerin yürünebilir alanı, bağlantılar ve ajan yolları
+        // Editor: the walkable area of the selected regions, the links and the agent paths
         CQ_API void DrawEditorGizmos(Scene& scene, const std::vector<uint32_t>& selection);
     }
 

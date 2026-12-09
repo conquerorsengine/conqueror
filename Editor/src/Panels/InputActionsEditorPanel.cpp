@@ -69,7 +69,8 @@ namespace Conqueror::Editor
             buf[size - 1] = 0;
         }
 
-        // Bağlama ekle menüsünün öğeleri: görünen ad, composite türü (boş: tek bağlama)
+        // The items of the add-binding menu: the shown name, the composite type (empty: a single
+        // binding)
         struct AddItem
         {
             const char* Label;
@@ -84,7 +85,7 @@ namespace Conqueror::Editor
         };
     }
 
-    // ================================================================== açma / kaydetme / değişiklik
+    // ================================================================== open / save / change
 
     bool InputActionsEditorPanel::Open(const std::string& path)
     {
@@ -125,7 +126,7 @@ namespace Conqueror::Editor
 
     void InputActionsEditorPanel::BeginEdit()
     {
-        // Sürüklenen bir alan (ör. Duration) her karede değişir: tek geri alma adımı
+        // A dragged field (e.g. Duration) changes every frame: a single undo step
         static bool s_Continuous = false;
         if (!ImGui::GetCurrentContext() || !ImGui::IsAnyItemActive())
             s_Continuous = false;
@@ -205,7 +206,7 @@ namespace Conqueror::Editor
     void InputActionsEditorPanel::BindingBlock(const InputActionDef& action, int binding, int& first, int& last) const
     {
         first = binding;
-        // Parça seçiliyse kökü bul
+        // If a part is selected find the root
         while (first > 0 && action.Bindings[(size_t)first].IsPart())
             --first;
         last = first + 1;
@@ -233,14 +234,14 @@ namespace Conqueror::Editor
         return false;
     }
 
-    // ================================================================== düzenleme işlemleri
+    // ================================================================== editing operations
 
     int InputActionsEditorPanel::AddMap(const std::string& name)
     {
         BeginEdit();
         InputActionMapDef map;
         map.Name = UniqueMapName(name.empty() ? std::string("New action map") : name);
-        // Unity: yeni haritada boş bir eylem ve bağlaması
+        // Unity: an empty action and its binding in a new map
         InputActionDef action;
         action.Name = "New action";
         InputBindingDef b;
@@ -404,7 +405,7 @@ namespace Conqueror::Editor
             auto& action = map.Actions[(size_t)m_Sel.Action];
             int first = 0, last = 0;
             BindingBlock(action, m_Sel.Binding, first, last);
-            // Parça seçiliyse yalnız o parça, değilse bağlama / bütün composite
+            // If a part is selected only that part, otherwise the binding / the whole composite
             if (action.Bindings[(size_t)m_Sel.Binding].IsPart())
             {
                 first = m_Sel.Binding;
@@ -412,7 +413,7 @@ namespace Conqueror::Editor
             }
             action.Bindings.erase(action.Bindings.begin() + first, action.Bindings.begin() + last);
             Select(m_Sel.Map, m_Sel.Action, action.Bindings.empty() ? -1 : std::min(first, (int)action.Bindings.size() - 1));
-            // Seçim bir parçaya düşerse köke çık
+            // If the selection falls on a part go up to the root
             if (m_Sel.Binding >= 0)
             {
                 int f = 0, l = 0;
@@ -514,7 +515,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ================================================================== çizim
+    // ================================================================== drawing
 
     void InputActionsEditorPanel::OnImGuiRender()
     {
@@ -659,7 +660,7 @@ namespace Conqueror::Editor
 
     void InputActionsEditorPanel::DrawToolbar()
     {
-        // Kontrol şeması
+        // Control scheme
         ImGui::SetNextItemWidth(210.0f);
         const std::string schemePreview = m_Scheme.empty() ? std::string("All Control Schemes") : m_Scheme;
         if (ImGui::BeginCombo("##iaScheme", schemePreview.c_str()))
@@ -727,7 +728,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Control schemes group bindings by device (Keyboard&Mouse, Gamepad ...).\nSelecting one shows only its bindings; new bindings are added to it.");
 
-        // Aygıt süzgeci (seçili şemanın aygıtları)
+        // Device filter (the selected scheme's devices)
         if (!m_Scheme.empty())
             if (const InputControlSchemeDef* scheme = [&]() -> const InputControlSchemeDef* {
                     for (const auto& s : m_Data.Schemes)
@@ -761,7 +762,7 @@ namespace Conqueror::Editor
         if (m_AutoSave && IsDirty())
             Save();
 
-        // Arama (sağda)
+        // Search (on the right)
         const float searchWidth = 230.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10.0f, ImGui::GetWindowContentRegionMax().x - searchWidth));
         ImGui::SetNextItemWidth(searchWidth);
@@ -870,7 +871,7 @@ namespace Conqueror::Editor
         const InputControlKind control = m_Data.Maps[(size_t)mapIndex].Actions[(size_t)actionIndex].Control;
         for (const auto& item : kAddItems)
         {
-            // Vector 2: 2D Vector; Axis / Button: 1D Axis; Any: hepsi. Modifier composite'leri her türe uyar.
+            // Vector 2: 2D Vector; Axis / Button: 1D Axis; Any: all. Modifier composites fit every type.
             const std::string composite = item.Composite;
             if (composite == "2DVector" && control != InputControlKind::Vector2 && control != InputControlKind::Any)
                 continue;
@@ -995,7 +996,7 @@ namespace Conqueror::Editor
                 DrawAddBindingMenu(mapIndex, ai);
                 ImGui::EndPopup();
             }
-            // "+" bağlama ekle
+            // "+" add binding
             ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
             if (ImGui::SmallButton(ICON_FA_PLUS "##addBinding"))
                 addMenuAction = ai;
@@ -1018,7 +1019,7 @@ namespace Conqueror::Editor
                     BindingBlock(action, bi, first, last);
                     if (b.IsPart())
                     {
-                        bi = last;   // köksüz parça (bozuk dosya): atla
+                        bi = last;   // a part without a root (a broken file): skip
                         continue;
                     }
                     bool visible = BindingVisible(b);
@@ -1291,7 +1292,7 @@ namespace Conqueror::Editor
             bool in = false;
             if (isComposite && last > first + 1)
             {
-                // Composite: bütün parçalar bu şemadaysa işaretli
+                // Composite: checked if all parts are in this scheme
                 in = true;
                 for (int k = first + 1; k < last; ++k)
                 {
@@ -1308,7 +1309,8 @@ namespace Conqueror::Editor
             if (ImGui::Checkbox(scheme.Name.c_str(), &in))
             {
                 BeginEdit();
-                // Composite: bütün parçalar birlikte (kökte grup tutulmaz); tek bağlama / parça: yalnız kendisi
+                // Composite: all parts together (no group kept on the root); a single binding / part: only
+                // itself
                 const int from = isComposite ? first + 1 : binding, to = isComposite ? last : binding + 1;
                 for (int k = from; k < to; ++k)
                 {
@@ -1376,7 +1378,7 @@ namespace Conqueror::Editor
                 action.Bindings.insert(action.Bindings.begin() + first, block.begin(), block.end());
                 Select(m_Sel.Map, m_Sel.Action, first);
                 EndEdit();
-                return;   // b geçersiz
+                return;   // b invalid
             }
             if (b.Composite == "2DVector")
             {
@@ -1451,7 +1453,7 @@ namespace Conqueror::Editor
             if (InputActionAssets::FindControl(path) && std::find(m_ListenMatches.begin(), m_ListenMatches.end(), path) == m_ListenMatches.end())
                 m_ListenMatches.push_back(path);
         };
-        // Klavye: bu karede basılan tuşlar
+        // Keyboard: the keys pressed this frame
         for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; ++key)
             if (ImGui::IsKeyPressed((ImGuiKey)key, false))
             {
@@ -1460,7 +1462,7 @@ namespace Conqueror::Editor
                     if (c.Source == InputControlSource::Key && c.Code == code)
                         add(c.Path);
             }
-        // Gamepad: düğmeler, tetikler, çubuk yönleri (bağlı her gamepad)
+        // Gamepad: buttons, triggers, stick directions (every connected gamepad)
         for (int pad = 0; pad < 4; ++pad)
         {
             if (!Input::IsGamepadConnected(pad))
@@ -1524,7 +1526,7 @@ namespace Conqueror::Editor
                 m_PickerSearch[0] = 0;
                 m_Listening = false;
                 m_ListenMatches.clear();
-                // Unity açılır listesi gibi alanın hemen altında, alan genişliğinde
+                // Right under the field like a Unity drop-down, at the field's width
                 m_PickerPos[0] = ImGui::GetItemRectMin().x;
                 m_PickerPos[1] = ImGui::GetItemRectMax().y + 2.0f;
                 m_PickerWidth = ImGui::GetItemRectSize().x;
@@ -1541,14 +1543,14 @@ namespace Conqueror::Editor
         ImGui::SetNextWindowSizeConstraints(ImVec2(std::max(330.0f, m_PickerWidth), 120.0f), ImVec2(std::max(460.0f, m_PickerWidth), 520.0f));
         if (ImGui::BeginPopup("##controlPicker"))
         {
-            // Listen: basılan kontroller listelenir, seçilen atanır
+            // Listen: the pressed controls are listed, the chosen one is assigned
             if (UI::ToggleButton(m_Listening ? ICON_FA_EAR_LISTEN "  Listening... press a key, button or move a stick" : ICON_FA_EAR_LISTEN "  Listen",
                                  m_Listening, ImVec2(-1.0f, 0.0f)))
                 m_ListenMatches.clear();
             if (m_Listening)
             {
                 ListenForInput();
-                // Fare: bu alana tıklayınca / kaydırınca
+                // Mouse: when this field is clicked / scrolled
                 const ImVec2 areaSize(-1.0f, 46.0f);
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.20f, 0.24f, 1.0f));
                 ImGui::Button(ICON_FA_COMPUTER_MOUSE "  Click or scroll here to bind the mouse##mouseArea", areaSize);
@@ -1577,7 +1579,7 @@ namespace Conqueror::Editor
             }
             ImGui::SetNextItemWidth(-1.0f);
             ImGui::InputTextWithHint("##pickerSearch", ICON_FA_MAGNIFYING_GLASS "  Search controls", m_PickerSearch, sizeof(m_PickerSearch));
-            // Seçili şemanın aygıtları (yoksa hepsi)
+            // The selected scheme's devices (all if none)
             std::vector<std::string> devices = { "Keyboard", "Mouse", "Gamepad" };
             if (!m_Scheme.empty())
                 for (const auto& s : m_Data.Schemes)
@@ -1664,7 +1666,7 @@ namespace Conqueror::Editor
             const auto& catalog = interactions ? InputActionAssets::InteractionCatalog() : InputActionAssets::ProcessorCatalog();
             for (const auto& info : catalog)
             {
-                // 2B olmayan değere 2B işlemcileri önerme (ve tersi)
+                // Do not suggest 2D processors for a non-2D value (and vice versa)
                 const std::string name = info.Name;
                 const bool vectorOnly = name == "invertVector2" || name == "normalizeVector2" || name == "scaleVector2" || name == "stickDeadzone";
                 const bool scalarOnly = name == "axisDeadzone" || name == "clamp" || name == "normalize";
@@ -1704,9 +1706,10 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             if (ImGui::SmallButton(ICON_FA_XMARK))
                 remove = i;
-            // Parametreler (katalogdaki varsayılanlar + dosyadakiler)
+            // Parameters (the defaults in the catalog + those in the file)
             std::vector<std::pair<std::string, float>> params = info ? info->Defaults : std::vector<std::pair<std::string, float>>{};
-            // Yapılandırılmış bağlama lambda'da yakalanmaz (C++17 / eski clang: OpenHarmony araç zinciri)
+            // A structured binding is not captured in a lambda (C++17 / old clang: the OpenHarmony
+            // toolchain)
             for (const auto& entry : spec.Params)
                 if (std::none_of(params.begin(), params.end(), [&](const auto& p) { return p.first == entry.first; }))
                     params.push_back({ entry.first, entry.second });

@@ -11,25 +11,28 @@ namespace Conqueror
     class Scene;
     namespace CQS { class Value; }
 
-    // Godot sinyalleri: bir nesne adlandırılmış bir olay yayar, ona bağlanan nesnelerin betik metotları çağrılır.
-    // Bağlantılar betikten (SignalConnect) ya da kalıcı olarak Signal Connections bileşeninden kurulur.
-    // Motorun kendi yaydığı sinyaller: body_entered / body_exited (tetikleyiciler), collided, pressed (UI düğmesi).
+    // Godot signals: an object emits a named event, and the script methods of the objects connected to it are
+    // called. Connections are made from a script (SignalConnect) or persistently with the Signal Connections
+    // component. Signals the engine emits itself: body_entered / body_exited (triggers), collided, pressed (UI
+    // button).
     struct SignalConnectionsComponent
     {
-        // Satır başına bir bağlantı: "sinyal -> HedefNesne.Metot" (sonuna " oneshot" eklenebilir; hedef "self" olabilir)
+        // One connection per line: "signal -> TargetObject.Method" (" oneshot" may be appended; the target may be
+        // "self")
         std::string Connections;
 
-        // Çalışma zamanı
+        // Runtime
         std::string AppliedFrom;
         bool Applied = false;
     };
 
-    // Signal Receiver (Unity Timeline Signal Receiver): Signal varlığı (.cqsignal) bu nesneye ulaşınca (Timeline'daki
-    // Signal Emitter ya da SignalSend) tepkiler çalışır: hedef nesnenin betik metodu (isteğe bağlı metin argümanıyla).
+    // Signal Receiver (Unity Timeline Signal Receiver): when a Signal asset (.cqsignal) reaches this object (a Signal
+    // Emitter on the Timeline or SignalSend), the reactions run: a script method of the target object (with an
+    // optional text argument).
     struct SignalReaction
     {
-        std::string Signal;     // proje göreli .cqsignal
-        uint64_t Target = 0;    // hedef nesne UUID'si (0 = bu nesne)
+        std::string Signal;     // project-relative .cqsignal
+        uint64_t Target = 0;    // target object UUID (0 = this object)
         std::string Method;
         std::string Argument;
     };
@@ -42,9 +45,9 @@ namespace Conqueror
     {
         constexpr const char* Extension = ".cqsignal";
         CQ_API bool Create(const std::string& path);
-        // Nesnedeki Signal Receiver'a sinyal gönder; çalışan tepki sayısı
+        // Send a signal to the Signal Receiver on the object; the number of reactions run
         CQ_API int Send(Scene& scene, uint32_t receiver, const std::string& signalPath);
-        // İki yol aynı sinyal dosyası mı (göreli / mutlak farkı yok sayılır)
+        // Are the two paths the same signal file (the relative / absolute difference is ignored)
         CQ_API bool Same(const std::string& a, const std::string& b);
     }
 
@@ -53,10 +56,11 @@ namespace Conqueror
         CQ_API bool Connect(Scene& scene, uint32_t source, const std::string& signal, uint32_t target, const std::string& method, bool oneShot = false);
         CQ_API bool Disconnect(Scene& scene, uint32_t source, const std::string& signal, uint32_t target, const std::string& method);
         CQ_API bool IsConnected(Scene& scene, uint32_t source, const std::string& signal, uint32_t target, const std::string& method);
-        // Bağlı tüm metotları çağır; çağrılan alıcı sayısı
+        // Call all connected methods; the number of receivers called
         CQ_API int Emit(Scene& scene, uint32_t source, const std::string& signal, const CQS::Value* args, int argc);
         CQ_API int ConnectionCount(Scene& scene, uint32_t source, const std::string& signal);
-        // Kalıcı bağlantıları (bileşen) uygula; silinen varlıkların bağlantılarını temizle
+        // Apply the persistent connections (component); clean up the connections of deleted
+        // entities
         CQ_API void Update(Scene& scene);
         CQ_API void ForgetScene(Scene* scene);
     }

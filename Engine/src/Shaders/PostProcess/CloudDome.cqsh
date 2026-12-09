@@ -1,13 +1,13 @@
 #language GLSL
-// 360: bulut kubbesinin güncellenmesi (yalnızca parça gölgelendiricisi: GL 3.3 / 4.1, GLES 3.0 ve GL çeviri katmanlarında da çalışır).
-// Kubbe 4x4 bloklara bölünür; her karede her bloğun Bayer sırasındaki tek texel'i ele alınır (16 karede bütün texel'ler). Kameranın gördüğü
-// texel'ler (görüş alanı + %15 pay) her turda (16 kare), görmediği texel'ler sekiz turda bir (128 kare) yeniden hesaplanıp eski değerle
-// karıştırılır.
-//   u_Pass 0: kubbe hedefine, texel başına: yeni kubbede bütün texel'ler, yeniden başlarken görünenler baştan (ağırlık 1)
-//   u_Pass 1: blok hedefine (kubbenin 1/4'ü), blok başına: bu karenin texel'i hesaplanıp eski değerle karıştırılır (gerekmiyorsa eski değer)
-//   u_Pass 2: kubbe hedefine: bu karenin texel'lerine blok hedefindeki değer yazılır, diğerleri olduğu gibi kalır
-// Blok başına bir parça: ışın yürütme yapan parçalar yan yana (her parçada 16'da 1 texel yürütülseydi dalga cephesinin bütün parçaları
-// yürütmenin maliyetini öderdi)
+// 360: updating the cloud dome (fragment shaders only: also runs on GL 3.3 / 4.1, GLES 3.0 and the GL translation layers).
+// The dome is split into 4x4 blocks; every frame one texel of every block is handled in Bayer order (all texels in 16 frames). The texels the
+// camera sees (the field of view + a 15 % margin) are recomputed every round (16 frames), those it does not see once every eight rounds (128 frames),
+// and blended with the old value.
+//   u_Pass 0: into the dome target, per texel: all texels in a new dome, the visible ones from scratch when restarting (weight 1)
+//   u_Pass 1: into the block target (1/4 of the dome), per block: this frame's texel is computed and blended with the old value (the old value if not needed)
+//   u_Pass 2: into the dome target: the value in the block target is written into this frame's texels, the others stay as they are
+// One fragment per block: the fragments doing ray marching sit side by side (if each fragment marched 1 texel in 16, all fragments of the
+// wavefront would pay the cost of the marching)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -27,14 +27,14 @@ void main()
 
 layout(location = 0) out vec4 FragColor;
 
-uniform sampler2D u_Dome;         // geçen karenin kubbesi (u_Pass 1)
-uniform sampler2D u_Update;       // bu karenin blok değerleri (u_Pass 2)
+uniform sampler2D u_Dome;         // the last frame's dome (u_Pass 1)
+uniform sampler2D u_Update;       // this frame's block values (u_Pass 2)
 uniform int u_Pass = 1;
-uniform int u_All = 0;            // u_Pass 0: 1 bütün texel'ler, 0 yalnızca görünenler
-uniform int u_Restart = 0;        // u_Pass 1: görünenler bu karede u_Pass 0 ile baştan hesaplandı (eski değer kalır)
+uniform int u_All = 0;            // u_Pass 0: 1 all texels, 0 only the visible ones
+uniform int u_Restart = 0;        // u_Pass 1: the visible ones were computed from scratch this frame with u_Pass 0 (the old value stays)
 uniform int u_Frame = 0;
 uniform vec2 u_DomeSize = vec2(2048.0, 512.0);
-uniform mat4 u_ViewProj;          // görünürlük: yön (w = 0) bu matrisle ekrana düşüyor mu
+uniform mat4 u_ViewProj;          // visibility: does the direction (w = 0) land on the screen with this matrix
 uniform float u_WeightVisible = 0.25;
 uniform float u_WeightHidden = 0.25;
 uniform float u_CamHeight = 0.0;
@@ -45,7 +45,7 @@ int Bayer4(ivec2 p)
     return m[(p.x & 3) + ((p.y & 3) << 2)];
 }
 
-// Bloğun bu karedeki texel'i
+// The block's texel this frame
 ivec2 FrameTexel(ivec2 block)
 {
     const ivec2 inv[16] = ivec2[16](ivec2(0, 0), ivec2(2, 2), ivec2(2, 0), ivec2(0, 2), ivec2(1, 1), ivec2(3, 3), ivec2(3, 1), ivec2(1, 3),
@@ -94,7 +94,7 @@ void main()
         FragColor = u_Restart != 0 ? old : mix(old, March(t), u_WeightVisible);
         return;
     }
-    // Görünmeyen bloklar 8x8 blokluk karolar hâlinde sırayla (aynı karodaki parçalar birlikte yürütür ya da birlikte atlar)
+    // The invisible blocks in turn as tiles of 8x8 blocks (the fragments in the same tile run together or skip together)
     if ((((p.x >> 3) + (p.y >> 3)) & 7) == ((u_Frame >> 4) & 7))
         FragColor = mix(old, March(t), u_WeightHidden);
     else

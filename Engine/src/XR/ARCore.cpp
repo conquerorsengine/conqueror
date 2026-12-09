@@ -20,7 +20,7 @@
     #include <chrono>
     #include <cmath>
 #elif defined(CQ_PLATFORM_IOS)
-    // iPhone / iPad: aynı AR işlevleri Apple ARKit ile (Platform/iOS/ARKitSession.mm, 256)
+    // iPhone / iPad: the same AR functions with Apple ARKit (Platform/iOS/ARKitSession.mm, 256)
     #include "XR/ARKitBridge.h"
 #endif
 
@@ -88,8 +88,8 @@ namespace Conqueror::ARCore
 #else
     namespace
     {
-        // ------------------------------------------------------------ ARCore C API (birlikte çalışma için kendi bildirimlerimiz;
-        // Google'ın başlığı depoda değil). Türler opak, enumlar int32_t (arcore_c_api.h AR_DEFINE_ENUM)
+        // ------------------------------------------------------------ ARCore C API (our own declarations for interop;
+        // Google's header is not in the repository). The types are opaque, the enums int32_t (arcore_c_api.h AR_DEFINE_ENUM)
         struct ArSession; struct ArConfig; struct ArFrame; struct ArCamera; struct ArPose; struct ArTrackable; struct ArTrackableList;
         struct ArHitResult; struct ArHitResultList;
         using ArStatus = int32_t;
@@ -167,12 +167,12 @@ namespace Conqueror::ARCore
         ArFrame* s_Frame = nullptr;
         ArPose* s_Pose = nullptr;
         bool s_Running = false;
-        bool s_Requested = false;            // Start çağrıldı (izin / kurulum bekleniyor olabilir)
+        bool s_Requested = false;            // Start was called (may be waiting for permission / installation)
         bool s_PermissionAsked = false, s_InstallAsked = false;
         std::chrono::steady_clock::time_point s_NextTry{};
         uint64_t s_Frames = 0;
 
-        // Kamera: dış (OES) doku -> ekran oranında RGBA8 doku
+        // Camera: external (OES) texture -> an RGBA8 texture at the screen ratio
         GLuint s_CameraTexture = 0, s_ColorTexture = 0, s_Fbo = 0, s_Program = 0, s_Vao = 0;
         GLint s_UVLocation = -1;
         int s_TexW = 0, s_TexH = 0, s_DisplayW = 0, s_DisplayH = 0, s_Rotation = -1;
@@ -204,7 +204,8 @@ namespace Conqueror::ARCore
             }
         }
 
-        // Kamera izni (Android 6+ çalışma zamanı izni): yoksa bir kez istenir, sonra her saniye yeniden bakılır
+        // Camera permission (the Android 6+ run-time permission): asked once if missing, then checked again
+        // every second
         bool HasCameraPermission(JNIEnv* env)
         {
             jobject activity = App()->activity->clazz;
@@ -228,7 +229,8 @@ namespace Conqueror::ARCore
             return granted == 0;
         }
 
-        // Ekran dönüşü (Display.getRotation): kamera görüntüsü ve izdüşüm buna göre döner
+        // Display rotation (Display.getRotation): the camera image and the projection rotate with
+        // it
         int DisplayRotation(JNIEnv* env)
         {
             jobject activity = App()->activity->clazz;
@@ -294,7 +296,8 @@ namespace Conqueror::ARCore
             return shader;
         }
 
-        // Dış doku OES uzantısı istediği için motorun gölgelendirici hattı (SPIR-V) yerine doğrudan GLSL ES
+        // Since the external texture needs the OES extension, GLSL ES directly instead of the engine's
+        // shader pipeline (SPIR-V)
         bool CreateGpuObjects()
         {
             if (s_Program)
@@ -364,7 +367,8 @@ namespace Conqueror::ARCore
             s_TexH = h;
         }
 
-        // Oturum: kullanılabilirlik, gerekirse ARCore kurulumu, kamera izni, oluşturma ve yapılandırma
+        // Session: availability, the ARCore installation if needed, the camera permission, creation
+        // and configuration
         bool TryCreateSession()
         {
             JNIEnv* env = Env();
@@ -383,7 +387,7 @@ namespace Conqueror::ARCore
             }
             if (availability == AR_AVAILABILITY_SUPPORTED_NOT_INSTALLED || availability == AR_AVAILABILITY_SUPPORTED_APK_TOO_OLD)
             {
-                // Google Play Services for AR kurulumu (bir kez kullanıcıya sorulur)
+                // Installing Google Play Services for AR (the user is asked once)
                 int32_t install = -1;
                 s_Api.ArCoreApk_requestInstall(env, activity, s_InstallAsked ? 0 : 1, &install);
                 ClearJniException(env);
@@ -415,8 +419,8 @@ namespace Conqueror::ARCore
                     s_State = "Waiting for camera permission";
                     return false;
                 }
-                // Ölümcül hata (kamera yok, cihaz desteklenmiyor ...): yeniden denenmez (ARCore yarım kalan oturumdan sonra
-                // tekrar denenince süreci düşürebiliyor)
+                // A fatal error (no camera, the device is not supported ...): not retried (ARCore can bring the process
+                // down when retried after a half-finished session)
                 s_Error = "ArSession_create failed (" + std::to_string(created) + ")";
                 s_State = "Unavailable";
                 s_Requested = false;
@@ -485,7 +489,7 @@ namespace Conqueror::ARCore
                 if (state == AR_TRACKING_STATE_TRACKING && !subsumedBy)
                 {
                     Plane p;
-                    p.Id = reinterpret_cast<uintptr_t>(t);   // ARCore aynı izlenebilir için aynı tutamacı verir
+                    p.Id = reinterpret_cast<uintptr_t>(t);   // ARCore gives the same handle for the same trackable
                     float raw[7];
                     s_Api.ArPlane_getCenterPose(s_Session, t, s_Pose);
                     s_Api.ArPose_getPoseRaw(s_Session, s_Pose, raw);
@@ -507,7 +511,8 @@ namespace Conqueror::ARCore
             s_Api.ArTrackableList_destroy(list);
         }
 
-        // Kamera görüntüsü -> ekran boyutunda RGBA8 (ekran dönüşü ve kırpma ARCore'un dönüşümüyle)
+        // The camera image -> RGBA8 at the screen size (the display rotation and the crop with
+        // ARCore's transform)
         void CopyCameraImage(int w, int h)
         {
             const float ndc[8] = { -1, -1, 1, -1, -1, 1, 1, 1 };
@@ -562,7 +567,7 @@ namespace Conqueror::ARCore
             return false;
         }
         s_NextTry = std::chrono::steady_clock::now();
-        return true;   // oturum Update'te kurulur (kullanılabilirlik / izin / kurulum birkaç kare sürebilir)
+        return true;   // the session is set up in Update (availability / permission / installation may take a few frames)
     }
 
     void Stop()
@@ -608,7 +613,7 @@ namespace Conqueror::ARCore
                 return;
             }
         }
-        // Ekran boyutu / dönüşü değiştiyse ARCore'a bildir
+        // Tell ARCore if the display size / rotation changed
         int w = 0, h = 0;
         glfwGetFramebufferSize(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), &w, &h);
         if (w <= 0 || h <= 0)

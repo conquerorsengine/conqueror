@@ -34,7 +34,8 @@
     #include <windows.h>
     #include <shellapi.h>
 #elif defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_IOS)
-    // macOS: menü çubuğu (NSStatusItem, StatusIndicatorMac.mm). iOS / iPadOS'ta menü çubuğu da sistem tepsisi de yok
+    // macOS: the menu bar (NSStatusItem, StatusIndicatorMac.mm). iOS / iPadOS have neither a menu bar nor a system
+    // tray
     #define CQ_STATUS_MAC 1
     #include "Scene/StatusIndicatorMac.h"
 #endif
@@ -43,7 +44,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Simge: RGBA (satır satır, üstten), en çok 64 piksel
+        // Icon: RGBA (row by row, from the top), at most 64 pixels
         struct IconImage
         {
             int Width = 0, Height = 0;
@@ -60,7 +61,7 @@ namespace Conqueror
             unsigned char* px = stbi_load(file.c_str(), &w, &h, &n, 4);
             if (!px)
             {
-                // Dosya yoksa düz bir kare (tepside yine görünür)
+                // A plain square if the file is missing (still visible in the tray)
                 icon.Width = icon.Height = 32;
                 icon.Rgba.assign(32 * 32 * 4, 0);
                 for (size_t i = 0; i < icon.Rgba.size(); i += 4)
@@ -73,7 +74,7 @@ namespace Conqueror
             icon.Width = std::max(1, w * size / std::max(w, h));
             icon.Height = std::max(1, h * size / std::max(w, h));
             icon.Rgba.resize((size_t)icon.Width * icon.Height * 4);
-            // Kutu süzgeciyle küçült
+            // Downscale with a box filter
             for (int y = 0; y < icon.Height; ++y)
                 for (int x = 0; x < icon.Width; ++x)
                 {
@@ -107,7 +108,8 @@ namespace Conqueror
     // ================================================================ Linux / BSD: D-Bus StatusNotifierItem + dbusmenu
     namespace
     {
-        // libdbus çalışma zamanında (dlopen): kurulu değilse özellik kapanır, motor yine çalışır
+        // libdbus at run time (dlopen): if not installed the feature turns off, the engine still
+        // runs
         #define CQ_DBUS_FUNCTIONS(X) \
             X(dbus_error_init) X(dbus_error_free) X(dbus_error_is_set) \
             X(dbus_bus_get_private) X(dbus_bus_request_name) \
@@ -163,7 +165,7 @@ namespace Conqueror
             std::vector<PendingEvent> Events;
         };
 
-        // ---------------------------------------------------------------- yazma yardımcıları
+        // ---------------------------------------------------------------- write helpers
         void Str(DBusMessageIter* it, const std::string& s)
         {
             const char* c = s.c_str();
@@ -183,7 +185,7 @@ namespace Conqueror
             Api().dbus_message_iter_close_container(it, &sub);
         }
 
-        // a(iiay): ARGB32, ağ bayt sırası
+        // a(iiay): ARGB32, network byte order
         void Pixmap(DBusMessageIter* it, const IconImage& icon)
         {
             Container(it, DBUS_TYPE_ARRAY, "(iiay)", [&](DBusMessageIter* arr) {
@@ -250,7 +252,7 @@ namespace Conqueror
         }
         const char* kMenuProperties[] = { "Version", "TextDirection", "Status", "IconThemePath" };
 
-        // Menü öğesinin özellikleri (a{sv}); 0 kök
+        // The menu item's properties (a{sv}); 0 root
         void MenuItemProps(DBusMessageIter* it, const SniItem& item, int id)
         {
             Container(it, DBUS_TYPE_ARRAY, "{sv}", [&](DBusMessageIter* dict) {
@@ -291,7 +293,7 @@ namespace Conqueror
             });
         }
 
-        // ---------------------------------------------------------------- okuma yardımcıları
+        // ---------------------------------------------------------------- read helpers
         std::string ReadString(DBusMessageIter* it)
         {
             if (Api().dbus_message_iter_get_arg_type(it) != DBUS_TYPE_STRING)
@@ -367,7 +369,7 @@ namespace Conqueror
             }
             else if (iface == "org.freedesktop.DBus.Properties" && hasArgs)
             {
-                ReadString(&args);   // arayüz
+                ReadString(&args);   // interface
                 A.dbus_message_iter_next(&args);
                 if (member == "Get")
                 {
@@ -519,7 +521,7 @@ namespace Conqueror
             return DBUS_HANDLER_RESULT_HANDLED;
         }
 
-        // Tepsi barındırıcısının (StatusNotifierWatcher) kayıt yanıtı
+        // The registration reply of the tray host (StatusNotifierWatcher)
         DBusHandlerResult Filter(DBusConnection*, DBusMessage* msg, void* data)
         {
             auto& A = Api();
@@ -626,7 +628,7 @@ namespace Conqueror
             delete item;
         }
 
-        // Bileşenden değişenleri yay, gelen istekleri işle
+        // Emit what changed from the component, handle the incoming requests
         void Pump(SniItem& item, StatusIndicatorComponent& c)
         {
             auto& A = Api();
@@ -737,7 +739,7 @@ namespace Conqueror
                             ParseItemProperties(&args, p.Values);
                         else if (it->second == "layout")
                         {
-                            A.dbus_message_iter_next(&args);   // sürüm
+                            A.dbus_message_iter_next(&args);   // version
                             DBusMessageIter st, arr;
                             A.dbus_message_iter_recurse(&args, &st);
                             A.dbus_message_iter_next(&st);
@@ -943,7 +945,8 @@ namespace Conqueror
             if (changed)
                 Apply(item);
             c.Registered = item.Added;
-            // İleti kuyruğu ana döngüde (glfwPollEvents) işlenir; yalnız bu pencerenin iletileri de burada
+            // The message queue is processed in the main loop (glfwPollEvents); only this window's
+            // messages here too
             MSG msg;
             while (PeekMessageW(&msg, item.Window, 0, 0, PM_REMOVE))
             {
@@ -955,7 +958,8 @@ namespace Conqueror
 #endif
 
 #if defined(CQ_STATUS_MAC)
-    // ================================================================ macOS: menü çubuğu (NSStatusBar / NSStatusItem)
+    // ================================================================ macOS: the menu bar (NSStatusBar /
+    // NSStatusItem)
     namespace
     {
         struct MacItem
@@ -967,7 +971,8 @@ namespace Conqueror
             std::vector<PendingEvent> Events;
         };
 
-        // Test (otomasyon): "getall" izlenecek öğeyi seçer; değerler her expect'te AppKit'ten yeniden okunur
+        // Test (automation): "getall" chooses the item to watch; the values are read again from AppKit on
+        // every expect
         MacItem* s_ProbeItem = nullptr;
         std::map<std::string, std::string> s_ProbeValues;
 
@@ -1039,7 +1044,7 @@ namespace Conqueror
                 item.Menu = c.MenuItems;
                 StatusIndicatorMac::SetMenu(item.Native, c.MenuItems);
             }
-            // Tıklamalar ve menü seçimleri ana döngüde (glfwPollEvents -> NSApp) birikti
+            // The clicks and menu selections accumulated in the main loop (glfwPollEvents -> NSApp)
             for (const auto& ev : StatusIndicatorMac::TakeEvents(item.Native))
             {
                 PendingEvent e;
@@ -1059,7 +1064,7 @@ namespace Conqueror
                 return;
             const StatusIndicatorMac::State st = StatusIndicatorMac::Read(s_ProbeItem->Native);
             s_ProbeValues["ToolTipTitle"] = st.Tooltip;
-            s_ProbeValues["Status"] = st.Visible ? "Active" : "Passive";   // Linux'taki StatusNotifierItem adlarıyla
+            s_ProbeValues["Status"] = st.Visible ? "Active" : "Passive";   // With the StatusNotifierItem names of Linux
             s_ProbeValues["InStatusBar"] = st.InStatusBar ? "1" : "0";
             s_ProbeValues["StatusWindow"] = st.Window;
             s_ProbeValues["IconWidth"] = std::to_string(st.IconPixels);
@@ -1239,7 +1244,8 @@ namespace Conqueror
             p.Pending[serial] = request;
             return true;
 #elif defined(CQ_STATUS_MAC)
-            // Gerçek AppKit yolları: düğmenin hedef / eylemi (performClick), NSMenuItem eylemi; durum NSStatusItem'dan okunur
+            // The real AppKit paths: the button's target / action (performClick), the NSMenuItem action; the state is read
+            // from the NSStatusItem
             const entt::entity e = (entt::entity)entity;
             auto* c = scene.m_Registry.valid(e) ? scene.m_Registry.try_get<StatusIndicatorComponent>(e) : nullptr;
             auto* item = c ? static_cast<MacItem*>(c->Native) : nullptr;

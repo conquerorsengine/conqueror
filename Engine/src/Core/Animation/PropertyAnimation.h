@@ -6,12 +6,12 @@
 #include <string>
 #include <vector>
 
-// Animation Clip (.cqanim, Unity Create > Animation): nesnenin ve alt nesnelerinin bileşen alanlarını zamanla değiştiren
-// anahtarlar (Transform konum / dönüş / ölçek, ışık şiddeti, malzeme rengi, herhangi bir sayı / vektör / renk alanı) ve
-// Animation Event'ler (zamanında betik metodu çağırır).
-//  - Bağlama yolu: canlandırılan kökten alt nesne adları ("" kökün kendisi, "Door/Handle").
-//  - Oynatma: Animation bileşeni (Unity Animation: Play Automatically, Wrap Mode, Speed) ya da betikten AnimationPlay.
-//  - Düzenleme: Animation penceresi (anahtar ekle, kayıt modu, dopesheet, eğri görünümü).
+// Animation Clip (.cqanim, Unity Create > Animation): keys that change the component fields of an object and its children over time
+// (Transform position / rotation / scale, light intensity, material colour, any number / vector / colour field) and
+// Animation Events (call a script method at their time).
+//  - Binding path: child object names from the animated root ("" the root itself, "Door/Handle").
+//  - Playback: the Animation component (Unity Animation: Play Automatically, Wrap Mode, Speed) or AnimationPlay from a script.
+//  - Editing: the Animation window (add key, record mode, dopesheet, curve view).
 namespace Conqueror
 {
     class Scene;
@@ -19,16 +19,16 @@ namespace Conqueror
 
     struct AnimCurveBinding
     {
-        std::string Path;        // kökten alt nesne yolu ("" = kök)
-        std::string Component;   // "Transform" ya da bileşen tür adı ("PointLightComponent")
-        std::string Field;       // Transform: "Position" / "Rotation" / "Scale"; diğerleri alan adı
+        std::string Path;        // the child object path from the root ("" = root)
+        std::string Component;   // "Transform" or the component type name ("PointLightComponent")
+        std::string Field;       // Transform: "Position" / "Rotation" / "Scale"; the field name for the others
         TimelineChannel Channel; // anahtarlar (Rotation derece)
     };
 
     struct AnimEventDef
     {
         float Time = 0.0f;
-        std::string Function;    // kökteki betik metodu
+        std::string Function;    // a script method on the root
         std::string Argument;
     };
 
@@ -46,16 +46,16 @@ namespace Conqueror
         AnimCurveBinding* Find(const std::string& path, const std::string& component, const std::string& field);
     };
 
-    // Unity "Animation" bileşeni: bir klibi doğrudan oynatır (Animator gerektirmez)
+    // Unity's "Animation" component: plays a clip directly (no Animator needed)
     struct AnimationPlayerComponent
     {
-        std::string Clip;                         // .cqanim (varsayılan klip)
-        std::vector<std::string> Clips;           // Unity "Animations" listesi: AnimationPlay(nesne, "Ad") ile oynatılır
+        std::string Clip;                         // .cqanim (the default clip)
+        std::vector<std::string> Clips;           // Unity's "Animations" list: played with AnimationPlay(object, "Name")
         bool PlayAutomatically = true;
-        AnimWrapMode WrapMode = AnimWrapMode::Default;   // Default: klibin Loop ayarı
+        AnimWrapMode WrapMode = AnimWrapMode::Default;   // Default: the clip's Loop setting
         float Speed = 1.0f;
 
-        // Çalışma zamanı (kaydedilmez)
+        // Runtime (not saved)
         float Time = 0.0f;
         bool Playing = false;
         bool Started = false;
@@ -68,25 +68,26 @@ namespace Conqueror
 
         CQ_API bool Load(const std::string& path, PropertyClip& out, std::string* error = nullptr);
         CQ_API bool Save(const std::string& path, const PropertyClip& clip);
-        // Önbellekli (dosya değişince yeniden okunur); yoksa nullptr
+        // Cached (re-read when the file changes); nullptr if none
         CQ_API const PropertyClip* Get(const std::string& path);
         CQ_API void Invalidate(const std::string& path);
 
-        // Kökten alt nesne (ad yolu)
+        // A child object from the root (name path)
         CQ_API Entity ResolvePath(Entity root, const std::string& path);
-        // Nesnenin kökten yolu (Animation penceresi bağlama yolu üretir)
+        // The object's path from the root (the Animation window produces the binding path)
         CQ_API std::string PathOf(Entity root, Entity target);
-        // Alan değeri (vec4) oku / yaz: Transform ya da kayıtlı bileşen alanı
+        // Read / write a field value (vec4): Transform or a registered component field
         CQ_API bool ReadValue(Entity target, const std::string& component, const std::string& field, glm::vec4& out);
         CQ_API bool WriteValue(Entity target, const std::string& component, const std::string& field, const glm::vec4& value);
-        // Klibi t anında köke uygula
+        // Apply the clip to the root at time t
         CQ_API void Apply(Entity root, const PropertyClip& clip, float time);
-        // (from, to] aralığındaki olaylar kökün betiklerinde çağrılır
+        // The events in the (from, to] range are called in the root's scripts
         CQ_API void FireEvents(Scene& scene, Entity root, const PropertyClip& clip, float from, float to);
 
-        // Oyun: Animation bileşenlerini ilerlet
+        // Game: advance the Animation components
         CQ_API void Update(Scene& scene, float dt);
-        // clip: boş = varsayılan klip; dosya yolu ya da bileşenin kliplerinden birinin adı ("DoorOpen")
+        // clip: empty = the default clip; a file path or the name of one of the component's clips
+        // ("DoorOpen")
         CQ_API bool Play(Entity entity, const std::string& clip = std::string());
         CQ_API std::string ResolveClip(const AnimationPlayerComponent& a, const std::string& nameOrPath);
         CQ_API void Stop(Entity entity);

@@ -1,7 +1,7 @@
-// Vehicle - Time Trial (Unreal Vehicle şablonu karşılığı): 840 m'lik kerbli asfalt pist (Racing Line eğrisi + Spline
-// Extrude profilleri, düzenlenebilir; dokular ve veri make_track.py),
-// Khronos CarConcept aracı (Wheel Collider süspansiyonu, otomatik vites, motor sesi), 8 kontrol noktalı
-// 3 turluk zamana karşı yarış, hız / devir / vites / tur HUD'u, pit binası, tribün, lastik bariyerleri.
+// Vehicle - Time Trial (the counterpart of the Unreal Vehicle template): an 840 m asphalt track with kerbs (a Racing
+// Line curve + Spline Extrude profiles, editable; the textures and data from make_track.py), the Khronos CarConcept
+// car (Wheel Collider suspension, an automatic gearbox, engine sound), a 3-lap time trial with 8 checkpoints, a
+// speed / RPM / gear / lap HUD, a pit building, a grandstand, tyre barriers.
 // @EditorCamera 16 22 -4.4 0.81 0.6 83.98   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 OutdoorLighting(-38, -32);
 RenderSettingSet("Fog.Density", 0.0018);
@@ -24,9 +24,10 @@ func Paint(e, c, rough, metal)
     return e;
 }
 
-// Pist motor içinde kurulur: "Racing Line" eğrisi boyunca Spline Extrude profilleri (asfalt, kenar çizgileri, kerbler,
-// çakıl, bariyerler). Eğrinin düğümleri editörde sürüklenince bütün katmanlar ve otomatik pilotun çizgisi birlikte
-// değişir. Pist 12 parçaya bölünür (görünmeyen parçalar çizilmez); her katmanın kendi Mesh Collider'ı var.
+// The track is built inside the engine: Spline Extrude profiles along the "Racing Line" curve (asphalt, edge lines,
+// kerbs, gravel, barriers). When the curve's knots are dragged in the editor, all layers and the autopilot's line
+// change together. The track is split into 12 pieces (invisible pieces are not drawn); each layer has its own Mesh
+// Collider.
 var line = CreateEntity("Racing Line");
 EntityAddComponent(line, "SplineContainer");
 EntitySetComponentField(line, "SplineContainer", "Knots", TRACK_LINE);
@@ -34,9 +35,9 @@ EntitySetComponentField(line, "SplineContainer", "Closed", true);
 EntitySetComponentField(line, "SplineContainer", "ShowGizmo", false);
 var RH = TRACK_ROAD_HALF;
 var RY = TRACK_ROAD_Y;
-var WIN = TRACK_WALL_OFFSET - TRACK_WALL_T / 2.0;     // bariyer iç yüzü
-var WOUT = TRACK_WALL_OFFSET + TRACK_WALL_T / 2.0;    // dış yüzü
-var GW = TRACK_WALL_OFFSET - TRACK_WALL_T - RH - TRACK_KERB_W;   // çakıl genişliği
+var WIN = TRACK_WALL_OFFSET - TRACK_WALL_T / 2.0;     // the barrier's inner face
+var WOUT = TRACK_WALL_OFFSET + TRACK_WALL_T / 2.0;    // outer face
+var GW = TRACK_WALL_OFFSET - TRACK_WALL_T - RH - TRACK_KERB_W;   // gravel width
 var LAYERS = [
     {n: "Asphalt", tex: "asphalt", collide: true, uv: 4.0, rough: 1.0, color: {r: 1, g: 1, b: 1, a: 1},
      profile: [{x: -RH, y: RY, z: 0}, {x: RH, y: RY, z: RH * 2.0 / 4.0}]},
@@ -52,7 +53,8 @@ var LAYERS = [
      profile: [{x: -(TRACK_WALL_OFFSET - TRACK_WALL_T), y: RY - 0.012, z: 0}, {x: -(RH + TRACK_KERB_W), y: RY - 0.012, z: GW / 4.0}]},
     {n: "Gravel Right", tex: "gravel", collide: true, uv: 4.0, rough: 0.95, color: {r: 1, g: 1, b: 1, a: 1},
      profile: [{x: RH + TRACK_KERB_W, y: RY - 0.012, z: 0}, {x: TRACK_WALL_OFFSET - TRACK_WALL_T, y: RY - 0.012, z: GW / 4.0}]},
-    // Bariyer: dış yüz, üst, iç yüz (aynı konumdaki tekrar noktalar yalnız doku v'sini sıfırlar; üstte kırmızı şerit)
+    // Barrier: the outer face, the top, the inner face (repeated points at the same position only reset the texture
+    // v; a red stripe on top)
     {n: "Barrier Left", tex: "barrier", collide: true, uv: 4.0, rough: 0.7, color: {r: 1, g: 1, b: 1, a: 1}, swap: true,
      profile: [{x: -WOUT, y: 0, z: 1}, {x: -WOUT, y: TRACK_WALL_H, z: 0}, {x: -WOUT, y: TRACK_WALL_H, z: 0}, {x: -WIN, y: TRACK_WALL_H, z: 0.03},
                {x: -WIN, y: TRACK_WALL_H, z: 0}, {x: -WIN, y: 0, z: 1}]},
@@ -98,7 +100,7 @@ for (var ck = 0; ck < CHUNKS; ck++)
         IgnoreFromNav(part);
     }
 }
-// Çim zemin: pistin altında geniş düz blok (üstü y = 0)
+// Grass ground: a wide flat block under the track (top y = 0)
 var gsx = TRACK_GROUND_MAX.x - TRACK_GROUND_MIN.x;
 var gsz = TRACK_GROUND_MAX.z - TRACK_GROUND_MIN.z;
 var ground = Box("Ground", (TRACK_GROUND_MIN.x + TRACK_GROUND_MAX.x) / 2.0, -0.4, (TRACK_GROUND_MIN.z + TRACK_GROUND_MAX.z) / 2.0, gsx, 0.4, gsz, "Assets/Track/grass_diffuse.jpg");
@@ -107,7 +109,8 @@ EntitySetComponentField(ground, "MeshRenderer", "Tiling", {x: 1.0 / 6.0, y: 1.0 
 EntitySetComponentField(ground, "MeshRenderer", "NormalMap", "Assets/Track/grass_normal.jpg");
 EntitySetComponentField(ground, "MeshRenderer", "Roughness", 0.95);
 IgnoreFromNav(ground);
-// Start / bitiş çizgisi: eğrinin başında (s = 0), yolun 8 mm üstünde, pist yönünde
+// The start / finish line: at the start of the curve (s = 0), 8 mm above the road, in the track
+// direction
 var sdx = TRACK_LINE[1].x - TRACK_LINE[0].x;
 var sdz = TRACK_LINE[1].z - TRACK_LINE[0].z;
 var startLine = Mesh("Start Line", "Plane", TRACK_LINE[0].x, RY + 0.008, TRACK_LINE[0].z, RH * 2.0, 1, 1.2, "", {r: 1, g: 1, b: 1, a: 1});
@@ -115,7 +118,7 @@ EntitySetComponentField(startLine, "MeshRenderer", "Texture", "Assets/Track/Chec
 EntitySetComponentField(startLine, "MeshRenderer", "Roughness", 0.6);
 EntitySetRotation(startLine, 0, MathRadToDeg(MathAtan2(-sdx, -sdz)), 0);
 
-// Ufuk: alçak çimenli tepeler
+// Horizon: low grassy hills
 var hills = [{x: -260, z: -180, s: 150, h: 26}, {x: 330, z: -120, s: 190, h: 34}, {x: 380, z: 260, s: 170, h: 30},
              {x: -230, z: 280, s: 210, h: 38}, {x: 60, z: -430, s: 260, h: 44}, {x: 90, z: 520, s: 240, h: 40}];
 foreach (var hl in hills)
@@ -124,7 +127,7 @@ foreach (var hl in hills)
     EntitySetComponentField(hill, "MeshRenderer", "Roughness", 0.95);
 }
 
-// Pit binası (start düzlüğünün solu) ve tribün (sağı)
+// The pit building (left of the start straight) and the grandstand (right)
 var pitX = TRACK_START.x - 26.0;
 Paint(Box("Pit Building", pitX, 0, 10, 12, 7, 64, ""), CONCRETE, 0.8, 0);
 Paint(Box("Pit Glass", pitX + 6.05, 2.2, 10, 0.1, 3.6, 62, ""), GLASS, 0.05, 0.6);
@@ -145,7 +148,7 @@ Paint(Box("Grandstand Roof", TRACK_START.x + 25.0, 7.2, 6, 13, 0.35, 48, ""), DA
 Paint(Box("Grandstand Post A", TRACK_START.x + 31.0, 0, -17, 0.5, 7.2, 0.5, ""), DARK, 0.5, 0.6);
 Paint(Box("Grandstand Post B", TRACK_START.x + 31.0, 0, 29, 0.5, 7.2, 0.5, ""), DARK, 0.5, 0.6);
 
-// Lastik bariyerleri (viraj dışları; 3'lü yığın) ve projektör direkleri
+// Tyre barriers (the outsides of the corners; stacks of 3) and floodlight poles
 var tyreData = "";
 foreach (var ty in TRACK_TYRES)
 {
@@ -154,7 +157,7 @@ foreach (var ty in TRACK_TYRES)
         tyreData = tyreData + ty.x + " " + (k * 0.165) + " " + ty.z + " " + (k * 37) + " 1 1 1 1 1;";
     }
 }
-// Lastik yığınlarının çarpışması (görsel Multi Mesh'te; her yığına bir statik kutu)
+// The collision of the tyre stacks (the visuals in a Multi Mesh; one static box per stack)
 foreach (var tc in TRACK_TYRES)
 {
     var tcol = CreateEntity("Tyre Collider");
@@ -189,7 +192,7 @@ EntitySetComponentField(lamps, "MultiMesh", "ModelPath", "Assets/Props/StreetLam
 EntitySetComponentField(lamps, "MultiMesh", "Mode", "Manual");
 EntitySetComponentField(lamps, "MultiMesh", "ColorVariation", 0.0);
 EntitySetComponentField(lamps, "MultiMesh", "InstanceData", lampData);
-// Pit girişinde beton bariyerler
+// Concrete barriers at the pit entry
 var barrierData = "";
 for (var b = 0; b < 10; b++) { barrierData = barrierData + (pitX + 13.2) + " 0 " + (-24 + b * 1.6) + " 90 1 1 1 1 1;"; }
 var bcol = CreateEntity("Concrete Barrier Collider");
@@ -206,7 +209,7 @@ EntitySetComponentField(barriers, "MultiMesh", "Mode", "Manual");
 EntitySetComponentField(barriers, "MultiMesh", "ColorVariation", 0.0);
 EntitySetComponentField(barriers, "MultiMesh", "InstanceData", barrierData);
 
-// Kontrol noktası kapıları: iki direk + üst bant (parlayan şeritler sıradaki kapıda yanar). 0 = start / bitiş
+// Checkpoint gates: two posts + a top band (the glowing strips light up on the next gate). 0 = start / finish
 func Glow(name, parent, x, y, z, sx, sy, sz, c)
 {
     var g = Mesh(name, "Cube", 0, 0, 0, sx, sy, sz, "", {r: c.r, g: c.g, b: c.b, a: 1});
@@ -247,7 +250,7 @@ func Gate(i, cp)
         EntitySetComponentField(txt, "TextRenderer", "Text", "START / FINISH");
         EntitySetComponentField(txt, "TextRenderer", "FontSize", 1.1);
         EntitySetComponentField(txt, "TextRenderer", "Color", {r: 1, g: 1, b: 1, a: 1});
-        EntitySetComponentField(txt, "TextRenderer", "Alignment", "Center");   // kapının ortasında (eskiden ortadan sağa taşıyordu)
+        EntitySetComponentField(txt, "TextRenderer", "Alignment", "Center");   // in the middle of the gate (it used to overflow from the middle to the right)
     }
     EntitySetRotation(g, 0, cp.yaw, 0);
     return g;
@@ -256,7 +259,8 @@ for (var ci = 0; ci < TRACK_CHECKPOINTS.Count; ci++) { Gate(ci, TRACK_CHECKPOINT
 
 var car = VehicleCar("Vehicle", TRACK_START.x, ROAD_Y_SPAWN, TRACK_START.z, TRACK_START.yaw, "Carmine", false);
 
-// Otomatik pilot pistin orta çizgisini ("Racing Line", yukarıda) izler (P: otomatik sürüş gösterisi)
+// The autopilot follows the track's centre line ("Racing Line", above) (P: an autopilot driving
+// demo)
 AddScript(car, "Assets/Vehicles/Scripts/VehicleAutopilot.cqs");
 
 VehicleCameraRig(TRACK_START.x, 0, TRACK_START.z, TRACK_START.yaw);

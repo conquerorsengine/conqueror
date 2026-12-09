@@ -14,9 +14,10 @@ namespace Conqueror
 {
     class Texture2D;
 
-    // ---------------------------------------------------------------- Eğri / renk geçişi
+    // ---------------------------------------------------------------- Curve / colour gradient
 
-    // 0..1 zaman ekseninde doğrusal parçalı eğri (Unity AnimationCurve basit karşılığı)
+    // A piecewise linear curve on the 0..1 time axis (a simple counterpart of Unity's
+    // AnimationCurve)
     struct FloatCurve
     {
         struct Key { float Time = 0.0f; float Value = 1.0f; };
@@ -37,7 +38,7 @@ namespace Conqueror
         void Sort();
     };
 
-    // ---------------------------------------------------------------- Bileşen
+    // ---------------------------------------------------------------- Component
 
     enum class ParticleShape : int { Sphere = 0, Hemisphere, Cone, Box, Circle, Edge, Point };
     enum class ParticleRenderMode : int { Billboard = 0, StretchedBillboard, HorizontalBillboard, VerticalBillboard };
@@ -62,10 +63,10 @@ namespace Conqueror
         float AngularVelocity = 0.0f;  // radyan/s
         float Age = 0.0f;
         float Lifetime = 1.0f;
-        float Random = 0.0f;           // parçacık başına sabit rastgele (0..1)
+        float Random = 0.0f;           // a fixed random per particle (0..1)
     };
 
-    // Unity Particle System (Shuriken) modüllerinin karşılığı (kaydedilen ayarlar)
+    // The counterpart of the Unity Particle System (Shuriken) modules (saved settings)
     struct ParticleSettings
     {
         // ---- Main
@@ -73,14 +74,14 @@ namespace Conqueror
         bool Looping = true;
         bool Prewarm = false;
         bool PlayOnAwake = true;
-        int StopAction = 0;                          // Unity Stop Action: 0 yok, 1 devre dışı bırak, 2 yok et (oyun sırasında)
+        int StopAction = 0;                          // Unity Stop Action: 0 none, 1 disable, 2 destroy (during the game)
         float StartDelay = 0.0f;
         glm::vec2 StartLifetime{ 2.0f, 3.0f };      // min, max
         glm::vec2 StartSpeed{ 2.0f, 4.0f };
         glm::vec2 StartSize{ 0.3f, 0.6f };
         glm::vec2 StartRotation{ 0.0f, 0.0f };      // derece
         glm::vec4 StartColorA{ 1.0f };
-        glm::vec4 StartColorB{ 1.0f };              // A..B arası rastgele
+        glm::vec4 StartColorB{ 1.0f };              // random between A..B
         float GravityModifier = 0.0f;
         ParticleSpace SimulationSpace = ParticleSpace::World;
         float SimulationSpeed = 1.0f;
@@ -96,7 +97,7 @@ namespace Conqueror
         bool ShapeEnabled = true;
         ParticleShape Shape = ParticleShape::Cone;
         float Radius = 0.5f;
-        float Angle = 25.0f;                         // koni açısı (derece)
+        float Angle = 25.0f;                         // cone angle (degrees)
         glm::vec3 BoxSize{ 1.0f };
         bool EmitFromShell = false;
         float RandomizeDirection = 0.0f;             // 0..1
@@ -104,7 +105,7 @@ namespace Conqueror
         // ---- Velocity over Lifetime / Limit / Noise
         bool VelocityEnabled = false;
         glm::vec3 VelocityOverLifetime{ 0.0f };
-        float OrbitalSpeed = 0.0f;                   // Y ekseni etrafında (rad/s)
+        float OrbitalSpeed = 0.0f;                   // around the Y axis (rad/s)
         bool LimitVelocityEnabled = false;
         float Drag = 0.0f;
         float SpeedLimit = 100.0f;
@@ -121,9 +122,9 @@ namespace Conqueror
         bool RotationOverLifetimeEnabled = false;
         float AngularVelocity = 45.0f;               // derece/s
 
-        // ---- Collision (sonsuz yer düzlemi)
+        // ---- Collision (an infinite ground plane)
         bool CollisionEnabled = false;
-        float CollisionPlaneY = 0.0f;                // dünya Y
+        float CollisionPlaneY = 0.0f;                // world Y
         float Bounce = 0.5f;
         float LifetimeLoss = 0.0f;
 
@@ -136,23 +137,23 @@ namespace Conqueror
         // ---- Renderer
         ParticleRenderMode RenderMode = ParticleRenderMode::Billboard;
         ParticleBlend Blend = ParticleBlend::Alpha;
-        std::string TexturePath;                     // boşsa yumuşak daire
-        std::string SubUV;                           // .cqsubuv: Texture Sheet Animation ayarları
+        std::string TexturePath;                     // a soft circle if empty
+        std::string SubUV;                           // .cqsubuv: Texture Sheet Animation settings
         std::string Asset;                           // .cqparticle: ayarlar bu dosyadan gelir
         float LengthScale = 2.0f;                    // Stretched
         float SpeedScale = 0.1f;
         bool SortByDistance = true;
-        float EmissiveIntensity = 1.0f;              // HDR çarpanı (bloom)
+        float EmissiveIntensity = 1.0f;              // HDR multiplier (bloom)
 
     };
 
     struct ParticleSystemComponent : ParticleSettings
     {
-        // ---- Çalışma zamanı (kaydedilmez)
+        // ---- Runtime (not saved)
         struct Runtime
         {
             std::vector<Particle> Particles;
-            float Time = 0.0f;                       // sistem zamanı (döngü içinde)
+            float Time = 0.0f;                       // system time (within the loop)
             float TotalTime = 0.0f;
             float EmitAccumulator = 0.0f;
             float DistanceAccumulator = 0.0f;
@@ -161,7 +162,7 @@ namespace Conqueror
             bool Playing = false;
             bool Paused = false;
             bool Started = false;
-            bool EverActive = false;                 // en az bir kez parçacık üretti / oynadı (Stop Action)
+            bool EverActive = false;                 // produced particles / played at least once (Stop Action)
             std::vector<int> BurstCyclesDone;
             std::mt19937 Rng{ 12345u };
             std::shared_ptr<Texture2D> Texture;
@@ -169,10 +170,10 @@ namespace Conqueror
             std::string AppliedAsset;                // uygulanan .cqparticle
         };
         std::shared_ptr<Runtime> RT = std::make_shared<Runtime>();
-        bool EditorPreview = false;                   // editör seçiliyken önizleme
+        bool EditorPreview = false;                   // a preview while selected in the editor
 
         ParticleSystemComponent() = default;
-        // Kopya kendi çalışma zamanı durumunu alır (simülasyon paylaşılmaz)
+        // A copy gets its own runtime state (the simulation is not shared)
         ParticleSystemComponent(const ParticleSystemComponent& o) : ParticleSettings(o), EditorPreview(false) {}
         ParticleSystemComponent& operator=(const ParticleSystemComponent& o)
         {
@@ -185,7 +186,8 @@ namespace Conqueror
         }
     };
 
-    // Particle System varlığı (.cqparticle): ayarlar dosyada, Particle System bileşeninin Asset yuvasından kullanılır
+    // Particle System asset (.cqparticle): the settings are in the file, used from the Asset slot of the Particle
+    // System component
     namespace ParticleAssets
     {
         constexpr const char* Extension = ".cqparticle";
@@ -202,15 +204,15 @@ namespace Conqueror
         static void Stop(ParticleSystemComponent& ps, bool clear = true);
         static void Restart(ParticleSystemComponent& ps);
         static void Emit(ParticleSystemComponent& ps, const glm::mat4& world, int count);
-        // Oynatma bitti ve yaşayan parçacık kalmadı (Stop Action için)
+        // Playback finished and no live particles are left (for the Stop Action)
         static bool IsFinished(const ParticleSystemComponent& ps);
 
-        // world: varlığın dünya dönüşümü
+        // world: the entity's world transform
         static void Update(ParticleSystemComponent& ps, const glm::mat4& world, float dt);
         static void Render(ParticleSystemComponent& ps, const glm::mat4& world);
 
-        // GPU'da üretilmiş parçacıkları çiz (Visual Effect): tampon, örnek başına 4 vec4 (konum+boy, renk, parametre, hız) içerir.
-        // Gölgelendirici, yumuşak parçacık ve TAA tepki maskesi Particle System ile aynı
+        // Draw particles produced on the GPU (Visual Effect): the buffer holds 4 vec4 per instance (position+size, colour,
+        // parameters, velocity). The shader, soft particles and the TAA reactive mask are the same as the Particle System's
         struct GPUDraw
         {
             int RenderMode = 0;               // ParticleRenderMode
@@ -218,11 +220,11 @@ namespace Conqueror
             float LengthScale = 1.0f, SpeedScale = 0.0f;
             float Emissive = 1.0f;
             std::shared_ptr<class Texture2D> Texture;
-            glm::vec3 BoundsMin{ -1.0f }, BoundsMax{ 1.0f };   // dünya kutusu (TAA kararlılık katmanı)
+            glm::vec3 BoundsMin{ -1.0f }, BoundsMax{ 1.0f };   // world box (the TAA stability layer)
         };
         static void DrawInstanceBuffer(uint32_t buffer, uint32_t count, const GPUDraw& draw);
 
-        // Hazır ayarlar: "Fire", "Smoke", "Sparks", "Rain", "Snow", "Explosion", "Magic", "Dust"
+        // Presets: "Fire", "Smoke", "Sparks", "Rain", "Snow", "Explosion", "Magic", "Dust"
         static bool ApplyPreset(ParticleSystemComponent& ps, const std::string& preset);
         static const std::vector<std::string>& GetPresetNames();
 

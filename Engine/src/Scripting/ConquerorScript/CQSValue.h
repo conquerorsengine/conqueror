@@ -19,7 +19,7 @@ namespace Conqueror::CQS
         Bool,
         Int,
         Float,
-        String,     // kullanılmıyor (metinler Object/String nesnesidir); eski kodla uyum için duruyor
+        String,     // unused (strings are Object/String objects); kept for compatibility with old code
         Object      // Heap nesnesi: String, Instance, List, Map, Function, ...
     };
 
@@ -27,12 +27,12 @@ namespace Conqueror::CQS
     enum class ObjectType : uint8_t
     {
         String,
-        Function,        // derlenmiş fonksiyon prototipi (bytecode)
+        Function,        // a compiled function prototype (bytecode)
         NativeFunction,
         Instance,
         List,
         Map,
-        Closure,         // çalıştırılabilir fonksiyon (prototip + yakalanan değişkenler)
+        Closure,         // a callable function (prototype + captured variables)
         Upvalue,
         Class,
         BoundMethod,
@@ -40,8 +40,8 @@ namespace Conqueror::CQS
     };
 
     // ── Base Object ──
-    // Tüm nesneler oluşturulduklarında CQSHeap'e kaydolur; erişilemeyenler çöp toplayıcı
-    // tarafından (yalnızca VM'nin güvenli noktalarında) serbest bırakılır.
+    // All objects register with CQSHeap when created; unreachable ones are freed by the garbage
+    // collector (only at the VM's safepoints).
     struct CQSObject
     {
         ObjectType Type;
@@ -130,7 +130,7 @@ namespace Conqueror::CQS
         bool operator!=(const Value& other) const { return !Equals(other); }
 
         std::string ToString() const;
-        // Hata mesajları için kısa tür adı ("int", "string", "List", sınıf adı...)
+        // A short type name for error messages ("int", "string", "List", the class name ...)
         std::string TypeName() const;
     };
 
@@ -142,11 +142,11 @@ namespace Conqueror::CQS
         explicit CQSStringObject(std::string&& value) : CQSObject(ObjectType::String), Value(std::move(value)) {}
     };
 
-    // try/catch bölgesi: [Start, End) aralığındaki bir hata Handler'a atlar
+    // try/catch region: an error in the [Start, End) range jumps to Handler
     struct CQSTryHandler
     {
         uint32_t Start = 0, End = 0, Handler = 0;
-        uint32_t StackDepth = 0;   // handler'a girerken taban üstündeki slot sayısı
+        uint32_t StackDepth = 0;   // the number of slots above the base when entering the handler
     };
 
     struct CQSUpvalueDesc
@@ -163,39 +163,39 @@ namespace Conqueror::CQS
         int32_t  C = 0;
     };
 
-    // Özellik erişimi satır içi önbelleği (sınıf -> alan slotu)
+    // The inline cache of property access (class -> field slot)
     struct CQSPropertyCache
     {
         CQSClassObject* Class = nullptr;
         int32_t         Slot = -1;          // alan slotu (-1: yok)
-        const Value*    Method = nullptr;   // metot (Methods tablosundaki kalıcı adres)
+        const Value*    Method = nullptr;   // method (a stable address in the Methods table)
     };
 
     // ── Function prototype (bytecode) ──
     struct CQSFunctionObject : CQSObject
     {
         std::string                   Name;
-        std::string                   SourceName;      // dosya yolu (hata mesajları)
+        std::string                   SourceName;      // file path (error messages)
         int                           Arity = 0;
-        int                           RequiredArgs = 0; // varsayılan değeri olmayan parametre sayısı
+        int                           RequiredArgs = 0; // the number of parameters without a default value
         int                           UpvalueCount = 0;
-        int                           MaxStack = 0;     // taban üstü en çok slot (yerel + işlenen)
+        int                           MaxStack = 0;     // the most slots above the base (locals + operands)
         bool                          IsMethod = false; // slot 0 = this
         bool                          IsInitializer = false;
-        CQSClassObject*               OwnerClass = nullptr; // metotlar: base.X() çözümü için
+        CQSClassObject*               OwnerClass = nullptr; // methods: for resolving base.X()
         std::vector<CQSInstr>         Code;
         std::vector<int>              Lines;
         std::vector<Value>            Constants;
-        std::vector<std::string>      Names;            // özellik/metot/tip adları
+        std::vector<std::string>      Names;            // property / method / type names
         std::vector<CQSUpvalueDesc>   Upvalues;
-        std::vector<CQSTryHandler>    Handlers;         // iç içe olanlar önce
+        std::vector<CQSTryHandler>    Handlers;         // the nested ones first
         std::vector<CQSPropertyCache> Caches;
 
         // JIT
         void*    JitCode = nullptr;
         size_t   JitSize = 0;
         uint32_t CallCount = 0;
-        uint32_t BackEdges = 0;          // sıcak döngü sayacı (OSR)
+        uint32_t BackEdges = 0;          // the hot loop counter (OSR)
         bool     JitFailed = false;
 
         CQSFunctionObject() : CQSObject(ObjectType::Function) {}
@@ -238,7 +238,7 @@ namespace Conqueror::CQS
         std::string              TypeName;
         bool                     IsPublic = false;
         std::vector<std::string> Attributes;
-        Value                    DefaultValue;      // yalnızca sabit (literal) başlangıç değerleri
+        Value                    DefaultValue;      // only constant (literal) initial values
         bool                     HasLiteralDefault = false;
     };
 
@@ -249,14 +249,14 @@ namespace Conqueror::CQS
         CQSClassObject*                        Base = nullptr;
         bool                                   IsScript = false;   // script X : ConquerorScript
         bool                                   IsStruct = false;
-        int                                    ExpectedBaseFields = -1;  // derleme anında varsayılan taban alan sayısı (-1: bilinmiyor)
+        int                                    ExpectedBaseFields = -1;  // the default number of base fields at compile time (-1: unknown)
         std::vector<CQSFieldInfo>              OwnFields;
-        std::vector<std::string>               FieldNames;          // taban + kendi (yerleşim)
+        std::vector<std::string>               FieldNames;          // base + own (layout)
         std::unordered_map<std::string, int>   FieldIndex;
-        std::unordered_map<std::string, Value> Methods;             // closure'lar (tabandan kopyalanmış dahil)
+        std::unordered_map<std::string, Value> Methods;             // closures (including those copied from the base)
         std::unordered_map<std::string, Value> Statics;
-        Value                                  FieldInitializer;    // closure (yalnızca bu sınıfın alanları)
-        Value                                  Constructor;         // init / sınıf adıyla aynı metot
+        Value                                  FieldInitializer;    // closure (only this class's fields)
+        Value                                  Constructor;         // init / the method with the same name as the class
 
         explicit CQSClassObject(const std::string& name) : CQSObject(ObjectType::Class), Name(name) {}
         bool IsSubclassOf(const CQSClassObject* other) const
@@ -277,7 +277,7 @@ namespace Conqueror::CQS
     {
         std::string                            ClassName;
         CQSClassObject*                        Class = nullptr;
-        std::vector<Value>                     Slots;      // sınıf alanları (FieldIndex sırası)
+        std::vector<Value>                     Slots;      // class fields (FieldIndex order)
         std::unordered_map<std::string, Value> Fields;     // sonradan eklenen dinamik alanlar
         uint32_t                               EntityHandle = 0xFFFFFFFF;
 
@@ -295,7 +295,7 @@ namespace Conqueror::CQS
     struct CQSListObject : CQSObject
     {
         std::vector<Value> Elements;
-        bool IsPairList = false;   // foreach (k, v in map) için [k, v] çiftleri
+        bool IsPairList = false;   // [k, v] pairs for foreach (k, v in map)
         CQSListObject() : CQSObject(ObjectType::List) {}
     };
 
@@ -305,7 +305,7 @@ namespace Conqueror::CQS
         CQSMapObject() : CQSObject(ObjectType::Map) {}
     };
 
-    // a..b (b hariç), adım 1 ya da -1
+    // a..b (b excluded), step 1 or -1
     struct CQSRangeObject : CQSObject
     {
         int64_t Start, End;
@@ -325,7 +325,7 @@ namespace Conqueror::CQS
     inline CQSRangeObject*          Value::AsRange()    const { return static_cast<CQSRangeObject*>(ObjectVal); }
 
     // ── Heap / GC ──
-    // Tek iş parçacıklı: betikler ana iş parçacığında çalışır.
+    // Single-threaded: scripts run on the main thread.
     class CQSHeap
     {
     public:
@@ -335,17 +335,17 @@ namespace Conqueror::CQS
         size_t GetObjectCount() const { return m_ObjectCount; }
         size_t GetAllocationsSinceGC() const { return m_SinceGC; }
         bool ShouldCollect() const { return m_SinceGC >= m_Threshold && m_Disabled == 0; }
-        // JIT: güvenli nokta denetimini satır içi yapmak için sayaç adresleri
+        // JIT: the counter addresses for inlining the safepoint check
         const size_t* SinceGCAddress() const { return &m_SinceGC; }
         const size_t* ThresholdAddress() const { return &m_Threshold; }
 
-        // İşaretleme: kök kümesini işaretledikten sonra Sweep çağrılır
+        // Marking: Sweep is called after the root set is marked
         void MarkValue(const Value& v);
         void MarkObject(CQSObject* obj);
         void TraceReferences();
         size_t Sweep();
 
-        // Kalıcı kökler (ör. native köprüsünün Key/Mouse tabloları)
+        // Persistent roots (e.g. the native bridge's Key/Mouse tables)
         void AddPersistentRoot(const Value& v) { m_PersistentRoots.push_back(v); }
         void MarkPersistentRoots();
 
@@ -353,7 +353,7 @@ namespace Conqueror::CQS
         void Enable() { if (m_Disabled > 0) --m_Disabled; }
         bool IsDisabled() const { return m_Disabled > 0; }
 
-        // Tüm nesneleri serbest bırak (kapanış)
+        // Free all objects (shutdown)
         void FreeAll();
 
     private:
@@ -366,7 +366,7 @@ namespace Conqueror::CQS
         std::vector<Value>      m_PersistentRoots;
     };
 
-    // GC'yi bir kapsam boyunca kapatır (derleme, toplu nesne oluşturma)
+    // Turns the GC off for the duration of a scope (compiling, creating objects in bulk)
     struct CQSNoGCScope
     {
         CQSNoGCScope() { CQSHeap::Get().Disable(); }

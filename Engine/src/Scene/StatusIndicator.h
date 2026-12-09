@@ -8,27 +8,28 @@
 #include <string>
 #include <vector>
 
-// Status Indicator (Godot 4.3 StatusIndicator; Unity / Unreal'da yok): oyun çalışırken sistem tepsisinde (bildirim alanı) simge.
-// Simge, ipucu ve menü öğeleri; tıklayınca "pressed" sinyali (düğme, konum) ve betiklerde OnStatusIndicatorPressed, menü öğesi
-// seçilince "menu_item_pressed" ve OnStatusMenuItemPressed. Linux / BSD: D-Bus StatusNotifierItem + com.canonical.dbusmenu
-// (KDE, XFCE, LXQt, GNOME'da AppIndicator eklentisi), Windows: Shell_NotifyIcon, macOS: menü çubuğunda NSStatusItem
-// (StatusIndicatorMac.mm). libdbus çalışma zamanında yüklenir. iOS / iPadOS'ta menü çubuğu ve tepsi yok (desteklenmez).
+// Status Indicator (Godot 4.3 StatusIndicator; not in Unity / Unreal): an icon in the system tray (notification area) while the
+// game runs. Icon, tooltip and menu items; a click gives the "pressed" signal (button, position) and OnStatusIndicatorPressed in
+// scripts, choosing a menu item gives "menu_item_pressed" and OnStatusMenuItemPressed. Linux / BSD: D-Bus StatusNotifierItem +
+// com.canonical.dbusmenu (KDE, XFCE, LXQt, the AppIndicator extension on GNOME), Windows: Shell_NotifyIcon, macOS: an
+// NSStatusItem in the menu bar (StatusIndicatorMac.mm). libdbus is loaded at run time. iOS / iPadOS have no menu bar or tray
+// (not supported).
 namespace Conqueror
 {
     class Scene;
 
     struct StatusIndicatorComponent
     {
-        std::string Icon;                       // doku (boşsa motor simgesi)
+        std::string Icon;                       // texture (the engine icon if empty)
         std::string Tooltip = "Game";
         bool Visible = true;
-        std::vector<std::string> MenuItems;     // "-" ayraç
+        std::vector<std::string> MenuItems;     // "-" separator
 
-        // Çalışma zamanı
+        // Runtime
         void* Native = nullptr;
-        bool Registered = false;                // tepsi barındırıcısına kaydoldu (yoksa simge görünmez)
+        bool Registered = false;                // registered with the tray host (the icon does not show otherwise)
         int Presses = 0;
-        int LastButton = 0;                     // 1 sol, 2 sağ, 3 orta (Godot MouseButton)
+        int LastButton = 0;                     // 1 left, 2 right, 3 middle (Godot MouseButton)
         glm::vec2 LastPosition{ 0.0f };
         int LastMenuItem = -1;
     };
@@ -38,8 +39,9 @@ namespace Conqueror
         CQ_API void Update(Scene& scene);
         CQ_API void ForgetScene(Scene* scene);
         CQ_API bool Supported();
-        // Test (otomasyon): Linux'ta kendi hizmetimize ayrı bir D-Bus bağlantısından istek gönderir, yanıtlar sonraki karelerde
-        // okunur; macOS'ta düğmeye / menü öğesine AppKit üzerinden basar, değerleri NSStatusItem'dan okur
+        // Test (automation): on Linux it sends a request to our own service from a separate D-Bus connection, the replies are
+        // read on the next frames; on macOS it presses the button / menu item through AppKit and reads the values from the
+        // NSStatusItem
         CQ_API bool ProbeSend(Scene& scene, uint32_t entity, const std::string& request, int argument = 0);
         CQ_API bool ProbeValue(const std::string& key, std::string& out);
     }

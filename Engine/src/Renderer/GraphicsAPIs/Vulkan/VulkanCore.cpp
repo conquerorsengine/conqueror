@@ -108,7 +108,7 @@ namespace Conqueror::VK
         VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
         ai.allocationSize = req.size;
         ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits, props);
-        // 316: aygıt adresi istenen arabellek (hızlandırma yapısı girdileri / depolaması)
+        // 316: a buffer that wants a device address (acceleration structure inputs / storage)
         VkMemoryAllocateFlagsInfo fi{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO };
         fi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
         if (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
@@ -149,7 +149,8 @@ namespace Conqueror::VK
     bool Core::Init(GLFWwindow* window, std::string& error)
     {
         m_Window = window;
-        // Yükleyici çalışma anında açılır: Vulkan'sız sistemde motor açılır ve OpenGL'e düşer
+        // The loader is opened at run time: on a system without Vulkan the engine opens and falls
+        // back to OpenGL
         if (!OpenRuntime(error))
             return false;
         if (!glfwVulkanSupported())
@@ -158,7 +159,7 @@ namespace Conqueror::VK
             return false;
         }
 
-        // ── Örnek ──
+        // ── Instance ──
         uint32_t glfwCount = 0;
         const char** glfwExts = glfwGetRequiredInstanceExtensions(&glfwCount);
         std::vector<const char*> exts(glfwExts, glfwExts + glfwCount);
@@ -175,14 +176,15 @@ namespace Conqueror::VK
             else
                 CQ_CORE_WARN("[Vulkan] Validation layer requested but not installed");
         }
-        // 323: nesne adları (glObjectLabel -> vkSetDebugUtilsObjectNameEXT) RenderDoc gibi araçlarda görünsün diye uzantı varsa hep açık
+        // 323: object names (glObjectLabel -> vkSetDebugUtilsObjectNameEXT) are always on if the extension exists, so they show in tools
+        // like RenderDoc
         m_DebugUtils = std::find_if(exts.begin(), exts.end(), [](const char* e) { return std::strcmp(e, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0; }) != exts.end();
         if (!m_DebugUtils && HasInstanceExtension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
         {
             exts.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
             m_DebugUtils = true;
         }
-        // Yükleyici sürümü: 1.3 tercih edilir, 1.2 + uzantılar da kabul (MoltenVK / eski sürücüler)
+        // Loader version: 1.3 preferred, 1.2 + extensions accepted too (MoltenVK / old drivers)
         uint32_t loaderVersion = VK_API_VERSION_1_0;
         if (auto enumerate = (PFN_vkEnumerateInstanceVersion)vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion"))
             enumerate(&loaderVersion);
@@ -196,7 +198,7 @@ namespace Conqueror::VK
         app.pEngineName = "Conqueror Engine";
         app.apiVersion = loaderVersion >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : VK_API_VERSION_1_2;
         VkInstanceCreateInfo ici{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
-        // macOS: MoltenVK taşınabilirlik sürücüsü yalnızca açıkça istenirse listelenir
+        // macOS: the MoltenVK portability driver is listed only when asked for explicitly
         if (HasInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
         {
             exts.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
@@ -243,7 +245,7 @@ namespace Conqueror::VK
             vkGetPhysicalDeviceProperties(dev, &props);
             if (props.apiVersion < VK_API_VERSION_1_2 || !HasDeviceExtension(dev, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
                 continue;
-            // 1.2 cihazı: dinamik render + genişletilmiş dinamik durum uzantıları şart
+            // A 1.2 device: the dynamic rendering + extended dynamic state extensions are required
             if ((props.apiVersion < VK_API_VERSION_1_3 || app.apiVersion < VK_API_VERSION_1_3) &&
                 (!HasDeviceExtension(dev, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) || !HasDeviceExtension(dev, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)))
                 continue;
@@ -284,7 +286,7 @@ namespace Conqueror::VK
         vkGetPhysicalDeviceMemoryProperties(m_Physical, &m_MemProps);
         m_DeviceName = m_Props.deviceName;
 
-        // ── Mantıksal cihaz ──
+        // ── Logical device ──
         VkPhysicalDeviceFeatures supported;
         vkGetPhysicalDeviceFeatures(m_Physical, &supported);
         m_EnabledFeatures = {};
@@ -297,7 +299,8 @@ namespace Conqueror::VK
         m_EnabledFeatures.largePoints = supported.largePoints;
         m_EnabledFeatures.shaderClipDistance = supported.shaderClipDistance;
         m_EnabledFeatures.imageCubeArray = supported.imageCubeArray;
-        // GL 4.3+ hesaplama / depolama / dolaylı çizim (307): CMAA2, FSR 2, küme çizici, ışın izleme
+        // GL 4.3+ compute / storage / indirect draws (307): CMAA2, FSR 2, the cluster renderer, ray
+        // tracing
         m_EnabledFeatures.fragmentStoresAndAtomics = supported.fragmentStoresAndAtomics;
         m_EnabledFeatures.vertexPipelineStoresAndAtomics = supported.vertexPipelineStoresAndAtomics;
         m_EnabledFeatures.shaderStorageImageExtendedFormats = supported.shaderStorageImageExtendedFormats;
@@ -312,7 +315,7 @@ namespace Conqueror::VK
         std::vector<const char*> devExts = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
         m_Portability = HasDeviceExtension(m_Physical, "VK_KHR_portability_subset");
         if (m_Portability)
-            devExts.push_back("VK_KHR_portability_subset");   // MoltenVK: etkinleştirilmesi zorunlu
+            devExts.push_back("VK_KHR_portability_subset");   // MoltenVK: must be enabled
 
         VkPhysicalDeviceVulkan13Features f13{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
         f13.dynamicRendering = VK_TRUE;
@@ -323,10 +326,12 @@ namespace Conqueror::VK
         VkPhysicalDeviceExtendedDynamicState2FeaturesEXT feds2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_2_FEATURES_EXT };
         feds2.extendedDynamicState2 = VK_TRUE;
         VkPhysicalDeviceVulkan12Features f12{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
-        f12.hostQueryReset = VK_TRUE;   // zaman damgası sorguları (profilleyici) ana bilgisayardan sıfırlanır
-        // Dolaylı çizim sayısı (glMultiDrawElementsIndirectCount) ve gl_DrawID / gl_BaseInstance (307)
+        f12.hostQueryReset = VK_TRUE;   // timestamp queries (profiler) are reset from the host
+        // The indirect draw count (glMultiDrawElementsIndirectCount) and gl_DrawID / gl_BaseInstance
+        // (307)
         VkPhysicalDeviceVulkan11Features f11{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
-        // 316: donanım ışın sorgusu (Ray Traced yansıma / AO / GI, Path Tracing: yazılım BVH'si yerine)
+        // 316: hardware ray queries (Ray Traced reflections / AO / GI, Path Tracing: instead of the
+        // software BVH)
         VkPhysicalDeviceAccelerationStructureFeaturesKHR fas{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
         VkPhysicalDeviceRayQueryFeaturesKHR frq{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
         bool rayQuery = false;
@@ -422,7 +427,7 @@ namespace Conqueror::VK
         vkGetDeviceQueue(m_Device, m_QueueFamily, 0, &m_Queue);
         m_RayQuery = rayQuery;
 
-        // 1.3 çekirdek adı, yoksa uzantı adı
+        // The 1.3 core name, otherwise the extension name
         auto load = [&](const char* coreName, const char* extName) -> PFN_vkVoidFunction {
             PFN_vkVoidFunction f = core13 ? vkGetDeviceProcAddr(m_Device, coreName) : nullptr;
             if (!f && extName)
@@ -454,7 +459,7 @@ namespace Conqueror::VK
             return false;
         }
 
-        // Derinlik-şablon biçimi: AMD D24S8 desteklemez
+        // Depth-stencil format: AMD does not support D24S8
         VkFormatProperties fp;
         vkGetPhysicalDeviceFormatProperties(m_Physical, VK_FORMAT_D24_UNORM_S8_UINT, &fp);
         m_D24S8 = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
@@ -525,7 +530,8 @@ namespace Conqueror::VK
         vkGetPhysicalDeviceSurfaceFormatsKHR(m_Physical, m_Surface, &formatCount, nullptr);
         std::vector<VkSurfaceFormatKHR> formats(formatCount);
         vkGetPhysicalDeviceSurfaceFormatsKHR(m_Physical, m_Surface, &formatCount, formats.data());
-        // Motor çıktısı zaten sRGB kodlu (GL varsayılan çerçeve arabelleği gibi): UNORM takas biçimi
+        // The engine output is already sRGB-encoded (like the GL default framebuffer): a UNORM swap
+        // format
         VkSurfaceFormatKHR chosen = formats.empty() ? VkSurfaceFormatKHR{ VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR } : formats[0];
         for (const auto& f : formats)
             if ((f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
@@ -541,7 +547,7 @@ namespace Conqueror::VK
         vkGetPhysicalDeviceSurfacePresentModesKHR(m_Physical, m_Surface, &modeCount, modes.data());
         auto has = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
         VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-        // Wayland: görünmeyen pencerede FIFO sonsuza dek bekleyebilir; pencere yazılımla kare sınırlar
+        // Wayland: FIFO may wait forever on an invisible window; the window limits frames in software
         if (!m_VSync || IsWayland())
             mode = has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
                                                                                                                        : VK_PRESENT_MODE_FIFO_KHR;
@@ -614,7 +620,7 @@ namespace Conqueror::VK
     {
         if (!m_Device)
         {
-            // Yarım kalmış başlatma: yüzey ve örnek yine de bırakılır
+            // A half-finished initialisation: the surface and the instance are released anyway
             if (m_Surface)
                 vkDestroySurfaceKHR(m_Instance, m_Surface, nullptr);
             m_Surface = VK_NULL_HANDLE;
@@ -671,7 +677,7 @@ namespace Conqueror::VK
         for (auto& fn : f.Deletions)
             fn();
         f.Deletions.clear();
-        // Taşma parçaları silinir, ilk parça sıfırlanır
+        // The overflow chunks are deleted, the first chunk reset
         while (f.Chunks.size() > 1)
         {
             auto& c = f.Chunks.back();
@@ -718,7 +724,8 @@ namespace Conqueror::VK
         vkQueueSubmit(m_Queue, 1, &si, f.Fence);
         vkWaitForFences(m_Device, 1, &f.Fence, VK_TRUE, UINT64_MAX);
         m_CompletedSerial = std::max(m_CompletedSerial, f.Serial);
-        // Silinmeyi bekleyen nesneler artık güvenle bırakılabilir; halka verisi korunur (aynı karede kullanılabilir)
+        // The objects waiting for deletion can now be released safely; the ring data is kept (usable in the same
+        // frame)
         for (auto& fn : f.Deletions)
             fn();
         f.Deletions.clear();
@@ -761,7 +768,8 @@ namespace Conqueror::VK
             return;
         if (!m_InFrame)
         {
-            // Kayıt dışında: önceki karelerin bitmesini bekle (nadiren: kapanış / yükleme)
+            // Outside recording: wait for the previous frames to finish (rarely: shutdown /
+            // loading)
             vkDeviceWaitIdle(m_Device);
             fn();
             return;
@@ -811,7 +819,7 @@ namespace Conqueror::VK
 
         if (m_SwapchainDirty || m_SwapExtent.width != FramebufferWidth() || m_SwapExtent.height != FramebufferHeight())
         {
-            // Bekleyen komutları gönder, sonra takas zincirini yeniden kur
+            // Submit the pending commands, then rebuild the swap chain
             FlushAndWait();
             vkDeviceWaitIdle(m_Device);
             std::string err;
@@ -843,7 +851,7 @@ namespace Conqueror::VK
             b.srcAccessMask = 0;
             b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
-            // GL yönü (satır 0 = alt) -> ekran (satır 0 = üst): dikey çevir
+            // GL orientation (row 0 = bottom) -> screen (row 0 = top): flip vertically
             VkImageBlit blit{};
             blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
             blit.srcOffsets[0] = { 0, (int32_t)srcHeight, 0 };

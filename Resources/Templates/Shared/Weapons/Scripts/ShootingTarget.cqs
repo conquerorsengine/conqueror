@@ -1,10 +1,11 @@
 using nativebridge;
 
-// Atış hedefi (atış poligonlarındaki devrilen "pop-up" hedef): vurulunca arkaya devrilir, puan verir (merkeze yakınlık),
-// resetTime sonra kaldırma motoru yeniden dikeltir. Taban kökte sabit durur; devrilen kısım çocuk "Hinge" (menteşe) ve
-// altındakiler: direk, levha, çerçeve, halkalı kâğıt. Menteşesi olmayan eski hedeflerde kökün tamamı döner.
-// Devrilme sarkaç gibi: kurşunun itişiyle başlar, yerçekimiyle hızlanır, yere çarpınca hafifçe seker ve durur.
-// Weapon OnShot mesajı gönderir (vurulan parça ve ataları).
+// Shooting target (the "pop-up" target that falls over on shooting ranges): when hit it falls backwards, gives points
+// (by closeness to the centre), and after resetTime the lifting motor raises it again. The base stays fixed on the root;
+// the part that falls is the child "Hinge" and what is under it: the post, the plate, the frame, the ringed paper. In
+// old targets without a hinge the whole root turns. The fall is like a pendulum: it starts with the bullet's push,
+// speeds up with gravity, bounces slightly when it hits the ground and stops. Weapon sends the OnShot message (the hit
+// part and its ancestors).
 script ShootingTarget : ConquerorScript
 {
     public float resetTime = 3.0;
@@ -12,8 +13,8 @@ script ShootingTarget : ConquerorScript
     public bool moving = false;
     public float moveAmplitude = 2.0;
     public float moveSpeed = 0.8;
-    public float downAngle = -91.0;     // yatık açı: direğin ucu yere değer (menteşe taban plakasının üstünde)
-    public float raiseTime = 0.7;       // kaldırma motorunun dikeltme süresi (sn)
+    public float downAngle = -91.0;     // lying angle: the tip of the post touches the ground (the hinge is above the base plate)
+    public float raiseTime = 0.7;       // the lifting motor's raise time (s)
     [Header("State")]
     public bool down = false;
     public int hits = 0;
@@ -22,7 +23,7 @@ script ShootingTarget : ConquerorScript
     private float velocity = 0.0;       // derece / sn
     private float timer = 0.0;
     private float clock = 0.0;
-    private float raise = 1.0;          // 0..1 kaldırma ilerlemesi
+    private float raise = 1.0;          // 0..1 lift progress
     private float raiseFrom = 0.0;
     private bool landed = false;
     private var basePos = null;
@@ -38,8 +39,8 @@ script ShootingTarget : ConquerorScript
 
     func Update(dt)
     {
-        // Gidip gelme saati yalnız hedef ayaktayken ilerler: devrilen hedef düştüğü yerde kalkar ve yoluna oradan devam eder
-        // (devrikken saat ilerleyince kalkar kalkmaz başka bir yere ışınlanıyordu)
+        // The back-and-forth clock advances only while the target stands: a fallen target rises where it fell and continues
+        // its way from there (when the clock advanced while it lay down, it teleported somewhere else as soon as it rose)
         if (moving && !down && raise >= 1.0)
         {
             clock += dt;
@@ -49,7 +50,8 @@ script ShootingTarget : ConquerorScript
         }
         if (down)
         {
-            // Sarkaç: devrildikçe yerçekimi torku artar (sin), yere çarpınca sekme (geri dönüş katsayısı 0.25)
+            // Pendulum: the gravity torque grows as it falls (sin), a bounce when it hits the ground
+            // (restitution 0.25)
             velocity -= (60.0 + 430.0 * MathAbs(MathSin(MathDegToRad(angle)))) * dt;
             angle += velocity * dt;
             if (angle <= downAngle)
@@ -78,7 +80,7 @@ script ShootingTarget : ConquerorScript
         }
         else if (raise < 1.0)
         {
-            // Kaldırma motoru: yumuşak başlayıp yumuşak biten dikeltme
+            // Lifting motor: a raise that starts and ends smoothly
             raise = MathMin(raise + dt / MathMax(raiseTime, 0.05), 1.0);
             var e = raise * raise * (3.0 - 2.0 * raise);
             angle = raiseFrom * (1.0 - e);
@@ -90,7 +92,8 @@ script ShootingTarget : ConquerorScript
     func OnShot(instigator, px, py, pz)
     {
         if (down || raise < 1.0) { return; }
-        // Yalnız levha / çerçeve vuruşu devirir: direğe ya da tabana gelen mermi (artık katılar) hedefi düşürmez
+        // Only a hit on the plate / frame knocks it over: a bullet hitting the post or the base (now solid) does
+        // not knock the target down
         var c = EntityGetWorldPosition(GetEntityId());
         var ry = MathDegToRad(GetRotation().y);
         var lateral = (px - c.x) * MathCos(ry) - (pz - c.z) * MathSin(ry);
@@ -100,8 +103,8 @@ script ShootingTarget : ConquerorScript
         landed = false;
         hits += 1;
         timer = resetTime;
-        velocity = -75.0;               // kurşunun itişi
-        // Puan: merkeze uzaklık (halka 10 .. 1)
+        velocity = -75.0;               // the bullet's push
+        // Points: the distance to the centre (ring 10 .. 1)
         var cy = c.y + 1.45;
         var d = MathSqrt((px - c.x) * (px - c.x) + (py - cy) * (py - cy) + (pz - c.z) * (pz - c.z));
         var score = int(MathClamp(10 - MathFloor(d / radius * 10), 1, 10));

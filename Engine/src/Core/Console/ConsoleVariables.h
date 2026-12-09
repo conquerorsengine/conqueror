@@ -8,10 +8,10 @@
 #include <string>
 #include <vector>
 
-// Unreal tarzı konsol değişkenleri (CVar) ve konsol komutları: "r.Bloom 0", "t.MaxFPS 60", "stat fps", "slomo 0.5".
-// r.* değişkenleri sahnenin kayıtlı ayarlarını DEĞİŞTİRMEZ: oturum boyu geçerli bir üst katman (override) olarak
-// çizim sırasında uygulanır (Unreal'daki gibi motor genelinde; sahne kirlenmez, kaydedilmez).
-// Proje açılışında <proje>/Config/ConsoleVariables.ini okunur ("r.Bloom=0" satırları).
+// Unreal-style console variables (CVars) and console commands: "r.Bloom 0", "t.MaxFPS 60", "stat fps", "slomo 0.5".
+// r.* variables do NOT CHANGE the scene's saved settings: they are applied during drawing as an override layer valid for
+// the session (engine-wide as in Unreal; the scene is not dirtied, not saved).
+// When a project opens, <project>/Config/ConsoleVariables.ini is read ("r.Bloom=0" lines).
 namespace Conqueror
 {
     class Scene;
@@ -25,15 +25,15 @@ namespace Conqueror
         std::string Name;
         std::string Description;
         CVarType Type = CVarType::Float;
-        std::function<std::string()> Get;                       // geçerli değer (metin)
-        std::function<bool(const std::string&)> Set;            // metinden ayarla (geçersizse false)
-        std::function<void()> Reset;                            // varsayılana dön (override'ı kaldır)
+        std::function<std::string()> Get;                       // the current value (text)
+        std::function<bool(const std::string&)> Set;            // set from text (false if invalid)
+        std::function<void()> Reset;                            // back to the default (remove the override)
     };
 
-    // Konsol komutu: argümanlar -> çıktı metni
+    // Console command: arguments -> output text
     using ConsoleCommandFn = std::function<std::string(const std::vector<std::string>& args)>;
 
-    // r.* override değerleri: NaN / -1 = geçersiz kılınmamış (sahne ayarı geçerli)
+    // r.* override values: NaN / -1 = not overridden (the scene setting applies)
     struct RenderOverrides
     {
         int Shadows = -1, ShadowResolution = -1, ShadowCascades = -1;
@@ -42,19 +42,19 @@ namespace Conqueror
         float FogDensity = NAN;
         int PostProcess = -1, Bloom = -1, SSAO = -1, AntiAliasing = -1, Tonemapper = -1;
         int Upscaler = -1;
-        float ScreenPercentage = NAN;   // yükseltici iç çözünürlüğü (%), Unreal r.ScreenPercentage gibi
+        float ScreenPercentage = NAN;   // the upscaler's internal resolution (%), like Unreal's r.ScreenPercentage
         int Vignette = -1, FilmGrain = -1, ChromaticAberration = -1, Sharpen = -1, ColorGrading = -1;
         float BloomIntensity = NAN, Exposure = NAN, Saturation = NAN, Contrast = NAN;
         int SSR = -1, VolumetricFog = -1, VolumetricClouds = -1, DepthOfField = -1, MotionBlur = -1, AutoExposure = -1;
         int SkyAtmosphere = -1, SSGI = -1;
         float SSGIIntensity = NAN;
-        int RTGI = -1;                  // Ray Traced GI (Lumen benzeri) aç / kapa
+        int RTGI = -1;                  // Ray Traced GI (Lumen-like) on / off
         float RTGIIntensity = NAN;
         int RTGIRays = -1;
-        int RTReflections = -1, RTAO = -1;   // 316: ışın izlemeli yansıma / AO
-        int SSAOFullRes = -1;                // SSAO tam çözünürlük (Full Resolution)
-        int TAADebug = -1;   // 1: TAA hata ayıklama görünümü (her pikselin geçmiş yolu renkle)
-        int TemporalStability = -1;   // tek kare yöntemlerinde zamansal kararlılık (0 kapalı, 1 açık)
+        int RTReflections = -1, RTAO = -1;   // 316: ray-traced reflections / AO
+        int SSAOFullRes = -1;                // SSAO at full resolution (Full Resolution)
+        int TAADebug = -1;   // 1: the TAA debug view (each pixel's history path in colour)
+        int TemporalStability = -1;   // temporal stability for the single-frame methods (0 off, 1 on)
     };
 
     class CQ_API ConsoleSystem
@@ -62,25 +62,26 @@ namespace Conqueror
     public:
         static void RegisterVariable(ConsoleVariable variable);
         static void RegisterCommand(const std::string& name, const std::string& description, ConsoleCommandFn run);
-        static ConsoleVariable* FindVariable(const std::string& name);       // büyük/küçük harf duyarsız
-        // Satırın ilk sözcüğü bilinen bir değişken / komut mu (editör konsolu kabuğa göndermeden önce sorar)
+        static ConsoleVariable* FindVariable(const std::string& name);       // case-insensitive
+        // Is the first word of the line a known variable / command (the editor console asks before sending
+        // it to the shell)
         static bool IsKnown(const std::string& line);
-        // "r.Bloom 0" | "r.Bloom" (değeri yaz) | "r.Bloom ?" (açıklama) | "stat fps" | "help r." ...
-        // Bilinmeyen komutta false döner ve output'a hata yazar.
+        // "r.Bloom 0" | "r.Bloom" (print the value) | "r.Bloom ?" (description) | "stat fps" | "help r." ...
+        // Returns false on an unknown command and writes an error into output.
         static bool Execute(const std::string& line, std::string& output);
         static std::string ExecuteText(const std::string& line);
-        // Önekle eşleşen adlar (otomatik tamamlama)
+        // The names matching the prefix (auto-completion)
         static std::vector<std::string> Complete(const std::string& prefix, size_t max = 32);
         static std::vector<std::string> GetVariableNames();
         static std::vector<std::string> GetCommandNames();
         static std::string GetCommandDescription(const std::string& name);
 
-        // Ini / betik dosyasını uygula: [Bölüm] başlıkları ve ';' '#' yorumları yok sayılır, "ad=değer" ya da "ad değer"
+        // Apply an ini / script file: [Section] headers and ';' '#' comments are ignored, "name=value" or "name value"
         static int ApplyFile(const std::filesystem::path& file);
-        // Proje açılınca: <proje>/Config/ConsoleVariables.ini
+        // When the project opens: <project>/Config/ConsoleVariables.ini
         static void OnProjectLoaded(const std::filesystem::path& projectDirectory);
 
-        // r.* değişkenlerinin etkilediği sahne (editör / oyun katmanı bağlar)
+        // The scene the r.* variables affect (bound by the editor / game layer)
         static void SetSceneProvider(std::function<Scene*()> provider);
         static Scene* GetScene();
 
@@ -89,7 +90,7 @@ namespace Conqueror
         static void ApplyPostOverrides(PostProcessSettings& post);
         static void ClearOverrides();
 
-        // Motorun yerleşik değişken ve komutları (ilk çağrıda bir kez)
+        // The engine's built-in variables and commands (once on the first call)
         static void RegisterBuiltins();
     };
 }

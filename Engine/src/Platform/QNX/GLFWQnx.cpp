@@ -1,8 +1,8 @@
-// QNX'te GLFW yok: motorun kullandığı GLFW işlevleri burada QNX Screen + EGL ile uygulanır (SDP 7.1 / 8.0).
-// Pencere = Screen penceresi üzerinde EGL yüzeyi (OpenGL ES 3.2, olmazsa 3.1 / 3.0). Otomotiv HMI'lerinde pencere
-// varsayılan olarak ekranın tamamını kaplar (CQ_QNX_WINDOWED=1 ile istenen boyut); Screen'in pencere yöneticisi
-// pencereyi SCREEN_PROPERTY_ID_STRING (CQ_APP_ID, varsayılan "conqueror") ile tanır.
-// Girdi: klavye (sys/keycodes.h sembolleri), fare, çoklu dokunma (ilk parmak = sol fare düğmesi), oyun kumandası.
+// QNX has no GLFW: the GLFW functions the engine uses are implemented here with QNX Screen + EGL (SDP 7.1 / 8.0).
+// Window = an EGL surface on a Screen window (OpenGL ES 3.2, otherwise 3.1 / 3.0). In automotive HMIs the window
+// covers the whole display by default (the requested size with CQ_QNX_WINDOWED=1); Screen's window manager
+// identifies the window by SCREEN_PROPERTY_ID_STRING (CQ_APP_ID, default "conqueror"). Input: keyboard
+// (sys/keycodes.h symbols), mouse, multi-touch (the first finger = the left mouse button), gamepad.
 #ifdef __QNX__
 
 #include <EGL/egl.h>
@@ -34,7 +34,7 @@ struct GLFWwindow
     bool ShouldClose = false;
     bool Focused = true;
     double CursorX = 0.0, CursorY = 0.0;
-    int TouchId = -1;                       // fareyi süren parmak
+    int TouchId = -1;                       // the finger driving the mouse
     unsigned char Keys[GLFW_KEY_LAST + 1] = {};
     unsigned char Mouse[GLFW_MOUSE_BUTTON_LAST + 1] = {};
     GLFWkeyfun KeyCallback = nullptr;
@@ -45,7 +45,8 @@ struct GLFWwindow
     GLFWwindowsizefun SizeCallback = nullptr;
     GLFWwindowclosefun CloseCallback = nullptr;
     GLFWwindowfocusfun FocusCallback = nullptr;
-    // Motor tuş / düğme durumunu kare başına okur: aynı karede basılıp bırakılan bırakma bir sonraki kareye ertelenir
+    // The engine reads the key / button state per frame: a release in the same frame as the press is deferred to the
+    // next frame
     uint64_t KeyPressFrame[GLFW_KEY_LAST + 1] = {};
     uint64_t MousePressFrame[GLFW_MOUSE_BUTTON_LAST + 1] = {};
     std::vector<std::pair<int, int>> DeferredKeyUps;
@@ -87,7 +88,7 @@ namespace
         std::fprintf(stderr, "[GLFW/QNX] %s\n", text);
     }
 
-    // Birincil ekranın boyutu
+    // The size of the primary display
     void QueryDisplaySize()
     {
         int count = 0;
@@ -224,7 +225,7 @@ namespace
         screen_get_event_property_iv(s.Event, SCREEN_PROPERTY_MODIFIERS, &modifiers);
         const bool down = (flags & KEY_DOWN) != 0;
         const bool repeat = (flags & KEY_REPEAT) != 0;
-        // Tuş kimliği düzenden bağımsız tuş başlığından (cap), karakter sembolden
+        // The key ID from the layout-independent key cap, the character from the symbol
         const int key = MapKey((flags & KEY_CAP_VALID) ? cap : sym);
         if (key != GLFW_KEY_UNKNOWN)
         {
@@ -260,7 +261,7 @@ namespace
         SetMouse(w, GLFW_MOUSE_BUTTON_RIGHT, (buttons & SCREEN_RIGHT_MOUSE_BUTTON) != 0);
         SetMouse(w, GLFW_MOUSE_BUTTON_MIDDLE, (buttons & SCREEN_MIDDLE_MOUSE_BUTTON) != 0);
         if (wheel != 0 && w->ScrollCallback)
-            w->ScrollCallback(w, 0.0, wheel > 0 ? -1.0 : 1.0);   // Screen: aşağı pozitif
+            w->ScrollCallback(w, 0.0, wheel > 0 ? -1.0 : 1.0);   // Screen: down is positive
     }
 
     void HandleTouch(GLFWwindow* w, int type)
@@ -315,7 +316,7 @@ namespace
         s.Axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = AxisValue(left[1]);
         s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_X] = AxisValue(right[0]);
         s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] = AxisValue(right[1]);
-        // Tetikler: analog değer yoksa L2 / R2 düğmeleri
+        // Triggers: the L2 / R2 buttons if there is no analogue value
         s.Axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = left[2] ? AxisValue(left[2]) : ((buttons & SCREEN_L2_GAME_BUTTON) ? 1.0f : -1.0f);
         s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = right[2] ? AxisValue(right[2]) : ((buttons & SCREEN_R2_GAME_BUTTON) ? 1.0f : -1.0f);
     }
@@ -525,7 +526,8 @@ extern "C"
     void glfwSwapBuffers(GLFWwindow* w) { if (w && w->Surface != EGL_NO_SURFACE) eglSwapBuffers(s.Display, w->Surface); }
     void glfwSwapInterval(int interval) { if (s.Display != EGL_NO_DISPLAY) eglSwapInterval(s.Display, interval); }
 
-    // Çekirdek GLES işlevleri libGLESv2'den (QNX'te ES 3.x de bu kitaplıkta), uzantılar eglGetProcAddress ile
+    // The core GLES functions from libGLESv2 (ES 3.x is in this library on QNX too), extensions with
+    // eglGetProcAddress
     GLFWglproc glfwGetProcAddress(const char* name)
     {
         static void* gles = dlopen("libGLESv2.so", RTLD_NOW | RTLD_LOCAL);
@@ -568,7 +570,7 @@ extern "C"
     void glfwSetWindowAttrib(GLFWwindow*, int, int) {}
     void glfwSetWindowMonitor(GLFWwindow*, GLFWmonitor*, int, int, int, int, int) {}
     void glfwShowWindow(GLFWwindow*) {}
-    void glfwHideWindow(GLFWwindow*) {}   // tek tam ekran pencere: ek pencereler (Window bileşeni) bu platformda açılmaz
+    void glfwHideWindow(GLFWwindow*) {}   // a single fullscreen window: extra windows (the Window component) do not open on this platform
     void glfwFocusWindow(GLFWwindow*) {}
     void glfwSetWindowOpacity(GLFWwindow*, float) {}
     GLFWmonitor* glfwGetPrimaryMonitor(void) { return &s.Monitor; }

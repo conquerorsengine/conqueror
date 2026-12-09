@@ -1,7 +1,7 @@
 #language GLSL
-// Ekran uzayı yansımalar (yarım çözünürlük): görüş uzayında büyüyen adımlı ışın yürütme + ikili arama inceltme.
-// u_Mode 0 = iz, 1 = zamansal birikim (yeniden izdüşüm + komşuluk sınırlaması).
-// Çıktı ön çarpımlı: rgb yansıyan renk x güven, a güven (kenar / mesafe / pürüzlülük solması); ortalama böyle doğru kalır
+// Screen-space reflections (half resolution): ray marching with growing steps in view space + binary search refinement.
+// u_Mode 0 = trace, 1 = temporal accumulation (reprojection + neighbourhood clamping). The output is premultiplied: rgb
+// the reflected colour x confidence, a confidence (edge / distance / roughness fade); so the mean stays correct
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -19,12 +19,12 @@ void main()
 #include "Include/Common.glsl"
 
 layout(location = 0) out vec4 FragColor;
-layout(location = 1) out float HitDistance;   // mod 0: yüzeyden yansıyan noktaya uzaklık (0 = isabet yok)
+layout(location = 1) out float HitDistance;   // mode 0: the distance from the surface to the reflected point (0 = no hit)
 in vec2 v_UV;
 
 uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;
-uniform sampler2D u_GNormal;        // xy oktahedral dünya normali, z pürüzlülük, w 2 + metalik (geçerli)
+uniform sampler2D u_GNormal;        // xy octahedral world normal, z roughness, w 2 + metallic (valid)
 uniform mat4 u_Projection;
 uniform mat4 u_InvProjection;
 uniform mat4 u_View;
@@ -34,14 +34,14 @@ uniform float u_MaxRoughness = 0.6;
 uniform float u_Frame = 0.0;
 uniform int u_Mode = 0;
 uniform sampler2D u_Source;       // mod 1: bu karenin izi
-uniform sampler2D u_History;      // mod 1: önceki karelerin birikimi
-uniform sampler2D u_HitDistance;  // mod 1: bu karenin isabet uzaklığı
+uniform sampler2D u_History;      // mode 1: the accumulation of the previous frames
+uniform sampler2D u_HitDistance;  // mode 1: this frame's hit distance
 uniform vec3 u_CameraPos;
 uniform mat4 u_InvViewProj;
 uniform mat4 u_PrevViewProj;
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
-uniform vec2 u_Texel;             // yarım çözünürlüklü hedefin texel boyutu
+uniform vec2 u_Texel;             // the texel size of the half-resolution target
 
 vec3 OctDecode(vec2 e)
 {
@@ -76,7 +76,7 @@ vec4 Trace(out float hitDistance)
     vec3 V = normalize(P);
     vec3 R = normalize(reflect(V, N));
 
-    // Büyüyen adımlar: yakında ince, uzakta kaba; piksel başına gürültüyle başlangıç (bantlaşma yok)
+    // Growing steps: fine nearby, coarse far away; the start with per-pixel noise (no banding)
     const int kSteps = 40;
     const float kGrowth = 1.09;
     float first = u_MaxDistance * (kGrowth - 1.0) / (pow(kGrowth, float(kSteps)) - 1.0);
@@ -93,7 +93,7 @@ vec4 Trace(out float hitDistance)
         travelled += stepLen;
         vec3 pos = origin + R * travelled;
         if (pos.z > -0.05)
-            break;   // kameranın arkası
+            break;   // behind the camera
         vec2 uv = Project(pos);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
             break;
@@ -101,10 +101,10 @@ vec4 Trace(out float hitDistance)
         if (sd < 1.0)
         {
             float sceneZ = ViewPosition(uv, sd).z;
-            float diff = sceneZ - pos.z;          // > 0: ışın yüzeyin arkasında
+            float diff = sceneZ - pos.z;          // > 0: the ray is behind the surface
             if (diff > 0.0 && diff < u_Thickness + stepLen)
             {
-                // İkili arama ile kesişmeyi incelt
+                // Refine the intersection with a binary search
                 vec3 a = prev, b = pos;
                 for (int k = 0; k < 6; ++k)
                 {
@@ -131,7 +131,7 @@ vec4 Trace(out float hitDistance)
     float edgeFade = smoothstep(0.0, 0.08, min(edge.x, edge.y));
     float distanceFade = 1.0 - smoothstep(0.6, 1.0, travelled / u_MaxDistance);
     float roughFade = 1.0 - smoothstep(u_MaxRoughness * 0.5, u_MaxRoughness, g.z);
-    float facing = 1.0 - smoothstep(0.4, 0.9, R.z);   // kameraya dönen yansımalar ekranda yok
+    float facing = 1.0 - smoothstep(0.4, 0.9, R.z);   // reflections facing the camera are not on screen
     float confidence = edgeFade * distanceFade * roughFade * facing;
     hitDistance = length(hitPos - P);
     return vec4(min(color, vec3(64.0)) * confidence, confidence);
@@ -146,9 +146,9 @@ void main()
         HitDistance = hd;
         return;
     }
-    // Zamansal birikim: ışın başlangıcı her karede değişir, tek karede bir piksel isabet eder, komşusu kaçırır (yansıma
-    // noktalı). Önceki karelerin birikimi yansıyan görüntünün önceki ekran konumundan alınır ve bu karenin 3x3
-    // komşuluğuyla sınırlanır (hızlı değişimde iz bırakmasın)
+    // Temporal accumulation: the ray start changes every frame, in a single frame one pixel hits and its neighbour
+    // misses (the reflection is dotted). The accumulation of the previous frames is taken from the reflected image's
+    // previous screen position and clamped to this frame's 3x3 neighbourhood (so it leaves no trail on a fast change)
     HitDistance = 0.0;
     vec4 current = texture(u_Source, v_UV);
     float depth = texture(u_Depth, v_UV).r;
@@ -161,9 +161,10 @@ void main()
     world /= world.w;
     vec4 prev = u_PrevViewProj * world;
     vec2 prevUV = prev.xy / prev.w * 0.5 + 0.5;
-    // Yansıma yüzeyle birlikte kaymaz: ayna gibi yüzeyde yansıyan nokta, görüş ışını üzerinde yüzeyin isabet uzaklığı kadar
-    // arkasında duran sanal görüntüdür (yol uzunluğu korunur). Kamera yürürken geçmiş bu sanal noktanın önceki konumundan
-    // alınır; yüzeyin konumundan alınınca yansıma kayıyor, komşuluk sınırlaması geçmişi atıyor, gürültü kalıyordu
+    // The reflection does not slide with the surface: on a mirror-like surface the reflected point is a virtual image
+    // standing behind the surface on the view ray by the surface's hit distance (the path length is kept). While the camera
+    // walks, the history is taken from this virtual point's previous position; taken from the surface's position the
+    // reflection slid, the neighbourhood clamping dropped the history and noise stayed
     float hd = texture(u_HitDistance, v_UV).r;
     if (current.a > 0.0 && hd > 0.0)
     {

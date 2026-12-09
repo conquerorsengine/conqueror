@@ -36,7 +36,7 @@ namespace Conqueror
             return s_Impulses;
         }
 
-        // Ucuz, yumuşak 1B gürültü (değer gürültüsü + kosinüs ara değerleme)
+        // Cheap, smooth 1D noise (value noise + cosine interpolation)
         float Noise1(float x)
         {
             auto hash = [](int n) {
@@ -60,7 +60,8 @@ namespace Conqueror
             return true;
         }
 
-        // Varlığın dünya kutusu: Box Collider'ı varsa onun kutusu (ofset + boyut x ölçek), yoksa konum + ölçek
+        // The entity's world box: the Box Collider's box if it has one (offset + size x scale), otherwise
+        // position + scale
         bool WorldBox(Scene& scene, uint64_t uuid, glm::vec3& mn, glm::vec3& mx)
         {
             Entity e = scene.FindEntityByUUID(uuid);
@@ -73,7 +74,7 @@ namespace Conqueror
                 c = e.GetComponent<BoxColliderComponent>().Offset;
                 size = e.GetComponent<BoxColliderComponent>().Size;
             }
-            // Döndürülmüş kutunun eksen hizalı sınırları: 8 köşe
+            // The axis-aligned bounds of a rotated box: 8 corners
             mn = glm::vec3(1e30f);
             mx = glm::vec3(-1e30f);
             for (int i = 0; i < 8; ++i)
@@ -86,7 +87,8 @@ namespace Conqueror
             return true;
         }
 
-        // 2B şekil (dünya XY): Polygon Collider 2D noktaları, Box Collider 2D ya da konum + ölçek kutusu
+        // A 2D shape (world XY): the Polygon Collider 2D points, the Box Collider 2D or a position +
+        // scale box
         bool WorldShape2D(Scene& scene, uint64_t uuid, std::vector<glm::vec2>& out)
         {
             Entity e = scene.FindEntityByUUID(uuid);
@@ -198,7 +200,7 @@ namespace Conqueror
                 return;
             if (!e.GetComponent<ImpulseSourceComponent>().GenerateOnCollision)
                 return;
-            // Çarpışma darbesi (N·s) kütleye göre kabaca 0..1 güce çevrilir
+            // A collision impulse (N·s) is turned roughly into a 0..1 strength by the mass
             GenerateImpulse(scene, entity, std::clamp(impulse / 50.0f, 0.1f, 2.0f));
         }
 
@@ -212,7 +214,7 @@ namespace Conqueror
         {
             auto& reg = scene.m_Registry;
 
-            // Darbeler: süresi biten silinir; "başlangıçta üret" kaynakları ilk karede
+            // Impulses: expired ones are deleted; "generate at start" sources on the first frame
             auto& impulses = Impulses()[&scene];
             for (auto& im : impulses) im.Elapsed += dt;
             impulses.erase(std::remove_if(impulses.begin(), impulses.end(), [](const ActiveImpulse& im) { return im.Elapsed >= im.Duration; }), impulses.end());
@@ -221,12 +223,13 @@ namespace Conqueror
                 auto& src = reg.get<ImpulseSourceComponent>(h);
                 if (src.GenerateOnStart && scene.IsEntityActive(h))
                 {
-                    src.GenerateOnStart = false;   // yalnızca bir kez (çalışma zamanı kopyasında)
+                    src.GenerateOnStart = false;   // only once (in the runtime copy)
                     GenerateImpulse(scene, (uint32_t)h, 1.0f);
                 }
             }
 
-            // ── Target Group: hedeflerin ağırlıklı merkezi ve onları kapsayan küre (kameralardan önce) ──
+            // ── Target Group: the weighted centre of the targets and the sphere containing them (before
+            // the cameras) ──
             for (auto h : reg.view<TransformComponent, CinemachineTargetGroupComponent>())
             {
                 auto& g = reg.get<CinemachineTargetGroupComponent>(h);
@@ -278,7 +281,7 @@ namespace Conqueror
                 glm::quat tRot(1, 0, 0, 0);
                 const bool hasFollow = WorldPose(scene, vc.Follow, tPos, tRot);
 
-                // Gövde: istenen konum
+                // Body: the desired position
                 glm::vec3 desired = vc.StatePosition;
                 glm::vec3 yawFwd = tRot * glm::vec3(0, 0, -1);
                 yawFwd.y = 0.0f;
@@ -335,7 +338,7 @@ namespace Conqueror
                 vc.StatePosition.y += (desired.y - vc.StatePosition.y) * Damp(vc.PositionDamping.y, dt);
                 vc.StatePosition.z += (desired.z - vc.StatePosition.z) * Damp(vc.PositionDamping.z, dt);
 
-                // Nişan: istenen dönüş
+                // Aim: the desired rotation
                 glm::quat aimRot = vc.StateRotation;
                 glm::vec3 lPos;
                 glm::quat lRot;
@@ -363,7 +366,7 @@ namespace Conqueror
                 }
                 vc.StateRotation = glm::normalize(aimRot);
 
-                // ── Ekler: son pozu düzeltir (gövdenin sönümlü durumu korunur) ──
+                // ── Extensions: correct the final pose (the body's damped state is kept) ──
                 vc.FinalPosition = vc.StatePosition;
                 vc.FinalRotation = vc.StateRotation;
                 vc.EffectiveFov = -1.0f;
@@ -371,7 +374,8 @@ namespace Conqueror
                 const glm::vec3 lookPoint = hasLook ? lPos + vc.LookAtOffset : (hasFollow ? tPos : vc.StatePosition + vc.StateRotation * glm::vec3(0, 0, -1));
                 if (auto* gf = reg.try_get<CinemachineGroupFramingComponent>(h))
                 {
-                    // Takip ya da bakış hedefi bir Target Group ise: grubun küresi ekranın FramingSize kadarını kaplayacak uzaklık (Dolly)
+                    // If the follow or look-at target is a Target Group: the distance at which the group's sphere covers FramingSize of
+                    // the screen (Dolly)
                     for (uint64_t id : { vc.LookAt, vc.Follow })
                     {
                         Entity ge = scene.FindEntityByUUID(id);
@@ -400,7 +404,8 @@ namespace Conqueror
                         glm::vec3 p = glm::clamp(vc.FinalPosition, mn, mx);
                         if (cf->SlowingDistance > 0.0f)
                         {
-                            // Kenara yaklaşırken yumuşak: kutunun içinde kenara SlowingDistance kadar yaklaşınca sınıra doğru sıkışır
+                            // Soft near the edge: inside the box, when it gets within SlowingDistance of the edge it squeezes toward
+                            // the bound
                             const glm::vec3 lo = mn + glm::vec3(cf->SlowingDistance), hi = mx - glm::vec3(cf->SlowingDistance);
                             for (int a = 0; a < 3; ++a)
                             {
@@ -444,7 +449,8 @@ namespace Conqueror
                             float want = 0.0f;
                             if (physics->SphereCast(target, std::max(de->CameraRadius, 0.01f), dir, dist, hit, de->CollideAgainst, ignore))
                                 want = dist - std::max(hit.Distance - 0.05f, de->MinimumDistanceFromTarget);
-                            // Engel gelince hemen öne, kalkınca sönümle geri
+                            // Forward at once when an obstacle comes, back with damping when it
+                            // leaves
                             de->Pull = want > de->Pull ? want : de->Pull + (want - de->Pull) * Damp(de->Damping, dt);
                             if (de->Pull > 1e-4f)
                             {
@@ -468,8 +474,9 @@ namespace Conqueror
                     vc.EffectiveFov = fz->Fov;
                 }
 
-                // Kendi dönüşümüne ham (eklentisiz) pozu yaz: Unity gibi; düzeltilmiş poz yazılsaydı Do Nothing gövdesinde Deoccluder / Confiner
-                // düzeltmesi bir sonraki karenin başlangıcı olur, engel kalkınca kamera geri dönmezdi. Gerçek kamera Final pozu kullanır
+                // Write the raw pose (without extensions) into its own transform: as in Unity; if the corrected pose were written, with a Do
+                // Nothing body the Deoccluder / Confiner correction would become the start of the next frame and the camera would not come back
+                // when the obstacle left. The real camera uses the Final pose
                 Entity self{ h, &scene };
                 scene.SetEntityWorldPose(self, vc.StatePosition, &vc.StateRotation);
 
@@ -482,7 +489,7 @@ namespace Conqueror
             if (live != 0xFFFFFFFFu)
                 reg.get<VirtualCameraComponent>((entt::entity)live).Live = true;
 
-            // ── Beyin: canlı sanal kamerayı gerçek kameraya uygula, geçişlerde harmanla ──
+            // ── Brain: apply the live virtual camera to the real camera, blend in transitions ──
             for (auto h : reg.view<TransformComponent, CameraBrainComponent, CameraComponent>())
             {
                 if (!scene.IsEntityActive(h) || live == 0xFFFFFFFFu)
@@ -514,9 +521,10 @@ namespace Conqueror
                 if (brain.BlendCurve == CameraBlendCurve::EaseInOut)
                     t = t * t * (3.0f - 2.0f * t);
 
-                // Gürültü ve sarsıntı canlı kameranın üstüne eklenir (harmanlanmış pozda)
+                // Noise and shake are added on top of the live camera (in the blended pose)
                 vc.NoiseTime += dt * std::max(vc.NoiseFrequency, 0.0f);
-                // Impulse Listener varsa onun ayarları (Unity), yoksa sanal kameranın Impulse Gain'i
+                // The Impulse Listener's settings if there is one (Unity), otherwise the virtual
+                // camera's Impulse Gain
                 glm::vec3 shake;
                 if (const auto* li = reg.try_get<CinemachineImpulseListenerComponent>((entt::entity)live))
                 {
@@ -530,7 +538,7 @@ namespace Conqueror
                 if (vc.NoiseAmplitude > 0.0f)
                     noiseEuler = glm::radians(glm::vec3(Noise1(vc.NoiseTime * 2.1f), Noise1(vc.NoiseTime * 1.7f + 37.0f), Noise1(vc.NoiseTime * 1.3f + 71.0f) * 0.5f) * vc.NoiseAmplitude);
                 glm::quat targetRot = vc.FinalRotation * glm::quat(noiseEuler) * glm::angleAxis(glm::radians(vc.Dutch), glm::vec3(0, 0, 1));
-                // Sarsıntının küçük bir kısmı açısal (daha inandırıcı)
+                // A small part of the shake is angular (more convincing)
                 targetRot = targetRot * glm::quat(glm::vec3(shake.y, shake.x, 0.0f) * 0.02f);
                 glm::vec3 targetPos = vc.FinalPosition + shake;
 
@@ -546,7 +554,8 @@ namespace Conqueror
                 brain.HasPose = true;
             }
 
-            // Camera Brain yoksa: darbeler birincil kameranın konumuna eklenir (Camera Shake varlıkları düz kamerada da çalışır)
+            // Without a Camera Brain: the impulses are added to the primary camera's position (Camera Shake assets work on a
+            // plain camera too)
             static std::unordered_map<const Scene*, glm::vec3> s_PlainShake;
             if (reg.view<CameraBrainComponent>().empty())
             {

@@ -6,7 +6,7 @@ file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS
 )
 
 if(ANDROID)
-    # Android: oyuncu NativeActivity'nin yüklediği paylaşımlı kitaplıktır (libconqueror.so, android:lib_name="conqueror")
+    # Android: the player is the shared library NativeActivity loads (libconqueror.so, android:lib_name="conqueror")
     add_library(conqueror SHARED
         ${RUNTIME_SOURCES}
         ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c)
@@ -15,15 +15,16 @@ if(ANDROID)
         ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src
         ${ANDROID_NDK}/sources/android/native_app_glue)
     target_link_libraries(conqueror PRIVATE Engine)
-    # Yapıştırıcı kodun giriş noktası başka hiçbir yerden çağrılmaz: bağlayıcı atmasın
+    # Nothing else calls the glue code's entry point: so the linker does not drop it
     target_link_options(conqueror PRIVATE "-u" "ANativeActivity_onCreate")
-    # APK düzeni: lib/<abi>/libconqueror.so (yapılandırma başına çıktı klasörleri de aynı yere)
+    # APK layout: lib/<abi>/libconqueror.so (the per-configuration output folders to the same place
+    # too)
     set_target_properties(conqueror PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/${ANDROID_ABI})
     foreach(_cfg RELEASE DEBUG RELWITHDEBINFO MINSIZEREL)
         set_target_properties(conqueror PROPERTIES LIBRARY_OUTPUT_DIRECTORY_${_cfg} ${CMAKE_BINARY_DIR}/lib/${ANDROID_ABI})
     endforeach()
 elseif(IOS)
-    # iOS / iPadOS: UIKit uygulama paketi (conqueror.app). Oyun dosyaları, adı, paket kimliği ve imza Tools/iOS/package_ios.py ile
+    # iOS / iPadOS: a UIKit app bundle (conqueror.app). The game files, name, bundle ID and signing with Tools/iOS/package_ios.py
     add_executable(${PROJECT_NAME} MACOSX_BUNDLE ${RUNTIME_SOURCES} src/iOSMain.mm)
     set_source_files_properties(src/iOSMain.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc" SKIP_PRECOMPILE_HEADERS ON)
     target_include_directories(${PROJECT_NAME} PRIVATE
@@ -38,8 +39,9 @@ elseif(IOS)
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${CMAKE_PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "1")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
-    # HarmonyOS: oyuncu HAP'in yüklediği paylaşımlı kitaplıktır: lib/<OHOS_ARCH>/libconqueror.so (NAPI modülü "conqueror",
-    # XComponent libraryname). Oyun dosyaları HAP'in rawfile klasöründe (Tools/HarmonyOS/package_hap.py --player)
+    # HarmonyOS: the player is the shared library the HAP loads: lib/<OHOS_ARCH>/libconqueror.so (the NAPI module
+    # "conqueror", XComponent libraryname). The game files are in the HAP's rawfile folder (Tools/HarmonyOS/package_hap.py
+    # --player)
     add_library(conqueror SHARED ${RUNTIME_SOURCES})
     target_include_directories(conqueror PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -70,16 +72,16 @@ elseif(RUNTIME_SOURCES)
     target_link_libraries(${PROJECT_NAME} PRIVATE
         Engine
     )
-    # Python modülü (varsa) oyuncuyla birlikte derlensin
+    # Let the Python module (if any) build with the player
     if(TARGET CQPython)
         add_dependencies(${PROJECT_NAME} CQPython)
     endif()
 
-    # Derlenmiş oyun taşınabilir olmalı: libEngine oyunun yanındaki lib/ klasöründen yüklenir
-    # (build ağacındaki ../lib de çalışsın diye ikisi birden)
+    # The built game must be portable: libEngine is loaded from the lib/ folder next to the game
+    # (both, so ../lib in the build tree works too)
     if(EMSCRIPTEN)
-        # Web oyuncusu: conqueror.js + conqueror.wasm (Tools/Web/package_web.py oyun dosyalarını ve index.html'i ekler).
-        # Modül fabrikası createConqueror(): sayfa tuvali, oyun verisinin yüklenmesi ve ilerleme çubuğu sayfadadır
+        # Web player: conqueror.js + conqueror.wasm (Tools/Web/package_web.py adds the game files and index.html). The
+        # module factory createConqueror(): the page canvas, loading the game data and the progress bar are on the page
         set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME conqueror SUFFIX ".js")
         target_link_options(${PROJECT_NAME} PRIVATE
             -sMODULARIZE=1 -sEXPORT_NAME=createConqueror -sENVIRONMENT=web,worker

@@ -5,9 +5,10 @@
 
 #include <glm/glm.hpp>
 
-// Unity Volume / Unreal Post Process Volume: kamera hacmin içine girdikçe post-processing ayarları
-// (pozlama, bloom, renk düzenleme, vinyet, renk sapması, film greni, AO, alan derinliği) yumuşakça değişir.
-// Global hacimler her yerde etkilidir; öncelik sırası düşükten yükseğe uygulanır.
+// Unity Volume / Unreal Post Process Volume: as the camera enters the volume, the post-processing settings
+// (exposure, bloom, colour adjustments, vignette, chromatic aberration, film grain, AO, depth of field)
+// change smoothly. Global volumes are in effect everywhere; they are applied in priority order from low to
+// high.
 namespace Conqueror
 {
     class Scene;
@@ -17,12 +18,13 @@ namespace Conqueror
     struct PostProcessVolumeComponent
     {
         VolumeShape Shape = VolumeShape::Box;
-        glm::vec3 Size{ 10.0f, 10.0f, 10.0f };   // kutunun tam boyu (yerel, ölçekle çarpılır)
-        float Radius = 5.0f;                      // küre
-        float BlendDistance = 2.0f;               // dışarıda bu mesafe boyunca solar
+        glm::vec3 Size{ 10.0f, 10.0f, 10.0f };   // the full size of the box (local, multiplied by the scale)
+        float Radius = 5.0f;                      // sphere
+        float BlendDistance = 2.0f;               // fades over this distance outside
         float Weight = 1.0f;                      // 0..1
-        int Priority = 0;                         // yüksek olan sonra uygulanır
-        // Volume Profile (.cqvolume, Unity Volume Profile): doluysa aşağıdaki ayarlar dosyadan gelir (paylaşılan profil)
+        int Priority = 0;                         // the higher one is applied later
+        // Volume Profile (.cqvolume, Unity Volume Profile): if set, the settings below come from the file (a shared
+        // profile)
         std::string Profile;
 
         bool OverrideExposure = false;
@@ -38,7 +40,7 @@ namespace Conqueror
         float Saturation = 1.0f;
         float Temperature = 0.0f;
         float Tint = 0.0f;
-        glm::vec3 ColorFilter{ 1.0f };            // kazanç (Gain)
+        glm::vec3 ColorFilter{ 1.0f };            // gain (Gain)
 
         bool OverrideVignette = false;
         float VignetteIntensity = 0.35f;
@@ -54,30 +56,32 @@ namespace Conqueror
         bool OverrideAmbientOcclusion = false;
         float AOIntensity = 1.0f;
 
-        // Alan derinliği (Unreal Post Process Volume / Unity Volume Depth Of Field): sinematiklerde netlik kaydırma
+        // Depth of field (Unreal Post Process Volume / Unity Volume Depth Of Field): rack focus in cinematics
         bool OverrideDepthOfField = false;
         float FocusDistance = 10.0f;              // m
-        float Aperture = 2.8f;                    // f-stop (küçük = daha fazla bulanıklık)
+        float Aperture = 2.8f;                    // f-stop (smaller = more blur)
         float FocalLength = 50.0f;                // mm
 
-        // Çalışma zamanı: son hesaplanan etki (0..1)
+        // Runtime: the last computed influence (0..1)
         float CurrentInfluence = 0.0f;
     };
 
     namespace PostProcessVolumes
     {
-        // Kameranın konumuna göre sahnenin temel ayarlarına hacimleri harmanlar
+        // Blends the volumes onto the scene's base settings by the camera's position
         CQ_API PostProcessSettings Resolve(Scene& scene, const PostProcessSettings& base, const glm::vec3& cameraPosition);
         CQ_API void DrawGizmo(Scene& scene, uint32_t entity);
     }
 
-    // Volume Profile varlığı: hacmin efekt ayarları (Override* ve değerleri) ayrı bir dosyada, birçok hacim paylaşabilir
+    // Volume Profile asset: the volume's effect settings (Override* and the values) in a separate file, several volumes
+    // may share it
     namespace VolumeProfiles
     {
         constexpr const char* Extension = ".cqvolume";
-        // Şekil / ağırlık / öncelik gibi hacme ait alanlar profilde değildir
+        // The fields that belong to the volume like shape / weight / priority are not in the
+        // profile
         CQ_API bool IsProfileField(const std::string& fieldName);
-        // Profil değerlerini "values" içine yükle (önbellekli; dosya değişince yeniden okunur)
+        // Load the profile values into "values" (cached; re-read when the file changes)
         CQ_API bool Load(const std::string& path, PostProcessVolumeComponent& values);
         CQ_API bool Save(const std::string& path, const PostProcessVolumeComponent& values);
     }

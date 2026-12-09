@@ -22,7 +22,7 @@ namespace Conqueror
         struct ConstraintRef
         {
             entt::entity E;
-            float Weight;      // kısıt ağırlığı x üstteki Rig ağırlıkları
+            float Weight;      // constraint weight x the weights of the Rigs above
         };
         std::unordered_map<uint32_t, std::vector<ConstraintRef>> s_ByOwner;
         float s_Dt = 0.0f;
@@ -56,7 +56,8 @@ namespace Conqueror
             }
         }
 
-        // Pozun düğüm uzayı küresel dönüşümleri; bir kemik değişince kendisi ve sonrakiler yeniden hesaplanır
+        // The pose's node-space global transforms; when a bone changes, it and the ones after it are
+        // recomputed
         struct Solver
         {
             const std::vector<FlatAnimNode>& Nodes;
@@ -96,7 +97,7 @@ namespace Conqueror
                 Recompute((size_t)i);
             }
 
-            // Kemiği döndürerek "from" yönünü "to" yönüne çevir (ağırlıklı)
+            // Rotate the bone to turn the "from" direction into the "to" direction (weighted)
             void Rotate(int i, const glm::vec3& from, const glm::vec3& to, float weight, float maxAngle = 3.2f)
             {
                 if (glm::length(from) < 1e-6f || glm::length(to) < 1e-6f || weight <= 0.0f)
@@ -118,7 +119,7 @@ namespace Conqueror
             for (size_t i = 0; i < nodes.size(); ++i)
                 if (nodes[i].Node && nodes[i].Node->Name == name)
                     return (int)i;
-            // Önek / sonek eşleşmesi ("LeftFoot" -> "mixamorig:LeftFoot")
+            // A prefix / suffix match ("LeftFoot" -> "mixamorig:LeftFoot")
             for (size_t i = 0; i < nodes.size(); ++i)
                 if (nodes[i].Node)
                 {
@@ -151,7 +152,7 @@ namespace Conqueror
             return true;
         }
 
-        // Kaynak nesnenin dönüşümü modelin düğüm uzayında
+        // The source object's transform in the model's node space
         bool SourceMatrix(Scene& scene, uint64_t uuid, const glm::mat4& nodeFromWorld, glm::mat4& out)
         {
             if (!uuid)
@@ -163,7 +164,8 @@ namespace Conqueror
             return true;
         }
 
-        // Kaynakların ağırlıklı konum ve dönüş ortalaması (kuaterniyonlar ilkiyle aynı yarıküreye çevrilip toplanır)
+        // The weighted position and rotation average of the sources (the quaternions are flipped into the same
+        // hemisphere as the first and summed)
         struct WeightedAverage
         {
             glm::vec3 Pos{ 0.0f };
@@ -242,7 +244,7 @@ namespace Conqueror
             Gather<BlendConstraintComponent>(scene);
             Gather<TwistChainConstraintComponent>(scene);
             Gather<SpringBoneComponent>(scene);
-            // Unity gibi hiyerarşi (oluşturma) sırasıyla
+            // In hierarchy (creation) order as in Unity
             for (auto& [owner, list] : s_ByOwner)
                 std::sort(list.begin(), list.end(), [](const ConstraintRef& a, const ConstraintRef& b) { return (uint32_t)a.E < (uint32_t)b.E; });
         }
@@ -280,7 +282,8 @@ namespace Conqueror
                     const float l1 = glm::length(pb - pa), l2 = glm::length(pc - pb);
                     if (l1 < 1e-6f || l2 < 1e-6f)
                         continue;
-                    // Hedef, ağırlıkla mevcut uçtan karıştırılır; erişim sınırına kırpılır
+                    // The target is blended with the current tip by the weight; clamped to the
+                    // reach limit
                     glm::vec3 t = glm::mix(pc, target, std::clamp(ik->TargetPositionWeight, 0.0f, 1.0f) * w);
                     glm::vec3 toT = t - pa;
                     float d = glm::length(toT);
@@ -288,7 +291,8 @@ namespace Conqueror
                         continue;
                     d = std::clamp(d, std::fabs(l1 - l2) + 1e-4f, l1 + l2 - 1e-4f);
                     const glm::vec3 dir = glm::normalize(toT);
-                    // Bükülme düzlemi: ipucu varsa ona doğru, yoksa mevcut diz yönü
+                    // The bend plane: toward the hint if there is one, otherwise the current knee
+                    // direction
                     glm::vec3 pole;
                     glm::vec3 hintPos;
                     if (TargetInNodeSpace(scene, ik->Hint, nodeFromWorld, hintPos))
@@ -307,7 +311,7 @@ namespace Conqueror
                     const glm::vec3 knee = pa + dir * (l1 * cosA) + perp * (l1 * sinA);
                     s.Rotate(a, s.Pos(b) - pa, knee - pa, 1.0f);
                     s.Rotate(b, s.Pos(c) - s.Pos(b), pa + dir * d - s.Pos(b), 1.0f);
-                    // Uç kemik hedefin dönüşünü alır (ağırlıklı)
+                    // The tip bone takes the target's rotation (weighted)
                     const float rw = std::clamp(ik->TargetRotationWeight, 0.0f, 1.0f) * w;
                     if (rw > 0.0f)
                         s.SetGlobalRotation(c, glm::slerp(s.Rot(c), targetRot, rw));
@@ -321,7 +325,7 @@ namespace Conqueror
                     const glm::vec3 p = s.Pos(bone);
                     const glm::vec3 aimWorld = s.Rot(bone) * AxisVector(aim->AimAxis);
                     s.Rotate(bone, aimWorld, target - p, w, glm::radians(std::clamp(aim->MaxAngle, 0.0f, 180.0f)));
-                    // Yukarı ekseni dünya yukarısına en yakın olacak şekilde nişan ekseni etrafında döndür
+                    // Rotate around the aim axis so the up axis is closest to the world up
                     const glm::vec3 worldUp = glm::normalize(glm::vec3(nodeFromWorld * glm::vec4(0, 1, 0, 0)));
                     const glm::vec3 aimNow = glm::normalize(s.Rot(bone) * AxisVector(aim->AimAxis));
                     const glm::vec3 upNow = s.Rot(bone) * AxisVector(aim->UpAxis);
@@ -353,7 +357,7 @@ namespace Conqueror
                     const glm::vec3 base = P[0];
                     glm::vec3 goal = glm::mix(P[count - 1], target, w);
                     if (glm::length(goal - base) > total)
-                        goal = base + glm::normalize(goal - base) * total;   // erişilemez: düz uzan
+                        goal = base + glm::normalize(goal - base) * total;   // unreachable: stretch straight
                     // FABRIK
                     for (int iter = 0; iter < std::clamp(chain->MaxIterations, 1, 100); ++iter)
                     {
@@ -372,7 +376,7 @@ namespace Conqueror
                         if (glm::length(P[count - 1] - goal) < std::max(chain->Tolerance, 1e-6f))
                             break;
                     }
-                    // Eklemleri sırayla yeni konumlara çevir
+                    // Turn the joints to the new positions in order
                     for (size_t k = 0; k + 1 < count; ++k)
                         s.Rotate(joints[k], s.Pos(joints[k + 1]) - s.Pos(joints[k]), P[k + 1] - s.Pos(joints[k]), 1.0f);
                 }
@@ -389,13 +393,14 @@ namespace Conqueror
                     }
                     std::reverse(joints.begin(), joints.end());
                     const size_t count = joints.size();
-                    // Uçlar: her eklemin çocuğu (son eklem için sanal uzantı); dünya uzayında
+                    // Tips: each joint's child (a virtual extension for the last joint); in world
+                    // space
                     auto worldOf = [&](const glm::vec3& p) { return glm::vec3(worldFromNode * glm::vec4(p, 1.0f)); };
                     auto nodeOf = [&](const glm::vec3& p) { return glm::vec3(nodeFromWorld * glm::vec4(p, 1.0f)); };
                     auto restTail = [&](size_t k) -> glm::vec3 {
                         if (k + 1 < count)
                             return worldOf(s.Pos(joints[k + 1]));
-                        // Uç kemik: üst kemikten gelen yönde TipLength kadar
+                        // Tip bone: TipLength in the direction coming from the parent bone
                         const glm::vec3 head = s.Pos(joints[k]);
                         glm::vec3 dir = count > 1 ? head - s.Pos(joints[k - 1]) : glm::vec3(0.0f, 1.0f, 0.0f);
                         if (glm::length(dir) < 1e-6f) dir = glm::vec3(0.0f, 1.0f, 0.0f);
@@ -413,7 +418,7 @@ namespace Conqueror
                             sb->Current[k] = sb->Prev[k] = restTail(k);
                         sb->Initialized = true;
                     }
-                    // Çarpıştırıcılar (dünya): küre ya da kapsül (segment + yarıçap)
+                    // Colliders (world): a sphere or a capsule (segment + radius)
                     struct Col { glm::vec3 A, B; float R; };
                     std::vector<Col> cols;
                     for (uint64_t id : { sb->Collider1, sb->Collider2, sb->Collider3, sb->Collider4 })
@@ -447,16 +452,18 @@ namespace Conqueror
                     sb->Deflection = 0.0f;
                     for (size_t k = 0; k < segments; ++k)
                     {
-                        const glm::vec3 head = worldOf(s.Pos(joints[k]));   // üst eklemler döndükçe güncel
+                        const glm::vec3 head = worldOf(s.Pos(joints[k]));   // current as the upper joints turn
                         const glm::vec3 rest = restTail(k);
                         const float len = glm::length(rest - head);
                         if (len < 1e-6f)
                             continue;
                         const glm::vec3 restDir = (rest - head) / len;
-                        // Işınlanma (karakter uzağa taşındı): uç dinlenme pozundan başlar (savrulmaz)
+                        // Teleport (the character was moved far): the tip starts from the rest pose
+                        // (does not swing)
                         if (glm::length(sb->Current[k] - rest) > len * 5.0f)
                             sb->Current[k] = sb->Prev[k] = rest;
-                        // VRM: eylemsizlik + dinlenme yönüne yay + dış kuvvet (Verlet)
+                        // VRM: inertia + a spring toward the rest direction + an external force
+                        // (Verlet)
                         const glm::vec3 inertia = (sb->Current[k] - sb->Prev[k]) * (1.0f - drag);
                         glm::vec3 next = sb->Current[k] + inertia + restDir * (std::max(sb->Stiffness, 0.0f) * dt * len * 10.0f) + gravity * dt * dt;
                         next = head + (glm::length(next - head) > 1e-6f ? glm::normalize(next - head) : restDir) * len;
@@ -476,7 +483,7 @@ namespace Conqueror
                         sb->Prev[k] = sb->Current[k];
                         sb->Current[k] = next;
                         sb->Deflection = std::max(sb->Deflection, glm::length(next - rest));
-                        // Kemiği yeni uca çevir (ağırlıkla; düğüm uzayında)
+                        // Turn the bone to the new tip (with the weight; in node space)
                         const glm::vec3 hn = s.Pos(joints[k]);
                         s.Rotate(joints[k], nodeOf(rest) - hn, nodeOf(next) - hn, w);
                     }
@@ -494,7 +501,7 @@ namespace Conqueror
                         damp->Rotation = animRot;
                         damp->Initialized = true;
                     }
-                    // Kare hızından bağımsız üstel yaklaşım (60 Hz referans)
+                    // An exponential approach independent of the frame rate (60 Hz reference)
                     const float frames = std::max(s_Dt, 0.0f) * 60.0f;
                     const float ap = 1.0f - std::pow(std::clamp(damp->DampPosition, 0.0f, 0.999f), frames);
                     const float ar = 1.0f - std::pow(std::clamp(damp->DampRotation, 0.0f, 0.999f), frames);
@@ -516,7 +523,8 @@ namespace Conqueror
                         ok[k] = SourceMatrix(scene, src[k], nodeFromWorld, m[k]);
                     if (mp->MaintainOffset && !mp->OffsetsCaptured)
                     {
-                        // İlk karede kemiğin kaynaklara göre duruşu (ebeveyne bağlarken kalan ofset gibi)
+                        // The bone's pose relative to the sources on the first frame (like the offset
+                        // left when parenting)
                         for (int k = 0; k < 3; ++k)
                             mp->Offsets[k] = ok[k] ? glm::inverse(m[k]) * s.G[(size_t)bone] : glm::mat4(1.0f);
                         mp->OffsetsCaptured = true;
@@ -587,7 +595,7 @@ namespace Conqueror
                                        glm::quat(glm::radians(mrot->Offset));
                     if (!(mrot->ConstrainX && mrot->ConstrainY && mrot->ConstrainZ))
                     {
-                        // Eksen eksen: yalnız seçili Euler eksenleri hedefe gider
+                        // Axis by axis: only the selected Euler axes go to the target
                         glm::vec3 ce = glm::eulerAngles(cur), te = glm::eulerAngles(target);
                         if (!mrot->ConstrainX) te.x = ce.x;
                         if (!mrot->ConstrainY) te.y = ce.y;
@@ -610,7 +618,7 @@ namespace Conqueror
                         {
                             case RigOverrideSpace::World: target = nodeFromWorld * local; break;
                             case RigOverrideSpace::Local: target = (parent >= 0 ? s.G[(size_t)parent] : glm::mat4(1.0f)) * local; break;
-                            default: target = s.G[(size_t)bone] * local; break;   // Pivot: animasyonlu duruşa göre
+                            default: target = s.G[(size_t)bone] * local; break;   // Pivot: relative to the animated pose
                         }
                     }
                     const float pw = std::clamp(ov->PositionWeight, 0.0f, 1.0f) * w, rw = std::clamp(ov->RotationWeight, 0.0f, 1.0f) * w;
@@ -624,7 +632,8 @@ namespace Conqueror
                     const int source = FindNode(nodes, tw->Source);
                     if (source < 0)
                         continue;
-                    // Kaynağın yerel dönüşünün bükülme ekseni etrafındaki kısmı (swing-twist ayrıştırması)
+                    // The part of the source's local rotation around the twist axis (swing-twist
+                    // decomposition)
                     const glm::vec3 axis = AxisVector(tw->TwistAxis);
                     const glm::quat lq = glm::normalize(s.P[(size_t)source].Rotation);
                     const float angle = 2.0f * std::atan2(glm::dot(glm::vec3(lq.x, lq.y, lq.z), axis), lq.w);

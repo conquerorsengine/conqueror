@@ -1,13 +1,14 @@
 # template: fps
-# 327: TAA + NIS'te hiç hareket etmeden nişan alıp bırakınca piramidin küplerinin arası birkaç saniye hafif yanıp sönüyordu. FPS betiği
-# nişan geçişini üstel yaklaşımla yapar (aim01 hedefe asimptotik): FOV 50+ kare boyunca piksel altı değişiyor, kamera 1e-6'lık matris
-# karşılaştırmasıyla "hareketli" sayılıyor, zamansal yöntemler bu sürede hareket yoluyla çiziyor (TAAU'nun dururken birikimi ve titreme
-# tutucu kapalı). Kamera artık ekrandaki kayma 0.05 pikselin altındaysa duruyor sayılır. Nişan bırakıldıktan 60-120 kare sonra piramitte
-# 8 seviyeden fazla değişen piksel: eski 1.45 %, şimdi 0.39 % (nişandan önce 0.007 %; yerel TAA 0.15 %)
-# 327 (2. kısım): şablonun nişan geçişi üstel yaklaşımla 0.0002'ye kadar ~0.7 saniye sürüyordu; son ~0.4 saniyede görüş açısı ekranda
-# 0.05-0.5 piksel kaydığı için zamansal AA bırakıştan sonra küplerin aralarında parıltı bırakıyordu. Geçiş artık en az doğrusal adımla
-# sonlu sürede (~0.3 s) biter. Bırakıştan 30-70 kare sonra 8 seviyeden çok değişen: eski betik %2.10 (16'dan çok %0.31), yeni %0.11
-# (%0.004); yerel TAA da aynı (bırakıştan 30-60 kare sonra %2.30 -> %0.003)
+# 327: with TAA + NIS, aiming and releasing without moving at all made the gaps between the pyramid's cubes flicker slightly for a few
+# seconds. The FPS script does the aim transition with an exponential approach (aim01 asymptotic to the target): the FOV changes
+# sub-pixel for 50+ frames, the camera counts as "moving" by a 1e-6 matrix comparison, and the temporal methods draw through the motion
+# path during that time (TAAU's still accumulation and the flicker holder off). The camera now counts as still if the on-screen shift is
+# below 0.05 pixels. Pixels in the pyramid changing by more than 8 levels 60-120 frames after the aim is released: old 1.45 %, now 0.39
+# % (0.007 % before aiming; native TAA 0.15 %). 327 (part 2): the template's aim transition took ~0.7 seconds with the exponential
+# approach down to 0.0002; in the last ~0.4 seconds the field of view shifted 0.05-0.5 pixels on screen, so the temporal AA left a
+# shimmer between the cubes after the release. The transition now ends in finite time (~0.3 s) with a minimum linear step. Changing by
+# more than 8 levels 30-70 frames after the release: old script 2.10 % (0.31 % over 16), new 0.11 % (0.004 %); the same with native TAA
+# (30-60 frames after the release 2.30 % -> 0.003 %)
 timeout 400
 wait 60
 focus Game
@@ -17,8 +18,8 @@ entity move Player 0 0.9 9
 wait 4
 script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -3
-# Kapı aralığından görünen kayan hedefler ölçülen bölgeye girip çıkabiliyor (ölçüm o anda nerede olduklarına bağlıydı: durgun pencere
-# %0.004 ile %0.27 arasında oynuyordu); ölçü yalnız piramidin aralıkları olsun diye durdurulur
+# The sliding targets seen through the door gap can enter and leave the measured region (the measure depended on where they were at
+# that moment: the still window wobbled between 0.004 % and 0.27 %); they are stopped so the measure is only the pyramid's gaps
 script set "Moving Target 0@ShootingTarget" moving bool false
 script set "Moving Target 1@ShootingTarget" moving bool false
 script set "Moving Target 2@ShootingTarget" moving bool false

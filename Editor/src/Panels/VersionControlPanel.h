@@ -13,30 +13,30 @@
 
 namespace Conqueror::Editor
 {
-    // Window > Version Control (Unity Version Control penceresi / Unreal Source Control karşılığı; Git ve Perforce, gerçek git / p4 araçları):
-    //  - Changes: değişen dosyalar (durum simgesi, yol, gönderime dahil kutusu), açıklama, Commit (Git) / Submit (Perforce: default ya da
-    //    numaralı liste), seçili dosyalarda Revert, Perforce Shelve; çift tık farkı açar
-    //  - History: proje ya da tek varlık geçmişi (yazar, tarih, ileti), seçili kaydın dosyaları, dosyaya çift tık: kayıttaki fark
-    //  - Branches & Sync: Fetch / Pull (rebase ya da merge, çakışma listesi) / Push (ileride / geride sayıları), dallar (Create / Switch /
-    //    Delete), uzak depolar; Perforce: Get Latest, çalışma alanı / akış
-    //  - Diff penceresi: yan yana ya da birleşik, renkli eklenen / silinen satırlar; ikili dosyada boyutlar
-    // Komutlar arka plan iş parçacığında çalışır (editör donmaz); otomasyon komutları ("vcsui") aynı işleri eşzamanlı çalıştırır.
+    // Window > Version Control (the counterpart of Unity's Version Control window / Unreal Source Control; Git and Perforce, the real git / p4 tools):
+    //  - Changes: the changed files (status icon, path, include-in-submit box), description, Commit (Git) / Submit (Perforce: the default or a
+    //    numbered changelist), Revert on the selected files, Perforce Shelve; a double click opens the diff
+    //  - History: the project's or a single asset's history (author, date, message), the selected commit's files, double click on a file: the diff in the commit
+    //  - Branches & Sync: Fetch / Pull (rebase or merge, conflict list) / Push (ahead / behind counts), branches (Create / Switch /
+    //    Delete), remotes; Perforce: Get Latest, workspace / stream
+    //  - Diff window: side by side or unified, coloured added / removed lines; sizes for a binary file
+    // The commands run on a background thread (the editor does not freeze); the automation commands ("vcsui") run the same jobs synchronously.
     class VersionControlPanel
     {
     public:
         enum class Tab { Changes = 0, History, Sync };
 
         static VersionControlPanel& Get();
-        // Her kare (pencere kapalıyken de: biten işlerin sonucu alınır)
+        // Every frame (also while the window is closed: the results of finished jobs are taken)
         void OnImGuiRender();
         bool& GetIsOpen() { return m_IsOpen; }
         void Open(Tab tab);
-        // Content Browser / Inspector: varlığın geçmişi, çalışma kopyası farkı
+        // Content Browser / Inspector: the asset's history, the working copy diff
         void ShowHistory(const std::string& path);
         void ShowDiff(const std::string& path);
         void RegisterAutomation();
 
-        // EditorLayer: açık sahnenin yolu ve yeniden yükleme (Pull / Switch / Revert sahne dosyasını değiştirdiyse bildirim düğmesi)
+        // EditorLayer: the open scene's path and reloading (a notification button if Pull / Switch / Revert changed the scene file)
         std::function<std::string()> CurrentScenePath;
         std::function<void()> ReloadScene;
 
@@ -63,7 +63,8 @@ namespace Conqueror::Editor
         void RefreshAll();
         void LoadHistory();
         void LoadCommitFiles(int index);
-        // Sonucu durum satırına yazan işlem; changesFiles: dosyaları değiştirebilir (sahne yenileme bildirimi), history: geçmişi yenile
+        // A job that writes its result into the status line; changesFiles: may change files (the scene reload notification), history:
+        // refresh the history
         void RunOp(const std::string& label, std::function<VersionControl::Result(const VersionControl::Context&)> op, bool changesFiles, bool history,
                    std::function<void(const VersionControl::Result&)> done = {});
         void SetStatus(bool ok, const std::string& text);
@@ -88,13 +89,13 @@ namespace Conqueror::Editor
 
         bool m_IsOpen = false;
         int m_RequestTab = -1;
-        bool m_Sync = false;   // otomasyon: işler hemen, bu iş parçacığında
+        bool m_Sync = false;   // automation: the jobs run at once, on this thread
 
         std::future<Apply> m_Job;
         std::string m_JobLabel;
         std::deque<Job> m_Queue;
         std::chrono::steady_clock::time_point m_LastRefresh{};
-        std::string m_ContextKey;   // proje + kip: değişince yenilenir
+        std::string m_ContextKey;   // project + mode: refreshed when they change
 
         std::string m_Status;
         bool m_StatusOk = true;

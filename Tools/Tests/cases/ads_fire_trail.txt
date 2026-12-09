@@ -1,15 +1,17 @@
 # template: fps
-# 322: TAA + NIS'te (TAAU) nişan alıp ateş edince namlu alevinin çevresinde mavi / pikselli lekeler, nişanı bırakınca zeminde bir an
-# açık renkli iz kalıyordu (324 ile aynı neden: TAAU'da nesnenin ayrıldığı piksel ve hareket eden gölge hacmi yolları yoktu). Aynı
-# nişanlı atış sabit adımla iki kez kaydedilir (geri tepme ve saçılma kapalı, iki dizi aynı olsun): önce kenar yumuşatmasız referans,
-# sonra TAA + NIS; referansın düz olduğu yerde ondan belirgin sapan piksel sayısı. İpucu yazısının bölgesi dışarıda (zamanla kaybolur)
+# 322: with TAA + NIS (TAAU), aiming and firing left blue / pixelated smudges around the muzzle flame, and releasing the aim left a
+# light trail on the floor for a moment (the same cause as 324: TAAU lacked the paths for the pixel an object left and the moving
+# shadow volume). The same aimed shot is recorded twice with a fixed step (recoil and spread off, so the two sequences are the same):
+# first a reference without anti-aliasing, then TAA + NIS; the number of pixels clearly off the reference where the reference is flat.
+# The hint text's region is left out (it fades over time)
 timeout 400
 wait 60
 focus Game
 play
 wait 30
-# Kapı aralığından görünen kayan hedefler ölçülen bölgede: iki kayıt arasında konumları zamanlamaya göre değişiyordu (yük altında
-# karşılaştırma hedefin yerinde 10-20 piksel buluyordu); ölçü namlu alevinin izi olsun diye durdurulur
+# The sliding targets seen through the door gap are in the measured region: their positions changed with timing between the two
+# recordings (under load the comparison found 10-20 pixels at the target's place); they are stopped so the measure is the muzzle
+# flame's trail
 script set "Moving Target 0@ShootingTarget" moving bool false
 script set "Moving Target 1@ShootingTarget" moving bool false
 script set "Moving Target 2@ShootingTarget" moving bool false
@@ -49,9 +51,10 @@ wait 30
 script set Player@FirstPersonShooter aimInput bool false
 wait 40
 record_stop
-# İlk atış (namlu alevi; yalnız rapor: alev karelerinde TAA'nın ışık dondurması referanstan zaten farklı, eski TAAU 549, şimdi 416)
+# The first shot (the muzzle flame; report only: in the flame frames TAA's light freeze already differs from the reference, old
+# TAAU 549, now 416)
 image_seq_trail {work}/ads322_ref {work}/ads322_nis 30 35 300 230 760 560
-# Nişan bırakıldıktan sonra: eski TAAU kare başına 6.5 (en çok 93), şimdi 0.2
+# After the aim is released: old TAAU 6.5 per frame (max 93), now 0.2
 image_seq_trail {work}/ads322_ref {work}/ads322_nis 64 100 300 230 760 560 max 2
 stop
 wait 5

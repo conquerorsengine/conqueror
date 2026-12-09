@@ -1,10 +1,10 @@
 using nativebridge;
 
-// Conqueror Mannequin karakteri (Unreal Character + CharacterMovement + oyuncu kontrolü).
-// Kök varlıkta Character Controller; çocuklar: "Mesh" (model + Mannequin.cqcont + MannequinAnimation),
+// The Conqueror Mannequin character (Unreal Character + CharacterMovement + player control).
+// A Character Controller on the root entity; children: "Mesh" (model + Mannequin.cqcont + MannequinAnimation),
 // "CameraBoom" (Spring Arm) -> "FollowCamera".
-//   Klavye/fare: WASD hareket, fare bakış, Shift depar, Alt yürü, C / Ctrl çömel, Space zıpla, sağ tık nişan, Esc imleç
-//   Kol: sol çubuk hareket, sağ çubuk bakış, L3 depar, B çömel, A zıpla, LT nişan
+//   Keyboard/mouse: WASD move, mouse look, Shift sprint, Alt walk, C / Ctrl crouch, Space jump, right click aim, Esc cursor
+//   Pad: left stick move, right stick look, L3 sprint, B crouch, A jump, LT aim
 script MannequinCharacter : ConquerorScript
 {
     [Header("Movement")]
@@ -45,7 +45,7 @@ script MannequinCharacter : ConquerorScript
     public float aim01 = 0.0;
     public int jumps = 0;
     public bool dead = false;
-    public bool aimBlocked = false;      // başka betik nişanı engeller (şarjör değiştirme)
+    public bool aimBlocked = false;      // another script blocks aiming (reloading)
     public float controlYaw = 0.0;
     public float controlPitch = -12.0;
 
@@ -54,7 +54,7 @@ script MannequinCharacter : ConquerorScript
     public float moveInputY = 0.0;
     public bool sprintInput = false;
     public bool jumpInput = false;
-    public bool aimHold = false;            // diğer betikler (ThirdPersonShooter) nişanı buradan ister
+    public bool aimHold = false;            // other scripts (ThirdPersonShooter) ask for aiming from here
 
     private float turnSign = 0.0;
     private var boom = -1;
@@ -64,11 +64,11 @@ script MannequinCharacter : ConquerorScript
     private var yaw = 0.0;
     private var coyote = 0.0;
     private var padPrev = {};
-    private bool onGround = true;       // fiziksel (anlık) zemin teması
+    private bool onGround = true;       // physical (instant) ground contact
     private float airTime = 0.0;
     private bool jumpedRecently = false;
     private var meshEntity = -1;
-    private float meshOffset = 0.0;     // basamak çıkıp inerken görsel yumuşatma (kök sıçrar, model süzülür)
+    private float meshOffset = 0.0;     // visual smoothing while going up and down steps (the root jumps, the model glides)
     private float meshBaseY = -0.9;
     private float lastY = 0.0;
 
@@ -88,7 +88,7 @@ script MannequinCharacter : ConquerorScript
         if (lockCursor && mode != "None") { SetCursorMode(2); }
     }
 
-    // Işınlama (doğuş noktası, test, kapı): hız sıfırlanır
+    // Teleport (spawn point, test, door): the velocity is reset
     func TeleportTo(x, y, z)
     {
         Teleport(x, y, z);
@@ -150,8 +150,8 @@ script MannequinCharacter : ConquerorScript
             jumpHeld = IsKeyPressed("Space") || Pad(0);
             if (IsKeyDown("C") || IsKeyDown("LeftControl") || PadDown(1)) { crouching = !crouching; }
             aiming = canAim && !aimBlocked && (aimHold || IsMouseButtonPressed(1) || Axis(4) > 0.3);
-            // Bakış
-            // İmleç: Esc bırakır, oyun görünümüne tıklamak geri kilitler (motor yapar)
+            // Look
+            // Cursor: Esc releases it, clicking the game view locks it again (the engine does it)
             var md = GetMouseDelta();
             controlYaw -= md.x * mouseSensitivity;
             controlPitch += (invertY ? md.y : -md.y) * mouseSensitivity;
@@ -163,7 +163,7 @@ script MannequinCharacter : ConquerorScript
         var il = MathSqrt(ix * ix + iy * iy);
         if (il > 1.0) { ix /= il; iy /= il; il = 1.0; }
 
-        // Kamera yönüne göre hareket (kontrol yönü: kol -Z'ye bakar)
+        // Movement relative to the camera direction (control direction: the boom looks at -Z)
         var r = MathDegToRad(controlYaw);
         var fx = -MathSin(r);
         var fz = -MathCos(r);
@@ -182,7 +182,8 @@ script MannequinCharacter : ConquerorScript
 
         var wasOnGround = onGround;
         onGround = CharacterIsGrounded();
-        // Zıplama tuşu basılı tutulursa yere değdiği an yeniden zıplar (Unreal Character gibi)
+        // If the jump key is held, it jumps again the moment it touches the ground (like Unreal
+        // Character)
         if (holdToJump && jumpHeld && onGround && !wasOnGround) { wantJump = true; }
         var accel = il > 0.01 ? acceleration : braking;
         if (!onGround) { accel *= airControl; }
@@ -191,12 +192,13 @@ script MannequinCharacter : ConquerorScript
         vz += (tz - vz) * k;
         speed = MathSqrt(vx * vx + vz * vz);
 
-        // Yön: hareket yönü ya da (nişan / strafe) kamera yönü
+        // Direction: the movement direction or (aim / strafe) the camera direction
         var want = yaw;
         if (aiming || mode == "Strafe") { want = controlYaw + 180.0; }
         else if (il > 0.01) { want = MathRadToDeg(MathAtan2(mx, mz)); }
-        // Ters yöne ani dönüşte fark ±180 arasında gidip gelir (her kare dönüş yönü değişip titrer): başlayan dönüş yönü
-        // korunur (Unreal Orient Rotation To Movement gibi tek yönde döner)
+        // On a sudden turn to the opposite direction the difference swings around ±180 (the turn direction changes every
+        // frame and it jitters): the started turn direction is kept (turns one way like Unreal's Orient Rotation To
+        // Movement)
         var diff = MathNormalizeAngle(want - yaw);
         if (MathAbs(diff) > 150.0 && turnSign != 0.0) { diff = turnSign * MathAbs(diff); }
         else if (MathAbs(diff) > 1.0) { turnSign = diff > 0.0 ? 1.0 : -1.0; }
@@ -225,8 +227,9 @@ script MannequinCharacter : ConquerorScript
             jumpedRecently = true;
         }
         var flags = CharacterMove(vx * dt, vy * dt, vz * dt);
-        // Merdiven / rampa inişi: zeminden yeni ayrıldıysa (zıplamadan) ve altta basamak yüksekliği kadar zemin varsa
-        // yapış (Unreal Character Movement "perch / step down"): her basamakta düşme animasyonu ve sekme olmaz
+        // Going down stairs / ramps: if it just left the ground (without jumping) and there is ground within a step
+        // height below, stick to it (Unreal Character Movement "perch / step down"): no fall animation and bounce on
+        // every step
         if (!onGround && !jumpedRecently && vy <= 0.0 && coyote > 0.0)
         {
             var fp = EntityGetWorldPosition(GetEntityId());
@@ -238,10 +241,12 @@ script MannequinCharacter : ConquerorScript
                 onGround = true;
             }
         }
-        // Animasyon için zemin: kısa havada kalmalar (basamak kenarı, eğim değişimi) düşme sayılmaz
+        // The ground for the animation: short airborne moments (a step edge, a slope change) do not
+        // count as falling
         airTime = onGround ? 0.0 : airTime + dt;
         grounded = onGround || (airTime < 0.15 && !jumpedRecently);
-        // Basamak yumuşatma: zemindeyken kökün ani dikey sıçraması modelde ~0.1 s'de sönümlenir
+        // Step smoothing: while grounded, a sudden vertical jump of the root is damped in the model
+        // over ~0.1 s
         var nowY = EntityGetWorldPosition(GetEntityId()).y;
         if (onGround && meshEntity != null && meshEntity >= 0)
         {
@@ -255,10 +260,10 @@ script MannequinCharacter : ConquerorScript
             EntitySetPosition(meshEntity, mp.x, meshBaseY + meshOffset, mp.z);
         }
         lastY = nowY;
-        // Tavana çarpınca (CollidedAbove = 2) yukarı hız sıfırlanır
+        // When it hits the ceiling (CollidedAbove = 2) the upward velocity is reset
         if (vy > 0.0 && flags != null && (int(flags) % 4) >= 2) { vy = 0.0; }
 
-        // Nişan kamerası
+        // Aim camera
         aim01 = MathLerp(aim01, aiming ? 1.0 : 0.0, 1.0 - MathExp(-12.0 * dt));
         if (boom != null && boom >= 0)
         {
@@ -269,8 +274,8 @@ script MannequinCharacter : ConquerorScript
         }
     }
 
-    // Diğer betikler: ölüm / dirilme
-    // Ölürken / dirilirken duruş sıfırlanır (eğilirken ölen karakter ayakta doğar; nişan, hız bırakılır)
+    // Other scripts: death / revival
+    // The stance is reset on death / revival (a character that died crouching respawns standing; aim and sprint are released)
     func Kill()
     {
         dead = true;

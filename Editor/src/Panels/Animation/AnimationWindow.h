@@ -18,25 +18,26 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Window > Animation (Unity Animation penceresi): seçili nesnenin (ya da Animation bileşenli üst nesnesinin) Animation
-    // Clip'leri (.cqanim). Solda özellik listesi (Add Property, o andaki değerler), sağda dopesheet ya da eğri görünümü;
-    // cetvelde oynatma kafası ile önizleme (çıkınca nesneler eski değerlerine döner), kayıt modu (Inspector'da ya da
-    // sahnede yapılan değişiklik o karede anahtar olur), Animation Event'ler. Her düzenleme Ctrl+Z ile geri alınır.
+    // Window > Animation (Unity's Animation window): the Animation Clips (.cqanim) of the selected object (or of its
+    // parent with an Animation component). The property list on the left (Add Property, the current values), the dopesheet
+    // or the curve view on the right; preview with the playhead on the ruler (the objects return to their old values on
+    // exit), record mode (a change made in the Inspector or in the scene becomes a key at that frame), Animation Events.
+    // Every edit is undone with Ctrl+Z.
     class AnimationWindow
     {
     public:
         void SetContext(const std::shared_ptr<Scene>& scene);
         void OnImGuiRender(bool* open, bool playing);
-        // Önizlemeyi kapat (Play'den önce, sahne kaydedilmeden / değişmeden önce): canlandırılan değerler geri yazılır
+        // Close the preview (before Play, before the scene is saved / changed): the animated values are written back
         void StopPreview();
-        // Content Browser çift tıkı / Inspector "Open Animation Window"
+        // A Content Browser double click / the Inspector's "Open Animation Window"
         void OpenClip(const std::string& assetPath);
 
-        // Otomasyon ve dış çağrılar
+        // Automation and external calls
         bool CreateClip(Entity e, std::string* error = nullptr);
         bool SelectClip(const std::string& assetPath, std::string* error = nullptr);
         bool AddProperty(const std::string& path, const std::string& component, const std::string& field, std::string* error = nullptr);
-        bool AddKeyAt(int curve, float time, std::string* error = nullptr);   // curve < 0: bütün özellikler (Add Keyframe)
+        bool AddKeyAt(int curve, float time, std::string* error = nullptr);   // curve < 0: all properties (Add Keyframe)
         bool AddEventAt(float time, const std::string& function, const std::string& argument, std::string* error = nullptr);
         void SetTime(float t);
         float GetTime() const { return m_Time; }
@@ -49,12 +50,14 @@ namespace Conqueror::Editor
         const PropertyClip& GetClip() const { return m_Clip; }
         const std::string& GetClipPath() const { return m_ClipPath; }
         Entity GetRoot() const;
-        // Otomasyon: dopesheet satırının (eğri; -1 özet) verilen zamandaki ekran noktası (son çizime göre)
+        // Automation: the screen point of a dopesheet row (curve; -1 summary) at the given time (by the
+        // last draw)
         bool LanePoint(int curve, float time, ImVec2& out) const;
 
-        // Inspector'dan klip dosyası değişti (Length / Samples): pencere yeniden okur
+        // The clip file changed from the Inspector (Length / Samples): the window re-reads it
         void InvalidateClip() { m_ClipTime = {}; }
-        // Sahne kaydedilirken canlandırılan değerler yerine özgün değerler yazılır; önizleme sonra sürer
+        // While the scene is saved the original values are written instead of the animated ones; the
+        // preview continues afterwards
         void BeginSceneSave();
         void EndSceneSave();
 
@@ -62,7 +65,7 @@ namespace Conqueror::Editor
         struct SelKey
         {
             int Curve = 0;
-            float Time = 0.0f;   // anahtar zamanıyla tanınır (sürükleyince sıra değişse de seçim korunur)
+            float Time = 0.0f;   // identified by the key time (the selection is kept even if the order changes while dragging)
         };
         struct Prop
         {
@@ -88,7 +91,7 @@ namespace Conqueror::Editor
         Entity Resolve(const AnimCurveBinding& c) const;
         glm::vec4 CurrentValue(int curve) const;
 
-        // Düzenleme (geri alma: dosyanın önceki / sonraki metni)
+        // Editing (undo: the previous / next text of the file)
         void BeginEdit();
         void MarkChanged();
         void CommitEdit(bool force);
@@ -106,14 +109,14 @@ namespace Conqueror::Editor
         void CopySelection();
         void PasteAtTime();
 
-        // Önizleme / kayıt
+        // Preview / record
         void StartPreview();
         void ApplyPreview(bool force);
         void RefreshWatch();
         void RecordChanges();
         static std::string Key(const std::string& path, const std::string& component, const std::string& field);
 
-        // Çizim
+        // Drawing
         void DrawToolbar(bool playing);
         void DrawPrompt(Entity root);
         void DrawRuler(const ImVec2& pos, float width, float height);
@@ -141,7 +144,7 @@ namespace Conqueror::Editor
         bool m_Lock = false;
         bool m_PlayMode = false;
 
-        std::string m_ClipPath;   // bileşende saklanan varlık yolu
+        std::string m_ClipPath;   // the asset path kept in the component
         std::string m_ClipFile;   // mutlak dosya
         PropertyClip m_Clip;
         bool m_ClipLoaded = false;
@@ -152,26 +155,28 @@ namespace Conqueror::Editor
         float m_Time = 0.0f;
         float m_LastApplied = -1.0f;
         bool m_ApplyDirty = false;
-        std::unordered_map<std::string, glm::vec4> m_Watch;       // kayıt: son bilinen değerler
-        std::unordered_map<std::string, Original> m_Originals;    // önizlemeden önceki değerler
-        // Önizlenen nesne silindi: geri alınıp geri gelirse canlandırılmış değerler yerine özgün değerleri yazılır
+        std::unordered_map<std::string, glm::vec4> m_Watch;       // record: the last known values
+        std::unordered_map<std::string, Original> m_Originals;    // the values before the preview
+        // The previewed object was deleted: if it comes back with undo, its original values are written instead of
+        // the animated ones
         uint64_t m_PendingRestoreUUID = 0;
         std::unordered_map<std::string, Original> m_PendingRestore;
 
         bool m_EditOpen = false, m_Dirty = false;
         std::string m_EditBefore;
 
-        // Görünüm
+        // View
         bool m_CurvesView = false;
         float m_Zoom = 240.0f;          // piksel / saniye
         float m_ScrollTime = -0.05f;
         float m_LanesX0 = 0.0f;
         float m_LeftWidth = 300.0f;
         float m_RowsScroll = 0.0f;
-        float m_BoxRowsTop = 0.0f;      // dopesheet satırlarının üstü (kutu seçimi)
-        std::unordered_map<int, float> m_LaneCenterY;   // son çizimde eğri satırlarının orta y'si (otomasyon)
-        ImVec2 m_AddPropertyAnchor{};                   // Add Property düğmesinin sol üstü (açılır liste yukarı açılır)
-        // Çizim sırasında satır listesini değiştiren işlemler kare sonunda yapılır (aynı karede eski satırlarla çizim sürer)
+        float m_BoxRowsTop = 0.0f;      // the top of the dopesheet rows (box selection)
+        std::unordered_map<int, float> m_LaneCenterY;   // the middle y of the curve rows in the last draw (automation)
+        ImVec2 m_AddPropertyAnchor{};                   // the top left of the Add Property button (the drop-down opens upward)
+        // Operations that change the row list during drawing are done at the end of the frame (drawing continues with the
+        // old rows in the same frame)
         std::string m_DeferredClip;
         bool m_DeferredCreate = false;
         int m_DeferredRemove = -1;
@@ -184,9 +189,9 @@ namespace Conqueror::Editor
         int m_SelEvent = -1;
         bool m_OpenEventPopup = false;
         bool m_OpenKeyMenu = false;
-        int m_MenuCurve = -1;           // bağlam menüsünün satırı (-1: özet satırı)
+        int m_MenuCurve = -1;           // the row of the context menu (-1: the summary row)
         float m_MenuTime = 0.0f;
-        std::vector<std::pair<int, TimelineKey>> m_Clipboard;   // kopyalanan anahtarlar (eğri, anahtar; zaman ilk anahtara göreli)
+        std::vector<std::pair<int, TimelineKey>> m_Clipboard;   // copied keys (curve, key; time relative to the first key)
 
         Drag m_Drag = Drag::None;
         ImVec2 m_DragStart{};

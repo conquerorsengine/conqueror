@@ -1,8 +1,8 @@
 #language GLSL
-// 355 / 334: tam derinlik (ExactDepth.cpp: görünümün opak çizimleri titreşimsiz, çıktı çözünürlüğünün u_Factor katında) için piksel
-// başına en yakın / en uzak görüş uzaklığı (1e30: gökyüzü) ve (ayrı hedefte) örneklerin en yakın yüzeye düşen payı. Editör ızgarası ve TAAU
-// bunu sahnenin titreşimli derinliğiyle karşılaştırır. u_Mode 1 / 2: aralığın (2 u_Radius + 1)^2 çıktı pikselindeki en yakını / en uzağı, yatay
-// sonra dikey okumayla (TAAU'nun ve ızgaranın tutarlılık denetimi; her pikselde 25-49 okuma yerine)
+// 355 / 334: for the exact depth (ExactDepth.cpp: the view's opaque draws without jitter, at u_Factor times the output resolution) the nearest
+// / farthest view distance per pixel (1e30: sky) and (in a separate target) the share of the samples falling on the nearest surface. The editor
+// grid and TAAU compare this with the scene's jittered depth. u_Mode 1 / 2: the nearest / farthest of the range over (2 u_Radius + 1)^2 output
+// pixels, with a horizontal then a vertical read (the consistency check of TAAU and the grid; instead of 25-49 reads per pixel)
 #type vertex
 #version 450 core
 
@@ -17,14 +17,14 @@ void main()
 #include "Include/GatherCompat.glsl"
 
 layout(location = 0) out vec2 Range;
-layout(location = 1) out float Share;   // mod 0: örneklerin en yakın yüzeye düşen payı
+layout(location = 1) out float Share;   // mode 0: the share of the samples falling on the nearest surface
 
-uniform sampler2D u_Depth;   // çıktı pikseli başına u_Factor x u_Factor örnek
+uniform sampler2D u_Depth;   // u_Factor x u_Factor samples per output pixel
 uniform int u_Factor = 3;
-uniform vec2 u_ProjZ;   // izdüşümün (2,2) ve (3,2) öğeleri: uzaklık = (3,2) / (z_ndc + (2,2))
+uniform vec2 u_ProjZ;   // the projection's (2,2) and (3,2) elements: distance = (3,2) / (z_ndc + (2,2))
 uniform int u_Mode = 0;
 uniform int u_Radius = 2;
-uniform sampler2D u_RangeIn;   // mod 1: mod 0'ın çıktısı
+uniform sampler2D u_RangeIn;   // mode 1: the output of mode 0
 
 float SampleDistance(ivec2 p, int s)
 {
@@ -56,7 +56,7 @@ void main()
     int n = min(u_Factor * u_Factor, 16);
     if (u_Factor == 4)
     {
-        // 4 x 4: dört textureGather (her biri bir 2 x 2 öbek), 16 ayrı okuma yerine
+        // 4 x 4: four textureGathers (each a 2 x 2 block) instead of 16 separate reads
         vec2 texel = 1.0 / vec2(textureSize(u_Depth, 0));
         for (int b = 0; b < 4; ++b)
         {
@@ -78,9 +78,10 @@ void main()
             nearest = min(nearest, dist[s]);
             farthest = max(farthest, dist[s]);
         }
-    // En yakın yüzeyin payı (TAAU: iki yüzeyli pikselde yakın yüzeyin kapsaması): örnek en yakına en uzaktan daha yakınsa. 352: eskiden en
-    // yakının %3 içindekiler sayılıyordu; iki yüzeyli eşiği %2 olduğundan uzaklığı %2-3 farklı iki yüzeyde (piramidin yan yana küplerinin
-    // arası) pay 1 çıkıyor, aralık hareket ederken hiç çizilmiyordu
+    // The share of the nearest surface (TAAU: the coverage of the near surface in a pixel with two surfaces): if the sample is closer to
+    // the nearest than to the farthest. 352: samples within 3 % of the nearest used to be counted; since the two-surface threshold is 2 %,
+    // on two surfaces 2-3 % apart in distance (the gap between the pyramid's side-by-side cubes) the share came out 1, and the gap was
+    // never drawn while moving
     int nearCount = 0;
     for (int s = 0; s < n; ++s)
         nearCount += abs(dist[s] - nearest) <= abs(dist[s] - farthest) ? 1 : 0;

@@ -1,13 +1,14 @@
 # template: fps
-# 352: Viewport'ta TAA + NIS, piramide doğru hızlı ileri geri giderken küplerin arasındaki çizgiler soluklaşıp yanıp sönüyor, durunca
-# netleşiyordu (kullanıcının 60-66. resimleri). Nedenler: (1) tam derinliğin yakın yüzey payı en yakının %3'ü içindeki örnekleri sayıyordu,
-# iki yüzeyli eşiği %2 olduğundan uzaklığı %2-3 farklı yan yana küplerin arasında pay 1 çıkıyor, aralık hiç çizilmiyordu; (2) TAAU örnekleri
-# önce yakın yüzeye ayırıyordu, aralığın örneği ön yüze sayılıp uzak yüzey grubu boş kalıyor, kurulum başarısız oluyordu; (3) aralığın içi
-# titreşimin bazı karelerinde hiç örneklenmiyordu (uzak yüzey renk geçmişi); (4) TAAU'nun Catmull-Rom geçmiş örneklemesi ince çizgiyi
-# karede ~%12 zayıflatıyordu (Lanczos-3, yerel TAA gibi). Ölçü: SSAA'da aralık olan piksellerde koyuluğun SSAA'ya oranı, ileri geri
-# hareket boyunca (önceki yapı 0.587, ilk adım 0.742; ikinci adımda geri giderken doğrulanan geçmiş kırpılmıyor: 0.772)
-# 352 (3. adım): ileri giderken uzakta büyütme karede ~%1.5 olduğu için doğrulanmış geçmiş yine kırpılıyor, aralıklar kalkışta yarıya
-# iniyordu; az büyüten iki yüzeyli ayak izinde koyu yön kırpılmaz. Tümü 0.779 -> 0.813, yalnız ileri uçuş (2-44) 0.750 -> 0.849
+# 352: in the Viewport with TAA + NIS, moving quickly back and forth toward the pyramid made the lines between the cubes fade and flicker,
+# sharpening once still (the user's images 60-66). Causes: (1) the exact depth's near-surface share counted the samples within 3 % of the
+# nearest; since the two-surface threshold is 2 %, the share came out 1 between side-by-side cubes 2-3 % apart in distance, and the gap was
+# never drawn; (2) TAAU first assigned the samples to the near surface, the gap's sample was counted as the front face, the far-surface
+# group stayed empty and the setup failed; (3) the inside of the gap was not sampled at all on some frames of the jitter (the far-surface
+# colour history); (4) TAAU's Catmull-Rom history sampling weakened a thin line by ~12 % per frame (Lanczos-3, like native TAA). Measure: in
+# the pixels with a gap in SSAA, the ratio of the darkness to SSAA's, over the back and forth motion (previous build 0.587, first step
+# 0.742; in the second step the verified history is not clipped while moving back: 0.772). 352 (step 3): when moving forward the
+# magnification far away is ~1.5 % per frame, so the verified history was still clipped and the gaps halved at take-off; in a two-surface
+# footprint that magnifies little the dark direction is not clipped. All 0.779 -> 0.813, the forward flight only (2-44) 0.750 -> 0.849
 timeout 600
 wait_until 3000 layout_settled
 wait 10

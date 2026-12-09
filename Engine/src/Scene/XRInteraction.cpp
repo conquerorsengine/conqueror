@@ -44,7 +44,7 @@ namespace Conqueror
             return {};
         }
 
-        // Dünya pozunu yerel dönüşüme yaz (ölçek korunur)
+        // Write the world pose into the local transform (the scale is kept)
         void SetWorldPose(Scene& scene, Entity e, const glm::vec3& pos, const glm::quat& rot)
         {
             auto& tc = e.GetComponent<TransformComponent>();
@@ -112,7 +112,8 @@ namespace Conqueror
             auto& xo = origin.GetComponent<XROriginComponent>();
             auto& ot = origin.GetComponent<TransformComponent>();
 
-            // OpenXR gözlüğü varsa baş, eller ve kumanda düğmeleri ondan; yoksa XR Device Simulator (fare baş, tuşlar eller)
+            // With an OpenXR headset the head, hands and controller buttons come from it; otherwise the XR Device Simulator
+            // (the mouse is the head, the keys the hands)
             glm::vec3 xrHeadPos(0.0f);
             glm::quat xrHeadRot(1.0f, 0.0f, 0.0f, 0.0f);
             const bool hmd = OpenXR::IsRunning() && OpenXR::HeadPose(xrHeadPos, xrHeadRot);
@@ -130,7 +131,8 @@ namespace Conqueror
             }
             else
             {
-                // Gözlük başı: sapma açısı yürüme yönü için (Unity XRI: baş yönüne göre hareket)
+                // Headset head: the yaw for the walking direction (Unity XRI: movement relative to
+                // the head direction)
                 const glm::vec3 f = xrHeadRot * glm::vec3(0.0f, 0.0f, -1.0f);
                 xo.HeadYaw = glm::degrees(std::atan2(-f.x, -f.z));
                 xo.HeadPitch = glm::degrees(std::asin(std::clamp(f.y, -1.0f, 1.0f)));
@@ -140,7 +142,8 @@ namespace Conqueror
                 const float amount = glm::radians(origin.GetComponent<SnapTurnProviderComponent>().TurnAmount);
                 if (GameInput::IsKeyDown(Key::Q)) ot.Rotation.y += amount;
                 if (GameInput::IsKeyDown(Key::E)) ot.Rotation.y -= amount;
-                // Sağ çubuk sola / sağa: bir dönüş, çubuk ortaya dönünce yeniden (Unity XRI Snap Turn Provider)
+                // Right stick left / right: one turn, again when the stick returns to the middle (Unity XRI
+                // Snap Turn Provider)
                 static bool s_SnapArmed = true;
                 if (std::abs(rightPad.Stick.x) < 0.3f)
                     s_SnapArmed = true;
@@ -159,7 +162,7 @@ namespace Conqueror
                 if (GameInput::IsKeyHeld(Key::S)) in.y -= 1.0f;
                 if (mp.EnableStrafe && GameInput::IsKeyHeld(Key::D)) in.x += 1.0f;
                 if (mp.EnableStrafe && GameInput::IsKeyHeld(Key::A)) in.x -= 1.0f;
-                // Sol çubuk (ölü bölge 0.15)
+                // Left stick (dead zone 0.15)
                 if (glm::length(leftPad.Stick) > 0.15f)
                     in += glm::vec2(mp.EnableStrafe ? leftPad.Stick.x : 0.0f, leftPad.Stick.y);
                 if (glm::length(in) > 0.0f)
@@ -170,8 +173,8 @@ namespace Conqueror
                     ot.Position += (fwd * in.y + right * in.x) * mp.MoveSpeed * dt;
                 }
             }
-            // Baş (kamera) ve eller: XR Origin'in yerel uzayında
-            // Gözlük: Stage uzayı zemin kökenli (boy gerçek); simülatör: Camera Y Offset
+            // The head (camera) and the hands: in the XR Origin's local space. Headset: the Stage
+            // space has a floor origin (the real height); simulator: Camera Y Offset
             const glm::quat headRot = hmd ? xrHeadRot : glm::quat(glm::vec3(glm::radians(xo.HeadPitch), glm::radians(xo.HeadYaw), 0.0f));
             const glm::vec3 headPos = hmd ? xrHeadPos : glm::vec3(0.0f, xo.CameraYOffset, 0.0f);
             Entity cam = FindCamera(origin);
@@ -201,7 +204,8 @@ namespace Conqueror
                 SetWorldPose(scene, c, wp, wr);
                 if (hmd)
                 {
-                    // Kumanda: tutma = yan tetik (grip), tetik = işaret parmağı, ışınlanma = sağ çubuk ileri (Unity XRI varsayılanı)
+                    // Controller: grab = the side trigger (grip), trigger = the index finger, teleport = right stick forward (the
+                    // Unity XRI default)
                     const OpenXR::HandInput& pad = hand ? rightPad : leftPad;
                     xc.Grip = tracked && pad.Grip > 0.5f;
                     xc.Trigger = tracked && pad.Trigger > 0.5f;
@@ -225,7 +229,7 @@ namespace Conqueror
             }
             scene.UpdateWorldTransforms();
 
-            // ── Etkileşimciler ──
+            // ── Interactors ──
             PhysicsWorld3D* physics = scene.GetPhysicsWorld3D();
             for (auto e : reg.view<XRControllerComponent, XRRayInteractorComponent>())
             {
@@ -237,7 +241,7 @@ namespace Conqueror
                 const glm::mat4 w = scene.ComputeWorldMatrix(e);
                 const glm::vec3 o = glm::vec3(w[3]);
                 const glm::vec3 dir = -glm::normalize(glm::vec3(w[2]));
-                // El hızı (fırlatma): son 0.15 s
+                // Hand velocity (throwing): the last 0.15 s
                 xc.History.push_back({ 0.0f, o });
                 for (auto& h : xc.History) h.first += dt;
                 while (xc.History.size() > 2 && xc.History.front().first > 0.15f) xc.History.pop_front();
@@ -278,10 +282,10 @@ namespace Conqueror
                             }
                         }
                         if (xc.Trigger && !ri.PrevTrigger)
-                            Invoke(scene, held, "OnActivated");   // tetik kenarı (Activate)
+                            Invoke(scene, held, "OnActivated");   // trigger edge (Activate)
                         if (!xc.Grip)
                         {
-                            // Bırak: fırlatma hızı
+                            // Release: the throw velocity
                             gi.IsSelected = false;
                             ri.Selected = 0;
                             if (body && gi.ThrowOnDetach)
@@ -318,7 +322,8 @@ namespace Conqueror
                         }
                         ri.Hovered = hoverId;
                     }
-                    // Tutma kenarı: ışının çarptığı nesne ele bağlanır (ele göre şimdiki konumu korunur)
+                    // Grab edge: the object the ray hit is attached to the hand (keeping its current
+                    // position relative to the hand)
                     if (hover && xc.Grip && !ri.PrevGrip)
                     {
                         auto& gi = hover.GetComponent<XRGrabInteractableComponent>();
@@ -336,7 +341,8 @@ namespace Conqueror
                 }
                 else
                 {
-                    // Işınlanma yayı: balistik eğri, ilk çarpılan Teleportation Area / Anchor hedef
+                    // Teleport arc: a ballistic curve, the first Teleportation Area / Anchor hit is
+                    // the target
                     if (xc.Teleport)
                     {
                         std::vector<glm::vec3> pts{ o };
@@ -379,7 +385,8 @@ namespace Conqueror
                     {
                         if (ri.PrevTeleport && ri.HasTarget)
                         {
-                            // Bırakınca ışınlan: kameranın zemindeki izi hedefe gelir
+                            // Teleport on release: the camera's footprint on the floor goes to the
+                            // target
                             const glm::vec3 camPos = cam ? glm::vec3(scene.ComputeWorldMatrix((entt::entity)cam)[3]) : glm::vec3(originWorld[3]);
                             ot.Position += glm::vec3(ri.TargetPoint.x - camPos.x, 0.0f, ri.TargetPoint.z - camPos.z);
                             ot.Position.y = ri.TargetPoint.y;
