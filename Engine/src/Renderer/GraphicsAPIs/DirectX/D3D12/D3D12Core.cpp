@@ -319,7 +319,7 @@ namespace Conqueror::DX12
                                                                             __uuidof(ID3D12Resource), (void**)&m_OcclusionReadback)))
             m_OcclusionReadback->Map(0, nullptr, (void**)&m_OcclusionData);
 
-        // Kareler + ilk komut listesi
+        // Frames + the first command list
         for (Frame& f : m_Frames)
             if (FAILED(m_Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(ID3D12CommandAllocator), (void**)&f.Allocator)) ||
                 !NewChunk(f, kChunkSize))

@@ -69,7 +69,7 @@ namespace Conqueror
 
         float ParseTimecode(const std::string& tc, float fps)
         {
-            // "hh:mm:ss:ff.fff" (Live Link Face) ya da saniye
+            // "hh:mm:ss:ff.fff" (Live Link Face) or seconds
             std::vector<double> parts;
             std::stringstream ss(tc);
             std::string p;

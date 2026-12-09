@@ -1,6 +1,6 @@
-// Davranış ağacı: her satır bir düğüm, girinti (2 boşluk) çocukları belirler.
-// Düğümler: selector, sequence, parallel, inverter, succeeder, repeat <n>, cooldown <s>, wait <s>,
-//           condition <Yöntem>, action <Yöntem>
+// A behaviour tree: every line is a node, the indentation (2 spaces) sets the children.
+// Nodes: selector, sequence, parallel, inverter, succeeder, repeat <n>, cooldown <s>, wait <s>,
+//           condition <Method>, action <Method>
 selector
   sequence
     condition PlayerNearby

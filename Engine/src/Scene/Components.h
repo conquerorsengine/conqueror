@@ -47,8 +47,8 @@ namespace Conqueror
         std::string Tag;
         std::string GameTag = "Untagged";
         bool IsStatic = false;
-        // Unity StaticEditorFlags (aynı bit değerleri): Static işaretliyken hangi sistemler nesneyi statik sayar.
-        // Occluder Static: başka nesneleri gizler; Occludee Static: arkada kalınca gizlenebilir (Occlusion Culling > Object)
+        // Unity StaticEditorFlags (the same bit values): while Static is checked, which systems count the object as static.
+        // Occluder Static: hides other objects; Occludee Static: can be hidden when behind (Occlusion Culling > Object)
         static constexpr uint32_t kOccluderStatic = 2u;
         static constexpr uint32_t kOccludeeStatic = 16u;
         static constexpr uint32_t kDefaultStaticFlags = kOccluderStatic | kOccludeeStatic;
@@ -76,7 +76,7 @@ namespace Conqueror
         glm::vec3 Rotation = { 0.0f, 0.0f, 0.0f };
         glm::vec3 Scale = { 1.0f, 1.0f, 1.0f };
         
-        glm::mat4 WorldTransform = glm::mat4(1.0f); // Hierarchy ile hesaplanan world transform
+        glm::mat4 WorldTransform = glm::mat4(1.0f); // the world transform computed by the Hierarchy
 
         TransformComponent() = default;
         TransformComponent(const TransformComponent&) = default;
@@ -94,7 +94,7 @@ namespace Conqueror
 
     enum class SpriteDrawMode : int { Simple = 0, Sliced, Tiled };
 
-    // Sprite Mask ile etkileşim (Unity SpriteRenderer.maskInteraction)
+    // Interaction with a Sprite Mask (Unity SpriteRenderer.maskInteraction)
     enum class SpriteMaskInteraction : int { None = 0, VisibleInsideMask, VisibleOutsideMask };
 
     struct SpriteRendererComponent
@@ -103,20 +103,21 @@ namespace Conqueror
         std::shared_ptr<Texture2D> Texture;
         float TilingFactor = 1.0f;
 
-        // Sprite sayfası (Sprite Editor) — boşsa tüm doku kullanılır
+        // Sprite sheet (Sprite Editor) — the whole texture is used if empty
         std::string SpriteName;
-        // SpriteName yoksa: özel alt dikdörtgen (piksel, sol-alt köken). z==0 => tüm doku
+        // Without a SpriteName: a custom sub-rectangle (pixels, bottom-left origin). z==0 => the
+        // whole texture
         glm::vec4 Rect{ 0.0f };
         glm::vec2 Pivot{ 0.5f, 0.5f };
-        glm::vec4 Border{ 0.0f };          // 9-slice (piksel): sol, alt, sağ, üst
-        float PixelsPerUnit = 100.0f;      // sayfa yoksa
+        glm::vec4 Border{ 0.0f };          // 9-slice (pixels): left, bottom, right, top
+        float PixelsPerUnit = 100.0f;      // if there is no sheet
         bool FlipX = false;
         bool FlipY = false;
         SpriteDrawMode DrawMode = SpriteDrawMode::Simple;
-        glm::vec2 Size{ 1.0f, 1.0f };      // Sliced/Tiled modunda dünya boyutu
+        glm::vec2 Size{ 1.0f, 1.0f };      // The world size in Sliced/Tiled mode
         SpriteMaskInteraction MaskInteraction = SpriteMaskInteraction::None;
 
-        // Her sprite için kendi render kaynakları
+        // Each sprite's own render resources
         std::shared_ptr<class VertexArray> VertexArray;
         std::shared_ptr<class VertexBuffer> VertexBuffer;
         std::shared_ptr<class IndexBuffer> IndexBuffer;
@@ -129,36 +130,40 @@ namespace Conqueror
 
     enum class MeshType : int { Cube = 0, Sphere, Plane, Cylinder };
 
-    // Mesh Renderer (Unity gibi): ağ + malzeme yuvası + ışıklandırma. Renk, doku, metalik, ışıma ... malzemenin içinde.
-    // Betiklerin / tween'lerin "Color", "Texture" ... alanları malzemeye yazar (MeshRendererMaterial.h, Unity
-    // renderer.material): paylaşılan bir malzemeye yazılınca bu nesne için "(Instance)" kopyası çıkar.
+    // Mesh Renderer (as in Unity): a mesh + a material slot + lighting. The colour, texture, metallic, emission ... are
+    // inside the material. The "Color", "Texture" ... fields of scripts / tweens write into the material
+    // (MeshRendererMaterial.h, Unity renderer.material): when a shared material is written to, an "(Instance)" copy
+    // comes up for this object.
     struct MeshRendererComponent
     {
         MeshType Type = MeshType::Cube;
 
-        // Mesh alanına model dosyası (.glb / .gltf / .fbx / .obj) verilmişse ilkel ağ yerine model çizilir (Unity'de Mesh
-        // Filter'a modelin ağını atamak; animasyonlu modelde Skinned Mesh Renderer). Malzemeler modelin kendi
-        // malzemeleri (içe aktarma ayarlarındaki eşlemeyle). Eski "Model" bileşeni buraya katıldı.
+        // If a model file (.glb / .gltf / .fbx / .obj) is given in the Mesh field, the model is drawn instead of the
+        // primitive mesh (assigning a model's mesh to a Mesh Filter in Unity; a Skinned Mesh Renderer for an animated
+        // model). The materials are the model's own materials (with the mapping in the import settings). The old "Model"
+        // component was merged here.
         std::string ModelPath;
         std::shared_ptr<struct Model> ModelData;
-        // Örneğe özel renk çarpanı (Unity MaterialPropertyBlock): paylaşılan malzemeyi değiştirmeden bu nesnenin taban
-        // rengini çarpar (ör. kalabalıkta her yayaya farklı kıyafet rengi)
+        // A per-instance colour multiplier (Unity MaterialPropertyBlock): multiplies this object's base colour without
+        // changing the shared material (e.g. a different outfit colour for each pedestrian in a crowd)
         glm::vec3 Tint{ 1.0f };
         bool HasModel() const { return ModelData != nullptr; }
         bool IsModel() const { return !ModelPath.empty() || ModelData != nullptr; }
 
-        // Malzeme: MaterialPath doluysa .cqmat varlığı (paylaşılan, dosyada); boşsa bu nesneye özel örnek (sahnede)
+        // Material: the .cqmat asset if MaterialPath is set (shared, in the file); otherwise an instance specific
+        // to this object (in the scene)
         std::shared_ptr<Material> MaterialInstance;
         std::string MaterialPath;
 
-        // Işıklandırma
+        // Lighting
         bool CastShadows = true;
         bool ReceiveShadows = true;
         bool RealtimeGI = false;
-        // Lightmap Parameters (.cqlmparams): boşsa Lighting Settings'teki varsayılan
+        // Lightmap Parameters (.cqlmparams): the default in Lighting Settings if empty
         std::string LightmapParameters;
 
-        // Prosedürel ağ (serileştirilmez; ör. Spline Extrude üretir): varsa Type yerine çizilir
+        // A procedural mesh (not serialised; e.g. produced by Spline Extrude): drawn instead of
+        // Type if present
         std::shared_ptr<Mesh> CustomMesh;
 
         MeshRendererComponent() = default;
@@ -167,14 +172,15 @@ namespace Conqueror
 
     struct CameraComponent
     {
-        // Unity "Background Type": Auto = perspektifte gökyüzü, ortografikte düz renk (Unity'nin 3D/2D şablon varsayılanları)
+        // Unity "Background Type": Auto = the sky in perspective, a solid colour in orthographic (the Unity 3D/2D template
+        // defaults)
         enum class BackgroundMode : int { Auto = 0, Skybox, SolidColor };
 
         SceneCamera Camera;
         bool Primary = true;
         bool FixedAspectRatio = false;
         BackgroundMode Background = BackgroundMode::Auto;
-        glm::vec4 BackgroundColor = { 0.192f, 0.302f, 0.475f, 1.0f };   // Unity varsayılanı (49, 77, 121), sRGB
+        glm::vec4 BackgroundColor = { 0.192f, 0.302f, 0.475f, 1.0f };   // The Unity default (49, 77, 121), sRGB
 
         CameraComponent() = default;
         CameraComponent(const CameraComponent&) = default;
@@ -185,15 +191,15 @@ namespace Conqueror
         enum class BodyType { Static = 0, Dynamic, Kinematic };
         BodyType Type = BodyType::Dynamic;
         bool FixedRotation = false;
-        bool UseAutoMass = false;          // kütle çarpıştırıcı yoğunluklarından
+        bool UseAutoMass = false;          // mass from the collider densities
         float Mass = 1.0f;
         float LinearDrag = 0.0f;
         float AngularDrag = 0.05f;
         float GravityScale = 1.0f;
         bool Interpolate = true;
-        bool ContinuousCollision = false;  // hızlı cisimler (mermi)
+        bool ContinuousCollision = false;  // fast objects (bullets)
         bool AllowSleep = true;
-        // Physics Material 2D (.cqphysmat2d): kendi malzemesi olmayan çarpıştırıcılara uygulanır (Unity Rigidbody2D.sharedMaterial)
+        // Physics Material 2D (.cqphysmat2d): applied to colliders without their own material (Unity Rigidbody2D.sharedMaterial)
         std::string PhysicsMaterial;
 
         void* RuntimeBody = nullptr;
@@ -205,7 +211,7 @@ namespace Conqueror
     struct BoxCollider2DComponent
     {
         glm::vec2 Offset = { 0.0f, 0.0f };
-        glm::vec2 Size = { 1.0f, 1.0f };   // tam boyut (Unity gibi)
+        glm::vec2 Size = { 1.0f, 1.0f };   // full size (as in Unity)
         bool IsTrigger = false;
         float EdgeRadius = 0.0f;
 
@@ -213,7 +219,7 @@ namespace Conqueror
         float Friction = 0.5f;
         float Restitution = 0.0f;
         float RestitutionThreshold = 0.5f;
-        std::string PhysicsMaterial;      // .cqphysmat2d (boş = Rigidbody 2D malzemesi ya da yukarıdaki değerler)
+        std::string PhysicsMaterial;      // .cqphysmat2d (empty = the Rigidbody 2D material or the values above)
 
         void* RuntimeFixture = nullptr;
 
@@ -231,7 +237,7 @@ namespace Conqueror
         float Friction = 0.5f;
         float Restitution = 0.0f;
         float RestitutionThreshold = 0.5f;
-        std::string PhysicsMaterial;      // .cqphysmat2d (boş = Rigidbody 2D malzemesi ya da yukarıdaki değerler)
+        std::string PhysicsMaterial;      // .cqphysmat2d (empty = the Rigidbody 2D material or the values above)
 
         void* RuntimeFixture = nullptr;
 
@@ -251,10 +257,10 @@ namespace Conqueror
         float AngularDrag = 0.05f;
         float GravityScale = 1.0f;
         bool UseGravity = true;
-        bool FreezeRotation = false;          // eski: tüm dönme eksenleri
+        bool FreezeRotation = false;          // old: all rotation axes
         bool FreezePositionX = false, FreezePositionY = false, FreezePositionZ = false;
         bool FreezeRotationX = false, FreezeRotationY = false, FreezeRotationZ = false;
-        bool Interpolate = true;              // görsel dönüşümü sabit adımlar arasında yumuşat
+        bool Interpolate = true;              // smooth the visual transform between the fixed steps
         CollisionDetectionMode CollisionDetection = CollisionDetectionMode::Discrete;
         float MaxAngularVelocity = 50.0f;     // rad/s
         bool AllowSleep = true;
@@ -273,7 +279,7 @@ namespace Conqueror
         glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
         glm::vec3 Size = { 1.0f, 1.0f, 1.0f };
         bool IsTrigger = false;
-        std::string PhysicsMaterial;          // .cqphysmat (sürtünme / sekme); boşsa Rigidbody değerleri
+        std::string PhysicsMaterial;          // .cqphysmat (friction / bounce); the Rigidbody values if empty
 
         BoxColliderComponent() = default;
         BoxColliderComponent(const BoxColliderComponent&) = default;
@@ -284,7 +290,7 @@ namespace Conqueror
         glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
         float Radius = 0.5f;
         bool IsTrigger = false;
-        std::string PhysicsMaterial;          // .cqphysmat (sürtünme / sekme); boşsa Rigidbody değerleri
+        std::string PhysicsMaterial;          // .cqphysmat (friction / bounce); the Rigidbody values if empty
 
         SphereColliderComponent() = default;
         SphereColliderComponent(const SphereColliderComponent&) = default;
@@ -295,9 +301,9 @@ namespace Conqueror
         glm::vec3 Offset = { 0.0f, 0.0f, 0.0f };
         float Radius = 0.5f;
         float Height = 2.0f;
-        int Direction = 1;                    // 0 = X, 1 = Y, 2 = Z ekseni
+        int Direction = 1;                    // 0 = X, 1 = Y, 2 = Z axis
         bool IsTrigger = false;
-        std::string PhysicsMaterial;          // .cqphysmat (sürtünme / sekme); boşsa Rigidbody değerleri
+        std::string PhysicsMaterial;          // .cqphysmat (friction / bounce); the Rigidbody values if empty
 
         CapsuleColliderComponent() = default;
         CapsuleColliderComponent(const CapsuleColliderComponent&) = default;
@@ -307,7 +313,7 @@ namespace Conqueror
     {
         bool IsConvex = false;
         bool IsTrigger = false;
-        std::string PhysicsMaterial;          // .cqphysmat (sürtünme / sekme); boşsa Rigidbody değerleri
+        std::string PhysicsMaterial;          // .cqphysmat (friction / bounce); the Rigidbody values if empty
 
         void* RuntimeShape = nullptr;
 
@@ -325,7 +331,8 @@ namespace Conqueror
         LayerComponent(int32_t layer, int32_t order = 0) : Layer(layer), OrderInLayer(order) {}
     };
 
-    // Satırların varlık konumuna göre yatay hizası (Unity TextMesh anchor / alignment)
+    // The horizontal alignment of the lines relative to the entity's position (Unity TextMesh
+    // anchor / alignment)
     enum class TextAlignment : int { Left = 0, Center, Right };
 
     struct TextRendererComponent
@@ -334,7 +341,7 @@ namespace Conqueror
         glm::vec4 Color{ 1.0f, 1.0f, 1.0f, 1.0f };
         float FontSize = 1.0f;
         TextAlignment Alignment = TextAlignment::Left;
-        bool AutoTranslate = true;   // Text bir çeviri anahtarıysa etkin dildeki çevirisi çizilir (Project Settings > Localization)
+        bool AutoTranslate = true;   // If Text is a translation key, its translation in the active language is drawn (Project Settings > Localization)
         // TODO: Font reference
 
         TextRendererComponent() = default;
@@ -352,17 +359,17 @@ namespace Conqueror
         bool Interactable = true;
         bool IsHovered = false;
         bool IsPressed = false;
-        bool IsHighlighted = false; // Manuel olarak set edilir (seçili buton, default buton, vb.)
-        bool IsBlockedByDepth = false; // Depth test ile engellenme durumu
+        bool IsHighlighted = false; // Set manually (the selected button, the default button, etc.)
+        bool IsBlockedByDepth = false; // the state of being blocked by the depth test
 
         // Navigation
         NavigationMode Navigation = NavigationMode::Automatic;
-        entt::entity NavigateUp = entt::null;    // Entity handle (Explicit mode için)
-        entt::entity NavigateDown = entt::null;  // Entity handle (Explicit mode için)
-        entt::entity NavigateLeft = entt::null;  // Entity handle (Explicit mode için)
-        entt::entity NavigateRight = entt::null; // Entity handle (Explicit mode için)
+        entt::entity NavigateUp = entt::null;    // Entity handle (for Explicit mode)
+        entt::entity NavigateDown = entt::null;  // Entity handle (for Explicit mode)
+        entt::entity NavigateLeft = entt::null;  // Entity handle (for Explicit mode)
+        entt::entity NavigateRight = entt::null; // Entity handle (for Explicit mode)
 
-        // Renk detayları göster/gizle
+        // Show / hide the colour details
         bool ShowColorDetails = false;
 
         // Background Colors
@@ -402,7 +409,7 @@ namespace Conqueror
         
         RenderMode Mode = RenderMode::ScreenSpaceOverlay;
         bool PixelPerfect = false;
-        int32_t SortOrder = 0; // Canvas'lar arası render sırası
+        int32_t SortOrder = 0; // The render order between canvases
         
         CanvasComponent() = default;
         CanvasComponent(const CanvasComponent&) = default;
@@ -416,7 +423,7 @@ namespace Conqueror
         float ScaleFactor = 1.0f;
         float ReferencePixelsPerUnit = 100.0f;
         glm::vec2 ReferenceResolution{ 1920.0f, 1080.0f };
-        float MatchWidthOrHeight = 0.5f;       // 0 genişlik, 1 yükseklik
+        float MatchWidthOrHeight = 0.5f;       // 0 width, 1 height
         
         CanvasScalerComponent() = default;
         CanvasScalerComponent(const CanvasScalerComponent&) = default;
@@ -444,8 +451,9 @@ namespace Conqueror
         std::string MultiplierParameter;
         std::string MotionTimeParameter;
         std::vector<glm::mat4> BoneMatricesGPU;
-        Pose FinalPose;                   // son karenin yerel düğüm pozu (ragdoll başlangıcı, araçlar)
-        // Zaman çizelgesi geçişi (Animation parçasında örtüşen klipler): ikinci klip, zamanı ve ağırlığı (0 = yok)
+        Pose FinalPose;                   // the last frame's local node pose (the ragdoll start, tools)
+        // Timeline transition (overlapping clips on an Animation track): the second clip, its time and weight (0 =
+        // none)
         int BlendClipIndex = -1;
         float BlendClipTime = 0.f;
         float BlendWeight = 0.f;
@@ -483,17 +491,18 @@ namespace Conqueror
         std::vector<AnimParameterRuntimeValue> Parameters;
         std::vector<glm::mat4> BoneMatricesGPU;
 
-        // Katman başına çalışma zamanı durumu (AnimationStateMachine yönetir)
+        // The per-layer runtime state (managed by AnimationStateMachine)
         std::vector<AnimLayerRuntime> LayerRuntime;
         bool ApplyRootMotion = false;
         int CullingMode = 0;              // 0 Always Animate, 1 Cull Update Transforms, 2 Cull Completely
-        const AnimationController* RuntimeController = nullptr; // değişince durum sıfırlanır
+        const AnimationController* RuntimeController = nullptr; // the state resets when it changes
 
-        // Montaj (AnimMontagePlay) + bu karede üretilen notify / montaj olayları (Scene betiklere dağıtır)
+        // Montage (AnimMontagePlay) + the notify / montage events produced this frame (Scene dispatches
+        // them to the scripts)
         AnimMontageInstance Montage;
         std::vector<AnimNotifyEvent> PendingNotifies;
-        uint32_t NotifyCount = 0;         // toplam ateşlenen notify (hata ayıklama / testler)
-        Pose FinalPose;                   // son karenin yerel düğüm pozu (ragdoll başlangıcı, araçlar)
+        uint32_t NotifyCount = 0;         // the total notifies fired (debugging / tests)
+        Pose FinalPose;                   // the last frame's local node pose (the ragdoll start, tools)
 
         AnimationComponent() = default;
         AnimationComponent(const AnimationComponent&) = default;
@@ -501,7 +510,7 @@ namespace Conqueror
 
     enum class LightMode { Realtime = 0, Mixed = 1, Baked = 2 };
 
-    // Light Component'leri
+    // Light Components
     struct DirectionalLightComponent
     {
         glm::vec3 Direction = glm::vec3(0.0f, -1.0f, 0.0f);
@@ -520,7 +529,7 @@ namespace Conqueror
         float Intensity = 1.0f;
         float Range = 10.0f;
         
-        // Attenuation (mesafe ile azalma)
+        // Attenuation (falloff with distance)
         float Constant = 1.0f;
         float Linear = 0.09f;
         float Quadratic = 0.032f;
@@ -539,7 +548,7 @@ namespace Conqueror
         float Intensity = 1.0f;
         float Range = 10.0f;
         
-        // Spot açıları (derece)
+        // Spot angles (degrees)
         float InnerConeAngle = 12.5f;
         float OuterConeAngle = 17.5f;
         
@@ -568,11 +577,11 @@ namespace Conqueror
         // Captured cubemap path
         std::string CubemapPath;
 
-        // Kutu karışım mesafesi (kenarlarda gökyüzüne yumuşak geçiş)
+        // Box blend distance (a soft transition to the sky at the edges)
         float BlendDistance = 1.0f;
-        float UpdateInterval = 0.5f; // RealtimeUpdate açıksa (saniye)
+        float UpdateInterval = 0.5f; // if RealtimeUpdate is on (seconds)
 
-        // Çalışma zamanı (serileştirilmez)
+        // Runtime (not serialised)
         std::shared_ptr<EnvironmentMap> Captured;
         bool NeedsCapture = true;
         float TimeSinceCapture = 0.0f;
@@ -604,11 +613,11 @@ namespace Conqueror
     struct NativeScriptData
     {
         ScriptableEntity* Instance = nullptr;
-        std::string ModuleName; // DLL adı (örn: "libPlayerScript")
-        std::string ClassName;  // Script class adı (örn: "PlayerController")
-        std::string ScriptPath; // DLL dosya yolu (örn: "/path/to/libPlayerScript.so")
+        std::string ModuleName; // DLL name (e.g. "libPlayerScript")
+        std::string ClassName;  // Script class name (e.g. "PlayerController")
+        std::string ScriptPath; // DLL file path (e.g. "/path/to/libPlayerScript.so")
 
-        // Script lifecycle yönetimi
+        // Script life cycle management
         std::function<ScriptableEntity*()> InstantiateScript;
         std::function<void(NativeScriptData*)> DestroyScript;
         
@@ -628,7 +637,7 @@ namespace Conqueror
         NativeScriptComponent(const NativeScriptComponent&) = default;
     };
 
-    // Denetçiden düzenlenen betik alanı değeri (sahneyle kaydedilir)
+    // A script field value edited from the inspector (saved with the scene)
     using ScriptFieldOverride = Scripting::ScriptValue;
 
     struct ConquerorScriptData
@@ -637,7 +646,7 @@ namespace Conqueror
         std::string ClassName;
         std::map<std::string, ScriptFieldOverride> FieldOverrides;
         
-        // Çalışma zamanı: dilin örnek tutamacı ve onu yöneten Scripting::ScriptRuntime
+        // Runtime: the language's instance handle and the Scripting::ScriptRuntime managing it
         void* Instance = nullptr;
         void* Runtime = nullptr;
         bool bLoaded = false;
@@ -688,31 +697,32 @@ namespace Conqueror
         
         float Volume = 1.0f;      // 0.0 - 1.0
         float Pitch = 1.0f;       // 0.5 - 2.0
-        float Pan = 0.0f;         // -1.0 (sol) - 1.0 (sağ)
+        float Pan = 0.0f;         // -1.0 (left) - 1.0 (right)
         
-        // 3D Ses ayarları
+        // 3D sound settings
         bool Is3D = true;
-        float MinDistance = 1.0f;  // Ses tam volume olduğu mesafe
-        float MaxDistance = 100.0f; // Ses duyulmaz olduğu mesafe
-        float DopplerLevel = 1.0f; // Doppler effect şiddeti
+        float MinDistance = 1.0f;  // The distance at which the sound is at full volume
+        float MaxDistance = 100.0f; // The distance at which the sound becomes inaudible
+        float DopplerLevel = 1.0f; // Doppler effect strength
         
         // Attenuation model
         enum class AttenuationModel { None = 0, Inverse, Linear, Exponential };
         AttenuationModel Attenuation = AttenuationModel::Inverse;
         float RolloffFactor = 1.0f;
         
-        // Mikser çıkışı (AudioMixer grup adı)
+        // Mixer output (the AudioMixer group name)
         std::string OutputGroup = "Master";
 
         // Runtime data
-        std::string LoadedPath;           // çalışma zamanı: yüklü klibin yolu (Clip değişince yeniden yüklenir)
+        std::string LoadedPath;           // runtime: the path of the loaded clip (reloaded when Clip changes)
         void* RuntimeSound = nullptr;
-        // Audio Random Container (Clip = .cqaudiorandom): seçilen klibin ses / perde çarpanı, otomatik tetikleme
+        // Audio Random Container (Clip = .cqaudiorandom): the chosen clip's volume / pitch multiplier, automatic
+        // triggering
         float ContainerVolume = 1.0f, ContainerPitch = 1.0f;
-        bool ContainerRequest = false;    // sonraki karede yeni klip seç ve çal
+        bool ContainerRequest = false;    // choose and play a new clip on the next frame
         float ContainerTimer = 0.0f, ContainerInterval = 0.0f;
         int ContainerPlays = 0;
-        std::string ContainerClip;        // şu an seçili klip
+        std::string ContainerClip;        // the currently chosen clip
         bool IsPlaying = false;
         uint32_t RoutingGeneration = 0;
         
@@ -730,7 +740,7 @@ namespace Conqueror
 
     struct AudioListenerComponent
     {
-        // Sadece bir tane aktif listener olmalı
+        // There must be only one active listener
         bool IsActive = true;
         
         AudioListenerComponent() = default;
@@ -808,12 +818,12 @@ namespace Conqueror
         float DryLevel = 0.0f;           // dB
         float Room = -1000.0f;           // dB
         float RoomHF = -100.0f;          // dB
-        float DecayTime = 1.49f;         // saniye
+        float DecayTime = 1.49f;         // seconds
         float DecayHFRatio = 0.83f;
         float ReflectionsLevel = -2602.0f; // dB
-        float ReflectionsDelay = 0.007f;   // saniye
+        float ReflectionsDelay = 0.007f;   // seconds
         float ReverbLevel = 200.0f;        // dB
-        float ReverbDelay = 0.011f;        // saniye
+        float ReverbDelay = 0.011f;        // seconds
         float Diffusion = 100.0f;          // %
         float Density = 100.0f;            // %
         float HFReference = 5000.0f;       // Hz

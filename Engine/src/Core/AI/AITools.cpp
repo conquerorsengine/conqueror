@@ -650,7 +650,7 @@ namespace Conqueror::AI
                                              std::filesystem::path(path) : 
                                              (std::filesystem::path(Project::GetActiveProjectDirectory()) / path);
 
-            // Klasor yoksa olustur
+            // Create the folder if missing
             if (fullPath.has_parent_path())
                 std::filesystem::create_directories(fullPath.parent_path());
 

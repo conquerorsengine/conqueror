@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""glad başlığından (External/glad/include/glad/glad.h) WebGL'de olmayan GL işlevleri için yedekler üretir:
+"""Generates fallbacks for the GL functions WebGL lacks from the glad header (External/glad/include/glad/glad.h):
 Engine/src/Renderer/GraphicsAPIs/OpenGL/GLMissingStubs.cpp
 
-WebGL 2'de bulunmayan masaüstü işlevlerinin glad göstericileri boş kalır (glDispatchCompute, glPolygonMode, glGetTexImage ...);
-WebAssembly boş göstericiyi çağırınca sayfa durur ("null function"). Her yedek işlevin imzası glad'daki türle birebir aynıdır
-(WebAssembly dolaylı çağrıda imza denetler), ilk çağrıda bir kez uyarı yazar ve sıfır / boş döndürür.
+the glad pointers of desktop functions missing in WebGL 2 stay null (glDispatchCompute, glPolygonMode, glGetTexImage ...);
+when WebAssembly calls a null pointer the page stops ("null function"). The signature of every fallback function matches the type in glad exactly
+(WebAssembly checks the signature on an indirect call), writes a warning once on the first call and returns zero / empty.
 
-  python3 Tools/Web/gen_gl_stubs.py      (glad yeniden üretildiğinde)
+  python3 Tools/Web/gen_gl_stubs.py      (when glad is regenerated)
 """
 
 import re
@@ -36,8 +36,8 @@ def main():
             funcs.append((m.group(2), m.group(1)) + types[m.group(1)])
 
     out = [
-        "// ÜRETİLDİ: Tools/Web/gen_gl_stubs.py (elle düzenlemeyin). WebGL'de olmayan GL işlevleri için imzası aynı yedekler:",
-        "// ilk çağrıda bir kez uyarı, sıfır / boş dönüş. Yalnız Web (Emscripten) derlemesinde.",
+        "// GENERATED: Tools/Web/gen_gl_stubs.py (do not edit by hand). Fallbacks with the same signature for GL functions",
+        "// WebGL lacks: one warning at the first call, zero / empty return. Only in the Web (Emscripten) build.",
         "#include \"GLMissingStubs.h\"",
         "",
         "#if defined(__EMSCRIPTEN__)",

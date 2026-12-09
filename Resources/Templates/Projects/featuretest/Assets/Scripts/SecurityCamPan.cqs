@@ -5,7 +5,7 @@ using nativebridge;
 // seen from afar).
 script SecurityCamPan : ConquerorScript
 {
-    public float amplitude = 18.0;      // derece
+    public float amplitude = 18.0;      // degrees
     public float period = 9.0;          // full pan duration (s)
     public float activeDistance = 45.0;
     public float centerX = 0.0;

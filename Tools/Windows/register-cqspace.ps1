@@ -1,7 +1,7 @@
-# .cqspace dosyalarını Conqueror Player ile açtırır (264): yalnız bu kullanıcı için (HKCU, yönetici izni gerekmez).
-# usage: powershell -ExecutionPolicy Bypass -File Tools\Windows\register-cqspace.ps1 <ConquerorsRuntime.exe'nin klasörü>
+# Makes .cqspace files open with the Conqueror Player (264): only for this user (HKCU, no administrator rights needed).
+# usage: powershell -ExecutionPolicy Bypass -File Tools\Windows\register-cqspace.ps1 <the ConquerorsRuntime.exe folder>
 param([Parameter(Mandatory = $true)][string]$Bin)
-# 395: yeni ad ConquerorsRuntime.exe; eski sürümlerde ConquerorRuntime.exe
+# 395: the new name is ConquerorsRuntime.exe; ConquerorRuntime.exe in old versions
 $exe = Join-Path (Resolve-Path $Bin) "ConquerorsRuntime.exe"
 if (-not (Test-Path $exe)) { $exe = Join-Path (Resolve-Path $Bin) "ConquerorRuntime.exe" }
 if (-not (Test-Path $exe)) { Write-Error "no ConquerorsRuntime.exe in $Bin"; exit 1 }

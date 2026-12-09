@@ -670,7 +670,7 @@ namespace Conqueror::Editor
             ImGui::End();
             return;
         }
-        // Sekmeler: Designer | Graph | Animations (Unreal UMG)
+        // Tabs: Designer | Graph | Animations (Unreal UMG)
         if (ImGui::BeginTabBar("##uitabs"))
         {
             if (ImGui::BeginTabItem(ICON_FA_PEN_RULER " Designer")) { m_Tab = 0; ImGui::EndTabItem(); }

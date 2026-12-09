@@ -36,7 +36,7 @@ namespace Conqueror::RichText
         uint32_t Flags = 0;
         float WaveAmplitude = 8.0f;      // pixels (Godot amp=20 ~ 1/2.5 of a line)
         float WaveFrequency = 5.0f;
-        float ShakeLevel = 3.0f;         // piksel
+        float ShakeLevel = 3.0f;         // pixels
         float ShakeRate = 20.0f;
         float RainbowFrequency = 0.5f;
         const glm::vec4* Gradient = nullptr;   // <gradient=Name>: bottom left, bottom right, top right, top left

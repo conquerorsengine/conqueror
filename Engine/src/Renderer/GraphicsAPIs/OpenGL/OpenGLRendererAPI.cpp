@@ -77,7 +77,7 @@ namespace Conqueror
         glEnable(GL_DEPTH_TEST);
         glEnable(GL_LINE_SMOOTH);
         
-        // MSAA (Multi-Sample Anti-Aliasing) aktif et
+        // Enable MSAA (Multi-Sample Anti-Aliasing)
         glEnable(GL_MULTISAMPLE);
     }
 

@@ -21,8 +21,8 @@ namespace Conqueror
         int Mode = 2;                     // 0 Sequential, 1 Shuffle, 2 Random
         int AvoidRepeat = 1;              // Random: the last N clips are not picked again
         int Trigger = 0;                  // 0 Manual (with Play), 1 Automatic (by interval)
-        float Interval = 1.0f;            // Automatic: saniye
-        float IntervalRandom = 0.0f;      // +- saniye
+        float Interval = 1.0f;            // Automatic: seconds
+        float IntervalRandom = 0.0f;      // +- seconds
         int Count = 0;                    // Automatic: how many times (0 = unlimited)
     };
 

@@ -39,7 +39,7 @@ namespace Conqueror
             {
                 bool Found = false;
                 float Height = 0.0f;
-                float Slope = 0.0f;     // derece
+                float Slope = 0.0f;     // degrees
                 glm::vec3 Normal{ 0.0f, 1.0f, 0.0f };
                 glm::vec4 Splat{ 0.0f };
                 bool HasSplat = false;

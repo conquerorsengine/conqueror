@@ -1,7 +1,7 @@
 // Third Person arena (in the layout of Unreal's "ThirdPersonMap"): a 60x60 m grid floor, walls, a ramp +
 // platform, a high platform with stairs, cylinders, pushable blue cubes; the player: the Conqueror Mannequin + a
 // follow camera.
-// @EditorCamera 40 33 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 40 33 0 0 1 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-48, -35);
 
 Box("Floor", 0, -1, 0, 60, 1, 60, GRID);

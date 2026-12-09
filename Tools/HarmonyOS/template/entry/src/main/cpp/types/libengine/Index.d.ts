@@ -1,17 +1,17 @@
-// Conqueror Engine NAPI modülü (Engine/src/Platform/OHOS/OHOSModule.cpp)
+// The Conqueror Engine NAPI module (Engine/src/Platform/OHOS/OHOSModule.cpp)
 import { resourceManager } from '@kit.LocalizationKit';
 
-// Uygulama klasörleri ve HAP kaynak yöneticisi (rawfile içeriği motor iş parçacığında filesDir'e çıkarılır)
+// The app folders and the HAP resource manager (the rawfile contents are extracted to filesDir on the engine thread)
 export const setup: (resources: resourceManager.ResourceManager, filesDir: string, cacheDir: string, tempDir: string) => void;
-// Motor iş parçacığını başlatır (bir kez); args: masaüstü komut satırı argümanları (ör. proje klasörü)
+// Starts the engine thread (once); args: the desktop command line arguments (e.g. the project folder)
 export const start: (args: string[]) => void;
-// Motorun istekleri: "cursor" (biçim adı / "hidden"), "openUrl" (adres), "pick" (JSON), "title", "quit" (çıkış kodu)
+// The engine's requests: "cursor" (shape name / "hidden"), "openUrl" (address), "pick" (JSON), "title", "quit" (exit code)
 export const setHostCallback: (callback: (kind: string, payload: string) => void) => void;
-// Belge seçicinin sonucu (vazgeçilirse paths boş, hata varsa error dolu)
+// The document picker's result (paths empty if cancelled, error filled on an error)
 export const pickerResult: (id: number, paths: string[], error: string) => void;
-// Giriş yönteminden metin (UTF-8)
+// Text from the input method (UTF-8)
 export const insertText: (text: string) => void;
-// Pencere kapatılmak isteniyor (editör kaydedilmemiş değişiklikleri sorar)
+// The window is asked to close (the editor asks about unsaved changes)
 export const requestClose: () => void;
-// Uygulama sonlanıyor
+// The app is terminating
 export const destroy: () => void;

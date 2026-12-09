@@ -109,7 +109,7 @@ namespace Conqueror::GameplaySystems
         {
             glm::vec3 f = glm::normalize(forward);
             glm::vec3 u = std::fabs(glm::dot(f, glm::normalize(up))) > 0.999f ? glm::vec3(0, 0, 1) : up;
-            // glm::quatLookAt: -Z ileri
+            // glm::quatLookAt: -Z forward
             return glm::quatLookAt(f, glm::normalize(u));
         }
 
@@ -147,7 +147,7 @@ namespace Conqueror::GameplaySystems
             tc.Rotation = glm::eulerAngles(glm::normalize(q));
         }
 
-        // ── Mermi hareketi (Unreal ProjectileMovement) ──
+        // ── Projectile motion (Unreal ProjectileMovement) ──
         if (runtime)
         {
             std::vector<entt::entity> expired;

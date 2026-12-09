@@ -1,10 +1,10 @@
 #language GLSL
-// FSR AA (FSR 2 yerel çözünürlükte), FSR 2 ve SGSR 2 yükseltme (288) kamera dururken derinlik kenarlarının yavaş ortalaması (260, fsraa_flicker, 287). Piksel altı ince
-// boşlukta (yan yana küplerin arası) FSR 2 geçmişi tutup atarak yaklaşık 8 karelik basamaklarla 30-70 seviye sıçrıyor; FSR AA + NIS'te
-// büyütme ve keskinleştirme bunu yavaş bir yanıp sönme olarak gösteriyordu. 5x5 komşulukta derinlik kesintisi olan piksellerde (kenar /
-// aralık) FSR çıktısının ~32 karelik üstel ortalaması gösterilir. Dokunulmayanlar: kamera hareketi, hareket eden nesnenin 5x5 yakını
-// (sürüklenen küpün kenarı, 287), ışığın değiştiği kare (C++: u_Hold = 0) ve 100 seviyeden büyük ani değişiklik. Kenar dışı piksellerde
-// yalnız 8 seviyenin altındaki kıpırtı ~8 karede ortalanır (NIS'in keskinleştirmesi dokulardaki küçük titreşimi büyütmesin, 286)
+// FSR AA (FSR 2 at native resolution), FSR 2 and SGSR 2 upscaling (288): a slow average of the depth edges while the camera is still (260, fsraa_flicker, 287). In a
+// sub-pixel thin gap (between side-by-side cubes) FSR 2 keeps and drops the history and jumps 30-70 levels in steps of about 8 frames; with FSR AA + NIS the upscaling
+// and sharpening showed it as a slow flicker. At pixels with a depth discontinuity in the 5x5 neighbourhood (edge / gap) a ~32-frame exponential average of the FSR
+// output is shown. Left untouched: camera motion, the 5x5 surroundings of a moving object (the edge of a dragged cube, 287), the frame the light changes (C++: u_Hold =
+// 0) and a sudden change over 100 levels. At non-edge pixels only a jitter below 8 levels is averaged over ~8 frames (so NIS's sharpening does not amplify the small
+// jitter in textures, 286)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -21,23 +21,23 @@ void main()
 layout(location = 0) out vec4 o_Color;
 layout(location = 1) out vec4 o_State;
 in vec2 v_UV;
-uniform sampler2D u_Current;    // FSR 2 çıktısı (LDR)
-uniform sampler2D u_State;      // önceki karenin ortalaması (rgb) ve kenar hafızası (a: 1 bu karede kenar, karede 1/16 söner)
-uniform sampler2D u_Depth;      // sahne derinliği (iç çözünürlük)
-uniform sampler2D u_Motion;     // FSR 2 hareket vektörleri (uv)
-uniform int u_HasMotion = 1;    // 0: hareket vektörü yok (SGSR 2; kamera tam dururken çalışır, nesne hareketi hız tamponundan)
-uniform sampler2D u_Reactive;   // > 0.15: açılan alan, parçacık, hareketli gölge
+uniform sampler2D u_Current;    // FSR 2 output (LDR)
+uniform sampler2D u_State;      // the previous frame's average (rgb) and the edge memory (a: 1 an edge this frame, fades by 1/16 per frame)
+uniform sampler2D u_Depth;      // scene depth (internal resolution)
+uniform sampler2D u_Motion;     // FSR 2 motion vectors (uv)
+uniform int u_HasMotion = 1;    // 0: no motion vectors (SGSR 2; runs when the camera is exactly still, the object motion from the velocity buffer)
+uniform sampler2D u_Reactive;   // > 0.15: an uncovered area, particles, a moving shadow
 uniform int u_HasReactive = 0;
-uniform sampler2D u_Velocity;   // nesne hız tamponu (iç çözünürlük; x >= 5000 hızı olmayan piksel, w > 1.5 açılan / yeni alan)
+uniform sampler2D u_Velocity;   // the object velocity buffer (internal resolution; x >= 5000 a pixel without velocity, w > 1.5 an uncovered / new area)
 uniform int u_HasVelocity = 0;
-uniform int u_Hold = 0;         // 1: kamera duruyor, durum geçerli, ışık değişmedi
+uniform int u_Hold = 0;         // 1: the camera is still, the state valid, the light unchanged
 // 358: the light changed in this frame (muzzle flash) and the upscaler's output after it is clean (TAAU, C++): the state waits briefly
 // (12 frames of the upscaler's own output) before averaging again. It used to restart from this frame's output, and after the flash the
 // slow 1/32 average kept the flash frame's look on the depth edges for about half a second (TAA + NIS: a light, dashed fringe on the
 // beam's edge against the sky after every shot)
 uniform int u_LightWait = 0;
 uniform vec2 u_Texel;
-uniform vec4 u_ShadowBoxes[64];   // 291: hareket eden / silinen gölge düşürücülerin dünya kutuları ([2i] min, [2i+1] max)
+uniform vec4 u_ShadowBoxes[64];   // 291: the world boxes of moving / deleted shadow casters ([2i] min, [2i+1] max)
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform mat4 u_InvViewProj;
@@ -62,13 +62,14 @@ bool InMovingShadow(vec3 p)
 uniform float u_Near = 0.1;
 uniform float u_Far = 1000.0;
 
-const float kBlend = 1.0 / 32.0;   // ortalamaya giren yeni kare payı
-const float kJump = 0.4;           // bundan büyük fark gerçek değişiklik (100 / 255)
-const float kSmall = 16.0 / 255.0;     // kenar dışı: bu kadarlık kıpırtı titreşim sayılır (FSR 2'nin dokulardaki kalıntısı; NIS keskinleştirmesi
-const float kSmallBlend = 1.0 / 8.0;   // bunu 8+ seviyeye büyütüyordu, 286; FSR 2 yükseltmede merdivenler 10-15 seviye sıçrıyordu, 288)
-const float kSettle = 1.0 / 48.0;   // hareketten sonra tutucu ~48 kare bekler (durum a: -1 .. 0)
-const float kEdgeFade = 1.0 / 16.0; // kenar hafızası: kesinti görülmeden 16 kare daha kenar sayılır (titreşimle kenar / değil diye
-                                    // gidip gelen piksel ortalama ile ham değer arasında atlayıp kendisi titriyordu)
+const float kBlend = 1.0 / 32.0;   // the share of the new frame going into the average
+const float kJump = 0.4;           // a difference larger than this is a real change (100 / 255)
+const float kSmall = 16.0 / 255.0;     // off edges: a jitter this large counts as jitter (FSR 2's residue in textures; NIS's sharpening
+const float kSmallBlend = 1.0 / 8.0;   // amplified it to 8+ levels, 286; with FSR 2 upscaling the stairs jumped 10-15 levels, 288)
+const float kSettle = 1.0 / 48.0;   // after motion the holder waits ~48 frames (state a: -1 .. 0)
+const float kEdgeFade = 1.0 / 16.0; // edge memory: counted as an edge for 16 more frames without seeing a discontinuity (a pixel going back and forth between edge / not edge
+                                    // with the jitter jumped between the average and the raw value and flickered
+                                    // itself)
 
 float LinearDepth(float d)
 {
@@ -87,12 +88,13 @@ void main()
             o_State = vec4(cur, -0.25);
         return;
     }
-    // Hareket eden nesnenin yakını: ham çıktı ve bekleme (durum a < 0). Nesne durduktan sonra yükselticinin geçmişi orada birkaç
-    // düzine karede yakınsar (sürüklenen küpün bırakıldığı yer, geçtiği iz); tutucu hemen devreye girince bu yakınsamayı yavaşlatıp
-    // izi uzatıyordu (288, SGSR 2'de bırakmadan sonraki ilk karede fark eden piksel 3x)
+    // Near a moving object: the raw output and a wait (state a < 0). After the object stops, the upscaler's history there converges
+    // within a few dozen frames (where the dragged cube was released, the trail it passed); when the holder kicked in at once it
+    // slowed this convergence and lengthened the trail (288, with SGSR 2 3x the differing pixels on the first frame after the
+    // release)
     if (u_HasMotion == 1)
     {
-        vec2 mv = texture(u_Motion, v_UV).xy / u_Texel;   // piksel
+        vec2 mv = texture(u_Motion, v_UV).xy / u_Texel;   // pixels
         if (dot(mv, mv) > 0.01)
         {
             o_State = vec4(cur, -1.0);
@@ -101,7 +103,7 @@ void main()
     }
     float zMin = 1e30, zMax = 0.0;
     bool inShadowBox = false;
-    bool vacatedMark = false;   // silinen / gizlenen nesnenin eski yeri (w = 2, nesne hızı yok)
+    bool vacatedMark = false;   // the old place of a deleted / hidden object (w = 2, no object velocity)
     for (int y = -2; y <= 2; ++y)
         for (int x = -2; x <= 2; ++x)
         {
@@ -109,8 +111,8 @@ void main()
             bool moving = u_HasReactive == 1 && texture(u_Reactive, uv).r > 0.15;
             if (u_HasVelocity == 1)
             {
-                // Hareket eden nesnenin yakını (sürüklenen küpün kenarı, 287) ve açtığı / yeni beliren alan (w = 2 / 3, nesne hızı olmasa da);
-                // piksel altı fizik kıpırtısı (çeyrek pikselin altı) sayılmaz
+                // Near a moving object (the edge of a dragged cube, 287) and the area it uncovers / that newly appears (w = 2 / 3, even
+                // without object velocity); a sub-pixel physics jitter (below a quarter pixel) does not count
                 vec4 vel = texture(u_Velocity, uv);
                 vec2 vpx = vel.xy * vec2(textureSize(u_Velocity, 0));
                 if (vel.w > 1.5 && vel.w < 2.5 && vel.x >= 5000.0)
@@ -124,7 +126,8 @@ void main()
                 return;
             }
             float rawDepth = texture(u_Depth, uv).r;
-            // 291: hareket eden / silinen nesnenin gölge hacmi (5x5'in köşeleri ve merkezi yeterli: hacim büyük)
+            // 291: the shadow volume of a moving / deleted object (the corners and centre of the 5x5 are enough:
+            // the volume is large)
             if (u_ShadowBoxCount > 0 && rawDepth < 1.0 && (x * y == 0 || abs(x) == 2) && abs(x) + abs(y) != 3)
             {
                 vec4 wp = u_InvViewProj * vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
@@ -135,8 +138,9 @@ void main()
             zMin = min(zMin, z);
             zMax = max(zMax, z);
         }
-    // 291: silinen nesnenin yeri ve gölge değişimi kısa bekler (12 kare): 48 karelik ham çıktı (sürüklenen nesne için) silmeden sonra
-    // duvarın üst kenarını ve karo çizgilerini keskinleştirilmiş titreşimle yarım saniyeden uzun titretiyordu
+    // 291: the place of a deleted object and a shadow change wait briefly (12 frames): the 48 frames of raw output (meant for a
+    // dragged object) made the top edge of the wall and the tile lines flicker with the sharpened jitter for more than half a second
+    // after a delete
     const float kShortWait = -0.25;
     if (vacatedMark)
     {
@@ -144,8 +148,8 @@ void main()
         return;
     }
     vec4 state = texture(u_State, v_UV);
-    // 291: gölge hacminde yalnız ışığı değişen piksel bırakılır (ham çıktı + bekleme). Hacmin tamamı bırakılınca silmeden sonra
-    // duvarın çizgileri 48 kare keskinleştirilmiş ham titreşimle titriyordu
+    // 291: in the shadow volume only the pixels whose light changes are released (raw output + wait). When the whole volume was
+    // released, the wall's lines flickered with the sharpened raw jitter for 48 frames after a delete
     if (inShadowBox && state.a >= 0.0)
     {
         vec3 dsh = abs(cur - state.rgb);
@@ -154,7 +158,8 @@ void main()
             o_State = vec4(cur, kShortWait);
             return;
         }
-        // Az değişen piksel: hızlı ortalama (yavaş 1/32 / 1/8 tutma eski gölgenin sınırını uzun süre gösteriyordu), titreşim yine söner
+        // A pixel changing a little: a fast average (the slow 1/32 / 1/8 hold showed the old shadow's border for a long time), the
+        // jitter still fades
         vec3 quick = mix(state.rgb, cur, 0.25);
         o_Color = vec4(quick, 1.0);
         o_State = vec4(quick, state.a);
@@ -162,7 +167,7 @@ void main()
     }
     if (state.a < 0.0)
     {
-        // Hareketten sonraki bekleme: ~48 kare ham çıktı
+        // The wait after motion: ~48 frames of raw output
         o_State = vec4(cur, min(state.a + kSettle, 0.0));
         return;
     }
@@ -170,7 +175,8 @@ void main()
     o_State = vec4(cur, edge);
     if (edge <= 0.0)
     {
-        // Kenar dışı: yalnız küçük kıpırtı hızlıca ortalanır; büyük değişiklik (animasyon, ışık, doku) o karede geçer
+        // Off edges: only a small jitter is averaged quickly; a large change (animation, light, texture) passes
+        // through on that frame
         vec3 d0 = abs(cur - state.rgb);
         if (max(max(d0.r, d0.g), d0.b) > kSmall)
             return;

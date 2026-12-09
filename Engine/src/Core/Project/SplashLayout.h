@@ -22,7 +22,7 @@ namespace Conqueror::Splash
 
     struct Step
     {
-        std::vector<Item> Items;     // 1: tek logo, 2: proje logosu + motor logosu
+        std::vector<Item> Items;     // 1: a single logo, 2: the project logo + the engine logo
         float Duration = 2.0f;
     };
 

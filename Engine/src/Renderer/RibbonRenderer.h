@@ -26,7 +26,7 @@ namespace Conqueror
 
         struct Params
         {
-            bool AlignToView = true;          // false: ViewNormal'a dik (TransformZ hizalama)
+            bool AlignToView = true;          // false: perpendicular to ViewNormal (TransformZ alignment)
             glm::vec3 ViewNormal{ 0, 0, 1 };
             bool TileTexture = false;         // UV.x = distance / width
             bool Additive = false;

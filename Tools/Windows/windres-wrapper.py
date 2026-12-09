@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""windres sarmalayıcısı: windres ön işlemciyi kabuk komutuyla çağırır, yolda kesme işareti varsa
-(ör. "Conqueror's_Engine") bozulur. .rc dosyası düz adlı geçici bir klasöre kopyalanır; asıl klasörü ve diğer -I
-klasörleri düz adlı sembolik bağlar üzerinden verilir ("../zlib.h" gibi göreli eklemeler de çalışır)."""
+"""A windres wrapper: windres calls the preprocessor through a shell command, which breaks if the path contains an apostrophe
+(e.g. "Conqueror's_Engine"). The .rc file is copied into a temporary folder with a plain name; the real folder and the other -I
+folders are given through symbolic links with plain names (relative includes like "../zlib.h" work too)."""
 import os
 import shutil
 import subprocess

@@ -552,7 +552,7 @@ namespace Conqueror::Scripting
         }
 
     private:
-        // Konumlar
+        // Positions
         bool m_Located = false;
         std::string m_LocateError;
         fs::path m_DotnetRoot, m_DotnetExe, m_HostFxr, m_Csc, m_RoslynDir, m_RefDir;

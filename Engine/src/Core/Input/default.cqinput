@@ -26,11 +26,11 @@ BindAction:Reload,82
 BindAction:Melee,70
 BindAction:DropItem,71
 
-# Gamepad Desteği (Analog, Deadzone, Buton)
+# Gamepad Support (Analog, Deadzone, Button)
 BindGamepadButton:GamepadJump,0
 BindGamepadAxis:GamepadMoveY,1,0.2
 
-# Advanced Yeni Özellikler (Hold, Scale, PlayerIndex)
+# Advanced New Features (Hold, Scale, PlayerIndex)
 BindAction:ChargedAttack,67
 ActionHoldTime:ChargedAttack,1.5
 

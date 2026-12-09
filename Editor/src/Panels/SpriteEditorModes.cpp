@@ -1,4 +1,4 @@
-// Sprite Editor modları: Custom Outline, Custom Physics Shape, Secondary Textures, Skinning Editor (Unity Sprite Editor menüsü).
+// Sprite Editor modes: Custom Outline, Custom Physics Shape, Secondary Textures, Skinning Editor (the Unity Sprite Editor menu).
 #include "SpriteEditorPanel.h"
 #include "ObjectPicker.h"
 #include "Core/Math/Triangulate2D.h"
@@ -66,7 +66,8 @@ namespace Conqueror::Editor
             return (d0 >= 0.0f && d1 >= 0.0f && d2 >= 0.0f) || (d0 <= 0.0f && d1 <= 0.0f && d2 <= 0.0f);
         }
 
-        // Proje içindeyse proje göreli, motor Resources içindeyse CQ: önekli yol (sahneler ve .cqsprite taşınabilir kalsın)
+        // Project-relative if inside the project, a CQ:-prefixed path if inside the engine Resources (so the scenes and
+        // .cqsprite stay portable)
         std::string PortablePath(const std::string& path)
         {
             if (path.empty() || !std::filesystem::path(path).is_absolute())
@@ -89,7 +90,8 @@ namespace Conqueror::Editor
             return path;
         }
 
-        // Köşe başına en çok 4 kemik: uzaklığın 4. kuvvetinin tersi (kemik doğru parçasına), toplam 1
+        // At most 4 bones per vertex: the inverse of the 4th power of the distance (to the bone
+        // segment), summing to 1
         void AutoWeightVertex(SpriteSkinData& skin, size_t v)
         {
             glm::ivec4 index(-1);
@@ -101,7 +103,7 @@ namespace Conqueror::Editor
                 for (int b = 0; b < (int)skin.Bones.size(); ++b)
                 {
                     if (!skin.Bones[(size_t)b].Influence)
-                        continue;   // Bone Influence kapalı: bu sprite'ı etkilemez
+                        continue;   // Bone Influence off: does not affect this sprite
                     const float d = SegmentDistance(skin.Vertices[v], skin.Bones[(size_t)b].Position, skin.Bones[(size_t)b].Tip);
                     ranked.emplace_back(1.0f / (d * d * d * d + 0.06f), b);
                 }
@@ -114,7 +116,7 @@ namespace Conqueror::Editor
                 {
                     const float w = ranked[(size_t)k].first / total;
                     if (w < 0.01f)
-                        continue;   // etkisi yok denecek kadar az
+                        continue;   // so small it has practically no effect
                     index[k] = ranked[(size_t)k].second;
                     weight[k] = w;
                     kept += w;
@@ -126,7 +128,8 @@ namespace Conqueror::Editor
             skin.BoneWeight[v] = weight;
         }
 
-        // Bir kemiğin ağırlığını value yapar; kalan pay diğer kemiklere orantılı dağılır (toplam 1)
+        // Sets one bone's weight to value; the rest is spread proportionally over the other bones
+        // (summing to 1)
         void SetVertexWeight(glm::ivec4& index, glm::vec4& weight, int bone, float value)
         {
             int slot = -1;
@@ -135,7 +138,7 @@ namespace Conqueror::Editor
                     slot = k;
             if (slot < 0)
             {
-                // Boş yuva, yoksa en zayıf kemiğin yuvası
+                // An empty slot, otherwise the weakest bone's slot
                 slot = 0;
                 for (int k = 0; k < 4; ++k)
                 {
@@ -152,7 +155,7 @@ namespace Conqueror::Editor
                     others += weight[k];
             if (others <= 1e-5f)
             {
-                // Paylaşacak başka kemik yok: köşe bu kemiğe tam bağlı kalır
+                // No other bone to share with: the vertex stays fully bound to this bone
                 weight[slot] = 1.0f;
                 return;
             }
@@ -197,7 +200,7 @@ namespace Conqueror::Editor
             return adj;
         }
 
-        // Komşuların ağırlık ortalamasına doğru yumuşatır (amount 0..1)
+        // Smooths toward the mean weight of the neighbours (amount 0..1)
         void SmoothVertex(SpriteSkinData& skin, size_t v, const std::vector<std::vector<int>>& adj, float amount)
         {
             if (adj[v].empty())
@@ -230,7 +233,7 @@ namespace Conqueror::Editor
             skin.BoneWeight[v] = weight / total;
         }
 
-        // Köşeyi siler; çevresindeki boşluk yeniden üçgenlenir
+        // Deletes the vertex; the hole around it is retriangulated
         void RemoveVertex(SpriteSkinData& skin, uint32_t v)
         {
             std::vector<uint32_t> kept;
@@ -251,7 +254,7 @@ namespace Conqueror::Editor
             }
             if (!next.empty())
             {
-                // Açık halkada (kenardaki köşe) başlangıç: gelen kenarı olmayan köşe
+                // The start on an open ring (an edge vertex): a vertex without an incoming edge
                 uint32_t start = next.begin()->first;
                 for (const auto& [p, q] : next)
                     if (!incoming.count(p))
@@ -307,7 +310,8 @@ namespace Conqueror::Editor
             return false;
         }
 
-        // a-b kenarını point noktasında böler (kenarı paylaşan iki üçgen ikişer olur); yeni köşenin indisi
+        // Splits the a-b edge at point (the two triangles sharing the edge become two each); the new
+        // vertex's index
         uint32_t SplitMeshEdge(SpriteSkinData& skin, uint32_t edgeA, uint32_t edgeB, const glm::vec2& point)
         {
             const uint32_t p = (uint32_t)AddMeshVertex(skin, point);
@@ -333,8 +337,9 @@ namespace Conqueror::Editor
             return p;
         }
 
-        // Unity Create Edge: a-b doğru parçasının kestiği üçgenler kaldırılır, oluşan boşluğun a-b'nin iki yanındaki yarıları ayrı
-        // ayrı üçgenlenir (kısıtlı kenar ekleme). Kenar ağın dışına çıkıyorsa ya da bir köşenin üstünden geçiyorsa eklenmez
+        // Unity Create Edge: the triangles crossed by the a-b segment are removed, and the halves of the resulting hole on both
+        // sides of a-b are triangulated separately (constrained edge insertion). Not added if the edge goes outside the mesh or
+        // passes over a vertex
         bool InsertConstraintEdge(SpriteSkinData& skin, uint32_t a, uint32_t b, std::string& error)
         {
             const size_t count = skin.Vertices.size();
@@ -396,7 +401,8 @@ namespace Conqueror::Editor
                 error = "The edge would leave the mesh.";
                 return false;
             }
-            // Kaldırılan bölgenin sınırı (yönlü kenarlar; iç kenarlar iki yönde de bulunur)
+            // The boundary of the removed region (directed edges; inner edges are found in both
+            // directions)
             std::set<std::pair<uint32_t, uint32_t>> directed;
             for (size_t t : removed)
                 for (int k = 0; k < 3; ++k)
@@ -432,7 +438,7 @@ namespace Conqueror::Editor
                 error = "The mesh around the edge is not a simple region.";
                 return false;
             }
-            // Özgün üçgenlerin dönüş yönü (yeni üçgenler aynı yönde)
+            // The winding of the original triangles (the new triangles in the same direction)
             const glm::vec2 o0 = skin.Vertices[skin.Indices[removed[0]]], o1 = skin.Vertices[skin.Indices[removed[0] + 1]], o2 = skin.Vertices[skin.Indices[removed[0] + 2]];
             const float winding = cross2(o1 - o0, o2 - o0);
             std::vector<uint32_t> added;
@@ -467,7 +473,8 @@ namespace Conqueror::Editor
             return true;
         }
 
-        // Bone Influence kapanınca kemiğin ağırlıkları kalkar; köşenin kalan payı normalleşir (hiç kalmazsa etkileyen kemiklere bağlanır)
+        // When Bone Influence is turned off the bone's weights are removed; the vertex's remaining share is normalised (if none is left
+        // it is bound to the influencing bones)
         void ApplyBoneInfluence(SpriteSkinData& skin, int bone, bool influence)
         {
             if (bone < 0 || bone >= (int)skin.Bones.size())
@@ -524,7 +531,7 @@ namespace Conqueror::Editor
                 if (total > 0.0f)
                     skin.BoneWeight[v] /= total;
                 else
-                    AutoWeightVertex(skin, v);   // tek kemiği silinen köşe kalan kemiklere bağlanır
+                    AutoWeightVertex(skin, v);   // a vertex whose only bone was deleted is bound to the remaining bones
             }
         }
 
@@ -553,7 +560,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Ortak
+    // ------------------------------------------------------------------ Shared
 
     void SpriteEditorPanel::SetMode(EditorMode mode)
     {
@@ -598,7 +605,8 @@ namespace Conqueror::Editor
         m_SelectedBone = std::min(m_SelectedBone, (int)m_Sheet.Sprites[(size_t)m_Selected].Skin.Bones.size() - 1);
     }
 
-    // Unity: dilimlenmemiş doku tek sprite'tır; değişiklik yapılmadıkça dosyaya yazılmaz
+    // Unity: an unsliced texture is a single sprite; not written to the file unless something is
+    // changed
     void SpriteEditorPanel::EnsureSingleSprite()
     {
         if (m_ReadOnly || !m_Sheet.Sprites.empty() || m_Width <= 0 || m_Height <= 0)
@@ -817,7 +825,7 @@ namespace Conqueror::Editor
         auto toScreen = [&](const glm::vec2& p) { return TexToScreen(origin + p); };
         const ImU32 lineColor = m_Mode == EditorMode::Outline ? IM_COL32(255, 205, 60, 255) : IM_COL32(90, 235, 120, 255);
 
-        // Fare altındaki köşe / kenar
+        // The vertex / edge under the mouse
         int hoverPath = -1, hoverVertex = -1, edgePath = -1, edgeIndex = -1;
         glm::vec2 edgeLocal(0.0f);
         if (hovered && !m_ReadOnly && !m_PolyDragging && !m_PolyCreating)
@@ -856,7 +864,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Çizim
+        // Drawing
         for (const auto& poly : polys)
             for (size_t i = 0; i < poly.size(); ++i)
             {
@@ -885,7 +893,7 @@ namespace Conqueror::Editor
         else if (edgeIndex >= 0)
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
-        // Basış
+        // Press
         if (pressed)
         {
             m_DragPushedUndo = false;
@@ -922,7 +930,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Köşe sürükleme
+        // Vertex drag
         if (m_PolyDragging)
         {
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || m_PolyPath < 0 || m_PolyPath >= (int)polys.size() ||
@@ -944,7 +952,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Boş alanda sürükle: yeni dörtgen şekil
+        // Drag in an empty area: a new quad shape
         if (m_PolyCreating)
         {
             const glm::vec2 a = m_PolyCreateStart, b = snap(mouseLocal);
@@ -1085,7 +1093,7 @@ namespace Conqueror::Editor
         ImGui::PopTextWrapPos();
         UI::EndSection();
 
-        // Kanvasta gösterilecek doku
+        // The texture to show on the canvas
         const std::string want = m_SecondarySelected >= 0 && m_SecondarySelected < (int)list.size() ? list[(size_t)m_SecondarySelected].Path : std::string();
         if (want != m_SecondaryPreviewPath)
         {
@@ -1165,7 +1173,7 @@ namespace Conqueror::Editor
         PushUndo();
         SpriteDef& s = m_Sheet.Sprites[(size_t)m_Selected];
         SpriteSkinData& skin = s.Skin;
-        // Unity Paste Rig: kaynak dilimden hedef dilime orantılı
+        // Unity Paste Rig: proportional from the source slice to the target slice
         const glm::vec2 scale = glm::vec2(std::max(s.Rect.z, 1.0f), std::max(s.Rect.w, 1.0f)) / m_RigClipboardSize;
         if (bones)
         {
@@ -1185,7 +1193,7 @@ namespace Conqueror::Editor
             skin.BoneIndex = m_RigClipboard.BoneIndex;
             skin.BoneWeight = m_RigClipboard.BoneWeight;
         }
-        // Yalnız biri yapıştırıldıysa ağırlıklar yeni kemik / ağ çiftine göre yeniden hesaplanır
+        // If only one was pasted, the weights are recomputed for the new bone / mesh pair
         if (bones != mesh)
         {
             skin.BoneIndex.assign(skin.Vertices.size(), glm::ivec4(-1));
@@ -1287,7 +1295,7 @@ namespace Conqueror::Editor
             const float aspect = (float)w / (float)h;
             const int cols = w >= h ? density : std::max(1, (int)std::round((float)density * aspect));
             const int rows = h >= w ? density : std::max(1, (int)std::round((float)density / aspect));
-            // Saydam olmayan piksel içeren hücreler ağa girer
+            // The cells containing non-transparent pixels go into the mesh
             auto solid = [&](int cx, int cy) {
                 const int px0 = x0 + cx * w / cols, px1 = x0 + (cx + 1) * w / cols;
                 const int py0 = y0 + cy * h / rows, py1 = y0 + (cy + 1) * h / rows;
@@ -1384,7 +1392,7 @@ namespace Conqueror::Editor
         const int boneCount = (int)skin.Bones.size();
         const size_t vertexCount = skin.Vertices.size();
 
-        // Pozlu köşeler ve kemikler (yalnız Preview Pose'ta; diğer araçlarda bağlama pozu)
+        // The posed vertices and bones (only in Preview Pose; the bind pose in the other tools)
         std::vector<glm::vec2> verts = skin.Vertices;
         if (posing)
             for (size_t v = 0; v < vertexCount; ++v)
@@ -1411,7 +1419,7 @@ namespace Conqueror::Editor
             boneB[(size_t)i] = posing ? TransformPoint(pose[(size_t)i], b.Tip) : b.Tip;
         }
 
-        // Dokulu ağ
+        // Textured mesh
         const ImTextureID textureId = (ImTextureID)(uint64_t)m_Texture->GetRendererID();
         auto uvOf = [&](uint32_t v) {
             const glm::vec2 t = origin + skin.Vertices[v];
@@ -1427,7 +1435,7 @@ namespace Conqueror::Editor
                              IM_COL32(255, 255, 255, (int)(255.0f * std::clamp(m_MeshOpacity, 0.0f, 1.0f))));
         }
 
-        // Ağırlıklar: köşe rengi, kemik renklerinin ağırlıklı karışımı
+        // Weights: the vertex colour, the weighted blend of the bone colours
         if (showWeights)
         {
             auto vertexColor = [&](uint32_t v) -> ImU32 {
@@ -1461,7 +1469,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Tel kafes ve köşeler
+        // Wireframe and vertices
         if (showMesh)
         {
             for (size_t t = 0; t + 2 < skin.Indices.size(); t += 3)
@@ -1478,7 +1486,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Fare altındaki kemik: 1 eklem, 2 uç, 3 gövde
+        // The bone under the mouse: 1 joint, 2 tip, 3 body
         int hoverBone = -1, hoverPart = 0;
         if (hovered && m_SkinDrag == SkinDrag::None)
         {
@@ -1516,11 +1524,12 @@ namespace Conqueror::Editor
             }
         }
 
-        // Kemikler
+        // Bones
         const bool boneTool = posing || m_SkinTool == SkinTool::EditBone || m_SkinTool == SkinTool::CreateBone || m_SkinTool == SkinTool::SplitBone;
         for (int i = 0; i < boneCount && m_BoneOpacity > 0.0f; ++i)
         {
-            // Unity Visibility: kemik saydamlığı; bu sprite'ı etkilemeyen kemik (Bone Influence kapalı) soluk
+            // Unity Visibility: bone transparency; a bone not affecting this sprite (Bone Influence off)
+            // faded
             float alpha = (i == hoverBone && boneTool ? 1.0f : 0.72f) * m_BoneOpacity;
             if (!skin.Bones[(size_t)i].Influence)
                 alpha *= 0.35f;
@@ -1530,7 +1539,7 @@ namespace Conqueror::Editor
         const bool editable = !m_ReadOnly;
         const bool validBone = m_SelectedBone >= 0 && m_SelectedBone < boneCount;
 
-        // Sürükleme bitti: kutu seçimi uygula
+        // Drag finished: apply the box selection
         if (m_SkinDrag != SkinDrag::None && !down)
         {
             if (m_SkinDrag == SkinDrag::BoxSelect)
@@ -1621,7 +1630,7 @@ namespace Conqueror::Editor
                         }
                         else
                         {
-                            // Gövde: kemik ve altındaki zincir birlikte taşınır
+                            // Body: the bone and the chain below it move together
                             std::vector<int> group{ m_SelectedBone };
                             for (size_t g = 0; g < group.size(); ++g)
                                 for (int c = 0; c < boneCount; ++c)
@@ -1663,7 +1672,7 @@ namespace Conqueror::Editor
                     skin.Bones.push_back(b);
                     EnsurePoseSize(skin);
                     m_SelectedBone = (int)skin.Bones.size() - 1;
-                    m_BoneParent = m_SelectedBone;      // zincir: sonraki kemik bunun ucundan başlar
+                    m_BoneParent = m_SelectedBone;      // chain: the next bone starts at this one's tip
                     m_BoneStart = mouseLocal;
                     MarkDirty();
                 };
@@ -1674,7 +1683,8 @@ namespace Conqueror::Editor
                         finish();
                     else
                     {
-                        // Bir kemiğin ucuna yakınsa ona eklenir, değilse seçili kemiğin çocuğu (seçim yoksa kök)
+                        // Added to a bone if near its tip, otherwise a child of the selected bone (the root if
+                        // nothing is selected)
                         m_BoneStart = mouseLocal;
                         m_BoneParent = m_SelectedBone >= 0 && m_SelectedBone < boneCount ? m_SelectedBone : -1;
                         if (hoverBone >= 0 && hoverPart == 2)
@@ -1784,7 +1794,7 @@ namespace Conqueror::Editor
             {
                 if (!pressed || !editable || vertexCount == 0)
                     break;
-                // Kenara yakınsa kenarı böler, üçgenin içindeyse üçgeni üçe böler
+                // Splits the edge if near one, splits the triangle into three if inside it
                 uint32_t edgeA = 0, edgeB = 0;
                 bool onEdge = false;
                 glm::vec2 edgePoint(0.0f);
@@ -1830,7 +1840,7 @@ namespace Conqueror::Editor
             }
             case SkinTool::SplitEdge:
             {
-                // Unity Split Edge: tıklanan kenar o noktadan ikiye bölünür
+                // Unity Split Edge: the clicked edge is split in two at that point
                 if (!pressed || !editable || vertexCount == 0)
                     break;
                 uint32_t edgeA = 0, edgeB = 0;
@@ -1862,8 +1872,8 @@ namespace Conqueror::Editor
             }
             case SkinTool::CreateEdge:
             {
-                // Unity Create Edge: köşeye tıkla, sonra başka köşeye (kenar); boş yere tıklamak orada köşe açar ve bağlar.
-                // Zincir sürer; sağ tık / Esc bitirir
+                // Unity Create Edge: click a vertex, then another vertex (an edge); clicking an empty spot opens a vertex
+                // there and connects it. The chain continues; right click / Esc finishes
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
                     m_EdgeStart = -1;
                 if (m_EdgeStart >= 0 && m_EdgeStart < (int)vertexCount && hovered)
@@ -1883,7 +1893,7 @@ namespace Conqueror::Editor
                 }
                 if (hit < 0)
                 {
-                    // Boş yer: üçgenin içinde yeni köşe
+                    // An empty spot: a new vertex inside the triangle
                     for (size_t t = 0; t + 2 < skin.Indices.size(); t += 3)
                     {
                         const uint32_t a = skin.Indices[t], b = skin.Indices[t + 1], c = skin.Indices[t + 2];
@@ -1998,7 +2008,8 @@ namespace Conqueror::Editor
             tool("Slider", SkinTool::WeightSlider);
             ImGui::SameLine();
             tool("Brush", SkinTool::WeightBrush);
-            // Unity Rig: Copy Rig / Paste Rig (kemikler, ağ ve ağırlıklar; hedef dilim boyutuna orantılı)
+            // Unity Rig: Copy Rig / Paste Rig (bones, mesh and weights; proportional to the target slice
+            // size)
             ImGui::TextDisabled("Rig");
             if (ImGui::Button("Copy Rig", ImVec2(w, 0)))
                 SkinCopyRig();
@@ -2182,7 +2193,8 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Unity Bone Influence: bu sprite'ı etkileyen kemikler (kapatılan kemiğin ağırlıkları kalkar, Auto Weights onu kullanmaz)
+        // Unity Bone Influence: the bones affecting this sprite (a turned-off bone's weights are removed, Auto Weights does not
+        // use it)
         if (UI::BeginSection("Bone Influence", true, ICON_FA_DIAGRAM_PROJECT))
         {
             ImGui::BeginDisabled(m_ReadOnly);
@@ -2200,7 +2212,8 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Unity Sprite Influence: seçili kemiğin etkilediği sprite'lar (aynı adlı kemik taşıyan dilimler; Paste Rig ile paylaşılır)
+        // Unity Sprite Influence: the sprites the selected bone affects (slices carrying a bone with the same name; shared with
+        // Paste Rig)
         if (validBone && UI::BeginSection("Sprite Influence", true, ICON_FA_IMAGES))
         {
             const std::string boneName = skin.Bones[(size_t)m_SelectedBone].Name;
@@ -2238,7 +2251,7 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Unity Visibility: kemik ve ağ saydamlığı (yalnız düzenleyici görünümü)
+        // Unity Visibility: bone and mesh transparency (only the editor view)
         if (UI::BeginSection("Visibility", false, ICON_FA_EYE))
         {
             UI::SliderFloat("Bone Opacity", m_BoneOpacity, 0.0f, 1.0f);

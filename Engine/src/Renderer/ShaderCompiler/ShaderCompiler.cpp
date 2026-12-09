@@ -31,7 +31,7 @@ namespace Conqueror
         std::mutex s_Mutex;
         ShaderCompiler::Settings s_Settings;
         ShaderCompiler::Stats s_Stats;
-        constexpr uint32_t kCacheVersion = 6;   // 4: hedef profil (330 / 410 / ES) + ES blok adları; 6: değişkenlere sıfır ilk değer
+        constexpr uint32_t kCacheVersion = 6;   // 4: the target profile (330 / 410 / ES) + ES block names; 6: zero initial values for variables
 
         EShLanguage ToGlslang(ShaderStage s)
         {
@@ -57,7 +57,7 @@ namespace Conqueror
             return h;
         }
 
-        // Oyunla gelen (önceden ısıtılmış) önbellek: çalışma klasöründe
+        // The (pre-warmed) cache that comes with the game: in the working folder
         std::filesystem::path ShippedCacheDir()
         {
             std::error_code ec;
@@ -80,8 +80,8 @@ namespace Conqueror
             return true;
         }
 
-        // Yazma hedefi: çalışma klasörü yazılamıyorsa (AGL / Yocto'da /usr/share, Program Files, Android APK dışı salt
-        // okunur kurulum) kullanıcı veri klasörü. Sonuç klasör başına bir kez denetlenir.
+        // The write target: the user data folder if the working folder is not writable (/usr/share on AGL / Yocto,
+        // Program Files, a read-only install outside an Android APK). The result is checked once per folder.
         std::filesystem::path CacheDir()
         {
             if (!s_Settings.CacheDirectory.empty())
@@ -107,7 +107,7 @@ namespace Conqueror
             return s_Result;
         }
 
-        // Önbellek dosyası: [sürüm][aşama sayısı] { aşama, glsl boyutu, glsl, spirv kelime sayısı, spirv }
+        // Cache file: [version][stage count] { stage, glsl size, glsl, spirv word count, spirv }
         bool LoadCache(const std::filesystem::path& file, std::map<ShaderStage, std::string>& glsl, std::map<ShaderStage, std::vector<uint32_t>>& spirv)
         {
             std::ifstream f(file, std::ios::binary);
@@ -144,8 +144,8 @@ namespace Conqueror
         {
             std::error_code ec;
             std::filesystem::create_directories(file.parent_path(), ec);
-            // Geçici dosya her yazımda benzersiz: aynı önbelleği paylaşan iki editör (paralel testler) aynı .tmp'ye karışık yazıp
-            // bozuk önbellek dosyası bırakmasın; rename yazılmış dosyayı tek seferde yerine koyar
+            // The temporary file is unique on every write: so two editors sharing the same cache (parallel tests) do not write
+            // mixed into the same .tmp and leave a broken cache file; rename puts the written file in place in one go
             std::filesystem::path tmp = file;
             tmp += "." + std::to_string(std::random_device{}()) + ".tmp";
             {
@@ -252,7 +252,7 @@ namespace Conqueror
     namespace
     {
         bool s_RelaxedVulkan11 = false;
-        int s_TextureBudget16 = -1;   // -1: OpenGL'de sorgulanır
+        int s_TextureBudget16 = -1;   // -1: queried in OpenGL
 
         bool TextureBudget16()
         {
@@ -269,7 +269,7 @@ namespace Conqueror
             return s_TextureBudget16 == 1;
         }
 
-        uint32_t s_Slots2D = 0;   // 0: sorgulanır
+        uint32_t s_Slots2D = 0;   // 0: queried
 
         uint32_t Slots2D()
         {
@@ -283,7 +283,8 @@ namespace Conqueror
             return s_Slots2D;
         }
 
-        // 31 yuvadan az ise 2B gölgelendiricisinin dizi boyutu (CQ_TEXTURE_BUDGET_16 kipinde kullanılmaz)
+        // the array size of the 2D shader if fewer than 31 slots (not used in the CQ_TEXTURE_BUDGET_16
+        // mode)
         std::string Slots2DDefine()
         {
             const uint32_t n = Slots2D();
@@ -335,8 +336,8 @@ namespace Conqueror
                 shader->setEnvInput(glslang::EShSourceGlsl, ToGlslang(stage), glslang::EShClientOpenGL, 450);
                 shader->setEnvClient(glslang::EShClientOpenGL, glslang::EShTargetOpenGL_450);
                 shader->setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_0);
-                // OpenGL ES hedefi: gölgelendiriciler ES'ye özgü yolları seçebilsin (ör. derinlik dokusu filtrelenemez)
-                // textureGather GLSL 4.00 / ESSL 3.10 ister: WebGL 2 (ES 3.0) ve GL 3.3'te Include/GatherCompat.glsl dört okumaya çevirir
+                // OpenGL ES target: so the shaders can choose ES-specific paths (e.g. a depth texture cannot be filtered)
+                // textureGather needs GLSL 4.00 / ESSL 3.10: on WebGL 2 (ES 3.0) and GL 3.3 Include/GatherCompat.glsl turns it into four reads
                 const auto& prof = GLProfile::Current();
                 const bool noGather = prof.GLSLES ? (prof.Major == 3 && prof.Minor == 0) : prof.GLSLVersion < 400;
                 static std::string s_Preamble;
@@ -405,9 +406,10 @@ namespace Conqueror
             if (language == "glsl")
             {
                 spirv_cross::CompilerGLSL comp(spirv);
-                // Gevşek uniform'ların otomatik atanan location/binding'leri aşama başına bağımsızdır ve
-                // bağlamada çakışır; orijinal kaynaktaki gibi sürücüye bırakılır (ada göre sorgulanır).
-                comp.get_shader_resources(); // tüm değişkenleri tara
+                // The automatically assigned locations / bindings of loose uniforms are independent per
+                // stage and clash at link time; left to the driver as in the original source (queried by
+                // name).
+                comp.get_shader_resources(); // scan all variables
                 comp.get_active_interface_variables();
                 for (uint32_t id = 0; id < (uint32_t)comp.get_ir().ids.size(); ++id)
                 {
@@ -418,11 +420,11 @@ namespace Conqueror
                     comp.unset_decoration(id, spv::DecorationBinding);
                     comp.unset_decoration(id, spv::DecorationLocation);
                 }
-                // Hedef: etkin OpenGL profili (4.5: 450; 4.1 / 3.3 core; ES 3.x: 300/310/320 es)
+                // Target: the active OpenGL profile (4.5: 450; 4.1 / 3.3 core; ES 3.x: 300/310/320 es)
                 const auto& profile = GLProfile::Current();
                 spirv_cross::CompilerGLSL::Options opt;
-                // SPIRV-Cross'un out / inout parametreleri için ürettiği geçici değişkenler (param_N) ilk değersiz kalınca OpenGL sürücüsü her
-                // derlemede "used uninitialized" uyarısı yazıyordu
+                // When the temporaries SPIRV-Cross produces for out / inout parameters (param_N) stayed without an initial value, the OpenGL
+                // driver wrote a "used uninitialized" warning on every compile
                 opt.force_zero_initialized_variables = true;
                 opt.version = profile.GLSLVersion;
                 opt.es = profile.GLSLES;
@@ -434,8 +436,9 @@ namespace Conqueror
                     opt.fragment.default_int_precision = spirv_cross::CompilerGLSL::Options::Highp;
                 }
                 comp.set_common_options(opt);
-                // GLSL ES'de aşamalar arası bloklar düzleştirilir ve değişkenler ADLA eşleşir: "vs_out" / "fs_in" gibi
-                // farklı örnek adları yerine iki aşamada da aynı olan blok tür adı (VS_OUT_FragPos) kullanılır
+                // In GLSL ES the blocks between stages are flattened and the variables match BY NAME: instead of
+                // different instance names like "vs_out" / "fs_in", the block type name that is the same in both
+                // stages (VS_OUT_FragPos) is used
                 if (profile.GLSLES)
                 {
                     const auto resources = comp.get_shader_resources();
@@ -448,7 +451,8 @@ namespace Conqueror
                                     comp.set_name(io.id, blockName);
                             }
                 }
-                // layout(binding) yazılamayan hedeflerde blok bağlama noktaları bağlamadan sonra glUniformBlockBinding ile
+                // On targets that cannot write layout(binding), the block binding points with glUniformBlockBinding after
+                // linking
                 std::string directives;
                 if (!profile.UniformBindingLayouts)
                     for (const auto& ub : comp.get_shader_resources().uniform_buffers)
@@ -456,7 +460,8 @@ namespace Conqueror
                             directives += "// CQ_UBO_BINDING " + comp.get_name(ub.base_type_id) + " " +
                                           std::to_string(comp.get_decoration(ub.id, spv::DecorationBinding)) + "\n";
                 out = comp.compile();
-                // ES: uniform başlangıç değeri yazılamaz -> bildirimden çıkar, bağlamadan sonra glUniform ile ver
+                // ES: a uniform initial value cannot be written -> remove it from the declaration, give it with
+                // glUniform after linking
                 if (!profile.UniformInitializers)
                 {
                     static const std::regex initRe(R"(uniform\s+((?:highp|mediump|lowp)\s+)?(\w+)\s+(\w+)\s*=\s*([^;]+);)");
@@ -547,7 +552,7 @@ namespace Conqueror
                 info.Binding = comp.has_decoration(s.id, spv::DecorationBinding) ? (int)comp.get_decoration(s.id, spv::DecorationBinding) : -1;
                 add(info);
             }
-            // Gevşek (blok dışı) uniform'lar: OpenGL'de UniformConstant depolama
+            // Loose (outside a block) uniforms: UniformConstant storage in OpenGL
             comp.get_active_interface_variables();
             for (uint32_t id : comp.get_active_interface_variables())
             {
@@ -588,11 +593,11 @@ namespace Conqueror
         if (!s_Settings.Enabled)
             return false;
 
-        // Önbellek anahtarı: tüm aşama kaynakları + hat sürümü
-        // Hedef profil anahtarın parçası: 450 ile "330" / "300 es" çıktıları karışmasın
+        // Cache key: all stage sources + the pipeline version
+        // The target profile is part of the key: so the 450 and "330" / "300 es" outputs do not mix
         const auto& profile = GLProfile::Current();
-        // 16 doku bütçesi de (CQ_TEXTURE_BUDGET_16 ön eki): yoksa bütçesiz derlenmiş çıktı (ör. OpenGL'de) Direct3D / Metal'de yeniden kullanılıp
-        // 16 örnekleyici sınırında reddediliyor, her açılışta özgün GLSL'ye geri dönülüyordu
+        // The 16-texture budget too (the CQ_TEXTURE_BUDGET_16 prefix): otherwise an output compiled without the budget (e.g. on OpenGL) was
+        // reused on Direct3D / Metal, rejected at the 16-sampler limit, and it fell back to the original GLSL on every start
         uint64_t h = Fnv1a("cq-spirv-gl" + std::to_string(profile.GLSLVersion) + (profile.GLSLES ? "es" : "") +
                            (profile.UniformBindingLayouts ? "b" : "") + (TextureBudget16() ? "t16" : "") + (Slots2D() < 31 ? "s" + std::to_string(Slots2D()) : std::string()) + "-v" +
                            std::to_string(kCacheVersion));
@@ -606,7 +611,8 @@ namespace Conqueror
         auto loadCached = [&]() {
             if (LoadCache(cacheFile, outGLSL, spirv) && outGLSL.size() == sources.size())
                 return true;
-            // Yazma hedefi kullanıcı klasörüne taşındıysa oyunla gelen önbellek yine okunur
+            // If the write target moved to the user folder, the cache that comes with the game is
+            // still read
             const auto shipped = ShippedCacheDir() / cacheFile.filename();
             outGLSL.clear();
             spirv.clear();

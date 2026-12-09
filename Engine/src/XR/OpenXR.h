@@ -22,7 +22,7 @@ namespace Conqueror
     {
         struct HandInput
         {
-            bool Active = false;            // kumanda izleniyor
+            bool Active = false;            // the controller is tracked
             float Trigger = 0.0f, Grip = 0.0f;
             bool Primary = false, Secondary = false, Menu = false, StickClick = false;
             glm::vec2 Stick{ 0.0f };

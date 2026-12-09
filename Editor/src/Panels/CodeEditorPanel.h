@@ -21,7 +21,7 @@ namespace Conqueror::Editor
         void OnImGuiRender();
 
         void OpenFile(const std::filesystem::path& path, int line = -1);
-        void SaveFile();          // etkin belge
+        void SaveFile();          // the active document
         void SaveAll();
         bool HasUnsavedChanges() const;
 
@@ -109,7 +109,7 @@ namespace Conqueror::Editor
         char m_GotoBuffer[16] = {};
         std::string m_FindStatus;
 
-        // Otomatik tamamlama
+        // Auto completion
         bool m_CompletionOpen = false;
         std::vector<Completion> m_Completions;
         int m_CompletionSelected = 0;

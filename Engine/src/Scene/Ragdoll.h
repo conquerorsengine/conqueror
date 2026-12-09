@@ -26,7 +26,7 @@ namespace Conqueror
         float RadiusScale = 0.22f;        // capsule radius = bone length x scale
         float MinBoneLength = 0.06f;      // relative to the skeleton's height (shorter bones get no body)
         int MaxBodies = 20;
-        float SwingLimit = 40.0f;         // derece
+        float SwingLimit = 40.0f;         // degrees
         float TwistLimit = 25.0f;
         float LinearDamping = 0.1f;
 

@@ -121,8 +121,8 @@ namespace Conqueror
 {
     namespace
     {
-        // Varlıklar oluşturulma (ekleme) sırasıyla yazılır; yükleme aynı sırayla oluşturduğundan Hiyerarşi sırası
-        // kaydet/yükle döngüsünde korunur (EnTT görünümleri yeniden eskiye doğru gezer)
+        // Entities are written in creation (insertion) order; since loading creates them in the same order, the
+        // Hierarchy order is kept through a save / load cycle (EnTT views iterate from new to old)
     }
 
     static std::filesystem::path GetEngineDirectory()
@@ -162,13 +162,14 @@ namespace Conqueror
         return scriptPath;
     }
 
-    // Açılan sahne dosyasının adı (günlük iletileri için)
+    // The name of the opened scene file (for log messages)
     static thread_local std::string s_LoadingFile;
-    static thread_local double s_LastParseMs = 0.0;   // son açılışta YAML ayrıştırma süresi
+    static thread_local double s_LastParseMs = 0.0;   // the YAML parse time of the last open
 
-    // 394: büyük base64 değerleri (arazi yükseklik / splat haritası, pişmiş oklüzyon ve ışık sondaları, 2B iskelet derisi) yaml-cpp'nin
-    // tarayıcısında karakter karakter işleniyordu: Offroad sahnesinin 1,4 MB'lık tek satırı açılışın 120 ms'ini alıyordu. Dosya biçimi
-    // aynı kalır: "anahtar: <base64>" satırlarının 4 KB'tan uzun değerleri ayrıştırmadan önce yer tutucuyla değiştirilir, ağaçta geri konur
+    // 394: large base64 values (the terrain height / splat maps, the baked occlusion and light probes, the 2D skeleton skin) were processed
+    // character by character in yaml-cpp's scanner: a single 1.4 MB line of the Offroad scene took 120 ms of the open. The file format
+    // stays the same: the values of "key: <base64>" lines longer than 4 KB are replaced with a placeholder before parsing and put back in
+    // the tree
     static constexpr const char* kBlobToken = "cq-large-scalar-7f3a-";
 
     static std::string ExtractLargeScalars(const std::string& text, std::vector<std::string>& blobs)
@@ -183,7 +184,7 @@ namespace Conqueror
                 end = text.size();
             if (end - pos > 4096)
             {
-                // girinti + sade anahtar + ": " + değer
+                // indent + a plain key + ": " + value
                 size_t k = pos;
                 while (k < end && text[k] == ' ')
                     ++k;
@@ -238,9 +239,10 @@ namespace Conqueror
                 RestoreLargeScalars(*it, blobs);
     }
 
-    // 394: sahne (ve prefab) dosya biçiminin sürümü. Biçim değiştiğinde artar; eski dosyalar açılırken MigrateSceneDocument ile
-    // şimdiki biçime çevrilir. 0 = sürüm satırı olmayan dosyalar (4 Aralık 2026 öncesi): yapıları 1 ile aynıdır, bileşenlerin
-    // kendi "Version" alanları (eski çarpıştırıcı boyutları ...) yükleyicide çevrilir
+    // 394: the version of the scene (and prefab) file format. It increases when the format changes; old files are converted
+    // into the current format with MigrateSceneDocument when opened. 0 = files without a version line (before 4 December 2026):
+    // their structure is the same as 1, the components' own "Version" fields (old collider sizes ...) are converted in the
+    // loader
     static constexpr int kSceneFormatVersion = 1;
 
     static void MigrateSceneDocument(YAML::Node& data, int fromVersion, const std::string& what)
@@ -251,7 +253,7 @@ namespace Conqueror
                          "know is not kept when the scene is saved here", what, fromVersion, kSceneFormatVersion);
             return;
         }
-        // 0 -> 1: yapı aynı (yalnız sürüm satırı eklendi)
+        // 0 -> 1: the same structure (only the version line was added)
         (void)data;
     }
 
@@ -286,7 +288,7 @@ namespace Conqueror
     {
         if (rawPath.empty())
             return rawPath;
-        // Eski Windows kayıtları '\' içerebilir: her platformda '/' ile çözülür
+        // Old Windows saves may contain '\': resolved with '/' on every platform
         std::string path = rawPath;
         std::replace(path.begin(), path.end(), '\\', '/');
 
@@ -309,17 +311,18 @@ namespace Conqueror
                 auto absolute = projectDir / p;
                 if (std::filesystem::exists(absolute, ec))
                     return absolute.string();
-                // Crunch'lanmış doku: oyunda yalnız "<görsel>.crn" olabilir (Read/Write kapalı); doku yükleyicisi .crn'yi kendisi açar
+                // A Crunched texture: in the game there may be only "<image>.crn" (Read/Write off); the texture loader opens the .crn
+                // itself
                 if (std::filesystem::exists(absolute.string() + ".crn", ec))
                     return absolute.string();
-                // Açık AssetBundle'lardaki varlık (oyun derlemesinde olmayan, pakette gelen)
+                // An asset in the open AssetBundles (not in the game build, it comes in the bundle)
                 if (std::string bundled = AssetBundles::ResolveMounted(path); !bundled.empty())
                     return bundled;
             }
             else if (!std::filesystem::exists(p, ec))
             {
-                // Başka makinede / klasörde kaydedilmiş mutlak yol (eski sahneler, taşınmış proje, derlenmiş oyun):
-                // ".../Assets/..." kısmı bu projeye göre çözülür
+                // An absolute path saved on another machine / in another folder (old scenes, a moved project, a
+                // built game): the ".../Assets/..." part is resolved relative to this project
                 const size_t assets = path.rfind("/Assets/");
                 if (assets != std::string::npos)
                 {
@@ -356,9 +359,9 @@ namespace Conqueror
         return out;
     }
 
-    // ---- Parçacık sistemi (tüm modül ayarları)
-    // ------------------------------------------------------------------ Malzeme (gömülü ve .cqmat aynı biçim)
-    static bool s_EmitEmptyMaps = false;   // varyant farkı için: boş harita da yazılır ("" = kaldırıldı)
+    // ---- Particle system (all module settings)
+    // ------------------------------------------------------------------ Material (embedded and .cqmat use the same format)
+    static bool s_EmitEmptyMaps = false;   // for a variant difference: an empty map is written too ("" = removed)
     static void EmitTexturePath(YAML::Emitter& out, const char* key, const std::shared_ptr<Texture2D>& tex)
     {
         if (tex && !tex->GetPath().empty())
@@ -483,7 +486,8 @@ namespace Conqueror
         if (n["MapsScaleFactors"]) mat.MapsScaleFactors = n["MapsScaleFactors"].as<bool>();
         if (n["MetallicChannel"]) mat.MetallicChannel = n["MetallicChannel"].as<int>();
         if (n["RoughnessChannel"]) mat.RoughnessChannel = n["RoughnessChannel"].as<int>();
-        // Varyant (partial): dosyada olmayan alan üstten gelir. Boş yol ("") = üstteki dokuyu kaldır.
+        // A variant (partial): a field not in the file comes from the parent. An empty path ("") =
+        // remove the parent's texture.
         auto readMap = [&](const char* key, std::shared_ptr<Texture2D>& slot) {
             if (!partial || n[key])
                 slot = ReadTexturePath(n, key);
@@ -527,8 +531,8 @@ namespace Conqueror
             for (auto link : links)
                 mat.GraphLinks.emplace_back(link["ID"].as<int>(), link["From"].as<int>(), link["FromPin"].as<int>(), link["To"].as<int>(),
                                             link["ToPin"].as<int>());
-        // Shader Graph'lı malzeme yüklenince derlenir (eskiden yalnız graph düzenleyicide derleniyordu: kaydedilip açılan
-        // sahnede graph sonucu görünmüyordu)
+        // A material with a Shader Graph is compiled when loaded (it used to be compiled only in the graph editor: the
+        // graph result did not show in a saved and reopened scene)
         if (auto layers = n["Layers"]; layers && layers.IsSequence())
         {
             mat.Layers.clear();
@@ -543,7 +547,7 @@ namespace Conqueror
             mat.ApplyGraphToProperties();
         }
         else if (!mat.ShaderPath.empty())
-            mat.LoadShaderFile();   // kod shader'ı (.cqsh)
+            mat.LoadShaderFile();   // code shader (.cqsh)
     }
 
     static void EmitBakeSettings(YAML::Emitter& out, const LightBakeSettings& bk);
@@ -593,7 +597,7 @@ namespace Conqueror
 
     std::string MaterialAsset::ToYaml(const Material& material)
     {
-        // Varyant: yalnız üstten farklı alanlar (+ Parent)
+        // Variant: only the fields that differ from the parent (+ Parent)
         if (!material.ParentPath.empty())
             if (auto parent = MaterialAsset::Load(material.ParentPath); parent && parent.get() != &material)
             {
@@ -641,7 +645,7 @@ namespace Conqueror
                 if (error) *error = "Not a material file";
                 return false;
             }
-            static thread_local int s_Depth = 0;   // döngüsel üst zinciri (A -> B -> A) koruması
+            static thread_local int s_Depth = 0;   // protection against a cyclic parent chain (A -> B -> A)
             if (auto parentNode = n["Parent"]; parentNode && s_Depth < 8)
             {
                 struct DepthGuard { DepthGuard() { ++s_Depth; } ~DepthGuard() { --s_Depth; } } guard;
@@ -649,7 +653,7 @@ namespace Conqueror
                 auto parent = MaterialAsset::Load(parentPath);
                 if (parent && parent.get() != &material)
                 {
-                    material = *parent;   // üstten başla, dosyadaki farkları uygula
+                    material = *parent;   // start from the parent, apply the differences in the file
                     ReadMaterial(n, material, true);
                     material.ParentPath = parentPath;
                     return true;
@@ -750,7 +754,7 @@ namespace Conqueror
         }
     }
 
-    // ---- UI bileşenleri
+    // ---- UI components
 #define CQ_O(obj, f) out << YAML::Key << #f << YAML::Value << obj.f
 #define CQ_OE(obj, f) out << YAML::Key << #f << YAML::Value << (int)obj.f
 #define CQ_I(node, obj, f, T) if (node[#f]) obj.f = node[#f].as<T>()
@@ -941,8 +945,8 @@ namespace Conqueror
 #undef CQ_IE
 
 
-    // ---- RenderSettings (gölge / sis / post-process / ortam) ------------------
-    // Bake (Lighting Settings) alanları: sahne dosyası ve .cqlighting varlığı aynı biçimi kullanır
+    // ---- RenderSettings (shadows / fog / post-process / environment) ------------------
+    // Bake (Lighting Settings) fields: the scene file and the .cqlighting asset use the same format
     static void EmitBakeSettings(YAML::Emitter& out, const LightBakeSettings& bk)
     {
         if (!bk.SettingsAsset.empty())
@@ -1149,7 +1153,7 @@ namespace Conqueror
         if (node && node[key])
         {
             try { value = node[key].as<T>(); }
-            catch (const std::exception&) { /* bozuk değer: varsayılan kalır */ }
+            catch (const std::exception&) { /* broken value: the default stays */ }
         }
     }
 
@@ -1202,7 +1206,7 @@ namespace Conqueror
         ReadIf(bake, "APVSearchDistanceMultiplier", b.APVSearchDistanceMultiplier);
         ReadIf(bake, "APVGeometryBias", b.APVGeometryBias);
         ReadIf(bake, "APVRayOriginBias", b.APVRayOriginBias);
-        // Lighting Settings varlığı: ayarlar dosyadan (varlık yolu korunur)
+        // Lighting Settings asset: the settings from the file (the asset path is kept)
         if (!b.SettingsAsset.empty())
         {
             const std::string asset = b.SettingsAsset;
@@ -1287,12 +1291,12 @@ namespace Conqueror
             ReadEnumIf(pp, "UpscaleQuality", p.UpscaleQuality);
             ReadIf(pp, "UpscaleRenderScale", p.UpscaleRenderScale);
             ReadIf(pp, "UpscaleSharpness", p.UpscaleSharpness);
-            // Aralık dışı değerler (elle düzenlenmiş / yeni sürümden dosya) varsayılana
+            // Out-of-range values (a hand-edited file / a file from a newer version) to the default
             if ((int)p.Upscaler < 0 || (int)p.Upscaler >= (int)UpscalerMode::Count) p.Upscaler = UpscalerMode::None;
             if ((int)p.UpscaleQuality < 0 || (int)p.UpscaleQuality >= (int)UpscaleQualityMode::Count) p.UpscaleQuality = UpscaleQualityMode::Quality;
             if ((int)p.SharpenMode < 0 || (int)p.SharpenMode >= (int)SharpenMethod::Count) p.SharpenMode = SharpenMethod::EdgeAware;
-            // Eski sürümlerde Anti-Aliasing listesindeki yükselticiler (FSR, DLSS, TSR, CAS ...): Unity / Unreal gibi ayrı
-            // Upscaling / Sharpening ayarına taşınır
+            // The upscalers in the Anti-Aliasing list of old versions (FSR, DLSS, TSR, CAS ...): moved to the separate
+            // Upscaling / Sharpening setting as in Unity / Unreal
             AntiAliasing::MigrateLegacy(p);
             ReadIf(pp, "EQAASamples", p.EQAASamples);
             ReadIf(pp, "ScreenSpaceReflections", p.ScreenSpaceReflections);
@@ -1369,7 +1373,7 @@ namespace Conqueror
         if (auto bake = node["Bake"])
             ReadBakeSettings(bake, rs.Bake);
 
-        // Akıl sağlığı sınırları (elle düzenlenmiş dosyalar için)
+        // Sanity limits (for hand-edited files)
         rs.Shadows.CascadeCount = std::clamp(rs.Shadows.CascadeCount, 1, 4);
         rs.Shadows.Resolution = std::clamp(rs.Shadows.Resolution, 512, 8192);
         rs.Shadows.Distance = std::max(rs.Shadows.Distance, 1.0f);
@@ -1470,7 +1474,7 @@ namespace Conqueror
             out << YAML::Key << "Color" << YAML::Value << spriteRenderer.Color;
             out << YAML::Key << "TilingFactor" << YAML::Value << spriteRenderer.TilingFactor;
             
-            // Texture path kaydet
+            // Save the texture path
             if (spriteRenderer.Texture)
             {
                 out << YAML::Key << "TexturePath" << YAML::Value << ToSerializablePath(spriteRenderer.Texture->GetPath());
@@ -1520,7 +1524,8 @@ namespace Conqueror
             out << YAML::EndMap;
         }
 
-        // NavMesh Agent / Obstacle / Surface: bileşen kayıt sistemi (ComponentRegistry) serileştirir
+        // NavMesh Agent / Obstacle / Surface: serialised by the component registration system
+        // (ComponentRegistry)
 
         if (entity.HasComponent<ReflectionProbeComponent>())
         {
@@ -1556,7 +1561,7 @@ namespace Conqueror
 
         if (entity.HasComponent<ParticleSystemComponent>())
             SerializeParticleSystem(out, entity.GetComponent<ParticleSystemComponent>());
-        // Kayıtlı (yansımalı) bileşenler
+        // Registered (reflected) components
         ComponentRegistry::SerializeEntity(out, entity);
         SerializeUI(out, entity);
 
@@ -1573,7 +1578,8 @@ namespace Conqueror
             out << YAML::Key << "LayerCount" << YAML::Value << t.LayerCount;
             out << YAML::Key << "CastShadows" << YAML::Value << t.CastShadows;
             out << YAML::Key << "ReceiveShadows" << YAML::Value << t.ReceiveShadows;
-            // Eski sürümler için: çarpıştırıcı artık Terrain Collider bileşeni (bu bayrak onun varlığını yansıtır)
+            // For old versions: the collider is now the Terrain Collider component (this flag reflects its
+            // presence)
             out << YAML::Key << "EnableCollider" << YAML::Value << entity.HasComponent<TerrainColliderComponent>();
             out << YAML::Key << "Layers" << YAML::Value << YAML::BeginSeq;
             for (int i = 0; i < TerrainComponent::MaxLayers; ++i)
@@ -1601,7 +1607,7 @@ namespace Conqueror
 
             auto& meshRenderer = entity.GetComponent<MeshRendererComponent>();
             out << YAML::Key << "MeshType" << YAML::Value << static_cast<int>(meshRenderer.Type);
-            // Mesh alanında model dosyası (eski Model bileşeni)
+            // A model file in the Mesh field (the old Model component)
             if (!meshRenderer.ModelPath.empty())
                 out << YAML::Key << "Model" << YAML::Value << ToSerializablePath(meshRenderer.ModelPath);
             if (meshRenderer.Tint != glm::vec3(1.0f))
@@ -1615,12 +1621,12 @@ namespace Conqueror
             if (!meshRenderer.LightmapParameters.empty())
                 out << YAML::Key << "LightmapParameters" << YAML::Value << ToSerializablePath(meshRenderer.LightmapParameters);
 
-            // Malzeme: dosyaya başvuru (Unity / Unreal), yoksa sahneye gömülü
-            // Dosya yeniden adlandırıldı / taşındıysa güncel yol önbellekten
+            // Material: a reference to a file (Unity / Unreal), otherwise embedded in the scene
+            // If the file was renamed / moved, the current path from the cache
             const std::string materialPath = meshRenderer.MaterialPath.empty() ? std::string()
                 : [&] { std::string now = MaterialAsset::PathOf(meshRenderer.MaterialInstance.get()); return now.empty() ? meshRenderer.MaterialPath : now; }();
             if (!meshRenderer.ModelPath.empty())
-                ;   // model kendi malzemeleriyle çizilir (içe aktarma ayarları / .meta eşlemesi)
+                ;   // the model is drawn with its own materials (the import settings / the .meta mapping)
             else if (!materialPath.empty())
                 out << YAML::Key << "MaterialAsset" << YAML::Value << ToSerializablePath(materialPath);
             else if (meshRenderer.MaterialInstance)
@@ -1639,7 +1645,8 @@ namespace Conqueror
 
             auto& light = entity.GetComponent<DirectionalLightComponent>();
             out << YAML::Key << "Direction" << YAML::Value << light.Direction;
-            // Yön artık nesnenin dönüşünden gelir (eski sahneler yüklenirken Direction -> dönüş)
+            // The direction now comes from the object's rotation (Direction -> rotation when old
+            // scenes are loaded)
             out << YAML::Key << "FromRotation" << YAML::Value << true;
             out << YAML::Key << "Color" << YAML::Value << light.Color;
             out << YAML::Key << "Intensity" << YAML::Value << light.Intensity;
@@ -1786,7 +1793,7 @@ namespace Conqueror
             out << YAML::Key << "ColorMultiplier" << YAML::Value << button.ColorMultiplier;
             out << YAML::Key << "TransitionSpeed" << YAML::Value << button.TransitionSpeed;
             
-            // Renkler
+            // Colours
             out << YAML::Key << "BackgroundNormalColor" << YAML::Value << button.BackgroundNormalColor;
             out << YAML::Key << "BackgroundHoverColor" << YAML::Value << button.BackgroundHoverColor;
             out << YAML::Key << "BackgroundPressedColor" << YAML::Value << button.BackgroundPressedColor;
@@ -2301,23 +2308,25 @@ namespace Conqueror
         out << YAML::Key << "FormatVersion" << YAML::Value << kSceneFormatVersion;
         out << YAML::Key << "Scene" << YAML::Value << "Untitled";
         
-        // Entity'leri kaydet
+        // Save the entities
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
-        // Ek açılmış / akışla yüklenmiş seviyeler (StreamedLevelComponent kökü ve altı) bu sahneye yazılmaz: kendi
-        // .cqscene dosyalarına aittir (Unity'de ek açılan sahne ayrı kaydedilir). Geri al anlık görüntüleri (akış) bunları tutar.
+        // The additively opened / streamed levels (the StreamedLevelComponent root and below) are not written into this scene:
+        // they belong to their own .cqscene files (an additively opened scene is saved separately in Unity). The undo snapshots
+        // (streaming) keep them.
         auto inStreamedLevel = [&](Entity e) {
             for (Entity p = e; p; p = p.GetParent())
             {
                 if (p.HasComponent<StreamedLevelComponent>())
                     return true;
-                // Karo GameObject önizlemesi (Unity: düzenleyicide örneklenen karo nesnesi) kaydedilmez, haritadan yeniden kurulur
+                // The tile GameObject preview (Unity: a tile object instantiated in the editor) is not saved, rebuilt from the map
                 if (p.HasComponent<TileObjectComponent>() && p.GetComponent<TileObjectComponent>().EditorPreview)
                     return true;
             }
             return false;
         };
-        // 394: sahnenin kalıcı nesne sırası (silme sırayı bozmaz; değişmeden kaydedilen dosya bayt bayt aynı kalır)
+        // 394: the scene's persistent object order (a delete does not break the order; a file saved unchanged stays
+        // byte-identical)
         for (entt::entity entityID : m_Scene->GetEntityOrder())
         {
             Entity entity = { entityID, m_Scene.get() };
@@ -2329,7 +2338,7 @@ namespace Conqueror
 
         out << YAML::EndSeq;
         
-        // Scene Environment ayarları
+        // Scene Environment settings
         out << YAML::Key << "Environment" << YAML::Value << YAML::BeginMap;
         
         // Skybox
@@ -2393,10 +2402,10 @@ namespace Conqueror
         
         // Baked Lightmap
         out << YAML::Key << "BakedLightmapPath" << YAML::Value << m_Scene->GetBakedLightmapPath();
-        // Pişirilmiş ışık probları (Adaptive Probe Volume + Light Probe Group): sahneyle birlikte saklanır
+        // The baked light probes (Adaptive Probe Volume + Light Probe Group): stored with the scene
         if (auto apv = m_Scene->GetAdaptiveProbeVolume(); apv && apv->IsBaked() && apv->GetTotalProbeCount() > 0)
             out << YAML::Key << "BakedProbes" << YAML::Value << Crypto::Base64Encode(apv->SerializeProbes());
-        // Pişirilmiş Occlusion Culling
+        // The baked Occlusion Culling
         if (auto occ = m_Scene->GetOcclusionData(); occ && !occ->Cells.empty())
             out << YAML::Key << "BakedOcclusion" << YAML::Value << Crypto::Base64Encode(occ->Serialize());
         out << YAML::Key << "LightmapResolution" << YAML::Value << m_Scene->GetLightmapResolution();
@@ -2411,7 +2420,7 @@ namespace Conqueror
 
         out << YAML::EndMap; // Environment
         
-        // Editor Camera kaydet
+        // Save the Editor Camera
         if (m_EditorCamera)
         {
             out << YAML::Key << "EditorCamera" << YAML::Value << YAML::BeginMap;
@@ -2424,11 +2433,12 @@ namespace Conqueror
             out << YAML::EndMap;
         }
         
-        // Hierarchy (parent-child ilişkileri) kaydet
+        // Save the Hierarchy (parent-child relations)
         out << YAML::Key << "Hierarchy" << YAML::Value << YAML::BeginSeq;
         
-        // Çocuk sırası korunur (ebeveyn başına vektör sırası); ebeveynler varlık listesi sırasıyla yazılır, böylece aynı
-        // sahne her kayıtta aynı metni verir (eskiden karma tablo sırasıydı: kaydedilmemiş değişiklik yanlış algılanıyordu)
+        // The child order is kept (the vector order per parent); the parents are written in the entity list order, so the
+        // same scene gives the same text on every save (it used to be the hash table order: unsaved changes were detected
+        // wrongly)
         for (entt::entity parent : m_Scene->GetEntityOrder())
         {
         auto childrenIt = m_Scene->m_EntityChildren.find(parent);
@@ -2452,9 +2462,11 @@ namespace Conqueror
         
         out << YAML::EndSeq;
 
-        // NavMesh sahneyle kaydedilmez: NavMesh Surface "Bake On Play" ile oyun başında (önbellekli) pişirilir
+        // The NavMesh is not saved with the scene: the NavMesh Surface bakes it at game start with "Bake On
+        // Play" (cached)
 
-        // 394: başvurulan proje varlıklarının kalıcı kimlikleri (Unity GUID'i gibi): varlık editörün dışında taşınsa da açılırken bulunur
+        // 394: the persistent IDs of the referenced project assets (like a Unity GUID): an asset is found when opening even if it was
+        // moved outside the editor
         if (const auto table = AssetGuid::MakeTable(out.c_str()); !table.empty())
         {
             out << YAML::Key << "AssetIds" << YAML::Value << YAML::BeginMap;
@@ -2474,7 +2486,7 @@ namespace Conqueror
 
     void SceneSerializer::SerializeRuntime(const std::filesystem::path& filepath)
     {
-        // Runtime serialization için aynı format
+        // The same format for runtime serialisation
         Serialize(filepath);
     }
 
@@ -2485,7 +2497,7 @@ namespace Conqueror
         out << YAML::Key << "FormatVersion" << YAML::Value << kSceneFormatVersion;
         out << YAML::Key << "Scene" << YAML::Value << "Untitled";
         
-        // Entity'leri kaydet
+        // Save the entities
         out << YAML::Key << "Entities" << YAML::Value << YAML::BeginSeq;
 
         for (entt::entity entityID : m_Scene->GetEntityOrder())
@@ -2499,7 +2511,7 @@ namespace Conqueror
 
         out << YAML::EndSeq;
         
-        // Scene Environment ayarları
+        // Scene Environment settings
         out << YAML::Key << "Environment" << YAML::Value << YAML::BeginMap;
         
         // Skybox
@@ -2565,11 +2577,12 @@ namespace Conqueror
 
         out << YAML::EndMap; // Environment
         
-        // Hierarchy (parent-child ilişkileri) kaydet
+        // Save the Hierarchy (parent-child relations)
         out << YAML::Key << "Hierarchy" << YAML::Value << YAML::BeginSeq;
         
-        // Çocuk sırası korunur (ebeveyn başına vektör sırası); ebeveynler varlık listesi sırasıyla yazılır, böylece aynı
-        // sahne her kayıtta aynı metni verir (eskiden karma tablo sırasıydı: kaydedilmemiş değişiklik yanlış algılanıyordu)
+        // The child order is kept (the vector order per parent); the parents are written in the entity list order, so the
+        // same scene gives the same text on every save (it used to be the hash table order: unsaved changes were detected
+        // wrongly)
         for (entt::entity parent : m_Scene->GetEntityOrder())
         {
         auto childrenIt = m_Scene->m_EntityChildren.find(parent);
@@ -2613,7 +2626,7 @@ namespace Conqueror
     {
         std::stringstream buffer;
         buffer << stream.rdbuf();
-        // 394: editörün dışında taşınan varlıklar kimlikleriyle bulunur (AssetIds tablosu)
+        // 394: assets moved outside the editor are found by their IDs (the AssetIds table)
         std::string yamlStr = AssetGuid::ResolveMoved(buffer.str(), s_LoadingFile.empty() ? std::string("Scene") : s_LoadingFile);
         
         YAML::Node data;
@@ -2643,7 +2656,8 @@ namespace Conqueror
         auto entities = data["Entities"];
         if (entities)
         {
-            // Proje açılış ekranı (270): varlık başına ilerleme (yüklenen modellerin / dokuların adı ayrıntıda)
+            // The project opening screen (270): progress per entity (the names of the loaded models / textures
+            // in the detail)
             const size_t loadTotal = std::max<size_t>(entities.size(), 1);
             size_t loadIndex = 0;
             for (auto entity : entities)
@@ -2656,7 +2670,7 @@ namespace Conqueror
                     LoadingProgress::ReportPart("Loading scene", what, (float)loadIndex / (float)loadTotal);
                 }
                 ++loadIndex;
-                // Bozuk/eksik bir alan tüm sahneyi düşürmesin: entity bazında koruma
+                // So a broken / missing field does not drop the whole scene: protection per entity
                 try
                 {
                 uint64_t uuid = entity["Entity"].as<uint64_t>();
@@ -2833,7 +2847,8 @@ namespace Conqueror
                         TerrainSystem::EnsureData(t);
                     }
                     deserializedEntity.AddComponent<TerrainComponent>(t);
-                    // Eski sahneler: Terrain'in "Collider" işareti Terrain Collider bileşenine dönüşür (Unity'deki gibi ayrı bileşen)
+                    // Old scenes: the Terrain's "Collider" flag turns into the Terrain Collider component (a separate component as in
+                    // Unity)
                     if (t.EnableCollider && !deserializedEntity.HasComponent<TerrainColliderComponent>())
                         deserializedEntity.AddComponent<TerrainColliderComponent>();
                 }
@@ -2861,7 +2876,8 @@ namespace Conqueror
                         }
                     }
 
-                    // Eski biçim: renk / doku / ışıma ... Mesh Renderer'daydı -> malzemeye taşınır (görünüm aynı kalır)
+                    // Old format: the colour / texture / emission ... were on the Mesh Renderer -> moved into the
+                    // material (the look stays the same)
                     MeshRendererMaterial::LegacyFields legacy;
                     const bool hasLegacy = n["Color"] || n["TexturePath"];
                     if (hasLegacy)
@@ -2906,7 +2922,7 @@ namespace Conqueror
                     {
                         mrc.MaterialInstance = Material::CreateDefault();
                         ReadMaterial(materialNode, *mrc.MaterialInstance);
-                        // Daha eski biçim: dokular hâlâ Mesh Renderer'daydı
+                        // An even older format: the textures were still on the Mesh Renderer
                         if (!materialNode["RenderMode"] && hasLegacy)
                         {
                             auto& m = *mrc.MaterialInstance;
@@ -2923,14 +2939,16 @@ namespace Conqueror
                     }
                     else if (hasLegacy)
                     {
-                        // Eski varsayılan (beyaz + dama, başka ayar yok) = paketteki Default Grid malzemesi
+                        // The old default (white + checker, no other setting) = the Default Grid material
+                        // in the package
                         const std::string texPath = legacy.Texture ? ToSerializablePath(legacy.Texture->GetPath()) : std::string();
                         const bool defaultGrid = legacy.Color == glm::vec4(1.0f) && legacy.Metallic == 0.0f && legacy.Roughness == 0.5f &&
                                                  legacy.AO == 1.0f && legacy.EmissionStrength == 0.0f && legacy.Tiling == glm::vec2(1.0f) &&
                                                  legacy.Offset == glm::vec2(0.0f) && !legacy.WorldAlignedUV && !legacy.NormalMap && !legacy.MaskMap &&
                                                  !legacy.Unlit && !legacy.AlphaClip &&
                                                  (texPath == "CQ:Resources/Textures/texture_grid.png" || texPath == "CQ:Resources/Packages/Core/Textures/Grid.png");
-                        // Eski varsayılan dama dünyaya sabitti: görünüm değişmesin diye dünya hizalı kopyası
+                        // The old default checker was fixed to the world: a world-aligned copy so the look
+                        // does not change
                         if (defaultGrid && MaterialAsset::DefaultGridWorld())
                         {
                             mrc.MaterialPath = MaterialAsset::DefaultGridWorldPath();
@@ -2945,7 +2963,8 @@ namespace Conqueror
                     }
                     else
                     {
-                        // Ne malzeme ne eski alan: o sürümde eklemede atanan varsayılan (dünyaya sabit dama), görünüm değişmez
+                        // Neither a material nor an old field: the default assigned on add in that version (a world-fixed
+                        // checker), the look does not change
                         mrc.MaterialPath = MaterialAsset::DefaultGridWorldPath();
                         mrc.MaterialInstance = MaterialAsset::DefaultGridWorld();
                         if (!mrc.MaterialInstance)
@@ -2958,7 +2977,8 @@ namespace Conqueror
                 {
                     auto& dlc = deserializedEntity.AddComponent<DirectionalLightComponent>();
                     dlc.Direction = directionalLightComponent["Direction"].as<glm::vec3>();
-                    // Eski sahne: yön ayrı alandaydı -> nesne dönüşüne çevir (ışık görünümü korunur)
+                    // Old scene: the direction was in a separate field -> turn it into the object
+                    // rotation (the light's look is kept)
                     if (!directionalLightComponent["FromRotation"] && directionalLightComponent["Direction"])
                         deserializedEntity.GetComponent<TransformComponent>().Rotation = Math::EulerForForward(dlc.Direction);
                     dlc.Color = directionalLightComponent["Color"].as<glm::vec3>();
@@ -3003,7 +3023,8 @@ namespace Conqueror
                         slc.Mode = (LightMode)spotLightComponent["Mode"].as<int>();
                 }
 
-                // Eski "Model" bileşeni Mesh Renderer'a katıldı: model dosyası Mesh alanına yüklenir
+                // The old "Model" component was merged into the Mesh Renderer: the model file is
+                // loaded into the Mesh field
                 auto modelComponent = entity["ModelComponent"];
                 if (modelComponent)
                 {
@@ -3111,7 +3132,8 @@ namespace Conqueror
                         if (nativeScriptComponent["ScriptPath"])
                             data.ScriptPath = ResolveSerializablePath(nativeScriptComponent["ScriptPath"].as<std::string>());
                             
-                        // .cpp kaynağı: Play başında NativeScriptCompiler derler ve bağlar (burada DLL yüklenmez)
+                        // A .cpp source: NativeScriptCompiler compiles and binds it at Play start (no DLL is
+                        // loaded here)
                         if (NativeScriptCompiler::IsSource(data.ScriptPath))
                         {
                             if (data.ModuleName.empty())
@@ -3157,8 +3179,9 @@ namespace Conqueror
                             for (auto it = fields.begin(); it != fields.end(); ++it)
                             {
                                 ScriptFieldOverride v;
-                                // Kopya (Node bir tutamaç): yaml-cpp yineleyicisinin -> işleci geçici bir vekil döndürür, ona bağlanan
-                                // referans ifadenin sonunda boşa düşüyordu (45: ASan stack-use-after-scope, betikli her sahne yüklemesinde)
+                                // A copy (Node is a handle): the -> operator of the yaml-cpp iterator returns a temporary proxy, and a
+                                // reference bound to it dangled at the end of the expression (45: ASan stack-use-after-scope, on every
+                                // scene load with scripts)
                                 const YAML::Node n = it->second;
                                 if (n["Bool"]) { v.Type = ScriptFieldOverride::Kind::Bool; v.Bool = n["Bool"].as<bool>(); }
                                 else if (n["Int"]) { v.Type = ScriptFieldOverride::Kind::Int; v.Int = n["Int"].as<int64_t>(); }
@@ -3172,8 +3195,8 @@ namespace Conqueror
                     }
                 }
 
-                // Eski Image bileşeni kaldırıldı (Sprite Renderer ile aynı işi yapıyordu): eski sahnelerde Sprite Renderer olarak
-                // yüklenir (renk, doku, döşeme); varlıkta zaten Sprite Renderer varsa ona dokunulmaz
+                // The old Image component was removed (it did the same job as the Sprite Renderer): in old scenes it loads as a
+                // Sprite Renderer (colour, texture, tiling); if the entity already has a Sprite Renderer it is not touched
                 auto imageComponent = entity["ImageComponent"];
                 if (imageComponent && !deserializedEntity.HasComponent<SpriteRendererComponent>())
                 {
@@ -3254,12 +3277,13 @@ namespace Conqueror
                     CQ_RB2D_IN(GravityScale, float); CQ_RB2D_IN(Interpolate, bool); CQ_RB2D_IN(ContinuousCollision, bool); CQ_RB2D_IN(AllowSleep, bool);
                     if (auto pm = rigidBody2DComponent["PhysicsMaterial"]) rb2d.PhysicsMaterial = ResolveSerializablePath(pm.as<std::string>());
 #undef CQ_RB2D_IN
-                    // Eski sahneler: kütle yoğunluktan geliyordu
+                    // Old scenes: the mass came from the density
                     if (!rigidBody2DComponent["Mass"])
                         rb2d.UseAutoMass = true;
                 }
 
-                // Eski sahneler (Version < 2): kutu boyutu yarım genişlikti, doku varsa boyut dokudan (100 px/birim) geliyordu
+                // Old scenes (Version < 2): the box size was a half width, and with a texture the size came from the texture
+                // (100 px/unit)
                 glm::vec2 legacyTexSize(0.0f);
                 if (deserializedEntity.HasComponent<SpriteRendererComponent>() && deserializedEntity.GetComponent<SpriteRendererComponent>().Texture)
                 {
@@ -3331,8 +3355,8 @@ namespace Conqueror
                     if (rigidbodyComponent["AllowSleep"]) rb.AllowSleep = rigidbodyComponent["AllowSleep"].as<bool>();
                 }
 
-                // Eski sahneler (Version < 2): çalışma zamanı çarpıştırıcıyı ilkel ağa göre zorla boyutlandırıyordu
-                // (küp 2x2x2, küre/kapsül yarıçap 1). Aynı davranışı korumak için değerler taşınır.
+                // Old scenes (Version < 2): the runtime forcibly sized the collider by the primitive mesh (cube
+                // 2x2x2, sphere / capsule radius 1). The values are carried over to keep the same behaviour.
                 const bool legacyMeshFit = deserializedEntity.HasComponent<MeshRendererComponent>();
 
                 auto boxColliderComponent = entity["BoxColliderComponent"];
@@ -3690,7 +3714,7 @@ namespace Conqueror
             }
         }
 
-        // Editör kamerası (sahneyle birlikte kaydedilen bakış açısı / 2D-3D modu)
+        // The editor camera (the view angle / 2D-3D mode saved with the scene)
         if (auto cam = data["EditorCamera"]; cam && m_EditorCamera)
         {
             try
@@ -3744,7 +3768,7 @@ namespace Conqueror
         }
 
         auto navMeshNode = data["NavMesh"];
-        // Eski sürümlerin kaydettiği NavMesh üçgenleri yok sayılır (ağ yeniden pişirilir)
+        // The NavMesh triangles saved by old versions are ignored (the mesh is rebaked)
         (void)navMeshNode;
 
         return true;
@@ -3770,7 +3794,7 @@ namespace Conqueror
 
     bool SceneSerializer::DeserializeRuntime(const std::filesystem::path& filepath)
     {
-        // Runtime deserialization için aynı format
+        // The same format for runtime deserialisation
         return Deserialize(filepath);
     }
 }

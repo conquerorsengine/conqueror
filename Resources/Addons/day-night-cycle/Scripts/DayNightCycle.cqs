@@ -79,7 +79,7 @@ script DayNightCycle : ConquerorScript
 func SunLight(hour, maxIntensity)
 {
     var angle = (hour - 6.0) / 12.0 * 180.0;          // 6:00 = 0°, 12:00 = 90°, 18:00 = 180°
-    var height = MathSin(MathDegToRad(angle));        // -1..1 (negatif: gece)
+    var height = MathSin(MathDegToRad(angle));        // -1..1 (negative: night)
     var day = MathClamp01(height * 3.0);              // a soft transition near the horizon
     var warm = 1.0 - MathClamp01(height * 2.2);       // low sun: warm tones
     var result = Map();

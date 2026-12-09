@@ -53,7 +53,7 @@ namespace Conqueror
         CQ_API void Update(Scene& scene);
         CQ_API std::vector<std::string> BoneNames(const std::string& modelPath);
         CQ_API std::vector<std::string> ClipNames(const std::string& modelPath);
-        // Pose Asset'e o andaki pozu yaz (Inspector)
+        // Write the current pose into the Pose Asset (Inspector)
         CQ_API bool CapturePose(const std::string& assetPath, const std::string& modelPath, const std::string& clip, float time, const std::string& poseName);
         void RegisterComponents();
     }

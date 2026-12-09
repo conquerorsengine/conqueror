@@ -89,7 +89,7 @@ namespace Conqueror
         const size_t n = points.size();
         const glm::vec3 camPos = Renderer3D::GetCamera().Position;
 
-        // Dokunun uzunluk boyunca birikimi
+        // The texture's accumulation along the length
         std::vector<float> dist(n, 0.0f);
         for (size_t i = 1; i < n; ++i)
             dist[i] = dist[i - 1] + glm::distance(points[i].Position, points[i - 1].Position);

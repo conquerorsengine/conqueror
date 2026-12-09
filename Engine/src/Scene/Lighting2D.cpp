@@ -633,7 +633,7 @@ void main()
                 s_PassLit = true;
             }
 
-            // ---- Sprite maskeleri: sahne tamponunun stencil'ine (bit 0)
+            // ---- Sprite masks: into the scene buffer's stencil (bit 0)
             if (anyMask)
             {
                 struct MaskDraw { std::shared_ptr<Texture2D> Tex; float Cutoff; std::vector<glm::vec4> Quad; };

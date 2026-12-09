@@ -11,7 +11,7 @@
 // headers and info boxes in all panels.
 namespace Conqueror::Editor::UI
 {
-    // Renk paleti (tema ile uyumlu vurgu renkleri)
+    // Colour palette (accent colours matching the theme)
     namespace Colors
     {
         constexpr ImVec4 Accent        = ImVec4(0.26f, 0.59f, 0.98f, 1.00f);

@@ -1,13 +1,14 @@
 #language GLSL
-// Zamansal kararlılık (TAA olmayan kenar yumuşatma yöntemleri: FXAA, SMAA, MSAA ...): kenar yumuşatması yapılmış bu kare,
-// önceki karenin çıktısıyla yalnız YANIP SÖNEN ince ayrıntılarda (küplerin arası, uzak merdiven kenarları, ince çizgiler)
-// ortalanır. Bu yöntemler tek kareye bakar: pikselden ince ayrıntı kamera kaydıkça pikselin örnek noktasına bazen denk gelir
-// bazen gelmez, yürürken görünüp kaybolur. Titreşim (jitter) yok: kamera dururken önceki çıktı bu karenin aynısıdır, hiçbir
-// piksel sapmaz ve görüntü yöntemin kendi görüntüsüyle birebir aynı kalır. Hareket ederken bir görünüp bir kaybolan piksel
-// (geçmiş kutunun karede bir dışında karede bir içinde) titreme puanı toplar; yalnız bu piksellerde geçmiş kırpılmadan tutulup
-// ortalanır (TAA'daki titreme tutması gibi). Büyük kenarlar, dokular ve düz yüzeyler bu karenin keskin görüntüsü olarak kalır.
-// Hareket eden nesne kendi hareket vektörüyle, kamera derinlikle yeniden izdüşürülür; yüzeyi değişen, açılan, parçacık /
-// saydam hareketli nesne kaplayan ve çok hızlı kayan piksellerde katman kendini kapatır (iz kalmaz)
+// Temporal stability (for the non-TAA anti-aliasing methods: FXAA, SMAA, MSAA ...): this anti-aliased frame is averaged with
+// the previous frame's output only on the FLICKERING thin details (the gaps between cubes, distant stair edges, thin lines).
+// These methods look at a single frame: detail thinner than a pixel sometimes lands on the pixel's sample point and sometimes
+// does not as the camera slides, so it appears and disappears while walking. No jitter: with the camera still the previous
+// output is the same as this frame, no pixel deviates and the image stays exactly the method's own image. While moving, a
+// pixel that keeps appearing and disappearing (the history outside the box every other frame and inside every other frame)
+// collects a flicker score; only at these pixels is the history kept without clipping and averaged (like the flicker hold in
+// TAA). Large edges, textures and flat surfaces stay as this frame's sharp image. A moving object is reprojected with its own
+// motion vector, the camera with the depth; the layer turns itself off at pixels whose surface changed, that were uncovered,
+// that a particle / transparent moving object covers and that slide very fast (no trail remains)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -22,21 +23,22 @@ void main()
 #type fragment
 #version 450 core
 layout(location = 0) out vec4 FragColor;
-layout(location = 1) out vec4 StateOut;   // x titreme puanı (0..16), y geçmiş bu karede kutunun dışındaydı, z en yakın görüş uzaklığı,
-                                          // w piksel bu karede parçacık / saydam hareketli nesne altındaydı
+layout(location = 1) out vec4 StateOut;   // x the flicker score (0..16), y the history was outside the box this frame, z the nearest view distance,
+                                          // w the pixel was under a particle / transparent moving object
+                                          // this frame
 in vec2 v_UV;
 
-uniform sampler2D u_Current;     // bu karenin kenar yumuşatması yapılmış görüntüsü (ton eşlenmiş)
-uniform sampler2D u_History;     // önceki karenin çıktısı
-uniform sampler2D u_State;       // önceki karenin durumu
+uniform sampler2D u_Current;     // this frame's anti-aliased image (tone-mapped)
+uniform sampler2D u_History;     // the previous frame's output
+uniform sampler2D u_State;       // the previous frame's state
 uniform sampler2D u_Depth;
-uniform sampler2D u_Velocity;    // nesne hareket vektörleri (x >= 5000: yok; w > 1.5: hareket eden nesnenin önceki yeri)
-uniform sampler2D u_Reactive;    // parçacık / saydam hareketli nesne maskesi
+uniform sampler2D u_Velocity;    // object motion vectors (x >= 5000: none; w > 1.5: the previous place of a moving object)
+uniform sampler2D u_Reactive;    // the particle / transparent moving object mask
 uniform int u_HasVelocity = 0;
 uniform int u_HasReactive = 0;
-uniform vec4 u_MovingRects[32];  // maske yokken (MSAA) hareket eden saydam nesne / parçacık ekran dikdörtgenleri (bu ve önceki kare, uv)
+uniform vec4 u_MovingRects[32];  // without a mask (MSAA) the screen rectangles of moving transparent objects / particles (this and the previous frame, uv)
 uniform int u_MovingCount = 0;
-uniform vec4 u_ShadowBoxes[64];  // hareket eden gölge düşürücülerin dünya kutuları (bu + önceki kare): [2i] min, [2i+1] max
+uniform vec4 u_ShadowBoxes[64];  // the world boxes of moving shadow casters (this + the previous frame): [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform int u_HistoryValid = 0;
@@ -53,7 +55,7 @@ float ViewW(vec2 uv, float depth)
     return 1.0 / max(abs(w.w), 1e-8);
 }
 
-// Dünya noktası hareket eden bir nesnenin gölge hacminde mi: noktadan güneşe giden ışın kutulardan birine çarpıyor mu
+// Is the world point in a moving object's shadow volume: does the ray from the point to the sun hit one of the boxes
 bool InMovingShadow(vec3 p)
 {
     vec3 dir = u_TowardSun;
@@ -72,7 +74,7 @@ bool InMovingShadow(vec3 p)
     return false;
 }
 
-// Catmull-Rom (5 çift doğrusal okuma), halka önleme için sonuç 2x2 texel aralığında
+// Catmull-Rom (5 bilinear reads), the result within the 2x2 texel range for anti-ringing
 vec3 SampleHistory(vec2 uv)
 {
     vec2 size = 1.0 / u_Texel;
@@ -107,7 +109,8 @@ void main()
     ivec2 pix = clamp(ivec2(v_UV * vec2(size)), ivec2(0), size - 1);
     vec3 cur = texelFetch(u_Current, pix, 0).rgb;
 
-    // 3x3 komşuluk (titreme algılama kutusu, en yakın derinlik) ve ±2 eksen örnekleri (geniş güvenlik aralığı)
+    // The 3x3 neighbourhood (the flicker detection box, the nearest depth) and the ±2 axis samples (a wide
+    // safety range)
     vec3 nmin = cur, nmax = cur;
     vec3 emin = cur, emax = cur;
     float closestDepth = 1.0;
@@ -136,11 +139,12 @@ void main()
         emax = max(emax, c);
     }
 
-    // Yeniden izdüşüm: hareket eden nesne kendi hareket vektörüyle, gerisi kamera hareketiyle (dururken tam sıfır)
+    // Reprojection: a moving object with its own motion vector, the rest with the camera motion (exactly zero
+    // while still)
     vec2 velocity = vec2(0.0);
     float prevW = ViewW(closestUV, closestDepth);
     bool objectMotion = false;
-    bool leftBehind = false;   // bu piksel hareket eden bir nesnenin önceki karedeki yerinde (açılan alan)
+    bool leftBehind = false;   // this pixel is at the previous place of a moving object (an uncovered area)
     if (u_HasVelocity == 1)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
@@ -154,7 +158,7 @@ void main()
     }
     if (!objectMotion && u_CameraStill == 0)
     {
-        // Gökyüzünde uzak düzlemdeki nokta: yürürken neredeyse kaymaz, dönerken kayar
+        // A point on the far plane in the sky: barely slides while walking, slides while turning
         vec4 world = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
         world /= world.w;
         vec4 prevClip = u_PrevViewProj * world;
@@ -188,16 +192,17 @@ void main()
         vec4 r = u_MovingRects[i];
         reactive = all(greaterThanEqual(v_UV, r.xy - pad)) && all(lessThanEqual(v_UV, r.zw + pad));
     }
-    // Hareket eden nesnenin gölgesi duran yüzeyin üstünde kayar (yüzey aynı, yalnız ışık değişir): gölge hacmindeki
-    // piksellerde katman kapanır, yoksa gölgenin kenarı beneklenip lekeleniyordu
+    // A moving object's shadow slides over a still surface (the surface is the same, only the light changes): the
+    // layer turns off at the pixels in the shadow volume, otherwise the shadow's edge got speckled and smeared
     float centerDepth = texelFetch(u_Depth, pix, 0).r;
     if (!reactive && u_ShadowBoxCount > 0 && centerDepth < 1.0)
     {
         vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         reactive = InMovingShadow(wp.xyz / wp.w);
     }
-    // Önceki karede parçacık / saydam hareketli nesne (namlu alevi, mermi izi) bu pikselde ya da hemen yanındaysa geçmiş o
-    // nesneyi taşır: nesne kaybolduktan sonraki ilk karede geçmiş kullanılmaz (yoksa alev bir iki kare iz bırakıyordu)
+    // If a particle / transparent moving object (the muzzle flame, a bullet trail) was at this pixel or right next to it
+    // in the previous frame, the history carries that object: the history is not used on the first frame after the object
+    // disappears (otherwise the flame left a trail for a frame or two)
     bool reactiveBefore = false;
     ivec2 sp = clamp(ivec2(prevUV * vec2(size)), ivec2(0), size - 1);
     for (int y = -1; y <= 1; ++y)
@@ -209,19 +214,21 @@ void main()
     // 367: the history carries the previous camera's distance fog; it gets this frame's change of the surface it follows (closest sample)
     if (valid && u_HasFogDelta == 1)
         history = clamp(history + texelFetch(u_FogDelta, clamp(ivec2(closestUV * vec2(size)), ivec2(0), size - 1), 0).rgb, 0.0, 1.0);
-    // Kutunun dışı: geçmiş bu karenin 3x3 aralığının belirgin dışında (8 bitlik gürültü payı)
+    // Outside the box: the history clearly outside this frame's 3x3 range (an 8-bit noise margin)
     const vec3 margin = vec3(3.0 / 255.0);
     bool outsideNow = any(lessThan(history, nmin - margin)) || any(greaterThan(history, nmax + margin));
-    // Titreme puanı: kutunun içi / dışı karede bir değişiyorsa artar, değişmiyorsa söner. Tek bir geçiş (kenarın piksel
-    // üzerinden bir kez geçmesi) yalnız hafif ve kısa tutma verir, geçmiş ±2 çevreye kırpıldığı için iz bırakmaz; görünüp
-    // kaybolma sürdükçe puan yüksek kalır ve tutma tamlaşır
+    // Flicker score: it increases if inside / outside the box changes every other frame, and fades if it does not. A
+    // single transition (an edge passing over the pixel once) gives only a light, short hold, and leaves no trail since
+    // the history is clipped to the ±2 surroundings; as long as the appearing and disappearing goes on, the score stays
+    // high and the hold becomes full
     float flicker = valid ? clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore) ? 6.0 : 0.0), 0.0, 16.0) : 0.0;
     float hold = smoothstep(3.0, 8.0, flicker) * (1.0 - smoothstep(12.0, 32.0, speed));
     vec3 result = cur;
     if (hold > 0.0)
     {
-        // Yanıp sönen ayrıntı: geçmiş kırpılmadan (yalnız ±2 çevredeki bu karenin aralığında) ortalanır; bu karede örnek
-        // noktasına denk gelmeyen ince aralık geçmişte kalır, kareden kareye ortalaması görünür
+        // A flickering detail: the history is averaged without clipping (only within this frame's range in the ±2
+        // surroundings); a thin gap that does not land on the sample point this frame stays in the history, its
+        // frame-to-frame mean is visible
         vec3 held = clamp(history, emin, emax);
         result = mix(cur, held, 0.96 * hold);
     }

@@ -1,7 +1,7 @@
 #ifdef CQ_METAL_ENABLED
 
-// Yansıtma ortak (GLEmu/GLReflect.cpp); burada SPIR-V -> MSL (SPIRV-Cross) -> MTLLibrary (çalışma anında derleme).
-// Dizinler: sabit arabellek yazmacı b -> [[buffer(16 + b)]], doku / örnekleyici yazmacı -> [[texture(r)]] / [[sampler(r)]].
+// The reflection is shared (GLEmu/GLReflect.cpp); here SPIR-V -> MSL (SPIRV-Cross) -> MTLLibrary (compiled at run time).
+// Indices: constant buffer register b -> [[buffer(16 + b)]], texture / sampler register -> [[texture(r)]] / [[sampler(r)]].
 
 #include "MtlGL.h"
 #include "Core/Logging/Log.h"
@@ -17,8 +17,9 @@ namespace Conqueror::MtlGL
 
     namespace
     {
-        // Parametre adı 'id' olamaz: Objective-C'nin id türünü gölgeliyordu (id<MTLLibrary> derlenmiyordu)
-        // stage: 0 köşe, 1 parça, 2 hesaplama. Depolama görüntüleri ve blokları için Metal dizinleri rp'den (LinkProgram atar)
+        // The parameter name cannot be 'id': it shadowed Objective-C's id type (id<MTLLibrary> did not compile). stage: 0
+        // vertex, 1 fragment, 2 compute. The Metal indices for storage images and blocks come from rp (assigned by
+        // LinkProgram)
         id<MTLFunction> CompileStage(std::vector<uint32_t> words, int stage, uint64_t programId, const GLEmu::ReflectedProgram& rp, std::string& log,
                                      bool* needsBufferSizes = nullptr)
         {
@@ -28,8 +29,9 @@ namespace Conqueror::MtlGL
             try
             {
                 spirv_cross::CompilerMSL comp(std::move(words));
-                // u_TLAS'ı bildirip kullanmayan program (Path Tracer'ın yeniden izdüşüm / gürültü giderme geçişleri): kullanılmayan
-                // hızlandırma yapısı MSL'ye yazılmaz (MSL 2.3 öncesinde tür yok, dizini de depolama bloklarıyla çakışırdı)
+                // A program declaring u_TLAS but not using it (the Path Tracer's reprojection / denoising passes): the unused
+                // acceleration structure is not written into the MSL (no such type before MSL 2.3, and its index would clash with
+                // the storage blocks)
                 if (rp.AccelStructRegister < 0 && !comp.get_shader_resources().acceleration_structures.empty())
                     comp.set_enabled_interface_variables(comp.get_active_interface_variables());
                 spirv_cross::CompilerMSL::Options mo;
@@ -39,28 +41,28 @@ namespace Conqueror::MtlGL
                 mo.platform = spirv_cross::CompilerMSL::Options::macOS;
 #endif
                 mo.set_msl_version(2, 1);
-                // 316: ışın sorgusu (intersection_query, kullanıcı örnek kimliği) MSL 2.4 ister
+                // 316: ray queries (intersection_query, user instance ID) need MSL 2.4
                 if (stage == 2 && rp.AccelStructRegister >= 0)
                     mo.set_msl_version(2, 4);
-                // Hesaplama (307): görüntü atomikleri (FSR 2'nin r32ui sayaçları) Metal 3.1'de doğrudan
-                // Hesaplamada doku atomikleri için Metal 3.1 (çizim gölgelendiricileri sınanmış 2.1 çıktısında kalır)
+                // Compute (307): image atomics (FSR 2's r32ui counters) directly in Metal 3.1. Metal 3.1 for texture
+                // atomics in compute (the draw shaders stay on the tested 2.1 output)
                 if (stage == 2 && Core::Get().SupportsTextureAtomics())
                     mo.set_msl_version(3, 1);
-                mo.enable_decoration_binding = true;   // SPIR-V Binding = Metal dizini
-                mo.buffer_size_buffer_index = MTL::kBufferSizeIndex;   // varsayılan 25 sabit arabellek aralığına (16..27) düşerdi
+                mo.enable_decoration_binding = true;   // SPIR-V Binding = the Metal index
+                mo.buffer_size_buffer_index = MTL::kBufferSizeIndex;   // it would fall into the default range of 25 constant buffers (16..27)
                 comp.set_msl_options(mo);
                 spirv_cross::CompilerGLSL::Options go = comp.get_common_options();
-                go.vertex.flip_vert_y = true;          // GL satır düzeni korunur (görüntüler GL yönünde tutulur)
+                go.vertex.flip_vert_y = true;          // The GL row order is kept (images are kept in the GL orientation)
                 go.vertex.fixup_clipspace = true;      // z: [-w,w] -> [0,w]
                 comp.set_common_options(go);
-                // Sabit arabellekler köşe öznitelik arabelleklerinden (0..15) sonra
+                // The constant buffers after the vertex attribute buffers (0..15)
                 spirv_cross::ShaderResources res = comp.get_shader_resources();
                 for (const auto& ub : res.uniform_buffers)
                 {
                     const uint32_t b = comp.get_decoration(ub.id, spv::DecorationBinding);
                     comp.set_decoration(ub.id, spv::DecorationBinding, MTL::kConstantBufferBase + b);
                 }
-                // Depolama görüntüleri -> doku dizini, depolama blokları -> arabellek dizini (ad eşleşmesiyle; GLReflect'in adlarıyla aynı)
+                // Storage images -> texture index, storage blocks -> buffer index (by name match; the same as GLReflect's names)
                 for (const auto& si : res.storage_images)
                     for (const auto& ib : rp.Images)
                         if (ib.Name == si.name)
@@ -74,7 +76,8 @@ namespace Conqueror::MtlGL
                         if (blk.Name == blockName)
                             comp.set_decoration(sb.id, spv::DecorationBinding, blk.Binding);
                 }
-                // 316: hızlandırma yapısı -> arabellek dizini (LinkProgram depolama bloklarından sonra atar)
+                // 316: acceleration structure -> buffer index (LinkProgram assigns it after the storage
+                // blocks)
                 for (const auto& as : res.acceleration_structures)
                     if (rp.AccelStructRegister >= 0)
                         comp.set_decoration(as.id, spv::DecorationBinding, (uint32_t)rp.AccelStructRegister);
@@ -100,9 +103,10 @@ namespace Conqueror::MtlGL
             if (stage == 2 && Core::Get().SupportsTextureAtomics())
                 if (@available(macOS 14.0, iOS 17.0, tvOS 17.0, *))
                     opts.languageVersion = MTLLanguageVersion3_1;
-            // Doku atomiği olmayan GPU'da SPIRV-Cross görüntü atomiklerini dokunun ardındaki bir arabellekle taklit eder (dokunun dizinindeki
-            // ek 'device atomic_uint*' bağımsız değişkeni): motorun dokuları arabellek üstüne kurulmadığı için atomikler dokuya ulaşmaz, sonuç
-            // sessizce yanlış olurdu (ve depolama bloklarının dizinleriyle çakışıyordu). Program bağlanmaz; CMAA 2 / FSR 2 bu GPU'da kullanılamaz
+            // On a GPU without texture atomics SPIRV-Cross emulates image atomics with a buffer behind the texture (an extra 'device
+            // atomic_uint*' argument at the texture's index): since the engine's textures are not built on buffers the atomics do not reach the
+            // texture, the result would be silently wrong (and it clashed with the indices of the storage blocks). The program is not linked;
+            // CMAA 2 / FSR 2 cannot be used on this GPU
             if (msl.find("_atomic [[buffer(") != std::string::npos)
             {
                 log = "[compute] image atomics need Metal texture atomics (Metal 3.1, Apple A14 / M1 or newer); not available on this GPU";
@@ -151,8 +155,8 @@ namespace Conqueror::MtlGL
         GLEmu::ReflectedProgram rp;
         if (!GLEmu::ReflectProgram(shaders, limits, rp, p.Log))
             return false;
-        // Metal dizinleri (307): depolama görüntüleri örneklenen dokulardan sonra [[texture(n)]]; depolama blokları hesaplamada [[buffer(0..)]],
-        // çizimde köşe arabelleği yuvalarından sonra (sabit arabellekler 16'dan başlar)
+        // Metal indices (307): storage images [[texture(n)]] after the sampled textures; storage blocks [[buffer(0..)]] in compute, after the
+        // vertex buffer slots in drawing (the constant buffers start at 16)
         {
             uint32_t tex = rp.TextureRegisters;
             for (auto& ib : rp.Images)
@@ -160,7 +164,8 @@ namespace Conqueror::MtlGL
             uint32_t buf = rp.Compute ? 0u : (uint32_t)rp.Inputs.size();
             for (auto& blk : rp.StorageBlocks)
                 blk.Binding = buf++;
-            // 316: hızlandırma yapısı depolama bloklarından sonraki arabellek dizininde (GLReflect'in t# yazmacı Metal'de kullanılmaz)
+            // 316: the acceleration structure at the buffer index after the storage blocks (GLReflect's t# register is not used in
+            // Metal)
             if (rp.AccelStructRegister >= 0)
                 rp.AccelStructRegister = (int)buf++;
             if (tex > MTL::kMaxTextures || buf > MTL::kConstantBufferBase)
@@ -215,11 +220,12 @@ namespace Conqueror::MtlGL
         p.Id = c.NextProgramId++;
         p.Linked = true;
         if (!p.Label.empty())
-            ProgramLabelGL(p);   // yeniden bağlamada yeni nesneler de adını alır
+            ProgramLabelGL(p);   // on relinking the new objects get the name too
         return true;
     }
 
-    // 323: Metal label (Xcode GPU yakalamasında görünür); çizim boru hattının adı oluşturulurken verilir (MtlGLDraw)
+    // 323: Metal label (visible in an Xcode GPU capture); the draw pipeline's name is given when it is created
+    // (MtlGLDraw)
     void ProgramLabelGL(Program& p)
     {
         NSString* name = p.Label.empty() ? nil : [NSString stringWithUTF8String:p.Label.c_str()];

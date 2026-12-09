@@ -4,7 +4,7 @@ using nativebridge;
 script UVScroll : ConquerorScript
 {
     public float speedU = 0.0;
-    public float speedV = 0.6;          // tekrar / s
+    public float speedV = 0.6;          // repeats / s
     private float u = 0.0;
     private float v = 0.0;
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Sürüm paketleri (47): Hub'ın indirdiği editör ve modül arşivleri (.tar.gz). Her arşivin yanına make_manifest.py'nin okuduğu
-bir .meta.json yazılır.
+"""Release packages (47): the editor and module archives (.tar.gz) the Hub downloads. Next to every archive a .meta.json that
+make_manifest.py reads is written.
 
 usage:
   package.py editor --bin build/bin --host linux-x86_64 --out dist [--channel official|prerelease|conquerorx] [--commit SHA]
-  package.py module <id> --host any|<host> --out dist --add <kaynak>[=<arşivdeki yol>] ... [--bundles jdk,dotnet]
+  package.py module <id> --host any|<host> --out dist --add <source>[=<path in the archive>] ... [--bundles jdk,dotnet]
 
-Editör arşivi: build/bin'in içeriği (günlükler, önbellekler, test projeleri hariç) + conqueror-install.json (sürüm, commit, kanal).
-Modül arşivi: Hub onu <kurulum>/Modules/<id>/ içine açar; --add ile verilen dosya / klasörler arşivin köküne (ya da =yol'a) girer.
+Editor archive: the contents of build/bin (except logs, caches, test projects) + conqueror-install.json (version, commit, channel).
+Module archive: the Hub extracts it into <install>/Modules/<id>/; the files / folders given with --add go to the archive root (or to =path).
 """
 import argparse
 import json
@@ -35,7 +35,7 @@ def tar_filter(info):
     return info
 
 
-NEVER = re.compile(r"^(libnvidia-ngx|nvngx)", re.I)   # NVIDIA DLSS: her durumda dışarıda
+NEVER = re.compile(r"^(libnvidia-ngx|nvngx)", re.I)   # NVIDIA DLSS: always left out
 
 
 def add_tree(tar, src, arc, skip=True):

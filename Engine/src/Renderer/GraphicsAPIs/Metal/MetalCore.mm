@@ -117,7 +117,7 @@ namespace Conqueror::MTL
     void Core::SetVSync(bool enabled)
     {
 #if defined(CQ_PLATFORM_IOS)
-        (void)enabled;   // iOS'ta sunum her zaman ekran tazelemesiyle (CADisplayLink)
+        (void)enabled;   // on iOS presentation always follows the display refresh (CADisplayLink)
 #else
         if (m_Layer)
             m_Layer.displaySyncEnabled = enabled ? YES : NO;

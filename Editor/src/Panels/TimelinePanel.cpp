@@ -952,7 +952,7 @@ namespace Conqueror::Editor
             }
             ImGui::EndDragDropTarget();
         }
-        // Sessiz / kilit
+        // Mute / lock
         ImGui::SetCursorScreenPos(ImVec2(pos.x + width - 50.0f, pos.y + (height - ImGui::GetFrameHeight()) * 0.5f));
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         if (ImGui::SmallButton(t.Muted ? ICON_FA_VOLUME_XMARK : ICON_FA_CIRCLE_CHECK))
@@ -1037,7 +1037,7 @@ namespace Conqueror::Editor
 
         const bool editable = !t.Locked;
 
-        // Klipler
+        // Clips
         for (int c = 0; c < (int)t.Clips.size(); ++c)
         {
             auto& clip = t.Clips[(size_t)c];
@@ -1129,7 +1129,7 @@ namespace Conqueror::Editor
                             TrackColor(t.Type, 0.35f * alpha), 2.0f);
         }
 
-        // Sinyaller
+        // Signals
         if (t.Type == TimelineTrackType::Signal)
         {
             for (int m = 0; m < (int)t.Markers.size(); ++m)

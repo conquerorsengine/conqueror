@@ -19,7 +19,7 @@ namespace Conqueror
         glm::vec2 UVMin{ 0.0f }, UVMax{ 0.0f };
         glm::vec2 Size{ 0.0f };      // pixels (at the base size, the SDF spread included)
         glm::vec2 Bearing{ 0.0f };   // left, top (at the base size)
-        float Advance = 0.0f;        // temel boyutta
+        float Advance = 0.0f;        // at the base size
         bool Valid = false;
     };
 
@@ -93,7 +93,7 @@ namespace Conqueror
         void* m_Library = nullptr;
         void* m_Face = nullptr;
         std::unordered_map<uint32_t, SDFGlyph> m_Glyphs;
-        std::vector<uint8_t> m_Pixels;               // RGBA (RGB beyaz, A = mesafe)
+        std::vector<uint8_t> m_Pixels;               // RGBA (RGB white, A = distance)
         int m_Width = 1024, m_Height = 1024;
         int m_CursorX = 1, m_CursorY = 1, m_RowHeight = 0;
         bool m_Dirty = true;

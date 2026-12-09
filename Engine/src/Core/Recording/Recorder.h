@@ -12,7 +12,7 @@ namespace Conqueror
         MP4 = 0,       // MPEG-4 (ffmpeg)
         WebM,          // VP9 (ffmpeg)
         GIF,           // paletli GIF (ffmpeg)
-        PNGSequence    // ffmpeg gerekmez
+        PNGSequence    // no ffmpeg needed
     };
 
     struct RecorderSettings

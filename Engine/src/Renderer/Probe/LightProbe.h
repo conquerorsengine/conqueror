@@ -40,7 +40,7 @@ namespace Conqueror
         void Bake(Scene* scene);
         const SHCoefficients& GetSH() const { return m_SH; }
 
-        // SH'den irradiance hesaplama
+        // Irradiance from SH
         glm::vec3 EvaluateIrradiance(const glm::vec3& normal) const;
 
         const LightProbeSettings& GetSettings() const { return m_Settings; }

@@ -132,7 +132,7 @@ namespace Conqueror
                         j.AngularYZDriveMaxForce = std::max(a.YDrive.ForceLimit, a.ZDrive.ForceLimit);
                         break;
                     default:
-                        break;   // Fixed: hepsi kilitli
+                        break;   // Fixed: all locked
                 }
                 CopyTargets(a, j);
             }

@@ -26,7 +26,7 @@ namespace Conqueror
         uint32_t EntityA = 0xFFFFFFFFu, EntityB = 0xFFFFFFFFu;
         bool Trigger = false;
         glm::vec2 Point{ 0.0f };
-        glm::vec2 Normal{ 0.0f, 1.0f };  // A'dan B'ye
+        glm::vec2 Normal{ 0.0f, 1.0f };  // from A to B
         float Impulse = 0.0f;
     };
 
@@ -62,7 +62,7 @@ namespace Conqueror
         void MarkDirty(Entity entity);
         void OnEntityDestroyed(Entity entity);
 
-        // Eski API
+        // The old API
         void CreateBody(Entity entity);
         void DestroyBody(Entity entity);
 
@@ -83,7 +83,7 @@ namespace Conqueror
         float GetMass(Entity entity) const;
         void Teleport(Entity entity, const glm::vec2& position, float angle);
 
-        // Sorgular
+        // Queries
         bool Raycast(const glm::vec2& origin, const glm::vec2& direction, float maxDistance, RaycastHit2D& hit,
                      uint32_t layerMask = 0xFFFFFFFFu, uint32_t ignoreEntity = NoEntity);
         void RaycastAll(const glm::vec2& origin, const glm::vec2& direction, float maxDistance, std::vector<RaycastHit2D>& hits,

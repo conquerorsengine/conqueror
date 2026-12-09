@@ -26,6 +26,6 @@ namespace Conqueror::ImportActivity
                     bool reimport = false);
     CQ_API const std::vector<Record>& Records();
     CQ_API void Clear();
-    // Her eklemede artar (pencere yenilensin)
+    // Increases with every addition (so the window refreshes)
     CQ_API uint64_t Version();
 }

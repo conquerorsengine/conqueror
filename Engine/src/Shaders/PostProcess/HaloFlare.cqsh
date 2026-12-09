@@ -40,10 +40,10 @@ uniform float u_FlareSizes[10];
 uniform float u_FlareOffsets[10];
 uniform float u_FlareIntensities[10];
 
-// Occlusion test: Light pozisyonundan merkeze ray marching
+// Occlusion test: ray marching from the light position to the centre
 float calculateOcclusion(vec2 lightPos)
 {
-    // Ekran merkezi
+    // Screen centre
     vec2 screenCenter = vec2(0.5, 0.5);
     
     // Ray direction from the light toward the centre
@@ -122,7 +122,7 @@ void main()
         vec2 toLight = u_LightScreenPos - v_TexCoord;
         float distToLight = length(toLight);
         
-        // HALO: 3 lens ghost (ekran merkezinden light'a)
+        // HALO: 3 lens ghosts (from the screen centre to the light)
         if (u_HaloEnabled == 1 && u_HaloStrength > 0.0)
         {
             vec2 haloDir = normalize(toLight);
@@ -146,7 +146,7 @@ void main()
         // FLARE: soft glow (texture-based or procedural glow) - dynamic element count
         if (u_FlareEnabled == 1 && u_FlareStrength > 0.0 && u_FlareElementCount > 0)
         {
-            // Ekran merkezi
+            // Screen centre
             vec2 screenCenter = vec2(0.5, 0.5);
             vec2 lightToCenter = screenCenter - u_LightScreenPos;
             
@@ -170,7 +170,7 @@ void main()
                         flareColor = texture(u_HaloTexture, flareUV).rgb;
                 }
                 
-                // Color multiplier uygula
+                // Apply the colour multiplier
                 flareColor *= u_FlareColors[i];
                 
                 finalColor += flareColor * u_LightColor * flareFalloff * u_FlareStrength * u_FlareIntensities[i] * occlusion;

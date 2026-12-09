@@ -198,7 +198,7 @@ namespace Conqueror
                 c.push_back(std::filesystem::path(sdk) / "redistributable_bin" / "linux64" / file);
 #endif
             }
-            c.push_back(file); // sistem yolu
+            c.push_back(file); // the system path
             return c;
         }
 
@@ -221,7 +221,7 @@ namespace Conqueror
             }
             if (expected == kCallbackLobbyCreated)
             {
-                // LobbyCreated_t { EResult m_eResult; uint64 m_ulSteamIDLobby; } (Linux/mac 4, Windows 8 bayt paketleme)
+                // LobbyCreated_t { EResult m_eResult; uint64 m_ulSteamIDLobby; } (Linux/mac 4, Windows 8-byte packing)
                 int32_t result = 0;
                 std::memcpy(&result, buffer, 4);
 #ifdef _WIN32

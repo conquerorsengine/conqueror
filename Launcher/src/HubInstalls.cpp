@@ -438,7 +438,7 @@ namespace Conqueror::Editor
         ImGui::PopStyleColor();
         ImGui::Spacing();
 
-        // Sekmeler + arama
+        // Tabs + search
         if (ImGui::BeginTabBar("##installtabs"))
         {
             const char* tabs[] = { "All", "Official releases", "Pre-releases" };
@@ -519,7 +519,7 @@ namespace Conqueror::Editor
         const float fs = ImGui::GetFontSize();
         dl->AddText(ImGui::GetFont(), fs * 1.8f, ImVec2(a.x + 16.0f, a.y + 18.0f * s), ImGui::GetColorU32(kAccent), ICON_FA_CUBE);
 
-        // Ad + kanal rozeti (+ ConquerorX commit'i)
+        // Name + channel badge (+ the ConquerorX commit)
         const float x0 = a.x + 64.0f * s;
         const std::string title = "Conqueror's Engine " + inst.Version;
         dl->AddText(ImGui::GetFont(), fs * 1.1f, ImVec2(x0, a.y + 10.0f * s), IM_COL32(236, 238, 242, 255), title.c_str());

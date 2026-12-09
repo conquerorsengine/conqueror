@@ -65,7 +65,7 @@ namespace Conqueror
 
     struct LookAtConstraintComponent : ConstraintCommon
     {
-        float Roll = 0.0f;               // derece
+        float Roll = 0.0f;               // degrees
         glm::vec3 RotationOffset{ 0.0f };
         bool UseWorldUp = true;
     };
@@ -86,7 +86,7 @@ namespace Conqueror
 
     struct RotationConstraintComponent : ConstraintCommon
     {
-        glm::vec3 Offset{ 0.0f };        // derece
+        glm::vec3 Offset{ 0.0f };        // degrees
         bool FreezeX = false, FreezeY = false, FreezeZ = false;
     };
 
@@ -98,7 +98,7 @@ namespace Conqueror
     struct ParentConstraintComponent : ConstraintCommon
     {
         glm::vec3 PositionOffset{ 0.0f }; // in the target's local space
-        glm::vec3 RotationOffset{ 0.0f }; // derece
+        glm::vec3 RotationOffset{ 0.0f }; // degrees
         bool CaptureOffsetOnStart = true;
         bool OffsetCaptured = false;      // runtime
     };
@@ -126,8 +126,8 @@ namespace Conqueror
         ForceFieldShape Shape = ForceFieldShape::Sphere;
         float StartRange = 0.0f;         // inner radius (no effect inside it)
         float EndRange = 5.0f;           // outer radius / box half size
-        float Length = 5.0f;             // silindir boyu (yerel Y)
-        glm::vec3 Directional{ 0.0f };   // yerel eksenlerde sabit ivme (m/s²)
+        float Length = 5.0f;             // the cylinder length (local Y)
+        glm::vec3 Directional{ 0.0f };   // a constant acceleration on the local axes (m/s²)
         float Gravity = 0.0f;            // acceleration toward the centre (+) / outward (-)
         float GravityFocus = 0.0f;       // 0: pulls toward the centre, 1: toward the surface
         float RotationSpeed = 0.0f;      // vortex around the local Y axis (rad/s)
@@ -148,7 +148,7 @@ namespace Conqueror
         bool LookAtTarget = true;
         glm::vec3 LookOffset{ 0.0f, 1.0f, 0.0f };
         float OrbitDistance = 6.0f;
-        float OrbitYaw = 0.0f;           // derece
+        float OrbitYaw = 0.0f;           // degrees
         float OrbitPitch = 20.0f;
         bool MouseOrbit = true;          // Orbit: rotate with the right mouse button
         float OrbitSensitivity = 0.2f;
@@ -157,7 +157,7 @@ namespace Conqueror
 
     struct RotatorComponent
     {
-        glm::vec3 RotationRate{ 0.0f, 90.0f, 0.0f }; // derece/s
+        glm::vec3 RotationRate{ 0.0f, 90.0f, 0.0f }; // degrees/s
         bool LocalSpace = true;
         bool RunInEditor = false;
     };

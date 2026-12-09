@@ -25,20 +25,21 @@ namespace Conqueror
     namespace
     {
         constexpr int kIrrTile = 8, kDistTile = 16;
-        constexpr int kRayBudget = 98304;        // karede en çok ışın (yakın problar her karede, uzaklar sırayla)
+        constexpr int kRayBudget = 98304;        // at most this many rays per frame (near probes every frame, far ones in turn)
         constexpr int kMaxRays = 256;
 
-        // Çekirdeklerin ortak parçası (RayTracingScene::CommonGLSL + DynamicGI.glsl'den sonra)
+        // The shared part of the kernels (after RayTracingScene::CommonGLSL + DynamicGI.glsl)
         const char* kKernelCommon = R"(
 uniform ivec3 u_Counts;
 uniform ivec3 u_MinCell;
 uniform float u_Spacing;
 uniform int u_LayerColumns;
 uniform int u_RayCount;
-uniform int u_Groups;           // bu karede güncellenen prob sayısı (liste uzunluğu)
+uniform int u_Groups;           // the number of probes updated this frame (the list length)
 uniform int u_ProbeTotal;
 uniform mat3 u_Rotation;
-// Bu karenin prob listesi: x yuva sırası (x + Cx * (z + Cz * y)), y güncelleme periyodu (kare; zamanla harmanlama için)
+// This frame's probe list: x the slot index (x + Cx * (z + Cz * y)), y the update period (frames; for temporal
+// blending)
 layout(rg32i, binding = 2) uniform readonly iimage2D u_UpdateList;
 
 ivec3 giSlotFromLinear(int linear)
@@ -47,7 +48,7 @@ ivec3 giSlotFromLinear(int linear)
     return ivec3(linear % cx, linear / (cx * cz), (linear / cx) % cz);
 }
 ivec3 giCellFromSlot(ivec3 slot) { return u_MinCell + CQ_GISlot(slot - u_MinCell, u_Counts); }
-// Grubun probu (-1: liste dışı)
+// The group's probe (-1: outside the list)
 int giLinear(int group, out float period)
 {
     period = 1.0;
@@ -65,7 +66,7 @@ vec3 giFibonacci(int i, int n)
     return vec3(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta);
 }
 vec3 giRayDir(int i) { return normalize(u_Rotation * giFibonacci(i, u_RayCount)); }
-// Oktahedral kenar texel'i -> kopyalandığı iç texel (RTXGI kenar düzeni)
+// An octahedral border texel -> the inner texel it copies (the RTXGI border layout)
 ivec2 giBorderSource(ivec2 t, int T)
 {
     int n = T - 2;
@@ -83,7 +84,8 @@ vec3 giTexelDir(ivec2 src, int T)
 }
 )";
 
-        // Hacim kayınca yeni hücrelerin yuvaları boşaltılır (durum 0: güncellenene dek örneklenmez)
+        // When the volume slides the slots of the new cells are emptied (state 0: not sampled until
+        // updated)
         const char* kResetMain = R"(
 uniform ivec3 u_OldMinCell;
 uniform int u_ResetAll;
@@ -100,10 +102,10 @@ void main()
 }
 )";
 
-        // Işın izleme: grup başına bir prob, iş parçacıkları ışınları paylaşır
+        // Ray tracing: one probe per group, the threads share the rays
         const char* kTraceMain = R"(
 layout(rgba16f, binding = 0) uniform writeonly image2D u_RayData;
-uniform int u_Bounce;           // 1: hacimde veri var (çoklu sekme)
+uniform int u_Bounce;           // 1: the volume has data (multiple bounces)
 uniform float u_DiffuseBoost;
 uniform uint u_FrameSeed;
 void main()
@@ -131,11 +133,12 @@ void main()
         {
             Hit h = hitInfo(ti, origin, dir, t, bc);
             if (h.Back && !h.TwoSided)
-                outv = vec4(0.0, 0.0, 0.0, -t * 0.2);   // geometrinin içi (arka yüz)
+                outv = vec4(0.0, 0.0, 0.0, -t * 0.2);   // inside geometry (a back face)
             else
             {
                 Mat m = h.M;
-                // Unreal Diffuse Color Boost: sekmede renk güçlenir; enerji korunumu için üst sınır
+                // Unreal Diffuse Color Boost: the colour strengthens on a bounce; an upper limit
+                // for energy conservation
                 m.Albedo.rgb = min(pow(clamp(m.Albedo.rgb, 0.0, 1.0), vec3(1.0 / max(u_DiffuseBoost, 0.1))), vec3(0.96));
                 vec3 po = h.P + h.Ng * max(2e-3, t * 1e-4);
                 vec3 rad = m.Emission.rgb + directLightStochastic(h.P, po, h.N, m);
@@ -154,12 +157,12 @@ void main()
 }
 )";
 
-        // Işınım harmanlama: grup başına bir prob, iş parçacığı başına bir atlas texel'i (8x8, kenarlar sarmalı kopya)
+        // Irradiance blending: one probe per group, one atlas texel per thread (8x8, the borders a wrapped copy)
         const char* kBlendIrradianceMain = R"(
 layout(rgba16f, binding = 0) uniform image2D u_IrrImg;
 layout(rgba16f, binding = 1) uniform readonly image2D u_RayData;
-uniform float u_DeltaTime;      // kare süresi (s)
-uniform float u_Tau;            // uyum süresi (s; Update Speed)
+uniform float u_DeltaTime;      // frame time (s)
+uniform float u_Tau;            // adaptation time (s; Update Speed)
 shared vec4 s_Ray[64];
 shared vec3 s_Dir[64];
 void main()
@@ -190,37 +193,40 @@ void main()
         {
             float w = max(dot(texelDir, s_Dir[k]), 0.0);
             sum += s_Ray[k].rgb * w;
-            skySum += (s_Ray[k].w >= 1000.0 ? 1.0 : 0.0) * w;   // ıskalayan ışın: gökyüzüne ulaştı
+            skySum += (s_Ray[k].w >= 1000.0 ? 1.0 : 0.0) * w;   // a missing ray: it reached the sky
             wsum += w;
         }
         barrier();
     }
-    // Kosinüs ağırlıklı ortalama ışıma = E / π (yüzey albedo ile çarpar); alfa: gökyüzü görünürlüğü
+    // The cosine-weighted mean radiance = E / π (the surface multiplies it by the albedo); alpha:
+    // sky visibility
     vec3 result = wsum > 1e-6 ? sum / wsum : vec3(0.0);
     float skyVis = wsum > 1e-6 ? skySum / wsum : 1.0;
     ivec2 coord = tile * 8 + t;
     vec3 enc = sqrt(max(result, vec3(0.0)));
     vec4 prev4 = imageLoad(u_IrrImg, coord);
     vec3 prev = prev4.rgb;
-    // Zamanla harmanlama: prob 'period' karede bir güncellenir, uyum süresi u_Tau (kare hızından bağımsız)
+    // Temporal blending: a probe is updated once every 'period' frames, the adaptation time u_Tau
+    // (independent of the frame rate)
     float h = clamp(exp(-period * u_DeltaTime / max(u_Tau, 1e-3)), 0.0, 0.985);
     float hVis = pd.w < 0.5 ? 0.0 : h;
     if (pd.w >= 0.5)
     {
-        // Büyük ışık değişiminde (ışık açıldı / kapandı, kapı açıldı: parlaklık 3 kattan fazla) hızlı uyum. Az ışının çarptığı küçük
-        // parlak yüzeyin güncellemeler arası oynaması bunun altındadır: zamanla harmanlanır, titremez.
-        // (RTXGI'nin parlaklık sınırlaması orta büyüklükte değişimleri çok yavaşlatıyordu: yeni ışık saniyelerce birikiyordu)
+        // Fast adaptation on a large light change (a light turned on / off, a door opened: brightness more than 3 times). The wobble
+        // between updates of a small bright surface hit by few rays is below this: blended over time, it does not flicker. (RTXGI's
+        // brightness limiting slowed medium changes down a lot: a new light took seconds to accumulate)
         float a = max(lumOf(prev * prev), 0.002), b = max(lumOf(enc * enc), 0.002);
         if (max(a, b) / min(a, b) > 3.0)
             h = max(h - 0.5, 0.0);
     }
     else
-        h = 0.0;   // yeni prob: geçmiş yok
+        h = 0.0;   // a new probe: no history
     imageStore(u_IrrImg, coord, vec4(mix(enc, prev, h), mix(skyVis, prev4.a, hVis)));
 }
 )";
 
-        // Uzaklık harmanlama: 16x16 texel, keskin kosinüs ağırlığı; ortalama ve kare ortalaması (Chebyshev görünürlüğü)
+        // Distance blending: 16x16 texels, a sharp cosine weight; the mean and the mean of squares (Chebyshev
+        // visibility)
         const char* kBlendDistanceMain = R"(
 layout(rg16f, binding = 0) uniform image2D u_DistImg;
 layout(rgba16f, binding = 1) uniform readonly image2D u_RayData;
@@ -270,8 +276,8 @@ void main()
 }
 )";
 
-        // Prob yeri ve durumu: geometrinin içinde kalan prob dışarı, yüzeye çok yakın olan uzağa kaydırılır (hücre içinde);
-        // ışınlarının çoğu arka yüze çarpan prob kapatılır (örneklenmez)
+        // Probe position and state: a probe stuck inside geometry is moved out, one too close to a surface is moved away
+        // (within the cell); a probe most of whose rays hit back faces is turned off (not sampled)
         const char* kRelocateMain = R"(
 layout(rgba16f, binding = 0) uniform image2D u_ProbeImg;
 layout(rgba16f, binding = 1) uniform readonly image2D u_RayData;
@@ -335,11 +341,11 @@ void main()
             uint64_t Frame = 0;
             uint64_t LastUsed = 0;
             uint32_t View = 0;
-            Renderer3D::DynamicGIBinding Bound;   // son bağlanan (ikincil kameralar)
-            uint64_t FramesSinceReset = 0;   // çoklu sekme, yakın problar bir kez dolduktan sonra
+            Renderer3D::DynamicGIBinding Bound;   // the last bound (secondary cameras)
+            uint64_t FramesSinceReset = 0;   // multiple bounces, after the near probes have been filled once
             bool ResetPending = true;
-            std::vector<uint8_t> Fresh;      // yuva başına: sıfırlandı, henüz güncellenmedi (önce bunlar)
-            std::vector<glm::ivec2> List;    // bu karenin (yuva, periyot) listesi
+            std::vector<uint8_t> Fresh;      // per slot: reset, not updated yet (these first)
+            std::vector<glm::ivec2> List;    // this frame's (slot, period) list
         };
 
         struct State
@@ -411,7 +417,7 @@ void main()
             return t;
         }
 
-        // Rastgele dönüş (her karede): ışın yönleri sabit desende kalmasın
+        // A random rotation (every frame): so the ray directions do not stay in a fixed pattern
         glm::mat3 RandomRotation(std::mt19937& rng)
         {
             std::normal_distribution<float> n(0.0f, 1.0f);
@@ -440,16 +446,17 @@ void main()
 
         int PosMod(int a, int n) { const int m = a % n; return m < 0 ? m + n : m; }
 
-        // Bu karede güncellenecek problar. Kameraya yakın problar sık (görüntüde en etkili, ışık değişimine hemen uyar), uzaktakiler
-        // seyrek güncellenir; periyotlar ışın bütçesine sığacak kadar büyütülür. Sıfırlanmış (yeni) problar öncelikli
+        // The probes to update this frame. The probes near the camera are updated often (the most effective in the image, they adapt
+        // to a light change at once), the far ones rarely; the periods are enlarged until they fit the ray budget. Reset (new)
+        // probes have priority
         void BuildUpdateList(Volume& v, const glm::ivec3& cameraCell, int maxProbes, uint64_t frame)
         {
             const glm::ivec3 c = v.Counts;
             const int total = c.x * c.y * c.z;
-            // Chebyshev uzaklığı (hücre) eşikleri ve periyotlar
+            // Chebyshev distance (cells) thresholds and periods
             const int limits[4] = { 2, 4, 8, 1 << 20 };
             int periods[4] = { 1, 2, 8, 32 };
-            static thread_local std::vector<glm::ivec2> s_Tier[4];   // (yuva, faz)
+            static thread_local std::vector<glm::ivec2> s_Tier[4];   // (slot, phase)
             for (auto& t : s_Tier) t.clear();
             for (int L = 0; L < total; ++L)
             {
@@ -460,14 +467,16 @@ void main()
                 const int cheb = std::max(d.x, std::max(d.y, d.z));
                 int t = 0;
                 while (cheb > limits[t]) ++t;
-                // Faz hücreye bağlı (hacim kayınca prob aynı karelerde güncellenmeye devam eder)
+                // The phase is tied to the cell (when the volume slides the probe keeps updating on
+                // the same frames)
                 const uint32_t phase = (((uint32_t)cell.x * 73856093u) ^ ((uint32_t)cell.y * 19349663u) ^ ((uint32_t)cell.z * 83492791u)) & 0x7FFFFFFFu;
                 s_Tier[t].push_back({ L, (int)phase });
             }
             auto load = [&]() { float n = 0.0f; for (int t = 0; t < 4; ++t) n += (float)s_Tier[t].size() / (float)periods[t]; return n; };
             for (int guard = 0; guard < 40 && load() > (float)maxProbes; ++guard)
             {
-                // Dıştan içe: en dış katmanın periyodu iki katına (256'ya kadar), sonra bir içtekinin
+                // From outside in: the outermost layer's period doubles (up to 256), then the next
+                // inner one's
                 int t = 3;
                 while (t > 0 && periods[t] >= 256) --t;
                 periods[t] *= 2;
@@ -475,7 +484,7 @@ void main()
             v.List.clear();
             static thread_local std::vector<uint8_t> s_Listed;
             s_Listed.assign((size_t)total, 0);
-            // Önce yeni problar (yakından uzağa), sonra periyodu gelenler
+            // New probes first (near to far), then those whose period is due
             for (int t = 0; t < 4; ++t)
                 for (const glm::ivec2& e : s_Tier[t])
                 {
@@ -496,7 +505,8 @@ void main()
                 }
         }
 
-        // Atlas / prob dokularını örnekleyici olarak bağlar (çoklu sekme ve kararlar için) + hacim parametreleri
+        // Binds the atlas / probe textures as samplers (for multiple bounces and decisions) + the volume
+        // parameters
         void BindVolumeSamplers(GLuint prog, const Volume& v, const glm::vec4& v0, const glm::vec4& v1, const glm::vec4& v2, int firstUnit)
         {
             auto U = [&](const char* n) { return glGetUniformLocation(prog, n); };
@@ -536,7 +546,7 @@ void main()
             }
             if (!trace)
             {
-                // İkincil kamera: görünümün son hacmi (güncellenmeden)
+                // A secondary camera: the view's last volume (without updating)
                 Renderer3D::DynamicGIBinding binding;
                 for (auto& [key, v] : s.Volumes)
                     if (v.View == view && v.Irradiance && v.HasMinCell && s.Frame - v.LastUsed <= 2 && v.Bound.Volume0.w > 0.0f)
@@ -561,7 +571,7 @@ void main()
             Volume& v = s.Volumes[key];
             v.LastUsed = s.Frame;
             v.View = view;
-            // Kullanılmayan hacimler (kapanan görünüm / sahne) bırakılır
+            // Unused volumes (a closed view / scene) are released
             if (s.Frame % 300 == 0)
                 for (auto it = s.Volumes.begin(); it != s.Volumes.end();)
                 {
@@ -569,7 +579,8 @@ void main()
                     else ++it;
                 }
 
-            // Hacim boyutu: yatay 2 x görüş uzaklığı, dikeyde yarısı; aralık ve sayılar sınırlı (bellek, ışın bütçesi)
+            // Volume size: horizontally 2 x the view distance, vertically half; the spacing and counts are limited
+            // (memory, ray budget)
             const float spacing = std::clamp(pp.RTGIProbeSpacing, 0.25f, 16.0f);
             const int cxz = std::clamp((int)std::lround(2.0f * std::max(pp.RTGIViewDistance, 1.0f) / spacing) + 1, 4, 48);
             const int cy = std::clamp((cxz + 1) / 2, 4, 24);
@@ -599,11 +610,12 @@ void main()
                 s.ResetRequested = false;
             }
 
-            // Sahne (BVH): hazır olmayan büyük meshler beklenmez
+            // Scene (BVH): large meshes that are not ready are not waited for
             const RayTracingScene::Stats& rt = RayTracingScene::Update(scene, false);
 
-            // Hacim kamerayla hücre hücre kayar (dikeyde biraz yukarı: yer altındaki problar az). Ölü bölge: kamera hacim merkezinden
-            // 0.75 hücreden fazla uzaklaşınca kayar (hücre sınırında gidip gelen kamera, örn. zıplarken, kenar dilimini sıfırlayıp durmasın)
+            // The volume slides with the camera cell by cell (a little up vertically: few probes underground). A dead zone: it slides when
+            // the camera moves more than 0.75 cells away from the volume centre (so a camera going back and forth on a cell border, e.g.
+            // while jumping, does not keep resetting the edge slice)
             const glm::vec3 camCell = camera.Position / spacing;
             const glm::ivec3 centerOffset(counts.x / 2, counts.y / 2 - counts.y / 6, counts.z / 2);
             glm::ivec3 minCell = glm::ivec3(glm::floor(camCell)) - centerOffset;
@@ -617,13 +629,14 @@ void main()
             }
             const glm::ivec3 oldMin = v.HasMinCell ? v.MinCell : minCell;
             const bool moved = v.HasMinCell && minCell != v.MinCell;
-            // Kamera bir hacimden uzağa ışınlandı: hepsi yeniden
+            // The camera teleported far from a volume: everything again
             const glm::ivec3 jump = glm::abs(minCell - oldMin);
             const bool teleport = moved && (jump.x >= counts.x || jump.y >= counts.y || jump.z >= counts.z);
             v.MinCell = minCell;
             v.HasMinCell = true;
 
-            // Kayınca yeni hücrelerin yuvaları (ya da ışınlanmada tamamı) yeni: önce onlar güncellenir
+            // When it slides, the slots of the new cells (or all of them on a teleport) are new: they
+            // are updated first
             if ((int)v.Fresh.size() != total)
                 v.Fresh.assign((size_t)total, 1);
             if (teleport)
@@ -640,7 +653,7 @@ void main()
                         }
                 }
 
-            // Bu karede güncellenecek problar (yakınlar sık, uzaklar seyrek; ışın bütçesi)
+            // The probes to update this frame (near ones often, far ones rarely; the ray budget)
             const int maxProbes = std::max(64, kRayBudget / rays);
             BuildUpdateList(v, glm::ivec3(glm::floor(camCell)), maxProbes, v.Frame);
             const int groups = (int)v.List.size();
@@ -654,9 +667,11 @@ void main()
             if (groups > 0)
                 glTextureSubImage2D(v.UpdateList, 0, 0, 0, groups, 1, GL_RG_INTEGER, GL_INT, v.List.data());
 
-            // Zamanla harmanlama: değişime uyum süresi (Scene Lighting Update Speed); çekirdek prob periyoduyla ölçekler
+            // Temporal blending: the adaptation time to a change (Scene Lighting Update Speed); the kernel scales it
+            // with the probe period
             const float dt = std::clamp(TimeManager::GetUnscaledDeltaTime(), 1.0f / 240.0f, 0.1f);
-            // Sıfırlamadan (açılış, ışınlanma) sonraki ilk anlarda daha hızlı: sekmeler birkaç karede birikir, ışık yavaş yavaş dolmaz
+            // Faster in the first moments after a reset (startup, teleport): the bounces accumulate in a few frames, the light does
+            // not fill in slowly
             const float warmup = std::clamp(0.25f + (float)v.FramesSinceReset / 90.0f, 0.25f, 1.0f);
             const float tau = 0.3f * warmup / std::clamp(pp.RTGIUpdateSpeed, 0.1f, 8.0f);
 
@@ -664,7 +679,7 @@ void main()
             const glm::vec4 v1((float)counts.x, (float)counts.y, (float)counts.z, (float)layerColumns);
             const glm::vec4 v2(0.12f, 0.18f, std::max(pp.RTGIIntensity, 0.0f), std::clamp(pp.RTGISkyLeaking, 0.0f, 1.0f));
 
-            // Işın verisi: (ışın, güncellenen prob)
+            // Ray data: (ray, updated probe)
             if (v.RayDataW != rays || v.RayDataH < maxProbes)
             {
                 if (v.RayData) glDeleteTextures(1, &v.RayData);
@@ -673,13 +688,14 @@ void main()
                 v.RayDataH = maxProbes;
             }
 
-            // Doku birimleri: compute örnekleyicileri en üst birimlerde (forward çizimin birimlerine dokunmasın)
+            // Texture units: the compute samplers on the topmost units (so they do not touch the forward draw's
+            // units)
             GLint maxUnits = 32;
             glGetIntegerv(GL_MAX_COMPUTE_TEXTURE_IMAGE_UNITS, &maxUnits);
             const int unitBase = std::max(8, std::min(maxUnits, 32) - 6);
             const glm::mat3 rot = RandomRotation(s.Rng);
 
-            // 1) Yeni hücrelerin yuvaları (ya da tamamı)
+            // 1) The slots of the new cells (or all of them)
             if (v.ResetPending || moved)
             {
                 SetCommon(s.P.Reset, v, rays, groups, total, rot);
@@ -702,7 +718,7 @@ void main()
                 return;
             }
 
-            // 2) Işın izleme
+            // 2) Ray tracing
             {
             CQ_PROFILE_GPU("GI Trace");
             RayTracingScene::Bind(s.P.Trace, unitBase + 3, unitBase + 4, unitBase + 5);
@@ -716,7 +732,7 @@ void main()
             glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
             }
 
-            // 3) Işınım ve uzaklık harmanlama
+            // 3) Irradiance and distance blending
             CQ_PROFILE_GPU("GI Blend");
             SetCommon(s.P.BlendIrr, v, rays, groups, total, rot);
             BindVolumeSamplers(s.P.BlendIrr, v, v0, v1, v2, unitBase);
@@ -736,7 +752,7 @@ void main()
             glDispatchCompute((GLuint)groups, 1, 1);
             glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
 
-            // 4) Prob yeri / durumu (harmanlamalar bu karenin "yeni prob" durumunu gördükten sonra)
+            // 4) Probe position / state (after the blends have seen this frame's "new probe" state)
             SetCommon(s.P.Relocate, v, rays, groups, total, rot);
             glBindImageTexture(0, v.ProbeData, 0, GL_FALSE, 0, GL_READ_WRITE, GL_RGBA16F);
             glBindImageTexture(1, v.RayData, 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA16F);
@@ -789,7 +805,7 @@ void main()
                 float pd[4] = {};
                 glGetTextureSubImage(v.ProbeData, 0, tile.x, tile.y, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, sizeof(pd), pd);
                 state = (int)std::lround(pd[3]);
-                // Yukarı yön: oktahedral merkez (e = 0,0 -> +z); dünya yukarısı +y'nin texel'i
+                // Up direction: the octahedral centre (e = 0,0 -> +z); the texel of the world up +y
                 const glm::vec3 up(0.0f, 1.0f, 0.0f);
                 const glm::vec3 n = up / (std::abs(up.x) + std::abs(up.y) + std::abs(up.z));
                 const glm::vec2 e(n.x, n.y);
@@ -798,7 +814,7 @@ void main()
                 float px[4] = {};
                 glGetTextureSubImage(v.Irradiance, 0, tx, ty, 0, 1, 1, 1, GL_RGBA, GL_FLOAT, sizeof(px), px);
                 const glm::vec3 enc = glm::max(glm::vec3(px[0], px[1], px[2]), glm::vec3(0.0f));
-                irradianceUp = enc * enc;   // karekök kodlu
+                irradianceUp = enc * enc;   // square-root encoded
                 return true;
             }
             return false;

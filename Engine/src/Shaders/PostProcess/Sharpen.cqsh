@@ -1,5 +1,5 @@
 #language GLSL
-// Son geçiş: kopya (+ isteğe bağlı kontrast uyarlamalı keskinleştirme, AMD CAS benzeri)
+// The final pass: a copy (+ an optional contrast-adaptive sharpening, like AMD CAS)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -18,27 +18,29 @@ in vec2 v_UV;
 uniform sampler2D u_ScreenTexture;
 uniform vec2 u_InverseScreenSize;
 uniform float u_Amount = 0.0;
-// TAA durumu (z: durgunluk yaşı 0..31 + 32 x titreme bilgisi): kamera hareket ederken geçmiş her karede piksel altı kaymayla
-// yeniden örneklenip yumuşar; hareketteki ve duruştan sonraki ilk karelerde (yeniden birikim keskinleştirene kadar) keskinlik artar
+// TAA state (z: the still age 0..31 + 32 x the flicker info): while the camera moves the history is resampled every frame with a
+// sub-pixel shift and softens; the sharpness increases while moving and in the first frames after stopping (until the
+// re-accumulation sharpens it)
 uniform sampler2D u_MotionState;
 uniform int u_HasMotionState = 0;
 uniform float u_MotionAmount = 0.0;
-// 341: çekirdek ağırlığının çarpanı (1: değişmez). Miktar ağırlığı 0.125 ile 0.2 arasında seçer; sıfıra inen bir sönüş son karede tam
-// ağırlıktan sıfıra düşüyordu, çarpan onu sürekli sıfıra indirir
+// 341: the multiplier of the kernel weight (1: unchanged). The amount chooses the weight between 0.125 and 0.2; a fade going to zero
+// dropped from the full weight to zero on the last frame, the multiplier brings it down to zero continuously
 uniform float u_WeightScale = 1.0;
-// 330: TAA + NIS / FSR 1 / CAS (uzamsal keskinleştirici TAAU'dan sonra): geometrik kenarda (iç çözünürlükte 3x3'te derinlik kesintisi ya
-// da normal kıvrımı) keskinleştiricinin çıktısı yerine TAAU'nun keskinleştirilmemiş çıktısı. TAAU kenarındaki piksel altı basamaklar
-// (yerel TAA kadar: rampanın kenarında düz çizgiden ortalama 0.14 piksel) keskinleştirmeyle 0.20'ye büyüyor, kenarlar merdivenli
-// görünüyordu; doku ayrıntısı (kenar olmayan her yer) keskinleştirilmiş kalır
+// 330: TAA + NIS / FSR 1 / CAS (a spatial sharpener after TAAU): on a geometric edge (a depth discontinuity or a normal crease in the
+// 3x3 at the internal resolution) TAAU's unsharpened output instead of the sharpener's output. The sub-pixel steps on TAAU's edges (as
+// small as native TAA's: on average 0.14 pixels from a straight line on the ramp's edge) grew to 0.20 with sharpening and the edges
+// looked stair-stepped; the texture detail (everywhere that is not an edge) stays sharpened
 uniform sampler2D u_Unsharpened;
 uniform int u_HasUnsharpened = 0;
-uniform sampler2D u_EdgeMask;     // EdgeMask.cqsh: geometrik kenar (0..1), kamera dururken zamanla biriktirilmiş
-uniform float u_EdgeAmount = 0.0; // kenarlardaki keskinleştirilmemiş görüntünün keskinliği (yerel TAA'nın TAA Sharpness'ı)
-uniform sampler2D u_SkyRange;     // 366: gökyüzü maskesi: 1 TAAU'nun çıktı çözünürlüğündeki tam derinlik aralığı (x en yakın görüş uzaklığı,
-uniform int u_SkyMode = 0;        // gökyüzü > 1e29), 2 sahne derinliği (yerel TAA, çıktıyla aynı çözünürlük; gökyüzü 1.0), 0 yok
+uniform sampler2D u_EdgeMask;     // EdgeMask.cqsh: the geometric edge (0..1), accumulated over time while the camera is still
+uniform float u_EdgeAmount = 0.0; // the sharpness of the unsharpened image at the edges (native TAA's TAA Sharpness)
+uniform sampler2D u_SkyRange;     // 366: the sky mask: 1 the exact depth range at TAAU's output resolution (x the nearest view distance,
+uniform int u_SkyMode = 0;        // sky > 1e29), 2 the scene depth (native TAA, the same resolution as the output; sky 1.0), 0 none
 
-// Kenara dik yönde keskinleştirme: parlaklık gradyanı yönünde iki komşuyla (CAS ağırlığıyla). Kenar boyunca örnek alınmaz: iç
-// çözünürlükten kalan basamak deseni (kenar boyunca değişen parlaklık) büyütülmez, yalnız kenarın iki yanı arasındaki fark artar
+// Sharpening perpendicular to the edge: with two neighbours along the brightness gradient (with the CAS weight). No samples are
+// taken along the edge: the step pattern left from the internal resolution (the brightness changing along the edge) is not
+// amplified, only the difference between the two sides of the edge grows
 vec3 SharpenAcross(sampler2D tex, float amount)
 {
     vec3 c = texture(tex, v_UV).rgb;
@@ -70,10 +72,10 @@ void main()
     vec3 c = texture(u_ScreenTexture, v_UV).rgb;
     if (u_HasUnsharpened == 1)
     {
-        // Geometrik kenarda uzamsal keskinleştiricinin (NIS / FSR 1 / CAS) yerine TAAU'nun kendi çıktısı (330 / 314: NIS siluetlerde
-        // merdiven çıkarıyordu). Normal kırığında ve ince aralıkta (g: küplerin birleştiği yer) yerel TAA'daki kadar (TAA Sharpness)
-        // kenara dik yönde keskinleştirilir (286: hiç keskinleştirme yokken uzaktaki küplerin arası yerel TAA'dakinden soluk kalıyordu);
-        // derinlik silueti keskinleşmez
+        // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on
+        // silhouettes). At a normal crease and in a thin gap (g: where the cubes meet) it is sharpened perpendicular to the edge as much
+        // as in native TAA (TAA Sharpness) (286: without any sharpening the gap between distant cubes stayed paler than with native
+        // TAA); a depth silhouette is not sharpened
         vec2 em = texture(u_EdgeMask, v_UV).rg;
         if (em.r > 0.0)
         {
@@ -82,10 +84,10 @@ void main()
         }
     }
     float amount = u_Amount;
-    // 366: çevresiyle birlikte yalnız gökyüzü olan piksel keskinleştirilmez (dururken de, hareket ederken de; yoksa durup kalkınca bulutların
-    // netliği değişirdi): bulutlarda geri kazanılacak doku ayrıntısı yok, zamansal yöntemin hafif sütun sütun dalgalanması büyüyüp yana
-    // koşarken piramidin açtığı gökyüzünde dikey tarak deseni oluyordu (kullanıcının 32 ve 34'ü). Uzamsal keskinleştirici (NIS) çalıştıysa
-    // gökyüzü onun öncesindeki TAAU çıktısından
+    // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
+    // clouds' sharpness would change when stopping and starting): there is no texture detail to recover in clouds, and the temporal method's
+    // slight column-by-column ripple was amplified into a vertical comb pattern in the sky uncovered by the pyramid while running sideways
+    // (the user's 32 and 34). If the spatial sharpener (NIS) ran, the sky comes from the TAAU output before it
     bool skyOnly = false;
     if (u_SkyMode != 0)
     {
@@ -111,7 +113,7 @@ void main()
         amount += u_MotionAmount * (1.0 - clamp(stillAge / 8.0, 0.0, 1.0));
     }
     else if (u_HasMotionState == 2)
-        amount += u_MotionAmount;   // TAAU: piksel durumu yok, kamera bu karede kıpırdadıysa tüm görüntüde
+        amount += u_MotionAmount;   // TAAU: no pixel state, over the whole image if the camera moved this frame
     if (amount <= 0.0 || u_WeightScale <= 0.0)
     {
         FragColor = vec4(c, 1.0);
@@ -126,14 +128,15 @@ void main()
     vec3 mx = max(c, max(max(n, s), max(e, w)));
     vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0);
     amp = sqrt(amp);
-    // Sert geometri kenarında (duvar üstü / gökyüzü, nesne silueti: yerel kontrast 0.35 üstü) keskinleştirme yapılmaz: TAA'nın
-    // yumuşattığı kenarı yeniden basamaklandırıp 5-6 metreden "dikenli" gösteriyordu. Orta kontrastlı ince ayrıntı (uzaktaki
-    // basamak çizgisi, küplerin arası: 0.1-0.25) keskinleşir; eskiden 0.06'dan itibaren kesildiği için uzak ayrıntı yumuşak kalıyordu
+    // No sharpening on a hard geometric edge (wall top / sky, an object silhouette: local contrast above 0.35): it re-stepped the
+    // edge TAA had softened and made it look "spiky" from 5-6 metres. Thin detail with medium contrast (a distant step line, the gap
+    // between the cubes: 0.1-0.25) is sharpened; it used to be cut from 0.06 on, so distant detail stayed soft
     float lumRange = dot(mx - mn, vec3(0.2126, 0.7152, 0.0722));
     float edgeFade = 1.0 - smoothstep(0.15, 0.35, lumRange);
     vec3 wgt = -amp * mix(0.125, 0.2, clamp(amount, 0.0, 1.0)) * edgeFade * u_WeightScale;
     vec3 result = (c + (n + s + e + w) * wgt) / (1.0 + 4.0 * wgt);
-    // Hale yok: sonuç komşuluğun aralığında kalır. Keskin kenarda (duvar üstü / gökyüzü) eksi ağırlıklar kenarın bir yanında
-    // koyu, öbür yanında parlak çizgi üretiyordu; kamera hareket ederken bu çizgi kenarı merdivenli gösteriyordu
+    // No halo: the result stays within the neighbourhood's range. On a sharp edge (wall top / sky) the negative weights
+    // produced a dark line on one side of the edge and a bright line on the other; while the camera moved this line made the
+    // edge look stair-stepped
     FragColor = vec4(clamp(result, mn, mx), 1.0);
 }

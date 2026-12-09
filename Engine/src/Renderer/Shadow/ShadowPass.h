@@ -31,7 +31,7 @@ namespace Conqueror
         void Init();
         void Shutdown();
 
-        // Kamera: view/projection + konum; ayarlar sahnenin RenderSettings.Shadows'u
+        // Camera: view/projection + position; the settings are the scene's RenderSettings.Shadows
         void Execute(Scene* scene, const glm::vec3& lightDirection,
                      const glm::mat4& cameraView, const glm::mat4& cameraProj,
                      const glm::vec3& cameraPos, const ShadowSettings& settings);

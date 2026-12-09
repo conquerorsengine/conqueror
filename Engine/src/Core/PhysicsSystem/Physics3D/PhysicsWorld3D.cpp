@@ -43,7 +43,7 @@ namespace Conqueror
             rotation = glm::normalize(glm::quat_cast(r));
         }
 
-        // Kapsül ekseni (Y varsayılan) -> X / Z
+        // Capsule axis (Y by default) -> X / Z
         glm::quat AxisRotation(int direction)
         {
             if (direction == 0) return glm::angleAxis(glm::radians(-90.0f), glm::vec3(0, 0, 1));
@@ -89,7 +89,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Yaşam döngüsü
+    //  Life cycle
     // ════════════════════════════════════════
     void PhysicsWorld3D::CreateBackend()
     {
@@ -196,7 +196,7 @@ namespace Conqueror
             rec.Body = m_Backend->CreateSoftBody(desc);
             if (!rec.Body)
                 continue;
-            // Görüntü mesh'i: kumaşın kendisi
+            // The display mesh: the cloth itself
             if (auto* mr = m_Scene->m_Registry.try_get<MeshRendererComponent>(e))
             {
                 mr->CustomMesh = ClothMesh::CreateMesh(rec.RestLocal, rec.Triangles, uvs);
@@ -212,7 +212,7 @@ namespace Conqueror
         if (m_Cloths.empty())
             return;
         auto& reg = m_Scene->m_Registry;
-        // Rüzgâr: yönlü Wind Zone'lar (ana güç + türbülans)
+        // Wind: directional Wind Zones (main strength + turbulence)
         glm::vec3 wind(0.0f);
         float turbulence = 0.0f;
         for (auto w : reg.view<WindZoneComponent, TransformComponent>())
@@ -290,8 +290,9 @@ namespace Conqueror
         const PhysicsSettings& settings = PhysicsSettings::Get();
         m_FixedDt = std::clamp(settings.FixedTimestep, 1.0f / 1000.0f, 0.25f);
         float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.25f);
-        // Sabit adımlı kayıt (Time.captureDeltaTime) başlarken fizik adımının evresi sıfırlanır: kayıttan önceki gerçek zamanlı karelerin
-        // artığı kayda taşınmaz, aynı kayıt her koşuda aynı kareleri verir (yük altında oyuncu 2-4 piksel kayıyordu)
+        // When a fixed-step recording (Time.captureDeltaTime) starts, the physics step's phase is reset: the leftover of the real-time
+        // frames before the recording is not carried into it, so the same recording gives the same frames on every run (under load the
+        // player drifted 2-4 pixels)
         const bool capturing = TimeManager::GetCaptureDeltaTime() > 0.0f;
         if (capturing && !m_WasCapturing)
             m_Accumulator = 0.0f;
@@ -307,14 +308,14 @@ namespace Conqueror
         while (m_Accumulator >= m_FixedDt && steps < settings.MaxSubSteps)
         {
             PreStep(m_FixedDt);
-            MoveCharactersFixed(m_FixedDt);   // karakterler gövdelerden önce (Jolt önerisi), aynı adımda
+            MoveCharactersFixed(m_FixedDt);   // characters before the bodies (Jolt's recommendation), in the same step
             m_Backend->Step(m_FixedDt);
             PostStep(m_FixedDt);
             m_Accumulator -= m_FixedDt;
             ++steps;
             ++m_FixedStepCounter;
         }
-        // Yavaş karelerde geride kalmayı biriktirme (ölüm sarmalı)
+        // Do not accumulate the lag on slow frames (the death spiral)
         if (steps >= settings.MaxSubSteps && m_Accumulator > m_FixedDt)
             m_Accumulator = 0.0f;
         WriteTransforms(std::clamp(m_Accumulator / m_FixedDt, 0.0f, 1.0f));
@@ -323,7 +324,7 @@ namespace Conqueror
             UpdateClothMeshes();
         UpdateWheelVisuals(dt);
 
-        // Bileşen değişikliklerini (denetçi / betik) birkaç gövdede bir dene
+        // Try the component changes (inspector / script) on a few bodies
         if (!m_Bodies.empty())
         {
             int checks = std::min<int>(32, (int)m_Bodies.size());
@@ -353,7 +354,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Kurulum
+    //  Setup
     // ════════════════════════════════════════
     bool PhysicsWorld3D::Valid(uint32_t entity) const
     {
@@ -364,7 +365,7 @@ namespace Conqueror
     {
         glm::mat4 m(1.0f);
         Entity e{ (entt::entity)entity, m_Scene };
-        // Köke kadar yerel dönüşümleri çarp (önbelleğe alınmış WorldTransform bayat olabilir)
+        // Multiply the local transforms up to the root (the cached WorldTransform may be stale)
         std::vector<glm::mat4> chain;
         for (int guard = 0; e && guard < 256; ++guard)
         {
@@ -425,7 +426,7 @@ namespace Conqueror
             return NoEntity;
         if (e.HasComponent<RigidbodyComponent>())
             return entity;
-        // Ata Rigidbody'ye bağlı çocuk çarpıştırıcı (bileşik gövde)
+        // A child collider attached to an ancestor Rigidbody (a compound body)
         if (HasPhysicsShape(entity))
         {
             Entity p = e.GetParent();
@@ -535,7 +536,8 @@ namespace Conqueror
             }
             else if (e.HasComponent<MeshRendererComponent>() && !e.GetComponent<MeshRendererComponent>().IsModel())
             {
-                // Özel mesh (kırılma parçası, prosedürel) varsa o; yoksa ilkel şekil
+                // A custom mesh (a fracture piece, procedural) if any; otherwise the primitive
+                // shape
                 const auto& mr = e.GetComponent<MeshRendererComponent>();
                 if (mr.CustomMesh)
                     append(*mr.CustomMesh);
@@ -565,7 +567,7 @@ namespace Conqueror
         if (shapes.size() > before)
             shapeEntities.push_back(entity);
 
-        // Yalnızca Rigidbody sahipleri çocuk çarpıştırıcıları toplar (statikler kendi gövdesini alır)
+        // Only Rigidbody owners gather the child colliders (statics get their own body)
         Entity ownerEntity{ (entt::entity)owner, m_Scene };
         if (ownerEntity.HasComponent<RigidbodyComponent>())
             for (Entity child : e.GetChildren())
@@ -617,7 +619,7 @@ namespace Conqueror
             desc.Friction = settings.DefaultFriction;
             desc.Restitution = settings.DefaultRestitution;
         }
-        // Çarpıştırıcının fizik malzemesi (Unity Collider.material) Rigidbody / varsayılan değerlerin yerine geçer
+        // The collider's physics material (Unity Collider.material) replaces the Rigidbody / default values
         {
             std::string pm;
             if (o.HasComponent<BoxColliderComponent>()) pm = o.GetComponent<BoxColliderComponent>().PhysicsMaterial;
@@ -651,7 +653,7 @@ namespace Conqueror
                            | ((size_t)rb.FreezePositionZ << 4) | ((size_t)rb.FreezeRotationX << 5) | ((size_t)rb.FreezeRotationY << 6)
                            | ((size_t)rb.FreezeRotationZ << 7) | ((size_t)rb.CollisionDetection << 8) | ((size_t)rb.AllowSleep << 9) | ((size_t)rb.Interpolate << 10));
         }
-        // Fizik malzemesi: atanınca / değişince gövde yeniden kurulur
+        // Physics material: the body is rebuilt when it is assigned / changes
         {
             PhysicsMaterialAsset pm;
             std::string path;
@@ -666,7 +668,7 @@ namespace Conqueror
                 if (PhysicsMaterials::Load(path, pm)) { HashF(h, pm.Friction); HashF(h, pm.Bounciness); }
             }
         }
-        // Şekil katkısı olan varlıklar (sahip + Rigidbody'li ise çocuklar)
+        // The entities with a shape contribution (the owner + its children if it has a Rigidbody)
         glm::vec3 p, s;
         glm::quat r;
         DecomposeWorld(owner, p, r, s);
@@ -704,12 +706,12 @@ namespace Conqueror
                 glm::vec3 t, sc;
                 glm::quat q;
                 Decompose(ownerInv * WorldMatrix(entity), t, q, sc);
-                // Dönüş taban vektörleriyle (q ile -q aynı dönüş: 180 derecede işaret gürültüyle değişip gövdeyi her adımda
-                // yeniden kurduruyordu, ör. dönen pervanenin kanatları)
+                // With the rotation basis vectors (q and -q are the same rotation: at 180 degrees the sign flipped with
+                // noise and rebuilt the body every step, e.g. the blades of a spinning propeller)
                 HashV(h, t); HashV(h, sc); HashV(h, q * glm::vec3(1, 0, 0)); HashV(h, q * glm::vec3(0, 1, 0));
             }
             if (root)
-                HashV(h, s); // sahip ölçeği şekil boyutlarını etkiler
+                HashV(h, s); // the owner's scale affects the shape sizes
             if (o.HasComponent<RigidbodyComponent>())
                 for (Entity child : e.GetChildren())
                     walk((uint32_t)child, false);
@@ -763,7 +765,7 @@ namespace Conqueror
         desc.LinearVelocity = lin;
         desc.AngularVelocity = ang;
 
-        // Katı + tetikleyici karışıksa tetikleyiciler ayrı kinematik algılayıcıya
+        // If solid + trigger are mixed, the triggers go to a separate kinematic sensor
         BodyDesc sensorDesc;
         bool hasSolid = false, hasTrigger = false;
         for (auto& s : desc.Shapes) (s.IsTrigger ? hasTrigger : hasSolid) = true;
@@ -807,7 +809,7 @@ namespace Conqueror
         m_Bodies[owner] = std::move(rec);
     }
 
-    // ── Karakterler ──
+    // ── Characters ──
     size_t PhysicsWorld3D::ComputeCharacterSignature(uint32_t entity) const
     {
         Entity e{ (entt::entity)entity, m_Scene };
@@ -868,7 +870,7 @@ namespace Conqueror
         m_Characters[entity] = rec;
     }
 
-    // ── Eklemler ──
+    // ── Joints ──
     namespace
     {
         constexpr int kJointFixed = 0, kJointHinge = 1, kJointSlider = 2, kJointSpring = 3, kJointCharacter = 4, kJointBall = 5, kJointConfigurable = 6;
@@ -880,8 +882,8 @@ namespace Conqueror
                    e.HasComponent<ConfigurableJointComponent>();
         }
 
-        // Eklemin geometrisi (dinlenme çerçevesini belirleyen alanlar): bağlı gövde, çapa, eksenler. Limit / yay / motor
-        // değişiklikleri çerçeveyi yeniden almaz (sıfır açı / konum ilk kurulumdaki gibi kalır).
+        // The joint's geometry (the fields that set the rest frame): the connected body, the anchor, the axes. Limit /
+        // spring / motor changes do not take the frame again (the zero angle / position stays as at the first setup).
         size_t JointGeometrySignature(Entity e, int kind)
         {
             size_t h = 17 + (size_t)kind;
@@ -906,7 +908,7 @@ namespace Conqueror
             return h;
         }
 
-        // Varlığın eklemlerinin bağlı olduğu varlıklar (UUID -> varlık)
+        // The entities the entity's joints are connected to (UUID -> entity)
         template<typename F>
         void ForEachConnected(Scene* scene, Entity e, F&& fn)
         {
@@ -944,8 +946,9 @@ namespace Conqueror
         if (e.HasComponent<HingeJointComponent>())
         {
             auto& j = e.GetComponent<HingeJointComponent>();
-            // Motor alanları imzada yok (yaylı menteşe hariç): oyun sırasında değişince eklem yeniden kurulmaz, her adımda
-            // canlı uygulanır (SyncJointMotors). Yeniden kurulum eklemi o anki pozdan başlatır: limitler / referans açı kayardı.
+            // The motor fields are not in the signature (except a spring hinge): when they change during play the joint is not
+            // rebuilt, they are applied live every step (SyncJointMotors). A rebuild starts the joint from the current pose: the
+            // limits / reference angle would drift.
             common(j); HashV(h, j.Axis); HashCombine(h, j.UseLimits + j.UseSpring * 2 + (j.UseSpring ? j.UseMotor * 4 : 0) + 103);
             HashF(h, j.MinAngle); HashF(h, j.MaxAngle); HashF(h, j.Spring); HashF(h, j.Damper); HashF(h, j.TargetAngle);
         }
@@ -970,7 +973,8 @@ namespace Conqueror
         if (e.HasComponent<BallJointComponent>()) { common(e.GetComponent<BallJointComponent>()); HashCombine(h, 127); }
         if (e.HasComponent<ConfigurableJointComponent>())
         {
-            // Sürücü hedefleri imzada yok: her adımda SetJointTargets ile güncellenir (eklem yeniden kurulmaz)
+            // The drive targets are not in the signature: updated every step with SetJointTargets (the joint
+            // is not rebuilt)
             auto& j = e.GetComponent<ConfigurableJointComponent>();
             common(j); HashV(h, j.Axis); HashV(h, j.SecondaryAxis); HashCombine(h, 131);
             HashCombine(h, (size_t)j.XMotion + 3 * (size_t)j.YMotion + 9 * (size_t)j.ZMotion + 27 * (size_t)j.AngularXMotion
@@ -1016,7 +1020,7 @@ namespace Conqueror
         }
         Handle bodyA = BodyOf(entity);
         const size_t signature = ComputeJointSignature(entity);
-        // İmza her durumda izlenir: gövde sonradan oluşunca eklem kurulur
+        // The signature is tracked in every case: the joint is set up when the body appears later
         m_JointSignatures[entity] = signature;
         if (!bodyA)
             return;
@@ -1024,7 +1028,8 @@ namespace Conqueror
         glm::vec3 ep, es;
         glm::quat er;
         Decompose(world, ep, er, es);
-        // Gövdenin gerçek fizik pozu (varlık dönüşümü enterpolasyon yüzünden bir adım geride olabilir; çapa kayardı)
+        // The body's real physics pose (the entity transform may be a step behind because of interpolation; the
+        // anchor would drift)
         m_Backend->GetBodyTransform(bodyA, ep, er);
         world = glm::translate(glm::mat4(1.0f), ep) * glm::toMat4(er) * glm::scale(glm::mat4(1.0f), es);
         std::vector<std::pair<int, JointRecord>> records;
@@ -1047,9 +1052,9 @@ namespace Conqueror
             return true;
         };
         auto add = [&](int kind, JointDesc d) {
-            // Dinlenme çerçevesi: ilk kurulumda bağlı gövdenin (B) yerel uzayında saklanır, sonraki kurulumlarda geri
-            // kullanılır. Böylece eklem, başka gövdeler yeniden kurulunca ya da ışınlamadan sonra o anki pozdan değil ilk
-            // pozdan kurulur.
+            // Rest frame: stored at the first setup in the connected body's (B) local space and reused on later setups.
+            // So the joint is built from the first pose, not the current pose, when other bodies are rebuilt or after a
+            // teleport.
             const uint64_t key = ((uint64_t)entity << 3) | (uint64_t)kind;
             const size_t geometry = JointGeometrySignature(e, kind);
             glm::vec3 pB(0.0f);
@@ -1151,7 +1156,8 @@ namespace Conqueror
             {
                 if (j.AutoConfigureConnectedAnchor)
                 {
-                    // Unity: bağlı nokta başlangıçta çapanın dünya konumuna eşlenir. Bağlı gövde varsa onun kökeni (ip etkisi)
+                    // Unity: the connected point is mapped to the anchor's world position at the start. If there is a
+                    // connected body, its origin (the rope effect)
                     Entity other = j.ConnectedBody ? m_Scene->FindEntityByUUID(j.ConnectedBody) : Entity{};
                     d.ConnectedAnchorWorld = other ? glm::vec3(WorldMatrix((uint32_t)other)[3]) : d.AnchorWorld;
                 }
@@ -1218,7 +1224,7 @@ namespace Conqueror
                     x.LinearDriveSpring[i] = ls[i];
                     x.LinearDriveDamper[i] = ld[i];
                     x.LinearDriveMaxForce[i] = lf[i];
-                    // Unity: X sürücüsü dönme X'i, YZ sürücüsü dönme Y ve Z'yi çeker
+                    // Unity: the X drive pulls the rotation X, the YZ drive the rotations Y and Z
                     x.AngularDriveSpring[i] = i == 0 ? j.AngularXDriveSpring : j.AngularYZDriveSpring;
                     x.AngularDriveDamper[i] = i == 0 ? j.AngularXDriveDamper : j.AngularYZDriveDamper;
                     x.AngularDriveMaxForce[i] = i == 0 ? j.AngularXDriveMaxForce : j.AngularYZDriveMaxForce;
@@ -1269,7 +1275,7 @@ namespace Conqueror
             auto so = m_ShapeOwner.find(e);
             if (so != m_ShapeOwner.end() && so->second != owner && so->second != e)
                 owners.insert(so->second);
-            // Yeni Rigidbody: çocuk statik çarpıştırıcılar bu gövdeye geçer
+            // A new Rigidbody: the static child colliders pass to this body
             if (ent.HasComponent<RigidbodyComponent>())
                 for (Entity child : ent.GetChildren())
                     if (m_Bodies.count((uint32_t)child) && FindOwner((uint32_t)child) != (uint32_t)child)
@@ -1279,16 +1285,17 @@ namespace Conqueror
         }
         for (uint32_t owner : owners)
             RebuildOwner(owner, true);
-        // 345: karakter gövdelerden önce kurulur; o an zemin henüz yoktu, yer durumu ilk harekete kadar "havada" kalıyordu (oyunun ilk
-        // karesinde CharacterIsGrounded yanlış: FPS şablonunun nişangâhı havadaymış gibi açılıp oyun başında bir kare büyük görünüyordu).
-        // Gövdeler kurulduktan sonra yeni karakterlerin temasları yenilenir (Unreal'ın karakteri oyun başında zemini bulması gibi)
+        // 345: the character was set up before the bodies; there was no floor yet at that moment, and the grounded state stayed "in the
+        // air" until the first move (CharacterIsGrounded false on the game's first frame: the FPS template's crosshair opened as if in
+        // the air and looked large for a frame at the start of the game). After the bodies are set up, the contacts of new characters are
+        // refreshed (like Unreal's character finding the floor at game start)
         for (uint32_t e : rebuiltCharacters)
         {
             auto it = m_Characters.find(e);
             if (it != m_Characters.end() && it->second.Character)
                 m_Backend->SetCharacterPosition(it->second.Character, m_Backend->GetCharacterState(it->second.Character).Position);
         }
-        // Gövdeler yeniden kurulduysa (eklem tutamaçları geçersiz) tüm eklemleri yeniden kur
+        // If the bodies were rebuilt (the joint handles are invalid), rebuild all joints
         if (!owners.empty() || anyJointEntity)
         {
             std::unordered_set<uint32_t> jointEntities;
@@ -1305,9 +1312,9 @@ namespace Conqueror
                 jointEntities.insert(e);
             for (auto& [e, sig] : m_JointSignatures)
                 jointEntities.insert(e);
-            // Yalnızca etkilenen eklemler: varlığı kirli olanlar, kendi ya da bağlı gövdesi yeniden kurulanlar (eski gövdeyle
-            // birlikte eklemi de söküldü), imzası değişenler. Sahnedeki tüm eklemleri yeniden kurmak (ör. bir kırılma parçası
-            // ya da ragdoll oluşunca) zincirleri ve limitleri o anki pozdan yeniden başlatıyordu.
+            // Only the affected joints: those whose entity is dirty, those whose own or connected body was rebuilt (the joint
+            // was detached together with the old body), those whose signature changed. Rebuilding all joints in the scene
+            // (e.g. when a fracture piece or a ragdoll comes up) restarted the chains and limits from the current pose.
             std::unordered_set<uint32_t> dirtySet(dirty.begin(), dirty.end());
             for (uint32_t e : jointEntities)
             {
@@ -1327,7 +1334,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Adım
+    //  Step
     // ════════════════════════════════════════
     void PhysicsWorld3D::SyncExternalChanges(float dt)
     {
@@ -1345,8 +1352,9 @@ namespace Conqueror
             const bool rotChanged = std::fabs(glm::dot(r, rec.LastWrittenRot)) < 0.99999f;
             if (posChanged || rotChanged)
             {
-                // Betik / denetçi dönüşümü değiştirdi: gövdeyi ışınla. Yalnızca dönüş değiştiyse (ör. Rotator)
-                // gerçek simülasyon konumu korunur; enterpolasyonlu (geride kalan) konuma ışınlamak düşüşü yavaşlatır.
+                // A script / the inspector changed the transform: teleport the body. If only the rotation changed
+                // (e.g. a Rotator), the real simulation position is kept; teleporting to the interpolated (lagging)
+                // position slows a fall.
                 const glm::vec3 target = posChanged ? p : rec.CurrPos;
                 m_Backend->SetBodyTransform(rec.Body, target, r, false);
                 if (rec.Sensor) m_Backend->SetBodyTransform(rec.Sensor, target, r, false);
@@ -1375,7 +1383,7 @@ namespace Conqueror
             OnFixedUpdate(dt);
         ProcessDirty();
         DriveCloths(dt);
-        // Kinematik gövdeler dönüşümü izler
+        // Kinematic bodies follow the transform
         for (auto& [owner, rec] : m_Bodies)
         {
             if (!Valid(owner))
@@ -1423,7 +1431,8 @@ namespace Conqueror
         }
         UpdateWheels(dt);
 
-        // Hinge / Slider motorları (JointSetMotor, denetçi): değişen hız / kuvvet / açık-kapalı canlı uygulanır
+        // Hinge / Slider motors (JointSetMotor, the inspector): a changed speed / force / on-off is applied
+        // live
         for (auto& [entity, list] : m_Joints)
         {
             if (!Valid(entity))
@@ -1437,7 +1446,7 @@ namespace Conqueror
                 {
                     const auto& j = e.GetComponent<HingeJointComponent>();
                     if (j.UseSpring)
-                        continue;   // yaylı menteşede motor konum (yay) kipinde kurulur; değişiklik yeniden kurulumla gelir
+                        continue;   // on a spring hinge the motor is set up in the position (spring) mode; a change comes with a rebuild
                     on = j.UseMotor; velocity = j.MotorTargetVelocity; force = j.MotorForce;
                 }
                 else if (kind == kJointSlider && e.HasComponent<SliderJointComponent>())
@@ -1454,7 +1463,8 @@ namespace Conqueror
             }
         }
 
-        // Configurable Joint sürücü hedefleri (betikten her karede değişebilir; eklem yeniden kurulmaz)
+        // The Configurable Joint drive targets (may change every frame from a script; the joint is not
+        // rebuilt)
         for (auto& [entity, list] : m_Joints)
         {
             Entity e{ (entt::entity)entity, m_Scene };
@@ -1483,7 +1493,7 @@ namespace Conqueror
             rec.PrevRot = rec.CurrRot;
             m_Backend->GetBodyTransform(rec.Body, rec.CurrPos, rec.CurrRot);
         }
-        // Eklem kırılması ve çalışma zamanı değerleri
+        // Joint breaks and runtime values
         std::vector<std::pair<uint32_t, float>> broken;
         for (auto& [entity, list] : m_Joints)
         {
@@ -1534,7 +1544,8 @@ namespace Conqueror
                 }
                 ++it;
             }
-            // Kırılan eklem bileşen imzasını değiştirir (Broken); yeni imzayı kaydet ki yeniden kurulmasın
+            // A broken joint changes the component signature (Broken); record the new signature so it is
+            // not rebuilt
             if (!broken.empty() && broken.back().first == entity)
                 m_JointSignatures[entity] = ComputeJointSignature(entity);
         }
@@ -1562,7 +1573,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Bildirimler / eski API
+    //  Notifications / the old API
     // ════════════════════════════════════════
     void PhysicsWorld3D::MarkDirty(Entity entity)
     {
@@ -1584,7 +1595,7 @@ namespace Conqueror
         if (so != m_ShapeOwner.end() && so->second != e)
             m_Dirty.insert(so->second);
         RemoveOwner(e);
-        // Bu varlığa bağlı eklemler yeniden değerlendirilir
+        // The joints connected to this entity are reevaluated
         for (auto& [je, sig] : m_JointSignatures)
             m_Dirty.insert(je);
     }
@@ -1678,14 +1689,15 @@ namespace Conqueror
         {
             m_Backend->SetCharacterPosition(it->second.Character, position);
             it->second.LastWrittenPos = position;
-            // Ekrandaki ara değerleme de yeni yerden başlar: yoksa bir iki kare eski yer ile yeni yer arasından görünüyordu
-            // (Archviz'de 1-4 ile bakış noktası değişince ilk an başka bir görüntü)
+            // The on-screen interpolation starts from the new place too: otherwise for a frame or two it showed from
+            // between the old and the new place (in Archviz, a different image for a moment when the view point changed
+            // with 1-4)
             it->second.PrevPos = it->second.CurrPos = position;
             it->second.HasPose = true;
         }
     }
 
-    // ── Karakter ──
+    // ── Character ──
     bool PhysicsWorld3D::HasCharacter(Entity entity) const
     {
         return m_Characters.count((uint32_t)entity) != 0;
@@ -1700,7 +1712,8 @@ namespace Conqueror
 
     void PhysicsWorld3D::SyncCharacterTeleport(uint32_t e, CharacterRecord& rec)
     {
-        // Dışarıdan taşındıysa (betik / Inspector / yeniden doğma) fizik konumu ve ara değerleme o noktaya atlar
+        // If moved from outside (script / Inspector / respawn), the physics position and the interpolation jump
+        // to that point
         glm::vec3 p, s;
         glm::quat r;
         DecomposeWorld(e, p, r, s);
@@ -1725,11 +1738,12 @@ namespace Conqueror
         Entity ent{ (entt::entity)e, m_Scene };
         auto& cc = ent.GetComponent<CharacterControllerComponent>();
         SyncCharacterTeleport(e, it->second);
-        // İstek bu karenin hızına çevrilir; hareket fizik adımlarında yapılır (aynı karede birden çok çağrı toplanır)
+        // The request is turned into this frame's velocity; the motion is done in the physics steps (several calls in
+        // the same frame are summed)
         if (glm::length(displacement) >= cc.MinMoveDistance)
         {
             if (it->second.RequestFrame != m_FrameIndex)
-                it->second.RequestedVelocity = glm::vec3(0.0f);   // yeni karenin ilk isteği
+                it->second.RequestedVelocity = glm::vec3(0.0f);   // the first request of a new frame
             it->second.RequestFrame = m_FrameIndex;
             it->second.RequestedVelocity += displacement / std::max(m_ScriptDt, 1e-4f);
             it->second.Requested = true;
@@ -1754,7 +1768,8 @@ namespace Conqueror
                 rec.PrevPos = rec.CurrPos = now.Position;
                 rec.HasPose = true;
             }
-            // Betik önceki karede (ya da bu karede) hareket istediyse; istemediyse karakter durur
+            // If the script asked for a move in the previous frame (or this one); if not, the
+            // character stops
             const bool active = rec.Requested && rec.RequestFrame + 1 >= m_FrameIndex;
             const CharacterState st = active ? m_Backend->MoveCharacter(rec.Character, rec.RequestedVelocity * dt, dt)
                                              : m_Backend->GetCharacterState(rec.Character);
@@ -1815,7 +1830,7 @@ namespace Conqueror
                 m_Backend->SetJointMotor(rec.Joint, enabled, kind == kJointHinge ? glm::radians(targetVelocity) : targetVelocity, maxForce);
     }
 
-    // ── Sorgular ──
+    // ── Queries ──
     bool PhysicsWorld3D::Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, RaycastHit& hit, uint32_t layerMask, uint32_t ignoreEntity)
     {
         if (!m_Backend) return false;
@@ -1885,11 +1900,12 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Wheel Collider (Unity): ışınla süspansiyon + lastik sürtünmesi
+    //  Wheel Collider (Unity): ray suspension + tyre friction
     // ════════════════════════════════════════
     namespace
     {
-        // Unity WheelFrictionCurve: (0,0) -> uç nokta (eğim 0) -> asimptot -> sabit
+        // Unity WheelFrictionCurve: (0,0) -> the extremum point (slope 0) -> the asymptote ->
+        // constant
         float EvaluateWheelFriction(float slip, float exSlip, float exValue, float asSlip, float asValue)
         {
             slip = std::fabs(slip);
@@ -1909,7 +1925,7 @@ namespace Conqueror
 
     uint32_t PhysicsWorld3D::WheelOwner(uint32_t entity) const
     {
-        // Tekerlek çarpışma şekli değildir: kendisi ya da en yakın Rigidbody'li ata
+        // A wheel is not a collision shape: itself or the nearest ancestor with a Rigidbody
         Entity e{ (entt::entity)entity, m_Scene };
         for (int guard = 0; e && guard < 256; ++guard)
         {
@@ -1948,7 +1964,8 @@ namespace Conqueror
             auto& w = view.get<WheelColliderComponent>(e);
             const Handle body = m_Bodies[owner].Body;
 
-            // Fiziksel gövde pozu + tekerleğin gövdeye göre yerel dönüşümü (görsel ara değerlemeden bağımsız)
+            // The physical body pose + the wheel's local transform relative to the body (independent of the
+            // visual interpolation)
             glm::vec3 bp, op, os;
             glm::quat br, orot;
             m_Backend->GetBodyTransform(body, bp, br);
@@ -1960,7 +1977,7 @@ namespace Conqueror
             glm::vec3 top = glm::vec3(wheelM * glm::vec4(w.Center, 1.0f));
             glm::vec3 up = glm::normalize(glm::vec3(wheelM[1]));
             glm::vec3 fwd0 = glm::normalize(-glm::vec3(wheelM[2]));
-            // Unity: pozitif direksiyon açısı sağa döner
+            // Unity: a positive steer angle turns right
             glm::vec3 fwd = glm::angleAxis(glm::radians(-w.SteerAngle), up) * fwd0;
 
             const float travel = std::max(w.SuspensionDistance, 0.0f);
@@ -1973,7 +1990,8 @@ namespace Conqueror
             RaycastHit hit;
             bool grounded = m_Backend->Raycast(top, -up, travel + radius, filter, hit);
 
-            // Motor ve serbest dönme sönümü (fren temas çözümünde: kilitli tekerlek aracı tutar)
+            // Motor and free rotation damping (the brake in the contact solve: a locked wheel holds
+            // the vehicle)
             w.AngularVelocity += w.MotorTorque / inertia * dt;
             w.AngularVelocity -= w.AngularVelocity * std::min(1.0f, w.WheelDampingRate / inertia * dt);
             const float brakeTorque = std::max(w.BrakeTorque, 0.0f);
@@ -1995,7 +2013,8 @@ namespace Conqueror
                 continue;
             }
 
-            // Süspansiyon: yay (hedef konuma göre) + sönüm; sıkışma sınırında sert tampon
+            // Suspension: spring (relative to the target position) + damping; a hard bump stop at
+            // the compression limit
             float x = std::clamp(hit.Distance - radius, 0.0f, travel);
             float compression = travel - x;
             float compressionVel = w.LastCompression >= 0.0f ? (compression - w.LastCompression) / dt : 0.0f;
@@ -2005,7 +2024,7 @@ namespace Conqueror
                 load += w.Spring * 4.0f * (radius - hit.Distance);
             load = std::max(load, 0.0f);
 
-            // Temas noktasının zemine göre hızı (hareketli zemin desteklenir)
+            // The velocity of the contact point relative to the ground (moving ground is supported)
             Handle groundBody = BodyOf(hit.Entity);
             glm::vec3 vel = m_Backend->GetPointVelocity(body, hit.Point);
             bool groundDynamic = false;
@@ -2032,9 +2051,10 @@ namespace Conqueror
             float bodyMass = std::max(m_Backend->GetMass(body), 1e-3f);
             float massShare = bodyMass / (float)std::max(1, wheelsPerBody[owner]);
 
-            // Boyuna: kaymayı bu adımda gideren kuvvet uç değer sürtünmesini aşmıyorsa tekerlek tutunur (yuvarlanır);
-            // aşıyorsa kayar ve kuvvet sürtünme eğrisinden gelir (patinaj, kilitli tekerlek kızaklaması).
-            // Fren tekerleği durdurabiliyorsa tekerlek kilitlidir ve aracın kütle payını doğrudan taşır.
+            // Longitudinal: if the force removing the slip in this step does not exceed the extremum friction, the
+            // wheel grips (rolls); otherwise it slips and the force comes from the friction curve (wheelspin, a
+            // locked wheel skidding). If the brake can stop the wheel, the wheel is locked and carries the vehicle's
+            // mass share directly.
             const float peakLong = std::max(w.FwdExtremumValue, w.FwdAsymptoteValue) * w.FwdStiffness * load;
             bool locked = false;
             if (brakeTorque > 0.0f && std::fabs(w.AngularVelocity) <= brakeTorque / inertia * dt)
@@ -2052,7 +2072,7 @@ namespace Conqueror
                 fx = massShare * slipVel / dt;
                 if (std::fabs(fx) > peakLong)
                     fx = std::copysign(EvaluateWheelFriction(slipRatio, w.FwdExtremumSlip, w.FwdExtremumValue, w.FwdAsymptoteSlip, w.FwdAsymptoteValue) * w.FwdStiffness * load, slipVel);
-                // Fren tutamayacağı kadar tork gelirse tekerlek döner
+                // If more torque comes than the brake can hold, the wheel turns
                 float excess = std::fabs(fx) * radius - brakeTorque;
                 if (excess > 0.0f)
                     w.AngularVelocity -= std::copysign(excess, fx) / inertia * dt;
@@ -2066,14 +2086,15 @@ namespace Conqueror
                 w.AngularVelocity -= fx * radius / inertia * dt;
             }
 
-            // Yanal: yanal hızı söndüren kuvvet; uç değeri aşınca kayma açısına göre sürtünme eğrisi (savrulma)
+            // Lateral: a force damping the lateral velocity; past the extremum, the friction curve by the slip
+            // angle (a slide)
             float slipAngle = std::atan2(vLat, std::max(std::fabs(vLong), 0.5f));
             const float peakLat = std::max(w.SideExtremumValue, w.SideAsymptoteValue) * w.SideStiffness * load;
             float fy = -0.5f * massShare * vLat / dt;
             if (std::fabs(fy) > peakLat)
                 fy = std::copysign(EvaluateWheelFriction(slipAngle, w.SideExtremumSlip, w.SideExtremumValue, w.SideAsymptoteSlip, w.SideAsymptoteValue) * w.SideStiffness * load, fy);
 
-            // Sürtünme çemberi: birleşik kuvvet en büyük tutunmayı aşamaz
+            // Friction circle: the combined force cannot exceed the maximum grip
             float limit = std::max(peakLong, peakLat);
             float mag = std::sqrt(fx * fx + fy * fy);
             if (mag > limit && mag > 1e-6f)
@@ -2122,7 +2143,8 @@ namespace Conqueror
             float travel = std::max(w.SuspensionDistance, 0.0f);
             glm::vec3 center = top - up * (travel * (1.0f - std::clamp(w.Compression, 0.0f, 1.0f)));
 
-            // Modelin tekerleğe göre ilk dönüşü korunur (ör. Y eksenli silindir 90° yatırılmış)
+            // The model's initial rotation relative to the wheel is kept (e.g. a Y-axis cylinder
+            // laid 90°)
             if (!w.ModelOffsetCaptured)
             {
                 glm::vec3 mp, ms;

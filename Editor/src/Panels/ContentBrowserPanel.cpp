@@ -93,7 +93,7 @@ namespace Conqueror::Editor
             return buf;
         }
 
-        // Metni genişliğe sığdır (sonuna "...")
+        // Fit the text to the width (with "..." at the end)
         std::string Ellipsize(const std::string& text, float maxWidth)
         {
             if (ImGui::CalcTextSize(text.c_str()).x <= maxWidth)
@@ -101,7 +101,7 @@ namespace Conqueror::Editor
             std::string s = text;
             while (!s.empty() && ImGui::CalcTextSize((s + "...").c_str()).x > maxWidth)
             {
-                // UTF-8 güvenli kırpma
+                // UTF-8 safe trimming
                 do { s.pop_back(); } while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80);
             }
             return s + "...";
@@ -109,10 +109,10 @@ namespace Conqueror::Editor
 
         bool IsHidden(const fs::path& p)
         {
-            // İçe aktarma ayarları (.meta) ve sprite dilimleri (.cqsprite) yan dosyaları gizli (Unity gibi)
+            // The import settings (.meta) and sprite slice (.cqsprite) side files are hidden (as in Unity)
             if (p.extension() == ".meta" || p.extension() == ".cqsprite")
                 return true;
-            // Sprite Atlas paketi ("<atlas>.cqspriteatlas.png"): varlığın parçası
+            // The Sprite Atlas pack ("<atlas>.cqspriteatlas.png"): part of the asset
             if (p.filename().string().find(".cqspriteatlas.") != std::string::npos)
                 return true;
             std::string name = p.filename().string();
@@ -120,11 +120,11 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Varlık türleri
+    // ------------------------------------------------------------------ Asset types
 
     namespace
     {
-        // Her karede dosya okumamak için (değişim zamanıyla önbellekli)
+        // So the file is not read every frame (cached with the modification time)
         bool IsPrefabVariantCached(const fs::path& path)
         {
             static std::unordered_map<std::string, std::pair<fs::file_time_type, bool>> cache;
@@ -226,7 +226,7 @@ namespace Conqueror::Editor
         return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp";
     }
 
-    // ------------------------------------------------------------------ Temel
+    // ------------------------------------------------------------------ Basics
 
     ContentBrowserPanel::ContentBrowserPanel()
     {
@@ -265,7 +265,8 @@ namespace Conqueror::Editor
         m_Dirty = true;
     }
 
-    // Motorla gelen paketler (Resources/Packages): Content Browser'da proje Packages klasörünün altında, salt okunur
+    // The packages that come with the engine (Resources/Packages): in the Content Browser under the project's
+    // Packages folder, read-only
     static const fs::path& EnginePackagesDir()
     {
         static const fs::path dir = fs::path(SceneSerializer::ResolveAssetPath("CQ:Resources/Packages")).lexically_normal();
@@ -278,8 +279,8 @@ namespace Conqueror::Editor
         return !r.empty() && (p == r || (p.size() > r.size() && p.compare(0, r.size(), r) == 0 && p[r.size()] == '/'));
     }
 
-    // Salt okunur: motorla gelen paketler ve projenin Packages klasörü (Unity gibi: Packages içine + ile varlık oluşturulmaz,
-    // yapıştırılmaz, taşınmaz, silinmez, yeniden adlandırılmaz)
+    // Read-only: the packages that come with the engine and the project's Packages folder (as in Unity: inside Packages no
+    // assets are created with +, pasted, moved, deleted or renamed)
     bool ContentBrowserPanel::IsReadOnly(const fs::path& path)
     {
         if (IsUnder(path, EnginePackagesDir()))
@@ -297,7 +298,7 @@ namespace Conqueror::Editor
 
     void ContentBrowserPanel::NavigateTo(const fs::path& directory, bool recordHistory)
     {
-        // Unity: klasöre gitmek arama / başvuru süzgecini kapatır
+        // Unity: going to a folder closes the search / reference filter
         m_ResultsTitle.clear();
         m_Results.clear();
         std::error_code ec;
@@ -343,7 +344,7 @@ namespace Conqueror::Editor
             m_Entries.push_back(std::move(e));
         }
 
-        // Önce klasörler, sonra ada göre (büyük/küçük harf duyarsız)
+        // Folders first, then by name (case-insensitive)
         std::sort(m_Entries.begin(), m_Entries.end(), [](const Entry& a, const Entry& b) {
             if (a.IsDirectory != b.IsDirectory)
                 return a.IsDirectory;
@@ -363,7 +364,7 @@ namespace Conqueror::Editor
         if (it != m_Thumbnails.end() && it->second.WriteTime == entry.WriteTime)
             return it->second.Failed ? nullptr : it->second.Texture;
 
-        // Kare başına sınırlı yükleme (büyük klasörlerde takılmasın)
+        // A limited number of loads per frame (so large folders do not hitch)
         if (m_ThumbnailLoadsThisFrame >= 2)
             return nullptr;
         m_ThumbnailLoadsThisFrame++;
@@ -372,8 +373,8 @@ namespace Conqueror::Editor
         thumb.WriteTime = entry.WriteTime;
         try
         {
-            // Süzülerek küçültülmüş önizleme (272): görselin kendisi mipmap'siz (Sprite / UI) olabilir, kartta noktalı görünüyordu.
-            // stb'nin açamadığı biçimlerde (EXR, DDS, KTX...) eskisi gibi doku
+            // A filtered, downscaled preview (272): the image itself may have no mipmaps (Sprite / UI), and it looked dotted on the
+            // card. For formats stb cannot open (EXR, DDS, KTX ...) the texture as before
             thumb.Texture = Texture2D::CreateThumbnail(key, 320);
             if (!thumb.Texture)
                 thumb.Texture = Texture2D::Create(key);
@@ -396,7 +397,8 @@ namespace Conqueror::Editor
         const int w = (int)tex->GetWidth(), h = (int)tex->GetHeight();
         if (w <= 0 || h <= 0)
             return false;
-        // Kart v'yi ters çizer (uv0 = (0, 1)): ekranda en üstte görünen, dokunun son satırları
+        // The card draws v reversed (uv0 = (0, 1)): what shows at the very top on screen are the
+        // texture's last rows
         const int rows = std::max(1, h / 10);
         std::vector<uint8_t> px((size_t)w * rows * 4);
         glGetTextureSubImage(tex->GetRendererID(), 0, 0, h - rows, 0, w, rows, 1, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)px.size(), px.data());
@@ -409,7 +411,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void ContentBrowserPanel::OnImGuiRender()
     {
@@ -417,8 +419,8 @@ namespace Conqueror::Editor
         if (!ImGui::Begin("Content Browser"))
         {
             m_Focused = false;
-            // Sekme görünmüyorken (başka sekmenin arkasında / daraltılmış) bırakılan dosyalar da hemen içe aktarılır: eskiden sekme
-            // açılana kadar sırada bekliyor, işletim sisteminden bırakınca bazen hiçbir şey olmuyordu
+            // Files dropped while the tab is not visible (behind another tab / collapsed) are imported at once too: they used to
+            // wait in a queue until the tab was opened, and dropping from the operating system sometimes seemed to do nothing
             ImportPendingDrops();
             ImGui::End();
             return;
@@ -441,7 +443,7 @@ namespace Conqueror::Editor
         RefreshEntries();
         DrawToolbar();
 
-        // Sol: klasör ağacı (yeniden boyutlandırılabilir)
+        // Left: the folder tree (resizable)
         const float height = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - 2.0f;
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0.12f));
         ImGui::BeginChild("##FolderTree", ImVec2(m_TreeWidth, height), ImGuiChildFlags_None);
@@ -452,7 +454,7 @@ namespace Conqueror::Editor
         ImGui::EndChild();
         ImGui::PopStyleColor();
 
-        // Ayırıcı (sürüklenebilir)
+        // Splitter (draggable)
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::InvisibleButton("##TreeSplitter", ImVec2(5.0f, height));
         if (ImGui::IsItemHovered() || ImGui::IsItemActive())
@@ -464,7 +466,7 @@ namespace Conqueror::Editor
                                             ImGui::GetColorU32(ImGui::IsItemHovered() ? ImGuiCol_SeparatorHovered : ImGuiCol_Separator));
         ImGui::SameLine(0.0f, 0.0f);
 
-        // Sağ: içerik
+        // Right: the contents
         ImGui::BeginChild("##Content", ImVec2(0, height), ImGuiChildFlags_None);
         DrawContent();
         ImGui::EndChild();
@@ -495,7 +497,7 @@ namespace Conqueror::Editor
             return pressed;
         };
 
-        // "+▾" (Unity Project penceresi): Create menüsünü doğrudan açar
+        // "+▾" (the Unity Project window): opens the Create menu directly
         if (ImGui::Button(ICON_FA_PLUS " " ICON_FA_CARET_DOWN "##CreateMenu"))
             ImGui::OpenPopup("##CreateAsset");
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -510,7 +512,7 @@ namespace Conqueror::Editor
             ImportFile();
         ImGui::SameLine();
 
-        // Gezinme
+        // Navigation
         if (iconButton(ICON_FA_ARROW_LEFT, "Back", !m_BackStack.empty()))
         {
             m_ForwardStack.push_back(m_CurrentDirectory);
@@ -538,13 +540,13 @@ namespace Conqueror::Editor
         }
         ImGui::SameLine();
 
-        // Konum çubuğu (breadcrumb)
+        // Location bar (breadcrumb)
         {
             std::vector<fs::path> parts;
             const bool inEngine = IsReadOnly(m_CurrentDirectory);
             for (fs::path p = m_CurrentDirectory; ; p = p.parent_path())
             {
-                // Motor paketi: "<proje> > Packages > Core > ..." gibi gösterilir
+                // An engine package: shown like "<project> > Packages > Core > ..."
                 if (inEngine && p == EnginePackagesDir())
                 {
                     parts.push_back(m_BaseDirectory / "Packages");
@@ -572,7 +574,7 @@ namespace Conqueror::Editor
                 ImGui::PushID((int)i);
                 if (ImGui::Button(name.c_str()))
                     NavigateTo(parts[i]);
-                // Konum çubuğuna bırakılan dosyayı o klasöre taşı
+                // Move a file dropped onto the location bar into that folder
                 if (ImGui::BeginDragDropTarget())
                 {
                     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -581,12 +583,12 @@ namespace Conqueror::Editor
                 }
                 ImGui::PopID();
             }
-            // En sağ (son klasör) görünür kalsın
+            // So the far right (the last folder) stays visible
             ImGui::SetScrollHereX(1.0f);
             ImGui::EndChild();
         }
 
-        // Sağ: arama, görünüm, boyut
+        // Right: search, view, size
         ImGui::SameLine();
         ImGui::SetNextItemWidth(180.0f);
         ImGui::InputTextWithHint("##AssetSearch", ICON_FA_MAGNIFYING_GLASS "  Search assets", m_Search, sizeof(m_Search));
@@ -612,7 +614,7 @@ namespace Conqueror::Editor
         if (!fs::is_directory(path, ec) || depth > 32)
             return;
 
-        // Alt klasör var mı?
+        // Is there a subfolder?
         std::vector<fs::path> subdirs;
         for (fs::directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
         {
@@ -623,7 +625,8 @@ namespace Conqueror::Editor
         std::sort(subdirs.begin(), subdirs.end(), [](const fs::path& a, const fs::path& b) {
             return ToLower(a.filename().string()) < ToLower(b.filename().string());
         });
-        // Proje Packages klasörü: motor paketleri de burada listelenir (Unity'nin yerleşik paketleri gibi, kopyalanmaz)
+        // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
+        // copied)
         if (depth == 0 && path == m_BaseDirectory / "Packages")
             for (fs::directory_iterator it(EnginePackagesDir(), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
                 if (std::error_code ec2; it->is_directory(ec2))
@@ -638,7 +641,7 @@ namespace Conqueror::Editor
         if (depth == 0)
             flags |= ImGuiTreeNodeFlags_DefaultOpen;
 
-        // Geçerli klasörün ataları açık olsun
+        // Keep the ancestors of the current folder open
         std::string cur = m_CurrentDirectory.string(), self = path.string();
         if (cur.size() > self.size() && cur.compare(0, self.size(), self) == 0)
             ImGui::SetNextItemOpen(true, ImGuiCond_Always);
@@ -658,15 +661,15 @@ namespace Conqueror::Editor
         }
         if (readOnly && path.parent_path() == EnginePackagesDir() && ImGui::IsItemHovered())
             ImGui::SetTooltip("Built-in package (read-only)");
-        // Dosya yöneticisinden sürüklenen dosya ağaçtaki klasörün üstüne bırakılınca o klasöre girer (Unity Project penceresi gibi).
-        // Ağaç içerikten önce çizildiği için içerik bölümü bu karede bu bilgiyi silmez
+        // A file dragged from the file manager and dropped onto a folder in the tree goes into that folder (like the Unity Project
+        // window). Since the tree is drawn before the contents, the contents section does not erase this info this frame
         if (!readOnly && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
         {
             m_HoveredFolder = path;
             m_HoveredTreeFrame = ImGui::GetFrameCount();
         }
 
-        // İkon + ad
+        // Icon + name
         ImDrawList* dl = ImGui::GetWindowDrawList();
         float x = min.x + ImGui::GetTreeNodeToLabelSpacing();
         float y = min.y + ImGui::GetStyle().FramePadding.y;
@@ -690,11 +693,11 @@ namespace Conqueror::Editor
     {
         if (m_HoveredTreeFrame != ImGui::GetFrameCount())
             m_HoveredFolder.clear();
-        // Arama: tüm alt klasörlerde ara
+        // Search: search in all subfolders
         std::vector<Entry> searchResults;
         const bool searching = m_Search[0] != '\0';
         const std::vector<Entry>* entries = &m_Entries;
-        // Find References / Select Dependencies sonuçları (Unity'de Project penceresi süzgeci)
+        // The Find References / Select Dependencies results (the Project window filter in Unity)
         std::vector<Entry> resultEntries;
         if (!m_ResultsTitle.empty())
         {
@@ -792,7 +795,7 @@ namespace Conqueror::Editor
             {
                 nextCell();
                 DrawGridItem(e, thumb);
-                // Oku açılmış görsel: dilimleri peşinden gelir (Unity Project penceresi)
+                // An image with its arrow open: its slices follow it (Unity Project window)
                 if (m_ExpandedSheets.count(e.Path.string()))
                     if (auto sheet = SpriteSheet::Get(e.Path.string()))
                         for (const auto& slice : sheet->Sprites)
@@ -804,27 +807,28 @@ namespace Conqueror::Editor
             ImGui::PopStyleVar();
         }
 
-        // Boş alan: seçimi kaldır, bağlam menüsü, dışarıdan bırakma
+        // Empty area: clear the selection, the context menu, drops from outside
         ImVec2 rest = ImGui::GetContentRegionAvail();
         if (rest.y > 4.0f)
         {
             ImGui::InvisibleButton("##EmptyArea", ImVec2(std::max(rest.x, 1.0f), rest.y));
             if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
                 ClearSelection();
-            // Boş alana sağ tık: klasör menüsü (görünmez düğme pencere menüsünü engellemesin)
+            // A right click on an empty area: the folder menu (so the invisible button does not
+            // block the window menu)
             ImGui::OpenPopupOnItemClick("##ContentBackground", ImGuiPopupFlags_MouseButtonRight);
             if (ImGui::BeginDragDropTarget())
             {
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
                     MoveInto(fs::path((const char*)payload->Data), m_CurrentDirectory);
-                // Hiyerarşiden nesne bırak = prefab oluştur
+                // Dropping an object from the hierarchy = create a prefab
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ENTITY_NODE"))
                     CreatePrefabFrom(*(const Entity*)payload->Data, m_CurrentDirectory);
                 ImGui::EndDragDropTarget();
             }
         }
-        // Öğelerin arasındaki / yanındaki boşluk ve liste görünümünde satırların altı: hiçbir öğe (kaydırma çubuğu dahil)
-        // tıklanmadıysa seçim kalkar
+        // The space between / beside the items and below the rows in the list view: if no item (the scroll bar included)
+        // was clicked the selection is cleared
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
             !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive())
             ClearSelection();
@@ -837,7 +841,8 @@ namespace Conqueror::Editor
         m_SelectedSlice.clear();
         m_PendingInspectorAsset.clear();
         m_PendingInspectorSlice.clear();
-        // Inspector bir dosya gösteriyorsa boşalır (sahnedeki nesne seçimine dokunulmaz)
+        // If the Inspector shows a file it is emptied (the object selection in the scene is not
+        // touched)
         if (!EditorState::Get().GetSelectedAsset().empty())
             EditorState::Get().SelectAsset("");
     }
@@ -853,13 +858,13 @@ namespace Conqueror::Editor
         const ImU32 front = open ? IM_COL32(247, 205, 102, 255) : IM_COL32(236, 186, 78, 255);
         const ImU32 shade = IM_COL32(0, 0, 0, 40);
 
-        // Arka gövde + sekme
+        // The back body + the tab
         dl->AddRectFilled(ImVec2(o.x, o.y), ImVec2(o.x + w * 0.42f, o.y + h * 0.22f), back, r, ImDrawFlags_RoundCornersTop);
         dl->AddRectFilled(ImVec2(o.x, o.y + h * 0.12f), ImVec2(o.x + w, o.y + h), back, r);
-        // İçerik kağıdı
+        // The content paper
         if (hasContent)
             dl->AddRectFilled(ImVec2(o.x + w * 0.08f, o.y + h * 0.18f), ImVec2(o.x + w * 0.92f, o.y + h * 0.8f), IM_COL32(245, 245, 240, 255), r * 0.5f);
-        // Ön kapak
+        // The front cover
         dl->AddRectFilled(ImVec2(o.x, o.y + h * 0.30f), ImVec2(o.x + w, o.y + h), front, r);
         dl->AddLine(ImVec2(o.x + r, o.y + h * 0.30f + 1.0f), ImVec2(o.x + w - r, o.y + h * 0.30f + 1.0f), IM_COL32(255, 235, 170, 180), 1.0f);
         dl->AddRectFilled(ImVec2(o.x, o.y + h * 0.88f), ImVec2(o.x + w, o.y + h), shade, r, ImDrawFlags_RoundCornersBottom);
@@ -869,14 +874,14 @@ namespace Conqueror::Editor
     {
         AssetTypeInfo info = GetAssetTypeInfo(entry.Path, false);
 
-        // Resim önizlemesi
+        // Image preview
         if (auto tex = GetThumbnail(entry))
         {
             float tw = (float)tex->GetWidth(), th = (float)tex->GetHeight();
             float scale = std::min((size - 6.0f) / tw, (size - 6.0f) / th);
             ImVec2 sz(tw * scale, th * scale);
             ImVec2 p(min.x + (size - sz.x) * 0.5f, min.y + (size - sz.y) * 0.5f);
-            // Saydamlık için dama deseni
+            // A checker pattern for transparency
             const float cell = std::max(4.0f, size / 12.0f);
             dl->PushClipRect(p, ImVec2(p.x + sz.x, p.y + sz.y), true);
             for (float yy = p.y; yy < p.y + sz.y; yy += cell)
@@ -891,7 +896,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Belge şekli (kıvrık köşe) + tür rengi bandı + ikon
+        // A document shape (a folded corner) + a type colour band + an icon
         const float w = size * 0.70f, h = size * 0.86f;
         const ImVec2 o(min.x + (size - w) * 0.5f, min.y + (size - h) * 0.5f);
         const float fold = w * 0.26f;
@@ -903,7 +908,7 @@ namespace Conqueror::Editor
         ImVec2 foldPts[3] = { ImVec2(o.x + w - fold, o.y), ImVec2(o.x + w - fold, o.y + fold), ImVec2(o.x + w, o.y + fold) };
         dl->AddTriangleFilled(foldPts[0], foldPts[1], foldPts[2], IM_COL32(85, 89, 99, 255));
 
-        // Renkli bant ve uzantı
+        // The coloured band and the extension
         const float bandH = h * 0.22f;
         dl->AddRectFilled(ImVec2(o.x, o.y + h - bandH), ImVec2(o.x + w, o.y + h), info.Color);
         std::string ext = entry.Extension.empty() ? std::string("FILE") : entry.Extension.substr(1);
@@ -914,7 +919,7 @@ namespace Conqueror::Editor
         ImVec2 es = font->CalcTextSizeA(extSize, FLT_MAX, 0.0f, ext.c_str());
         dl->AddText(font, extSize, ImVec2(o.x + (w - es.x) * 0.5f, o.y + h - bandH + (bandH - es.y) * 0.5f), IM_COL32(20, 20, 24, 255), ext.c_str());
 
-        // Orta ikon (dinamik font boyutu ile keskin)
+        // The middle icon (sharp with a dynamic font size)
         const float iconSize = size * 0.30f;
         ImVec2 is = font->CalcTextSizeA(iconSize, FLT_MAX, 0.0f, info.Icon);
         dl->AddText(font, iconSize, ImVec2(o.x + (w - is.x) * 0.5f, o.y + (h - bandH - is.y) * 0.5f + fold * 0.2f), info.Color, info.Icon);
@@ -931,7 +936,8 @@ namespace Conqueror::Editor
         ImGui::PushID(entry.Path.string().c_str());
         const ImVec2 cellMin = ImGui::GetCursorScreenPos();
         ImGui::SetNextItemAllowOverlap();
-        // Kimlik dosya adını taşır (otomasyon testleri varlığı adıyla bulur); PushID(yol) içinde tekil
+        // The ID carries the file name (automation tests find the asset by name); unique inside
+        // PushID(path)
         ImGui::InvisibleButton(("##cell_" + entry.Path.filename().string()).c_str(), cellSize,
                                ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         if (selected && m_ScrollToSelected)
@@ -968,7 +974,8 @@ namespace Conqueror::Editor
 
         HandleItemInteraction(entry);
 
-        // Sürüm denetimi rozeti (Unity Project penceresindeki simgeler): değişti, eklendi, açık, kilitli
+        // The version control badge (the icons in the Unity Project window): modified, added, open,
+        // locked
         if (cellVisible && !entry.IsDirectory && VersionControl::IsEnabled())
         {
             const auto st = VersionControl::Get(entry.Path.string());
@@ -993,7 +1000,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Dilimli görsel: sağdaki ok dilimleri açar / kapar (Unity Project penceresi)
+        // A sliced image: the arrow on the right opens / closes the slices (Unity Project window)
         if (cellVisible && !entry.IsDirectory && IsSpriteImage(entry.Extension))
             if (auto sheet = SpriteSheet::Get(entry.Path.string()); sheet && !sheet->Sprites.empty())
             {
@@ -1018,7 +1025,7 @@ namespace Conqueror::Editor
                 dl->AddTriangleFilled(ImVec2(center.x - a * dir, center.y - b), ImVec2(center.x + a * dir, center.y), ImVec2(center.x - a * dir, center.y + b), IM_COL32(40, 40, 44, 255));
             }
 
-        // Ad / yeniden adlandırma
+        // Name / rename
         const ImVec2 textPos(cellMin.x + 6.0f, thumbMin.y + thumb + 4.0f);
         if (renaming)
         {
@@ -1041,7 +1048,7 @@ namespace Conqueror::Editor
             dl->AddText(ImVec2(cellMin.x + (cellW - tw) * 0.5f, textPos.y), ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
         }
 
-        // Kart sonrası imleci hücre sonuna koy (sonraki SameLine için)
+        // Put the cursor at the end of the cell after the card (for the next SameLine)
         ImGui::SetCursorScreenPos(ImVec2(cellMin.x, cellMin.y));
         ImGui::Dummy(cellSize);
         ImGui::PopID();
@@ -1059,7 +1066,7 @@ namespace Conqueror::Editor
         const bool hovered = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 cardMin(cellMin.x + 4.0f, cellMin.y + 2.0f), cardMax(cellMin.x + cellW - 4.0f, cellMin.y + cellSize.y - 2.0f);
-        // Dilimler görselden ayrılsın diye gri zemin (Unity'deki alt varlık şeridi)
+        // A grey background so the slices stand apart from the image (the sub-asset strip in Unity)
         dl->AddRectFilled(cardMin, cardMax, selected ? ImGui::GetColorU32(ImVec4(0.26f, 0.59f, 0.98f, 0.30f)) : hovered ? IM_COL32(255, 255, 255, 34) : IM_COL32(255, 255, 255, 18), 6.0f);
         if (selected)
             dl->AddRect(cardMin, cardMax, ImGui::GetColorU32(ImVec4(0.26f, 0.59f, 0.98f, 0.8f)), 6.0f, 0, 1.2f);
@@ -1112,7 +1119,7 @@ namespace Conqueror::Editor
             ImGui::TextDisabled("Sprite  |  %d x %d", (int)slice.Rect.z, (int)slice.Rect.w);
             ImGui::EndTooltip();
         }
-        // Sürükle: sahneye, Hiyerarşiye ve Sprite yuvalarına (yol + NUL + dilim adı)
+        // Drag: into the scene, the Hierarchy and the Sprite slots (path + NUL + slice name)
         if (ImGui::BeginDragDropSource())
         {
             m_PendingInspectorSlice.clear();
@@ -1196,8 +1203,8 @@ namespace Conqueror::Editor
                 m_RenamingPath.clear();
             m_SelectedPath = entry.Path;
             m_SelectedSlice.clear();
-            // Inspector dosyayı fare BIRAKILINCA gösterir, sürükleme başladıysa göstermez (Unity): seçili nesnenin bir
-            // yuvasına sürüklerken Inspector o nesnede kalır
+            // The Inspector shows the file when the mouse is RELEASED, not if a drag started (Unity): while dragging
+            // into a slot of the selected object the Inspector stays on that object
             if (!entry.IsDirectory && ImGui::IsItemClicked(ImGuiMouseButton_Left))
                 m_PendingInspectorAsset = entry.Path;
         }
@@ -1231,11 +1238,11 @@ namespace Conqueror::Editor
             }
         }
 
-        // Sürükle: diğer panellere (Inspector, Viewport, Lighting) ve klasörlere
+        // Drag: into the other panels (Inspector, Viewport, Lighting) and folders
         if (ImGui::BeginDragDropSource())
         {
             if (m_PendingInspectorAsset == entry.Path)
-                m_PendingInspectorAsset.clear();   // sürükleme: seçim Inspector'a geçmez
+                m_PendingInspectorAsset.clear();   // dragging: the selection does not pass to the Inspector
             std::string itemPath = entry.Path.string();
             ImGui::SetDragDropPayload("CONTENT_BROWSER_ITEM", itemPath.c_str(), itemPath.size() + 1);
             AssetTypeInfo info = GetAssetTypeInfo(entry.Path, entry.IsDirectory);
@@ -1244,7 +1251,7 @@ namespace Conqueror::Editor
             ImGui::TextUnformatted(entry.Path.filename().string().c_str());
             ImGui::EndDragDropSource();
         }
-        // Klasöre bırak = taşı
+        // Drop onto a folder = move
         if (entry.IsDirectory && ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -1257,7 +1264,7 @@ namespace Conqueror::Editor
         DrawItemContextMenu(entry);
     }
 
-    // Sağ tık menüleri ve Create menüsü: ContentBrowserMenus.cpp
+    // The right-click menus and the Create menu: ContentBrowserMenus.cpp
 
     void ContentBrowserPanel::DrawModals()
     {
@@ -1322,7 +1329,7 @@ namespace Conqueror::Editor
             return;
         const bool ctrl = ImGui::GetIO().KeyCtrl;
         const bool alt = ImGui::GetIO().KeyAlt;
-        // Unity Project penceresi kısayolları
+        // Unity Project window shortcuts
         if (ctrl && !alt && ImGui::IsKeyPressed(ImGuiKey_R, false))
         {
             m_Thumbnails.clear();
@@ -1344,7 +1351,7 @@ namespace Conqueror::Editor
             else if (alt && !ctrl && ImGui::IsKeyPressed(ImGuiKey_P, false))
                 OpenProperties(m_SelectedPath);
         }
-        // Dilim seçiliyken dosya işlemleri yok: Delete görseli silmesin
+        // No file operations while a slice is selected: so Delete does not delete the image
         if (!m_SelectedPath.empty() && m_SelectedSlice.empty())
         {
             if (ImGui::IsKeyPressed(ImGuiKey_F2, false))
@@ -1372,7 +1379,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Dosya işlemleri
+    // ------------------------------------------------------------------ File operations
 
     void ContentBrowserPanel::SetSearch(const std::string& query)
     {
@@ -1395,9 +1402,10 @@ namespace Conqueror::Editor
         return desired;
     }
 
-    // Varlık taşındı / yeniden adlandırıldı: projedeki sahne, prefab ve malzeme dosyalarında eski yolu yenisiyle değiştir
-    // (Unity bunu GUID ile yapar; bizde başvurular proje göreli yol). Açık sahnedeki nesneler, yüklü dokular ve geri alma
-    // geçmişi de güncellenir (394: yoksa açık sahne eski yolu tutup kaydedince başvuruyu geri bozuyordu)
+    // An asset was moved / renamed: replace the old path with the new one in the scene, prefab and material files in the
+    // project (Unity does this with GUIDs; here the references are project-relative paths). The objects in the open
+    // scene, the loaded textures and the undo history are updated too (394: otherwise the open scene kept the old path
+    // and broke the reference again when saved)
     static void FixAssetReferences(const fs::path& source, const fs::path& target)
     {
         MaterialAsset::OnFileMoved(source.string(), target.string());
@@ -1430,7 +1438,7 @@ namespace Conqueror::Editor
             ss << in.rdbuf();
             in.close();
             bool changed = false;
-            // "Assets/Old.cqmat" (tam yol ya da klasör öneki "Assets/Old/")
+            // "Assets/Old.cqmat" (a full path or a folder prefix "Assets/Old/")
             const std::string text = SceneSerializer::ReplaceAssetPath(ss.str(), oldRel, newRel, &changed);
             if (changed)
             {
@@ -1456,7 +1464,7 @@ namespace Conqueror::Editor
         }
         if (source.parent_path() == directory)
             return false;
-        // Klasörü kendi içine taşıma
+        // Moving a folder into itself
         std::string src = source.string(), dst = directory.string();
         if (dst.compare(0, src.size(), src) == 0 && (dst.size() == src.size() || dst[src.size()] == '/' || dst[src.size()] == '\\'))
         {
@@ -1467,7 +1475,7 @@ namespace Conqueror::Editor
         fs::rename(source, target, ec);
         if (ec)
         {
-            // Farklı dosya sistemleri: kopyala + sil
+            // Different file systems: copy + delete
             fs::copy(source, target, fs::copy_options::recursive, ec);
             if (!ec)
                 fs::remove_all(source, ec);
@@ -1478,12 +1486,12 @@ namespace Conqueror::Editor
             return false;
         }
         CQ_CORE_INFO("Moved: {0} -> {1}", source.string(), target.string());
-        // İçe aktarma ayarları dosyayla birlikte taşınır
+        // The import settings move together with the file
         if (fs::exists(source.string() + ".meta", ec))
             fs::rename(source.string() + ".meta", target.string() + ".meta", ec);
         if (fs::exists(source.string() + ".cqsprite", ec))
             fs::rename(source.string() + ".cqsprite", target.string() + ".cqsprite", ec);
-        // Sprite Atlas paketi ve içe aktarma ayarı
+        // The Sprite Atlas pack and its import settings
         if (fs::exists(source.string() + ".png", ec) && source.extension() == SpriteAtlases::Extension)
         {
             fs::rename(source.string() + ".png", target.string() + ".png", ec);
@@ -1527,7 +1535,7 @@ namespace Conqueror::Editor
         fs::path source = m_RenamingPath;
         m_RenamingPath.clear();
         std::string newName = m_RenameBuffer;
-        // Geçersiz karakterleri temizle
+        // Clean up invalid characters
         newName.erase(std::remove_if(newName.begin(), newName.end(), [](char c) {
             return c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|';
         }), newName.end());
@@ -1557,14 +1565,14 @@ namespace Conqueror::Editor
             fs::rename(source.string() + ".meta", target.string() + ".meta", ec);
         if (fs::exists(source.string() + ".cqsprite", ec))
             fs::rename(source.string() + ".cqsprite", target.string() + ".cqsprite", ec);
-        // Sprite Atlas paketi ve içe aktarma ayarı
+        // The Sprite Atlas pack and its import settings
         if (fs::exists(source.string() + ".png", ec) && source.extension() == SpriteAtlases::Extension)
         {
             fs::rename(source.string() + ".png", target.string() + ".png", ec);
             fs::rename(source.string() + ".png.meta", target.string() + ".png.meta", ec);
             SpriteAtlases::Invalidate();
         }
-        // Yeni oluşturulmuş betik yeniden adlandırıldıysa içindeki sınıf adını da güncelle (C#/Java'da zorunlu)
+        // If a newly created script was renamed, update the class name inside it too (required in C# / Java)
         if (source == m_NewScriptPath && !m_NewScriptClass.empty())
         {
             std::string newClass = target.stem().string();
@@ -1611,7 +1619,7 @@ namespace Conqueror::Editor
         fs::path target = MakeUniquePath(path);
         if (target == path)
             target = MakeUniquePath(path.parent_path() / (path.stem().string() + " Copy" + path.extension().string()));
-        // İçe aktarma ayarı / sprite kesimi de çoğaltılır (Unity Ctrl+D)
+        // The import settings / sprite slicing are duplicated too (Unity Ctrl+D)
         if (!CopyWithSidecars(path, target))
             return;
         m_SelectedPath = target;
@@ -1645,7 +1653,7 @@ namespace Conqueror::Editor
         m_Thumbnails.erase(path.string());
         if (m_SelectedPath == path)
             m_SelectedPath.clear();
-        // Silinen klasörün içindeysek üst klasöre çık
+        // If we are inside the deleted folder, go up to the parent folder
         std::string cur = m_CurrentDirectory.string(), del = path.string();
         if (cur.compare(0, del.size(), del) == 0)
             NavigateTo(path.parent_path(), false);
@@ -1654,7 +1662,8 @@ namespace Conqueror::Editor
 
     fs::path ContentBrowserPanel::CreateAsset(const std::string& kind)
     {
-        // Packages salt okunur (Unity gibi): orada açıkken oluşturma yapılmaz (menüler zaten kapalı; kısayollar da)
+        // Packages is read-only (as in Unity): nothing is created while it is open (the menus are already off; the
+        // shortcuts too)
         if (IsReadOnly(m_CurrentDirectory))
         {
             CQ_CORE_WARN("Content Browser: Packages are read-only, nothing is created there");
@@ -1689,11 +1698,12 @@ namespace Conqueror::Editor
                 else
                 {
                     TextureImportSettings settings = TextureImportSettings::DefaultsFor(TextureType::Sprite);
-                    settings.PixelsPerUnit = 256.0f;   // 256 px = 1 birim (Unity hazır şekilleri gibi)
+                    settings.PixelsPerUnit = 256.0f;   // 256 px = 1 unit (like the Unity built-in shapes)
                     settings.Save(path.string());
                     if (shape == "NineSliced")
                     {
-                        // 9-Sliced: köşeler (40 px) sabit kalır, Draw Mode Sliced / Tiled ile esner
+                        // 9-Sliced: the corners (40 px) stay fixed, it stretches with Draw Mode
+                        // Sliced / Tiled
                         SpriteSheet sheet;
                         sheet.TexturePath = path.string();
                         sheet.PixelsPerUnit = 256.0f;
@@ -1715,7 +1725,7 @@ namespace Conqueror::Editor
             }
             else if (kind == "scenetemplate")
             {
-                // Seçili sahne varsa şablon onu kullanır (Unity: Scene Template From Scene)
+                // If a scene is selected the template uses it (Unity: Scene Template From Scene)
                 SceneTemplates::SceneTemplate t;
                 const bool fromScene = m_SelectedPath.extension() == ".cqscene";
                 path = MakeUniquePath(dir / ((fromScene ? m_SelectedPath.stem().string() : std::string("New Scene")) + " Template" +
@@ -1753,7 +1763,7 @@ namespace Conqueror::Editor
             }
             else if (kind == "prefab")
             {
-                // Boş prefab (tek kök nesne); sahneye sürüklenip doldurulur
+                // An empty prefab (a single root object); dragged into the scene and filled
                 path = MakeUniquePath(dir / "New Prefab.cqprefab");
                 auto scene = std::make_shared<Scene>();
                 Entity root = scene->CreateEntity(path.stem().string());
@@ -1832,7 +1842,7 @@ namespace Conqueror::Editor
             else if (kind == "spriteatlas")
             {
                 SpriteAtlasAsset atlas;
-                // Seçili görsel / klasör pakete eklenir
+                // The selected image / folder is added to the pack
                 if (!m_SelectedPath.empty() && (fs::is_directory(m_SelectedPath, ec) || IsImage(ToLower(m_SelectedPath.extension().string()))) &&
                     m_SelectedPath != m_CurrentDirectory)
                     atlas.Objects.push_back(fs::relative(m_SelectedPath, m_BaseDirectory, ec).generic_string());
@@ -1853,7 +1863,7 @@ namespace Conqueror::Editor
                 TileDefinition def;
                 def.Name = kind == "ruletile" ? "New Rule Tile" : (kind == "animatedtile" ? "New Animated Tile" : "New Tile");
                 def.Color = glm::vec4(1.0f);
-                // Seçili görsel varsa karo onu kullanır (Unity: sprite'tan Tile)
+                // If an image is selected the tile uses it (Unity: a Tile from a sprite)
                 if (IsImage(ToLower(m_SelectedPath.extension().string())))
                     def.Texture = fs::relative(m_SelectedPath, m_BaseDirectory, ec).generic_string();
                 if (kind == "ruletile")
@@ -1872,7 +1882,7 @@ namespace Conqueror::Editor
             {
                 path = MakeUniquePath(dir / "New Physics Material 2D.cqphysmat2d");
                 PhysicsMaterialAsset m;
-                m.Friction = 0.4f;   // Unity PhysicsMaterial2D varsayılanı
+                m.Friction = 0.4f;   // The Unity PhysicsMaterial2D default
                 if (!PhysicsMaterials::Save(m, path.string()))
                     path.clear();
             }
@@ -1997,7 +2007,7 @@ namespace Conqueror::Editor
                 {
                     path = MakeUniquePath(dir / ("New " + def->Label + def->Extension));
                     SimpleAssets::Data data = SimpleAssets::Defaults(*def);
-                    // Search: o anki arama metni kaydedilir
+                    // Search: the current search text is saved
                     if (def->Kind == "SavedSearch")
                         data.Values["Query"] = m_Search;
                     if (!SimpleAssets::Save(path.string(), *def, data))
@@ -2047,13 +2057,13 @@ namespace Conqueror::Editor
                     std::ofstream f(path);
                     f << DataAssets::NewScriptTemplate(name, language);
                     f.close();
-                    m_NewScriptPath = path;   // adlandırınca sınıf adı da değişir
+                    m_NewScriptPath = path;   // renaming changes the class name too
                     m_NewScriptClass = name;
                 }
             }
             else if (kind == "animclip")
             {
-                // Unity Create > Animation > Animation Clip (Animation penceresinde düzenlenir)
+                // Unity Create > Animation > Animation Clip (edited in the Animation window)
                 PropertyClip clip;
                 path = MakeUniquePath(dir / (std::string("New Animation") + PropertyClips::Extension));
                 if (!PropertyClips::Save(path.string(), clip))
@@ -2061,7 +2071,7 @@ namespace Conqueror::Editor
             }
             else if (kind == "avatarmask")
             {
-                // Unity Create > Avatar Mask; seçili model varsa iskeleti kaynak olur
+                // Unity Create > Avatar Mask; if a model is selected its skeleton is the source
                 AvatarMask mask;
                 const std::string e = ToLower(m_SelectedPath.extension().string());
                 if (e == ".fbx" || e == ".glb" || e == ".gltf" || e == ".dae")
@@ -2072,7 +2082,7 @@ namespace Conqueror::Editor
             }
             else if (kind == "cubemap")
             {
-                // Unity Create > Legacy > Cubemap; seçili resim varsa panorama olarak kullanılır
+                // Unity Create > Legacy > Cubemap; if an image is selected it is used as a panorama
                 CubemapAssetData data;
                 if (IsImage(ToLower(m_SelectedPath.extension().string())))
                 {
@@ -2130,7 +2140,7 @@ namespace Conqueror::Editor
             else if (kind == "audiorandom")
             {
                 AudioRandomContainerAsset a;
-                // Seçili ses dosyası başlangıç klibi olur
+                // The selected sound file becomes the initial clip
                 const std::string ext = ToLower(m_SelectedPath.extension().string());
                 if (ext == ".wav" || ext == ".mp3" || ext == ".ogg" || ext == ".flac")
                     a.Clips.push_back(fs::relative(m_SelectedPath, m_BaseDirectory, ec).generic_string());
@@ -2140,7 +2150,8 @@ namespace Conqueror::Editor
             }
             else if (kind == "musicplaylist" || kind == "musicsync" || kind == "musicinteractive")
             {
-                // Etkileşimli müzik (Godot): seçili ses dosyası ilk parça / katman / klip olur
+                // Interactive music (Godot): the selected sound file becomes the first segment /
+                // layer / clip
                 MusicAsset a;
                 a.Kind = kind == "musicsync" ? MusicAsset::Type::Synchronized : kind == "musicinteractive" ? MusicAsset::Type::Interactive
                                                                                     : MusicAsset::Type::Playlist;
@@ -2255,7 +2266,8 @@ namespace Conqueror::Editor
                 std::string name = path.stem().string();
                 name.erase(std::remove(name.begin(), name.end(), ' '), name.end());
                 std::ofstream f(path);
-                // Native Script (motorun tam C++ API'si): Native Script bileşenine sürüklenir, motor Play'de derler
+                // Native Script (the engine's full C++ API): dragged onto a Native Script component, the engine
+                // compiles it on Play
                 f << "#include \"Scripting/ScriptableEntity.h\"\n#include \"Scene/Components.h\"\n\n"
                      "// Native Script: drag this file onto a Native Script component. The engine compiles it when you press Play\n"
                      "// (only when the file changed); builds ship the compiled library.\n"
@@ -2305,10 +2317,10 @@ namespace Conqueror::Editor
         if (ext == ".cqmat" || ext == ".cqmatfunc")
         {
             if (!IsReadOnly(path))
-                MaterialEditorUI::OpenGraph(path.string());   // Unreal: malzeme çift tıkla Material Editor'de açılır
+                MaterialEditorUI::OpenGraph(path.string());   // Unreal: a material opens in the Material Editor on a double click
             return;
         }
-        // Grafik varlıkları kendi düzenleyicisinde açılır; Inspector'da düzenlenen varlıklar açılınca dosya yöneticisi çıkmaz
+        // Graph assets open in their own editor; for assets edited in the Inspector no file manager comes up when opened
         if (NodeAssetPanel::SchemaForExtension(ext) || ext == ".cqsearch" || ext == ".cqeqs" || ext == UIToolkit::DocumentExtension || ext == UIToolkit::StyleExtension)
         {
             if (m_FileOpenCallback)
@@ -2360,8 +2372,8 @@ namespace Conqueror::Editor
         for (const std::string& file : m_DroppedFiles)
         {
             std::error_code ec;
-            // Tarayıcıdan sürüklenen resim / dosya (Chrome, Firefox Linux'ta yalnız adresini verir): indirilir. Unity / Unreal'de
-            // tarayıcı dosyayı kendisi verdiği için sürükleme çalışır; burada adres sessizce "bulunamadı" sayılıyordu
+            // An image / file dragged from a browser (Chrome, Firefox give only its address on Linux): downloaded. In Unity /
+            // Unreal dragging works since the browser gives the file itself; here the address was silently counted as "not found"
             if (file.rfind("http://", 0) == 0 || file.rfind("https://", 0) == 0)
             {
                 std::string name = file.substr(0, file.find_first_of("?#"));
@@ -2392,7 +2404,8 @@ namespace Conqueror::Editor
             }
             if (fs::weakly_canonical(source.parent_path(), ec) == fs::weakly_canonical(target, ec))
             {
-                // Zaten bu klasörde: kopyalanmaz, ama seçilip gösterilir (eskiden sessizce atlanıyordu)
+                // Already in this folder: not copied, but selected and shown (it used to be skipped
+                // silently)
                 CQ_CORE_INFO("Already in this folder: {0}", file);
                 m_SelectedPath = source;
                 m_ScrollToSelected = true;
@@ -2413,8 +2426,8 @@ namespace Conqueror::Editor
         }
         m_DroppedFiles.clear();
         m_Dirty = true;
-        // İçe aktarılan dosyanın klasörü gösterilir (imlecin altındaki klasöre ya da salt okunur Packages yerine Assets'e gidince
-        // dosya görünmüyor, bırakma hiçbir şey yapmamış gibi duruyordu)
+        // The folder of the imported file is shown (when going to the folder under the cursor or to Assets instead of the
+        // read-only Packages, the file was not visible and the drop looked like it did nothing)
         if (any && target != m_CurrentDirectory)
         {
             const fs::path selected = m_SelectedPath;

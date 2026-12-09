@@ -1,6 +1,6 @@
 // Laser Tag (like Roblox's Laser Tag template): Blue (you + 3 bots) - Red (4 bots), laser guns, lit vests, a dark
 // neon arena; the first team to reach 25 hits wins, a hit player respawns at their base after 3 s.
-// @EditorCamera 26 10 20 0 1.5 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 26 10 20 0 1.5 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 var sun = OutdoorLighting(-60, 20);
 EntitySetComponentField(sun, "DirectionalLight", "Intensity", 0.7);
 EntitySetComponentField(sun, "DirectionalLight", "Color", {r: 0.55, g: 0.6, b: 1.0});

@@ -2,7 +2,7 @@
 // Line curve + Spline Extrude profiles, editable; the textures and data from make_track.py), the Khronos CarConcept
 // car (Wheel Collider suspension, an automatic gearbox, engine sound), a 3-lap time trial with 8 checkpoints, a
 // speed / RPM / gear / lap HUD, a pit building, a grandstand, tyre barriers.
-// @EditorCamera 16 22 -4.4 0.81 0.6 83.98   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 16 22 -4.4 0.81 0.6 83.98   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-38, -32);
 RenderSettingSet("Fog.Density", 0.0018);
 RenderSettingSet("Post.BloomIntensity", 0.18);

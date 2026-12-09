@@ -22,7 +22,7 @@ namespace Conqueror::CQS
 
         // Returns the module function (nullptr on errors)
         CQSFunctionObject* Compile(const ASTNodePtr& root, const std::string& sourceName);
-        // REPL: tek ifadeyi "return <ifade>" fonksiyonuna derler
+        // REPL: compiles a single expression into a "return <expression>" function
         CQSFunctionObject* CompileExpression(const ASTNodePtr& expr, const std::string& sourceName);
 
         bool HasErrors() const { return !m_Errors.empty(); }
@@ -106,14 +106,14 @@ namespace Conqueror::CQS
         std::unordered_map<int, int> m_GlobalRefs;      // global slot -> the line of first use (unknown name warning)
         std::unordered_set<int> m_GlobalDefs;
 
-        // ── Hata ──
+        // ── Errors ──
         void Error(int line, const std::string& message);
         void Warning(int line, const std::string& message);
 
         // ── Emit ──
         int  Emit(OpCode op, int a = 0, int b = 0, int c = 0);
         int  EmitJump(OpCode op);
-        void PatchJump(int at);              // hedef = mevcut konum
+        void PatchJump(int at);              // target = the current position
         void PatchJumpTo(int at, int target);
         void EmitLoop(int target);
         int  CurrentPos() const;
@@ -125,13 +125,13 @@ namespace Conqueror::CQS
         void EmitConstant(const Value& v);
         int  GlobalSlot(const std::string& name);
 
-        // ── Fonksiyonlar ──
+        // ── Functions ──
         void BeginFunction(FunctionState& state, const std::string& name, bool isMethod);
         CQSFunctionObject* EndFunction();
         void CompileFunctionBody(FunctionState& state, const std::vector<ASTNodePtr>& params, const ASTNodePtr& body, bool expressionBody);
         void EmitClosure(FunctionState& state);
 
-        // ── Kapsam / yereller ──
+        // ── Scope / locals ──
         void BeginScope();
         void EndScope();
         int  DeclareLocal(const std::string& name, int line);   // makes the value on top a local
@@ -142,7 +142,7 @@ namespace Conqueror::CQS
         int  AddUpvalue(FunctionState* fs, uint16_t index, bool isLocal, const std::string& name);
         bool EmitThis(int line);                                  // push this onto the stack
 
-        // ── Bildirimler ──
+        // ── Declarations ──
         void CompileStatement(const ASTNodePtr& node);
         void CompileVarDecl(VarDeclNode* node, bool global);
         void CompileFuncDecl(FuncDeclNode* node, bool global);
@@ -187,7 +187,7 @@ namespace Conqueror::CQS
         struct VarRef
         {
             VarKind Kind = VarKind::Global;
-            int     Index = 0;          // slot / upvalue / alan slotu / global
+            int     Index = 0;          // slot / upvalue / field slot / global
             std::string Name;
         };
         VarRef ResolveVariable(const std::string& name, int line);

@@ -35,7 +35,7 @@ namespace Conqueror
 
         // Runtime (not serialised)
         uint64_t NetworkId = 0;
-        uint32_t OwnerClientId = 0;        // 0 = sunucu / host
+        uint32_t OwnerClientId = 0;        // 0 = server / host
         bool Spawned = false;
     };
 
@@ -76,7 +76,7 @@ namespace Conqueror
         int Authority = 0;                 // 0 Server, 1 Owner (the client drives its own object)
         bool Interpolate = true;
         float PositionThreshold = 0.001f;  // not sent unless it changed by this much
-        float RotationThreshold = 0.1f;    // derece
+        float RotationThreshold = 0.1f;    // degrees
 
         // Runtime
         glm::vec3 LastSentPosition{ 1e30f };

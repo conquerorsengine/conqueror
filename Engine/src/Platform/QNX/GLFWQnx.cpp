@@ -321,7 +321,7 @@ namespace
         s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = right[2] ? AxisValue(right[2]) : ((buttons & SCREEN_R2_GAME_BUTTON) ? 1.0f : -1.0f);
     }
 
-    // timeout: 0 = bekleme, ~0 = olay gelene kadar (nanosaniye)
+    // timeout: 0 = no wait, ~0 = until an event comes (nanoseconds)
     void PumpEvents(uint64_t timeout)
     {
         if (!s.Context || !s.Event)
@@ -443,7 +443,7 @@ extern "C"
 
     GLFWwindow* glfwCreateWindow(int width, int height, const char* title, GLFWmonitor*, GLFWwindow*)
     {
-        if (s.Window || !s.Context) return nullptr;   // tek pencere
+        if (s.Window || !s.Context) return nullptr;   // a single window
         if (!InitDisplay())
         {
             ReportError(GLFW_API_UNAVAILABLE, "EGL display initialization failed");

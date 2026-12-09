@@ -45,8 +45,8 @@
 #include <cmath>
 #include <filesystem>
 
-// Oyun arayüzü (UI canvas öğeleri), parçacık sistemleri, betikler arası mesajlaşma ve kalıcı oyuncu tercihleri (PlayerPrefs).
-// Hedef argümanı: varlık kimliği (sayı), varlık adı (metin) ya da -1/null (betiğin kendi varlığı).
+// The game UI (UI canvas elements), particle systems, messaging between scripts and persistent player preferences
+// (PlayerPrefs). The target argument: an entity ID (number), an entity name (text) or -1/null (the script's own entity).
 namespace Conqueror::CQS
 {
     namespace
@@ -105,7 +105,7 @@ namespace Conqueror::CQS
 
         std::string Text(const Value& v) { return v.IsString() ? v.AsString()->Value : v.IsNull() ? std::string() : v.ToString(); }
 
-        // (r, g, b, a = 1) ya da {r, g, b, a} / {x, y, z, w} / [r, g, b, a]
+        // (r, g, b, a = 1) or {r, g, b, a} / {x, y, z, w} / [r, g, b, a]
         glm::vec4 ReadColor(int argc, Value* args, int i)
         {
             glm::vec4 c{ 1.0f };
@@ -149,7 +149,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }
 
-        // Kendisi ya da (buton etiketi gibi) bir alt öğe
+        // Itself or a child element (like a button label)
         template<typename T>
         T* SelfOrChild(Entity e, int depth = 0)
         {
@@ -193,7 +193,8 @@ namespace Conqueror::CQS
             return e && e.HasComponent<TagComponent>() ? e.GetComponent<TagComponent>().Tag : empty;
         }
 
-        // Olay hedefle eşleşiyor mu: kimlik -> kaynak varlık, metin -> olay adı ya da kaynak adı
+        // Does the event match the target: ID -> the source entity, text -> the event name or the
+        // source name
         bool EventMatches(const UIEvent& ev, const Value& target)
         {
             if (target.IsString())
@@ -205,7 +206,7 @@ namespace Conqueror::CQS
             return e && ev.Source && (uint32_t)ev.Source == (uint32_t)e;
         }
 
-        // Varlığın canlı betik örnekleri (bu karede silinenler hariç)
+        // The entity's live script instances (except those deleted this frame)
         std::vector<std::pair<Scripting::ScriptRuntime*, void*>> ScriptsOf(Entity e)
         {
             std::vector<std::pair<Scripting::ScriptRuntime*, void*>> out;
@@ -217,7 +218,8 @@ namespace Conqueror::CQS
             return out;
         }
 
-        // Henüz örneklenmemiş betik (aynı karede Instantiate / AddScript): alan bildirilmiş mi, varsayılanı ne?
+        // A script not instantiated yet (Instantiate / AddScript in the same frame): is the field declared,
+        // what is its default?
         bool PendingScriptField(const ConquerorScriptData& script, const std::string& field, Scripting::ScriptValue* defaultValue)
         {
             auto* runtime = Scripting::ScriptRuntimes::ForPath(script.ScriptPath);
@@ -246,7 +248,8 @@ namespace Conqueror::CQS
             return false;
         }
 
-        // Yöntemi olan örneklere çağrı; argümanlar kopyalanır (iç içe çağrı VM yığınını büyütebilir)
+        // A call to the instances that have the method; the arguments are copied (a nested call can
+        // grow the VM stack)
         int SendTo(const std::vector<std::pair<Scripting::ScriptRuntime*, void*>>& targets, const std::string& method, std::vector<Value> args)
         {
             int handled = 0;
@@ -262,8 +265,8 @@ namespace Conqueror::CQS
 
         ParticleSystemComponent* Particles(Entity e) { return Get<ParticleSystemComponent>(e); }
 
-        // Görsel betik değişken kapsamları (Unity Object / Scene / Application): VM global sözlüğünde (GC kökü; VM oyun başında
-        // yeniden kurulunca sıfırlanır: Application değişkenleri oyun boyunca yaşar)
+        // The visual script variable scopes (Unity Object / Scene / Application): in the VM global dictionary (a GC root; reset
+        // when the VM is rebuilt at game start: the Application variables live for the whole game)
         CQSMapObject* VisualVariableStore(const std::string& scope)
         {
             CQSVM* vm = CQSEngine::GetVM();
@@ -287,7 +290,8 @@ namespace Conqueror::CQS
             return m.AsMap();
         }
 
-        // Saved kapsamı: PlayerPrefs "VS.<ad>" anahtarında türü işaretli metin (b:, n:, s:, z:, j: JSON)
+        // The Saved scope: a type-tagged text in the PlayerPrefs "VS.<name>" key (b:, n:, s:, z:, j:
+        // JSON)
         void StoreSavedVariable(const std::string& name, const Value& v)
         {
             std::string enc;
@@ -419,14 +423,16 @@ namespace Conqueror::CQS
             if (auto* raw = Get<UIRawImageComponent>(e)) { raw->TexturePath = resolved; return Value::MakeBool(true); }
             return Value::MakeBool(false);
         }, 2);
-        // UISetUVRect(target, x, y, w, h): Raw Image'ın doku dikdörtgeni (atlas / kaydırmalı arka plan)
+        // UISetUVRect(target, x, y, w, h): the Raw Image's texture rectangle (an atlas / a scrolling
+        // background)
         vm->DefineNative("UISetUVRect", [](int argc, Value* args) -> Value {
             auto* raw = argc >= 5 ? Get<UIRawImageComponent>(Target(args[0])) : nullptr;
             if (!raw) return Value::MakeBool(false);
             raw->UVRect = { Num(argc, args, 1), Num(argc, args, 2), Num(argc, args, 3, 1.0f), Num(argc, args, 4, 1.0f) };
             return Value::MakeBool(true);
         }, 5);
-        // UISetAlpha(target, alpha): Canvas Group saydamlığı (yoksa eklenir) — tüm alt ağaç solar
+        // UISetAlpha(target, alpha): the Canvas Group transparency (added if missing) — the whole
+        // subtree fades
         vm->DefineNative("UISetAlpha", [](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
             if (!e || !e.HasComponent<RectTransformComponent>()) return Value::MakeBool(false);
@@ -438,7 +444,8 @@ namespace Conqueror::CQS
             auto* group = Get<UICanvasGroupComponent>(TargetArg(argc, args));
             return Value::MakeFloat(group ? group->Alpha : 1.0f);
         }, -1);
-        // UISetGroupInteractable(target, on): Canvas Group ile tüm alt ağacın etkileşimini aç / kapat
+        // UISetGroupInteractable(target, on): turn the interaction of the whole subtree on / off with
+        // a Canvas Group
         vm->DefineNative("UISetGroupInteractable", [](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
             if (!e || !e.HasComponent<RectTransformComponent>()) return Value::MakeBool(false);
@@ -447,7 +454,7 @@ namespace Conqueror::CQS
             group.BlocksRaycasts = group.Interactable || group.BlocksRaycasts;
             return Value::MakeBool(true);
         }, 2);
-        // Klavye / gamepad gezinmesinde seçili öğe
+        // The element selected in keyboard / gamepad navigation
         vm->DefineNative("UISetSelected", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene) return Value::MakeBool(false);
@@ -530,7 +537,8 @@ namespace Conqueror::CQS
         vm->DefineNative("UIGetSize", [](int argc, Value* args) -> Value {
             auto* rt = Get<RectTransformComponent>(TargetArg(argc, args));
             if (!rt) return Value::MakeNull();
-            // Hesaplanmış dikdörtgen (çapalarla esneyen öğeler için gerçek boyut); henüz yoksa SizeDelta
+            // The computed rectangle (the real size for elements stretching with anchors); SizeDelta if
+            // not there yet
             glm::vec2 size(rt->ComputedRect.z, rt->ComputedRect.w);
             return Vec2(size.x > 0.0f || size.y > 0.0f ? size : rt->SizeDelta);
         }, -1);
@@ -596,9 +604,9 @@ namespace Conqueror::CQS
         }, -1);
 
         // ================================================================ Player Input (Unity Input System)
-        // PlayerInputValue(target, "Jump") -> float, PlayerInputPressed / Released(target, "Jump") -> bool (bu kare),
+        // PlayerInputValue(target, "Jump") -> float, PlayerInputPressed / Released(target, "Jump") -> bool (this frame),
         // PlayerInputMove(target) -> {x, y}, PlayerInputLook(target) -> {x, y}, PlayerInputIndex(target) -> gamepad
-        // Tek argüman: eylem adı (betiğin kendi varlığı); iki argüman: (hedef, eylem)
+        // One argument: the action name (the script's own entity); two arguments: (target, action)
         auto playerArgs = [](int argc, Value* args, std::string& action) -> PlayerInputComponent* {
             if (argc <= 0) return nullptr;
             action = Text(args[argc >= 2 ? 1 : 0]);
@@ -631,7 +639,8 @@ namespace Conqueror::CQS
             auto* p = Get<PlayerInputComponent>(TargetArg(argc, args));
             return Value::MakeInt(p ? p->PlayerIndex : -1);
         }, -1);
-        // Input Actions varlığıyla (Unity InputAction): ReadValue<Vector2>, phase, WasPerformedThisFrame ...
+        // With an Input Actions asset (Unity InputAction): ReadValue<Vector2>, phase, WasPerformedThisFrame
+        // ...
         vm->DefineNative("PlayerInputVector", [playerArgs](int argc, Value* args) -> Value {
             std::string action;
             auto* p = playerArgs(argc, args, action);
@@ -676,7 +685,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, -1);
         // ================================================================ Data Asset (Unity ScriptableObject)
-        // LoadDataAsset("Assets/Data/Sword.cqdata") -> {alan: değer ...} (sınıf varsayılanları + dosyadaki değerler)
+        // LoadDataAsset("Assets/Data/Sword.cqdata") -> {field: value ...} (the class defaults + the values in the file)
         vm->DefineNative("LoadDataAsset", [](int argc, Value* args) -> Value {
             if (argc < 1 || !args[0].IsString()) return Value::MakeNull();
             std::vector<std::pair<std::string, Scripting::ScriptValue>> fields;
@@ -686,7 +695,7 @@ namespace Conqueror::CQS
                 m->Entries[name] = Scripting::ScriptRuntimes::ToValue(v);
             return Value::MakeObject(m);
         }, 1);
-        // DataAssetGet("Assets/Data/Sword.cqdata", "damage") -> değer (yoksa null)
+        // DataAssetGet("Assets/Data/Sword.cqdata", "damage") -> value (null if missing)
         vm->DefineNative("DataAssetGet", [](int argc, Value* args) -> Value {
             if (argc < 2 || !args[0].IsString() || !args[1].IsString()) return Value::MakeNull();
             std::vector<std::pair<std::string, Scripting::ScriptValue>> fields;
@@ -697,7 +706,7 @@ namespace Conqueror::CQS
             return Value::MakeNull();
         }, 2);
         // ================================================================ Curve (Unreal Curve Float / Vector / Linear Color)
-        // CurveEvaluate("Assets/Curves/Jump.cqcurve", t) -> sayı (Float), {x, y, z} (Vector), {r, g, b, a} (Color)
+        // CurveEvaluate("Assets/Curves/Jump.cqcurve", t) -> number (Float), {x, y, z} (Vector), {r, g, b, a} (Color)
         vm->DefineNative("CurveEvaluate", [](int argc, Value* args) -> Value {
             if (argc < 2 || !args[0].IsString()) return Value::MakeNull();
             const CurveAsset* c = CurveAssets::Get(args[0].AsString()->Value);
@@ -712,7 +721,7 @@ namespace Conqueror::CQS
             m->Entries["a"] = Value::MakeFloat(v.a);
             return Value::MakeObject(m);
         }, 2);
-        // CurveTimeRange("...cqcurve") -> {x: ilk anahtar zamanı, y: son anahtar zamanı}
+        // CurveTimeRange("...cqcurve") -> {x: the first key time, y: the last key time}
         vm->DefineNative("CurveTimeRange", [](int argc, Value* args) -> Value {
             if (argc < 1 || !args[0].IsString()) return Value::MakeNull();
             const CurveAsset* c = CurveAssets::Get(args[0].AsString()->Value);
@@ -721,7 +730,7 @@ namespace Conqueror::CQS
             c->Range(t0, t1, v0, v1);
             return Vec2(glm::vec2(t0, t1));
         }, 1);
-        // Project-wide Actions (Project Settings > Input): "Jump" ya da "Player/Jump"
+        // Project-wide Actions (Project Settings > Input): "Jump" or "Player/Jump"
         auto projectWide = [](int argc, Value* args) -> const InputActionState* {
             return argc >= 1 && args[0].IsString() ? InputActionRuntime::FindProjectWide(args[0].AsString()->Value) : nullptr;
         };
@@ -746,7 +755,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(st && st->CanceledThisFrame);
         }, 1);
         // ================================================================ Cloth
-        // ClothGetBounds([target]) -> {minX, minY, minZ, maxX, maxY, maxZ}: kumaşın dünya uzayı sınırları
+        // ClothGetBounds([target]) -> {minX, minY, minZ, maxX, maxY, maxZ}: the cloth's world-space bounds
         vm->DefineNative("ClothGetBounds", [](int argc, Value* args) -> Value {
             Entity e = TargetArg(argc, args);
             auto* mr = Get<MeshRendererComponent>(e);
@@ -805,7 +814,8 @@ namespace Conqueror::CQS
             return Value::MakeInt(v ? v->Frame : -1);
         }, -1);
 
-        // ================================================================ Gezinme (NavMesh) — hedefli sürümler
+        // ================================================================ Navigation (NavMesh) — targeted
+        // versions
         vm->DefineNative("NavAgentSetDestination", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = argc >= 4 ? Target(args[0]) : Entity{};
@@ -818,7 +828,7 @@ namespace Conqueror::CQS
             if (scene && e) NavAgents::Stop(*scene, (uint32_t)e, false);
             return Value::MakeNull();
         }, -1);
-        // NavWarp([target,] x, y, z): ajanı ağ üzerinde bir noktaya ışınla
+        // NavWarp([target,] x, y, z): teleport the agent to a point on the mesh
         vm->DefineNative("NavWarp", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             const int o = argc >= 4 ? 1 : 0;
@@ -846,7 +856,7 @@ namespace Conqueror::CQS
                 return Value::MakeNull();
             return Vec3(p);
         }, -1);
-        // NavFindPath(x0, y0, z0, x1, y1, z1) -> [{x, y, z}, ...] (boş: yol yok)
+        // NavFindPath(x0, y0, z0, x1, y1, z1) -> [{x, y, z}, ...] (empty: no path)
         vm->DefineNative("NavFindPath", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             auto* list = new CQSListObject();
@@ -856,7 +866,8 @@ namespace Conqueror::CQS
                     list->Elements.push_back(Vec3(p.Position));
             return Value::MakeObject(list);
         }, 6);
-        // NavRaycast(x0, y0, z0, x1, y1, z1) -> true: engelsiz; false: Hit noktası NavRaycastHit() ile
+        // NavRaycast(x0, y0, z0, x1, y1, z1) -> true: unobstructed; false: the hit point with
+        // NavRaycastHit()
         vm->DefineNative("NavRaycast", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 6) return Value::MakeNull();
@@ -870,8 +881,8 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }, 6);
 
-        // ================================================================ 2D gezinme (Godot NavigationAgent2D / NavigationServer2D)
-        // NavAgent2DSetTarget([target,] x, y) -> bool: Godot'daki target_position
+        // ================================================================ 2D navigation (Godot NavigationAgent2D / NavigationServer2D)
+        // NavAgent2DSetTarget([target,] x, y) -> bool: target_position in Godot
         vm->DefineNative("NavAgent2DSetTarget", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             const int o = argc >= 3 ? 1 : 0;
@@ -914,7 +925,8 @@ namespace Conqueror::CQS
                     list->Elements.push_back(Vec2(p));
             return Value::MakeObject(list);
         }, -1);
-        // Nav2DFindPath(x0, y0, x1, y1) -> [{x, y}] (boş: yol yok; hedefe varılamazsa en yakın noktaya)
+        // Nav2DFindPath(x0, y0, x1, y1) -> [{x, y}] (empty: no path; to the nearest point if the target
+        // cannot be reached)
         vm->DefineNative("Nav2DFindPath", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             auto* list = new CQSListObject();
@@ -941,7 +953,8 @@ namespace Conqueror::CQS
             return Value::MakeNull();
         }, 0);
 
-        // GetBonePosition(target, "LeftHand") -> {x, y, z}: iskeletli modelin kemiğinin dünya konumu (son poz, IK dahil)
+        // GetBonePosition(target, "LeftHand") -> {x, y, z}: the world position of a skinned model's bone (the last pose,
+        // IK included)
         vm->DefineNative("GetBonePosition", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
@@ -950,8 +963,9 @@ namespace Conqueror::CQS
                 return Value::MakeNull();
             return Vec3(glm::vec3(m[3]));
         }, 2);
-        // GetBoneLocalPosition(target, "hand_r") -> {x, y, z}: kemiğin modelin kendi uzayındaki konumu (son poz, IK dahil).
-        // Modelin dünya dönüşümünden bağımsızdır: aynı karede taşınan / döndürülen modelde de tutarlı
+        // GetBoneLocalPosition(target, "hand_r") -> {x, y, z}: the bone's position in the model's own space (the last pose,
+        // IK included). It is independent of the model's world transform: consistent on a model moved / rotated in the same
+        // frame too
         vm->DefineNative("GetBoneLocalPosition", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
@@ -960,7 +974,8 @@ namespace Conqueror::CQS
                 return Value::MakeNull();
             return Vec3(glm::vec3(m[3]));
         }, 2);
-        // PlayerJoin(manager, device): elle oyuncu katılımı (-1 = klavye) -> yeni oyuncu id (-1 başarısız)
+        // PlayerJoin(manager, device): a manual player join (-1 = keyboard) -> the new player id (-1
+        // failed)
         vm->DefineNative("PlayerJoin", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity m = argc >= 1 ? Target(args[0]) : Entity{};
@@ -969,7 +984,7 @@ namespace Conqueror::CQS
             return Value::MakeInt(id ? (int64_t)id : -1);
         }, -1);
 
-        // ================================================================ Renk (sprite / mesh / UI / metin)
+        // ================================================================ Colour (sprite / mesh / UI / text)
         // EntitySetColor(target, r, g, b, a = 1): Sprite Renderer, Mesh Renderer, UI Image, UI Text ya da Text Renderer
         vm->DefineNative("EntitySetColor", [](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
@@ -1012,7 +1027,8 @@ namespace Conqueror::CQS
             ParticleSystem::Pause(*ps);
             return Value::MakeBool(true);
         }, -1);
-        // ParticleStop(target = bu varlık, clear = true): clear false ise var olan parçacıklar ömrünü tamamlar
+        // ParticleStop(target = this entity, clear = true): if clear is false the existing particles finish
+        // their lifetime
         vm->DefineNative("ParticleStop", [](int argc, Value* args) -> Value {
             Entity e;
             bool clear = true;
@@ -1021,7 +1037,7 @@ namespace Conqueror::CQS
             auto* ps = Particles(e);
             if (!ps) return Value::MakeBool(false);
             ParticleSystem::Stop(*ps, clear);
-            ps->RT->Started = true;   // Play On Awake yeniden başlatmasın
+            ps->RT->Started = true;   // so Play On Awake does not restart it
             return Value::MakeBool(true);
         }, -1);
         vm->DefineNative("ParticleRestart", [](int argc, Value* args) -> Value {
@@ -1038,7 +1054,8 @@ namespace Conqueror::CQS
             auto* ps = Particles(TargetArg(argc, args));
             return Value::MakeInt(ps ? (int64_t)ps->RT->Particles.size() : 0);
         }, -1);
-        // ParticleGetBounds(target = self) -> {min, max, center} dünya uzayında (parçacık yoksa null)
+        // ParticleGetBounds(target = self) -> {min, max, center} in world space (null if there are no
+        // particles)
         vm->DefineNative("ParticleGetBounds", [](int argc, Value* args) -> Value {
             Entity e = TargetArg(argc, args);
             auto* ps = Particles(e);
@@ -1059,7 +1076,7 @@ namespace Conqueror::CQS
             m->Entries["center"] = Vec3(sum / (float)ps->RT->Particles.size());
             return Value::MakeObject(m);
         }, -1);
-        // ParticleEmit(count) bu varlıktan; ParticleEmit(target, count)
+        // ParticleEmit(count) from this entity; ParticleEmit(target, count)
         vm->DefineNative("ParticleEmit", [](int argc, Value* args) -> Value {
             if (argc < 1) return Value::MakeBool(false);
             Entity e = argc >= 2 ? Target(args[0]) : Current();
@@ -1069,7 +1086,8 @@ namespace Conqueror::CQS
             ParticleSystem::Emit(*ps, WorldOf(e), count);
             return Value::MakeBool(true);
         }, -1);
-        // ParticleEmitAt(target, x, y, z, count = 10): sistemin ayarlarıyla verilen dünya noktasından yay
+        // ParticleEmitAt(target, x, y, z, count = 10): emit from the given world point with the system's
+        // settings
         vm->DefineNative("ParticleEmitAt", [](int argc, Value* args) -> Value {
             Entity e = argc >= 4 ? Target(args[0]) : Entity{};
             auto* ps = Particles(e);
@@ -1097,21 +1115,22 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, 2);
 
-        // VSTrace("Sınıf", düğüm): görsel betik hata ayıklayıcısı (üretilen kod çağırır; düğüm kitaplığında gösterilmez)
+        // VSTrace("Class", node): the visual script debugger (the generated code calls it; not shown in the node
+        // library)
         vm->DefineNative("VSTrace", [](int argc, Value* args) -> Value {
             if (argc >= 2 && args[0].IsString())
                 Visual::Debugger::Trace(args[0].AsString()->Value, (int)args[1].ToNumber());
             return Value::MakeNull();
         }, 2);
 
-        // VSWatch("Sınıf", düğüm, "pin", değer) -> değer: hata ayıklayıcıya canlı pin değeri (Unity Values / Unreal Watch)
+        // VSWatch("Class", node, "pin", value) -> value: a live pin value to the debugger (Unity Values / Unreal Watch)
         vm->DefineNative("VSWatch", [](int argc, Value* args) -> Value {
             if (argc < 4) return Value::MakeNull();
             if (Visual::Debugger::IsCapturingValues())
                 Visual::Debugger::RecordValue(Text(args[0]), (int)args[1].ToNumber(), Text(args[2]), args[3].ToString());
             return args[3];
         }, 4);
-        // VSGetVar("object" | "scene" | "application" | "saved", "ad", varsayılan) / VSSetVar(kapsam, "ad", değer)
+        // VSGetVar("object" | "scene" | "application" | "saved", "name", default) / VSSetVar(scope, "name", value)
         vm->DefineNative("VSGetVar", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeNull();
             const std::string scope = Text(args[0]), name = Text(args[1]);
@@ -1134,7 +1153,8 @@ namespace Conqueror::CQS
                 store->Entries[name] = args[2];
             return args[2];
         }, 3);
-        // Event Dispatcher (Unreal): VSDispatchBind(hedef, "Dağıtıcı", "Yöntem"), VSDispatchCall("Dağıtıcı", değer) -> çalışan sayısı
+        // Event Dispatcher (Unreal): VSDispatchBind(target, "Dispatcher", "Method"), VSDispatchCall("Dispatcher", value) -> the
+        // number run
         vm->DefineNative("VSDispatchBind", [](int argc, Value* args) -> Value {
             if (argc < 3) return Value::MakeBool(false);
             Entity owner = Target(args[0]), self = Current();
@@ -1168,7 +1188,8 @@ namespace Conqueror::CQS
                     handled += SendTo(ScriptsOf(e), b.Method, payload);
             return Value::MakeInt(handled);
         }, 2);
-        // VSImplements(hedef, "Arayüz"): hedefin bir betiği arayüzü uyguluyor mu (Blueprint Interface)
+        // VSImplements(target, "Interface"): does a script of the target implement the interface
+        // (Blueprint Interface)
         vm->DefineNative("VSImplements", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             const std::string marker = "_cqi_" + Text(args[1]);
@@ -1177,7 +1198,7 @@ namespace Conqueror::CQS
                     return Value::MakeBool(true);
             return Value::MakeBool(false);
         }, 2);
-        // VSDictMerge(a, b) -> yeni sözlük (b'deki anahtarlar üstün)
+        // VSDictMerge(a, b) -> a new dictionary (the keys in b win)
         vm->DefineNative("VSDictMerge", [](int argc, Value* args) -> Value {
             auto* m = new CQSMapObject();
             for (int i = 0; i < argc && i < 2; ++i)
@@ -1186,16 +1207,17 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }, 2);
 
-        // ================================================================ Betikler arası
-        // SendMessage(target, "Method", args...) -> bool: hedef varlığın tüm betiklerinde yöntemi çağırır (Unity SendMessage)
+        // ================================================================ Between scripts
+        // SendMessage(target, "Method", args...) -> bool: calls the method on all scripts of the target entity (Unity SendMessage)
         vm->DefineNative("SendMessage", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             Entity e = Target(args[0]);
             const std::string method = Text(args[1]);
             return Value::MakeBool(SendTo(ScriptsOf(e), method, std::vector<Value>(args + 2, args + argc)) > 0);
         }, -1);
-        // InvokeMethod(target, "Method", args...) -> değer: yöntemi bulunduran ilk betikte çağırır ve dönüş değerini verir
-        // (davranış ağacı / durum makinesi gibi adı çalışma anında belli olan çağrılar; yöntem yoksa null)
+        // InvokeMethod(target, "Method", args...) -> value: calls the method on the first script that has it and gives its
+        // return value (calls whose name is known only at run time, like a behaviour tree / state machine; null if there
+        // is no method)
         vm->DefineNative("InvokeMethod", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeNull();
             Entity e = Target(args[0]);
@@ -1210,7 +1232,8 @@ namespace Conqueror::CQS
             }
             return Value::MakeNull();
         }, -1);
-        // BroadcastMessage("Method", args...) -> int: sahnedeki tüm etkin betiklere (işleyen sayısı)
+        // BroadcastMessage("Method", args...) -> int: to all active scripts in the scene (the number
+        // of handlers)
         vm->DefineNative("BroadcastMessage", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 1) return Value::MakeInt(0);
@@ -1226,7 +1249,7 @@ namespace Conqueror::CQS
             }
             return Value::MakeInt(SendTo(targets, Text(args[0]), std::vector<Value>(args + 1, args + argc)));
         }, -1);
-        // GetScriptField(target, "field") -> değer (sayı/bool/metin; yoksa null)
+        // GetScriptField(target, "field") -> value (number / bool / text; null if missing)
         vm->DefineNative("GetScriptField", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeNull();
             Entity e = Target(args[0]);
@@ -1237,7 +1260,7 @@ namespace Conqueror::CQS
                 if (runtime->GetField(instance, field, v))
                     return Scripting::ScriptRuntimes::ToValue(v);
             }
-            // Henüz başlamamış betik: ayarlanmış değer ya da bildirilen varsayılan
+            // A script that has not started yet: the set value or the declared default
             if (e && e.HasComponent<ConquerorScriptComponent>())
                 for (auto& script : e.GetComponent<ConquerorScriptComponent>().Scripts)
                 {
@@ -1260,19 +1283,22 @@ namespace Conqueror::CQS
             const Scripting::ScriptValue v = Scripting::ScriptRuntimes::FromValue(args[2], &representable);
             if (!representable) return Value::MakeBool(false);
             Entity e = Target(args[0]);
-            // Önce alanı gerçekten taşıyan betik: varlıkta birden çok betik varken ilk betiğe yeni (dinamik) alan
-            // eklenmesin (ör. Player'da Health + FirstPersonShooter: "yaw" Health'e yazılıyor, FPS hiç görmüyordu)
+            // First the script that really carries the field: with several scripts on an entity, a new (dynamic)
+            // field must not be added to the first script (e.g. Health + FirstPersonShooter on the Player: "yaw"
+            // was written into Health, the FPS never saw it)
             for (auto& [runtime, instance] : ScriptsOf(e))
             {
                 Scripting::ScriptValue current;
                 if (runtime->GetField(instance, field, current) && runtime->SetField(instance, field, v))
                     return Value::MakeBool(true);
             }
-            // Hiçbiri taşımıyorsa eski davranış: ilk betik alanı kabul eder (dinamik alan)
+            // If none carries it, the old behaviour: the first script accepts the field (a dynamic
+            // field)
             for (auto& [runtime, instance] : ScriptsOf(e))
                 if (runtime->SetField(instance, field, v))
                     return Value::MakeBool(true);
-            // Henüz başlamamış betik (aynı karede Instantiate / AddScript): Awake'ten önce uygulanır
+            // A script that has not started yet (Instantiate / AddScript in the same frame): applied
+            // before Awake
             if (e && e.HasComponent<ConquerorScriptComponent>())
                 for (auto& script : e.GetComponent<ConquerorScriptComponent>().Scripts)
                     if (!script.Instance && !script.bLoaded && PendingScriptField(script, field, nullptr))
@@ -1295,7 +1321,8 @@ namespace Conqueror::CQS
             }
             return Value::MakeBool(false);
         }, -1);
-        // FindEntitiesWithScript("Enemy") -> [entity]: sınıf adı / dosya adı eşleşen betiği olan etkin varlıklar
+        // FindEntitiesWithScript("Enemy") -> [entity]: the active entities with a script whose class name / file
+        // name matches
         vm->DefineNative("FindEntitiesWithScript", [](int argc, Value* args) -> Value {
             auto* list = new CQSListObject();
             Scene* scene = ActiveScene();
@@ -1318,7 +1345,7 @@ namespace Conqueror::CQS
             }
             return Value::MakeObject(list);
         }, 1);
-        // FindEntitiesWithComponent("Camera") -> [entity]: bileşene sahip etkin varlıklar
+        // FindEntitiesWithComponent("Camera") -> [entity]: the active entities with the component
         vm->DefineNative("FindEntitiesWithComponent", [](int argc, Value* args) -> Value {
             auto* list = new CQSListObject();
             Scene* scene = ActiveScene();
@@ -1333,7 +1360,8 @@ namespace Conqueror::CQS
             }
             return Value::MakeObject(list);
         }, 1);
-        // AddScript(target, "Assets/Scripts/Enemy.cqs") -> bool: sonraki karenin başında Awake/Start çalışır
+        // AddScript(target, "Assets/Scripts/Enemy.cqs") -> bool: Awake/Start run at the start of the next
+        // frame
         vm->DefineNative("AddScript", [](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
             if (!e) return Value::MakeBool(false);
@@ -1345,7 +1373,7 @@ namespace Conqueror::CQS
             e.GetComponent<ConquerorScriptComponent>().Scripts.push_back(std::move(data));
             return Value::MakeBool(true);
         }, 2);
-        // Oyun boyunca betikler (ve sahne geçişleri) arasında paylaşılan değerler: sayı / bool / metin
+        // Values shared between scripts (and scene changes) for the whole game: number / bool / text
         vm->DefineNative("GlobalSet", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             bool representable = false;
@@ -1366,14 +1394,15 @@ namespace Conqueror::CQS
             return Value::MakeBool(argc > 0 && Scripting::ScriptRuntimes::Globals().count(Text(args[0])) != 0);
         }, 1);
 
-        // ================================================================ Tuş simgeleri / Steam Deck
-        // GetGamepadStyle() -> "Keyboard" | "Xbox" | "PlayStation" | "Nintendo" | "SteamDeck" (şu an gösterilen simgeler)
+        // ================================================================ Button glyphs / Steam Deck
+        // GetGamepadStyle() -> "Keyboard" | "Xbox" | "PlayStation" | "Nintendo" | "SteamDeck" (the glyphs shown now)
         vm->DefineNative("GetGamepadStyle", [](int, Value*) -> Value {
             return Value::MakeString(InputGlyphs::StyleName(InputGlyphs::ActiveStyle()));
         }, 0);
-        // IsUsingGamepad() -> son kullanılan aygıt kumanda mı
+        // IsUsingGamepad() -> is the last used device a gamepad
         vm->DefineNative("IsUsingGamepad", [](int, Value*) -> Value { return Value::MakeBool(InputGlyphs::UsingGamepad()); }, 0);
-        // GetButtonGlyph("a|key_space" | "Jump") -> simge dokusunun yolu (UI Image / Raw Image için)
+        // GetButtonGlyph("a|key_space" | "Jump") -> the path of the glyph texture (for a UI Image /
+        // Raw Image)
         vm->DefineNative("GetButtonGlyph", [](int argc, Value* args) -> Value {
             return Value::MakeString(argc >= 1 ? InputGlyphs::Resolve(Text(args[0])) : std::string());
         }, 1);
@@ -1388,15 +1417,16 @@ namespace Conqueror::CQS
         }, 1);
         vm->DefineNative("IsSteamDeck", [](int, Value*) -> Value { return Value::MakeBool(Platform::IsSteamDeck()); }, 0);
 
-        // ================================================================ Ses: ateşle-unut ve diğer varlıkların kaynakları
-        // AudioPlayOneShot("Assets/Audio/jump.wav", volume = 1, pitch = 1, pan = 0, group = "SFX") -> tutamaç
+        // ================================================================ Audio: fire-and-forget and other entities' sources
+        // AudioPlayOneShot("Assets/Audio/jump.wav", volume = 1, pitch = 1, pan = 0, group = "SFX") -> handle
         vm->DefineNative("AudioPlayOneShot", [](int argc, Value* args) -> Value {
             if (argc < 1) return Value::MakeInt(0);
             const std::string path = SceneSerializer::ResolveAssetPath(Text(args[0]));
             return Value::MakeInt(AudioOneShots::Play(path, Num(argc, args, 1, 1.0f), Num(argc, args, 2, 1.0f), Num(argc, args, 3, 0.0f),
                                                       argc > 4 ? Text(args[4]) : std::string("SFX")));
         }, -1);
-        // AudioPlayOneShotAt(path, x, y, z, volume = 1, pitch = 1, group = "SFX") -> tutamaç (3B konumlu)
+        // AudioPlayOneShotAt(path, x, y, z, volume = 1, pitch = 1, group = "SFX") -> handle (3D
+        // positioned)
         vm->DefineNative("AudioPlayOneShotAt", [](int argc, Value* args) -> Value {
             if (argc < 4) return Value::MakeInt(0);
             const std::string path = SceneSerializer::ResolveAssetPath(Text(args[0]));
@@ -1414,18 +1444,18 @@ namespace Conqueror::CQS
             AudioOneShots::StopAll();
             return Value::MakeNull();
         }, 0);
-        // Başka bir varlığın Audio Source'u (müzik / ortam sesi nesneleri)
+        // Another entity's Audio Source (music / ambient sound objects)
         vm->DefineNative("AudioPlayEntity", [](int argc, Value* args) -> Value {
             auto* asc = Get<AudioSourceComponent>(TargetArg(argc, args));
             if (!asc) return Value::MakeBool(false);
             if (InteractiveMusic::IsAsset(asc->FilePath))
                 return Value::MakeBool(ActiveScene() && InteractiveMusic::Play(*ActiveScene(), (uint32_t)TargetArg(argc, args)));
             if (AudioRandomContainers::IsAsset(asc->FilePath))
-                asc->ContainerRequest = true;   // Audio Random Container: her Play yeni klip
+                asc->ContainerRequest = true;   // Audio Random Container: a new clip on every Play
             else if (auto* src = static_cast<AudioSource*>(asc->RuntimeSound))
                 src->Play();
             else
-                asc->PlayOnAwake = true;   // henüz yüklenmedi: yüklenince çalar
+                asc->PlayOnAwake = true;   // not loaded yet: plays once loaded
             asc->IsPlaying = true;
             return Value::MakeBool(true);
         }, -1);
@@ -1439,14 +1469,15 @@ namespace Conqueror::CQS
             asc->IsPlaying = false;
             return Value::MakeBool(true);
         }, -1);
-        // ---------------------------------------------------------------- Godot denetimleri (UIControls): eylemler ve listeler
+        // ---------------------------------------------------------------- Godot controls (UIControls): actions and lists
         auto listArg = [](const Value& v) {
             std::vector<std::string> out;
             if (v.IsList())
                 for (const auto& x : v.AsList()->Elements) out.push_back(x.ToString());
             return out;
         };
-        // PopupMenuShow([target,] x, y): açılır menüyü nesnenin yerelinde (sol alt köken) sol üst köşesi bu noktada aç
+        // PopupMenuShow([target,] x, y): open the popup menu with its top-left corner at this point in the object's
+        // local space (bottom-left origin)
         vm->DefineNative("PopupMenuShow", [](int argc, Value* args) -> Value {
             auto* pm = Get<UIPopupMenuComponent>(argc >= 3 ? Target(args[0]) : Current());
             if (!pm) return Value::MakeBool(false);
@@ -1460,7 +1491,8 @@ namespace Conqueror::CQS
             if (pm) pm->Visible = false;
             return Value::MakeBool(pm != nullptr);
         }, -1);
-        // MenuSetItems(target, ["New", "-", "[x] Grid", "!Disabled"]): Menu Button / Popup Menu öğeleri
+        // MenuSetItems(target, ["New", "-", "[x] Grid", "!Disabled"]): the Menu Button / Popup Menu
+        // items
         vm->DefineNative("MenuSetItems", [listArg](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? Target(args[0]) : Entity{};
             if (!e || argc < 2) return Value::MakeBool(false);
@@ -1539,7 +1571,7 @@ namespace Conqueror::CQS
             t->Items[(size_t)i].Collapsed = args[2].IsTruthy();
             return Value::MakeBool(true);
         }, 3);
-        // Diyaloglar
+        // Dialogs
         vm->DefineNative("DialogPopup", [](int argc, Value* args) -> Value {
             Entity e = argc >= 1 ? Target(args[0]) : Current();
             if (auto* d = Get<UIDialogComponent>(e)) { if (argc >= 2) d->Text = args[1].ToString(); d->Visible = true; return Value::MakeBool(true); }
@@ -1559,7 +1591,8 @@ namespace Conqueror::CQS
             f->NeedsRefresh = true;
             return Value::MakeBool(true);
         }, -1);
-        // FileDialogGetPath([target]) -> son seçilen yol (Open Files: ilki; hepsi FileDialogGetPaths)
+        // FileDialogGetPath([target]) -> the last chosen path (Open Files: the first; all with
+        // FileDialogGetPaths)
         vm->DefineNative("FileDialogGetPath", [](int argc, Value* args) -> Value {
             auto* f = Get<UIFileDialogComponent>(TargetArg(argc, args));
             if (!f) return Value::MakeString("");
@@ -1604,7 +1637,7 @@ namespace Conqueror::CQS
             }), g->Connections.end());
             return Value::MakeBool(g->Connections.size() != before);
         }, 5);
-        // GraphEditGetConnections(target) -> [{from, fromPort, to, toPort}] (düğüm adları)
+        // GraphEditGetConnections(target) -> [{from, fromPort, to, toPort}] (node names)
         vm->DefineNative("GraphEditGetConnections", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             auto* g = Get<UIGraphEditComponent>(TargetArg(argc, args));
@@ -1623,8 +1656,8 @@ namespace Conqueror::CQS
             return Value::MakeObject(list);
         }, -1);
 
-        // ---------------------------------------------------------------- Etkileşimli müzik (Godot AudioStreamInteractive / Synchronized)
-        // MusicSwitchToClip([target,] "Battle" | 2) -> bool: geçiş tablosuna göre (sonraki vuruşta / ölçüde / sonda ...) klibe geç
+        // ---------------------------------------------------------------- Interactive music (Godot AudioStreamInteractive / Synchronized)
+        // MusicSwitchToClip([target,] "Battle" | 2) -> bool: switch to the clip by the transition table (on the next beat / bar / at the end ...)
         vm->DefineNative("MusicSwitchToClip", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = argc >= 2 ? Target(args[0]) : Current();
@@ -1638,7 +1671,8 @@ namespace Conqueror::CQS
             Entity e = TargetArg(argc, args);
             return Value::MakeString(scene && e ? InteractiveMusic::GetCurrentClip(*scene, (uint32_t)e) : std::string());
         }, -1);
-        // MusicSetLayerVolume([target,] layer, volumeDb) -> bool: Synchronized katmanının sesi (dikey katmanlama)
+        // MusicSetLayerVolume([target,] layer, volumeDb) -> bool: the volume of a Synchronized layer (vertical
+        // layering)
         vm->DefineNative("MusicSetLayerVolume", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             const int o = argc >= 3 ? 1 : 0;
@@ -1652,8 +1686,8 @@ namespace Conqueror::CQS
             return Value::MakeFloat(scene && e ? InteractiveMusic::GetPosition(*scene, (uint32_t)e) : 0.0f);
         }, -1);
 
-        // ---------------------------------------------------------------- OpenXR gözlük (Unity XR InputDevices / Unreal Head Mounted Display)
-        // El: 0 / "left" sol, 1 / "right" sağ. Konumlar takip uzayında (Stage: zemin kökenli, metre)
+        // ---------------------------------------------------------------- OpenXR headset (Unity XR InputDevices / Unreal Head Mounted Display)
+        // Hand: 0 / "left" left, 1 / "right" right. Positions in tracking space (Stage: floor origin, metres)
         static auto xrHand = [](int argc, Value* args, int i) -> int {
             if (i >= argc) return 1;
             if (args[i].IsString()) { const std::string s = args[i].AsString()->Value; return s == "left" || s == "Left" || s == "L" ? 0 : 1; }
@@ -1670,7 +1704,8 @@ namespace Conqueror::CQS
             glm::vec3 p(0.0f); glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
             return OpenXR::HandPose(xrHand(argc, args, 0), p, q) ? Vec3(p) : Value::MakeNull();
         }, 1);
-        // Dönüşler Euler derece (EntitySetRotation ile aynı düzen): yerel dönüş olarak verilince poz birebir
+        // Rotations are Euler degrees (the same layout as EntitySetRotation): given as a local rotation the
+        // pose is exact
         vm->DefineNative("XRGetHeadRotation", [](int, Value*) -> Value {
             glm::vec3 p(0.0f); glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
             return OpenXR::HeadPose(p, q) ? Vec3(glm::degrees(glm::eulerAngles(q))) : Value::MakeNull();
@@ -1689,7 +1724,7 @@ namespace Conqueror::CQS
         }, 2);
         vm->DefineNative("XRGetThumbstick", [](int argc, Value* args) -> Value { return Vec2(OpenXR::Hand(xrHand(argc, args, 0)).Stick); }, 1);
         // ---------------------------------------------------------------- ARCore (Unity AR Foundation ARSession / ARPlaneManager / ARRaycastManager)
-        // ARIsAvailable: gerçek AR oturumu çalışıyor mu (yoksa şablon AR Simulation kullanır)
+        // ARIsAvailable: is a real AR session running (otherwise the template uses AR Simulation)
         vm->DefineNative("ARIsAvailable", [](int, Value*) -> Value { return Value::MakeBool(ARCore::IsRunning()); }, 0);
         vm->DefineNative("ARGetTrackingState", [](int, Value*) -> Value { return Value::MakeString(ARCore::GetTrackingState()); }, 0);
         vm->DefineNative("ARGetCameraPosition", [](int, Value*) -> Value {
@@ -1717,7 +1752,8 @@ namespace Conqueror::CQS
                 for (const auto& v : p.Polygon)
                     poly->Elements.push_back(Vec2(v));
                 m->Entries["polygon"] = Value::MakeObject(poly);
-                // Sınır dünya uzayında (merkez pozu uygulanmış): betikler dönüş hesabı yapmadan çizer / içeride mi bakar
+                // The boundary in world space (the centre pose applied): scripts draw it / check whether inside without
+                // computing rotations
                 auto* boundary = new CQSListObject();
                 for (const auto& v : p.Polygon)
                     boundary->Elements.push_back(Vec3(p.Position + p.Rotation * glm::vec3(v.x, 0.0f, v.y)));
@@ -1726,7 +1762,8 @@ namespace Conqueror::CQS
             }
             return Value::MakeObject(list);
         }, 0);
-        // ARRaycast(screenX, screenY) -> {point, normal, plane, distance} | null (ekran pikseli, sol üst köken)
+        // ARRaycast(screenX, screenY) -> {point, normal, plane, distance} | null (screen pixel, top-left
+        // origin)
         vm->DefineNative("ARRaycast", [](int argc, Value* args) -> Value {
             ARCore::HitResult hit;
             if (!ARCore::Raycast(Num(argc, args, 0), Num(argc, args, 1), hit))
@@ -1738,7 +1775,7 @@ namespace Conqueror::CQS
             m->Entries["distance"] = Value::MakeFloat(hit.Distance);
             return Value::MakeObject(m);
         }, 2);
-        // XRHaptic(hand, amplitude 0..1, seconds): kumanda titreşimi
+        // XRHaptic(hand, amplitude 0..1, seconds): controller vibration
         vm->DefineNative("XRHaptic", [](int argc, Value* args) -> Value {
             if (!OpenXR::IsRunning()) return Value::MakeBool(false);
             OpenXR::Haptic(xrHand(argc, args, 0), Num(argc, args, 1, 0.5f), Num(argc, args, 2, 0.1f));
@@ -1757,7 +1794,8 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, 2);
 
-        // Mikser grupları (ayar menüsü: müzik / efekt kaydırıcıları). Değerler doğrusal (1 = 0 dB); oyun bitince geri alınır
+        // Mixer groups (a settings menu: music / effect sliders). The values are linear (1 = 0 dB); reverted when the game
+        // ends
         vm->DefineNative("AudioSetGroupVolume", [](int argc, Value* args) -> Value {
             MixerGroup* g = argc >= 2 ? AudioMixer::Get().FindGroup(Text(args[0])) : nullptr;
             if (!g) return Value::MakeBool(false);
@@ -1826,7 +1864,7 @@ namespace Conqueror::CQS
         }, 0);
 
         // ================================================================ Texture Streaming (Unity StreamingController / Texture)
-        // StreamingSetPreloading(kamera, saniye): kamera çizilmeden önce (ör. kamera geçişinden önce) dokularını yüklet
+        // StreamingSetPreloading(camera, seconds): load the camera's textures before it is drawn (e.g. before a camera cut)
         vm->DefineNative("StreamingSetPreloading", [](int argc, Value* args) -> Value {
             Entity e = TargetArg(argc, args, 0);
             if (!e || !e.HasComponent<StreamingControllerComponent>()) return Value::MakeBool(false);
@@ -1851,7 +1889,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }, 0);
 
-        // ================================================================ Yerelleştirme (Godot tr / tr_n / TranslationServer)
+        // ================================================================ Localisation (Godot tr / tr_n / TranslationServer)
         auto str = [](int argc, Value* args, int i) -> std::string {
             return argc > i && !args[i].IsNull() ? args[i].ToString() : std::string();
         };

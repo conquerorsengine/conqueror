@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""conqueror-release.json (47): dist/ klasöründeki editör ve modül arşivlerinden (package.py'nin .meta.json dosyaları) Hub'ın okuduğu
-sürüm bildirimi. Boyut ve SHA-256 burada hesaplanır.
+"""conqueror-release.json (47): the release manifest the Hub reads, from the editor and module archives in the dist/ folder (package.py's
+.meta.json files). The size and SHA-256 are computed here.
 
 usage: make_manifest.py --dist dist --channel official|prerelease|conquerorx [--commit SHA] [--version V]
 """

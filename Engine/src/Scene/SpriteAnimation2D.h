@@ -41,13 +41,13 @@ namespace Conqueror
         // Binding data (Bind Bones): bones by name path from the root (a prefab copy finds its own bones)
         std::vector<std::string> BonePaths;
         std::vector<glm::mat4> BindInverse;   // inverse(bone world) * sprite world at binding
-        std::vector<glm::vec2> Vertices;      // sprite yerel
+        std::vector<glm::vec2> Vertices;      // sprite local
         std::vector<glm::vec2> UVs;           // the ratio inside the sprite rectangle (0..1)
         std::vector<glm::ivec4> BoneIndex;    // at most 4 bones per vertex (-1 none)
         std::vector<glm::vec4> BoneWeight;
         std::vector<uint32_t> Indices;        // the Skinning Editor mesh (a grid if empty)
         int BoundGridX = 0, BoundGridY = 0;
-        // Bilgi
+        // Info
         int BoundBones = 0;
         int BoundVertices = 0;
     };

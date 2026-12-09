@@ -1,11 +1,13 @@
-// Short Film (Unreal sinematik örnekleri / Unity Timeline örneği karşılığı): "The Lantern", tamamen Timeline ile anlatılan
-// bir dakikalık kısa film. Alacakaranlıkta şehir meydanı (Plaza seti): Leo elinde bir kutuyla bankta Mira'yı bekler; kutudan
-// bir kâğıt fener yükselir, meydanın lambaları birer birer yanar. Kamera kesmeleri, lens ve netlik, oyuncular, ışıklar,
-// başlıklar ve müzik Assets/Film/TheLantern.cqtimeline içinde (Tools/Templates/shortfilm/make_film.py üretir).
-// Play: film oynar. Record (Fixed Time Step açık) ile kare kaçırmadan MP4'e kaydedilir.
+// Short Film (the counterpart of Unreal's cinematic samples / the Unity Timeline sample): "The Lantern", a one-minute short
+// film told entirely with the Timeline. A city square at dusk (the Plaza set): Leo waits for Mira on a bench with a box in
+// his hands; a paper lantern rises from the box, and the square's lamps light up one by one. The camera cuts, lens and
+// focus, actors, lights, titles and music are in Assets/Film/TheLantern.cqtimeline (produced by
+// Tools/Templates/shortfilm/make_film.py). Play: the film plays. With Record (Fixed Time Step on) it is recorded to MP4
+// without dropping frames.
 // @EditorCamera 16 -16 235 4.5 1.2 3
 
-// ---------------------------------------------------------------- ışık: altın saat (güneş film boyunca batar)
+// ---------------------------------------------------------------- light: golden hour (the sun sets during the
+// film)
 var sun = OutdoorLighting(-25, 290);
 EntitySetName(sun, "Sun");
 EntitySetComponentField(sun, "DirectionalLight", "Color", {r: 1.0, g: 0.74, b: 0.5});
@@ -15,19 +17,19 @@ RenderSettingSet("Post.CloudCoverage", 0.3);
 RenderSettingSet("Post.CloudDensity", 0.45);
 RenderSettingSet("Fog.Color", {r: 0.62, g: 0.6, b: 0.66});
 RenderSettingSet("Fog.Density", 0.0022);
-RenderSettingSet("Post.VolumetricFog", true);            // alçak güneşte ışık huzmeleri
+RenderSettingSet("Post.VolumetricFog", true);            // light shafts with the low sun
 RenderSettingSet("Post.VolumetricFogDensity", 0.004);
 RenderSettingSet("Post.VolumetricFogAnisotropy", 0.75);
 RenderSettingSet("Post.ScreenSpaceReflections", true);
 RenderSettingSet("Post.SSRIntensity", 0.5);
 RenderSettingSet("Post.BloomIntensity", 0.45);
 RenderSettingSet("Post.MotionBlur", true);
-RenderSettingSet("Post.DepthOfField", false);            // netlik Post Process Volume'dan (zaman çizelgesi sürer)
+RenderSettingSet("Post.DepthOfField", false);            // focus from the Post Process Volume (the timeline drives it)
 
 // ---------------------------------------------------------------- set
 PlazaSet();
 
-// Sokak lambaları ve duvar fenerleri: sönük başlar, zaman çizelgesi birer birer yakar
+// Street lamps and wall lanterns: they start dim, the timeline lights them one by one
 func WarmLight(name, parent, x, y, z, range)
 {
     var l = CreateEntity(name);
@@ -48,19 +50,21 @@ for (var li = 0; li < PLAZA_LAMP_HEADS.Count; li++)
 var wallLights = [];
 for (var wi = 0; wi < PLAZA_WALL_LANTERNS.Count; wi++)
 {
-    // Fener kolu duvardan +Z yönünde 0.8 m uzanır
+    // The lantern arm reaches 0.8 m from the wall in the +Z direction
     var wl = PLAZA_WALL_LANTERNS[wi];
     var wr = MathDegToRad(EntityGetRotation(wl).y);
     wallLights.Add(WarmLight("Wall Lantern " + (wi + 1) + " Light", wl, MathSin(wr) * 0.7, -0.2, MathCos(wr) * 0.7, 7));
 }
 
-// ---------------------------------------------------------------- oyuncular (Animator: zaman çizelgesi klip ve zamanı sürer)
+// ---------------------------------------------------------------- actors (Animator: the timeline drives the clip and the
+// time)
 func FilmActor(name, body, p, outfit)
 {
     var e = CreateEntity(name);
     EntityAddComponent(e, "Model");
     EntitySetComponentField(e, "Model", "FilePath", "Assets/Mannequin/Models/" + body + ".glb");
-    // Kıyafetler: gri mankenin UV'sine boyanmış doku (make_film.py, Character Customizer > Outfit Texture)
+    // Outfits: a texture painted onto the grey mannequin's UVs (make_film.py, Character Customizer >
+    // Outfit Texture)
     EntityAddComponent(e, "CharacterCustomizer");
     EntitySetComponentField(e, "CharacterCustomizer", "OutfitTexture", outfit);
     EntitySetComponentField(e, "CharacterCustomizer", "SkinShading", false);
@@ -73,7 +77,7 @@ func FilmActor(name, body, p, outfit)
 var leo = FilmActor("Leo", "Mannequin_Male", FILM_LEO, "Assets/Film/Actors/leo_outfit.png");
 var mira = FilmActor("Mira", "Mannequin_Female", FILM_MIRA, "Assets/Film/Actors/mira_outfit.png");
 
-// ---------------------------------------------------------------- hediye kutusu: kraft kutu, kırmızı kurdele, menteşeli kapak
+// ---------------------------------------------------------------- gift box: a kraft box, a red ribbon, a hinged lid
 var KRAFT = {r: 0.6, g: 0.42, b: 0.27, a: 1};
 var RIBBON = {r: 0.72, g: 0.07, b: 0.09, a: 1};
 func Part(root, name, kind, x, y, z, sx, sy, sz, color, rough)
@@ -83,14 +87,14 @@ func Part(root, name, kind, x, y, z, sx, sy, sz, color, rough)
     EntitySetParent(e, root);
     return e;
 }
-// Dünya merkezinde kurulur, sonra kök taşınır (EntitySetParent dünya dönüşümünü korur)
+// Built at the world centre, then the root is moved (EntitySetParent keeps the world transform)
 func GiftBox(name, withGlow)
 {
     var root = CreateEntity(name);
     Part(root, name + " Base", "Cube", 0, 0.1, 0, 0.34, 0.2, 0.26, KRAFT, 0.8);
     Part(root, name + " Ribbon A", "Cube", 0, 0.1, 0, 0.352, 0.202, 0.05, RIBBON, 0.45);
     Part(root, name + " Ribbon B", "Cube", 0, 0.1, 0, 0.05, 0.202, 0.272, RIBBON, 0.45);
-    // Kapak: menteşe arka üst kenarda; kapak gövdesi menteşenin çocuğu
+    // Lid: the hinge on the back top edge; the lid body is the hinge's child
     var hinge = CreateEntity(name + " Lid");
     EntitySetPosition(hinge, 0, 0.2, -0.13);
     EntitySetParent(hinge, root);
@@ -101,7 +105,7 @@ func GiftBox(name, withGlow)
     var glow = null;
     if (withGlow)
     {
-        // İçeriden sızan sıcak ışık (kapak açılınca)
+        // Warm light leaking from inside (when the lid opens)
         glow = CreateEntity(name + " Glow");
         EntityAddComponent(glow, "PointLight");
         EntitySetComponentField(glow, "PointLight", "Color", {r: 1.0, g: 0.62, b: 0.3});
@@ -112,18 +116,20 @@ func GiftBox(name, withGlow)
     }
     return {root: root, lid: hinge, glow: glow};
 }
-// Leo'nun taşıdığı kutu: göğüs kemiğine bağlı (kemik uzayı: +Y omurga boyunca yukarı, +Z göğüs önü)
+// The box Leo carries: attached to the chest bone (bone space: +Y up along the spine, +Z the front
+// of the chest)
 var carried = GiftBox("Gift Box Carried", false);
 EntitySetParent(carried.root, leo);
 EntityAddComponent(carried.root, "BoneAttachment");
 EntitySetComponentField(carried.root, "BoneAttachment", "Bone", "spine_03");
 EntitySetComponentField(carried.root, "BoneAttachment", "PositionOffset", {x: 0.0, y: -0.26, z: 0.3});
-// Bankın üstündeki kutu (Leo bıraktıktan sonra etkin)
+// The box on the bench (active after Leo puts it down)
 var placed = GiftBox("Gift Box", true);
 EntitySetPosition(placed.root, FILM_BOX.x, FILM_BOX.y, FILM_BOX.z);
 EntitySetRotation(placed.root, 0, FILM_BOX.yaw, 0);
 
-// ---------------------------------------------------------------- kâğıt fener: kutudan yükselir
+// ---------------------------------------------------------------- paper lantern: rises from the
+// box
 var lantern = CreateEntity("Sky Lantern");
 var paper = Mesh("Sky Lantern Paper", "Cylinder", 0, 0.15, 0, 0.26, 0.3, 0.26, "", {r: 0.95, g: 0.62, b: 0.32, a: 1});
 EntitySetComponentField(paper, "MeshRenderer", "EmissionColor", {r: 1.0, g: 0.5, b: 0.18});
@@ -142,7 +148,7 @@ EntitySetPosition(lanternLight, 0, 0.2, 0);
 EntitySetParent(lanternLight, lantern);
 EntitySetPosition(lantern, FILM_LANTERN.x, FILM_LANTERN.y, FILM_LANTERN.z);
 
-// ---------------------------------------------------------------- kamera ve film görünümü
+// ---------------------------------------------------------------- camera and film look
 var cam = CreateEntity("Film Camera");
 EntityAddComponent(cam, "Camera");
 EntitySetComponentField(cam, "Camera", "Primary", true);
@@ -168,7 +174,7 @@ EntitySetComponentField(look, "PostProcessVolume", "FocusDistance", 12.0);
 EntitySetComponentField(look, "PostProcessVolume", "Aperture", 8.0);
 EntitySetComponentField(look, "PostProcessVolume", "FocalLength", 55.0);
 
-// ---------------------------------------------------------------- başlıklar: sinemaskop şeritleri, açılış, kapanış, kararma
+// ---------------------------------------------------------------- titles: cinemascope bars, opening, closing, fade
 var titles = UICreateCanvas("Film Titles");
 EntitySetComponentField(titles, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(titles, "CanvasScaler", "MatchWidthOrHeight", 0.5);
@@ -210,9 +216,10 @@ var fade = HudImage("Fade", titles, "", 0, 0, 0, 0, 0, 0);
 EntitySetComponentField(fade, "RectTransform", "AnchorMax", {x: 1, y: 1});
 EntitySetComponentField(fade, "RectTransform", "SizeDelta", {x: 0, y: 0});
 EntitySetComponentField(fade, "UIImage", "RaycastTarget", false);
-EntitySetColor(fade, 0, 0, 0, 0);       // düzenleyicide görünüm açık kalsın; zaman çizelgesi ilk karede karartır
+EntitySetColor(fade, 0, 0, 0, 0);       // the view stays visible in the editor; the timeline darkens it on the first frame
 
-// ---------------------------------------------------------------- yönetmen: zaman çizelgesi ve parça bağları
+// ---------------------------------------------------------------- director: the timeline and the track
+// bindings
 var director = CreateEntity("Director");
 EntityAddComponent(director, "PlayableDirector");
 EntitySetComponentField(director, "PlayableDirector", "Timeline", "Assets/Film/TheLantern.cqtimeline");

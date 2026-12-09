@@ -3,7 +3,7 @@
 // of cubes to throw. The player: XR Origin (head = camera) + two hand controllers (XRRig.cqs): teleport arc,
 // 45-degree turn, grab / throw, fire with the trigger. Without a headset the XR Device Simulator: the mouse is the
 // head, the right hand points where you look.
-// @EditorCamera 17 30 25 0 0.5 -3.5   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 17 30 25 0 0.5 -3.5   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-48, 35);
 RenderSettingSet("Post.CloudCoverage", 0.35);
 RenderSettingSet("Post.DepthOfField", false);
@@ -22,7 +22,7 @@ Teleportable(Ramp("Platform Ramp", 7.0, 0, -0.0, 4.0, 1.2, 2.4, 180, GRID_DARK))
 Box("Pillar A", -8.5, 0, 6.5, 1.2, 2.4, 1.2, GRID_ORANGE);
 Box("Pillar B", 8.5, 0, 6.5, 1.2, 2.4, 1.2, GRID_ORANGE);
 
-// Masa ve tutulabilir nesneler
+// A table and grabbable objects
 Box("Table", 0, 0, -2.2, 2.6, 0.82, 0.9, GRID_DARK);
 func Grabbable(e) { AddScript(e, "Assets/Scripts/Grabbable.cqs"); IgnoreFromNav(e); return e; }
 var cubeCols = [{r: 0.2, g: 0.45, b: 1.0, a: 1}, {r: 1.0, g: 0.45, b: 0.1, a: 1}, {r: 0.25, g: 0.8, b: 0.4, a: 1}, {r: 0.95, g: 0.95, b: 0.95, a: 1}];

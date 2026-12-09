@@ -16,7 +16,7 @@ script ArrayTool : ConquerorScript
     public bool faceOutward = true;
     public bool includeOriginal = true;
 
-    // Bilgi
+    // Info
     public int created = 0;
     public string lastGroup = "";
 

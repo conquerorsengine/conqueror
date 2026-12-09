@@ -114,7 +114,7 @@ namespace Conqueror::CQS
     {
         std::string              Name;
         std::vector<std::string> Values;
-        std::vector<ASTNodePtr>  Initializers;   // null ya da sabit ifade
+        std::vector<ASTNodePtr>  Initializers;   // null or a constant expression
         bool                     IsPublic = false;
         EnumDeclNode(const std::string& name, int line) : ASTNode(NodeType::EnumDecl, line), Name(name) {}
     };
@@ -307,7 +307,7 @@ namespace Conqueror::CQS
 
     struct NewNode : ASTNode
     {
-        ASTNodePtr              ClassExpr;   // Identifier ya da MemberAccess (Namespace.Class)
+        ASTNodePtr              ClassExpr;   // an Identifier or a MemberAccess (Namespace.Class)
         std::vector<ASTNodePtr> Arguments;
         std::vector<std::pair<std::string, ASTNodePtr>> Initializers;   // new X() { a = 1, b = 2 }
         ASTNodePtr              ArraySize;   // new int[n]
@@ -318,7 +318,7 @@ namespace Conqueror::CQS
     struct LambdaNode : ASTNode
     {
         std::vector<ASTNodePtr> Params;
-        ASTNodePtr              Body;          // BlockStmt ya da ifade
+        ASTNodePtr              Body;          // a BlockStmt or an expression
         bool                    ExpressionBody = false;
         std::string             Name;
         explicit LambdaNode(int line) : ASTNode(NodeType::LambdaExpr, line) {}

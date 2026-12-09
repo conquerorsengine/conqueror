@@ -2,7 +2,7 @@
 // stairs, a bridge, obstacle blocks and cylinders; the NavMesh is baked at game start. The player: the Conqueror
 // Mannequin, walks with a left click / hold (TopDownController), a cursor ring on the ground, a click effect, a
 // high follow camera.
-// @EditorCamera 42 55 0 0 0 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 42 55 0 0 0 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-55, -25);
 RenderSettingSet("Shadows.Distance", 70);
 

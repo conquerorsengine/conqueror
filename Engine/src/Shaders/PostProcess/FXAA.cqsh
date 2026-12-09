@@ -1,7 +1,8 @@
 #language GLSL
-// FXAA 3.11 (Timothy Lottes, NVIDIA) PC kalite yolu, önayar 39 (12 arama adımı: 1,1,1,1,1,1.5,2,2,2,2,4,8).
-// Ton eşlenmiş (gama kodlu) LDR görüntüde çalışır; parlaklık her örnekte algısal ağırlıkla hesaplanır.
-// TAA ile birlikte (u_UseMotionMask): yalnız hızlı hareket eden / geçmişi olmayan piksellere uygulanır.
+// The FXAA 3.11 (Timothy Lottes, NVIDIA) PC quality path, preset 39 (12 search steps:
+// 1,1,1,1,1,1.5,2,2,2,2,4,8). Works on the tone-mapped (gamma-encoded) LDR image; the luma is computed for
+// every sample with perceptual weights. Together with TAA (u_UseMotionMask): applied only to pixels moving
+// fast / without a history.
 #type vertex
 #version 450 core
 
@@ -25,24 +26,25 @@ in vec2 v_TexCoord;
 
 uniform sampler2D u_ScreenTexture;
 uniform vec2 u_InverseScreenSize;
-// TAA sonrası: yalnız hareket eden piksellerde uygulanır (u_UseMotionMask == 1)
+// After TAA: applied only to moving pixels (u_UseMotionMask == 1)
 uniform sampler2D u_MotionMask;
 uniform int u_UseMotionMask = 0;
 uniform int u_CameraStill = 0;
-// 1: yalnız TAA'nın geçmişini reddettiği (yeni açılan / yüzeyi değişen) pikseller (durum x >= 1.5); TAA modunda
+// 1: only the pixels whose history TAA rejected (newly uncovered / surface changed) (state x >= 1.5); in TAA
+// mode
 uniform int u_RejectOnly = 0;
-// 2: TAAU (TAA + NIS / FSR 1 / CAS) çıktısı: maske dokunun alfa kanalındaki birikmiş örnek ağırlığından (acc = floor(a / 64) / 2).
-// Geçmişi yeni reddedilen (açılan / nesnenin ayrıldığı) piksel ilk karelerde yalnız birkaç titreşimli düşük çözünürlüklü örnekten
-// oluşur, kenarı merdivenlidir (292: küp duvarın üstünden kaldırılınca duvar üstünün kenarı). Unreal TSR'nin reddedilen geçmişteki
-// uzamsal kenar yumuşatması gibi: ağırlık 1'de tam, 4'te sıfır
+// 2: the TAAU (TAA + NIS / FSR 1 / CAS) output: the mask from the accumulated sample weight in the texture's alpha channel (acc =
+// floor(a / 64) / 2). A pixel whose history was just rejected (uncovered / where an object left) consists of only a few jittered
+// low-resolution samples in the first frames, and its edge is stair-stepped (292: the edge of the wall top when a cube is lifted
+// off the wall). Like Unreal TSR's spatial anti-aliasing on a rejected history: full at weight 1, zero at 4
 uniform int u_MaskMode = 0;
-uniform sampler2D u_SkyRange;     // 336: mod 2'de TAAU'nun çıktı çözünürlüğündeki tam derinlik aralığı (x > 1e29: piksel tamamen gökyüzü)
+uniform sampler2D u_SkyRange;     // 336: in mode 2 the exact depth range at TAAU's output resolution (x > 1e29: the pixel is entirely sky)
 uniform int u_HasSkyRange = 0;
 
-// Kalite ayarları (FXAA 3.11 belgesindeki "yüksek kalite" değerleri)
-const float kSubpix = 0.75;               // alt piksel yumuşatma miktarı
-const float kEdgeThreshold = 0.125;       // kenar sayılması için gereken yerel kontrast (yüksek kalite)
-const float kEdgeThresholdMin = 0.0312;   // koyu bölgelerde işlenmeyecek en düşük kontrast (görünürlük sınırı)
+// Quality settings (the "high quality" values in the FXAA 3.11 document)
+const float kSubpix = 0.75;               // the amount of sub-pixel smoothing
+const float kEdgeThreshold = 0.125;       // the local contrast needed to count as an edge (high quality)
+const float kEdgeThresholdMin = 0.0312;   // the lowest contrast not processed in dark areas (the visibility limit)
 
 float FxaaLuma(vec3 rgb)
 {
@@ -51,7 +53,7 @@ float FxaaLuma(vec3 rgb)
 
 vec4 FxaaTexTop(vec2 p) { return textureLod(u_ScreenTexture, p, 0.0); }
 float FxaaLumaAt(vec2 p) { return FxaaLuma(textureLod(u_ScreenTexture, p, 0.0).rgb); }
-// Doku ofseti derleme zamanı sabiti olmalı: işlev değil makro
+// A texture offset must be a compile-time constant: a macro, not a function
 #define FxaaLumaOff(p, o) FxaaLuma(textureLodOffset(u_ScreenTexture, p, 0.0, o).rgb)
 
 vec3 FxaaPixelShader(vec2 pos, vec2 rcpFrame)
@@ -130,7 +132,7 @@ vec3 FxaaPixelShader(vec2 pos, vec2 rcpFrame)
     if (!horzSpan) posB.x += lengthSign * 0.5;
     if ( horzSpan) posB.y += lengthSign * 0.5;
 
-    // Önayar 39 adım uzunlukları
+    // Preset 39 step lengths
     const float kStep[12] = float[12](1.0, 1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0);
     vec2 posN = posB - offNP * kStep[0];
     vec2 posP = posB + offNP * kStep[0];
@@ -193,14 +195,15 @@ void main()
     vec3 original = texture(u_ScreenTexture, v_TexCoord).rgb;
     if (u_UseMotionMask == 1)
     {
-        // TAA + FXAA: kamera dururken TAA zaten zamansal yumuşatmayı tamamlar; durağan görüntüye dokunulmaz
+        // TAA + FXAA: with the camera still TAA already completes the temporal smoothing; the still image
+        // is not touched
         float m;
         if (u_MaskMode == 2)
         {
-            float acc = floor(mod(max(texture(u_MotionMask, v_TexCoord).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // TAAU durumu (4096: hareket işareti)
+            float acc = floor(mod(max(texture(u_MotionMask, v_TexCoord).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // TAAU state (4096: the motion mark)
             m = clamp((4.0 - acc) / 3.0, 0.0, 1.0);
-            // 336: tam derinliğe göre tamamen gökyüzü olan piksel: yumuşatılacak geometrik kenar yok. FXAA yeni açılan gökyüzü pikselini
-            // yanındaki küpün / ince direğin / duvarın koyu rengiyle karıştırıp silüetin yanında koyu noktalar bırakıyordu
+            // 336: a pixel that is entirely sky by the exact depth: there is no geometric edge to smooth. FXAA mixed a newly uncovered
+            // sky pixel with the dark colour of the cube / thin pole / wall next to it and left dark dots next to the silhouette
             if (u_HasSkyRange == 1 && texelFetch(u_SkyRange, ivec2(gl_FragCoord.xy), 0).r > 1e29)
                 m = 0.0;
             if (m <= 0.0)
@@ -211,11 +214,12 @@ void main()
         }
         else if (u_RejectOnly == 1)
         {
-            // Yalnız TAA'nın geçmişini reddettiği pikseller (yeni açılan alan): TAA'nın tek karesi orada basamaklı kalırdı.
-            // Unreal'daki gibi geçmiş oturana kadar sürer: açılmadan sonraki ilk karelerde TAA yalnız birkaç titreşim örneğini
-            // ortalamıştır (1/2, 1/3 ...), kenar hâlâ basamaklıdır; yumuşatma geçmişin yaşıyla (durum y: 2 x yaş + gölge) 6. karede
-            // sıfıra iner. Eskiden yalnız ilk 2 karede yapılıyordu: duvarın arkasından çıkınca arkadaki duvarın yeni görünen kenarı
-            // birkaç kare keskin ve merdivenli görünüyordu. Oturmuş (yaşı 7+) pikselde değişiklik yok
+            // Only the pixels whose history TAA rejected (a newly uncovered area): TAA's single frame would stay stepped there. As
+            // in Unreal it lasts until the history settles: in the first frames after the uncovering TAA has averaged only a few
+            // jitter samples (1/2, 1/3 ...), and the edge is still stepped; the smoothing falls to zero at frame 6 with the age of
+            // the history (state y: 2 x age + shadow). It used to be done only in the first 2 frames: when coming out from behind a
+            // wall, the newly visible edge of the wall behind looked sharp and stair-stepped for a few frames. No change on a
+            // settled pixel (age 7+)
             vec4 st = texture(u_MotionMask, v_TexCoord);
             float age = floor(max(st.y, 0.0) * 0.5 + 1e-3);
             m = st.x >= 1.5 ? 1.0 : clamp((7.0 - age) / 4.0, 0.0, 1.0);
@@ -232,7 +236,8 @@ void main()
                 FragColor = vec4(original, 1.0);
                 return;
             }
-            // Hareket payı: ±2 piksellik artının en küçüğü (hareketli kenarın yanındaki durağan pikseller karışmaz)
+            // Motion margin: the smallest of a ±2-pixel cross (the still pixels next to a moving edge do not mix
+            // in)
             m = min(texture(u_MotionMask, v_TexCoord).x, 1.0);
             for (int i = 1; i <= 2; ++i)
             {

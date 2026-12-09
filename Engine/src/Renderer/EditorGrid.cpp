@@ -20,32 +20,34 @@ namespace Conqueror
         uint32_t s_EmptyVAO = 0;
         bool s_LoadFailed = false;
 
-        // Son görüntünün üstüne çizilmek üzere ertelenen 3D ızgara (DeferToComposite -> RenderDeferred, aynı görünümün aynı karesinde)
+        // The 3D grid deferred to be drawn over the final image (DeferToComposite -> RenderDeferred, in the same frame of the same
+        // view)
         struct DeferredGrid
         {
             bool Pending = false;
-            RenderCamera Camera;            // titreşimsiz
-            glm::vec2 JitterNDC{ 0.0f };    // bu karenin alt piksel titreşimi (sahne çözünürlüğünde, NDC)
-            bool SampleSpread = false;      // sahne MSAA: çözülmüş derinlik pikselin merkezinde değil, örnek 0'da
+            RenderCamera Camera;            // unjittered
+            glm::vec2 JitterNDC{ 0.0f };    // this frame's subpixel jitter (at the scene resolution, NDC)
+            bool SampleSpread = false;      // scene MSAA: the resolved depth is not at the pixel centre but at sample 0
         };
         DeferredGrid s_Deferred;
-        uint32_t s_BelowTexture = 0;        // son görüntünün kopyası (ızgara doğrusal uzayda onun üstüne karıştırılır)
+        uint32_t s_BelowTexture = 0;        // a copy of the final image (the grid is blended over it in linear space)
         uint32_t s_BelowWidth = 0, s_BelowHeight = 0;
-        uint32_t s_LastExactRange = 0;      // son bileşimin tam derinlik aralığı (otomasyon ölçüsü)
+        uint32_t s_LastExactRange = 0;      // the exact depth range of the last composite (an automation measure)
 
-        // Görünüm başına (son görüntünün dokusuyla anahtarlı) birikmiş örtme payı: iki doku, karede bir yer değiştirir
+        // The accumulated coverage per view (keyed by the final image's texture): two textures, swapped every frame
         struct CoverageHistory
         {
             uint32_t Texture[2] = { 0, 0 };
-            uint32_t Framebuffer[2] = { 0, 0 };   // 0. ek: son görüntü, 1. ek: Texture[i]
+            uint32_t Framebuffer[2] = { 0, 0 };   // attachment 0: the final image, attachment 1: Texture[i]
             uint32_t Width = 0, Height = 0;
             int Write = 0;
             bool Valid = false;
             glm::mat4 PrevViewProj{ 1.0f };
             uint64_t LastFrame = 0;
-            // 355: görünümün tam derinliği (ExactDepth: opak çizimler titreşimsiz, çıktı çözünürlüğünün 3 katında yeniden çizilir)
+            // 355: the view's exact depth (ExactDepth: the opaque draws are redrawn without jitter, at 3 times the output
+            // resolution)
             std::unique_ptr<ExactDepth> Exact;
-            uint32_t ExactFrame = 0;   // dururken alt piksel kaydırma dizisinin sırası
+            uint32_t ExactFrame = 0;   // the position in the subpixel offset sequence while still
         };
         std::unordered_map<uint32_t, CoverageHistory> s_Coverage;
         uint64_t s_CompositeFrame = 0;
@@ -70,7 +72,8 @@ namespace Conqueror
                     return false;
                 }
                 glGenVertexArrays(1, &s_EmptyVAO);
-                // Tam derinlik örnekleyicileri kendi birimlerinde (sahneye çizerken bağlanmazlar)
+                // The exact depth samplers in their own units (they are not bound while drawing
+                // into the scene)
                 s_GridShader->Bind();
                 s_GridShader->SetInt("u_ExactDepth", 4);
                 s_GridShader->SetInt("u_ExactWide", 5);
@@ -78,7 +81,8 @@ namespace Conqueror
             return true;
         }
 
-        // Ortak ayarlar (ızgaranın kendisi, LOD, renkler, derinlik payı). viewProj: ızgaranın çizildiği görüş-izdüşüm
+        // Shared settings (the grid itself, LOD, colours, the depth margin). viewProj: the view-projection the grid
+        // is drawn with
         void SetCommonUniforms(const RenderCamera& camera, const glm::mat4& viewProj, bool plane2D, bool linearOutput, bool background)
         {
             const auto& settings = EditorGrid::Settings();
@@ -94,8 +98,9 @@ namespace Conqueror
             s_GridShader->SetFloat3("u_MinorColor", settings.MinorColor);
             s_GridShader->SetFloat3("u_MajorColor", settings.MajorColor);
             s_GridShader->SetInt("u_Background", background ? 1 : 0);
-            // Derinlik kuantalamasının mesafe hatası: perspektifte ~d² / (near · 2^22), ortografikte (far - near) / 2^22
-            // (24 bit / float derinlik + enterpolasyon payı); öne alma payı bundan büyük tutulur
+            // The distance error of the depth quantisation: ~d² / (near · 2^22) in perspective, (far - near) / 2^22 in
+            // orthographic (24-bit / float depth + an interpolation margin); the pull-forward margin is kept larger than
+            // this
             const float steps = 4194304.0f;
             const float nearClip = glm::max(camera.NearClip, 1e-4f);
             s_GridShader->SetFloat("u_DepthErrorQuad", camera.Orthographic ? 0.0f : 1.0f / (nearClip * steps));
@@ -115,9 +120,9 @@ namespace Conqueror
         if (!settings.Visible || !EnsureShader())
             return;
 
-        // TAA: sahne bu karede alt piksel titretilmiş projeksiyonla çizildi; ızgara da aynısıyla çizilir. Aksi halde alçak
-        // açılarda yarım piksellik fark zeminde santimlerce derinlik farkı olur, bazı karelerde ızgaranın tamamı zeminin
-        // arkasında kalır (ızgara bir görünüp bir kaybolur)
+        // TAA: the scene was drawn with a subpixel-jittered projection this frame; the grid is drawn with the same one.
+        // Otherwise at low angles a half-pixel difference becomes centimetres of depth difference on the ground, and in
+        // some frames the whole grid stays behind the ground (the grid appears and disappears)
         glm::mat4 projection = camera.Projection;
         glm::vec2 jitter;
         if (PostProcessStack::GetCurrentJitter(jitter))
@@ -137,8 +142,8 @@ namespace Conqueror
         GLint depthFunc = GL_LESS;
         glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
 
-        // Derinlik testi örnek başına (MSAA) yapılır: nesne kenarları temiz kalır. Zeminle eşit derinlik yarışını
-        // gölgelendirici çözer (ızgara kameraya doğru çok küçük bir pay kadar öne alınır)
+        // The depth test is done per sample (MSAA): object edges stay clean. The shader resolves the equal-depth
+        // fight with the ground (the grid is pulled toward the camera by a very small margin)
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_DEPTH_TEST);
@@ -149,9 +154,11 @@ namespace Conqueror
         s_GridShader->Bind();
         SetCommonUniforms(camera, viewProj, plane2D, linearOutput, background);
         s_GridShader->SetInt("u_Composite", 0);
-        // 297: örnek başına derinlik testi (MSAA) yoksa ızgara pikselin kendi derinliğiyle sınanır, eğim payı gerekmez
+        // 297: without a per-sample depth test (MSAA) the grid is tested with the pixel's own depth, no slope margin
+        // is needed
         s_GridShader->SetInt("u_SampleSpread", PostProcessStack::GetCurrentSamples() > 1 ? 1 : 0);
-        // Gölgelendiricinin 1. çıkışı (composite örtme payı) sahne hedefinin 1. ekine yazmasın
+        // So the shader's output 1 (the composite coverage) does not write into the scene target's
+        // attachment 1
         GLboolean mask1[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
         glGetBooleani_v(GL_COLOR_WRITEMASK, 1, mask1);
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -183,12 +190,13 @@ namespace Conqueror
         return true;
     }
 
-    // 273b: ızgara TAA'dan geçince kamera Viewport'ta yörüngede dönerken (sağ tık) önündeki fotoğrafın / nesnenin hareketiyle yeniden
-    // izdüşülüyordu: çizgi o yüzeye göre kaydığı için geçmişte yanlış yerde kalıyor, %96 ağırlıkla tutulan geçmiş yeni çizgiyi
-    // göstermiyordu; soluk çizgiler hareket boyunca kayboluyor, bazıları kesik görünüyordu (durunca düzeliyordu). Unity'nin Scene ızgarası
-    // ve Unreal'ın editör ilkelleri gibi ızgara artık kenar yumuşatma ve ton eşlemeden sonra çizilir; kendi çizgi yumuşatması
-    // (Golus "pristine grid") olduğundan TAA'ya ihtiyacı yoktur. Nesnelerin önünde / arkasında kalması sahne derinliğinden, sahnenin
-    // bu karedeki titreşimiyle örnek örnek (eskiden olduğu gibi) bulunur; karışım doğrusal uzaydadır (ton eşleme kapalı aralıkta eskisiyle aynı)
+    // 273b: going through TAA, the grid was reprojected with the motion of the photo / object in front of it while the camera orbited in the
+    // Viewport (right click): since the line slid relative to that surface it stayed in the wrong place in the history, and the history kept at
+    // 96 % did not show the new line; faint lines disappeared along the motion and some looked broken (it cleared up when stopping). Like
+    // Unity's Scene grid and Unreal's editor primitives, the grid is now drawn after anti-aliasing and tone mapping; it has its own line
+    // anti-aliasing (Golus "pristine grid"), so it does not need TAA. Whether it stays in front of / behind objects is found sample by sample
+    // from the scene depth with the scene's jitter this frame (as before); the blend is in linear space (the same as before in the range where
+    // tone mapping is off)
     bool EditorGrid::RenderDeferred(uint32_t colorTexture, uint32_t width, uint32_t height, uint32_t sceneDepth, uint32_t objectVelocity,
                                     const void* view)
     {
@@ -211,7 +219,7 @@ namespace Conqueror
         }
         glCopyImageSubData(colorTexture, GL_TEXTURE_2D, 0, 0, 0, 0, s_BelowTexture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)width, (GLsizei)height, 1);
 
-        // Örtme payı geçmişi (görünüm başına). Kullanılmayan görünümlerinki (kapatılan / yeniden boyutlanan Viewport) atılır
+        // The coverage history (per view). Those of unused views (a closed / resized Viewport) are dropped
         ++s_CompositeFrame;
         for (auto it = s_Coverage.begin(); it != s_Coverage.end();)
         {
@@ -234,7 +242,8 @@ namespace Conqueror
             const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
             for (int i = 0; i < 2; ++i)
             {
-                // r: birikmiş örtme payı, g: pikselin geçmişindeki örnek sayısı (kamera dururken kümülatif ortalama)
+                // r: the accumulated coverage, g: the sample count in the pixel's history (the cumulative mean while
+                // the camera is still)
                 glTextureStorage2D(h.Texture[i], 1, GL_RG16F, (GLsizei)width, (GLsizei)height);
                 glTextureParameteri(h.Texture[i], GL_TEXTURE_MIN_FILTER, GL_LINEAR);
                 glTextureParameteri(h.Texture[i], GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -247,8 +256,9 @@ namespace Conqueror
             h.Height = height;
             h.Valid = false;
         }
-        // Son görüntünün dokusu her karede yeniden bağlanır: Viewport çerçeve tamponunu yeniden kurunca doku aynı adla yeniden
-        // oluşturulabiliyor, eski bağ silinen dokuda kalıyor ve ızgara görünmeyen bir dokuya çiziliyordu
+        // The final image's texture is rebound every frame: when the Viewport rebuilds its framebuffer the texture may be
+        // recreated with the same name, the old binding stayed on the deleted texture, and the grid was drawn into an
+        // invisible texture
         glNamedFramebufferTexture(h.Framebuffer[h.Write], GL_COLOR_ATTACHMENT0, colorTexture, 0);
         const int write = h.Write, read = 1 - h.Write;
         const float cleared[2] = { 1.0f, 0.0f };
@@ -256,7 +266,8 @@ namespace Conqueror
 
         const RenderCamera& camera = s_Deferred.Camera;
         const glm::mat4 viewProj = camera.Projection * camera.View;
-        // Kamera kıpırdamıyorsa daha uzun birikim (16 titreşim konumu); dönerken / yürürken kısa (kenar yeni yerine çabuk oturur)
+        // A longer accumulation if the camera does not move (16 jitter positions); short while turning / walking (the edge
+        // settles into its new place fast)
         bool still = h.Valid;
         for (int c = 0; c < 4 && still; ++c)
             for (int r = 0; r < 4; ++r)
@@ -274,17 +285,17 @@ namespace Conqueror
         GLboolean depthMask = GL_TRUE;
         glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
 
-        // 355: ızgaranın nesnelerin arkasında kalan payı, sahnenin bu karedeki opak çizimleri titreşimsiz ve çıktı çözünürlüğünün 3 katında
-        // (piksel başına 9 örnek) yeniden çizilerek tam bulunur. Sahne derinliği iç çözünürlükte ve titreşimliydi: pay karelerden biriktiriliyor, geçmiş
-        // komşulukla kırpılıyordu. Küplerin arasındaki pikselden ince aralık titreşimin bazı karelerinde hiç örneklenmediği için eksen
-        // çizgisi yanıp sönüyordu (337 / 353); onu tutmak için eklenen titreme sayacı da kamera hızla hareket ederken kırpmayı atlatıp
-        // eski "açık" payı küplerin üstüne taşıyordu: küplerin üzerinde ızgara çizgisi parçaları ve pembe noktalar (355). Hareket ederken
-        // pay bu karenin tam derinliğidir (geçmiş yok, iz kalmaz). Dururken tam derinlik her karede alt örnek aralığının içinde kaydırılarak
-        // (Halton 2, 3) çizilir ve pay biriktirilir: 9 sabit örnekle nesnenin kenarı boyunca ızgaranın örtülmesi basamaklı kalıyordu (duvarın
-        // üst kenarı 0.148 -> 0.181). Kaydedilmeyen çizim (billboard, alfa kesmeli örnek, graph kesmeli malzeme) olan pikselde ızgara eskisi
-        // gibi sahne derinliğinden bulunur (gölgelendirici iki derinliği karşılaştırır)
+        // 355: the share of the grid behind the objects is found exactly by redrawing this frame's opaque draws of the scene without jitter at 3 times
+        // the output resolution (9 samples per pixel). The scene depth was at the internal resolution and jittered: the share was accumulated over
+        // frames and the history was clipped by the neighbourhood. Since a gap thinner than a pixel between cubes was not sampled at all in some frames
+        // of the jitter, the axis line blinked (337 / 353); the flicker counter added to hold it also skipped the clipping while the camera moved fast
+        // and carried the old "open" share onto the cubes: pieces of grid lines and pink dots on top of the cubes (355). While moving the share is this
+        // frame's exact depth (no history, no trail). While still the exact depth is drawn shifted within the subsample range every frame (Halton 2, 3)
+        // and the share is accumulated: with 9 fixed samples the grid's coverage along an object's edge stayed stepped (the wall's top edge 0.148 ->
+        // 0.181). In a pixel with an unrecorded draw (a billboard, an alpha-tested instance, a graph-clipped material) the grid is found from the scene
+        // depth as before (the shader compares the two depths)
         bool exact = false;
-        glm::vec2 exactJitter(0.0f);   // tam derinliğin örnek kaydırması (çıktı pikseli biriminde)
+        glm::vec2 exactJitter(0.0f);   // the exact depth's sample offset (in output pixels)
         if (view)
         {
             if (!h.Exact)
@@ -302,7 +313,7 @@ namespace Conqueror
                     return r;
                 };
                 const uint32_t k = (h.ExactFrame++ % 16u) + 1u;
-                // Alt örnek hücresinin içinde (-0.5..0.5) / Factor piksel
+                // Inside the subsample cell (-0.5..0.5) / Factor pixels
                 exactJitter = glm::vec2(halton(k, 2) - 0.5f, halton(k, 3) - 0.5f) / (float)h.Exact->Factor();
                 glm::mat4 projection = camera.Projection;
                 const glm::vec2 ndc(2.0f * exactJitter.x / (float)width, 2.0f * exactJitter.y / (float)height);
@@ -315,9 +326,9 @@ namespace Conqueror
             }
             else
                 h.ExactFrame = 0;
-            // Grid.cqsh ExactMatchesScene: sahnenin titreşimli derinliğinin 1.5 iç piksellik çevresi (çıktı pikseli biriminde yukarı
-            // yuvarlanır); o komşuluktaki en yakın / en uzak tam uzaklık önceden hesaplanır (her ızgara pikselinde 25-49 okuma GPU'da 0.3 ms
-            // tutuyordu)
+            // Grid.cqsh ExactMatchesScene: the 1.5-internal-pixel surroundings of the scene's jittered depth (rounded up in output pixels);
+            // the nearest / farthest exact distance in that neighbourhood is computed in advance (25-49 reads in every grid pixel took 0.3
+            // ms on the GPU)
             const uint32_t sceneW = std::max(static_cast<const PostProcessStack*>(view)->GetWidth(), 1u);
             const int exactRadius = std::clamp((int)std::ceil(1.5f * (float)width / (float)sceneW), 1, 5);
             exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, exactRadius);
@@ -328,7 +339,8 @@ namespace Conqueror
         glDisable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
         glDisable(GL_CULL_FACE);
-        // Kendi çerçeve tamponu: 0. ek son görüntü, 1. ek örtme payı (Viewport'un nesne kimliği eki dokunulmaz)
+        // Its own framebuffer: attachment 0 the final image, attachment 1 the coverage (the Viewport's object
+        // ID attachment is not touched)
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, h.Framebuffer[write]);
         glViewport(0, 0, (GLsizei)width, (GLsizei)height);
 
@@ -341,8 +353,8 @@ namespace Conqueror
         s_GridShader->SetFloat2("u_OutputSize", glm::vec2((float)width, (float)height));
         s_GridShader->SetMat4("u_PrevViewProjection", h.PrevViewProj);
         s_GridShader->SetInt("u_CoverageHistoryValid", h.Valid ? 1 : 0);
-        // Dururken geçmiş yalnız yukarıdan kırpılır, sıfırlanan piksel kendi örneklerinin ortalamasıyla oturur (Grid.cqsh; örnek sayısı
-        // dokunun g kanalında)
+        // While still the history is clipped only from above, a reset pixel settles with the mean of its own samples (Grid.cqsh; the
+        // sample count in the texture's g channel)
         s_GridShader->SetInt("u_CoverageStill", still ? 1 : 0);
         s_GridShader->SetFloat("u_CoverageFeedback", 0.85f);
         glBindTextureUnit(0, sceneDepth);

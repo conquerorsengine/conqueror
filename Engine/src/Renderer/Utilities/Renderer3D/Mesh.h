@@ -35,7 +35,7 @@ namespace Conqueror
         const std::vector<Vertex>& GetVertices() const { return m_Vertices; }
         const std::vector<uint32_t>& GetIndices() const { return m_Indices; }
 
-        // Lightmap UV2 guncelle + GPU'ya yukle
+        // Update the lightmap UV2 + upload to the GPU
         void UpdateUV2(const std::vector<glm::vec2>& newUV2);
 
         // Update a vertex range (CPU copy + GPU sub-range); for the terrain brushes

@@ -139,7 +139,7 @@ namespace Conqueror::Archive
             Header h;
             if (!SplitPath(e.Path, prefix, name))
             {
-                // GNU uzun ad girdisi
+                // A GNU long name entry
                 const std::string longName = e.Path + '\0';
                 FillHeader(h, "././@LongLink", "", longName.size(), 'L');
                 ok = ok && WriteAll(f, &h, sizeof(h)) && WriteAll(f, longName.data(), longName.size());

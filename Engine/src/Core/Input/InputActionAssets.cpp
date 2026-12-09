@@ -245,7 +245,7 @@ namespace Conqueror
             }
         }
 
-        // ---------------------------------------------------------------- dosya
+        // ---------------------------------------------------------------- file
         std::string ToString(const InputActionAssetData& data)
         {
             YAML::Emitter out;

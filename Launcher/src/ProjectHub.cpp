@@ -158,7 +158,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Kurulum
+    // ------------------------------------------------------------------ Setup
 
     fs::path ProjectHub::ConfigDirectory()
     {
@@ -431,7 +431,7 @@ namespace Conqueror::Editor
         return out;
     }
 
-    // ------------------------------------------------------------------ Eylemler
+    // ------------------------------------------------------------------ Actions
 
     void ProjectHub::OpenProject(const ProjectInfo& project)
     {
@@ -656,7 +656,7 @@ namespace Conqueror::Editor
         ImGui::Spacing();
     }
 
-    // ---- Projeler
+    // ---- Projects
 
     void ProjectHub::DrawProjectsPage()
     {
@@ -837,7 +837,7 @@ namespace Conqueror::Editor
         }
         if (project.Favorite)
             dl->AddText(ImVec2(tb.x - 22, ta.y + 6), IM_COL32(255, 210, 80, 255), ICON_FA_STAR);
-        // Metin
+        // Text
         float y = a.y + thumbH + 8.0f;
         dl->PushClipRect(a, b, true);
         dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 1.1f, ImVec2(a.x + 12, y), IM_COL32(235, 236, 240, 255), project.Name.c_str());
@@ -900,7 +900,7 @@ namespace Conqueror::Editor
         ImGui::PopID();
     }
 
-    // ---- Yeni proje
+    // ---- New project
 
     void ProjectHub::DrawNewProjectPage()
     {
@@ -1191,7 +1191,7 @@ namespace Conqueror::Editor
         ImGui::EndChild();
     }
 
-    // ---- Addon'lar
+    // ---- Addons
 
     void ProjectHub::DrawAddonsPage()
     {
@@ -1329,7 +1329,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ---- Ayarlar
+    // ---- Settings
 
     void ProjectHub::DrawSettingsPage()
     {
@@ -1413,7 +1413,7 @@ namespace Conqueror::Editor
         ImGui::EndChild();
     }
 
-    // ------------------------------------------------------------------ Otomasyon
+    // ------------------------------------------------------------------ Automation
 
     void ProjectHub::RegisterAutomation()
     {

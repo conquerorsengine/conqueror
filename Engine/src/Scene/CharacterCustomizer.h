@@ -28,7 +28,7 @@ namespace Conqueror
         float SkinTone = 0.3f;            // 0 light .. 1 dark
         glm::vec3 HairColor{ 0.23f, 0.15f, 0.09f };
         glm::vec3 EyeColor{ 0.25f, 0.42f, 0.55f };
-        bool SkinShading = true;          // deri materyallerine Subsurface modeli
+        bool SkinShading = true;          // the Subsurface model on the skin materials
         std::string SkinMaterials = "skin,body,face,head";   // containing a material / mesh name (comma-separated); "*" = all
         std::string HairMaterials = "hair,brow,beard";
         std::string EyeMaterials = "eye,iris";

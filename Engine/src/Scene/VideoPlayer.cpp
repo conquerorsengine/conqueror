@@ -49,7 +49,7 @@ namespace Conqueror
             }
         }
 
-        // ---------------------------------------------------------------- Kaynaklar
+        // ---------------------------------------------------------------- Sources
         class VideoSource
         {
         public:
@@ -66,7 +66,7 @@ namespace Conqueror
             float Fps = 0.0f;
         };
 
-        // Motion-JPEG AVI (RIFF; OpenDML "AVIX" ekleri dahil)
+        // Motion-JPEG AVI (RIFF; OpenDML "AVIX" extensions included)
         class AviSource : public VideoSource
         {
         public:

@@ -164,7 +164,7 @@ script TopDownController : ConquerorScript
         vy = grounded ? -2.0 : vy - gravity * dt;
         CharacterMove(vx * dt, vy * dt, vz * dt);
 
-        // Kamera
+        // Camera
         var wheel = UIIsPointerOver() ? 0.0 : GetMouseScrollDelta();
         if (wheel != 0.0) { camDist = MathClamp(camDist * (1.0 - wheel * 0.1), minDistance, maxDistance); }
         if (cam != null && cam >= 0)

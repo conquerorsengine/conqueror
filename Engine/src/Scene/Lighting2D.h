@@ -30,7 +30,7 @@ namespace Conqueror
         // Point / Spot (world units, independent of the scale)
         float InnerRadius = 0.0f;
         float OuterRadius = 5.0f;
-        float InnerAngle = 360.0f;        // derece (360 = tam daire)
+        float InnerAngle = 360.0f;        // degrees (360 = a full circle)
         float OuterAngle = 360.0f;
         float FalloffStrength = 0.5f;     // 0 linear .. 1 a sharp centre
 

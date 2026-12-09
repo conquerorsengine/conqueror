@@ -99,7 +99,7 @@ namespace Conqueror
     {
         ComponentDef<TransformComponent>("Transform", "TransformComponent", "Core", ICON_FA_UP_DOWN_LEFT_RIGHT).Builtin()
             .Field("Position", "Position", &TransformComponent::Position)
-            .Field("Rotation", "Rotation", &TransformComponent::Rotation)   // radyan
+            .Field("Rotation", "Rotation", &TransformComponent::Rotation)   // radians
             .Field("Scale", "Scale", &TransformComponent::Scale);
 
         ComponentDef<RigidbodyComponent>("Rigidbody", "RigidbodyComponent", "Physics", ICON_FA_WEIGHT_HANGING).Builtin()
@@ -428,7 +428,7 @@ namespace Conqueror
             .Field("Pivot", "Pivot", &RectTransformComponent::Pivot)
             .Field("AnchoredPosition", "Position", &RectTransformComponent::AnchoredPosition)
             .Field("SizeDelta", "Size", &RectTransformComponent::SizeDelta)
-            .Field("Rotation", "Rotation", &RectTransformComponent::Rotation)   // derece
+            .Field("Rotation", "Rotation", &RectTransformComponent::Rotation)   // degrees
             .Field("Scale", "Scale", &RectTransformComponent::Scale);
         ComponentDef<UIImageComponent>("Image", "UIImageComponent", "UI", ICON_FA_IMAGE).Builtin()
             .Field("Color", "Color", &UIImageComponent::Color, FieldKind::Color4)

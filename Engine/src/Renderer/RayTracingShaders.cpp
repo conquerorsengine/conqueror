@@ -324,7 +324,7 @@ void main()
             BuildAccel(scene);
             s_Accel.Hash = h;
         }
-        // Kamera (birincil)
+        // Camera (primary)
         glm::mat4 view(1.0f), proj = glm::perspective(glm::radians(60.0f), 1.0f, 0.1f, 1000.0f);
         glm::vec3 camPos(0.0f, 1.0f, 10.0f);
         const float aspect = (float)target->GetWidth() / (float)std::max(1u, target->GetHeight());

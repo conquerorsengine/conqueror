@@ -12,97 +12,101 @@ namespace Conqueror
 {
     class Scene;
 
-    // Bir karelik UI girdisi (piksel, sol-alt köken)
+    // A frame's UI input (pixels, bottom-left origin)
     struct UIInputState
     {
-        bool Valid = false;                 // imleç görünüm içinde
+        bool Valid = false;                 // the cursor is inside the view
         glm::vec2 MousePosition{ 0.0f };
         bool MouseDown = false;
         bool MousePressed = false;
         bool MouseReleased = false;
         float Scroll = 0.0f;
-        std::vector<uint32_t> Characters;   // yazılan karakterler (UTF-32)
+        std::vector<uint32_t> Characters;   // typed characters (UTF-32)
         bool Backspace = false, Delete = false, Enter = false, Escape = false, Tab = false;
         bool Left = false, Right = false, Home = false, End = false;
-        bool Up = false, Down = false, Space = false;   // klavye gezinmesi (gamepad UISystem içinde okunur)
+        bool Up = false, Down = false, Space = false;   // keyboard navigation (the gamepad is read inside UISystem)
     };
 
     struct UIEvent
     {
-        std::string Name;     // OnClick/OnValueChanged adı (boşsa varlık adı)
+        std::string Name;     // the OnClick/OnValueChanged name (the entity name if empty)
         std::string Type;     // "Click", "ValueChanged", "Submit"
         Entity Source;
         float Value = 0.0f;
     };
 
-    // Canvas Render Target çizim komutu (sol üst köken, piksel)
+    // A Canvas Render Target draw command (top-left origin, pixels)
     struct CanvasCommand
     {
         enum class Kind { Clear, Rect, Text, Image } Type = Kind::Clear;
         glm::vec4 Color{ 1.0f };
         glm::vec4 Box{ 0.0f };   // x, y, w, h
-        std::string Text;        // yazı ya da doku yolu
+        std::string Text;        // text or a texture path
         float Size = 24.0f;
     };
 
-    // Unity UGUI karşılığı: RectTransform yerleşimi, Canvas Scaler, widget'lar,
-    // olay sistemi ve çizim (ekran üstü / dünya uzayı / editör).
+    // The counterpart of Unity UGUI: RectTransform layout, Canvas Scaler, widgets, the event system
+    // and drawing (screen space / world space / editor).
     class CQ_API UISystem
     {
     public:
-        // Yerleşim + girdi (ekran üstü canvas'lar). screenSize: piksel.
+        // Layout + input (screen-space canvases). screenSize: pixels.
         static void Update(Scene& scene, const glm::vec2& screenSize, const UIInputState& input, float dt);
-        // Ekran üstü canvas'ları şu anki framebuffer'a çiz (post-process sonrası)
+        // Draw the screen-space canvases into the current framebuffer (after post-processing)
         static void RenderScreenSpace(Scene& scene, const glm::vec2& screenSize);
-        // Dünya uzayı canvas'ları (ve editörde ekran üstü olanları sahne içinde) çiz
+        // Draw the world-space canvases (and, in the editor, the screen-space ones inside the
+        // scene)
         static void RenderWorldSpace(Scene& scene, const glm::mat4& viewProjection, bool includeOverlayCanvases, const glm::vec2& editorScreenSize);
-        // Editör: ekran üstü canvas'ları sahne görünümünde ızgaradan sonra çiz (ızgara UI'yi örtmesin)
-        // 274 / 294: Viewport'ta (3D) "Screen UI in Scene" kenar yumuşatma ve ton eşlemeden sonra çizilir (Game görünümündeki gibi
-        // son görüntünün üstüne; 273b'deki ızgara gibi): sahne geçişi canvas'ları erteler, Viewport son işlemden sonra sahnenin
-        // derinliğini kendi tamponuna kopyalayıp RenderDeferredEditorOverlay ile çizer
+        // Editor: draw the screen-space canvases in the scene view after the grid (so the grid does not cover the UI). 274 / 294:
+        // in the Viewport (3D) "Screen UI in Scene" is drawn after anti-aliasing and tone mapping (over the final image as in the
+        // Game view; like the grid in 273b): the scene pass defers the canvases, and after post-processing the Viewport copies the
+        // scene's depth into its own buffer and draws them with RenderDeferredEditorOverlay
         static void DeferEditorOverlayCanvases(Scene& scene, const glm::mat4& viewProjection, const glm::vec2& editorScreenSize);
         static bool HasDeferredEditorOverlay();
         static void RenderDeferredEditorOverlay();
         static void RenderEditorOverlayCanvases(Scene& scene, const glm::mat4& viewProjection, const glm::vec2& editorScreenSize,
                                                 bool depthTest = false);
-        // Editör: yerleşimi hesapla ve UI varlıklarının WorldTransform'unu sahne görünümü için ayarla
+        // Editor: compute the layout and set the UI entities' WorldTransform for the scene view
         static void UpdateEditorTransforms(Scene& scene, const glm::vec2& referenceScreenSize);
 
-        // Olaylar (kare başına temizlenir)
+        // Events (cleared every frame)
         static const std::vector<UIEvent>& GetEvents();
-        // Olay kuyruğuna ekle (Godot denetimleri: UIControls)
+        // Add to the event queue (Godot controls: UIControls)
         static void QueueEvent(Entity e, const std::string& configured, const char* type, float value);
         static bool WasClicked(const std::string& nameOrEntity);
         static bool IsPointerOverUI();
-        // Ekran klavyesi (Steam Deck / kumanda / dokunmatik): 0 otomatik, 1 her zaman, 2 kapalı (cvar ui.OnScreenKeyboard)
+        // On-screen keyboard (Steam Deck / gamepad / touch): 0 automatic, 1 always, 2 off (cvar ui.OnScreenKeyboard)
         static void SetOnScreenKeyboardMode(int mode);
         static int GetOnScreenKeyboardMode();
         static bool IsOnScreenKeyboardOpen();
-        // Otomasyon: etiketli tuşun ekran dikdörtgeni (x, y, w, h; sol-alt köken); klavye kapalıysa false
+        // Automation: the screen rectangle of the labelled key (x, y, w, h; bottom-left origin); false if
+        // the keyboard is closed
         static bool GetOnScreenKeyRect(const std::string& label, glm::vec4& rect);
-        // Klavye / gamepad gezinmesi: seçili öğe
+        // Keyboard / gamepad navigation: the selected element
         static Entity GetSelected(Scene& scene);
         static void SetSelected(Scene& scene, Entity element);
 
-        // Canvas pikselinden dünya matrisi (editör sahne görünümü)
+        // A world matrix from canvas pixels (the editor scene view)
         static glm::mat4 GetCanvasWorldMatrix(Entity canvas, const glm::vec2& screenSize);
         static float GetCanvasScaleFactor(Entity canvas, const glm::vec2& screenSize);
         static glm::vec2 GetCanvasSize(Entity canvas, const glm::vec2& screenSize);
 
-        // Hazır UI öğeleri (Hierarchy menüsü, scriptler): parent bir canvas ya da UI öğesi olmalı
+        // Ready UI elements (the Hierarchy menu, scripts): parent must be a canvas or a UI element
         static Entity CreateCanvas(Scene& scene, const std::string& name = "Canvas");
         static Entity CreateElement(Scene& scene, const std::string& type, Entity parent);
-        // Sahne görünümünde UI öğesini taşı (dünya deltası -> AnchoredPosition)
+        // Move a UI element in the scene view (world delta -> AnchoredPosition)
         static void MoveElementWorld(Entity element, const glm::vec3& worldDelta, const glm::vec2& screenSize);
 
-        // Canvas Render Target'a çiz (framebuffer: hedefin FBO'su)
+        // Draw into a Canvas Render Target (framebuffer: the target's FBO)
         static void DrawCanvas(uint32_t framebuffer, uint32_t width, uint32_t height, const std::vector<CanvasCommand>& commands);
 
         static void Shutdown();
 
-        // UI Editor (199): yalnız bu canvas yerleşir / çizilir (0: hepsi). Tasarım yüzeyi kendi framebuffer'ına çizerken kullanır
+        // UI Editor (199): only this canvas is laid out / drawn (0: all). Used while the design surface draws into its own
+        // framebuffer
         static void SetSoloCanvas(uint64_t canvasUUID);
-        // Klavye / gamepad gezinmesi (UI Editor'ün okları): öğe seçilebilir mi, bir yönde hangi öğeye gidilir
+        // Keyboard / gamepad navigation (the UI Editor's arrows): is the element selectable, which element is
+        // reached in a direction
         static bool IsSelectable(Entity e);
         static struct UISelectableState* GetSelectableState(Entity e);
         static Entity NavigationTarget(Scene& scene, Entity from, const glm::ivec2& dir);

@@ -48,9 +48,9 @@ namespace Conqueror::Editor
 {
     namespace
     {
-        // Derlenmiş oyuna kopyalanan motor kaynakları (çalışma zamanı FileSystem::ResolveResourcePath yukarı doğru arar)
+        // The engine resources copied into the built game (the runtime FileSystem::ResolveResourcePath searches upward)
         const char* kEngineResourceDirs[] = { "Resources/Fonts", "Resources/Textures", "Resources/skybox", "Resources/test", "Resources/Packages", "Resources/Scripting",
-                                              "Resources/Logo" };   // açılış ekranı logosu, varsayılan uygulama simgesi
+                                              "Resources/Logo" };   // the splash screen logo, the default application icon
         const char* kBuildMarker = "build_info.yaml";
 
         std::string SanitizeName(const std::string& name)
@@ -68,15 +68,17 @@ namespace Conqueror::Editor
             return out.empty() ? "Game" : out;
         }
 
-        // Leave AssetBundle Assets Out: derleme başlarken doldurulur (proje göreli yollar)
+        // Leave AssetBundle Assets Out: filled when the build starts (project-relative paths)
         std::set<std::string> s_BundledAssets;
         fs::path s_BundleProjectDir;
 
-        // Ada göre atlanan klasör / dosyalar (paketlenmiş varlık listesine bakmaz: derleme sürerken arayüzden de güvenle çağrılır)
+        // Folders / files skipped by name (does not look at the bundled asset list: safely called from the UI too while a build
+        // runs)
         bool SkipName(const fs::path& p)
         {
             const std::string name = p.filename().string();
-            // AssetBundles: Build AssetBundles çıktısı (paketler oyunla ayrı dağıtılır), UserSettings: kullanıcıya özel editör ayarları
+            // AssetBundles: the Build AssetBundles output (the bundles are distributed separately from the game), UserSettings:
+            // user-specific editor settings
             static const char* kSkip[] = { "Library", "Builds", "Screenshots", ".git", ".vs", ".idea", "imgui.ini", "AssetBundles", "UserSettings" };
             for (const char* s : kSkip)
                 if (name == s)
@@ -109,9 +111,9 @@ namespace Conqueror::Editor
             uint64_t Bytes = 0;
         };
 
-        // Use Crunch Compression (Texture Import), Unity gibi gerçek Crunch (crnlib): oyun klasöründeki görsel MaxSize'a göre küçültülüp
-        // (mip zinciriyle) DXT1 / DXT5 bloklarına kodlanır ve "<görsel>.crn" olarak sıkıştırılır; oyun bu dosyayı doğrudan GPU biçimine
-        // çözer. Read/Write kapalıysa (ve sprite değilse: fizik dış hattı pikselleri okur) özgün görsel oyundan çıkarılır
+        // Use Crunch Compression (Texture Import), real Crunch (crnlib) as in Unity: the image in the game folder is downscaled by MaxSize
+        // (with a mip chain), encoded into DXT1 / DXT5 blocks and compressed as "<image>.crn"; the game decodes this file directly into the GPU
+        // format. If Read/Write is off (and it is not a sprite: the physics outline reads the pixels) the original image is removed from the game
         void CrunchTextures(const fs::path& assets)
         {
             std::error_code ec;
@@ -135,7 +137,8 @@ namespace Conqueror::Editor
                     continue;
                 if (stbi_is_hdr(image.string().c_str()) || stbi_is_16_bit(image.string().c_str()))
                     continue;
-                // Motorun dokuları dikey çevrilmiş yüklenir (OpenGL alt-sol köken): .crn de aynı yönde
+                // The engine's textures are loaded flipped vertically (OpenGL bottom-left origin): the
+                // .crn in the same direction too
                 stbi_set_flip_vertically_on_load_thread(1);
                 int w = 0, h = 0, channels = 0;
                 unsigned char* loaded = stbi_load(image.string().c_str(), &w, &h, &channels, 4);
@@ -144,7 +147,7 @@ namespace Conqueror::Editor
                     continue;
                 std::vector<unsigned char> pixels(loaded, loaded + (size_t)w * h * 4);
                 stbi_image_free(loaded);
-                // MaxSize (en-boy oranı korunur)
+                // MaxSize (the aspect ratio is kept)
                 const int maxSize = std::max(32, settings.MaxSize);
                 if (std::max(w, h) > maxSize)
                 {
@@ -166,7 +169,8 @@ namespace Conqueror::Editor
                 comp.m_format = hasAlpha ? cCRNFmtDXT5 : cCRNFmtDXT1;
                 comp.m_file_type = cCRNFileTypeCRN;
                 comp.m_pImages[0][0] = reinterpret_cast<const crn_uint32*>(pixels.data());
-                // Compressor Quality 0..100 -> Crunch kalite seviyesi 0..255 (Unity ile aynı ölçek)
+                // Compressor Quality 0..100 -> Crunch quality level 0..255 (the same scale as
+                // Unity)
                 comp.m_quality_level = (crn_uint32)std::clamp(settings.CrunchQuality * 255 / 100, (int)cCRNMinQualityLevel, (int)cCRNMaxQualityLevel);
                 comp.m_num_helper_threads = std::min(15u, std::max(1u, std::thread::hardware_concurrency()) - 1u);
                 const bool linear = settings.Type == TextureType::NormalMap;
@@ -261,7 +265,7 @@ namespace Conqueror::Editor
             return true;
         }
 
-        // Komutu çalıştırır, çıktısını satır satır günlüğe aktarır
+        // Runs the command, passes its output line by line to the log
         int RunCommand(const std::string& command, const std::function<void(const std::string&)>& log)
         {
 #ifdef _WIN32
@@ -297,7 +301,8 @@ namespace Conqueror::Editor
             return buf;
         }
 
-        // Uzantıdan betik dili (betik çalışma zamanları kurulmamışsa da): yerel diller pakete giremez, diğerleri bildirime yazılır
+        // The scripting language from the extension (even if the script runtimes are not set up): native languages cannot go into
+        // a package, the others are written into the manifest
         struct LanguageInfo { const char* Ext; const char* Id; const char* Name; };
         const LanguageInfo kScriptLanguages[] = {
             { ".cpp", "cpp", "C++" }, { ".cc", "cpp", "C++" }, { ".cxx", "cpp", "C++" }, { ".c", "c", "C" }, { ".rs", "rust", "Rust" },
@@ -312,7 +317,8 @@ namespace Conqueror::Editor
                 c = (char)std::tolower((unsigned char)c);
             if (Scripting::ScriptRuntime* rt = Scripting::ScriptRuntimes::ForPath(p.string()))
             {
-                // Kayıtlı çalışma zamanı önceliklidir (uzantı listesi değişirse de doğru dil)
+                // The registered runtime takes priority (the right language even if the extension
+                // list changes)
                 for (const auto& l : kScriptLanguages)
                     if (std::strcmp(l.Id, rt->GetLanguageId()) == 0)
                         return &l;
@@ -323,7 +329,8 @@ namespace Conqueror::Editor
             return nullptr;
         }
 
-        // Proje içeriği (SkipEntry kurallarıyla, normal derlemenin kopyaladığı dosyalar): (proje göreli yol, tam yol)
+        // The project contents (with the SkipEntry rules, the files a normal build copies): (project-relative path,
+        // full path)
         bool CollectFiles(const fs::path& projectDir, const fs::path& sub, const std::set<std::string>& skip,
                           std::vector<std::pair<std::string, std::string>>& out, std::string& error, const std::atomic<bool>* cancel)
         {
@@ -361,8 +368,9 @@ namespace Conqueror::Editor
             return true;
         }
 
-        // Taşınabilir oyun paketi (.cqspace): oyuncu ikilisi ve motor kaynakları yok (oyuncu getirir); proje dosyası, Assets/, Packages/
-        // ve bildirim tek dosyada. Doku Crunch'ı (DXT blokları: masaüstü GPU biçimi) uygulanmaz; paket zstd ile sıkıştırılır
+        // The portable game package (.cqspace): no player binary and no engine resources (the player brings them); the project file,
+        // Assets/, Packages/ and the manifest in a single file. No texture Crunch (DXT blocks: a desktop GPU format); the package is
+        // compressed with zstd
         BuildReport RunPortableBuild(const BuildOptions& o, const std::function<void(float, const std::string&)>& progress,
                                      const std::function<void(const std::string&)>& log, const std::atomic<bool>* cancel)
         {
@@ -400,7 +408,8 @@ namespace Conqueror::Editor
                 outCanon.string().rfind((projCanon / "Packages").string(), 0) == 0)
                 return fail("The output folder cannot be the project, its Assets or its Packages folder");
 
-            // Makine koduna derlenen betikler (C++, C, Rust, Zig) her platform için ayrı derlenir: pakete giremez
+            // Scripts compiled to machine code (C++, C, Rust, Zig) are compiled separately for every platform:
+            // they cannot go into a package
             step(0.05f, "Checking scripts");
             std::set<std::string> skip;
             const auto blockers = BuildPipeline::FindPortableBlockers(o.ProjectDir);
@@ -423,7 +432,8 @@ namespace Conqueror::Editor
             if (cancel && cancel->load())
                 return fail("Cancelled");
 
-            // Proje içeriği (Leave AssetBundle Assets Out: paketlere atanmış varlıklar alınmaz)
+            // The project contents (Leave AssetBundle Assets Out: assets assigned to bundles are
+            // not taken)
             step(0.1f, "Collecting Assets and Packages");
             s_BundledAssets.clear();
             s_BundleProjectDir = o.ProjectDir;
@@ -442,7 +452,8 @@ namespace Conqueror::Editor
                 return fail(error);
             std::sort(files.begin(), files.end());
 
-            // Bildirim: betik dilleri ve oyuncunun kurulu yazılım isteyen özellikleri
+            // Manifest: the scripting languages and the player's features that need installed
+            // software
             std::set<std::string> languages, features;
             std::set<std::string> languageNames;
             for (const auto& [rel, abs] : files)
@@ -469,7 +480,8 @@ namespace Conqueror::Editor
                 log("Script languages: " + (names.empty() ? std::string("none") : names));
             }
 
-            // Proje dosyası: başlangıç sahnesi = ilk derleme sahnesi, hedef platform boş (oyuncunun çalıştığı platform)
+            // Project file: the start scene = the first build scene, the target platform empty (the platform the player
+            // runs on)
             const std::string product = SanitizeName(o.Config.Name);
             const std::string projectFile = o.ProjectFile.empty() ? product + ".cqproj" : o.ProjectFile.filename().string();
             std::string projectText;
@@ -615,13 +627,14 @@ namespace Conqueror::Editor
 
     bool BuildPipeline::CanBuild(const std::string& platform)
     {
-        // Platform modülü hazır mı (araç zinciri bu bilgisayarda): bu PC, Android SDK, MinGW (Windows), FreeBSD sistem kökü
+        // Is the platform module ready (the toolchain on this computer): this PC, the Android SDK, MinGW (Windows), the
+        // FreeBSD sysroot
         return PlatformModules::IsReady(platform.empty() ? HostPlatform() : platform);
     }
 
     std::string BuildPipeline::DefaultIdentifier(const ProjectConfig& config)
     {
-        // Java paket / Apple paket kimliği parçası: harf, rakam, _ ; rakamla başlamaz
+        // A Java package / Apple bundle ID part: letters, digits, _ ; does not start with a digit
         auto part = [](const std::string& s, const char* fallback) {
             std::string out;
             for (char c : s)
@@ -691,7 +704,7 @@ namespace Conqueror::Editor
 
     bool BuildPipeline::Launch(const fs::path& executable, std::string* error)
     {
-        // Taşınabilir oyun paketi: editörün yanındaki oyuncu (ConquerorsRuntime <paket>)
+        // The portable game package: the player next to the editor (ConquerorsRuntime <package>)
         if (executable.extension() == GamePackage::Extension)
         {
             std::error_code ec;
@@ -739,7 +752,8 @@ namespace Conqueror::Editor
             return true;
 #endif
         }
-        // Web derlemesi (index.html): file:// ile açılmaz; motorun Tools/Web/serve.py sunucusu yerelde açar ve tarayıcıyı başlatır
+        // The Web build (index.html): does not open with file://; the engine's Tools/Web/serve.py server opens it locally and
+        // starts the browser
         if (executable.extension() == ".html")
         {
             std::error_code ec;
@@ -814,10 +828,10 @@ namespace Conqueror::Editor
         CloseHandle(pi.hProcess);
         return true;
 #else
-        // fork sonrası çocukta yalnızca async-signal-safe çağrılar: dizgiler önceden hazırlanır
+        // only async-signal-safe calls in the child after fork: the strings are prepared in advance
         const std::string exe = executable.string();
         const std::string dir = executable.parent_path().string();
-        // Çapraz derlenmiş Windows oyunu: Wine ile (kuruluysa)
+        // A cross-compiled Windows game: with Wine (if installed)
         const bool windowsExe = executable.extension() == ".exe";
         const std::string wine = windowsExe ? PlatformModules::FindProgram("wine") : std::string();
         if (windowsExe && wine.empty())
@@ -833,7 +847,7 @@ namespace Conqueror::Editor
         }
         if (pid == 0)
         {
-            // Torun süreç: editörden bağımsız (zombi bırakmaz)
+            // A grandchild process: independent of the editor (leaves no zombie)
             if (fork() != 0)
                 _exit(0);
             setsid();
@@ -855,7 +869,7 @@ namespace Conqueror::Editor
     {
         if (m_Running.load())
             return false;
-        // Sprite Atlas paketleri oyunla gider: eskiyse derlemeden önce yeniden paketle
+        // Sprite Atlas packs go with the game: if stale, repack before the build
         SpriteAtlases::PackAllIfStale();
         if (m_Thread.joinable())
             m_Thread.join();
@@ -936,7 +950,7 @@ namespace Conqueror::Editor
                 const std::string& platform = platforms[i];
                 BuildOptions o = base;
                 o.Config.TargetPlatform = platform;
-                // Taşınabilir paket tek dosyadır: Builds/<Oyun>.cqspace (platform klasörü yok)
+                // The portable package is a single file: Builds/<Game>.cqspace (no platform folder)
                 o.OutputDir = IsPortable(platform) ? base.OutputDir : base.OutputDir / platform;
                 o.RunAfterBuild = false;
                 {
@@ -1003,8 +1017,9 @@ namespace Conqueror::Editor
         const auto start = std::chrono::steady_clock::now();
         BuildReport report;
         std::error_code ec;
-        // Paketleyiciler / araç zinciri dosyaları editörün klasöründen yukarı doğru aranır; derleme klasörü kaynak ağacının dışındaysa
-        // CQ_ENGINE_SOURCE_DIR kaynak kökünü verir (Hub'dan kurulan editörde Tools/ zaten kurulumun içinde)
+        // The packagers / toolchain files are searched upward from the editor's folder; if the build folder is outside the source
+        // tree, CQ_ENGINE_SOURCE_DIR gives the source root (in an editor installed from the Hub, Tools/ is already inside the
+        // installation)
         const char* sourceEnv = std::getenv("CQ_ENGINE_SOURCE_DIR");
         const fs::path sourceProbe = sourceEnv && *sourceEnv ? fs::path(sourceEnv) : o.EngineBinDir;
         auto step = [&](float p, const std::string& s) {
@@ -1020,16 +1035,17 @@ namespace Conqueror::Editor
         };
         auto cancelled = [&]() { return cancel && cancel->load(); };
 
-        // 1) Doğrulama
+        // 1) Validation
         const std::string platform = o.Config.TargetPlatform.empty() ? HostPlatform() : o.Config.TargetPlatform;
         if (IsPortable(platform))
             return RunPortableBuild(o, progress, log, cancel);
         step(0.02f, "Validating project");
-        // Android / Android Automotive: oyuncu NDK ile her masaüstünden derlenir, APK Tools/Android/package_apk.py ile paketlenir
+        // Android / Android Automotive: the player is compiled with the NDK from any desktop, the APK is packaged with
+        // Tools/Android/package_apk.py
         const bool android = platform == "Android" || platform == "Android Automotive" || platform == "Android TV" || platform == "ChromeOS" ||
                              platform == "Meta Quest" || platform == "Android XR";
-        // Linux'tan çapraz derleme: Windows (MinGW-w64), FreeBSD / OpenBSD / NetBSD / GNU Hurd (clang + sistem kökü); oyuncu ilk seferde derlenir
-        // SysrootDefine / LldDefine: toolchain dosyasının beklediği CMake değişkeni (boşsa ortam değişkeninin adı); Extra: ek tanımlar
+        // Cross-compiling from Linux: Windows (MinGW-w64), FreeBSD / OpenBSD / NetBSD / GNU Hurd (clang + a sysroot); the player is compiled the first time
+        // SysrootDefine / LldDefine: the CMake variable the toolchain file expects (the environment variable's name if empty); Extra: extra definitions
         struct CrossTarget { const char* Platform; const char* Toolchain; const char* SysrootVar; const char* LldVar; const char* RootEnv; const char* BuildDir;
                              const char* SysrootDefine = ""; const char* LldDefine = ""; const char* Extra = ""; };
         static const CrossTarget kCross[] = {
@@ -1054,13 +1070,16 @@ namespace Conqueror::Editor
         for (const auto& t : kCross)
             if (platform == t.Platform)
                 crossTarget = &t;
-        // Web: oyuncu Emscripten ile derlenir (Tools/Web/package_web.py --build), oyun dosyaları tek veri dosyasına paketlenir
+        // Web: the player is compiled with Emscripten (Tools/Web/package_web.py --build), the game files are packed into a
+        // single data file
         const bool web = platform == "Web";
-        // iOS / iPadOS: oyuncu Xcode'un iOS SDK'sıyla derlenir (Tools/iOS/package_ios.py), oyun dosyaları .app/game'e girer
+        // iOS / iPadOS: the player is compiled with Xcode's iOS SDK (Tools/iOS/package_ios.py), the game files go into
+        // .app/game
         const bool ios = platform == "iOS";
-        const bool packaged = android || web || ios;   // oyuncu ikilisi oyun klasörüne kopyalanmaz, paketleyici ekler
+        const bool packaged = android || web || ios;   // the player binary is not copied into the game folder, the packager adds it
         const bool cross = !packaged && platform != HostPlatform() && crossTarget;
-        // Hub modülünün hazır oyuncusu varsa araç zinciri gerekmez (47); Android paketlemesi yine SDK ister
+        // If the Hub module has a ready player no toolchain is needed (47); Android packaging still needs
+        // the SDK
         const bool prebuiltReady = !android && platform != HostPlatform() && !Installs::PrebuiltPlayerDir(o.EngineBinDir, platform).empty();
         if (!prebuiltReady)
         {
@@ -1069,7 +1088,8 @@ namespace Conqueror::Editor
                 return fail(platform + " cannot be built on this computer: " + module.Detail +
                             (module.Install.empty() ? std::string(".") : ". Install: " + module.Install));
         }
-        // Kaynaktan derlenemeyen hedefler (Embedded Linux ...) Hub modülünün hazır oyuncusuyla derlenir (47)
+        // Targets that cannot be compiled from source (Embedded Linux ...) are built with the Hub module's
+        // ready player (47)
         if (!packaged && !cross && platform != HostPlatform() && Installs::PrebuiltPlayerDir(o.EngineBinDir, platform).empty())
             return fail("Target platform " + platform + " cannot be built on " + HostPlatform() + ".");
         const auto scenes = o.Config.GetBuildScenes();
@@ -1080,18 +1100,19 @@ namespace Conqueror::Editor
                 return fail("Scene missing: " + s);
         if (o.OutputDir.empty())
             return fail("No output folder");
-        // Proje klasörünün kendisine ya da Assets içine derleme yapılmasını engelle
+        // Prevent building into the project folder itself or into Assets
         const fs::path outCanon = fs::weakly_canonical(o.OutputDir, ec);
         const fs::path projCanon = fs::weakly_canonical(o.ProjectDir, ec);
         if (outCanon == projCanon || outCanon.string().rfind((projCanon / "Assets").string(), 0) == 0)
             return fail("The output folder cannot be the project or its Assets folder");
 
-        // 2) Oyuncu (runtime) ikilisi
+        // 2) The player (runtime) binary
         step(0.08f, "Locating the player executable");
         const bool targetWindows = platform == "Windows";
-        fs::path playerBinDir = o.EngineBinDir;     // oyuncu ve DLL / dylib'leri
-        fs::path playerLibDir;                      // Linux / FreeBSD paylaşımlı kitaplıkları (lib/)
-        // 47: Hub'dan kurulan platform modülünün hazır derlenmiş oyuncusu (kullanıcı araç zinciri kurmaz, kaynaktan derlenmez)
+        fs::path playerBinDir = o.EngineBinDir;     // the player and the DLLs / dylibs
+        fs::path playerLibDir;                      // Linux / FreeBSD shared libraries (lib/)
+        // 47: the precompiled player of the platform module installed from the Hub (the user installs no toolchain, nothing
+        // compiles from source)
         const fs::path prebuiltPlayer = !packaged && platform != HostPlatform() ? Installs::PrebuiltPlayerDir(o.EngineBinDir, platform) : fs::path();
         if (!prebuiltPlayer.empty())
         {
@@ -1101,7 +1122,8 @@ namespace Conqueror::Editor
         }
         else if (cross)
         {
-            // Motor kaynak ağacı (araç zinciri dosyası) editör ikilisinin klasöründen yukarı doğru aranır
+            // The engine source tree (the toolchain file) is searched upward from the editor binary's
+            // folder
             const char* toolchainRel = crossTarget->Toolchain;
             fs::path source;
             for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
@@ -1117,7 +1139,8 @@ namespace Conqueror::Editor
             if (source.empty())
                 return fail(std::string("Engine source tree (") + toolchainRel + ") not found near " + o.EngineBinDir.string() +
                             ": cross builds compile the player from the engine source");
-            // Oyuncu derleme klasörü: CQ_WINDOWS_BUILD_ROOT / CQ_FREEBSD_BUILD_ROOT ya da kaynak kökünde build-windows / build-freebsd
+            // The player build folder: CQ_WINDOWS_BUILD_ROOT / CQ_FREEBSD_BUILD_ROOT or build-windows / build-freebsd in the source
+            // root
             const char* rootEnv = std::getenv(crossTarget->RootEnv);
             const fs::path buildRoot = rootEnv && *rootEnv ? fs::path(rootEnv) : source / crossTarget->BuildDir;
             const fs::path crossExe = ExecutableNames::Find(buildRoot / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, targetWindows);
@@ -1140,7 +1163,7 @@ namespace Conqueror::Editor
                 if (rc != 0)
                     return fail("Configuring the " + platform + " player failed (exit code " + std::to_string(rc) + "), see the log");
             }
-            // Her derlemede güncellenir (kaynak değiştiyse yalnız değişenler derlenir)
+            // Updated on every build (if the source changed only the changes are compiled)
             step(0.1f, "Compiling the " + platform + " player (the first time takes several minutes)");
             const int rc = RunCommand("cmake --build \"" + buildRoot.string() + "\" --target ConquerorRuntime -j" + std::to_string(jobs), log);
             if (rc != 0 || !fs::exists(crossExe, ec))
@@ -1163,7 +1186,8 @@ namespace Conqueror::Editor
         if (cancelled())
             return fail("Cancelled");
 
-        // 3) Çıktı klasörü: önceki derleme ise temizlenir, başka dosyalar içeriyorsa dokunulmaz
+        // 3) Output folder: cleaned if it is a previous build, not touched if it contains other
+        // files
         step(0.15f, "Preparing " + o.OutputDir.string());
         if (fs::exists(o.OutputDir, ec) && !fs::is_empty(o.OutputDir, ec))
         {
@@ -1181,12 +1205,13 @@ namespace Conqueror::Editor
         CopyStats stats;
         std::string error;
         const std::string product = SanitizeName(o.Config.Name);
-        // Android: oyun dosyaları APK'ya girmeden önce burada toplanır (masaüstünde oyun klasörünün kendisi)
+        // Android: the game files are gathered here before going into the APK (on the desktop, the game
+        // folder itself)
         const fs::path dataDir = android ? o.OutputDir / "AndroidData" : web ? o.OutputDir / "WebData" : ios ? o.OutputDir / "iOSData" : o.OutputDir;
         if (packaged)
             fs::create_directories(dataDir, ec);
 
-        // 4) Çalıştırılabilir ve motor kitaplığı
+        // 4) The executable and the engine library
         const fs::path exe = o.OutputDir / (product + (targetWindows ? ".exe" : ""));
         if (!packaged)
         {
@@ -1199,7 +1224,7 @@ namespace Conqueror::Editor
         report.Executable = exe;
         if (targetWindows)
         {
-            // Windows: oyuncunun yanındaki DLL'ler (MinGW derlemesi C++ çalışma zamanını statik bağlar)
+            // Windows: the DLLs next to the player (the MinGW build links the C++ runtime statically)
             for (const auto& entry : fs::directory_iterator(playerBinDir, ec))
                 if (entry.path().extension() == ".dll")
                     if (!CopyTree(entry.path(), o.OutputDir / entry.path().filename(), stats, error, cancel))
@@ -1207,7 +1232,7 @@ namespace Conqueror::Editor
         }
         else if (cross || !prebuiltPlayer.empty())
         {
-            // FreeBSD / OpenBSD / NetBSD / GNU Hurd / hazır oyuncu modülü: oyuncunun paylaşımlı kitaplıkları lib/ altında (Linux düzeni)
+            // FreeBSD / OpenBSD / NetBSD / GNU Hurd / a ready player module: the player's shared libraries under lib/ (the Linux layout)
             for (const auto& entry : fs::directory_iterator(playerLibDir, ec))
                 if (entry.path().filename().string().find(".so") != std::string::npos)
                     if (!CopyTree(fs::canonical(entry.path(), ec), o.OutputDir / "lib" / entry.path().filename(), stats, error, cancel))
@@ -1221,14 +1246,16 @@ namespace Conqueror::Editor
                 if (!CopyTree(entry.path(), o.OutputDir / entry.path().filename(), stats, error, cancel))
                     return fail(error);
 #elif defined(__APPLE__)
-        // macOS'ta motor statik; editörün yanında paketlenmiş dinamik kitaplıklar (ör. libMoltenVK.dylib) oyuna taşınır
+        // On macOS the engine is static; the dynamic libraries packaged next to the editor (e.g. libMoltenVK.dylib) are
+        // carried into the game
         for (const auto& entry : fs::directory_iterator(o.EngineBinDir, ec))
             if (entry.path().extension() == ".dylib")
                 if (!CopyTree(entry.path(), o.OutputDir / entry.path().filename(), stats, error, cancel))
                     return fail(error);
 #else
         {
-            // Motorun paylaşımlı kitaplıkları (libEngine + yerleşik zlib): oyun kendi lib/ klasöründen yükler
+            // The engine's shared libraries (libEngine + the built-in zlib): the game loads them from its own
+            // lib/ folder
             fs::path libDir = o.EngineBinDir.parent_path() / "lib";
             if (!fs::exists(libDir / "libEngine.so", ec))
                 libDir = o.EngineBinDir;
@@ -1239,7 +1266,7 @@ namespace Conqueror::Editor
                 const std::string name = entry.path().filename().string();
                 if (name.find(".so") == std::string::npos)
                     continue;
-                // Sembolik bağlar hedef dosya olarak kopyalanır (sürüm adları korunur)
+                // Symbolic links are copied as the target file (the version names are kept)
                 if (!CopyTree(fs::canonical(entry.path(), ec), o.OutputDir / "lib" / name, stats, error, cancel))
                     return fail(error);
             }
@@ -1248,9 +1275,10 @@ namespace Conqueror::Editor
         }
         }
 
-        // 5) Proje içeriği
+        // 5) Project contents
         step(0.35f, "Copying Assets");
-        // Leave AssetBundle Assets Out: paketlere atanmış varlıklar (ve yan dosyaları) kopyalanmaz
+        // Leave AssetBundle Assets Out: assets assigned to bundles (and their side files) are not
+        // copied
         s_BundledAssets.clear();
         s_BundleProjectDir = o.ProjectDir;
         if (o.Config.Build.ExcludeBundledAssets)
@@ -1268,11 +1296,11 @@ namespace Conqueror::Editor
         if (!CopyTree(o.ProjectDir / "Packages", dataDir / "Packages", stats, error, cancel))
             return fail(error);
         if (!packaged && fs::is_directory(o.ProjectDir / "Plugins", ec))
-            if (!CopyTree(o.ProjectDir / "Plugins", o.OutputDir, stats, error, cancel))   // steam_api vb. oyunun yanına
+            if (!CopyTree(o.ProjectDir / "Plugins", o.OutputDir, stats, error, cancel))   // steam_api etc. next to the game
                 return fail(error);
 
-        // 5b) Native Script C++ kaynakları (ScriptableEntity + CQ_NATIVE_SCRIPT): derlenip oyunun NativeScripts/ klasörüne
-        //     (oyuncu derleyici aramaz). Kitaplık bu bilgisayarın mimarisi içindir: çapraz / Android derlemede atlanır.
+        // 5b) Native Script C++ sources (ScriptableEntity + CQ_NATIVE_SCRIPT): compiled into the game's NativeScripts/ folder
+        //     (the player does not look for a compiler). The library is for this computer's architecture: skipped in cross / Android builds.
         {
             std::vector<fs::path> nativeSources;
             for (auto it = fs::recursive_directory_iterator(o.ProjectDir / "Assets", fs::directory_options::skip_permission_denied, ec);
@@ -1304,7 +1332,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // 6) Motor kaynakları (gölgelendiriciler, yazı tipleri, dokular, gökyüzü)
+        // 6) Engine resources (shaders, fonts, textures, sky)
         step(0.7f, "Copying engine resources");
         const fs::path root = FindEngineRoot(o.EngineBinDir);
         if (root.empty())
@@ -1314,7 +1342,8 @@ namespace Conqueror::Editor
         if (!CopyTree(shaders, dataDir / "Engine" / "src" / "Shaders", stats, error, cancel))
             return fail(error);
         {
-            // Varsayılan giriş eşlemeleri (default.cqinput) oyunda zorunlu: editörün yanında yoksa kaynak ağacında aranır
+            // The default input mappings (default.cqinput) are required in the game: if not next to the editor, searched
+            // in the source tree
             fs::path inputDir = root / "Engine" / "src" / "Core" / "Input";
             for (fs::path probe = o.EngineBinDir; !fs::exists(inputDir / "default.cqinput", ec) && !probe.empty() && probe.has_parent_path() &&
                                                   probe.parent_path() != probe;
@@ -1328,17 +1357,18 @@ namespace Conqueror::Editor
         for (const char* dir : kEngineResourceDirs)
             if (!CopyTree(root / dir, dataDir / dir, stats, error, cancel))
                 return fail(error);
-        // Varsa SPIR-V önbelleği (ilk açılışta derlemeyi atlar; Android'in OpenGL ES hedefi farklı olduğundan alınmaz)
+        // The SPIR-V cache if any (skips compiling on the first start; not taken for Android since its OpenGL ES
+        // target differs)
         if (!packaged && fs::is_directory(o.EngineBinDir / "Cache", ec))
             CopyTree(o.EngineBinDir / "Cache", dataDir / "Cache", stats, error, cancel);
 
-        // 7) Proje dosyası: başlangıç sahnesi = ilk derleme sahnesi
+        // 7) Project file: the start scene = the first build scene
         step(0.9f, "Writing project file");
         {
             auto project = std::make_shared<Project>();
             project->GetConfig() = o.Config;
             project->GetConfig().StartScene = scenes.front();
-            // Gözlük platformu: oyun VR'da açılır (Initialize XR on Startup)
+            // A headset platform: the game opens in VR (Initialize XR on Startup)
             if (platform == "Meta Quest" || platform == "Android XR")
             {
                 project->GetConfig().XR.InitializeOnStartup = true;
@@ -1350,7 +1380,7 @@ namespace Conqueror::Editor
             ++stats.Files;
         }
 
-        // 8) Derleme bilgisi (bir sonraki derlemede bu klasörün güvenle temizlenebileceğini gösterir)
+        // 8) Build info (shows that this folder can be safely cleaned on the next build)
         {
             YAML::Emitter out;
             std::time_t t = std::time(nullptr);
@@ -1372,7 +1402,8 @@ namespace Conqueror::Editor
             f << out.c_str();
         }
 
-        // Linux / FreeBSD: oyunun simgesi <ürün>.png (masaüstü kısayolu için; Wayland uygulama kimliği ürün adıdır)
+        // Linux / FreeBSD: the game's icon <product>.png (for the desktop shortcut; the Wayland app ID is the
+        // product name)
         if (!packaged && !targetWindows && platform != "macOS")
         {
             const fs::path icon = !o.Config.Player.Icon.empty() ? o.ProjectDir / o.Config.Player.Icon
@@ -1381,7 +1412,8 @@ namespace Conqueror::Editor
                 fs::copy_file(icon, o.OutputDir / (product + ".png"), fs::copy_options::overwrite_existing, ec);
         }
 
-        // macOS: Info.plist (Project Settings > Player > macOS). Uygulama paketi (.app) sarılırken Contents/ altına girer.
+        // macOS: Info.plist (Project Settings > Player > macOS). It goes under Contents/ when the app bundle (.app) is
+        // wrapped.
         if (platform == "macOS")
         {
             const auto& m = o.Config.Player.Mac;
@@ -1418,11 +1450,13 @@ namespace Conqueror::Editor
             plist << "    <key>NSHighResolutionCapable</key>\n    <true/>\n</dict>\n</plist>\n";
         }
 
-        // 9) Android: NDK ile oyuncu kitaplığı (ilk seferde derlenir, sonra önbellekte) + APK paketleme ve imzalama
+        // 9) Android: the player library with the NDK (compiled the first time, then from the cache) + APK
+        // packaging and signing
         if (android)
         {
             step(0.92f, "Packaging the Android APK (first build compiles the player with the NDK, this takes a while)");
-            // Paketleyici motor kaynak ağacında (Tools/Android): editör ikilisinin klasöründen yukarı doğru aranır
+            // The packager is in the engine source tree (Tools/Android): searched upward from the editor binary's
+            // folder
             fs::path script;
             for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
             {
@@ -1437,7 +1471,8 @@ namespace Conqueror::Editor
             if (script.empty())
                 return fail("Android packager (Tools/Android/package_apk.py) not found near " + o.EngineBinDir.string());
             const fs::path engineSource = script.parent_path().parent_path().parent_path();
-            // Google Play: App Bundle (.aab, bundletool + jarsigner), yoksa doğrudan kurulabilen APK
+            // Google Play: an App Bundle (.aab, bundletool + jarsigner), otherwise a directly
+            // installable APK
             const bool appBundle = o.Config.Player.Android.AppBundle && !o.RunAfterBuild;
             const fs::path apk = o.OutputDir / (product + (appBundle ? ".aab" : ".apk"));
 #ifdef _WIN32
@@ -1445,11 +1480,12 @@ namespace Conqueror::Editor
 #else
             const std::string python = "python3";
 #endif
-            // NDK derleme klasörleri: CQ_ANDROID_BUILD_ROOT (CI / paylaşılan önbellek) ya da motor kökünde build-android/
+            // NDK build folders: CQ_ANDROID_BUILD_ROOT (CI / a shared cache) or build-android/ in the engine root
             const char* buildRootEnv = std::getenv("CQ_ANDROID_BUILD_ROOT");
             const fs::path buildRoot = buildRootEnv && *buildRootEnv ? fs::path(buildRootEnv) : engineSource / "build-android";
             std::string cmd = python + " \"" + script.string() + "\" \"" + dataDir.string() + "\" --out \"" + apk.string() + "\"";
-            // 47: Hub'dan kurulan Android modülünün hazır oyuncusu (NDK gerekmez); yoksa NDK ile derlenir
+            // 47: the ready player of the Android module installed from the Hub (no NDK needed);
+            // otherwise compiled with the NDK
             const fs::path androidPlayer = Installs::PrebuiltPlayerDir(o.EngineBinDir, platform);
             if (!androidPlayer.empty())
             {
@@ -1468,7 +1504,7 @@ namespace Conqueror::Editor
                 cmd += " --quest";
             else if (platform == "Android XR")
                 cmd += " --androidxr";
-            // XR Plug-in Management > ARCore: telefon / tablet AR (ARCore SDK Google Maven'dan)
+            // XR Plug-in Management > ARCore: phone / tablet AR (the ARCore SDK from Google Maven)
             if (platform == "Android" && o.Config.XR.ARCore)
                 cmd += " --arcore";
             // Project Settings > Player > Android
@@ -1482,7 +1518,7 @@ namespace Conqueror::Editor
                 cmd += " --package " + package + " --version-code " + std::to_string(std::max(1, ap.VersionCode));
                 static const char* orientations[] = { "sensorLandscape", "landscape", "sensorPortrait", "portrait", "fullSensor" };
                 cmd += std::string(" --orientation ") + orientations[std::clamp(ap.Orientation, 0, 4)];
-                // Quest yalnız arm64 (CQ_QUEST_ABIS ile emülatör testi için x86_64 de eklenebilir)
+                // Quest is arm64 only (x86_64 can be added with CQ_QUEST_ABIS for emulator tests)
                 const char* questAbis = std::getenv("CQ_QUEST_ABIS");
                 if (platform == "Meta Quest" || platform == "Android XR")
                     cmd += questAbis && *questAbis ? std::string(" ") + questAbis : std::string(" --abi arm64-v8a");
@@ -1507,7 +1543,7 @@ namespace Conqueror::Editor
                 }
                 if (!ap.KeyAlias.empty() && quoted(ap.KeyAlias))
                     cmd += " --key-alias \"" + ap.KeyAlias + "\"";
-                // Başlatıcı simgesi: projenin simgesi ya da motor simgesi
+                // Launcher icon: the project's icon or the engine icon
                 const fs::path icon = !o.Config.Player.Icon.empty() ? o.ProjectDir / o.Config.Player.Icon
                                                                      : root / "Resources" / "Logo" / "AppIcon" / "conqueror_256.png";
                 if (fs::exists(icon, ec) && quoted(icon.string()))
@@ -1526,7 +1562,8 @@ namespace Conqueror::Editor
             report.Executable = apk;
         }
 
-        // 10) Web: WebAssembly oyuncusu (Emscripten, ilk derlemede birkaç dakika; sonra yalnız değişenler) + veri paketi + sayfa
+        // 10) Web: the WebAssembly player (Emscripten, a few minutes on the first build; then only the changes) + the data
+        // package + the page
         if (web)
         {
             step(0.92f, "Packaging for the web (the first build compiles the web player with Emscripten, this takes a while)");
@@ -1552,13 +1589,14 @@ namespace Conqueror::Editor
 #else
             const std::string python = "python3";
 #endif
-            // Oyuncu derleme klasörü: CQ_WEB_BUILD_ROOT ya da motor kökünde build-web/ (web/ tek iş parçacıklı, web-mt/ çok)
+            // The player build folder: CQ_WEB_BUILD_ROOT or build-web/ in the engine root (web/ single-threaded, web-mt/
+            // multi-threaded)
             const char* buildRootEnv = std::getenv("CQ_WEB_BUILD_ROOT");
             const fs::path buildRoot = buildRootEnv && *buildRootEnv ? fs::path(buildRootEnv) : engineSource / "build-web";
             std::string cmd = python + " \"" + script.string() + "\" \"" + dataDir.string() + "\" --out \"" + o.OutputDir.string() +
                               "\" --build-root \"" + buildRoot.string() + "\"" + (o.Config.Player.Web.Threads ? " --threads" : " --no-threads");
-            // Hub'dan kurulan Web modülünün hazır oyuncusu (47) önce; yoksa Emscripten kuruluysa oyuncu her derlemede güncellenir
-            // (yalnız değişenler); o da yoksa önceden derlenmiş oyuncu (CQ_WEB_RUNTIME)
+            // The ready player of the Web module installed from the Hub (47) first; otherwise if Emscripten is installed the
+            // player is updated on every build (only the changes); if not that either, a precompiled player (CQ_WEB_RUNTIME)
             if (const fs::path webPlayer = Installs::PrebuiltPlayerDir(o.EngineBinDir, "Web"); !webPlayer.empty() && safe(webPlayer.string()))
             {
                 cmd += " --runtime \"" + webPlayer.string() + "\"";
@@ -1580,11 +1618,12 @@ namespace Conqueror::Editor
             const int rc = RunCommand(cmd, log);
             if (rc != 0 || !fs::exists(o.OutputDir / "index.html", ec))
                 return fail("Web packaging failed (exit code " + std::to_string(rc) + "), see the log. The Emscripten SDK (emsdk) is needed for the first build.");
-            fs::remove_all(dataDir, ec);   // geçici oyun klasörü: veri paketine girdi
+            fs::remove_all(dataDir, ec);   // the temporary game folder: it went into the data package
             report.Executable = o.OutputDir / "index.html";
         }
 
-        // 11) iOS / iPadOS: oyuncu (ilk derlemede bütün motor iOS için) + .app; Team ID varsa aygıt için imzalı .app + .ipa
+        // 11) iOS / iPadOS: the player (the whole engine for iOS on the first build) + .app; with a Team ID a signed .app +
+        // .ipa for the device
         if (ios)
         {
             step(0.92f, "Packaging the iOS app (the first build compiles the iOS player with Xcode, this takes a while)");
@@ -1610,7 +1649,8 @@ namespace Conqueror::Editor
             std::string bundleId = ip.BundleIdentifier;
             if (bundleId.empty())
             {
-                // Varsayılan kimlik (com.<şirket>.<ürün>): iOS paket kimliğinde alt çizgi ve boşluk olamaz
+                // The default ID (com.<company>.<product>): an iOS bundle ID cannot contain underscores or
+                // spaces
                 bundleId = DefaultIdentifier(o.Config);
                 for (char& c : bundleId)
                     if (!std::isalnum((unsigned char)c) && c != '.')
@@ -1619,7 +1659,7 @@ namespace Conqueror::Editor
             if (bundleId.find('.') == std::string::npos ||
                 !std::all_of(bundleId.begin(), bundleId.end(), [](char c) { return std::isalnum((unsigned char)c) || c == '.' || c == '-'; }))
                 return fail("iOS bundle identifier \"" + bundleId + "\" is not valid (letters, digits, - and at least one dot, e.g. com.company.game).");
-            // Oyuncu derleme klasörü: CQ_IOS_BUILD_ROOT ya da motor kökünde build-ios/
+            // The player build folder: CQ_IOS_BUILD_ROOT or build-ios/ in the engine root
             const char* buildRootEnv = std::getenv("CQ_IOS_BUILD_ROOT");
             const fs::path buildRoot = buildRootEnv && *buildRootEnv ? fs::path(buildRootEnv) : engineSource / "build-ios";
             std::string cmd = "python3 \"" + script.string() + "\" \"" + dataDir.string() + "\" --out \"" + app.string() + "\" --build-root \"" +
@@ -1633,7 +1673,7 @@ namespace Conqueror::Editor
             static const char* devices[] = { "universal", "iphone", "ipad" };
             static const char* orientations[] = { "landscape", "portrait", "all" };
             cmd += std::string(" --devices ") + devices[std::clamp(ip.TargetDevice, 0, 2)] + " --orientation " + orientations[std::clamp(ip.Orientation, 0, 2)];
-            // Oyuncu Metal 3 / iOS 16 API'lerini kullanır: en düşük sürüm 16.0'dan küçük olamaz
+            // The player uses the Metal 3 / iOS 16 APIs: the minimum version cannot be below 16.0
             const std::string minIos = (!ip.MinimumVersion.empty() && std::atof(ip.MinimumVersion.c_str()) >= 16.0 && safe(ip.MinimumVersion)) ? ip.MinimumVersion : "16.0";
             cmd += " --min-ios " + minIos;
             const bool device = !ip.TeamID.empty();
@@ -1645,13 +1685,15 @@ namespace Conqueror::Editor
             }
             else
                 cmd += " --simulator";
-            // ARKit kamera ister: kullanım metni yoksa iOS oturumu açarken uygulamayı kapatır (NSCameraUsageDescription zorunlu)
+            // ARKit needs the camera: without a usage text iOS closes the app when the session opens (NSCameraUsageDescription
+            // is required)
             std::string cameraUsage = ip.CameraUsage;
             if (cameraUsage.empty() && (o.Config.XR.ARKit || ip.RequiresARKit))
                 cameraUsage = "The camera is used for augmented reality.";
             if (!cameraUsage.empty() && safe(cameraUsage))
                 cmd += " --camera-usage \"" + cameraUsage + "\"";
-            // Requires ARKit: yalnız ARKit'li cihazlara kurulur (App Store UIRequiredDeviceCapabilities arkit)
+            // Requires ARKit: installs only on devices with ARKit (App Store UIRequiredDeviceCapabilities
+            // arkit)
             if (ip.RequiresARKit)
                 cmd += " --require-arkit";
             const fs::path icon = !o.Config.Player.Icon.empty() ? o.ProjectDir / o.Config.Player.Icon : root / "Resources" / "Logo" / "AppIcon" / "conqueror_256.png";
@@ -1663,7 +1705,7 @@ namespace Conqueror::Editor
             if (rc != 0 || !fs::exists(app / "Info.plist", ec))
                 return fail("iOS packaging failed (exit code " + std::to_string(rc) + "), see the log. Xcode with the iOS platform is required" +
                             std::string(device ? "; device builds also need the team's signing certificate and provisioning profile." : "."));
-            fs::remove_all(dataDir, ec);   // geçici oyun klasörü: uygulamaya girdi
+            fs::remove_all(dataDir, ec);   // the temporary game folder: it went into the app
             report.Executable = app;
         }
 
@@ -1678,7 +1720,7 @@ namespace Conqueror::Editor
 
         if (o.RunAfterBuild && !android && !ios)
         {
-            // Web: yerel sunucu (Tools/Web/serve.py, COOP / COEP) + varsayılan tarayıcı
+            // Web: the local server (Tools/Web/serve.py, COOP / COEP) + the default browser
             std::string launchError;
             if (!Launch(web ? report.Executable : exe, &launchError) && log)
                 log("Could not start the game: " + launchError);

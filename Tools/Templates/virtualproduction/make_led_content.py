@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Virtual Production şablonunun LED duvar içerikleri (Poly Haven, CC0 panoramalar).
+"""The LED wall contents of the Virtual Production template (Poly Haven, CC0 panoramas).
 
-LED duvarı 270 derecelik kavis (yarıçap 10 m, 7 m yükseklik): duvar dokusu panoramanın 270 derecelik dilimi ve
--9 .. +30 derece enlem bandıdır (sahnenin ortasından bakınca açılar birebir: ağaçlar doğal boyda, panoramadaki zemin
-sahne zeminiyle aynı perspektifte buluşur). Tavan dokusu üst yarıkürenin kutupsal izdüşümüdür (silindir kapağının
-düzlemsel UV'si: u = +X, v = +Z). Yüksek çözünürlüklü kaynak olarak Poly Haven'ın ton eşlenmiş JPG'si kullanılır
-(<kimlik>_tm.jpg); yoksa HDR ton eşlenir. Sahnenin ortam / yansıma ışığı için HDR kopyaları alınır.
+The LED wall is a 270-degree curve (radius 10 m, height 7 m): the wall texture is the 270-degree slice of the panorama and
+the -9 .. +30 degree latitude band (seen from the middle of the stage the angles match one to one: the trees at natural size, the ground in the panorama
+meets the stage floor in the same perspective). The ceiling texture is the polar projection of the upper hemisphere (the cylinder cap's
+planar UVs: u = +X, v = +Z). As the high-resolution source Poly Haven's tone-mapped JPG is used
+(<id>_tm.jpg); otherwise the HDR is tone mapped. HDR copies are taken for the stage's ambient / reflection light.
 
-Kullanım: make_led_content.py <kaynak klasörü> <çıktı Assets klasörü>
-  kaynak klasöründe <kimlik>_tm.jpg (ton eşlenmiş panorama) ve isteğe bağlı <kimlik>/<kimlik>.hdr
+Usage: make_led_content.py <source folder> <output Assets folder>
+  <id>_tm.jpg (a tone-mapped panorama) and optionally <id>/<id>.hdr in the source folder
 """
 import os
 import shutil
@@ -64,7 +64,7 @@ CENTER = {"Forest": -6.0, "Sunset": 0.0}
 
 
 def tonemapped(src, hid):
-    """Yüksek çözünürlüklü LDR panorama (0..1 float, sRGB)."""
+    """A high-resolution LDR panorama (0..1 float, sRGB)."""
     tm = os.path.join(src, hid + "_tm.jpg")
     if os.path.exists(tm):
         Image.MAX_IMAGE_PIXELS = None
@@ -73,12 +73,12 @@ def tonemapped(src, hid):
     lum = 0.2126 * rgb[..., 0] + 0.7152 * rgb[..., 1] + 0.0722 * rgb[..., 2]
     key = 0.22 / max(np.exp(np.mean(np.log(lum + 1e-4))), 1e-4)
     x = rgb * key
-    x = x * (1 + x / 4.0) / (1 + x)                        # Reinhard (beyaz nokta 2)
+    x = x * (1 + x / 4.0) / (1 + x)                        # Reinhard (white point 2)
     return (np.clip(x, 0, 1) ** (1 / 2.2)).astype(np.float32)
 
 
 def sample(pano, lon_deg, lat_deg):
-    """Eşdikdörtgen panoramadan çift doğrusal örnek (boylam -180..180, enlem -90..90)."""
+    """A bilinear sample from an equirectangular panorama (longitude -180..180, latitude -90..90)."""
     h, w = pano.shape[:2]
     u = ((lon_deg / 360.0 + 0.5) % 1.0) * w - 0.5
     v = (0.5 - lat_deg / 180.0) * h - 0.5
@@ -114,7 +114,7 @@ def main():
         dx = xx / S * 2 - 1
         dz = yy / S * 2 - 1
         r = np.clip(np.sqrt(dx * dx + dz * dz), 0, 1)
-        az = np.degrees(np.arctan2(dx, -dz))              # 0 = duvarın ortası (-Z), + sağ (+X)
+        az = np.degrees(np.arctan2(dx, -dz))              # 0 = the middle of the wall (-Z), + right (+X)
         latc = 90.0 - (90.0 - LAT_TOP) * r
         ceil = sample(pano, c + az, latc)
         Image.fromarray((np.clip(ceil, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, "Textures", f"LED_{name}_Ceiling.jpg"), quality=88)

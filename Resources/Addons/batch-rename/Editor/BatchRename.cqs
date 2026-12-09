@@ -15,7 +15,7 @@ script BatchRename : ConquerorScript
     public string suffix = "";
     public int caseMode = 0;       // 0 Title, 1 UPPER, 2 lower
 
-    // Bilgi
+    // Info
     public int renamed = 0;
     public string lastName = "";
 

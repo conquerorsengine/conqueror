@@ -37,7 +37,7 @@ namespace Conqueror
 {
     namespace
     {
-        constexpr uint32_t kMaxEngineBones = 4096;   // > 128 kemik doku paletinden okunur (Skinning.glsl)
+        constexpr uint32_t kMaxEngineBones = 4096;   // > 128 bones are read from the texture palette (Skinning.glsl)
 
         std::string NormalizeSeparators(std::string p)
         {
@@ -98,9 +98,9 @@ namespace Conqueror
             return primary.string();
         }
 
-        // Extract Materials: gömülü doku dizini -> çıkarılan dosya
+        // Extract Materials: embedded texture index -> extracted file
         const std::unordered_map<int, std::string>* g_EmbeddedTextureFiles = nullptr;
-        // Load sırasında modelin malzeme eşlemesi (ad -> çözülmüş .cqmat yolu)
+        // The model's material mapping during Load (name -> the resolved .cqmat path)
         const std::unordered_map<std::string, std::string>* g_MaterialRemap = nullptr;
 
         std::string MaterialNameOf(const aiMaterial* material, unsigned index)
@@ -138,7 +138,8 @@ namespace Conqueror
             if (rel[0] == '*')
             {
                 const int embedIndex = std::atoi(rel.c_str() + 1);
-                // Extract Materials sırasında: dosyaya yazılmış gömülü doku (malzeme dosyası yolu saklayabilsin)
+                // During Extract Materials: an embedded texture written to a file (so the material file can
+                // store the path)
                 if (g_EmbeddedTextureFiles)
                     if (auto it = g_EmbeddedTextureFiles->find(embedIndex); it != g_EmbeddedTextureFiles->end())
                         return Texture2D::Create(it->second);
@@ -173,7 +174,8 @@ namespace Conqueror
             return to;
         }
 
-        /// Assimp node->mTransformation ile aynı TRS sırası (glm::translate*rotate*scale değildir!)
+        /// The same TRS order as Assimp's node->mTransformation (it is not
+        /// glm::translate*rotate*scale!)
         glm::mat4 ComposeAssimpLocalMatrix(const glm::vec3& s, const glm::quat& r, const glm::vec3& p)
         {
             aiQuaternion aiQ(r.w, r.x, r.y, r.z);
@@ -264,7 +266,7 @@ namespace Conqueror
             return -1;
         }
 
-        // Ağı barındıran düğüm
+        // The node holding the mesh
         aiNode* FindMeshOwner(aiNode* node, unsigned meshIdx)
         {
             for (unsigned i = 0; i < node->mNumMeshes; ++i)
@@ -288,7 +290,8 @@ namespace Conqueror
                 aiMesh* mesh = scene->mMeshes[m];
                 if (!mesh->HasBones())
                 {
-                    // Kemiksiz blend shape'li ağ: barındıran düğüm tek kemik olur (köşeler ona bağlı)
+                    // A mesh with blend shapes and no bones: the holding node becomes a single bone
+                    // (the vertices bound to it)
                     if (MeshHasMorphs(mesh))
                         if (aiNode* owner = FindMeshOwner(scene->mRootNode, m))
                         {
@@ -322,7 +325,7 @@ namespace Conqueror
             return false;
         }
 
-        // Düğümün dünya (kök hariç değil) dönüşümü: kemiksiz ağın kemik ofseti
+        // The node's world transform (not excluding the root): the bone offset of a boneless mesh
         glm::mat4 NodeGlobal(const aiNode* node)
         {
             glm::mat4 m(1.0f);
@@ -332,17 +335,17 @@ namespace Conqueror
                 m = m * Mat4FromAi((*it)->mTransformation);
             return m;
         }
-               // Mesh'in bağlı olduğu node'un global transform'unu bul
-        // Assimp referans: globalInverseMeshTransform = GetGlobalTransform(meshNode).Inverse()
+               // Find the global transform of the node the mesh is attached to
+        // Assimp reference: globalInverseMeshTransform = GetGlobalTransform(meshNode).Inverse()
         glm::mat4 FindMeshNodeGlobalTransform(const aiScene* scene)
         {
-            // İlk skinned mesh'e sahip node'u bul
+            // Find the node with the first skinned mesh
             for (unsigned m = 0; m < scene->mNumMeshes; ++m)
             {
                 if (!scene->mMeshes[m]->HasBones())
                     continue;
 
-                // Bu mesh'i hangi node barındırıyor?
+                // Which node holds this mesh?
                 std::function<aiNode*(aiNode*, unsigned)> findOwner = [&](aiNode* node, unsigned meshIdx) -> aiNode* {
                     for (unsigned i = 0; i < node->mNumMeshes; ++i)
                         if (node->mMeshes[i] == meshIdx)
@@ -386,7 +389,7 @@ namespace Conqueror
                 skel->Bones[i].ParentIndex = FindParentBoneIndex(scene, boneMap, boneOrder[i]);
             }
 
-            // Assimp referansı: mesh node'unun global transform'unun tersini kullan
+            // The Assimp reference: use the inverse of the mesh node's global transform
             glm::mat4 meshNodeGlobal = FindMeshNodeGlobalTransform(scene);
             skel->GlobalInverseRoot = glm::inverse(meshNodeGlobal);
 
@@ -441,13 +444,14 @@ namespace Conqueror
                     clip->Channels[nodeName] = std::move(bc);
                 }
 
-                // Blend shape ağırlık animasyonu (glTF morph weights, FBX blend shape kanalları): anahtar değerleri düğümün ağının
-                // hedef dizinleri; adlar hedef adlarından (ProcessSkinnedMesh ile aynı adlandırma)
+                // Blend shape weight animation (glTF morph weights, FBX blend shape channels): the key values are the target
+                // indices of the node's mesh; the names from the target names (the same naming as ProcessSkinnedMesh)
                 for (unsigned c = 0; c < anim->mNumMorphMeshChannels; ++c)
                 {
                     const aiMeshMorphAnim* ch = anim->mMorphMeshChannels[c];
                     std::string target(ch->mName.C_Str());
-                    // Assimp kanal adı: "düğüm" ya de "düğüm*0" (glTF): düğümdeki ilk ağın hedefleri
+                    // The Assimp channel name: "node" or "node*0" (glTF): the targets of the first
+                    // mesh on the node
                     if (const size_t star = target.find('*'); star != std::string::npos)
                         target = target.substr(0, star);
                     const aiNode* node = FindAiNode(scene->mRootNode, target);
@@ -535,23 +539,24 @@ namespace Conqueror
         }
 
         const auto importStart = std::chrono::steady_clock::now();
-        if (LoadingProgress::Active())   // proje açılış ekranı (270)
+        if (LoadingProgress::Active())   // the project opening screen (270)
             LoadingProgress::Report("", "Importing " + std::filesystem::path(path).filename().string());
         Assimp::Importer importer;
-        // FBX PreRotation/PostRotation/Pivots'ı ara node olarak tutma,
-        // bunları hem node transform'a hem animasyon keyframe'lerine bake et.
-        // Yoksa mTransformation ile animasyon keyframe'leri farklı uzayda kalır → spagetti.
+        // Do not keep the FBX PreRotation/PostRotation/Pivots as intermediate nodes,
+        // bake them into both the node transform and the animation keyframes.
+        // Otherwise mTransformation and the animation keyframes end up in different spaces → spaghetti.
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-        // Normalsiz dosyalar: 80°'ye kadar yumuşak (Unity / Godot içe aktarma varsayılanı gibi), daha keskinler sert kenar
+        // Files without normals: smooth up to 80° (like the Unity / Godot import default), sharper ones are hard edges
         importer.SetPropertyFloat(AI_CONFIG_PP_GSN_MAX_SMOOTHING_ANGLE, 80.0f);
-        // Aynı köşeler birleştirilir: OBJ / STL gibi biçimlerde üçgen başına ayrı köşe olmaz (bellek, LOD / küme kalitesi)
+        // Identical vertices are merged: formats like OBJ / STL then have no separate vertices per triangle (memory, LOD /
+        // cluster quality)
         const aiScene* scene = importer.ReadFile(path,
             aiProcess_Triangulate |
             aiProcess_GenSmoothNormals |
             aiProcess_JoinIdenticalVertices |
             aiProcess_CalcTangentSpace |
-            // aiProcess_FlipUVs yok: Assimp tüm biçimlerde UV'yi GL düzeninde (v yukarı) verir, dokular da stb ile
-            // ters çevrilerek yüklenir; ek çevirme glTF / FBX / OBJ dokularını baş aşağı örnekliyordu
+            // No aiProcess_FlipUVs: Assimp gives UVs in the GL layout (v up) for all formats, and the textures are
+            // loaded flipped with stb too; the extra flip sampled glTF / FBX / OBJ textures upside down
             aiProcess_LimitBoneWeights);
 
         if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode)
@@ -561,7 +566,7 @@ namespace Conqueror
                                 false, importer.GetErrorString());
             return nullptr;
         }
-        // Model içe aktarma ayarı: çıkarılmış / atanmış malzemeler (Unity Remapped Materials)
+        // Model import setting: extracted / assigned materials (Unity Remapped Materials)
         std::unordered_map<std::string, std::string> remap;
         for (const auto& [name, file] : ReadMaterialRemap(path))
             if (!file.empty())
@@ -605,7 +610,8 @@ namespace Conqueror
     {
         aiNode* node = static_cast<aiNode*>(nodePtr);
         const aiScene* scene = static_cast<const aiScene*>(scenePtr);
-        // Kök düğümün dönüşümü (FBX birim ölçeği / eksen çevirmesi) önceki davranışla uyumlu kalsın diye uygulanmaz
+        // The root node's transform (the FBX unit scale / axis conversion) is not applied, to stay compatible with
+        // the previous behaviour
         const glm::mat4 global = isRoot ? parentTransform : parentTransform * Mat4FromAi(node->mTransformation);
 
         for (uint32_t i = 0; i < node->mNumMeshes; i++)
@@ -750,7 +756,8 @@ namespace Conqueror
 
         auto out = std::make_shared<SkinnedMesh>(vertices, indices);
 
-        // Blend shape'ler: Assimp hedef köşeleri mutlak verir; fark = hedef - taban, yalnız değişen köşeler saklanır
+        // Blend shapes: Assimp gives the target vertices as absolute; difference = target - base, only the changed
+        // vertices are kept
         std::vector<SkinnedMesh::MorphTarget> targets;
         auto& names = model->SkeletonData->MorphNames;
         for (unsigned t = 0; t < mesh->mNumAnimMeshes; ++t)
@@ -819,7 +826,8 @@ namespace Conqueror
         if (!mat->AOMap)
             mat->AOMap = LoadTextureSlot(material, aiTextureType_AMBIENT, 0, scene, directory);
 
-        // glTF metal/pürüz iş akışı: çarpanlar, paketli doku kanalları, ışıma, alfa modu, geçirgenlik (cam)
+        // The glTF metallic / roughness workflow: factors, packed texture channels, emission, alpha mode,
+        // transmission (glass)
         float metallicFactor = 1.0f;
         if (material->Get(AI_MATKEY_METALLIC_FACTOR, metallicFactor) == AI_SUCCESS)
         {
@@ -829,7 +837,8 @@ namespace Conqueror
             mat->Roughness = roughnessFactor;
             mat->MapsScaleFactors = true;
 
-            // Temel renk çarpanı doğrusal; gölgelendirici albedoyu sRGB kabul edip doğrusala çevirir
+            // The base colour factor is linear; the shader takes the albedo as sRGB and converts it
+            // to linear
             aiColor4D base(1.0f, 1.0f, 1.0f, 1.0f);
             if (material->Get(AI_MATKEY_BASE_COLOR, base) == AI_SUCCESS)
             {
@@ -840,7 +849,7 @@ namespace Conqueror
             if (!mat->AlbedoMap)
                 mat->AlbedoMap = LoadTextureSlot(material, aiTextureType_BASE_COLOR, 0, scene, directory);
 
-            // Tek doku iki kanalda (metal B, pürüz G)
+            // A single texture in two channels (metallic B, roughness G)
             if (!mat->MetallicMap && !mat->RoughnessMap)
             {
                 auto mr = LoadTextureSlot(material, AI_MATKEY_GLTF_PBRMETALLICROUGHNESS_METALLICROUGHNESS_TEXTURE, scene, directory);
@@ -854,7 +863,7 @@ namespace Conqueror
             }
             else if (mat->MetallicMap || mat->RoughnessMap)
             {
-                // Ayrı yüklenmiş aynı dosya (Assimp her iki türe de aynı yolu verir)
+                // The same file loaded separately (Assimp gives the same path for both types)
                 aiString a, b;
                 if (material->GetTexture(aiTextureType_METALNESS, 0, &a) == AI_SUCCESS &&
                     material->GetTexture(aiTextureType_DIFFUSE_ROUGHNESS, 0, &b) == AI_SUCCESS && a == b)
@@ -892,7 +901,8 @@ namespace Conqueror
             float transmission = 0.0f;
             if (material->Get(AI_MATKEY_TRANSMISSION_FACTOR, transmission) == AI_SUCCESS && transmission > 0.0f)
             {
-                // Kırılma yok: geçirgen yüzey yarı saydam, parlak yansımalı cam olarak çizilir
+                // No refraction: a transmissive surface is drawn as semi-transparent glass with
+                // glossy reflections
                 mat->Rendering = Material::RenderMode::Transparent;
                 mat->Opacity = std::min(mat->Opacity, 1.0f - 0.82f * std::min(transmission, 1.0f));
             }
@@ -904,7 +914,8 @@ namespace Conqueror
         return mat;
     }
 
-    // ------------------------------------------------------------------ Malzeme çıkarma / eşleme (<model>.meta)
+    // ------------------------------------------------------------------ Material extraction / mapping
+    // (<model>.meta)
 
     std::vector<std::pair<std::string, std::string>> ModelLoader::ReadMaterialRemap(const std::string& path)
     {
@@ -934,7 +945,8 @@ namespace Conqueror
         bool any = false;
         for (const auto& [name, file] : remap)
             any |= !file.empty();
-        // 394: varlığın kalıcı kimliği (Guid satırı) korunur: eşleme boşalınca .meta yalnız kimlikle kalır
+        // 394: the asset's persistent ID (the Guid line) is kept: when the mapping empties, the .meta
+        // stays with only the ID
         const std::string guid = AssetGuid::Read(path);
         if (!any)
         {
@@ -1003,7 +1015,7 @@ namespace Conqueror
         };
         const std::string stem = fs::path(path).stem().string();
 
-        // 1) Gömülü dokular -> dosya (Unity Extract Textures)
+        // 1) Embedded textures -> files (Unity Extract Textures)
         std::unordered_map<int, std::string> textureFiles;
         for (unsigned i = 0; i < scene->mNumTextures; ++i)
         {
@@ -1024,7 +1036,7 @@ namespace Conqueror
             }
             else
             {
-                // Sıkıştırılmamış BGRA -> TGA (başlık + satırlar, sıkıştırmasız)
+                // Uncompressed BGRA -> TGA (header + rows, uncompressed)
                 file = unique(fs::path(outDirectory) / (SafeFileName(base) + ".tga"));
                 std::ofstream f(file, std::ios::binary);
                 unsigned char header[18] = {};
@@ -1034,7 +1046,7 @@ namespace Conqueror
                 header[14] = (unsigned char)(tex->mHeight & 0xFF);
                 header[15] = (unsigned char)((tex->mHeight >> 8) & 0xFF);
                 header[16] = 32;
-                header[17] = 0x28;   // üstten başlayan satırlar, 8 bit alfa
+                header[17] = 0x28;   // rows starting from the top, 8-bit alpha
                 f.write(reinterpret_cast<const char*>(header), sizeof(header));
                 f.write(reinterpret_cast<const char*>(tex->pcData), (std::streamsize)tex->mWidth * tex->mHeight * 4);
             }
@@ -1042,7 +1054,7 @@ namespace Conqueror
             created.push_back(file.string());
         }
 
-        // 2) Malzemeler -> .cqmat (dokular dosya yoluyla)
+        // 2) Materials -> .cqmat (textures by file path)
         g_EmbeddedTextureFiles = &textureFiles;
         std::vector<std::pair<std::string, std::string>> remap;
         const std::string directory = fs::path(path).parent_path().string();
@@ -1070,7 +1082,7 @@ namespace Conqueror
             if (error) *error = "The model has no materials.";
             return false;
         }
-        // Var olan eşlemeler korunur, çıkarılanlar üzerine yazılır
+        // Existing mappings are kept, the extracted ones overwrite them
         auto existing = ReadMaterialRemap(path);
         for (const auto& r : remap)
         {

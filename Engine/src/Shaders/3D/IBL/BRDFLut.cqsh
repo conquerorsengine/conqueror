@@ -1,5 +1,5 @@
 #language GLSL
-// Split-sum BRDF entegrasyon tablosu: x = NdotV, y = roughness -> (A, B)
+// The split-sum BRDF integration table: x = NdotV, y = roughness -> (A, B)
 #type vertex
 #version 450 core
 

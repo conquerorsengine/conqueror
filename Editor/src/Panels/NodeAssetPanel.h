@@ -45,7 +45,7 @@ namespace Conqueror::Editor
         std::string MenuCategory;           // Create menu category
         std::string MenuSubmenu;
         std::string MenuTooltip;
-        ImU32 Color = IM_COL32(120, 220, 200, 255);   // Content Browser simgesi
+        ImU32 Color = IM_COL32(120, 220, 200, 255);   // the Content Browser icon
         std::vector<NodeAssetType> Types;
         std::function<void(NodeAssets::File&)> Populate;                      // the starting contents of a new file
         std::function<std::string(const NodeAssets::File&)> Validate;         // shown as a warning if not empty
@@ -78,7 +78,7 @@ namespace Conqueror::Editor
         // Fills the node properties with the type's defaults
         static void FillDefaults(const NodeAssetSchema& schema, NodeAssets::Node& node);
 
-        // Otomasyon
+        // Automation
         NodeAssets::File& GetFile() { return m_File; }
         void MarkEdited();
 

@@ -43,7 +43,7 @@ namespace Conqueror::GridSystem
 
         bool IsHex(const GridComponent& g) { return g.Layout == GridLayout::HexagonPointyTop || g.Layout == GridLayout::HexagonFlatTop; }
 
-        // Altıgen kafesini düzenli yapan ölçek (komşular eşit uzaklıkta)
+        // The scale that makes the hexagon lattice regular (neighbours at equal distances)
         glm::vec2 RegularScale(const GridComponent& g)
         {
             glm::vec2 p = Pitch(g);
@@ -67,7 +67,7 @@ namespace Conqueror::GridSystem
             return m;
         }
 
-        // GPU kaynak önbellekleri (Shutdown'da GL bağlamı kapanmadan boşaltılır)
+        // GPU resource caches (emptied in Shutdown before the GL context closes)
         struct Caches
         {
             std::unordered_map<std::string, std::shared_ptr<Texture2D>> Textures;
@@ -75,7 +75,8 @@ namespace Conqueror::GridSystem
             std::unordered_map<std::string, std::shared_ptr<Material>> Materials;
         };
         Caches s_Caches;
-        // 376: karo kenarı çerçeve dokuları (bant payına göre); GL bağlamı kapanmadan Shutdown'da bırakılır
+        // 376: the tile edge frame textures (by the band width); released in Shutdown before the GL context
+        // closes
         std::unordered_map<int, std::shared_ptr<Texture2D>> s_OutlineFrames;
 
         std::shared_ptr<Texture2D> TextureFor(const std::string& path)
@@ -85,7 +86,7 @@ namespace Conqueror::GridSystem
             auto it = s_Caches.Textures.find(path);
             if (it != s_Caches.Textures.end())
                 return it->second;
-            // Proje göreli yollar ("Assets/...") proje dizinine göre çözülür
+            // Project-relative paths ("Assets/...") are resolved relative to the project folder
             auto tex = Texture2D::Create(SceneSerializer::ResolveAssetPath(path));
             if (tex && !tex->GetRendererID())
                 tex = nullptr;
@@ -133,7 +134,7 @@ namespace Conqueror::GridSystem
                     guess.x = (int)std::lround(pt.x / (0.75f * p.x));
                     guess.y = (int)std::lround(pt.y / p.y - 0.5f * (float)(guess.x & 1));
                 }
-                // En yakın merkez (düzenli kafes ölçüsünde) = altıgen hücre
+                // The nearest centre (in the regular lattice measure) = the hexagon cell
                 glm::vec2 s = RegularScale(g);
                 glm::ivec2 best = guess;
                 float bestDist = 1e30f;
@@ -290,7 +291,7 @@ namespace Conqueror::GridSystem
     }
 
     // ════════════════════════════════════════
-    //  Varlık yardımcıları
+    //  Asset helpers
     // ════════════════════════════════════════
     const GridComponent& GridOf(Entity e, Entity* gridEntity)
     {
@@ -406,7 +407,8 @@ namespace Conqueror::GridSystem
             if (tile < 0) map.Cells.erase(k);
             else map.Cells[k] = TileCell{ tile, glm::vec4(1.0f), 0.0f };
             ++count;
-            // Boş alanı doldururken sınırsız yayılmayı önle: başlangıca uzaklık sınırı
+            // Prevent unbounded spreading while filling an empty area: a distance limit to the
+            // start
             for (auto& n : Neighbors(g, c, false))
                 if (target >= 0 || Distance(g, n, start) <= 24)
                     stack.push_back(n);
@@ -415,14 +417,14 @@ namespace Conqueror::GridSystem
     }
 
     // ════════════════════════════════════════
-    //  Otomatik döşeme (autotile / terrain)
+    //  Auto-tiling (autotile / terrain)
     // ════════════════════════════════════════
     namespace
     {
-        // 8 komşu bitleri: K=1 KD=2 D=4 GD=8 G=16 GB=32 B=64 KB=128 (K = +y)
+        // 8 neighbour bits: N=1 NE=2 E=4 SE=8 S=16 SW=32 W=64 NW=128 (N = +y)
         constexpr int kN = 1, kNE = 2, kE = 4, kSE = 8, kS = 16, kSW = 32, kW = 64, kNW = 128;
 
-        // Köşe yalnızca iki komşu kenarı da bağlıysa sayılır (47 benzersiz desen)
+        // A corner counts only if both neighbouring edges are connected too (47 unique patterns)
         int ReduceBlob(int m)
         {
             int r = m & (kN | kE | kS | kW);
@@ -433,7 +435,8 @@ namespace Conqueror::GridSystem
             return r;
         }
 
-        // 256 desen -> 0..46 atlas indisi (benzersiz indirgenmiş desenler artan sırada); ters tablo şablon için
+        // 256 patterns -> a 0..46 atlas index (the unique reduced patterns in increasing order); the inverse
+        // table for the template
         const std::array<int, 256>& BlobTable(std::vector<int>* canonicalOut = nullptr)
         {
             static std::array<int, 256> s_Table{};
@@ -514,14 +517,14 @@ namespace Conqueror::GridSystem
                 m = canonical[(size_t)slot];
             else
                 m = ((slot & 1) ? kN : 0) | ((slot & 2) ? kE : 0) | ((slot & 4) ? kS : 0) | ((slot & 8) ? kW : 0);
-            const int ox = (slot % atlas.x) * t, oy = (slot / atlas.x) * t;   // görüntüde üstten satır
+            const int ox = (slot % atlas.x) * t, oy = (slot / atlas.x) * t;   // the row from the top in the image
             for (int y = 0; y < t; ++y)
                 for (int x = 0; x < t; ++x)
                 {
-                    // Görüntü satırı yukarıdan aşağı; yerel "kuzey" = üst kenar
+                    // The image rows go top to bottom; the local "north" = the top edge
                     const bool north = y < border, south = y >= t - border, west = x < border, east = x >= t - border;
                     bool dark = (north && !(m & kN)) || (south && !(m & kS)) || (west && !(m & kW)) || (east && !(m & kE));
-                    // İç köşe: iki kenar bağlı ama çapraz bağlı değil
+                    // An inner corner: two edges connected but the diagonal not connected
                     if (mode == 2)
                         dark = dark || (north && east && (m & kN) && (m & kE) && !(m & kNE)) || (south && east && (m & kS) && (m & kE) && !(m & kSE))
                                     || (south && west && (m & kS) && (m & kW) && !(m & kSW)) || (north && west && (m & kN) && (m & kW) && !(m & kNW));
@@ -536,7 +539,7 @@ namespace Conqueror::GridSystem
     }
 
     // ════════════════════════════════════════
-    //  Karo varlıkları
+    //  Tile assets
     // ════════════════════════════════════════
     void EmitTileDefinition(YAML::Emitter& out, const TileDefinition& t)
     {
@@ -692,7 +695,7 @@ namespace Conqueror::GridSystem
 
     namespace
     {
-        // Komşu sırası: K, KD, D, GD, G, GB, B, KB
+        // Neighbour order: N, NE, E, SE, S, SW, W, NW
         const glm::ivec2 kRuleOffsets[8] = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 } };
 
         bool SameTile(const TilemapComponent& map, int tile, const glm::ivec2& cell)
@@ -734,7 +737,8 @@ namespace Conqueror::GridSystem
                     bool ok = true;
                     for (int i = 0; i < 8 && ok; ++i)
                     {
-                        // Desen k*90° döndürülür: kural komşusu i, dünyada (i + 2k) yönüne düşer
+                        // The pattern is rotated by k*90°: rule neighbour i falls in direction (i +
+                        // 2k) in the world
                         const int want = rule.Neighbors[i];
                         const bool has = here[(i + 2 * k) % 8];
                         ok = want == 0 || (want == 1 && has) || (want == 2 && !has);
@@ -791,7 +795,7 @@ namespace Conqueror::GridSystem
                     palette.Positions.push_back({ p[0].as<int>(), p[1].as<int>() });
             if (palette.Positions.size() != palette.Tiles.size())
             {
-                // Eski (konumsuz) palet: sırayla satırlara dizilir
+                // The old (position-less) palette: laid out in rows in order
                 palette.Positions.clear();
                 for (size_t i = 0; i < palette.Tiles.size(); ++i)
                     palette.Positions.push_back(palette.FreePosition());
@@ -802,7 +806,7 @@ namespace Conqueror::GridSystem
     }
 
     // ════════════════════════════════════════
-    //  Çizim
+    //  Drawing
     // ════════════════════════════════════════
     bool TileOpaqueBounds(const std::string& texture, glm::vec4& uvMinMax)
     {
@@ -827,7 +831,8 @@ namespace Conqueror::GridSystem
                         }
                 stbi_image_free(px);
                 if (x1 >= x0 && y1 >= y0)
-                    // Satır 0 görüntünün üstü; doku koordinatında v aşağıdan yukarı
+                    // Row 0 is the top of the image; in the texture coordinates v goes bottom to
+                    // top
                     entry = { true, glm::vec4((float)x0 / (float)w, 1.0f - (float)(y1 + 1) / (float)h, (float)(x1 + 1) / (float)w, 1.0f - (float)y0 / (float)h) };
             }
             it = cache.emplace(texture, entry).first;
@@ -839,7 +844,7 @@ namespace Conqueror::GridSystem
     void SyncTileObjects(Scene& scene, bool runtime)
     {
         auto& reg = scene.m_Registry;
-        // Karo haritası başına son eşitlenen sürüm (düzenleyici: yalnız değişince)
+        // The last synced version per tilemap (editor: only when it changes)
         static std::unordered_map<uint64_t, uint32_t> s_Synced;
         static const Scene* s_SyncedScene = nullptr;
         if (s_SyncedScene != &scene)
@@ -869,7 +874,7 @@ namespace Conqueror::GridSystem
                 if (sv != s_Synced.end() && sv->second == map.Version)
                     continue;
                 s_Synced[id] = map.Version;
-                // Bu haritanın önizlemeleri baştan kurulur
+                // This map's previews are rebuilt from scratch
                 reg.view<TileObjectComponent>().each([&](auto oh, auto& t) { if (t.EditorPreview && t.Tilemap == id) remove.push_back(oh); });
                 for (auto oh : remove)
                     if (reg.valid(oh))
@@ -895,7 +900,8 @@ namespace Conqueror::GridSystem
                 const glm::ivec2 c = GridKeyToCell(key);
                 auto& tc = inst.GetComponent<TransformComponent>();
                 tc.Position = PlaneToLocal(g, CellToPlane(g, c), cell.Elevation);
-                // Hücre dönüşümünün çeyrek dönüşü ızgara düzleminin normali çevresinde (Unity: hücre matrisi örneğe uygulanır)
+                // The cell transform's quarter turn around the grid plane's normal (Unity: the cell matrix is applied to the
+                // instance)
                 const float turn = glm::radians(90.0f * (float)TileTurns(cell.Transform));
                 if (g.Plane == GridPlane::XZ) tc.Rotation.y += turn; else tc.Rotation.z += turn;
                 auto& to = inst.AddOrReplaceComponent<TileObjectComponent>();
@@ -911,7 +917,7 @@ namespace Conqueror::GridSystem
     {
         struct EditorFocus { uint32_t Tilemap = 0, Grid = 0; int Mode = 0; uint64_t Frame = 0; } s_Focus;
 
-        // Focus Mode'da odak dışındaki karo haritaları soluk (Unity: Focus On Tilemap / Grid)
+        // In Focus Mode the tilemaps out of focus are faded (Unity: Focus On Tilemap / Grid)
         float FocusAlpha(Scene& scene, Entity e)
         {
             if (s_Focus.Mode == 0 || scene.IsRuntimeScene() || TimeManager::GetFrameCount() > s_Focus.Frame + 1)
@@ -931,10 +937,11 @@ namespace Conqueror::GridSystem
 
     namespace
     {
-        // 376: karo kenarı çerçeve dokusu. Kenarlar eskiden hücre başına dört ince dörtgen olarak çiziliyordu (hücrenin %4'ü): uzaklaşınca
-        // 1 pikselden ince dörtgenler piksel merkezine kimi yerde denk gelip kimi yerde gelmiyor, karoların üstünde düzensiz koyu dikey
-        // çizgiler ve kesik görünen sütunlar çıkıyordu. Çerçeve artık hücreyi kaplayan tek dörtgen: kenar bandının her teksele düşen payı
-        // alfaya yazılı, mip zinciri ve üç doğrusal süzme uzaklaşınca bandı alanına göre inceltir (SSAA gibi tekdüze), yakında keskin kalır
+        // 376: the tile edge frame texture. The edges used to be drawn as four thin quads per cell (4 % of the cell): far away, quads
+        // thinner than a pixel hit the pixel centre in some places and missed in others, and irregular dark vertical lines and
+        // broken-looking columns came up on the tiles. The frame is now a single quad covering the cell: the edge band's share falling on
+        // every texel is written in the alpha, and the mip chain and trilinear filtering thin the band by its area as it gets farther
+        // (uniform like SSAA), sharp up close
         std::shared_ptr<Texture2D> OutlineFrameTexture(float band)
         {
             auto& s_Frames = s_OutlineFrames;
@@ -945,8 +952,8 @@ namespace Conqueror::GridSystem
             const float b = (float)key / 10000.0f;
             auto bandCoverage = [&](uint32_t i) {
                 const float t0 = (float)i / (float)N, t1 = (float)(i + 1) / (float)N;
-                const float lo = std::max(0.0f, std::min(t1, b) - t0);            // [0, b] bandı
-                const float hi = std::max(0.0f, t1 - std::max(t0, 1.0f - b));     // [1 - b, 1] bandı
+                const float lo = std::max(0.0f, std::min(t1, b) - t0);            // the [0, b] band
+                const float hi = std::max(0.0f, t1 - std::max(t0, 1.0f - b));     // the [1 - b, 1] band
                 return std::clamp((lo + hi) * (float)N, 0.0f, 1.0f);
             };
             std::vector<float> cov(N);
@@ -956,7 +963,7 @@ namespace Conqueror::GridSystem
             for (uint32_t y = 0; y < N; ++y)
                 for (uint32_t x = 0; x < N; ++x)
                 {
-                    const float a = 1.0f - (1.0f - cov[x]) * (1.0f - cov[y]);   // dikey ve yatay bantların birleşimi
+                    const float a = 1.0f - (1.0f - cov[x]) * (1.0f - cov[y]);   // the union of the vertical and horizontal bands
                     unsigned char* q = &px[((size_t)y * N + x) * 4];
                     q[0] = q[1] = q[2] = 255;
                     q[3] = (unsigned char)std::lround(a * 255.0f);
@@ -995,11 +1002,12 @@ namespace Conqueror::GridSystem
             auto tex = texPath.empty() ? white : TextureFor(texPath);
             if (!tex) tex = white;
             CellCorners(g, c, corners);
-            // Doku koordinatları: hücre sınır kutusuna göre
+            // Texture coordinates: relative to the cell's bounding box
             glm::vec2 mn(1e30f), mx(-1e30f);
             for (auto& p : corners) { mn = glm::min(mn, p); mx = glm::max(mx, p); }
             glm::vec2 uvMin(0.0f), uvSize(1.0f);
-            // Otomatik döşeme: atlas hücresi (satır 0 görüntünün üstü; doku dikey çevrilerek yüklenir)
+            // Auto-tiling: the atlas cell (row 0 is the top of the image; the texture is loaded
+            // flipped vertically)
             if (def.Autotile != 0 && corners.size() == 4)
             {
                 const int index = AutotileIndex(map, c);
@@ -1010,11 +1018,11 @@ namespace Conqueror::GridSystem
                     uvMin = glm::vec2((float)(index % atlas.x) * uvSize.x, 1.0f - (float)(index / atlas.x + 1) * uvSize.y);
                 }
             }
-            auto uvOf = [&, &cell = cell](const glm::vec2& p) {   // bağlama başlatıcılı yakalamayla (clang 15)
+            auto uvOf = [&, &cell = cell](const glm::vec2& p) {   // the binding through an init-capture (clang 15)
                 glm::vec2 t = (p - mn) / glm::max(mx - mn, glm::vec2(1e-5f));
-                // Hücre dönüşümü (fırçanın [ ] / Shift+[ ] ile verdiği döndürme / aynalama)
+                // The cell transform (the rotation / flip the brush gives with [ ] / Shift+[ ])
                 t = ApplyTileTransform(cell.Transform, t);
-                // Rule Tile döndürmesi: doku hücre merkezinde 90°'lik adımlarla döner
+                // Rule Tile rotation: the texture rotates in 90° steps around the cell centre
                 for (int k = 0; k < turns; ++k)
                     t = glm::vec2(t.y, 1.0f - t.x);
                 return uvMin + t * uvSize;
@@ -1027,7 +1035,7 @@ namespace Conqueror::GridSystem
             }
             else if (corners.size() == 6)
             {
-                // Altıgen = iki dörtgen (0-1-2-3 ve 3-4-5-0)
+                // Hexagon = two quads (0-1-2-3 and 3-4-5-0)
                 glm::vec3 a[4] = { toWorld(corners[0]), toWorld(corners[1]), toWorld(corners[2]), toWorld(corners[3]) };
                 glm::vec2 au[4] = { uvOf(corners[0]), uvOf(corners[1]), uvOf(corners[2]), uvOf(corners[3]) };
                 glm::vec3 b[4] = { toWorld(corners[3]), toWorld(corners[4]), toWorld(corners[5]), toWorld(corners[0]) };
@@ -1035,13 +1043,13 @@ namespace Conqueror::GridSystem
                 Renderer2D::DrawQuadCorners(a, au, tex, color);
                 Renderer2D::DrawQuadCorners(b, bu, tex, color);
             }
-            // Otomatik döşenen karolarda kenarları atlas çizer
+            // On auto-tiled tiles the atlas draws the edges
             if (map.Outline && outline > 0.0f && def.Autotile == 0)
             {
                 glm::vec2 center = CellToPlane(g, c);
                 glm::vec4 edge(color.r * 0.55f, color.g * 0.55f, color.b * 0.55f, color.a);
-                // Dörtgen hücre (kare, dikdörtgen, izometrik eşkenar dörtgen): eski içe kaydırmanın (köşeden merkeze doğru 'outline')
-                // her eksendeki payı outline / (2 * köşe-merkez uzaklığı); tek çerçeve dörtgeni
+                // A quad cell (square, rectangle, isometric rhombus): the share of the old inset ('outline' from the corner toward
+                // the centre) on each axis is outline / (2 * the corner-centre distance); a single frame quad
                 std::shared_ptr<Texture2D> frame;
                 if (corners.size() == 4)
                     if (const float half = glm::length(center - corners[0]); half > 1e-5f)
@@ -1067,7 +1075,7 @@ namespace Conqueror::GridSystem
 
     namespace
     {
-        // Izgara düzenine göre birim yükseklikte prizma (taban düzlemde, +yükseklik ekseni boyunca)
+        // A prism of unit height by the grid layout (on the base plane, along the +height axis)
         std::shared_ptr<Mesh> PrismMesh(const GridComponent& g)
         {
             auto& cache = s_Caches.Prisms;
@@ -1096,15 +1104,16 @@ namespace Conqueror::GridSystem
             for (auto& p : c) { mn = glm::min(mn, p); mx = glm::max(mx, p); }
             auto uvOf = [&](const glm::vec2& p) { return (p - mn) / glm::max(mx - mn, glm::vec2(1e-5f)); };
             const size_t n = c.size();
-            // Üst ve alt yüzler (yelpaze)
+            // Top and bottom faces (fan)
             uint32_t topCenter = add(P(glm::vec2(0.0f), 1.0f), up, { 0.5f, 0.5f });
             uint32_t topStart = (uint32_t)verts.size();
             for (auto& p : c) add(P(p, 1.0f), up, uvOf(p));
             uint32_t botCenter = add(P(glm::vec2(0.0f), 0.0f), -up, { 0.5f, 0.5f });
             uint32_t botStart = (uint32_t)verts.size();
             for (auto& p : c) add(P(p, 0.0f), -up, uvOf(p));
-            // Köşe sırası düzlemde saat yönü tersine. Her iki düzlemde de (XY: z yukarı, XZ: y yukarı, düzlem y = -z)
-            // yukarıdan bakınca sıra yine saat yönü tersi kalır: cross(a - c, b - c) = +yukarı -> sargı çevrilmez.
+            // The vertex order is counter-clockwise in the plane. In both planes (XY: z up, XZ: y up, plane y = -z)
+            // the order seen from above stays counter-clockwise: cross(a - c, b - c) = +up -> the winding is not
+            // flipped.
             for (size_t i = 0; i < n; ++i)
             {
                 uint32_t a = topStart + (uint32_t)i, b = topStart + (uint32_t)((i + 1) % n);
@@ -1112,12 +1121,12 @@ namespace Conqueror::GridSystem
                 uint32_t ba = botStart + (uint32_t)i, bb = botStart + (uint32_t)((i + 1) % n);
                 idx.push_back(botCenter); idx.push_back(bb); idx.push_back(ba);
             }
-            // Yan yüzler
+            // Side faces
             for (size_t i = 0; i < n; ++i)
             {
                 glm::vec2 p0 = c[i], p1 = c[(i + 1) % n];
                 glm::vec2 e = p1 - p0;
-                glm::vec2 out2(e.y, -e.x);       // saat yönü tersi sıralamada dış normal
+                glm::vec2 out2(e.y, -e.x);       // the outward normal in counter-clockwise order
                 glm::vec3 normal = glm::normalize(P(out2, 0.0f) - P(glm::vec2(0.0f), 0.0f));
                 float len = glm::length(e);
                 uint32_t v0 = add(P(p0, 0.0f), normal, { 0.0f, 0.0f });
@@ -1145,7 +1154,7 @@ namespace Conqueror::GridSystem
             m->Roughness = 0.7f;
             m->Metallic = 0.0f;
             m->AlbedoMap = TextureFor(texture);
-            m->Opacity = color.a;      // saydam karo (ör. su, alfa 0: görünmez, altındaki deniz düzlemi görünür)
+            m->Opacity = color.a;      // a transparent tile (e.g. water, alpha 0: invisible, the sea plane below shows)
             if (color.a < 0.999f)
                 m->Rendering = Material::RenderMode::Transparent;
             if (cache.size() > 2048)
@@ -1178,11 +1187,12 @@ namespace Conqueror::GridSystem
                 glm::ivec2 c = GridKeyToCell(key);
                 glm::vec3 base = PlaneToLocal(g, CellToPlane(g, c), cell.Elevation);
                 float height = std::max(0.01f, def.Height);
-                // Hücre kenarları: karolar arasında ince ayrım (tahta görünümü)
+                // Cell edges: a thin separation between the tiles (a board look)
                 const float inset = map.Outline ? 0.94f : 1.0f;
                 glm::vec3 scale = g.Plane == GridPlane::XZ ? glm::vec3(inset, height, inset) : glm::vec3(inset, inset, height);
                 glm::mat4 m = world * glm::translate(glm::mat4(1.0f), base);
-                // Hücre dönüşümü: kare hücrede üst yüzün dokusu çeyrek dönüşlerle döner (prizma yukarı ekseni çevresinde)
+                // Cell transform: on a square cell the top face's texture rotates in quarter turns (around the prism's up
+                // axis)
                 if (TileTurns(cell.Transform) != 0 && g.Layout == GridLayout::Rectangle && std::abs(g.CellSize.x - g.CellSize.y) < 1e-4f)
                 {
                     const glm::vec3 up = g.Plane == GridPlane::XZ ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(0.0f, 0.0f, 1.0f);
@@ -1216,7 +1226,7 @@ namespace Conqueror::GridSystem
             glm::mat4 world = WorldMatrixOf(e.HasComponent<TilemapComponent>() ? e : gridEntity);
             auto toWorld = [&](const glm::vec2& p) { return glm::vec3(world * glm::vec4(PlaneToLocal(g, p, 0.001f), 1.0f)); };
             const glm::vec4 col(0.45f, 0.8f, 1.0f, 0.35f);
-            // 3D karolar ızgarayı örtsün (derinlik testi); 2D'de her zaman görünür
+            // So 3D tiles cover the grid (depth test); always visible in 2D
             const bool depthTested = e.HasComponent<TilemapComponent>() ? e.GetComponent<TilemapComponent>().Render3D : g.Plane == GridPlane::XZ;
             const int r = std::clamp(g.EditorGridExtent, 1, 64);
             for (int y = -r; y <= r; ++y)

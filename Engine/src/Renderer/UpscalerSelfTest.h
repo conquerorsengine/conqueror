@@ -27,6 +27,6 @@ namespace Conqueror::UpscalerSelfTest
     CQ_API void OnFrameEnd();
 
     CQ_API std::string GetStatus();                     // "AA 12 / 33: MSAA" (while running)
-    CQ_API const std::string& GetLastReport();          // son raporun metni
+    CQ_API const std::string& GetLastReport();          // the text of the last report
     CQ_API const std::filesystem::path& GetLastReportPath();
 }

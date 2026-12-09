@@ -26,10 +26,11 @@ namespace Conqueror
     namespace
     {
         constexpr float kPi = 3.14159265358979f;
-        // Üretilen modelin işareti: ağaç bileşeni kaldırılınca Mesh Renderer'daki eski ağaç temizlenir
+        // The mark of the generated model: when the tree component is removed the old tree in the Mesh
+        // Renderer is cleaned up
         const char* kTreeModelTag = "<tree>";
 
-        // Belirleyici rastgele sayı (xorshift32): aynı tohum her yerde aynı ağacı verir
+        // A deterministic random number (xorshift32): the same seed gives the same tree everywhere
         struct Rng
         {
             uint32_t S;
@@ -50,7 +51,7 @@ namespace Conqueror
             return x;
         }
 
-        // Periyodik değer gürültüsü (döşenebilir dokular): ızgara periyot kadar sarar
+        // Periodic value noise (tileable textures): the grid wraps at the period
         float PeriodicNoise(float x, float y, int px, int py, uint32_t seed)
         {
             const int x0 = (int)std::floor(x), y0 = (int)std::floor(y);
@@ -65,11 +66,11 @@ namespace Conqueror
             return glm::mix(glm::mix(a, b, sx), glm::mix(c, d, sx), sy);
         }
 
-        // ── Varsayılan dokular (dosya gerekmez) ──
+        // ── Default textures (no files needed) ──
 
-        // Kabuk: koyu dikey yarıklar, açık sırtlar; her iki yönde döşenir
-        // Varsayılan dokular / malzemeler bilinçli olarak yok edilmez: statik yıkıcılar GL bağlamı kapandıktan sonra çalışır
-        // (kapanışta çöker). Tek kopya, süreç bitince işletim sistemi bırakır
+        // Bark: dark vertical cracks, light ridges; tiles in both directions
+        // The default textures / materials are not destroyed on purpose: static destructors run after the GL context has closed
+        // (it crashes at shutdown). A single copy, the operating system releases it when the process ends
         std::shared_ptr<Texture2D> BarkTexture()
         {
             static std::shared_ptr<Texture2D>& s_Tex = *new std::shared_ptr<Texture2D>();
@@ -81,7 +82,7 @@ namespace Conqueror
                 for (int x = 0; x < N; ++x)
                 {
                     const float u = (float)x / N, v = (float)y / N;
-                    // Dikey uzamış sırtlar + ince doku
+                    // Vertically elongated ridges + a fine texture
                     const float ridge = PeriodicNoise(u * 10.0f, v * 2.0f, 10, 2, 11u) * 0.65f + PeriodicNoise(u * 20.0f, v * 4.0f, 20, 4, 23u) * 0.35f;
                     const float fine = PeriodicNoise(u * 48.0f, v * 24.0f, 48, 24, 37u);
                     const float crack = glm::smoothstep(0.30f, 0.55f, ridge);
@@ -98,8 +99,8 @@ namespace Conqueror
             return s_Tex;
         }
 
-        // Yaprak kümesi: ortadaki sapın iki yanına dizilmiş yapraklar (saydam arka plan). Alfa kapsaması ~%55: uzakta küçük
-        // mip seviyelerinde de kırpma eşiğinin üstünde kalır, ağaç uzaktan kelleşmez
+        // A leaf cluster: leaves laid out on both sides of a middle stem (a transparent background). Alpha coverage ~55 %:
+        // it stays above the clip threshold at small mip levels far away too, so the tree does not go bald from a distance
         std::shared_ptr<Texture2D> LeafTexture()
         {
             static std::shared_ptr<Texture2D>& s_Tex = *new std::shared_ptr<Texture2D>();
@@ -110,7 +111,8 @@ namespace Conqueror
             struct Leaf { glm::vec2 Base; float Angle; float Length; float Width; float Shade; };
             std::vector<Leaf> leaves;
             Rng rng(77u);
-            // Sap: (0.5, 0.02) -> (0.5, 0.92), yapraklar iki yana sırayla, uca doğru küçülür
+            // Stem: (0.5, 0.02) -> (0.5, 0.92), the leaves alternate on both sides and shrink
+            // toward the tip
             const int count = 9;
             for (int i = 0; i < count; ++i)
             {
@@ -120,7 +122,7 @@ namespace Conqueror
                 const float len = glm::mix(0.40f, 0.26f, t) * rng.Range(0.9f, 1.1f);
                 leaves.push_back({ glm::vec2(0.5f, t * 0.86f + 0.02f), angle, len, len * 0.40f, rng.Range(0.82f, 1.12f) });
             }
-            leaves.push_back({ glm::vec2(0.5f, 0.86f), 0.0f, 0.18f, 0.075f, 1.0f });   // uçtaki yaprak
+            leaves.push_back({ glm::vec2(0.5f, 0.86f), 0.0f, 0.18f, 0.075f, 1.0f });   // the leaf at the tip
             for (int y = 0; y < N; ++y)
                 for (int x = 0; x < N; ++x)
                 {
@@ -132,15 +134,16 @@ namespace Conqueror
                         out = glm::vec4(0.24f, 0.30f, 0.10f, 1.0f);
                     for (const Leaf& lf : leaves)
                     {
-                        // Yaprak ekseni: tabandan uca, sapın yönünden açıyla dönmüş
+                        // Leaf axis: from the base to the tip, rotated by an angle from the stem's
+                        // direction
                         const glm::vec2 dir(std::sin(lf.Angle), std::cos(lf.Angle));
                         const glm::vec2 nrm(dir.y, -dir.x);
                         const glm::vec2 d = p - lf.Base;
-                        const float along = glm::dot(d, dir) / lf.Length;    // 0 taban .. 1 uç
+                        const float along = glm::dot(d, dir) / lf.Length;    // 0 base .. 1 tip
                         const float across = glm::dot(d, nrm) / (lf.Width * 0.5f);
                         if (along < 0.0f || along > 1.0f)
                             continue;
-                        // Yaprak biçimi: tabanda dar, ortada geniş, uçta sivri
+                        // Leaf shape: narrow at the base, wide in the middle, pointed at the tip
                         const float profile = std::sin(std::pow(along, 0.8f) * kPi) * (1.0f - 0.25f * along);
                         const float edge = profile - std::fabs(across);
                         if (edge <= 0.0f)
@@ -201,17 +204,18 @@ namespace Conqueror
             return g.Type == TreeGroup::Kind::Leaf ? DefaultLeaves() : DefaultBark();
         }
 
-        // ── Üretim ──
+        // ── Generation ──
 
         struct Branch
         {
             int Group = 0;
-            std::vector<glm::vec3> P, T, N;     // eksen noktaları (eşit aralıklı), teğet, normal (paralel taşıma)
-            std::vector<float> R;               // yarıçap
+            std::vector<glm::vec3> P, T, N;     // axis points (evenly spaced), tangent, normal (parallel transport)
+            std::vector<float> R;               // radius
             float Length = 1.0f;
-            // Rüzgâr eğilme ağırlığı: dalın başında (üst dalın o noktadaki ağırlığı) ve ucunda (0 gövde dibi .. 1 en esnek uç)
+            // The wind bend weight: at the start of the branch (the parent branch's weight at that point) and at its tip (0
+            // the trunk base .. 1 the most flexible tip)
             float BaseWeight = 0.0f, TipWeight = 0.0f;
-            int Depth = 0;                      // 0 gövde, 1 dal, 2+ ince dal
+            int Depth = 0;                      // 0 trunk, 1 branch, 2+ twig
         };
 
         float WeightAt(const Branch& b, float t)
@@ -220,7 +224,8 @@ namespace Conqueror
             return glm::mix(b.BaseWeight, b.TipWeight, t * t);
         }
 
-        // Derinliğe göre esneklik: gövde az, dallar orta, ince dallar çok eğilir; grubun Main Wind'i çarpar
+        // Flexibility by depth: the trunk bends little, the branches medium, the twigs a lot; the group's
+        // Main Wind multiplies it
         float Flex(int depth, float mainWind)
         {
             const float level = depth <= 0 ? 0.22f : depth == 1 ? 0.55f : 0.8f;
@@ -264,7 +269,7 @@ namespace Conqueror
                 const float s = (float)j / (float)segs;
                 if (j > 0)
                 {
-                    // Kıvrım (rastgele) + güneşe yönelme / sarkma, metre başına
+                    // Crinkle (random) + seek sun / droop, per metre
                     const glm::vec3 bend = rng.Unit() * (g.Crinkliness * 0.9f) + up * (g.SeekSun * 0.45f);
                     glm::vec3 nd = dir + bend * step;
                     if (glm::length(nd) > 1e-4f)
@@ -281,7 +286,7 @@ namespace Conqueror
                 b.N.push_back(normal);
                 b.R.push_back(std::max(r, 0.002f));
             }
-            // Teğetler: komşu noktaların farkı (daha düzgün halkalar)
+            // Tangents: the difference of the neighbouring points (smoother rings)
             for (size_t j = 0; j < b.P.size(); ++j)
             {
                 const glm::vec3 a = b.P[j == 0 ? 0 : j - 1], c = b.P[std::min(j + 1, b.P.size() - 1)];
@@ -295,7 +300,7 @@ namespace Conqueror
         {
             std::vector<Vertex> BarkV, LeafV;
             std::vector<uint32_t> BarkI, LeafI;
-            // Grup başına ayrı ağ (malzemesi farklıysa); anahtar: malzeme
+            // A separate mesh per group (if its material differs); key: the material
             std::unordered_map<const Material*, std::pair<std::vector<Vertex>, std::vector<uint32_t>>> ByMaterial;
             std::vector<std::shared_ptr<Material>> MaterialOrder;
 
@@ -322,13 +327,14 @@ namespace Conqueror
             return v;
         }
 
-        // Dal tüpü: her eksen noktasında halka, uçta kapak. Gürültü yarıçapı halka boyunca yumuşakça bozar
+        // Branch tube: a ring at every axis point, a cap at the tip. The noise disturbs the radius
+        // smoothly around the ring
         void EmitBranch(const Branch& b, const TreeGroup& g, float lod, uint32_t branchSeed, std::vector<Vertex>& V, std::vector<uint32_t>& I)
         {
             const float r0 = b.R.front();
             const int sides = std::clamp((int)std::round(glm::mix(4.0f, 14.0f, glm::clamp(lod, 0.0f, 1.0f)) * std::sqrt(std::max(r0, 0.004f) / 0.25f)), 3, 20);
             const float uRepeat = std::max(1.0f, std::round(2.0f * kPi * r0 / 0.7f));
-            const float vScale = uRepeat / (2.0f * kPi * std::max(r0, 0.01f));   // dokular kare kalsın
+            const float vScale = uRepeat / (2.0f * kPi * std::max(r0, 0.01f));   // so the textures stay square
             const uint32_t base = (uint32_t)V.size();
             float along = 0.0f;
             for (size_t j = 0; j < b.P.size(); ++j)
@@ -343,13 +349,13 @@ namespace Conqueror
                 {
                     const float a = 2.0f * kPi * (float)(k % sides) / (float)sides;
                     const glm::vec3 radial = N * std::cos(a) + B * std::sin(a);
-                    // Halka boyunca periyodik (dikiş yeri düzgün), boy boyunca metre başına 1.6 hücre
+                    // Periodic around the ring (an even seam), 1.6 cells per metre along the length
                     const int period = std::max(2, sides / 2);
                     const float n = g.Noise > 0.0f ? (PeriodicNoise((float)(k % sides) * (float)period / (float)sides, along * 1.6f, period, 1 << 20, branchSeed) - 0.5f) : 0.0f;
                     const float r = b.R[j] * (1.0f + g.Noise * 0.55f * n);
                     const glm::vec3 tangent = -N * std::sin(a) + B * std::cos(a);
                     Vertex vx = MakeVertex(b.P[j] + radial * r, radial, tangent, glm::vec2((float)k / (float)sides * uRepeat, along * vScale));
-                    // Rüzgâr: x eğilme ağırlığı, y ince dal ucu titremesi (Main Turbulence)
+                    // Wind: x the bend weight, y the twig tip flutter (Main Turbulence)
                     const float s01 = (float)j / (float)(b.P.size() - 1);
                     vx.TexCoords2 = glm::vec2(WeightAt(b, s01), b.Depth >= 2 ? s01 * 0.35f * std::max(g.MainTurbulence, 0.0f) : 0.0f);
                     V.push_back(vx);
@@ -362,7 +368,7 @@ namespace Conqueror
                     const uint32_t a = base + j * ring + k, bb = a + 1, c = a + ring + 1, d = a + ring;
                     I.insert(I.end(), { a, bb, c, a, c, d });
                 }
-            // Uç kapağı
+            // Tip cap
             const glm::vec3 tip = b.P.back(), tipT = b.T.back();
             const uint32_t center = (uint32_t)V.size();
             Vertex cap = MakeVertex(tip + tipT * b.R.back() * 0.5f, tipT, AnyPerpendicular(tipT), glm::vec2(0.5f * uRepeat, along * vScale));
@@ -373,8 +379,8 @@ namespace Conqueror
                 I.insert(I.end(), { last + k, last + k + 1, center });
         }
 
-        // Yaprak kartı: taban dal üzerinde, uzunluk ekseni L, yüz normali n. Köşe normalleri taç merkezinden dışa doğru
-        // bükülür (yumuşak, top gibi ışık); çift yüzlü çizilir
+        // Leaf card: the base on the branch, the length axis L, the face normal n. The vertex normals are bent outward
+        // from the crown centre (soft, ball-like lighting); drawn two-sided
         void EmitLeafQuad(const glm::vec3& basePos, const glm::vec3& L, const glm::vec3& n, float size, const glm::vec3& crownCenter,
                           float bendWeight, float flutter, std::vector<Vertex>& V, std::vector<uint32_t>& I)
         {
@@ -390,7 +396,8 @@ namespace Conqueror
                 out = glm::length(out) > 1e-4f ? glm::normalize(out) : faceN;
                 glm::vec3 nn = glm::normalize(glm::mix(faceN, out, 0.6f));
                 Vertex vx = MakeVertex(corners[i], nn, W, uv[i]);
-                // Rüzgâr: kart dalla birlikte eğilir; uç köşeler taban köşelerinden çok titrer
+                // Wind: the card bends with the branch; the tip vertices flutter more than the base
+                // vertices
                 vx.TexCoords2 = glm::vec2(bendWeight, flutter * (i >= 2 ? 1.0f : 0.3f));
                 V.push_back(vx);
             }
@@ -415,7 +422,8 @@ namespace Conqueror
                 v = s.as<T>();
         }
 
-        // Ağacı silinmiş Mesh Renderer'lardaki eski ağaç modeli temizlenir (sahne başına önceki karenin ağaç varlıkları)
+        // The old tree model in Mesh Renderers whose tree was deleted is cleaned up (the previous frame's tree entities
+        // per scene)
         std::unordered_map<const Scene*, std::vector<uint32_t>>& LastTrees()
         {
             static std::unordered_map<const Scene*, std::vector<uint32_t>> s_Last;
@@ -547,7 +555,8 @@ namespace Conqueror
                 const int freq = std::clamp(g.Frequency, 0, 512);
                 if (g.Parent < 0 || g.Parent >= gi)
                 {
-                    // Kökten çıkan grup: gövde(ler). Birden çoksa Area Spread yarıçapında dağılır
+                    // The group coming out of the root: the trunk(s). If there are several they
+                    // spread within the Area Spread radius
                     if (g.Type == TreeGroup::Kind::Leaf)
                         continue;
                     for (int k = 0; k < freq; ++k)
@@ -571,13 +580,14 @@ namespace Conqueror
                     }
                     continue;
                 }
-                // Üst grubun her dalına
+                // On every branch of the parent group
                 const size_t parentCount = branches.size();
                 for (size_t pi = 0; pi < parentCount; ++pi)
                 {
                     if (branches[pi].Group != g.Parent)
                         continue;
-                    // Not: branches büyüyebilir; üst dalı kopyalayarak kullan (referans geçersizleşmesin)
+                    // Note: branches may grow; use a copy of the parent branch (so the reference does not
+                    // become invalid)
                     const Branch parent = branches[pi];
                     const int perRing = g.Mode == TreeGroup::Distribution::Whorled ? std::max(1, g.Whorl)
                                       : g.Mode == TreeGroup::Distribution::Opposite ? 2 : 1;
@@ -597,7 +607,8 @@ namespace Conqueror
                             t = glm::mix(g.Range.x, g.Range.y, ((float)ringIndex + 0.5f) / (float)rings);
                             float step = g.Mode == TreeGroup::Distribution::Alternate ? kPi : 2.0f * kPi / (float)perRing;
                             az = az0 + (float)inRing * step;
-                            // Alternate: her dal karşı yana; Opposite / Whorled: halkalar arası çeyrek / yarım adım
+                            // Alternate: every branch to the opposite side; Opposite / Whorled: a quarter / half
+                            // step between rings
                             if (g.Mode == TreeGroup::Distribution::Alternate)
                                 az = az0 + (float)k * kPi;
                             else
@@ -618,7 +629,7 @@ namespace Conqueror
                             const float len = rng.Range(std::min(g.Length.x, g.Length.y), std::max(g.Length.x, g.Length.y)) *
                                               (g.RelativeLength ? parent.Length : 1.0f) * scale;
                             const float radius = std::min(g.Radius * scale, pr * 0.85f);
-                            // Dal üst dalın içinden başlar: ek yeri boşluksuz
+                            // The branch starts inside the parent branch: a joint without a gap
                             const glm::vec3 start = pp + radial * pr * 0.35f;
                             Branch child = Grow(g, gi, start, dir, pt, len, radius, lod, rng);
                             child.Depth = parent.Depth + 1;
@@ -628,7 +639,8 @@ namespace Conqueror
                         }
                         else
                         {
-                            // Yaprak: dışa doğru, üst dalın yönüne biraz eğik; yüzü L çevresinde rastgele, hizalamalarla
+                            // Leaf: outward, tilted a little toward the parent branch's direction; its face random
+                            // around L, with alignments
                             glm::vec3 L = glm::normalize(pt * std::cos(angle) + radial * std::sin(angle) + rng.Unit() * 0.25f);
                             glm::vec3 n = glm::normalize(glm::cross(L, AnyPerpendicular(L)));
                             const float spin = rng.Range(0.0f, 2.0f * kPi);
@@ -651,7 +663,7 @@ namespace Conqueror
                 }
             }
 
-            // Taç merkezi (yaprak normallerini dışa bükmek için)
+            // Crown centre (to bend the leaf normals outward)
             glm::vec3 crown(0.0f);
             if (!cards.empty())
             {
@@ -711,7 +723,7 @@ namespace Conqueror
                 {
                     tree.Generated = Generate(tree, &tree.VertexCount, &tree.TriangleCount);
                     tree.BuiltHash = hash;
-                    // Ağacın boyu: rüzgâr salınımının ölçeği
+                    // The tree's height: the scale of the wind sway
                     float lo = 1e30f, hi = -1e30f;
                     for (const auto& mesh : tree.Generated->Meshes)
                         for (const auto& v : mesh->GetVertices())
@@ -727,7 +739,8 @@ namespace Conqueror
                     mr.ModelData = tree.Generated;
                 now.push_back((uint32_t)h);
             }
-            // Ağaç bileşeni kaldırılmış varlıklar: Mesh Renderer'daki üretilmiş ağaç bırakılır (eski ağaç kalmasın)
+            // Entities whose tree component was removed: the generated tree in the Mesh Renderer is released (so
+            // the old tree does not stay)
             for (uint32_t id : last)
             {
                 const auto h = (entt::entity)id;
@@ -744,7 +757,8 @@ namespace Conqueror
         {
             if (index < 0 || index >= (int)tree.Groups.size())
                 return;
-            // Silinecekler: grup ve tüm alt grupları (üst her zaman önce geldiği için tek geçiş yeter)
+            // To delete: the group and all its subgroups (a single pass is enough since a parent
+            // always comes first)
             std::vector<bool> remove(tree.Groups.size(), false);
             remove[index] = true;
             for (size_t i = (size_t)index + 1; i < tree.Groups.size(); ++i)
@@ -779,7 +793,7 @@ namespace Conqueror
             GameplaySystems::SampleWindParts(glm::vec3(tc->WorldTransform[3]), main, turbulence);
             if (glm::dot(main, main) < 1e-8f && turbulence < 1e-4f)
                 return false;
-            // Ağacın dünya boyu (ölçekli nesne daha çok salınır)
+            // The tree's world height (a scaled object sways more)
             const float scale = glm::length(glm::vec3(tc->WorldTransform[1]));
             wind = glm::vec4(main, turbulence);
             params = glm::vec2(1.0f, std::max(tree->Height * scale, 0.5f));
@@ -899,7 +913,7 @@ namespace Conqueror
                         Read(gn, "MainWind", g.MainWind);
                         Read(gn, "MainTurbulence", g.MainTurbulence);
                         Read(gn, "EdgeTurbulence", g.EdgeTurbulence);
-                        // Üst grup her zaman önce gelir
+                        // A parent group always comes first
                         if (g.Parent >= (int)t.Groups.size())
                             g.Parent = -1;
                         t.Groups.push_back(g);

@@ -1,19 +1,19 @@
 # template: fps
-# 330 / 314: TAA + NIS'te kenarlar hafif merdivenli görünüyordu (kullanıcının 593 kadrajı: duvarın üstünden zemine, silindire ve rampaya
-# bakış). TAAU'nun kenarındaki piksel altı basamaklar yerel TAA kadardır; NIS (ve FSR 1 / CAS) keskinleştirmesi onları büyütüyordu.
-# Geometrik kenarda (iç çözünürlükte 3x3'te derinlik kesintisi ya da normal kıvrımı) artık keskinleştirilmemiş TAAU çıktısı gösterilir,
-# doku ayrıntısı keskin kalır (bulanıklık artmaz). Kenarın düz çizgiden sapması (piksel, edgeres): rampanın kenarı 0.199 -> 0.136 (yerel
-# TAA ~0.14, SSAA ~0.10), duvarın üst kenarı 0.216 -> 0.162; zemin dokusunun ayrıntısı 1.570 -> 1.570
-# İkinci adım: TAAU 16 sabit titreşim evresiyle çıktı pikseli başına yerel TAA'nın üçte biri kadar örnek biriktiriyordu; evre sayısı artık
-# 8 x (çıktı / iç)² (FSR 2 / DLSS'nin önerisi, Kaliteli kipte 18), dururken birikim üst sınırı evre sayısı: rampa 0.136 -> 0.118, duvar
-# üstü 0.162 -> 0.150, ayrıntı 1.570 -> 1.536
-# 355: kenarların ölçüsü ızgara kapalıyken alınır (TAAU'nun kenarı; ızgara çizgileri duvarın üst kenarını keserek düz çizgiden sapmayı
-# büyütüyordu). Izgaranın nesnenin kenarında örtülmesi ayrıca SSAA'ya karşı denetlenir: duvar üstünde ızgara çizgilerinin ve kırmızı
-# eksenin bittiği pikseller, 16 seviyeden çok sapan: eski (birikimli örtme) 8, tam derinlikle 0
-# Üçüncü adım: dar birikim süzgeci kenar pikselinde komşu yüzeyin iç örneğini de topluyordu; 1.5 kat ölçekte iç örnekler çıktı
-# piksellerine her sütunda başka uzaklıkta düştüğünden sızıntı kenar boyunca iki pikselde bir değişiyordu. Kamera dururken de kenar pikseli
-# tam derinliğin (çıktı pikseli başına 4x4 titreşimsiz örnek) kapsamasıyla yüzey gruplarından birikir: duvar üstü 0.123 -> 0.029 (SSAA
-# 0.093, yerel TAA 0.130), rampa 0.117 -> 0.116 (SSAA 0.115), ayrıntı aynı (1.849)
+# 330 / 314: with TAA + NIS the edges looked slightly stair-stepped (the user's 593 framing: looking from the top of the wall at the floor,
+# the cylinder and the ramp). The sub-pixel steps on TAAU's edges are as small as native TAA's; the sharpening of NIS (and FSR 1 / CAS)
+# amplified them. On a geometric edge (a depth discontinuity or a normal crease in the 3x3 at the internal resolution) the unsharpened TAAU
+# output is now shown, and the texture detail stays sharp (no more blur). The edge's deviation from a straight line (pixels, edgeres): the
+# ramp's edge 0.199 -> 0.136 (native TAA ~0.14, SSAA ~0.10), the top edge of the wall 0.216 -> 0.162; the floor texture detail 1.570 ->
+# 1.570. Second step: with 16 fixed jitter phases TAAU accumulated a third as many samples per output pixel as native TAA; the phase count
+# is now 8 x (output / internal)² (the FSR 2 / DLSS recommendation, 18 in Quality mode), and the upper limit of the still accumulation is
+# the phase count: ramp 0.136 -> 0.118, wall top 0.162 -> 0.150, detail 1.570 -> 1.536. 355: the edges are measured with the grid off
+# (TAAU's edge; the grid lines crossing the top edge of the wall increased the deviation from a straight line). The grid's occlusion at the
+# object's edge is checked separately against SSAA: the pixels where the grid lines and the red axis end on the wall top, deviating by more
+# than 16 levels: old (accumulated coverage) 8, with the exact depth 0. Third step: the narrow accumulation filter also gathered the
+# neighbouring surface's internal samples at an edge pixel; at a 1.5x scale the internal samples fall at a different distance from the
+# output pixels in every column, so the leak changed every second pixel along the edge. With the camera still the edge pixel also
+# accumulates from the surface groups with the exact depth's coverage (4x4 unjittered samples per output pixel): wall top 0.123 -> 0.029
+# (SSAA 0.093, native TAA 0.130), ramp 0.117 -> 0.116 (SSAA 0.115), detail the same (1.849)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

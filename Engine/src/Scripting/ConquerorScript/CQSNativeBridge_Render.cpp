@@ -513,7 +513,7 @@ namespace Conqueror::CQS
 
         // ---- Camera (target: ID, name or the primary camera)
         vm->DefineNative("CameraSetOrthographic", [](int argc, Value* args) -> Value {
-            // CameraSetOrthographic(size) birincil kamera; CameraSetOrthographic(target, size)
+            // CameraSetOrthographic(size) the primary camera; CameraSetOrthographic(target, size)
             const bool targeted = argc >= 2;
             CameraComponent* cam = CameraOf(targeted ? argc : 0, args);
             if (!cam) return Value::MakeBool(false);
@@ -522,7 +522,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, -1);
         vm->DefineNative("CameraSetPerspective", [](int argc, Value* args) -> Value {
-            // CameraSetPerspective(fovDegrees) birincil; CameraSetPerspective(target, fovDegrees, near, far)
+            // CameraSetPerspective(fovDegrees) the primary one; CameraSetPerspective(target, fovDegrees, near, far)
             const bool targeted = argc >= 2 || (argc == 1 && args[0].IsString());
             CameraComponent* cam = CameraOf(targeted ? argc : 0, args);
             if (!cam) return Value::MakeBool(false);

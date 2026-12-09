@@ -30,7 +30,7 @@ uniform vec3 u_Color = vec3(1.0);    // colour * intensity * (shadow factor)
 uniform vec2 u_Center;
 uniform vec2 u_Axis = vec2(0.0, 1.0);  // spot axis (the light's local +Y)
 uniform vec2 u_Radii = vec2(0.0, 5.0); // inner, outer
-uniform vec2 u_HalfAngles = vec2(3.2, 3.2); // radyan; >= pi: tam daire
+uniform vec2 u_HalfAngles = vec2(3.2, 3.2); // radians; >= pi: a full circle
 uniform float u_FalloffExp = 2.5;
 uniform sampler2D u_Cookie;
 uniform vec2 u_Points[32];

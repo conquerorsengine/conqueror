@@ -6,7 +6,7 @@
 namespace Conqueror::Math {
     class CQ_API Optimization {
     public:
-        // Simulated Annealing (Tavlama Benzetimi)
+        // Simulated Annealing
         static std::vector<float> SimulatedAnnealing(
             std::function<float(const std::vector<float>&)> objective, 
             std::vector<float> current, 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Khronos "CarConcept" (CC-BY 4.0) -> Conqueror araç modelleri.
+"""Khronos "CarConcept" (CC-BY 4.0) -> Conqueror vehicle models.
 
-Gövde ve dört tekerlek ayrı .glb olur (tekerlekler WheelCollider ile döner / direksiyon alır), boya
-seçenekleri (KHR_materials_variants) ayrı gövde dosyalarına açılır. Motorun yükleyicisinin desteklemediği
-ayrıntılar (ikinci UV kümesindeki AO, doku dönüşümlü ayrıntı normal haritaları, yanardönerlik) atılır.
-Eksen: +Y yukarı, araç önü -Z (motorun ileri yönü), tekerlek eksenleri X.
+The body and the four wheels become separate .glb files (the wheels turn / steer with a WheelCollider), the paint
+options (KHR_materials_variants) are split into separate body files. Details the engine's loader does not support
+(the AO in the second UV set, detail normal maps with a texture transform, iridescence) are dropped.
+Axes: +Y up, the vehicle front -Z (the engine's forward direction), the wheel axles X.
 
-Kullanım: make_car.py CarConcept.glb <çıktı klasörü>
+Usage: make_car.py CarConcept.glb <output folder>
 """
 import json
 import os
@@ -43,15 +43,15 @@ def sanitize_material(m, plate_tex):
     m = json.loads(json.dumps(m))
     pbr = m.setdefault("pbrMetallicRoughness", {})
     ext = m.get("extensions", {})
-    m.pop("occlusionTexture", None)                     # ikinci UV kümesi
+    m.pop("occlusionTexture", None)                     # the second UV set
     nt = m.get("normalTexture")
     if nt and ("extensions" in nt or nt.get("scale", 1.0) == 0.0):
-        m.pop("normalTexture")                          # doku dönüşümlü ayrıntı normali
+        m.pop("normalTexture")                          # a detail normal with a texture transform
     bt = pbr.get("baseColorTexture")
     if bt and "extensions" in bt:
         pbr.pop("baseColorTexture")
     if bt and bt.get("index") == 3:
-        bt["index"] = plate_tex                         # plaka
+        bt["index"] = plate_tex                         # licence plate
     et = m.get("emissiveTexture")
     if et and "KHR_materials_emissive_strength" not in ext:
         m.pop("emissiveTexture")
@@ -73,7 +73,7 @@ def sanitize_material(m, plate_tex):
 
 
 def make_plate():
-    """Avrupa tipi plaka: beyaz zemin, mavi şerit, siyah yazı."""
+    """A European licence plate: a white background, a blue strip, black text."""
     from PIL import Image, ImageDraw, ImageFont
     img = Image.new("RGB", (512, 128), (236, 236, 232))
     d = ImageDraw.Draw(img)
@@ -93,7 +93,7 @@ def make_plate():
 
 
 def build(j, bins, root_children, out_path, variant=None, mesh_filter=None, mat_override=None):
-    """root_children: [(node index, 4x4 matrix override or None)] -> ROOT altında."""
+    """root_children: [(node index, 4x4 matrix override or None)] -> under ROOT."""
     w = Writer()
     acc_remap, mesh_remap, mat_remap, tex_remap = {}, {}, {}, {}
     images, textures = [], []
@@ -159,7 +159,7 @@ def build(j, bins, root_children, out_path, variant=None, mesh_filter=None, mat_
         return mesh_remap[mi]
 
     def wanted(ni, skip):
-        """Düğüm (ya da alt ağacı) seçilen ağları içeriyor mu?"""
+        """Does the node (or its subtree) contain the chosen meshes?"""
         n = j["nodes"][ni]
         if "mesh" in n and (mesh_filter is None or mesh_filter(ni)):
             return True
@@ -234,7 +234,7 @@ def main():
         p = r @ np.append(wm[:3, 3], 1.0)
         info["wheels"][WHEELS[j["nodes"][wn]["name"]]] = [round(float(x), 4) for x in p[:3]]
     def is_interior(ni):
-        """İç döşeme ağı: boya varyantına göre malzemesi değişen iç parçalar (Interior 3 Carmine / Pearl / Graphite)."""
+        """The interior mesh: the interior parts whose material changes with the paint variant (Interior 3 Carmine / Pearl / Graphite)."""
         mi = j["nodes"][ni].get("mesh")
         if mi is None:
             return False

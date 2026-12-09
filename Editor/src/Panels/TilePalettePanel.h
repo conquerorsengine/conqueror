@@ -19,26 +19,28 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Unity Tile Palette: karo paleti (renk, doku, katı, yürünebilir, maliyet, yükseklik) ve Scene görünümünde fırça araçları:
-    // Select, Move, Paint, Box Fill, Picker, Eraser, Flood Fill; fırça türleri (Default, Line, Random, GameObject, Group, Prefab);
-    // çok hücreli damga (palet ızgarasından ya da sahneden kutuyla), döndürme / aynalama ([ ] / Shift+[ ]), Active Tilemap,
-    // Focus Mode, Grid Selection denetçisi, Scene görünümü katmanı (palet + Brush Picks), geri al
+    // Unity Tile Palette: a tile palette (colour, texture, solid, walkable, cost, height) and brush tools in the Scene view:
+    // Select, Move, Paint, Box Fill, Picker, Eraser, Flood Fill; brush types (Default, Line, Random, GameObject, Group, Prefab); a
+    // multi-cell stamp (from the palette grid or with a box from the scene), rotate / flip ([ ] / Shift+[ ]), Active Tilemap,
+    // Focus Mode, the Grid Selection inspector, the Scene view overlay (palette + Brush Picks), undo
     class TilePalettePanel
     {
     public:
-        // Değerler otomasyon ve kayıtlarla uyumlu kalsın diye yeni araçlar sona eklenir (araç çubuğu Unity sırasıyla çizer)
+        // New tools are appended at the end so the values stay compatible with automation and saves (the toolbar draws them
+        // in Unity's order)
         enum class Tool : int { None = -1, Paint = 0, Box, Fill, Erase, Picker, Select, Move, Count };
         enum class BrushType : int { Default = 0, Line, Random, GameObject, Group, Prefab, Count };
         enum class FocusMode : int { None = 0, Tilemap, Grid };
 
-        // Çok hücreli fırça (damga): hücre sol alt köşeye göre; karo tanımı kopya (başka haritaya da uygulanabilir)
+        // A multi-cell brush (stamp): cells relative to the bottom-left corner; the tile definition is a copy (can
+        // be applied to another map too)
         struct StampCell
         {
             glm::ivec2 Offset{ 0 };
             TileCell Cell;
             TileDefinition Def;
         };
-        // Unity 6 Brush Picks: kaydedilen fırça (tür, karo / damga, dönüşüm)
+        // Unity 6 Brush Picks: a saved brush (type, tile / stamp, transform)
         struct BrushPick
         {
             std::string Name;
@@ -60,12 +62,14 @@ namespace Conqueror::Editor
             m_Moving = false;
             m_ActiveTilemap = 0;
         }
-        // DestroyEntityCommand (GameObject / Prefab fırçasıyla silme geri alınabilsin) sahnenin paylaşılan işaretçisini ister
+        // DestroyEntityCommand (so deleting with the GameObject / Prefab brush can be undone) wants the scene's shared
+        // pointer
         void SetSceneRef(const std::shared_ptr<Scene>& scene) { m_SceneRef = scene; }
         void OnImGuiRender(bool* open);
         bool OnViewportTool(const ViewportToolContext& ctx);
 
-        // Active Tilemap (seçildiyse) ya da seçili karo haritası / seçili ızgaranın ilk karo haritası / sahnedeki ilk karo haritası
+        // Active Tilemap (if chosen) or the selected tilemap / the first tilemap of the selected grid / the first tilemap in the
+        // scene
         Entity GetTarget() const;
         Tool GetTool() const { return m_Tool; }
         void SetTool(Tool tool) { m_Tool = tool; }
@@ -88,9 +92,10 @@ namespace Conqueror::Editor
         void SetGroupSettings(int gap, int limit) { m_GroupGap = std::max(0, gap); m_GroupLimit = std::max(1, limit); }
         const std::vector<StampCell>& GetStamp() const { return m_Stamp; }
 
-        // Otomasyon/test: geçerli aracı uygula (kutu / çizgi / seçim / damga alma: a..b köşeleri, diğerleri: a); geri alınabilir
+        // Automation / tests: apply the current tool (box / line / selection / stamp pick: corners a..b, the others: a);
+        // undoable
         void ApplyTool(Entity tilemap, const glm::ivec2& a, const glm::ivec2& b, bool invert);
-        // Grid Selection: seçimi ayarla / taşı / sil / fırçaya kopyala
+        // Grid Selection: set / move / delete the selection / copy it to the brush
         void SetSelection(const glm::ivec2& a, const glm::ivec2& b);
         void ClearSelection() { m_HasSelection = false; }
         bool HasSelection() const { return m_HasSelection; }
@@ -101,7 +106,7 @@ namespace Conqueror::Editor
         void Redo();
         bool CanUndo() const { return !m_UndoStack.empty(); }
         bool CanRedo() const { return !m_RedoStack.empty(); }
-        // Son karede fare altındaki hücre (viewport aracı etkinken)
+        // The cell under the mouse in the last frame (while the viewport tool is active)
         bool GetHoverCell(glm::ivec2& cell) const { cell = m_HoverCell; return m_HasHover; }
         // Brush Picks
         void SaveBrushPick(const std::string& name);
@@ -109,7 +114,7 @@ namespace Conqueror::Editor
         int GetBrushPickCount() const { return (int)m_Picks.size(); }
 
         static Entity CreateTilemap(Scene* scene, GridLayout layout, GridPlane plane, bool render3D, Entity parent = {});
-        // Tilemap denetçisinin alt kısmı (ComponentRegistry ExtraInspector)
+        // The lower part of the Tilemap inspector (ComponentRegistry ExtraInspector)
         static void DrawTilemapInspector(Entity e);
         static std::function<void()> s_OpenPanel;
 
@@ -122,24 +127,26 @@ namespace Conqueror::Editor
         };
 
         bool IsTargetActive(Entity e) const;
-        // Çok hücreli fırça Default ve Group fırçasınındır (Unity GridBrush); Line / Random / GameObject / Prefab kendi karosunu koyar
+        // The multi-cell brush belongs to the Default and Group brushes (Unity GridBrush); Line / Random / GameObject / Prefab put
+        // their own tile
         bool UsesStamp() const { return !m_Stamp.empty() && (m_BrushType == BrushType::Default || m_BrushType == BrushType::Group); }
         void PushUndo(Entity e);
         void Restore(std::deque<Snapshot>& from, std::deque<Snapshot>& to);
         void Touch(Entity e);
         void BrushCells(const GridComponent& g, const glm::ivec2& center, std::vector<glm::ivec2>& out) const;
-        // Fırçanın bu hücreye koyacağı karo (Random fırça: ağırlıklı rastgele); -1: yok
+        // The tile the brush puts into this cell (Random brush: weighted random); -1: none
         int BrushTileAt();
         TileCell MakeCell(const TilemapComponent& map, int tile, uint8_t extraTransform = 0) const;
         void PaintCells(Entity e, const std::vector<glm::ivec2>& cells, bool erase);
-        // Damga: dönüşümle hücre konumları (dikdörtgen / izometrik ızgarada desen de döner)
+        // Stamp: the cell positions with the transform (on a rectangular / isometric grid the
+        // pattern rotates too)
         void StampCells(const GridComponent& g, const glm::ivec2& at, std::vector<std::pair<glm::ivec2, const StampCell*>>& out) const;
         void PaintStamp(Entity e, const glm::ivec2& at);
         int EnsureTile(Entity e, TilemapComponent& map, const TileDefinition& def);
         void LineCells(const GridComponent& g, const glm::ivec2& a, const glm::ivec2& b, std::vector<glm::ivec2>& out) const;
         void PickStamp(Entity e, const glm::ivec2& a, const glm::ivec2& b);
         void PickGroup(Entity e, const glm::ivec2& start);
-        // GameObject / Prefab fırçası
+        // GameObject / Prefab brush
         Entity ObjectAtCell(Entity e, const glm::ivec2& cell) const;
         void PaintObject(Entity e, const glm::ivec2& cell);
         void EraseObject(Entity e, const glm::ivec2& cell);
@@ -149,8 +156,8 @@ namespace Conqueror::Editor
 
         void DrawCreate();
         void DrawActiveTilemap(Entity e);
-        // Tile Palette varlığı (.cqpalette): karo varlıklarından (.cqtile) oluşan, projeler arası paylaşılan palet; Unity gibi
-        // düzenlenebilir ızgara (Edit: taşı, bırak, sil; kutuyla çok hücreli seçim = damga)
+        // Tile Palette asset (.cqpalette): a palette of tile assets (.cqtile) shared between projects; an editable grid as in
+        // Unity (Edit: move, drop, delete; a multi-cell selection with a box = a stamp)
         void DrawPaletteAsset(Entity e, TilemapComponent& map);
         int EnsureTileInMap(Entity e, TilemapComponent& map, const std::string& tileAsset);
         void DrawToolbar();
@@ -169,13 +176,13 @@ namespace Conqueror::Editor
         Tool m_Tool = Tool::Paint;
         BrushType m_BrushType = BrushType::Default;
         int m_SelectedTile = 0;
-        std::string m_PaletteAsset;   // seçili .cqpalette (proje göreli)
+        std::string m_PaletteAsset;   // the selected .cqpalette (project-relative)
     public:
         void SetPaletteAsset(const std::string& path) { m_PaletteAsset = path; }
         const std::string& GetPaletteAsset() const { return m_PaletteAsset; }
-        // Otomasyon/test: palet varlığının i. karosunu seç (haritaya ekler)
+        // Automation / tests: select the i-th tile of the palette asset (adds it to the map)
         bool SelectPaletteAssetTile(int index);
-        // Otomasyon/test: palet varlığının ızgarasında (x0,y0)-(x1,y1) kutusunu damga yap
+        // Automation / tests: make the (x0,y0)-(x1,y1) box in the palette asset's grid a stamp
         bool PickPaletteAssetBox(const glm::ivec2& a, const glm::ivec2& b);
     private:
         int m_BrushSize = 1;
@@ -190,7 +197,7 @@ namespace Conqueror::Editor
         bool m_LineActive = false;
         glm::ivec2 m_LineStart{ 0 };
         bool m_LineFillGaps = true;
-        std::vector<std::pair<int, float>> m_RandomTiles;   // (karo, ağırlık)
+        std::vector<std::pair<int, float>> m_RandomTiles;   // (tile, weight)
         std::mt19937 m_Random{ 1234567u };
         std::string m_GameObjectPrefab;
         std::vector<std::string> m_Prefabs;
@@ -206,7 +213,7 @@ namespace Conqueror::Editor
         FocusMode m_Focus = FocusMode::None;
         bool m_ShowOverlay = true;
         bool m_PaletteEdit = false;
-        int m_PaletteDrag = -1;                  // Edit kipinde sürüklenen palet karosu
+        int m_PaletteDrag = -1;                  // The palette tile being dragged in Edit mode
         bool m_PaletteBoxActive = false;
         glm::ivec2 m_PaletteBoxStart{ 0 }, m_PaletteBoxEnd{ 0 };
         std::vector<BrushPick> m_Picks;

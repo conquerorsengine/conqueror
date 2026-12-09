@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Vehicle şablonunun Offroad sahnesi: 400 x 400 m engebeli arazi (Terrain bileşeni), çevresi tepelerle kapalı vadi,
-toprak patika döngüsü (düzleştirilmiş, toprak katmanı), dik yamaçlarda kaya katmanı, başlangıç düzlüğü.
+"""The Offroad scene of the Vehicle template: 400 x 400 m rough terrain (the Terrain component), a valley closed in by hills,
+a dirt trail loop (flattened, a dirt layer), a rock layer on steep slopes, a flat start area.
 
-Çıktılar:
-  <inc>    sahne kurucunun okuduğu veri (başlangıç, rampa / kaya konumları ve yükseklikleri)
-  <yaml>   TerrainComponent YAML bloğu (post_Offroad.py sahneye ekler)
-  <dir>    katman dokuları (Poly Haven CC0 1k diffuse) -> Assets/Terrain
+Outputs:
+  <inc>    the data the scene builder reads (the start, the ramp / rock positions and heights)
+  <yaml>   the TerrainComponent YAML block (post_Offroad.py adds it to the scene)
+  <dir>    the layer textures (Poly Haven CC0 1k diffuse) -> Assets/Terrain
 
-Kullanım: make_offroad.py <polyhaven doku klasörü> <inc> <yaml> <doku çıktı klasörü> [önizleme .png]
+Usage: make_offroad.py <polyhaven texture folder> <inc> <yaml> <texture output folder> [preview .png]
 """
 import base64
 import math
@@ -70,7 +70,7 @@ def trail_points(step=1.0):
 
 
 def distance_field(xs, zs, pts):
-    """Her ızgara noktasının patikaya en yakın uzaklığı ve o noktadaki patika indeksi."""
+    """The nearest distance of every grid point to the trail and the trail index at that point."""
     X, Z = np.meshgrid(xs, zs)
     best = np.full(X.shape, 1e9)
     idx = np.zeros(X.shape, int)
@@ -92,7 +92,7 @@ def build_heights(rng):
     zs = np.linspace(-SIZE / 2, SIZE / 2, RES)
     X, Z = np.meshgrid(xs, zs)
     h = 9.0 + fbm((RES, RES), rng, 3, 5) * 9.0
-    h += np.maximum(fbm((RES, RES), rng, 7, 3), 0) * 6.0          # tümsekler
+    h += np.maximum(fbm((RES, RES), rng, 7, 3), 0) * 6.0          # bumps
     # The edges rise (a closed valley)
     r = np.maximum(np.abs(X), np.abs(Z)) / (SIZE / 2)
     h += smoothstep(0.62, 1.0, r) ** 1.5 * 26.0
@@ -173,13 +173,13 @@ def main():
     i0 = int(np.argmin(np.hypot(pts[:, 0] - START[0], pts[:, 1] - START[1])))
     t = pts[(i0 + 3) % len(pts)] - pts[i0]
     yaw = math.degrees(math.atan2(-t[0], -t[1]))
-    lines = ["// make_offroad.py çıktısı: elle düzenlemeyin"]
+    lines = ["// make_offroad.py output: do not edit by hand"]
     lines.append(f"var OFF_START = {{x: {START[0]:.2f}, y: {height_at(h, *START):.2f}, z: {START[1]:.2f}, yaw: {yaw:.2f}}};")
     ramps = []
     for frac in (0.12, 0.45, 0.78):
         i = int(frac * len(pts))
         p = pts[i]
-        e = pts[(i + 7) % len(pts)]                     # rampa 7 m: üst kenarın altındaki arazi yüksekliği
+        e = pts[(i + 7) % len(pts)]                     # a 7 m ramp: the terrain height under the top edge
         tt = e - p
         ry = math.degrees(math.atan2(-tt[0], -tt[1]))
         ramps.append(f"{{x: {p[0]:.2f}, y: {height_at(h, p[0], p[1]):.2f}, z: {p[1]:.2f}, yaw: {ry:.2f}, "

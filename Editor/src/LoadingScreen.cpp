@@ -30,22 +30,23 @@ namespace Conqueror::Editor::LoadingScreen
             std::string Step = "Opening project";
             std::string Detail;
             float Fraction = 0.0f;
-            std::shared_ptr<Texture2D> Art;      // projenin küçük resmi
-            std::shared_ptr<Texture2D> Emblem;   // küçük resim yoksa
-            std::shared_ptr<Texture2D> Logo;     // beyaz yazılı logo
+            std::shared_ptr<Texture2D> Art;      // the project's thumbnail
+            std::shared_ptr<Texture2D> Emblem;   // if there is no thumbnail
+            std::shared_ptr<Texture2D> Logo;     // the logo with white text
             std::chrono::steady_clock::time_point LastDraw{};
             int Draws = 0;
-            // Ayrı açılış penceresi (Unity gibi): başlık çubuğu ve düğmeleri yok; editörün ana penceresi yükleme boyunca gizli
+            // A separate splash window (as in Unity): no title bar or buttons; the editor's main window is hidden during
+            // loading
             GLFWwindow* Splash = nullptr;
-            bool Transparent = false;   // köşeler yuvarlak + gölge; Wayland'de pencere ekranı kaplar, yalnız kart görünür
-            bool FullArea = false;      // Wayland: istemci pencereyi konumlandıramaz, kart ekranın ortasında kalsın diye
+            bool Transparent = false;   // rounded corners + a shadow; on Wayland the window covers the screen and only the card is visible
+            bool FullArea = false;      // Wayland: the client cannot position the window, so the card stays in the middle of the screen
             bool Decorated = false;
             bool MainVisibleWhileLoading = false;
             int SplashW = 0, SplashH = 0;
         };
 
         constexpr float kCardW = 760.0f;
-        constexpr float kShadow = 24.0f;   // saydam pencerede kartın çevresindeki gölge payı
+        constexpr float kShadow = 24.0f;   // the shadow margin around the card in a transparent window
 
         float BaseFontSize()
         {
@@ -76,7 +77,7 @@ namespace Conqueror::Editor::LoadingScreen
             return tex && tex->GetRendererID() && tex->GetWidth() > 1 ? tex : nullptr;
         }
 
-        // Görüntüyü kutuya oranı bozulmadan doldurur (taşan kenar kırpılır)
+        // Fills the box with the image keeping the aspect ratio (the overflowing edge is cropped)
         void ImageCover(ImDrawList* dl, const std::shared_ptr<Texture2D>& tex, ImVec2 a, ImVec2 b, float rounding, ImDrawFlags flags)
         {
             const float bw = b.x - a.x, bh = b.y - a.y;
@@ -94,7 +95,7 @@ namespace Conqueror::Editor::LoadingScreen
                 v0 = (1.0f - keep) * 0.5f;
                 v1 = 1.0f - v0;
             }
-            // Doku satırları alttan üste (OpenGL): v ters
+            // Texture rows go bottom to top (OpenGL): v flipped
             dl->AddImageRounded((ImTextureID)(uint64_t)tex->GetRendererID(), a, b, ImVec2(u0, 1.0f - v0), ImVec2(u1, 1.0f - v1), IM_COL32_WHITE,
                                 rounding, flags);
         }
@@ -103,7 +104,7 @@ namespace Conqueror::Editor::LoadingScreen
         {
             if (font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x <= maxWidth)
                 return text;
-            // Baştan kısalt: dosya yolunun sonu (dosya adı) görünür kalsın
+            // Shorten from the start: the end of the file path (the file name) stays visible
             for (size_t cut = 1; cut < text.size(); ++cut)
             {
                 const std::string t = "..." + text.substr(cut);
@@ -113,10 +114,10 @@ namespace Conqueror::Editor::LoadingScreen
             return "...";
         }
 
-        // Açılış penceresi: ana pencereyle paylaşımlı OpenGL bağlamı (dokular, ImGui font atlası ortak). Başlık çubuğu yok
-        // (çarpı / küçült / büyüt düğmesi de yok). Wayland'de istemci pencereyi ortalayamadığı için pencere çalışma alanını kaplar,
-        // tamamen saydamdır ve tıklamaları alttaki pencerelere geçirir: ekranda yalnız ortadaki kart görünür. Diğer sistemlerde
-        // kart boyunda, ekranın ortasında, her zaman üstte
+        // Splash window: an OpenGL context shared with the main window (textures, the ImGui font atlas shared). No title bar (no
+        // close / minimise / maximise buttons either). On Wayland, since the client cannot centre the window, the window covers the
+        // work area, is fully transparent and passes clicks through to the windows below: only the card in the middle shows on
+        // screen. On other systems it is the card's size, in the middle of the screen, always on top
         void CreateSplash()
         {
             State& s = S();
@@ -154,7 +155,8 @@ namespace Conqueror::Editor::LoadingScreen
                 glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, GLFW_FALSE);
                 s.Splash = glfwCreateWindow(cardW, cardH, "Conqueror's Engine", nullptr, main);
             }
-            // İpuçları varsayılana: sonraki pencereler (dışarı sürüklenen paneller) bunları devralmasın
+            // The hints back to the defaults: so the following windows (panels dragged out) do not
+            // inherit them
             glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
             glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
             glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
@@ -171,7 +173,8 @@ namespace Conqueror::Editor::LoadingScreen
             s.FullArea = wayland && s.Transparent;
             if (!s.Transparent)
             {
-                // Saydamlık yok (bileştiricisiz X11): kart boyunda düz pencere; Wayland'de büyütme de kaldırılır
+                // No transparency (X11 without a compositor): a plain window the size of the card; on Wayland
+                // the maximise is removed too
                 glfwRestoreWindow(s.Splash);
                 glfwSetWindowSize(s.Splash, cardW, cardH);
                 w = cardW;
@@ -182,7 +185,7 @@ namespace Conqueror::Editor::LoadingScreen
             glfwShowWindow(s.Splash);
             GLFWwindow* previous = glfwGetCurrentContext();
             glfwMakeContextCurrent(s.Splash);
-            glfwSwapInterval(0);   // yükleme vsync beklemesin
+            glfwSwapInterval(0);   // so loading does not wait for vsync
             glfwMakeContextCurrent(previous);
             s.Decorated = glfwGetWindowAttrib(s.Splash, GLFW_DECORATED) == GLFW_TRUE;
             glfwGetWindowSize(s.Splash, &s.SplashW, &s.SplashH);
@@ -215,8 +218,8 @@ namespace Conqueror::Editor::LoadingScreen
                 bold = regular;
             const float fs = ImGui::GetFontSize();
 
-            // Kart: 16:9 resim + alt şerit (Unity'nin açılış penceresi oranında). Kart boyundaki pencerede pencereyi (gölge payı
-            // dışında) doldurur; Wayland'deki ekranı kaplayan saydam pencerede ortadadır
+            // Card: a 16:9 image + a bottom strip (at the ratio of Unity's splash window). In a card-sized window it fills the
+            // window (apart from the shadow margin); in the screen-covering transparent window on Wayland it is in the middle
             const float margin = s.FullArea ? 0.0f : (s.Transparent ? kShadow : 0.0f);
             const float cardW = s.FullArea ? std::min(kCardW, vp->Size.x - 80.0f) : vp->Size.x - 2.0f * margin;
             const float artH = CardArtH(cardW);
@@ -225,19 +228,20 @@ namespace Conqueror::Editor::LoadingScreen
             const ImVec2 a(std::round(vp->Pos.x + (vp->Size.x - cardW) * 0.5f), std::round(vp->Pos.y + (vp->Size.y - cardH) * 0.5f));
             const ImVec2 b(a.x + cardW, a.y + cardH);
             if (s.Transparent)
-                for (int i = 1; i <= 6; ++i)   // yumuşak gölge
+                for (int i = 1; i <= 6; ++i)   // soft shadow
                     dl->AddRectFilled(ImVec2(a.x - i * 2.0f, a.y - i * 2.0f + 6.0f), ImVec2(b.x + i * 2.0f, b.y + i * 2.0f + 6.0f),
                                       IM_COL32(0, 0, 0, 22), rounding + i * 2.0f);
             dl->AddRectFilled(a, b, IM_COL32(22, 24, 29, 255), rounding);
 
-            // Resim alanı
+            // Image area
             const ImVec2 artB(b.x, a.y + artH);
             if (s.Art)
                 ImageCover(dl, s.Art, a, artB, rounding, ImDrawFlags_RoundCornersTop);
             else
             {
             {
-                // Dört köşeli degrade; yuvarlak üst köşeler için en üstteki ince şerit yuvarlatılmış ve yatay degradeyle boyanır
+                // A four-corner gradient; for the rounded top corners the topmost thin strip is rounded and painted with a
+                // horizontal gradient
                 const ImU32 tl = IM_COL32(38, 60, 118, 255), tr = IM_COL32(58, 42, 112, 255);
                 dl->AddRectFilledMultiColor(ImVec2(a.x, a.y + rounding), artB, tl, tr, IM_COL32(18, 20, 32, 255), IM_COL32(16, 22, 40, 255));
                 if (rounding > 0.0f)
@@ -256,13 +260,13 @@ namespace Conqueror::Editor::LoadingScreen
                 }
             }
 
-            // İlerleme çubuğu (resmin hemen altında, tam genişlik)
+            // Progress bar (right under the image, full width)
             const float barH = 5.0f;
             dl->AddRectFilled(ImVec2(a.x, artB.y), ImVec2(b.x, artB.y + barH), IM_COL32(48, 52, 60, 255));
             const float f = std::clamp(s.Fraction, 0.0f, 1.0f);
             dl->AddRectFilled(ImVec2(a.x, artB.y), ImVec2(a.x + cardW * f, artB.y + barH), IM_COL32(64, 156, 255, 255));
 
-            // Aşama + ayrıntı (sağa yaslı, Unity'deki gibi) ve proje adı
+            // Stage + detail (right-aligned, as in Unity) and the project name
             const float pad = fs * 1.2f;
             const std::string status = s.Detail.empty() ? s.Step : s.Step + " - " + s.Detail;
             const std::string shown = Ellipsize(status, cardW * 0.62f, regular, fs * 0.92f);
@@ -273,7 +277,7 @@ namespace Conqueror::Editor::LoadingScreen
             const ImVec2 pt = bold->CalcTextSizeA(fs * 1.15f, FLT_MAX, 0.0f, s.Project.c_str());
             dl->AddText(bold, fs * 1.15f, ImVec2(b.x - pad - pt.x, y), IM_COL32(236, 238, 242, 255), s.Project.c_str());
 
-            // Logo (sol alt) ve sürüm (sağ alt)
+            // The logo (bottom left) and the version (bottom right)
             const float logoH = fs * 2.3f;
             if (s.Logo)
             {
@@ -285,7 +289,8 @@ namespace Conqueror::Editor::LoadingScreen
             const ImVec2 vt = bold->CalcTextSizeA(fs * 1.05f, FLT_MAX, 0.0f, version);
             dl->AddText(bold, fs * 1.05f, ImVec2(b.x - pad - vt.x, b.y - pad - vt.y), IM_COL32(236, 238, 242, 255), version);
 
-            // Saydam pencerede kartın dışı tamamen saydam; değilse kartın rengi
+            // In a transparent window the outside of the card is fully transparent; otherwise the
+            // card's colour
             if (s.Transparent)
                 imgui->EndInto(s.Splash, 0.0f, 0.0f, 0.0f, 0.0f);
             else
@@ -307,9 +312,9 @@ namespace Conqueror::Editor::LoadingScreen
         GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
         CreateSplash();
         if (!s.Splash)
-            glfwShowWindow(main);   // açılış penceresi yoksa editör penceresi yükleme boyunca görünür kalsın
+            glfwShowWindow(main);   // without a splash window the editor window stays visible during loading
         s.MainVisibleWhileLoading = glfwGetWindowAttrib(main, GLFW_VISIBLE) == GLFW_TRUE;
-        // Projenin Hub'daki küçük resmi; yoksa amblem. Logo motorla gelir
+        // The project's thumbnail in the Hub; otherwise the emblem. The logo comes with the engine
         s.Art = TryLoad(projectDir / "Library" / "thumbnail.png");
         if (!s.Art)
             s.Emblem = TryLoad(fs::current_path() / "Resources" / "Logo" / "AppIcon" / "conqueror_256.png");
@@ -321,7 +326,8 @@ namespace Conqueror::Editor::LoadingScreen
             st.Detail = detail;
             if (fraction >= 0.0f)
                 st.Fraction = std::max(st.Fraction, fraction);
-            // En çok saniyede ~30 çizim (yüklemeyi yavaşlatmaz); bitiş ve ilk çizim her zaman
+            // At most ~30 draws per second (does not slow loading); the finish and the first draw
+            // always
             const auto now = std::chrono::steady_clock::now();
             if (st.Draws > 1 && fraction < 1.0f && now - st.LastDraw < std::chrono::milliseconds(33))
                 return;
@@ -336,7 +342,8 @@ namespace Conqueror::Editor::LoadingScreen
         State& s = S();
         if (!s.Active)
             return;
-        // Son kare: editörün ilk oturmuş karesi gelene kadar ekranda kalır (o karelere kadar hiçbir şey gösterilmez)
+        // The last frame: stays on screen until the editor's first settled frame comes (nothing is shown until those
+        // frames)
         s.Fraction = 1.0f;
         s.Step = "Starting editor";
         s.Detail.clear();

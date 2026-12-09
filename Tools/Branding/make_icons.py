@@ -18,7 +18,7 @@ import svgpath  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 LOGO = os.path.join(ROOT, "Resources", "Logo")
 OUT = os.path.join(LOGO, "AppIcon")
-BLUE = (0.16, 0.39, 0.92, 1.0)      # hub vurgu mavisi
+BLUE = (0.16, 0.39, 0.92, 1.0)      # the hub accent blue
 SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
 
 

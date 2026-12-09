@@ -36,7 +36,7 @@ namespace Conqueror::Editor
         char m_Address[128] = "127.0.0.1";
         int m_Port = 7777;
         int m_Transport = 0;
-        int m_PendingStart = 0;           // Play'den sonra: 1 host, 2 server, 3 client
+        int m_PendingStart = 0;           // after Play: 1 host, 2 server, 3 client
         int m_PendingFrames = 0;
         std::string m_Message;
         char m_LobbyId[32] = "";

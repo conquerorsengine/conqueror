@@ -38,7 +38,7 @@ namespace Conqueror
             NodeType Type = NodeType::Output;
             int In[4] = { -1, -1, -1, -1 };   // the source node in the sorted list
             float P[8] = {};
-            int Param = -1;                    // Input: parametre dizini
+            int Param = -1;                    // Input: the parameter index
         };
 
         struct Graph
@@ -67,7 +67,7 @@ namespace Conqueror
             if (!out)
                 return nullptr;
             std::map<int, int> index;          // file ID -> sorted index
-            std::map<int, int> state;          // 1 ziyarette, 2 bitti
+            std::map<int, int> state;          // 1 visiting, 2 done
             std::function<int(const NodeAssets::Node&)> visit = [&](const NodeAssets::Node& n) -> int {
                 if (state[n.Id] == 2) return index[n.Id];
                 if (state[n.Id] == 1) return -1;   // cycle
@@ -502,7 +502,7 @@ namespace Conqueror
                     ma_sound_set_position(&v->Sound, p.x, p.y, p.z);
                 }
             }
-            // Silinen nesnelerin sesleri
+            // The sounds of deleted objects
             for (auto it = Voices().begin(); it != Voices().end();)
             {
                 if (it->first.first == &scene && !reg.valid((entt::entity)it->first.second))

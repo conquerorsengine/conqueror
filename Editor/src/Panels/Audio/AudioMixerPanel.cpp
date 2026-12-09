@@ -46,7 +46,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Widget'lar
+    // ------------------------------------------------------------------ Widgets
 
     bool AudioMixerPanel::Fader(const char* id, float& db, const ImVec2& size)
     {
@@ -68,7 +68,7 @@ namespace Conqueror::Editor
             }
             float p = 1.0f - (ImGui::GetIO().MousePos.y - s_GrabOffset - pos.y) / std::max(1.0f, travel);
             float newDb = PosToDb(p);
-            if (ImGui::GetIO().KeyShift) // ince ayar: 0.1 dB'e yuvarla
+            if (ImGui::GetIO().KeyShift) // fine adjustment: round to 0.1 dB
                 newDb = std::round(newDb * 10.0f) / 10.0f;
             else
                 newDb = std::round(newDb * 2.0f) / 2.0f;
@@ -282,7 +282,7 @@ namespace Conqueror::Editor
         ImGui::SameLine();
         ImGui::Checkbox("Auto Save", &m_AutoSave);
 
-        // Test tonu
+        // Test tone
         ImGui::SameLine(0.0f, 24.0f);
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled(ICON_FA_WAVE_SQUARE " Test Tone");

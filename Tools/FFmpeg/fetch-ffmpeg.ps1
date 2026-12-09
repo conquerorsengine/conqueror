@@ -1,9 +1,9 @@
-# Recorder (249) için ffmpeg + ffprobe indirir (Windows): depoya konmaz (büyük ve GPL; motor onu ayrı bir program olarak boru üzerinden
-# çalıştırır). Varsayılan hedef Recorder'ın baktığı %APPDATA%\ConquerorEngine\ffmpeg; sürüm paketi için editörün yanındaki Tools\ffmpeg:
+# Downloads ffmpeg + ffprobe for the Recorder (249) (Windows): not put in the repository (large and GPL; the engine runs it as a separate program
+# through a pipe). The default target is %APPDATA%\ConquerorEngine\ffmpeg where the Recorder looks; for a release package Tools\ffmpeg next to the editor:
 #
-#   powershell -ExecutionPolicy Bypass -File Tools\FFmpeg\fetch-ffmpeg.ps1 [hedef klasör]
+#   powershell -ExecutionPolicy Bypass -File Tools\FFmpeg\fetch-ffmpeg.ps1 [target folder]
 #
-# Kaynak: gyan.dev "release essentials" derlemesi, yayımlanan SHA-256 ile doğrulanır.
+# Source: the gyan.dev "release essentials" build, verified with the published SHA-256.
 param([string]$Dest = (Join-Path $env:APPDATA "ConquerorEngine\ffmpeg"))
 $ErrorActionPreference = "Stop"
 $base = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"

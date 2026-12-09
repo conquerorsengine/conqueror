@@ -41,7 +41,7 @@ namespace Conqueror
 
     void FrameRateController::EndFrame()
     {
-        // FPS hesapla
+        // Compute the FPS
         UpdateFPS();
         
         // Wait for the target FPS (with VSync off)
@@ -65,7 +65,7 @@ namespace Conqueror
         m_FrameTimeHistory[m_HistoryIndex] = m_FrameTime;
         m_HistoryIndex = (m_HistoryIndex + 1) % HISTORY_SIZE;
         
-        // Average hesapla
+        // Compute the average
         float sum = std::accumulate(std::begin(m_FrameTimeHistory), std::end(m_FrameTimeHistory), 0.0f);
         m_AverageFrameTime = sum / HISTORY_SIZE;
         m_AverageFPS = 1.0f / m_AverageFrameTime;

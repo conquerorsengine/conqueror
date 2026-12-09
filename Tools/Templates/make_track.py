@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Vehicle (Time Trial) şablonunun yarış pisti: kapalı Catmull-Rom orta çizgisinden asfalt yol, kenar çizgileri,
-virajlarda kırmızı-beyaz kerbler, start/bitiş damalı çizgisi, iki yanda boyalı bariyer duvarı ve çim zemin.
-Tek .glb (görsel + Mesh Collider) ve sahne kurucunun okuduğu veri dosyası (kontrol noktaları, başlangıç,
-süs nesnesi konumları) üretir.
+"""The race track of the Vehicle (Time Trial) template: an asphalt road from a closed Catmull-Rom centre line, edge lines,
+red-white kerbs in the corners, a chequered start / finish line, a painted barrier wall on both sides and a grass ground.
+Generates a single .glb (visual + Mesh Collider) and the data file the scene builder reads (checkpoints, the start,
+decoration object positions).
 
-Dokular: Poly Haven (CC0) asphalt_track / sparse_grass 1k; kerb, bariyer, damalı desen burada çizilir.
-Kullanım: make_track.py <polyhaven doku klasörü> <çıktı Track klasörü> <veri .inc> [üstten önizleme .png]
-Pistin kendisi motor içinde kurulur (Racing Line eğrisi + Spline Extrude profilleri, parçalı; editörde düğümler
-sürüklenerek düzenlenir). Bu betik dokuları (asfalt renk / normal / ORM, çim, çakıl, kerb, bariyer, start çizgisi) ve
-eğri / kontrol noktası / süs verisini (Track.inc) yazar.
+Textures: Poly Haven (CC0) asphalt_track / sparse_grass 1k; the kerb, barrier and chequered pattern are drawn here.
+Usage: make_track.py <polyhaven texture folder> <output Track folder> <data .inc> [top-down preview .png]
+The track itself is built inside the engine (a Racing Line spline + Spline Extrude profiles, in segments; edited in the editor by
+dragging the knots). This script writes the textures (asphalt colour / normal / ORM, grass, gravel, kerb, barrier, start line) and
+the spline / checkpoint / decoration data (Track.inc).
 """
 import io
 import json
@@ -29,12 +29,12 @@ CONTROL = [(0, 70), (0, -60), (4, -110), (28, -142), (66, -152), (102, -136), (1
            (72, 152), (32, 140), (8, 112)]
 ROAD_HALF = 6.0
 LINE_W = 0.22
-LINE_IN = 0.35            # kenar çizgisinin yol kenarına uzaklığı
+LINE_IN = 0.35            # the edge line's distance to the road edge
 KERB_W = 1.3
-WALL_OFFSET = 13.0        # orta çizgiden bariyere
+WALL_OFFSET = 13.0        # from the centre line to the barrier
 WALL_H = 1.05
 WALL_T = 0.5
-STEP = 2.0                # örnekleme aralığı (m)
+STEP = 2.0                # the sampling interval (m)
 ROAD_Y = 0.03
 GROUND_MARGIN = 220.0
 
@@ -66,7 +66,7 @@ def frames(c):
     n = len(c)
     t = np.roll(c, -1, 0) - np.roll(c, 1, 0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
-    left = np.stack([t[:, 1], -t[:, 0]], 1)     # ileri (tx, tz) -> sol (tz, -tx)  (y yukarı, sağ el)
+    left = np.stack([t[:, 1], -t[:, 0]], 1)     # forward (tx, tz) -> left (tz, -tx)  (y up, right-handed)
     # Curvature (signed: + left turn)
     a = np.arctan2(t[:, 1], t[:, 0])
     da = np.angle(np.exp(1j * (np.roll(a, -1) - np.roll(a, 1))))
@@ -105,7 +105,7 @@ def wall_texture():
     d = ImageDraw.Draw(img)
     d.rectangle([0, 0, w - 1, 18], fill=(190, 24, 26))
     d.rectangle([0, h - 10, w - 1, h - 1], fill=(120, 120, 118))
-    d.rectangle([0, 0, 3, h - 1], fill=(170, 170, 166))     # beton blok eki
+    d.rectangle([0, 0, 3, h - 1], fill=(170, 170, 166))     # a concrete block joint
     rng = np.random.default_rng(3)
     arr = np.asarray(img).astype(np.float32)
     arr *= 1.0 + rng.normal(0, 0.025, arr.shape[:2])[..., None]
@@ -178,7 +178,7 @@ class GLB:
 
 
 def taper(mask, k=5):
-    """Kerb / çakıl uçları birden kesilmesin: maske yumuşatılır (0..1 genişlik çarpanı, uçlarda sivrilir)."""
+    """So the kerb / gravel ends are not cut off abruptly: the mask is smoothed (a 0..1 width multiplier, tapering at the ends)."""
     m = mask.astype(np.float64)
     n = len(m)
     out = np.zeros(n)
@@ -189,8 +189,8 @@ def taper(mask, k=5):
 
 
 def ribbon(c, left, s, a, b, ya, yb, u0, u1, vscale, closed=True, mask=None):
-    """İki kenar (orta çizgiden a ve b uzaklıkta, yükseklik ya / yb) arasında şerit.
-    mask: örnek başına 0..1 genişlik çarpanı (0 = yok; uçlarda sivrilen kerb / çakıl)."""
+    """A strip between two edges (at distances a and b from the centre line, heights ya / yb).
+    mask: a 0..1 width multiplier per sample (0 = none; a kerb / gravel tapering at the ends)."""
     n = len(c)
     pos, nrm, uv, idx = [], [], [], []
     rng = range(n) if closed else range(n - 1)
@@ -226,7 +226,7 @@ def ribbon(c, left, s, a, b, ya, yb, u0, u1, vscale, closed=True, mask=None):
 
 
 def wall(c, left, s, off, inner_face_sign):
-    """Bariyer duvarı: üst ve iki yan yüz (kutu profil) offset çizgisi boyunca."""
+    """The barrier wall: the top and two side faces (a box profile) along the offset line."""
     n = len(c)
     pos, nrm, uv, idx = [], [], [], []
     half = WALL_T / 2.0
@@ -269,7 +269,7 @@ def wall(c, left, s, off, inner_face_sign):
 
 
 def yaw_of(t):
-    """Motorun ileri yönü -Z: ileri (sin, cos) = (-tx, -tz)."""
+    """The engine's forward direction is -Z: forward (sin, cos) = (-tx, -tz)."""
     return math.degrees(math.atan2(-t[0], -t[1]))
 
 
@@ -280,7 +280,7 @@ def main():
     n = len(c)
     s = np.arange(n) * STEP
     t, left, curv = frames(c)
-    # Kendini kesme / dar viraj denetimi
+    # Self-intersection / tight corner check
     rmin = 1.0 / max(np.abs(curv).max(), 1e-6)
     print(f"track length {total:.0f} m, samples {n}, min radius {rmin:.1f} m")
     if rmin < WALL_OFFSET + 2:
@@ -306,7 +306,7 @@ def main():
     grow = np.zeros(n, bool)
     for k in range(-6, 7):
         grow |= np.roll(curvy, k)
-    outer_left = (curv < -1.0 / 55.0)       # sağa dönüş -> dış taraf sol
+    outer_left = (curv < -1.0 / 55.0)       # a right turn -> the outer side is left
     outer_right = (curv > 1.0 / 55.0)
     lo = c.min(0) - GROUND_MARGIN
     hi = c.max(0) + GROUND_MARGIN
@@ -333,7 +333,7 @@ def main():
             q = c[i] + left[i] * (WALL_OFFSET + 2.5)
             lamps.append((float(q[0]), float(q[1]), yaw_of(left[i])))
     with open(out_inc, "w", encoding="utf-8") as f:
-        f.write("// make_track.py çıktısı: elle düzenlemeyin\n")
+        f.write("// make_track.py output: do not edit by hand\n")
         f.write(f"var TRACK_LENGTH = {total:.1f};\n")
         f.write("var TRACK_CHECKPOINTS = [" + ", ".join(f"{{x: {x:.2f}, z: {z:.2f}, yaw: {y:.2f}}}" for x, z, y in cps) + "];\n")
         f.write(f"var TRACK_START = {{x: {st[0]:.2f}, z: {st[1]:.2f}, yaw: {st[2]:.2f}}};\n")

@@ -7,7 +7,7 @@
 
 #include <stb_image.h>
 #include <stb_image_resize2.h>
-// Crunch çözücüsü (uygulama crnlib'in crn_decomp.cpp'sinde)
+// The Crunch decoder (the implementation is in crnlib's crn_decomp.cpp)
 #define CRND_HEADER_FILE_ONLY
 #include <crn_decomp.h>
 
@@ -151,7 +151,7 @@ namespace Conqueror
             return (bool)stream.read(reinterpret_cast<char*>(out.data()), size);
         }
 
-        // Gri tonlamalı (ya da RGB ortalamalı) yükseklikten teğet uzayı normal haritası (Sobel)
+        // A tangent-space normal map from a greyscale (or RGB-averaged) height (Sobel)
         void HeightToNormals(std::vector<uint8_t>& rgba, uint32_t w, uint32_t h, float bumpiness)
         {
             std::vector<float> height((size_t)w * h);
@@ -180,13 +180,13 @@ namespace Conqueror
 
     namespace
     {
-        // 8 bit görüntü: çöz (stbi), normal üretimi, MaxSize küçültmesi, Format / Compression. Yalnız CPU (GL çağrısı yok):
-        // doku akışının arka plan iş parçacığı da aynı yolu kullanır. tw / th: hedef boyut (MaxSize sınırı)
+        // An 8-bit image: decode (stbi), normal generation, MaxSize downscale, Format / Compression. CPU only (no GL
+        // calls): the texture streaming background thread uses the same path. tw / th: the target size (the MaxSize limit)
         bool DecodeLDR(const unsigned char* bytes, size_t size, const TextureImportSettings& settings, int channels, uint32_t tw, uint32_t th,
                        std::vector<uint8_t>& pixels, int& comps, GLenum& internalFormat, GLenum& dataFormat)
         {
             int w = 0, h = 0, got = 0;
-            // 8 bit: 1/2 kanallı (gri, gri+alfa) görüntüler RGBA'ya genişletilir
+            // 8 bit: 1/2-channel (grey, grey+alpha) images are expanded to RGBA
             const int wanted = channels == 3 ? 3 : 4;
             stbi_uc* data = stbi_load_from_memory(bytes, (int)size, &w, &h, &got, wanted);
             if (!data)
@@ -214,13 +214,13 @@ namespace Conqueror
             if (tw != (uint32_t)w || th != (uint32_t)h)
             {
                 std::vector<uint8_t> scaled((size_t)tw * th * comps);
-                // Renk dokuları sRGB kodlu: ölçekleme doğrusal uzayda (normal haritaları doğrusal). Resize Algorithm: Mitchell ya da Bilinear
+                // Colour textures are sRGB-encoded: scaling in linear space (normal maps are linear). Resize Algorithm: Mitchell or Bilinear
                 stbir_resize(pixels.data(), w, h, 0, scaled.data(), (int)tw, (int)th, 0, comps == 4 ? STBIR_RGBA : STBIR_RGB,
                              settings.Type == TextureType::NormalMap ? STBIR_TYPE_UINT8 : STBIR_TYPE_UINT8_SRGB, STBIR_EDGE_CLAMP,
                              settings.Resize == TextureResizeAlgorithm::Bilinear ? STBIR_FILTER_TRIANGLE : STBIR_FILTER_MITCHELL);
                 pixels.swap(scaled);
             }
-            // Format ve Compression (Import Settings): GPU biçimi
+            // Format and Compression (Import Settings): the GPU format
             const size_t pixelCount = (size_t)tw * th;
             if (settings.Format == TextureFormatChoice::R8)
             {
@@ -259,7 +259,8 @@ namespace Conqueror
                 if (comps == 4)
                     for (size_t i = 0; i < pixelCount && !hasAlpha; ++i)
                         hasAlpha = pixels[i * 4 + 3] != 255;
-                // Sürücü yüklerken sıkıştırır; uzantı yoksa sıkıştırılmamış kalır
+                // The driver compresses while uploading; stays uncompressed if there is no
+                // extension
                 if (settings.Compression == TextureCompression::HighQuality && (GLAD_GL_VERSION_4_2 || GLAD_GL_ARB_texture_compression_bptc))
                     internalFormat = GL_COMPRESSED_RGBA_BPTC_UNORM;
                 else if (GLAD_GL_EXT_texture_compression_s3tc)
@@ -268,7 +269,8 @@ namespace Conqueror
             return true;
         }
 
-        // Doku akışı: tam boyutlu görüntüden "level" mip seviyesinin boyutuna (w >> level) küçült (renk sRGB doğrusal uzayda)
+        // Texture streaming: shrink from the full-size image to the size of mip level "level" (w >> level) (colour in sRGB
+        // linear space)
         void DownscaleLevel(std::vector<uint8_t>& pixels, uint32_t& w, uint32_t& h, int comps, int level, bool linearData)
         {
             if (level <= 0)
@@ -283,7 +285,7 @@ namespace Conqueror
             h = nh;
         }
 
-        // Hedef boyut: MaxSize sınırı (en-boy oranı korunur)
+        // The target size: the MaxSize limit (the aspect ratio is kept)
         void TargetSize(int w, int h, const TextureImportSettings& settings, uint32_t& tw, uint32_t& th)
         {
             tw = (uint32_t)w;
@@ -303,7 +305,7 @@ namespace Conqueror
         std::vector<uint8_t> bytes;
         if (!ReadFile(path, bytes))
             return false;
-        // Arka plan iş parçacığı: çevirme bayrağı bu iş parçacığına özel (genel bayrağı başka yükleyiciler değiştirir)
+        // Background thread: the flip flag specific to this thread (other loaders change the global flag)
         const StbFlipScope stbFlip(true);
         int w = 0, h = 0, channels = 0;
         if (!stbi_info_from_memory(bytes.data(), (int)bytes.size(), &w, &h, &channels))
@@ -324,7 +326,7 @@ namespace Conqueror
         return true;
     }
 
-    // ------------------------------------------------------------------ Yükleme
+    // ------------------------------------------------------------------ Loading
 
     bool OpenGLTexture2D::LoadCrunched(const std::vector<uint8_t>& data)
     {
@@ -341,7 +343,7 @@ namespace Conqueror
         m_Width = m_SourceWidth = info.m_width;
         m_Height = m_SourceHeight = info.m_height;
         m_SourceChannels = dxt5 ? 4 : 3;
-        // Diğer yüklemelerle aynı: doğrusal biçim, sRGB çözümü gölgelendiricide
+        // The same as the other loads: a linear format, the sRGB decode in the shader
         m_InternalFormat = dxt5 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
         m_DataFormat = dxt5 ? GL_RGBA : GL_RGB;
         m_DataType = GL_UNSIGNED_BYTE;
@@ -393,7 +395,7 @@ namespace Conqueror
         uint32_t tw = 0, th = 0;
         TargetSize(w, h, m_Settings, tw, th);
         const bool resize = tw != (uint32_t)w || th != (uint32_t)h;
-        // HDR / 16 bit dokular akışa girmez (tam yüklenir)
+        // HDR / 16-bit textures are not streamed (loaded in full)
         m_Streamed = false;
         m_StreamLevel = 0;
 
@@ -416,7 +418,7 @@ namespace Conqueror
         }
         if (stbi_is_16_bit_from_memory(bytes, (int)size))
         {
-            // 16 bit (yükseklik haritaları): RGBA16 ile tam hassasiyet
+            // 16 bit (height maps): full precision with RGBA16
             stbi_us* data = stbi_load_16_from_memory(bytes, (int)size, &w, &h, &channels, 4);
             if (!data)
                 return false;
@@ -433,14 +435,15 @@ namespace Conqueror
             return true;
         }
 
-        // 8 bit: çözme ve tüm dönüşümler DecodeLDR'de (doku akışının arka plan iş parçacığı da aynı yolu kullanır)
+        // 8 bit: decoding and all conversions in DecodeLDR (the texture streaming background thread uses the same
+        // path)
         std::vector<uint8_t> pixels;
         int comps = 4;
         GLenum internalFormat = GL_RGBA8, dataFormat = GL_RGBA;
         if (!DecodeLDR(bytes, size, m_Settings, channels, tw, th, pixels, comps, internalFormat, dataFormat))
             return false;
-        // Texture Streaming (Streaming Mipmaps): yalnız izin verilen en kaba mip seviyesi yüklenir, kameraların gerektirdiğini
-        // TextureStreaming sonra getirir. Genişlik / yükseklik tam boyut kalır (Unity texture.width gibi)
+        // Texture Streaming (Streaming Mipmaps): only the coarsest allowed mip level is loaded, TextureStreaming brings what
+        // the cameras need later. The width / height stay the full size (like Unity's texture.width)
         const bool streamable = !m_Path.empty() && m_Settings.StreamingMipmaps && m_Settings.Mipmaps;
         const int level = streamable ? TextureStreaming::InitialLevel(tw, th) : 0;
         uint32_t lw = tw, lh = th;
@@ -470,7 +473,7 @@ namespace Conqueror
 
         glCreateTextures(GL_TEXTURE_2D, 1, &m_RendererID);
         glTextureStorage2D(m_RendererID, (GLsizei)m_MipLevels, internalFormat, (GLsizei)width, (GLsizei)height);
-        // Satır hizalaması (RGB8 / tek sayılı genişlikler)
+        // Row alignment (RGB8 / odd widths)
         GLint previousAlign = 4;
         glGetIntegerv(GL_UNPACK_ALIGNMENT, &previousAlign);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -510,12 +513,12 @@ namespace Conqueror
     {
         uint64_t bytes = (uint64_t)width * height * m_BytesPerPixel;
         if (m_MipLevels > 1)
-            bytes = bytes * 4 / 3;   // tam mip zinciri ~ %33 ek
+            bytes = bytes * 4 / 3;   // a full mip chain ~ 33 % extra
         GLint compressed = GL_FALSE;
         glGetTextureLevelParameteriv(m_RendererID, 0, GL_TEXTURE_COMPRESSED, &compressed);
         if (compressed == GL_TRUE)
         {
-            // Sıkıştırılmış: gerçek boyut sürücüden
+            // Compressed: the real size from the driver
             bytes = 0;
             for (uint32_t level = 0; level < m_MipLevels; ++level)
             {
@@ -531,7 +534,8 @@ namespace Conqueror
 
     bool OpenGLTexture2D::StreamDropTo(int level)
     {
-        // Daha kaba seviye: yeni (küçük) depoya eski dokunun alt mip'leri GPU'da kopyalanır (diskten okuma yok, anında)
+        // A coarser level: the old texture's lower mips are copied on the GPU into the new (smaller) storage (no disk
+        // read, instant)
         if (!m_Streamed || !m_RendererID || level <= m_StreamLevel)
             return false;
         const int delta = level - m_StreamLevel;
@@ -558,7 +562,8 @@ namespace Conqueror
 
     void OpenGLTexture2D::StreamUpload(const StreamingPixels& pixels)
     {
-        // Daha ayrıntılı seviye: arka planda çözülmüş görüntü yüklenir; genişlik / yükseklik tam boyut kalır
+        // A more detailed level: the image decoded in the background is uploaded; the width / height stay
+        // the full size
         if (!m_Streamed || pixels.Pixels.empty())
             return;
         const uint32_t fullW = m_Width, fullH = m_Height;
@@ -597,13 +602,14 @@ namespace Conqueror
         GLenum wrap = m_Settings.Wrap == TextureWrap::Clamp ? GL_CLAMP_TO_EDGE : m_Settings.Wrap == TextureWrap::Mirror ? GL_MIRRORED_REPEAT : GL_REPEAT;
         glTextureParameteri(m_RendererID, GL_TEXTURE_WRAP_S, (GLint)wrap);
         glTextureParameteri(m_RendererID, GL_TEXTURE_WRAP_T, (GLint)wrap);
-        // Eşyönsüz süzme: eğik yüzeylerde netlik (yalnızca mip zincirli, nokta olmayan süzmede)
+        // Anisotropic filtering: sharpness on slanted surfaces (only with a mip chain and non-point
+        // filtering)
         if (m_MipLevels > 1 && m_Settings.Filter != TextureFilter::Point && m_Settings.Anisotropy > 1 &&
             (GLAD_GL_VERSION_4_6 || GLAD_GL_ARB_texture_filter_anisotropic || GLAD_GL_EXT_texture_filter_anisotropic))
         {
             GLfloat maxAniso = 1.0f;
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &maxAniso);
-            // Kalite düzeyinin eşyönsüz süzme üst sınırı
+            // The quality level's upper limit for anisotropic filtering
             const GLfloat qualityAniso = (GLfloat)std::max(QualitySettings::GetPreset().AnisotropicFiltering, 1);
             glTextureParameterf(m_RendererID, GL_TEXTURE_MAX_ANISOTROPY, std::min(std::min((GLfloat)m_Settings.Anisotropy, maxAniso), qualityAniso));
         }
@@ -654,7 +660,8 @@ namespace Conqueror
         TextureImportSettings::Load(m_Path, m_Settings);
         m_Settings = m_Settings.ForPlatform(TextureImportSettings::CurrentPlatform());
         std::vector<uint8_t> bytes;
-        // Yapıcı gibi önce Crunch'lanmış "<görsel>.crn": özgün görseli çıkarılmış projede ve oyun derlemesinde tek kaynak
+        // Like the constructor, the Crunched "<image>.crn" first: the single source in a project with the original image
+        // removed and in a game build
         {
             std::error_code ec;
             const std::string crn = m_Path + ".crn";
@@ -686,7 +693,8 @@ namespace Conqueror
     {
         if (file.empty())
             return false;
-        // Karşılık dosyasının kendi içe aktarma ayarları; doku akışı kapalı (akış, mip seviyelerini GetPath'teki asıl dosyadan okurdu)
+        // The counterpart file's own import settings; texture streaming off (streaming would read the mip levels from the original
+        // file in GetPath)
         TextureImportSettings settings;
         TextureImportSettings::Load(file, settings);
         settings = settings.ForPlatform(TextureImportSettings::CurrentPlatform());
@@ -710,9 +718,9 @@ namespace Conqueror
     // ------------------------------------------------------------------ Kurucular
 
     OpenGLTexture2D::OpenGLTexture2D(uint32_t width, uint32_t height)
-        : m_Width(width > 0 ? width : 1), m_Height(height > 0 ? height : 1)   // GL 0 boyutlu doku kabul etmez
+        : m_Width(width > 0 ? width : 1), m_Height(height > 0 ? height : 1)   // GL does not accept a zero-size texture
     {
-        // Çalışma zamanında doldurulan doku (beyaz piksel, render hedefi önizlemeleri): mip yok, kenara kıstır
+        // A texture filled at run time (a white pixel, render target previews): no mips, clamp to edge
         m_Settings = TextureImportSettings::DefaultsFor(TextureType::UI);
         m_Settings.Filter = TextureFilter::Bilinear;
         m_SourceWidth = m_Width;
@@ -734,7 +742,8 @@ namespace Conqueror
         m_Path = filePath.string();
 
         std::error_code ec;
-        // Crunch'lanmış doku (oyun derlemesi): "<görsel>.crn" önce; özgün görsel Read/Write kapalıysa derlemede yoktur
+        // A Crunched texture (game build): "<image>.crn" first; the original image is not in the build if Read/Write
+        // is off
         {
             fs::path crn = filePath;
             crn += ".crn";
@@ -772,7 +781,7 @@ namespace Conqueror
 
     OpenGLTexture2D::OpenGLTexture2D(const unsigned char* imageBytes, uint32_t byteLength)
     {
-        // Model içine gömülü doku: varsayılan ayarlar (mip zinciri, üç doğrusal)
+        // A texture embedded in a model: the default settings (mip chain, trilinear)
         if (!LoadEncoded(imageBytes, byteLength))
             CQ_CORE_ERROR("Failed to decode texture from embedded memory ({0} bytes)", byteLength);
     }
@@ -816,7 +825,8 @@ namespace Conqueror
         if (Renderer::GetAPI() != RendererAPI::API::OpenGL || maxSize == 0)
             return nullptr;
         int w = 0, h = 0, comps = 0;
-        // Küçük resim çevrilmiş yüklenir (kartta v ters çizilir); önceki yüklemenin bıraktığı ayara bakmaz (278)
+        // The thumbnail is loaded flipped (drawn with v reversed on the card); does not look at the setting the
+        // previous load left (278)
         const StbFlipScope stbFlip(true);
         stbi_uc* data = stbi_load(path.c_str(), &w, &h, &comps, 4);
         if (!data || w <= 0 || h <= 0)
@@ -835,7 +845,8 @@ namespace Conqueror
         stbi_image_free(data);
         for (size_t i = 0; i < pixels.size(); i += 4)
             std::swap(pixels[i], pixels[i + 2]);   // RGBA -> BGRA
-        // Varsayılan ayarlar: mip zinciri + üç doğrusal süzgeç (kart boyutu değişince de düzgün küçülür)
+        // Default settings: a mip chain + a trilinear filter (shrinks nicely when the card size changes
+        // too)
         auto tex = std::make_shared<OpenGLTexture2D>((uint32_t)tw, (uint32_t)th, pixels.data());
         if (!tex->GetRendererID())
             return nullptr;

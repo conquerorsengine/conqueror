@@ -322,7 +322,7 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Efekt meta verisi
+    // ------------------------------------------------------------------ Effect metadata
 
     const char* MixerEffect::GetTypeName(MixerEffectType type)
     {
@@ -435,7 +435,7 @@ namespace Conqueror
         return e;
     }
 
-    // ------------------------------------------------------------------ Mikser
+    // ------------------------------------------------------------------ Mixer
 
     struct AudioMixer::TestTone
     {
@@ -966,7 +966,7 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Test tonu
+    // ------------------------------------------------------------------ Test tone
 
     void AudioMixer::PlayTestTone(const std::string& groupName, float frequency, float seconds, float amplitude)
     {

@@ -5,15 +5,15 @@ using nativebridge;
 // next ones open when the previous one is finished ("Parkour.<id>.Done").
 script ParkourMenu : ConquerorScript
 {
-    [Tooltip("Kategoriler ';' ile; her biri 'AD:sahne|id|seviye adı,...' (Tools/gen_levels.py yazar)")]
+    [Tooltip("Categories separated by ';'; each one 'NAME:scene|id|level name,...' (written by Tools/gen_levels.py)")]
     public string levelData = "";
-    [Tooltip("Tüm seviyeleri açık gösterir (test / tanıtım)")]
+    [Tooltip("Shows all levels unlocked (testing / demos)")]
     public bool unlockAll = false;
 
     [Header("Durum")]
     public int category = 0;
     public int level = 0;
-    public int column = 0;      // 0 kategoriler, 1 seviyeler
+    public int column = 0;      // 0 categories, 1 levels
     public string loading = "";
 
     private var cats = [];
@@ -214,7 +214,7 @@ script ParkourMenu : ConquerorScript
         }
         if (UIWasClicked("QuitBtn")) { QuitGame(); return; }
 
-        // Klavye / kol
+        // Keyboard / pad
         var up = IsKeyDown("Up") || IsKeyDown("W") || PadDown(11);
         var down = IsKeyDown("Down") || IsKeyDown("S") || PadDown(13);
         var left = IsKeyDown("Left") || IsKeyDown("A") || PadDown(14);

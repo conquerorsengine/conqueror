@@ -30,11 +30,11 @@ namespace Conqueror
         uint32_t Entity = 0xFFFFFFFFu;
         std::string Property;
         glm::vec4 Target{ 0.0f };
-        int Components = 1;               // hedefin boyutu (1..4)
+        int Components = 1;               // the target's size (1..4)
         float Duration = 1.0f;
         float Delay = 0.0f;
         TweenEase Ease = TweenEase::SineInOut;
-        int Loops = 0;                    // 0 bir kez, -1 sonsuz
+        int Loops = 0;                    // 0 once, -1 forever
         bool Yoyo = false;                // back and forth in loops
         bool Relative = false;            // target = start + value
         std::string OnComplete;           // the entity's script method when done

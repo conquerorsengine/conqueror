@@ -80,7 +80,7 @@ namespace Conqueror
                     }
                     std::string key = std::filesystem::weakly_canonical(resolved).string();
                     if (included.count(key))
-                        continue; // tek seferlik dahil etme
+                        continue; // include once
                     included.insert(key);
                     deps.push_back(resolved);
 

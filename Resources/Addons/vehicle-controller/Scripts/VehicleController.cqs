@@ -79,7 +79,7 @@ script VehicleController : ConquerorScript
         speedKmh = forwardSpeed * 3.6;
         var absKmh = MathAbs(speedKmh);
 
-        // Gaz / fren / geri vites
+        // Throttle / brake / reverse
         var torque = 0.0;
         var brake = 0.0;
         braking = false;

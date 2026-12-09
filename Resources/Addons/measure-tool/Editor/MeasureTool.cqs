@@ -6,7 +6,7 @@ script MeasureTool : ConquerorScript
 {
     public bool drawLines = true;
 
-    // Bilgi
+    // Info
     public int selected = 0;
     public float distance = 0.0;
     public float dx = 0.0;

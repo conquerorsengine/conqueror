@@ -104,7 +104,7 @@ namespace Conqueror::Editor
         Clipboard m_Clipboard;
 
         // Renaming
-        int m_RenameKind = 0;        // 1 harita, 2 eylem, 3 composite
+        int m_RenameKind = 0;        // 1 map, 2 action, 3 composite
         char m_RenameBuffer[128] = {};
         bool m_RenameFocus = false;
 

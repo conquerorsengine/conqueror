@@ -59,7 +59,7 @@ namespace Conqueror::VkGL
     Texture* AttachmentTexture(const Attachment& a)
     {
         auto& c = Ctx();
-        // Varsayılan çerçeve arabelleğinin iç ekleri (ad 0xFFFFFFF0..)
+        // The internal attachments of the default framebuffer (names 0xFFFFFFF0..)
         if (a.Texture == 0xFFFFFFF0u) return &c.BackColor;
         if (a.Texture == 0xFFFFFFF1u) return &c.BackDepth;
         if (a.Texture) return GetTexture(a.Texture);
@@ -67,7 +67,7 @@ namespace Conqueror::VkGL
         return nullptr;
     }
 
-    // ── Biçimler ──
+    // ── Formats ──
     VkFormat ToVkFormat(GLenum f, VkImageAspectFlags& aspect, bool& integer)
     {
         aspect = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -94,7 +94,7 @@ namespace Conqueror::VkGL
             case GL_RGBA32I: integer = true; return VK_FORMAT_R32G32B32A32_SINT;
             case GL_R8I: integer = true; return VK_FORMAT_R8_SINT;
             case GL_R8UI: integer = true; return VK_FORMAT_R8_UINT;
-            // 307: FSR 2'nin biçimleri (R16_SNORM Lanczos / en büyük sapma tabloları, R16UI / RG16UI) ve diğer GL tamsayı / işaretli biçimleri
+            // 307: FSR 2's formats (R16_SNORM Lanczos / max deviation tables, R16UI / RG16UI) and the other GL integer / signed formats
             case GL_RG8UI: integer = true; return VK_FORMAT_R8G8_UINT;
             case GL_RGBA8UI: integer = true; return VK_FORMAT_R8G8B8A8_UINT;
             case GL_RG8I: integer = true; return VK_FORMAT_R8G8_SINT;
@@ -131,13 +131,13 @@ namespace Conqueror::VkGL
 
     namespace
     {
-        // Hedef biçimin piksel düzeni
+        // The pixel layout of the target format
         enum class Comp : uint8_t { UNorm8, SNorm8, UNorm16, SNorm16, UInt16, SInt16, Half, Float, SInt32, UInt32, SInt8, UInt8, B10G11R11, D32F, D16, D24S8, D32S8 };
         struct VkLayout
         {
             int Channels = 4;
             Comp Type = Comp::UNorm8;
-            int Bytes = 4;          // texel başına
+            int Bytes = 4;          // per texel
         };
 
         VkLayout LayoutOf(VkFormat f)
@@ -210,7 +210,7 @@ namespace Conqueror::VkGL
             }
         }
 
-        // GL kaynak bileşeni -> float (normalize türler 0..1)
+        // GL source component -> float (normalised types 0..1)
         double ReadGL(const uint8_t* p, GLenum type)
         {
             switch (type)
@@ -240,7 +240,7 @@ namespace Conqueror::VkGL
             }
         }
 
-        // Vulkan texel'i dört bileşenli double'a
+        // A Vulkan texel into four double components
         void ReadVk(const uint8_t* p, const VkLayout& l, double out[4])
         {
             out[0] = out[1] = out[2] = 0.0;
@@ -331,8 +331,9 @@ namespace Conqueror::VkGL
         t.StorageCapable = false;
     }
 
-    // glBindImageTexture (307): görüntü depolama kullanımıyla (VK_IMAGE_USAGE_STORAGE_BIT) yeniden oluşturulur, içeriği kopyalanır. Her render
-    // hedefine baştan konmaz: AMD'de (GFX8 / 9) depolama kullanımı çerçeve sıkıştırmasını (DCC) kapatır, bütün hedefler yavaşlardı
+    // glBindImageTexture (307): the image is recreated with the storage usage (VK_IMAGE_USAGE_STORAGE_BIT) and its contents are copied. Not
+    // put on every render target from the start: on AMD (GFX8 / 9) the storage usage turns off delta colour compression (DCC), and all targets
+    // would slow down
     bool EnsureStorageImage(Texture& t)
     {
         if (!t.Image)
@@ -374,7 +375,7 @@ namespace Conqueror::VkGL
         }
         vkCmdCopyImage(cmd, t.Image, VK_IMAGE_LAYOUT_GENERAL, image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)regions.size(), regions.data());
         core.FullBarrier(cmd);
-        // Eski görüntü ve görünümleri (tanımlı düzeyler ve örnekleyici parametreleri korunur)
+        // The old image and views (the defined levels and the sampler parameters are kept)
         const uint32_t defined = t.DefinedLevels;
         DestroyTextureImage(t);
         t.Image = image;
@@ -424,7 +425,7 @@ namespace Conqueror::VkGL
         }
         VkCommandBuffer cmd = TransferCmd();
         core.TransitionToGeneral(cmd, t.Image, t.Aspect, t.Levels, t.Layers, VK_IMAGE_LAYOUT_UNDEFINED);
-        // GL'de tanımsız; sıfırlamak tutarlı sonuç verir
+        // Undefined in GL; zeroing gives a consistent result
         VkImageSubresourceRange range{ t.Aspect, 0, t.Levels, 0, t.Layers };
         if (depth)
         {
@@ -444,7 +445,8 @@ namespace Conqueror::VkGL
     {
         if (!t.Image)
             return VK_NULL_HANDLE;
-        // Örneklenebilir düzeyler: değişmez dokuda hepsi; değişkende 0'dan itibaren ardışık tanımlılar
+        // The levels that can be sampled: all of them in an immutable texture; in a mutable one the
+        // consecutive defined ones from 0
         int levels = (int)t.Levels;
         if (!t.Immutable && t.DefinedLevels)
         {
@@ -534,7 +536,7 @@ namespace Conqueror::VkGL
             case GL_ALWAYS: si.compareOp = VK_COMPARE_OP_ALWAYS; break;
             default: si.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL; break;
         }
-        // Mip'siz küçültme: yalnızca taban düzey (GL davranışı)
+        // Minification without mips: only the base level (GL behaviour)
         si.minLod = mip ? std::max(0.0f, p.MinLod) : 0.0f;
         si.maxLod = mip ? std::max(si.minLod, std::min(p.MaxLod, 1000.0f)) : 0.25f;
         const bool white = p.BorderColor[0] > 0.5f;
@@ -576,7 +578,7 @@ namespace Conqueror::VkGL
         const uint8_t* src = static_cast<const uint8_t*>(data);
         const bool bgra = format == GL_BGRA || format == GL_BGR;
 
-        // Hızlı yol: aynı düzen (RGBA8 <- RGBA/UNSIGNED_BYTE, float -> float, int -> int)
+        // Fast path: the same layout (RGBA8 <- RGBA/UNSIGNED_BYTE, float -> float, int -> int)
         const bool direct = !bgra && !packed && srcChannels == dst.Channels &&
                             ((dst.Type == Comp::UNorm8 && type == GL_UNSIGNED_BYTE) || (dst.Type == Comp::Float && type == GL_FLOAT) ||
                              (dst.Type == Comp::Half && type == GL_HALF_FLOAT) || (dst.Type == Comp::SInt32 && type == GL_INT) ||
@@ -635,7 +637,7 @@ namespace Conqueror::VkGL
             return;
         auto& core = Core::Get();
         const VkLayout srcL = LayoutOf(t.Format);
-        // Derinlik-şablon biçimlerinde yalnızca derinlik düzlemi kopyalanır
+        // In depth-stencil formats only the depth plane is copied
         VkLayout copyL = srcL;
         VkImageAspectFlags aspect = t.Aspect;
         if (t.Aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT))
@@ -691,7 +693,8 @@ namespace Conqueror::VkGL
         levels = std::min(levels, MaxLevels(t.Width, t.Height));
         if (!t.Image || levels <= t.Levels || t.Samples > 1)
             return t.Image != VK_NULL_HANDLE;
-        // Eski görüntü bu karenin komutları bitene dek yaşar (ertelenmiş silme): içerik ondan kopyalanır
+        // The old image lives until this frame's commands finish (deferred deletion): the contents are
+        // copied from it
         core.BeginFrameIfNeeded();
         const VkImage oldImage = t.Image;
         const uint32_t oldLevels = t.Levels;
@@ -785,12 +788,12 @@ namespace Conqueror::VkGL
         auto& core = Core::Get();
         core.BeginFrameIfNeeded();
         const VkDeviceSize size = std::max<VkDeviceSize>(b.Shadow.size(), 16);
-        // Hiç yazılmamış kuyruk kopyalanmaz (büyük toplu arabellekler kısmen dolu kullanılır)
+        // A tail never written is not copied (large batch buffers are used partly filled)
         const size_t copyBytes = std::min(b.Shadow.size(), b.HighWater);
         const bool ringStale = b.CurrentIsRing && b.RingFrame != core.FrameNumber();
-        // Hesaplama gölgelendiricisinin yazdığı arabellek (307): içerik GPU'daki adanmış sürümdedir, yeniden adlandırılmaz. GPU'ya ait olunca
-        // (ya da büyüyünce) kullanılmayan yeni bir adanmış arabellek gölgenin tamamıyla doldurulur; sonra yalnız CPU'nun yazdığı aralık
-        // halkadan komut sırasıyla kopyalanır (GPU'nun yazdığı kısım korunur; önceki gönderimler eski, sonrakiler yeni içeriği görür)
+        // A buffer a compute shader writes (307): the contents are in the dedicated version on the GPU, it is not renamed. When it becomes
+        // GPU-owned (or grows), a new unused dedicated buffer is filled with the whole shadow copy; afterwards only the range the CPU wrote
+        // is copied from the ring in command order (the part the GPU wrote is kept; earlier submits see the old, later ones the new contents)
         if (b.GpuOwned)
         {
             if (!b.GpuResident || !b.Dedicated || b.DedicatedSize < size)
@@ -824,7 +827,8 @@ namespace Conqueror::VkGL
                 const size_t from = b.DirtyBegin, to = std::min(b.DirtyEnd, b.Shadow.size());
                 if (Ctx().Rendering && b.Mapped)
                 {
-                    // Render geçişinde kopya kaydedilemez (Draw bunu geçişten önce yapar; buraya yalnız beklenmedik yoldan gelinir)
+                    // A copy cannot be recorded inside a render pass (Draw does it before the pass; we only get here by an
+                    // unexpected path)
                     static bool s_Warned = false;
                     if (!s_Warned)
                     {
@@ -856,7 +860,8 @@ namespace Conqueror::VkGL
         }
         if (b.Dirty || ringStale || !b.Current)
         {
-            // Adanmış sürüm GPU'da kullanılmıyorsa yerinde güncelle; değilse bu karenin halkasına yeniden adlandır
+            // If the dedicated version is not in use on the GPU update it in place; otherwise rename it to this
+            // frame's ring
             const bool dedicatedFree = b.Dedicated && b.DedicatedSize >= size && b.DedicatedLastUse <= core.CompletedSerial();
             if (!b.Dedicated || b.DedicatedSize < size)
             {

@@ -11,7 +11,7 @@ namespace Conqueror
     public:
         FrameRateController();
         
-        // Target FPS ayarla (0 = unlimited)
+        // Set the target FPS (0 = unlimited)
         void SetTargetFPS(uint32_t fps);
         uint32_t GetTargetFPS() const { return m_TargetFPS; }
         

@@ -24,7 +24,7 @@ namespace Conqueror::Net
     namespace
     {
         constexpr uint32_t kProtocol = 0x43514E31;   // "CQN1"
-        constexpr double kFullSyncInterval = 1.0;     // her saniye tüm dönüşümler (yeni gelenler / kayıp paketler)
+        constexpr double kFullSyncInterval = 1.0;     // all transforms every second (newcomers / lost packets)
         constexpr uint64_t kDynamicIdBit = 1ull << 63;
 
         enum class Msg : uint8_t
@@ -46,7 +46,7 @@ namespace Conqueror::Net
         }
     }
 
-    // ── İkili okuma / yazma (küçük uçlu) ──
+    // ── Binary read / write (little-endian) ──
     class Writer
     {
     public:
@@ -208,7 +208,7 @@ namespace Conqueror::Net
             case Type::Bool: return CQS::Value::MakeBool(Number != 0.0);
             case Type::Number:
             {
-                // Tam sayı görünümlü sayılar betikte tam sayı olarak döner (sayaçlar, kimlikler)
+                // Numbers that look like integers come back as integers in scripts (counters, IDs)
                 if (Number == (double)(int64_t)Number && std::abs(Number) < 9.0e15)
                     return CQS::Value::MakeInt((int64_t)Number);
                 return CQS::Value::MakeFloat(Number);
@@ -246,7 +246,7 @@ namespace Conqueror::Net
         }
     }
 
-    // ── Oturum ──
+    // ── Session ──
     NetworkSession& NetworkSession::Get()
     {
         static NetworkSession s;
@@ -298,7 +298,7 @@ namespace Conqueror::Net
 
     namespace
     {
-        // Sahnedeki NetworkManager ayarları (yoksa varsayılanlar)
+        // The NetworkManager settings in the scene (defaults if none)
         NetworkManagerComponent FindManagerSettings(Scene* scene)
         {
             if (scene)
@@ -346,7 +346,7 @@ namespace Conqueror::Net
         RegisterSceneObjects();
         CQ_CORE_INFO("[Net] {0} started on port {1} ({2})", host ? "Host" : "Server", port, m_Transport->GetName());
 
-        // Sahne nesneleri hazır: OnNetworkSpawn
+        // The scene objects are ready: OnNetworkSpawn
         for (auto& [id, obj] : m_Objects)
             InvokeOnEntity(obj.Entity, "OnNetworkSpawn", nullptr, 0);
         if (host)
@@ -406,7 +406,8 @@ namespace Conqueror::Net
             m_Transport->Shutdown();
             m_Transport.reset();
         }
-        // Bu oturumda oluşturulan dinamik nesneler sahneden kaldırılır (sahne nesneleri kalır)
+        // The dynamic objects created in this session are removed from the scene (the scene objects
+        // stay)
         if (m_Scene && wasOnline)
         {
             std::vector<uint32_t> dynamic;
@@ -448,7 +449,7 @@ namespace Conqueror::Net
             m_AutoStartScene = nullptr;
         if (m_Scene == scene || !scene)
         {
-            // Sahne yok olurken betik çağrısı yapılmaz
+            // No script calls while the scene is being destroyed
             m_Scene = nullptr;
             if (m_Transport)
             {
@@ -466,14 +467,15 @@ namespace Conqueror::Net
 
     void NetworkSession::OnRuntimeStart(Scene* scene)
     {
-        // Betikler ilk karede oluşturulur: oturum ilk karenin sonunda (PostUpdate) başlar ki
-        // OnClientConnected / OnNetworkSpawn mevcut betiklere ulaşsın
+        // Scripts are created on the first frame: the session starts at the end of the first frame
+        // (PostUpdate) so OnClientConnected / OnNetworkSpawn reach the existing scripts
         m_AutoStartScene = scene;
     }
 
     namespace
     {
-        // Komut satırı (--host / --server / --connect adres[:port] / --port n) sahne ayarından önceliklidir
+        // The command line (--host / --server / --connect address[:port] / --port n) takes precedence over
+        // the scene setting
         void ApplyCommandLine(int& mode, std::string& address, int& port)
         {
             const auto& args = CommandLine();
@@ -527,7 +529,7 @@ namespace Conqueror::Net
         if (m_Mode != NetMode::Offline && m_Transport && scene == m_Scene)
         {
             CQ_PROFILE_SAMPLE("Network.Send", Other);
-            // Silinmiş varlıkları temizle (betik DestroyEntity çağırmış olabilir)
+            // Clean up the deleted entities (a script may have called DestroyEntity)
             std::vector<uint64_t> gone;
             for (auto& [id, obj] : m_Objects)
                 if (!m_Scene->m_Registry.valid((entt::entity)obj.Entity))
@@ -572,10 +574,11 @@ namespace Conqueror::Net
         }
     }
 
-    // ── Kare güncellemesi ──
+    // ── Frame update ──
     void NetworkSession::Update(Scene* scene, float dt)
     {
-        // Steam lobi olayları (oturum olmasa da): betiklere OnSteamLobbyCreated / Entered / List / JoinRequested
+        // Steam lobby events (even without a session): OnSteamLobbyCreated / Entered / List / JoinRequested to
+        // the scripts
         if (SteamPlatform::IsAvailable())
         {
             static bool s_Hooked = false;
@@ -608,7 +611,7 @@ namespace Conqueror::Net
                     InvokeOnAll("OnSteamJoinRequested", &a, 1);
                 };
             }
-            // Steam taşıyıcısı kendi Poll'unda çalıştırır
+            // The Steam transport runs it in its own Poll
             if (!m_Transport || std::strcmp(m_Transport->GetName(), "Steam P2P") != 0)
                 SteamPlatform::RunCallbacks();
         }
@@ -626,7 +629,7 @@ namespace Conqueror::Net
         for (auto& ev : events)
         {
             if (m_Mode == NetMode::Offline)
-                break;   // bir olay oturumu kapattı
+                break;   // an event closed the session
             switch (ev.Kind)
             {
                 case TransportEvent::Type::Connect: HandleConnect(ev.Connection); break;
@@ -641,7 +644,7 @@ namespace Conqueror::Net
         if (m_Mode == NetMode::Client)
             ApplyInterpolation();
 
-        // RTT ve bant genişliği (saniyelik pencere)
+        // RTT and bandwidth (a one-second window)
         if (m_Mode == NetMode::Client && m_ServerConnection)
             m_Stats.RTTMs = m_Transport ? m_Transport->GetRTT(m_ServerConnection) : 0.0f;
         for (auto& c : m_Clients)
@@ -659,7 +662,7 @@ namespace Conqueror::Net
         FlushCalls(scene);
     }
 
-    // ── Bağlantılar ──
+    // ── Connections ──
     void NetworkSession::HandleConnect(uint32_t connection)
     {
         if (m_Mode == NetMode::Client)
@@ -671,7 +674,7 @@ namespace Conqueror::Net
             SendToServer(w.Data(), true);
             return;
         }
-        // Sunucu: Hello bekle
+        // Server: wait for Hello
         m_PendingConnections[connection] = 0;
     }
 
@@ -695,7 +698,7 @@ namespace Conqueror::Net
         if (it == m_Clients.end())
             return;
         m_Clients.erase(it);
-        // Sahibi ayrılan nesneler (DestroyWithOwner) silinir, diğerleri sunucuya geçer
+        // Objects whose owner left (DestroyWithOwner) are deleted, the others pass to the server
         std::vector<uint64_t> despawn;
         for (auto& [id, obj] : m_Objects)
         {
@@ -725,7 +728,7 @@ namespace Conqueror::Net
         const Msg type = (Msg)data[0];
         if (IsServer())
         {
-            // Hello'dan önce yalnızca Hello kabul edilir
+            // Before Hello only Hello is accepted
             if (m_PendingConnections.count(connection))
             {
                 if (type == Msg::Hello)
@@ -783,10 +786,10 @@ namespace Conqueror::Net
         w.F64(m_Time);
         SendToConnection(connection, w.Data(), true);
 
-        // Mevcut nesneler (sahne nesneleri dahil: sahiplik + değişkenler)
+        // The existing objects (scene objects included: ownership + variables)
         for (auto& [id, obj] : m_Objects)
             SendToConnection(connection, BuildSpawnMessage(obj), true);
-        // Tam dönüşüm görüntüsü bir sonraki tick'te gider
+        // The full transform snapshot goes on the next tick
         m_LastFullSync = -kFullSyncInterval;
 
         CQ_CORE_INFO("[Net] Client {0} connected ({1})", info.ClientId, info.Name);
@@ -817,7 +820,7 @@ namespace Conqueror::Net
         InvokeOnAll("OnClientConnected", &arg, 1);
     }
 
-    // ── Oluşturma ──
+    // ── Spawning ──
     std::vector<uint8_t> NetworkSession::BuildSpawnMessage(const NetObject& obj) const
     {
         Writer w(Msg::Spawn);
@@ -853,7 +856,8 @@ namespace Conqueror::Net
         Entity e = PrefabSerializer::Instantiate(*m_Scene, prefab);
         if (!e)
             return UINT32_MAX;
-        // Sunucuda prefab'ın kendi dönüşü/ölçeği korunur; istemci sunucunun gönderdiğini uygular
+        // On the server the prefab's own rotation / scale are kept; the client applies what the
+        // server sends
         auto& tc = e.GetComponent<TransformComponent>();
         tc.Position = pos;
         if (rot)
@@ -933,7 +937,7 @@ namespace Conqueror::Net
         auto it = m_Objects.find(id);
         if (sceneObject)
         {
-            // Sahne nesnesi: yalnızca sahiplik ve değişkenler
+            // A scene object: only ownership and variables
             if (it == m_Objects.end())
                 return;
             it->second.Owner = owner;
@@ -943,7 +947,7 @@ namespace Conqueror::Net
             return;
         }
         if (it != m_Objects.end())
-            return; // zaten var
+            return; // already there
         const uint32_t entity = InstantiateNetworked(prefab, pos, &rot, &scale);
         if (entity == UINT32_MAX)
         {
@@ -962,7 +966,7 @@ namespace Conqueror::Net
         no.Spawned = true;
         m_Objects[id] = std::move(obj);
         MakeRemoteKinematic(entity);
-        // İlk ara değerleme noktası
+        // The first interpolation point
         if (auto* nt = m_Scene->m_Registry.try_get<NetworkTransformComponent>((entt::entity)entity))
         {
             nt->Buffer.clear();
@@ -978,7 +982,8 @@ namespace Conqueror::Net
 
     void NetworkSession::MakeRemoteKinematic(uint32_t entity)
     {
-        // Sunucu otoritesindeki nesnelerin istemci kopyası fizikle değil ağla hareket eder (Unity NetworkRigidbody)
+        // The client copy of server-authoritative objects moves by the network, not by physics (Unity
+        // NetworkRigidbody)
         if (!m_Scene || !m_Scene->m_Registry.valid((entt::entity)entity))
             return;
         auto& reg = m_Scene->m_Registry;
@@ -1028,7 +1033,8 @@ namespace Conqueror::Net
         }
         if (m_Scene && m_Scene->m_Registry.valid((entt::entity)obj.Entity))
         {
-            // Betik yürütmesi dışında çağrılır (Update / PostUpdate): silmeden önce doğrudan bildir
+            // Called outside script execution (Update / PostUpdate): notify directly before
+            // deleting
             InvokeNow(obj.Entity, "OnNetworkDespawn", nullptr, 0);
             if (m_Scene && m_Scene->m_Registry.valid((entt::entity)obj.Entity))
                 m_Scene->DestroyEntity(Entity{ (entt::entity)obj.Entity, m_Scene });
@@ -1045,7 +1051,7 @@ namespace Conqueror::Net
         const uint64_t id = GetNetworkId(entity);
         if (!id)
             return false;
-        // Karenin sonunda (betik yürütmesi dışında) silinir
+        // Deleted at the end of the frame (outside script execution)
         if (std::find(m_PendingDespawns.begin(), m_PendingDespawns.end(), id) == m_PendingDespawns.end())
             m_PendingDespawns.push_back(id);
         return true;
@@ -1114,15 +1120,15 @@ namespace Conqueror::Net
     bool NetworkSession::IsOwner(uint32_t entity) const
     {
         if (m_Mode == NetMode::Offline)
-            return true;   // çevrimdışı: her şey yerel
+            return true;   // offline: everything local
         for (const auto& [id, obj] : m_Objects)
             if (obj.Entity == entity)
                 return obj.Owner == m_LocalClientId && (m_Mode != NetMode::Server || obj.Owner == 0);
-        // Ağ nesnesi değil: sunucu/host sahibidir
+        // Not a network object: the server / host owns it
         return IsServer();
     }
 
-    // ── Dönüşüm eşleme ──
+    // ── Transform sync ──
     void NetworkSession::SendTick()
     {
         if (!m_Scene)
@@ -1159,7 +1165,8 @@ namespace Conqueror::Net
 
         if (IsServer())
         {
-            // Sunucu: tüm NetworkTransform'lar (sahip istemcinin gönderdiği durumlar dahil — diğerleri görsün)
+            // Server: all NetworkTransforms (including the states the owning client sent — so the others see
+            // them)
             Writer w(Msg::Snapshot);
             w.U32(m_Tick);
             w.F64(m_Time);
@@ -1189,7 +1196,7 @@ namespace Conqueror::Net
             return;
         }
 
-        // İstemci: yalnızca sahip olduğu ve kendisinin sürdüğü nesneler
+        // Client: only the objects it owns and drives itself
         if (!m_Welcomed)
             return;
         for (auto& [id, obj] : m_Objects)
@@ -1208,7 +1215,8 @@ namespace Conqueror::Net
         }
     }
 
-    // ── Network Animator: yetkili taraf değişen parametreleri gönderir (sunucu yetkisi ya da sahip istemci)
+    // ── Network Animator: the authoritative side sends the changed parameters (server authority or the
+    // owning client)
     void NetworkSession::SendAnimParams()
     {
         if (!m_Scene)
@@ -1249,7 +1257,7 @@ namespace Conqueror::Net
                 auto sent = na->Sent.find(p.Name);
                 const float threshold = p.Type == AnimParameterType::Float ? std::max(na->FloatThreshold, 0.0f) : 0.0f;
                 const bool changed = sent == na->Sent.end() || std::fabs(sent->second - value) > threshold;
-                // Tetikleyiciler yalnızca kurulduğunda gönderilir
+                // Triggers are sent only when they are set
                 if (!changed || (p.Type == AnimParameterType::Trigger && value == 0.0f))
                 {
                     if (p.Type == AnimParameterType::Trigger) na->Sent[p.Name] = value;
@@ -1284,7 +1292,7 @@ namespace Conqueror::Net
         if (!reg.valid(ent))
             return;
         if (IsServer() && it->second.Owner != ClientIdForConnection(connection))
-            return;   // yalnızca sahibi gönderebilir
+            return;   // only the owner may send
         auto* ac = reg.try_get<AnimationComponent>(ent);
         Writer relay(Msg::AnimParams);
         relay.U64(id);
@@ -1312,7 +1320,7 @@ namespace Conqueror::Net
                     break;
                 }
             if (auto* na = reg.try_get<NetworkAnimatorComponent>(ent))
-                na->Sent[name] = value;   // yankıyı tekrar göndermesin
+                na->Sent[name] = value;   // so it does not send the echo again
         }
         if (IsServer() && r.Ok())
             SendToAllClients(relay.Data(), true, connection);
@@ -1330,7 +1338,7 @@ namespace Conqueror::Net
         if (flags & SyncScale) scale = r.Vec3();
         auto it = m_Objects.find(id);
         if (!r.Ok() || it == m_Objects.end() || it->second.Owner != clientId || !m_Scene)
-            return;   // yalnızca sahibi sürebilir
+            return;   // only the owner may drive it
         const auto ent = (entt::entity)it->second.Entity;
         auto* nt = m_Scene->m_Registry.try_get<NetworkTransformComponent>(ent);
         if (!nt || nt->Authority != 1 || !m_Scene->m_Registry.valid(ent))
@@ -1348,7 +1356,7 @@ namespace Conqueror::Net
         const uint16_t count = r.U16();
         if (!r.Ok() || !m_Scene)
             return;
-        // Sunucu saati tahmini: en düşük gecikmeyi izle, sapmayı yavaşça düzelt
+        // Server clock estimate: track the lowest latency, correct the drift slowly
         const double offset = serverTime - m_Time;
         if (!m_HasTimeOffset || offset > m_ServerTimeOffset)
             m_ServerTimeOffset = offset;
@@ -1378,11 +1386,11 @@ namespace Conqueror::Net
             auto* nt = reg.try_get<NetworkTransformComponent>(ent);
             if (!nt)
                 continue;
-            // Kendi sürdüğüm nesnenin yankısı yok sayılır
+            // The echo of an object I drive myself is ignored
             if (nt->Authority == 1 && it->second.Owner == m_LocalClientId)
                 continue;
             auto& tc = reg.get<TransformComponent>(ent);
-            // Eksik alanlar son bilinen değerden
+            // The missing fields from the last known value
             const NetworkSnapshot* last = nt->Buffer.empty() ? nullptr : &nt->Buffer.back();
             if (!hasPos) s.Position = last ? last->Position : tc.Position;
             if (!hasRot) s.Rotation = last ? last->Rotation : glm::quat(tc.Rotation);
@@ -1397,7 +1405,7 @@ namespace Conqueror::Net
                 continue;
             }
             if (last && serverTime <= last->Time)
-                continue;  // eski / yinelenen paket
+                continue;  // an old / duplicate packet
             nt->Buffer.push_back(s);
             while (nt->Buffer.size() > 64)
                 nt->Buffer.pop_front();
@@ -1421,7 +1429,7 @@ namespace Conqueror::Net
             if (nt->Authority == 1 && obj.Owner == m_LocalClientId)
                 continue;
             auto& buf = nt->Buffer;
-            // renderTime'ı çevreleyen iki örnek
+            // The two samples around renderTime
             while (buf.size() >= 3 && buf[1].Time <= renderTime)
                 buf.pop_front();
             NetworkSnapshot s;
@@ -1434,7 +1442,7 @@ namespace Conqueror::Net
                 const NetworkSnapshot& a = buf[0];
                 const NetworkSnapshot& b = buf[1];
                 const double span = std::max(1e-6, b.Time - a.Time);
-                // Paket gecikirse en fazla bir tick kadar ileri tahmin
+                // If a packet is late, extrapolate at most one tick ahead
                 const float t = (float)std::clamp((renderTime - a.Time) / span, 0.0, 1.0 + 1.0 / std::max(1.0f, m_TickRate) / span);
                 s.Position = glm::mix(a.Position, b.Position, t);
                 s.Rotation = glm::slerp(a.Rotation, b.Rotation, std::min(t, 1.0f));
@@ -1447,12 +1455,12 @@ namespace Conqueror::Net
         }
     }
 
-    // ── RPC / değişken / mesaj ──
+    // ── RPC / variable / message ──
     bool NetworkSession::SendRpc(uint32_t entity, const std::string& method, RpcTarget target, const CQS::Value* args, int argc)
     {
         if (m_Mode == NetMode::Offline)
         {
-            // Çevrimdışı: yerel çağrı (tek oyunculu testler aynı kodu çalıştırır)
+            // Offline: a local call (single-player tests run the same code)
             InvokeOnEntity(entity, method.c_str(), args, argc);
             return true;
         }
@@ -1501,7 +1509,7 @@ namespace Conqueror::Net
             return false;
         }
         SendToServer(w.Data(), true);
-        // "Everyone" çağıran istemcide de çalışır (sunucu ona geri göndermez)
+        // "Everyone" also runs on the calling client (the server does not send it back to it)
         if (target == RpcTarget::Everyone)
             InvokeOnEntity(entity, method.c_str(), args, argc);
         return true;
@@ -1512,7 +1520,7 @@ namespace Conqueror::Net
         const uint64_t id = r.U64();
         const std::string method = r.Str();
         const RpcTarget target = (RpcTarget)r.U8();
-        (void)r.U32(); // gönderen (istemcinin bildirdiği; sunucu bağlantıdan doğrular)
+        (void)r.U32(); // the sender (as the client reports it; the server verifies it from the connection)
         const uint8_t argc = r.U8();
         std::vector<NetValue> values;
         for (uint8_t i = 0; i < argc && r.Ok(); ++i)
@@ -1537,7 +1545,7 @@ namespace Conqueror::Net
             invoke();
             return;
         }
-        // Sunucu: istemciden gelen RPC
+        // Server: an RPC from a client
         const uint32_t sender = ClientIdForConnection(connection);
         switch (target)
         {
@@ -1547,7 +1555,8 @@ namespace Conqueror::Net
             case RpcTarget::Clients:
             case RpcTarget::Everyone:
             {
-                // Aktarma: gönderen hariç tüm istemcilere (Everyone'da gönderen zaten kendinde çalıştırdı)
+                // Relay: to all clients except the sender (with Everyone the sender already ran it on
+                // itself)
                 Writer w(Msg::Rpc);
                 w.U64(id);
                 w.Str(method);
@@ -1590,7 +1599,7 @@ namespace Conqueror::Net
             return false;
         }
         NetValue v = NetValue::FromScript(value);
-        // Sunucu her nesneye, istemci yalnızca sahip olduğu nesneye yazabilir
+        // The server may write to every object, a client only to the objects it owns
         if (!IsServer() && it->second.Owner != m_LocalClientId)
         {
             m_LastError = "Only the owner or the server can change this variable";
@@ -1636,7 +1645,7 @@ namespace Conqueror::Net
             return;
         if (IsServer())
         {
-            // İstemci yalnızca kendi nesnesine yazabilir; sunucu herkese yayar
+            // A client may write only to its own object; the server broadcasts to everyone
             if (it->second.Owner != ClientIdForConnection(connection))
                 return;
             it->second.Vars[name] = v;
@@ -1680,7 +1689,8 @@ namespace Conqueror::Net
             return;
         if (IsServer())
         {
-            // Sunucu gönderen kimliğini bağlantıdan belirler ve diğer istemcilere aktarır
+            // The server determines the sender ID from the connection and relays it to the other
+            // clients
             sender = ClientIdForConnection(connection);
             Writer w(Msg::Message);
             w.Str(name);
@@ -1692,7 +1702,7 @@ namespace Conqueror::Net
         InvokeOnAll("OnNetMessage", args, 3);
     }
 
-    // ── Gönderim yardımcıları ──
+    // ── Send helpers ──
     void NetworkSession::SendToConnection(uint32_t connection, const std::vector<uint8_t>& data, bool reliable)
     {
         if (!m_Transport || connection == 0)
@@ -1730,7 +1740,7 @@ namespace Conqueror::Net
         return nullptr;
     }
 
-    // ── Betik çağrıları ──
+    // ── Script calls ──
     void NetworkSession::QueueCall(uint32_t entity, bool all, const char* method, std::vector<NetValue> args)
     {
         Scene* target = m_Scene ? m_Scene : ScriptContext::GetActiveScene();
@@ -1765,7 +1775,7 @@ namespace Conqueror::Net
     {
         if (m_PendingCalls.empty() || !scene)
             return;
-        // Çağrılar yeni çağrılar ekleyebilir: en fazla birkaç tur. Bekletilenler bir sonraki flush'a kalır.
+        // Calls may add new calls: a few rounds at most. The held ones wait for the next flush.
         std::vector<PendingCall> deferred;
         for (int round = 0; round < 4 && !m_PendingCalls.empty(); ++round)
         {
@@ -1774,8 +1784,9 @@ namespace Conqueror::Net
             for (auto& call : calls)
             {
                 if (call.Target != scene)
-                    continue;   // başka (durdurulmuş) sahneye ait
-                // Yeni oluşturulan nesnenin betikleri bu karenin betik aşamasında örneklenir: o zamana dek bekle
+                    continue;   // belongs to another (stopped) scene
+                // The scripts of a newly created object are instantiated in this frame's script phase: wait
+                // until then
                 if (!call.All && call.Attempts < 8 && scene->m_Registry.valid((entt::entity)call.Entity))
                 {
                     if (auto* sc = scene->m_Registry.try_get<ConquerorScriptComponent>((entt::entity)call.Entity))
@@ -1798,7 +1809,7 @@ namespace Conqueror::Net
                     args.push_back(v.ToScript());
                 Scene* previous = m_Scene;
                 if (!m_Scene)
-                    m_Scene = scene;   // çevrimdışı RPC'ler
+                    m_Scene = scene;   // offline RPCs
                 if (call.All)
                 {
                     std::vector<uint32_t> entities;
@@ -1826,7 +1837,7 @@ namespace Conqueror::Net
         auto* sc = m_Scene->m_Registry.try_get<ConquerorScriptComponent>((entt::entity)entity);
         if (!sc)
             return;
-        // Betik çağrısı bileşen listesini değiştirebilir: örnekleri önce topla
+        // A script call may change the component list: gather the instances first
         std::vector<std::pair<Scripting::ScriptRuntime*, void*>> targets;
         for (auto& script : sc->Scripts)
             if (script.Instance && script.Runtime)

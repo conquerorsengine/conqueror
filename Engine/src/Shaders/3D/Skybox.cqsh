@@ -21,7 +21,7 @@ void main()
     float c = CQ_Frame.IBLParams.z;
     float s = CQ_Frame.IBLParams.w;
     v_TexCoords = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
-    gl_Position = vec4(pos, 1.0, 1.0); // derinlik = 1.0 (en arkada)
+    gl_Position = vec4(pos, 1.0, 1.0); // depth = 1.0 (furthest back)
 }
 
 #type fragment

@@ -37,7 +37,7 @@ namespace Conqueror
         static void NormalizeAccumulated(Pose& accumulator, float totalWeight, const Pose& fallback);
         // base += (additive - reference) * weight
         static void ApplyAdditive(Pose& base, const Pose& additive, const Pose& reference, float weight);
-        // Pozdan GPU skinning matrisleri
+        // GPU skinning matrices from the pose
         static void PoseToSkinning(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>& outMatrices);
         // The pose's blend shape weights (Skeleton::MorphNames order; empty if there are no
         // channels)

@@ -374,7 +374,7 @@ namespace Conqueror::Editor::AssetInspector
             UI::InfoBox("This asset is in Packages and cannot be edited.", UI::InfoType::Info);
         ImGui::BeginDisabled(readOnly);
 
-        // ---- Ayarlar
+        // ---- Settings
         auto& s = st.Edited;
         const char* types[] = { "Default", "Normal Map", "Sprite (2D and UI)", "UI" };
         int type = (int)s.Type;
@@ -465,7 +465,7 @@ namespace Conqueror::Editor::AssetInspector
             ImGui::EndDisabled();
         }
 
-        // Platform sekmeleri (Unity: Default / PC / Web ...)
+        // Platform tabs (Unity: Default / PC / Web ...)
         ImGui::Spacing();
         if (ImGui::BeginTabBar("##TexturePlatforms"))
         {
@@ -617,7 +617,7 @@ namespace Conqueror::Editor::AssetInspector
             ImGui::TextUnformatted(line.c_str());
         }
 
-        // ---- Bilgi
+        // ---- Info
         UI::SubHeader("Info");
         if (live)
         {

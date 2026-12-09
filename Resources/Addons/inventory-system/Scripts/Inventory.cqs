@@ -15,7 +15,7 @@ script Inventory : ConquerorScript
     public int totalItems = 0;
     public string itemsText = "";
 
-    private var items = [];   // her yuva: {id, count}
+    private var items = [];   // every slot: {id, count}
 
     func Start()
     {

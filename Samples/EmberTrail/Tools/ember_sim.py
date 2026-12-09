@@ -207,7 +207,7 @@ def step_player(p, w, move, jump, dash, events=None):
             events.append("dash")
     if move != 0:
         p.facing = float(move)
-    # Yatay
+    # Horizontal
     if p.dash > 0.0:
         p.vx = p.dashdir * DASH_SPEED
         p.dash -= DT
@@ -246,7 +246,7 @@ def step_player(p, w, move, jump, dash, events=None):
         nx, ny = w.plat_pos(p.ride, w.tick)
         p.x += nx - ox
         p.y += ny - oy
-    # X ekseni
+    # X axis
     p.x += p.vx * DT
     j0 = math.floor(p.y - HH + 0.001)
     j1 = math.floor(p.y + HH - 0.001)
@@ -264,7 +264,7 @@ def step_player(p, w, move, jump, dash, events=None):
                 p.x = i + 1 + HW + 0.0001
                 p.vx = 0.0
                 break
-    # Y ekseni
+    # Y axis
     prev_bottom = p.y - HH
     p.y += p.vy * DT
     i0 = math.floor(p.x - HW + 0.001)

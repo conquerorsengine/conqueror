@@ -129,31 +129,33 @@ namespace Conqueror::Editor
         const uint32_t warmup = m_PostStack.TakeTemporalWarmup(&cameraCut, &sizeOnly);
         if (warmup && !(cameraCut && isPlaying))
         {
-            // Önceki ısınma bitmemişse (gizli sekmede başlayan geçmiş) yayılmaz: ilk görünen kare oturmuş gelmeli
+            // If the previous warm-up has not finished (a history that started in a hidden tab) it is not spread:
+            // the first visible frame must come settled
             m_WarmupSpread = sizeOnly && m_PendingWarmup == 0;
             m_PendingWarmup = warmup;
         }
         else if (m_PendingWarmup > 0)
-            --m_PendingWarmup;   // gizliyken (ya da ısınma yayılırken) çizilen her kare geçmişe bir örnek ekledi
-        // Sekme gizliyken (oynarken arkada çizilir; Play'in ilk karesi sekme öne gelmeden, eski boyutta çizilir) ısıtılmaz: görünür
-        // olunca (çoğunlukla aynı karede yeni boyutta yeniden çizilirken) kalan örnekler doldurulur
+            --m_PendingWarmup;   // every frame drawn while hidden (or while the warm-up is spreading) added a sample to the history
+        // Not warmed up while the tab is hidden (while playing it is drawn in the background; Play's first frame is drawn at the
+        // old size before the tab comes to the front): when it becomes visible (mostly while redrawing at the new size in the same
+        // frame) the remaining samples are filled
         if (!m_TabVisible || m_PendingWarmup == 0)
         {
             if (!renderOnly)
                 CaptureDisplayedFrame(ts);
             return;
         }
-        // 386: yalnız boyut değiştiyse (Maximize On Play, panel boyutu; geçmişini taşıyamayan FSR 2 baştan başlar) ısınma yayılır: her
-        // gösterilen karede bir ek çizim (gösterilen kare de bir örnek ekler), 8 evre 4 karede dolar. Eskiden hepsi aynı karede çiziliyordu:
-        // FSR AA'da büyütürken 60-90 ms'lik kare (donma)
+        // 386: the warm-up is spread only if the size changed (Maximize On Play, the panel size; FSR 2, which cannot carry its history,
+        // starts over): one extra draw per shown frame (the shown frame adds a sample too), 8 phases fill in 4 frames. They used to be drawn
+        // all in the same frame: a 60-90 ms frame (a freeze) while maximising with FSR AA
         uint32_t count = m_WarmupSpread ? std::min(m_PendingWarmup, 1u) : m_PendingWarmup;
         m_PendingWarmup -= count;
         for (uint32_t i = 0; i < count; ++i)
         {
             CQ_PROFILE_SAMPLE("Game.TemporalWarmup", Rendering);
             RenderGame(Timestep(0.0f), isPlaying, true);
-            // İlk yeniden çizim zamansal yöntemi baştan başlattıysa (bayat kare başka bir yöntemle çizilmişti, geçmişten atıldı) ısınma
-            // yeni yöntemin döngüsüyle sürer
+            // If the first redraw restarted the temporal method (the stale frame had been drawn with another method, it was dropped
+            // from the history), the warm-up continues with the new method's cycle
             if (i == 0)
             {
                 bool again = false;
@@ -174,9 +176,9 @@ namespace Conqueror::Editor
 
     void GamePanel::CaptureDisplayedFrame(Timestep ts)
     {
-        // Kayıt ve ekran görüntüsü (son, post-process'li görüntü). Zamansal geçmiş yeniden başladığında (AA değişimi, Play) kare
-        // ısınma döngüsünde yeniden çizilir; ilk çizim gösterilmez. Eskiden kayıt ve ekran görüntüsü o ilk çizimi alıyordu: kayıtta her
-        // AA değişiminde ekranda hiç görünmeyen bulanık bir kare vardı
+        // Recording and screenshots (the final, post-processed image). When the temporal history restarts (an AA change, Play) the
+        // frame is redrawn in the warm-up cycle; the first draw is not shown. The recording and screenshots used to take that first
+        // draw: on every AA change the recording had a blurry frame never seen on screen
         if (m_Framebuffer && m_ViewportSize.x > 0 && m_ViewportSize.y > 0)
         {
             const uint32_t width = static_cast<uint32_t>(m_ViewportSize.x);
@@ -232,7 +234,8 @@ namespace Conqueror::Editor
                 }
 
                 m_HasCamera = cameraEntity && cameraEntity.HasComponent<CameraComponent>();
-                // Yalnızca ekran üstü UI'dan oluşan sahne (ana menü) da "çizen bir şey" sayılır: uyarı yazısı UI'nın üstüne binmesin
+                // A scene made only of screen-space UI (a main menu) counts as "something drawing" too: so the warning text does not
+                // overlap the UI
                 m_HasOverlayUI = !m_Context->m_Registry.view<CanvasComponent>().empty();
                 if (cameraEntity && cameraEntity.HasComponent<CameraComponent>())
                 {
@@ -245,26 +248,30 @@ namespace Conqueror::Editor
                     glm::mat4 projMatrix = cc.Camera.GetProjection();
                     m_Context->SetEditorViewProjection(projMatrix * viewMatrix);
                 }
-                // Pixel Perfect Camera: sahne düşük çözünürlükte çizilip tam sayı katla büyütülebilir
+                // Pixel Perfect Camera: the scene may be drawn at a low resolution and upscaled by an
+                // integer factor
                 pixelView = PixelPerfect::Resolve(*m_Context, width, height);
             }
             const uint32_t sceneWidth = pixelView.Active ? pixelView.RenderWidth : width;
             const uint32_t sceneHeight = pixelView.Active ? pixelView.RenderHeight : height;
 
             m_PostStack.BeginScene(sceneWidth, sceneHeight);
-            // Arka plan rengi kameranın Background ayarından (Unity: ortografik kamera = düz mavi)
+            // The background colour from the camera's Background setting (Unity: orthographic
+            // camera = solid blue)
             glm::vec3 bgSrgb = m_Context ? m_Context->ResolveCameraBackground(m_Context->GetPrimaryCameraEntity()).Color : glm::vec3(0.1f);
             glm::vec3 bg = Math::SRGBToLinear(bgSrgb);
             RenderCommand::SetClearColor({ bg.r, bg.g, bg.b, 1.0f });
             RenderCommand::Clear();
             RenderCamera postCamera;
 
-            // Unreal gibi oynarken F1 tel kafes / F2 ışıksız / F3 ışıklı / F4 yalnız ışık (266); oyun durunca normal görünüm
+            // Like Unreal, while playing F1 wireframe / F2 unlit / F3 lit / F4 lighting only (266); the normal view when the
+            // game stops
             if (!isPlaying)
                 GameViewModes::Set(GameViewModes::Mode::Lit);
             else if (!renderOnly && (m_ViewportFocused || Input::GetAppliedCursorMode() != 0))
                 GameViewModes::HandleHotkeys();
-            // F1-F4 görünüm modu anında değişir (275): hata ayıklama görünümünde zamansal geçmişler son ışıklı karede donar
+            // The F1-F4 view mode changes at once (275): in a debug view the temporal histories freeze on the last lit
+            // frame
             m_PostStack.SetHoldTemporalHistory(GameViewModes::Current() != GameViewModes::Mode::Lit);
             GameViewModes::BeginScene();
             if (m_Context && isPlaying && !renderOnly)
@@ -296,13 +303,14 @@ namespace Conqueror::Editor
                     DebugDraw::SetCameraPosition(glm::vec3(tc.WorldTransform[3]));
                     if (!renderOnly)
                         DebugDraw::Update(ts);
-                    // Debug menüsü (Godot): oyunda çarpıştırıcılar, gezinme ağı ve ajan yolları. 356: çizgiler son işlemeden sonra çizilir
-                    // (aşağıda; Viewport'taki gibi, Unreal'in hata ayıklama ilkelleri / Unity Gizmos gibi). Sahneyle birlikte zamansal kenar
-                    // yumuşatmaya giriyorlardı: açılınca 15 karede beliriyor, kapatılınca geçmişte kalıp gökyüzüne bakan kenarda saniyelerce
-                    // sönüyordu (Visible Collision Shapes kapatıldıktan 25 kare sonra küpün kenarı hâlâ 12 seviye açık)
+                    // The Debug menu (Godot): colliders, the navigation mesh and agent paths in the game. 356: the lines are drawn after
+                    // post-processing (below; as in the Viewport, like Unreal's debug primitives / Unity Gizmos). They used to go into the
+                    // temporal anti-aliasing with the scene: when turned on they appeared over 15 frames, when turned off they stayed in the
+                    // history and faded for seconds on the edge against the sky (25 frames after Visible Collision Shapes was turned off the
+                    // cube's edge was still 12 levels lighter)
                     m_Context->DrawRuntimeDebug();
                     DebugDraw::Defer(vp);
-                    // 356: gezinme görünümü de son işlemeden sonra (aşağıda)
+                    // 356: the navigation view after post-processing too (below)
                     if (Scene::RuntimeDebug().Navigation)
                         NavAgents::DeferDebug(m_Context->GetNavMesh(), vp);
                 }
@@ -313,7 +321,7 @@ namespace Conqueror::Editor
 
             m_Framebuffer->Bind();
             RenderCommand::SetViewport(0, 0, width, height);
-            // Pixel Perfect çerçevesi dışı siyah (letterbox / pillarbox)
+            // Black outside the Pixel Perfect frame (letterbox / pillarbox)
             RenderCommand::SetClearColor(pixelView.Active ? glm::vec4(0.0f, 0.0f, 0.0f, 1.0f) : glm::vec4(0.1f, 0.1f, 0.1f, 1.0f));
             RenderCommand::Clear();
             m_Framebuffer->ClearAttachment(1, -1);
@@ -321,16 +329,17 @@ namespace Conqueror::Editor
                 RenderCommand::SetViewport(pixelView.Output.x, pixelView.Output.y, pixelView.Output.z, pixelView.Output.w);
             m_PostStack.SetPointUpscale(pixelView.PointSample);
 
-            // Post Process Volume'lar oyun kamerasının konumuna göre harmanlanır
+            // The Post Process Volumes are blended by the game camera's position
             PostProcessSettings post = m_Context ? PostProcessVolumes::Resolve(*m_Context, m_Context->GetRenderSettings().Post, postCamera.Position) : PostProcessSettings{};
             if (!GameViewModes::PostEffectsAllowed())
                 post.Enabled = false;
-            // Görünen gökyüzü her zaman ton eşlenir (boş sahnede beyaza patlamasın)
+            // The visible sky is always tone-mapped (so it does not blow out to white in an empty
+            // scene)
             const bool skyVisible = m_Context && m_Context->GetRenderSettings().Environment.Sky != SkyMode::SolidColor
                                  && m_Context->ResolveCameraBackground(m_Context->GetPrimaryCameraEntity()).DrawSky;
             m_PostStack.Render(post, postCamera, TimeManager::GetTime(), !m_Context || m_Context->HasRenderable3D() || skyVisible);
-            // 356: ertelenen hata ayıklama çizgileri (çarpıştırıcılar, Debug.DrawLine) son görüntünün üstüne; sahne derinliği bu tampona
-            // kopyalanır, nesnelerin arkasındaki çizgi gizlenir
+            // 356: the deferred debug lines (colliders, Debug.DrawLine) over the final image; the scene depth is copied into this
+            // buffer, a line behind objects is hidden
             if (DebugDraw::HasDeferred() && !DebugDraw::HasContent())
                 DebugDraw::DropDeferred();
             if (DebugDraw::HasDeferred() || NavAgents::HasDeferredDebug())
@@ -354,7 +363,7 @@ namespace Conqueror::Editor
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                 NavAgents::RenderDeferredDebug();
-                // 365: çarpıştırıcı / hata ayıklama çizgileri sahne derinliğiyle eğim paylı karşılaştırılır
+                // 365: the collider / debug lines are compared with the scene depth with a slope margin
                 DebugDraw::SetDeferredSceneDepth(m_PostStack.GetSceneDepthTexture(),
                                                  pixelView.Active ? glm::vec4(pixelView.Output) : glm::vec4(0.0f, 0.0f, (float)width, (float)height),
                                                  postCamera.Projection);
@@ -366,11 +375,12 @@ namespace Conqueror::Editor
             }
             RenderCommand::SetViewport(0, 0, width, height);
 
-            // UI (ekran üstü canvas'lar): post-process sonrası, oyun çözünürlüğünde
+            // UI (screen-space canvases): after post-processing, at the game resolution
             if (m_Context)
             {
                 m_Context->SetUIScreenSize({ (float)width, (float)height });
-                // Yeniden çizimde UI güncellenmez (olaylar karede bir kez; yerleşimi RenderScreenSpace yeni boyuta göre kurar)
+                // The UI is not updated on a redraw (the events once per frame; RenderScreenSpace sets up the layout for the
+                // new size)
                 if (!renderOnly)
                 {
                     UIInputState input = isPlaying ? m_UIInput : UIInputState{};
@@ -430,7 +440,7 @@ namespace Conqueror::Editor
             return pressed;
         };
 
-        // Sol: ölçek
+        // Left: scale
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("Scale");
         ImGui::SameLine();
@@ -441,7 +451,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Zoom the game view (right click: fit)");
 
-        // Orta: çözünürlük seçici
+        // Middle: the resolution picker
         {
             const char* current = gv.Current().Name.c_str();
             const float comboW = std::clamp(ImGui::CalcTextSize(current).x + 60.0f, 160.0f, 240.0f);
@@ -480,7 +490,7 @@ namespace Conqueror::Editor
                 ImGui::SetTooltip("Game view resolution / aspect ratio");
         }
 
-        // Sağ: oynatmada büyüt, ses, istatistik
+        // Right: maximise on play, sound, statistics
         {
             const float rightW = ImGui::CalcTextSize(ICON_FA_MAXIMIZE " Maximize On Play").x + ImGui::CalcTextSize(ICON_FA_VOLUME_XMARK).x
                                + ImGui::CalcTextSize(ICON_FA_CHART_SIMPLE " Stats").x + 6.0f * 8.0f + 20.0f;
@@ -498,7 +508,7 @@ namespace Conqueror::Editor
         ImGui::PopStyleVar(3);
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + barH));
 
-        // Sessiz durumunu ses motoruna uygula (yalnızca değişince)
+        // Apply the mute state to the audio engine (only when it changes)
         if (gv.MuteAudio != m_WasMuted)
         {
             auto& audio = AudioEngine::Get();
@@ -524,17 +534,18 @@ namespace Conqueror::Editor
         bool visible;
         if (maximized)
         {
-            // 380: yerleşik "Game" penceresi büyütülmüşken de (boş) gönderilir: gönderilmeyen pencerenin sekmesi kapanmış sayılıyor,
-            // yerleşim düğümü Viewport sekmesini öne alıyordu; büyütme kapanınca bir an Viewport görünüp sonra Game'e dönüyordu
+            // 380: submitted (empty) even while the docked "Game" window is maximised: the tab of a window that is not submitted
+            // counted as closed, and the dock node brought the Viewport tab to the front; when the maximise closed, the Viewport
+            // showed for a moment and then it went back to the Game
             ImGui::Begin("Game", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs);
             ImGui::End();
-            // Oynatırken tüm editör alanını kapla
+            // Cover the whole editor area while playing
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(vp->WorkPos);
             ImGui::SetNextWindowSize(vp->WorkSize);
             ImGui::SetNextWindowViewport(vp->ID);
             ImGui::SetNextWindowFocus();
-            // NoNavInputs: oyun tuşları (ok tuşları, Space...) araç çubuğu widget'larını gezinmesin/değiştirmesin
+            // NoNavInputs: so the game keys (arrow keys, Space ...) do not navigate / change the toolbar widgets
             visible = ImGui::Begin("Game (Maximized)", nullptr,
                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoDocking |
                                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove |
@@ -563,7 +574,7 @@ namespace Conqueror::Editor
         m_ViewportFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         DrawToolbar();
 
-        // Panel alanı (araç çubuğunun altı)
+        // Panel area (below the toolbar)
         ImVec2 areaPos = ImGui::GetCursorScreenPos();
         ImVec2 area = ImGui::GetContentRegionAvail();
         area.x = std::floor(area.x);
@@ -576,7 +587,7 @@ namespace Conqueror::Editor
         ImGui::GetWindowDrawList()->AddRectFilled(areaPos, ImVec2(areaPos.x + area.x, areaPos.y + area.y), IM_COL32(12, 12, 14, 255));
         gv.LastGamePanelSize = { area.x, area.y };
 
-        // Render çözünürlüğü (sabit çözünürlük ya da oran) ve ekranda gösterim boyutu
+        // The render resolution (a fixed resolution or a ratio) and the display size on screen
         glm::ivec2 renderSize = gv.RenderSize({ area.x, area.y });
         renderSize = glm::clamp(renderSize, glm::ivec2(1), glm::ivec2(8192));
         float fit = std::min(area.x / (float)renderSize.x, area.y / (float)renderSize.y);
@@ -585,8 +596,9 @@ namespace Conqueror::Editor
         ImVec2 imagePos(std::floor(areaPos.x + (area.x - displaySize.x) * 0.5f), std::floor(areaPos.y + (area.y - displaySize.y) * 0.5f));
 
         glm::vec2 newViewportSize = { (float)renderSize.x, (float)renderSize.y };
-        // Boyut değiştiyse (Play başında / büyütülünce / sekme görünür olunca / elle boyutlandırırken) oyun bu ImGui karesinde yeni boyutta
-        // hemen yeniden çizilir: gösterilen görüntü her zaman alanın boyutunda (eskiden bir kare gerilmiş ya da oturana kadar koyu: 196, 238)
+        // If the size changed (at Play start / when maximised / when the tab becomes visible / while resizing by hand) the game is redrawn at
+        // once at the new size in this ImGui frame: the shown image is always the size of the area (it used to be stretched for a frame or
+        // dark until it settled: 196, 238)
         if (newViewportSize != m_ViewportSize)
         {
             m_Framebuffer->Resize((uint32_t)renderSize.x, (uint32_t)renderSize.y);
@@ -595,19 +607,20 @@ namespace Conqueror::Editor
         }
         else if (m_PendingWarmup > 0)
         {
-            // 345: sekme bu karede öne geldi (Play: oyunun ilk karesi Game sekmesi öne gelmeden çizildi, ısıtılmadı). Kalan titreşim
-            // örnekleri görüntü gösterilmeden önce bu karede doldurulur. Eskiden bir sonraki karede dolduruluyordu: ısıtılmamış ilk kare
-            // ısıtmanın süresi boyunca (~0.1 sn) ekranda kalıyor, oyun başlarken görüntü bir an farklı görünüyordu
+            // 345: the tab came to the front this frame (Play: the game's first frame was drawn before the Game tab came to the front,
+            // not warmed up). The remaining jitter samples are filled in this frame before the image is shown. They used to be filled on
+            // the next frame: the un-warmed first frame stayed on screen for the duration of the warm-up (~0.1 s), and the image looked
+            // different for a moment as the game started
             RenderGameWarm(Timestep(0.0f), m_Playing, true);
         }
 
-        // Görüntü (alan dışına taşarsa kırp)
+        // Image (crop if it overflows the area)
         ImGui::PushClipRect(areaPos, ImVec2(areaPos.x + area.x, areaPos.y + area.y), true);
         ImGui::SetCursorScreenPos(imagePos);
         uint64_t textureID = m_Framebuffer->GetColorAttachmentRendererID(0);
         PanelImage((ImTextureID)textureID, m_ViewportSize, displaySize);
         m_ViewportHovered = ImGui::IsItemHovered();
-        // Görünüm modu değişince 2 saniye sol üstte "View Mode: Wireframe (F1)"
+        // When the view mode changes, "View Mode: Wireframe (F1)" at the top left for 2 seconds
         if (const std::string banner = GameViewModes::Banner(); !banner.empty() && m_Playing)
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -629,7 +642,7 @@ namespace Conqueror::Editor
         }
         ImGui::PopClipRect();
 
-        // UI girdisi (görüntü pikseline eşle, sol-alt köken). Basma/bırakma bir sonraki güncellemeye kadar birikir.
+        // UI input (mapped to image pixels, bottom-left origin). Press / release accumulate until the next update.
         {
             ImGuiIO& io = ImGui::GetIO();
             glm::vec2 rel((io.MousePos.x - imagePos.x) / std::max(displaySize.x, 1.0f), (io.MousePos.y - imagePos.y) / std::max(displaySize.y, 1.0f));
@@ -657,11 +670,11 @@ namespace Conqueror::Editor
             }
         }
 
-        // Oyun girdisi için görüntü sınırları (ekran koordinatı)
+        // The image bounds for game input (screen coordinates)
         m_ViewportBounds[0] = { imagePos.x, imagePos.y };
         m_ViewportBounds[1] = { imagePos.x + displaySize.x, imagePos.y + displaySize.y };
 
-        // Çözünürlük bilgisi (görüntü alanın altında küçük metin)
+        // Resolution info (small text under the image area)
         if (gv.Current().Width > 0 || gv.Scale != 1.0f)
         {
             char info[64];

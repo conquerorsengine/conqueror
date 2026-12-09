@@ -467,7 +467,7 @@ namespace Conqueror::LuaQ::Detail
                 SkipType();
             }
 
-            // ─── Bloklar ve deyimler
+            // ─── Blocks and statements
             std::unique_ptr<Block> ParseBlock()
             {
                 auto block = std::make_unique<Block>();
@@ -600,7 +600,7 @@ namespace Conqueror::LuaQ::Detail
                     }
                     if (k == "await" && InAsync())
                     {
-                        // await deyimi: await 0.5 / await gorev
+                        // the await statement: await 0.5 / await task
                         auto s = MakeStat(SK::CallStat, t);
                         s->Values.push_back(ParseExpr());
                         return s;
@@ -627,7 +627,7 @@ namespace Conqueror::LuaQ::Detail
                     Next();
                     if (IsOp("["))
                     {
-                        // @[attr(args)]: ham olarak geçir
+                        // @[attr(args)]: pass it through raw
                         const size_t b = m_P;
                         SkipBalanced("[", "]");
                         std::string raw = "@";
@@ -952,7 +952,7 @@ namespace Conqueror::LuaQ::Detail
                     Fail(e->Line, e->Col, "cannot assign to this expression");
             }
 
-            // ─── Fonksiyonlar
+            // ─── Functions
             std::unique_ptr<FuncBody> ParseFuncBody(bool implicitSelf, bool async)
             {
                 auto f = std::make_unique<FuncBody>();
@@ -1001,7 +1001,7 @@ namespace Conqueror::LuaQ::Detail
                 }
             }
 
-            // Ok fonksiyonu: x => ifade, (a, b) => ifade, (a) => do ... end
+            // An arrow function: x => expression, (a, b) => expression, (a) => do ... end
             bool ArrowAhead() const
             {
                 if (Peek().Type == Tok::Name && !Reserved().count(Peek().Text) && IsOp("=>", 1))

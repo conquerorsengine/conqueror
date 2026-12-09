@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Resources", "Icons", "Gizmos")
 os.makedirs(OUT, exist_ok=True)
-S = 256          # çizim çözünürlüğü (4x), sonra 64'e küçültülür
+S = 256          # the drawing resolution (4x), then downscaled to 64
 W = (255, 255, 255, 255)
 
 
@@ -49,8 +49,8 @@ def sun():
 def spot():
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([96, 28, 160, 92], radius=10, fill=W)    # gövde
-    d.polygon([(100, 92), (156, 92), (212, 196), (44, 196)], fill=(255, 255, 255, 120))   # ışık konisi
+    d.rounded_rectangle([96, 28, 160, 92], radius=10, fill=W)    # body
+    d.polygon([(100, 92), (156, 92), (212, 196), (44, 196)], fill=(255, 255, 255, 120))   # light cone
     d.polygon([(100, 92), (156, 92), (176, 128), (80, 128)], fill=W)
     d.line([(44, 214), (212, 214)], fill=W, width=14)
     return img

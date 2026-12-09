@@ -26,16 +26,19 @@ namespace Conqueror
 {
     namespace
     {
-        // Küme (std430): görünürlük küresi, kendi LOD küresi, üst grubun LOD küresi; hata / üst hata; ilk indeks / indeks sayısı
+        // Cluster (std430): the visibility sphere, its own LOD sphere, the parent group's LOD sphere; error / parent error;
+        // first index / index count
         struct GCluster { glm::vec4 CenterRadius, LodCenterRadius, ParentLodCenterRadius; glm::vec2 Errors; glm::uvec2 Range; };
         static_assert(sizeof(GCluster) == 64, "cluster layout");
-        // Örnek (öznitelik düzeniyle aynı, 80 bayt): dünya matrisinin sütunları + renk
+        // Instance (the same as the attribute layout, 80 bytes): the columns of the world matrix +
+        // the colour
         struct GInst { glm::vec4 C0, C1, C2, C3, Color; };
-        // Seçim verisi: nesne uzayında kamera + en büyük ölçek; eşikler (piksel): x ana görünüm, y gölge
+        // Selection data: the camera in object space + the largest scale; thresholds (pixels): x the
+        // main view, y shadows
         struct GCull { glm::vec4 CameraLocalScale, Params; };
         static_assert(sizeof(GInst) == 80, "instance layout");
 
-        constexpr int kCountersPerBatch = 8;     // 0: 1. geçiş, 1: 2. geçiş, 2..5: gölge kademeleri, 6: örtülen, 7: üçgen
+        constexpr int kCountersPerBatch = 8;     // 0: pass 1, 1: pass 2, 2..5: shadow cascades, 6: occluded, 7: triangles
         constexpr uint32_t kMaxCapacity = 1u << 22;
 
         const char* kCullSrc = R"(#version 450 core
@@ -52,15 +55,15 @@ layout(std430, binding = 4) buffer Counters { uint counters[]; };
 layout(std430, binding = 5) buffer Visibility { uint visBits[]; };
 uniform uint u_ClusterCount;
 uniform uint u_InstanceCount;
-uniform uint u_FirstInstance;     // partinin ilk örneği (genel tamponlarda)
+uniform uint u_FirstInstance;     // the batch's first instance (in the global buffers)
 uniform uint u_MaxDraws;
-uniform uint u_CounterSlot;       // çizim sayısı sayacı
-uniform uint u_BatchCounters;     // partinin sayaç başı
-uniform uint u_InstanceStats;     // örnek başına istatistik sayaçlarının başı (0: yok)
+uniform uint u_CounterSlot;       // draw count counter
+uniform uint u_BatchCounters;     // the batch's counter start
+uniform uint u_InstanceStats;     // the start of the per-instance statistics counters (0: none)
 uniform vec4 u_Frustum[6];
 uniform float u_PixelScale;
 uniform int u_Ortho;
-uniform int u_Mode;               // 0 gölge, 1 1. geçiş (önceki karede görünen), 2 2. geçiş (HZB), 3 hepsi (örtme yok)
+uniform int u_Mode;               // 0 shadow, 1 pass 1 (visible in the previous frame), 2 pass 2 (HZB), 3 all (no occlusion)
 uniform sampler2D u_HZB;
 uniform mat4 u_ViewProj;
 uniform vec2 u_HZBSize;
@@ -74,7 +77,7 @@ float projectedError(float error, vec3 center, float radius, vec3 cam, float sca
     return error / d * u_PixelScale;
 }
 
-// Kürenin kutusu HZB'de (o bölgedeki en uzak derinlik) tamamen arkada mı
+// Is the sphere's box completely behind in the HZB (the farthest depth in that region)
 bool hzbVisible(vec3 wc, float wr)
 {
     vec2 mn = vec2(1e9), mx = vec2(-1e9);
@@ -83,20 +86,20 @@ bool hzbVisible(vec3 wc, float wr)
     {
         vec3 corner = wc + wr * vec3((i & 1) != 0 ? 1.0 : -1.0, (i & 2) != 0 ? 1.0 : -1.0, (i & 4) != 0 ? 1.0 : -1.0);
         vec4 clip = u_ViewProj * vec4(corner, 1.0);
-        if (clip.w <= 1e-4) return true;   // yakın düzlemi kesiyor
+        if (clip.w <= 1e-4) return true;   // crosses the near plane
         vec3 ndc = clip.xyz / clip.w;
         mn = min(mn, ndc.xy);
         mx = max(mx, ndc.xy);
         minZ = min(minZ, ndc.z);
     }
     vec2 uvMin = clamp(mn * 0.5 + 0.5, 0.0, 1.0), uvMax = clamp(mx * 0.5 + 0.5, 0.0, 1.0);
-    // Titreşim (TAA) ve yuvarlama payı: kutu bir piksel büyütülür
+    // Jitter (TAA) and a rounding margin: the box is grown by one pixel
     uvMin -= 1.0 / u_HZBSize;
     uvMax += 1.0 / u_HZBSize;
     uvMin = clamp(uvMin, 0.0, 1.0);
     uvMax = clamp(uvMax, 0.0, 1.0);
     vec2 sizePx = (uvMax - uvMin) * u_HZBSize;
-    // Kutu bu seviyede en çok 2x2 texel kaplar
+    // The box covers at most 2x2 texels at this level
     float level = ceil(log2(max(max(sizePx.x, sizePx.y), 1.0)));
     level = clamp(level, 0.0, float(u_HZBMips - 1));
     int l = int(level);
@@ -145,10 +148,10 @@ void main()
     vec3 cam = cull.CameraLocalScale.xyz;
     float scale = cull.CameraLocalScale.w;
     float threshold = max(u_Mode == 0 ? cull.Params.y : cull.Params.x, 0.05);
-    // LOD: bu küme yeterince ayrıntılı ve üst grubu yetersiz (çatlaksız DAG kesiti)
+    // LOD: this cluster is detailed enough and its parent group is not (a crack-free DAG cut)
     if (projectedError(c.Errors.x, c.LodCenterRadius.xyz, c.LodCenterRadius.w, cam, scale) > threshold) return;
     if (projectedError(c.Errors.y, c.ParentLodCenterRadius.xyz, c.ParentLodCenterRadius.w, cam, scale) <= threshold) return;
-    // Görüş konisi (ya da gölge kademesinin ışık hacmi)
+    // The view frustum (or the shadow cascade's light volume)
     GInst I = insts[u_FirstInstance + inst];
     mat4 W = mat4(I.C0, I.C1, I.C2, I.C3);
     vec3 wc = (W * vec4(c.CenterRadius.xyz, 1.0)).xyz;
@@ -167,7 +170,8 @@ void main()
         if (wasVisible) emit(c, inst, u_CounterSlot);
         return;
     }
-    // 2. geçiş: bu karenin derinliğine göre görünürlük; önceki karede görünmeyip artık görünen çizilir
+    // Pass 2: visibility against this frame's depth; what was not visible in the previous frame and is
+    // now visible is drawn
     bool visible = hzbVisible(wc, wr);
     if (visible && !wasVisible) emit(c, inst, u_CounterSlot);
     if (!visible) atomicAdd(counters[u_BatchCounters + 6u], 1u);
@@ -179,10 +183,11 @@ void main()
 }
 )";
 
-        // HZB: 0. seviye derinlik kopyasından, sonrakiler 2x2 (tek boyutta 3) en uzak derinlik
+        // HZB: level 0 from the depth copy, the following ones the farthest depth over 2x2 (3 in an
+        // odd dimension)
         const char* kHZBSrc = R"(#version 450 core
 layout(local_size_x = 8, local_size_y = 8) in;
-uniform sampler2D u_Source;       // 0. seviye: derinlik dokusu, sonrakiler: HZB'nin önceki seviyesi
+uniform sampler2D u_Source;       // Level 0: the depth texture, the following ones: the previous level of the HZB
 uniform int u_SourceLevel;
 uniform ivec2 u_SourceSize;
 uniform ivec2 u_DestSize;
@@ -216,7 +221,7 @@ void main()
             uint64_t LastUsed = 0;
         };
 
-        // Kareler arası kalan parti kaynakları (komut tamponu, görünürlük bitleri)
+        // The batch resources kept between frames (command buffer, visibility bits)
         struct Persist
         {
             GLuint Commands = 0;
@@ -246,8 +251,8 @@ void main()
             size_t Bytes = 0;
             GLsync Fence = nullptr;
             int Batches = 0;
-            std::vector<uint32_t> InstanceEntities;   // genel örnek -> varlık
-            std::vector<std::pair<uint64_t, uint32_t>> Keys;   // parti -> (anahtar, kapasite): taşma algılaması
+            std::vector<uint32_t> InstanceEntities;   // global instance -> entity
+            std::vector<std::pair<uint64_t, uint32_t>> Keys;   // batch -> (key, capacity): overflow detection
         };
 
         struct State
@@ -270,11 +275,11 @@ void main()
             GLuint DepthCopy = 0, DepthFBO = 0, HZB = 0;
             int DepthW = 0, DepthH = 0, DepthFormat = 0, HZBMips = 0;
             bool HZBReady = false;
-            // İstatistik (birkaç kare gecikmeli, beklemeden)
+            // Statistics (a few frames late, without waiting)
             Readback Ring[3];
             int RingNext = 0;
             ClusterRenderer::Stats Info;
-            std::unordered_map<uint32_t, glm::uvec2> EntityStats;   // varlık -> (küme, üçgen), son okunan
+            std::unordered_map<uint32_t, glm::uvec2> EntityStats;   // entity -> (clusters, triangles), the last read
         };
         State& S() { static auto& s = *new State(); return s; }
 
@@ -360,7 +365,7 @@ void main()
             return m;
         }
 
-        // Kümeleri seç (görüş + LOD [+ örtme]) ve komutları yaz
+        // Select the clusters (view + LOD [+ occlusion]) and write the commands
         void Cull(State& s, const Batch& b, int mode, uint32_t slot, const glm::vec4* planes, const RenderCamera& cam)
         {
             const uint32_t batchIndex = (uint32_t)(&b - s.Batches.data());
@@ -405,7 +410,7 @@ void main()
                                          (batchIndex * kCountersPerBatch + slot) * 4, b.P->Capacity, b.Lightmapped, true);
         }
 
-        // Derinliği örneklenebilir kopyaya al (MSAA çözülür), HZB piramidini kur
+        // Take the depth into a samplable copy (MSAA is resolved), build the HZB pyramid
         bool BuildHZB(State& s)
         {
             GLint drawFbo = 0;
@@ -482,7 +487,8 @@ void main()
             return true;
         }
 
-        // Birkaç kare önceki sayaçlar hazırsa istatistik (GPU'yu beklemeden)
+        // If the counters from a few frames earlier are ready, the statistics (without waiting for
+        // the GPU)
         void ConsumeReadback(State& s)
         {
             for (auto& r : s.Ring)
@@ -504,7 +510,8 @@ void main()
                     st2.ClustersDrawn += data[(size_t)b * kCountersPerBatch + 0] + data[(size_t)b * kCountersPerBatch + 1];
                     st2.ClustersOccluded += data[(size_t)b * kCountersPerBatch + 6];
                     st2.TrianglesDrawn += data[(size_t)b * kCountersPerBatch + 7];
-                    // Bir turun çizim sayısı kapasiteye ulaştıysa (komutlar sığmadı) parti bir sonraki karede büyür
+                    // If a round's draw count reached the capacity (the commands did not fit), the batch grows on
+                    // the next frame
                     if ((size_t)b < r.Keys.size())
                         for (int k = 0; k < 6; ++k)
                             if (data[(size_t)b * kCountersPerBatch + k] >= r.Keys[(size_t)b].second)
@@ -556,7 +563,7 @@ void main()
                 return;
             ConsumeReadback(s);
             auto& reg = scene.m_Registry;
-            // Parti: aynı küme meshi + malzeme + lightmap durumu + gölge düşürme
+            // Batch: the same cluster mesh + material + lightmap state + shadow casting
             std::unordered_map<uint64_t, size_t> index;
             std::vector<std::vector<std::pair<GInst, GCull>>> items;
             std::vector<std::vector<uint32_t>> owners;
@@ -580,7 +587,7 @@ void main()
                     cms.push_back(cm);
                 }
                 if (!ready)
-                    continue;   // eski yol (tam ayrıntı) hazır olana dek
+                    continue;   // the old path (full detail) until it is ready
                 vg.Ready = true;
                 s.Handled.insert((uint32_t)e);
                 const glm::mat4& w = reg.get<TransformComponent>(e).WorldTransform;
@@ -637,7 +644,7 @@ void main()
                 s.Info.Batches = 0;
                 return;
             }
-            // Genel tamponlar: partiler sırayla
+            // Global buffers: the batches in order
             for (size_t b = 0; b < s.Batches.size(); ++b)
             {
                 Batch& batch = s.Batches[b];
@@ -655,7 +662,7 @@ void main()
                 batch.ClusterCount = mg.Count;
                 Persist& p = s.Persistent[batch.Key];
                 p.LastUsed = s.Frame;
-                // Komut kapasitesi: önceki karelerde taştıysa büyür
+                // Command capacity: grows if it overflowed in the previous frames
                 const uint64_t worst = (uint64_t)batch.ClusterCount * batch.InstanceCount;
                 uint32_t want = (uint32_t)std::min<uint64_t>(worst, std::max<uint64_t>(p.Capacity, std::min<uint64_t>(worst, 65536)));
                 if (p.Overflow)
@@ -669,7 +676,8 @@ void main()
                     p.Capacity = want;
                     p.Overflow = false;
                 }
-                // Görünürlük bitleri (örnek x küme); örnek / küme sayısı değişince hepsi görünür kabul edilir
+                // Visibility bits (instance x cluster); when the instance / cluster count changes all are
+                // assumed visible
                 if (!p.Visibility || p.VisInstances != batch.InstanceCount || p.VisClusters != batch.ClusterCount)
                 {
                     const uint32_t words = (uint32_t)((worst + 31) / 32);
@@ -694,7 +702,7 @@ void main()
             glClearNamedBufferSubData(s.CounterBuf, GL_R32UI, 0, (GLsizeiptr)(counters * 4), GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
             s.Info.Instances = (int)s.Instances.size();
             s.Info.Batches = (int)s.Batches.size();
-            // Eski kaynaklar
+            // The old resources
             if (s.Frame % 240 == 0)
             {
                 for (auto it = s.Persistent.begin(); it != s.Persistent.end();)
@@ -766,7 +774,8 @@ void main()
                 Cull(s, b, mode, 0, planes, cam);
             for (const Batch& b : s.Batches)
                 DrawBatch(s, b, 0);
-            // Stats katmanı: GPU'da seçilen üçgenler (birkaç kare önceki okuma; beklemeden)
+            // Stats overlay: the triangles selected on the GPU (a read from a few frames earlier;
+            // without waiting)
             Renderer::GetStats().Triangles += s.Info.TrianglesDrawn;
         }
 
@@ -778,7 +787,8 @@ void main()
             CQ_PROFILE_GPU("Virtual Geometry Occlusion");
             if (!BuildHZB(s))
             {
-                // HZB kurulamadı (varsayılan çerçeve tamponu): hepsi görünür kabul edilir, bir sonraki kare 1. geçiş tümünü çizer
+                // The HZB could not be built (the default framebuffer): all are assumed visible, the next frame's pass 1 draws
+                // everything
                 for (const Batch& b : s.Batches)
                 {
                     const uint32_t ones = 0xFFFFFFFFu;
@@ -803,7 +813,8 @@ void main()
                 s.Handled.clear();
                 return;
             }
-            // Sayaçları beklemeden oku: kopya + çit; birkaç kare sonra hazırsa istatistik
+            // Read the counters without waiting: a copy + a fence; the statistics if ready a few
+            // frames later
             Readback& r = s.Ring[s.RingNext];
             s.RingNext = (s.RingNext + 1) % 3;
             if (r.Fence) { glDeleteSync(r.Fence); r.Fence = nullptr; }
@@ -822,7 +833,7 @@ void main()
             r.Keys.clear();
             for (const Batch& b : s.Batches)
                 r.Keys.push_back({ b.Key, b.P ? b.P->Capacity : 0u });
-            // Taşan partiler bir sonraki karede büyür (çizim sayısı kapasiteye ulaştıysa)
+            // Overflowing batches grow on the next frame (if the draw count reached the capacity)
             s.Handled.clear();
             s.Batches.clear();
         }

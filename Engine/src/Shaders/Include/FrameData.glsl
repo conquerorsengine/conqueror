@@ -13,7 +13,7 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     mat4 ViewProjection;
     mat4 InvView;
     mat4 InvProjection;
-    vec4 CameraPosTime;          // xyz kamera, w zaman (s)
+    vec4 CameraPosTime;          // xyz camera, w time (s)
     vec4 ScreenSize;             // w, h, 1/w, 1/h
 
     // Ambient light
@@ -46,7 +46,7 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     ivec4 DebugParams;           // x view mode (editor), y area light count
     vec4 RenderParams;           // x material texture mip bias (upscaling: when the internal resolution is low, textures from the mip at the output resolution)
 
-    // Ray Traced GI prob hacmi (Include/DynamicGI.glsl)
+    // the Ray Traced GI probe volume (Include/DynamicGI.glsl)
     vec4 GIVolume0;              // xyz the smallest cell, w probe spacing (m; 0 = off)
     vec4 GIVolume1;              // xyz probe count, w atlas layer column
     vec4 GIVolume2;              // x normal offset, y view offset (ratio of the spacing), z intensity, w sky leak
@@ -54,7 +54,7 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
 
 struct CQ_PointLight
 {
-    vec4 PositionRange;          // xyz, w menzil
+    vec4 PositionRange;          // xyz, w range
     vec4 ColorIntensity;         // rgb * intensity
     vec4 Attenuation;            // x constant, y linear, z quadratic
     vec4 Profile0, Profile1;     // Light Profile: 8 samples by angle (default 1)

@@ -10,15 +10,15 @@
 #include <string>
 #include <vector>
 
-// Godot düğüm eşdeğerleri:
-//  - Remote Transform: kendi dönüşümünü başka bir nesneye iter (hiyerarşi dışı takip; RemoteTransform3D/2D)
-//  - Ray Cast: her karede güncellenen kalıcı ışın (IsColliding / nokta / normal / çarpılan; RayCast3D/2D)
-//  - Visible On Screen Notifier: ana kameranın görüşüne girip çıkınca sinyal ve OnBecameVisible/Invisible
-//  - Parallax 2D: kamera kaydıkça katmanı ölçekli kaydırır, otomatik kayma ve sonsuz tekrar (Parallax2D)
-//  - Timer: geri sayar, bitince "timeout" sinyali ve OnTimeout; tek atış değilse yeniden başlar (Timer)
-//  - Shape Cast: şekli (küre / kutu / kapsül) hedefe doğru süpürür, çarpılanları yakından uzağa listeler (ShapeCast3D/2D)
-//  - Visible On Screen Enabler: ekran dışındayken hedefin işlenmesini durdurur (VisibleOnScreenEnabler3D/2D)
-//  - Character Body 2D: kinematik 2D karakter, move_and_slide (yüzeylerde kayma, eğim, zemine yapışma; CharacterBody2D)
+// Godot node equivalents:
+//  - Remote Transform: pushes its own transform to another object (following outside the hierarchy; RemoteTransform3D/2D)
+//  - Ray Cast: a persistent ray updated every frame (IsColliding / point / normal / the hit object; RayCast3D/2D)
+//  - Visible On Screen Notifier: a signal and OnBecameVisible/Invisible when it enters / leaves the main camera's view
+//  - Parallax 2D: scrolls the layer scaled as the camera moves, automatic scrolling and infinite repeat (Parallax2D)
+//  - Timer: counts down, the "timeout" signal and OnTimeout when done; restarts if not one-shot (Timer)
+//  - Shape Cast: sweeps a shape (sphere / box / capsule) toward the target, lists the hits from near to far (ShapeCast3D/2D)
+//  - Visible On Screen Enabler: stops the target's processing while it is off screen (VisibleOnScreenEnabler3D/2D)
+//  - Character Body 2D: a kinematic 2D character, move_and_slide (sliding along surfaces, slopes, snapping to the ground; CharacterBody2D)
 namespace Conqueror
 {
     class Scene;
@@ -38,41 +38,42 @@ namespace Conqueror
     {
         bool Enabled = true;
         RayCastSpace Space = RayCastSpace::Physics3D;
-        glm::vec3 TargetPosition{ 0.0f, -1.0f, 0.0f };   // yerel uç nokta (ışın kökten buraya)
+        glm::vec3 TargetPosition{ 0.0f, -1.0f, 0.0f };   // local end point (the ray goes from the root to here)
         uint32_t CollisionMask = 0xFFFFFFFFu;
-        bool ExcludeParent = true;                         // kendi gövdesini / atasını yok say
+        bool ExcludeParent = true;                         // ignore its own body / ancestor
         bool HitTriggers = false;
 
-        // Çalışma zamanı
+        // Runtime
         bool Colliding = false;
         glm::vec3 CollisionPoint{ 0.0f };
         glm::vec3 CollisionNormal{ 0.0f, 1.0f, 0.0f };
         float Distance = 0.0f;
         uint32_t ColliderEntity = 0xFFFFFFFFu;
-        std::string Collider;                              // bilgi: çarpılan nesnenin adı
+        std::string Collider;                              // info: the name of the object hit
     };
 
     struct VisibleOnScreenNotifierComponent
     {
-        bool AutoBounds = true;                            // Mesh / Model / Sprite sınırlarından
+        bool AutoBounds = true;                            // From the Mesh / Model / Sprite bounds
         glm::vec3 BoundsCenter{ 0.0f };
         glm::vec3 BoundsSize{ 1.0f };
 
-        // Çalışma zamanı
+        // Runtime
         bool OnScreen = false;
         bool Initialized = false;
     };
 
-    // Godot VisibleOnScreenEnabler3D / 2D: sınırları ana kameranın görüşünden çıkınca hedefin (boşsa üst nesnenin) işlenmesi durur —
-    // betiklerin Update / FixedUpdate'i, Animator, parçacıklar, Timer (nesne çizilmeye devam eder); görüşe girince kaldığı yerden sürer
+    // Godot VisibleOnScreenEnabler3D / 2D: when the bounds leave the main camera's view, the processing of the target (the parent if
+    // empty) stops — the scripts' Update / FixedUpdate, the Animator, particles, Timer (the object keeps being drawn); it continues
+    // from where it left off when it comes into view
     struct VisibleOnScreenEnablerComponent
     {
-        uint64_t Target = 0;                               // 0: üst nesne
+        uint64_t Target = 0;                               // 0: the parent
         bool AutoBounds = true;
         glm::vec3 BoundsCenter{ 0.0f };
         glm::vec3 BoundsSize{ 1.0f };
 
-        // Çalışma zamanı
+        // Runtime
         bool OnScreen = false;
         bool Initialized = false;
         uint32_t AppliedTo = 0xFFFFFFFFu;
@@ -80,20 +81,21 @@ namespace Conqueror
 
     struct Parallax2DComponent
     {
-        glm::vec2 ScrollScale{ 0.5f, 0.5f };               // 1 = dünya ile, 0 = kameraya yapışık
+        glm::vec2 ScrollScale{ 0.5f, 0.5f };               // 1 = with the world, 0 = stuck to the camera
         glm::vec2 ScrollOffset{ 0.0f };
-        glm::vec2 Autoscroll{ 0.0f };                      // birim / saniye
-        glm::vec2 RepeatSize{ 0.0f };                      // > 0: katman kameranın yanında tekrarlanır (kopyalar bu aralıkla dizilmeli)
+        glm::vec2 Autoscroll{ 0.0f };                      // units / second
+        glm::vec2 RepeatSize{ 0.0f };                      // > 0: the layer repeats next to the camera (the copies must be laid out at this interval)
 
-        // Çalışma zamanı
+        // Runtime
         bool HasBase = false;
         glm::vec3 BasePosition{ 0.0f };
         glm::vec2 CameraStart{ 0.0f };
         glm::vec2 AutoOffset{ 0.0f };
     };
 
-    // Godot ShapeCast3D / ShapeCast2D: şekil nesnenin konumundan Target Position'a (yerel) her karede süpürülür; çarpılan nesneler
-    // yakından uzağa (nesne başına bir sonuç, en çok Max Results). Safe Fraction: şeklin değmeden gidebildiği oran (0..1)
+    // Godot ShapeCast3D / ShapeCast2D: the shape is swept every frame from the object's position to Target Position (local); the
+    // hit objects from near to far (one result per object, at most Max Results). Safe Fraction: the share the shape can travel
+    // without touching (0..1)
     enum class ShapeCastShape : int { Sphere = 0, Box, Capsule };
 
     struct ShapeCastComponent
@@ -101,44 +103,45 @@ namespace Conqueror
         bool Enabled = true;
         RayCastSpace Space = RayCastSpace::Physics3D;
         ShapeCastShape Shape = ShapeCastShape::Sphere;
-        float Radius = 0.5f;                               // küre / kapsül (2D: daire / kapsül)
-        glm::vec3 Size{ 1.0f };                            // kutu (tam boyut)
-        float Height = 2.0f;                               // kapsül toplam boy (Y ekseni)
+        float Radius = 0.5f;                               // sphere / capsule (2D: circle / capsule)
+        glm::vec3 Size{ 1.0f };                            // box (full size)
+        float Height = 2.0f;                               // the total capsule length (Y axis)
         glm::vec3 TargetPosition{ 0.0f, -1.0f, 0.0f };
         int MaxResults = 32;
         uint32_t CollisionMask = 0xFFFFFFFFu;
         bool ExcludeParent = true;
         bool HitTriggers = false;
 
-        // Çalışma zamanı
+        // Runtime
         struct Result { glm::vec3 Point{ 0.0f }, Normal{ 0.0f, 1.0f, 0.0f }; float Distance = 0.0f; uint32_t Entity = 0xFFFFFFFFu; };
         std::vector<Result> Results;
         bool Colliding = false;
         int CollisionCount = 0;
         float SafeFraction = 1.0f;
-        std::string Collider;                              // bilgi: en yakın
+        std::string Collider;                              // info: the nearest
     };
 
-    // Godot CharacterBody2D: kinematik 2D karakter. Betik Velocity'yi ayarlar ve CharacterBody2DMoveAndSlide çağırır: karakter iç içe
-    // olduğu şekillerden çıkar, hız x süre kadar yüzeylerde kayarak ilerler, eğimlere tırmanır (Floor Max Angle), yokuş aşağı zemine
-    // yapışır (Floor Snap), duvara / tavana çarpınca hızın o yöne giren kısmı silinir. Şekil nesnenin 2D çarpıştırıcısından (kapsül /
-    // daire / kutu). Auto Move: betiksiz, her karede Velocity + yerçekimiyle kendi ilerler
+    // Godot CharacterBody2D: a kinematic 2D character. A script sets Velocity and calls CharacterBody2DMoveAndSlide: the character
+    // comes out of the shapes it overlaps, advances sliding along surfaces for velocity x time, climbs slopes (Floor Max Angle),
+    // snaps to the ground going downhill (Floor Snap), and when it hits a wall / ceiling the part of the velocity going into it is
+    // removed. The shape from the object's 2D collider (capsule / circle / box). Auto Move: without a script it advances by itself
+    // every frame with Velocity + gravity
     enum class CharacterMotionMode : int { Grounded = 0, Floating };
 
     struct CharacterBody2DComponent
     {
-        glm::vec2 Velocity{ 0.0f };                        // birim / saniye (betik ayarlar; move_and_slide sonrası çarpışmalarla kırpılır)
+        glm::vec2 Velocity{ 0.0f };                        // units / second (set by the script; clipped by the collisions after move_and_slide)
         CharacterMotionMode MotionMode = CharacterMotionMode::Grounded;
         glm::vec2 UpDirection{ 0.0f, 1.0f };
-        float FloorMaxAngle = 45.0f;                       // derece: bundan dik yüzey duvardır
-        float FloorSnapLength = 0.1f;                      // birim: yokuş / basamak aşağı zemine yapışma
-        bool FloorStopOnSlope = true;                      // durunca eğimden kaymaz
+        float FloorMaxAngle = 45.0f;                       // degrees: a surface steeper than this is a wall
+        float FloorSnapLength = 0.1f;                      // units: snapping to the ground down a slope / step
+        bool FloorStopOnSlope = true;                      // does not slide down a slope when stopped
         int MaxSlides = 4;
         uint32_t CollisionMask = 0xFFFFFFFFu;
-        bool AutoMove = false;                             // betiksiz: her karede Velocity ile ilerle
-        float GravityScale = 1.0f;                         // Auto Move: proje 2D yerçekimi çarpanı (havadayken)
+        bool AutoMove = false;                             // without a script: advance with Velocity every frame
+        float GravityScale = 1.0f;                         // Auto Move: the project's 2D gravity multiplier (while in the air)
 
-        // Çalışma zamanı
+        // Runtime
         bool OnFloor = false, OnWall = false, OnCeiling = false;
         glm::vec2 FloorNormal{ 0.0f, 1.0f };
         glm::vec2 WallNormal{ 0.0f };
@@ -146,8 +149,9 @@ namespace Conqueror
         int SlideCollisionCount = 0;
     };
 
-    // Godot Timer: Wait Time saniye geri sayar; bitince "timeout" sinyalini yayar ve nesnenin betiklerinde OnTimeout çağrılır.
-    // One Shot değilse hemen yeniden başlar. Process Callback: Idle her karede, Physics sabit fizik adımında sayar
+    // Godot Timer: counts down Wait Time seconds; when done it emits the "timeout" signal and OnTimeout is called in the
+    // object's scripts. If not One Shot it restarts at once. Process Callback: Idle counts every frame, Physics on the fixed
+    // physics step
     enum class TimerProcess : int { Idle = 0, Physics };
 
     struct TimerComponent
@@ -156,31 +160,32 @@ namespace Conqueror
         bool OneShot = false;
         bool Autostart = false;
         bool Paused = false;
-        bool IgnoreTimeScale = false;      // zaman ölçeğinden (yavaş çekim / duraklatma) etkilenmez
+        bool IgnoreTimeScale = false;      // not affected by the time scale (slow motion / pause)
         TimerProcess ProcessCallback = TimerProcess::Idle;
 
-        // Çalışma zamanı
+        // Runtime
         float TimeLeft = 0.0f;
         bool Running = false;
         bool AutostartDone = false;
-        int Timeouts = 0;                  // bilgi: bu oyunda kaç kez doldu
+        int Timeouts = 0;                  // info: how many times it expired in this game
     };
 
-    // Godot ResourcePreloader: adlandırılmış varlık listesi. Oyun başlarken yüklenir (doku GPU'ya, ses belleğe, model ve prefab
-    // önbelleğe) ve nesne yaşadıkça bellekte tutulur: ilk kullanımda takılma olmaz. Betikler adıyla yolunu alır (get_resource)
+    // Godot ResourcePreloader: a named asset list. Loaded when the game starts (textures to the GPU, sounds to memory, models
+    // and prefabs to the cache) and kept in memory while the object lives: no hitch on first use. Scripts get the path by name
+    // (get_resource)
     struct ResourcePreloaderComponent
     {
         struct Resource { std::string Name; std::string Path; };
         std::vector<Resource> Resources;
-        // Çalışma zamanı
+        // Runtime
         bool Loaded = false;
         int LoadedCount = 0;
-        std::vector<std::shared_ptr<void>> Held;   // yüklü dokular / sesler (nesneyle birlikte bırakılır)
+        std::vector<std::shared_ptr<void>> Held;   // loaded textures / sounds (released with the object)
     };
 
-    // Godot ShaderGlobalsOverride: etkinken Material Parameter Collection'ın (genel gölgelendirici parametreleri; Unity
-    // Shader.SetGlobal*, Unreal MPC) değerlerini geçersiz kılar; devre dışı kalınca ya da silinince değerler varlıktaki haline döner.
-    // Düzenleyicide de çalışır (sahne görünümü hemen değişir)
+    // Godot ShaderGlobalsOverride: while active it overrides the values of a Material Parameter Collection (general shader
+    // parameters; Unity Shader.SetGlobal*, Unreal MPC); when disabled or deleted the values return to the asset's. Works in the
+    // editor too (the scene view changes at once)
     struct ShaderGlobalsOverrideComponent
     {
         struct Entry { std::string Name; bool IsVector = false; glm::vec4 Value{ 0.0f, 0.0f, 0.0f, 1.0f }; };
@@ -190,27 +195,29 @@ namespace Conqueror
 
     namespace GodotNodes
     {
-        // Resource Preloader: adıyla yol (yoksa boş) / adlar / ekle / kaldır (Godot get_resource, get_resource_list, add_resource ...)
+        // Resource Preloader: the path by name (empty if none) / names / add / remove (Godot get_resource, get_resource_list,
+        // add_resource ...)
         CQ_API std::string PreloaderGet(Scene& scene, uint32_t entity, const std::string& name);
         CQ_API std::vector<std::string> PreloaderNames(Scene& scene, uint32_t entity);
         CQ_API bool PreloaderAdd(Scene& scene, uint32_t entity, const std::string& name, const std::string& path);
         CQ_API bool PreloaderRemove(Scene& scene, uint32_t entity, const std::string& name);
-        // Oyun durunca: bu sahnenin Shader Globals Override değerleri kalkar
+        // When the game stops: this scene's Shader Globals Override values are removed
         CQ_API void ForgetScene(Scene* scene);
-        // runtime = oyun; düzenleyicide yalnızca Remote Transform çalışır
+        // runtime = game; in the editor only Remote Transform runs
         CQ_API void Update(Scene& scene, float dt, bool runtime);
-        // Işını hemen yeniden at (RayCast.force_raycast_update)
+        // Cast the ray again at once (RayCast.force_raycast_update)
         CQ_API bool ForceRayCast(Scene& scene, uint32_t entity);
-        // CharacterBody2D.move_and_slide(): dt saniyelik hareket (dt <= 0: bu karenin süresi); bir yüzeye değdiyse true
+        // CharacterBody2D.move_and_slide(): a dt-second move (dt <= 0: this frame's duration); true if it touched a
+        // surface
         CQ_API bool MoveAndSlide2D(Scene& scene, uint32_t entity, float dt = -1.0f);
-        // Şekli hemen yeniden süpür (ShapeCast.force_shapecast_update)
+        // Sweep the shape again at once (ShapeCast.force_shapecast_update)
         CQ_API bool ForceShapeCast(Scene& scene, uint32_t entity);
-        // Sabit fizik adımı (Process Callback = Physics zamanlayıcıları)
+        // The fixed physics step (Process Callback = Physics timers)
         CQ_API void FixedUpdate(Scene& scene, float dt);
-        // Godot Autoload (Project Settings > Autoload): oyun başlarken listedeki prefab / betikleri Name adıyla oluşturur ve
-        // kalıcı yapar (sahne değişince kalır); oluşturulan sayı
+        // Godot Autoload (Project Settings > Autoload): when the game starts it creates the prefabs / scripts in the list
+        // with the name Name and makes them persistent (they stay when the scene changes); the number created
         CQ_API int InstantiateAutoloads(Scene& scene);
-        // Adı verilen Autoload / kalıcı nesnenin kimliği (yoksa UINT32_MAX)
+        // The ID of the Autoload / persistent object with the given name (UINT32_MAX if none)
         CQ_API uint32_t GetAutoload(Scene& scene, const std::string& name);
         // Timer.start(time_sec = -1) / stop()
         CQ_API bool TimerStart(Scene& scene, uint32_t entity, float time = -1.0f);

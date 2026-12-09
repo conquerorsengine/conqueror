@@ -1,7 +1,7 @@
 #!/bin/sh
-# Conqueror Engine oyunu: @APP_ID@
-# Wayland app_id: AGL bileşikçisi pencereyi bu kimlikle uygulamaya eşler (.desktop dosya adıyla aynı)
+# Conqueror Engine game: @APP_ID@
+# Wayland app_id: the AGL compositor maps the window to the app by this ID (the same as the .desktop file name)
 export CQ_APP_ID="@APP_ID@"
-# Oyun klasörü salt okunur: günlükler, kayıtlar ve gölgelendirici önbelleği kullanıcı veri klasörüne yazılır
+# The game folder is read-only: logs, saves and the shader cache are written to the user data folder
 cd "@GAME_DIR@" || exit 1
 exec "@PLAYER@" "@GAME_DIR@" "$@"

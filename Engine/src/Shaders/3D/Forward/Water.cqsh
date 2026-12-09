@@ -5,10 +5,10 @@
 
 #include "Include/FrameData.glsl"
 
-layout(location = 0) in vec2 a_Grid;            // -0.5..0.5 (yerel XZ)
+layout(location = 0) in vec2 a_Grid;            // -0.5..0.5 (local XZ)
 
 uniform mat4 u_Transform;                       // the water body's world transform (scale included)
-uniform vec2 u_Size;                            // yerel boy (m)
+uniform vec2 u_Size;                            // local size (m)
 uniform vec2 u_Offset;                          // ocean: grid offset following the camera (world XZ)
 uniform int u_WaveCount = 0;
 uniform vec4 u_Waves[4];                        // xy direction, z wavelength, w amplitude
@@ -68,7 +68,7 @@ uniform int u_ReactivePass = 0;
 uniform vec3 u_ShallowColor;
 uniform vec3 u_DeepColor;
 uniform float u_Opacity = 0.85;
-uniform float u_DepthFade = 4.0;               // bu derinlikte tam derin renk (m)
+uniform float u_DepthFade = 4.0;               // the full deep colour at this depth (m)
 uniform float u_ShoreFade = 0.5;               // edge softening at the shore (m)
 uniform float u_Roughness = 0.05;
 uniform float u_Foam = 0.5;

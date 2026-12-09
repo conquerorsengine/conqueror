@@ -17,7 +17,7 @@ namespace Conqueror
         {
             std::string arg = argv[i];
             
-            // Flag argument (--name=value veya --name value)
+            // Flag argument (--name=value or --name value)
             if (arg.rfind("--", 0) == 0)
             {
                 size_t equalPos = arg.find('=');

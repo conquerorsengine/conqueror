@@ -1,4 +1,4 @@
-// glad diğer başlıklardan (GLFW) önce: gpu_probe GL geri okuma çağrıları
+// glad before the other headers (GLFW): the gpu_probe GL read-back calls
 #define GLFW_INCLUDE_NONE
 #include "Scene/GodotNodes.h"
 #include "Core/Math/Random.h"
@@ -157,7 +157,8 @@
 #include <sys/wait.h>
 #include "Platform/OHOS/OHOSPlatform.h"
 
-// HarmonyOS: uygulama süreç başlatamaz; adres ArkTS tarafında (context.openLink) açılır
+// HarmonyOS: the app cannot start processes; the address is opened on the ArkTS side
+// (context.openLink)
 static void OpenURL(const std::string& url)
 {
     Conqueror::OHOS::OpenURL(url);
@@ -195,7 +196,8 @@ namespace Conqueror::Editor
         DebugDraw::Init();
         CQ_CORE_INFO("EditorLayer: DebugDraw initialized");
 
-        // Upscaler Self-Test görüntüyü Game görünümünden (görünürse) ya da Viewport'tan okur
+        // The Upscaler Self-Test reads the image from the Game view (if visible) or from the
+        // Viewport
         UpscalerSelfTest::SetImageReader([this](std::vector<uint8_t>& rgba, int& width, int& height) {
             std::shared_ptr<Framebuffer> fb;
             if (m_GamePanel && m_ShowGame && m_GamePanel->IsTabVisible())
@@ -215,9 +217,10 @@ namespace Conqueror::Editor
             return true;
         });
 
-        // Konsol değişkenleri (r.*, t.*, stat ...): etkilenen sahne = etkin sahne; "stat" istatistik panelini açar
+        // Console variables (r.*, t.*, stat ...): the affected scene = the active scene; "stat" opens the stats
+        // panel
         ConsoleSystem::SetSceneProvider([this]() { return m_ActiveScene.get(); });
-        // Görsel betiklerin Blueprint hata ayıklayıcısı (düğüm izleri yalnızca editörde üretilir)
+        // The Blueprint debugger of visual scripts (node traces are produced only in the editor)
         Visual::Debugger::SetEnabled(true);
         ConsoleSystem::RegisterBuiltins();
         ConsoleSystem::RegisterCommand("stat", "Statistics overlay: stat fps | unit | none", [this](const std::vector<std::string>& args) {
@@ -263,7 +266,8 @@ namespace Conqueror::Editor
             m_ConsolePanel = std::make_unique<ConsolePanel>();
             CQ_CORE_INFO("EditorLayer: Log and Console panels created");
 
-            // Log callback'ini bağla (asenkron log thread'inden çağrılır; LogPanel thread güvenlidir)
+            // Hook up the log callback (called from the asynchronous log thread; LogPanel is
+            // thread-safe)
             Log::SetConsoleCallback([this](const std::string& message, int level) {
                 if (m_LogPanel)
                     m_LogPanel->AddMessageFromLog(message, level);
@@ -280,7 +284,7 @@ namespace Conqueror::Editor
             CQ_CORE_INFO("EditorLayer: Creating ContentBrowserPanel...");
             m_ContentBrowserPanel = std::make_unique<ContentBrowserPanel>();
             m_ImportActivityPanel = std::make_unique<ImportActivityPanel>();
-            // Unity Project menüsünün sahne / pencere işlemleri
+            // The scene / window operations of the Unity Project menu
             ContentBrowserPanel::s_FindReferencesInScene = [this](const std::string& path) {
                 if (!m_ActiveScene)
                     return 0;
@@ -297,9 +301,9 @@ namespace Conqueror::Editor
                     SelectEntityEverywhere(found.front());
                 return (int)found.size();
             };
-            // 394: varlık Content Browser'da taşındı / yeniden adlandırıldı (dosyalar FixAssetReferences ile güncellendi): bellekteki
-            // açık sahne(ler), geri alma geçmişi, açık sahnenin ve prefab'in dosya yolu, projenin başlangıç sahnesi ve derleme listesi
-            // de yeni yolu izler. Yoksa açık sahne eski yolu tutup kaydedilince başvuruyu geri bozuyordu
+            // 394: an asset was moved / renamed in the Content Browser (the files were updated with FixAssetReferences): the open
+            // scene(s) in memory, the undo history, the file path of the open scene and prefab, the project's start scene and the
+            // build list follow the new path too. Otherwise the open scene kept the old path and broke the reference again when saved
             ContentBrowserPanel::s_OnAssetMoved = [this](const std::string& oldRel, const std::string& newRel) {
                 std::vector<Scene*> scenes;
                 auto add = [&](const std::shared_ptr<Scene>& scene) {
@@ -334,7 +338,7 @@ namespace Conqueror::Editor
                     m_PrefabStage.Path = p;
                 if (auto p = movedPath(m_PrefabStage.SavedScenePath); !p.empty())
                     m_PrefabStage.SavedScenePath = p;
-                // Proje dosyası (Assets dışında): başlangıç sahnesi, derleme listesi, simge / açılış görselleri
+                // The project file (outside Assets): the start scene, the build list, the icon / splash images
                 if (auto project = Project::GetActive(); project && !projectDir.empty())
                 {
                     ProjectSerializer serializer(project);
@@ -352,7 +356,7 @@ namespace Conqueror::Editor
             ContentBrowserPanel::s_OpenSceneAdditive = [this](const std::string& path) {
                 if (!m_ActiveScene || !EditorState::Get().IsEditing())
                     return false;
-                // Kaydedilmemiş değişiklik algılaması sahne içeriğini karşılaştırır: yeni kök kendiliğinden "değişti" sayılır
+                // Unsaved change detection compares the scene contents: a new root counts as "changed" by itself
                 return LevelStreaming::LoadAdditive(*m_ActiveScene, SceneSerializer::ToAssetPath(path)) != 0xFFFFFFFFu;
             };
             ContentBrowserPanel::s_ReloadModelInScene = [this](const std::string& path) {
@@ -445,7 +449,7 @@ namespace Conqueror::Editor
             CQ_CORE_INFO("EditorLayer: Creating GamePanel...");
             m_GamePanel = std::make_unique<GamePanel>();
             m_GamePanel->SetContext(m_ActiveScene);
-            // 199: UI Editor (UMG Designer gibi): Viewport / Game'in yanında sekme
+            // 199: UI Editor (like the UMG Designer): a tab next to the Viewport / Game
             m_UIEditorPanel = std::make_unique<UIEditorPanel>();
             m_UIEditorPanel->SetContext(m_ActiveScene);
             m_UIEditorPanel->OnSelect = [this](Entity e) { SelectEntityEverywhere(e); };
@@ -453,7 +457,8 @@ namespace Conqueror::Editor
             m_UIEditorPanel->OnDeleteSelected = [this]() { EditDelete(); };
             m_UIEditorPanel->OnOpenAnimations = [this]() { m_ShowTimeline = true; };
             m_UIEditorPanel->OnOpenGraph = [this](Entity canvas) {
-                // Canvas'ın görsel betiği (.cqgraph): Visual Script bileşenindeki grafik; yoksa Visual Script penceresi açılır
+                // The canvas's visual script (.cqgraph): the graph in the Visual Script component; otherwise the Visual Script
+                // window opens
                 if (!m_VisualScriptPanel)
                     return;
                 if (canvas.HasComponent<ConquerorScriptComponent>())
@@ -507,7 +512,8 @@ namespace Conqueror::Editor
             m_BuildSettingsPanel->SetSaveProject([this]() { if (EditorState::Get().IsEditing()) SaveProject(); });
             m_SpriteEditorPanel = std::make_unique<SpriteEditorPanel>();
             m_InputActionsEditor = std::make_unique<InputActionsEditorPanel>();
-            // Input Actions varlığı: Inspector'daki "Edit Asset" ve Content Browser çift tıkı bu pencereyi açar
+            // Input Actions asset: "Edit Asset" in the Inspector and a double click in the Content Browser open
+            // this window
             InspectorPanel::s_OpenInputActions = [this](const std::string& path) {
                 if (m_InputActionsEditor && m_InputActionsEditor->Open(path))
                     m_PendingFocusWindow = "###InputActionsEditor";
@@ -519,14 +525,15 @@ namespace Conqueror::Editor
             m_TilePalettePanel->SetContext(m_ActiveScene.get());
             m_TilePalettePanel->SetSceneRef(m_ActiveScene);
             TilePalettePanel::s_OpenPanel = [this]() { m_ShowTilePalette = true; Palette::SetCategory(Palette::Tiles); m_PendingFocusWindow = "###TilePalette"; };
-            // 199: evrensel Palette'in düzenleyicilere bağlantısı
+            // 199: the link of the universal Palette to the editors
             {
                 auto& hooks = Palette::GetHooks();
                 hooks.UIEditorOpen = [this]() { return m_UIEditorPanel && m_UIEditorPanel->IsOpen() && m_UIEditorPanel->GetCanvasEntity(); };
                 hooks.AddUI = [this](const std::string& item) { if (m_UIEditorPanel) m_UIEditorPanel->AddElement(item); };
                 hooks.BlueprintOpen = [this]() { return m_VisualScriptPanel && m_VisualScriptPanel->HasOpenGraph(); };
                 hooks.AddBlueprintNode = [this](const std::string& id) { if (m_VisualScriptPanel) m_VisualScriptPanel->QueuePaletteNode(id); };
-                // Shader Graph penceresi m_ShowShaderGraph ile görünür (kapatma düğmesi yok); gizliyken yüklü malzeme "açık" sayılmaz
+                // The Shader Graph window is visible with m_ShowShaderGraph (no close button); while hidden the loaded material does
+                // not count as "open"
                 hooks.ShaderOpen = [this]() { return m_ShowShaderGraph && m_ShaderEditorPanel && m_ShaderEditorPanel->HasOpenGraph(); };
                 hooks.AddShaderNode = [this](int type) { if (m_ShaderEditorPanel) m_ShaderEditorPanel->QueuePaletteNode(type); };
             }
@@ -545,7 +552,8 @@ namespace Conqueror::Editor
                 globalsInfo->ExtraInspector = &GodotNodeInspectors::DrawShaderGlobalsOverride;
             if (auto* treeInfo = ComponentRegistry::Find("TreeComponent"))
                 treeInfo->ExtraInspector = &DrawTreeInspector;
-            // Blend Shapes: modelin her blend shape'i için kaydırıcı (Unity Skinned Mesh Renderer > BlendShapes)
+            // Blend Shapes: a slider for every blend shape of the model (Unity Skinned Mesh Renderer >
+            // BlendShapes)
             if (auto* blendInfo = ComponentRegistry::Find("BlendShapesComponent"))
                 blendInfo->ExtraInspector = [](Entity e) {
                     Scene* scene = e.GetScene();
@@ -589,7 +597,8 @@ namespace Conqueror::Editor
                         ImGui::PopID();
                     }
                 };
-            // Animation bileşeni: Unity "Animations" listesi (AnimationPlay(nesne, "Ad") ile seçilen klipler) + pencere
+            // Animation component: the Unity "Animations" list (the clips chosen with AnimationPlay(object, "Name")) +
+            // a window
             if (auto* animInfo = ComponentRegistry::Find("AnimationPlayerComponent"))
                 animInfo->ExtraInspector = [this](Entity e) {
                     auto& a = e.GetComponent<AnimationPlayerComponent>();
@@ -618,7 +627,7 @@ namespace Conqueror::Editor
                         m_PendingFocusWindow = "###AnimationWindow";
                     }
                 };
-            // Sprite Resolver (Unity 2D Animation): kütüphanedeki kategori / etiket açılır listeleri
+            // Sprite Resolver (Unity 2D Animation): the category / label drop-downs of the library
             if (auto* resolverInfo = ComponentRegistry::Find("SpriteResolverComponent"))
                 resolverInfo->ExtraInspector = [](Entity e) {
                     if (!e.GetScene())
@@ -660,11 +669,13 @@ namespace Conqueror::Editor
                     }
                     UI::EndProperty();
                 };
-            // Mesh Paint: Vertex Paint bileşeni denetçisinde fırça ayarları, viewport'ta boyama
+            // Mesh Paint: the brush settings in the Vertex Paint component inspector, painting in
+            // the viewport
             MeshPaintTool::Get().SetSceneProvider([this]() { return m_ActiveScene; });
             if (auto* paintInfo = ComponentRegistry::Find("VertexPaintComponent"))
                 paintInfo->ExtraInspector = [](Entity e) { MeshPaintTool::Get().DrawInspector(e); };
-            // Ek açılmış sahne (Open Scene Additive / Level Streaming): ana sahneye kaydedilmez; Save Level kendi dosyasına yazar
+            // An additively opened scene (Open Scene Additive / Level Streaming): not saved into the main scene; Save Level
+            // writes to its own file
             if (auto* levelInfo = ComponentRegistry::Find("StreamedLevelComponent"))
                 levelInfo->ExtraInspector = [this](Entity e) {
                     const auto& level = e.GetComponent<StreamedLevelComponent>();
@@ -700,7 +711,8 @@ namespace Conqueror::Editor
                     }
                     ImGui::EndDisabled();
                     ImGui::SameLine();
-                    // Unity Overrides gibi: değişiklik yoksa Apply / Revert kapalı (varlık kayıpsa Apply yeniden oluşturur)
+                    // Like the Unity Overrides: Apply / Revert off if there are no changes (if the asset is missing Apply
+                    // recreates it)
                     const bool overrides = PrefabSerializer::HasOverrides(e);
                     ImGui::BeginDisabled(!overrides);
                     if (UI::AccentButton(ICON_FA_UPLOAD " Apply", ImVec2(w, 0)))
@@ -745,7 +757,7 @@ namespace Conqueror::Editor
                 if (m_SpriteEditorPanel && m_SpriteEditorPanel->Open(path))
                     m_ShowSpriteEditor = true;
                 else if (m_SpriteEditorPanel)
-                    m_ShowSpriteEditor = true; // kaydedilmemiş değişiklik onayı panelde
+                    m_ShowSpriteEditor = true; // the unsaved change confirmation in the panel
             };
             m_LightingPanel->SetContext(m_ActiveScene);
             m_LightingPanel->SetSelectionCallback([this](Entity e) { SelectEntityEverywhere(e); });
@@ -771,7 +783,8 @@ namespace Conqueror::Editor
         try
         {
             AI::AIManager::Get().Init();
-            // 267: editörün MCP sunucusu (dış ajanlar için) kullanıcı açtıysa başlar; otomasyon testlerinde açılmaz
+            // 267: the editor's MCP server (for external agents) starts if the user turned it on; it does not start
+            // in automation tests
             if (!std::getenv("CQ_AUTOMATION"))
             {
                 bool mcpOn = false;
@@ -784,7 +797,8 @@ namespace Conqueror::Editor
             m_AIPanel = std::make_unique<AIPanel>();
             m_AIPanel->SetContext(m_ActiveScene);
             m_StatsPanel = std::make_unique<StatsPanel>();
-            // Ölçüm hazır olana kadar ekranın yenileme hızı (dikey eşitlemeyle editör bu hızda döner): Stats ilk karede boş değil (259)
+            // The screen's refresh rate until the measurement is ready (with vsync the editor runs at this rate): Stats is not empty on
+            // the first frame (259)
             if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
                 if (const GLFWvidmode* mode = glfwGetVideoMode(monitor); mode && mode->refreshRate > 0)
                     m_StatsPanel->SetEstimate((float)mode->refreshRate);
@@ -814,7 +828,8 @@ namespace Conqueror::Editor
             CQ_CORE_INFO("EditorLayer: Creating ShaderEditorPanel...");
             m_ShaderEditorPanel = std::make_unique<ShaderEditorPanel>();
             m_ShaderEditorPanel->SetContext(m_ActiveScene.get());
-            // Sahne şablonu Snapshot: Game görünümü (kamera varsa), yoksa Scene görünümü
+            // Scene template Snapshot: the Game view (if there is a camera), otherwise the Scene
+            // view
             SceneTemplates::SetSnapshotProvider([this](const std::filesystem::path& out) {
                 std::shared_ptr<Framebuffer> fb;
                 if (m_GamePanel && m_GamePanel->HasCamera() && m_GamePanel->GetViewportSize().x > 1.0f && m_GamePanel->GetViewportSize().y > 1.0f)
@@ -826,7 +841,8 @@ namespace Conqueror::Editor
                 const auto& spec = fb->GetSpecification();
                 return WriteProjectThumbnail(fb->GetColorAttachmentRendererID(0), spec.Width, spec.Height, out, 640, 360);
             });
-            // Shader Variant Collection "Add Shaders Used In Scene": sahnedeki malzeme dosyaları ve kod shader'ları
+            // Shader Variant Collection "Add Shaders Used In Scene": the material files and code shaders in the
+            // scene
             ShaderVariantInspector::SetSceneProvider([this]() {
                 std::vector<std::string> out;
                 if (!m_ActiveScene)
@@ -842,7 +858,7 @@ namespace Conqueror::Editor
                 });
                 return out;
             });
-            // Nesne seçici "Scene" sekmesi: açık sahnenin kullandığı dosyalar
+            // The object picker's "Scene" tab: the files the open scene uses
             ObjectPicker::SetSceneProvider([this]() {
                 std::vector<std::string> out;
                 if (!m_ActiveScene)
@@ -896,7 +912,7 @@ namespace Conqueror::Editor
             m_TestRunnerPanel = std::make_unique<TestRunnerPanel>();
             m_TestRunnerPanel->OnEnterPlay = [this]() { if (EditorState::Get().IsEditing()) OnPlayButtonPressed(); };
             m_TestRunnerPanel->OnOpenScript = [](const std::string& path) { if (InspectorPanel::s_OpenCodeEditor) InspectorPanel::s_OpenCodeEditor(path); };
-            // Window > Version Control: Pull / Switch / Revert açık sahnenin dosyasını değiştirirse "Reload Scene"
+            // Window > Version Control: "Reload Scene" if Pull / Switch / Revert changes the open scene's file
             VersionControlPanel::Get().CurrentScenePath = [this]() { return m_CurrentScenePath.string(); };
             VersionControlPanel::Get().ReloadScene = [this]() { if (!m_CurrentScenePath.empty()) OpenScene(m_CurrentScenePath); };
             SimpleAssetInspector::RegisterExtra("PhysicsAsset", [](const std::string& path, SimpleAssets::Data& data) {
@@ -952,11 +968,12 @@ namespace Conqueror::Editor
                     }
                     else if (ext == ".cqprefab" && m_ActiveScene)
                     {
-                        // Çift tık: Unity gibi Prefab Mode (prefab kendi aşamasında düzenlenir). Sahneye koymak: sürükle-bırak
+                        // Double click: Prefab Mode as in Unity (the prefab is edited in its own stage). To put it in the
+                        // scene: drag and drop
                         OpenPrefabMode(path);
                     }
                     else if (ext == UIWidgets::Extension && m_ActiveScene)
-                        OpenWidget(path);   // 199: widget kendi aşamasında, UI Editor'de
+                        OpenWidget(path);   // 199: the widget in its own stage, in the UI Editor
                     else if (ext == ".cqcont")
                     {
                         if (m_AnimatorPanel)
@@ -988,7 +1005,7 @@ namespace Conqueror::Editor
                     }
                     else if (ext == PropertyClips::Extension)
                     {
-                        // Unity: Animation Clip çift tıkı Animation penceresini açar
+                        // Unity: a double click on an Animation Clip opens the Animation window
                         if (AnimationClipInspector::s_OpenWindow)
                             AnimationClipInspector::s_OpenWindow(path.string());
                     }
@@ -1023,7 +1040,7 @@ namespace Conqueror::Editor
                 if (m_ShaderEditorPanel)
                     m_ShaderEditorPanel->SetSelectedEntity(entity);
 
-                // Entity seçilince animator seçimini temizle
+                // Clear the animator selection when an entity is selected
                 auto& selInfo = AnimatorPanel::GetSelectionInfo();
                 selInfo.HasSelection = false;
                 selInfo.IsState = false;
@@ -1033,7 +1050,7 @@ namespace Conqueror::Editor
                 selInfo.TransitionTo.clear();
             });
             
-            // Inspector'a scene context'i ver
+            // Give the scene context to the Inspector
             m_InspectorPanel->SetContext(m_ActiveScene.get());
         }
 
@@ -1042,7 +1059,7 @@ namespace Conqueror::Editor
         RegisterAutomationCommands();
         SetupAddonHost();
 
-        // Command line'dan proje yolu geldiyse otomatik yükle
+        // Load automatically if a project path came from the command line
         auto& spec = Application::Get().GetSpecification();
         if (spec.CommandLineArgs.Count > 1)
         {
@@ -1052,13 +1069,14 @@ namespace Conqueror::Editor
 
             if (std::filesystem::exists(projectPath))
             {
-                // Dizinde .cqproj dosyası ara
+                // Look for a .cqproj file in the folder
                 for (auto& entry : std::filesystem::directory_iterator(projectPath))
                 {
                     if (entry.path().extension() == ".cqproj")
                     {
                         CQ_CORE_INFO("[AutoLoad] Found cqproj: {0}", entry.path().string());
-                        // 270: proje açılırken yükleme penceresi (Unity'nin açılış ekranı gibi); bu blok bitince (hata da olsa) kapanır
+                        // 270: the loading window while the project opens (like Unity's splash screen); it closes when this block ends
+                        // (even on an error)
                         LoadingScreen::Begin(entry.path().stem().string(), projectPath);
                         struct LoadingEnd { ~LoadingEnd() { LoadingScreen::End(); } } loadingEnd;
                         LoadingProgress::Report("Reading project", entry.path().filename().string(), 0.05f);
@@ -1068,7 +1086,8 @@ namespace Conqueror::Editor
                         {
                             loadedProject->SetProjectDirectory(projectPath);
                             Project::SetActive(loadedProject);
-                            // Başlangıç sahnesi olmayan projede de İçerik Tarayıcısı proje klasörünü göstersin
+                            // The Content Browser shows the project folder in a project without a start scene
+                            // too
                             if (m_ContentBrowserPanel) m_ContentBrowserPanel->RefreshContext();
 
                             const auto& startScene = loadedProject->GetConfig().StartScene;
@@ -1127,38 +1146,41 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnDetach()
     {
-        // Kayıt sürüyorsa durdurulur ve dosyası arka planda bitirilirken beklenir (385: bitirme artık ana döngüyü durdurmuyor)
+        // If a recording is running it is stopped and waited for while its file is finished in the background (385: finishing
+        // no longer stops the main loop)
         Recorder::Stop();
         Recorder::WaitForPendingSave();
         LoadingScreen::Finish();
         UpscalerSelfTest::Cancel();
         UpscalerSelfTest::SetImageReader(nullptr);
-        // Düzgün kapanış: kurtarma kopyası yalnızca çökmeler içindir
+        // A clean shutdown: the recovery copy is only for crashes
         if (!m_CurrentScenePath.empty())
             RemoveRecoverySnapshot(m_CurrentScenePath);
-        // Paneller yok edilmeden önce log geri çağrısını kaldır (kilitli; sonrasında
-        // arka plan log thread'i LogPanel'e erişemez)
+        // Remove the log callback before the panels are destroyed (locked; after that the
+        // background log thread cannot reach LogPanel)
         Log::SetConsoleCallback(nullptr);
         AI::MCPServer::Get().Stop();
         AI::AIManager::Get().Shutdown();
-        // Addon VM'leri paylaşılan CQS yığınını kullanır: statik yıkım sırasından önce kapat
+        // The addon VMs use the shared CQS heap: shut them down before the static destruction order
         AddonHost::Get().UnloadAll();
-        // Geri alma komutları sahne (GPU kaynakları) tutabilir: GL bağlamı varken bırak
+        // Undo commands may hold a scene (GPU resources): release them while the GL context exists
         UndoRedoManager::Get().Clear();
-        // Doku denetçisinin önizleme dokusu (statik) da GL bağlamı varken bırakılır
+        // The texture inspector's preview texture (static) is released while the GL context exists
+        // too
         AssetInspector::Invalidate();
-        // ImNodes bağlamları sahibi olan paneller tarafından yok edilir
+        // The ImNodes contexts are destroyed by the panels that own them
         DebugDraw::Shutdown();
     }
 
     void EditorLayer::SyncPanelContexts()
     {
-        // Aktif sahne hangi yoldan değişirse değişsin (yükleme, yeni sahne, oynat/durdur,
-        // otomatik proje yükleme) tüm paneller aynı sahneyi görmeli; aksi halde silinmiş
-        // sahneye işaretçi kalır.
+        // Whichever way the active scene changes (loading, a new scene, play / stop, automatic
+        // project loading) all panels must see the same scene; otherwise a pointer to a deleted
+        // scene stays.
         if (m_ActiveScene.get() != m_PanelSceneContext)
             RefreshAllPanels();
-        // Yeni / açılan sahne: eski sahneye ait geri alma komutları anlamsız (ve eski sahneyi canlı tutar)
+        // A new / opened scene: the undo commands of the old scene are meaningless (and keep the old scene
+        // alive)
         if (m_EditorScene.get() != m_UndoSceneOwner)
         {
             if (m_UndoSceneOwner)
@@ -1171,7 +1193,8 @@ namespace Conqueror::Editor
     {
         Entity e = EditorState::Get().GetSelectedEntity();
         Scene* scene = e.GetScene();
-        // Yalnızca canlı sahnelere ait seçim okunur (silinmiş sahne işaretçisine dokunma)
+        // Only the selection belonging to live scenes is read (do not touch a deleted scene
+        // pointer)
         if (!e || !scene || (scene != m_EditorScene.get() && scene != m_RuntimeScene.get()))
             return 0;
         if (!scene->m_Registry.valid(e) || !e.HasComponent<IDComponent>())
@@ -1185,7 +1208,8 @@ namespace Conqueror::Editor
         SelectEntityEverywhere(found);
     }
 
-    // Project Settings > Editor > External Script Editor: betiği dış düzenleyicide aç (boşsa false)
+    // Project Settings > Editor > External Script Editor: open the script in the external editor
+    // (false if empty)
     bool EditorLayer::OpenInExternalEditor(const std::string& path)
     {
         const std::string& cmd = ProjectSettings::Editor().ExternalScriptEditor;
@@ -1209,8 +1233,8 @@ namespace Conqueror::Editor
 
     void EditorLayer::TrackCreatedEntities()
     {
-        // Düzenleme modunda komut kaydedilmeden ortaya çıkan nesneler (Create menüsü, Insert araç çubuğu, sürükle-bırak,
-        // eklentiler, otomasyon) geri alınabilir "Create" adımı olur (Unity'de nesne oluşturmak Ctrl+Z ile geri alınır)
+        // Objects that appear in edit mode without a recorded command (the Create menu, the Insert toolbar, drag and
+        // drop, addons, automation) become an undoable "Create" step (in Unity creating an object is undone with Ctrl+Z)
         auto& undo = UndoRedoManager::Get();
         Scene* scene = m_ActiveScene.get();
         if (!scene || !EditorState::Get().IsEditing())
@@ -1219,7 +1243,8 @@ namespace Conqueror::Editor
             return;
         }
         auto ids = scene->m_Registry.view<IDComponent>();
-        // Viewport'a sürüklenirken önizlenen nesneler yerleştirilene kadar sayılmaz (yerleşince "Create" adımı olur)
+        // Objects previewed while dragging into the Viewport do not count until placed (once placed they become a
+        // "Create" step)
         const auto& preview = EditorState::Get().GetPlacementPreview();
         size_t count = 0;
         for (auto e : ids)
@@ -1281,31 +1306,32 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // camera_fly otomasyonu: editör kamerası her karede sürekli hareket eder (RMB + Shift+W gibi: ivmesiz, anında durur)
+        // camera_fly automation: the editor camera moves continuously every frame (like RMB + Shift+W: no acceleration,
+        // stops at once)
         struct AutomationFly
         {
-            glm::vec3 LocalVelocity{ 0.0f };   // x sağ, y yukarı, z ileri (m / sn)
+            glm::vec3 LocalVelocity{ 0.0f };   // x right, y up, z forward (m / s)
             int Frames = 0;
         };
         AutomationFly s_AutomationFly;
-        // camera_spin otomasyonu: editör kamerası her karede sabit hızla döner (odak noktası çevresinde ya da yerinde), sonra
-        // anında durur
+        // camera_spin automation: the editor camera turns at a constant speed every frame (around the focal point or in
+        // place), then stops at once
         struct AutomationSpin
         {
-            glm::vec2 RateDeg{ 0.0f };   // x yaw, y pitch (derece / sn)
+            glm::vec2 RateDeg{ 0.0f };   // x yaw, y pitch (degrees / s)
             int Frames = 0;
-            bool InPlace = false;        // true: kamera yerinde döner (sağ tıkla bakınmak), false: odak noktası çevresinde
+            bool InPlace = false;        // true: the camera turns in place (looking around with a right click), false: around the focal point
         };
         AutomationSpin s_AutomationSpin;
-        // place_drag_path otomasyonu: Create menüsü girişi Viewport'a sürüklenirken (Unreal Place Actors) imleç her karede düz bir yol
-        // boyunca ilerler, son karede bırakılır. Önizleme gerçek sürüklemedeki gibi her karede güncellenir (place_drag + wait iki karede
-        // bir çağrıldığından önizleme her adımda silinip yeniden oluşuyordu)
+        // place_drag_path automation: while a Create menu entry is dragged into the Viewport (Unreal Place Actors) the cursor advances
+        // along a straight path every frame and is released on the last frame. The preview updates every frame as in a real drag (since
+        // place_drag + wait were called every other frame, the preview was deleted and recreated at every step)
         struct AutomationPlaceDrag
         {
             std::string Entry;
-            glm::vec2 From{ 0.0f }, To{ 0.0f };   // Viewport'ta 0..1
+            glm::vec2 From{ 0.0f }, To{ 0.0f };   // 0..1 in the Viewport
             int Frames = 0, Done = 0;
-            bool Hold = false;     // yolun sonunda bırakılmaz: sonraki place_drag_path gelene kadar imleç son noktada bekler
+            bool Hold = false;     // not released at the end of the path: the cursor waits at the last point until the next place_drag_path comes
             bool Active = false;
         };
         AutomationPlaceDrag s_AutomationPlaceDrag;
@@ -1313,10 +1339,11 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnUpdate(Timestep ts)
     {
-        // Etkileşimli müzik önizlemesi (Inspector): geçişler / sıradaki parça motor saatine göre planlanır
+        // Interactive music preview (Inspector): the transitions / the next part are scheduled by the
+        // engine clock
         InteractiveMusic::UpdatePreview();
-        // Seçimde silinmiş nesne kalmaz (geri al / ileri al ile silinen seçili nesne, betiğin sildiği nesne): paneller ve Delete ona
-        // dokunup çökmesin
+        // No deleted object stays in the selection (a selected object deleted with undo / redo, an object a script deleted): so the
+        // panels and Delete do not touch it and crash
         if (EditorState::Get().PruneSelection(m_ActiveScene.get()))
         {
             const std::vector<Entity> keep = EditorState::Get().GetSelectedEntities();
@@ -1324,8 +1351,8 @@ namespace Conqueror::Editor
             if (keep.size() > 1)
                 EditorState::Get().SelectMultipleEntities(keep);
         }
-        // Yeni açılan sahne: "Bake On Play" gezinme ağı önbelleğe şimdi pişer (açılışın zaten yavaş olan ilk karesinde); ilk Play'de
-        // ~70 ms takılma olmaz
+        // A newly opened scene: the "Bake On Play" navigation mesh is baked into the cache now (on the first frame of the opening,
+        // which is slow anyway); no ~70 ms hitch on the first Play
         if (m_EditorScene && m_EditorScene.get() != m_NavPrebakedScene && EditorState::Get().IsEditing())
         {
             m_NavPrebakedScene = m_EditorScene.get();
@@ -1340,7 +1367,8 @@ namespace Conqueror::Editor
             auto& cam = m_ViewportPanel->GetEditorCamera();
             const glm::vec3 v = s_AutomationFly.LocalVelocity;
             const glm::vec3 world = cam.GetRightDirection() * v.x + cam.GetUpDirection() * v.y + cam.GetForwardDirection() * v.z;
-            // Sabit 1/60 sn adım: başsız test ortamında kare süresi değişken (10-60 FPS); hareket 60 FPS'teki Shift+W ile aynı olsun
+            // A fixed 1/60 s step: in the headless test environment the frame time varies (10-60 FPS); so the motion matches Shift+W
+            // at 60 FPS
             cam.SetFocalPoint(cam.GetFocalPoint() + world * (1.0f / 60.0f));
             --s_AutomationFly.Frames;
         }
@@ -1363,7 +1391,8 @@ namespace Conqueror::Editor
             const glm::vec3 eye = cam.GetPosition();
             cam.SetYaw(cam.GetYaw() + glm::radians(s_AutomationSpin.RateDeg.x / 60.0f));
             cam.SetPitch(cam.GetPitch() + glm::radians(s_AutomationSpin.RateDeg.y / 60.0f));
-            // Yerinde dönme: odak noktası, kamera konumu değişmeyecek şekilde yeni bakış yönüne taşınır
+            // Turning in place: the focal point moves to the new view direction so that the camera
+            // position does not change
             if (s_AutomationSpin.InPlace)
                 cam.SetFocalPoint(cam.GetFocalPoint() + (eye - cam.GetPosition()));
             --s_AutomationSpin.Frames;
@@ -1372,7 +1401,8 @@ namespace Conqueror::Editor
         TrackCreatedEntities();
         FeedGameInput();
         {
-            // Görsel betik kesme noktası: oyun bu karenin sonunda duraklar, grafik o düğümde açılır
+            // A visual script breakpoint: the game pauses at the end of this frame, the graph opens
+            // at that node
             std::string graph;
             int node = 0;
             if (Visual::Debugger::ConsumeBreak(graph, node) && EditorState::Get().IsPlaying())
@@ -1388,7 +1418,8 @@ namespace Conqueror::Editor
                 CQ_CORE_WARN("[Visual Script] Breakpoint hit in {0} (node {1}): play paused", graph, node);
             }
         }
-        // Kaydedilmemiş değişiklik temeli: sahne ya da yolu değişince (açma, yeni proje) birkaç kare sonra alınır
+        // The unsaved change baseline: taken a few frames after the scene or its path changes (opening, a new
+        // project)
         if (m_EditorScene.get() != m_BaselineScene || m_CurrentScenePath != m_BaselinePath)
         {
             m_BaselineScene = m_EditorScene.get();
@@ -1398,7 +1429,7 @@ namespace Conqueror::Editor
         }
         if (m_SceneBaselineDelay > 0 && --m_SceneBaselineDelay == 0)
             CaptureSceneBaseline();
-        // Project Settings > Editor > Auto Save: kayıtlı ve değişmiş sahneyi belirli aralıkla kaydet
+        // Project Settings > Editor > Auto Save: save a saved and changed scene at a set interval
         if (const int minutes = ProjectSettings::Editor().AutoSaveMinutes; minutes > 0 && EditorState::Get().IsEditing() && !Automation::IsActive())
         {
             m_SceneAutoSaveTimer += ts.GetSeconds();
@@ -1412,11 +1443,12 @@ namespace Conqueror::Editor
                 }
             }
         }
-        // Oyun duraklatılınca ses de durur (Unity gibi); devam edince kaldığı yerden sürer
+        // When the game pauses the sound stops too (as in Unity); on resume it continues where it
+        // left off
         if (AudioEngine::IsInitialized())
         {
             AudioEngine::Get().SetPaused(EditorState::Get().IsPaused());
-            // Duraklatılmış sahne ses sistemini güncellemez: mikser ölçerleri yine de sönsün
+            // A paused scene does not update the audio system: let the mixer meters fade anyway
             if (EditorState::Get().IsPaused())
                 AudioMixer::Get().Update();
         }
@@ -1443,15 +1475,15 @@ namespace Conqueror::Editor
             }
         }
         AI::AIManager::Get().Update();
-        // Dış ajanların (MCP) araç çağrıları ana iş parçacığında, etkin sahnede çalışır
+        // The tool calls of external agents (MCP) run on the main thread, in the active scene
         AI::MCPServer::Get().Pump(m_ActiveScene.get());
 
         auto& editorState = EditorState::Get();
 
-        // Shader dosyaları diskte değiştiyse yeniden derle (saniyede bir kontrol)
+        // Recompile if the shader files changed on disk (a check every second)
         Renderer3D::CheckShaderHotReload();
-        // Diskte değişen / silinen görseller (Unity / Unreal yeniden içe aktarma): sahne, Sprite Renderer ve küçük resimler
-        // aynı doku nesnesini kullandığı için hepsi birlikte güncellenir
+        // Images changed / deleted on disk (Unity / Unreal reimport): since the scene, the Sprite Renderer and the
+        // thumbnails use the same texture object, they all update together
         {
             static auto s_LastTextureCheck = std::chrono::steady_clock::now();
             const auto now = std::chrono::steady_clock::now();
@@ -1459,22 +1491,24 @@ namespace Conqueror::Editor
             {
                 s_LastTextureCheck = now;
                 Texture2D::CheckFileChanges();
-                MaterialAsset::CheckFileChanges();   // .cqmat dışarıda değiştiyse yerinde yenile
+                MaterialAsset::CheckFileChanges();   // If a .cqmat changed outside, refresh it in place
             }
         }
-        // Düzenlenen malzeme varlıkları: sürükleme bitince diske
+        // Edited material assets: to disk when the drag ends
         MaterialEditorUI::FlushPendingSaves();
 
-        // Log paneli "Error Pause": oynarken hata gelirse duraklat
+        // The Log panel's "Error Pause": pause if an error comes while playing
         if (m_LogPanel && m_LogPanel->ConsumeErrorPauseRequest() && editorState.IsPlaying())
             OnPauseButtonPressed();
 
-        // Oyunun imleç kilidi (Unity / Unreal gibi): oynarken imleç gizli ve kilitli. Esc, Shift+F1 ya da pencere
-        // odağının kaybı kilidi bırakır, imleç Game görünümünün ortasında çıkar; bırakılmışken oyun fareyi görmez.
-        // Game görünümüne herhangi bir fare tuşuyla tıklamak kilidi geri getirir (o tık oyuna gitmez: silah ateşlenmez).
+        // The game's cursor lock (as in Unity / Unreal): while playing the cursor is hidden and locked. Esc, Shift+F1 or
+        // losing the window focus releases the lock, and the cursor appears in the middle of the Game view; while
+        // released the game does not see the mouse. Clicking the Game view with any mouse button brings the lock back
+        // (that click does not go to the game: the weapon does not fire).
         if (editorState.IsPaused())
         {
-            // Duraklatma imleci bırakır ama oyunun isteği kalır: devam edince Game görünümüne tıklamak kilitler
+            // Pausing releases the cursor but the game's request stays: on resume clicking the Game view locks
+            // it
             if (Input::GetAppliedCursorMode() != 0)
                 Input::ReleaseCursor();
         }
@@ -1485,7 +1519,8 @@ namespace Conqueror::Editor
         }
         else if (Input::GetCursorMode() != 0)
         {
-            // Odak: yalnızca odaklıyken kaybedildiği anda (Alt+Tab); başsız/odaksız pencerede kilit kalabilir
+            // Focus: only at the moment it is lost while focused (Alt+Tab); in a headless / unfocused window
+            // the lock may stay
             const bool focused = m_FocusOverride >= 0 ? m_FocusOverride == 1
                                                       : glfwGetWindowAttrib(static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()), GLFW_FOCUSED) != 0;
             const bool lostFocus = m_WindowWasFocused && !focused;
@@ -1494,7 +1529,8 @@ namespace Conqueror::Editor
                                  (ImGui::IsKeyPressed(ImGuiKey_F1, false) && ImGui::GetIO().KeyShift) || lostFocus;
             if (Input::GetAppliedCursorMode() != 0 && release)
             {
-                // ImGui ekran koordinatı -> pencere koordinatı (çoklu viewport'ta ImGui mutlak koordinat kullanır)
+                // ImGui screen coordinate -> window coordinate (with multiple viewports ImGui uses absolute
+                // coordinates)
                 glm::vec2 at(-1.0f);
                 if (m_GamePanel)
                 {
@@ -1514,12 +1550,14 @@ namespace Conqueror::Editor
                     m_GamePanel->RequestFocus();
                 }
             }
-            // Oyun kilit istiyor, kullanıcı bırakmadı ama kilit uygulanmamış (odaksız başlangıç): odak gelince kilitle
+            // The game wants the lock, the user did not release it but the lock is not applied (an unfocused start):
+            // lock when the focus comes
             else if (Input::GetAppliedCursorMode() == 0 && focused)
                 Input::RecaptureCursor();
         }
-        // Fare oyuna kilitliyken editör panelleri fareyi görmez (Hiyerarşi'de seçim, butonlar, gizmo yok);
-        // oyun tıklamaları ve klavyeyi Game görünümünün üzerinde olup olmamasından bağımsız alır
+        // While the mouse is locked to the game the editor panels do not see the mouse (no selection in
+        // the Hierarchy, buttons, gizmos); the game gets the clicks and the keyboard whether or not they
+        // are over the Game view
         {
             ImGuiIO& io = ImGui::GetIO();
             const bool captured = editorState.IsPlaying() && Input::GetAppliedCursorMode() != 0;
@@ -1530,12 +1568,12 @@ namespace Conqueror::Editor
             m_GameMouseCaptured = captured;
         }
         
-        // FPS hesapla
+        // Compute the FPS
         m_FrameTime = ts.GetMilliseconds();
         m_FPS = 1.0f / ts.GetSeconds();
         
-        // Otomatik kayıt: düzenleme modunda kurtarma kopyası (Unreal "Autosaves" gibi; sahne dosyasına dokunmaz,
-        // oyun modundaki çalışma zamanı durumu asla kaydedilmez)
+        // Auto save: a recovery copy in edit mode (like Unreal "Autosaves"; it does not touch the scene file,
+        // the runtime state in play mode is never saved)
         if (!m_CurrentScenePath.empty() && editorState.IsEditing())
         {
             m_AutoSaveTimer += ts;
@@ -1546,7 +1584,7 @@ namespace Conqueror::Editor
             }
         }
         
-        // Viewport bilgilerini her modda set et (script'ler için)
+        // Set the viewport info in every mode (for the scripts)
         if (m_ViewportPanel && m_ActiveScene)
         {
             m_ActiveScene->SetViewportBounds(m_ViewportPanel->GetViewportBounds()[0], m_ViewportPanel->GetViewportBounds()[1]);
@@ -1556,16 +1594,16 @@ namespace Conqueror::Editor
         }
 
         // Update active scene
-        // NOT: Editör sahne render'ı yalnızca ViewportPanel::OnUpdate içinden yapılır
-        // (burada ayrıca OnUpdateEditor çağırmak sahneyi/shadow'u frame başına 2 kez
-        // çizip stats'ı bozuyordu). Play modunda OnUpdateRuntime GamePanel'dedir.
+        // NOTE: the editor scene render happens only from ViewportPanel::OnUpdate (calling
+        // OnUpdateEditor here as well drew the scene / shadows twice per frame and broke the
+        // stats). In Play mode OnUpdateRuntime is in GamePanel.
         if (editorState.IsSimulating())
         {
             m_ActiveScene->OnUpdateSimulation(ts);
         }
 
-        // Parçacık önizlemesi: editörde yalnızca seçili sistemler simüle edilir (Unity gibi);
-        // sahne görünümünde "Realtime" açıksa hepsi oynar
+        // Particle preview: in the editor only the selected systems are simulated (as in Unity); if
+        // "Realtime" is on in the scene view they all play
         if (m_ActiveScene)
         {
             const bool editing = EditorState::Get().IsEditing();
@@ -1580,17 +1618,17 @@ namespace Conqueror::Editor
         {
             CQ_PROFILE_SAMPLE("SceneView.Render", Editor);
             CQ_PROFILE_GPU("Scene View");
-            // Önceki karede gösterilen Viewport görüntüsü (ImGui o görüntüyü çizdi; bu kare yeniden çizmeden önce)
+            // The Viewport image shown in the previous frame (ImGui drew that image; before this frame redraws)
             if (m_ViewportDumpLeft > 0)
                 DumpViewportFrame();
             m_ViewportPanel->OnUpdate(ts);
         }
 
-        // Bekleyen çok oyunculu başlatma ("Host" Play'e bastıktan sonra)
+        // A pending multiplayer start (after "Host" pressed Play)
         if (m_MultiplayerPanel)
             m_MultiplayerPanel->Update(!EditorState::Get().IsEditing());
 
-        // Update game panel (duraklatılmışken "Step" tek kare ilerletir)
+        // Update game panel ("Step" advances one frame while paused)
         if (m_GamePanel)
         {
             CQ_PROFILE_SAMPLE("GameView", Other);
@@ -1606,7 +1644,8 @@ namespace Conqueror::Editor
             m_UIEditorPanel->OnRender();
         }
 
-        // Betik istekleri: QuitGame -> Play durur, LoadScene -> oyun içi sahne geçişi (karenin sonunda)
+        // Script requests: QuitGame -> Play stops, LoadScene -> an in-game scene change (at the end of
+        // the frame)
         if (!editorState.IsEditing())
         {
             if (SceneManager::TakeQuitRequest())
@@ -1647,10 +1686,11 @@ namespace Conqueror::Editor
             ImGui::DockBuilderDockWindow("###TilePalette", terrain);
     }
 
-    // 306: Palette artık editör açılınca açık geldiği için Terrain'le aynı bölmede iki sekme oluyor: öndeki sekme 2D projede (Viewport
-    // 2D görünümde açıldıysa) Palette, 3D projede Terrain olur. Varsayılan yerleşim açılıştan birkaç kare sonra (ve Reset Layout'ta)
-    // yeniden kurulduğundan seçim her yeni bölmede bir kez yapılır; sonra kullanıcının tıkladığı sekme kalır. Yalnız seçili sekme
-    // değişir, klavye odağı değişmez; kullanıcı iki paneli ayrı bölmelere taşıdıysa dokunulmaz
+    // 306: since the Palette now comes open when the editor opens, it makes two tabs in the same pane as Terrain: the front tab is the
+    // Palette in a 2D project (if the Viewport opened in the 2D view), Terrain in a 3D project. Since the default layout is rebuilt a
+    // few frames after startup (and on Reset Layout), the choice is made once for every new pane; after that the tab the user clicked
+    // stays. Only the selected tab changes, the keyboard focus does not; if the user moved the two panels into separate panes they are
+    // not touched
     void EditorLayer::SelectStartupToolTab()
     {
         if (m_StartupToolTabFrames <= 0)
@@ -1674,7 +1714,8 @@ namespace Conqueror::Editor
     {
         if (m_TabWatchFrames > 0)
         {
-            // Önceki karede gönderilen pencerelerin durumu (sekme görünürlüğü o karede güncellendi)
+            // The state of the windows submitted in the previous frame (the tab visibility was
+            // updated in that frame)
             --m_TabWatchFrames;
             ImGuiWindow* w = ImGui::FindWindowByName(m_TabWatchWindow.c_str());
             ImGuiWindow* wm = ImGui::FindWindowByName((m_TabWatchWindow + " (Maximized)").c_str());
@@ -1683,7 +1724,8 @@ namespace Conqueror::Editor
                 ++m_TabWatchBad;
         }
         GameInput::CaptureImGuiFrameInput();
-        // 259: açılışta pencere boyutu kaç karedir aynı (düzen boyut sabitlenince kurulur)
+        // 259: for how many frames the window size has stayed the same at startup (the layout is
+        // set up when the size settles)
         if (!m_StartupSettled)
         {
             const ImVec2 size = ImGui::GetMainViewport()->Size;
@@ -1696,8 +1738,9 @@ namespace Conqueror::Editor
                 m_StartupLastH = size.y;
             }
         }
-        // 263: sağ ya da orta tuşla Viewport'ta gezinip (uçma, kaydırma) imleç başka bir panelin (Hierarchy, Inspector ...) üstünde
-        // bırakılınca o panelin sağ tık menüsü açılmaz: bırakma, basmanın başladığı pencereye aittir (Unity / Unreal gibi)
+        // 263: when you navigate in the Viewport with the right or middle button (flying, panning) and release the cursor over
+        // another panel (Hierarchy, Inspector ...) that panel's context menu does not open: the release belongs to the window where
+        // the press started (as in Unity / Unreal)
         {
             ImGuiContext& g = *GImGui;
             ImGuiIO& io = ImGui::GetIO();
@@ -1715,7 +1758,7 @@ namespace Conqueror::Editor
         SyncPanelContexts();
         if (!m_PendingFocusWindow.empty())
         {
-            // "Profiler" gibi görünen adlar "###Profiler" kimliğiyle açılmış olabilir
+            // Names shown like "Profiler" may have been opened with a "###Profiler" ID
             std::string name = m_PendingFocusWindow;
             if (!ImGui::FindWindowByName(name.c_str()) && ImGui::FindWindowByName(("###" + name).c_str()))
                 name = "###" + name;
@@ -1769,7 +1812,8 @@ namespace Conqueror::Editor
                     std::filesystem::create_directories(projectPath / "Assets" / "Audio");
                     std::filesystem::create_directories(projectPath / "Packages");
 
-                    // Yeni projenin sahnesi boş bir sahnedir (eskiden açık sahne, önceki projenin içeriğiyle, oraya yazılıyordu)
+                    // A new project's scene is an empty scene (the open scene, with the previous project's contents, used to be
+                    // written there)
                     std::filesystem::path scenePath = projectPath / "Assets" / "Scenes" / "Scene.cqscene";
                     auto newScene = std::make_shared<Scene>();
                     SceneSerializer sceneSerializer(newScene);
@@ -1787,7 +1831,8 @@ namespace Conqueror::Editor
                     ProjectSerializer projectSerializer(project);
                     projectSerializer.Serialize(projectFilePath);
 
-                    // 303: editör yeni projeyle yeniden başlar (aynı süreçte geçiş eski projenin durumunu taşıyordu)
+                    // 303: the editor restarts with the new project (switching in the same process carried the old
+                    // project's state)
                     CQ_CORE_INFO("New project created at: {0}", projectPath.string());
                     ImGui::CloseCurrentPopup();
                     RequestProjectSwitch(projectPath);
@@ -1812,7 +1857,8 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // 259 testi: örtünün kalktığı karede ekranın küçük gri kopyası (8 pikselde bir)
+        // The 259 test: a small grey copy of the screen at the frame the cover lifts (every 8th
+        // pixel)
         std::vector<uint8_t>& StartupRevealSnapshot()
         {
             static auto& v = *new std::vector<uint8_t>();
@@ -1837,23 +1883,25 @@ namespace Conqueror::Editor
         }
     }
 
-    // 259: editör açılırken ilk karelerde yerleşim oturmamış görünüyordu (Stats boş, sekme başlıkları yok, alt paneller büyük). Nedenleri:
-    // pencere 1920x1080 isteniyor, ekran / çalışma alanı küçükse pencere yöneticisi onu ilk karelerden sonra küçültüyordu ve düzen ilk
-    // karedeki boyutla kurulduğu için alt / yan paneller büyük kalıyordu; ImGui yeni pencereleri ilk karelerinde boyutlarını ölçmek
-    // için gizliyor; Stats ölçüm düzene girene kadar sayı yazmıyordu. Şimdi: pencere büyütülmüş açılır (EditorApp), düzen pencere
-    // boyutu sabitlenince kurulur (SetupDockspace), o kareye ve panellerin gizli ilk karelerine kadar hiçbir kare ekrana gönderilmez
-    // (örtü yok: pencere ilk kez oturmuş haliyle görünür), Stats ilk karede ekranın yenileme hızını gösterir. En geç 40 kare beklenir
+    // 259: when the editor opened the layout looked unsettled in the first frames (Stats empty, no tab titles, the bottom panels large).
+    // The causes: the window was asked for at 1920x1080, and if the screen / work area was smaller the window manager shrank it after the
+    // first frames, and since the layout was set up with the first frame's size the bottom / side panels stayed large; ImGui hides new
+    // windows in their first frames to measure their size; Stats wrote no number until the measurement entered the layout. Now: the window
+    // opens maximised (EditorApp), the layout is set up when the window size settles (SetupDockspace), and no frame goes to the screen
+    // until that frame and the panels' hidden first frames (no cover: the window appears in its settled state the first time), and Stats
+    // shows the screen's refresh rate on the first frame. At most 40 frames are waited
     void EditorLayer::UpdateStartupPresent()
     {
         if (m_StartupSettled)
         {
-            // Editörün ilk karesi ekrana verildi: açılış penceresi iki kare sonra kapanır (arada boş ekran görünmesin) (270)
+            // The editor's first frame went to the screen: the splash window closes two frames later (so no empty screen
+            // shows in between) (270)
             if (m_StartupSplashCloseIn > 0 && --m_StartupSplashCloseIn == 0)
                 LoadingScreen::Finish();
             return;
         }
-        // Ana pencere gizli başlar (proje yüklenirken yalnız açılış penceresi görünür): ilk karede gösterilir; kareler düzen
-        // oturana kadar ekrana verilmez
+        // The main window starts hidden (only the splash window is visible while the project loads): shown on the first
+        // frame; frames do not go to the screen until the layout settles
         if (m_StartupFrames == 0)
         {
             GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
@@ -1883,7 +1931,8 @@ namespace Conqueror::Editor
     {
         EventDispatcher dispatcher(e);
         dispatcher.Dispatch<WindowFileDropEvent>([this](WindowFileDropEvent& drop) {
-            // Her bırakma günlüğe yazılır: bırakma editöre hiç ulaşmadıysa (pencere sistemi) ya da içe aktarılamadıysa ayırt edilir
+            // Every drop is logged: it tells apart a drop that never reached the editor (the window system) from one that could not
+            // be imported
             CQ_CORE_INFO("Dropped on the editor: {0} item(s){1}{2}", drop.GetPaths().size(), drop.GetPaths().empty() ? "" : ", first ",
                          drop.GetPaths().empty() ? std::string() : drop.GetPaths().front());
             if (m_ContentBrowserPanel)
@@ -1936,19 +1985,22 @@ namespace Conqueror::Editor
             ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), dockspace_flags);
 
             static auto first_time = true;
-            // İlk kurulum pencere boyutu iki kare sabit kalınca (büyütme / pencere yöneticisinin küçültmesi bitince); en geç 30. karede
+            // The first setup when the window size stays fixed for two frames (when maximising / the window manager's shrinking ends);
+            // at the 30th frame at the latest
             const bool sizeSettled = m_StartupSettled || m_StartupStableFrames >= 2 || m_StartupFrames >= 30;
             if ((first_time && sizeSettled) || m_ResetLayout)
             {
                 if (first_time)
                     m_StartupLayoutFrame = m_StartupFrames;
                 if (m_ResetLayout)
-                    m_PendingFocusWindow = "Viewport";   // varsayılan yerleşimde Viewport sekmesi önde (Game arkasında)
-                // 306: yeni kurulan Terrain / Palette bölmesinde öndeki sekme yeniden seçilir (2D projede Palette, 3D'de Terrain)
+                    m_PendingFocusWindow = "Viewport";   // in the default layout the Viewport tab is in front (Game behind it)
+                // 306: in a newly set up Terrain / Palette pane the front tab is chosen again (the Palette in a 2D project,
+                // Terrain in 3D)
                 m_StartupToolTabNodeID = 0;
                 m_StartupToolTabFrames = 120;
-                // 372: 2D projenin varsayılan yerleşiminde Lighting penceresi açık gelmez (3D ışık / gökyüzü / gölge ayarları; Unity'nin
-                // 2D şablonunda da açık değildir). Menüden ya da şeritten her zaman açılabilir; 3D projelerde açık gelmeye devam eder
+                // 372: in a 2D project's default layout the Lighting window does not come open (3D light / sky / shadow settings; it is
+                // not open in Unity's 2D template either). It can always be opened from the menu or the ribbon; in 3D projects it keeps
+                // coming open
                 if ((m_ViewportPanel && m_ViewportPanel->GetEditorCamera().Is2D()) || ProjectSettings::Editor().DefaultBehaviorMode == 1)
                     m_ShowLighting = false;
                 first_time = false;
@@ -1958,21 +2010,22 @@ namespace Conqueror::Editor
                 ImGui::DockBuilderAddNode(dockspace_id, dockspace_flags | ImGuiDockNodeFlags_DockSpace);
                 ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetMainViewport()->Size);
 
-                // Önce sağ tarafı ayır (Inspector, Lighting, etc.)
+                // Split off the right side first (Inspector, Lighting, etc.)
                 auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, 0.25f, nullptr, &dockspace_id);
                 
-                // Alt tarafı ayır (Content Browser, Console)
+                // Split off the bottom (Content Browser, Console)
                 auto dock_id_down = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Down, 0.25f, nullptr, &dockspace_id);
                 
-                // Toolbar için en üstte alan ayır (Hierarchy + Viewport'un üstünde)
+                // Split off an area at the very top for the toolbar (above the Hierarchy +
+                // Viewport)
                 auto dock_id_top = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Up, 106.0f / std::max(ImGui::GetMainViewport()->Size.y * 0.75f, 400.0f), nullptr, &dockspace_id);
                 
-                // Sol tarafı ayır (Hierarchy) ve altına Terrain araçları
+                // Split off the left side (Hierarchy) and the Terrain tools below it
                 auto dock_id_left = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Left, 0.28f, nullptr, &dockspace_id);
                 auto dock_id_left_bottom = ImGui::DockBuilderSplitNode(dock_id_left, ImGuiDir_Down, 0.42f, nullptr, &dock_id_left);
                 m_ToolsDockId = dock_id_left_bottom;
 
-                // Toolbar dock node'una NoTabBar flag'i ekle
+                // Add the NoTabBar flag to the toolbar dock node
                 ImGuiDockNode* toolbar_node = ImGui::DockBuilderGetNode(dock_id_top);
                 if (toolbar_node)
                     toolbar_node->LocalFlags |= ImGuiDockNodeFlags_NoTabBar;
@@ -1985,22 +2038,22 @@ namespace Conqueror::Editor
                 ImGui::DockBuilderDockWindow("Project Settings", dock_id_right);
                 ImGui::DockBuilderDockWindow("###Multiplayer", dock_id_right);
                 ImGui::DockBuilderDockWindow("AI Assistant", dock_id_right);
-                // Unity: Navigation ve Occlusion Culling pencereleri Inspector'ın yanında sekme olarak açılır (yerleşimsiz açılınca
-                // kaydırılan metne göre dar, dikey bir şerit olup Viewport'u ve Content Browser'ı örtüyorlardı)
+                // Unity: the Navigation and Occlusion Culling windows open as tabs next to the Inspector (opened without a layout
+                // they became a narrow vertical strip sized to the wrapped text and covered the Viewport and the Content Browser)
                 ImGui::DockBuilderDockWindow("Navigation", dock_id_right);
                 ImGui::DockBuilderDockWindow("###OcclusionCulling", dock_id_right);
                 ImGui::DockBuilderDockWindow("Content Browser", dock_id_down);
                 ImGui::DockBuilderDockWindow("Log", dock_id_down);
                 ImGui::DockBuilderDockWindow("Console", dock_id_down);
                 ImGui::DockBuilderDockWindow("###Timeline", dock_id_down);
-                ImGui::DockBuilderDockWindow("###AnimationWindow", dock_id_down);   // Unity: Animation alt bölmede (Project / Console yanında)
+                ImGui::DockBuilderDockWindow("###AnimationWindow", dock_id_down);   // Unity: Animation in the bottom pane (next to Project / Console)
                 ImGui::DockBuilderDockWindow("Viewport", dockspace_id);
                 ImGui::DockBuilderDockWindow("Game", dockspace_id);
                 ImGui::DockBuilderDockWindow("###UI Editor", dockspace_id);
                 ImGui::DockBuilderDockWindow("Animator", dockspace_id);
                 ImGui::DockBuilderDockWindow("###Terrain", dock_id_left_bottom);
-                // 282: Palette Terrain'in yanında sekme (araç panelleri bölmesi); 199: Bind Widgets Hierarchy'nin yanında (UI Editor
-                // açılınca açılır, kapanınca kapanır)
+                // 282: the Palette as a tab next to Terrain (the tool panels pane); 199: Bind Widgets next to the Hierarchy (opens
+                // when the UI Editor opens, closes when it closes)
                 ImGui::DockBuilderDockWindow("###TilePalette", dock_id_left_bottom);
                 ImGui::DockBuilderDockWindow("###BindWidgets", dock_id_left);
                 ImGui::DockBuilderDockWindow("###Audio Mixer", dockspace_id);
@@ -2013,8 +2066,8 @@ namespace Conqueror::Editor
                 ImGui::DockBuilderFinish(dockspace_id);
             }
 
-            // 247: panel şeride (araç çubuğunun bölmesine) sekme olarak bırakılmışsa (o bölmenin sekme çubuğu yok: panel kaybolur) ya da
-            // eski bir yerleşim dosyasından öyle geldiyse ana alana geri alınır. Yeni bırakmayı araç çubuğunun pencere sınıfı engeller
+            // 247: if a panel was dropped as a tab onto the ribbon (into the toolbar's pane, which has no tab bar: the panel vanishes)
+            // or came that way from an old layout file, it is moved back to the main area. The toolbar's window class blocks new drops
             if (ImGuiDockNode* central = ImGui::DockBuilderGetCentralNode(ImGui::GetID("MyDockSpace")))
                 m_CentralDockId = central->ID;
             if (m_ToolbarDockId && m_CentralDockId)
@@ -2023,7 +2076,7 @@ namespace Conqueror::Editor
                     {
                         CQ_CORE_WARN("[Editor] '{0}' was docked into the toolbar: moved back to the main area", w->Name);
                         ImGui::DockBuilderDockWindow(w->Name, m_CentralDockId);
-                        m_PendingFocusWindow = w->Name;   // geri gelen panel sekmesi öne (başka sekmenin arkasında kalmasın)
+                        m_PendingFocusWindow = w->Name;   // the returning panel's tab to the front (so it does not stay behind another tab)
                     }
         }
 
@@ -2039,14 +2092,15 @@ namespace Conqueror::Editor
             GameObjectMenu();
             WindowMenu();
             AddonsMenu();
-            // 373: Help en sonda (Unity, Unreal, Godot ve masaüstü uygulamalarında olduğu gibi)
+            // 373: Help at the very end (as in Unity, Unreal, Godot and desktop applications)
             BuildMenu();
             DebugMenu();
             HelpMenu();
             SelfTestReportWindow();
 
             float buttonWidth = 50.0f;
-            // Unity durum çubuğundaki böcek: Debug Mode açıkken görünür, tıklanınca Release'e döner
+            // The bug in the Unity status bar: visible while Debug Mode is on, clicking it returns
+            // to Release
             if (Scripting::ScriptDebugMode())
             {
                 const float debugWidth = ImGui::CalcTextSize(ICON_FA_BUG "  Debug Mode").x + 16.0f;
@@ -2079,8 +2133,9 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Ribbon düğmesi: üstte ikon, altta etiket (Roblox Studio / Office tarzı)
-        // id: etiket değişiyorsa (kayıt süresi gibi) sabit kimlik; yoksa basma/bırakma arasında tıklama kaybolur
+        // Ribbon button: an icon on top, a label below (Roblox Studio / Office style)
+        // id: a fixed ID if the label changes (like the recording time); otherwise the click is lost between
+        // press and release
         bool RibbonButton(const char* icon, const char* label, const char* tooltip, bool active = false, float width = 0.0f, bool enabled = true,
                           const char* id = nullptr)
         {
@@ -2145,8 +2200,8 @@ namespace Conqueror::Editor
     {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 2.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
-        // 247: şerit bölmesine başka panel sekme olarak eklenemez, bölünemez, şerit yerinden sökülemez (Viewport'u üst çubuğa sürükleyince
-        // kayboluyordu: bölmenin sekme çubuğu olmadığından yalnız şerit görünüyordu)
+        // 247: no other panel can be added to the ribbon pane as a tab, it cannot be split, and the ribbon cannot be undocked (dragging
+        // the Viewport onto the top bar made it vanish: since the pane has no tab bar only the ribbon was visible)
         {
             ImGuiWindowClass toolbarClass;
             toolbarClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoDockingSplit | ImGuiDockNodeFlags_NoUndocking
@@ -2160,7 +2215,7 @@ namespace Conqueror::Editor
         auto& editorState = EditorState::Get();
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        // ---- Sekme şeridi
+        // ---- Tab strip
         static const char* tabs[] = { "HOME", "CREATE", "PLAY", "VIEW", "ADDONS" };
         {
             ImVec2 p0 = ImGui::GetCursorScreenPos();
@@ -2182,7 +2237,7 @@ namespace Conqueror::Editor
                     dl->AddRectFilled(p, ImVec2(p.x + ts.x + 26.0f, p.y + 22.0f), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.06f)), 4.0f, ImDrawFlags_RoundCornersTop);
                 dl->AddText(ImVec2(p.x + 13.0f, p.y + (22.0f - ts.y) * 0.5f), ImGui::GetColorU32(active ? ImGuiCol_Text : ImGuiCol_TextDisabled), tabs[i]);
             }
-            // Sağ: sahne adı
+            // Right: the scene name
             std::string sceneName = m_PrefabStage.Active ? m_PrefabStage.Path.stem().string() + " (Prefab)"
                                   : m_CurrentScenePath.empty() ? std::string("Untitled") : m_CurrentScenePath.stem().string();
             ImVec2 ns = ImGui::CalcTextSize(sceneName.c_str());
@@ -2190,11 +2245,12 @@ namespace Conqueror::Editor
             dl->AddLine(ImVec2(p0.x - 6.0f, p0.y + 22.0f), ImVec2(p0.x + ImGui::GetWindowWidth(), p0.y + 22.0f), ImGui::GetColorU32(ImGuiCol_Separator));
         }
 
-        // ---- Ribbon içeriği
+        // ---- Ribbon contents
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + 3.0f));
         const float top = ImGui::GetCursorScreenPos().y;
-        // Sağdaki oynatma grubunun gerçek genişliği (Play, Pause, Step 46 + Record 52 + kayıt ayarları oku, aralar ve ayırıcı payı):
-        // eskiden sabit 270 px ayrılıyor, okun sağında ~50 px boş kalıyor, sol şeritteki gruplar sığmıyordu
+        // The real width of the play group on the right (Play, Pause, Step 46 + Record 52 + the recording settings arrow, the gaps
+        // and the separator margin): a fixed 270 px used to be reserved, ~50 px stayed empty to the right of the arrow, and the
+        // groups in the left ribbon did not fit
         const float recCaretW = std::max(20.0f, ImGui::CalcTextSize(ICON_FA_CARET_DOWN).x + 12.0f);
         const float playGroupW = 3 * 46.0f + 52.0f + recCaretW + 3 * ImGui::GetStyle().ItemSpacing.x + 8.0f + 4.0f;
         ImGui::BeginChild("##ribbon", ImVec2(ImGui::GetContentRegionAvail().x - playGroupW, 74.0f), ImGuiChildFlags_None,
@@ -2282,7 +2338,8 @@ namespace Conqueror::Editor
                     ImGui::EndPopup();
                 }
                 ImGui::SameLine();
-                // Shape: temel şekil ekler (Roblox'taki "Part"); okuyla şekil seçilir
+                // Shape: adds a basic shape (the "Part" in Roblox); the shape is chosen with the
+                // arrow
                 if (RibbonButton(ICON_FA_SHAPES, "Shape", "Insert a basic shape (cube, sphere, cylinder, plane)"))
                     ImGui::OpenPopup("##RibbonShape");
                 if (ImGui::BeginPopup("##RibbonShape"))
@@ -2461,7 +2518,7 @@ namespace Conqueror::Editor
                 if (m_VisualScriptPanel && RibbonButton(ICON_FA_DIAGRAM_PROJECT, "Visual", "Visual Script editor", m_VisualScriptPanel->GetIsOpen()))
                     m_VisualScriptPanel->GetIsOpen() = !m_VisualScriptPanel->GetIsOpen();
                 ImGui::SameLine();
-                // 199: UI Editor (seçili canvas ya da UI öğesi açılır)
+                // 199: UI Editor (the selected canvas or UI element opens)
                 if (m_UIEditorPanel && RibbonButton(ICON_FA_OBJECT_GROUP, "UI", "UI Editor: design Screen Space canvases (HUD, menus)", m_UIEditorPanel->IsOpen()))
                 {
                     if (m_UIEditorPanel->IsOpen())
@@ -2502,8 +2559,9 @@ namespace Conqueror::Editor
                 if (RibbonButton(ICON_FA_ARROWS_ROTATE, "Reload", "Reload all addons (after editing their scripts)"))
                     AddonHost::Get().ReloadAll();
                 EndRibbonGroup(g, top);
-                // Her etkin addon: kendi grubu (araç düğmeleri + prefab ekleme + paneller).
-                // Şeride sığmayan gruplar en sondaki "More" düğmesinin menüsüne alt menü olarak toplanır.
+                // Every enabled addon: its own group (tool buttons + prefab insertion + panels). The
+                // groups that do not fit on the ribbon are gathered as submenus in the menu of the "More"
+                // button at the very end.
                 int shown = 0;
                 std::vector<AddonHost::Instance*> overflow;
                 ImFont* ribbonFont = ImGui::GetFont();
@@ -2621,7 +2679,7 @@ namespace Conqueror::Editor
         }
         ImGui::EndChild();
 
-        // ---- Sağ (her sekmede): oynatma + kayıt
+        // ---- Right (on every tab): play + record
         ImGui::SameLine(0.0f, 0.0f);
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - playGroupW, top));
         {
@@ -2669,8 +2727,8 @@ namespace Conqueror::Editor
             ImGui::SameLine(0, 0);
             const bool recordingNow = recording;
             (void)recordingNow;
-            // Ok simgesi kutunun tam ortasında: glyph'in görünen (mürekkep) sınırlarına göre piksel hassasında
-            // ortalanır; metin hizalaması ilerleme genişliğini kullandığından oku ~1 px sola kaçırıyordu
+            // The arrow icon exactly in the middle of the box: centred to the pixel by the glyph's visible
+            // (ink) bounds; text alignment uses the advance width and pushed the arrow ~1 px to the left
             const float caretWidth = std::max(20.0f, ImGui::CalcTextSize(ICON_FA_CARET_DOWN).x + 12.0f);
             const ImVec2 caretPos = ImGui::GetCursorScreenPos();
             if (ImGui::Button("##recopts", ImVec2(caretWidth, 54.0f)))
@@ -2697,7 +2755,7 @@ namespace Conqueror::Editor
                 if (UI::Combo("Frame Rate", fpsIndex, fpsNames, 4))
                     rs.FrameRate = fpsValues[fpsIndex];
                 UI::SliderFloat("Quality", rs.Quality, 0.0f, 1.0f);
-                // Tam çıkış çözünürlüğü (Unity Recorder "Output Resolution"): Game View boyutu ya da yazılan genişlik x yükseklik
+                // The full output resolution (Unity Recorder "Output Resolution"): the Game View size or the typed width x height
                 {
                     const char* sizeNames[] = { "Game View", "Custom", "3840 x 2160 (4K)", "2560 x 1440", "1920 x 1080", "1280 x 720", "1080 x 1920", "1080 x 1080" };
                     const int sizeW[] = { 0, -1, 3840, 2560, 1920, 1280, 1080, 1080 }, sizeH[] = { 0, -1, 2160, 1440, 1080, 720, 1920, 1080 };
@@ -2761,13 +2819,14 @@ namespace Conqueror::Editor
 
     void EditorLayer::RenderPanels()
     {
-        // Sürüm denetimi durumları (arka planda, birkaç saniyede bir)
+        // Version control states (in the background, every few seconds)
         VersionControl::Update();
-        // Create menüsünden Viewport'a sürükleme menü kapandıktan sonra da sürer (Hierarchy gizli olsa bile)
+        // Dragging from the Create menu into the Viewport goes on after the menu closes too (even if the
+        // Hierarchy is hidden)
         HierarchyPanel::UpdateCreateDrag();
         if (m_ShowHierarchy && m_HierarchyPanel)
         {
-            // Prefab Mode'da kök satırı prefab'in adı (Unity)
+            // In Prefab Mode the root row is the prefab's name (Unity)
             m_HierarchyPanel->SetSceneName(m_PrefabStage.Active ? m_PrefabStage.Path.stem().string()
                                            : m_CurrentScenePath.empty() ? std::string("Untitled") : m_CurrentScenePath.stem().string());
             m_HierarchyPanel->OnImGuiRender();
@@ -2795,14 +2854,14 @@ namespace Conqueror::Editor
             if (m_ShowTimeline)
                 m_TimelinePanel->OnImGuiRender(&m_ShowTimeline, !EditorState::Get().IsEditing());
             else
-                m_TimelinePanel->StopPreview();   // pencere kapanınca önizlenen nesneler geri yüklenir
+                m_TimelinePanel->StopPreview();   // the previewed objects are restored when the window closes
         }
         if (m_AnimationWindow)
         {
             if (m_ShowAnimation)
                 m_AnimationWindow->OnImGuiRender(&m_ShowAnimation, !EditorState::Get().IsEditing());
             else
-                m_AnimationWindow->StopPreview();   // Unity: pencere kapanınca canlandırılan değerler geri döner
+                m_AnimationWindow->StopPreview();   // Unity: the animated values return when the window closes
         }
         if (m_BuildSettingsPanel && (m_ShowBuildSettings || BuildPipeline::Get().IsRunning()))
         {
@@ -2813,7 +2872,7 @@ namespace Conqueror::Editor
         {
             if (m_ShowProfiler)
                 m_ProfilerPanel->OnImGuiRender(&m_ShowProfiler);
-            // Unity gibi: yalnızca pencere açıkken kare kaydı (sonraki kareden itibaren)
+            // As in Unity: frame recording only while the window is open (from the next frame on)
             m_ProfilerPanel->UpdateRecordingState(m_ShowProfiler);
         }
 
@@ -2823,18 +2882,19 @@ namespace Conqueror::Editor
         if (m_ShowTerrain && m_TerrainPanel)
             m_TerrainPanel->OnImGuiRender(&m_ShowTerrain);
 
-        // 282: Palette açılırken eski varsayılan yerindeyse (Hierarchy'nin yanında, eski yerleşim dosyalarından) ya da hiç yerleşmemişse
-        // Terrain'in bölmesine sekme olarak taşınır; kullanıcının başka bir yere taşıdığı Palette olduğu yerde kalır
+        // 282: when the Palette opens, if it is in its old default place (next to the Hierarchy, from old layout files) or not docked at
+        // all, it is moved as a tab into Terrain's pane; a Palette the user moved elsewhere stays where it is
         if (m_ShowTilePalette && !m_PaletteWasShown)
             DockPaletteNextToTerrain();
         m_PaletteWasShown = m_ShowTilePalette;
         if (m_ShowTilePalette && m_TilePalettePanel)
             m_TilePalettePanel->OnImGuiRender(&m_ShowTilePalette);
-        // 306: açılışta Terrain ile Palette'in bölmesinde öndeki sekme (2D projede Palette, 3D projede Terrain)
+        // 306: the front tab in the pane of Terrain and the Palette at startup (the Palette in a 2D project,
+        // Terrain in a 3D project)
         SelectStartupToolTab();
-        // 199 + 306: UI Editor, Blueprint (Visual Script) ya da Shader Graph açılınca Palette o düzenleyicinin kategorisinde açılır
-        // (Terrain'in yanında, 282; UI Editor'le Bind Widgets de). Palette kapalıyken onu düzenleyiciler açtıysa, açan düzenleyicilerin
-        // hepsi kapanınca Palette de kapanır; kullanıcı Palette'i kendisi kapatırsa bu bağ kopar
+        // 199 + 306: when the UI Editor, Blueprint (Visual Script) or Shader Graph opens, the Palette opens in that editor's category
+        // (next to Terrain, 282; with the UI Editor, Bind Widgets too). If the editors opened the Palette while it was closed, the
+        // Palette closes when all the editors that opened it close; if the user closes the Palette themselves this link breaks
         {
             const auto& hooks = Palette::GetHooks();
             const bool open[3] = {
@@ -2893,7 +2953,7 @@ namespace Conqueror::Editor
         if (m_ShowContentBrowser && m_ContentBrowserPanel)
             m_ContentBrowserPanel->OnImGuiRender();
         else if (m_ContentBrowserPanel)
-            m_ContentBrowserPanel->ImportPendingDrops();   // panel kapalıyken bırakılan dosyalar da içe aktarılır
+            m_ContentBrowserPanel->ImportPendingDrops();   // files dropped while the panel is closed are imported too
 
         if (m_ShowLog && m_LogPanel)
             m_LogPanel->OnImGuiRender(&m_ShowLog);
@@ -2901,7 +2961,7 @@ namespace Conqueror::Editor
         if (m_ShowConsole && m_ConsolePanel)
             m_ConsolePanel->OnImGuiRender(&m_ShowConsole);
 
-        // Stats artık Scene/Game görünümlerinde sabit, katlanabilir katman olarak çiziliyor
+        // Stats is now drawn as a fixed, collapsible overlay in the Scene / Game views
 
 
         if (m_AnimatorPanel)
@@ -2922,7 +2982,7 @@ namespace Conqueror::Editor
             m_NodeAssetPanel->OnImGuiRender();
         if (m_TestRunnerPanel && m_TestRunnerPanel->GetIsOpen())
             m_TestRunnerPanel->OnImGuiRender();
-        VersionControlPanel::Get().OnImGuiRender();   // kapalıyken de arka plan işlerinin sonuçlarını alır
+        VersionControlPanel::Get().OnImGuiRender();   // it takes the results of the background jobs while closed too
 
         if (m_InputActionsEditor)
             m_InputActionsEditor->OnImGuiRender();
@@ -2983,10 +3043,12 @@ namespace Conqueror::Editor
     void EditorLayer::OnPlayButtonPressed()
     {
         auto& editorState = EditorState::Get();
-        // Prefab Mode açıkken Play: prefab kaydedilir, sahneye dönülür, sonra oynatılır
+        // Play while Prefab Mode is open: the prefab is saved, we return to the scene, then it
+        // plays
         if (m_PrefabStage.Active && editorState.IsEditing())
             ClosePrefabMode(true);
-        // 199: Bind Widgets — betiklerin adıyla beklediği zorunlu UI öğeleri eksikse oynatılmaz (Unreal'deki derleme hatası gibi)
+        // 199: Bind Widgets — it does not play if required UI elements the scripts expect by name are missing (like a compile
+        // error in Unreal)
         if (editorState.IsEditing() && m_ActiveScene)
         {
             std::vector<std::string> missing;
@@ -3006,7 +3068,7 @@ namespace Conqueror::Editor
         if (editorState.IsEditing())
         {
             Visual::Debugger::ClearHits();
-            // Zaman çizelgesi önizlemesi oyun kopyasına taşınmasın
+            // So the timeline preview is not carried into the game copy
             if (m_TimelinePanel)
                 m_TimelinePanel->StopPreview();
             if (m_AnimationWindow)
@@ -3014,12 +3076,12 @@ namespace Conqueror::Editor
             if (m_LogPanel)
                 m_LogPanel->OnPlay();
             CQ_PROFILE_SAMPLE("Play.Start", Editor);
-            // Sprite Atlas: kaynakları değişen atlaslar Play'den önce yeniden paketlenir (Unity gibi)
+            // Sprite Atlas: atlases whose sources changed are repacked before Play (as in Unity)
             {
                 CQ_PROFILE_SAMPLE("Play.SpriteAtlases", Editor);
                 SpriteAtlases::PackAllIfStale();
             }
-            // Editor scene'i direkt memory'den klonla (YAML yok, disk I/O yok)
+            // Clone the editor scene directly from memory (no YAML, no disk I/O)
             uint64_t selectedUUID = GetSelectedEntityUUID();
             m_RuntimeScene = std::make_shared<Scene>();
             {
@@ -3028,29 +3090,32 @@ namespace Conqueror::Editor
             }
             {
                 CQ_PROFILE_SAMPLE("Play.RuntimeStart", Editor);
-                // Yerelleştirme Remaps oyunda geçerli (dile göre doku / ses / yazı tipi karşılıkları)
+                // The Localization Remaps apply in the game (texture / sound / font substitutes by
+                // language)
                 Localization::SetRemapsActive(true);
-                GodotNodes::InstantiateAutoloads(*m_RuntimeScene);   // Project Settings > Autoload (sahne değişince kalır)
+                GodotNodes::InstantiateAutoloads(*m_RuntimeScene);   // Project Settings > Autoload (stays when the scene changes)
                 m_RuntimeScene->OnRuntimeStart();
             }
             
-            // Active scene'i runtime'a çevir
+            // Turn the active scene into the runtime
             m_ActiveScene = m_RuntimeScene;
-            // 274: Viewport başka bir sahneyi (oyun kopyası, başlarken oluşan UI Widget öğeleri) göstermeye başlar: bütün kenar
-            // yumuşatma yöntemlerinin zamansal geçmişi sıfırlanır (yoksa eski görüntü bir süre üstte kalıyordu)
+            // 274: the Viewport starts showing another scene (the game copy, the UI Widget elements created at start): the
+            // temporal history of every anti-aliasing method is reset (otherwise the old image stayed on top for a while)
             if (m_ViewportPanel)
                 m_ViewportPanel->GetPostProcessStack().ResetTemporalHistory();
             SceneManager::Reset();
             SceneManager::SetActiveScenePath(m_CurrentScenePath);
             
-            // Tüm panelleri yeni (çalışma zamanı) sahneye bağla; seçim klondaki aynı varlığa taşınır
+            // Bind all panels to the new (runtime) scene; the selection moves to the same entity in
+            // the clone
             {
                 CQ_PROFILE_SAMPLE("Play.RefreshPanels", Editor);
                 RefreshAllPanels();
                 RestoreSelectionByUUID(selectedUUID);
             }
 
-            // Unity gibi: Play oyun görünümünü öne getirir (klavye odağı oyuna gider); Stop sahne görünümüne döner
+            // As in Unity: Play brings the game view to the front (the keyboard focus goes to the game); Stop
+            // returns to the scene view
             m_ReturnToViewportOnStop = m_ViewportPanel && m_ViewportPanel->IsTabVisible();
             m_PendingFocusWindow = "Game";
 
@@ -3067,9 +3132,10 @@ namespace Conqueror::Editor
 
     void EditorLayer::LoadRuntimeScene(const std::filesystem::path& path)
     {
-        // Oyun içi sahne geçişi: editör sahnesi değişmez, Stop'ta ona dönülür
+        // An in-game scene change: the editor scene does not change, Stop returns to it
         auto scene = std::make_shared<Scene>();
-        // DontDestroyOnLoad / Autoload nesneleri yeni sahneye (yüklemeden önce: aynı tanıtıcılar boş sahnede serbest)
+        // DontDestroyOnLoad / Autoload objects to the new scene (before loading: the same handles are free in the
+        // empty scene)
         if (m_RuntimeScene)
             scene->AdoptPersistent(*m_RuntimeScene);
         SceneSerializer serializer(scene);
@@ -3087,7 +3153,8 @@ namespace Conqueror::Editor
             m_RuntimeScene->StopAllAudio();
         }
         m_RuntimeScene = scene;
-        // 295: oyun sırasında Prefab Mode açıksa paneller prefab'da kalır; çıkınca oyunun yeni sahnesi gösterilir
+        // 295: if Prefab Mode is open during play the panels stay on the prefab; on exit the game's new scene is
+        // shown
         if (m_PrefabStage.Active)
             m_PrefabStage.SavedScene = scene;
         else
@@ -3116,26 +3183,27 @@ namespace Conqueror::Editor
         
         if (!editorState.IsEditing())
         {
-            // Unity: Play bitince açık AssetBundle'lar kapanır
+            // Unity: the open AssetBundles close when Play ends
             AssetBundles::UnloadAll();
-            // Seçili entity'nin UUID'sini kaydet (çalışma zamanı sahnesi silinmeden önce)
+            // Save the selected entity's UUID (before the runtime scene is deleted)
             uint64_t selectedUUID = GetSelectedEntityUUID();
             
-            // Runtime scene'i temizle
+            // Clear the runtime scene
             if (m_RuntimeScene)
             {
                 m_RuntimeScene->OnRuntimeStop();
                 m_RuntimeScene->StopAllAudio();
             }
             m_RuntimeScene.reset();
-            // Oyunun kilitlediği imleci editöre geri ver
+            // Give the cursor the game locked back to the editor
             Input::SetCursorMode(0);
             
-            // Editor scene audio'yu da durdur
+            // Stop the editor scene audio too
             if (m_EditorScene)
                 m_EditorScene->StopAllAudio();
             
-            // Editor scene'e geri dön. 295: oyun sırasında açılan Prefab Mode açık kalır (Unity gibi); çıkınca editör sahnesine dönülür
+            // Return to the editor scene. 295: a Prefab Mode opened during play stays open (as in Unity); on exit we return to the
+            // editor scene
             if (m_PrefabStage.Active)
             {
                 m_PrefabStage.SavedScene = m_EditorScene;
@@ -3143,15 +3211,16 @@ namespace Conqueror::Editor
             }
             else
                 m_ActiveScene = m_EditorScene;
-            // 274: oyun durunca oyunda oluşan menü / HUD öğeleri silinir; Viewport'un zamansal geçmişi (TAA, FSR 2, TAAU ... hepsi)
-            // sıfırlanır, yoksa menünün soluk izi bir an Viewport'ta kalıyordu
+            // 274: when the game stops, the menu / HUD elements created in the game are deleted; the Viewport's temporal history
+            // (TAA, FSR 2, TAAU ... all) is reset, otherwise a faint trail of the menu stayed in the Viewport for a moment
             if (m_ViewportPanel)
                 m_ViewportPanel->GetPostProcessStack().ResetTemporalHistory();
-            // Oyunda betiğin seçtiği dil ve dile göre yüklenen karşılık dokular geri alınır (düzenleyici asıl dosyaları gösterir)
+            // The language the script chose in the game and the substitute textures loaded by language are undone (the editor
+            // shows the real files)
             Localization::SetRemapsActive(false);
             Localization::SetLocale(std::string());
             
-            // Tüm panelleri editör sahnesine geri bağla
+            // Bind all panels back to the editor scene
             RefreshAllPanels();
             if (m_ReturnToViewportOnStop)
                 m_PendingFocusWindow = "Viewport";
@@ -3160,7 +3229,7 @@ namespace Conqueror::Editor
             if (Recorder::IsRecording() && Recorder::Settings().StopWithPlay)
                 Recorder::Stop();
 
-            // Seçili entity'yi UUID ile yeniden bul
+            // Find the selected entity again by UUID
             RestoreSelectionByUUID(selectedUUID);
             
             editorState.SetSceneState(SceneState::Edit);
@@ -3296,7 +3365,7 @@ namespace Conqueror::Editor
             if (created)
                 SelectEntityEverywhere(created);
 
-            // Addon prefab'ları
+            // Addon prefabs
             bool anyInsert = false;
             for (auto& inst : AddonHost::Get().GetInstances())
                 anyInsert |= !inst->Manifest.Inserts.empty();
@@ -3335,7 +3404,8 @@ namespace Conqueror::Editor
 
     void EditorLayer::FeedGameInput()
     {
-        // Klavye yalnızca oyun görünümü odaktayken, yeni tıklamalar fare üzerindeyken oyuna gider (Unity gibi)
+        // The keyboard goes to the game only while the game view is focused, new clicks while the mouse is
+        // over it (as in Unity)
         const bool playing = !EditorState::Get().IsEditing();
         GameInput::FeedFromImGui(playing && m_GamePanel && (m_GamePanel->IsViewportFocused() || m_GameMouseCaptured),
                                  playing && m_GamePanel && (m_GamePanel->IsViewportHovered() || m_GameMouseCaptured));
@@ -3429,11 +3499,12 @@ namespace Conqueror::Editor
     {
         if (ImGui::BeginMenu("Window"))
         {
-            // 280: Unity'nin Window menüsü gibi kategoriler (General, Rendering, Animation, Sequencing, Audio, 2D, Terrain, AI,
-            // Analysis ...); paket / sürüm denetimi pencereleri Unity'deki gibi üst düzeyde
+            // 280: categories like Unity's Window menu (General, Rendering, Animation, Sequencing, Audio, 2D, Terrain, AI,
+            // Analysis ...); the package / version control windows at the top level as in Unity
             if (ImGui::BeginMenu("General"))
             {
-                // Unity Window > General > Scene / Game gibi: açar ve öne getirir (başka sekmenin arkasında kalmışsa da görünür olur)
+                // Like Unity Window > General > Scene / Game: opens it and brings it to the front (it becomes visible even if it was
+                // behind another tab)
                 if (ImGui::MenuItem("Viewport", nullptr, m_ShowViewport))
                 {
                     m_ShowViewport = true;
@@ -3483,7 +3554,8 @@ namespace Conqueror::Editor
             }
             if (ImGui::BeginMenu("2D"))
             {
-                // 281: panelin adı "Palette" (Tiles, UI, Blueprint, Shader kategorileri); varlık türü yine "Tile Palette"
+                // 281: the panel's name is "Palette" (the Tiles, UI, Blueprint, Shader categories); the asset type is
+                // still "Tile Palette"
                 if (ImGui::MenuItem("Palette", nullptr, m_ShowTilePalette))
                 {
                     m_ShowTilePalette = !m_ShowTilePalette;
@@ -3531,7 +3603,8 @@ namespace Conqueror::Editor
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout", nullptr, false))
             {
-                // Unity Window > Layouts > Default: varsayılan yerleşim (kaybolan ya da yanlış yere bırakılan paneller yerine döner)
+                // Unity Window > Layouts > Default: the default layout (panels that vanished or were dropped in the wrong place
+                // return)
                 m_ResetLayout = true;
                 m_ShowViewport = true;
                 m_ShowGame = true;
@@ -3575,9 +3648,9 @@ namespace Conqueror::Editor
         DrawNewSceneDialog();
         DrawMessagePopup();
 
-        // Konum her kare BeginPopupModal'dan hemen önce verilir: araya giren kapalı popup'lar
-        // (kurtarma / kaydedilmemiş değişiklik) SetNextWindow* verisini tüketiyordu ve pencere üstte açılıyordu
-        // Genişlik GPU satırına göre (uzun sürücü adları taşmasın), ekranın %90'ını geçmez
+        // The position is given every frame right before BeginPopupModal: closed popups coming in between
+        // (recovery / unsaved changes) consumed the SetNextWindow* data and the window opened at the top
+        // The width by the GPU row (so long driver names do not overflow), not more than 90 % of the screen
         {
             const std::string gfx = std::string(RendererAPI::GetBackendName()) + "  |  " + RendererAPI::GetDeviceDescription();
             const float maxW = ImGui::GetMainViewport()->Size.x * 0.9f;
@@ -3637,7 +3710,8 @@ namespace Conqueror::Editor
 
     void EditorLayer::SyncScriptDebugSetting()
     {
-        // Unity'de Code Optimization kullanıcının proje ayarıdır (UserSettings): proje değişince okunur
+        // In Unity Code Optimization is the user's project setting (UserSettings): read when the
+        // project changes
         auto project = Project::GetActive();
         if (project.get() == m_ScriptDebugProject)
             return;
@@ -3721,7 +3795,7 @@ namespace Conqueror::Editor
         ImGui::Separator();
         if (ImGui::BeginMenu("Rendering"))
         {
-            // Test ayarı: menüler ve seçim kuralları başka bir GPU'daymış gibi (Unreal'in cihaz profili önizlemesi gibi)
+            // A test setting: the menus and choice rules as if on another GPU (like Unreal's device profile preview)
             if (ImGui::BeginMenu("Simulate GPU"))
             {
                 const std::string& current = AntiAliasing::GetSimulatedGPU();
@@ -3826,12 +3900,12 @@ namespace Conqueror::Editor
 
     void EditorLayer::NewScene()
     {
-        ClosePrefabMode(true);   // Prefab Mode açıksa önce prefab kaydedilip sahneye dönülür
+        ClosePrefabMode(true);   // If Prefab Mode is open the prefab is saved first and we return to the scene
         m_ActiveScene = std::make_shared<Scene>();
         m_EditorScene = m_ActiveScene;
         m_CurrentScenePath.clear();
         
-        // Panelleri güncelle; önceki sahneye ait seçim bırakılır
+        // Update the panels; the selection belonging to the previous scene is dropped
         RefreshAllPanels();
         SelectEntityEverywhere({});
 
@@ -3853,14 +3927,14 @@ namespace Conqueror::Editor
 
     bool EditorLayer::OpenScene(const std::filesystem::path& path)
     {
-        ClosePrefabMode(true);   // Prefab Mode açıksa önce prefab kaydedilip sahneye dönülür (sahne kaybolmasın)
+        ClosePrefabMode(true);   // If Prefab Mode is open the prefab is saved first and we return to the scene (so the scene is not lost)
         if (!std::filesystem::exists(path))
         {
             CQ_CORE_ERROR("Scene not found: {0}", path.string());
             return false;
         }
 
-        // Oynatma sırasında sahne değişirse önce durdur
+        // If the scene changes during play, stop first
         if (!EditorState::Get().IsEditing())
             OnStopButtonPressed();
 
@@ -3889,10 +3963,11 @@ namespace Conqueror::Editor
     }
 
     // ---------------------------------------------------------------- 218: Prefab Mode (Unity)
-    // Prefab'e çift tıklayınca sahne bir kenara konur, prefab boş bir aşama sahnesinde açılır (sahnenin ışık / gökyüzü ayarlarıyla).
-    // Hierarchy'nin üstünde yol çubuğu: geri (sahneye dön), prefab adı, Auto Save, Save. Auto Save açıkken her değişiklik yarım saniye
-    // içinde prefab dosyasına yazılır; kapalıyken çıkarken sorulur. Geri alma geçmişi sahneninkinden ayrıdır. Çıkınca sahnedeki, prefab'den
-    // farkı olmayan kopyalar yeni prefab'le yenilenir (konum / ad korunur); farklı (override'lı) kopyalar olduğu gibi kalır
+    // Double-clicking a prefab sets the scene aside and opens the prefab in an empty stage scene (with the scene's light / sky settings). A
+    // path bar above the Hierarchy: back (return to the scene), the prefab name, Auto Save, Save. With Auto Save on every change is written
+    // into the prefab file within half a second; with it off you are asked on exit. The undo history is separate from the scene's. On exit
+    // the copies in the scene with no difference from the prefab are refreshed with the new prefab (the position / name are kept); copies
+    // that differ (with overrides) stay as they are
     namespace
     {
         std::string ReadWholeFile(const std::filesystem::path& p)
@@ -3907,8 +3982,8 @@ namespace Conqueror::Editor
         }
     }
 
-    // 199: sahnedeki canvas'ı UI Widget dosyasına çevir: dosya yazılır, canvas yerine aynı adlı, UI Widget bileşenli bir varlık kalır
-    // (geri alınabilir). Betikler öğeleri oyun başında yine adlarıyla bulur
+    // 199: turn a canvas in the scene into a UI Widget file: the file is written, and in place of the canvas an entity with the same
+    // name and a UI Widget component stays (undoable). The scripts still find the elements by name at game start
     bool EditorLayer::ConvertCanvasToWidget(Entity canvas, const std::string& file)
     {
         if (!m_ActiveScene || !canvas || !canvas.HasComponent<CanvasComponent>())
@@ -3939,7 +4014,8 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // 199: UI Widget dosyası: Prefab Mode aşaması (Hierarchy widget'ın ağacını gösterir) + UI Editor kök canvas'ta
+    // 199: a UI Widget file: the Prefab Mode stage (the Hierarchy shows the widget's tree) + the UI Editor on the
+    // root canvas
     bool EditorLayer::OpenWidget(const std::filesystem::path& path)
     {
         if (!OpenPrefabMode(path))
@@ -3955,9 +4031,9 @@ namespace Conqueror::Editor
 
     bool EditorLayer::OpenPrefabMode(const std::filesystem::path& path)
     {
-        // 295: oyun çalışırken de açılır (Unity'nin Play Mode'daki Prefab Mode'u, Unreal'ın PIE sırasında Widget Blueprint editörü gibi):
-        // oyun Game görünümünde sürer, Viewport / Hierarchy / Inspector / UI Editor prefab'ı gösterir. Eskiden "Stop Play mode before
-        // opening a prefab." deyip açmıyordu (oyun sırasında widget'a tıklayınca UI Editor'de hiçbir şey açılmıyordu)
+        // 295: it opens while the game runs too (like Unity's Prefab Mode in Play Mode, Unreal's Widget Blueprint editor during PIE): the
+        // game goes on in the Game view, and the Viewport / Hierarchy / Inspector / UI Editor show the prefab. It used to say "Stop Play
+        // mode before opening a prefab." and not open (clicking a widget during play opened nothing in the UI Editor)
         const bool playing = !EditorState::Get().IsEditing();
         if (m_PrefabStage.Active)
         {
@@ -3968,7 +4044,8 @@ namespace Conqueror::Editor
         auto stage = std::make_shared<Scene>();
         if (m_ActiveScene)
             stage->GetRenderSettings() = m_ActiveScene->GetRenderSettings();
-        // UI Widget: öğeler dosyadaki kimlikleriyle açılır ve öyle kaydedilir (sahnedeki başvurular kopmasın)
+        // UI Widget: the elements open with their IDs in the file and are saved that way (so the references
+        // in the scene do not break)
         const bool widget = path.extension() == UIWidgets::Extension;
         Entity root = widget ? PrefabSerializer::Instantiate(*stage, path.string(), {}, nullptr, true) : PrefabSerializer::Deserialize(stage, path);
         if (!root)
@@ -3984,18 +4061,19 @@ namespace Conqueror::Editor
         s.SavedEditorScene = m_EditorScene;
         s.SavedScenePath = m_CurrentScenePath;
         s.RootID = (uint64_t)root.GetComponent<IDComponent>().ID;
-        // Karşılaştırma tabanı dosyanın ham metni değil, açılan aşamanın kaydedileceği biçimde yeniden yazılmış hâli (308): dosya
-        // başka bir araçla yazılmışsa (örneklerin gen_levels.py'si metinleri tırnakla yazar) ham metin hep farklı çıkıyor, Auto Save
-        // yalnız açılan, hiç değiştirilmeyen widget / prefab'ı yeniden kaydediyordu (depodaki örnek dosyaları açınca değişiyordu)
+        // The comparison baseline is not the file's raw text but the text rewritten the way the opened stage will be saved (308): if
+        // the file was written by another tool (the samples' gen_levels.py writes strings in quotes) the raw text always came out
+        // different, and Auto Save resaved a widget / prefab that was only opened and never changed (opening the sample files in the
+        // repository changed them)
         {
             const std::filesystem::path tmp = StageTempFile();
-            AssetGuid::ScopedNoCreate noIds;   // geçici yazım: .meta oluşturmaz
+            AssetGuid::ScopedNoCreate noIds;   // a temporary write: creates no .meta
             s.SavedText = PrefabSerializer::Serialize(root, tmp, widget) ? ReadWholeFile(tmp) : ReadWholeFile(path);
             std::error_code ec;
             std::filesystem::remove(tmp, ec);
         }
-        // Sahnedeki, prefab'den farkı olmayan kopyalar (çıkınca yenilenecek). Oyun sırasında: düzenlenen sahnedekiler (Unity gibi
-        // çalışan oyundaki kopyalar değişmez, Stop'tan sonra sahne yeni prefab'i gösterir)
+        // The copies in the scene with no difference from the prefab (to be refreshed on exit). During play: those in the edited
+        // scene (as in Unity the copies in the running game do not change, after Stop the scene shows the new prefab)
         if (m_EditorScene)
         {
             const std::string rel = PrefabSerializer::ToProjectPath(path);
@@ -4017,7 +4095,8 @@ namespace Conqueror::Editor
         }
         UndoRedoManager::Get().SwapStacks(s.SavedUndo, s.SavedRedo);
         m_ActiveScene = stage;
-        // Oyun sırasında düzenlenen sahne değişmez (Stop ona döner); oyunun sahnesi Game görünümünde çalışmaya devam eder
+        // The scene edited during play does not change (Stop returns to it); the game's scene keeps running in the Game
+        // view
         if (!playing)
             m_EditorScene = stage;
         m_CurrentScenePath.clear();
@@ -4060,16 +4139,17 @@ namespace Conqueror::Editor
         if (s.CheckTimer < 0.5f)
             return;
         s.CheckTimer = 0.0f;
-        // Değişiklik: aşamanın şimdiki hali dosyadakinden farklı mı (her tür düzenleme: Inspector, gizmo, ekleme / silme)
+        // Change: does the stage's current state differ from the file (any kind of edit: Inspector, gizmo, adding /
+        // deleting)
         Entity root = m_ActiveScene->FindEntityByUUID(s.RootID);
         if (!root)
             return;
         const std::filesystem::path tmp = StageTempFile();
-        // Kaydedilen biçimle aynı (UI Widget öğeleri kimlikleriyle yazılır): kimliksiz yazılınca her denetimde kaydedilen dosyadan farklı
-        // çıkıyor, widget açık kaldıkça yarım saniyede bir yeniden kaydediliyordu (308)
+        // The same as the saved format (UI Widget elements are written with their IDs): written without IDs it came out different from
+        // the saved file at every check, and the widget was resaved every half second while open (308)
         bool serialized = false;
         {
-            AssetGuid::ScopedNoCreate noIds;   // geçici yazım: .meta oluşturmaz
+            AssetGuid::ScopedNoCreate noIds;   // a temporary write: creates no .meta
             serialized = PrefabSerializer::Serialize(root, tmp, s.Path.extension() == UIWidgets::Extension);
         }
         if (!serialized)
@@ -4089,7 +4169,7 @@ namespace Conqueror::Editor
             return;
         if (save)
         {
-            UpdatePrefabStage(1.0f);   // son değişiklikleri de algıla
+            UpdatePrefabStage(1.0f);   // detect the last changes too
             if (s.Dirty)
                 SavePrefabStage();
         }
@@ -4100,7 +4180,8 @@ namespace Conqueror::Editor
         m_EditorScene = s.SavedEditorScene ? s.SavedEditorScene : s.SavedScene;
         m_CurrentScenePath = s.SavedScenePath;
         HierarchyPanel::s_DrawStageHeader = nullptr;
-        // Düzenlenen sahnedeki değiştirilmemiş kopyalar yeni prefab'le (oyun sırasında çalışan oyundakiler değil)
+        // The unchanged copies in the edited scene with the new prefab (not those in the running game during
+        // play)
         int refreshed = 0;
         if (m_EditorScene && save)
             for (uint64_t id : s.CleanInstances)
@@ -4125,7 +4206,8 @@ namespace Conqueror::Editor
         PrefabStage& s = m_PrefabStage;
         if (!s.Active)
             return;
-        // Unity'nin yol çubuğu: geri ok, sahne > prefab adı; sağda Auto Save ve (kapalıyken) Save
+        // Unity's path bar: a back arrow, scene > prefab name; Auto Save and (while off) Save on
+        // the right
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = ImGui::GetFrameHeight() + 6.0f;
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(start.x - 8.0f, start.y - 2.0f), ImVec2(start.x + ImGui::GetContentRegionAvail().x + 8.0f, start.y + h),
@@ -4180,19 +4262,20 @@ namespace Conqueror::Editor
 
     void EditorLayer::SaveScene()
     {
-        // Prefab Mode'da Ctrl+S prefab'i kaydeder (Unity)
+        // In Prefab Mode Ctrl+S saves the prefab (Unity)
         if (m_PrefabStage.Active)
         {
             SavePrefabStage();
             return;
         }
-        // Oyun modunda sahne kopyası çalışır: kaydetmek çalışma zamanı durumunu sahne dosyasına yazardı (Unity gibi engelle)
+        // In play mode the scene copy runs: saving would write the runtime state into the scene file (blocked as in Unity)
         if (!EditorState::Get().IsEditing())
         {
             CQ_CORE_WARN("Stop Play mode before saving the scene (changes made while playing are not saved).");
             return;
         }
-        // Animation penceresi önizlemesi: dosyaya özgün değerler yazılır, önizleme sonra sürer
+        // The Animation window preview: the original values are written into the file, the preview
+        // goes on afterwards
         struct PreviewGuard
         {
             AnimationWindow* W;
@@ -4205,11 +4288,11 @@ namespace Conqueror::Editor
         }
         else
         {
-            // Kaydedilen sahne: gezinme ağı önbelleği güncellenir (sonraki Play'de pişirme takılması olmaz)
+            // A saved scene: the navigation mesh cache is updated (no baking hitch on the next Play)
             NavAgents::Prebake(*m_EditorScene);
             SceneSerializer serializer(m_EditorScene);
             
-            // Viewport kamerasını serializer'a ver
+            // Give the Viewport camera to the serializer
             if (m_ViewportPanel)
             {
                 serializer.SetEditorCamera(&m_ViewportPanel->GetEditorCamera());
@@ -4229,7 +4312,7 @@ namespace Conqueror::Editor
         auto projectDir = Project::GetActiveProjectDirectory();
         if (projectDir.empty() || scenePath.empty())
             return {};
-        // Aynı adlı sahneler çakışmasın: göreli yol klasörleri '_' ile birleştirilir
+        // So scenes with the same name do not clash: the relative path folders are joined with '_'
         std::error_code ec;
         std::filesystem::path rel = std::filesystem::relative(scenePath, projectDir, ec);
         std::string key = ec || rel.empty() ? scenePath.filename().string() : rel.generic_string();
@@ -4251,7 +4334,7 @@ namespace Conqueror::Editor
         if (m_ViewportPanel)
             serializer.SetEditorCamera(&m_ViewportPanel->GetEditorCamera());
         serializer.Serialize(recovery.string());
-        // Kaydedilmemiş değişiklik yoksa kopyayı tutma
+        // Do not keep a copy if there are no unsaved changes
         auto read = [](const std::filesystem::path& p) {
             std::ifstream f(p, std::ios::binary);
             return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -4270,7 +4353,8 @@ namespace Conqueror::Editor
             std::filesystem::remove(recovery, ec);
     }
 
-    // Ek açılmış sahnenin nesnelerini kendi .cqscene dosyasına yaz (ortam ayarları dosyadakilerle kalır)
+    // Write the objects of the additively opened scene into its own .cqscene file (the environment
+    // settings stay as in the file)
     bool EditorLayer::SaveStreamedLevel(Entity root)
     {
         if (!root || !root.HasComponent<StreamedLevelComponent>())
@@ -4301,15 +4385,16 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Sahne dosyasının karşılaştırılacak metni: sahne görünümü kamerası atlanır, Hierarchy çiftleri ebeveyne göre sıralanır
+        // The text of the scene file to compare: the scene view camera is skipped, the Hierarchy pairs are sorted by parent
         std::string NormalizeSceneFile(const std::filesystem::path& p)
         {
             std::ifstream f(p, std::ios::binary);
             std::string out, line;
             bool skipping = false, hierarchy = false;
-            // Hierarchy bölümü: (çocuk, ebeveyn) çiftleri ebeveyne göre (kardeş sırası korunarak) sıralanır; eski dosyalar
-            // çiftleri karma tablo sırasıyla yazıyordu, ilişkiler aynıyken sıra farkı değişiklik sayılmasın
-            std::vector<std::pair<std::string, std::string>> pairs;   // (ebeveyn, çocuk)
+            // The Hierarchy section: the (child, parent) pairs are sorted by parent (keeping the sibling order); old files
+            // wrote the pairs in hash table order, so an order difference with the same relations must not count as a
+            // change
+            std::vector<std::pair<std::string, std::string>> pairs;   // (parent, child)
             auto flushPairs = [&]() {
                 std::stable_sort(pairs.begin(), pairs.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
                 for (const auto& [parent, child] : pairs)
@@ -4325,8 +4410,8 @@ namespace Conqueror::Editor
                 {
                     if (hierarchy)
                         flushPairs();
-                    // Sahne görünümü kamerası değişiklik sayılmaz; varlık kimlik tablosu (394) başvurulardan türetilir (başvurulan bir
-                    // varlık silinince satırı düşer, sahne kirli sayılmasın)
+                    // The scene view camera does not count as a change; the asset ID table (394) is derived from the references (when
+                    // a referenced asset is deleted its row drops, the scene must not count as dirty)
                     skipping = line.rfind("EditorCamera:", 0) == 0 || line.rfind("AssetIds:", 0) == 0;
                     hierarchy = line.rfind("Hierarchy:", 0) == 0;
                 }
@@ -4356,7 +4441,7 @@ namespace Conqueror::Editor
         const auto projectDir = Project::GetActiveProjectDirectory();
         const std::filesystem::path probe = (projectDir.empty() ? std::filesystem::temp_directory_path(ec) : projectDir / "Library") / ".unsaved_check.cqscene";
         std::filesystem::create_directories(probe.parent_path(), ec);
-        // Oyun modunda da düzenleyici sahnesi karşılaştırılır (oyun kopyası değil). Geçici yazım: varlıklar için kimlik (.meta) oluşturmaz
+        // In play mode too the editor scene is compared (not the game copy). A temporary write: creates no IDs (.meta) for assets
         SceneSerializer serializer(m_EditorScene);
         {
             AssetGuid::ScopedNoCreate noIds;
@@ -4379,25 +4464,27 @@ namespace Conqueror::Editor
     {
         if (!m_EditorScene)
             return false;
-        // Adsız sahne: yalnızca kullanıcı bir şey düzenlediyse
+        // An untitled scene: only if the user edited something
         if (m_CurrentScenePath.empty())
             return UndoRedoManager::Get().CanUndo();
         std::error_code ec;
         if (!std::filesystem::exists(m_CurrentScenePath, ec))
             return true;
-        // Sahne yeni açıldı: temel birkaç kare içinde alınacak, bu arada düzenleme olamaz
+        // The scene was just opened: the baseline will be taken within a few frames, no edit can
+        // happen meanwhile
         if (m_SceneBaselineDelay > 0)
             return false;
-        // Karşılaştırma açılıştaki / son kayıttaki sahneyle yapılır, diskteki dosyayla değil: eski sürümün yazdığı dosyada olmayan
-        // yeni alanlar, otomatik taşınan eski bileşenler (Model -> Mesh Renderer) ve betik alanlarının farklı sırası hiçbir şey
-        // değiştirilmese de fark çıkarıyor, çıkarken "Don't Save" sorusu geliyordu
+        // The comparison is made with the scene at opening / at the last save, not with the file on disk: new fields missing from
+        // a file written by an old version, automatically migrated old components (Model -> Mesh Renderer) and a different order
+        // of script fields produced a difference even with nothing changed, and the "Don't Save" question came on exit
         const std::string now = NormalizedSceneText();
         return now != (m_SceneBaseline.empty() ? NormalizeSceneFile(m_CurrentScenePath) : m_SceneBaseline);
     }
 
     void EditorLayer::RequestNewScene()
     {
-        // Unity File > New Scene: şablon seçme penceresi (otomasyonda doğrudan yerleşik Basic)
+        // Unity File > New Scene: the template picker window (directly the built-in Basic in
+        // automation)
         if (Automation::IsActive())
         {
             CreateNewScene("builtin:basic");
@@ -4433,7 +4520,7 @@ namespace Conqueror::Editor
             ApplyNewSceneTemplate();
             return true;
         }
-        // Proje şablonu: şablon sahnesinin kopyası, adsız (ilk kayıtta Save As)
+        // A project template: a copy of the template scene, untitled (Save As on the first save)
         SceneTemplates::SceneTemplate t;
         const std::filesystem::path scenePath = SceneTemplates::Load(choice, t) ? SceneTemplates::Resolve(t.ScenePath) : std::filesystem::path();
         std::error_code ec;
@@ -4463,7 +4550,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // EditorState::ShowMessage iletisi (Unity'nin "Can't add script" gibi uyarı pencereleri)
+    // The EditorState::ShowMessage message (warning windows like Unity's "Can't add script")
     void EditorLayer::DrawMessagePopup()
     {
         static std::string s_Title, s_Text;
@@ -4594,7 +4681,8 @@ namespace Conqueror::Editor
         ImGui::EndPopup();
     }
 
-    // Project Settings > Editor / Graphics: yeni sahne şablonu (Unity: Main Camera + Directional Light)
+    // Project Settings > Editor / Graphics: the new scene template (Unity: Main Camera + Directional
+    // Light)
     void EditorLayer::ApplyNewSceneTemplate()
     {
         if (!m_ActiveScene)
@@ -4647,11 +4735,13 @@ namespace Conqueror::Editor
 
     bool EditorLayer::OnCloseRequested()
     {
-        // Prefab Mode açıkken kapatma: prefab kaydedilir, sahneye dönülür; sonra sahnenin kaydedilmemiş değişiklikleri sorulur
+        // Closing while Prefab Mode is open: the prefab is saved, we return to the scene; then the scene's unsaved changes are
+        // asked about
         ClosePrefabMode(true);
         if (m_CloseConfirmed || (Automation::IsActive() && !m_AutomationClosePrompt) || !HasUnsavedChanges())
             return true;
-        // 283: kaydetme sorusu açıkken pencerenin çarpısına yeniden basılırsa "Don't Save" seçilmiş gibi kaydetmeden kapanır
+        // 283: if the window's close button is pressed again while the save question is open, it closes without saving as if
+        // "Don't Save" were chosen
         if (m_PendingAction == PendingSceneAction::Close)
         {
             if (!m_CurrentScenePath.empty())
@@ -4704,7 +4794,7 @@ namespace Conqueror::Editor
             if (!EditorState::Get().IsEditing())
                 OnStopButtonPressed();
             SaveScene();
-            // "Farklı Kaydet" iptal edildiyse devam etme
+            // Do not go on if "Save As" was cancelled
             if (!HasUnsavedChanges())
                 proceed();
             ImGui::CloseCurrentPopup();
@@ -4722,7 +4812,7 @@ namespace Conqueror::Editor
         {
             m_PendingAction = PendingSceneAction::None;
             m_PendingOpenScene.clear();
-            Application::SetRelaunch({});   // 303: kapanış iptal edildi, başka projeye geçiş de
+            Application::SetRelaunch({});   // 303: the shutdown was cancelled, and so is the switch to another project
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -4734,7 +4824,7 @@ namespace Conqueror::Editor
         std::error_code ec;
         if (recovery.empty() || !std::filesystem::exists(recovery, ec))
             return;
-        // Yalnızca sahne dosyasından daha yeni kopyalar (önceki oturum kaydetmeden çöktü)
+        // Only copies newer than the scene file (the previous session crashed without saving)
         auto recoveryTime = std::filesystem::last_write_time(recovery, ec);
         auto sceneTime = std::filesystem::last_write_time(scenePath, ec);
         if (ec || recoveryTime <= sceneTime)
@@ -4771,7 +4861,8 @@ namespace Conqueror::Editor
                 {
                     m_ActiveScene = scene;
                     m_EditorScene = scene;
-                    // Geri yüklenen kopya kaydedilmemiş sayılır: temel, dosyadan açılan sahneninki olarak kalır
+                    // The restored copy counts as unsaved: the baseline stays that of the scene opened from the
+                    // file
                     m_BaselineScene = scene.get();
                     m_SceneBaselineDelay = 0;
                     EditorState::Get().ClearSelection();
@@ -4798,7 +4889,7 @@ namespace Conqueror::Editor
 
     void EditorLayer::WriteThumbnail()
     {
-        // Hub proje kartı için: oyun kamerasının son karesi (yoksa sahne görünümü)
+        // For the Hub project card: the game camera's last frame (otherwise the scene view)
         auto projectDir = Project::GetActiveProjectDirectory();
         if (projectDir.empty())
             return;
@@ -4836,7 +4927,7 @@ namespace Conqueror::Editor
             
             SceneSerializer serializer(m_EditorScene);
             
-            // Viewport kamerasını serializer'a ver
+            // Give the Viewport camera to the serializer
             if (m_ViewportPanel)
             {
                 serializer.SetEditorCamera(&m_ViewportPanel->GetEditorCamera());
@@ -4937,9 +5028,10 @@ namespace Conqueror::Editor
         return viewport && !game;
     }
 
-    // 364: kayıt hangi görünümden başladıysa o görünümün gösterilen görüntüsünü alır. Eskiden yalnız Game kaydediliyordu: Viewport öndeyken
-    // (oynamıyorken) Game görünümü hiç çizilmediği için kayda tek kare gitmiyor, sayaç 00:00'da kalıyor ve oynatılamayan boş bir video
-    // (yalnız başlık, 261 bayt) bırakılıyordu. Game kaydı sekme arkaya geçince de sürer (görünüm kayıt boyunca gizliyken de çizilir)
+    // 364: the recording takes the shown image of whichever view it started from. Only the Game used to be recorded: with the Viewport in
+    // front (while not playing) the Game view was never drawn, so not a single frame went into the recording, the counter stayed at 00:00,
+    // and an empty unplayable video (only a header, 261 bytes) was left. A Game recording goes on when the tab goes to the back too (the
+    // view is drawn while hidden for the whole recording)
     bool EditorLayer::StartRecording(bool fromViewport, std::string* error)
     {
         glm::vec2 size(0.0f);
@@ -5007,7 +5099,8 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("select", [this, EditorEntityName](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ActiveScene) { err = "select <entity name> [more names...] | select --all <name> | select --none"; return false; }
             if (a[1] == "--none") { SelectEntityEverywhere({}); return true; }
-            // Çoklu seçim: "select A B C" ya da aynı adlı tüm nesneler "select --all Box"
+            // Multiple selection: "select A B C" or all objects with the same name "select --all
+            // Box"
             if (a.size() > 2)
             {
                 std::vector<Entity> list;
@@ -5052,7 +5145,7 @@ namespace Conqueror::Editor
             if (a[1] == "reset") { PathTracer::Reset(); return true; }
             if (a[1] == "expect_texture_layers" && a.size() > 2)
             {
-                // 315: birincil isabette örneklenen renk dokusu sayısı (">N" / "<N" / "N")
+                // 315: the number of colour textures sampled at the primary hit (">N" / "<N" / "N")
                 const int n = RayTracingScene::GetTextureLayerCount();
                 Automation::Report("PATHTRACER texture layers = " + std::to_string(n));
                 const std::string& c = a[2];
@@ -5078,7 +5171,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("viewport_drag2d", [this](const Args& a, std::string& err) {
-            // viewport_drag2d <wx0> <wy0> <wx1> <wy1>: 2D görünümde dünya koordinatlarıyla sürükleme
+            // viewport_drag2d <wx0> <wy0> <wx1> <wy1>: a drag in world coordinates in the 2D view
             if (a.size() < 5 || !m_ViewportPanel) { err = "viewport_drag2d x0 y0 x1 y1"; return false; }
             const glm::vec2 p0 = m_ViewportPanel->WorldToScreen2D({ (float)std::atof(a[1].c_str()), (float)std::atof(a[2].c_str()) });
             const glm::vec2 p1 = m_ViewportPanel->WorldToScreen2D({ (float)std::atof(a[3].c_str()), (float)std::atof(a[4].c_str()) });
@@ -5124,7 +5217,8 @@ namespace Conqueror::Editor
             else { err = "unknown property " + a[2]; return false; }
             return true;
         });
-        // audio expect_clip <varlık> <dosya soneki> | expect_plays <varlık> <en az n>  (Audio Random Container)
+        // audio expect_clip <entity> <file suffix> | expect_plays <entity> <at least n>  (Audio Random
+        // Container)
         Automation::RegisterCommand("audio", [this](const Args& a, std::string& err) {
             if (a.size() < 4 || !m_ActiveScene) { err = "audio expect_clip|expect_plays <entity> <value>"; return false; }
             Entity e{};
@@ -5168,7 +5262,7 @@ namespace Conqueror::Editor
             {
                 std::filesystem::path path = a[2];
                 if (path.is_relative() && Project::GetActive())
-                    path = Project::GetActiveProjectDirectory() / path;   // proje göreli yol (Assets/...)
+                    path = Project::GetActiveProjectDirectory() / path;   // a project-relative path (Assets/...)
                 m_ShowSpriteEditor = true;
                 if (!se.Open(path)) { err = "cannot open " + a[2]; return false; }
                 return true;
@@ -5239,10 +5333,10 @@ namespace Conqueror::Editor
             if (a[1] == "auto_geometry") { se.SkinAutoGeometry(a.size() > 2 ? std::atoi(a[2].c_str()) : 12, 1); return true; }
             if (a[1] == "auto_weights") { se.SkinAutoWeights(); return true; }
             if (a[1] == "pose" && a.size() > 3) { se.SkinSetPose(std::atoi(a[2].c_str()), F(3)); return true; }
-            // skin edge <a> <b> | expect_edge <a> <b> <0|1> | split_edge <a> <b> <t> | influence <kemik> <0|1> | copy_rig | paste_rig [bones|mesh]
-            //      | expect_weight <köşe> <kemik> <min> <max>
-            // edge_xy / expect_edge_xy / split_edge_xy: köşeler dilim içi piksel konumuyla (en yakın köşe); edge_xy ... fail = eklenmemeli
-            //      | expect_area <alan>: üçgenlerin toplam alanı (ağ boşluksuz ve çakışmasız)
+            // skin edge <a> <b> | expect_edge <a> <b> <0|1> | split_edge <a> <b> <t> | influence <bone> <0|1> | copy_rig | paste_rig [bones|mesh]
+            //      | expect_weight <vertex> <bone> <min> <max>
+            // edge_xy / expect_edge_xy / split_edge_xy: vertices by their pixel position inside the slice (the nearest vertex); edge_xy ... fail = must not be added
+            //      | expect_area <area>: the total area of the triangles (the mesh without gaps and overlaps)
             auto nearestVertex = [&](float x, float y) {
                 const int selected = se.GetSelectedSprite();
                 if (selected < 0 || selected >= (int)se.GetSheet().Sprites.size()) return -1;
@@ -5401,8 +5495,9 @@ namespace Conqueror::Editor
                     tp.ApplyStroke(e, { (float)std::atof(a[2].c_str()), (float)std::atof(a[3].c_str()) }, 1.0f / 60.0f, invert);
                 return true;
             }
-            // terrain brush_asset <yol.cqbrush|none> | layer_asset <i> <yol.cqterrainlayer|none>
-            //   | expect_layer <i> <tint r g b | tiling v | texture <son ek>> (varlıktan eşitlenmiş değer)
+            // terrain brush_asset <path.cqbrush|none> | layer_asset <i> <path.cqterrainlayer|none> |
+            // expect_layer <i> <tint r g b | tiling v | texture <suffix>> (the value synced from the
+            // asset)
             if (a[1] == "brush_asset" && a.size() > 2)
             {
                 tp.GetBrush().Brush = a[2] == "none" ? std::string() : SceneSerializer::ResolveAssetPath(a[2]);
@@ -5419,7 +5514,7 @@ namespace Conqueror::Editor
             {
                 const int i = std::atoi(a[2].c_str());
                 if (i < 0 || i >= t.LayerCount) { err = "no layer " + a[2]; return false; }
-                TerrainSystem::UpdateGPU(t);   // varlıktan eşitle
+                TerrainSystem::UpdateGPU(t);   // sync from the asset
                 const auto& l = t.Layers[(size_t)i];
                 if (a[3] == "tint" && a.size() > 6)
                 {
@@ -5475,7 +5570,8 @@ namespace Conqueror::Editor
                 SelectEntityEverywhere(e);
                 return (bool)e;
             }
-            // tile palette <path.cqpalette> | pick_asset <i> (palet varlığının i. karosunu seç; haritaya ekler)
+            // tile palette <path.cqpalette> | pick_asset <i> (pick the i-th tile of the palette asset; adds it
+            // to the map)
             if (a[1] == "palette" && a.size() > 2)
             {
                 std::string p = a[2];
@@ -5548,7 +5644,7 @@ namespace Conqueror::Editor
                 map.Version++;
                 return true;
             }
-            // tile expect_texture <x> <y> <dosya-adı-soneki> [rotation]: Rule / Animated Tile çözümlemesi
+            // tile expect_texture <x> <y> <file-name-suffix> [rotation]: Rule / Animated Tile resolution
             if (a[1] == "expect_texture" && a.size() > 4)
             {
                 GridSystem::SyncTileAssets(map);
@@ -5560,7 +5656,7 @@ namespace Conqueror::Editor
                 if (!texOk || !rotOk) { err = "texture " + tex + " rot " + std::to_string(rot); return false; }
                 return true;
             }
-            // Hücre merkezinin viewport ekran konumu
+            // The viewport screen position of the cell centre
             auto cellScreen = [&](int x, int y, ImVec2& out) {
                 if (!m_ViewportPanel) return false;
                 const glm::vec2* b = m_ViewportPanel->GetViewportBounds();
@@ -5580,11 +5676,11 @@ namespace Conqueror::Editor
                     if (a[2] == names[i]) tp.SetTool((TilePalettePanel::Tool)i);
                 return true;
             }
-            // tile brush_type <default|line|random|gameobject|group|prefab> | rotate <çeyrek dönüş, + saat yönü tersi> | flip <x|y>
-            //      | active <ad|none> | focus <none|tilemap|grid> | select <x0> <y0> <x1> <y1> | move_selection <dx> <dy>
+            // tile brush_type <default|line|random|gameobject|group|prefab> | rotate <quarter turns, + counter-clockwise> | flip <x|y>
+            //      | active <name|none> | focus <none|tilemap|grid> | select <x0> <y0> <x1> <y1> | move_selection <dx> <dy>
             //      | delete_selection | copy_selection | expect_transform <x> <y> <t> | expect_color <x> <y> <r> | expect_stamp <n>
-            //      | random <karo> <ağırlık> ... | gameobject <prefab> | prefabs <prefab> ... | group <gap> <limit>
-            //      | tile_flag <i> <lock_color|lock_transform|sprite_collider|gameobject> <değer> | pick_save <ad> | pick_apply <i>
+            //      | random <tile> <weight> ... | gameobject <prefab> | prefabs <prefab> ... | group <gap> <limit>
+            //      | tile_flag <i> <lock_color|lock_transform|sprite_collider|gameobject> <value> | pick_save <name> | pick_apply <i>
             //      | pick_palette_box <x0> <y0> <x1> <y1> | expect_objects <n> | color <r> <g> <b> <a>
             if (a[1] == "brush_type" && a.size() > 2)
             {
@@ -5704,7 +5800,7 @@ namespace Conqueror::Editor
                 Automation::Report("TILE path(" + std::to_string(path.size()) + "):" + cells);
                 bool ok = a[6] == "none" ? path.empty() : (int)path.size() == I(6);
                 if (!ok) { err = "path length " + std::to_string(path.size()) + " != " + a[6]; return false; }
-                // Ardışık hücreler komşu olmalı
+                // Consecutive cells must be neighbours
                 for (size_t i = 1; i < path.size(); ++i)
                     if (GridSystem::Distance(g, path[i - 1], path[i]) != 1) { err = "path step " + std::to_string(i) + " is not adjacent"; return false; }
                 return true;
@@ -5752,7 +5848,7 @@ namespace Conqueror::Editor
             }
             if (a[1] == "drop" && a.size() >= 5 && m_ViewportPanel)
             {
-                // Viewport bırakma noktası hesabını (UI dışı) dener
+                // Tries the Viewport drop point computation (without the UI)
                 glm::vec3 at = m_ViewportPanel->DropPointOnGround({ std::stof(a[3]), std::stof(a[4]) });
                 Automation::Report("PREFAB drop at " + std::to_string(at.x) + " " + std::to_string(at.y) + " " + std::to_string(at.z));
                 Entity e = AssetActions::SpawnFromAsset(m_ActiveScene.get(), a[2], {}, &at);
@@ -5798,7 +5894,7 @@ namespace Conqueror::Editor
             }
             if (a[1] == "expect_children" && a.size() > 3)
             {
-                // Tüm alt ağaçtaki varlık sayısı (kök hariç)
+                // The number of entities in the whole subtree (the root excluded)
                 std::function<int(Entity)> count = [&](Entity x) { int n = 0; for (Entity c : x.GetChildren()) n += 1 + count(c); return n; };
                 int n = count(e);
                 if (n != std::atoi(a[3].c_str())) { err = "descendants " + std::to_string(n) + " != " + a[3]; return false; }
@@ -5808,7 +5904,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("texture", [this](const Args& a, std::string& err) {
-            // texture select <path> | set <path> <key> <value> [<key> <value>...] (+ uygula)
+            // texture select <path> | set <path> <key> <value> [<key> <value>...] (+ apply)
             //         | expect <path> <mips|width|height|format|filter|mipfilter|memory_kb_below> <value>
             if (a.size() < 3) { err = "texture select|set|expect <path> ..."; return false; }
             std::filesystem::path path = a[2];
@@ -5887,7 +5983,8 @@ namespace Conqueror::Editor
             err = "unknown texture command";
             return false;
         });
-        // file_move <kaynak> <hedef> [nometa]: editörün dışında (dosya yöneticisi, git mv) taşıma; .meta yan dosyası da taşınır
+        // file_move <source> <target> [nometa]: a move outside the editor (a file manager, git mv); the .meta side file moves
+        // too
         Automation::RegisterCommand("file_move", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "file_move <from> <to> [nometa]"; return false; }
             auto abs = [](const std::string& p) {
@@ -5914,7 +6011,8 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("undo", [this](const Args&, std::string&) { PerformUndo(); return true; });
         Automation::RegisterCommand("redo", [this](const Args&, std::string&) { PerformRedo(); return true; });
         Automation::RegisterCommand("expect_entities", [this](const Args& a, std::string& err) {
-            // expect_entities <n> [name-prefix]: sahnedeki (önekle eşleşen) varlık sayısı
+            // expect_entities <n> [name-prefix]: the number of entities in the scene (matching the
+            // prefix)
             if (a.size() < 2 || !m_ActiveScene) { err = "expect_entities <n> [prefix]"; return false; }
             int n = 0;
             m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto, auto& tag) {
@@ -5941,7 +6039,7 @@ namespace Conqueror::Editor
             if (cmd == "reload") { host.ReloadAll(); return true; }
             if (cmd == "uninstall_all")
             {
-                // addon uninstall_all [korunacak kimlikler...]: testleri önceden kurulu addon'lardan bağımsız kılar
+                // addon uninstall_all [IDs to keep...]: makes the tests independent of previously installed addons
                 std::vector<std::string> ids;
                 for (auto& m : AddonManager::GetInstalled())
                     if (std::find(a.begin() + 2, a.end(), m.Id) == a.end()) ids.push_back(m.Id);
@@ -6061,7 +6159,7 @@ namespace Conqueror::Editor
             err = "unknown addon command";
             return false;
         });
-        // create_search <metin> expect <n|>=n> [first <menü yolu>]: Create menüsü aramasının bulduğu girişler (248)
+        // create_search <text> expect <n|>=n> [first <menu path>]: the entries the Create menu search finds (248)
         Automation::RegisterCommand("create_search", [](const Args& a, std::string& err) {
             size_t k = 1;
             std::string q;
@@ -6085,7 +6183,8 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // game_view_mode expect <Lit|Wireframe|Unlit|Lighting Only>: oynarken F1-F4 görünüm modu (266)
+        // game_view_mode expect <Lit|Wireframe|Unlit|Lighting Only>: the F1-F4 view mode while playing
+        // (266)
         Automation::RegisterCommand("game_view_mode", [](const Args& a, std::string& err) {
             const std::string got = GameViewModes::Name(GameViewModes::Current());
             Automation::Report("game view mode: " + got);
@@ -6097,7 +6196,7 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // layout reset | dock <pencere> toolbar | expect_not_in_toolbar <pencere> | expect_visible <pencere>: yerleşim (247)
+        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window>: the layout (247)
         Automation::RegisterCommand("layout", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
@@ -6107,7 +6206,7 @@ namespace Conqueror::Editor
             if (!w) { err = "no window " + a[2]; return false; }
             if (a[1] == "dock" && a.size() > 3 && a[3] == "toolbar")
             {
-                // Eski / bozuk yerleşimi taklit eder: pencereyi şerit bölmesine zorla koyar
+                // Imitates an old / broken layout: forces the window into the ribbon pane
                 if (!m_ToolbarDockId) { err = "no toolbar dock node"; return false; }
                 ImGui::DockBuilderDockWindow(w->Name, m_ToolbarDockId);
                 return true;
@@ -6162,8 +6261,8 @@ namespace Conqueror::Editor
             if (!info) { err = "unknown component " + a[3]; return false; }
             if (a[1] == "add") { ComponentRegistry::AddWithRequirements(*info, e); return true; }
             if (a[1] == "remove") { if (info->Has(e)) info->Remove(e); return true; }
-            // comp data <entity> <component> "<YAML>": bileşenin liste verisi (CustomData: Resource Preloader kaynakları, Shader Globals
-            // Override değerleri ...) satır içi YAML ile
+            // comp data <entity> <component> "<YAML>": the component's list data (CustomData: the Resource Preloader resources, the
+            // Shader Globals Override values ...) with inline YAML
             if (a[1] == "data" && a.size() > 4)
             {
                 if (!info->Has(e) || !info->CustomDeserialize) { err = "no custom data on " + a[3]; return false; }
@@ -6179,7 +6278,7 @@ namespace Conqueror::Editor
             }
             if (!info->Has(e)) { err = a[2] + " has no " + info->Name; return false; }
             if (a.size() < 5) { err = "missing field"; return false; }
-            // comp action <varlık> <bileşen> <düğme etiketi>: Inspector düğmesine (Action) basar
+            // comp action <entity> <component> <button label>: presses an Inspector button (Action)
             if (a[1] == "action")
             {
                 std::string label;
@@ -6195,7 +6294,7 @@ namespace Conqueror::Editor
             for (size_t i = 5; i < a.size(); ++i) value += (i > 5 ? " " : "") + a[i];
             if (a[1] == "set")
             {
-                // Varlık referansı adla: @Ad
+                // An entity reference by name: @Name
                 if (f->Kind == FieldKind::EntityRef && !value.empty() && value[0] == '@')
                 {
                     Entity ref = findByName(value.substr(1));
@@ -6222,7 +6321,7 @@ namespace Conqueror::Editor
                     if (value[0] == '>' ? !(have > want) : !(have < want)) { err = "got " + got; return false; }
                     return true;
                 }
-                // "~x y z": bileşen bazında yaklaşık karşılaştırma (0.01)
+                // "~x y z": an approximate per-component comparison (0.01)
                 if (!value.empty() && value[0] == '~')
                 {
                     std::istringstream want(value.substr(1)), have(got);
@@ -6239,8 +6338,10 @@ namespace Conqueror::Editor
                     if (n == 0) { err = "bad expected value"; return false; }
                     return true;
                 }
-                // Varlık yolları mutlak çözülür: beklenen yol sonek olarak da kabul edilir
-                // Varlık yolları ayraçtan bağımsız karşılaştırılır (Windows'ta tam yol '\\' içerir)
+                // Asset paths are resolved as absolute: the expected path is accepted as a suffix
+                // too
+                // Asset paths are compared independent of the separator (on Windows the full path
+                // contains '\\')
                 if (f->Kind == FieldKind::Asset)
                     std::replace(got.begin(), got.end(), '\\', '/');
                 bool assetSuffix = f->Kind == FieldKind::Asset && !value.empty() && got.size() > value.size() &&
@@ -6251,14 +6352,16 @@ namespace Conqueror::Editor
             err = "unknown comp command";
             return false;
         });
-        // navmesh_bake: düzenlenen sahnenin gezinme ağı pişirilir (Navigation penceresindeki Bake NavMesh düğmesi gibi)
+        // navmesh_bake: the navigation mesh of the edited scene is baked (like the Bake NavMesh button in the
+        // Navigation window)
         Automation::RegisterCommand("navmesh_bake", [this](const Args&, std::string& err) {
             if (!m_EditorScene) { err = "no editor scene"; return false; }
             NavAgents::Bake(*m_EditorScene);
             return true;
         });
-        // native_dialog expect <en uzun aralık ms> <en az süre ms>: son sistem iletişim kutusu (375) açıkken editörün pencere olayları en fazla
-        // bu aralıkla işlendi (birleştiricinin canlılık yoklaması yanıtlandı) ve kutu en az bu kadar açık kaldı
+        // native_dialog expect <longest interval ms> <minimum duration ms>: while the last system dialog (375) was open the editor's window
+        // events were processed at most this far apart (the compositor's liveness ping was answered) and the dialog stayed open at least this
+        // long
         Automation::RegisterCommand("native_dialog", [](const Args& a, std::string& err) {
             if (a.size() < 4 || a[1] != "expect") { err = "native_dialog expect <maxGapMs> <minOpenMs>"; return false; }
             const NativeDialog::Stats st = NativeDialog::LastStats();
@@ -6282,7 +6385,8 @@ namespace Conqueror::Editor
             }
             Entity e = findByName(a[2]);
             if (!e) { err = "no entity " + a[2]; return false; }
-            // entity report <name>: konumu, dönüşü (derece) ve fizik gövdesi bildirilir (356: oynarken duran sandığın kıpırdaması)
+            // entity report <name>: its position, rotation (degrees) and physics body are reported (356: a standing crate wiggling
+            // while playing)
             if (a[1] == "report")
             {
                 const auto& tc = e.GetComponent<TransformComponent>();
@@ -6317,7 +6421,7 @@ namespace Conqueror::Editor
                 SelectEntityEverywhere(copy);
                 return true;
             }
-            // entity static <name> <true|false>: Inspector'daki Static (pişirmeye katılır)
+            // entity static <name> <true|false>: Static in the Inspector (takes part in baking)
             if (a[1] == "static" && a.size() > 3)
             {
                 Entity e = findByName(a[2]);
@@ -6349,7 +6453,7 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("projsettings", [this](const Args& a, std::string& err) {
             // projsettings set <key> <value> | expect <key> <value> | order <Class> <n> | save | reload
-            // anahtarlar: quality.level, quality.fps, quality.aa, audio.volume, audio.doppler, nav.cost.<i>, nav.name.<i>,
+            // keys: quality.level, quality.fps, quality.aa, audio.volume, audio.doppler, nav.cost.<i>, nav.name.<i>,
             //             editor.mode, editor.newscene, graphics.tonemapper, input.custom, streaming.enabled, streaming.allcameras,
             //             streaming.budget, streaming.maxreduction
             if (a.size() < 2) { err = "projsettings set|expect|order|save|reload|reset|newscene ..."; return false; }
@@ -6398,7 +6502,7 @@ namespace Conqueror::Editor
                 else if (k == "streaming.allcameras") q.Streaming.AddAllCameras = v == "1" || v == "true";
                 else if (k == "streaming.budget") q.Streaming.MemoryBudgetMB = std::max(1.0f, std::stof(v));
                 else if (k == "streaming.maxreduction") q.Streaming.MaxLevelReduction = std::clamp(std::stoi(v), 0, 7);
-                // Autoload: add = <Ad>=<proje göreli prefab / betik>, clear = listeyi boşalt
+                // Autoload: add = <Name>=<project-relative prefab / script>, clear = empty the list
                 else if (k == "autoload.add")
                 {
                     const size_t eq = v.find('=');
@@ -6406,7 +6510,8 @@ namespace Conqueror::Editor
                     ProjectSettings::Autoloads().push_back({ v.substr(0, eq), v.substr(eq + 1), true });
                 }
                 else if (k == "autoload.clear") ProjectSettings::Autoloads().clear();
-                // Localization: translations = virgülle ayrılmış proje göreli dosyalar; remap = <kaynak>=<dil>:<dosya>
+                // Localization: translations = comma-separated project-relative files; remap =
+                // <source>=<language>:<file>
                 else if (k.rfind("localization.", 0) == 0)
                 {
                     auto& ls = Localization::Settings();
@@ -6495,7 +6600,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("settings_page", [this](const Args& a, std::string& err) {
-            // settings_page <page name...>  Project Settings sayfasını açar
+            // settings_page <page name...>  opens a Project Settings page
             if (a.size() < 2 || !m_ProjectSettingsPanel) { err = "settings_page <name>"; return false; }
             std::string page;
             for (size_t i = 1; i < a.size(); ++i) page += (i > 1 ? " " : "") + a[i];
@@ -6574,7 +6679,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("expect_position", [this](const Args& a, std::string& err) {
-            // expect_position <name> <x|y|z> <above|below> <value>  (oyun modunda aktif sahne)
+            // expect_position <name> <x|y|z> <above|below> <value>  (the active scene in play mode)
             if (a.size() < 5 || !m_ActiveScene) { err = "expect_position <name> <axis> <above|below> <value>"; return false; }
             Entity found{};
             m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == a[1]) found = Entity{ id, m_ActiveScene.get() }; });
@@ -6615,12 +6720,12 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("script", [this](const Args& a, std::string& err) {
-            // script add <entity> <path>                 betik bileşeni ekle (sınıf: dosyadaki ilk script)
-            // script set <entity> <field> <int|float|bool|string> <value>   Inspector alan değeri (oyun modunda canlı değer de)
-            // script expect <entity> <field> <value>     oyun modunda canlı alan değeri (metin karşılaştırma)
+            // script add <entity> <path>                 add a script component (class: the first script in the file)
+            // script set <entity> <field> <int|float|bool|string> <value>   an Inspector field value (the live value in play mode too)
+            // script expect <entity> <field> <value>     the live field value in play mode (a text comparison)
             // script expect_pos <entity> <axis x|y|z> <above|below> <value>
-            // <entity> yerine "Varlık@Sınıf": aynı varlıktaki birden çok betikten adı verileni seç
-            // script new <dil kimliği> <yol>              "New Script" şablonunu yaz (Content Browser ile aynı)
+            // "Entity@Class" instead of <entity>: pick the named one among several scripts on the same entity
+            // script new <language id> <path>              write the "New Script" template (the same as the Content Browser)
             if (a.size() > 3 && a[1] == "new")
             {
                 auto* runtime = Scripting::ScriptRuntimes::ForLanguage(a[2]);
@@ -6644,12 +6749,13 @@ namespace Conqueror::Editor
             if (!e) { err = "no entity " + entityName; return false; }
             if (a[1] == "add" && a.size() > 3)
             {
-                // Inspector'a bırakmakla aynı kural: Data Asset sınıfı nesneye eklenmez (uyarı penceresi açılır)
+                // The same rule as dropping into the Inspector: a Data Asset class is not added to an object (a
+                // warning window opens)
                 if (AssetActions::RefuseDataScript(a[3])) { err = "'" + a[3] + "' defines only Data Asset classes"; return false; }
                 auto& sc = e.HasComponent<ConquerorScriptComponent>() ? e.GetComponent<ConquerorScriptComponent>() : e.AddComponent<ConquerorScriptComponent>();
                 ConquerorScriptData data;
                 data.ScriptPath = a[3];
-                // Proje göreli yol: sınıf bilgisi için mutlak yola çöz
+                // A project-relative path: resolve it to an absolute path for the class info
                 std::string probe = a[3];
                 if (std::filesystem::path(probe).is_relative() && Project::GetActive())
                 {
@@ -6666,7 +6772,7 @@ namespace Conqueror::Editor
             }
             if (!e.HasComponent<ConquerorScriptComponent>() || e.GetComponent<ConquerorScriptComponent>().Scripts.empty()) { err = "no script on " + a[2]; return false; }
             auto& scripts = e.GetComponent<ConquerorScriptComponent>().Scripts;
-            // Sınıf adı ya da (sınıf adı kaydedilmemişse) dosya adı
+            // The class name or (if the class name was not saved) the file name
             auto found = std::find_if(scripts.begin(), scripts.end(), [&](const auto& s) {
                 return className.empty() || s.ClassName == className || std::filesystem::path(s.ScriptPath).stem().string() == className;
             });
@@ -6680,7 +6786,8 @@ namespace Conqueror::Editor
                 else if (a[4] == "bool") { v.Type = ScriptFieldOverride::Kind::Bool; v.Bool = a[5] == "true"; }
                 else { v.Type = ScriptFieldOverride::Kind::String; v.String = a[5]; }
                 script.FieldOverrides[a[3]] = v;
-                // Oyun modunda betik çalışıyorsa canlı değer de değişir (yalnız başlangıç değeri değil)
+                // If the script runs in play mode the live value changes too (not only the initial
+                // value)
                 if (script.Instance && script.Runtime)
                 {
                     Scripting::ScriptValue sv;
@@ -6712,7 +6819,8 @@ namespace Conqueror::Editor
             }
             if (a[1] == "call" && a.size() > 3)
             {
-                // script call <entity> <method> [args...]: sayısal argümanlar sayı, diğerleri metin
+                // script call <entity> <method> [args...]: numeric arguments as numbers, the others
+                // as text
                 auto* rt = static_cast<Scripting::ScriptRuntime*>(script.Runtime);
                 if (!script.Instance || !rt) { err = "script not running"; return false; }
                 std::vector<CQS::Value> args;
@@ -6746,7 +6854,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("cvar", [](const Args& a, std::string& err) {
-            // cvar <konsol satırı...> | cvar expect <ad> <değer | >N | <N>
+            // cvar <console line...> | cvar expect <name> <value | >N | <N>
             if (a.size() < 2) { err = "cvar <line> | cvar expect <name> <value>"; return false; }
             if (a[1] == "expect" && a.size() > 3)
             {
@@ -6773,7 +6881,8 @@ namespace Conqueror::Editor
             return ok;
         });
         Automation::RegisterCommand("script_errors", [](const Args& a, std::string& err) {
-            // script_errors mark | expect <n>: işaretten bu yana bildirilen ConquerorScript hata sayısı
+            // script_errors mark | expect <n>: the number of ConquerorScript errors reported since the
+            // mark
             static uint64_t s_Mark = 0;
             if (a.size() >= 2 && a[1] == "mark") { s_Mark = CQS::CQSEngine::GetErrorCount(); return true; }
             if (a.size() >= 3 && a[1] == "expect")
@@ -6864,7 +6973,8 @@ namespace Conqueror::Editor
                 return out;
             };
             auto& panel = *m_VisualScriptPanel;
-            // Düğüm komutları düzenlenen grafikte (olay grafiği ya da açık makro); değişkenler üst grafikte
+            // The node commands in the edited graph (the event graph or the open macro); the variables in
+            // the parent graph
             auto& top = panel.GetGraph();
             auto& graph = panel.GetEditedGraph();
             auto node = [&](const std::string& alias) {
@@ -6887,7 +6997,8 @@ namespace Conqueror::Editor
                 if (panel.GetPath() != path) { err = "cannot open " + path.string(); return false; }
                 return true;
             }
-            // vs macro <ad>: yeni Blueprint Macro'yu oluşturup açar (tüneller: <ad>.in, <ad>.out); vs edit <makro|graph>: düzenlenen grafik
+            // vs macro <name>: creates and opens a new Blueprint Macro (tunnels: <name>.in, <name>.out); vs edit <macro|graph>: the edited
+            // graph
             if (a[1] == "macro" && a.size() > 2)
             {
                 if (top.FindMacro(a[2])) { err = "macro exists " + a[2]; return false; }
@@ -6991,7 +7102,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("cqs", [](const Args& a, std::string& err) {
-            // cqs <kod...>   etkin betik VM'inde değerlendir, sonucu raporla
+            // cqs <code...>   evaluate in the active script VM, report the result
             std::string code;
             for (size_t i = 1; i < a.size(); ++i) code += (i > 1 ? " " : "") + a[i];
             std::string out;
@@ -7001,7 +7112,7 @@ namespace Conqueror::Editor
             return ok;
         });
         Automation::RegisterCommand("run_cqs_file", [this](const Args& a, std::string& err) {
-            // run_cqs_file <yol>: düzenleyici sahnesinde (oyun dışında) bir CQS dosyası çalıştır — sahne kurulum betikleri
+            // run_cqs_file <path>: run a CQS file in the editor scene (outside the game) — scene setup scripts
             if (a.size() < 2 || !m_ActiveScene) { err = "run_cqs_file <path>"; return false; }
             std::ifstream f(a[1], std::ios::binary);
             if (!f) { err = "cannot read " + a[1]; return false; }
@@ -7020,7 +7131,8 @@ namespace Conqueror::Editor
             return ok;
         });
         Automation::RegisterCommand("game_pixel_world", [this](const Args& a, std::string& err) {
-            // game_pixel_world <x> <y> [z] [<r|g|b|a> <v | >v | <v> ...]: birincil kameradan dünya noktasının Game görünümündeki rengi (0..255)
+            // game_pixel_world <x> <y> [z] [<r|g|b|a> <v | >v | <v> ...]: the colour (0..255) of a world point in the Game view from the
+            // primary camera
             if (a.size() < 3 || !m_ActiveScene || !m_GamePanel || !m_GamePanel->GetFramebuffer()) { err = "game_pixel_world x y [channel cond]..."; return false; }
             Entity cam = m_ActiveScene->GetPrimaryCameraEntity();
             if (!cam) { err = "no primary camera"; return false; }
@@ -7055,11 +7167,12 @@ namespace Conqueror::Editor
             return true;
         });
         auto regionProbe = [](const std::shared_ptr<Framebuffer>& fb, const Args& a, std::string& err) -> bool {
-            // game_region <u0> <v0> <u1> <v1> [<kanal> <min|max|mean|detail> <v | >v | <v>]...: Game görünümünde bölge istatistiği
-            // (u, v 0..1, sol alt köşe 0,0). Kanal: r g b a lum, red/green/blue = o kanalın diğerlerinden baskınlığı (r - max(g, b)).
-            // detail: yatay komşu piksel farkının ortalaması (doku / bulut ayrıntısı; düz renk geçişinde ~0); vdetail: dikey komşu farkı
-            // (yatay çizgiler: merdivenin basamak kenarları, 315); edgeres: bölgeden geçen yatay / yatık kenarın düz çizgiden sapması
-            // (piksel, merdivenlenme); speckle: 3x3 medyanından 8 seviyeden çok sapan piksel yüzdesi (benekli gürültü)
+            // game_region <u0> <v0> <u1> <v1> [<channel> <min|max|mean|detail> <v | >v | <v>]...: a region statistic in the Game view
+            // (u, v 0..1, bottom-left corner 0,0). Channel: r g b a lum, red/green/blue = that channel's dominance over the others (r -
+            // max(g, b)). detail: the mean horizontal neighbouring pixel difference (texture / cloud detail; ~0 on a flat colour
+            // gradient); vdetail: the vertical neighbour difference (horizontal lines: the step edges of stairs, 315); edgeres: the
+            // deviation of a horizontal / slanted edge crossing the region from a straight line (pixels, stair-stepping); speckle: the
+            // percentage of pixels deviating from the 3x3 median by more than 8 levels (speckled noise)
             if (a.size() < 5 || !fb) { err = "region u0 v0 u1 v1 [channel stat cond]..."; return false; }
             const auto& spec = fb->GetSpecification();
             auto toPx = [](const std::string& v, uint32_t size) { return std::clamp((int)(std::stof(v) * (float)size), 0, (int)size - 1); };
@@ -7102,8 +7215,8 @@ namespace Conqueror::Editor
                            : stat == "vdetail" ? vdiff / (float)std::max<size_t>(1, n - (size_t)w) : sum / (float)n;
                 if (stat == "speckle")
                 {
-                    // speckle: 3x3 medyanından 8 seviyeden çok sapan iç piksel oranı (%, 340: SSAO'nun benekli gürültüsü). İnce çizgiler
-                    // (ızgara) da sayılır; aynı görüntünün eski / yeni karşılaştırmasında sabit kalırlar
+                    // speckle: the share of inner pixels deviating from the 3x3 median by more than 8 levels (%, 340: SSAO's speckled
+                    // noise). Thin lines (the grid) count too; they stay constant in an old / new comparison of the same image
                     size_t count = 0, total = 0;
                     for (int r = 1; r + 1 < h; ++r)
                         for (int c = 1; c + 1 < w; ++c)
@@ -7121,9 +7234,10 @@ namespace Conqueror::Editor
                 }
                 if (stat == "edgeres")
                 {
-                    // edgeres: bölgeden geçen yatay / yatık bir kenarın düz çizgiden ortalama sapması (piksel, karekök ortalama; 330): her
-                    // sütunda en büyük dikey parlaklık farkının alt piksel yeri, doğruya uydurulur (2 pikselden uzak sapanlar atılıp yeniden).
-                    // Kenar yumuşatma ne kadar iyiyse kenar o kadar düz: merdiven basamakları sapmayı büyütür
+                    // edgeres: the mean deviation of a horizontal / slanted edge crossing the region from a straight line (pixels, root mean
+                    // square; 330): in every column the subpixel place of the largest vertical brightness difference is fitted to a line
+                    // (those more than 2 pixels away are dropped and it is refitted). The better the anti-aliasing the straighter the edge:
+                    // stair steps increase the deviation
                     std::vector<std::pair<double, double>> pts;
                     for (int c = 0; c < w; ++c)
                     {
@@ -7189,16 +7303,17 @@ namespace Conqueror::Editor
             Automation::Report(report);
             return true;
         };
-        // raytraced_effects <reflections|ao> <cond>: son karede ışın izlemeli yansıma / AO'nun izlediği piksel sayısı (316; ">0" çalışıyor)
+        // raytraced_effects <reflections|ao> <cond>: the number of pixels the ray-traced reflections / AO traced in the last frame (316;
+        // ">0" means it runs)
         Automation::RegisterCommand("raytraced_effects", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "raytraced_effects <reflections|ao> <N|>N|<N> | raytraced_effects backend <hardware|software|any>"; return false; }
             if (a[1] == "backend")
             {
-                // 316: ışınları izleyen yol (donanım ışın sorgusu ya da compute BVH)
+                // 316: the path that traces the rays (the hardware ray query or the compute BVH)
                 const char* hw = RayTracingScene::GetHardwareBackend();
                 Automation::Report(std::string("RAYTRACED backend = ") + (hw ? hw : "software BVH"));
                 if (a[2] == "any")
-                    return true;   // yalnız rapor (donanımı bilinmeyen CI makinesi: görüntü denetimleri iki yolda da aynı)
+                    return true;   // report only (a CI machine with unknown hardware: the image checks are the same on both paths)
                 if ((a[2] == "hardware") != (hw != nullptr)) { err = std::string("backend is ") + (hw ? hw : "software BVH"); return false; }
                 return true;
             }
@@ -7215,12 +7330,13 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("game_region", [this, regionProbe](const Args& a, std::string& err) {
             return regionProbe(m_GamePanel ? m_GamePanel->GetFramebuffer() : nullptr, a, err);
         });
-        // viewport_region: aynı istatistik Viewport (sahne görünümü) görüntüsünde
+        // viewport_region: the same statistic on the Viewport (scene view) image
         Automation::RegisterCommand("viewport_region", [this, regionProbe](const Args& a, std::string& err) {
             return regionProbe(m_ViewportPanel ? m_ViewportPanel->GetFramebuffer() : nullptr, a, err);
         });
-        // game_region_compare <A: u0 v0 u1 v1> <B: u0 v0 u1 v1> <v | >v | <v>: Game görünümünde iki bölgenin ortalama parlaklık farkı
-        // |A - B| (0-255; u, v 0..1, sol alt köşe 0,0). Pozlamadan bağımsız komşu bölge karşılaştırması (ör. zeminde keskin sınır)
+        // game_region_compare <A: u0 v0 u1 v1> <B: u0 v0 u1 v1> <v | >v | <v>: the mean brightness difference |A - B| of two regions
+        // in the Game view (0-255; u, v 0..1, bottom-left corner 0,0). An exposure-independent neighbouring region comparison (e.g. a
+        // sharp border on the ground)
         Automation::RegisterCommand("game_region_compare", [this](const Args& a, std::string& err) {
             const std::shared_ptr<Framebuffer> fb = m_GamePanel ? m_GamePanel->GetFramebuffer() : nullptr;
             if (a.size() < 10 || !fb) { err = "game_region_compare u0 v0 u1 v1 u0 v0 u1 v1 <cond>"; return false; }
@@ -7247,18 +7363,19 @@ namespace Conqueror::Editor
             if (!ok) err = "|A-B| is " + std::to_string(have);
             return ok;
         });
-        // game_region_change mark <u0 v0 u1 v1> | expect <u0 v0 u1 v1> <v | >v | <v>: Game görünümündeki bölgenin işaretlenen
-        // andan bu yana piksel başına ortalama değişimi (0-255, RGB ortalaması). Hareket / salınım / durağanlık denetimi
-        // game_flicker <kare> [u0 v0 u1 v1] [max% <yüzde>] [max8% <yüzde>] [save <png>]: kamera dururken sonraki N karede Game görüntüsünün her pikselinin
-        // parlaklık aralığı (en büyük - en küçük, 0-255): yanıp sönme / titreşim ölçüsü (260). Rapor: ortalama aralık, aralığı 8 ve 16'yı
-        // geçen piksellerin yüzdesi; max% verilirse 16'yı geçenler bu yüzdeyi aşınca FAIL
-        // viewport_flicker: aynısı editör Viewport'unda (285: senin kadrajın Viewport'tu, kamera dururken FSR AA + NIS küp araları)
+        // game_region_change mark <u0 v0 u1 v1> | expect <u0 v0 u1 v1> <v | >v | <v>: the mean per-pixel change of the region in the Game view since the
+        // marked moment (0-255, the RGB mean). A motion / sway / stillness check
+        // game_flicker <frames> [u0 v0 u1 v1] [max% <percent>] [max8% <percent>] [save <png>]: while the camera is still, the brightness range (largest -
+        // smallest, 0-255) of every pixel of the Game image over the next N frames: a measure of blinking / flicker (260). Report: the mean range, the
+        // percentage of pixels whose range exceeds 8 and 16; if max% is given, FAIL when those above 16 exceed this percentage
+        // viewport_flicker: the same in the editor Viewport (285: your framing was the Viewport, the gaps between the cubes with FSR AA + NIS while the
+        // camera was still)
         auto flickerCommand = [this](const std::string& name, std::function<std::shared_ptr<Framebuffer>()> image) {
             return [this, name, image](const Args& a, std::string& err) {
             if (a.size() < 2 || !image()) { err = name + " <frames> [u0 v0 u1 v1] [max% p]"; return false; }
             const int frames = std::max(2, std::atoi(a[1].c_str()));
             float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f, maxPercent = -1.0f, max8Percent = -1.0f;
-            std::string heatmap;   // save <png>: aralık ısı haritası (inceleme için)
+            std::string heatmap;   // save <png>: the range heat map (for inspection)
             size_t k = 2;
             if (a.size() >= 6 && a[2] != "max%" && a[2] != "max8%" && a[2] != "save") { u0 = std::stof(a[2]); v0 = std::stof(a[3]); u1 = std::stof(a[4]); v1 = std::stof(a[5]); k = 6; }
             for (; k + 1 < a.size(); k += 2)
@@ -7304,7 +7421,8 @@ namespace Conqueror::Editor
                 Automation::Report(line);
                 if (!heatmap.empty())
                 {
-                    // Gri: görüntü (en büyük parlaklık), kırmızı: aralık x4; GL satırları alttan üste
+                    // Grey: the image (the highest brightness), red: the range x4; the GL rows bottom
+                    // to top
                     std::vector<uint8_t> img((size_t)acc->W * acc->H * 3);
                     for (int y = 0; y < acc->H; ++y)
                         for (int x = 0; x < acc->W; ++x)
@@ -7328,10 +7446,11 @@ namespace Conqueror::Editor
         };
         Automation::RegisterCommand("game_flicker", flickerCommand("game_flicker", [this]() { return m_GamePanel ? m_GamePanel->GetFramebuffer() : nullptr; }));
         Automation::RegisterCommand("viewport_flicker", flickerCommand("viewport_flicker", [this]() { return m_ViewportPanel ? m_ViewportPanel->GetFramebuffer() : nullptr; }));
-        // viewport_grid_over_blue <kare> [max n] [diff d] (355): ızgara mavi nesnelerin (FPS şablonunun piramidi) üstüne çizildi mi. Her karede
-        // aynı karenin ızgaradan önceki görüntüsünde mavi olan, kenarından 3 piksel içerideki pikseller (küplerin arasındaki aralık ve
-        // kenarın yumuşatılmış pikselleri dışarıda) ile son görüntü karşılaştırılır; d seviyeden (24) çok farklı piksel = küpün üstünde ızgara
-        // izi. Kamera hızla hareket ederken titreme sayacı kırpmayı atlatıp küplerin üstünde ızgara çizgisi parçaları bırakıyordu
+        // viewport_grid_over_blue <frames> [max n] [diff d] (355): was the grid drawn over blue objects (the FPS template's pyramid). In every
+        // frame, the pixels 3 pixels in from the edge that are blue in the same frame's image before the grid (the gap between the cubes and
+        // the anti-aliased pixels of the edge are outside) are compared with the final image; a pixel differing by more than d levels (24) = a
+        // grid trace on top of the cube. While the camera moved fast the flicker counter skipped the clipping and left pieces of grid lines on
+        // top of the cubes
         Automation::RegisterCommand("viewport_grid_over_blue", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ViewportPanel) { err = "viewport_grid_over_blue <frames> [max n] [diff d]"; return false; }
             const int frames = std::max(1, std::atoi(a[1].c_str()));
@@ -7351,8 +7470,8 @@ namespace Conqueror::Editor
                 std::vector<uint8_t> fin((size_t)w * h * 4), bel((size_t)w * h * 4);
                 glGetTextureSubImage(fb->GetColorAttachmentRendererID(0), 0, 0, 0, 0, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)fin.size(), fin.data());
                 glGetTextureSubImage(below, 0, 0, 0, 0, w, h, 1, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bel.size(), bel.data());
-                // Tam derinlik pikselin tek yüzeyini gösteriyor mu (küplerin arasındaki aralık ve nesnenin kenarı karışık pikseldir: ızgara orada
-                // arkadan doğru biçimde görünebilir, sayılmaz)
+                // Does the exact depth show a single surface of the pixel (the gap between the cubes and an object's edge are mixed pixels: the
+                // grid may correctly show from behind there, not counted)
                 std::vector<float> range;
                 if (const uint32_t er = EditorGrid::GetLastExactRange())
                 {
@@ -7402,9 +7521,10 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // viewport_line_flicker <kare> u0 v0 u1 v1 [mean% x] [max% y] (214): bölgedeki kırmızı eksen çizgisinin (doğrusal uzayda kırmızı - yeşil
-        // fazlası) her sütunda tepe ±6 satırdaki, çevresine göre fazla enerjisi; kareler boyunca sütun ortalamasının göreli ikinci farkı.
-        // Kamera uzaklaşırken çizgi ekranda kaydıkça parlaklığı sabit kalmalı (eski profilde kareden kareye %5-10, en çok %24 oynuyordu)
+        // viewport_line_flicker <frames> u0 v0 u1 v1 [mean% x] [max% y] (214): the excess energy relative to its surroundings of the red axis
+        // line in the region (the red excess over green in linear space) within ±6 rows of the peak in every column; the relative second
+        // difference of the column mean over the frames. While the camera moves away and the line slides on screen its brightness must stay
+        // constant (with the old profile it changed by 5-10 %, at most 24 % from frame to frame)
         Automation::RegisterCommand("viewport_line_flicker", [this](const Args& a, std::string& err) {
             if (a.size() < 6 || !m_ViewportPanel || !m_ViewportPanel->GetFramebuffer()) { err = "viewport_line_flicker <frames> u0 v0 u1 v1 [mean% x] [max% y] [wmean% x] [wmax% y]"; return false; }
             const int frames = std::max(3, std::atoi(a[1].c_str()));
@@ -7417,8 +7537,9 @@ namespace Conqueror::Editor
                 else if (a[k] == "wmean%") wMeanLimit = std::stof(a[k + 1]);
                 else if (a[k] == "wmax%") wMaxLimit = std::stof(a[k + 1]);
             }
-            // Enerjinin yanında çizginin görünen kalınlığı (214, ikinci kısım): sütundaki fazla kırmızının ağırlık merkezi çevresindeki RMS
-            // genişliği. Çizgi ekranda piksel altı kaydıkça 3 tam piksel ile "2 tam + 2 yarım" piksel arasında gidip gelirse genişlik oynar
+            // Besides the energy, the line's visible thickness (214, second part): the RMS width of the excess red in the column around its
+            // centre of mass. If the line goes back and forth between 3 full pixels and "2 full + 2 half" pixels as it slides subpixel on
+            // screen, the width changes
             auto energies = std::make_shared<std::vector<double>>();
             auto widths = std::make_shared<std::vector<double>>();
             Automation::AddFrameCheck("viewport line flicker", frames, [this, energies, widths, frames, u0, v0, u1, v1, meanLimit, maxLimit, wMeanLimit, wMaxLimit](uint32_t, uint32_t, std::string& e) {
@@ -7496,8 +7617,9 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // viewport_route <yükseltici> <keskinleştirici|none> (310): Viewport'un son karede çözdüğü yükseltme yolu. Zamansal AA + uzamsal
-        // yükseltici: büyütmeyi AA'nın zamansal yükselticisi yapar (TAA -> TAAU, FSR AA -> FSR 2), NIS / FSR 1 / CAS yalnız keskinleştirir
+        // viewport_route <upscaler> <sharpener|none> (310): the upscaling route the Viewport resolved in the last frame. Temporal AA + a
+        // spatial upscaler: the AA's temporal upscaler does the magnification (TAA -> TAAU, FSR AA -> FSR 2), and NIS / FSR 1 / CAS only
+        // sharpen
         Automation::RegisterCommand("viewport_route", [this](const Args& a, std::string& err) {
             if (a.size() < 3 || !m_ViewportPanel) { err = "viewport_route <upscaler> <sharpener|none>"; return false; }
             auto norm = [](std::string s) {
@@ -7514,12 +7636,13 @@ namespace Conqueror::Editor
             if (norm(up) != norm(a[1]) || norm(sh) != norm(a[2])) { err = "route is " + up + " + " + sh; return false; }
             return true;
         });
-        // viewport_motion_blink <kare> u0 v0 u1 v1 [blue] [max x] (310): kamera hareket ederken (camera_fly ile birlikte) bölgedeki ince
-        // aralıkların görünürlüğü (5x5 komşuluğun en parlağı - piksel; blue: yalnız mavi yüzeylerin 2 piksel çevresi) 12x12 hücrelerde;
-        // kareler boyunca hücre değerinin ikinci farkı = ileri geri giderken yanıp sönme (eski TAA + NIS 0.34, TAAU 0.15)
-        // viewport_gap_dip mark|expect u0 v0 u1 v1 [<cond>] (286): bölgedeki mavi yüzeylerde satır boyunca yerel parlaklık minimumları (küplerin
-        // arası, birleşme çizgisi) işaretlenir (mark: referans kipte, ör. SSAA); expect aynı noktalardaki ortalama düşüşü ölçer (iki yanın
-        // ortalaması - ortadaki 3 pikselin en koyusu). Uzaktan aralıkların görünürlüğü: TAA + NIS yerel TAA'nın ne kadarı
+        // viewport_motion_blink <frames> u0 v0 u1 v1 [blue] [max x] (310): while the camera moves (together with camera_fly), the visibility of
+        // thin gaps in the region (the brightest of the 5x5 neighbourhood - the pixel; blue: only within 2 pixels of blue surfaces) in 12x12
+        // cells; the second difference of the cell value over the frames = blinking while going back and forth (old TAA + NIS 0.34, TAAU 0.15)
+        // viewport_gap_dip mark|expect u0 v0 u1 v1 [<cond>] (286): the local brightness minima along the rows on the blue surfaces in the region
+        // (between the cubes, a seam) are marked (mark: in the reference mode, e.g. SSAA); expect measures the mean dip at the same points (the
+        // mean of the two sides - the darkest of the middle 3 pixels). The visibility of the gaps from afar: how much of native TAA TAA + NIS
+        // reaches
         Automation::RegisterCommand("viewport_gap_dip", [this](const Args& a, std::string& err) {
             static std::vector<std::pair<int, int>> s_Gaps;
             static int s_W = 0, s_H = 0;
@@ -7576,7 +7699,8 @@ namespace Conqueror::Editor
             char line[96];
             std::snprintf(line, sizeof(line), "GAP DIP %.2f (%zu gaps)", dip, s_Gaps.size());
             Automation::Report(line);
-            // ">last*v": bir önceki expect'in ölçtüğü düşüşün v katından büyük (aynı koşuda iki kip; gökyüzü / zaman farkı oranı etkilemez)
+            // ">last*v": larger than v times the dip the previous expect measured (two modes in the same run; the sky / a time difference
+            // does not affect the ratio)
             static float s_LastDip = -1.0f;
             const std::string& cond = a[6];
             bool ok;
@@ -7662,15 +7786,17 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // image_seq_trail <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max <n>] (324): iki kayıt dizisini (record_start png fixed, aynı
-        // girdiler: önce kenar yumuşatmasız referans, sonra denenen kip) karşılaştırır. Referansın düz olduğu yerde (5x5 aralığı < 16) 28
-        // seviyeden çok sapan piksel = hareket eden nesnenin bıraktığı iz / gölgedeki lekeler (kenarlar sayılmaz: kenar yumuşatma onları
-        // zaten değiştirir). Kare başına ortalama ve en çok sayı raporlanır; max verilirse ortalama onu aşınca FAIL
-        // image_seq_edges <ref önek> <test önek> <first> <last> x0 y0 x1 y1 [diff n] [max m] [ref_frame N] [all 1] (309): screenshot_frames
-        // dizileri (önek_N.png, aynı girdilerle önce referans, sonra denenen kip). Referansın kenar bandında (yerel gradyan > 24, 1 piksel
-        // genişletilmiş) test görüntüsünün referanstan diff seviyeden (varsayılan 8) çok saptığı piksel sayısı: hareket eden nesnenin
-        // kenarındaki merdiven / çentik. ref_frame N: her kare referansın N. karesiyle karşılaştırılır (292: aynı kaydın oturmuş karesi);
-        // all 1: kenar bandı aranmaz, bölgedeki bütün pikseller. Kare başına ortalama ve en çok; max verilirse ortalama onu aşınca FAIL
+        // image_seq_trail <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max <n>] (324): compares two recording sequences (record_start
+        // png fixed, the same inputs: first the reference without anti-aliasing, then the mode tried). Where the reference is flat (a 5x5
+        // range < 16), a pixel deviating by more than 28 levels = a trail a moving object left / blotches in the shadow (edges do not
+        // count: anti-aliasing changes them anyway). The mean and the maximum count per frame are reported; if max is given, FAIL when the
+        // mean exceeds it
+        // image_seq_edges <ref prefix> <test prefix> <first> <last> x0 y0 x1 y1 [diff n] [max m] [ref_frame N] [all 1] (309):
+        // screenshot_frames sequences (prefix_N.png, with the same inputs first the reference, then the mode tried). In the reference's
+        // edge band (a local gradient > 24, widened by 1 pixel) the number of pixels where the test image deviates from the reference by
+        // more than diff levels (default 8): stairs / notches on a moving object's edge. ref_frame N: every frame is compared with the
+        // reference's N-th frame (292: a settled frame of the same recording); all 1: no edge band is searched, all the pixels in the
+        // region. The mean and the maximum per frame; if max is given, FAIL when the mean exceeds it
         Automation::RegisterCommand("image_seq_edges", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_edges <ref prefix> <test prefix> <first> <last> x0 y0 x1 y1 [diff n] [max m]"; return false; }
             const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
@@ -7732,9 +7858,10 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && sum / std::max(frames, 1) > limit) { err = std::string("edge deviation over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_mean_hf <dir> <first> <last> x0 y0 x1 y1 [max v]: kaydedilen karelerin (record_start) ortalamasında bölgenin yüksek
-        // frekansı (parlaklığın yatay ve dikey ikinci farkının ortalama mutlak değeri, seviye). Göz kareleri birleştirir: her karede kayan
-        // titreşim ortalamada kaybolur, ekrana sabit desen kalır (336: gökyüzündeki ±1 seviyelik çapraz desen)
+        // image_seq_mean_hf <dir> <first> <last> x0 y0 x1 y1 [max v]: the high frequency of the region in the mean of the recorded frames
+        // (record_start) (the mean absolute value of the brightness's horizontal and vertical second difference, in levels). The eye
+        // merges the frames: a jitter shifting every frame vanishes in the mean, a pattern fixed to the screen remains (336: the ±1-level
+        // diagonal pattern in the sky)
         Automation::RegisterCommand("image_seq_mean_hf", [](const Args& a, std::string& err) {
             if (a.size() < 8) { err = "image_seq_mean_hf <dir> <first> <last> x0 y0 x1 y1 [max v]"; return false; }
             std::error_code ec;
@@ -7788,10 +7915,10 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && hf > limit) { err = std::string("over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_changes <prefix|kayıt klasörü> <first> <last> x0 y0 x1 y1 [diff n] [max m]: screenshot_frames dizisinde (önek_N.png) ya da
-        // record_start png kaydında art arda iki kare
-        // arasında bölgede n seviyeden (varsayılan 8) çok değişen piksel sayısının en çoğu ve toplamı; max verilirse en çok sayı onu aşınca FAIL
-        // (356: kamera dururken küpün gökyüzüne bakan kenarı dört karede bir parlıyordu)
+        // image_seq_changes <prefix|recording folder> <first> <last> x0 y0 x1 y1 [diff n] [max m]: in a screenshot_frames sequence
+        // (prefix_N.png) or a record_start png recording, the maximum and the total of the number of pixels in the region changing by more than
+        // n levels (default 8) between two consecutive frames; if max is given, FAIL when the maximum exceeds it (356: while the camera was
+        // still the cube's edge against the sky flashed every fourth frame)
         Automation::RegisterCommand("image_seq_changes", [](const Args& a, std::string& err) {
             if (a.size() < 8) { err = "image_seq_changes <prefix> <first> <last> x0 y0 x1 y1 [diff n] [max m]"; return false; }
             const int first = std::atoi(a[2].c_str()), last = std::atoi(a[3].c_str());
@@ -7803,8 +7930,9 @@ namespace Conqueror::Editor
                 if (a[k] == "diff") diffLimit = std::max(1, std::atoi(a[k + 1].c_str()));
                 else if (a[k] == "max") limit = std::atol(a[k + 1].c_str());
             }
-            // <prefix> bir klasörse record_start'ın (png) en yeni Recording_* alt klasöründeki frame_NNNNNN.png kareleri okunur: kayıt
-            // her karede okunur ve screenshot_frames gibi pencereyi değil yalnız Game görünümünü yazar (347: geçiş bozukluğu testi)
+            // If <prefix> is a folder, the frame_NNNNNN.png frames in record_start's (png) newest Recording_* subfolder are read: the
+            // recording reads every frame and, unlike screenshot_frames, writes only the Game view and not the window (347: the
+            // transition glitch test)
             std::string recordingDir;
             {
                 std::error_code ec;
@@ -7864,9 +7992,10 @@ namespace Conqueror::Editor
             if (limit >= 0 && worst > limit) { err = std::string("over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_flips <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [max %]: iki screenshot_frames dizisinde (aynı kamera yolu: başvuru
-        // SSAA, sınanan kip) bölgede sınanan karenin başvurudan farkının art arda iki karede 8 seviyeden çok ve ters yönde değiştiği (ileri geri
-        // titreyen) piksellerin kare başına oranı (344: FSR AA + NIS'te sağ tıkla yörüngede dönerken uzaktaki duvarın doku çizgileri titriyordu)
+        // image_seq_flips <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [max %]: in two screenshot_frames sequences (the same camera path: the
+        // reference SSAA, the mode tested), the per-frame share of pixels in the region whose difference from the reference changed by more than
+        // 8 levels in opposite directions over two consecutive frames (flickering back and forth) (344: with FSR AA + NIS the texture lines of
+        // the far wall flickered while orbiting with a right click)
         Automation::RegisterCommand("image_seq_flips", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_flips <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [max %]"; return false; }
             const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
@@ -7924,10 +8053,11 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && pct > limit) { err = std::string("over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_gap_dip <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [blue] [min r]: iki screenshot_frames dizisinde (önek_N.png; aynı kamera
-        // yolu, örneğin SSAA ve sınanan kip) bölgedeki dikey ince koyu çizgilerin (başvuruda iki yanındaki ±2 pikselden 12 seviyeden çok koyu
-        // pikseller: piramidin küplerinin arası) koyuluğu; sınanan kipte çizgi ±1 piksel kayabilir. Bütün karelerin toplam koyuluk oranı
-        // bildirilir (352: ileri geri giderken aralıklar soluklaşıp yanıp sönüyordu). blue: çizginin iki yanı başvuruda mavi (piramidin küpleri)
+        // image_seq_gap_dip <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [blue] [min r]: in two screenshot_frames sequences (prefix_N.png; the
+        // same camera path, for example SSAA and the mode tested) the darkness of the thin vertical dark lines in the region (pixels darker by more
+        // than 12 levels than the ±2 pixels on both sides in the reference: between the pyramid's cubes); in the tested mode the line may shift by
+        // ±1 pixel. The total darkness ratio over all frames is reported (352: while going back and forth the gaps faded and blinked). blue: both
+        // sides of the line are blue in the reference (the pyramid's cubes)
         Automation::RegisterCommand("image_seq_gap_dip", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_gap_dip <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [min r]"; return false; }
             const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
@@ -7983,9 +8113,9 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && testSum / refSum < limit) { err = std::string("under the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_hf_ratio <prefix> <first> <last> x0 y0 x1 y1 ref <n> [min r]: screenshot_frames dizisinde (önek_N.png) her karenin bölgedeki
-        // yüksek frekansının (parlaklığın ikinci farkı) n. kareninkine oranı; en küçüğü bildirilir (341: ani dönüşten sonra Viewport'un
-        // bulanıklaşıp yarım saniyede netleşmesi)
+        // image_seq_hf_ratio <prefix> <first> <last> x0 y0 x1 y1 ref <n> [min r]: in a screenshot_frames sequence (prefix_N.png), the ratio of
+        // every frame's high frequency in the region (the brightness's second difference) to that of the n-th frame; the smallest is reported
+        // (341: the Viewport blurring after a sudden turn and sharpening in half a second)
         Automation::RegisterCommand("image_seq_hf_ratio", [](const Args& a, std::string& err) {
             if (a.size() < 10 || a[8] != "ref") { err = "image_seq_hf_ratio <prefix> <first> <last> x0 y0 x1 y1 ref <n> [min r]"; return false; }
             const int first = std::atoi(a[2].c_str()), last = std::atoi(a[3].c_str());
@@ -8032,22 +8162,22 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("image_seq_trail", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_trail <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max n] [diff n]"; return false; }
-            // record_start çıktı klasörünün içinde Recording_<zaman> alt klasörü açar
+            // record_start opens a Recording_<time> subfolder inside the output folder
             auto frameDir = [](const std::string& dir) {
                 std::error_code ec;
                 std::filesystem::path best = dir;
                 for (const auto& e : std::filesystem::directory_iterator(dir, ec))
                     if (e.is_directory() && e.path().filename().string().rfind("Recording_", 0) == 0 &&
                         (best == std::filesystem::path(dir) || e.path().filename() > best.filename()))
-                        best = e.path();   // en yeni kayıt (ad zaman damgası)
+                        best = e.path();   // the newest recording (the name is a timestamp)
                 return best;
             };
             const auto refDir = frameDir(a[1]), testDir = frameDir(a[2]);
             const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
             const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
             float limit = -1.0f;
-            int diffLimit = 28;   // diff n: referanstan bu kadar seviye sapan piksel sayılır (düşük kontrastlı iz, 329: gökyüzündeki tarak)
-            bool edges = false;   // edges 1 (358): düz alan yerine referansın kenar pikselleri (5x5 aralığı 40+): silüet / çizgi bozulması
+            int diffLimit = 28;   // diff n: pixels deviating from the reference by this many levels are counted (a low-contrast trail, 329: the comb in the sky)
+            bool edges = false;   // edges 1 (358): the reference's edge pixels (a 5x5 range of 40+) instead of the flat area: silhouette / line breakage
             for (size_t k = 9; k + 1 < a.size(); k += 2)
             {
                 if (a[k] == "max") limit = (float)std::atof(a[k + 1].c_str());
@@ -8100,9 +8230,10 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && sum / std::max(frames, 1) > limit) { err = std::string("trail over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_hatch <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max v] (366): iki kaydın (record_start png fixed, aynı hareket)
-        // bölgesinde yatay ikinci türevin (dikey çizgi / tarak deseni) ortalamasının test kaydındaki fazlası, kare başına ortalama (seviye).
-        // Yana koşarken piramidin açtığı gökyüzündeki tarak: eski 0.68, düzeltmeden sonra -0.02 (SSAA'ya göre)
+        // image_seq_hatch <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max v] (366): the excess in the test recording of the mean
+        // horizontal second derivative (a vertical line / comb pattern) in the region of two recordings (record_start png fixed, the same
+        // motion), the mean per frame (levels). The comb in the sky the pyramid uncovers while running sideways: 0.68 before, -0.02 after
+        // the fix (relative to SSAA)
         Automation::RegisterCommand("image_seq_hatch", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_hatch <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max v]"; return false; }
             auto frameDir = [](const std::string& dir) {
@@ -8164,10 +8295,11 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && mean > limit) { err = std::string("hatch over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_dots <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [level n] [sky s] [max v] (336): iki kaydın (record_start png fixed,
-        // aynı hareket) bölgesinde iki yatay komşusundan da n seviyeden (varsayılan 8) koyu tek piksellerin sayısı, kare başına test kaydındaki
-        // fazlası. sky s: yalnız referansta yatay 5 pikselin hepsi s'den parlak olan (gökyüzü) yerler; dokulu yüzeylerin çizgileri sayılmaz.
-        // Yana yürürken piramidin silüetinin 1-3 piksel yanında kalan noktalı koyu çizgi (geri çekilen kenarın geçmişi): yerel TAA 7.1 -> 1.6
+        // image_seq_dots <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [level n] [sky s] [max v] (336): in the region of two recordings
+        // (record_start png fixed, the same motion), the number of single pixels darker by n levels (default 8) than both horizontal
+        // neighbours, the excess in the test recording per frame. sky s: only places where all 5 horizontal pixels in the reference are
+        // brighter than s (sky); the lines of textured surfaces do not count. The dotted dark line staying 1-3 pixels beside the pyramid's
+        // silhouette while walking sideways (the history of a receding edge): native TAA 7.1 -> 1.6
         Automation::RegisterCommand("image_seq_dots", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_dots <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [level n] [sky s] [max v]"; return false; }
             auto frameDir = [](const std::string& dir) {
@@ -8236,35 +8368,37 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && mean > limit) { err = std::string("dots over the limit: ") + line; return false; }
             return true;
         });
-        // render_setting <ad> <değer>: etkin sahnenin görüntü ayarı (betiklerdeki RenderSettingSet adları: Post.AOIntensity ...).
-        // Testler şablonun varsayılanı dışındaki ayarlarla (kullanıcının projesindeki gibi) çalışabilsin
+        // render_setting <name> <value>: an image setting of the active scene (the RenderSettingSet names in scripts:
+        // Post.AOIntensity ...). So the tests can run with settings other than the template's defaults (as in the user's project)
         Automation::RegisterCommand("render_setting", [this](const Args& a, std::string& err) {
             if (a.size() < 3 || !m_ActiveScene) { err = "render_setting <name> <value>"; return false; }
             if (!CQS::SetRenderSettingFromText(*m_ActiveScene, a[1], a[2])) { err = "unknown setting or value: " + a[1]; return false; }
             return true;
         });
-        // fixed_step <fps> (0: kapalı): oyun her karede tam 1 / fps saniye ilerler (sabit adımlı kaydın zamanı, kayıt olmadan). Kayıttan önceki
-        // hazırlık kareleri (Play, oyuncunun yerleşmesi) gerçek zamanla akınca oyuncunun hareketi koşudan koşuya hafifçe değişiyordu (yana
-        // yürümenin 160. karesinde 0.2 piksel); eski / yeni build'in kayıtları piksel piksel karşılaştırılabilsin. record_stop kapatır
+        // fixed_step <fps> (0: off): the game advances exactly 1 / fps seconds every frame (the time of a fixed-step recording, without
+        // recording). While the preparation frames before the recording (Play, the player settling) ran in real time the player's motion
+        // changed slightly from run to run (0.2 pixels on frame 160 of walking sideways); so the recordings of the old / new build can be
+        // compared pixel by pixel. record_stop turns it off
         Automation::RegisterCommand("fixed_step", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "fixed_step <fps> (0: off)"; return false; }
             const float fps = (float)std::atof(a[1].c_str());
             TimeManager::SetCaptureDeltaTime(fps > 0.0f ? 1.0f / fps : 0.0f);
             return true;
         });
-        // random_seed <n>: script'lerin ve motorun ortak rastgele sayı üretecini tohumlar (RandomRange, Random::Float). Rastgelelik içeren
-        // sahneler (namlu alevinin dönüşü / boyu, duman) iki koşuda aynı kareleri verir; eski / yeni build kare kare karşılaştırılabilir
+        // random_seed <n>: seeds the shared random number generator of the scripts and the engine (RandomRange, Random::Float). Scenes
+        // with randomness (the muzzle flash's rotation / size, smoke) give the same frames in two runs; the old / new build can be
+        // compared frame by frame
         Automation::RegisterCommand("random_seed", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "random_seed <n>"; return false; }
             Math::Random::SetSeed((uint32_t)std::stoul(a[1]));
             return true;
         });
-        // image_diff <a.png> <b.png> u0 v0 u1 v1 [max% p] [diff n]: iki ekran görüntüsünün (screenshot / screenshot_frames) bölgede (0..1)
-        // n seviyeden çok farklı piksel oranı. Play'in ilk gösterilen karesi sonrakilerle aynı mı (345: pencerenin gösterdiği, Game
-        // görünümünün çerçeve tamponu değil; oyunun ilk karesi sekme öne gelmeden çizilir)
+        // image_diff <a.png> <b.png> u0 v0 u1 v1 [max% p] [diff n]: the share of pixels differing by more than n levels in the region
+        // (0..1) of two screenshots (screenshot / screenshot_frames). Is the first shown frame of Play the same as the following ones
+        // (345: what the window shows, not the Game view's framebuffer; the game's first frame is drawn before the tab comes to the front)
         Automation::RegisterCommand("image_diff", [](const Args& a, std::string& err) {
             if (a.size() < 7) { err = "image_diff <a.png> <b.png> u0 v0 u1 v1 [max% p] [min% p] [diff n]"; return false; }
-            float limit = -1.0f, minLimit = -1.0f;   // min%: en az bu kadar farklı olmalı (bir şeyin gerçekten değiştiği)
+            float limit = -1.0f, minLimit = -1.0f;   // min%: must differ at least this much (that something really changed)
             int diffLimit = 8;
             for (size_t k = 7; k + 1 < a.size(); k += 2)
             {
@@ -8305,9 +8439,9 @@ namespace Conqueror::Editor
             if (minLimit >= 0.0f && pct < minLimit) { err = std::string("difference under the minimum: ") + line; return false; }
             return true;
         });
-        // game_velocity_marks <kare> [max% p]: sonraki N karede Game görünümünün hareket vektörü dokusunda "nesnenin eski yeri" işaretli
-        // (w = 2, hızı yazılmamış arka plan) piksellerin en büyük oranı. TAA / TAAU bu piksellerde geçmişi atar (334: zıplarken kameraya
-        // bağlı kolların eski yeri ekranın yarısına yakın bir alanı işaretliyordu)
+        // game_velocity_marks <frames> [max% p]: the largest share over the next N frames of pixels marked as "the object's old place"
+        // (w = 2, a background with no velocity written) in the Game view's motion vector texture. TAA / TAAU drop the history on these
+        // pixels (334: while jumping the old place of the camera-attached arms marked an area close to half the screen)
         Automation::RegisterCommand("game_velocity_marks", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_GamePanel) { err = "game_velocity_marks <frames> [max% p]"; return false; }
             const int frames = std::max(1, std::atoi(a[1].c_str()));
@@ -8386,9 +8520,9 @@ namespace Conqueror::Editor
             if (!ok) err = "change " + std::to_string(have);
             return ok;
         });
-        // viewport_region_change mark|expect <u0 v0 u1 v1> [<v | >v | <last+v | <last*v]: game_region_change'in Viewport karşılığı (sahne
-        // görünümünde iz / kalıntı denetimi, 287). "<last+v" / "<last*v": bir önceki expect'in ölçtüğü değişimden en çok v fazla / onun v
-        // katından az (aynı hareketin iki ayarla karşılaştırılması, ör. Screen UI kapalı / açık)
+        // viewport_region_change mark|expect <u0 v0 u1 v1> [<v | >v | <last+v | <last*v]: the Viewport counterpart of game_region_change
+        // (a trail / residue check in the scene view, 287). "<last+v" / "<last*v": at most v more than / less than v times the change the
+        // previous expect measured (comparing the same motion with two settings, e.g. Screen UI off / on)
         Automation::RegisterCommand("viewport_region_change", [this](const Args& a, std::string& err) {
             static std::vector<uint8_t> s_Marked;
             static int s_W = 0, s_H = 0;
@@ -8424,8 +8558,8 @@ namespace Conqueror::Editor
                 }
                 over20 += d > 20 ? 1 : 0;
                 peak = std::max(peak, d);
-                // İşaretlendiği anda şimdikinden 20 seviyeden çok koyu olan piksel: silinen nesnenin bıraktığı koyu kalıntı (gölge / AO, 291);
-                // açılan alanın yeniden birikmesi iki yönde de değiştiğinden bu sayıyı az etkiler
+                // A pixel that was more than 20 levels darker at the marked moment than now: a dark residue a deleted object left (shadow /
+                // AO, 291); the re-accumulation of an opened area changes in both directions, so it affects this count little
                 const int lumNow = (int)px[i] * 54 + (int)px[i + 1] * 183 + (int)px[i + 2] * 19;
                 const int lumMarked = (int)s_Marked[i] * 54 + (int)s_Marked[i + 1] * 183 + (int)s_Marked[i + 2] * 19;
                 darker20 += (lumNow - lumMarked) > 20 * 256 ? 1 : 0;
@@ -8445,13 +8579,15 @@ namespace Conqueror::Editor
             }
             else if (cond.rfind("px20<", 0) == 0)
             {
-                // px20<N: 20 seviyeden çok değişen piksel sayısı N'den az (ince çizgi izi: ortalama titreşim gürültüsünde kaybolur, 291 / 292)
+                // px20<N: the number of pixels changing by more than 20 levels is less than N (a thin line trail: it gets lost in the mean
+                // jitter noise, 291 / 292)
                 ok = over20 < std::stoi(cond.substr(5));
                 if (!ok) err = std::to_string(over20) + " pixels changed by more than 20 levels";
             }
             else if (cond.rfind("dark20<", 0) == 0)
             {
-                // dark20<N: işaretlendiği anda şimdikinden 20 seviyeden çok koyu olan piksel sayısı N'den az (silinen nesnenin koyu kalıntısı, 291)
+                // dark20<N: the number of pixels that were more than 20 levels darker at the marked moment than now is less than N (the dark
+                // residue of a deleted object, 291)
                 ok = darker20 < std::stoi(cond.substr(7));
                 if (!ok) err = std::to_string(darker20) + " pixels were more than 20 levels darker at the mark";
             }
@@ -8479,8 +8615,8 @@ namespace Conqueror::Editor
             const std::string sub = a[1];
             if (sub == "expect_no_unimplemented")
             {
-                // 323: çeviri katmanında (Vulkan / Direct3D / Metal / WebGPU) uygulanmamış GL işlevi çağrılmadı (glObjectLabel her açılışta
-                // uyarı veriyordu); OpenGL'de sayaç hep 0
+                // 323: no unimplemented GL function was called in the translation layer (Vulkan / Direct3D / Metal / WebGPU) (glObjectLabel
+                // warned on every start); the counter is always 0 on OpenGL
                 const int n = GLEmu::UnimplementedCallCount();
                 Automation::Report("UNIMPLEMENTED GL calls: " + std::to_string(n) + (n ? " (" + GLEmu::UnimplementedCallNames() + ")" : std::string()));
                 if (n) { err = "unimplemented GL functions called: " + GLEmu::UnimplementedCallNames(); return false; }
@@ -8488,11 +8624,11 @@ namespace Conqueror::Editor
             }
             if (sub == "expect_shaders_ok")
             {
-                // Çizim gölgelendiricilerinin hepsi bu arka uçta bağlandı mı (arka ucun bilinen eksikleri hariç: hesaplama gölgelendiricisi,
-                // çok örnekli doku). Metal'de PBR / Terrain 16 örnekleyici sınırını aşıp yalnız gökyüzü çiziliyordu
+                // Were all the draw shaders linked on this back end (except the back end's known gaps: compute shaders, multisampled
+                // textures). On Metal PBR / Terrain exceeded the 16-sampler limit and only the sky was drawn
                 std::string bad;
-                // Hesaplama gölgelendiricisi artık çeviri katmanlarında da bağlanır (307): hata yalnız katman hesaplama bildirmiyorsa ya da
-                // görüntü atomiği gerekip yoksa (Metal, doku atomiksiz GPU) beklenir
+                // Compute shaders now link in the translation layers too (307): an error is expected only if the layer does not report
+                // compute or an image atomic is needed and missing (Metal, a GPU without texture atomics)
                 const auto& caps = AntiAliasing::GetCaps();
                 for (const auto& [name, reason] : GetShaderFailures())
                 {
@@ -8510,7 +8646,8 @@ namespace Conqueror::Editor
             }
             if (sub == "expect_dlss_rtx")
             {
-                // Benzetilen RTX'te kural: DLSS eklentisi derlendiyse seçilebilir, derlenmediyse "eklenti yok" nedeniyle gri
+                // The rule on a simulated RTX: selectable if the DLSS plug-in was compiled, grey with the reason "no
+                // plug-in" if not
                 const AntiAliasing::Availability av = AntiAliasing::GetUpscalerAvailability(UpscalerMode::DLSS);
                 Automation::Report(std::string("DLSS on simulated RTX: ") + (av.Available ? "available" : av.Reason));
                 const bool ok = DLSSUpscaler::IsCompiled() ? av.Available
@@ -8520,8 +8657,8 @@ namespace Conqueror::Editor
             }
             if (sub == "dlss_probe")
             {
-                // gpu dlss_probe [expect text]: üretici denetimini atlayıp NGX'i doğrudan başlatmayı dener (NVIDIA olmayan kartta çökmeden
-                // nedeni vermeli; RTX'te DLSS'in gerçekten kullanılabildiğini söyler)
+                // gpu dlss_probe [expect text]: tries to start NGX directly, skipping the vendor check (on a non-NVIDIA card it must give
+                // the reason without crashing; on RTX it says DLSS is really usable)
                 std::string reason;
                 const bool available = DLSSUpscaler::IsAvailable(reason);
                 Automation::Report(std::string("DLSS ") + (DLSSUpscaler::IsCompiled() ? "plugin built, " : "plugin not built, ") +
@@ -8534,7 +8671,7 @@ namespace Conqueror::Editor
             }
             if (sub == "interop_test")
             {
-                // gpu interop_test: OpenGL <-> Vulkan görüntü paylaşımı (DLSS / XeSS köprüsü) bu GPU'da uçtan uca çalışıyor mu
+                // gpu interop_test: does OpenGL <-> Vulkan image sharing (the DLSS / XeSS bridge) work end to end on this GPU
 #ifdef CQ_VULKAN_ENABLED
                 std::string report;
                 const bool ok = VkGLInterop::SelfTest(report);
@@ -8548,8 +8685,9 @@ namespace Conqueror::Editor
             }
             if (sub == "expect_gl" && a.size() > 2)
             {
-                // gpu expect_gl <4.6|4.5|4.1|3.3|es3.2|es3.1|es3.0|webgl2>: OpenGL arka ucu istenen profille çalışıyor mu (37: --gl / CQ_GL_PROFILE);
-                // sürücü daha yüksek sürüm verse de gölgelendirici hedefi, DSA taklidi ve hesaplama kuralı o profilinki olmalı
+                // gpu expect_gl <4.6|4.5|4.1|3.3|es3.2|es3.1|es3.0|webgl2>: does the OpenGL back end run with the requested profile (37: --gl /
+                // CQ_GL_PROFILE); even if the driver gives a higher version, the shader target, the DSA emulation and the compute rule must be that
+                // profile's
                 GLProfile::Kind kind;
                 if (!GLProfile::Parse(a[2], kind) || kind == GLProfile::Kind::Auto) { err = "unknown profile " + a[2]; return false; }
                 const auto& prof = GLProfile::Current();
@@ -8579,7 +8717,8 @@ namespace Conqueror::Editor
             }
             if (sub == "expect_backend" && a.size() > 2)
             {
-                // gpu expect_backend <OpenGL|Vulkan|Metal|...>: editörün gerçekten o grafik API'siyle çizdiği (CI: macOS'ta Metal)
+                // gpu expect_backend <OpenGL|Vulkan|Metal|...>: that the editor really draws with that graphics API (CI: Metal on
+                // macOS)
                 const std::string have = RendererAPI::GetBackendName();
                 Automation::Report("BACKEND " + have + " | " + AntiAliasing::GetRealCaps().Renderer);
                 if (norm(have) != norm(a[2])) { err = "backend is " + have; return false; }
@@ -8666,7 +8805,7 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("gpu_probe", [this](const Args& a, std::string& err) {
-            // gpu_probe <brdf|viewport|sh|prefiltered>: GPU verisini GL API'si üzerinden geri okur (her arka uçta çalışır)
+            // gpu_probe <brdf|viewport|sh|prefiltered>: reads GPU data back through the GL API (works on every back end)
             if (a.size() < 2) { err = "gpu_probe <brdf|viewport|sh|prefiltered>"; return false; }
             auto stats = [](const std::vector<float>& v, int comps, const std::string& what) {
                 double mn[4] = { 1e30, 1e30, 1e30, 1e30 }, mx[4] = { -1e30, -1e30, -1e30, -1e30 }, sum[4] = {};
@@ -8706,7 +8845,7 @@ namespace Conqueror::Editor
             }
             if (a[1] == "skybox")
             {
-                // gpu_probe skybox [düzey]: sahne gökyüzü küpünün tüm yüzleri
+                // gpu_probe skybox [level]: all faces of the scene sky cube
                 const auto& env = Renderer3D::GetEnvironment();
                 if (!env.Skybox) { err = "no skybox"; return false; }
                 const int level = a.size() > 2 ? std::atoi(a[2].c_str()) : 0;
@@ -8733,7 +8872,7 @@ namespace Conqueror::Editor
                     stats(data, 3, "sh");
                     return true;
                 }
-                // Önfiltrelenmiş küpün +X yüzü, düzey 0
+                // The +X face of the prefiltered cube, level 0
                 GLint size = 0;
                 glBindTexture(GL_TEXTURE_CUBE_MAP, env->GetPrefilteredID());
                 size = 128;
@@ -8758,8 +8897,8 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("ui", [this](const Args& a, std::string& err) {
             // ui create <Canvas|Panel|Image|Text|Button|Toggle|Slider|InputField|Dropdown|ScrollView|LayoutGroup> [name] [x y]
-            // ui click <name>   (Game görünümünde gerçek fare tıklaması)
-            // ui drag <name> dx dy   (öğenin ortasından ekran pikseli kadar sürükle)
+            // ui click <name>   (a real mouse click in the Game view)
+            // ui drag <name> dx dy   (drag from the element's middle by screen pixels)
             // ui expect_rect <name> <x|y|w|h> <v | >v | <v>   ui expect_value <name> <v | >v | <v>   ui expect_selected <name|none>
             if (a.size() < 3 || !m_ActiveScene) { err = "ui create|click|drag|dump|expect_rect|expect_value|expect_selected ..."; return false; }
             auto find = [&](const std::string& name) {
@@ -8767,7 +8906,8 @@ namespace Conqueror::Editor
                 m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == name) found = Entity{ id, m_ActiveScene.get() }; });
                 return found;
             };
-            // ui osk_click <tuş etiketi>  (ekran klavyesinde gerçek fare tıklaması)   ui osk_expect <open|closed>
+            // ui osk_click <key label>  (a real mouse click on the on-screen keyboard)   ui osk_expect
+            // <open|closed>
             if (a[1] == "osk_click")
             {
                 glm::vec4 r;
@@ -8834,7 +8974,7 @@ namespace Conqueror::Editor
                 else if (e.HasComponent<UIScrollRectComponent>()) v = e.GetComponent<UIScrollRectComponent>().NormalizedPosition.y;
                 else if (e.HasComponent<UISliderComponent>()) v = e.GetComponent<UISliderComponent>().Value;
                 else { err = "no value"; return false; }
-                // değerler 0..1: 1 piksel toleransı yerine 0.02
+                // values 0..1: 0.02 instead of a 1-pixel tolerance
                 if (!a[3].empty() && a[3][0] != '>' && a[3][0] != '<')
                 {
                     Automation::Report("UI " + a[2] + ".value = " + std::to_string(v));
@@ -8845,7 +8985,8 @@ namespace Conqueror::Editor
             }
             if (a[1] == "expect_pixel" && a.size() > 4)
             {
-                // ui expect_pixel <name> <dx> <dy> [<r|g|b|a> <v | >v | <v> ...]: öğe merkezinden (canvas pikseli) kaydırılmış noktanın rengi
+                // ui expect_pixel <name> <dx> <dy> [<r|g|b|a> <v | >v | <v> ...]: the colour of the point offset from the element centre
+                // (canvas pixels)
                 if (!m_GamePanel || !m_GamePanel->GetFramebuffer() || !e.HasComponent<RectTransformComponent>()) { err = "no game panel / not UI"; return false; }
                 Entity canvas = e.GetParent();
                 while (canvas && !canvas.HasComponent<CanvasComponent>()) canvas = canvas.GetParent();
@@ -8872,7 +9013,7 @@ namespace Conqueror::Editor
                 }
                 return true;
             }
-            // ui drag_to <A> <xa> <ya> <B> <xb> <yb>: A'nın yerel noktasından B'nin yerel noktasına sürükle (Graph Edit bağlantısı ...)
+            // ui drag_to <A> <xa> <ya> <B> <xb> <yb>: drag from A's local point to B's local point (a Graph Edit connection ...)
             if (a[1] == "drag_to" && a.size() > 7)
             {
                 if (!m_GamePanel) { err = "no game panel"; return false; }
@@ -8894,7 +9035,8 @@ namespace Conqueror::Editor
                 return Automation::ExecuteCommandLine("drag " + std::to_string(p0.x) + " " + std::to_string(p0.y) + " " + std::to_string(p1.x) + " " +
                                                       std::to_string(p1.y) + " 20", err);
             }
-            // ui click_at <name> <x> <y>: öğenin yerelinde (sol alt köken, canvas birimi; eksi değerler altında açılan menüler için)
+            // ui click_at <name> <x> <y>: in the element's local space (bottom-left origin, canvas units; negative values for menus
+            // opening below)
             if (a[1] == "click" || (a[1] == "drag" && a.size() > 4) || (a[1] == "click_at" && a.size() > 4))
             {
                 if (!m_GamePanel || !e.HasComponent<RectTransformComponent>()) { err = "no game panel / not UI"; return false; }
@@ -8954,7 +9096,8 @@ namespace Conqueror::Editor
             return true;
         });
         Automation::RegisterCommand("material", [this, findByName](const Args& a, std::string& err) {
-            // material assign <entity> <path.cqmat|path.cqphysmat>   (Content Browser'dan nesneye bırakmakla aynı)
+            // material assign <entity> <path.cqmat|path.cqphysmat>   (the same as dropping onto an object from the
+            // Content Browser)
             // material expect <entity> <path|none>
             if (a.size() < 4 && !(a.size() == 3 && a[1] == "expect")) { err = "material assign|expect <entity> <path>"; return false; }
             Entity e = findByName(a[2]);
@@ -8979,8 +9122,9 @@ namespace Conqueror::Editor
             err = "unknown material command";
             return false;
         });
-        // lighting generate | expect_done | asset <path.cqlighting|none> | default_params <path.cqlmparams|none> | expect_value <alan> <değer>
-        // xr buttons <0 sol|1 sağ> <grip> <trigger> <teleport> (-1 serbest) | xr look <yaw> <pitch>: XR Device Simulator'ı sür
+        // lighting generate | expect_done | asset <path.cqlighting|none> | default_params <path.cqlmparams|none> | expect_value <field>
+        // <value>
+        // xr buttons <0 left|1 right> <grip> <trigger> <teleport> (-1 free) | xr look <yaw> <pitch>: drive the XR Device Simulator
         Automation::RegisterCommand("xr", [this](const Args& a, std::string& err) {
             if (a.size() >= 6 && a[1] == "buttons")
             {
@@ -9002,7 +9146,7 @@ namespace Conqueror::Editor
             err = "xr buttons <hand> <grip> <trigger> <teleport> | xr look <yaw> <pitch>";
             return false;
         });
-        // occlusion bake [hücre boyu] | clear | expect_hidden <varlık> <true|false> | expect_cells <n|>n> | visualize on|off
+        // occlusion bake [cell size] | clear | expect_hidden <entity> <true|false> | expect_cells <n|>n> | visualize on|off
         Automation::RegisterCommand("occlusion", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_OcclusionPanel || !m_ActiveScene) { err = "occlusion bake|clear|expect_hidden|expect_cells|visualize"; return false; }
             m_OcclusionPanel->SetContext(m_ActiveScene.get());
@@ -9010,7 +9154,7 @@ namespace Conqueror::Editor
             {
                 if (a.size() > 2) m_OcclusionPanel->Settings().CellSize = std::stof(a[2]);
                 if (!m_OcclusionPanel->StartBake(err)) return false;
-                // Otomasyonda bitene kadar burada (GL bağlamı bu iş parçacığında)
+                // In automation it stays here until finished (the GL context is on this thread)
                 while (m_OcclusionPanel->IsBaking()) m_OcclusionPanel->Tick();
                 Automation::Report("OCCLUSION " + m_OcclusionPanel->Status());
                 return m_ActiveScene->GetOcclusionData() != nullptr;
@@ -9032,7 +9176,8 @@ namespace Conqueror::Editor
                 for (auto h : m_ActiveScene->m_Registry.view<TagComponent>())
                     if (m_ActiveScene->m_Registry.get<TagComponent>(h).Tag == a[2]) { e = Entity{ h, m_ActiveScene.get() }; break; }
                 if (!e) { err = "no entity " + a[2]; return false; }
-                // Ana kameranın konumundan (ya da verilen göz noktasından: expect_hidden <varlık> <bool> <x> <y> <z>) hesapla
+                // Compute from the main camera's position (or from the given eye point: expect_hidden <entity> <bool> <x> <y>
+                // <z>)
                 std::unordered_set<uint32_t> hidden;
                 glm::vec3 eye;
                 if (a.size() > 6)
@@ -9050,7 +9195,8 @@ namespace Conqueror::Editor
                 if (got != want) { err = std::string("hidden is ") + (got ? "true" : "false"); return false; }
                 return true;
             }
-            // flags <varlık> <occluder 0|1> <occludee 0|1>: nesneyi Static yapar + Unity Occluder Static / Occludee Static (Object sekmesi)
+            // flags <entity> <occluder 0|1> <occludee 0|1>: makes the object Static + Unity Occluder Static / Occludee Static (the Object
+            // tab)
             if (a[1] == "flags" && a.size() > 4)
             {
                 for (auto h : m_ActiveScene->m_Registry.view<TagComponent>())
@@ -9079,12 +9225,14 @@ namespace Conqueror::Editor
             auto rest = [&](size_t from) { std::string p = a[from]; for (size_t i = from + 1; i < a.size(); ++i) p += " " + a[i]; return p; };
             if (a[1] == "generate") { m_LightingPanel->SetContext(m_ActiveScene); m_LightingPanel->GenerateLighting(); return true; }
             if (a[1] == "expect_done") { if (m_LightingPanel->IsBaking()) { err = "still baking"; return false; } return true; }
-            // lighting expect_probes <n | >n>: pişirilmiş ışık probu sayısı (Adaptive Probe Volume + Light Probe Group)
+            // lighting expect_probes <n | >n>: the number of baked light probes (Adaptive Probe Volume + Light Probe
+            // Group)
             if (a[1] == "expect_probes" && a.size() > 2)
             {
                 auto apv = m_ActiveScene->GetAdaptiveProbeVolume();
                 const int n = apv && apv->IsBaked() ? apv->GetTotalProbeCount() : 0;
-                // Ortalama L00 (ışık düzeyi) ve geçerli prob sayısı: pişirmenin gerçekten ışık yakaladığını gösterir
+                // The mean L00 (light level) and the number of valid probes: shows that the bake really captured
+                // light
                 glm::vec3 l00(0.0f);
                 int valid = 0;
                 for (int i = 0; i < n; ++i)
@@ -9118,8 +9266,9 @@ namespace Conqueror::Editor
             err = "unknown lighting command";
             return false;
         });
-        // select_asset <path>: varlığı seç (Inspector'da açılır; Content Browser'da tıklamakla aynı)
-        // bundle set <yol> <ad|none> | build | expect_file <yol> | move_out <yol> (dosyayı projeden Temp'e taşı) | unload_all
+        // select_asset <path>: select the asset (it opens in the Inspector; the same as clicking in the Content Browser)
+        // bundle set <path> <name|none> | build | expect_file <path> | move_out <path> (move the file from the project to
+        // Temp) | unload_all
         Automation::RegisterCommand("bundle", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !Project::GetActive()) { err = "bundle set|build|expect_file|move_out|unload_all"; return false; }
             const auto project = Project::GetActiveProjectDirectory();
@@ -9152,7 +9301,7 @@ namespace Conqueror::Editor
             err = "unknown bundle command";
             return false;
         });
-        // vcs mode <none|git|perforce> | init_git | p4exe <yol> | refresh | expect <yol> <durum> | lock|unlock|checkout|revert|add <yol>
+        // vcs mode <none|git|perforce> | init_git | p4exe <path> | refresh | expect <path> <state> | lock|unlock|checkout|revert|add <path>
         Automation::RegisterCommand("vcs", [](const Args& a, std::string& err) {
             namespace VC = VersionControl;
             if (a.size() < 2 || !Project::GetActive()) { err = "vcs mode|init_git|p4exe|refresh|expect|lock|unlock|checkout|revert|add"; return false; }
@@ -9188,7 +9337,7 @@ namespace Conqueror::Editor
             if (!ok) err = message;
             return ok;
         });
-        VersionControlPanel::Get().RegisterAutomation();   // "vcsui": Version Control penceresi
+        VersionControlPanel::Get().RegisterAutomation();   // "vcsui": the Version Control window
         Automation::RegisterCommand("select_asset", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "select_asset <path>"; return false; }
             std::string p = a[1];
@@ -9199,8 +9348,8 @@ namespace Conqueror::Editor
             EditorState::Get().SelectAsset(x.string());
             return true;
         });
-        // material_preview [dominant <r|g|b> | color <r> <g> <b> [tol]]: Inspector'daki malzeme önizlemesi çizildi mi; color: şeklin ortasının
-        // ortalama rengi (0-1, sRGB, tol varsayılan 0.12)
+        // material_preview [dominant <r|g|b> | color <r> <g> <b> [tol]]: was the material preview in the Inspector drawn; color: the mean
+        // colour of the middle of the shape (0-1, sRGB, tol default 0.12)
         Automation::RegisterCommand("material_preview", [](const Args& a, std::string& err) {
             float rgb[3];
             int renders = 0;
@@ -9211,9 +9360,10 @@ namespace Conqueror::Editor
             if (!ok) { err = "the material preview was not drawn (is a .cqmat selected?)"; return false; }
             if (a.size() >= 3 && a[1] == "save")
                 return WriteProjectThumbnail(MaterialPreview::LastTexture(), 256, 256, a[2], 256, 256);
-            // edge [min%] (313): şeklin silüetindeki ara tonlu (kısmen örtülü) piksellerin oranı; kenar yumuşatmasız çizimde silüet pikselleri
-            // ya arka plan ya tam şekil rengidir (basamaklı kenar). mip <seviye>: o mipmap seviyesi var ve şekil orada da görünüyor
-            // (Inspector başlığındaki küçük küre dokuyu ~18 piksele küçültür; mipmap'siz küçültme kenarı pikselli yapıyordu)
+            // edge [min%] (313): the share of in-between (partly covered) pixels on the shape's silhouette; in a drawing without anti-aliasing
+            // the silhouette pixels are either the background or the full shape colour (a stepped edge). mip <level>: that mipmap level exists
+            // and the shape is visible there too (the small sphere in the Inspector header shrinks the texture to ~18 pixels; shrinking
+            // without mipmaps made the edge pixelated)
             if (a.size() >= 2 && (a[1] == "edge" || a[1] == "mip"))
             {
                 const uint32_t tex = MaterialPreview::LastTexture();
@@ -9248,7 +9398,8 @@ namespace Conqueror::Editor
                     if (center < 30) { err = std::string("the shape is missing at this mip level: ") + m; return false; }
                     return true;
                 }
-                // İç renk farkı: şekil piksellerinin (fark > 40) ortancası; silüet: 4 komşusundan biri arka plan (fark < 8) olan şekil tarafı
+                // The inner colour difference: the median of the shape pixels (difference > 40); silhouette: the shape side with one of its 4
+                // neighbours in the background (difference < 8)
                 std::vector<int> inside;
                 for (int v : d)
                     if (v > 40)
@@ -9277,7 +9428,8 @@ namespace Conqueror::Editor
                 if (minPct >= 0.0f && pct < minPct) { err = std::string("the preview's edge is stair-stepped: ") + m; return false; }
                 return true;
             }
-            // mark | expect_same [tol]: önizleme kareden kareye aynı mı (300: açık sahneyle ortam haritasını paylaşırken yanıp sönüyordu)
+            // mark | expect_same [tol]: is the preview the same frame to frame (300: it flickered while sharing the environment map with
+            // the open scene)
             static float s_Marked[3] = { -1.0f, -1.0f, -1.0f };
             if (a.size() >= 2 && a[1] == "mark")
             {
@@ -9291,7 +9443,8 @@ namespace Conqueror::Editor
                     if (std::abs(rgb[c] - s_Marked[c]) > tol) { err = "the preview changed since mark"; return false; }
                 return true;
             }
-            // dominant <r|g|b>: o kanal diğer ikisinden en az 0.1 büyük (ışık / ton eşlemeden bağımsız renk sınaması)
+            // dominant <r|g|b>: that channel is at least 0.1 larger than the other two (a colour check independent of
+            // the light / tone mapping)
             if (a.size() >= 3 && a[1] == "dominant")
             {
                 const int c = a[2] == "r" ? 0 : a[2] == "g" ? 1 : 2;
@@ -9309,7 +9462,8 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // expect_asset <yol | <none>>: Inspector'da gösterilen dosya (Content Browser seçimi)
+        // expect_asset <path | <none>>: the file shown in the Inspector (the Content Browser
+        // selection)
         Automation::RegisterCommand("expect_asset", [](const Args& a, std::string& err) {
             const std::string& cur = EditorState::Get().GetSelectedAsset();
             std::string want = a.size() > 1 ? a[1] : std::string("<none>");
@@ -9326,7 +9480,7 @@ namespace Conqueror::Editor
             err = "asset '" + got + "' expected '" + want + "'";
             return false;
         });
-        // testrunner open | run_edit [metot] | run_play [metot] | expect <geçen> <kalan>
+        // testrunner open | run_edit [method] | run_play [method] | expect <passed> <remaining>
         Automation::RegisterCommand("testrunner", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_TestRunnerPanel) { err = "testrunner open|run_edit|run_play|expect"; return false; }
             if (a[1] == "open") { m_TestRunnerPanel->GetIsOpen() = true; return true; }
@@ -9352,7 +9506,7 @@ namespace Conqueror::Editor
             err = "unknown testrunner command";
             return false;
         });
-        // nodeasset open <yol> | connect <düğüm> <pin> <düğüm> <pin> | prop <düğüm> <ad> <değer> | expect_nodes <n> | save
+        // nodeasset open <path> | connect <node> <pin> <node> <pin> | prop <node> <name> <value> | expect_nodes <n> | save
         Automation::RegisterCommand("nodeasset", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_NodeAssetPanel) { err = "nodeasset open|prop|save|expect_nodes ..."; return false; }
             auto& panel = *m_NodeAssetPanel;
@@ -9381,19 +9535,20 @@ namespace Conqueror::Editor
             err = "unknown nodeasset command";
             return false;
         });
-        // editor_utility <yol>: Editor Utility betiğini düzenleyici sahnesinde çalıştır
+        // editor_utility <path>: run an Editor Utility script in the editor scene
         Automation::RegisterCommand("editor_utility", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ActiveScene) { err = "editor_utility <path>"; return false; }
             return Scripting::TestRunner::RunEditorUtility(AssetUI::Resolve(a[1]).string(), m_ActiveScene.get(), &err);
         });
-        // pose_capture <yol.cqpose>: Inspector'daki Capture Pose ile aynı (varlığın Model / Clip / Time / Pose Name alanlarıyla)
+        // pose_capture <path.cqpose>: the same as Capture Pose in the Inspector (with the entity's Model / Clip / Time / Pose
+        // Name fields)
         Automation::RegisterCommand("pose_capture", [](const Args& a, std::string& err) {
             SimpleAssets::Data data;
             if (a.size() < 2 || !SimpleAssets::Load(a[1], data)) { err = "pose_capture <path.cqpose>"; return false; }
             if (!AnimationAssets::CapturePose(a[1], data.Str("Model"), data.Str("Clip"), data.Float("Time"), data.Str("Pose Name"))) { err = "capture failed"; return false; }
             return true;
         });
-        // psinfo <varlık>: Particle System'in çözülen doku sayfası ayarları
+        // psinfo <entity>: the resolved texture sheet settings of the Particle System
         Automation::RegisterCommand("psinfo", [this, findByName](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "psinfo <entity>"; return false; }
             Entity e = findByName(a[1]);
@@ -9402,7 +9557,7 @@ namespace Conqueror::Editor
             Automation::Report("PS sheet=" + std::to_string((int)ps.TextureSheetEnabled) + " tiles=" + std::to_string(ps.Tiles.x) + "x" + std::to_string(ps.Tiles.y) + " cycles=" + std::to_string(ps.AnimationCycles) + " texture=" + ps.TexturePath);
             return true;
         });
-        // soundinfo <varlık>: Audio Source'un çözülen ses varlığı değerleri
+        // soundinfo <entity>: the resolved sound asset values of the Audio Source
         Automation::RegisterCommand("soundinfo", [this, findByName](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ActiveScene) { err = "soundinfo <entity>"; return false; }
             Entity e = findByName(a[1]);
@@ -9422,7 +9577,7 @@ namespace Conqueror::Editor
             Automation::Report(line);
             return true;
         });
-        // search_set <metin> | search_expect <metin>: Content Browser arama kutusu
+        // search_set <text> | search_expect <text>: the Content Browser search box
         Automation::RegisterCommand("search_set", [this](const Args& a, std::string&) { if (m_ContentBrowserPanel) m_ContentBrowserPanel->SetSearch(a.size() > 1 ? a[1] : ""); return true; });
         Automation::RegisterCommand("search_expect", [this](const Args& a, std::string& err) {
             const std::string got = m_ContentBrowserPanel ? m_ContentBrowserPanel->GetSearch() : "";
@@ -9430,15 +9585,15 @@ namespace Conqueror::Editor
             if (got != want) { err = "search is '" + got + "'"; return false; }
             return true;
         });
-        // open_asset <yol>: Content Browser çift tıklamasıyla aynı
+        // open_asset <path>: the same as a double click in the Content Browser
         Automation::RegisterCommand("open_asset", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "open_asset <path>"; return false; }
             m_ContentBrowserPanel->OpenFile(AssetUI::Resolve(a[1]));
             return true;
         });
-        // place_entry <yol> <u> <v>: Create menüsü girişini Viewport'un (u, v) noktasındaki yüzeye bırak (sürükleyip bırakmanın aynısı).
-        // place_drag <yol> <u> <v> hold|drop: sürükleme karesi (hold: önizleme; bir kare çağrılmazsa kaldırılır, drop: yerleşir).
-        // Yol simgesiz ve "/" ayraçlı yazılabilir: "3D Object/Cube"
+        // place_entry <path> <u> <v>: drop a Create menu entry onto the surface at the Viewport's (u, v) point (the same as drag and
+        // drop). place_drag <path> <u> <v> hold|drop: a drag frame (hold: the preview; removed if not called for a frame, drop: placed).
+        // The path can be written without icons and with "/" separators: "3D Object/Cube"
         Automation::RegisterCommand("place_entry", [this](const Args& a, std::string& err) {
             if (a.size() < 4 || !m_ViewportPanel) { err = "place_entry <menu path> <u> <v>"; return false; }
             const glm::vec2* b = m_ViewportPanel->GetViewportBounds();
@@ -9459,9 +9614,9 @@ namespace Conqueror::Editor
             m_ViewportPanel->UpdatePlacementDrag(a[1], p, a[4] == "drop");
             return true;
         });
-        // place_drag_path <menü yolu> <u0> <v0> <u1> <v1> <kare> [hold]: giriş Viewport'ta (u0, v0)'dan (u1, v1)'e kare kare sürüklenir, son
-        // karede bırakılır; hold: bırakılmaz, imleç son noktada bekler (sonraki place_drag_path aynı sürüklemeyi sürdürür). Beklemez:
-        // sürükleme sürerken her karede ekran görüntüsü alınabilsin
+        // place_drag_path <menu path> <u0> <v0> <u1> <v1> <frames> [hold]: the entry is dragged frame by frame in the Viewport from (u0, v0)
+        // to (u1, v1) and released on the last frame; hold: not released, the cursor waits at the last point (the next place_drag_path
+        // continues the same drag). It does not wait: so a screenshot can be taken every frame while the drag goes on
         Automation::RegisterCommand("place_drag_path", [this](const Args& a, std::string& err) {
             if (a.size() < 7 || !m_ViewportPanel) { err = "place_drag_path <menu path> <u0> <v0> <u1> <v1> <frames> [hold]"; return false; }
             auto& d = s_AutomationPlaceDrag;
@@ -9474,7 +9629,8 @@ namespace Conqueror::Editor
             d.Active = true;
             return true;
         });
-        // spawn_asset <yol> [x y z]: varlığı sahneye bırak (Viewport'a / Hierarchy'ye sürükleyip bırakmakla aynı kod)
+        // spawn_asset <path> [x y z]: drop the asset into the scene (the same code as dragging into the Viewport /
+        // Hierarchy)
         Automation::RegisterCommand("spawn_asset", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ActiveScene) { err = "spawn_asset <path> [x y z]"; return false; }
             const std::string path = AssetUI::Resolve(a[1]).string();
@@ -9487,7 +9643,8 @@ namespace Conqueror::Editor
             Automation::WaitFrames(2);
             return true;
         });
-        // create_asset <tür>: Content Browser sağ tık menüsündeki girişle aynı kod (geçerli klasöre); yolu raporlar
+        // create_asset <type>: the same code as the entry in the Content Browser context menu (into the current
+        // folder); reports the path
         Automation::RegisterCommand("create_asset", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "create_asset <kind>"; return false; }
             const std::filesystem::path path = m_ContentBrowserPanel->CreateAssetOfKind(a[1]);
@@ -9495,10 +9652,10 @@ namespace Conqueror::Editor
             Automation::Report("CREATED " + path.string());
             return true;
         });
-        // content copy|cut <yol> | paste <klasör> | refs <yol> | deps <yol> | scene_refs <yol> | expect_results <N>
-        //   | export <çıktı.cqpackage> <yollar...> | import <paket> | reimport <yol> | reimport_all | properties <yol>
-        //   | extract <model> | additive <sahne> | exists <yol> <0|1> | select <yol>
-        // Content Browser sağ tık menüsündeki işlemlerin kendisi (dosya pencereleri olmadan); yollar proje göreli olabilir
+        // content copy|cut <path> | paste <folder> | refs <path> | deps <path> | scene_refs <path> | expect_results <N>
+        //   | export <output.cqpackage> <paths...> | import <package> | reimport <path> | reimport_all | properties <path>
+        //   | extract <model> | additive <scene> | exists <path> <0|1> | select <path>
+        // The Content Browser context menu operations themselves (without the file dialogs); the paths may be project-relative
         Automation::RegisterCommand("content", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "content <command> ..."; return false; }
             auto& cb = *m_ContentBrowserPanel;
@@ -9508,7 +9665,8 @@ namespace Conqueror::Editor
             };
             const std::string& op = a[1];
             if ((op == "copy" || op == "cut") && a.size() > 2) { cb.CopyAssets({ abs(a[2]) }, op == "cut"); return true; }
-            // content rename <yol> <yeni ad (uzantısız)> | content move <yol> <klasör>: Content Browser'daki gibi (başvurular güncellenir)
+            // content rename <path> <new name (without extension)> | content move <path> <folder>: as in the Content Browser (the
+            // references are updated)
             if (op == "rename" && a.size() > 3)
             {
                 if (!cb.RenameAsset(abs(a[2]), a[3])) { err = "rename failed"; return false; }
@@ -9535,7 +9693,8 @@ namespace Conqueror::Editor
                 cb.ShowResults((op == "refs" ? "References to " : "Dependencies of ") + p.filename().string(), list);
                 return true;
             }
-            // search <metin> | expect_search_empty: İçerik Tarayıcısı'nın arama kutusu (302: başka projeye geçince taşınmamalı)
+            // search <text> | expect_search_empty: the Content Browser's search box (302: it must not carry over when switching
+            // to another project)
             if (op == "search" && a.size() > 2)
             {
                 cb.SetSearch(a[2]);
@@ -9586,7 +9745,7 @@ namespace Conqueror::Editor
                 std::string error;
                 if (!cb.BeginImportPackage(abs(a[2]), &error)) { err = error; return false; }
                 if (a.size() > 3 && a[3] == "dialog")
-                    return true;   // pencere açık kalsın (ekran görüntüsü)
+                    return true;   // keep the window open (a screenshot)
                 Automation::Report("IMPORTED " + std::to_string(cb.CommitImportPackage()));
                 return true;
             }
@@ -9615,14 +9774,14 @@ namespace Conqueror::Editor
             err = "unknown content command " + op;
             return false;
         });
-        // inputactions open <yol> | add_map [ad] | add_action <harita> [ad] | add_binding <harita> <eylem> <yol>
-        //   | add_composite <harita> <eylem> <2DVector|1DAxis|OneModifier|TwoModifiers> [parça yolları...]
-        //   | kind <harita> <eylem> <Value|Button|PassThrough> [Any|Button|Axis|Vector2]
-        //   | interactions|processors <harita> <eylem> <bağlama|-1> <dizge|none> | path <harita> <eylem> <bağlama> <yol>
-        //   | select <harita> [eylem] [bağlama] | rename <ad> | delete | duplicate | undo | redo | save | autosave <0|1>
-        //   | scheme <ad|all> | add_scheme <ad> <aygıtlar...> | expect_dirty <0|1> | projectwide <yol|none>
-        //   | expect <dosya> <harita> <eylem> <bindings N | kind K | interactions S | path B P | groups B G>
-        // Harita / eylem: ad ya da sıra numarası. Pencerenin düğmeleriyle aynı düzenleme işlemleri.
+        // inputactions open <path> | add_map [name] | add_action <map> [name] | add_binding <map> <action> <path>
+        //   | add_composite <map> <action> <2DVector|1DAxis|OneModifier|TwoModifiers> [part paths...]
+        //   | kind <map> <action> <Value|Button|PassThrough> [Any|Button|Axis|Vector2]
+        //   | interactions|processors <map> <action> <binding|-1> <string|none> | path <map> <action> <binding> <path>
+        //   | select <map> [action] [binding] | rename <name> | delete | duplicate | undo | redo | save | autosave <0|1>
+        //   | scheme <name|all> | add_scheme <name> <devices...> | expect_dirty <0|1> | projectwide <path|none>
+        //   | expect <file> <map> <action> <bindings N | kind K | interactions S | path B P | groups B G>
+        // Map / action: a name or an index. The same edit operations as the window's buttons.
         Automation::RegisterCommand("inputactions", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_InputActionsEditor) { err = "inputactions <command> ..."; return false; }
             auto& ed = *m_InputActionsEditor;
@@ -9750,7 +9909,8 @@ namespace Conqueror::Editor
             err = "unknown inputactions command " + c;
             return false;
         });
-        // sprite_atlas pack <atlas> | pack_all | expect <doku> <in|out>: görselin atlastan çizilip çizilmediği
+        // sprite_atlas pack <atlas> | pack_all | expect <texture> <in|out>: whether the image is drawn from
+        // the atlas
         Automation::RegisterCommand("sprite_atlas", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "sprite_atlas pack <atlas>|pack_all|expect <texture> <in|out>"; return false; }
             auto abs = [](const std::string& p) {
@@ -9775,7 +9935,8 @@ namespace Conqueror::Editor
             err = "unknown sprite_atlas command";
             return false;
         });
-        // new_scene_from_template <şablon.cqscenetemplate | builtin:basic | builtin:empty>  (File > New Scene penceresinde Create)
+        // new_scene_from_template <template.cqscenetemplate | builtin:basic | builtin:empty>  (Create in the File > New Scene
+        // window)
         Automation::RegisterCommand("new_scene_from_template", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "new_scene_from_template <path|builtin:basic|builtin:empty>"; return false; }
             std::string choice = a[1];
@@ -9785,10 +9946,11 @@ namespace Conqueror::Editor
             if (!CreateNewScene(choice)) { err = "cannot create a scene from " + choice; return false; }
             return true;
         });
-        // new_scene_dialog: File > New Scene penceresini aç (otomasyonda da)
+        // new_scene_dialog: open the File > New Scene window (in automation too)
         Automation::RegisterCommand("new_scene_dialog", [this](const Args&, std::string&) { m_OpenNewSceneDialog = true; return true; });
-        // material_bake [klasör=Assets/Materials]: sahnedeki gömülü (Instance) malzemeleri içerik bazında tekilleştirip
-        // .cqmat dosyalarına yazar ve Mesh Renderer'lara atar (eski sahne / şablon taşıma)
+        // material_bake [folder=Assets/Materials]: deduplicates the embedded (Instance) materials in the scene by
+        // content, writes them into .cqmat files and assigns them to the Mesh Renderers (old scene / template
+        // migration)
         Automation::RegisterCommand("material_bake", [this](const Args& a, std::string& err) {
             if (!m_ActiveScene || !Project::GetActive()) { err = "no scene/project"; return false; }
             std::filesystem::path dir = a.size() > 1 ? std::filesystem::path(a[1]) : std::filesystem::path("Assets/Materials");
@@ -9817,8 +9979,8 @@ namespace Conqueror::Editor
             else { err = "unknown view option " + a[1]; return false; }
             return true;
         });
-        // game_aspect expect <oran | GxY> [tol]: Game görünümünde oyunun çizildiği çözünürlüğün ve ekranda gösterilen görüntünün en-boy
-        // oranı (244); "1920x1080" verilirse çözünürlük de birebir beklenir
+        // game_aspect expect <ratio | WxH> [tol]: the aspect ratio of the resolution the game is drawn at and of the image shown on
+        // screen in the Game view (244); if "1920x1080" is given the resolution is expected exactly too
         Automation::RegisterCommand("game_aspect", [this](const Args& a, std::string& err) {
             if (!m_GamePanel) { err = "no Game panel"; return false; }
             const glm::vec2 r = m_GamePanel->GetRenderSize(), d = m_GamePanel->GetDisplaySize();
@@ -9868,7 +10030,7 @@ namespace Conqueror::Editor
         // timeline create <entity> | select <entity> | add_track <type> [bindEntity] | key <track> <time> | clip <track> <start> <dur> [asset]
         //          | signal <track> <time> <method> | property <track> <component> <field> | preview <time> | stop_preview | expect_tracks <n>
         //          | expect_keys <track> <n> | undo | redo
-        // signal reaction <alıcı> <yol.cqsignal> <metot> [hedef|self] [argüman] | send <alıcı> <yol.cqsignal> [beklenen tepki sayısı]
+        // signal reaction <receiver> <path.cqsignal> <method> [target|self] [argument] | send <receiver> <path.cqsignal> [expected reaction count]
         Automation::RegisterCommand("signal", [this, findByName](const Args& a, std::string& err) {
             if (a.size() < 4 || !m_ActiveScene) { err = "signal reaction|send <entity> <path.cqsignal> ..."; return false; }
             Entity e = findByName(a[2]);
@@ -9900,11 +10062,11 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("animation", [this, findByName](const Args& a, std::string& err) {
-            // animation open | create <nesne> | select_clip <yol> | add_property <yol|.> <Bileşen|Transform> <Alan> | key <eğri|-1> <t>
-            //   | event <t> <metod> [metin] | time <t> | preview on|off | record on|off | play on|off | view dopesheet|curves
-            //   | expect_curves <n> | expect_keys <eğri> <n> | expect_key <eğri> <i> <t> [x y z w] | expect_events <n>
-            //   | expect_event <i> <t> <metod> | expect_clip <ad> | expect_length <s> | expect_state preview|record|none
-            //   | expect_value <nesne> <Bileşen|Transform> <Alan> <x> [y z w]
+            // animation open | create <object> | select_clip <path> | add_property <path|.> <Component|Transform> <Field> | key <curve|-1> <t>
+            //   | event <t> <method> [text] | time <t> | preview on|off | record on|off | play on|off | view dopesheet|curves
+            //   | expect_curves <n> | expect_keys <curve> <n> | expect_key <curve> <i> <t> [x y z w] | expect_events <n>
+            //   | expect_event <i> <t> <method> | expect_clip <name> | expect_length <s> | expect_state preview|record|none
+            //   | expect_value <object> <Component|Transform> <Field> <x> [y z w]
             if (a.size() < 2 || !m_AnimationWindow) { err = "animation <open|create|select_clip|add_property|key|event|time|preview|record|play|view|expect_*>"; return false; }
             auto& w = *m_AnimationWindow;
             const std::string& sub = a[1];
@@ -9934,7 +10096,7 @@ namespace Conqueror::Editor
             if (sub == "record" && a.size() > 2) { w.SetRecording(on(2)); Automation::WaitFrames(2); return true; }
             if (sub == "play" && a.size() > 2) { w.SetPlaying(on(2)); return true; }
             if (sub == "view" && a.size() > 2) { w.SetCurvesView(a[2] == "curves"); Automation::WaitFrames(2); return true; }
-            // box <eğri|-1> <t0> <t1>: dopesheet satırında t1'den t0'a gerçek fare sürüklemesi (kutu seçimi)
+            // box <curve|-1> <t0> <t1>: a real mouse drag from t1 to t0 on a dopesheet row (box selection)
             if (sub == "box" && a.size() > 4)
             {
                 ImVec2 p0, p1;
@@ -10036,8 +10198,9 @@ namespace Conqueror::Editor
                 if (!tl.SelectDirector(e)) { err = a[2] + " has no Playable Director"; return false; }
                 return true;
             }
-            // expect_bound <director> <varlık>: Director'ın parça bağlarından biri bu sahnede o adlı varlığa çözülüyor (199: UI Widget
-            // öğeleri oyun başında dosyadaki kimlikleriyle kurulur, sahnedeki bağlar kopmaz)
+            // expect_bound <director> <entity>: one of the Director's track bindings resolves to the entity with that name in this
+            // scene (199: UI Widget elements are set up with their IDs in the file at game start, the bindings in the scene do not
+            // break)
             if (sub == "expect_bound" && a.size() > 3)
             {
                 Entity d = findByName(a[2]);
@@ -10117,7 +10280,7 @@ namespace Conqueror::Editor
             }
             if (sub == "all")
             {
-                // build all: modülü hazır tüm platformlar (Build All Ready Platforms)
+                // build all: all platforms whose module is ready (Build All Ready Platforms)
                 if (!m_BuildSettingsPanel->StartBuildAll(&err)) return false;
                 m_ShowBuildSettings = true;
                 return true;
@@ -10152,7 +10315,8 @@ namespace Conqueror::Editor
                 if (sub == "expect_success" && !r.Success) { err = r.Error; return false; }
                 return true;
             }
-            // expect_log <metin>: derleme günlüğünde geçiyor mu (ör. hazır oyuncu modülü kullanıldı, 47)
+            // expect_log <text>: does it appear in the build log (e.g. the ready player module was used,
+            // 47)
             if (sub == "expect_log" && a.size() > 2)
             {
                 for (const auto& line : pipeline.GetLog())
@@ -10187,7 +10351,8 @@ namespace Conqueror::Editor
                 return true;
             }
             if (sub == "stop") { s.Shutdown(); return true; }
-            // wait_until ile: sunucu henüz açık değilse bağlantıyı tekrar dener; bağlanınca başarılı
+            // With wait_until: if the server is not open yet the connection is retried; succeeds
+            // once connected
             if (sub == "connect_retry" && a.size() > 2)
             {
                 if (EditorState::Get().IsEditing()) { err = "press play first"; return false; }
@@ -10222,7 +10387,7 @@ namespace Conqueror::Editor
                 if (s.GetObjectCount() != n) { err = std::to_string(s.GetObjectCount()) + " network objects"; return false; }
                 return true;
             }
-            // Sahibe göre (oyuncu) ağ nesnesi: ilk eşleşen dinamik nesne
+            // A network object by owner (player): the first matching dynamic object
             auto findOwned = [&](uint32_t owner) -> Entity {
                 if (!scene) return {};
                 auto view = scene->m_Registry.view<NetworkObjectComponent>();
@@ -10279,7 +10444,7 @@ namespace Conqueror::Editor
         });
         // profiler open|close|record on|off|view hierarchy|timeline|gpu|select latest|<offset>|expect_frames <n>|
         //          expect_sample <name>|expect_gpu|expect_category <name> <minMs>|export <path>|report
-        // docs_dump <klasör>: belge üreteci için canlı kayıtları JSON olarak yaz (Tools/Docs/gen_docs.py okur)
+        // docs_dump <folder>: write the live registries as JSON for the documentation generator (Tools/Docs/gen_docs.py reads them)
         Automation::RegisterCommand("docs_dump", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "docs_dump <dir>"; return false; }
             const std::filesystem::path dir = a[1];
@@ -10304,7 +10469,7 @@ namespace Conqueror::Editor
             };
             static const char* kinds[] = { "Bool", "Int", "Float", "Angle", "Vec2", "Vec3", "Vec4", "Color3", "Color4", "String", "Enum", "EntityRef", "LayerMask",
                                            "Asset", "Vec2List", "Vec3List" };
-            // Bileşenler (varsayılan değerler geçici sahnedeki boş varlıktan)
+            // Components (the default values from an empty entity in a temporary scene)
             {
                 auto scene = std::make_shared<Scene>();
                 std::ofstream out(dir / "components.json");
@@ -10343,7 +10508,7 @@ namespace Conqueror::Editor
                 }
                 out << "\n]\n";
             }
-            // Konsol değişkenleri ve komutları
+            // Console variables and commands
             {
                 std::ofstream out(dir / "console.json");
                 out << "{\"variables\":[\n";
@@ -10364,7 +10529,7 @@ namespace Conqueror::Editor
                 }
                 out << "\n]}\n";
             }
-            // Betik API'si (nativebridge)
+            // The script API (nativebridge)
             {
                 std::ofstream out(dir / "natives.json");
                 out << "[\n";
@@ -10377,7 +10542,7 @@ namespace Conqueror::Editor
                 }
                 out << "\n]\n";
             }
-            // Otomasyon komutları
+            // Automation commands
             {
                 std::ofstream out(dir / "automation.json");
                 out << "[";
@@ -10392,7 +10557,8 @@ namespace Conqueror::Editor
             Automation::Report("DOCS dumped to " + dir.string());
             return true;
         });
-        // render_stats: son çizilen görünümün işleme sayaçları (profiler penceresi açmadan; ekran görüntüsünü kapatmaz)
+        // render_stats: the render counters of the last drawn view (without opening the profiler window; does not close
+        // the screenshot)
         Automation::RegisterCommand("render_stats", [](const Args&, std::string&) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
@@ -10418,7 +10584,7 @@ namespace Conqueror::Editor
             if (sub == "select" && a.size() > 2)
             {
                 if (a[2] == "latest") { m_ProfilerPanel->SelectLatest(); return true; }
-                // en yeni kareden geriye doğru ofset
+                // an offset backward from the newest frame
                 long off = std::stol(a[2]);
                 if (frames.empty() || off < 0 || off >= (long)frames.size()) { err = "no such frame"; return false; }
                 return m_ProfilerPanel->SelectFrame(frames[frames.size() - 1 - (size_t)off].Index);
@@ -10430,7 +10596,8 @@ namespace Conqueror::Editor
                 if (frames.size() < n) { err = "only " + std::to_string(frames.size()) + " frames recorded"; return false; }
                 return true;
             }
-            // Son birkaç karede ada göre örnek ara (oyun durumu her karede aynı olmayabilir)
+            // Search for a sample by name in the last few frames (the game state may not be the
+            // same every frame)
             if (sub == "expect_sample" && a.size() > 2)
             {
                 const size_t look = std::min<size_t>(frames.size(), 30);
@@ -10447,7 +10614,8 @@ namespace Conqueror::Editor
                 err = "sample '" + a[2] + "' not found in the last " + std::to_string(look) + " frames";
                 return false;
             }
-            // Son 10 karede bu ad hiç yok (gizli görünüm çizilmiyor gibi denetimler)
+            // This name is not in the last 10 frames at all (checks like a hidden view not being
+            // drawn)
             if (sub == "expect_no_sample" && a.size() > 2)
             {
                 const size_t look = std::min<size_t>(frames.size(), 10);
@@ -10517,7 +10685,8 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("stop", [this](const Args&, std::string&) { OnStopButtonPressed(); return true; });
-        // localization pot <yol> [en az kayıt]: çeviri şablonu üret (Project Settings > Localization > Generate POT)
+        // localization pot <path> [minimum entries]: generate a translation template (Project Settings >
+        // Localization > Generate POT)
         Automation::RegisterCommand("localization", [](const Args& a, std::string& err) {
             if (a.size() > 2 && a[1] == "pot")
             {
@@ -10530,14 +10699,15 @@ namespace Conqueror::Editor
             err = "localization pot <path> [min strings]";
             return false;
         });
-        // content_drop <yol...>: dosya yöneticisinden bırakma (işletim sistemi olayıyla aynı yol)
+        // content_drop <path...>: a drop from the file manager (the same path as the operating
+        // system event)
         Automation::RegisterCommand("content_drop", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "content_drop <path...>"; return false; }
             m_ContentBrowserPanel->QueueDroppedFiles(std::vector<std::string>(a.begin() + 1, a.end()));
             Automation::WaitFrames(2);
             return true;
         });
-        // expect_state edit|play|pause: oynatma durumu
+        // expect_state edit|play|pause: the play state
         Automation::RegisterCommand("expect_state", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "expect_state edit|play|pause"; return false; }
             auto& st = EditorState::Get();
@@ -10546,7 +10716,7 @@ namespace Conqueror::Editor
             if (a[1] != now) { err = std::string("state is ") + now; return false; }
             return true;
         });
-        // window_float <ad> <x> <y> <g> <y>: paneli yuvadan çıkarır; window_size <ad> <g> <y>: yüzen pencereyi boyutlandırır
+        // window_float <name> <x> <y> <w> <h>: undocks the panel; window_size <name> <w> <h>: resizes the floating window
         Automation::RegisterCommand("window_float", [](const Args& a, std::string& err) {
             if (a.size() < 6) { err = "window_float <name> <x> <y> <w> <h>"; return false; }
             ImGuiWindow* w = nullptr;
@@ -10559,9 +10729,9 @@ namespace Conqueror::Editor
             Automation::WaitFrames(3);
             return true;
         });
-        // viewport_shown | game_shown <kare> <ortalama koşulu, ör. >60> [u0 v0 u1 v1]: sonraki N karede EKRANDA görünen sahne / oyun
-        // görüntüsünün (panel görüntüsü + üstüne çizilenler; varsayılan iç bölge 0.2-0.8) RGB ortalaması koşulu sağlamalı. Boyut değişince
-        // koyu alan / boş kare gösterilmediğini yakalar (238)
+        // viewport_shown | game_shown <frames> <mean condition, e.g. >60> [u0 v0 u1 v1]: over the next N frames the RGB mean of the scene
+        // / game image shown ON SCREEN (the panel image + what is drawn over it; the default inner region 0.2-0.8) must satisfy the
+        // condition. It catches a dark area / empty frame being shown when the size changes (238)
         auto shownCheck = [](const Args& a, std::string& err, std::function<const glm::vec2*()> bounds, const char* name) {
             if (a.size() < 3 || a[2].size() < 2 || (a[2][0] != '>' && a[2][0] != '<')) { err = std::string(name) + " <frames> <>v|<v> [u0 v0 u1 v1]"; return false; }
             const int frames = std::stoi(a[1]);
@@ -10600,8 +10770,9 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("game_shown", [this, shownCheck](const Args& a, std::string& err) {
             return shownCheck(a, err, [this]() -> const glm::vec2* { return m_GamePanel ? m_GamePanel->GetImageBounds() : nullptr; }, "game_shown");
         });
-        // content_thumbnail_top <varlık> <r> <g> <b> [tolerans]: Content Browser'da bu varlığın küçük resminin kartta en üstte görünen
-        // satırlarının ortalama rengi (0-255) beklenen renge yakın mı (278: aynı fotoğraf ikinci kez bırakılınca küçük resim baş aşağıydı)
+        // content_thumbnail_top <asset> <r> <g> <b> [tolerance]: is the mean colour (0-255) of the rows of this asset's thumbnail visible
+        // at the very top of the card in the Content Browser close to the expected colour (278: when the same photo was dropped a second
+        // time the thumbnail was upside down)
         Automation::RegisterCommand("content_thumbnail_top", [this](const Args& a, std::string& err) {
             if (a.size() < 5 || !m_ContentBrowserPanel) { err = "content_thumbnail_top <asset> <r> <g> <b> [tolerance]"; return false; }
             float rgb[3] = { 0.0f, 0.0f, 0.0f };
@@ -10614,15 +10785,17 @@ namespace Conqueror::Editor
                 if (std::abs(rgb[c] - std::stof(a[2 + c])) > tol) { err = std::string("thumbnail top is ") + buf; return false; }
             return true;
         });
-        // close_prompt on|off: otomasyonda da pencere kapatılırken kaydedilmemiş değişiklik sorusu çıksın (283 testi);
-        // window_close: pencerenin çarpısına basmak gibi (Application::Close, katmanlar kapanmayı erteleyebilir)
+        // close_prompt on|off: the unsaved change question also comes when the window closes in automation (the 283
+        // test); window_close: like pressing the window's close button (Application::Close, the layers may postpone
+        // the close)
         Automation::RegisterCommand("close_prompt", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "close_prompt on|off"; return false; }
             m_AutomationClosePrompt = a[1] == "on";
             return true;
         });
-        // open_project <proje klasörü>: File > Open Project (303) — kapanış akışı ve yeni projeyle yeniden başlatma isteği. Aynı karede
-        // Prefab Mode'un kapandığı ve istenen komutun bu proje olduğu denetlenir (süreç kapanınca betiğin kalanı çalışmaz)
+        // open_project <project folder>: File > Open Project (303) — the shutdown flow and the restart request with the new project. It
+        // checks that Prefab Mode closed in the same frame and that the requested command is this project (the rest of the script does
+        // not run once the process exits)
         Automation::RegisterCommand("open_project", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "open_project <project dir>"; return false; }
             RequestProjectSwitch(a[1]);
@@ -10636,8 +10809,9 @@ namespace Conqueror::Editor
             Application::Get().Close(false);
             return true;
         });
-        // viewport_depth <u> <v> mark | expect_same | expect_diff [tolerans]: Viewport'un sahne derinliği (TAA'nın geri izlemede kullandığı) bu noktada;
-        // mark saklar, expect_same saklananla aynı mı bakar (274: yarı saydam UI karartması arkasındaki sahnenin derinliğini ezmemeli)
+        // viewport_depth <u> <v> mark | expect_same | expect_diff [tolerance]: the Viewport's scene depth (which TAA uses in reprojection) at this
+        // point; mark stores it, expect_same checks whether it is the same as the stored one (274: a semi-transparent UI dim must not overwrite the
+        // depth of the scene behind it)
         Automation::RegisterCommand("viewport_depth", [this](const Args& a, std::string& err) {
             static float s_Marked = -1.0f;
             if (a.size() < 4 || !m_ViewportPanel) { err = "viewport_depth <u> <v> mark|expect_same|expect_diff [tolerance]"; return false; }
@@ -10658,9 +10832,9 @@ namespace Conqueror::Editor
             if (a[3] == "expect_diff" ? same : !same) { err = std::string(buf) + (same ? " equals" : " differs from") + " marked " + std::to_string(s_Marked); return false; }
             return true;
         });
-        // viewport_selected_saturation <kare> <>v|<v> [u0 v0 u1 v1]: sonraki N karede bir nesne seçiliyken EKRANDA görünen Viewport
-        // bölgesinin renk doygunluğu ortalaması (max(r,g,b) - min(r,g,b)) koşulu sağlamalı. Bırakılan fotoğrafın gizmosu ile aynı karede
-        // görünmesini denetler (277: gizmo bir kare boyunca fotoğrafsız, gri ızgaranın üstünde görünüyordu)
+        // viewport_selected_saturation <frames> <>v|<v> [u0 v0 u1 v1]: over the next N frames, while an object is selected, the mean
+        // colour saturation (max(r,g,b) - min(r,g,b)) of the Viewport region shown ON SCREEN must satisfy the condition. It checks that
+        // a dropped photo shows in the same frame as its gizmo (277: the gizmo showed for a frame without the photo, over the grey grid)
         Automation::RegisterCommand("viewport_selected_saturation", [this](const Args& a, std::string& err) {
             if (a.size() < 3 || a[2].size() < 2 || (a[2][0] != '>' && a[2][0] != '<')) { err = "viewport_selected_saturation <frames> <>v|<v> [u0 v0 u1 v1]"; return false; }
             const int frames = std::stoi(a[1]);
@@ -10695,9 +10869,11 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // stats_ready: Stats başlığında FPS sayısı görünüyor mu (wait_until ile: açılıştan kaç kare sonra göründüğü)
-        // loading_screen [expect <en az çizim sayısı>]: proje açılırken yükleme penceresi kaç kez çizildi, son yüzde (270)
-        // Ayrıca: ayrı açılış penceresiydi, başlık çubuğu (düğmeleri) yoktu, editör penceresi yüklerken gizliydi, şimdi kapalı
+        // stats_ready: does the FPS number show in the Stats header (with wait_until: how many frames after startup it shows)
+        // loading_screen [expect <minimum draw count>]: how many times the loading window was drawn while the project opened,
+        // the last percentage (270)
+        // Also: it was a separate splash window, had no title bar (buttons), the editor window was hidden while loading, and
+        // is closed now
         Automation::RegisterCommand("loading_screen", [](const Args& a, std::string& err) {
             const int draws = LoadingScreen::DrawCount();
             Automation::Report("loading screen: drawn " + std::to_string(draws) + " times, last " + std::to_string((int)(LoadingScreen::LastFraction() * 100.0f)) + "%"
@@ -10716,9 +10892,9 @@ namespace Conqueror::Editor
             return true;
         });
         ModuleInstaller::RegisterAutomation();   // 47: Build Settings > Install module
-        // uieditor open <canvas> | close | resolution <w> <h> | safe <0..2> | nav on|off | pick <x> <y> | expect_selected <ad>
-        //   | move <dx> <dy> | resize <kulp 0..7> <dx> <dy> | add <tür> [x y] | expect_rect <ad> <x> <y> <w> <h> [tolerans]
-        //   | expect_nav <ad> <right|left|up|down> <hedef|none> | shot <png> | expect_open <0|1> (199)
+        // uieditor open <canvas> | close | resolution <w> <h> | safe <0..2> | nav on|off | pick <x> <y> | expect_selected <name>
+        //   | move <dx> <dy> | resize <handle 0..7> <dx> <dy> | add <type> [x y] | expect_rect <name> <x> <y> <w> <h> [tolerance]
+        //   | expect_nav <name> <right|left|up|down> <target|none> | shot <png> | expect_open <0|1> (199)
         Automation::RegisterCommand("uieditor", [this, findByName](const Args& a, std::string& err) {
             if (!m_UIEditorPanel || a.size() < 2) { err = "uieditor <subcommand>"; return false; }
             auto& p = *m_UIEditorPanel;
@@ -10756,7 +10932,8 @@ namespace Conqueror::Editor
                 if ((int)m_UIDebuggerPanel.EventCount() < std::atoi(a[2].c_str())) { err = "only " + std::to_string(m_UIDebuggerPanel.EventCount()) + " events"; return false; }
                 return true;
             }
-            // save_widget <canvas> <dosya>: canvas'ı widget dosyasına çevir (sahnede UI Widget bileşenli bir varlık kalır)
+            // save_widget <canvas> <file>: turn the canvas into a widget file (an entity with a UI Widget component stays
+            // in the scene)
             if (c == "save_widget" && a.size() > 3)
             {
                 Entity canvas = findByName(a[2]);
@@ -10771,7 +10948,8 @@ namespace Conqueror::Editor
                 Automation::WaitFrames(3);
                 return true;
             }
-            // palette expect_category <ui|blueprint|shader|tiles> | category <ad> | add <öğe> | expect_open <0|1> (199)
+            // palette expect_category <ui|blueprint|shader|tiles> | category <name> | add <item> | expect_open <0|1>
+            // (199)
             if (c == "palette" && a.size() > 3)
             {
                 static const char* names[] = { "ui", "blueprint", "shader", "tiles" };
@@ -10816,7 +10994,7 @@ namespace Conqueror::Editor
                 p.Relayout();
                 Entity e = p.PickForClick({ num(2), num(3) });
                 if (!e)
-                    e = p.GetCanvasEntity();   // boş alan: canvas seçilir (tasarım yüzeyindeki gibi)
+                    e = p.GetCanvasEntity();   // empty space: the canvas is selected (as on the design surface)
                 Automation::Report("UIEDITOR pick " + (e ? e.GetComponent<TagComponent>().Tag : std::string("(none)")));
                 if (e) SelectEntityEverywhere(e);
                 return true;
@@ -10870,7 +11048,8 @@ namespace Conqueror::Editor
                 }
                 return true;
             }
-            // navmode <öğe> <automatic|horizontal|vertical|none|explicit> [up down left right hedef adları, "-" boş]
+            // navmode <element> <automatic|horizontal|vertical|none|explicit> [up down left right target names, "-"
+            // empty]
             if (c == "navmode" && a.size() > 3)
             {
                 UISelectableState* s = UISystem::GetSelectableState(findByName(a[2]));
@@ -10905,8 +11084,8 @@ namespace Conqueror::Editor
             err = "unknown uieditor command " + c;
             return false;
         });
-        AndroidSigning::RegisterAutomation();    // 47: Android yayın anahtarı (Keystore Manager)
-        // prefab_mode open <yol> | close [discard] | autosave on|off | expect_active <0|1> | expect_saves <n> (218)
+        AndroidSigning::RegisterAutomation();    // 47: the Android release key (Keystore Manager)
+        // prefab_mode open <path> | close [discard] | autosave on|off | expect_active <0|1> | expect_saves <n> (218)
         Automation::RegisterCommand("prefab_mode", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "prefab_mode open <path> | close [discard] | autosave on|off | expect_active <0|1> | expect_saves <n> | expect_saves_max <n>"; return false; }
             if (a[1] == "open" && a.size() > 2)
@@ -10930,7 +11109,8 @@ namespace Conqueror::Editor
                 if (m_PrefabStage.Saves < std::atoi(a[2].c_str())) { err = "only " + std::to_string(m_PrefabStage.Saves) + " saves"; return false; }
                 return true;
             }
-            // expect_saves_max <n>: en çok n kayıt (308: yalnız açılıp bakılan widget / prefab dosyası yeniden yazılmamalı)
+            // expect_saves_max <n>: at most n saves (308: a widget / prefab file only opened and looked at must not be
+            // rewritten)
             if (a[1] == "expect_saves_max" && a.size() > 2)
             {
                 Automation::Report("prefab mode saves " + std::to_string(m_PrefabStage.Saves));
@@ -10940,14 +11120,14 @@ namespace Conqueror::Editor
             err = "unknown prefab_mode command";
             return false;
         });
-        // layout_settled: açılış örtüsü kalktı mı (259)
+        // layout_settled: did the startup cover lift (259)
         Automation::RegisterCommand("layout_settled", [this](const Args&, std::string& err) {
             if (!m_StartupSettled) { err = "the editor layout has not settled yet"; return false; }
             Automation::Report("layout settled after " + std::to_string(m_StartupFrames) + " frames");
             return true;
         });
-        // startup_reveal_matches <en çok % farklı>: örtünün kalktığı ilk görünen kare ile şimdiki ekran (8 pikselde bir, gri; 24 üstü
-        // fark sayılır) aynı mı: ilk görünen kare oturmuş düzenle aynı olmalı (259)
+        // startup_reveal_matches <max % different>: are the first visible frame when the cover lifted and the current screen (every
+        // 8th pixel, grey; a difference above 24 counts) the same: the first visible frame must match the settled layout (259)
         Automation::RegisterCommand("startup_reveal_matches", [](const Args& a, std::string& err) {
             if (StartupRevealSnapshot().empty()) { err = "no startup reveal snapshot (the cover never lifted under automation)"; return false; }
             const float maxPercent = a.size() > 1 ? std::stof(a[1]) : 3.0f;
@@ -10966,11 +11146,11 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // window_focus <0|1|real> (319): pencere odağını taklit eder (GNOME'un ekran görüntüsü arayüzü PrtSc'de odağı alır; oynarken odak
-        // kaybı imleç kilidini bırakır). real: gerçek pencere durumuna döner
-        // ai_provider_selftest (267): kullanıcının kendi API anahtarıyla çalışan sağlayıcıyı (OpenAI uyumlu kip) süreç içinde açılan sahte
-        // bir sunucuya karşı dener: model listesi, akışlı (SSE) yanıt, anahtarın Authorization başlığıyla gitmesi. Kayıtlı AI ayarlarına
-        // dokunmaz (AIManager kullanılmaz)
+        // window_focus <0|1|real> (319): imitates the window focus (GNOME's screenshot UI takes the focus on PrtSc; a focus loss while
+        // playing releases the cursor lock). real: back to the real window state
+        // ai_provider_selftest (267): tries the provider that runs with the user's own API key (the OpenAI-compatible mode) against a fake
+        // server opened in the process: the model list, a streamed (SSE) answer, the key going in the Authorization header. It does not
+        // touch the saved AI settings (AIManager is not used)
         Automation::RegisterCommand("ai_provider_selftest", [](const Args& a, std::string& err) {
             const uint16_t port = a.size() > 1 ? (uint16_t)std::atoi(a[1].c_str()) : (uint16_t)47898;
             auto server = std::make_shared<TCPSocket>();
@@ -11051,8 +11231,8 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // ai_claudecode_selftest <beklenen metin> (267): Claude Code sağlayıcısını PATH'teki claude programıyla çalıştırır (testte sahte bir
-        // claude betiği; gerçek hesap kullanılmaz) ve yanıtı / ikinci turda oturumun sürdürülmesini denetler
+        // ai_claudecode_selftest <expected text> (267): runs the Claude Code provider with the claude program in PATH (a fake claude script
+        // in the test; no real account is used) and checks the answer / that the session continues in the second turn
         Automation::RegisterCommand("ai_claudecode_selftest", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "ai_claudecode_selftest <expected text>"; return false; }
             const std::string expected = a[1];
@@ -11083,9 +11263,9 @@ namespace Conqueror::Editor
             });
             return true;
         });
-        // mcp_selftest [port] (267): editörün MCP sunucusunu (127.0.0.1) başlatır ve gerçek HTTP istekleriyle dener: initialize,
-        // bildirim (202), tools/list, yanlış jeton (401), yabancı Origin (403), GET (405) ve tools/call list_entities (ana iş parçacığında
-        // etkin sahnede çalışır; yanıt sonraki karelerde beklenir)
+        // mcp_selftest [port] (267): starts the editor's MCP server (127.0.0.1) and tries it with real HTTP requests: initialize, a
+        // notification (202), tools/list, a wrong token (401), a foreign Origin (403), GET (405) and tools/call list_entities (runs on the
+        // main thread in the active scene; the answer is awaited in the following frames)
         Automation::RegisterCommand("mcp_selftest", [](const Args& a, std::string& err) {
             const uint16_t port = a.size() > 1 ? (uint16_t)std::atoi(a[1].c_str()) : (uint16_t)47899;
             auto& mcp = AI::MCPServer::Get();
@@ -11162,7 +11342,7 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("window_focus", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "window_focus <0|1|real>"; return false; }
             m_FocusOverride = a[1] == "real" ? -1 : (a[1] == "1" ? 1 : 0);
-            // ImGui'nin GLFW arka ucu da odak olayını iletir (tuşlar bırakılır)
+            // ImGui's GLFW back end passes the focus event on too (the keys are released)
             ImGui::GetIO().AddFocusEvent(m_FocusOverride != 0);
             return true;
         });
@@ -11175,10 +11355,10 @@ namespace Conqueror::Editor
             err = "Stats shows no FPS yet";
             return false;
         });
-        // status_indicator send <entity> getall|activate|context|secondary|layout|menu [n] | expect <key> <value>: tepsi simgesinin
-        // D-Bus hizmetine ayrı bir bağlantıdan istek (gerçek gidiş-dönüş); expect wait_until ile yanıt gelene kadar. macOS'ta
-        // NSStatusItem düğmesine / menü öğesine AppKit ile basılır, getall'dan sonra değerler (InStatusBar: öğe gerçekten menü
-        // çubuğunda) her expect'te yeniden okunur
+        // status_indicator send <entity> getall|activate|context|secondary|layout|menu [n] | expect <key> <value>: a request to the
+        // tray icon's D-Bus service from a separate connection (a real round trip); expect with wait_until until the answer comes.
+        // On macOS the NSStatusItem button / menu item is pressed with AppKit, and after getall the values (InStatusBar: the item
+        // is really in the menu bar) are read again at every expect
         Automation::RegisterCommand("status_indicator", [this, findByName](const Args& a, std::string& err) {
             if (a.size() >= 4 && a[1] == "send")
             {
@@ -11198,8 +11378,8 @@ namespace Conqueror::Editor
             err = "status_indicator send <entity> <request> [n] | expect <key> <value>";
             return false;
         });
-        // xr expect running | frames <n> | eye_lit <eye> <en az parlaklık> | mark | turned <derece>: OpenXR oturumu (Monado ile),
-        // gönderilen kareler, göz görüntüsü ve baş pozunun dönmesi (Monado simülasyonu: SIMULATED_ROTATE=1)
+        // xr expect running | frames <n> | eye_lit <eye> <minimum brightness> | mark | turned <degrees>: the OpenXR session (with
+        // Monado), the submitted frames, the eye image and the head pose turning (Monado simulation: SIMULATED_ROTATE=1)
         Automation::RegisterCommand("xr", [](const Args& a, std::string& err) {
             const OpenXR::Status& st = OpenXR::GetStatus();
             static glm::quat s_Mark(1.0f, 0.0f, 0.0f, 0.0f);
@@ -11242,7 +11422,8 @@ namespace Conqueror::Editor
             err = "xr expect running | frames <n> | eye_lit <eye> <lum> | mark | turned <deg>";
             return false;
         });
-        // app_window_size <w> <h>: işletim sistemi penceresinin boyutu (açılışta pencere büyürken olanı denemek için)
+        // app_window_size <w> <h>: the size of the operating system window (to try what happens while the window
+        // grows at startup)
         Automation::RegisterCommand("app_window_size", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "app_window_size <w> <h>"; return false; }
             auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
@@ -11262,7 +11443,7 @@ namespace Conqueror::Editor
             err = "no window " + a[1];
             return false;
         });
-        // viewport_camera mark | expect_moved <en az mesafe>: sahne görünümü kamerası hareket etti mi
+        // viewport_camera mark | expect_moved <minimum distance>: did the scene view camera move
         Automation::RegisterCommand("viewport_camera", [this](const Args& a, std::string& err) {
             static glm::vec3 s_Mark(0.0f);
             if (a.size() < 2 || !m_ViewportPanel) { err = "viewport_camera mark|expect_moved <distance>"; return false; }
@@ -11299,8 +11480,8 @@ namespace Conqueror::Editor
             Automation::WaitFrames(2);
             return true;
         });
-        // 306: shader_graph new | close: yeni bir Shader Graph varlığı oluşturup Shader Graph düzenleyicisinde açar (malzemenin
-        // "Open Shader Graph" düğmesinin yaptığı gibi) ya da düzenleyiciyi kapatır
+        // 306: shader_graph new | close: creates a new Shader Graph asset and opens it in the Shader Graph editor (as the
+        // material's "Open Shader Graph" button does) or closes the editor
         Automation::RegisterCommand("shader_graph", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "shader_graph new|close"; return false; }
             if (a[1] == "new")
@@ -11318,10 +11499,10 @@ namespace Conqueror::Editor
             err = "shader_graph new|close";
             return false;
         });
-        // 306: expect_tab_front <pencere> <0|1>: pencerenin sekmesi bölmesinde öndeki (görünen) sekme mi ("###" kimlikli pencereler
-        // adın kendisiyle yazılır: otomasyon satırında "#" yorum başlatır, ör. TilePalette, Terrain)
-        // tab_watch start <window> <frames> | tab_watch expect: sonraki karelerin hiçbirinde pencere arkada kalmamalı (380: büyütülmüş
-        // oyundan çıkarken bir kare Viewport sekmesi görünüyordu)
+        // 306: expect_tab_front <window> <0|1>: is the window's tab the front (visible) tab in its pane (windows with a "###" ID are
+        // written with the name itself: "#" starts a comment in an automation line, e.g. TilePalette, Terrain)
+        // tab_watch start <window> <frames> | tab_watch expect: in none of the following frames may the window stay behind (380: when
+        // leaving a maximised game the Viewport tab showed for a frame)
         Automation::RegisterCommand("tab_watch", [this](const Args& a, std::string& err) {
             if (a.size() >= 4 && a[1] == "start")
             {
@@ -11350,7 +11531,8 @@ namespace Conqueror::Editor
             if (front != (a[2] == "1")) { err = a[1] + (front ? " is the front tab" : " is not the front tab"); return false; }
             return true;
         });
-        // expect_panel_open <ad> <0|1>: panelin açık olup olmadığı (FindPanelVisibilityFlag adları: lighting, inspector ...)
+        // expect_panel_open <name> <0|1>: whether the panel is open (the FindPanelVisibilityFlag names: lighting, inspector
+        // ...)
         Automation::RegisterCommand("expect_panel_open", [this](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "expect_panel_open <name> <0|1>"; return false; }
             bool* flag = FindPanelVisibilityFlag(a[1]);
@@ -11359,8 +11541,9 @@ namespace Conqueror::Editor
             if (*flag != (a[2] == "1")) { err = a[1] + (*flag ? " is open" : " is closed"); return false; }
             return true;
         });
-        // viewport_dump <klasör> <kare>: sonraki karelerde Viewport'ta gösterilen görüntü PNG olarak (frame_000000.png ...), boyut
-        // değişse de (açılışın ilk kareleri, 359). Kare okunduğu için GPU'yu her karede bekletir
+        // viewport_dump <folder> <frames>: the image shown in the Viewport over the next frames as PNG (frame_000000.png ...),
+        // even if the size changes (the first frames of startup, 359). Since the frame is read back it makes the GPU wait every
+        // frame
         Automation::RegisterCommand("viewport_dump", [this](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "viewport_dump <dir> <frames>"; return false; }
             std::error_code ec;
@@ -11372,12 +11555,12 @@ namespace Conqueror::Editor
             return true;
         });
         Automation::RegisterCommand("new_scene", [this](const Args&, std::string&) { NewScene(); return true; });
-        // record_start [mp4|webm|gif|png] [fps=<n>] [quality=<0..1>] [fixed] [out=<dir>]: Game görünümünü kaydet
-        // (fixed: çevrimdışı sabit adım, her kare bir video karesi)
+        // record_start [mp4|webm|gif|png] [fps=<n>] [quality=<0..1>] [fixed] [out=<dir>]: record the Game view
+        // (fixed: an offline fixed step, every frame one video frame)
         Automation::RegisterCommand("record_start", [this](const Args& a, std::string& err) {
             if (!m_GamePanel) { err = "no game panel"; return false; }
             auto& rs = Recorder::Settings();
-            bool fromViewport = false;   // 364: viewport = Viewport'un gösterdiği görüntü (varsayılan Game)
+            bool fromViewport = false;   // 364: viewport = the image the Viewport shows (the default is Game)
             rs.FixedTimeStep = false;
             for (size_t i = 1; i < a.size(); ++i)
             {
@@ -11394,7 +11577,7 @@ namespace Conqueror::Editor
                     rs.OutputDirectory = f.substr(4);
                 else if (f.rfind("size=", 0) == 0)
                 {
-                    // size=1280x720: tam çıkış çözünürlüğü (249), size=0 kapatır
+                    // size=1280x720: the full output resolution (249), size=0 turns it off
                     const size_t x = f.find('x', 5);
                     rs.OutputWidth = x == std::string::npos ? 0 : std::atoi(f.c_str() + 5);
                     rs.OutputHeight = x == std::string::npos ? 0 : std::atoi(f.c_str() + x + 1);
@@ -11407,9 +11590,10 @@ namespace Conqueror::Editor
             }
             return StartRecording(fromViewport, &err);
         });
-        // expect_recording <genişlik> <yükseklik> [audio]: son kaydın görüntü boyutu ve ses izi (ffprobe ile, 249)
+        // expect_recording <width> <height> [audio]: the image size and the audio track of the last recording
+        // (with ffprobe, 249)
         Automation::RegisterCommand("expect_recording", [](const Args& a, std::string& err) {
-            Recorder::WaitForPendingSave();   // Record düğmesiyle durdurulan kaydın dosyası arka planda bitirilir
+            Recorder::WaitForPendingSave();   // The file of a recording stopped with the Record button is finished in the background
             const std::string file = Recorder::GetLastOutput();
             if (file.empty() || !std::filesystem::exists(file)) { err = "no recording"; return false; }
             std::filesystem::path probe = std::filesystem::path(Recorder::FFmpegPath()).parent_path() /
@@ -11435,12 +11619,13 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("record_stop", [](const Args&, std::string&) {
             const float audio = Recorder::GetAudioSeconds();
             Recorder::Stop();
-            Recorder::WaitForPendingSave();   // test dosyayı hemen okur
+            Recorder::WaitForPendingSave();   // the test reads the file at once
             Automation::Report("RECORDED " + Recorder::GetLastOutput() + " (audio " + std::to_string(audio).substr(0, 5) + " s)"
                                + (Recorder::GetLastError().empty() ? std::string() : " error: " + Recorder::GetLastError()));
             return true;
         });
-        // expect_recorded_frames <en az>: son kaydın video karesi sayısı (364: Viewport öndeyken kayıt 0 kare alıyordu)
+        // expect_recorded_frames <minimum>: the number of video frames of the last recording (364: with the Viewport in
+        // front the recording took 0 frames)
         Automation::RegisterCommand("expect_recorded_frames", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "expect_recorded_frames <min>"; return false; }
             const uint32_t frames = Recorder::GetFrameCount();
@@ -11463,7 +11648,7 @@ namespace Conqueror::Editor
             m_AnimatorPanel->SelectNode(a[1]);
             return true;
         });
-        // anim_param <entity> <param> <value>  (aktif sahnedeki çalışma zamanı değeri)
+        // anim_param <entity> <param> <value>  (the runtime value in the active scene)
         Automation::RegisterCommand("anim_param", [this](const Args& a, std::string& err) {
             if (a.size() < 4 || !m_ActiveScene) { err = "anim_param <entity> <param> <value>"; return false; }
             Entity e = m_ActiveScene->FindEntityByTag(a[1]);
@@ -11481,7 +11666,8 @@ namespace Conqueror::Editor
             return false;
         });
         Automation::RegisterCommand("anim_expect", [this](const Args& a, std::string& err) {
-            // anim_expect <entity> <param> <value | >v | <v>: Animation parametresinin değeri (bool 0/1)
+            // anim_expect <entity> <param> <value | >v | <v>: the value of an Animation parameter (bool
+            // 0/1)
             if (a.size() < 4 || !m_ActiveScene) { err = "anim_expect <entity> <param> <value>"; return false; }
             Entity e{};
             m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& t) { if (!e && t.Tag == a[1]) e = Entity{ id, m_ActiveScene.get() }; });
@@ -11511,17 +11697,19 @@ namespace Conqueror::Editor
             Automation::WaitFrames(2);
             return true;
         });
-        // camera_fly <sağ> <yukarı> <ileri> <kare>: editör kamerası verilen hızla (m / sn) her karede sürekli hareket eder, sonra
-        // anında durur (sağ tık + Shift+W ile hızlı ileri uçuşun aynısı; camera komutu adım başına 2 kare beklediği için dur-kalk olur)
+        // camera_fly <right> <up> <forward> <frames>: the editor camera moves continuously every frame at the given speed (m / s), then
+        // stops at once (the same as a fast forward flight with a right click + Shift+W; since the camera command waits 2 frames per
+        // step it is stop-and-go)
         Automation::RegisterCommand("camera_fly", [this](const Args& a, std::string& err) {
             if (!m_ViewportPanel || a.size() < 5) { err = "camera_fly <right> <up> <forward> <frames>"; return false; }
             s_AutomationFly.LocalVelocity = { std::stof(a[1]), std::stof(a[2]), std::stof(a[3]) };
             s_AutomationFly.Frames = std::max(0, std::stoi(a[4]));
-            // Beklemez: hareket sürerken sonraki komutlar (her karede screenshot) çalışabilsin
+            // It does not wait: so the following commands (a screenshot every frame) can run while
+            // the motion goes on
             return true;
         });
-        // camera_spin <yaw derece/sn> <pitch derece/sn> <kare>: editör kamerası her karede sabit hızla döner, sonra anında durur
-        // (sabit 1/60 sn adım: döndürürken TAA'nın davranışını ölçmek için)
+        // camera_spin <yaw degrees/s> <pitch degrees/s> <frames>: the editor camera turns at a constant speed every frame, then
+        // stops at once (a fixed 1/60 s step: to measure TAA's behaviour while turning)
         Automation::RegisterCommand("camera_spin", [this](const Args& a, std::string& err) {
             if (!m_ViewportPanel || a.size() < 4) { err = "camera_spin <yawDegPerSec> <pitchDegPerSec> <frames> [inplace]"; return false; }
             s_AutomationSpin.RateDeg = { std::stof(a[1]), std::stof(a[2]) };
@@ -11545,8 +11733,9 @@ namespace Conqueror::Editor
             Automation::WaitFrames(2);
             return true;
         });
-        // gizmo_drag <x|y|z> <piksel>: seçili nesnenin taşıma okunu ekranda bulup eksen yönünde sürükler
-        // (UI öğeleri yerel eksenlerle). Gizmo davranışının gerçek fareyle testi için.
+        // gizmo_drag <x|y|z> <pixels>: finds the selected object's move arrow on screen and drags it
+        // along the axis (UI elements with local axes). For testing the gizmo behaviour with a real
+        // mouse.
         Automation::RegisterCommand("gizmo_drag", [this](const Args& a, std::string& err) {
             if (a.size() < 3 || !m_ViewportPanel) { err = "gizmo_drag <x|y|z> <pixels>"; return false; }
             Entity e = EditorState::Get().GetSelectedEntity();
@@ -11572,11 +11761,11 @@ namespace Conqueror::Editor
             if (glm::length(sd) < 1e-4f) { err = "axis points at the camera"; return false; }
             sd = glm::normalize(sd);
             const float pixels = std::stof(a[2]);
-            const glm::vec2 grab = s0 + sd * 30.0f;   // viewport sınırları zaten mutlak ekran koordinatı
+            const glm::vec2 grab = s0 + sd * 30.0f;   // the viewport bounds are already absolute screen coordinates
             Automation::QueueMouseDrag(grab.x, grab.y, grab.x + sd.x * pixels, grab.y + sd.y * pixels, 24, 0);
             return true;
         });
-        // skybox <equirect hdr/png yolu | none>: Lighting panelindeki gibi gökyüzü yükler
+        // skybox <equirect hdr/png path | none>: loads a sky as in the Lighting panel
         Automation::RegisterCommand("skybox", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ActiveScene) { err = "skybox <path|none>"; return false; }
             if (a[1] == "none")
@@ -11597,7 +11786,8 @@ namespace Conqueror::Editor
             Automation::WaitFrames(3);
             return true;
         });
-        // ortho_size <size> | ortho_size ppu <pixels per unit>: 2D görünüm yüksekliği; ppu: 1 birim tam o kadar ekran pikseli (1:1 sprite denetimi)
+        // ortho_size <size> | ortho_size ppu <pixels per unit>: the 2D view height; ppu: 1 unit is exactly that many screen pixels (a 1:1 sprite
+        // check)
         Automation::RegisterCommand("ortho_size", [this](const Args& a, std::string& err) {
             if (!m_ViewportPanel || a.size() < 2) { err = "ortho_size <size> | ortho_size ppu <n>"; return false; }
             if (a[1] == "ppu" && a.size() > 2)
@@ -11612,9 +11802,9 @@ namespace Conqueror::Editor
             return true;
         });
         Automation::RegisterCommand("save_scene", [this](const Args&, std::string&) { SaveScene(); return true; });
-        // save_project: File > Save Project (açık sahne ve .cqproj)
+        // save_project: File > Save Project (the open scene and the .cqproj)
         Automation::RegisterCommand("save_project", [this](const Args&, std::string&) { SaveProject(); return true; });
-        // expect_unsaved <true|false>: kaydedilmemiş değişiklik algılaması (kapatma sorusu bunu kullanır)
+        // expect_unsaved <true|false>: unsaved change detection (the close question uses it)
         Automation::RegisterCommand("expect_unsaved", [this](const Args& a, std::string& err) {
             const bool want = a.size() > 1 && (a[1] == "true" || a[1] == "1");
             const bool got = HasUnsavedChanges();
@@ -11622,10 +11812,11 @@ namespace Conqueror::Editor
             if (got != want) { err = std::string("unsaved changes: ") + (got ? "true" : "false"); return false; }
             return true;
         });
-        // save_scene_as <yol>: iletişim kutusu olmadan farklı kaydet
+        // save_scene_as <path>: Save As without a dialog
         Automation::RegisterCommand("save_scene_as", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "save_scene_as <path>"; return false; }
-            // Göreli yol projeye göre (eskiden editörün çalışma klasörüne, build/bin/Assets altına yazıyordu)
+            // A relative path is relative to the project (it used to write relative to the editor's working
+            // folder, under build/bin/Assets)
             std::filesystem::path target(a[1]);
             if (target.is_relative() && !Project::GetActiveProjectDirectory().empty())
                 target = Project::GetActiveProjectDirectory() / target;
@@ -11635,8 +11826,8 @@ namespace Conqueror::Editor
             SaveScene();
             return std::filesystem::exists(m_CurrentScenePath);
         });
-        // 394: file_expect_same <a> <b> [different]: iki dosya bayt bayt aynı (ya da farklı) | expect_entity_order <ad1> <ad2> ...: adı verilen
-        // nesneler sahnenin kalıcı sırasında bu sırayla (aralarında başkaları olabilir)
+        // 394: file_expect_same <a> <b> [different]: two files are byte-identical (or different) | expect_entity_order <name1> <name2> ...: the
+        // named objects are in this order in the scene's persistent order (others may be in between)
         Automation::RegisterCommand("file_expect_same", [this](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "file_expect_same <a> <b> [different]"; return false; }
             auto resolve = [](const std::string& p) {
@@ -11654,7 +11845,8 @@ namespace Conqueror::Editor
             if (same == wantDifferent) { err = same ? "files are identical" : "files differ"; return false; }
             return true;
         });
-        // expect_game_maximized <true|false>: Game görünümü büyütülmüş mü (Maximize On Play + oynuyor); fare kilidi ve bayrak da raporlanır
+        // expect_game_maximized <true|false>: is the Game view maximised (Maximize On Play + playing); the mouse lock and the flag are
+        // reported too
         Automation::RegisterCommand("expect_game_maximized", [this](const Args& a, std::string& err) {
             const bool want = a.size() > 1 && (a[1] == "true" || a[1] == "1");
             const bool got = m_GamePanel && m_GamePanel->IsMaximized();
@@ -11663,7 +11855,8 @@ namespace Conqueror::Editor
             if (got != want) { err = std::string("Game view maximized: ") + (got ? "true" : "false"); return false; }
             return true;
         });
-        // log_expect <metin> [absent]: günlük geçmişinde (Log paneli) metin geçen ileti var mı (yok mu)
+        // log_expect <text> [absent]: is there a message containing the text in the log history (the
+        // Log panel) (or not)
         Automation::RegisterCommand("log_expect", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "log_expect <text> [absent]"; return false; }
             bool found = false;
@@ -11673,7 +11866,7 @@ namespace Conqueror::Editor
             if (found == wantAbsent) { err = found ? "logged: " + a[1] : "not logged: " + a[1]; return false; }
             return true;
         });
-        // file_expect_contains <dosya> <metin> [absent]: dosyada metin var mı (yok mu)
+        // file_expect_contains <file> <text> [absent]: is the text in the file (or not)
         Automation::RegisterCommand("file_expect_contains", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "file_expect_contains <file> <text> [absent]"; return false; }
             std::filesystem::path t(a[1]);
@@ -11684,7 +11877,7 @@ namespace Conqueror::Editor
             if (!f)
             {
                 if (wantAbsent)
-                    return true;   // dosya yok: metin de yok
+                    return true;   // no file: no text either
                 err = "cannot read " + a[1];
                 return false;
             }
@@ -11707,7 +11900,7 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // write_recovery: otomatik kaydı hemen çalıştır (zamanlayıcıyı beklemeden)
+        // write_recovery: run the auto save at once (without waiting for the timer)
         Automation::RegisterCommand("write_recovery", [this](const Args&, std::string&) { WriteRecoverySnapshot(); return true; });
     }
 
@@ -11736,11 +11929,11 @@ namespace Conqueror::Editor
 
     void EditorLayer::RequestProjectSwitch(const std::filesystem::path& projectDir)
     {
-        // Eskiden proje aynı süreçte değişiyordu: açık Prefab Mode kapanmıyor, Play'e basınca (Prefab Mode kapanırken) önceki
-        // projenin sakladığı sahne geri yükleniyordu (EmberTrail'den Tetris'e geçince Tetris'te EmberTrail'in Menu sahnesi
-        // oynuyordu); İçerik Tarayıcısı'nın araması, açık kod sekmeleri, önbellekler de taşınıyordu (302). Unity, Unreal ve Godot
-        // proje açarken editörü yeniden başlatır: önce normal kapanış (Prefab Mode kaydedilir, kaydedilmemiş sahne sorulur), sonra
-        // main yeni projeyle yeniden açar. Soru iptal edilirse geçiş de iptal olur
+        // The project used to change in the same process: an open Prefab Mode did not close, and pressing Play (while Prefab Mode
+        // closed) restored the scene the previous project had stored (after switching from EmberTrail to Tetris, EmberTrail's Menu
+        // scene played in Tetris); the Content Browser's search, the open code tabs and the caches carried over too (302). Unity,
+        // Unreal and Godot restart the editor when opening a project: first a normal shutdown (Prefab Mode is saved, the unsaved
+        // scene is asked about), then main reopens with the new project. If the question is cancelled the switch is cancelled too
         if (!EditorState::Get().IsEditing())
             OnStopButtonPressed();
         const std::string exe = FileSystem::GetExecutablePath();
@@ -11756,18 +11949,18 @@ namespace Conqueror::Editor
 
     void EditorLayer::SaveProject()
     {
-        // Önce açık olan sahneyi kaydet
+        // Save the open scene first
         SaveScene();
 
         auto project = Project::GetActive();
         if (!project)
             return;
 
-        // Proje zaten bir dizine sahipse doğrudan üzerine yaz
+        // If the project already has a folder, write over it directly
         std::filesystem::path projectPath = project->GetProjectDirectory();
         if (!projectPath.empty())
         {
-            // Mevcut .cqproj dosyasının üzerine (ürün adı dosya adından farklı olabilir)
+            // Over the existing .cqproj file (the product name may differ from the file name)
             std::filesystem::path projectFilePath = Project::GetActiveProjectFile();
             ProjectSerializer serializer(project);
             serializer.Serialize(projectFilePath);
@@ -11796,9 +11989,10 @@ namespace Conqueror::Editor
         bool shift = io.KeyShift;
 
         bool textActive = io.WantTextInput;
-        // İçerik tarayıcısı odaktaysa kopyala/sil/F2 gibi varlık kısayolları dosyalara uygulanır (panel kendisi işler).
-        // Kendi seçimi olan pencereler (Animation: anahtarlar, Timeline: klipler, Animator: durumlar, Sprite Editor, Input
-        // Actions) odaktayken Delete / Ctrl+C / Ctrl+D... o pencereye aittir; sahnedeki nesne silinmez (Unity gibi)
+        // If the Content Browser is focused, asset shortcuts like copy / delete / F2 apply to the files (the panel handles
+        // them itself). While windows with their own selection (Animation: keys, Timeline: clips, Animator: states, Sprite
+        // Editor, Input Actions) are focused, Delete / Ctrl+C / Ctrl+D... belong to that window; the object in the scene
+        // is not deleted (as in Unity)
         bool panelOwnsKeys = false;
         for (ImGuiWindow* w = GImGui->NavWindow; w && !panelOwnsKeys; w = w->ParentWindow)
             for (const char* id : { "###AnimationWindow", "###Timeline", "###Animator", "###Sprite Editor", "###InputActionsEditor" })
@@ -11806,7 +12000,8 @@ namespace Conqueror::Editor
                     panelOwnsKeys = true;
         const bool assetFocus = (m_ContentBrowserPanel && m_ContentBrowserPanel->IsFocused()) || panelOwnsKeys;
 
-        // Unity oynatma kısayolları: Ctrl+P Play / Stop, Ctrl+Shift+P Pause / Resume, Ctrl+Alt+P Step (oyun görünümü odaktayken de)
+        // Unity play shortcuts: Ctrl+P Play / Stop, Ctrl+Shift+P Pause / Resume, Ctrl+Alt+P Step (also while the game view is
+        // focused)
         if (ctrl && !textActive && ImGui::IsKeyPressed(ImGuiKey_P, false))
         {
             auto& state = EditorState::Get();
@@ -11831,7 +12026,8 @@ namespace Conqueror::Editor
             else OnStopButtonPressed();
             return;
         }
-        // Oynarken oyun görünümü odaktaysa tuşlar oyunundur: Ctrl+A / Ctrl+D (çömelip yürümek) sahnedeki nesneleri seçmez, çoğaltmaz
+        // While playing with the game view focused the keys belong to the game: Ctrl+A / Ctrl+D (crouch-walking) do not select or
+        // duplicate the objects in the scene
         if (!EditorState::Get().IsEditing() && m_GamePanel && (m_GamePanel->IsViewportFocused() || m_GameMouseCaptured))
             return;
 
@@ -11918,7 +12114,7 @@ namespace Conqueror::Editor
         }
         else if (!ctrl && !io.KeyAlt && !textActive && m_ViewportPanel && !ImGui::IsMouseDown(ImGuiMouseButton_Right) && EditorState::Get().IsEditing())
         {
-            // Unity araç kısayolları (sağ tık ile uçarken WASD/QE kamera içindir)
+            // Unity tool shortcuts (while flying with a right click WASD/QE are for the camera)
             if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) m_ViewportPanel->SetGizmoType(-1);
             else if (ImGui::IsKeyPressed(ImGuiKey_W, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::TRANSLATE);
             else if (ImGui::IsKeyPressed(ImGuiKey_E, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::ROTATE);
@@ -11953,7 +12149,7 @@ namespace Conqueror::Editor
         if (m_HierarchyPanel) m_HierarchyPanel->SetContext(m_ActiveScene);
         if (m_InspectorPanel) m_InspectorPanel->SetContext(m_ActiveScene.get());
         if (m_ViewportPanel) m_ViewportPanel->SetContext(m_ActiveScene);
-        // 295: oyun sırasında Prefab Mode açıkken Game görünümü oyunu çalıştırmaya devam eder
+        // 295: while Prefab Mode is open during play the Game view keeps running the game
         if (m_GamePanel) m_GamePanel->SetContext((m_PrefabStage.Active && m_RuntimeScene && !EditorState::Get().IsEditing()) ? m_RuntimeScene : m_ActiveScene);
         if (m_LightingPanel) m_LightingPanel->SetContext(m_ActiveScene);
         if (m_ProjectSettingsPanel) m_ProjectSettingsPanel->SetContext(m_ActiveScene);
@@ -11966,7 +12162,8 @@ namespace Conqueror::Editor
             m_TilePalettePanel->SetContext(m_ActiveScene.get());
             m_TilePalettePanel->SetSceneRef(m_ActiveScene);
         }
-        // Başka sahneye ait seçim (silinmiş olabilir) bırakılır; yalnızca işaretçi karşılaştırılır
+        // A selection belonging to another scene (it may be deleted) is dropped; only the pointer
+        // is compared
         bool stale = false;
         for (auto& e : EditorState::Get().GetSelectedEntities())
             stale |= e.GetScene() != m_ActiveScene.get();
@@ -12076,8 +12273,9 @@ namespace Conqueror::Editor
         if (!state.HasSelection())
             return;
 
-        // Yalnız en üstteki seçili nesneler silinir (çocuklar onlarla gider): ebeveyn ve çocuğu birlikte seçiliyken ebeveyn silinince
-        // çocuğun tanıtıcısı geçersiz kalıyor, sıra ona gelince editör çöküyordu (Unity de seçili alt ağacın kökünü siler)
+        // Only the topmost selected objects are deleted (the children go with them): with a parent and its child selected together,
+        // deleting the parent left the child's handle invalid, and the editor crashed when its turn came (Unity deletes the root of
+        // the selected subtree too)
         std::vector<Entity> roots;
         const auto& selected = state.GetSelectedEntities();
         for (const Entity& entity : selected)
@@ -12108,7 +12306,7 @@ namespace Conqueror::Editor
         if (m_InspectorPanel)
             m_InspectorPanel->SetSelectedEntity({});
 
-        // Animator seçimini de temizle
+        // Clear the Animator selection too
         {
             auto& selInfo = AnimatorPanel::GetSelectionInfo();
             selInfo.HasSelection = false;

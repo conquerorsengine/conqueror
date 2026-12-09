@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Conqueror Engine -> Web (WebAssembly + WebGL 2) paketleyici.
 
-Derlenmiş bir oyun klasörünü (editörde Build ile üretilen klasör: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
-tarayıcıda açılan bir web sitesine dönüştürür (Unity Web derlemesi gibi):
+Turns a built game folder (the folder Build makes in the editor: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
+into a web site that opens in the browser (like a Unity Web build):
 
-  <çıktı>/index.html                 sayfa (Player Settings > Web > Template: Default / Minimal / Full Window)
-  <çıktı>/Build/conqueror.js|.wasm   oyuncu (Emscripten ile derlenmiş motor)
-  <çıktı>/Build/game.data|.json      oyun dosyaları (açılışta tarayıcı belleğindeki dosya sistemine yazılır)
-  <çıktı>/coi-serviceworker.js       çok iş parçacıklı oyuncu için COOP / COEP (GitHub Pages, itch.io ...)
+  <output>/index.html                 the page (Player Settings > Web > Template: Default / Minimal / Full Window)
+  <output>/Build/conqueror.js|.wasm   the player (the engine compiled with Emscripten)
+  <output>/Build/game.data|.json      the game files (written into the browser's in-memory file system at startup)
+  <output>/coi-serviceworker.js       COOP / COEP for the multi-threaded player (GitHub Pages, itch.io ...)
 
-  python3 Tools/Web/package_web.py <oyun-klasörü> --out <klasör> [--runtime <conqueror.js klasörü>] [--build]
+  python3 Tools/Web/package_web.py <game-folder> --out <folder> [--runtime <conqueror.js folder>] [--build]
                                    [--threads | --no-threads] [--compression none|gzip|brotli] [--serve [PORT]]
 
-Oyuncu bir kez derlenir (--build: Emscripten SDK gerekir, $EMSDK ya da ~/.cache/emsdk ya da ~/emsdk); paketleme yalnız Python ister.
-Sıkıştırma: gzip her sunucuda çalışır (tarayıcı açar); brotli için sunucu .br dosyalarını "Content-Encoding: br" ile vermelidir
-(Tools/Web/serve.py, Netlify, Cloudflare ...). Yerel deneme: python3 Tools/Web/serve.py <çıktı> (file:// ile açılmaz).
+The player is compiled once (--build: needs the Emscripten SDK, $EMSDK or ~/.cache/emsdk or ~/emsdk); packaging needs only Python.
+Compression: gzip works on every server (the browser decodes it); for brotli the server must serve the .br files with "Content-Encoding: br"
+(Tools/Web/serve.py, Netlify, Cloudflare ...). Local trial: python3 Tools/Web/serve.py <output> (it does not open with file://).
 """
 
 import argparse
@@ -46,7 +46,7 @@ def fail(msg):
 
 
 def read_project(game_dir):
-    """(.cqproj yolu, ad, sürüm, Web ayarları, oyuncu genişliği / yüksekliği) — basit YAML okuması (bağımlılık yok)."""
+    """(.cqproj path, name, version, Web settings, player width / height) — a simple YAML read (no dependencies)."""
     projects = sorted(game_dir.glob("*.cqproj"))
     if not projects:
         fail(f"no .cqproj in {game_dir} (build the game in the editor first, or pass the project folder)")
@@ -90,7 +90,7 @@ def is_desktop_binary(path):
 
 
 def collect_game_files(game_dir):
-    """Oyun klasöründeki paketlenecek dosyalar (masaüstü ikilileri, lib/ ve önceki web çıktısı hariç)."""
+    """The files to package in the game folder (except the desktop binaries, lib/ and the previous web output)."""
     files = []
     for root, dirs, names in os.walk(game_dir):
         rel_root = Path(root).relative_to(game_dir)
@@ -115,7 +115,7 @@ def find_emsdk():
 
 
 def build_jobs():
-    """Paralel derleme sayısı: CQ_WEB_JOBS ya da çekirdek sayısı, boş belleğe göre sınırlı (her Emscripten derleyicisi ~1,2 GB)."""
+    """The number of parallel compiles: CQ_WEB_JOBS or the core count, limited by the free memory (every Emscripten compiler ~1.2 GB)."""
     if os.environ.get("CQ_WEB_JOBS", "").isdigit():
         return max(1, int(os.environ["CQ_WEB_JOBS"]))
     jobs = os.cpu_count() or 2
@@ -159,7 +159,7 @@ def find_runtime(explicit, build_root, threads):
 
 
 def compress(path, method):
-    """Dosyayı sıkıştırır; çıktı adını döndürür (method none ise aynısı)."""
+    """Compresses the file; returns the output name (the same if the method is none)."""
     if method == "gzip":
         out = path.with_name(path.name + ".gz")
         with open(path, "rb") as src, open(out, "wb") as raw, \
@@ -184,7 +184,7 @@ def compress(path, method):
 
 
 def write_data(game_dir, files, build_dir):
-    """Oyun dosyalarını tek veri dosyasına yazar; manifest: klasörler + (yol, konum, boyut)."""
+    """Writes the game files into a single data file; manifest: folders + (path, offset, size)."""
     entries = []
     dirs = set()
     offset = 0

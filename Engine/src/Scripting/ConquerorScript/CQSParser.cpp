@@ -360,7 +360,7 @@ namespace Conqueror::CQS
         {
             Synchronize();
             if (m_Current == start && !IsAtEnd() && !Check(TokenType::RightBrace))
-                Advance(); // ilerleme garantisi
+                Advance(); // progress guarantee
             return nullptr;
         }
     }
@@ -1173,7 +1173,7 @@ namespace Conqueror::CQS
             return false;
         args.push_back(current);
         genericArgs = args;
-        endIndex = i + 1; // '(' konumu
+        endIndex = i + 1; // the '(' position
         return true;
     }
 
@@ -1337,7 +1337,7 @@ namespace Conqueror::CQS
 
         if (Match(TokenType::Func))
         {
-            // Anonim fonksiyon: func (a, b) { ... }
+            // An anonymous function: func (a, b) { ... }
             auto node = std::make_shared<LambdaNode>(tok.Line);
             Consume(TokenType::LeftParen, "Expected '(' after 'func'.");
             node->Params = ParseParameters();

@@ -3,7 +3,7 @@
 // planters around it; three street exits. The pedestrians live on the NavMesh taking tasks: they wander, look at shop
 // windows, sit on benches, meet and chat, leave by one street and come back by another. Camera: a free orbit, or following
 // a pedestrian with F.
-// @EditorCamera 24 36 35 2 1 1   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 24 36 35 2 1 1   (the editor view when the project opens: distance, pitch, yaw, focus)
 var sun = OutdoorLighting(-42, 205);
 RenderSettingSet("Shadows.Distance", 90);
 RenderSettingSet("Post.CloudCoverage", 0.3);
@@ -12,7 +12,7 @@ RenderSettingSet("Post.ScreenSpaceReflections", true);
 RenderSettingSet("Post.SSRIntensity", 0.5);
 RenderSettingSet("Post.Exposure", -0.2);   // so the light stone floor does not drift into white
 
-// Meydan seti: TemplateKit.cqs PlazaSet() (Shared/Plaza paketi)
+// The square set: TemplateKit.cqs PlazaSet() (the Shared/Plaza package)
 PlazaSet();
 
 // ---------------------------------------------------------------- NavMesh ve yayalar

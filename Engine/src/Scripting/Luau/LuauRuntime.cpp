@@ -19,28 +19,28 @@
 #include <sstream>
 #include <unordered_map>
 
-// LuaQ betikleri (.luaq): LuaQ derleyicisi kaynağı Luau'ya indirger, gömülü Luau VM çalıştırır.
-// Luau ayrı bir betik dili olarak kaldırıldı; VM yalnızca LuaQ'nun çalışma zamanıdır.
+// LuaQ scripts (.luaq): the LuaQ compiler lowers the source to Luau, and the embedded Luau VM runs it.
+// Luau was removed as a separate scripting language; the VM is only LuaQ's runtime.
 // ───────────────────────────────────────────────
-// Bir betik, dosya adıyla aynı adlı bir sınıf bildirir (ya da bir sınıf tablosu döndürür):
+// A script declares a class with the same name as the file (or returns a class table):
 //
 //     class Spinner
-//         speed = 90                -- Inspector'da görünen alan ('_' ile başlayanlar gizli)
+//         speed = 90                -- a field shown in the Inspector (those starting with '_' are hidden)
 //         function Update(dt)
-//             local r = GetRotation()   -- nativebridge fonksiyonları global (ya da nativebridge.GetRotation)
+//             local r = GetRotation()   -- the nativebridge functions are global (or nativebridge.GetRotation)
 //             SetRotation(r.x, r.y + self.speed * dt, r.z)
 //         end
 //     end
 //
-// Her varlık için bir örnek tablosu oluşturulur (metatable __index = sınıf), böylece alan değerleri
-// varlık başınadır ve sıcak yeniden yüklemede korunur.
+// An instance table is created for every entity (metatable __index = class), so the field values are
+// per entity and are kept on a hot reload.
 
 namespace Conqueror::Scripting
 {
 #ifdef CQ_LUAU_ENABLED
     namespace
     {
-        constexpr double kCallBudgetSeconds = 2.0;     // tek bir çağrı (ör. Update) bu süreyi aşarsa durdurulur
+        constexpr double kCallBudgetSeconds = 2.0;     // a single call (e.g. Update) is stopped if it exceeds this time
 
         double Now()
         {
@@ -58,7 +58,7 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        // ── Değer dönüşümü ──
+        // ── Value conversion ──
         void PushValue(lua_State* L, const CQS::Value& v, int depth = 0);
 
         CQS::Value ToValue(lua_State* L, int idx, int depth = 0)
@@ -178,7 +178,7 @@ namespace Conqueror::Scripting
             }
         }
 
-        // nativebridge fonksiyonu: upvalue 1 = kayıt indeksi
+        // a nativebridge function: upvalue 1 = the registry index
         int NativeThunk(lua_State* L)
         {
             int index = (int)lua_tointeger(L, lua_upvalueindex(1));
@@ -188,7 +188,7 @@ namespace Conqueror::Scripting
             const NativeFunctionInfo& f = fns[(size_t)index];
             int argc = lua_gettop(L);
             if (f.Arity >= 0 && argc > f.Arity)
-                argc = f.Arity; // Lua geleneği: fazla argümanlar yok sayılır
+                argc = f.Arity; // Lua convention: extra arguments are ignored
             int slots = std::max(argc, f.Arity < 0 ? argc : f.Arity);
             std::vector<CQS::Value> args((size_t)std::max(slots, 1));
             for (int i = 0; i < argc; ++i)
@@ -200,14 +200,14 @@ namespace Conqueror::Scripting
 
         struct Instance
         {
-            int Ref = LUA_NOREF;     // örnek tablosu
+            int Ref = LUA_NOREF;     // instance table
             std::string Path;
             uint32_t Entity = 0xFFFFFFFF;
         };
     }
 
-    // LuaQ (.luaq): kaynak LuaQ derleyicisiyle Luau'ya indirgenir ve gömülü Luau VM'de çalışır; durum açılırken
-    // LuaQ çalışma zamanı kitaplığı yüklenir, async görevler her karede ilerletilir
+    // LuaQ (.luaq): the source is lowered to Luau with the LuaQ compiler and runs on the embedded Luau VM; the
+    // LuaQ runtime library is loaded when the state opens, async tasks advance every frame
     class LuaQRuntime final : public ScriptRuntime
     {
     public:
@@ -225,7 +225,7 @@ namespace Conqueror::Scripting
         {
             if (!m_L)
                 return;
-            // async / await / wait görevleri
+            // async / await / wait tasks
             lua_getglobal(m_L, "__luaq");
             if (lua_istable(m_L, -1))
             {
@@ -280,9 +280,9 @@ namespace Conqueror::Scripting
             const int instIdx = lua_gettop(L);
             lua_getref(L, it->second.ClassRef);
             const int clsIdx = lua_gettop(L);
-            // Tablo değerli alanların sığ kopyası: örnekler aynı listeyi paylaşmasın
+            // A shallow copy of table-valued fields: so instances do not share the same list
             lua_pushnil(L);
-            while (lua_next(L, clsIdx) != 0)                // [.. anahtar değer]
+            while (lua_next(L, clsIdx) != 0)                // [.. key value]
             {
                 if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TTABLE)
                 {
@@ -290,24 +290,24 @@ namespace Conqueror::Scripting
                     lua_newtable(L);
                     const int copyIdx = lua_gettop(L);
                     lua_pushnil(L);
-                    while (lua_next(L, srcIdx) != 0)        // [.. kopya k v]
+                    while (lua_next(L, srcIdx) != 0)        // [.. copy k v]
                     {
                         lua_pushvalue(L, -2);
-                        lua_insert(L, -2);                  // [.. kopya k k v]
-                        lua_rawset(L, copyIdx);             // [.. kopya k]
+                        lua_insert(L, -2);                  // [.. copy k k v]
+                        lua_rawset(L, copyIdx);             // [.. copy k]
                     }
-                    lua_pushvalue(L, srcIdx - 1);           // anahtar
-                    lua_insert(L, -2);                      // [.. anahtar değer anahtar kopya]
+                    lua_pushvalue(L, srcIdx - 1);           // key
+                    lua_insert(L, -2);                      // [.. key value key copy]
                     lua_rawset(L, instIdx);
                 }
-                lua_pop(L, 1);                              // değeri at, anahtar kalır
+                lua_pop(L, 1);                              // pop the value, the key stays
             }
-            lua_newtable(L);                                // metatable { __index = sınıf }
+            lua_newtable(L);                                // metatable { __index = class }
             lua_pushvalue(L, clsIdx);
             lua_setfield(L, -2, "__index");
             lua_setmetatable(L, instIdx);
-            lua_settop(L, instIdx);                         // [örnek]
-            // Kolaylık: self.entity
+            lua_settop(L, instIdx);                         // [instance]
+            // Convenience: self.entity
             lua_pushnumber(L, (double)entity);
             lua_setfield(L, -2, "entity");
             auto* inst = new Instance();
@@ -353,7 +353,7 @@ namespace Conqueror::Scripting
             if (!lua_isfunction(L, -1))
             {
                 lua_settop(L, top);
-                return true; // metot yok: sessizce geç (Unity gibi)
+                return true; // no method: skip silently (as in Unity)
             }
             lua_pushvalue(L, -2);                           // self
             for (int i = 0; i < argc; ++i)
@@ -389,7 +389,7 @@ namespace Conqueror::Scripting
             CQS::Value v = ToValue(m_L, -1);
             lua_pop(m_L, 2);
             value = ScriptRuntimes::FromValue(v);
-            // Luau sayıları double'dır: tam sayı alanlar float olarak gösterilsin istenirse sınıf varsayılanına uyulur
+            // Luau numbers are doubles: if integer fields should show as float, the class default is followed
             if (display) *display = v.ToString();
             return true;
         }
@@ -433,7 +433,7 @@ namespace Conqueror::Scripting
                 if (error) *error = "Cannot open " + path;
                 return false;
             }
-            // Ayrı bir durumda modülü çalıştır ve sınıf tablosunun ilkel alanlarını oku
+            // Run the module in a separate state and read the primitive fields of the class table
             lua_State* L = NewState();
             int ref = LUA_NOREF;
             bool ok = RunModule(L, source, path, &ref, error);
@@ -456,7 +456,8 @@ namespace Conqueror::Scripting
                             else
                             {
                                 double d = lua_tonumber(L, -1);
-                                // Kaynakta ondalık yazıldıysa ("5.0") float: bunu ayırt edemeyiz; tam sayılar int gösterilir
+                                // If written as a decimal in the source ("5.0") it is a float: we cannot tell this apart;
+                                // integers show as int
                                 v = (std::floor(d) == d && std::fabs(d) < 1e15) ? ScriptValue::MakeInt((int64_t)d) : ScriptValue::MakeFloat(d);
                                 if (v.Type == ScriptValue::Kind::Int && LooksLikeFloatLiteral(source, key))
                                     v = ScriptValue::MakeFloat(d);
@@ -467,7 +468,7 @@ namespace Conqueror::Scripting
                     lua_pop(L, 1);
                 }
                 lua_pop(L, 1);
-                // Kaynaktaki sıraya göre diz
+                // Order by the order in the source
                 std::sort(found.begin(), found.end(), [&](auto& a, auto& b) { return SourcePos(source, a.first) < SourcePos(source, b.first); });
                 for (auto& [k, v] : found)
                 {
@@ -504,7 +505,7 @@ namespace Conqueror::Scripting
             bool ok = size > 0 && bytecode[0] != 0;
             if (!ok && size > 1)
             {
-                // Hata baytkodu: 0 + ":satır: mesaj"
+                // Error bytecode: 0 + ":line: message"
                 std::string msg(bytecode + 1, size - 1);
                 int line = 0;
                 if (!msg.empty() && msg[0] == ':')
@@ -553,7 +554,8 @@ namespace Conqueror::Scripting
             return std::find(m_Instances.begin(), m_Instances.end(), inst) != m_Instances.end() ? inst : nullptr;
         }
 
-        // Alanın atandığı yer: "X.anahtar =" (tablo döndüren betik) ya da satır başında "anahtar =" (LuaQ sınıf gövdesi)
+        // Where the field is assigned: "X.key =" (a script returning a table) or "key =" at the start of a line (a LuaQ
+        // class body)
         static size_t FieldAssignPos(const std::string& source, const std::string& key)
         {
             size_t p = source.find("." + key);
@@ -575,7 +577,7 @@ namespace Conqueror::Scripting
 
         static bool LooksLikeFloatLiteral(const std::string& source, const std::string& key)
         {
-            // "X.key = 5.0" gibi bir atamada ondalık nokta var mı
+            // Is there a decimal point in an assignment like "X.key = 5.0"
             size_t first = FieldAssignPos(source, key);
             if (first != std::string::npos && source.compare(first, key.size() + 1, "." + key) != 0)
             {
@@ -658,7 +660,7 @@ namespace Conqueror::Scripting
             lua_callbacks(L)->interrupt = &LuaQRuntime::Interrupt;
             if (luau_codegen_supported())
                 luau_codegen_create(L);
-            // nativebridge: hem tablo hem global
+            // nativebridge: both a table and globals
             const auto& registry = NativeRegistry::Get();
             lua_newtable(L);
             const auto& fns = registry.GetFunctions();
@@ -668,7 +670,7 @@ namespace Conqueror::Scripting
                 lua_pushcclosure(L, NativeThunk, fns[i].Name.c_str(), 1);
                 lua_pushvalue(L, -1);
                 lua_setfield(L, -3, fns[i].Name.c_str());
-                // Luau'nun kendi globallerini (print, type, error ...) gölgeleme: yalnızca nativebridge.X ile erişilir
+                // Do not shadow Luau's own globals (print, type, error ...): reached only through nativebridge.X
                 lua_getglobal(L, fns[i].Name.c_str());
                 bool exists = !lua_isnil(L, -1);
                 lua_pop(L, 1);
@@ -687,7 +689,7 @@ namespace Conqueror::Scripting
             lua_setglobal(L, "nativebridge");
             lua_pushcfunction(L, Print, "print");
             lua_setglobal(L, "print");
-            // LuaQ çalışma zamanı kitaplığı: __luaq, isinstance, spawn, wait
+            // The LuaQ runtime library: __luaq, isinstance, spawn, wait
             const std::string prelude = LuaQ::Prelude();
             size_t size = 0;
             char* bytecode = luau_compile(prelude.data(), prelude.size(), nullptr, &size);
@@ -704,7 +706,8 @@ namespace Conqueror::Scripting
         static bool RunModule(lua_State* L, const std::string& sourceIn, const std::string& path, int* outRef, std::string* error)
         {
             const char* tag = "[LuaQ]";
-            // LuaQ -> Luau (satırlar korunur); dosyada return yoksa dosya adıyla aynı sınıf döner
+            // LuaQ -> Luau (the lines are kept); if the file has no return, the class with the same
+            // name as the file is returned
             std::string source;
             LuaQ::CompileOptions options;
             options.ChunkName = std::filesystem::path(path).filename().string();

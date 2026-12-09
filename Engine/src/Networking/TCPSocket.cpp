@@ -62,7 +62,7 @@ namespace Conqueror
         std::string out;
         if (len != 0 && msg != nullptr)
         {
-            // Sondaki CRLF'i temizle
+            // Strip the trailing CRLF
             while (!out.empty() || len > 0)
                 break;
             out.assign(msg, len);

@@ -36,7 +36,7 @@ soil = 0.5 + smooth_noise(S, S, 64, 0.5) + smooth_noise(S, S, 8, 0.25)
 rgb = np.stack([0.24 + soil * 0.12, 0.19 + soil * 0.09, 0.13 + soil * 0.06], -1)
 img = Image.fromarray((rgb.clip(0, 1) * 255).astype(np.uint8))
 d = ImageDraw.Draw(img)
-for k in range(1400):                      # kuru yapraklar (kahve, turuncu, sarı tonları), ağırlıkla yere yatık
+for k in range(1400):                      # dry leaves (brown, orange, yellow tones), mostly lying on the ground
     cx, cy = rng.uniform(0, S), rng.uniform(0, S)
     L = rng.uniform(14, 34)
     Wd = L * rng.uniform(0.35, 0.55)
@@ -49,7 +49,7 @@ for k in range(1400):                      # kuru yapraklar (kahve, turuncu, sar
         y = math.sin(t) * Wd * 0.5 * (1.0 - 0.3 * math.cos(t))
         pts.append((cx + x * math.cos(rot) - y * math.sin(rot), cy + x * math.sin(rot) + y * math.cos(rot)))
     d.polygon(pts, fill=tuple(int(c * shade * 255) for c in tone))
-for k in range(90):                        # ince dallar
+for k in range(90):                        # thin twigs
     x0, y0 = rng.uniform(0, S), rng.uniform(0, S)
     a = rng.uniform(0, math.pi)
     L = rng.uniform(30, 110)
@@ -69,7 +69,7 @@ def frond_texture():
     dr = ImageDraw.Draw(im)
     pinnae = 34
     for i in range(pinnae):
-        t = (i + 0.5) / pinnae                    # 0 dip, 1 uç
+        t = (i + 0.5) / pinnae                    # 0 base, 1 tip
         y = H - 20 - t * (H - 60)
         length = (W * 0.46) * (1.0 - t ** 1.4) * (0.55 + 0.45 * min(1.0, t * 4))
         for side in (-1, 1):
@@ -98,10 +98,10 @@ fronds = 13
 for f in range(fronds):
     az = f / fronds * 2 * math.pi + rng.uniform(-0.2, 0.2)
     length = rng.uniform(0.75, 1.15)
-    rise = rng.uniform(0.55, 0.8)              # ilk yükseliş, sonra sarkar
+    rise = rng.uniform(0.55, 0.8)              # the first rise, then it droops
     width = rng.uniform(0.3, 0.38)
     dirx, dirz = math.cos(az), math.sin(az)
-    sx, sz = -dirz, dirx                       # yan eksen
+    sx, sz = -dirz, dirx                       # the side axis
     seg = 10
     base = len(pos)
     for k in range(seg + 1):
@@ -110,7 +110,7 @@ for f in range(fronds):
         y = 0.04 + rise * math.sin(t * math.pi * 0.62) - 0.25 * t * t
         cx, cz = dirx * r, dirz * r
         wv = width * (1.0 - 0.7 * t) * 0.5
-        tilt = 0.35                            # şerit hafif içe kıvrık (V kesit)
+        tilt = 0.35                            # the strip curls slightly inward (a V section)
         for s in (-1, 1):
             pos.append((cx + sx * wv * s, y + abs(s) * wv * tilt * (1 - t), cz + sz * wv * s))
             n = np.array([-dirx * 0.3, 1.0, -dirz * 0.3])
@@ -148,7 +148,7 @@ for j in range(seg_v + 1):
         bump = 1.0 + 0.18 * math.sin(3 * dvec[0] + ph[0]) * math.cos(2 * dvec[2] + ph[1]) + 0.1 * math.sin(5 * dvec[1] + ph[2]) \
             + 0.06 * math.sin(9 * dvec[0] + 7 * dvec[2] + ph[3])
         p = dvec * bump
-        p[1] = p[1] * 0.62 if p[1] > 0 else p[1] * 0.25        # yassı, alt düz (zemine oturur)
+        p[1] = p[1] * 0.62 if p[1] > 0 else p[1] * 0.25        # flattened, the bottom flat (sits on the ground)
         P[j, i] = p
         UV[j, i] = (i / seg_u * 2.0, j / seg_v)
 N = np.zeros_like(P)

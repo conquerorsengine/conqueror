@@ -51,7 +51,7 @@ namespace Conqueror::Editor
     void LogPanel::AddMessageFromLog(const std::string& formatted, int spdlogLevel)
     {
         LogEntry entry;
-        // "zaman \x1f logger \x1f mesaj\n"
+        // "time \x1f logger \x1f message\n"
         std::string text = formatted;
         while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
             text.pop_back();

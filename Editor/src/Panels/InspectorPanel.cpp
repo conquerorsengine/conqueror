@@ -103,7 +103,7 @@ namespace Conqueror::Editor
     void InspectorPanel::SetSelectedEntity(Entity entity)
     {
         m_SelectionContext = entity;
-        // Entity silindiyse veya geçersizse tamamen temizle
+        // Clear completely if the entity was deleted or is invalid
         if (!m_SelectionContext)
             m_SelectionContext = Entity();
     }
@@ -112,7 +112,7 @@ namespace Conqueror::Editor
 
     bool InspectorPanel::IsInspectorHovered() const
     {
-        // Inspector ya da onun açtığı açılır pencereler (bağlam menüsü, Add Component, combo)
+        // The Inspector or the popups it opened (context menu, Add Component, combo)
         for (ImGuiWindow* w = GImGui->HoveredWindow; w; w = w->ParentWindow)
             if (w->ID == m_WindowID)
                 return true;
@@ -124,9 +124,9 @@ namespace Conqueror::Editor
         if (!m_SelectionContext || !m_Context || m_SelectionContext.GetScene() != m_Context || !m_Context->m_Registry.valid(m_SelectionContext))
             return;
         if (!EditorState::Get().GetSelectedAsset().empty())
-            return;   // dosya denetçisi açık
+            return;   // the file inspector is open
         if (!EditorState::Get().IsEditing())
-            return;   // oyun modundaki değişiklikler geri alınmaz (Unity gibi)
+            return;   // changes in play mode are not undone (as in Unity)
         m_UndoPending = true;
         m_UndoEntityUUID = (uint64_t)m_SelectionContext.GetComponent<IDComponent>().ID;
         m_UndoBefore = EntitySnapshotCommand::Capture(m_SelectionContext);
@@ -151,20 +151,23 @@ namespace Conqueror::Editor
 
     void InspectorPanel::OnImGuiRender()
     {
-        // Düzenleme başlangıcı: Inspector'a tıklama (değer aynı karede değişebileceğinden pencere çizilmeden önce)
+        // Edit start: a click on the Inspector (before the window is drawn, since the value may change in the same
+        // frame)
         if (!m_UndoPending && m_WindowID != 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && IsInspectorHovered())
             BeginUndoCapture();
-        // Content Browser'dan sürüklenen varlık Inspector üstünde: bırakılınca yuvaya girer (tek geri alma adımı)
+        // An asset dragged from the Content Browser over the Inspector: goes into the slot when dropped (a single
+        // undo step)
         if (!m_UndoPending && m_WindowID != 0 && ImGui::GetDragDropPayload() && IsInspectorHovered())
             BeginUndoCapture();
         ImGui::Begin("Inspector");
         m_WindowID = ImGui::GetCurrentWindow()->ID;
 
-        // Animator penceresinde bir durum/geçiş seçiliyse Inspector onun özelliklerini gösterir
+        // If a state / transition is selected in the Animator window the Inspector shows its
+        // properties
         if (AnimatorPanel::DrawInspectorForSelection())
         {
         }
-        // İçerik Tarayıcısında seçili dosya (doku içe aktarma ayarları vb.)
+        // The file selected in the Content Browser (texture import settings etc.)
         else if (!EditorState::Get().GetSelectedAsset().empty())
         {
             AssetInspector::Draw(EditorState::Get().GetSelectedAsset());
@@ -174,11 +177,12 @@ namespace Conqueror::Editor
             DrawComponents(m_SelectionContext);
         }
 
-        // Klavyeyle başlayan düzenleme (Tab ile alana geçiş)
+        // An edit started with the keyboard (moving to a field with Tab)
         if (!m_UndoPending && ImGui::IsAnyItemActive() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
             BeginUndoCapture();
         ImGui::End();
-        // Nesne seçici (◎) açıkken seçim penceresinde yapılır: kayıt seçim yuvaya alınana kadar sürer
+        // While the object picker (◎) is open the choice is made in the picker window: the record
+        // lasts until the choice is taken by the slot
         if (m_UndoPending && !ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ObjectPicker::IsBusy()
             && !ImGui::GetDragDropPayload())
             EndUndoCapture();
@@ -250,7 +254,7 @@ namespace Conqueror::Editor
         ImGui::PopID();
     }
 
-    // Bileşen başlığı ikonu (ada göre)
+    // Component header icon (by name)
     static const char* ComponentIconFor(const std::string& name, ImVec4& color)
     {
         struct Entry { const char* Key; const char* Icon; ImVec4 Color; };
@@ -310,19 +314,19 @@ namespace Conqueror::Editor
         bool open = ImGui::TreeNodeEx((void*)typeid(T).hash_code(), treeNodeFlags, "%s", label.c_str());
         ImGui::PopStyleVar();
 
-        // İkon (ok işaretinin sağına)
+        // Icon (to the right of the arrow)
         {
             ImVec2 min = ImGui::GetItemRectMin();
             float x = min.x + ImGui::GetTreeNodeToLabelSpacing();
             ImGui::GetWindowDrawList()->AddText(ImVec2(x, min.y + 5.0f), ImGui::GetColorU32(iconColor), icon);
         }
 
-        // Ayarlar düğmesi (sağ)
+        // Settings button (right)
         const float right = ImGui::GetItemRectMax().x;
         ImGui::SameLine();
         ImGui::SetCursorScreenPos(ImVec2(right - lineHeight - 2.0f, ImGui::GetItemRectMin().y));
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        // "##Settings_<bileşen>": otomasyon/erişilebilirlik için bileşene özgü kimlik
+        // "##Settings_<component>": a component-specific ID for automation / accessibility
         if (ImGui::Button((std::string(ICON_FA_ELLIPSIS_VERTICAL "##Settings_") + name).c_str(), ImVec2{ lineHeight, lineHeight }))
             ImGui::OpenPopup("ComponentSettings");
         ImGui::PopStyleColor();
@@ -364,9 +368,9 @@ namespace Conqueror::Editor
 
 
     // ════════════════════════════════════════
-    //  Kayıtlı (yansımalı) bileşenler: alan tanımlarından otomatik denetçi
+    //  Registered (reflected) components: an automatic inspector from the field definitions
     // ════════════════════════════════════════
-    // Işık yönü nesne dönüşünden gelir: yükseklik / pusula açısı ile dönüşü ayarla (Unity: ışık -Z'ye bakar)
+    // The light direction comes from the object rotation: set the rotation with an elevation / compass angle (Unity: a light looks at -Z)
     static void DrawLightAim(Entity entity, const glm::vec3& direction, bool sun)
     {
         glm::vec3 d = glm::dot(direction, direction) > 1e-8f ? glm::normalize(direction) : glm::vec3(0, -1, 0);
@@ -380,7 +384,7 @@ namespace Conqueror::Editor
         {
             const float el = glm::radians(elevation), az = glm::radians(azimuth);
             glm::vec3 world(std::sin(az) * std::cos(el), -std::sin(el), -std::cos(az) * std::cos(el));
-            // Ebeveyn dönüşünü telafi et (yerel dönüş yazılır)
+            // Compensate for the parent's rotation (the local rotation is written)
             glm::vec3 local = world;
             if (Entity parent = entity.GetParent())
             {
@@ -393,7 +397,8 @@ namespace Conqueror::Editor
         ImGui::TextDisabled(ICON_FA_CIRCLE_INFO "  Direction follows the object's rotation (%.2f, %.2f, %.2f)", d.x, d.y, d.z);
     }
 
-    // Unity nesne alanı: yol kutusu (yazılabilir) + Content Browser'dan sürükle-bırak + ◎ seçici penceresi
+    // A Unity object field: a path box (editable) + drag and drop from the Content Browser + the ◎ picker
+    // window
     static bool AssetFieldRow(const char* label, std::string& value, const std::string& filter, const char* tooltip)
     {
         bool changed = false;
@@ -438,7 +443,7 @@ namespace Conqueror::Editor
         }
         if (!f.Ptr)
         {
-            // Sanal metin/varlık alanı
+            // A virtual text / asset field
             if (!f.GetString)
                 return false;
             std::string value = f.GetString(component);
@@ -629,7 +634,8 @@ namespace Conqueror::Editor
         {
             if (include && !include(f.Name))
                 continue;
-            // Görünürlük koşulu nesnenin kendi değerlerine göre (profil yolu hariç tutulmuş kopya)
+            // The visibility condition by the object's own values (a copy with the profile path
+            // excluded)
             if (f.VisibleIf && !f.VisibleIf(object))
                 continue;
             if (!f.Header.empty())
@@ -708,7 +714,7 @@ namespace Conqueror::Editor
     }
 
     // ════════════════════════════════════════
-    //  ConquerorScript bileşeni (Unity MonoBehaviour denetçisi gibi)
+    //  The ConquerorScript component (like the Unity MonoBehaviour inspector)
     // ════════════════════════════════════════
     std::function<void(const std::string&)> InspectorPanel::s_OpenCodeEditor;
 
@@ -734,7 +740,8 @@ namespace Conqueror::Editor
             return path;
         }
 
-        // Add Component > Scripts listesi için projedeki betik dosyaları (menü açılırken bir kez taranır)
+        // The script files in the project for the Add Component > Scripts list (scanned once when the
+        // menu opens)
         std::vector<std::filesystem::path> s_AddMenuScripts;
 
         void RefreshAddMenuScripts()
@@ -763,7 +770,7 @@ namespace Conqueror::Editor
                 [](const fs::path& a, const fs::path& b) { return a.filename().string() < b.filename().string(); });
         }
 
-        // Dosya değişmediyse derleme sonucunu yeniden kullan
+        // Reuse the compile result if the file did not change
         ScriptMetaCache& GetScriptMeta(const std::string& resolved)
         {
             static std::unordered_map<std::string, ScriptMetaCache> s_Cache;
@@ -791,7 +798,8 @@ namespace Conqueror::Editor
                 return entry;
             }
             runtime->GetClasses(resolved, entry.Classes, &error);
-            // Data Asset sınıfları nesnede çalışmaz (Unity: ScriptableObject MonoBehaviour değildir): sınıf listesinden çıkar
+            // Data Asset classes do not run on an object (Unity: a ScriptableObject is not a MonoBehaviour): remove them from
+            // the class list
             std::vector<std::string> dataClasses;
             entry.Classes.erase(std::remove_if(entry.Classes.begin(), entry.Classes.end(), [&](const std::string& cls) {
                                     const bool data = DataAssets::IsDataClass(resolved, cls);
@@ -819,7 +827,7 @@ namespace Conqueror::Editor
             return entry;
         }
 
-        // Ortak betik alanı arayüzü (Assets/ScriptFieldUI): betik bileşenleri ve Data Asset aynı düzenleyiciyi kullanır
+        // The shared script field UI (Assets/ScriptFieldUI): script components and Data Assets use the same editor
         std::string QuotedAttribute(const std::vector<std::string>& attrs, const char* prefix) { return ScriptFieldUI::Quoted(attrs, prefix); }
         std::string TooltipAttribute(const std::vector<std::string>& attrs) { return ScriptFieldUI::Tooltip(attrs); }
         bool HasSpaceAttribute(const std::vector<std::string>& attrs) { return ScriptFieldUI::HasSpace(attrs); }
@@ -879,7 +887,7 @@ namespace Conqueror::Editor
             if (open)
             {
                 ImGui::Indent(4.0f);
-                // ── Betik dosyası ──
+                // ── Script file ──
                 auto assignScript = [&](const std::string& path) {
                     if (AssetActions::RefuseDataScript(path))
                         return;
@@ -918,7 +926,7 @@ namespace Conqueror::Editor
                     }
                     ImGui::SameLine(0, 4.0f);
                     {
-                        // Unity Object Picker: projedeki tüm betik dilleri
+                        // Unity Object Picker: all scripting languages in the project
                         std::vector<std::string> scriptExts;
                         for (auto* runtime : Scripting::ScriptRuntimes::All())
                             for (const auto& e : runtime->GetExtensions())
@@ -949,7 +957,7 @@ namespace Conqueror::Editor
                         ImGui::TextWrapped(ICON_FA_TRIANGLE_EXCLAMATION "  %s", meta.Error.c_str());
                         ImGui::PopStyleColor();
                     }
-                    // ── Sınıf ── (boşsa ilk betik sınıfı: alanlar hemen görünsün)
+                    // ── Class ── (the first script class if empty: so the fields show at once)
                     if (script.ClassName.empty() && !meta.Classes.empty())
                         script.ClassName = meta.Classes.front();
                     if (meta.Classes.size() > 1 || (!meta.Classes.empty() && script.ClassName != meta.Classes.front()))
@@ -969,7 +977,7 @@ namespace Conqueror::Editor
                     else if (script.ClassName.empty() && !meta.Classes.empty())
                         script.ClassName = meta.Classes.front();
 
-                    // ── Alanlar ──
+                    // ── Fields ──
                     auto fit = meta.Fields.find(script.ClassName);
                     if (fit != meta.Fields.end() && !fit->second.empty())
                     {
@@ -980,7 +988,7 @@ namespace Conqueror::Editor
                             ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
                             for (const auto& f : fit->second)
                             {
-                                // Unity: [Header("Hareket")] başlık satırı, [Space] boşluk
+                                // Unity: a [Header("Movement")] header line, a [Space] gap
                                 std::string header = QuotedAttribute(f.Attributes, "Header(");
                                 if (!header.empty() || HasSpaceAttribute(f.Attributes))
                                 {
@@ -996,7 +1004,7 @@ namespace Conqueror::Editor
                                 bool overridden = script.FieldOverrides.count(f.Name) != 0;
                                 if (overridden)
                                 {
-                                    // Unity: değiştirilmiş değerin solunda mavi işaret
+                                    // Unity: a blue mark to the left of a modified value
                                     ImVec2 p = ImGui::GetCursorScreenPos();
                                     ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x - 6, p.y + 2), ImVec2(p.x - 4, p.y + ImGui::GetFrameHeight() - 2),
                                                                               ImGui::GetColorU32(ImVec4(0.26f, 0.59f, 0.98f, 1)));
@@ -1015,7 +1023,7 @@ namespace Conqueror::Editor
                                 std::string id = "##" + f.Name;
                                 if (playing && script.Instance && script.Runtime)
                                 {
-                                    // Oyun modunda canlı değer
+                                    // The live value in play mode
                                     auto* runtime = static_cast<Scripting::ScriptRuntime*>(script.Runtime);
                                     ScriptFieldOverride live;
                                     std::string display;
@@ -1027,7 +1035,8 @@ namespace Conqueror::Editor
                                             ImGui::TextDisabled("%s", display.c_str());
                                             continue;
                                         }
-                                        // LuaQ sayıları (Luau VM) double: alan float tanımlıysa float göster
+                                        // LuaQ numbers (Luau VM) are doubles: show as float if the field is
+                                        // declared float
                                         if (live.Type == ScriptFieldOverride::Kind::Int && f.Default.Type == ScriptFieldOverride::Kind::Float)
                                             live = ScriptFieldOverride::MakeFloat((double)live.Int);
                                         if (DrawScriptFieldValue(id.c_str(), live, f))
@@ -1084,7 +1093,7 @@ namespace Conqueror::Editor
         UI::BeginProperty("Sub UV", "A Sub UV Animation asset (.cqsubuv): sets the texture sheet.");
         AssetUI::AssetSlot("##pssubuv", "Sub UV Animation", { ".cqsubuv" }, ps.SubUV);
         UI::EndProperty();
-        // Oynatma kontrolleri + hazır ayarlar
+        // Playback controls + presets
         {
             if (ImGui::Button(rt.Playing && !rt.Paused ? ICON_FA_PAUSE " Pause" : ICON_FA_PLAY " Play"))
             {
@@ -1271,7 +1280,7 @@ namespace Conqueror::Editor
 
     void InspectorPanel::DrawComponents(Entity entity)
     {
-        // ---- Başlık: aktiflik | ikon | ad | Static
+        // ---- Header: active | icon | name | Static
         ImGui::PushID((int)(uint32_t)entity);
         {
             bool visible = true;
@@ -1313,7 +1322,7 @@ namespace Conqueror::Editor
         ImGui::PopID();
 
 
-        // Tag ve Layer dropdown'ları
+        // Tag and Layer drop-downs
         if (entity.HasComponent<TagComponent>())
         {
             auto& tagComp = entity.GetComponent<TagComponent>();
@@ -1378,7 +1387,7 @@ namespace Conqueror::Editor
                 ImGui::EndCombo();
             }
             
-            // Add Layer Popup (combo dışında)
+            // Add Layer popup (outside the combo)
             if (openAddLayerPopup)
             {
                 ImGui::OpenPopup("AddLayerPopup");
@@ -1484,7 +1493,7 @@ namespace Conqueror::Editor
                 ImGui::Checkbox("Fixed Aspect Ratio", &component.FixedAspectRatio);
             }
 
-            // Unity "Background Type": oyunda bu kameranın arkasında ne görüneceği
+            // Unity "Background Type": what shows behind this camera in the game
             const char* backgroundModes[] = { "Auto", "Skybox", "Solid Color" };
             int background = (int)component.Background;
             if (ImGui::Combo("Background", &background, backgroundModes, 3))
@@ -1501,8 +1510,9 @@ namespace Conqueror::Editor
 
         DrawComponent<SpriteRendererComponent>("Sprite Renderer", entity, [](auto& component)
         {
-            // ---- Sprite (Unity Sprite Renderer gibi tek satırlık nesne alanı: küçük önizleme + ad; Content Browser'dan
-            // sürükle-bırak; yanında ◎ seçici: Assets / Packages (Square, Circle, Triangle ...) / Scene)
+            // ---- Sprite (a one-line object field like the Unity Sprite Renderer: a small preview + the name; drag and
+            // drop from the Content Browser; a ◎ picker next to it: Assets / Packages (Square, Circle, Triangle ...) /
+            // Scene)
             {
                 UI::BeginProperty("Sprite", "The sprite to draw. Drag an image from the Content Browser or use the target button.");
                 const float h = ImGui::GetFrameHeight();
@@ -1522,7 +1532,8 @@ namespace Conqueror::Editor
                 float textX = rmin.x + 6.0f;
                 if (!none && component.Texture->GetRendererID())
                 {
-                    // Önizleme kutunun içinde, solda (Unity'deki sprite simgesi yerine sprite'ın kendisi)
+                    // The preview inside the box, on the left (the sprite itself instead of the sprite
+                    // icon in Unity)
                     const float s = h - 6.0f;
                     const ImVec2 i0(rmin.x + 4.0f, rmin.y + 3.0f), i1(i0.x + s, i0.y + s);
                     dl->AddRectFilled(i0, i1, IM_COL32(30, 31, 35, 255), 2.0f);
@@ -1587,7 +1598,7 @@ namespace Conqueror::Editor
                 UI::EndProperty();
             }
 
-            // ---- Sprite sayfası dilimi
+            // ---- Sprite sheet slice
             std::shared_ptr<SpriteSheet> sheet = (component.Texture && !component.Texture->GetPath().empty()) ? SpriteSheet::Get(component.Texture->GetPath()) : nullptr;
             if (sheet && !sheet->Sprites.empty() && !ContentBrowserPanel::IsReadOnly(component.Texture->GetPath()))
             {
@@ -1636,7 +1647,7 @@ namespace Conqueror::Editor
                 }
             }
 
-            // Sayfa dilimi kullanılmıyorsa: özel pivot / PPU / kenarlık
+            // If no sheet slice is used: a custom pivot / PPU / border
             if (component.SpriteName.empty())
             {
                 UI::DragFloat("Pixels Per Unit", component.PixelsPerUnit, 1.0f, 1.0f, 10000.0f, "%.0f");
@@ -1679,10 +1690,10 @@ namespace Conqueror::Editor
 
         DrawComponent<MeshRendererComponent>("Mesh Renderer", entity, [entity](auto& component)
         {
-            // Unity Mesh Renderer: ağ + malzeme yuvası + ışıklandırma; doku / renk / metalik malzemenin içinde
-            // Mesh (Unity Mesh Filter alanı): kutuda ağın adı; Content Browser'dan .cqmesh ya da model dosyası (.glb / .gltf /
-            // .fbx / .obj) sürükle-bırak; ◎ seçici Packages'taki yerleşik ağları (Packages/Core/Meshes) ve projedeki ağları /
-            // modelleri listeler. Model verilince ilkel yerine model çizilir (eski Model bileşeni buraya katıldı)
+            // Unity Mesh Renderer: a mesh + a material slot + lighting; the texture / colour / metallic are inside the material
+            // Mesh (the Unity Mesh Filter field): the mesh's name in the box; drag and drop a .cqmesh or a model file (.glb / .gltf /
+            // .fbx / .obj) from the Content Browser; the ◎ picker lists the built-in meshes in Packages (Packages/Core/Meshes) and the meshes /
+            // models in the project. When a model is given the model is drawn instead of the primitive (the old Model component was merged here)
             {
                 static const char* meshTypeNames[] = { "Cube", "Sphere", "Plane", "Cylinder" };
                 auto meshFromFile = [](const std::string& file, MeshType& out) {
@@ -1706,7 +1717,7 @@ namespace Conqueror::Editor
                     const auto& exts = ObjectPicker::ModelExtensions();
                     return std::find(exts.begin(), exts.end(), ext) != exts.end();
                 };
-                // Mesh alanına dosya ata: model ya da yerleşik ağ (.cqmesh)
+                // Assign a file to the Mesh field: a model or a built-in mesh (.cqmesh)
                 auto assign = [&](const std::string& file) {
                     MeshType t;
                     if (isModelFile(file))
@@ -1715,7 +1726,7 @@ namespace Conqueror::Editor
                         if (!model) { CQ_CORE_WARN("Mesh Renderer: model could not be loaded: {0}", file); return; }
                         component.ModelPath = ToSerializablePath(file);
                         component.ModelData = model;
-                        component.MaterialInstance = nullptr;   // model kendi malzemeleriyle çizilir
+                        component.MaterialInstance = nullptr;   // the model is drawn with its own materials
                         component.MaterialPath.clear();
                     }
                     else if (std::filesystem::path(file).extension() == ".cqmesh" && meshFromFile(file, t))
@@ -1801,12 +1812,12 @@ namespace Conqueror::Editor
                 std::string name = e.HasComponent<TagComponent>() ? e.GetComponent<TagComponent>().Tag : std::string();
                 if (component.IsModel())
                 {
-                    // Model: malzemeler modelin kendisinden (içe aktarma ayarlarındaki eşleme / Extract Materials). Burada
-                    // bu oturum için ince ayar yapılabilir (Unity'de modelin malzemeleri gibi)
+                    // Model: the materials come from the model itself (the mapping in the import settings / Extract
+                    // Materials). Here they can be fine-tuned for this session (like a model's materials in Unity)
                     const size_t count = component.ModelData ? component.ModelData->Materials.size() : 0;
                     UI::Text("Size", "%zu", count);
-                    // Tree bileşeninin ürettiği ağaç: malzemeler grupların Branch / Leaf Material alanından (varsayılanlar
-                    // bütün ağaçlarda ortak; burada değiştirilmez)
+                    // A tree produced by the Tree component: the materials come from the groups' Branch / Leaf Material
+                    // fields (the defaults are shared by all trees; not changed here)
                     const bool generatedTree = component.ModelPath.empty() && component.ModelData && component.ModelData->Directory == "<tree>";
                     if (generatedTree)
                     {
@@ -1892,8 +1903,8 @@ namespace Conqueror::Editor
 
             if (open)
             {
-                // Controller (Unity Animator.controller): Animator Controller ya da Animator Override Controller; Content
-                // Browser'dan bırak ya da ◎ ile seç
+                // Controller (Unity Animator.controller): an Animator Controller or an Animator Override Controller; drop
+                // it from the Content Browser or pick it with ◎
                 {
                     std::string rel = component.ControllerFilePath.empty() ? std::string()
                                                                            : AssetUI::ToProjectRelative(std::filesystem::path(component.ControllerFilePath));
@@ -2011,15 +2022,15 @@ namespace Conqueror::Editor
                     component.Navigation = (ButtonComponent::NavigationMode)currentMode;
                 }
                 
-                // Explicit mode için buton seçiciler
+                // Button pickers for Explicit mode
                 if (component.Navigation == ButtonComponent::NavigationMode::Explicit && m_Context)
                 {
                     ImGui::Indent();
                     
-                    // Helper lambda: Buton dropdown çiz
+                    // Helper lambda: draw a button drop-down
                     auto DrawNavigationCombo = [this, &component](const char* label, entt::entity& targetEntity)
                     {
-                        // Seçili butonun adını bul
+                        // Find the name of the selected button
                         std::string selectedName = "None";
                         if (targetEntity != entt::null && m_Context->m_Registry.valid(targetEntity))
                         {
@@ -2032,13 +2043,13 @@ namespace Conqueror::Editor
                         
                         if (ImGui::BeginCombo(label, selectedName.c_str()))
                         {
-                            // None seçeneği
+                            // The None option
                             if (ImGui::Selectable("None", targetEntity == entt::null))
                             {
                                 targetEntity = entt::null;
                             }
                             
-                            // Tüm butonları listele
+                            // List all buttons
                             auto buttonView = m_Context->m_Registry.view<ButtonComponent, TagComponent>();
                             int idx = 0;
                             for (auto e : buttonView)
@@ -2047,7 +2058,7 @@ namespace Conqueror::Editor
                                 
                                 bool isSelected = (targetEntity == e);
                                 
-                                // Unique ID için PushID kullan
+                                // PushID for a unique ID
                                 ImGui::PushID(idx++);
                                 if (ImGui::Selectable(tag.Tag.c_str(), isSelected))
                                 {
@@ -2068,7 +2079,7 @@ namespace Conqueror::Editor
                     DrawNavigationCombo("Left", component.NavigateLeft);
                     DrawNavigationCombo("Right", component.NavigateRight);
                     
-                    // Debug: Değerleri göster
+                    // Debug: show the values
                     ImGui::Text("Debug: Up=%u Down=%u Left=%u Right=%u", 
                                 (uint32_t)component.NavigateUp, (uint32_t)component.NavigateDown, 
                                 (uint32_t)component.NavigateLeft, (uint32_t)component.NavigateRight);
@@ -2135,7 +2146,7 @@ namespace Conqueror::Editor
             ImGui::Text("Is Pressed: %s", component.IsPressed ? "Yes" : "No");
             ImGui::Spacing();
 
-            // Test Click butonu
+            // The Test Click button
             if (ImGui::Button("Test Click"))
             {
                 if (component.OnClick)
@@ -2147,7 +2158,8 @@ namespace Conqueror::Editor
 
         DrawComponent<CanvasComponent>("Canvas", entity, [entity](auto& component)
         {
-            // 199: ekran üstü canvas'lar UI Editor'de tasarlanır (sahne görünümünde çizilmezler)
+            // 199: screen-space canvases are designed in the UI Editor (they are not drawn in the
+            // scene view)
             if (component.Mode != CanvasComponent::RenderMode::WorldSpace && HierarchyPanel::s_OpenInUIEditor)
             {
                 const float w = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
@@ -2190,10 +2202,11 @@ namespace Conqueror::Editor
             ImGui::DragFloat("Reference Pixels Per Unit", &component.ReferencePixelsPerUnit, 1.0f, 1.0f, 1000.0f);
         });
 
-        // ================= UI (RectTransform + widget'lar)
+        // ================= UI (RectTransform + widgets)
         DrawComponent<RectTransformComponent>("Rect Transform", entity, [](auto& rt)
         {
-            // Çapa ön ayarları (Unity): satır = üst/orta/alt/esnet, sütun = sol/orta/sağ/esnet
+            // Anchor presets (Unity): row = top/middle/bottom/stretch, column =
+            // left/centre/right/stretch
             UI::BeginProperty("Anchor Preset", "Click: set anchors.  Shift: also pivot.  Alt: also position");
             if (ImGui::Button(ICON_FA_TABLE_CELLS " Presets"))
                 ImGui::OpenPopup("##anchorpresets");
@@ -2229,7 +2242,7 @@ namespace Conqueror::Editor
                             }
                         }
                         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s %s", rowNames[r], colNames[c]);
-                        // simge: kutu + çapa noktaları/çizgileri
+                        // icon: a box + anchor points / lines
                         ImU32 col = cur ? IM_COL32(90, 170, 255, 255) : IM_COL32(200, 200, 205, 255);
                         dl->AddRect(ImVec2(p.x + 10, p.y + 10), ImVec2(p.x + 34, p.y + 34), IM_COL32(140, 140, 150, 255));
                         float ax0 = p.x + 10 + 24 * xs[c][0], ax1 = p.x + 10 + 24 * xs[c][1];
@@ -2269,7 +2282,8 @@ namespace Conqueror::Editor
                 UI::Color4("Disabled", s.DisabledColor);
             }
             UI::DragFloat("Fade Duration", s.FadeDuration, 0.01f, 0.0f, 2.0f, "%.2f s");
-            // Klavye / gamepad gezinmesi (Unity: Navigation + Visualize; UI Editor > Navigation okları gösterir)
+            // Keyboard / gamepad navigation (Unity: Navigation + Visualize; UI Editor > Navigation shows the
+            // arrows)
             const char* navModes[] = { "Automatic", "Horizontal", "Vertical", "None", "Explicit" };
             UI::Combo("Navigation", s.NavigationMode, navModes, 5);
             if (s.NavigationMode == 4)
@@ -2322,7 +2336,8 @@ namespace Conqueror::Editor
             ImGui::PopID();
             UI::EndProperty();
         };
-        // Unity Graphic.material: Shader alanında bir UI shader'ı olan .cqmat (Create > Shader > UI Shader); boş = varsayılan
+        // Unity Graphic.material: a .cqmat with a UI shader in its Shader field (Create > Shader > UI Shader); empty = the
+        // default
         auto materialField = [](std::string& path) {
             UI::BeginProperty("Material", "A material whose Shader is a UI shader (Create > Shader > UI Shader). None = default UI drawing.");
             std::string name = path.empty() ? std::string("None (Default UI)") : std::filesystem::path(path).stem().string();
@@ -2570,7 +2585,7 @@ namespace Conqueror::Editor
                 component.Blocking = (GraphicRaycasterComponent::BlockingObjects)currentBlocking;
             }
             
-            // Blocking Mask (layer seçimi)
+            // Blocking Mask (layer choice)
             if (component.Blocking != GraphicRaycasterComponent::BlockingObjects::None && m_Context)
             {
                 ImGui::Spacing();
@@ -2636,7 +2651,7 @@ namespace Conqueror::Editor
             ImGui::SliderFloat("Inner Angle", &component.InnerConeAngle, 0.0f, 90.0f);
             ImGui::SliderFloat("Outer Angle", &component.OuterConeAngle, 0.0f, 90.0f);
             
-            // Inner her zaman outer'dan küçük olmalı
+            // Inner must always be smaller than outer
             if (component.InnerConeAngle > component.OuterConeAngle)
                 component.InnerConeAngle = component.OuterConeAngle;
             
@@ -2760,7 +2775,7 @@ namespace Conqueror::Editor
             UI::SliderFloat("Friction", component.Friction, 0.0f, 1.0f);
             UI::SliderFloat("Bounciness", component.Restitution, 0.0f, 1.0f);
 
-            // Oyun modunda canlı bilgi
+            // Live info in play mode
             if (Scene* scene = entity.GetScene(); scene && scene->GetPhysicsWorld3D() && scene->GetPhysicsWorld3D()->IsRunning() && component.RuntimeBody)
             {
                 auto* world = scene->GetPhysicsWorld3D();
@@ -2820,7 +2835,7 @@ namespace Conqueror::Editor
         // Audio Components
         DrawComponent<AudioSourceComponent>("Audio Source", entity, [](auto& component)
         {
-            // Mikser çıkışı
+            // Mixer output
             {
                 auto& mixer = AudioMixer::Get();
                 ImGui::Text("Output:");
@@ -2835,14 +2850,15 @@ namespace Conqueror::Editor
                         if (ImGui::Selectable(g.Name.c_str(), g.Name == component.OutputGroup))
                         {
                             component.OutputGroup = g.Name;
-                            component.RoutingGeneration = 0; // yeniden bağlanır
+                            component.RoutingGeneration = 0; // reconnected
                         }
                     }
                     ImGui::EndCombo();
                 }
             }
 
-            // Ses klibi (Unity AudioClip alanı): ad düğmesi + sürükle-bırak + ◎ seçici + temizle
+            // Audio clip (the Unity AudioClip field): a name button + drag and drop + the ◎ picker
+            // + clear
             {
                 UI::BeginProperty("Audio Clip", "Drag a .wav/.mp3/.ogg/.flac from the Content Browser or pick one with the target button");
                 const float h = ImGui::GetFrameHeight();
@@ -2870,7 +2886,7 @@ namespace Conqueror::Editor
                 UI::EndProperty();
             }
 
-            // Temel kontroller
+            // Basic controls
             ImGui::Checkbox("Play On Awake", &component.PlayOnAwake);
             ImGui::Checkbox("Loop", &component.Loop);
             ImGui::Checkbox("Mute", &component.Mute);
@@ -2884,7 +2900,7 @@ namespace Conqueror::Editor
             
             ImGui::Separator();
             
-            // 3D Ses ayarları
+            // 3D sound settings
             ImGui::Checkbox("3D Sound", &component.Is3D);
             
             if (component.Is3D)
@@ -2905,7 +2921,7 @@ namespace Conqueror::Editor
             
             ImGui::Separator();
             
-            // Runtime bilgisi
+            // Runtime info
             if (component.IsPlaying)
             {
                 ImGui::TextColored(ImVec4(0.0f, 1.0f, 0.0f, 1.0f), "Playing");
@@ -3002,8 +3018,8 @@ namespace Conqueror::Editor
             }
         });
 
-        // Yansıma probu (Unity Reflection Probe): Box Size tam boy, Box Offset kutu merkezinin probun yerine göre kayması. Bileşen kutuyu
-        // en küçük köşe (BoxOffset) + yarı boy (BoxSize) olarak saklar
+        // Reflection probe (Unity Reflection Probe): Box Size is the full size, Box Offset the shift of the box centre relative to the
+        // probe's place. The component stores the box as the minimum corner (BoxOffset) + the half size (BoxSize)
         DrawComponent<ReflectionProbeComponent>("Reflection Probe", entity, [](auto& probe)
         {
             glm::vec3 size = probe.BoxSize * 2.0f;
@@ -3040,7 +3056,8 @@ namespace Conqueror::Editor
                 probe.NeedsCapture = true;
         });
 
-        // Uyarlanabilir prob hacmi (Unity Probe Volume): kutu nesnenin konumu ve ölçeği; Lighting > Probes > Bake Probe Volume bu kutuyu pişirir
+        // Adaptive probe volume (Unity Probe Volume): the box is the object's position and scale; Lighting > Probes > Bake Probe Volume bakes
+        // this box
         DrawComponent<AdaptiveProbeVolumeComponent>("Adaptive Probe Volume", entity, [](auto& v)
         {
             ImGui::TextWrapped("The volume box is this object's position and scale. Bake it in Window > Lighting > Probes > Bake Probe Volume.");
@@ -3101,7 +3118,8 @@ namespace Conqueror::Editor
 
                 if (open)
                 {
-                    // C++ kaynağı (ScriptableEntity + CQ_NATIVE_SCRIPT): motor Play'de kendisi derler; DLL gerekmez
+                    // A C++ source (ScriptableEntity + CQ_NATIVE_SCRIPT): the engine compiles it itself on Play; no
+                    // DLL needed
                     if (NativeScriptCompiler::IsSource(script.ScriptPath))
                     {
                         UI::Text("Source", "%s", std::filesystem::path(script.ScriptPath).filename().string().c_str());
@@ -3205,7 +3223,7 @@ namespace Conqueror::Editor
                         ImGui::EndDragDropTarget();
                     }
                     ImGui::SameLine();
-                    // Unity Object Picker: C / C++ / Rust / Zig kaynakları ve derlenmiş kitaplıklar
+                    // Unity Object Picker: C / C++ / Rust / Zig sources and compiled libraries
                     if (std::string picked; ObjectPicker::Button("nativepick", "Native Script",
                                                                  { ".cpp", ".cc", ".cxx", ".c", ".rs", ".zig", ".dll", ".so" }, script.ScriptPath, picked))
                     {
@@ -3268,8 +3286,8 @@ namespace Conqueror::Editor
         if (entity.HasComponent<ConquerorScriptComponent>())
             DrawConquerorScripts(entity);
 
-        // ---- Bileşen ekle (Unity gibi en altta)
-        // Kayıtlı bileşenler (Character Controller, eklemler, Constant Force ...)
+        // ---- Add component (at the very bottom as in Unity)
+        // Registered components (Character Controller, joints, Constant Force ...)
         for (auto& info : ComponentRegistry::All())
             if (!info.Builtin && info.Has(entity))
                 DrawRegistryComponent(entity, info);
@@ -3330,7 +3348,7 @@ namespace Conqueror::Editor
                     ImGui::EndMenu();
             };
 
-            // Kayıtlı bileşenleri kendi kategorisinde listele
+            // List the registered components in their own category
             auto drawRegistryCategory = [&](const std::string& category) {
                 for (auto& info : ComponentRegistry::All())
                 {
@@ -3424,7 +3442,8 @@ namespace Conqueror::Editor
             bool scriptsOpen = beginCategory("Scripts");
             if (scriptsOpen || !searchString.empty())
             {
-                // Her dildeki betik aynı Script bileşenine eklenir; çalışma zamanı dosya uzantısından seçilir
+                // A script in any language is added to the same Script component; the runtime is chosen by
+                // the file extension
                 auto attachScript = [&](const std::string& path) {
                     if (!path.empty() && AssetActions::RefuseDataScript(path))
                     {
@@ -3445,7 +3464,8 @@ namespace Conqueror::Editor
                     ImGui::CloseCurrentPopup();
                 };
 
-                // Unity'deki "New script" gibi: ad + dil seç, Assets/Scripts altına oluştur ve ekle
+                // Like Unity's "New script": choose a name + a language, create it under
+                // Assets/Scripts and add it
                 drawEntry("New Script", [&]() {
                     if (!ImGui::BeginMenu(ICON_FA_FILE_CIRCLE_PLUS "  New Script"))
                         return;
@@ -3479,7 +3499,7 @@ namespace Conqueror::Editor
                     ImGui::EndDisabled();
                     if (create && canCreate)
                     {
-                        // Sınıf adı olarak geçerli olsun (Java/C# dosya adı = sınıf adı)
+                        // It must be valid as a class name (Java / C# file name = class name)
                         std::string name;
                         for (char c : std::string(nameBuffer))
                             if (std::isalnum((unsigned char)c) || c == '_')
@@ -3524,7 +3544,8 @@ namespace Conqueror::Editor
                     }
                 });
 
-                // Projedeki mevcut betikler, dile göre gruplu (aramada düz liste)
+                // The existing scripts in the project, grouped by language (a flat list in the
+                // search)
                 if (!s_AddMenuScripts.empty() && searchString.empty())
                     ImGui::Separator();
                 for (auto* runtime : Scripting::ScriptRuntimes::All())
@@ -3535,7 +3556,8 @@ namespace Conqueror::Editor
                             scripts.push_back(&path);
                     if (scripts.empty())
                         continue;
-                    // "C#" gibi adlarda '#' kimlik ayracıyla karışmasın: kimlik PushID ile, etikette '##' yok
+                    // So the '#' in names like "C#" does not mix with the ID separator: the ID with PushID,
+                    // no '##' in the label
                     std::string groupLabel = std::string(ICON_FA_FILE_CODE "  ") + runtime->GetName();
                     ImGui::PushID(runtime->GetLanguageId());
                     bool groupOpen = beginCategory(groupLabel.c_str());
@@ -3588,7 +3610,7 @@ namespace Conqueror::Editor
                 endCategory(uiOpen);
             }
 
-            // Yerleşik menüde olmayan kategoriler
+            // Categories not in the built-in menu
             {
                 static const char* known[] = { "Animation", "Audio", "Mesh", "Physics", "Physics 2D", "Rendering", "Scripts", "AI & Navigation", "UI" };
                 std::vector<std::string> extra;
@@ -3612,7 +3634,7 @@ namespace Conqueror::Editor
                 }
             }
 
-            // Addon'ların sağladığı betik bileşenleri
+            // The script components the addons provide
             {
                 bool any = false;
                 for (auto& addon : AddonManager::GetInstalled())

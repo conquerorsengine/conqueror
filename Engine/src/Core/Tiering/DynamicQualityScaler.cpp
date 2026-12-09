@@ -36,7 +36,7 @@ namespace Conqueror
         if (!s_Enabled || s_ManualOverride)
             return;
         
-        // FPS hesapla
+        // Compute the FPS
         s_CurrentFPS = 1.0f / deltaTime;
         UpdateFPSHistory(s_CurrentFPS);
         

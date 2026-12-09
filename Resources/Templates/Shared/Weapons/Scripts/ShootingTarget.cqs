@@ -20,7 +20,7 @@ script ShootingTarget : ConquerorScript
     public int hits = 0;
 
     private float angle = 0.0;
-    private float velocity = 0.0;       // derece / sn
+    private float velocity = 0.0;       // degrees / s
     private float timer = 0.0;
     private float clock = 0.0;
     private float raise = 1.0;          // 0..1 lift progress

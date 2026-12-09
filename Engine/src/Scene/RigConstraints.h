@@ -10,9 +10,10 @@
 
 #include <string>
 
-// Unity Animation Rigging karşılığı: animasyon pozunun üstüne çalışan kemik kısıtları.
-// Kısıtlar karakterin (iskeletli Model) altındaki varlıklara eklenir ve kemiklere adla başvurur; aynı türden
-// birden çok kısıt (iki bacak, iki kol) ayrı alt varlıklarla kurulur. Üstlerdeki Rig bileşenleri ağırlığı çarpar.
+// The counterpart of Unity Animation Rigging: bone constraints working on top of the animation pose. The
+// constraints are added to entities under the character (the skinned Model) and refer to bones by name; several
+// constraints of the same type (two legs, two arms) are set up with separate child entities. The Rig components
+// above multiply the weight.
 namespace Conqueror
 {
     class Scene;
@@ -25,7 +26,8 @@ namespace Conqueror
         float Weight = 1.0f;
     };
 
-    // Kök - orta - uç zinciri (kol / bacak) hedefe uzanır; ipucu (hint) dirseğin / dizin yönünü belirler
+    // A root - mid - tip chain (arm / leg) reaches to the target; the hint sets the elbow's / knee's
+    // direction
     struct TwoBoneIKConstraintComponent
     {
         float Weight = 1.0f;
@@ -33,10 +35,10 @@ namespace Conqueror
         uint64_t Target = 0;
         uint64_t Hint = 0;
         float TargetPositionWeight = 1.0f;
-        float TargetRotationWeight = 0.0f;   // uç kemik hedefin dönüşünü alsın mı
+        float TargetRotationWeight = 0.0f;   // should the tip bone take the target's rotation
     };
 
-    // Kemiği (baş, göz, silah) hedefe çevirir
+    // Turns the bone (head, eyes, weapon) toward the target
     struct MultiAimConstraintComponent
     {
         float Weight = 1.0f;
@@ -44,10 +46,11 @@ namespace Conqueror
         uint64_t Target = 0;
         RigAxis AimAxis = RigAxis::Z;
         RigAxis UpAxis = RigAxis::Y;
-        float MaxAngle = 180.0f;             // derece: dönüş sınırı
+        float MaxAngle = 180.0f;             // degrees: the rotation limit
     };
 
-    // Kökten uca istenen uzunlukta zincir (kuyruk, dokunaç, omurga) FABRIK ile hedefe uzanır
+    // A chain of the requested length from the root to the tip (tail, tentacle, spine) reaches to
+    // the target with FABRIK
     struct ChainIKConstraintComponent
     {
         float Weight = 1.0f;
@@ -57,21 +60,21 @@ namespace Conqueror
         float Tolerance = 0.001f;
     };
 
-    // Kemik animasyonlu pozunu gecikmeyle izler (ikincil hareket: kuyruk, anten, saç)
+    // The bone follows its animated pose with a lag (secondary motion: tail, antenna, hair)
     struct DampedTransformComponent
     {
         float Weight = 1.0f;
         std::string Bone;
-        float DampPosition = 0.5f;           // 0 sert .. 1 çok gevşek
+        float DampPosition = 0.5f;           // 0 stiff .. 1 very loose
         float DampRotation = 0.5f;
-        // Çalışma zamanı
+        // Runtime
         bool Initialized = false;
         glm::vec3 Position{ 0.0f };
         glm::quat Rotation{ 1, 0, 0, 0 };
     };
 
-    // Kemik, kaynak nesnelerin ağırlıklı dönüşümünü ebeveyni gibi izler (Unity Multi-Parent Constraint): silah eldeyken iki el, binen
-    // karakter. Maintain Offset: ilk karedeki göreli duruş korunur
+    // The bone follows the weighted transform of the source objects like a parent (Unity Multi-Parent Constraint): both hands while a
+    // weapon is held, a riding character. Maintain Offset: the relative pose on the first frame is kept
     struct MultiParentConstraintComponent
     {
         float Weight = 1.0f;
@@ -80,12 +83,13 @@ namespace Conqueror
         float SourceWeight1 = 1.0f, SourceWeight2 = 1.0f, SourceWeight3 = 1.0f;
         bool MaintainOffset = true;
         bool ConstrainPosition = true, ConstrainRotation = true;
-        // Çalışma zamanı
+        // Runtime
         bool OffsetsCaptured = false;
         glm::mat4 Offsets[3] = { glm::mat4(1.0f), glm::mat4(1.0f), glm::mat4(1.0f) };
     };
 
-    // Kemiğin konumu kaynakların ağırlıklı ortalaması (Unity Multi-Position Constraint), eksen eksen
+    // The bone's position is the weighted mean of the sources (Unity Multi-Position Constraint),
+    // axis by axis
     struct MultiPositionConstraintComponent
     {
         float Weight = 1.0f;
@@ -99,7 +103,7 @@ namespace Conqueror
         glm::vec3 CapturedOffset{ 0.0f };
     };
 
-    // Kemiğin dönüşü kaynakların ağırlıklı ortalaması (Unity Multi-Rotation Constraint)
+    // The bone's rotation is the weighted mean of the sources (Unity Multi-Rotation Constraint)
     struct MultiRotationConstraintComponent
     {
         float Weight = 1.0f;
@@ -107,7 +111,7 @@ namespace Conqueror
         uint64_t Source1 = 0, Source2 = 0, Source3 = 0;
         float SourceWeight1 = 1.0f, SourceWeight2 = 1.0f, SourceWeight3 = 1.0f;
         bool MaintainOffset = false;
-        glm::vec3 Offset{ 0.0f };            // derece
+        glm::vec3 Offset{ 0.0f };            // degrees
         bool ConstrainX = true, ConstrainY = true, ConstrainZ = true;
         bool OffsetCaptured = false;
         glm::quat CapturedOffset{ 1, 0, 0, 0 };
@@ -115,20 +119,22 @@ namespace Conqueror
 
     enum class RigOverrideSpace : int { World = 0, Local, Pivot };
 
-    // Kemiğin dönüşümünü bir kaynak nesneyle ya da elle girilen değerle değiştirir (Unity Override Transform)
+    // Replaces the bone's transform with a source object or a value entered by hand (Unity Override
+    // Transform)
     struct OverrideTransformComponent
     {
         float Weight = 1.0f;
         std::string Bone;
-        uint64_t Source = 0;                 // varsa onun dönüşümü, yoksa Position / Rotation
+        uint64_t Source = 0;                 // its transform if set, otherwise Position / Rotation
         RigOverrideSpace Space = RigOverrideSpace::Pivot;
         glm::vec3 Position{ 0.0f };
-        glm::vec3 Rotation{ 0.0f };          // derece
+        glm::vec3 Rotation{ 0.0f };          // degrees
         float PositionWeight = 1.0f, RotationWeight = 1.0f;
     };
 
-    // Kaynak kemiğin (el) bükülmesini (eksen etrafındaki dönüşü) ara kemiklere (ön kol bükülme kemikleri) ağırlıkla dağıtır
-    // (Unity Twist Correction): bilek dönünce ön kolun deri ağı ezilmez
+    // Spreads the twist of the source bone (the hand: the rotation around its axis) over the intermediate bones (the
+    // forearm twist bones) by weight (Unity Twist Correction): the forearm's skin mesh does not collapse when the wrist
+    // turns
     struct TwistCorrectionComponent
     {
         float Weight = 1.0f;
@@ -138,7 +144,8 @@ namespace Conqueror
         float TwistWeight1 = 0.5f, TwistWeight2 = 0.0f, TwistWeight3 = 0.0f;
     };
 
-    // Kemik iki kaynak arasında karışır (Unity Blend Constraint): konum ve dönüş ayrı oranla
+    // The bone blends between two sources (Unity Blend Constraint): position and rotation with
+    // separate ratios
     struct BlendConstraintComponent
     {
         float Weight = 1.0f;
@@ -148,7 +155,8 @@ namespace Conqueror
         float PositionWeight = 0.5f, RotationWeight = 0.5f;   // 0 = A, 1 = B
     };
 
-    // Kökten uca zincirin dönüşleri kök ve uç hedefleri arasında yumuşakça dağılır (Unity Twist Chain Constraint): omurga, kuyruk
+    // The rotations of a root-to-tip chain are spread smoothly between the root and tip targets (Unity Twist Chain Constraint):
+    // spine, tail
     struct TwistChainConstraintComponent
     {
         float Weight = 1.0f;
@@ -156,36 +164,39 @@ namespace Conqueror
         uint64_t RootTarget = 0, TipTarget = 0;
     };
 
-    // Godot SpringBoneSimulator3D (VRM spring bone): kökten uca kemik zinciri yay gibi sallanır — saç, kuyruk, kulak, etek, anten.
-    // Uçlar dünya uzayında Verlet ile ilerler (karakter koşunca savrulur): eylemsizlik (Drag ile sönümlenir), dinlenme pozuna dönüş
-    // (Stiffness), yerçekimi; kemik boyları korunur. Collider 1..4: Sphere / Capsule Collider'lı nesneler (kafa, omuz) içine girmez
+    // Godot SpringBoneSimulator3D (VRM spring bone): a bone chain from the root to the tip swings like a spring — hair, tail, ears,
+    // skirt, antenna. The tips advance in world space with Verlet (flung when the character runs): inertia (damped with Drag), the
+    // return to the rest pose (Stiffness), gravity; the bone lengths are kept. Collider 1..4: they do not go into objects with
+    // Sphere / Capsule Colliders (head, shoulder)
     struct SpringBoneComponent
     {
         float Weight = 1.0f;
         std::string Root, Tip;
-        float Stiffness = 1.0f;              // dinlenme pozuna dönüş
-        float Drag = 0.4f;                   // 0 sönümsüz .. 1 hemen durur
-        float GravityPower = 0.0f;           // birim / s²
+        float Stiffness = 1.0f;              // the return to the rest pose
+        float Drag = 0.4f;                   // 0 undamped .. 1 stops at once
+        float GravityPower = 0.0f;           // units / s²
         glm::vec3 GravityDirection{ 0.0f, -1.0f, 0.0f };
-        float Radius = 0.02f;                // eklem çarpışma yarıçapı
-        float TipLength = 0.1f;              // uç kemiğin ötesine sanal uzantı (Godot extend end bone): uç da sallanır
+        float Radius = 0.02f;                // the joint collision radius
+        float TipLength = 0.1f;              // a virtual extension beyond the tip bone (Godot extend end bone): the tip swings too
         uint64_t Collider1 = 0, Collider2 = 0, Collider3 = 0, Collider4 = 0;
-        // Çalışma zamanı (dünya uzayı uçlar)
+        // Runtime (world-space tips)
         bool Initialized = false;
         std::vector<glm::vec3> Current, Prev;
-        float Deflection = 0.0f;             // bilgi: uçların dinlenme pozundan en büyük sapması (birim)
+        float Deflection = 0.0f;             // info: the largest deviation of the tips from the rest pose (units)
     };
 
     namespace RigConstraints
     {
-        // Animasyon güncellemesinin başında: kısıtları sahiplerine (iskeletli modele) göre grupla
+        // At the start of the animation update: group the constraints by their owners (the skinned
+        // model)
         CQ_API void BeginFrame(Scene& scene, float dt);
-        // Poz deri matrislerine çevrilmeden önce: bu modelin kısıtlarını uygula
+        // Before the pose is turned into skinning matrices: apply this model's constraints
         CQ_API void Apply(Scene& scene, uint32_t modelEntity, const Skeleton& skeleton, Pose& pose);
         CQ_API bool HasConstraints(uint32_t modelEntity);
-        // Kemiğin dünya dönüşümü (son poz); bulunamazsa false
+        // The bone's world transform (the final pose); false if not found
         CQ_API bool GetBoneWorldTransform(Scene& scene, uint32_t modelEntity, const std::string& bone, glm::mat4& out);
-        // Kemiğin modelin kendi uzayındaki dönüşümü (son poz, IK dahil); modelin dünya dönüşümünden bağımsız
+        // The bone's transform in the model's own space (the final pose, IK included); independent of the
+        // model's world transform
         CQ_API bool GetBoneModelTransform(Scene& scene, uint32_t modelEntity, const std::string& bone, glm::mat4& out);
     }
 

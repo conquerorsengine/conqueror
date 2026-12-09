@@ -152,7 +152,7 @@ namespace Conqueror::Editor
         std::deque<AnimationController> m_UndoStack;
         std::deque<AnimationController> m_RedoStack;
 
-        // Katman + gezinme
+        // Layer + navigation
         int m_LayerIndex = 0;
         std::vector<std::string> m_Path;  // the sub-machine path inside the active layer
         std::string m_BlendTreeState;     // the blend tree view if not empty
@@ -187,7 +187,7 @@ namespace Conqueror::Editor
         std::vector<AnimTransition> m_ClipboardTransitions;
         std::vector<AnimStateMachine> m_ClipboardMachines;
 
-        // Parametre arama
+        // Parameter search
         char m_ParamFilter[64] = {};
         int m_LeftTab = 1; // 0 Layers, 1 Parameters
         float m_LeftWidth = 230.0f;

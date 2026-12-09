@@ -43,9 +43,10 @@ namespace Conqueror
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_UnlitShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_TerrainShader = nullptr;
-    // GL bağlamı kapanmadan Shutdown'da bırakılır (statik yıkıcı sırası sorunu)
+    // Released in Shutdown before the GL context closes (the static destructor order problem)
     static std::shared_ptr<Texture2D> s_TerrainWhite;
-    // Editör simgeleri (ışık / kamera): Shutdown'da GL bağlamı kapanmadan bırakılır (statik yıkıcıda glDeleteTextures çökertiyordu)
+    // Editor icons (light / camera): released in Shutdown before the GL context closes (glDeleteTextures crashed in the static
+    // destructor)
     static std::shared_ptr<Shader> s_IconShader;
     static std::unordered_map<std::string, std::shared_ptr<Texture2D>> s_Icons;
     std::shared_ptr<Shader> Renderer3D::s_SkyboxShader = nullptr;
@@ -71,35 +72,36 @@ namespace Conqueror
             std::shared_ptr<Material> MaterialRef;
             bool DoubleSided;
             float Distance;
-            uint32_t VertexColors = 0;   // Mesh Paint tamponu (0 = yok)
-            glm::vec3 Tint{ 1.0f };      // örnek renk çarpanı (Model.Tint)
-            bool Moving = false;         // Temporal AA hareket bayrağı
-            bool Lightmapped = true;     // statik (lightmap'e pişirilmiş) nesne
+            uint32_t VertexColors = 0;   // the Mesh Paint buffer (0 = none)
+            glm::vec3 Tint{ 1.0f };      // instance colour multiplier (Model.Tint)
+            bool Moving = false;         // Temporal AA motion flag
+            bool Lightmapped = true;     // a static (baked into the lightmap) object
         };
 
-        // Kuyruğa alınan opak çizim: çizim anındaki örnek durumu (köşe rengi, renk çarpanı, gölge alma) yakalanır
+        // A queued opaque draw: the instance state at draw time (vertex colour, colour multiplier, shadow
+        // receiving) is captured
         struct OpaqueItem
         {
             std::shared_ptr<Mesh> MeshRef;
             glm::mat4 Transform;
             std::shared_ptr<Material> MaterialRef;
-            float Distance2;             // (kamera - sınır merkezi uzaklığı + dünya yarıçapı)^2
-            uint32_t SortKey;            // 0 opak, 1 alfa kesmeli (opaklardan sonra)
+            float Distance2;             // (the camera - bounds centre distance + the world radius)^2
+            uint32_t SortKey;            // 0 opaque, 1 alpha-tested (after the opaques)
             uint32_t VertexColors;
             glm::vec3 Tint;
             bool DoubleSided;
             bool ReceiveShadows;
-            bool Moving;                 // Temporal AA hareket bayrağı
-            bool Lightmapped = true;     // statik (lightmap'e pişirilmiş) nesne; değilse ortam ışığı problardan / gökyüzünden
-            glm::vec4 Wind{ 0.0f };      // ağaç rüzgârı (SetDrawWind)
+            bool Moving;                 // Temporal AA motion flag
+            bool Lightmapped = true;     // a static (baked into the lightmap) object; otherwise the ambient light from the probes / the sky
+            glm::vec4 Wind{ 0.0f };      // tree wind (SetDrawWind)
             glm::vec2 WindParams{ 0.0f };
         };
 
-        // Mesh Paint: sonraki çizimlerin mesh sırasına göre köşe rengi tamponları
+        // Mesh Paint: the vertex colour buffers of the next draws by mesh order
         const std::vector<uint32_t>* s_VertexColorBuffers = nullptr;
         size_t s_VertexColorMesh = 0;
         constexpr GLuint kVertexColorAttrib = 6;
-        constexpr GLuint kInstanceAttrib = 8;            // 8..11 matris sütunları, 12 renk
+        constexpr GLuint kInstanceAttrib = 8;            // 8..11 matrix columns, 12 colour
         constexpr GLsizei kInstanceStride = sizeof(float) * 20;
 
         struct State
@@ -108,8 +110,8 @@ namespace Conqueror
             SceneEnvironment Env;
             bool FrameActive = false;
             bool FrameDirty = true;
-            float TextureLodBias = 0.0f;   // malzeme dokusu mip sapması (BeginScene'de, sahne hedefi bağlıyken alınır)
-            // Görüş kırpması: kameranın kesik koni düzlemleri (kamera değişince yeniden çıkarılır)
+            float TextureLodBias = 0.0f;   // the material texture mip bias (taken in BeginScene, while the scene target is bound)
+            // Frustum culling: the camera's frustum planes (re-extracted when the camera changes)
             glm::vec4 Frustum[6]{};
             bool FrustumDirty = true;
             uint64_t FrameIndex = 1;
@@ -119,7 +121,7 @@ namespace Conqueror
             int PointCount = 0;
             int SpotCount = 0;
             int AreaCount = 0;
-            // 354: ışıkların kimliği (0: yok) ve son Add çağrısının ışığı ekleyip eklemediği
+            // 354: the lights' IDs (0: none) and whether the last Add call added the light
             uint64_t PointIds[kMaxPointLights]{};
             uint64_t SpotIds[kMaxSpotLights]{};
             bool LastPointAdded = false, LastSpotAdded = false;
@@ -136,16 +138,17 @@ namespace Conqueror
             uint32_t FallbackCube = 0;
             uint32_t FallbackBlack2D = 0;
 
-            // IBL önbelleği
+            // IBL cache
             std::weak_ptr<Cubemap> CachedSkybox;
             uint32_t CachedSkyboxID = 0;
             std::shared_ptr<EnvironmentMap> EnvMap;
             bool EnvIsProcedural = false;
             ProceduralSkySettings LastSky;
             std::chrono::steady_clock::time_point LastProceduralUpdate{};
-            // 300: üretilmiş ortam haritaları gökyüzü başına (prosedürel ayar ya da skybox dokusu). Tek yuvayken ayrı gökyüzü isteyen
-            // sahneler (Inspector'daki malzeme önizlemesi + açık sahne) haritayı saniyede 8 kez baştan üretip birbirine kaptırıyordu;
-            // önizleme küresi iki gökyüzünün aydınlatması arasında gidip gelip yanıp sönüyordu
+            // 300: generated environment maps per sky (a procedural setting or a skybox texture). With a single slot, scenes asking
+            // for different skies (the material preview in the Inspector + the open scene) regenerated the map from scratch 8 times a
+            // second and took it from each other; the preview sphere went back and forth between the lighting of the two skies and
+            // flickered
             struct EnvCacheEntry
             {
                 bool Procedural = false;
@@ -158,11 +161,11 @@ namespace Conqueror
             std::vector<EnvCacheEntry> EnvCache;
             uint64_t EnvCacheTick = 0;
 
-            // Geriye uyumluluk
+            // Backward compatibility
             std::shared_ptr<Texture2D> GlobalLightmap;
             std::shared_ptr<AdaptiveProbeVolume> GlobalAPV;
 
-            // APV dokuları
+            // APV textures
             uint32_t APVPositionTex = 0;
             uint32_t APVSHTex = 0;
             int APVLastProbeCount = 0;
@@ -177,12 +180,12 @@ namespace Conqueror
             glm::vec4 PlanarParams{ 0.0f };
             Renderer3D::DynamicGIBinding GI;
             glm::vec3 Tint{ 1.0f };
-            glm::vec4 Wind{ 0.0f };      // ağaç rüzgârı (SetDrawWind): xyz yön * şiddet, w türbülans
-            glm::vec2 WindParams{ 0.0f };// x yaprak titremesi, y ağaç boyu
+            glm::vec4 Wind{ 0.0f };      // tree wind (SetDrawWind): xyz direction * strength, w turbulence
+            glm::vec2 WindParams{ 0.0f };// x leaf flutter, y tree height
             int DebugView = 0;
             bool Wireframe = false;
             glm::mat4 GizmoViewProjection = glm::mat4(1.0f);
-            // Decal derinlik kopyası (MSAA çözülmüş, örneklenebilir)
+            // The decal depth copy (MSAA resolved, sampleable)
             uint32_t DecalDepthTex = 0, DecalDepthFBO = 0;
             int DecalW = 0, DecalH = 0;
             int DecalFormat = 0;
@@ -331,14 +334,14 @@ namespace Conqueror
         EnvironmentMap::Shutdown();
         s_PBRShader.reset();
         s_PBRSkinnedShader.reset();
-        ReleaseVelocityResources();   // hareket kayıtları meshleri / modelleri canlı tutar: GL bağlamı kapanmadan bırakılır
+        ReleaseVelocityResources();   // the motion records keep the meshes / models alive: released before the GL context closes
         s_UnlitShader.reset();
         s_TerrainShader.reset();
         s_TerrainWhite.reset();
         s_IconShader.reset();
         s_Icons.clear();
         s_SkyboxShader.reset();
-        // Statik meshler GL bağlamı kapanmadan bırakılmalı (aksi halde çıkışta çökme)
+        // Static meshes must be released before the GL context closes (otherwise a crash on exit)
         s_CubeMesh.reset();
         s_PlaneMesh.reset();
         s_CylinderMesh.reset();
@@ -347,13 +350,13 @@ namespace Conqueror
         s_ArrowMesh.reset();
     }
 
-    // ------------------------------------------------------------------ Hareket maskesi (Temporal AA)
-    // TAA hareketi yalnızca kameradan bilir. Bu karede dönüşümü değişen opak meshler ve animasyonlu modeller G-buffer'a
-    // piksel hassasiyetinde "hareketli" bayrağı yazar (normal ekinin w'si 2 yerine 4 + metalik); saydam nesneler ve
-    // parçacıklar G-buffer'a yazmadığından onların ekran dikdörtgenleri ayrıca verilir. TAA hareketli yerde geçmişi
-    // sıkı kırpar (hareket eden nesne iz bırakmaz), hareketsiz yerde geçmişe güvenir (alt piksel çizgiler yanıp
-    // sönmez). Görünüm (sahne hedefi) başına izlenir; nesne kimliği = varlığın UUID'si + mesh + varlığın içinde kaçıncı çizimi
-    // olduğu (kimliksiz çizimde mesh + bu karedeki kaçıncı çizimi olduğu).
+    // ------------------------------------------------------------------ Motion mask (Temporal AA)
+    // TAA knows motion only from the camera. The opaque meshes and animated models whose transform changed this frame write a
+    // pixel-exact "moving" flag into the G-buffer (the normal attachment's w is 4 + metallic instead of 2); since transparent objects and
+    // particles do not write into the G-buffer, their screen rectangles are given separately. Where there is motion TAA clips the history
+    // tightly (a moving object leaves no trail), where there is none it trusts the history (subpixel lines do not
+    // flicker). Tracked per view (scene target); the object ID = the entity's UUID + the mesh + which draw it is inside the entity
+    // (for a draw without an ID, the mesh + which draw it is in this frame).
     namespace
     {
         struct MotionTrack
@@ -361,15 +364,17 @@ namespace Conqueror
             std::unordered_map<uint64_t, glm::mat4> Prev, Cur;
             std::unordered_map<const void*, uint32_t> Occurrence;
             std::unordered_map<uint64_t, uint32_t> IdentityOccurrence;
-            std::vector<glm::vec4> LastRects;   // önceki karenin dikdörtgenleri (nesnenin ayrıldığı yer)
-            std::vector<glm::vec4> Rects;       // bu kare
-            // Hareket eden opak nesnelerin dünya kutuları (bu ve önceki kare; min, max çifti): TAA bunların gölge hacmindeki
-            // gölgeli piksellerde geçmişe güvenmez (gölge eski yerinde iz bırakmaz, yeni yerine gecikmeden geçer)
+            std::vector<glm::vec4> LastRects;   // the previous frame's rectangles (where the object left)
+            std::vector<glm::vec4> Rects;       // this frame
+            // The world boxes of the moving opaque objects (this and the previous frame; min, max pairs): TAA does not trust
+            // the history in the shadowed pixels inside their shadow volume (the shadow leaves no trail in its old place and
+            // moves to its new place without delay)
             std::vector<glm::vec4> LastShadowBoxes;
             std::vector<glm::vec4> ShadowBoxes;
-            // 291: silinen / gizlenen gölge düşürücünün kutusu birkaç kare daha verilir: gölge haritası bir iki kare geç güncellenebilir,
-            // eski gölge o karelerde ekranda kalır; TAAU / TAA ancak kutu varken o pikselin birikimini yeniden başlatır (yoksa silinen
-            // küpün duvara düşen gölgesinin kenarı yüksek birikimle yarım saniye ince çizgiler halinde sönüyordu)
+            // 291: the box of a deleted / hidden shadow caster is given for a few more frames: the shadow map may update a frame or two
+            // late, and the old shadow stays on screen in those frames; TAAU / TAA restart that pixel's accumulation only while there is
+            // a box (otherwise the edge of the shadow a deleted cube cast on the wall faded as thin lines for half a second with the high
+            // accumulation)
             struct VanishedCaster
             {
                 uint64_t Key = 0;
@@ -377,101 +382,105 @@ namespace Conqueror
                 int FramesLeft = 0;
             };
             std::vector<VanishedCaster> Vanished;
-            // Nesne hareket vektörü çizimleri (bu kare): katı meshler önceki dönüşümleriyle, animasyonlu modeller bu karenin
-            // kemikleriyle
+            // The object motion vector draws (this frame): rigid meshes with their previous transforms, animated models with
+            // this frame's bones
             struct VelocityDraw
             {
-                std::shared_ptr<Mesh> MeshRef;   // LOD meshini canlı tutar
+                std::shared_ptr<Mesh> MeshRef;   // keeps the LOD mesh alive
                 const Mesh* Draw = nullptr;
                 glm::mat4 Cur{ 1.0f }, Prev{ 1.0f };
-                int Cull = 1;                    // 0 kapalı, 1 arka, 2 ön
+                int Cull = 1;                    // 0 off, 1 back, 2 front
                 bool Exact = true;
-                // Ağaç rüzgârı (köşeler iki zamanda salınır) ve alfa kesmeli malzeme (yaprak kartının saydam kısmı arkadakine
-                // hareket yazmasın)
+                // Tree wind (the vertices sway at two times) and an alpha-tested material (so the transparent part of a leaf
+                // card does not write motion onto what is behind)
                 glm::vec4 Wind{ 0.0f };
                 glm::vec2 WindParams{ 0.0f };
                 std::shared_ptr<Texture2D> Cutout;
                 float AlphaClip = 0.5f;
                 glm::vec2 UVScale{ 1.0f }, UVOffset{ 0.0f };
-                bool SubPixel = false;           // ekranda çeyrek pikselden az kıpırdadı: eski yeri işaretlenmez
-                glm::mat4 Cover{ 1.0f };         // eski yerin işaretlendiği dönüşüm (CoverageTransform: kameraya bağlı nesnede önceki karedeki ekran yeri)
-                bool Replaced = false;           // yeni beliren / görseli değişen sprite: w = 3 (TAA geçmişi atar), eski yeri işaretlenmez
+                bool SubPixel = false;           // it moved less than a quarter pixel on screen: the old place is not marked
+                glm::mat4 Cover{ 1.0f };         // the transform the old place is marked with (CoverageTransform: for a camera-attached object, the screen place in the previous frame)
+                bool Replaced = false;           // a newly appearing sprite / one whose image changed: w = 3 (TAA drops the history), the old place is not marked
             };
             struct SkinnedVelocityDraw
             {
                 std::shared_ptr<Model> ModelRef;
                 glm::mat4 Cur{ 1.0f }, Prev{ 1.0f };
-                glm::mat4 Cover{ 1.0f };   // eski yerin işaretlendiği dönüşüm (CoverageTransform)
+                glm::mat4 Cover{ 1.0f };   // the transform the old place is marked with (CoverageTransform)
                 std::vector<glm::mat4> Bones;
                 std::vector<glm::mat4> PrevBones;   // OWN-3: the previous frame's palette (empty: not known, the motion is approximate)
-                std::vector<uint32_t> Morph;   // ağ başına blend shape fark dokusu
+                std::vector<uint32_t> Morph;   // a blend shape delta texture per mesh
             };
             std::vector<VelocityDraw> Velocity;
             std::vector<SkinnedVelocityDraw> SkinnedVelocity;
             std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
             std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
-            // Bu ve önceki karede çizilen opak meshler: önceki karede olup bu karede olmayan (silinen, gizlenen) nesnenin eski
-            // yeri hareket vektörü geçişinde "önceki konum" olarak işaretlenir; TAA orada geçmişe güvenmez (küp silinince
-            // eski görüntüsü hayalet gibi sönmez)
+            // The opaque meshes drawn in this and the previous frame: the old place of an object present in the previous frame
+            // and missing in this one (deleted, hidden) is marked as the "previous position" in the motion vector pass; TAA
+            // does not trust the history there (when a cube is deleted its old image does not fade like a ghost)
             struct Footprint
             {
                 std::shared_ptr<Mesh> MeshRef;
                 glm::mat4 Transform{ 1.0f };
             };
             std::unordered_map<uint64_t, Footprint> PrevFoot, CurFoot;
-            // Beliren / yer değiştiren saydam mesh o karede tepki maskesine yazar (geçmişe girmez: tek kare görünen mermi izi iz
-            // bırakmaz). Bir sonraki karede yerinde duruyorsa (mermi deliği, havuzdan yeni yere taşınan delik) o karede yeri "açılan
-            // alan" olarak işaretlenir, geçmişi yenilenir. Yoksa delik duman / kıvılcım altında geçmişe hiç girmiyor, duman çekilince
-            // bir saniye kadar silik beliriyordu
+            // A transparent mesh that appears / moves writes into the reactive mask in that frame (it does not go into the history: a
+            // bullet trail visible for a single frame leaves no trail). If it stays in place in the next frame (a bullet hole, a hole
+            // moved from the pool to a new place), its place is marked as an "opened area" in that frame and its history is renewed.
+            // Otherwise the hole under smoke / sparks never entered the history, and when the smoke cleared it appeared faintly for
+            // about a second
             std::unordered_set<uint64_t> PrevMovedTransparent, CurMovedTransparent;
             std::vector<Footprint> SettledTransparent;
-            // Çok örnekli sahnede (MSAA / EQAA / CSAA / TXAA) tepki maskesi sahne çizilirken yazılamaz: hareket eden saydam meshler
-            // burada toplanır, TAA'dan hemen önce çözülmüş derinliğe karşı maskeye çizilir. Eskiden ekran dikdörtgeni işaretleniyordu:
-            // uçan mermi izinin dikdörtgeni küpün üstünde ateş edince geçmişi atılan geniş bir alan, kenarları ince çizgi olarak görünüyordu
+            // In a multisampled scene (MSAA / EQAA / CSAA / TXAA) the reactive mask cannot be written while the scene is drawn: the moving
+            // transparent meshes are gathered here and drawn into the mask right before TAA against the resolved depth. The screen rectangle
+            // used to be marked: the rectangle of a flying bullet trail was a wide area whose history was dropped when firing over a cube,
+            // and its edges showed as thin lines
             std::vector<Footprint> LateReactive;
             std::unordered_map<const void*, uint32_t> SkinnedOccurrence;
             std::unordered_map<uint64_t, uint32_t> SkinnedIdentityOccurrence;
-            // Bu ve önceki çizimin görüş matrisi (kameraya bağlı nesnenin eski yeri için, CoverageTransform)
+            // The view matrix of this and the previous draw (for the old place of a camera-attached object,
+            // CoverageTransform)
             glm::mat4 View{ 1.0f }, LastView{ 1.0f };
             bool HasView = false, HasLastView = false;
         };
         std::unordered_map<const void*, MotionTrack> s_Motion;
         MotionTrack* s_MotionCur = nullptr;
         glm::mat4 s_MotionViewProj{ 1.0f };
-        glm::mat4 s_MotionView{ 1.0f }, s_MotionPrevView{ 1.0f };   // bu ve önceki çizimin görüş matrisi (CoverageTransform)
+        glm::mat4 s_MotionView{ 1.0f }, s_MotionPrevView{ 1.0f };   // the view matrix of this and the previous draw (CoverageTransform)
         bool s_MotionHasPrevView = false;
-        // GBAA / SRAA geometri geçişi ve editör ızgarasının tam derinliği (355): görünüm başına bu karenin opak çizimleri (yalnız
-        // istendiğinde toplanır). GBAA / SRAA yalnız Edge kayıtlarını (Opaque kipli, rüzgârsız, tek örnekli mesh) çizer; ızgaranın
-        // derinlik geçişi derinlik yazan her opak / alfa kesmeli çizimi (rüzgârlı ağaç, MultiMesh örnekleri, iskeletli model, arazi)
+        // The GBAA / SRAA geometry pass and the editor grid's exact depth (355): this frame's opaque draws per view (gathered only
+        // when asked for). GBAA / SRAA draw only the Edge records (Opaque mode, no wind, single-sample mesh); the grid's depth pass
+        // draws every depth-writing opaque / alpha-tested draw (a tree with wind, MultiMesh instances, a skinned model, terrain)
         struct GeometryDraw
         {
             enum class Kind : uint8_t { Mesh, Instanced, Skinned };
             std::shared_ptr<Mesh> MeshRef;
             const Mesh* Draw = nullptr;
             glm::mat4 Transform{ 1.0f };
-            int Cull = 1;   // 0 kapalı, 1 arka, 2 ön
+            int Cull = 1;   // 0 off, 1 back, 2 front
             bool Edge = true;
             Kind Type = Kind::Mesh;
-            glm::vec4 Wind{ 0.0f };         // ağaç rüzgârı (u_TreeWind) ve parametreleri (WindParams.y > 0: açık)
+            glm::vec4 Wind{ 0.0f };         // tree wind (u_TreeWind) and its parameters (WindParams.y > 0: on)
             glm::vec2 WindParams{ 0.0f };
-            std::shared_ptr<Texture2D> Cutout;   // alfa kesmeli: doku alfası x Alpha < AlphaClip atılır
+            std::shared_ptr<Texture2D> Cutout;   // alpha-tested: texture alpha x Alpha < AlphaClip is discarded
             float AlphaClip = 0.0f, Alpha = 1.0f;
             glm::vec2 UVScale{ 1.0f }, UVOffset{ 0.0f };
             uint32_t InstanceBuffer = 0, FirstInstance = 0, InstanceCount = 0;
-            std::shared_ptr<std::vector<glm::mat4>> Bones;   // iskeletli: modelin bu karedeki kemik paleti (meshleri paylaşır)
+            std::shared_ptr<std::vector<glm::mat4>> Bones;   // skinned: the model's bone palette this frame (shares the meshes)
             std::shared_ptr<SkinnedMesh> SkinnedRef;
             uint32_t Morph = 0;
         };
         std::unordered_map<const void*, std::vector<GeometryDraw>> s_Geometry;
         std::vector<GeometryDraw>* s_GeometryCur = nullptr;
         std::shared_ptr<Shader> s_GBAAShader, s_SRAAShader;
-        bool s_QueuedMoving = false;   // kuyruktan çizilen öğenin hareket bayrağı
-        uint64_t s_DrawIdentity = 0;   // sonraki çizimlerin varlık kimliği (0 = yok)
+        bool s_QueuedMoving = false;   // the motion flag of the item drawn from the queue
+        uint64_t s_DrawIdentity = 0;   // the entity ID of the next draws (0 = none)
 
-        // Çizimin kareden kareye kararlı anahtarı. Varlık kimliği varsa: varlık + mesh + varlığın içinde kaçıncı çizim. Mesh +
-        // karedeki sıra tek başına kararsızdı: aynı meshi kullanan bir nesne belirip kaybolunca (havuzdan etkinleşen mermi izi
-        // küpü) sonraki bütün küplerin sırası kayıyor, hepsi başka bir küpün önceki dönüşümüyle "hareket etmiş" sayılıp tüm
-        // ekranda TAA geçmişi atılıyordu (ateş edince ve iz sönünce küplerin arası ve çizgiler silikleşip sonra netleşiyordu)
+        // A frame-to-frame stable key of the draw. With an entity ID: entity + mesh + which draw inside the entity. Mesh + the
+        // order in the frame alone was unstable: when an object using the same mesh appeared and disappeared (a bullet trail
+        // cube activated from the pool) the order of all following cubes shifted, all of them counted as "moved" with another
+        // cube's previous transform, and the TAA history was dropped on the whole screen (when firing and when the trail
+        // faded, the gaps and lines between the cubes blurred and then sharpened)
         uint64_t MotionKey(std::unordered_map<const void*, uint32_t>& occurrences, std::unordered_map<uint64_t, uint32_t>& identityOccurrences,
                            const void* mesh)
         {
@@ -485,9 +494,10 @@ namespace Conqueror
             const uint32_t occurrence = occurrences[mesh]++;
             return m ^ ((uint64_t)occurrence * 0xC2B2AE3D27D4EB4Full);
         }
-        bool s_DrawCastsShadows = true;   // çizilen nesne gölge düşürüyor mu (gölge kutusu yalnız düşürenlere)
+        bool s_DrawCastsShadows = true;   // does the drawn object cast shadows (a shadow box only for those that do)
 
-        // Kutunun yakın düzlemin önündeki kısmının ekran dikdörtgeni (kenarlar yakın düzlemde kırpılır)
+        // The screen rectangle of the part of the box in front of the near plane (the edges are clipped
+        // at the near plane)
         void AddMotionBox(const glm::vec3& c, const glm::vec3& e)
         {
             if (!s_MotionCur)
@@ -510,7 +520,8 @@ namespace Conqueror
             for (int i = 0; i < 8; ++i)
                 if (clip[i].w > kNearW)
                     include(clip[i]);
-            // 12 kenar: bir ucu önde bir ucu arkada olanın yakın düzlemle kesişimi
+            // 12 edges: the intersection with the near plane of an edge with one end in front and
+            // one behind
             for (int i = 0; i < 8; ++i)
                 for (int bit = 1; bit < 8; bit <<= 1)
                 {
@@ -533,8 +544,9 @@ namespace Conqueror
             s_MotionCur->Rects.push_back(glm::vec4(lo, hi));
         }
 
-        // Hareket eden kutu gölge düşürür: dünya kutusu, gölge süzgecinin yumuşattığı kenar payıyla saklanır. Gölgenin nereye
-        // düştüğü TAA'da piksel piksel bulunur (noktadan güneşe ışın bu kutuya çarpıyor mu); zemin yüksekliği tahmin edilmez.
+        // A moving box casts a shadow: the world box is stored with the edge margin the shadow filter softens. Where the
+        // shadow falls is found pixel by pixel in TAA (does the ray from the point to the sun hit this box); the ground
+        // height is not guessed.
         void AddShadowBox(const glm::vec3& c, const glm::vec3& e)
         {
             if (!s_MotionCur || !s || !s->HasSun || !s_DrawCastsShadows)
@@ -544,8 +556,8 @@ namespace Conqueror
             s_MotionCur->ShadowBoxes.push_back(glm::vec4(c + e + margin, 0.0f));
         }
 
-        // Nesne bu karede önceki kareye göre hareket etti mi (yeni beliren nesne de hareketli). prevOut: önceki dönüşüm
-        // (yeni beliren nesnede yok)
+        // Did the object move this frame relative to the previous frame (a newly appearing object counts as moving
+        // too). prevOut: the previous transform (none for a newly appearing object)
         bool TrackMeshMotion(const void* mesh, const glm::mat4& transform, const glm::mat4** prevOut = nullptr, uint64_t* keyOut = nullptr)
         {
             if (prevOut)
@@ -572,7 +584,8 @@ namespace Conqueror
             return false;
         }
 
-        // Nesnenin yalnız kendi hareketinin ekrandaki karşılığı (piksel): sınır kutusunun 8 köşesi iki dönüşümle aynı görüş-izdüşümünde
+        // The on-screen equivalent of only the object's own motion (pixels): the 8 corners of the bounding box with the two transforms
+        // in the same view-projection
         float ScreenMotionPx(const Mesh& mesh, const glm::mat4& cur, const glm::mat4& prev)
         {
             const glm::vec3 c = mesh.GetBoundsCenter(), e = mesh.GetBoundsExtents();
@@ -589,19 +602,20 @@ namespace Conqueror
             return maxPx;
         }
 
-        // 334 / 351: hareket eden nesnenin eski yerinin (açılan alan işareti, w = 2) çizileceği dönüşüm. Eski yer bu karenin kamerasıyla
-        // nesnenin önceki dünya dönüşümünde işaretlenir: kamera durgunken doğru. Kameraya bağlı nesne (birinci şahıs kollar ve silah)
-        // kamerayla birlikte dünyada yer değiştirir ama ekranda neredeyse kıpırdamaz; önceki dünya dönüşümü bu karenin kamerasıyla
-        // çizilince yakın duran kollar ekranın büyük bir bölümünde "eski yer" gibi görünüyordu: zıplarken / yürürken TAA ve TAAU orada
-        // geçmişi her karede atıyor, ham iç çözünürlük karesi (merdivenli gölge kenarı, kırık çizgiler, çift görünen hedefler) görünüyordu.
-        // Nesnenin kameraya göre yer değiştirmesi dünyadaki yer değiştirmesinin yarısından azsa (nesne kamerayla birlikte gidiyor) eski yer,
-        // nesnenin önceki karedeki kameraya göre duruşunun bu karenin kamerasındaki karşılığıdır (önceki karedeki ekran yeri)
+        // 334 / 351: the transform the moving object's old place (the opened area mark, w = 2) is drawn with. The old place is marked with this frame's camera
+        // at the object's previous world transform: correct while the camera is still. A camera-attached object (first person arms and weapon)
+        // moves in the world together with the camera but barely moves on screen; when the previous world transform was drawn with this frame's camera,
+        // the nearby arms looked like an "old place" over a large part of the screen: while jumping / walking TAA and TAAU dropped the history
+        // there every frame, and the raw internal resolution frame (a stair-stepped shadow edge, broken lines, doubled targets) showed.
+        // If the object's displacement relative to the camera is less than half its displacement in the world (the object goes along with the camera) the old place
+        // is the object's previous-frame pose relative to the camera expressed in this frame's camera (the screen place in the previous frame)
         glm::mat4 CoverageTransform(const glm::vec3& c, const glm::vec3& e, const glm::mat4& cur, const glm::mat4& prev)
         {
             if (!s_MotionHasPrevView)
                 return prev;
-            // Kamera uzayında (metre): kameraya göre yer değiştirme dünyadakinin yarısından azsa nesne kamerayla birlikte gidiyor.
-            // İzdüşümle ölçülmez: kameraya çok yakın kolların kutusunun köşeleri kameranın arkasında kalıyordu
+            // In camera space (metres): if the displacement relative to the camera is less than half the one in the world the
+            // object goes along with the camera. Not measured with the projection: the corners of the box of the arms very close
+            // to the camera ended up behind the camera
             float worldD = 0.0f, viewD = 0.0f;
             for (int i = 0; i < 8; ++i)
             {
@@ -618,8 +632,8 @@ namespace Conqueror
 
     void Renderer3D::MarkMovingBounds(const glm::vec3& center, const glm::vec3& extents)
     {
-        // Parçacıklar sahne bittikten (EndScene) sonra çizilir: hareket kaydı kapanmıştır, şu an çizilen görünümün kaydı
-        // (BeginScene'deki görüş-izdüşümüyle) kullanılır
+        // Particles are drawn after the scene ends (EndScene): the motion record is closed, the record of the view being
+        // drawn now (with the view-projection of BeginScene) is used
         if (!s_MotionCur && PostProcessStack::WantsMotionData())
         {
             auto it = s_Motion.find(PostProcessStack::GetCurrentStack());
@@ -637,7 +651,8 @@ namespace Conqueror
     void Renderer3D::SubmitQuadVelocity(const glm::mat4& quadCur, const glm::mat4& quadPrev, bool replaced, const std::shared_ptr<Texture2D>& cutout,
                                         const glm::vec2& uvScale, const glm::vec2& uvOffset, float alphaClip)
     {
-        // Sprite'lar sahne bittikten (EndScene) sonra çizilir: MarkMovingBounds gibi şu an çizilen görünümün kaydı kullanılır
+        // Sprites are drawn after the scene ends (EndScene): like MarkMovingBounds the record of the view being drawn now is
+        // used
         MotionTrack* track = s_MotionCur;
         if (!track)
         {
@@ -681,7 +696,7 @@ namespace Conqueror
             return false;
         if (!it->second.Velocity.empty() || !it->second.SkinnedVelocity.empty() || !it->second.SettledTransparent.empty())
             return true;
-        // Silinen / gizlenen nesnenin eski yeri de bu geçişte işaretlenir
+        // The old place of a deleted / hidden object is marked in this pass too
         for (const auto& [key, f] : it->second.PrevFoot)
             if (!it->second.Cur.count(key))
                 return true;
@@ -690,15 +705,16 @@ namespace Conqueror
 
     namespace
     {
-        // Görünüm başına son tüketilen nokta / spot ışık enerjisi (TAA ışık değişimi) ve kısa değişimlerin (namlu alevi) izi
+        // The last consumed point / spot light energy per view (the TAA light change) and the trace of short changes (a
+        // muzzle flash)
         struct LightEnergy
         {
             float Sum = 0.0f;
             int Count = 0;
             bool Valid = false;
-            int ChangeRun = 0;          // üst üste değişen kare sayısı
-            int LastRun = 0;            // biten son değişimin uzunluğu
-            int SinceChange = 1 << 20;  // son değişimden beri geçen kare
+            int ChangeRun = 0;          // the number of consecutive changing frames
+            int LastRun = 0;            // the length of the last change that ended
+            int SinceChange = 1 << 20;  // frames since the last change
         };
         std::unordered_map<const void*, LightEnergy>& LightEnergies()
         {
@@ -723,11 +739,11 @@ namespace Conqueror
             return last.Valid && (count != last.Count || std::abs(sum - last.Sum) > 0.02f * std::max(sum, last.Sum) + 1e-3f);
         }
 
-        // Yerel çözünürlükte zamansal kenar yumuşatmanın keskin mip sapması (-1) kısa ışık değişiminde (namlu alevi) kapatılır:
-        // TAA alevin karelerini geçmişe yazmaz, yalnız gösterir; bu karelerde titreşimli tek kare ince doku çizgilerini (merdiven,
-        // rampa) bir mip keskin örnekleyince ateş edince çizgiler yanıp sönüyordu (ölçüm: sapma -1 ile %20 fazla). Alev bitince
-        // sapma ~10 karede yavaşça döner (geçmiş birden keskinleşmesin); 45 kareden uzun süren değişimde (titreyen meşale, sürekli
-        // ateş) keskinlik geri açılır
+        // The sharp mip bias (-1) of temporal anti-aliasing at native resolution is turned off during a short light change (a
+        // muzzle flash): TAA does not write the flash frames into the history, it only shows them; in these frames sampling the
+        // jittered single-frame thin texture lines (stairs, a ramp) a mip sharper made the lines flicker when firing (measured: 20
+        // % more with a bias of -1). After the flash the bias returns slowly in ~10 frames (so the history does not sharpen all at
+        // once); for a change lasting longer than 45 frames (a flickering torch, continuous fire) the sharpness comes back on
         float LightingLodScale(const void* view)
         {
             auto& map = LightEnergies();
@@ -738,13 +754,13 @@ namespace Conqueror
             float sum = 0.0f;
             int count = 0;
             const bool changing = LightingDiffers(last, sum, count);
-            constexpr int kShortChange = 45;   // ~0.75 s: namlu alevinin sönüşü kısa, daha uzun süren değişim sürekli ışık sayılır
-            // Uzun süren değişimde keskinlik 10 karede yumuşakça geri açılır (birden keskinleşme sıçraması olmasın)
+            constexpr int kShortChange = 45;   // ~0.75 s: a muzzle flash fades quickly, a longer change counts as a continuous light
+            // For a long change the sharpness comes back on smoothly in 10 frames (no sudden sharpening jump)
             auto longRun = [](int run) { return glm::clamp((float)(run - kShortChange) / 10.0f, 0.0f, 1.0f); };
             if (changing)
                 return longRun(last.ChangeRun + 1);
             if (last.ChangeRun > 0)
-                return longRun(last.ChangeRun);   // değişim bu kare bitti
+                return longRun(last.ChangeRun);   // the change ended this frame
             if (last.LastRun == 0 || last.LastRun > kShortChange + 10)
                 return 1.0f;
             return glm::clamp((float)(last.SinceChange - 2) / 10.0f, 0.0f, 1.0f);
@@ -781,7 +797,8 @@ namespace Conqueror
             t.Lights.clear();
         const bool fresh = t.Lights.empty() && t.Frame == 0;
         ++t.Frame;
-        // Kısa değişim: 6 kareden kısa (namlu alevi bir-birkaç kare yanar, şiddeti söner); sonra kararlı değer 30 karede yaklaşır
+        // A short change: shorter than 6 frames (a muzzle flash burns for one to a few frames and its intensity fades); after
+        // that the steady value approaches in 30 frames
         constexpr int kSteadyFrames = 6;
         constexpr int kRampFrames = 30;
         auto update = [&](uint64_t id, const glm::vec3& color) -> glm::vec3 {
@@ -789,7 +806,8 @@ namespace Conqueror
             if (it == t.Lights.end())
             {
                 TransientRecord r;
-                // Görünüm geçmişi yokken var olan ışık kararlı; geçmiş varken yeni görünen ışık kısa değişim
+                // A light existing while there is no view history is steady; with a history a newly visible
+                // light is a short change
                 r.Stable = (!historyValid || fresh) ? color : glm::vec3(0.0f);
                 r.Last = color;
                 it = t.Lights.emplace(id, r).first;
@@ -832,7 +850,7 @@ namespace Conqueror
             if (!s->SpotIds[i])
                 continue;
             const auto& gpu = s->Lights.SpotLights[i];
-            // Spot ve nokta ışık kimlikleri aynı varlıkta olabilir: ayrı kayıt
+            // Spot and point light IDs may be on the same entity: separate records
             const glm::vec3 d = update(s->SpotIds[i] ^ (1ull << 63), glm::vec3(gpu.ColorIntensity));
             if (!significant(d) || out.SpotCount >= kMaxTransientLights)
                 continue;
@@ -886,15 +904,16 @@ namespace Conqueror
             s_ReactiveMeshShader.reset();
             s_Motion.clear();
             s_MotionCur = nullptr;
-            // GBAA / SRAA geometri listeleri meshleri canlı tutar, gölgelendiriciler GL nesnesidir: bağlam kapanmadan bırakılır
+            // The GBAA / SRAA geometry lists keep the meshes alive, the shaders are GL objects: released before the context
+            // closes
             s_Geometry.clear();
             s_GeometryCur = nullptr;
             s_GBAAShader.reset();
             s_SRAAShader.reset();
         }
 
-        // Hareket eden saydam meshin kapladığı pikseller TAA tepki maskesine yazılır (bu görünümün sahne derinliğine LEQUAL,
-        // derinlik yazılmaz, en büyük değer harmanlaması). Maske bu görünümde kullanılamıyorsa false
+        // The pixels covered by a moving transparent mesh are written into the TAA reactive mask (LEQUAL against this view's
+        // scene depth, no depth writes, max blending). False if the mask cannot be used in this view
         bool DrawReactiveMesh(const Mesh& mesh, const glm::mat4& transform, const Material* material)
         {
             if (!mesh.GetVertexArray() || mesh.GetIndexCount() == 0)
@@ -920,8 +939,9 @@ namespace Conqueror
             s_ReactiveMeshShader->Bind();
             s_ReactiveMeshShader->SetMat4("u_ViewProjection", s_MotionViewProj);
             s_ReactiveMeshShader->SetMat4("u_Transform", transform);
-            // Örtü saydam çizimdeki alfa (doku alfası x opaklık): dokunun saydam kısmının arkası işaretlenmez. Dünya hizalı / grafik
-            // malzemede alfa farklı hesaplanır: önceki gibi kapladığı her piksel
+            // The coverage is the alpha in the transparent draw (texture alpha x opacity): what is behind the transparent part of
+            // the texture is not marked. For a world-aligned / graph material the alpha is computed differently: every pixel it
+            // covers, as before
             const bool textured = material && material->AlbedoMap && !material->WorldAligned && !material->MaterialShader;
             s_ReactiveMeshShader->SetInt("u_UseTexture", textured ? 1 : 0);
             if (textured)
@@ -954,8 +974,8 @@ namespace Conqueror
         return it != s_Motion.end() && !it->second.LateReactive.empty();
     }
 
-    // Çok örnekli sahnenin hareket eden saydam meshleri: bağlı çerçeve tamponuna (tepki maskesi + çözülmüş sahne derinliği) LEQUAL,
-    // derinlik yazılmaz, en büyük değer harmanlaması
+    // The moving transparent meshes of a multisampled scene: into the bound framebuffer (reactive mask + the resolved scene depth)
+    // LEQUAL, no depth writes, max blending
     bool Renderer3D::RenderLateReactive(const void* view, const glm::mat4& jitteredViewProj)
     {
         auto it = s_Motion.find(view);
@@ -979,7 +999,7 @@ namespace Conqueror
         glDisable(GL_CULL_FACE);
         s_ReactiveMeshShader->Bind();
         s_ReactiveMeshShader->SetMat4("u_ViewProjection", jitteredViewProj);
-        s_ReactiveMeshShader->SetInt("u_UseTexture", 0);   // çok örnekli sahnede malzeme bilinmez: kapladığı her piksel
+        s_ReactiveMeshShader->SetInt("u_UseTexture", 0);   // the material is unknown in a multisampled scene: every pixel it covers
         bool drew = false;
         for (const auto& f : it->second.LateReactive)
         {
@@ -1023,7 +1043,8 @@ namespace Conqueror
         glDisable(GL_BLEND);
         if (pass == GeometryPass::GBAAEdges)
         {
-            // Sahne derinliğine LEQUAL (biraz öne çekilmiş): yalnız görünen yüzeyin kenar bilgisi yazılır
+            // LEQUAL against the scene depth (pulled forward a little): only the edge info of the visible
+            // surface is written
             glDepthFunc(GL_LEQUAL);
             glDepthMask(GL_FALSE);
             glEnable(GL_POLYGON_OFFSET_FILL);
@@ -1127,7 +1148,7 @@ namespace Conqueror
                 glCullFace(c == 2 ? GL_FRONT : GL_BACK);
             }
         };
-        // Program yalnız değişince bağlanır; alfa kesmeli çizim kendi programını bağlar
+        // The program is bound only when it changes; an alpha-tested draw binds its own program
         const Shader* bound = nullptr;
         auto use = [&](const std::shared_ptr<Shader>& sh) {
             if (bound == sh.get())
@@ -1146,7 +1167,7 @@ namespace Conqueror
                 if (!d.Draw || !d.Draw->GetVertexArray())
                     continue;
                 setCull(d.Cull);
-                // Ana çizimdeki gibi: rüzgâr açıkken (zaman, 1, parametreler)
+                // As in the main draw: while wind is on (time, 1, parameters)
                 const glm::vec4 windUniform = d.WindParams.y > 0.0f ? glm::vec4(windTime, 1.0f, d.WindParams.x, d.WindParams.y) : glm::vec4(0.0f);
                 if (d.Cutout && s_ShadowPass.CutoutReady())
                 {
@@ -1192,8 +1213,9 @@ namespace Conqueror
                 drew = true;
             }
         }
-        // Uniform'lar bağlı programa yazılır: blend shape yalnız iskeletli program hâlâ bağlıyken kapatılır (başka program bağlıyken
-        // onun konumuna yazmak GL_INVALID_OPERATION verir; sonraki iskeletli çizim zaten kendi değerini yazar)
+        // Uniforms are written to the bound program: the blend shape is turned off only while the skinned program is still bound
+        // (writing to its location while another program is bound gives GL_INVALID_OPERATION; the next skinned draw writes its own
+        // value anyway)
         if (skinned && bound == skinned.get())
             SetMorphDeltas(skinned, 0u);
         glBindVertexArray(0);
@@ -1205,7 +1227,8 @@ namespace Conqueror
     bool Renderer3D::HasAppearedObjects(const void* view)
     {
         auto it = s_Motion.find(view);
-        // Görünümün ilk karesinde her şey "belirir": açılışın ısınması TakeTemporalWarmup'ta
+        // In a view's first frame everything "appears": the startup warm-up is in
+        // TakeTemporalWarmup
         if (it == s_Motion.end() || it->second.Prev.empty())
             return false;
         for (const auto& [key, f] : it->second.CurFoot)
@@ -1230,7 +1253,8 @@ namespace Conqueror
         auto it = s_Motion.find(view);
         if (it == s_Motion.end())
             return false;
-        // Silinen / gizlenen opak nesne var mı (hareket eden nesne olmasa da eski yeri işaretlenmeli)
+        // Is there a deleted / hidden opaque object (its old place must be marked even without a
+        // moving object)
         bool vanished = false;
         for (const auto& [key, f] : it->second.PrevFoot)
             if (!it->second.Cur.count(key))
@@ -1244,7 +1268,8 @@ namespace Conqueror
             s_VelocityShader = Shader::Create("Engine/src/Shaders/3D/Velocity.cqsh");
         if (!s_VelocitySkinnedShader)
             s_VelocitySkinnedShader = Shader::Create("Engine/src/Shaders/3D/VelocitySkinned.cqsh");
-        // Durum: sahne derinliğine LEQUAL (biraz öne çekilmiş), derinlik / harmanlama yazılmaz; çağıran çerçeve tamponunu bağlar
+        // State: LEQUAL against the scene depth (pulled forward a little), no depth / blend writes; the caller binds the
+        // framebuffer
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), cullFace = glIsEnabled(GL_CULL_FACE), blend = glIsEnabled(GL_BLEND);
         GLboolean offsetFill = glIsEnabled(GL_POLYGON_OFFSET_FILL);
         GLint depthFunc = GL_LESS, cullMode = GL_BACK;
@@ -1284,11 +1309,13 @@ namespace Conqueror
                 sh->SetMat4("u_PrevTransform", d.Prev);
                 sh->SetFloat("u_Exact", d.Exact ? 1.0f : 0.5f);
                 sh->SetInt("u_Replaced", d.Replaced ? 1 : 0);
-                // Ağaç rüzgârı: şimdiki ve önceki karenin zamanında salınan köşeler (hareket vektörü salınımı içerir)
+                // Tree wind: vertices swaying at the current and previous frame's time (the motion vector contains
+                // the sway)
                 sh->SetFloat4("u_TreeWind", d.Wind);
                 sh->SetFloat4("u_TreeWindParams", glm::vec4(GetWindTime(), d.WindParams.y > 0.0f ? 1.0f : 0.0f, d.WindParams.x, d.WindParams.y));
                 sh->SetFloat("u_TreeWindPrevTime", GetWindPrevTime());
-                // Alfa kesmeli (yaprak kartı): saydam kısım arkadaki yüzeye hareket yazmaz
+                // Alpha-tested (a leaf card): the transparent part does not write motion onto the
+                // surface behind
                 sh->SetInt("u_Cutout", d.Cutout ? 1 : 0);
                 if (d.Cutout)
                 {
@@ -1334,12 +1361,13 @@ namespace Conqueror
                 }
             }
         }
-        // Açılan alan: nesnelerin önceki konumları (bu karenin kamerasıyla) yalnız w kanalına 2 olarak işaretlenir. Hareketsiz duran
-        // nesne kıpırdamaya başladığı ilk karede eski yeri "önceki karede hareket etti" sayılmıyor, geçmişte orada kalan görüntüsü
-        // (yerde yatan hedef levhası) açılan zeminde bir süre iz bırakıyordu. Derinlik testiyle (LEQUAL, öne çekilmiş): eski yer yalnız
-        // şimdi arkasındaki yüzeyin göründüğü piksellerde işaretlenir. Testsizken önünde başka nesne olan hareketli nesne (piramidin
-        // arkasındaki hedef) eski silüetini öndeki küplerin üstüne işaretliyordu: TAA o şeklin içini açılan alan sayıp dumanın ve namlu
-        // alevinin dışında bırakıyor, uzaktan nişan alıp ateş edince küplerde hedef şeklinde keskin kenarlı açık lekeler kalıyordu
+        // The opened area: the objects' previous positions (with this frame's camera) are marked as 2 in the w channel only. On the
+        // first frame an object at rest started moving, its old place did not count as "moved in the previous frame", and its image
+        // left in the history (a target plate lying on the ground) left a trail on the opened ground for a while. With a depth test
+        // (LEQUAL, pulled forward): the old place is marked only on pixels where the surface behind it is now visible. Without the test
+        // a moving object with another object in front of it (the target behind the pyramid) marked its old silhouette on top of the
+        // cubes in front: TAA counted the inside of that shape as an opened area and left it out of the smoke and the muzzle flash, and
+        // when aiming and firing from afar, sharp-edged bright patches in the target's shape stayed on the cubes
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LEQUAL);
         glDisable(GL_CULL_FACE);
@@ -1350,29 +1378,34 @@ namespace Conqueror
             sh->Bind();
             sh->SetInt("u_PrevCoverage", 1);
             sh->SetInt("u_Replaced", 0);
-            // Önceki çizimlerin rüzgâr / alfa kesme durumu bu geçişe taşınmaz (eski yer katı siluetle işaretlenir)
+            // The wind / alpha clip state of earlier draws is not carried into this pass (the old place is marked
+            // with a solid silhouette)
             sh->SetInt("u_Cutout", 0);
             sh->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             for (const auto& d : it->second.Velocity)
             {
                 if (!d.Draw || !d.Draw->GetVertexArray())
                     continue;
-                // Yerinde duran, yalnız rüzgârda salınan ağaç: eski yeri işaretlenmez (salınım birkaç santim; işaretlense TAA
-                // ağacın tüm silueti üzerinde her karede geçmişi atar, yapraklar titrerdi)
+                // A tree staying in place and only swaying in the wind: its old place is not marked (the sway is a few
+                // centimetres; if it were marked TAA would drop the history over the whole silhouette of the tree every
+                // frame, the leaves would flicker)
                 if (d.WindParams.y > 0.0f && d.Cur == d.Prev)
                     continue;
-                // Piksel altı kıpırtı: eski yer yeni yerle örtüşür, işaretlenirse bütün silueti her karede açılan alan sayılırdı
+                // A subpixel wiggle: the old place overlaps the new one, if it were marked the whole silhouette would count as
+                // an opened area every frame
                 if (d.SubPixel)
                     continue;
-                // Yeni beliren sprite: önceki konumu yok (w = 3 işareti burada 2 ile ezilmesin)
+                // A newly appearing sprite: it has no previous position (so the w = 3 mark is not
+                // overwritten with 2 here)
                 if (d.Replaced)
                     continue;
                 sh->SetMat4("u_Transform", d.Cover);
                 sh->SetMat4("u_PrevTransform", d.Cover);
                 RenderCommand::DrawIndexed(d.Draw->GetVertexArray(), d.Draw->GetIndexCount());
             }
-            // Önceki karede çizilip bu karede çizilmeyen (silinen / gizlenen) opak nesnelerin eski yeri. Derinlik testiyle: yalnız
-            // şimdi arkasındaki yüzeyin göründüğü pikseller (önünde başka nesne olan, örtülme kırpmasıyla gizlenen nesnenin yeri işaretlenmez)
+            // The old place of the opaque objects drawn in the previous frame and not drawn in this one (deleted / hidden). With a depth test:
+            // only the pixels where the surface behind is now visible (the place of an object with another object in front of it, hidden by
+            // occlusion culling, is not marked)
             for (const auto& [key, f] : it->second.PrevFoot)
             {
                 if (it->second.Cur.count(key) || !f.MeshRef || !f.MeshRef->GetVertexArray())
@@ -1382,7 +1415,8 @@ namespace Conqueror
                 RenderCommand::DrawIndexed(f.MeshRef->GetVertexArray(), f.MeshRef->GetIndexCount());
                 drew = true;
             }
-            // Geçen kare beliren, bu karede yerinde duran saydam mesh (mermi deliği): geçmişi bu karede yenilenir
+            // A transparent mesh that appeared last frame and stays in place this frame (a bullet hole): its
+            // history is renewed this frame
             for (const auto& f : it->second.SettledTransparent)
             {
                 if (!f.MeshRef || !f.MeshRef->GetVertexArray())
@@ -1452,20 +1486,21 @@ namespace Conqueror
             return false;
         const glm::vec3 L = glm::normalize(s->Sun.Direction);
         if (L.y > -0.05f)
-            return false;   // güneş ufukta / altında
+            return false;   // the sun on / below the horizon
         towardSun = -L;
         auto it = s_Motion.find(view);
         if (it == s_Motion.end())
             return true;
         minMax = it->second.ShadowBoxes;
-        // Silinen / gizlenen gölge düşürücü: eski gölgesi de kalkar (gölgenin eski yeri geçmişte iz bırakmasın). Kutusu 8 kare tutulur
-        // (gölge haritasının gecikmeli güncellemesi, 291)
+        // A deleted / hidden shadow caster: its old shadow goes away too (so the old place of the shadow leaves no trail in the
+        // history). Its box is kept for 8 frames (the delayed update of the shadow map, 291)
         auto& vanished = it->second.Vanished;
         for (const auto& [key, f] : it->second.PrevFoot)
         {
             if (it->second.Cur.count(key) || !f.MeshRef || f.MeshRef->GetBoundsRadius() <= 0.0f)
                 continue;
-            // Yapısal bağlama lambda'da yakalanamaz (C++17; OpenHarmony NDK clang'ı reddeder): kopya
+            // A structured binding cannot be captured in a lambda (C++17; the OpenHarmony NDK clang
+            // rejects it): a copy
             const auto vanishedKey = key;
             if (std::any_of(vanished.begin(), vanished.end(), [&](const auto& v) { return v.Key == vanishedKey; }))
                 continue;
@@ -1494,7 +1529,8 @@ namespace Conqueror
     {
         s->Camera = camera;
         s->Env = environment;
-        // Çözünürlük bildirilmemişse (oyun sahnesi kopyası) geçerli çizim alanından: ekran uzayı hata / LOD hesapları için
+        // If the resolution was not given (a game scene copy), from the current draw area: for the screen-space error /
+        // LOD computations
         if (s->Camera.ViewportHeight <= 1 || s->Camera.ViewportWidth <= 1)
         {
             GLint viewport[4] = { 0, 0, 1, 1 };
@@ -1502,14 +1538,14 @@ namespace Conqueror
             s->Camera.ViewportWidth = (uint32_t)std::max(viewport[2], 1);
             s->Camera.ViewportHeight = (uint32_t)std::max(viewport[3], 1);
         }
-        // GBAA / SRAA: bu görünümün opak çizimleri bu karede toplanır (son geçişte özel gölgelendiriciyle yeniden çizilir)
+        // GBAA / SRAA: this view's opaque draws are gathered this frame (redrawn with a special shader in the last pass)
         s_GeometryCur = nullptr;
         if (PostProcessStack::WantsGeometry())
         {
             s_GeometryCur = &s_Geometry[PostProcessStack::GetCurrentStack()];
             s_GeometryCur->clear();
         }
-        // Temporal AA: bu görünümün sahne hedefine çiziliyorsa alt piksel titreşimi (NDC kayması)
+        // Temporal AA: the subpixel jitter (an NDC offset) if drawing into this view's scene target
         glm::vec2 jitter;
         s_MotionCur = nullptr;
         if (PostProcessStack::GetCurrentJitter(jitter))
@@ -1520,15 +1556,15 @@ namespace Conqueror
                 s->Camera.Projection[c][1] += jitter.y * s->Camera.Projection[c][3];
             }
         }
-        // Hareket verisi (zamansal yöntemler ve tek kare yöntemlerindeki zamansal kararlılık katmanı): nesne hareket vektörleri,
-        // hareket bayrağı, hareket eden nesnenin önceki yeri
-        // Yükseltici iç çözünürlükte çiziyorsa malzeme dokularının mip sapması (gölge geçişi başka hedef bağlamadan önce, şimdi)
+        // Motion data (the temporal methods and the temporal stability layer of the single-frame methods): the object motion vectors,
+        // the motion flag, the previous place of a moving object
+        // If the upscaler draws at an internal resolution, the mip bias of the material textures (now, before the shadow pass binds another target)
         s->TextureLodBias = PostProcessStack::GetCurrentTextureLodBias();
         PostProcessStack::PrepareCurrentScene();
         s->FrameDirty = true;
         if (PostProcessStack::WantsMotionData())
         {
-            // Hareket maskesi bu görünüm için: önceki karenin kutuları / dikdörtgenleri saklanır
+            // The motion mask for this view: the previous frame's boxes / rectangles are kept
             MotionTrack& track = s_Motion[PostProcessStack::GetCurrentStack()];
             std::swap(track.Prev, track.Cur);
             track.Cur.clear();
@@ -1566,7 +1602,8 @@ namespace Conqueror
             s_MotionPrevView = track.LastView;
             s_MotionHasPrevView = track.HasLastView;
         }
-        // Proje kalite düzeyi: gölge atlası / kademe / mesafe üst sınırı (Unity Quality Settings)
+        // The project quality level: the shadow atlas / cascade / distance limit (Unity Quality
+        // Settings)
         {
             const QualityPreset& q = QualitySettings::GetPreset();
             auto& sh = s->Env.Settings.Shadows;
@@ -1589,7 +1626,7 @@ namespace Conqueror
         ClearLights();
         ClearReflectionProbes();
         s->HasSun = false;
-        s->EnvCheckedFrame = 0; // ortam haritası ilk çizimde (güneş bilindikten sonra) güncellenir
+        s->EnvCheckedFrame = 0; // the environment map is updated on the first draw (after the sun is known)
     }
 
     void Renderer3D::BeginScene(EditorCamera& camera)
@@ -1619,9 +1656,10 @@ namespace Conqueror
         auto& env = s->Env;
         bool wantSkyIBL = env.Settings.Environment.ImageBasedLighting && env.AmbientSource == 0;
         if (!wantSkyIBL && !env.Skybox)
-            return; // eski haritayı koru (yansımalar için), maliyet yok
+            return; // keep the old map (for reflections), no cost
 
-        // Önbellekten kullan (yoksa nullptr); en uzun süredir kullanılmayan atılır (en çok 4 gökyüzü)
+        // Use it from the cache (nullptr if missing); the least recently used one is dropped (at most
+        // 4 skies)
         auto useCached = [](const std::function<bool(const State::EnvCacheEntry&)>& match) -> std::shared_ptr<EnvironmentMap> {
             for (auto& e : s->EnvCache)
                 if (e.Map && match(e))
@@ -1667,7 +1705,7 @@ namespace Conqueror
         if (!env.UseProceduralSky)
             return;
 
-        // Prosedürel gökyüzü güneşi izler (en fazla saniyede 8 kez yeniden üretilir)
+        // The procedural sky follows the sun (regenerated at most 8 times a second)
         ProceduralSkySettings sky;
         sky.SunDirection = s->HasSun ? s->Sun.Direction : glm::vec3(-0.4f, -0.8f, -0.3f);
         if (glm::dot(sky.SunDirection, sky.SunDirection) < 1e-6f)
@@ -1691,7 +1729,8 @@ namespace Conqueror
         bool changed = !s->EnvMap || !s->EnvIsProcedural || !(sky == s->LastSky);
         if (!changed)
             return;
-        // Bu gökyüzü daha önce üretildiyse (başka sahne araya girdi): bekletmeden aynı harita
+        // If this sky was generated before (another scene came in between): the same map without
+        // waiting
         if (auto map = useCached([&](const State::EnvCacheEntry& e) { return e.Procedural && e.Sky == sky; }))
         {
             s->EnvMap = map;
@@ -1906,7 +1945,7 @@ namespace Conqueror
         s->FrameDirty = true;
     }
 
-    // ------------------------------------------------------------------ UBO yükleme
+    // ------------------------------------------------------------------ UBO upload
 
     static glm::vec2 s_ShadowFade = glm::vec2(0.0f);
     glm::vec2 Renderer3D::GetShadowFade() { return s_ShadowFade; }
@@ -1935,7 +1974,7 @@ namespace Conqueror
         f.CameraPosTime = glm::vec4(cam.Position, env.Time);
         f.ScreenSize = glm::vec4((float)cam.ViewportWidth, (float)cam.ViewportHeight, 1.0f / (float)cam.ViewportWidth, 1.0f / (float)cam.ViewportHeight);
 
-        // Ortam
+        // Environment
         const bool hasIBL = s->EnvMap && rs.Environment.ImageBasedLighting;
         glm::vec3 skyRGB = env.AmbientSource == 2 ? env.SkyColor : env.AmbientColor;
         float ambientScale = env.AmbientIntensity * (env.AmbientSource == 0 ? rs.Environment.SkyboxIntensity : 1.0f);
@@ -1965,13 +2004,13 @@ namespace Conqueror
         f.FogParams = glm::vec4((float)rs.Fog.Mode, rs.Fog.Density, rs.Fog.Start, rs.Fog.End);
         f.FogParams2 = glm::vec4(rs.Fog.HeightFalloff, rs.Fog.BaseHeight, 0.0f, 0.0f);
 
-        // Güneş
+        // Sun
         bool sunActive = s->HasSun && !LightIsBakedAway(s->Sun.Mode) && s->Sun.Intensity > 0.0f;
         glm::vec3 sunDir = glm::dot(s->Sun.Direction, s->Sun.Direction) > 1e-8f ? glm::normalize(s->Sun.Direction) : glm::vec3(0.0f, -1.0f, 0.0f);
         f.SunDirection = glm::vec4(sunDir, sunActive ? 1.0f : 0.0f);
         f.SunColor = glm::vec4(s->Sun.Color * s->Sun.Intensity, 0.0f);
 
-        // Gölgeler
+        // Shadows
         int cascades = s_ShadowPass.GetActiveCascadeCount();
         bool shadowsOn = cascades > 0 && rs.Shadows.Enabled && s->Sun.CastShadows;
         f.ShadowParams = glm::vec4(shadowsOn ? 1.0f : 0.0f, rs.Shadows.Strength, (float)rs.Shadows.Quality, rs.Shadows.Softness);
@@ -1989,14 +2028,15 @@ namespace Conqueror
             f.CascadeSplits[i] = i < (int)splits.size() ? splits[i] : 0.0f;
             f.CascadeTexelWorld[i] = i < (int)texel.size() ? texel[i] : 0.05f;
         }
-        // Son kademenin sınırında gölge bant boyunca tamamen solar (Lighting.glsl CQ_SunShadow)
+        // At the boundary of the last cascade the shadow fades out fully along the band
+        // (Lighting.glsl CQ_SunShadow)
         s_ShadowFade = (shadowsOn && cascades <= (int)splits.size()) ? glm::vec2(splits[cascades - 1], fadeBand) : glm::vec2(0.0f);
 
         bool apvOn = env.APV && env.APV->IsBaked();
         f.FeatureFlags = glm::ivec4(env.HDROutput ? 1 : 0, env.Lightmap ? 1 : 0, apvOn ? 1 : 0, (int)s->Probes.size());
         f.DebugParams = glm::ivec4(s->DebugView, s->AreaCount, 0, 0);
-        // Yükseltici iç çözünürlükte çiziyorsa dokular çıktı çözünürlüğüne uygun mipten örneklenir (yoksa her şey ölçekten de bulanık)
-        // Keskin mip sapması (TAA) namlu alevi gibi kısa ışık değişimlerinde kapanır (LightingLodScale)
+        // If the upscaler draws at an internal resolution the textures are sampled from the mip suiting the output resolution (otherwise everything is blurry from the scale too)
+        // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
         const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * LightingLodScale(PostProcessStack::GetCurrentStack()) : s->TextureLodBias;
         f.RenderParams = glm::vec4(lodBias, 0.0f, 0.0f, 0.0f);
         const bool giOn = s->GI.Volume0.w > 0.0f && s->GI.Irradiance && s->GI.Distance && s->GI.ProbeData;
@@ -2007,7 +2047,7 @@ namespace Conqueror
         glBindBuffer(GL_UNIFORM_BUFFER, s->FrameUBOID);
         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(FrameUBO), &f);
         glBindBuffer(GL_UNIFORM_BUFFER, s->LightsUBOID);
-        // Sadece kullanılan ışıkları yükle
+        // Upload only the lights used
         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(GPUPointLight) * s->PointCount, s->Lights.PointLights);
         glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, SpotLights), sizeof(GPUSpotLight) * s->SpotCount, s->Lights.SpotLights);
         if (s->AreaCount > 0)
@@ -2016,7 +2056,7 @@ namespace Conqueror
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Frame, s->FrameUBOID);
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Lights, s->LightsUBOID);
 
-        // Global doku birimleri
+        // Global texture units
         glActiveTexture(GL_TEXTURE0 + TextureSlot::ShadowAtlas);
         glBindTexture(GL_TEXTURE_2D, s_ShadowPass.GetAtlasTextureID());
         glActiveTexture(GL_TEXTURE0 + TextureSlot::IBLPrefiltered);
@@ -2098,7 +2138,7 @@ namespace Conqueror
         glBindTexture(GL_TEXTURE_2D, giOn ? s->GI.ProbeData : s->FallbackBlack2D);
         glActiveTexture(GL_TEXTURE0);
 
-        // Shader başına sampler/probe uniform'ları yeniden gönderilsin
+        // So the per-shader sampler / probe uniforms are sent again
         ++s->FrameIndex;
     }
 
@@ -2138,13 +2178,14 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Gökyüzü
+    // ------------------------------------------------------------------ Sky
 
     void Renderer3D::DrawEnvironment()
     {
         UploadFrameData();
         auto& env = s->Env;
-        // AR: cihaz kamerasının görüntüsü arka plan (derinlik en uzakta; pozlama çarpanı geri alınır, renk değişmesin)
+        // AR: the device camera's image as the background (depth at the farthest; the exposure multiplier is undone so
+        // the colour does not change)
         if (env.BackgroundTexture)
         {
             static std::shared_ptr<Shader> s_BackgroundShader;
@@ -2226,7 +2267,8 @@ namespace Conqueror
         glDepthMask(GL_FALSE);
         glDisable(GL_CULL_FACE);
 
-        // Gökyüzü izdüşümü: kameranın görüş açısı (ortografikte 60°), küçük yakın/uzak düzlem (iyi koşullu ters)
+        // The sky projection: the camera's field of view (60° in orthographic), small near / far planes (a
+        // well-conditioned inverse)
         const RenderCamera& cam = s->Camera;
         const float p00 = cam.Projection[0][0], p11 = cam.Projection[1][1];
         const float aspect = std::abs(p00) > 1e-6f ? std::abs(p11 / p00) : 1.0f;
@@ -2236,7 +2278,7 @@ namespace Conqueror
         glm::mat4 skyProj = glm::perspective(fovY, std::max(aspect, 1e-3f), 0.1f, 10.0f);
         if (!cam.Orthographic)
         {
-            // Merkez dışı izdüşüm (jitter / kayık görünüm) korunur
+            // An off-centre projection (jitter / a shifted view) is kept
             skyProj[2][0] = cam.Projection[2][0];
             skyProj[2][1] = cam.Projection[2][1];
         }
@@ -2276,7 +2318,7 @@ namespace Conqueror
         DrawEnvironment();
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void Renderer3D::ApplyCulling(const std::shared_ptr<Material>& material, bool doubleSided)
     {
@@ -2304,7 +2346,8 @@ namespace Conqueror
             return (*s_VertexColorBuffers)[s_VertexColorMesh];
         }
 
-        // Etkin karede kamera kesik konisinin dışında kalan çizim atlanır (kare dışı çizimlerde kamera belirsiz: çizilir)
+        // In the active frame a draw outside the camera frustum is skipped (in draws outside the frame the camera is
+        // unknown: drawn)
         bool CameraSees(const glm::vec3& worldCenter, const glm::vec3& worldExtents)
         {
             if (!s_FrustumCulling || !s->FrameActive)
@@ -2320,7 +2363,7 @@ namespace Conqueror
             return false;
         }
 
-        // Sınırı bilinmeyen (boş / tek noktalı) mesh her zaman çizilir
+        // A mesh with unknown bounds (empty / a single point) is always drawn
         bool CameraSeesMesh(const Mesh& mesh, const glm::mat4& transform)
         {
             if (!s_FrustumCulling || !s->FrameActive || !(mesh.GetBoundsRadius() > 0.0f))
@@ -2343,7 +2386,8 @@ namespace Conqueror
         for (int i = 0; i < 6; ++i)
         {
             const glm::vec3 n(planes[i]);
-            // Kutunun düzlem normali boyunca yarı kalınlığı: merkez düzlemin bundan fazla dışındaysa kutu tamamen dışarıda
+            // The box's half thickness along the plane normal: if the centre is further than this outside the plane the
+            // box is fully outside
             const float r = extents.x * std::abs(n.x) + extents.y * std::abs(n.y) + extents.z * std::abs(n.z);
             if (glm::dot(n, center) + planes[i].w < -r)
                 return false;
@@ -2361,8 +2405,8 @@ namespace Conqueror
     bool Renderer3D::SkinnedModelBounds(const Model& model, const glm::mat4* bones, uint32_t boneCount, uint32_t palette,
                                         glm::vec3& outCenter, glm::vec3& outExtents)
     {
-        // Deri köşesi, etkileyen kemiklerin matrisleriyle taşınmış konumlarının ağırlıklı ortalamasıdır (shader ağırlıkları
-        // normalize eder): her kemiğin taşıdığı bağlama kutusunun birleşimi onu her pozda kapsar
+        // A skin vertex is the weighted mean of its positions moved by the matrices of the affecting bones (the shader
+        // normalises the weights): the union of the bind boxes each bone carries encloses it in every pose
         glm::vec3 mn(std::numeric_limits<float>::max()), mx(-std::numeric_limits<float>::max());
         bool any = false;
         for (const auto& mesh : model.SkinnedMeshes)
@@ -2378,7 +2422,7 @@ namespace Conqueror
                     if (bones && b < boneCount)
                         TransformBox(bones[b], box.Center, box.Extents, c, e);
                     else if (b >= palette)
-                        return false;   // shader'a yüklenmeyen kemik: konumu bilinmez, model kırpılmaz
+                        return false;   // a bone not uploaded to the shader: its position is unknown, the model is not culled
                 }
                 mn = glm::min(mn, c - e);
                 mx = glm::max(mx, c + e);
@@ -2411,7 +2455,7 @@ namespace Conqueror
 
     void Renderer3D::ExtractFrustum(const glm::mat4& vp, glm::vec4 planes[6])
     {
-        // Gribb-Hartmann: satır birleşimleri, normalize (nokta·xyz + w >= 0 içeride)
+        // Gribb-Hartmann: row combinations, normalised (point·xyz + w >= 0 inside)
         const glm::vec4 r0(vp[0][0], vp[1][0], vp[2][0], vp[3][0]);
         const glm::vec4 r1(vp[0][1], vp[1][1], vp[2][1], vp[3][1]);
         const glm::vec4 r2(vp[0][2], vp[1][2], vp[2][2], vp[3][2]);
@@ -2430,7 +2474,7 @@ namespace Conqueror
             return 0;
         std::shared_ptr<Material> material = materialIn ? materialIn : Material::CreateDefault();
         const RenderCamera& cam = s->Camera;
-        // Seçim: kamera nesne uzayında, hata piksele çevrilir
+        // Selection: the camera in object space, the error is converted into pixels
         const glm::mat4 inv = glm::inverse(transform);
         const glm::vec3 cameraLocal = glm::vec3(inv * glm::vec4(cam.Position, 1.0f));
         const float scale = std::max({ glm::length(glm::vec3(transform[0])), glm::length(glm::vec3(transform[1])), glm::length(glm::vec3(transform[2])) });
@@ -2456,7 +2500,8 @@ namespace Conqueror
         shader->SetInt("u_Lightmapped", s->Lightmapped ? 1 : 0);
         shader->SetFloat3("u_Tint", s->Tint);
         shader->SetInt("u_UseVertexColor", 0);
-        // Ağaç rüzgârı yalnız DrawMeshInternal'da (programda önceki ağaç çiziminden kalmasın)
+        // Tree wind only in DrawMeshInternal (so it does not stay in the program from a previous
+        // tree draw)
         shader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
         material->Bind(shader);
         if (material->MaterialShader)
@@ -2467,7 +2512,8 @@ namespace Conqueror
         uint32_t triangles = 0;
         if (debugColors)
         {
-            // Nanite "Clusters" görselleştirmesi: her küme kendi renginde (tek tek çizilir)
+            // The Nanite "Clusters" visualisation: every cluster in its own colour (drawn one by
+            // one)
             static thread_local std::vector<uint32_t> s_One(1);
             for (uint32_t c : s_Selected)
             {
@@ -2525,13 +2571,14 @@ namespace Conqueror
             return;
         shader->Bind();
         BindFrameResources(shader);
-        // Örnek matrisi özniteliklerde (u_Transform birim): normal matrisi shader'da örnekten
+        // The instance matrix in the attributes (u_Transform identity): the normal matrix from the
+        // instance in the shader
         shader->SetMat4("u_Transform", glm::mat4(1.0f));
         shader->SetMat4("u_NormalMatrix", glm::mat4(1.0f));
         shader->SetInt("u_Instanced", 1);
         shader->SetInt("u_ReceiveShadows", receiveShadows ? 1 : 0);
         shader->SetInt("u_Lightmapped", lightmapped ? 1 : 0);
-        shader->SetFloat3("u_Tint", glm::vec3(1.0f));   // örnek rengi (a_InstanceColor) taşır
+        shader->SetFloat3("u_Tint", glm::vec3(1.0f));   // carries the instance colour (a_InstanceColor)
         shader->SetInt("u_UseVertexColor", 0);
         shader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
         material->Bind(shader);
@@ -2565,48 +2612,55 @@ namespace Conqueror
     {
         if (!meshIn)
             return;
-        // Hareket (TAA): kimlik kararlı kalsın diye kırpmadan önce; graph malzeme zamanla değişebilir -> hareketli
+        // Motion (TAA): before culling so the ID stays stable; a graph material may change over time -> moving
         const glm::mat4* prevTransform = nullptr;
         uint64_t motionKey = 0;
         const bool transformMoved = !fromQueue && TrackMeshMotion(meshIn.get(), transform, &prevTransform, &motionKey);
         if (!fromQueue && s_MotionCur && (!materialIn || materialIn->Rendering != Material::RenderMode::Transparent))
             s_MotionCur->CurFoot[motionKey] = { meshIn, transform };
-        const glm::mat4 prevCopy = prevTransform ? *prevTransform : transform;   // harita sonraki çizimlerde değişebilir
-        // Ağaç rüzgârı: köşeler her karede salınır (dönüşüm aynı kalsa da hareketli)
+        const glm::mat4 prevCopy = prevTransform ? *prevTransform : transform;   // the map may change in later draws
+        // Tree wind: the vertices sway every frame (moving even if the transform stays the same)
         const bool windy = s->WindParams.y > 0.0f;
-        // Piksel altı kıpırtı (mermi çarpınca ya da uykuya dalarken titreşen fizik küpü): hareket vektörü yine yazılır (geçmiş tam
-        // yerine oturur) ama nesne "hareket eden" sayılmaz. Eskiden 0,1 mm'lik oynama bile bütün silueti TAA'da hareketli ve eski yeri
-        // açılan alan olarak işaretliyordu: küplere ateş edince aralarındaki koyu çizgiler yarım saniyeden uzun yanıp sönüyordu
+        // A subpixel wiggle (a physics cube shaking when a bullet hits or while falling asleep): the motion vector is still written
+        // (the history settles exactly into place) but the object does not count as "moving". Even a 0.1 mm wiggle used to mark the
+        // whole silhouette as moving in TAA and its old place as an opened area: when firing at the cubes the dark lines between them
+        // flickered for more than half a second
         const bool subPixel = transformMoved && prevTransform && !windy && !(materialIn && materialIn->MaterialShader) && s_MotionCur
                               && meshIn->GetBoundsRadius() > 0.0f && ScreenMotionPx(*meshIn, transform, *prevTransform) < 0.25f;
         const bool moving = fromQueue ? s_QueuedMoving : ((transformMoved && !subPixel) || windy || (s_MotionCur && materialIn && materialIn->MaterialShader));
-        // Yer değiştiren (ya da rüzgârda salınan) nesnenin gölgesi de yer değiştirir (kamera görmese de gölgesi görüş alanına düşebilir)
+        // The shadow of a displaced (or wind-swayed) object moves too (even if the camera does not see it, its shadow may fall into
+        // view)
         if (((transformMoved && !subPixel) || windy) && !fromQueue && s_MotionCur && meshIn->GetBoundsRadius() > 0.0f && (!materialIn || materialIn->Rendering != Material::RenderMode::Transparent))
         {
             glm::vec3 c, e;
             TransformBox(transform, meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), c, e);
             AddShadowBox(c, e);
         }
-        // Görüş kırpması: kameranın kesik konisi dışındaki mesh çizilmez, saydam kuyruğa da alınmaz
+        // Frustum culling: a mesh outside the camera frustum is not drawn and not added to the
+        // transparent queue
         if (!fromQueue && !CameraSeesMesh(*meshIn, transform))
             return;
-        // Mesh Paint: örneğe özel köşe renkleri (kuyruktan gelen çizimde kuyruğa alınırken yakalanan tampon)
+        // Mesh Paint: instance-specific vertex colours (for a draw from the queue, the buffer captured when
+        // it was queued)
         const uint32_t vertexColors = fromQueue ? s_QueuedVertexColors : CurrentVertexColors();
-        // Otomatik LOD: uzaktaki nesnelerde sadeleştirilmiş seviye (boyanmış nesne LOD0: köşe sırası korunur)
+        // Automatic LOD: a simplified level on distant objects (a painted object LOD0: the vertex order is
+        // kept)
         const Mesh* mesh = (meshIn->HasLODs() && !vertexColors) ? meshIn->GetLOD(SelectMeshLOD(*meshIn, transform)) : meshIn.get();
         std::shared_ptr<Material> material = materialIn ? materialIn : Material::CreateDefault();
 
         if (material->Rendering == Material::RenderMode::Transparent && !fromQueue && s->FrameActive)
         {
-            // Beliren / yer değiştiren saydam ve geçen kare belirip (yer değiştirip) şimdi yerinde duran (kalıcı: geçmişi yenilenir)
+            // A transparent mesh that appears / moves, and one that appeared (moved) last frame and stays in place now (permanent:
+            // its history is renewed)
             if (s_MotionCur && transformMoved)
                 s_MotionCur->CurMovedTransparent.insert(motionKey);
             else if (s_MotionCur && !transformMoved && prevTransform && s_MotionCur->PrevMovedTransparent.count(motionKey))
                 s_MotionCur->SettledTransparent.push_back({ meshIn, transform });
             float dist = glm::length(glm::vec3(transform[3]) - s->Camera.Position);
             s->Transparent.push_back({ meshIn, transform, material, doubleSided, dist, CurrentVertexColors(), s->Tint, moving, s->Lightmapped });
-            // Saydamlar G-buffer'a yazmaz: hareketliyse çizilirken TAA tepki maskesine kapladığı pikseller yazılır (aşağıda);
-            // çok örnekli sahnede TAA'dan önce çözülmüş derinliğe karşı (RenderLateReactive), o da yoksa ekran dikdörtgeni
+            // Transparents do not write into the G-buffer: if moving, the pixels they cover are written into the TAA reactive
+            // mask while drawing (below); in a multisampled scene against the resolved depth before TAA (RenderLateReactive),
+            // failing that the screen rectangle
             if (moving && meshIn->GetBoundsRadius() > 0.0f && !PostProcessStack::CanDrawReactive() && s_MotionCur && PostProcessStack::WantsMotionData())
                 s_MotionCur->LateReactive.push_back({ meshIn, transform });
             else if (moving && meshIn->GetBoundsRadius() > 0.0f && !PostProcessStack::CanDrawReactive())
@@ -2617,8 +2671,8 @@ namespace Conqueror
             }
             return;
         }
-        // GBAA / SRAA geometri listesi (yalnız Opaque kipi: alfa kesmeli yüzeyin görünen kenarı üçgen kenarı değildir; rüzgârda
-        // salınan ağaç geometrisi bu geçişte salınmadığından eklenmez)
+        // The GBAA / SRAA geometry list (Opaque mode only: the visible edge of an alpha-tested surface is not a triangle edge;
+        // tree geometry swaying in the wind is not added since it does not sway in this pass)
         if (!fromQueue && s_GeometryCur && material->Rendering != Material::RenderMode::Transparent)
         {
             const Material::CullMode cull = material->Culling;
@@ -2633,8 +2687,9 @@ namespace Conqueror
                 g.Wind = s->Wind;
                 g.WindParams = s->WindParams;
             }
-            // Alfa kesmeli yüzey nesne UV'siyle kırpılır (gölge geçişindeki gibi); dünyaya hizalı UV'li ya da graph malzemeli kesmeli
-            // yüzeyin deliği derinlik geçişinde kurulamaz: kaydedilmez (ızgara orada sahne derinliğinden bulunur)
+            // An alpha-tested surface is clipped with the object UVs (as in the shadow pass); the hole of an alpha-tested surface
+            // with world-aligned UVs or a graph material cannot be built in the depth pass: not recorded (the grid is found from the
+            // scene depth there)
             bool replayable = true;
             if (material->Rendering == Material::RenderMode::Cutout)
             {
@@ -2652,8 +2707,8 @@ namespace Conqueror
             if (replayable)
                 s_GeometryCur->push_back(std::move(g));
         }
-        // Hareket eden opak nesne: TAA hareket vektörü geçişinde kendi hareketiyle çizilir (önceki konumu biliniyorsa). Rüzgârda
-        // salınan ağaç dönüşümü değişmese de her karede (köşeler iki zamanda salınır)
+        // A moving opaque object: drawn with its own motion in the TAA motion vector pass (if its previous position is known). A
+        // tree swaying in the wind every frame even if its transform does not change (the vertices sway at two times)
         if (!fromQueue && ((transformMoved && prevTransform) || windy) && s_MotionCur && material->Rendering != Material::RenderMode::Transparent)
         {
             MotionTrack::VelocityDraw v;
@@ -2663,7 +2718,7 @@ namespace Conqueror
             v.Prev = prevCopy;
             const Material::CullMode cull = material->Culling;
             v.Cull = (doubleSided || cull == Material::CullMode::Off) ? 0 : (cull == Material::CullMode::Front ? 2 : 1);
-            v.Exact = !material->MaterialShader;   // graph malzemede köşe hareketi olabilir: yaklaşık
+            v.Exact = !material->MaterialShader;   // a graph material may have vertex motion: approximate
             v.Wind = windy ? s->Wind : glm::vec4(0.0f);
             v.WindParams = windy ? s->WindParams : glm::vec2(0.0f);
             v.SubPixel = subPixel;
@@ -2671,30 +2726,31 @@ namespace Conqueror
             if (material->Rendering == Material::RenderMode::Cutout && material->AlbedoMap)
             {
                 v.Cutout = material->AlbedoMap;
-                // PBR'daki gibi: doku alfası x Opacity < Alpha Clip ise atılır
+                // As in PBR: discarded if texture alpha x Opacity < Alpha Clip
                 v.AlphaClip = material->AlphaClip / std::max(material->Opacity, 1e-3f);
                 v.UVScale = material->Tiling;
                 v.UVOffset = material->Offset;
             }
             s_MotionCur->Velocity.push_back(std::move(v));
-            // Eski yeri (ışınlanma, yeniden doğma, hızlı nesne) hareket vektörü geçişinin "önceki konum" çizimi piksel piksel
-            // işaretler. Burada ayrıca eklenen kaba ekran dikdörtgeni kaldırıldı: dünya eksenine hizalı kutu, çapraz uçan ince
-            // mermide (havuzdan gelen ölçekli küp) namludan ekranın üstüne kadar geniş bir şeridi kaplıyor, TAA orada üç kare
-            // geçmişi atıyordu: küpün üstünde ateş edince çizgiler silinip köşeler merdivenleşiyordu
+            // The "previous position" draw of the motion vector pass marks the old place (a teleport, a respawn, a fast
+            // object) pixel by pixel. The coarse screen rectangle additionally added here was removed: a world-axis-aligned
+            // box covered a wide strip from the muzzle to the top of the screen for a thin bullet flying diagonally (a scaled
+            // cube from the pool), and TAA dropped three frames of history there: when firing over the cube the lines were
+            // erased and the corners became jagged
         }
-        // Opak: kuyruğa (FlushOpaque yakından uzağa çizer)
+        // Opaque: into the queue (FlushOpaque draws near to far)
         if (!fromQueue && s->FrameActive && s_OpaqueSorting)
         {
             const glm::vec3 center = glm::vec3(transform * glm::vec4(meshIn->GetBoundsCenter(), 1.0f));
             const glm::vec3 d = center - s->Camera.Position;
-            // Sıralama uzaklığı: merkez + dünya yarıçapı. Büyük zemin / duvar / tavan (merkezi yakın görünse de) küçük
-            // nesnelerden sonra çizilir; üstlerindeki eşyaların altında kalan pikselleri gölgelendirilmeden elenir
+            // The sort distance: centre + world radius. A large floor / wall / ceiling (even if its centre looks near)
+            // is drawn after small objects; its pixels under the items on it are rejected without shading
             const float scale = std::sqrt(std::max({ glm::dot(glm::vec3(transform[0]), glm::vec3(transform[0])),
                                                      glm::dot(glm::vec3(transform[1]), glm::vec3(transform[1])),
                                                      glm::dot(glm::vec3(transform[2]), glm::vec3(transform[2])) }));
             const float far = std::sqrt(glm::dot(d, d)) + meshIn->GetBoundsRadius() * scale;
             const float dist2 = far * far;
-            // Alfa kesmeli (discard): erken derinlik testi yapılamaz, opakların derinliği yazıldıktan sonra çizilir
+            // Alpha-tested (discard): no early depth test possible, drawn after the opaques' depth is written
             const uint32_t key = material->Rendering == Material::RenderMode::Cutout ? 1u : 0u;
             s->Opaque.push_back({ meshIn, transform, material, dist2, key, vertexColors, s->Tint, doubleSided, s->ReceiveShadows, moving, s->Lightmapped,
                                   s->Wind, s->WindParams });
@@ -2714,7 +2770,7 @@ namespace Conqueror
         shader->SetInt("u_ReceiveShadows", s->ReceiveShadows ? 1 : 0);
         shader->SetInt("u_Lightmapped", s->Lightmapped ? 1 : 0);
         shader->SetFloat3("u_Tint", s->Tint);
-        // Ağaç rüzgârı (Include/TreeWind.glsl): kapalıyken y = 0
+        // Tree wind (Include/TreeWind.glsl): y = 0 when off
         shader->SetFloat4("u_TreeWind", s->Wind);
         shader->SetFloat4("u_TreeWindParams", glm::vec4(GetWindTime(), s->WindParams.y > 0.0f ? 1.0f : 0.0f, s->WindParams.x, s->WindParams.y));
         material->Bind(shader);
@@ -2732,7 +2788,8 @@ namespace Conqueror
 
         if (s->Wireframe)
             glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-        // Paylaşılan VAO'ya bu çizim için renk akışı bağlanır, çizimden sonra kapatılır (diğer örnekler beyaz okur)
+        // A colour stream is bound to the shared VAO for this draw and turned off after the draw (the other
+        // instances read white)
         const bool painted = vertexColors && mesh->GetVertexArray();
         shader->SetInt("u_UseVertexColor", painted ? 1 : 0);
         if (painted)
@@ -2746,7 +2803,7 @@ namespace Conqueror
             shader->SetFloat("u_MotionFlag", 2.0f);
         RenderCommand::DrawIndexed(mesh->GetVertexArray(), mesh->GetIndexCount());
         if (moving)
-            shader->SetFloat("u_MotionFlag", 0.0f);   // aynı programı kullanan sonraki çizimler hareketsiz başlar
+            shader->SetFloat("u_MotionFlag", 0.0f);   // later draws using the same program start without motion
         if (painted)
         {
             mesh->GetVertexArray()->Bind();
@@ -2760,8 +2817,9 @@ namespace Conqueror
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
             Renderer::GetStats().TransparentDraws++;
-            // Hareket eden saydam mesh (mermi izi, namlu alevi): TAA tepki maskesine yalnız kapladığı pikseller yazılır. Maske
-            // yazılamazsa (sahne hedefi bağlı değil) ekran dikdörtgenine dönülür
+            // A moving transparent mesh (a bullet trail, a muzzle flash): only the pixels it covers are written into the TAA
+            // reactive mask. If the mask cannot be written (the scene target is not bound) it falls back to the screen
+            // rectangle
             if (moving && PostProcessStack::CanDrawReactive() && !DrawReactiveMesh(*mesh, transform, material.get())
                 && meshIn->GetBoundsRadius() > 0.0f)
             {
@@ -2818,8 +2876,9 @@ namespace Conqueror
         }
         if (!s_PBRShader || !s_PBRShader->IsValid())
             return;
-        // Editör ızgarasının tam derinliği (355): opak örnek kümesi de kaydedilir (GBAA / SRAA kullanmaz). Alfa kesmeli örnekler
-        // (çim / yaprak kartları) kaydedilmez: kartın deliği örnekli derinlik geçişinde kurulamaz, ızgara orada sahne derinliğinden bulunur
+        // The exact depth of the editor grid (355): the opaque instance set is recorded too (GBAA / SRAA do not use it). Alpha-tested
+        // instances (grass / leaf cards) are not recorded: the hole of a card cannot be built in the instanced depth pass, the grid is
+        // found from the scene depth there
         if (s_GeometryCur && material->Rendering == Material::RenderMode::Opaque)
         {
             const Material::CullMode cull = material->Culling;
@@ -2845,7 +2904,7 @@ namespace Conqueror
         shader->SetInt("u_Lightmapped", s->Lightmapped ? 1 : 0);
         shader->SetFloat3("u_Tint", s->Tint);
         shader->SetInt("u_UseVertexColor", 0);
-        shader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));   // örnekli çizim rüzgârsız (önceki ağaçtan kalmasın)
+        shader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));   // the instanced draw without wind (so it does not stay from the previous tree)
         shader->SetInt("u_Instanced", 1);
         material->Bind(shader);
         ApplyCulling(material, doubleSided);
@@ -2904,7 +2963,8 @@ namespace Conqueror
         shader->SetInt("u_LayerCount", params.LayerCount);
         shader->SetFloat2("u_TerrainSize", params.Size);
 
-        // Dokular: 6 = splat, 7..10 = katmanlar (8..11 normalde Shader Graph'a ayrılı; terrain grafik kullanmaz)
+        // Textures: 6 = splat, 7..10 = layers (8..11 normally reserved for Shader Graph; terrain does not use a
+        // graph)
         if (!s_TerrainWhite)
         {
             s_TerrainWhite = Texture2D::Create(1, 1);
@@ -2956,7 +3016,7 @@ namespace Conqueror
         s->PlanarPlane = plane;
         s->PlanarParams = params;
         s->FrameDirty = true;
-        // Shader başına uniform'lar bu karede yeniden gönderilsin
+        // So the per-shader uniforms are sent again this frame
         s->ShaderFrame.clear();
     }
 
@@ -3024,7 +3084,7 @@ namespace Conqueror
     {
         if (decals.empty() || !s)
             return;
-        // Decal'ler opak derinliği okur: kuyruktaki opaklar önce çizilir
+        // Decals read the opaque depth: the queued opaques are drawn first
         FlushOpaque();
         if (!s->DecalShader)
             s->DecalShader = Shader::Create("Engine/src/Shaders/3D/Decal.cqsh");
@@ -3034,13 +3094,14 @@ namespace Conqueror
         GLint drawFbo = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo);
         if (drawFbo == 0)
-            return;   // varsayılan pencere tamponunda derinlik okunamaz
+            return;   // the depth cannot be read in the default window buffer
         GLint vp[4];
         glGetIntegerv(GL_VIEWPORT, vp);
         if (vp[2] <= 0 || vp[3] <= 0)
             return;
 
-        // Mevcut derinlik ekinin biçimi (blit için kopya aynı biçimde olmalı)
+        // The format of the current depth attachment (the copy must have the same format for the
+        // blit)
         GLint objType = GL_NONE, objName = 0, format = 0;
         GLenum attachment = GL_DEPTH_ATTACHMENT;
         glGetNamedFramebufferAttachmentParameteriv(drawFbo, attachment, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &objType);
@@ -3082,7 +3143,8 @@ namespace Conqueror
         glViewport(vp[0], vp[1], vp[2], vp[3]);
 
         UploadFrameData();
-        // Varlık kimliği gibi ek renk hedeflerine yazma (seçim tamponu bozulmasın)
+        // No writes into extra colour targets like the entity ID (so the selection buffer is not
+        // broken)
         for (GLuint i = 1; i < 4; ++i)
             glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
@@ -3092,7 +3154,7 @@ namespace Conqueror
         glDepthMask(GL_FALSE);
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-        // Arka yüzler: kamera kutunun içindeyken de çizilir
+        // Back faces: drawn while the camera is inside the box too
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
 
@@ -3157,7 +3219,8 @@ namespace Conqueror
 
     namespace
     {
-        // > 128 kemik: RGBA32F palet dokuları (çizim başına sıradaki; aynı karede önceki çizimin dokusu değiştirilmez)
+        // > 128 bones: RGBA32F palette textures (the next one per draw; the texture of an earlier draw in the same
+        // frame is not changed)
         struct BonePaletteTexture
         {
             GLuint Id = 0;
@@ -3262,13 +3325,14 @@ namespace Conqueror
         const uint32_t boneCount = model->SkeletonData->GetBoneCount();
         if (boneCount == 0)
             return;
-        const uint32_t palette = boneCount;   // > 128: doku paleti (SetBonePalette)
+        const uint32_t palette = boneCount;   // > 128: the texture palette (SetBonePalette)
         static std::vector<glm::mat4> s_Scratch;
         s_Scratch.resize(palette);
         for (uint32_t i = 0; i < palette; ++i)
             s_Scratch[i] = (i < boneMatrices.size()) ? boneMatrices[i] : glm::mat4(1.0f);
 
-        // Görüş kırpması: animasyonlu pozu saran kutu kameranın dışındaysa model çizilmez
+        // Frustum culling: if the box enclosing the animated pose is outside the camera, the model
+        // is not drawn
         if (s_FrustumCulling && s->FrameActive)
         {
             glm::vec3 center, extents;
@@ -3289,9 +3353,11 @@ namespace Conqueror
         shader->SetMat4("u_NormalMatrix", glm::mat4(glm::inverseTranspose(glm::mat3(transform))));
         SetBonePalette(shader, s_Scratch.data(), palette);
         shader->SetFloat3("u_Tint", s->Tint);
-        // Animasyonlu model her karede hareketli (kemikler dönüşüm değişmeden de oynar): TAA bu piksellerde iz bırakmaz
+        // An animated model is moving every frame (the bones move even without a transform change): TAA leaves no trail
+        // on these pixels
         shader->SetFloat("u_MotionFlag", s_MotionCur ? 2.0f : 0.0f);
-        // Hareket vektörü: önceki model dönüşümü (varlık kimliğine, yoksa aynı modelin kaçıncı çizimi olduğuna göre); kemikler bu karenin
+        // Motion vector: the previous model transform (by the entity ID, otherwise by which draw of the same model it is); the bones are
+        // this frame's
         if (s_MotionCur)
         {
             const uint64_t key = MotionKey(s_MotionCur->SkinnedOccurrence, s_MotionCur->SkinnedIdentityOccurrence, model.get());
@@ -3321,7 +3387,7 @@ namespace Conqueror
             }
             s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
-        // Gölgesi de her karede değişir
+        // Its shadow changes every frame too
         if (s_MotionCur)
         {
             glm::vec3 center, extents;
@@ -3378,8 +3444,8 @@ namespace Conqueror
     {
         if (!s || s->Opaque.empty())
             return;
-        // Önden arkaya: yakındaki yüzey derinliği önce yazar, arkadakilerin parçaları gölgelendirilmeden elenir; alfa
-        // kesmeliler opaklardan sonra
+        // Front to back: the near surface writes the depth first, the fragments of those behind are rejected without
+        // shading; the alpha-tested ones after the opaques
         std::sort(s->Opaque.begin(), s->Opaque.end(), [](const OpaqueItem& a, const OpaqueItem& b) {
             if (a.SortKey != b.SortKey)
                 return a.SortKey < b.SortKey;
@@ -3433,12 +3499,12 @@ namespace Conqueror
         }
         s->FrameActive = false;
         s_MotionCur = nullptr;
-        // Görünümün opak çizim kaydı (GBAA / SRAA, ızgaranın ve TAAU'nun tam derinliği) burada kapanır: sonraki çizimler (başka bir
-        // görünümün BeginFrame'inden önce aynı karede yapılan önizleme / panel çizimleri) bu görünümün kaydına karışmasın
+        // The view's opaque draw record (GBAA / SRAA, the exact depth of the grid and of TAAU) closes here: so later draws (preview
+        // / panel draws made in the same frame before another view's BeginFrame) do not mix into this view's record
         s_GeometryCur = nullptr;
     }
 
-    // ------------------------------------------------------------------ Gizmo'lar
+    // ------------------------------------------------------------------ Gizmos
 
     static void DrawUnlit(const std::shared_ptr<Shader>& shader, const std::shared_ptr<Mesh>& mesh, const glm::mat4& viewProj,
                           const glm::mat4& transform, const glm::vec3& color, bool linearOutput)
@@ -3463,7 +3529,8 @@ namespace Conqueror
 
     namespace
     {
-        // Simge çizimi: görüş-izdüşümü ve çıktı (doğrusal HDR sahne / sRGB son görüntü) çağırana göre
+        // Icon drawing: the view-projection and the output (linear HDR scene / sRGB final image)
+        // depend on the caller
         void DrawIconQuad(const std::string& iconPath, const glm::vec3& position, const glm::vec3& cameraRight, const glm::vec3& cameraUp,
                           float worldSize, const glm::vec3& color, float alpha, const glm::mat4& viewProjection, bool linearOutput,
                           const std::shared_ptr<Mesh>& plane);
@@ -3478,7 +3545,7 @@ namespace Conqueror
     void Renderer3D::DrawGizmoIconOverlay(const std::string& iconPath, const glm::vec3& position, const glm::vec3& cameraRight, const glm::vec3& cameraUp,
                                           float worldSize, const glm::vec3& color, float alpha, const glm::mat4& viewProjection)
     {
-        // Son görüntünün ikinci eki (nesne kimliği, fareyle seçim) değişmez
+        // The second attachment of the final image (the object ID, mouse picking) does not change
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
         DrawIconQuad(iconPath, position, cameraRight, cameraUp, worldSize, color, alpha, viewProjection, false, s_PlaneMesh);
         glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -3499,7 +3566,8 @@ namespace Conqueror
             tex = Texture2D::Create(iconPath);
         if (!tex)
             return;
-        // Düzlem ağı XZ'de (-1..1, u = x, v = z): x -> kamera sağı, z -> kamera yukarısı, y -> kameraya
+        // The plane mesh in XZ (-1..1, u = x, v = z): x -> camera right, z -> camera up, y -> toward
+        // the camera
         const glm::vec3 toCamera = glm::normalize(glm::cross(cameraRight, cameraUp));
         const float h = worldSize * 0.5f;
         glm::mat4 transform(1.0f);

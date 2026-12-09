@@ -1073,7 +1073,7 @@ namespace Conqueror::Editor
 
         ImNodes::MiniMap(0.2f, ImNodesMiniMapLocation_BottomRight);
         ImNodes::EndNodeEditor();
-        m_GraphRectMin = ImGui::GetItemRectMin();   // graph alt penceresi
+        m_GraphRectMin = ImGui::GetItemRectMin();   // the graph child window
         m_GraphRectMax = ImGui::GetItemRectMax();
 
         // Update positions

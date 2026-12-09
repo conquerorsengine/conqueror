@@ -33,7 +33,7 @@ namespace Conqueror
     {
         if (LoadingProgress::Active())   // project-open splash screen (270)
             LoadingProgress::Report("", "Loading " + std::filesystem::path(path).filename().string());
-        // "rt://Ad": kamera render hedefi (SubViewport)
+        // "rt://Name": a camera render target (SubViewport)
         if (std::string target; RenderTargetRegistry::ParsePath(path, target))
             return RenderTargetRegistry::Acquire(target);
         // Custom Render Texture (.cqcrt): a texture the shader updates

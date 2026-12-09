@@ -5,8 +5,9 @@
 #endif
 
 #if defined(__EMSCRIPTEN__) || defined(__i386__) || defined(_M_IX86) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-// WebAssembly çalışma anında makine kodu üretemez (sayfa yeni kod yükleyemez); iOS / iPadOS App Store uygulamalarına çalıştırılabilir
-// bellek vermez; 32 bit x86'da değerler 16 bayt değil (JIT düzeni 16 bayt varsayar): ConquerorScript yorumlayıcıyla çalışır
+// WebAssembly cannot produce machine code at run time (the page cannot load new code); iOS / iPadOS do not give App Store apps
+// executable memory; on 32-bit x86 values are not 16 bytes (the JIT layout assumes 16 bytes): ConquerorScript runs with the
+// interpreter
 namespace Conqueror::CQS
 {
     bool CQSJit::IsSupported() { return false; }
@@ -29,14 +30,14 @@ namespace Conqueror::CQS
 
 // ConquerorScript JIT
 // ───────────────────
-// Bytecode yığın makinesidir; her komutun giriş yığın derinliği statik olarak bilinir
-// (derleyici dengeyi garanti eder, burada veri akışı analiziyle doğrulanır). Bu sayede işlenen
-// yığını slotları sabit [taban + derinlik*16] adreslerine dönüşür ve sljit ile yerel koda çevrilir:
-//   S0 = CQSVM*, S1 = CQSFrame*, S2 = çerçeve tabanı (Value*)
-// Sık işlemler (sabitler, yereller, globaller, int/float aritmetik, karşılaştırma+dal birleştirme,
-// doğruluk testleri, this alanları, liste indeksleme, return, GC güvenli noktası) satır içi üretilir.
-// Diğer her şey yorumlayıcıyla aynı anlamı taşıyan tek bir yardımcı (JitGeneric) üzerinden çalışır.
-// İstisnalar statik olarak en içteki try işleyicisine ya da ortak hata çıkışına yönlendirilir.
+// The bytecode is a stack machine; the input stack depth of every instruction is known statically
+// (the compiler guarantees the balance, here it is verified with data flow analysis). So the operand
+// stack slots become fixed [base + depth*16] addresses and are translated into native code with sljit:
+//   S0 = CQSVM*, S1 = CQSFrame*, S2 = the frame base (Value*)
+// Frequent operations (constants, locals, globals, int/float arithmetic, comparison+branch fusion,
+// truthiness tests, this fields, list indexing, return, GC safepoint) are generated inline.
+// Everything else runs through a single helper (JitGeneric) with the same semantics as the interpreter.
+// Exceptions are routed statically to the innermost try handler or the shared error exit.
 
 namespace Conqueror::CQS
 {
@@ -44,7 +45,7 @@ namespace Conqueror::CQS
     {
         static_assert(sizeof(Value) == 16, "JIT assumes 16-byte values");
 
-        constexpr sljit_sw kPay = 8;               // Value birliği (payload) ofseti
+        constexpr sljit_sw kPay = 8;               // The offset of the Value union (payload)
         constexpr sljit_sw kSlot = (sljit_sw)sizeof(Value);
         constexpr int T_NULL = (int)ValueType::Null;
         constexpr int T_BOOL = (int)ValueType::Bool;
@@ -52,11 +53,11 @@ namespace Conqueror::CQS
         constexpr int T_FLOAT = (int)ValueType::Float;
         constexpr int T_OBJ = (int)ValueType::Object;
 
-        // Nesne yerleşimi (çalışma anında doğrulanır)
+        // Object layout (verified at run time)
         struct Layout
         {
             bool     Valid = false;
-            bool     VectorOk = false;   // std::vector {begin, end, ...} düzeninde mi
+            bool     VectorOk = false;   // Is it in the std::vector {begin, end, ...} layout
             sljit_sw ObjType = 0;        // CQSObject::Type
             sljit_sw InstSlots = 0;      // CQSInstanceObject::Slots
             sljit_sw ListElems = 0;      // CQSListObject::Elements
@@ -66,7 +67,8 @@ namespace Conqueror::CQS
         Layout ComputeLayout(CQSVM* vm)
         {
             Layout L;
-            // offsetof eşdeğeri (sanal yıkıcılı sınıflar için offsetof koşullu desteklenir)
+            // An offsetof equivalent (offsetof is conditionally supported for classes with virtual
+            // destructors)
             alignas(64) static unsigned char probe[512];
             auto* inst = reinterpret_cast<CQSInstanceObject*>(probe);
             auto* list = reinterpret_cast<CQSListObject*>(probe);
@@ -89,10 +91,11 @@ namespace Conqueror::CQS
         }
 
         // ════════════════════════════════════════
-        //  Yardımcılar (C ABI)
+        //  Helpers (C ABI)
         // ════════════════════════════════════════
 
-        // Tek komut (kontrol akışı hariç). sp: komut öncesi ilk boş slot. 0: tamam, 1: istisna.
+        // A single instruction (except control flow). sp: the first free slot before the
+        // instruction. 0: ok, 1: exception.
         sljit_sw SLJIT_FUNC JitGeneric(CQSVM* vm, CQSFrame* frame, Value* sp, const CQSInstr* ins)
         {
             frame->IP = ins;
@@ -196,7 +199,8 @@ namespace Conqueror::CQS
                     Value* a = sp - 2;
                     const Value* b = sp - 1;
                     OpCode op = (OpCode)ins->Op;
-                    // Yorumlayıcıyla aynı hızlı yollar (JIT satır içi yolunu kaçıran durumlar)
+                    // The same fast paths as the interpreter (cases that miss the JIT's inline
+                    // path)
                     if (a->IsInt() && b->IsInt())
                     {
                         int64_t x = a->IntVal, y = b->IntVal;
@@ -358,7 +362,7 @@ namespace Conqueror::CQS
             return v->IsTruthy() ? 1 : 0;
         }
 
-        // 1: öğe var, 0: bitti, 2: hata
+        // 1: there is an element, 0: done, 2: error
         sljit_sw SLJIT_FUNC JitIterNext(CQSVM* vm, CQSFrame* frame, Value* sp, const CQSInstr* ins)
         {
             frame->IP = ins;
@@ -391,7 +395,7 @@ namespace Conqueror::CQS
         }
 
         // ════════════════════════════════════════
-        //  Kod üretici
+        //  Code generator
         // ════════════════════════════════════════
         class Codegen
         {
@@ -473,7 +477,7 @@ namespace Conqueror::CQS
                             break;
                     }
                 }
-                // Yakalanan yerel var mı (return'de upvalue kapatma gerekir)
+                // Is there a captured local (needs closing upvalues on return)
                 for (const Value& k : m_Fn->Constants)
                     if (k.IsObjType(ObjectType::Function))
                         for (auto& u : k.AsFunction()->Upvalues)
@@ -488,7 +492,8 @@ namespace Conqueror::CQS
                     return nullptr;
                 const auto& code = m_Fn->Code;
                 size_t n = code.size();
-                // (vm, frame, startPc): startPc != 0 -> döngü başlığına giriş (OSR, yorumlayıcıdan sıcak döngü geçişi)
+                // (vm, frame, startPc): startPc != 0 -> entry at a loop header (OSR, a hot loop transfer from the
+                // interpreter)
                 sljit_emit_enter(m_C, 0, SLJIT_ARGS3(W, P, P, W), 4 | SLJIT_ENTER_FLOAT(2), 3, 0);
                 sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R3, 0, SLJIT_S2, 0);
                 sljit_emit_op1(m_C, SLJIT_MOV_P, SLJIT_S2, 0, SLJIT_MEM1(SLJIT_S1), (sljit_sw)offsetof(CQSFrame, Base));
@@ -508,13 +513,13 @@ namespace Conqueror::CQS
                 {
                     m_Labels[pc] = sljit_emit_label(m_C);
                     if (m_Depth[pc] < 0)
-                        continue; // erişilemez
+                        continue; // unreachable
                     if (!EmitInstruction(pc))
                         return nullptr;
                     if (sljit_get_compiler_error(m_C))
                         return nullptr;
                 }
-                // Hata çıkışı
+                // Error exit
                 sljit_label* errorLabel = sljit_emit_label(m_C);
                 sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_S0, 0);
                 sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R1, 0, SLJIT_S2, 0);
@@ -522,7 +527,8 @@ namespace Conqueror::CQS
                 sljit_emit_return(m_C, SLJIT_MOV, SLJIT_IMM, 0);
                 for (sljit_jump* j : m_ErrorJumps)
                     sljit_set_label(j, errorLabel);
-                // try işleyicileri: yığını işleyici derinliğine indir, istisnayı it, işleyiciye atla
+                // try handlers: lower the stack to the handler depth, push the exception, jump to
+                // the handler
                 for (size_t h = 0; h < m_Fn->Handlers.size(); ++h)
                 {
                     const CQSTryHandler& th = m_Fn->Handlers[h];
@@ -559,7 +565,7 @@ namespace Conqueror::CQS
 
             static sljit_sw Off(int slot) { return (sljit_sw)slot * kSlot; }
 
-            // pc'deki bir hatanın gideceği yer
+            // Where an error at pc goes
             void BranchToError(sljit_jump* j, size_t pc)
             {
                 for (size_t h = 0; h < m_Fn->Handlers.size(); ++h)
@@ -589,14 +595,14 @@ namespace Conqueror::CQS
                 sljit_emit_icall(m_C, SLJIT_CALL, SLJIT_ARGS4(W, P, P, P, P), SLJIT_IMM, fnAddr);
             }
 
-            // Genel yardımcı + hata denetimi
+            // The generic helper + an error check
             void Generic(size_t pc)
             {
                 CallHelper(SLJIT_FUNC_ADDR(JitGeneric), m_Depth[pc], pc);
                 BranchToError(sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0), pc);
             }
 
-            // ── Değer kopyalama ──
+            // ── Value copying ──
             void CopySlot(int dst, int src)
             {
                 sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S2), Off(src));
@@ -638,7 +644,7 @@ namespace Conqueror::CQS
                 sljit_emit_op1(m_C, SLJIT_MOV_U8, reg, 0, SLJIT_MEM1(SLJIT_S2), Off(slot));
             }
 
-            // ── Aritmetik: int/int ve float/float satır içi ──
+            // ── Arithmetic: int/int and float/float inline ──
             void EmitArith(size_t pc, OpCode op)
             {
                 int d = m_Depth[pc];
@@ -660,7 +666,7 @@ namespace Conqueror::CQS
                     done[ndone++] = sljit_emit_jump(m_C, SLJIT_JUMP);
                     sljit_set_label(notIntA, sljit_emit_label(m_C));
                 }
-                // float / float  (Div: int/int da float'a çevrilerek)
+                // float / float  (Div: int/int too, converted to float)
                 sljit_jump* aNotFloat = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, T_FLOAT);
                 slow[nslow++] = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, T_FLOAT);
                 sljit_s32 fop = op == OpCode::Add ? SLJIT_ADD_F64 : op == OpCode::Sub ? SLJIT_SUB_F64 : op == OpCode::Mul ? SLJIT_MUL_F64 : SLJIT_DIV_F64;
@@ -672,7 +678,7 @@ namespace Conqueror::CQS
                 sljit_set_label(aNotFloat, aNotFloatL);
                 if (op == OpCode::Div)
                 {
-                    // int / int (bölen sıfır değilse) -> float
+                    // int / int (if the divisor is not zero) -> float
                     slow[nslow++] = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, T_INT);
                     slow[nslow++] = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, T_INT);
                     sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_S2), Off(b) + kPay);
@@ -692,14 +698,14 @@ namespace Conqueror::CQS
                     for (int i = 0; i < ndone; ++i) sljit_set_label(done[i], doneL);
                     return;
                 }
-                sljit_label* slowL = aNotFloatL; // a ne int ne float: yavaş yol
+                sljit_label* slowL = aNotFloatL; // a is neither int nor float: the slow path
                 for (int i = 0; i < nslow; ++i) sljit_set_label(slow[i], slowL);
                 Generic(pc);
                 sljit_label* doneL = sljit_emit_label(m_C);
                 for (int i = 0; i < ndone; ++i) sljit_set_label(done[i], doneL);
             }
 
-            // Yalnızca int/int satır içi (bit işlemleri, mod); diğerleri genel yardımcı
+            // Only int/int inline (bit operations, mod); the others through the generic helper
             void EmitIntBinary(size_t pc, OpCode op)
             {
                 int d = m_Depth[pc];
@@ -726,13 +732,14 @@ namespace Conqueror::CQS
                         break;
                     case OpCode::Mod:
                     {
-                        // y == 0 -> hata (genel yol); y == -1 -> 0 (INT_MIN % -1 taşmasını önle)
+                        // y == 0 -> error (the generic path); y == -1 -> 0 (prevents the INT_MIN %
+                        // -1 overflow)
                         slow.push_back(sljit_emit_cmp(m_C, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0));
                         sljit_jump* notMinusOne = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, -1);
                         sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_IMM, 0);
                         sljit_jump* store = sljit_emit_jump(m_C, SLJIT_JUMP);
                         sljit_set_label(notMinusOne, sljit_emit_label(m_C));
-                        // R0 = R0 % R1 (işaretli; DIVMOD kalanı R1'e yazar)
+                        // R0 = R0 % R1 (signed; DIVMOD writes the remainder into R1)
                         sljit_emit_op0(m_C, SLJIT_DIVMOD_SW);
                         sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_R1, 0);
                         sljit_set_label(store, sljit_emit_label(m_C));
@@ -763,7 +770,7 @@ namespace Conqueror::CQS
 
             static sljit_s32 FloatCond(OpCode op)
             {
-                // NaN ile her sıralı karşılaştırma yanlış, != doğru (IEEE)
+                // Every ordered comparison with NaN is false, != is true (IEEE)
                 switch (op)
                 {
                     case OpCode::Lt: return SLJIT_ORDERED_LESS;
@@ -775,7 +782,8 @@ namespace Conqueror::CQS
                 }
             }
 
-            // Karşılaştırma + (isteğe bağlı) dal: branchPc >= 0 ise jumpIfTrue'ya göre hedefe atlar
+            // A comparison + (optional) branch: if branchPc >= 0 it jumps to the target by
+            // jumpIfTrue
             void EmitCompare(size_t pc, OpCode op, int branchTarget, bool jumpIfTrue)
             {
                 int d = m_Depth[pc];
@@ -817,7 +825,7 @@ namespace Conqueror::CQS
                 }
                 else
                 {
-                    // Bayrak yerine dal ile 0/1 üret (platformlar arası güvenli)
+                    // Produce 0/1 with a branch instead of flags (safe across platforms)
                     sljit_jump* t = sljit_emit_fcmp(m_C, fcond, SLJIT_FR0, 0, SLJIT_FR1, 0);
                     sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R2, 0, SLJIT_IMM, 0);
                     sljit_jump* j = sljit_emit_jump(m_C, SLJIT_JUMP);
@@ -827,7 +835,7 @@ namespace Conqueror::CQS
                     StoreBoolFromR(a, SLJIT_R2);
                     done.push_back(sljit_emit_jump(m_C, SLJIT_JUMP));
                 }
-                // yavaş yol: genel karşılaştırma (Bool üretir), sonra dal
+                // the slow path: a generic comparison (produces a Bool), then the branch
                 sljit_label* slowL = sljit_emit_label(m_C);
                 sljit_set_label(slow1, slowL);
                 sljit_set_label(slow2, slowL);
@@ -842,7 +850,7 @@ namespace Conqueror::CQS
                 for (sljit_jump* j : done) sljit_set_label(j, doneL);
             }
 
-            // Koşul dalı (pop): slot doğruysa/yanlışsa hedefe
+            // A conditional branch (pop): to the target if the slot is truthy / falsy
             void EmitCondJump(int slot, bool jumpIfTrue, int targetPc)
             {
                 std::vector<sljit_jump*> done;
@@ -853,14 +861,14 @@ namespace Conqueror::CQS
                 m_Pending.emplace_back(sljit_emit_cmp(m_C, jumpIfTrue ? SLJIT_NOT_EQUAL : SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0), targetPc);
                 done.push_back(sljit_emit_jump(m_C, SLJIT_JUMP));
                 sljit_set_label(notBool, sljit_emit_label(m_C));
-                // null: her zaman yanlış
+                // null: always false
                 sljit_jump* notNull = sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, T_NULL);
                 if (jumpIfTrue)
                     done.push_back(sljit_emit_jump(m_C, SLJIT_JUMP));
                 else
                     m_Pending.emplace_back(sljit_emit_jump(m_C, SLJIT_JUMP), targetPc);
                 sljit_set_label(notNull, sljit_emit_label(m_C));
-                // diğer türler: IsTruthy
+                // the other types: IsTruthy
                 sljit_emit_op2(m_C, SLJIT_ADD, SLJIT_R0, 0, SLJIT_S2, 0, SLJIT_IMM, Off(slot));
                 sljit_emit_icall(m_C, SLJIT_CALL, SLJIT_ARGS1(W, P), SLJIT_IMM, SLJIT_FUNC_ADDR(JitTruthy));
                 m_Pending.emplace_back(sljit_emit_cmp(m_C, jumpIfTrue ? SLJIT_NOT_EQUAL : SLJIT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0), targetPc);
@@ -868,7 +876,7 @@ namespace Conqueror::CQS
                 for (sljit_jump* jd : done) sljit_set_label(jd, doneL);
             }
 
-            // R1 = nesne işaretçisi; nesne türü kind değilse slowJumps'a ekler
+            // R1 = the object pointer; adds to slowJumps if the object type is not kind
             void CheckObjectKind(int slot, ObjectType kind, std::vector<sljit_jump*>& slow)
             {
                 LoadType(SLJIT_R0, slot);
@@ -878,13 +886,13 @@ namespace Conqueror::CQS
                 slow.push_back(sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, (sljit_sw)kind));
             }
 
-            // R2 = vektör başlangıcı (R1 + vecOff); bayt indeksi R3 sınırın dışındaysa slow
+            // R2 = the vector start (R1 + vecOff); slow if the byte index R3 is out of bounds
             void LoadVectorBounds(sljit_sw vecOff, sljit_s32 byteIndexReg, sljit_sw byteIndexImm, std::vector<sljit_jump*>& slow)
             {
                 sljit_emit_op1(m_C, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), vecOff);
                 sljit_emit_op1(m_C, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), vecOff + (sljit_sw)sizeof(void*));
-                sljit_emit_op2(m_C, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R2, 0);   // boyut (bayt)
-                // index (bayt) < boyut  (işaretsiz: negatifler de yakalanır)
+                sljit_emit_op2(m_C, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R2, 0);   // size (bytes)
+                // index (bytes) < size  (unsigned: negatives are caught too)
                 slow.push_back(sljit_emit_cmp(m_C, SLJIT_LESS_EQUAL, SLJIT_R0, 0, byteIndexReg, byteIndexImm));
             }
 
@@ -921,7 +929,7 @@ namespace Conqueror::CQS
                         else CopyToAbs(&m_VM->GlobalValues()[ins.C], d - 1);
                         sljit_jump* done = sljit_emit_jump(m_C, SLJIT_JUMP);
                         sljit_set_label(undefined, sljit_emit_label(m_C));
-                        Generic(pc); // hata üretir
+                        Generic(pc); // produces an error
                         sljit_set_label(done, sljit_emit_label(m_C));
                         return true;
                     }
@@ -933,7 +941,7 @@ namespace Conqueror::CQS
                         std::vector<sljit_jump*> slow;
                         CheckObjectKind(0, ObjectType::Instance, slow);
                         LoadVectorBounds(m_L.InstSlots, SLJIT_IMM, (sljit_sw)ins.B * kSlot, slow);
-                        // R2 = slot dizisi
+                        // R2 = the slot array
                         if (op == OpCode::GetThisField)
                         {
                             sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), (sljit_sw)ins.B * kSlot);
@@ -966,7 +974,7 @@ namespace Conqueror::CQS
                         LoadType(SLJIT_R0, idxSlot);
                         slow.push_back(sljit_emit_cmp(m_C, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, T_INT));
                         CheckObjectKind(objSlot, ObjectType::List, slow);
-                        // R3 = indeks * 16
+                        // R3 = index * 16
                         sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_S2), Off(idxSlot) + kPay);
                         sljit_emit_op2(m_C, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 4);
                         LoadVectorBounds(m_L.ListElems, SLJIT_R3, 0, slow);
@@ -1004,7 +1012,7 @@ namespace Conqueror::CQS
 
                     case OpCode::Lt: case OpCode::Le: case OpCode::Gt: case OpCode::Ge: case OpCode::Eq: case OpCode::Ne:
                     {
-                        // Ardından JumpIfFalse/True geliyorsa (ve o bir dal hedefi değilse) birleştir
+                        // If a JumpIfFalse/True follows (and it is not a branch target), fuse them
                         size_t next = pc + 1;
                         if (next < m_Fn->Code.size() && !m_Target[next])
                         {
@@ -1039,7 +1047,7 @@ namespace Conqueror::CQS
                         return true;
                     case OpCode::Loop:
                     {
-                        // GC güvenli noktası: ayırma sayacı eşiği aştıysa topla
+                        // GC safepoint: collect if the allocation counter exceeded the threshold
                         CQSHeap& heap = CQSHeap::Get();
                         sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_MEM0(), (sljit_sw)heap.SinceGCAddress());
                         sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R1, 0, SLJIT_MEM0(), (sljit_sw)heap.ThresholdAddress());
@@ -1051,7 +1059,7 @@ namespace Conqueror::CQS
                     case OpCode::JumpIfFalse:
                     case OpCode::JumpIfTrue:
                         if (m_Fused.count(pc))
-                            return true; // karşılaştırmayla birleştirildi
+                            return true; // fused with the comparison
                         EmitCondJump(d - 1, op == OpCode::JumpIfTrue, ins.C);
                         return true;
                     case OpCode::JumpIfNullKeep:
@@ -1076,7 +1084,8 @@ namespace Conqueror::CQS
                     case OpCode::Return:
                     case OpCode::ReturnNull:
                     {
-                        // Önce upvalue'ları kapat: base[0] (this) yakalanmış olabilir, sonuç onu ezmeden önce kopyalanmalı
+                        // Close the upvalues first: base[0] (this) may be captured, it must be copied before the result
+                        // overwrites it
                         if (m_HasCaptures)
                         {
                             sljit_emit_op1(m_C, SLJIT_MOV, SLJIT_R0, 0, SLJIT_S0, 0);
@@ -1141,7 +1150,8 @@ namespace Conqueror::CQS
             if (!s_Layout->Valid)
                 fprintf(stderr, "[CQS] JIT disabled: unexpected object layout.\n");
         }
-        // StackTop ofseti VM örneğine göre aynıdır (aynı sınıf), ama yine de doğrula
+        // The StackTop offset is the same for every VM instance (the same class), but verify it
+        // anyway
         if (!s_Layout->Valid)
         {
             fn->JitFailed = true;

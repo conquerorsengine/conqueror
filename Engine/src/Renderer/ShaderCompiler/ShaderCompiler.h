@@ -18,9 +18,9 @@ namespace Conqueror
         std::string Type;          // "float", "vec3", "sampler2D", "Material" ...
         uint32_t ArraySize = 1;
         bool IsSampler = false;
-        bool IsBlock = false;      // uniform blok (UBO)
+        bool IsBlock = false;      // a uniform block (UBO)
         int Binding = -1;
-        uint32_t Size = 0;         // bayt (bloklar)
+        uint32_t Size = 0;         // bytes (blocks)
         int StageMask = 0;         // 1 << ShaderStage
     };
 

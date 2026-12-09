@@ -1,16 +1,16 @@
-// HarmonyOS'ta GLFW yok: motorun ve editörün kullandığı GLFW işlevleri burada ArkTS XComponent + OHNativeWindow + EGL ile
-// uygulanır (HarmonyOS 5+ PC "2in1", tablet; OpenHarmony NDK API 12+).
+// HarmonyOS has no GLFW: the GLFW functions the engine and the editor use are implemented here with ArkTS XComponent + OHNativeWindow + EGL
+// (HarmonyOS 5+ PC "2in1", tablet; OpenHarmony NDK API 12+).
 //
-// İş parçacıkları: XComponent geri çağrıları ArkTS ana (UI) iş parçacığında gelir, motor kendi iş parçacığında döner
-// (OHOSModule.cpp). Geri çağrılar olayları kilitli bir kuyruğa yazar; glfwPollEvents onları motor iş parçacığında GLFW geri
-// çağrılarına çevirir. Kareleri XComponent'in kare saati (OnFrame, ekran tazelemesi) sürer: glfwPollEvents bir sonraki
-// tazelemeyi bekler, böylece Application::RunFrame ekranla eşli çalışır.
-// Pencere = XComponent yüzeyinin OHNativeWindow'u üzerinde EGL yüzeyi (OpenGL ES 3.2, olmazsa 3.1 / 3.0). Yüzey yok edilirken
-// (uygulama arka plana geçti, pencere kapanıyor) UI iş parçacığı motor EGL yüzeyini bırakana kadar bekler; yüzey dönene kadar
-// glfwPollEvents bekler (oyun döngüsü duraklar).
-// Girdi: fare (düğmeler, hareket, tekerlek: ArkUI eksen olayı), klavye (XComponent tuş kodları GLFW tuşlarına; ASCII karakterler
-// tuştan, diğer metin giriş yönteminden InsertText ile), dokunma (ilk parmak = sol fare düğmesi). İmleç biçimi ve pencere
-// başlığı ArkTS'e istek olarak gider; pano OH_Pasteboard (API 13+, çalışma anında açılır) ya da süreç içi.
+// Threads: the XComponent callbacks come on the ArkTS main (UI) thread, the engine runs on its own thread
+// (OHOSModule.cpp). The callbacks write the events into a locked queue; glfwPollEvents turns them into GLFW callbacks
+// on the engine thread. The frames are driven by the XComponent's frame clock (OnFrame, the display refresh): glfwPollEvents waits for the next
+// refresh, so Application::RunFrame runs in step with the display.
+// Window = an EGL surface on the OHNativeWindow of the XComponent surface (OpenGL ES 3.2, otherwise 3.1 / 3.0). While the surface is destroyed
+// (the app went to the background, the window is closing) the UI thread waits until the engine releases the EGL surface; glfwPollEvents waits
+// until the surface comes back (the game loop pauses).
+// Input: mouse (buttons, motion, wheel: the ArkUI axis event), keyboard (XComponent key codes to GLFW keys; ASCII characters
+// from the key, other text from the input method with InsertText), touch (the first finger = the left mouse button). The cursor shape and the window
+// title go to ArkTS as requests; the clipboard is OH_Pasteboard (API 13+, opened at run time) or in-process.
 #if defined(__OHOS__)
 
 #include "OHOSInternal.h"
@@ -46,7 +46,7 @@ struct GLFWwindow
 {
     EGLSurface Surface = EGL_NO_SURFACE;
     EGLContext Context = EGL_NO_CONTEXT;
-    int Width = 0, Height = 0;   // piksel
+    int Width = 0, Height = 0;   // pixels
     void* User = nullptr;
     bool ShouldClose = false;
     double CursorX = 0.0, CursorY = 0.0;
@@ -63,11 +63,11 @@ struct GLFWwindow
     GLFWwindowclosefun CloseCallback = nullptr;
     GLFWwindowfocusfun FocusCallback = nullptr;
     GLFWwindowcontentscalefun ContentScaleCallback = nullptr;
-    // Motor tuş / düğme durumunu kare başına okur: aynı karede basılıp bırakılan (dokunma, hızlı tık) bırakma bir sonraki
-    // kareye ertelenir, yoksa tıklama hiç görülmez
+    // The engine reads the key / button state per frame: a release in the same frame as the press (a tap, a quick click)
+    // is deferred to the next frame, otherwise the click would never be seen
     uint64_t KeyPressFrame[GLFW_KEY_LAST + 1] = {};
     uint64_t MousePressFrame[GLFW_MOUSE_BUTTON_LAST + 1] = {};
-    std::vector<std::pair<int, int>> DeferredKeyUps;   // (tuş, tarama kodu)
+    std::vector<std::pair<int, int>> DeferredKeyUps;   // (key, scan code)
     std::vector<int> DeferredMouseUps;
     int CursorMode = GLFW_CURSOR_NORMAL;
 };
@@ -86,7 +86,7 @@ namespace
 {
     constexpr unsigned int kLogDomain = 0x3C51;
 
-    // UI iş parçacığından motora giden olay
+    // An event going from the UI thread to the engine
     struct Event
     {
         enum class Type
@@ -104,34 +104,34 @@ namespace
             Close,
         };
         Type Kind;
-        double X = 0.0, Y = 0.0;   // imleç konumu / kaydırma / yüzey boyutu
-        int A = 0;                 // düğme, tuş, karakter, açık / kapalı
-        int B = 0;                 // basılı mı (1 / 0)
-        int C = 0;                 // tarama kodu (XComponent tuş kodu)
-        int Mods = 0;              // GLFW_MOD_* değiştiricileri
+        double X = 0.0, Y = 0.0;   // cursor position / scroll / surface size
+        int A = 0;                 // button, key, character, on / off
+        int B = 0;                 // pressed or not (1 / 0)
+        int C = 0;                 // scan code (XComponent key code)
+        int Mods = 0;              // GLFW_MOD_* modifiers
     };
 
     struct State
     {
-        // ── UI iş parçacığı ile paylaşılan (Lock)
+        // ── Shared with the UI thread (Lock)
         std::mutex Lock;
         std::condition_variable Wake;
         std::vector<Event> Queue;
         OH_NativeXComponent* Component = nullptr;
-        OHNativeWindow* NativeWindow = nullptr;   // XComponent yüzeyi (yoksa null)
+        OHNativeWindow* NativeWindow = nullptr;   // the XComponent surface (null if none)
         int SurfaceWidth = 0, SurfaceHeight = 0;
-        uint64_t VSyncCount = 0;                  // OnFrame sayacı
-        bool SurfaceInUse = false;                // motor bu yerel pencereden EGL yüzeyi kurdu
-        bool DestroyAcked = false;                // motor EGL yüzeyini bıraktı
-        bool Destroy = false;                     // uygulama sonlanıyor
+        uint64_t VSyncCount = 0;                  // OnFrame counter
+        bool SurfaceInUse = false;                // the engine set up an EGL surface from this native window
+        bool DestroyAcked = false;                // the engine released the EGL surface
+        bool Destroy = false;                     // the app is ending
         bool EngineRunning = false;
         bool Focused = true;
-        // Değiştirme tuşları (UI iş parçacığı yazar)
+        // Modifier keys (written by the UI thread)
         bool LShift = false, RShift = false, LCtrl = false, RCtrl = false, LAlt = false, RAlt = false, LMeta = false, RMeta = false;
         bool CapsLock = false;
-        int32_t TouchId = -1;                     // fareyi süren parmak
+        int32_t TouchId = -1;                     // the finger driving the mouse
 
-        // ── Yalnız motor iş parçacığı
+        // ── Engine thread only
         EGLDisplay Display = EGL_NO_DISPLAY;
         EGLConfig Config = nullptr;
         GLFWwindow* Window = nullptr;
@@ -141,12 +141,12 @@ namespace
         GLFWvidmode Mode{};
         int MinorHint = 2;
         uint64_t ConsumedVSync = 0;
-        uint64_t Frame = 1;                       // glfwPollEvents sayacı
+        uint64_t Frame = 1;                       // glfwPollEvents counter
         std::string Clipboard;
-        std::string ClipboardRead;                // glfwGetClipboardString dönüşü (bir sonraki çağrıya kadar geçerli)
-        int CursorShape = 0;                      // ArkTS'e son bildirilen
+        std::string ClipboardRead;                // the glfwGetClipboardString return (valid until the next call)
+        int CursorShape = 0;                      // the last one reported to ArkTS
         bool CursorHidden = false;
-        float Scale = 0.0f;                       // ekran yoğunluğu (0 = okunmadı)
+        float Scale = 0.0f;                       // screen density (0 = not read)
         timespec Start{};
     };
     State s;
@@ -161,7 +161,7 @@ namespace
         OH_LOG_Print(LOG_APP, LOG_ERROR, kLogDomain, "Conqueror", "%{public}s", msg);
     }
 
-    // ── UI iş parçacığı: olay kuyruğu
+    // ── UI thread: the event queue
     void Push(const Event& e)
     {
         std::lock_guard<std::mutex> lock(s.Lock);
@@ -230,7 +230,8 @@ namespace
         }
     }
 
-    // Donanım klavyesinden ASCII karakter (ABD düzeni). Diğer diller / IME metni ArkTS giriş yönteminden InsertText ile gelir
+    // An ASCII character from the hardware keyboard (US layout). Other languages / IME text come from the ArkTS input method
+    // with InsertText
     unsigned int CharFor(int glfwKey, bool shift, bool caps)
     {
         if (glfwKey >= GLFW_KEY_A && glfwKey <= GLFW_KEY_Z)
@@ -274,7 +275,7 @@ namespace
         return m;
     }
 
-    // ── XComponent geri çağrıları (UI iş parçacığı)
+    // ── XComponent callbacks (UI thread)
     void UpdateSurfaceSize(OH_NativeXComponent* component, void* window)
     {
         uint64_t width = 0, height = 0;
@@ -317,8 +318,8 @@ namespace
             return;
         if (s.SurfaceInUse && s.EngineRunning && !s.Destroy)
         {
-            // Yerel pencere bu dönüşten sonra geçersizdir: motor EGL yüzeyini bırakana kadar bekle (en çok 3 sn; motor uzun bir
-            // iş yapıyorsa UI iş parçacığı donmasın)
+            // The native window is invalid after this returns: wait until the engine releases the EGL surface (at most 3 s; so
+            // the UI thread does not freeze if the engine is doing a long job)
             s.DestroyAcked = false;
             s.Queue.push_back({ Event::Type::SurfaceDestroyed });
             s.Wake.notify_all();
@@ -334,7 +335,7 @@ namespace
         OH_NativeXComponent_TouchEvent touch{};
         if (OH_NativeXComponent_GetTouchEvent(component, window, &touch) != OH_NATIVEXCOMPONENT_RESULT_SUCCESS)
             return;
-        // Fare ve dokunmatik yüzey de dokunma olayı üretir; onlar fare geri çağrısından gelir
+        // The mouse and the touchpad produce touch events too; those come from the mouse callback
         OH_NativeXComponent_EventSourceType source = OH_NATIVEXCOMPONENT_SOURCE_TYPE_UNKNOWN;
         if (OH_NativeXComponent_GetTouchEventSourceType(component, touch.id, &source) == OH_NATIVEXCOMPONENT_RESULT_SUCCESS &&
             (source == OH_NATIVEXCOMPONENT_SOURCE_TYPE_MOUSE || source == OH_NATIVEXCOMPONENT_SOURCE_TYPE_TOUCHPAD))
@@ -344,7 +345,7 @@ namespace
         {
             case OH_NATIVEXCOMPONENT_DOWN:
                 if (s.TouchId >= 0)
-                    return;   // ilk parmak fareyi sürer
+                    return;   // the first finger drives the mouse
                 s.TouchId = touch.id;
                 s.Queue.push_back({ Event::Type::MouseMove, touch.x, touch.y });
                 s.Queue.push_back({ Event::Type::MouseButton, touch.x, touch.y, GLFW_MOUSE_BUTTON_LEFT, 1 });
@@ -424,7 +425,7 @@ namespace
             return;
         const int mods = ModsLocked();
         s.Queue.push_back({ Event::Type::Key, 0.0, 0.0, glfwKey, down ? 1 : 0, (int)code, mods });
-        // Kısayol (Ctrl / Alt / Meta) değilse karakter
+        // A character if it is not a shortcut (Ctrl / Alt / Meta)
         if (down && !(mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER)))
             if (const unsigned int c = CharFor(glfwKey, (mods & GLFW_MOD_SHIFT) != 0, s.CapsLock))
                 s.Queue.push_back({ Event::Type::Char, 0.0, 0.0, (int)c });
@@ -440,7 +441,7 @@ namespace
     void OnBlur(OH_NativeXComponent*, void*)
     {
         {
-            // Odak giderken basılı kalan değiştirme tuşları (Alt+Tab ...) takılı kalmasın
+            // So modifier keys held while the focus leaves (Alt+Tab ...) do not stay stuck
             std::lock_guard<std::mutex> lock(s.Lock);
             s.LShift = s.RShift = s.LCtrl = s.RCtrl = s.LAlt = s.RAlt = s.LMeta = s.RMeta = false;
             s.Focused = false;
@@ -457,8 +458,8 @@ namespace
         s.Wake.notify_all();
     }
 
-    // Fare tekerleği / dokunmatik yüzey kaydırması (ArkUI eksen olayı). Bir tekerlek çentiği 15 birim sayılır (OpenHarmony çok
-    // modlu girdi biçimi; işaret aygıtta doğrulanmadı): CQ_OHOS_WHEEL_SCALE ile ölçek / yön değiştirilebilir
+    // Mouse wheel / touchpad scroll (the ArkUI axis event). One wheel notch counts as 15 units (the OpenHarmony multimodal
+    // input format; the sign is not verified on a device): the scale / direction can be changed with CQ_OHOS_WHEEL_SCALE
     void OnAxis(OH_NativeXComponent*, ArkUI_UIInputEvent* event, ArkUI_UIInputEvent_Type type)
     {
         if (type != ARKUI_UIINPUTEVENT_TYPE_AXIS || !event)
@@ -476,7 +477,7 @@ namespace
     OH_NativeXComponent_Callback s_SurfaceCallbacks{ &OnSurfaceCreated, &OnSurfaceChanged, &OnSurfaceDestroyed, &OnTouch };
     OH_NativeXComponent_MouseEvent_Callback s_MouseCallbacks{ &OnMouse, &OnHover };
 
-    // ── Motor iş parçacığı
+    // ── Engine thread
     float DensityScale()
     {
         if (s.Scale <= 0.0f)
@@ -545,8 +546,8 @@ namespace
         return true;
     }
 
-    // Kilit tutulmadan çağrılır. Çağıran yerel pencereyi kilit altında alırken SurfaceInUse'u işaretler: UI iş parçacığı o andan
-    // sonra gelen yok etmede motorun onayını bekler (yarım kurulan yüzey ölü pencereye bağlanmasın)
+    // Called without holding the lock. The caller marks SurfaceInUse while taking the native window under the lock: from then on
+    // the UI thread waits for the engine's confirmation on a destroy (so a half-built surface is not bound to a dead window)
     bool CreateSurface(GLFWwindow* w, OHNativeWindow* native)
     {
         if (native && s.Display != EGL_NO_DISPLAY)
@@ -587,7 +588,8 @@ namespace
         eglMakeCurrent(s.Display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         eglDestroySurface(s.Display, w->Surface);
         w->Surface = EGL_NO_SURFACE;
-        // Bağlam yüzeysiz geçerli kalsın (motor arka planda kaynak bırakabilir; EGL_KHR_surfaceless_context)
+        // So the context stays current without a surface (the engine may release resources in the
+        // background; EGL_KHR_surfaceless_context)
         if (s.Current == w)
             eglMakeCurrent(s.Display, EGL_NO_SURFACE, EGL_NO_SURFACE, w->Context);
     }
@@ -670,7 +672,7 @@ namespace
         }
     }
 
-    // Yeni kare: önceki karede ertelenen bırakmalar uygulanır
+    // A new frame: the releases deferred in the previous frame are applied
     void BeginFrame()
     {
         ++s.Frame;
@@ -693,8 +695,8 @@ namespace
         w->DeferredMouseUps.clear();
     }
 
-    // Kuyruktaki olayları işler. waitVSync: bir sonraki ekran tazelemesini (OnFrame) bekle; kare saati gelmezse (yüzey gizli,
-    // eski sistem) en çok 50 ms
+    // Processes the queued events. waitVSync: wait for the next display refresh (OnFrame); at most 50 ms if the frame clock
+    // does not come (the surface is hidden, an old system)
     void PumpEvents(bool waitVSync, bool block)
     {
         std::vector<Event> events;
@@ -714,7 +716,7 @@ namespace
             Dispatch(e);
     }
 
-    // Kare saati, girdi ve tekerlek geri çağrılarını kaydeder (ArkTS ana iş parçacığı)
+    // Registers the frame clock, input and wheel callbacks (the ArkTS main thread)
     void RegisterCallbacks(OH_NativeXComponent* component)
     {
         OH_NativeXComponent_RegisterCallback(component, &s_SurfaceCallbacks);
@@ -726,7 +728,8 @@ namespace
         OH_NativeXComponent_RegisterUIInputEventCallback(component, &OnAxis, ARKUI_UIINPUTEVENT_TYPE_AXIS);
     }
 
-    // ── Pano: OH_Pasteboard (API 13+) ve UDMF düz metin kaydı, çalışma anında açılır (API 12 cihazlarda süreç içi pano)
+    // ── Clipboard: OH_Pasteboard (API 13+) and the UDMF plain text record, opened at run time (an in-process clipboard
+    // on API 12 devices)
     struct Pasteboard
     {
         using CreateFn = void* (*)();
@@ -813,7 +816,8 @@ namespace
             return ok;
         }
 
-        // Okuma izni (ohos.permission.READ_PASTEBOARD) yoksa sistem boş / hata döndürür: false
+        // Without the read permission (ohos.permission.READ_PASTEBOARD) the system returns empty /
+        // an error: false
         bool Read(std::string& out)
         {
             if (!Ready) return false;
@@ -884,7 +888,7 @@ namespace Conqueror::OHOS::Detail
 
     void InsertText(const std::string& utf8)
     {
-        // UTF-8 -> kod noktaları
+        // UTF-8 -> code points
         std::lock_guard<std::mutex> lock(s.Lock);
         for (size_t i = 0; i < utf8.size();)
         {
@@ -931,7 +935,7 @@ namespace Conqueror::OHOS::Detail
     }
 }
 
-// ══════════════════════════════════════════ GLFW API (motor iş parçacığı)
+// ══════════════════════════════════════════ GLFW API (engine thread)
 extern "C"
 {
     int glfwInit(void)
@@ -974,15 +978,15 @@ extern "C"
 
     GLFWwindow* glfwCreateWindow(int, int, const char* title, GLFWmonitor*, GLFWwindow*)
     {
-        if (s.Window) return nullptr;   // tek pencere (XComponent yüzeyi); ek pencereler bu platformda açılmaz
-        // XComponent yüzeyini bekle
+        if (s.Window) return nullptr;   // a single window (the XComponent surface); extra windows do not open on this platform
+        // wait for the XComponent surface
         OHNativeWindow* native = nullptr;
         {
             std::unique_lock<std::mutex> lock(s.Lock);
             s.Wake.wait(lock, [] { return s.NativeWindow != nullptr || s.Destroy; });
             native = s.NativeWindow;
             s.SurfaceInUse = native != nullptr;
-            // Yüzey olayları kuyrukta kalmasın (pencere şimdi kuruluyor)
+            // So the surface events do not stay in the queue (the window is being set up now)
             s.Queue.erase(std::remove_if(s.Queue.begin(), s.Queue.end(), [](const Event& e) {
                 return e.Kind == Event::Type::SurfaceCreated || e.Kind == Event::Type::SurfaceChanged; }), s.Queue.end());
         }
@@ -1063,7 +1067,7 @@ extern "C"
         if (s.Display != EGL_NO_DISPLAY) eglSwapInterval(s.Display, interval);
     }
 
-    // EGL 1.4'te eglGetProcAddress çekirdek GLES işlevlerini döndürmek zorunda değil: önce libGLESv3'ten
+    // In EGL 1.4 eglGetProcAddress does not have to return the core GLES functions: from libGLESv3 first
     GLFWglproc glfwGetProcAddress(const char* name)
     {
         static void* gles = dlopen("libGLESv3.so", RTLD_NOW | RTLD_LOCAL);
@@ -1079,7 +1083,8 @@ extern "C"
     {
         BeginFrame();
         PumpEvents(true, false);
-        // Yüzey yok (arka plan, simge durumu): pencere dönene ya da kapanış istenene kadar bekle
+        // No surface (background, minimised): wait until the window comes back or quitting is
+        // requested
         for (;;)
         {
             GLFWwindow* w = s.Window;
@@ -1178,7 +1183,7 @@ extern "C"
         if (x) *x = w ? w->CursorX : 0.0;
         if (y) *y = w ? w->CursorY : 0.0;
     }
-    // Uygulamalar sistem imlecini taşıyamaz: yalnız motorun gördüğü konum değişir
+    // Apps cannot move the system cursor: only the position the engine sees changes
     void glfwSetCursorPos(GLFWwindow* w, double x, double y) { if (w) { w->CursorX = x; w->CursorY = y; } }
 
     void glfwSetInputMode(GLFWwindow* w, int mode, int value)
@@ -1212,7 +1217,8 @@ extern "C"
     }
     uint64_t glfwGetTimerFrequency(void) { return 1000000000ull; }
 
-    // Oyun kumandası: OpenHarmony NDK'da kumanda API'si yok (HarmonyOS GameController Kit ayrı SDK); kumanda bağlı görünmez
+    // Gamepad: the OpenHarmony NDK has no gamepad API (the HarmonyOS GameController Kit is a separate SDK); no gamepad
+    // shows as connected
     int glfwJoystickPresent(int) { return GLFW_FALSE; }
     int glfwJoystickIsGamepad(int) { return GLFW_FALSE; }
     const char* glfwGetJoystickName(int) { return nullptr; }
@@ -1237,7 +1243,7 @@ extern "C"
         if (rev) *rev = 0;
     }
 
-    // ── İmleç: ArkTS pointer.setPointerStyle ile (Index.ets)
+    // ── Cursor: with ArkTS pointer.setPointerStyle (Index.ets)
     GLFWcursor* glfwCreateCursor(const GLFWimage*, int, int) { return new GLFWcursor{ GLFW_ARROW_CURSOR }; }
     GLFWcursor* glfwCreateStandardCursor(int shape) { return new GLFWcursor{ shape }; }
     void glfwDestroyCursor(GLFWcursor* cursor) { delete cursor; }
@@ -1284,7 +1290,7 @@ extern "C"
         if (widthMM) *widthMM = 0;
         if (heightMM) *heightMM = 0;
     }
-    // Ekran yoğunluğu (vp başına piksel, 160 dpi = 1.0): ImGui ve arayüz ölçeği
+    // Screen density (pixels per vp, 160 dpi = 1.0): the ImGui and UI scale
     void glfwGetMonitorContentScale(GLFWmonitor*, float* xscale, float* yscale)
     {
         const float scale = DensityScale();
@@ -1293,7 +1299,8 @@ extern "C"
     }
     void glfwGetWindowContentScale(GLFWwindow*, float* xscale, float* yscale) { glfwGetMonitorContentScale(nullptr, xscale, yscale); }
 
-    // Vulkan yüzeyi yok (VK_OHOS_surface arka ucu henüz yazılmadı; OpenGL ES): VK_ERROR_EXTENSION_NOT_PRESENT
+    // No Vulkan surface (the VK_OHOS_surface back end is not written yet; OpenGL ES):
+    // VK_ERROR_EXTENSION_NOT_PRESENT
     int glfwVulkanSupported(void) { return GLFW_FALSE; }
     const char** glfwGetRequiredInstanceExtensions(uint32_t* count)
     {
@@ -1302,7 +1309,7 @@ extern "C"
     }
     int glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) { return -7; }
 
-    // glfw3native.h EGL erişimi (OpenXR / birlikte çalışma kodu zayıf bağla arar)
+    // glfw3native.h EGL access (OpenXR / interop code looks it up with a weak link)
     EGLDisplay glfwGetEGLDisplay(void) { return s.Display; }
     EGLContext glfwGetEGLContext(GLFWwindow* w) { return w ? w->Context : EGL_NO_CONTEXT; }
     EGLSurface glfwGetEGLSurface(GLFWwindow* w) { return w ? w->Surface : EGL_NO_SURFACE; }

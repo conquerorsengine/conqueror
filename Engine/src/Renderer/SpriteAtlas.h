@@ -23,7 +23,7 @@ namespace Conqueror
         int MaxSize = 2048;
         bool PointFilter = false;           // pixel art
         bool IncludeInBuild = true;         // if off, the atlas is not used at run time
-        // Paketleme sonucu
+        // The packing result
         struct Entry { std::string Source; glm::ivec4 Rect{ 0 }; };   // project-relative source, the atlas pixel (x, y bottom-left, w, h)
         std::vector<Entry> Packed;
         glm::ivec2 PackedSize{ 0 };
@@ -48,8 +48,8 @@ namespace Conqueror
         struct Lookup
         {
             std::shared_ptr<Texture2D> Texture;
-            glm::vec2 Offset{ 0.0f };   // piksel
-            glm::vec2 Size{ 0.0f };     // atlas boyutu
+            glm::vec2 Offset{ 0.0f };   // pixels
+            glm::vec2 Size{ 0.0f };     // the atlas size
         };
         CQ_API bool Find(const std::string& sourceTexturePath, Lookup& out);
         // The atlas files changed (packing, deletion): the table is rebuilt

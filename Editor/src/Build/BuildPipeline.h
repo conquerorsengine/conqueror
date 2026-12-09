@@ -17,7 +17,7 @@ namespace Conqueror::Editor
         std::filesystem::path ProjectDir;
         std::filesystem::path ProjectFile;       // .cqproj
         ProjectConfig Config;                    // the copy at build time
-        std::filesystem::path OutputDir;         // mutlak
+        std::filesystem::path OutputDir;         // absolute
         std::filesystem::path EngineBinDir;      // the folder of the editor executable (ConquerorsRuntime is here)
         bool BuildRuntimeIfMissing = true;
         bool RunAfterBuild = false;

@@ -1,6 +1,6 @@
 // First Person arena: a grid floor, walls, platforms, physics cubes and shooting targets; the
 // player: first-person arms + a pistol + a sniper rifle.
-// @EditorCamera 40 33 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 40 33 0 0 1 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-50, -40);
 ShooterFX();
 

@@ -47,7 +47,7 @@ namespace Conqueror
         static void QueryOpenGL();
         static void QueryVulkan();
         
-        // Performance tier tahmin et
+        // Estimate the performance tier
         static GPUInfo::Tier EstimatePerformanceTier();
         
     private:

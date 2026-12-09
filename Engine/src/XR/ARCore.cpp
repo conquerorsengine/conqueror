@@ -40,7 +40,7 @@ namespace Conqueror::ARCore
             return env[0] == '1';
         return Project::GetActive() && Project::GetActive()->GetConfig().XR.ARCore;
 #elif defined(CQ_PLATFORM_IOS)
-        // XR Plug-in Management > ARKit (iOS sekmesi); CQ_ARKIT=1 zorlar
+        // XR Plug-in Management > ARKit (the iOS tab); CQ_ARKIT=1 forces it
         if (const char* env = std::getenv("CQ_ARKIT"))
             return env[0] == '1';
         return Project::GetActive() && Project::GetActive()->GetConfig().XR.ARKit;

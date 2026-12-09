@@ -289,7 +289,7 @@ namespace Conqueror::CQS
                         cp = cp * 16 + (uint32_t)d;
                     }
                     i += digits;
-                    // UTF-8 kodla
+                    // encode as UTF-8
                     if (cp < 0x80) out += (char)cp;
                     else if (cp < 0x800) { out += (char)(0xC0 | (cp >> 6)); out += (char)(0x80 | (cp & 0x3F)); }
                     else if (cp < 0x10000) { out += (char)(0xE0 | (cp >> 12)); out += (char)(0x80 | ((cp >> 6) & 0x3F)); out += (char)(0x80 | (cp & 0x3F)); }

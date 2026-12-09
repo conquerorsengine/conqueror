@@ -35,7 +35,7 @@ namespace Conqueror
         CQ_API void RegisterComponents();
         void RegisterNatives(Scripting::NativeRegistry* vm);
 
-        // Touch Interface: ekran denetimleri
+        // Touch Interface: screen controls
         struct TouchControl
         {
             std::string Name, Type;     // Joystick / Button

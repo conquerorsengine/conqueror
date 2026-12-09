@@ -10,7 +10,7 @@ namespace Conqueror::Math {
 
     class CQ_API Topology {
     public:
-        // Mesh topolojisi temel bilgileri
+        // Basic mesh topology info
         static int CalculateEulerCharacteristic(int vertexCount, int edgeCount, int faceCount);
         
         // Area of a polygon (any planar polygon)

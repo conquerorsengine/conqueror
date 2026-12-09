@@ -23,7 +23,7 @@ in vec2 v_UV;
 
 uniform sampler2D u_Current;      // this frame's ray march (rgb in-scattering, a transmittance)
 uniform sampler2D u_History;      // the previous frame's accumulated clouds
-uniform mat4 u_InvViewProj;       // bu karenin bulut matrisi
+uniform mat4 u_InvViewProj;       // this frame's cloud matrix
 uniform mat4 u_PrevViewProj;      // the previous frame's cloud matrix
 uniform vec3 u_CameraPos;
 uniform vec2 u_Texel;             // quarter resolution texel size (uv)

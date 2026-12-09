@@ -84,7 +84,7 @@ namespace Conqueror::Installs
             return !ec;
         }
 
-        // Yalnız kurulum kökünün İÇİNDEKİ bir yolu siler (kökün kendisini ya da dışını asla)
+        // Deletes only a path INSIDE the install root (never the root itself or outside it)
         bool RemoveInsideRoot(const fs::path& path)
         {
             std::error_code ec;
@@ -144,7 +144,7 @@ namespace Conqueror::Installs
             try { return v.as<bool>(); } catch (...) { return false; }
         }
 
-        // Sürüm metni ("v0.575.3", "Conqueror's Engine 0.575.3") içindeki ilk "a.b.c"
+        // The first "a.b.c" in the version text ("v0.575.3", "Conqueror's Engine 0.575.3")
         std::string ExtractVersion(const std::string& text)
         {
             for (size_t i = 0; i < text.size(); ++i)
@@ -164,7 +164,7 @@ namespace Conqueror::Installs
                     std::string v = text.substr(i, j - i);
                     while (!v.empty() && v.back() == '.')
                         v.pop_back();
-                    // "-rc1" gibi ön sürüm eki
+                    // a pre-release suffix like "-rc1"
                     if (j < text.size() && text[j] == '-')
                     {
                         size_t k = j + 1;
@@ -186,7 +186,7 @@ namespace Conqueror::Installs
             return ec ? p : r;
         }
 
-        // JDK kökündeki "release" dosyasından JAVA_VERSION
+        // JAVA_VERSION from the "release" file in the JDK root
         std::string JdkVersion(const fs::path& home)
         {
             std::ifstream in(home / "release");
@@ -225,8 +225,9 @@ namespace Conqueror::Installs
         }
     }
 
-    // Kurulum düzeni: <kök>/bin (editör, Hub, oyuncu), <kök>/lib (paylaşımlı kitaplıklar), <kök>/Modules, <kök>/Tools,
-    // <kök>/conqueror-install.json. Editör ve Hub kendi klasörünü (bin) verir: modüller bir üstte
+    // Install layout: <root>/bin (the editor, the Hub, the player), <root>/lib (shared libraries), <root>/Modules,
+    // <root>/Tools, <root>/conqueror-install.json. The editor and the Hub give their own folder (bin): the modules are
+    // one level up
     fs::path InstallRootOf(const fs::path& dir)
     {
         std::error_code ec;
@@ -254,7 +255,7 @@ namespace Conqueror::Installs
         return fs::current_path();
     }
 
-    // ------------------------------------------------------------------ kanallar
+    // ------------------------------------------------------------------ channels
     const char* ChannelName(Channel channel)
     {
         switch (channel)
@@ -278,7 +279,7 @@ namespace Conqueror::Installs
         return Channel::Official;
     }
 
-    // ------------------------------------------------------------------ konum ve kayıt
+    // ------------------------------------------------------------------ location and registry
     fs::path DefaultInstallRoot()
     {
 #if defined(_WIN32)
@@ -350,7 +351,7 @@ namespace Conqueror::Installs
         for (const auto& i : installs)
         {
             if (i.Bundled)
-                continue;   // Hub'ın kendi editörü her açılışta yeniden eklenir
+                continue;   // The Hub's own editor is added again on every start
             out << YAML::BeginMap;
             out << YAML::Key << "Version" << YAML::Value << i.Version;
             out << YAML::Key << "Channel" << YAML::Value << ChannelName(i.Kind);
@@ -451,7 +452,7 @@ namespace Conqueror::Installs
     fs::path EditorExecutable(const fs::path& installDir)
     {
         std::error_code ec;
-        // 395: yeni ad (ConquerorsEngine) ve eski sürümlerin adı (ConquerorEngine)
+        // 395: the new name (ConquerorsEngine) and the name of older versions (ConquerorEngine)
         for (const char* name : { ExecutableNames::Editor, ExecutableNames::EditorLegacy })
         {
             const std::string exe = Exe(name);
@@ -499,7 +500,7 @@ namespace Conqueror::Installs
             {
             }
         }
-        // Editörün kendisine sor (pencere açmadan sürümü yazar ve çıkar)
+        // Ask the editor itself (it prints the version without opening a window and exits)
         const fs::path exe = EditorExecutable(installDir);
         if (exe.empty())
             return {};
@@ -528,7 +529,7 @@ namespace Conqueror::Installs
             const fs::path dir = InstallRootOf(installDir) / "Modules" / id;
             if (fs::is_directory(dir / "bin", ec))
                 bins.push_back(dir / "bin");
-            // Paketlenmiş araç zincirleri: Modules/<id>/<araç>/bin (jdk/bin, dotnet, zig, rust/bin ...)
+            // Packaged toolchains: Modules/<id>/<tool>/bin (jdk/bin, dotnet, zig, rust/bin ...)
             for (const auto& e : fs::directory_iterator(dir, ec))
             {
                 if (!e.is_directory(ec))
@@ -587,7 +588,8 @@ namespace Conqueror::Installs
         while (!key.empty() && key.back() == '-')
             key.pop_back();
         const std::string id = PlatformModuleId(platform);
-        // Android ailesi (TV, Automotive, ChromeOS, Quest, Android XR) aynı ARM64 oyuncuyu kullanır: player/android
+        // The Android family (TV, Automotive, ChromeOS, Quest, Android XR) uses the same ARM64 player:
+        // player/android
         if (id == "android" || id == "meta-quest" || id == "android-xr")
             key = "android";
         const fs::path dir = InstallRootOf(installDir) / "Modules" / id / "player" / key;
@@ -600,7 +602,7 @@ namespace Conqueror::Installs
         return fs::is_regular_file(ExecutableNames::Find(dir / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, windows), ec) ? dir : fs::path();
     }
 
-    // ------------------------------------------------------------------ katalog
+    // ------------------------------------------------------------------ catalogue
     const std::vector<ModuleInfo>& Catalog()
     {
         static const std::vector<ModuleInfo> catalog = [] {
@@ -618,8 +620,8 @@ namespace Conqueror::Installs
                 m.Default = def;
                 c.push_back(std::move(m));
             };
-            // Platformlar: hazır derlenmiş oyuncu (motor kaynaktan derlenmez); yalnız işletim sistemi üreticisinin kendi araçları
-            // (Xcode, QNX SDP) lisans gereği kullanıcının bilgisayarında olmalı
+            // Platforms: a prebuilt player (the engine is not built from source); only the operating system vendor's own tools
+            // (Xcode, QNX SDP) must be on the user's computer because of their licences
             add("linux", "Linux Build Support (x86_64)", "Platforms", "Prebuilt player for 64-bit Linux desktops.", {}, {}, false, true);
             add("linux-arm64", "Linux Build Support (ARM64)", "Platforms", "Prebuilt player for ARM64 Linux (Raspberry Pi 4 / 5, ARM servers, ARM laptops).", {});
             add("linux-extra", "Linux Build Support (other CPUs)", "Platforms", "Prebuilt players for i386, ARMhf, RISC-V 64, PowerPC 64 LE and LoongArch 64.", {});
@@ -631,7 +633,8 @@ namespace Conqueror::Installs
                 "Prebuilt ARM64 player, APK / AAB packaging and signing. Also Android TV, ChromeOS and Android Automotive.", { "jdk", "android-sdk" });
             add("meta-quest", "Meta Quest Build Support", "Platforms", "OpenXR player for Meta Quest headsets (Android based).", { "jdk", "android-sdk" });
             add("android-xr", "Android XR Build Support", "Platforms", "OpenXR player for Android XR headsets.", { "jdk", "android-sdk" });
-            // Apple ve QNX / HarmonyOS: paketleyiciler editörle gelir (Tools/), üreticinin SDK'sı lisans gereği kullanıcıda olmalı
+            // Apple and QNX / HarmonyOS: the packagers come with the editor (Tools/), the vendor's SDK must be with the user
+            // because of its licence
             add("ios", "iOS Build Support", "Platforms", "Xcode project and packager for the iOS / iPadOS player (comes with the editor). Building and signing need Xcode, which Apple's license allows only on a Mac.",
                 { "xcode" }, { "macos" }, true);
             add("bsd", "BSD Build Support", "Platforms", "Prebuilt players for FreeBSD, OpenBSD and NetBSD (x86_64).", {});
@@ -639,7 +642,7 @@ namespace Conqueror::Installs
             add("embedded-linux", "Embedded Linux Build Support", "Platforms", "Prebuilt ARM64 Wayland / OpenGL ES player for Yocto, Buildroot and Automotive Grade Linux boards.", {});
             add("qnx", "QNX Build Support", "Platforms", "Player build scripts for QNX 8 (come with the editor). Needs the QNX Software Development Platform (commercial license).", { "qnx-sdp" }, {}, true);
             add("harmonyos", "HarmonyOS Build Support", "Platforms", "OpenHarmony / HarmonyOS NEXT player project and HAP packager (come with the editor). Needs the OpenHarmony native SDK.", { "ohos-sdk" }, {}, true);
-            // Diller: her betik dili ayrı modül
+            // Languages: every scripting language a separate module
             add("luaq", "LuaQ", "Languages", "The engine's main scripting language. Always included.", {}, {}, true, true);
             add("conquerorscript", "ConquerorScript", "Languages", "Small built-in scripting language. Always included.", {}, {}, true, true);
             add("visual", "Visual Scripting", "Languages", "Node-based scripting. Always included.", {}, {}, true, true);
@@ -883,7 +886,7 @@ namespace Conqueror::Installs
         return r;
     }
 
-    // ------------------------------------------------------------------ sürümler
+    // ------------------------------------------------------------------ versions
     std::string ReleasesApiUrl()
     {
         const std::string env = Env("CQ_RELEASES_API");
@@ -923,7 +926,7 @@ namespace Conqueror::Installs
         if (pa == pb)
             return 0;
         if (pa.empty())
-            return 1;    // ön eki olmayan daha yeni
+            return 1;    // newer without a prefix
         if (pb.empty())
             return -1;
         return pa < pb ? -1 : 1;
@@ -963,7 +966,8 @@ namespace Conqueror::Installs
                     if (name == "conqueror-release.json")
                         r.ManifestUrl = url;
                 }
-                // Bildirim yoksa adlandırmadan editör arşivi: ConquerorEngine-<sürüm>-<host>.tar.gz / .tar.zst
+                // The editor archive by naming if there is no manifest:
+                // ConquerorEngine-<version>-<host>.tar.gz / .tar.zst
                 for (const auto& [name, url] : r.Assets)
                     if (name.find("ConquerorEngine-") == 0 && name.find(HostId()) != std::string::npos)
                     {
@@ -1037,7 +1041,7 @@ namespace Conqueror::Installs
                 if (n["bundles"] && n["bundles"].IsSequence())
                     for (const auto& b : n["bundles"])
                         mod.Bundles.push_back(b.as<std::string>());
-                // Modül arşivi işletim sistemine göre (paketlenmiş araç zinciri) ya da ortak ("any")
+                // A module archive per operating system (a packaged toolchain) or shared ("any")
                 const YAML::Node assets = n["assets"];
                 for (const std::string& key : { HostId(), HostOS(), std::string("any") })
                 {
@@ -1049,7 +1053,7 @@ namespace Conqueror::Installs
                     mod.Sha256 = Str(a, "sha256");
                     mod.Size = U64(a, "size");
                     mod.InstalledSize = U64(a, "installed_size");
-                    // Paketlenmiş araç zinciri işletim sistemine göre değişir (ör. llvm-mingw yalnız Windows'ta)
+                    // A packaged toolchain changes with the operating system (e.g. llvm-mingw only on Windows)
                     if (a["bundles"] && a["bundles"].IsSequence())
                     {
                         mod.Bundles.clear();
@@ -1060,7 +1064,7 @@ namespace Conqueror::Installs
                 }
                 release.Modules.push_back(std::move(mod));
             }
-            // Editörün içinde gelen diller her sürümde var
+            // The languages that come inside the editor are in every version
             for (const auto& c : Catalog())
                 if (c.BuiltIn && std::none_of(release.Modules.begin(), release.Modules.end(), [&](const ModuleInfo& x) { return x.Id == c.Id; }))
                     release.Modules.push_back(c);
@@ -1092,7 +1096,7 @@ namespace Conqueror::Installs
         return text;
     }
 
-    // ------------------------------------------------------------------ ağ
+    // ------------------------------------------------------------------ network
     bool FetchText(const std::string& url, std::string& out, std::string& error)
     {
         const std::string curl = CurlProgram();
@@ -1218,7 +1222,7 @@ namespace Conqueror::Installs
 #endif
     }
 
-    // ------------------------------------------------------------------ kurulum işi
+    // ------------------------------------------------------------------ install job
     namespace
     {
         void SetStep(Job& job, const std::string& step)
@@ -1265,7 +1269,8 @@ namespace Conqueror::Installs
             total = std::max<uint64_t>(total, 1);
             uint64_t done = 0;
 
-            // Hazırlık klasörü: yeni kurulum / güncelleme yarım kalırsa eski kurulum bozulmaz
+            // A staging folder: if a new install / update is left half done, the old install is not
+            // broken
             const fs::path staging = req.AddToExisting ? req.Target : fs::path(req.Target.string() + ".partial");
             if (!req.AddToExisting)
             {
@@ -1354,7 +1359,8 @@ namespace Conqueror::Installs
                         Fail(job, "This version is already installed in " + req.Target.string());
                         return;
                     }
-                    // ConquerorX güncellemesi: eski yapı kenara, yenisi yerine, eskisi silinir
+                    // ConquerorX update: the old build aside, the new one in its place, the old one
+                    // deleted
                     const fs::path old = req.Target.string() + ".old";
                     RemoveInsideRoot(old);
                     fs::rename(req.Target, old, ec);

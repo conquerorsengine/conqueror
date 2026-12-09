@@ -12,30 +12,30 @@
 
 namespace Conqueror {
 
-    // Platforma özel oyuncu ayarları (Unity Player Settings platform sekmeleri). Konsollar yok.
+    // Platform-specific player settings (the Unity Player Settings platform tabs). No consoles.
     struct MacPlayerSettings
     {
-        std::string BundleIdentifier;                 // boşsa com.<şirket>.<ürün>
+        std::string BundleIdentifier;                 // com.<company>.<product> if empty
         std::string BuildNumber = "1";                // CFBundleVersion
         std::string MinimumVersion = "11.0";          // LSMinimumSystemVersion
         std::string Category = "public.app-category.games";
-        std::string CameraUsage;                      // NSCameraUsageDescription (kamera kullanan oyunlar)
+        std::string CameraUsage;                      // NSCameraUsageDescription (games using the camera)
         std::string MicrophoneUsage;                  // NSMicrophoneUsageDescription
     };
     struct LinuxPlayerSettings
     {
-        int DisplayServer = 0;                        // 0 otomatik, 1 Wayland, 2 X11 (CQ_DISPLAY_SERVER ortam değişkeni ezer)
+        int DisplayServer = 0;                        // 0 automatic, 1 Wayland, 2 X11 (the CQ_DISPLAY_SERVER environment variable overrides it)
     };
     struct AndroidPlayerSettings
     {
-        std::string PackageName;                      // boşsa com.<şirket>.<ürün>
+        std::string PackageName;                      // com.<company>.<product> if empty
         int VersionCode = 1;
-        int Orientation = 0;                          // 0 yatay (sensör), 1 yatay, 2 dikey (sensör), 3 dikey, 4 serbest
-        bool ARM64 = true;                            // telefon / tablet / araç
-        bool X86_64 = true;                           // emülatör, Chromebook
-        std::string Keystore;                         // boşsa hata ayıklama anahtarı (~/.android/debug.keystore)
-        std::string KeyAlias;                         // parola projede tutulmaz: CQ_ANDROID_KEYSTORE_PASS
-        bool AppBundle = false;                       // Google Play: .aab (bundletool + jarsigner) yerine .apk değil (47)
+        int Orientation = 0;                          // 0 landscape (sensor), 1 landscape, 2 portrait (sensor), 3 portrait, 4 free
+        bool ARM64 = true;                            // phone / tablet / car
+        bool X86_64 = true;                           // emulator, Chromebook
+        std::string Keystore;                         // the debug key if empty (~/.android/debug.keystore)
+        std::string KeyAlias;                         // the password is not kept in the project: CQ_ANDROID_KEYSTORE_PASS
+        bool AppBundle = false;                       // Google Play: .aab (bundletool + jarsigner) instead of .apk (47)
     };
     struct IOSPlayerSettings
     {
@@ -43,69 +43,71 @@ namespace Conqueror {
         std::string BuildNumber = "1";
         int TargetDevice = 0;                         // 0 iPhone + iPad, 1 iPhone, 2 iPad
         std::string MinimumVersion = "15.0";
-        int Orientation = 0;                          // 0 yatay, 1 dikey, 2 serbest
-        std::string TeamID;                           // imzalama ekibi
-        std::string CameraUsage;                      // NSCameraUsageDescription (AR için gerekli)
+        int Orientation = 0;                          // 0 landscape, 1 portrait, 2 free
+        std::string TeamID;                           // the signing team
+        std::string CameraUsage;                      // NSCameraUsageDescription (needed for AR)
         bool RequiresARKit = false;
         bool StatusBarHidden = true;
     };
     struct WebPlayerSettings
     {
         int GraphicsAPI = 0;                          // 0 WebGL 2, 1 WebGPU
-        int Template = 0;                             // 0 varsayılan sayfa, 1 sade, 2 tam ekran
-        int Compression = 2;                          // 0 yok, 1 Gzip, 2 Brotli
-        int MemoryMB = 256;                           // başlangıç belleği
-        bool Threads = false;                         // SharedArrayBuffer (sunucuda COOP / COEP başlıkları gerekir)
-        bool DataCaching = true;                      // oyun verisi tarayıcıda (IndexedDB) önbelleklenir
+        int Template = 0;                             // 0 the default page, 1 minimal, 2 fullscreen
+        int Compression = 2;                          // 0 none, 1 Gzip, 2 Brotli
+        int MemoryMB = 256;                           // initial memory
+        bool Threads = false;                         // SharedArrayBuffer (needs COOP / COEP headers on the server)
+        bool DataCaching = true;                      // the game data is cached in the browser (IndexedDB)
     };
     struct QNXPlayerSettings
     {
         int SDP = 1;                                  // 0 SDP 7.1, 1 SDP 8.0
         int Architecture = 0;                         // 0 aarch64le, 1 x86_64 (CQ_QNX_ARCH)
-        bool FillDisplay = true;                      // pencere ekranı kaplar (false: istenen boyut, CQ_QNX_WINDOWED)
-        std::string ScreenAppID = "conqueror";        // QNX Screen pencere kimliği (CQ_APP_ID)
+        bool FillDisplay = true;                      // the window covers the screen (false: the requested size, CQ_QNX_WINDOWED)
+        std::string ScreenAppID = "conqueror";        // the QNX Screen window ID (CQ_APP_ID)
     };
 
-    // Açılış ekranı (Unity Splash Image): oyun açılırken logo(lar) belirip kaybolur; sahne arkada yüklenir
+    // Splash screen (Unity Splash Image): logo(s) appear and fade out while the game opens; the scene
+    // loads behind
     struct SplashLogoEntry
     {
-        std::string Path;                             // proje göreli resim
-        float Duration = 2.0f;                        // saniye (belirme + bekleme + kaybolma)
+        std::string Path;                             // a project-relative image
+        float Duration = 2.0f;                        // seconds (fade in + hold + fade out)
     };
     struct SplashSettings
     {
-        // Logoların motor logosuna göre yerleşimi (Unity Draw Mode: All Sequential / Unity Logo Below)
+        // The placement of the logos relative to the engine logo (Unity Draw Mode: All Sequential /
+        // Unity Logo Below)
         enum Layout : int { Sequential = 0, EngineBelow, EngineAbove, EngineLeft, EngineRight };
-        enum Motion : int { Static = 0, Dolly };      // Dolly: logo yavaşça büyür
+        enum Motion : int { Static = 0, Dolly };      // Dolly: the logo grows slowly
         bool Show = true;
-        std::string Logo;                             // eski tek logo alanı (okunurken Logos'a taşınır)
-        std::vector<SplashLogoEntry> Logos;           // sırayla gösterilen proje logoları
-        bool ShowEngineLogo = true;                   // "Conqueror's Engine" logosu
+        std::string Logo;                             // the old single logo field (moved into Logos when read)
+        std::vector<SplashLogoEntry> Logos;           // the project logos shown in order
+        bool ShowEngineLogo = true;                   // the "Conqueror's Engine" logo
         int DrawMode = Sequential;
         int Animation = Static;
-        float Duration = 2.0f;                        // motor logosu (Sequential) ve yeni logoların süresi
-        float LogoScale = 1.0f;                       // logo boyutu çarpanı
+        float Duration = 2.0f;                        // the duration of the engine logo (Sequential) and the new logos
+        float LogoScale = 1.0f;                       // logo size multiplier
         float BackgroundR = 0.067f, BackgroundG = 0.071f, BackgroundB = 0.086f;   // sRGB
-        std::string BackgroundImage;                  // proje göreli; ekranı kaplar (boş: düz renk)
+        std::string BackgroundImage;                  // project-relative; covers the screen (empty: a solid colour)
     };
 
-    // Derlenmiş oyunun penceresi (Unity: Player Settings)
+    // The built game's window (Unity: Player Settings)
     struct PlayerSettings
     {
         int Width = 1280;
         int Height = 720;
-        int FullscreenMode = 0;          // 0 pencere, 1 tam ekran pencere (kenarlıksız), 2 özel tam ekran
+        int FullscreenMode = 0;          // 0 windowed, 1 fullscreen window (borderless), 2 exclusive fullscreen
         bool Resizable = true;
         bool VSync = true;
-        bool RunInBackground = true;     // odak kaybında oyun durmaz (çok oyunculu için gerekli)
-        std::string Icon;                // proje göreli .png
-        std::string GraphicsAPI = "Auto";   // "Auto" / "OpenGL" / "Vulkan" / "Direct3D11" / "Direct3D12" / "Metal" (yeniden başlatma gerekir)
+        bool RunInBackground = true;     // the game does not stop on focus loss (needed for multiplayer)
+        std::string Icon;                // a project-relative .png
+        std::string GraphicsAPI = "Auto";   // "Auto" / "OpenGL" / "Vulkan" / "Direct3D11" / "Direct3D12" / "Metal" (needs a restart)
 
         SplashSettings Splash;
         MacPlayerSettings Mac;
-        LinuxPlayerSettings Linux;          // Linux ve Steam Deck
+        LinuxPlayerSettings Linux;          // Linux and Steam Deck
         LinuxPlayerSettings BSD;            // FreeBSD / OpenBSD / NetBSD
-        AndroidPlayerSettings Android;      // Android ve Android Automotive
+        AndroidPlayerSettings Android;      // Android and Android Automotive
         IOSPlayerSettings IOS;
         WebPlayerSettings Web;
         QNXPlayerSettings QNX;
@@ -114,43 +116,45 @@ namespace Conqueror {
     // Unity: Build Settings
     struct BuildSceneEntry
     {
-        std::string Path;                // proje göreli .cqscene
+        std::string Path;                // a project-relative .cqscene
         bool Enabled = true;
     };
 
     struct BuildSettings
     {
-        std::vector<BuildSceneEntry> Scenes;   // ilk etkin sahne başlangıç sahnesidir (indeks 0)
-        std::string OutputDirectory;           // proje göreli; boşsa Builds/<Platform>
-        bool DevelopmentBuild = false;         // günlük dosyası + konsol çıktısı
-        // Development Build seçenekleri (Unity Script Debugging / Wait For Managed Debugger, Unreal DebugGame): betikler
-        // optimizasyonsuz ve hata ayıklama bilgisiyle; oyun başlarken bir hata ayıklayıcının bağlanmasını bekler
+        std::vector<BuildSceneEntry> Scenes;   // the first enabled scene is the start scene (index 0)
+        std::string OutputDirectory;           // project-relative; Builds/<Platform> if empty
+        bool DevelopmentBuild = false;         // log file + console output
+        // Development Build options (Unity Script Debugging / Wait For Managed Debugger, Unreal DebugGame): scripts
+        // without optimisation and with debug info; when the game starts it waits for a debugger to attach
         bool ScriptDebugging = false;
         bool WaitForDebugger = false;
-        // AssetBundle'a atanmış varlıklar oyun klasörüne kopyalanmaz (pakette gelir; Unity'de derleme yalnız sahnelerin kullandığını alır)
+        // Assets assigned to an AssetBundle are not copied into the game folder (they come in the bundle; in Unity the build takes only
+        // what the scenes use)
         bool ExcludeBundledAssets = false;
-        // Taşınabilir oyun paketi (.cqspace): makine koduna derlenen betikler (C++, C, Rust, Zig) derlemeyi durdurmak yerine dışarıda bırakılır
+        // Portable game package (.cqspace): scripts compiled to machine code (C++, C, Rust, Zig) are left out instead of stopping the build
         bool PortableSkipNativeScripts = false;
     };
 
-    // Unity Project Settings > Version Control: Git (Git LFS kilitleri) ya da Perforce (Helix Core). Inspector başlığındaki Check Out /
-    // Lock düğmeleri ve Content Browser durum rozetleri bunu kullanır
+    // Unity Project Settings > Version Control: Git (Git LFS locks) or Perforce (Helix Core). The Check Out / Lock buttons in the
+    // Inspector header and the Content Browser status badges use it
     struct VersionControlSettings
     {
         int Mode = 0;                         // 0 None, 1 Git, 2 Perforce
-        std::string P4Executable = "p4";     // proje göreli ya da PATH'teki komut
-        std::string P4Port;                   // P4PORT (ör. ssl:perforce.example.com:1666)
+        std::string P4Executable = "p4";     // project-relative or a command on PATH
+        std::string P4Port;                   // P4PORT (e.g. ssl:perforce.example.com:1666)
         std::string P4User;                   // P4USER
-        std::string P4Client;                 // P4CLIENT (çalışma alanı)
+        std::string P4Client;                 // P4CLIENT (workspace)
     };
 
-    // Unity Project Settings > XR Plug-in Management: oyun başlarken OpenXR gözlük oturumu (Unreal Start in VR, Godot XR > OpenXR > Enabled)
+    // Unity Project Settings > XR Plug-in Management: an OpenXR headset session when the game starts (Unreal Start in VR, Godot XR > OpenXR
+    // > Enabled)
     struct XRSettings
     {
         bool InitializeOnStartup = false;     // Initialize XR on Startup
-        bool OpenXR = true;                   // sağlayıcı: OpenXR (Monado, SteamVR, Meta Quest Link, Windows Mixed Reality ...)
-        bool ARCore = false;                  // Android sekmesi: Google ARCore (telefon / tablet AR; APK'ya ARCore SDK'sı eklenir)
-        bool ARKit = false;                   // iOS sekmesi: Apple ARKit (iPhone / iPad AR; Unity Apple ARKit XR Plug-in, Unreal Apple ARKit)
+        bool OpenXR = true;                   // provider: OpenXR (Monado, SteamVR, Meta Quest Link, Windows Mixed Reality ...)
+        bool ARCore = false;                  // Android tab: Google ARCore (phone / tablet AR; the ARCore SDK is added to the APK)
+        bool ARKit = false;                   // The iOS tab: Apple ARKit (iPhone / iPad AR; Unity Apple ARKit XR Plug-in, Unreal Apple ARKit)
     };
 
     struct ProjectConfig
@@ -158,7 +162,7 @@ namespace Conqueror {
         std::string Name = "Untitled";
         std::string Organization = "MyCompany";
         std::string Version = "1.0.0";
-        std::string TargetPlatform;          // "Linux", "Windows", "macOS"; boş = editörün çalıştığı platform (proje taşınabilir)
+        std::string TargetPlatform;          // "Linux", "Windows", "macOS"; empty = the platform the editor runs on (the project is portable)
         
         std::string StartScene;
         std::string AssetDirectory;
@@ -169,7 +173,7 @@ namespace Conqueror {
         VersionControlSettings VersionControl;
         XRSettings XR;
 
-        // Derlenecek sahneler (etkin olanlar, sırayla); liste boşsa başlangıç sahnesi
+        // The scenes to build (the enabled ones, in order); the start scene if the list is empty
         std::vector<std::string> GetBuildScenes() const
         {
             std::vector<std::string> scenes;
@@ -207,7 +211,8 @@ namespace Conqueror {
             return "";
         }
 
-        // Etkin projenin .cqproj dosyası (klasördeki mevcut dosya; yoksa <Ad>.cqproj)
+        // The active project's .cqproj file (the existing file in the folder; otherwise
+        // <Name>.cqproj)
         static std::filesystem::path GetActiveProjectFile();
 
         static std::filesystem::path GetAssetDirectory()

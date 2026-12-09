@@ -1,4 +1,4 @@
--- Bind Widgets testi (199): bu betik canvas'tan adıyla öğeler bekler
+-- The Bind Widgets test (199): this script expects elements by name from the canvas
 -- @bind Button StartButton
 -- @bind Text ScoreText
 -- @bind? Image Icon

@@ -142,7 +142,7 @@ namespace Conqueror
         std::vector<BakeTriangle> tris;
         auto& reg = scene->m_Registry;
 
-        // Collect geometry - sadece IsStatic = true olan entity'ler
+        // Collect geometry - only the entities with IsStatic = true
         int meshCounter = 0;
         auto meshView = reg.view<TransformComponent, MeshRendererComponent>();
         for (auto e : meshView)
@@ -157,7 +157,7 @@ namespace Conqueror
             auto [tf, mr] = meshView.get<TransformComponent, MeshRendererComponent>(e);
             if (mr.IsModel()) continue;   // the model's mesh in the model loop
 
-            // Realtime modda sadece RealtimeGI=true olan entity'ler
+            // In realtime mode only the entities with RealtimeGI = true
             if (m_RealtimeMode && !mr.RealtimeGI) continue;
 
             glm::mat4 wt = tf.WorldTransform;
@@ -194,7 +194,7 @@ namespace Conqueror
                 bt.backfaceTolerance = lp.BackfaceTolerance;
                 bt.aaSamples = lp.AntiAliasingSamples;
                 bt.indirectScale = lp.IndirectSampleScale;
-                // uv0/uv1/uv2 = mesh'in original UV1'i (cube icin her face 0-1 arasi)
+                // uv0/uv1/uv2 = the mesh's original UV1 (for a cube every face 0-1)
                 bt.uv0 = vs[is[i+0]].TexCoords;
                 bt.uv1 = vs[is[i+1]].TexCoords;
                 bt.uv2 = vs[is[i+2]].TexCoords;
@@ -286,7 +286,7 @@ namespace Conqueror
         m_Atlas.Height = H;
         m_Atlas.Texels.resize(W * H, glm::vec3(0));
 
-        // Her triangle icin face index hesapla
+        // Compute the face index for every triangle
         std::vector<int> triFaceIdx(tris.size(), 0);
         for (int i = 0; i < (int)tris.size(); i++)
         {
@@ -306,7 +306,7 @@ namespace Conqueror
             triFaceIdx[i] = localIdx / 2;
         }
 
-        // Grid layout: her face'e ozel bolge (cols x rows)
+        // Grid layout: a region per face (cols x rows)
         int maxFaceCount = 1;
         for (int i = 0; i < (int)tris.size(); i++)
         {
@@ -343,7 +343,7 @@ namespace Conqueror
             tris[i].uv2 = glm::vec2(uMin + tris[i].uv2.x * (uMax - uMin), vMin + tris[i].uv2.y * (vMax - vMin));
         }
 
-        // Mesh TexCoords2'leri hesapla - main thread'de uygulanacak
+        // Compute the mesh TexCoords2 - to be applied on the main thread
         {
             auto cubeMesh = Renderer3D::GetCubeMesh();
             if (cubeMesh && (int)tris.size() >= 12)
@@ -503,7 +503,7 @@ namespace Conqueror
                 break;
         }
 
-        // IndirectIntensity + AlbedoBoost uygula
+        // Apply IndirectIntensity + AlbedoBoost
         for (size_t i = 0; i < m_Atlas.Texels.size(); i++)
         {
             glm::vec3 c = m_Atlas.Texels[i];

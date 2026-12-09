@@ -19,7 +19,7 @@ namespace Conqueror
         std::string Format = "{0}"; // Text format: {0} the source value
         std::string Value;          // Slider / Scrollbar value
         std::string Fill;           // Image Fill Amount (0..1)
-        std::string Color;          // Image / Text rengi (r g b a)
+        std::string Color;          // the Image / Text colour (r g b a)
         std::string Active;         // is the element visible (bool)
         std::string Interactable;   // is the selectable element interactable (bool)
     };

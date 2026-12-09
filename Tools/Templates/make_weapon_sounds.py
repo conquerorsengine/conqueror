@@ -123,7 +123,7 @@ def main():
     save("hitmarker.wav", np.sin(2 * np.pi * 2400 * t(0.05)) * expenv(0.05, 0.012), 0.4)
     save("headshot.wav", mix(np.sin(2 * np.pi * 3000 * t(0.08)) * expenv(0.08, 0.02), delay(np.sin(2 * np.pi * 4200 * t(0.07)) * expenv(0.07, 0.02), 0.05, 1.0)), 0.45)
     save("kill.wav", mix(*[delay(np.sin(2 * np.pi * f * t(0.12)) * expenv(0.12, 0.04), k * 0.06, 1.0) for k, f in enumerate((880, 1320, 1760))]), 0.45)
-    # Lazer (Laser Tag)
+    # Laser (Laser Tag)
     d = 0.28
     f = 2400 * np.exp(-t(d) / 0.06) + 300
     zap = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * expenv(d, 0.08) * 0.5 + np.sin(2 * np.pi * np.cumsum(f * 1.5) / SR) * expenv(d, 0.05) * 0.5
@@ -131,7 +131,7 @@ def main():
     save("laser_hit.wav", mix(np.sin(2 * np.pi * np.cumsum(np.linspace(1800, 600, int(0.25 * SR))) / SR) * expenv(0.25, 0.08),
                               band(noise(0.2), 2000, 8000) * expenv(0.2, 0.03) * 0.4), 0.55)
     save("laser_recharge.wav", np.sin(2 * np.pi * np.cumsum(np.linspace(300, 1800, int(0.6 * SR))) / SR) * np.linspace(0.2, 1, int(0.6 * SR)) * expenv(0.6, 0.5), 0.4)
-    # Toplama, hasar alma
+    # Pickup, taking damage
     save("pickup.wav", mix(*[delay(np.sin(2 * np.pi * f * t(0.1)) * expenv(0.1, 0.05), k * 0.05, 1.0) for k, f in enumerate((660, 990))]), 0.45)
     save("hurt.wav", mix(low(noise(0.3), 500) * expenv(0.3, 0.08), np.sin(2 * np.pi * np.cumsum(np.linspace(220, 120, int(0.3 * SR))) / SR) * expenv(0.3, 0.1)), 0.55)
     save("empty_click.wav", click(0.03, 3000, 9000, 0.003), 0.4)

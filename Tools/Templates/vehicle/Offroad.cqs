@@ -1,7 +1,7 @@
 // Vehicle - Offroad (the counterpart of the terrain map of Unreal's Vehicle template): a 400 x 400 m valley
 // surrounded by hills (Terrain: grass / dirt track / rock / dry meadow layers, make_offroad.py + post_Offroad.py),
 // a track loop, jump ramps, rocks; a four-wheel-drive, long-suspension vehicle setup.
-// @EditorCamera 18 22 -24.9 0 12.1 60   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 18 22 -24.9 0 12.1 60   (the editor view when the project opens: distance, pitch, yaw, focus)
 var sun = OutdoorLighting(-32, 35);
 RenderSettingSet("Fog.Density", 0.0022);
 RenderSettingSet("Post.CloudCoverage", 0.38);

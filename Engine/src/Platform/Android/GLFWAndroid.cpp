@@ -1,7 +1,8 @@
-// Android'de GLFW yok: motorun kullandığı GLFW işlevleri burada NativeActivity + EGL ile uygulanır.
-// Pencere = ANativeWindow üzerinde EGL yüzeyi (OpenGL ES 3.2, olmazsa 3.1 / 3.0); dokunma birincil fare düğmesi
-// ve imleç olur, donanım klavyesi / oyun kumandası GLFW tuş ve kumanda durumuna çevrilir. Uygulama arka plana
-// geçince yüzey bırakılır ve glfwPollEvents pencere geri gelene kadar bekler (oyun döngüsü duraklar).
+// Android has no GLFW: the GLFW functions the engine uses are implemented here with NativeActivity + EGL.
+// Window = an EGL surface on the ANativeWindow (OpenGL ES 3.2, otherwise 3.1 / 3.0); touch becomes the primary
+// mouse button and the cursor, the hardware keyboard / gamepad are turned into the GLFW key and gamepad state.
+// When the app goes to the background the surface is released and glfwPollEvents waits until the window comes
+// back (the game loop pauses).
 #ifdef __ANDROID__
 
 #include "AndroidPlatform.h"
@@ -38,9 +39,10 @@ struct GLFWwindow
 {
     EGLSurface Surface = EGL_NO_SURFACE;
     EGLContext Context = EGL_NO_CONTEXT;
-    int Width = 0, Height = 0;                 // EGL yüzeyinin tamamı
-    // Sistem arayüzünün örtmediği içerik alanı (üst-sol köken). Motor pencereyi bu boyutta görür; Android
-    // Automotive'de araç çubukları yüzeyin üstünde kalır, oyun aradaki alana çizilir
+    int Width = 0, Height = 0;                 // the whole EGL surface
+    // The content area not covered by the system UI (top-left origin). The engine sees the window at this
+    // size; on Android Automotive the vehicle bars stay on top of the surface, the game is drawn into the
+    // area between them
     int ContentX = 0, ContentY = 0, ContentW = 0, ContentH = 0;
     void* User = nullptr;
     bool ShouldClose = false;
@@ -54,11 +56,11 @@ struct GLFWwindow
     GLFWscrollfun ScrollCallback = nullptr;
     GLFWwindowsizefun SizeCallback = nullptr;
     GLFWwindowclosefun CloseCallback = nullptr;
-    // Motor tuş / düğme durumunu kare başına okur: aynı karede basılıp bırakılan (dokunma, adb input) bırakma bir
-    // sonraki kareye ertelenir, yoksa tıklama hiç görülmez
+    // The engine reads the key / button state per frame: a release in the same frame as the press (a tap, adb
+    // input) is deferred to the next frame, otherwise the click would never be seen
     uint64_t KeyPressFrame[GLFW_KEY_LAST + 1] = {};
     uint64_t MousePressFrame[GLFW_MOUSE_BUTTON_LAST + 1] = {};
-    std::vector<std::pair<int, int>> DeferredKeyUps;   // (tuş, tarama kodu)
+    std::vector<std::pair<int, int>> DeferredKeyUps;   // (key, scan code)
     std::vector<int> DeferredMouseUps;
 };
 
@@ -84,11 +86,11 @@ namespace
         bool Focused = true;
         bool Destroy = false;
         int32_t (*Forwarder)(const AInputEvent*) = nullptr;
-        uint64_t Frame = 1;   // glfwPollEvents sayacı
+        uint64_t Frame = 1;   // glfwPollEvents counter
         uint64_t PadPressFrame[GLFW_GAMEPAD_BUTTON_LAST + 1] = {};
         std::vector<int> DeferredPadUps;
         std::string Clipboard;
-        // Oyun kumandası (GLFW düzeni)
+        // Gamepad (GLFW layout)
         bool Gamepad = false;
         unsigned char Buttons[GLFW_GAMEPAD_BUTTON_LAST + 1] = {};
         float Axes[GLFW_GAMEPAD_AXIS_LAST + 1] = { 0, 0, 0, 0, -1, -1 };
@@ -121,7 +123,7 @@ namespace
             case AKEYCODE_FORWARD_DEL: return GLFW_KEY_DELETE;
             case AKEYCODE_TAB: return GLFW_KEY_TAB;
             case AKEYCODE_ESCAPE: case AKEYCODE_BACK: return GLFW_KEY_ESCAPE;
-            // Android TV / Google TV kumandası: orta (OK) tuşu onaylar (UI Submit)
+            // Android TV / Google TV remote: the centre (OK) key confirms (UI Submit)
             case AKEYCODE_DPAD_CENTER: return GLFW_KEY_ENTER;
             case AKEYCODE_DPAD_UP: return GLFW_KEY_UP;
             case AKEYCODE_DPAD_DOWN: return GLFW_KEY_DOWN;
@@ -172,7 +174,8 @@ namespace
         }
     }
 
-    // Donanım klavyesinden basit ASCII karakter (yazılım klavyesi Java tarafında; oyunlar çoğunlukla tuş durumuna bakar)
+    // A simple ASCII character from the hardware keyboard (the software keyboard is on the Java side; games mostly look
+    // at the key state)
     unsigned int CharFor(int32_t key, int32_t meta)
     {
         const bool shift = (meta & AMETA_SHIFT_ON) != 0;
@@ -251,7 +254,7 @@ namespace
             s.Buttons[button] = GLFW_RELEASE;
     }
 
-    // Yeni kare: önceki karede ertelenen bırakmalar uygulanır
+    // A new frame: the releases deferred in the previous frame are applied
     void SyncWindowSize(GLFWwindow* w);
 
     void BeginFrame()
@@ -263,7 +266,7 @@ namespace
         GLFWwindow* w = s.Window;
         if (!w)
             return;
-        // Sürüklenerek boyutlandırılan pencere her karede (olay gelmese de) yeni boyutuna uyar
+        // A window resized by dragging follows its new size every frame (even without an event)
         if (w->Surface != EGL_NO_SURFACE)
             SyncWindowSize(w);
         for (auto [key, scancode] : w->DeferredKeyUps)
@@ -337,7 +340,7 @@ namespace
             {
                 SetCursor(w, x, y);
                 const int32_t buttons = AMotionEvent_getButtonState(event);
-                // Düğme durumu olmadan gelen basış (bazı dokunmatik yüzeyler, enjekte edilen tıklama): sol tık, bırakılana kadar
+                // A press coming without a button state (some touch surfaces, an injected click): a left click until released
                 static bool s_ImplicitPrimary = false;
                 if (action == AMOTION_EVENT_ACTION_DOWN && buttons == 0)
                     s_ImplicitPrimary = true;
@@ -348,7 +351,7 @@ namespace
                 SetMouse(w, GLFW_MOUSE_BUTTON_MIDDLE, (buttons & AMOTION_EVENT_BUTTON_TERTIARY) != 0);
                 return 1;
             }
-            // Dokunma: ilk parmak = sol fare düğmesi
+            // Touch: the first finger = the left mouse button
             switch (action)
             {
                 case AMOTION_EVENT_ACTION_DOWN:
@@ -430,8 +433,8 @@ namespace
             w->SizeCallback(w, cw, ch);
     }
 
-    // Pencere boyutu: EGL yüzeyinin boyutu ancak sonraki takastan sonra değişir; serbest pencerede (ChromeOS, masaüstü kipi,
-    // çoklu pencere) yeniden boyutlandırma anında doğrusu ANativeWindow'dan okunur
+    // Window size: the size of the EGL surface changes only after the next swap; in a free-form window (ChromeOS, desktop
+    // mode, multi-window) the correct one is read from the ANativeWindow at resize time
     void SyncWindowSize(GLFWwindow* w)
     {
         if (!w || !s.App || !s.App->window)
@@ -508,7 +511,7 @@ namespace
         (void)app;
     }
 
-    // timeoutMs: 0 = bekleme, -1 = olay gelene kadar
+    // timeoutMs: 0 = no wait, -1 = until an event comes
     void PumpEvents(int timeoutMs)
     {
         if (!s.App) return;
@@ -549,8 +552,9 @@ namespace Conqueror::Android
         app->onAppCmd = &HandleCommand;
         app->onInputEvent = &HandleInput;
         clock_gettime(CLOCK_MONOTONIC, &s.Start);
-        // Oyun: tam ekran, oynarken ekran kararmasın. Araçta (Android Automotive) sistem çubukları gizlenemez: pencere
-        // çubukların arasındaki alana yerleşsin (yoksa oyunun altı çubukların arkasında kalır)
+        // Game: fullscreen, the screen must not dim while playing. In a car (Android Automotive) the system bars
+        // cannot be hidden: the window goes into the area between the bars (otherwise the bottom of the game stays
+        // behind the bars)
         const bool car = app->config && AConfiguration_getUiModeType(app->config) == ACONFIGURATION_UI_MODE_TYPE_CAR;
         if (app->activity)
             ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | (car ? 0 : AWINDOW_FLAG_FULLSCREEN), 0);
@@ -667,8 +671,8 @@ extern "C"
 
     GLFWwindow* glfwCreateWindow(int, int, const char*, GLFWmonitor*, GLFWwindow*)
     {
-        if (s.Window) return nullptr;   // tek pencere
-        // Etkinlik penceresini bekle
+        if (s.Window) return nullptr;   // a single window
+        // Wait for the activity window
         while (s.App && !s.App->window && !s.Destroy)
             PumpEvents(-1);
         if (!InitDisplay()) return nullptr;
@@ -720,7 +724,7 @@ extern "C"
         if (s.Display != EGL_NO_DISPLAY) eglSwapInterval(s.Display, interval);
     }
 
-    // EGL 1.4'te eglGetProcAddress çekirdek GLES işlevlerini döndürmek zorunda değil: önce libGLESv3'ten
+    // In EGL 1.4 eglGetProcAddress does not have to return the core GLES functions: from libGLESv3 first
     GLFWglproc glfwGetProcAddress(const char* name)
     {
         static void* gles = dlopen("libGLESv3.so", RTLD_NOW | RTLD_LOCAL);
@@ -734,7 +738,7 @@ extern "C"
     {
         BeginFrame();
         PumpEvents(0);
-        // Arka planda (yüzey yok): pencere dönene ya da kapanış istenene kadar bekle
+        // In the background (no surface): wait until the window comes back or quitting is requested
         while (s.Window && s.Window->Surface == EGL_NO_SURFACE && !s.Destroy)
             PumpEvents(-1);
     }
@@ -819,7 +823,8 @@ extern "C"
         return GLFW_TRUE;
     }
 
-    // ── ImGui GLFW arka ucunun kullandığı geri kalan işlevler (Android'de imleç, pano, çoklu monitör yok)
+    // ── The rest of the functions the ImGui GLFW back end uses (no cursor, clipboard or multi-monitor on
+    // Android)
     int glfwGetError(const char** description)
     {
         if (description) *description = nullptr;
@@ -836,7 +841,7 @@ extern "C"
     void glfwSetClipboardString(GLFWwindow*, const char* text) { s.Clipboard = text ? text : ""; }
     void glfwFocusWindow(GLFWwindow*) {}
     void glfwShowWindow(GLFWwindow*) {}
-    void glfwHideWindow(GLFWwindow*) {}   // tek tam ekran pencere: ek pencereler (Window bileşeni) bu platformda açılmaz
+    void glfwHideWindow(GLFWwindow*) {}   // a single fullscreen window: extra windows (the Window component) do not open on this platform
     void glfwSetWindowOpacity(GLFWwindow*, float) {}
     GLFWmonitor** glfwGetMonitors(int* count)
     {
@@ -851,7 +856,7 @@ extern "C"
         if (width) *width = s.Mode.width;
         if (height) *height = s.Mode.height;
     }
-    // Ekran yoğunluğu (160 dpi = 1.0): ImGui ve arayüz ölçeği
+    // Screen density (160 dpi = 1.0): the ImGui and UI scale
     void glfwGetMonitorContentScale(GLFWmonitor*, float* xscale, float* yscale)
     {
         const float scale = DensityScale();
@@ -865,7 +870,7 @@ extern "C"
     GLFWwindowposfun glfwSetWindowPosCallback(GLFWwindow*, GLFWwindowposfun) { return nullptr; }
     GLFWmonitorfun glfwSetMonitorCallback(GLFWmonitorfun) { return nullptr; }
     int glfwVulkanSupported(void) { return GLFW_FALSE; }
-    // Vulkan yüzeyi yok (Android'de OpenGL ES): VK_ERROR_EXTENSION_NOT_PRESENT
+    // No Vulkan surface (OpenGL ES on Android): VK_ERROR_EXTENSION_NOT_PRESENT
     int glfwCreateWindowSurface(void*, GLFWwindow*, const void*, void*) { return -7; }
 }
 

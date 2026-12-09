@@ -1,24 +1,23 @@
 using nativebridge;
 
-// VR oyuncusu (Unreal VR Template VRPawn / Unity XR Origin karşılığı): baş (kamera), iki el kontrolcüsü, ışınlanma
-// (yay + hedef halkası + kararma), 45 derece adımlı dönüş, isteğe bağlı yumuşak yürüyüş, uzaktan tutma ve fırlatma,
-// tetikle tutulan silahı ateşleme, iki göz önizlemesi.
-//
-// OpenXR gözlüğü bağlıyken (Project Settings > XR Plug-in Management > Initialize XR on Startup) baş ve eller gözlükten
-// gelir: kumandalar rig köküne bağlanır (kök = takip uzayının kökeni, adımlı dönüşü taşır), yan tetik tutar, tetik ateşler,
-// sağ çubuk ileri ışınlanma yayı, sağa / sola adımlı dönüş, sol çubuk yürüyüş, tutma ve atışta titreşim.
-// Gözlük bağlı değilken XR Device Simulator (Unity'deki gibi) çalışır: fare başı döndürür, sağ el bakılan yeri işaret
-// eder. Kontroller: sağ tık tut (bırak = fırlat), sol tık tetik, F / G sol el tut / tetik, Space basılı tut = ışınlanma
-// yayı (bırakınca ışınlan), Q / E adımlı dönüş, WASD yürüyüş, C görüşü ortala (gözlükteki "recenter"), V iki göz
-// görünümü, R nesneleri masaya geri koy.
+// The VR player (the counterpart of the Unreal VR Template VRPawn / Unity XR Origin): the head (camera), two hand
+// controllers, teleport (arc + target ring + fade), 45-degree snap turn, optional smooth locomotion, distance grab and
+// throw, firing a held gun with the trigger, a two-eye preview. While an OpenXR headset is connected (Project Settings > XR
+// Plug-in Management > Initialize XR on Startup) the head and hands come from the headset: the controllers are attached to
+// the rig root (root = the origin of the tracking space, carries the snap turn), the grip grabs, the trigger fires, right
+// stick forward the teleport arc, right / left a snap turn, the left stick walks, haptics on grab and on a shot. Without a
+// headset the XR Device Simulator runs (as in Unity): the mouse turns the head, the right hand points where you look.
+// Controls: right click grab (release = throw), left click trigger, F / G left hand grab / trigger, hold Space = the
+// teleport arc (teleport on release), Q / E snap turn, WASD walk, C recentre the view (the "recenter" on a headset), V
+// two-eye view, R put the objects back on the table.
 script XRRig : ConquerorScript
 {
     public float eyeHeight = 1.65;
     public float lookSensitivity = 0.12;
     public float moveSpeed = 2.0;
     public float snapAngle = 45.0;
-    public float teleportSpeed = 8.5;          // yayın çıkış hızı (m/s)
-    public float grabDistance = 4.0;           // uzaktan tutma ışını
+    public float teleportSpeed = 8.5;          // the arc's launch speed (m/s)
+    public float grabDistance = 4.0;           // distance grab ray
     public string teleportTag = "Teleport Area";
     [Header("State")]
     public string device = "XR Device Simulator";
@@ -28,10 +27,10 @@ script XRRig : ConquerorScript
     public bool stereo = false;
 
     private var head = -1;
-    private var hands = [];                    // [0] sol, [1] sağ
+    private var hands = [];                    // [0] left, [1] right
     private var held = [-1, -1];
     private var handPos = [null, null];
-    private var handVel = [{x: 0.0, y: 0.0, z: 0.0}, {x: 0.0, y: 0.0, z: 0.0}];   // fırlatma hızı (son ~0.15 s'nin tepe değeri)
+    private var handVel = [{x: 0.0, y: 0.0, z: 0.0}, {x: 0.0, y: 0.0, z: 0.0}];   // throw velocity (the peak of the last ~0.15 s)
     private var goalPrev = [null, null];
     private var pull = [0.0, 0.0];
     private var arc = -1;
@@ -40,7 +39,7 @@ script XRRig : ConquerorScript
     private float yaw = 0.0;
     private float pitch = 0.0;
     private float startYaw = 0.0;
-    private int aimHand = 1;                   // ışınlanma yayını çizen el
+    private int aimHand = 1;                   // the hand drawing the teleport arc
     private bool aiming = false;
     private bool aimValid = false;
     private var aimPoint = null;
@@ -49,8 +48,8 @@ script XRRig : ConquerorScript
     private var pendingTeleport = null;
     private bool wasGripR = false;
     private bool wasGripL = false;
-    private bool hmd = false;                  // OpenXR gözlüğü çalışıyor
-    private bool snapArmed = true;             // çubukla dönüş: çubuk ortaya dönünce yeniden
+    private bool hmd = false;                  // an OpenXR headset is running
+    private bool snapArmed = true;             // stick turning: again when the stick returns to the middle
     private var prevTrigger = [false, false];
 
     func Start()
@@ -62,14 +61,15 @@ script XRRig : ConquerorScript
         pointer = FindEntity("Pointer");
         yaw = GetRotation().y;
         startYaw = yaw;
-        SetRotation(0, 0, 0);                  // dönüş başta tutulur; kök yalnız konum
+        SetRotation(0, 0, 0);                  // the rotation is kept on the head; the root only the position
         SetCursorMode(2);
         if (marker >= 0) { EntitySetActive(marker, false); }
         SetStereo(false);
         UISetText("DeviceText", "HEADSET: NOT CONNECTED   -   " + StringToUpper(device));
     }
 
-    // Yürüyüş yönü: gözlükte başın baktığı yatay yön, simülatörde yaw
+    // Walking direction: on a headset the horizontal direction the head looks at, in the simulator
+    // the yaw
     func Forward()
     {
         if (hmd && head >= 0)
@@ -83,7 +83,8 @@ script XRRig : ConquerorScript
     }
     func Right() { var f = Forward(); return {x: -f.z, y: 0.0, z: f.x}; }
 
-    // Gözlük bağlandı / ayrıldı: kumandalar takip uzayına (rig köküne) bağlanır ya da dünyaya döner
+    // The headset was connected / disconnected: the controllers are attached to the tracking space
+    // (the rig root) or go back to the world
     func UpdateDevice()
     {
         var on = XRIsHeadsetActive();
@@ -98,7 +99,7 @@ script XRRig : ConquerorScript
         UISetText("DeviceText", hmd ? "HEADSET: " + StringToUpper(device) : "HEADSET: NOT CONNECTED   -   " + StringToUpper(device));
     }
 
-    // Adımlı dönüş: gözlükte kök başın çevresinde döner (oyuncu yerinde kalır)
+    // Snap turn: on a headset the root turns around the head (the player stays in place)
     func Turn(deg)
     {
         if (hmd && head >= 0)
@@ -115,7 +116,8 @@ script XRRig : ConquerorScript
         fade = MathMax(fade, 0.6);
     }
 
-    // Fırlatma hızı elin (hedef) pozunun hızından; tepe değeri kısa süre tutulur: savurup hemen bırakmak da fırlatır
+    // The throw velocity from the velocity of the hand's (target) pose; the peak is held briefly: swinging and
+    // letting go at once throws too
     func TrackVelocity(i, g, dt)
     {
         var gp = goalPrev[i];
@@ -130,7 +132,7 @@ script XRRig : ConquerorScript
         goalPrev[i] = g;
     }
 
-    // Gözlük kumandaları: takip uzayındaki poz rig köküne göre yerel poz
+    // Headset controllers: the pose in tracking space as a local pose relative to the rig root
     func UpdateTrackedHands(dt)
     {
         for (var i = 0; i < 2; i++)
@@ -154,7 +156,7 @@ script XRRig : ConquerorScript
         return {x: -MathSin(y) * MathCos(p), y: MathSin(p), z: -MathCos(y) * MathCos(p)};
     }
 
-    // Yöne bakan Euler (motorun ileri yönü -Z)
+    // A facing Euler (the engine's forward is -Z)
     func AimRotation(d) { return {x: MathRadToDeg(MathAsin(MathClamp(d.y, -1.0, 1.0))), y: MathRadToDeg(MathAtan2(-d.x, -d.z))}; }
 
     func HandForward(i)
@@ -185,7 +187,7 @@ script XRRig : ConquerorScript
 
     func IsGrabbable(e) { return e != null && e >= 0 && GetScriptField(e, "held") != null; }
 
-    // Elin ışınıyla tutulabilir nesne (çarpıştırıcı bir çocuktaysa ata)
+    // An object grabbable with the hand's ray (the ancestor if the collider is on a child)
     func FindGrabTarget(i)
     {
         var p = EntityGetWorldPosition(hands[i]);
@@ -208,7 +210,8 @@ script XRRig : ConquerorScript
         SetScriptField(e, "held", true);
         EntitySetComponentField(e, "Rigidbody", "BodyType", "Kinematic");
         EntitySetParent(e, hands[i], true);
-        // Silah gibi ele oturan nesnede kontrolcü modeli gizlenir (Unity XRI "Hide Controller On Select")
+        // On an object that sits in the hand like a gun the controller model is hidden (Unity XRI "Hide
+        // Controller On Select")
         if (GetScriptField(e, "snapToHand") == true) { ShowController(i, false); }
         pull[i] = 0.0;
         grabs++;
@@ -232,7 +235,7 @@ script XRRig : ConquerorScript
         if (speed > 1.5) { throws++; }
     }
 
-    // Tutulan nesne ele çekilir (uzaktan tutma): ~0.12 s'de el pozuna
+    // The grabbed object is pulled into the hand (distance grab): to the hand pose in ~0.12 s
     func UpdateHeld(i, dt)
     {
         var e = held[i];
@@ -259,7 +262,8 @@ script XRRig : ConquerorScript
         var h = HeadPos();
         var f = Forward();
         var r = Right();
-        // Sağ el bakılan noktayı işaret eder (simülatörde nişan = bakış), sol el aşağıda dinlenir
+        // The right hand points at where you look (in the simulator aim = look), the left hand
+        // rests below
         var look = LookDir();
         var target = {x: h.x + look.x * 6.0, y: h.y + look.y * 6.0, z: h.z + look.z * 6.0};
         var view = Raycast(h.x, h.y, h.z, look.x, look.y, look.z, 30.0, -1, false);
@@ -274,11 +278,13 @@ script XRRig : ConquerorScript
             var g = goals[i];
             var prev = handPos[i];
             var p = prev == null ? g : {x: MathLerp(prev.x, g.x, k), y: MathLerp(prev.y, g.y, k), z: MathLerp(prev.z, g.z, k)};
-            // Fırlatma hızı elin hedef pozunun hızından (yumuşatılmış el geride kalır, savurma anında bırakılınca kaybolurdu)
+            // The throw velocity from the velocity of the hand's target pose (the smoothed hand lags behind and would be lost
+            // when releasing during a swing)
             TrackVelocity(i, g, dt);
             handPos[i] = p;
             EntitySetWorldPosition(hands[i], p.x, p.y, p.z);
-            // Sağ el (ve ışınlanırken yayı çizen el) bakılan noktayı gösterir
+            // The right hand (and the hand drawing the arc while teleporting) shows the point
+            // looked at
             if (i == 1 || (aiming && i == aimHand))
             {
                 var d = {x: target.x - p.x, y: target.y - p.y, z: target.z - p.z};
@@ -290,7 +296,8 @@ script XRRig : ConquerorScript
         }
     }
 
-    // Işınlanma yayı: elden fırlatılan parabol; ilk çarpılan yüzey yatay ve "Teleport Area" ise geçerli
+    // Teleport arc: a parabola launched from the hand; valid if the first surface hit is horizontal and
+    // a "Teleport Area"
     func UpdateArc(i)
     {
         var p = EntityGetWorldPosition(hands[i]);
@@ -360,7 +367,7 @@ script XRRig : ConquerorScript
         UpdateDevice();
         var stickR = hmd ? XRGetThumbstick(1) : {x: 0.0, y: 0.0};
         var stickL = hmd ? XRGetThumbstick(0) : {x: 0.0, y: 0.0};
-        // Simülatör: fare ile baş
+        // Simulator: the head with the mouse
         if (!hmd)
         {
             var md = GetMouseDelta();
@@ -369,7 +376,7 @@ script XRRig : ConquerorScript
         }
         if (IsKeyDown("Q")) { Turn(snapAngle); }
         if (IsKeyDown("E")) { Turn(-snapAngle); }
-        // Sağ çubuk sola / sağa: bir adım dönüş (Unity XRI Snap Turn Provider)
+        // Right stick left / right: one snap turn (Unity XRI Snap Turn Provider)
         if (MathAbs(stickR.x) < 0.3) { snapArmed = true; }
         else if (snapArmed && MathAbs(stickR.x) > 0.75)
         {
@@ -379,14 +386,14 @@ script XRRig : ConquerorScript
         if (IsKeyDown("V")) { SetStereo(!stereo); }
         if (IsKeyDown("C") && !hmd) { yaw = startYaw; pitch = 0.0; }
         if (IsKeyDown("R")) { foreach (var g in FindEntitiesWithScript("Grabbable")) { InvokeMethod(g, "ResetBody"); } }
-        // Yumuşak yürüyüş (WASD), duvara girmez
+        // Smooth walking (WASD), does not go into walls
         var mx = 0.0;
         var mz = 0.0;
         if (IsKeyPressed("W")) { mz += 1.0; }
         if (IsKeyPressed("S")) { mz -= 1.0; }
         if (IsKeyPressed("D")) { mx += 1.0; }
         if (IsKeyPressed("A")) { mx -= 1.0; }
-        // Sol çubuk (ölü bölge 0.15)
+        // Left stick (dead zone 0.15)
         if (MathSqrt(stickL.x * stickL.x + stickL.y * stickL.y) > 0.15) { mx += stickL.x; mz += stickL.y; }
         if (mx != 0.0 || mz != 0.0)
         {
@@ -411,7 +418,8 @@ script XRRig : ConquerorScript
             var hr = hmd ? XRGetHeadRotation() : null;
             if (hp != null && hr != null)
             {
-                // Gözlük: kameranın yerel pozu = baş pozu (takip uzayı zemin kökenli, boy gerçek)
+                // Headset: the camera's local pose = the head pose (the tracking space has a floor
+                // origin, the height is real)
                 EntitySetPosition(head, hp.x, hp.y, hp.z);
                 EntitySetRotation(head, hr.x, hr.y, hr.z);
             }
@@ -423,7 +431,7 @@ script XRRig : ConquerorScript
         }
         UpdateHands(dt);
 
-        // Tutma (sağ: sağ tık, sol: F) ve tetik (sol tık, G)
+        // Grab (right: right click, left: F) and trigger (left click, G)
         var gripR = IsMouseButtonPressed(1) || (hmd && XRGetButton(1, "grip") > 0.5);
         var gripL = IsKeyPressed("F") || (hmd && XRGetButton(0, "grip") > 0.5);
         if (gripR && !wasGripR && held[1] < 0) { Grab(1); }
@@ -434,7 +442,8 @@ script XRRig : ConquerorScript
         wasGripL = gripL;
         if (IsMouseButtonDown(0) && held[1] >= 0) { InvokeMethod(held[1], "Use"); }
         if (IsKeyDown("G") && held[0] >= 0) { InvokeMethod(held[0], "Use"); }
-        // Gözlük tetiği: basıldığı karede tutulan nesneyi kullan (silah ateşler) ve titret
+        // Headset trigger: use the held object on the frame it is pressed (the gun fires) and
+        // vibrate
         for (var ti = 0; ti < 2; ti++)
         {
             var trig = hmd && XRGetButton(ti, "trigger") > 0.5;
@@ -444,7 +453,8 @@ script XRRig : ConquerorScript
         UpdateHeld(0, dt);
         UpdateHeld(1, dt);
 
-        // Işınlanma: Space basılıyken yay (sağ el doluysa sol elden), bırakınca kararıp ışınlan
+        // Teleport: the arc while Space is held (from the left hand if the right hand is busy),
+        // fade and teleport on release
         var tele = IsKeyPressed("Space") || stickR.y > 0.6;
         if (tele)
         {
@@ -462,7 +472,7 @@ script XRRig : ConquerorScript
                 fadeTarget = 1.0;
             }
         }
-        // Kararma: tam kararınca ışınlan, sonra aç
+        // Fade: teleport when fully dark, then fade in
         var speed = fadeTarget > fade ? 12.0 : 6.0;
         fade = fade + (fadeTarget - fade) * MathMin(1.0, speed * dt);
         if (fadeTarget == 0.0) { fade = MathMax(0.0, fade - dt * 3.0); }
@@ -472,7 +482,8 @@ script XRRig : ConquerorScript
             var tz = pendingTeleport.z;
             if (hmd && head >= 0)
             {
-                // Gözlükte baş, oyun alanının ortasında olmayabilir: başı hedefin üstüne getir
+                // On a headset the head may not be in the middle of the play area: bring the head
+                // above the target
                 var hw = EntityGetWorldPosition(head);
                 var o = EntityGetWorldPosition(GetEntityId());
                 tx -= hw.x - o.x;
@@ -489,7 +500,7 @@ script XRRig : ConquerorScript
         }
         UISetAlpha("Fade", fade);
 
-        // İşaretçi: sağ el boşken tutulabilir nesneye ince ışın ve nokta
+        // Pointer: a thin ray and a dot to a grabbable object while the right hand is empty
         if (pointer >= 0)
         {
             var t = (held[1] < 0 && !aiming && hands[1] >= 0) ? FindGrabTarget(1) : null;

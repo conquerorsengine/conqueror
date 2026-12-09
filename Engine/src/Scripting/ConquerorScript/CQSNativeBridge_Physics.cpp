@@ -22,8 +22,8 @@
 #include <cstdlib>
 #include <sstream>
 
-// Fizik sorguları, karakter denetleyicisi, temas bilgisi, genel bileşen alanları ve
-// varlık (ID ile) işlemleri — tüm betik dilleri nativebridge üzerinden kullanır.
+// Physics queries, the character controller, contact info, general component fields and entity (by
+// ID) operations — all scripting languages use them through nativebridge.
 namespace Conqueror::CQS
 {
     namespace
@@ -39,8 +39,8 @@ namespace Conqueror::CQS
             return scene->m_Registry.valid(h) ? Entity{ h, scene } : Entity{};
         }
 
-        // Varlık argümanı: kimlik (sayı) ya da ad (metin). Ad bulunamazsa boş varlık (eskiden metin 0'a
-        // çevrilip 0 numaralı varlık değişiyordu).
+        // Entity argument: an ID (number) or a name (text). An empty entity if the name is not found
+        // (the text used to be converted to 0 and entity number 0 changed).
         Entity EntityFromValue(const Value& v)
         {
             if (!v.IsString())
@@ -96,7 +96,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }
 
-        // {x,y,z} haritası, [x,y,z] listesi veya tek sayı
+        // an {x,y,z} map, an [x,y,z] list or a single number
         bool ReadVec(const Value& v, float* out, int n)
         {
             if (v.IsMap())
@@ -139,7 +139,8 @@ namespace Conqueror::CQS
             return 0xFFFFFFFFu;
         }
 
-        // İsteğe bağlı "ignoreSelf" argümanı: doğruysa çağıran betiğin varlığı sorgudan hariç tutulur
+        // An optional "ignoreSelf" argument: if true the calling script's entity is excluded from the
+        // query
         uint32_t IgnoreSelf(int argc, Value* args, int index)
         {
             if (argc <= index)
@@ -170,8 +171,8 @@ namespace Conqueror::CQS
             return Value::MakeObject(l);
         }
 
-        // Bileşen alanı <-> betik değeri
-        // Erişimcili (Ptr'siz) alanın metnini türüne göre betik değerine çevir
+        // Component field <-> script value
+        // Convert the text of a field with accessors (without a Ptr) into a script value by its type
         Value AccessorFieldValue(const ComponentField& f, void* component)
         {
             if (!f.GetString)
@@ -238,7 +239,7 @@ namespace Conqueror::CQS
                 case FieldKind::Enum: return Value::MakeString(ComponentRegistry::FieldToString(f, component));
                 case FieldKind::EntityRef:
                 {
-                    // Betikler varlık kimliğiyle çalışır: saklanan UUID -> varlık (yoksa null)
+                    // Scripts work with entity IDs: the stored UUID -> entity (null if none)
                     uint64_t uuid = *(uint64_t*)p;
                     Scene* scene = ActiveScene();
                     Entity e = (uuid && scene) ? scene->FindEntityByUUID(uuid) : Entity{};
@@ -276,7 +277,7 @@ namespace Conqueror::CQS
             {
                 if (!f.SetString)
                     return false;
-                // Türüne göre metin: bool -> true/false, vektör/renk haritası -> "x y z"
+                // Text by type: bool -> true/false, a vector / colour map -> "x y z"
                 std::string text;
                 int n = f.Kind == FieldKind::Vec2 ? 2 : (f.Kind == FieldKind::Vec3 || f.Kind == FieldKind::Color3) ? 3
                       : (f.Kind == FieldKind::Vec4 || f.Kind == FieldKind::Color4) ? 4 : 0;
@@ -314,7 +315,7 @@ namespace Conqueror::CQS
                     return ComponentRegistry::FieldFromString(f, component, v.IsString() ? v.ToString() : std::to_string((int)v.ToNumber()));
                 case FieldKind::EntityRef:
                 {
-                    // Varlık kimliği (FindEntity sonucu) -> UUID; null / -1 temizler
+                    // Entity ID (a FindEntity result) -> UUID; null / -1 clears it
                     if (v.IsNull() || v.ToNumber() < 0.0)
                     {
                         *(uint64_t*)p = 0;
@@ -331,7 +332,7 @@ namespace Conqueror::CQS
                             return true;
                         }
                     }
-                    *(uint64_t*)p = (uint64_t)id;   // doğrudan UUID verildiyse
+                    *(uint64_t*)p = (uint64_t)id;   // if a UUID was given directly
                     return true;
                 }
                 case FieldKind::LayerMask: *(uint32_t*)p = (uint32_t)(int64_t)v.ToNumber(); return true;
@@ -379,7 +380,7 @@ namespace Conqueror::CQS
             if (!info || !info->Has(e)) return Value::MakeBool(false);
             const ComponentField* f = ComponentRegistry::FindField(*info, field.ToString());
             if (!f || !SetFieldValue(*f, info->Get(e), value)) return Value::MakeBool(false);
-            // Fizik bileşeni (çarpıştırıcı boyutu, karakter yüksekliği ...) değişti: gövde/karakter yeniden kurulur
+            // A physics component (collider size, character height ...) changed: the body / character is rebuilt
             if (info->Category == "Physics" || (info->Builtin && (info->TypeName.find("Collider") != std::string::npos || info->TypeName == "RigidbodyComponent")))
                 if (PhysicsWorld3D* w = World()) w->MarkDirty(e);
             return Value::MakeBool(true);
@@ -387,8 +388,9 @@ namespace Conqueror::CQS
 
         glm::quat WorldRotation(Entity e)
         {
-            // Güncel yerel dönüşten: aynı karede SetRotation'dan sonra önbellekteki WorldTransform henüz eski
-            // (Teleport eski dönüşle ışınlıyordu; ör. eklemli zinciri yeni poza koyarken halkalar ayrılıyordu)
+            // From the current local transform: in the same frame after SetRotation the cached WorldTransform
+            // is still old (Teleport moved it with the old rotation; e.g. the links came apart when putting a
+            // jointed chain into a new pose)
             const auto& tc = e.GetComponent<TransformComponent>();
             glm::quat local = glm::quat(tc.Rotation);
             if (Entity parent = e.GetParent(); parent && parent.HasComponent<TransformComponent>())
@@ -416,7 +418,7 @@ namespace Conqueror::CQS
 
     void RegisterPhysicsNatives(Scripting::NativeRegistry* vm)
     {
-        // ── 2D sorgular ve gövde ──
+        // ── 2D queries and body ──
         vm->DefineNative("Raycast2D", [](int argc, Value* args) -> Value {
             PhysicsWorld2D* w = World2D();
             if (!w || argc < 4) return Value::MakeNull();
@@ -483,8 +485,8 @@ namespace Conqueror::CQS
             return Vec2(w ? w->GetGravity() : PhysicsSettings::Get().Gravity2D);
         }, 0);
 
-        // ── Sorgular ──
-        // Raycast(..., maxDistance, layerMask, ignoreSelf): ignoreSelf betiğin kendi gövdesini (karakter kapsülü dahil) yok sayar
+        // ── Queries ──
+        // Raycast(..., maxDistance, layerMask, ignoreSelf): ignoreSelf ignores the script's own body (the character capsule included)
         vm->DefineNative("Raycast", [](int argc, Value* args) -> Value {
             PhysicsWorld3D* w = World();
             if (!w || argc < 6) return Value::MakeNull();
@@ -516,7 +518,8 @@ namespace Conqueror::CQS
                 return Value::MakeNull();
             return HitToValue(hit);
         }, -1);
-        // GetFixedDeltaTime(): fizik sabit adımı (saniye). Enterpolasyonlu gövdeler ekranda en çok bu kadar geriden çizilir
+        // GetFixedDeltaTime(): the physics fixed step (seconds). Interpolated bodies are drawn at most this far behind on
+        // screen
         vm->DefineNative("GetFixedDeltaTime", [](int, Value*) -> Value {
             return Value::MakeFloat(PhysicsSettings::Get().FixedTimestep);
         }, 0);
@@ -534,7 +537,7 @@ namespace Conqueror::CQS
             return EntityList(ids);
         }, -1);
 
-        // ── Gövde ──
+        // ── Body ──
         vm->DefineNative("AddForceAtPosition", [](int argc, Value* args) -> Value {
             if (PhysicsWorld3D* w = World(); w && argc >= 6)
                 if (Entity e = Current())
@@ -588,7 +591,7 @@ namespace Conqueror::CQS
             return Value::MakeString(w ? w->GetBackendName() : "None");
         }, 0);
 
-        // ── Karakter denetleyicisi ──
+        // ── Character controller ──
         vm->DefineNative("CharacterMove", [](int argc, Value* args) -> Value {
             PhysicsWorld3D* w = World();
             Entity e = Current();
@@ -624,7 +627,7 @@ namespace Conqueror::CQS
             return Vec3(w && e ? w->GetCharacterState(e).GroundNormal : glm::vec3(0, 1, 0));
         }, 0);
         vm->DefineNative("CharacterGetGroundEntity", [](int, Value*) -> Value {
-            // Üzerinde durulan gövdenin varlığı (hareketli platformlar, zıplatma pedleri); havadayken -1
+            // The entity of the body stood on (moving platforms, jump pads); -1 in the air
             PhysicsWorld3D* w = World();
             Entity e = Current();
             if (!w || !e)
@@ -635,7 +638,7 @@ namespace Conqueror::CQS
             return Value::MakeInt((int64_t)ground);
         }, 0);
 
-        // ── Temas (OnCollision* / OnTrigger* içinde) ──
+        // ── Contact (inside OnCollision* / OnTrigger*) ──
         vm->DefineNative("GetContactOther", [](int, Value*) -> Value {
             auto& c = ScriptContext::GetContact();
             return c.Valid ? Value::MakeInt((int64_t)c.Other) : Value::MakeNull();
@@ -645,14 +648,14 @@ namespace Conqueror::CQS
         vm->DefineNative("GetContactImpulse", [](int, Value*) -> Value { return Value::MakeFloat(ScriptContext::GetContact().Impulse); }, 0);
         vm->DefineNative("GetContactRelativeVelocity", [](int, Value*) -> Value { return Vec3(ScriptContext::GetContact().RelativeVelocity); }, 0);
 
-        // ── Eklemler ──
+        // ── Joints ──
         vm->DefineNative("JointSetMotor", [](int argc, Value* args) -> Value {
             PhysicsWorld3D* w = World();
             Entity e = Current();
             if (!w || !e || argc < 1) return Value::MakeNull();
             bool enabled = args[0].IsBool() ? args[0].AsBool() : args[0].ToNumber() != 0.0;
             float target = Num(argc, args, 1), force = Num(argc, args, 2, 100.0f);
-            // Bileşeni de güncelle (denetçi + yeniden kurulum tutarlı kalsın)
+            // Update the component too (so the inspector + the rebuild stay consistent)
             if (e.HasComponent<HingeJointComponent>())
             {
                 auto& j = e.GetComponent<HingeJointComponent>();
@@ -683,7 +686,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(broken);
         }, 0);
 
-        // ── Genel bileşen erişimi ──
+        // ── General component access ──
         vm->DefineNative("HasComponent", [](int argc, Value* args) -> Value {
             Entity e = Current();
             ComponentInfo* info = argc > 0 ? ComponentRegistry::Find(args[0].ToString()) : nullptr;
@@ -710,7 +713,7 @@ namespace Conqueror::CQS
             return argc >= 3 ? SetField(Current(), args[0], args[1], args[2]) : Value::MakeBool(false);
         }, 3);
 
-        // ── Varlıklar (ID ile) ──
+        // ── Entities (by ID) ──
         vm->DefineNative("GetEntityId", [](int, Value*) -> Value {
             uint32_t id = ScriptContext::GetCurrentEntity();
             return id == ScriptContext::NullEntity ? Value::MakeNull() : Value::MakeInt((int64_t)id);
@@ -745,7 +748,8 @@ namespace Conqueror::CQS
             Entity e = argc > 0 ? EntityFromValue(args[0]) : Entity{};
             return Value::MakeString(e ? e.GetComponent<TagComponent>().Tag : "");
         }, 1);
-        // Dünya konumu: üst zincirin yerel dönüşümlerinden (bu karede taşınan üst nesneler de doğru sonuç verir)
+        // World position: from the local transforms of the parent chain (parents moved this frame give the
+        // correct result too)
         auto worldMatrix = [](Entity e) {
             glm::mat4 m = e.GetComponent<TransformComponent>().GetTransform();
             int guard = 0;
@@ -757,7 +761,7 @@ namespace Conqueror::CQS
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             return e ? Vec3(glm::vec3(worldMatrix(e)[3])) : Value::MakeNull();
         }, -1);
-        // Dünya yön vektörleri (birim): ileri -Z, sağ +X, yukarı +Y
+        // World direction vectors (unit): forward -Z, right +X, up +Y
         auto worldAxis = [worldMatrix](int argc, Value* args, int column, float sign) -> Value {
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             if (!e) return Value::MakeNull();
@@ -768,7 +772,8 @@ namespace Conqueror::CQS
         vm->DefineNative("EntityGetForward", [worldAxis](int argc, Value* args) -> Value { return worldAxis(argc, args, 2, -1.0f); }, -1);
         vm->DefineNative("EntityGetRight", [worldAxis](int argc, Value* args) -> Value { return worldAxis(argc, args, 0, 1.0f); }, -1);
         vm->DefineNative("EntityGetUp", [worldAxis](int argc, Value* args) -> Value { return worldAxis(argc, args, 1, 1.0f); }, -1);
-        // EntityAddImpulse(entity, ix, iy, iz [, px, py, pz]): başka bir gövdeye anlık itme (nokta verilirse dönme de)
+        // EntityAddImpulse(entity, ix, iy, iz [, px, py, pz]): an instant push on another body (rotation too if a
+        // point is given)
         vm->DefineNative("EntityAddImpulse", [](int argc, Value* args) -> Value {
             PhysicsWorld3D* w = World();
             Entity e = argc >= 4 ? EntityFromValue(args[0]) : Entity{};
@@ -786,7 +791,7 @@ namespace Conqueror::CQS
             e.GetComponent<TransformComponent>().Position = parent ? glm::vec3(glm::inverse(worldMatrix(parent)) * glm::vec4(world, 1.0f)) : world;
             return Value::MakeBool(true);
         }, 4);
-        // Oyun etiketi (Tag alanı: "Player", "Enemy" ...) başka bir varlık için
+        // The game tag (the Tag field: "Player", "Enemy" ...) for another entity
         vm->DefineNative("EntityGetTag", [](int argc, Value* args) -> Value {
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             return Value::MakeString(e ? e.GetComponent<TagComponent>().GameTag : "");
@@ -797,9 +802,9 @@ namespace Conqueror::CQS
             e.GetComponent<TagComponent>().GameTag = args[1].ToString();
             return Value::MakeBool(true);
         }, 2);
-        // Görsel sınırlar (dünya AABB): {min, max, size, center} | null.
-        // EntityGetBounds(entity = self, includeChildren = false): true ise etkin alt varlıkların sınırları da katılır
-        // (ör. modeli çocukta duran bir kök: yerleştirilen mobilya, prefab kopyası)
+        // Visual bounds (world AABB): {min, max, size, center} | null.
+        // EntityGetBounds(entity = self, includeChildren = false): if true the bounds of the active children are included too
+        // (e.g. a root whose model is on a child: placed furniture, a prefab copy)
         vm->DefineNative("EntityGetBounds", [](int argc, Value* args) -> Value {
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             if (!e) return Value::MakeNull();
@@ -830,7 +835,8 @@ namespace Conqueror::CQS
             m->Entries["center"] = Vec3((mn + mx) * 0.5f);
             return Value::MakeObject(m);
         }, -1);
-        // Kalıcı kimlik (sahne kaydında saklanır): metin olarak (64 bit sayı JS gibi dillerde taşmasın)
+        // The persistent ID (stored in the scene save): as text (so a 64-bit number does not overflow
+        // in languages like JS)
         vm->DefineNative("EntityGetUUID", [](int argc, Value* args) -> Value {
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             if (!e || !e.HasComponent<IDComponent>()) return Value::MakeString("");
@@ -844,7 +850,7 @@ namespace Conqueror::CQS
             Entity e = scene->FindEntityByUUID(id);
             return e ? Value::MakeInt((int64_t)(uint32_t)(entt::entity)e) : Value::MakeNull();
         }, 1);
-        // Varlıktaki bileşenlerin kayıt adları (Inspector'daki adlar)
+        // The registry names of the components on the entity (the names in the Inspector)
         vm->DefineNative("EntityGetComponentNames", [](int argc, Value* args) -> Value {
             Entity e = argc > 0 && args[0].IsNumber() && args[0].ToNumber() >= 0 ? EntityFromValue(args[0]) : Current();
             auto* l = new CQSListObject();
@@ -854,7 +860,7 @@ namespace Conqueror::CQS
                     l->Elements.push_back(Value::MakeString(info.Name));
             return Value::MakeObject(l);
         }, -1);
-        // 2D çizim sırası (Sorting Layer / Order in Layer)
+        // 2D draw order (Sorting Layer / Order in Layer)
         vm->DefineNative("EntitySetSortingOrder", [](int argc, Value* args) -> Value {
             Entity e = argc >= 2 ? EntityFromValue(args[0]) : Entity{};
             if (!e) return Value::MakeBool(false);
@@ -914,7 +920,7 @@ namespace Conqueror::CQS
             if (e && ActiveScene()) ActiveScene()->DestroyEntity(e);
             return Value::MakeNull();
         }, 1);
-        // Ekran -> dünya (fare ile seçme, tıklayarak hareket)
+        // Screen -> world (picking with the mouse, click to move)
         vm->DefineNative("ScreenPointToRay", [](int argc, Value* args) -> Value {
             glm::vec3 o, d;
             if (argc < 2 || !ScreenPointToWorldRay(ActiveScene(), Num(argc, args, 0), Num(argc, args, 1), o, d)) return Value::MakeNull();
@@ -923,8 +929,8 @@ namespace Conqueror::CQS
             m->Entries["direction"] = Vec3(d);
             return Value::MakeObject(m);
         }, 2);
-        // Görsel sınırlarla ışın testi: fizik dünyası olmadan da (editör araçları) çalışır.
-        // Kutunun çarpılan yüzünün dünya normali de döner.
+        // A ray test against the visual bounds: works without a physics world too (editor tools).
+        // The world normal of the hit face of the box is returned too.
         auto boundsHit = [](Entity e, const glm::vec3& o, const glm::vec3& d, float maxDistance, float& tHit, glm::vec3& normal) -> bool {
             glm::vec3 mn, mx;
             if (!ScenePicking::GetLocalBounds(e, mn, mx))
@@ -950,8 +956,8 @@ namespace Conqueror::CQS
                 tmax = std::min(tmax, t2);
                 if (tmin > tmax) return false;
             }
-            if (axis < 0) return false;   // başlangıç kutunun içinde
-            // Yerel t -> dünya mesafesi (ölçek)
+            if (axis < 0) return false;   // the start is inside the box
+            // Local t -> world distance (scale)
             glm::vec3 lp = lo + ld * tmin;
             glm::vec3 wp = glm::vec3(world * glm::vec4(lp, 1.0f));
             tHit = glm::length(wp - o);
@@ -1001,7 +1007,8 @@ namespace Conqueror::CQS
             if (!best) return Value::MakeNull();
             return hitValue(best, o + d * bestT, bestN, bestT);
         }, -1);
-        // EntityRaycast(entity, ox, oy, oz, dx, dy, dz, maxDistance = 1000) -> hit | null: yalnızca o varlık ve çocukları
+        // EntityRaycast(entity, ox, oy, oz, dx, dy, dz, maxDistance = 1000) -> hit | null: only that entity and its
+        // children
         vm->DefineNative("EntityRaycast", [boundsHit, hitValue](int argc, Value* args) -> Value {
             Entity root = argc >= 7 ? EntityFromValue(args[0]) : Entity{};
             if (!root) return Value::MakeNull();
@@ -1025,7 +1032,8 @@ namespace Conqueror::CQS
             if (!best) return Value::MakeNull();
             return hitValue(best, o + d * bestT, bestN, bestT);
         }, -1);
-        // WorldToScreenPoint(x, y, z) -> {x, y, u, v, depth, visible}: x/y ekran pikseli, u/v viewport içinde 0..1
+        // WorldToScreenPoint(x, y, z) -> {x, y, u, v, depth, visible}: x/y screen pixels, u/v 0..1 inside the
+        // viewport
         vm->DefineNative("WorldToScreenPoint", [](int argc, Value* args) -> Value {
             glm::vec2 screen{ 0.0f }, uv{ 0.0f };
             float depth = 0.0f;
@@ -1043,7 +1051,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(m);
         }, 3);
         vm->DefineNative("ScreenToGroundPoint", [](int argc, Value* args) -> Value {
-            // Fare ışınının y = groundY düzlemiyle kesişimi
+            // The intersection of the mouse ray with the y = groundY plane
             glm::vec3 o, d;
             if (argc < 2 || !ScreenPointToWorldRay(ActiveScene(), Num(argc, args, 0), Num(argc, args, 1), o, d)) return Value::MakeNull();
             float groundY = Num(argc, args, 2, 0.0f);
@@ -1062,7 +1070,7 @@ namespace Conqueror::CQS
                 return Value::MakeNull();
             return HitToValue(hit);
         }, -1);
-        // ── Eğriler (Spline Container / Animate) ──
+        // ── Splines (Spline Container / Animate) ──
         auto splineArgs = [](int argc, Value* args, Scene*& scene, uint32_t& id) -> bool {
             scene = ActiveScene();
             Entity e = argc > 0 && args[0].IsNumber() ? EntityFromValue(args[0]) : Current();
@@ -1108,9 +1116,10 @@ namespace Conqueror::CQS
             return Value::MakeNull();
         }, -1);
 
-        // ── Kamera sarsıntısı (Impulse) ve sanal kameralar ──
+        // ── Camera shake (Impulse) and virtual cameras ──
         vm->DefineNative("ImpulseGenerate", [](int argc, Value* args) -> Value {
-            // ImpulseGenerate(sourceEntity = self, strength = 1): Impulse Source ayarlarıyla sarsıntı
+            // ImpulseGenerate(sourceEntity = self, strength = 1): a shake with the Impulse Source
+            // settings
             Scene* scene = ActiveScene();
             Entity e = argc > 0 && args[0].IsNumber() ? EntityFromValue(args[0]) : Current();
             if (scene && e) CameraRig::GenerateImpulse(*scene, (uint32_t)(entt::entity)e, Num(argc, args, 1, 1.0f));
@@ -1125,7 +1134,7 @@ namespace Conqueror::CQS
             return Value::MakeNull();
         }, -1);
         vm->DefineNative("CameraBrainLiveCamera", [](int argc, Value* args) -> Value {
-            // Canlı sanal kamera varlığı (yoksa null)
+            // The live virtual camera entity (null if none)
             Scene* scene = ActiveScene();
             if (!scene) return Value::MakeNull();
             Entity e = argc > 0 && args[0].IsNumber() ? EntityFromValue(args[0]) : Current();
@@ -1138,7 +1147,7 @@ namespace Conqueror::CQS
             return Value::MakeNull();
         }, -1);
 
-        // Hiyerarşi
+        // Hierarchy
         vm->DefineNative("EntitySetParent", [](int argc, Value* args) -> Value {
             // EntitySetParent(child, parent | -1, keepWorldTransform = true)
             Scene* scene = ActiveScene();
@@ -1162,7 +1171,7 @@ namespace Conqueror::CQS
             Entity parent = EntityFromValue(args[1]);
             if (!parent || parent == child) return Value::MakeBool(false);
             for (Entity p = parent; p; p = p.GetParent())
-                if (p == child) return Value::MakeBool(false);   // döngü olmaz
+                if (p == child) return Value::MakeBool(false);   // no loops
             scene->SetEntityParent(child, parent, keepWorld);
             scene->UpdateWorldTransforms();
             return Value::MakeBool(true);
@@ -1180,7 +1189,7 @@ namespace Conqueror::CQS
             return Value::MakeObject(l);
         }, -1);
         vm->DefineNative("EntityFindChild", [](int argc, Value* args) -> Value {
-            // EntityFindChild(entity, name): alt ağaçta (derinlik öncelikli) ada göre
+            // EntityFindChild(entity, name): by name in the subtree (depth first)
             Entity e = argc > 0 ? EntityFromValue(args[0]) : Entity{};
             if (!e || argc < 2) return Value::MakeInt(-1);
             const std::string name = args[1].ToString();
@@ -1213,7 +1222,8 @@ namespace Conqueror::CQS
         vm->DefineNative("EntitySetComponentField", [](int argc, Value* args) -> Value {
             return argc >= 4 ? SetField(EntityFromValue(args[0]), args[1], args[2], args[3]) : Value::MakeBool(false);
         }, 4);
-        // Instantiate(entityId | "Assets/X.cqprefab", x, y, z, rx, ry, rz): kök dünyada (ebeveynsiz) oluşturulur
+        // Instantiate(entityId | "Assets/X.cqprefab", x, y, z, rx, ry, rz): the root is created in the world
+        // (without a parent)
         vm->DefineNative("Instantiate", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 1) return Value::MakeNull();
@@ -1229,7 +1239,7 @@ namespace Conqueror::CQS
                 std::unordered_map<uint64_t, uint64_t> uuidMap;
                 copy = scene->DuplicateEntityTree(src, src.GetComponent<TagComponent>().Tag, Entity{}, &uuidMap);
                 scene->RemapEntityReferences(copy, uuidMap);
-                // Çocuk bir kaynak kökte yaratılır: dünya konumunu koru
+                // A child is created under a source root: keep the world position
                 if (src.GetParent())
                 {
                     auto& tc = copy.GetComponent<TransformComponent>();

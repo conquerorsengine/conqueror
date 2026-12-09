@@ -38,7 +38,7 @@ script ChaseCamera : ConquerorScript
         var ny = MathLerp(p.y, gy, k);
         var nz = MathLerp(p.z, gz, k);
         EntitySetWorldPosition(GetEntityId(), nx, ny, nz);
-        // Hedefe bak
+        // Look at the target
         var dx = tp.x - nx;
         var dy = tp.y + lookHeight - ny;
         var dz = tp.z - nz;

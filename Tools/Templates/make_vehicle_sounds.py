@@ -59,7 +59,7 @@ def periodic_band(x, lo, hi):
 
 
 def engine(rpm, cycles, roughness):
-    fire = rpm / 60.0 * 2.0                      # 4 silindir, 4 zamanlı: devir başına 2 ateşleme
+    fire = rpm / 60.0 * 2.0                      # 4 cylinders, 4-stroke: 2 firings per revolution
     period = int(round(SR / fire))
     n = period * cycles
     out = np.zeros(n)

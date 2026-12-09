@@ -20,7 +20,7 @@ namespace Conqueror::D12GL
             void Add(uint64_t v) { H = (H ^ v) * 1099511628211ull; }
         };
 
-        // Komut listesine bağlı durum (gereksiz çağrıları önler); liste yeniden açılınca (Epoch) ve yardımcı çizimlerden sonra sıfırlanır
+        // The state bound to the command list (avoids needless calls); reset when the list is reopened (Epoch) and after the helper draws
         struct Bound
         {
             uint64_t Epoch = 0;
@@ -29,7 +29,7 @@ namespace Conqueror::D12GL
             D3D12_GPU_VIRTUAL_ADDRESS CBV[DX12::kRootCBVs] = {};
             UINT64 SRVTable = 0, SamplerTable = 0;
             UINT StencilRef = UINT32_MAX;
-            // Son SRV tablosu (aynı küme sonraki çizimde yeniden kullanılır)
+            // The last SRV table (the same set is reused in the next draw)
             D3D12_CPU_DESCRIPTOR_HANDLE LastSRVs[DX12::kMaxSRVs] = {};
             uint32_t LastSRVCount = 0;
             D3D12_GPU_DESCRIPTOR_HANDLE LastSRVTable{};
@@ -48,7 +48,8 @@ namespace Conqueror::D12GL
 
         void InvalidateBound()
         {
-            // Tablo önbelleği listeye bağlı değil (tanımlayıcılar yığında); yalnızca bağlı durum sıfırlanır
+            // The table cache is not tied to the list (the descriptors are in the heap); only the bound
+            // state is reset
             const auto srvCount = s_Bound.LastSRVCount;
             D3D12_CPU_DESCRIPTOR_HANDLE srvs[DX12::kMaxSRVs];
             std::memcpy(srvs, s_Bound.LastSRVs, sizeof(srvs));
@@ -225,7 +226,7 @@ namespace Conqueror::D12GL
             return t;
         }
 
-        // ── Yardımcı çizimler (ölçekli / çevrilmiş kopya, mip üretimi, çoklu örnek derinlik çözümleme, sunum) ──
+        // ── Helper draws (a scaled / flipped copy, mip generation, a multisampled depth resolve, present) ──
         const char* kHelperHLSL = R"(
 cbuffer Blit : register(b0) { float4 g_UV; float4 g_Pad; };
 Texture2D g_Src : register(t0);
@@ -238,7 +239,8 @@ VSOut VSMain(uint id : SV_VertexID)
 {
     VSOut o;
     float2 p = float2((id << 1) & 2, id & 2);
-    // Hedef viewport'u GL yönünde dolduran üçgen: p.y=0 -> viewport alt satırı (bellek satırı TopLeftY)
+    // A triangle filling the target viewport in GL orientation: p.y=0 -> the viewport's bottom row
+    // (memory row TopLeftY)
     o.Pos = float4(p * 2.0 - 1.0, 0.0, 1.0);
     o.Pos.y = -o.Pos.y;
     o.UV = lerp(g_UV.xy, g_UV.zw, p);
@@ -336,7 +338,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             return pso;
         }
 
-        // Yardımcı tam ekran çizim. Çağıran durumları hazırlar (hedef RENDER_TARGET / DEPTH_WRITE, kaynak okunur).
+        // A helper fullscreen draw. The caller prepares the states (the target RENDER_TARGET / DEPTH_WRITE, the
+        // source readable).
         void HelperDraw(const D3D12_CPU_DESCRIPTOR_HANDLE* rtv, DXGI_FORMAT rtvFormat, const D3D12_CPU_DESCRIPTOR_HANDLE* dsv, DXGI_FORMAT dsvFormat, uint32_t samples,
                         int x0, int y0, int x1, int y1, const float uv[4], HelperPS ps, D3D12_CPU_DESCRIPTOR_HANDLE srv, uint32_t srvSlot, bool linear, bool depthWrite)
         {
@@ -506,7 +509,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
 
     namespace
     {
-        // glDraw*Indirect (307): komutlar GL_DRAW_INDIRECT_BUFFER'da; Count sürümünde sayı CountBuffer'da (ExecuteIndirect)
+        // glDraw*Indirect (307): the commands in GL_DRAW_INDIRECT_BUFFER; in the Count version the count is in CountBuffer
+        // (ExecuteIndirect)
         struct IndirectArgs
         {
             uint32_t Buffer = 0;
@@ -517,7 +521,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             int64_t CountOffset = 0;
         };
 
-        // ExecuteIndirect komut imzası (tür + adım başına bir kez)
+        // ExecuteIndirect command signature (once per type + stride)
         ID3D12CommandSignature* CommandSignature(D3D12_INDIRECT_ARGUMENT_TYPE type, uint32_t stride)
         {
             auto& c = Ctx();
@@ -555,10 +559,11 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         Program* p = GetProgram(c.S.Program);
         if (!p || !p->Linked || p->IsCompute)
             return;
-        // GL_FRONT_AND_BACK ayıklama: hiçbir üçgen çizilmez
+        // GL_FRONT_AND_BACK culling: no triangles are drawn
         if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && ToTopologyType(mode) == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE)
             return;
-        // Depolama kaynakları (307): yazılabilir görüntüler UAV'li dokuya yükseltilir, depolama ve dolaylı arabellekler GPU'daki arabellekte
+        // Storage resources (307): writable images are upgraded to a texture with a UAV, the storage and indirect buffers are in the buffer
+        // on the GPU
         const int imageUnits = (int)c.S.Compute.Images.size();
         for (const auto& ib : p->Images)
             if (!ib.SRV)
@@ -580,7 +585,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         VertexArray* vao = CurrentVAO();
         const uint64_t frame = core.FrameSerial();
 
-        // ── Giriş düzeni + köşe arabellekleri (öznitelik başına bir yuva) ──
+        // ── Input layout + vertex buffers (one slot per attribute) ──
         D3D12_VERTEX_BUFFER_VIEW views[16] = {};
         D3D12_INPUT_ELEMENT_DESC elems[16] = {};
         UINT n = 0;
@@ -611,7 +616,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             }
             else
             {
-                // GL varsayılan özniteliği (0,0,0,1): sıfır adımlı sabit arabellek
+                // The GL default attribute (0,0,0,1): a constant buffer with zero stride
                 e.Format = in.Integer ? DXGI_FORMAT_R32G32B32A32_SINT : DXGI_FORMAT_R32G32B32A32_FLOAT;
                 e.InputSlotClass = D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA;
                 views[n].BufferLocation = nullVB + (in.Integer ? 16 : 0);
@@ -623,17 +628,17 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             ++n;
         }
 
-        // ── İndeksler ──
+        // ── Indices ──
         D3D12_INDEX_BUFFER_VIEW ibv{};
         UINT startIndex = 0;
         if (indexed)
         {
             Buffer* eb = GetBuffer(vao->ElementBuffer);
             if (!eb || (ind && indexType == GL_UNSIGNED_BYTE))
-                return;   // 8 bit indeks dolaylı çizimde genişletilemez (komutlar GPU'da)
+                return;   // 8-bit indices cannot be widened in an indirect draw (the commands are on the GPU)
             if (indexType == GL_UNSIGNED_BYTE)
             {
-                // 8 bit indeks D3D12'de yok: 16 bit'e genişletilmiş halka kopyası
+                // No 8-bit indices in D3D12: a ring copy widened to 16 bits
                 const size_t start = (size_t)(uintptr_t)indices;
                 if (start + (size_t)count > eb->Shadow.size())
                     return;
@@ -658,7 +663,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             }
         }
 
-        // ── Sabit arabellekler (kök CBV) ──
+        // ── Constant buffers (root CBVs) ──
         D3D12_GPU_VIRTUAL_ADDRESS cbvs[DX12::kRootCBVs];
         const D3D12_GPU_VIRTUAL_ADDRESS zero = c.ZeroConstants->GetGPUVirtualAddress();
         for (auto& a : cbvs)
@@ -689,7 +694,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 cbvs[p->GlobalsRegister] = p->GlobalsAddress;
         }
 
-        // ── Dokular + örnekleyiciler ──
+        // ── Textures + samplers ──
         Texture* srvTex[DX12::kMaxSRVs] = {};
         D3D12_CPU_DESCRIPTOR_HANDLE samplers[DX12::kMaxSamplers];
         for (auto& s : samplers)
@@ -712,7 +717,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 const uint32_t texName = s.Target == GL_TEXTURE_CUBE_MAP ? c.S.TexCube[(size_t)unit] :
                                          s.Target == GL_TEXTURE_2D_MULTISAMPLE ? c.S.Tex2DMS[(size_t)unit] : c.S.Tex2D[(size_t)unit];
                 Texture* tex = GetTexture(texName);
-                // Bağlı hedef aynı anda örneklenemez (D3D11 bu durumda SRV'yi boşaltır; aynı davranış)
+                // A bound target cannot be sampled at the same time (D3D11 clears the SRV in that
+                // case; the same behaviour)
                 if (!tex || !tex->Image || (s.Target == GL_TEXTURE_CUBE_MAP) != (tex->Layers == 6) || tex->Integer != s.Integer || boundAsTarget(tex))
                     tex = s.Target == GL_TEXTURE_CUBE_MAP ? c.NullTextureCube : s.Integer ? c.NullTextureInt : c.NullTexture2D;
                 const Texture* params = tex;
@@ -741,7 +747,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 smpCount = std::max(smpCount, s.SamplerRegister + 1);
             }
         }
-        // Depolama kaynakları: salt okunur görüntü / blok SRV (t#), yazılabilir UAV (u#)
+        // Storage resources: a read-only image / block as an SRV (t#), a writable one as a UAV (u#)
         D3D12_CPU_DESCRIPTOR_HANDLE srvOverride[DX12::kMaxSRVs] = {};
         D3D12_CPU_DESCRIPTOR_HANDLE uavs[DX12::kMaxUAVs];
         for (auto& u : uavs)
@@ -799,7 +805,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 anyUAV = true;
             }
         }
-        // Örnekleyici tablosu önce (dolarsa GPU beklenir ve tanımlayıcı bölümü baştan başlar)
+        // The sampler table first (if it fills, the GPU is waited for and the descriptor section
+        // starts over)
         D3D12_GPU_DESCRIPTOR_HANDLE smpTable{};
         if (smpCount)
         {
@@ -815,7 +822,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             for (uint32_t i = 0; i < srvCount; ++i)
             {
                 if (srvOverride[i].ptr)
-                    srvs[i] = srvOverride[i];   // depolama SRV'si (görüntü düzeyi / ham arabellek)
+                    srvs[i] = srvOverride[i];   // a storage SRV (an image level / a raw buffer)
                 else if (srvTex[i])
                 {
                     Transition(*srvTex[i], kShaderRead);
@@ -839,12 +846,13 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         D3D12_GPU_DESCRIPTOR_HANDLE uavTable{};
         if (anyUAV)
             uavTable = core.CopyResourceTable(uavs, DX12::kMaxUAVs);
-        // Tablo ayırma GPU'yu bekletmiş olabilir (yeni komut listesi): hedefler yeniden bağlanır
+        // The table allocation may have made the GPU wait (a new command list): the targets are
+        // rebound
         if (c.RenderingEpoch != core.ListEpoch() && !EnsureRendering())
             return;
         SyncBound();
 
-        // ── Boru hattı durumu ──
+        // ── Pipeline state ──
         const D3D12_PRIMITIVE_TOPOLOGY topology = ToTopology(mode);
         const D3D12_PRIMITIVE_TOPOLOGY_TYPE topologyType = ToTopologyType(mode);
         const bool strip = mode == GL_TRIANGLE_STRIP || mode == GL_LINE_STRIP;
@@ -921,8 +929,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 rt.DestBlendAlpha = ToBlend(c.S.BlendDstA, true);
                 rt.BlendOpAlpha = ToBlendOp(c.S.BlendEqA);
                 rt.LogicOp = D3D12_LOGIC_OP_NOOP;
-                rt.RenderTargetWriteMask = c.S.ColorMaskBits[i];   // R G B A bitleri D3D ile aynı
-                // Gölgelendiricinin yazmadığı hedef korunur
+                rt.RenderTargetWriteMask = c.S.ColorMaskBits[i];   // the R G B A bits are the same as D3D's
+                // A target the shader does not write is kept
                 if (!(p->ColorOutputMask & (1u << i)))
                     rt.RenderTargetWriteMask = 0;
             }
@@ -931,7 +939,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             rs.FillMode = c.S.PolygonMode == GL_LINE ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
             rs.CullMode = !c.S.CullFace ? D3D12_CULL_MODE_NONE : c.S.CullMode == GL_FRONT ? D3D12_CULL_MODE_FRONT :
                           c.S.CullMode == GL_FRONT_AND_BACK ? D3D12_CULL_MODE_NONE : D3D12_CULL_MODE_BACK;
-            // Y çevirmesi sarımı ters çevirir (bkz. D12GL.h)
+            // The Y flip reverses the winding (see D12GL.h)
             rs.FrontCounterClockwise = c.S.FrontFace == GL_CW ? TRUE : FALSE;
             if (c.S.PolygonOffsetFill)
             {
@@ -968,7 +976,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         if (!pso)
             return;
 
-        // ── Bağlama ──
+        // ── Binding ──
         auto* list = core.List();
         if (s_Bound.Pipeline != pso)
         {
@@ -1007,7 +1015,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             s_Bound.StencilRef = ref;
         }
 
-        // ── Görünüm alanı / makas (bellek satırları GL satırlarıyla aynı) ──
+        // ── Viewport / scissor (the memory rows are the same as the GL rows) ──
         D3D12_VIEWPORT vp{ (float)c.S.Viewport[0], (float)c.S.Viewport[1], (float)std::max(1, c.S.Viewport[2]), (float)std::max(1, c.S.Viewport[3]), 0.0f, 1.0f };
         list->RSSetViewports(1, &vp);
         D3D12_RECT r{ 0, 0, (LONG)c.RenderWidth, (LONG)c.RenderHeight };
@@ -1082,7 +1090,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 HelperDraw(&rtv, t.RTVFormat, nullptr, DXGI_FORMAT_UNKNOWN, 1, 0, 0, (int)std::max(1u, t.Width >> l), (int)std::max(1u, t.Height >> l), uv,
                            layered ? HelperPS::ColorArray : HelperPS::Color, src.Handle, layered ? 3u : 0u, !t.Integer, false);
                 core.Barrier(t.Image, D3D12_RESOURCE_STATE_RENDER_TARGET, kShaderRead, sub);
-                pool.Free(src);   // tabloya kopyalandı
+                pool.Free(src);   // copied into the table
             }
         }
         EndRendering();
@@ -1136,11 +1144,11 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 list->CopyTextureRegion(&d, (UINT)(std::min(dx0, dx1) + (cx0 - x0)), (UINT)(std::min(dy0, dy1) + (cy0 - y0)), 0, &s, &box);
                 return;
             }
-            // Ölçekli / çevrilmiş / çözümlemeli kopya: yardımcı çizim
+            // A scaled / flipped / resolving copy: a helper draw
             if (!EnsureHelpers() || !dst->Renderable)
                 return;
             float uv[4] = { (float)sx0 / (float)sw, (float)sy0 / (float)sh, (float)sx1 / (float)sw, (float)sy1 / (float)sh };
-            // Hedef dikdörtgen yönü UV ile birleştirilir (dx1 < dx0 ise UV ters)
+            // The target rectangle's direction is combined with the UV (UV reversed if dx1 < dx0)
             if (dx1 < dx0) std::swap(uv[0], uv[2]);
             if (dy1 < dy0) std::swap(uv[1], uv[3]);
             Transition(*src, kShaderRead);
@@ -1189,14 +1197,15 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                                   (int)dst->Width == sw && (int)dst->Height == sh;
                 if (full && sameSize && noFlip && src->Samples == dst->Samples && src->Format == dst->Format && src->Levels == dst->Levels)
                 {
-                    // Derinlik kaynakları yalnızca bütün olarak kopyalanır
+                    // Depth resources are copied only as a whole
                     Transition(*src, D3D12_RESOURCE_STATE_COPY_SOURCE);
                     Transition(*dst, D3D12_RESOURCE_STATE_COPY_DEST);
                     list->CopyResource(dst->Image, src->Image);
                 }
                 else if (src->Samples > 1 && dst->Samples == 1 && sameSize && noFlip && EnsureHelpers())
                 {
-                    // Çoklu örnek derinlik çözümleme: örnek 0, SV_Depth ile yazılır (şablon çözümlenmez)
+                    // Multisampled depth resolve: sample 0, written with SV_Depth (the stencil is not
+                    // resolved)
                     const float uv[4] = { 0, 0, 1, 1 };
                     Transition(*src, kShaderRead);
                     Transition(*dst, D3D12_RESOURCE_STATE_DEPTH_WRITE);
@@ -1210,9 +1219,9 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         EndRendering();
     }
 
-    // ── Hesaplama gölgelendiricisi (307): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları ──
-    // Aynı kök imzası hesaplamaya da bağlıdır: kök CBV'ler, SRV / örnekleyici / UAV tabloları. Dispatch'ten sonra genel UAV bariyeri (sonraki
-    // dispatch / çizim yazılanı görsün); grafik PSO'su ve hedef bağlaması yeniden kurulur
+    // ── Compute shaders (307): NIS, CMAA2, FSR 2, ray tracing, GPU particles ──
+    // The same root signature is bound for compute too: root CBVs, the SRV / sampler / UAV tables. A general UAV barrier after the dispatch (so the next
+    // dispatch / draw sees what was written); the graphics PSO and the target binding are set up again
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset)
     {
         auto& c = Ctx();
@@ -1221,7 +1230,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         if (!p || !p->Linked || !p->IsCompute || !p->ComputePSO)
             return;
         const uint64_t frame = core.FrameSerial();
-        // Hedefler çözülür: hedef dokusu UAV / SRV durumuna geçebilir, sonraki çizim yeniden RENDER_TARGET'a geçirir
+        // The targets are unbound: the target texture may move to the UAV / SRV state, the next draw moves it back
+        // to RENDER_TARGET
         EndRendering();
 
         D3D12_GPU_VIRTUAL_ADDRESS cbvs[DX12::kRootCBVs];
@@ -1365,7 +1375,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 anyUAV = true;
             }
         }
-        // 316: donanım ışın sorgusunun TLAS'ı (yoksa dispatch atlanır: tanımlayıcı geçersiz olurdu)
+        // 316: the TLAS of the hardware ray query (otherwise the dispatch is skipped: the
+        // descriptor would be invalid)
         if (p->AccelStructRegister >= 0)
         {
             const DX12::CpuDescriptor* tlas = CurrentTLASSRV();
@@ -1387,7 +1398,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 return;
             TransitionStorage(*args, D3D12_RESOURCE_STATE_GENERIC_READ);
         }
-        // Tablolar (örnekleyici önce: dolarsa GPU beklenir ve tanımlayıcı bölümü baştan başlar)
+        // Tables (the sampler first: if it fills, the GPU is waited for and the descriptor section
+        // starts over)
         D3D12_GPU_DESCRIPTOR_HANDLE smpTable{}, srvTable{}, uavTable{};
         if (smpCount)
         {
@@ -1403,7 +1415,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         auto* list = core.List();
         list->SetPipelineState(p->ComputePSO);
         SyncBound();
-        s_Bound.Pipeline = nullptr;   // grafik PSO'su sonraki çizimde yeniden bağlanır
+        s_Bound.Pipeline = nullptr;   // the graphics PSO is rebound on the next draw
         for (uint32_t i = 0; i < DX12::kRootCBVs; ++i)
             list->SetComputeRootConstantBufferView(i, cbvs[i]);
         if (srvCount)
@@ -1425,7 +1437,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
     }
 
     void MemoryBarrierGL(GLbitfield) { GlobalUAVBarrier(); }
-    void TextureBarrierGL() {}   // 381: dokunun durum geçişi (hedef -> gölgelendirici okuması) bağlanırken konur, bariyer odur
+    void TextureBarrierGL() {}   // 381: the texture's state transition (target -> shader read) is placed while binding, that is the barrier
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t countBuffer, int64_t countOffset)
@@ -1440,13 +1452,13 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         DrawImpl(mode, 0, 1, 1, indexed, indexType, nullptr, 0, &a);
     }
 
-    bool BackendSupportsGL(const char*) { return true; }   // dolaylı çizim sayısı ExecuteIndirect'in sayı arabelleğiyle
+    bool BackendSupportsGL(const char*) { return true; }   // the indirect draw count with ExecuteIndirect's count buffer
 
     uint64_t SubmitSerialGL() { return Core::Get().SubmitSerial(); }
 
     bool SerialCompletedGL(uint64_t serial) { return Core::Get().CompletedSerial() >= serial; }
 
-    // GPU'ya ait arabellek: geri okuma yığınına kopyalanır, komutlar gönderilip beklenir
+    // A GPU-owned buffer: copied into the read-back heap, the commands are submitted and waited for
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out)
     {
         if (!b.GpuOwned)
@@ -1483,7 +1495,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             rb->Unmap(0, &none);
             ok = true;
         }
-        rb->Release();   // GPU boşta (Flush)
+        rb->Release();   // The GPU is idle (Flush)
         return ok;
     }
 
@@ -1503,7 +1515,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             list->CopyBufferRegion(dst.Storage, dstOffset, src.Storage, srcOffset, size);
             return true;
         }
-        // Aynı arabellek içinde: ara arabellek (bir kaynak aynı anda kopya kaynağı ve hedefi olamaz)
+        // Within the same buffer: an intermediate buffer (a resource cannot be the copy source and
+        // target at the same time)
         D3D12_HEAP_PROPERTIES hp{};
         hp.Type = D3D12_HEAP_TYPE_DEFAULT;
         hp.CreationNodeMask = hp.VisibleNodeMask = 1;
@@ -1553,7 +1566,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
             if (core.BeginBackbuffer(rtv))
             {
-                // GL yönü (satır 0 = alt) -> ekran (satır 0 = üst): UV dikey ters
+                // GL orientation (row 0 = bottom) -> screen (row 0 = top): UV flipped vertically
                 const float uv[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
                 HelperDraw(&rtv, DXGI_FORMAT_R8G8B8A8_UNORM, nullptr, DXGI_FORMAT_UNKNOWN, 1, 0, 0, (int)core.FramebufferWidth(), (int)core.FramebufferHeight(), uv,
                            HelperPS::Present, GetSRV(c.BackColor), 0, true, false);

@@ -96,7 +96,7 @@ namespace Conqueror::Editor
         void DrawSpriteList();
         void DrawCanvasInfo(bool hovered, const glm::vec2& mouseTex);
 
-        // Modlar (SpriteEditorModes.cpp)
+        // Modes (SpriteEditorModes.cpp)
         void DrawModeCanvas(bool hovered);
         void DrawPolygonToolbar();
         void DrawPolygonMode(ImDrawList* dl, bool hovered);
@@ -206,7 +206,7 @@ namespace Conqueror::Editor
         // Unity Visibility: bone and mesh transparency
         float m_BoneOpacity = 1.0f;
         float m_MeshOpacity = 1.0f;
-        // Copy Rig panosu (dilim boyutuyla)
+        // The Copy Rig clipboard (with the slice size)
         SpriteSkinData m_RigClipboard;
         glm::vec2 m_RigClipboardSize{ 0.0f };
         bool m_HasRigClipboard = false;

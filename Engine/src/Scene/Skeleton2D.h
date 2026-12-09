@@ -31,7 +31,7 @@ namespace Conqueror
         uint64_t Target = 0;
         int ChainLength = 2;                  // number of joints rotated (CCD)
         int Iterations = 10;
-        bool FlipBend = false;                // iki kemik: dirsek / diz hangi yana
+        bool FlipBend = false;                // two bones: which side the elbow / knee bends to
         float Weight = 1.0f;
         bool RunInEditor = true;
 

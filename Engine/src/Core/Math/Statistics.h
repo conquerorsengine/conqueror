@@ -20,7 +20,7 @@ namespace Conqueror::Math {
         static double Covariance(const std::vector<double>& dataX, const std::vector<double>& dataY, bool sample = true);
         static double CorrelationPearson(const std::vector<double>& dataX, const std::vector<double>& dataY);
 
-        // Hipotez Testleri (P-Value ve Z-Score)
+        // Hypothesis Tests (P-Value and Z-Score)
         static double ZTest(double sampleMean, double popMean, double popStdDev, int n);
         static double TTestOneSample(const std::vector<double>& sample, double popMean);
     };

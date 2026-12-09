@@ -40,7 +40,7 @@ namespace Conqueror
 {
     static uint8_t s_GLFWWindowCount = 0;
 
-    // 375: sistemin dosya iletişim kutusu açıkken (NativeDialog::Pump) pencere olayları
+    // 375: window events while the system file dialog is open (NativeDialog::Pump)
     namespace
     {
         struct NativeDialogState
@@ -83,12 +83,13 @@ namespace Conqueror
     static void GLFWErrorCallback(int error, const char* description)
     {
         CQ_CORE_ERROR("GLFW Error ({0}): {1}", error, description);
-        // Günlük eşzamansız: pencere oluşturma hataları çökmeden önce de görünsün
+        // The log is asynchronous: so the window creation errors show before a crash too
         std::fprintf(stderr, "GLFW Error (%d): %s\n", error, description ? description : "");
         std::fflush(stderr);
     }
 
-    // Pencere / grafik bağlamı hiç oluşturulamadı: anlaşılır mesajla çık (boş gösterici çökmesi yerine)
+    // The window / graphics context could not be created at all: exit with a clear message (instead of
+    // a null pointer crash)
     [[noreturn]] static void FatalWindowError(const char* what)
     {
         CQ_CORE_CRITICAL("{0}", what);
@@ -100,9 +101,10 @@ namespace Conqueror
         std::exit(1);
     }
 
-    // Wayland app_id / X11 sınıfı: masaüstü bütünleşmesi (.desktop StartupWMClass) ve AGL bileşikçisinin pencereyi
-    // uygulamaya eşlemesi için. CQ_APP_ID ortam değişkeniyle değiştirilir (AGL hizmet dosyası bunu ayarlar).
-    // Başlatılamayan GL'siz arka ucun yerine denenecek: Direct3D 12 -> 11, Metal -> Vulkan (MoltenVK), diğerleri -> OpenGL
+    // Wayland app_id / X11 class: for the desktop integration (.desktop StartupWMClass) and for the AGL compositor to map
+    // the window to the app. Changed with the CQ_APP_ID environment variable (the AGL service file sets it). What to try
+    // instead of a GL-less back end that fails to start: Direct3D 12 -> 11, Metal -> Vulkan (MoltenVK), the others ->
+    // OpenGL
     static RendererAPI::Backend FallbackBackend(RendererAPI::Backend failed)
     {
         if (failed == RendererAPI::Backend::Direct3D12 && RendererAPI::IsBackendCompiled(RendererAPI::Backend::Direct3D11))
@@ -147,7 +149,7 @@ namespace Conqueror
         if (s_GLFWWindowCount == 0)
         {
 #if defined(GLFW_PLATFORM) && !defined(CQ_PLATFORM_WINDOWS) && !defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_QNX)
-            // Linux / BSD: pencere sistemi tercihi (Project Settings > Player > Linux / FreeBSD ya da CQ_DISPLAY_SERVER)
+            // Linux / BSD: the window system preference (Project Settings > Player > Linux / FreeBSD or CQ_DISPLAY_SERVER)
             if (const char* ds = std::getenv("CQ_DISPLAY_SERVER"); ds && *ds)
             {
                 std::string want = ds;
@@ -164,7 +166,8 @@ namespace Conqueror
 #endif
             [[maybe_unused]] int success = glfwInit();
 #if defined(GLFW_PLATFORM) && !defined(CQ_PLATFORM_WINDOWS) && !defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_QNX)
-            // İstenen pencere sistemi bu oturumda yoksa (ör. X11 istenmiş, yalnız Wayland var) varsayılanla yeniden dene
+            // If the requested window system is not in this session (e.g. X11 requested, only Wayland present), retry
+            // with the default
             if (!success)
             {
                 CQ_CORE_WARN("Requested display server could not start; falling back to automatic selection");
@@ -176,8 +179,8 @@ namespace Conqueror
             glfwSetErrorCallback(GLFWErrorCallback);
         }
 
-        // Vulkan / Direct3D 11 / 12 / Metal arka ucu: GL bağlamsız pencere; başlatılamazsa Direct3D 12 -> 11, Metal -> Vulkan,
-        // sonra OpenGL denenir
+        // Vulkan / Direct3D 11 / 12 / Metal back ends: a window without a GL context; if it fails to start, Direct3D 12 -> 11,
+        // Metal -> Vulkan, then OpenGL are tried
         while (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL && !m_Window)
         {
             glfwDefaultWindowHints();
@@ -206,14 +209,15 @@ namespace Conqueror
             ApplyIdentityHints();
             glfwWindowHint(GLFW_MAXIMIZED, props.Maximized ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
-            // Hata ayıklama bağlamı: Debug derlemede her zaman, diğerlerinde CQ_GL_DEBUG=1 ile (sürücü uyarılarını görmek için)
+            // Debug context: always in a Debug build, with CQ_GL_DEBUG=1 in the others (to see the driver warnings)
             #if defined(CQ_DEBUG)
                 glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
             #else
                 if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
                     glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
             #endif
-            // İstenen OpenGL profili (--gl=3.3 / 4.1 / es3.2 ...); varsayılan: sürücünün en yükseği
+            // The requested OpenGL profile (--gl=3.3 / 4.1 / es3.2 ...); default: the driver's
+            // highest
             GLProfile::ApplyWindowHints();
 
             // MSAA (Multi-Sample Anti-Aliasing) - 4x samples
@@ -222,7 +226,7 @@ namespace Conqueror
             m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
             if (!m_Window)
             {
-                // Çoklu örnekli varsayılan çerçeve arabelleği desteklenmeyebilir (sanal makine, uzak masaüstü)
+                // A multisampled default framebuffer may not be supported (virtual machine, remote desktop)
                 CQ_CORE_WARN("Window creation with 4x MSAA failed, retrying without multisampling");
                 glfwWindowHint(GLFW_SAMPLES, 0);
                 m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
@@ -236,13 +240,13 @@ namespace Conqueror
         }
         ++s_GLFWWindowCount;
         CQ_CORE_INFO("Graphics backend: {0}", m_Context->GetName());
-        // İpuçları sonraki pencerelere geçer: ana pencereden dışarı sürüklenen paneller (ImGui platform pencereleri) büyütülmüş ya da
-        // gizli açılmasın
+        // The hints carry over to later windows: so panels dragged out of the main window (ImGui platform windows) do not open
+        // maximised or hidden
         glfwWindowHint(GLFW_MAXIMIZED, GLFW_FALSE);
         glfwWindowHint(GLFW_VISIBLE, GLFW_TRUE);
 
-        // Platform istenen boyutu vermeyebilir (Android / QNX tam ekran, otomotiv sistem çubukları, döşemeli pencere
-        // yöneticisi): arayüz ve görünüm gerçek boyuttan başlasın
+        // The platform may not give the requested size (Android / QNX fullscreen, automotive system bars, a tiling
+        // window manager): the UI and the view start from the real size
         {
             int actualWidth = 0, actualHeight = 0;
             glfwGetWindowSize(m_Window, &actualWidth, &actualHeight);
@@ -255,7 +259,8 @@ namespace Conqueror
         }
 
 #if defined(__EMSCRIPTEN__)
-        // Web: tuval sayfadaki kabının (#cq-container) boyunu ve ekranın piksel yoğunluğunu izler (Default / Full Window şablonları)
+        // Web: the canvas follows the size of its container on the page (#cq-container) and the screen's pixel density (the Default
+        // / Full Window templates)
         emscripten_glfw_make_canvas_resizable(m_Window, "#cq-container", nullptr);
 #endif
         glfwSetWindowUserPointer(m_Window, &m_Data);
@@ -269,7 +274,8 @@ namespace Conqueror
             data.Height = height;
             if (s_NativeDialog.Active)
             {
-                // Kutu kapanınca uygulanır: çerçeve ortasında (menü öğesinin içinde) hedefler yeniden kurulmasın
+                // Applied when the dialog closes: so the targets are not rebuilt in the middle of a frame
+                // (inside a menu item)
                 s_NativeDialog.PendingResize = true;
                 s_NativeDialog.Width = width;
                 s_NativeDialog.Height = height;
@@ -295,7 +301,7 @@ namespace Conqueror
         glfwSetDropCallback(m_Window, [](GLFWwindow* window, int count, const char* paths[])
         {
             if (s_NativeDialog.Active)
-                return;   // kipli kutu açıkken editöre bırakma yok
+                return;   // no drops into the editor while a modal dialog is open
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
             WindowFileDropEvent event(std::vector<std::string>(paths, paths + count));
             data.EventCallback(event);
@@ -304,7 +310,7 @@ namespace Conqueror
         glfwSetKeyCallback(m_Window, [](GLFWwindow* window, int key, [[maybe_unused]] int scancode, int action, [[maybe_unused]] int mods)
         {
             if (s_NativeDialog.Active)
-                return;   // kipli kutu açıkken editöre girdi yok (kısayollar menü öğesinin içinde çalışmasın)
+                return;   // no input into the editor while a modal dialog is open (so the shortcuts do not run inside the menu item)
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
             switch (action)
@@ -369,7 +375,8 @@ namespace Conqueror
                 return;
             WindowData& data = *(WindowData*)glfwGetWindowUserPointer(window);
 
-            // Poll yoluyla da okunabilsin diye biriktir (ImGui event yutmasından bağımsız)
+            // Accumulate so it can be read by polling too (independent of ImGui swallowing the
+            // event)
             Input::AddMouseScrollDelta((float)yOffset);
 
             MouseScrolledEvent event((float)xOffset, (float)yOffset);
@@ -389,7 +396,7 @@ namespace Conqueror
 
     void WindowsWindow::Shutdown()
     {
-        // Vulkan yüzeyi pencereden önce bırakılmalı
+        // The Vulkan surface must be released before the window
         delete m_Context;
         m_Context = nullptr;
         glfwDestroyWindow(m_Window);
@@ -405,8 +412,8 @@ namespace Conqueror
     {
         if (s_NativeDialog.Active)
         {
-            // 375: iletişim kutusu kapandı, ana döngüye dönüldü. Kutu açıkken ImGui'nin kuyruğuna düşen girdiler atılır; ertelenen boyut /
-            // kapatma isteği şimdi uygulanır
+            // 375: the dialog closed, we are back in the main loop. The inputs that fell into ImGui's queue while the dialog was open are
+            // dropped; the deferred resize / close request is applied now
             NativeDialogState d = s_NativeDialog;
             s_NativeDialog.Active = false;
             if (ImGui::GetCurrentContext())
@@ -434,7 +441,7 @@ namespace Conqueror
 
         if (m_Data.SoftVSync)
         {
-            // Ekran yenileme hızında kare sınırlama (birikimli hedef: sapma olmaz)
+            // Frame limiting at the display refresh rate (a cumulative target: no drift)
             int refresh = 60;
             if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
                 if (const GLFWvidmode* mode = glfwGetVideoMode(monitor); mode && mode->refreshRate > 0)
@@ -442,7 +449,7 @@ namespace Conqueror
             const double interval = 1.0 / (double)std::clamp(refresh, 24, 360);
             const double now = glfwGetTime();
             if (m_Data.NextFrameTime <= 0.0 || now - m_Data.NextFrameTime > 0.25)
-                m_Data.NextFrameTime = now;   // ilk kare ya da uzun duraklama: yeniden hizala
+                m_Data.NextFrameTime = now;   // the first frame or a long pause: realign
             m_Data.NextFrameTime += interval;
             const double wait = m_Data.NextFrameTime - now;
             if (wait > 0.0)
@@ -465,7 +472,7 @@ namespace Conqueror
         const GLFWvidmode* vm = monitor ? glfwGetVideoMode(monitor) : nullptr;
         if (m_FullscreenMode == 0)
         {
-            // Pencere konumunu/boyutunu geri dönüş için sakla
+            // Save the window position / size to come back to
             glfwGetWindowPos(m_Window, &m_WindowedX, &m_WindowedY);
             glfwGetWindowSize(m_Window, &m_WindowedW, &m_WindowedH);
         }
@@ -478,7 +485,8 @@ namespace Conqueror
         }
         if (mode == 1)
         {
-            // Kenarlıksız tam ekran pencere: masaüstü çözünürlüğü, mod değişmez (alt-tab hızlı)
+            // A borderless fullscreen window: the desktop resolution, the mode does not change
+            // (fast alt-tab)
             glfwSetWindowMonitor(m_Window, nullptr, 0, 0, vm->width, vm->height, 0);
             glfwSetWindowAttrib(m_Window, GLFW_DECORATED, GLFW_FALSE);
             int mx = 0, my = 0;
@@ -502,7 +510,8 @@ namespace Conqueror
     bool WindowsWindow::SetIcon(const std::string& pngPath)
     {
 #if defined(GLFW_PLATFORM_WAYLAND)
-        // Wayland pencere simgesini desteklemez (simge uygulama kimliği + .desktop dosyasından): hata günlüğü yazılmasın
+        // Wayland does not support a window icon (the icon comes from the app ID + the .desktop file): so no error is
+        // logged
         if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
             return false;
 #endif
@@ -512,7 +521,7 @@ namespace Conqueror
         if (!pixels)
             return false;
         GLFWimage image{ w, h, pixels };
-        glfwSetWindowIcon(m_Window, 1, &image);   // Wayland'de desteklenmez (sessizce yok sayılır)
+        glfwSetWindowIcon(m_Window, 1, &image);   // Not supported on Wayland (silently ignored)
         stbi_image_free(pixels);
         return true;
     }
@@ -524,7 +533,7 @@ namespace Conqueror
 #else
         const bool wayland = false;
 #endif
-        // Wayland'de görünmeyen pencere kare geri çağrısı almaz; vsync'li takas oyunu dondurur
+        // On Wayland an invisible window gets no frame callbacks; a vsync'd swap freezes the game
         if (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL)
             m_Context->SetVSync(enabled && !wayland);
         else

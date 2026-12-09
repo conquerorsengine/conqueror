@@ -10,8 +10,8 @@ namespace Conqueror
     // file; assigned to a collider's "Material" slot, all objects using the same file behave the same.
     struct PhysicsMaterialAsset
     {
-        float Friction = 0.6f;     // 0 = buz, 1 = lastik
-        float Bounciness = 0.0f;   // 0 = sekmez, 1 = enerji kaybetmeden seker
+        float Friction = 0.6f;     // 0 = ice, 1 = rubber
+        float Bounciness = 0.0f;   // 0 = no bounce, 1 = bounces without losing energy
     };
 
     namespace PhysicsMaterials

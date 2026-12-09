@@ -1,6 +1,6 @@
 #pragma once
 
-// GL çeviri katmanlarının ortak GLSL dönüşümleri (VkGL, DxGL)
+// The shared GLSL transforms of the GL translation layers (VkGL, DxGL)
 
 #include <cstdint>
 #include <regex>
@@ -22,11 +22,11 @@ namespace Conqueror::GLEmu
         return std::string::npos;
     }
 
-    // Büyük birleşik örnekleyici dizilerini (sampler2D u_Textures[32]) ayrık doku dizisi + tek örnekleyiciye çevirir:
+    // Turns large combined sampler arrays (sampler2D u_Textures[32]) into a separate texture array + a single sampler:
     //   uniform texture2D u_Textures_cqtex[32]; uniform sampler u_Textures_cqsmp;
     //   u_Textures[i] -> sampler2D(u_Textures_cqtex[i], u_Textures_cqsmp)
-    // Direct3D 11 ve Metal aşama başına en çok 16 örnekleyici destekler. Dizideki tüm dokular aynı örnekleyici
-    // durumunu kullanır (çizimdeki ilk geçerli dokununki).
+    // Direct3D 11 and Metal support at most 16 samplers per stage. All textures in the array use the same sampler
+    // state (that of the first valid texture in the draw).
     inline std::string SplitLargeSamplerArrays(const std::string& src, uint32_t maxCombined)
     {
         static const std::regex s_Decl(R"((?:layout\s*\([^)]*\)\s*)?uniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler2D|samplerCube|isampler2D|usampler2D)\s+(\w+)\s*\[\s*(\d+)\s*\]\s*;)");
@@ -72,13 +72,13 @@ namespace Conqueror::GLEmu
         return s;
     }
 
-    // Motor dokularının sabit durumlu ortak örnekleyicileri (Direct3D 11 / 12, Metal ve WebGPU aşama başına 16 örnekleyici bağlar;
-    // doku sınırı 31 - 128). Aydınlatmanın motor dokuları (BRDF LUT, düzlemsel yansıma, APV, Ray Traced GI atlasları, IBL ve yansıtma
-    // probu küp haritaları) motorda hep aynı durumla kurulur: bunlar ayrık doku + gruptaki tek örnekleyiciye çevrilir, sabit durumu
-    // katman verir (Unreal'in View.SharedBilinearClampedSampler'ı gibi). PBR / Terrain 19 - 22 birleşik örnekleyiciden 9 - 10'a iner,
-    // bu API'lerde de yansıtma probu, APV, düzlemsel yansıma ve dinamik GI örneklenir. Gruplar (SamplerBinding::FixedSampler):
-    //   0: doğrusal, kenara kenetli, mip yok (motorun GL_LINEAR + GL_CLAMP_TO_EDGE dokuları; texelFetch okunanlar örnekleyici kullanmaz)
-    //   1: üç doğrusal (mip'li), kenara kenetli (önceden süzülmüş küp haritaları: IBL, yansıtma probları)
+    // Fixed-state shared samplers for the engine textures (Direct3D 11 / 12, Metal and WebGPU bind 16 samplers per stage;
+    // the texture limit is 31 - 128). The engine's lighting textures (BRDF LUT, planar reflection, APV, Ray Traced GI atlases, IBL and reflection
+    // probe cube maps) are always set up with the same state in the engine: they are turned into a separate texture + the group's single sampler, the layer gives
+    // the fixed state (like Unreal's View.SharedBilinearClampedSampler). PBR / Terrain go from 19 - 22 combined samplers down to 9 - 10,
+    // so the reflection probe, APV, planar reflection and dynamic GI are sampled on these APIs too. Groups (SamplerBinding::FixedSampler):
+    //   0: linear, clamp to edge, no mips (the engine's GL_LINEAR + GL_CLAMP_TO_EDGE textures; those read with texelFetch use no sampler)
+    //   1: trilinear (with mips), clamp to edge (prefiltered cube maps: IBL, reflection probes)
     //   uniform sampler2D u_BRDFLUT;   ->  uniform sampler cqsmp_fixed0; uniform texture2D u_BRDFLUT_cqgt0;
     //   u_BRDFLUT                      ->  sampler2D(u_BRDFLUT_cqgt0, cqsmp_fixed0)
     enum class FixedSamplerKind : int
@@ -98,19 +98,20 @@ namespace Conqueror::GLEmu
     {
         static const std::vector<GroupedSampler> s_List = {
             { "u_BRDFLUT", FixedSamplerKind::LinearClamp },             // EnvironmentMap::GetBRDFLUT: LINEAR, CLAMP_TO_EDGE
-            { "u_PlanarReflection", FixedSamplerKind::LinearClamp },    // düzlemsel yansıma hedefi (Scene.cpp): LINEAR, CLAMP_TO_EDGE, 1 mip
+            { "u_PlanarReflection", FixedSamplerKind::LinearClamp },    // the planar reflection target (Scene.cpp): LINEAR, CLAMP_TO_EDGE, 1 mip
             { "u_GIIrradiance", FixedSamplerKind::LinearClamp },        // RayTracedGI MakeTexture(linear): LINEAR, CLAMP_TO_EDGE
             { "u_GIDistance", FixedSamplerKind::LinearClamp },
             { "u_GIProbeData", FixedSamplerKind::LinearClamp },         // texelFetch
             { "u_APVPositionTex", FixedSamplerKind::LinearClamp },      // texelFetch
             { "u_APVSHTex", FixedSamplerKind::LinearClamp },            // texelFetch
             { "u_IBLPrefiltered", FixedSamplerKind::TrilinearClamp },   // EnvironmentMap prefiltered: LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE
-            { "u_ReflectionProbes", FixedSamplerKind::TrilinearClamp }, // yakalanan EnvironmentMap'lerin prefiltered küpleri
+            { "u_ReflectionProbes", FixedSamplerKind::TrilinearClamp }, // the prefiltered cubes of the captured EnvironmentMaps
         };
         return s_List;
     }
 
-    // "<ad>_cqgt<k>" ayrık dokusu ise gruptaki örnekleyici türü (k), değilse -1; glName GL tarafındaki uniform adı
+    // if it is a "<name>_cqgt<k>" separate texture, the group's sampler kind (k), otherwise -1; glName the uniform
+    // name on the GL side
     inline int GroupedSamplerKindOf(const std::string& name, std::string* glName = nullptr)
     {
         if (name.size() < 7 || name.compare(name.size() - 6, 5, "_cqgt") != 0)
@@ -141,13 +142,14 @@ namespace Conqueror::GLEmu
             const std::string array = m[2].str();
             const std::string tex = std::string(g.Name) + "_cqgt" + std::to_string(kind);
             const std::string smp = GroupedSamplerName(kind);
-            // Grubun örnekleyicisi ilk üyenin bildirimi yerinde (her kullanım kendi bildiriminden sonra gelir, o da bundan sonra)
+            // The group's sampler at the place of the first member's declaration (every use comes after its own declaration, and
+            // that one after this)
             const std::string repl = (declared[kind] ? std::string() : "uniform sampler " + smp + "; ") + "uniform " +
                                      (type == "samplerCube" ? "textureCube " : "texture2D ") + tex + array + ";";
             declared[kind] = true;
             const size_t at = (size_t)m.position(0), len = (size_t)m.length(0);
             s = s.substr(0, at) + repl + s.substr(at + len);
-            // Kullanımlar: dizi ise u_X[i] -> type(u_X_cqgtk[i], smp), değilse u_X -> type(u_X_cqgtk, smp)
+            // Uses: for an array u_X[i] -> type(u_X_cqgtk[i], smp), otherwise u_X -> type(u_X_cqgtk, smp)
             const std::regex use("\\b" + std::string(g.Name) + "\\b");
             std::string out;
             size_t pos = 0;
@@ -167,7 +169,8 @@ namespace Conqueror::GLEmu
                         ++open;
                     if (open >= s.size() || s[open] != '[')
                     {
-                        // Dizinin kendisi (indissiz kullanım): dönüştürülemez, olduğu gibi bırakılır (derleyici hatası gösterir)
+                        // The array itself (use without an index): cannot be converted, left as is (the compiler shows the
+                        // error)
                         out += s.substr(pos, end - pos);
                         pos = end;
                         continue;

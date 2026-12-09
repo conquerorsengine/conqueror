@@ -44,7 +44,7 @@ namespace Conqueror
             return f;
         }
 
-        // 2D dışbükey kabuk (Andrew monotone chain)
+        // A 2D convex hull (Andrew's monotone chain)
         std::vector<glm::vec2> ConvexHull(std::vector<glm::vec2> pts)
         {
             std::sort(pts.begin(), pts.end(), [](const glm::vec2& a, const glm::vec2& b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
@@ -67,7 +67,7 @@ namespace Conqueror
             return h;
         }
 
-        // Tek yönlü platform: ön çözüm (Box2D iş parçacıklarından; yalnızca salt okunur veri)
+        // One-way platform: pre-solve (from the Box2D threads; only read-only data)
         struct PreSolveContext
         {
             const std::unordered_map<uint64_t, PhysicsWorld2D::PlatformInfo>* Platforms = nullptr;
@@ -89,16 +89,16 @@ namespace Conqueror
             const PhysicsWorld2D::PlatformInfo& info = platformIsA ? ia->second : ib->second;
             b2ShapeId platformShape = platformIsA ? shapeA : shapeB;
             b2ShapeId other = platformIsA ? shapeB : shapeA;
-            // Platformun "yukarı"sı: gövde dönüşü + ofset
+            // The platform's "up": the body rotation + the offset
             b2Rot rot = b2Body_GetRotation(b2Shape_GetBody(platformShape));
             float angle = b2Rot_GetAngle(rot) + glm::radians(info.RotationalOffset);
             glm::vec2 up(-std::sin(angle), std::cos(angle));
-            // Normal A'dan B'ye; platformdan diğerine doğru olmalı
+            // The normal from A to B; it must point from the platform to the other
             glm::vec2 n = platformIsA ? G(normal) : -G(normal);
             float cosHalfArc = std::cos(glm::radians(std::clamp(info.SurfaceArc, 1.0f, 360.0f)) * 0.5f);
             if (glm::dot(n, up) < cosHalfArc - 1e-4f)
                 return false;
-            // Aşağıdan yukarı çıkan cisim: temas yok
+            // A body coming up from below: no contact
             if (ctx->Velocities)
             {
                 auto v = ctx->Velocities->find(b2StoreBodyId(b2Shape_GetBody(other)));
@@ -154,7 +154,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Yaşam döngüsü
+    //  Life cycle
     // ════════════════════════════════════════
     void PhysicsWorld2D::OnRuntimeStart()
     {
@@ -232,8 +232,9 @@ namespace Conqueror
         const auto& settings = PhysicsSettings::Get();
         m_FixedDt = std::clamp(settings.FixedTimestep, 1.0f / 1000.0f, 0.25f);
         float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.25f);
-        // Sabit adımlı kayıt (Time.captureDeltaTime) başlarken fizik adımının evresi sıfırlanır: kayıttan önceki gerçek zamanlı karelerin
-        // artığı kayda taşınmaz, aynı kayıt her koşuda aynı kareleri verir (yük altında oyuncu 2-4 piksel kayıyordu)
+        // When a fixed-step recording (Time.captureDeltaTime) starts, the physics step's phase is reset: the leftover of the real-time
+        // frames before the recording is not carried into it, so the same recording gives the same frames on every run (under load the
+        // player drifted 2-4 pixels)
         const bool capturing = TimeManager::GetCaptureDeltaTime() > 0.0f;
         if (capturing && !m_WasCapturing)
             m_Accumulator = 0.0f;
@@ -254,7 +255,7 @@ namespace Conqueror
             m_Accumulator = 0.0f;
         WriteTransforms(std::clamp(m_Accumulator / m_FixedDt, 0.0f, 1.0f));
 
-        // Bileşen değişiklikleri (denetçi / betik)
+        // Component changes (inspector / script)
         if (!m_Bodies.empty())
         {
             int checks = std::min<int>(32, (int)m_Bodies.size());
@@ -275,7 +276,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Dönüşümler
+    //  Transforms
     // ════════════════════════════════════════
     glm::mat4 PhysicsWorld2D::WorldMatrix(uint32_t entity) const
     {
@@ -326,7 +327,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Kurulum
+    //  Setup
     // ════════════════════════════════════════
     bool PhysicsWorld2D::HasCollider(uint32_t entity) const
     {
@@ -345,7 +346,8 @@ namespace Conqueror
             return entity;
         if (!HasCollider(entity))
             return NoEntity;
-        // Üstte Rigidbody 2D yoksa en yakın Composite Collider 2D sahiplenir (statik birleşik şekil)
+        // If there is no Rigidbody 2D above, the nearest Composite Collider 2D owns it (a static
+        // merged shape)
         uint32_t composite = NoEntity;
         for (Entity p = e.GetParent(); p; p = p.GetParent())
         {
@@ -386,7 +388,8 @@ namespace Conqueror
         const int layer = LayerOf(e);
         bool any = false;
 
-        // Physics Material 2D: çarpıştırıcının kendi malzemesi, yoksa gövdenin (Rigidbody 2D) malzemesi
+        // Physics Material 2D: the collider's own material, otherwise the body's (Rigidbody 2D)
+        // material
         auto applyMaterial = [&](const std::string& own, float& friction, float& restitution) {
             std::string path = own;
             if (path.empty())
@@ -429,7 +432,7 @@ namespace Conqueror
             any = true;
         };
 
-        // Composite Collider 2D: bu alt ağaçtaki çarpıştırıcılar tek birleşik şekil olur
+        // Composite Collider 2D: the colliders in this subtree become a single merged shape
         if (e.HasComponent<CompositeCollider2DComponent>())
         {
             auto& comp = e.GetComponent<CompositeCollider2DComponent>();
@@ -535,7 +538,8 @@ namespace Conqueror
                 {
                     std::vector<b2Vec2> pts;
                     for (auto& p : loop) pts.push_back(B(p));
-                    // Zincir en az 4 nokta ister: üçgende en uzun kenarın ortasına nokta eklenir
+                    // A chain needs at least 4 points: on a triangle a point is added in the middle
+                    // of the longest edge
                     if (pts.size() == 3)
                     {
                         size_t longest = 0;
@@ -611,7 +615,8 @@ namespace Conqueror
             auto addPath = [&](const std::vector<glm::vec2>& path) {
             std::vector<glm::vec2> pts;
             for (auto& p : path) pts.push_back(xf(p + pc.Offset));
-            // İçbükey ya da 8'den çok köşeli çokgen (Unity gibi): üçgenlere bölünüp her üçgen ayrı dışbükey şekil olur
+            // A concave polygon or one with more than 8 vertices (as in Unity): split into triangles, each triangle a
+            // separate convex shape
             std::vector<uint32_t> tris;
             if (pts.size() >= 3 && (!Triangulate2D::IsConvex(pts) || pts.size() > B2_MAX_POLYGON_VERTICES) && Triangulate2D::Triangulate(pts, tris))
             {
@@ -621,7 +626,7 @@ namespace Conqueror
                     const b2Vec2 tri[3] = { B(pts[tris[t]]), B(pts[tris[t + 1]]), B(pts[tris[t + 2]]) };
                     b2Hull hull = b2ComputeHull(tri, 3);
                     if (hull.count < 3)
-                        continue;   // dejenere (alanı sıfır) üçgen
+                        continue;   // a degenerate (zero-area) triangle
                     b2Polygon poly = b2MakePolygon(&hull, 0.0f);
                     registerShape(b2CreatePolygonShape(body, &d, &poly), d);
                 }
@@ -631,7 +636,7 @@ namespace Conqueror
                 pts = ConvexHull(pts);
             if (pts.size() > B2_MAX_POLYGON_VERTICES)
             {
-                // Eşit aralıklı 8 kabuk noktası
+                // 8 evenly spaced hull points
                 std::vector<glm::vec2> reduced;
                 for (int i = 0; i < B2_MAX_POLYGON_VERTICES; ++i)
                     reduced.push_back(pts[(size_t)i * pts.size() / B2_MAX_POLYGON_VERTICES]);
@@ -686,7 +691,8 @@ namespace Conqueror
                 if (cell.Tile < 0 || cell.Tile >= (int)map.Palette.size() || !map.Palette[(size_t)cell.Tile].Solid)
                     continue;
                 GridSystem::CellCorners(grid, GridKeyToCell(key), corners);
-                // Unity Collider Type Sprite: dokunun opak dikdörtgeni (hücre dönüşümüyle döner / aynalanır); Grid: bütün hücre
+                // Unity Collider Type Sprite: the opaque rectangle of the texture (rotated / flipped with the cell transform);
+                // Grid: the whole cell
                 const TileDefinition& def = map.Palette[(size_t)cell.Tile];
                 glm::vec4 opaque;
                 if (def.SpriteCollider && GridSystem::TileOpaqueBounds(def.Texture, opaque) && !corners.empty())
@@ -749,7 +755,7 @@ namespace Conqueror
             if (e.HasComponent<PolygonCollider2DComponent>()) { auto& c = e.GetComponent<PolygonCollider2DComponent>(); for (auto& pt : c.Points) HashV(h, pt); for (auto& path : c.ExtraPaths) for (auto& pt : path) HashV(h, pt); HashV(h, c.Offset); HashF(h, c.Density); HashCombine(h, c.IsTrigger + 19); any = true; }
             if (e.HasComponent<EdgeCollider2DComponent>()) { auto& c = e.GetComponent<EdgeCollider2DComponent>(); for (auto& pt : c.Points) HashV(h, pt); HashV(h, c.Offset); HashF(h, c.EdgeRadius); HashCombine(h, c.Loop + 23); any = true; }
             if (e.HasComponent<SurfaceEffector2DComponent>()) HashF(h, e.GetComponent<SurfaceEffector2DComponent>().Speed);
-            // Physics Material 2D (dosya değişince de yeniden kurulur)
+            // Physics Material 2D (rebuilt when the file changes too)
             auto hashMat = [&](const std::string& path) {
                 if (path.empty()) return;
                 HashCombine(h, std::hash<std::string>{}(path));
@@ -803,14 +809,14 @@ namespace Conqueror
             return;
         if (B2_IS_NON_NULL(m_WorldId) && b2Body_IsValid(it->second.Body))
         {
-            // Platform kayıtları ve sensör örtüşmeleri bu gövdenin şekilleriyle gider
+            // The platform records and sensor overlaps go with this body's shapes
             int count = b2Body_GetShapeCount(it->second.Body);
             std::vector<b2ShapeId> shapes((size_t)std::max(0, count));
             if (count > 0) b2Body_GetShapes(it->second.Body, shapes.data(), count);
             for (auto& s : shapes) m_Platforms.erase(b2StoreShapeId(s));
             b2DestroyBody(it->second.Body);
         }
-        // Bu gövdeyi içeren temas/tetikleyici çiftleri için Exit
+        // Exit for the contact / trigger pairs containing this body
         for (auto pt = m_ActivePairs.begin(); pt != m_ActivePairs.end();)
         {
             if (pt->second.A == owner || pt->second.B == owner)
@@ -891,7 +897,7 @@ namespace Conqueror
             b2DestroyBody(body);
             return;
         }
-        // Belirtilen kütle (Unity: Use Auto Mass kapalı)
+        // The given mass (Unity: Use Auto Mass off)
         if (rb && bd.type == b2_dynamicBody && !rb->UseAutoMass && rb->Mass > 0.0f)
         {
             float autoMass = b2Body_GetMass(body);
@@ -921,7 +927,7 @@ namespace Conqueror
         m_Bodies[owner] = rec;
     }
 
-    // ── Eklemler ──
+    // ── Joints ──
     size_t PhysicsWorld2D::ComputeJointSignature(uint32_t entity) const
     {
         Entity e{ (entt::entity)entity, m_Scene };
@@ -944,14 +950,16 @@ namespace Conqueror
         if (e.HasComponent<FrictionJoint2DComponent>()) { auto& j = e.GetComponent<FrictionJoint2DComponent>(); common(j); HashCombine(h, 59); HashF(h, j.MaxForce); HashF(h, j.MaxTorque); }
         if (e.HasComponent<RelativeJoint2DComponent>())
         {
-            // Otomatik ofset kurulumda yazılır; imzaya girerse eklem sürekli yeniden kurulurdu
+            // The automatic offset is written at setup; if it entered the signature the joint would
+            // be rebuilt all the time
             auto& j = e.GetComponent<RelativeJoint2DComponent>(); common(j); HashCombine(h, 61 + j.AutoConfigureOffset);
             HashF(h, j.MaxForce); HashF(h, j.MaxTorque); HashF(h, j.CorrectionScale);
             if (!j.AutoConfigureOffset) { HashV(h, j.LinearOffset); HashF(h, j.AngularOffset); }
         }
         if (e.HasComponent<TargetJoint2DComponent>())
         {
-            // Hedef imzada yok: her adımda güncellenir (sürüklerken eklem yeniden kurulmaz)
+            // The target is not in the signature: updated every step (the joint is not rebuilt
+            // while dragging)
             auto& j = e.GetComponent<TargetJoint2DComponent>(); HashCombine(h, 67 + j.AutoConfigureTarget * 2 + j.Broken * 4);
             HashV(h, j.Anchor); HashF(h, j.MaxForce); HashF(h, j.DampingRatio); HashF(h, j.Frequency); HashF(h, j.BreakForce);
         }
@@ -973,7 +981,8 @@ namespace Conqueror
 
     namespace
     {
-        // Dışa aktarılan (dllexport) sınıfın üye işlevinde thread_local yerel olamaz (MSVC/MinGW): dosya kapsamında
+        // A member function of an exported (dllexport) class cannot have a thread_local local (MSVC/MinGW): at file
+        // scope
         thread_local b2WorldId s_JointGroundWorld = b2_nullWorldId;
         thread_local b2BodyId s_JointGroundBody = b2_nullBodyId;
     }
@@ -995,7 +1004,7 @@ namespace Conqueror
         glm::vec2 ownScale(glm::length(glm::vec2(world[0])), glm::length(glm::vec2(world[1])));
         std::vector<JointRecord> records;
 
-        // Bağlı gövde: belirtilen varlık ya da dünya için kalıcı statik "zemin" gövdesi
+        // The connected body: the given entity or a persistent static "ground" body for the world
         auto ground = [&]() {
             b2WorldId& s_World = s_JointGroundWorld;
             b2BodyId& s_Ground = s_JointGroundBody;
@@ -1023,7 +1032,8 @@ namespace Conqueror
                 connectedWorld = glm::vec2(WorldMatrix((uint32_t)other) * glm::vec4(j.ConnectedAnchor, 0.0f, 1.0f));
             else
                 connectedWorld = j.ConnectedAnchor;
-            // Gövde A = bağlı (zemin), gövde B = sahip: açı/konum sahibin bağlıya göre değeri (Unity)
+            // Body A = connected (the ground), body B = owner: the angle / position is the owner's
+            // value relative to the connected one (Unity)
             base.bodyIdA = connected;
             base.bodyIdB = own;
             base.localFrameA.p = b2Body_GetLocalPoint(connected, B(connectedWorld));
@@ -1035,7 +1045,7 @@ namespace Conqueror
             return true;
         };
         auto setAxis = [&](b2JointDef& base, float angleDeg) {
-            // Eksen = yerel çerçevenin x ekseni; sahibin yerel uzayında açı
+            // Axis = the x axis of the local frame; the angle in the owner's local space
             b2Rot axisLocal = b2MakeRot(glm::radians(angleDeg));
             base.localFrameB.q = axisLocal;
             base.localFrameA.q = b2MulRot(b2InvMulRot(b2Body_GetRotation(base.bodyIdA), b2Body_GetRotation(own)), axisLocal);
@@ -1055,7 +1065,7 @@ namespace Conqueror
                 d.base.localFrameA.q = d.base.localFrameB.q = b2Rot_identity;
                 if (j.AutoConfigureConnectedAnchor)
                 {
-                    // Bağlı gövdenin kökeni (ip/çubuk etkisi)
+                    // The connected body's origin (the rope / rod effect)
                     Entity other = j.ConnectedBody ? m_Scene->FindEntityByUUID(j.ConnectedBody) : Entity{};
                     cw = other ? glm::vec2(WorldMatrix((uint32_t)other)[3]) : aw + glm::vec2(0, 1);
                     d.base.localFrameA.p = b2Body_GetLocalPoint(d.base.bodyIdA, B(cw));
@@ -1154,7 +1164,8 @@ namespace Conqueror
         }
         if (e.HasComponent<FrictionJoint2DComponent>())
         {
-            // Motor eklemi: hedef göreli hız 0, kuvvet/tork sınırlı => sürtünme (konum yayı yok)
+            // Motor joint: a relative target velocity of 0, force / torque limited => friction (no
+            // position spring)
             auto& j = e.GetComponent<FrictionJoint2DComponent>();
             b2MotorJointDef d = b2DefaultMotorJointDef();
             if (setup(j, d.base, aw, cw))
@@ -1170,7 +1181,8 @@ namespace Conqueror
         }
         if (e.HasComponent<RelativeJoint2DComponent>())
         {
-            // Motor eklemi: konum yayı sahibi bağlı gövdeye göre ofset çerçevesine çeker
+            // Motor joint: the position spring pulls the owner to the offset frame relative to the
+            // connected body
             auto& j = e.GetComponent<RelativeJoint2DComponent>();
             b2MotorJointDef d = b2DefaultMotorJointDef();
             if (setup(j, d.base, aw, cw))
@@ -1200,7 +1212,8 @@ namespace Conqueror
         }
         if (e.HasComponent<TargetJoint2DComponent>())
         {
-            // Dünyaya (sabit zemin gövdesi, kökende) bağlı motor eklemi: zeminin çerçevesi = hedef nokta
+            // A motor joint connected to the world (a fixed ground body at the origin): the ground's
+            // frame = the target point
             auto& j = e.GetComponent<TargetJoint2DComponent>();
             if (!j.Broken)
             {
@@ -1285,7 +1298,7 @@ namespace Conqueror
     }
 
     // ════════════════════════════════════════
-    //  Adım
+    //  Step
     // ════════════════════════════════════════
     void PhysicsWorld2D::SyncExternalChanges()
     {
@@ -1348,7 +1361,7 @@ namespace Conqueror
             if (cf.Torque != 0.0f)
                 b2Body_ApplyTorque(it->second.Body, cf.Torque, true);
         }
-        // Target Joint 2D: hedef her adımda (eklem yeniden kurulmadan) güncellenir
+        // Target Joint 2D: the target is updated every step (without rebuilding the joint)
         for (auto& [entity, list] : m_Joints)
         {
             Entity e{ (entt::entity)entity, m_Scene };
@@ -1438,7 +1451,8 @@ namespace Conqueror
                 float submerged = std::clamp((surfaceY - box.lowerBound.y) / height, 0.0f, 1.0f);
                 if (submerged <= 0.0f)
                     continue;
-                // Kaldırma: yoğunluk * batan alan * |g| (AABB alanının dolu kısmı ~ %70 varsayımı)
+                // Buoyancy: density * submerged area * |g| (assuming ~70 % of the AABB area is
+                // filled)
                 float area = width * height * submerged * 0.7f;
                 glm::vec2 buoyancy = -m_Gravity * fx.Density * area;
                 glm::vec2 v = G(b2Body_GetLinearVelocity(b));
@@ -1465,7 +1479,7 @@ namespace Conqueror
             rec.CurrAngle = b2Rot_GetAngle(b2Body_GetRotation(rec.Body));
         }
         CollectEvents();
-        // Eklem kırılması ve çalışma zamanı değerleri
+        // Joint breaks and runtime values
         std::vector<std::pair<uint32_t, float>> broken;
         for (auto& [entity, list] : m_Joints)
         {
@@ -1557,7 +1571,7 @@ namespace Conqueror
             uint64_t key = PairKey(a, b);
             auto it = m_ActivePairs.find(key);
             if (it == m_ActivePairs.end() || it->second.Trigger) continue;
-            // Aynı çiftin başka şekilleri hâlâ temas ediyor olabilir: gövdeler gerçekten ayrıldı mı?
+            // Other shapes of the same pair may still be touching: did the bodies really separate?
             bool stillTouching = false;
             b2BodyId ba = BodyOf(a), bb = BodyOf(b);
             if (B2_IS_NON_NULL(ba) && B2_IS_NON_NULL(bb))
@@ -1580,7 +1594,7 @@ namespace Conqueror
             m_PendingEvents.push_back(out);
             m_ActivePairs.erase(it);
         }
-        // Tetikleyiciler
+        // Triggers
         b2SensorEvents se = b2World_GetSensorEvents(m_WorldId);
         for (int i = 0; i < se.beginCount; ++i)
         {
@@ -1627,7 +1641,7 @@ namespace Conqueror
             m_PendingEvents.push_back(out);
             m_ActivePairs.erase(it);
         }
-        // Stay: bu adımda başlamayan tüm etkin çiftler
+        // Stay: all active pairs that did not begin in this step
         for (auto& [key, pair] : m_ActivePairs)
         {
             bool justEntered = false;
@@ -1751,7 +1765,7 @@ namespace Conqueror
         }
     }
 
-    // ── Sorgular ──
+    // ── Queries ──
     namespace
     {
         struct RayContext
@@ -1851,7 +1865,7 @@ namespace Conqueror
             auto it = ctx->Owners->find(se);
             const uint32_t owner = it != ctx->Owners->end() ? it->second : se;
             if (owner == ctx->Self || se == ctx->Self)
-                return true;   // kendi gövdesi
+                return true;   // its own body
             b2CollisionPlane p;
             p.plane = result->plane;
             p.pushLimit = FLT_MAX;
@@ -1881,8 +1895,8 @@ namespace Conqueror
         b2QueryFilter filter = b2DefaultQueryFilter();
         filter.maskBits = layerMask;
         std::vector<b2CollisionPlane> solverPlanes;
-        glm::vec2 offset(0.0f);               // şu ana dek gidilen
-        const glm::vec2 target = motion;      // başlangıca göre hedef
+        glm::vec2 offset(0.0f);               // travelled so far
+        const glm::vec2 target = motion;      // the target relative to the start
         const float tolerance = 0.001f;
         for (int iteration = 0; iteration < std::max(1, maxIterations); ++iteration)
         {
@@ -1892,7 +1906,7 @@ namespace Conqueror
             b2World_CollideMover(m_WorldId, &mover, filter, MoverPlaneCallback, &ctx);
             const b2PlaneSolverResult solved = b2SolvePlanes(B(target - offset), solverPlanes.data(), (int)solverPlanes.size());
             const glm::vec2 translation = G(solved.translation);
-            // Süpürme: kendi şekli hariç ilk değme (kapsül vekili)
+            // Sweep: the first touch excluding its own shape (a capsule proxy)
             float fraction = 1.0f;
             const float len = glm::length(translation);
             if (len > 1e-6f)
@@ -1905,12 +1919,13 @@ namespace Conqueror
                 b2World_CastShape(m_WorldId, &proxy, solved.translation, filter, RayCallback, &rc);
                 for (const auto& [f, h] : all)
                 {
-                    // Başta değen (çözücünün zaten hesaba kattığı) düzlemler süpürmeyi durdurmaz: yalnız ileri değmeler
+                    // The planes touching at the start (which the solver already took into account) do not stop the
+                    // sweep: only forward touches
                     if (f <= 0.0f)
                         continue;
                     fraction = std::min(fraction, f);
                 }
-                // Değmeden biraz önce dur (sonraki turda düzlem olarak çözülür)
+                // Stop a little before the touch (solved as a plane in the next round)
                 if (fraction < 1.0f)
                     fraction = std::max(0.0f, fraction - tolerance / len);
             }
@@ -1919,7 +1934,8 @@ namespace Conqueror
             if (glm::dot(delta, delta) < tolerance * tolerance)
                 break;
         }
-        // Son konumdaki temaslar (zemin / duvar / tavan sınıflaması ve hız kırpma)
+        // The contacts at the final position (floor / wall / ceiling classification and velocity
+        // clipping)
         solverPlanes.clear();
         b2Capsule mover{ B(c1 + offset), B(c2 + offset), std::max(radius, 0.001f) };
         MoverContext ctx{ self, &m_ShapeOwner, &solverPlanes, &planes };
@@ -1930,11 +1946,11 @@ namespace Conqueror
     glm::vec2 PhysicsWorld2D::ClipVelocity(const glm::vec2& velocity, const std::vector<MoverPlane2D>& planes)
     {
         glm::vec2 v = velocity;
-        // b2ClipVector: yalnız yüzeye giren bileşen silinir (temas eden düzlemler)
+        // b2ClipVector: only the component going into the surface is removed (the touching planes)
         for (const auto& p : planes)
         {
             if (p.Offset > 0.02f)
-                continue;   // yalnız değen düzlemler
+                continue;   // only the touching planes
             const float d = glm::dot(v, p.Normal);
             if (d < 0.0f)
                 v -= d * p.Normal;

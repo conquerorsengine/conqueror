@@ -23,7 +23,7 @@ MUS = os.path.join(OUT, "Music")
 for d in (TEX, SFX, MUS):
     os.makedirs(d, exist_ok=True)
 
-T = 16   # piksel / karo
+T = 16   # pixels / tile
 
 
 def hexc(h, a=255):
@@ -77,7 +77,7 @@ class Canvas:
 
 OUTLINE = hexc("1b1426")
 
-# ----------------------------------------------------------------------------- Wick (oyuncu)
+# ----------------------------------------------------------------------------- Wick (the player)
 
 WICK_PAL = {
     "w": hexc("f4ead2"), "s": hexc("cdbd9a"), "d": hexc("8f7d63"), "e": hexc("2a1d2e"),
@@ -125,7 +125,7 @@ def wick_frame(c, ox, frame, kind):
             c.put(x0 + 5 + lean, eye_y + 1, WICK_PAL["e"])
         c.put(x0 + 2 + lean, eye_y + 2, WICK_PAL["b"])
         c.put(x0 + 6 + lean, eye_y + 2, WICK_PAL["b"])
-    # Fitil + alev
+    # Wick + flame
     c.put(x0 + 4 + lean, top - 1, WICK_PAL["k"])
     fl = FLAME[{"idle0": 0, "idle1": 1, "run0": 0, "run1": 1, "run2": 2, "run3": 1, "jump": 2, "fall": 1, "dash": 2, "hit": 0, "land": 0}[kind]]
     fy = top - 1 - len(fl)
@@ -204,7 +204,7 @@ def enemies_sheet():
     save(c.img, "enemies.png")
 
 
-# ----------------------------------------------------------------------------- nesneler
+# ----------------------------------------------------------------------------- objects
 
 def items_sheet():
     c = Canvas(T * 13, T)
@@ -319,7 +319,7 @@ def tileset(name, base, base_dark, base_light, cap, cap_dark, cap_light, speck, 
             sx, sy = int(rng.integers(2, 13)), int(rng.integers(5, 13))
             c.put(ox + sx, oy + sy, speck)
             c.put(ox + sx + 1, oy + sy, speck)
-        # Kenarlar
+        # Edges
         if not w:
             c.rect(ox, oy, ox, oy + T - 1, base_dark)
         if not e:

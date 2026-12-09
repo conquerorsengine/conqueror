@@ -6,7 +6,7 @@
 
 namespace Conqueror
 {
-    // Performans benchmark ve otomatik quality ayarlama
+    // Performance benchmark and automatic quality adjustment
     class CQ_API PerformanceBenchmark
     {
     public:
@@ -45,7 +45,7 @@ namespace Conqueror
             float duration = 5.0f
         );
         
-        // Son benchmark sonucu
+        // The last benchmark result
         static const BenchmarkResult& GetLastResult() { return s_LastResult; }
         
     private:

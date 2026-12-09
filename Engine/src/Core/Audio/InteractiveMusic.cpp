@@ -29,8 +29,8 @@ namespace Conqueror::InteractiveMusic
 
     namespace
     {
-        constexpr double kLookahead = 0.3;   // sıradaki parça / otomatik ilerleme bu kadar önceden planlanır (s)
-        constexpr double kLatency = 0.03;    // "hemen" = motor saatinde bu kadar sonra (ses iş parçacığı kaçırmasın)
+        constexpr double kLookahead = 0.3;   // the next segment / automatic advance is scheduled this far ahead (s)
+        constexpr double kLatency = 0.03;    // "immediately" = this much later on the engine clock (so the audio thread does not miss it)
         constexpr uint64_t kNever = UINT64_MAX;
 
         ma_engine* Eng() { return AudioEngine::IsInitialized() ? AudioEngine::Get().GetNativeEngine() : nullptr; }
@@ -58,21 +58,23 @@ namespace Conqueror::InteractiveMusic
             return rng;
         }
 
-        // ---------------------------------------------------------------- çalınan parça ağacı
+        // ---------------------------------------------------------------- the playing segment tree
         class Voice
         {
         public:
             virtual ~Voice() = default;
-            // at: motor saati (kare); offset: parçanın içinden başlama (s); fadeIn: sessizlikten açılma (kare)
+            // at: the engine clock (frames); offset: start inside the segment (s); fadeIn: fade in from
+            // silence (frames)
             virtual void Start(uint64_t at, double offset, uint64_t fadeIn) = 0;
-            // at'te sönmeye başlar, at + fade'de susar
+            // starts fading at at, silent at at + fade
             virtual void Stop(uint64_t at, uint64_t fade) = 0;
             virtual void Update(uint64_t now) { (void)now; }
-            // Müzikal uzunluk (s); 0: sınırsız / bilinmiyor (döngülü dosya, döngülü liste, etkileşimli)
+            // Musical length (s); 0: unlimited / unknown (a looping file, a looping list, interactive)
             virtual double Length() const = 0;
-            // Döngü noktası (döngülü dosyada dosya uzunluğu), 0: yok
+            // The loop point (the file length for a looping file), 0: none
             virtual double LoopLength() const { return 0.0; }
-            // Gerçekten çalınan konum (dosyanın çözme imleci; planlama Position ile, motor saatinden)
+            // The position really playing (the file's decode cursor; the scheduling uses Position,
+            // from the engine clock)
             virtual double Cursor(uint64_t now) const { return Position(now); }
             virtual bool Done(uint64_t now) const = 0;
             virtual float Bpm() const { return 0.0f; }
@@ -129,7 +131,7 @@ namespace Conqueror::InteractiveMusic
                     ma_sound_seek_to_second(&m_Sound, (float)o);
                 if (fadeIn > 0)
                 {
-                    // Çalmadan önce sessiz; açılma tam başlama anında
+                    // Silent before playing; the fade-in exactly at the start
                     ma_fader_set_fade(&m_Sound.engineNode.fader, 0.0f, 0.0f, 0);
                     ma_sound_set_fade_start_in_pcm_frames(&m_Sound, 0.0f, 1.0f, fadeIn, at);
                 }
@@ -149,7 +151,7 @@ namespace Conqueror::InteractiveMusic
             }
             void Update(uint64_t) override
             {
-                // Katman sesi yumuşak değişir (anlık değişim tık sesi yapar)
+                // The layer volume changes smoothly (an instant change clicks)
                 if (m_Ok && m_Gain != m_TargetGain)
                 {
                     m_Gain += (m_TargetGain - m_Gain) * 0.3f;
@@ -185,7 +187,7 @@ namespace Conqueror::InteractiveMusic
                 m_TargetGain = gain;
                 if (!m_Started && m_Ok)
                 {
-                    m_Gain = gain;   // başlamadan önce: hemen
+                    m_Gain = gain;   // before it started: immediately
                     ma_sound_set_volume(&m_Sound, gain);
                 }
             }
@@ -230,7 +232,8 @@ namespace Conqueror::InteractiveMusic
                 m_Tails.erase(std::remove_if(m_Tails.begin(), m_Tails.end(), [&](const auto& t) { return t->Done(now); }), m_Tails.end());
                 if (m_Stopping || m_Ended || !m_Cur || m_CurEnd == kNever || m_CurEnd > now + Frames(kLookahead))
                     return;
-                // Sıradaki parça tam bitiş noktasında başlar; biten parçanın kuyruğu Fade Time'da söner
+                // The next segment starts exactly at the end point; the tail of the finished segment
+                // fades out over Fade Time
                 if (++m_Index >= (int)m_Order.size())
                 {
                     if (!m_A.Loop)
@@ -275,7 +278,7 @@ namespace Conqueror::InteractiveMusic
                 if (m_A.Shuffle && m_Order.size() > 1)
                 {
                     std::shuffle(m_Order.begin(), m_Order.end(), Rng());
-                    if (m_Order.front() == m_Last)   // aynı parça art arda gelmesin
+                    if (m_Order.front() == m_Last)   // so the same segment does not come twice in a row
                         std::swap(m_Order.front(), m_Order.back());
                 }
                 if (!m_Order.empty())
@@ -311,7 +314,7 @@ namespace Conqueror::InteractiveMusic
                 for (const auto& clip : a.Clips)
                 {
                     MusicClip c = clip;
-                    c.VolumeDb = 0.0f;   // katman sesi burada (betikten değişir)
+                    c.VolumeDb = 0.0f;   // the layer volume here (changed from scripts)
                     m_Layers.push_back(MakeVoice(c, g, depth + 1));
                     m_LayerGain.push_back(DbToGain(clip.VolumeDb));
                 }
@@ -407,7 +410,8 @@ namespace Conqueror::InteractiveMusic
                 m_Tails.erase(std::remove_if(m_Tails.begin(), m_Tails.end(), [&](const auto& t) { return t->Done(now); }), m_Tails.end());
                 if (m_Stopping || !m_Cur)
                     return;
-                // Planlanmış geçiş henüz olmadıysa yeni istek bekler (sıradaki geçiş yeni klibin vuruşlarına göre hesaplanır)
+                // If the scheduled transition has not happened yet, the new request waits (the next transition is computed on
+                // the new clip's beats)
                 if (now < m_PendingUntil)
                     return;
                 if (m_Requested >= 0)
@@ -420,7 +424,8 @@ namespace Conqueror::InteractiveMusic
                 }
                 if (m_CurEnd == kNever || m_CurEnd > now + Frames(kLookahead))
                     return;
-                // Klip sonu: dolgudan hedefe, otomatik ilerleme ya da tutulan klibe dönüş
+                // End of a clip: from the filler to the target, automatic advance or back to the
+                // held clip
                 const MusicInteractiveClip& c = m_A.InteractiveClips[(size_t)m_CurClip];
                 int dest = -1;
                 double offset = 0.0;
@@ -439,12 +444,12 @@ namespace Conqueror::InteractiveMusic
                 }
                 if (dest < 0)
                 {
-                    m_CurEnd = kNever;   // ilerleme yok: klip kendi sonunda biter (döngülüyse sürer)
+                    m_CurEnd = kNever;   // no advance: the clip ends at its own end (continues if looping)
                     return;
                 }
                 const uint64_t at = std::max(m_CurEnd, now + Frames(kLatency));
                 if (m_Cur->LoopLength() > 0.0)
-                    m_Cur->Stop(at, 0);   // döngülü klip: döngü noktasında kesilir (kuyruk yok)
+                    m_Cur->Stop(at, 0);   // a looping clip: cut at the loop point (no tail)
                 m_Tails.push_back(std::move(m_Cur));
                 StartClip(dest, at, offset, 0);
                 m_PendingUntil = at;
@@ -510,7 +515,7 @@ namespace Conqueror::InteractiveMusic
                 if (len > 0.0)
                     m_CurEnd = at + Frames(std::max(0.0, len - offset));
                 else if (loop > 0.0 && (c.AutoAdvance != 0 || m_AfterFiller >= 0))
-                    m_CurEnd = at + Frames(loop - offset);   // döngülü klipte ilerleme döngü noktasında
+                    m_CurEnd = at + Frames(loop - offset);   // in a looping clip the advance at the loop point
                 else
                     m_CurEnd = kNever;
             }
@@ -532,7 +537,7 @@ namespace Conqueror::InteractiveMusic
 
             void Transition(int to, uint64_t now)
             {
-                static const MusicTransition kImmediate{ -1, -1, 0, 1, 0, 0.0f, false, -1, false };   // tanımsız geçiş: hemen, baştan, kesme
+                static const MusicTransition kImmediate{ -1, -1, 0, 1, 0, 0.0f, false, -1, false };   // an undefined transition: immediately, from the start, a cut
                 const MusicTransition& tr = [&]() -> const MusicTransition& {
                     const MusicTransition* t = FindTransition(m_CurClip, to);
                     return t ? *t : kImmediate;
@@ -548,7 +553,7 @@ namespace Conqueror::InteractiveMusic
                     double next = std::ceil((pos + 1e-4) / unit) * unit;
                     uint64_t t = now + Frames(next - pos);
                     if (t < soonest)
-                        t = now + Frames(next + unit - pos);   // sınır çok yakın: bir sonraki
+                        t = now + Frames(next + unit - pos);   // the boundary is too close: the next one
                     return t;
                 };
                 switch (tr.FromTime)
@@ -594,7 +599,7 @@ namespace Conqueror::InteractiveMusic
             float m_Gain = 1.0f;
         };
 
-        // Hiçbir şey çalmayan yer tutucu (okunamayan varlık)
+        // A placeholder that plays nothing (an unreadable asset)
         class SilentVoice : public Voice
         {
         public:
@@ -620,7 +625,8 @@ namespace Conqueror::InteractiveMusic
             if (IsAsset(clip.Stream))
             {
                 MusicAsset nested;
-                // İç içe en çok 4 kat (kendine başvuran varlık sonsuz döngü yapmasın)
+                // At most 4 levels of nesting (so an asset referring to itself does not loop
+                // forever)
                 if (depth < 4 && Load(clip.Stream, nested))
                     return MakeAssetVoice(nested, group, depth);
                 return std::make_unique<SilentVoice>();
@@ -628,7 +634,8 @@ namespace Conqueror::InteractiveMusic
             return std::make_unique<FileVoice>(clip, group);
         }
 
-        // Bir varlığın içinden etkileşimli / senkron parçayı bul (kökün kendisi ya da çalan klibi)
+        // Find the interactive / synced segment inside an asset (the root itself or its playing
+        // clip)
         InteractiveVoice* FindInteractive(Voice* v)
         {
             for (int depth = 0; v && depth < 6; ++depth)
@@ -649,7 +656,7 @@ namespace Conqueror::InteractiveMusic
             return nullptr;
         }
 
-        // ---------------------------------------------------------------- Audio Source başına çalar
+        // ---------------------------------------------------------------- a player per Audio Source
         class OutputNode : public AudioNode
         {
         public:
@@ -731,7 +738,7 @@ namespace Conqueror::InteractiveMusic
                 Fading.erase(std::remove_if(Fading.begin(), Fading.end(), [&](const auto& f) { return f->Done(now); }), Fading.end());
                 if (!Playing || !Root)
                     return;
-                // Audio Source Loop: uzunluğu belli parça bitiş noktasında kesintisiz yeniden başlar
+                // Audio Source Loop: a segment of known length restarts seamlessly at its end point
                 if (loop && RootEnd != kNever && RootEnd <= now + Frames(kLookahead))
                 {
                     if (auto next = MakeRoot())
@@ -772,7 +779,7 @@ namespace Conqueror::InteractiveMusic
             return preview;
         }
 
-        // ---------------------------------------------------------------- dosya biçimi
+        // ---------------------------------------------------------------- file format
         void EmitClip(YAML::Emitter& e, const MusicClip& c)
         {
             e << YAML::Key << "Stream" << YAML::Value << c.Stream;
@@ -945,7 +952,8 @@ namespace Conqueror::InteractiveMusic
             Players().erase(it);
             it = Players().end();
         }
-        // Düzenleme modunda çalmaz (önizleme Inspector'dan); oyunda ilk karede Play On Awake
+        // Does not play in edit mode (the preview from the Inspector); Play On Awake on the first
+        // frame in the game
         if (!runtime)
         {
             src.IsPlaying = false;

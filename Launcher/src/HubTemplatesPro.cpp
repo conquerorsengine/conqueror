@@ -22,7 +22,7 @@ namespace Conqueror::Launcher
     {
         using namespace Kit;
 
-        // ------------------------------------------------------------------ Betikler
+        // ------------------------------------------------------------------ Scripts
 
         const char* kThirdPersonCharacter = R"CQS(using nativebridge;
 
@@ -37,7 +37,7 @@ script ThirdPersonCharacter : ConquerorScript
     public float gravity = 22.0;
     public float turnSharpness = 12.0;
     public string cameraName = "Main Camera";
-    // CharacterAnimDriver okur
+    // CharacterAnimDriver reads it
     public float speed01 = 0.0;
     public bool grounded = true;
     public int jumps = 0;
@@ -735,7 +735,7 @@ script Wanderer : ConquerorScript
             rs.Post.AutoExposure = false;
             rs.Shadows.Distance = 40.0f;
 
-            const float S = 2.0f;   // Kenney 1 birim = 2 m
+            const float S = 2.0f;   // Kenney 1 unit = 2 m
             auto furn = [&](const char* name, const char* model, float x, float z, float yaw = 0.0f, float y = 0.0f) {
                 return MakeModel(scene, name, std::string("Assets/Models/Furniture/") + model + ".glb", { x, y, z }, yaw, S);
             };

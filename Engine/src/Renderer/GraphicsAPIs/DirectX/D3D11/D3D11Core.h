@@ -47,7 +47,7 @@ namespace Conqueror::DX
         void SetVSync(bool enabled) { m_VSync = enabled; }
         uint64_t FrameSerial() const { return m_FrameSerial; }
 
-        // HLSL -> bayt kodu (d3dcompiler_47)
+        // HLSL -> bytecode (d3dcompiler_47)
         static bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
 
         // Timing: a ring of per-frame disjoint queries (the frequency of the GL_TIMESTAMP queries)

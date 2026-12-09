@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Taşınabilir oyun paketi (.cqspace, 264): shared-mime-info türü (xdg-mime install ile kurulur) -->
+<!-- The portable game package (.cqspace, 264): a shared-mime-info type (installed with xdg-mime install) -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-cqspace">
     <comment>Conqueror game</comment>

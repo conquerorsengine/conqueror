@@ -19,14 +19,14 @@
 #include <sstream>
 #include <unordered_map>
 
-// Python betikleri (CPython gömülü)
+// Python scripts (embedded CPython)
 // ─────────────────────────────────
 //     from nativebridge import *
 //
 //     class Spinner:
-//         speed = 90.0              # Inspector alanı ('_' ile başlayanlar gizli)
+//         speed = 90.0              # Inspector field (those starting with '_' are hidden)
 //
-//         def start(self):          # Start/start, Update/update, OnDestroy/on_destroy ... ikisi de olur
+//         def start(self):          # Start/start, Update/update, OnDestroy/on_destroy ... both forms work
 //             print("ready", self.speed)
 //
 //         def update(self, dt):
@@ -72,7 +72,7 @@ namespace Conqueror::Scripting
             return out;
         }
 
-        // Python sözlüğü {x, y, z} için öznitelik erişimi de sağlayan tür (r.x ve r["x"])
+        // A type that also gives attribute access for a Python dict {x, y, z} (r.x and r["x"])
         PyObject* g_AttrDictType = nullptr;
 
         PyObject* ToPy(const CQS::Value& v, int depth = 0)
@@ -167,7 +167,7 @@ namespace Conqueror::Scripting
             return r;
         }
 
-        // nativebridge fonksiyonu: self = kayıt indeksi (PyLong)
+        // A nativebridge function: self = the registry index (PyLong)
         PyObject* NativeThunk(PyObject* self, PyObject* args)
         {
             long index = PyLong_AsLong(self);
@@ -225,7 +225,8 @@ namespace Conqueror::Scripting
             const auto& registry = NativeRegistry::Get();
             const auto& fns = registry.GetFunctions();
             g_NativeDefs.resize(fns.size());
-            // Python yerleşikleriyle çakışan adlar (print, len, ...) eklenmez: "from nativebridge import *" onları gölgelemesin
+            // Names clashing with Python built-ins (print, len, ...) are not added: so "from nativebridge import *" does not
+            // shadow them
             PyObject* builtins = PyImport_ImportModule("builtins");
             for (size_t i = 0; i < fns.size(); ++i)
             {
@@ -241,8 +242,9 @@ namespace Conqueror::Scripting
                 PyModule_AddObject(module, name.c_str(), ToPy(value));
             Py_XDECREF(builtins);
             PyErr_Clear();
-            // Data Asset temel sınıfı (Unity ScriptableObject, Unreal UDataAsset): "class WeaponData(DataAsset)" sınıf
-            // öznitelikleri veri şablonudur; oyunda WeaponData.load("Assets/Sword.cqdata") alanları dolu bir nesne verir
+            // The Data Asset base class (Unity ScriptableObject, Unreal UDataAsset): the class attributes of "class
+            // WeaponData(DataAsset)" are the data template; in the game WeaponData.load("Assets/Sword.cqdata") gives an
+            // object with the fields filled
             static const char* kDataAsset =
                 "class DataAsset:\n"
                 "    \"\"\"Base of Data Asset classes: class attributes are the data template, values live in the .cqdata file.\"\"\"\n"
@@ -279,7 +281,7 @@ namespace Conqueror::Scripting
             return CreateNativeModule();
         }
 
-        // Python istisnasını (izle) metne çevir ve temizle
+        // Turn the Python exception (trace) into text and clear it
         std::string FetchError()
         {
             PyObject* exc = PyErr_GetRaisedException();
@@ -326,15 +328,16 @@ namespace Conqueror::Scripting
         {
             if (m_Initialized && Py_IsInitialized())
                 ClearAll();
-            // Py_Finalize bilerek çağrılmaz (C uzantıları kapanışta güvenli değil); süreç bitince işletim sistemi temizler
+            // Py_Finalize is not called on purpose (C extensions are not safe at shutdown); the operating system cleans up
+            // when the process ends
         }
 
         const char* GetName() const override { return "Python"; }
         const char* GetLanguageId() const override { return "py"; }
         std::vector<std::string> GetExtensions() const override { return { ".py" }; }
 
-        // Yorumlayıcı ilk Python betiği yüklenirken başlar (LoadScript): Python betiği olmayan projede Play'in ilk karesi ~0,2 sn
-        // yorumlayıcı açılışını beklemesin
+        // The interpreter starts when the first Python script is loaded (LoadScript): in a project without Python scripts Play's
+        // first frame does not wait ~0.2 s for the interpreter to start
         void OnPlayStart() override { if (m_Initialized) ClearAll(); }
         void OnPlayStop() override { if (m_Initialized) ClearAll(); }
 
@@ -439,7 +442,7 @@ namespace Conqueror::Scripting
             if (!inst) return false;
             PyObject* m = FindMethod(inst->Object, method);
             if (!m) return true;
-            // Python, eksik/fazla argümanda hata verir: metot imzasına göre kırp
+            // Python errors on missing / extra arguments: trim by the method signature
             int want = ParamCount(m);
             int n = want >= 0 ? std::min(argc, want) : argc;
             PyObject* tuple = PyTuple_New(n);
@@ -516,7 +519,7 @@ namespace Conqueror::Scripting
             PyObject* module = InspectModule(path, error);
             if (!module) return false;
             CollectClasses(module, classes);
-            // Dosya adıyla aynı sınıf önce
+            // The class with the same name as the file first
             std::string stem = std::filesystem::path(path).stem().string();
             auto it = std::find(classes.begin(), classes.end(), stem);
             if (it != classes.end()) std::rotate(classes.begin(), it, it + 1);
@@ -611,7 +614,8 @@ namespace Conqueror::Scripting
     private:
         struct Module
         {
-            // Üye adı yapının adıyla aynı olamaz (MSVC onu yapıcı sanıyor: C2461 / C7624)
+            // A member name cannot be the same as the struct's name (MSVC takes it for a
+            // constructor: C2461 / C7624)
             PyObject* Object = nullptr;
             size_t Hash = 0;
         };
@@ -642,7 +646,7 @@ namespace Conqueror::Scripting
             return nullptr;
         }
 
-        // Bağlı metodun self hariç pozisyonel parametre sayısı (*args: -1)
+        // The number of positional parameters of the bound method without self (*args: -1)
         static int ParamCount(PyObject* method)
         {
             PyObject* func = PyObject_GetAttrString(method, "__func__");
@@ -682,14 +686,16 @@ namespace Conqueror::Scripting
             if (!Py_IsInitialized())
             {
 #if defined(CQ_PYTHON_MODULE) && !defined(_WIN32)
-                // Modül RTLD_LOCAL yüklendiğinden libpython sembolleri genel değil; lib-dynload altındaki
-                // eklenti modülleri (math, _socket ...) PyFloat_Type gibi sembolleri bulabilsin diye yükselt
+                // Since the module is loaded RTLD_LOCAL the libpython symbols are not global; promote them
+                // so the extension modules under lib-dynload (math, _socket ...) can find symbols like
+                // PyFloat_Type
                 Dl_info pyInfo{};
                 if (dladdr(reinterpret_cast<void*>(&Py_IsInitialized), &pyInfo) && pyInfo.dli_fname)
                     dlopen(pyInfo.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_GLOBAL);
 #endif
-                // Python varsayılan olarak setlocale(LC_CTYPE, "") çağırır; süreç yerel ayarına
-                // dokunmasın (Türkçe 'I' anahtar eşlemesini bozar), metin yine de hep UTF-8 olsun.
+                // Python calls setlocale(LC_CTYPE, "") by default; so it does not touch the process
+                // locale (it breaks the key matching of the Turkish 'I'), and the text is still
+                // always UTF-8.
                 PyPreConfig preconfig;
                 PyPreConfig_InitPythonConfig(&preconfig);
                 preconfig.configure_locale = 0;
@@ -709,7 +715,7 @@ namespace Conqueror::Scripting
                     return false;
                 }
             }
-            // Çıktıyı motor günlüğüne yönlendir, r.x biçimi için öznitelikli sözlük
+            // Redirect the output to the engine log, a dict with attributes for the r.x form
             PyObject* builtins = PyEval_GetBuiltins();
             PyObject* writer = PyCFunction_New(&g_LogDef, nullptr);
             PyDict_SetItemString(builtins, "_cq_write", writer);
@@ -731,9 +737,9 @@ namespace Conqueror::Scripting
                 CQ_CORE_WARN("[Python] stdout redirection failed");
             PyObject* main = PyImport_AddModule("__main__");
             if (PyObject* ad = PyObject_GetAttrString(main, "AttrDict"))
-                g_AttrDictType = ad; // kalıcı referans
+                g_AttrDictType = ad; // a persistent reference
             PyErr_Clear();
-            // Proje betik klasörleri import yolunda
+            // The project script folders on the import path
             auto dir = Project::GetActiveProjectDirectory();
             if (!dir.empty())
             {
@@ -773,7 +779,7 @@ namespace Conqueror::Scripting
             return module;
         }
 
-        // İnceleme için modülü geçici olarak çalıştır
+        // Run the module temporarily for inspection
         PyObject* InspectModule(const std::string& path, std::string* error)
         {
             if (!EnsureInit())
@@ -790,7 +796,7 @@ namespace Conqueror::Scripting
             return ExecModule(source, path, error);
         }
 
-        // sys.modules kaydını sil (inceleme modülleri birikmesin)
+        // Delete the sys.modules entry (so inspection modules do not pile up)
         static void ForgetModule(PyObject* module)
         {
             PyObject* name = PyObject_GetAttrString(module, "__name__");
@@ -839,7 +845,7 @@ namespace Conqueror::Scripting
 #ifdef CQ_PYTHON_MODULE
 }
 
-// Ayrı modül (libCQPython): motor bu işlevi dlopen ile bulur
+// A separate module (libCQPython): the engine finds this function with dlopen
 extern "C" __attribute__((visibility("default"))) Conqueror::Scripting::ScriptRuntime* CQ_CreatePythonRuntimeModule()
 {
     return new Conqueror::Scripting::PythonRuntime();

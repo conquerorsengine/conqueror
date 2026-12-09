@@ -127,7 +127,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(true);
         }, 4);
         vm->DefineNative("TilemapFindTileType", [](int argc, Value* args) -> Value {
-            // Palet indisini adla bul (yoksa -1)
+            // Find the palette index by name (-1 if missing)
             Entity e = MapEntity(argc, args);
             if (!e || argc < 2) return Value::MakeInt(-1);
             auto& palette = e.GetComponent<TilemapComponent>().Palette;

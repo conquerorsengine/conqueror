@@ -20,10 +20,11 @@
 
 namespace Conqueror::Editor
 {
-    // Panelin görüntüsü. Boyut değişirken (yeni kare çizilene kadar) önceki kare gerilmez: dikey görüş açısı sabit olduğundan
-    // yüksekliğe sığdırılır, fazla genişlik ortadan kırpılır, eksik genişlik koyu kalır. Cisimler bir sonraki karedeki boyutlarında
-    // görünür (Play'e basınca / editör açılınca ilk görüntü yatayda gerilip geniş açılı görünüyordu). Öğe her zaman tam boyuttadır
-    // (fare, sürükle-bırak hedefi). Doku dikey çevrik
+    // The panel's image. While the size changes (until a new frame is drawn) the previous frame is not stretched: since the
+    // vertical field of view is fixed it is fitted to the height, the extra width is cropped from the middle, the missing width
+    // stays dark. Objects show at their size in the next frame (when pressing Play / opening the editor, the first image was
+    // stretched horizontally and looked wide-angled). The item is always full size (mouse, drag-and-drop target). The texture is
+    // flipped vertically
     inline void PanelImage(ImTextureID texture, const glm::vec2& textureSize, const ImVec2& size)
     {
         const float textureAspect = textureSize.y > 0.0f ? textureSize.x / textureSize.y : 0.0f;
@@ -52,7 +53,7 @@ namespace Conqueror::Editor
 
     class StatsPanel;
 
-    // Görünüm gölgelendirme modu (Unity "Draw Mode" karşılığı)
+    // The view shading mode (the counterpart of Unity's "Draw Mode")
     enum class ViewportShading : int
     {
         Shaded = 0,
@@ -62,37 +63,37 @@ namespace Conqueror::Editor
         LightingOnly,
         MetallicRoughness,
         AmbientOcclusion,
-        PathTracing,          // Unreal "Path Tracing" görünüm kipi: ilerleyen GPU ışın izleme (Renderer/PathTracer.h)
-        Metallic,             // 318: ayrı gri tonlu görünümler (Unreal Buffer Visualization, Unity HDRP Material > Metal / Smoothness);
-        Roughness,            //      kayıtlı ayarlardaki sayısal değerler değişmesin diye sona eklendi
+        PathTracing,          // Unreal's "Path Tracing" view mode: progressive GPU ray tracing (Renderer/PathTracer.h)
+        Metallic,             // 318: separate greyscale views (Unreal Buffer Visualization, Unity HDRP Material > Metal / Smoothness);
+        Roughness,            //      appended at the end so the numeric values in saved settings do not change
         Count
     };
 
-    // Viewport'a bağlanan düzenleme araçları (ör. Terrain fırçası) için bağlam
+    // Context for the editing tools bound to the Viewport (e.g. the Terrain brush)
     struct ViewportToolContext
     {
         glm::vec3 RayOrigin{ 0.0f };
         glm::vec3 RayDirection{ 0.0f, 0.0f, -1.0f };
         bool Hovered = false;
-        bool MouseDown = false;       // sol tuş basılı (Alt hariç)
+        bool MouseDown = false;       // the left button is held (without Alt)
         bool MouseClicked = false;
         bool MouseReleased = false;
         bool Shift = false, Ctrl = false;
         float DeltaTime = 0.0f;
         ImDrawList* DrawList = nullptr;
         std::function<bool(const glm::vec3& world, ImVec2& screen)> WorldToScreen;
-        ImVec2 ViewportMin{ 0.0f, 0.0f }, ViewportMax{ 0.0f, 0.0f };   // ekran koordinatı (araçların sahne görünümü katmanları için)
+        ImVec2 ViewportMin{ 0.0f, 0.0f }, ViewportMax{ 0.0f, 0.0f };   // screen coordinates (for the tools' scene view overlays)
     };
-    // true dönerse araç fareyi kullandı (seçim/gizmo o karede devre dışı)
+    // if it returns true the tool used the mouse (selection / gizmo disabled that frame)
     using ViewportToolHook = std::function<bool(const ViewportToolContext&)>;
 
     class ViewportPanel
     {
     public:
-        // additive: Ctrl/Shift ile tıklandı (seçime ekle/çıkar)
+        // additive: clicked with Ctrl/Shift (add to / remove from the selection)
         using SelectionCallback = std::function<void(Entity entity, bool additive)>;
 
-        static constexpr int kGizmoRect = -2;   // Rect Tool (T): ImGuizmo dışı, 2D görünümde tutamaçlar
+        static constexpr int kGizmoRect = -2;   // Rect Tool (T): outside ImGuizmo, handles in the 2D view
 
         ViewportPanel();
         glm::vec2 WorldToScreen2D(const glm::vec2& world) const;
@@ -111,9 +112,10 @@ namespace Conqueror::Editor
         glm::vec2 GetViewportSize() const { return m_ViewportSize; }
         const glm::vec2* GetViewportBounds() const { return m_ViewportBounds; }
         bool IsViewportHovered() const { return m_ViewportHovered; }
-        // Sekme son karede görünür müydü (Play/Stop odak geçişi için)
+        // Was the tab visible in the last frame (for the Play/Stop focus switch)
         bool IsTabVisible() const { return m_TabVisible; }
-        // 364: Record Viewport öndeyken başlatıldıysa kayda bu görünümün gösterilen görüntüsü gider
+        // 364: if Record was started with the Viewport in front, the image this view shows goes
+        // into the recording
         void SetRecordSource(bool on) { m_RecordSource = on; }
         std::shared_ptr<Framebuffer> GetFramebuffer() const { return m_Framebuffer; }
         EditorCamera& GetEditorCamera() { return m_EditorCamera; }
@@ -126,23 +128,26 @@ namespace Conqueror::Editor
         EditorViewOptions& GetViewOptions() { return m_ViewOptions; }
         PostProcessStack& GetPostProcessStack() { return m_PostStack; }
 
-        // Seçili nesneleri kadraja al (F)
+        // Frame the selected objects (F)
         void FrameSelected();
-        // Viewport içi fare konumundan zemine (3D: y=0, 2D: z=0) ışın; görünmüyorsa odak noktası
+        // A ray from the mouse position inside the Viewport to the ground (3D: y=0, 2D: z=0); the
+        // focus point if not visible
         glm::vec3 DropPointOnGround(const glm::vec2& viewportLocalMouse);
-        // Ekran noktasından (ImGui ekran koordinatı) nesne seç; isabet yoksa boş Entity
+        // Pick an object at a screen point (ImGui screen coordinates); an empty Entity if nothing
+        // is hit
         Entity PickAt(const ImVec2& screenPos);
-        // Create menüsü girişini ekran noktasındaki yüzeye yerleştir (Viewport'a bırakmanın aynısı, önizlemesiz; otomasyon da kullanır)
+        // Place a Create menu entry on the surface at a screen point (the same as dropping into the Viewport, without a preview; the
+        // automation uses it too)
         Entity PlaceCreateEntry(const std::string& id, const ImVec2& screenPos);
-        // Sürükleme karesi: önizlemeyi oluştur / imlecin altındaki yüzeye taşı; delivered: bırakıldı (yerleşir, seçilir, geri alınabilir).
-        // Bir kare çağrılmazsa önizleme kaldırılır (sürükleme görünümden çıktı / iptal)
+        // Drag frame: create the preview / move it onto the surface under the cursor; delivered: dropped (placed, selected, undoable). If
+        // not called for a frame the preview is removed (the drag left the view / was cancelled)
         void UpdatePlacementDrag(const std::string& id, const ImVec2& screenPos, bool delivered);
 
         static const char* GetShadingName(ViewportShading shading);
 
     private:
-        // Create menüsünden sürükleyip yerleştirme (Unreal Place Actors gibi): imlecin altındaki yüzey noktası ve normali (önizleme
-        // nesnesi sayılmaz); nesne sınır kutusu yüzeye oturacak şekilde konur
+        // Drag and place from the Create menu (like Unreal's Place Actors): the surface point and normal under the cursor (the
+        // preview object does not count); the object is placed so its bounding box sits on the surface
         bool PlacementPoint(const ImVec2& screenPos, glm::vec3& point, glm::vec3& normal);
         void PlaceOnSurface(Entity e, const glm::vec3& point, const glm::vec3& normal);
         void ClearPlacementPreview(bool destroy);
@@ -157,7 +162,7 @@ namespace Conqueror::Editor
         void Handle2DDrag();
         glm::vec2 ScreenToWorld2D(const ImVec2& screen) const;
 
-        // Dünya uzayında çizgi -> ekran (yakın düzlem kırpmalı)
+        // A world-space line -> screen (with near plane clipping)
         void DrawWorldLine(ImDrawList* drawList, const glm::vec3& a, const glm::vec3& b, ImU32 color, float thickness) const;
 
     private:
@@ -172,7 +177,7 @@ namespace Conqueror::Editor
         bool m_TabVisible = false;
         bool m_RecordSource = false;
 
-        // 2D görünümde sprite'ı doğrudan sürükleme / Rect Tool
+        // Dragging a sprite directly in the 2D view / Rect Tool
         enum class Drag2DMode { None, Pending, Move, Resize };
         struct Drag2DItem
         {
@@ -196,22 +201,24 @@ namespace Conqueror::Editor
 
         // Gizmo
         int m_GizmoType = 7; // ImGuizmo::OPERATION::TRANSLATE
-        // UI öğesi sürükleme: başlangıç dünya konumu ve seçili öğelerin başlangıç AnchoredPosition'ları
+        // UI element drag: the starting world position and the starting AnchoredPositions of the
+        // selected elements
         bool m_UIDragActive = false;
         glm::vec3 m_UIDragStartWorld{ 0.0f };
         std::vector<std::pair<uint32_t, glm::vec2>> m_UIDragStartAnchors;
         Entity m_SelectedEntity;
 
-        // Görünüm seçenekleri
+        // View options
         ViewportShading m_Shading = ViewportShading::Shaded;
         EditorViewOptions m_ViewOptions;
-        ViewportShading m_AppliedShading = ViewportShading::Shaded;   // son karedeki kip (değişince zamansal geçmiş yeniden başlar)
+        ViewportShading m_AppliedShading = ViewportShading::Shaded;   // the mode in the last frame (the temporal history restarts when it changes)
         void ApplyViewportSize(const glm::vec2& size);
         void RenderView(Timestep ts, bool updateScene);
-        // RenderView + zamansal geçmiş yeniden başladıysa (Stop'tan / sekmeden dönüş, AA değişimi, kamera kesmesi) aynı sahne durumu
-        // titreşim döngüsünün kalanı kadar yeniden çizilir: görüntü ilk karede oturmuş gelir, küplerin arası yanıp sönmez (339 / 328)
+        // RenderView + if the temporal history restarted (coming back from Stop / the tab, an AA change, a camera cut), the same
+        // scene state is redrawn for the rest of the jitter cycle: the image comes settled on the first frame, the gaps between the
+        // cubes do not flicker (339 / 328)
         void RenderViewWarm(Timestep ts, bool updateScene);
-        EditorViewOptions m_AppliedViewOptions;   // son karede sahneye verilen (değişince zamansal geçmiş yeniden başlar)
+        EditorViewOptions m_AppliedViewOptions;   // given to the scene in the last frame (the temporal history restarts when it changes)
         bool m_ViewOptionsApplied = false;
         bool m_ShowSelectionOutline = true;
         bool m_ShowCanvasBounds = true;
@@ -219,33 +226,35 @@ namespace Conqueror::Editor
         bool m_AudioMuted = false;
         float m_SavedMasterVolume = 1.0f;
 
-        // Stats katmanı
+        // Stats overlay
         StatsPanel* m_StatsPanel = nullptr;
         bool* m_ShowStats = nullptr;
         bool m_StatsExpanded = false;
 
-        // Seçim (tıklama ile)
+        // Selection (by click)
         SelectionCallback m_SelectionCallback;
         ViewportToolHook m_ToolHook;
         bool m_ToolConsumed = false;
         bool m_PickPending = false;
         ImVec2 m_PickStart{ 0.0f, 0.0f };
         bool m_ImageHovered = false;
-        // Görüntünün çizildiği andaki seçim (277): bu karede sahne çizildikten sonra seçim değiştiyse (bırakılan / oluşturulan / silinen
-        // nesne) görüntü aynı karede yeniden çizilir; yoksa yeni nesnenin gizmosu bir kare boyunca nesnenin kendisi olmadan görünüyordu
+        // The selection at the moment the image was drawn (277): if the selection changed this frame after the scene was drawn (a
+        // dropped / created / deleted object), the image is redrawn in the same frame; otherwise the new object's gizmo showed for a
+        // frame without the object itself
         uint64_t m_RenderedSelectionKey = 0;
         bool m_MouseDownInView[3] = { false, false, false };
         std::vector<uint32_t> m_PrevSelection;
-        // Create menüsünden sürüklenen girişin önizlemesi (yerleştirilene kadar geri alma kaydına girmez)
+        // The preview of an entry dragged from the Create menu (does not enter the undo record until
+        // placed)
         std::string m_PlaceId;
         std::vector<Entity> m_PlaceRoots;
         std::vector<uint32_t> m_PlaceIgnore;
-        int m_PlaceSeenFrame = -10;                     // önceki karenin seçimi (seçimi kalkan nesneyi bulmak için)
-        std::vector<std::pair<uint32_t, int>> m_DeselectedGizmos;  // seçimi kalkan nesne, TAA'ya hareketli bildirilecek kare sayısı   // sol / sağ / orta tuş görünümün içinde basıldı (fare gezinmesi yalnız o zaman)
+        int m_PlaceSeenFrame = -10;                     // the previous frame's selection (to find the object whose selection was cleared)
+        std::vector<std::pair<uint32_t, int>> m_DeselectedGizmos;  // the object whose selection was cleared, the number of frames to report it to TAA as moving   // the left / right / middle button was pressed inside the view (mouse navigation only then)
 
-        // Bu görünümün HDR hedefleri + post-process zinciri
+        // This view's HDR targets + the post-process chain
         PostProcessStack m_PostStack;
-        uint32_t m_PendingWarmup = 0;   // 386: boyut değişiminden sonra yayılan ısınmanın kalan çizimleri
-        bool m_GridComposited = false;   // ızgara geçen karede son görüntünün üstüne çizildi (opak çizim kaydı istenir, 355)
+        uint32_t m_PendingWarmup = 0;   // 386: the remaining draws of the warm-up spread after a size change
+        bool m_GridComposited = false;   // the grid was drawn over the final image in the last frame (the opaque draw recording is requested, 355)
     };
 }

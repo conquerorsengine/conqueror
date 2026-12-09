@@ -8,7 +8,7 @@ script Balloon : ConquerorScript
     public float anchorY = 0.0;
     public float anchorZ = 0.0;
     public float radius = 0.32;
-    public float gust = 0.6;            // yan itme (N)
+    public float gust = 0.6;            // sideways push (N)
     public float phase = 0.0;
     public string stringName = "";
 

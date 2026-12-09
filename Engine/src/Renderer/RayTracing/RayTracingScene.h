@@ -7,14 +7,14 @@
 #include <cstdint>
 #include <string>
 
-// GPU ışın izleme sahnesi (Path Tracer ve Ray Traced GI ortak), iki seviyeli BVH:
-//  - BLAS: her mesh (ilkel, özel mesh, model alt meshi, arazi, MultiMesh örnek kümesi) kendi nesne uzayında bir kez binned SAH
-//    BVH'ye dizilir (büyük meshler arka plan iş parçacığında); aynı meshi kullanan tüm nesneler aynı BLAS'ı paylaşır.
-//  - TLAS: örnekler (dünya matrisi + BLAS + malzeme) her değişimde yeniden dizilir; hareket eden nesneler yalnız TLAS'ı yeniler.
-// Malzemeler (renk = renk ayarı x doku ortalaması, metal / pürüz, ışıma, Cutout / saydam kapsaması), bu karenin ışıkları (güneş,
-// nokta, spot, alan; Renderer3D'ye verilenler) ve gökyüzü (motorun ortam ışığı ayarı) compute shader'lara bağlanır.
-// CommonGLSL: yapılar, tamponlar (SSBO 0-7), trace / occluded, isabet bilgisi (hitInfo), gökyüzü (ambient / background),
-// GGX BRDF ve gölge ışınlı doğrudan ışık (directLight).
+// The GPU ray tracing scene (shared by the Path Tracer and Ray Traced GI), a two-level BVH:
+//  - BLAS: every mesh (primitive, custom mesh, model submesh, terrain, MultiMesh instance cluster) is arranged once in its own object space
+//    into a binned SAH BVH (large meshes on a background thread); all objects using the same mesh share the same BLAS.
+//  - TLAS: the instances (world matrix + BLAS + material) are rearranged on every change; moving objects only renew the TLAS.
+// The materials (colour = colour setting x texture mean, metal / roughness, emission, Cutout / transparent coverage), this frame's lights (sun,
+// point, spot, area; those given to Renderer3D) and the sky (the engine's ambient light setting) are bound to the compute shaders.
+// CommonGLSL: structures, buffers (SSBO 0-7), trace / occluded, hit info (hitInfo), sky (ambient / background),
+// a GGX BRDF and direct light with shadow rays (directLight).
 namespace Conqueror
 {
     class Scene;
@@ -23,29 +23,32 @@ namespace Conqueror
     {
         struct Stats
         {
-            int Triangles = 0;               // örneklerin toplam üçgeni (paylaşılan meshler her örnekte sayılır)
-            int Nodes = 0;                   // TLAS düğümü (0: boş sahne)
+            int Triangles = 0;               // the total triangles of the instances (shared meshes counted in every instance)
+            int Nodes = 0;                   // TLAS node (0: an empty scene)
             int Instances = 0;
-            int UniqueMeshes = 0;            // hazır BLAS sayısı
-            int PendingBuilds = 0;           // arka planda dizilen BLAS
-            uint64_t GeometryVersion = 0;    // sahnenin geometrisi / malzemeleri her değiştiğinde artar
+            int UniqueMeshes = 0;            // the number of ready BLASes
+            int PendingBuilds = 0;           // a BLAS being arranged in the background
+            uint64_t GeometryVersion = 0;    // increases every time the scene's geometry / materials change
             glm::vec3 BoundsMin{ 0.0f }, BoundsMax{ 0.0f };
         };
 
         CQ_API const char* CommonGLSL();
-        // 316: ışınları izleyen donanım yolu ("Vulkan ray query"); nullptr: yazılım BVH'si (compute shader, her GPU)
+        // 316: the hardware path tracing the rays ("Vulkan ray query"); nullptr: the software BVH (compute shader,
+        // every GPU)
         CQ_API const char* GetHardwareBackend();
-        // "#version 450 core" + yerel boyut + CommonGLSL + body ile compute programı (0: derlenemedi, hata günlükte)
+        // A compute program with "#version 450 core" + the local size + CommonGLSL + body (0: failed to compile, the
+        // error in the log)
         CQ_API uint32_t CompileCompute(const std::string& name, const std::string& localSize, const std::string& body);
-        // Sahneyi günceller: değişen örnekler için TLAS, yeni / değişen meshler için BLAS. wait: bekleyen BLAS yapımları bitene dek
-        // bekler (Path Tracer eksik geometriyle örnek biriktirmesin); false: hazır olmayan mesh bu karede yok sayılır (Ray Traced GI)
-        // textures: malzeme renk dokuları atlasa kopyalanır (Path Tracer birincil isabette örnekler; Ray Traced GI ortalamayı kullanır)
+        // Updates the scene: the TLAS for the changed instances, the BLASes for new / changed meshes. wait: waits until the pending BLAS builds
+        // finish (so the Path Tracer does not accumulate samples with missing geometry); false: a mesh that is not ready is ignored this frame (Ray Traced GI)
+        // textures: the material colour textures are copied into an atlas (the Path Tracer samples them at the primary hit; Ray Traced GI uses the mean)
         CQ_API const Stats& Update(Scene& scene, bool wait = true, bool textures = false);
         CQ_API const Stats& GetStats();
-        // Programa sahne + ışık + gökyüzü bağlar (SSBO 0-7; küpler bgUnit / lightUnit, doku ortalamaları avgUnit);
-        // dönüş: ışık / ortam özeti (değişim algılama)
+        // Binds the scene + lights + sky to the program (SSBO 0-7; cubes bgUnit / lightUnit, texture averages
+        // avgUnit); returns: a light / environment summary (change detection)
         CQ_API uint64_t Bind(uint32_t program, int bgUnit = 0, int lightUnit = 1, int avgUnit = 2);
-        // 315: path tracer'ın birincil isabette örneklediği renk dokusu sayısı (atlastaki dolu döşeme; 0: desteklenmiyor / yok)
+        // 315: the number of colour textures the path tracer samples at the primary hit (filled tiles in the atlas; 0: not
+        // supported / none)
         CQ_API int GetTextureLayerCount();
     }
 }

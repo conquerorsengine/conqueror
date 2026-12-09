@@ -1,45 +1,45 @@
 using nativebridge;
 
-// Conqueror's Engine — Parkur örneği: oyun akışı.
-// Başlık ekranı (yörüngede dönen kamera), geri sayım, zamanlayıcı, sıralı kontrol noktaları ve ara süreler,
-// düşünce karartmalı yeniden doğma, duraklatma menüsü (fare hassasiyeti / görüş alanı), yavaş çekimli bitiş,
-// madalyalar, kalıcı en iyi süre. Testler için otopilot parkuru baştan sona koşar.
+// Conqueror's Engine — the Parkour sample: the game flow. A title screen (a camera orbiting), a countdown, a
+// timer, ordered checkpoints and split times, a respawn with a fade on falling, a pause menu (mouse
+// sensitivity / field of view), a slow-motion finish, medals, a persistent best time. For tests an autopilot
+// runs the course from start to finish.
 script ParkourGame : ConquerorScript
 {
     [Header("Seviye")]
-    [Tooltip("Kayıt anahtarı (en iyi süre, madalya, kilit)")]
+    [Tooltip("The save key (best time, medal, lock)")]
     public string levelId = "skyline-4";
     public string levelName = "SKYLINE RUN";
     public string category = "SKYLINE";
-    [Tooltip("Bitişte NEXT LEVEL ile açılan sahne adı (Assets/Scenes/<ad>.cqscene); boşsa son seviye")]
+    [Tooltip("The scene opened with NEXT LEVEL at the finish (Assets/Scenes/<name>.cqscene); the last level if empty")]
     public string nextLevel = "";
     public string menuScene = "Assets/Scenes/Menu.cqscene";
-    [Tooltip("Parkurun -Z yönündeki uzunluğu (başlık kamerası)")]
+    [Tooltip("The course length in the -Z direction (the title camera)")]
     public float courseLength = 220;
-    [Tooltip("Otopilot rotası: adımlar ';' ile, alanlar ',' ile (boşsa yerleşik rota)")]
+    [Tooltip("The autopilot route: steps separated by ';', fields by ',' (the built-in route if empty)")]
     public string routeData = "";
-    [Tooltip("İpuçları: 'z0,z1,metin[,duvar metni]' kayıtları '|' ile (boşsa yerleşik ipuçları)")]
+    [Tooltip("Hints: 'z0,z1,text[,wall text]' records separated by '|' (the built-in hints if empty)")]
     public string hintData = "";
 
-    [Header("Madalya süreleri (s)")]
+    [Header("Medal times (s)")]
     public float goldTime = 26;
     public float silverTime = 34;
     public float bronzeTime = 48;
 
     [Header("Kurallar")]
-    [Tooltip("Son kontrol noktasının bu kadar altına düşen oyuncu oraya geri döner (başlangıçta mutlak yükseklik)")]
+    [Tooltip("A player falling this far below the last checkpoint returns there (an absolute height at the start)")]
     public float killHeight = -16;
 
     [Header("Test")]
-    [Tooltip("Başlık ekranını atlayıp koşuyu hemen başlatır")]
+    [Tooltip("Skips the title screen and starts the run at once")]
     public bool autoStart = false;
-    [Tooltip("Oyuncuyu otopilotla bitişe kadar koşturur (otomatik testler)")]
+    [Tooltip("Runs the player to the finish on autopilot (automated tests)")]
     public bool autopilot = false;
-    [Tooltip("Otopilotun her karesini günlüğe yazar")]
+    [Tooltip("Logs every frame of the autopilot")]
     public bool traceBot = false;
 
     [Header("Durum")]
-    // 0 başlık, 1 geri sayım, 2 koşu, 3 duraklatma, 4 bitiş (yavaş çekim), 5 bitiş ekranı, 6 yeniden doğma
+    // 0 title, 1 countdown, 2 run, 3 pause, 4 finish (slow motion), 5 finish screen, 6 respawn
     public int state = 0;
     public float runTime = 0;
     public int checkpoint = 0;
@@ -49,7 +49,7 @@ script ParkourGame : ConquerorScript
     public float lastTime = 0;
     public int routeIndex = 0;
 
-    // ---------------------------------------------------------------- Varlıklar
+    // ---------------------------------------------------------------- Entities
     private int player = -1;
     private int pcam = -1;
     private int tcam = -1;
@@ -67,7 +67,7 @@ script ParkourGame : ConquerorScript
     private int countText = -1;
     private var gates = [];
 
-    // ---------------------------------------------------------------- Akış
+    // ---------------------------------------------------------------- Flow
     private var spawn = null;
     private var startSpawn = null;
     private float stateTime = 0;
@@ -88,22 +88,22 @@ script ParkourGame : ConquerorScript
     private float hintAlpha = 0;
     private var hintShown = "";
     private bool newBest = false;
-    private bool runValid = true;   // otopilot / hata ayıklama koşuları rekor sayılmaz
+    private bool runValid = true;   // autopilot / debug runs do not count as records
     private var splits = [];
     private var bestSplits = [];
     private int cpCount = 3;
     private float sensitivity = 0.12;
     private float fovPref = 85;
 
-    // ---------------------------------------------------------------- Otopilot
+    // ---------------------------------------------------------------- Autopilot
     private var route = [];
-    private float debugJumpZ = -99999;   // kapalı (parkur -Z yönünde ilerler)
+    private float debugJumpZ = -99999;   // off (the course runs in the -Z direction)
     private var routeCheckpoint = [];
     private var hints = [];
     private bool botJumped = false;
     private float botTimer = 0;
 
-    // ================================================================ Yaşam döngüsü
+    // ================================================================ Life cycle
     func Start()
     {
         player = FindEntity("Player");
@@ -159,13 +159,13 @@ script ParkourGame : ConquerorScript
             if (hf.Count >= 3) { hints.Add({z0: ParseFloat(hf[0]), z1: ParseFloat(hf[1]), text: hf[2], wall: hf.Count > 3 ? hf[3] : ""}); }
         }
         EnterTitle();
-        fadeAlpha = 1;      // açılışta siyahtan aç
+        fadeAlpha = 1;      // fade in from black at the start
         fadeTarget = 0;
         fadeSpeed = 1.2;
         if (autoStart) { BeginRun(); }
     }
 
-    // Seviyeye özel kayıt anahtarı
+    // A level-specific save key
     func Key(name) { return "Parkour." + levelId + "." + name; }
 
     func Update(dt)
@@ -182,7 +182,7 @@ script ParkourGame : ConquerorScript
         UpdateEffects(udt);
     }
 
-    // ================================================================ Yardımcılar
+    // ================================================================ Helpers
     func FormatTime(t)
     {
         if (t < 0) { t = 0; }
@@ -229,7 +229,7 @@ script ParkourGame : ConquerorScript
         SendMessage(player, "Respawn", sp.x, sp.y, sp.z, sp.yaw);
     }
 
-    // ================================================================ Başlık
+    // ================================================================ Title
     func EnterTitle()
     {
         state = 0;
@@ -254,7 +254,8 @@ script ParkourGame : ConquerorScript
     func UpdateTitle(udt)
     {
         stateTime += udt;
-        // Parkurun yanında, gökdelenlerin arasındaki boş koridorda yavaşça gidip gelen kamera
+        // A camera moving slowly back and forth in the empty corridor between the skyscrapers, next
+        // to the course
         titleAngle += udt * 0.03;
         var u = 0.5 - 0.5 * MathCos(titleAngle);
         var pz = 14 - u * (courseLength - 30);
@@ -279,7 +280,7 @@ script ParkourGame : ConquerorScript
         if (IsKeyDown("Escape") || PadDown(1)) { LoadScene(menuScene); }
     }
 
-    // ================================================================ Koşu başlangıcı
+    // ================================================================ Run start
     func BeginRun()
     {
         UISetVisible(titleUI, false);
@@ -347,7 +348,7 @@ script ParkourGame : ConquerorScript
         if (PausePressed()) { Pause(); }
     }
 
-    // ================================================================ Koşu
+    // ================================================================ Run
     func UpdateRun(dt, udt)
     {
         runTime += dt;
@@ -455,7 +456,7 @@ script ParkourGame : ConquerorScript
 
     func UpdateHint(p, udt)
     {
-        // İpuçları yalnızca parkur ilk kez bitirilene kadar gösterilir
+        // The hints are shown only until the course is finished for the first time
         var h = best > 0 ? "" : HintFor(p);
         if (h != "" && IsGamepadConnected(0))
         {
@@ -477,7 +478,7 @@ script ParkourGame : ConquerorScript
         UISetTextColor(hintText, 1.0, 0.82, 0.35, hintAlpha);
     }
 
-    // ================================================================ Düşme / yeniden doğma
+    // ================================================================ Falling / respawn
     func BeginRespawn()
     {
         state = 6;
@@ -491,7 +492,7 @@ script ParkourGame : ConquerorScript
 
     func UpdateRespawn(dt, udt)
     {
-        runTime += dt;      // düşmek zaman kaybettirir
+        runTime += dt;      // falling costs time
         stateTime += udt;
         if (!respawnMoved && fadeAlpha >= 0.99)
         {
@@ -516,7 +517,7 @@ script ParkourGame : ConquerorScript
         UpdateHud(dt);
     }
 
-    // ================================================================ Duraklatma
+    // ================================================================ Pause
     func Pause()
     {
         pausedFrom = state;
@@ -550,7 +551,7 @@ script ParkourGame : ConquerorScript
         {
             Resume();
             BeginRespawn();
-            falls -= 1;     // menüden dönüş düşme sayılmaz
+            falls -= 1;     // coming back from the menu does not count as a fall
             return;
         }
         if (UIWasClicked("RestartBtn") || choice == "RestartBtn") { BeginRun(); return; }
@@ -577,7 +578,7 @@ script ParkourGame : ConquerorScript
         UISetText("FovValue", "" + int(MathFloor(fovPref + 0.5)) + "°");
     }
 
-    // Klavye / kol ile menü gezinme; seçilen düğmenin adını döndürür
+    // Menu navigation with the keyboard / pad; returns the name of the chosen button
     func MenuInput()
     {
         if (menuButtons.Count == 0) { return ""; }
@@ -612,14 +613,15 @@ script ParkourGame : ConquerorScript
         }
     }
 
-    // ================================================================ Bitiş
+    // ================================================================ Finish
     func Finish()
     {
         state = 4;
         stateTime = 0;
         finishedRun = true;
         lastTime = runTime;
-        // Denetim alınır: oyuncu kendi momentumuyla durur (yavaş çekimde platformdan koşup düşmesin)
+        // The control is taken: the player stops with their own momentum (so they do not run off the
+        // platform and fall in slow motion)
         SetScriptField(player, "mode", 3);
         SetScriptField(player, "autopilot", false);
         SetTimeScale(0.3);
@@ -642,7 +644,7 @@ script ParkourGame : ConquerorScript
         }
         if (runValid)
         {
-            // Seviye tamamlandı (sıradaki açılır) + en iyi madalya: 3 altın, 2 gümüş, 1 bronz
+            // Level complete (the next one unlocks) + the best medal: 3 gold, 2 silver, 1 bronze
             PrefsSetInt(Key("Done"), 1);
             var rank = runTime <= goldTime ? 3 : (runTime <= silverTime ? 2 : (runTime <= bronzeTime ? 1 : 0));
             if (rank > PrefsGetInt(Key("Medal"), 0)) { PrefsSetInt(Key("Medal"), rank); }
@@ -658,7 +660,7 @@ script ParkourGame : ConquerorScript
         if (stateTime >= 1.4) { ShowFinishScreen(); }
     }
 
-    // Oyuncunun görüş alanında, önünde ve üstünde patlayan konfeti
+    // Confetti bursting in the player's field of view, in front and above
     func ConfettiBurst(count)
     {
         var p = PlayerPos();
@@ -714,7 +716,7 @@ script ParkourGame : ConquerorScript
         if (UIWasClicked("FinMenuBtn") || choice == "FinMenuBtn" || IsKeyDown("Escape")) { LoadScene(menuScene); return; }
     }
 
-    // ================================================================ Efektler
+    // ================================================================ Effects
     func UpdateEffects(udt)
     {
         if (fadeAlpha < fadeTarget) { fadeAlpha = MathMin(fadeTarget, fadeAlpha + fadeSpeed * udt); }
@@ -755,16 +757,16 @@ script ParkourGame : ConquerorScript
         }
     }
 
-    // ================================================================ Otopilot (test / demo)
-    // Adımlar: [eylem, x, z, ...]
-    //   go     : (x, z) noktasına koş, z geçilince sonraki adım
-    //   jump   : z geçilince zıpla (havadaysa çift zıplama)
-    //   slide  : z geçilince kay
-    //   walk   : go gibi ama depar yok
-    //   stop   : (x, z) noktasına gidip dur
-    //   wait   : koşul sağlanana kadar bekle
-    //   leap   : hareketli platforma atla [leap, platform, jumpZ, landZ]
-    //   cp     : kontrol noktası işareti (yeniden doğunca buradan devam) [cp, index]
+    // ================================================================ Autopilot (test / demo)
+    // Steps: [action, x, z, ...]
+    //   go     : run to the point (x, z), the next step when z is passed
+    //   jump   : jump when z is passed (a double jump if in the air)
+    //   slide  : slide when z is passed
+    //   walk   : like go but without sprint
+    //   stop   : go to the point (x, z) and stop
+    //   wait   : wait until the condition holds
+    //   leap   : jump onto a moving platform [leap, platform, jumpZ, landZ]
+    //   cp     : a checkpoint mark (continue from here after a respawn) [cp, index]
     func BuildRoute()
     {
         if (routeData != "")
@@ -777,7 +779,7 @@ script ParkourGame : ConquerorScript
                 var item = [f[0]];
                 for (var k = 1; k < f.Count; k++)
                 {
-                    // Sayı değilse metin (platform adı, koşul)
+                    // Text if it is not a number (a platform name, a condition)
                     if (StringIsNumeric(StringReplace(StringReplace(f[k], "-", ""), ".", ""))) { item.Add(ParseFloat(f[k])); }
                     else { item.Add(f[k]); }
                 }
@@ -806,7 +808,7 @@ script ParkourGame : ConquerorScript
         IndexRouteCheckpoints();
     }
 
-    // Kontrol noktası adımlarının indeksleri (yeniden doğunca otopilot buradan devam eder)
+    // The indices of the checkpoint steps (the autopilot continues from here after a respawn)
     func IndexRouteCheckpoints()
     {
         routeCheckpoint = [];
@@ -834,8 +836,8 @@ script ParkourGame : ConquerorScript
 
     func BotCondition(cond)
     {
-        // "ad@x@dy": hareketli platform koşulu; x = yolun ekseni, dy = bölümün özgün parkura göre yükseklik farkı
-        // (eski rota: ad tek başına, x = 2, dy = 0)
+        // "name@x@dy": a moving platform condition; x = the path's axis, dy = the section's height difference
+        // from the original course (the old route: the name alone, x = 2, dy = 0)
         var parts = StringSplit(cond, "@");
         var name = parts[0];
         var px = parts.Count > 1 ? ParseFloat(parts[1]) : 2.0;
@@ -865,7 +867,7 @@ script ParkourGame : ConquerorScript
     {
         var dx = tx - p.x;
         var dz = tz - p.z;
-        // Parkur -Z yönünde ilerler: geride kalan hedefe asla dönme
+        // The course runs in the -Z direction: never turn back to a target left behind
         if (dz > -0.3) { return; }
         SetScriptField(player, "yaw", MathAtan2(-dx, -dz) * 57.29578);
         SetScriptField(player, "pitch", -8);
@@ -881,7 +883,7 @@ script ParkourGame : ConquerorScript
         var p = PlayerPos();
         var s = route[routeIndex];
         var act = s[0];
-        // Test kancası: belirli bir z'de bir kez zıpla (ör. pedin üstünde)
+        // Test hook: jump once at a given z (e.g. on top of the pad)
         if (p.z <= debugJumpZ)
         {
             SetScriptField(player, "botJump", true);
@@ -899,7 +901,7 @@ script ParkourGame : ConquerorScript
         {
             SetScriptField(player, "botMoveY", 0);
             botTimer += dt;
-            // Bekleme sırasında platformun ortasında kal
+            // Stay in the middle of the platform while waiting
             if (BotCondition(s[1]) || botTimer > 12) { routeIndex += 1; botTimer = 0; botJumped = false; }
             return;
         }
@@ -933,7 +935,7 @@ script ParkourGame : ConquerorScript
                     botTimer = 0;
                     return;
                 }
-                // Platformun üstüne gelince yavaşla
+                // Slow down when over the platform
                 if (MathAbs(p.z - s[3]) < 1.2 && GetScriptField(player, "grounded")) { SetScriptField(player, "botMoveY", 0); }
             }
             return;
@@ -943,7 +945,7 @@ script ParkourGame : ConquerorScript
             if (act == "jump") { SetScriptField(player, "botJump", true); }
             if (act == "slide") { SetScriptField(player, "botSlide", true); }
             routeIndex += 1;
-            // Bu karede bir sonraki hedefe yönel (geçilen noktaya bakılmaz)
+            // Head for the next target this frame (the point passed is not looked at)
             if (routeIndex < route.Count)
             {
                 var n = route[routeIndex];
@@ -954,7 +956,7 @@ script ParkourGame : ConquerorScript
         BotSteer(p, s[1], s[2]);
     }
 
-    // ================================================================ Test kancaları
+    // ================================================================ Test hooks
     func DebugState()
     {
         var p = PlayerPos();
@@ -972,7 +974,7 @@ script ParkourGame : ConquerorScript
         BeginRun();
     }
 
-    // Otopilotu rotanın belli bir adımından, verilen noktadan başlatır
+    // Starts the autopilot from a given step of the route, from the given point
     func DebugJumpAt(z)
     {
         debugJumpZ = z;

@@ -20,7 +20,7 @@ namespace Conqueror
         CQ_CORE_INFO("Baking light probe at ({0}, {1}, {2})",
                       m_Settings.Position.x, m_Settings.Position.y, m_Settings.Position.z);
 
-        // Cubemap data'si topla (basitlestirilmis)
+        // Gather the cubemap data (simplified)
         uint32_t res = m_Settings.Resolution;
         std::vector<glm::vec3> cubemapData(res * res * 6);
 
@@ -31,7 +31,7 @@ namespace Conqueror
             color = glm::vec3(0.3f, 0.4f, 0.5f); // Default ambient
         }
 
-        // SH'ye donustur
+        // Convert to SH
         SHFromCubemap(cubemapData, res);
 
         CQ_CORE_INFO("Light probe bake complete");
@@ -66,8 +66,8 @@ namespace Conqueror
 
     void LightProbe::SHFromCubemap(const std::vector<glm::vec3>& cubemapData, uint32_t resolution)
     {
-        // SH coefficients'lari hesapla (basitlestirilmis)
-        // Gercektesinde cubemap her pikseli icin SH integrali yapilir
+        // Compute the SH coefficients (simplified)
+        // In reality the SH integral is done for every pixel of the cubemap
 
         // Default values (replaced later by a real bake)
         m_SH.L00  = glm::vec3(0.5f, 0.5f, 0.5f);

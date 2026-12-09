@@ -1,8 +1,9 @@
 #language GLSL
-// 330: TAA + NIS / FSR 1 / CAS'ta keskinleştirmenin geri alındığı geometrik kenar maskesi (Sharpen.cqsh). İç çözünürlükteki derinlik ve
-// normalden (derinlik kesintisi, gökyüzü / nesne, normal kıvrımı), pikselin titreşimli iç örnekler arasındaki yerine göre yumuşak. Kamera
-// dururken önceki karenin maskesiyle karışır: pikselden ince nesne (hedef direği) titreşimin bazı karelerinde hiçbir derinlik örneğine
-// düşmüyor, maske o karelerde değişip direğin çevresi keskin / keskin olmayan arasında titriyordu
+// 330: the geometric edge mask where the sharpening is undone with TAA + NIS / FSR 1 / CAS (Sharpen.cqsh). From the depth and the normal
+// at the internal resolution (a depth discontinuity, sky / object, a normal crease), soft by the pixel's place among the jittered
+// internal samples. With the camera still it blends with the previous frame's mask: an object thinner than a pixel (a target pole) does
+// not fall on any depth sample on some frames of the jitter, and the mask changed on those frames, so the pole's surroundings flickered
+// between sharp and not sharp
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -16,16 +17,17 @@ void main()
 
 #type fragment
 #version 450 core
-// r: geometrik kenar (keskinleştirme geri alınır), g: ince aralık (286: iki yanı aynı uzaklıktaki ön yüz, ortası derin; küplerin arası).
-// Aralık yerel TAA'daki gibi TAA Sharpness ile kenara dik yönde keskinleştirilir, siluet (duvar üstü, rampa kenarı) keskinleştirilmez (330 / 314)
+// r: a geometric edge (the sharpening is undone), g: a thin gap (286: front faces at the same distance on both sides, deep in the middle; between
+// the cubes). A gap is sharpened perpendicular to the edge with TAA Sharpness as in native TAA, a silhouette (wall top, ramp edge) is not
+// sharpened (330 / 314)
 layout(location = 0) out vec2 FragMask;
 in vec2 v_UV;
 uniform sampler2D u_PrevMask;
-uniform int u_UseHistory = 0;      // 1: kamera duruyor ve önceki maske geçerli
+uniform int u_UseHistory = 0;      // 1: the camera is still and the previous mask is valid
 uniform float u_HistoryWeight = 0.9;
 
-uniform sampler2D u_EdgeDepth;      // sahne derinliği (iç çözünürlük)
-uniform sampler2D u_EdgeNormal;     // sahne normali (iç çözünürlük, xy oktahedral)
+uniform sampler2D u_EdgeDepth;      // scene depth (internal resolution)
+uniform sampler2D u_EdgeNormal;     // scene normal (internal resolution, xy octahedral)
 uniform int u_HasEdgeNormal = 0;
 uniform vec2 u_EdgeNearFar = vec2(0.1, 1000.0);
 
@@ -37,14 +39,15 @@ vec3 EdgeOctDecode(vec2 e)
     return normalize(n);
 }
 
-uniform vec2 u_EdgeJitterUV = vec2(0.0);   // sahnenin bu karedeki alt piksel titreşimi (uv)
+uniform vec2 u_EdgeJitterUV = vec2(0.0);   // the scene's sub-pixel jitter this frame (uv)
 
 float EdgeViewZ(float d)
 {
     return 2.0 * u_EdgeNearFar.x * u_EdgeNearFar.y / max(u_EdgeNearFar.y + u_EdgeNearFar.x - (d * 2.0 - 1.0) * (u_EdgeNearFar.y - u_EdgeNearFar.x), 1e-6);
 }
 
-// İki iç örnek arasında geometrik kenar (0..1): gökyüzü / nesne, derinlik kesintisi ya da normal kıvrımı
+// A geometric edge between two internal samples (0..1): sky / object, a depth discontinuity or a normal
+// crease
 float EdgeBetween(ivec2 a, ivec2 b, ivec2 sz)
 {
     a = clamp(a, ivec2(0), sz - 1);
@@ -61,7 +64,8 @@ float EdgeBetween(ivec2 a, ivec2 b, ivec2 sz)
     return e;
 }
 
-// t'de ince aralık: t (ya da t ile t + yön) iki yanındaki örneklerden derin, iki yan birbirine yakın uzaklıkta
+// A thin gap at t: t (or t and t + dir) deeper than the samples on its two sides, the two sides at similar
+// distances
 float GapAt(ivec2 t, ivec2 dir, ivec2 sz)
 {
     float zm = 1e9;
@@ -83,14 +87,15 @@ float GapAt(ivec2 t, ivec2 dir, ivec2 sz)
             zin = min(zm, d2 >= 1.0 ? 1e9 : EdgeViewZ(d2));
         }
         float near = max(za, zb);
-        // Eşik geometrik kenarınkiyle aynı (%2): uzaktaki küplerin arası ön yüzlerden yalnız birkaç metre derin
+        // The threshold is the same as the geometric edge's (2 %): the gap between distant cubes is only a few
+        // metres deeper than the front faces
         if (abs(za - zb) < 0.02 * min(za, zb) + 0.02 && zin - near > 0.02 * near + 0.02)
             return 1.0;
     }
     return 0.0;
 }
 
-// 0..1: çıktı pikselinin 1.5 iç piksel yakınında ince aralık (yatay ya da dikey)
+// 0..1: a thin gap within 1.5 internal pixels of the output pixel (horizontal or vertical)
 float ThinGap()
 {
     ivec2 sz = textureSize(u_EdgeDepth, 0);
@@ -110,9 +115,10 @@ float ThinGap()
     return g;
 }
 
-// 0..1: çıktı pikseli geometrik bir kenarın üstünde. Pikselin titreşimli iç örnekler arasındaki yeri (TAAU ile aynı) ve kenar çiftlerinin
-// orta noktalarına uzaklığıyla yumuşak: titreşim her karede yeri kaydırdığında maske sıçramaz (sabit 3x3 penceresinde kenara yakın
-// pikseller karede bir maskeye girip çıkıyor, keskin / keskin olmayan arasında gidip gelip duran kamerada titriyordu)
+// 0..1: the output pixel is on a geometric edge. Soft by the pixel's place among the jittered internal samples (the same as TAAU) and its
+// distance to the midpoints of the edge pairs: the mask does not jump when the jitter shifts the place every frame (with a fixed 3x3
+// window the pixels near an edge entered and left the mask every other frame and flickered between sharp and not sharp with a still
+// camera)
 float GeometricEdge()
 {
     ivec2 sz = textureSize(u_EdgeDepth, 0);
@@ -146,7 +152,8 @@ void main()
     {
         vec2 prev = texture(u_PrevMask, v_UV).rg;
         m.r = mix(m.r, prev.r, u_HistoryWeight);
-        // Alt piksel aralığı titreşimin yalnız bazı karelerinde iç örneklere düşer: dururken azalan en büyük değerle tutulur
+        // A sub-pixel gap falls on the internal samples only on some frames of the jitter: held with a decaying maximum
+        // while still
         m.g = max(m.g, prev.g * 0.97);
     }
     FragMask = m;

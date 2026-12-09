@@ -3,7 +3,7 @@
 // catalog is placed on the tapped plane; select, drag, resize, rotate, delete. Without a device camera an "AR
 // Simulation Environment" (a living room with windows) stands in for the real world (like Unity XR Simulation); in a
 // real AR build this root is turned off and the camera image becomes the background.
-// @EditorCamera 3.9 20 32 0.0 0.5 -1.1   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 3.9 20 32 0.0 0.5 -1.1   (the editor view when the project opens: distance, pitch, yaw, focus)
 RenderSettingSet("Environment.Sky", "Atmosphere");
 RenderSettingSet("Environment.AtmosphereIntensity", 1.0);
 RenderSettingSet("Environment.SkyboxIntensity", 0.6);
@@ -30,7 +30,7 @@ RenderSettingSet("Fog.Enabled", false);
 var SURFACE = "AR Surface";
 var W = 3.5;      // room half width (x)
 var D = 3.0;      // room half depth (z)
-var HC = 2.7;     // tavan
+var HC = 2.7;     // ceiling
 var T = 0.2;      // wall thickness
 var PLASTER = "Assets/Textures/white_plaster.jpg";
 var WHITE_WALL = {r: 1, g: 1, b: 1, a: 1};
@@ -170,7 +170,7 @@ EntitySetComponentField(portal, "AreaLight", "Intensity", 2.2);
 EntitySetComponentField(portal, "AreaLight", "Range", 10);
 EntitySetComponentField(portal, "AreaLight", "Color", {r: 0.86, g: 0.92, b: 1.0});
 
-// ---------------------------------------------------------------- AR sistemi
+// ---------------------------------------------------------------- The AR system
 var session = CreateEntity("AR Session");
 AddScript(session, "Assets/Scripts/ARSession.cqs");
 var fp = Particles("AR Feature Points", session, {PlayOnAwake: true, Looping: true, EmissionEnabled: false, RateOverTime: 0, SimulationSpace: "World",
@@ -262,7 +262,7 @@ HudText("DeviceText", ui, "NO AR CAMERA  -  AR SIMULATION ENVIRONMENT", 350, -19
 // Top right: planes, reset
 Btn("Planes", "PLANES  ON", -330, -150, 200, 50, 1, 1, 20);
 Btn("Reset", "RESET", -130, -150, 160, 50, 1, 1, 20);
-// Alt: katalog
+// Bottom: the catalogue
 Back("Catalog Back", 0, 128, 1500, 104, 0.5, 0, 0.5);
 for (var i = 0; i < CATALOG.Count; i++)
 {

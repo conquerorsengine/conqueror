@@ -7,31 +7,33 @@
 #include <unordered_map>
 #include <vector>
 
-// Izgara tabanlı oyun sistemi (Unity Grid + Tilemap, altıgen desteği):
-// dikdörtgen, sivri/düz tepeli altıgen ve izometrik yerleşimler; karo paleti; 2D/3D çizim;
-// karo çarpıştırıcısı; komşular, mesafe ve A* yol bulma.
+// A grid-based game system (Unity Grid + Tilemap, with hexagon support): rectangular, pointy /
+// flat-top hexagonal and isometric layouts; a tile palette; 2D / 3D drawing; a tile collider;
+// neighbours, distance and A* pathfinding.
 namespace Conqueror
 {
     enum class GridLayout : int { Rectangle = 0, HexagonPointyTop, HexagonFlatTop, Isometric };
-    enum class GridPlane : int { XY = 0, XZ };   // XY: 2D oyunlar; XZ: 3D masa/tahta oyunları
+    enum class GridPlane : int { XY = 0, XZ };   // XY: 2D games; XZ: 3D table / board games
 
     struct GridComponent
     {
         GridLayout Layout = GridLayout::Rectangle;
-        glm::vec2 CellSize{ 1.0f, 1.0f };   // altıgen: genişlik (düz kenarlar arası) / yükseklik (köşeler arası)
+        glm::vec2 CellSize{ 1.0f, 1.0f };   // hexagon: width (between the flat sides) / height (between the corners)
         glm::vec2 CellGap{ 0.0f, 0.0f };
         GridPlane Plane = GridPlane::XY;
         bool ShowGridInEditor = true;
-        int EditorGridExtent = 12;          // düzenleyicide çizilen hücre yarıçapı
+        int EditorGridExtent = 12;          // the cell radius drawn in the editor
     };
 
-    // Rule Tile kuralı (Unity Rule Tile): 8 komşu deseni eşleşirse çıktı dokusu kullanılır
+    // A Rule Tile rule (Unity Rule Tile): if the 8-neighbour pattern matches, the output texture is
+    // used
     struct TileRule
     {
-        // Komşular K, KD, D, GD, G, GB, B, KB (saat yönü, kuzeyden): 0 = fark etmez, 1 = bu karo, 2 = bu karo değil
+        // Neighbours N, NE, E, SE, S, SW, W, NW (clockwise, from north): 0 = don't care, 1 = this tile, 2 = not
+        // this tile
         int Neighbors[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-        std::string Texture;   // boş = karonun dokusu
-        int Rotation = 0;      // 0 sabit; 1 döndürülmüş (desen 90°'lik dönüşlerle de denenir, doku birlikte döner)
+        std::string Texture;   // empty = the tile's texture
+        int Rotation = 0;      // 0 fixed; 1 rotated (the pattern is also tried with 90° rotations, the texture rotates with it)
     };
 
     struct TileDefinition
@@ -39,53 +41,57 @@ namespace Conqueror
         std::string Name = "Tile";
         glm::vec4 Color{ 1.0f };
         std::string Texture;
-        bool Solid = true;                  // TilemapCollider2D şekli üretir (Unity Collider Type: None değil)
-        bool SpriteCollider = false;        // Unity Collider Type Sprite: şekil dokunun opak alanı (yoksa Grid: bütün hücre)
+        bool Solid = true;                  // produces a TilemapCollider2D shape (Unity Collider Type: not None)
+        bool SpriteCollider = false;        // Unity Collider Type Sprite: the shape is the texture's opaque area (otherwise Grid: the whole cell)
         // Unity Tile Flags
-        bool LockColor = false;             // boyarken hücre rengi değişmez (karonun rengi)
-        bool LockTransform = false;         // boyarken döndürme / aynalama uygulanmaz
-        // Unity Tile.gameObject: her hücrede örneklenen prefab (karo haritasının çocuğu, hücre merkezinde)
+        bool LockColor = false;             // the cell colour does not change while painting (the tile's colour)
+        bool LockTransform = false;         // no rotation / flip is applied while painting
+        // Unity Tile.gameObject: the prefab instantiated in every cell (a child of the tilemap, at the
+        // cell centre)
         std::string GameObject;
-        bool GameObjectRuntimeOnly = true;  // Instantiate GameObject Runtime Only: kapalıyken düzenleyicide de görünür (kaydedilmez)
-        bool Walkable = true;               // yol bulma
-        int Cost = 1;                       // yol bulma maliyeti (>= 1)
-        float Height = 0.25f;               // 3D çizimde prizma yüksekliği
-        // Otomatik döşeme (Godot terrain / Unity Rule Tile): doku bir atlas, hücre komşulara göre seçilir.
-        // 0 yok; 1 = 16 karo (4 kenar komşu, 4x4 atlas, indis = K1|D2|G4|B8); 2 = 47 karo "blob" (8 komşu, 8x6 atlas)
+        bool GameObjectRuntimeOnly = true;  // Instantiate GameObject Runtime Only: when off it is visible in the editor too (not saved)
+        bool Walkable = true;               // pathfinding
+        int Cost = 1;                       // the pathfinding cost (>= 1)
+        float Height = 0.25f;               // the prism height in 3D drawing
+        // Auto-tiling (Godot terrain / Unity Rule Tile): the texture is an atlas, the cell is chosen by its
+        // neighbours. 0 none; 1 = 16 tiles (4 edge neighbours, a 4x4 atlas, index = N1|E2|S4|W8); 2 = 47 tiles "blob"
+        // (8 neighbours, an 8x6 atlas)
         int Autotile = 0;
-        int Terrain = -1;                   // aynı Terrain değerli karolar birbirine bağlanır (-1: yalnızca aynı karo)
-        // Karo varlığı (.cqtile, Unity Tile asset): doluysa yukarıdaki alanlar dosyadan gelir (dosya değişince güncellenir)
+        int Terrain = -1;                   // tiles with the same Terrain value connect to each other (-1: only the same tile)
+        // Tile asset (.cqtile, Unity Tile asset): if set, the fields above come from the file (updated when the file
+        // changes)
         std::string Asset;
-        // Rule Tile: ilk eşleşen kuralın dokusu (hiçbiri eşleşmezse Texture)
+        // Rule Tile: the texture of the first matching rule (Texture if none matches)
         std::vector<TileRule> Rules;
-        // Animated Tile: kare dokuları ve hız (kare/saniye)
+        // Animated Tile: the frame textures and the speed (frames / second)
         std::vector<std::string> Frames;
         float FrameRate = 0.0f;
     };
 
     struct TileCell
     {
-        int Tile = 0;                       // Palette indisi
-        glm::vec4 Color{ 1.0f };            // hücre başına renk çarpanı
-        float Elevation = 0.0f;             // 3D: ek yükseklik
-        // Hücre dönüşümü (Unity Tilemap hücre matrisi; [ ] döndür, Shift+[ ] aynala): bit 0-1 saat yönü tersine çeyrek
-        // dönüş, bit 2 yatay ayna (önce aynalanır, sonra döner). Dikey ayna = yatay ayna + 180°
+        int Tile = 0;                       // the Palette index
+        glm::vec4 Color{ 1.0f };            // a colour multiplier per cell
+        float Elevation = 0.0f;             // 3D: extra height
+        // Cell transform (the Unity Tilemap cell matrix; [ ] rotate, Shift+[ ] flip): bits 0-1 counter-clockwise
+        // quarter turns, bit 2 a horizontal flip (flipped first, then rotated). A vertical flip = a horizontal flip +
+        // 180°
         uint8_t Transform = 0;
     };
 
     inline int TileTurns(uint8_t t) { return t & 3; }
     inline bool TileMirrored(uint8_t t) { return (t & 4) != 0; }
     inline uint8_t MakeTileTransform(int turns, bool mirrored) { return (uint8_t)((((turns % 4) + 4) % 4) | (mirrored ? 4 : 0)); }
-    // Görünen karoya yeni bir işlem (Unity'deki gibi fırçanın şimdiki hali üzerinden). Doku koordinatı uv = R^k(M^m(p)):
-    // görüntüyü saat yönü tersine döndürmek k'yi artırır (aynalıyken azaltır: M·R = R⁻¹·M), yatay aynalamak yalnız ayna bitini,
-    // dikey aynalamak (= 180° · yatay ayna) ayna bitini değiştirip k'ye 2 ekler
+    // A new operation on the visible tile (on the brush's current state, as in Unity). The texture coordinate uv = R^k(M^m(p)):
+    // rotating the image counter-clockwise increases k (decreases it while flipped: M·R = R⁻¹·M), a horizontal flip changes
+    // only the flip bit, a vertical flip (= 180° · horizontal flip) changes the flip bit and adds 2 to k
     inline uint8_t RotateTileTransform(uint8_t t, int quarterTurnsCCW)
     {
         return MakeTileTransform(TileTurns(t) + (TileMirrored(t) ? -quarterTurnsCCW : quarterTurnsCCW), TileMirrored(t));
     }
     inline uint8_t FlipTileTransformX(uint8_t t) { return MakeTileTransform(TileTurns(t), !TileMirrored(t)); }
     inline uint8_t FlipTileTransformY(uint8_t t) { return MakeTileTransform(TileTurns(t) + 2, !TileMirrored(t)); }
-    // Hücre içi (0..1) doku koordinatına dönüşüm
+    // The transform to the in-cell (0..1) texture coordinate
     inline glm::vec2 ApplyTileTransform(uint8_t t, glm::vec2 uv)
     {
         if (TileMirrored(t))
@@ -98,12 +104,12 @@ namespace Conqueror
     struct TilemapComponent
     {
         std::vector<TileDefinition> Palette;
-        std::unordered_map<uint64_t, TileCell> Cells;  // anahtar: GridKey(x, y)
+        std::unordered_map<uint64_t, TileCell> Cells;  // key: GridKey(x, y)
         glm::vec4 Tint{ 1.0f };
         int OrderInLayer = 0;
-        bool Render3D = false;              // hücreleri prizma/küp olarak çiz (3D tahta)
-        bool Outline = true;                // 2D: hücre kenar çizgileri
-        uint32_t Version = 0;               // düzenleme sayacı (çarpıştırıcı/önbellek yenileme)
+        bool Render3D = false;              // draw the cells as prisms / cubes (a 3D board)
+        bool Outline = true;                // 2D: the cell edge lines
+        uint32_t Version = 0;               // the edit counter (collider / cache refresh)
 
         TilemapComponent()
         {
@@ -131,15 +137,16 @@ namespace Conqueror
         }
     };
 
-    // Unity Tile.gameObject örneği: karo haritasının çocuğu. Düzenleyici önizlemesi (GameObjectRuntimeOnly kapalı) sahneye kaydedilmez
+    // A Unity Tile.gameObject instance: a child of the tilemap. The editor preview (GameObjectRuntimeOnly off) is not saved into the
+    // scene
     struct TileObjectComponent
     {
-        uint64_t Tilemap = 0;          // karo haritasının UUID'si
+        uint64_t Tilemap = 0;          // the tilemap's UUID
         int CellX = 0, CellY = 0;
         bool EditorPreview = false;
     };
 
-    // Ters hücre dönüşümü: görünen hücre konumu (0..1) <- doku koordinatı
+    // The inverse cell transform: the visible cell position (0..1) <- the texture coordinate
     inline glm::vec2 InverseTileTransform(uint8_t t, glm::vec2 uv)
     {
         for (int k = 0; k < TileTurns(t); ++k)

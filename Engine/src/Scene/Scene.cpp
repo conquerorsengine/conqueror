@@ -140,18 +140,19 @@ namespace Conqueror
 
     namespace
     {
-        // TAA için sprite hareket kaydı (272): sprite'lar mesh gibi hareket vektörü / derinlik geçmişi yazmaz. Yeni beliren (Content
-        // Browser'dan bırakılan fotoğraf), taşınan, boyutu / görseli / rengi değişen sprite'ın dünya kutusu o karede hareketli işaretlenir
-        // (parçacıklardaki gibi MarkMovingBounds; önceki karenin dikdörtgeni de TAA'ya gider). İşaretlenmeyince kamera dururken bu
-        // pikseller "oturmuş" sayılıyor, fotoğraf saniyelerce arkasındaki ızgara / gökyüzü geçmişiyle karışıp noktalı görünüyordu
+        // A sprite motion record for TAA (272): sprites do not write a motion vector / depth history like meshes. The world box of a
+        // sprite that newly appears (a photo dropped from the Content Browser), is moved, or whose size / image / colour changes is marked
+        // as moving in that frame (MarkMovingBounds as for particles; the previous frame's rectangle goes to TAA too). Unmarked, these
+        // pixels counted as "settled" while the camera was still, and the photo mixed with the history of the grid / sky behind it for
+        // seconds and looked dotted
         struct SpriteMotionState
         {
             glm::mat4 Transform{ 1.0f };
             glm::vec4 Look{ 0.0f };      // renk
-            glm::vec4 Bounds{ 0.0f };    // yerel sınırlar (en küçük xy, en büyük xy)
-            glm::vec4 UV{ 0.0f };        // doku bölgesi (sprite sayfası karesi; animasyonda değişir)
+            glm::vec4 Bounds{ 0.0f };    // local bounds (min xy, max xy)
+            glm::vec4 UV{ 0.0f };        // the texture region (a sprite sheet frame; changes in animation)
             const void* Texture = nullptr;
-            glm::vec3 Lo{ 0.0f }, Hi{ 0.0f };   // son çizimdeki dünya kutusu (silinince / gizlenince eski yeri işaretlenir)
+            glm::vec3 Lo{ 0.0f }, Hi{ 0.0f };   // the world box in the last drawing (when deleted / hidden its old place is marked)
             uint64_t Serial = 0;
         };
         struct SpriteMotionView
@@ -173,7 +174,7 @@ namespace Conqueror
                 return;
             }
             SpriteMotionView& v = s_SpriteMotion[view];
-            // Çizilmeyen sprite kayıtları zamanla atılır (silinen nesneler)
+            // Sprite records not drawn are dropped over time (deleted objects)
             if (v.Items.size() > 4 * v.Drawn + 64)
                 for (auto it = v.Items.begin(); it != v.Items.end();)
                     it = it->second.Serial < v.Cur ? v.Items.erase(it) : std::next(it);
@@ -183,8 +184,9 @@ namespace Conqueror
             s_SpriteMotionCur = &v;
         }
 
-        // Görünümün 2D çizimi bitti: önceki karede çizilip bu karede çizilmeyen (silinen, gizlenen) sprite'ın eski yeri bu karede
-        // hareketli işaretlenir; işaretlenmeyince TAA silinen fotoğrafın oturmuş geçmişini bir saniye kadar iz olarak söndürüyordu
+        // The view's 2D drawing ended: the old place of a sprite drawn in the previous frame and not drawn in this one (deleted,
+        // hidden) is marked as moving in this frame; unmarked, TAA faded the settled history of the deleted photo as a trail for
+        // about a second
         void SpriteMotionEndView()
         {
             if (!s_SpriteMotionCur)
@@ -194,7 +196,7 @@ namespace Conqueror
                 if (st.Serial == v.Prev && st.Hi.x >= st.Lo.x)
                 {
                     Renderer3D::MarkMovingBounds((st.Lo + st.Hi) * 0.5f, (st.Hi - st.Lo) * 0.5f + glm::vec3(0.01f));
-                    st.Serial = 0;   // bir kez
+                    st.Serial = 0;   // once
                 }
             s_SpriteMotionCur = nullptr;
         }
@@ -214,19 +216,21 @@ namespace Conqueror
             const glm::vec4 uv(uvMin, uvMax);
             auto [it, inserted] = v.Items.try_emplace(key);
             SpriteMotionState& st = it->second;
-            // Yeni yüzey: ilk kez / yeniden görünen, görseli, boyutu ya da sprite sayfası karesi değişen sprite (geçmişi başka görüntüye ait).
-            // Yalnız rengi değişen (renk animasyonu) eskisi gibi hareketli kutuyla: her karede geçmiş atılsa kenarları titrerdi
+            // A new surface: a sprite appearing for the first time / again, or whose image, size or sprite sheet frame changes (its history
+            // belongs to another image). One whose colour alone changes (a colour animation) with a moving box as before: if the history were
+            // dropped every frame its edges would flicker
             const bool replaced = inserted || st.Serial != v.Prev || st.Texture != sprite.Texture.get() || st.Bounds != bounds || st.UV != uv;
             bool moved = false;
             for (int c = 0; c < 4 && !moved; ++c)
                 for (int r = 0; r < 4 && !moved; ++r)
                     moved = std::abs(st.Transform[c][r] - transform[c][r]) > 1e-5f * std::max(1.0f, std::abs(transform[c][r]));
             const bool changed = replaced || moved || st.Look != sprite.Color;
-            // TAA hareket vektörü (dörtgen): taşınan sprite kendi hareketiyle yeniden izdüşülür (taşırken bulanıklaşıp durduktan sonra bir
-            // süre yumuşak kalmıyor, 273a); yeni beliren sprite'ın pikselleri yeni yüzey işaretlenir (geçmişi atılır, 272)
+            // TAA motion vector (a quad): a moved sprite is reprojected with its own motion (it does not blur while moving and stay soft
+            // for a while after stopping, 273a); the pixels of a newly appearing sprite are marked as a new surface (the history is
+            // dropped, 272)
             if ((replaced || moved) && hasUV)
             {
-                // Düzlem ağı (XZ, -1..1) -> sprite'ın yerel dikdörtgeni (XY): x -> X, z -> Y
+                // The plane mesh (XZ, -1..1) -> the sprite's local rectangle (XY): x -> X, z -> Y
                 auto quad = [](const glm::mat4& t, const glm::vec4& b) {
                     glm::mat4 m(0.0f);
                     m[0] = glm::vec4(0.5f * (b.z - b.x), 0.0f, 0.0f, 0.0f);
@@ -235,7 +239,8 @@ namespace Conqueror
                     m[3] = glm::vec4(0.5f * (b.x + b.z), 0.5f * (b.y + b.w), 0.0f, 1.0f);
                     return t * m;
                 };
-                // Alfa kesme yalnız düz (Simple) çizimde: 9 dilimli / döşenen sprite'ın doku eşlemesi dörtgene doğrusal değil
+                // Alpha clip only in the plain (Simple) drawing: the texture mapping of a 9-sliced / tiled sprite is not
+                // linear over the quad
                 const bool cut = sprite.DrawMode == SpriteDrawMode::Simple && drawTexture;
                 Renderer3D::SubmitQuadVelocity(quad(transform, bounds), quad(replaced ? transform : st.Transform, replaced ? bounds : st.Bounds), replaced,
                                                cut ? drawTexture : nullptr, uvMax - uvMin, uvMin, 0.5f / std::max(sprite.Color.a, 1e-3f));
@@ -261,13 +266,15 @@ namespace Conqueror
             st.Serial = v.Cur;
         }
     }
-    // Ray Traced GI: ikincil kamera çizimi (Render Texture kamerası) oyun görünümünün prob hacmini izlemeden kullanır
+    // Ray Traced GI: a secondary camera draw (a Render Texture camera) uses the game view's probe volume without
+    // tracing
     static bool s_GISecondaryView = false;
 
 
     namespace
     {
-        // TAA hareket takibinde varlığın kararlı kimliği: UUID (Play'e geçişte sahne kopyalanınca da aynı kalır), yoksa tutamaç
+        // The entity's stable ID in TAA motion tracking: the UUID (stays the same when the scene is copied on entering Play),
+        // otherwise the handle
         uint64_t MotionIdentity(const entt::registry& registry, entt::entity entity)
         {
             const auto* id = registry.try_get<IDComponent>(entity);
@@ -275,11 +282,13 @@ namespace Conqueror
             return value != 0 ? value : 1ull;
         }
 
-        // Varlığın ses çalışma zamanı nesneleri: önce kaynak (grafikten ayrılır), sonra filtre düğümleri.
-        // Oyun sırasında silinen varlıkların sesleri (ör. döngüsel motor sesi) böylece susar ve sızmaz.
+        // The entity's audio runtime objects: first the source (detached from the graph), then the filter
+        // nodes. So the sounds of entities deleted during play (e.g. a looping engine sound) stop and do
+        // not leak.
         void ReleaseAudioRuntime(entt::registry& registry, entt::entity entity)
         {
-            // Ses motoru kapandıysa düğümler motorla birlikte gitti: yalnızca işaretçileri bırak
+            // If the audio engine is shut down the nodes went with the engine: just drop the
+            // pointers
             const bool engineAlive = AudioEngine::IsInitialized();
             if (!engineAlive)
             {
@@ -314,7 +323,7 @@ namespace Conqueror
         }
     }
 
-    // Predefined tag listesi
+    // The predefined tag list
     std::vector<std::string> Scene::s_AvailableTags = {
         "Untagged",
         "Player",
@@ -328,7 +337,7 @@ namespace Conqueror
 
     Scene::Scene()
     {
-        // Physics world'leri oluştur
+        // Create the physics worlds
         m_PhysicsWorld2D = std::make_unique<PhysicsWorld2D>();
         m_PhysicsWorld3D = std::make_unique<PhysicsWorld3D>();
         m_PhysicsWorld2D->m_Scene = this;
@@ -336,7 +345,7 @@ namespace Conqueror
         m_PhysicsWorld2D->Initialize();
         m_PhysicsWorld3D->Initialize();
 
-        // Default layer'ları oluştur
+        // Create the default layers
         m_Layers = {
             { 0, "Default" },
             { 1, "TransparentFX" },
@@ -362,7 +371,8 @@ namespace Conqueror
         VideoPlayers::Release(this);
         if (m_IsRuntimeScene)
             DestroyScriptInstances(false);
-        // Ses kaynakları ve filtre düğümleri (filtre bileşeni kaynaksız varlıkta da olabilir)
+        // Audio sources and filter nodes (a filter component may be on an entity without a source
+        // too)
         for (auto entity : m_Registry.view<entt::entity>())
             ReleaseAudioRuntime(m_Registry, entity);
         
@@ -374,21 +384,23 @@ namespace Conqueror
 
     void Scene::OnRuntimeStart(bool newPlaySession)
     {
-        // 199: UI Widget'lar (.cqwidget) betiklerden önce kurulur: betikler öğeleri adıyla bulur
+        // 199: UI Widgets (.cqwidget) are set up before the scripts: the scripts find the elements
+        // by name
         UIWidgets::InstantiateAll(*this);
-        // Native Script .cpp kaynakları: değiştiyse derlenir, modül yüklenir, sınıf bağlanır (oyunda hazır kitaplık)
+        // Native Script .cpp sources: compiled if changed, the module is loaded, the class is bound (a ready library
+        // in the game)
         {
             CQ_PROFILE_SAMPLE("RuntimeStart.NativeScripts", Scripts);
             NativeScriptCompiler::PrepareScene(*this);
         }
-        // Her oyun oturumu temiz betik çalışma zamanlarıyla başlar (statik durum taşınmaz);
-        // oyun içi sahne geçişlerinde (LoadScene) çalışma zamanları korunur
+        // Every game session starts with clean script runtimes (no static state is carried); on
+        // in-game scene changes (LoadScene) the runtimes are kept
         if (newPlaySession)
         {
             CQ_PROFILE_SAMPLE("RuntimeStart.Session", Scripts);
             Scripting::ScriptRuntimes::PlayStart();
             AudioMixer::Get().BeginPlaySession();
-            // Preloaded Shaders (Project Settings > Graphics): ilk kullanımda derleme takılması olmasın
+            // Preloaded Shaders (Project Settings > Graphics): so compiling does not hitch on first use
             AudioRandomContainers::ResetAll();
             SoundCues::Reset();
             SoundMixes::Clear();
@@ -397,10 +409,12 @@ namespace Conqueror
             MaterialParameterCollections::ResetOverrides();
             ShaderVariantCollections::ResetPreloaded();
             ShaderVariantCollections::WarmUpPreloaded();
-            // XR Plug-in Management > Initialize XR on Startup: OpenXR gözlük oturumu (çalışma zamanı yoksa XR Device Simulator kalır)
+            // XR Plug-in Management > Initialize XR on Startup: an OpenXR headset session (the XR Device Simulator stays if there is
+            // no runtime)
             if (OpenXR::WantedAtStartup() && !OpenXR::GetStatus().SessionCreated)
                 OpenXR::Start();
-            // XR Plug-in Management > Android > ARCore: telefon AR oturumu (izin / kurulum birkaç kare sürebilir)
+            // XR Plug-in Management > Android > ARCore: a phone AR session (the permission / install may take a
+            // few frames)
             if (ARCore::WantedAtStartup() && !ARCore::IsRunning())
                 ARCore::Start();
         }
@@ -408,26 +422,28 @@ namespace Conqueror
         ScriptContext::SetCurrentEntity(ScriptContext::NullEntity);
         m_IsRuntimeScene = true;
 
-        // Unity Tile.gameObject: karo prefabları fizik ve betikler kurulmadan örneklenir (düzenleyici önizlemeleri kalkar)
+        // Unity Tile.gameObject: the tile prefabs are instantiated before the physics and scripts are set up (the editor
+        // previews go away)
         GridSystem::SyncTileObjects(*this, true);
 
-        // 3D fizik: tüm gövde/eklem/karakterler kurulur; sabit adımda betiklerin FixedUpdate'i çağrılır
+        // 3D physics: all bodies / joints / characters are set up; the scripts' FixedUpdate is called
+        // at the fixed step
         if (m_PhysicsWorld3D)
         {
             CQ_PROFILE_SAMPLE("RuntimeStart.Physics3D", Physics);
             UpdateWorldTransforms();
             m_PhysicsWorld3D->OnFixedUpdate = [this](float dt) {
-                // Sabit adım kuvvetleri (her fizik adımına uygulanır): yüzdürme, Physics Volume, radyal kuvvet; sonra betiklerin FixedUpdate'i
+                // Fixed-step forces (applied on every physics step): buoyancy, Physics Volume, radial force; then the scripts' FixedUpdate
                 WaterBodies::FixedUpdate(*this, dt);
                 WorldActors::FixedUpdate(*this, dt);
-                GodotNodes::FixedUpdate(*this, dt);   // Process Callback = Physics zamanlayıcıları
+                GodotNodes::FixedUpdate(*this, dt);   // Process Callback = Physics timers
                 InvokeScriptsFixedUpdate(dt);
             };
             m_PhysicsWorld3D->OnJointBreak = [this](uint32_t entity, float force) {
                 CQS::Value arg = CQS::Value::MakeFloat((double)force);
                 InvokeScriptMethod(entity, "OnJointBreak", &arg, 1);
             };
-            Articulations::PrepareRuntime(*this);   // Articulation Body bağlantıları: gövde + eklem
+            Articulations::PrepareRuntime(*this);   // Articulation Body links: body + joint
             m_PhysicsWorld3D->OnRuntimeStart();
             WorldActors::BeginPlay(*this);
             WorldPartition::BeginPlay(*this);
@@ -441,18 +457,20 @@ namespace Conqueror
             m_PhysicsWorld2D->OnRuntimeStart();
         }
 
-        // Gezinme ağı: NavMesh Surface "Bake On Play" (aynı sahne geometrisi için önbellekten)
+        // Navigation mesh: NavMesh Surface "Bake On Play" (from the cache for the same scene
+        // geometry)
         {
             CQ_PROFILE_SAMPLE("RuntimeStart.Navigation", AI);
             UpdateWorldTransforms();
             NavAgents::OnRuntimeStart(*this);
-            Navigation2D::OnRuntimeStart(*this);   // 2D gezinme bölgeleri (Godot NavigationRegion2D)
+            Navigation2D::OnRuntimeStart(*this);   // 2D navigation regions (Godot NavigationRegion2D)
         }
 
-        // Game Mode: varsayılan oyuncuyu (Default Pawn) bir Player Start'ta oluştur
+        // Game Mode: spawn the default player (Default Pawn) at a Player Start
         GameFramework::BeginPlay(*this);
 
-        // Çok oyunculu: NetworkManager "Auto Start" / komut satırı (ilk karenin sonunda başlar)
+        // Multiplayer: NetworkManager "Auto Start" / the command line (starts at the end of the
+        // first frame)
         Net::NetworkSession::Get().OnRuntimeStart(this);
     }
 
@@ -482,7 +500,7 @@ namespace Conqueror
         }
         DestroyScriptInstances(true);
         GameplaySystems::ResetRuntime(*this);
-        PlayerPrefs::Save();   // OnDestroy dahil bu oturumdaki tercihler
+        PlayerPrefs::Save();   // the preferences of this session, OnDestroy included
         if (ScriptContext::GetActiveScene() == this)
             ScriptContext::SetActiveScene(nullptr);
         if (endPlaySession)
@@ -497,7 +515,8 @@ namespace Conqueror
 
     void Scene::DestroyScriptInstances(bool callOnDestroy)
     {
-        // Örnekleri önce topla ve bileşenlerden ayır: OnDestroy varlık silebilir/oluşturabilir (görünüm yinelemesi bozulmasın)
+        // Gather the instances first and detach them from the components: OnDestroy may delete / create entities (so the view
+        // iteration does not break)
         std::vector<std::tuple<Scripting::ScriptRuntime*, void*, uint32_t>> targets;
         auto view = m_Registry.view<ConquerorScriptComponent>();
         for (auto entity : view)
@@ -530,7 +549,7 @@ namespace Conqueror
         entt::entity handle = (entt::entity)entity;
         if (!m_Registry.valid(handle) || !m_Registry.all_of<ConquerorScriptComponent>(handle))
             return;
-        // Kopya: çağrılan betik bileşen listesini değiştirebilir
+        // A copy: the called script may change the component list
         std::vector<std::pair<Scripting::ScriptRuntime*, void*>> targets;
         for (auto& script : m_Registry.get<ConquerorScriptComponent>(handle).Scripts)
             if (script.Instance && script.Runtime)
@@ -611,10 +630,10 @@ namespace Conqueror
         };
         for (const auto& ev : events)
         {
-            // Normal A'dan B'ye: her taraf "diğerinden kendisine" yönü görür
+            // Normal from A to B: each side sees the "from the other to itself" direction
             send(ev, ev.EntityA, ev.EntityB, -ev.Normal);
             send(ev, ev.EntityB, ev.EntityA, ev.Normal);
-            // Godot sinyalleri: tetikleyici giriş / çıkış (body_entered / body_exited) ve çarpışma (collided)
+            // Godot signals: trigger enter / exit (body_entered / body_exited) and collision (collided)
             {
                 const char* signal = nullptr;
                 if (ev.Trigger)
@@ -631,12 +650,12 @@ namespace Conqueror
                         Signals::Emit(*this, self, signal, sargs, ev.Trigger ? 1 : 2);
                     }
             }
-            // Çarpışmada kamera sarsıntısı (Impulse Source → Generate On Collision)
+            // Camera shake on collision (Impulse Source → Generate On Collision)
             if (ev.Type == Physics3D::ContactEvent::Enter && !ev.Trigger)
             {
                 CameraRig::OnCollision(*this, ev.EntityA, ev.Impulse);
                 CameraRig::OnCollision(*this, ev.EntityB, ev.Impulse);
-                // Fracture: güçlü çarpışma kırılmayı sıraya alır (Gameplay güncellemesinde uygulanır)
+                // Fracture: a strong collision queues the fracture (applied in the Gameplay update)
                 Fracture::OnContact(*this, ev);
             }
         }
@@ -650,7 +669,7 @@ namespace Conqueror
         if (!alive(m_MouseHoverEntity)) m_MouseHoverEntity = kNone;
         if (!alive(m_MouseDownEntity)) m_MouseDownEntity = kNone;
 
-        // İmlecin altındaki çarpıştırıcı: 3D ışın, yoksa 2D nokta sorgusu (z = 0 düzlemi)
+        // The collider under the cursor: a 3D ray, otherwise a 2D point query (the z = 0 plane)
         uint32_t hovered = kNone;
         glm::vec2 mouse = GameInput::GetMousePosition();
         glm::vec3 origin, dir;
@@ -678,7 +697,7 @@ namespace Conqueror
         if (!alive(hovered))
             hovered = kNone;
 
-        // Yalnızca betiği olan varlıklara ilet (yöntem yoksa çağrı zaten yok sayılır)
+        // Forward only to entities with a script (if there is no method the call is ignored anyway)
         auto send = [&](uint32_t e, const char* method) {
             if (alive(e) && m_Registry.all_of<ConquerorScriptComponent>((entt::entity)e))
                 InvokeScriptMethod(e, method, nullptr, 0);
@@ -747,11 +766,12 @@ namespace Conqueror
 
     void Scene::DispatchUIEventsToScripts(const std::vector<std::pair<Scripting::ScriptRuntime*, void*>>& instances)
     {
-        // UI olayları (Button.OnClick, Toggle/Slider.OnValueChanged ...) aynı adlı betik metotlarına iletilir
+        // UI events (Button.OnClick, Toggle/Slider.OnValueChanged ...) are forwarded to the script methods
+        // with the same name
         const auto& events = UISystem::GetEvents();
         if (events.empty())
             return;
-        // Godot sinyalleri: UI kaynağı pressed / value_changed / submitted yayar
+        // Godot signals: a UI source emits pressed / value_changed / submitted
         for (const UIEvent& ev : events)
         {
             if (!ev.Source || ev.Source.GetScene() != this)
@@ -830,7 +850,8 @@ namespace Conqueror
         for (entt::entity e : m_EntityOrder)
             if (m_Registry.valid(e) && m_Registry.all_of<TagComponent>(e))
                 order.push_back(e);
-        // Sıraya hiç girmemiş (doğrudan kayıt defterinde oluşturulmuş) nesneler sona, etiket deposundaki sırayla
+        // Objects that never entered the order (created directly in the registry) at the end, in the tag
+        // storage's order
         const auto* tags = m_Registry.storage<TagComponent>();
         if (tags && order.size() < tags->size())
         {
@@ -865,25 +886,27 @@ namespace Conqueror
     void Scene::DestroyEntity(Entity entity)
     {
         entt::entity entityHandle = entity;
-        // Zaten silinmiş ya da şu an siliniyor (ör. OnDestroy içinden kendini/üstünü tekrar silme)
+        // Already deleted or being deleted now (e.g. deleting itself / its parent again from inside
+        // OnDestroy)
         if (!m_Registry.valid(entityHandle) || !m_DestroyingEntities.insert((uint32_t)entityHandle).second)
             return;
 
-        // Betikler: önce OnDestroy (Unity gibi üstten alta), örnekler kare sonunda yok edilir
+        // Scripts: OnDestroy first (top to bottom as in Unity), the instances are destroyed at the
+        // end of the frame
         RetireEntityScripts(entityHandle);
         m_Persistent.erase(entityHandle);
 
-        // Child'ları da sil
+        // Delete the children too
         auto children = GetEntityChildren(entity);
         for (auto child : children)
         {
             DestroyEntity(child);
         }
 
-        // Parent ilişkisini kaldır
+        // Remove the parent relation
         RemoveEntityParent(entity);
         
-        // Child listesini temizle
+        // Clear the child list
         m_EntityChildren.erase(entityHandle);
 
         if (m_PhysicsWorld3D)
@@ -893,10 +916,11 @@ namespace Conqueror
         if (m_Registry.valid(entityHandle))
             ReleaseAudioRuntime(m_Registry, entityHandle);
 
-        // Registry'den sil (OnDestroy bileşenleri değiştirmiş olabilir: geçerliliği yeniden denetle)
+        // Delete from the registry (OnDestroy may have changed the components: check the validity
+        // again)
         if (m_Registry.valid(entityHandle))
             m_Registry.destroy(entityHandle);
-        // 394: sıradan çıkar (diğerlerinin sırası değişmez)
+        // 394: remove from the order (the order of the others does not change)
         m_EntityOrder.erase(std::remove(m_EntityOrder.begin(), m_EntityOrder.end(), entityHandle), m_EntityOrder.end());
         m_DestroyingEntities.erase((uint32_t)entityHandle);
     }
@@ -906,7 +930,8 @@ namespace Conqueror
         auto* sc = m_Registry.try_get<ConquerorScriptComponent>(entity);
         if (!sc)
             return;
-        // Önce örnekleri bileşenden ayır: OnDestroy bileşen depolarını değiştirebilir (sc geçersizleşebilir)
+        // Detach the instances from the component first: OnDestroy may change the component storages (sc may
+        // become invalid)
         std::vector<std::pair<Scripting::ScriptRuntime*, void*>> targets;
         for (auto& script : sc->Scripts)
         {
@@ -917,7 +942,8 @@ namespace Conqueror
         }
         if (targets.empty())
             return;
-        // OnDestroy bu sahnenin bağlamında çalışır (ör. sahne geçişinde eski sahne silinirken); sonra geri al
+        // OnDestroy runs in this scene's context (e.g. while the old scene is deleted during a scene change);
+        // then restore it
         Scene* previousScene = ScriptContext::GetActiveScene();
         ScriptContext::SetActiveScene(this);
         {
@@ -952,7 +978,7 @@ namespace Conqueror
         }
         CQ_COPY(ActiveComponent)
 
-        // Görsel
+        // Visual
         CQ_COPY(SpriteRendererComponent)
         CQ_COPY(MeshRendererComponent)
         CQ_COPY(CameraComponent)
@@ -968,7 +994,7 @@ namespace Conqueror
         CQ_COPY(SpotLightComponent)
         CQ_COPY(ReflectionProbeComponent)
         CQ_COPY(AdaptiveProbeVolumeComponent)
-        CQ_COPY(ParticleSystemComponent)  // kendi kopya kurucusu: simülasyon paylaşılmaz
+        CQ_COPY(ParticleSystemComponent)  // its own copy constructor: the simulation is not shared
         CQ_COPY(RectTransformComponent) CQ_COPY(UIImageComponent) CQ_COPY(UITextComponent) CQ_COPY(UIButtonComponent)
         CQ_COPY(UIToggleComponent) CQ_COPY(UISliderComponent) CQ_COPY(UIInputFieldComponent) CQ_COPY(UIDropdownComponent)
         CQ_COPY(UIScrollRectComponent) CQ_COPY(UILayoutGroupComponent)
@@ -978,7 +1004,8 @@ namespace Conqueror
             t.RuntimeBody = nullptr;
             if (!shareRuntimeResources)
             {
-                // Bağımsız kopya: GPU ağı/splat paylaşılırsa birini düzenlemek diğerini de bozar
+                // An independent copy: if the GPU mesh / splat were shared, editing one would break
+                // the other too
                 t.RuntimeMesh.reset();
                 t.RuntimeSplat.reset();
                 t.RuntimeMaterial.reset();
@@ -987,7 +1014,7 @@ namespace Conqueror
             }
         }
 
-        // Fizik (çalışma zamanı tutamaçları kopyalanmaz)
+        // Physics (the runtime handles are not copied)
         if (src.HasComponent<RigidBody2DComponent>())
             reg.emplace_or_replace<RigidBody2DComponent>(h, src.GetComponent<RigidBody2DComponent>()).RuntimeBody = nullptr;
         if (src.HasComponent<BoxCollider2DComponent>())
@@ -1023,13 +1050,13 @@ namespace Conqueror
         CQ_COPY(AudioGainComponent)
         CQ_COPY(AudioPanComponent)
 
-        // Yapay zekâ
+        // AI
         CQ_COPY(NavMeshAgentComponent)
         CQ_COPY(NavMeshObstacleComponent)
         CQ_COPY(NavMeshSurfaceComponent)
 #undef CQ_COPY
 
-        // Betikler: yalnızca tanımlar (örnekler oyun döngüsünde oluşturulur)
+        // Scripts: definitions only (the instances are created in the game loop)
         if (src.HasComponent<ConquerorScriptComponent>())
         {
             auto& dstScripts = reg.emplace_or_replace<ConquerorScriptComponent>(h);
@@ -1051,7 +1078,8 @@ namespace Conqueror
                 data.ModuleName = script.ModuleName;
                 data.ClassName = script.ClassName;
                 data.ScriptPath = script.ScriptPath;
-                // .cpp kaynağı: modülü Play başında NativeScriptCompiler derleyip yükler (kaynak DLL gibi açılmaz)
+                // A .cpp source: NativeScriptCompiler compiles and loads the module at Play start (the source is
+                // not opened like a DLL)
                 if (!data.ScriptPath.empty() && !NativeScriptCompiler::IsSource(data.ScriptPath) && !ScriptEngine::IsModuleLoaded(data.ModuleName))
                     ScriptEngine::LoadModule(data.ModuleName, data.ScriptPath);
                 if (!data.ModuleName.empty() && !data.ClassName.empty() && ScriptEngine::IsModuleLoaded(data.ModuleName))
@@ -1064,7 +1092,7 @@ namespace Conqueror
             }
         }
 
-        // Kayıtlı (yansımalı) bileşenler: eklemler, Character Controller, ızgara ...
+        // Registered (reflected) components: joints, Character Controller, grid ...
         ComponentRegistry::CopyAll(src, dst);
     }
 
@@ -1111,7 +1139,7 @@ namespace Conqueror
     {
         if (!root)
             return;
-        // Oyun sırasında oluşturulan gövdeler bir sonraki fizik adımında kurulur
+        // Bodies created during play are set up on the next physics step
         if (m_PhysicsWorld3D) m_PhysicsWorld3D->MarkDirty(root);
         if (m_PhysicsWorld2D) m_PhysicsWorld2D->MarkDirty(root);
         for (Entity child : root.GetChildren())
@@ -1168,7 +1196,8 @@ namespace Conqueror
     {
         if (!source)
             return {};
-        // Unity gibi: tüm alt ağaç kopyalanır, kopya aynı ebeveynin altında kardeş olur
+        // As in Unity: the whole subtree is copied, the copy becomes a sibling under the same
+        // parent
         const std::string destName = newName.empty() ? source.GetComponent<TagComponent>().Tag + " (Copy)" : newName;
         Entity parent = source.GetScene() == this ? source.GetParent() : Entity{};
         std::unordered_map<uint64_t, uint64_t> uuidMap;
@@ -1188,8 +1217,8 @@ namespace Conqueror
         std::unordered_map<uint64_t, entt::entity> uuidMap;
         std::vector<entt::entity> physicsEntities;
 
-        // Kaynağın etiket deposundaki sırayı aynen koru: Hiyerarşi sırası ve betik çalışma sırası
-        // oyun modunda düzenleme moduyla (ve her platformda) aynı kalır
+        // Keep the source's tag storage order exactly: the Hierarchy order and the script run order
+        // stay the same in play mode as in edit mode (and on every platform)
         std::vector<entt::entity> order;
         for (entt::entity e : source->GetEntityOrder())
             if (source->m_Registry.all_of<IDComponent>(e))
@@ -1207,7 +1236,7 @@ namespace Conqueror
         {
             Entity srcEntity{ entityID, source.get() };
             entt::entity dstHandle = uuidMap[srcEntity.GetComponent<IDComponent>().ID];
-            // Oyun kopyası GPU kaynaklarını (terrain ağı vb.) paylaşabilir: hızlı Play
+            // The game copy may share GPU resources (the terrain mesh etc.): a fast Play
             CopyEntityComponents(srcEntity, Entity{ dstHandle, this }, true);
             if (srcEntity.HasComponent<RigidBody2DComponent>())
                 physicsEntities.push_back(dstHandle);
@@ -1228,7 +1257,7 @@ namespace Conqueror
                 SetEntityParent({ uuidMap[childUUID], this }, { uuidMap[parentUUID], this }, false);
         }
 
-        // Fizik gövdeleri OnRuntimeStart'ta PhysicsWorld2D/3D tarafından kurulur
+        // The physics bodies are set up by PhysicsWorld2D/3D in OnRuntimeStart
         (void)physicsEntities;
         UpdateWorldTransforms();
 
@@ -1254,7 +1283,7 @@ namespace Conqueror
         SetFlareFadeSpeed(source->GetFlareFadeSpeed());
         SetFlareStrength(source->GetFlareStrength());
 
-        // Play moduna geçişte tüm ışık/render ayarları korunmalı
+        // All light / render settings must be kept when entering Play mode
         m_RenderSettings = source->m_RenderSettings;
         m_FlareElements = source->m_FlareElements;
         m_HaloTexture = source->m_HaloTexture;
@@ -1281,8 +1310,9 @@ namespace Conqueror
     void Scene::StartPendingScripts()
     {
         ScriptContext::SetActiveScene(this);
-        // Önce bekleyenleri topla: örnek oluşturma ve Awake/Start varlık oluşturup silebilir
-        // (görünüm yinelemesi ve bileşen başvuruları geçersizleşebilir) -> her adımda yeniden bul.
+        // Gather the pending ones first: instance creation and Awake/Start may create and delete
+        // entities (the view iteration and component references may become invalid) -> look them up
+        // again at every step.
         std::vector<std::pair<entt::entity, size_t>> pending;
         {
             auto view = m_Registry.view<ConquerorScriptComponent>();
@@ -1296,7 +1326,7 @@ namespace Conqueror
         }
         if (pending.empty())
             return;
-        // Script Execution Order (Project Settings): küçük sıra numarası önce
+        // Script Execution Order (Project Settings): a smaller order number first
         if (!ProjectSettings::ScriptOrder().empty())
             std::stable_sort(pending.begin(), pending.end(), [this](const auto& a, const auto& b) {
                 const auto& sa = m_Registry.get<ConquerorScriptComponent>(a.first).Scripts[a.second];
@@ -1312,13 +1342,13 @@ namespace Conqueror
         };
 
         std::vector<std::tuple<Scripting::ScriptRuntime*, void*, entt::entity>> created;
-        std::vector<const char*> createdNames;   // profiler örnek adı (sınıf adı)
+        std::vector<const char*> createdNames;   // the profiler sample name (the class name)
         for (auto [entity, index] : pending)
         {
             ConquerorScriptData* script = findScript(entity, index);
             if (!script || script->Instance || script->ScriptPath.empty() || script->bLoaded)
                 continue;
-            script->bLoaded = true; // Sadece bir kez dene (hata her karede tekrarlanmasın)
+            script->bLoaded = true; // Try only once (so the error does not repeat every frame)
 
             std::string resolvedPath = script->ScriptPath;
             std::filesystem::path p(script->ScriptPath);
@@ -1333,7 +1363,8 @@ namespace Conqueror
                 }
             }
 
-            // Profiler: betik başına yükleme + örnekleme (Play başındaki takılmanın hangi betikten geldiği görünsün)
+            // Profiler: loading + instancing per script (so it shows which script the hitch at Play start comes
+            // from)
             CQ_PROFILE_SAMPLE(Profiling::FrameProfiler::Intern("Load " + p.filename().string()), Scripts);
             auto* runtime = Scripting::ScriptRuntimes::ForPath(resolvedPath);
             if (!runtime || !runtime->IsAvailable())
@@ -1351,7 +1382,7 @@ namespace Conqueror
             void* instance = runtime->CreateInstance(resolvedPath, className, (uint32_t)entity);
             if (!instance)
                 continue;
-            // Alan başlatıcıları varlığı silmiş olabilir
+            // The field initialisers may have deleted the entity
             script = findScript(entity, index);
             if (!script || script->Instance)
             {
@@ -1360,14 +1391,14 @@ namespace Conqueror
             }
             script->Instance = instance;
             script->Runtime = runtime;
-            // Denetçide değiştirilmiş alan değerleri (Awake'ten önce)
+            // The field values changed in the inspector (before Awake)
             for (auto& [field, value] : overrides)
                 runtime->SetField(instance, field, value);
             created.emplace_back(runtime, instance, entity);
             createdNames.push_back(Profiling::FrameProfiler::Intern(className));
         }
 
-        // Unity sırası: bu partideki tüm Awake'ler, sonra tüm Start'lar (Start'ta diğer betiklerin Awake'i bitmiş olur)
+        // The Unity order: all Awakes in this batch, then all Starts (in Start the other scripts' Awake has finished)
         for (const char* phase : { "Awake", "Start" })
         {
             for (size_t ci = 0; ci < created.size(); ++ci)
@@ -1391,25 +1422,30 @@ namespace Conqueror
 
     void Scene::OnUpdateRuntime([[maybe_unused]] Timestep ts, bool renderOnly)
     {
-        // Oyun zamanı: zaman ölçeği (t.TimeScale, slomo, betikten SetTimeScale) fizik, animasyon, yapay zeka, parçacık,
-        // tween ve betiklerin dt'sine uygulanır (Unity Time.timeScale / Unreal Global Time Dilation). Ağ, video ve ses
-        // gerçek zamanla sürer. Eskiden ölçek yalnız betiklerin GetDeltaTime()'ını değiştiriyordu.
+        // Game time: the time scale (t.TimeScale, slomo, SetTimeScale from a script) is applied to the dt of physics,
+        // animation, AI, particles, tweens and scripts (Unity Time.timeScale / Unreal Global Time Dilation). Network,
+        // video and audio go on in real time. The scale used to change only the scripts' GetDeltaTime().
         const Timestep realTs = ts;
         ts = Timestep((float)ts * (TimeManager::IsPaused() ? 0.0f : TimeManager::GetTimeScale()));
-        // Karakter hareket istekleri bu karenin süresiyle hıza çevrilir (betiklerden önce)
+        // The character move requests are turned into velocity with this frame's duration (before
+        // the scripts)
         if (!renderOnly && m_PhysicsWorld3D)
             m_PhysicsWorld3D->BeginFrame(ts);
         if (!renderOnly)
         {
-        // Ağ: gelen mesajlar, uzak nesne oluşturma/silme ve ara değerleme (betiklerden önce)
+        // Network: incoming messages, remote object creation / deletion and interpolation (before
+        // the scripts)
         Net::NetworkSession::Get().Update(this, (float)realTs);
-        // ARCore: kamera görüntüsü, cihaz pozu, düzlemler (betikler bu karenin değerlerini okusun)
+        // ARCore: the camera image, the device pose, the planes (so the scripts read this frame's
+        // values)
         ARCore::Update();
-        // XR: baş / el pozları (gözlük yoksa simülatör), ışınlar, tutma, ışınlanma (betiklerden ve fizikten önce)
+        // XR: the head / hand poses (the simulator without a headset), rays, grabbing, teleporting (before the
+        // scripts and the physics)
         XRInteraction::Update(*this, (float)ts);
-        // MetaSound Source: oynat / konum / bitiş
+        // MetaSound Source: play / position / end
         MetaSounds::Update(*this);
-        // World Partition: akış kaynağına yakın hücreler yüklü, uzaktakiler boşaltılır
+        // World Partition: the cells near the streaming source are loaded, the distant ones
+        // unloaded
         WorldPartition::Update(*this, (float)ts);
 
         // Update Native Scripts - OnCreate
@@ -1427,7 +1463,8 @@ namespace Conqueror
                         script.Instance = script.InstantiateScript();
                         if (!script.Instance)
                         {
-                            // Fabrika bulunamadı (modül derlenemedi / yüklenemedi): her karede yeniden denenmesin
+                            // The factory was not found (the module failed to compile / load): so it is not
+                            // retried every frame
                             script.InstantiateScript = nullptr;
                             continue;
                         }
@@ -1438,7 +1475,7 @@ namespace Conqueror
             }
         }
 
-        // ConquerorScript: yükle + örnekle + Awake/OnCreate/Start
+        // ConquerorScript: load + instance + Awake/OnCreate/Start
         {
             CQ_PROFILE_SAMPLE("Scripts.Awake/Start", Scripts);
             StartPendingScripts();
@@ -1460,7 +1497,7 @@ namespace Conqueror
             {
                 CQ_PROFILE_SAMPLE("Physics3D.Step", Physics);
                 Articulations::PreStep(*this);
-                WorldActors::Update(*this, (float)ts);   // Kill Z / Pain / Physics hacimleri, Radial Force
+                WorldActors::Update(*this, (float)ts);   // Kill Z / Pain / Physics volumes, Radial Force
                 ActorComponents::Update(*this, (float)ts, true);   // Floating Pawn / Interp To Movement, Cable, Cine Camera
                 m_PhysicsWorld3D->Step(ts);
                 Articulations::PostStep(*this);
@@ -1478,7 +1515,8 @@ namespace Conqueror
             UpdateParticles(ts.GetSeconds(), false);
         }
 
-        // Animasyon: ViewportPanel her karede OnUpdateEditor ile çiziyor; burada da güncellenirse zaman 2× hızlanır.
+        // Animation: ViewportPanel draws with OnUpdateEditor every frame; if it were updated here too, time would
+        // run 2× fast.
 
         // Update Native Scripts - OnUpdate
         {
@@ -1495,7 +1533,7 @@ namespace Conqueror
             }
         }
 
-        // Fare olayları ve Player Input mesajları (Unity: Update'ten önce)
+        // Mouse events and Player Input messages (Unity: before Update)
         {
             CQ_PROFILE_SAMPLE("Scripts.MouseEvents", Scripts);
             UpdateMouseEvents();
@@ -1505,17 +1543,18 @@ namespace Conqueror
         // ConquerorScript: Update / LateUpdate
         {
             ScriptContext::SetActiveScene(this);
-            // Godot düğümleri: Remote Transform, Ray Cast (betiklerden önce taze), Parallax, ekran bildirimleri
+            // Godot nodes: Remote Transform, Ray Cast (fresh before the scripts), Parallax, screen
+            // notifications
             GodotNodes::Update(*this, (float)ts, true);
             CQS::Value dt = CQS::Value::MakeFloat((double)ts);
-            // Betikler varlık oluşturup silebilir: önce örnek listesini topla (Script Execution Order sırasıyla)
+            // Scripts may create and delete entities: gather the instance list first (in Script Execution Order)
             std::vector<std::pair<Scripting::ScriptRuntime*, void*>> instances;
             CollectScriptInstances(instances);
             {
                 CQ_PROFILE_SAMPLE("Scripts.Update", Scripts);
                 for (auto& [runtime, inst] : instances)
                 {
-                    // Önceki bir betik bu varlığı (ya da kendini) silmiş olabilir
+                    // A previous script may have deleted this entity (or itself)
                     if (Scripting::ScriptRuntimes::IsRetired(inst))
                         continue;
                     runtime->Invoke(inst, "OnUpdate", &dt, 1);
@@ -1523,11 +1562,11 @@ namespace Conqueror
                         runtime->Invoke(inst, "Update", &dt, 1);
                 }
             }
-            // Zaman çizelgeleri (PlayableDirector): Update'ten sonra, LateUpdate'ten önce (Unity animasyon aşaması gibi)
+            // Timelines (PlayableDirector): after Update, before LateUpdate (like the Unity animation stage)
             TimelineSystem::Update(*this, (float)ts);
-            // Animation bileşenleri (.cqanim özellik klipleri)
+            // Animation components (.cqanim property clips)
             PropertyClips::Update(*this, (float)ts);
-            // Bileşen sistemleri (döndürücü, mermi, kısıtlar, iz kayıtları, rüzgâr)
+            // Component systems (rotator, projectile, constraints, trail records, wind)
             {
                 CQ_PROFILE_SAMPLE("GameplaySystems.Update", Other);
                 GameplaySystems::Update(*this, (float)ts, true);
@@ -1543,13 +1582,13 @@ namespace Conqueror
                         runtime->Invoke(inst, "LateUpdate", &dt, 1);
                 }
             }
-            // Kamera takibi betiklerin LateUpdate'inden sonra
+            // Camera follow after the scripts' LateUpdate
             {
                 CQ_PROFILE_SAMPLE("GameplaySystems.LateUpdate", Other);
                 GameplaySystems::LateUpdate(*this, (float)ts, true);
-                GameFramework::LateUpdate(*this, (float)ts);   // Spring Arm kamera kolları
-                Skeleton2D::Update(*this, true);               // 2D IK: animasyon ve betiklerden sonra
-                SpriteAnimation2D::Update(*this);              // Sprite Resolver: kütüphaneden sprite seçimi
+                GameFramework::LateUpdate(*this, (float)ts);   // Spring Arm camera arms
+                Skeleton2D::Update(*this, true);               // 2D IK: after the animation and the scripts
+                SpriteAnimation2D::Update(*this);              // Sprite Resolver: sprite selection from the library
                 SpriteShapes::Update(*this);                   // Sprite Shape -> Edge / Polygon Collider 2D
             }
             {
@@ -1557,12 +1596,13 @@ namespace Conqueror
                 DispatchUIEventsToScripts(instances);
             }
             CQ_PROFILE_SAMPLE("Scripts.EndFrame", GC);
-            // Bu karede silinen varlıkların betik örnekleri (artık hiçbir betik çalışmıyor)
+            // The script instances of the entities deleted this frame (no script runs any more)
             Scripting::ScriptRuntimes::FlushRetired();
             Scripting::ScriptRuntimes::EndFrame();
         }
 
-        // NavMesh ajanları: yol takibi, ivme, dönüş, link geçişi, kaçınma, Carve engeller
+        // NavMesh agents: path following, acceleration, turning, link traversal, avoidance, Carve
+        // obstacles
         {
             CQ_PROFILE_SAMPLE("AI.NavMeshAgents", AI);
             NavAgents::Update(*this, (float)ts);
@@ -1573,13 +1613,13 @@ namespace Conqueror
             AnimationAssets::Update(*this);
         }
 
-        // Video oynatıcılar (kare çözme + hedef dokular)
+        // Video players (frame decoding + target textures)
         {
             CQ_PROFILE_SAMPLE("Video.Update", Other);
             VideoPlayers::Update(*this, (float)realTs);
         }
 
-        // Ability System: efekt süreleri, periyodik tikler, bekleme süreleri
+        // Ability System: effect durations, periodic ticks, cooldowns
         {
             CQ_PROFILE_SAMPLE("Gameplay.Abilities", Other);
             AbilitySystem::Update(*this, (float)ts);
@@ -1600,17 +1640,18 @@ namespace Conqueror
         {
             CQ_PROFILE_SAMPLE("Animators.Update", Animation);
             UpdateAnimators(ts);
-            // Leader Pose (MetaHuman parçaları gövdeyi izler) ve Live Link Face yüz kaydı
+            // Leader Pose (MetaHuman parts follow the body) and Live Link Face face capture
             MetaHuman::Update(*this, (float)ts);
         }
 
-        // Ağ: durum gönderimi (betikler ve animasyondan sonra)
+        // Network: sending the state (after the scripts and the animation)
         Net::NetworkSession::Get().PostUpdate(this, (float)realTs);
 
         } // !renderOnly
 
-        // Dünya dönüşümleri her karede güncellenir (kamera olmasa da): betikler, fizik eşitlemesi, ses dinleyicisi
-        // ve otomasyon dünya konumunu okur. Eskiden yalnızca kamera varken render sırasında güncelleniyordu.
+        // The world transforms are updated every frame (even without a camera): scripts, physics sync, the audio
+        // listener and automation read the world position. They used to be updated during rendering only when
+        // there was a camera.
         {
             CQ_PROFILE_SAMPLE("Transforms.Update", Other);
             UpdateWorldTransforms();
@@ -1630,21 +1671,24 @@ namespace Conqueror
             CQ_PROFILE_SAMPLE("Render.Scene", Rendering);
             auto& camera = cameraEntity.GetComponent<CameraComponent>().Camera;
 
-            // Kamera -> doku hedefleri (ana görünüm onları bu karede örnekleyebilsin)
+            // Camera -> texture targets (so the main view can sample them this frame)
             CameraRenderTargets::Render(*this);
-            // OpenXR: iki göz gözlüğe (kare bekleme + gönderim; oyun penceresi aynalı görünümü aşağıda çizer)
+            // OpenXR: the two eyes to the headset (frame wait + submit; the game window draws the mirrored
+            // view below)
             if (!renderOnly)
             {
                 CQ_PROFILE_SAMPLE("Render.XR", Rendering);
                 OpenXR::RenderFrame(*this);
             }
 
-            // Stats'ı sıfırla
+            // Reset the Stats
             Renderer::ResetStats();
 
-            // Kamera DÜNYA transform'u (oyuncuya bağlı kameralar için şart; yukarıda güncellendi)
+            // The camera's WORLD transform (required for cameras attached to the player; updated
+            // above)
             glm::mat4 cameraTransform = cameraEntity.GetComponent<TransformComponent>().WorldTransform;
-            // Pixel Perfect Camera: kamera ve sprite konumları piksel ızgarasına oturur (titreme yok)
+            // Pixel Perfect Camera: the camera and sprite positions snap to the pixel grid (no
+            // jitter)
             const float pixelGrid = PixelPerfect::SnapGrid(*this, cameraEntity);
             if (pixelGrid > 0.0f)
             {
@@ -1652,23 +1696,25 @@ namespace Conqueror
                 cameraTransform[3][1] = std::round(cameraTransform[3][1] * pixelGrid) / pixelGrid;
             }
 
-            // 3D sahne (gölge, gökyüzü, ışıklar, meshler, şeffaflar)
+            // The 3D scene (shadows, sky, lights, meshes, transparents)
             RenderCamera renderCamera = RenderCamera::FromSceneCamera(camera, cameraTransform, m_ViewportWidth, m_ViewportHeight);
             m_BackgroundCamera = (entt::entity)cameraEntity;
             RenderScene3D(renderCamera, false);
             m_BackgroundCamera = entt::null;
 
-            // 2D Rendering - Depth test AÇIK, depth write AÇIK (örnek bu bloğun sonuna kadar sürer)
+            // 2D Rendering - depth test ON, depth write ON (the sample lasts until the end of this
+            // block)
             CQ_PROFILE_SAMPLE("Render.2D", Rendering);
             CQ_PROFILE_GPU("2D");
-            // Light 2D ışık dokusu + Sprite Mask stencil'i (sahnede yoksa hiçbir şey yapmaz)
+            // The Light 2D light texture + the Sprite Mask stencil (does nothing if not in the
+            // scene)
             const glm::mat4 viewProjection2D = camera.GetProjection() * glm::inverse(cameraTransform);
             const bool lit2D = Lighting2D::BeginPass(*this, viewProjection2D);
-            CustomRenderTextures::UpdateAll();   // 2D sahnelerde de
+            CustomRenderTextures::UpdateAll();   // in 2D scenes too
             Renderer2D::BeginScene(camera, cameraTransform, true, true);
             TextRenderer::BeginScene(camera, cameraTransform, true);
 
-            // Tüm render edilebilir entity'leri topla (sprite + image + text)
+            // Gather all renderable entities (sprite + image + text)
             struct RenderItem
             {
                 enum class Type { Sprite, Image, Text, Tilemap, SpriteShape };
@@ -1681,11 +1727,12 @@ namespace Conqueror
                 float ZPosition;
             };
 
-            // TAA sprite hareket kaydı (272): bu görünümde bu karede çizilen sprite'lar önceki çizimiyle karşılaştırılır
+            // TAA sprite motion record (272): the sprites drawn in this view this frame are compared with their previous
+            // drawing
             SpriteMotionBeginView();
             std::vector<RenderItem> renderItems;
 
-            // Sprite'ları topla
+            // Gather the sprites
             auto spriteGroup = m_Registry.group<TransformComponent>(entt::get<SpriteRendererComponent>);
             for (auto entity : spriteGroup)
             {
@@ -1693,7 +1740,8 @@ namespace Conqueror
                 if (!IsEntityActive(entity))
                     continue;
 
-                // Dokusuz sprite düz renkli dikdörtgen çizilir (editör görünümüyle aynı)
+                // A sprite without a texture is drawn as a solid colour rectangle (the same as the
+                // editor view)
                 int32_t layer = 0;
                 int32_t orderInLayer = 0;
                 if (m_Registry.all_of<LayerComponent>(entity))
@@ -1707,7 +1755,7 @@ namespace Conqueror
             }
 
 
-            // Text'leri topla
+            // Gather the texts
             auto textView = m_Registry.view<TransformComponent, TextRendererComponent>();
             for (auto entity : textView)
             {
@@ -1727,7 +1775,7 @@ namespace Conqueror
                 renderItems.push_back({ RenderItem::Type::Text, entity, &transform, (void*)&text, layer, orderInLayer, transform.WorldTransform[3][2] });
             }
 
-            // Karo haritaları (2D)
+            // Tilemaps (2D)
             auto tilemapView = m_Registry.view<TransformComponent, TilemapComponent>();
             for (auto entity : tilemapView)
             {
@@ -1737,7 +1785,7 @@ namespace Conqueror
                 int32_t layer = m_Registry.all_of<LayerComponent>(entity) ? m_Registry.get<LayerComponent>(entity).Layer : 0;
                 renderItems.push_back({ RenderItem::Type::Tilemap, entity, &transform, (void*)&tilemap, layer, tilemap.OrderInLayer, transform.WorldTransform[3][2] });
             }
-            // Sprite Shape'ler
+            // Sprite Shapes
             for (auto entity : m_Registry.view<TransformComponent, SpriteShapeRendererComponent, SpriteShapeControllerComponent>())
             {
                 if (!IsEntityActive(entity))
@@ -1748,7 +1796,7 @@ namespace Conqueror
                 renderItems.push_back({ RenderItem::Type::SpriteShape, entity, &transform, nullptr, layer, order, transform.WorldTransform[3][2] });
             }
 
-            // Layer ve OrderInLayer'a göre sırala
+            // Sort by Layer and OrderInLayer
             std::sort(renderItems.begin(), renderItems.end(), 
                 [this](const RenderItem& a, const RenderItem& b) {
                     int32_t aSortOrder = 0;
@@ -1789,17 +1837,17 @@ namespace Conqueror
                     return a.ZPosition < b.ZPosition;
                 });
 
-            // TÜM objeleri render et (Canvas kontrolü ile depth test)
-            // Screen-Space Ortho VP: Canvas'ın dünya konumundan bağımsız olarak
-            // GamePanel'e tam sığacak şekilde render edilmesi için kullanılır.
-            // Referans canvas boyutu: 1920 x 1080 birim (world-unit cinsinden 19.2 x 10.8)
-            // 10x visual scale uygulandığı için ortho'yu da 10x genişletiyoruz
+            // Render ALL objects (depth test with the Canvas check)
+            // Screen-Space Ortho VP: used so the Canvas is rendered to fit the GamePanel exactly,
+            // independent of the Canvas's world position.
+            // The reference canvas size: 1920 x 1080 units (19.2 x 10.8 in world units)
+            // Since a 10x visual scale is applied, we widen the ortho 10x too
             float uiHalfW = 1920.0f / 200.0f * 10.0f; // 96.0
             float uiHalfH = 1080.0f / 200.0f * 10.0f; // 54.0
             glm::mat4 screenSpaceVP = glm::ortho(-uiHalfW, uiHalfW, -uiHalfH, uiHalfH, -100.0f, 100.0f);
 
-            // Geçiş durumu yalnızca değişince yeniden kurulur (eskiden her sprite'tan sonra
-            // EndScene/BeginScene yapılıyordu: sprite başına bir draw call)
+            // The pass state is set up again only when it changes (it used to do
+            // EndScene/BeginScene after every sprite: one draw call per sprite)
             enum class Pass2D { World, Screen, WorldNoDepth };
             Pass2D currentPass = Pass2D::World;
             bool lastWasText = false;
@@ -1846,17 +1894,18 @@ namespace Conqueror
                         {
                             depthTestEnabled = false;
                             isScreenSpace = true;
-                            // Canvas'ın dünya pozisyonunu al (relative transform için)
+                            // Take the Canvas's world position (for the relative transform)
                             canvasWorldPos = glm::vec3(canvasEntity.GetComponent<TransformComponent>().WorldTransform[3]);
                         }
                     }
                 }
                 
-                // Metin ile sprite iki ayrı toplu çizicide: tür değişince önceki toplu çizim boşaltılır (sıra korunur)
+                // Text and sprites are in two separate batch renderers: when the type changes the previous batch is
+                // flushed (the order is kept)
                 const bool isText = item.ItemType == RenderItem::Type::Text;
                 switchPass(isScreenSpace ? Pass2D::Screen : (depthTestEnabled ? Pass2D::World : Pass2D::WorldNoDepth), isText != lastWasText);
                 lastWasText = isText;
-                // Sprite ve karo haritaları 2D ışıkla çarpılır; UI ve metin ışıksız
+                // Sprites and tilemaps are multiplied by the 2D light; UI and text are unlit
                 const bool litItem = lit2D && !isCanvasChild && (item.ItemType == RenderItem::Type::Sprite || item.ItemType == RenderItem::Type::Tilemap || item.ItemType == RenderItem::Type::SpriteShape);
                 Renderer2D::SetLit(litItem);
                 Renderer2D::SetMaskInteraction(item.ItemType == RenderItem::Type::Sprite ? (int)((SpriteRendererComponent*)item.Component)->MaskInteraction : 0);
@@ -1874,11 +1923,11 @@ namespace Conqueror
 
                         if (isScreenSpace)
                         {
-                            // Canvas'ın dünya konumundan bağımsız: child'ın Canvas'a göreli konumunu al
+                            // Independent of the Canvas's world position: take the child's position relative to the Canvas
                             // finalTransform[3] = child worldPos - canvasWorldPos → canvas-local pos
                             finalTransform[3][0] -= canvasWorldPos.x;
                             finalTransform[3][1] -= canvasWorldPos.y;
-                            finalTransform[3][2]  = 0.0f; // UI'ı Z=0'a sabitle
+                            finalTransform[3][2]  = 0.0f; // Fix the UI at Z=0
                         }
                         
                         if (canvasEntity.HasComponent<CanvasScalerComponent>())
@@ -1894,7 +1943,8 @@ namespace Conqueror
                             }
                             else if (scaler.ScaleMode == CanvasScalerComponent::UIScaleMode::ScaleWithScreenSize)
                             {
-                                // Hem genişlik hem yüksekliği kullan (aspect-ratio aware, 1920x1080 referans)
+                                // Use both the width and the height (aspect-ratio aware, a 1920x1080
+                                // reference)
                                 float scaleX = (float)m_ViewportWidth  / 1920.0f;
                                 float scaleY = (float)m_ViewportHeight / 1080.0f;
                                 float screenScale = glm::sqrt(scaleX * scaleY);
@@ -1923,7 +1973,7 @@ namespace Conqueror
                         }
                     }
                     
-                    // Ekranda 10 kat büyük görünsün (Transform değeri değişmeden)
+                    // Show it 10 times larger on screen (without changing the Transform value)
                     for (int i = 0; i < 3; i++) {
                         finalTransform[i][0] *= 10.0f;
                         finalTransform[i][1] *= 10.0f;
@@ -1947,7 +1997,8 @@ namespace Conqueror
                         finalTransform[3][0] = std::round(finalTransform[3][0] * pixelGrid) / pixelGrid;
                         finalTransform[3][1] = std::round(finalTransform[3][1] * pixelGrid) / pixelGrid;
                     }
-                    // Eski (Legacy) düğme: arka planı Sprite Renderer; renk düğme durumundan, isteğe bağlı 9 dilim
+                    // A legacy button: its background is a Sprite Renderer; the colour from the button state, an
+                    // optional 9-slice
                     if (m_Registry.all_of<ButtonComponent>(item.Entity) && sprite->Texture)
                     {
                         auto& button = m_Registry.get<ButtonComponent>(item.Entity);
@@ -1956,7 +2007,7 @@ namespace Conqueror
                         else
                             Renderer2D::DrawSprite(finalTransform, sprite->Texture, sprite->TilingFactor, button.CurrentBackgroundColor, *sprite);
                     }
-                    // Sprite Skin: kemiklerle bükülmüş ağ (bağlıysa)
+                    // Sprite Skin: a mesh bent by the bones (if bound)
                     else if (!SpriteAnimation2D::DrawSkinned(*this, item.Entity, *sprite, sprite->Color))
                         Renderer2D::DrawSprite(finalTransform, sprite->Texture, sprite->TilingFactor, sprite->Color, *sprite);
                     if (!isScreenSpace)
@@ -2006,8 +2057,8 @@ namespace Conqueror
     }
 
 
-    // Unity gibi: seçili varlıkların çarpıştırıcıları yeşil tel kafes, tetikleyiciler açık mavi,
-    // karakter denetleyici kapsülü, eklem çapası ve ekseni
+    // As in Unity: the colliders of the selected entities as green wireframes, triggers light blue,
+    // the character controller capsule, the joint anchor and axis
     Scene::RuntimeDebugView& Scene::RuntimeDebug()
     {
         static RuntimeDebugView view;
@@ -2020,7 +2071,7 @@ namespace Conqueror
         if (d.CollisionShapes)
         {
             DrawPhysicsGizmos(true);
-            // 2D çarpıştırıcılar (Godot Visible Collision Shapes)
+            // 2D colliders (Godot Visible Collision Shapes)
             const glm::vec4 k2D(0.45f, 0.85f, 1.0f, 0.95f);
             auto worldOf = [&](Entity e) {
                 glm::mat4 m = e.GetComponent<TransformComponent>().GetTransform();
@@ -2069,7 +2120,7 @@ namespace Conqueror
         }
         if (d.Paths)
         {
-            // Gezinme ajanlarının yolları (Godot Visible Paths)
+            // The paths of the navigation agents (Godot Visible Paths)
             const glm::vec4 kPath(1.0f, 0.85f, 0.25f, 1.0f);
             for (auto h : m_Registry.view<NavMeshAgentComponent>())
             {
@@ -2152,7 +2203,7 @@ namespace Conqueror
                 DebugDraw::Circle(b, axis, r, col, 0.0f, false);
                 for (glm::vec3 s : { side1, -side1, side2, -side2 })
                     DebugDraw::Line(a + s * r, b + s * r, col, 0.0f, false);
-                // Uç yarım küreler
+                // End hemispheres
                 DebugDraw::Arc(a, side1, r, 0.0f, 180.0f, col, 0.0f, false);
                 DebugDraw::Arc(a, side2, r, 0.0f, 180.0f, col, 0.0f, false);
                 DebugDraw::Arc(b, side1, r, 180.0f, 360.0f, col, 0.0f, false);
@@ -2160,14 +2211,14 @@ namespace Conqueror
             }
             if (e.HasComponent<MeshColliderComponent>())
             {
-                // Ağ sınır kutusu (tam tel kafes pahalı)
+                // The mesh bounding box (a full wireframe is expensive)
                 glm::mat4 m = world * glm::scale(glm::mat4(1.0f), glm::vec3(2.0f));
                 if (e.HasComponent<MeshRendererComponent>() && !e.GetComponent<MeshRendererComponent>().IsModel()
                     && e.GetComponent<MeshRendererComponent>().Type == MeshType::Plane)
                     m = world * glm::scale(glm::mat4(1.0f), glm::vec3(2.0f, 0.001f, 2.0f));
                 DebugDraw::Box(m, e.GetComponent<MeshColliderComponent>().IsTrigger ? kTrigger : kCollider, 0.0f, false);
             }
-            // Eklemler: çapa noktası + eksen
+            // Joints: anchor point + axis
             auto joint = [&](const JointCommon& j, const glm::vec3* axisLocal) {
                 glm::vec3 anchor = glm::vec3(world * glm::vec4(j.Anchor, 1.0f));
                 DebugDraw::Sphere(anchor, 0.08f, kJoint, 0.0f, false);
@@ -2190,7 +2241,7 @@ namespace Conqueror
             {
                 auto& cj = e.GetComponent<ConfigurableJointComponent>();
                 joint(cj, &cj.Axis);
-                // İkincil eksen (Y) daha kısa çizgi
+                // The secondary axis (Y) a shorter line
                 if (glm::length(cj.SecondaryAxis) > 1e-6f)
                 {
                     glm::vec3 anchor = glm::vec3(world * glm::vec4(cj.Anchor, 1.0f));
@@ -2198,7 +2249,7 @@ namespace Conqueror
                     DebugDraw::Line(anchor, anchor + ay * 0.4f, glm::vec4(0.45f, 0.95f, 0.45f, 1.0f), 0.0f, false);
                 }
             }
-            // Wheel Collider: dinlenme konumundaki tekerlek dairesi + süspansiyon kursu
+            // Wheel Collider: the wheel circle at the rest position + the suspension travel
             if (e.HasComponent<WheelColliderComponent>())
             {
                 const auto& w = e.GetComponent<WheelColliderComponent>();
@@ -2231,7 +2282,7 @@ namespace Conqueror
             for (uint32_t id : m_EditorSelection)
             {
                 draw((entt::entity)id);
-                // Rigidbody seçiliyse bileşik çocuk çarpıştırıcılar da
+                // If a Rigidbody is selected, the compound child colliders too
                 Entity e{ (entt::entity)id, this };
                 if (m_Registry.valid((entt::entity)id) && e.HasComponent<RigidbodyComponent>())
                     for (Entity child : e.GetChildren())
@@ -2239,10 +2290,10 @@ namespace Conqueror
                             draw((entt::entity)child);
             }
         }
-        // Eğriler (Spline Container): seçiliyse düğümlerle, değilse "Show Gizmo" açıksa soluk
+        // Splines (Spline Container): with knots if selected, faint if "Show Gizmo" is on otherwise
         for (auto h : m_Registry.view<SplineContainerComponent>())
             Splines::DrawGizmo(*this, (uint32_t)h, std::find(m_EditorSelection.begin(), m_EditorSelection.end(), (uint32_t)h) != m_EditorSelection.end());
-        // Post Process Volume sınırları (seçiliyken)
+        // Post Process Volume bounds (while selected)
         for (uint32_t id : m_EditorSelection)
         {
             PostProcessVolumes::DrawGizmo(*this, id);
@@ -2255,10 +2306,11 @@ namespace Conqueror
         OnUpdateEditor(ts, camera, nullptr);
     }
 
-    // Işık / kamera simgeleri (Unity / Unreal gibi): ekranda sabit boyda (~34 piksel), kameraya dönük düz simge, ışık renginde,
-    // her şeyin üstünde. Unity'deki gibi işlenmiş son görüntünün üstüne çizilir (TAA, ton eşleme, bloom sonrası): sahneyle
-    // birlikte TAA'ya girince derinliğe yazmayan simge arkasındaki yüzeyin parçası sanılıyor, kamera yaklaşıp uzaklaşınca ya da
-    // dönünce eski boyutları kırpılmadan üst üste kalıp silikleşiyor, titreyerek kat kat büyüyordu. Gizli nesnelerinki çizilmez
+    // Light / camera icons (as in Unity / Unreal): a constant size on screen (~34 pixels), a flat icon facing the camera, in
+    // the light's colour, on top of everything. As in Unity they are drawn over the processed final image (after TAA, tone
+    // mapping, bloom): going into TAA with the scene, the icon, which writes no depth, was taken for part of the surface behind
+    // it, and when the camera moved closer / away or turned, its old sizes stayed stacked without being clipped, faded and grew
+    // layer by layer with flicker. Those of hidden objects are not drawn
     void Scene::RenderEditorIcons(EditorCamera& camera, const glm::vec2* viewportBounds)
     {
         if (!m_EditorViewOptions.Gizmos)
@@ -2277,7 +2329,8 @@ namespace Conqueror
         };
         auto icon = [&](const char* path, entt::entity e, const glm::vec3& color) {
             const glm::vec3 p = glm::vec3(m_Registry.get<TransformComponent>(e).WorldTransform[3]);
-            // Renk çok koyuysa simge görünsün diye açılır; seçiliyken tam parlak
+            // If the colour is very dark it is lightened so the icon shows; fully bright while
+            // selected
             glm::vec3 c = glm::max(color, glm::vec3(0.0f));
             const float m = std::max({ c.r, c.g, c.b, 1e-3f });
             c = glm::mix(glm::vec3(1.0f), c / m, 0.75f);
@@ -2302,16 +2355,16 @@ namespace Conqueror
 
     void Scene::OnUpdateEditor([[maybe_unused]] Timestep ts, EditorCamera& camera, const glm::vec2* viewportBounds)
     {
-        // Stats'ı sıfırla
+        // Reset the Stats
         Renderer::ResetStats();
         UpdateEditorSystems(ts);
-        // Instantiate GameObject Runtime Only kapalı karoların düzenleyici önizlemeleri (harita değişince)
+        // The editor previews of tiles with Instantiate GameObject Runtime Only off (when the map changes)
         GridSystem::SyncTileObjects(*this, false);
 
-        // Buton input sistemi
+        // The button input system
         UpdateButtonInput(camera, ts, viewportBounds);
 
-        // UI (RectTransform) yerleşimi: sahne görünümünde seçim/gizmo için dünya dönüşümleri
+        // UI (RectTransform) layout: the world transforms for selection / gizmos in the scene view
         UISystem::UpdateEditorTransforms(*this, m_UIScreenSize);
 
         RenderEditorView(ts, camera, viewportBounds);
@@ -2319,24 +2372,24 @@ namespace Conqueror
 
     void Scene::UpdateEditorSystems([[maybe_unused]] Timestep ts)
     {
-        // Kumaşların düz dinlenme hali (oyunda Jolt yumuşak gövdesi sürer)
+        // The flat rest state of cloths (in the game the Jolt soft body runs)
         if (!m_IsRuntimeScene)
             ClothMesh::EnsureRestMeshes(*this);
         
-        // Transform hierarchy'yi güncelle (root entity'lerden başla)
+        // Update the transform hierarchy (starting from the root entities)
         auto view = m_Registry.view<TransformComponent>();
         for (auto entity : view)
         {
             Entity e{ entity, this };
             
-            // Sadece root entity'ler için (parent'ı olmayan)
+            // Only for root entities (without a parent)
             if (!GetEntityParent(e))
             {
                 UpdateTransformHierarchy(e, glm::mat4(1.0f));
             }
         }
 
-        // Düzenleyicide de çalışan bileşen sistemleri (kısıtlar, RunInEditor döndürücüler)
+        // The component systems that run in the editor too (constraints, RunInEditor rotators)
         if (!m_IsRuntimeScene)
         {
             GameplaySystems::Update(*this, (float)ts, false);
@@ -2345,22 +2398,23 @@ namespace Conqueror
             SpriteAnimation2D::Update(*this);
             SpriteShapes::Update(*this);
             if (!m_IsRuntimeScene)
-                ActorComponents::Update(*this, (float)ts, false);   // Cable sarkması, Cine Camera görüş açısı
+                ActorComponents::Update(*this, (float)ts, false);   // Cable sag, the Cine Camera field of view
         }
-        // Auto LOD / Virtual Geometry: bekleyen arka plan yapımları (düzenleyicide de)
+        // Auto LOD / Virtual Geometry: the pending background builds (in the editor too)
         AutoLOD::Update(*this);
         VirtualGeometry::Update();
         CharacterCustomizer::Update(*this);
         CSG::Update(*this);
         MultiMesh::Update(*this);
 
-        // Seçili parçacık sistemlerinin editör önizlemesi (oyun modunda çalışma zamanı günceller)
+        // The editor preview of the selected particle systems (the runtime updates them in play
+        // mode)
         if (!m_IsRuntimeScene)
         {
             if (m_EditorViewOptions.Realtime)
                 m_EditorClock += ts.GetSeconds();
             UpdateParticles(ts.GetSeconds(), true);
-            // Karakterler bekleme pozunda (Realtime açıkken bekleme animasyonu oynar)
+            // Characters in the idle pose (the idle animation plays while Realtime is on)
             UpdateEditorAnimationPreview(m_EditorViewOptions.Realtime ? ts.GetSeconds() : 0.0f);
         }
 
@@ -2369,7 +2423,7 @@ namespace Conqueror
 
     void Scene::RenderEditorView(Timestep ts, EditorCamera& camera, const glm::vec2* viewportBounds)
     {
-        // 3D sahne
+        // The 3D scene
         {
             const uint32_t vpW = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].x - viewportBounds[0].x) : std::max(m_ViewportWidth, 1u);
             const uint32_t vpH = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].y - viewportBounds[0].y) : std::max(m_ViewportHeight, 1u);
@@ -2383,14 +2437,15 @@ namespace Conqueror
                 RenderScene3D(RenderCamera::FromEditorCamera(camera, vpW, vpH), true);
             }
 
-            // 2D görünüm: ızgara arka plan katmanıdır (Unity gibi); sprite ve modeller hep önünde kalır
+            // 2D view: the grid is a background layer (as in Unity); sprites and models always stay in
+            // front of it
             if (camera.Is2D() && m_EditorViewOptions.Grid)
                 EditorGrid::Render(RenderCamera::FromEditorCamera(camera, vpW, vpH), true, true, true);
         }
 
-        // Işık / kamera simgeleri (Unity / Unreal gibi): ekranda sabit boyda (~34 piksel), kameraya dönük düz simge, ışık
-        // renginde; her şeyin üstünde çizilir. Gizli (etkin olmayan) nesnelerinkiler çizilmez. Seçiliyken menzil / koni /
-        // görüş alanı tel çizgileri (DrawSelectionGizmos benzeri, aşağıda).
+        // Light / camera icons (as in Unity / Unreal): a constant size on screen (~34 pixels), a flat icon facing the camera, in the light's
+        // colour; drawn on top of everything. Those of hidden (inactive) objects are not drawn. While selected, the range / cone /
+        // field of view wire lines (like DrawSelectionGizmos, below).
         if (m_EditorViewOptions.Gizmos)
         {
             Renderer3D::BeginScene(camera);
@@ -2401,9 +2456,10 @@ namespace Conqueror
             auto iconSize = [&](const glm::vec3& p) {
                 return 34.0f * pixelWorld * std::max(glm::distance(eye, p), 0.05f);
             };
-            // Simgelerin kendisi burada çizilmez: RenderEditorIcons (işlenmiş son görüntünün üstüne, TAA'dan sonra)
+            // The icons themselves are not drawn here: RenderEditorIcons (over the processed final image, after
+            // TAA)
 
-            // Seçili ışıkların / kameraların tel şekilleri
+            // The wire shapes of the selected lights / cameras
             for (uint32_t id : m_EditorSelection)
             {
                 const entt::entity e = (entt::entity)id;
@@ -2443,7 +2499,7 @@ namespace Conqueror
                 }
                 if (m_Registry.all_of<CameraComponent>(e))
                 {
-                    // Görüş alanı (3 m'ye kadar)
+                    // Field of view (up to 3 m)
                     auto& cc = m_Registry.get<CameraComponent>(e);
                     const glm::vec3 fwd = glm::normalize(glm::vec3(world * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f)));
                     const glm::vec3 rgt = glm::normalize(glm::vec3(world * glm::vec4(1.0f, 0.0f, 0.0f, 0.0f)));
@@ -2465,13 +2521,13 @@ namespace Conqueror
             Renderer3D::EndScene();
         }
 
-        // 2D Rendering - Depth test AÇIK, depth write AÇIK
+        // 2D Rendering - depth test ON, depth write ON
         const glm::mat4 viewProjection2D = camera.GetViewProjection();
         const bool lit2D = m_EditorViewOptions.Sprites2D && Lighting2D::BeginPass(*this, viewProjection2D);
         Renderer2D::BeginScene(camera, true, true); // Depth test enabled, depth write enabled
         TextRenderer::BeginScene(camera, true); // Depth test enabled
 
-        // Tüm render edilebilir entity'leri topla (sprite + text + karo haritası)
+        // Gather all renderable entities (sprite + text + tilemap)
         struct RenderItem
         {
             enum class Type { Sprite, Text, Tilemap, SpriteShape };
@@ -2481,14 +2537,15 @@ namespace Conqueror
             void* Component; // SpriteRendererComponent* ya da TextRendererComponent*
             int32_t Layer;
             int32_t OrderInLayer;
-            float ZPosition; // Z-depth sorting için
+            float ZPosition; // For Z-depth sorting
         };
 
-        // TAA sprite hareket kaydı (272): editör görünümünde de (Content Browser'dan bırakılan fotoğraf)
+        // TAA sprite motion record (272): in the editor view too (a photo dropped from the Content
+        // Browser)
         SpriteMotionBeginView();
         std::vector<RenderItem> renderItems;
 
-        // Sprite'ları topla
+        // Gather the sprites
         auto spriteGroup = m_Registry.group<TransformComponent>(entt::get<SpriteRendererComponent>);
         for (auto entity : spriteGroup)
         {
@@ -2512,12 +2569,12 @@ namespace Conqueror
                 (void*)&sprite, 
                 layer, 
                 orderInLayer,
-                transform.WorldTransform[3][2] // Z pozisyonu
+                transform.WorldTransform[3][2] // Z position
             });
         }
 
 
-        // Text'leri topla
+        // Gather the texts
         auto textView = m_Registry.view<TransformComponent, TextRendererComponent>();
         for (auto entity : textView)
         {
@@ -2541,11 +2598,11 @@ namespace Conqueror
                 (void*)&text, 
                 layer, 
                 orderInLayer,
-                transform.WorldTransform[3][2] // Z pozisyonu
+                transform.WorldTransform[3][2] // Z position
             });
         }
 
-        // Karo haritaları (2D)
+        // Tilemaps (2D)
         {
             auto tilemapView = m_Registry.view<TransformComponent, TilemapComponent>();
             for (auto entity : tilemapView)
@@ -2556,7 +2613,7 @@ namespace Conqueror
                 int32_t layer = m_Registry.all_of<LayerComponent>(entity) ? m_Registry.get<LayerComponent>(entity).Layer : 0;
                 renderItems.push_back({ RenderItem::Type::Tilemap, entity, &transform, (void*)&tilemap, layer, tilemap.OrderInLayer, transform.WorldTransform[3][2] });
             }
-            // Sprite Shape'ler
+            // Sprite Shapes
             for (auto entity : m_Registry.view<TransformComponent, SpriteShapeRendererComponent, SpriteShapeControllerComponent>())
             {
                 if (!IsEntityActive(entity))
@@ -2571,17 +2628,17 @@ namespace Conqueror
         if (!m_EditorViewOptions.Sprites2D)
             renderItems.clear();
 
-        // Layer ve OrderInLayer'a göre sırala
+        // Sort by Layer and OrderInLayer
         std::sort(renderItems.begin(), renderItems.end(), 
             [this](const RenderItem& a, const RenderItem& b) {
-                // Canvas Sort Order kontrolü
+                // Canvas Sort Order check
                 int32_t aSortOrder = 0;
                 int32_t bSortOrder = 0;
                 
                 Entity aEntity{ a.Entity, this };
                 Entity bEntity{ b.Entity, this };
                 
-                // A için Canvas Sort Order
+                // Canvas Sort Order for A
                 if (IsCanvasOrCanvasChild(aEntity))
                 {
                     Entity canvasA = aEntity;
@@ -2595,7 +2652,7 @@ namespace Conqueror
                     }
                 }
                 
-                // B için Canvas Sort Order
+                // Canvas Sort Order for B
                 if (IsCanvasOrCanvasChild(bEntity))
                 {
                     Entity canvasB = bEntity;
@@ -2609,35 +2666,36 @@ namespace Conqueror
                     }
                 }
                 
-                // Canvas Sort Order farklıysa ona göre sırala
+                // If the Canvas Sort Orders differ, sort by them
                 if (aSortOrder != bSortOrder)
                     return aSortOrder < bSortOrder;
                 
-                // Canvas Sort Order aynıysa Layer'a göre
+                // If the Canvas Sort Order is the same, by Layer
                 if (a.Layer != b.Layer)
                     return a.Layer < b.Layer;
                 
-                // Layer aynıysa OrderInLayer'a göre
+                // If the Layer is the same, by OrderInLayer
                 if (a.OrderInLayer != b.OrderInLayer)
                     return a.OrderInLayer < b.OrderInLayer;
                 
-                // OrderInLayer da aynıysa Z pozisyonuna göre (back-to-front, uzak objeler önce)
+                // If OrderInLayer is the same too, by the Z position (back-to-front, distant
+                // objects first)
                 return a.ZPosition < b.ZPosition;
             });
 
-        // TÜM objeleri render et (Canvas kontrolü ile depth test)
-        // Geçiş durumu yalnızca değişince yeniden kurulur (sprite başına draw call olmasın)
+        // Render ALL objects (depth test with the Canvas check)
+        // The pass state is set up again only when it changes (no draw call per sprite)
         bool currentDepth = true, lastWasText = false;
         for (auto& item : renderItems)
         {
             Entity itemEntity{ item.Entity, this };
             bool isCanvasChild = IsCanvasOrCanvasChild(itemEntity);
             
-            // Canvas child ama World Space ise depth test AÇIK
+            // A Canvas child but World Space: depth test ON
             bool depthTestEnabled = true;
             if (isCanvasChild)
             {
-                // Canvas'ın Render Mode'unu kontrol et
+                // Check the Canvas's Render Mode
                 Entity canvasEntity = itemEntity;
                 while (canvasEntity && !canvasEntity.HasComponent<CanvasComponent>())
                 {
@@ -2649,7 +2707,7 @@ namespace Conqueror
                     auto& canvas = canvasEntity.GetComponent<CanvasComponent>();
                     if (canvas.Mode == CanvasComponent::RenderMode::WorldSpace)
                     {
-                        depthTestEnabled = true; // World Space: depth test AÇIK
+                        depthTestEnabled = true; // World Space: depth test ON
                     }
                     else
                     {
@@ -2671,7 +2729,7 @@ namespace Conqueror
             Renderer2D::SetLit(lit2D && !isCanvasChild && (item.ItemType == RenderItem::Type::Sprite || item.ItemType == RenderItem::Type::Tilemap || item.ItemType == RenderItem::Type::SpriteShape));
             Renderer2D::SetMaskInteraction(item.ItemType == RenderItem::Type::Sprite ? (int)((SpriteRendererComponent*)item.Component)->MaskInteraction : 0);
             
-            // Pixel Perfect: Canvas child ise ve Pixel Perfect açıksa pozisyonu yuvarla
+            // Pixel Perfect: if a Canvas child and Pixel Perfect is on, round the position
             glm::mat4 finalTransform = item.Transform->WorldTransform;
             if (isCanvasChild)
             {
@@ -2685,17 +2743,17 @@ namespace Conqueror
                 {
                     auto& canvas = canvasEntity.GetComponent<CanvasComponent>();
                     
-                    // UI Scale Mode: Canvas Scaler varsa scale uygula
+                    // UI Scale Mode: apply the scale if there is a Canvas Scaler
                     if (canvasEntity.HasComponent<CanvasScalerComponent>())
                     {
                         auto& scaler = canvasEntity.GetComponent<CanvasScalerComponent>();
                         
-                        // Reference Pixels Per Unit: Sprite boyutunu dünya birimine çevir
+                        // Reference Pixels Per Unit: convert the sprite size into world units
                         float pixelToWorldScale = 100.0f / scaler.ReferencePixelsPerUnit;
                         
                         if (scaler.ScaleMode == CanvasScalerComponent::UIScaleMode::ConstantPixelSize)
                         {
-                            // Scale Factor uygula
+                            // Apply the Scale Factor
                             glm::vec3 scale = glm::vec3(finalTransform[0][0], finalTransform[1][1], finalTransform[2][2]);
                             scale *= scaler.ScaleFactor * pixelToWorldScale;
                             finalTransform[0][0] = scale.x;
@@ -2704,7 +2762,7 @@ namespace Conqueror
                         }
                         else if (scaler.ScaleMode == CanvasScalerComponent::UIScaleMode::ScaleWithScreenSize)
                         {
-                            // Viewport boyutuna göre scale
+                            // Scale by the viewport size
                             float screenScale = (float)m_ViewportWidth / 1920.0f; // Reference: 1920x1080
                             screenScale *= scaler.ScaleFactor * pixelToWorldScale;
                             
@@ -2716,8 +2774,8 @@ namespace Conqueror
                         }
                         else if (scaler.ScaleMode == CanvasScalerComponent::UIScaleMode::ConstantPhysicalSize)
                         {
-                            // DPI bazlı scale (96 DPI referans)
-                            float dpi = 96.0f; // TODO: Platform'dan gerçek DPI al
+                            // DPI-based scale (a 96 DPI reference)
+                            float dpi = 96.0f; // TODO: take the real DPI from the Platform
                             float dpiScale = dpi / 96.0f;
                             dpiScale *= scaler.ScaleFactor * pixelToWorldScale;
                             
@@ -2732,7 +2790,7 @@ namespace Conqueror
                     // Pixel Perfect
                     if (canvas.PixelPerfect)
                     {
-                        // Pozisyonu tam piksele yuvarla
+                        // Round the position to whole pixels
                         finalTransform[3][0] = glm::round(finalTransform[3][0]);
                         finalTransform[3][1] = glm::round(finalTransform[3][1]);
                     }
@@ -2740,7 +2798,7 @@ namespace Conqueror
                 
                 if (isCanvasChild)
                 {
-                    // Ekranda 10 kat büyük görünsün (Transform değeri değişmeden)
+                    // Show it 10 times larger on screen (without changing the Transform value)
                     for (int i = 0; i < 3; i++) {
                         finalTransform[i][0] *= 10.0f;
                         finalTransform[i][1] *= 10.0f;
@@ -2760,7 +2818,8 @@ namespace Conqueror
             else if (item.ItemType == RenderItem::Type::Sprite)
             {
                 auto* sprite = (SpriteRendererComponent*)item.Component;
-                // Eski (Legacy) düğme: arka planı Sprite Renderer; renk düğme durumundan, isteğe bağlı 9 dilim
+                // A legacy button: its background is a Sprite Renderer; the colour from the button state, an
+                // optional 9-slice
                 if (m_Registry.all_of<ButtonComponent>(item.Entity) && sprite->Texture)
                 {
                     auto& button = m_Registry.get<ButtonComponent>(item.Entity);
@@ -2769,7 +2828,7 @@ namespace Conqueror
                     else
                         Renderer2D::DrawSprite(finalTransform, sprite->Texture, sprite->TilingFactor, button.CurrentBackgroundColor, *sprite);
                 }
-                // Sprite Skin: kemiklerle bükülmüş ağ (bağlıysa)
+                // Sprite Skin: a mesh bent by the bones (if bound)
                 else if (!SpriteAnimation2D::DrawSkinned(*this, item.Entity, *sprite, sprite->Color))
                     Renderer2D::DrawSprite(finalTransform, sprite->Texture, sprite->TilingFactor, sprite->Color, *sprite);
                 SpriteMotionTrack((uint64_t)(uint32_t)item.Entity, finalTransform, *sprite);
@@ -2815,28 +2874,30 @@ namespace Conqueror
         Renderer2D::BeginScene(camera, true);
         TextRenderer::BeginScene(camera, true);
 
-        DebugDraw::DropDeferred();   // geçen kare ertelenip Viewport'ta çizilmeyen çizimler birikmesin
+        DebugDraw::DropDeferred();   // so draws deferred last frame and not drawn in the Viewport do not pile up
         DebugDraw::SetCameraPosition(camera.GetPosition());
         DebugDraw::Update(ts);
 
-        // Sonsuz, çok seviyeli editör ızgarası (shader tabanlı)
+        // The infinite multi-level editor grid (shader-based)
         {
             const uint32_t vpW = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].x - viewportBounds[0].x) : std::max(m_ViewportWidth, 1u);
             const uint32_t vpH = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].y - viewportBounds[0].y) : std::max(m_ViewportHeight, 1u);
             if (m_EditorViewOptions.Grid && !camera.Is2D())
             {
-                // 273b: zamansal kenar yumuşatmalı görünümde ızgara TAA'dan geçmez, Viewport onu son görüntünün üstüne çizer
-                // (EditorGrid::RenderDeferred); zamansal yöntem yoksa eskisi gibi burada
+                // 273b: in a view with temporal anti-aliasing the grid does not go through TAA, the Viewport draws it over
+                // the final image (EditorGrid::RenderDeferred); without a temporal method here as before
                 const RenderCamera gridCamera = RenderCamera::FromEditorCamera(camera, vpW, vpH);
                 if (!EditorGrid::DeferToComposite(gridCamera))
                     EditorGrid::Render(gridCamera, false, true);
             }
 
-            // 199: ekran üstü (HUD) canvas'lar sahne görünümünde çizilmez (Unreal UMG / Godot gibi): UI Editor sekmesinde
-            // tasarlanır; dünya uzayı canvas'lar sahnede kalır. Eski davranış için View > Screen UI in Scene
+            // 199: screen-space (HUD) canvases are not drawn in the scene view (like Unreal UMG / Godot): they are
+            // designed in the UI Editor tab; world-space canvases stay in the scene. View > Screen UI in Scene for the
+            // old behaviour
             if (m_EditorViewOptions.UI && m_EditorViewOptions.ScreenUIInScene)
             {
-                // 3D: kenar yumuşatmadan sonra son görüntünün üstüne (Viewport çizer, 274 / 294); 2D: sahneyle birlikte
+                // 3D: over the final image after anti-aliasing (the Viewport draws it, 274 / 294); 2D: together with
+                // the scene
                 if (!camera.Is2D())
                     UISystem::DeferEditorOverlayCanvases(*this, camera.GetViewProjection(), m_UIScreenSize);
                 else
@@ -2858,7 +2919,7 @@ namespace Conqueror
         }
         GridSystem::DrawEditorGizmos(*this, m_EditorSelection);
         Skeleton2D::DrawEditorGizmos(*this, m_EditorSelection);
-        // Occlusion Culling görselleştirme: pişirilmiş hücre ızgarası ve kameranın hücresi
+        // Occlusion Culling visualisation: the baked cell grid and the camera's cell
         if (m_OcclusionVisualize)
             OcclusionCulling::DrawCells(*this, camera.GetPosition());
         WorldActors::DrawEditorGizmos(*this, m_EditorSelection);
@@ -2872,7 +2933,7 @@ namespace Conqueror
             OcclusionCulling::DrawGizmo(*this, id);
             WaterBodies::DrawGizmo(*this, id);
             WorldPartition::DrawGizmo(*this, id);
-            // Gezinme: Link uçları ve yayı, Modifier Volume / Obstacle kutusu
+            // Navigation: the Link ends and arc, the Modifier Volume / Obstacle box
             entt::entity e = (entt::entity)id;
             if (!m_Registry.valid(e) || !m_Registry.all_of<TransformComponent>(e))
                 continue;
@@ -2899,9 +2960,9 @@ namespace Conqueror
         }
         {
             CQ_PROFILE_SAMPLE("Render.DebugDraw", Rendering);
-            // 291 / 331: zamansal kenar yumuşatmalı 3D görünümde çarpıştırıcı / ışık / gezinme gizmo'ları ve hata ayıklama çizgileri son
-            // görüntünün üstüne (Viewport, ızgara ile aynı yer): TAA'ya girince seçim kalkınca / nesne silinince yeşil hayalet bırakıyordu.
-            // 356: gezinme ağı görünümü de (yarı saydam hücreler)
+            // 291 / 331: in a 3D view with temporal anti-aliasing, the collider / light / navigation gizmos and the debug lines over the
+            // final image (the Viewport, the same place as the grid): going into TAA they left a green ghost when the selection was cleared
+            // / the object was deleted. 356: the navigation mesh view too (semi-transparent cells)
             const uint32_t dvW = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].x - viewportBounds[0].x) : std::max(m_ViewportWidth, 1u);
             const uint32_t dvH = viewportBounds ? (uint32_t)std::max(1.0f, viewportBounds[1].y - viewportBounds[0].y) : std::max(m_ViewportHeight, 1u);
             if (!camera.Is2D() && !RenderCamera::FromEditorCamera(camera, dvW, dvH).Orthographic && PostProcessStack::WantsMotionData())
@@ -2960,21 +3021,24 @@ namespace Conqueror
         env.SkyboxRotation = m_SkyboxRotation;
         env.SkyboxTint = m_SkyboxTint;
         env.Settings = m_RenderSettings;
-        ConsoleSystem::ApplyRenderOverrides(env.Settings);   // r.* konsol değişkenleri (oturum katmanı)
-        // Ortam aktörleri (Exponential Height Fog, Sky Atmosphere, Volumetric Cloud, Sky Light) Lighting ayarlarının yerine geçer
+        ConsoleSystem::ApplyRenderOverrides(env.Settings);   // r.* console variables (the session layer)
+        // The environment actors (Exponential Height Fog, Sky Atmosphere, Volumetric Cloud, Sky Light) replace the Lighting
+        // settings
         WorldActors::ApplyEnvironment(*this, env);
-        ActorComponents::ApplyEnvironment(*this, env);   // Cine Camera: alan derinliği
+        ActorComponents::ApplyEnvironment(*this, env);   // Cine Camera: depth of field
         env.Lightmap = m_BakedLightmapTexture;
         env.APV = m_APV;
         env.HDROutput = hdrOutput;
-        // Düzenleyicide malzeme/gökyüzü zamanı Realtime açıkken akar (oyunda her zaman gerçek zaman)
+        // In the editor the material / sky time flows while Realtime is on (always real time in the
+        // game)
         env.Time = m_IsRuntimeScene ? TimeManager::GetTime() : m_EditorClock;
 
-        // Gökyüzü ortam aydınlatmasının kaynağıdır. Arka planda çizilip çizilmeyeceğine sahne içeriği değil,
-        // editörde 2D/3D düğmesi, oyunda kameranın Background ayarı karar verir (eskiden yalnızca sprite olan
-        // sahneler kendiliğinden "2D görünüme" geçiyordu).
+        // The sky is the source of the ambient lighting. Whether it is drawn in the background is decided not by the scene contents
+        // but by the 2D/3D button in the editor and by the camera's Background setting in the game (scenes with only sprites
+        // used to switch to the "2D view" by themselves).
         env.UseProceduralSky = env.Settings.Environment.Sky != SkyMode::SolidColor;
-        // Düz renk: gökyüzü yok; Sky Atmosphere: skybox yerine fiziksel gökyüzü (güneşi izler)
+        // Solid colour: no sky; Sky Atmosphere: a physical sky instead of the skybox (follows the
+        // sun)
         if (env.Settings.Environment.Sky == SkyMode::SolidColor || env.Settings.Environment.Sky == SkyMode::Atmosphere)
             env.Skybox = nullptr;
         return env;
@@ -3052,7 +3116,7 @@ namespace Conqueror
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFBO);
         glGetIntegerv(GL_VIEWPORT, prevViewport);
 
-        // Kare başına en fazla bir prob (gerçek zamanlı problar kareyi kilitlemesin)
+        // At most one probe per frame (so real-time probes do not lock the frame)
         size_t budget = 1;
         for (auto e : pending)
         {
@@ -3248,7 +3312,7 @@ namespace Conqueror
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
-        // Aynalanmış görünüm el yönünü çevirir: ön yüzler saat yönünde
+        // A mirrored view flips the handedness: the front faces are clockwise
         glFrontFace(GL_CW);
         m_RenderingPlanar = true;
         RenderScene3D(mirrored, false);
@@ -3265,10 +3329,11 @@ namespace Conqueror
     {
         CQ_PROFILE_SAMPLE("Render.3D", Rendering);
         CQ_PROFILE_GPU("Scene 3D");
-        // Tree Creator: ayarı değişen ağaçlar yeniden üretilir, Mesh Renderer'a verilir (yüklenen sahnede ilk karede de)
+        // Tree Creator: trees whose settings changed are regenerated and given to the Mesh Renderer (on the first frame
+        // of a loaded scene too)
         TreeCreator::Update(*this);
-        // Texture Streaming: bu görünümün gerektirdiği doku mip seviyeleri. Editörün sahne görünümü her zaman; oyunda kamera
-        // Streaming Controller'lıysa ya da Add All Cameras açıksa (Unity gibi)
+        // Texture Streaming: the texture mip levels this view needs. Always for the editor's scene view; in the game if the
+        // camera has a Streaming Controller or Add All Cameras is on (as in Unity)
         if (!m_CapturingProbes && !m_RenderingPlanar && TextureStreaming::Settings().Enabled)
         {
             float bias = 0.0f;
@@ -3286,12 +3351,12 @@ namespace Conqueror
             if (!editorView)
                 TextureStreaming::RequestPreloads(*this, camera.ViewportWidth, camera.ViewportHeight);
         }
-        CustomRenderTextures::UpdateAll();   // Custom Render Texture'lar (karede bir kez)
+        CustomRenderTextures::UpdateAll();   // Custom Render Textures (once per frame)
         if (!m_CapturingProbes)
             CaptureReflectionProbes();
             CaptureSceneCubes();
 
-        // Planar Reflection: ana görünümden önce aynalanmış sahne (kendi dokusuna)
+        // Planar Reflection: the mirrored scene before the main view (into its own texture)
         if (!m_RenderingPlanar && !m_CapturingProbes)
             RenderPlanarReflection(camera);
 
@@ -3305,14 +3370,15 @@ namespace Conqueror
         }
         else if (!m_CapturingProbes && m_BackgroundCamera != entt::null)
         {
-            // Oyun görünümü: kameranın Background ayarı (yansıma probları her zaman gökyüzünü görür)
+            // The game view: the camera's Background setting (the reflection probes always see the
+            // sky)
             if (!ResolveCameraBackground(Entity{ m_BackgroundCamera, this }).DrawSky)
                 env.DrawSky = false;
-            // ARCore: arka plan cihaz kamerasının görüntüsü (ana oyun görünümünde)
+            // ARCore: the background is the device camera's image (in the main game view)
             if (!s_GISecondaryView)
                 if (const uint32_t cameraImage = ARCore::BackgroundTexture())
                     env.BackgroundTexture = cameraImage;
-            // Kameraya özel gökyüzü (Skybox bileşeni)
+            // A camera-specific sky (the Skybox component)
             if (auto* sky = m_Registry.try_get<CameraSkyboxComponent>(m_BackgroundCamera))
                 if (auto cube = CameraSkybox::Resolve(*sky))
                 {
@@ -3325,7 +3391,7 @@ namespace Conqueror
 
         uint32_t lightCount = 0;
 
-        // Güneş (Sun Source)
+        // Sun (Sun Source)
         Entity sunSource = GetSunSourceEntity();
         if (sunSource && sunSource.HasComponent<DirectionalLightComponent>() && IsEntityActive(sunSource))
         {
@@ -3334,7 +3400,7 @@ namespace Conqueror
         }
         else if (m_Registry.view<DirectionalLightComponent>().empty())
         {
-            // Sahnede yönlü ışık yoksa yumuşak varsayılan ışık (eski davranış)
+            // A soft default light if the scene has no directional light (the old behaviour)
             DirectionalLightComponent defaultLight;
             defaultLight.Direction = glm::vec3(-0.5f, -1.0f, -0.3f);
             defaultLight.Color = glm::vec3(1.0f);
@@ -3342,7 +3408,7 @@ namespace Conqueror
             Renderer3D::SetDirectionalLight(defaultLight);
         }
 
-        // Nokta ve spot ışıklar (dünya konumu)
+        // Point and spot lights (world position)
         auto pointLightView = m_Registry.view<TransformComponent, PointLightComponent>();
         for (auto entity : pointLightView)
         {
@@ -3379,7 +3445,7 @@ namespace Conqueror
         lightCount += (uint32_t)m_Registry.view<AreaLightComponent>().size();
         Renderer::GetStats().LightCount = lightCount;
 
-        // Yansıma probları (yakalanmış olanlar)
+        // Reflection probes (the captured ones)
         if (!m_CapturingProbes)
         {
             auto probeView = m_Registry.view<TransformComponent, ReflectionProbeComponent>();
@@ -3398,19 +3464,22 @@ namespace Conqueror
             }
         }
 
-        // LOD grupları: bu kamera için gizlenecek seviyeler
+        // LOD groups: the levels to hide for this camera
         GameplaySystems::UpdateLOD(*this, camera, m_LODHidden);
-        // Occlusion Culling: kameranın hücresinden görünmeyen statik nesneler (oyunda; düzenleyicide Visualize açıkken)
+        // Occlusion Culling: the static objects not visible from the camera's cell (in the game; in the editor while
+        // Visualize is on)
         m_OcclusionHidden.clear();
         if (!m_CapturingProbes && (!editorView || m_OcclusionVisualize))
             OcclusionCulling::ComputeHidden(*this, camera.Position, m_OcclusionHidden);
-        // Cull Distance Volume: uzaktaki küçük statik nesneler (Unreal: düzenleyicide de)
+        // Cull Distance Volume: distant small static objects (Unreal: in the editor too)
         if (!m_CapturingProbes)
             WorldActors::ComputeCullHidden(*this, camera.Position, m_OcclusionHidden);
 
-        // Blend shape fark dokuları (gölge, renk ve hareket vektörü geçişleri aynı şekli kullanır)
+        // Blend shape delta textures (the shadow, colour and motion vector passes use the same
+        // shape)
         BlendShapes::Update(*this);
-        // Virtual Geometry (Nanite benzeri): bu görünümün nesneleri GPU güdümlü partilere (gölge ve opak çizim GPU'da seçer)
+        // Virtual Geometry (Nanite-like): this view's objects into GPU-driven batches (the shadow and opaque drawing pick on
+        // the GPU)
         {
             const uint32_t vgView = m_CapturingProbes ? 3u : m_RenderingPlanar ? 4u : s_GISecondaryView ? 2u : (editorView ? 0u : 1u);
             ClusterRenderer::Gather(*this, Renderer3D::GetCamera(), vgView, [this](uint32_t e) {
@@ -3418,20 +3487,20 @@ namespace Conqueror
                 return IsEntityActive(id) && !m_LODHidden.count(e) && !m_OcclusionHidden.count(e);
             });
         }
-        // Gölgeler -> gökyüzü
+        // Shadows -> sky
         {
             CQ_PROFILE_SAMPLE("Render.Shadows", Rendering);
             CQ_PROFILE_GPU("Shadows");
             Renderer3D::RenderShadows(this);
         }
-        // Ray Traced GI (Lumen benzeri): ışıklar verildikten sonra, opak çizimden önce problar güncellenir ve bağlanır. Editörün
-        // sahne görünümü ve oyun görünümü ayrı hacim; ikincil kameralar (Render Texture) oyun hacmini izlemeden kullanır.
-        // Yansıma probu / planar yakalamaları kendi ortam ışığıyla çizilir
+        // Ray Traced GI (Lumen-like): after the lights are given, before the opaque drawing, the probes are updated and bound.
+        // The editor's scene view and the game view are separate volumes; secondary cameras (Render Texture) use the game volume
+        // without tracing. Reflection probe / planar captures are drawn with their own ambient light
         const bool giView = !m_CapturingProbes && !m_RenderingPlanar;
         if (giView)
             RayTracedGI::Update(*this, camera, env.Settings.Post, s_GISecondaryView ? 1u : (editorView ? 0u : 1u), !s_GISecondaryView);
-        // 316: ışın izlemeli yansıma / AO bu görünümün son işlemesinde sahne BVH'sini izler (hazır olmayan büyük meshler beklenmez;
-        // yansımada isabetin dokusu örneklenir)
+        // 316: ray-traced reflections / AO trace the scene BVH in this view's post-processing (large meshes not ready are not
+        // waited for; in reflections the texture of the hit is sampled)
         {
             const PostProcessSettings& pp = env.Settings.Post;
             const bool rtReflections = pp.Enabled && pp.ScreenSpaceReflections && pp.RayTracedReflections;
@@ -3439,24 +3508,24 @@ namespace Conqueror
             if (giView && (rtReflections || rtAO) && RayTracedEffects::Supported())
                 RayTracingScene::Update(*this, false, rtReflections);
         }
-        // Fog Volume: bu görünümün hacimsel sis geçişi (son işlem) yerel yoğunlukları okur
+        // Fog Volume: this view's volumetric fog pass (post-processing) reads the local densities
         if (giView)
             FogVolumes::Collect(*this);
         {
             CQ_PROFILE_SAMPLE("Render.Sky", Rendering);
             CQ_PROFILE_GPU("Sky");
             Renderer3D::DrawEnvironment();
-            // Video Player "Camera Far Plane": gökyüzünün yerine, geometrinin arkasında
+            // Video Player "Camera Far Plane": in place of the sky, behind the geometry
             if (!editorView && !m_CapturingProbes)
                 VideoPlayers::RenderCameraPlanes(*this, true);
         }
 
-        // Opak geometri: meshler ve modeller kuyruğa alınıp yakından uzağa çizilir (FlushOpaque), araziler sonra; saydamlar
-        // EndScene'de uzaktan yakına sıralanır
+        // Opaque geometry: meshes and models are queued and drawn near to far (FlushOpaque), terrains after; transparents
+        // are sorted far to near in EndScene
         Profiling::FrameProfiler::BeginSample("Render.Opaque", Profiling::Category::Rendering);
         Profiling::FrameProfiler::BeginGPUSample("Opaque");
 
-        // Meshler
+        // Meshes
         auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
         for (auto entity : meshView)
         {
@@ -3464,17 +3533,20 @@ namespace Conqueror
                 continue;
             auto [transform, meshRenderer] = meshView.get<TransformComponent, MeshRendererComponent>(entity);
             if (meshRenderer.IsModel())
-                continue;   // model ağı aşağıda (Modeller)
+                continue;   // the model mesh below (Models)
             Renderer3D::SetDrawCastsShadows(meshRenderer.CastShadows);
-            // Statik nesne lightmap'ten, hareketli nesne ışık problarından (yoksa gökyüzünden) ortam ışığı alır
+            // A static object takes the ambient light from the lightmap, a moving one from the light probes
+            // (otherwise from the sky)
             {
                 const auto* tag = m_Registry.try_get<TagComponent>(entity);
                 Renderer3D::SetDrawLightmapped(tag && tag->IsStatic);
             }
-            // TAA hareket takibi bu varlığın kimliğiyle (başka nesnelerin belirip kaybolması bu nesneyi "hareketli" yapmaz)
+            // TAA motion tracking with this entity's ID (other objects appearing and disappearing do not make this object
+            // "moving")
             Renderer3D::SetDrawIdentity(MotionIdentity(m_Registry, entity));
 
-            // Unity gibi: renk, doku, ışıma ve Shader Graph malzemenin içinde; malzemesiz nesne varsayılan malzemeyle çizilir
+            // As in Unity: colour, texture, emission and Shader Graph are in the material; an object without a material is
+            // drawn with the default material
             std::shared_ptr<Material> material = meshRenderer.MaterialInstance;
             if (!material)
             {
@@ -3489,7 +3561,7 @@ namespace Conqueror
             }
 
             Renderer3D::SetReceiveShadows(meshRenderer.ReceiveShadows);
-            // Mesh Paint: örneğe özel köşe renkleri
+            // Mesh Paint: instance-specific vertex colours
             const bool painted = m_Registry.all_of<VertexPaintComponent>(entity);
             if (painted)
                 Renderer3D::SetVertexColorBuffers(VertexPaint::Prepare(Entity{ entity, this }));
@@ -3511,7 +3583,7 @@ namespace Conqueror
         Renderer3D::SetDrawIdentity(0);
         Renderer3D::SetReceiveShadows(true);
 
-        // 3D karo haritaları (altıgen/kutu prizmalar)
+        // 3D tilemaps (hexagon / box prisms)
         GridSystem::DrawTilemaps3D(*this);
 
         // Modeller
@@ -3521,7 +3593,7 @@ namespace Conqueror
             if (!IsEntityActive(entity) || m_LODHidden.count((uint32_t)entity) || m_OcclusionHidden.count((uint32_t)entity))
                 continue;
             if (ClusterRenderer::Handles((uint32_t)entity))
-                continue;   // Virtual Geometry: GPU güdümlü partide (aşağıda)
+                continue;   // Virtual Geometry: in a GPU-driven batch (below)
             auto [transform, modelComp] = modelView.get<TransformComponent, MeshRendererComponent>(entity);
             if (!modelComp.IsModel())
                 continue;
@@ -3535,7 +3607,8 @@ namespace Conqueror
             Renderer3D::SetDrawIdentity(MotionIdentity(m_Registry, entity));
 
             Entity ren{ entity, this };
-            // Örnek rengi (Model.Tint): yalnız bu nesnenin çizimleri için; döngü sonunda 1'e döner
+            // The instance colour (Model.Tint): only for this object's draws; returns to 1 at the
+            // end of the loop
             Renderer3D::SetTint(modelComp.Tint);
             if (modelComp.ModelData->IsSkinned && modelComp.ModelData->SkeletonData)
             {
@@ -3561,7 +3634,8 @@ namespace Conqueror
             else
             {
                 const bool painted = m_Registry.all_of<VertexPaintComponent>(entity);
-                // Virtual Geometry (Nanite benzeri): küme hiyerarşisi hazırsa ekran hatasına göre seçilen kümeler çizilir
+                // Virtual Geometry (Nanite-like): if the cluster hierarchy is ready the clusters chosen by the screen
+                // error are drawn
                 if (auto* vg = m_Registry.try_get<VirtualGeometryComponent>(entity); vg && vg->Enabled && !painted)
                 {
                     const auto& model = *modelComp.ModelData;
@@ -3599,7 +3673,8 @@ namespace Conqueror
                 }
                 if (painted)
                     Renderer3D::SetVertexColorBuffers(VertexPaint::Prepare(ren));
-                // Tree Creator ağacı: Wind Zone rüzgârıyla salınır (görüntü, gölge ve hareket vektörü birlikte)
+                // A Tree Creator tree: sways with the Wind Zone wind (the image, the shadow and the motion
+                // vector together)
                 glm::vec4 treeWind(0.0f);
                 glm::vec2 treeWindParams(0.0f);
                 const bool windy = TreeCreator::WindFor(*this, entity, treeWind, treeWindParams);
@@ -3615,18 +3690,18 @@ namespace Conqueror
         }
 
         Renderer3D::SetDrawIdentity(0);
-        // Sonraki çizimler (kuyruk, MultiMesh, arazi, parçacık) varsayılan: gölge düşürür
+        // The next draws (queue, MultiMesh, terrain, particles) default: cast shadows
         Renderer3D::SetDrawCastsShadows(true);
         Renderer3D::SetDrawLightmapped(true);
-        // Kuyruktaki opak meshler / modeller yakından uzağa; MultiMesh ve araziler (büyük, çoğunlukla arkada) sonra çizilir
-        // Virtual Geometry partileri, 1. geçiş: önceki karede görünen kümeler (görüş + LOD GPU'da)
+        // The queued opaque meshes / models near to far; MultiMesh and terrains (large, mostly behind) are drawn after
+        // Virtual Geometry batches, pass 1: the clusters visible in the previous frame (view + LOD on the GPU)
         ClusterRenderer::DrawOpaque(Renderer3D::GetCamera());
         Renderer3D::FlushOpaque();
 
-        // MultiMesh: GPU örneklemeli kümeler
+        // MultiMesh: GPU-instanced clusters
         MultiMesh::Render(*this);
 
-        // Terrain'ler
+        // Terrains
         auto terrainView = m_Registry.view<TransformComponent, TerrainComponent>();
         for (auto entity : terrainView)
         {
@@ -3635,33 +3710,35 @@ namespace Conqueror
             auto [transform, terrain] = terrainView.get<TransformComponent, TerrainComponent>(entity);
             TerrainSystem::Render(terrain, transform.WorldTransform);
         }
-        // Virtual Geometry, 2. geçiş: opak derinlikten HZB; önceki karede örtülü olup artık görünen kümeler aynı karede çizilir
+        // Virtual Geometry, pass 2: an HZB from the opaque depth; clusters occluded in the previous frame and visible now are
+        // drawn in the same frame
         ClusterRenderer::DrawDisoccluded(Renderer3D::GetCamera());
 
         Profiling::FrameProfiler::EndGPUSample();
         Profiling::FrameProfiler::EndSample();
-        // Çıkartmalar: opak yüzeylerin üstüne, saydamlardan önce
+        // Decals: on top of the opaque surfaces, before the transparents
         {
             CQ_PROFILE_SAMPLE("Render.Decals", Rendering);
             Decals::Render(*this);
         }
-        // Billboard'lar (alfa kesmeli, derinlik yazar): saydamlardan önce
+        // Billboards (alpha-tested, depth-writing): before the transparents
         Billboards::RenderOpaque(*this, camera);
         {
             CQ_PROFILE_SAMPLE("Render.Transparent", Rendering);
             CQ_PROFILE_GPU("Transparent");
             Renderer3D::EndScene();
         }
-        // Su yüzeyleri (saydam, sahne derinliğiyle kıyı yumuşaması)
+        // Water surfaces (transparent, shore softening with the scene depth)
         WaterBodies::Render(*this, camera.Position);
 
-        // UI: dünya uzayı canvas'ları (editörde ekran üstü canvas'lar da sahnede gösterilir)
+        // UI: world-space canvases (in the editor the screen-space canvases are shown in the scene
+        // too)
         {
             CQ_PROFILE_SAMPLE("UI.RenderWorldSpace", UI);
             UISystem::RenderWorldSpace(*this, camera.Projection * camera.View, false, m_UIScreenSize);
         }
 
-        // Parçacıklar (saydam, opak geometri ve derinlikten sonra)
+        // Particles (transparent, after the opaque geometry and the depth)
         {
             CQ_PROFILE_SAMPLE("Particles.Render", Particles);
             CQ_PROFILE_GPU("Particles");
@@ -3674,18 +3751,18 @@ namespace Conqueror
                 ParticleSystem::Render(ps, transform.WorldTransform);
             }
             VisualEffects::Render(*this);
-            // Çizgi ve iz çiziciler (saydam)
+            // Line and trail renderers (transparent)
             GameplaySystems::RenderRibbons(*this);
         }
-        // Halolar ve lens parlamaları (toplamalı; parlama örtülmesi GPU sorgusuyla)
+        // Halos and lens flares (additive; flare occlusion with a GPU query)
         {
             CQ_PROFILE_SAMPLE("Render.Flares", Rendering);
             Billboards::RenderEffects(*this, camera);
         }
-        // Video Player "Camera Near Plane": sahnenin önünde
+        // Video Player "Camera Near Plane": in front of the scene
         if (!editorView && !m_CapturingProbes)
             VideoPlayers::RenderCameraPlanes(*this, false);
-        // Bu görünümün GI bağlantısı kaldırılır (önizleme / küçük resim çizimleri problardan etkilenmesin)
+        // This view's GI binding is removed (so preview / thumbnail draws are not affected by the probes)
         if (giView)
             RayTracedGI::EndView();
         ClusterRenderer::EndView();
@@ -3695,7 +3772,7 @@ namespace Conqueror
     void Scene::UpdateParticles(float dt, bool editorPreviewOnly)
     {
         auto view = m_Registry.view<TransformComponent, ParticleSystemComponent>();
-        std::vector<std::pair<entt::entity, int>> stopped;   // Stop Action (döngü bitince uygulanır)
+        std::vector<std::pair<entt::entity, int>> stopped;   // Stop Action (applied when the loop ends)
         for (auto entity : view)
         {
             auto [transform, ps] = view.get<TransformComponent, ParticleSystemComponent>(entity);
@@ -3703,14 +3780,14 @@ namespace Conqueror
                 continue;
             if (editorPreviewOnly && !ps.EditorPreview)
             {
-                // Önizleme kapandıysa editörde kalan parçacıkları temizle
+                // If the preview closed, clear the particles left in the editor
                 if (!ps.RT->Particles.empty() || ps.RT->Playing)
                     ParticleSystem::Stop(ps, true);
                 ps.RT->Started = false;
                 continue;
             }
             if (!editorPreviewOnly && IsProcessDisabled(entity))
-                continue;   // Visible On Screen Enabler: ekran dışında benzetim durur
+                continue;   // Visible On Screen Enabler: the simulation stops off screen
             ParticleSystem::Update(ps, transform.WorldTransform, dt);
             if (!editorPreviewOnly && ps.StopAction != 0 && ParticleSystem::IsFinished(ps))
                 stopped.emplace_back(entity, ps.StopAction);
@@ -3730,7 +3807,7 @@ namespace Conqueror
                 e.GetComponent<ParticleSystemComponent>().RT->EverActive = false;
             }
         }
-        // Visual Effect (VFX Graph): GPU simülasyonu, düzenleyicide de oynar
+        // Visual Effect (VFX Graph): GPU simulation, plays in the editor too
         VisualEffects::Update(*this, dt);
     }
 
@@ -3755,7 +3832,7 @@ namespace Conqueror
         for (auto entity : view)
         {
             const auto& camera = view.get<CameraComponent>(entity);
-            // Render hedefi kameraları ekrana değil dokuya çizer
+            // Render target cameras draw into a texture, not the screen
             if (camera.Primary && !m_Registry.all_of<RenderTargetComponent>(entity))
                 return Entity{ entity, this };
         }
@@ -3764,7 +3841,7 @@ namespace Conqueror
 
     Entity Scene::GetSunSourceEntity()
     {
-        // Sun Source UUID varsa onu bul
+        // Find the Sun Source UUID if there is one
         if (m_SunSourceUUID != 0)
         {
             auto view = m_Registry.view<IDComponent, DirectionalLightComponent>();
@@ -3776,7 +3853,7 @@ namespace Conqueror
             }
         }
         
-        // Yoksa ilk directional light'ı döndür
+        // Otherwise return the first directional light
         auto view = m_Registry.view<DirectionalLightComponent>();
         if (!view.empty())
             return Entity{ *view.begin(), this };
@@ -3896,7 +3973,7 @@ namespace Conqueror
         int oldCount = (int)m_FlareElements.size();
         m_FlareElements.resize(count);
         
-        // Yeni eklenen elementlere default değerler
+        // Default values for newly added elements
         for (int i = oldCount; i < count; i++)
         {
             float offset = 0.3f + (float)i * 0.3f;
@@ -3968,9 +4045,10 @@ namespace Conqueror
     template<>
     CQ_API void Scene::OnComponentAdded<MeshRendererComponent>(Entity entity, MeshRendererComponent& component)
     {
-        // Varsayılan malzeme (Unreal WorldGridMaterial gibi): dama dokusu motorla gelen salt okunur
-        // "Packages/Core/Materials/Default Grid" malzemesinin içinde. Betik / Inspector renk ya da doku verirse
-        // MeshRendererMaterial::Edit nesneye özel "(Instance)" kopyası çıkarır.
+        // The default material (like Unreal WorldGridMaterial): the checker texture is inside the read-only
+        // "Packages/Core/Materials/Default Grid" material that comes with the engine. If a script / the
+        // Inspector gives a colour or texture, MeshRendererMaterial::Edit makes an object-specific "(Instance)"
+        // copy.
         component.MaterialPath = MaterialAsset::DefaultGridPath();
         component.MaterialInstance = MaterialAsset::DefaultGrid();
         if (!component.MaterialInstance)
@@ -3986,7 +4064,7 @@ namespace Conqueror
 
     namespace
     {
-        // Sprite / görüntü yerel sınırları (2D çarpıştırıcı sığdırma)
+        // Sprite / image local bounds (2D collider fitting)
         bool LocalSpriteBounds(Entity e, glm::vec2& mn, glm::vec2& mx)
         {
             if (e.HasComponent<SpriteRendererComponent>() && Renderer2D::GetSpriteLocalBounds(e.GetComponent<SpriteRendererComponent>(), mn, mx))
@@ -4110,7 +4188,8 @@ namespace Conqueror
 
     namespace
     {
-        // Varlığın ağının yerel sınır kutusu (ilkel ağlar veya model); çarpıştırıcıları eklenirken sığdırmak için
+        // The local bounding box of the entity's mesh (primitive meshes or a model); to fit the colliders when
+        // they are added
         bool LocalMeshBounds(Entity e, glm::vec3& mn, glm::vec3& mx)
         {
             mn = glm::vec3(FLT_MAX);
@@ -4143,7 +4222,8 @@ namespace Conqueror
                     addMesh(mesh.get());
                 else
                 {
-                    // Oluşturucu yoksa bilinen ilkel boyutları (küp/küre/silindir 2 birim, düzlem 2x2)
+                    // Without a builder the known primitive sizes (cube / sphere / cylinder 2 units,
+                    // plane 2x2)
                     bool plane = e.GetComponent<MeshRendererComponent>().Type == MeshType::Plane;
                     mn = glm::vec3(-1.0f, plane ? 0.0f : -1.0f, -1.0f);
                     mx = glm::vec3(1.0f, plane ? 0.0f : 1.0f, 1.0f);
@@ -4164,14 +4244,16 @@ namespace Conqueror
     template<>
     CQ_API void Scene::OnComponentAdded<BoxColliderComponent>(Entity entity, [[maybe_unused]] BoxColliderComponent& component)
     {
-        // Unity gibi: eklenince ağa sığdır (serileştirme/kopyalama sonra kendi değerlerini yazar)
+        // As in Unity: fit to the mesh when added (serialisation / copying then writes its own
+        // values)
         glm::vec3 mn, mx;
         if (LocalMeshBounds(entity, mn, mx))
         {
             component.Size = glm::max(mx - mn, glm::vec3(0.01f));
             component.Offset = (mn + mx) * 0.5f;
         }
-        // Oyun sırasında: gövde (ve ata Rigidbody bileşiği) bir sonraki fizik adımında yeniden kurulur
+        // During play: the body (and the ancestor Rigidbody compound) is rebuilt on the next physics
+        // step
         if (m_PhysicsWorld3D)
             m_PhysicsWorld3D->MarkDirty(entity);
     }
@@ -4179,7 +4261,8 @@ namespace Conqueror
     template<>
     CQ_API void Scene::OnComponentAdded<SphereColliderComponent>(Entity entity, [[maybe_unused]] SphereColliderComponent& component)
     {
-        // Unity gibi: eklenince ağa sığdır (serileştirme/kopyalama sonra kendi değerlerini yazar)
+        // As in Unity: fit to the mesh when added (serialisation / copying then writes its own
+        // values)
         glm::vec3 mn, mx;
         if (LocalMeshBounds(entity, mn, mx))
         {
@@ -4187,7 +4270,8 @@ namespace Conqueror
             component.Radius = std::max(0.01f, std::max(half.x, std::max(half.y, half.z)));
             component.Offset = (mn + mx) * 0.5f;
         }
-        // Oyun sırasında: gövde (ve ata Rigidbody bileşiği) bir sonraki fizik adımında yeniden kurulur
+        // During play: the body (and the ancestor Rigidbody compound) is rebuilt on the next physics
+        // step
         if (m_PhysicsWorld3D)
             m_PhysicsWorld3D->MarkDirty(entity);
     }
@@ -4195,7 +4279,8 @@ namespace Conqueror
     template<>
     CQ_API void Scene::OnComponentAdded<CapsuleColliderComponent>(Entity entity, [[maybe_unused]] CapsuleColliderComponent& component)
     {
-        // Unity gibi: eklenince ağa sığdır (serileştirme/kopyalama sonra kendi değerlerini yazar)
+        // As in Unity: fit to the mesh when added (serialisation / copying then writes its own
+        // values)
         glm::vec3 mn, mx;
         if (LocalMeshBounds(entity, mn, mx))
         {
@@ -4205,7 +4290,8 @@ namespace Conqueror
             component.Height = std::max(component.Radius * 2.0f, ext.y);
             component.Offset = (mn + mx) * 0.5f;
         }
-        // Oyun sırasında: gövde (ve ata Rigidbody bileşiği) bir sonraki fizik adımında yeniden kurulur
+        // During play: the body (and the ancestor Rigidbody compound) is rebuilt on the next physics
+        // step
         if (m_PhysicsWorld3D)
             m_PhysicsWorld3D->MarkDirty(entity);
     }
@@ -4213,7 +4299,8 @@ namespace Conqueror
     template<>
     CQ_API void Scene::OnComponentAdded<MeshColliderComponent>(Entity entity, [[maybe_unused]] MeshColliderComponent& component)
     {
-        // Oyun sırasında: gövde (ve ata Rigidbody bileşiği) bir sonraki fizik adımında yeniden kurulur
+        // During play: the body (and the ancestor Rigidbody compound) is rebuilt on the next physics
+        // step
         if (m_PhysicsWorld3D)
             m_PhysicsWorld3D->MarkDirty(entity);
     }
@@ -4273,17 +4360,17 @@ namespace Conqueror
     {
     }
 
-    // Hierarchy sistem implementasyonu
+    // The hierarchy system implementation
     glm::mat4 Scene::ComputeWorldMatrix(entt::entity entity) const
     {
-        // Yerel dönüşüm zincirinden taze dünya matrisi (önbellekteki WorldTransform bir sonraki
-        // UpdateWorldTransforms'a kadar bayat olabilir: yeni oluşturulan / yeni taşınan varlıklar)
+        // A fresh world matrix from the local transform chain (the cached WorldTransform may be
+        // stale until the next UpdateWorldTransforms: newly created / newly moved entities)
         std::vector<entt::entity> chain;
         for (entt::entity e = entity; e != entt::null && chain.size() < 256;)
         {
             if (!m_Registry.valid(e) || !m_Registry.all_of<TransformComponent>(e))
                 break;
-            // UI öğelerinin dünya dönüşümünü UI sistemi hesaplar
+            // The UI system computes the world transform of UI elements
             if (m_Registry.all_of<RectTransformComponent>(e))
                 return m_Registry.get<TransformComponent>(entity).WorldTransform;
             chain.push_back(e);
@@ -4318,19 +4405,20 @@ namespace Conqueror
         entt::entity entityHandle = entity;
         entt::entity parentHandle = parent;
 
-        // Eski parent'tan çıkar (Bu işlem entity'nin Local Transform'unu Dünya Transform'una eşitler)
+        // Detach from the old parent (this sets the entity's Local Transform to its World Transform)
         RemoveEntityParent(entity);
 
-        // Yeni parent'a ekle
+        // Add to the new parent
         m_EntityParent[entityHandle] = parentHandle;
         m_EntityChildren[parentHandle].push_back(entityHandle);
 
-        // Yeni parent varsa, entity'nin dünyadaki konumunu korumak için yeni parent'a göre Local hesapla
+        // If there is a new parent, compute the Local relative to it to keep the entity's position in
+        // the world
         if (keepWorldTransform && entity.HasComponent<TransformComponent>() && parent.HasComponent<TransformComponent>())
         {
             auto& tc = entity.GetComponent<TransformComponent>();
             glm::mat4 parentWorld = ComputeWorldMatrix(parentHandle);
-            glm::mat4 worldTransform = tc.GetTransform(); // RemoveEntityParent sonrası bu değer zaten world pozisyonu
+            glm::mat4 worldTransform = tc.GetTransform(); // After RemoveEntityParent this value is already the world position
             
             glm::mat4 newLocal = glm::inverse(parentWorld) * worldTransform;
             
@@ -4352,14 +4440,14 @@ namespace Conqueror
             entt::entity parentHandle = it->second;
             const glm::mat4 world = entity.HasComponent<TransformComponent>() ? ComputeWorldMatrix(entityHandle) : glm::mat4(1.0f);
 
-            // Parent'ın child listesinden çıkar
+            // Remove from the parent's child list
             auto& children = m_EntityChildren[parentHandle];
             children.erase(std::remove(children.begin(), children.end(), entityHandle), children.end());
 
-            // Parent ilişkisini sil
+            // Delete the parent relation
             m_EntityParent.erase(it);
 
-            // Dünyadaki konumunu koru (Keep World Transform)
+            // Keep its position in the world (Keep World Transform)
             if (entity.HasComponent<TransformComponent>())
             {
                 auto& tc = entity.GetComponent<TransformComponent>();
@@ -4389,7 +4477,7 @@ namespace Conqueror
         const entt::entity h = entity;
         if (persistent && GetEntityParent(entity))
         {
-            // Unity: DontDestroyOnLoad yalnız kök nesnelerde çalışır
+            // Unity: DontDestroyOnLoad works only on root objects
             CQ_CORE_WARN("DontDestroyOnLoad only works for root objects ({0} has a parent)", entity.GetComponent<TagComponent>().Tag);
             return false;
         }
@@ -4409,7 +4497,7 @@ namespace Conqueror
     {
         if (&previous == this || previous.m_Persistent.empty())
             return 0;
-        // Kökler ve tüm altları (ön sıra: ebeveyn önce)
+        // The roots and all their descendants (pre-order: the parent first)
         std::vector<entt::entity> order;
         std::vector<entt::entity> stack;
         for (entt::entity root : previous.m_Persistent)
@@ -4428,7 +4516,8 @@ namespace Conqueror
         int moved = 0;
         for (entt::entity src : order)
         {
-            // Aynı tanıtıcı: betik örnekleri kendi nesnelerini (self) bu sayıyla bilir. Sahne henüz boş olduğundan kullanılmıyor
+            // The same handle: the script instances know their own object (self) by this number. Not in use since the scene is
+            // still empty
             const entt::entity dst = m_Registry.create(src);
             if (dst != src)
             {
@@ -4442,8 +4531,9 @@ namespace Conqueror
             to.AddComponent<TransformComponent>();
             to.AddComponent<TagComponent>(from.GetComponent<TagComponent>().Tag);
             CopyEntityComponents(from, to, true);
-            // Çalışma zamanı bağları taşınır (kopya yeni başlatmasın): betik örnekleri ve çalan ses
-            // (önceki sahnedeki bağlar FinishAdoption'da çözülür: yükleme başarısız olursa önceki sahne olduğu gibi kalır)
+            // The runtime bindings are carried over (so the copy does not start anew): the script instances and the
+            // playing sound (the bindings in the previous scene are released in FinishAdoption: if the load fails the
+            // previous scene stays as it is)
             if (from.HasComponent<ConquerorScriptComponent>())
                 m_Registry.emplace_or_replace<ConquerorScriptComponent>(dst).Scripts = from.GetComponent<ConquerorScriptComponent>().Scripts;
             if (from.HasComponent<AudioSourceComponent>() && to.HasComponent<AudioSourceComponent>())
@@ -4467,7 +4557,8 @@ namespace Conqueror
 
     void Scene::FinishAdoption(Scene& previous)
     {
-        // Taşınan nesnelerin önceki sahnedeki kopyaları: betik örnekleri ve ses artık yeni sahnenin, durdurulunca yok edilmesin
+        // The previous scene's copies of the carried objects: the script instances and the sound now belong to the new scene,
+        // they must not be destroyed when stopped
         for (entt::entity e : m_Adopted)
         {
             if (!previous.m_Registry.valid(e))
@@ -4490,7 +4581,8 @@ namespace Conqueror
     {
         if (m_Persistent.empty())
             return;
-        // Taşınan nesnenin UUID'si yeni sahnede de varsa (aynı sahne yeniden yüklendi) sahneden gelen kopya yeni bir UUID alır
+        // If the carried object's UUID exists in the new scene too (the same scene was reloaded), the copy from the scene gets
+        // a new UUID
         std::unordered_set<uint64_t> kept;
         std::vector<entt::entity> stack(m_Persistent.begin(), m_Persistent.end());
         std::unordered_set<entt::entity> persistentTree;
@@ -4537,8 +4629,8 @@ namespace Conqueror
 
     bool Scene::IsEntityActive(entt::entity entity) const
     {
-        // Zincir yukarı yürünür: üstlerden biri kapalıysa çocuk da kapalıdır.
-        // (Döngü güvenliği için derinlik sınırlı.)
+        // The chain is walked upward: if one of the parents is inactive the child is inactive too.
+        // (The depth is limited for loop safety.)
         entt::entity current = entity;
         for (int depth = 0; depth < 64; ++depth)
         {
@@ -4592,25 +4684,27 @@ namespace Conqueror
 
         auto& transform = entity.GetComponent<TransformComponent>();
 
-        // UI öğelerinin (RectTransform) dünya matrisi Transform'dan değil UI yerleşiminden gelir
-        // (UISystem::UpdateEditorTransforms). Burada ezilirse, örneğin Game panelinin editördeki önizlemesi
-        // her kare sıfırlıyordu ve gizmo ile sürüklenen öğeler fareden kat kat hızlı kaçıyordu.
+        // The world matrix of UI elements (RectTransform) comes from the UI layout, not from the Transform
+        // (UISystem::UpdateEditorTransforms). Overwriting it here, for example, made the Game panel's
+        // preview in the editor reset it every frame, and elements dragged with the gizmo ran away from the
+        // mouse many times faster.
         if (m_Registry.all_of<RectTransformComponent>(entity) && !m_Registry.all_of<CanvasComponent>(entity))
             return;
         
-        // Local transform'u hesapla
+        // Compute the local transform
         glm::mat4 localTransform = transform.GetTransform();
         
         // World transform = parent * local
         transform.WorldTransform = parentTransform * localTransform;
 
-        // Işık yönü nesnenin dönüşünden gelir (Unity gibi: ışık yerel -Z'ye bakar)
+        // The light direction comes from the object's rotation (as in Unity: a light looks at local
+        // -Z)
         if (auto* dl = m_Registry.try_get<DirectionalLightComponent>(entity))
             dl->Direction = LightForward(transform.WorldTransform);
         if (auto* sl = m_Registry.try_get<SpotLightComponent>(entity))
             sl->Direction = LightForward(transform.WorldTransform);
         
-        // Child'lar için recursive çağır
+        // Call recursively for the children
         auto children = GetEntityChildren(entity);
         for (auto child : children)
         {
@@ -4623,14 +4717,14 @@ namespace Conqueror
         // Mouse pozisyonunu al
         glm::vec2 mousePos = Input::GetMousePosition();
 
-        // Viewport bounds kontrolü
+        // Viewport bounds check
         if (viewportBounds)
         {
-            // Mouse viewport içinde mi?
+            // Is the mouse inside the viewport?
             if (mousePos.x < viewportBounds[0].x || mousePos.x > viewportBounds[1].x ||
                 mousePos.y < viewportBounds[0].y || mousePos.y > viewportBounds[1].y)
             {
-                // Mouse viewport dışında, butonları deaktif et
+                // The mouse is outside the viewport, deactivate the buttons
                 auto buttonView = m_Registry.view<ButtonComponent>();
                 for (auto entity : buttonView)
                 {
@@ -4644,7 +4738,7 @@ namespace Conqueror
             
         }
         
-        // Klavye navigation input
+        // Keyboard navigation input
         static bool wasUpPressed = false;
         static bool wasDownPressed = false;
         static bool wasLeftPressed = false;
@@ -4673,7 +4767,7 @@ namespace Conqueror
         wasEnterPressed = enterPressed;
         wasSpacePressed = spacePressed;
         
-        // Seçili buton varsa Enter/Space ile tetikle
+        // If a button is selected, trigger it with Enter/Space
         if ((enterClicked || spaceClicked) && m_SelectedButton != entt::null)
         {
             if (m_Registry.valid(m_SelectedButton) && m_Registry.all_of<ButtonComponent>(m_SelectedButton))
@@ -4686,7 +4780,7 @@ namespace Conqueror
             }
         }
         
-        // Navigation (arrow keys ile buton değiştir)
+        // Navigation (change buttons with the arrow keys)
         if (upClicked || downClicked || leftClicked || rightClicked)
         {
             Entity nextButton = FindNextButton(upClicked, downClicked, leftClicked, rightClicked);
@@ -4696,16 +4790,16 @@ namespace Conqueror
             }
         }
         
-        // Screen space'den world space'e dönüştür (Ray casting ile)
+        // Convert from screen space to world space (with ray casting)
         glm::mat4 viewProj = camera.GetViewProjection();
         glm::mat4 invViewProj = glm::inverse(viewProj);
         
-        // NDC koordinatlarına dönüştür
+        // Convert to NDC coordinates
         glm::vec2 ndc;
         ndc.x = (2.0f * mousePos.x) / m_ViewportWidth - 1.0f;
-        ndc.y = 1.0f - (2.0f * mousePos.y) / m_ViewportHeight; // Y ters
+        ndc.y = 1.0f - (2.0f * mousePos.y) / m_ViewportHeight; // Y flipped
         
-        // Ray'in başlangıç ve bitiş noktalarını hesapla (near ve far plane)
+        // Compute the ray's start and end points (near and far plane)
         glm::vec4 rayStartNDC = glm::vec4(ndc.x, ndc.y, -1.0f, 1.0f); // Near plane
         glm::vec4 rayEndNDC = glm::vec4(ndc.x, ndc.y, 1.0f, 1.0f);    // Far plane
         
@@ -4719,22 +4813,22 @@ namespace Conqueror
         glm::vec3 rayDir = glm::normalize(glm::vec3(rayEndWorld - rayStartWorld));
         glm::vec3 rayOrigin = glm::vec3(rayStartWorld);
         
-        // Ray'in z=0 plane ile kesişimini bul
+        // Find the ray's intersection with the z=0 plane
         // Ray: P = rayOrigin + t * rayDir
         // Plane: z = 0
-        // Çözüm: t = -rayOrigin.z / rayDir.z
+        // Solution: t = -rayOrigin.z / rayDir.z
         float t = -rayOrigin.z / rayDir.z;
         glm::vec3 intersectionPoint = rayOrigin + t * rayDir;
         
         glm::vec2 mouseWorldPos = glm::vec2(intersectionPoint.x, intersectionPoint.y);
         
-        // Mouse button durumu
+        // The mouse button state
         bool mousePressed = Input::IsMouseButtonPressed(Mouse::ButtonLeft);
         static bool wasPressed = false;
         bool mouseClicked = mousePressed && !wasPressed;
         wasPressed = mousePressed;
         
-        // Tüm butonları tara
+        // Scan all buttons
         auto buttonView = m_Registry.view<TransformComponent, ButtonComponent, SpriteRendererComponent>();
         for (auto entity : buttonView)
         {
@@ -4746,7 +4840,7 @@ namespace Conqueror
                 button.IsHovered = false;
                 button.IsPressed = false;
                 
-                // Disabled için hedef renk
+                // The target colour for Disabled
                 glm::vec4 targetBackgroundColor;
                 if (button.ShowColorDetails)
                 {
@@ -4765,7 +4859,7 @@ namespace Conqueror
                 continue;
             }
             
-            // Highlighted state (en yüksek öncelik, interactable olsa bile)
+            // Highlighted state (the highest priority, even if interactable)
             if (button.IsHighlighted)
             {
                 button.CurrentState = ButtonComponent::State::Highlighted;
@@ -4796,17 +4890,17 @@ namespace Conqueror
 
 
 
-            // AABB bounds hesapla (Sprite Renderer dokusunun boyutundan)
+            // Compute the AABB bounds (from the size of the Sprite Renderer's texture)
             if (!image.Texture)
                 continue;
             
-            // Rendering ile aynı hesaplama (piksel -> dünya birimi)
+            // The same computation as the rendering (pixel -> world units)
             float halfWidth = (float)image.Texture->GetWidth() / 200.0f;
             float halfHeight = (float)image.Texture->GetHeight() / 200.0f;
 
 
             
-            // Vertex pozisyonlarını rendering ile aynı şekilde hesapla
+            // Compute the vertex positions the same way as the rendering
             glm::vec4 vertexPositions[4] = {
                 { -halfWidth, -halfHeight, 0.0f, 1.0f },
                 {  halfWidth, -halfHeight, 0.0f, 1.0f },
@@ -4814,7 +4908,7 @@ namespace Conqueror
                 { -halfWidth,  halfHeight, 0.0f, 1.0f }
             };
             
-            // Transform'u uygula (rendering ile aynı)
+            // Apply the Transform (the same as the rendering)
             glm::vec4 transformedVerts[4];
             for (int i = 0; i < 4; i++)
             {
@@ -4822,9 +4916,9 @@ namespace Conqueror
             }
 
 
-            // Offset düzeltmesi: Sol-üste kaydır
-            float offsetMultiplierX = -3.32f; // X için çarpan (sola/sağa)
-            float offsetMultiplierY = 1.72f; // Y için çarpan (yukarı/aşağı)
+            // Offset fix: shift to the top left
+            float offsetMultiplierX = -3.32f; // The multiplier for X (left / right)
+            float offsetMultiplierY = 1.72f; // The multiplier for Y (up / down)
             glm::vec2 offset = glm::vec2(-halfWidth * offsetMultiplierX, -halfHeight * offsetMultiplierY);
             for (int i = 0; i < 4; i++)
             {
@@ -4844,11 +4938,11 @@ namespace Conqueror
                 max.y = glm::max(max.y, transformedVerts[i].y);
             }
             
-            // Mouse bounds içinde mi?
+            // Is the mouse inside the bounds?
             bool isInside = mouseWorldPos.x >= min.x && mouseWorldPos.x <= max.x &&
                            mouseWorldPos.y >= min.y && mouseWorldPos.y <= max.y;
             
-            // GraphicRaycaster kontrolü
+            // GraphicRaycaster check
             if (isInside)
             {
                 Entity canvasEntity = Entity{ entity, this };
@@ -4861,7 +4955,7 @@ namespace Conqueror
                 {
                     auto& raycaster = canvasEntity.GetComponent<GraphicRaycasterComponent>();
                     
-                    // Blocking Objects kontrolü
+                    // Blocking Objects check
                     if (raycaster.IgnoreReversedGraphics)
                     {
                         glm::vec3 scale = glm::vec3(transform.WorldTransform[0][0], 
@@ -4876,13 +4970,13 @@ namespace Conqueror
                     
                     if (isInside && raycaster.Blocking != GraphicRaycasterComponent::BlockingObjects::None)
                     {
-                        // Mouse tıklandığında blocking durumunu sıfırla
+                        // Reset the blocking state when the mouse is clicked
                         if (mouseClicked)
                         {
                             button.IsBlockedByDepth = false;
                         }
                         
-                        // Butonun depth'ini hesapla (TÜM MODLAR İÇİN)
+                        // Compute the button's depth (FOR ALL MODES)
                         glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                         glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
                         float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
@@ -4892,7 +4986,7 @@ namespace Conqueror
                         CQ_CORE_INFO("BlockingMask: 0x{0:X}", raycaster.BlockingMask);
                         CQ_CORE_INFO("buttonDepth: {0}", buttonDepth);
                         
-                        // TÜM mesh'lerin depth'ini hesapla ve logla
+                        // Compute and log the depth of ALL meshes
                         auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                         int meshIdx = 0;
                         for (auto meshEntity : meshView)
@@ -4923,38 +5017,38 @@ namespace Conqueror
                         
                         if (raycaster.Blocking == GraphicRaycasterComponent::BlockingObjects::All)
                         {
-                            // Depth buffer oku (HER FRAME)
+                            // Read the depth buffer (EVERY FRAME)
                             float mouseDepth;
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
                             
-                            // Butonun depth'ini hesapla
+                            // Compute the button's depth
                             glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                             glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
                             float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
                             
-                            const float epsilon = 0.0000001f; // Maksimum hassasiyet
+                            const float epsilon = 0.0000001f; // Maximum precision
                             if (mouseDepth < buttonDepth - epsilon)
                             {
-                                // Önde bir şey var, hem 2D hem 3D objeleri kontrol et
+                                // Something is in front, check both 2D and 3D objects
                                 bool shouldBlock = false;
                                 
-                                // 2D sprite kontrolü
+                                // 2D sprite check
                                 auto spriteView = m_Registry.view<TransformComponent, SpriteRendererComponent, LayerComponent>();
                                 for (auto spriteEntity : spriteView)
                                 {
                                     auto [spriteTransform, spriteRenderer, spriteLayer] = 
                                         spriteView.get<TransformComponent, SpriteRendererComponent, LayerComponent>(spriteEntity);
                                     
-                                    // Layer mask kontrolü
+                                    // Layer mask check
                                     if (!(raycaster.BlockingMask & (1 << spriteLayer.Layer)))
                                         continue;
                                     
                                     if (!spriteRenderer.Texture)
                                         continue;
                                     
-                                    // AABB bounds hesapla
+                                    // Compute the AABB bounds
                                     float spriteHalfWidth = (float)spriteRenderer.Texture->GetWidth() / 200.0f;
                                     float spriteHalfHeight = (float)spriteRenderer.Texture->GetHeight() / 200.0f;
                                     
@@ -4988,7 +5082,7 @@ namespace Conqueror
                                     if (!spriteContainsMouse)
                                         continue;
                                     
-                                    // Depth kontrolü
+                                    // Depth check
                                     glm::vec4 spriteWorldPos = spriteTransform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                                     glm::vec4 spriteClipPos = viewProj * spriteWorldPos;
                                     float spriteDepth = (spriteClipPos.z / spriteClipPos.w) * 0.5f + 0.5f;
@@ -5000,7 +5094,7 @@ namespace Conqueror
                                     }
                                 }
                                 
-                                // 3D mesh kontrolü (sprite bulunamadıysa)
+                                // 3D mesh check (if no sprite was found)
                                 if (!shouldBlock)
                                 {
                                     auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
@@ -5009,11 +5103,11 @@ namespace Conqueror
                                         auto [meshTransform, meshRenderer, meshLayer] = 
                                             meshView.get<TransformComponent, MeshRendererComponent, LayerComponent>(meshEntity);
                                         
-                                        // Layer mask kontrolü
+                                        // Layer mask check
                                         if (!(raycaster.BlockingMask & (1 << meshLayer.Layer)))
                                             continue;
                                         
-                                        // AABB bounds hesapla
+                                        // Compute the AABB bounds
                                         float meshHalfSize = 0.5f;
                                         
                                         glm::vec4 meshVertexPositions[8] = {
@@ -5061,7 +5155,7 @@ namespace Conqueror
                                         if (tMax < 0.0f || tMin > 1000.0f)
                                             continue;
                                         
-                                        // Depth kontrolü
+                                        // Depth check
                                         glm::vec4 meshWorldPos = meshTransform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                                         glm::vec4 meshClipPos = viewProj * meshWorldPos;
                                         float meshDepth = (meshClipPos.z / meshClipPos.w) * 0.5f + 0.5f;
@@ -5083,13 +5177,13 @@ namespace Conqueror
                         }
                         else
                         {
-                            // Depth buffer oku (HER FRAME)
+                            // Read the depth buffer (EVERY FRAME)
                             float mouseDepth;
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
                             
-                            // Butonun depth'ini hesapla
+                            // Compute the button's depth
                             glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                             glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
                             float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
@@ -5099,34 +5193,36 @@ namespace Conqueror
                                 CQ_CORE_INFO("Blocking check - mouseDepth: {0}, buttonDepth: {1}", mouseDepth, buttonDepth);
                             }
                             
-                            const float epsilon = 0.0000001f; // Maksimum hassasiyet
+                            const float epsilon = 0.0000001f; // Maximum precision
                             if (mouseDepth < buttonDepth - epsilon)
                             {
-                                // Önde bir şey var, şimdi mouse pozisyonundaki objeleri kontrol et
+                                // Something is in front, now check the objects at the mouse
+                                // position
                                 bool shouldBlock = false;
                                 
                                 if (raycaster.Blocking == GraphicRaycasterComponent::BlockingObjects::TwoD)
                                 {
-                                    // 2D sprite kontrolü - SADECE mouse pozisyonundaki sprite'lar
+                                    // 2D sprite check - ONLY the sprites at the mouse position
                                     auto spriteView = m_Registry.view<TransformComponent, SpriteRendererComponent, LayerComponent>();
                                     for (auto spriteEntity : spriteView)
                                     {
                                         auto [spriteTransform, spriteRenderer, spriteLayer] = 
                                             spriteView.get<TransformComponent, SpriteRendererComponent, LayerComponent>(spriteEntity);
                                         
-                                        // Layer mask kontrolü - bu sprite'ın layer'ı mask'te var mı?
+                                        // Layer mask check - is this sprite's layer in the mask?
                                         if (!(raycaster.BlockingMask & (1 << spriteLayer.Layer)))
-                                            continue; // Bu layer mask'te yok, atla
+                                            continue; // This layer is not in the mask, skip
                                         
-                                        // Sprite'ın texture'ı var mı?
+                                        // Does the sprite have a texture?
                                         if (!spriteRenderer.Texture)
                                             continue;
                                         
-                                        // Sprite'ın AABB bounds'unu hesapla (rendering ile aynı mantık)
+                                        // Compute the sprite's AABB bounds (the same logic as the
+                                        // rendering)
                                         float spriteHalfWidth = (float)spriteRenderer.Texture->GetWidth() / 200.0f;
                                         float spriteHalfHeight = (float)spriteRenderer.Texture->GetHeight() / 200.0f;
                                         
-                                        // Vertex pozisyonları (local space)
+                                        // Vertex positions (local space)
                                         glm::vec4 spriteVertexPositions[4] = {
                                             { -spriteHalfWidth, -spriteHalfHeight, 0.0f, 1.0f },
                                             {  spriteHalfWidth, -spriteHalfHeight, 0.0f, 1.0f },
@@ -5134,14 +5230,14 @@ namespace Conqueror
                                             { -spriteHalfWidth,  spriteHalfHeight, 0.0f, 1.0f }
                                         };
                                         
-                                        // Transform uygula (world space'e çevir)
+                                        // Apply the Transform (convert into world space)
                                         glm::vec4 spriteTransformedVerts[4];
                                         for (int i = 0; i < 4; i++)
                                         {
                                             spriteTransformedVerts[i] = spriteTransform.WorldTransform * spriteVertexPositions[i];
                                         }
                                         
-                                        // AABB bounds hesapla (min/max)
+                                        // Compute the AABB bounds (min/max)
                                         glm::vec2 spriteMin = glm::vec2(spriteTransformedVerts[0].x, spriteTransformedVerts[0].y);
                                         glm::vec2 spriteMax = spriteMin;
                                         
@@ -5153,19 +5249,19 @@ namespace Conqueror
                                             spriteMax.y = glm::max(spriteMax.y, spriteTransformedVerts[i].y);
                                         }
                                         
-                                        // Mouse sprite bounds içinde mi?
+                                        // Is the mouse inside the sprite bounds?
                                         bool spriteContainsMouse = mouseWorldPos.x >= spriteMin.x && mouseWorldPos.x <= spriteMax.x &&
                                                                    mouseWorldPos.y >= spriteMin.y && mouseWorldPos.y <= spriteMax.y;
                                         
                                         if (!spriteContainsMouse)
-                                            continue; // Mouse bu sprite'ın üzerinde değil
+                                            continue; // The mouse is not over this sprite
                                         
-                                        // Sprite'ın depth'ini hesapla
+                                        // Compute the sprite's depth
                                         glm::vec4 spriteWorldPos = spriteTransform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                                         glm::vec4 spriteClipPos = viewProj * spriteWorldPos;
                                         float spriteDepth = (spriteClipPos.z / spriteClipPos.w) * 0.5f + 0.5f;
                                         
-                                        // Sprite butonun önünde mi? (depth karşılaştırması)
+                                        // Is the sprite in front of the button? (depth comparison)
                                         if (spriteDepth < buttonDepth - epsilon)
                                         {
                                             shouldBlock = true;
@@ -5177,7 +5273,7 @@ namespace Conqueror
                                 {
                                     CQ_CORE_INFO("ThreeD mode - Checking meshes...");
                                     
-                                    // Butonun AABB bounds'unu hesapla
+                                    // Compute the button's AABB bounds
                                     float buttonHalfWidth = (float)image.Texture->GetWidth() / 200.0f;
                                     float buttonHalfHeight = (float)image.Texture->GetHeight() / 200.0f;
                                     
@@ -5194,7 +5290,7 @@ namespace Conqueror
                                         buttonTransformedVerts[i] = transform.WorldTransform * buttonVertexPositions[i];
                                     }
                                     
-                                    // Buton AABB
+                                    // Button AABB
                                     glm::vec2 buttonMin = glm::vec2(buttonTransformedVerts[0].x, buttonTransformedVerts[0].y);
                                     glm::vec2 buttonMax = buttonMin;
                                     
@@ -5208,14 +5304,14 @@ namespace Conqueror
                                     
                                     CQ_CORE_INFO("  Button AABB: ({0}, {1}) to ({2}, {3})", buttonMin.x, buttonMin.y, buttonMax.x, buttonMax.y);
                                     
-                                    // 3D mesh kontrolü
+                                    // 3D mesh check
                                     auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                                     for (auto meshEntity : meshView)
                                     {
                                         auto [meshTransform, meshRenderer, meshLayer] = 
                                             meshView.get<TransformComponent, MeshRendererComponent, LayerComponent>(meshEntity);
                                         
-                                        // Layer mask kontrolü
+                                        // Layer mask check
                                         if (!(raycaster.BlockingMask & (1 << meshLayer.Layer)))
                                         {
                                             CQ_CORE_INFO("  Mesh layer {0} NOT in mask", meshLayer.Layer);
@@ -5224,19 +5320,19 @@ namespace Conqueror
                                         
                                         CQ_CORE_INFO("  Mesh layer {0} in mask, checking depth...", meshLayer.Layer);
                                         
-                                        // Mesh'in depth'ini hesapla
+                                        // Compute the mesh's depth
                                         glm::vec4 meshWorldPos = meshTransform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
                                         glm::vec4 meshClipPos = viewProj * meshWorldPos;
                                         float meshDepth = (meshClipPos.z / meshClipPos.w) * 0.5f + 0.5f;
                                         
                                         CQ_CORE_INFO("  meshDepth: {0}, buttonDepth: {1}", meshDepth, buttonDepth);
                                         
-                                        // Mesh butonun önünde mi?
+                                        // Is the mesh in front of the button?
                                         if (meshDepth < buttonDepth - epsilon)
                                         {
                                             CQ_CORE_INFO("  Mesh is IN FRONT of button, checking overlap...");
                                             
-                                            // Mesh AABB hesapla
+                                            // Compute the mesh AABB
                                             float meshHalfSize = 0.5f;
                                             
                                             glm::vec4 meshVertexPositions[8] = {
@@ -5270,7 +5366,7 @@ namespace Conqueror
                                             
                                             CQ_CORE_INFO("  Mesh AABB: ({0}, {1}) to ({2}, {3})", meshMin.x, meshMin.y, meshMax.x, meshMax.y);
                                             
-                                            // AABB overlap kontrolü (2D)
+                                            // AABB overlap check (2D)
                                             bool overlaps = !(buttonMax.x < meshMin.x || buttonMin.x > meshMax.x ||
                                                              buttonMax.y < meshMin.y || buttonMin.y > meshMax.y);
                                             
@@ -5278,7 +5374,7 @@ namespace Conqueror
                                             
                                             if (overlaps)
                                             {
-                                                // Mouse mesh'in içinde mi kontrol et
+                                                // Check whether the mouse is inside the mesh
                                                 bool mouseInMesh = mouseWorldPos.x >= meshMin.x && mouseWorldPos.x <= meshMax.x &&
                                                                    mouseWorldPos.y >= meshMin.y && mouseWorldPos.y <= meshMax.y;
                                                 
@@ -5318,19 +5414,19 @@ namespace Conqueror
                 }
             }
             
-            // State güncelle
+            // Update the state
             button.IsHovered = isInside && !button.IsBlockedByDepth;
             
-            // Blocking kontrolünden sonra isInside'ı güncelle
+            // Update isInside after the blocking check
             if (button.IsBlockedByDepth)
             {
                 isInside = false;
             }
             
-            // Debug log: Butona tıklandığında detaylı bilgi
+            // Debug log: detailed info when the button is clicked
             if (mouseClicked && isInside)
             {
-                // Buton bilgileri
+                // Button info
                 glm::vec3 buttonPos = glm::vec3(transform.WorldTransform[3]);
                 glm::vec3 buttonScale = glm::vec3(
                     glm::length(glm::vec3(transform.WorldTransform[0])),
@@ -5344,7 +5440,7 @@ namespace Conqueror
                 CQ_CORE_INFO("Button Pos: ({0}, {1}, {2})", buttonPos.x, buttonPos.y, buttonPos.z);
                 CQ_CORE_INFO("Button Scale: ({0}, {1}, {2})", buttonScale.x, buttonScale.y, buttonScale.z);
                 
-                // Cube bilgileri (eğer varsa)
+                // Cube info (if any)
                 auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
                 for (auto meshEntity : meshView)
                 {
@@ -5363,16 +5459,16 @@ namespace Conqueror
                 CQ_CORE_INFO("=========================");
             }
             
-            // Blocked ise pressed olamaz
+            // If blocked it cannot be pressed
             if (button.IsBlockedByDepth && button.IsPressed)
             {
                 button.IsPressed = false;
             }
             
-            // Klavye ile seçili buton mu?
+            // Is it the button selected with the keyboard?
             bool isSelected = (entity == m_SelectedButton);
             
-            // Hedef renkleri belirle
+            // Decide the target colours
             glm::vec4 targetBackgroundColor;
             glm::vec4 targetTextColor;
             
@@ -5392,7 +5488,7 @@ namespace Conqueror
                     targetTextColor = glm::vec4(1.0f);
                 }
             }
-            // Klavye ile seçili ise ve mouse hover yoksa selected göster
+            // If selected with the keyboard and there is no mouse hover, show selected
             else if (isSelected && !button.IsHighlighted && !isInside)
             {
                 button.CurrentState = ButtonComponent::State::Hover;
@@ -5430,9 +5526,9 @@ namespace Conqueror
                 }
                 else
                 {
-                    if (button.IsPressed && mouseClicked == false) // Mouse bırakıldı
+                    if (button.IsPressed && mouseClicked == false) // The mouse was released
                     {
-                        // OnClick callback tetikle
+                        // Trigger the OnClick callback
                         if (button.OnClick)
                             button.OnClick();
                     }
@@ -5482,11 +5578,11 @@ namespace Conqueror
         if (!entity)
             return false;
         
-        // Kendisi Canvas mı?
+        // Is it a Canvas itself?
         if (m_Registry.all_of<CanvasComponent>((entt::entity)entity))
             return true;
         
-        // Parent'ı Canvas mı? (recursive)
+        // Is its parent a Canvas? (recursive)
         Entity parent = GetEntityParent(entity);
         if (parent)
             return IsCanvasOrCanvasChild(parent);
@@ -5496,7 +5592,7 @@ namespace Conqueror
 
     Entity Scene::FindNextButton(bool up, bool down, bool left, bool right)
     {
-        // Seçili buton yoksa ilk interactable butonu seç
+        // If no button is selected, select the first interactable button
         if (m_SelectedButton == entt::null || !m_Registry.valid(m_SelectedButton))
         {
             auto buttonView = m_Registry.view<ButtonComponent, TransformComponent>();
@@ -5514,21 +5610,21 @@ namespace Conqueror
         auto& currentButton = m_Registry.get<ButtonComponent>(m_SelectedButton);
         auto& currentTransform = m_Registry.get<TransformComponent>(m_SelectedButton);
         
-        // Explicit mode: Manuel olarak belirlenmiş butonlara git
+        // Explicit mode: go to the manually set buttons
         if (currentButton.Navigation == ButtonComponent::NavigationMode::Explicit)
         {
             entt::entity targetEntity = entt::null;
             
-            // Her yön için ayrı kontrol (else if yerine if kullan)
+            // A separate check for each direction (use if instead of else if)
             if (up) targetEntity = currentButton.NavigateUp;
             if (down) targetEntity = currentButton.NavigateDown;
             if (left) targetEntity = currentButton.NavigateLeft;
             if (right) targetEntity = currentButton.NavigateRight;
             
-            // Hedef entity geçerli mi kontrol et
+            // Check whether the target entity is valid
             if (targetEntity != entt::null && m_Registry.valid(targetEntity))
             {
-                // Hedef buton interactable mı kontrol et
+                // Check whether the target button is interactable
                 if (m_Registry.all_of<ButtonComponent>(targetEntity))
                 {
                     auto& targetButton = m_Registry.get<ButtonComponent>(targetEntity);
@@ -5539,31 +5635,31 @@ namespace Conqueror
                 }
             }
             
-            // Hedef bulunamadı veya geçersiz, mevcut butonda kal
+            // The target was not found or is invalid, stay on the current button
             return Entity{};
         }
         
-        // None mode: Navigation kapalı
+        // None mode: navigation off
         if (currentButton.Navigation == ButtonComponent::NavigationMode::None)
         {
             return Entity{};
         }
         
-        // Horizontal mode: Sadece yatay
+        // Horizontal mode: horizontal only
         if (currentButton.Navigation == ButtonComponent::NavigationMode::Horizontal)
         {
-            if (up || down) return Entity{}; // Dikey hareket yasak
+            if (up || down) return Entity{}; // Vertical movement is not allowed
             if (!left && !right) return Entity{};
         }
         
-        // Vertical mode: Sadece dikey
+        // Vertical mode: vertical only
         if (currentButton.Navigation == ButtonComponent::NavigationMode::Vertical)
         {
-            if (left || right) return Entity{}; // Yatay hareket yasak
+            if (left || right) return Entity{}; // Horizontal movement is not allowed
             if (!up && !down) return Entity{};
         }
         
-        // Automatic mode: En yakın butonu bul
+        // Automatic mode: find the nearest button
         glm::vec3 currentPos = glm::vec3(currentTransform.WorldTransform[3]);
         
         Entity bestCandidate;
@@ -5572,7 +5668,7 @@ namespace Conqueror
         auto buttonView = m_Registry.view<ButtonComponent, TransformComponent>();
         for (auto entity : buttonView)
         {
-            if (entity == m_SelectedButton) continue; // Kendini atla
+            if (entity == m_SelectedButton) continue; // Skip itself
             
             auto& button = buttonView.get<ButtonComponent>(entity);
             if (!button.Interactable) continue;
@@ -5583,11 +5679,11 @@ namespace Conqueror
             glm::vec3 dir = pos - currentPos;
             float distance = glm::length(dir);
             
-            if (distance < 0.01f) continue; // Çok yakın
+            if (distance < 0.01f) continue; // Too close
             
             dir = glm::normalize(dir);
             
-            // Yön kontrolü
+            // Direction check
             bool validDirection = false;
             if (up && dir.y > 0.5f) validDirection = true;
             if (down && dir.y < -0.5f) validDirection = true;
@@ -5715,18 +5811,18 @@ namespace Conqueror
 
     void Scene::UpdateAudioSystem([[maybe_unused]] Timestep ts)
     {
-        // Biten ateşle-unut sesleri (AudioPlayOneShot) temizle
+        // Clean up finished fire-and-forget sounds (AudioPlayOneShot)
         AudioOneShots::Update();
         if (!AudioEngine::IsInitialized())
             return;
 
-        // Mikser: proje ayarları + kare güncellemesi (ölçer, ducking, snapshot)
+        // Mixer: the project settings + the frame update (meters, ducking, snapshots)
         auto& mixer = AudioMixer::Get();
         mixer.EnsureProjectLoaded(Project::GetActiveProjectDirectory());
         mixer.Update();
         const uint32_t routingGeneration = mixer.GetRoutingGeneration();
 
-        // Audio Listener: dünya konumu ve yönelimi
+        // Audio Listener: the world position and orientation
         auto listenerView = m_Registry.view<TransformComponent, AudioListenerComponent>();
         for (auto entity : listenerView)
         {
@@ -5739,16 +5835,16 @@ namespace Conqueror
                 glm::vec3 up = glm::vec3(w[1]);
                 if (glm::dot(forward, forward) > 1e-8f && glm::dot(up, up) > 1e-8f)
                     AudioEngine::Get().SetListenerDirection(glm::normalize(forward), glm::normalize(up));
-                break; // Sadece ilk aktif listener'ı kullan
+                break; // Use only the first active listener
             }
         }
         
-        // Ses örtme (occlusion) ve eşzamanlılık sınırları (oyun modunda)
+        // Sound occlusion and concurrency limits (in play mode)
         if (m_IsRuntimeScene)
             AudioOcclusion::Update(*this, ts.GetSeconds(), TimeManager::GetTime());
 
-        // Audio Source'ları güncelle
-        // Silinen / klibi değişen kaynakların müzik çaları
+        // Update the Audio Sources
+        // The music players of sources that were deleted / whose clip changed
         InteractiveMusic::Prune(*this);
         auto audioView = m_Registry.view<TransformComponent, AudioSourceComponent>();
         for (auto entityID : audioView)
@@ -5757,7 +5853,8 @@ namespace Conqueror
             auto& transform = entity.GetComponent<TransformComponent>();
             auto& audioSource = entity.GetComponent<AudioSourceComponent>();
 
-            // Etkileşimli müzik (Godot AudioStreamPlaylist / Synchronized / Interactive): kendi çaları, mikser grubuna bağlı
+            // Interactive music (Godot AudioStreamPlaylist / Synchronized / Interactive): its own player, bound to the mixer
+            // group
             if (InteractiveMusic::IsAsset(audioSource.FilePath))
             {
                 if (audioSource.RuntimeSound)
@@ -5773,21 +5870,22 @@ namespace Conqueror
                 continue;
             }
 
-            // Audio Random Container: istenince (Play / otomatik tetik) yeni klip seçilir
+            // Audio Random Container: a new clip is picked when asked (Play / an automatic trigger)
             const bool container = AudioRandomContainers::IsAsset(audioSource.FilePath);
             if (container && audioSource.ContainerRequest && audioSource.RuntimeSound)
             {
                 ReleaseAudioRuntime(m_Registry, entityID);
                 audioSource.LoadedPath.clear();
             }
-            // Clip çalışma sırasında değiştiyse (Unity audioSource.clip = ...) eski sesi bırak, yenisi yüklensin
+            // If the Clip changed while running (Unity audioSource.clip = ...) release the old sound so the new
+            // one loads
             if (audioSource.RuntimeSound && audioSource.FilePath != audioSource.LoadedPath)
             {
                 const bool wasPlaying = audioSource.IsPlaying;
                 ReleaseAudioRuntime(m_Registry, entityID);
                 audioSource.PlayOnAwake = audioSource.PlayOnAwake || wasPlaying;
             }
-            // RuntimeSound yoksa ve dosya yolu varsa yükle
+            // If there is no RuntimeSound and there is a file path, load it
             if (!audioSource.RuntimeSound && !audioSource.FilePath.empty())
             {
                 std::string loadPath = audioSource.FilePath;
@@ -5837,9 +5935,10 @@ namespace Conqueror
                 {
                     audioSource.RuntimeSound = source;
                     audioSource.LoadedPath = audioSource.FilePath;
-                    audioSource.NeedsReconnection = true; // İlk yüklemede bağla
+                    audioSource.NeedsReconnection = true; // Bind on the first load
                     
-                    // Play On Awake yalnızca oyun modunda (düzenleyicide proje açılınca ses çalmaz; Unity gibi)
+                    // Play On Awake only in play mode (no sound plays when the project opens in the editor; as
+                    // in Unity)
                     if ((audioSource.PlayOnAwake || playNow) && m_IsRuntimeScene)
                     {
                         source->Play();
@@ -5864,12 +5963,13 @@ namespace Conqueror
             
             AudioSource* source = (AudioSource*)audioSource.RuntimeSound;
             
-            // Temel Ayarlar (Sound Occlusion çarpanı dahil)
+            // Basic settings (the Sound Occlusion multiplier included)
             const auto* occlusion = m_Registry.try_get<SoundOcclusionComponent>(entityID);
             const auto* soundSettings = m_Registry.try_get<SoundSettingsComponent>(entityID);
             source->SetVolume(audioSource.Volume * (container ? audioSource.ContainerVolume : 1.0f) * (occlusion ? occlusion->Gain : 1.0f) * (soundSettings ? soundSettings->Gain : 1.0f));
             source->SetPitch(audioSource.Pitch * (container ? audioSource.ContainerPitch : 1.0f) * (soundSettings ? soundSettings->Pitch : 1.0f));
-            // Audio Random Container: Automatic tetikleme (Unity Pulse) ya da Loop'ta bitince sıradaki klip
+            // Audio Random Container: Automatic triggering (Unity Pulse) or the next clip when it ends in
+            // Loop
             if (container && m_IsRuntimeScene && audioSource.ContainerPlays > 0)
             {
                 AudioRandomContainerAsset asset;
@@ -5892,7 +5992,7 @@ namespace Conqueror
                 audioSource.NeedsReconnection = true;
             }
             
-            // Mikser grubu ya da yapısı değiştiyse yeniden bağla
+            // Rebind if the mixer group or its structure changed
             if (audioSource.RoutingGeneration != routingGeneration)
             {
                 audioSource.RoutingGeneration = routingGeneration;
@@ -5911,12 +6011,13 @@ namespace Conqueror
             
             audioSource.IsPlaying = source->IsPlaying();
             
-            // Eğer graph oluşturulmamışsa (Editor'de değilsek veya Editor açılmamışsa) varsayılan bir GraphLinks oluştur
+            // If the graph was not created (we are not in the Editor or the Editor was not opened) create a default
+            // GraphLinks
             if (audioSource.GraphNodes.empty())
             {
                 if (audioSource.NeedsReconnection)
                 {
-                    // Kaynak -> mikser grubu (yoksa Master)
+                    // Source -> mixer group (Master if missing)
                     source->DetachAllOutputs();
                     mixer.Connect(source, audioSource.OutputGroup);
                     audioSource.NeedsReconnection = false;
@@ -5924,7 +6025,7 @@ namespace Conqueror
                 continue;
             }
 
-            // Node ID'den filtre nesnesini bulan/yaratan lambda
+            // A lambda that finds / creates the filter object from a node ID
             auto getNodeInstance = [&](int nodeID) -> AudioNode* {
                 AudioGraphNodeType type = AudioGraphNodeType::Master;
                 bool found = false;
@@ -5957,17 +6058,18 @@ namespace Conqueror
                 return nullptr;
             };
 
-            // Her node için parametreleri güncelle (Reconnection gerekmese bile slider'lar etki etsin diye)
+            // Update the parameters for every node (so the sliders take effect even if no reconnection is
+            // needed)
             for (auto& n : audioSource.GraphNodes) {
                 if (n.Type != AudioGraphNodeType::Source && n.Type != AudioGraphNodeType::Master) {
                     getNodeInstance(n.ID); 
                 }
             }
 
-            // Bağlantıları güncelle
+            // Update the connections
             if (audioSource.NeedsReconnection)
             {
-                // Tüm bağlantıları kes
+                // Cut all connections
                 source->DetachAllOutputs();
                 for (auto& n : audioSource.GraphNodes) {
                     if (n.Type != AudioGraphNodeType::Source && n.Type != AudioGraphNodeType::Master) {
@@ -5976,20 +6078,20 @@ namespace Conqueror
                     }
                 }
 
-                // Yeni bağlantıları kur
+                // Make the new connections
                 for (auto& link : audioSource.GraphLinks)
                 {
                     bool fromBypassed = false;
                     for (auto& n : audioSource.GraphNodes) {
                         if (n.ID == link.FromNodeID && n.Bypassed) { fromBypassed = true; break; }
                     }
-                    if (fromBypassed) continue; // Bypassed bir node çıkış yapamaz
+                    if (fromBypassed) continue; // A bypassed node cannot output
                     
                     AudioNode* fromNode = getNodeInstance(link.FromNodeID);
                     if (!fromNode) continue;
                     
                     int targetID = link.ToNodeID;
-                    // Eğer hedef bypassed ise, sonrakine atla
+                    // If the target is bypassed, skip to the next one
                     while (true) {
                         bool targetBypassed = false;
                         for (auto& n : audioSource.GraphNodes) {
@@ -6032,21 +6134,21 @@ namespace Conqueror
     {
         const float dt = ts.GetSeconds();
 
-        // Animation Rigging kısıtlarını sahiplerine göre topla
+        // Gather the Animation Rigging constraints by their owners
         RigConstraints::BeginFrame(*this, dt);
 
-        // Basit klip oynatıcı (AnimatorComponent)
+        // A simple clip player (AnimatorComponent)
         auto view = m_Registry.view<AnimatorComponent, MeshRendererComponent>();
         for (auto entity : view)
         {
             if (IsProcessDisabled(entity))
-                continue;   // Visible On Screen Enabler: ekran dışında poz donar
+                continue;   // Visible On Screen Enabler: the pose freezes off screen
             auto& anim = view.get<AnimatorComponent>(entity);
             auto& mc = view.get<MeshRendererComponent>(entity);
             if (!mc.ModelData || !mc.ModelData->IsSkinned || !mc.ModelData->SkeletonData || mc.ModelData->Animations.empty())
                 continue;
 
-            // Ragdoll etkinse poz fizik gövdelerinden gelir
+            // If the ragdoll is active the pose comes from the physics bodies
             if (Ragdoll::ApplyPose(*this, (uint32_t)entity, anim.BoneMatricesGPU))
                 continue;
             const int clipCount = static_cast<int>(mc.ModelData->Animations.size());
@@ -6060,7 +6162,7 @@ namespace Conqueror
 
             static thread_local Pose s_Pose;
             Animator::SamplePose(*mc.ModelData->SkeletonData, *clipPtr, anim.CurrentTime, true, s_Pose);
-            // Zaman çizelgesi klip geçişi
+            // Timeline clip transition
             if (anim.BlendWeight > 0.0f && anim.BlendClipIndex >= 0 && anim.BlendClipIndex < clipCount &&
                 mc.ModelData->Animations[(size_t)anim.BlendClipIndex])
             {
@@ -6078,14 +6180,14 @@ namespace Conqueror
             anim.FinalPose = s_Pose;
         }
 
-        // Durum makinesi (AnimationComponent + AnimationController) + montajlar
+        // State machine (AnimationComponent + AnimationController) + montages
         std::vector<std::pair<entt::entity, std::vector<AnimNotifyEvent>>> notifyBatches;
         auto animView = m_Registry.view<AnimationComponent, MeshRendererComponent>();
         for (auto entity : animView)
         {
             auto& ac = animView.get<AnimationComponent>(entity);
             auto& mc = animView.get<MeshRendererComponent>(entity);
-            // Ragdoll etkinse poz fizik gövdelerinden gelir (animasyon durur)
+            // If the ragdoll is active the pose comes from the physics bodies (the animation stops)
             if (Ragdoll::ApplyPose(*this, (uint32_t)entity, ac.BoneMatricesGPU))
                 continue;
             if (!ac.Controller && !ac.Montage.Active)
@@ -6098,7 +6200,8 @@ namespace Conqueror
             auto* customizer = m_Registry.try_get<CharacterCustomizerComponent>(entity);
             if (hasRig || customizer)
             {
-                // Poz sonrası: Animation Rigging kısıtları, ardından Character Customizer oranları
+                // After the pose: the Animation Rigging constraints, then the Character Customizer
+                // proportions
                 const Skeleton& skeleton = *mc.ModelData->SkeletonData;
                 const float postDt = ac.Playing ? dt : 0.0f;
                 const std::function<void(Pose&)> post = [this, entity, &skeleton, hasRig, customizer, postDt](Pose& pose) {
@@ -6119,8 +6222,8 @@ namespace Conqueror
             }
         }
 
-        // Anim Notify / montaj olayları: varlığın betiklerine, varlıkta betik yoksa betikli ilk ataya (karakter kökü).
-        // "Sound:<yol>" adlı notify'lar sesi varlığın konumunda çalar.
+        // Anim Notify / montage events: to the entity's scripts, or if the entity has no script to the first ancestor
+        // with a script (the character root). Notifies named "Sound:<path>" play the sound at the entity's position.
         for (auto& [entity, events] : notifyBatches)
         {
             if (!m_Registry.valid(entity))
@@ -6157,13 +6260,13 @@ namespace Conqueror
             }
         }
 
-        // Kemiğe bağlı varlıklar (silahlar, eşyalar) yeni pozu izler
+        // Entities attached to bones (weapons, items) follow the new pose
         GameFramework::UpdateBoneAttachments(*this);
     }
 
-    // Editör önizlemesi: durum makinesi yalnızca çizim pozunu (kemik matrisleri) üretir. Betik olayları / ses, kök hareketi,
-    // Animation Rigging kısıtları (hedefleri oyunda atanır) ve kemiğe bağlı nesnelerin taşınması yapılmaz: sahne verisi
-    // değişmez, kaydedilen dosya etkilenmez.
+    // Editor preview: the state machine produces only the draw pose (the bone matrices). Script events / sounds, root
+    // motion, the Animation Rigging constraints (their targets are assigned in the game) and moving the bone-attached
+    // objects are not done: the scene data does not change, the saved file is not affected.
     void Scene::UpdateEditorAnimationPreview(float dt)
     {
         auto view = m_Registry.view<AnimationComponent, MeshRendererComponent>();

@@ -40,7 +40,7 @@ namespace Conqueror
         std::function<bool(const void*)> VisibleIf;
         bool ReadOnly = false;               // runtime info
         bool Serialize = true;
-        int EnumSize = 4;                    // enum altta yatan tip boyutu
+        int EnumSize = 4;                    // the enum's underlying type size
         // A virtual field (no Ptr): text accessors (e.g. texture path <-> Texture2D)
         std::function<std::string(void*)> GetString;
         std::function<void(void*, const std::string&)> SetString;
@@ -69,7 +69,7 @@ namespace Conqueror
         std::function<void*(Entity)> Get;
         std::function<void(Entity)> Add;
         std::function<void(Entity)> Remove;
-        std::function<void(Entity, Entity)> Copy;   // kaynak -> hedef (hedefte yoksa eklenir)
+        std::function<void(Entity, Entity)> Copy;   // source -> target (added if missing on the target)
         std::function<void(Entity)> Reset;
         std::function<void(Entity)> OnAddedInEditor; // e.g. fit the collider to the mesh
         // Optional: custom drawing after the fields in the inspector (registered by the Editor)

@@ -48,7 +48,7 @@ namespace Conqueror
         float LayerHeight = 1800.0f;          // m
         float Scale = 1.0f;
         float WindSpeed = 12.0f;              // m/s
-        float WindDirection = 30.0f;          // derece
+        float WindDirection = 30.0f;          // degrees
         glm::vec3 Color{ 1.0f };
     };
 
@@ -129,7 +129,7 @@ namespace Conqueror
         CQ_API void FixedUpdate(Scene& scene, float dt);
         // Cull Distance Volume: small static objects far from the camera
         CQ_API void ComputeCullHidden(Scene& scene, const glm::vec3& cameraPosition, std::unordered_set<uint32_t>& hidden);
-        // Betikler: nokta bir Physics Volume'un su hacminde mi
+        // Scripts: is a point in the water volume of a Physics Volume
         CQ_API bool IsInWaterVolume(Scene& scene, const glm::vec3& point);
         CQ_API void FireImpulse(Scene& scene, uint32_t entity);
         // Editor drawings (arrow, target point, note, volume boxes)

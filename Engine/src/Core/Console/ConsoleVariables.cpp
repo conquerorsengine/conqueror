@@ -556,7 +556,7 @@ namespace Conqueror
             []() { Scene* s = ConsoleSystem::GetScene(); return s && s->IsShowingNavMesh() ? std::string("1") : std::string("0"); },
             [](const std::string& t) { bool b; Scene* s = ConsoleSystem::GetScene(); if (!ParseBool(t, b) || !s) return false; s->SetShowNavMesh(b); return true; });
 
-        // ---- Komutlar
+        // ---- Commands
         RegisterCommand("help", "List console variables and commands (optional prefix): help r.", [](const std::vector<std::string>& args) {
             const std::string prefix = args.empty() ? std::string() : Lower(args[0]);
             std::string out;

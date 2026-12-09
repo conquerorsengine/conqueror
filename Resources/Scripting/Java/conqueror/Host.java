@@ -250,7 +250,7 @@ public final class Host {
         return asset;
     }
 
-    // ── Alanlar ──
+    // ── Fields ──
     private static List<Field> allFields(Class<?> type) {
         List<Class<?>> chain = new ArrayList<>();
         for (Class<?> c = type; c != null && c != ScriptBehaviour.class && c != DataAsset.class && c != Object.class; c = c.getSuperclass()) chain.add(0, c);

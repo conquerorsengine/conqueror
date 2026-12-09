@@ -35,7 +35,7 @@ namespace Conqueror
         float Spacing = 2.0f;             // grid spacing
         int Rings = 3;
         int PointsPerRing = 12;
-        std::string Tag;                  // Entities: oyun etiketi (GameTag) ya da gameplay tag
+        std::string Tag;                  // Entities: a game tag (GameTag) or a gameplay tag
         bool ProjectToNavMesh = true;     // snap the points to the navigation mesh (to the ground with a ray if there is no mesh)
     };
 

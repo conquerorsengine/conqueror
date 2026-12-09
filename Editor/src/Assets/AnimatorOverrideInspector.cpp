@@ -131,7 +131,7 @@ namespace Conqueror::Editor::AnimatorOverrideInspector
             AssetUI::EndProperties();
         }
 
-        // Temel controller'daki klipler
+        // The clips in the base controller
         const std::string base = edit.Controller.empty() ? std::string() : AssetUI::Resolve(edit.Controller).string();
         const auto baseTime = base.empty() ? fs::file_time_type{} : fs::last_write_time(base, ec);
         if (base != s_BasePath || baseTime != s_BaseTime)

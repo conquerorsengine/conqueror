@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Poly Haven (CC0) glTF -> tek dosya .glb, isteğe bağlı kök dönüşümüyle (yatırma, tabana oturtma).
+"""Poly Haven (CC0) glTF -> a single-file .glb, with an optional root transform (laying down, sitting on the base).
 
-Kullanım: pack_prop.py <girdi .gltf> <çıktı .glb> [--rotx derece] [--ground] [--glass]
---ground: dönüşümden sonra en alt nokta y = 0 olur.
---glass: adı "glass" içeren malzemeler ince, koyu, çoğunlukla saydam cam olur (Poly Haven camı dokulu, alfasız
-         BLEND olarak dışa aktarır; olduğu gibi kalırsa çerçevedeki resmi opak bir levha gibi örter).
+Usage: pack_prop.py <input .gltf> <output .glb> [--rotx degrees] [--ground] [--glass]
+--ground: after the transform the lowest point becomes y = 0.
+--glass: materials whose name contains "glass" become thin, dark, mostly transparent glass (Poly Haven exports the glass textured, without alpha,
+         as BLEND; left as it is it covers the picture in the frame like an opaque sheet).
 """
 import json
 import math

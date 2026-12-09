@@ -53,7 +53,7 @@ namespace Conqueror::Physics3D
 {
     namespace
     {
-        // ── Küresel Jolt durumu (tüm dünyalar paylaşır) ──
+        // ── The global Jolt state (shared by all worlds) ──
         JPH::TempAllocator* s_TempAllocator = nullptr;
         JPH::JobSystem* s_JobSystem = nullptr;
         int s_GlobalRefs = 0;
@@ -73,7 +73,7 @@ namespace Conqueror::Physics3D
             s_TempAllocator = new JPH::TempAllocatorImpl(32 * 1024 * 1024);
             if constexpr (!Threads::Available)
             {
-                // İş parçacığı yok (Web, Threads kapalı): fizik işleri adım içinde sırayla
+                // No threads (Web, Threads off): the physics jobs in order inside the step
                 s_JobSystem = new JPH::JobSystemSingleThreaded(JPH::cMaxPhysicsJobs);
             }
             else
@@ -92,7 +92,8 @@ namespace Conqueror::Physics3D
             s_JobSystem = nullptr;
             delete s_TempAllocator;
             s_TempAllocator = nullptr;
-            // Factory/türler süreç boyunca kalır (yeniden kayıt maliyetli ve güvenli değil)
+            // The factory / types stay for the whole process (re-registering is costly and not
+            // safe)
         }
 
         inline JPH::Vec3 ToJ(const glm::vec3& v) { return JPH::Vec3(v.x, v.y, v.z); }
@@ -104,7 +105,7 @@ namespace Conqueror::Physics3D
 #endif
         inline glm::quat ToG(JPH::QuatArg q) { return glm::quat(q.GetW(), q.GetX(), q.GetY(), q.GetZ()); }
 
-        // Nesne katmanı = (kullanıcı katmanı << 1) | hareketli
+        // Object layer = (user layer << 1) | moving
         inline JPH::ObjectLayer MakeLayer(int layer, bool moving)
         {
             return (JPH::ObjectLayer)(((std::clamp(layer, 0, 31)) << 1) | (moving ? 1 : 0));
@@ -149,7 +150,7 @@ namespace Conqueror::Physics3D
             }
         };
 
-        // Sorgularda katman maskesi
+        // The layer mask in queries
         class MaskLayerFilter final : public JPH::ObjectLayerFilter
         {
         public:
@@ -157,7 +158,7 @@ namespace Conqueror::Physics3D
             bool ShouldCollide(JPH::ObjectLayer layer) const override { return (Mask >> UserLayer(layer)) & 1u; }
         };
 
-        // Sorgularda tetikleyici / yok sayılan varlık filtresi
+        // The trigger / ignored entity filter in queries
         class QueryBodyFilter final : public JPH::BodyFilter
         {
         public:
@@ -183,7 +184,7 @@ namespace Conqueror::Physics3D
             return ((uint64_t)x << 32) | y;
         }
 
-        // Temas dinleyicisi: iş parçacıklarından çağrılır, olaylar kilitle biriktirilir
+        // Contact listener: called from threads, the events are accumulated with a lock
         class ContactCollector final : public JPH::ContactListener
         {
         public:
@@ -194,7 +195,7 @@ namespace Conqueror::Physics3D
                 bool Trigger = false;
             };
 
-            // Eklemle bağlı ve çarpışması kapatılmış gövde çiftleri (adım sırasında yalnızca okunur)
+            // Body pairs connected by a joint with collision turned off (only read during the step)
             const std::set<uint64_t>* NoCollide = nullptr;
 
             JPH::ValidateResult OnContactValidate(const JPH::Body& b1, const JPH::Body& b2, JPH::RVec3Arg, const JPH::CollideShapeResult&) override
@@ -258,7 +259,8 @@ namespace Conqueror::Physics3D
                 }
             }
 
-            // Gövde silinince ilgili çiftler için Exit üret (Jolt silinen gövdeler için Removed çağırmaz)
+            // When a body is deleted, produce Exit for the related pairs (Jolt does not call Removed for
+            // deleted bodies)
             void ForgetBody(JPH::BodyID id)
             {
                 std::lock_guard lock(Mutex);
@@ -287,7 +289,8 @@ namespace Conqueror::Physics3D
                     ev.Point = ToG(JPH::Vec3(m.GetWorldSpaceContactPointOn1(0)));
                 ev.Normal = ToG(m.mWorldSpaceNormal);
                 ev.RelativeVelocity = ToG(b2.GetLinearVelocity() - b1.GetLinearVelocity());
-                // Yaklaşma hızından tahmini darbe (gerçek darbe çözücüden sonra bilinir)
+                // An estimated impulse from the approach speed (the real impulse is known after the
+                // solver)
                 float approach = std::fabs(glm::dot(ev.RelativeVelocity, ev.Normal));
                 float m1 = b1.IsDynamic() ? 1.0f / std::max(1e-6f, b1.GetMotionProperties()->GetInverseMass()) : 0.0f;
                 float m2 = b2.IsDynamic() ? 1.0f / std::max(1e-6f, b2.GetMotionProperties()->GetInverseMass()) : 0.0f;
@@ -301,15 +304,16 @@ namespace Conqueror::Physics3D
             std::set<uint64_t> StayedThisStep;
         };
 
-        // Karakterin temasları (itme / tetikleyiciler) — CharacterVirtual iç gövdesiyle tetikleyicilere girer
+        // The character's contacts (pushing / triggers) — it enters triggers with the CharacterVirtual inner
+        // body
         class CharacterListener final : public JPH::CharacterContactListener
         {
         public:
             bool PushBodies = true;
             void OnContactAdded(const JPH::CharacterVirtual*, const JPH::CharacterContact& contact, JPH::CharacterContactSettings& settings) override
             {
-                // Hareketli platformlar (kinematik) karakteri taşır / iter; dinamik nesneler yalnız itilir (Unreal karakteri
-                // gibi): kutu karakteri geri itince her fizik adımında bir duraklayıp atlayan titreme oluşuyordu
+                // Moving (kinematic) platforms carry / push the character; dynamic objects are only pushed (like the Unreal
+                // character): when a box pushed the character back, a stuttering jitter came up on every physics step
                 settings.mCanPushCharacter = contact.mMotionTypeB == JPH::EMotionType::Kinematic;
                 settings.mCanReceiveImpulses = PushBodies;
             }
@@ -371,7 +375,7 @@ namespace Conqueror::Physics3D
                 {
                     if (dynamic)
                     {
-                        // Jolt üçgen ağları yalnızca statik/kinematik gövdelerde çalışır (Unity: dışbükey olmayan MeshCollider kuralı)
+                        // Jolt triangle meshes work only on static / kinematic bodies (Unity: the non-convex MeshCollider rule)
                         warning = "Non-convex Mesh Collider on a dynamic Rigidbody; using its convex hull. Enable 'Convex' or make the body kinematic.";
                         JPH::Array<JPH::Vec3> points;
                         for (auto& v : s.Vertices) points.push_back(ToJ(v));
@@ -390,7 +394,7 @@ namespace Conqueror::Physics3D
                 }
                 case ShapeType::HeightField:
                 {
-                    // Jolt'ta üçgen ağına çevrilir (render ağıyla birebir)
+                    // Turned into a triangle mesh in Jolt (exactly the render mesh)
                     const int rows = s.HFRows, cols = s.HFCols;
                     if (rows < 2 || cols < 2 || (int)s.HFHeights.size() < rows * cols)
                     {
@@ -502,7 +506,7 @@ namespace Conqueror::Physics3D
             m_System->Update(dt, std::max(1, m_Settings.CollisionSteps), s_TempAllocator, s_JobSystem);
         }
 
-        // ── Gövdeler ──
+        // ── Bodies ──
         Handle CreateBody(const BodyDesc& desc) override
         {
             if (!m_Initialized || desc.Shapes.empty())
@@ -536,7 +540,7 @@ namespace Conqueror::Physics3D
 
             JPH::EMotionType motion = desc.Motion == MotionType::Static ? JPH::EMotionType::Static
                                     : desc.Motion == MotionType::Kinematic ? JPH::EMotionType::Kinematic : JPH::EMotionType::Dynamic;
-            // Tetikleyiciler: kinematik algılayıcı (statik/kinematik/dinamik her şeyi algılar)
+            // Triggers: a kinematic sensor (detects static / kinematic / dynamic everything)
             if (allTriggers && motion == JPH::EMotionType::Static)
                 motion = JPH::EMotionType::Kinematic;
             const bool moving = motion != JPH::EMotionType::Static;
@@ -566,7 +570,7 @@ namespace Conqueror::Physics3D
                 if (desc.Locks & LockRotY) dofs &= ~JPH::EAllowedDOFs::RotationY;
                 if (desc.Locks & LockRotZ) dofs &= ~JPH::EAllowedDOFs::RotationZ;
                 if (dofs == JPH::EAllowedDOFs::None)
-                    dofs = JPH::EAllowedDOFs::TranslationY; // en az bir serbestlik gerekir; tamamen kilitli = kinematik gibi davranır
+                    dofs = JPH::EAllowedDOFs::TranslationY; // at least one degree of freedom is needed; fully locked = behaves like kinematic
                 bs.mAllowedDOFs = dofs;
             }
             JPH::BodyInterface& bi = m_System->GetBodyInterface();
@@ -686,7 +690,7 @@ namespace Conqueror::Physics3D
             if (it == m_Bodies.end())
                 return;
             JPH::BodyID id = ToId(h);
-            // Bu gövdeye bağlı eklemleri sök
+            // Detach the joints connected to this body
             for (auto jt = m_Joints.begin(); jt != m_Joints.end();)
             {
                 auto* two = static_cast<JPH::TwoBodyConstraint*>(jt->second.Constraint.GetPtr());
@@ -784,7 +788,7 @@ namespace Conqueror::Physics3D
             return inv > 0.0f ? 1.0f / inv : 0.0f;
         }
 
-        // ── Eklemler ──
+        // ── Joints ──
         Handle CreateJoint(const JointDesc& d) override
         {
             if (!m_Initialized || !Valid(d.BodyA))
@@ -799,7 +803,8 @@ namespace Conqueror::Physics3D
             if (glm::length(normal) < 1e-4f)
                 normal = std::fabs(axis.y) < 0.9f ? glm::cross(axis, glm::vec3(0, 1, 0)) : glm::cross(axis, glm::vec3(1, 0, 0));
             normal = glm::normalize(normal);
-            // B (bağlı gövde, Jolt'ta gövde 1) tarafı: saklanan dinlenme çerçevesi ya da A ile aynı
+            // The B side (the connected body, body 1 in Jolt): the stored rest frame or the same as
+            // A
             const glm::vec3 pointB = d.UseFrameB ? d.AnchorWorldB : d.AnchorWorld;
             glm::vec3 axisB = axis, normalB = normal;
             if (d.UseFrameB)
@@ -818,7 +823,8 @@ namespace Conqueror::Physics3D
                     s->mSpace = JPH::EConstraintSpace::WorldSpace;
                     if (d.UseFrameB)
                     {
-                        // İlk kurulumdaki göreli poz korunur (gövde 1 = bağlı, gövde 2 = sahip)
+                        // The relative pose of the first setup is kept (body 1 = connected, body 2
+                        // = owner)
                         s->mAutoDetectPoint = false;
                         s->mPoint1 = ToJR(pointB);
                         s->mAxisX1 = ToJ(axisB);
@@ -881,7 +887,8 @@ namespace Conqueror::Physics3D
                 {
                     auto* s = new JPH::DistanceConstraintSettings();
                     s->mSpace = JPH::EConstraintSpace::WorldSpace;
-                    // Gövde 1 = bağlı gövde, gövde 2 = eklemin sahibi (aşağıdaki Create sırası)
+                    // Body 1 = the connected body, body 2 = the joint's owner (the Create order
+                    // below)
                     s->mPoint1 = ToJR(d.ConnectedAnchorWorld);
                     s->mPoint2 = ToJR(d.AnchorWorld);
                     float rest = d.RestLength >= 0.0f ? d.RestLength : glm::distance(d.AnchorWorld, d.ConnectedAnchorWorld);
@@ -921,7 +928,7 @@ namespace Conqueror::Physics3D
                 }
                 case JointType::SixDOF:
                 {
-                    // Unity ConfigurableJoint: X = birincil eksen, Y = ikincil eksen; her eksen Locked / Limited / Free
+                    // Unity ConfigurableJoint: X = the primary axis, Y = the secondary axis; every axis Locked / Limited / Free
                     using A = JPH::SixDOFConstraintSettings::EAxis;
                     const SixDOFDesc& x = d.SixDOF;
                     glm::vec3 sec = x.SecondaryAxisWorld - axis * glm::dot(x.SecondaryAxisWorld, axis);
@@ -953,7 +960,7 @@ namespace Conqueror::Physics3D
                             if (x.LinearLimitSpring > 0.0f)
                                 s->mLimitsSpringSettings[i] = JPH::SpringSettings(JPH::ESpringMode::StiffnessAndDamping, x.LinearLimitSpring, std::max(0.0f, x.LinearLimitDamper));
                         }
-                        // Sürücü: yay (konum hedefi) + sönüm
+                        // Drive: spring (position target) + damping
                         auto& m = s->mMotorSettings[(int)ax];
                         m.mSpringSettings = JPH::SpringSettings(JPH::ESpringMode::StiffnessAndDamping, std::max(0.0f, x.LinearDriveSpring[i]), std::max(0.0f, x.LinearDriveDamper[i]));
                         m.SetForceLimit(std::max(0.0f, x.LinearDriveMaxForce[i]));
@@ -968,7 +975,7 @@ namespace Conqueror::Physics3D
                             s->SetLimitedAxis(ax, std::clamp(std::min(x.AngularXMin, x.AngularXMax), -pi, pi), std::clamp(std::max(x.AngularXMin, x.AngularXMax), -pi, pi));
                         else
                         {
-                            // Salınım sınırları simetrik olmalı
+                            // The swing limits must be symmetric
                             float lim = std::clamp(i == 1 ? x.AngularYLimit : x.AngularZLimit, 0.0f, pi * 0.5f);
                             s->SetLimitedAxis(ax, -lim, lim);
                         }
@@ -982,16 +989,18 @@ namespace Conqueror::Physics3D
             }
             if (!settings)
                 return 0;
-            // Unity anlamı: açı/konum = sahibin bağlı gövdeye göre durumu => Jolt'ta gövde 1 = bağlı, gövde 2 = sahip
+            // The Unity meaning: angle / position = the owner's state relative to the connected body => in Jolt body
+            // 1 = connected, body 2 = owner
             JPH::TwoBodyConstraint* c = settings->Create(*b, *a);
             if (!c)
                 return 0;
             c->SetEnabled(true);
             m_System->AddConstraint(c);
-            // Bağlı gövdeler arasında çarpışma kapalıysa grup filtresi yerine temas doğrulamasıyla engelle
+            // If collision between connected bodies is off, block it with contact validation instead of a
+            // group filter
             if (!d.EnableCollision && d.BodyB)
                 m_NoCollidePairs.insert(PairKey(ToId(d.BodyA), ToId(d.BodyB)));
-            // Motor / yay hedefleri
+            // Motor / spring targets
             if (d.Type == JointType::Hinge)
             {
                 auto* hinge = static_cast<JPH::HingeConstraint*>(c);
@@ -1014,7 +1023,8 @@ namespace Conqueror::Physics3D
             }
             else if (d.Type == JointType::SixDOF)
             {
-                // Yaylı sürücü = konum motoru (yay sertliği + sönüm), yalnızca sönüm = hız motoru
+                // A spring drive = a position motor (spring stiffness + damping), damping only = a
+                // velocity motor
                 using A = JPH::SixDOFConstraintSettings::EAxis;
                 auto* six = static_cast<JPH::SixDOFConstraint*>(c);
                 const SixDOFDesc& x = d.SixDOF;
@@ -1031,7 +1041,7 @@ namespace Conqueror::Physics3D
             }
             Handle h = ++m_NextJoint;
             m_Joints[h] = { c, d.Type };
-            // Eklem eklenince gövdeleri uyandır
+            // Wake the bodies when a joint is added
             m_System->GetBodyInterface().ActivateBody(ToId(d.BodyA));
             if (d.BodyB) m_System->GetBodyInterface().ActivateBody(ToId(d.BodyB));
             return h;
@@ -1060,7 +1070,7 @@ namespace Conqueror::Physics3D
             if (it == m_Joints.end() || it->second.Type != JointType::SixDOF)
                 return false;
             auto* two = static_cast<JPH::TwoBodyConstraint*>(it->second.Constraint.GetPtr());
-            // Bağlı gövdenin (1) eklem çerçevesinde sahibin (2) eklem çerçevesi
+            // The owner's (2) joint frame in the connected body's (1) joint frame
             JPH::RMat44 f1 = two->GetBody1()->GetCenterOfMassTransform() * two->GetConstraintToBody1Matrix();
             JPH::RMat44 f2 = two->GetBody2()->GetCenterOfMassTransform() * two->GetConstraintToBody2Matrix();
             JPH::Vec3 local = JPH::Vec3(f1.InversedRotationTranslation() * f2.GetTranslation());
@@ -1178,7 +1188,7 @@ namespace Conqueror::Physics3D
             return 0.0f;
         }
 
-        // ── Karakterler ──
+        // ── Characters ──
         Handle CreateCharacter(const CharacterDesc& d) override
         {
             if (!m_Initialized)
@@ -1195,11 +1205,12 @@ namespace Conqueror::Physics3D
             s->mCharacterPadding = std::clamp(d.SkinWidth, 0.001f, 0.2f);
             s->mPenetrationRecoverySpeed = 1.0f;
             s->mPredictiveContactDistance = 0.1f;
-            // Ayak düzlemi: kapsülün alt yarımküresi
+            // The foot plane: the capsule's lower hemisphere
             s->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -(d.Center.y - halfCyl));
-            // İç gövde: tetikleyicilere girer, ışın sorgularına görünür
+            // The inner body: enters triggers, visible to ray queries
             float innerRadius = std::max(0.01f, radius * 0.9f);
-            // Sorgular (ışın / çakışma) varlığı yaprak şeklin kullanıcı verisinden okur: karakterin kendisi olmalı
+            // Queries (ray / overlap) read the entity from the leaf shape's user data: it must be the character
+            // itself
             JPH::Ref<JPH::Shape> innerLeaf = halfCyl > 1e-4f ? JPH::Ref<JPH::Shape>(new JPH::CapsuleShape(halfCyl, innerRadius))
                                                              : JPH::Ref<JPH::Shape>(new JPH::SphereShape(innerRadius));
             innerLeaf->SetUserData(d.Entity);
@@ -1218,7 +1229,7 @@ namespace Conqueror::Physics3D
             rec.StepOffset = std::max(0.0f, d.StepOffset);
             rec.Layer = d.Layer;
             rec.Entity = d.Entity;
-            // İç gövdenin kullanıcı verisi = varlık (temas olayları)
+            // The inner body's user data = the entity (contact events)
             if (!ch->GetInnerBodyID().IsInvalid())
             {
                 m_System->GetBodyInterface().SetUserData(ch->GetInnerBodyID(), d.Entity);
@@ -1264,8 +1275,8 @@ namespace Conqueror::Physics3D
             ch->ExtendedUpdate(dt, JPH::Vec3::sZero(), ext, m_System->GetDefaultBroadPhaseLayerFilter(MakeLayer(rec.Layer, true)),
                                objFilter, bodyFilter, {}, *s_TempAllocator);
             glm::vec3 after = ToG(JPH::Vec3(ch->GetPosition()));
-            // Kutuları Jolt'un karakter itmesi iter (eski hız); karakter artık fizik adımında hareket ettiği için kutuyla aynı
-            // adımda ilerler, aradaki karelerde takılıp sarsılmaz
+            // Jolt's character push pushes the boxes (the old velocity); since the character now moves in the physics step it
+            // advances in the same step as the box and does not catch and shake in the frames between
             RefreshCharacter(rec);
             rec.LastState.Velocity = (after - before) / dt;
             return rec.LastState;
@@ -1292,7 +1303,7 @@ namespace Conqueror::Physics3D
             return it == m_Characters.end() ? CharacterState{} : it->second.LastState;
         }
 
-        // ── Sorgular ──
+        // ── Queries ──
         bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, const QueryFilter& filter, RaycastHit& hit) const override
         {
             if (!m_Initialized || glm::length(direction) < 1e-8f)
@@ -1404,7 +1415,7 @@ namespace Conqueror::Physics3D
             if (filter.IgnoreBody) bf.IgnoreBodyId = (uint32_t)(filter.IgnoreBody - 1);
             m_System->GetNarrowPhaseQuery().CastShape(cast, ss, JPH::RVec3::sZero(), collector, {}, lf, bf);
             collector.Sort();
-            std::unordered_set<uint32_t> seen;   // gövde başına en yakın isabet (Godot da çarpan nesne başına bir sonuç verir)
+            std::unordered_set<uint32_t> seen;   // the nearest hit per body (Godot also gives one result per hit object)
             for (const JPH::ShapeCastResult& r : collector.mHits)
             {
                 if ((int)hits.size() >= std::max(1, maxResults))
@@ -1441,7 +1452,8 @@ namespace Conqueror::Physics3D
         {
             std::lock_guard lock(m_Contacts.Mutex);
             auto& src = m_Contacts.Events;
-            // Bağlı (çarpışması kapalı) eklem çiftleri ve karakterin kendi iç gövdesi filtrelenir
+            // The connected (collision off) joint pairs and the character's own inner body are
+            // filtered
             for (auto& ev : src)
             {
                 if (ev.EntityA == ev.EntityB)
@@ -1455,7 +1467,7 @@ namespace Conqueror::Physics3D
         int GetActiveBodyCount() const override { return m_Initialized ? (int)m_System->GetNumActiveBodies(JPH::EBodyType::RigidBody) : 0; }
 
     private:
-        // Karakter: kendi katmanına göre çarpışan nesne katmanları
+        // Character: the object layers it collides with by its own layer
         class CharacterLayerFilter final : public JPH::ObjectLayerFilter
         {
         public:
@@ -1494,7 +1506,7 @@ namespace Conqueror::Physics3D
             if (!lock.Succeeded())
                 return NoEntity;
             const JPH::Body& body = lock.GetBody();
-            // Yaprak şekiller kaynak varlığı taşır (çocuk çarpıştırıcılar); yoksa gövdenin varlığı
+            // Leaf shapes carry the source entity (child colliders); otherwise the body's entity
             uint32_t shapeEntity = (uint32_t)body.GetShape()->GetSubShapeUserData(sub);
             return shapeEntity != NoEntity ? shapeEntity : (uint32_t)body.GetUserData();
         }

@@ -5,11 +5,11 @@
 
 namespace Conqueror::Reflection
 {
-    // Reflection kullanarak otomatik serialization
+    // Automatic serialization using reflection
     class CQ_API SerializationHelper
     {
     public:
-        // Component'i YAML'a serialize et
+        // Serialize a component to YAML
         template<typename T>
         static void Serialize(YAML::Emitter& out, const T& component)
         {
@@ -33,7 +33,7 @@ namespace Conqueror::Reflection
             out << YAML::EndMap;
         }
         
-        // YAML'dan component'i deserialize et
+        // Deserialize a component from YAML
         template<typename T>
         static void Deserialize(const YAML::Node& node, T& component)
         {
@@ -53,7 +53,7 @@ namespace Conqueror::Reflection
             }
         }
         
-        // Component'i clone et (deep copy)
+        // Clone a component (deep copy)
         template<typename T>
         static T Clone(const T& source)
         {

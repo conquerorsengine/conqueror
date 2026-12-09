@@ -72,7 +72,7 @@ namespace Conqueror::Editor::ModelInspector
         UI::Text("Meshes", "%d static, %d skinned", (int)model->Meshes.size(), (int)model->SkinnedMeshes.size());
         UI::Text("Rig", "%s", model->IsSkinned ? "Skinned (has a skeleton)" : "None");
 
-        // Malzemeler (Unity Materials sekmesi)
+        // Materials (the Unity Materials tab)
         UI::SubHeader("Materials");
         const bool readOnly = ContentBrowserPanel::IsReadOnly(path);
         auto reloadScene = [&]() {

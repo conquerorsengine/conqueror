@@ -127,7 +127,7 @@ namespace Conqueror::Editor
         }
         ImGui::Separator();
 
-        // Sol gezinme
+        // Left navigation
         const float navWidth = std::clamp(ImGui::GetContentRegionAvail().x * 0.28f, 130.0f, 190.0f);
         ImGui::BeginChild("##settingsNav", ImVec2(navWidth, 0), true);
         std::string search = m_Search;

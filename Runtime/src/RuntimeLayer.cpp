@@ -41,7 +41,7 @@
 #include <cstdio>
 #include <ctime>
 #if !defined(_WIN32)
-#include <sys/wait.h>   // WIFEXITED / WEXITSTATUS (BSD'de stdlib.h getirmez)
+#include <sys/wait.h>   // WIFEXITED / WEXITSTATUS (stdlib.h does not bring them on the BSDs)
 #endif
 #if defined(CQ_PLAYER_NFD)
     #include <nfd.h>
@@ -395,7 +395,7 @@ namespace Conqueror::Runtime
         uint32_t width = std::max(window.GetWidth(), 1u);
         uint32_t height = std::max(window.GetHeight(), 1u);
 
-        // HDR sahne -> post-process -> pencere
+        // the HDR scene -> post-process -> window
         auto& post = PostProcess::Default();
         // Pixel Perfect Camera: low-resolution scene + integer upscale / frame
         const PixelPerfect::View pixelView = PixelPerfect::Resolve(*m_ActiveScene, width, height);

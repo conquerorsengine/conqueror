@@ -18,7 +18,7 @@ namespace Conqueror
     struct NavMeshAgentComponent
     {
         float Speed = 3.5f;
-        float AngularSpeed = 120.0f;       // derece / s
+        float AngularSpeed = 120.0f;       // degrees / s
         float Acceleration = 8.0f;
         float StoppingDistance = 0.5f;
         float Radius = 0.5f;
@@ -32,7 +32,7 @@ namespace Conqueror
 
         bool IsStopped = false;
 
-        // Yol durumu
+        // Path state
         bool HasPath = false;
         std::vector<glm::vec3> Path;       // corner points (script / old API)
         std::vector<NavPathPoint> PathPoints;
@@ -75,7 +75,7 @@ namespace Conqueror
         NavCollectObjects CollectObjects = NavCollectObjects::All;
         float AgentRadius = 0.5f;
         float AgentHeight = 2.0f;
-        float MaxSlope = 45.0f;            // derece
+        float MaxSlope = 45.0f;            // degrees
         float StepHeight = 0.4f;
         bool BakeOnPlay = true;            // bake when the game starts (if there is no data / the scene changed)
 
@@ -106,11 +106,11 @@ namespace Conqueror
     // automatically
     struct NavMeshLinkComponent
     {
-        glm::vec3 StartPoint{ 0.0f, 0.0f, -2.0f };   // yerel
+        glm::vec3 StartPoint{ 0.0f, 0.0f, -2.0f };   // local
         glm::vec3 EndPoint{ 0.0f, 0.0f, 2.0f };
         float Width = 0.0f;
         bool Bidirectional = true;
-        float CostModifier = -1.0f;        // < 0: alan maliyeti
+        float CostModifier = -1.0f;        // < 0: area cost
         int Area = 2;                      // 2 Jump
     };
 }

@@ -123,7 +123,7 @@ namespace Conqueror
 
     GPUInfo::Tier GPUDetector::EstimatePerformanceTier()
     {
-        // Basit heuristic (VRAM, texture size, compute support)
+        // A simple heuristic (VRAM, texture size, compute support)
         int score = 0;
         
         // VRAM

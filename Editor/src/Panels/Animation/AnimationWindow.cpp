@@ -36,8 +36,8 @@ namespace Conqueror::Editor
 
         struct RowInfo
         {
-            int Curve = -1;   // -1: özet satırı (bütün anahtarlar)
-            int Comp = -1;    // -1: ana satır, 0..3: bileşen alt satırı (x / y / z / w)
+            int Curve = -1;   // -1: the summary row (all keys)
+            int Comp = -1;    // -1: the main row, 0..3: a component sub-row (x / y / z / w)
         };
         std::vector<RowInfo> s_Rows;
 
@@ -126,7 +126,7 @@ namespace Conqueror::Editor
         return path + '\x1f' + component + '\x1f' + field;
     }
 
-    // ── Bağlam / hedef ──
+    // ── Context / target ──
     void AnimationWindow::SetContext(const std::shared_ptr<Scene>& scene)
     {
         if (scene == m_Scene)
@@ -154,7 +154,8 @@ namespace Conqueror::Editor
         if (m_PendingRestoreUUID)
             if (Entity back = m_Scene->FindEntityByUUID(m_PendingRestoreUUID))
             {
-                // Silinen önizleme nesnesi geri alındı: silinirken canlandırılmış değerlerle saklanmıştı
+                // The deleted preview object was brought back with undo: it had been stored with the
+                // animated values when deleted
                 for (const auto& [key, o] : m_PendingRestore)
                     if (Entity t = PropertyClips::ResolvePath(back, o.Path))
                         PropertyClips::WriteValue(t, o.Component, o.Field, o.Value);
@@ -164,7 +165,8 @@ namespace Conqueror::Editor
             }
         if (m_RootUUID && !GetRoot())
         {
-            // Canlandırılan nesne silindi: değerleri geri alınırsa yazılmak üzere saklanır
+            // The animated object was deleted: its values are stored to be written if it is brought
+            // back
             if (m_Previewing && !m_Originals.empty())
             {
                 m_PendingRestoreUUID = m_RootUUID;
@@ -186,12 +188,14 @@ namespace Conqueror::Editor
         m_LastSelection = selId;
         if (!sel)
         {
-            // Seçim kalktı (ya da bir varlık seçildi): önizleme biter, açık klip salt düzenleme için görünür kalır
+            // The selection was cleared (or an entity was selected): the preview ends, the open clip stays visible
+            // for editing only
             StopPreview();
             m_RootUUID = 0;
             return;
         }
-        // Unity: canlandırılan kök Animation bileşenli en yakın üst nesne; alt nesne seçilince yolları kökten gösterilir
+        // Unity: the animated root is the nearest ancestor with an Animation component; when a child is selected the
+        // paths are shown from the root
         Entity root = sel;
         for (Entity e = sel; e; e = e.GetParent())
             if (e.HasComponent<AnimationPlayerComponent>())
@@ -271,7 +275,7 @@ namespace Conqueror::Editor
         if (ec || t == m_ClipTime)
             return;
         m_ClipTime = t;
-        // Geri al / yinele ya da Inspector dosyayı değiştirdi
+        // Undo / redo or the Inspector changed the file
         PropertyClip clip;
         if (PropertyClips::Load(m_ClipFile, clip, &m_LoadError))
         {
@@ -292,7 +296,8 @@ namespace Conqueror::Editor
         std::string assetPath = assetPathIn;
         if (fs::path(assetPath).is_absolute())
             assetPath = SceneSerializer::ToAssetPath(assetPath);
-        // Bu klibi kullanan seçili nesne varsa onunla; yoksa klip nesnesiz açılır (anahtarlar düzenlenir, önizleme olmaz)
+        // With the selected object using this clip if there is one; otherwise the clip opens without an object (the keys
+        // are edited, no preview)
         LoadClip(assetPath);
     }
 
@@ -385,7 +390,7 @@ namespace Conqueror::Editor
         return EvaluateChannel(c.Channel, m_Time, live);
     }
 
-    // ── Düzenleme / geri alma ──
+    // ── Editing / undo ──
     void AnimationWindow::BeginEdit()
     {
         if (m_EditOpen || m_ClipFile.empty())
@@ -444,7 +449,7 @@ namespace Conqueror::Editor
 
     std::string AnimationWindow::FormatTime(float t) const
     {
-        // Unity zaman biçimi: saniye:kare
+        // The Unity time format: seconds:frame
         const int fps = std::max(1, (int)std::lround(m_Clip.FrameRate));
         const long frames = std::lround(std::max(0.0f, t) * (float)fps);
         char buf[32];
@@ -461,7 +466,7 @@ namespace Conqueror::Editor
         KeyInterpolation interp = KeyInterpolation::Smooth;
         for (const auto& k : ch.Keys)
             if (std::abs(k.Time - t) <= 0.5f * FrameTime())
-                interp = k.Interp;   // var olan anahtarın ara değerlemesi korunur
+                interp = k.Interp;   // the interpolation of an existing key is kept
         SetKey(ch, t, value, m_Clip.FrameRate, interp);
         m_Clip.Length = std::max(m_Clip.Length, t);
     }
@@ -488,7 +493,7 @@ namespace Conqueror::Editor
             addOne(curve, time);
             return;
         }
-        // Özet satırı: o andaki bütün anahtarlar
+        // Summary row: all keys at that time
         const float half = 0.5f * FrameTime();
         for (int c = 0; c < (int)m_Clip.Curves.size(); ++c)
             for (const auto& k : m_Clip.Curves[(size_t)c].Channel.Keys)
@@ -600,7 +605,7 @@ namespace Conqueror::Editor
         MarkChanged();
     }
 
-    // ── Dış işlemler (pencere düğmeleri ve otomasyon aynı yolu kullanır) ──
+    // ── External operations (the window buttons and the automation use the same path) ──
     bool AnimationWindow::CreateClip(Entity e, std::string* error)
     {
         if (!e || !m_Scene)
@@ -634,7 +639,7 @@ namespace Conqueror::Editor
             if (error) *error = "Could not write " + rel.generic_string();
             return false;
         }
-        // Animation bileşeni (yoksa) + klip; nesne değişikliği Ctrl+Z ile geri alınır
+        // The Animation component (if missing) + the clip; the object change is undone with Ctrl+Z
         const uint64_t id = (uint64_t)e.GetComponent<IDComponent>().ID;
         auto before = EntitySnapshotCommand::Capture(e);
         if (!e.HasComponent<AnimationPlayerComponent>())
@@ -646,7 +651,7 @@ namespace Conqueror::Editor
             a.Clips.push_back(rel.generic_string());
         UndoRedoManager::Get().Execute(std::make_shared<EntitySnapshotCommand>(m_Scene, id, before, EntitySnapshotCommand::Capture(e),
                                                                                "Create Animation Clip"));
-        // Önizleme açıksa yeni klipte de açık kalır (Unity)
+        // If the preview is on, it stays on in the new clip too (Unity)
         const bool wasPreviewing = m_Previewing && m_RootUUID == id;
         StopPreview();
         m_RootUUID = id;
@@ -683,7 +688,7 @@ namespace Conqueror::Editor
         b.Component = component;
         b.Field = field;
         b.Channel.Name = field;
-        // Unity: ilk ve son karede o anki değerle iki anahtar
+        // Unity: two keys with the current value on the first and last frame
         SetKey(b.Channel, 0.0f, value, m_Clip.FrameRate);
         if (m_Clip.Length > FrameTime() * 0.5f)
             SetKey(b.Channel, Snap(m_Clip.Length), value, m_Clip.FrameRate);
@@ -712,7 +717,8 @@ namespace Conqueror::Editor
             glm::vec4 live(0.0f);
             Entity target = Resolve(b);
             const bool has = target && PropertyClips::ReadValue(target, b.Component, b.Field, live);
-            // Önizlemede o anki değer (kaydedilmemiş değişiklik de anahtar olur); değilse eğrinin o andaki değeri
+            // In the preview the current value (an unsaved change becomes a key too); otherwise the curve's value
+            // at that time
             if (m_Previewing && has && std::abs(t - m_Time) < 1e-4f)
                 return live;
             return EvaluateChannel(b.Channel, t, live);
@@ -761,7 +767,7 @@ namespace Conqueror::Editor
     {
         m_Time = std::max(0.0f, Snap(t));
         if (EditorState::Get().IsEditing() && GetRoot() && m_ClipLoaded)
-            StartPreview();   // Unity: oynatma kafasını sürüklemek önizlemeyi açar
+            StartPreview();   // Unity: dragging the playhead turns on the preview
     }
 
     void AnimationWindow::SetPreviewing(bool on)
@@ -792,7 +798,7 @@ namespace Conqueror::Editor
         m_Playing = on && m_Previewing;
     }
 
-    // ── Önizleme / kayıt ──
+    // ── Preview / record ──
     void AnimationWindow::StartPreview()
     {
         if (m_Previewing || !m_Scene || !m_ClipLoaded || !EditorState::Get().IsEditing())
@@ -856,7 +862,7 @@ namespace Conqueror::Editor
             StopPreview();
             return;
         }
-        // Artık canlandırılmayan özellik (silindi / geri alındı): eski değerine döner
+        // A property no longer animated (deleted / undone): returns to its old value
         for (auto it = m_Originals.begin(); it != m_Originals.end();)
         {
             const Original& o = it->second;
@@ -874,7 +880,7 @@ namespace Conqueror::Editor
             else
                 ++it;
         }
-        // Yeni bağlanan özelliklerin önizleme öncesi değeri saklanır
+        // The pre-preview value of newly bound properties is stored
         for (const auto& c : m_Clip.Curves)
         {
             const std::string k = Key(c.Path, c.Component, c.Field);
@@ -927,12 +933,13 @@ namespace Conqueror::Editor
             auto it = m_Watch.find(k);
             if (it == m_Watch.end())
             {
-                m_Watch[k] = v;   // kayıt sırasında eklenen nesne / bileşen
+                m_Watch[k] = v;   // an object / component added during recording
                 continue;
             }
             if (!Differs(v, it->second))
                 continue;
-            // Değişen özellik o karede anahtar olur (yeni eğriyse ilk karede eski değer de saklanır: Unity gibi)
+            // A changed property becomes a key at that frame (if it is a new curve, the old value is kept on the
+            // first frame too: as in Unity)
             BeginEdit();
             int index = -1;
             for (int c = 0; c < (int)m_Clip.Curves.size(); ++c)
@@ -962,11 +969,11 @@ namespace Conqueror::Editor
         if (any)
         {
             m_Dirty = true;
-            m_LastApplied = m_Time;   // canlı değerler zaten kaydedilenle aynı
+            m_LastApplied = m_Time;   // the live values are already the same as the saved ones
         }
     }
 
-    // ── Pencere ──
+    // ── Window ──
     void AnimationWindow::OnImGuiRender(bool* open, bool playing)
     {
         ImGui::SetNextWindowSize(ImVec2(980.0f, 420.0f), ImGuiCond_FirstUseEver);
@@ -999,7 +1006,8 @@ namespace Conqueror::Editor
             UI::InfoBox(("The clip could not be read: " + m_LoadError).c_str(), UI::InfoType::Error);
         else
         {
-            // Satır listesi (özet + özellikler + açık vektörlerin bileşenleri): iki bölme aynı satırları çizer
+            // The row list (summary + properties + the components of the open vectors): both panes draw the
+            // same rows
             s_Rows.clear();
             s_Rows.push_back({ -1, -1 });
             for (int c = 0; c < (int)m_Clip.Curves.size(); ++c)
@@ -1021,7 +1029,7 @@ namespace Conqueror::Editor
             m_RowsScroll = std::clamp(m_RowsScroll, 0.0f, maxScroll);
 
             DrawPropertyPane(pos, ImVec2(m_LeftWidth, size.y));
-            // Bölme ayırıcı
+            // Pane splitter
             ImGui::SetCursorScreenPos(ImVec2(pos.x + m_LeftWidth, pos.y));
             ImGui::InvisibleButton("##AnimSplitter", ImVec2(4.0f, size.y));
             if (ImGui::IsItemHovered() || ImGui::IsItemActive())
@@ -1045,7 +1053,7 @@ namespace Conqueror::Editor
         DrawEventPopup();
         DrawKeyContextMenu();
         HandleShortcuts();
-        // Satır listesini değiştiren işlemler (çizim bitti)
+        // The operations that change the row list (the drawing is done)
         if (m_DeferredRemove >= 0)
         {
             RemoveCurve(m_DeferredRemove);
@@ -1156,7 +1164,7 @@ namespace Conqueror::Editor
             ImGui::SameLine(0.0f, 18.0f);
             ImGui::TextDisabled("%s", m_Status.c_str());
         }
-        // Sağda: kilit (seçim değişse de bu nesne kalır)
+        // On the right: the lock (this object stays even if the selection changes)
         const float lockW = ImGui::GetFrameHeight() + 4.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - lockW));
         if (ToggleButton(m_Lock ? ICON_FA_LOCK "##AnimLock" : ICON_FA_LOCK_OPEN "##AnimLock", m_Lock, ImVec4(accent.x * 0.8f, accent.y * 0.8f, accent.z * 0.8f, 1.0f)))
@@ -1193,10 +1201,11 @@ namespace Conqueror::Editor
         Entity root = GetRoot();
         dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(32, 34, 38, 255));
 
-        // Üst: klip seçimi, anahtar / olay ekle (sağdaki cetvel + olay satırıyla aynı yükseklik)
+        // Top: the clip choice, add key / event (the same height as the ruler + event row on the
+        // right)
         ImGui::SetCursorScreenPos(ImVec2(pos.x + 2.0f, pos.y + 1.0f));
         const float buttons = 2.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x) + 4.0f;
-        // Klip seçici (Unity'deki açılır liste): bu nesnenin klipleri + Create New Clip
+        // The clip picker (the drop-down in Unity): this object's clips + Create New Clip
         const std::string current = fs::path(m_ClipPath).stem().string();
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
         const bool openClips = ImGui::Button((current + "  " ICON_FA_CARET_DOWN "##AnimClip").c_str(), ImVec2(std::max(60.0f, size.x - buttons - 4.0f), 0.0f));
@@ -1246,7 +1255,7 @@ namespace Conqueror::Editor
         else
             ImGui::TextDisabled("No object: keys can be edited, preview needs an object using this clip");
 
-        // Satırlar
+        // Rows
         const float rowsTop = pos.y + kRulerH + kEventsH;
         const float rowsH = size.y - kRulerH - kEventsH - kBottomH;
         const ImVec2 rowsMin(pos.x, rowsTop), rowsMax(pos.x + size.x, rowsTop + rowsH);
@@ -1310,7 +1319,7 @@ namespace Conqueror::Editor
                         m_DeferredRemove = row.Curve;
                     ImGui::EndPopup();
                 }
-                // Değer: o karedeki değer; değiştirmek o karede anahtar olur (Unity)
+                // Value: the value at that frame; changing it becomes a key at that frame (Unity)
                 ImGui::SetCursorScreenPos(ImVec2(pos.x + size.x - valueW - 4.0f, y + 1.0f));
                 ImGui::SetNextItemWidth(valueW);
                 bool changed = false;
@@ -1415,11 +1424,11 @@ namespace Conqueror::Editor
                 dl->AddLine(ImVec2(xs, pos.y + height - 4.0f), ImVec2(xs, pos.y + height), IM_COL32(110, 112, 118, 255));
             }
         }
-        // Klip sonu
+        // Clip end
         const float endX = TimeToX(m_Clip.Length);
         dl->AddLine(ImVec2(endX, pos.y), ImVec2(endX, pos.y + height), IM_COL32(150, 150, 160, 160), 1.0f);
         ImGui::PopClipRect();
-        // Oynatma kafası: tıkla / sürükle
+        // Playhead: click / drag
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##AnimRuler", ImVec2(width, height));
         if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -1539,7 +1548,7 @@ namespace Conqueror::Editor
         const ImVec2 rowsMin(pos.x, rowsTop), rowsMax(pos.x + w, rowsTop + rowsH);
         dl->AddRectFilled(rowsMin, ImVec2(rowsMax.x, pos.y + size.y), IM_COL32(30, 32, 36, 255));
         ImGui::PushClipRect(rowsMin, rowsMax, true);
-        // Klip sonundan sonrası koyu
+        // Dark after the end of the clip
         const float endX = TimeToX(m_Clip.Length);
         if (endX < rowsMax.x)
             dl->AddRectFilled(ImVec2(std::max(endX, rowsMin.x), rowsMin.y), rowsMax, IM_COL32(0, 0, 0, 60));
@@ -1556,7 +1565,8 @@ namespace Conqueror::Editor
                 m_LaneCenterY[row.Curve] = y + kRowH * 0.5f;
             dl->AddRectFilled(ImVec2(pos.x, y), ImVec2(pos.x + w, y + kRowH), r % 2 ? IM_COL32(38, 40, 44, 255) : IM_COL32(34, 36, 40, 255));
             const std::string rowId = row.Curve < 0 ? std::string("sum") : std::to_string(row.Curve) + (row.Comp >= 0 ? "_" + std::to_string(row.Comp) : "");
-            // Şerit: boş yerde sürükle = kutu seçimi, çift tıkla = anahtar ekle, sağ tık = menü
+            // Lane: drag in an empty spot = box selection, double click = add a key, right click =
+            // menu
             ImGui::SetCursorScreenPos(ImVec2(pos.x, y));
             ImGui::SetNextItemAllowOverlap();
             ImGui::InvisibleButton(("##lane_" + rowId).c_str(), ImVec2(w, kRowH), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -1578,7 +1588,7 @@ namespace Conqueror::Editor
                 m_MenuTime = Snap(XToTime(io.MousePos.x));
                 m_OpenKeyMenu = true;
             }
-            // Anahtarlar
+            // Keys
             std::vector<float> times;
             if (row.Curve < 0)
                 times = AllKeyTimes();
@@ -1628,7 +1638,7 @@ namespace Conqueror::Editor
                         SelectKey(row.Curve, t, additive);
                     else if (io.KeyCtrl)
                     {
-                        // Ctrl: seçimden çıkar
+                        // Ctrl: remove from the selection
                         m_SelKeys.erase(std::remove_if(m_SelKeys.begin(), m_SelKeys.end(),
                                                        [&](const SelKey& s) { return (row.Curve < 0 || s.Curve == row.Curve) && std::abs(s.Time - t) <= half; }),
                                         m_SelKeys.end());
@@ -1660,15 +1670,15 @@ namespace Conqueror::Editor
             dl->AddRect(a, b, IM_COL32(90, 150, 240, 200));
         }
         ImGui::PopClipRect();
-        // Oynatma kafası çizgisi
+        // Playhead line
         const float px = TimeToX(m_Time);
         if (px >= pos.x && px <= pos.x + w)
             dl->AddLine(ImVec2(px, pos.y + kRulerH), ImVec2(px, rowsTop + rowsH), m_Recording ? IM_COL32(230, 70, 70, 255) : IM_COL32(222, 222, 228, 200), 1.5f);
-        // Alt bilgi
+        // Footer
         ImGui::SetCursorScreenPos(ImVec2(pos.x + 6.0f, pos.y + size.y - kBottomH + 7.0f));
         ImGui::TextDisabled("Length %s (%.2f s)  |  %d curves, %d events  |  wheel: zoom, Shift+wheel / middle drag: pan, F: frame all",
                             FormatTime(m_Clip.Length).c_str(), m_Clip.Length, (int)m_Clip.Curves.size(), (int)m_Clip.Events.size());
-        // Tekerlek: yakınlaştır (fare altındaki zaman sabit) / Shift: kaydır; orta tuş: kaydır
+        // Wheel: zoom (the time under the mouse stays fixed) / Shift: pan; middle button: pan
         if (ImGui::IsMouseHoveringRect(ImVec2(pos.x, pos.y), ImVec2(pos.x + w, rowsTop + rowsH)) && ImGui::IsWindowHovered())
         {
             if (io.MouseWheel != 0.0f)
@@ -1757,7 +1767,7 @@ namespace Conqueror::Editor
             FitCurves();
         dl->AddRectFilled(m_CurveAreaMin, ImVec2(m_CurveAreaMax.x, pos.y + size.y), IM_COL32(30, 32, 36, 255));
         ImGui::PushClipRect(m_CurveAreaMin, m_CurveAreaMax, true);
-        // Değer ızgarası
+        // Value grid
         {
             const float range = std::max(m_ValueMax - m_ValueMin, 1e-6f);
             const float pxPerUnit = (m_CurveAreaMax.y - m_CurveAreaMin.y - 20.0f) / range;
@@ -1780,7 +1790,8 @@ namespace Conqueror::Editor
         const float endX = TimeToX(m_Clip.Length);
         if (endX < m_CurveAreaMax.x)
             dl->AddRectFilled(ImVec2(std::max(endX, m_CurveAreaMin.x), m_CurveAreaMin.y), m_CurveAreaMax, IM_COL32(0, 0, 0, 50));
-        // Alan: çift tıkla = seçili özelliğe anahtar, sağ tık = menü, orta tuş = kaydır
+        // Area: double click = a key on the selected property, right click = menu, middle button =
+        // pan
         ImGui::SetCursorScreenPos(m_CurveAreaMin);
         ImGui::SetNextItemAllowOverlap();
         ImGui::InvisibleButton("##AnimCurveArea", ImVec2(m_CurveAreaMax.x - m_CurveAreaMin.x, m_CurveAreaMax.y - m_CurveAreaMin.y),
@@ -1798,7 +1809,7 @@ namespace Conqueror::Editor
         }
         if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
             m_Drag = Drag::Pan;
-        // Eğriler (seçili özellik; seçim yoksa hepsi)
+        // Curves (the selected property; all if nothing is selected)
         for (int c = 0; c < (int)m_Clip.Curves.size(); ++c)
         {
             if (m_SelRow >= 0 && c != m_SelRow)
@@ -1885,12 +1896,12 @@ namespace Conqueror::Editor
         {
             if (m_Drag == Drag::Box)
             {
-                // Kutudaki anahtarlar seçilir
+                // The keys in the box are selected
                 const ImVec2 a(std::min(m_DragStart.x, io.MousePos.x), std::min(m_DragStart.y, io.MousePos.y));
                 const ImVec2 b(std::max(m_DragStart.x, io.MousePos.x), std::max(m_DragStart.y, io.MousePos.y));
                 if (b.x - a.x > 2.0f || b.y - a.y > 2.0f)
                 {
-                    // Kutuya değen anahtar işaretleri (yarıçap ~6 px) seçilir
+                    // The key marks touching the box (radius ~6 px) are selected
                     constexpr float r6 = 6.0f;
                     const float t0 = XToTime(a.x - r6), t1 = XToTime(b.x + r6);
                     for (size_t r = 0; r < s_Rows.size(); ++r)
@@ -1912,7 +1923,7 @@ namespace Conqueror::Editor
             }
             if (m_Drag == Drag::Event && m_DragMoved)
             {
-                // Olaylar zamana göre sıralı kalır
+                // The events stay sorted by time
                 const AnimEventDef moved = m_SelEvent >= 0 && m_SelEvent < (int)m_Clip.Events.size() ? m_Clip.Events[(size_t)m_SelEvent] : AnimEventDef{};
                 std::stable_sort(m_Clip.Events.begin(), m_Clip.Events.end(), [](const AnimEventDef& x, const AnimEventDef& y) { return x.Time < y.Time; });
                 for (int i = 0; i < (int)m_Clip.Events.size(); ++i)
@@ -1967,7 +1978,7 @@ namespace Conqueror::Editor
                     {
                         k.Time = std::max(0.0f, Snap(k.Time + delta));
                         maxT = std::max(maxT, k.Time);
-                        // Üzerine bırakılan seçili olmayan anahtar silinir (Unity)
+                        // A non-selected key dropped onto is deleted (Unity)
                         keys.erase(std::remove_if(keys.begin(), keys.end(), [&](const TimelineKey& o) { return std::abs(o.Time - k.Time) <= half; }), keys.end());
                         keys.push_back(k);
                     }
@@ -2080,7 +2091,8 @@ namespace Conqueror::Editor
 
     void AnimationWindow::DrawAddPropertyPopup()
     {
-        // Sabit boyut, düğmenin üstünde: düğüm açıldıkça liste kaymaz (içerik kendi içinde kayar)
+        // A fixed size above the button: the list does not shift as nodes open (the content scrolls
+        // inside)
         ImGui::SetNextWindowPos(m_AddPropertyAnchor, ImGuiCond_Appearing, ImVec2(0.0f, 1.0f));
         ImGui::SetNextWindowSize(ImVec2(380.0f, 420.0f), ImGuiCond_Always);
         if (!ImGui::BeginPopup("##AnimAddPropertyPopup"))
@@ -2279,7 +2291,7 @@ namespace Conqueror::Editor
             m_ScrollTime = -10.0f / m_Zoom;
             m_FitPending = true;
         }
-        // , . : önceki / sonraki kare; Alt: önceki / sonraki anahtar; Shift: ilk / son anahtar (Unity)
+        // , . : previous / next frame; Alt: previous / next key; Shift: first / last key (Unity)
         const bool prev = ImGui::IsKeyPressed(ImGuiKey_Comma), next = ImGui::IsKeyPressed(ImGuiKey_Period);
         if (prev || next)
         {

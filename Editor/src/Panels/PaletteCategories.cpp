@@ -29,7 +29,7 @@ namespace Conqueror::Editor::Palette
             int LastFocus = -1;            // the category of the last focused editor
             char Search[128] = {};
             bool Thumbnails = false;       // large tile view
-            int Source = 0;                // 0 hepsi, 1 Library, 2 User Created
+            int Source = 0;                // 0 all, 1 Library, 2 User Created
             std::set<std::string> Favorites;
             std::vector<std::string> Recent;
             std::vector<std::string> UserItems;

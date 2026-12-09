@@ -1,25 +1,26 @@
 using nativebridge;
 
-// Mermi izleri, isabet efektleri ve izli mermiler (tracer) için havuz. Sahnede "Impacts" adlı varlıkta durur;
-// çocukları: "FX Sparks", "FX Dust", "FX Muzzle" parçacık sistemleri (TemplateKit ShooterFX oluşturur).
+// A pool for bullet holes, impact effects and tracer bullets. Lives on the entity named "Impacts" in the
+// scene; its children: the "FX Sparks", "FX Dust", "FX Muzzle" particle systems (created by TemplateKit
+// ShooterFX).
 script Impacts : ConquerorScript
 {
     public int maxDecals = 64;
     public float decalLifetime = 20.0;
-    public float decalSize = 0.06;          // m (delik + yırtık halka + is); 5-10 m'den okunur
+    public float decalSize = 0.06;          // m (hole + torn ring + soot); readable from 5-10 m
     public int maxTracers = 16;
-    public float bulletSpeed = 600.0;       // m/s: mermi izinin uçuş hızı (isabet kıvılcımından geri kalmasın)
-    public float bulletLength = 6.0;        // m: uçan izin boyu
+    public float bulletSpeed = 600.0;       // m/s: the flight speed of the bullet trail (so it does not lag behind the impact spark)
+    public float bulletLength = 6.0;        // m: the length of the flying trail
 
     private var decals = [];
     private var decalTime = [];
     private int nextDecal = 0;
     private var tracers = [];
     private var tracerTime = [];
-    private var tracerStart = [];       // uçan mermi: çıkış (namlu) ve varış (isabet) noktası
+    private var tracerStart = [];       // flying bullet: the start (muzzle) and arrival (impact) points
     private var tracerEnd = [];
     private var tracerWidth = [];
-    private var tracerDist = [];        // uçan mermi: kat edilen yol (m); -1 sabit iz (lazer)
+    private var tracerDist = [];        // flying bullet: the distance travelled (m); -1 a fixed trail (laser)
     private var tracerTotal = [];
     private int nextTracer = 0;
 
@@ -31,15 +32,15 @@ script Impacts : ConquerorScript
         EntitySetComponentField(d, "MeshRenderer", "CastShadows", false);
         EntitySetComponentField(d, "MeshRenderer", "Roughness", 0.9);
         EntitySetComponentField(d, "MeshRenderer", "Texture", "Assets/Weapons/Textures/bullet_hole.png");
-        EntitySetColor(d, 1, 1, 1, 0.99);   // alfa < 1: saydam çizim (dokunun alfası)
+        EntitySetColor(d, 1, 1, 1, 0.99);   // alpha < 1: transparent drawing (the texture's alpha)
         EntitySetScale(d, decalSize, 1, decalSize);
         EntitySetActive(d, false);
         return d;
     }
 
-    // Mermi izinin yapışacağı varlık: hareket edebilen gövde (kinematik / dinamik: devrilen hedef, fizik kutusu) ile birlikte
-    // döner, havada kalmaz. İnce levha gibi düzgün olmayan ölçekli parçada ebeveynine bağlanır (iz çarpılmasın).
-    // Sabit duvar / zemin: -1 (iz dünyada kalır).
+    // The entity the bullet hole sticks to: it turns with a body that can move (kinematic / dynamic: a falling target, a
+    // physics box) and does not stay in the air. On a part with non-uniform scale like a thin plate it attaches to the parent
+    // (so the mark is not skewed). A fixed wall / floor: -1 (the mark stays in the world).
     func AttachHost(e)
     {
         if (e == null || e < 0 || !EntityIsValid(e) || !EntityHasComponent(e, "Rigidbody")) { return -1; }
@@ -78,15 +79,16 @@ script Impacts : ConquerorScript
         }
     }
 
-    // Uçan mermi: namludan çıkan kısa parlak iz hedefe doğru uçar, isabet noktasında söner. Namludan hedefe uzanan ve birkaç
-    // kare duran tek parça çubuk silah / kamera oynadıkça (özellikle uzak ucunda) iki ayrı mermi gibi görünüyordu.
-    // Betiklerin Update'inden sonra (atış bu karede yapıldıysa ilk karesi de bu karede çizilir)
+    // Flying bullet: a short bright trail leaving the muzzle flies toward the target and fades at the impact point. A single
+    // bar stretching from the muzzle to the target and staying for a few frames looked like two separate bullets as the gun
+    // / camera moved (especially at its far end). After the scripts' Update (if the shot was fired this frame, its first
+    // frame is drawn this frame too)
     func LateUpdate(dt)
     {
         for (var i = 0; i < tracers.Count; i++)
         {
             if (tracerTime[i] <= 0.0 || tracerDist[i] < 0.0) { continue; }
-            // İlk karede iz namludan başlar (alevle birleşik), sonra uçar
+            // On the first frame the trail starts at the muzzle (joined with the flame), then flies
             tracerDist[i] = tracerDist[i] <= 0.0 ? MathMin(bulletSpeed * dt, bulletLength) : tracerDist[i] + bulletSpeed * dt;
             var total = tracerTotal[i];
             var head = MathMin(tracerDist[i], total);
@@ -102,7 +104,8 @@ script Impacts : ConquerorScript
             var b = tracerEnd[i];
             var fh = head / total;
             var ft = tail / total;
-            // Uzakta da en az ~1 piksel kalınlık (ince iz piksel altına düşüp kopuk görünmesin)
+            // At least ~1 pixel thick far away too (so a thin trail does not drop below a pixel and
+            // look broken)
             var w = MathMax(tracerWidth[i], (head + tail) * 0.5 * 0.0015);
             PlaceTracer(tracers[i], a.x + (b.x - a.x) * ft, a.y + (b.y - a.y) * ft, a.z + (b.z - a.z) * ft,
                         a.x + (b.x - a.x) * fh, a.y + (b.y - a.y) * fh, a.z + (b.z - a.z) * fh, w);
@@ -130,7 +133,7 @@ script Impacts : ConquerorScript
         }
     }
 
-    // Yüzey: "concrete", "metal", "body", "laser"
+    // Surface: "concrete", "metal", "body", "laser"
     func Spawn(px, py, pz, nx, ny, nz, surface, decal, hitEntity)
     {
         if (surface == "body")
@@ -149,7 +152,7 @@ script Impacts : ConquerorScript
         AudioPlayOneShotAt("Assets/Weapons/Audio/impact_" + surface + RandomPick() + ".wav", px, py, pz, 0.6);
         if (!decal) { return; }
         var d = decals[nextDecal];
-        // Yapıştığı varlık silindiyse iz de onunla gitti: havuza yenisi
+        // If the entity it stuck to was deleted the mark went with it: a new one into the pool
         if (!EntityIsValid(d))
         {
             d = MakeDecal(nextDecal);
@@ -159,7 +162,7 @@ script Impacts : ConquerorScript
         nextDecal = (nextDecal + 1) % decals.Count;
         EntitySetParent(d, -1, false);
         EntitySetActive(d, true);
-        // Düzlemin +Y'si yüzey normali: z-fighting olmasın diye 4 mm dışarı
+        // The plane's +Y is the surface normal: 4 mm outward to avoid z-fighting
         EntitySetPosition(d, px + nx * 0.004, py + ny * 0.004, pz + nz * 0.004);
         var pitch = MathRadToDeg(MathAcos(MathClamp(ny, -1.0, 1.0)));
         var yaw = MathRadToDeg(MathAtan2(nx, nz));
@@ -171,7 +174,7 @@ script Impacts : ConquerorScript
 
     func RandomPick() { return "" + (1 + int(MathFloor(RandomRange(0, 2.999)))); }
 
-    // İz: (ax, ay, az) -> (bx, by, bz) kısa süre parlayan sabit ince çubuk (Laser Tag ışını)
+    // Trail: (ax, ay, az) -> (bx, by, bz) a fixed thin bar glowing briefly (the Laser Tag beam)
     func Tracer(ax, ay, az, bx, by, bz, r, g, b, width, life)
     {
         var i = nextTracer;
@@ -185,7 +188,7 @@ script Impacts : ConquerorScript
         EntitySetComponentField(t, "MeshRenderer", "EmissionColor", {r: r, g: g, b: b});
     }
 
-    // Mermi: (ax..) namlu -> (bx..) isabet noktası; tek kısa iz olarak uçar (LateUpdate)
+    // Bullet: (ax..) muzzle -> (bx..) impact point; flies as a single short trail (LateUpdate)
     func Bullet(ax, ay, az, bx, by, bz, r, g, b, width)
     {
         var i = nextTracer;
@@ -203,11 +206,12 @@ script Impacts : ConquerorScript
         tracerWidth[i] = width;
         tracerTotal[i] = len;
         tracerDist[i] = 0.0;
-        tracerTime[i] = (len + bulletLength) / MathMax(bulletSpeed, 1.0) + 0.5;   // güvenlik süresi
-        EntitySetActive(t, false);   // ilk konumu LateUpdate'te
-        // Saydam (alfa 0.99, görünüşü aynı): uçan iz kıvılcım gibi yalnız gösterilir, TAA geçmişine yazılmaz. Opak iz hareketli
-        // nesne olarak kendi piksellerinin ve 1 piksellik çevresinin geçmişini kendi parlak (süzülmüş) rengiyle yeniliyordu: küpün
-        // üstünde ateş edince izin iki yanında ince beyaz çizgiler bir saniye kadar kalıyordu (Laser Tag ışını Tracer'da opak kalır)
+        tracerTime[i] = (len + bulletLength) / MathMax(bulletSpeed, 1.0) + 0.5;   // safety time
+        EntitySetActive(t, false);   // the first position in LateUpdate
+        // Transparent (alpha 0.99, the same look): the flying trail is only shown like a spark and is not written into the TAA
+        // history. As a moving object an opaque trail renewed the history of its own pixels and of a 1-pixel surrounding with its
+        // own bright (filtered) colour: when firing over a cube, thin white lines stayed on both sides of the trail for about a
+        // second (the Laser Tag beam stays opaque in Tracer)
         EntitySetColor(t, r, g, b, 0.99);
         EntitySetComponentField(t, "MeshRenderer", "EmissionColor", {r: r, g: g, b: b});
     }

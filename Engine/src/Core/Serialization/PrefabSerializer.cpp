@@ -27,14 +27,14 @@ namespace Conqueror
         namespace fs = std::filesystem;
 
         // ------------------------------------------------------------------ Prefab Variant
-        // Variant dosyası yalnız tabandan farkları saklar (Unity Prefab Variant):
+        // The variant file keeps only the differences from the base (Unity Prefab Variant):
         //   PrefabVariant:
         //     Base: Assets/Prefabs/Enemy.cqprefab
         //     Overrides: [ { Key: "Enemy/Body", Components: { MeshRendererComponent: {...} }, Removed: [..] } ]
-        //     Added: [ { ParentKey: "Enemy", Entity: <varlık düğümü> } ]   (eklenen alt ağaçlar; içteki ebeveynler Parent: UUID)
+        //     Added: [ { ParentKey: "Enemy", Entity: <entity node> } ]   (the added subtrees; the parents inside them Parent: UUID)
         //     RemovedEntities: [ "Enemy/Sparkle" ]
-        // Varlıklar hiyerarşideki ad yoluyla eşlenir ("Kök/Çocuk", aynı adlı kardeşler "Ad#2").
-        // Yükleme: taban (o da variant olabilir) tam YAML'a açılır, farklar uygulanır.
+        // Entities are matched by their name path in the hierarchy ("Root/Child", siblings with the same name "Name#2").
+        // Loading: the base (which may be a variant too) is expanded into full YAML, the differences are applied.
 
         bool IsVariantFile(const fs::path& path)
         {
@@ -51,14 +51,14 @@ namespace Conqueror
 
         fs::path ResolveIn(const std::string& p);
 
-        // Varlık anahtarları: UUID -> "Kök/Çocuk#n"
+        // Entity keys: UUID -> "Root/Child#n"
         struct KeyIndex
         {
             std::map<uint64_t, std::string> KeyOf;
             std::map<std::string, uint64_t> IdOf;
             std::map<uint64_t, uint64_t> ParentOf;
             std::map<uint64_t, std::vector<uint64_t>> ChildrenOf;
-            std::vector<uint64_t> Order;   // Entities sırası
+            std::vector<uint64_t> Order;   // Entities order
         };
 
         KeyIndex BuildKeys(const YAML::Node& doc)
@@ -91,7 +91,8 @@ namespace Conqueror
                     walk(c, key);
                 }
             };
-            // Prefab'ın tek kökü adından bağımsız "." (variant kökü yeniden adlandırılabilir)
+            // The prefab's single root is "." independent of its name (a variant root may be
+            // renamed)
             std::map<std::string, int> seenRoot;
             bool firstRoot = true;
             for (uint64_t id : k.Order)
@@ -108,7 +109,7 @@ namespace Conqueror
             return k;
         }
 
-        // Düğümdeki UUID değerlerini eşlemeye göre değiştir (varlık referansları)
+        // Replace the UUID values in the node by the mapping (entity references)
         void RemapIds(YAML::Node node, const std::map<uint64_t, uint64_t>& map)
         {
             if (map.empty())
@@ -134,7 +135,8 @@ namespace Conqueror
         }
 
         std::string LoadResolvedText(const fs::path& path, int depth = 0);
-        // Variant dosyasının kendisi (taban çözülmeden); editörün dışında taşınan taban prefab kimliğiyle bulunur (394)
+        // The variant file itself (before the base is resolved); a base prefab moved outside the editor is found by its
+        // ID (394)
         YAML::Node LoadVariantYaml(const fs::path& path)
         {
             std::ifstream f(path, std::ios::binary);
@@ -143,7 +145,7 @@ namespace Conqueror
             return YAML::Load(AssetGuid::ResolveMoved(ss.str(), path.filename().string()));
         }
 
-        // Variant dosyasını tam sahne YAML metnine aç
+        // Expand the variant file into full scene YAML text
         std::string ExpandVariant(const YAML::Node& v, int depth)
         {
             const fs::path basePath = ResolveIn(v["Base"].as<std::string>());
@@ -153,7 +155,7 @@ namespace Conqueror
             YAML::Node doc = YAML::Load(baseText);
             KeyIndex keys = BuildKeys(doc);
 
-            // Silinen varlıklar (alt ağaçlarıyla)
+            // Deleted entities (with their subtrees)
             std::set<uint64_t> removed;
             if (v["RemovedEntities"])
                 for (const auto& r : v["RemovedEntities"])
@@ -167,7 +169,7 @@ namespace Conqueror
                         mark(it->second);
                     }
 
-            // Bileşen farkları
+            // Component differences
             std::map<uint64_t, YAML::Node> byId;
             YAML::Node entities = YAML::Node(YAML::NodeType::Sequence);
             for (const auto& e : doc["Entities"])
@@ -194,7 +196,7 @@ namespace Conqueror
                             target.remove(r.as<std::string>());
                 }
 
-            // Hiyerarşi (silinenler hariç) + eklenen alt ağaçlar
+            // The hierarchy (without the deleted ones) + the added subtrees
             YAML::Node hierarchy = YAML::Node(YAML::NodeType::Sequence);
             if (doc["Hierarchy"])
                 for (const auto& r : doc["Hierarchy"])
@@ -241,7 +243,7 @@ namespace Conqueror
                 return {};
             std::stringstream ss;
             ss << f.rdbuf();
-            // 394: editörün dışında taşınan varlıklar kimlikleriyle bulunur
+            // 394: assets moved outside the editor are found by their IDs
             std::string text = AssetGuid::ResolveMoved(ss.str(), path.filename().string());
             if (!IsVariantFile(path))
                 return text;
@@ -257,7 +259,8 @@ namespace Conqueror
             }
         }
 
-        // İki tam alt ağaç YAML'ının farkı (eşleşme hiyerarşideki ad yoluyla, UUID'ler tabana çevrilir)
+        // The difference of two full subtree YAMLs (matched by the name path in the hierarchy, the
+        // UUIDs converted to the base's)
         struct PrefabDiff
         {
             YAML::Node Overrides = YAML::Node(YAML::NodeType::Sequence);
@@ -271,7 +274,8 @@ namespace Conqueror
             PrefabDiff diff;
             KeyIndex bk = BuildKeys(base), fk = BuildKeys(full);
 
-            // Eşleşen varlıkların UUID'leri tabandakine çevrilir (referanslar tabanın kimliklerini göstersin)
+            // The UUIDs of the matched entities are converted to the base's (so the references point at the
+            // base's IDs)
             std::map<uint64_t, uint64_t> toBase;
             for (const auto& [id, key] : fk.KeyOf)
                 if (auto it = bk.IdOf.find(key); it != bk.IdOf.end())
@@ -336,7 +340,7 @@ namespace Conqueror
             for (const auto& [key, id] : bk.IdOf)
                 if (!fk.IdOf.count(key))
                 {
-                    // Yalnız en üstteki silinen (ebeveyni duruyorsa)
+                    // Only the topmost deleted one (if its parent stays)
                     auto pt = bk.ParentOf.find(id);
                     if (pt == bk.ParentOf.end() || fk.IdOf.count(bk.KeyOf[pt->second]))
                         diff.RemovedEntities.push_back(key);
@@ -344,7 +348,8 @@ namespace Conqueror
             return diff;
         }
 
-        // Tam alt ağaç YAML'ından (variant'ın istenen hâli) taban farkını üret
+        // Produce the difference from the base from a full subtree YAML (the desired state of the
+        // variant)
         std::string MakeVariantText(const std::string& baseRef, const std::string& fullText)
         {
             const fs::path basePath = ResolveIn(baseRef);
@@ -359,7 +364,8 @@ namespace Conqueror
             return std::string(out.c_str()) + "\n";
         }
 
-        // Variant zinciri (kendisi + tabanları) değişim zamanı: taban değişince önbellek geçersiz
+        // The modification time of the variant chain (itself + its bases): the cache is invalid
+        // when the base changes
         fs::file_time_type ChainTime(const fs::path& path, int depth = 0)
         {
             std::error_code ec;
@@ -377,7 +383,7 @@ namespace Conqueror
             return t;
         }
 
-        // Önbellekli şablon: prefab dosyasından yüklenmiş tek köklü sahne
+        // Cached template: a single-root scene loaded from the prefab file
         struct PrefabTemplate
         {
             std::shared_ptr<Scene> TemplateScene;
@@ -458,7 +464,7 @@ namespace Conqueror
         }
         if (fs::exists(p, ec))
             return fs::absolute(p, ec);
-        // Henüz yok (ör. yeni kaydedilecek): proje göreli
+        // Not there yet (e.g. about to be saved): project-relative
         return projectDir.empty() ? fs::absolute(p, ec) : projectDir / p;
     }
 
@@ -528,7 +534,7 @@ namespace Conqueror
 
     namespace
     {
-        // Alt ağacın kimliklerini haritaya göre değiştirir (eski -> yeni), içindeki başvuruları da
+        // Replaces the subtree's IDs by the map (old -> new), and the references inside it too
         void ReassignIDs(Scene& scene, Entity root, const std::unordered_map<uint64_t, uint64_t>& map)
         {
             if (map.empty())
@@ -553,13 +559,14 @@ namespace Conqueror
     {
         if (!root)
             return false;
-        // Geçici sahneye kopyala: yalnızca alt ağaç, kök ebeveynsiz; kökün dünya dönüşümü yerel olarak saklanır
+        // Copy into a temporary scene: only the subtree, the root without a parent; the root's world transform
+        // is stored as local
         auto temp = std::make_shared<Scene>();
         std::unordered_map<uint64_t, uint64_t> uuidMap;
         Entity copy = temp->DuplicateEntityTree(root, "", Entity{}, &uuidMap);
         temp->RemapEntityReferences(copy, uuidMap);
-        // Kimlikler korunur (geçici sahne boş, çakışma olmaz): canvas UI Widget'a çevrilince sahnedeki Director parçaları / betik
-        // alanları öğelere eski kimlikleriyle bağlı kalır
+        // The IDs are kept (the temporary scene is empty, no clashes): when a canvas is turned into a UI Widget, the Director
+        // tracks / script fields in the scene stay bound to the elements by their old IDs
         if (keepIDs)
         {
             std::unordered_map<uint64_t, uint64_t> back;
@@ -572,7 +579,8 @@ namespace Conqueror
             auto& tc = copy.GetComponent<TransformComponent>();
             Math::DecomposeTransform(root.GetComponent<TransformComponent>().WorldTransform, tc.Position, tc.Rotation, tc.Scale);
         }
-        // Şablon kökü kendine referans vermez (iç içe prefab'lar çocuklarda işaretli kalır)
+        // The template root gives no reference to itself (nested prefabs stay marked in the
+        // children)
         if (copy.HasComponent<PrefabInstanceComponent>())
             copy.RemoveComponent<PrefabInstanceComponent>();
 
@@ -587,15 +595,16 @@ namespace Conqueror
             return false;
         }
         SceneSerializer serializer(temp);
-        // 394: başvurulan varlıkların kalıcı kimlikleri (AssetIds) dosyanın sonunda: editörün dışında taşınan varlık açılırken bulunur
+        // 394: the persistent IDs of the referenced assets (AssetIds) at the end of the file: an asset moved outside the editor is
+        // found when opening
         std::stringstream full;
         serializer.SerializeToStream(full);
         if (!variantBase.empty())
-            out << AssetGuid::WithTable(MakeVariantText(variantBase, full.str()));   // Variant: yalnız tabandan farklar yazılır
+            out << AssetGuid::WithTable(MakeVariantText(variantBase, full.str()));   // Variant: only the differences from the base are written
         else
             out << AssetGuid::WithTable(full.str());
         out.close();
-        // Aynı yoldaki eski şablon geçersiz
+        // The old template at the same path is invalid
         Templates().erase(fs::weakly_canonical(filepath, ec).string());
         CQ_CORE_INFO("[Prefab] Saved {0}", filepath.filename().string());
         return true;
@@ -616,7 +625,8 @@ namespace Conqueror
         std::unordered_map<uint64_t, uint64_t> uuidMap;
         Entity root = scene.DuplicateEntityTree(source, "", parent, &uuidMap);
         scene.RemapEntityReferences(root, uuidMap);
-        // Dosyadaki kimlik sahnede boşsa öğe onu alır (aynı widget ikinci kez kurulursa onunkiler yeni kimlikte kalır)
+        // If the ID in the file is free in the scene the element takes it (if the same widget is built a second time,
+        // its elements stay on new IDs)
         if (keepFileIDs)
         {
             std::unordered_map<uint64_t, uint64_t> newToFile;
@@ -660,7 +670,8 @@ namespace Conqueror
         Entity root = FindInstanceRoot(instanceRoot);
         if (!root)
             return false;
-        // Inspector her kare sorar: sonuç kısa süre saklanır (bekleme, ölçümün maliyetiyle orantılı)
+        // The Inspector asks every frame: the result is kept briefly (the wait proportional to the
+        // cost of the measurement)
         const auto now = std::chrono::steady_clock::now();
         const uint64_t id = root.GetComponent<IDComponent>().ID;
         if (s_OverrideCheck.Entity == id && now < s_OverrideCheck.Next)
@@ -674,7 +685,8 @@ namespace Conqueror
             PrefabTemplate* t = LoadTemplate(path);
             if (!t)
                 return false;
-            // Iki taraf da şu anki biçimde yazılır: eski dosyadaki eksik alanlar değişiklik sayılmasın
+            // Both sides are written in the current format: so missing fields in an old file do not
+            // count as changes
             std::stringstream baseText, fullText;
             SceneSerializer(t->TemplateScene).SerializeToStream(baseText);
             auto temp = std::make_shared<Scene>();
@@ -685,7 +697,8 @@ namespace Conqueror
                 copy.RemoveComponent<PrefabInstanceComponent>();
             SceneSerializer(temp).SerializeToStream(fullText);
             YAML::Node base = YAML::Load(baseText.str()), full = YAML::Load(fullText.str());
-            // Kökün yeri, dönüşü ve adı örneğe aittir (Unity bunları override saymaz)
+            // The root's position, rotation and name belong to the instance (Unity does not count
+            // them as overrides)
             auto normalizeRoot = [](YAML::Node doc) {
                 std::set<uint64_t> children;
                 if (doc["Hierarchy"])
@@ -740,7 +753,7 @@ namespace Conqueror
         Entity fresh = Instantiate(*scene, path, parent);
         if (!fresh)
             return {};
-        // Örnek düzeyindeki yerleşim korunur: konum, dönüş, ölçek, isim
+        // The instance-level placement is kept: position, rotation, scale, name
         auto& tc = fresh.GetComponent<TransformComponent>();
         tc.Position = transform.Position;
         tc.Rotation = transform.Rotation;

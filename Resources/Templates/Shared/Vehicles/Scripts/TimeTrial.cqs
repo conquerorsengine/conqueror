@@ -12,7 +12,7 @@ script TimeTrial : ConquerorScript
     public float countdown = 3.0;
     public string bestKey = "TimeTrial.BestLap";
     [Header("State")]
-    public int lap = 0;                  // tamamlanan tur
+    public int lap = 0;                  // completed laps
     public int nextCheckpoint = 1;
     public float lapTime = 0.0;
     public float totalTime = 0.0;

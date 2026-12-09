@@ -67,7 +67,7 @@ namespace Conqueror::CQS
 {
     namespace
     {
-        // Tohum başına önbellekli gürültü üreteci (permütasyon tablosu her çağrıda kurulmaz)
+        // A cached noise generator per seed (the permutation table is not built on every call)
         template<typename T>
         const T& NoiseCache(uint32_t seed)
         {
@@ -103,8 +103,9 @@ namespace Conqueror::CQS
         return Entity{ handle, scene };
     }
 
-    // İsteğe bağlı ilk argüman hedef varlık: argüman sayısı temel sayıyı aşarsa ilk argüman varlık kimliğidir
-    // (ör. SetLinearVelocity2D(x, y) betiğin kendi gövdesi, SetLinearVelocity2D(other, x, y) başka gövde)
+    // An optional first argument as the target entity: if the argument count exceeds the base count, the
+    // first argument is the entity ID (e.g. SetLinearVelocity2D(x, y) the script's own body,
+    // SetLinearVelocity2D(other, x, y) another body)
     static Entity TargetOrSelf(int& argCount, Value*& args, int baseArity)
     {
         if (argCount > baseArity && args[0].IsNumber())
@@ -234,7 +235,8 @@ namespace Conqueror::CQS
         vm->DefineNative("GetTimeScale", GetTimeScale, 0);
         vm->DefineNative("SetTimeScale", SetTimeScale, 1);
 
-        // Profiler (Unity: Profiler.BeginSample / EndSample) — Profiler penceresinde "Scripts" kategorisinde görünür
+        // Profiler (Unity: Profiler.BeginSample / EndSample) — shows in the "Scripts" category in the Profiler
+        // window
         vm->DefineNative("ProfilerBeginSample", [](int argc, Value* args) -> Value {
             if (argc >= 1 && args[0].IsString() && Profiling::FrameProfiler::IsRecording())
                 Profiling::FrameProfiler::BeginSample(Profiling::FrameProfiler::Intern(args[0].AsString()->Value), Profiling::Category::Scripts);
@@ -249,7 +251,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(Profiling::FrameProfiler::IsRecording());
         }, 0);
 
-        // Sahne yönetimi (Unity SceneManager): yükleme karenin sonunda yapılır
+        // Scene management (Unity SceneManager): loading is done at the end of the frame
         vm->DefineNative("LoadScene", [](int argc, Value* args) -> Value {
             if (argc < 1)
                 return Value::MakeBool(false);
@@ -266,7 +268,7 @@ namespace Conqueror::CQS
         vm->DefineNative("GetSceneLoadError", [](int, Value*) -> Value { return Value::MakeString(SceneManager::GetLastError()); }, 0);
         vm->DefineNative("QuitGame", [](int, Value*) -> Value { SceneManager::RequestQuit(); return Value::MakeNull(); }, 0);
 
-        // Zaman çizelgesi (PlayableDirector) — varlık argümanı yoksa bu varlık
+        // Timeline (PlayableDirector) — this entity if there is no entity argument
         {
             static auto director = [](int argc, Value* args, int index) -> Entity {
                 Scene* scene = ScriptContext::GetActiveScene();
@@ -280,7 +282,8 @@ namespace Conqueror::CQS
                     return {};
                 return Entity{ h, scene };
             };
-            // Animation bileşeni (Unity Animation): AnimationPlay([varlık,] ["Assets/Door.cqanim"])
+            // Animation component (Unity Animation): AnimationPlay([entity,]
+            // ["Assets/Door.cqanim"])
             static auto animated = [](int argc, Value* args, int& next) -> Entity {
                 Scene* scene = ScriptContext::GetActiveScene();
                 next = 0;
@@ -351,7 +354,8 @@ namespace Conqueror::CQS
                 Entity d = director(argc, args, 0);
                 return Value::MakeFloat(d ? TimelineSystem::GetDuration(d.GetComponent<PlayableDirectorComponent>()) : 0.0);
             }, -1);
-            // Unity PlayableDirector.SetGenericBinding: parça (sıra no ya da ad) bir varlığa bağlanır; sahneyle kaydedilir
+            // Unity PlayableDirector.SetGenericBinding: a track (index or name) is bound to an entity; saved with the
+            // scene
             vm->DefineNative("TimelineBind", [](int argc, Value* args) -> Value {
                 Entity d = director(argc, args, 2);
                 Scene* scene = ScriptContext::GetActiveScene();
@@ -434,8 +438,8 @@ namespace Conqueror::CQS
         vm->DefineNative("NavGetSpeed", NavGetSpeed, 0);
         vm->DefineNative("NavSetSpeed", NavSetSpeed, 1);
 
-        // Networking: oturum/nesne/RPC API'si CQSNativeBridge_Net.cpp'de (NetworkSession). Eski adlar orada
-        // yeni oturuma yönlendirilir (NetConnect, NetDisconnect, NetBroadcast, NetGetPeerCount, NetCallRPC).
+        // Networking: the session / object / RPC API is in CQSNativeBridge_Net.cpp (NetworkSession). The old names are routed
+        // to the new session there (NetConnect, NetDisconnect, NetBroadcast, NetGetPeerCount, NetCallRPC).
         // Networking (Advanced)
         vm->DefineNative("NetEnableEncryption", NetEnableEncryption, 0);
         vm->DefineNative("NetIsEncryptionEnabled", NetIsEncryptionEnabled, 0);
@@ -1037,13 +1041,13 @@ namespace Conqueror::CQS
             return Value::MakeFloat(NoiseCache<Math::PerlinNoise>(NoiseSeed(argc, args, 3)).Noise3D(NoiseArg(argc, args, 0), NoiseArg(argc, args, 1), NoiseArg(argc, args, 2)));
         }, -1);
         vm->DefineNative("NoiseFBM2D", [](int argc, Value* args) -> Value {
-            // NoiseFBM2D(x, y, octaves = 4, lacunarity = 2, gain = 0.5, seed = 0): katmanlı simplex
+            // NoiseFBM2D(x, y, octaves = 4, lacunarity = 2, gain = 0.5, seed = 0): layered simplex
             int octaves = std::clamp((int)NoiseArg(argc, args, 2, 4.0f), 1, 12);
             return Value::MakeFloat(NoiseCache<Math::SimplexNoise>(NoiseSeed(argc, args, 5))
                                         .FBM2D(NoiseArg(argc, args, 0), NoiseArg(argc, args, 1), octaves, NoiseArg(argc, args, 3, 2.0f), NoiseArg(argc, args, 4, 0.5f)));
         }, -1);
         vm->DefineNative("NoiseWorley2D", [](int argc, Value* args) -> Value {
-            // Hücresel gürültü: en yakın özellik noktasına uzaklık (F1)
+            // Cellular noise: the distance to the nearest feature point (F1)
             return Value::MakeFloat(NoiseCache<Math::WorleyNoise>(NoiseSeed(argc, args, 2)).Noise2D(NoiseArg(argc, args, 0), NoiseArg(argc, args, 1)));
         }, -1);
         
@@ -1316,12 +1320,12 @@ namespace Conqueror::CQS
         vm->DefineNative("CryptoBase32Encode", CryptoBase32Encode, 1);
         vm->DefineNative("CryptoBase32Decode", CryptoBase32Decode, 1);
 
-        // Fizik sorguları, karakter, eklemler, bileşen alanları, varlık API'si
+        // Physics queries, character, joints, component fields, the entity API
         RegisterPhysicsNatives(vm);
-        // Izgara / karo haritası
+        // Grid / tilemap
         RegisterGridNatives(vm);
         RegisterNetNatives(vm);
-        // Oyun arayüzü, parçacıklar, kalıcı tercihler
+        // Game UI, particles, persistent preferences
         RegisterUINatives(vm);
         RegisterRenderNatives(vm);
         RegisterGameplayNatives(vm);
@@ -2592,7 +2596,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 3: FILE IO
     // ════════════════════════════════════════
-    // Göreli yol: önce çalışma klasörü, yoksa etkin proje klasörü ("Assets/..." editörde de çalışsın)
+    // A relative path: the working folder first, otherwise the active project folder (so "Assets/..." works in the editor too)
     static std::string ResolveScriptFile(const std::string& path)
     {
         std::error_code ec;
@@ -2623,7 +2627,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::FileWriteText(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsString()) return Value::MakeBool(false);
-        // Üst klasör yoksa oluştur (ör. ProjectSettings/SelectionSets.json)
+        // Create the parent folder if missing (e.g. ProjectSettings/SelectionSets.json)
         std::error_code ec;
         std::filesystem::path parent = std::filesystem::path(args[0].AsString()->Value).parent_path();
         if (!parent.empty() && !std::filesystem::exists(parent, ec))
@@ -3699,7 +3703,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 5: TYPE CONVERSION
     // ════════════════════════════════════════
-    // Metin argümanı sayı olarak ayrıştırılır ("1.5" -> 1.5; yerel ayardan bağımsız); ayrıştırılamazsa 0
+    // A text argument is parsed as a number ("1.5" -> 1.5; independent of the locale); 0 if it cannot be parsed
     static double ParseNumberArg(const Value& v)
     {
         if (!v.IsString()) return v.ToNumber();
@@ -3712,7 +3716,7 @@ namespace Conqueror::CQS
 #if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
         std::from_chars(begin, end, d);
 #else
-        // Kayan nokta from_chars'ı olmayan standart kütüphaneler (FreeBSD ve eski Apple libc++): yerel ayardan bağımsız akış
+        // Standard libraries without a floating-point from_chars (FreeBSD and old Apple libc++): a locale-independent stream
         std::istringstream in(std::string(begin, end));
         in.imbue(std::locale::classic());
         if (!(in >> d))
@@ -4279,7 +4283,7 @@ namespace Conqueror::CQS
     }
     Value CQSNativeBridge::NoiseSimplex2D(int argCount, Value* args)
     {
-        // Gerçek simplex gürültüsü (Core/Math/Noise): [-1, 1]; isteğe bağlı tohum
+        // Real simplex noise (Core/Math/Noise): [-1, 1]; an optional seed
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeFloat(0.0);
         uint32_t seed = argCount > 2 && args[2].IsNumber() ? (uint32_t)(int64_t)args[2].ToNumber() : 0u;
         return Value::MakeFloat(NoiseCache<Math::SimplexNoise>(seed).Noise2D((float)args[0].ToNumber(), (float)args[1].ToNumber()));
@@ -5067,7 +5071,7 @@ namespace Conqueror::CQS
     }
 
     // ── Game State/Save System ──
-    // Göreli kayıt dosyası adları kullanıcı başına oyun verisi klasörüne gider (GetPersistentDataPath)
+    // Relative save file names go into the per-user game data folder (GetPersistentDataPath)
     static std::string SaveFilePath(const std::string& name)
     {
         std::filesystem::path p(name);

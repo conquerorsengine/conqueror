@@ -1,7 +1,7 @@
 using nativebridge;
 
-// Ortak şablon sahne kurucuları (Tools/Templates/build_templates.py her Build.cqs'in önüne ekler).
-// Birimler metre. Motorun küpü 2 birim olduğundan ölçek = boyut / 2.
+// Shared template scene builders (Tools/Templates/build_templates.py prepends this to every Build.cqs).
+// Units are metres. Since the engine's cube is 2 units, scale = size / 2.
 
 var GRID = "Assets/Prototype/WorldGrid.png";
 var GRID_DARK = "Assets/Prototype/WorldGridDark.png";
@@ -23,7 +23,7 @@ func Mesh(name, kind, x, y, z, sx, sy, sz, tex, color)
         EntitySetComponentField(e, "MeshRenderer", "WorldAlignedUV", true);
         EntitySetComponentField(e, "MeshRenderer", "Tiling", {x: 1, y: 1});
     }
-    else { EntitySetComponentField(e, "MeshRenderer", "Texture", ""); }   // varsayılan ızgara dokusu olmasın
+    else { EntitySetComponentField(e, "MeshRenderer", "Texture", ""); }   // no default grid texture
     EntitySetComponentField(e, "MeshRenderer", "Roughness", 0.75);
     return e;
 }
@@ -36,7 +36,7 @@ func Static(e)
     return e;
 }
 
-// Statik blok: merkez (x, y, z), boyut, isteğe bağlı Y açısı
+// A static block: centre (x, y, z), size, an optional Y angle
 func Block(name, x, y, z, sx, sy, sz, tex, yaw)
 {
     var e = Static(Mesh(name, "Cube", x, y, z, sx, sy, sz, tex, WHITE));
@@ -44,20 +44,23 @@ func Block(name, x, y, z, sx, sy, sz, tex, yaw)
     return e;
 }
 
-// Zemine oturan blok: (x, z) merkez, alt yüzey y0
+// A block sitting on the ground: (x, z) centre, bottom surface y0
 func Box(name, x, y0, z, sx, sy, sz, tex) { return Block(name, x, y0 + sy / 2.0, z, sx, sy, sz, tex, 0); }
 
-// Rampa: alt kenar (x, y0, z), yatay uzunluk, yükseklik, genişlik, yön (derece, +Z'ye göre)
+// Ramp: the bottom edge (x, y0, z), horizontal length, height, width, direction (degrees, relative
+// to +Z)
 func Ramp(name, x, y0, z, length, height, width, yaw, tex)
 {
-    // Dolu kama: üst yüzü rampa olan kalın kutu; altta kalan kısmı zemine, arkası platforma gömülür, yandan üçgen görünür
-    // (ince levha gibi havada duran kenar ya da zemine oturmayan uç kalmaz)
+    // A solid wedge: a thick box whose top face is the ramp; the part below is buried in the ground, the back in the
+    // platform, a triangle shows from the side (no edge floating in the air like a thin sheet, no tip not sitting on the
+    // ground)
     var slope = MathSqrt(length * length + height * height);
     var a = MathAtan2(height, length);
     var ang = MathRadToDeg(a);
     var thick = length * height / slope + 0.05;
     var r = MathDegToRad(yaw);
-    // Üst yüz merkezi rampanın ortası; kutu merkezi yüzeyin normali boyunca thick / 2 aşağıda
+    // The top face centre is the middle of the ramp; the box centre is thick / 2 below along the
+    // surface normal
     var along = length / 2.0 + MathSin(a) * thick / 2.0;
     var cy = y0 + height / 2.0 - MathCos(a) * thick / 2.0;
     var e = Static(Mesh(name, "Cube", x + MathSin(r) * along, cy, z + MathCos(r) * along, width, thick, slope, tex, WHITE));
@@ -65,7 +68,7 @@ func Ramp(name, x, y0, z, length, height, width, yaw, tex)
     return e;
 }
 
-// Merdiven: ilk basamağın ön kenarı (x, y0, z), +Z yönünde (yaw ile döner)
+// Stairs: the front edge of the first step (x, y0, z), in the +Z direction (turns with yaw)
 func Stairs(name, x, y0, z, steps, stepH, stepD, width, yaw, tex)
 {
     var r = MathDegToRad(yaw);
@@ -89,12 +92,13 @@ func Cylinder(name, x, y0, z, radius, height, tex)
     return e;
 }
 
-// Fiziksel küp (Unreal şablonlarındaki mavi küpler)
+// A physics cube (the blue cubes in the Unreal templates)
 func PhysicsCube(name, x, y0, z, size, mass)
 {
     var e = Mesh(name, "Cube", x, y0 + size / 2.0, z, size, size, size, GRID_BLUE, WHITE);
     EntitySetComponentField(e, "MeshRenderer", "Roughness", 0.45);
-    // Hareket eden nesne: ızgara nesneyle gider (dünyada sabit kalmaz); kenarlar ızgara çizgisine otursun
+    // A moving object: the grid goes with the object (does not stay fixed in the world); the edges sit on
+    // the grid lines
     EntitySetComponentField(e, "MeshRenderer", "AlignToObject", true);
     EntitySetComponentField(e, "MeshRenderer", "Offset", {x: 0.5, y: 0.5});
     EntityAddComponent(e, "Rigidbody");
@@ -104,11 +108,12 @@ func PhysicsCube(name, x, y0, z, size, mass)
     return e;
 }
 
-// Unreal şablon aydınlatması: fiziksel gökyüzü + hacimsel bulutlar + yumuşak gölge + SSGI + TAA
+// The Unreal template lighting: a physical sky + volumetric clouds + soft shadows + SSGI + TAA
 func OutdoorLighting(sunPitch, sunYaw)
 {
     var sun = CreateEntity("Directional Light");
-    // Konum ışığı etkilemez; simgesi sahnenin üstünde dursun (dünya merkezindeki nesnelerin içinden geçmesin)
+    // The position does not affect the light; its icon stays above the scene (does not pass through the
+    // objects at the world centre)
     EntitySetPosition(sun, 0, 10, 0);
     EntityAddComponent(sun, "DirectionalLight");
     EntitySetComponentField(sun, "DirectionalLight", "Color", {r: 1.0, g: 0.96, b: 0.9});
@@ -145,7 +150,7 @@ func OutdoorLighting(sunPitch, sunYaw)
     return sun;
 }
 
-// Hareket eden karakterler NavMesh'e engel olarak pişirilmesin (alt öğeleri dahil)
+// Moving characters are not baked into the NavMesh as obstacles (their children included)
 func IgnoreFromNav(e)
 {
     EntityAddComponent(e, "NavMeshModifier");
@@ -153,7 +158,7 @@ func IgnoreFromNav(e)
     EntitySetComponentField(e, "NavMeshModifier", "ApplyToChildren", true);
 }
 
-// Sahnenin tamamından NavMesh (oyun başında pişer; yapay zekâ yol bulması)
+// A NavMesh from the whole scene (baked at game start; AI pathfinding)
 func NavSurface()
 {
     var n = CreateEntity("NavMesh Surface");
@@ -167,11 +172,12 @@ func NavSurface()
     return n;
 }
 
-// Manken: kök (Character Controller + betik) / Mesh / CameraBoom / FollowCamera
+// Mannequin: root (Character Controller + script) / Mesh / CameraBoom / FollowCamera
 // body: "Mannequin_Male", "Mannequin_Female", "Human_Male", "Human_Female"
 func Mannequin(name, x, y0, z, yaw, body, withCamera)
 {
-    // Dikkat: EntitySetParent dünya dönüşümünü korur; kök, çocuklar eklendikten sonra döndürülür
+    // Note: EntitySetParent keeps the world transform; the root is rotated after the children are
+    // added
     var root = CreateEntity(name);
     EntitySetPosition(root, x, y0 + 0.9, z);
     EntityAddComponent(root, "CharacterController");
@@ -211,7 +217,7 @@ func Mannequin(name, x, y0, z, yaw, body, withCamera)
     return root;
 }
 
-// Sahnedeki figüran: tek animasyon döngüsü (Assets/Mannequin/Animations/Loops/<clip>.cqcont)
+// An extra in the scene: a single animation loop (Assets/Mannequin/Animations/Loops/<clip>.cqcont)
 func Actor(name, x, y0, z, yaw, body, clip)
 {
     var e = CreateEntity(name);
@@ -224,7 +230,7 @@ func Actor(name, x, y0, z, yaw, body, clip)
     return e;
 }
 
-// ---------------------------------------------------------------------------------------------- atıcı (shooter)
+// ---------------------------------------------------------------------------------------------- shooter
 
 func Particles(name, parent, props)
 {
@@ -235,7 +241,7 @@ func Particles(name, parent, props)
     return fx;
 }
 
-// İsabet efektleri yöneticisi ("Impacts" + parçacık sistemleri)
+// The impact effects manager ("Impacts" + particle systems)
 func ShooterFX()
 {
     var im = CreateEntity("Impacts");
@@ -271,8 +277,8 @@ func SetFields(e, fields)
     foreach (var k, v in fields) { SetScriptField(e, k, v); }
 }
 
-// Silah: kind "Pistol" | "Rifle" | "Laser"; namlu yönü silahın -Z'si (Muzzle orada)
-// Lazer silahı parçaları (ilkel şekiller)
+// Weapon: kind "Pistol" | "Rifle" | "Laser"; the barrel direction is the weapon's -Z (the Muzzle is there)
+// Laser gun parts (primitive shapes)
 func WeaponPart(model, n, kindMesh, x, y, z, sx, sy, sz, c, rough, metal)
 {
     var e = Mesh(n, kindMesh, x, y, z, sx, sy, sz, "", c);
@@ -303,7 +309,7 @@ func WeaponEntity(name, kind, parent)
     {
         EntityAddComponent(model, "Model");
         EntitySetComponentField(model, "Model", "FilePath", "Assets/Weapons/Models/Pistol/service_pistol_1k.gltf");
-        // Model namlusu +X'te: -Z'ye çevir
+        // The model's barrel is on +X: turn it to -Z
         EntitySetRotation(model, 0, 90, 0);
         EntitySetPosition(model, 0, -0.02, 0.03);
         muzzleZ = -0.21;
@@ -316,7 +322,8 @@ func WeaponEntity(name, kind, parent)
         EntityAddComponent(model, "Model");
         EntitySetComponentField(model, "Model", "FilePath", "Assets/Weapons/Models/Rifle/bolt_action_rifle_7_62_1k.gltf");
         EntitySetRotation(model, 0, 90, 0);
-        // Kabza (tetik arkası) model x = -0.35 civarı, namlu ucu x = +0.6: kabza elde, namlu -Z'de
+        // The grip (behind the trigger) is around model x = -0.35, the muzzle tip x = +0.6: the
+        // grip in the hand, the barrel at -Z
         EntitySetPosition(model, 0, -0.05, -0.33);
         muzzleZ = -0.95;
         SetFields(w, {weaponName: "Marksman Rifle", fireMode: "Bolt", fireRate: 1.4, boltTime: 0.0, damage: 95.0, headshotMultiplier: 2.5,
@@ -325,8 +332,9 @@ func WeaponEntity(name, kind, parent)
     }
     else
     {
-        // Lazer silahı (lazer etiket tabancası): açık gri gövde, koyu kabza ve namlu, iki yanda ve üstte ışıyan
-        // takım şeritleri, namluda ışıyan halka, üstte holografik nişangah. Kabza elde (z = 0), namlu -Z'de
+        // A laser gun (a laser tag gun): a light grey body, a dark grip and barrel, glowing team stripes on
+        // both sides and on top, a glowing ring on the barrel, a holographic sight on top. The grip in the hand
+        // (z = 0), the barrel at -Z
         var LIGHT = {r: 0.78, g: 0.8, b: 0.83, a: 1};
         var DARKG = {r: 0.08, g: 0.085, b: 0.095, a: 1};
         var GLOW = {r: 0.2, g: 0.7, b: 1.0};
@@ -341,7 +349,7 @@ func WeaponEntity(name, kind, parent)
         WeaponGlow(model, "Glow Left", -0.0235, 0.02, -0.1, 0.004, 0.012, 0.2, GLOW);
         WeaponGlow(model, "Glow Right", 0.0235, 0.02, -0.1, 0.004, 0.012, 0.2, GLOW);
         WeaponGlow(model, "Glow Top", 0, 0.0445, -0.17, 0.014, 0.004, 0.1, GLOW);
-        // Holografik nişangah: koyu çerçeve + ışıyan nokta (nişan alınca göz hizasına gelir)
+        // A holographic sight: a dark frame + a glowing dot (comes to eye level when aiming)
         WeaponPart(model, "Sight Base", "Cube", 0, 0.049, -0.04, 0.044, 0.01, 0.03, DARKG, 0.5, 0.3);
         WeaponPart(model, "Sight Frame L", "Cube", -0.019, 0.066, -0.04, 0.006, 0.032, 0.006, DARKG, 0.5, 0.3);
         WeaponPart(model, "Sight Frame R", "Cube", 0.019, 0.066, -0.04, 0.006, 0.032, 0.006, DARKG, 0.5, 0.3);
@@ -355,11 +363,12 @@ func WeaponEntity(name, kind, parent)
             aimFov: 55.0, eyeRelief: 0.2, impulse: 1.0, laser: true, tracerR: 0.25, tracerG: 0.75, tracerB: 1.0,
             shotSound: "Assets/Weapons/Audio/laser_shot.wav", shotVolume: 0.7});
     }
-    // Gez / dürbün: nişan alırken göz hizasına gelen nokta (FirstPersonShooter hesaplar)
+    // Rear sight / scope: the point that comes to eye level when aiming (FirstPersonShooter
+    // computes it)
     var sight = CreateEntity("Sight");
     EntitySetParent(sight, w);
     if (kind == "Pistol") { EntitySetPosition(sight, 0, 0.062, 0.035); }
-    else if (kind == "Rifle") { EntitySetPosition(sight, -0.008, 0.0205, -0.12); }   // dürbün ekseni
+    else if (kind == "Rifle") { EntitySetPosition(sight, -0.008, 0.0205, -0.12); }   // the scope axis
     else { EntitySetPosition(sight, 0, 0.065, 0.0); }
     var muzzle = CreateEntity("Muzzle");
     EntitySetParent(muzzle, w);
@@ -371,8 +380,9 @@ func WeaponEntity(name, kind, parent)
     EntitySetComponentField(muzzle, "PointLight", "CastShadows", false);
     if (kind != "Laser")
     {
-        // Namlu alevi (oyunlardaki gibi): önden küçük yıldız + yandan namlu eksenini içeren çapraz iki ince alev.
-        // Kök her atışta namlu ekseni etrafında rastgele döner ve boyu değişir; 2 kare görünür (Weapon.cqs).
+        // The muzzle flash (as in games): a small star from the front + two thin crossed flames containing the
+        // barrel axis from the side. The root turns randomly around the barrel axis and changes size on every
+        // shot; visible for 2 frames (Weapon.cqs).
         var fRoot = CreateEntity("Muzzle Flash");
         EntitySetParent(fRoot, muzzle);
         EntitySetPosition(fRoot, 0, 0, -0.01);
@@ -403,19 +413,20 @@ func WeaponEntity(name, kind, parent)
     }
     var flash = Mesh("Muzzle Flash", "Plane", 0, 0, -0.04, kind == "Rifle" ? 0.34 : 0.22, 1, kind == "Rifle" ? 0.34 : 0.22, "", {r: 1, g: 1, b: 1, a: 0.99});
     EntitySetParent(flash, muzzle);
-    // Namlu ucunun 4 cm önü (silah dünya merkezinde kurulurken korunan dünya konumu alevi gövdeye koyuyordu)
+    // 4 cm in front of the muzzle tip (the world position kept while the weapon was set up at the world
+    // centre put the flash into the body)
     EntitySetPosition(flash, 0, 0, -0.04);
     EntitySetRotation(flash, 90, 0, 0);
     EntitySetComponentField(flash, "MeshRenderer", "Texture", "Assets/Weapons/Textures/muzzle_flash.png");
     EntitySetComponentField(flash, "MeshRenderer", "EmissionColor", kind == "Laser" ? {r: 0.3, g: 0.8, b: 1.0} : {r: 1.0, g: 0.7, b: 0.35});
     EntitySetComponentField(flash, "MeshRenderer", "EmissionStrength", 12.0);
     EntitySetComponentField(flash, "MeshRenderer", "EmissionFromTexture", true);
-    EntitySetActive(flash, false);      // ateşte Weapon kısa süre açar; editörde görünmez
+    EntitySetActive(flash, false);      // Weapon turns it on briefly when firing; invisible in the editor
     EntitySetComponentField(flash, "MeshRenderer", "CastShadows", false);
     return w;
 }
 
-// Birinci şahıs oyuncu: kapsül + Health + kamera + kollar + silahlar (kinds: ["Pistol", "Rifle"])
+// A first-person player: capsule + Health + camera + arms + weapons (kinds: ["Pistol", "Rifle"])
 func FPPlayer(name, x, y0, z, yaw, kinds, team, maxHealth, respawn)
 {
     var root = CreateEntity(name);
@@ -438,28 +449,31 @@ func FPPlayer(name, x, y0, z, yaw, kinds, team, maxHealth, respawn)
     EntityAddComponent(cam, "AudioListener");
     var vm = CreateEntity("ViewModel");
     EntitySetParent(vm, cam);
-    // Kalça pozu (FirstPersonShooter oyunda her kare buraya + sallanma koyar): editörde de kollar ve silah kameranın önünde
-    // durur (Unreal First Person gibi); dünya merkezinde (bağlarken korunan dünya konumu) kalmaz
+    // The hip pose (FirstPersonShooter puts it + the sway here every frame in the game): in the editor too the arms and the
+    // weapon stay in front of the camera (like Unreal First Person); they do not stay at the world centre (the world
+    // position kept while parenting)
     EntitySetPosition(vm, -0.05, -0.03, 0);
     var arms = CreateEntity("Arms");
     EntitySetParent(arms, vm);
     EntityAddComponent(arms, "Model");
     EntitySetComponentField(arms, "Model", "FilePath", "Assets/Mannequin/Models/Arms_Male.glb");
-    // Birinci şahıs kolları gölge düşürmez (normal FPS oyunlarındaki gibi): kameraya çok yakın olduklarından
-    // kendi üstlerine düşük çözünürlüklü, her kıpırdamada titreyen gölge atarlar
+    // The first-person arms cast no shadows (as in normal FPS games): being very close to the camera, they
+    // would cast a low-resolution shadow onto themselves that flickers with every movement
     EntitySetComponentField(arms, "Model", "CastShadows", false);
     EntityAddComponent(arms, "Animation");
     EntitySetComponentField(arms, "Animation", "ControllerPath", "Assets/Mannequin/Animations/FPArms.cqcont");
     EntitySetPosition(arms, FP_ARMS_X, FP_ARMS_Y, FP_ARMS_Z);
     EntitySetRotation(arms, 0, 180, 0);
-    // Silahlar görünüm modelinin (kameranın) çocuğu; eller iki kemikli IK ile silahın kabzasına / önüne uzanır
-    // (Unreal First Person şablonu gibi: tepme, şarjör değiştirme, nişan silaha uygulanır, kollar onu izler)
+    // The weapons are children of the view model (the camera); the hands reach the weapon's grip / front with
+    // two-bone IK (like the Unreal First Person template: recoil, reloading and aiming are applied to the
+    // weapon, the arms follow it)
     var weaponIndex = 0;
     foreach (var k in kinds)
     {
         var w = WeaponEntity(k, k, vm);
-        // Oyun ilk silahla başlar: ötekiler sahnede de gizli kaydedilir (editörde iki silah üst üste görünmesin;
-        // FirstPersonShooter gizli silahları da bulur, Weapon betiklerinin Start'ı gizliyken de çalışır)
+        // The game starts with the first weapon: the others are saved hidden in the scene too (so two weapons do
+        // not overlap in the editor; FirstPersonShooter finds hidden weapons too, and the Weapon scripts' Start
+        // runs while hidden too)
         if (weaponIndex > 0) { EntitySetActive(w, false); }
         weaponIndex++;
         if (k == "Laser" && team != "") { TintWeapon(w, TeamColor(team)); }
@@ -494,29 +508,31 @@ func FPPlayer(name, x, y0, z, yaw, kinds, team, maxHealth, respawn)
     return root;
 }
 
-// Kollar kameraya göre (göz = model kafası) ve silahın el kemiğine göre yerleşimi
+// The arms' placement relative to the camera (eye = the model's head) and to the weapon's hand bone
 var FP_ARMS_X = 0.0;
 var FP_ARMS_Y = -1.62;
 var FP_ARMS_Z = 0.04;
-// Nişan pozunda (pistol_aim) sağ elin +Y ekseni ileri, +Z ekseni yukarı: silahın -Z namlusu el +Y, +Y üstü el +Z
+// In the aim pose (pistol_aim) the right hand's +Y axis is forward, the +Z axis up: the weapon's -Z barrel is
+// the hand's +Y, its +Y top the hand's +Z
 var HAND_POS = {x: 0, y: 0.075, z: -0.02};
-// Silahın görünüm modelindeki yeri (kamera önünde, sağ alt) ve el hedefleri (silahın yerel uzayında).
-// Değerler nişan pozunda (pistol_aim) ellerin ölçülen konum / dönüşlerinden: sağ el kabzayı kavrar, sol el destekler.
+// The weapon's place in the view model (in front of the camera, bottom right) and the hand targets (in the weapon's
+// local space). The values come from the measured hand positions / rotations in the aim pose (pistol_aim): the right
+// hand grips the grip, the left hand supports.
 var HAND_R_ROT = {x: -79.37, y: 1.72, z: -2.40};
 var HAND_L_ROT = {x: -98.88, y: -16.89, z: 47.25};
 func WeaponHold(kind)
 {
-    if (kind == "Rifle") { return {x: 0.145, y: -0.12, z: -0.22}; }   // omuza yakın: sol el ön tahtaya rahat uzanır
+    if (kind == "Rifle") { return {x: 0.145, y: -0.12, z: -0.22}; }   // close to the shoulder: the left hand reaches the handguard comfortably
     if (kind == "Laser") { return {x: 0.145, y: -0.17, z: -0.36}; }
     return {x: 0.145, y: -0.175, z: -0.40};
 }
 func GripTargets(kind)
 {
-    if (kind == "Rifle") { return {r: {x: 0.0495, y: -0.0938, z: 0.0525}, l: {x: 0.0174, y: -0.1014, z: -0.1315}, lr: {x: -90.49, y: -10.21, z: 59.08}}; }   // avuç ön tahtanın altında, parmaklar sağ yanı sarar
+    if (kind == "Rifle") { return {r: {x: 0.0495, y: -0.0938, z: 0.0525}, l: {x: 0.0174, y: -0.1014, z: -0.1315}, lr: {x: -90.49, y: -10.21, z: 59.08}}; }   // the palm under the handguard, the fingers wrap the right side
     if (kind == "Laser") { return {r: {x: 0.0495, y: -0.0438, z: 0.0525}, l: {x: -0.0662, y: -0.0437, z: 0.0595}, lr: HAND_L_ROT}; }
     return {r: {x: 0.0495, y: -0.0388, z: 0.0925}, l: {x: -0.0662, y: -0.0987, z: 0.0995}, lr: HAND_L_ROT};
 }
-var HAND_ROT = {x: 79.3, y: 0, z: 0};   // -10.7°: nişan pozunda el ileri-yukarı eğik
+var HAND_ROT = {x: 79.3, y: 0, z: 0};   // -10.7°: the hand is tilted forward-up in the aim pose
 
 func HudText(name, parent, text, x, y, w, h, size, align, ax, ay)
 {
@@ -524,7 +540,7 @@ func HudText(name, parent, text, x, y, w, h, size, align, ax, ay)
     UISetText(t, text);
     UISetPosition(t, x, y);
     UISetSize(t, w, h);
-    // Editörün küçük oyun görünümünde (tuval ölçeği ~0.5) de okunsun: en az 22
+    // Readable in the editor's small game view too (canvas scale ~0.5): at least 22
     EntitySetComponentField(t, "UIText", "FontSize", MathMax(size, 22));
     EntitySetComponentField(t, "UIText", "AlignH", align);
     EntitySetComponentField(t, "UIText", "AlignV", "Middle");
@@ -550,7 +566,7 @@ func HudImage(name, parent, tex, x, y, w, h, ax, ay)
     return i;
 }
 
-// Nişancı HUD'u: nişangah, isabet işareti, can, cephane, hasar vinyeti, orta mesaj, skor satırı
+// The shooter HUD: crosshair, hit marker, health, ammo, damage vignette, centre message, score line
 func ShooterHUD()
 {
     var canvas = UICreateCanvas("HUD");
@@ -571,7 +587,7 @@ func ShooterHUD()
     var cr = HudImage("CrossRight", cross, "Assets/Weapons/Textures/crosshair_line.png", 19, 0, 8, 16, 0.5, 0.5);
     UISetRotation(cl, 90);
     UISetRotation(cr, 90);
-    // Dürbün görüntüsü (tam nişanda): ortada kare mercek, iki yanda siyah şeritler
+    // The scope image (at full aim): a square lens in the middle, black bars on both sides
     var scope = HudImage("ScopeOverlay", canvas, "Assets/Weapons/Textures/scope_overlay.png", 0, 0, 1080, 1080, 0.5, 0.5);
     UISetAlpha(scope, 0);
     var sl = HudImage("ScopeLeft", canvas, "", -1540, 0, 2000, 1200, 0.5, 0.5);
@@ -591,11 +607,12 @@ func ShooterHUD()
     EntitySetComponentField(hf, "UIImage", "FillMethod", "Horizontal");
     HudText("HealthText", canvas, "100", 110, 118, 160, 60, 46, "Left", 0, 0);
     HudText("HealthLabel", canvas, "HEALTH", 268, 114, 200, 40, 24, "Left", 0, 0);
-    // Cephane (sağ alt)
-    // Sağ alt: büyük şarjör sayısı (sağ kenarı x = -150), yanında yedek
+    // Ammo (bottom right)
+    // Bottom right: the large magazine count (right edge x = -150), the reserve next to it
     HudText("AmmoText", canvas, "12", -250, 100, 200, 90, 72, "Right", 1, 0);
     HudText("ReserveText", canvas, "/ 72", -90, 92, 120, 60, 32, "Left", 1, 0);
-    // Silah adı: sağ kenarı yedek cephaneyle hizalı (x = -30); kutu merkezlidir, taşarsa ad kesilir ("P", "Marksman")
+    // The weapon name: its right edge aligned with the reserve ammo (x = -30); the box is centred, the name is cut if
+    // it overflows ("P", "Marksman")
     HudText("WeaponText", canvas, "PISTOL", -230, 44, 400, 40, 22, "Right", 1, 0);
     HudText("CenterText", canvas, "", 0, 160, 1400, 80, 48, "Center", 0.5, 0.5);
     HudText("ScoreText", canvas, "", 0, -50, 1200, 50, 30, "Center", 0.5, 1);
@@ -604,7 +621,8 @@ func ShooterHUD()
     return canvas;
 }
 
-// Hedef standının bir parçası (kökün çocuğu); dokulu parçalar nesneyle birlikte döner / kayar (nesne uzayı izdüşümü)
+// A part of the target stand (a child of the root); the textured parts turn / slide with the object (object space
+// projection)
 func TargetPart(root, partName, px, py, pz, sx, sy, sz, tex, tiling, color, rough, metal)
 {
     var e = Mesh(partName, "Cube", 0, 0, 0, sx, sy, sz, "", color);
@@ -622,8 +640,8 @@ func TargetPart(root, partName, px, py, pz, sx, sy, sz, tex, tiling, color, roug
     return e;
 }
 
-// Hedef parçası katı: kinematik gövde + kutu çarpıştırıcı (devrilirken / kayarken menteşeyle birlikte hareket eder).
-// Oyuncu ve silahı direğin, tabanın, çerçevenin içinden geçmez; mermi izi tahtada kalır
+// A target part is solid: a kinematic body + a box collider (moves with the hinge while tipping over / sliding). The
+// player and the weapon do not pass through the post, the base or the frame; bullet holes stay on the board
 func TargetSolid(e)
 {
     EntityAddComponent(e, "Rigidbody");
@@ -632,13 +650,14 @@ func TargetSolid(e)
     return e;
 }
 
-// Atış hedefi (sabit taban + menteşeli stant + halkalı kâğıt hedef)
+// A shooting target (a fixed base + a hinged stand + a ringed paper target)
 func Target(name, x, y0, z, yaw, moving)
 {
-    // Atış poligonunun devrilen hedefi (gerçek "pop-up" hedef gibi): çelik taban plakası yerde sabit durur. Vernikli ahşap
-    // direk, arkadaki çapraz çıta, kontrplak destek levhası, ahşap çerçeve ve öndeki zımbalı kâğıt hedef, tabandaki
-    // menteşenin ("Hinge": taban plakasının üstünde, direğin arka yüzünde) çocuklarıdır. Vurulunca menteşe etrafında arkaya
-    // yatar: direk tabandan yere uzanır, tahta yüzü yukarı bakar; süre dolunca kaldırma motoru yeniden dikeltir.
+    // The shooting range's tipping target (like a real "pop-up" target): the steel base plate stays fixed on the ground.
+    // The varnished wooden post, the cross batten at the back, the plywood backing board, the wooden frame and the stapled
+    // paper target in front are children of the hinge at the base ("Hinge": on top of the base plate, on the back face of
+    // the post). When hit it tips backward around the hinge: the post reaches from the base to the ground, the board faces
+    // up; when the time runs out the lift motor raises it again.
     var root = CreateEntity(name);
     EntitySetPosition(root, x, y0, z);
     AddScript(root, "Assets/Weapons/Scripts/ShootingTarget.cqs");
@@ -650,9 +669,9 @@ func Target(name, x, y0, z, yaw, moving)
     var hinge = CreateEntity("Hinge");
     EntitySetParent(hinge, root);
     EntitySetPosition(hinge, 0, 0.03, -0.099);
-    // Menteşe yuvası: taban üstünde direğin dibini tutan çelik bilezik
+    // The hinge socket: a steel collar on the base holding the bottom of the post
     TargetSolid(TargetPart(root, "Hinge Bracket", 0, 0.055, -0.064, 0.1, 0.05, 0.1, "", 1, {r: 0.16, g: 0.16, b: 0.18, a: 1}, 0.4, 0.9));
-    // Parçalar menteşeye göre (kökteki konum - (0, 0.03, -0.099))
+    // The parts relative to the hinge (the position in the root - (0, 0.03, -0.099))
     TargetSolid(TargetPart(hinge, "Post", 0, 0.80, 0.035, 0.07, 1.6, 0.07, WOOD, 2.5, wood, 0.7, 0.0));
     TargetSolid(TargetPart(hinge, "Batten", 0, 1.42, 0.0825, 0.66, 0.06, 0.025, WOOD, 2.5, wood, 0.7, 0.0));
     var back = TargetPart(hinge, "Back", 0, 1.42, 0.104, 0.72, 0.72, 0.018, PLY, 1.3, {r: 1, g: 1, b: 1, a: 1}, 0.8, 0.0);
@@ -669,7 +688,8 @@ func Target(name, x, y0, z, yaw, moving)
     EntitySetPosition(board, 0, 1.42, 0.1145);
     EntitySetRotation(board, 90, 0, 0);
     EntitySetComponentField(board, "MeshRenderer", "Texture", "Assets/Weapons/Textures/target.png");
-    // Yuvarlak kâğıt: dokunun alfasıyla kırpılır (opak geçiş); üstündeki yarı saydam mermi izleri her zaman görünür
+    // Round paper: clipped by the texture alpha (an opaque pass); the semi-transparent bullet holes on it are
+    // always visible
     EntitySetComponentField(board, "MeshRenderer", "AlphaClip", true);
     EntitySetComponentField(board, "MeshRenderer", "AlphaClipThreshold", 0.5);
     EntitySetComponentField(board, "MeshRenderer", "Roughness", 0.9);
@@ -677,10 +697,12 @@ func Target(name, x, y0, z, yaw, moving)
     return root;
 }
 
-// Yapay zekâ nişancı (team "" = oyuncuya düşman; "Red" / "Blue" Laser Tag). kind: "Pistol" | "Laser"
+// An AI shooter (team "" = hostile to the player; "Red" / "Blue" Laser Tag). kind: "Pistol" |
+// "Laser"
 func Bot(name, x, y0, z, yaw, body, kind, team, respawn)
 {
-    // Önce dönüşsüz kur (çocuklar yerel dönüşsüz eklensin), en sonda döndür
+    // Set up without rotation first (so the children are added without a local rotation), rotate at
+    // the very end
     var root = Mannequin(name, x, y0, z, 0, body, false);
     AddScript(root, "Assets/Weapons/Scripts/Health.cqs");
     SetFields(root, {maxHealth: 100.0, health: 100.0, team: team, respawnDelay: respawn});
@@ -694,7 +716,7 @@ func Bot(name, x, y0, z, yaw, body, kind, team, respawn)
     if (kind == "Pistol") { SetFields(w, {damage: 12.0, reserve: 9999}); }
     if (team != "")
     {
-        // Laser Tag yeleği: göğüste takım renginde ışıyan plaka + omuz ışıkları
+        // A Laser Tag vest: a plate glowing in the team colour on the chest + shoulder lights
         var c = team == "Red" ? {r: 1.0, g: 0.15, b: 0.1} : {r: 0.15, g: 0.55, b: 1.0};
         TeamVest(mesh, c);
         if (kind == "Laser") { TintWeapon(w, c); }
@@ -703,7 +725,7 @@ func Bot(name, x, y0, z, yaw, body, kind, team, respawn)
     return root;
 }
 
-// Lazer silahının ışıyan şeritleri ve ışını takım renginde
+// The laser gun's glowing stripes and beam in the team colour
 func TintWeapon(w, c)
 {
     foreach (var m in EntityGetChildren(w))
@@ -740,10 +762,11 @@ func VestPart(vest, n, x, y, z, sx, sy, sz, pitch, col, glow)
     return e;
 }
 
-// Lazer tag yeleği (spine_03'e bağlı; kemik uzayında +X yan, +Y omurga boyunca yukarı, +Z göğüs). Gövde kesiti iki
-// mankenden (erkek / kadın) yükseklik dilimleriyle ölçüldü: göğüs önü y 0'da +0.145 (yukarı doğru +0.11'e iner), sırt
-// -0.155, yarı genişlik 0.18-0.22, omuz üstü +0.25 m. Plakalar gövdeye 1-2 cm mesafede ve göğüs / sırt eğimine uyacak
-// kadar yatık; alt kenar karnın üstünde (yürürken bükülen göbek bölgesine girmez). Kayışlar omzun üstünden geçer.
+// A laser tag vest (attached to spine_03; in bone space +X side, +Y up along the spine, +Z chest). The torso section
+// was measured with height slices from the two mannequins (male / female): the chest front +0.145 at y 0 (going down
+// to +0.11 upward), the back -0.155, the half width 0.18-0.22, the shoulder top +0.25 m. The plates are 1-2 cm from
+// the body and tilted enough to follow the chest / back slope; the bottom edge above the belly (does not go into the
+// belly region that bends while walking). The straps go over the shoulders.
 func TeamVest(mesh, c)
 {
     var vest = CreateEntity("Vest");
@@ -753,10 +776,11 @@ func TeamVest(mesh, c)
     var shell = {r: 0.07, g: 0.075, b: 0.085, a: 1};
     var strap = {r: 0.03, g: 0.03, b: 0.035, a: 1};
     var col = {r: c.r, g: c.g, b: c.b, a: 1};
-    // Göğüs ve sırt kabukları
+    // Chest and back shells
     VestPart(vest, "Chest Plate", 0, 0.04, 0.166, 0.3, 0.2, 0.025, -14, shell, false);
     VestPart(vest, "Back Plate", 0, 0.07, -0.18, 0.32, 0.22, 0.025, 10, shell, false);
-    // Yan kayışlar (kaburgaların yanı) ve omuz kayışları (göğüs plakasından omuz üstünden sırta)
+    // Side straps (beside the ribs) and shoulder straps (from the chest plate over the shoulder to
+    // the back)
     VestPart(vest, "Side Strap L", -0.214, 0.0, -0.005, 0.016, 0.05, 0.31, 0, strap, false);
     VestPart(vest, "Side Strap R", 0.214, 0.0, -0.005, 0.016, 0.05, 0.31, 0, strap, false);
     foreach (var sx in [-0.115, 0.115])
@@ -767,7 +791,8 @@ func TeamVest(mesh, c)
         VestPart(vest, "Shoulder Back " + side, sx, 0.212, -0.14, 0.055, 0.1, 0.016, 32, strap, false);
         VestPart(vest, "Shoulder Sensor " + side, sx, 0.271, -0.01, 0.05, 0.012, 0.06, 0, col, true);
     }
-    // Takım renginde sensörler (önde ortada şerit + halka, arkada şerit)
+    // Sensors in the team colour (a stripe + a ring in the middle at the front, a stripe at the
+    // back)
     VestPart(vest, "Glow", 0, 0.045, 0.181, 0.12, 0.05, 0.01, -14, col, true);
     VestPart(vest, "Glow Ring", 0, 0.045, 0.179, 0.24, 0.012, 0.008, -14, col, true);
     VestPart(vest, "GlowBack", 0, 0.08, -0.195, 0.12, 0.05, 0.01, 10, col, true);
@@ -783,7 +808,8 @@ func Game(mode, scoreLimit, timeLimit)
     return g;
 }
 
-// Çatışma arenası: 64 x 64 m, duvarlar, ortada kule, siper blokları, rampalar (Arena Shooter / TPS / Laser Tag)
+// A combat arena: 64 x 64 m, walls, a tower in the middle, cover blocks, ramps (Arena Shooter / TPS / Laser
+// Tag)
 func CombatArena(floorTex, wallTex, coverTex, accentTex)
 {
     Box("Floor", 0, -1, 0, 64, 1, 64, floorTex);
@@ -791,13 +817,13 @@ func CombatArena(floorTex, wallTex, coverTex, accentTex)
     Box("Wall South", 0, 0, 32.5, 66, 5, 1, wallTex);
     Box("Wall East", 32.5, 0, 0, 1, 5, 64, wallTex);
     Box("Wall West", -32.5, 0, 0, 1, 5, 64, wallTex);
-    // Orta kule: iki kat, rampalı
+    // The central tower: two floors, with ramps
     Box("Tower", 0, 0, 0, 8, 3, 8, coverTex);
     Ramp("Tower Ramp N", 0, 0, -11, 7, 3, 3, 0, coverTex);
     Ramp("Tower Ramp S", 0, 0, 11, 7, 3, 3, 180, coverTex);
     Box("Tower Wall A", -3.75, 3, 0, 0.5, 1.1, 8, accentTex);
     Box("Tower Wall B", 3.75, 3, 0, 0.5, 1.1, 8, accentTex);
-    // Siperler: alçak duvarlar ve kasalar
+    // Cover: low walls and crates
     var covers = [[-14, -14, 6, 1.2, 1], [14, 14, 6, 1.2, 1], [-14, 14, 1, 1.2, 6], [14, -14, 1, 1.2, 6],
                   [-22, 0, 1, 2.2, 8], [22, 0, 1, 2.2, 8], [0, -22, 8, 2.2, 1], [0, 22, 8, 2.2, 1],
                   [-8, -24, 2, 2, 2], [8, 24, 2, 2, 2], [-24, -8, 2, 2, 2], [24, 8, 2, 2, 2],
@@ -814,7 +840,7 @@ func CombatArena(floorTex, wallTex, coverTex, accentTex)
     Cylinder("Pillar SE", 20, 0, 18, 1.2, 5, coverTex);
 }
 
-// Takım doğuş noktaları ("Spawn <takım> <i>"): Health.Respawn buradan seçer
+// Team spawn points ("Spawn <team> <i>"): Health.Respawn picks from here
 func SpawnPoint(team, i, x, z, yaw)
 {
     var s = CreateEntity("Spawn " + team + " " + i);
@@ -823,9 +849,9 @@ func SpawnPoint(team, i, x, z, yaw)
     return s;
 }
 
-// ---------------------------------------------------------------------------------------------- araç (vehicle)
+// ---------------------------------------------------------------------------------------------- vehicle
 
-// Araç (Vehicle şablonları): kök (Rigidbody + Box Collider + VehicleController) / Body / tekerlekler (Wheel Collider) / görsel tekerlekler
+// A vehicle (the Vehicle templates): root (Rigidbody + Box Collider + VehicleController) / Body / wheels (Wheel Collider) / visual wheels
 func VehicleCar(name, x, y, z, yaw, paint, offroad)
 {
     var car = CreateEntity(name);
@@ -841,7 +867,8 @@ func VehicleCar(name, x, y, z, yaw, paint, offroad)
     EntitySetComponentField(car, "BoxCollider", "Offset", {x: 0, y: 0.62, z: -0.1});
     EntitySetComponentField(car, "BoxCollider", "Size", {x: 1.96, y: 0.62, z: 4.2});
     AddScript(car, "Assets/Vehicles/Scripts/VehicleController.cqs");
-    // Arazi ayarı: dört çeker, uzun süspansiyon, yumuşak yay, düşük hızda çok tork
+    // Off-road setting: four-wheel drive, long suspension, a soft spring, a lot of torque at low
+    // speed
     if (offroad) { SetFields(car, {driveMode: 2, maxSpeedKmh: 150, finalDrive: 4.6, downforce: 0.0, highSpeedSteerAngle: 14, antiRoll: 4000}); }
     IgnoreFromNav(car);
     var body = CreateEntity("Body");
@@ -849,7 +876,8 @@ func VehicleCar(name, x, y, z, yaw, paint, offroad)
     EntitySetPosition(body, 0, 0, 0);
     EntityAddComponent(body, "Model");
     EntitySetComponentField(body, "Model", "FilePath", "Assets/Vehicles/Models/ConceptCar/Body_" + paint + ".glb");
-    // İç döşeme ve fren kaliperleri ayrı modeller (Car Configurator bunları ayrı ayrı değiştirir)
+    // The interior and the brake calipers are separate models (Car Configurator changes them
+    // separately)
     foreach (var part in [{n: "Interior", f: "Interior_" + paint}, {n: "Calipers", f: "Calipers_Red"}])
     {
         var pe = CreateEntity(part.n);
@@ -920,7 +948,7 @@ func VehicleCar(name, x, y, z, yaw, paint, offroad)
     return car;
 }
 
-// Araç kamerası (VehicleCamera betiği: takip, etrafa bakma, C ile görünüm)
+// The vehicle camera (the VehicleCamera script: follow, look around, view with C)
 func VehicleCameraRig(x, y, z, yaw)
 {
     var cam = CreateEntity("Camera");
@@ -936,7 +964,8 @@ func VehicleCameraRig(x, y, z, yaw)
     return cam;
 }
 
-// Araç HUD'u: sağ alt hız + vites + devir çubuğu; race = true ise sol üst tur / süre, fark, sonuç paneli
+// The vehicle HUD: speed + gear + an RPM bar at the bottom right; if race = true, lap / time, delta and
+// a result panel at the top left
 func VehicleHUD(race, hint)
 {
     var hud = UICreateCanvas("HUD");
@@ -973,11 +1002,11 @@ func VehicleHUD(race, hint)
     return hud;
 }
 
-// ---------------------------------------------------------------------------------------------- şehir meydanı
-// Crowd ve Short Film şablonlarının ortak seti (Resources/Templates/Shared/Plaza): taş döşeli meydan, dükkânlı iki-üç
-// katlı binalar, tenteler, ağaçlar, sokak lambaları, çeşme, banklar, kafe ve çiçeklikler. PlazaSet() hepsini kurar.
+// ---------------------------------------------------------------------------------------------- city square
+// The shared set of the Crowd and Short Film templates (Resources/Templates/Shared/Plaza): a stone-paved square, two- to three-storey
+// buildings with shops, awnings, trees, street lamps, a fountain, benches, a cafe and planters. PlazaSet() sets them all up.
 var PLAZA = "Assets/Plaza/";
-// Kurulan sokak lambası başlıkları ve duvar fenerleri (Short Film ışıkları bunlara ekler)
+// The street lamp heads and wall lanterns set up (the Short Film lights add to them)
 var PLAZA_LAMP_HEADS = [];
 var PLAZA_WALL_LANTERNS = [];
 var PLAZA_STONE = {r: 0.86, g: 0.83, b: 0.77, a: 1};
@@ -995,7 +1024,8 @@ func PlazaSurface(name, x, y, z, sx, sy, sz, tex, tiling, color, rough)
     return e;
 }
 
-// Cephe kutusu: dünya hizalı doku; yatayda 10 m = 1 tekrar, dikeyde kat yüksekliği (ox / oy: bölme ve kat hizası)
+// A facade box: a world-aligned texture; horizontally 10 m = 1 repeat, vertically the floor height (ox / oy: the
+// bay and floor alignment)
 func PlazaFacadeBox(name, x0, x1, z0, z1, y0, h, tex, tilingY, ox)
 {
     var e = Static(Mesh(name, "Cube", (x0 + x1) / 2.0, y0 + h / 2.0, (z0 + z1) / 2.0, x1 - x0, h, z1 - z0, "", {r: 1, g: 1, b: 1, a: 1}));
@@ -1004,11 +1034,12 @@ func PlazaFacadeBox(name, x0, x1, z0, z1, y0, h, tex, tilingY, ox)
     EntitySetComponentField(e, "MeshRenderer", "Tiling", {x: 0.1, y: tilingY});
     EntitySetComponentField(e, "MeshRenderer", "Offset", {x: ox, y: -y0 * tilingY});
     EntitySetComponentField(e, "MeshRenderer", "Roughness", 0.8);
-    IgnoreFromNav(e);            // yürünebilir alanı zemin kutuları belirler (çatılar NavMesh'e girmez, pişirme hızlı)
+    IgnoreFromNav(e);            // the ground boxes set the walkable area (the roofs do not go into the NavMesh, baking is fast)
     return e;
 }
 
-// Bina: zemin kat dükkân (4.5 m) + 2 ya da 3 konut katı (3.2 m) + taş korniş + düz çatı
+// A building: a ground-floor shop (4.5 m) + 2 or 3 residential floors (3.2 m) + a stone cornice + a
+// flat roof
 var plazaBuildingCount = 0;
 func PlazaBuilding(x0, x1, z0, z1, floors, ox, withShop)
 {
@@ -1030,7 +1061,7 @@ func PlazaBuilding(x0, x1, z0, z1, floors, ox, withShop)
     return top;
 }
 
-// Duvar feneri (Poly Haven, CC0): kol +Z yönünde 0.8 m; cepheye monte
+// A wall lantern (Poly Haven, CC0): the arm 0.8 m in the +Z direction; mounted on the facade
 func PlazaWallLantern(x, y, z, yaw)
 {
     var l = CreateEntity("Wall Lantern");
@@ -1040,7 +1071,7 @@ func PlazaWallLantern(x, y, z, yaw)
     PLAZA_WALL_LANTERNS.Add(l);
 }
 
-// Vitrin önü (yaya buraya gelip cepheye döner)
+// The shop window front (a pedestrian comes here and turns to the facade)
 var plazaSpotCount = 0;
 func PlazaWindowSpot(x, z, yaw)
 {
@@ -1051,7 +1082,8 @@ func PlazaWindowSpot(x, z, yaw)
     EntitySetTag(s, "Window Spot");
 }
 
-// Çizgili kanvas tente: cepheden 22 derece eğimle dışarı uzanır, ön kenarda sarkan saçak (make_plaza_props.py dokuları)
+// A striped canvas awning: reaches out from the facade at a 22 degree slope, a hanging valance at the front edge (the
+// make_plaza_props.py textures)
 var PLAZA_AWNINGS = [PLAZA + "Textures/awning_red.png", PLAZA + "Textures/awning_green.png", PLAZA + "Textures/awning_navy.png", PLAZA + "Textures/awning_terracotta.png"];
 var plazaAwningCount = 0;
 func PlazaAwning(wx, wz, yaw)
@@ -1080,8 +1112,8 @@ func PlazaAwning(wx, wz, yaw)
     IgnoreFromNav(valance);
 }
 
-// Ağaç (make_plaza_props.py): NavMesh'ten hariç (taç kartları yürünebilir ada oluşturmasın); gövdenin içinde gizli
-// silindir NavMesh'te engel olur. Dibinde dökme demir ızgara.
+// A tree (make_plaza_props.py): excluded from the NavMesh (so the crown cards do not form walkable islands); a
+// hidden cylinder inside the trunk is an obstacle in the NavMesh. A cast iron grate at its foot.
 var plazaTreeCount = 0;
 func PlazaTree(x, z)
 {
@@ -1100,11 +1132,11 @@ func PlazaTree(x, z)
     IgnoreFromNav(grate);
 }
 
-// Zemin: taş döşeme, çeşme çevresinde granit halka, üç sokak, altta geniş zemin
+// Ground: stone paving, a granite ring around the fountain, three streets, a wide ground below
 func PlazaGround()
 {
     PlazaSurface("Plaza", 0, -0.1, 0, 40, 0.2, 30, PLAZA + "Textures/plaza_pavers.jpg", 0.45, {r: 0.76, g: 0.74, b: 0.7, a: 1}, 0.75);
-    // Çeşmenin çevresinde koyu granit halka (taş zemin düzlüğünü böler)
+    // A dark granite ring around the fountain (breaks the flatness of the stone ground)
     var ring = Mesh("Granite Ring", "Cylinder", 0, 0.005, 0, 11.2, 0.01, 11.2, PLAZA + "Textures/cobble.jpg", {r: 0.5, g: 0.5, b: 0.52, a: 1});
     EntitySetComponentField(ring, "MeshRenderer", "Tiling", {x: 0.6, y: 0.6});
     EntitySetComponentField(ring, "MeshRenderer", "Roughness", 0.55);
@@ -1116,39 +1148,40 @@ func PlazaGround()
     IgnoreFromNav(under);
 }
 
-// Binalar: dört yanda sıralar, köşe blokları, sis içindeki uzak siluet
+// Buildings: rows on four sides, corner blocks, a distant silhouette in the fog
 func PlazaBuildings()
 {
-    // Kuzey sırası (cephe z = -15, meydana bakar), arkası derin
+    // The north row (facade z = -15, facing the square), deep at the back
     for (var i = 0; i < 4; i++) { PlazaBuilding(-20 + i * 10, -10 + i * 10, -35, -15, i % 2 == 0 ? 2 : 3, 0.0, true); }
-    // Güney sırası (cephe z = 15), x 0..10 sokak
+    // The south row (facade z = 15), x 0..10 a street
     PlazaBuilding(-20, -10, 15, 35, 3, 0.0, true);
     PlazaBuilding(-10, 0, 15, 35, 2, 0.0, true);
     PlazaBuilding(10, 20, 15, 35, 2, 0.0, true);
-    PlazaBuilding(-10, 20, 35, 45, 3, 0.0, false);          // sokağın sonunu kapatan bina
-    // Batı / doğu sıraları (cephe x = ±20), z -5..5 sokak; ±X yüzleri için bölme hizası ox 0.5
+    PlazaBuilding(-10, 20, 35, 45, 3, 0.0, false);          // the building closing the end of the street
+    // The west / east rows (facade x = ±20), z -5..5 a street; bay alignment ox 0.5 for the ±X
+    // faces
     foreach (var side in [-1, 1])
     {
         PlazaBuilding(side < 0 ? -40 : 20, side < 0 ? -20 : 40, -15, -5, 2, 0.5, true);
         PlazaBuilding(side < 0 ? -40 : 20, side < 0 ? -20 : 40, 5, 15, 3, 0.5, true);
-        PlazaBuilding(side < 0 ? -50 : 40, side < 0 ? -40 : 50, -15, 15, 3, 0.5, false);   // sokak sonu
+        PlazaBuilding(side < 0 ? -50 : 40, side < 0 ? -40 : 50, -15, 15, 3, 0.5, false);   // street end
     }
-    // Köşe blokları (yukarıdan bakınca çatılar kesintisiz)
+    // Corner blocks (the roofs are continuous seen from above)
     PlazaBuilding(-40, -20, -35, -15, 3, 0.5, false);
     PlazaBuilding(20, 40, -35, -15, 2, 0.5, false);
     PlazaBuilding(-40, -20, 15, 35, 2, 0.0, false);
     PlazaBuilding(20, 40, 15, 35, 3, 0.0, false);
-    // Uzak siluet: daha yüksek bloklar (sis içinde şehir devam eder)
+    // A distant silhouette: taller blocks (the city goes on in the fog)
     var skyline = [{x: -70, z: -60, w: 24, d: 20, f: 5}, {x: -30, z: -70, w: 30, d: 18, f: 6}, {x: 15, z: -65, w: 26, d: 22, f: 4},
                    {x: 60, z: -55, w: 22, d: 26, f: 6}, {x: 75, z: 5, w: 20, d: 30, f: 5}, {x: 65, z: 60, w: 26, d: 20, f: 4},
                    {x: 10, z: 75, w: 30, d: 20, f: 6}, {x: -45, z: 65, w: 24, d: 24, f: 5}, {x: -78, z: 10, w: 20, d: 30, f: 6}];
     foreach (var b in skyline) { PlazaBuilding(b.x - b.w / 2.0, b.x + b.w / 2.0, b.z - b.d / 2.0, b.z + b.d / 2.0, b.f, 0.0, false); }
 }
 
-// Vitrin önleri (yaya hedefleri) ve duvar fenerleri
+// Shop window fronts (pedestrian targets) and wall lanterns
 func PlazaShopfronts()
 {
-    // Dükkân bölmeleri: 0, 2, 3 vitrin; 1 kapı (doku: shop_a / shop_b)
+    // Shop bays: 0, 2, 3 windows; 1 door (texture: shop_a / shop_b)
     for (var m = 0; m < 4; m++)
     {
         var mx = -20 + m * 10;
@@ -1173,7 +1206,7 @@ func PlazaShopfronts()
     }
 }
 
-// Dükkân tenteleri
+// Shop awnings
 func PlazaAwnings()
 {
     for (var aw = 0; aw < 4; aw++) { PlazaAwning(-15 + aw * 10, -15.0, 0); }
@@ -1185,14 +1218,14 @@ func PlazaAwnings()
     }
 }
 
-// Ağaçlar ve sokak lambaları
+// Trees and street lamps
 func PlazaTreesAndLamps()
 {
     foreach (var tp in [{x: -10.5, z: -10.2}, {x: 10.8, z: -9.6}, {x: -10.8, z: 10.2}, {x: 10.5, z: 10.4}, {x: -16.2, z: -3.2}, {x: 16.2, z: 3.2}])
     {
         PlazaTree(tp.x, tp.z);
     }
-    // Sokak lambası: koyu yeşil döküm direk, fener başlığı (gündüz kapalı cam)
+    // A street lamp: a dark green cast post, a lantern head (glass off in the daytime)
     foreach (var lp in [{x: 6.0, z: 6.0}, {x: -6.0, z: 6.0}, {x: 6.0, z: -6.0}, {x: -6.0, z: -6.0}])
     {
         var post = Mesh("Street Lamp Post", "Cylinder", lp.x * 1.42, 2.0, lp.z * 1.42, 0.13, 4.0, 0.13, "", {r: 0.08, g: 0.13, b: 0.1, a: 1});
@@ -1212,7 +1245,7 @@ func PlazaTreesAndLamps()
     }
 }
 
-// Çeşme: havuz, sütun, çanak, su jetleri (parçacık)
+// The fountain: basin, column, bowl, water jets (particles)
 func PlazaFountain()
 {
     var basin = Static(Mesh("Fountain Basin", "Cylinder", 0, 0.28, 0, 7.0, 0.56, 7.0, "", PLAZA_STONE));
@@ -1237,7 +1270,7 @@ func PlazaFountain()
     EntitySetRotation(fall, -90, 0, 0);
 }
 
-// Çeşmeye dönük banklar; her bankta iki oturma yeri ("Seat" etiketli)
+// Benches facing the fountain; two seats on every bench (tagged "Seat")
 func PlazaBenches()
 {
     for (var bi = 0; bi < 8; bi++)
@@ -1250,14 +1283,14 @@ func PlazaBenches()
         var bench = CreateEntity("Bench " + (bi + 1));
         EntityAddComponent(bench, "Model");
         EntitySetComponentField(bench, "Model", "FilePath", PLAZA + "Props/painted_wooden_bench.glb");
-        Static(bench);   // çarpıştırıcı modele sığar (model önce)
+        Static(bench);   // the collider fits the model (the model first)
         EntitySetPosition(bench, bx, 0, bz);
         EntitySetRotation(bench, 0, yaw, 0);
         EntitySetScale(bench, 1.25, 1.0, 1.0);
         var yr = MathDegToRad(yaw);
         foreach (var sd in [{n: "A", s: -0.36}, {n: "B", s: 0.36}])
         {
-            // Yerel (s, 0, 0.27) -> dünya: oturan kişi bankın önüne doğru bakar
+            // Local (s, 0, 0.27) -> world: a seated person looks toward the front of the bench
             var seat = CreateEntity("Seat " + (bi + 1) + " " + sd.n);
             EntitySetPosition(seat, bx + MathCos(yr) * sd.s + MathSin(yr) * 0.27, 0, bz - MathSin(yr) * sd.s + MathCos(yr) * 0.27);
             EntitySetRotation(seat, 0, yaw, 0);
@@ -1266,7 +1299,7 @@ func PlazaBenches()
     }
 }
 
-// Kafe masaları, çiçeklikler, çiçek kutuları
+// Cafe tables, planters, flower boxes
 func PlazaCafeAndPlanters()
 {
     foreach (var cx in [2.0, 5.2, 8.4])
@@ -1283,7 +1316,8 @@ func PlazaCafeAndPlanters()
         var box = Static(Mesh("Planter", "Cube", pc.x, 0.3, pc.z, 2.2, 0.6, 2.2, "", PLAZA_STONE));
         EntitySetComponentField(box, "MeshRenderer", "Roughness", 0.7);
         var soil = Mesh("Planter Soil", "Cube", pc.x, 0.6, pc.z, 1.9, 0.04, 1.9, "", {r: 0.2, g: 0.15, b: 0.11, a: 1});
-        // Budanmış şimşir (çiçeklik içinde), hafif yuvarlatılmış: alt geniş gövde + üst daha dar katman
+        // A trimmed boxwood (in a planter), slightly rounded: a wide body below + a narrower layer
+        // above
         var hedge = Mesh("Planter Hedge", "Cube", pc.x, 1.02, pc.z, 1.85, 0.84, 1.85, PLAZA + "Textures/hedge_leaves.jpg", {r: 1, g: 1, b: 1, a: 1});
         EntitySetComponentField(hedge, "MeshRenderer", "Roughness", 0.9);
         var hedgeTop = Mesh("Planter Hedge Top", "Cube", pc.x, 1.5, pc.z, 1.55, 0.2, 1.55, PLAZA + "Textures/hedge_leaves.jpg", {r: 1, g: 1, b: 1, a: 1});
@@ -1297,14 +1331,14 @@ func PlazaCafeAndPlanters()
         Static(pl);
         EntitySetPosition(pl, pb.x, 0, pb.z);
         EntitySetRotation(pl, 0, MathAbs(pb.x) > 18 ? 90 : 0, 0);
-        // Kutuda budanmış şimşir
+        // A trimmed boxwood in a box
         var along18 = MathAbs(pb.x) > 18;
         var bh = Mesh("Flower Box Hedge", "Cube", pb.x, 0.56, pb.z, along18 ? 0.36 : 1.12, 0.26, along18 ? 1.12 : 0.36, PLAZA + "Textures/hedge_leaves.jpg", {r: 1, g: 1, b: 1, a: 1});
         EntitySetComponentField(bh, "MeshRenderer", "Roughness", 0.9);
     }
 }
 
-// Sokak uçları ("Exit" etiketli)
+// The street ends (tagged "Exit")
 func PlazaExits()
 {
     foreach (var ex in [{x: 5, z: 31.5}, {x: -36.5, z: 0}, {x: 36.5, z: 0}])
@@ -1315,7 +1349,7 @@ func PlazaExits()
     }
 }
 
-// Meydanın tamamı (aydınlatma ayrı: şablon kendi ışığını kurar)
+// The whole square (the lighting is separate: the template sets up its own light)
 func PlazaSet()
 {
     PlazaGround();

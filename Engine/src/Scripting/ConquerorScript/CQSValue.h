@@ -20,7 +20,7 @@ namespace Conqueror::CQS
         Int,
         Float,
         String,     // unused (strings are Object/String objects); kept for compatibility with old code
-        Object      // Heap nesnesi: String, Instance, List, Map, Function, ...
+        Object      // A heap object: String, Instance, List, Map, Function, ...
     };
 
     // ── Object Types (heap-allocated) ──
@@ -167,7 +167,7 @@ namespace Conqueror::CQS
     struct CQSPropertyCache
     {
         CQSClassObject* Class = nullptr;
-        int32_t         Slot = -1;          // alan slotu (-1: yok)
+        int32_t         Slot = -1;          // the field slot (-1: none)
         const Value*    Method = nullptr;   // method (a stable address in the Methods table)
     };
 
@@ -278,7 +278,7 @@ namespace Conqueror::CQS
         std::string                            ClassName;
         CQSClassObject*                        Class = nullptr;
         std::vector<Value>                     Slots;      // class fields (FieldIndex order)
-        std::unordered_map<std::string, Value> Fields;     // sonradan eklenen dinamik alanlar
+        std::unordered_map<std::string, Value> Fields;     // dynamic fields added later
         uint32_t                               EntityHandle = 0xFFFFFFFF;
 
         explicit CQSInstanceObject(const std::string& className) : CQSObject(ObjectType::Instance), ClassName(className) {}
@@ -288,7 +288,7 @@ namespace Conqueror::CQS
     struct CQSBoundMethodObject : CQSObject
     {
         Value Receiver;
-        Value Method;     // closure ya da native
+        Value Method;     // a closure or native
         CQSBoundMethodObject(Value receiver, Value method) : CQSObject(ObjectType::BoundMethod), Receiver(receiver), Method(method) {}
     };
 

@@ -2,23 +2,24 @@
 
 #ifdef CQ_VULKAN_ENABLED
 
-// GL -> Vulkan çeviri katmanı (ANGLE/Zink yaklaşımı). Motorun ve ImGui'nin kullandığı GL 4.5 alt kümesi
-// glad işlev göstericileri üzerinden buraya yönlenir; komutlar Vulkan'a kaydedilir.
+// GL -> Vulkan translation layer (the ANGLE/Zink approach). The GL 4.5 subset the engine and ImGui use is routed here
+// through the glad function pointers; the commands are recorded into Vulkan.
 //
-// Temel kurallar:
-//  * Tüm görüntüler VK_IMAGE_LAYOUT_GENERAL düzenindedir; geçişler kaba tam bariyerlerle sıralanır.
-//  * Görüntüler GL yönünde tutulur (satır 0 = alt). Sunumda takas zincirine dikey çevrilerek kopyalanır,
-//    böylece gl_FragCoord, glViewport, glReadPixels ve dokuya çizim GL ile birebir aynıdır.
-//  * GL derinlik aralığı [-1,1] köşe gölgelendiricisinin sonuna eklenen dönüşümle Vulkan [0,1]'e eşlenir;
-//    ön yüz sarımı ters çevrilir (Vulkan alan formülü işaret farkı).
-//  * Arabellekler GL gibi davranır: güncelleme, daha önce kaydedilmiş çizimleri etkilemez (yeniden adlandırma).
+// Basic rules:
+//  * All images are in the VK_IMAGE_LAYOUT_GENERAL layout; transitions are ordered with coarse full barriers.
+//  * Images are kept in the GL orientation (row 0 = bottom). At present they are copied into the swap chain flipped vertically,
+//    so gl_FragCoord, glViewport, glReadPixels and drawing into a texture are exactly the same as in GL.
+//  * The GL depth range [-1,1] is mapped to Vulkan's [0,1] with a transform appended to the end of the vertex shader;
+//    the front-face winding is reversed (the sign difference of the Vulkan area formula).
+//  * Buffers behave like GL: an update does not affect draws recorded earlier (renaming).
 
 #include "VulkanCore.h"
 #include "../GLEmu/GLEmuCommon.h"
 
 #include <glad/glad.h>
 
-// 1.3 çekirdek işlevleri sürüm bağımsız dağıtım tablosundan (1.2 + KHR/EXT sürücülerinde de çalışır)
+// The 1.3 core functions from the version-independent dispatch table (works on 1.2 + KHR/EXT drivers
+// too)
 #define vkCmdBeginRendering ::Conqueror::VK::g_Fn.CmdBeginRendering
 #define vkCmdEndRendering ::Conqueror::VK::g_Fn.CmdEndRendering
 #define vkCmdSetCullMode ::Conqueror::VK::g_Fn.CmdSetCullMode
@@ -48,14 +49,14 @@ namespace Conqueror::VkGL
         uint32_t Width = 0, Height = 0, Levels = 0, Layers = 1, Samples = 1;
         bool Immutable = false;
         bool Integer = false;
-        uint32_t DefinedLevels = 0;         // bit maskesi (değişken dokular düzey düzey tanımlanır)
+        uint32_t DefinedLevels = 0;         // bit mask (mutable textures are defined level by level)
         VkImage Image = VK_NULL_HANDLE;
         VkDeviceMemory Memory = VK_NULL_HANDLE;
         VkImageView SampledView = VK_NULL_HANDLE;
         int SampledViewLevels = 0;
-        bool StorageCapable = false;        // görüntü VK_IMAGE_USAGE_STORAGE_BIT ile (ilk glBindImageTexture'da yükseltilir, 307)
-        std::unordered_map<uint32_t, VkImageView> AttachmentViews;   // düzey | katman << 8
-        // Örnekleyici parametreleri
+        bool StorageCapable = false;        // the image with VK_IMAGE_USAGE_STORAGE_BIT (upgraded on the first glBindImageTexture, 307)
+        std::unordered_map<uint32_t, VkImageView> AttachmentViews;   // level | layer << 8
+        // Sampler parameters
         GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
         GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
         GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
@@ -66,33 +67,33 @@ namespace Conqueror::VkGL
 
     struct Buffer
     {
-        std::vector<uint8_t> Shadow;        // GL'nin gördüğü içerik
-        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // CPU'nun yazdığı aralık (GPU'ya ait arabellekte yalnız bu yüklenir, 307)
+        std::vector<uint8_t> Shadow;        // The contents GL sees
+        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // The range the CPU wrote (only this is uploaded in a GPU-owned buffer, 307)
         GLenum Usage = GL_STATIC_DRAW;
-        bool Dirty = true;                  // gölge kopya GPU sürümünden yeni
-        // Kalıcı (adanmış) sürüm
+        bool Dirty = true;                  // the shadow copy is newer than the GPU version
+        // The persistent (dedicated) version
         VkBuffer Dedicated = VK_NULL_HANDLE;
         VkDeviceMemory Memory = VK_NULL_HANDLE;
         uint8_t* Mapped = nullptr;
         VkDeviceSize DedicatedSize = 0;
-        uint64_t DedicatedLastUse = 0;      // son kullanan gönderim
-        // Geçerli sürüm (adanmış ya da bu karenin halkası)
+        uint64_t DedicatedLastUse = 0;      // the last submit that used it
+        // The current version (dedicated or this frame's ring)
         VkBuffer Current = VK_NULL_HANDLE;
         VkDeviceSize CurrentOffset = 0;
         bool CurrentIsRing = false;
         uint64_t RingFrame = 0;
-        size_t HighWater = 0;               // yazılmış en yüksek bayt (kopyalar bununla sınırlı)
-        bool GpuOwned = false;              // hesaplama gölgelendiricisi yazar (depolama / dolaylı arabellek): içerik GPU'dadır, yeniden
-                                            // adlandırılmaz; CPU yazımları komut sırasıyla adanmış sürüme kopyalanır (307)
-        bool GpuResident = false;           // adanmış sürüm GPU'ya ait olarak oluşturuldu (gölgeyle yeniden doldurulmaz)
+        size_t HighWater = 0;               // the highest byte written (copies are limited by it)
+        bool GpuOwned = false;              // a compute shader writes it (storage / indirect buffer): the contents are on the GPU, it is not
+                                            // renamed; CPU writes are copied into the dedicated version in command order (307)
+        bool GpuResident = false;           // the dedicated version was created as GPU-owned (not refilled from the shadow)
     };
 
     struct Attachment
     {
-        uint32_t Texture = 0;               // doku adı
-        uint32_t Renderbuffer = 0;          // ya da renderbuffer adı
+        uint32_t Texture = 0;               // texture name
+        uint32_t Renderbuffer = 0;          // or renderbuffer name
         int Level = 0;
-        int Layer = 0;                      // küp yüzü
+        int Layer = 0;                      // cube face
         bool Valid() const { return Texture || Renderbuffer; }
     };
 
@@ -135,30 +136,30 @@ namespace Conqueror::VkGL
         bool DeletePending = false;
     };
 
-    // Uniform konumu: dizi elemanları ve yapı alanları ayrı konumlardır
+    // Uniform location: array elements and struct fields are separate locations
     struct UniformSlot
     {
         std::string Name;
-        uint32_t Offset = 0;                // CQ_Globals içinde
+        uint32_t Offset = 0;                // inside CQ_Globals
         GLenum Type = GL_FLOAT;             // GL_FLOAT, GL_FLOAT_VEC2.., GL_INT, GL_FLOAT_MAT4..
         uint32_t MatrixStride = 16;
-        int Sampler = -1;                   // örnekleyici ise Samplers dizini
+        int Sampler = -1;                   // the Samplers index if it is a sampler
         int SamplerElement = 0;
-        int Image = -1;                     // görüntü uniform'u ise Images dizini (değer görüntü birimi)
-        uint32_t ArrayStride = 0;           // dizi tabanı için (glUniform*v sayımı)
-        int ArrayRemaining = 1;             // bu elemandan itibaren kalan eleman
+        int Image = -1;                     // the Images index if it is an image uniform (the value is the image unit)
+        uint32_t ArrayStride = 0;           // for the array base (the glUniform*v count)
+        int ArrayRemaining = 1;             // the elements remaining from this element on
     };
 
     struct SamplerBinding
     {
         std::string Name;
-        uint32_t Binding = 0;               // Vulkan tanımlayıcı bağlama noktası
+        uint32_t Binding = 0;               // the Vulkan descriptor binding point
         uint32_t Count = 1;
         GLenum Target = GL_TEXTURE_2D;      // GL_TEXTURE_2D / GL_TEXTURE_CUBE_MAP / GL_TEXTURE_2D_MULTISAMPLE
         bool Shadow = false;
         bool Integer = false;
-        bool SharedSampler = false;         // ayrık doku dizisi + tek örnekleyici (SAMPLED_IMAGE + SAMPLER)
-        uint32_t SamplerSlot = 0;           // ortak örnekleyicinin bağlama noktası
+        bool SharedSampler = false;         // a separate texture array + a single sampler (SAMPLED_IMAGE + SAMPLER)
+        uint32_t SamplerSlot = 0;           // the binding point of the shared sampler
         std::vector<int> Units;
     };
 
@@ -166,7 +167,7 @@ namespace Conqueror::VkGL
     {
         std::string Name;
         uint32_t Binding = 0;               // Vulkan
-        uint32_t GLBinding = 0;             // glBindBufferBase noktası
+        uint32_t GLBinding = 0;             // glBindBufferBase point
         uint32_t Size = 0;
     };
 
@@ -180,19 +181,19 @@ namespace Conqueror::VkGL
 
     struct Program
     {
-        std::string Label;                  // glObjectLabel (motorun gölgelendirici adı, 323)
-        uint64_t Id = 0;                    // boru hattı önbellek anahtarı (yeniden bağlamada değişir)
+        std::string Label;                  // glObjectLabel (the engine's shader name, 323)
+        uint64_t Id = 0;                    // the pipeline cache key (changes on relinking)
         std::vector<uint32_t> Shaders;
-        // Hesaplama gölgelendiricisi (307): görüntü uniform'ları ve depolama blokları; IsCompute ise köşe / parça aşaması yok
+        // Compute shader (307): image uniforms and storage blocks; if IsCompute there are no vertex / fragment stages
         bool IsCompute = false;
         uint32_t LocalSize[3] = { 1, 1, 1 };
         std::vector<GLEmu::ImageBinding> Images;
         std::vector<GLEmu::StorageBlockBinding> StorageBlocks;
-        std::vector<uint32_t> AccelStructBindings;   // 316: accelerationStructureEXT (donanım ışın sorgusu TLAS'ı)
+        std::vector<uint32_t> AccelStructBindings;   // 316: accelerationStructureEXT (the hardware ray query TLAS)
         bool Linked = false;
         std::string Log;
         VkShaderModule Vert = VK_NULL_HANDLE, Frag = VK_NULL_HANDLE;
-        VkShaderModule Comp = VK_NULL_HANDLE;          // hesaplama programı (307)
+        VkShaderModule Comp = VK_NULL_HANDLE;          // compute program (307)
         VkPipeline ComputePipeline = VK_NULL_HANDLE;
         VkDescriptorSetLayout SetLayout = VK_NULL_HANDLE;
         VkPipelineLayout Layout = VK_NULL_HANDLE;
@@ -209,33 +210,34 @@ namespace Conqueror::VkGL
         std::vector<BlockBinding> Blocks;
         std::vector<VertexInput> Inputs;
         uint32_t ColorOutputs = 1;
-        uint32_t ColorOutputMask = 1;       // parça gölgelendiricinin yazdığı çıktı konumları
+        uint32_t ColorOutputMask = 1;       // the output locations the fragment shader writes
         bool DeletePending = false;
     };
 
-    // GL_TIMESTAMP sorgusu: her glQueryCounter havuzda yeni bir dizin alır
+    // A GL_TIMESTAMP query: every glQueryCounter takes a new index in the pool
     struct QueryObject
     {
         uint32_t Index = UINT32_MAX;
-        uint64_t Serial = 0;                // yazan gönderim
+        uint64_t Serial = 0;                // the submit that writes it
         bool Written = false;
-        // Örtüşme sorgusu: Vulkan sorgusu çizim kapsamını aşamaz; her kapsam parçası ayrı dizin, sonuçlar toplanır
+        // Occlusion query: a Vulkan query cannot span a draw scope; each scope piece a separate index, the results
+        // are summed
         std::vector<uint32_t> OcclIndices;
         uint64_t OcclSerial = 0;
         bool Occlusion = false, Any = false;
     };
 
-    // GL durum makinesi
+    // The GL state machine
     struct State
     {
-        GLEmu::ComputeBindings Compute;     // glBindImageTexture / depolama arabelleği / dolaylı dispatch (307)
-        // Etkinleştirmeler
+        GLEmu::ComputeBindings Compute;     // glBindImageTexture / storage buffer / indirect dispatch (307)
+        // Enables
         bool Blend = false, DepthTest = false, CullFace = false, ScissorTest = false, StencilTest = false;
         bool PolygonOffsetFill = false, PrimitiveRestart = false;
-        // Karıştırma
+        // Blending
         GLenum BlendSrcRGB = GL_ONE, BlendDstRGB = GL_ZERO, BlendSrcA = GL_ONE, BlendDstA = GL_ZERO;
         GLenum BlendEqRGB = GL_FUNC_ADD, BlendEqA = GL_FUNC_ADD;
-        // Derinlik / yüz / poligon
+        // Depth / face / polygon
         bool DepthMask = true;
         GLenum DepthFunc = GL_LESS;
         GLenum CullMode = GL_BACK;
@@ -243,20 +245,20 @@ namespace Conqueror::VkGL
         GLenum PolygonMode = GL_FILL;
         float PolygonOffsetFactor = 0.0f, PolygonOffsetUnits = 0.0f;
         bool ColorMask[4] = { true, true, true, true };
-        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // ek başına (glColorMaski): R=1 G=2 B=4 A=8
+        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // per attachment (glColorMaski): R=1 G=2 B=4 A=8
         float LineWidth = 1.0f;
-        // Şablon
+        // Stencil
         GLenum StencilFunc = GL_ALWAYS;
         GLint StencilRef = 0;
         GLuint StencilValueMask = 0xFFFFFFFF, StencilWriteMask = 0xFFFFFFFF;
         GLenum StencilFail = GL_KEEP, StencilZFail = GL_KEEP, StencilZPass = GL_KEEP;
-        // Görünüm
+        // View
         GLint Viewport[4] = { 0, 0, 0, 0 };
         GLint Scissor[4] = { 0, 0, 0, 0 };
         float ClearColor[4] = { 0, 0, 0, 0 };
         float ClearDepth = 1.0f;
         GLint ClearStencil = 0;
-        // Bağlamalar
+        // Bindings
         uint32_t Program = 0;
         uint32_t VAO = 0;
         uint32_t ArrayBuffer = 0;
@@ -270,7 +272,7 @@ namespace Conqueror::VkGL
         std::array<uint32_t, 64> UBOBindings{};
         std::array<GLintptr, 64> UBOOffsets{};
         std::array<GLsizeiptr, 64> UBOSizes{};
-        // Piksel depolama
+        // Pixel storage
         GLint UnpackAlignment = 4, PackAlignment = 4, UnpackRowLength = 0;
         GLenum ClipOrigin = GL_LOWER_LEFT;
     };
@@ -285,7 +287,7 @@ namespace Conqueror::VkGL
         std::unordered_map<uint32_t, std::unique_ptr<VertexArray>> VertexArrays;
         std::unordered_map<uint32_t, std::unique_ptr<ShaderObject>> ShaderObjects;
         std::unordered_map<uint32_t, std::unique_ptr<Program>> Programs;
-        std::unordered_map<uint32_t, std::unique_ptr<Texture>> SamplerObjects;   // yalnızca parametreler
+        std::unordered_map<uint32_t, std::unique_ptr<Texture>> SamplerObjects;   // parameters only
         uint32_t NextSamplerName = 1;           // glGenSamplers / glCreateSamplers
         std::unordered_map<uint32_t, QueryObject> QueryObjects;
         uint32_t NextName = 1;
@@ -293,12 +295,12 @@ namespace Conqueror::VkGL
         uint64_t NextProgramId = 1;
         VertexArray DefaultVAO;             // VAO 0
 
-        // Varsayılan çerçeve arabelleği (FBO 0)
+        // The default framebuffer (FBO 0)
         Texture BackColor;
         Texture BackDepth;
         Framebuffer DefaultFB;
 
-        // Kayıt durumu
+        // Recording state
         bool Rendering = false;
         uint32_t RenderingFBO = UINT32_MAX;
         uint64_t RenderingKey = 0;
@@ -321,8 +323,8 @@ namespace Conqueror::VkGL
         VkQueryPool QueryPool = VK_NULL_HANDLE;
         VkQueryPool OcclusionPool = VK_NULL_HANDLE;
         uint32_t NextOcclusionIndex = 0;
-        QueryObject* ActiveOcclusion = nullptr;   // GL sorgusu etkin
-        bool OcclusionRunning = false;            // geçerli çizim kapsamında Vulkan sorgusu açık
+        QueryObject* ActiveOcclusion = nullptr;   // a GL query is active
+        bool OcclusionRunning = false;            // a Vulkan query is open in the current draw scope
         static constexpr uint32_t kQueryCount = 4096;
         float TimestampPeriod = 1.0f;       // ns / tik
         bool TimestampsSupported = false;
@@ -333,7 +335,7 @@ namespace Conqueror::VkGL
         Texture* NullTextureCube = nullptr;
         Texture* NullTextureInt = nullptr;
 
-        // Bilgi dizgeleri
+        // Info strings
         std::string Vendor, Renderer, Version;
         std::vector<std::string> Extensions;
         GLDEBUGPROC DebugCallback = nullptr;
@@ -343,13 +345,13 @@ namespace Conqueror::VkGL
 
     Context& Ctx();
 
-    // ── Kurulum ──
-    bool Install(std::string& error);       // glad göstericilerini bu katmana yönlendirir
+    // ── Setup ──
+    bool Install(std::string& error);       // points the glad pointers at this layer
     void Shutdown();
-    void BeginFrameResources();             // varsayılan çerçeve boyutu vb.
+    void BeginFrameResources();             // the default framebuffer size etc.
     void SwapBuffers();
 
-    // ── İç yardımcılar (VkGLObjects / VkGLDraw / VkGLShaders arasında) ──
+    // ── Internal helpers (between VkGLObjects / VkGLDraw / VkGLShaders) ──
     Texture* GetTexture(uint32_t name);
     Texture* GetRenderbuffer(uint32_t name);
     Buffer* GetBuffer(uint32_t name);
@@ -366,9 +368,9 @@ namespace Conqueror::VkGL
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
     void BufferRef(Buffer& b, VkBuffer& outBuffer, VkDeviceSize& outOffset);
-    bool EnsureStorageImage(Texture& t);    // 307: görüntüye depolama kullanımı (gerekirse yeniden oluşturup kopyalar)
+    bool EnsureStorageImage(Texture& t);    // 307: the storage usage for an image (recreates and copies if needed)
 
-    // ── GL ön yüzü kancaları (GLEmu/GLFrontEnd.inl) ──
+    // ── GL front end hooks (GLEmu/GLFrontEnd.inl) ──
     using GLEmu::Limits;
     const Limits& GetLimits();
     uint32_t ClampSamples(GLsizei samples, bool depth);
@@ -378,21 +380,21 @@ namespace Conqueror::VkGL
     void BeginOcclusion(QueryObject& q);
     void EndOcclusion(QueryObject& q);
     bool ReadOcclusion(QueryObject& q, bool wait, uint64_t& samples);
-    void StartOcclusionSegment();   // çizim kapsamı başında (VkGLDraw)
-    void StopOcclusionSegment();    // çizim kapsamı sonunda
+    void StartOcclusionSegment();   // at the start of a draw scope (VkGLDraw)
+    void StopOcclusionSegment();    // at the end of a draw scope
 
     VertexArray* CurrentVAO();
-    bool Live();                            // Vulkan cihazı hazır (kapanıştan sonra çağrılar yok sayılır)
-    void FlushAndWaitGL();                  // kaydı gönder + bekle (geri okuma)
-    bool GrowLevels(Texture& t, uint32_t levels);   // değişken dokunun mip zincirini içeriği koruyarak büyüt
+    bool Live();                            // the Vulkan device is ready (calls after shutdown are ignored)
+    void FlushAndWaitGL();                  // submit the recording + wait (read-back)
+    bool GrowLevels(Texture& t, uint32_t levels);   // grow a mutable texture's mip chain keeping the contents
     void GenerateMipmaps(Texture& t);
     void ClearTexture(Texture& t, int level, GLenum format, GLenum type, const void* data);
     void BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter);
 
     void EndRendering();
     bool EnsureRendering();
-    VkCommandBuffer TransferCmd();          // render geçişini bitirir ve bariyer koyar
-    // 316: donanım ışın sorgusu (VkGLRayQuery.cpp): kurulum / kapatma ve hesaplama dispatch'inin bağladığı TLAS
+    VkCommandBuffer TransferCmd();          // ends the render pass and places a barrier
+    // 316: hardware ray queries (VkGLRayQuery.cpp): setup / shutdown and the TLAS the compute dispatch binds
     void InstallRayQuery();
     void ShutdownRayQuery();
     VkAccelerationStructureKHR CurrentTLAS();
@@ -400,15 +402,15 @@ namespace Conqueror::VkGL
     void ClearCurrent(GLbitfield mask);
 
     bool LinkProgram(Program& p);
-    // Hesaplama gölgelendiricisi (307): geçerli program IsCompute ise dispatch (indirectBuffer 0: doğrudan x / y / z; değilse o arabellekte
-    // indirectOffset'teki üç uint), glMemoryBarrier
+    // Compute shader (307): if the current program IsCompute, dispatch (indirectBuffer 0: x / y / z directly; otherwise the three uints at
+    // indirectOffset in that buffer), glMemoryBarrier
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset);
-    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) arka uç nesnelerine hata ayıklama adı verir
+    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) gives the back-end objects a debug name
     void NameVkObject(VkObjectType type, uint64_t handle, const std::string& name);
     void MemoryBarrierGL(GLbitfield barriers);
     void TextureBarrierGL();   // 381: glTextureBarrier
-    // 307: GPU'ya ait arabellek (hesaplama gölgelendiricisinin yazdığı) kopyası / geri okuması (false: ön yüz gölge kopyayı kullanır),
-    // glFenceSync gönderim sayacı, dolaylı çizim ve katmanın sağlamadığı GL işlevleri (GetProcAddress boş döner)
+    // 307: a copy / read-back of a GPU-owned buffer (written by a compute shader) (false: the front end uses the shadow copy), the
+    // glFenceSync submit counter, indirect draws and the GL functions the layer does not provide (GetProcAddress returns null)
     bool CopyBufferGL(Buffer& src, Buffer& dst, size_t srcOffset, size_t dstOffset, size_t size);
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out);
     uint64_t SubmitSerialGL();

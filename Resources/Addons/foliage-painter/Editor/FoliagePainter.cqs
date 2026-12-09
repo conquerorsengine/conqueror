@@ -18,7 +18,7 @@ script FoliagePainter : ConquerorScript
     public bool useSelectionCenter = false;
     public int seed = 0;
 
-    // Bilgi
+    // Info
     public int lastPlaced = 0;
     public string lastGroup = "";
     public string status = "";

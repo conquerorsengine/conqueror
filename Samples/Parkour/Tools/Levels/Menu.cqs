@@ -281,7 +281,7 @@ RenderSettingSet("Post.Saturation", 1.12);
 RenderSettingSet("Post.Temperature", 0.14);
 RenderSettingSet("Post.AntiAliasing", "SMAA");
 
-// ------------------------------------------------------------------ Arka plan
+// ------------------------------------------------------------------ Background
 Platform("Start", 0, 0, 0, 14, 14, ACC0, true);
 Platform("P1", 0.08, 0.03, -16.14, 8, 8, ACC0, true);
 Platform("P2", 3.14, -0.14, -28.89, 10, 8, ACC0, true);

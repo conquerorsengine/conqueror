@@ -553,7 +553,7 @@ namespace Conqueror::D12GL
         t.DefinedLevels |= 1u << level;
     }
 
-    // ── Arabellekler ──
+    // ── Buffers ──
     D3D12_GPU_VIRTUAL_ADDRESS BufferAddress(Buffer& b, uint64_t minSize, uint64_t* size)
     {
         auto& core = Core::Get();

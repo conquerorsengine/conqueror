@@ -8,7 +8,7 @@ namespace Conqueror::CQS
 {
     namespace
     {
-        // Native/motor taban sınıfları: alan yerleşimine katkıları yok
+        // Native / engine base classes: they contribute nothing to the field layout
         bool IsNativeBaseClass(const std::string& name)
         {
             static const std::unordered_set<std::string> s_Names = {
@@ -18,7 +18,7 @@ namespace Conqueror::CQS
             return s_Names.count(name) != 0;
         }
 
-        // using/namespace ile önek olarak kullanılabilen, globallere çözülen adlar
+        // Names usable as a prefix with using/namespace, resolved to globals
         const std::unordered_set<std::string>& BuiltinNamespaces()
         {
             static const std::unordered_set<std::string> s_Names = {
@@ -67,7 +67,7 @@ namespace Conqueror::CQS
             fn->MaxStack = m_Fn->Depth;
         if (m_Fn->Depth < 0)
         {
-            // Derleyici hatası: asla olmamalı
+            // Compiler error: must never happen
             Error(m_Line, std::string("internal compiler error: negative stack depth at ") + OpCodeName(op));
             m_Fn->Depth = 0;
         }
@@ -103,7 +103,7 @@ namespace Conqueror::CQS
     int CQSCompiler::AddConstant(const Value& v)
     {
         auto& consts = m_Fn->Fn->Constants;
-        // Sayısal sabitleri tekrar kullan
+        // Reuse numeric constants
         if (v.IsInt() || v.IsFloat() || v.IsBool() || v.IsNull())
         {
             for (size_t i = 0; i < consts.size(); ++i)
@@ -174,7 +174,7 @@ namespace Conqueror::CQS
         state.Fn->IsMethod = isMethod;
         state.IsMethod = isMethod;
         state.Class = m_Class;
-        // slot 0: this (metot) ya da çağrılan fonksiyon
+        // slot 0: this (method) or the called function
         Local self;
         self.Name = isMethod ? "this" : "";
         self.Slot = 0;
@@ -217,7 +217,8 @@ namespace Conqueror::CQS
         Emit(OpCode::ReturnNull);
         CQSFunctionObject* fn = EndFunction();
 
-        // Tanımsız adlar: ne bu dosyada ne de VM'de (native, yerleşik, yüklü betikler) tanımlı
+        // Undefined names: defined neither in this file nor in the VM (native, built-in, loaded
+        // scripts)
         std::vector<std::pair<int, std::string>> unknown;
         for (auto& [slot, line] : m_GlobalRefs)
             if (!m_GlobalDefs.count(slot) && !m_VM->IsGlobalDefined(slot))
@@ -284,7 +285,7 @@ namespace Conqueror::CQS
             else if (pending > 1) Emit(OpCode::PopN, 0, pending);
             pending = 0;
         };
-        // Yerellerin üstünde işlenen değerler olabilir (ör. switch içinde değil; deyim düzeyinde olmalı)
+        // There may be operands above the locals (e.g. not inside a switch; must be at statement level)
         int extra = Depth() - (locals.empty() ? 1 : locals.back().Slot + 1);
         if (extra > 0)
         {
@@ -429,7 +430,7 @@ namespace Conqueror::CQS
         ClassState* cs = m_Fn->Class;
         if (cs)
         {
-            // Örnek bağlamı var mı? (metot ya da metot içindeki lambda)
+            // Is there an instance context? (a method or a lambda inside a method)
             bool hasThis = (m_Fn->IsMethod && !m_Fn->IsStatic);
             if (!hasThis)
             {
@@ -460,7 +461,7 @@ namespace Conqueror::CQS
             }
             if (hasThis && cs->BaseUnknown)
             {
-                // Taban sınıf derleme anında bilinmiyor: önce this özelliği, sonra global
+                // The base class is unknown at compile time: a this property first, then a global
                 int slot = m_VM->FindGlobalSlot(name);
                 bool knownGlobal = (slot >= 0 && m_VM->IsGlobalDefined(slot)) || m_UnitClasses.count(name);
                 if (!knownGlobal)
@@ -563,7 +564,8 @@ namespace Conqueror::CQS
         if (!IsNamespaceName(root) || ResolveLocal(m_Fn, root) >= 0)
             return false;
         std::reverse(parts.begin(), parts.end());
-        // En uzun namespace önekini atla: kalan ilk parça global ad olmalı (tam olarak bir parça kalmalı)
+        // Skip the longest namespace prefix: the first remaining part must be the global name (exactly
+        // one part must remain)
         std::string prefix = root;
         size_t i = 0;
         while (i + 1 < parts.size() && IsNamespaceName(prefix + "." + parts[i]))
@@ -594,7 +596,7 @@ namespace Conqueror::CQS
             case NodeType::NamespaceStmt:
             {
                 auto* ns = static_cast<NamespaceNode*>(node.get());
-                // Game.Utils -> "Game" ve "Game.Utils"
+                // Game.Utils -> "Game" and "Game.Utils"
                 std::string acc;
                 size_t start = 0;
                 for (size_t i = 0; i <= ns->Name.size(); ++i)
@@ -640,7 +642,8 @@ namespace Conqueror::CQS
             case NodeType::ExpressionStmt:
             {
                 auto* e = static_cast<ExprStmtNode*>(node.get());
-                // Deyim düzeyinde x++ / x-- önek gibi derlenir (eski değer gerekmez)
+                // At statement level x++ / x-- compile like the prefix form (the old value is not
+                // needed)
                 if (e->Expression && e->Expression->Type == NodeType::IncDecExpr)
                     static_cast<IncDecNode*>(e->Expression.get())->Prefix = true;
                 CompileExpr(e->Expression);
@@ -662,7 +665,7 @@ namespace Conqueror::CQS
                 Error(node->Line, "'yield return' is only supported inside coroutines started with StartCoroutine (not available yet).");
                 break;
             default:
-                // Çıplak ifade (REPL)
+                // A bare expression (REPL)
                 CompileExpr(node);
                 Emit(OpCode::Pop);
                 break;
@@ -716,14 +719,14 @@ namespace Conqueror::CQS
         for (size_t i = 0; i < params.size(); ++i)
         {
             auto* param = static_cast<ParamNode*>(params[i].get());
-            // Parametreler çağıran tarafından yığına konmuş kabul edilir
+            // The parameters are assumed to be pushed on the stack by the caller
             ++state.Depth;
             if (state.Depth > fn->MaxStack) fn->MaxStack = state.Depth;
             DeclareLocal(param->Name, param->Line);
             if (!param->DefaultValue)
                 fn->RequiredArgs = (int)i + 1;
         }
-        // Varsayılan değerler: argüman verilmediyse hesapla
+        // Default values: compute them if the argument was not given
         for (size_t i = 0; i < params.size(); ++i)
         {
             auto* param = static_cast<ParamNode*>(params[i].get());
@@ -753,7 +756,7 @@ namespace Conqueror::CQS
         }
         else
             Emit(OpCode::ReturnNull);
-        // Kapsamı kapatma kodu gereksiz (Return yerelleri temizler); yalnızca durumu düzelt
+        // The scope-closing code is unnecessary (Return clears the locals); only fix up the state
         --state.ScopeDepth;
     }
 
@@ -770,7 +773,7 @@ namespace Conqueror::CQS
         int localSlot = -1;
         if (!global)
         {
-            // Özyineleme için önce yereli bildir
+            // Declare the local first for recursion
             Emit(OpCode::PushNull);
             localSlot = DeclareLocal(node->Name, node->Line);
         }
@@ -808,7 +811,7 @@ namespace Conqueror::CQS
         cs.Template = templ;
         cs.Enclosing = m_Class;
 
-        // Taban sınıf yerleşimi
+        // Base class layout
         std::vector<std::string> baseLayout;
         bool hasBase = !IsNativeBaseClass(templ->BaseName);
         if (hasBase)
@@ -821,7 +824,8 @@ namespace Conqueror::CQS
             {
                 baseLayout = baseCls->FieldNames;
                 for (auto& [mname, mv] : baseCls->Methods) cs.Methods.insert(mname);
-                // Birim içi şablonların metot listesi şablonda tutulmaz: ayrıca kaydedilir
+                // The method list of in-unit templates is not kept in the template: registered
+                // separately
                 auto um = m_UnitMethods.find(templ->BaseName);
                 if (um != m_UnitMethods.end())
                     cs.Methods.insert(um->second.begin(), um->second.end());
@@ -833,7 +837,7 @@ namespace Conqueror::CQS
             }
         }
 
-        // Kendi alanları
+        // Its own fields
         std::vector<VarDeclNode*> fields, statics;
         std::vector<FuncDeclNode*> methods;
         for (auto& m : node->Members)
@@ -854,7 +858,7 @@ namespace Conqueror::CQS
             }
             else if (m->Type == NodeType::BlockStmt)
             {
-                // var a, b; -> çoklu alan
+                // var a, b; -> multiple fields
                 for (auto& s : static_cast<BlockNode*>(m.get())->Statements)
                 {
                     if (s && s->Type == NodeType::VarDecl)
@@ -909,11 +913,11 @@ namespace Conqueror::CQS
         if (!cs.LayoutKnown)
             for (auto& f : templ->OwnFields) templ->FieldNames.push_back(f.Name);
         templ->ExpectedBaseFields = (hasBase && !cs.BaseUnknown) ? (int)baseLayout.size() : (hasBase ? -1 : 0);
-        // Metot adlarını kaydet (alt sınıflar derleme anında bilsin)
+        // Register the method names (so subclasses know them at compile time)
         m_UnitMethods[node->Name] = cs.Methods;
         m_UnitClasses[node->Name] = templ;
 
-        // ── Kod ──
+        // ── Code ──
         Emit(OpCode::Class, 0, AddConstant(Value::MakeObject(templ)));
         if (hasBase)
         {
@@ -928,13 +932,14 @@ namespace Conqueror::CQS
         ClassState* savedClass = m_Class;
         m_Class = &cs;
 
-        // Statik alanlar
+        // Static fields
         for (VarDeclNode* s : statics)
         {
             m_Line = s->Line;
             if (s->Initializer)
             {
-                // Statik başlatıcı sınıf bağlamında (diğer statiklere erişebilir) ama örneksiz derlenir
+                // The static initialiser is compiled in the class context (can reach the other statics)
+                // but without an instance
                 ClassState* fsClass = m_Fn->Class;
                 m_Fn->Class = &cs;
                 CompileExpr(s->Initializer);
@@ -951,7 +956,7 @@ namespace Conqueror::CQS
             Emit(OpCode::StaticField, 0, NameConstant(s->Name));
         }
 
-        // Alan başlatıcı (yalnızca bu sınıfın alanları)
+        // Field initialiser (only this class's fields)
         bool needsInit = false;
         for (VarDeclNode* f : fields)
         {
@@ -978,7 +983,7 @@ namespace Conqueror::CQS
                 else if (f->TypeName == "string")
                     Emit(OpCode::PushConst, 0, StringConstant(""));
                 else
-                    continue; // varsayılan değer sınıf oluşturulurken atanır
+                    continue; // the default value is assigned when the class is created
                 VarRef ref;
                 ref.Name = f->Name;
                 auto it = std::find(cs.Layout.begin(), cs.Layout.end(), f->Name);
@@ -999,7 +1004,7 @@ namespace Conqueror::CQS
             Emit(OpCode::Method, 3, NameConstant("<fields>"));
         }
 
-        // Metotlar
+        // Methods
         std::unordered_set<std::string> methodNames;
         for (FuncDeclNode* f : methods)
         {
@@ -1110,7 +1115,7 @@ namespace Conqueror::CQS
     {
         int loopStart = CurrentPos();
         LoopState loop;
-        loop.ContinueTarget = -1; // koşula ileri atlar
+        loop.ContinueTarget = -1; // jumps forward to the condition
         loop.LocalCount = m_Fn->Locals.size();
         loop.Depth = Depth();
         loop.TryCount = m_Fn->Trys.size();
@@ -1199,12 +1204,12 @@ namespace Conqueror::CQS
 
         int exitJump = Emit(OpCode::IterNext, vars, seqSlot, -1);
         BeginScope();
-        // IterNext değer(ler)i itti: [k] ya da [k v]
+        // IterNext pushed the value(s): [k] or [k v]
         if (vars == 1)
             DeclareLocal(node->VarName, node->Line);
         else
         {
-            // İki yerel: önce k sonra v (k derinlik-2'de)
+            // Two locals: k first, then v (k at depth-2)
             Local k;
             k.Name = node->VarName;
             k.ScopeDepth = m_Fn->ScopeDepth;
@@ -1238,7 +1243,7 @@ namespace Conqueror::CQS
         sw.TryCount = m_Fn->Trys.size();
         m_Fn->Loops.push_back(sw);
 
-        // Test zinciri: her case değeri için eşitse gövdeye atla
+        // Test chain: for every case value jump to the body if equal
         std::vector<std::vector<int>> hits(node->Cases.size());
         int defaultIndex = -1;
         for (size_t i = 0; i < node->Cases.size(); ++i)
@@ -1257,7 +1262,7 @@ namespace Conqueror::CQS
         }
         int noMatch = EmitJump(OpCode::Jump);
 
-        // Gövdeler (C# gibi alt case'e düşme yok: her gövde sona atlar)
+        // Bodies (no fall-through to the next case as in C#: every body jumps to the end)
         std::vector<int> endJumps;
         for (size_t i = 0; i < node->Cases.size(); ++i)
         {
@@ -1324,7 +1329,7 @@ namespace Conqueror::CQS
 
     void CQSCompiler::CompileBreakContinue(bool isBreak, int line)
     {
-        // continue: switch'leri atlayarak en yakın döngü
+        // continue: the nearest loop, skipping the switches
         int target = -1;
         for (int i = (int)m_Fn->Loops.size() - 1; i >= 0; --i)
         {
@@ -1373,7 +1378,7 @@ namespace Conqueror::CQS
             int handler = CurrentPos();
             SetDepth(tryDepth + 1);
             m_Line = node->CatchBody->Line;
-            // Tür filtresi: catch (MyError e)
+            // Type filter: catch (MyError e)
             const std::string& type = node->CatchTypeName;
             if (!type.empty() && type != "Exception" && type != "System.Exception" && type != "Error" && type != "any")
             {
@@ -1404,10 +1409,10 @@ namespace Conqueror::CQS
         if (node->FinallyBody)
         {
             m_Fn->Trys.pop_back();
-            // Normal yol
+            // The normal path
             CompileStatement(node->FinallyBody);
             int skip = EmitJump(OpCode::Jump);
-            // İstisna yolu: finally çalıştır, yeniden fırlat
+            // Exception path: run finally, rethrow
             int handler = CurrentPos();
             SetDepth(tryDepth + 1);
             BeginScope();
@@ -1434,7 +1439,7 @@ namespace Conqueror::CQS
         if (node->Expression)
             CompileExpr(node->Expression);
         else if (!m_Fn->CatchSlots.empty())
-            Emit(OpCode::GetLocal, 0, m_Fn->CatchSlots.back());   // catch içinde "throw;" -> yeniden fırlat
+            Emit(OpCode::GetLocal, 0, m_Fn->CatchSlots.back());   // "throw;" inside catch -> rethrow
         else
         {
             Error(node->Line, "'throw;' without an expression is only allowed inside a catch block.");
@@ -1672,7 +1677,7 @@ namespace Conqueror::CQS
                     Emit(OpCode::SetGlobal, 0, 0, GlobalSlot(globalName));
                     return;
                 }
-                // this.x = v -> doğrudan alan
+                // this.x = v -> a direct field
                 if (m->Object->Type == NodeType::ThisExpr && m_Fn->Class)
                 {
                     auto& layout = m_Fn->Class->Layout;
@@ -1761,7 +1766,7 @@ namespace Conqueror::CQS
                 m_Fn->Fn->Caches.emplace_back();
                 if (coalesce)
                 {
-                    // [obj cur] -> cur null değilse: [obj cur] -> Swap Pop -> [cur]
+                    // [obj cur] -> if cur is not null: [obj cur] -> Swap Pop -> [cur]
                     int depth = Depth();
                     int done = EmitJump(OpCode::JumpIfNotNullKeep);
                     CompileExpr(node->Value);
@@ -1940,7 +1945,7 @@ namespace Conqueror::CQS
         }
         if (callee->Type == NodeType::IdentifierExpr && m_Fn->Class)
         {
-            // Sınıf içinde çıplak metot çağrısı -> this.Metot()
+            // A bare method call inside a class -> this.Method()
             auto* id = static_cast<IdentifierNode*>(callee);
             ClassState* cs = m_Fn->Class;
             bool shadowed = ResolveLocal(m_Fn, id->Name) >= 0 || ResolveUpvalue(m_Fn, id->Name) >= 0;
@@ -2052,7 +2057,8 @@ namespace Conqueror::CQS
             CompileExpr(expr);
             if (field.empty())
             {
-                // Koleksiyon başlatıcı: new List<int> { 1, 2 } / new Map { ["a"] = 1 } desteklenmez
+                // Collection initialisers: new List<int> { 1, 2 } / new Map { ["a"] = 1 } are not
+                // supported
                 Emit(OpCode::Invoke, 1, NameConstant("Add"), (int)m_Fn->Fn->Caches.size());
                 m_Fn->Fn->Caches.emplace_back();
             }

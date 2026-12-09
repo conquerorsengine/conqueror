@@ -3,9 +3,9 @@ DESCRIPTION = "Installs a game folder built with the Conqueror Engine editor (Bu
 a launcher (/usr/bin/<app id>) and a desktop entry so the AGL application launcher can start it."
 LICENSE = "CLOSED"
 
-# local.conf (ya da bir .bbappend) içinde:
-#   CONQUEROR_GAME_DIR  = "/home/me/Builds/MyGame"   editörde derlenmiş oyun klasörü (.cqproj burada)
-#   CONQUEROR_APP_ID    = "mygame"                   Wayland app_id, /usr/bin adı ve .desktop dosyası
+# In local.conf (or a .bbappend):
+#   CONQUEROR_GAME_DIR  = "/home/me/Builds/MyGame"   the game folder built in the editor (the .cqproj is here)
+#   CONQUEROR_APP_ID    = "mygame"                   the Wayland app_id, the /usr/bin name and the .desktop file
 #   CONQUEROR_GAME_NAME = "My Game"
 CONQUEROR_GAME_DIR ??= ""
 CONQUEROR_APP_ID ??= "conqueror-game"
@@ -26,7 +26,7 @@ do_install() {
     fi
     gamedir="${datadir}/conqueror/${CONQUEROR_APP_ID}"
     install -d ${D}${gamedir}
-    # Masaüstü ikilileri (oyuncu çalıştırılabiliri ve lib/) alınmaz: oyuncu conqueror-player paketinden gelir
+    # The desktop binaries (the player executable and lib/) are not taken: the player comes from the conqueror-player package
     for entry in "${CONQUEROR_GAME_DIR}"/*; do
         [ -e "$entry" ] || continue
         name=$(basename "$entry")
@@ -50,5 +50,5 @@ do_install() {
 }
 
 FILES:${PN} = "${bindir}/${CONQUEROR_APP_ID} ${datadir}/conqueror/${CONQUEROR_APP_ID} ${datadir}/applications/${CONQUEROR_APP_ID}.desktop"
-# Oyun eklentileri (Plugins/*.so) olabilir; oyun verisi mimariden bağımsız değildir
+# There may be game plug-ins (Plugins/*.so); the game data is not architecture-independent
 INSANE_SKIP:${PN} += "file-rdeps already-stripped"

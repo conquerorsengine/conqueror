@@ -1,6 +1,6 @@
-// Conqueror Engine sayfası: tam pencere XComponent yüzeyi. XComponent lib@CQ_LIBRARY@.so'yu libraryname ile yükler; motor kendi
-// iş parçacığında yüzeye OpenGL ES ile çizer, fare / klavye / dokunma / tekerlek olayları yerel tarafta alınır
-// (Engine/src/Platform/OHOS). Motorun sistem arayüzü istekleri (imleç biçimi, belge seçici, adres açma, kapanış) burada yürütülür.
+// The Conqueror Engine page: a full-window XComponent surface. The XComponent loads lib@CQ_LIBRARY@.so with libraryname; the engine draws
+// onto the surface with OpenGL ES on its own thread, and the mouse / keyboard / touch / wheel events are received on the native side
+// (Engine/src/Platform/OHOS). The engine's system UI requests (cursor shape, document picker, opening an address, shutdown) are carried out here.
 import engine from 'lib@CQ_LIBRARY@.so';
 import { common } from '@kit.AbilityKit';
 import { fileUri, picker } from '@kit.CoreFileKit';
@@ -12,11 +12,11 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 const DOMAIN = 0x3C51;
 const TAG = 'Conqueror';
 
-// Motorun belge seçici isteği (OHOSModule.cpp ShowPicker)
+// The engine's document picker request (OHOSModule.cpp ShowPicker)
 interface PickRequest {
   id: number;
   mode: string;          // open | openMultiple | save | folder
-  extensions: string[];  // ".png" biçiminde, boş = tüm dosyalar
+  extensions: string[];  // in ".png" form, empty = all files
   defaultPath: string;
   defaultName: string;
 }
@@ -37,11 +37,11 @@ struct Index {
     }).catch((err: BusinessError) => {
       hilog.warn(DOMAIN, TAG, 'getLastWindow failed: %{public}s', JSON.stringify(err));
     });
-    // Motor iş parçacığı: HAP içeriğini çıkarır ve XComponent yüzeyini bekler
+    // The engine thread: extracts the HAP contents and waits for the XComponent surface
     engine.start([]);
   }
 
-  // Geri hareketi (tablet) ya da Esc dışı geri tuşu: motor kapanışı kendisi yürütür
+  // The back gesture (tablet) or a back key other than Esc: the engine runs the shutdown itself
   onBackPress(): boolean {
     engine.requestClose();
     return true;
@@ -106,7 +106,7 @@ struct Index {
     });
   }
 
-  // Sistem belge seçicisi; seçilen URI'ler yola çevrilir (fileUri.FileUri.path)
+  // The system document picker; the chosen URIs are turned into paths (fileUri.FileUri.path)
   private pick(request: PickRequest): void {
     const documentPicker = new picker.DocumentViewPicker(this.context);
     const filters: string[] = request.extensions.length > 0 ? ['Files|' + request.extensions.join(',')] : [];

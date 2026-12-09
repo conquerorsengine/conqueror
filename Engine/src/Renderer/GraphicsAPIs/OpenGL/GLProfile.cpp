@@ -21,7 +21,8 @@ namespace Conqueror::GLProfile
         Kind s_Requested = Kind::Auto;
         Info s_Info;
 
-        // ══════════════════════════════════════════ Özgün işlev göstericileri (sarmalananlar)
+        // ══════════════════════════════════════════ The original function pointers (the wrapped
+        // ones)
         PFNGLBINDTEXTUREPROC o_BindTexture = nullptr;
         PFNGLTEXIMAGE2DPROC o_TexImage2D = nullptr;
         PFNGLTEXSUBIMAGE2DPROC o_TexSubImage2D = nullptr;
@@ -31,20 +32,22 @@ namespace Conqueror::GLProfile
         PFNGLTEXSTORAGE2DPROC o_TexStorage2D = nullptr;
         PFNGLTEXPARAMETERIPROC o_TexParameteri = nullptr;
         PFNGLDRAWBUFFERSPROC o_DrawBuffers = nullptr;
-        bool s_FloatLinear = true;   // ES: OES_texture_float_linear (32 bit float dokular doğrusal filtrelenebilir mi)
+        bool s_FloatLinear = true;   // ES: OES_texture_float_linear (can 32-bit float textures be filtered linearly)
         PFNGLTEXSTORAGE2DMULTISAMPLEPROC o_TexStorage2DMultisample = nullptr;
         typedef void (APIENTRYP PFNQUERYCOUNTEREXTPROC)(GLuint id, GLenum target);
         typedef void (APIENTRYP PFNGETQUERYOBJECTUI64VEXTPROC)(GLuint id, GLenum pname, GLuint64* params);
         PFNQUERYCOUNTEREXTPROC o_QueryCounterEXT = nullptr;
         PFNGETQUERYOBJECTUI64VEXTPROC o_GetQueryObjectui64vEXT = nullptr;
 
-        // Doku hedefleri (DSA çağrıları hedef almaz) ve boyut kaydı (ES 3.0'da glGetTexLevelParameteriv yok)
+        // Texture targets (the DSA calls take no target) and a size record (no glGetTexLevelParameteriv on
+        // ES 3.0)
         struct TextureRecord
         {
             GLenum Target = GL_TEXTURE_2D;
             GLsizei Width = 0, Height = 0;
             GLenum InternalFormat = 0;
-            // İstenen filtreler (ES'de filtrelenemeyen biçimlerde sürücüye NEAREST karşılığı gider)
+            // The requested filters (on ES, for formats that cannot be filtered, the NEAREST
+            // counterpart goes to the driver)
             GLint MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
             bool Compare = false;
         };
@@ -68,7 +71,7 @@ namespace Conqueror::GLProfile
             }
         }
 
-        // Geçici bağlama: hedefin önceki bağını geri yükler
+        // A temporary binding: restores the target's previous binding
         struct TextureScope
         {
             GLenum Target;
@@ -109,7 +112,7 @@ namespace Conqueror::GLProfile
             ~BufferScope() { glad_glBindBuffer(GL_COPY_WRITE_BUFFER, (GLuint)Previous); }
         };
 
-        // Biçim -> piksel boyutu (okuma / temizleme yardımcıları)
+        // Format -> pixel size (read / clear helpers)
         int ComponentCount(GLenum format)
         {
             switch (format)
@@ -130,7 +133,7 @@ namespace Conqueror::GLProfile
             }
         }
 
-        // ══════════════════════════════════════════ Sarmalayıcılar
+        // ══════════════════════════════════════════ Wrappers
         void APIENTRY W_BindTexture(GLenum target, GLuint texture)
         {
             if (texture)
@@ -150,9 +153,10 @@ namespace Conqueror::GLProfile
             return (GLuint)id;
         }
 
-        // OpenGL ES 3.x'te doğrusal filtrelenemeyen biçimler: derinlik (karşılaştırma kipi kapalıyken), 32 bit float
-        // (OES_texture_float_linear yoksa) ve tamsayı. Doğrusal filtre istenirse doku "eksik" sayılır ve örnekleme
-        // 0 döndürür (SSR, sis, hareket bulanıklığı derinliği hiç göremez) -> sürücüye NEAREST karşılığı verilir.
+        // Formats that cannot be filtered linearly on OpenGL ES 3.x: depth (while the compare mode is off), 32-bit
+        // float (without OES_texture_float_linear) and integer. If a linear filter is asked for, the texture counts
+        // as "incomplete" and sampling returns 0 (SSR, fog, motion blur never see the depth) -> the NEAREST
+        // counterpart is given to the driver.
         bool NonFilterable(const TextureRecord& r)
         {
             if (!s_Info.ES)
@@ -182,7 +186,8 @@ namespace Conqueror::GLProfile
             }
         }
 
-        // Bağlı dokunun etkin filtrelerini (kayıttaki isteğe göre) sürücüye yeniden yazar
+        // Rewrites the bound texture's effective filters (by the request in the record) to the
+        // driver
         void ApplyFilters(GLenum target, const TextureRecord& r)
         {
             if (!o_TexParameteri)
@@ -231,7 +236,7 @@ namespace Conqueror::GLProfile
             o_TexParameteri(target, pname, NonFilterable(r) ? NearestOf(param) : param);
         }
 
-        // ES: BGRA yok -> CPU'da RGBA'ya çevir
+        // ES: no BGRA -> convert to RGBA on the CPU
         const void* SwizzleBGRA(GLenum& format, GLenum type, GLsizei w, GLsizei h, const void* data, std::vector<unsigned char>& storage)
         {
             if (!s_Info.ES || format != GL_BGRA || !data || type != GL_UNSIGNED_BYTE)
@@ -244,7 +249,7 @@ namespace Conqueror::GLProfile
             return storage.data();
         }
 
-        // ES iç biçim kuralları: masaüstüne özgü iç biçimler en yakın ES karşılığına
+        // ES internal format rules: desktop-specific internal formats to the nearest ES counterpart
         GLint MapInternalFormat(GLint internalFormat)
         {
             if (!s_Info.ES) return internalFormat;
@@ -278,7 +283,7 @@ namespace Conqueror::GLProfile
             o_TexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels);
         }
 
-        // glTexStorage2D yoksa (eski masaüstü sürücü): her mip düzeyi için glTexImage2D
+        // Without glTexStorage2D (an old desktop driver): glTexImage2D for every mip level
         void APIENTRY S_TexStorage2DFallback(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height)
         {
             GLenum format = GL_RGBA, type = GL_UNSIGNED_BYTE;
@@ -318,7 +323,7 @@ namespace Conqueror::GLProfile
             RecordSize(target, 0, (GLint)internalformat, width, height);
         }
 
-        // ES: masaüstüne özgü yetenekler sessizce yok sayılır
+        // ES: desktop-specific capabilities are silently ignored
         bool IgnoredCap(GLenum cap)
         {
             if (!s_Info.ES) return false;
@@ -336,7 +341,7 @@ namespace Conqueror::GLProfile
         void APIENTRY W_Disable(GLenum cap) { if (!IgnoredCap(cap)) o_Disable(cap); }
         GLboolean APIENTRY W_IsEnabled(GLenum cap) { return IgnoredCap(cap) ? GL_FALSE : o_IsEnabled(cap); }
 
-        // ══════════════════════════════════════════ DSA taklitleri (4.5 öncesi / ES)
+        // ══════════════════════════════════════════ DSA emulations (pre-4.5 / ES)
         void APIENTRY S_CreateTextures(GLenum target, GLsizei n, GLuint* textures)
         {
             glad_glGenTextures(n, textures);
@@ -345,7 +350,7 @@ namespace Conqueror::GLProfile
                 s_Textures[textures[i]].Target = target;
                 GLint prev = 0;
                 glGetIntegerv(BindingQuery(target), &prev);
-                o_BindTexture(target, textures[i]);   // ad nesneye ancak bağlanınca dönüşür
+                o_BindTexture(target, textures[i]);   // the name becomes an object only when bound
                 o_BindTexture(target, (GLuint)prev);
             }
         }
@@ -410,8 +415,9 @@ namespace Conqueror::GLProfile
             glad_glGenerateMipmap(scope.Target);
         }
 
-        // WebGL 2: türü belirsiz bir tampon COPY_READ / COPY_WRITE hedefine ilk bağlandığında kalıcı olarak "diğer" olur ve artık
-        // ELEMENT_ARRAY_BUFFER'a bağlanamaz (WebGL 2 belirtimi 5.1). Orada nesne ilk gerçek bağlamada oluşur.
+        // WebGL 2: when a buffer of unknown type is first bound to COPY_READ / COPY_WRITE it permanently becomes "other" and can
+        // no longer be bound to ELEMENT_ARRAY_BUFFER (WebGL 2 specification 5.1). There the object is created on its first real
+        // binding.
         bool s_WebGL = false;
 
         void APIENTRY S_CreateBuffers(GLsizei n, GLuint* buffers)
@@ -435,7 +441,7 @@ namespace Conqueror::GLProfile
             glad_glBufferSubData(GL_COPY_WRITE_BUFFER, offset, size, data);
         }
 
-        // Köşe dizisi biçimleri (4.3 attrib binding) -> klasik glVertexAttribPointer
+        // Vertex array formats (4.3 attrib binding) -> the classic glVertexAttribPointer
         struct VaoState
         {
             struct Binding { GLuint Buffer = 0; GLintptr Offset = 0; GLsizei Stride = 0; GLuint Divisor = 0; };
@@ -593,13 +599,14 @@ namespace Conqueror::GLProfile
             glad_glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, renderbuffertarget, renderbuffer);
         }
 
-        // ES: glDrawBuffers listesinin i. öğesi ya GL_COLOR_ATTACHMENTi ya GL_NONE olmalı (masaüstünde herhangi bir ek).
-        // {ATTACHMENT1} gibi bir liste ES'de geçersiz sayılır ve çizim hâlâ ATTACHMENT0'a gider (MSAA çözümünde normal
-        // eki sahne renginin üstüne kopyalanıyordu) -> her ek kendi konumuna, aradakiler GL_NONE.
+        // ES: the i-th item of the glDrawBuffers list must be either GL_COLOR_ATTACHMENTi or GL_NONE (any attachment on
+        // desktop). A list like {ATTACHMENT1} counts as invalid on ES and drawing still goes to ATTACHMENT0 (in the MSAA
+        // resolve the normal attachment was copied over the scene colour) -> every attachment at its own position, the
+        // ones between GL_NONE.
 #if defined(__EMSCRIPTEN__)
-        // WebGL: etkin her çizim tamponuna parça gölgelendiricisi yazmak zorunda ("Active draw buffers with missing fragment shader
-        // outputs" çizimi iptal eder; masaüstü GL tanımsız bırakır). Çerçeve tamponlarının çizim listesi burada tutulur, çizimden
-        // önce programın gerçekten yazdığı çıkışlara göre geçici olarak daraltılır.
+        // WebGL: the fragment shader must write to every active draw buffer ("Active draw buffers with missing fragment shader
+        // outputs" cancels the draw; desktop GL leaves it undefined). The framebuffers' draw lists are kept here and narrowed
+        // temporarily before a draw to the outputs the program really writes.
         struct FbDrawState
         {
             GLsizei Count = 1;
@@ -722,8 +729,8 @@ namespace Conqueror::GLProfile
             glad_glBindRenderbuffer(GL_RENDERBUFFER, (GLuint)prev);
         }
 
-        // Okuma: geçici çerçeve arabelleği + glReadPixels (ES'de glGetTexImage yok; masaüstünde 4.5 öncesi
-        // glGetTextureSubImage yok). Renk dokuları için.
+        // Read: a temporary framebuffer + glReadPixels (no glGetTexImage on ES; no glGetTextureSubImage on
+        // pre-4.5 desktop). For colour textures.
         GLuint s_ReadFbo = 0;
 
         bool ReadTexture(GLuint texture, GLenum face, GLint level, GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void* pixels)
@@ -743,7 +750,7 @@ namespace Conqueror::GLProfile
                 glad_glPixelStorei(GL_PACK_ALIGNMENT, 1);
                 if (s_Info.ES && format != GL_RGBA && format != GL_RGBA_INTEGER)
                 {
-                    // ES yalnızca RGBA okumayı garanti eder: oku ve istenen bileşenlere indir
+                    // ES only guarantees reading RGBA: read and reduce to the requested components
                     const int comps = ComponentCount(format), size = ComponentSize(type);
                     std::vector<unsigned char> tmp((size_t)w * h * 4 * size);
                     glad_glReadPixels(x, y, w, h, GL_RGBA, type, tmp.data());
@@ -825,16 +832,17 @@ namespace Conqueror::GLProfile
             ReadTexture(texture, face, level, xoffset, yoffset, width, height, format, type, pixels);
         }
 
-        // ES: glGetTexImage(hedef, ...) -> çerçeve arabelleğiyle
-        // glColorMaski (GL 3.0 / ES 3.2) yoksa (WebGL 2, ES 3.0 / 3.1): ilk hedefin maskesi genel maskeye, diğerleri yok sayılır
+        // ES: glGetTexImage(target, ...) -> with a framebuffer
+        // Without glColorMaski (GL 3.0 / ES 3.2) (WebGL 2, ES 3.0 / 3.1): the first target's mask to the general mask, the others are ignored
         void APIENTRY S_ColorMaskiES(GLuint index, GLboolean r, GLboolean g, GLboolean b, GLboolean a)
         {
             if (index == 0)
                 glad_glColorMask(r, g, b, a);
         }
 
-        // glCopyImageSubData (GL 4.3 / ES 3.2) yoksa (WebGL 2, ES 3.0 / 3.1): iki geçici çerçeve tamponu + glBlitFramebuffer.
-        // Renk denenir, olmazsa derinlik / derinlik-şablon eki (blit aynı biçim ister; motorun kopyaları aynı biçimdedir).
+        // Without glCopyImageSubData (GL 4.3 / ES 3.2) (WebGL 2, ES 3.0 / 3.1): two temporary framebuffers +
+        // glBlitFramebuffer. Colour is tried, otherwise the depth / depth-stencil attachment (a blit wants the same format;
+        // the engine's copies are in the same format).
         GLuint s_CopyFbo[2] = { 0, 0 };
         void CopyAttach(GLenum fbTarget, GLenum attachment, GLuint name, GLenum target, GLint level, GLint layer)
         {
@@ -919,7 +927,7 @@ namespace Conqueror::GLProfile
             }
         }
 
-        // glClearTexImage (4.4): çerçeve arabelleği temizliği
+        // glClearTexImage (4.4): a framebuffer clear
         void APIENTRY S_ClearTexImage(GLuint texture, GLint level, GLenum format, GLenum type, const void* data)
         {
             if (!s_ReadFbo) glad_glGenFramebuffers(1, &s_ReadFbo);
@@ -1000,7 +1008,7 @@ namespace Conqueror::GLProfile
         void APIENTRY S_DebugMessageCallbackNoop(GLDEBUGPROC, const void*) {}
         void APIENTRY S_DebugMessageControlNoop(GLenum, GLenum, GLenum, GLsizei, const GLuint*, GLboolean) {}
 
-        // ══════════════════════════════════════════ Yükleme
+        // ══════════════════════════════════════════ Loading
         template<typename T>
         void Load(T& slot, void* (*getProc)(const char*), const char* name)
         {
@@ -1018,8 +1026,9 @@ namespace Conqueror::GLProfile
             return false;
         }
 
-        // ES bağlamında glad sürümü "3.2" (masaüstü) sanıp 3.3+ işlevleri (glBindSampler, glTexStorage2D ...) yüklemez:
-        // GL_VERSION'ı "4.6" gösteren geçici glGetString ile glad ikinci kez çalıştırılır, her işlevi adla yükler
+        // In an ES context glad takes the version for "3.2" (desktop) and does not load the 3.3+ functions
+        // (glBindSampler, glTexStorage2D ...): glad runs a second time with a temporary glGetString that shows
+        // GL_VERSION as "4.6", and loads every function by name
         PFNGLGETSTRINGPROC s_RealGetString = nullptr;
         void* (*s_LoaderProc)(const char*) = nullptr;
 
@@ -1046,7 +1055,7 @@ namespace Conqueror::GLProfile
             glad_glGetString = s_RealGetString;
         }
 
-        // Kullandığımız işlevler adla bir kez daha (güvenlik ağı)
+        // The functions we use once more by name (a safety net)
         void LoadESFunctions(void* (*getProc)(const char*))
         {
 #define CQ_LOAD(fn) Load(glad_##fn, getProc, #fn)
@@ -1079,7 +1088,7 @@ namespace Conqueror::GLProfile
         }
     }
 
-    // ══════════════════════════════════════════ Genel
+    // ══════════════════════════════════════════ General
     void SetRequested(Kind kind) { s_Requested = kind; }
     Kind GetRequested() { return s_Requested; }
 
@@ -1127,12 +1136,13 @@ namespace Conqueror::GLProfile
         if (const char* env = std::getenv("CQ_GL_PROFILE"); env && Parse(env, kind))
             return kind;
 #if defined(CQ_DEFAULT_GL_PROFILE)
-        // Derleme seçeneği (ör. AGL / gömülü Linux görüntüsü: -DCQ_DEFAULT_GL_PROFILE=es3.2)
+        // A build option (e.g. AGL / an embedded Linux image: -DCQ_DEFAULT_GL_PROFILE=es3.2)
         if (Parse(CQ_DEFAULT_GL_PROFILE, kind))
             return kind;
 #endif
 #if defined(__ANDROID__) || defined(__QNX__) || defined(__OHOS__)
-        // Android / QNX / HarmonyOS: her zaman OpenGL ES (bağlam 3.2 -> 3.1 -> 3.0 sırasıyla denenir, sürüm bağlamdan okunur)
+        // Android / QNX / HarmonyOS: always OpenGL ES (the context tried in the order 3.2 -> 3.1 -> 3.0, the version read
+        // from the context)
         return Kind::GLES32;
 #else
         return Kind::Auto;
@@ -1173,8 +1183,8 @@ namespace Conqueror::GLProfile
 #if defined(__EMSCRIPTEN__)
     namespace
     {
-        // Emscripten'in WebGL katmanı geçersiz nesne kimliğinde JavaScript hatası fırlatır (masaüstü GL yalnız GL hatası verir):
-        // WebGL'de olmayan gölgelendirici türleri (compute, geometry) 0 döndürdüğünde sonraki çağrılar sessiz kalsın
+        // Emscripten's WebGL layer throws a JavaScript error on an invalid object ID (desktop GL only gives a GL error): so the
+        // following calls stay silent when shader types not in WebGL (compute, geometry) return 0
         PFNGLCREATESHADERPROC w_CreateShader = nullptr;
         PFNGLSHADERSOURCEPROC w_ShaderSource = nullptr;
         PFNGLCOMPILESHADERPROC w_CompileShader = nullptr;
@@ -1187,19 +1197,20 @@ namespace Conqueror::GLProfile
         PFNGLGETPROGRAMIVPROC w_GetProgramiv = nullptr;
         PFNGLGETPROGRAMINFOLOGPROC w_GetProgramInfoLog = nullptr;
 
-        // Emscripten, WebGL'in tanımadığı türde de (compute, geometry, tessellation) yeni kimlik verir ama nesnesi boştur
-        // Parça gölgelendiricisinin çıkış değişkenleri (ad, dizi boyu): bağlamadan sonra glGetFragDataLocation ile gerçek konumları
-        // sorulur (önişlemciyle elenenler -1 döner)
+        // Emscripten gives a new ID even for a type WebGL does not know (compute, geometry, tessellation), but the object is empty
+        // The fragment shader's output variables (name, array size): their real locations are asked with glGetFragDataLocation after linking
+        // (those removed by the preprocessor return -1)
         struct FragOutput { std::string Name; int Count = 1; };
-        std::unordered_map<GLuint, std::vector<FragOutput>> g_FragOutputs;     // gölgelendirici -> çıkışlar
-        std::unordered_map<GLuint, std::vector<GLuint>> g_ProgramShaders;     // program -> bağlı gölgelendiriciler
-        std::unordered_map<GLuint, uint32_t> g_ProgramOutputs;                // program -> yazılan çizim tamponu bitleri
+        std::unordered_map<GLuint, std::vector<FragOutput>> g_FragOutputs;     // shader -> outputs
+        std::unordered_map<GLuint, std::vector<GLuint>> g_ProgramShaders;     // program -> the attached shaders
+        std::unordered_map<GLuint, uint32_t> g_ProgramOutputs;                // program -> the written draw buffer bits
         GLuint g_Program = 0;
         PFNGLGETFRAGDATALOCATIONPROC w_GetFragDataLocation = nullptr;
 
         std::vector<FragOutput> ParseFragOutputs(const std::string& source)
         {
-            // Yorumları at, bildirimleri ';' ile böl; "layout(...) out T ad[N]" ya da "out T ad[N]" ile başlayanlar
+            // Drop the comments, split the declarations at ';'; those starting with "layout(...) out T name[N]" or
+            // "out T name[N]"
             std::string code;
             code.reserve(source.size());
             for (size_t i = 0; i < source.size(); ++i)
@@ -1239,7 +1250,7 @@ namespace Conqueror::GLProfile
                 }
                 if (st.rfind("out", 0) != 0 || st.size() < 4 || !std::isspace((unsigned char)st[3]))
                     continue;
-                // son kelime ad (dizi boyu olabilir)
+                // the last word is the name (it may have an array size)
                 int count = 1;
                 const size_t lb = st.find('[');
                 if (lb != std::string::npos)
@@ -1255,7 +1266,8 @@ namespace Conqueror::GLProfile
             return outs;
         }
 
-        // Emscripten, WebGL'in tanımadığı türde de (compute, geometry, tessellation) yeni kimlik verir ama nesnesi boştur
+        // Emscripten gives a new ID even for a type WebGL does not know (compute, geometry, tessellation), but the object
+        // is empty
         GLuint APIENTRY W_CreateShader(GLenum type)
         {
             if (type != GL_VERTEX_SHADER && type != GL_FRAGMENT_SHADER)
@@ -1374,7 +1386,7 @@ namespace Conqueror::GLProfile
             w_DeleteFramebuffers(n, fbs);
         }
 
-        // Çizim öncesi: etkin çizim tamponlarından programın yazmadıklarını kapat; sonra eski listeyi geri yükle
+        // Before a draw: turn off the active draw buffers the program does not write; then restore the old list
         struct DrawBufferFix
         {
             const FbDrawState* Restore = nullptr;
@@ -1454,7 +1466,8 @@ namespace Conqueror::GLProfile
         GLint major = 0, minor = 0;
         glad_glGetIntegerv(GL_MAJOR_VERSION, &major);
         glad_glGetIntegerv(GL_MINOR_VERSION, &minor);
-        // WebGL GL_MAJOR_VERSION sorgusunu bilmez (0 döner): sürüm metninden ("OpenGL ES 3.0 (WebGL 2.0 ...)", "4.6.0 ...")
+        // WebGL does not know the GL_MAJOR_VERSION query (returns 0): from the version text ("OpenGL ES 3.0 (WebGL 2.0
+        // ...)", "4.6.0 ...")
         if (major == 0 && version)
         {
             const char* v = version;
@@ -1463,7 +1476,8 @@ namespace Conqueror::GLProfile
             if (std::sscanf(v, "%d.%d", &major, &minor) != 2)
                 major = minor = 0;
         }
-        // ES isteği bağlamdan düşükse (Mesa 3.0 isteğine 3.2 verir) istenen sürümün kısıtlarıyla çalış (WebGL 2 sınaması)
+        // If the ES request is lower than the context (Mesa gives 3.2 for a 3.0 request), work with the requested
+        // version's limits (the WebGL 2 test)
         if (s_Info.ES && major == 3)
         {
             if (s_Requested == Kind::GLES30) minor = 0;
@@ -1472,7 +1486,8 @@ namespace Conqueror::GLProfile
         s_Info.Major = major;
         s_Info.Minor = minor;
         s_Info.Description = version ? version : "?";
-        // Profil isteği daha düşük bir sürümse (ör. 4.6 sürücüde --gl=3.3 compat) yine de istenen yolu sına
+        // If the profile request is a lower version (e.g. --gl=3.3 compat on a 4.6 driver), test the
+        // requested path anyway
         int effective = major * 10 + minor;
         switch (s_Requested)
         {
@@ -1481,7 +1496,8 @@ namespace Conqueror::GLProfile
             case Kind::GL33: effective = std::min(effective, 33); break;
             default: break;
         }
-        // Etkin sürüm profilin sürümü: 4.6 sürücüde --gl=4.1 / 3.3 gerçek 4.1 (macOS) / 3.3 kart gibi davranır (hesaplama gölgelendiricisi yok vb.)
+        // The effective version is the profile's version: on a 4.6 driver --gl=4.1 / 3.3 behave like a real 4.1 (macOS) / 3.3 card (no compute
+        // shaders etc.)
         if (!s_Info.ES)
         {
             s_Info.Major = effective / 10;

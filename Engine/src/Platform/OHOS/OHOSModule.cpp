@@ -1,13 +1,13 @@
-// HarmonyOS NAPI modülü: editör / oyuncu .so'su ArkTS'ten "import engine from 'lib<ad>.so'" ile ve XComponent libraryname ile
-// yüklenir. Dışa aktarılan işlevler (Tools/HarmonyOS/template/entry/src/main/ets/pages/Index.ets kullanır):
-//   setup(resourceManager, filesDir, cacheDir, tempDir)  uygulama klasörleri ve HAP kaynak yöneticisi (rawfile)
-//   start(args: string[])                                 motor iş parçacığını başlatır (bir kez)
-//   setHostCallback((kind: string, payload: string) => void)  motorun ArkTS'ten istekleri (imleç, seçici, adres, başlık, kapanış)
-//   pickerResult(id: number, paths: string[], error: string)  belge seçicinin sonucu
-//   insertText(text: string)                              giriş yönteminden metin
-//   requestClose() / destroy()                            pencere kapatılmak isteniyor / uygulama sonlanıyor
-// Motor iş parçacığı HAP'teki rawfile içeriğini (cq_files.txt listesi) filesDir/<içerik klasörü>'ne çıkarır (sürüm değişmediyse
-// atlar), HOME / XDG / TMPDIR'i uygulama klasörlerine yönlendirir ve hedefin main gövdesini çalıştırır.
+// HarmonyOS NAPI module: the editor / player .so is loaded from ArkTS with "import engine from 'lib<name>.so'" and with the XComponent
+// libraryname. Exported functions (used by Tools/HarmonyOS/template/entry/src/main/ets/pages/Index.ets):
+//   setup(resourceManager, filesDir, cacheDir, tempDir)  the app folders and the HAP resource manager (rawfile)
+//   start(args: string[])                                 starts the engine thread (once)
+//   setHostCallback((kind: string, payload: string) => void)  the engine's requests to ArkTS (cursor, picker, address, title, quit)
+//   pickerResult(id: number, paths: string[], error: string)  the document picker's result
+//   insertText(text: string)                              text from the input method
+//   requestClose() / destroy()                            the window is asked to close / the app is ending
+// The engine thread extracts the rawfile contents in the HAP (the cq_files.txt list) into filesDir/<content folder> (skips it if the version did not
+// change), points HOME / XDG / TMPDIR at the app folders and runs the target's main body.
 #if defined(__OHOS__)
 
 #include "OHOSInternal.h"
@@ -46,7 +46,7 @@ namespace
         Conqueror::OHOS::MainFunction Main = nullptr;
 
         std::mutex Lock;
-        std::string FilesDir = "/data/storage/el2/base/files";   // setup() gelmezse uygulama kum havuzunun varsayılanları
+        std::string FilesDir = "/data/storage/el2/base/files";   // the app sandbox defaults if setup() does not come
         std::string CacheDir = "/data/storage/el2/base/cache";
         std::string TempDir = "/data/storage/el2/base/temp";
         std::string ContentDir;
@@ -56,7 +56,7 @@ namespace
         bool Started = false;
         bool Quitting = false;
 
-        // Belge seçici isteği (motor iş parçacığı bekler)
+        // A document picker request (the engine thread waits)
         std::condition_variable PickWake;
         int PickSerial = 0;
         int PickDoneId = -1;
@@ -102,7 +102,7 @@ namespace
         return out;
     }
 
-    // ── NAPI yardımcıları
+    // ── NAPI helpers
     std::string GetString(napi_env env, napi_value value)
     {
         size_t length = 0;
@@ -148,7 +148,7 @@ namespace
         return argc;
     }
 
-    // ── HAP rawfile içeriğini çıkarma
+    // ── Extracting the HAP rawfile contents
     bool ReadRawFile(NativeResourceManager* mgr, const std::string& name, std::string& out)
     {
         RawFile64* file = OH_ResourceManager_OpenRawFile64(mgr, name.c_str());
@@ -223,7 +223,7 @@ namespace
         return true;
     }
 
-    // ── Motor iş parçacığı
+    // ── Engine thread
     void EngineThread()
     {
         Module& m = M();
@@ -239,8 +239,8 @@ namespace
         mkdir(files.c_str(), 0700);
         mkdir(cache.c_str(), 0700);
         mkdir(temp.c_str(), 0700);
-        // Motorun POSIX yolları (PlayerPrefs, günlük, gölgelendirici önbelleği, geçici dosyalar) HOME / XDG / TMPDIR'e bakar;
-        // HAP uygulamasında bunlar tanımsız ya da yazılamaz
+        // The engine's POSIX paths (PlayerPrefs, log, shader cache, temporary files) look at HOME / XDG / TMPDIR; in a HAP
+        // app these are undefined or not writable
         setenv("HOME", files.c_str(), 1);
         setenv("XDG_DATA_HOME", files.c_str(), 1);
         setenv("XDG_CONFIG_HOME", files.c_str(), 1);
@@ -254,7 +254,8 @@ namespace
             std::lock_guard<std::mutex> lock(m.Lock);
             m.ContentDir = content;
         }
-        // Motorun "yürütülebilir dosya klasörü" (kaynak arama, oyun klasörü): çıkarılan içerik (SelfExecutable.h)
+        // The engine's "executable folder" (resource search, game folder): the extracted contents
+        // (SelfExecutable.h)
         const std::string program = content + "/" + m.Name;
         setenv("CQ_OHOS_EXECUTABLE", program.c_str(), 1);
         if (chdir(content.c_str()) != 0)
@@ -279,11 +280,11 @@ namespace
             m.Quitting = true;
         }
         m.PickWake.notify_all();
-        // Uygulamayı kapat (ArkTS: context.terminateSelf)
+        // Close the app (ArkTS: context.terminateSelf)
         Conqueror::OHOS::PostHostRequest("quit", std::to_string(rc));
     }
 
-    // ── Dışa aktarılan işlevler (ArkTS ana iş parçacığı)
+    // ── Exported functions (ArkTS main thread)
     napi_value Setup(napi_env env, napi_callback_info info)
     {
         napi_value args[4];
@@ -311,8 +312,8 @@ namespace
             if (argc > 0 && args[0])
                 m.Args = GetStringArray(env, args[0]);
         }
-        // Motor kendi iş parçacığında: ArkTS ana iş parçacığı uzun işlerde (proje yükleme, gölgelendirici derleme) donmasın.
-        // Masaüstündeki ana iş parçacığı gibi büyük yığın
+        // The engine on its own thread: so the ArkTS main thread does not freeze in long jobs (project loading, shader
+        // compiling). A large stack like the main thread on the desktop
         pthread_attr_t attr;
         pthread_attr_init(&attr);
         pthread_attr_setstacksize(&attr, 16u * 1024u * 1024u);
@@ -423,7 +424,8 @@ namespace
         };
         napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
 
-        // XComponent bu kitaplığı libraryname ile yüklediyse yerel bileşen nesnesi exports üzerindedir
+        // If XComponent loaded this library with libraryname, the native component object is on
+        // exports
         napi_value component = nullptr;
         napi_valuetype type = napi_undefined;
         if (napi_get_named_property(env, exports, OH_NATIVE_XCOMPONENT_OBJ, &component) == napi_ok && component &&
@@ -474,7 +476,7 @@ namespace Conqueror::OHOS
 
     const std::vector<std::string>& StartArguments()
     {
-        return M().Args;   // start() motor iş parçacığından önce yazar, sonra değişmez
+        return M().Args;   // start() writes it before the engine thread, it does not change afterwards
     }
 
     bool PostHostRequest(const std::string& kind, const std::string& payload)

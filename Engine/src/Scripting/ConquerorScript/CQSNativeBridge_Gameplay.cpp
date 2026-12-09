@@ -35,8 +35,9 @@
 #include <string>
 #include <vector>
 
-// Unreal oyun çerçevesi parçaları: Gameplay Tags, Data Tables, Gameplay Ability System.
-// Hedef argümanı: varlık kimliği (sayı), varlık adı (metin) ya da -1/null (betiğin kendi varlığı).
+// Parts of Unreal's game framework: Gameplay Tags, Data Tables, the Gameplay Ability System. The
+// target argument: an entity ID (number), an entity name (text) or -1/null (the script's own
+// entity).
 namespace Conqueror::CQS
 {
     namespace
@@ -84,7 +85,7 @@ namespace Conqueror::CQS
         float Num(int argc, Value* args, int i, float def) { return i < argc && args[i].IsNumber() ? (float)args[i].ToNumber() : def; }
         bool Truthy(const Value& v) { return v.IsBool() ? v.AsBool() : v.IsNumber() ? v.ToNumber() != 0.0 : !v.IsNull(); }
 
-        // Liste ya da virgüllü metin -> etiketler
+        // A list or comma-separated text -> tags
         std::vector<std::string> TagsOf(const Value& v)
         {
             std::vector<std::string> out;
@@ -202,7 +203,8 @@ namespace Conqueror::CQS
 
     namespace
     {
-        // Animasyon hedefi: varlığın kendisi ya da altındaki ilk AnimationComponent (karakter kökü verilebilir)
+        // The animation target: the entity itself or the first AnimationComponent under it (a character root
+        // may be given)
         Entity AnimTarget(const Value& v)
         {
             Entity root = Target(v);
@@ -226,7 +228,8 @@ namespace Conqueror::CQS
             return e && e.HasComponent<MeshRendererComponent>() ? e.GetComponent<MeshRendererComponent>().ModelData.get() : nullptr;
         }
 
-        // .cqmontage dosyaları değişiklik zamanıyla önbelleklenir; dosya değilse modeldeki klip adıyla geçici montaj
+        // .cqmontage files are cached with their modification time; if it is not a file, a temporary montage with
+        // the clip name in the model
         std::shared_ptr<AnimMontage> MontageFor(const std::string& nameOrPath, const Model* model)
         {
             namespace fs = std::filesystem;
@@ -325,7 +328,7 @@ namespace Conqueror::CQS
             return StringList(argc > 0 ? DataTables::Load(Text(args[0])).Columns : std::vector<std::string>{});
         }, 1);
         vm->DefineNative("DataTableFindRows", [](int argc, Value* args) -> Value {
-            // DataTableFindRows(path, column, value): hücre metni (büyük/küçük harf duyarsız) ya da sayı eşit olan satırlar
+            // DataTableFindRows(path, column, value): the rows whose cell text (case-insensitive) or number is equal
             auto* l = new CQSListObject();
             if (argc < 3) return Value::MakeObject(l);
             const DataTable& t = DataTables::Load(Text(args[0]));
@@ -373,7 +376,8 @@ namespace Conqueror::CQS
             return s != 0xFFFFFFFFu ? Value::MakeInt((int64_t)s) : Value::MakeNull();
         }, -1);
 
-        // ================================================================ Level streaming (ek sahne yükleme)
+        // ================================================================ Level streaming (loading an
+        // additional scene)
         vm->DefineNative("LevelLoadAdditive", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 1) return Value::MakeNull();
@@ -393,7 +397,7 @@ namespace Conqueror::CQS
             return StringList(scene ? LevelStreaming::GetLoaded(*scene) : std::vector<std::string>{});
         }, 0);
 
-        // ================================================================ Ability System (nitelikler / efektler / yetenekler)
+        // ================================================================ Ability System (attributes / effects / abilities)
         vm->DefineNative("AttrGet", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeNull();
             GameplayAttribute* a = AbilitySystem::FindAttribute(Target(args[0]), Text(args[1]));
@@ -408,7 +412,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(argc >= 3 && AbilitySystem::SetAttributeBase(Target(args[0]), Text(args[1]), Num(argc, args, 2, 0.0f)));
         }, 3);
         vm->DefineNative("AttrAdd", [](int argc, Value* args) -> Value {
-            // Anlık efekt: tabana ekle (sınırlara kırpılır)
+            // Instant effect: add to the base (clamped to the limits)
             if (argc < 3) return Value::MakeBool(false);
             GameplayEffectSpec s;
             s.Name = "AttrAdd";
@@ -425,7 +429,7 @@ namespace Conqueror::CQS
             return Value::MakeInt((int64_t)AbilitySystem::ApplyEffect(Target(args[0]), SpecFromMap(args[1]), src));
         }, 2);
         vm->DefineNative("EffectApplyFromTable", [](int argc, Value* args) -> Value {
-            // EffectApplyFromTable(target, "Assets/Data/Effects.csv", "Burning"): sütunlar Duration, Period, Modifiers, Tags, Stacking, MaxStacks
+            // EffectApplyFromTable(target, "Assets/Data/Effects.csv", "Burning"): columns Duration, Period, Modifiers, Tags, Stacking, MaxStacks
             if (argc < 3) return Value::MakeInt(0);
             GameplayEffectSpec s;
             if (!SpecFromTable(Text(args[1]), Text(args[2]), s)) return Value::MakeInt(0);
@@ -473,7 +477,7 @@ namespace Conqueror::CQS
             const Model* model = ModelOf(e);
             auto montage = MontageFor(Text(args[1]), model);
             if (!montage) return Value::MakeFloat(0.0);
-            // Bir kez oynatmaya özel ayarlar dosyadaki montajı değiştirmesin
+            // So the settings specific to a single play do not change the montage in the file
             const float blendIn = Num(argc, args, 4, -1.0f), blendOut = Num(argc, args, 5, -1.0f);
             const std::string fromBone = argc > 6 ? Text(args[6]) : std::string();
             if (blendIn >= 0.0f || blendOut >= 0.0f || !fromBone.empty())
@@ -541,7 +545,7 @@ namespace Conqueror::CQS
             if (layer < 0 || layer >= (int)ac.LayerRuntime.size()) return Value::MakeString("");
             return Value::MakeString(ac.LayerRuntime[(size_t)layer].CurrentState);
         }, -1);
-        // ================================================================ Model atama
+        // ================================================================ Model assignment
         vm->DefineNative("EntitySetModel", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeBool(false);
             Entity e = Target(args[0]);
@@ -563,7 +567,8 @@ namespace Conqueror::CQS
             return Value::MakeString(e && e.HasComponent<MeshRendererComponent>() ? e.GetComponent<MeshRendererComponent>().ModelPath : std::string());
         }, -1);
 
-        // ================================================================ Ses örtme / eşzamanlılık
+        // ================================================================ Sound occlusion /
+        // concurrency
         vm->DefineNative("AudioGetOcclusion", [](int argc, Value* args) -> Value {
             Entity e = Target(argc > 0 ? args[0] : Value::MakeNull());
             return Value::MakeFloat(e && e.HasComponent<SoundOcclusionComponent>() ? e.GetComponent<SoundOcclusionComponent>().Occlusion : 0.0f);
@@ -574,7 +579,7 @@ namespace Conqueror::CQS
         }, -1);
 
         // ================================================================ EQS (Environment Query System)
-        // Bağlam değeri: "querier" | varlık (kimlik / ad) | {x,y,z}
+        // Context value: "querier" | entity (ID / name) | {x,y,z}
         auto contextOf = [](const Value& v) -> EnvContext {
             EnvContext c;
             if (v.IsNull() || (v.IsString() && v.AsString()->Value == "querier"))
@@ -638,7 +643,7 @@ namespace Conqueror::CQS
                     if (auto v = MapGet(tv, "max"); v.IsNumber()) t.FilterMax = (float)v.ToNumber();
                     if (auto v = MapGet(tv, "visible"); !v.IsNull()) t.Visible = Truthy(v);
                     if (auto v = MapGet(tv, "weight"); v.IsNumber()) t.Weight = (float)v.ToNumber();
-                    // "prefer": "near" / "low" -> düşük değer iyi
+                    // "prefer": "near" / "low" -> a low value is good
                     const std::string prefer = Text(MapGet(tv, "prefer"));
                     if ((prefer == "near" || prefer == "low") && t.Weight > 0.0f) t.Weight = -t.Weight;
                     d.Tests.push_back(t);
@@ -667,7 +672,7 @@ namespace Conqueror::CQS
             return Value::MakeInt((int64_t)s_LastQuery.size());
         }, -1);
 
-        // ================================================================ Godot sinyalleri
+        // ================================================================ Godot signals
         auto entityId = [](Entity e) { return (uint32_t)(entt::entity)e; };
         vm->DefineNative("SignalConnect", [entityId](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
@@ -776,8 +781,8 @@ namespace Conqueror::CQS
             return Value::MakeFloat(Tweens::Evaluate(Tweens::ParseEase(Text(args[0])), (float)args[1].ToNumber()));
         }, 2);
 
-        // ================================================================ MultiMesh (GPU örnekleme)
-        // Konum / dönüş (derece, Y) / ölçek ile örnek matrisi
+        // ================================================================ MultiMesh (GPU instancing)
+        // The instance matrix from position / rotation (degrees, Y) / scale
         auto instanceMatrix = [](int argc, Value* args, int first) {
             glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(Num(argc, args, first, 0.0f), Num(argc, args, first + 1, 0.0f), Num(argc, args, first + 2, 0.0f)));
             const float yaw = Num(argc, args, first + 3, 0.0f);
@@ -832,7 +837,7 @@ namespace Conqueror::CQS
             return Value::MakeBool(c != nullptr);
         }, -1);
 
-        // ================================================================ Ray Cast / ekran bildirimi (Godot düğümleri)
+        // ================================================================ Ray Cast / screen notifier (Godot nodes)
         auto rayCast = [](const Value& v) -> RayCastComponent* {
             Entity e = Target(v);
             return e && e.HasComponent<RayCastComponent>() ? &e.GetComponent<RayCastComponent>() : nullptr;
@@ -978,7 +983,8 @@ namespace Conqueror::CQS
             Entity e = Target(v);
             return e && e.HasComponent<TimerComponent>() ? &e.GetComponent<TimerComponent>() : nullptr;
         };
-        // ================================================================ Kalıcı nesneler (Unity DontDestroyOnLoad, Godot Autoload)
+        // ================================================================ Persistent objects (Unity DontDestroyOnLoad, Godot
+        // Autoload)
         vm->DefineNative("DontDestroyOnLoad", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = Target(argc > 0 ? args[0] : Value::MakeNull());
@@ -995,7 +1001,8 @@ namespace Conqueror::CQS
             const uint32_t id = GodotNodes::GetAutoload(*scene, args[0].AsString()->Value);
             return id != UINT32_MAX ? Value::MakeInt((int64_t)id) : Value::MakeNull();
         }, 1);
-        // Window (Godot): ayrı işletim sistemi penceresi. Hedef verilmezse betiğin nesnesi
+        // Window (Godot): a separate operating system window. The script's object if no target is
+        // given
         auto gameWindow = [](const Value& v) -> GameWindowComponent* {
             Scene* scene = ActiveScene();
             Entity e = Target(v);
@@ -1048,7 +1055,8 @@ namespace Conqueror::CQS
             auto* w = gameWindow(argc > 0 ? args[0] : Value::MakeNull());
             return Value::MakeBool(w && w->Focused);
         }, -1);
-        // Resource Preloader (Godot): adıyla yol / adlar / ekle / kaldır. Hedef verilmezse betiğin nesnesi
+        // Resource Preloader (Godot): path by name / names / add / remove. The script's object if no
+        // target is given
         vm->DefineNative("PreloaderGetResource", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             Entity e = argc >= 2 ? Target(args[0]) : Target(Value::MakeNull());
@@ -1124,7 +1132,8 @@ namespace Conqueror::CQS
             if (!scene || !e) return Value::MakeBool(false);
             const glm::vec3 impulse(Num(argc, args, 1, 0.0f), Num(argc, args, 2, 0.0f), Num(argc, args, 3, 0.0f));
             const glm::vec3 point(Num(argc, args, 4, 0.0f), Num(argc, args, 5, 0.0f), Num(argc, args, 6, 0.0f));
-            // Nokta verilmezse itme tüm gövdeye (kütleye oranla) dağıtılır
+            // If no point is given the push is spread over the whole body (in proportion to the
+            // mass)
             return Value::MakeBool(Ragdoll::Activate(*scene, (uint32_t)(entt::entity)e, impulse, point, argc <= 4));
         }, -1);
         vm->DefineNative("RagdollDeactivate", [](int argc, Value* args) -> Value {
@@ -1158,7 +1167,8 @@ namespace Conqueror::CQS
             return Value::MakeBool(!e || (e.HasComponent<FractureComponent>() && e.GetComponent<FractureComponent>().Broken));
         }, -1);
 
-        // ================================================================ Mesh Paint (köşe renkleri)
+        // ================================================================ Mesh Paint (vertex
+        // colours)
         auto colorOf = [](const Value& v, glm::vec4 fallback) -> glm::vec4 {
             if (v.IsMap())
             {

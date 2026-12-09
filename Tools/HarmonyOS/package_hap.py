@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Conqueror Engine -> HarmonyOS HAP projesi (HarmonyOS 5+ PC "2in1" ve tablet).
 
-OpenHarmony NDK ile derlenen editörü (libConquerorEditor.so) ya da oyuncuyu (libconqueror.so) Tools/HarmonyOS/template
-şablonundan bir DevEco / hvigor projesine koyar: .so dosyaları entry/libs/<abi>/, motor kaynakları (editör) ya da derlenmiş oyun
-klasörü (oyuncu) entry/src/main/resources/rawfile/ altına (cq_files.txt listesiyle; uygulama ilk açılışta filesDir'e çıkarır).
+Puts the editor (libConquerorEditor.so) or the player (libconqueror.so) built with the OpenHarmony NDK into a DevEco / hvigor project
+from the Tools/HarmonyOS/template template: the .so files into entry/libs/<abi>/, the engine resources (editor) or the built game
+folder (player) under entry/src/main/resources/rawfile/ (with the cq_files.txt list; the app extracts them to filesDir on first start).
 
   # editor (the arm64-v8a and x86_64 build folders)
   python3 Tools/HarmonyOS/package_hap.py --out build/hap-editor --build-dir build/ohos-arm64 --build-dir build/ohos-x86_64
@@ -12,13 +12,13 @@ klasörü (oyuncu) entry/src/main/resources/rawfile/ altına (cq_files.txt liste
   # optional: build the HAP with hvigor (DevEco Studio or the HarmonyOS command line tools; hvigorw on PATH)
   python3 Tools/HarmonyOS/package_hap.py ... --assemble
 
-Derleme (OpenHarmony native SDK, ör. 6.0 Release):
+Building (OpenHarmony native SDK, e.g. 6.0 Release):
   cmake -S . -B build/ohos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \\
         -DCMAKE_TOOLCHAIN_FILE=<sdk>/native/build/cmake/ohos.toolchain.cmake -DOHOS_ARCH=arm64-v8a -DOHOS_STL=c++_static
   cmake --build build/ohos-arm64 --target ConquerorEngine conqueror
 
-HAP'in kurulabilmesi için imza gerekir (DevEco Studio > Project Structure > Signing Configs; HarmonyOS cihazlarda AppGallery
-Connect hata ayıklama sertifikası). İmzasız HAP yalnız paket yapısının denetimi içindir.
+A signature is needed to install the HAP (DevEco Studio > Project Structure > Signing Configs; on HarmonyOS devices an AppGallery
+Connect debug certificate). An unsigned HAP is only for checking the package structure.
 """
 
 import argparse
@@ -141,7 +141,7 @@ def copy_libraries(out, build_dirs, library, sdk_native):
 
 
 def content_files(player):
-    """(kaynak, rawfile içindeki göreli yol) çiftleri."""
+    """(source, relative path inside rawfile) pairs."""
     pairs = []
 
     def add_tree(root, prefix):

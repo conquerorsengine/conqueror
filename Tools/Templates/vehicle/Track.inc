@@ -1,4 +1,4 @@
-// make_track.py çıktısı: elle düzenlemeyin
+// make_track.py output: do not edit by hand
 var TRACK_LENGTH = 842.2;
 var TRACK_CHECKPOINTS = [{x: 0.00, z: 70.00, yaw: 2.61}, {x: -0.41, z: -36.02, yaw: -0.75}, {x: 19.51, z: -134.96, yaw: -45.01}, {x: 110.30, z: -123.67, yaw: -154.89}, {x: 73.59, z: -36.43, yaw: 154.76}, {x: 136.37, z: 32.87, yaw: -120.82}, {x: 152.67, z: 125.62, yaw: 139.11}, {x: 55.50, z: 149.44, yaw: 76.42}];
 var TRACK_START = {x: 0.81, z: 83.98, yaw: 4.37};

@@ -2,7 +2,7 @@
 #include "Core/Logging/Log.h"
 #include "Core/Utils/DynamicLibrary.h"
 
-// Yalnızca bildirimler için (işlev işaretçisi türleri); kitaplık çalışma zamanında yüklenir
+// Only for the declarations (function pointer types); the library is loaded at run time
 #include <mujoco/mujoco.h>
 
 #include <algorithm>
@@ -15,10 +15,11 @@
 #include <sstream>
 #include <unordered_map>
 
-// MuJoCo arka ucu: sahne MJCF (XML) modeline çevrilir, MuJoCo ile simüle edilir.
-// Model yapısal değişikliklerde (gövde/eklem ekleme-silme) yeniden derlenir ve durum aktarılır.
-// Kısıtlar (Unity/Jolt ile fark): tetikleyiciler mj_geomDistance ile; menteşe = iki 'connect';
-// kaydırma eklemi desteklenmez; statik üçgen ağları dışbükey kabuk olarak çarpışır (arazi hfield kullanır).
+// The MuJoCo back end: the scene is turned into an MJCF (XML) model and simulated with MuJoCo. The model is
+// recompiled on structural changes (adding / removing bodies / joints) and the state is carried over.
+// Constraints (differences from Unity / Jolt): triggers with mj_geomDistance; a hinge = two 'connect's;
+// slider joints are not supported; static triangle meshes collide as a convex hull (terrain uses an
+// hfield).
 namespace Conqueror::Physics3D
 {
     namespace
@@ -89,7 +90,7 @@ namespace Conqueror::Physics3D
 #else
                 if (const char* pf = std::getenv("ProgramFiles")) addDir(std::filesystem::path(pf) / "MuJoCo");
 #endif
-                c.push_back(file); // sistem araması
+                c.push_back(file); // system search
                 return c;
             }
 
@@ -122,7 +123,7 @@ namespace Conqueror::Physics3D
 #undef CQ_MJ
                 userError = Lib.Get<void (**)(const char*)>("mju_user_error");
                 userWarning = Lib.Get<void (**)(const char*)>("mju_user_warning");
-                // Yapı düzenleri başlıklara bağlı: sürüm birebir aynı olmalı
+                // The struct layouts depend on the headers: the version must be exactly the same
                 int v = version();
                 if (v / 1000 != mjVERSION_HEADER / 1000)
                 {
@@ -131,7 +132,7 @@ namespace Conqueror::Physics3D
                     return false;
                 }
                 Version = versionString();
-                // Varsayılan hata işleyicisi süreci sonlandırır: günlüğe yönlendir
+                // The default error handler ends the process: redirect it to the log
                 if (userError)
                     *userError = [](const char* msg) { CQ_CORE_ERROR("[MuJoCo] {0}", msg ? msg : "error"); };
                 if (userWarning)
@@ -143,7 +144,7 @@ namespace Conqueror::Physics3D
 
         MuJoCoApi& Api()
         {
-            static MuJoCoApi* s_Api = new MuJoCoApi(); // süreç sonuna kadar (kitaplık kapatılmaz)
+            static MuJoCoApi* s_Api = new MuJoCoApi(); // until the end of the process (the library is not closed)
             return *s_Api;
         }
 
@@ -154,20 +155,21 @@ namespace Conqueror::Physics3D
             return buf;
         }
         std::string V3(const glm::vec3& v) { return F(v.x) + " " + F(v.y) + " " + F(v.z); }
-        // MuJoCo dördey sırası: w x y z
+        // MuJoCo quaternion order: w x y z
         std::string Q(const glm::quat& q) { glm::quat n = glm::normalize(q); return F(n.w) + " " + F(n.x) + " " + F(n.y) + " " + F(n.z); }
 
-        // MJCF contype/conaffinity işaretli int: 31 bit kullanılabilir (katman 31, 30 ile paylaşır)
+        // MJCF contype / conaffinity are signed ints: 31 bits usable (layer 31 shares with 30)
         inline unsigned LayerBit(int layer) { return 1u << std::clamp(layer, 0, 30); }
         inline unsigned AffinityMask(const PhysicsSettings& s, int layer)
         {
             uint32_t row = s.CollisionMatrix[(size_t)std::clamp(layer, 0, 31)];
             unsigned mask = row & 0x3FFFFFFFu;
-            if (row & 0xC0000000u) mask |= 0x40000000u; // 30 ve 31 -> bit 30
+            if (row & 0xC0000000u) mask |= 0x40000000u; // 30 and 31 -> bit 30
             return mask;
         }
 
-        // MuJoCo kapsül/silindir ekseni yerel Z; motorda Y. Y'yi Z'ye hizalayan dönüş (X ekseni etrafında -90°)
+        // The MuJoCo capsule / cylinder axis is local Z; in the engine Y. The rotation aligning Y to Z (-90°
+        // around the X axis)
         const glm::quat kYToZ = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1, 0, 0));
 
         float ShapeVolume(const ShapeDesc& s)
@@ -262,7 +264,7 @@ namespace Conqueror::Physics3D
             CollectContacts();
         }
 
-        // ── Gövdeler ──
+        // ── Bodies ──
         Handle CreateBody(const BodyDesc& desc) override
         {
             if (!m_Initialized || desc.Shapes.empty())
@@ -292,13 +294,13 @@ namespace Conqueror::Physics3D
             if (it == m_Bodies.end())
                 return;
             SyncBodyState(it->second);
-            // Bağlı eklemler
+            // Connected joints
             for (auto jt = m_Joints.begin(); jt != m_Joints.end();)
             {
                 if (jt->second.Desc.BodyA == h || jt->second.Desc.BodyB == h) jt = m_Joints.erase(jt);
                 else ++jt;
             }
-            // Bu gövdeyi içeren temas çiftleri: Exit
+            // The contact pairs containing this body: Exit
             uint32_t e = it->second.Desc.Entity;
             for (auto pt = m_ActivePairs.begin(); pt != m_ActivePairs.end();)
             {
@@ -340,7 +342,7 @@ namespace Conqueror::Physics3D
                 else if (b.Mocap >= 0)
                     WriteMocap(b.Mocap, position, rotation);
                 else
-                    m_Dirty = true; // statik gövde taşındı: yeniden derle
+                    m_Dirty = true; // a static body was moved: recompile
                 Api().kinematics(m_Model, m_Data);
             }
             else if (b.Desc.Motion == MotionType::Static)
@@ -412,7 +414,7 @@ namespace Conqueror::Physics3D
             if (!b) return;
             if (!EnsureModel() || b->MjBody < 0)
                 return;
-            // Δω = R I⁻¹ Rᵀ L (atalet çerçevesinde köşegen)
+            // Δω = R I⁻¹ Rᵀ L (diagonal in the inertia frame)
             const mjtNum* R = m_Data->ximat + 9 * b->MjBody;
             const mjtNum* I = m_Model->body_inertia + 3 * b->MjBody;
             double li[3];
@@ -450,7 +452,7 @@ namespace Conqueror::Physics3D
             b->AngVel = w;
             if (m_Model && !m_Dirty && b->DofAdr >= 0)
             {
-                // Serbest eklemin açısal hızı gövde çerçevesinde: ω_yerel = Rᵀ ω
+                // The free joint's angular velocity in the body frame: ω_local = Rᵀ ω
                 const mjtNum* R = m_Data->xmat + 9 * b->MjBody;
                 for (int r = 0; r < 3; ++r)
                     m_Data->qvel[b->DofAdr + 3 + r] = R[0 * 3 + r] * w.x + R[1 * 3 + r] * w.y + R[2 * 3 + r] * w.z;
@@ -482,7 +484,7 @@ namespace Conqueror::Physics3D
             return it->second.Desc.Mass;
         }
 
-        // ── Eklemler ──
+        // ── Joints ──
         Handle CreateJoint(const JointDesc& d) override
         {
             if (!m_Initialized || !m_Bodies.count(d.BodyA))
@@ -494,8 +496,9 @@ namespace Conqueror::Physics3D
             }
             if (d.Type == JointType::SixDOF)
             {
-                // MuJoCo eşitlik kısıtlarıyla: öteleme kilitli olmalı; dönme tamamen kilitli (weld), tek eksen serbest
-                // (menteşe) ya da tamamen serbest/sınırlı (top eklem, sınırlar uygulanmaz). Diğerleri için Jolt.
+                // With MuJoCo equality constraints: translation must be locked; rotation fully locked (weld), a single
+                // free axis (hinge) or fully free / limited (a ball joint, the limits not applied). Jolt for the
+                // others.
                 const SixDOFDesc& x = d.SixDOF;
                 if (x.Linear[0] != AxisMotion::Locked || x.Linear[1] != AxisMotion::Locked || x.Linear[2] != AxisMotion::Locked)
                 {
@@ -506,7 +509,8 @@ namespace Conqueror::Physics3D
             Handle h = ++m_NextHandle;
             JointRec& j = m_Joints[h];
             j.Desc = d;
-            // Bağlantı noktalarını gövde yerel uzayında sakla (yeniden derlemede doğru kalsın)
+            // Keep the anchor points in the body's local space (so they stay correct on a
+            // recompile)
             j.LocalAnchorA = ToLocal(d.BodyA, d.AnchorWorld);
             const glm::vec3 pointB = d.UseFrameB ? d.AnchorWorldB : (d.Type == JointType::Spring ? d.ConnectedAnchorWorld : d.AnchorWorld);
             j.LocalAnchorB = d.BodyB ? ToLocal(d.BodyB, pointB) : pointB;
@@ -538,7 +542,7 @@ namespace Conqueror::Physics3D
                     if (id == j.Equalities[k])
                     {
                         double v = m_Data->efc_force[i];
-                        // weld: ilk 3 satır öteleme, sonraki 3 dönme
+                        // weld: the first 3 rows translation, the next 3 rotation
                         int row = i - FirstRowOf(id);
                         (row >= 3 ? t2 : f2) += v * v;
                     }
@@ -561,7 +565,7 @@ namespace Conqueror::Physics3D
             auto it = m_Joints.find(h);
             if (it == m_Joints.end()) return 0.0f;
             const JointRec& j = it->second;
-            // Menteşe açısı: A'ya göre B'nin eksen etrafındaki dönüşü
+            // Hinge angle: B's rotation around the axis relative to A
             glm::vec3 pa; glm::quat qa; glm::vec3 pb(0.0f); glm::quat qb(1, 0, 0, 0);
             GetBodyTransform(j.Desc.BodyA, pa, qa);
             if (j.Desc.BodyB) GetBodyTransform(j.Desc.BodyB, pb, qb);
@@ -571,7 +575,7 @@ namespace Conqueror::Physics3D
             return angle;
         }
 
-        // ── Karakterler (mocap kapsül + mj_geomDistance ile çarp-kay) ──
+        // ── Characters (a mocap capsule + collide-and-slide with mj_geomDistance) ──
         Handle CreateCharacter(const CharacterDesc& d) override
         {
             if (!m_Initialized) return 0;
@@ -598,7 +602,7 @@ namespace Conqueror::Physics3D
             CharRec& c = it->second;
             glm::vec3 start = c.Pos;
             const float radius = std::max(0.01f, c.Desc.Radius);
-            // Tünellemeyi önlemek için yarıçapın yarısından büyük adımlar bölünür
+            // Steps larger than half the radius are split to prevent tunnelling
             int steps = std::clamp((int)std::ceil(glm::length(displacement) / (radius * 0.5f)), 1, 16);
             glm::vec3 step = displacement / (float)steps;
             uint32_t flags = CollidedNone;
@@ -610,7 +614,7 @@ namespace Conqueror::Physics3D
             {
                 glm::vec3 target = c.Pos + step;
                 glm::vec3 resolved = ResolveCharacter(c, target, flags, grounded, groundNormal, groundEntity, cosSlope);
-                // Basamak: yatay engelde yukarı kaldırıp tekrar dene
+                // Step: on a horizontal obstacle lift up and try again
                 if ((flags & CollidedSides) && c.Desc.StepOffset > 0.0f && glm::length(glm::vec2(step.x, step.z)) > 1e-5f)
                 {
                     uint32_t f2 = CollidedNone; bool g2 = false; glm::vec3 n2(0, 1, 0); uint32_t ge2 = NoEntity;
@@ -659,7 +663,7 @@ namespace Conqueror::Physics3D
             return it == m_Characters.end() ? CharacterState{} : it->second.State;
         }
 
-        // ── Sorgular ──
+        // ── Queries ──
         bool Raycast(const glm::vec3& origin, const glm::vec3& direction, float maxDistance, const QueryFilter& filter, RaycastHit& hit) const override
         {
             std::vector<RaycastHit> hits;
@@ -676,7 +680,7 @@ namespace Conqueror::Physics3D
 
         bool SphereCast(const glm::vec3& origin, float radius, const glm::vec3& direction, float maxDistance, const QueryFilter& filter, RaycastHit& hit) const override
         {
-            // Yaklaşık: merkez + 4 kenar ışını; en yakını
+            // Approximate: centre + 4 edge rays; the nearest
             if (glm::length(direction) < 1e-8f) return false;
             glm::vec3 d = glm::normalize(direction);
             glm::vec3 t = std::fabs(d.y) < 0.9f ? glm::normalize(glm::cross(d, glm::vec3(0, 1, 0))) : glm::normalize(glm::cross(d, glm::vec3(1, 0, 0)));
@@ -759,7 +763,7 @@ namespace Conqueror::Physics3D
 
         struct GeomInfo
         {
-            Handle Body = 0;          // 0: karakter / sorgu
+            Handle Body = 0;          // 0: character / query
             uint32_t Entity = NoEntity;
             int Layer = 0;
             bool Trigger = false;
@@ -827,14 +831,14 @@ namespace Conqueror::Physics3D
             mq[0] = n.w; mq[1] = n.x; mq[2] = n.y; mq[3] = n.z;
         }
 
-        // Karakter kapsülünün çarpışma pozunu doğrudan yaz (mj_kinematics çağırmadan)
+        // Write the character capsule's collision pose directly (without calling mj_kinematics)
         void WriteCharacterGeom(const CharRec& c, const glm::vec3& pos)
         {
             if (c.Geom < 0) return;
             glm::vec3 center = pos + c.Desc.Center;
             mjtNum* gp = m_Data->geom_xpos + 3 * c.Geom;
             gp[0] = center.x; gp[1] = center.y; gp[2] = center.z;
-            // Kapsül ekseni dünya Y (yerel Z -> Y): satır-ana 3x3
+            // The capsule axis is world Y (local Z -> Y): a row-major 3x3
             static const mjtNum kMat[9] = { 1, 0, 0, 0, 0, 1, 0, -1, 0 };
             std::memcpy(m_Data->geom_xmat + 9 * c.Geom, kMat, sizeof(kMat));
         }
@@ -886,7 +890,7 @@ namespace Conqueror::Physics3D
                 }
                 if (!any)
                     break;
-                // Dik yüzeylerde kaymayı önlemek için zemin itmesini yalnız dikey uygula
+                // Apply the floor push only vertically to prevent sliding on steep surfaces
                 target += push;
             }
             return target;
@@ -929,7 +933,7 @@ namespace Conqueror::Physics3D
                     if (firstOnly)
                         return;
                 }
-                // Geom'un arkasından devam et
+                // Continue behind the geom
                 const float advance = 1e-3f;
                 travelled += advance;
                 from = origin + d * travelled;
@@ -942,7 +946,7 @@ namespace Conqueror::Physics3D
             auto* self = const_cast<MuJoCoBackend*>(this);
             if (!self->EnsureModel() || m_QueryGeom < 0)
                 return;
-            // Gizli sorgu geom'unu şekle uyarla
+            // Fit the hidden query geom to the shape
             int q = m_QueryGeom;
             mjtNum* size = m_Model->geom_size + 3 * q;
             if (shape.Type == ShapeType::Sphere)
@@ -992,7 +996,7 @@ namespace Conqueror::Physics3D
                 mjtNum* f = m_Data->xfrc_applied + 6 * b.MjBody;
                 f[0] = b.Force.x; f[1] = b.Force.y; f[2] = b.Force.z;
                 f[3] = b.Torque.x; f[4] = b.Torque.y; f[5] = b.Torque.z;
-                // Kilitli eksenler: hızları sıfırla (MuJoCo'da serbest eklemde DOF kilidi yok)
+                // Locked axes: zero their velocities (MuJoCo has no DOF lock on a free joint)
                 if (b.Desc.Locks && b.DofAdr >= 0)
                 {
                     mjtNum* v = m_Data->qvel + b.DofAdr;
@@ -1032,7 +1036,8 @@ namespace Conqueror::Physics3D
                 }
         }
 
-        // Menteşe motoru: eksen etrafındaki göreli açısal hız hedefe torkla sürülür
+        // Hinge motor: the relative angular velocity around the axis is driven to the target with
+        // torque
         void ApplyMotors()
         {
             for (auto& [h, j] : m_Joints)
@@ -1085,9 +1090,9 @@ namespace Conqueror::Physics3D
             if (!m_Dirty && m_Model)
                 return true;
             if (!m_Dirty && m_Failed)
-                return false; // yapısal bir değişiklik olana kadar yeniden deneme
+                return false; // no retry until there is a structural change
 
-            // Mevcut durumu aktar
+            // Carry the current state over
             if (m_Model && m_Data)
                 for (auto& [h, b] : m_Bodies)
                 {
@@ -1118,7 +1123,7 @@ namespace Conqueror::Physics3D
             m_Failed = false;
             m_Data = Api().makeData(m_Model);
             ResolveIds();
-            // Başlangıç durumları
+            // Initial states
             for (auto& [h, b] : m_Bodies)
             {
                 if (b.QposAdr >= 0)
@@ -1136,7 +1141,7 @@ namespace Conqueror::Physics3D
             for (auto& [h, b] : m_Bodies)
                 if (b.DofAdr >= 0)
                     SetAngularVelocity(h, b.AngVel);
-            // Eklemlerin başlangıç göreli dönüşleri
+            // The initial relative rotations of the joints
             for (auto& [h, j] : m_Joints)
             {
                 glm::vec3 pa; glm::quat qa; glm::vec3 pb(0.0f); glm::quat qb(1, 0, 0, 0);
@@ -1186,7 +1191,7 @@ namespace Conqueror::Physics3D
                 {
                     std::string hf = "h" + std::to_string(assetCounter++);
                     const int rows = s.HFRows, cols = s.HFCols;
-                    // MuJoCo hfield: yerel XY düzlemi, Z yükseklik; satırlar +Y. Yerel Y -> dünya -Z olduğundan satırlar ters çevrilir
+                    // MuJoCo hfield: the local XY plane, Z the height; rows +Y. Since local Y -> world -Z the rows are reversed
                     assets << "<hfield name=\"" << hf << "\" nrow=\"" << rows << "\" ncol=\"" << cols << "\" size=\""
                            << F(s.HFSize.x * 0.5f) << " " << F(s.HFSize.z * 0.5f) << " " << F(std::max(1e-4f, s.HFSize.y)) << " " << F(0.1) << "\" elevation=\"";
                     for (int r = rows - 1; r >= 0; --r)
@@ -1194,7 +1199,7 @@ namespace Conqueror::Physics3D
                             assets << F(std::clamp(s.HFHeights[(size_t)r * cols + c], 0.0f, 1.0f)) << " ";
                     assets << "\"/>\n";
                     g << " type=\"hfield\" hfield=\"" << hf << "\"";
-                    // Köşe kökenli yerel uzaydan merkeze kaydır, Z yukarıyı Y yukarıya çevir
+                    // Shift from the corner-origin local space to the centre, turn Z up into Y up
                     glm::vec3 centerOffset(s.HFSize.x * 0.5f, 0.0f, s.HFSize.z * 0.5f);
                     g << " pos=\"" << V3(s.Offset + s.Rotation * centerOffset) << "\" quat=\"" << Q(s.Rotation * glm::angleAxis(glm::radians(-90.0f), glm::vec3(1, 0, 0))) << "\"";
                     break;
@@ -1214,7 +1219,7 @@ namespace Conqueror::Physics3D
                     g << " mass=\"" << F(std::max(1e-5f, massShare)) << "\"";
                 else if (body->Motion == MotionType::Dynamic)
                     g << " mass=\"0\" density=\"0\"";
-                // Sekme: solref'in sönüm oranı ile
+                // Bounce: with the damping ratio of solref
                 if (body->Restitution > 0.01f)
                     g << " solref=\"0.02 " << F(std::max(0.05f, 1.0f - body->Restitution)) << "\"";
             }
@@ -1234,13 +1239,14 @@ namespace Conqueror::Physics3D
                 const bool kinematic = d.Motion == MotionType::Kinematic;
                 world << "<body name=\"b" << h << "\" pos=\"" << V3(b.Pos) << "\" quat=\"" << Q(b.Rot) << "\"";
                 if (kinematic) world << " mocap=\"true\"";
-                // Gövde başına yerçekimi ölçeği: MuJoCo yerçekimi telafisi (1 = yerçekimsiz)
+                // Per-body gravity scale: MuJoCo gravity compensation (1 = no gravity)
                 if (dynamic && std::fabs(d.GravityFactor - 1.0f) > 1e-4f)
                     world << " gravcomp=\"" << F(1.0f - d.GravityFactor) << "\"";
                 world << ">\n";
                 if (dynamic)
                 {
-                    // Serbest eklem sönümü 6 DOF'a eşit uygulanır (viskoz katsayı ~ sürükleme * kütle)
+                    // The free joint damping is applied equally to the 6 DOF (viscous coefficient ~
+                    // drag * mass)
                     float damping = std::max(0.0f, std::max(d.LinearDamping, d.AngularDamping)) * std::max(1e-4f, d.Mass);
                     world << "<joint name=\"j" << h << "\" type=\"free\" damping=\"" << F(damping) << "\"/>\n";
                 }
@@ -1252,7 +1258,7 @@ namespace Conqueror::Physics3D
                     float share = totalVol > 0.0f ? d.Mass * ShapeVolume(s) / totalVol : d.Mass;
                     world << GeomXml(s, "g" + std::to_string(h) + "_" + std::to_string(k++), &d, share, assets, assetCounter) << "\n";
                 }
-                // Eklem siteleri
+                // Joint sites
                 for (auto& [jh, j] : m_Joints)
                 {
                     if (j.Desc.Type != JointType::Spring) continue;
@@ -1261,11 +1267,11 @@ namespace Conqueror::Physics3D
                 }
                 world << "</body>\n";
             }
-            // Dünyaya bağlı yay siteleri
+            // Spring sites attached to the world
             for (auto& [jh, j] : m_Joints)
                 if (j.Desc.Type == JointType::Spring && !j.Desc.BodyB)
                     world << "<site name=\"sb" << jh << "\" pos=\"" << V3(j.LocalAnchorB) << "\"/>\n";
-            // Karakterler: mocap kapsül (dinamik gövdeleri iter)
+            // Characters: a mocap capsule (pushes dynamic bodies)
             for (auto& [h, c] : m_Characters)
             {
                 float radius = std::max(0.01f, c.Desc.Radius);
@@ -1277,7 +1283,7 @@ namespace Conqueror::Physics3D
                       << "\" contype=\"" << LayerBit(layer) << "\" conaffinity=\"" << AffinityMask(m_Settings, layer) << "\"/>\n";
                 world << "</body>\n";
             }
-            // Sorgu geom'u (çarpışmasız)
+            // Query geom (no collision)
             world << "<body name=\"__query\" mocap=\"true\" pos=\"0 -100000 0\"><geom name=\"__qg\" type=\"box\" size=\"0.5 0.5 0.5\" contype=\"0\" conaffinity=\"0\"/></body>\n";
 
             for (auto& [jh, j] : m_Joints)
@@ -1308,7 +1314,7 @@ namespace Conqueror::Physics3D
                             equality << "<weld name=\"q" << jh << "_0\" body1=\"" << b1 << "\" body2=\"" << b2 << "\"" << sol << "/>\n";
                         else if (locked == 2)
                         {
-                            // Tek serbest dönme ekseni: iki bağlantı noktasıyla menteşe
+                            // A single free rotation axis: a hinge with two anchor points
                             glm::vec3 ax = glm::length(j.LocalAxisA) > 1e-6f ? glm::normalize(j.LocalAxisA) : glm::vec3(1, 0, 0);
                             if (freeAxis != 0)
                             {
@@ -1427,7 +1433,7 @@ namespace Conqueror::Physics3D
         void CollectContacts()
         {
             std::unordered_map<uint64_t, ContactEvent> current;
-            // Katı temaslar
+            // Solid contacts
             for (int i = 0; i < m_Data->ncon; ++i)
             {
                 const mjContact& c = m_Data->contact[i];
@@ -1449,7 +1455,7 @@ namespace Conqueror::Physics3D
                     ev.Impulse = (float)(m_Data->efc_force[c.efc_address] * m_LastDt);
                 current[key] = ev;
             }
-            // Tetikleyiciler: mj_geomDistance ile örtüşme
+            // Triggers: overlap with mj_geomDistance
             for (auto& [h, b] : m_Bodies)
                 for (int t : b.TriggerGeoms)
                 {

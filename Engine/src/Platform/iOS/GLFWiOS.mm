@@ -28,7 +28,7 @@
 
 struct GLFWwindow
 {
-    int Width = 0, Height = 0;   // piksel
+    int Width = 0, Height = 0;   // pixels
     void* User = nullptr;
     bool ShouldClose = false;
     double CursorX = 0.0, CursorY = 0.0;
@@ -76,7 +76,7 @@ namespace
         std::string Clipboard;
         UIWindow* UIWin = nil;
         CQMetalView* View = nil;
-        UITouch* PrimaryTouch = nil;   // fare olan parmak
+        UITouch* PrimaryTouch = nil;   // the finger acting as the mouse
         CFTimeInterval Start = 0.0;
         unsigned char PadButtons[GLFW_GAMEPAD_BUTTON_LAST + 1] = {};
         float PadAxes[GLFW_GAMEPAD_AXIS_LAST + 1] = { 0, 0, 0, 0, -1, -1 };
@@ -516,7 +516,7 @@ namespace Conqueror::iOS
             s_Driver = [[CQFrameDriver alloc] init];
         s_Driver.App = app;
         CADisplayLink* link = [CADisplayLink displayLinkWithTarget:s_Driver selector:@selector(step:)];
-        // ProMotion ekranlarda 120 Hz'e kadar
+        // up to 120 Hz on ProMotion screens
         link.preferredFrameRateRange = CAFrameRateRangeMake(30.0f, 120.0f, 60.0f);
         [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         s_Driver.Link = link;
@@ -590,7 +590,7 @@ extern "C"
 
     GLFWwindow* glfwCreateWindow(int, int, const char*, GLFWmonitor*, GLFWwindow*)
     {
-        if (s.Window) return nullptr;   // tek tam ekran pencere
+        if (s.Window) return nullptr;   // a single full-screen window
         if (!CreateUIWindow()) return nullptr;
         auto* w = new GLFWwindow();
         s.Window = w;
@@ -610,7 +610,7 @@ extern "C"
     void glfwSetWindowShouldClose(GLFWwindow* w, int value) { if (w) w->ShouldClose = value != 0; }
     void glfwMakeContextCurrent(GLFWwindow* w) { s.Current = w; }
     GLFWwindow* glfwGetCurrentContext(void) { return s.Current; }
-    void glfwSwapBuffers(GLFWwindow*) {}   // Metal arka ucu sunar
+    void glfwSwapBuffers(GLFWwindow*) {}   // the Metal back end presents
     void glfwSwapInterval(int) {}
     GLFWglproc glfwGetProcAddress(const char*) { return nullptr; }   // No GL: the glad pointers are bound to the Metal layer
 

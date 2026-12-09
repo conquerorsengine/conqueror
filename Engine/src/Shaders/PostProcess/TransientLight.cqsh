@@ -1,14 +1,14 @@
 #language GLSL
-// 354: kısa süren ışık değişiminin (namlu alevinin nokta ışığı: bir-birkaç kare) katkısı. FSR AA'da FSR 2'nin girdisinden çıkarılır
-// (Composite bu HDR görüntüyle bir kez daha çalışır), gösterilen çıktıya ışıklı ve ışıksız LDR görüntünün farkı geri eklenir: FSR 2'nin geçmişi
-// alevli kareyi hiç görmez. Kamera geri tepmeyle kıpırdadığında da (pikseller hareketli, birikim geçişinin ışık dondurması onlara uygulanmaz)
-// tavanın karo çizgileri bir buçuk saniye beyaz kalıyordu.
-// Katkı ileri gölgelendiricinin kendi BRDF'siyle (Lighting.glsl, CQ_EvaluateBRDF) G-buffer'dan bulunur: normal / pürüzlülük / metaliklik
-// (ek 1), yayınık albedo (ek 2), konum sahnenin titreşimli derinliğinden. Nokta ve spot ışıkların gölgesi yok; sis ileri gölgelendiricideki
-// gibi uygulanır. u_*Color ışığın bu karedeki fazlası (ışık / renk x şiddet - kararlı değeri; sönen ışıkta negatif).
-// u_Mode 1: gösterim = u_Scene (FSR 2'nin ışıksız girdiden çıktısı) + u_Lit - u_Unlit (bu karenin ışıklı / ışıksız LDR görüntüsü)
-// u_Mode 2: aynısı TAAU için (u_Scene çıktı, u_Lit / u_Unlit iç çözünürlükte, iki doğrusal örneklenir)
-// u_Mode 3: TAAU'nun girdisi ham kare değilken (Zamansal Kararlılıklı FXAA / SMAA önce çalışır): u_Scene - (u_Lit - u_Unlit)
+// 354: the contribution of a short light change (the muzzle flame's point light: one to a few frames). With FSR AA it is removed from FSR 2's input
+// (Composite runs once more with this HDR image), and the difference between the lit and the unlit LDR image is added back to the shown output: FSR 2's history
+// never sees the flame frame. Also when the camera moved with the recoil (the pixels are moving, the accumulation pass's light freeze does not apply to them)
+// the ceiling's tile lines stayed white for a second and a half.
+// The contribution is found from the G-buffer with the forward shader's own BRDF (Lighting.glsl, CQ_EvaluateBRDF): normal / roughness / metallic
+// (attachment 1), diffuse albedo (attachment 2), the position from the scene's jittered depth. Point and spot lights have no shadows; the fog is applied
+// as in the forward shader. u_*Color is the light's excess this frame (light / colour x intensity - the stable value; negative for a fading light).
+// u_Mode 1: display = u_Scene (FSR 2's output from the unlit input) + u_Lit - u_Unlit (this frame's lit / unlit LDR image)
+// u_Mode 2: the same for TAAU (u_Scene the output, u_Lit / u_Unlit at the internal resolution, sampled bilinearly)
+// u_Mode 3: when TAAU's input is not the raw frame (FXAA / SMAA with Temporal Stability run first): u_Scene - (u_Lit - u_Unlit)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -33,11 +33,11 @@ in vec2 v_UV;
 uniform int u_Mode = 0;
 uniform sampler2D u_Lit;        // mod 1
 uniform sampler2D u_Unlit;      // mod 1
-uniform sampler2D u_Scene;      // sahnenin HDR rengi (mod 1: FSR 2'nin çıktısı)
-uniform sampler2D u_Depth;      // sahne derinliği (titreşimli)
-uniform sampler2D u_GNormal;    // xy oktahedral normal, z pürüzlülük, w 2 + hareket bayrağı + metaliklik (0: opak yüzey yok)
-uniform sampler2D u_GAlbedo;    // yayınık albedo (albedo x (1 - metaliklik))
-uniform mat4 u_InvViewProj;     // titreşimli
+uniform sampler2D u_Scene;      // the scene's HDR colour (mode 1: FSR 2's output)
+uniform sampler2D u_Depth;      // scene depth (jittered)
+uniform sampler2D u_GNormal;    // xy octahedral normal, z roughness, w 2 + motion flag + metallic (0: no opaque surface)
+uniform sampler2D u_GAlbedo;    // diffuse albedo (albedo x (1 - metallic))
+uniform mat4 u_InvViewProj;     // jittered
 uniform vec3 u_CameraPos;
 uniform int u_PointCount = 0;
 uniform vec4 u_PointPosRange[CQ_MAX_TRANSIENT];
@@ -48,8 +48,8 @@ uniform vec4 u_PointProfile1[CQ_MAX_TRANSIENT];
 uniform int u_SpotCount = 0;
 uniform vec4 u_SpotPosRange[CQ_MAX_TRANSIENT];
 uniform vec4 u_SpotColor[CQ_MAX_TRANSIENT];
-uniform vec4 u_SpotDirCos[CQ_MAX_TRANSIENT];          // xyz yön, w dış koninin kosinüsü
-uniform vec4 u_SpotAttenCosInner[CQ_MAX_TRANSIENT];   // xyz sönüm, w iç koninin kosinüsü
+uniform vec4 u_SpotDirCos[CQ_MAX_TRANSIENT];          // xyz direction, w the cosine of the outer cone
+uniform vec4 u_SpotAttenCosInner[CQ_MAX_TRANSIENT];   // xyz attenuation, w the cosine of the inner cone
 uniform vec4 u_SpotProfile0[CQ_MAX_TRANSIENT];
 uniform vec4 u_SpotProfile1[CQ_MAX_TRANSIENT];
 
@@ -63,7 +63,7 @@ vec3 OctDecode(vec2 e)
 
 float FogKeep(vec3 worldPos)
 {
-    // CQ_ApplyFog: renk = mix(renk, sis, f); ışığın katkısından (1 - f) kalır
+    // CQ_ApplyFog: colour = mix(colour, fog, f); (1 - f) of the light's contribution remains
     if (CQ_Frame.FogColor.a < 0.5)
         return 1.0;
     float dist = length(worldPos - u_CameraPos);
@@ -93,13 +93,15 @@ void main()
     }
     if (u_Mode == 3)
     {
-        // 338: ışıksız TAAU girdisi, girdi ham kare değilken (önce FXAA / SMAA): girdi - (ışıklı - ışıksız), aynı çözünürlükte
+        // 338: the unlit TAAU input when the input is not the raw frame (FXAA / SMAA first): input - (lit - unlit), at the
+        // same resolution
         FragColor = vec4(clamp(scene.rgb - texelFetch(u_Lit, p, 0).rgb + texelFetch(u_Unlit, p, 0).rgb, 0.0, 1.0), scene.a);
         return;
     }
     if (u_Mode == 2)
     {
-        // 338: TAAU (çıktı çözünürlüğü) + iç çözünürlükteki ışıklı / ışıksız fark, iki doğrusal büyütülerek
+        // 338: TAAU (output resolution) + the lit / unlit difference at the internal resolution, upscaled
+        // bilinearly
         FragColor = vec4(clamp(scene.rgb + texture(u_Lit, v_UV).rgb - texture(u_Unlit, v_UV).rgb, 0.0, 1.0), 1.0);
         return;
     }
@@ -107,7 +109,7 @@ void main()
     float depth = texelFetch(u_Depth, p, 0).r;
     if (gn.w < 1.5 || depth >= 1.0)
     {
-        FragColor = scene;   // gökyüzü / opak yüzey verisi yok
+        FragColor = scene;   // no sky / opaque surface data
         return;
     }
     vec4 world = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -121,7 +123,8 @@ void main()
     s.Position = world.xyz;
     s.Normal = OctDecode(gn.xy);
     s.GeometricNormal = s.Normal;
-    // G-buffer yayınık albedoyu tutar (albedo x (1 - metaliklik)); tam metalde yansıma rengi bilinmez, gri kabul edilir
+    // The G-buffer keeps the diffuse albedo (albedo x (1 - metallic)); for a full metal the reflection colour is
+    // unknown, assumed grey
     s.Albedo = metallic < 0.95 ? diffuseAlbedo / (1.0 - metallic) : vec3(0.56);
     s.Metallic = metallic;
     s.Roughness = clamp(gn.z, 0.045, 1.0);

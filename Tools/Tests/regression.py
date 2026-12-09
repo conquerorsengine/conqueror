@@ -46,23 +46,25 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-# CQ_REGRESSION_BIN: build/bin'in bir kopyası (regresyon arka planda sürerken yeniden derleme sonuçları bozmasın)
+# CQ_REGRESSION_BIN: a copy of build/bin (so a rebuild does not break the results while the regression runs in
+# the background)
 BIN = os.environ.get("CQ_REGRESSION_BIN") or os.path.join(ROOT, "build", "bin")
-# Testler hoparlörden ses çıkarmasın: motor miniaudio'nun sessiz null aygıtını kullanır (saat yine gerçek zamanda ilerler)
+# So the tests do not play sound on the speakers: the engine uses miniaudio's silent null device (the clock still advances
+# in real time)
 os.environ.setdefault("CQ_AUDIO_NULL", "1")
 CASES = os.path.join(HERE, "cases")
 WORK = os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "regression")
 
 
 def hub_templates():
-    # Hub şablon kimlikleri: Launcher/src/HubTemplates.cpp listesindeki { "id", "Name", "Category", ... } satırları
+    # Hub template IDs: the { "id", "Name", "Category", ... } rows in the Launcher/src/HubTemplates.cpp list
     src = open(os.path.join(ROOT, "Launcher", "src", "HubTemplates.cpp"), encoding="utf-8").read()
     body = src[src.index("GetTemplates()"):]
     return re.findall(r'\{\s*"([a-z0-9]+)",\s*"[^"]+",\s*"(?:Core|Sample|Test)"', body)
 
 
 def exe(name, legacy):
-    # 395: yeni ad (ConquerorsEngine ...); eski derleme klasörlerinde eski ad
+    # 395: the new name (ConquerorsEngine ...); the old name in old build folders
     for n in (name, legacy):
         for suffix in ("", ".exe"):
             p = os.path.join(BIN, n + suffix)
@@ -72,13 +74,14 @@ def exe(name, legacy):
 
 
 def run(cmd, env=None, cwd=None):
-    # Paralel çalışmada (-j) her işçinin ortamı (kendi oyun kayıt klasörü) run_case'den gelir
+    # In a parallel run (-j) every worker's environment (its own game save folder) comes from
+    # run_case
     p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, check=False)
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
 def samples():
-    # Samples/<Ad>/<Ad>.cqproj olan örnek projeler (Parkour, Ember Trail, Tetris)
+    # The sample projects with Samples/<Name>/<Name>.cqproj (Parkour, Ember Trail, Tetris)
     base = os.path.join(ROOT, "Samples")
     if not os.path.isdir(base):
         return []
@@ -86,7 +89,8 @@ def samples():
 
 
 def sample_project(sample, name):
-    # Örneğin taze kopyası (depodaki dosyalara ve kullanıcının açtığı kopyaya dokunulmaz)
+    # A fresh copy of the sample (the files in the repository and the copy the user opened are not
+    # touched)
     os.makedirs(WORK, exist_ok=True)
     project = os.path.join(WORK, name)
     if os.path.isdir(project) and os.path.basename(project).startswith("Reg_sample_"):
@@ -111,7 +115,7 @@ def make_project(tid, name, env=None):
     script = os.path.join(WORK, f"_hub_{name}.txt")
     with open(script, "w") as f:
         f.write(f'wait 20\nhub create {tid} {name} "{WORK}"\nwait 5\nquit\n')
-    # Testlerin Hub'ı kendi ayar klasörünü kullanır: kullanıcının proje listesine (hub.yaml) test projeleri eklenmez
+    # The tests' Hub uses its own settings folder: test projects are not added to the user's project list (hub.yaml)
     env = dict(env or os.environ)
     if "CQ_HUB_CONFIG_DIR" not in env:
         cfg = os.path.join(WORK, "_hubconfig")
@@ -143,7 +147,8 @@ def run_editor(script, project, env=None):
 
 
 def run_hub(script, name, env=None):
-    # Hub testleri: her test kendi boş ayar klasörüyle (kullanıcının ve diğer testlerin listesine dokunmaz)
+    # Hub tests: each test with its own empty settings folder (does not touch the user's and the other
+    # tests' lists)
     if os.path.exists(script + ".result.txt"):
         os.remove(script + ".result.txt")
     cfg = os.path.join(WORK, f"_hubcfg_{name}")
@@ -175,7 +180,7 @@ def template_script():
 
 
 def matrix_of(name):
-    # "# matrix: VAR=v1 v2 ..." -> (VAR, [v1, v2, ...]) ya da None
+    # "# matrix: VAR=v1 v2 ..." -> (VAR, [v1, v2, ...]) or None
     path = os.path.join(CASES, name + ".txt")
     if not os.path.exists(path):
         return None
@@ -227,7 +232,8 @@ def run_case_inner(case, env=None):
         if matrix and value:
             text = text.replace("{matrix}", value)
             env = dict(env or os.environ, **{matrix[0]: value})
-        # Donanım / çalışma zamanı isteyen testler (ör. OpenXR: Monado) yalnız o ortamda; ek ortam değişkenleri
+        # Tests that need hardware / a runtime (e.g. OpenXR: Monado) only in that environment; extra
+        # environment variables
         for var in re.findall(r"^#\s*requires:\s*(\S+)", text, re.M):
             if not os.environ.get(var):
                 return None, f"{var} not set", time.time() - start
@@ -236,13 +242,14 @@ def run_case_inner(case, env=None):
             env = dict(env or os.environ, **extra)
     name = "Reg_" + re.sub(r"[^A-Za-z0-9_]", "_", case)
     if not case.startswith("template:"):
-        # Hazırlık komutları (depodaki betikler, ör. sahte sürüm düzeneği)
+        # Preparation commands (scripts in the repository, e.g. a fake release setup)
         for cmd in re.findall(r"^#\s*setup:\s*(.+)$", text, re.M):
             code, out = run(shlex.split(cmd), env=env)
             if code != 0:
                 return False, f"setup failed: {cmd}: {out.strip()[-200:]}", time.time() - start
         if re.search(r"^#\s*hub\b", text, re.M):
-            # Hub testleri proje kopyası oluşturmaz: çalışma klasörü silinmişse (ör. disk temizliği) burada yeniden açılır
+            # Hub tests create no project copy: if the work folder was deleted (e.g. a disk cleanup) it is created again
+            # here
             os.makedirs(WORK, exist_ok=True)
             script = os.path.join(WORK, f"_{name}.txt")
             with open(script, "w", encoding="utf-8") as f:
@@ -257,7 +264,8 @@ def run_case_inner(case, env=None):
             if code != 0:
                 return False, f"hub exit code {code}", time.time() - start
             return True, "", time.time() - start
-    # "# sample-project: <örnek>": betik şablon projesi yerine Samples/<örnek> kopyasında çalışır (ör. Parkour menüsü, 274)
+    # "# sample-project: <sample>": the script runs on a copy of Samples/<sample> instead of the template project (e.g. the
+    # Parkour menu, 274)
     msp = re.search(r"^#\s*sample-project:\s*(\S+)", text, re.M)
     if msp:
         target = os.path.join(WORK, name)
@@ -268,8 +276,9 @@ def run_case_inner(case, env=None):
         project = make_project(tid, name, env)
     if not project:
         return False, f"hub could not create a '{tid}' project", time.time() - start
-    # Editör kendini yeniden başlatan testler (303 Open Project): "# second-project: <örnek>" o örneğin kopyası ({project2}),
-    # "#@relaunch" satırından sonrası yeniden başlayan süreçte çalışan ikinci betik (CQ_RELAUNCH_AUTOMATION); ikisi de bitmeli
+    # Tests where the editor restarts itself (303 Open Project): "# second-project: <sample>" a copy of that sample
+    # ({project2}), what comes after the "#@relaunch" line is a second script running in the restarted process
+    # (CQ_RELAUNCH_AUTOMATION); both must finish
     second = None
     m2 = re.search(r"^#\s*second-project:\s*(\S+)", text, re.M)
     if m2:
@@ -324,7 +333,7 @@ def main():
         i = args.index("-j")
         jobs = max(1, int(args[i + 1]))
         del args[i:i + 2]
-    # Matrisli testin adı tek başına verilirse her değeri çalışır (gl_profiles -> gl_profiles@4.6 ...)
+    # If a matrix test's name is given alone, every value runs (gl_profiles -> gl_profiles@4.6 ...)
     cases = []
     for c in args or all_cases():
         matrix = None if "@" in c or c.startswith(("template:", "sample:")) else matrix_of(c)
@@ -341,7 +350,8 @@ def main():
         for c in cases:
             report(c, *run_case(c))
     else:
-        # Her işçi kendi oyun kayıt klasörüyle (XDG_DATA_HOME); zamana duyarlı (# serial) testler sonda tek başına
+        # Every worker with its own game save folder (XDG_DATA_HOME); time-sensitive (# serial) tests alone at the
+        # end
         base = os.environ.get("XDG_DATA_HOME") or os.path.join(WORK, "_xdg")
         slots = list(range(jobs))
         slot_lock = threading.Lock()

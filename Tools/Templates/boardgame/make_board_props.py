@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""3D Board Game şablonunun alçak poligon (low-poly, düz gölgeli) dekor modelleri ve oyun taşı.
+"""The low-poly (flat-shaded) decor models and the game piece of the 3D Board Game template.
 
-Ağaç (çam, yuvarlak taçlı), çalı, kaya, karlı dağ zirvesi ve kulübe kodla üretilir (dış varlık yok); oyun taşı Poly Haven
-"Chess Set" (CC0) içinden beyaz at alınır. Altıgen karolar 1 m: modeller bir karoya oturacak boyuttadır, tabanları y = 0.
+A tree (pine, round-crowned), a bush, a rock, a snowy mountain peak and a hut are generated in code (no external assets); the game piece is
+the white knight taken from the Poly Haven "Chess Set" (CC0). The hexagon tiles are 1 m: the models are sized to sit on a tile, their bases at y = 0.
 
-Kullanım: make_board_props.py <çıktı Assets/Models klasörü> [chess_set_1k.gltf]
+Usage: make_board_props.py <output Assets/Models folder> [chess_set_1k.gltf]
 """
 import json
 import math
@@ -21,7 +21,7 @@ def srgb_to_linear(c):
 
 
 class Glb:
-    """Birden fazla malzemeli tek düğümlü statik ağ (+ kimlik kök düğüm: motor kök dönüşümünü uygulamaz)."""
+    """A static single-node mesh with several materials (+ an identity root node: the engine does not apply the root transform)."""
 
     def __init__(self):
         self.data = bytearray()
@@ -55,7 +55,7 @@ class Glb:
         return len(self.materials) - 1
 
     def add(self, tris, mat):
-        """tris: (N, 3, 3) üçgen köşeleri; düz gölgeleme için köşeler paylaşılmaz (her yüzün kendi normali)."""
+        """tris: (N, 3, 3) triangle vertices; the vertices are not shared for flat shading (every face has its own normal)."""
         tris = np.asarray(tris, np.float32).reshape(-1, 3, 3)
         n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
@@ -111,7 +111,7 @@ def cone(r, y0, h, sides, rng=None, jitter=0.0, tip_offset=(0.0, 0.0)):
     for i in range(sides):
         a, b = base[i], base[(i + 1) % sides]
         tris.append([a, tip, b])
-        tris.append([a, b, (0.0, y0, 0.0)])          # alt kapak
+        tris.append([a, b, (0.0, y0, 0.0)])          # bottom cap
     return tris
 
 
@@ -167,7 +167,7 @@ def box(sx, sy, sz, cx=0.0, cy=0.0, cz=0.0):
 
 
 def roof(sx, sz, y0, h):
-    """Beşik çatı (iki eğik yüz + iki üçgen alın)."""
+    """A gable roof (two sloped faces + two triangular gables)."""
     x0, x1, z0, z1 = -sx / 2, sx / 2, -sz / 2, sz / 2
     r0, r1 = (x0, y0 + h, 0.0), (x1, y0 + h, 0.0)
     a, b, c, d = (x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)
@@ -216,7 +216,7 @@ def rock(path, seed, tone):
 
 
 def peak(path, seed):
-    """Dağ zirvesi: düzensiz 7 kenarlı koni + kar başlığı (Wall karolarının üstü)."""
+    """A mountain peak: an irregular 7-sided cone + a snow cap (on top of the Wall tiles)."""
     rng = random.Random(seed)
     g = Glb()
     stone = g.material("Mountain", (122, 118, 112), 0.85)
@@ -251,7 +251,7 @@ def hut(path):
 
 
 def knight(src, path):
-    """Chess Set içinden beyaz at: düğüm konumu sıfırlanır (taş merkezi orijinde, tabanı y = 0)."""
+    """The white knight from the Chess Set: the node position is reset (the piece centre at the origin, its base at y = 0)."""
     base = os.path.dirname(src)
     j = json.load(open(src))
     bins = [open(os.path.join(base, b["uri"]), "rb").read() for b in j["buffers"]]

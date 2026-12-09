@@ -673,7 +673,7 @@ namespace Conqueror::Scripting
             std::string userLang = "-Duser.language=en";
             JavaVMOption options[4];
             options[0].optionString = classPath.data();
-            options[1].optionString = const_cast<char*>("-Xrs");                 // motorun sinyallerine dokunma
+            options[1].optionString = const_cast<char*>("-Xrs");                 // do not touch the engine's signals
             options[2].optionString = userLang.data();
             options[3].optionString = const_cast<char*>("-Dfile.encoding=UTF-8");
             JavaVMInitArgs args{};

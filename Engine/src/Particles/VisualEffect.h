@@ -20,7 +20,7 @@ namespace Conqueror
         bool Playing = true;                  // Play / Stop (spawning stops, the existing ones live out their lifetime)
         float PlayRate = 1.0f;
         int Seed = 0;
-        // Bilgi
+        // Info
         int Systems = 0;
         int Capacity = 0;
     };

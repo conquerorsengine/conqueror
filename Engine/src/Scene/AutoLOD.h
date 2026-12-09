@@ -13,7 +13,7 @@ namespace Conqueror
 
     struct AutoLODComponent
     {
-        int Levels = 3;                  // ek seviye (1..4)
+        int Levels = 3;                  // extra levels (1..4)
         float Reduction = 0.5f;          // share of triangles kept per level
         float ScreenSize1 = 0.35f;       // LOD1 when the screen size (radius / distance * projection) goes below this
         float ScreenSize2 = 0.15f;

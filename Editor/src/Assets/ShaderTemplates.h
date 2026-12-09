@@ -10,6 +10,6 @@ namespace Conqueror::Editor::ShaderTemplates
     std::string UI();                   // .cqsh: UI Image / Raw Image > Material (Position As UV1 -> v_UV1)
     std::string ImageEffect();          // .glsl: Full Screen Pass (Unity Image Effect Shader)
     std::string CustomRenderTexture();  // .glsl: Custom Render Texture update
-    std::string Compute();              // .comp: GPU hesap (betikten ComputeDispatch)
+    std::string Compute();              // .comp: GPU compute (ComputeDispatch from a script)
     std::string RayTracing();           // .cqraytrace: rays into the scene (RayTracingDispatch from a script)
 }
