@@ -65,7 +65,8 @@ uniform int u_EditRestart;        // 368: k-th draw of an edit warm-up's re-accu
 uniform int u_Variant = 0;
 uniform int u_LightingFreeze = 0;    // a short light change (a muzzle flash: at most 6 frames): these frames are not written into the history, only shown
 uniform int u_LightingChanged = 0;   // a point / spot light's power changed this frame (a muzzle flash; reported by the engine)
-uniform float u_ProjScale = 1.0;     // this frame's focal length / the previous frame's (> 1 when the field of view narrows: right-click aim, a scope)
+uniform float u_ProjScale = 1.0;
+uniform int u_MinifyHold = 0;        // 327 / 328: only the field of view widened this frame (releasing the aim): the stillness age is kept     // this frame's focal length / the previous frame's (> 1 when the field of view narrows: right-click aim, a scope)
 uniform sampler2D u_Reactive;     // the particle reactive mask (R: this frame's smoke / dust / spark coverage)
 uniform int u_HasReactive = 0;    // 1: the camera is at its place in the previous frame (the motion of static surfaces is exactly zero)
 uniform sampler2D u_PrevDepth;    // the previous frame's scene depth (jittered): the disocclusion test
@@ -956,7 +957,10 @@ void main()
         stillBefore = min(stillBefore, 1.0);
     float flickerBefore = floor(zHi * 0.5 + 1e-3);
     bool outsideBefore = zHi - 2.0 * flickerBefore > 0.5;
-    float stillAge = stillness > 0.99 ? min(stillBefore + 1.0, 31.0) : 0.0;
+    // 327 / 328: when only the field of view widens (releasing the aim) the history is resampled at a smaller scale and stays sharp: the
+    // stillness age is kept instead of restarting the cumulative mean (1/2, 1/3 ...) after the zoom, which made the gaps between the cubes
+    // blink for ~0.3 s. While it lasts the pixel is not "settled" (below): it is clipped as a moving pixel
+    float stillAge = stillness > 0.99 ? min(stillBefore + 1.0, 31.0) : (u_MinifyHold == 1 ? stillBefore : 0.0);
     // The narrow filter only when the camera has been still for a few frames, gradually: when the filter changed on every
     // still frame, while rotating with the mouse (single still frames in between) the image was sharp one frame and soft the
     // next and blinked
@@ -968,7 +972,7 @@ void main()
     // frames
     // A real stop: the camera did not move for at least 3 consecutive frames (single still frames in between while
     // rotating with the mouse do not count; restarting the accumulation in them showed the raw frame and flickered)
-    float blurAge = (speed > 1.0 || zoomNow) ? 8.0 : (stillAge >= 18.0 ? 0.0 : blurBefore);
+    float blurAge = ((speed > 1.0 && u_MinifyHold == 0) || zoomNow) ? 8.0 : (stillAge >= 18.0 ? 0.0 : blurBefore);
     bool restart = stillAge >= 3.0 && blurAge > 0.0;
     // A settled static pixel: the camera and the scene have not moved for a few frames, the local brightness (the 3x3
     // mean, smoothed over time) did not change. Subpixel-thin gaps (between the cubes) and edges against the sky are
@@ -980,7 +984,7 @@ void main()
     // Pixels in (and around) a moving object's shadow volume do not settle: so the old state leaves no trail when the shadow
     // comes and goes
     bool strongNow = ((movingNow || movedBefore) && !centerExact) || shadowChanged;
-    bool settled = stillAge >= 8.0 && !nearMovingShadow && abs(meanY - meanBefore) < 0.12;
+    bool settled = stillAge >= 8.0 && stillness > 0.99 && !nearMovingShadow && abs(meanY - meanBefore) < 0.12;
     // While slowing down (when stopping suddenly while walking the camera settles in half a second): no clipping on a trusted pixel sliding slower than
     // 1 pixel whose local brightness does not change either; the gaps between the cubes blinked throughout the settling
     // While closing in / moving away (the image scales by more than 0.8 % per frame; below 0.5 % when rotating) the calm path is not used: in the middle

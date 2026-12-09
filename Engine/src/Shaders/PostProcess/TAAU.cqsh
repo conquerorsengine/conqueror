@@ -41,6 +41,7 @@ uniform int u_HasMotionFlag = 0;
 uniform int u_HistoryValid = 0;
 uniform int u_CameraStill = 0;
 uniform int u_SettleReset = 0;   // 341: the first frame the camera stops after a fast motion
+uniform int u_MinifyHold = 0;    // 327 / 328: only the field of view widened this frame (releasing the aim): the history keeps its weight
 uniform mat4 u_InvViewProj;     // jittered
 uniform mat4 u_PrevViewProj;    // the previous frame's unjittered matrix
 uniform vec2 u_InTexel;         // 1 / internal resolution
@@ -1079,7 +1080,10 @@ void main()
     // The update used to be a fixed 0.96 x closeness: output pixels with no sample falling near them changed slowly for 2 seconds (the
     // gaps between the cubes light at first, dark after a second or two). While moving the history counts as worth 4 samples (on stopping
     // the first frame does not jump to a single jittered frame)
-    float acc = 4.0;
+    // 327 / 328: when only the field of view widens (releasing the aim) the history is resampled at a smaller scale and stays sharp: it
+    // keeps its accumulated weight. Counted as 4 samples, the first still frames after the zoom took 1/5, 1/6 ... of a single jittered
+    // sample each, and the gaps between the cubes (thinner than an internal pixel) blinked for ~0.3 s after releasing the aim
+    float acc = u_MinifyHold == 1 ? clamp(accBefore, 4.0, u_AccCap) : 4.0;
     float alphaSettle = -1.0;
     // 292: while the camera was still, a pixel whose history was just reset (where an object left / a disocclusion) accumulated with the
     // narrow filter and the weight of the nearest internal sample too: in the first frames every output pixel showed only its nearest
