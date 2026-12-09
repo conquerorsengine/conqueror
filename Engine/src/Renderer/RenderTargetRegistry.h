@@ -6,9 +6,10 @@
 #include <memory>
 #include <string>
 
-// Kamera render hedefleri (Godot SubViewport / Unity RenderTexture): "rt://Ad" doku yolu her doku alanında
-// (Mesh Renderer, Sprite, UI Raw Image, malzeme, çıkartma) bu dokuyu verir. Doku nesnesi sabittir; boyut
-// değişince içindeki GL dokusu yenilenir, böylece onu tutan tüm kullanıcılar güncel kalır.
+// Camera render targets (Godot SubViewport / Unity RenderTexture): the texture path "rt://Name" gives this
+// texture in every texture field (Mesh Renderer, Sprite, UI Raw Image, material, decal). The texture
+// object is fixed; when the size changes the GL texture inside it is renewed, so all users holding it stay
+// current.
 namespace Conqueror
 {
     class CQ_API RenderTargetTexture : public Texture2D
@@ -28,17 +29,18 @@ namespace Conqueror
         std::string GetFormatName() const override { return "RGBA8 (render target)"; }
 
         const std::string& GetName() const { return m_Name; }
-        // Varlıktan gelen hedeflerde yol = varlık dosyası (kaydedilen sahne / malzeme yeniden açınca varlığı yükler)
+        // For targets from an asset the path = the asset file (a saved scene / material loads the asset when
+        // reopened)
         void SetPath(const std::string& path) { m_Path = path; }
-        // Boyut farklıysa yeniden ayır (içerik siyaha döner)
+        // Reallocate if the size differs (the contents turn black)
         void Resize(uint32_t width, uint32_t height);
-        // Bu dokuya çizen çerçeve tamponu (tonlama çözümü buraya yazar)
+        // The framebuffer drawing into this texture (the tone-mapping resolve writes here)
         uint32_t GetFramebuffer() const { return m_Framebuffer; }
-        // 313: mipmap (Unity RenderTexture useMipMap + autoGenerateMips): açıkken küçültme üç çizgisel örnekler, her çizimden sonra
-        // UpdateMipmaps üretir
+        // 313: mipmaps (Unity RenderTexture useMipMap + autoGenerateMips): when on, minification samples trilinearly, UpdateMipmaps
+        // generates them after every draw
         void SetMipmaps(bool on);
         void UpdateMipmaps();
-        // Kaç kez çizildi (otomasyon / tanılama)
+        // How many times it was drawn (automation / diagnostics)
         uint64_t RenderCount = 0;
 
     private:
@@ -52,17 +54,17 @@ namespace Conqueror
 
     namespace RenderTargetRegistry
     {
-        // "rt://Ad" ya da yalnızca "Ad"; yoksa 4x4 siyah olarak oluşturulur (kamera ilk çizimde boyutlandırır)
+        // "rt://Name" or just "Name"; created as 4x4 black if missing (the camera sizes it on the first draw)
         CQ_API std::shared_ptr<RenderTargetTexture> Acquire(const std::string& name);
         CQ_API std::shared_ptr<RenderTargetTexture> Find(const std::string& name);
-        // Yol bir render hedefini gösteriyor mu ("…rt://Ad"), gösteriyorsa ad
+        // Does the path point at a render target ("…rt://Name"), the name if so
         CQ_API bool ParsePath(const std::string& path, std::string& outName);
         CQ_API void Clear();
 
-        // Render Texture varlığı (.cqrt, Unity Render Texture): ad = dosya adı, boyut dosyada. Her doku yuvasına ve
-        // Render Target bileşeninin "Target Texture" yuvasına sürüklenir.
+        // Render Texture asset (.cqrt, Unity Render Texture): name = the file name, the size in the file. Dragged
+        // into any texture slot and the "Target Texture" slot of the Render Target component.
         constexpr const char* AssetExtension = ".cqrt";
-        constexpr const char* CanvasExtension = ".cqcanvasrt";   // Canvas Render Target: betikten çizilir
+        constexpr const char* CanvasExtension = ".cqcanvasrt";   // Canvas Render Target: drawn from a script
         CQ_API bool IsAsset(const std::string& path);
         CQ_API bool ReadAsset(const std::string& path, std::string& outName, int& outWidth, int& outHeight);
         CQ_API bool WriteAsset(const std::string& path, int width, int height);

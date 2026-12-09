@@ -1,12 +1,12 @@
 using nativebridge;
 
-// Tetris örnek sahnesini kurar (editörde, oyun dışında çalıştırılır):
-//   automation: new_scene -> run_cqs_file Tools/BuildScene.cqs -> save_scene_as Assets/Scenes/Main.cqscene
-// Dünya düzeni: tahta 10x20 hücre, hücre = 1 birim, merkez (0, 0); kamera ortografik, görünür yükseklik 25.
-// Arayüz: 1920x1080 referans, yüksekliğe göre ölçek -> 1 dünya birimi = 43.2 referans piksel.
+// Builds the Tetris sample scene (run in the editor, outside the game): automation: new_scene ->
+// run_cqs_file Tools/BuildScene.cqs -> save_scene_as Assets/Scenes/Main.cqscene. World layout: the board is
+// 10x20 cells, a cell = 1 unit, centre (0, 0); an orthographic camera, visible height 25. UI: a 1920x1080
+// reference, scaled by height -> 1 world unit = 43.2 reference pixels.
 
 var FONT = "Assets/Fonts/Orbitron.ttf";
-var NUMFONT = "Assets/Fonts/RussoOne.ttf";   // düz sıfırlı rakamlar (Orbitron sıfırı eğik çizgili)
+var NUMFONT = "Assets/Fonts/RussoOne.ttf";   // plain zero digits (Orbitron's zero has a slash)
 var PX = 43.2;
 
 func Sprite(name, tex, x, y, z, sx, sy, color, parent) {
@@ -20,7 +20,7 @@ func Sprite(name, tex, x, y, z, sx, sy, color, parent) {
     return e;
 }
 
-// 9-dilim panel: w x h dünya birimi, kenarlık piksel olarak (ppu: piksel/birim)
+// 9-slice panel: w x h world units, border in pixels (ppu: pixels / unit)
 func Sliced(name, tex, x, y, z, w, h, border, ppu, color, parent) {
     var e = Sprite(name, tex, x, y, z, 1, 1, color, parent);
     EntitySetComponentField(e, "SpriteRenderer", "DrawMode", "Sliced");
@@ -55,7 +55,7 @@ func Glow(t, color) {
     EntitySetComponentField(t, "UIText", "ShadowOffset", {x: 0, y: -3});
 }
 
-// Tam ekran (ya da içerik) kabı: şeffaf panel
+// A fullscreen (or content) container: a transparent panel
 func Layer(name, parent, alpha) {
     var p = UICreateElement("Panel", parent, name);
     EntitySetComponentField(p, "RectTransform", "AnchorMin", {x: 0, y: 0});
@@ -82,7 +82,7 @@ func Button(name, parent, label, x, y, w) {
     return b;
 }
 
-// ------------------------------------------------------------------ Kamera ve görüntü
+// ------------------------------------------------------------------ Camera and display
 var cam = CreateEntity("Main Camera");
 EntityAddComponent(cam, "Camera");
 EntitySetComponentField(cam, "Camera", "Projection", "Orthographic");
@@ -101,10 +101,10 @@ RenderSettingSet("Post.VignetteSmoothness", 0.45);
 RenderSettingSet("Post.AmbientOcclusion", false);
 RenderSettingSet("Post.AntiAliasing", "FXAA");
 
-// Arka plan: ekranı her en-boy oranında kaplar
+// Background: covers the screen at any aspect ratio
 Sprite("Background", "Assets/Textures/background.png", 0, 0, -8, 3.4, 2.45, {r: 1, g: 1, b: 1, a: 1}, null);
 
-// ------------------------------------------------------------------ Oyun alanı
+// ------------------------------------------------------------------ Play field
 var field = CreateEntity("Playfield");
 Sliced("BoardBack", "Assets/Textures/panel.png", 0, 0, -2, 10.5, 20.5, 16, 64, {r: 0.035, g: 0.04, b: 0.085, a: 0.94}, field);
 Sliced("BoardFrame", "Assets/Textures/frame.png", 0, 0, -1.5, 12.2, 22.2, 32, 32, {r: 0.30, g: 0.55, b: 1.6, a: 1}, field);
@@ -115,7 +115,7 @@ Sliced("HoldFrame", "Assets/Textures/frame.png", -9.5, 7.55, -1.9, 6.4, 5.9, 32,
 Sliced("StatsFrame", "Assets/Textures/frame.png", -9.5, -2.25, -1.9, 6.4, 13.4, 32, 32, {r: 0.55, g: 0.35, b: 1.2, a: 0.55}, field);
 Sliced("NextFrame", "Assets/Textures/frame.png", 9.5, 1.45, -1.9, 6.4, 18.3, 32, 32, {r: 0.55, g: 0.35, b: 1.2, a: 0.55}, field);
 
-// Çalışma zamanında çoğaltılan şablonlar (kapalı)
+// Templates duplicated at run time (disabled)
 var tBlock = Sprite("BlockTemplate", "Assets/Textures/block.png", 0, 0, 0, 1, 1, {r: 1, g: 1, b: 1, a: 1}, field);
 EntitySetComponentField(tBlock, "SpriteRenderer", "PixelsPerUnit", 64);
 EntitySetActive(tBlock, false);
@@ -153,7 +153,7 @@ var amb = {
 };
 foreach (var k, v in amb) { EntitySetComponentField(dust, "ParticleSystem", k, v); }
 
-// ------------------------------------------------------------------ Oyun yöneticisi ve müzik
+// ------------------------------------------------------------------ Game manager and music
 var game = CreateEntity("Game");
 EntityAddComponent(game, "AudioSource");
 EntitySetComponentField(game, "AudioSource", "Clip", "Assets/Music/theme.mp3");
@@ -173,7 +173,7 @@ EntitySetComponentField(titleMusic, "AudioSource", "Is3D", false);
 EntitySetComponentField(titleMusic, "AudioSource", "Volume", 0.5);
 EntitySetComponentField(titleMusic, "AudioSource", "OutputGroup", "Music");
 
-// ------------------------------------------------------------------ Arayüz
+// ------------------------------------------------------------------ UI
 var canvas = UICreateCanvas("HUD");
 EntitySetComponentField(canvas, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(canvas, "CanvasScaler", "MatchWidthOrHeight", 1);
@@ -195,7 +195,7 @@ Text("TimeLabel", hud, "TIME", -9.5 * PX, -5.9 * PX, 220, 34, 20, dim, "Center")
 Numeric(Text("TimeValue", hud, "0:00", -9.5 * PX, -7.05 * PX, 230, 46, 30, white, "Center"));
 Numeric(Text("BestLabel", hud, "BEST 0", -9.5 * PX, -8.2 * PX, 230, 30, 17, dim, "Center"));
 
-// Patlama yazıları (TETRIS!, T-SPIN, COMBO ...)
+// Burst texts (TETRIS!, T-SPIN, COMBO ...)
 var popup = Numeric(Text("PopupText", canvas, "", 0, 3.5 * PX, 900, 110, 64, white, "Center"));
 Glow(popup, {r: 0.3, g: 0.6, b: 1, a: 0.85});
 EntitySetComponentField(popup, "UIText", "Outline", true);
@@ -209,7 +209,7 @@ Glow(countdown, {r: 0.4, g: 0.7, b: 1, a: 0.9});
 EntitySetComponentField(countdown, "UIText", "Outline", true);
 EntitySetComponentField(countdown, "UIText", "OutlineColor", {r: 0.03, g: 0.05, b: 0.18, a: 1});
 
-// Başlık ekranı (logo dünyada bloklarla çizilir)
+// Title screen (the logo is drawn with blocks in the world)
 var title = Layer("TitleUI", canvas, 0);
 var press = Text("PressStart", title, "PRESS ENTER TO PLAY", 0, -1.6 * PX, 1100, 70, 38, white, "Center");
 Glow(press, {r: 0.3, g: 0.55, b: 1, a: 0.9});

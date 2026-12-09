@@ -6,31 +6,33 @@
 
 #include <cstdint>
 
-// Işın izlemeli yansıma ve ortam örtmesi (316; Unity HDRP Ray-Traced Reflections / Ray-Traced Ambient Occlusion, Unreal'ın ışın
-// izlemeli yansıma ve AO'su). Path Tracing ve Ray Traced GI'nin sahne BVH'si (Renderer/RayTracing/RayTracingScene) compute
-// shader ile izlenir: ekran dışındaki ve görünmeyen nesneler de yansır, örtü ekranın dışındaki geometriden de gelir. Sahne o karede
-// RayTracingScene::Update ile güncellenmiş olmalı (Scene.cpp, ayarlar açıkken). Çıktılar son işlemenin ekran uzayı efektleriyle
-// aynı biçimde: yansıma SSR'nin birikim / birleştirme geçişlerine, AO SSAO'nun bulanıklaştırma geçişine girer.
+// Ray-traced reflections and ambient occlusion (316; Unity HDRP Ray-Traced Reflections / Ray-Traced Ambient Occlusion, Unreal's
+// ray-traced reflections and AO). The scene BVH of Path Tracing and Ray Traced GI (Renderer/RayTracing/RayTracingScene) is traced
+// with a compute shader: objects outside the screen and hidden ones reflect too, and the occlusion also comes from geometry outside
+// the screen. The scene must have been updated that frame with RayTracingScene::Update (Scene.cpp, while the settings are on). The
+// outputs are in the same format as the post-processing's screen-space effects: the reflection goes into SSR's accumulation /
+// composite passes, the AO into SSAO's blur pass.
 namespace Conqueror
 {
     namespace RayTracedEffects
     {
-        // Compute shader ve sahne BVH'si kullanılabilir mi (GL 4.3+ ya da compute destekli çeviri katmanı)
+        // Are compute shaders and the scene BVH available (GL 4.3+ or a translation layer with compute)
         CQ_API bool Supported();
 
         struct ReflectionInputs
         {
-            uint32_t Scene = 0;        // HDR sahne rengi (ekranda görünen isabetler buradan okunur)
-            uint32_t Depth = 0;        // sahne derinliği (tam çözünürlük)
-            uint32_t Normal = 0;       // xy oktahedral dünya normali, z pürüzlülük, w 2 + metalik (SSR eki)
-            glm::mat4 ViewProj{ 1.0f };   // sahnenin çizildiği (titreşimli) izdüşüm x görüş
+            uint32_t Scene = 0;        // HDR scene colour (hits visible on screen are read from here)
+            uint32_t Depth = 0;        // scene depth (full resolution)
+            uint32_t Normal = 0;       // xy octahedral world normal, z roughness, w 2 + metallic (the SSR attachment)
+            glm::mat4 ViewProj{ 1.0f };   // the (jittered) projection x view the scene was drawn with
             glm::vec3 CameraPos{ 0.0f };
             float MaxDistance = 40.0f;
             float MaxRoughness = 0.6f;
             uint32_t Frame = 0;
         };
-        // color: RGBA16F (ön çarpımlı yansıma rengi x güven, a güven), hit: R16F (yüzeyden yansıyan noktaya uzaklık, 0 = isabet yok).
-        // Boyut hedeften okunur. false: desteklenmiyor / sahne boş (çağıran ekran uzayı izine döner)
+        // color: RGBA16F (the premultiplied reflection colour x confidence, a confidence), hit: R16F (the distance from the surface
+        // to the reflected point, 0 = no hit). The size is read from the target. false: not supported / the scene is empty (the
+        // caller falls back to the screen-space trace)
         CQ_API bool TraceReflections(const ReflectionInputs& in, uint32_t color, uint32_t hit);
 
         struct AOInputs
@@ -44,10 +46,11 @@ namespace Conqueror
             int Rays = 4;
             uint32_t Frame = 0;
         };
-        // ao: R8 (1 = örtü yok), SSAO ile aynı anlam (Intensity / Power aynı uygulanır)
+        // ao: R8 (1 = no occlusion), the same meaning as SSAO (Intensity / Power are applied the
+        // same)
         CQ_API bool TraceAO(const AOInputs& in, uint32_t ao);
 
-        // Son karede izlenen ışın sayısı (yansıma, AO; inceleme / test)
+        // The number of rays traced in the last frame (reflection, AO; inspection / tests)
         CQ_API void GetLastCounts(uint32_t& reflectionPixels, uint32_t& aoPixels);
     }
 }

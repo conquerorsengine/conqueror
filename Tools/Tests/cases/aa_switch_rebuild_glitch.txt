@@ -1,11 +1,9 @@
 # template: fps
-# 347 / 350 / 346: FSR AA + NIS <-> EQAA gibi iç çözünürlüğü ve sahne hedeflerini değiştiren AA geçişlerinde AMD Polaris'te (radeonsi,
-# Mesa 25.3) geçişten sonraki 1-15 karede bazen bir kare piramitsiz, duvarsız ve merdivensiz çiziliyordu (yalnız gölgeleri kalıyordu).
-# Silinen hedeflerin belleği sürücünün önbelleğinden kısa sürede yeni hedeflere veriliyordu; hedefler artık havuzda bekletilip aynı biçim /
-# boyut geri istenince yeniden kullanılır. Hedefler ilk kez kurulurken eski önlem (yeniden kurulumdan sonraki 3 çizimde GPU'yu
-# beklemek, r.RebuildSync) açıktır; havuz dolduktan sonra kapatılır ve kayıt boyunca yalnız havuz denenir (ilk ayırmada önlemsiz bozulur). Zamansal kararlılık katmanı kapalı (EQAA geçmişsiz): bozuk kare doğrudan gösterilir (önlemsiz ve havuzsuz yapıda
-# her koşuda aynı 3 kare: EQAA'ya geçişten 5, 7 ve 9 kare sonra). Ölçü: kayıtta (her karede, yalnız Game görünümü)
-# art arda iki karede piramit bölgesinde 40 seviyeden çok değişen piksel sayısının en çoğu: sağlam geçişlerde 32-72, bozuk karede ~18000
+# 347 / 350 / 346: on AMD Polaris (radeonsi, Mesa 25.3), in AA switches that change the internal resolution and the scene targets like FSR AA + NIS <-> EQAA, a frame within the 1-15 frames after the switch was sometimes drawn without the pyramid,
+# walls and stairs (only their shadows stayed). The memory of deleted targets was soon handed to new targets from the driver's cache; targets are now kept in a pool and reused when the same format / size is asked for again. When the targets are first
+# created the old measure (waiting for the GPU on the 3 draws after a rebuild, r.RebuildSync) is on; once the pool is full it is turned off and only the pool is tried during the recording (the first allocation breaks without the measure). The temporal
+# stability layer is off (EQAA without history): a broken frame is shown directly (in the build without the measure and the pool, the same 3 frames every run: 5, 7 and 9 frames after switching to EQAA). Measure: in the recording (every frame, the Game
+# view only) the largest number of pixels in the pyramid region changing by more than 40 levels on two consecutive frames: 32-72 on clean switches, ~18000 on a broken frame
 timeout 500
 wait 40
 entity move Player -2 0.9 5.5

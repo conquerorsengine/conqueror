@@ -1,9 +1,10 @@
 #language GLSL
-// Derinliğe duyarlı (bilateral) 5x5 bulanıklaştırma, yarım çözünürlükte (SSAO / ışın izlemeli AO). 326: ağırlık görüş uzaklığından ve
-// yüzeyin eğimine göre: komşunun uzaklığı, merkezin yüzey düzleminden beklenen uzaklıkla karşılaştırılır (uzaklığın %2'si + 2 cm
-// tolerans). Eskiden ham derinlik farkıyla (x 2000) ağırlık veriliyordu: derinlik uzakta sıkıştığından uzaktaki nesnenin kenarında
-// ön ve arka yüzey ayrılmıyor, örtü kenarın öbür tarafına taşıyıp AO görünümünde uzaktaki nesnelerin çevresinde gri haleler çiziyordu;
-// dokunuşlar çift doğrusal okunduğu için ağırlık kenarda zaten iki yüzeyi karıştırıyordu
+// A depth-aware (bilateral) 5x5 blur at half resolution (SSAO / ray-traced AO). 326: the weight by the view distance and the surface's
+// slope: the neighbour's distance is compared with the distance expected from the centre's surface plane (a tolerance of 2 % of the
+// distance + 2 cm). It used to be weighted by the raw depth difference (x 2000): since the depth is compressed far away, the front and
+// back surfaces did not separate at the edge of a distant object, and the occlusion carried over to the other side of the edge,
+// drawing grey halos around distant objects in the AO view; since the taps are read bilinearly, the weight already mixed the two
+// surfaces at the edge
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -22,13 +23,13 @@ void main()
 
 layout(location = 0) out float FragAO;
 in vec2 v_UV;
-uniform sampler2D u_AO;        // yarım çözünürlük
-uniform sampler2D u_Depth;     // tam çözünürlük
+uniform sampler2D u_AO;        // half resolution
+uniform sampler2D u_Depth;     // full resolution
 uniform vec2 u_TexelSize;
 uniform vec2 u_NearFar = vec2(0.1, 1000.0);
-// Uzamsal ağırlığın ölçeği: zamansal yükseltmede (TAAU, FSR 2 ...) AO iç çözünürlükte hesaplanır, 5x5'in ekrandaki ayak izi 1 / ölçek
-// kat genişler. 1 / ölçek² ile süzgecin çıktı piksellerindeki genişliği yerel çözünürlükteki kadar kalır (286: uzaktaki küplerin
-// arasındaki örtü daha sığ ve geniş çıkıyor, aralıklar yerel TAA'dakinden soluk görünüyordu)
+// The scale of the spatial weight: with temporal upscaling (TAAU, FSR 2 ...) the AO is computed at the internal resolution, and the
+// 5x5's footprint on screen widens by 1 / scale. With 1 / scale² the filter's width in output pixels stays the same as at native
+// resolution (286: the occlusion between distant cubes came out shallower and wider, the gaps looked paler than with native TAA)
 uniform float u_SpatialScale = 1.0;
 
 float DepthAt(ivec2 t, ivec2 hsz, ivec2 fsz)
@@ -48,7 +49,8 @@ void main()
         FragAO = 1.0;
         return;
     }
-    // Yüzeyin ekrandaki eğimi: iki yandan küçük farklı olanı (kenarda öbür yüzeye bakılmaz)
+    // The surface's slope on screen: the smaller difference of the two sides (at an edge the other
+    // surface is not looked at)
     float zl = DepthAt(c - ivec2(1, 0), hsz, fsz), zr = DepthAt(c + ivec2(1, 0), hsz, fsz);
     float zb = DepthAt(c - ivec2(0, 1), hsz, fsz), zt = DepthAt(c + ivec2(0, 1), hsz, fsz);
     float gx = 0.0, gy = 0.0;

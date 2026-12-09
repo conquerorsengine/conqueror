@@ -1,22 +1,23 @@
-// ExactFill.cqsh (kamera hareket ederken) ve ExactFillStill.cqsh (dururken) ortak bildirimleri ve işlevleri
+// The shared declarations and functions of ExactFill.cqsh (while the camera moves) and ExactFillStill.cqsh
+// (while still)
 #ifndef CQ_EXACT_FILL_COMMON
 #define CQ_EXACT_FILL_COMMON
 in vec2 v_UV;
 
-uniform sampler2D u_Current;         // iç çözünürlükte titreşimli kare (LDR)
-uniform sampler2D u_Depth;           // iç çözünürlükte derinlik (titreşimli)
-uniform sampler2D u_History;         // TAAU'nun önceki çıktısı (çıktı çözünürlüğünde)
-uniform sampler2D u_ExactRange;      // bu karenin tam derinliği: piksel başına en yakın / en uzak uzaklık (1e30 gökyüzü)
-uniform sampler2D u_ExactPrevRange;  // önceki karenin
+uniform sampler2D u_Current;         // the jittered frame at the internal resolution (LDR)
+uniform sampler2D u_Depth;           // the depth at the internal resolution (jittered)
+uniform sampler2D u_History;         // TAAU's previous output (at the output resolution)
+uniform sampler2D u_ExactRange;      // this frame's exact depth: the nearest / farthest distance per pixel (1e30 sky)
+uniform sampler2D u_ExactPrevRange;  // the previous frame's
 uniform int u_HasExactPrev = 0;
-uniform sampler2D u_FarHistPrev;     // 352: önceki karenin uzak yüzey renk geçmişi
+uniform sampler2D u_FarHistPrev;     // 352: the previous frame's far-surface colour history
 uniform int u_HasFarHistPrev = 0;
-uniform sampler2D u_ExactWide;       // u_ExactRange'in 5x5 çıktı pikselindeki en yakını / en uzağı (u_Still)
-uniform sampler2D u_ExactShare;      // örneklerin en yakın yüzeye düşen payı (u_Still)
-uniform mat4 u_InvViewProj;          // titreşimli ters görüş-izdüşüm (iç derinlik)
-uniform mat4 u_InvViewProjNow;       // titreşimsiz ters görüş-izdüşüm
-uniform mat4 u_PrevViewProj;         // önceki karenin titreşimsiz görüş-izdüşümü
-uniform vec2 u_ProjZ;                // uzaklık = y / (z_ndc + x)
+uniform sampler2D u_ExactWide;       // the nearest / farthest of u_ExactRange over 5x5 output pixels (u_Still)
+uniform sampler2D u_ExactShare;      // the share of the samples falling on the nearest surface (u_Still)
+uniform mat4 u_InvViewProj;          // the jittered inverse view-projection (internal depth)
+uniform mat4 u_InvViewProjNow;       // the unjittered inverse view-projection
+uniform mat4 u_PrevViewProj;         // the previous frame's unjittered view-projection
+uniform vec2 u_ProjZ;                // distance = y / (z_ndc + x)
 uniform vec2 u_InTexel;
 uniform vec2 u_OutTexel;
 uniform vec2 u_JitterUV;
@@ -27,8 +28,8 @@ float ViewW(vec2 uv, float depth)
     return 1.0 / max(abs(w.w), 1e-8);
 }
 
-// İç örnek dist uzaklığındaki yüzeyde mi; other: pikselin öbür (yakın) yüzeyi, örnek ona daha yakınsa onun sayılır (352: iki yüzeyli eşiği %2,
-// tolerans %3; TAAU'nun yüzey gruplarıyla aynı)
+// Is the internal sample on the surface at distance dist; other: the pixel's other (near) surface, the sample counts as that one if it is
+// closer to it (352: the two-surface threshold 2 %, tolerance 3 %; the same as TAAU's surface groups)
 bool OnSurface(ivec2 t, float dist, bool sky, float other)
 {
     float dep = texelFetch(u_Depth, t, 0).r;
@@ -40,7 +41,8 @@ bool OnSurface(ivec2 t, float dist, bool sky, float other)
     return abs(w - dist) < 0.03 * dist + 0.02 && !(other < 1e29 && abs(w - other) < abs(w - dist));
 }
 
-// Uzak yüzeyin rengi 5x5'in dış halkasından, yoksa yüzeyin önceki yerindeki geçmişten (a 1: bulundu)
+// The far surface's colour from the outer ring of the 5x5, otherwise from the history at the
+// surface's previous place (a 1: found)
 vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax)
 {
     vec3 sum = vec3(0.0);
@@ -62,7 +64,7 @@ vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax
     }
     if (u_HasExactPrev == 0)
         return vec4(0.0);
-    // Yüzeyin önceki yeri
+    // The surface's previous place
     float zNdc = fSky ? 0.999999 : u_ProjZ.y / dF - u_ProjZ.x;
     vec4 wp = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, zNdc, 1.0);
     wp /= wp.w;
@@ -104,8 +106,8 @@ vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax
     return best < 1e8 ? vec4(color, 1.0) : vec4(0.0);
 }
 
-// 352: uzak yüzeyin önceki karedeki saklı rengi: yüzeyin bu pikseldeki noktasının önceki yeri, orada iki yüzeyli ve uzak yüzeyi aynı uzaklıkta
-// olan pikselin geçmişi (rgb, a yaşı + 1; 0 yok)
+// 352: the far surface's kept colour from the previous frame: the previous place of the surface's point at this pixel, the history of the
+// pixel there that has two surfaces and a far surface at the same distance (rgb, a age + 1; 0 none)
 vec4 FarHistoryAt(float dF, bool fSky)
 {
     if (u_HasFarHistPrev == 0 || u_HasExactPrev == 0)
@@ -139,9 +141,9 @@ vec4 FarHistoryAt(float dF, bool fSky)
     return res;
 }
 
-// İki yüzeyli pikselin uzak yüzeyinin rengi (r: tam derinliğin en yakın / en uzak uzaklığı). Dönüş: 3x3'te örneği yoksa halkadan, tek yüzeyli
-// geçmişten ya da saklı renk geçmişinden rengi (a 1), 3x3'te örneği varsa ya da bulunamadıysa a 0 (TAAU kendi grubunu kullanır).
-// farHist: uzak yüzey renk geçmişinin bu karedeki değeri (352)
+// The colour of the far surface of a two-surface pixel (r: the nearest / farthest distance of the exact depth). Returns: if there is no
+// sample of it in the 3x3, the colour from the ring, a single-surface history or the kept colour history (a 1); if there is a sample in the
+// 3x3 or nothing was found, a 0 (TAAU uses its own group). farHist: this frame's value of the far-surface colour history (352)
 vec4 FarSurfaceColor(vec2 r, out vec4 farHist)
 {
     farHist = vec4(0.0);
@@ -166,7 +168,8 @@ vec4 FarSurfaceColor(vec2 r, out vec4 farHist)
     vec4 prevFar = FarHistoryAt(dF, fSky);
     if (ws > 0.0)
     {
-        // 3x3'te örneklendi (TAAU kendi grubunu kullanır): saklanan renk önceki saklı renkle yarı yarıya (tek titreşimli örneğin gürültüsü)
+        // Sampled in the 3x3 (TAAU uses its own group): the kept colour half and half with the previous kept colour (the noise of a single
+        // jittered sample)
         vec3 cf = s / ws;
         farHist = vec4(prevFar.a > 0.5 ? mix(prevFar.rgb, cf, 0.5) : cf, 1.0);
         return vec4(0.0);

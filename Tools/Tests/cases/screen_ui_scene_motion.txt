@@ -1,13 +1,14 @@
 # sample-project: Parkour
-# 274: Parkour menüsü oyun çalışırken Viewport'ta (View > Screen UI in Scene) kamera yana dönerken koyu düğmelerin arkasındaki binalar
-# bulaşıyordu, durunca düzeliyordu: tuval TAA / Temporal Stability / FSR 2 öncesine çiziliyor, yarı saydam pikseller arkadaki binanın
-# hareketiyle geri izleniyordu. Şimdi tuval son işlemden sonra (Game görünümü gibi) çizilir: hareketin son karesi ile aynı pozda oturmuş
-# kare arasındaki fark, tuval açıkken tuval kapalıykenkinin 0.75 katından az olmalı (tuval sahnenin kendi hareket gecikmesinin bir
-# kısmını örter: SMAA / TAA / FSR AA'da 0.41 / 0.37 / 0.55 katı; tuval eski yoldan TAA'dan önce çizilince kendisi de bulaşıyordu:
-# 0.95 / 0.89 / 1.19 katı). Menünün kendi canlandırması karışmasın diye oyun duraklatılır. Ölçü eskiden mutlak sınırdı
-# (0.45): Vulkan katmanında glCopyImageSubData / glClearBufferfv yokken (297) ölçülmüştü; doğru çalışan TAA'nın hareket gecikmesi
-# OpenGL'de de 0.54-0.69. 294: seçenek açılınca ilk kare oturmuş kareyle aynı olmalı (geçmiş UI'sız kaldığı için ilk karelerde paneller
-# saydam, yazılar bozuk görünüyordu)
+# 274: in the Viewport while the Parkour menu game runs (View > Screen UI in Scene), when the camera turned sideways the buildings
+# behind the dark buttons smeared and recovered once still: the canvas was drawn before TAA / Temporal Stability / FSR 2, and its
+# semi-transparent pixels were traced back along the motion of the building behind. Now the canvas is drawn after post-processing (like
+# the Game view): the difference between the last frame of the motion and the frame settled at the same pose must be less than 0.75
+# times the difference with the canvas off (the canvas covers part of the scene's own motion lag: 0.41 / 0.37 / 0.55 times with SMAA /
+# TAA / FSR AA; when the canvas was drawn the old way before TAA it smeared itself: 0.95 / 0.89 / 1.19 times). The game is paused so the
+# menu's own animation does not interfere. The measure used to be an absolute limit (0.45): it was measured when the Vulkan layer lacked
+# glCopyImageSubData / glClearBufferfv (297); the motion lag of a correctly working TAA is 0.54-0.69 in OpenGL too. 294: when the option
+# is turned on, the first frame must equal the settled frame (since the history stayed without the UI, the panels looked transparent and
+# the texts broken in the first frames)
 wait 60
 open_scene Assets/Scenes/Menu.cqscene
 wait 30

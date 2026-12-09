@@ -1,7 +1,7 @@
 #ifdef CQ_WEBGPU_ENABLED
 
-// Program bağlama: GLSL -> SPIR-V (GLEmu yansıtması, ortak) -> WGSL (Tint) -> WGPUShaderModule. Köşe gölgelendiricisinin sonuna GL
-// yönü eklenir (y çevrimi, z: [-w,w] -> [0,w]). Doku / örnekleyici bağlamaları WGSL'den okunur.
+// Program linking: GLSL -> SPIR-V (the GLEmu reflection, shared) -> WGSL (Tint) -> WGPUShaderModule. The GL orientation is
+// appended to the end of the vertex shader (y flip, z: [-w,w] -> [0,w]). The texture / sampler bindings are read from the WGSL.
 
 #include "WgpuGL.h"
 #include "TintBridge.h"
@@ -19,11 +19,12 @@ namespace Conqueror::WgpuGL
 
     namespace
     {
-        constexpr uint32_t kTextureBase = 32;            // dokular / örnekleyiciler: GLEmu yazmacı + 32 (sabit arabellekler 0..31)
-        constexpr uint32_t kSamplerOffset = 64;          // birleşik örnekleyiciden ayrılan örnekleyici = doku bağlaması + 64
+        constexpr uint32_t kTextureBase = 32;            // textures / samplers: the GLEmu register + 32 (constant buffers 0..31)
+        constexpr uint32_t kSamplerOffset = 64;          // a sampler split from a combined sampler = the texture binding + 64
 
-        // GLEmu yazmaçları D3D / Metal gibi ayrı alanlarda (sabit arabellek b0.., doku t0..); WebGPU'da tek bağlama alanı var:
-        // UniformConstant değişkenlerinin (doku, örnekleyici) Binding süslemesi kTextureBase kaydırılır
+        // The GLEmu registers are in separate spaces like D3D / Metal (constant buffers b0.., textures t0..); WebGPU has a
+        // single binding space: the Binding decoration of the UniformConstant variables (textures, samplers) is shifted by
+        // kTextureBase
         void ShiftTextureBindings(std::vector<uint32_t>& spv)
         {
             if (spv.size() < 5)
@@ -50,7 +51,8 @@ namespace Conqueror::WgpuGL
             }
         }
 
-        // WGSL NaN / sonsuz temsil etmez (Tint isnan / isinf'i reddeder): bit düzeyinde aynı denetim
+        // WGSL does not represent NaN / infinity (Tint rejects isnan / isinf): the same check at the
+        // bit level
         const char* kNanHelpers = R"(
 bool cq_isnan(float x) { return (floatBitsToUint(x) & 0x7fffffffu) > 0x7f800000u; }
 bvec2 cq_isnan(vec2 x) { return greaterThan(floatBitsToUint(x) & uvec2(0x7fffffffu), uvec2(0x7f800000u)); }
@@ -75,8 +77,9 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
             return src.substr(0, eol + 1) + kNanHelpers + src.substr(eol + 1);
         }
 
-        // Dawn, parça çıktısının hedef biçimden az bileşenli olmasına izin vermez (vec2 -> RGBA8 geçersiz): 1-3 bileşenli çıktılar
-        // özel değişkene yazılır, sarmalayıcı main 4 bileşenli gerçek çıktıya (0, 0, 1 ile) kopyalar
+        // Dawn does not allow a fragment output with fewer components than the target format (vec2 -> RGBA8 is invalid): 1-3
+        // component outputs are written into a private variable, and a wrapper main copies them into the real 4-component output
+        // (with 0, 0, 1)
         std::string PatchFragmentOutputs(const std::string& src, uint8_t* comps)
         {
             static const std::regex outRe(R"((layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*)?out\s+(highp\s+|mediump\s+|lowp\s+)?(float|vec2|vec3|int|ivec2|ivec3|uint|uvec2|uvec3)\s+(\w+)\s*;)");
@@ -101,7 +104,7 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
                     expr += ", " + std::string(k == 3 ? one : zero);
                 copies += "    cq_wgpu_out" + loc + " = " + expr + ");\n";
                 if (const int l = std::atoi(loc.c_str()); l >= 0 && l < 8)
-                    comps[l] = (uint8_t)n;   // yazma maskesi asıl bileşenlerle sınırlı kalır (GL: diğerleri tanımsız)
+                    comps[l] = (uint8_t)n;   // the write mask stays limited to the real components (GL: the others are undefined)
                 from = m[0].second;
                 any = true;
             }
@@ -158,7 +161,8 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
             return true;
         }
 
-        // Parça çıktılarının bileşen sayıları: "-> @location(0) vec2<f32>" ya da çıktı yapısının @location üyeleri
+        // The component counts of the fragment outputs: "-> @location(0) vec2<f32>" or the @location members of
+        // the output struct
         void ScanOutputs(const std::string& wgsl, uint8_t out[8])
         {
             auto comps = [](const std::string& type) -> uint8_t {
@@ -193,7 +197,8 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
             }
         }
 
-        // WGSL'deki doku bağlamaları: @group(0) @binding(N) var X : texture_depth_2d / texture_2d<f32> / texture_cube<i32> ...
+        // The texture bindings in WGSL: @group(0) @binding(N) var X : texture_depth_2d / texture_2d<f32> / texture_cube<i32>
+        // ...
         struct WgslTexture { uint32_t Binding; bool Depth; bool Integer; bool Multisampled; bool Cube; };
         std::vector<WgslTexture> ScanTextures(const std::string& wgsl)
         {
@@ -244,7 +249,8 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
             }
         for (size_t i = 0; i < shaders.size(); ++i)
             shaders[i].Source = &patched[i];
-        // Tint'in SPIR-V okuyucusu birleşik çok örnekli örnekleyicide iç hatayla durur (sayfa kapanırdı): önceden reddet
+        // Tint's SPIR-V reader stops with an internal error on a combined multisampled sampler (the page would close):
+        // reject it beforehand
         for (const auto& src : patched)
             if (src.find("sampler2DMS") != std::string::npos)
             {
@@ -252,7 +258,7 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
                 return false;
             }
         GLEmu::ResourceLimits limits;
-        const WGPULimits& dl = DeviceLimits();           // cihazın sınırları (aşama başına; varsayılan 12 / 16 / 16)
+        const WGPULimits& dl = DeviceLimits();           // the device's limits (per stage; default 12 / 16 / 16)
         limits.ConstantBuffers = std::max<uint32_t>(12, dl.maxUniformBuffersPerShaderStage);
         limits.Resources = std::max<uint32_t>(16, dl.maxSampledTexturesPerShaderStage);
         limits.Samplers = std::max<uint32_t>(16, dl.maxSamplersPerShaderStage);
@@ -274,7 +280,8 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
         static const char* s_Dump = std::getenv("CQ_WGPUGL_DUMP");
         if (s_Dump && std::strncmp(s_Dump, "log:", 4) == 0)
         {
-            // CQ_WGPUGL_DUMP=log:<metin>: GLSL kaynağında <metin> geçen programın WGSL'i günlüğe (web: dosya sistemi yok)
+            // CQ_WGPUGL_DUMP=log:<text>: the WGSL of a program whose GLSL source contains <text> into the log (web: no
+            // file system)
             bool match = false;
             for (const auto& src : patched)
                 match = match || src.find(s_Dump + 4) != std::string::npos;
@@ -309,7 +316,8 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
         for (int i = 0; i < 8; ++i)
             if (narrowOutputs[i])
                 p.OutputComponents[i] = narrowOutputs[i];
-        // Doku yuvaları: hangi aşamada kullanıldıkları ve türleri (WGSL'den), GL doku birimleri (yansıtmadan)
+        // Texture slots: which stage uses them and their types (from WGSL), the GL texture units (from
+        // reflection)
         const auto vsTex = ScanTextures(vs), fsTex = ScanTextures(fs);
         std::memset(p.BlockVisibility, 0, sizeof(p.BlockVisibility));
         auto usedIn = [](const std::string& wgsl, uint32_t binding) {
@@ -352,7 +360,7 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
                     if (t.Binding == slot.Binding)
                         vis |= WGPUShaderStage_Fragment;
                 if (!vis)
-                    continue;   // eniyileştirmeyle düşen doku
+                    continue;   // a texture dropped by optimisation
                 slot.Visibility = (WGPUShaderStage)vis;
                 const uint32_t samplerBinding = s.SharedSampler ? kTextureBase + s.SamplerRegister : kSamplerOffset + slot.Binding;
                 if (usedIn(vs, samplerBinding) || usedIn(fs, samplerBinding))

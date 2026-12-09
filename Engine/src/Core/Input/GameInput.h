@@ -8,10 +8,10 @@
 
 namespace Conqueror
 {
-    // Oyun betiklerinin gördüğü girdi. Editörde her kare beslenir (Feed): klavye/fare yalnızca oyun
-    // görünümü odaktayken / fare üzerindeyken oyuna gider (Unity gibi), konumlar viewport sınırlarıyla
-    // aynı ekran uzayındadır ve otomasyonla enjekte edilen girdi de görünür. Beslenmezse (bağımsız oyuncu)
-    // doğrudan Input (GLFW) kullanılır.
+    // The input game scripts see. In the editor it is fed every frame (Feed): the keyboard / mouse go to
+    // the game only while the game view is focused / the mouse is over it (as in Unity), positions are in
+    // the same screen space as the viewport bounds, and input injected by automation is visible too. If it
+    // is not fed (a standalone player), Input (GLFW) is used directly.
     class CQ_API GameInput
     {
     public:
@@ -20,33 +20,36 @@ namespace Conqueror
 
         struct Frame
         {
-            bool Keys[KeyCount] = {};          // GLFW tuş kodu dizinli
+            bool Keys[KeyCount] = {};          // indexed by GLFW key code
             bool Buttons[ButtonCount] = {};
-            glm::vec2 MousePosition{ 0.0f };   // ekran uzayı (viewport sınırlarıyla aynı)
+            glm::vec2 MousePosition{ 0.0f };   // screen space (the same as the viewport bounds)
             float Scroll = 0.0f;
-            bool KeyboardFocus = false;        // tuşlar oyuna gidiyor mu
-            bool MouseHover = false;           // yeni tıklamalar oyuna gidiyor mu
+            bool KeyboardFocus = false;        // do keys go to the game
+            bool MouseHover = false;           // do new clicks go to the game
         };
 
-        // Editör: kare başına bir kez (sahne güncellemesinden önce)
+        // Editor: once per frame (before the scene update)
         static void Feed(const Frame& frame);
-        // ImGui girdisinden besle (editör oyun görünümü, derlenmiş oyun; otomasyon girdisi de böyle ulaşır)
+        // Feed from ImGui input (the editor's game view, a built game; automation input arrives this way
+        // too)
         static void FeedFromImGui(bool keyboardFocus, bool mouseHover);
-        // Beslemeyi bırak (bağımsız oyuncu davranışına dön)
+        // Stop feeding (back to standalone player behaviour)
         static void StopFeeding();
-        // ImGui karesi sırasında (NewFrame - EndFrame arası) çağrılır: tek karelik girdileri (tekerlek) saklar
+        // Called during the ImGui frame (between NewFrame and EndFrame): keeps the single-frame inputs (the
+        // wheel)
         static void CaptureImGuiFrameInput();
-        // Sonraki karelerde fare farkı sıfır (konum sıçraması oyuna gitmesin)
+        // The mouse delta is zero on the next frames (so a position jump does not go to the game)
         static void SuppressMouseDelta(int frames = 1);
-        // Şu an basılı fare tuşları bırakılana kadar oyuna gitmez (imleci geri kilitleyen tık silahı ateşlemesin)
+        // The mouse buttons held now do not go to the game until released (so the click that locks the cursor
+        // again does not fire the weapon)
         static void ConsumeHeldButtons();
         static bool IsFed();
 
-        // ImGuiKey -> GLFW tuş kodu (-1: eşleşme yok); tuş atama arayüzleri için
+        // ImGuiKey -> GLFW key code (-1: no match); for key binding UIs
         static int KeyCodeFromImGuiKey(int imguiKey);
         static bool IsKeyHeld(KeyCode key);
-        static bool IsKeyDown(KeyCode key);       // bu karede basıldı
-        static bool IsKeyUp(KeyCode key);         // bu karede bırakıldı
+        static bool IsKeyDown(KeyCode key);       // pressed this frame
+        static bool IsKeyUp(KeyCode key);         // released this frame
         static bool IsMouseHeld(MouseCode button);
         static bool IsMouseDown(MouseCode button);
         static bool IsMouseUp(MouseCode button);

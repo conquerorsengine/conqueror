@@ -1,8 +1,8 @@
-// Augmented Reality (Unreal Handheld AR / Unity AR Mobile şablonu karşılığı): elde tutulan cihazla mobilya yerleştirme.
-// AR Session yüzeyleri bulur (öznitelik noktaları + büyüyen düzlemler), dokunulan düzleme katalogdan seçilen mobilya
-// yerleşir; seç, sürükle, boyutlandır, döndür, sil. Cihaz kamerası yokken "AR Simulation Environment" (pencereli
-// oturma odası) gerçek dünyanın yerini tutar (Unity XR Simulation gibi); gerçek AR derlemesinde bu kök kapatılır,
-// kamera görüntüsü arka plan olur.
+// Augmented Reality (the counterpart of the Unreal Handheld AR / Unity AR Mobile template): placing furniture with a
+// handheld device. The AR Session finds surfaces (feature points + growing planes), and the furniture chosen from the
+// catalog is placed on the tapped plane; select, drag, resize, rotate, delete. Without a device camera an "AR
+// Simulation Environment" (a living room with windows) stands in for the real world (like Unity XR Simulation); in a
+// real AR build this root is turned off and the camera image becomes the background.
 // @EditorCamera 3.9 20 32 0.0 0.5 -1.1   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 RenderSettingSet("Environment.Sky", "Atmosphere");
 RenderSettingSet("Environment.AtmosphereIntensity", 1.0);
@@ -28,14 +28,14 @@ RenderSettingSet("Post.DepthOfField", false);
 RenderSettingSet("Fog.Enabled", false);
 
 var SURFACE = "AR Surface";
-var W = 3.5;      // oda yarı genişliği (x)
-var D = 3.0;      // oda yarı derinliği (z)
+var W = 3.5;      // room half width (x)
+var D = 3.0;      // room half depth (z)
 var HC = 2.7;     // tavan
-var T = 0.2;      // duvar kalınlığı
+var T = 0.2;      // wall thickness
 var PLASTER = "Assets/Textures/white_plaster.jpg";
 var WHITE_WALL = {r: 1, g: 1, b: 1, a: 1};
 
-// Simülasyon ortamı: gerçek dünyanın yerine geçen her şey bu kökün altında
+// Simulation environment: everything standing in for the real world is under this root
 var env = CreateEntity("AR Simulation Environment");
 func Env(e) { EntitySetParent(e, env); return e; }
 func Tex(e, tex, tiling, color, rough)
@@ -54,7 +54,8 @@ func Solid(name, x, y, z, sx, sy, sz, tex, tiling, color, rough)
     else { EntitySetComponentField(e, "MeshRenderer", "Roughness", rough); }
     return Env(e);
 }
-// Görünmez çarpıştırıcı: mobilya modellerinin AR'ın "gördüğü" yüzeyi (etiketli olanlarda düzlem bulunur)
+// An invisible collider: the surface of the furniture models that AR "sees" (planes are found on the
+// tagged ones)
 func Collider(name, x, y, z, sx, sy, sz, tag)
 {
     var e = CreateEntity(name);
@@ -67,7 +68,7 @@ func Collider(name, x, y, z, sx, sy, sz, tag)
     if (tag != "") { EntitySetTag(e, tag); }
     return Env(e);
 }
-// Mobilya (Poly Haven, ön yüz +Z; yaw = önün baktığı yön)
+// Furniture (Poly Haven, front face +Z; yaw = the direction the front faces)
 func Furn(name, file, x, y, z, yaw, scale)
 {
     var e = CreateEntity(name);
@@ -79,7 +80,8 @@ func Furn(name, file, x, y, z, yaw, scale)
     return Env(e);
 }
 
-// ---------------------------------------------------------------- oda: 7 x 6 m, doğu duvarında geniş pencere
+// ---------------------------------------------------------------- room: 7 x 6 m, a wide window on the east
+// wall
 var floor = Solid("Floor", 0, -0.1, 0, 2 * W + 0.4, 0.2, 2 * D + 0.4, "Assets/Textures/laminate_floor_02.jpg", 0.45, {r: 1, g: 1, b: 1, a: 1}, 0.45);
 EntitySetTag(floor, SURFACE);
 Solid("Ceiling", 0, HC + 0.1, 0, 2 * W + 0.4, 0.2, 2 * D + 0.4, "", 1, {r: 0.95, g: 0.95, b: 0.94, a: 1}, 0.9);
@@ -103,11 +105,11 @@ foreach (var sk in [{x: 0, z: -D + 0.01, sx: 2 * W, sz: 0.02}, {x: 0, z: D - 0.0
 {
     Solid("Skirting", sk.x, 0.05, sk.z, sk.sx, 0.1, sk.sz, "", 1, {r: 0.96, g: 0.96, b: 0.95, a: 1}, 0.5);
 }
-// Pencereden görünen bahçe
+// The garden seen through the window
 Solid("Garden Lawn", W + 20.0, -0.32, 0, 40, 0.3, 60, "Assets/Textures/lawn_grass.jpg", 0.3, {r: 0.92, g: 1.0, b: 0.88, a: 1}, 0.95);
 
-// ---------------------------------------------------------------- mobilyalar (gerçek dünya)
-// Oturma alanı (kuzey): kanepe duvara dayalı, önünde halı ve sehpa
+// ---------------------------------------------------------------- furniture (the real world)
+// Seating area (north): a sofa against the wall, a rug and a coffee table in front
 var rug = Env(Mesh("Rug", "Cube", 0.2, 0.002, -1.25, 2.8, 0.004, 1.9, "", {r: 1, g: 1, b: 1, a: 1}));
 EntitySetComponentField(rug, "MeshRenderer", "Texture", "Assets/Textures/fabric_pattern_07.jpg");
 EntitySetComponentField(rug, "MeshRenderer", "Tiling", {x: 1.5, y: 1.0});
@@ -125,13 +127,13 @@ Furn("Picture Frame", "standing_picture_frame_01", 1.85, 0.551, -2.62, -25, 1.0)
 Furn("Painting", "hanging_picture_frame_01", 0.2, 1.22, -D + 0.02, 0, 1.2);
 Furn("Corner Plant", "potted_plant_01", -2.95, 0, -2.45, 30, 1.0);
 Collider("Corner Plant Pot", -2.95, 0.6, -2.45, 0.55, 1.2, 0.55, "");
-// Batı duvarında konsol (üstü düz yüzey) + üstünde vazo ve bitki, duvarda tablo
+// A console on the west wall (a flat top) + a vase and a plant on it, a painting on the wall
 Furn("Sideboard", "modern_wooden_cabinet", -W + 0.24, 0, 0.0, 90, 0.85);
 Collider("Sideboard Top", -W + 0.24, 0.289, 0.0, 0.44, 0.578, 2.07, SURFACE);
 Furn("Sideboard Vase", "ceramic_vase_01", -W + 0.24, 0.578, 0.65, 0, 0.8);
 Furn("Sideboard Plant", "potted_plant_04", -W + 0.24, 0.578, -0.6, 0, 1.3);
 Furn("Wall Painting", "hanging_picture_frame_02", -W + 0.02, 1.45, 0.0, 90, 1.4);
-// Yemek alanı (güneydoğu): masa + 4 sandalye, ortada bitki, üstte sarkıt lamba
+// Dining area (south-east): a table + 4 chairs, a plant in the middle, a pendant lamp above
 Furn("Dining Table", "dining_table", 1.9, 0, 1.6, 0, 1.0);
 Collider("Dining Table Top", 1.9, 0.857, 1.6, 2.2, 0.04, 1.34, SURFACE);
 foreach (var ch in [{x: 1.35, z: 0.66, y: 0}, {x: 2.45, z: 0.66, y: 0}, {x: 1.35, z: 2.56, y: 180}, {x: 2.45, z: 2.56, y: 180}])
@@ -151,7 +153,7 @@ EntitySetComponentField(lamp, "PointLight", "Intensity", 0.6);
 EntitySetComponentField(lamp, "PointLight", "Range", 6.0);
 EntitySetComponentField(lamp, "PointLight", "CastShadows", true);
 
-// Işık: pencereden güneş + pencere portalı (gökyüzü ışığı odaya dolar)
+// Light: the sun through the window + a window portal (the sky light fills the room)
 var sun = Env(CreateEntity("Sun"));
 EntitySetPosition(sun, 0, 4, 0);
 EntityAddComponent(sun, "DirectionalLight");
@@ -177,7 +179,8 @@ var fp = Particles("AR Feature Points", session, {PlayOnAwake: true, Looping: tr
     Texture: "Assets/AR/feature_point.png", EmissiveIntensity: 4.0, MaxParticles: 1200, ColorOverLifetimeEnabled: true,
     ColorOverLifetimeKeys: "0:1,1,1,0; 0.15:1,1,1,1; 0.7:1,1,1,1; 1:1,1,1,0"});
 
-// Cihaz: XR Origin (AR) = cihazın konumu, AR Camera = cihaz kamerası (dikey FOV 55, telefon kamerası gibi)
+// Device: XR Origin (AR) = the device's position, AR Camera = the device camera (vertical FOV 55, like a
+// phone camera)
 var origin = CreateEntity("XR Origin (AR)");
 EntitySetPosition(origin, -1.2, 1.4, 2.0);
 EntitySetRotation(origin, 0, -18, 0);
@@ -191,14 +194,14 @@ EntitySetComponentField(cam, "Camera", "NearClip", 0.05);
 EntityAddComponent(cam, "AudioListener");
 AddScript(origin, "Assets/Scripts/ARDevice.cqs");
 
-// Yerleştirme: gösterge, seçim halkası, katalog (gizli şablonlar; yerleştirilince kopyalanır)
+// Placement: the indicator, the selection ring, the catalog (hidden templates; copied when placed)
 var interaction = CreateEntity("AR Interaction");
 AddScript(interaction, "Assets/Scripts/ARPlacement.cqs");
 var ret = Mesh("Placement Reticle", "Plane", 0, 0.01, 0, 0.22, 1, 0.22, "", {r: 1, g: 1, b: 1, a: 0.95});
 EntitySetComponentField(ret, "MeshRenderer", "Texture", "Assets/AR/reticle.png");
 EntitySetComponentField(ret, "MeshRenderer", "Unlit", true);
 EntitySetComponentField(ret, "MeshRenderer", "CastShadows", false);
-EntitySetActive(ret, false);       // oyunda betik gösterir
+EntitySetActive(ret, false);       // the script shows it in the game
 var selRing = Mesh("Selection Ring", "Plane", 0, 0.01, 0, 1, 1, 1, "", {r: 0.25, g: 0.7, b: 1.0, a: 0.9});
 EntitySetComponentField(selRing, "MeshRenderer", "Texture", "Assets/AR/selection_ring.png");
 EntitySetComponentField(selRing, "MeshRenderer", "Unlit", true);
@@ -220,7 +223,7 @@ foreach (var it in CATALOG)
 }
 EntitySetActive(catalogRoot, false);
 
-// ---------------------------------------------------------------- arayüz
+// ---------------------------------------------------------------- UI
 var ui = UICreateCanvas("HUD");
 EntitySetComponentField(ui, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(ui, "CanvasScaler", "MatchWidthOrHeight", 0.5);
@@ -245,18 +248,18 @@ func Btn(name, label, x, y, w, h, ax, ay, size)
     UISetTextColor(b, 0.95, 0.95, 0.97, 1);
     return b;
 }
-// Üst: yönerge hapı + tarama simgesi
+// Top: the instruction pill + the scan icon
 Back("Instruction Back", 0, -70, 1240, 66, 0.5, 1, 0.55);
 var scan = HudImage("ScanIcon", ui, "Assets/AR/scan_phone.png", -560, -70, 64, 64, 0.5, 1);
 HudText("InstructionText", ui, "STARTING THE AR SESSION...", 30, -70, 1100, 50, 26, "Center", 0.5, 1);
-// Sol üst: oturum durumu
+// Top left: the session state
 Back("Status Back", 330, -150, 600, 46, 0, 1, 0.45);
 var dot = HudImage("StatusDot", ui, "", 58, -150, 16, 16, 0, 1);
 EntitySetComponentField(dot, "UIImage", "CornerRadius", 8);
 EntitySetColor(dot, 1.0, 0.72, 0.15, 1);
 HudText("StatusText", ui, "AR SESSION  INITIALIZING", 350, -150, 540, 40, 22, "Left", 0, 1);
 HudText("DeviceText", ui, "NO AR CAMERA  -  AR SIMULATION ENVIRONMENT", 350, -192, 540, 32, 22, "Left", 0, 1);
-// Sağ üst: düzlemler, sıfırla
+// Top right: planes, reset
 Btn("Planes", "PLANES  ON", -330, -150, 200, 50, 1, 1, 20);
 Btn("Reset", "RESET", -130, -150, 160, 50, 1, 1, 20);
 // Alt: katalog

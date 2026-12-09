@@ -26,7 +26,7 @@ namespace Conqueror::MeshRendererMaterial
             return *fallback;
         }
 
-        // Rengin okunur adı (malzeme dosya adları için)
+        // A readable name for the colour (for material file names)
         std::string ColorName(const glm::vec3& c)
         {
             const float mx = std::max({ c.r, c.g, c.b }), mn = std::min({ c.r, c.g, c.b });
@@ -64,7 +64,8 @@ namespace Conqueror::MeshRendererMaterial
 
     Material& Edit(MeshRendererComponent& renderer)
     {
-        // Dosyadaki (paylaşılan) malzeme, paket malzemesi ya da çoğaltılmış nesnelerle ortak örnek: önce kopya
+        // A material from a file (shared), a package material, or an instance shared with duplicated objects:
+        // a copy first
         const bool shared = !renderer.MaterialPath.empty() || !renderer.MaterialInstance || renderer.MaterialInstance.use_count() > 1;
         if (shared)
         {
@@ -115,11 +116,12 @@ namespace Conqueror::MeshRendererMaterial
     void SetColor(MeshRendererComponent& renderer, const glm::vec4& color)
     {
         if (GetColor(renderer) == color)
-            return;   // aynı renk: gereksiz örnek çıkarma
+            return;   // same colour: no needless instancing
         Material& m = Edit(renderer);
         m.Albedo = glm::vec3(color);
         m.Opacity = color.a;
-        // Saydam renk (Unity: Surface Type Transparent gerekir; eski Mesh Renderer davranışı gibi kendiliğinden)
+        // A transparent colour (Unity: needs Surface Type Transparent; by itself, like the old Mesh Renderer
+        // behaviour)
         if (color.a < 0.999f && m.Rendering == Material::RenderMode::Opaque)
             m.Rendering = Material::RenderMode::Transparent;
         else if (color.a >= 0.999f && m.Rendering == Material::RenderMode::Transparent)
@@ -132,8 +134,9 @@ namespace Conqueror::MeshRendererMaterial
             return;
         Material& m = Edit(renderer);
         const bool emissionFollows = m.EmissionMap && m.EmissionMap == m.AlbedoMap;
-        // Varsayılan dama malzemesinin dünya hizalı UV'si ve döşemesi dama dokusuna aittir: başka doku verilince (betikteki mermi
-        // izi, Inspector'da Base Map) doku nesnenin kendi UV'siyle bir kez kaplanır. Değiştirilmiş döşeme / hizalama korunur.
+        // The world-aligned UV and tiling of the default checker material belong to the checker texture: when another texture is
+        // given (the bullet hole in a script, the Base Map in the Inspector) the texture is wrapped once with the object's own
+        // UVs. A changed tiling / alignment is kept.
         auto isDefaultGrid = [&](const std::shared_ptr<Material>& grid) {
             return grid && m.AlbedoMap && m.AlbedoMap == grid->AlbedoMap && texture != grid->AlbedoMap && m.WorldAligned == grid->WorldAligned &&
                    m.AlignToObject == grid->AlignToObject && m.Tiling == grid->Tiling && m.Offset == grid->Offset;
@@ -172,17 +175,19 @@ namespace Conqueror::MeshRendererMaterial
             auto it = byContent.find(key);
             if (it == byContent.end())
             {
-                // Ad: dokulu yüzey -> dokunun adı ("plywood.jpg" -> "Plywood"); yoksa malzemenin adı (" (Instance)" atılır);
-                // paket malzemesinin (Default Grid ...) kopyası ya da adsız ise ilk nesnenin adı
+                // Name: a textured surface -> the texture's name ("plywood.jpg" -> "Plywood"); otherwise the material's name
+                // (" (Instance)" dropped); a copy of a package material (Default Grid ...) or an unnamed one gets the first
+                // object's name
                 const Material& src = *mr.MaterialInstance;
                 const std::string tag = view.get<TagComponent>(id).Tag;
                 std::string name = src.Name;
                 if (auto p = name.rfind(" (Instance)"); p != std::string::npos)
                     name.erase(p);
-                const bool legacyName = name == tag;   // eski sahneden gelen "<nesne> (Instance)"
+                const bool legacyName = name == tag;   // "<object> (Instance)" coming from an old scene
                 const fs::path packaged = fs::path(MaterialAsset::DefaultGridPath()).parent_path() / (name + MaterialAsset::Extension);
                 std::string tex = src.AlbedoMap ? fs::path(src.AlbedoMap->GetPath()).stem().string() : std::string();
-                // Paketteki ızgara dokusu yalnız "varsayılan görünüm": böyle malzemeler renklerine göre adlandırılır
+                // The grid texture in the package is only the "default look": such materials are named by their
+                // colours
                 if (src.AlbedoMap && (MaterialAsset::IsReadOnly(src.AlbedoMap->GetPath()) ||
                                       SceneSerializer::ToAssetPath(src.AlbedoMap->GetPath()).rfind("CQ:", 0) == 0))
                     tex.clear();
@@ -223,7 +228,7 @@ namespace Conqueror::MeshRendererMaterial
             }
             else
             {
-                // Önbellekte olmayan kopya: serileştirici göreli yolu olduğu gibi yazar
+                // A copy not in the cache: the serialiser writes the relative path as it is
                 auto loaded = MaterialAsset::Load(it->second);
                 mr.MaterialInstance = loaded ? std::make_shared<Material>(*loaded) : mr.MaterialInstance;
                 mr.MaterialPath = fs::relative(it->second, relativeTo, ec).generic_string();

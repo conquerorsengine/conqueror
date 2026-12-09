@@ -27,7 +27,8 @@ namespace Conqueror
     {
         constexpr int kSamplesPerSegment = 24;
 
-        // Centripetal Catmull-Rom (alfa 0.5): düğümlerden geçer, sivri köşe ve kendi üstüne dönme yapmaz
+        // Centripetal Catmull-Rom (alpha 0.5): passes through the knots, no sharp corners and no
+        // self-loops
         glm::vec3 CatmullRom(const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3, float t)
         {
             auto knot = [](float ti, const glm::vec3& a, const glm::vec3& b) {
@@ -56,7 +57,7 @@ namespace Conqueror
             if (s.Closed)
                 return s.Knots[(size_t)(((i % n) + n) % n)];
             if (i < 0)
-                return s.Knots[0] * 2.0f - s.Knots[1];          // uç noktada yansıtılmış hayali düğüm
+                return s.Knots[0] * 2.0f - s.Knots[1];          // a mirrored virtual knot at the end point
             if (i >= n)
                 return s.Knots[(size_t)n - 1] * 2.0f - s.Knots[(size_t)n - 2];
             return s.Knots[(size_t)i];
@@ -70,7 +71,7 @@ namespace Conqueror
             return CatmullRom(Knot(s, seg - 1), Knot(s, seg), Knot(s, seg + 1), Knot(s, seg + 2), t);
         }
 
-        // Yay uzunluğu tablosu: örnek noktaları ve kümülatif uzunluklar
+        // Arc length table: the sample points and the cumulative lengths
         struct ArcTable
         {
             std::vector<glm::vec3> Points;
@@ -127,7 +128,7 @@ namespace Conqueror
             return glm::mix(table.Points[i - 1], table.Points[i], f);
         }
 
-        // Eğri değiştikçe tabloyu yeniden kur (düğüm verisinin özeti)
+        // Rebuild the table when the curve changes (a hash of the knot data)
         size_t HashSpline(const SplineContainerComponent& s)
         {
             size_t h = std::hash<int>()((int)s.Mode * 2 + (s.Closed ? 1 : 0));
@@ -169,7 +170,7 @@ namespace Conqueror
             scene.SetEntityWorldPose(e, position, rotation);
         }
 
-        // Boru ağı: eğri boyunca halkalar (paralel taşınan çerçeve ile burulmasız)
+        // Tube mesh: rings along the curve (twist-free with a parallel-transported frame)
         std::shared_ptr<Mesh> BuildTube(const ArcTable& table, const SplineExtrudeComponent& ex, float length)
         {
             std::vector<Vertex> vertices;
@@ -193,7 +194,7 @@ namespace Conqueror
                 }
                 else
                 {
-                    // Paralel taşıma: önceki normali yeni teğete göre döndür
+                    // Parallel transport: rotate the previous normal for the new tangent
                     glm::vec3 axis = glm::cross(prevT, tangent);
                     float s = glm::length(axis);
                     if (s > 1e-6f)
@@ -320,8 +321,9 @@ namespace Conqueror
             return bestT;
         }
 
-        // Profil ağı: kesit eğri boyunca, yatay çerçevede (sağ = teğet x dünya yukarısı). Kenarlar sert (her yüzün kendi
-        // köşeleri); sarım yüz normaline göre seçilir. UV: kesit koordinatı (Profile.z) ve eğri boyunca mesafe / UVLength.
+        // Profile mesh: the cross section along the curve, in a horizontal frame (right = tangent x world up). Hard edges
+        // (each face its own vertices); the winding is chosen by the face normal. UV: the cross-section coordinate
+        // (Profile.z) and the distance along the curve / UVLength.
         std::shared_ptr<Mesh> BuildProfile(const ArcTable& table, const SplineExtrudeComponent& ex, float length, bool closedSpline)
         {
             const float r0 = std::clamp(ex.RangeStart, 0.0f, 1.0f);
@@ -330,7 +332,7 @@ namespace Conqueror
             if (span <= 1e-4f || table.Points.size() < 2 || ex.Profile.size() < 2)
                 return nullptr;
             const int rings = std::max(2, (int)std::ceil(span * std::max(ex.SegmentsPerUnit, 0.01f)) + 1);
-            // Kapalı eğride doku tekrarı tam sayıya yuvarlanır: başlangıçta dikiş olmaz
+            // On a closed curve the texture repeat is rounded to an integer: no seam at the start
             float uvLen = std::max(ex.UVLength, 1e-3f);
             if (closedSpline)
                 uvLen = length / std::max(1.0f, std::round(length / uvLen));
@@ -353,8 +355,8 @@ namespace Conqueror
                 const glm::vec3 a = ex.Profile[e], b = ex.Profile[e + 1];
                 const glm::vec2 d(b.x - a.x, b.y - a.y);
                 if (glm::length(d) < 1e-5f)
-                    continue;   // yalnız doku koordinatı değişimi
-                const glm::vec2 n2 = glm::normalize(glm::vec2(-d.y, d.x));   // gidiş yönünün solu
+                    continue;   // only a texture coordinate change
+                const glm::vec2 n2 = glm::normalize(glm::vec2(-d.y, d.x));   // the left of the travel direction
                 const uint32_t base = (uint32_t)vertices.size();
                 for (const Ring& f : frames)
                 {
@@ -368,7 +370,7 @@ namespace Conqueror
                         v.Normal = n;
                         const float along = f.Dist / uvLen;
                         v.TexCoords = ex.SwapUV ? glm::vec2(along, q.z) : glm::vec2(q.z, along);
-                        v.Tangent = ex.SwapUV ? f.T : across;     // +u yönü (normal haritası)
+                        v.Tangent = ex.SwapUV ? f.T : across;     // the +u direction (normal map)
                         v.TexCoords2 = v.TexCoords;
                         vertices.push_back(v);
                     }
@@ -376,7 +378,8 @@ namespace Conqueror
                 for (int r = 0; r + 1 < rings; ++r)
                 {
                     uint32_t i0 = base + (uint32_t)r * 2, i1 = i0 + 1, i2 = i0 + 2, i3 = i0 + 3;
-                    // Sarım: üçgenin geometrik normali yüz normaliyle aynı yönde olsun (arka yüz ayıklama)
+                    // Winding: the triangle's geometric normal must point the same way as the face normal
+                    // (back-face culling)
                     const glm::vec3 g = glm::cross(vertices[i1].Position - vertices[i0].Position, vertices[i2].Position - vertices[i0].Position);
                     if (glm::dot(g, vertices[i0].Normal) >= 0.0f)
                         indices.insert(indices.end(), { i0, i1, i2, i1, i3, i2 });
@@ -393,7 +396,8 @@ namespace Conqueror
         {
             auto& reg = scene.m_Registry;
 
-            // ── Spline Extrude: eğri ya da ayarlar değişince ağ yeniden kurulur (düzenleyicide de) ──
+            // ── Spline Extrude: the mesh is rebuilt when the curve or the settings change (in the
+            // editor too) ──
             for (auto h : reg.view<SplineExtrudeComponent, MeshRendererComponent>())
             {
                 auto& ex = reg.get<SplineExtrudeComponent>(h);
@@ -406,7 +410,8 @@ namespace Conqueror
                     continue;
                 }
                 const auto& spline = reg.get<SplineContainerComponent>((entt::entity)c);
-                // Ağ, eğrinin yerel uzayında üretilir; eğri başka bir varlıktaysa bu varlığa göre dönüştürülür
+                // The mesh is produced in the curve's local space; if the curve is on another entity it is
+                // transformed relative to this entity
                 glm::mat4 toLocal(1.0f);
                 if (c != (uint32_t)h)
                     toLocal = glm::inverse(scene.ComputeWorldMatrix(h)) * scene.ComputeWorldMatrix((entt::entity)c);
@@ -436,13 +441,14 @@ namespace Conqueror
                     mr.CustomMesh = BuildProfile(table, ex, table.Length, spline.Closed);
                 else
                     mr.CustomMesh = BuildTube(table, ex, table.Length);
-                // Ağ değişti: bu varlıkta Mesh Collider varsa fizik gövdesi yeni ağla yeniden kurulsun (yol üstünde sürüş)
+                // The mesh changed: if this entity has a Mesh Collider, rebuild the physics body with the new mesh
+                // (driving on the road)
                 if (reg.all_of<MeshColliderComponent>(h))
                     if (PhysicsWorld3D* physics = scene.GetPhysicsWorld3D())
                         physics->MarkDirty(Entity{ h, &scene });
             }
 
-            // ── Spline Mesh: kaynak ağ eğri boyunca bükülür (düzenleyicide de) ──
+            // ── Spline Mesh: the source mesh is bent along the curve (in the editor too) ──
             for (auto h : reg.view<SplineMeshComponent, MeshRendererComponent>())
             {
                 auto& sm = reg.get<SplineMeshComponent>(h);
@@ -465,7 +471,7 @@ namespace Conqueror
                 if (hash == sm.BuiltHash && mr.CustomMesh)
                     continue;
                 sm.BuiltHash = hash;
-                // Kaynak köşeler (modelin tüm ağları birleşir)
+                // Source vertices (all meshes of the model merge)
                 std::vector<Vertex> src;
                 std::vector<uint32_t> srcIdx;
                 auto append = [&](const std::shared_ptr<Mesh>& m) {
@@ -502,7 +508,7 @@ namespace Conqueror
                     mr.CustomMesh.reset();
                     continue;
                 }
-                // İleri eksen ve kesit eksenleri (sağ, yukarı)
+                // The forward axis and the cross-section axes (right, up)
                 const int fa = (int)sm.ForwardAxis, ra = fa == 0 ? 2 : 0, ua = fa == 1 ? 2 : 1;
                 float fMin = 1e30f, fMax = -1e30f;
                 for (const auto& v : src) { fMin = std::min(fMin, v.Position[fa]); fMax = std::max(fMax, v.Position[fa]); }
@@ -522,11 +528,13 @@ namespace Conqueror
                         const float t = start + (end - start) * ((float)k + along) / (float)copies;
                         glm::vec3 tangent;
                         const glm::vec3 p = SampleTable(table, t, &tangent);
-                        // Yatay çerçeve (dünya yukarısına göre): eğri dönerken burulmaz
+                        // A horizontal frame (relative to the world up): does not twist while the
+                        // curve turns
                         glm::vec3 ref = std::fabs(tangent.y) < 0.98f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
                         glm::vec3 right = glm::normalize(glm::cross(tangent, ref));
                         glm::vec3 up = glm::cross(right, tangent);
-                        // Kaynağın ileri ekseni eğri yönüne (+), sağ / yukarı eksenleri çerçeveye
+                        // The source's forward axis to the curve direction (+), the right / up axes
+                        // to the frame
                         Vertex o = v;
                         o.Position = p + right * (v.Position[ra] * sm.Scale.x) + up * (v.Position[ua] * sm.Scale.y);
                         const glm::vec3 n = glm::vec3(v.Normal[ra], v.Normal[ua], v.Normal[fa]);
@@ -537,7 +545,8 @@ namespace Conqueror
                     }
                     for (uint32_t i : srcIdx) idx.push_back(base + i);
                 }
-                // İleri ekseni eğri ileri yönüne bağlarken sağ-yukarı-ileri sağ elli değilse üçgenler ters döner
+                // When the forward axis is bound to the curve's forward direction, if right-up-forward is not
+                // right-handed the triangles flip
                 const glm::vec3 axes[3] = { glm::vec3(1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1) };
                 if (glm::dot(glm::cross(axes[ra], axes[ua]), axes[fa]) < 0.0f)
                     for (size_t i = 0; i + 2 < idx.size(); i += 3) std::swap(idx[i + 1], idx[i + 2]);
@@ -556,7 +565,7 @@ namespace Conqueror
                 if (!scene.IsEntityActive(h)) continue;
                 auto& an = reg.get<SplineAnimateComponent>(h);
                 uint32_t c = ResolveContainer(scene, (uint32_t)h, an.Container);
-                if (c == 0xFFFFFFFFu || c == (uint32_t)h) continue;   // kendi eğrisinde hareket edemez
+                if (c == 0xFFFFFFFFu || c == (uint32_t)h) continue;   // cannot move on its own curve
                 if (!an.Started)
                 {
                     an.Started = true;
@@ -601,7 +610,7 @@ namespace Conqueror
                     SetWorldPose(scene, e, pos, nullptr);
             }
 
-            // ── Spline Instantiate: oyun başında yol boyunca kopyalar ──
+            // ── Spline Instantiate: copies along the path at game start ──
             for (auto h : reg.view<TransformComponent, SplineInstantiateComponent>())
             {
                 auto& si = reg.get<SplineInstantiateComponent>(h);

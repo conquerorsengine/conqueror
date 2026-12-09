@@ -22,7 +22,7 @@ namespace Conqueror::Editor
         void OnImGuiRender();
         void SetContext(const std::shared_ptr<Scene>& scene);
         void SetSelectionChangedCallback(std::function<void(Entity)> callback) { m_SelectionChangedCallback = callback; }
-        // Çift tık / "Frame" menüsü: görünümde kadraja al
+        // Double click / the "Frame" menu: frame it in the view
         void SetFrameCallback(std::function<void(Entity)> callback) { m_FrameCallback = callback; }
         void SetSceneName(const std::string& name) { m_SceneName = name; }
 
@@ -30,25 +30,29 @@ namespace Conqueror::Editor
         void SetSelectedEntity(Entity entity);
         void StartRename(Entity entity);
 
-        // Oluşturma menüsü (Hierarchy "+" düğmesi, sağ tık ve GameObject menüsü paylaşır).
-        // parent geçerliyse yeni nesne onun çocuğu olur. Oluşturulan varlığı döndürür.
+        // The create menu (shared by the Hierarchy "+" button, the right click and the GameObject
+        // menu). If parent is valid the new object becomes its child. Returns the created entity.
         static Entity DrawCreateMenuItems(Scene* scene, Entity parent);
-        // Prefab Mode (218): Hierarchy'nin üstünde yol çubuğu (geri, prefab adı, Auto Save, Save); boşsa çizilmez
+        // Prefab Mode (218): a breadcrumb bar above the Hierarchy (back, prefab name, Auto Save, Save); not drawn
+        // if empty
         static inline std::function<void()> s_DrawStageHeader;
-        // 199: çift tıklanan varlık UI Editor'de açıldıysa true (ekran üstü canvas / UI öğesi)
+        // 199: true if the double-clicked entity was opened in the UI Editor (a screen canvas / UI
+        // element)
         static inline std::function<bool(Entity)> s_OpenInUIEditor;
-        // Create menüsündeki arama kutusunun bulacağı girişler ("3D Object / Cube"), testler için
+        // The entries the search box in the Create menu would find ("3D Object / Cube"), for tests
         static std::vector<std::string> SearchCreateEntries(const std::string& query);
-        // Create girişini Viewport'a sürükleyip bırakma (Unreal Place Actors gibi). Preview: sürüklerken önizleme imlecin altındaki yüzeye
-        // oturur; OnDrop: bırakınca oluşturulur (alt nesneli ızgaralar); None: sürüklenmez (UI öğeleri canvas'a, arazi sahneye göre yerleşir)
+        // Dragging a Create entry and dropping it into the Viewport (like Unreal's Place Actors). Preview: while dragging, the preview sits
+        // on the surface under the cursor; OnDrop: created when dropped (grids with child objects); None: not draggable (UI elements are
+        // placed relative to the canvas, terrain relative to the scene)
         enum class CreatePlacement { Preview, OnDrop, None };
-        // id: sürükleme yükü (menü yolu + etiket, \x1f ayraçlı) ya da otomasyonda simgesiz "/" ayraçlı yol ("3D Object/Cube")
+        // id: the drag payload (menu path + label, \x1f separated) or, in automation, the path without icons separated by "/"
+        // ("3D Object/Cube")
         static CreatePlacement GetCreatePlacement(const std::string& id);
         static Entity CreateFromEntry(Scene* scene, const std::string& id, Entity parent = {});
-        // Her karede bir kez (menüler çizildikten sonra): menüden başlayan Create sürüklemesini menü kapandıktan sonra da sürdürür
+        // Once per frame (after the menus are drawn): keeps a Create drag that started in a menu going after the menu closes
         static void UpdateCreateDrag();
 
-        // Bileşen ikonları (Hierarchy ve Inspector ortak)
+        // Component icons (shared by the Hierarchy and the Inspector)
         struct ComponentIcon
         {
             const char* Icon{};
@@ -79,19 +83,19 @@ namespace Conqueror::Editor
         // Arama
         char m_Filter[128] = "";
 
-        // Shift ile aralık seçimi: önceki karedeki görünür sıra
+        // Range selection with Shift: the visible order of the previous frame
         std::vector<Entity> m_VisibleOrder;
         std::vector<Entity> m_VisibleOrderBuilding;
         Entity m_RangeAnchor;
 
-        // Seçili varlığa kaydır (viewport'tan seçilince)
+        // Scroll to the selected entity (when selected from the viewport)
         Entity m_ScrollTo;
         Entity m_LastSelected;
         std::unordered_set<uint32_t> m_ForceOpen;
 
         // Rename state
         bool m_IsRenaming = false;
-        // Revert, varlığı yok edip yeniden oluşturur: menü çizimi bitince uygulanır
+        // Revert destroys and recreates the entity: applied after the menu drawing ends
         Entity m_PendingPrefabRevert;
         Entity m_RenameEntity;
         char m_RenameBuffer[256] = "";

@@ -1,11 +1,11 @@
 # template: fps
-# 335: TAA + NIS'te hızlı yana koşarken (Shift + D) piramidin arkasında açılan duvarda iz kalıyordu (kullanıcının 634'ü): eski kenarından
-# mavi dikey çizgiler ve piramidin eski silüeti açık renkli bir alan olarak. Açılan piksel sonraki karelerde 3x3'ünde hâlâ piramidin kenarı
-# olduğu için geçmişini piramidin hareketiyle, yani piramidin eski yerinden (mavi) alıyordu; titreme tutması da bu maviyi kaçırılmış ince
-# ayrıntı sanıp koruyordu. Artık ön yüzün kenarındaki arka plan pikseli, iki hareket en az 1 iç piksel ayrışınca geçmişini kendi
-# yüzeyinin hareketiyle alır (açılma testi gibi) ve tonu komşuluğa yabancı geçmiş tutulmaz. Aynı koşu sabit adımla SSAA (referans) ve
-# TAA + NIS ile kaydedilir; piramidin sağında açılan duvarda referanstan belirgin sapan piksel, kare başına: 23.2 (hareket
-# düzeltmelerinden önce), 12.6 (334 / 329 düzeltmesinden sonra), şimdi 1.8
+# 335: with TAA + NIS, sprinting sideways (Shift + D) left a trail on the wall uncovered behind the pyramid (the user's 634): blue vertical
+# lines from its old edge and the pyramid's old silhouette as a light area. A revealed pixel still had the pyramid's edge in its 3x3 in the
+# next frames, so it took its history with the pyramid's motion, that is from the pyramid's old place (blue); the flicker keeper also kept
+# this blue, taking it for missed fine detail. Now a background pixel at the front face's edge takes its history with its own surface's
+# motion once the two motions separate by at least 1 internal pixel (like the disocclusion test), and a history whose tone is foreign to
+# the neighbourhood is not kept. The same run is recorded with a fixed step with SSAA (the reference) and TAA + NIS; pixels clearly off the
+# reference on the wall uncovered right of the pyramid, per frame: 23.2 (before the motion fixes), 12.6 (after the 334 / 329 fix), now 1.8
 timeout 400
 wait 60
 focus Game

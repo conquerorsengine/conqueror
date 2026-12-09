@@ -1,13 +1,13 @@
 using nativebridge;
 
-// Altıgen ada strateji tahtası (oyun yöneticisi). Hex Board Kit eklentisinin üreticisiyle her oyunda yeni bir ada kurar,
-// karoları süsler (orman kenarlarında çamlar, köyler, karlı zirveler, kayalar), atı ortaya yakın bir çayıra koyar.
-// Fareyle üzerine gelinen karo vurgulanır ve oraya giden A* yolu noktalarla gösterilir; sol tık = at yürür (HexUnit).
-// R yeni ada, T zaman atlamalı gün / gece (Day Night Cycle eklentisi).
+// Hexagonal island strategy board (the game manager). Builds a new island every game with the Hex Board Kit extension's
+// generator, decorates the tiles (pines on forest edges, villages, snowy peaks, rocks) and puts the horse on a meadow
+// near the middle. The tile under the mouse is highlighted and the A* path to it is shown with dots; left click = the
+// horse walks (HexUnit). R a new island, T a time-lapse day / night (the Day Night Cycle extension).
 script BoardGame : ConquerorScript
 {
-    public string board = "Tilemap";          // karolar (Hex Board kökünün çocuğu)
-    public string generator = "Hex Board";    // Hex Board Kit üretici betiği bu kökte
+    public string board = "Tilemap";          // tiles (children of the Hex Board root)
+    public string generator = "Hex Board";    // the Hex Board Kit generator script is on this root
     public string unit = "Knight";
     public string sun = "Sun";
     public int radius = 7;
@@ -44,14 +44,15 @@ script BoardGame : ConquerorScript
         village = TilemapFindTileType(map, "Village");
     }
 
-    // Hücredeki karo türünün adı ("" boş)
+    // The name of the tile type in the cell ("" empty)
     func CellName(x, y)
     {
         var t = TilemapGetTile(map, x, y);
         return t < 0 ? "" : TilemapGetTileName(map, t);
     }
 
-    // Yürünebilir karoda süs karonun kenarına (taş ortada durur, süsün içine girmez)
+    // On a walkable tile the decoration at the tile's edge (the piece stands in the middle, it does
+    // not go into the decoration)
     func RimX(x, y, salt) { return MathCos(Rand01(x, y, salt) * 6.2831853) * 0.3; }
     func RimZ(x, y, salt) { return MathSin(Rand01(x, y, salt) * 6.2831853) * 0.3; }
 
@@ -84,7 +85,7 @@ script BoardGame : ConquerorScript
                 if (GridDistance(map, 0, 0, x, y) > radius) { continue; }
                 var name = CellName(x, y);
                 if (name == null || name == "") { continue; }
-                // Doğal görünüm: her karonun rengi biraz farklı
+                // A natural look: each tile's colour slightly different
                 var v = 0.92 + Rand01(x, y, 1) * 0.16;
                 TilemapSetCellColor(map, x, y, v, v, v * (0.97 + Rand01(x, y, 2) * 0.06), 1.0);
                 var top = TilemapGetTileHeight(map, x, y);
@@ -94,7 +95,8 @@ script BoardGame : ConquerorScript
                 {
                     if (r < forestChance && forest >= 0)
                     {
-                        // Orman karosu: çamlar kenarda, orta boş (taş durduğunda ağaçların içinde kalmaz)
+                        // Forest tile: pines at the edge, the middle empty (a piece standing there does
+                        // not end up inside the trees)
                         TilemapSetTile(map, x, y, forest);
                         TilemapSetCellColor(map, x, y, v, v, v, 1.0);
                         var n = 2 + int(Rand01(x, y, 4) * 2.0);
@@ -110,7 +112,7 @@ script BoardGame : ConquerorScript
                         TilemapSetTile(map, x, y, village);
                         TilemapSetCellColor(map, x, y, v, v, v, 1.0);
                         var hut = Prop("Hut", p.x, p.y, p.z, Rand01(x, y, 10) * 360.0, 1.0);
-                        // Gece pencereden sızan sıcak ışık (gündüz kapalı)
+                        // Warm light leaking from the windows at night (off by day)
                         var lamp = CreateEntity("Village Light");
                         EntitySetParent(lamp, propRoot);
                         EntitySetWorldPosition(lamp, p.x, p.y + 0.45, p.z);
@@ -162,7 +164,7 @@ script BoardGame : ConquerorScript
         return e;
     }
 
-    // At: ada merkezine en yakın yürünebilir çayır karosu
+    // Horse: the walkable meadow tile nearest the island's centre
     func PlaceUnit()
     {
         if (knight == null || knight < 0) { return; }
@@ -181,7 +183,7 @@ script BoardGame : ConquerorScript
         SetScriptField(knight, "cellX", best.x);
         SetScriptField(knight, "cellY", best.y);
         SetScriptField(knight, "moving", false);
-        SetScriptField(knight, "steps", 0);      // yeni ada = yeni oyun: hamle sayacı sıfırdan
+        SetScriptField(knight, "steps", 0);      // a new island = a new game: the move counter from zero
         InvokeMethod(knight, "Snap");
     }
 
@@ -205,7 +207,8 @@ script BoardGame : ConquerorScript
     func Update(dt)
     {
         if (map == null || map < 0) { return; }
-        // İlk ada ilk karede: taşın HexUnit betiği Start'ında tahtasını bulmuş olur (Start sırası belirsiz)
+        // The first island on the first frame: the piece's HexUnit script has found its board in its Start
+        // (the Start order is undefined)
         if (!started) { started = true; NewIsland(); }
         if (IsKeyDown("R")) { NewIsland(); }
         if (IsKeyDown("T"))
@@ -214,7 +217,7 @@ script BoardGame : ConquerorScript
             var s = FindEntity(sun);
             if (s != null && s >= 0) { SetScriptField(s, "dayLengthSeconds", timeLapse ? 48.0 : 900.0); }
         }
-        // Vurgulanan karo + yol önizlemesi
+        // The highlighted tile + the path preview
         var m = GetMousePosition();
         var c = UIIsPointerOver() ? null : GridScreenToCell(map, m.x, m.y);
         var valid = c != null && GridDistance(map, 0, 0, c.x, c.y) <= radius && CellName(c.x, c.y) != "Water";
@@ -243,14 +246,14 @@ script BoardGame : ConquerorScript
             foreach (var d in dots) { EntitySetActive(d, false); }
             lastHoverX = 9999;
         }
-        // Köy ışıkları güneş batınca yanar
+        // The village lights turn on when the sun sets
         var sunE = FindEntity(sun);
         if (sunE != null && sunE >= 0)
         {
             var dark = MathClamp01(-GetScriptField(sunE, "sunHeight") * 5.0 + 0.3);
             foreach (var vl in FindEntitiesWithTag("Village Light")) { EntitySetComponentField(vl, "PointLight", "Intensity", dark * 2.2); }
         }
-        // Arayüz
+        // UI
         var steps = GetScriptField(knight, "steps");
         UISetText("StepsText", "MOVES " + steps + "     ISLAND " + islands);
         var s2 = FindEntity(sun);

@@ -33,7 +33,7 @@ namespace Conqueror
             return Part1By2((uint32_t)q.x) | (Part1By2((uint32_t)q.y) << 1) | (Part1By2((uint32_t)q.z) << 2);
         }
 
-        // Konum kaynaklama anahtarı (aynı konumdaki dikiş köşeleri aynı düğüm)
+        // Position welding key (seam vertices at the same position are the same node)
         struct Welder
         {
             glm::vec3 Min{ 0.0f };
@@ -69,7 +69,8 @@ namespace Conqueror
             radius = std::sqrt(r2);
         }
 
-        // Üçgenleri komşuluk üzerinden büyüyen bölgelerle kümelere ayır (en fazla maxTris); her küme üçgen indeks listesi
+        // Split the triangles into clusters with regions growing over adjacency (at most maxTris); each cluster a
+        // triangle index list
         std::vector<std::vector<uint32_t>> Clusterize(const std::vector<Vertex>& verts, const std::vector<uint32_t>& idx, uint32_t maxTris, const Welder& w)
         {
             const size_t triCount = idx.size() / 3;
@@ -135,7 +136,8 @@ namespace Conqueror
                 }
                 clusters.push_back(std::move(cluster));
             }
-            // Küçük parçacık kümeleri en çok kenar paylaştığı komşuya kat (sınır uzunluğu ve kilitli köşe sayısı azalır)
+            // Merge small fragment clusters into the neighbour they share the most edges with (fewer border edges and
+            // locked vertices)
             const size_t small = std::max<size_t>(maxTris / 6, 4);
             for (size_t c = 0; c < clusters.size(); ++c)
             {
@@ -166,7 +168,7 @@ namespace Conqueror
 
         struct Work
         {
-            std::vector<uint32_t> Tris;       // küresel köşe indeksleri (üçlüler)
+            std::vector<uint32_t> Tris;       // global vertex indices (triples)
             glm::vec3 Center{ 0.0f };
             float Radius = 0.0f;
             float Error = 0.0f;
@@ -197,7 +199,7 @@ namespace Conqueror
         welder.Min = mn - glm::vec3(1e-3f);
         welder.Cell = std::max(glm::length(mx - mn), 1e-6f) * 1e-6f;
 
-        // Yaprak kümeler
+        // Leaf clusters
         std::vector<Work> all;
         {
             auto clusters = Clusterize(verts, indices, clusterSize, welder);
@@ -215,14 +217,15 @@ namespace Conqueror
         }
         out->m_LeafTriangles = (uint32_t)(indices.size() / 3);
 
-        // Üst seviyeler: komşu kümeleri dörtlü grupla, sınırları kilitli yarıya indir, yeniden kümele
+        // Upper levels: group neighbouring clusters in fours, halve them with locked borders,
+        // recluster
         std::vector<uint32_t> current(all.size());
         for (size_t i = 0; i < all.size(); ++i)
             current[i] = (uint32_t)i;
         int level = 0;
         while (current.size() > 1 && level < 24)
         {
-            // Küme komşuluğu: paylaşılan (kaynaklanmış) kenar sayısı
+            // Cluster adjacency: the number of shared (welded) edges
             std::unordered_map<uint64_t, std::vector<uint32_t>> edgeClusters;
             for (uint32_t ci : current)
             {
@@ -246,7 +249,7 @@ namespace Conqueror
                         ++shared[list[i]][list[j]];
                         ++shared[list[j]][list[i]];
                     }
-            // Gruplama (Morton sırasıyla, en çok kenar paylaşan komşular)
+            // Grouping (in Morton order, the neighbours sharing the most edges)
             glm::vec3 cmn(kInf), cmx(-kInf);
             for (uint32_t ci : current)
             {
@@ -282,7 +285,8 @@ namespace Conqueror
                 }
                 groups.push_back(std::move(group));
             }
-            // Tek kalan kümeler komşu gruba katılır (en küçük komşu grup, en fazla 6 küme)
+            // Leftover clusters join a neighbouring group (the smallest neighbouring group, at most
+            // 6 clusters)
             for (size_t g = 0; g < groups.size(); ++g)
             {
                 if (groups[g].size() != 1)
@@ -312,11 +316,12 @@ namespace Conqueror
             {
                 if (group.size() < 2 && current.size() > 1 && groups.size() > 1)
                 {
-                    // Tek başına kalan küme bu seviyede sadeleşmez: üst seviyeye olduğu gibi taşınır
+                    // A cluster left alone does not simplify at this level: carried to the next
+                    // level as it is
                     next.push_back(group[0]);
                     continue;
                 }
-                // Grubun üçgenleri yerel köşe listesine
+                // The group's triangles into a local vertex list
                 std::vector<Vertex> localVerts;
                 std::vector<uint32_t> localIdx;
                 std::unordered_map<uint32_t, uint32_t> remap;
@@ -345,10 +350,10 @@ namespace Conqueror
                 MeshSimplifier::Result r = MeshSimplifier::Simplify(localVerts, localIdx, opt);
                 const size_t after = r.Indices.size() / 3;
                 if (after == 0 || after > before * 95 / 100)
-                    continue;   // daha fazla sadeleşmiyor: bu grubun kümeleri kök kalır
+                    continue;   // does not simplify further: this group's clusters stay roots
                 const float groupDiag = glm::length(gmx - gmn);
                 const float groupError = std::max(r.Error * groupDiag, childError) + 1e-9f;
-                // Grup küresi: çocuk kürelerinin birleşimi
+                // Group sphere: the union of the child spheres
                 glm::vec3 gc(0.0f);
                 for (uint32_t ci : group)
                     gc += all[ci].Center;
@@ -362,7 +367,7 @@ namespace Conqueror
                     all[ci].ParentLodCenter = gc;
                     all[ci].ParentLodRadius = gr;
                 }
-                // Sadeleşen geometri yeni köşelerle eklenir ve yeniden kümelenir
+                // The simplified geometry is added with new vertices and reclustered
                 const uint32_t base = (uint32_t)verts.size();
                 verts.insert(verts.end(), r.Vertices.begin(), r.Vertices.end());
                 std::vector<uint32_t> globalIdx(r.Indices.size());
@@ -392,7 +397,7 @@ namespace Conqueror
         }
         out->m_Levels = level + 1;
 
-        // Birleşik indeks tamponu
+        // Merged index buffer
         for (const Work& wk : all)
         {
             ClusterInfo ci;
@@ -428,7 +433,7 @@ namespace Conqueror
         });
         m_VertexArray->AddVertexBuffer(vb);
         m_VertexArray->SetIndexBuffer(IndexBuffer::Create(m_Indices.data(), (uint32_t)m_Indices.size()));
-        // CPU kopyası artık gerekmez (seçim yalnızca küme bilgisini kullanır)
+        // The CPU copy is no longer needed (the selection uses only the cluster info)
         m_Vertices.clear();
         m_Vertices.shrink_to_fit();
         m_Indices.clear();
@@ -452,9 +457,9 @@ namespace Conqueror
         {
             const ClusterInfo& c = m_Clusters[i];
             if (projected(c.Error, c.LodCenter, c.LodRadius) > threshold)
-                continue;   // bu küme yeterince ayrıntılı değil (çocukları çizilir)
+                continue;   // this cluster is not detailed enough (its children are drawn)
             if (projected(c.ParentError, c.ParentLodCenter, c.ParentLodRadius) <= threshold)
-                continue;   // üst seviye yeterli
+                continue;   // the upper level is enough
             if (frustum)
             {
                 const glm::vec3 wc = glm::vec3(world * glm::vec4(c.Center, 1.0f));

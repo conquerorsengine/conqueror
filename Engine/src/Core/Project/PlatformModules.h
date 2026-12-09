@@ -7,39 +7,40 @@
 
 namespace Conqueror
 {
-    // Platform desteği modülleri (Unity Hub "Modules" karşılığı): her hedef platform için bu bilgisayarda gereken araç
-    // zinciri var mı, yoksa ne kurulmalı. Build Settings, Build All ve hub ayarları aynı bilgiyi kullanır. Konsollar yok.
+    // Platform support modules (the counterpart of Unity Hub "Modules"): for every target platform, whether the toolchain
+    // it needs is on this computer, otherwise what to install. Build Settings, Build All and the hub settings use the
+    // same information. No consoles.
     namespace PlatformModules
     {
         enum class Status
         {
-            Ready,          // bu bilgisayardan editörle derlenir
-            Missing,        // araç zinciri eksik: Install metni ne kurulacağını söyler
-            NeedsHost,      // başka bir işletim sisteminde derlenir (ör. macOS / iOS için Mac)
-            CommandLine,    // komut satırından derlenir (ör. QNX SDP), editörün Build düğmesi sürmez
-            NotAvailable    // bu motor sürümünde oynatıcısı yok (iOS, Web)
+            Ready,          // built from this computer with the editor
+            Missing,        // the toolchain is missing: the Install text says what to install
+            NeedsHost,      // built on another operating system (e.g. a Mac for macOS / iOS)
+            CommandLine,    // built from the command line (e.g. QNX SDP), the editor's Build button does not drive it
+            NotAvailable    // this engine version has no player for it (iOS, Web)
         };
 
         struct Module
         {
-            std::string Platform;       // TargetPlatform adı ("Windows", "Android" ...)
+            std::string Platform;       // TargetPlatform name ("Windows", "Android" ...)
             Status State = Status::Missing;
-            std::string Toolchain;      // ne kullanılır (ör. "MinGW-w64 cross compiler")
-            std::string Detail;         // bulunan yol / sürüm ya da eksik parça
-            std::string Install;        // eksikse kurulum talimatı (komut)
+            std::string Toolchain;      // what is used (e.g. "MinGW-w64 cross compiler")
+            std::string Detail;         // the path / version found or the missing part
+            std::string Install;        // installation instructions (a command) if missing
         };
 
         CQ_API const char* StatusName(Status status);
-        // Tüm platformlar (her çağrıda yeniden algılanır; hızlıdır: PATH ve klasör kontrolleri)
+        // All platforms (detected again on every call; fast: PATH and folder checks)
         CQ_API std::vector<Module> Detect();
         CQ_API Module Detect(const std::string& platform);
-        // Bu bilgisayardan editörle derlenebilir mi
+        // Can it be built from this computer with the editor
         CQ_API bool IsReady(const std::string& platform);
-        // Yardımcılar: PATH'te program, Android SDK kökü
+        // Helpers: a program on PATH, the Android SDK root
         CQ_API std::string FindProgram(const std::string& name);
-        // Emscripten SDK klasörü (emsdk_env.sh): $EMSDK, ~/.cache/emsdk, ~/emsdk; yoksa boş
+        // The Emscripten SDK folder (emsdk_env.sh): $EMSDK, ~/.cache/emsdk, ~/emsdk; empty if none
         CQ_API std::string FindEmsdk();
-        // Önceden derlenmiş web oyuncusu (conqueror.js + .wasm): $CQ_WEB_RUNTIME; yoksa boş
+        // A prebuilt web player (conqueror.js + .wasm): $CQ_WEB_RUNTIME; empty if none
         CQ_API std::string FindWebRuntime();
         CQ_API std::string AndroidSdkRoot();
     }

@@ -9,25 +9,29 @@
 
 namespace Conqueror::AssetGuid
 {
-    // 394: kalıcı varlık kimliği (Unity .meta GUID'i, Godot uid gibi). Kimlik varlığın "<dosya>.meta" yan dosyasında "Guid: <32 onaltılık>"
-    // satırıdır; dosya .meta ile birlikte taşınınca (editörde, dosya yöneticisinde ya da git mv ile) kimlik onu izler.
-    // Sahne dosyaları başvurdukları proje varlıklarını "AssetIds" tablosunda (yol -> kimlik) tutar: açılırken yerinde olmayan
-    // bir varlık kimliğiyle bulunur
+    // 394: a persistent asset ID (like a Unity .meta GUID, a Godot uid). The ID is the "Guid: <32 hex>" line in the asset's "<file>.meta"
+    // side file; when the file is moved together with the .meta (in the editor, in a file manager or with git mv), the ID follows it. Scene
+    // files keep the project assets they refer to in an "AssetIds" table (path -> ID): when opened, an asset that is not in its place is
+    // found by its ID
 
-    // Varlığın kimliği (yoksa boş)
+    // The asset's ID (empty if none)
     CQ_API std::string Read(const std::filesystem::path& asset);
-    // Varlığın kimliği; yoksa oluşturulup .meta'ya yazılır (.meta yoksa yalnız kimlikle oluşturulur). Yazılamazsa boş
+    // The asset's ID; if none, it is created and written into the .meta (if there is no .meta, one is created with
+    // only the ID). Empty if it cannot be written
     CQ_API std::string Ensure(const std::filesystem::path& asset);
-    // Kopyalanan varlık (ve klasörün içindekiler) yeni kimlik alır (Unity gibi): kopya ile özgün aynı kimliği taşımaz
+    // A copied asset (and the contents of a folder) gets a new ID (as in Unity): the copy does not carry the same ID
+    // as the original
     CQ_API void Regenerate(const std::filesystem::path& assetOrFolder);
-    // Kimliği taşıyan varlığın projedeki yolu (yoksa boş). Proje klasörü taranır (sonuç önbellekte)
+    // The project path of the asset carrying the ID (empty if none). The project folder is scanned
+    // (the result is cached)
     CQ_API std::filesystem::path Find(const std::string& guid, const std::string& preferredName = {});
 
-    // .meta yazanlar (içe aktarma ayarları) kimliği korur: eski metindeki kimlik satırı yeni metnin başına eklenir
+    // Writers of .meta (import settings) keep the ID: the ID line from the old text is added to the start of the
+    // new text
     CQ_API std::string KeepGuid(const std::string& metaPath, const std::string& newMetaText);
 
-    // Kimlik oluşturma açık / kapalı (varsayılan açık). Kaydedilmemiş değişiklik denetimi gibi geçici yazımlar kapatır: proje yalnız açılınca
-    // (kaydetmeden) varlıkların yanına .meta yazılmaz; tablo var olan kimliklerle kurulur
+    // ID creation on / off (on by default). Temporary writes like the unsaved-changes check turn it off: merely opening a project (without
+    // saving) does not write .meta files next to the assets; the table is built with the existing IDs
     CQ_API void SetCreateEnabled(bool enabled);
     CQ_API bool CreateEnabled();
     struct ScopedNoCreate
@@ -37,12 +41,13 @@ namespace Conqueror::AssetGuid
         ~ScopedNoCreate() { SetCreateEnabled(Previous); }
     };
 
-    // Proje dosyasının metni için kimlik tablosu: metinde geçen ve var olan "Assets/..." yollarının (yol, kimlik) çiftleri, yola göre
-    // sıralı (kaydeden "AssetIds" eşlemesi olarak kök eşlemenin sonuna yazar). Proje yoksa boş
+    // The ID table for a project file's text: the (path, ID) pairs of the existing "Assets/..." paths that appear in the text, sorted
+    // by path (the saver writes it at the end of the root mapping as the "AssetIds" mapping). Empty if there is no project
     CQ_API std::vector<std::pair<std::string, std::string>> MakeTable(const std::string& yamlText);
-    // Kök eşlemesi blok biçimindeki YAML metnine (sahne, prefab, malzeme) kimlik tablosunu ekler (tablo boşsa metin aynen)
+    // Adds the ID table to YAML text whose root mapping is in block style (scene, prefab, material) (the text as is if the
+    // table is empty)
     CQ_API std::string WithTable(const std::string& yamlText);
-    // Açılan metinde "AssetIds" tablosu varsa yerinde olmayan varlıkları kimlikleriyle bulup metindeki yollarını düzeltir.
-    // what: günlük için dosya adı
+    // If the opened text has an "AssetIds" table, finds the assets not in their place by their IDs and fixes their paths
+    // in the text. what: the file name for the log
     CQ_API std::string ResolveMoved(const std::string& yamlText, const std::string& what);
 }

@@ -1,17 +1,18 @@
 #language GLSL
-// TAA tepki maskesi (reactive mask): bu karede hareket eden saydam mesh (mermi izi, namlu alevi, yeni beliren iz) kapladığı
-// piksellere örtüsünü yazar. Sahne derinliğine LEQUAL test edilir, derinlik yazılmaz; harmanlama en büyük değer (MAX). TAA yalnız bu
-// piksellerde geçmişe güvenmez. Eskiden nesnenin ekran dikdörtgeni işaretleniyordu: ince bir mermi izinin dikdörtgeni bile
-// namludan hedefe kadar geniş bir alanı (üstünde durulan küpün tamamını) kaplıyor, orada geçmiş atılıp çizgiler siliniyordu
-// Dokulu malzemede örtü, saydam çizimdeki gibi doku alfası x opaklıktır (parçacıklar da alfalarını yazar). Eskiden dörtgenin her
-// pikseline 1 yazılıyordu: namlu alevi dokusunun yalnız ~%27'si görünür, saydam köşelerinin arkasındaki küp kenarları da her atışta
-// TAA'nın ham (titreşimli) karesiyle gösterilip tırtıklı, gökyüzüne bakan kenarlar beyazımsı çizgili görünüyordu
+// TAA reactive mask: a transparent mesh moving this frame (a bullet trail, the muzzle flame, a newly appearing trail) writes its
+// coverage into the pixels it covers. Tested LEQUAL against the scene depth, no depth written; blending is the maximum (MAX). TAA
+// does not trust the history only at these pixels. The object's screen rectangle used to be marked: even a thin bullet trail's
+// rectangle covered a wide area from the muzzle to the target (the whole cube stood on), and there the history was dropped and the
+// lines wiped. With a textured material the coverage is the texture alpha x opacity, as in the transparent draw (particles write
+// their alpha too). 1 used to be written into every pixel of the quad: only ~27 % of the muzzle flame texture is visible, and the
+// cube edges behind its transparent corners were shown with TAA's raw (jittered) frame on every shot, looking jagged, with whitish
+// lines on the edges against the sky
 #type vertex
 #version 450 core
 layout(location = 0) in vec3 a_Position;
 layout(location = 3) in vec2 a_TexCoord;
 uniform mat4 u_Transform;
-uniform mat4 u_ViewProjection;   // ana geçişle aynı (titreşimli) görüş-izdüşüm: derinlik testi sahne derinliğiyle eşleşir
+uniform mat4 u_ViewProjection;   // the same (jittered) view-projection as the main pass: the depth test matches the scene depth
 uniform vec2 u_UVScale = vec2(1.0);
 uniform vec2 u_UVOffset = vec2(0.0);
 out vec2 v_UV;
@@ -25,7 +26,7 @@ void main()
 #version 450 core
 layout(location = 0) out vec4 o_Reactive;
 in vec2 v_UV;
-uniform int u_UseTexture = 0;    // 1: malzemenin albedo dokusu var (örtü = doku alfası x opaklık), 0: kapladığı her piksele 1
+uniform int u_UseTexture = 0;    // 1: the material has an albedo texture (coverage = texture alpha x opacity), 0: 1 in every pixel it covers
 uniform sampler2D u_AlbedoMap;
 uniform float u_Opacity = 1.0;
 void main()

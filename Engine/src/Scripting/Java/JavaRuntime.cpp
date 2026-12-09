@@ -32,13 +32,13 @@
 #define CQ_PCLOSE pclose
 #endif
 
-// Java betikleri (JVM süreç içinde, JNI)
+// Java scripts (the JVM inside the process, JNI)
 // ──────────────────────────────────────
 //     import conqueror.*;
 //     import static conqueror.NativeBridge.*;
 //
 //     public class Walker extends ScriptBehaviour {
-//         @Range(min = 0, max = 10) public float speed = 2f;     // Inspector alanı
+//         @Range(min = 0, max = 10) public float speed = 2f;     // Inspector field
 //         public void start() { Debug.log("ready"); }             // Start/start, Update/update ...
 //         public void update(float dt) {
 //             Value p = GetPosition();
@@ -46,8 +46,8 @@
 //         }
 //     }
 //
-// Betikler JDK'nın derleyici API'siyle süreç içinde derlenir (Library/ScriptAssemblies/java) ve her
-// yeniden yüklemede yeni bir URLClassLoader ile yüklenir; çalışan örnekler alan adlarıyla taşınır.
+// Scripts are compiled inside the process with the JDK's compiler API (Library/ScriptAssemblies/java) and on every
+// reload they are loaded with a new URLClassLoader; running instances are carried over by field name.
 
 namespace Conqueror::Scripting
 {
@@ -146,7 +146,7 @@ namespace Conqueror::Scripting
             return r;
         }
 
-        // ── Java'dan çağrılan yerel metotlar ──
+        // ── Native methods called from Java ──
         jstring JNICALL NativeCall(JNIEnv* env, jclass, jint index, jstring argsJson)
         {
             const auto& fns = NativeRegistry::Get().GetFunctions();
@@ -441,7 +441,7 @@ namespace Conqueror::Scripting
             CheckException();
         }
 
-        // Beklenmeyen Java istisnası: yaz ve temizle
+        // An unexpected Java exception: print and clear it
         bool CheckException()
         {
             if (!m_Env || !m_Env->ExceptionCheck()) return false;
@@ -503,7 +503,7 @@ namespace Conqueror::Scripting
             return ok;
         }
 
-        // ── JDK'yı bul ──
+        // ── Find the JDK ──
         void Locate()
         {
             std::vector<fs::path> homes;
@@ -516,7 +516,7 @@ namespace Conqueror::Scripting
                     for (auto& e : fs::directory_iterator(base, ec)) homes.push_back(e.path());
 #else
             const char* javacName = "javac";
-            // PATH'teki javac (sembolik bağları çöz)
+            // javac on PATH (resolve symbolic links)
             int code = 0;
             std::string which = RunCommand("command -v javac", code);
             while (!which.empty() && (which.back() == '\n' || which.back() == '\r')) which.pop_back();
@@ -614,7 +614,7 @@ namespace Conqueror::Scripting
                 return false;
             }
             m_JvmFailed = true;
-            // Barındırıcı sınıfları (bir kez derlenir, önbellekte)
+            // The host classes (compiled once, cached)
             fs::path srcDir = FileSystem::ResolveResourcePath("Resources/Scripting/Java/conqueror");
             std::error_code ec;
             std::vector<fs::path> sources;
@@ -680,14 +680,15 @@ namespace Conqueror::Scripting
 #ifdef JNI_VERSION_10
             args.version = JNI_VERSION_10;
 #else
-            // Eski JDK başlıkları (Windows CI'daki JDK 8): her yeni JVM daha eski sürümle de başlar
+            // Old JDK headers (JDK 8 on Windows CI): every new JVM also starts with an older
+            // version
             args.version = JNI_VERSION_1_8;
 #endif
             args.nOptions = 4;
             args.options = options;
             args.ignoreUnrecognized = JNI_TRUE;
-            // JVM süreç yerel ayarını (setlocale(LC_ALL, "")) değiştirir: motor sayı biçimlemesi/ayrıştırması
-            // "C" yerel ayarına bağlıdır ("1.5", "1,5" değil) -> oluşturduktan sonra geri yükle
+            // The JVM changes the process locale (setlocale(LC_ALL, "")): the engine's number formatting /
+            // parsing depends on the "C" locale ("1.5", not "1,5") -> restore it after creation
             std::string savedLocale = std::setlocale(LC_ALL, nullptr) ? std::setlocale(LC_ALL, nullptr) : "C";
             jint created = ((CreateFn)create)(&m_Jvm, (void**)&m_Env, &args);
             std::setlocale(LC_ALL, savedLocale.c_str());
@@ -749,7 +750,7 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        // Projedeki .java dosyalarını derle (içerik değiştiyse)
+        // Compile the project's .java files (if the contents changed)
         bool EnsureCompiled(std::string* error)
         {
             fs::path projectDir = Project::GetActiveProjectDirectory();
@@ -772,7 +773,7 @@ namespace Conqueror::Scripting
                 if (error) *error = "No Java scripts in the project";
                 return false;
             }
-            // Eski sınıfları temizle (silinmiş kaynaklar kalmasın)
+            // Clean up the old classes (so deleted sources do not stay)
             fs::remove_all(m_ClassDir, ec);
             fs::create_directories(m_ClassDir, ec);
             jclass stringClass = m_Env->FindClass("java/lang/String");

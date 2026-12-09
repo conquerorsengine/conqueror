@@ -11,10 +11,10 @@
 
 namespace Conqueror { class Texture2D; }
 
-// Zengin metin (Godot RichTextLabel BBCode + TextMeshPro etiketleri): [b] [i] [u] [s] [color=#ff8800|red]
-// [size=24] / [font_size=24] [wave amp=.. freq=..] [shake rate=.. level=..] [rainbow freq=..] [lb] [rb];
-// aynıları <b> <i> <u> <s> <color=...> <size=...> biçiminde de yazılabilir. Tanınmayan etiket metin olarak kalır.
-// [glyph=a|key_space] / <glyph=Jump>: oyuncunun aygıtına göre tuş simgesi (InputGlyphs; kumandada A, klavyede Space).
+// Rich text (Godot RichTextLabel BBCode + TextMeshPro tags): [b] [i] [u] [s] [color=#ff8800|red] [size=24] /
+// [font_size=24] [wave amp=.. freq=..] [shake rate=.. level=..] [rainbow freq=..] [lb] [rb]; the same can be written
+// as <b> <i> <u> <s> <color=...> <size=...>. An unrecognised tag stays as text. [glyph=a|key_space] / <glyph=Jump>: a
+// key icon by the player's device (InputGlyphs; A on a gamepad, Space on a keyboard).
 namespace Conqueror::RichText
 {
     enum StyleFlags : uint32_t
@@ -31,30 +31,32 @@ namespace Conqueror::RichText
     struct Style
     {
         glm::vec4 Color{ 1.0f };
-        bool HasColor = false;           // false: bileşenin rengi
-        float Size = 0.0f;               // 0: bileşenin boyutu; piksel
+        bool HasColor = false;           // false: the component's colour
+        float Size = 0.0f;               // 0: the component's size; pixels
         uint32_t Flags = 0;
-        float WaveAmplitude = 8.0f;      // piksel (Godot amp=20 ~ 1/2.5 satır)
+        float WaveAmplitude = 8.0f;      // pixels (Godot amp=20 ~ 1/2.5 of a line)
         float WaveFrequency = 5.0f;
         float ShakeLevel = 3.0f;         // piksel
         float ShakeRate = 20.0f;
         float RainbowFrequency = 0.5f;
-        const glm::vec4* Gradient = nullptr;   // <gradient=Ad>: sol alt, sağ alt, sağ üst, sol üst
+        const glm::vec4* Gradient = nullptr;   // <gradient=Name>: bottom left, bottom right, top right, top left
     };
 
-    // Color Gradient varlığı (.cqcolorgradient) köşe renkleri: ad (dosya adı) ya da yol; bulunamazsa nullptr
+    // The corner colours of a Color Gradient asset (.cqcolorgradient): a name (the file name) or a path;
+    // nullptr if not found
     CQ_API const glm::vec4* FindGradient(const std::string& nameOrPath);
-    // Sprite Asset (<sprite name=X>) dokusu ve ölçeği
+    // Sprite Asset (<sprite name=X>) texture and scale
     CQ_API std::shared_ptr<Conqueror::Texture2D> SpriteTexture(const std::string& name, float* scale = nullptr);
 
-    // Tuş simgeleri metinde özel kod noktası olarak taşınır (Unicode özel kullanım alanı, düzlem 16)
+    // Key icons are carried in the text as special code points (the Unicode private use area, plane
+    // 16)
     CQ_API uint32_t GlyphCodepoint(const std::string& spec);
     CQ_API bool IsGlyph(uint32_t codepoint);
     CQ_API std::string GlyphSpec(uint32_t codepoint);
 
-    // Metni kod noktalarına ve kod noktası başına stile çözer
+    // Decodes the text into code points and a style per code point
     CQ_API void Parse(const std::string& text, std::vector<uint32_t>& codepoints, std::vector<Style>& styles);
-    // Etiketleri atılmış düz metin (ölçüm / erişilebilirlik / arama)
+    // Plain text with the tags stripped (measuring / accessibility / search)
     CQ_API std::string Strip(const std::string& text);
     // "#rgb", "#rrggbb", "#rrggbbaa" ya da ad (red, green, ...) -> renk
     CQ_API bool ParseColor(const std::string& value, glm::vec4& out);

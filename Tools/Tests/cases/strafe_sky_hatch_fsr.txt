@@ -1,11 +1,11 @@
 # template: fps
-# 366 (FSR AA ve FSR AA + NIS kalıntısı): hızlı yana yürürken piramidin açtığı gökyüzünde dikey tarak / dama deseni kalıyordu. FSR 2 yeni
-# açılan pikselin az sayıdaki titreşimli örneğinden dar Lanczos ile ve en yakın örneğin uzaklığına bağlı ağırlıkla biriktirdiği için komşu
-# sütunlar farklı oturuyordu; FSR AA + NIS'te FSR 2'nin RCAS'ı, FSR AA'da hareket keskinleştirmesi bunu büyütüyordu. Artık yalnız gökyüzü
-# olan piksel keskinleştirilmez (RCAS ve hareket keskinleştirmesi) ve kamera hareket ederken kaynak ayak izi tümüyle gökyüzü olan piksel
-# bu karenin örneğini geniş Gauss süzgeçle, her sütunda aynı ağırlıkla alır (TAAU'daki 366 düzeltmesi gibi). Bölgedeki yatay ikinci
-# türevin SSAA'ya göre fazlası: FSR AA + NIS 0.965 -> -0.016, FSR AA 0.399 -> 0.011; uzak bulutların ayrıntısı SSAA'ya göre hareket
-# ederken FSR AA 1.13 -> 0.99, FSR AA + NIS 1.12 -> 0.96 (TAA + NIS 0.96)
+# 366 (the FSR AA and FSR AA + NIS residual): strafing fast left a vertical comb / checker pattern in the sky the pyramid uncovered. FSR 2
+# accumulated a newly revealed pixel from its few jittered samples with a narrow Lanczos and a weight depending on the distance of the
+# nearest sample, so neighbouring columns settled differently; FSR 2's RCAS with FSR AA + NIS, and the motion sharpening with FSR AA,
+# amplified it. Now a sky-only pixel is not sharpened (RCAS and the motion sharpening), and while the camera moves a pixel whose source
+# footprint is all sky takes this frame's sample with a wide Gaussian filter and the same weight in every column (like the 366 fix in
+# TAAU). The excess of the horizontal second derivative in the region over SSAA: FSR AA + NIS 0.965 -> -0.016, FSR AA 0.399 -> 0.011; the
+# detail of the distant clouds against SSAA while moving: FSR AA 1.13 -> 0.99, FSR AA + NIS 1.12 -> 0.96 (TAA + NIS 0.96)
 timeout 900
 wait 40
 entity delete "Moving Target 0"

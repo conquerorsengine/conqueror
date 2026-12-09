@@ -1,8 +1,8 @@
 using nativebridge;
 
-// Yapay zekâ sürücü: "Racing Line" Spline Container'ını izler (ileriye bakan hedef noktası + virajın eğriliğine
-// göre güvenli hız). Aynı araçtaki VehicleController'ı Drive(...) ile sürer. P tuşu oyuncunun aracında aç / kapa
-// (gösteri modu); rakip araçlarda enabledOnStart = true yeterli.
+// AI driver: follows the "Racing Line" Spline Container (a look-ahead target point + a safe speed by the
+// curvature of the corner). Drives the VehicleController on the same car with Drive(...). The P key toggles it
+// on the player's car (show mode); for rival cars enabledOnStart = true is enough.
 script VehicleAutopilot : ConquerorScript
 {
     public string splineName = "Racing Line";
@@ -10,8 +10,8 @@ script VehicleAutopilot : ConquerorScript
     public bool toggleKey = true;
     public float lookAhead = 7.0;
     public float lookAheadPerSpeed = 0.45;     // s
-    public float grip = 8.0;                   // m/s² (güvenli yanal ivme)
-    public float brakeDecel = 6.5;             // m/s² (planlanan fren yavaşlaması; aracın gerçeğinden biraz az)
+    public float grip = 8.0;                   // m/s² (safe lateral acceleration)
+    public float brakeDecel = 6.5;             // m/s² (planned braking deceleration; a little less than the car's real one)
     public float maxSpeed = 55.0;              // m/s
     public float laneOffset = 0.0;             // + sol
     [Header("State")]
@@ -52,17 +52,17 @@ script VehicleAutopilot : ConquerorScript
             var tg = SplineTangent(spline, Wrap(t + la / length));
             aim = {x: aim.x + tg.z * laneOffset, y: aim.y, z: aim.z - tg.x * laneOffset};
         }
-        // Direksiyon: hedefe yön ile aracın ileri yönü arasındaki açı
+        // Steering: the angle between the direction to the target and the car's forward direction
         var dx = aim.x - p.x;
         var dz = aim.z - p.z;
         var want = MathAtan2(-dx, -dz);
         var have = MathAtan2(-f.x, -f.z);
         var err = MathNormalizeAngle(MathRadToDeg(want - have));
         var steer = MathClamp(-err / 28.0, -1.0, 1.0);
-        // Hız planı: önümüzdeki her noktada yerel eğrilik (6 m'lik pencerede teğet dönüşü) -> orada güvenli viraj hızı
-        // v = sqrt(tutuş / eğrilik); oraya frenleyerek varılabilecek en yüksek hız v_şimdi = sqrt(v² + 2·fren·mesafe).
-        // Eski tahmin eğriliği uzun mesafede ortalıyor ve mesafeye doğrusal pay ekliyordu: keskin virajlara (R 29 m)
-        // 88 km/h ile girip pistten çıkıyordu.
+        // Speed plan: at every point ahead the local curvature (the tangent turn over a 6 m window) -> the safe corner
+        // speed there v = sqrt(grip / curvature); the highest speed from which it can be reached by braking v_now =
+        // sqrt(v² + 2·brake·distance). The old estimate averaged the curvature over a long distance and added a margin
+        // linear in the distance: it entered sharp corners (R 29 m) at 88 km/h and left the track.
         var horizon = 24.0 + speed * speed / (2.0 * brakeDecel);
         var minSafe = maxSpeed;
         for (var d = 0.0; d <= horizon; d += 3.0)
@@ -79,7 +79,7 @@ script VehicleAutopilot : ConquerorScript
         }
         targetSpeed = minSafe;
         var throttle = MathClamp((targetSpeed - speed) * 0.35, -1.0, 1.0);
-        // Takıldıysa (duvar, lastik yığını): 1.6 s ters direksiyonla geri, sonra yeniden dene
+        // If stuck (a wall, a tyre stack): back up with reversed steering for 1.6 s, then try again
         if (backing > 0.0)
         {
             backing -= dt;

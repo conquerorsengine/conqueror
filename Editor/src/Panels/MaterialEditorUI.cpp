@@ -50,7 +50,8 @@ namespace Conqueror::Editor::MaterialEditorUI
             return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".hdr" || ext == ".cqrt" || ext == ".cqcrt";
         }
 
-        // Unity doku yuvası: küçük önizleme + dosya adı (sürükle-bırak / dosya seç) + kaldır
+        // Unity texture slot: a small preview + the file name (drag and drop / choose a file) +
+        // remove
         bool TextureSlot(const char* label, std::shared_ptr<Texture2D>& tex, const char* tooltip = nullptr)
         {
             bool changed = false;
@@ -145,7 +146,7 @@ namespace Conqueror::Editor::MaterialEditorUI
                 m.Shading = (Material::ShadingModel)shading;
                 changed = true;
             }
-            // Kod shader'ı (Create > Shader > Lit / Unlit Shader): doluysa bu .cqsh dosyası çizer
+            // A code shader (Create > Shader > Lit / Unlit Shader): if set, this .cqsh file draws
             if (!options.Embedded && (m.GraphNodes.empty() || !m.GraphInitialized))
             {
                 std::string before = m.ShaderPath;
@@ -160,7 +161,8 @@ namespace Conqueror::Editor::MaterialEditorUI
                 if (!m.ShaderPath.empty() && !m.MaterialShader)
                     UI::InfoBox("The shader did not compile (see the Console); the built-in Lit shader is used.", UI::InfoType::Warning);
             }
-            // Material Layers (Unreal Material Layer + Layer Blend): satır sırasıyla üst üste karışır
+            // Material Layers (Unreal Material Layer + Layer Blend): blended on top of each other in
+            // row order
             if (!options.Embedded)
             {
                 UI::SubHeader("Layers");
@@ -211,7 +213,7 @@ namespace Conqueror::Editor::MaterialEditorUI
             {
                 m.Rendering = (Material::RenderMode)surface;
                 if (m.Rendering == Material::RenderMode::Transparent && m.Opacity >= 0.999f && options.Embedded)
-                    m.Opacity = 0.5f;   // gömülü malzemede saydamlık renk alfasından gelir
+                    m.Opacity = 0.5f;   // in an embedded material the transparency comes from the colour alpha
                 changed = true;
             }
             if (!options.Embedded)
@@ -244,7 +246,7 @@ namespace Conqueror::Editor::MaterialEditorUI
 
             if (options.Embedded)
             {
-                // Gömülü malzeme: glTF ORM maske haritası (R = AO, G = pürüzlülük, B = metalik)
+                // Embedded material: the glTF ORM mask map (R = AO, G = roughness, B = metallic)
                 std::shared_ptr<Texture2D> mask = m.MapsScaleFactors ? m.AOMap : nullptr;
                 if (TextureSlot("Mask Map", mask, "glTF packed texture: R = ambient occlusion, G = roughness, B = metallic"))
                 {
@@ -317,16 +319,16 @@ namespace Conqueror::Editor::MaterialEditorUI
         {
             changed |= UI::Vec2("Tiling", m.Tiling, 0.05f);
             changed |= UI::Vec2("Offset", m.Offset, 0.01f);
-            // İki bayrak üç kip: kendi UV'si (WorldAligned kapalı), nesne uzayında metre izdüşümü (WorldAligned + AlignToObject: doku
-            // nesneyle gider, ölçekte boyutu korunur; varsayılan dama), dünyaya sabit (yalnız WorldAligned: Unreal WorldAlignedTexture,
-            // Godot World Triplanar). "World Aligned" kutusu yalnız dünyaya sabit kipi gösterir
+            // Two flags, three modes: its own UVs (WorldAligned off), a metre projection in object space (WorldAligned + AlignToObject:
+            // the texture goes with the object, its size is kept at any scale; the default checker), fixed to the world (WorldAligned
+            // only: Unreal WorldAlignedTexture, Godot World Triplanar). The "World Aligned" box shows only the world-fixed mode
             bool worldFixed = m.WorldAligned && !m.AlignToObject;
             if (UI::Checkbox("World Aligned", worldFixed,
                              "The texture stays fixed in the world: moving the object slides it over the surface, and blocks placed side by "
                              "side continue the pattern seamlessly (Unreal WorldAlignedTexture, Godot World Triplanar). Tiling = repeats per meter"))
             {
                 m.WorldAligned = true;
-                m.AlignToObject = !worldFixed;   // kapatınca nesneye yapışık metre izdüşümüne döner (desen ölçeği korunur)
+                m.AlignToObject = !worldFixed;   // when turned off it returns to the metre projection stuck to the object (the pattern scale is kept)
                 changed = true;
             }
             if (!worldFixed)
@@ -451,13 +453,14 @@ namespace Conqueror::Editor::MaterialEditorUI
     {
         if (component.MaterialInstance && !component.MaterialPath.empty())
             if (std::string now = MaterialAsset::PathOf(component.MaterialInstance.get()); !now.empty())
-                component.MaterialPath = now;   // dosya taşındı / yeniden adlandırıldı
+                component.MaterialPath = now;   // the file was moved / renamed
 
         const float h = ImGui::GetFrameHeight();
         const bool isAsset = !component.MaterialPath.empty();
         const bool packaged = isAsset && MaterialAsset::IsReadOnly(component.MaterialPath);
 
-        // ---- Materials listesi (Unity: Size + Element 0). İlkel ağların tek alt ağı var: tek yuva
+        // ---- The Materials list (Unity: Size + Element 0). Primitive meshes have a single
+        // submesh: a single slot
         UI::Text("Size", "%d", 1);
         UI::BeginProperty("Element 0", "The material this renderer draws with. Drag a .cqmat from the Content Browser or use the target button.");
         std::string shown;
@@ -466,7 +469,7 @@ namespace Conqueror::Editor::MaterialEditorUI
         else if (isAsset)
             shown = fs::path(component.MaterialPath).stem().string() + (packaged ? " (Packages)" : "");
         else
-            shown = component.MaterialInstance->Name;   // "<ad> (Instance)": nesneye özel örnek
+            shown = component.MaterialInstance->Name;   // "<name> (Instance)": an instance specific to the object
         ImGui::PushStyleColor(ImGuiCol_Text, isAsset ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : UI::Colors::TextDim);
         ImGui::Button((std::string(ICON_FA_CIRCLE_HALF_STROKE "  ") + shown + "##matslot").c_str(),
                       ImVec2(ImGui::GetContentRegionAvail().x - h - ImGui::GetStyle().ItemSpacing.x, 0.0f));
@@ -501,11 +504,11 @@ namespace Conqueror::Editor::MaterialEditorUI
         }
         UI::EndProperty();
 
-        // ---- Malzeme işlemleri
+        // ---- Material operations
         UI::BeginProperty("##matactions");
         if (ImGui::Button(ICON_FA_PLUS " New"))
         {
-            // Yeni .cqmat (Assets/Materials): görünen malzemenin kopyası
+            // A new .cqmat (Assets/Materials): a copy of the shown material
             std::string dir = Project::GetActive() ? (Project::GetAssetDirectory() / "Materials").string() : std::string("Materials");
             std::string path = UniqueMaterialPath(dir, entityName.empty() ? "New Material" : entityName);
             Material from = MeshRendererMaterial::Shared(component);
@@ -540,7 +543,7 @@ namespace Conqueror::Editor::MaterialEditorUI
         }
         UI::EndProperty();
 
-        // ---- Malzeme düzenleyici (Unity: Inspector'ın altında malzeme bölümü)
+        // ---- Material editor (Unity: the material section at the bottom of the Inspector)
         ImGui::Spacing();
         if (!component.MaterialInstance)
         {
@@ -548,14 +551,15 @@ namespace Conqueror::Editor::MaterialEditorUI
             return;
         }
         auto& mat = *component.MaterialInstance;
-        // Unity gibi malzeme başlığında küçük küre (malzemenin kendisiyle çizilir, değişiklikler hemen görünür)
+        // A small sphere in the material header as in Unity (drawn with the material itself, changes show at
+        // once)
         const std::string thumbKey = isAsset ? component.MaterialPath : "instance:" + std::to_string((uintptr_t)component.MaterialInstance.get());
         const float thumb = ImGui::GetFrameHeight() * 1.6f;
         if (!MaterialPreview::Thumbnail(component.MaterialInstance, thumbKey, thumb))
             ImGui::TextColored(UI::Colors::Accent, ICON_FA_CIRCLE_HALF_STROKE);
         ImGui::SameLine();
         {
-            // Ad ve "(Material)" küçük kürenin ortasıyla aynı hizada
+            // The name and "(Material)" aligned with the middle of the small sphere
             const float y = ImGui::GetCursorPosY() + std::max(0.0f, (thumb - ImGui::GetTextLineHeight()) * 0.5f);
             ImGui::SetCursorPosY(y);
             ImGui::TextUnformatted(isAsset ? fs::path(component.MaterialPath).filename().string().c_str() : mat.Name.c_str());
@@ -598,13 +602,14 @@ namespace Conqueror::Editor::MaterialEditorUI
         }
         if (!mat->ParentPath.empty())
         {
-            // Varyant: üst malzeme (Unity Material Variant "Parent")
+            // Variant: the parent material (Unity Material Variant "Parent")
             std::string parent = mat->ParentPath;
             if (AssetPathSlot("Parent", parent, ".cqmat", "Material", "Everything not changed here comes from this material."))
             {
                 if (!parent.empty() && MaterialAsset::Load(parent).get() != mat.get())
                 {
-                    // Farklar korunur, yalnız üst değişir: dosyadaki "Parent" satırı yenilenip yeniden okunur
+                    // The differences are kept, only the parent changes: the "Parent" line in the file is
+                    // renewed and re-read
                     FlushPendingSaves(true);
                     std::ifstream in(path);
                     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), out;
@@ -641,7 +646,8 @@ namespace Conqueror::Editor::MaterialEditorUI
         }
         else if (DrawProperties(*mat))
             MarkDirty(mat, path);
-        // Unity gibi Inspector'ın altında malzeme önizlemesi (küre; küp / silindir / düzlem seçilebilir, sürükleyince döner)
+        // A material preview at the bottom of the Inspector as in Unity (sphere; cube / cylinder / plane can be chosen, it
+        // turns when dragged)
         if (fs::path(path).extension() == MaterialAsset::Extension)
             MaterialPreview::Draw(path);
     }

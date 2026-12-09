@@ -1,9 +1,10 @@
 #language GLSL
-// Snapdragon Game Super Resolution 2 (Qualcomm SGSR 2, 2-pass-fs), Convert geçişi. Kaynak: SnapdragonStudios/snapdragon-gsr
+// Snapdragon Game Super Resolution 2 (Qualcomm SGSR 2, 2-pass-fs), the Convert pass. Source: SnapdragonStudios/snapdragon-gsr
 // sgsr/v2/include/glsl_2_pass_fs/sgsr2_convert.fs, Copyright (c) 2024 Qualcomm Innovation Center, Inc., BSD-3-Clause
-// (Include/ThirdParty/sgsr/LICENSE). Motora uyarlama: hareket, motorun nesne hız arabelleğinden (xy uv, x > 5000: yok) ya da
-// kamera yeniden izdüşümünden (TAAU ile aynı: titreşimli ters matris + önceki karenin titreşimsiz matrisi) gelir; OpenGL derinliği
-// (0 yakın, 1 uzak). Çıktı (iç çözünürlük, RGBA16F): xy = NDC hareketi (şimdiki - önceki), z = derinlik kırpma ağırlığı.
+// (Include/ThirdParty/sgsr/LICENSE). Adapted to the engine: the motion comes from the engine's object velocity buffer (xy uv, x >
+// 5000: none) or from the camera reprojection (the same as TAAU: the jittered inverse matrix + the previous frame's unjittered
+// matrix); OpenGL depth (0 near, 1 far). Output (internal resolution, RGBA16F): xy = NDC motion (current - previous), z = the
+// depth clip weight.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -25,12 +26,12 @@ uniform sampler2D u_Depth;
 uniform sampler2D u_Velocity;
 uniform int u_HasVelocity = 0;
 uniform int u_CameraStill = 0;
-uniform mat4 u_InvViewProj;      // bu karenin titreşimli ters matrisi
-uniform mat4 u_PrevViewProj;     // önceki karenin titreşimsiz matrisi
+uniform mat4 u_InvViewProj;      // this frame's jittered inverse matrix
+uniform mat4 u_PrevViewProj;     // the previous frame's unjittered matrix
 uniform vec2 u_RenderSize;
 uniform vec2 u_RenderSizeRcp;
-uniform vec2 u_JitterUV;         // bu karenin titreşimi (uv)
-uniform float u_CameraFovAngleHor;   // tan(dikey görüş açısı / 2) * en / boy
+uniform vec2 u_JitterUV;         // this frame's jitter (uv)
+uniform float u_CameraFovAngleHor;   // tan(vertical field of view / 2) * width / height
 
 void main()
 {
@@ -38,7 +39,7 @@ void main()
     ivec2 InputPos = ivec2(texCoord * u_RenderSize);
     vec2 gatherCoord = texCoord - vec2(0.5) * u_RenderSizeRcp;
 
-    // 4x4 bloğun en yakın derinliği (dört gather)
+    // The nearest depth of the 4x4 block (four gathers)
     //      a  b  c  d
     //      e  f  g  h
     //      i  j  k  l
@@ -76,7 +77,8 @@ void main()
         depthclip = clamp(1.0 - Wdepth * 0.25, 0.0, 1.0);
     }
 
-    // Hareket (uv): nesne hızı varsa o, yoksa en yakın derinlikle kamera yeniden izdüşümü
+    // Motion (uv): the object velocity if any, otherwise the camera reprojection with the nearest
+    // depth
     vec2 velocity = vec2(0.0);
     bool objectVelocity = false;
     if (u_HasVelocity == 1)

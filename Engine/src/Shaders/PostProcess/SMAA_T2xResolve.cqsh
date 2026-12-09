@@ -1,10 +1,11 @@
 #language GLSL
-// SMAA T2x zamansal çözümü (Jimenez ve ark. SMAAResolve, MIT lisansı, External/smaa/LICENSE.txt): iki titreşim konumunda
-// (±0.25 piksel çapraz) çizilip ayrı ayrı SMAA 1x (alt örnek indisleriyle) uygulanmış iki kare birleştirilir (2x zamansal süper
-// örnekleme, uzun birikim yok). Önceki kare derinlikten yeniden izdüşümle alınır (3x3 en yakın derinlik; hareket eden opak
-// nesnede kendi hız vektörü). Ağırlık SMAA'nın formülüyle iki karenin hız büyüklüğü farkına göre 0.5'ten düşer (kenarın iki
-// yanı farklı hızla kayınca hayalet kalmaz); bu karede hareket eden nesnenin pikselinde önceki kare kullanılmaz.
-// Çıktı 0: birleşik görüntü; çıktı 1: bu karenin SMAA görüntüsü + alfa'da hız (SMAA: sqrt(5 |hız|)), sonraki karenin girdisi.
+// The SMAA T2x temporal resolve (Jimenez et al. SMAAResolve, MIT license, External/smaa/LICENSE.txt): two frames drawn at two
+// jitter positions (±0.25 pixel diagonal), each with SMAA 1x applied (with subsample indices), are combined (2x temporal
+// supersampling, no long accumulation). The previous frame is fetched by reprojection from the depth (the nearest depth in 3x3;
+// its own velocity vector for a moving opaque object). The weight drops from 0.5 by SMAA's formula with the difference of the
+// two frames' velocity magnitudes (no ghost when the two sides of an edge slide at different speeds); the previous frame is not
+// used at the pixel of an object moving this frame. Output 0: the combined image; output 1: this frame's SMAA image + the
+// velocity in alpha (SMAA: sqrt(5 |velocity|)), the next frame's input.
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -22,19 +23,19 @@ layout(location = 0) out vec4 FragColor;
 layout(location = 1) out vec4 HistoryOut;
 in vec2 v_UV;
 
-uniform sampler2D u_Current;    // bu karenin SMAA 1x çıktısı
-uniform sampler2D u_Previous;   // önceki karenin SMAA 1x çıktısı (alfa: hız)
-uniform sampler2D u_Depth;      // sahne derinliği (bu karenin titreşimiyle)
-uniform sampler2D u_Velocity;   // nesne hızları (xy uv: şimdiki - önceki; x > 5000: yok)
-uniform sampler2D u_GNormal;    // w >= 3.5: bu karede hareket eden opak nesne
+uniform sampler2D u_Current;    // this frame's SMAA 1x output
+uniform sampler2D u_Previous;   // the previous frame's SMAA 1x output (alpha: velocity)
+uniform sampler2D u_Depth;      // scene depth (with this frame's jitter)
+uniform sampler2D u_Velocity;   // object velocities (xy uv: current - previous; x > 5000: none)
+uniform sampler2D u_GNormal;    // w >= 3.5: an opaque object moving this frame
 uniform int u_HasVelocity = 0;
 uniform int u_HasMotionFlag = 0;
 uniform int u_HistoryValid = 0;
 uniform int u_CameraStill = 0;
-uniform mat4 u_InvViewProj;     // titreşimli
-uniform mat4 u_PrevViewProj;    // önceki karenin titreşimsiz matrisi
+uniform mat4 u_InvViewProj;     // jittered
+uniform mat4 u_PrevViewProj;    // the previous frame's unjittered matrix
 uniform vec2 u_Texel;
-uniform vec2 u_JitterUV;        // bu karenin titreşimi (uv)
+uniform vec2 u_JitterUV;        // this frame's jitter (uv)
 
 const float kReprojectionWeightScale = 30.0;   // SMAA_REPROJECTION_WEIGHT_SCALE
 
@@ -57,7 +58,8 @@ void main()
         if (u_HasMotionFlag == 1 && texture(u_GNormal, uv).w >= 3.5)
             moving = true;
     }
-    // Yeniden izdüşüm: titreşimsiz şimdiki konum - önceki titreşimsiz konum (gökyüzünde uzak düzlem yönü)
+    // Reprojection: the unjittered current position - the previous unjittered position (the far plane
+    // direction on the sky)
     vec4 world = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, min(closest, 1.0) * 2.0 - 1.0, 1.0);
     world /= world.w;
     vec4 prevClip = u_PrevViewProj * world;
@@ -80,7 +82,8 @@ void main()
         return;
     }
     vec4 previous = texture(u_Previous, prevUV);
-    // SMAAResolvePS: delta = | |hız_şimdi| - |hız_önceki| |, ağırlık = 0.5 * doygun(1 - sqrt(delta) * 30)
+    // SMAAResolvePS: delta = | |velocity_now| - |velocity_prev| |, weight = 0.5 * saturate(1 -
+    // sqrt(delta) * 30)
     float delta = abs(speedCode * speedCode - previous.a * previous.a) / 5.0;
     float weight = 0.5 * clamp(1.0 - sqrt(delta) * kReprojectionWeightScale, 0.0, 1.0);
     FragColor = vec4(mix(current.rgb, previous.rgb, weight), 1.0);

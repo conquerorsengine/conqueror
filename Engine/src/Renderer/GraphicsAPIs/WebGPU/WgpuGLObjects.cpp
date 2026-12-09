@@ -1,6 +1,6 @@
 #ifdef CQ_WEBGPU_ENABLED
 
-// WebGPU çeviri katmanı: nesne tabloları, dokular (biçim eşleme, yükleme, geri okuma, düzey büyütme), örnekleyiciler, arabellekler.
+// WebGPU translation layer: object tables, textures (format mapping, upload, read-back, level growth), samplers, buffers.
 
 #include "WgpuGL.h"
 #include "Core/Logging/Log.h"
@@ -19,8 +19,9 @@ namespace Conqueror::WgpuGL
         std::unordered_map<uint64_t, WGPUSampler> s_Samplers;
 
 #if defined(__EMSCRIPTEN__)
-        // Tarayıcıda eşzamansız geri okuma: kopya kuyruğa girer, eşleme gönderimden sonra istenir, sonuç geldiğinde saklanır;
-        // glReadPixels / glGetTexImage aynı bölge için son tamamlanan sonucu verir (bir iki kare gecikmeli: otomatik pozlama vb.)
+        // Asynchronous read-back in the browser: the copy is queued, the mapping is requested after the submit, and the result is
+        // kept when it arrives; glReadPixels / glGetTexImage give the last completed result for the same region (a frame or two
+        // late: auto exposure etc.)
         struct AsyncRead
         {
             WGPUBuffer Buffer = nullptr;
@@ -60,12 +61,13 @@ namespace Conqueror::WgpuGL
 
         uint64_t AlignUp(uint64_t v, uint64_t a) { return (v + a - 1) / a * a; }
 
-        // WebGPU'da karşılığı olmayan texel türleri: en yakın desteklenen tür (yükleme dönüşümü bu türe göre yapılır)
+        // Texel types with no counterpart in WebGPU: the nearest supported type (the upload conversion is done for
+        // this type)
         TexelKind Supported(TexelKind k)
         {
             switch (k)
             {
-                case TexelKind::RGBA16: return TexelKind::RGBA16F;   // unorm16: çekirdekte yok
+                case TexelKind::RGBA16: return TexelKind::RGBA16F;   // unorm16: not in the core
                 case TexelKind::R16: return TexelKind::R16F;
                 case TexelKind::RG16: return TexelKind::RG16F;
                 case TexelKind::RG11B10F: return HasFeature(WGPUFeatureName_RG11B10UfloatRenderable) ? k : TexelKind::RGBA16F;
@@ -159,7 +161,8 @@ namespace Conqueror::WgpuGL
     void DestroyTextureImage(Texture& t)
     {
         EndRendering();
-        // Kayıtlı komutlar dokuyu tutar (WebGPU başvuru sayar): bırakmak güvenli; yok etmek gönderim sonrasına kalmamalı
+        // Recorded commands hold the texture (WebGPU counts references): releasing is safe; destroying must not wait
+        // until after the submit
         if (t.View)
             W().TextureViewRelease(t.View);
         if (t.Image)
@@ -187,7 +190,7 @@ namespace Conqueror::WgpuGL
         t.Height = std::max(1u, h);
         t.Levels = std::max(1u, std::min(levels, GLEmu::MaxLevels(t.Width, t.Height)));
         t.Layers = target == GL_TEXTURE_CUBE_MAP ? 6u : 1u;
-        t.Samples = samples > 1 ? 4u : 1u;               // WebGPU: 1 ya da 4 örnek
+        t.Samples = samples > 1 ? 4u : 1u;               // WebGPU: 1 or 4 samples
         if (t.Samples > 1)
             t.Levels = 1;
 
@@ -206,11 +209,11 @@ namespace Conqueror::WgpuGL
             CQ_CORE_ERROR("[WgpuGL] Cannot create {0}x{1} texture (format {2}, {3} samples)", t.Width, t.Height, (int)t.Format, t.Samples);
             return false;
         }
-        // WebGPU dokuları sıfırla başlar (GL'de tanımsız; diğer katmanlar da temizler)
+        // WebGPU textures start at zero (undefined in GL; the other layers clear too)
         return true;
     }
 
-    // Yalnız derinlik görünümü derinlik bölümünün biçimini ister (derinlik + şablon dokularında)
+    // A depth-only view wants the format of the depth aspect (on depth + stencil textures)
     WGPUTextureFormat DepthAspectFormat(const Texture& t)
     {
         if (t.Format == WGPUTextureFormat_Depth32FloatStencil8)
@@ -274,7 +277,7 @@ namespace Conqueror::WgpuGL
             switch (w)
             {
                 case GL_CLAMP_TO_EDGE:
-                case GL_CLAMP_TO_BORDER: return WGPUAddressMode_ClampToEdge;   // kenar rengi WebGPU'da yok
+                case GL_CLAMP_TO_BORDER: return WGPUAddressMode_ClampToEdge;   // no border colour in WebGPU
                 case GL_MIRRORED_REPEAT: return WGPUAddressMode_MirrorRepeat;
                 default: return WGPUAddressMode_Repeat;
             }
@@ -282,11 +285,11 @@ namespace Conqueror::WgpuGL
         const bool minL = filtering && linear(p.MinFilter);
         const bool magL = filtering && linear(p.MagFilter);
         const bool mipL = filtering && mipLinear(p.MinFilter);
-        const float maxLod = mipped(p.MinFilter) ? std::clamp(p.MaxLod, 0.0f, 32.0f) : 0.25f;   // mipmapsiz süzgeç: düzey 0
+        const float maxLod = mipped(p.MinFilter) ? std::clamp(p.MaxLod, 0.0f, 32.0f) : 0.25f;   // a filter without mipmaps: level 0
         const float minLod = std::clamp(p.MinLod, 0.0f, maxLod);
         uint16_t aniso = (uint16_t)std::clamp((int)p.MaxAnisotropy, 1, 16);
         if (!(minL && magL && mipL))
-            aniso = 1;   // WebGPU: anizotropi tüm süzgeçler doğrusalken
+            aniso = 1;   // WebGPU: anisotropy when all filters are linear
         const bool cmp = comparison && p.CompareMode == GL_COMPARE_REF_TO_TEXTURE;
         uint64_t key = (uint64_t)minL | ((uint64_t)magL << 1) | ((uint64_t)mipL << 2) | ((uint64_t)aniso << 3) |
                        ((uint64_t)address(p.WrapS) << 8) | ((uint64_t)address(p.WrapT) << 12) | ((uint64_t)address(p.WrapR) << 16) |
@@ -333,7 +336,8 @@ namespace Conqueror::WgpuGL
         }
         auto& c = Ctx();
         EndRendering();
-        // Kuyruk yazımı, henüz gönderilmemiş komutlardan önce uygulanır: doku bu gönderimde kullanıldıysa önce gönder
+        // A queue write is applied before the commands not submitted yet: submit first if the texture was used in
+        // this submit
         if (t.LastUseSubmit == SubmitSerial())
             Submit();
         static thread_local std::vector<uint8_t> staging;
@@ -358,7 +362,8 @@ namespace Conqueror::WgpuGL
             return;
         EndRendering();
 #if defined(__EMSCRIPTEN__)
-        // Tarayıcının ana iş parçacığı GPU'yu bekleyemez: son tamamlanan eşzamansız okuma (yoksa sıfır) + yeni okuma isteği
+        // The browser's main thread cannot wait for the GPU: the last completed asynchronous read (zero if none) + a new
+        // read request
         {
             uint64_t key = 1469598103934665603ull;
             for (uint64_t v : { (uint64_t)(uintptr_t)&t, (uint64_t)(uintptr_t)t.Image, (uint64_t)level, (uint64_t)layer, (uint64_t)x, (uint64_t)y,
@@ -491,7 +496,7 @@ namespace Conqueror::WgpuGL
         if (!t.Image || levels <= t.Levels || t.Samples > 1)
             return t.Image != nullptr;
         WGPUTexture old = t.Image;
-        t.Image = nullptr;   // AllocateTexture eskisini bırakmasın
+        t.Image = nullptr;   // so AllocateTexture does not release the old one
         if (t.View)
         {
             W().TextureViewRelease(t.View);
@@ -600,7 +605,8 @@ namespace Conqueror::WgpuGL
         padded.assign((size_t)need, 0);
         if (bytes)
             std::memcpy(padded.data(), b.Shadow.data(), bytes);
-        // Bu gönderimde kullanılmış kalıcı arabelleğe yazmak önceki çizimleri bozardı: o durumda ve devingen veride halka
+        // Writing into a persistent buffer used in this submit would break the earlier draws: the ring in that case and
+        // for dynamic data
         const bool ring = (b.Dedicated && b.DedicatedLastUse == submit) || (b.WriteFrame == submit && b.WritesThisFrame > 1) ||
                           (b.Usage == GL_STREAM_DRAW);
         if (ring)

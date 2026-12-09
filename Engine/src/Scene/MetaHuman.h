@@ -8,64 +8,68 @@
 #include <string>
 #include <vector>
 
-// MetaHuman desteği (Unreal): MetaHuman dışa aktarımının (MetaHuman Creator / Bridge -> FBX / glTF) parçaları tek karakterde
-// birleşir. Parçalar ada göre tanınır (gövde, yüz, saç, kaş, kirpik, sakal, göz, diş, giysi); gövde dışındaki parçalar Leader Pose
-// ile gövde iskeletini izler (Unreal "Set Leader Pose Component"), malzemeler gölgelendirme modeline (deri: Subsurface, saç: Hair,
-// alfa kırpmalı kartlar) geçer. Yüz animasyonu: Live Link Face (iPhone ARKit) CSV kaydının 52 blend shape eğrisi yüz ağının
-// blend shape'lerine (aynı ad ya da eşleme tablosu) uygulanır.
+// MetaHuman support (Unreal): the parts of a MetaHuman export (MetaHuman Creator / Bridge -> FBX / glTF) merge into a single
+// character. The parts are recognised by name (body, face, hair, eyebrows, eyelashes, beard, eyes, teeth, clothing); the parts
+// other than the body follow the body skeleton with Leader Pose (Unreal "Set Leader Pose Component"), and the materials switch to
+// the shading model (skin: Subsurface, hair: Hair, alpha-clipped cards). Facial animation: the 52 blend shape curves of a Live
+// Link Face (iPhone ARKit) CSV recording are applied to the blend shapes of the face mesh (the same name or a mapping table).
 namespace Conqueror
 {
     class Scene;
     class Entity;
 
-    // Bu nesnenin iskeleti Leader'ın pozunu kemik adına göre izler (yalnız ortak kemikler; yüzün kendi kemikleri kendi animasyonunda)
+    // This object's skeleton follows the Leader's pose by bone name (only the shared bones; the face's own bones in its own
+    // animation)
     struct LeaderPoseComponent
     {
-        uint64_t Leader = 0;          // varlık UUID
+        uint64_t Leader = 0;          // entity UUID
         // Bilgi
         int SharedBones = 0;
-        std::vector<glm::mat4> BoneMatrices;   // çalışma zamanı: çizimde Animator yerine kullanılır
+        std::vector<glm::mat4> BoneMatrices;   // runtime: used instead of the Animator when drawing
     };
 
-    // Live Link Face CSV kaydını blend shape'lere oynatır (ARKit: eyeBlinkLeft, jawOpen, mouthSmileLeft ...)
+    // Plays a Live Link Face CSV recording onto the blend shapes (ARKit: eyeBlinkLeft, jawOpen,
+    // mouthSmileLeft ...)
     struct LiveLinkFaceComponent
     {
-        std::string Recording;        // .csv (Live Link Face "Export" dosyası)
+        std::string Recording;        // .csv (the Live Link Face "Export" file)
         bool Playing = true;
         bool Loop = true;
         float Speed = 1.0f;
-        float Intensity = 1.0f;       // tüm ağırlıklar bununla çarpılır
-        float FrameRate = 60.0f;      // zaman kodu kare bölümü
-        std::string Remap;            // "ARKitAdı=BlendShape; ..." (boş: aynı ad, büyük / küçük harf ve _L/_R / Left/Right biçimleri denenir)
+        float Intensity = 1.0f;       // all weights are multiplied by this
+        float FrameRate = 60.0f;      // the frame part of the timecode
+        std::string Remap;            // "ARKitName=BlendShape; ..." (empty: the same name, with case and _L/_R / Left/Right forms tried)
         // Bilgi
         float Time = 0.0f;
         float Duration = 0.0f;
-        int Curves = 0;               // dosyadaki eğri sayısı
-        int Mapped = 0;               // modelde karşılığı bulunan eğri sayısı
+        int Curves = 0;               // the number of curves in the file
+        int Mapped = 0;               // the number of curves with a counterpart in the model
     };
 
-    // MetaHuman karakter kökü: Folder'daki dışa aktarım parçalarını çocuk nesneler olarak kurar
+    // MetaHuman character root: builds the export parts in Folder as child objects
     struct MetaHumanComponent
     {
-        std::string Folder;           // proje göreli klasör (FBX / glTF / GLB parçaları)
-        bool SkinShading = true;      // gövde / yüz malzemeleri Subsurface (deri)
-        bool HairShading = true;      // saç / kaş / kirpik: Hair + alfa kırpma
+        std::string Folder;           // project-relative folder (FBX / glTF / GLB parts)
+        bool SkinShading = true;      // body / face materials Subsurface (skin)
+        bool HairShading = true;      // hair / eyebrows / eyelashes: Hair + alpha clipping
         // Bilgi
         int Parts = 0;
         std::string Body;
         std::string Face;
-        std::vector<uint64_t> PartIds;   // Assemble'ın kurduğu çocuklar (yeniden kurulunca silinir)
+        std::vector<uint64_t> PartIds;   // the children Assemble built (deleted when rebuilt)
     };
 
     namespace MetaHuman
     {
-        // Parça türü dosya adından (body, face, hair, eyebrows, eyelashes, beard, mustache, eyes, teeth, clothing, other)
+        // The part type from the file name (body, face, hair, eyebrows, eyelashes, beard, mustache, eyes, teeth,
+        // clothing, other)
         CQ_API std::string ClassifyPart(const std::string& fileName);
-        // Kökün altına parçaları kurar (önceki kurulumun çocuklarını yeniler); kurulan parça sayısı
+        // Builds the parts under the root (renews the children of the previous build); the number
+        // of parts built
         CQ_API int Assemble(Scene& scene, Entity root, std::string& error);
-        // Her karede çizimden önce (animasyondan sonra): Leader Pose ve Live Link Face
+        // Every frame before drawing (after the animation): Leader Pose and Live Link Face
         CQ_API void Update(Scene& scene, float dt);
-        // ARKit 52 blend shape adı listesi (Live Link Face sırası)
+        // The list of the 52 ARKit blend shape names (the Live Link Face order)
         CQ_API const std::vector<std::string>& ARKitShapes();
     }
 

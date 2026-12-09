@@ -10,11 +10,12 @@
 #include <unordered_map>
 #include <vector>
 
-// 316: DXR 1.1 satır içi ışın sorgusu (Direct3D 12, Raytracing Tier 1.1 + Shader Model 6.5). VkGLRayQuery'nin karşılığı: motorun
-// ışın izleyicisi (RayTracingScene) BLAS'ları mesh başına bir kez, TLAS'ı örnekler değişince kurar; kurulum komutları D3D12 katmanının
-// kare komut listesine sırayla kaydedilir (yapının üstünde UAV bariyeriyle): aynı karede önce kaydedilen dispatch'ler eski yapıyı,
-// sonrakiler yenisini görür. Hesaplama gölgelendiricileri GL_EXT_ray_query ile "u_TLAS"ı izler; çeviri katmanı onu HLSL RayQuery'ye
-// (SPIRV-Cross, SM 6.5) ve DXC ile DXIL'e çevirir, TLAS dispatch'te SRV tablosuna (RAYTRACING_ACCELERATION_STRUCTURE görünümü) girer
+// 316: DXR 1.1 inline ray queries (Direct3D 12, Raytracing Tier 1.1 + Shader Model 6.5). The counterpart of VkGLRayQuery: the engine's
+// ray tracer (RayTracingScene) builds the BLASes once per mesh and the TLAS when the instances change; the build commands are recorded
+// in order into the D3D12 layer's frame command list (with a UAV barrier on the structure): dispatches recorded earlier in the same
+// frame see the old structure, later ones the new one. Compute shaders trace "u_TLAS" with GL_EXT_ray_query; the translation layer
+// turns it into HLSL RayQuery (SPIRV-Cross, SM 6.5) and into DXIL with DXC, and at dispatch the TLAS goes into the SRV table (a
+// RAYTRACING_ACCELERATION_STRUCTURE view)
 namespace Conqueror::D12GL
 {
     using DX12::Core;
@@ -79,13 +80,13 @@ namespace Conqueror::D12GL
                 if (!positions || triCount == 0)
                     return 0;
                 const uint64_t bytes = (uint64_t)triCount * 9 * sizeof(float);
-                // Köşeler: ana bilgisayardan görünür arabellek; kurulum komutu çalıştıktan sonra (kare sonu) bırakılır
+                // Vertices: a host-visible buffer; released after the build command has run (end of the frame)
                 ID3D12Resource* vertices = UploadBuffer(positions, bytes);
                 if (!vertices)
                     return 0;
                 D3D12_RAYTRACING_GEOMETRY_DESC geom{};
                 geom.Type = D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
-                geom.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;   // opak olmayan örnek FORCE_NON_OPAQUE ile (Cutout / saydam)
+                geom.Flags = D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;   // a non-opaque instance with FORCE_NON_OPAQUE (Cutout / transparent)
                 geom.Triangles.VertexBuffer.StartAddress = vertices->GetGPUVirtualAddress();
                 geom.Triangles.VertexBuffer.StrideInBytes = 3 * sizeof(float);
                 geom.Triangles.VertexFormat = DXGI_FORMAT_R32G32B32_FLOAT;
@@ -127,7 +128,7 @@ namespace Conqueror::D12GL
                     if (it == m_Blas.end())
                         continue;
                     D3D12_RAYTRACING_INSTANCE_DESC d{};
-                    std::memcpy(d.Transform, src.Transform, sizeof(d.Transform));   // ikisi de satır sıralı 3 x 4
+                    std::memcpy(d.Transform, src.Transform, sizeof(d.Transform));   // both row-major 3 x 4
                     d.InstanceID = src.CustomIndex & 0xFFFFFFu;
                     d.InstanceMask = 0xFF;
                     d.InstanceContributionToHitGroupIndex = 0;
@@ -135,7 +136,8 @@ namespace Conqueror::D12GL
                     d.AccelerationStructure = it->second->GetGPUVirtualAddress();
                     data.push_back(d);
                 }
-                // Örnek verisi: her kurulumda yeni arabellek (aynı karede ikinci kurulum ilkinin okuyacağını ezmesin), kare sonunda bırakılır
+                // Instance data: a new buffer on every build (so a second build in the same frame does not overwrite what the first will
+                // read), released at the end of the frame
                 ID3D12Resource* inst = UploadBuffer(data.empty() ? nullptr : data.data(), std::max<size_t>(data.size(), 1) * sizeof(D3D12_RAYTRACING_INSTANCE_DESC));
                 if (!inst)
                     return false;
@@ -145,8 +147,8 @@ namespace Conqueror::D12GL
                 in.NumDescs = (UINT)data.size();
                 in.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
                 in.InstanceDescs = inst->GetGPUVirtualAddress();
-                // Yer yetiyorsa aynı yapı yeniden kurulur (önce kaydedilen dispatch'ler bariyerden önce eskisini okur); büyürse yenisi,
-                // eskisi kare sonunda bırakılır
+                // If there is enough room the same structure is rebuilt (the dispatches recorded earlier read the old one before the
+                // barrier); if it grows, a new one, the old one released at the end of the frame
                 ID3D12Resource* before = m_Tlas;
                 const bool ok = Build(in, m_Tlas, true);
                 Core::Get().DeferRelease(inst);
@@ -186,7 +188,8 @@ namespace Conqueror::D12GL
             }
 
         private:
-            // Yapıyı (yoksa ya da yer yetmiyorsa yenisini oluşturarak) kurar; komut kare komut listesine kaydedilir
+            // Builds the structure (creating a new one if missing or there is not enough room); the command is
+            // recorded into the frame command list
             bool Build(const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& in, ID3D12Resource*& storage, bool tlas)
             {
                 D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO pre{};
@@ -198,7 +201,7 @@ namespace Conqueror::D12GL
                 {
                     if (storage)
                         Core::Get().DeferRelease(storage);
-                    // TLAS: büyüdükçe yeniden oluşturmasın diye pay
+                    // TLAS: headroom so it is not recreated as it grows
                     const uint64_t want = tlas ? pre.ResultDataMaxSizeInBytes * 3 / 2 : pre.ResultDataMaxSizeInBytes;
                     storage = CreateBuffer(want, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE, true);
                     if (!storage)
@@ -206,7 +209,8 @@ namespace Conqueror::D12GL
                     if (tlas)
                         m_TlasSize = want;
                 }
-                // Karalama alanı: tek arabellek (kurulumlar arasında UAV bariyeri), büyürse eskisi kare sonunda bırakılır
+                // Scratch space: a single buffer (a UAV barrier between builds), if it grows the old one is released at
+                // the end of the frame
                 const uint64_t scratchNeed = std::max(pre.ScratchDataSizeInBytes, pre.UpdateScratchDataSizeInBytes);
                 if (m_ScratchSize < scratchNeed)
                 {
@@ -227,7 +231,8 @@ namespace Conqueror::D12GL
                 desc.DestAccelerationStructureData = storage->GetGPUVirtualAddress();
                 desc.Inputs = in;
                 desc.ScratchAccelerationStructureData = m_Scratch->GetGPUVirtualAddress();
-                // Önceki dispatch'lerin yapıyı / karalama alanını okuması ve yazması bitsin (VkGL'deki tam bariyerin karşılığı)
+                // Let the earlier dispatches finish reading and writing the structure / scratch space (the counterpart of the
+                // full barrier in VkGL)
                 UAVBarrier(list, nullptr);
                 list->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
                 UAVBarrier(list, nullptr);

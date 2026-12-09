@@ -1,6 +1,7 @@
 #ifdef CQ_D3D11_ENABLED
 
-// Direct3D 11 çeviri katmanının GL giriş noktaları: arka uçtan bağımsız ön yüz (GLEmu/GLFrontEnd.inl) + D3D11 kancaları.
+// The GL entry points of the Direct3D 11 translation layer: the back-end-independent front end (GLEmu/GLFrontEnd.inl) +
+// the D3D11 hooks.
 
 #include "DxGL.h"
 #include "Core/Logging/Log.h"
@@ -155,7 +156,7 @@ namespace Conqueror::DxGL
         c.Version = "4.6.0 Conqueror DxGL";
         c.Extensions = { "GL_ARB_clip_control", "GL_ARB_direct_state_access", "GL_ARB_texture_storage", "GL_ARB_texture_filter_anisotropic",
                          "GL_EXT_texture_filter_anisotropic" };
-        // 307: hesaplama gölgelendiricisi (cs_5_0, özellik düzeyi 11_0+): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları
+        // 307: compute shaders (cs_5_0, feature level 11_0+): NIS, CMAA2, FSR 2, ray tracing, GPU particles
         if (core.FeatureLevel() >= D3D_FEATURE_LEVEL_11_0)
         {
             s_Limits.Compute = true;
@@ -165,11 +166,11 @@ namespace Conqueror::DxGL
         }
         s_Limits.MaxTextureSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
         s_Limits.MaxCubeMapSize = D3D11_REQ_TEXTURECUBE_DIMENSION;
-        s_Limits.MaxTextureUnits = 32;   // 16'dan büyük örnekleyici dizileri ayrık doku + ortak örnekleyiciye çevrilir
-        // D3D11 aşama başına en çok 16 örnekleyici (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT) ve 128 doku bağlar. Motorun aydınlatma dokuları
-        // (BRDF LUT, IBL / yansıtma probu küpleri, APV, düzlemsel yansıma, Ray Traced GI atlasları) sabit durumlu ortak örnekleyicileri
-        // paylaşır (GLEmu::GroupEngineSamplers, Unreal'in paylaşımlı örnekleyicileri gibi): PBR / Terrain 19 - 22 yerine 9 - 10 örnekleyici,
-        // tüm özellikler örneklenir (önceki 16 dokuluk bütçe yansıtma probu, APV, düzlemsel yansıma ve dinamik GI'yi kapatıyordu)
+        s_Limits.MaxTextureUnits = 32;   // Sampler arrays larger than 16 are turned into separate textures + a shared sampler
+        // D3D11 binds at most 16 samplers (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT) and 128 textures per stage. The engine's lighting textures
+        // (the BRDF LUT, the IBL / reflection probe cubes, APV, planar reflection, the Ray Traced GI atlases) share fixed-state common
+        // samplers (GLEmu::GroupEngineSamplers, like Unreal's shared samplers): 9 - 10 samplers instead of 19 - 22 for PBR / Terrain, every
+        // feature is sampled (the old 16-texture budget turned off the reflection probe, APV, planar reflection and dynamic GI)
         ShaderCompiler::SetTextureBudget16(false);
         s_Limits.MaxVertexAttribs = 16;
         s_Limits.MaxUniformBufferBindings = D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT;
@@ -181,7 +182,7 @@ namespace Conqueror::DxGL
         s_Limits.LineWidthRange[0] = s_Limits.LineWidthRange[1] = 1.0f;
         s_Limits.VideoMemoryKB = (int32_t)std::min<uint64_t>(core.VideoMemory() / 1024, 0x7FFFFFFF);
 
-        // Kapalı öznitelikler: GL varsayılanı (0,0,0,1) — float ve tamsayı sürümü
+        // Disabled attributes: the GL default (0,0,0,1) - the float and integer versions
         const float fdef[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
         const int32_t idef[4] = { 0, 0, 0, 1 };
         uint8_t defaults[32];

@@ -9,12 +9,13 @@
 #include <unordered_map>
 #include <vector>
 
-// 316: Metal ışın izleme (MTLAccelerationStructure + MSL raytracing::intersection_query). VkGLRayQuery / D12GLRayQuery'nin karşılığı:
-// motorun ışın izleyicisi (RayTracingScene) BLAS'ları mesh başına bir kez, TLAS'ı örnekler değişince kurar; kurulum komutları katmanın
-// kare komut arabelleğinde bir hızlandırma yapısı kodlayıcısıyla sırayla kodlanır (Metal kaynak izlemesi okuma / yazma sırasını korur).
-// Hesaplama gölgelendiricileri GL_EXT_ray_query ile "u_TLAS"ı izler; çeviri katmanı onu MSL 2.4 intersection_query'ye çevirir
-// (SPIRV-Cross), TLAS dispatch'te arabellek dizinine bağlanır, örneklenen BLAS'lar useResource ile kodlayıcıya bildirilir.
-// Özel dizin (rayQueryGetIntersectionInstanceCustomIndexEXT) MSL'de get_*_user_instance_id: kullanıcı kimlikli örnek tanımlayıcısı
+// 316: Metal ray tracing (MTLAccelerationStructure + MSL raytracing::intersection_query). The counterpart of VkGLRayQuery /
+// D12GLRayQuery: the engine's ray tracer (RayTracingScene) builds the BLASes once per mesh and the TLAS when the instances change; the
+// build commands are encoded in order with an acceleration structure encoder in the layer's frame command buffer (Metal's resource
+// tracking keeps the read / write order). Compute shaders trace "u_TLAS" with GL_EXT_ray_query; the translation layer turns it into MSL
+// 2.4 intersection_query (SPIRV-Cross), the TLAS is bound to a buffer index at dispatch, and the instanced BLASes are declared to the
+// encoder with useResource. The custom index (rayQueryGetIntersectionInstanceCustomIndexEXT) is get_*_user_instance_id in MSL: an
+// instance descriptor with a user ID
 namespace Conqueror::MtlGL
 {
     using MTL::Core;
@@ -39,7 +40,7 @@ namespace Conqueror::MtlGL
                 geom.vertexBufferOffset = 0;
                 geom.vertexStride = 3 * sizeof(float);
                 geom.triangleCount = triCount;
-                geom.opaque = YES;   // opak olmayan örnek MTLAccelerationStructureInstanceOptionNonOpaque ile (Cutout / saydam)
+                geom.opaque = YES;   // a non-opaque instance with MTLAccelerationStructureInstanceOptionNonOpaque (Cutout / transparent)
                 MTLPrimitiveAccelerationStructureDescriptor* desc = [MTLPrimitiveAccelerationStructureDescriptor descriptor];
                 desc.geometryDescriptors = @[ geom ];
                 desc.usage = MTLAccelerationStructureUsageNone;
@@ -53,7 +54,8 @@ namespace Conqueror::MtlGL
 
             void DestroyBLAS(uint32_t id) override
             {
-                // Komut arabelleği kullandığı yapıyı tutar (retainedReferences): burada yalnız katmanın başvurusu bırakılır
+                // The command buffer holds the structure it uses (retainedReferences): only the layer's reference is
+                // released here
                 m_Blas.erase(id);
             }
 
@@ -62,7 +64,7 @@ namespace Conqueror::MtlGL
                 std::vector<MTLAccelerationStructureUserIDInstanceDescriptor> descs;
                 descs.reserve(count);
                 NSMutableArray<id<MTLAccelerationStructure>>* used = [NSMutableArray array];
-                std::unordered_map<uint32_t, uint32_t> slotOf;   // BLAS kimliği -> instancedAccelerationStructures dizini
+                std::unordered_map<uint32_t, uint32_t> slotOf;   // BLAS ID -> instancedAccelerationStructures index
                 for (uint32_t i = 0; i < count; ++i)
                 {
                     const GLEmu::RayQueryInstance& in = instances[i];
@@ -76,7 +78,8 @@ namespace Conqueror::MtlGL
                         [used addObject:it->second];
                     }
                     MTLAccelerationStructureUserIDInstanceDescriptor d{};
-                    // Transform satır sıralı 3 x 4, MTLPackedFloat4x3 dört sütun (her biri x, y, z)
+                    // The transform is a row-major 3 x 4, MTLPackedFloat4x3 four columns (each x,
+                    // y, z)
                     for (int col = 0; col < 4; ++col)
                         for (int row = 0; row < 3; ++row)
                             d.transformationMatrix.columns[col].elements[row] = in.Transform[row * 4 + col];
@@ -101,7 +104,8 @@ namespace Conqueror::MtlGL
                 desc.instanceDescriptorBufferOffset = 0;
                 desc.instanceDescriptorStride = sizeof(MTLAccelerationStructureUserIDInstanceDescriptor);
                 desc.instanceDescriptorType = MTLAccelerationStructureInstanceDescriptorTypeUserID;
-                // Her kurulumda yeni yapı: önceki dispatch'ler (aynı komut arabelleğinde) eskisini okur, komut arabelleği onu tutar
+                // A new structure on every build: earlier dispatches (in the same command buffer) read the old one, the command
+                // buffer holds it
                 id<MTLAccelerationStructure> tlas = Build(desc);
                 if (!tlas)
                     return false;
@@ -131,7 +135,8 @@ namespace Conqueror::MtlGL
                 id<MTLBuffer> scratch = [dev newBufferWithLength:std::max<NSUInteger>(sizes.buildScratchBufferSize, 256) options:MTLResourceStorageModePrivate];
                 if (!as || !scratch)
                     return nil;
-                // Katmanın açık kodlayıcısı kapatılır (aynı anda tek kodlayıcı), kurulum kendi kodlayıcısında
+                // The layer's open encoder is closed (a single encoder at a time), the build in its own
+                // encoder
                 Core::Get().EndEncoding();
                 id<MTLAccelerationStructureCommandEncoder> enc = [Core::Get().CommandBuffer() accelerationStructureCommandEncoder];
                 if (!enc)
@@ -190,7 +195,8 @@ namespace Conqueror::MtlGL
             if (!rq->Tlas())
                 return false;
             [enc setAccelerationStructure:rq->Tlas() atBufferIndex:bufferIndex];
-            // Örnek yapısının başvurduğu BLAS'lar kodlayıcıda dolaylı kullanılır: Metal'e bildirilir (yoksa GPU onları göremeyebilir)
+            // The BLASes the instance structure refers to are used indirectly in the encoder: declared to Metal (otherwise the GPU
+            // may not see them)
             for (id<MTLAccelerationStructure> blas in rq->Used())
                 [enc useResource:blas usage:MTLResourceUsageRead];
             return true;

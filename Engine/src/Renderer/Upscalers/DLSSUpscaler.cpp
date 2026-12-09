@@ -22,7 +22,7 @@ namespace Conqueror
 {
     namespace
     {
-        // Motorun NGX proje kimliği (özel motor, NVSDK_NGX_ENGINE_TYPE_CUSTOM)
+        // The engine's NGX project ID (a custom engine, NVSDK_NGX_ENGINE_TYPE_CUSTOM)
         constexpr const char* kProjectId = "6f1c3b2e-8a4d-4f0b-9c7e-3d2a1b5c8e90";
 
         struct NGXState
@@ -56,7 +56,8 @@ namespace Conqueror
             }
         }
 
-        // NGX: Vulkan aygıtı NGX'in istediği uzantılarla (GL ile paylaşımlı), sürücüdeki NGX çekirdeği, DLSS yeteneği
+        // NGX: a Vulkan device with the extensions NGX wants (shared with GL), the NGX core in the driver, the DLSS
+        // capability
         bool InitNGX()
         {
             NGXState& n = NGX();
@@ -77,14 +78,15 @@ namespace Conqueror
             for (unsigned int i = 0; i < devCount; ++i)
                 req.DeviceExtensions.push_back(devExt[i]);
             auto& dev = VkGLInterop::Device::Get();
-            dev.Shutdown();   // NGX'in uzantılarıyla yeniden (paylaşım öz-testi uzantısız açmış olabilir)
+            dev.Shutdown();   // Again with NGX's extensions (the sharing self-test may have opened it without them)
             std::string error;
             if (!dev.Init(req, error))
             {
                 n.Reason = "DLSS needs OpenGL <-> Vulkan sharing: " + error;
                 return false;
             }
-            // NGX DLSS kitaplığını (nvngx_dlss.dll / libnvidia-ngx-dlss.so) oyunun yanında ve lib/ klasöründe arar
+            // Looks for the NGX DLSS library (nvngx_dlss.dll / libnvidia-ngx-dlss.so) next to the game and in the
+            // lib/ folder
             const std::filesystem::path exeDir = std::filesystem::path(Platform::GetProcessPath()).parent_path();
             static std::wstring s_Paths[2] = { Wide(exeDir.string()), Wide((exeDir / "lib").string()) };
             static const wchar_t* s_PathList[2] = { s_Paths[0].c_str(), s_Paths[1].c_str() };
@@ -180,7 +182,7 @@ namespace Conqueror
         auto& dev = VkGLInterop::Device::Get();
         std::string error;
         const NVSDK_NGX_PerfQuality_Value quality = QualityOf(p.Quality, p.Native);
-        // Boyut ya da kalite değişti: DLSS özelliği ve paylaşımlı görüntüler yeniden
+        // The size or quality changed: the DLSS feature and the shared images again
         if (p.RenderWidth != s.RenderW || p.RenderHeight != s.RenderH || p.DisplayWidth != s.DisplayW || p.DisplayHeight != s.DisplayH ||
             quality != s.Quality)
         {
@@ -204,15 +206,16 @@ namespace Conqueror
             s.Quality = quality;
         }
 
-        // GL: girdileri paylaşımlı görüntülere kopyala (renk, hareket doğrudan; derinlik R32F'e çizilir)
+        // GL: copy the inputs into the shared images (colour, motion directly; the depth is drawn into
+        // R32F)
         glCopyImageSubData(p.Color, GL_TEXTURE_2D, 0, 0, 0, 0, s.Color.GLTexture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)p.RenderWidth,
                            (GLsizei)p.RenderHeight, 1);
         glCopyImageSubData(p.Motion, GL_TEXTURE_2D, 0, 0, 0, 0, s.Motion.GLTexture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)p.RenderWidth,
                            (GLsizei)p.RenderHeight, 1);
         dev.CopyDepth(p.Depth, s.Depth);
 
-        // Vulkan: DLSS. Paylaşımlı görüntüler Vulkan'da GL'in satır düzeniyle (alt satır önce) görünür: dikey eksen ters, bu yüzden
-        // titreşimin ve hareketin y bileşeni eksiyle verilir
+        // Vulkan: DLSS. The shared images appear in Vulkan with GL's row order (bottom row first): the vertical axis is flipped, so
+        // the y components of the jitter and the motion are given negated
         NGXState& n = NGX();
         const bool ok = dev.Execute({ &s.Color, &s.Depth, &s.Motion, &s.Output }, [&](VkCommandBuffer cb) {
             if (!s.Feature)
@@ -223,7 +226,7 @@ namespace Conqueror
                 create.Feature.InTargetWidth = s.DisplayW;
                 create.Feature.InTargetHeight = s.DisplayH;
                 create.Feature.InPerfQualityValue = s.Quality;
-                create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;   // LDR girdi, OpenGL derinliği (ters değil)
+                create.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;   // LDR input, OpenGL depth (not reversed)
                 if (NVSDK_NGX_FAILED(NGX_VULKAN_CREATE_DLSS_EXT1(dev.Handle(), cb, 1, 1, &s.Feature, n.Params, &create)))
                     return false;
             }
@@ -241,7 +244,8 @@ namespace Conqueror
             eval.InJitterOffsetY = -p.JitterPixels.y;
             eval.InRenderSubrectDimensions = { s.RenderW, s.RenderH };
             eval.InReset = p.Reset ? 1 : 0;
-            // Hareket vektörleri uv (önceki - şimdiki) -> iç çözünürlük pikseli (DLSS'in beklediği yön), y ters
+            // Motion vectors uv (previous - current) -> internal resolution pixels (the direction DLSS
+            // expects), y flipped
             eval.InMVScaleX = (float)s.RenderW;
             eval.InMVScaleY = -(float)s.RenderH;
             eval.InFrameTimeDeltaInMsec = p.FrameTimeMs;
@@ -261,7 +265,7 @@ namespace Conqueror
 
 #else
 
-// DLSS SDK'sız derleme (varsayılan): kullanılamaz, neden ayarlar ekranında
+// Build without the DLSS SDK (the default): unavailable, the reason on the settings screen
 namespace Conqueror
 {
     struct DLSSUpscaler::State

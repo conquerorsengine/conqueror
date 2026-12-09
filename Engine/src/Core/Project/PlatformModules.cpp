@@ -52,7 +52,7 @@ namespace Conqueror::PlatformModules
 #endif
         }
 
-        // Klasördeki ilk alt klasör (ör. ndk/29.0.x), sürüm sırasıyla en yenisi
+        // The first subfolder in the folder (e.g. ndk/29.0.x), the newest by version order
         std::string NewestChild(const fs::path& dir)
         {
             std::error_code ec;
@@ -211,7 +211,8 @@ namespace Conqueror::PlatformModules
         Module DetectUncached(const std::string& platform);
     }
 
-    // Build Settings her karede sorar: PATH / SDK taraması 3 saniye önbellekte (kurulum sonrası kendiliğinden yenilenir)
+    // Build Settings asks every frame: the PATH / SDK scan is cached for 3 seconds (refreshes by itself after an
+    // installation)
     Module Detect(const std::string& platform)
     {
         struct Entry { Module Value; std::chrono::steady_clock::time_point Time; };
@@ -236,7 +237,8 @@ namespace Conqueror::PlatformModules
     {
         const std::string host = HostName();
         std::error_code ec;
-        // Taşınabilir oyun paketi (.cqspace): derleyici / SDK gerekmez, editör tek dosya yazar; oyuncu her platformda açar
+        // A portable game package (.cqspace): no compiler / SDK needed, the editor writes a single file; the player opens
+        // it on every platform
         if (platform == "Portable Game (.cqspace)")
             return Make(platform, Status::Ready, "Engine only (no compiler or SDK needed)",
                         "Writes Builds/<Game>.cqspace, which the Conqueror player (ConquerorsRuntime) opens on every platform it runs on");
@@ -271,7 +273,7 @@ namespace Conqueror::PlatformModules
                 return Make(platform, Status::Ready, "This PC", "Built with the player next to the editor");
             return Make(platform, Status::NeedsHost, "GCC / Clang on Linux", "Open the project in the editor on Linux to build it");
         }
-        // ARM64 Linux (Raspberry Pi 4 / 5, ARM dizüstüleri, Jetson): ARM64 Linux'ta yerel, x86_64 Linux'tan çapraz
+        // ARM64 Linux (Raspberry Pi 4 / 5, ARM laptops, Jetson): native on ARM64 Linux, cross from x86_64 Linux
         if (platform == "Linux ARM64")
         {
             if (host == "Linux ARM64")
@@ -290,8 +292,8 @@ namespace Conqueror::PlatformModules
                 return Make(platform, Status::Missing, toolchain, "ld.lld not found", "Install lld or set CQ_ARM64_LLD (the Android NDK has one)");
             return Make(platform, Status::Ready, toolchain, "Sysroot " + sysroot + " (the first build compiles the ARM64 player)");
         }
-        // Diğer Linux işlemcileri (Godot'nun Linux dışa aktarım mimarileri gibi): x86_64 Linux'tan clang + lld + Debian sistem kökü
-        // (Tools/Linux/make-linux-sysroot.sh <arch>), o işlemcideki Linux'ta yerel
+        // Other Linux processors (like Godot's Linux export architectures): from x86_64 Linux with clang + lld + a Debian sysroot
+        // (Tools/Linux/make-linux-sysroot.sh <arch>), native on Linux on that processor
         {
             struct LinuxArch { const char* Platform; const char* Arch; const char* Var; };
             static const LinuxArch kArches[] = {
@@ -318,7 +320,7 @@ namespace Conqueror::PlatformModules
                 return Make(platform, Status::Ready, toolchain, "Sysroot " + sysroot + " (the first build compiles the player)");
             }
         }
-        // Windows on ARM (Snapdragon X dizüstüleri, Surface Pro): ARM64 Windows'ta yerel; x64 Windows'ta Visual Studio'nun ARM64 araçlarıyla
+        // Windows on ARM (Snapdragon X laptops, Surface Pro): native on ARM64 Windows; on x64 Windows with Visual Studio's ARM64 tools
         if (platform == "Windows ARM64")
         {
             if (host == "Windows ARM64")
@@ -329,7 +331,7 @@ namespace Conqueror::PlatformModules
                             "cmake -S . -B build-arm64 -G \"Visual Studio 17 2022\" -A ARM64 && cmake --build build-arm64 --config Release");
             return Make(platform, Status::NeedsHost, toolchain, "Build on Windows (CI: windows-11-arm)");
         }
-        // Gömülü Linux (Unity Embedded Linux; AGL / Yocto / Buildroot): yalnız Wayland, varsayılan OpenGL ES
+        // Embedded Linux (Unity Embedded Linux; AGL / Yocto / Buildroot): Wayland only, OpenGL ES by default
         if (platform == "Embedded Linux")
             return Make(platform, Status::CommandLine, "The device's Yocto / Buildroot SDK, or Tools/Linux/arm64-cross.toolchain.cmake",
                         "cmake -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON "
@@ -359,7 +361,8 @@ namespace Conqueror::PlatformModules
                 return Make(platform, Status::Missing, toolchain, "clang++ or cmake not found", install);
             return Make(platform, Status::Ready, toolchain, "Sysroot " + sysroot + " (the first build compiles the FreeBSD player)");
         }
-        // OpenBSD / NetBSD / GNU/Hurd: Linux'tan clang + sistem kökü ile çapraz derleme (FreeBSD gibi); bağlayıcı lld
+        // OpenBSD / NetBSD / GNU/Hurd: cross-compiled from Linux with clang + a sysroot (like FreeBSD); the linker is
+        // lld
         if (platform == "OpenBSD" || platform == "NetBSD" || platform == "GNU Hurd")
         {
             const bool hurd = platform == "GNU Hurd";
@@ -384,11 +387,12 @@ namespace Conqueror::PlatformModules
                 return Make(platform, Status::Missing, toolchain, "ld.lld not found", "Install lld or set " + lldVar + " (the Android NDK has one)");
             return Make(platform, Status::Ready, toolchain, "Sysroot " + sysroot + " (the first build compiles the " + platform + " player)");
         }
-        // Android TV / ChromeOS (Android uygulaması olarak) / Meta Quest: Android araçlarıyla aynı APK yolu
+        // Android TV / ChromeOS (as an Android app) / Meta Quest: the same APK path with the Android tools
         if (platform == "Android" || platform == "Android Automotive" || platform == "Android TV" || platform == "ChromeOS" ||
             platform == "Meta Quest" || platform == "Android XR")
             return Android(platform);
-        // iOS / iPadOS: oyuncu Mac'te Xcode'un iOS SDK'sıyla derlenir (Tools/iOS/package_ios.py); Team ID yoksa iOS Simülatörü için
+        // iOS / iPadOS: the player is built on a Mac with Xcode's iOS SDK (Tools/iOS/package_ios.py); for the iOS Simulator if
+        // there is no Team ID
         if (platform == "iOS")
         {
             const std::string toolchain = "Xcode with the iOS SDK + CMake + Python 3 (Tools/iOS/package_ios.py)";
@@ -417,7 +421,7 @@ namespace Conqueror::PlatformModules
             return Make(platform, Status::Ready, toolchain,
                         "Xcode " + sdk.string() + " (the first build compiles the iOS player; without a Team ID the app is built for the iOS Simulator)");
         }
-        // Web: oyuncu Emscripten ile her masaüstünden derlenir (Tools/Web/package_web.py); ya da önceden derlenmiş oyuncu
+        // Web: the player is built from any desktop with Emscripten (Tools/Web/package_web.py); or a prebuilt player
         if (platform == "Web")
         {
             const std::string toolchain = "Emscripten SDK (emsdk) + Python 3 (Tools/Web/package_web.py)";

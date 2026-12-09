@@ -1,14 +1,15 @@
 # template: fps
 # matrix: AA=3 7 0 26
-# 345: oyun başlarken (Viewport öndeyken Play) ilk ~0.1 saniye görüntü farklıydı, bütün AA kiplerinde: kenarlar başka, ufkun üstündeki
-# bulut bandı başka, nişangâh büyük. Üç neden: (1) oyunun ilk karesi Game sekmesi öne gelmeden çizilir, zamansal geçmiş yeni başladığı
-# için ısıtılması gerekir; ısıtma (titreşim döngüsünün kalanı kadar ek çizim) bir sonraki karede yapılıyordu, ısıtılmamış ilk kare ısıtmanın
-# süresi boyunca ekranda kalıyordu. Artık sekme öne geldiği karede, görüntü gösterilmeden önce ısıtılır. (2) karakter denetleyicisi fizik
-# gövdelerinden önce kuruluyordu, temasları zemin yokken toplanıyordu: ilk karede karakter havada sayılıyor, FPS şablonunun nişangâhı (havadayken açılır) bir kare
-# büyük görünüyordu; yeni karakterlerin temasları gövdeler kurulduktan sonra yenilenir. Ölçü: pencerenin gösterdiği ilk karenin üç kare sonrakinden farkı
-# (Game görünümü bölgesi, 8 seviyeden çok değişen piksel). Eski: TAA %4.4, SSAA %4.0, AA yok %4.5, FSR AA %6.1; yeni %0.01-0.05.
-# (3) Görünüm bir süre çizilmeyince ilk karesi önceki karenin istediği yapılandırmayla çizilir (AA kapalıyken bile eski TAA titreşimiyle,
-# bir kare kaymış); yapılandırma o karede değişti ise görünüm kareyi hemen yeniden çizer
+# 345: when the game started (Play with the Viewport in front) the image was different for the first ~0.1 seconds, in every AA mode: the edges different, the
+# cloud band above the horizon different, the crosshair large. Three causes: (1) the game's first frame is drawn before the Game tab comes to the front, and since
+# the temporal history has just started it needs a warm-up; the warm-up (extra draws for the rest of the jitter cycle) was done on the next frame, and the
+# un-warmed first frame stayed on screen for the duration of the warm-up. Now it is warmed up on the frame the tab comes to the front, before the image is shown.
+# (2) the character controller was set up before the physics bodies, and its contacts were gathered while there was no floor: on the first frame the character
+# counted as in the air, and the FPS template's crosshair (which opens while in the air) looked large for a frame; the contacts of new characters are refreshed
+# after the bodies are set up. Measure: the difference between the first frame the window shows and the frame three frames later (the Game view region, pixels
+# changing by more than 8 levels). Old: TAA 4.4 %, SSAA 4.0 %, no AA 4.5 %, FSR AA 6.1 %; new 0.01-0.05 %. (3) When a view has not been drawn for a while, its
+# first frame is drawn with the configuration the previous frame asked for (even with AA off, with the old TAA jitter, shifted by a frame); if the configuration
+# changed on that frame, the view redraws the frame at once
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

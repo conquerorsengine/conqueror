@@ -93,15 +93,15 @@ namespace Conqueror::Editor::AssetInspector
             return buf;
         }
 
-        // Düzenlenen doku durumu (seçim değişince sıfırlanır)
+        // The state of the edited texture (reset when the selection changes)
         struct TextureState
         {
             std::string Path;
             TextureImportSettings Original;
             TextureImportSettings Edited;
             bool HasMeta = false;
-            // Önizleme (CPU'da ≤256 px; kanal maskesi ve mip uygulanmış)
-            std::vector<uint8_t> Pixels;   // RGBA8, alt-sol köken
+            // Preview (≤256 px on the CPU; the channel mask and the mip applied)
+            std::vector<uint8_t> Pixels;   // RGBA8, bottom-left origin
             int PixelW = 0, PixelH = 0;
             std::shared_ptr<Texture2D> Preview;
             bool ShowR = true, ShowG = true, ShowB = true, ShowA = true;
@@ -147,7 +147,7 @@ namespace Conqueror::Editor::AssetInspector
             st.PreviewDirty = false;
             if (st.Pixels.empty())
                 return;
-            // Mip: önizlemeyi 2^mip küçült (en az 1 px)
+            // Mip: shrink the preview by 2^mip (at least 1 px)
             int w = st.PixelW, h = st.PixelH;
             std::vector<uint8_t> src = st.Pixels;
             for (int m = 0; m < st.Mip && (w > 1 || h > 1); ++m)
@@ -159,13 +159,14 @@ namespace Conqueror::Editor::AssetInspector
                 w = nw;
                 h = nh;
             }
-            // Görüntü alanı için tekrar büyüt (mip'in bulanıklığı görünsün)
+            // Enlarge again for the image area (so the mip's blur shows)
             std::vector<uint8_t> out((size_t)st.PixelW * st.PixelH * 4);
             if (w != st.PixelW || h != st.PixelH)
                 stbir_resize_uint8_srgb(src.data(), w, h, 0, out.data(), st.PixelW, st.PixelH, 0, STBIR_RGBA);
             else
                 out = src;
-            // Kanal maskesi: tek kanal -> gri; alfa kapalıysa opak; checker zemin üzerine bileştir
+            // Channel mask: a single channel -> grey; opaque if alpha is off; composite over a
+            // checker background
             const int onlyChannels = (int)st.ShowR + (int)st.ShowG + (int)st.ShowB;
             for (int y = 0; y < st.PixelH; ++y)
                 for (int x = 0; x < st.PixelW; ++x)
@@ -190,7 +191,7 @@ namespace Conqueror::Editor::AssetInspector
                     }
                     if (!st.ShowA || onlyChannels == 1)
                         a = 255;
-                    // Alfa için dama tahtası zemin
+                    // A checkerboard background for alpha
                     const uint8_t checker = (((x / 8) + (y / 8)) & 1) ? 200 : 150;
                     const float t = a / 255.0f;
                     p[0] = (uint8_t)std::lround(r * t + checker * (1.0f - t));
@@ -264,7 +265,7 @@ namespace Conqueror::Editor::AssetInspector
     void ApplyImportSideEffects(const std::string& path, const TextureImportSettings& s)
     {
         std::error_code ec;
-        // Texture Shape: Cube -> görselden cubemap varlığı
+        // Texture Shape: Cube -> a cubemap asset from the image
         if (s.Shape == TextureShape::Cube && s.Type != TextureType::Sprite && s.Type != TextureType::UI)
         {
             const fs::path cube = fs::path(path).replace_extension(CubemapAssets::Extension);
@@ -287,7 +288,8 @@ namespace Conqueror::Editor::AssetInspector
         if (!rgba)
             return;
         const glm::vec4 fullRect(0.0f, 0.0f, (float)w, (float)h);
-        // Single / Polygon: tüm görsel tek sprite (dilimli eski veri silinmez: Multiple'a dönülürse yerinde)
+        // Single / Polygon: the whole image a single sprite (the old sliced data is not deleted: in place if
+        // you go back to Multiple)
         if (s.SpriteMode != SpriteImportMode::Multiple && sheet.Sprites.empty())
         {
             SpriteDef d;
@@ -297,7 +299,7 @@ namespace Conqueror::Editor::AssetInspector
         }
         if (s.SpriteMode == SpriteImportMode::Polygon && sheet.Sprites.size() == 1)
         {
-            // Düzgün çokgen: dikdörtgene oturan elips üzerinde (ilk köşe üstte)
+            // A regular polygon: on the ellipse fitting the rectangle (the first vertex on top)
             SpriteDef& d = sheet.Sprites[0];
             std::vector<glm::vec2> polygon;
             const glm::vec2 c(d.Rect.z * 0.5f, d.Rect.w * 0.5f);
@@ -308,7 +310,7 @@ namespace Conqueror::Editor::AssetInspector
             }
             d.Outlines = { polygon };
         }
-        // Mesh Type: Tight -> Custom Outline'ı olmayan dilimlere görselden dış çizgi
+        // Mesh Type: Tight -> an outline from the image for the slices without a Custom Outline
         if (s.TightMesh)
             for (auto& d : sheet.Sprites)
                 if (d.Outlines.empty())
@@ -328,7 +330,7 @@ namespace Conqueror::Editor::AssetInspector
         if (st.PreviewDirty)
             RebuildPreview(st);
 
-        // Başlık
+        // Header
         ImGui::TextColored(ImVec4(0.32f, 0.78f, 0.78f, 1.0f), ICON_FA_IMAGE);
         ImGui::SameLine();
         ImGui::TextUnformatted(fs::path(path).filename().string().c_str());
@@ -336,7 +338,7 @@ namespace Conqueror::Editor::AssetInspector
         ImGui::TextDisabled("Texture Import Settings");
         ImGui::Separator();
 
-        // İçerik Tarayıcısı > okundan seçilen dilim: adı, boyutu ve önizlemesi
+        // The slice chosen from the Content Browser > arrow: its name, size and preview
         if (const std::string& sliceName = EditorState::Get().GetSelectedAssetSlice(); !sliceName.empty())
             if (auto sheet = SpriteSheet::Get(path))
                 if (const SpriteDef* slice = sheet->Find(sliceName))
@@ -346,7 +348,8 @@ namespace Conqueror::Editor::AssetInspector
                         UI::Text("Name", "%s", slice->Name.c_str());
                         UI::Text("Rect", "%d, %d  -  %d x %d", (int)slice->Rect.x, (int)slice->Rect.y, (int)slice->Rect.z, (int)slice->Rect.w);
                         UI::Text("Pivot", "%.2f, %.2f", slice->Pivot.x, slice->Pivot.y);
-                        // Doku çizim bitene kadar tutulur (doku önbelleği zayıf başvuru tutar)
+                        // The texture is held until the drawing ends (the texture cache holds a
+                        // weak reference)
                         static std::shared_ptr<Texture2D> s_SliceTexture;
                         if (!s_SliceTexture || s_SliceTexture->GetPath() != path)
                             s_SliceTexture = Texture2D::Create(path);
@@ -365,7 +368,7 @@ namespace Conqueror::Editor::AssetInspector
                     ImGui::Separator();
                 }
 
-        // Packages varlıkları değiştirilemez (Unity: içe aktarma ayarları kilitli)
+        // Packages assets cannot be changed (Unity: the import settings are locked)
         const bool readOnly = ContentBrowserPanel::IsReadOnly(path);
         if (readOnly)
             UI::InfoBox("This asset is in Packages and cannot be edited.", UI::InfoType::Info);
@@ -416,7 +419,7 @@ namespace Conqueror::Editor::AssetInspector
             ImGui::EndDisabled();
             UI::Checkbox("Generate Physics Shape", s.GeneratePhysicsShape, "Polygon Collider 2D follows the sprite's shape; off: a rectangle");
             ImGui::Unindent(14.0f);
-            // Salt okunur görselde de açılır (görüntüleme)
+            // Opens on a read-only image too (viewing)
             ImGui::EndDisabled();
             if (UI::ButtonFullWidth(ICON_FA_OBJECT_UNGROUP "  Open Sprite Editor") && InspectorPanel::s_OpenSpriteEditor)
                 InspectorPanel::s_OpenSpriteEditor(path);
@@ -444,7 +447,7 @@ namespace Conqueror::Editor::AssetInspector
             UI::Checkbox("Read/Write", s.ReadWrite, "Keeps the image's pixels readable in the game (scripts, generated sprite physics shapes). "
                                                     "Off: a crunched texture ships only as its .crn data (smaller build)");
             UI::Checkbox("Generate Mipmaps", s.Mipmaps, "Smaller copies used at a distance: removes shimmering on 3D surfaces");
-            // Unity Streaming Mipmaps (Texture Streaming açıkken: Project Settings > Quality)
+            // Unity Streaming Mipmaps (while Texture Streaming is on: Project Settings > Quality)
             ImGui::BeginDisabled(!s.Mipmaps);
             {
                 // Unity Mipmap Filtering
@@ -542,7 +545,7 @@ namespace Conqueror::Editor::AssetInspector
         }
         ImGui::EndDisabled();
 
-        // ---- İçe aktarma adımları (Unity: Asset PostProcessors; bu görselde çalışan adımlar)
+        // ---- Import steps (Unity: Asset PostProcessors; the steps running on this image)
         if (ImGui::CollapsingHeader("Asset PostProcessors"))
         {
             const TextureImportSettings& applied = st.Original;
@@ -569,7 +572,7 @@ namespace Conqueror::Editor::AssetInspector
             }
         }
 
-        // ---- Önizleme
+        // ---- Preview
         UI::SubHeader("Preview");
         auto toggle = [](const char* label, bool& v, ImVec4 color) {
             ImGui::PushStyleColor(ImGuiCol_Text, v ? color : ImVec4(0.45f, 0.45f, 0.5f, 1.0f));
@@ -602,7 +605,8 @@ namespace Conqueror::Editor::AssetInspector
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (avail - size.x) * 0.5f));
             ImGui::Image((ImTextureID)(uint64_t)st.Preview->GetRendererID(), size, ImVec2(0, 1), ImVec2(1, 0));
         }
-        // Unity'deki önizleme altı satırı: 2048x880 (NPOT)  RGB Compressed DXT1|BC1 sRGB  0.9 MB
+        // The line under the preview in Unity: 2048x880 (NPOT)  RGB Compressed DXT1|BC1 sRGB  0.9
+        // MB
         if (live)
         {
             const uint32_t iw = live->GetWidth(), ih = live->GetHeight();
@@ -629,7 +633,7 @@ namespace Conqueror::Editor::AssetInspector
         DrawFileInfo(path);
     }
 
-    // ---- Anim Montage (.cqmontage): klip, karışma, kemik filtresi, bölümler ve notify'lar
+    // ---- Anim Montage (.cqmontage): clip, blending, bone filter, sections and notifies
     namespace
     {
         struct MontageState
@@ -878,7 +882,7 @@ namespace Conqueror::Editor::AssetInspector
                 if (AssetUI::AssetSlot("base", "Prefab", { ".cqprefab" }, edited) && !edited.empty() &&
                     fs::weakly_canonical(AssetUI::Resolve(edited), ec) != fs::weakly_canonical(path, ec))
                 {
-                    // Taban değişimi: farklar korunur, yeni tabana uygulanır
+                    // Base change: the differences are kept and applied to the new base
                     try
                     {
                         YAML::Node root = YAML::LoadFile(path);
@@ -905,8 +909,8 @@ namespace Conqueror::Editor::AssetInspector
         }
     }
 
-    // Unity Inspector başlığı: Open (dış uygulamada açar; kaydedince yeniden içe aktarılır) ve sürüm denetimi (Check Out, Lock / Unlock,
-    // Revert) düğmeleri, dosyanın durumu
+    // The Unity Inspector header: the Open button (opens in an external app; reimported when saved) and the version control buttons
+    // (Check Out, Lock / Unlock, Revert), the file's status
     static void DrawAssetHeaderBar(const std::string& path)
     {
         namespace VC = VersionControl;
@@ -963,7 +967,7 @@ namespace Conqueror::Editor::AssetInspector
                     ImGui::SameLine();
                     if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Revert"))
                         VC::Revert(path, &s_Message);
-                    // Window > Version Control'ün Diff penceresi (çalışma kopyası / HEAD ya da sahip olunan sürüm)
+                    // The Diff window of Window > Version Control (the working copy / HEAD or the owned version)
                     ImGui::SameLine();
                     if (ImGui::Button(ICON_FA_CODE_COMPARE "  Diff"))
                         VersionControlPanel::Get().ShowDiff(path);
@@ -988,8 +992,8 @@ namespace Conqueror::Editor::AssetInspector
                 ImGui::PopTextWrapPos();
             }
         }
-        ImGui::PopStyleVar();   // başlık düğmelerinin dolgusu (eskiden geri alınmıyordu: "Missing PopStyleVar()" uyarısı)
-        // Unity Inspector altındaki AssetBundle alanı (yalnız Assets altındaki varlıklar)
+        ImGui::PopStyleVar();   // the padding of the header buttons (it used to not be popped: a "Missing PopStyleVar()" warning)
+        // The AssetBundle field at the bottom of the Unity Inspector (only assets under Assets)
         if (fs::path(path).generic_string().find("/Assets/") != std::string::npos)
         {
             const std::string own = AssetBundleBuilder::GetAssignedName(path);

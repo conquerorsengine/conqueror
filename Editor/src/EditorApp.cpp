@@ -23,13 +23,14 @@ namespace Conqueror::Editor
     EditorApp::EditorApp(const ApplicationSpecification& spec)
         : Application(spec)
     {
-        // Pencere / görev çubuğu simgesi (X11, Windows; Wayland'de uygulama kimliği + .desktop dosyası)
+        // Window / taskbar icon (X11, Windows; on Wayland the app ID + a .desktop file)
         GetWindow().SetIcon(FileSystem::ResolveResourcePath("Resources/Logo/AppIcon/conqueror_256.png"));
-        // Bu kurulumun modüllerindeki araçlar (paketlenmiş JDK, .NET, Zig, Rust ...) PATH'e (47)
+        // The tools in this installation's modules (the bundled JDK, .NET, Zig, Rust ...) onto PATH
+        // (47)
         Installs::ApplyModuleToolPaths(std::filesystem::current_path());
-        // 375: sistemin dosya iletişim kutusu (NFD) hiç başlatılmıyordu (GTK başlatılmadan kutu açılmaya çalışılıyordu) ve kutu açıkken
-        // pencerenin olayları işlenmiyordu: "Open Project..." sonrası GNOME "Yanıtlamıyor" diyordu. Kutu artık pencerenin olaylarını
-        // işleyerek açılır (NativeDialog::Pump)
+        // 375: the system's file dialog (NFD) was never initialised (the dialog was opened without GTK being initialised) and the
+        // window's events were not processed while it was open: after "Open Project..." GNOME said "not responding". The dialog now
+        // opens while processing the window's events (NativeDialog::Pump)
         {
             const auto t0 = std::chrono::steady_clock::now();
             if (NFD_Init() == NFD_OKAY)
@@ -39,7 +40,8 @@ namespace Conqueror::Editor
             CQ_CORE_INFO("File dialog backend ready in {0} ms",
                          std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
         }
-        // 385 / 393: ffmpeg yoklaması arka planda (Record'a ilk basış / açılır menü beklemesin)
+        // 385 / 393: the ffmpeg probe in the background (so the first press of Record / the
+        // dropdown does not wait)
         Recorder::StartFFmpegProbe();
         PushLayer(new EditorLayer());
     }
@@ -53,7 +55,8 @@ namespace Conqueror::Editor
 
 Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args)
 {
-    // --version: pencere açmadan sürümü yazar (Hub'ın Locate'i ve betikler için) (47)
+    // --version: writes the version without opening a window (for the Hub's Locate and scripts)
+    // (47)
     for (int i = 1; i < args.Count; ++i)
         if (std::strcmp(args.Args[i], "--version") == 0)
         {
@@ -67,10 +70,11 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.WorkingDirectory = "";  // Empty - use exe directory
     spec.Width = 1920;
     spec.Height = 1080;
-    spec.Maximized = true;   // Unity / Unreal editörü gibi tüm ekran (görev çubuğu hariç); düzen ilk karede son boyutla kurulur (259)
-    spec.StartHidden = true;   // proje yüklenirken yalnız ayrı açılış penceresi görünür; editör ilk karesinde gösterilir (270)
+    spec.Maximized = true;   // Fullscreen like the Unity / Unreal editors (except the taskbar); the layout is built with the final size on the first frame (259)
+    spec.StartHidden = true;   // while the project loads only the separate splash window shows; the editor is shown on its first frame (270)
 
-    // Projenin grafik API ayarı (Player Settings > Rendering) pencere oluşturulmadan önce okunur
+    // The project's graphics API setting (Player Settings > Rendering) is read before the window is
+    // created
     if (args.Count > 1 && args[1])
     {
         std::error_code ec;

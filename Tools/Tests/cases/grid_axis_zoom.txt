@@ -1,12 +1,12 @@
 # template: basic3d
 # matrix: AA=0 3
-# 214: Viewport'ta uzaklaşıp yakınlaşırken bakış yönüne paralel duran eksen çizgisi (kırmızı X / mavi Z) titriyordu. Eksen düz bir 2 piksellik
-# çekirdek + smoothstep kenarla (fwidth) çiziliyor ve ızgaraya sRGB renk karışımı + alpha = max(...) ile ekleniyordu: çizgi ekranda kaydıkça
-# pikseller boyunca toplam parlaklığı kareden kareye %5-10 (en çok %24) oynuyordu. Şimdi piksel alanı kadar örtme (ekran uzayı uzaklık, 1 piksel
-# doğrusal geçiş, 3 piksel: eskisiyle aynı görsel ağırlık) ve doğrusal uzayda "over" bileşimi: %0.5-1.0 (en çok %1.5-4). Izgara TAA'dan sonra çizildiği için AA kipinden bağımsız
-# İkinci kısım: toplam sabitti ama çizgi piksel altı kaydıkça "3 tam piksel" ile "2 tam + 2 yarım piksel" arasında gidip geliyor, kırmızı
-# eksen yakınlaşıp uzaklaşırken hafifçe büyüyüp küçülüyordu: görünen kalınlığın (RMS genişlik) kareden kareye ikinci farkı ortalama
-# %6.5-12, en çok %30. Kutu artık 1 piksellik çadır süzgeçle katlanır (örneklenmiş genişlik kaymadan bağımsız): ortalama %0.5-1.3, en çok %7
+# 214: zooming out and in in the Viewport, an axis line parallel to the view direction (red X / blue Z) flickered. The axis was drawn with a flat 2-pixel core + a smoothstep
+# edge (fwidth) and added to the grid with an sRGB colour blend + alpha = max(...): as the line slid on screen, its total brightness across the pixels wobbled by 5-10 % (up to
+# 24 %) from frame to frame. Now coverage by pixel area (screen-space distance, a 1-pixel linear transition, 3 pixels: the same visual weight as before) and an "over" composite
+# in linear space: 0.5-1.0 % (up to 1.5-4 %). Since the grid is drawn after TAA, independent of the AA mode. Second part: the total was steady, but as the line slid by a
+# sub-pixel amount it alternated between "3 full pixels" and "2 full + 2 half pixels", and the red axis grew and shrank slightly while zooming in and out: the second difference
+# of the visible thickness (RMS width) from frame to frame averaged 6.5-12 %, up to 30 %. The box is now convolved with a 1-pixel tent filter (the sampled width is independent
+# of the shift): mean 0.5-1.3 %, up to 7 %
 wait 40
 focus Viewport
 wait_until 3000 layout_settled

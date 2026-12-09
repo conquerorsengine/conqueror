@@ -73,7 +73,7 @@ namespace Conqueror::Editor
                    t.Type == TimelineTrackType::Playable;
         }
 
-        // Parçadaki tüm kanalların anahtar zamanları (birleşik)
+        // The key times of all channels in the track (merged)
         std::vector<float> KeyTimes(const TimelineTrack& t, float frameRate)
         {
             std::vector<float> times;
@@ -126,7 +126,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ── Bağlam / varlık ──
+    // ── Context / asset ──
     void TimelinePanel::SetContext(const std::shared_ptr<Scene>& scene)
     {
         if (scene == m_Scene)
@@ -176,7 +176,7 @@ namespace Conqueror::Editor
         m_AssetPath = path;
         TimelineSystem::InvalidateAsset(path);
         auto loaded = TimelineSystem::GetAsset(path);
-        // Düzenleme kopyası (önbellekteki çalışma zamanı kopyasından bağımsız)
+        // An editing copy (independent of the runtime copy in the cache)
         m_Asset = loaded ? std::make_shared<TimelineAsset>(*loaded) : nullptr;
         m_LastEvaluated = -1.0;
         return (bool)m_Asset;
@@ -205,7 +205,7 @@ namespace Conqueror::Editor
     void TimelinePanel::MarkChanged()
     {
         Save();
-        m_LastEvaluated = -1.0;   // önizleme yeniden değerlendirilsin
+        m_LastEvaluated = -1.0;   // so the preview is re-evaluated
     }
 
     void TimelinePanel::Undo()
@@ -234,7 +234,7 @@ namespace Conqueror::Editor
     {
         const float fps = m_Asset ? std::max(1.0f, m_Asset->FrameRate) : 60.0f;
         if (ImGui::GetIO().KeyShift)
-            return std::max(0.0f, t);   // Shift: kareye yapışmadan
+            return std::max(0.0f, t);   // Shift: without snapping to frames
         return std::max(0.0f, std::round(t * fps) / fps);
     }
 
@@ -256,7 +256,7 @@ namespace Conqueror::Editor
             b.resize(m_Asset->Tracks.size(), 0);
     }
 
-    // ── Önizleme ──
+    // ── Preview ──
     void TimelinePanel::StartPreview()
     {
         if (m_Previewing || !m_Asset || !m_Scene)
@@ -264,7 +264,8 @@ namespace Conqueror::Editor
         Entity d = DirectorEntity();
         if (!d)
             return;
-        // Bağlı tüm varlıkların durumu saklanır; önizleme bitince geri yüklenir (Unity önizleme modu)
+        // The state of all bound entities is kept; restored when the preview ends (Unity preview
+        // mode)
         m_Snapshots.clear();
         std::set<uint64_t> seen;
         auto capture = [&](Entity e) {
@@ -307,13 +308,13 @@ namespace Conqueror::Editor
         Entity d = DirectorEntity();
         if (!d)
             return;
-        // Düzenlenen kopya (sürükleme sırasında henüz kaydedilmemiş olabilir)
+        // The edited copy (may not be saved yet during a drag)
         TimelineSystem::Evaluate(*m_Scene, d, *m_Asset, m_PreviewTime);
         m_Scene->UpdateWorldTransforms();
         m_LastEvaluated = m_PreviewTime;
     }
 
-    // ── Oluşturma / düzenleme işlemleri ──
+    // ── Create / edit operations ──
     bool TimelinePanel::CreateTimelineFor(Entity e, std::string* error)
     {
         if (!e || !m_Scene)
@@ -465,7 +466,8 @@ namespace Conqueror::Editor
         }
         PushUndo();
         auto& t = m_Asset->Tracks[(size_t)track];
-        // ".cqsignal" yolu: Signal Emitter (bağlı nesnenin Signal Receiver'ı tepki verir); değilse betik metodu
+        // A ".cqsignal" path: a Signal Emitter (the bound object's Signal Receiver reacts); otherwise a script
+        // method
         TimelineMarker marker{ std::max(0.0f, time), method, "", "" };
         const std::string ext = SignalAssets::Extension;
         if (method.size() > ext.size() && method.compare(method.size() - ext.size(), ext.size(), ext) == 0)
@@ -502,7 +504,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ── Çizim ──
+    // ── Drawing ──
     void TimelinePanel::OnImGuiRender(bool* open, bool playing)
     {
         if (!ImGui::Begin(ICON_FA_FILM "  Timeline###Timeline", open))
@@ -511,7 +513,8 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Seçimi izle (kilitli değilse): Playable Director'ı olan varlık seçilince ona geçilir
+        // Follow the selection (if not locked): when an entity with a Playable Director is selected
+        // it switches to it
         Entity selected = EditorState::Get().GetSelectedEntity();
         if (!m_Lock && selected && selected.GetScene() == m_Scene.get() && selected.HasComponent<PlayableDirectorComponent>())
             SelectDirector(selected);
@@ -533,7 +536,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Önizleme oynatma
+        // Preview playback
         if (m_Previewing && m_PreviewPlaying)
         {
             m_PreviewTime += ImGui::GetIO().DeltaTime;
@@ -542,7 +545,7 @@ namespace Conqueror::Editor
         }
         ApplyPreview();
 
-        // Kısayollar (pencere odaktayken)
+        // Shortcuts (while the window is focused)
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput)
         {
             const bool ctrl = ImGui::GetIO().KeyCtrl;
@@ -589,7 +592,8 @@ namespace Conqueror::Editor
 
         DrawToolbar(playing);
         ImGui::Separator();
-        // Seçim ayrıntıları sağ sütunda (alt yuva kısa olduğundan parça listesi yüksekliği korunur)
+        // The selection details in the right column (since the bottom dock is short, the track list
+        // height is kept)
         const float inspectorW = m_Sel.Kind != SelKind::None ? std::min(330.0f, ImGui::GetContentRegionAvail().x * 0.4f) : 0.0f;
         ImGui::BeginChild("##tracks", ImVec2(inspectorW > 0.0f ? -inspectorW - ImGui::GetStyle().ItemSpacing.x : 0.0f, 0.0f),
                           ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollWithMouse);
@@ -636,7 +640,7 @@ namespace Conqueror::Editor
         auto* dc = d ? &d.GetComponent<PlayableDirectorComponent>() : nullptr;
         const double time = playing && dc ? dc->Time : m_PreviewTime;
 
-        // Önizleme anahtarı
+        // Preview toggle
         if (!playing)
         {
             const bool prev = m_Previewing;
@@ -733,7 +737,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Record the bound object's current values as a key at the playhead (select a Transform / Property track)");
 
-        // Sağ: kilit + yakınlaştırma + dosya
+        // Right: lock + zoom + file
         const float rightW = 260.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10.0f, ImGui::GetWindowContentRegionMax().x - rightW));
         if (ImGui::Button(m_Lock ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN))
@@ -785,7 +789,7 @@ namespace Conqueror::Editor
         const float contentH = kRulerHeight + std::max(1, trackCount) * kTrackHeight + 40.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-        // Tekerlek: parça başlıkları üzerinde dikey kaydırma; şeritlerde yakınlaştırma, Shift ile yatay kaydırma
+        // Wheel: vertical scrolling over the track headers; zoom on the lanes, horizontal scrolling with Shift
         if (ImGui::IsWindowHovered())
         {
             const float wheel = ImGui::GetIO().MouseWheel;
@@ -797,7 +801,7 @@ namespace Conqueror::Editor
                     m_ScrollTime -= wheel * 60.0f / m_Zoom;
                 else
                 {
-                    // Fare altındaki zaman sabit kalacak şekilde yakınlaştır
+                    // Zoom so the time under the mouse stays fixed
                     const float mouseT = XToTime(ImGui::GetIO().MousePos.x);
                     m_Zoom = std::clamp(m_Zoom * std::pow(1.15f, wheel), 20.0f, 800.0f);
                     m_ScrollTime = mouseT - (ImGui::GetIO().MousePos.x - m_LanesX0) / m_Zoom;
@@ -808,10 +812,10 @@ namespace Conqueror::Editor
         }
         m_ScrollTime = std::max(-0.5f, m_ScrollTime);
 
-        // Arka plan: başlık sütunu ve şeritler
+        // Background: the header column and the lanes
         dl->AddRectFilled(origin, ImVec2(origin.x + m_HeaderWidth, origin.y + std::max(contentH, avail.y)), IM_COL32(28, 29, 33, 255));
         dl->AddRectFilled(ImVec2(m_LanesX0, origin.y), ImVec2(m_LanesX0 + lanesW, origin.y + std::max(contentH, avail.y)), IM_COL32(22, 23, 26, 255));
-        // Çizelge sonu (Duration) gölgesi
+        // The shade of the end of the timeline (Duration)
         const float endX = TimeToX(m_Asset->Duration);
         if (endX < m_LanesX0 + lanesW)
             dl->AddRectFilled(ImVec2(std::max(endX, m_LanesX0), origin.y + kRulerHeight), ImVec2(m_LanesX0 + lanesW, origin.y + std::max(contentH, avail.y)),
@@ -832,7 +836,7 @@ namespace Conqueror::Editor
             dl->AddText(ImVec2(m_LanesX0 + 12.0f, origin.y + kRulerHeight + 8.0f), IM_COL32(150, 152, 158, 255),
                         "No tracks. Use \"+ Track\" (a selected object is bound automatically).");
 
-        // Oynatma kafası
+        // Playhead
         Entity d = DirectorEntity();
         const double time = playing && d ? d.GetComponent<PlayableDirectorComponent>().Time : m_PreviewTime;
         const float px = TimeToX((float)time);
@@ -845,12 +849,12 @@ namespace Conqueror::Editor
         ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + contentH));
         ImGui::Dummy(ImVec2(1, 1));
 
-        // Sürükleme bitti: kaydet
+        // Drag finished: save
         if (m_Drag != DragKind::None && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
             if (m_Drag != DragKind::Playhead && m_Drag != DragKind::Pan)
             {
-                // Sıralamayı koru
+                // Keep the order
                 for (auto& t : m_Asset->Tracks)
                 {
                     std::sort(t.Clips.begin(), t.Clips.end(), [](const TimelineClip& a, const TimelineClip& b) { return a.Start < b.Start; });
@@ -869,7 +873,7 @@ namespace Conqueror::Editor
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height), IM_COL32(34, 36, 40, 255));
-        // Etiket aralığı: ~80 px
+        // Label spacing: ~80 px
         double step = 80.0 / m_Zoom;
         const double mag = std::pow(10.0, std::floor(std::log10(step)));
         for (double m : { 1.0, 2.0, 5.0, 10.0 })
@@ -883,7 +887,7 @@ namespace Conqueror::Editor
             char label[32];
             std::snprintf(label, sizeof(label), step < 1.0 ? "%.2f" : "%.0f", t);
             dl->AddText(ImVec2(x + 3.0f, pos.y + 2.0f), IM_COL32(170, 172, 178, 255), label);
-            // Ara çizgiler
+            // Intermediate lines
             for (int k = 1; k < 5; ++k)
             {
                 const float xs = TimeToX((float)(t + step * k / 5.0));
@@ -891,7 +895,7 @@ namespace Conqueror::Editor
                     dl->AddLine(ImVec2(xs, pos.y + height - 4.0f), ImVec2(xs, pos.y + height), IM_COL32(110, 112, 118, 255));
             }
         }
-        // Cetvelde tıkla/sürükle: oynatma kafası
+        // Click / drag on the ruler: the playhead
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##ruler", ImVec2(width, height));
         if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -922,7 +926,7 @@ namespace Conqueror::Editor
         std::string label = t.Name;
         if (label.size() > 20) label = label.substr(0, 19) + "...";
         ImGui::TextUnformatted(label.c_str());
-        // Başlık tamamı: seç + varlık bırakma hedefi
+        // The whole header: select + an entity drop target
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##hdr", ImVec2(width - 52.0f, height));
         if (ImGui::IsItemClicked())
@@ -980,7 +984,7 @@ namespace Conqueror::Editor
         ImGui::PushID(1000 + index);
         dl->PushClipRect(pos, ImVec2(pos.x + width, pos.y + height), true);
 
-        // Şerit alanı: boş tıklama seçimi temizler, sağ tık menüsü
+        // The lane area: an empty click clears the selection, the right-click menu
         ImGui::SetCursorScreenPos(pos);
         ImGui::InvisibleButton("##lane", ImVec2(width, height - 1.0f));
         const bool laneHovered = ImGui::IsItemHovered();
@@ -997,7 +1001,7 @@ namespace Conqueror::Editor
             if (!err.empty()) m_Status = err;
             ImGui::EndPopup();
         }
-        // Playable Asset / davranış betiği bırakma
+        // Dropping a Playable Asset / behaviour script
         if (t.Type == TimelineTrackType::Playable && ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -1013,7 +1017,7 @@ namespace Conqueror::Editor
             }
             ImGui::EndDragDropTarget();
         }
-        // Ses dosyası bırakma: imleç konumunda ses klibi
+        // Dropping a sound file: an audio clip at the cursor position
         if (t.Type == TimelineTrackType::Audio && ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -1051,7 +1055,7 @@ namespace Conqueror::Editor
 
             ImGui::PushID(c);
             const float edge = std::min(6.0f, (b.x - a.x) * 0.3f);
-            // Gövde
+            // Body
             ImGui::SetCursorScreenPos(ImVec2(a.x + edge, a.y));
             ImGui::InvisibleButton("##clip", ImVec2(std::max(1.0f, b.x - a.x - edge * 2.0f), b.y - a.y));
             if (ImGui::IsItemClicked())
@@ -1065,7 +1069,7 @@ namespace Conqueror::Editor
             }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s\n%.2f s - %.2f s", name.c_str(), clip.Start, clip.End());
-            // Kenarlar (boyutlandırma)
+            // Edges (resizing)
             ImGui::SetCursorScreenPos(a);
             ImGui::InvisibleButton("##l", ImVec2(std::max(1.0f, edge), b.y - a.y));
             if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -1087,7 +1091,7 @@ namespace Conqueror::Editor
             ImGui::PopID();
         }
 
-        // Anahtarlar (birleşik zamanlar)
+        // Keys (merged times)
         if (IsKeyTrack(t))
         {
             const auto times = KeyTimes(t, fps);
@@ -1119,7 +1123,7 @@ namespace Conqueror::Editor
                 }
                 ImGui::PopID();
             }
-            // Eğri izi: anahtarlar arası ince çizgi
+            // Curve trace: a thin line between the keys
             if (times.size() >= 2)
                 dl->AddLine(ImVec2(TimeToX(times.front()), pos.y + height * 0.5f), ImVec2(TimeToX(times.back()), pos.y + height * 0.5f),
                             TrackColor(t.Type, 0.35f * alpha), 2.0f);
@@ -1156,12 +1160,13 @@ namespace Conqueror::Editor
         }
         dl->PopClipRect();
 
-        // Sürükleme uygulaması (bu parçaya ait seçim)
+        // Applying the drag (the selection belonging to this track)
         if (m_Drag != DragKind::None && m_Sel.Track == index && ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f))
         {
             if (!m_DragUndoPushed && m_Drag != DragKind::Playhead)
             {
-                // Sürükleme başlamadan önceki durum (değişiklikten önce kaydedilmeli: değişiklik henüz uygulanmadı)
+                // The state before the drag started (must be saved before the change: the change has not been
+                // applied yet)
                 PushUndo();
                 m_DragUndoPushed = true;
             }
@@ -1253,7 +1258,7 @@ namespace Conqueror::Editor
                 }
                 if (t.Type == TimelineTrackType::Property && bound)
                 {
-                    // Bağlı varlıktaki bileşen ve canlandırılabilir alan seçimi
+                    // Choosing the component and the animatable field on the bound entity
                     std::string current = t.Component.empty() ? std::string("(choose)") : t.Component + "." + t.Field;
                     UI::BeginProperty("Property");
                     ImGui::SetNextItemWidth(-1);
@@ -1330,7 +1335,7 @@ namespace Conqueror::Editor
                 }
                 if (t.Type == TimelineTrackType::Animation)
                 {
-                    // Bağlı modelin klipleri adlarıyla (model yoksa sıra numarası)
+                    // The bound model's clips by name (the index if there is no model)
                     Entity bound = BoundEntity(m_Sel.Track);
                     const MeshRendererComponent* mc = bound && bound.HasComponent<MeshRendererComponent>() ? &bound.GetComponent<MeshRendererComponent>() : nullptr;
                     if (mc && mc->ModelData && !mc->ModelData->Animations.empty())
@@ -1425,7 +1430,8 @@ namespace Conqueror::Editor
                 ImGui::SetNextItemWidth(-1);
                 if (ImGui::InputText("##arg", arg, sizeof(arg))) { track(true); m.Argument = arg; } else track(false);
                 UI::EndProperty();
-                // Signal Emitter (Unity): Signal varlığı bağlı nesnenin Signal Receiver'ına gider
+                // Signal Emitter (Unity): the Signal asset goes to the bound object's Signal
+                // Receiver
                 UI::BeginProperty("Emit Signal", "A Signal asset (.cqsignal); the bound object's Signal Receiver reacts to it.");
                 {
                     std::string signal = m.Signal;

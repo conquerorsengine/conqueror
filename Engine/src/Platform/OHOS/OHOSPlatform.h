@@ -1,10 +1,10 @@
 #pragma once
 
-// HarmonyOS (OpenHarmony NDK) platform katmanı. Uygulama bir HAP'tir: ArkTS sayfası (Tools/HarmonyOS şablonu) tam pencere bir
-// XComponent yüzeyi açar ve editör / oyuncu .so'sunu NAPI modülü olarak yükler. Motor kendi iş parçacığında masaüstündeki main
-// gövdesiyle çalışır; GLFW işlevleri (GLFWOhos.cpp) XComponent olaylarını (yüzey, fare, klavye, dokunma, tekerlek, kare saati)
-// ve OHNativeWindow üzerindeki EGL bağlamını sunar. Sistem arayüzü gerektiren işler (belge seçici, imleç biçimi, adres açma,
-// pencere başlığı, kapanış) ArkTS tarafına istek olarak gider (setHostCallback).
+// HarmonyOS (OpenHarmony NDK) platform layer. The app is a HAP: an ArkTS page (the Tools/HarmonyOS template) opens a
+// full-window XComponent surface and loads the editor / player .so as a NAPI module. The engine runs on its own thread with
+// the desktop's main body; the GLFW functions (GLFWOhos.cpp) provide the XComponent events (surface, mouse, keyboard, touch,
+// wheel, frame clock) and the EGL context on the OHNativeWindow. Jobs that need the system UI (document picker, cursor shape,
+// opening an address, window title, quitting) go to the ArkTS side as requests (setHostCallback).
 #if defined(__OHOS__)
 
 #include "Core/Base/Base.h"
@@ -16,26 +16,28 @@ namespace Conqueror::OHOS
 {
     using MainFunction = int (*)(int argc, char** argv);
 
-    // Hedefin (editör / oyuncu) NAPI modülünü kaydeder; .so yüklenirken (statik kurucu) çağrılır. moduleName kitaplık adıdır
-    // ("ConquerorEditor" -> libConquerorEditor.so; ArkTS: import engine from 'libConquerorEditor.so' ve XComponent libraryname).
-    // main motor iş parçacığında çağrılır (masaüstündeki main gövdesi), contentFolder HAP rawfile içeriğinin çıkarılacağı
-    // filesDir altı klasör ("editor", "game")
+    // Registers the target's (editor / player) NAPI module; called while the .so is loaded (a static constructor). moduleName is
+    // the library name ("ConquerorEditor" -> libConquerorEditor.so; ArkTS: import engine from 'libConquerorEditor.so' and the
+    // XComponent libraryname). main is called on the engine thread (the desktop's main body), contentFolder is the folder under
+    // filesDir the HAP rawfile contents are extracted into ("editor", "game")
     CQ_API void RegisterModule(const char* moduleName, MainFunction main, const char* contentFolder);
 
-    // Uygulama kum havuzu klasörleri (ArkTS context.filesDir / cacheDir), setup() ile gelir
+    // The app sandbox folders (ArkTS context.filesDir / cacheDir), they come with setup()
     CQ_API std::string FilesDirectory();
     CQ_API std::string CacheDirectory();
-    // HAP rawfile içeriğinin (cq_files.txt listesi) çıkarıldığı klasör: motor kaynakları (editör) ya da oyun dosyaları (oyuncu)
+    // The folder the HAP rawfile contents (the cq_files.txt list) are extracted into: the engine resources (editor) or the game
+    // files (player)
     CQ_API std::string ContentDirectory();
-    // ArkTS start() ile gelen ek argümanlar (ör. açılacak proje klasörü)
+    // Extra arguments coming with ArkTS start() (e.g. the project folder to open)
     CQ_API const std::vector<std::string>& StartArguments();
 
-    // ArkTS tarafına istek (Index.ets'teki setHostCallback): "cursor", "openUrl", "pick", "title", "quit". Geri çağrı yoksa false
+    // A request to the ArkTS side (setHostCallback in Index.ets): "cursor", "openUrl", "pick", "title", "quit". false if there is
+    // no callback
     CQ_API bool PostHostRequest(const std::string& kind, const std::string& payload);
 
-    // Belge seçici (ArkTS DocumentViewPicker). Motor iş parçacığında çağrılır ve kullanıcı seçene / vazgeçene kadar bekler.
-    // extensions: ".png" biçiminde uzantılar (boş = tüm dosyalar). Seçilen yollar outPaths'e; vazgeçilirse ya da hata olursa
-    // false (hata metni error'a)
+    // Document picker (ArkTS DocumentViewPicker). Called on the engine thread and waits until the user picks / cancels.
+    // extensions: extensions in the ".png" form (empty = all files). The chosen paths into outPaths; false on cancel or
+    // error (the error text into error)
     enum class PickerMode
     {
         OpenFile,
@@ -46,7 +48,7 @@ namespace Conqueror::OHOS
     CQ_API bool ShowPicker(PickerMode mode, const std::vector<std::string>& extensions, const std::string& defaultPath,
                            const std::string& defaultName, std::vector<std::string>& outPaths, std::string& error);
 
-    // Adresi tarayıcıda / ilgili uygulamada açar (ArkTS context.openLink)
+    // Opens the address in the browser / the related app (ArkTS context.openLink)
     CQ_API bool OpenURL(const std::string& url);
 }
 

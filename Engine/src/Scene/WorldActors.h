@@ -8,9 +8,9 @@
 #include <unordered_set>
 #include <vector>
 
-// Unreal Place Actors karşılıkları:
-// - Ortam: Exponential Height Fog, Sky Atmosphere, Volumetric Cloud, Sky Light (sahnedeyken Lighting ayarlarının yerine geçer)
-// - Hacimler: Kill Z, Pain Causing, Physics, Cull Distance
+// Counterparts of Unreal's Place Actors:
+// - Environment: Exponential Height Fog, Sky Atmosphere, Volumetric Cloud, Sky Light (replace the Lighting settings while in the scene)
+// - Volumes: Kill Z, Pain Causing, Physics, Cull Distance
 // - Radial Force, Arrow, Note, Target Point
 namespace Conqueror
 {
@@ -20,10 +20,10 @@ namespace Conqueror
     struct ExponentialHeightFogComponent
     {
         float FogDensity = 0.02f;
-        float HeightFalloff = 0.2f;           // yukarı çıktıkça incelme (yükseklik = bu nesnenin Y'si)
+        float HeightFalloff = 0.2f;           // thinning as it goes up (the height = this object's Y)
         glm::vec3 InscatteringColor{ 0.45f, 0.55f, 0.7f };
         float StartDistance = 0.0f;
-        bool VolumetricFog = false;           // ışık hüzmeleri (güneş)
+        bool VolumetricFog = false;           // light shafts (sun)
         float ScatteringIntensity = 1.0f;
         glm::vec3 Albedo{ 1.0f };
         float ViewDistance = 80.0f;
@@ -54,13 +54,13 @@ namespace Conqueror
 
     struct SkyLightComponent
     {
-        float Intensity = 1.0f;               // ortam (diffuse) ışığı
-        float ReflectionIntensity = 1.0f;     // yansımalar
+        float Intensity = 1.0f;               // ambient (diffuse) light
+        float ReflectionIntensity = 1.0f;     // reflections
     };
 
     struct KillZVolumeComponent
     {
-        glm::vec3 Size{ 200.0f, 10.0f, 200.0f };   // yerel kutu (ölçekle çarpılır)
+        glm::vec3 Size{ 200.0f, 10.0f, 200.0f };   // local box (multiplied by the scale)
     };
 
     struct PainCausingVolumeComponent
@@ -70,22 +70,22 @@ namespace Conqueror
         float DamagePerSec = 10.0f;
         float PainInterval = 1.0f;            // s
         std::string DamageType = "Pain";
-        float Timer = 0.0f;                   // çalışma zamanı
+        float Timer = 0.0f;                   // runtime
     };
 
     struct PhysicsVolumeComponent
     {
         glm::vec3 Size{ 4.0f };
-        float FluidFriction = 0.3f;           // içindeki gövdelerin hızı saniyede bu oranda azalır
+        float FluidFriction = 0.3f;           // the velocity of the bodies inside decreases by this share per second
         float TerminalVelocity = 40.0f;       // m/s
-        bool WaterVolume = false;             // betikler IsInWaterVolume ile sorar; ayrıca kaldırma kuvveti
-        float Buoyancy = 0.0f;                // m/s² yukarı (WaterVolume)
+        bool WaterVolume = false;             // scripts ask with IsInWaterVolume; also a buoyancy force
+        float Buoyancy = 0.0f;                // m/s² upward (WaterVolume)
     };
 
     struct CullDistanceVolumeComponent
     {
         glm::vec3 Size{ 100.0f, 50.0f, 100.0f };
-        // (nesne boyu m, en fazla çizim uzaklığı m); 0 uzaklık = hiç gizleme
+        // (object size m, maximum draw distance m); a distance of 0 = never hide
         std::vector<glm::vec2> CullDistances{ { 1.0f, 40.0f }, { 4.0f, 120.0f }, { 10.0f, 300.0f } };
     };
 
@@ -95,11 +95,11 @@ namespace Conqueror
     {
         float Radius = 5.0f;
         RadialFalloff Falloff = RadialFalloff::Constant;
-        float ImpulseStrength = 10.0f;        // FireImpulse: N·s (Impulse Vel Change açıksa m/s)
+        float ImpulseStrength = 10.0f;        // FireImpulse: N·s (m/s if Impulse Vel Change is on)
         bool ImpulseVelChange = false;
-        float ForceStrength = 0.0f;           // sürekli kuvvet (N); 0 = yok
+        float ForceStrength = 0.0f;           // continuous force (N); 0 = none
         bool FireOnStart = false;
-        bool FireRequested = false;           // betik / Inspector düğmesi
+        bool FireRequested = false;           // script / Inspector button
     };
 
     struct ArrowComponent
@@ -120,19 +120,19 @@ namespace Conqueror
 
     namespace WorldActors
     {
-        // Ortam bileşenleri Lighting ayarlarının yerine geçer (her kare çizimden önce)
+        // The environment components replace the Lighting settings (every frame before drawing)
         CQ_API void ApplyEnvironment(const Scene& scene, SceneEnvironment& env);
-        // Hacimler ve kuvvetler (oyunda, fizikten önce)
+        // Volumes and forces (in the game, before the physics)
         CQ_API void BeginPlay(Scene& scene);
         CQ_API void Update(Scene& scene, float dt);
-        // Her sabit fizik adımında: Physics Volume ve sürekli radyal kuvvet
+        // Every fixed physics step: Physics Volume and the continuous radial force
         CQ_API void FixedUpdate(Scene& scene, float dt);
-        // Cull Distance Volume: kameradan uzak küçük statik nesneler
+        // Cull Distance Volume: small static objects far from the camera
         CQ_API void ComputeCullHidden(Scene& scene, const glm::vec3& cameraPosition, std::unordered_set<uint32_t>& hidden);
         // Betikler: nokta bir Physics Volume'un su hacminde mi
         CQ_API bool IsInWaterVolume(Scene& scene, const glm::vec3& point);
         CQ_API void FireImpulse(Scene& scene, uint32_t entity);
-        // Düzenleyici çizimleri (ok, hedef noktası, not, hacim kutuları)
+        // Editor drawings (arrow, target point, note, volume boxes)
         CQ_API void DrawEditorGizmos(Scene& scene, const std::vector<uint32_t>& selection);
     }
 

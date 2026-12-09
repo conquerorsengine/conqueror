@@ -1,11 +1,12 @@
 # template: fps
-# 334: TAA + NIS'te geçitte köprüye doğru yürüyüp zıplarken köprünün altıyla arka duvarın üstü arasındaki ince gökyüzü şeridi kayboluyor ya
-# da kesik kesik beyaz çizgiye dönüyor, hedef direkleri ve tahtaları bozuk görünüyordu (kullanıcının 16:32 videosu, 68. resmi). TAAU
-# çıktı pikselinin rengini 3x3 iç örnekten alıyor, ince yüzey titreşimin bazı karelerinde hiç örneklenmiyor, geçmiş çevredeki yüzeylerin
-# rengine kırpılıyordu; şerit pikselleri ayrıca her karede "açılan alan" sayılıp geçmişi atılıyordu. Artık TAAU görünümün tam derinliğini
-# (opak çizimler titreşimsiz, çıktı çözünürlüğünün 3 katında) kullanır: piksel yüzey gruplarından, her grubun kendi örneklerinden ya da
-# kendi geçmişinden kurulur. Aynı yürüyüş sabit adımla SSAA (referans) ve TAA + NIS ile kaydedilir; şerit ve hedeflerin bandında
-# referanstan 40 seviyeden çok sapan piksel, kare başına ortalama: eski 162, yeni 55 (yerel TAA 23)
+# 334: with TAA + NIS, walking toward the bridge in the passage and jumping, the thin sky strip between the bridge's underside and the top
+# of the back wall disappeared or turned into a broken white line, and the target posts and boards looked broken (the user's 16:32 video,
+# image 68). TAAU took the output pixel's colour from the 3x3 internal samples, a thin surface was not sampled at all in some frames of the
+# jitter, and the history was clamped to the colour of the surrounding surfaces; the strip pixels also counted as "revealed" every frame
+# and had their history dropped. TAAU now uses the view's exact depth (the opaque draws unjittered, at 3 times the output resolution): the
+# pixel is built from surface groups, each from its own samples or its own history. The same walk is recorded with a fixed step with SSAA
+# (the reference) and TAA + NIS; pixels in the band of the strip and the targets more than 40 levels off the reference, mean per frame: old
+# 162, new 55 (native TAA 23)
 timeout 900
 wait 60
 focus Game

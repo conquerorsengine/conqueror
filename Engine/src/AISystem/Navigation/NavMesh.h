@@ -9,9 +9,10 @@
 #include <cstdint>
 #include <vector>
 
-// Gezinme ağı (Recast benzeri): sahne geometrisi voksel yükseklik alanına rasterleştirilir; eğim, basamak,
-// tavan boşluğu ve ajan yarıçapına göre yürünebilir "zemin hücreleri" çıkarılır (çok katlı yapılar dahil).
-// Yol bulma hücre grafiğinde A* (alan maliyetleri, NavMesh Link bağlantıları) + görüş hattı yumuşatma.
+// Navigation mesh (like Recast): the scene geometry is rasterised into a voxel height field; walkable
+// "floor cells" are extracted by slope, step, ceiling clearance and agent radius (multi-storey structures
+// included). Pathfinding is A* on the cell graph (area costs, NavMesh Link connections) + line-of-sight
+// smoothing.
 namespace Conqueror
 {
     class Scene;
@@ -29,7 +30,7 @@ namespace Conqueror
         float StepHeight = 0.4f;
     };
 
-    // Uyumluluk: eski üçgen tabanlı ağın veri yapısı (hata ayıklama / dışa aktarma)
+    // Compatibility: the data structure of the old triangle-based mesh (debugging / export)
     struct NavTriangle
     {
         glm::vec3 Vertices[3]{};
@@ -45,8 +46,8 @@ namespace Conqueror
     public:
         struct Cell
         {
-            float Y = 0.0f;                 // zemin yüksekliği
-            float Clearance = 0.0f;         // üstteki boşluk
+            float Y = 0.0f;                 // floor height
+            float Clearance = 0.0f;         // clearance above
             uint8_t Area = NavArea_Walkable;
             int32_t Neighbors[4] = { -1, -1, -1, -1 };   // +x, +z, -x, -z
             int32_t Column = 0;
@@ -67,10 +68,11 @@ namespace Conqueror
         bool IsBaked() const { return !m_Cells.empty(); }
         int FindNearestCell(const glm::vec3& position, float maxDistance = 3.0f) const;
         bool SamplePosition(const glm::vec3& position, float maxDistance, glm::vec3& outPosition) const;
-        // Yol: başlangıç ve hedef ağa en yakın noktalara oturtulur; hedefe varılamazsa en yakın noktaya gider (complete=false)
+        // Path: the start and the target are snapped to the nearest points on the mesh; if the target cannot be reached it
+        // goes to the nearest point (complete=false)
         bool FindPath(const glm::vec3& start, const glm::vec3& end, std::vector<NavPathPoint>& outPath, uint32_t areaMask = 0xFFFFFFFFu,
                       bool* outComplete = nullptr) const;
-        // Ağ üzerinde düz hat: engel / kenar varsa false ve çarpma noktası
+        // A straight line on the mesh: false and the hit point if there is an obstacle / an edge
         bool Raycast(const glm::vec3& from, const glm::vec3& to, glm::vec3& outHit, uint32_t areaMask = 0xFFFFFFFFu) const;
         bool GetHeight(const glm::vec3& position, float& outY) const;
         glm::vec3 CellPosition(int cell) const;
@@ -83,13 +85,13 @@ namespace Conqueror
         void SetAreaCost(int area, float cost) { if (area >= 0 && area < kNavMaxAreas) m_AreaCost[(size_t)area] = cost; }
         float GetAreaCost(int area) const { return area >= 0 && area < kNavMaxAreas ? m_AreaCost[(size_t)area] : 1.0f; }
 
-        // ---- Dinamik engeller (Carve): hücre engeli
+        // ---- Dynamic obstacles (Carve): cell obstacle
         void ClearBlocked();
         void BlockBox(const glm::mat4& transform, const glm::vec3& center, const glm::vec3& size, float expand);
         bool IsBlocked(int cell) const { return !m_Blocked.empty() && m_Blocked[(size_t)cell] != 0; }
         uint64_t GetBlockedVersion() const { return m_BlockedVersion; }
 
-        // ---- Pişirme sonucu (NavMeshBuilder doldurur)
+        // ---- Bake result (NavMeshBuilder fills it)
         void Clear();
         void SetGrid(const glm::vec3& origin, int width, int depth, const NavBuildSettings& settings);
         int AddCell(int x, int z, const Cell& cell);
@@ -100,7 +102,7 @@ namespace Conqueror
         int ColumnCount(int x, int z) const;
         uint64_t GetVersion() const { return m_Version; }
 
-        // ---- Eski API (üçgen listesi): hata ayıklama için hücre dörtgenleri
+        // ---- Old API (triangle list): cell quads for debugging
         void AddTriangle(const glm::vec3& v0, const glm::vec3& v1, const glm::vec3& v2, int areaType = 0);
         void BuildConnectivity() {}
         const std::vector<NavTriangle>& GetTriangles() const { return m_LegacyTriangles; }
@@ -118,10 +120,10 @@ namespace Conqueror
         int m_Width = 0, m_Depth = 0;
         NavBuildSettings m_Settings;
         std::vector<Cell> m_Cells;
-        std::vector<std::vector<int>> m_ColumnCells;   // pişirme sırasında
+        std::vector<std::vector<int>> m_ColumnCells;   // during the bake
         std::vector<int32_t> m_ColumnStart;            // Width*Depth+1
         std::vector<Link> m_Links;
-        std::vector<std::vector<int>> m_LinksFrom;      // hücre -> link
+        std::vector<std::vector<int>> m_LinksFrom;      // cell -> link
         std::vector<uint8_t> m_Blocked;
         std::array<float, kNavMaxAreas> m_AreaCost{};
         uint64_t m_Version = 0, m_BlockedVersion = 0;
@@ -133,9 +135,10 @@ namespace Conqueror
     class CQ_API NavMeshBuilder
     {
     public:
-        // Sahnedeki NavMesh Surface'lerin kapsadığı geometriyi pişirir (Modifier / Modifier Volume / Link dahil)
+        // Bakes the geometry the NavMesh Surfaces in the scene cover (Modifier / Modifier Volume / Link
+        // included)
         static void Bake(Scene* scene, NavMesh& outNavMesh);
-        // Sahne geometrisi son pişirmeden beri değişti mi (oyun başında yeniden pişirme kararı)
+        // Did the scene geometry change since the last bake (the decision to rebake at game start)
         static uint64_t ComputeSceneSignature(Scene* scene);
     };
 }

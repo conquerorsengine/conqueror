@@ -113,7 +113,7 @@ namespace Conqueror::Editor
             return s;
         }
 
-        // Pencere içindeki küçük bölüm başlığı
+        // A small section header inside the window
         void Section(const char* text)
         {
             ImGui::Spacing();
@@ -128,11 +128,12 @@ namespace Conqueror::Editor
         return s_Panel;
     }
 
-    // ------------------------------------------------------------------ İşler (arka plan)
+    // ------------------------------------------------------------------ Jobs (background)
 
     void VersionControlPanel::Submit(const std::string& label, Work work)
     {
-        // İş arka planda istisna atarsa editör çökmesin: durum satırına yazılır
+        // If a job throws an exception in the background the editor must not crash: it is written
+        // into the status line
         Work safe = [this, w = std::move(work)]() -> Apply {
             try
             {
@@ -219,7 +220,7 @@ namespace Conqueror::Editor
                 m_Info = info;
                 m_Branches = branches;
                 m_Changelists = lists;
-                // Listeden çıkan dosyalar seçimden de çıkar
+                // Files leaving the list leave the selection too
                 std::set<std::string> present;
                 for (const VC::Change& c : m_Changes)
                     present.insert(c.Path);
@@ -310,7 +311,8 @@ namespace Conqueror::Editor
     {
         m_Diff = std::move(diff);
         m_SideRows.clear();
-        // Yan yana satırlar: bağlam iki yanda; ardışık silinen / eklenen blokları satır satır eşlenir
+        // Side-by-side rows: the context on both sides; consecutive deleted / added blocks are
+        // matched line by line
         const auto& lines = m_Diff.Lines;
         size_t i = 0;
         while (i < lines.size())
@@ -342,7 +344,7 @@ namespace Conqueror::Editor
         m_FocusDiff = true;
     }
 
-    // ------------------------------------------------------------------ Dışarıdan açma
+    // ------------------------------------------------------------------ Opening from outside
 
     void VersionControlPanel::Open(Tab tab)
     {
@@ -371,7 +373,7 @@ namespace Conqueror::Editor
         });
     }
 
-    // ------------------------------------------------------------------ Changes işlemleri
+    // ------------------------------------------------------------------ Changes operations
 
     std::vector<VC::Change> VersionControlPanel::VisibleChanges() const
     {
@@ -470,7 +472,7 @@ namespace Conqueror::Editor
               });
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void VersionControlPanel::OnImGuiRender()
     {
@@ -478,7 +480,7 @@ namespace Conqueror::Editor
         const std::string key = (Project::GetActive() ? Project::GetActiveProjectDirectory().string() : std::string()) + "|" + std::to_string(VC::Mode());
         if (key != m_ContextKey)
         {
-            // Başka proje ya da kip: eski sonuçlar atılır
+            // Another project or mode: the old results are dropped
             m_ContextKey = key;
             m_Changes.clear();
             m_Selected.clear();
@@ -734,7 +736,7 @@ namespace Conqueror::Editor
             ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthFixed, 110.0f);
             if (perforce)
                 ImGui::TableSetupColumn("Changelist", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-            // Başlık: ilk sütunda hepsini seç kutusu
+            // Header: a select-all box in the first column
             ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
             ImGui::TableSetColumnIndex(0);
             bool all = !visible.empty() && std::none_of(visible.begin(), visible.end(), [&](const VC::Change& c) { return m_Unchecked.count(c.Path) > 0; });
@@ -767,7 +769,7 @@ namespace Conqueror::Editor
                     const ImGuiIO& io = ImGui::GetIO();
                     if (io.KeyShift && !m_LastClicked.empty())
                     {
-                        // Aralık seçimi (son tıklanandan buna)
+                        // Range selection (from the last clicked to this one)
                         int a = -1, b = index;
                         for (int k = 0; k < (int)visible.size(); ++k)
                             if (visible[k].Path == m_LastClicked)
@@ -808,7 +810,7 @@ namespace Conqueror::Editor
                         m_ConfirmRevert = true;
                     ImGui::EndPopup();
                 }
-                ImGui::SetCursorPos(cell);   // kutu satır seçiminin üstünde (AllowOverlap: tıklama kutuya gider)
+                ImGui::SetCursorPos(cell);   // the box over the row selection (AllowOverlap: the click goes to the box)
                 bool include = !m_Unchecked.count(c.Path);
                 if (ImGui::Checkbox("##inc", &include))
                 {
@@ -851,7 +853,7 @@ namespace Conqueror::Editor
         ImGui::InputTextMultiline("##message", m_Message, sizeof(m_Message), ImVec2(-1, 70));
         if (!m_Message[0] && !ImGui::IsItemActive())
         {
-            // Yer tutucu (çok satırlı kutunun ipucu yok)
+            // Placeholder (the multi-line box has no hint)
             const ImVec2 min = ImGui::GetItemRectMin();
             ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + 6, min.y + 4), ImGui::GetColorU32(ImGuiCol_TextDisabled),
                                                 perforce ? "Changelist description" : "Commit message");
@@ -982,7 +984,7 @@ namespace Conqueror::Editor
         if (m_Commits.empty() && m_HistoryError.empty())
             ImGui::TextDisabled(Busy() ? "Loading..." : "No commits yet.");
 
-        // Seçili kaydın ayrıntısı ve dosyaları
+        // The selected commit's details and files
         ImGui::BeginChild("##commitdetail", ImVec2(0, 0), ImGuiChildFlags_Borders);
         if (m_SelectedCommit >= 0 && m_SelectedCommit < (int)m_Commits.size())
         {
@@ -1067,7 +1069,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // ---- Git: geçerli dal, eşitleme
+        // ---- Git: the current branch, sync
         Section("Current branch");
         ImGui::Text(ICON_FA_CODE_BRANCH "  %s", m_Info.Branch.c_str());
         ImGui::SameLine();
@@ -1095,7 +1097,7 @@ namespace Conqueror::Editor
             RunOp("Pushing", [](const VC::Context& c) { return VC::Push(c); }, false, false);
         ImGui::EndDisabled();
 
-        // ---- Süren rebase / merge: çakışmalar
+        // ---- A rebase / merge in progress: conflicts
         if (!m_Info.Operation.empty())
         {
             ImGui::Spacing();
@@ -1427,8 +1429,8 @@ namespace Conqueror::Editor
     void VersionControlPanel::RegisterAutomation()
     {
         using Args = Automation::CommandArgs;
-        // vcsui <alt komut>: Version Control penceresinin işleri eşzamanlı (testler); "vcs" (EditorLayer) kip / durum komutlarıdır.
-        // expect_fail kendini çağırır: işleyici statik std::function'da
+        // vcsui <subcommand>: the Version Control window's jobs synchronously (tests); "vcs" (EditorLayer) are the mode / state
+        // commands. expect_fail calls itself: the handler is in a static std::function
         static std::function<bool(const Args&, std::string&)> s_Handler;
         Automation::RegisterCommand("vcsui", [](const Args& a, std::string& err) { return s_Handler(a, err); });
         s_Handler = [this](const Args& a, std::string& err) -> bool {
@@ -1463,7 +1465,8 @@ namespace Conqueror::Editor
                     err = m_Status.empty() ? std::string("operation failed") : m_Status;
                 return m_LastOk;
             };
-            // Test yardımcısı: proje klasöründe kabuk komutu (yalnız test_* komutları; git deposu / dosya hazırlığı)
+            // Test helper: a shell command in the project folder (only test_* commands; preparing a git repository /
+            // files)
             auto shell = [&](const std::string& dir, const std::string& command) {
                 std::string out;
                 const int code = VC::Detail::Run(dir, command, out);
@@ -1545,7 +1548,7 @@ namespace Conqueror::Editor
                 if ((int)m_Changelists.size() != std::atoi(a[2].c_str())) { err = "pending changelists: " + std::to_string(m_Changelists.size()); return false; }
                 return true;
             }
-            if (cmd == "commit") { RefreshAll(); DoCommit(); return opResult(); }   // test_write'tan sonra liste güncel olsun
+            if (cmd == "commit") { RefreshAll(); DoCommit(); return opResult(); }   // So the list is current after test_write
             if (cmd == "shelve") { DoShelve(); return opResult(); }
             if (cmd == "revert_selected") { DoRevertSelected(); return opResult(); }
             if (cmd == "history")
@@ -1796,20 +1799,21 @@ namespace Conqueror::Editor
                 return m_SceneChanged == want ? true : (err = std::string("scene changed banner ") + (m_SceneChanged ? "shown" : "not shown"), false);
             }
 
-            // ---- Test yardımcıları (yerel geçici depolar; ağ yok)
+            // ---- Test helpers (local temporary repositories; no network)
             if (projectDir.empty()) { err = "no project"; return false; }
             const std::string dir = projectDir.string();
             if (cmd == "test_identity" && a.size() > 3)
                 return shell(dir, "git config user.name " + VC::Detail::Quote(a[2]) + " && git config user.email " + VC::Detail::Quote(a[3]));
             if (cmd == "test_remote_init")
             {
-                // Proje içinde .vcstest/remote.git çıplak depo = origin (.git/info/exclude ile durum listesine girmez)
+                // A bare repository .vcstest/remote.git inside the project = origin (kept out of the status list with
+                // .git/info/exclude)
                 return shell(dir, "mkdir -p .vcstest && git init -q --bare .vcstest/remote.git && mkdir -p .git/info && "
                                   "echo .vcstest/ >> .git/info/exclude");
             }
             if (cmd == "test_remote_commit" && a.size() > 3)
             {
-                // Başka bir geliştirici: .vcstest/clone'da dosyaya satır ekler, kaydeder, gönderir
+                // Another developer: adds a line to a file in .vcstest/clone, commits, pushes
                 const std::string branch = m_Info.Branch.empty() ? std::string("master") : m_Info.Branch;
                 const std::string rel = a[2];
                 const std::string text = JoinArgs(a, 3);

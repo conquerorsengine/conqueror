@@ -37,15 +37,17 @@ flat in uint v_ID;
 layout(location = 0) out uint o_ID;
 void main() { o_ID = gl_FrontFacing ? v_ID : 0xFFFFFFFFu; }
 )";
-        // Occluder Static kapalı (yalnız Occludee) nesneler: engel olmadıklarından derinlik yazmazlar; engellerin derinliğini geçen
-        // her ön yüz parçası nesneyi doğrudan görünür işaretler (üst üste binen iki böyle nesne birbirini gizlemez)
+        // Objects with Occluder Static off (Occludee only): since they are not occluders they write no depth; every front-face
+        // fragment passing the occluders' depth marks the object visible directly (two such overlapping objects do not hide each
+        // other)
         const char* kMarkFS = R"(#version 450 core
 layout(early_fragment_tests) in;
 flat in uint v_ID;
 layout(std430, binding = 1) buffer Vis { uint data[]; };
 void main() { if (gl_FrontFacing) atomicOr(data[1u + (v_ID >> 5u)], 1u << (v_ID & 31u)); }
 )";
-        // Kimlik görüntüsündeki her pikselin nesnesini görünür işaretle; arka yüzleri say (örnek nokta bir nesnenin içindeyse atılır)
+        // Mark the object of every pixel in the ID image visible; count the back faces (dropped if the sample point is inside an
+        // object)
         const char* kGatherCS = R"(#version 450 core
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(r32ui, binding = 0) uniform readonly uimage2D u_IDs;
@@ -99,7 +101,7 @@ void main()
             return p;
         }
 
-        // Nesnenin dünya üçgenleri (konum + kimlik)
+        // The object's world triangles (position + ID)
         void AppendMesh(const std::shared_ptr<Mesh>& mesh, const glm::mat4& world, float id, std::vector<float>& out)
         {
             if (!mesh)
@@ -220,7 +222,7 @@ void main()
         return d;
     }
 
-    // ------------------------------------------------------------------ Pişirme
+    // ------------------------------------------------------------------ Baking
 
     struct OcclusionBaker::Impl
     {
@@ -234,15 +236,15 @@ void main()
         GLuint Fbo = 0, IdTex = 0, Depth = 0, Ssbo = 0;
         GLuint Vao = 0, Vbo = 0;
         GLsizei SceneVerts = 0;
-        GLint MarkFirst = 0;                 // yalnız Occludee nesnelerin VBO'daki başlangıcı
+        GLint MarkFirst = 0;                 // the start of the Occludee-only objects in the VBO
         GLsizei MarkVerts = 0;
-        std::vector<GLint> PortalFirst;     // portal kutularının VBO'daki başlangıcı (36 köşe)
+        std::vector<GLint> PortalFirst;     // the start of the portal boxes in the VBO (36 vertices)
         int Res = 64;
         uint32_t Words = 1;
 
-        std::vector<int> CellOrder;          // pişirilecek hücreler (grid dizini)
+        std::vector<int> CellOrder;          // the cells to bake (grid index)
         size_t Next = 0;
-        // Ham görünürlük (hücre -> nesne bitleri; geçiş 0 açık, k kapalı portal k-1)
+        // Raw visibility (cell -> object bits; pass 0 open, k the closed portal k-1)
         std::vector<std::vector<std::vector<uint32_t>>> Raw;
 
         void Release()
@@ -259,7 +261,8 @@ void main()
             DrawProgram = GatherProgram = MarkProgram = Fbo = IdTex = Depth = Ssbo = Vbo = Vao = 0;
         }
 
-        // Bir hücrenin bir geçişi: tüm örnek noktalarından 6 yön; arka yüzü çok gören (bir nesnenin içinde kalan) noktalar atılır
+        // One pass of a cell: 6 directions from all sample points; points that see a lot of back faces (stuck inside an object)
+        // are dropped
         std::vector<uint32_t> RenderCell(const glm::vec3& center, int pass)
         {
             const glm::vec3 cs = Data->CellSize;
@@ -296,7 +299,7 @@ void main()
                         glDrawArrays(GL_TRIANGLES, PortalFirst[(size_t)pass - 1], 36);
                     if (MarkVerts > 0)
                     {
-                        // Engellerin derinliğine karşı, derinlik / renk yazmadan
+                        // Against the occluders' depth, without writing depth / colour
                         glUseProgram(MarkProgram);
                         glUniformMatrix4fv(glGetUniformLocation(MarkProgram, "u_VP"), 1, GL_FALSE, &vp[0][0]);
                         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, Ssbo);
@@ -316,7 +319,8 @@ void main()
                 glDispatchCompute((GLuint)(6 * Res + 7) / 8, (GLuint)(Res + 7) / 8, 1);
                 glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
                 glGetNamedBufferSubData(Ssbo, 0, (GLsizeiptr)(buf.size() * 4), buf.data());
-                // Pikselin yarısından çoğu arka yüzse nokta bir nesnenin içindedir: gördükleri sayılmaz
+                // If more than half of the pixels are back faces, the point is inside an object: what
+                // it sees does not count
                 if (buf[0] > (uint32_t)(6 * Res * Res / 2))
                     continue;
                 for (uint32_t w = 0; w < Words; ++w)
@@ -352,8 +356,8 @@ void main()
         auto& reg = scene.m_Registry;
         auto data = std::make_shared<OcclusionData>();
 
-        // Statik nesneler (Unity Occluder / Occludee Static): Occluder başka nesneleri gizler (derinlik yazar), Occludee gizlenebilir
-        // (kimliği vardır). Yalnız Occluder: kimlik 0 (hiç gizlenmez), yalnız Occludee: ayrı aralık (markVerts, derinlik yazmaz)
+        // Static objects (Unity Occluder / Occludee Static): an Occluder hides other objects (writes depth), an Occludee can be
+        // hidden (has an ID). Occluder only: ID 0 (never hidden), Occludee only: a separate range (markVerts, writes no depth)
         std::vector<float> verts, markVerts;
         glm::vec3 sceneMin(1e30f), sceneMax(-1e30f);
         for (auto e : reg.view<TransformComponent, MeshRendererComponent>())
@@ -398,7 +402,7 @@ void main()
             return false;
         }
         const GLsizei sceneVerts = (GLsizei)(verts.size() / 4);
-        // Portallar (kapalı geçişte engel kutusu, kimlik 0)
+        // Portals (an occluder box in the closed pass, ID 0)
         std::vector<GLint> portalFirst;
         for (auto e : reg.view<TransformComponent, OcclusionPortalComponent>())
         {
@@ -410,12 +414,12 @@ void main()
             data->Portals.push_back((uint64_t)reg.get<IDComponent>(e).ID);
         }
 
-        // Yalnız Occludee nesneler en sonda (portallardan sonra)
+        // The Occludee-only objects at the very end (after the portals)
         const GLint markFirst = (GLint)(verts.size() / 4);
         const GLsizei markCount = (GLsizei)(markVerts.size() / 4);
         verts.insert(verts.end(), markVerts.begin(), markVerts.end());
 
-        // Görünüm hacimleri: Occlusion Area'lar (yoksa statik nesnelerin kapsadığı alan)
+        // View volumes: the Occlusion Areas (otherwise the area the static objects cover)
         std::vector<std::pair<glm::vec3, glm::vec3>> volumes;
         for (auto e : reg.view<TransformComponent, OcclusionAreaComponent>())
         {
@@ -454,7 +458,7 @@ void main()
                         m->CellOrder.push_back((x + data->Dims.x * (y + data->Dims.y * z)));
                 }
 
-        // GL kaynakları
+        // GL resources
         std::string err = GLProfile::RawComputeShaders() ? "" : "needs desktop OpenGL 4.3+ compute shaders";
         GLuint vs = err.empty() ? CompileShader(GL_VERTEX_SHADER, kDrawVS, err) : 0;
         GLuint fs = vs ? CompileShader(GL_FRAGMENT_SHADER, kDrawFS, err) : 0;
@@ -514,7 +518,7 @@ void main()
     {
         if (!m->Running)
             return true;
-        // Düzenleyicinin GL durumunu sakla / geri yükle
+        // Save / restore the editor's GL state
         GLint prevFbo = 0, prevProgram = 0, prevVao = 0, viewport[4] = {};
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
         glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
@@ -526,7 +530,7 @@ void main()
         glEnable(GL_DEPTH_TEST);
         glDepthFunc(GL_LESS);
         glDepthMask(GL_TRUE);
-        glDisable(GL_CULL_FACE);   // ince duvarlar iki yandan da engellesin
+        glDisable(GL_CULL_FACE);   // so thin walls occlude from both sides
         glDisable(GL_BLEND);
 
         const auto t0 = std::chrono::steady_clock::now();
@@ -558,14 +562,15 @@ void main()
         if (m->Next < m->CellOrder.size())
             return false;
 
-        // Son: komşu hücrelerle birleştir (hücre içinde dolaşırken nesne atlamasın), portal bağımlılıkları
+        // Last: merge with the neighbouring cells (so objects do not pop while roaming inside a cell),
+        // portal dependencies
         const uint32_t n = (uint32_t)d.Renderers.size();
         auto test = [](const std::vector<uint32_t>& bits, uint32_t id) { return (bits[id >> 5] >> (id & 31)) & 1u; };
         for (int gi : m->CellOrder)
         {
             const int x = gi % d.Dims.x, y = (gi / d.Dims.x) % d.Dims.y, z = gi / (d.Dims.x * d.Dims.y);
             std::vector<uint32_t> open(m->Words, 0u);
-            std::vector<uint32_t> mask((size_t)n + 1, 0xFFFFFFFFu);   // kapanınca gizleyen portallar (komşularla AND)
+            std::vector<uint32_t> mask((size_t)n + 1, 0xFFFFFFFFu);   // the portals that hide when closed (AND with the neighbours)
             std::vector<uint8_t> seen((size_t)n + 1, 0);
             const int nb[7][3] = { { 0, 0, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
             for (const auto& o : nb)
@@ -606,7 +611,7 @@ void main()
         return true;
     }
 
-    // ------------------------------------------------------------------ Çalışma zamanı
+    // ------------------------------------------------------------------ Runtime
 
     namespace OcclusionCulling
     {

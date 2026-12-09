@@ -1,7 +1,8 @@
-// Virtual Reality (Unreal VR Template / Unity VR Core karşılığı): ızgaralı oda, ışınlanılabilen zemin ve yükseltilmiş
-// platform, masada tutulabilir küpler, toplar ve bir tabanca, ötede devrilen hedefler ve fırlatılacak küp yığını.
-// Oyuncu: XR Origin (baş = kamera) + iki el kontrolcüsü (XRRig.cqs): ışınlanma yayı, 45 derece dönüş, tut / fırlat,
-// tetikle ateş. Gözlük bağlı değilken XR Device Simulator: fare baş, sağ el bakılan yeri gösterir.
+// Virtual Reality (the counterpart of Unreal's VR Template / Unity's VR Core): a grid room, a teleportable floor and
+// a raised platform, grabbable cubes, balls and a pistol on a table, targets that fall over further away and a stack
+// of cubes to throw. The player: XR Origin (head = camera) + two hand controllers (XRRig.cqs): teleport arc,
+// 45-degree turn, grab / throw, fire with the trigger. Without a headset the XR Device Simulator: the mouse is the
+// head, the right hand points where you look.
 // @EditorCamera 17 30 25 0 0.5 -3.5   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 OutdoorLighting(-48, 35);
 RenderSettingSet("Post.CloudCoverage", 0.35);
@@ -10,7 +11,7 @@ RenderSettingSet("Post.DepthOfField", false);
 var TELEPORT = "Teleport Area";
 func Teleportable(e) { EntitySetTag(e, TELEPORT); return e; }
 
-// Oda: 24 x 24 m zemin, alçak duvarlar, yükseltilmiş platform (rampa ile)
+// Room: a 24 x 24 m floor, low walls, a raised platform (with a ramp)
 Teleportable(Box("Floor", 0, -1, 0, 24, 1, 24, GRID));
 foreach (var w in [{x: 0, z: -12.25, sx: 24.5, sz: 0.5}, {x: 0, z: 12.25, sx: 24.5, sz: 0.5}, {x: -12.25, z: 0, sx: 0.5, sz: 24}, {x: 12.25, z: 0, sx: 0.5, sz: 24}])
 {
@@ -46,7 +47,7 @@ for (var bi = 0; bi < 2; bi++)
     EntityAddComponent(ball, "SphereCollider");
     Grabbable(ball);
 }
-// Tabanca: tutulunca ele oturur (kabza avuçta), tetikle ateş eder
+// Pistol: sits in the hand when grabbed (grip in the palm), fires with the trigger
 var gun = CreateEntity("Pistol Pickup");
 EntityAddComponent(gun, "Rigidbody");
 EntitySetComponentField(gun, "Rigidbody", "BodyType", "Dynamic");
@@ -64,7 +65,7 @@ EntitySetPosition(gun, 0.75, 0.82 + 0.03, -2.15);
 EntitySetRotation(gun, 0, 25, 90);
 ShooterFX();
 
-// Hedefler ve fırlatma için küp yığını
+// Targets and a stack of cubes for throwing
 Target("Target A", -3.0, 0, -10.0, 0, false);
 Target("Target B", 0.0, 0, -10.6, 0, false);
 Target("Target C", 3.0, 0, -10.0, 0, true);
@@ -73,7 +74,8 @@ for (var row = 0; row < 4; row++)
     for (var c = 0; c <= 3 - row; c++) { PhysicsCube("Stack " + row + "-" + c, -7.5 + c * 0.52 + row * 0.26, 0.0 + row * 0.5, -6.0, 0.5, 4); }
 }
 
-// Oyuncu: XR Origin (zeminde) / Main Camera (göz 1.65 m) + iki göz kamerası (V ile iki göz önizlemesi)
+// The player: XR Origin (on the floor) / Main Camera (eyes at 1.65 m) + two eye cameras (a two-eye
+// preview with V)
 var origin = CreateEntity("XR Origin");
 EntitySetPosition(origin, 0, 0, -0.75);
 var cam = CreateEntity("Main Camera");
@@ -102,7 +104,8 @@ foreach (var eye in [{n: "Left Eye", x: -0.032}, {n: "Right Eye", x: 0.032}])
 AddScript(origin, "Assets/Scripts/XRRig.cqs");
 foreach (var hn in ["Left", "Right"])
 {
-    // Kontrolcü (poz betikten) + görünen modeli ayrı çocukta: silah tutulurken model gizlenir
+    // The controller (pose from the script) + its visible model in a separate child: the model is
+    // hidden while the gun is held
     var hand = CreateEntity(hn + " Controller");
     EntitySetPosition(hand, hn == "Left" ? -0.2 : 0.2, 1.37, -1.18);
     var hm = CreateEntity("Controller Model");
@@ -110,7 +113,7 @@ foreach (var hn in ["Left", "Right"])
     EntityAddComponent(hm, "Model");
     EntitySetComponentField(hm, "Model", "FilePath", "Assets/Models/Controller_" + hn + ".glb");
 }
-// Işınlanma yayı, hedef halkası, işaretçi ışını
+// Teleport arc, target ring, pointer ray
 func Beam(name, width, col)
 {
     var b = CreateEntity(name);
@@ -135,7 +138,8 @@ EntitySetComponentField(mk, "MeshRenderer", "EmissionStrength", 3.0);
 EntitySetComponentField(mk, "MeshRenderer", "CastShadows", false);
 EntitySetActive(mk, false);
 
-// Arayüz: kararma, iki göz önizlemesi, cihaz durumu, ipucu, ortada küçük nokta (simülatörde sağ elin nişanı)
+// UI: fade, two-eye preview, device state, hint, a small dot in the middle (the right hand's aim in the
+// simulator)
 var ui = UICreateCanvas("HUD");
 EntitySetComponentField(ui, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(ui, "CanvasScaler", "MatchWidthOrHeight", 0.5);

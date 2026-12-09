@@ -118,7 +118,7 @@ namespace Conqueror::D12GL
 
     void DestroyTextureImage(Texture& t)
     {
-        // Bağlı çıkış görünümleri serbest kalacak: birleştirici önbelleği geçersiz
+        // The bound output views will be released: the output merger cache is invalid
         EndRendering();
         auto& core = Core::Get();
         core.Pool(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV).Free(t.SRV);
@@ -188,7 +188,7 @@ namespace Conqueror::D12GL
             return false;
         }
         t.State = initial;
-        // GL'de tanımsız; temizlemek tutarlı sonuç verir (VkGL / DxGL ile aynı)
+        // Undefined in GL; clearing gives a consistent result (the same as VkGL / DxGL)
         auto* list = core.List();
         const float zero[4] = { 0, 0, 0, 0 };
         for (uint32_t layer = 0; layer < t.Layers; ++layer)
@@ -252,7 +252,7 @@ namespace Conqueror::D12GL
         levels = std::clamp(std::min(levels, t.MaxLevel + 1), 1, (int)t.Levels);
         if (t.SRV.Valid() && t.SRVLevels == levels)
             return t.SRV.Handle;
-        // Tablolara her çizimde kopyalanır: aynı yuvaya yeniden yazmak güvenli
+        // Copied into the tables on every draw: rewriting the same slot is safe
         if (!t.SRV.Valid())
             t.SRV = Core::Get().Pool(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV).Allocate();
         if (!t.SRV.Valid())
@@ -435,7 +435,7 @@ namespace Conqueror::D12GL
         else
             Transition(t, D3D12_RESOURCE_STATE_COPY_SOURCE);
 
-        // Derinlik kaynakları yalnızca tüm alt kaynak olarak kopyalanabilir
+        // Depth resources can only be copied as a whole subresource
         const bool whole = t.Depth;
         D3D12_RESOURCE_DESC srcDesc = source->GetDesc();
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
@@ -484,7 +484,7 @@ namespace Conqueror::D12GL
             D3D12_RANGE none{ 0, 0 };
             readback->Unmap(0, &none);
         }
-        readback->Release();   // GPU boşta (Flush)
+        readback->Release();   // The GPU is idle (Flush)
         SafeRelease(resolved);
     }
 
@@ -495,7 +495,7 @@ namespace Conqueror::D12GL
             return t.Image != nullptr;
         auto& core = Core::Get();
         ID3D12Resource* old = t.Image;
-        old->AddRef();   // AllocateTexture eskiyi bırakır; kopya için tut
+        old->AddRef();   // AllocateTexture releases the old one; keep it for the copy
         const D3D12_RESOURCE_STATES oldState = t.State;
         const uint32_t oldLevels = t.Levels;
         const uint32_t defined = t.DefinedLevels;
@@ -559,7 +559,8 @@ namespace Conqueror::D12GL
         auto& core = Core::Get();
         if (b.GpuOwned)
         {
-            // GPU'ya ait arabellek köşe / indeks / sabit arabellek olarak: GPU'daki içerik (okuma durumunda)
+            // A buffer owned by the GPU as a vertex / index / constant buffer: the contents on the GPU (in
+            // the read state)
             if (!StorageBuffer(b))
                 return 0;
             TransitionStorage(b, D3D12_RESOURCE_STATE_GENERIC_READ);
@@ -588,7 +589,8 @@ namespace Conqueror::D12GL
             return b.GpuAddress;
         }
         const size_t bytes = std::min<size_t>(b.Shadow.size(), (size_t)need);
-        // Bu kare yazılan devingen veri (ya da kare içinde birden çok yazılan) halkadan; kararlı veri kalıcı arabellekte
+        // The dynamic data written this frame (or written several times within the frame) from the ring; stable data in
+        // a persistent buffer
         const bool ring = b.WriteFrame == frame && (b.WritesThisFrame > 1 || b.Usage != GL_STATIC_DRAW);
         DX12::UploadAlloc a = core.AllocUpload(need, 256);
         if (!a.Cpu)
@@ -616,7 +618,7 @@ namespace Conqueror::D12GL
                 {
                     b.Dedicated = nullptr;
                     b.DedicatedSize = 0;
-                    b.GpuAddress = a.Gpu;   // kalıcı arabellek yok: halkadan (bu kare)
+                    b.GpuAddress = a.Gpu;   // no persistent buffer: from the ring (this frame)
                     b.GpuIsRing = true;
                     b.RingFrame = frame;
                     b.GpuVersion = b.Version;
@@ -628,7 +630,8 @@ namespace Conqueror::D12GL
                 b.DedicatedSize = capacity;
                 b.DedicatedState = D3D12_RESOURCE_STATE_COPY_DEST;
             }
-            // Kopya komut listesinde sıralanır: önceki çizimler eski içeriği görür (GL anlamı)
+            // The copy is ordered in the command list: earlier draws see the old contents (GL
+            // semantics)
             core.Barrier(b.Dedicated, b.DedicatedState, D3D12_RESOURCE_STATE_COPY_DEST);
             core.List()->CopyBufferRegion(b.Dedicated, 0, a.Resource, a.Offset, need);
             core.Barrier(b.Dedicated, D3D12_RESOURCE_STATE_COPY_DEST, kBufferRead);
@@ -664,8 +667,8 @@ namespace Conqueror::D12GL
         b.GpuIsRing = false;
     }
 
-    // ── Hesaplama (307): depolama görüntüleri ve GPU'ya ait arabellekler ──
-    // glBindImageTexture: doku ALLOW_UNORDERED_ACCESS bayrağıyla yeniden oluşturulup içeriği kopyalanır (her hedefe baştan konmaz)
+    // ── Compute (307): storage images and buffers owned by the GPU ──
+    // glBindImageTexture: the texture is recreated with the ALLOW_UNORDERED_ACCESS flag and its contents are copied (not put on every target from the start)
     bool EnsureStorageImage(Texture& t)
     {
         if (!t.Image)
@@ -724,7 +727,7 @@ namespace Conqueror::D12GL
         return d.Handle;
     }
 
-    // Salt okunur depolama görüntüsü (imageLoad -> Texture2D.Load): tek düzeyli kaynak görünümü
+    // A read-only storage image (imageLoad -> Texture2D.Load): a single-level resource view
     D3D12_CPU_DESCRIPTOR_HANDLE GetLevelSRV(Texture& t, int level, int layer)
     {
         if (!t.Image)
@@ -739,8 +742,8 @@ namespace Conqueror::D12GL
         return d.Handle;
     }
 
-    // GPU'ya ait arabellek: varsayılan yığında, ALLOW_UNORDERED_ACCESS; oluşturulurken gölgenin tamamı, sonra yalnız CPU'nun yazdığı aralık
-    // komut listesinde kopyalanır (GPU'nun yazdığı kısım korunur)
+    // A buffer owned by the GPU: in the default heap, ALLOW_UNORDERED_ACCESS; when created the whole shadow copy, afterwards only the range
+    // the CPU wrote is copied in the command list (the part the GPU wrote is kept)
     ID3D12Resource* StorageBuffer(Buffer& b)
     {
         auto& core = Core::Get();
@@ -790,7 +793,8 @@ namespace Conqueror::D12GL
         return b.Storage;
     }
 
-    // Durum geçişi; UAV -> UAV ardışık erişimlerde UAV bariyeri (bir dispatch'in yazdığını sonraki görsün)
+    // State transition; a UAV barrier for consecutive UAV -> UAV accesses (so the next dispatch sees what
+    // one wrote)
     void TransitionStorage(Buffer& b, D3D12_RESOURCE_STATES state)
     {
         if (!b.Storage)

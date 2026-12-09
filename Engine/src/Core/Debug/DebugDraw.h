@@ -81,22 +81,23 @@ namespace Conqueror
         // ── Lifecycle ──
         static void Update(float deltaTime); // Automatically removes expired debug items
         static void Render(const glm::mat4& viewProjection);
-        // 291 / 331: editörün zamansal kenar yumuşatmalı 3D görünümü: bu karenin çizimleri sahneye çizilmez, kenar yumuşatma ve ton
-        // eşlemeden sonra son görüntünün üstüne çizilir (Unity gizmo'ları / Unreal editör ilkelleri gibi). Sahneye çizilince TAA geçmişine
-        // giriyor, seçim kalkınca ya da nesne silinince seçili nesnenin çarpıştırıcı çerçevesi soluk yeşil bir hayalet olarak kalıyordu.
-        // Defer: çizimleri ve matrisi saklar (Clear bu karede çizimleri silmez); RenderDeferred: bağlı hedefe (derinliği sahne derinliğinin
-        // kopyası) çizer ve temizler
+        // 291 / 331: the editor's 3D view with temporal anti-aliasing: this frame's draws are not drawn into the scene, they are drawn over
+        // the final image after anti-aliasing and tone mapping (like Unity gizmos / Unreal editor primitives). Drawn into the scene they
+        // went into the TAA history, and when the selection was cleared or the object deleted, the selected object's collider frame stayed
+        // as a pale green ghost. Defer: keeps the draws and the matrix (Clear does not delete the draws this frame); RenderDeferred: draws
+        // into the bound target (its depth a copy of the scene depth) and clears
         static void Defer(const glm::mat4& viewProjection);
         static bool HasDeferred();
-        // keep: ertelenen çizgiler çizildikten sonra silinmez (Game görünümünün yeniden çizimi: sonraki gerçek karede yine gerekir)
+        // keep: the deferred lines are not deleted after drawing (the Game view's redraw: needed again on the next real frame)
         static void RenderDeferred(bool keep = false);
-        // 365: ertelenen derinlik testli çizgiler sahne derinliğiyle parça gölgelendiricide karşılaştırılır (yüzeyin o pikseldeki eğimi kadar
-        // payla). outputRect: sahnenin çizildiği dikdörtgen (x, y, w, h, hedef pikseli); projection: kameranın izdüşümü. Verilmezse eski yol
-        // (kopyalanan derinliğe karşı donanım testi ve sabit pay)
+        // 365: the deferred depth-tested lines are compared with the scene depth in the fragment shader (with a margin as large as the
+        // surface's slope at that pixel). outputRect: the rectangle the scene is drawn in (x, y, w, h, target pixels); projection: the
+        // camera's projection. If not given, the old path (a hardware test against the copied depth and a fixed margin)
         static void SetDeferredSceneDepth(uint32_t depthTexture, const glm::vec4& outputRect, const glm::mat4& projection);
-        // Çizilecek çizgi / dolu şekil / yazı var mı (yoksa erteleme için sahne derinliği kopyalanmaz)
+        // Are there lines / filled shapes / texts to draw (otherwise the scene depth is not copied for
+        // deferring)
         static bool HasContent();
-        static void DropDeferred();   // ertelenip çizilmeyen (görünüm bu karede son görüntüyü çizmedi) çizimler atılır
+        static void DropDeferred();   // deferred draws that were not drawn (the view did not draw a final image this frame) are dropped
         static void Clear(); // Clears all current items instantly
         static void ClearTimed();
         static void ClearAll();

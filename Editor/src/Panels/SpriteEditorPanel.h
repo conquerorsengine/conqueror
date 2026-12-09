@@ -18,16 +18,17 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Unity Sprite Editor karşılığı: otomatik / ızgara dilimleme, elle dikdörtgen
-    // oluşturma ve düzenleme (taşı, boyutlandır), pivot, 9-slice kenarlıkları,
-    // kırpma, geri al/yinele; sonuç "<doku>.cqsprite" olarak kaydedilir.
-    // Sol üst menüdeki modlar: Sprite Editor, Custom Outline (çizim ağı), Custom Physics Shape (Polygon Collider 2D),
-    // Secondary Textures (_NormalMap, _MaskTex ...) ve Skinning Editor (kemik, ağ, ağırlık; SpriteEditorModes.cpp).
+    // The counterpart of the Unity Sprite Editor: automatic / grid slicing, creating and editing rectangles by hand
+    // (move, resize), pivot, 9-slice borders, trimming, undo / redo; the result is saved as "<texture>.cqsprite". The
+    // modes in the top-left menu: Sprite Editor, Custom Outline (the draw mesh), Custom Physics Shape (Polygon
+    // Collider 2D), Secondary Textures (_NormalMap, _MaskTex ...) and Skinning Editor (bones, mesh, weights;
+    // SpriteEditorModes.cpp).
     class SpriteEditorPanel
     {
     public:
         enum class EditorMode { Sprite = 0, Outline, Physics, Secondary, Skin };
-        // Yeni araçlar sona eklenir (otomasyon / kayıtlar). Unity Skinning Editor: Create Edge, Split Edge
+        // New tools are appended at the end (automation / saves). Unity Skinning Editor: Create Edge,
+        // Split Edge
         enum class SkinTool { PreviewPose = 0, EditBone, CreateBone, SplitBone, AutoGeometry, EditGeometry, CreateVertex, AutoWeights, WeightSlider, WeightBrush,
                               CreateEdge, SplitEdge };
 
@@ -42,7 +43,7 @@ namespace Conqueror::Editor
         SpriteSheet& GetSheet() { return m_Sheet; }
         bool IsDirty() const { return m_Dirty; }
 
-        // Otomasyon/test için dilimleme
+        // Slicing for automation / tests
         void SliceGridBySize(glm::ivec2 cell, glm::ivec2 offset = {}, glm::ivec2 padding = {});
         void SliceGridByCount(glm::ivec2 count);
         void SliceAutomatic();
@@ -53,23 +54,27 @@ namespace Conqueror::Editor
         int GetSelectedSprite() const { return m_Selected; }
         glm::vec2 CanvasPoint(const glm::vec2& texturePixel) const { return TexToScreen(texturePixel); }
 
-        // Custom Outline / Custom Physics Shape: seçili dilim (seçim yoksa hepsi) için saydam olmayan bölgenin dış çizgisi
+        // Custom Outline / Custom Physics Shape: the outline of the non-transparent region for the selected slice (all if
+        // nothing is selected)
         void GenerateShapes(float tolerance);
 
-        // Skinning Editor (seçili dilim)
+        // Skinning Editor (the selected slice)
         void SetSkinTool(SkinTool tool);
         int SkinAddBone(const glm::vec2& start, const glm::vec2& tip, int parent);
         void SkinAutoGeometry(int density, int alphaTolerance);
         void SkinAutoWeights();
         void SkinSetPose(int bone, float degrees);
         void SkinResetPose();
-        // Unity Create Edge: a-b köşeleri arasında kalıcı kenar (ağ yeniden üçgenlenir; kenarı kesen üçgenler kaldırılıp iki yanı doldurulur)
+        // Unity Create Edge: a permanent edge between vertices a-b (the mesh is retriangulated; the triangles crossing the edge are removed
+        // and both sides are filled)
         bool SkinCreateEdge(int a, int b, std::string* error = nullptr);
-        // Unity Split Edge: a-b kenarını t (0..1) noktasında böler; yeni köşe
+        // Unity Split Edge: splits the a-b edge at t (0..1); the new vertex
         int SkinSplitEdge(int a, int b, float t);
-        // Unity Bone Influence: kemiğin bu sprite'ı etkileyip etkilemediği; kapanınca ağırlıkları kalkar
+        // Unity Bone Influence: whether the bone affects this sprite; when turned off its weights are
+        // removed
         void SkinSetBoneInfluence(int bone, bool influence);
-        // Unity Copy Rig / Paste Rig: kemikler (ve ağ + ağırlıklar) dilim boyutuna ölçeklenerek kopyalanır
+        // Unity Copy Rig / Paste Rig: the bones (and the mesh + weights) are copied scaled to the slice
+        // size
         void SkinCopyRig();
         bool SkinPasteRig(bool bones, bool mesh);
         bool SkinHasEdge(int a, int b) const;
@@ -120,45 +125,45 @@ namespace Conqueror::Editor
 
         std::filesystem::path m_TexturePath;
         std::shared_ptr<Texture2D> m_Texture;
-        std::vector<uint8_t> m_Pixels; // RGBA8, satır 0 = üst
+        std::vector<uint8_t> m_Pixels; // RGBA8, row 0 = top
         int m_Width = 0, m_Height = 0;
 
         SpriteSheet m_Sheet;
         EditorMode m_Mode = EditorMode::Sprite;
-        bool m_ReadOnly = false;   // Packages varlığı: yalnız görüntülenir (Unity: "the asset is not editable")
+        bool m_ReadOnly = false;   // A Packages asset: only shown (Unity: "the asset is not editable")
         bool m_Dirty = false;
         int m_Selected = -1;
 
         std::vector<std::vector<SpriteDef>> m_UndoStack;
         std::vector<std::vector<SpriteDef>> m_RedoStack;
 
-        // Görünüm
+        // View
         ImVec2 m_CanvasMin{ 0, 0 }, m_CanvasSize{ 0, 0 };
         glm::vec2 m_Pan{ 0.0f };
         float m_Zoom = 1.0f;
         bool m_RequestFrame = true;
         bool m_ShowGrid = true;
 
-        // Etkileşim
+        // Interaction
         DragMode m_Drag = DragMode::None;
         glm::vec2 m_DragStartTex{ 0.0f };
         glm::vec4 m_DragStartRect{ 0.0f };
         glm::vec4 m_DragStartBorder{ 0.0f };
         bool m_DragPushedUndo = false;
 
-        // Dilimleme ayarları
-        int m_SliceType = 0;       // 0 Otomatik, 1 Hücre boyutu, 2 Hücre sayısı
+        // Slicing settings
+        int m_SliceType = 0;       // 0 Automatic, 1 Cell size, 2 Cell count
         glm::ivec2 m_CellSize{ 32, 32 };
         glm::ivec2 m_CellCount{ 4, 4 };
         glm::ivec2 m_Offset{ 0, 0 };
         glm::ivec2 m_Padding{ 0, 0 };
-        int m_SlicePivot = 0;      // ön ayar indeksi
+        int m_SlicePivot = 0;      // preset index
         bool m_SliceKeepExisting = false;
         bool m_SkipEmpty = true;
         int m_MinSize = 4;
 
         // Custom Outline / Physics Shape
-        int m_PolyPath = -1, m_PolyVertex = -1;     // seçili köşe
+        int m_PolyPath = -1, m_PolyVertex = -1;     // the selected vertex
         bool m_PolyDragging = false;
         bool m_PolyCreating = false;
         glm::vec2 m_PolyCreateStart{ 0.0f };
@@ -167,7 +172,7 @@ namespace Conqueror::Editor
         std::vector<std::vector<glm::vec2>> m_PolyClipboard;
         bool m_HasPolyClipboard = false;
 
-        // Secondary Textures: önizleme
+        // Secondary Textures: preview
         int m_SecondarySelected = -1;
         std::shared_ptr<Texture2D> m_SecondaryPreview;
         std::string m_SecondaryPreviewPath;
@@ -184,21 +189,21 @@ namespace Conqueror::Editor
         glm::vec2 m_BoneStart{ 0.0f };
         int m_BoneParent = -1;
         ImVec2 m_BonePressScreen{ 0, 0 };
-        std::vector<float> m_PoseRotation;          // radyan; yalnız önizleme, kaydedilmez
+        std::vector<float> m_PoseRotation;          // radians; preview only, not saved
         std::vector<glm::vec2> m_PoseOffset;
         int m_Density = 12;
         int m_AlphaTolerance = 1;
         bool m_GeometryWeights = true;
-        float m_BrushSize = 24.0f;                  // doku pikseli (yarıçap)
+        float m_BrushSize = 24.0f;                  // texture pixels (radius)
         float m_BrushHardness = 0.5f;
         float m_BrushStep = 0.15f;
         int m_BrushMode = 0;                        // 0 Add, 1 Subtract, 2 Smooth
         int m_SliderMode = 0;                       // 0 Add & Subtract, 1 Smooth
         float m_SliderValue = 0.0f;
         bool m_SliderPushedUndo = false;
-        int m_EdgeStart = -1;                       // Create Edge: zincirin son köşesi
-        std::string m_SkinMessage;                  // araç uyarısı (kenar ağın dışına çıkıyor ...)
-        // Unity Visibility: kemik ve ağ saydamlığı
+        int m_EdgeStart = -1;                       // Create Edge: the last vertex of the chain
+        std::string m_SkinMessage;                  // tool warning (the edge goes outside the mesh ...)
+        // Unity Visibility: bone and mesh transparency
         float m_BoneOpacity = 1.0f;
         float m_MeshOpacity = 1.0f;
         // Copy Rig panosu (dilim boyutuyla)

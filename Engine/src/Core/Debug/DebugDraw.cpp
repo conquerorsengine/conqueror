@@ -48,11 +48,11 @@ namespace Conqueror
     static DebugDrawData* s_Data = nullptr;
     static bool s_Deferred = false;
     static glm::mat4 s_DeferredViewProj(1.0f);
-    // 365: ertelenen çizimin sahne derinliği (SetDeferredSceneDepth; RenderDeferred'den sonra sıfırlanır)
+    // 365: the scene depth of a deferred draw (SetDeferredSceneDepth; reset after RenderDeferred)
     static uint32_t s_SceneDepthTex = 0;
     static glm::vec4 s_SceneDepthRect(0.0f);
     static glm::vec3 s_SceneDepthProj(0.0f);
-    static bool s_SceneDepthTesting = false;   // RenderLineBatch: derinlik testli çizgide donanım testi yerine gölgelendirici testi
+    static bool s_SceneDepthTesting = false;   // RenderLineBatch: a shader test instead of the hardware test for a depth-tested line
 
     void DebugDraw::Init()
     {
@@ -77,7 +77,7 @@ namespace Conqueror
             layout(location = 1) in vec4 a_Color;
             
             uniform mat4 u_ViewProjection;
-            uniform float u_DepthBias;   // sahne derinliği verilmeyen ertelenen çizim: kopyalanan derinliğe karşı sabit pay
+            uniform float u_DepthBias;   // a deferred draw without a scene depth: a fixed margin against the copied depth
             
             out vec4 v_Color;
             out vec3 v_Position;
@@ -101,10 +101,11 @@ namespace Conqueror
             uniform vec3 u_CameraPosition;
             uniform float u_FadeRadius;
             uniform float u_GridStep;
-            // 365: ertelenen çizimde derinlik testi burada: sahne derinliği (iç çözünürlük, titreşimli olabilir) ile, yüzeyin o pikseldeki
-            // eğimi kadar payla. Eskiden kopyalanan derinliğe karşı sabit 2e-4 NDC payı vardı: 5 m'de ~0.25 m (~36 piksel) ve uzaklığın
-            // karesiyle büyüyordu; yüzeyin arkasında kalan kenarlar köşelerde birkaç piksel görünüyordu. Yüzeyin üstündeki çizgi pikseli
-            // gerçek kenardan en çok ~1 iç piksel uzaktadır: yüzeyin bir iç piksellik derinlik değişiminin iki katı kadar pay yeterli
+            // 365: the depth test of a deferred draw is done here: against the scene depth (internal resolution, possibly jittered), with
+            // a margin as large as the surface's slope at that pixel. There used to be a fixed 2e-4 NDC margin against the copied depth:
+            // ~0.25 m (~36 pixels) at 5 m, growing with the square of the distance; edges behind a surface showed a few pixels at the
+            // corners. A line pixel above the surface is at most ~1 internal pixel from the real edge: a margin of twice the surface's
+            // depth change over one internal pixel is enough
             uniform int u_SceneTest = 0;
             uniform sampler2D u_SceneDepth;
             uniform vec4 u_OutRect;
@@ -121,12 +122,13 @@ namespace Conqueror
                 ivec2 p = clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1);
                 float c = texelFetch(u_SceneDepth, p, 0).r;
                 if (c >= 1.0)
-                    return false;   // gökyüzü
+                    return false;   // sky
                 float lc = LinDepth(c);
                 float l = LinDepth(gl_FragCoord.z);
                 if (l <= lc)
                     return false;
-                // Eğim: iki yandaki farkın küçüğü (siluetin öbür yanındaki yüzey sayılmaz); gökyüzü komşusu yok sayılır
+                // Slope: the smaller of the differences on both sides (the surface on the other side of a silhouette
+                // does not count); a sky neighbour is ignored
                 float s = 0.0;
                 for (int axis = 0; axis < 2; ++axis)
                 {
@@ -285,13 +287,13 @@ namespace Conqueror
         glm::vec3 min = center - size * 0.5f;
         glm::vec3 max = center + size * 0.5f;
         
-        // Alt yüz
+        // Bottom face
         Line(glm::vec3(min.x, min.y, min.z), glm::vec3(max.x, min.y, min.z), color);
         Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, min.y, max.z), color);
         Line(glm::vec3(max.x, min.y, max.z), glm::vec3(min.x, min.y, max.z), color);
         Line(glm::vec3(min.x, min.y, max.z), glm::vec3(min.x, min.y, min.z), color);
         
-        // Üst yüz
+        // Top face
         Line(glm::vec3(min.x, max.y, min.z), glm::vec3(max.x, max.y, min.z), color);
         Line(glm::vec3(max.x, max.y, min.z), glm::vec3(max.x, max.y, max.z), color);
         Line(glm::vec3(max.x, max.y, max.z), glm::vec3(min.x, max.y, max.z), color);
@@ -332,13 +334,13 @@ namespace Conqueror
             corners[i] = glm::vec3(transformed);
         }
         
-        // Alt yüz
+        // Bottom face
         Line(corners[0], corners[1], color);
         Line(corners[1], corners[2], color);
         Line(corners[2], corners[3], color);
         Line(corners[3], corners[0], color);
         
-        // Üst yüz
+        // Top face
         Line(corners[4], corners[5], color);
         Line(corners[5], corners[6], color);
         Line(corners[6], corners[7], color);
@@ -362,7 +364,7 @@ namespace Conqueror
             return;
         }
 
-        // Optimizasyon: Önceden hesaplanmış noktaları kullan, per-frame sin/cos hesaplama!
+        // Optimisation: use the precomputed points, no per-frame sin / cos!
         for (size_t i = 0; i < s_Data->UnitSphereLines.size(); i += 2)
         {
             glm::vec3 p1 = center + s_Data->UnitSphereLines[i] * radius;
@@ -384,13 +386,13 @@ namespace Conqueror
 
         float halfHeight = height * 0.5f - radius;
         
-        // Üst sphere
+        // Upper sphere
         Sphere(center + glm::vec3(0, halfHeight, 0), radius, color, duration, depthTested);
         
         // Alt sphere
         Sphere(center - glm::vec3(0, halfHeight, 0), radius, color, duration, depthTested);
         
-        // Dikey çizgiler
+        // Vertical lines
         Line(center + glm::vec3(radius, -halfHeight, 0), center + glm::vec3(radius, halfHeight, 0), color, duration, depthTested);
         Line(center + glm::vec3(-radius, -halfHeight, 0), center + glm::vec3(-radius, halfHeight, 0), color, duration, depthTested);
         Line(center + glm::vec3(0, -halfHeight, radius), center + glm::vec3(0, halfHeight, radius), color, duration, depthTested);
@@ -411,7 +413,7 @@ namespace Conqueror
         glm::vec3 end = origin + glm::normalize(direction) * length;
         Line(origin, end, color, duration, depthTested);
         
-        // Ok başı
+        // Arrow head
         glm::vec3 right = glm::cross(direction, glm::vec3(0, 1, 0));
         if (glm::length(right) < 0.001f)
             right = glm::cross(direction, glm::vec3(1, 0, 0));

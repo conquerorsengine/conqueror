@@ -7,10 +7,11 @@
 #include <cstdint>
 #include <string>
 
-// Window (Godot Window düğümü; Unity'de çoklu ekran Display.Activate yalnız ikinci monitöre tam ekran): oyunda ayrı bir işletim
-// sistemi penceresi. Camera'daki kamera bu pencereye çizer (kameraya Render Target eklenir, doku pencerede gösterilir); pencere
-// taşınır, boyutlanır, kapatma düğmesi close_requested sinyalini yayar ve betiklerde OnCloseRequested çağrılır. OpenGL bağlamı ana
-// pencereyle paylaşılır. Düzenleyicide Play'de de gerçek pencere açılır, oyun durunca kapanır.
+// Window (the Godot Window node; in Unity multi-display Display.Activate only goes fullscreen on a second monitor): a separate
+// operating system window in the game. The camera in Camera draws into this window (a Render Target is added to the camera, the
+// texture is shown in the window); the window is moved and resized, its close button emits the close_requested signal and
+// OnCloseRequested is called in scripts. The OpenGL context is shared with the main window. A real window opens on Play in the
+// editor too and closes when the game stops.
 namespace Conqueror
 {
     class Scene;
@@ -19,36 +20,37 @@ namespace Conqueror
     {
         std::string Title = "Window";
         glm::vec2 Size{ 640.0f, 360.0f };
-        glm::vec2 Position{ 120.0f, 120.0f };   // ekran koordinatı (sistem izin verirse; Wayland pencere yerini kendisi seçer)
+        glm::vec2 Position{ 120.0f, 120.0f };   // screen coordinate (if the system allows; Wayland picks the window position itself)
         bool Visible = true;
         bool Borderless = false;
         bool AlwaysOnTop = false;
         bool Resizable = true;
-        bool HideOnClose = true;                // kapatma düğmesi pencereyi gizler (kapalıysa yalnız sinyal / OnCloseRequested)
-        uint64_t Camera = 0;                    // bu pencereye çizen kamera (yalnız bu pencere için; ana kamera olmasın)
+        bool HideOnClose = true;                // the close button hides the window (if off, only the signal / OnCloseRequested)
+        uint64_t Camera = 0;                    // the camera drawing into this window (only for this window; it must not be the main camera)
 
-        // Çalışma zamanı
+        // Runtime
         void* Handle = nullptr;                 // GLFWwindow
         bool Open = false;
         bool Focused = false;
-        int Frames = 0;                         // gösterilen kare sayısı
-        bool ProbeRequest = false;              // test: sonraki gösterimde merkez bölgenin parlaklığı ölçülür
+        int Frames = 0;                         // the number of frames shown
+        bool ProbeRequest = false;              // test: the brightness of the centre region is measured on the next present
         float ProbeMean = -1.0f;
         glm::vec2 AppliedSize{ 0.0f }, AppliedPosition{ -1e9f };
         std::string AppliedTitle;
         bool AppliedVisible = false, AppliedTop = false;
-        uint32_t VertexArray = 0;               // pencere bağlamının VAO'su (VAO bağlamlar arasında paylaşılmaz)
+        uint32_t VertexArray = 0;               // the window context's VAO (VAOs are not shared between contexts)
     };
 
     namespace GameWindows
     {
-        // Oyunda her kare: pencereleri aç / güncelle / göster
+        // Every frame in the game: open / update / present the windows
         CQ_API void Update(Scene& scene);
-        // Oyun durunca: bu sahnenin pencereleri kapanır
+        // When the game stops: this scene's windows close
         CQ_API void ForgetScene(Scene* scene);
         CQ_API bool Show(Scene& scene, uint32_t entity, bool visible);
         CQ_API bool GrabFocus(Scene& scene, uint32_t entity);
-        // GPU kaynakları (OpenGL bağlamı kapanmadan önce; statik gölgelendirici çıkışta bağlamsız silinip çöküyordu)
+        // GPU resources (before the OpenGL context closes; the static shader was deleted without a context at exit
+        // and crashed)
         CQ_API void Shutdown();
     }
 

@@ -1,9 +1,9 @@
 #language GLSL
-// Snapdragon Game Super Resolution 2 (Qualcomm SGSR 2, 2-pass-fs), Upscale geçişi. Kaynak: SnapdragonStudios/snapdragon-gsr
+// Snapdragon Game Super Resolution 2 (Qualcomm SGSR 2, 2-pass-fs), the Upscale pass. Source: SnapdragonStudios/snapdragon-gsr
 // sgsr/v2/include/glsl_2_pass_fs/sgsr2_upscale.fs, Copyright (c) 2024 Qualcomm Innovation Center, Inc., BSD-3-Clause
-// (Include/ThirdParty/sgsr/LICENSE). Çıktı çözünürlüğünde çalışır: titreşimli iç çözünürlük karesinden 5 örnekli hızlı Lanczos
-// ile yükseltilmiş renk, Convert'in hareketiyle yeniden izdüşürülen geçmiş, örneklerin min / max / varyans kutusuna kırpılır ve
-// derinlik kırpma ile hareket miktarına göre karıştırılır. Parametreler Qualcomm'un örneğindeki gibi (scaleRatio, minLerpContribution).
+// (Include/ThirdParty/sgsr/LICENSE). Runs at the output resolution: the colour upscaled from the jittered internal-resolution frame
+// with a fast 5-sample Lanczos, the history reprojected with Convert's motion, clamped to the samples' min / max / variance box and
+// blended by the depth clip and the amount of motion. The parameters as in Qualcomm's sample (scaleRatio, minLerpContribution).
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -20,16 +20,16 @@ void main()
 layout(location = 0) out vec4 Output;
 in vec2 v_UV;
 
-uniform sampler2D u_PrevOutput;                 // önceki karenin çıktısı (geçmiş, çıktı çözünürlüğü)
-uniform sampler2D u_MotionDepthClipAlphaBuffer; // Convert çıktısı (iç çözünürlük)
-uniform sampler2D u_InputColor;                 // titreşimli iç çözünürlük karesi
+uniform sampler2D u_PrevOutput;                 // the previous frame's output (history, output resolution)
+uniform sampler2D u_MotionDepthClipAlphaBuffer; // Convert output (internal resolution)
+uniform sampler2D u_InputColor;                 // the jittered internal-resolution frame
 uniform vec2 u_RenderSize;
 uniform vec2 u_OutputSize;
 uniform vec2 u_RenderSizeRcp;
-uniform vec2 u_JitterOffset;                    // titreşim (iç çözünürlük pikseli, -0.5 .. 0.5)
-uniform vec2 u_ScaleRatio;                      // x: çıktı / iç genişlik, y: min(20, (çıktı alanı / iç alan)^3)
+uniform vec2 u_JitterOffset;                    // jitter (internal resolution pixels, -0.5 .. 0.5)
+uniform vec2 u_ScaleRatio;                      // x: output / internal width, y: min(20, (output area / internal area)^3)
 uniform float u_MinLerpContribution = 0.0;      // kamera 5 karedir duruyorsa 0.3
-uniform float u_Reset = 0.0;                    // geçmiş geçersiz: 1
+uniform float u_Reset = 0.0;                    // history invalid: 1
 uniform sampler2D u_FogDelta;                   // 367: display-space change from the previous camera's distance fog (Composite.cqsh)
 uniform int u_HasFogDelta = 0;
 
@@ -41,7 +41,7 @@ float FastLanczos(float base)
     return y_temp * y2;
 }
 
-// Bir örneğin Lanczos ağırlığı, kutu ağırlığı ve min / max / ortalama / varyans birikimi
+// A sample's Lanczos weight, box weight and the min / max / mean / variance accumulation
 void Accumulate(vec3 samplecolor, vec2 baseoffset, float kernelbias2, float curvebias, inout vec4 Upsampledcw, inout vec3 rectboxmin,
                 inout vec3 rectboxmax, inout vec3 rectboxcenter, inout vec3 rectboxvar, inout float rectboxweight)
 {
@@ -82,7 +82,7 @@ void main()
     if (u_HasFogDelta == 1)
         HistoryColor = max(HistoryColor + texelFetch(u_FogDelta, clamp(InputPos, ivec2(0), inMax), 0).xyz, vec3(0.0));
 
-    // Yükseltme ve kutu
+    // Upscale and box
     vec4 Upsampledcw = vec4(0.0);
     float biasmax = Biasmax_viewportXScale;
     float biasmin = max(1.0, 0.3 + 0.3 * biasmax);
@@ -148,7 +148,7 @@ void main()
     float basemin = min(basealpha, 0.1);
     basealpha = mix(basemin, basealpha, clamp(lerpcontribution, 0.0, 1.0));
 
-    // Karıştırma
+    // Blend
     float alphasum = max(EPSILON, basealpha + Upsampledcw.w);
     float alpha = clamp(Upsampledcw.w / alphasum + u_Reset, 0.0, 1.0);
     Upsampledcw.xyz = mix(HistoryColor, Upsampledcw.xyz, alpha);

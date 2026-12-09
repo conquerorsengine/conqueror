@@ -9,40 +9,42 @@ namespace Conqueror
 {
     class Material;
 
-    // Malzeme varlığı (Unity .mat / Unreal Material): taban rengi ve dokular, metalik / pürüzlülük, normal, ışıma,
-    // render modu ve Shader Graph tek bir .cqmat dosyasında. Mesh Renderer yalnız bu dosyaya başvurur; aynı dosyayı
-    // kullanan tüm nesneler tek malzeme nesnesini paylaşır (değişince hepsi güncellenir).
+    // Material asset (Unity .mat / Unreal Material): the base colour and textures, metallic / roughness, normal,
+    // emission, render mode and Shader Graph in a single .cqmat file. The Mesh Renderer refers only to this file;
+    // all objects using the same file share a single material object (all update when it changes).
     namespace MaterialAsset
     {
         constexpr const char* Extension = ".cqmat";
 
         CQ_API bool IsMaterialFile(const std::string& path);
-        // Önbellekli yükleme: aynı dosya için aynı nesne (bulunamazsa nullptr)
+        // Cached load: the same object for the same file (nullptr if not found)
         CQ_API std::shared_ptr<Material> Load(const std::string& path);
-        // Diske yaz; nesne bu yolun önbellek kaydı olur
+        // Write to disk; the object becomes this path's cache entry
         CQ_API bool Save(const std::shared_ptr<Material>& material, const std::string& path);
-        // Yeni malzeme dosyası (isteğe bağlı bir malzemenin kopyasıyla); oluşturulan nesne
+        // A new material file (optionally a copy of a material); the created object
         CQ_API std::shared_ptr<Material> Create(const std::string& path, const Material* from = nullptr);
-        // Malzemenin dosyası (önbellekte değilse boş)
+        // The material's file (empty if not in the cache)
         CQ_API std::string PathOf(const Material* material);
-        // Diskte değişen malzeme dosyalarını yerinde yeniden yükler (editör çağırır); değişen sayısı
+        // Reloads the material files changed on disk in place (the editor calls it); the number
+        // changed
         CQ_API int CheckFileChanges();
 
-        // Dosya taşındı / yeniden adlandırıldı: önbellek anahtarı ve varyantların üst yolu güncellenir
+        // The file was moved / renamed: the cache key and the variants' parent path are updated
         CQ_API void OnFileMoved(const std::string& from, const std::string& to);
 
-        // Motorla gelen salt okunur paket (Packages/Core): yeni 3D nesnelerin varsayılan malzemesi. Dama deseni nesneye yapışık
-        // (Unity gibi taşıyınca / döndürünce nesneyle gider), kareler ölçekte de 1 m kalır (nesne uzayında metre izdüşümü)
+        // The read-only package that comes with the engine (Packages/Core): the default material of new 3D objects. The checker
+        // pattern is stuck to the object (goes with the object when moved / rotated, as in Unity), the squares stay 1 m at any
+        // scale too (a metre projection in object space)
         CQ_API const std::string& DefaultGridPath();
         CQ_API std::shared_ptr<Material> DefaultGrid();
-        // Dünyaya sabit dama (Unreal WorldGridMaterial): eski sahnelerin varsayılanı; malzemesiz / eski biçimli nesneler bununla
-        // yüklenir, görünümleri değişmez
+        // A checker fixed to the world (Unreal WorldGridMaterial): the default of old scenes; objects without a material / in
+        // the old format are loaded with it, their look does not change
         CQ_API const std::string& DefaultGridWorldPath();
         CQ_API std::shared_ptr<Material> DefaultGridWorld();
-        // Motor kaynaklarındaki dosyalar (Packages) düzenlenemez
+        // Files in the engine resources (Packages) cannot be edited
         CQ_API bool IsReadOnly(const std::string& path);
 
-        // YAML metni (sahneye gömülü malzeme ve dosya aynı biçimi kullanır)
+        // YAML text (a material embedded in a scene and a file use the same format)
         CQ_API std::string ToYaml(const Material& material);
         CQ_API bool FromYaml(const std::string& text, Material& material, std::string* error = nullptr);
     }

@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-// Curve varlığı (.cqcurve): Unreal Curve Float / Curve Vector / Curve Linear Color, Unity AnimationCurve karşılığı.
-//  - Her kanal bir anahtar dizisi; anahtar: zaman, değer, giriş / çıkış teğeti ve ara değerleme (Auto, Linear, Constant,
-//    Free / kırık teğet). Auto teğetler komşu anahtarlardan (Catmull-Rom, tepe ve çukurda düz) hesaplanır.
-//  - Ön / son sonsuzluk: Clamp (son değeri tut), Loop, PingPong, Linear (son eğimle devam).
-//  - Oyunda: CurveEvaluate("Assets/Curves/Jump.cqcurve", t) -> sayı (Float), {x, y, z} (Vector), {r, g, b, a} (Color).
+// Curve asset (.cqcurve): the counterpart of Unreal Curve Float / Curve Vector / Curve Linear Color and Unity AnimationCurve.
+//  - Each channel is an array of keys; a key: time, value, in / out tangent and interpolation (Auto, Linear, Constant,
+//    Free / broken tangent). Auto tangents are computed from the neighbouring keys (Catmull-Rom, flat at peaks and valleys).
+//  - Pre / post infinity: Clamp (hold the last value), Loop, PingPong, Linear (continue with the last slope).
+//  - In the game: CurveEvaluate("Assets/Curves/Jump.cqcurve", t) -> a number (Float), {x, y, z} (Vector), {r, g, b, a} (Color).
 namespace Conqueror
 {
     enum class CurveType : int { Float = 0, Vector, Color };
@@ -22,7 +22,7 @@ namespace Conqueror
     {
         float Time = 0.0f;
         float Value = 0.0f;
-        float InTangent = 0.0f;    // eğim (değer / saniye); Free modda kullanıcının
+        float InTangent = 0.0f;    // slope (value / second); the user's in Free mode
         float OutTangent = 0.0f;
         CurveKeyMode Mode = CurveKeyMode::Auto;
     };
@@ -33,9 +33,9 @@ namespace Conqueror
         std::vector<CurveKey> Keys;
 
         float Evaluate(float time, CurveInfinity pre, CurveInfinity post) const;
-        // Auto / Linear anahtarların teğetlerini yeniden hesapla, zamana göre sırala
+        // Recompute the tangents of the Auto / Linear keys, sort by time
         void Recalculate();
-        // Anahtar ekle (aynı zamanda varsa değerini değiştirir); eklenen anahtarın dizini
+        // Add a key (changes the value if one exists at the same time); the index of the added key
         int AddKey(float time, float value, CurveKeyMode mode = CurveKeyMode::Auto);
     };
 
@@ -46,11 +46,11 @@ namespace Conqueror
         CurveInfinity PreInfinity = CurveInfinity::Clamp;
         CurveInfinity PostInfinity = CurveInfinity::Clamp;
 
-        // Türün varsayılanı: Float 0->1 doğrusal, Vector üç kanal, Color beyazdan beyaza (RGBA)
+        // The type's default: Float 0->1 linear, Vector three channels, Color white to white (RGBA)
         static CurveAsset Default(CurveType type);
-        // Bütün kanallar; Float -> x, Vector -> xyz, Color -> rgba
+        // All channels; Float -> x, Vector -> xyz, Color -> rgba
         glm::vec4 Evaluate(float time) const;
-        // Anahtarların zaman ve değer aralığı (görünüm için)
+        // The time and value range of the keys (for the view)
         void Range(float& minTime, float& maxTime, float& minValue, float& maxValue) const;
         void Recalculate();
     };
@@ -61,7 +61,7 @@ namespace Conqueror
 
         CQ_API bool Save(const std::string& path, const CurveAsset& curve);
         CQ_API bool Load(const std::string& path, CurveAsset& out, std::string* error = nullptr);
-        // Önbellekli (dosya değişince yeniden okunur); yoksa nullptr
+        // Cached (re-read when the file changes); nullptr if none
         CQ_API const CurveAsset* Get(const std::string& path);
         CQ_API void Invalidate(const std::string& path);
         CQ_API const char* TypeName(CurveType type);

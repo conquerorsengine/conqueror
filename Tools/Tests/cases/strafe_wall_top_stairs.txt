@@ -1,11 +1,12 @@
 # template: fps
-# 342: TAA + NIS'te hareket ederken duvarların üst kenarı merdivenli / testere dişli görünüyor, durunca düzeliyordu (kullanıcının
-# 23-24. resimleri). Duvar boyunca bakarken yana yürüyünce kenarın üstündeki gökyüzü pikselleri ön nesnenin silüet bandında olduğu halde
-# kendi (gökyüzü) hareketleriyle duvarın eski yerinden geçmiş alıp "açılan alan" sayılıyor, geçmişleri her karede atılıyordu; hangisinin
-# atılacağı iç çözünürlüğün basamağına bağlı olduğundan kenar ham %67 merdiveni gibi kalıyordu. Artık bandın gökyüzü pikselleri FSR 2 /
-# yerel TAA gibi ön nesnenin hareketiyle geçmiş alır, açılma sayılmaz. Duvar üstü kenarının düz çizgiden sapması (merdiven kalıntısı,
-# piksel; kendi ölçümüm 30-560 sütunları): SSAA 0.06, yerel TAA 0.11, FSR AA + NIS 0.12, TAA + NIS eski 0.29 -> yeni 0.08. Aşağıdaki
-# ölçü (bölgedeki kenarın düz çizgiden sapması, yürürken 6 kare): eski 0.35-0.80, yeni 0.07-0.16
+# 342: with TAA + NIS, while moving the walls' top edge looked stair-stepped / serrated and settled when stopping (the user's images
+# 23-24). Strafing while looking along a wall, the sky pixels above the edge, although in the front object's silhouette band, took their
+# history with their own (sky) motion from the wall's old place, counted as "revealed" and had their history dropped every frame; since
+# which ones were dropped depended on the internal resolution's step, the edge stayed like the raw 67 % staircase. Now the sky pixels of
+# the band take their history with the front object's motion, like FSR 2 / native TAA, and do not count as revealed. The deviation of
+# the wall's top edge from a straight line (staircase residue, pixels; my own measure, columns 30-560): SSAA 0.06, native TAA 0.11, FSR
+# AA + NIS 0.12, TAA + NIS old 0.29 -> new 0.08. The measure below (the deviation of the edge in the region from a straight line, 6
+# frames while walking): old 0.35-0.80, new 0.07-0.16
 timeout 400
 wait 60
 focus Game

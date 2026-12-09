@@ -1,10 +1,11 @@
 using nativebridge;
 
-// Wheel Collider tabanlı araç (Unreal Vehicle şablonu karşılığı): motor tork eğrisi, otomatik vites kutusu,
-// hıza bağlı direksiyon, el freni, yere basma kuvveti, motor / lastik / çarpma sesleri, fren lambaları.
-// Tekerlekler bu varlığın Wheel Collider bileşenli çocuklarıdır (WheelFL, WheelFR, WheelRL, WheelRR).
-// Klavye: W / Yukarı gaz, S / Aşağı fren - geri, A D direksiyon, Space el freni, R pist üstüne sıfırla.
-// Gamepad: RT gaz, LT fren - geri, sol çubuk direksiyon, A el freni, Y sıfırla.
+// A vehicle based on Wheel Colliders (the counterpart of the Unreal Vehicle template): an engine torque
+// curve, an automatic gearbox, speed-dependent steering, the handbrake, downforce, engine / tyre / crash
+// sounds, brake lights. The wheels are this entity's children with Wheel Collider components (WheelFL,
+// WheelFR, WheelRL, WheelRR). Keyboard: W / Up throttle, S / Down brake - reverse, A D steering, Space
+// handbrake, R reset onto the track. Gamepad: RT throttle, LT brake - reverse, left stick steering, A
+// handbrake, Y reset.
 script VehicleController : ConquerorScript
 {
     [Header("Engine")]
@@ -20,21 +21,21 @@ script VehicleController : ConquerorScript
     public float shiftTime = 0.22;
 
     [Header("Chassis")]
-    public float brakeTorque = 3200.0;            // tekerlek başına
+    public float brakeTorque = 3200.0;            // per wheel
     public float handbrakeTorque = 6000.0;
     public float maxSteerAngle = 34.0;
     public float highSpeedSteerAngle = 14.0;
     public float steerSpeed = 10.0;
     public float maxSpeedKmh = 230.0;
-    public int driveMode = 0;                      // 0 arkadan itiş, 1 önden çekiş, 2 dört çeker
+    public int driveMode = 0;                      // 0 rear-wheel drive, 1 front-wheel drive, 2 four-wheel drive
     public float downforce = 0.25;
     public float airDrag = 0.42;                   // 0.5 * ro * Cd * A
-    public float antiRoll = 6500.0;                // N / sıkışma farkı
+    public float antiRoll = 6500.0;                // N / compression difference
     public bool tractionControl = true;
     public string frontWheels = "WheelFL,WheelFR";
     public string rearWheels = "WheelRL,WheelRR";
     public bool inputEnabled = true;
-    public bool autoFlipReset = true;              // ters dönüp kalınca 2.5 s sonra pistin üstüne bırak
+    public bool autoFlipReset = true;              // when it stays upside down, put it back on the track after 2.5 s
 
     [Header("Audio")]
     public string engineSound = "Engine Audio";
@@ -43,7 +44,7 @@ script VehicleController : ConquerorScript
     [Header("State")]
     public float speedKmh = 0.0;
     public float rpm = 900.0;
-    public int gear = 1;                           // -1 geri, 0 boş, 1.. ileri
+    public int gear = 1;                           // -1 reverse, 0 neutral, 1.. forward
     public float throttle = 0.0;
     public float steer = 0.0;
     public bool braking = false;
@@ -101,7 +102,7 @@ script VehicleController : ConquerorScript
         return list;
     }
 
-    // Test / yapay zekâ: belirli süre gaz (-1..1), direksiyon (-1..1)
+    // Test / AI: throttle (-1..1), steering (-1..1) for a given time
     func Drive(t, s, seconds)
     {
         testThrottle = t;
@@ -116,7 +117,7 @@ script VehicleController : ConquerorScript
         resetYaw = yaw;
     }
 
-    // Pistin üstüne, son geçilen kontrol noktasına dik bırak
+    // Put it on the track, upright, at the last checkpoint passed
     func ResetVehicle()
     {
         Teleport(resetPos.x, resetPos.y + 0.6, resetPos.z);
@@ -128,7 +129,7 @@ script VehicleController : ConquerorScript
         steer = 0.0;
     }
 
-    // Tork eğrisi: rölantiden tepe torka yükselir, sonra düşer (0..1)
+    // Torque curve: rises from idle to the peak torque, then drops (0..1)
     func TorqueCurve(r)
     {
         if (r < peakTorqueRpm)
@@ -190,7 +191,7 @@ script VehicleController : ConquerorScript
             testTime -= dt;
         }
 
-        // Kontrol kapalı (geri sayım, yarış sonu): fren basılı, gaz yok
+        // Control off (countdown, race end): brake held, no throttle
         var parked = !inputEnabled && testTime <= 0.0;
         var v = GetLinearVelocity();
         var f = GetForward();
@@ -198,17 +199,18 @@ script VehicleController : ConquerorScript
         speedKmh = forwardSpeed * 3.6;
         var absKmh = MathAbs(speedKmh);
 
-        // Vites: dururken fren = geri vites, geri giderken gaz = ileri
+        // Gears: braking while still = reverse gear, throttle while reversing = forward
         if (gear > 0 && inBrake > 0.1 && forwardSpeed < 0.8 && inThrottle < 0.1) { gear = -1; }
         else if (gear < 0 && inThrottle > 0.1 && forwardSpeed > -0.8) { gear = 1; }
         var accel = gear < 0 ? inBrake : inThrottle;
         var brake = gear < 0 ? inThrottle : inBrake;
 
         var driven = driveMode == 1 ? front : (driveMode == 2 ? all : rear);
-        // Devir aracın hızından (patinajda tekerlek devri değil): v / (2 pi r) * vites * son oran
+        // The RPM from the vehicle's speed (not the wheel RPM when spinning): v / (2 pi r) * gear *
+        // final ratio
         var speedRpm = MathAbs(forwardSpeed) / (6.2831853 * wheelRadius) * 60.0 * MathAbs(Ratio()) * finalDrive;
         var targetRpm = MathMax(idleRpm, speedRpm);
-        // Debriyaj: kalkışta devir gazla yükselir
+        // Clutch: at take-off the RPM rises with the throttle
         if (gear == 1 || gear == -1) { targetRpm = MathMax(targetRpm, idleRpm + accel * 2400.0 * MathClamp01(1.0 - absKmh / 30.0)); }
         if (gear > 0 && accel < 0.05) { targetRpm = MathMax(idleRpm, speedRpm); }
         if (shiftTimer > 0.0) { targetRpm = MathMax(idleRpm, targetRpm * 0.85); }
@@ -230,15 +232,16 @@ script VehicleController : ConquerorScript
         throttle = accel;
         braking = brake > 0.05;
 
-        // Hıza bağlı direksiyon
+        // Speed-dependent steering
         var hs = MathClamp01(absKmh / 160.0);
         var maxSteer = MathLerp(maxSteerAngle, highSpeedSteerAngle, hs);
         steer = MathLerp(steer, inSteer, 1.0 - MathExp(-steerSpeed * dt));
         SetWheels(front, "SteerAngle", steer * maxSteer);
 
-        // Çekiş kontrolü: tahrik tekerleği patinaj yapıyorsa tork kısılır
+        // Traction control: the torque is cut if a drive wheel is spinning
         var driveSlip = 0.0;
-        // Gerçek patinaj: tekerlek çevre hızı ile aracın hızı arasındaki fark (oran)
+        // The real slip: the difference between the wheel's rim speed and the vehicle's speed
+        // (ratio)
         foreach (var dw in driven)
         {
             var surf = EntityGetComponentField(dw, "WheelCollider", "RPM") / 60.0 * 6.2831853 * wheelRadius;
@@ -257,13 +260,13 @@ script VehicleController : ConquerorScript
         SetWheels(driven, "MotorTorque", per);
         if (parked) { torque = 0.0; brake = 0.55; braking = true; SetWheels(driven, "MotorTorque", 0.0); }
         var bt = brake * brakeTorque;
-        // Gazsız motor freni
+        // Engine braking without throttle
         if (accel < 0.05 && brake < 0.05) { bt = 60.0; }
         SetWheels(front, "BrakeTorque", bt);
         SetWheels(rear, "BrakeTorque", handbrake ? handbrakeTorque : bt);
         if (handbrake)
         {
-            // El freni: arka tekerlekler yanal tutunmasını kaybeder (drift)
+            // Handbrake: the rear wheels lose their lateral grip (drift)
             SetWheels(rear, "SideStiffness", 0.45);
         }
         else { SetWheels(rear, "SideStiffness", 1.0); }
@@ -279,7 +282,8 @@ script VehicleController : ConquerorScript
                 slip = MathMax(slip, MathAbs(EntityGetComponentField(w, "WheelCollider", "ForwardSlip")));
             }
         }
-        // Denge çubuğu: aynı akstaki tekerleklerin sıkışma farkı kadar karşı kuvvet
+        // Anti-roll bar: a counter force as large as the compression difference of the wheels on
+        // the same axle
         AntiRoll(front);
         AntiRoll(rear);
 
@@ -294,7 +298,7 @@ script VehicleController : ConquerorScript
         var sp = MathSqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         if (sp > 0.1) { ApplyForce(-v.x * sp * airDrag, -v.y * sp * airDrag, -v.z * sp * airDrag); }
 
-        // Çarpma: ani hız kaybı
+        // Crash: a sudden loss of speed
         impactCooldown -= dt;
         if (lastVel != null && impactCooldown <= 0.0)
         {
@@ -325,7 +329,7 @@ script VehicleController : ConquerorScript
         var up = GetUp();
         var pa = EntityGetWorldPosition(a);
         var pb = EntityGetWorldPosition(b);
-        // Sıkışan taraf yukarı, açılan taraf aşağı itilir (gövde yatmasını azaltır)
+        // The compressed side is pushed up, the extended side down (reduces the body roll)
         if (ca > 0.0) { AddForceAtPosition(up.x * force, up.y * force, up.z * force, pa.x, pa.y, pa.z); }
         if (cb > 0.0) { AddForceAtPosition(-up.x * force, -up.y * force, -up.z * force, pb.x, pb.y, pb.z); }
     }

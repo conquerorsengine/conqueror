@@ -1,10 +1,10 @@
 using nativebridge;
 
-// Gün/gece döngüsü: bu nesnedeki Directional Light'ı günün saatine göre döndürür ve renklendirir.
-// timeOfDay: 0-24 (6 = gün doğumu, 12 = öğle, 18 = gün batımı). dayLengthSeconds: tam bir günün süresi.
-// Gece ışık ayın ışığıdır (güneşin karşısında, gökte; soluk mavi): eskiden ışık ufkun altından yukarı vurup sahneyi
-// tamamen karartıyordu. driveFog: sis rengi saate göre (gündüz sahnenin sis rengi, gün batımında sıcak, gece lacivert);
-// yoksa karanlık sahnede gündüz renkli sis her şeyi düz griye boyuyordu.
+// Day / night cycle: rotates and colours the Directional Light on this object by the time of day. timeOfDay: 0-24 (6 =
+// sunrise, 12 = noon, 18 = sunset). dayLengthSeconds: the length of a full day. At night the light is the moon's
+// (opposite the sun, in the sky; pale blue): the light used to shine up from below the horizon and darken the scene
+// completely. driveFog: the fog colour by the time (the scene's fog colour by day, warm at sunset, navy at night);
+// otherwise a day-coloured fog painted everything flat grey in a dark scene.
 script DayNightCycle : ConquerorScript
 {
     public float timeOfDay = 8.0;
@@ -41,13 +41,15 @@ script DayNightCycle : ConquerorScript
         var me = GetEntityId();
         var light = SunLight(timeOfDay, maxIntensity);
         sunHeight = light.height;
-        // Gündüz ışık güneştir; gece güneşin tam karşısındaki aydır (gökte). Geçiş ufukta: o anda güneş de ay da
-        // en sönük olduğundan yön değişimi görünmez.
+        // By day the light is the sun; at night it is the moon exactly opposite the sun (in the sky). The switch
+        // is at the horizon: at that moment both the sun and the moon are at their dimmest, so the change of
+        // direction does not show.
         var night = MathClamp01(-light.height * 4.0);
         var angle = MathRepeat((timeOfDay - 6.0) / 12.0 * 180.0, 360.0);
         var elevation = light.height >= 0.0 ? angle : angle - 180.0;
         elevation = MathClamp(elevation, 6.0, 174.0);
-        // Motor ileri yönü -Z; X ekseni etrafında eğim = ışığın yüksekliği (doğu ufku 0, tepe -90)
+        // The engine's forward is -Z; the tilt around the X axis = the light's elevation (the
+        // eastern horizon 0, the zenith -90)
         SetRotation(-elevation, sunYaw, 0);
         if (EntityHasComponent(me, "DirectionalLight"))
         {
@@ -61,7 +63,7 @@ script DayNightCycle : ConquerorScript
         if (driveFog && dayFog != null)
         {
             var day = MathClamp01(light.height * 3.0);
-            var dusk = MathClamp01(1.0 - MathAbs(light.height) * 5.0);    // ufka yakın: sıcak
+            var dusk = MathClamp01(1.0 - MathAbs(light.height) * 5.0);    // near the horizon: warm
             var fr = MathLerp(0.035, dayFog.r, day);
             var fg = MathLerp(0.045, dayFog.g, day);
             var fb = MathLerp(0.085, dayFog.b, day);
@@ -73,18 +75,18 @@ script DayNightCycle : ConquerorScript
     }
 }
 
-// Saat -> güneş açısı, rengi ve şiddeti (editör önizlemesi de aynı eğriyi kullanır)
+// Time -> the sun's angle, colour and intensity (the editor preview uses the same curve)
 func SunLight(hour, maxIntensity)
 {
     var angle = (hour - 6.0) / 12.0 * 180.0;          // 6:00 = 0°, 12:00 = 90°, 18:00 = 180°
     var height = MathSin(MathDegToRad(angle));        // -1..1 (negatif: gece)
-    var day = MathClamp01(height * 3.0);              // ufka yakın yumuşak geçiş
-    var warm = 1.0 - MathClamp01(height * 2.2);       // alçak güneş: sıcak tonlar
+    var day = MathClamp01(height * 3.0);              // a soft transition near the horizon
+    var warm = 1.0 - MathClamp01(height * 2.2);       // low sun: warm tones
     var result = Map();
     result["elevation"] = MathClamp(angle, -20.0, 200.0);
     result["height"] = height;
     result["intensity"] = 0.05 + day * maxIntensity;
-    // Gün: beyazımsı sarı; şafak/gün batımı: turuncu; gece: soluk mavi
+    // Day: whitish yellow; dawn / sunset: orange; night: pale blue
     result["r"] = MathLerp(MathLerp(0.35, 1.0, day), 1.0, warm * day);
     result["g"] = MathLerp(MathLerp(0.42, 0.95, day), 0.62, warm * day);
     result["b"] = MathLerp(MathLerp(0.70, 0.88, day), 0.38, warm * day);

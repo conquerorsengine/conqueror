@@ -30,9 +30,9 @@ namespace Conqueror::Editor::VersionControl
         struct Cache
         {
             std::mutex Mutex;
-            std::unordered_map<std::string, FileStatus> Files;   // proje göreli yol -> durum
-            std::unordered_set<std::string> Tracked;             // Git: izlenen dosyalar (proje göreli)
-            std::string Project;                                  // önbelleğin ait olduğu proje klasörü
+            std::unordered_map<std::string, FileStatus> Files;   // project-relative path -> state
+            std::unordered_set<std::string> Tracked;             // Git: tracked files (project-relative)
+            std::string Project;                                  // the project folder the cache belongs to
             int ModeAtRefresh = 0;
             std::chrono::steady_clock::time_point Last{};
             std::atomic<bool> Running{ false };
@@ -59,7 +59,7 @@ namespace Conqueror::Editor::VersionControl
             return project ? &project->GetConfig().VersionControl : nullptr;
         }
 
-        // Proje göreli, '/' ayraçlı yol (proje dışındaysa boş)
+        // A project-relative path with '/' separators (empty if outside the project)
         std::string Relative(const std::string& path)
         {
             const std::string project = ProjectDir();
@@ -93,7 +93,7 @@ namespace Conqueror::Editor::VersionControl
                     return {};
                 return rel.generic_string();
             };
-            // İzlenen dosyalar (depo köküne göre)
+            // Tracked files (relative to the repository root)
             if (Run(root.string(), "git ls-files -z", out) == 0)
             {
                 size_t start = 0;
@@ -106,8 +106,8 @@ namespace Conqueror::Editor::VersionControl
                         start = i + 1;
                     }
             }
-            // Değişiklikler: XY yol (porcelain v1, depo köküne göre)
-            // --no-optional-locks: arka plan durumu index.lock almasın (Version Control penceresinin git commit / pull'u çakışmasın)
+            // Changes: XY path (porcelain v1, relative to the repository root). --no-optional-locks: the background status must not
+            // take index.lock (so it does not clash with the Version Control window's git commit / pull)
             if (Run(root.string(), "git --no-optional-locks status --porcelain=v1 -uall -z", out) == 0)
             {
                 size_t i = 0;
@@ -119,7 +119,7 @@ namespace Conqueror::Editor::VersionControl
                         end = out.size();
                     const std::string path = out.substr(i + 3, end - (i + 3));
                     i = end + 1;
-                    if (x == 'R' || x == 'C')   // yeniden adlandırma: ardından eski yol gelir
+                    if (x == 'R' || x == 'C')   // rename: the old path follows
                     {
                         const size_t old = out.find('\0', i);
                         i = old == std::string::npos ? out.size() : old + 1;
@@ -137,7 +137,7 @@ namespace Conqueror::Editor::VersionControl
                     files[rel] = st;
                 }
             }
-            // Git LFS kilitleri (sunucu gerektirir; yoksa sessizce atlanır)
+            // Git LFS locks (need a server; silently skipped otherwise)
             if (Run(root.string(), "git lfs locks --verify --json", out) == 0 && !out.empty() && out[0] == '{')
             {
                 auto field = [](const JSON::Value& v, const char* key) -> const JSON::Value* {
@@ -171,7 +171,7 @@ namespace Conqueror::Editor::VersionControl
             }
         }
 
-        // ---- Perforce: p4 -ztag fstat çıktısı (kayıtlar boş satırla ayrılır)
+        // ---- Perforce: p4 -ztag fstat output (records separated by empty lines)
         void RefreshPerforce(const std::string& project, const VersionControlSettings& s, std::unordered_map<std::string, FileStatus>& files,
                              std::unordered_set<std::string>& tracked)
         {
@@ -323,8 +323,9 @@ namespace Conqueror::Editor::VersionControl
 
         namespace
         {
-            // cd dir && (komut) </dev/null 2>hedef: zincirli komutların (a && b) hepsinin stderr'i yakalanır, stdin boş. LC_ALL=C: git / p4
-            // iletileri İngilizce (arayüz İngilizce; "not fully merged", "rejected" gibi iletiler yerel dilde aranamaz)
+            // cd dir && (command) </dev/null 2>target: the stderr of all chained commands (a && b) is captured, stdin is empty. LC_ALL=C:
+            // git / p4 messages in English (the UI is English; messages like "not fully merged", "rejected" cannot be searched in a local
+            // language)
             int RunShell(const std::string& dir, const std::string& command, const std::string& stderrTarget, std::string& output)
             {
                 output.clear();
@@ -378,7 +379,8 @@ namespace Conqueror::Editor::VersionControl
         std::string P4Command(const VersionControlSettings& s, const std::string& projectDir)
         {
             std::string exe = s.P4Executable.empty() ? std::string("p4") : s.P4Executable;
-            // Proje göreli yol (ör. Tools/p4) projeye göre çözülür; yalnız ad PATH'te aranır
+            // A project-relative path (e.g. Tools/p4) is resolved against the project; a bare name
+            // is searched in PATH
             if (exe.find('/') != std::string::npos || exe.find('\\') != std::string::npos)
             {
                 fs::path p(exe);
@@ -456,7 +458,7 @@ namespace Conqueror::Editor::VersionControl
         Cache& c = C();
         if (wait)
         {
-            // Süren yenileme bitsin, sonra yenisi
+            // Let the running refresh finish, then the new one
             while (c.Running)
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
@@ -485,7 +487,7 @@ namespace Conqueror::Editor::VersionControl
 
     bool Lock(const std::string& path, std::string* message)
     {
-        // Perforce: kilit için dosya açık olmalı (Unity de önce Check Out yapar)
+        // Perforce: the file must be open for a lock (Unity does a Check Out first too)
         if (Mode() == 2 && Get(path).Status != State::CheckedOut)
             if (!RunOperation(path, "", "edit", message))
                 return false;

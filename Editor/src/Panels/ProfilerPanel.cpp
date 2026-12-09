@@ -22,12 +22,12 @@ namespace Conqueror::Editor
             return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a * alphaScale));
         }
 
-        // Yığın sırası (alttan üste): Unity'deki gibi render en altta
+        // Stack order (bottom to top): render at the bottom as in Unity
         constexpr Category kStackOrder[] = { Category::Rendering, Category::Scripts, Category::Physics, Category::Animation, Category::GC,
                                              Category::UI, Category::Particles, Category::Audio, Category::AI, Category::Editor, Category::VSync,
                                              Category::Other };
 
-        // Takip edilen (en yeni) karede GPU henüz çözülmemişse, çözülmüş en yeni kare
+        // If the GPU has not resolved yet on the followed (newest) frame, the newest resolved frame
         const FrameData* LatestWithGPU()
         {
             const auto& frames = FrameProfiler::GetFrames();
@@ -39,7 +39,7 @@ namespace Conqueror::Editor
 
         double NiceCeil(double v)
         {
-            // Grafik ölçeği: 16.6 / 33.3 / 66.6 ms ve üstü için 1-2-5 dizisi
+            // Chart scale: 16.6 / 33.3 / 66.6 ms and a 1-2-5 sequence above
             const double steps[] = { 1.0, 2.0, 4.0, 8.0, 16.67, 33.33, 66.67, 100.0, 200.0, 500.0, 1000.0, 2000.0 };
             for (double s : steps)
                 if (v <= s)
@@ -102,7 +102,8 @@ namespace Conqueror::Editor
 
     void ProfilerPanel::OnImGuiRender(bool* open)
     {
-        // Unity gibi ilk açılışta yüzen pencere (oyun görünümü yanında görünür kalır); kullanıcı istediği yere yerleştirir
+        // A floating window on first open like Unity (stays visible next to the game view); the user docks it where they
+        // want
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowSize(ImVec2(std::min(1100.0f, vp->WorkSize.x * 0.8f), std::min(680.0f, vp->WorkSize.y * 0.75f)), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.55f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
@@ -115,7 +116,7 @@ namespace Conqueror::Editor
         DrawToolbar();
         ImGui::Separator();
 
-        // Üst: grafikler; alt: ayrıntılar. Arada sürüklenebilir ayırıcı.
+        // Top: charts; bottom: details. A draggable splitter between them.
         const float avail = ImGui::GetContentRegionAvail().y;
         m_ChartHeight = std::clamp(m_ChartHeight, 120.0f, std::max(120.0f, avail - 140.0f));
         DrawCharts(m_ChartHeight);
@@ -139,7 +140,7 @@ namespace Conqueror::Editor
     {
         const auto& frames = FrameProfiler::GetFrames();
 
-        // Kayıt düğmesi (kırmızı nokta)
+        // Record button (red dot)
         {
             const bool rec = m_Record;
             if (rec)
@@ -202,7 +203,7 @@ namespace Conqueror::Editor
             ImGui::TextDisabled(m_Record ? "Waiting for frames..." : "No frames recorded");
         }
 
-        // Sağ: dışa aktar
+        // Right: export
         const float exportW = ImGui::CalcTextSize(ICON_FA_FILE_EXPORT " Export Trace").x + ImGui::GetStyle().FramePadding.x * 2.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 8.0f, ImGui::GetWindowContentRegionMax().x - exportW));
         if (ImGui::Button(ICON_FA_FILE_EXPORT " Export Trace"))
@@ -228,13 +229,13 @@ namespace Conqueror::Editor
     {
         const float legendW = 280.0f;
         ImGui::BeginChild("##profcharts", ImVec2(0, height), ImGuiChildFlags_None);
-        // CPU grafiği en önemlisi: yüksekliğin ~%40'ı; diğer üçü kalanı paylaşır
+        // The CPU chart is the most important: ~40 % of the height; the other three share the rest
         const float usable = height - ImGui::GetStyle().ItemSpacing.y * 3.0f;
         const float cpuH = std::floor(usable * 0.4f);
         const float rowH = std::floor((usable - cpuH) / 3.0f);
         const float chartW = std::max(50.0f, ImGui::GetContentRegionAvail().x - legendW - ImGui::GetStyle().ItemSpacing.x);
 
-        // CPU (kategori göstergesi solda)
+        // CPU (category legend on the left)
         const float rowStartX = ImGui::GetCursorScreenPos().x;
         ImGui::BeginGroup();
         DrawLegend(legendW, cpuH);
@@ -275,7 +276,7 @@ namespace Conqueror::Editor
             DrawLineChart(titles[k], ImVec2(chartW, rowH), k);
             ImGui::SetCursorScreenPos(ImVec2(rowStartX, ImGui::GetCursorScreenPos().y));
         }
-        // İmleci taşıdıktan sonra bir öğe gönderilmeli (ImGui sınır kuralı)
+        // An item must be submitted after moving the cursor (ImGui's bounds rule)
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
         ImGui::EndChild();
     }
@@ -305,7 +306,7 @@ namespace Conqueror::Editor
                 if (!m_ShowCategory[ci])
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 char label[64];
-                // ###: kimlik sabit (değişen ms değeri tıklamayı yutmasın)
+                // ###: a fixed ID (so the changing ms value does not swallow the click)
                 if (sel)
                     std::snprintf(label, sizeof(label), "%s %.2f###cat%d", FrameProfiler::CategoryName(c), sel->CategoryMs[ci], ci);
                 else
@@ -335,10 +336,10 @@ namespace Conqueror::Editor
         if (hovered || ImGui::IsItemActive())
         {
             const float mx = ImGui::GetIO().MousePos.x;
-            // En yeni kare sağda
+            // The newest frame on the right
             long fromRight = (long)std::floor((pos.x + size.x - mx) / frameStep);
             long idx = (long)frames.size() - 1 - fromRight;
-            // Henüz kare kaydedilmemiş (boş) bölge
+            // The area with no frames recorded yet (empty)
             if (idx < 0)
                 return hovered;
             idx = std::min(idx, (long)frames.size() - 1);
@@ -386,7 +387,7 @@ namespace Conqueror::Editor
         auto yOf = [&](double ms) { return end.y - (float)(ms / scale) * (size.y - 4.0f); };
 
         dl->PushClipRect(pos, end, true);
-        // Yığılmış sütunlar (her kare bir sütun; geniş görünümde dolu alan gibi görünür)
+        // Stacked columns (each frame a column; looks like a filled area in a wide view)
         const size_t n = frames.size();
         for (size_t i = 0; i < n; ++i)
         {
@@ -406,7 +407,7 @@ namespace Conqueror::Editor
                 acc += f.CategoryMs[ci];
             }
         }
-        // 60 / 30 FPS kılavuzları
+        // 60 / 30 FPS guides
         for (double guide : { 16.667, 33.333, 66.667 })
         {
             if (guide > scale)
@@ -422,7 +423,7 @@ namespace Conqueror::Editor
             std::snprintf(label, sizeof(label), "%.1f ms", scale);
             dl->AddText(ImVec2(pos.x + 4.0f, pos.y + 2.0f), IM_COL32(255, 255, 255, 110), label);
         }
-        // Seçili kare
+        // Selected frame
         if (const FrameData* sel = SelectedFrameData())
         {
             for (size_t i = 0; i < n; ++i)
@@ -549,7 +550,7 @@ namespace Conqueror::Editor
             case View::Timeline: DrawTimeline(*frame); break;
             case View::GPU:
             {
-                // En yeni kare izleniyorsa GPU sonuçları birkaç kare geriden gelir
+                // If the newest frame is followed, the GPU results come a few frames behind
                 const FrameData* gpu = (frame->GPUMs < 0.0 && m_FollowLatest) ? LatestWithGPU() : frame;
                 if (gpu && gpu != frame)
                     ImGui::TextDisabled("Showing frame %llu (latest frame with GPU timings)", (unsigned long long)gpu->Index);
@@ -561,9 +562,9 @@ namespace Conqueror::Editor
 
     void ProfilerPanel::BuildTree(const FrameData& frame, std::vector<Node>& nodes) const
     {
-        // Aynı üst altındaki aynı adlı örnekler tek düğümde birleşir (Calls)
+        // Samples with the same name under the same parent merge into one node (Calls)
         nodes.clear();
-        nodes.push_back(Node{}); // kök
+        nodes.push_back(Node{}); // root
         std::vector<int> sampleNode(frame.Samples.size(), 0);
         std::map<std::pair<int, const char*>, int> lookup;
         for (size_t i = 0; i < frame.Samples.size(); ++i)
@@ -614,7 +615,7 @@ namespace Conqueror::Editor
             flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
         if (n.TotalMs > frameMs * 0.05)
             flags |= ImGuiTreeNodeFlags_DefaultOpen;
-        // Kategori rengi küçük şerit
+        // A small strip in the category colour
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x - 4.0f, p.y + 2.0f), ImVec2(p.x - 1.0f, p.y + ImGui::GetTextLineHeight() - 1.0f),
                                                   ToU32(FrameProfiler::CategoryColor(n.Cat)));
@@ -669,7 +670,7 @@ namespace Conqueror::Editor
         }
         else
         {
-            // Düz liste: aynı adlı düğümler toplanır
+            // Flat list: nodes with the same name are summed
             std::map<std::string, Node> flat;
             for (size_t i = 1; i < nodes.size(); ++i)
             {
@@ -711,7 +712,8 @@ namespace Conqueror::Editor
     {
         if (m_TimelineFrame != frame.Index)
         {
-            // Yeni kare: önceki yakınlaştırma görünür aralıkta kalsın, ama kareye sığmayan durumda sıfırla
+            // New frame: keep the previous zoom in the visible range, but reset it if it does not fit the
+            // frame
             m_TimelineFrame = frame.Index;
             if (m_TimelineSpanMs <= 0.0 || m_TimelineStartMs > frame.CPUMs)
             {
@@ -746,7 +748,7 @@ namespace Conqueror::Editor
         const float width = std::max(avail.x, 10.0f);
         auto xOf = [&](double ms) { return pos.x + (float)((ms - start) / span) * width; };
 
-        // Etkileşim: tekerlek yakınlaştırır (fare altındaki zaman sabit), sürükleme kaydırır
+        // Interaction: the wheel zooms (the time under the mouse stays fixed), dragging pans
         if (hovered)
         {
             const float wheel = ImGui::GetIO().MouseWheel;

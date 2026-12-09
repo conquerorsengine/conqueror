@@ -6,7 +6,7 @@
 #include <cstring>
 #include <unordered_set>
 
-// LuaQ sözcük çözümleyici + ayrıştırıcı. Luau tür söz dizimi (açıklamalar, type, ::) okunur ve atılır.
+// LuaQ lexer + parser. The Luau type syntax (annotations, type, ::) is read and discarded.
 namespace Conqueror::LuaQ::Detail
 {
     namespace
@@ -16,7 +16,7 @@ namespace Conqueror::LuaQ::Detail
             throw CompileError{ line, col, message };
         }
 
-        // ═══════════════════════════════════════════════ Sözcük çözümleyici
+        // ═══════════════════════════════════════════════ Lexer
         class Lexer
         {
         public:
@@ -110,7 +110,7 @@ namespace Conqueror::LuaQ::Detail
                 }
             }
 
-            // m_I '[' üzerinde: [=*[ ise seviye, değilse -1
+            // m_I on '[': the level if it is [=*[, otherwise -1
             int LongBracketLevel() const
             {
                 size_t j = m_I + 1;
@@ -166,7 +166,7 @@ namespace Conqueror::LuaQ::Detail
                                 NewLine(m_I);
                             else if (m_S[m_I] == 'z')
                             {
-                                // \z: sonraki boşlukları (satır sonları dahil) atla
+                                // \z: skip the following whitespace (line breaks included)
                                 ++m_I;
                                 while (m_I < m_S.size() && std::isspace((unsigned char)m_S[m_I]))
                                 {
@@ -239,7 +239,7 @@ namespace Conqueror::LuaQ::Detail
                     if (c == '.')
                     {
                         if (m_I + 1 < m_S.size() && m_S[m_I + 1] == '.')
-                            break;   // 1..2 birleştirme
+                            break;   // 1..2 concatenation
                         hexFloat = hexFloat || hex;
                         ++m_I;
                         continue;
@@ -250,7 +250,7 @@ namespace Conqueror::LuaQ::Detail
                 std::string text = m_S.substr(b, m_I - b);
                 if (hexFloat)
                 {
-                    // Lua 5.4 onaltılık kayan sayı (0x1p4, 0xA.8p0): Luau'da yok -> ondalık
+                    // A Lua 5.4 hexadecimal float (0x1p4, 0xA.8p0): not in Luau -> decimal
                     std::string clean;
                     for (char c : text) if (c != '_') clean += c;
                     char buf[64];
@@ -286,7 +286,7 @@ namespace Conqueror::LuaQ::Detail
             int m_Line = 1;
         };
 
-        // ═══════════════════════════════════════════════ Ayrıştırıcı
+        // ═══════════════════════════════════════════════ Parser
         const std::unordered_set<std::string>& Reserved()
         {
             static const std::unordered_set<std::string> s = {
@@ -341,7 +341,7 @@ namespace Conqueror::LuaQ::Detail
             }
 
         private:
-            // ─── Sözcük yardımcıları
+            // ─── Token helpers
             const Token& Peek(size_t k = 0) const
             {
                 const size_t i = std::min(m_P + k, m_T.size() - 1);
@@ -388,7 +388,7 @@ namespace Conqueror::LuaQ::Detail
                 return t.Text == "end" || t.Text == "else" || t.Text == "elseif" || t.Text == "until" || (m_InMatch && t.Text == "case");
             }
 
-            // ─── Türler (Luau): okunur, atılır
+            // ─── Types (Luau): read, discarded
             void SkipBalanced(const char* open, const char* close)
             {
                 int depth = 0;
@@ -398,7 +398,7 @@ namespace Conqueror::LuaQ::Detail
                         Error(Peek(), std::string("unbalanced '") + open + "'");
                     if (IsOp(open)) ++depth;
                     else if (IsOp(close)) --depth;
-                    // Tür içinde '>>' iki kapanış olabilir
+                    // Inside a type '>>' may be two closings
                     else if (std::string(close) == ">" && IsOp(">>")) depth -= 2;
                     Next();
                 } while (depth > 0);
@@ -414,7 +414,7 @@ namespace Conqueror::LuaQ::Detail
                 }
                 else if (IsOp("<"))
                 {
-                    // genel fonksiyon türü: <T>(T) -> T
+                    // a generic function type: <T>(T) -> T
                     SkipBalanced("<", ">");
                     if (IsOp("(")) { SkipBalanced("(", ")"); if (AcceptOp("->")) SkipType(); }
                 }
@@ -455,7 +455,7 @@ namespace Conqueror::LuaQ::Detail
                 ExpectName("type");
                 if (IsName("function"))
                 {
-                    // type function: gövdeyi normal fonksiyon gibi oku, at
+                    // type function: read the body like a normal function, discard it
                     Next();
                     Identifier("for type function");
                     ParseFuncBody(false, false);
@@ -609,7 +609,8 @@ namespace Conqueror::LuaQ::Detail
                 return ParseExprStatement();
             }
 
-            // defer(...) / defer "x" / defer {...} / defer = ... Lua çağrısı ya da atamasıdır; deyim ancak bir ad / anahtar sözcükle başlar
+            // defer(...) / defer "x" / defer {...} / defer = ... is a Lua call or assignment; the statement starts only with a name /
+            // keyword
             bool DeferFollows() const
             {
                 const Token& n = Peek(1);
@@ -757,7 +758,7 @@ namespace Conqueror::LuaQ::Detail
                     Error(Peek(), "expected 'function' after 'local async'");
                 if (IsOp("{") || IsOp("["))
                 {
-                    // LuaQ çözümleme: local {a, b} = t  /  local [x, y] = t
+                    // LuaQ destructuring: local {a, b} = t  /  local [x, y] = t
                     auto s = MakeStat(SK::Destructure, t);
                     s->ArrayPattern = IsOp("[");
                     const char* close = s->ArrayPattern ? "]" : "}";
@@ -854,7 +855,8 @@ namespace Conqueror::LuaQ::Detail
 
             StatP TryParseMatch()
             {
-                // "match" bir fonksiyon adı da olabilir (Lua uyumu): konu ifadesinden sonra 'case' gelmiyorsa geri sar
+                // "match" may also be a function name (Lua compatibility): rewind if no 'case' follows the subject
+                // expression
                 const size_t save = m_P;
                 const Token& t = Peek();
                 try
@@ -1050,7 +1052,7 @@ namespace Conqueror::LuaQ::Detail
                 }
                 else
                 {
-                    // ifade gövdesi: return ifade
+                    // expression body: return expression
                     const Token& r = Peek();
                     e->Func->Body = std::make_unique<Block>();
                     auto ret = MakeStat(SK::Return, r);
@@ -1063,7 +1065,7 @@ namespace Conqueror::LuaQ::Detail
                 return e;
             }
 
-            // ─── İfadeler
+            // ─── Expressions
             ExprP MakeExpr(EK kind, const Token& at)
             {
                 auto e = std::make_unique<Expr>();
@@ -1184,7 +1186,8 @@ namespace Conqueror::LuaQ::Detail
 
             ExprP ParseInterp(const Token& t)
             {
-                // `metin {ifade} metin`: parçalar ham kalır, ifadeler ayrı ayrıştırılır
+                // `text {expression} text`: the parts stay raw, the expressions are parsed
+                // separately
                 auto e = MakeExpr(EK::Interp, t);
                 const std::string& raw = t.Text;
                 std::string part;
@@ -1415,7 +1418,8 @@ namespace Conqueror::LuaQ::Detail
                     }
                     else if (IsOp("::") && !(Peek(1).Type == Tok::Name && IsOp("::", 2)))
                     {
-                        // Luau tür dönüşümü: atılır (::ad:: ise sonraki deyimin etiketi)
+                        // A Luau type cast: discarded (if ::name:: it is the label of the next
+                        // statement)
                         Next();
                         SkipType();
                     }

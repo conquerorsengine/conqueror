@@ -1,8 +1,8 @@
-// Car Configurator (Unreal Automotive / Product Configurator karşılığı): yuvarlak stüdyo sikloraması (zemin kavisle
-// duvara döner, ufuk çizgisi yok; beyaz ya da koyu), HDR yansımalar, LED halkalı krom kenarlı döner platform üstünde
-// Khronos CarConcept, aracın altında yumuşak temas gölgesi. Varyant setleri: boya, iç döşeme,
-// jant kaplaması, fren kaliperi; ortam (beyaz / koyu stüdyo, dış mekân), hazır kamera açıları + sürücü koltuğu,
-// araç üstündeki hotspot'lar (jant, kokpit, farlar), farlar, alan derinliği, fiyat.
+// Car Configurator (the counterpart of Unreal's Automotive / Product Configurator): a round studio cyclorama (the
+// floor curves into the wall, no horizon line; white or dark), HDR reflections, the Khronos CarConcept on a
+// turntable with an LED ring and a chrome edge, a soft contact shadow under the car. Variant sets: paint, interior,
+// rim finish, brake calipers; environment (white / dark studio, outdoor), preset camera angles + the driver's seat,
+// hotspots on the car (rim, cockpit, headlights), headlights, depth of field, price.
 // @EditorCamera 8.5 14 -145 0 0.7 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
 SceneSetSkybox("Assets/Studio/studio_small_09.hdr");
 RenderSettingSet("Environment.Sky", "Auto");
@@ -29,7 +29,7 @@ RenderSettingSet("Post.DepthOfField", true);
 RenderSettingSet("Post.Aperture", 4.0);
 RenderSettingSet("Post.FocalLength", 50.0);
 RenderSettingSet("Post.FocusDistance", 7.2);
-// Siklorama arka planı kendisi oluşturur: sis yok
+// The cyclorama makes the background itself: no fog
 RenderSettingSet("Fog.Enabled", false);
 
 var key = CreateEntity("Key Light");
@@ -45,7 +45,7 @@ func Softbox(name, x, y, z, pitch, yaw, w, h, intensity)
     EntityAddComponent(a, "AreaLight");
     EntitySetComponentField(a, "AreaLight", "Intensity", intensity);
     EntitySetComponentField(a, "AreaLight", "Size", {x: w, y: h});
-    EntitySetComponentField(a, "AreaLight", "Range", 13);   // siklorama duvarları (15 m) gölgede kalır: yumuşak ışık düşüşü
+    EntitySetComponentField(a, "AreaLight", "Range", 13);   // the cyclorama walls (15 m) stay in shadow: a soft light falloff
     EntitySetComponentField(a, "AreaLight", "Color", {r: 1, g: 0.98, b: 0.96});
     EntitySetRotation(a, pitch, yaw, 0);
     EntitySetTag(a, "Softbox");
@@ -56,8 +56,8 @@ Softbox("Softbox Left", -6.5, 2.8, 0, -10, -90, 3, 2.2, 5);
 Softbox("Softbox Right", 6.5, 2.8, 0, -10, 90, 3, 2.2, 5);
 Softbox("Softbox Back", 0, 2.6, 7, -12, 0, 4, 2, 3.5);
 
-// Stüdyo: 15 m yarıçaplı yuvarlak siklorama (zemin 10 m'den sonra 5 m yarıçapla kavislenip duvara döner).
-// Beyaz ve koyu iki kopya; ortam seçimi hangisinin açık olacağını belirler. Dış mekânda ikisi de kapanır, geniş zemin açılır.
+// Studio: a round cyclorama with a 15 m radius (after 10 m the floor curves into the wall with a 5 m radius). Two copies,
+// white and dark; the environment choice decides which one is on. Outdoors both turn off and a wide floor turns on.
 func StudioModel(name, path)
 {
     var e = CreateEntity(name);
@@ -71,10 +71,11 @@ EntitySetActive(darkCyc, false);
 var ground = Mesh("Outdoor Ground", "Cylinder", 0, -0.05, 0, 240, 0.1, 240, "", {r: 0.32, g: 0.33, b: 0.34, a: 1});
 EntitySetComponentField(ground, "MeshRenderer", "Roughness", 0.75);
 EntitySetActive(ground, false);
-// Döner platform (koyu grafit üst, krom kenar, tabanda LED şerit); araç bunun çocuğu
+// Turntable (a dark graphite top, a chrome edge, an LED strip at the base); the car is its child
 var table = StudioModel("Turntable", "Assets/Studio/Turntable.glb");
 
-// Araç (platformun çocuğu, fizik yok): gövde, iç döşeme, kaliperler, 4 tekerlek + jant, farlar, hotspot'lar
+// The car (the turntable's child, no physics): body, interior, calipers, 4 wheels + rims, headlights,
+// hotspots
 func AddPart(name, parent, path, x, y, z)
 {
     var e = CreateEntity(name);
@@ -87,7 +88,7 @@ func AddPart(name, parent, path, x, y, z)
 var MP = "Assets/Vehicles/Models/ConceptCar/";
 var car = CreateEntity("Car");
 EntitySetParent(car, table);
-EntitySetPosition(car, 0, 0.075, 0);   // platformun üst yüzü
+EntitySetPosition(car, 0, 0.075, 0);   // the top face of the turntable
 AddPart("Car Body", car, MP + "Body_Carmine.glb", 0, 0, 0);
 AddPart("Car Interior", car, MP + "Interior_Carmine.glb", 0, 0, 0);
 AddPart("Car Calipers", car, MP + "Calipers_Red.glb", 0, 0, 0);
@@ -112,9 +113,9 @@ for (var s = -1; s <= 1; s += 2)
     EntitySetTag(hl, "Headlight");
     EntitySetRotation(hl, -6, 0, 0);
 }
-// Temas gölgesi: aracın altında yarı saydam siyah elips düzlem (ışıksız, son rengin üstüne harmanlanır: parlak
-// platformun yansımalarını da karartır; albedo karartan decal koyu parlak yüzeyde görünmüyordu). Araçla döner,
-// tekerlek altları daha koyu.
+// Contact shadow: a semi-transparent black ellipse plane under the car (unlit, blended over the final colour:
+// it also darkens the glossy turntable's reflections; a decal darkening the albedo did not show on the dark
+// glossy surface). Turns with the car, darker under the wheels.
 var shadow = Mesh("Contact Shadow", "Plane", 0, 0, 0, 2.5, 1.0, 5.2, "", {r: 0, g: 0, b: 0, a: 0.92});
 EntitySetParent(shadow, car);
 EntitySetPosition(shadow, 0, 0.004, -0.08);
@@ -122,7 +123,7 @@ EntitySetComponentField(shadow, "MeshRenderer", "Texture", "Assets/Studio/Contac
 EntitySetComponentField(shadow, "MeshRenderer", "Unlit", true);
 EntitySetComponentField(shadow, "MeshRenderer", "CastShadows", false);
 EntitySetComponentField(shadow, "MeshRenderer", "ReceiveShadows", false);
-// Hotspot'lar: kameraya dönük halka simgesi (Configurator ışın ile seçer, nabız gibi atar)
+// Hotspots: a ring icon facing the camera (the Configurator picks it with a ray, it pulses)
 foreach (var hp in [{n: "Wheel", x: -1.12, y: 0.42, z: -1.485}, {n: "Interior", x: 0, y: 1.2, z: -0.3}, {n: "Lights", x: -0.72, y: 0.72, z: -2.3}])
 {
     var h = CreateEntity("Hotspot " + hp.n);
@@ -137,9 +138,9 @@ foreach (var hp in [{n: "Wheel", x: -1.12, y: 0.42, z: -1.485}, {n: "Interior", 
     EntitySetComponentField(h, "BillboardRenderer", "AlphaCutoff", 0.25);
     EntitySetComponentField(h, "BillboardRenderer", "Lit", false);
     EntityAddComponent(h, "Rigidbody");
-    EntitySetComponentField(h, "Rigidbody", "BodyType", "Kinematic");   // platformla döner
+    EntitySetComponentField(h, "Rigidbody", "BodyType", "Kinematic");   // turns with the turntable
     EntityAddComponent(h, "SphereCollider");
-    EntitySetComponentField(h, "SphereCollider", "Radius", 0.13);   // tıklaması kolay
+    EntitySetComponentField(h, "SphereCollider", "Radius", 0.13);   // easy to click
     EntitySetTag(h, "Hotspot");
 }
 
@@ -158,7 +159,7 @@ EntitySetRotation(cam, -12, 145, 0);
 var game = CreateEntity("Configurator");
 AddScript(game, "Assets/Scripts/Configurator.cqs");
 
-// Arayüz: solda model / seçim / fiyat, sağda seçenek paneli
+// UI: model / selection / price on the left, the options panel on the right
 var ui = UICreateCanvas("UI");
 EntitySetComponentField(ui, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(ui, "CanvasScaler", "MatchWidthOrHeight", 0.5);

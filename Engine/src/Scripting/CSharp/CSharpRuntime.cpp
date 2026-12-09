@@ -28,14 +28,14 @@
 #define CQ_PCLOSE pclose
 #endif
 
-// C# betikleri (.NET, hostfxr ile süreç içinde barındırılır)
+// C# scripts (.NET, hosted inside the process with hostfxr)
 // ──────────────────────────────────────────────────────────
 //     using Conqueror;
 //     using static Conqueror.NativeBridge;
 //
 //     public class Spinner : ScriptBehaviour
 //     {
-//         [Range(0, 360)] public float speed = 90f;    // Inspector alanı
+//         [Range(0, 360)] public float speed = 90f;    // Inspector field
 //         void Start() { Debug.Log("ready"); }
 //         void Update(float dt)
 //         {
@@ -44,9 +44,9 @@
 //         }
 //     }
 //
-// Projedeki tüm .cs dosyaları SDK'daki Roslyn derleyicisiyle (csc) tek bir derlemeye derlenir
-// (Library/ScriptAssemblies/Assembly-CSharp.dll). Derleme bellekten, toplanabilir bir
-// AssemblyLoadContext'e yüklenir: sıcak yeniden yüklemede örnekler alan adlarıyla yeni türlere taşınır.
+// All .cs files in the project are compiled into a single assembly with the SDK's Roslyn compiler (csc)
+// (Library/ScriptAssemblies/Assembly-CSharp.dll). The assembly is loaded from memory into a collectible
+// AssemblyLoadContext: on a hot reload the instances are carried over to the new types by field name.
 
 namespace Conqueror::Scripting
 {
@@ -68,7 +68,7 @@ namespace Conqueror::Scripting
         std::string ToNative(const std::string& s) { return s; }
 #endif
 
-        // hostfxr / coreclr_delegates işlev türleri (başlık dosyası gerektirmeden)
+        // hostfxr / coreclr_delegates function types (without needing a header file)
         using hostfxr_initialize_for_runtime_config_fn = int (*)(const char_t*, const void*, void**);
         using hostfxr_get_runtime_delegate_fn = int (*)(void*, int, void**);
         using hostfxr_close_fn = int (*)(void*);
@@ -82,7 +82,8 @@ namespace Conqueror::Scripting
             int32_t Dim;
             int64_t I;
             double X, Y, Z, W;
-            // 32 bit sistemlerde de 8 bayt (yapı her mimaride 64 bayt; i386 int64 / double'ı 4 bayta hizalar)
+            // 8 bytes on 32-bit systems too (the struct is 64 bytes on every architecture; i386 aligns int64
+            // / double to 4 bytes)
             union
             {
                 const char* Str;
@@ -109,7 +110,7 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        // "10.0.12" sürüm karşılaştırması
+        // "10.0.12" version comparison
         std::vector<int> ParseVersion(const std::string& v)
         {
             std::vector<int> parts;
@@ -131,7 +132,7 @@ namespace Conqueror::Scripting
                 if (!e.is_directory()) continue;
                 std::string name = e.path().filename().string();
                 if (name.empty() || !std::isdigit((unsigned char)name[0])) continue;
-                if (name.find('-') != std::string::npos) continue; // önizleme sürümlerini atla
+                if (name.find('-') != std::string::npos) continue; // skip preview versions
                 if (accept && !accept(e.path())) continue;
                 auto v = ParseVersion(name);
                 if (best.empty() || v > bestV)
@@ -164,7 +165,7 @@ namespace Conqueror::Scripting
             return "\"" + p.string() + "\"";
         }
 
-        // ── Değer dönüşümü ──
+        // ── Value conversion ──
         CQS::Value FromJson(const JSON::Value& j)
         {
             using CQS::Value;
@@ -236,7 +237,7 @@ namespace Conqueror::Scripting
             }
         }
 
-        // Dönen dizelerin ömrü: bir sonraki çağrıya kadar
+        // The lifetime of returned strings: until the next call
         thread_local std::string t_ResultBuffer;
         thread_local std::vector<std::string> t_ArgStrings;
 
@@ -257,7 +258,7 @@ namespace Conqueror::Scripting
             }
             if (v.IsMap())
             {
-                // Yalnızca sayısal x,y(,z(,w)) içeren harita -> vektör (hızlı yol)
+                // A map with only numeric x,y(,z(,w)) -> a vector (fast path)
                 auto& e = v.AsMap()->Entries;
                 auto num = [&](const char* k) { auto it = e.find(k); return it != e.end() && it->second.IsNumber(); };
                 if (num("x") && num("y") && e.size() <= 4)
@@ -281,7 +282,7 @@ namespace Conqueror::Scripting
             n.StrLen = (int32_t)storage.size();
         }
 
-        // ── Yönetilen koddan çağrılan yerel geri çağırmalar ──
+        // ── Native callbacks called from managed code ──
         int CallNativeCallback(int index, int argc, CQNativeValue* args, CQNativeValue* result)
         {
             const auto& fns = NativeRegistry::Get().GetFunctions();
@@ -456,7 +457,7 @@ namespace Conqueror::Scripting
             auto st = j.MapVal.find("s");
             CQS::Value v = vt != j.MapVal.end() ? FromJson(vt->second) : CQS::Value();
             value = ScriptRuntimes::FromValue(v);
-            // float alan tam sayı değer taşıyabilir (5f) -> float göster
+            // a float field may carry an integer value (5f) -> show as float
             if (tt != j.MapVal.end() && (tt->second.StringVal == "float" || tt->second.StringVal == "double") && value.Type == ScriptValue::Kind::Int)
                 value = ScriptValue::MakeFloat((double)value.Int);
             if (display) *display = st != j.MapVal.end() ? st->second.StringVal : v.ToString();
@@ -485,7 +486,8 @@ namespace Conqueror::Scripting
         {
             if (!Describe(error)) return false;
             std::string stem = fs::path(path).stem().string();
-            // Bu dosyadaki sınıf: dosya adıyla aynı olan (Unity kuralı); yoksa tümü
+            // The class in this file: the one with the same name as the file (Unity's rule);
+            // otherwise all
             for (auto& [name, fields] : m_Description)
                 if (name == stem) classes.push_back(name);
             if (classes.empty())
@@ -556,7 +558,7 @@ namespace Conqueror::Scripting
         fs::path m_DotnetRoot, m_DotnetExe, m_HostFxr, m_Csc, m_RoslynDir, m_RefDir;
         std::string m_FrameworkVersion, m_Tfm;
 
-        // Barındırıcı
+        // Host
         bool m_HostReady = false;
         bool m_HostFailed = false;
         fs::path m_HostDll;
@@ -584,7 +586,7 @@ namespace Conqueror::Scripting
         CheckFn m_CheckSyntax = nullptr;
         LastErrorFn m_GetLastError = nullptr;
 
-        // Kullanıcı derlemesi
+        // User assembly
         fs::path m_UserDll;
         size_t m_UserHash = 0;
         bool m_UserBuilt = false;
@@ -662,7 +664,7 @@ namespace Conqueror::Scripting
                     m_LocateError = ".NET SDK not found in " + root.string() + " (only the runtime is installed). Install the .NET SDK to use C# scripts.";
                     continue;
                 }
-                // Çatı sürümüyle aynı ana sürümdeki başvuru paketi
+                // The reference pack with the same major version as the framework version
                 std::string fwVersion = framework.filename().string();
                 auto fv = ParseVersion(fwVersion);
                 fs::path refPack = HighestVersionDir(root / "packs" / "Microsoft.NETCore.App.Ref", [&](const fs::path& d) {
@@ -697,7 +699,8 @@ namespace Conqueror::Scripting
                 m_LocateError = ".NET not found. Install the .NET SDK (https://dot.net) or set DOTNET_ROOT.";
         }
 
-        // csc ile derle; hataları "dosya(satır,sütun): error CSxxxx: mesaj" biçiminde döndürür
+        // Compile with csc; returns the errors in the "file(line,column): error CSxxxx: message"
+        // form
         bool Compile(const std::vector<fs::path>& sources, const fs::path& output, const std::vector<fs::path>& extraRefs, std::string& log, bool allowUnsafe)
         {
             std::error_code ec;
@@ -705,7 +708,8 @@ namespace Conqueror::Scripting
             fs::path rsp = output.parent_path() / (output.stem().string() + ".rsp");
             {
                 std::ofstream r(rsp);
-                // Script Debugging / Debug Mode: optimizasyonsuz (adım adım hata ayıklama), aksi halde optimize
+                // Script Debugging / Debug Mode: without optimisation (step-by-step debugging), optimised
+                // otherwise
                 r << "-nologo\n-preferreduilang:en-US\n-target:library\n-langversion:latest\n-nullable:disable\n" << (ScriptDebugMode() ? "-optimize-\n-define:DEBUG\n" : "-optimize+\n")
                   << "-debug:portable\n-deterministic\n";
                 if (allowUnsafe) r << "-unsafe+\n";
@@ -723,7 +727,7 @@ namespace Conqueror::Scripting
             return code == 0 && fs::exists(output, ec);
         }
 
-        // Yerel kayıttan NativeBridge.g.cs üret
+        // Generate NativeBridge.g.cs from the native registry
         std::string GenerateBridgeSource()
         {
             std::string src = "// Auto-generated: engine nativebridge functions\n"
@@ -750,7 +754,7 @@ namespace Conqueror::Scripting
                 src += "        public static Value " + name + "(" + params + ") => Conqueror.Hosting.Host.CallNative(" + std::to_string(i) +
                        ", " + (f.Arity == 0 ? std::string("System.Array.Empty<Value>()") : "new Value[] { " + args + " }") + ");\n";
             }
-            // Sabit tablolar (Key, Mouse, Math): Value haritası olarak
+            // The constant tables (Key, Mouse, Math): as Value maps
             for (const auto& [cname, value] : NativeRegistry::Get().GetConstants())
             {
                 if (!value.IsMap()) continue;
@@ -778,7 +782,7 @@ namespace Conqueror::Scripting
             return src;
         }
 
-        // ── Barındırıcıyı derle ve .NET'i başlat ──
+        // ── Build the host and start .NET ──
         bool EnsureHost(std::string* error)
         {
             if (m_HostReady) return true;
@@ -787,7 +791,7 @@ namespace Conqueror::Scripting
                 if (error) *error = m_Located ? "C# host failed to start (see Log)" : m_LocateError;
                 return false;
             }
-            m_HostFailed = true; // başarıya kadar
+            m_HostFailed = true; // until success
             fs::path apiSrc = FileSystem::ResolveResourcePath("Resources/Scripting/CSharp/Api.cs");
             fs::path hostSrc = FileSystem::ResolveResourcePath("Resources/Scripting/CSharp/Host.cs");
             std::string api, host;
@@ -893,7 +897,7 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        // Projedeki tüm .cs dosyalarını derle (içerik değiştiyse)
+        // Compile all .cs files in the project (if the contents changed)
         bool EnsureUserAssembly(std::string* error)
         {
             fs::path projectDir = Project::GetActiveProjectDirectory();
@@ -928,7 +932,7 @@ namespace Conqueror::Scripting
             double t0 = Now();
             if (!Compile(sources, dll, { m_HostDll }, log, true))
             {
-                // Hataları ayrı satırlar halinde raporla
+                // Report the errors as separate lines
                 std::stringstream ss(log);
                 std::string line, first;
                 int count = 0;

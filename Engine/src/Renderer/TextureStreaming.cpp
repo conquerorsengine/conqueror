@@ -32,8 +32,8 @@ namespace Conqueror
         struct Entry
         {
             OpenGLTexture2D* Tex = nullptr;
-            uint64_t Serial = 0;        // kayıt sırası: yeniden yüklenen dokuya eski çözme sonucu yazılmaz
-            float CycleMin = 1e9f;      // bu turda istenen en ayrıntılı seviye
+            uint64_t Serial = 0;        // record order: an old decode result is not written into a reloaded texture
+            float CycleMin = 1e9f;      // the most detailed level asked for in this round
             bool Requested = false;
             int Desired = 0;
             bool Pending = false;
@@ -51,11 +51,12 @@ namespace Conqueror
             std::unordered_map<Texture2D*, Entry> Entries;
             std::vector<Job> Jobs;
             uint64_t NextSerial = 1;
-            size_t Cursor = 0;          // Renderers Per Frame: sıradaki Mesh Renderer
-            bool CycleDone = false;     // bu karede tüm renderer'lar en az bir kez incelendi
+            size_t Cursor = 0;          // Renderers Per Frame: the next Mesh Renderer
+            bool CycleDone = false;     // this frame every renderer has been examined at least once
         };
 
-        // Bilinçli olarak yok edilmez: çıkışta süren çözme işleri yalnız kendi kopyalarıyla çalışır
+        // Not destroyed on purpose: decode jobs still running at exit work only with their own
+        // copies
         State& S()
         {
             static State& s = *new State();
@@ -69,8 +70,8 @@ namespace Conqueror
             return levels;
         }
 
-        // Ağın UV yoğunluğu (Unity "mesh UV distribution metric"): UV biriminin nesne uzayında kaç metreye karşılık geldiği.
-        // Üçgen alanlarının oranından, ağ başına bir kez
+        // The mesh's UV density (Unity's "mesh UV distribution metric"): how many metres in object space one UV unit
+        // corresponds to. From the ratio of the triangle areas, once per mesh
         float MetersPerUV(const Mesh* mesh)
         {
             if (!mesh)
@@ -115,7 +116,7 @@ namespace Conqueror
             return std::clamp(TextureStreaming::Settings().MaxLevelReduction, 0, std::max(0, e.Tex->GetStreamingMaxLevel()));
         }
 
-        // Bir seviyedeki bellek: şu anki bellekten her seviye farkı için 4 kat
+        // The memory at a level: 4 times for every level of difference from the current memory
         double BytesAt(const Entry& e, int level)
         {
             const double now = (double)e.Tex->GetMemoryBytes();
@@ -170,7 +171,8 @@ namespace Conqueror
                 st.CycleDone = true;
                 return;
             }
-            // Ekranda metre başına piksel: izdüşümün dikey ölçeğinden (perspektifte uzaklıkla azalır)
+            // Pixels per metre on screen: from the projection's vertical scale (decreases with the
+            // distance in perspective)
             const float projY = std::fabs(camera.Projection[1][1]);
             const float height = (float)std::max(camera.ViewportHeight, 1u);
             const size_t n = list.size();
@@ -196,7 +198,7 @@ namespace Conqueror
                     if (it == st.Entries.end())
                         continue;
                     const float texels = (float)std::max((*map)->GetWidth(), (*map)->GetHeight());
-                    // Dünya hizalı malzemede Tiling = metre başına tekrar
+                    // With a world-aligned material Tiling = repeats per metre
                     const float texelsPerMeter = mat->WorldAligned ? texels * tiling : texels * tiling / metersPerUV;
                     const float level = std::log2(std::max(texelsPerMeter / std::max(pixelsPerMeter, 1e-4f), 1.0f)) + mipBias;
                     it->second.CycleMin = std::min(it->second.CycleMin, level);
@@ -239,7 +241,8 @@ namespace Conqueror
             if (st.Entries.empty() && st.Jobs.empty())
                 return;
 
-            // 1) Biten çözmeler: doku hâlâ aynıysa (silinmemiş, yeniden yüklenmemiş) yüklenir
+            // 1) Finished decodes: uploaded if the texture is still the same (not deleted, not
+            // reloaded)
             for (auto it = st.Jobs.begin(); it != st.Jobs.end();)
             {
                 if (it->Result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
@@ -258,7 +261,8 @@ namespace Conqueror
                 it = st.Jobs.erase(it);
             }
 
-            // 2) İstenen seviyeler: akış kapalıysa tam boyut; tur tamamlandıysa turda istenen (istenmeyen: en kaba izinli)
+            // 2) Requested levels: full size if streaming is off; if the round is complete, what the round asked for (not
+            // asked: the coarsest allowed)
             for (auto& [key, e] : st.Entries)
             {
                 if (!e.Tex->IsStreamed())
@@ -275,7 +279,8 @@ namespace Conqueror
             }
             st.CycleDone = false;
 
-            // 3) Bellek bütçesi: aşılıyorsa önce düşük öncelikli, sonra büyük dokular birer seviye küçülür
+            // 3) Memory budget: if exceeded, first the low-priority, then the large textures shrink by one
+            // level
             if (set.Enabled)
             {
                 double resident = 0.0, desired = 0.0;
@@ -316,7 +321,8 @@ namespace Conqueror
                 }
             }
 
-            // 4) Uygula: kaba seviyeye iniş GPU'da anında; ayrıntılı seviye arka planda çözülür (aynı anda en çok 4 iş)
+            // 4) Apply: dropping to a coarse level is instant on the GPU; a detailed level is decoded in the background
+            // (at most 4 jobs at a time)
             const int maxJobs = std::clamp(set.MaxIORequests, 1, 4);
             for (auto& [key, e] : st.Entries)
             {
@@ -346,7 +352,8 @@ namespace Conqueror
 
         void RequestPreloads(Scene& scene, uint32_t width, uint32_t height)
         {
-            // StreamingSetPreloading: süre bitene kadar bu kameranın dokuları da istenir (kamera henüz çizilmese de)
+            // StreamingSetPreloading: until the time runs out this camera's textures are requested too (even though
+            // the camera is not drawn yet)
             auto view = scene.m_Registry.view<TransformComponent, CameraComponent, StreamingControllerComponent>();
             const float dt = TimeManager::GetUnscaledDeltaTime();
             for (auto h : view)

@@ -1,10 +1,10 @@
 using nativebridge;
 
-// Yaya (Unreal Mass / City Sample kalabalığına benzer davranışlar): NavMesh Agent ile yürür; Crowd Director'dan
-// görev alır. Görevler: meydanda gezinme, vitrine bakma (bekler / telefona bakar), bankta oturma (yanında biri varsa
-// sohbet eder), başka bir yayayla buluşup ayakta sohbet, sokaktan çıkıp başka bir sokaktan geri gelme.
-// Animasyon: Pedestrian.cqcont (Speed: yürüme hızı, Activity: 0 yürü / 1 konuş / 2 telefon / 3 otur / 4 oturup konuş /
-// 5 bekle).
+// Pedestrian (behaviours like Unreal's Mass / City Sample crowd): walks with a NavMesh Agent; takes tasks from the
+// Crowd Director. Tasks: wandering in the square, looking at a shop window (waits / looks at the phone), sitting on a
+// bench (chats if someone is beside), meeting another pedestrian and chatting standing, leaving by a street and coming
+// back by another. Animation: Pedestrian.cqcont (Speed: walking speed, Activity: 0 walk / 1 talk / 2 phone / 3 sit / 4
+// sit and talk / 5 wait).
 script Pedestrian : ConquerorScript
 {
     public float walkSpeed = 1.35;
@@ -39,7 +39,7 @@ script Pedestrian : ConquerorScript
 
     func Busy() { return task == "Chat" || task == "Seat" || task == "Window"; }
 
-    // Hedef: NavMesh üstünde en yakın noktaya yürü
+    // Target: walk to the nearest point on the NavMesh
     func WalkTo(x, z)
     {
         target = {x: x, z: z};
@@ -58,7 +58,8 @@ script Pedestrian : ConquerorScript
         partner = -1;
     }
 
-    // Yeni görev seç (yönetmen kalabalığın dengesini gözetir: bank / vitrin dolu ise gezinme)
+    // Choose a new task (the director keeps the crowd balanced: wander if the benches / windows are
+    // full)
     func NextTask()
     {
         Release();
@@ -104,7 +105,7 @@ script Pedestrian : ConquerorScript
         WalkTo(w.x, w.z);
     }
 
-    // Yönetmenin sohbet eşleştirmesi: iki yaya birbirine dönük iki noktaya gider
+    // The director's chat pairing: two pedestrians go to two points facing each other
     func JoinChat(other, x, z, faceX, faceZ, seconds)
     {
         Release();
@@ -122,7 +123,7 @@ script Pedestrian : ConquerorScript
         {
             var r = EntityGetRotation(seat);
             var p = EntityGetWorldPosition(seat);
-            EntitySetWorldPosition(me, p.x, p.y, p.z);   // oturma noktasına tam otur (NavMesh bankın önünde biter)
+            EntitySetWorldPosition(me, p.x, p.y, p.z);   // sit exactly at the seat point (the NavMesh ends in front of the bench)
             faceYaw = r.y;
             hasFace = true;
             activity = 3;
@@ -138,11 +139,11 @@ script Pedestrian : ConquerorScript
         else if (task == "Chat")
         {
             hasFace = true;
-            activity = 5;            // eş gelene kadar bekler
+            activity = 5;            // waits until the partner arrives
         }
         else if (task == "Leave")
         {
-            // Sokağın sonuna vardı: başka bir sokaktan meydana geri gelir
+            // Reached the end of the street: comes back to the square by another street
             var exit = InvokeMethod(director, "RandomExit", -1);
             if (exit != null && exit >= 0)
             {
@@ -156,7 +157,7 @@ script Pedestrian : ConquerorScript
         }
         else
         {
-            // Gezinti sonunda kısa duraklama; bazen telefona bakar
+            // A short pause at the end of a wander; sometimes looks at the phone
             activity = RandomRange(0.0, 1.0) < 0.3 ? 2 : 0;
             timer = RandomRange(0.5, 3.0);
             task = "Pause";
@@ -166,7 +167,8 @@ script Pedestrian : ConquerorScript
     func Update(dt)
     {
         if (director == null || director < 0 || dt <= 0.0) { return; }
-        // Gerçek hız (konum farkından): yürüme animasyonu ayak kaymadan hıza uyar
+        // The real speed (from the position change): the walk animation matches the speed without
+        // foot sliding
         var p = GetPosition();
         var dx = p.x - last.x;
         var dz = p.z - last.z;
@@ -187,7 +189,7 @@ script Pedestrian : ConquerorScript
             var tdz = target.z - p.z;
             var near = MathSqrt(tdx * tdx + tdz * tdz);
             if (walkTime > 0.4 && (rem == null || rem < 0.3) && near < 1.2) { Arrive(); }
-            // Takıldı (yol yok / sıkıştı): görevi bırak
+            // Stuck (no path / squeezed): drop the task
             stuck = speed < 0.08 ? stuck + dt : 0.0;
             if (walkTime > 0.6 && (stuck > 2.5 || walkTime > 60.0))
             {
@@ -211,12 +213,12 @@ script Pedestrian : ConquerorScript
         else
         {
             timer -= dt;
-            // Bankta yanındaki de oturuyorsa sohbet eder
+            // Chats if the one beside is also sitting on the bench
             if (task == "Seat") { activity = InvokeMethod(director, "NeighborSeated", seat) ? 4 : 3; }
             if (timer <= 0.0) { activity = 0; NextTask(); }
         }
 
-        // Dururken hedef yöne yumuşak dönüş
+        // A smooth turn toward the target direction while standing
         if (hasFace && arrived)
         {
             var r = GetRotation();

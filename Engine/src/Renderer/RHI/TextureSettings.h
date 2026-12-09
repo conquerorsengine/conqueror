@@ -20,7 +20,7 @@ namespace Conqueror
     enum class TexturePlatform : int { PC = 0, Web, Mobile };
     inline constexpr int kTexturePlatformCount = 3;
 
-    // Platform sekmesi (Unity Default / PC / Web): Override açıksa bu platformda varsayılanın yerine geçer
+    // Platform tab (Unity Default / PC / Web): if Override is on, it replaces the default on this platform
     struct CQ_API PlatformTextureSettings
     {
         bool Override = false;
@@ -37,8 +37,9 @@ namespace Conqueror
         }
     };
 
-    // Doku içe aktarma ayarları (Unity Texture Import Settings). "<doku>.meta" yan dosyasında saklanır;
-    // Texture2D::Create okur, editör Apply ile yazar ve dokuyu yerinde yeniden yükler.
+    // Texture import settings (Unity Texture Import Settings). Stored in the "<texture>.meta" side
+    // file; Texture2D::Create reads it, the editor writes it with Apply and reloads the texture in
+    // place.
     struct CQ_API TextureImportSettings
     {
         TextureType Type = TextureType::Default;
@@ -46,41 +47,42 @@ namespace Conqueror
         TextureWrap Wrap = TextureWrap::Repeat;
         bool Mipmaps = true;
         MipmapFilter MipFilter = MipmapFilter::Box;
-        int Anisotropy = 8;              // 1 (kapalı) - 16
-        int MaxSize = 4096;              // daha büyük dokular en-boy oranı korunarak küçültülür
-        bool NormalFromGrayscale = false; // NormalMap türü: yükseklik (gri) haritasından normal üret
+        int Anisotropy = 8;              // 1 (off) - 16
+        int MaxSize = 4096;              // larger textures are downscaled keeping the aspect ratio
+        bool NormalFromGrayscale = false; // NormalMap type: generate the normals from a height (grey) map
         float Bumpiness = 2.0f;
-        float PixelsPerUnit = 100.0f;    // Sprite türü için varsayılan
-        TextureShape Shape = TextureShape::Texture2D;   // Cube: görselden .cqcubemap üretilir
+        float PixelsPerUnit = 100.0f;    // The default for the Sprite type
+        TextureShape Shape = TextureShape::Texture2D;   // Cube: a .cqcubemap is generated from the image
         SpriteImportMode SpriteMode = SpriteImportMode::Single;
         int PolygonSides = 6;            // Sprite Mode: Polygon
         bool TightMesh = true;           // Mesh Type: Tight (false: Full Rect)
-        int ExtrudeEdges = 1;            // çizim ağını piksel olarak dışa genişletir (0-32)
+        int ExtrudeEdges = 1;            // extends the draw mesh outward in pixels (0-32)
         bool GeneratePhysicsShape = true;
         TextureResizeAlgorithm Resize = TextureResizeAlgorithm::Mitchell;
         TextureFormatChoice Format = TextureFormatChoice::Automatic;
         TextureCompression Compression = TextureCompression::None;
-        bool UseCrunch = false;          // oyun derlenirken kayıplı boyut küçültme
+        bool UseCrunch = false;          // lossy size reduction when the game is built
         int CrunchQuality = 50;
-        // Unity Streaming Mipmaps: Texture Streaming açıkken (Quality) doku yalnız kameraların gerektirdiği mip seviyesine
-        // kadar GPU'ya yüklenir; bütçe aşılınca önce düşük öncelikliler küçülür
+        // Unity Streaming Mipmaps: while Texture Streaming is on (Quality) the texture is uploaded to the GPU only down to
+        // the mip level the cameras need; when the budget is exceeded the low-priority ones shrink first
         bool StreamingMipmaps = false;
         int StreamingPriority = 0;       // Mip Map Priority (-128..127)
-        // Unity Read/Write: görselin pikselleri oyunda da okunabilir kalır (betik, sprite fizik dış hattı ...). Kapalıyken Crunch'lanan
-        // doku oyuna yalnız .crn olarak girer (daha küçük derleme)
+        // Unity Read/Write: the image's pixels stay readable in the game too (scripts, the sprite physics outline ...). When off, a
+        // Crunched texture goes into the game only as .crn (a smaller build)
         bool ReadWrite = false;
         PlatformTextureSettings Platforms[kTexturePlatformCount];
 
         bool operator==(const TextureImportSettings& o) const;
         bool operator!=(const TextureImportSettings& o) const { return !(*this == o); }
 
-        // Türün önerdiği varsayılanlar (Sprite/UI: mipmap yok, kenara kıstır)
+        // The defaults the type suggests (Sprite/UI: no mipmaps, clamp to edge)
         static TextureImportSettings DefaultsFor(TextureType type);
-        // Çalışılan platform ve o platformun geçerli ayarları (Override açıksa boyut / biçim / sıkıştırma onun)
+        // The working platform and that platform's effective settings (its size / format / compression if
+        // Override is on)
         static TexturePlatform CurrentPlatform();
         TextureImportSettings ForPlatform(TexturePlatform platform) const;
         static std::string MetaPath(const std::string& texturePath);
-        // Yan dosyayı oku (yoksa false ve varsayılanlar)
+        // Read the side file (false and the defaults if missing)
         static bool Load(const std::string& texturePath, TextureImportSettings& out);
         bool Save(const std::string& texturePath) const;
 

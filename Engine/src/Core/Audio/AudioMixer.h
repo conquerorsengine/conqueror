@@ -19,7 +19,7 @@ namespace Conqueror
 {
     class AudioNode;
 
-    // Mikser efekt türleri (her grup kendi zincirine sahiptir)
+    // Mixer effect types (each group has its own chain)
     enum class MixerEffectType : int
     {
         LowPass = 0,
@@ -40,7 +40,7 @@ namespace Conqueror
         bool Bypass = false;
         float Params[5] = { 0, 0, 0, 0, 0 };
 
-        // Çalışma zamanı düğümü (AudioMixer yönetir)
+        // Runtime node (managed by AudioMixer)
         std::shared_ptr<AudioNode> Runtime;
 
         static const char* GetTypeName(MixerEffectType type);
@@ -50,7 +50,7 @@ namespace Conqueror
         static MixerEffect CreateDefault(MixerEffectType type);
     };
 
-    // Grup başına ölçüm (ses iş parçacığı yazar, UI okur)
+    // Per-group metering (the audio thread writes, the UI reads)
     struct MixerMeterData
     {
         std::atomic<float> PeakL{ 0.0f }, PeakR{ 0.0f };
@@ -60,7 +60,7 @@ namespace Conqueror
     struct CQ_API MixerGroup
     {
         std::string Name;
-        std::string Parent;                 // boş: Master'a (ya da Master ise uç noktaya)
+        std::string Parent;                 // empty: to Master (or to the endpoint if this is Master)
         float VolumeDb = 0.0f;              // -80 .. +20
         float Pan = 0.0f;                   // -1 .. 1
         float Pitch = 1.0f;
@@ -68,22 +68,24 @@ namespace Conqueror
         bool Solo = false;
         bool BypassEffects = false;
         glm::vec3 Color = glm::vec3(0.35f, 0.62f, 0.95f);
-        // Audio Mixer varlığı (.cqmixer): boş = proje mikseri; doluysa grubun ait olduğu dosya (ad "<Mikser>/<Grup>")
+        // Audio Mixer asset (.cqmixer): empty = the project mixer; if set, the file the group belongs to (name
+        // "<Mixer>/<Group>")
         std::string Asset;
         std::vector<MixerEffect> Effects;
 
-        // Ducking (yan zincir): kaynak grup bu eşiği aşınca bu grup kısılır
+        // Ducking (side chain): this group is turned down when the source group exceeds this
+        // threshold
         std::string DuckSource;
         float DuckThresholdDb = -30.0f;
         float DuckAmountDb = -12.0f;
         float DuckAttack = 0.05f;           // s
         float DuckRelease = 0.4f;           // s
 
-        // ---- Çalışma zamanı (kopyalanmaz)
+        // ---- Runtime (not copied)
         struct Runtime
         {
             ma_sound* Group = nullptr;              // ma_sound_group
-            std::shared_ptr<AudioNode> Meter;       // ölçüm düğümü (zincirin sonu)
+            std::shared_ptr<AudioNode> Meter;       // metering node (the end of the chain)
             std::shared_ptr<MixerMeterData> MeterData = std::make_shared<MixerMeterData>();
             float DisplayPeakL = 0.0f, DisplayPeakR = 0.0f;
             float DisplayRmsL = 0.0f, DisplayRmsR = 0.0f;
@@ -102,8 +104,8 @@ namespace Conqueror
         std::unordered_map<std::string, bool> Mutes;
     };
 
-    // Unity Audio Mixer / FMOD bus sistemi karşılığı.
-    // Ses kaynakları adla bir gruba yönlenir; gruplar ağaç oluşturur ve Master'da birleşir.
+    // The counterpart of the Unity Audio Mixer / FMOD bus system. Audio sources are routed to a
+    // group by name; groups form a tree and merge in Master.
     class CQ_API AudioMixer
     {
     public:
@@ -113,7 +115,7 @@ namespace Conqueror
         void Shutdown();
         bool IsInitialized() const { return m_Initialized; }
 
-        // Kare başına (birden çok çağrıyı tek kareye indirger)
+        // Per frame (reduces several calls to a single frame)
         void Update();
 
         // ---- Gruplar
@@ -128,17 +130,18 @@ namespace Conqueror
         bool IsDescendant(const std::string& group, const std::string& ancestor) const;
         std::string MakeUniqueName(const std::string& base) const;
 
-        // Efekt zinciri değişti -> düğümleri yeniden bağla
+        // The effect chain changed -> reconnect the nodes
         void RebuildChain(const std::string& group);
         void UpdateEffectParams(const std::string& group);
 
-        // ---- Yönlendirme: bir düğümü grubun girişine bağla (grup yoksa Master)
+        // ---- Routing: connect a node to the group's input (Master if there is no group)
         void Connect(AudioNode* node, const std::string& group);
         ma_node_base* GetGroupInput(const std::string& group);
-        // Grup yapısı değiştiğinde artar; kaynaklar yeniden bağlanmalı
+        // Increases when the group structure changes; sources must reconnect
         uint32_t GetRoutingGeneration() const { return m_RoutingGeneration; }
 
-        // ---- Oyun oturumu: betiklerin değiştirdiği grup ses/sessiz ayarları oyun bitince geri alınır
+        // ---- Game session: the group volume / mute settings scripts changed are restored when the
+        // game ends
         void BeginPlaySession();
         void EndPlaySession();
 
@@ -147,25 +150,25 @@ namespace Conqueror
         void CaptureSnapshot(const std::string& name);
         void ApplySnapshot(const std::string& name, float transitionSeconds = 0.5f);
 
-        // ---- Test tonu (editörde gruba sinüs gönder)
+        // ---- Test tone (send a sine to a group in the editor)
         void PlayTestTone(const std::string& group, float frequency = 440.0f, float seconds = 1.0f, float amplitude = 0.25f);
         void StopTestTones();
 
-        // ---- Kayıt
+        // ---- Save
         bool Save(const std::filesystem::path& path) const;
         bool Load(const std::filesystem::path& path);
-        // Proje değiştiğinde ProjectSettings/AudioMixer.yaml yüklenir
+        // ProjectSettings/AudioMixer.yaml is loaded when the project changes
         void EnsureProjectLoaded(const std::filesystem::path& projectDirectory);
         const std::filesystem::path& GetFilePath() const { return m_FilePath; }
         bool SaveProject() const { return !m_FilePath.empty() && Save(m_FilePath); }
 
-        // ---- Audio Mixer varlıkları (Unity: Create > Audio Mixer): her dosya kendi grup ağacı, Master'ı "Output" grubuna gider.
-        // Gruplar "<dosya adı>/<grup>" adıyla Audio Source Output listesinde görünür.
+        // ---- Audio Mixer assets (Unity: Create > Audio Mixer): each file its own group tree, its Master goes to the "Output"
+        // group. The groups appear in the Audio Source Output list named "<file name>/<group>".
         bool LoadAssetMixer(const std::filesystem::path& path);
         bool SaveAssetMixer(const std::filesystem::path& path) const;
         void LoadAllAssetMixers();
         int CheckAssetChanges();
-        // Proje mikseri + tüm varlık mikserleri
+        // The project mixer + all asset mixers
         bool SaveAll() const;
         static std::string AssetPrefix(const std::filesystem::path& assetPath);
         void ResetToDefault();

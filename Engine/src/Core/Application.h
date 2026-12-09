@@ -32,10 +32,12 @@ namespace Conqueror
         ApplicationCommandLineArgs CommandLineArgs;
         uint32_t Width = 1920;
         uint32_t Height = 1080;
-        std::string GraphicsBackend = "Auto";   // "Auto" / "OpenGL" / "Vulkan" (komut satırı ve CQ_RENDERER önceliklidir)
-        // Pencere büyütülmüş açılır (editör): pencere yöneticisi ilk karede son boyutu verir, düzen bir kez doğru boyutta kurulur (259)
+        std::string GraphicsBackend = "Auto";   // "Auto" / "OpenGL" / "Vulkan" (the command line and CQ_RENDERER take precedence)
+        // The window opens maximized (editor): the window manager gives the final size on the first frame, the layout is built once at
+        // the right size (259)
         bool Maximized = false;
-        // Ana pencere gizli başlar (editör: proje yüklenirken ayrı açılış penceresi görünür, ilk karede gösterilir) (270)
+        // The main window starts hidden (editor: a separate splash window shows while the project loads, shown on the
+        // first frame) (270)
         bool StartHidden = false;
     };
 
@@ -46,10 +48,12 @@ namespace Conqueror
         virtual ~Application();
 
         void Run();
-        // Ana döngünün tek karesi (Web: tarayıcı her animasyon karesinde çağırır; iOS: ekran tazelemesinde CADisplayLink)
+        // A single frame of the main loop (Web: the browser calls it on every animation frame; iOS: CADisplayLink on the
+        // display refresh)
         void RunFrame();
         bool IsRunning() const { return m_Running; }
-        // force=false: katmanlara sorulur (biri reddederse açık kalır); true: koşulsuz kapat
+        // force=false: the layers are asked (stays open if one refuses); true: close
+        // unconditionally
         void Close(bool force = false);
 
         void OnEvent(Event& e);
@@ -64,12 +68,14 @@ namespace Conqueror
         static Application& Get() { return *s_Instance; }
         static bool Exists() { return s_Instance != nullptr; }
 
-        // Uygulama kapandıktan sonra main'in yerine başlatacağı süreç (yürütülebilir dosya + argümanlar). Editör "Open Project" /
-        // "New Project"te kendini yeni projeyle yeniden açar (Unity, Unreal ve Godot gibi): aynı süreçte proje değiştirmek eski
-        // projenin durumunu (Prefab Mode'un sakladığı sahne, arama metni, önbellekler) taşıyordu (303). Boş: yeniden başlatma yok
+        // The process main starts instead once the application closes (executable + arguments). The editor reopens itself with
+        // the new project on "Open Project" / "New Project" (like Unity, Unreal and Godot): switching projects in the same
+        // process carried the old project's state (the scene Prefab Mode had stored, the search text, caches) (303). Empty: no
+        // restart
         static void SetRelaunch(std::vector<std::string> command);
         static const std::vector<std::string>& GetRelaunch();
-        // main çağırır: istenmişse süreci yeni komutla değiştirir (POSIX execv / Windows _wexecv); başarılıysa dönmez
+        // main calls it: replaces the process with the new command if requested (POSIX execv / Windows _wexecv); does
+        // not return on success
         static void RunRelaunch();
 
         const ApplicationSpecification& GetSpecification() const { return m_Specification; }

@@ -1,8 +1,9 @@
 # template: fps
-# 260: FSR AA'da (FSR 2 yerel çözünürlükte) mavi küplerin arasındaki ince boşluklar kamera dururken jitter yüzünden yanıp sönüyordu;
-# FSR AA + NIS'te FSR 2 kendisi büyütüp RCAS ile keskinleştirdiği için çok daha belirgindi (piksellerin %1.7'si 8 birimden fazla
-# oynuyordu). Şimdi: FSR AA'da ince boşluk tutucu (FSR2Hold); 310'dan beri FSR AA + uzamsal yükselticide FSR 2 büyütür ve kendi RCAS'ıyla
-# keskinleştirir. Ölçü: 120 karede piksel parlaklık aralığı (silahsız bölge, oyuncu küplerin önünde durur)
+# 260: with FSR AA (FSR 2 at native resolution) the thin gaps between the blue cubes flickered from the jitter while the camera was
+# still; with FSR AA + NIS it was much more visible, since FSR 2 upscaled itself and sharpened with RCAS (1.7 % of the pixels wobbled by
+# more than 8 units). Now: a thin-gap holder with FSR AA (FSR2Hold); since 310, with FSR AA + a spatial upscaler FSR 2 upscales and
+# sharpens with its own RCAS. Measure: the pixel brightness range over 120 frames (the region without the gun, the player stands in front
+# of the cubes)
 wait 40
 entity move Player -2 0.9 5.5
 focus Game
@@ -16,24 +17,25 @@ game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.12 max% 0.04
 wait 125
 cvar r.Upscaler 3
 wait 90
-# 285: FSR AA + NIS'te tutucu NIS ve FXAA'dan sonra çıktı çözünürlüğünde (NIS'in keskinleştirmesi ve FXAA'nın titreşimli derinlikten kenar
-# maskesi tutucudan geçen kıpırtıyı yeniden büyütüyordu): >8 seviye %0.53 -> %0.33, >16 seviye %0.065 -> %0.036. 310: artık FSR 2 büyütür
+# 285: with FSR AA + NIS the holder is at the output resolution after NIS and FXAA (NIS's sharpening and FXAA's edge mask from the
+# jittered depth re-amplified the shimmer passing through the holder): >8 levels 0.53 % -> 0.33 %, >16 levels 0.065 % -> 0.036 %. 310: FSR
+# 2 now upscales
 game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.5 max% 0.06
 wait 125
-# 288: TAA + FSR 2 yükseltici (iç çözünürlük %67): merdiven basamakları ve zemin çizgileri FSR 2'nin 18 karelik titreşim döngüsüyle
-# 10-15 seviye sıçrıyordu (>8 seviye %0.98, TAAU %0.03); ince boşluk tutucu artık FSR 2 yükseltmede de çalışır
+# 288: TAA + the FSR 2 upscaler (internal resolution 67 %): the stair steps and floor lines jumped 10-15 levels with FSR 2's
+# 18-frame jitter cycle (>8 levels 0.98 %, TAAU 0.03 %); the thin-gap holder now works with FSR 2 upscaling too
 cvar r.AntiAliasing 3
 cvar r.Upscaler 10
 wait 150
 game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.3 max% 0.08
 wait 125
-# 288: TAA + NIS: NIS'in keskinleştirmesi TAA'nın kalan titreşimini büyütüyordu (>8 seviye %0.12); NIS'ten önce TAA çıktısında tutucu.
-# 310: TAAU büyütür, NIS tutucudan sonra yalnız keskinleştirir
+# 288: TAA + NIS: NIS's sharpening amplified TAA's remaining jitter (>8 levels 0.12 %); a holder on the TAA output before NIS. 310:
+# TAAU upscales, NIS only sharpens after the holder
 cvar r.Upscaler 3
 wait 150
 game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.1 max% 0.03
 wait 125
-# 288: TAA + SGSR 2 aynı tutucuyla (küp silüetleri ve merdivenler >8 seviye %0.87 oynuyordu)
+# 288: TAA + SGSR 2 with the same holder (the cube silhouettes and stairs wobbled >8 levels 0.87 %)
 cvar r.Upscaler 15
 wait 150
 game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.3 max% 0.08
@@ -41,8 +43,9 @@ wait 125
 script_errors expect 0
 stop
 wait 30
-# 285: kullanıcının kadrajı, editör Viewport'u (kamera oyuncunun arkasında, piramide bakar), FSR AA + NIS: küplerin araları kamera
-# dururken beyazlayıp sönüyordu, PrtSc ile alınan görüntüler o anları yakalıyordu (piramit bölgesinde >8 seviye %0.59 -> %0.05)
+# 285: the user's framing, the editor Viewport (the camera behind the player, looking at the pyramid), FSR AA + NIS: the gaps
+# between the cubes whitened and faded while the camera was still, and screenshots taken with PrtSc caught those moments (>8
+# levels in the pyramid region 0.59 % -> 0.05 %)
 focus Viewport
 camera 16 10 0 -1.5 1.5 2
 cvar r.AntiAliasing 26

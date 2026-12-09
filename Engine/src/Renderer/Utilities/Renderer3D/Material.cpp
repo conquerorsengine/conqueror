@@ -32,11 +32,10 @@ namespace Conqueror
 
     void Material::CreateDefaultTextures()
     {
-        // Varsayılan 1x1 dokular TÜM materyaller arasında paylaşılır. Eskiden her
-        // Material 3 GPU dokusu oluşturuyordu; sahne her karede geçici Material
-        // ürettiği için bu, kare başına yüzlerce doku tahsisi demekti.
-        // Bilinçli olarak yok edilmez: statik yıkıcılar GL bağlamı kapandıktan
-        // sonra çalışır ve glDeleteTextures çağrısı çökmeye yol açardı.
+        // The default 1x1 textures are shared between ALL materials. Every Material used to create
+        // 3 GPU textures; since the scene produces temporary Materials every frame, that meant
+        // hundreds of texture allocations per frame. Not destroyed on purpose: static destructors
+        // run after the GL context has closed, and the glDeleteTextures call would crash.
         struct Defaults { std::shared_ptr<Texture2D> White, Normal, Black; };
         static Defaults* s_Defaults = nullptr;
         if (!s_Defaults)
@@ -46,7 +45,7 @@ namespace Conqueror
             s_Defaults->White = Texture2D::Create(1, 1);
             s_Defaults->White->SetData(&whiteData, sizeof(uint32_t));
 
-            uint32_t normalData = 0xFFFF8080; // RGBA: 128, 128, 255, 255 (yukarı bakan normal)
+            uint32_t normalData = 0xFFFF8080; // RGBA: 128, 128, 255, 255 (a normal facing up)
             s_Defaults->Normal = Texture2D::Create(1, 1);
             s_Defaults->Normal->SetData(&normalData, sizeof(uint32_t));
 
@@ -63,7 +62,7 @@ namespace Conqueror
     {
         shader->Bind();
 
-        // PBR parametrelerini shader'a gönder
+        // Send the PBR parameters to the shader
         shader->SetFloat3("u_Material.Albedo", Albedo);
         shader->SetFloat("u_Material.Metallic", Metallic);
         shader->SetFloat("u_Material.Roughness", Roughness);
@@ -87,7 +86,7 @@ namespace Conqueror
         shader->SetInt("u_RoughnessChannel", RoughnessChannel);
         shader->SetInt("u_MapsScaleFactors", MapsScaleFactors ? 1 : 0);
 
-        // ── Texture'ları bind et ───────────────────────────────────────
+        // ── Bind the textures ───────────────────────────────────────
 
         // Albedo Map (slot 0)
         if (AlbedoMap)
@@ -173,7 +172,7 @@ namespace Conqueror
             shader->SetInt("u_UseEmissionMap", 0);
         }
 
-        // ── Genel uniform override'ları ────────────────────────────────
+        // ── General uniform overrides ────────────────────────────────
         for (const auto& [name, value] : FloatProperties)
             shader->SetFloat(name, value);
 
@@ -212,9 +211,10 @@ namespace Conqueror
             shader->SetFloat("u_Time", Renderer3D::GetFrameTime());
 
         int textureSlot = 0;
-        constexpr int kFirstGraphTextureSlot = 8;   // 8..11 (12+ renderer'a ayrılmış)
+        constexpr int kFirstGraphTextureSlot = 8;   // 8..11 (12+ reserved for the renderer)
         constexpr int kMaxGraphTextures = 4;
-        // Material Function içindeki düğümler de bağlanır (derlemeyle aynı açılmış liste)
+        // The nodes inside a Material Function are bound too (the same expanded list as the
+        // compile)
         std::vector<ShaderGraphNode> expanded = GraphNodes;
         std::vector<ShaderGraphLink> expandedLinks = GraphLinks;
         ExpandFunctions(expanded, expandedLinks);
@@ -317,11 +317,12 @@ namespace Conqueror
                 }
             std::vector<ShaderGraphLink> result;
             int nextLink = 1 << 20;
-            // Dış bağlantılar: çağrının çıkışı -> iç FunctionOutput'a bağlanan kaynak
+            // External connections: the call's output -> the source connected to the inner
+            // FunctionOutput
             for (const auto& l : links)
             {
                 if (l.ToNodeID == call.ID)
-                    continue;   // girişler aşağıda iç düğümlere bağlanır
+                    continue;   // the inputs are connected to the inner nodes below
                 if (l.FromNodeID != call.ID)
                 {
                     result.push_back(l);
@@ -344,7 +345,8 @@ namespace Conqueror
                         continue;
                     if (inputPins.count(inner.FromNodeID))
                     {
-                        // Giriş düğümü: çağrıya bağlı kaynak varsa ona, yoksa düğümün varsayılanına
+                        // Input node: to the source connected to the call if any, otherwise to the
+                        // node's default
                         bool found = false;
                         for (const auto& outer : links)
                             if (outer.ToNodeID == call.ID && outer.ToPinIndex == inputPins[inner.FromNodeID])
@@ -362,7 +364,8 @@ namespace Conqueror
             nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const ShaderGraphNode& n) { return n.ID == call.ID; }), nodes.end());
             for (auto& n : added)
             {
-                // Bağlanmamış giriş düğümü: renk sabitine dönüşür; çıkış düğümleri listeden çıkar
+                // An unconnected input node: becomes a colour constant; the output nodes leave the
+                // list
                 if (n.Type == ShaderGraphNodeType::FunctionInput)
                     n.Type = ShaderGraphNodeType::Color;
                 if (n.Type != ShaderGraphNodeType::FunctionOutput)
@@ -391,7 +394,7 @@ namespace Conqueror
             SimpleAssets::Data layer;
             if (!SimpleAssets::Load(Layers[i].first, layer))
                 continue;
-            // Katman renkleri: doku varsa doku x renk
+            // Layer colours: texture x colour if there is a texture
             const int color = addNode(ShaderGraphNodeType::Color);
             GraphNodes.back().ColorValue = layer.Color("Tint");
             int albedoNode = color;
@@ -416,7 +419,7 @@ namespace Conqueror
                 metallic = metal;
                 continue;
             }
-            // Karışım: maske (doku / köşe rengi / eğim) + keskinlik
+            // Blend: mask (texture / vertex colour / slope) + sharpness
             SimpleAssets::Data blend;
             const bool hasBlend = SimpleAssets::Load(Layers[i].second, blend);
             const std::string mode = hasBlend ? blend.Str("Mode", "Mask Texture") : "Mask Texture";
@@ -470,8 +473,8 @@ namespace Conqueror
 
     void Material::ApplyGraphToProperties()
     {
-        // Graph bağlantılarına göre Material'ın PBR parametrelerini güncelle
-        // MasterOutput node'unun her input pin'ine ne bağlı olduğunu bul
+        // Update the Material's PBR parameters by the graph connections. Find what is connected to
+        // every input pin of the MasterOutput node
 
         // MasterOutput node'unu bul
         ShaderGraphNode* masterNode = nullptr;
@@ -485,8 +488,8 @@ namespace Conqueror
         }
         if (!masterNode) return;
 
-        // Her MasterOutput input pin'i için bağlı olan source node'u bul
-        // Pin indeksleri: 0=Albedo, 1=Normal, 2=Metallic, 3=Roughness, 4=AO, 5=Emission
+        // Find the source node connected to every MasterOutput input pin. Pin indices: 0=Albedo,
+        // 1=Normal, 2=Metallic, 3=Roughness, 4=AO, 5=Emission
         auto findSourceForPin = [&](int masterPinIndex) -> ShaderGraphNode* {
             for (const auto& link : GraphLinks)
             {
@@ -508,7 +511,7 @@ namespace Conqueror
         {
             if (albedoSource->Type == ShaderGraphNodeType::Color)
             {
-                Albedo = glm::vec3(albedoSource->ColorValue);   // Base Map korunur: renk onu çarpar (Unity Lit)
+                Albedo = glm::vec3(albedoSource->ColorValue);   // The Base Map is kept: the colour multiplies it (Unity Lit)
                 CQ_CORE_INFO("Material '{0}': Albedo updated from Graph Color Node to ({1}, {2}, {3})", Name, Albedo.r, Albedo.g, Albedo.b);
             }
             else if (albedoSource->Type == ShaderGraphNodeType::TextureSample)

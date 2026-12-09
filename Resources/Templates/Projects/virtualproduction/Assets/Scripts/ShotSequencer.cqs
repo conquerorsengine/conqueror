@@ -1,13 +1,14 @@
 using nativebridge;
 
-// Sanal prodüksiyon kısa filmi (Unreal Sequencer + Cine Camera karşılığı): "THE TRAIL", Concept GT reklam filmi.
-// Yedi çekim: açılış (vinçle inen geniş plan), iki kişilik plan, omuz üstü / karşı çekim, araç detayı, yakın plan,
-// kapanış (vinçle yükselen geniş plan). Her çekim "Shot N" varlığından "Shot N End" varlığına ilerler; lens açısı
-// çekime göre, odak her karede çekimin odak hedefine olan uzaklıktır. Diyalog: alt yazılar + konuşan oyuncu Talk
-// animasyonunda (ActorPerformer), dinleyen boşta; başlar birbirine bakar. Açılış ve kapanış yazıları kararıp açılır.
-// Arayüz: 2.39:1 sinema bantları, klaket (sahne / çekim / tekrar), zaman kodu, REC.
-// Space sonraki çekim, Backspace önceki, Tab yönetmen görünümü (serbest kamera), P duraklat.
-// LED duvar içeriği: 1 orman (sahne zemini orman tabanı, eğreltiler, kayalar), 2 gün batımı.
+// A virtual production short film (the counterpart of Unreal Sequencer + Cine Camera): "THE TRAIL", a Concept GT
+// commercial. Seven shots: the opening (a wide shot coming down on a crane), a two-shot, an over-the-shoulder /
+// reverse shot, a car detail, a close-up, the closing (a wide shot rising on a crane). Each shot moves from the
+// "Shot N" entity to the "Shot N End" entity; the lens angle by the shot, the focus every frame is the distance to
+// the shot's focus target. Dialogue: subtitles + the speaking actor in the Talk animation (ActorPerformer), the
+// listener idle; the heads look at each other. The opening and closing titles fade in and out. UI: 2.39:1 cinema
+// bars, the clapperboard (scene / shot / take), timecode, REC. Space the next shot, Backspace the previous, Tab the
+// director view (free camera), P pause. LED wall content: 1 forest (the stage floor forest ground, ferns, rocks), 2
+// sunset.
 script ShotSequencer : ConquerorScript
 {
     public int scene = 12;
@@ -32,7 +33,7 @@ script ShotSequencer : ConquerorScript
 
     func Start()
     {
-        // Çekim listesi: ad, süre (s), lens açısı (derece), odak hedefi
+        // The shot list: name, duration (s), lens angle (degrees), focus target
         shots = [
             {name: "WIDE - ESTABLISHING", dur: 5.0, fov: 38.0, focus: "Concept GT"},
             {name: "TWO SHOT - DOLLY IN", dur: 6.6, fov: 30.0, focus: "Actor Presenter"},
@@ -42,7 +43,7 @@ script ShotSequencer : ConquerorScript
             {name: "CLOSE UP - MARA", dur: 4.0, fov: 24.0, focus: "Actor Talent"},
             {name: "WIDE - CRANE UP", dur: 7.2, fov: 40.0, focus: "Concept GT"}
         ];
-        // Diyalog: çekim, başlangıç / bitiş (çekim içi saniye), konuşan, alt yazı
+        // Dialogue: shot, start / end (seconds within the shot), speaker, subtitle
         lines = [
             {shot: 1, t0: 0.7, t1: 3.1, who: "Actor Talent", text: "Leo! You said this would take five minutes."},
             {shot: 1, t0: 3.5, t1: 6.2, who: "Actor Presenter", text: "It did. I just took the scenic route."},
@@ -72,13 +73,14 @@ script ShotSequencer : ConquerorScript
         var ceiling = FindEntity("LED Ceiling");
         if (ceiling != null && ceiling >= 0) { EntitySetComponentField(ceiling, "MeshRenderer", "Texture", "Assets/Textures/LED_" + name + "_Ceiling.jpg"); }
         SceneSetSkybox("Assets/Sky/" + name + ".hdr");
-        // Orman çekiminde sahne orman tabanıyla giydirilir (LED'deki görüntü fiziksel sete devam eder)
+        // In the forest shot the stage is dressed with the forest ground (the image on the LED
+        // continues into the physical set)
         foreach (var d in FindEntitiesWithTag("Forest Dressing")) { EntitySetActive(d, name == "Forest"); }
     }
 
     func Cut(i)
     {
-        if (i >= shots.Count) { take++; }        // film baştan: yeni tekrar
+        if (i >= shots.Count) { take++; }        // the film from the start: a new take
         shot = (i + shots.Count) % shots.Count;
         shotTime = 0.0;
         foreach (var c in cues) { c.done = false; }
@@ -99,13 +101,13 @@ script ShotSequencer : ConquerorScript
         var ra = EntityGetRotation(a);
         var pb = b >= 0 ? EntityGetWorldPosition(b) : pa;
         var rb = b >= 0 ? EntityGetRotation(b) : ra;
-        // Yumuşak hareket (ease in-out)
+        // Smooth motion (ease in-out)
         var e = t * t * (3.0 - 2.0 * t);
         var p = Lerp3(pa, pb, e);
         EntitySetWorldPosition(cam, p.x, p.y, p.z);
         EntitySetRotation(cam, MathLerp(ra.x, rb.x, e), ra.y + MathNormalizeAngle(rb.y - ra.y) * e, 0);
         EntitySetComponentField(cam, "Camera", "FieldOfView", shots[shot].fov);
-        // Odak: çekimin odak hedefine (oyuncunun başı / araç) olan uzaklık
+        // Focus: the distance to the shot's focus target (the actor's head / the car)
         var target = FindEntity(shots[shot].focus);
         if (target != null && target >= 0)
         {
@@ -118,7 +120,8 @@ script ShotSequencer : ConquerorScript
         }
     }
 
-    // Alt yazı, konuşan oyuncu, tepkiler ve başlık yazıları çekim zamanına göre (çekim atlanınca da doğru)
+    // The subtitle, the speaking actor, the reactions and the titles by the shot time (correct when shots
+    // are skipped too)
     func UpdatePerformance()
     {
         var speaking = "";
@@ -177,7 +180,7 @@ script ShotSequencer : ConquerorScript
         }
         if (director)
         {
-            // Serbest kamera: sağ tık bak, WASD / Q E hareket
+            // Free camera: right click to look, WASD / Q E to move
             if (IsMouseButtonPressed(1))
             {
                 var md = GetMouseDelta();
@@ -210,7 +213,7 @@ script ShotSequencer : ConquerorScript
         }
         UpdateCamera(MathClamp01(shotTime / shots[shot].dur));
         UpdatePerformance();
-        // Zaman kodu (24 fps) ve yanıp sönen REC
+        // Timecode (24 fps) and a blinking REC
         var frames = int(clock * 24.0);
         var ff = frames % 24;
         var ss = int(frames / 24) % 60;

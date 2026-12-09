@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-// ARCore (Unity AR Foundation + Google ARCore XR Plugin, Unreal Google ARCore, Godot ARCore eklentisi): Android telefon ve
-// tabletlerde gerçek AR. Google'ın ARCore SDK'sı (libarcore_sdk_c.so, "ARCore Additional Terms of Service") depoda değildir:
-// APK paketleyici AR projelerinde Google Maven'dan indirir, motor çalışma zamanında dlopen ile açar. Kamera görüntüsü sahnenin
-// arka planı olur, AR kamerası cihazın pozunu ve görüş açısını alır, düzlemler ve isabet testi betiklere açılır.
-// iPhone / iPad'de aynı işlevler Apple ARKit ile çalışır (XR/ARKitBridge.h, Platform/iOS/ARKitSession.mm). Masaüstünde yoktur: AR şablonu
-// orada kendi simülasyonunu (AR Simulation) kullanır.
+// ARCore (Unity AR Foundation + the Google ARCore XR Plugin, Unreal Google ARCore, the Godot ARCore plug-in): real AR on Android phones
+// and tablets. Google's ARCore SDK (libarcore_sdk_c.so, "ARCore Additional Terms of Service") is not in the repository: the APK packager
+// downloads it from Google Maven for AR projects, and the engine opens it with dlopen at run time. The camera image becomes the scene's
+// background, the AR camera takes the device's pose and field of view, planes and hit testing are open to scripts. On iPhone / iPad the
+// same functions work with Apple ARKit (XR/ARKitBridge.h, Platform/iOS/ARKitSession.mm). Not on the desktop: the AR template uses its own
+// simulation (AR Simulation) there.
 namespace Conqueror
 {
     namespace ARCore
@@ -22,11 +22,11 @@ namespace Conqueror
         struct Plane
         {
             uint64_t Id = 0;
-            glm::vec3 Position{ 0.0f };          // merkez (ARCore dünya uzayı, metre)
-            glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };   // yerel +Y = düzlem normali
+            glm::vec3 Position{ 0.0f };          // centre (ARCore world space, metres)
+            glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };   // local +Y = the plane normal
             float ExtentX = 0.0f, ExtentZ = 0.0f;
-            int Type = 0;                         // 0 yatay yukarı (zemin, masa), 1 yatay aşağı (tavan), 2 dikey (duvar)
-            std::vector<glm::vec2> Polygon;       // yerel XZ sınırı
+            int Type = 0;                         // 0 horizontal facing up (floor, table), 1 horizontal facing down (ceiling), 2 vertical (wall)
+            std::vector<glm::vec2> Polygon;       // local XZ boundary
         };
 
         struct HitResult
@@ -37,21 +37,22 @@ namespace Conqueror
             float Distance = 0.0f;
         };
 
-        // Proje ayarı (XR Plug-in Management > ARCore) ve Android
+        // Project setting (XR Plug-in Management > ARCore) and Android
         CQ_API bool WantedAtStartup();
         CQ_API bool Start();
         CQ_API void Stop();
-        // Her kare, betiklerden önce (GL bağlamında): kare güncelleme, kamera görüntüsü, poz, düzlemler
+        // Every frame, before the scripts (in the GL context): frame update, camera image, pose, planes
         CQ_API void Update();
         CQ_API bool IsRunning();
         // "Unavailable", "Installing", "Waiting for camera permission", "Initializing", "Tracking", "Limited"
         CQ_API const std::string& GetTrackingState();
         CQ_API const std::string& GetError();
         CQ_API bool CameraPose(glm::vec3& position, glm::quat& rotation);
-        CQ_API float CameraFovY();               // derece (fiziksel kameranın dikey görüş açısı)
+        CQ_API float CameraFovY();               // degrees (the physical camera's vertical field of view)
         CQ_API const std::vector<Plane>& GetPlanes();
-        CQ_API bool Raycast(float pixelX, float pixelY, HitResult& out);   // ekran pikseli, sol üst köken
-        // Kamera görüntüsü (sRGB RGBA8, ekranın en-boy oranında kırpılmış): sahnenin arka planı; yoksa 0
+        CQ_API bool Raycast(float pixelX, float pixelY, HitResult& out);   // screen pixels, top-left origin
+        // The camera image (sRGB RGBA8, cropped to the screen's aspect ratio): the scene's background; 0
+        // if none
         CQ_API uint32_t BackgroundTexture();
         CQ_API uint64_t FramesUpdated();
     }

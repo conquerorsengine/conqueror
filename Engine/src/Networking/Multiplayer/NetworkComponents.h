@@ -10,30 +10,30 @@
 
 namespace Conqueror
 {
-    // Unity Netcode benzeri bileşenler. NetworkSession (Networking/Multiplayer) bunları çalışma zamanında işler.
+    // Components like Unity Netcode. NetworkSession (Networking/Multiplayer) processes them at run time.
 
-    // Sahnedeki oturum ayarları (Unity: NetworkManager)
+    // The session settings in the scene (Unity: NetworkManager)
     struct NetworkManagerComponent
     {
         int Transport = 0;                 // 0 UDP (ENet), 1 Steam (P2P)
         std::string Address = "127.0.0.1";
         int Port = 7777;
         int MaxClients = 16;
-        float TickRate = 30.0f;            // durum gönderim sıklığı (Hz)
-        float InterpolationDelay = 0.1f;   // istemci ara değerleme gecikmesi (s)
-        std::string PlayerPrefab;          // bağlanan her istemci için oluşturulur (sahibi istemci)
+        float TickRate = 30.0f;            // state send rate (Hz)
+        float InterpolationDelay = 0.1f;   // client interpolation delay (s)
+        std::string PlayerPrefab;          // created for every connecting client (owned by the client)
         glm::vec3 SpawnPoint{ 0.0f };
-        float SpawnSpacing = 2.0f;         // oyuncular X ekseninde aralıklı
-        int AutoStart = 0;                 // 0 yok, 1 Host, 2 Server, 3 Client (Play'de / derlenmiş oyunda)
+        float SpawnSpacing = 2.0f;         // the players spaced out on the X axis
+        int AutoStart = 0;                 // 0 none, 1 Host, 2 Server, 3 Client (in Play / in a built game)
     };
 
-    // Ağ üzerinde eşlenen varlık (Unity: NetworkObject)
+    // An entity replicated over the network (Unity: NetworkObject)
     struct NetworkObjectComponent
     {
-        std::string Prefab;                // dinamik oluşturma için prefab (sahne nesnelerinde boş)
+        std::string Prefab;                // the prefab for dynamic spawning (empty for scene objects)
         bool DestroyWithOwner = true;
 
-        // Çalışma zamanı (serileştirilmez)
+        // Runtime (not serialised)
         uint64_t NetworkId = 0;
         uint32_t OwnerClientId = 0;        // 0 = sunucu / host
         bool Spawned = false;
@@ -47,13 +47,15 @@ namespace Conqueror
         glm::vec3 Scale{ 1.0f };
     };
 
-    // Unity NetworkRigidbody: yetkisi olmayan kopyalarda gövde kinematiğe alınır (hareketi ağdan gelir)
+    // Unity NetworkRigidbody: the body is made kinematic on copies without authority (its motion comes
+    // from the network)
     struct NetworkRigidbodyComponent
     {
-        bool AutoUpdateKinematicState = true;   // kapalıysa uzak kopya fiziği kendi simüle eder
+        bool AutoUpdateKinematicState = true;   // if off, a remote copy simulates its own physics
     };
 
-    // Unity NetworkAnimator: Animation (durum makinesi) parametrelerini yetkiliden diğerlerine eşler
+    // Unity NetworkAnimator: replicates the Animation (state machine) parameters from the authority
+    // to the others
     struct NetworkAnimatorComponent
     {
         bool SyncFloats = true;
@@ -61,26 +63,26 @@ namespace Conqueror
         bool SyncBools = true;
         bool SyncTriggers = true;
         float FloatThreshold = 0.01f;
-        // Çalışma zamanı: son gönderilen değerler
+        // Runtime: the last values sent
         std::unordered_map<std::string, float> Sent;
     };
 
-    // Dönüşüm eşleme (Unity: NetworkTransform)
+    // Transform replication (Unity: NetworkTransform)
     struct NetworkTransformComponent
     {
         bool SyncPosition = true;
         bool SyncRotation = true;
         bool SyncScale = false;
-        int Authority = 0;                 // 0 Server, 1 Owner (istemci kendi nesnesini sürer)
+        int Authority = 0;                 // 0 Server, 1 Owner (the client drives its own object)
         bool Interpolate = true;
-        float PositionThreshold = 0.001f;  // bu kadar değişmeden gönderilmez
+        float PositionThreshold = 0.001f;  // not sent unless it changed by this much
         float RotationThreshold = 0.1f;    // derece
 
-        // Çalışma zamanı
+        // Runtime
         glm::vec3 LastSentPosition{ 1e30f };
         glm::quat LastSentRotation{ 0.0f, 0.0f, 0.0f, 0.0f };
         glm::vec3 LastSentScale{ 1e30f };
         double LastSendTime = -1.0;
-        std::deque<NetworkSnapshot> Buffer; // istemcide gelen durumlar (zaman sıralı)
+        std::deque<NetworkSnapshot> Buffer; // the states received on the client (time-ordered)
     };
 }

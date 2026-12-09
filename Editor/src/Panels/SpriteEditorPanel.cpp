@@ -45,7 +45,7 @@ namespace Conqueror::Editor
         return preset >= 0 && preset < 9 ? presets[preset] : glm::vec2(0.5f);
     }
 
-    // ------------------------------------------------------------------ Yükleme / kayıt
+    // ------------------------------------------------------------------ Load / save
 
     bool SpriteEditorPanel::Open(const std::filesystem::path& texturePath)
     {
@@ -98,7 +98,7 @@ namespace Conqueror::Editor
     {
         if (m_TexturePath.empty() || m_ReadOnly)
             return false;
-        // Boş adları doldur, isimleri benzersiz yap
+        // Fill the empty names, make the names unique
         std::string base = m_TexturePath.stem().string();
         for (size_t i = 0; i < m_Sheet.Sprites.size(); ++i)
         {
@@ -114,7 +114,8 @@ namespace Conqueror::Editor
         }
         if (!m_Sheet.Save())
             return false;
-        // Birden çok dilim: Sprite Mode = Multiple (içe aktarma ayarı yoksa görsel Sprite türüne geçer: mipmapsız, net)
+        // Several slices: Sprite Mode = Multiple (without import settings the image switches to the Sprite type: no
+        // mipmaps, crisp)
         if (m_Sheet.Sprites.size() > 1)
         {
             TextureImportSettings import;
@@ -186,7 +187,7 @@ namespace Conqueror::Editor
         std::string base = m_TexturePath.stem().string();
         for (const auto& r : rects)
         {
-            // "Güvenli" mod: mevcut bir dilimle çakışanları atla
+            // "Safe" mode: skip those overlapping an existing slice
             if (!replace)
             {
                 bool overlap = false;
@@ -250,7 +251,7 @@ namespace Conqueror::Editor
         m_Pan = glm::vec2(0.0f);
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void SpriteEditorPanel::OnImGuiRender(bool* open)
     {
@@ -309,7 +310,7 @@ namespace Conqueror::Editor
         DrawSidebar();
         ImGui::EndChild();
 
-        // Kısayollar
+        // Shortcuts
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput)
         {
             auto& io = ImGui::GetIO();
@@ -351,7 +352,7 @@ namespace Conqueror::Editor
     void SpriteEditorPanel::DrawToolbar()
     {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 4.0f));
-        // Mod menüsü (Unity: sol üstteki açılır liste)
+        // Mode menu (Unity: the drop-down at the top left)
         static const char* const kModes[] = { "Sprite Editor", "Custom Outline", "Custom Physics Shape", "Secondary Textures", "Skinning Editor" };
         int mode = (int)m_Mode;
         ImGui::SetNextItemWidth(186.0f);
@@ -393,7 +394,8 @@ namespace Conqueror::Editor
         ImGui::EndDisabled();
 
         ImGui::SameLine(0.0f, 20.0f);
-        // Dar panelde araçlar görünüm düğmeleriyle ve Revert / Apply ile çakışmasın: görünüm düğmeleri alt satıra iner
+        // In a narrow panel the tools must not collide with the view buttons and Revert / Apply: the view buttons move
+        // to the row below
         if (ImGui::GetCursorPosX() + 340.0f + 200.0f > ImGui::GetWindowContentRegionMax().x)
             ImGui::NewLine();
         ImGui::Checkbox("Pixel Grid", &m_ShowGrid);
@@ -406,7 +408,7 @@ namespace Conqueror::Editor
         if (ImGui::Button(ICON_FA_EXPAND " Fit"))
             FrameAll();
 
-        // Sağ: geri al / uygula
+        // Right: revert / apply
         const float rightW = 200.0f;
         ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10.0f, ImGui::GetWindowContentRegionMax().x - rightW));
         ImGui::BeginDisabled(!m_Dirty || m_ReadOnly);
@@ -422,8 +424,8 @@ namespace Conqueror::Editor
 
     void SpriteEditorPanel::DrawSlicePopup()
     {
-        // Sabit genişlik (en uzun etikete göre): açılır pencere kendini içeriğe göre boyutluyor, tam genişlikli Slice düğmesi de
-        // pencereyle birlikte büyüdüğü için Type değişince pencere her karede biraz daha genişleyerek adım adım açılıyordu
+        // A fixed width (by the longest label): the popup sizes itself to its contents, and since the full-width Slice button
+        // grew with the window, changing Type made the window open step by step, widening a bit more every frame
         {
             const ImGuiStyle& st = ImGui::GetStyle();
             float labelW = 0.0f;
@@ -503,7 +505,7 @@ namespace Conqueror::Editor
         dl->PushClipRect(m_CanvasMin, canvasMax, true);
         dl->AddRectFilled(m_CanvasMin, canvasMax, IM_COL32(32, 33, 37, 255));
 
-        // Yakınlaştırma (imleç etrafında)
+        // Zoom (around the cursor)
         if (hovered && io.MouseWheel != 0.0f)
         {
             glm::vec2 before = ScreenToTex({ io.MousePos.x, io.MousePos.y });
@@ -526,7 +528,8 @@ namespace Conqueror::Editor
                     dl->AddRectFilled(ImVec2(x, y), ImVec2(std::min(x + cell, b.x), std::min(y + cell, b.y)),
                                       dark ? IM_COL32(52, 52, 56, 255) : IM_COL32(70, 70, 75, 255));
                 }
-            // Secondary Textures: seçili ikincil doku gösterilir; Skinning Editor: ağı olan dilimde doku soluk, ağ üstte tam renk çizilir
+            // Secondary Textures: the selected secondary texture is shown; Skinning Editor: on a slice with a mesh the texture is faded,
+            // the mesh is drawn on top in full colour
             uint32_t shownTexture = m_Texture->GetRendererID();
             if (m_Mode == EditorMode::Secondary && m_SecondaryPreview)
                 shownTexture = m_SecondaryPreview->GetRendererID();
@@ -537,7 +540,7 @@ namespace Conqueror::Editor
             dl->AddRect(ImVec2(tmin.x - 1, tmin.y - 1), ImVec2(tmax.x + 1, tmax.y + 1), IM_COL32(0, 0, 0, 180));
         }
 
-        // Piksel ızgarası (yeterince yakınken)
+        // Pixel grid (when close enough)
         if (m_ShowGrid && m_Zoom >= 8.0f)
         {
             ImU32 gc = IM_COL32(255, 255, 255, 22);
@@ -566,7 +569,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Sprite dikdörtgenleri
+        // Sprite rectangles
         for (int i = 0; i < (int)m_Sheet.Sprites.size(); ++i)
         {
             const auto& s = m_Sheet.Sprites[(size_t)i];
@@ -577,14 +580,14 @@ namespace Conqueror::Editor
                 dl->AddText(ImVec2(a.x + 3.0f, a.y + 2.0f), IM_COL32(255, 255, 255, 120), s.Name.c_str());
         }
 
-        // Seçili: kenarlıklar, tutamaçlar, pivot
+        // Selected: borders, handles, pivot
         DragMode hoverMode = DragMode::None;
         if (m_Selected >= 0 && m_Selected < (int)m_Sheet.Sprites.size())
         {
             const auto& s = m_Sheet.Sprites[(size_t)m_Selected];
             glm::vec2 a = TexToScreen({ s.Rect.x, s.Rect.y + s.Rect.w }), b = TexToScreen({ s.Rect.x + s.Rect.z, s.Rect.y });
 
-            // 9-slice kenarlıkları (yeşil)
+            // 9-slice borders (green)
             const ImU32 bc = IM_COL32(90, 230, 120, 230);
             float bl = TexToScreen({ s.Rect.x + s.Border.x, 0 }).x, br = TexToScreen({ s.Rect.x + s.Rect.z - s.Border.z, 0 }).x;
             float bb = TexToScreen({ 0, s.Rect.y + s.Border.y }).y, bt = TexToScreen({ 0, s.Rect.y + s.Rect.w - s.Border.w }).y;
@@ -593,7 +596,7 @@ namespace Conqueror::Editor
             dl->AddLine(ImVec2(a.x, bb), ImVec2(b.x, bb), bc, 1.5f);
             dl->AddLine(ImVec2(a.x, bt), ImVec2(b.x, bt), bc, 1.5f);
 
-            // Tutamaçlar
+            // Handles
             struct H { DragMode Mode; ImVec2 P; };
             H handles[] = {
                 { DragMode::ResizeLT, ImVec2(a.x, a.y) }, { DragMode::ResizeRT, ImVec2(b.x, a.y) },
@@ -603,7 +606,8 @@ namespace Conqueror::Editor
             };
             glm::vec2 pv = TexToScreen({ s.Rect.x + s.Pivot.x * s.Rect.z, s.Rect.y + s.Pivot.y * s.Rect.w });
             auto near = [&](const ImVec2& p, float r) { return std::fabs(io.MousePos.x - p.x) <= r && std::fabs(io.MousePos.y - p.y) <= r; };
-            // Küçük dilimde pivot tutamacı bütün dilimi kaplar: taşımak isterken pivot sürüklenmesin
+            // On a small slice the pivot handle covers the whole slice: so the pivot is not dragged
+            // when moving is intended
             if (!m_ReadOnly && b.x - a.x >= 28.0f && b.y - a.y >= 28.0f && near(ImVec2(pv.x, pv.y), 7.0f)) hoverMode = DragMode::Pivot;
             if (!m_ReadOnly)
             for (auto& h : handles)
@@ -613,7 +617,7 @@ namespace Conqueror::Editor
                 dl->AddRectFilled(ImVec2(h.P.x - handle, h.P.y - handle), ImVec2(h.P.x + handle, h.P.y + handle), hot ? IM_COL32(255, 255, 255, 255) : IM_COL32(80, 170, 255, 255));
                 dl->AddRect(ImVec2(h.P.x - handle, h.P.y - handle), ImVec2(h.P.x + handle, h.P.y + handle), IM_COL32(10, 10, 12, 255));
             }
-            // Kenarlık çizgileri sürüklenebilir
+            // The border lines can be dragged
             if (!m_ReadOnly && hoverMode == DragMode::None && io.MousePos.y > a.y && io.MousePos.y < b.y)
             {
                 if (std::fabs(io.MousePos.x - bl) < 4.0f && s.Border.x > 0.0f) hoverMode = DragMode::BorderL;
@@ -632,7 +636,7 @@ namespace Conqueror::Editor
             dl->AddCircle(ImVec2(pv.x, pv.y), 6.0f, hoverMode == DragMode::Pivot ? IM_COL32(255, 255, 255, 255) : IM_COL32(80, 170, 255, 255), 16, 1.8f);
         }
 
-        // İmleç şekli
+        // Cursor shape
         switch (m_Drag != DragMode::None ? m_Drag : hoverMode)
         {
             case DragMode::ResizeL: case DragMode::ResizeR: case DragMode::BorderL: case DragMode::BorderR: ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW); break;
@@ -643,12 +647,12 @@ namespace Conqueror::Editor
             default: break;
         }
 
-        // Fare basıldı: hangi işlem?
+        // Mouse pressed: which operation?
         if (hovered && (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && io.KeyAlt)))
             m_Drag = DragMode::Pan;
         else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_ReadOnly)
         {
-            // Salt okunur: yalnız seçim
+            // Read-only: selection only
             m_Selected = -1;
             float bestArea = 1e30f;
             for (int i = 0; i < (int)m_Sheet.Sprites.size(); ++i)
@@ -671,7 +675,7 @@ namespace Conqueror::Editor
             }
             else
             {
-                // Tıklanan dikdörtgeni seç (küçük olan öncelikli)
+                // Select the clicked rectangle (the smaller one first)
                 int hit = -1;
                 float bestArea = 1e30f;
                 for (int i = 0; i < (int)m_Sheet.Sprites.size(); ++i)
@@ -706,7 +710,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Sürükleme
+        // Drag
         if (m_Drag == DragMode::Pan)
         {
             if (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -746,7 +750,7 @@ namespace Conqueror::Editor
                 glm::vec2 delta = mouseTexSnapped - m_DragStartTex;
                 if (!m_DragPushedUndo && (delta.x != 0.0f || delta.y != 0.0f))
                 {
-                    // Değişiklik başlamadan önceki durum
+                    // The state before the change started
                     auto current = m_Sheet.Sprites;
                     current[(size_t)m_Selected].Rect = m_DragStartRect;
                     current[(size_t)m_Selected].Border = m_DragStartBorder;
@@ -775,7 +779,7 @@ namespace Conqueror::Editor
                     case DragMode::Pivot:
                     {
                         glm::vec2 p = (mouseTex - glm::vec2(r.x, r.y)) / glm::max(glm::vec2(r.z, r.w), glm::vec2(1.0f));
-                        if (io.KeyCtrl) p = glm::round(p * 4.0f) / 4.0f; // çeyreklere yapış
+                        if (io.KeyCtrl) p = glm::round(p * 4.0f) / 4.0f; // snap to quarters
                         s.Pivot = glm::clamp(p, glm::vec2(0.0f), glm::vec2(1.0f));
                         MarkDirty();
                         break;
@@ -810,7 +814,7 @@ namespace Conqueror::Editor
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 canvasMax(m_CanvasMin.x + m_CanvasSize.x, m_CanvasMin.y + m_CanvasSize.y);
-        // Bilgi çubuğu
+        // Info bar
         {
             char info[128];
             if (hovered && ImGui::IsMousePosValid())
@@ -845,7 +849,7 @@ namespace Conqueror::Editor
             {
                 ImGui::PushID(i);
                 const auto& s = m_Sheet.Sprites[(size_t)i];
-                // Küçük önizleme
+                // Small preview
                 float th = ImGui::GetTextLineHeight() + 4.0f;
                 glm::vec2 uv0(s.Rect.x / m_Width, (s.Rect.y + s.Rect.w) / m_Height), uv1((s.Rect.x + s.Rect.z) / m_Width, s.Rect.y / m_Height);
                 ImVec2 cur = ImGui::GetCursorScreenPos();
@@ -903,7 +907,7 @@ namespace Conqueror::Editor
 
         if (m_Selected >= 0 && m_Selected < (int)m_Sheet.Sprites.size() && UI::BeginSection("Selected Sprite", true, ICON_FA_OBJECT_UNGROUP))
         {
-            // Düzenleme başlamadan önceki durum (tek geri al adımı için)
+            // The state before editing started (for a single undo step)
             if (!ImGui::IsAnyItemActive())
             {
                 m_SidebarSnapshot = m_Sheet.Sprites;
@@ -946,7 +950,7 @@ namespace Conqueror::Editor
                 MarkDirty();
             }
 
-            // Önizleme
+            // Preview
             ImGui::Spacing();
             float maxW = ImGui::GetContentRegionAvail().x, maxH = 140.0f;
             float scale = std::min(maxW / std::max(1.0f, s.Rect.z), maxH / std::max(1.0f, s.Rect.w));

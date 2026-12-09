@@ -191,7 +191,7 @@ namespace Conqueror::Editor
 
     ShaderEditorPanel::ShaderEditorPanel()
     {
-        // Panel kendi ImNodes bağlamına sahiptir (diğer düğüm editörleriyle karışmaz)
+        // The panel has its own ImNodes context (does not mix with the other node editors)
         ImNodesContext* previous = ImNodes::GetCurrentContext();
         m_NodesContext = ImNodes::CreateContext();
         ImNodes::GetStyle().Colors[ImNodesCol_GridBackground] = IM_COL32(15, 15, 18, 200);
@@ -238,7 +238,7 @@ namespace Conqueror::Editor
         ImNodes::SetCurrentContext(m_NodesContext);
         ImGui::Begin("Shader Graph Editor");
 
-        // Varlık modu (Unity: Shader Graph bir dosyayı düzenler): seçimden bağımsız
+        // Asset mode (Unity: Shader Graph edits a file): independent of the selection
         Material* material = nullptr;
         if (m_AssetMaterial)
         {
@@ -269,7 +269,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Mesh alanında model: modelin malzemelerinden seçim
+        // A model in the Mesh field: choose from the model's materials
         if (m_SelectedEntity.HasComponent<MeshRendererComponent>() && m_SelectedEntity.GetComponent<MeshRendererComponent>().IsModel())
         {
             auto& modelComp = m_SelectedEntity.GetComponent<MeshRendererComponent>();
@@ -290,7 +290,7 @@ namespace Conqueror::Editor
                 return;
             }
 
-            // Birden fazla material varsa radio button'lar ile seçim
+            // If there are several materials, choose with radio buttons
             if (modelComp.ModelData->Materials.size() > 1)
             {
                 ImGui::Text("Materials (%zu):", modelComp.ModelData->Materials.size());
@@ -327,7 +327,7 @@ namespace Conqueror::Editor
                 ImGui::TextUnformatted("This Mesh Renderer uses the built-in material.");
                 if (ImGui::Button(ICON_FA_PLUS " Create Material Asset"))
                 {
-                    // Gerçek .cqmat dosyası (Assets/Materials), mevcut görünüm kopyalanır
+                    // A real .cqmat file (Assets/Materials), the current look is copied
                     std::string name = m_SelectedEntity.HasComponent<TagComponent>() ? m_SelectedEntity.GetComponent<TagComponent>().Tag : "New Material";
                     std::string dir = Project::GetActive() ? (Project::GetAssetDirectory() / "Materials").string() : std::string("Materials");
                     std::string path = Editor::MaterialEditorUI::UniqueMaterialPath(dir, name);
@@ -363,7 +363,7 @@ namespace Conqueror::Editor
             ImGui::End();
             return;
         }
-        // Palette'ten tıklanan düğümler: görünen grafiğin ortasına
+        // Nodes clicked in Palette: into the middle of the visible graph
         if (!m_PalettePending.empty())
         {
             const ImVec2 panning = ImNodes::EditorContextGetPanning();
@@ -384,7 +384,7 @@ namespace Conqueror::Editor
             material->GraphInitialized = true;
         }
 
-        // ---- Araç çubuğu
+        // ---- Toolbar
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(UI::Colors::Accent, ICON_FA_DIAGRAM_PROJECT);
         ImGui::SameLine();
@@ -409,7 +409,7 @@ namespace Conqueror::Editor
         }
         DrawNodeSearch(material);
 
-        // Otomatik derleme: graf değişti ve 0.35 sn boşta
+        // Auto compile: the graph changed and 0.35 s idle
         {
             uint64_t h = HashGraph(material);
             if (h != m_LastGraphHash)
@@ -438,7 +438,7 @@ namespace Conqueror::Editor
             }
         };
 
-        // Düğüm ekleme menüsü yalnız graph alanında (önceki karenin üzerinde-olma bilgisi)
+        // The add node menu only in the graph area (the previous frame's hover info)
         if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseClicked(ImGuiMouseButton_Right) &&
             ImGui::IsMouseHoveringRect(m_GraphRectMin, m_GraphRectMax, false))
         {
@@ -586,7 +586,7 @@ namespace Conqueror::Editor
 
         ImNodes::BeginNodeEditor();
 
-        // Malzeme değişince düğümleri kadraja al
+        // Frame the nodes when the material changes
         if (material != m_LastMaterial && !material->GraphNodes.empty())
         {
             m_LastMaterial = material;
@@ -603,7 +603,7 @@ namespace Conqueror::Editor
 
         for (auto& node : material->GraphNodes)
         {
-            // Stil ayarlamaları
+            // Style adjustments
             if (node.Type == ShaderGraphNodeType::MasterOutput)
             {
                 ImNodes::PushColorStyle(ImNodesCol_NodeBackground, IM_COL32(120, 30, 30, 255));
@@ -1145,7 +1145,8 @@ namespace Conqueror::Editor
 
         // Node context menu (right-click on selected node -> delete)
         const int selectedNodeCount = ImNodes::NumSelectedNodes();
-        // Yalnız graph alanında sağ tık (eskiden seçili düğüm varken Viewport'ta sağ tık da bu menüyü açıyordu)
+        // Right click only in the graph area (a right click in the Viewport used to open this menu too while a
+        // node was selected)
         if (selectedNodeCount > 0 && ImNodes::IsEditorHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
         {
             std::vector<int> selectedNodes((size_t)selectedNodeCount);
@@ -1195,7 +1196,7 @@ namespace Conqueror::Editor
             ImGui::EndPopup();
         }
 
-        // Delete: seçili düğümleri sil (Master hariç)
+        // Delete: delete the selected nodes (except Master)
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
         {
             int n = ImNodes::NumSelectedNodes();
@@ -1218,7 +1219,7 @@ namespace Conqueror::Editor
         }
         ImGui::EndChild();
 
-        // Ayırıcı + yan panel
+        // Splitter + side panel
         ImGui::SameLine(0, 0);
         ImGui::InvisibleButton("##sideSplit", ImVec2(6.0f, ImGui::GetContentRegionAvail().y));
         if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
@@ -1268,7 +1269,8 @@ namespace Conqueror::Editor
             snprintf(buf, sizeof(buf), "Compile failed - see Code tab");
         m_CompileStatus = buf;
         m_CodeCacheKey = 0;
-        // Malzeme bir .cqmat varlığıysa graph değişikliği dosyaya yazılır (sahneyi kaydetmeden kalıcı)
+        // If the material is a .cqmat asset, a graph change is written to the file (persistent without
+        // saving the scene)
         const std::string assetPath = MaterialAsset::PathOf(material);
         if (!assetPath.empty() && !MaterialAsset::IsReadOnly(assetPath))
             if (auto shared = MaterialAsset::Load(assetPath))
@@ -1304,7 +1306,7 @@ namespace Conqueror::Editor
                 continue;
             if (ImGui::Selectable(name.c_str()) || (enter && shown == 0))
             {
-                // Fare konumuna (ızgara uzayı) yerleştir
+                // Place at the mouse position (grid space)
                 ImVec2 panning = ImNodes::EditorContextGetPanning();
                 ImVec2 origin = m_GraphOrigin;
                 glm::vec2 pos(m_SearchSpawnPos.x - origin.x - panning.x, m_SearchSpawnPos.y - origin.y - panning.y);
@@ -1355,7 +1357,7 @@ namespace Conqueror::Editor
         else if (m_PreviewFramebuffer->GetSpecification().Width != px)
             m_PreviewFramebuffer->Resize(px, px);
 
-        // Kamera (yörünge)
+        // Camera (orbit)
         m_PreviewTime += ImGui::GetIO().DeltaTime;
         if (m_PreviewRotate)
             m_PreviewYaw += ImGui::GetIO().DeltaTime * 0.4f;

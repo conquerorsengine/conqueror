@@ -1,11 +1,12 @@
 # sample-project: Parkour
-# 292: Create menüsünden sürüklenen küp platformun üstünden kenarın yanına çekilince (aynı sürüklemede) platform kenarı bir an merdivenli /
-# noktalı görünüyordu (kullanıcının 632 / 633'ü). Küpün ayrıldığı piksellerin geçmişi atılır (doğru: küpün rengini taşır); TAA + NIS'te
-# (TAAU) kamera dururken bu pikseller dar süzgeç ve en yakın iç örneğin ağırlığıyla yeniden birikiyordu: ilk karelerde her çıktı pikseli
-# yalnız kendine en yakın düşük çözünürlüklü örneği gösteriyor, bölge taramalı ve kenarlar basamaklıydı; geçmişi yeni reddedilen
-# piksellerde uzamsal kenar yumuşatma da yoktu. Artık ilk 4 örnek geniş süzgeçle ve eşit ağırlıkla birikir, bu piksellere FXAA uygulanır
-# (Unreal TSR'nin reddedilen geçmişteki uzamsal kenar yumuşatması). Ölçü: küpün ayrıldığı bölgede ilk 3 karede aynı kaydın oturmuş
-# karesinden 12 seviyeden çok farklı piksel: 1919 -> 860 (yerel TAA 1058)
+# 292: when a cube dragged from the Create menu was pulled off the top of a platform beside its edge (in the same drag), the platform edge
+# looked stair-stepped / dotted for a moment (the user's 632 / 633). The history of the pixels the cube left is dropped (correct: it
+# carries the cube's colour); with TAA + NIS (TAAU) and a still camera these pixels re-accumulated with a narrow filter and the nearest
+# internal sample's weight: in the first frames each output pixel showed only the low-resolution sample nearest to it, the region looked
+# scanned and the edges stepped; pixels whose history was just rejected also had no spatial anti-aliasing. Now the first 4 samples
+# accumulate with a wide filter and equal weight, and FXAA is applied to these pixels (the spatial anti-aliasing of Unreal TSR on rejected
+# history). Measure: pixels in the region the cube left differing by more than 12 levels from the same recording's settled frame in the
+# first 3 frames: 1919 -> 860 (native TAA 1058)
 timeout 300
 wait 60
 open_scene Assets/Scenes/Menu.cqscene

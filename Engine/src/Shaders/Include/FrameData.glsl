@@ -1,5 +1,5 @@
-// Conqueror's Engine - kare başına sabitler (UBO, binding 0) ve ışık listesi (UBO, binding 1)
-// C++ karşılığı: Renderer/Utilities/Renderer3D/RendererUBO.h  (düzen BİREBİR aynı olmalı)
+// Conqueror's Engine - per-frame constants (UBO, binding 0) and the light list (UBO, binding 1)
+// C++ counterpart: Renderer/Utilities/Renderer3D/RendererUBO.h  (the layout must be EXACTLY the same)
 
 #define CQ_MAX_CASCADES 4
 #define CQ_MAX_POINT_LIGHTS 64
@@ -16,66 +16,66 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     vec4 CameraPosTime;          // xyz kamera, w zaman (s)
     vec4 ScreenSize;             // w, h, 1/w, 1/h
 
-    // Ortam ışığı
-    vec4 AmbientSkyColor;        // rgb, a = yoğunluk
+    // Ambient light
+    vec4 AmbientSkyColor;        // rgb, a = intensity
     vec4 AmbientEquatorColor;
     vec4 AmbientGroundColor;
-    ivec4 AmbientParams;         // x kaynak (0 skybox,1 renk,2 gradyan), y IBL var, z nokta ışık sayısı, w spot sayısı
-    vec4 IrradianceSH[9];        // IBL difüz SH (π'ye bölünmüş, doğrudan * albedo)
-    vec4 IBLParams;              // x yansıma yoğunluğu, y prefilter max mip, z cos(rot), w sin(rot)
+    ivec4 AmbientParams;         // x source (0 skybox,1 colour,2 gradient), y IBL present, z point light count, w spot count
+    vec4 IrradianceSH[9];        // IBL diffuse SH (divided by π, directly * albedo)
+    vec4 IBLParams;              // x reflection intensity, y prefilter max mip, z cos(rot), w sin(rot)
 
     // Sis
-    vec4 FogColor;               // rgb, a = açık mı
-    vec4 FogParams;              // x mod, y yoğunluk, z başlangıç, w bitiş
-    vec4 FogParams2;             // x yükseklik azalımı, y taban yüksekliği
+    vec4 FogColor;               // rgb, a = on
+    vec4 FogParams;              // x mode, y density, z start, w end
+    vec4 FogParams2;             // x height falloff, y base height
 
-    // Yönlü ışık (güneş)
-    vec4 SunDirection;           // xyz ışığın gittiği yön, w açık mı
-    vec4 SunColor;               // rgb * yoğunluk
+    // Directional light (sun)
+    vec4 SunDirection;           // xyz the direction the light travels, w on
+    vec4 SunColor;               // rgb * intensity
 
-    // Gölgeler
-    vec4 ShadowParams;           // x açık, y şiddet, z kalite (0 sert,1 yumuşak,2 çok yumuşak), w yumuşaklık
-    vec4 ShadowParams2;          // x derinlik bias, y normal bias, z cascade sayısı, w geçiş bandı
+    // Shadows
+    vec4 ShadowParams;           // x on, y strength, z quality (0 hard,1 soft,2 very soft), w softness
+    vec4 ShadowParams2;          // x depth bias, y normal bias, z cascade count, w blend band
     vec4 ShadowColor;
     mat4 LightSpace[CQ_MAX_CASCADES];
-    vec4 CascadeSplits;          // görüş uzaklığı
+    vec4 CascadeSplits;          // view distance
     vec4 CascadeTexelWorld;
-    vec4 CascadeRects[CQ_MAX_CASCADES]; // atlas: xy offset, zw ölçek
+    vec4 CascadeRects[CQ_MAX_CASCADES]; // atlas: xy offset, zw scale
 
-    ivec4 FeatureFlags;          // x HDR çıktı, y lightmap, z APV, w yansıma probu sayısı
-    ivec4 DebugParams;           // x görünüm modu (editör), y alan ışığı sayısı
-    vec4 RenderParams;           // x malzeme dokusu mip sapması (yükseltme: iç çözünürlük düşükken dokular çıktı çözünürlüğündeki mipten)
+    ivec4 FeatureFlags;          // x HDR output, y lightmap, z APV, w reflection probe count
+    ivec4 DebugParams;           // x view mode (editor), y area light count
+    vec4 RenderParams;           // x material texture mip bias (upscaling: when the internal resolution is low, textures from the mip at the output resolution)
 
     // Ray Traced GI prob hacmi (Include/DynamicGI.glsl)
-    vec4 GIVolume0;              // xyz en küçük hücre, w prob aralığı (m; 0 = kapalı)
-    vec4 GIVolume1;              // xyz prob sayısı, w atlas katman sütunu
-    vec4 GIVolume2;              // x normal kaydırma, y görüş kaydırma (aralığa oran), z yoğunluk, w gökyüzü sızıntısı
+    vec4 GIVolume0;              // xyz the smallest cell, w probe spacing (m; 0 = off)
+    vec4 GIVolume1;              // xyz probe count, w atlas layer column
+    vec4 GIVolume2;              // x normal offset, y view offset (ratio of the spacing), z intensity, w sky leak
 } CQ_Frame;
 
 struct CQ_PointLight
 {
     vec4 PositionRange;          // xyz, w menzil
-    vec4 ColorIntensity;         // rgb * yoğunluk
-    vec4 Attenuation;            // x sabit, y doğrusal, z karesel
-    vec4 Profile0, Profile1;     // Light Profile: açıya göre 8 örnek (varsayılan 1)
+    vec4 ColorIntensity;         // rgb * intensity
+    vec4 Attenuation;            // x constant, y linear, z quadratic
+    vec4 Profile0, Profile1;     // Light Profile: 8 samples by angle (default 1)
 };
 
 struct CQ_SpotLight
 {
     vec4 PositionRange;
     vec4 ColorIntensity;
-    vec4 DirectionCosOuter;      // xyz yön, w cos(dış açı)
-    vec4 AttenuationCosInner;    // x sabit, y doğrusal, z karesel, w cos(iç açı)
-    vec4 Profile0, Profile1;     // Light Profile: eksen -> dış açı arası 8 örnek (varsayılan 1)
+    vec4 DirectionCosOuter;      // xyz direction, w cos(outer angle)
+    vec4 AttenuationCosInner;    // x constant, y linear, z quadratic, w cos(inner angle)
+    vec4 Profile0, Profile1;     // Light Profile: 8 samples from the axis to the outer angle (default 1)
 };
 
-// Dikdörtgen / disk alan ışığı (+Z = sağ x yukarı yönüne yayar)
+// A rectangle / disc area light (emits toward +Z = right x up)
 struct CQ_AreaLight
 {
     vec4 PositionRange;
-    vec4 ColorIntensity;         // w: iki yüzlü
-    vec4 Right;                  // xyz yarım genişlik, w şekil (0 dikdörtgen, 1 disk)
-    vec4 Up;                     // xyz yarım yükseklik
+    vec4 ColorIntensity;         // w: two-sided
+    vec4 Right;                  // xyz half width, w shape (0 rectangle, 1 disc)
+    vec4 Up;                     // xyz half height
 };
 
 layout(std140, binding = 1) uniform CQ_LightBlock

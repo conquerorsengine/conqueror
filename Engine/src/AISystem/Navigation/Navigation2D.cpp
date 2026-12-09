@@ -35,14 +35,14 @@ namespace Conqueror
 
         struct Grid
         {
-            glm::vec2 Origin{ 0.0f };     // sol alt hücrenin köşesi
+            glm::vec2 Origin{ 0.0f };     // the corner of the bottom-left cell
             float Cell = 0.1f;
             int W = 0, H = 0;
-            std::vector<uint8_t> Walk;     // pişirilmiş (statik)
-            std::vector<uint8_t> Dyn;      // bu karede Carve engellerin kapattığı
-            std::vector<float> Cost;       // hücre başına yol maliyeti çarpanı
+            std::vector<uint8_t> Walk;     // baked (static)
+            std::vector<uint8_t> Dyn;      // closed by the Carve obstacles this frame
+            std::vector<float> Cost;       // the path cost multiplier per cell
             std::vector<LinkEdge> Links;
-            std::unordered_map<int, std::vector<int>> LinkFrom;   // hücre -> bağlantı indisleri
+            std::unordered_map<int, std::vector<int>> LinkFrom;   // cell -> link indices
             uint64_t Signature = 0;
             bool Valid = false;
             float AgentRadius = 0.25f;
@@ -105,7 +105,7 @@ namespace Conqueror
             return !rb || rb->Type == RigidBody2DComponent::BodyType::Static;
         }
 
-        // Bölgelerin ve statik engellerin imzası (değişince yeniden pişirilir)
+        // The signature of the regions and the static obstacles (rebaked when it changes)
         uint64_t Signature(Scene& scene)
         {
             uint64_t h = 1469598103934665603ull;
@@ -140,7 +140,7 @@ namespace Conqueror
             return h;
         }
 
-        // Kapalı (engel) hücreler işaretlenir: kontrol fonksiyonu dünya noktasının engel içinde olup olmadığını söyler
+        // The closed (obstacle) cells are marked: the check function says whether a world point is inside an obstacle
         void MarkShape(Grid& g, std::vector<uint8_t>& blocked, const glm::vec2& mn, const glm::vec2& mx, const std::function<bool(const glm::vec2&)>& inside)
         {
             const glm::ivec2 a = glm::max(g.CellOf(mn), glm::ivec2(0));
@@ -185,7 +185,7 @@ namespace Conqueror
             g = Grid{};
             if (regions.empty())
                 return;
-            // Çok büyük bölgede hücre büyütülür
+            // In a very large region the cell grows
             while ((double)((mx.x - mn.x) / cell + 2.0) * ((mx.y - mn.y) / cell + 2.0) > kMaxCells)
                 cell *= 1.5f;
             g.Cell = cell;
@@ -198,7 +198,7 @@ namespace Conqueror
             g.Dyn.assign(n, 0);
             g.Cost.assign(n, 1.0f);
 
-            // 1) Bölgelerin içi (ilk kapsayan bölgenin maliyeti)
+            // 1) The inside of the regions (the cost of the first containing region)
             std::vector<uint8_t> inside(n, 0);
             for (const Region& reg : regions)
                 MarkShape(g, inside, reg.Min, reg.Max, [&](const glm::vec2& p) { return PointInPolygon(reg.Poly, p); });
@@ -211,7 +211,7 @@ namespace Conqueror
                             break;
                         }
 
-            // 2) Engeller: bölge içindeki statik çarpıştırıcılar ve yürünemez / katı karolar
+            // 2) Obstacles: the static colliders and the unwalkable / solid tiles inside the region
             const bool parse = std::any_of(regions.begin(), regions.end(), [](const Region& r) { return r.Parse; });
             std::vector<uint8_t> blocked(n, 0);
             if (parse)
@@ -231,7 +231,8 @@ namespace Conqueror
                         bmx = glm::max(bmx, w);
                     }
                     const glm::vec2 half = c.Size * 0.5f + glm::vec2(c.EdgeRadius);
-                    // Yapılandırılmış bağlama (c) lambdaya başlatıcılı yakalamayla: clang 15 (OpenHarmony NDK) onu doğrudan yakalayamaz
+                    // The structured binding (c) through an init-capture into the lambda: clang 15 (OpenHarmony NDK) cannot capture it
+                    // directly
                     MarkShape(g, blocked, bmn, bmx, [&, &c = c](const glm::vec2& p) {
                         const glm::vec2 l = ToWorld(inv, p) - c.Offset;
                         return std::abs(l.x) <= half.x && std::abs(l.y) <= half.y;
@@ -306,7 +307,7 @@ namespace Conqueror
                                   [&](const glm::vec2& p) { return SegmentDistance(p, a, b) <= thick; });
                     }
                 }
-                // Karo haritaları (XY ızgarası): yürünemez karolar ve Tilemap Collider 2D'li haritanın katı karoları
+                // Tilemaps (XY grid): unwalkable tiles and the solid tiles of a map with a Tilemap Collider 2D
                 for (auto [e, map] : scene.m_Registry.view<TilemapComponent>().each())
                 {
                     Entity te{ e, &scene };
@@ -337,7 +338,8 @@ namespace Conqueror
                 }
             }
 
-            // 3) Ajan yarıçapı: bölge dışına ya da engele radius'tan yakın hücreler kapanır (öklid uzaklık dönüşümü, iki geçiş)
+            // 3) Agent radius: the cells closer than radius to the outside of the region or an obstacle close (Euclidean
+            // distance transform, two passes)
             std::vector<float> dist(n, 1e9f);
             for (size_t i = 0; i < n; ++i)
                 if (!inside[i] || blocked[i])
@@ -361,7 +363,7 @@ namespace Conqueror
                     if (x + 1 < g.W && y + 1 < g.H) d = std::min(d, dist[(size_t)g.Index(x + 1, y + 1)] + d2);
                     if (x > 0 && y + 1 < g.H) d = std::min(d, dist[(size_t)g.Index(x - 1, y + 1)] + d2);
                 }
-            // Hücre merkezinden engele uzaklık ~ (dist - 0.5) hücre
+            // The distance from the cell centre to the obstacle ~ (dist - 0.5) cells
             const float need = radius / cell + 0.5f;
             int walkable = 0;
             for (size_t i = 0; i < n; ++i)
@@ -370,7 +372,7 @@ namespace Conqueror
                 walkable += g.Walk[i];
             }
 
-            // 4) Bağlantılar (Navigation Link 2D): uçlar en yakın yürünebilir hücreye
+            // 4) Links (Navigation Link 2D): the ends to the nearest walkable cell
             auto nearestOpen = [&](const glm::vec2& p, float maxDist) -> int {
                 const glm::ivec2 c = g.CellOf(p);
                 const int reach = (int)std::ceil(maxDist / g.Cell);
@@ -431,7 +433,7 @@ namespace Conqueror
             return g.Valid ? &g : nullptr;
         }
 
-        // Carve engeller (bu kare): yarıçap + ajan yarıçapı kadar kapatır
+        // Carve obstacles (this frame): close as much as the radius + the agent radius
         void UpdateDynamic(Scene& scene, Grid& g)
         {
             std::fill(g.Dyn.begin(), g.Dyn.end(), 0);
@@ -489,14 +491,15 @@ namespace Conqueror
                         const float d = glm::length(g.Center(x, y) - p);
                         if (d < bestD) { bestD = d; best = g.Index(x, y); }
                     }
-                // Bulunduktan sonra bir halka daha (daha yakın çapraz hücre olabilir)
+                // One more ring after it is found (there may be a closer diagonal cell)
                 if (best >= 0 && ring * g.Cell > bestD + g.Cell)
                     break;
             }
             return bestD <= maxDist + g.Cell ? best : -1;
         }
 
-        // İki hücre merkezi arasındaki doğru açık hücrelerden mi geçiyor (süper örtü, köşe kesmeden)
+        // Does the line between two cell centres pass through open cells (supercover, without
+        // cutting corners)
         bool LineOfSight(const Grid& g, int from, int to)
         {
             int x0 = from % g.W, y0 = from / g.W, x1 = to % g.W, y1 = to / g.W;
@@ -513,7 +516,8 @@ namespace Conqueror
                 const int e2 = 2 * err;
                 if (e2 > -dy && e2 < dx)
                 {
-                    // Çapraz adım: iki yan hücre de açık olmalı (duvar köşesinden geçmesin)
+                    // A diagonal step: both side cells must be open too (so it does not pass
+                    // through a wall corner)
                     if (!g.OpenXY(x + sx, y) || !g.OpenXY(x, y + sy))
                         return false;
                     err -= dy;
@@ -578,7 +582,7 @@ namespace Conqueror
                     if (!g.OpenXY(nx, ny))
                         continue;
                     if (k >= 4 && (!g.OpenXY(cx + kDX[k], cy) || !g.OpenXY(cx, cy + kDY[k])))
-                        continue;   // köşe kesme yok
+                        continue;   // no corner cutting
                     const int ni = g.Index(nx, ny);
                     if (closed[(size_t)ni])
                         continue;
@@ -616,7 +620,7 @@ namespace Conqueror
             for (int c = last; c >= 0; c = parent[(size_t)c])
                 cells.push_back(c);
             std::reverse(cells.begin(), cells.end());
-            // Köşelere indirgeme: görüş hattı; bağlantı adımları korunur
+            // Reduction to corners: line of sight; link steps are kept
             std::vector<int> corners;
             corners.push_back(cells.front());
             size_t i = 0;
@@ -634,7 +638,7 @@ namespace Conqueror
                 out.push_back(g.Center(corners[k]));
             if (complete && !out.empty())
             {
-                // Son nokta: hedef açık hücredeyse kendisi
+                // The last point: the target itself if it is in an open cell
                 const glm::ivec2 ec = g.CellOf(end);
                 if (g.OpenXY(ec.x, ec.y))
                     out.back() = end;
@@ -765,7 +769,7 @@ namespace Conqueror
             if (!g)
                 return;
             UpdateDynamic(scene, *g);
-            // Kaçınma için konumlar
+            // Positions for avoidance
             struct Body { entt::entity E; glm::vec2 P; float R; };
             std::vector<Body> bodies;
             for (auto [e, a] : view.each())
@@ -790,7 +794,7 @@ namespace Conqueror
                     a.NextPathPosition = pos;
                     continue;
                 }
-                // Yol: hedef değişince ya da aralıkla (Carve engeller hareket ediyor olabilir)
+                // Path: when the target changes or at an interval (Carve obstacles may be moving)
                 a.RepathTimer -= dt;
                 const bool targetMoved = glm::length(a.TargetPosition - a.PathTarget) > g->Cell;
                 if (a.Path.empty() || targetMoved || (a.RepathTimer <= 0.0f && !a.Finished))
@@ -819,7 +823,7 @@ namespace Conqueror
                     a.NextPathPosition = pos;
                     continue;
                 }
-                // Yol noktalarını geç
+                // Pass the path points
                 while (a.PathIndex < (int)a.Path.size() - 1 && glm::length(a.Path[(size_t)a.PathIndex] - pos) <= a.PathDesiredDistance)
                     ++a.PathIndex;
                 const glm::vec2 next = a.Path[(size_t)std::min(a.PathIndex, (int)a.Path.size() - 1)];
@@ -835,7 +839,8 @@ namespace Conqueror
                     continue;
                 }
                 glm::vec2 desired = toNext > 1e-5f ? (next - pos) / toNext * std::min(a.MaxSpeed, toNext / dt) : glm::vec2(0.0f);
-                // Kaçınma: yakın ajan / engelden uzaklaşan bileşen (hedefe giden hız korunur, yön hafif sapar)
+                // Avoidance: a component away from a nearby agent / obstacle (the speed toward the target is
+                // kept, the direction deviates slightly)
                 if (a.AvoidanceEnabled)
                 {
                     glm::vec2 push(0.0f);
@@ -896,7 +901,7 @@ namespace Conqueror
                 DebugDraw::Circle({ a, 0.0f }, { 0, 0, 1 }, 0.12f, kLink, 0.0f, false);
                 DebugDraw::Circle({ b, 0.0f }, { 0, 0, 1 }, 0.12f, kLink, 0.0f, false);
             }
-            // Seçili bölge: yürünebilir alan (satır satır birleşik kutular)
+            // Selected region: the walkable area (row by row merged boxes)
             if (anyRegionSelected)
                 if (Grid* g = GetGrid(scene, true))
                 {
@@ -921,7 +926,7 @@ namespace Conqueror
                         }
                     }
                 }
-            // Seçili ajan: yolu
+            // Selected agent: its path
             for (auto [e, a] : scene.m_Registry.view<NavigationAgent2DComponent>().each())
             {
                 if (!selected(e) || a.Path.size() < 2)

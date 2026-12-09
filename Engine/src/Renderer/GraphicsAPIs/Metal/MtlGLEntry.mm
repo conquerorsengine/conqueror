@@ -1,6 +1,7 @@
 #ifdef CQ_METAL_ENABLED
 
-// Metal çeviri katmanının GL giriş noktaları: arka uçtan bağımsız ön yüz (GLEmu/GLFrontEnd.inl) + Metal kancaları.
+// The GL entry points of the Metal translation layer: the back-end-independent front end (GLEmu/GLFrontEnd.inl) +
+// Metal hooks.
 
 #include "MtlGL.h"
 #include "Core/Logging/Log.h"
@@ -44,7 +45,7 @@ namespace Conqueror::MtlGL
         return s;
     }
 
-    // Metal'de komut arası GPU zaman damgası yok: CPU zamanı (profil çizelgesi CPU tarafını gösterir)
+    // Metal has no GPU timestamps between commands: CPU time (the profiler chart shows the CPU side)
     void WriteTimestamp(QueryObject& q)
     {
         q.Ns = Core::NowNs();
@@ -64,7 +65,7 @@ namespace Conqueror::MtlGL
         q.Slots.clear();
         q.Frame = Core::Get().FrameSerial();
         c.ActiveOcclusion = &q;
-        c.OcclusionEpoch = 0;   // yuva ilk çizimde açılır (MtlGLDraw)
+        c.OcclusionEpoch = 0;   // the slot opens on the first draw (MtlGLDraw)
     }
 
     void EndOcclusion(QueryObject& q)
@@ -89,7 +90,7 @@ namespace Conqueror::MtlGL
             if (!wait)
                 return false;
             EndRendering();
-            core.Flush();   // sıradaki komut arabelleği bitince öncekiler de bitmiştir
+            core.Flush();   // when the next command buffer finishes, the earlier ones have finished too
         }
         const auto* counts = (const uint64_t*)[c.Visibility contents];
         for (uint32_t slot : q.Slots)
@@ -97,7 +98,7 @@ namespace Conqueror::MtlGL
         return true;
     }
 
-    // Draw'dan: etkin sorgunun bu kodlayıcıdaki yuvasını aç
+    // From Draw: open the active query's slot in this encoder
     void OcclusionBeforeDraw(id<MTLRenderCommandEncoder> enc)
     {
         auto& c = Ctx();
@@ -126,20 +127,22 @@ namespace Conqueror::MtlGL
         c.Version = "4.6.0 Conqueror MtlGL";
         c.Extensions = { "GL_ARB_clip_control", "GL_ARB_direct_state_access", "GL_ARB_texture_storage", "GL_ARB_texture_filter_anisotropic",
                          "GL_EXT_texture_filter_anisotropic" };
-        // 307: hesaplama gölgelendiricisi (MSL çekirdekleri, hesaplama kodlayıcısı): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları
+        // 307: compute shaders (MSL kernels, a compute encoder): NIS, CMAA2, FSR 2, ray tracing, GPU particles
         s_Limits.Compute = true;
         for (const char* e : { "GL_ARB_compute_shader", "GL_ARB_shader_image_load_store", "GL_ARB_shader_storage_buffer_object" })
             c.Extensions.push_back(e);
-        // Görüntü atomikleri yalnız doku atomikleriyle (Metal 3.1, Apple7+ / Mac2); yoksa CMAA 2 / FSR 2 kullanılamaz
+        // Image atomics only with texture atomics (Metal 3.1, Apple7+ / Mac2); otherwise CMAA 2 / FSR 2 cannot be
+        // used
         if (core.SupportsTextureAtomics())
             c.Extensions.push_back("GL_CQ_image_atomics");
         s_Limits.MaxTextureSize = 16384;
         s_Limits.MaxCubeMapSize = 16384;
         s_Limits.MaxTextureUnits = 31;
-        // Metal aşama başına en çok 16 örnekleyici (argüman arabelleksiz) ve 31 doku bağlar. Motorun aydınlatma dokuları (BRDF LUT,
-        // IBL / yansıtma probu küpleri, APV, düzlemsel yansıma, Ray Traced GI atlasları) sabit durumlu ortak örnekleyicileri paylaşır
-        // (GLEmu::GroupEngineSamplers): PBR / Terrain 9 - 10 örnekleyiciyle tüm özellikleri örnekler (önceki 16 dokuluk bütçe yansıtma
-        // probu, APV, düzlemsel yansıma ve dinamik GI'yi kapatıyordu). 2B toplu çizim 30 yuva + ışık dokusu (31 doku)
+        // Metal binds at most 16 samplers (without argument buffers) and 31 textures per stage. The engine's lighting textures (BRDF
+        // LUT, IBL / reflection probe cubes, APV, planar reflection, Ray Traced GI atlases) share common samplers with fixed state
+        // (GLEmu::GroupEngineSamplers): PBR / Terrain sample all features with 9 - 10 samplers (the previous 16-texture budget turned
+        // off the reflection probe, APV, planar reflection and dynamic GI). The 2D batch draw has 30 slots + the light texture (31
+        // textures)
         ShaderCompiler::SetTextureBudget16(false);
         ShaderCompiler::Set2DTextureSlots(30);
         s_Limits.MaxVertexAttribs = 16;
@@ -152,7 +155,7 @@ namespace Conqueror::MtlGL
         s_Limits.LineWidthRange[0] = s_Limits.LineWidthRange[1] = 1.0f;
         s_Limits.VideoMemoryKB = (int32_t)std::min<uint64_t>(core.VideoMemory() / 1024, 0x7FFFFFFF);
 
-        // Kapalı öznitelikler: GL varsayılanı (0,0,0,1) — float ve tamsayı sürümü
+        // Disabled attributes: the GL default (0,0,0,1) — float and integer versions
         const float fdef[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
         const int32_t idef[4] = { 0, 0, 0, 1 };
         uint8_t defaults[32];

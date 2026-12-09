@@ -9,10 +9,10 @@
 #include <memory>
 #include <string>
 
-// Character Customizer (MetaHuman Creator benzeri, sade): insansı (ya da herhangi) iskeletli modelin oranları
-// kemik ölçekleme / uzunluk ile, görünümü örneğe özel materyal kopyalarıyla değiştirilir: boy, baş boyutu,
-// gövde genişliği, kol / bacak uzunluğu, ten rengi (açıktan koyuya), saç ve göz rengi, kıyafet dokusu; deri materyalleri
-// Subsurface (deri) gölgelendirme modeline, saç materyalleri Hair modeline geçirilir.
+// Character Customizer (like MetaHuman Creator, simplified): the proportions of a humanoid (or any) skinned model are
+// changed with bone scaling / length, its look with per-instance material copies: height, head size, body width, arm /
+// leg length, skin colour (light to dark), hair and eye colour, a clothing texture; skin materials switch to the
+// Subsurface (skin) shading model, hair materials to the Hair model.
 namespace Conqueror
 {
     class Scene;
@@ -25,21 +25,22 @@ namespace Conqueror
         float BodyWidth = 1.0f;
         float ArmLength = 1.0f;
         float LegLength = 1.0f;
-        float SkinTone = 0.3f;            // 0 açık .. 1 koyu
+        float SkinTone = 0.3f;            // 0 light .. 1 dark
         glm::vec3 HairColor{ 0.23f, 0.15f, 0.09f };
         glm::vec3 EyeColor{ 0.25f, 0.42f, 0.55f };
         bool SkinShading = true;          // deri materyallerine Subsurface modeli
-        std::string SkinMaterials = "skin,body,face,head";   // materyal / mesh adı içeren (virgüllü); "*" = hepsi
+        std::string SkinMaterials = "skin,body,face,head";   // containing a material / mesh name (comma-separated); "*" = all
         std::string HairMaterials = "hair,brow,beard";
         std::string EyeMaterials = "eye,iris";
-        // Kıyafet dokusu: eşleşen materyallerin taban rengi bu doku olur (giysi, ayakkabı, saç UV uzayında boyanmış tek
-        // doku; ör. gri manken -> giyinik karakter). Boş = yok. Kumaş için pürüzlülük de ayarlanır.
+        // Clothing texture: the base colour of the matching materials becomes this texture (clothes, shoes, hair
+        // painted in a single texture in UV space; e.g. a grey mannequin -> a dressed character). Empty = none. The
+        // roughness is set for fabric too.
         std::string OutfitTexture;
         std::string OutfitMaterials = "*";
         float OutfitRoughness = 0.72f;
-        bool OutfitKeepNormalMap = false;      // modelin kendi normal haritası (ör. kostüm dikişleri, kaslar) kalsın mı
+        bool OutfitKeepNormalMap = false;      // whether the model's own normal map (e.g. costume seams, muscles) stays
 
-        // Çalışma zamanı (kopyalanmaz): örneğe özel model kopyası (meshler paylaşılır, materyaller kopya)
+        // Runtime (not copied): a per-instance model copy (meshes shared, materials copied)
         uint64_t AppliedSignature = 0;
         std::shared_ptr<struct Model> InstanceModel;
 
@@ -60,9 +61,9 @@ namespace Conqueror
 
     namespace CharacterCustomizer
     {
-        // Animasyon pozuna oranları uygula (deri matrislerinden önce)
+        // Apply the proportions to the animation pose (before the skinning matrices)
         CQ_API void ApplyToPose(const CharacterCustomizerComponent& c, const Skeleton& skeleton, Pose& pose);
-        // Materyal görünümünü güncelle (değiştiyse); her karede çağrılabilir
+        // Update the material look (if it changed); may be called every frame
         CQ_API void Update(Scene& scene);
         CQ_API glm::vec3 SkinColor(float tone);
     }

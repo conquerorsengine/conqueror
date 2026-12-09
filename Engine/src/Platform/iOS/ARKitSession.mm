@@ -1,8 +1,9 @@
-// ARCore API'sinin (XR/ARCore.h) iOS / iPadOS arka ucu: Apple ARKit (256). Unity AR Foundation'ın ARKit sağlayıcısı ve Unreal'ın
-// Apple ARKit eklentisi gibi aynı AR işlevleri: dünya izleme, yatay / dikey düzlem algılama, isabet testi, cihaz kamerasının pozu ve
-// görüş açısı, kamera görüntüsü sahnenin arka planı. Motor Metal'de MtlGL çeviri katmanıyla GL çağırır: kamera görüntüsü CPU'da
-// (YCbCr 4:2:0 tam aralık, BT.601 -> RGB) ARKit'in ekran dönüşümüyle döndürülüp kırpılarak bir GL dokusuna yazılır (ARCore'daki gibi
-// ekranın en-boy oranında). Yalnız iOS derlemesinde (Platform/iOS/*.mm) derlenir
+// The iOS / iPadOS back end of the ARCore API (XR/ARCore.h): Apple ARKit (256). The same AR functions as Unity AR Foundation's ARKit
+// provider and Unreal's Apple ARKit plug-in: world tracking, horizontal / vertical plane detection, hit testing, the device camera's
+// pose and field of view, the camera image as the scene's background. On Metal the engine calls GL through the MtlGL translation
+// layer: the camera image is converted on the CPU (YCbCr 4:2:0 full range, BT.601 -> RGB), rotated and cropped with ARKit's display
+// transform and written into a GL texture (at the screen's aspect ratio, as with ARCore). Built only in the iOS build
+// (Platform/iOS/*.mm)
 #include "XR/ARKitBridge.h"
 
 #include "Core/Logging/Log.h"
@@ -66,14 +67,14 @@ namespace Conqueror::ARKitBridge
             return UIInterfaceOrientationPortrait;
         }
 
-        // Ekranın nokta cinsinden boyutu (yöne göre) ve piksel ölçeği
+        // The screen's size in points (by orientation) and the pixel scale
         CGSize ViewportPoints()
         {
             return [UIScreen mainScreen].bounds.size;
         }
 
-        // Kamera görüntüsü -> RGBA8 (ekran boyutunun en uzun kenarı en çok 1280 piksel), ARKit'in ekran dönüşümüyle döndürülmüş ve
-        // kırpılmış; GL dokusu alttan başladığı için satırlar ters sırada yazılır
+        // Camera image -> RGBA8 (the longest side of the screen size at most 1280 pixels), rotated and cropped with ARKit's
+        // display transform; since a GL texture starts at the bottom the rows are written in reverse order
         void CopyCameraImage(ARFrame* frame, UIInterfaceOrientation orientation, CGSize viewport)
         {
             CVPixelBufferRef pb = frame.capturedImage;
@@ -83,7 +84,7 @@ namespace Conqueror::ARKitBridge
             float w = (float)viewport.width * scale, h = (float)viewport.height * scale;
             const float shrink = std::min(1.0f, 1280.0f / std::max(w, h));
             const int W = std::max(1, (int)std::lround(w * shrink)), H = std::max(1, (int)std::lround(h * shrink));
-            // Görünümün normalleştirilmiş noktası -> görüntünün normalleştirilmiş noktası (ikisi de sol üst köken)
+            // A normalised point of the view -> a normalised point of the image (both with a top-left origin)
             const CGAffineTransform toImage = CGAffineTransformInvert([frame displayTransformForOrientation:orientation viewportSize:viewport]);
 
             CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
@@ -144,7 +145,8 @@ namespace Conqueror::ARKitBridge
                 ARPlaneAnchor* pa = (ARPlaneAnchor*)anchor;
                 ARCore::Plane p;
                 p.Id = IdOf(pa.identifier);
-                // Çapanın yerel +Y ekseni düzlemin normali (ARCore'daki merkez pozu gibi); merkez çapanın yerel uzayında
+                // The anchor's local +Y axis is the plane's normal (like the centre pose in ARCore); the centre is in
+                // the anchor's local space
                 const glm::mat4 m = ToGlm(pa.transform);
                 const simd_float3 center = pa.center;
                 p.Position = glm::vec3(m * glm::vec4(center.x, center.y, center.z, 1.0f));
@@ -167,7 +169,7 @@ namespace Conqueror::ARKitBridge
                     p.Type = 2;
                 else if (ARPlaneAnchor.classificationSupported && pa.classification == ARPlaneClassificationCeiling)
                     p.Type = 1;
-                // Sınır: çapanın yerel XZ'si, merkeze göre (ARCore'un çokgeni gibi)
+                // Boundary: the anchor's local XZ, relative to the centre (like ARCore's polygon)
                 ARPlaneGeometry* geo = pa.geometry;
                 for (NSUInteger i = 0; geo && i < geo.boundaryVertexCount; ++i)
                 {
@@ -199,7 +201,8 @@ namespace Conqueror::ARKitBridge
         config.planeDetection = ARPlaneDetectionHorizontal | ARPlaneDetectionVertical;
         config.lightEstimationEnabled = YES;
         s_Session = [ARSession new];
-        // Kamera izni ilk açılışta iOS tarafından sorulur (Info.plist NSCameraUsageDescription)
+        // The camera permission is asked by iOS on the first launch (Info.plist
+        // NSCameraUsageDescription)
         [s_Session runWithConfiguration:config];
         s_Running = true;
         s_LastTimestamp = -1.0;
@@ -258,7 +261,8 @@ namespace Conqueror::ARKitBridge
             s_CamValid = camera.trackingState != ARTrackingStateNotAvailable;
             if (s_CamValid)
             {
-                // Ekran yönündeki görüş matrisinin tersi: kameranın dünya dönüşümü (ARKit: sağ el, +Y yukarı, kamera -Z'ye bakar)
+                // The inverse of the view matrix in the screen orientation: the camera's world transform (ARKit: right-handed, +Y
+                // up, the camera looks at -Z)
                 const glm::mat4 world = glm::inverse(ToGlm([camera viewMatrixForOrientation:orientation]));
                 s_CamPos = glm::vec3(world[3]);
                 s_CamRot = glm::normalize(glm::quat_cast(glm::mat3(world)));
@@ -297,12 +301,13 @@ namespace Conqueror::ARKitBridge
             const float scale = std::max(1.0f, Conqueror::iOS::ContentScale());
             if (viewport.width <= 0.0 || viewport.height <= 0.0)
                 return false;
-            // Ekran pikseli (sol üst köken) -> görünümün normalleştirilmiş noktası -> görüntünün normalleştirilmiş noktası
+            // Screen pixel (top-left origin) -> a normalised point of the view -> a normalised point of the image
             const CGPoint view = CGPointMake(pixelX / (viewport.width * scale), pixelY / (viewport.height * scale));
             const CGAffineTransform toImage = CGAffineTransformInvert([frame displayTransformForOrientation:Orientation() viewportSize:viewport]);
             const CGPoint image = CGPointApplyAffineTransform(view, toImage);
             ARRaycastResult* hit = nil;
-            // Önce algılanmış düzlemin kendisi (ARCore'un düzlem çokgeni testi gibi), yoksa tahmini düzlem
+            // First the detected plane itself (like ARCore's plane polygon test), otherwise the estimated
+            // plane
             for (int pass = 0; pass < 2 && !hit; ++pass)
             {
                 ARRaycastQuery* query = [frame raycastQueryFromPoint:image

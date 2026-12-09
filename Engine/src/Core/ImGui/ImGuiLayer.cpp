@@ -36,10 +36,12 @@ namespace Conqueror
         ImGuiIO& io = ImGui::GetIO(); (void)io;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-        // Çoklu viewport ek GL bağlamları ister; çeviri katmanlı arka uçlarda (Vulkan / D3D11) platform pencereleri kapalı
+        // Multi-viewport needs extra GL contexts; platform windows are off on the back ends with a translation layer
+        // (Vulkan / D3D11)
         const bool translated = RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL;
 #if defined(CQ_PLATFORM_OHOS)
-        // HarmonyOS: tek pencere (XComponent yüzeyi), ek platform penceresi açılamaz; panel ana pencere dışına sürüklenmesin
+        // HarmonyOS: a single window (the XComponent surface), no extra platform window can be opened; panels must not be
+        // dragged out of the main window
         constexpr bool singleWindow = true;
 #else
         constexpr bool singleWindow = false;
@@ -54,7 +56,7 @@ namespace Conqueror
         ImGui::StyleColorsDark();
         SetDarkThemeColors();
 
-        // Çoklu viewport'ta platform pencereleri ana pencereyle aynı görünsün
+        // With multi-viewport, the platform windows look the same as the main window
         ImGuiStyle& style = ImGui::GetStyle();
         if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
         {
@@ -71,7 +73,8 @@ namespace Conqueror
         [[maybe_unused]] bool glfwInitResult = translated ? ImGui_ImplGlfw_InitForOther(window, true) : ImGui_ImplGlfw_InitForOpenGL(window, true);
         CQ_CORE_ASSERT(glfwInitResult, "Failed to initialize ImGui GLFW backend!");
         
-        // GLSL sürümü bağlama göre (ES: 300 es, 3.3 core: 330); emüle arka uçlar 4.5 yüzeyi sunar
+        // The GLSL version by the context (ES: 300 es, 3.3 core: 330); the emulated back ends offer
+        // the 4.5 surface
         [[maybe_unused]] bool openglInitResult = ImGui_ImplOpenGL3_Init(GLProfile::ImGuiGLSLVersion());
         CQ_CORE_ASSERT(openglInitResult, "Failed to initialize ImGui OpenGL3 backend!");
 
@@ -116,7 +119,8 @@ namespace Conqueror
             }
             if (!iconPath.empty())
             {
-                // İkonlar aynı fonta birleştirilir: ICON_FA_* makroları metin içinde kullanılabilir
+                // The icons are merged into the same font: the ICON_FA_* macros can be used inside
+                // text
                 ImFontConfig iconCfg;
                 iconCfg.MergeMode = true;
                 iconCfg.PixelSnapH = true;
@@ -205,9 +209,9 @@ namespace Conqueror
         Automation::InjectImGuiInput();
         Automation::BeforeImGuiNewFrame();
         ImGui::NewFrame();
-        // 378: klavye gezinme imleci (mavi çerçeve) yalnız klavyeyle gezinirken görünür; fare hareket edince gizlenir. Eskiden bir arama
-        // kutusuna odak verilen açılır pencerede (Add Component) fareyle bir kategorinin üstüne gelince alt menünün ilk öğesi mavi
-        // çerçeveyle seçili görünüyordu (ImGui imleci yalnız tıklamada gizliyor); ok tuşları imleci yine gösterir
+        // 378: the keyboard navigation cursor (a blue frame) shows only while navigating with the keyboard; it hides when the mouse
+        // moves. In a popup whose search box was given focus (Add Component), moving the mouse over a category used to show the
+        // submenu's first item selected with a blue frame (ImGui hides the cursor only on a click); the arrow keys still show the cursor
         if (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f)
             ImGui::SetNavCursorVisible(false);
         ImGuizmo::BeginFrame();
@@ -247,7 +251,7 @@ namespace Conqueror
         {
             GLFWwindow* backup_current_context = glfwGetCurrentContext();
             ImGui::UpdatePlatformWindows();
-            // Ayrı pencereye taşınmış paneller de dosya bırakmayı kabul eder
+            // Panels moved into a separate window accept file drops too
             for (ImGuiViewport* vp : ImGui::GetPlatformIO().Viewports)
                 if (vp != ImGui::GetMainViewport() && vp->PlatformHandle)
                     glfwSetDropCallback(static_cast<GLFWwindow*>(vp->PlatformHandle), [](GLFWwindow*, int count, const char* paths[]) {
@@ -263,7 +267,7 @@ namespace Conqueror
     {
         ImGuiStyle& style = ImGui::GetStyle();
 
-        // Yerleşim
+        // Layout
         style.WindowPadding = ImVec2(8.0f, 8.0f);
         style.FramePadding = ImVec2(6.0f, 4.0f);
         style.CellPadding = ImVec2(6.0f, 3.0f);
@@ -273,7 +277,7 @@ namespace Conqueror
         style.ScrollbarSize = 12.0f;
         style.GrabMinSize = 10.0f;
 
-        // Kenarlıklar ve köşeler
+        // Borders and corners
         style.WindowBorderSize = 1.0f;
         style.ChildBorderSize = 1.0f;
         style.PopupBorderSize = 1.0f;
@@ -291,11 +295,11 @@ namespace Conqueror
         style.SeparatorTextBorderSize = 1.0f;
         style.DockingSeparatorSize = 2.0f;
 
-        // Renkler: katmanlı koyu griler + mavi vurgu
+        // Colours: layered dark greys + a blue accent
         auto& c = style.Colors;
-        const ImVec4 bg0 = ImVec4(0.086f, 0.090f, 0.098f, 1.0f);   // en koyu (dock arkası)
+        const ImVec4 bg0 = ImVec4(0.086f, 0.090f, 0.098f, 1.0f);   // the darkest (behind the dock)
         const ImVec4 bg1 = ImVec4(0.110f, 0.115f, 0.125f, 1.0f);   // pencere
-        const ImVec4 bg2 = ImVec4(0.145f, 0.150f, 0.163f, 1.0f);   // çerçeve/başlık
+        const ImVec4 bg2 = ImVec4(0.145f, 0.150f, 0.163f, 1.0f);   // frame / title
         const ImVec4 bg3 = ImVec4(0.190f, 0.197f, 0.214f, 1.0f);   // hover
         const ImVec4 bg4 = ImVec4(0.235f, 0.244f, 0.265f, 1.0f);   // aktif
         const ImVec4 accent = ImVec4(0.259f, 0.533f, 0.961f, 1.0f);

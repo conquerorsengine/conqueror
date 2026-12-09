@@ -1,12 +1,13 @@
 # template: fps
-# 339 / 328: FSR AA + NIS (ve TAA + NIS) seçiliyken Play'e ya da Stop'a basınca mavi küplerin arası ilk ~10 karede yanıp sönüyordu.
-# Neden: görünüm bir süre çizilmeyince (Play'den önce Game sekmesi arkadaydı, oynarken Viewport arkadaydı) ya da AA değişince zamansal
-# geçmiş baştan başlar; ilk karelerde her yeni titreşim konumu görüntünün yarısını, üçte birini... belirler, iç çözünürlük pikselinden
-# ince küp aralığı bir görünüp bir kaybolur (kare kareye 100 seviyeye varan değişim). Artık geçmiş yeniden başlayınca görünüm aynı sahne
-# durumunu titreşim döngüsünün kalanı kadar daha çizer (zaman ilerlemeden; FSR 2 / TAAU %67'de 17 ek çizim): görüntü ilk karede oturmuş
-# gelir. Kullanıcının akışı: Viewport öndeyken AA seçilir, Play (Game öne gelir), Stop (Viewport öne gelir). Piramidin bölgesinde
-# ilk 20 karede 8 seviyeden çok değişen piksel: Play eski %18.0 (16'dan çok %10.3) -> yeni %0.4 (%0); Stop (Viewport) eski %12.0 (%4.1)
-# -> yeni %0.1 (%0). Ek çizimlerin süresi (bir kez): Play 65 -> 127 ms, Stop 17 -> 48 ms, AA değişimi 17 -> 70 ms
+# 339 / 328: with FSR AA + NIS (and TAA + NIS) selected, pressing Play or Stop made the gaps between the blue cubes flicker in the first
+# ~10 frames. Cause: when a view is not drawn for a while (the Game tab was behind before Play, the Viewport was behind while playing)
+# or the AA changes, the temporal history starts over; in the first frames every new jitter position decides half, a third ... of the
+# image, and a cube gap thinner than an internal-resolution pixel appears and disappears (changes of up to 100 levels from frame to
+# frame). Now when the history restarts, the view draws the same scene state for the rest of the jitter cycle (without advancing time;
+# 17 extra draws for FSR 2 / TAAU at 67 %): the image comes settled on the first frame. The user's flow: the AA is chosen with the
+# Viewport in front, Play (the Game comes to the front), Stop (the Viewport comes to the front). Pixels changing by more than 8 levels
+# in the pyramid region in the first 20 frames: Play old 18.0 % (10.3 % over 16) -> new 0.4 % (0 %); Stop (Viewport) old 12.0 % (4.1 %)
+# -> new 0.1 % (0 %). The time of the extra draws (once): Play 65 -> 127 ms, Stop 17 -> 48 ms, AA change 17 -> 70 ms
 wait_until 3000 layout_settled
 wait 10
 focus Viewport

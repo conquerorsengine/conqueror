@@ -83,7 +83,7 @@ namespace Conqueror::DxGL
 
     void DestroyTextureImage(Texture& t)
     {
-        // Bağlı çıkış görünümleri serbest kalacak: birleştirici önbelleği geçersiz
+        // The bound output views will be released: the output merger cache is invalid
         EndRendering();
         SafeRelease(t.SRV);
         for (auto& [k, v] : t.RTVs)
@@ -104,8 +104,8 @@ namespace Conqueror::DxGL
         t.DefinedLevels = 0;
     }
 
-    // glBindImageTexture (307): doku UNORDERED_ACCESS bayrağıyla yeniden oluşturulup içeriği kopyalanır (her hedefe baştan konmaz:
-    // UAV bayrağı bazı GPU'larda renk sıkıştırmasını kapatır)
+    // glBindImageTexture (307): the texture is recreated with the UNORDERED_ACCESS flag and its contents are copied (not put on
+    // every target from the start: the UAV flag turns off colour compression on some GPUs)
     bool EnsureStorageImage(Texture& t)
     {
         if (!t.Image)
@@ -158,7 +158,7 @@ namespace Conqueror::DxGL
         return v;
     }
 
-    // Salt okunur depolama görüntüsü (imageLoad -> Texture2D.Load): tek düzeyli kaynak görünümü
+    // A read-only storage image (imageLoad -> Texture2D.Load): a single-level resource view
     ID3D11ShaderResourceView* GetLevelSRV(Texture& t, int level, int layer)
     {
         if (!t.Image)
@@ -228,7 +228,8 @@ namespace Conqueror::DxGL
             desc.BindFlags |= D3D11_BIND_RENDER_TARGET;
         if (t.Layers == 6)
             desc.MiscFlags |= D3D11_RESOURCE_MISC_TEXTURECUBE;
-        // Mip zinciri kendi küçültme geçişimizle üretilir (GenerateMipmaps): hedef olabilen her biçimde çalışır
+        // The mip chain is produced by our own downsampling pass (GenerateMipmaps): works with every format
+        // that can be a target
         t.AutoMips = !fi.Depth && t.Levels > 1 && (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && (desc.BindFlags & D3D11_BIND_SHADER_RESOURCE);
         if (FAILED(core.Device()->CreateTexture2D(&desc, nullptr, &t.Image)) || !t.Image)
         {
@@ -236,7 +237,7 @@ namespace Conqueror::DxGL
             t.Image = nullptr;
             return false;
         }
-        // GL'de tanımsız; temizlemek tutarlı sonuç verir (VkGL ile aynı)
+        // Undefined in GL; clearing gives a consistent result (the same as VkGL)
         auto* ctx = core.Context();
         for (uint32_t layer = 0; layer < t.Layers; ++layer)
         {
@@ -425,7 +426,7 @@ namespace Conqueror::DxGL
             source = resolved;
             sourceSub = 0;
         }
-        // Derinlik kaynakları yalnızca tüm alt kaynak olarak kopyalanabilir
+        // Depth resources can only be copied as a whole subresource
         const bool whole = t.Depth;
         D3D11_TEXTURE2D_DESC sd{};
         sd.Width = whole ? lw : (UINT)w;
@@ -470,7 +471,7 @@ namespace Conqueror::DxGL
         if (!t.Image || levels <= t.Levels || t.Samples > 1)
             return t.Image != nullptr;
         ID3D11Texture2D* old = t.Image;
-        old->AddRef();   // AllocateTexture eskiyi bırakır; kopya için tut
+        old->AddRef();   // AllocateTexture releases the old one; keep it for the copy
         const uint32_t oldLevels = t.Levels;
         const uint32_t defined = t.DefinedLevels;
         if (!AllocateTexture(t, t.Target, t.InternalFormat, t.Width, t.Height, levels, 1))
@@ -548,8 +549,8 @@ namespace Conqueror::DxGL
         }
     }
 
-    // GPU'ya ait arabellek (307): DEFAULT, UAV + SRV + köşe + indeks bağlamalı, ham görünümler ve dolaylı argümanlar. Oluşturulurken gölgenin
-    // tamamı, sonra yalnız CPU'nun yazdığı aralık (komut sırasıyla UpdateSubresource; GPU'nun yazdığı kısım korunur)
+    // A buffer owned by the GPU (307): DEFAULT, with UAV + SRV + vertex + index binding, raw views and indirect arguments. When created the
+    // whole shadow copy, afterwards only the range the CPU wrote (UpdateSubresource in command order; the part the GPU wrote is kept)
     ID3D11Buffer* StorageBuffer(Buffer& b)
     {
         auto& core = Core::Get();
@@ -664,7 +665,8 @@ namespace Conqueror::DxGL
     {
         if (b.GpuOwned)
         {
-            // Sabit arabellek bayrağı UAV ile birleşemez: GPU'daki içerik ayrı bir DEFAULT sabit arabelleğe kopyalanır
+            // The constant buffer flag cannot be combined with UAV: the contents on the GPU are copied into a separate
+            // DEFAULT constant buffer
             ID3D11Buffer* src = StorageBuffer(b);
             const size_t size = std::min<size_t>(b.StorageSize, 65536);
             if (!src)
@@ -689,7 +691,7 @@ namespace Conqueror::DxGL
             ++b.Version;
             b.Dirty = false;
         }
-        // D3D11 sabit arabellek sınırı 64 KB
+        // The D3D11 constant buffer limit is 64 KB
         const size_t size = std::min<size_t>((std::max<size_t>(b.Shadow.size(), 16) + 15) & ~(size_t)15, 65536);
         const bool created = !b.Constant || b.ConstantSize < size;
         if (!EnsureDynamic(b.Constant, b.ConstantSize, size, D3D11_BIND_CONSTANT_BUFFER))

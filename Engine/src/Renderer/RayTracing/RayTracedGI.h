@@ -6,14 +6,15 @@
 
 #include <cstdint>
 
-// Ray Traced GI (Unreal Lumen benzeri dinamik küresel aydınlatma, DDGI yöntemi): kameranın çevresinde dünya ızgarasına oturan
-// ışık probları her karede (bir bölümü, ışın bütçesiyle) sahnenin iki seviyeli BVH'sine (RayTracingScene) ışın izler. Işının
-// çarptığı yüzeyin doğrudan ışığı (güneş, nokta, spot, alan; gölge ışınlı), ışıması ve önceki karenin problarından gelen dolaylı
-// ışığı (sonsuz sekme), ıskalayan ışınların gökyüzü ışığı problara toplanır. Problar ışınımı ve yüzey uzaklığını (görünürlük:
-// duvar arkasından ışık sızmaz) oktahedral atlaslarda tutar; zamanla harmanlanır, kapalı yerlerdeki problar dışarı kaydırılır,
-// geometrinin içinde kalanlar kapatılır. Forward ışıklandırma (Lighting.glsl) ortam ışığı yerine probları örnekler: kapalı mekân
-// kararır, güneşin vurduğu yüzeyler çevresini aydınlatır ve rengini taşır, ışıyan yüzeyler ışık verir. Pişirme yok: ışıklar,
-// nesneler ve gökyüzü değişince birkaç karede güncellenir. Hacim kamerayla birlikte hücre hücre kayar (sınırsız dünya).
+// Ray Traced GI (dynamic global illumination like Unreal Lumen, the DDGI method): light probes sitting on a world grid around
+// the camera trace rays every frame (a part of them, with a ray budget) into the scene's two-level BVH (RayTracingScene). The
+// direct light of the surface a ray hits (sun, point, spot, area; with shadow rays), its emission and the indirect light from
+// the previous frame's probes (infinite bounces), and the sky light of the rays that miss are gathered into the probes. The
+// probes keep the irradiance and the surface distance (visibility: no light leaks from behind walls) in octahedral atlases; they
+// are blended over time, probes in enclosed spots are pushed out, those stuck inside geometry are turned off. Forward lighting
+// (Lighting.glsl) samples the probes instead of the ambient light: indoors goes dark, surfaces hit by the sun light up their
+// surroundings and carry their colour, emissive surfaces give light. No baking: when the lights, objects and sky change it
+// updates within a few frames. The volume slides with the camera cell by cell (an unbounded world).
 namespace Conqueror
 {
     class Scene;
@@ -27,25 +28,26 @@ namespace Conqueror
             bool Active = false;
             glm::ivec3 Counts{ 0 };
             int Probes = 0;
-            int ProbesUpdated = 0;           // bu karede
-            int RaysTraced = 0;              // bu karede
-            int InactiveProbes = 0;          // son ölçüm (geometrinin içinde)
+            int ProbesUpdated = 0;           // this frame
+            int RaysTraced = 0;              // this frame
+            int InactiveProbes = 0;          // the last measure (inside geometry)
             float Spacing = 0.0f;
             int Triangles = 0;
             int Instances = 0;
             int PendingBuilds = 0;
         };
 
-        // Görünümün opak çiziminden önce (ışıklar Renderer3D'ye verildikten sonra): problar güncellenir ve Renderer3D'ye bağlanır.
-        // Kapalıysa (ya da ortografik kamera) bağlantı kaldırılır. view: aynı karede çizilen görünümler (editör / oyun) ayrı hacim.
-        // trace false: ışın izlenmez, görünümün mevcut hacmi bağlanır (ikincil kameralar)
+        // Before the view's opaque draw (after the lights are given to Renderer3D): the probes are updated and bound to Renderer3D.
+        // If off (or with an orthographic camera) the binding is removed. view: views drawn in the same frame (editor / game) have
+        // separate volumes. trace false: no rays are traced, the view's existing volume is bound (secondary cameras)
         CQ_API void Update(Scene& scene, const RenderCamera& camera, const PostProcessSettings& settings, uint32_t view, bool trace = true);
-        // Görünüm bitti: başka çizimler (önizleme, küçük resim) problardan etkilenmesin
+        // The view is done: so other draws (previews, thumbnails) are not affected by the probes
         CQ_API void EndView();
-        // Görünümün hacmi bir sonraki karede baştan kurulur (ışınlanma, sahne değişimi)
+        // The view's volume is rebuilt from scratch on the next frame (teleport, scene change)
         CQ_API void Reset();
         CQ_API const Stats& GetStats();
-        // Hata ayıklama: bir noktanın problardan aldığı ışınım (CPU tarafında hesaplanmaz; test / gösterim için son prob verisi)
+        // Debugging: the irradiance a point gets from the probes (not computed on the CPU side; the last probe data for tests /
+        // display)
         CQ_API bool ReadProbe(uint32_t view, const glm::ivec3& cell, glm::vec3& irradianceUp, int& state);
     }
 }

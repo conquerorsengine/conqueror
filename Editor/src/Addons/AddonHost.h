@@ -19,9 +19,9 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Etkin addon'ların editör betiklerini her biri kendi CQS VM'inde çalıştırır (oyun VM'i Play/Stop'ta
-    // sıfırlandığından ayrıdır). Betikler OnLoad'da menü öğesi, ADDONS sekmesi düğmesi ve panel kaydeder;
-    // menü/düğme çağrıları sahne anlık görüntüsüyle geri alınabilir. Gui* fonksiyonları panel çiziminde ImGui'ye gider.
+    // Runs the editor scripts of the enabled addons, each in its own CQS VM (separate from the game VM, which is reset
+    // at Play / Stop). The scripts register menu items, ADDONS tab buttons and panels in OnLoad; menu / button calls
+    // are undoable with a scene snapshot. The Gui* functions go to ImGui while drawing a panel.
     class AddonHost
     {
     public:
@@ -41,11 +41,11 @@ namespace Conqueror::Editor
             std::vector<ToolButton> Buttons;
             std::vector<Panel> Panels;
             bool HasUpdate = false;
-            std::vector<std::string> Messages;   // EditorNotify geçmişi (son 32)
-            std::vector<std::string> AIProviders;   // addon'un AI paneline eklediği sağlayıcılar (kaldırılınca silinir)
+            std::vector<std::string> Messages;   // EditorNotify history (the last 32)
+            std::vector<std::string> AIProviders;   // the providers the addon added to the AI panel (deleted when it is removed)
         };
 
-        // EditorLayer tarafından bağlanan editör işlevleri
+        // Editor functions bound by EditorLayer
         struct Hooks
         {
             std::function<std::shared_ptr<Scene>()> GetScene;
@@ -55,29 +55,29 @@ namespace Conqueror::Editor
             std::function<glm::vec3()> GetCameraPosition;
             std::function<void(Entity)> Focus;
             std::function<bool()> IsPlaying;
-            // Addon panellerinin ilk açılışta yerleşeceği dock düğümü (0 = serbest pencere)
+            // The dock node the addon panels go to on first open (0 = a free window)
             std::function<unsigned int()> ToolsDockId;
-            // Sahneyi değiştirebilecek eylemi geri alınabilir sar
+            // Wrap an action that may change the scene as undoable
             std::function<void(const std::string& label, const std::function<void()>& action)> Undoable;
         };
 
         static AddonHost& Get();
         void SetHooks(Hooks hooks) { m_Hooks = std::move(hooks); }
 
-        // AddonManager değişince / proje değişince etkin addon'ları (yeniden) yükle
+        // (Re)load the enabled addons when the AddonManager / the project changes
         void Sync();
         void ReloadAll();
         void UnloadAll();
 
         void Update(float dt);
-        void DrawMenuItems();     // ana menü "Addons" içeriği
-        void DrawPanels();        // açık addon panelleri
+        void DrawMenuItems();     // the contents of the "Addons" main menu
+        void DrawPanels();        // open addon panels
 
-        // Menü / düğme / betik çağrısı: geri alınabilir eylem olarak
+        // Menu / button / script call: as an undoable action
         void Run(Instance& inst, const std::string& method, const std::string& label);
         const std::vector<std::unique_ptr<Instance>>& GetInstances() const { return m_Instances; }
         Instance* FindInstance(const std::string& id);
-        // Otomasyon: addon metodunu (geri alınabilir) çağır / paneli aç
+        // Automation: call an addon method (undoable) / open a panel
         bool Invoke(const std::string& id, const std::string& method);
         bool OpenPanel(const std::string& id, const std::string& title);
 
@@ -91,8 +91,8 @@ namespace Conqueror::Editor
         std::vector<std::unique_ptr<Instance>> m_Instances;
         uint32_t m_LoadedVersion = 0;
         std::string m_LoadedPackages;
-        bool m_InPanel = false;   // Gui* yalnızca panel çiziminde ImGui'ye gider
-        int m_DisabledDepth = 0;  // kapatılmamış GuiBeginDisabled'lar panel sonunda kapatılır
+        bool m_InPanel = false;   // Gui* goes to ImGui only while drawing a panel
+        int m_DisabledDepth = 0;  // unclosed GuiBeginDisabled's are closed at the end of the panel
         int m_IndentDepth = 0;
     };
 }

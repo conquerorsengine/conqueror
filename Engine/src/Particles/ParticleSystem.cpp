@@ -71,7 +71,7 @@ namespace Conqueror
         float Rand01(std::mt19937& rng) { return std::uniform_real_distribution<float>(0.0f, 1.0f)(rng); }
         float RandRange(std::mt19937& rng, const glm::vec2& r) { return r.x + (r.y - r.x) * Rand01(rng); }
 
-        // Basit 3D değer gürültüsü (eğri ürünü yeterli; akış benzeri kıpırtı için)
+        // Simple 3D value noise (enough for a curve product; for a flow-like jitter)
         float Hash(glm::vec3 p)
         {
             p = glm::fract(p * 0.3183099f + glm::vec3(0.1f, 0.2f, 0.3f));
@@ -88,7 +88,7 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Eğri / gradyan
+    // ------------------------------------------------------------------ Curve / gradient
 
     float FloatCurve::Evaluate(float t) const
     {
@@ -100,7 +100,7 @@ namespace Conqueror
             {
                 float span = std::max(Keys[i].Time - Keys[i - 1].Time, 1e-6f);
                 float k = (t - Keys[i - 1].Time) / span;
-                k = k * k * (3.0f - 2.0f * k); // yumuşak teğetler
+                k = k * k * (3.0f - 2.0f * k); // smooth tangents
                 return Keys[i - 1].Value + (Keys[i].Value - Keys[i - 1].Value) * k;
             }
         return Keys.back().Value;
@@ -169,7 +169,7 @@ namespace Conqueror
     void ParticleSystem::Emit(ParticleSystemComponent& ps, const glm::mat4& world, int count)
     {
         auto& rt = *ps.RT;
-        // Kalite düzeyinin parçacık bütçesi üst sınırdır
+        // The quality level's particle budget is the upper limit
         const int maxP = std::clamp(std::min(ps.MaxParticles, std::max(QualitySettings::GetPreset().MaxParticles, 1)), 1, 100000);
         auto& rng = rt.Rng;
         const glm::mat3 rot = glm::mat3(glm::normalize(glm::vec3(world[0])), glm::normalize(glm::vec3(world[1])), glm::normalize(glm::vec3(world[2])));
@@ -259,7 +259,7 @@ namespace Conqueror
     void ParticleSystem::Update(ParticleSystemComponent& ps, const glm::mat4& world, float dtIn)
     {
         auto& rt = *ps.RT;
-        // Particle System varlığı ve Sub UV Animation
+        // Particle System asset and Sub UV Animation
         if (ps.Asset != rt.AppliedAsset)
         {
             rt.AppliedAsset = ps.Asset;
@@ -291,7 +291,7 @@ namespace Conqueror
         if (dt <= 0.0f)
             return;
 
-        // İlk kare: prewarm (döngüsel sistemi bir süre simüle et)
+        // First frame: prewarm (simulate a looping system for a while)
         if (rt.Playing && !rt.Started)
         {
             rt.Started = true;
@@ -299,7 +299,7 @@ namespace Conqueror
             if (ps.Prewarm && ps.Looping)
             {
                 const float step = 1.0f / 30.0f;
-                ps.Prewarm = false; // özyinelemeyi engelle
+                ps.Prewarm = false; // prevent recursion
                 for (float t = 0.0f; t < ps.Duration; t += step)
                     Update(ps, world, step / std::max(ps.SimulationSpeed, 1e-4f));
                 ps.Prewarm = true;
@@ -309,7 +309,7 @@ namespace Conqueror
         const glm::vec3 origin = glm::vec3(world[3]);
         rt.TotalTime += dt;
 
-        // ---- Yayım
+        // ---- Emission
         if (rt.Playing && ps.EmissionEnabled)
         {
             float t = rt.Time - ps.StartDelay;
@@ -355,14 +355,14 @@ namespace Conqueror
                 }
                 else
                 {
-                    rt.Playing = false; // mevcut parçacıklar ömrünü tamamlar
+                    rt.Playing = false; // existing particles finish their lifetime
                 }
             }
         }
         rt.LastPosition = origin;
         rt.HasLastPosition = true;
 
-        // ---- Simülasyon
+        // ---- Simulation
         const glm::vec3 gravity = glm::vec3(0.0f, -9.81f, 0.0f) * ps.GravityModifier;
         const float noiseT = rt.TotalTime * ps.NoiseScrollSpeed;
         auto& parts = rt.Particles;
@@ -377,7 +377,7 @@ namespace Conqueror
                 continue;
             }
             p.Velocity += gravity * dt;
-            // Rüzgâr bölgeleri (Unity: External Forces)
+            // Wind zones (Unity: External Forces)
             if (GameplaySystems::HasWind())
             {
                 const bool localSpace = ps.SimulationSpace == ParticleSpace::Local;
@@ -439,7 +439,7 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void ParticleSystem::Render(ParticleSystemComponent& ps, const glm::mat4& world)
     {
@@ -461,7 +461,7 @@ namespace Conqueror
         const bool local = ps.SimulationSpace == ParticleSpace::Local;
         const int frames = ps.TextureSheetEnabled ? std::max(1, ps.Tiles.x) * std::max(1, ps.Tiles.y) : 1;
 
-        // Sıralama (alfa için arkadan öne)
+        // Sorting (back to front for alpha)
         std::vector<uint32_t> order(rt.Particles.size());
         for (uint32_t i = 0; i < order.size(); ++i) order[i] = i;
         std::vector<float> depth(rt.Particles.size());
@@ -516,8 +516,9 @@ namespace Conqueror
         if (rt.Texture)
             rt.Texture->Bind(0);
         shader->SetInt("u_Texture", 0);
-        // Yumuşak parçacık: sahne derinliği okunur (derinlik yazılmaz; bariyer sonrası aynı dokuyu örneklemek tanımlı).
-        // Yoksa düz dörtgen yüzeyi (küp, silah, zemin) kestiği yerde dümdüz bir çizgiyle kesiliyordu
+        // Soft particles: the scene depth is read (no depth written; sampling the same texture after a barrier is
+        // defined). Otherwise a flat quad was cut with a dead straight line where it crossed a surface (a cube, the
+        // gun, the floor)
         const uint32_t sceneDepth = PostProcessStack::GetCurrentSceneDepth();
         shader->SetInt("u_SoftDepth", sceneDepth ? 1 : 0);
         shader->SetInt("u_SceneDepth", 1);
@@ -540,9 +541,10 @@ namespace Conqueror
         glBindVertexArray(r.VAO);
         shader->SetInt("u_ReactivePass", 0);
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
-        // TAA tepki maskesi: parçacıklar her karede hareket eder, derinlik ve hareket bayrağı yazmaz. Kapladıkları pikseller
-        // ayrı maskeye (en büyük örtü) yazılır, TAA yalnız o piksellerde geçmişe güvenmez. Maske yokken duman duran yüzey
-        // gibi işleniyor, piksel piksel farklı yola düşüp düz sınırlarla kesiliyordu
+        // TAA reactive mask: particles move every frame and write no depth or motion flag. The pixels they cover are written
+        // into a separate mask (the largest coverage), and TAA does not trust the history only at those pixels. Without the
+        // mask the smoke was treated like a still surface, fell into different paths pixel by pixel and was cut with
+        // straight borders
         if (PostProcessStack::BeginReactiveDraw())
         {
             shader->SetInt("u_ReactivePass", 1);
@@ -555,8 +557,9 @@ namespace Conqueror
         }
         else if (PostProcessStack::IsStabilityActive() && !r.Instances.empty())
         {
-            // Maske yazılamıyorsa (MSAA) tek kare yöntemlerinin zamansal kararlılık katmanı parçacıkların ekran dikdörtgeninde
-            // kendini kapatır: dünya kutusu (uzatılmış dörtgende hızla uzayan boy dahil) bildirilir
+            // If the mask cannot be written (MSAA), the temporal stability layer of the single-frame methods turns itself off
+            // in the particles' screen rectangle: the world box (including the length growing with velocity in a stretched
+            // quad) is reported
             glm::vec3 lo(1e30f), hi(-1e30f);
             const bool stretched = ps.RenderMode == ParticleRenderMode::StretchedBillboard;
             for (const auto& inst : r.Instances)
@@ -588,7 +591,7 @@ namespace Conqueror
         auto& r = GetRender();
         if (!r.ParticleShader || !r.ParticleShader->IsValid())
             return;
-        // Ayrı VAO: dörtgen köşeleri aynı, örnek öznitelikleri verilen tampondan
+        // A separate VAO: the same quad corners, the instance attributes from the given buffer
         static GLuint s_GpuVAO = 0;
         if (!s_GpuVAO)
         {
@@ -674,7 +677,7 @@ namespace Conqueror
         s_Render = nullptr;
     }
 
-    // ------------------------------------------------------------------ Hazır ayarlar
+    // ------------------------------------------------------------------ Presets
 
     const std::vector<std::string>& ParticleSystem::GetPresetNames()
     {
@@ -684,7 +687,7 @@ namespace Conqueror
 
     bool ParticleSystem::ApplyPreset(ParticleSystemComponent& ps, const std::string& preset)
     {
-        ParticleSettings s; // varsayılanlardan başla
+        ParticleSettings s; // start from the defaults
         auto grad = [](std::initializer_list<ColorGradient::Key> keys) { ColorGradient g; g.Keys = keys; return g; };
 
         if (preset == "Fire")

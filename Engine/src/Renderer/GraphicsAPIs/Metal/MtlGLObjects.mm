@@ -40,7 +40,7 @@ namespace Conqueror::MtlGL
                 case TexelKind::R8UI: return MTLPixelFormatR8Uint;
                 case TexelKind::D16: return MTLPixelFormatDepth16Unorm;
                 case TexelKind::D32F: return MTLPixelFormatDepth32Float;
-                // Apple GPU'larında D24S8 yok: her iki şablonlu biçim de 32F + 8
+                // Apple GPUs have no D24S8: both stencil formats are 32F + 8
                 case TexelKind::D24S8: case TexelKind::D32FS8: return MTLPixelFormatDepth32Float_Stencil8;
             }
             return MTLPixelFormatRGBA8Unorm;
@@ -48,7 +48,7 @@ namespace Conqueror::MtlGL
 
         uint64_t AlignUp(uint64_t v, uint64_t a) { return (v + a - 1) / a * a; }
 
-        // Hedefi tek geçişte temizle (boş kodlayıcı: yükleme eylemi = temizle)
+        // Clear the target in a single pass (an empty encoder: load action = clear)
         void ClearImage(Texture& t, int level, int layer, const float color[4], float depth, uint8_t stencil)
         {
             MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
@@ -140,7 +140,7 @@ namespace Conqueror::MtlGL
     void DestroyTextureImage(Texture& t)
     {
         EndRendering();
-        // Komut arabellekleri kullandıkları dokuları tutar: hemen bırakmak güvenli
+        // Command buffers hold the textures they use: releasing at once is safe
         t.Image = nil;
         t.View = nil;
         t.ViewLevels = 0;
@@ -149,8 +149,8 @@ namespace Conqueror::MtlGL
         t.StorageCapable = false;
     }
 
-    // glBindImageTexture (307): doku MTLTextureUsageShaderWrite ile yeniden oluşturulup içeriği blit ile kopyalanır (her hedefe baştan
-    // konmaz: yazma kullanımı Apple GPU'larında sıkıştırmasız düzen ister)
+    // glBindImageTexture (307): the texture is recreated with MTLTextureUsageShaderWrite and its contents are copied with a blit (not
+    // put on every target from the start: the write usage requires an uncompressed layout on Apple GPUs)
     bool EnsureStorageImage(Texture& t)
     {
         if (!t.Image)
@@ -168,7 +168,8 @@ namespace Conqueror::MtlGL
         d.sampleCount = 1;
         d.storageMode = MTLStorageModePrivate;
         d.usage = t.Image.usage | MTLTextureUsageShaderWrite | MTLTextureUsageShaderRead;
-        // Doku atomikleri (imageAtomic*: CMAA 2 / FSR 2 sayaçları) 32 bit tamsayı biçiminde atomik kullanım ister
+        // Texture atomics (imageAtomic*: CMAA 2 / FSR 2 counters) need the atomic usage in a 32-bit integer
+        // format
         if (Core::Get().SupportsTextureAtomics() && (t.Format == MTLPixelFormatR32Uint || t.Format == MTLPixelFormatR32Sint))
             if (@available(macOS 14.0, iOS 17.0, tvOS 17.0, *))
                 d.usage |= MTLTextureUsageShaderAtomic;
@@ -196,7 +197,7 @@ namespace Conqueror::MtlGL
         return true;
     }
 
-    // Depolama görüntüsünün bağlanan düzeyi / katmanı (tek düzeyli 2B görünüm)
+    // The bound level / layer of the storage image (a single-level 2D view)
     id<MTLTexture> ImageView(Texture& t, int level, int layer)
     {
         if (!t.Image)
@@ -217,7 +218,7 @@ namespace Conqueror::MtlGL
         DestroyTextureImage(t);
         GLEmu::TexelInfo ti = GLEmu::TexelOf(internalFormat);
         if (ti.Kind == TexelKind::D24S8)
-            ti = GLEmu::TexelInfoOf(TexelKind::D32FS8);   // Metal'de 32F + 8 (geri okuma düzeni de float)
+            ti = GLEmu::TexelInfoOf(TexelKind::D32FS8);   // 32F + 8 in Metal (the read-back layout is float too)
         t.Target = target;
         t.InternalFormat = internalFormat;
         t.Kind = ti.Kind;
@@ -249,7 +250,7 @@ namespace Conqueror::MtlGL
             CQ_CORE_ERROR("[MtlGL] Cannot create {0}x{1} texture (format {2}, {3} samples)", t.Width, t.Height, (int)t.Format, t.Samples);
             return false;
         }
-        // GL'de tanımsız; temizlemek tutarlı sonuç verir (diğer katmanlarla aynı)
+        // Undefined in GL; clearing gives a consistent result (the same as the other layers)
         const float zero[4] = { 0, 0, 0, 0 };
         for (uint32_t layer = 0; layer < t.Layers; ++layer)
             ClearImage(t, 0, (int)layer, zero, 1.0f, 0);
@@ -389,7 +390,7 @@ namespace Conqueror::MtlGL
                 CQ_CORE_WARN("[MtlGL] Reading a multisample depth texture is not supported");
                 return;
             }
-            // Çözümleme: boş geçiş, saklama eylemi = çoklu örnek çözümle
+            // Resolve: an empty pass, store action = multisample resolve
             MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:t.Format width:t.Width height:t.Height mipmapped:NO];
             d.storageMode = MTLStorageModePrivate;
             d.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
@@ -470,9 +471,9 @@ namespace Conqueror::MtlGL
         t.DefinedLevels |= 1u << level;
     }
 
-    // ── Arabellekler ──
-    // GPU'ya ait arabellek (307): kalıcı paylaşımlı arabellek. Oluşturulurken (henüz kullanılmıyor) gölgenin tamamı doğrudan; sonra yalnız
-    // CPU'nun yazdığı aralık yükleme halkasından blit ile (komut sırasıyla: önceki komutlar eski, sonrakiler yeni içeriği görür)
+    // ── Buffers ──
+    // A buffer owned by the GPU (307): a persistent shared buffer. When created (not used yet) the whole shadow copy directly; afterwards only
+    // the range the CPU wrote, with a blit from the upload ring (in command order: earlier commands see the old, later ones the new contents)
     id<MTLBuffer> StorageBuffer(Buffer& b)
     {
         auto& core = Core::Get();
@@ -539,7 +540,8 @@ namespace Conqueror::MtlGL
             return b.GpuBuffer;
         }
         const size_t bytes = std::min<size_t>(b.Shadow.size(), (size_t)need);
-        // Bu kare yazılan devingen veri halkadan (yalnızca bu kare geçerli); kararlı veri kalıcı arabellekte
+        // The dynamic data written this frame from the ring (valid only this frame); stable data in a
+        // persistent buffer
         const bool ring = b.WriteFrame == frame && (b.WritesThisFrame > 1 || b.Usage != GL_STATIC_DRAW);
         if (ring)
         {
@@ -558,7 +560,8 @@ namespace Conqueror::MtlGL
         }
         else
         {
-            // GPU hâlâ okuyor olabilir (bu kare ya da uçuştaki kareler): yeni arabellek (eskisini komut arabellekleri tutar)
+            // The GPU may still be reading (this frame or frames in flight): a new buffer (the command buffers hold the old
+            // one)
             if (!b.Dedicated || [b.Dedicated length] < need || b.DedicatedLastUse > core.CompletedFrame())
                 b.Dedicated = [core.Device() newBufferWithLength:AlignUp(need, 4096) options:MTLResourceStorageModeShared];
             if (!b.Dedicated)
