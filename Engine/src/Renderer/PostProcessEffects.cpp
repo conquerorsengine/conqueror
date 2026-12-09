@@ -906,6 +906,7 @@ namespace Conqueror
             };
             const float focalPrev = m_HasPrevViewProj ? focalOf(m_PrevViewProj) : 0.0f, focalNow = focalOf(viewProjNow);
             shader->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
+            shader->SetInt("u_MinifyHold", (!IsCameraStill(viewProjNow) && IsFieldOfViewWidening(viewProjNow)) ? 1 : 0);
         }
         shader->SetInt("u_LightingChanged", lightingChanged ? 1 : 0);
         shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);

@@ -1,0 +1,41 @@
+# template: fps
+# 327 / 328 (the user, 1 December: releasing the aim still made the gaps between the pyramid's cubes blink for ~0.1 s, very slightly):
+# releasing the aim only widens the field of view, but the temporal methods treated it as a blurring camera motion. When the zoom ended
+# TAAU reset its history to half the first still frame (341) and counted it as 4 samples, native TAA restarted its cumulative mean
+# (1/2, 1/3 ...), and the TAAU flicker holder waited 20 frames: the gaps (thinner than an internal pixel) blinked with the jitter for
+# ~0.3 s. A frame where only the field of view widens (the camera neither moves nor turns) now keeps the history's weight. Pixels whose
+# brightness range over the 20 frames after the zoom exceeds 8 levels: TAA + NIS 2.75 % -> 0.27 %, TAA 3.26 % -> 0.22 % (SSAA 0.05-0.2 %)
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 240
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+script set Player@FirstPersonShooter aimInput bool false
+wait 17
+game_flicker 20 0.30 0.30 0.56 0.74 max8% 0.8
+wait 30
+cvar r.Upscaler 0
+wait 240
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+script set Player@FirstPersonShooter aimInput bool false
+wait 17
+game_flicker 20 0.30 0.30 0.56 0.74 max8% 0.8
+wait 30
+stop
+quit

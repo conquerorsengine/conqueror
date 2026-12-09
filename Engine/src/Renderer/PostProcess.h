@@ -246,6 +246,9 @@ namespace Conqueror
         // aim / eye height moved the camera sub-pixel for 50+ frames, and the temporal methods drew through the motion path during
         // that time and made the gaps between the cubes flicker)
         bool IsCameraStill(const glm::mat4& viewProj) const;
+        // 327 / 328: did only the field of view widen this frame (the camera neither moved nor turned; the image shrinks around its
+        // centre, e.g. releasing the aim). Such a motion does not blur the history: it is resampled at a smaller scale
+        bool IsFieldOfViewWidening(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
         void ReleaseEffectTargets();
 

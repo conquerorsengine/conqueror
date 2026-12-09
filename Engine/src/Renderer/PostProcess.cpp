@@ -1067,6 +1067,45 @@ namespace Conqueror
         return true;
     }
 
+    bool PostProcessStack::IsFieldOfViewWidening(const glm::mat4& now) const
+    {
+        if (!m_HasPrevViewProj)
+            return false;
+        // A world point at this frame's NDC c was at s * c in the previous frame for every depth (no parallax: the camera did not
+        // move), with the same s on both axes and the centre in place (it did not turn); s > 1: the image shrinks
+        const glm::mat4 inv = glm::inverse(now);
+        const glm::vec2 half(0.5f * (float)std::max(m_Width, 1u), 0.5f * (float)std::max(m_Height, 1u));
+        const float kPx = 0.05f;
+        float scale = 0.0f;
+        bool first = true;
+        for (const float z : { 0.9f, 0.99f, 0.9999f })
+            for (const glm::vec2 c : { glm::vec2(0.0f), glm::vec2(-1.0f, -1.0f), glm::vec2(1.0f, -1.0f), glm::vec2(-1.0f, 1.0f), glm::vec2(1.0f, 1.0f) })
+            {
+                glm::vec4 w = inv * glm::vec4(c, z, 1.0f);
+                if (std::abs(w.w) < 1e-12f)
+                    return false;
+                w /= w.w;
+                const glm::vec4 p = m_PrevViewProj * w;
+                if (p.w <= 1e-6f)
+                    return false;
+                const glm::vec2 q = glm::vec2(p) / p.w;
+                if (c == glm::vec2(0.0f))
+                {
+                    if (std::abs(q.x) * half.x > kPx || std::abs(q.y) * half.y > kPx)
+                        return false;
+                    continue;
+                }
+                if (first)
+                {
+                    scale = q.x / c.x;
+                    first = false;
+                }
+                if (std::abs(q.x - scale * c.x) * half.x > kPx || std::abs(q.y - scale * c.y) * half.y > kPx)
+                    return false;
+            }
+        return scale > 1.0f + 1e-5f;
+    }
+
     uint32_t PostProcessStack::RunStillHold(int owner, uint32_t source, uint32_t w, uint32_t h, uint32_t reactive, uint32_t motion, bool still, bool reset)
     {
         // While the camera is still, a slow mean of the temporal upscaler's output on depth edges (thin gaps, stairs) and a short mean
@@ -1114,8 +1153,9 @@ namespace Conqueror
         hold->SetInt("u_Velocity", 5);
         hold->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
         // 20 frames are waited after the camera stops: while the upscaler's history converges after motion (the edges sharpen),
-        // averaging would delay this sharpening
-        m_FSR2HoldStillFrames = still ? m_FSR2HoldStillFrames + 1 : 0;
+        // averaging would delay this sharpening. 327 / 328: a motion where only the field of view widened (releasing the aim) does not
+        // restart the count: the history stays sharp, and without the holder the gaps between the cubes blinked after the zoom
+        m_FSR2HoldStillFrames = still ? m_FSR2HoldStillFrames + 1 : ((owner != 3 && IsFieldOfViewWidening(m_FinalViewProj)) ? m_FSR2HoldStillFrames : 0);
         {
             // 291: pixels in the shadow volume of moving / deleted shadow casters are not held (the same boxes as TAAU): with the slow
             // mean on depth edges the holder kept the shadow a deleted cube cast on the wall as a thin line at the edge for half a second
@@ -3402,6 +3442,7 @@ namespace Conqueror
             NoteTemporalStart(historyValid);
             taau->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
             taau->SetInt("u_SettleReset", m_TAAUSettleReset ? 1 : 0);
+            taau->SetInt("u_MinifyHold", (!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj)) ? 1 : 0);
             taau->SetMat4("u_InvViewProj", m_FinalInvViewProj);
             {
                 // The eye point of this and the previous frame ((0, 0, k, 0) in clip space): for how much the view direction to a
@@ -3964,7 +4005,10 @@ namespace Conqueror
                 m_CameraNearlyStill = maxShift < 0.02f;
                 // 341: the first frame the camera stops after a fast motion (a turn, a sideways slide): TAAU's history, resampled and
                 // blurred throughout the motion, counts as worth fewer samples
-                m_TAAUMotionPeak = still ? m_TAAUMotionPeak : std::max(m_TAAUMotionPeak * 0.8f, std::min(maxShift, 1e4f));
+                // 327 / 328: a frame where only the field of view widened (releasing the aim) does not count: its history is not blurred, and
+                // the reset after it made the gaps between the cubes blink for ~0.3 s
+                if (!still && !IsFieldOfViewWidening(now))
+                    m_TAAUMotionPeak = std::max(m_TAAUMotionPeak * 0.8f, std::min(maxShift, 1e4f));
                 m_TAAUSettleReset = still && !m_TAAUWasStill && m_TAAUMotionPeak >= 4.0f;
                 if (still && !m_TAAUWasStill)
                 {
