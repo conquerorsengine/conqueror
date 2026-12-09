@@ -7,7 +7,7 @@ typedef struct ma_node_base ma_node_base;
 
 namespace Conqueror
 {
-    // Temel Audio Node (Node Graph uyumlu)
+    // The base Audio Node (Node Graph compatible)
     class AudioNode
     {
     public:
@@ -18,10 +18,10 @@ namespace Conqueror
         // Connects this node's output to the next node's input
         void ConnectTo(AudioNode* nextNode);
         
-        // Bu dugumu dogrudan Engine'in ana cikisina (Endpoint) baglar
+        // Connects this node directly to the Engine's main output (Endpoint)
         void ConnectToEndpoint();
 
-        // Bu dugumun tum cikis baglantilarini keser
+        // Cuts all output connections of this node
         void DetachAllOutputs();
     };
 
@@ -70,7 +70,7 @@ namespace Conqueror
         void* m_Node = nullptr;
     };
 
-    // Chorus Filter Node (delay tabanli pratik uygulama)
+    // Chorus Filter Node (a practical delay-based implementation)
     class AudioChorusFilter : public AudioNode
     {
     public:

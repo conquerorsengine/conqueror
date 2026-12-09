@@ -5,29 +5,29 @@
 
 #include <string>
 
-// Kenar yumuşatma (anti-aliasing) ve yükseltme (upscaling) yöntemleri: ad, kategori, açıklama ve bu sistemdeki
-// (GPU / sürücü / işletim sistemi) kullanılabilirlik. Unity / Unreal gibi iki ayrı ayar: Anti-Aliasing yerel çözünürlükte
-// çalışan yöntemler, Upscaling düşük iç çözünürlükten çıktıya yükselticiler. Yöntemlerin kendisi PostProcessStack'te.
+// Anti-aliasing and upscaling methods: name, category, description and availability on this system (GPU / driver /
+// operating system). Two separate settings as in Unity / Unreal: Anti-Aliasing the methods running at native resolution,
+// Upscaling the upscalers from a low internal resolution to the output. The methods themselves are in PostProcessStack.
 namespace Conqueror::AntiAliasing
 {
-    // Anti-Aliasing menüsünün kategorileri (menüde alt menü)
+    // The categories of the Anti-Aliasing menu (submenus in the menu)
     enum class Group
     {
-        PostProcess,     // ton eşlenmiş görüntüde uzamsal yöntemler
-        Multisample,     // donanımsal çoklu örnekleme
-        Supersampling,   // yerelden yüksek çözünürlükte çizim
-        Temporal,        // zamansal
-        VendorNative,    // üretici yöntemlerinin yerel çözünürlük kipi (DLAA, FSR AA, XeSS AA)
-        Legacy           // eski sürümlerde AA listesindeki yükselticiler: menüde yok, yüklenirken dönüştürülür
+        PostProcess,     // spatial methods on the tone-mapped image
+        Multisample,     // hardware multisampling
+        Supersampling,   // drawing at a higher resolution than native
+        Temporal,        // temporal
+        VendorNative,    // the native-resolution mode of the vendor methods (DLAA, FSR AA, XeSS AA)
+        Legacy           // upscalers in the AA list of old versions: not in the menu, converted when loading
     };
 
     struct ModeInfo
     {
         AntiAliasingMode Mode;
-        const char* Name;          // kısa ad (arayüz / betik / konsol)
-        const char* FullName;      // açılım
+        const char* Name;          // short name (UI / script / console)
+        const char* FullName;      // expansion
         Group Category;
-        const char* Description;   // ne yapar (tek cümle)
+        const char* Description;   // what it does (one sentence)
     };
 
     struct UpscalerInfo
@@ -36,49 +36,50 @@ namespace Conqueror::AntiAliasing
         const char* Name;
         const char* FullName;
         const char* Description;
-        bool Temporal;             // zamansal yükseltici (kendi geçmişiyle kenar yumuşatmanın yerini alır)
+        bool Temporal;             // a temporal upscaler (replaces anti-aliasing with its own history)
     };
 
     struct Availability
     {
         bool Available = true;
-        const char* Reason = "";   // kullanılamıyorsa neden (arayüzde gösterilir)
+        const char* Reason = "";   // why, if it is not available (shown in the UI)
     };
 
-    // GPU yetenekleri (ilk çağrıda GL bağlamından okunur)
+    // GPU capabilities (read from the GL context on the first call)
     struct Caps
     {
         bool Queried = false;
         bool NVCoverage = false;      // GL_NV_framebuffer_multisample_coverage (CSAA)
         bool AMDAdvancedMS = false;   // GL_AMD_framebuffer_multisample_advanced (EQAA)
-        bool SampleShading = false;   // GL 4.0 örnek başına gölgelendirme (SGSSAA / RGSS)
+        bool SampleShading = false;   // GL 4.0 per-sample shading (SGSSAA / RGSS)
         int MaxSamples = 4;
-        bool Compute = true;              // hesaplama gölgelendiricisi (GL 4.3 / ES 3.1): NIS, CMAA 2, FSR 2; macOS GL 4.1 ve WebGL 2'de yok
-        bool ImageAtomics = true;         // görüntü atomikleri (imageAtomic*, r32ui): CMAA 2, FSR 2; Metal'de yalnız Metal 3.1 doku atomikleriyle
-        bool MultisampleTextures = true;  // sampler2DMS (GL 3.2 / ES 3.1): SRAA; WebGL 2'de yok
+        bool Compute = true;              // compute shaders (GL 4.3 / ES 3.1): NIS, CMAA 2, FSR 2; not on macOS GL 4.1 and WebGL 2
+        bool ImageAtomics = true;         // image atomics (imageAtomic*, r32ui): CMAA 2, FSR 2; on Metal only with Metal 3.1 texture atomics
+        bool MultisampleTextures = true;  // sampler2DMS (GL 3.2 / ES 3.1): SRAA; not on WebGL 2
         bool NVIDIA = false;
         bool AMD = false;
         bool Intel = false;
         bool Apple = false;
         bool Qualcomm = false;
         bool ARM = false;
-        bool NVIDIARTX = false;       // NVIDIA RTX (tensor çekirdekli, Turing ve sonrası): DLSS / DLAA donanımı
-        bool IntelArc = false;        // Intel Arc / Xe2 (XMX çekirdekleri): XeSS'in XMX yolu
-        bool Software = false;        // yazılımsal sürücü (llvmpipe, lavapipe, SwiftShader, softpipe, Microsoft Basic Render)
-        bool NGXRuntime = false;      // NVIDIA NGX çalışma zamanı sürücüyle kurulu (DLSS'in yüklendiği kütüphane)
-        bool XeSSRuntime = false;     // Intel XeSS kütüphanesi (libxess.dll) bulundu
+        bool NVIDIARTX = false;       // NVIDIA RTX (with tensor cores, Turing and later): DLSS / DLAA hardware
+        bool IntelArc = false;        // Intel Arc / Xe2 (XMX cores): XeSS's XMX path
+        bool Software = false;        // a software driver (llvmpipe, lavapipe, SwiftShader, softpipe, Microsoft Basic Render)
+        bool NGXRuntime = false;      // the NVIDIA NGX runtime installed with the driver (the library DLSS loads from)
+        bool XeSSRuntime = false;     // the Intel XeSS library (libxess.dll) was found
         std::string Vendor, Renderer; // GL_VENDOR / GL_RENDERER
-        std::string Simulated;        // benzetilen GPU ön ayarı (boş: gerçek GPU)
+        std::string Simulated;        // the simulated GPU preset (empty: the real GPU)
     };
 
-    // Menülerin ve seçim kurallarının kullandığı yetenekler: GPU benzetimi açıksa benzetilen GPU'nunkiler
+    // The capabilities the menus and selection rules use: the simulated GPU's if GPU simulation is on
     CQ_API const Caps& GetCaps();
-    // Bu bilgisayardaki gerçek GPU'nun yetenekleri (çizim her zaman bunlarla yapılır)
+    // The capabilities of the real GPU in this computer (drawing is always done with these)
     CQ_API const Caps& GetRealCaps();
 
-    // GPU benzetimi (test ayarı): motor menüleri ve seçim kurallarını başka bir GPU'daymış gibi kurar (RTX 4090, Intel Arc,
-    // RX 7900 ...). Yöntemin kendisi benzetilmez: gerçek GPU'nun çalıştıramadığı yöntem çizimde en yakın karşılığına düşer.
-    // "" ya da "off" gerçek GPU'ya döner; bilinmeyen ön ayarda false. Ortam değişkeni CQ_SIMULATE_GPU / --simulate-gpu=<ad>
+    // GPU simulation (a test setting): the engine sets up the menus and selection rules as if on another GPU (RTX 4090,
+    // Intel Arc, RX 7900 ...). The method itself is not simulated: a method the real GPU cannot run falls back to its
+    // nearest counterpart in drawing. "" or "off" returns to the real GPU; false for an unknown preset. The environment
+    // variable CQ_SIMULATE_GPU / --simulate-gpu=<name>
     struct GPUPreset
     {
         const char* Id;
@@ -99,16 +100,17 @@ namespace Conqueror::AntiAliasing
     CQ_API const char* GetGroupName(Group group);
     CQ_API Availability GetAvailability(AntiAliasingMode mode);
     CQ_API bool IsSupersampling(AntiAliasingMode mode);
-    // Tek kareye bakan (zamansal birikim kullanmayan) yöntem: FXAA, SMAA, MSAA, süper örnekleme ... (None ve zamansal yöntemler
-    // hariç). Bunlarda "Temporal Stability" katmanı yanıp sönen ince ayrıntıları sabitleyebilir
+    // A method looking at a single frame (not using temporal accumulation): FXAA, SMAA, MSAA, supersampling ... (except None
+    // and the temporal methods). With these the "Temporal Stability" layer can stabilise flickering fine details
     CQ_API bool IsSingleFrame(AntiAliasingMode mode);
-    // Ton eşlenmiş tek kareyi işleyen kenar yumuşatma (FXAA, SMAA, MLAA, CMAA, DEAA). "Temporal Stability" açıkken bunlar
-    // TAA'nın birikimiyle (alt piksel titreşimi + geçmiş) çalışır; yöntem yalnız TAA'nın geçmişi olmayan piksellerde uygulanır
+    // The anti-aliasing working on a tone-mapped single frame (FXAA, SMAA, MLAA, CMAA, DEAA). With "Temporal Stability" on
+    // these work with TAA's accumulation (sub-pixel jitter + history); the method is applied only to the pixels without a TAA
+    // history
     CQ_API bool IsPostProcess(AntiAliasingMode mode);
     CQ_API bool IsLegacyUpscaler(AntiAliasingMode mode);
 
-    // Seçilen yöntem bu sistemde çalışamıyorsa en yakın gerçek karşılığı (CSAA -> EQAA / 8x MSAA, DLAA -> TAA ...).
-    // Düşüş sebebi günlüğe yöntem başına bir kez yazılır
+    // The nearest real counterpart if the chosen method cannot run on this system (CSAA -> EQAA / 8x MSAA, DLAA ->
+    // TAA ...). The fallback reason is logged once per method
     CQ_API AntiAliasingMode ResolveForThisSystem(AntiAliasingMode mode);
 
     // ---- Upscaling
@@ -119,19 +121,21 @@ namespace Conqueror::AntiAliasing
     CQ_API const char* GetQualityModeName(UpscaleQualityMode mode);
     CQ_API float GetQualityModeScale(UpscaleQualityMode mode, float customScale);
 
-    // Bu karede uygulanacak plan (eski sahnelerdeki AA listesi yükselticileri ayarı değiştirmeden yorumlanır)
+    // The plan applied this frame (the AA-list upscalers in old scenes are interpreted without changing the
+    // setting)
     struct Plan
     {
         AntiAliasingMode AA = AntiAliasingMode::None;
         UpscalerMode Upscaler = UpscalerMode::None;
-        bool CASSharpen = false;   // keskinleştirme CAS ile
+        bool CASSharpen = false;   // sharpening with CAS
     };
     CQ_API Plan GetPlan(const PostProcessSettings& settings);
 
-    // Eski sahne / betik / konsol değeri AA listesindeki bir yükselticiyse (FSR, DLSS, TSR, CAS ...) ayarı yeni yapıya çevirir:
-    // Anti-Aliasing TAA, yükseltici Upscaling'e (CAS yerel çözünürlükte: keskinleştirme). Değişiklik yaptıysa true
+    // If an old scene / script / console value is an upscaler in the AA list (FSR, DLSS, TSR, CAS ...), converts the setting
+    // into the new structure: Anti-Aliasing TAA, the upscaler into Upscaling (CAS at native resolution: sharpening). true if it
+    // changed something
     CQ_API bool MigrateLegacy(PostProcessSettings& settings);
 
-    // İç çözünürlük çarpanı: süper örnekleme > 1, yükseltici < 1, diğerleri 1
+    // The internal resolution factor: supersampling > 1, upscalers < 1, the others 1
     CQ_API float RenderScale(const PostProcessSettings& settings, AntiAliasingMode resolvedAA, UpscalerMode resolvedUpscaler);
 }

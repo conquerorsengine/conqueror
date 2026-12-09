@@ -7,20 +7,20 @@ script Weapon : ConquerorScript
 {
     [Header("Weapon")]
     public string weaponName = "Pistol";
-    [Tooltip("Semi: tıklama başına bir atış. Auto: basılı tutunca. Bolt: atıştan sonra mekanizma (bolt) süresi")]
+    [Tooltip("Semi: one shot per click. Auto: while held. Bolt: a mechanism (bolt) time after the shot")]
     public string fireMode = "Semi";
     public float fireRate = 6.0;            // shots / second
     public float damage = 25.0;
     public float headshotMultiplier = 2.0;
     public float range = 200.0;
-    public float impulse = 8.0;             // fizik nesnelerine itki
+    public float impulse = 8.0;             // the push on physics objects
     public int pellets = 1;                 // > 1 for a shotgun
 
     [Header("Accuracy (degrees)")]
     public float hipSpread = 1.2;
     public float aimSpread = 0.15;
     public float moveSpread = 1.5;          // added while running at full speed
-    public float recoilPitch = 1.6;         // kameraya tepme
+    public float recoilPitch = 1.6;         // the recoil on the camera
     public float recoilYaw = 0.5;
 
     [Header("Ammo")]
@@ -33,14 +33,14 @@ script Weapon : ConquerorScript
 
     [Header("Aiming / Effects")]
     public float aimFov = 55.0;
-    [Tooltip("Birinci şahıs nişan: görüş modelinin kayması (gez-arpacık / dürbün göz hizasına gelsin)")]
-    [Tooltip("Nişan alırken gez noktasının gözün ne kadar önünde duracağı (m)")]
+    [Tooltip("First-person aim: the view model offset (so the iron sights / scope come to eye level)")]
+    [Tooltip("How far in front of the eye the rear sight point stays while aiming (m)")]
     public float eyeRelief = 0.16;
-    [Tooltip("Dürbünlü: tam nişanda dürbün görüntüsü (HUD ScopeOverlay) açılır, silah modeli gizlenir")]
+    [Tooltip("Scoped: at full aim the scope image (HUD ScopeOverlay) opens and the weapon model hides")]
     public bool scoped = false;
     public string shotSound = "Assets/Weapons/Audio/pistol_shot.wav";
     public float shotVolume = 0.9;
-    [Tooltip("Lazer silahı (Laser Tag): ışın, kovan ve mermi deliği yok")]
+    [Tooltip("Laser gun (Laser Tag): a beam, no casings and no bullet holes")]
     public bool laser = false;
     public float tracerR = 1.0;
     public float tracerG = 0.8;
@@ -277,7 +277,7 @@ script Weapon : ConquerorScript
                     var surface = laser ? "laser" : (GetScriptField(hit.entity, "metal") == true ? "metal" : "concrete");
                     InvokeMethod("Impacts", "Spawn", hit.point.x, hit.point.y, hit.point.z, hit.normal.x, hit.normal.y, hit.normal.z, surface, !laser, hit.entity);
                 }
-                // Fizik nesnelerini it
+                // Push the physics objects
                 EntityAddImpulse(hit.entity, ex * impulse, ey * impulse, ez * impulse, hit.point.x, hit.point.y, hit.point.z);
                 // The hit entity and its ancestors get OnShot (target board -> target root)
                 var se = hit.entity;

@@ -24,7 +24,7 @@ namespace Conqueror
     {
         constexpr uint8_t kNullArea = 0xFF;
         constexpr int kMaxHeight = 0x7FFFFFFF;
-        // Komşu yönleri: 0 +x, 1 +z, 2 -x, 3 -z
+        // Neighbour directions: 0 +x, 1 +z, 2 -x, 3 -z
         constexpr int kDirX[4] = { 1, 0, -1, 0 };
         constexpr int kDirZ[4] = { 0, 1, 0, -1 };
 
@@ -32,7 +32,7 @@ namespace Conqueror
         {
             int Min, Max;
             uint8_t Area;
-            float Top;      // gerçek üst yükseklik (zemin hücresi bunu kullanır; Max yuvarlanmış)
+            float Top;      // the real top height (the floor cell uses it; Max is rounded)
         };
 
         bool Passable(uint8_t area, uint32_t mask, const std::array<float, kNavMaxAreas>& cost)
@@ -84,7 +84,7 @@ namespace Conqueror
 
     void NavMesh::FinishColumns()
     {
-        // Hücreler sütun sırasıyla eklendi: başlangıç dizini tablosu
+        // The cells were added in column order: the start index table
         m_ColumnStart.assign((size_t)m_Width * (size_t)m_Depth + 1, 0);
         int running = 0;
         for (size_t col = 0; col < m_ColumnCells.size(); ++col)
@@ -146,12 +146,13 @@ namespace Conqueror
                         if (c.Area >= kNavMaxAreas || c.Area == NavArea_NotWalkable || IsBlocked(i))
                             continue;
                         glm::vec3 d = CellPosition(i) - p;
-                        // Dikey fark (kat seçimi) ağırlıklı: yakın kat tercih edilir
+                        // Weighted by the vertical difference (floor choice): the nearer floor is
+                        // preferred
                         float dist2 = d.x * d.x + d.z * d.z + d.y * d.y * 4.0f;
                         if (dist2 < bestD) { bestD = dist2; best = i; }
                     }
                 }
-            // Bulunan en yakın hücre bu halkadan daha yakınsa dur
+            // Stop if the nearest cell found is closer than this ring
             if (best >= 0 && (float)(ring * ring) * cs * cs > bestD)
                 break;
         }
@@ -164,12 +165,12 @@ namespace Conqueror
         if (c < 0)
             return false;
         outPosition = CellPosition(c);
-        // Hücre içindeki gerçek x/z korunur (sınır içinde)
+        // The real x/z inside the cell is kept (within the bounds)
         const float cs = m_Settings.CellSize;
         glm::vec3 center = outPosition;
         outPosition.x = std::clamp(position.x, center.x - cs * 0.5f, center.x + cs * 0.5f);
         outPosition.z = std::clamp(position.z, center.z - cs * 0.5f, center.z + cs * 0.5f);
-        // Yükseklik komşu hücrelerle doğrusal yumuşatılır (rampalarda basamaklanma olmaz)
+        // The height is smoothed linearly with the neighbouring cells (no stepping on ramps)
         const float fx = (outPosition.x - center.x) / cs, fz = (outPosition.z - center.z) / cs;
         const Cell& cell = m_Cells[(size_t)c];
         const int nx = cell.Neighbors[fx >= 0.0f ? 0 : 2], nz = cell.Neighbors[fz >= 0.0f ? 1 : 3];
@@ -189,7 +190,8 @@ namespace Conqueror
 
     int NavMesh::NeighborDiagonal(int cell, int dirA, int dirB) const
     {
-        // İki yoldan da (A sonra B, B sonra A) aynı köşe hücresine varılmalı (köşe kesme yok)
+        // The same corner cell must be reached by both routes (A then B, B then A) (no corner
+        // cutting)
         int a = m_Cells[(size_t)cell].Neighbors[dirA];
         int b = m_Cells[(size_t)cell].Neighbors[dirB];
         if (a < 0 || b < 0)
@@ -210,7 +212,7 @@ namespace Conqueror
         const int sx = x1 > x0 ? 1 : -1, sz = z1 > z0 ? 1 : -1;
         const int dirX = sx > 0 ? 0 : 2, dirZ = sz > 0 ? 1 : 3;
         int cur = fromCell;
-        // Hücre merkezleri arası doğru: tam sayı DDA (her adım bir komşu bağlantısıyla)
+        // The line between cell centres: integer DDA (every step through a neighbour link)
         int err = dx - dz;
         for (int steps = dx + dz; steps > 0; --steps)
         {
@@ -218,7 +220,7 @@ namespace Conqueror
             int next;
             if (e2 > -dz && e2 < dx)
             {
-                // Köşeden geçiş: iki yol da açık olmalı
+                // Passing a corner: both routes must be open
                 next = NeighborDiagonal(cur, dirX, dirZ);
                 err += -dz + dx;
                 --steps;
@@ -252,10 +254,10 @@ namespace Conqueror
         if (startCell < 0 || goalCell < 0)
             return false;
 
-        // A* (yeniden kullanılan arama tamponları; yalnızca dokunulan hücreler sıfırlanır)
+        // A* (reused search buffers; only the touched cells are reset)
         static thread_local std::vector<float> g;
         static thread_local std::vector<int> parent, parentLink;
-        static thread_local std::vector<uint8_t> state;   // 0 yok, 1 açık, 2 kapalı
+        static thread_local std::vector<uint8_t> state;   // 0 none, 1 open, 2 closed
         static thread_local std::vector<int> touched;
         const size_t n = m_Cells.size();
         if (g.size() < n)
@@ -335,7 +337,7 @@ namespace Conqueror
                 const int nb = NeighborDiagonal(cur, d, (d + 1) % 4);
                 if (nb < 0 || state[(size_t)nb] == 2 || IsBlocked(nb) || !Passable(m_Cells[(size_t)nb].Area, areaMask, m_AreaCost))
                     continue;
-                // Köşe hücreleri de geçilebilir olmalı
+                // The corner cells must be passable too
                 const int a = c.Neighbors[d], b = c.Neighbors[(d + 1) % 4];
                 if (IsBlocked(a) || IsBlocked(b) || !Passable(m_Cells[(size_t)a].Area, areaMask, m_AreaCost) || !Passable(m_Cells[(size_t)b].Area, areaMask, m_AreaCost))
                     continue;
@@ -357,7 +359,7 @@ namespace Conqueror
         const bool complete = bestCell == goalCell;
         if (outComplete) *outComplete = complete;
 
-        // Hücre zinciri (+ hangi adım bağlantıyla)
+        // The cell chain (+ which step goes through a link)
         std::vector<int> cells, links;
         for (int c = bestCell; c >= 0; c = parent[(size_t)c])
         {
@@ -367,7 +369,7 @@ namespace Conqueror
         std::reverse(cells.begin(), cells.end());
         std::reverse(links.begin(), links.end());
 
-        // Görüş hattı yumuşatma (bağlantılarda bölünür)
+        // Line-of-sight smoothing (split at links)
         glm::vec3 startPos;
         SamplePosition(start, 3.0f, startPos);
         outPath.push_back({ startPos, -1 });
@@ -377,7 +379,7 @@ namespace Conqueror
             const bool linkNext = i < cells.size() && links[i] >= 0;
             if (i == cells.size() || linkNext)
             {
-                // Bölüm: cells[segStart .. i-1]
+                // Section: cells[segStart .. i-1]
                 size_t anchor = segStart;
                 while (anchor < i - 1)
                 {
@@ -391,14 +393,14 @@ namespace Conqueror
                 {
                     const Link& l = m_Links[(size_t)(links[i] / 2)];
                     const bool reverse = links[i] & 1;
-                    // Bağlantının başına git, sonra bağlantı ile karşıya geç
+                    // Go to the start of the link, then cross over with the link
                     outPath.push_back({ reverse ? l.End : l.Start, -1 });
                     outPath.push_back({ reverse ? l.Start : l.End, links[i] / 2 });
                     segStart = i;
                 }
             }
         }
-        // Son nokta: gerçek hedef (tam yol ise hücresinin içinde)
+        // The last point: the real target (inside its cell if the path is complete)
         if (complete)
         {
             glm::vec3 endPos;
@@ -410,7 +412,7 @@ namespace Conqueror
                     outPath.push_back({ endPos, -1 });
             }
         }
-        // Yinelenen noktaları temizle
+        // Clean up repeated points
         std::vector<NavPathPoint> cleaned;
         for (auto& p : outPath)
             if (cleaned.empty() || p.LinkIndex >= 0 || glm::length(p.Position - cleaned.back().Position) > 1e-3f)
@@ -478,7 +480,7 @@ namespace Conqueror
             return;
         const glm::mat4 inv = glm::inverse(transform);
         const glm::vec3 half = glm::abs(size) * 0.5f;
-        // Dünya AABB'si
+        // World AABB
         glm::vec3 mn(1e30f), mx(-1e30f);
         for (int i = 0; i < 8; ++i)
         {
@@ -498,7 +500,7 @@ namespace Conqueror
                 for (int i = ColumnStart(x, z), e = i + ColumnCount(x, z); i < e; ++i)
                 {
                     glm::vec3 p = glm::vec3(inv * glm::vec4(CellPosition(i), 1.0f)) - center;
-                    // Zemin kutunun altında birazdan (ajan boyu) üstüne kadar
+                    // The floor from a little below the box up to above it (the agent height)
                     if (std::fabs(p.x) <= half.x + localExpand.x && std::fabs(p.z) <= half.z + localExpand.z &&
                         p.y >= -half.y - m_Settings.AgentHeight / std::max(scale.y, 1e-4f) && p.y <= half.y + 0.05f)
                     {
@@ -526,7 +528,7 @@ namespace Conqueror
         return FindNearestCell(position, 3.0f);
     }
 
-    // ===================================================================== Pişirme
+    // ===================================================================== Baking
 
     namespace
     {
@@ -536,7 +538,7 @@ namespace Conqueror
             uint8_t Area;
         };
 
-        // Sutherland-Hodgman: "axis" ekseninde x = value ile ikiye böl
+        // Sutherland-Hodgman: split in two at x = value on the "axis" axis
         void DividePoly(const std::vector<glm::vec3>& in, std::vector<glm::vec3>& below, std::vector<glm::vec3>& above, float value, int axis)
         {
             below.clear();
@@ -578,7 +580,8 @@ namespace Conqueror
                     ++i;
                     continue;
                 }
-                // Çakışma: birleştir; üstleri tırmanma eşiğindeyse yürünebilir alan önceliklidir
+                // Overlap: merge; if their tops are within the climb threshold the walkable area
+                // takes priority
                 if (std::abs(s.Max - c.Max) <= mergeThreshold)
                 {
                     if (s.Area == kNullArea) s.Area = c.Area;
@@ -604,7 +607,7 @@ namespace Conqueror
             return HashMix(h, bits);
         }
 
-        // Pişirmeye dahil edilecek varlıklar ve alanları
+        // The entities to include in the bake and their areas
         struct BakeSource
         {
             entt::entity E;
@@ -628,7 +631,7 @@ namespace Conqueror
             settings.CellSize = surface.OverrideVoxelSize ? std::max(0.02f, surface.VoxelSize) : std::max(0.05f, settings.AgentRadius / 3.0f);
             settings.CellHeight = std::max(0.02f, settings.CellSize * 0.5f);
 
-            // Kapsam: Children modundaki yüzeylerin alt ağaçları, All modunda tüm sahne
+            // Scope: the subtrees of the surfaces in Children mode, the whole scene in All mode
             bool all = false;
             std::vector<entt::entity> roots;
             for (auto s : surfaces)
@@ -655,7 +658,7 @@ namespace Conqueror
                 if (auto* rb = reg.try_get<RigidbodyComponent>(id); rb && rb->Type == RigidbodyComponent::BodyType::Dynamic)
                     return;
                 uint8_t area = defaultArea;
-                // En yakın Modifier (kendisi ya da alt öğelere uygulayan üstü)
+                // The nearest Modifier (itself or an ancestor that applies to its children)
                 for (Entity p = e; p; p = p.GetParent())
                 {
                     if (auto* m = reg.try_get<NavMeshModifierComponent>((entt::entity)p))
@@ -715,7 +718,8 @@ namespace Conqueror
         h = HashFloat(h, settings.StepHeight); h = HashFloat(h, settings.CellSize);
         for (auto& s : sources)
         {
-            // Varlık kimliği (UUID): editör sahnesi ile Play kopyasında aynı (entt tutamacı kopyada farklı olabilir)
+            // The entity ID (UUID): the same in the editor scene and the Play copy (the entt handle may differ in
+            // the copy)
             const auto* id = reg.try_get<IDComponent>(s.E);
             h = HashMix(h, (id ? (uint64_t)id->ID : (uint64_t)(uint32_t)s.E) + 7);
             h = HashMix(h, s.Area);
@@ -767,7 +771,7 @@ namespace Conqueror
             return;
         auto& reg = scene->m_Registry;
 
-        // ---- 1. Kaynak üçgenler (dünya uzayı)
+        // ---- 1. Source triangles (world space)
         std::vector<SourceTri> tris;
         for (auto& s : sources)
         {
@@ -803,7 +807,7 @@ namespace Conqueror
             return;
         }
 
-        // ---- 2. Izgara
+        // ---- 2. Grid
         glm::vec3 bmin(1e30f), bmax(-1e30f);
         for (auto& t : tris)
             for (auto& v : t.V) { bmin = glm::min(bmin, v); bmax = glm::max(bmax, v); }
@@ -812,7 +816,7 @@ namespace Conqueror
         bmin -= glm::vec3(pad, 0.0f, pad);
         bmax += glm::vec3(pad, settings.AgentHeight, pad);
         while (((bmax.x - bmin.x) / cs) * ((bmax.z - bmin.z) / cs) > 6.0e6f)
-            cs *= 1.25f;   // çok büyük dünya: hücre büyür
+            cs *= 1.25f;   // a very large world: the cell grows
         settings.CellSize = cs;
         settings.CellHeight = std::max(settings.CellHeight, cs * 0.25f);
         const float ch = settings.CellHeight;
@@ -822,7 +826,7 @@ namespace Conqueror
         const int walkableClimb = std::max(0, (int)std::floor(settings.StepHeight / ch));
         const float walkableCos = std::cos(glm::radians(settings.MaxSlope));
 
-        // ---- 3. Rasterleştirme (Recast)
+        // ---- 3. Rasterisation (Recast)
         std::vector<std::vector<Span>> columns((size_t)width * (size_t)depth);
         std::vector<glm::vec3> poly, row, rest, cell, rest2;
         for (auto& t : tris)
@@ -832,8 +836,9 @@ namespace Conqueror
             if (nl < 1e-12f)
                 continue;
             n /= nl;
-            // Yürünebilir: eğimi uygun yüzey. Ters sargılı modeller için normalin işareti dikkate alınmaz;
-            // aşağı bakan yüzeyler aynı katı cismin sütun aralığında kaldığından zemin oluşturmaz.
+            // Walkable: a surface with a suitable slope. The sign of the normal is ignored for models with
+            // reversed winding; faces looking down do not form a floor, since they stay within the same
+            // solid's column span.
             const uint8_t area = (std::fabs(n.y) >= walkableCos && t.Area != NavArea_NotWalkable) ? t.Area : kNullArea;
             glm::vec3 tmin = glm::min(glm::min(t.V[0], t.V[1]), t.V[2]), tmax = glm::max(glm::max(t.V[0], t.V[1]), t.V[2]);
             int z0 = std::clamp((int)std::floor((tmin.z - bmin.z) / cs), 0, depth - 1);
@@ -873,8 +878,8 @@ namespace Conqueror
             return &columns[(size_t)z * (size_t)width + (size_t)x];
         };
 
-        // ---- 4. Filtreler
-        // a) Alçak engeller (kaldırım, basamak kenarı): yürünebilir yüzeyin hemen üstündeki kısa çıkıntılar yürünür
+        // ---- 4. Filters
+        // a) Low obstacles (kerb, step edge): short bumps right above a walkable surface are walkable
         for (auto& col : columns)
         {
             bool prevWalkable = false;
@@ -890,7 +895,7 @@ namespace Conqueror
                 prevMax = s.Max;
             }
         }
-        // b) Uçurum kenarları (komşuya düşüş tırmanma sınırından büyük)
+        // b) Ledges (a drop to the neighbour bigger than the climb limit)
         for (int z = 0; z < depth; ++z)
             for (int x = 0; x < width; ++x)
             {
@@ -936,7 +941,7 @@ namespace Conqueror
                         s.Area = kNullArea;
                 }
             }
-        // c) Tavan boşluğu ajan boyundan az
+        // c) Ceiling clearance less than the agent height
         for (auto& col : columns)
             for (size_t si = 0; si < col.size(); ++si)
             {
@@ -945,7 +950,7 @@ namespace Conqueror
                     col[si].Area = kNullArea;
             }
 
-        // ---- 5. Zemin hücreleri
+        // ---- 5. Floor cells
         nav.SetGrid(glm::vec3(bmin.x, bmin.y, bmin.z), width, depth, settings);
         for (int z = 0; z < depth; ++z)
             for (int x = 0; x < width; ++x)
@@ -968,7 +973,7 @@ namespace Conqueror
         nav.FinishColumns();
         auto& cells = nav.MutableCells();
 
-        // ---- 6. Komşuluk (tırmanılabilir ve ajanın sığdığı geçişler)
+        // ---- 6. Adjacency (passages that can be climbed and that the agent fits)
         const float climb = (float)walkableClimb * ch + 1e-4f;
         for (size_t i = 0; i < cells.size(); ++i)
         {
@@ -994,7 +999,7 @@ namespace Conqueror
             }
         }
 
-        // ---- 7. Ajan yarıçapı kadar aşındırma (kenarlardan uzaklık; 2 dik / 3 çapraz)
+        // ---- 7. Erosion by the agent radius (distance from the edges; 2 orthogonal / 3 diagonal)
         const int radiusCells = (int)std::ceil(settings.AgentRadius / cs);
         if (radiusCells > 0)
         {
@@ -1033,7 +1038,7 @@ namespace Conqueror
                     cells[i].Area = NavArea_NotWalkable;
         }
 
-        // ---- 8. Modifier Volume'lar
+        // ---- 8. Modifier Volumes
         for (auto e : reg.view<NavMeshModifierVolumeComponent>())
         {
             if (!scene->IsEntityActive(e))
@@ -1051,7 +1056,7 @@ namespace Conqueror
             }
         }
 
-        // ---- 9. NavMesh Link'ler
+        // ---- 9. NavMesh Links
         auto& links = nav.MutableLinks();
         for (auto e : reg.view<NavMeshLinkComponent>())
         {

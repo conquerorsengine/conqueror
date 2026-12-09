@@ -58,9 +58,9 @@ namespace Conqueror::CQS
         // statement.
         bool Evaluate(const std::string& source, Value& result, std::string& error);
 
-        // ── Globaller ──
+        // ── Globals ──
         int   GlobalSlot(const std::string& name);              // creates it if missing (undefined)
-        int   FindGlobalSlot(const std::string& name) const;    // -1: yok
+        int   FindGlobalSlot(const std::string& name) const;    // -1: none
         bool  IsGlobalDefined(int slot) const { return slot >= 0 && (size_t)slot < m_GlobalCount && m_GlobalDefined[(size_t)slot]; }
         const Value& GetGlobalValue(int slot) const { return m_GlobalValues[(size_t)slot]; }
         const std::string& GetGlobalName(int slot) const { return m_GlobalNames[(size_t)slot]; }
@@ -83,7 +83,7 @@ namespace Conqueror::CQS
         uint32_t Pin(Value v);
         void     Unpin(uint32_t handle);
 
-        // ── Hata ──
+        // ── Errors ──
         const std::string& GetLastError() const { return m_LastError; }
         void SetErrorCallback(std::function<void(const std::string&)> cb) { m_ErrorCallback = std::move(cb); }
         // From native functions: throw an error that can be caught in the script (propagates after the

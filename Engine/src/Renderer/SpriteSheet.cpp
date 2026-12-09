@@ -462,7 +462,7 @@ namespace Conqueror
         Cache().erase(texturePath);
     }
 
-    // ------------------------------------------------------------------ Dilimleme
+    // ------------------------------------------------------------------ Slicing
 
     std::vector<glm::vec4> SpriteSheet::SliceGrid(int texWidth, int texHeight, glm::ivec2 cellSize, glm::ivec2 offset, glm::ivec2 padding,
                                                   const uint8_t* rgba, bool skipEmpty)

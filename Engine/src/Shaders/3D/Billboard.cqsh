@@ -57,7 +57,7 @@ void main()
     float a = 0.0;
     if (v_Shape == 1)        // soft glow
         a = exp(-r * r * 5.0) * (1.0 - smoothstep(0.7, 1.0, r));
-    else if (v_Shape == 2)   // halka
+    else if (v_Shape == 2)   // ring
         a = exp(-pow((r - 0.82) / 0.07, 2.0));
     else if (v_Shape == 3)   // hexagonal ghost
     {
@@ -65,7 +65,7 @@ void main()
         float d = max(q.x * 0.8660254 + q.y * 0.5, q.y);
         a = (1.0 - smoothstep(0.82, 1.0, d)) * (0.55 + 0.45 * d);
     }
-    else if (v_Shape == 4)   // daire hayalet
+    else if (v_Shape == 4)   // circle ghost
         a = (1.0 - smoothstep(0.8, 1.0, r)) * (0.5 + 0.5 * r);
     else if (v_Shape == 5)   // anamorphic streak
         a = exp(-p.y * p.y * 80.0) * pow(max(1.0 - abs(p.x), 0.0), 2.0);

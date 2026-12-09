@@ -32,19 +32,19 @@ RECT = tuple(int(v) for v in os.environ.get("CQ_THUMB_RECT", "405 185 1437 770")
 SHOTS = {
     "platformer2d": {"frames": 150},
     "fps": {"frames": 120},
-    "arenashooter": {"frames": 1000, "aim": "fps", "sturdy": True},   # botlar oyuncuyu arayıp yaklaşır
+    "arenashooter": {"frames": 1000, "aim": "fps", "sturdy": True},   # the bots look for the player and come closer
     "tpsshooter": {"frames": 360, "aim": "tps"},
     "lasertag": {"frames": 260},
     "boardgame": {"frames": 240},
     "thirdperson": {"frames": 150},
     "topdown": {"frames": 150},
     "vehicle": {"frames": 360},
-    "virtualproduction": {"frames": 420},      # ikinci çekim (iki kişilik plan)
+    "virtualproduction": {"frames": 420},      # the second shot (a two-person plan)
     "archviz": {"frames": 160},
     "configurator": {"frames": 200},
     "crowdsim": {"frames": 360},
     "vr": {"frames": 150},
-    "ar": {"frames": 420},                     # düzlemler bulunmuş olsun
+    "ar": {"frames": 420},                     # so the planes have been found
     "featuretest": {"frames": 240},
 }
 

@@ -95,7 +95,7 @@ namespace Conqueror::Editor
             return names;
         }
 
-        // Zoom 1.0'daki imnodes stil değerleri
+        // The imnodes style values at zoom 1.0
         constexpr float kGridSpacing = 16.0f;
         constexpr float kNodeCornerRounding = 6.0f;
         constexpr ImVec2 kNodePadding = ImVec2(8, 6);
@@ -117,7 +117,7 @@ namespace Conqueror::Editor
             if (t.rfind(f, 0) == 0) return 4;
             size_t p = t.find(f);
             if (p != std::string::npos) return (p > 0 && (text[p - 1] == ' ' || text[p - 1] == '.' || std::isupper((unsigned char)text[p]))) ? 3 : 2;
-            // Baş harfler: "spo" -> SetPosition
+            // Initials: "spo" -> SetPosition
             size_t i = 0;
             for (char c : t) if (i < f.size() && c == f[i]) ++i;
             return i == f.size() ? 1 : 0;
@@ -169,8 +169,8 @@ namespace Conqueror::Editor
 
     void VisualScriptPanel::EditMacro(const std::string& name)
     {
-        // Olay grafiği ile makro gövdesi arasında geçiş: düğüm kimlikleri grafikler arasında çakışır, imnodes seçimi ve konumları
-        // yeni grafikten yeniden kurulur
+        // Switching between the event graph and a macro body: the node IDs clash between the graphs, the imnodes selection and
+        // positions are rebuilt from the new graph
         m_EditMacro = name;
         if (!name.empty() && !m_Graph.FindMacro(name))
             m_EditMacro.clear();
@@ -332,9 +332,10 @@ namespace Conqueror::Editor
         PushUndo();
         int id = G().AddNode(type, gridPos.x, gridPos.y);
         if (!id) return;
-        // Özellikler bağlamadan önce (pinleri özelliklere bağlı düğümler: değişken, makro, yapı ...)
+        // The properties before connecting (nodes whose pins depend on the properties: variable,
+        // macro, struct ...)
         for (auto& [k, v] : props) G().FindNode(id)->Properties[k] = v;
-        // Bırakılan bağlantıdan açıldıysa uyumlu ilk pine bağla
+        // If opened from a dropped link, connect to the first compatible pin
         if (m_PendingLinkAttribute >= 0)
         {
             int srcNode, srcPin;
@@ -368,7 +369,7 @@ namespace Conqueror::Editor
         int nl = ImNodes::NumSelectedLinks(), nn = ImNodes::NumSelectedNodes();
         if (nl == 0 && nn == 0)
         {
-            // Seçili yorum kutusu / not
+            // The selected comment box / note
             if (m_SelectedBox && G().FindNode(m_SelectedBox))
             {
                 PushUndo();
@@ -434,7 +435,7 @@ namespace Conqueror::Editor
         }
         for (auto& l : clip.Links)
             G().Connect(remap[l.FromNode], l.FromPin, remap[l.ToNode], l.ToPin);
-        // Yapıştırılan grafikte olup burada olmayan değişkenleri ekle
+        // Add the variables that are in the pasted graph but not here
         for (auto& v : clip.Variables)
             if (!G().FindVariable(v.Name)) G().Variables.push_back(v);
         MarkEdited();
@@ -462,7 +463,8 @@ namespace Conqueror::Editor
         ImNodes::SetCurrentContext(m_Context);
         for (auto& n : G().Nodes)
         {
-            // Gerçek düğüm boyutu (son çizimden), yoksa tahmin; yorum kutuları kendi boyutuyla
+            // The real node size (from the last draw), otherwise an estimate; comment boxes with
+            // their own size
             ImVec2 dims = IsBoxNode(n) ? ImVec2(n.Width * m_Zoom, n.Height * m_Zoom) : NodeDimensions(n.Id);
             float w = dims.x > 1.0f ? dims.x / m_Zoom : 220.0f;
             float h = dims.y > 1.0f ? dims.y / m_Zoom : 120.0f;
@@ -508,7 +510,7 @@ namespace Conqueror::Editor
     {
         zoom = std::clamp(zoom, kMinZoom, kMaxZoom);
         if (std::fabs(zoom - m_Zoom) < 1e-4f) return;
-        // İmlecin altındaki grafik noktası yerinde kalır
+        // The graph point under the cursor stays in place
         ImVec2 pan = ImNodes::EditorContextGetPanning();
         ImVec2 logical = ImVec2((anchorLocal.x - pan.x) / m_Zoom, (anchorLocal.y - pan.y) / m_Zoom);
         m_Zoom = zoom;
@@ -533,9 +535,9 @@ namespace Conqueror::Editor
     {
         if (!m_IsOpen)
             return;
-        // Unity: kilit kapalıyken seçili varlığın görsel betiği açılır
+        // Unity: with the lock off, the selected entity's visual script opens
         FollowSelection();
-        // Canlı değerler yalnız gösterilirken metne çevrilir (Values, izlenen pinler, Watches sekmesi)
+        // Live values are turned into text only while shown (Values, watched pins, the Watches tab)
         Debugger::SetCaptureValues(m_ShowValues || !G().Watches.empty() || !m_Graph.Watches.empty() || (m_ShowBottom && m_BottomTab == 2));
         ImGui::SetNextWindowSize(ImVec2(1100, 680), ImGuiCond_FirstUseEver);
         std::string title = std::string(ICON_FA_DIAGRAM_PROJECT "  Visual Script") + (m_Path.empty() ? "" : " - " + m_Path.filename().string() + (m_Dirty ? " *" : "")) + "###VisualScript";
@@ -556,7 +558,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Derleme (düzenlemeden 0.4 s sonra)
+        // Compile (0.4 s after an edit)
         if (m_NeedsCompile && Now() - m_LastEdit > 0.4)
             Recompile();
 
@@ -574,7 +576,7 @@ namespace Conqueror::Editor
         const float centerW = availW - (m_ShowCode ? codeW + spacing : 0.0f) - (m_ShowInspector ? inspectorW + spacing : 0.0f);
         ImGui::BeginChild("##vs_center", ImVec2(centerW, 0), false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         {
-            // Alt panel (Find Results / Call Stack / Watches / Diff) tuvalin altında
+            // The bottom panel (Find Results / Call Stack / Watches / Diff) under the canvas
             const float bottomH = m_ShowBottom ? std::min(220.0f, ImGui::GetContentRegionAvail().y * 0.45f) : 0.0f;
             ImGui::BeginChild("##vs_canvas", ImVec2(0, m_ShowBottom ? ImGui::GetContentRegionAvail().y - bottomH - ImGui::GetStyle().ItemSpacing.y : 0.0f), false,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
@@ -617,7 +619,7 @@ namespace Conqueror::Editor
     {
         m_BreakHitNode = node;
         m_IsOpen = true;
-        m_RequestFocus = true;   // Unreal: kesme noktasında grafik öne gelir
+        m_RequestFocus = true;   // Unreal: the graph comes to the front at a breakpoint
         FocusNode(node);
     }
 
@@ -671,7 +673,7 @@ namespace Conqueror::Editor
         }
         ImGui::SameLine(0, 16);
         ImGui::TextDisabled("%zu nodes", m_Graph.Nodes.size());
-        // Hata ayıklayıcı: oyun kesme noktasında duraklatıldı
+        // Debugger: the game is paused at a breakpoint
         if (m_BreakHitNode && EditorState::Get().IsPaused())
         {
             const Node* hit = m_Graph.FindNode(m_BreakHitNode);
@@ -691,7 +693,7 @@ namespace Conqueror::Editor
         std::snprintf(zoomLabel, sizeof(zoomLabel), "%d%%##zoom", (int)std::round(m_Zoom * 100.0f));
         if (ImGui::SmallButton(zoomLabel))
         {
-            // %100'e dön, görünümün ortası sabit
+            // Back to 100 %, the middle of the view fixed
             ImNodesContext* previous = ImNodes::GetCurrentContext();
             ImNodes::SetCurrentContext(m_Context);
             SetZoom(1.0f, ImVec2(m_CanvasSize.x * 0.5f, m_CanvasSize.y * 0.5f));
@@ -702,7 +704,7 @@ namespace Conqueror::Editor
 
     void VisualScriptPanel::RenderSidebar()
     {
-        // ── Değişkenler (Unity Blackboard kapsam sekmeleri + Unreal yerel değişkenleri) ──
+        // ── Variables (the Unity Blackboard scope tabs + Unreal local variables) ──
         ImGui::TextColored(UI::Colors::Accent, ICON_FA_TAG "  Variables");
         static const char* kScopeTabs[] = { "Graph", "Object", "Scene", "App", "Saved", "Local" };
         static const char* kScopeTips[] = { "Graph: this graph instance (public ones appear in the Inspector)",
@@ -711,7 +713,7 @@ namespace Conqueror::Editor
                                             "Application: kept for the whole play session",
                                             "Saved: kept between runs (PlayerPrefs)",
                                             "Local: exists only while its function runs" };
-        // Kapsam sekmeleri (dar kenar çubuğunda tam adlar sığsın diye sıkı düğmeler)
+        // Scope tabs (tight buttons so the full names fit in the narrow side bar)
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(3, 2));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
         for (int t = 0; t < 6; ++t)
@@ -755,7 +757,7 @@ namespace Conqueror::Editor
             ++shownVariables;
             ImGui::PushID((int)i);
             ImGui::Separator();
-            // Değişkeni tuvale sürükle: Get düğümü (Ctrl ile Set)
+            // Drag a variable onto the canvas: a Get node (Set with Ctrl)
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(PinColor(v.Type)));
             ImGui::TextUnformatted(ICON_FA_CIRCLE);
             ImGui::PopStyleColor();
@@ -787,7 +789,8 @@ namespace Conqueror::Editor
             }
             ImGui::SameLine();
             if (ImGui::SmallButton(ICON_FA_XMARK)) removeIndex = (int)i;
-            // Tür: temel türler, projedeki yapı (.cqstruct) ve sayım (.cqenum) varlıkları
+            // Type: the basic types, the struct (.cqstruct) and enum (.cqenum) assets in the
+            // project
             const std::string typeLabel = v.TypeAsset.empty() ? std::string(PinTypeName(v.Type)) : UserTypes::DisplayName(v.TypeAsset);
             ImGui::SetNextItemWidth(84.0f);
             if (ImGui::BeginCombo("##type", typeLabel.c_str(), ImGuiComboFlags_HeightLarge))
@@ -887,7 +890,7 @@ namespace Conqueror::Editor
 
         RenderDispatchersAndInterfaces();
         RenderUserTypes();
-        // ── Makrolar (Unreal Blueprint Macro) ──
+        // ── Macros (Unreal Blueprint Macro) ──
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::TextColored(UI::Colors::Accent, ICON_FA_LAYER_GROUP "  Macros");
@@ -921,7 +924,7 @@ namespace Conqueror::Editor
                     if (!newName.empty() && newName != m.Name && !m_Graph.FindMacro(newName))
                     {
                         PushUndo();
-                        // Makro düğümleri yeni adı gösterir (olay grafiğinde ve diğer makrolarda)
+                        // Macro nodes show the new name (in the event graph and the other macros)
                         std::vector<Graph*> graphs{ &m_Graph };
                         for (auto& other : m_Graph.Macros)
                             if (other.Body) graphs.push_back(other.Body.get());
@@ -954,7 +957,7 @@ namespace Conqueror::Editor
         if (m_Graph.Macros.empty())
             ImGui::TextDisabled("No macros. Right-click a macro to rename or delete it.");
 
-        // ── Derleme mesajları ──
+        // ── Compile messages ──
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::TextColored(UI::Colors::Accent, ICON_FA_LIST_CHECK "  Problems");
@@ -974,7 +977,7 @@ namespace Conqueror::Editor
             ImGui::PopID();
         }
 
-        // ── Kısayollar ──
+        // ── Shortcuts ──
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::TextDisabled("Space/Right-click: add node");
@@ -1114,7 +1117,8 @@ namespace Conqueror::Editor
         }
         else if (const NodeDef* base = NodeLibrary::Find(node.Type))
         {
-            // Diğer düğümler: tanımdaki özellikler (açık / kapalı, seçim listesi, fonksiyon seçimi ya da metin)
+            // Other nodes: the properties in the definition (on / off, a choice list, a function choice or
+            // text)
             for (auto& [key, defValue] : base->Properties)
             {
                 ImGui::PushID(key.c_str());
@@ -1144,7 +1148,7 @@ namespace Conqueror::Editor
                 }
                 else if (key == "Function" && (node.Type == "event.interface" || node.Type == "interface.call"))
                 {
-                    // Seçili arayüzün fonksiyonları
+                    // The functions of the selected interface
                     ImGui::SetNextItemWidth(Z(130.0f));
                     if (ImGui::BeginCombo("##if", v.empty() ? "(select)" : v.c_str()))
                     {
@@ -1170,7 +1174,7 @@ namespace Conqueror::Editor
                 }
                 else if (key == "Dispatcher" || key == "Event")
                 {
-                    // Event Dispatcher: grafiğin dağıtıcıları; Event: bu grafiğin özel olayları
+                    // Event Dispatcher: the graph's dispatchers; Event: this graph's custom events
                     std::vector<std::string> names;
                     if (key == "Dispatcher")
                         names = m_Graph.Dispatchers;
@@ -1187,7 +1191,7 @@ namespace Conqueror::Editor
                 }
                 else if (key == "Interface" || key == "Struct" || key == "Enum" || key == "Graph")
                 {
-                    // Proje varlıkları (Graph: alt grafik olarak kullanılacak .cqgraph, açık dosya hariç)
+                    // Project assets (Graph: a .cqgraph to use as a subgraph, except the open file)
                     const char* ext = key == "Interface" ? ".cqinterface" : key == "Struct" ? ".cqstruct" : key == "Enum" ? ".cqenum" : ".cqgraph";
                     ImGui::SetNextItemWidth(Z(130.0f));
                     if (ImGui::BeginCombo("##a", v.empty() ? "(select)" : UserTypes::DisplayName(v).c_str(), ImGuiComboFlags_HeightLarge))
@@ -1226,13 +1230,13 @@ namespace Conqueror::Editor
         NodeDef def = G().ResolveDef(node);
         ImU32 title = TitleColor(def);
         bool hasError = m_ErrorNodes.count(node.Id) != 0;
-        // Blueprint hata ayıklayıcısı: son 0.4 sn içinde yürütülen düğüm sarı çerçeveyle parlar
+        // The Blueprint debugger: a node executed in the last 0.4 s glows with a yellow frame
         const std::string debugKey = DebugKey();
         const double executedAgo = Debugger::Now() - Debugger::LastExecuted(debugKey, node.Id);
         const bool executed = Debugger::LastExecuted(debugKey, node.Id) >= 0.0 && executedAgo < 0.4;
         const bool breakpoint = Debugger::HasBreakpoint(debugKey, node.Id);
         const bool breakHit = m_BreakHitNode == node.Id && EditorState::Get().IsPaused();
-        // Unity Dim: olaylardan ulaşılamayan düğümler soluk; Unreal: devre dışı düğüm soluk
+        // Unity Dim: nodes unreachable from the events are faded; Unreal: a disabled node is faded
         const bool dimmed = IsDimmed(node.Id) || node.Disabled;
         const bool running = !EditorState::Get().IsEditing();
         auto dim = [&](ImU32 c) {
@@ -1241,7 +1245,7 @@ namespace Conqueror::Editor
             v.w *= 0.38f;
             return ImGui::ColorConvertFloat4ToU32(v);
         };
-        // Fark (Unreal Diff) vurgusu: eklenen yeşil, değişen turuncu, taşınan mavi
+        // Diff (Unreal Diff) highlight: added green, changed orange, moved blue
         const ImU32 diffColor = m_DiffAdded.count(node.Id) ? IM_COL32(80, 220, 110, 255) : m_DiffChanged.count(node.Id) ? IM_COL32(255, 160, 60, 255)
                               : m_DiffMoved.count(node.Id) ? IM_COL32(90, 160, 255, 255) : 0;
         ImNodes::PushColorStyle(ImNodesCol_TitleBar, dim(title));
@@ -1268,7 +1272,7 @@ namespace Conqueror::Editor
         bool changed = false;
         if (reroute)
         {
-            // Reroute: başlıksız küçük düğüm (tek giriş / tek çıkış)
+            // Reroute: a small node without a title (a single input / a single output)
             const PinType t = def.Inputs[0].Type;
             const bool exec = t == PinType::Exec;
             const bool inLinked = G().FindInputLink(node.Id, "In") != nullptr, outLinked = !G().FindOutputLinks(node.Id, "Out").empty();
@@ -1315,15 +1319,15 @@ namespace Conqueror::Editor
             }
             ImNodes::EndNodeTitleBar();
 
-            // Düğüm özellikleri
+            // Node properties
             if (!def.Properties.empty() || node.Type == "var.get" || node.Type == "var.set" || def.Kind == NodeKind::Literal)
             {
-                ImNodes::BeginStaticAttribute(node.Id * 1024 + 1023); // pin olmayan, düğüme özgü kimlik
+                ImNodes::BeginStaticAttribute(node.Id * 1024 + 1023); // a node-specific ID that is not a pin
                 changed |= DrawNodeProperties(node);
                 ImNodes::EndStaticAttribute();
             }
 
-            // Girişler (sol) ve çıkışlar (sağ) yan yana
+            // Inputs (left) and outputs (right) side by side
             size_t rows = std::max(def.Inputs.size(), def.Outputs.size());
             float outWidth = 0.0f;
             for (auto& o : def.Outputs) outWidth = std::max(outWidth, ImGui::CalcTextSize(o.Name.c_str()).x);
@@ -1387,7 +1391,7 @@ namespace Conqueror::Editor
                 ImGui::Dummy(ImVec2(Z(80.0f), Z(4.0f)));
         }
 
-        // Unity Relations: düğüm içindeki pin ilişkileri (exec girişi -> exec çıkışları, veri girişleri -> exec girişi / veri çıkışları)
+        // Unity Relations: the pin relations inside a node (exec input -> exec outputs, data inputs -> exec input / data outputs)
         if (m_ShowRelations && !reroute)
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1411,14 +1415,14 @@ namespace Conqueror::Editor
                 }
                 if (a.Type != PinType::Exec && firstExecIn)
                 {
-                    // Gereksinim: veri girişi akış girişinde okunur
+                    // Requirement: a data input is read at the flow input
                     const ImVec2 p0(a.Pos.x + Z(6.0f), a.Pos.y), p1(firstExecIn->Pos.x + Z(6.0f), firstExecIn->Pos.y);
                     dl->AddBezierCubic(p0, ImVec2(p0.x + Z(18.0f), p0.y), ImVec2(p1.x + Z(18.0f), p1.y), p1, rel, std::max(1.0f, Z(1.2f)));
                 }
             }
         }
 
-        // Unity Values / Unreal Watch: oyun sırasında çıkış pinlerinin son değeri
+        // Unity Values / Unreal Watch: the last value of the output pins during play
         if (running && !pins.empty())
         {
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1463,7 +1467,7 @@ namespace Conqueror::Editor
     {
         ImNodesContext* previous = ImNodes::GetCurrentContext();
         ImNodes::SetCurrentContext(m_Context);
-        // Kısayollar: panel odaktayken ve bir metin alanı yazılmıyorken
+        // Shortcuts: while the panel is focused and no text field is being typed in
         const bool canvasFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput;
 
         ApplyZoomStyle();
@@ -1471,7 +1475,7 @@ namespace Conqueror::Editor
         m_CanvasOrigin = ImGui::GetCursorScreenPos();
         m_CanvasSize = ImGui::GetContentRegionAvail();
         ImGuiIO& io = ImGui::GetIO();
-        // Fare tekerleği: imlecin altındaki noktaya göre yakınlaştır
+        // Mouse wheel: zoom around the point under the cursor
         if (io.MouseWheel != 0.0f && ImGui::IsWindowHovered() && !ImGui::IsAnyItemActive())
             SetZoom(m_Zoom * std::pow(1.12f, io.MouseWheel), ImVec2(io.MousePos.x - m_CanvasOrigin.x, io.MousePos.y - m_CanvasOrigin.y));
         if (m_HasFrameRequest)
@@ -1489,9 +1493,9 @@ namespace Conqueror::Editor
                     ImNodes::SetNodeGridSpacePos(n.Id, ImVec2(n.X * m_Zoom, n.Y * m_Zoom));
             m_PositionsDirty = false;
         }
-        // Yorum kutuları / yapışkan notlar düğümlerin altında (taban kanalda) çizilir
+        // Comment boxes / sticky notes are drawn under the nodes (in the base channel)
         RenderBoxes();
-        // Düğüm içeriği (yazı, boşluklar) zoom ile ölçeklenir
+        // The node contents (text, spacing) scale with the zoom
         ImGui::PushFont(nullptr, GImGui->FontSizeBase * m_Zoom);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x * m_Zoom, ImGui::GetStyle().ItemSpacing.y * m_Zoom));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(ImGui::GetStyle().ItemInnerSpacing.x * m_Zoom, ImGui::GetStyle().ItemInnerSpacing.y * m_Zoom));
@@ -1504,7 +1508,7 @@ namespace Conqueror::Editor
             }
         ImGui::PopStyleVar(2);
         ImGui::PopFont();
-        // Bağlantılar (kaynak pin rengiyle)
+        // Links (with the source pin's colour)
         for (auto& l : G().Links)
         {
             const Node* from = G().FindNode(l.FromNode);
@@ -1535,7 +1539,7 @@ namespace Conqueror::Editor
             ImNodes::MiniMap(0.18f, ImNodesMiniMapLocation_BottomRight);
         ImNodes::EndNodeEditor();
 
-        // Seçim isteği (yapıştırma)
+        // Selection request (paste)
         if (!m_PendingSelect.empty())
         {
             ImNodes::ClearNodeSelection();
@@ -1551,7 +1555,7 @@ namespace Conqueror::Editor
             m_FocusNode = 0;
         }
 
-        // Konumları geri oku (imnodes ızgara konumu / zoom = grafik konumu)
+        // Read the positions back (imnodes grid position / zoom = the graph position)
         bool moved = false;
         std::map<int, ImVec2> dragDeltas;
         for (auto& n : G().Nodes)
@@ -1567,11 +1571,11 @@ namespace Conqueror::Editor
                 moved = true;
             }
         }
-        // Unity Carry: sürüklenen düğümün bağlı alt düğümleri de taşınır
+        // Unity Carry: the connected child nodes of the dragged node move too
         if (moved && m_Carry && ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
             std::map<int, ImVec2> carried;
-            for (auto& [id, d] : dragDeltas) carried[id] = ImVec2(0, 0);   // zaten taşındı
+            for (auto& [id, d] : dragDeltas) carried[id] = ImVec2(0, 0);   // already moved
             for (auto& [id, d] : dragDeltas)
             {
                 std::vector<int> stack{ id };
@@ -1615,7 +1619,7 @@ namespace Conqueror::Editor
             m_EditingNodeValue = false;
         m_PreFrameSnapshot = G().ToJson();
 
-        // Yeni bağlantı
+        // A new link
         int start = 0, end = 0;
         if (ImNodes::IsLinkCreated(&start, &end))
         {
@@ -1659,11 +1663,12 @@ namespace Conqueror::Editor
             m_SearchScreenPos = ImGui::GetMousePos();
         }
 
-        // Tuval girişi
+        // Canvas input
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
         ImVec2 pan = ImNodes::EditorContextGetPanning();
         ImVec2 mouseGrid = ImVec2((io.MousePos.x - m_CanvasOrigin.x - pan.x) / m_Zoom, (io.MousePos.y - m_CanvasOrigin.y - pan.y) / m_Zoom);
-        // Palette'ten tıklanan düğümler: görünen tuvalin ortasına (üst üste binmesin diye kaydırarak)
+        // Nodes clicked in the Palette: into the middle of the visible canvas (shifted so they do not
+        // overlap)
         if (!m_PalettePending.empty())
         {
             const ImVec2 avail = ImGui::GetWindowSize();
@@ -1685,7 +1690,7 @@ namespace Conqueror::Editor
         {
             if (pinHoveredNow)
             {
-                // Unreal pin menüsü: Watch, Promote to Variable, Break Links
+                // The Unreal pin menu: Watch, Promote to Variable, Break Links
                 m_ContextPinAttr = hoveredPinNow;
                 m_OpenPinContext = true;
             }
@@ -1707,7 +1712,7 @@ namespace Conqueror::Editor
                 m_PendingLinkAttribute = -1;
             }
         }
-        // Bağlantıya çift tık: reroute düğümü ekle (Unreal)
+        // Double click on a link: add a reroute node (Unreal)
         int hoveredLink = 0;
         if (hovered && !nodeHoveredNow && !pinHoveredNow && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && ImNodes::IsLinkHovered(&hoveredLink))
         {
@@ -1717,7 +1722,7 @@ namespace Conqueror::Editor
             else
                 m_UndoStack.pop_back();
         }
-        // Oyun sırasında pin üzerinde canlı değer (Unreal: debug sırasında pin ipucu)
+        // A live value on a pin during play (Unreal: the pin tooltip while debugging)
         if (pinHoveredNow && !EditorState::Get().IsEditing())
         {
             int pn, pi;
@@ -1734,7 +1739,7 @@ namespace Conqueror::Editor
                         ImGui::SetTooltip("%s = %s", d.Inputs[(size_t)pi].Name.c_str(), value.c_str());
             }
         }
-        // Boş tuvale tıklama yorum kutusu seçimini kaldırır
+        // A click on the empty canvas clears the comment box selection
         if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
             m_SelectedBox = 0;
         if (m_OpenSearch && m_PendingLinkAttribute >= 0)
@@ -1750,7 +1755,8 @@ namespace Conqueror::Editor
             if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) Redo();
             if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) Save();
             if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) FrameAll();
-            // Unreal: C = seçimi yorum kutusuna al, Q = bağlantıları düzleştir; Ctrl+F / Ctrl+Shift+F bul
+            // Unreal: C = put the selection in a comment box, Q = straighten the links; Ctrl+F /
+            // Ctrl+Shift+F find
             if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_C, false) && ImNodes::NumSelectedNodes() > 0) AddCommentAround(SelectedNodes(), "Comment");
             if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_Q, false) && ImNodes::NumSelectedNodes() > 0) StraightenNodes(SelectedNodes());
             if (ctrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
@@ -1759,7 +1765,7 @@ namespace Conqueror::Editor
                 m_BottomTab = 0;
                 m_FindAll = io.KeyShift;
             }
-            // Unreal yer imleri: Ctrl+1..9 kaydet, Shift+1..9 git
+            // Unreal bookmarks: Ctrl+1..9 save, Shift+1..9 go
             for (int k = 0; k < 9; ++k)
                 if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_1 + k), false))
                 {
@@ -1790,7 +1796,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Değişken sürükle-bırak
+        // Variable drag and drop
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("VS_VARIABLE"))
@@ -1800,7 +1806,8 @@ namespace Conqueror::Editor
                 G().Nodes.back().Properties["Variable"] = name;
                 MarkEdited();
             }
-            // İçerik tarayıcısından: .cqgraph -> alt grafik, .cqenum -> sayım sabiti, .cqstruct -> Make Struct
+            // From the content browser: .cqgraph -> a subgraph, .cqenum -> an enum constant, .cqstruct -> Make
+            // Struct
             if (const ImGuiPayload* node = ImGui::AcceptDragDropPayload("VS_PALETTE_NODE"))
             {
                 CreateNodeAt(std::string((const char*)node->Data), mouseGrid);
@@ -1828,7 +1835,7 @@ namespace Conqueror::Editor
         RenderNodeContextMenu();
         RenderPinContextMenu();
 
-        // Bildirim
+        // Notification
         if (!m_Toast.empty() && Now() - m_ToastTime < 3.0)
         {
             ImVec2 p = ImVec2(ImGui::GetWindowPos().x + 12.0f, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - 36.0f);
@@ -1870,7 +1877,7 @@ namespace Conqueror::Editor
         bool enter = UI::PopupSearchField("##q", ICON_FA_MAGNIFYING_GLASS "  Search nodes", m_SearchBuffer, sizeof(m_SearchBuffer), ImGuiInputTextFlags_EnterReturnsTrue);
         std::string filter = m_SearchBuffer;
 
-        // Bırakılan bağlantı varsa yalnızca uyumlu düğümler
+        // If there is a dropped link, only the compatible nodes
         PinType linkType = PinType::Any;
         bool linkFromOutput = true, hasLink = false;
         if (m_PendingLinkAttribute >= 0)
@@ -1898,19 +1905,20 @@ namespace Conqueror::Editor
         for (auto& d : NodeLibrary::All())
         {
             if (d.Id == "var.get" || d.Id == "var.set") continue;
-            // Makro düğümü adlarıyla aşağıda; tüneller yalnız makro gövdesinde; olaylar makroda olmaz
+            // Macro nodes below with their names; tunnels only in a macro body; no events in a macro
             if (d.Id == "macro.instance") continue;
-            // Varlığa bağlı düğümler aşağıda varlık adlarıyla (Make <Struct>, Call <Dispatcher> ...)
+            // The asset-bound nodes below with the asset names (Make <Struct>, Call <Dispatcher>
+            // ...)
             if (d.Id.rfind("dispatcher.", 0) == 0 || d.Id.rfind("struct.", 0) == 0 || d.Id.rfind("enum.", 0) == 0 || d.Id == "flow.switchenum"
                 || d.Id == "event.interface" || d.Id == "interface.call" || d.Id == "interface.implements" || d.Id == "subgraph.instance")
                 continue;
-            // Tüneller makroda ve alt grafik olarak kullanılacak grafikte (Unity Subgraph Input / Output)
+            // Tunnels in a macro and in a graph to be used as a subgraph (Unity Subgraph Input / Output)
             if (inMacro && d.Kind == NodeKind::Event) continue;
             if (!compatible(d)) continue;
             int s = std::max(Score(d.Title, filter), Score(d.Category, filter) > 2 ? 1 : 0);
             if (s > 0) entries.push_back({ d.Id, d.Title, d.Category, d.Description, "", s, "", {} });
         }
-        // Makro düğümleri (açık makronun kendisi hariç: kendini çağıran makro)
+        // Macro nodes (except the open macro itself: a macro calling itself)
         for (auto& m : m_Graph.Macros)
         {
             if (!m.Body || m.Name == m_EditMacro) continue;
@@ -1920,7 +1928,7 @@ namespace Conqueror::Editor
             int s = Score(m.Name, filter);
             if (filter.empty() || s > 0) entries.push_back({ "macro.instance", m.Name, "Macros", "Macro of this graph (placed inline).", "", std::max(s, 1) + 1, m.Name, {} });
         }
-        // Varlığa bağlı düğümler (Unreal Event Dispatcher / Interface, kullanıcı türleri, Unity Subgraph)
+        // Asset-bound nodes (Unreal Event Dispatcher / Interface, user types, Unity Subgraph)
         auto addDynamic = [&](const std::string& type, const std::string& label, const std::string& category, const std::string& desc,
                               std::vector<std::pair<std::string, std::string>> props) {
             const NodeDef* base = NodeLibrary::Find(type);
@@ -1975,7 +1983,7 @@ namespace Conqueror::Editor
                     addDynamic("subgraph.instance", "Subgraph: " + UserTypes::DisplayName(path), "Subgraphs", "Use this graph asset as a node (its Inputs / Outputs are the ports).",
                                { { "Graph", path } });
         }
-        // Değişken düğümleri
+        // Variable nodes
         for (auto& v : m_Graph.Variables)
         {
             for (int set = 0; set < 2; ++set)
@@ -1993,7 +2001,7 @@ namespace Conqueror::Editor
             if (!filter.empty() && a.Score != b.Score) return a.Score > b.Score;
             if (filter.empty() && a.Category != b.Category)
             {
-                // Sık kullanılanlar önce
+                // The frequently used ones first
                 static const char* order[] = { "Events", "Flow", "Time", "Functions", "Variables", "Debug", "Math", "Logic", "Vector", "Text", "Literals", "Collections",
                                                "Event Dispatchers", "Interfaces", "Structs", "Enums", "Subgraphs", "Macros", "Utility" };
                 constexpr int kOrderCount = (int)(sizeof(order) / sizeof(order[0]));
@@ -2014,7 +2022,7 @@ namespace Conqueror::Editor
         ImGui::BeginChild("##results", ImVec2(0, std::min(380.0f, (float)std::max(1, count) * ImGui::GetTextLineHeightWithSpacing() + 40.0f)));
         if (filter.empty() && !hasLink)
         {
-            // Kategori ağacı
+            // Category tree
             std::string currentCategory;
             bool open = false;
             for (int i = 0; i < count; ++i)

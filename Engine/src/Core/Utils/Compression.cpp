@@ -132,7 +132,7 @@ namespace Conqueror
                     
                     if (decompressedSize == ZSTD_CONTENTSIZE_UNKNOWN)
                     {
-                        // Boyut bilinmiyor, tahmin et
+                        // The size is unknown, estimate it
                         decompressedSize = inputSize * 4;
                     }
                     

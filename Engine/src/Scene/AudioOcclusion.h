@@ -48,7 +48,7 @@ namespace Conqueror
         std::string Reverb;               // .cqreverb
 
         // Runtime
-        float Gain = 1.0f, Pitch = 1.0f;  // Sound Class zinciri + etkin Sound Mix'ler
+        float Gain = 1.0f, Pitch = 1.0f;  // the Sound Class chain + the active Sound Mixes
         std::string AppliedReverb;
     };
 

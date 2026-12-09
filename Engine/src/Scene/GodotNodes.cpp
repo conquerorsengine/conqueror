@@ -86,7 +86,8 @@ namespace Conqueror
                     if (rt.UpdateScale) dst.Scale = src.Scale;
                     continue;
                 }
-                // Dünya uzayında eşle, sonra hedefin atasına göre yerel dönüşüme çevir
+                // Match in world space, then convert into the local transform relative to the
+                // target's ancestor
                 const TRS source = Decompose(scene.ComputeWorldMatrix(e));
                 TRS desired = Decompose(scene.ComputeWorldMatrix((entt::entity)target));
                 if (rt.UpdatePosition) desired.Position = source.Position;
@@ -190,11 +191,11 @@ namespace Conqueror
             const glm::vec3 to = glm::vec3(world * glm::vec4(sc.TargetPosition, 1.0f));
             const glm::vec3 delta = to - from;
             float length = glm::length(delta);
-            // Hedef kendisiyse yerinde (yalnız iç içe olanlar): çok kısa bir süpürme
+            // If the target is itself, in place (only the overlapping ones): a very short sweep
             glm::vec3 dir = length > 1e-6f ? delta / length : glm::vec3(0.0f, -1.0f, 0.0f);
             if (length < 1e-6f)
                 length = 1e-4f;
-            // Nesnenin dönüşü ve ölçeği şekle uygulanır
+            // The object's rotation and scale are applied to the shape
             glm::vec3 scale, translation, skew;
             glm::vec4 perspective;
             glm::quat rotation;
@@ -277,7 +278,7 @@ namespace Conqueror
             return sc.Colliding;
         }
 
-        // Yerel sınır küresi (merkez, yarıçap)
+        // Local bounding sphere (centre, radius)
         bool LocalBounds(Scene& scene, entt::entity e, const VisibleOnScreenNotifierComponent& n, glm::vec3& center, float& radius)
         {
             if (n.AutoBounds)
@@ -321,7 +322,7 @@ namespace Conqueror
                 if (scene.m_Registry.all_of<SpriteRendererComponent>(e))
                 {
                     center = glm::vec3(0.0f);
-                    radius = 0.7072f;   // birim dörtgenin köşegeni / 2
+                    radius = 0.7072f;   // the diagonal of the unit quad / 2
                     return true;
                 }
             }
@@ -365,14 +366,15 @@ namespace Conqueror
                 }
                 if (!n.Initialized || visible != n.OnScreen)
                 {
-                    // İlk karede yalnızca görünürse bildir (Godot: başlangıçta ekrandaysa screen_entered gelir)
+                    // On the first frame report only if visible (Godot: screen_entered comes if it is on screen
+                    // at the start)
                     if (n.Initialized || visible)
                         changed.push_back({ (uint32_t)e, visible });
                     n.Initialized = true;
                     n.OnScreen = visible;
                 }
             }
-            // Enabler: aynı görünürlük testi; ekran dışında hedef işlenmez
+            // Enabler: the same visibility test; the target is not processed off screen
             auto enablers = scene.m_Registry.view<TransformComponent, VisibleOnScreenEnablerComponent>();
             for (auto e : enablers)
             {
@@ -386,7 +388,7 @@ namespace Conqueror
                 else if (Entity parent = Entity{ e, &scene }.GetParent())
                     target = (uint32_t)(entt::entity)parent;
                 if (target != en.AppliedTo && en.AppliedTo != 0xFFFFFFFFu)
-                    scene.SetProcessDisabled(en.AppliedTo, false);   // hedef değişti: eskisi serbest
+                    scene.SetProcessDisabled(en.AppliedTo, false);   // the target changed: free the old one
                 bool visible = false;
                 if (scene.IsEntityActive(e))
                 {
@@ -412,7 +414,7 @@ namespace Conqueror
                 if (target != 0xFFFFFFFFu)
                     scene.SetProcessDisabled(target, !visible);
             }
-            // Betikler varlık silebilir: bildirimler toplu yapılır
+            // Scripts may delete entities: the notifications are done in bulk
             for (const auto& [id, visible] : changed)
             {
                 if (!scene.m_Registry.valid((entt::entity)id))
@@ -443,14 +445,16 @@ namespace Conqueror
                     p.AutoOffset = glm::vec2(0.0f);
                 }
                 p.AutoOffset += p.Autoscroll * dt;
-                // Kamera hareketinin (1 - ölçek) kadarı katmana eklenir: 0.5 => kameranın yarı hızında kayar
+                // (1 - scale) of the camera motion is added to the layer: 0.5 => it scrolls at half the
+                // camera's speed
                 glm::vec2 pos = glm::vec2(p.BasePosition) + (camera - p.CameraStart) * (glm::vec2(1.0f) - p.ScrollScale) + p.ScrollOffset + p.AutoOffset;
                 for (int axis = 0; axis < 2; ++axis)
                 {
                     const float size = p.RepeatSize[axis];
                     if (size > 0.0f)
                     {
-                        // Katmanı kameraya en yakın tekrar konumuna kaydır (kopyalar RepeatSize aralığıyla dizilir)
+                        // Shift the layer to the repeat position nearest the camera (the copies are laid out at
+                        // RepeatSize intervals)
                         const float rel = camera[axis] - pos[axis];
                         pos[axis] += std::round(rel / size) * size;
                     }
@@ -463,7 +467,8 @@ namespace Conqueror
 
     namespace
     {
-        // Karakterin kapsülü (dünya): nesnenin 2D çarpıştırıcısından; yoksa varsayılan kapsül
+        // The character's capsule (world): from the object's 2D collider; otherwise a default
+        // capsule
         void CharacterCapsule(Scene& scene, entt::entity e, glm::vec2& c1, glm::vec2& c2, float& radius, glm::vec2& center, float& angle)
         {
             const glm::mat4 world = scene.ComputeWorldMatrix(e);
@@ -490,7 +495,8 @@ namespace Conqueror
             }
             else if (const auto* box = reg.try_get<BoxCollider2DComponent>(e))
             {
-                // Kutu: kısa kenarı çap olan kapsül (köşeler yuvarlanır: basamak / eğimde takılmaz)
+                // Box: a capsule whose diameter is the short side (the corners are rounded: it does
+                // not catch on steps / slopes)
                 const glm::vec2 size = glm::abs(box->Size) * sx;
                 offset = box->Offset * sx;
                 if (size.y >= size.x) { radius = size.x * 0.5f; half = std::max(size.y * 0.5f - radius, 0.0f); axis = glm::vec2(0.0f, 1.0f); }
@@ -503,7 +509,7 @@ namespace Conqueror
             radius = std::max(radius, 0.01f);
         }
 
-        // Zamanlayıcıları say; dolanlar toplu bildirilir (betik nesne silebilir)
+        // Count the timers; the expired ones are reported in bulk (a script may delete objects)
         void UpdateTimers(Scene& scene, float dt, float unscaledDt, TimerProcess mode)
         {
             auto view = scene.m_Registry.view<TimerComponent>();
@@ -535,7 +541,8 @@ namespace Conqueror
                 }
                 else
                 {
-                    // Taşan süre bir sonraki tura sayılır (kare hızından bağımsız aralık); çok uzun karede tek bildirim
+                    // The overflowing time counts toward the next round (an interval independent of the frame rate); a
+                    // single report on a very long frame
                     t.TimeLeft += t.WaitTime;
                     if (t.TimeLeft <= 0.0f)
                         t.TimeLeft = t.WaitTime;
@@ -554,7 +561,7 @@ namespace Conqueror
 
     namespace GodotNodes
     {
-        // Shader Globals Override: sahne başına uygulanan (koleksiyon, parametre) çiftleri
+        // Shader Globals Override: the (collection, parameter) pairs applied per scene
         std::map<const Scene*, std::set<std::pair<std::string, std::string>>>& AppliedGlobalsMap()
         {
             static std::map<const Scene*, std::set<std::pair<std::string, std::string>>> applied;
@@ -612,7 +619,7 @@ namespace Conqueror
             return e;
         }
 
-        // Resource Preloader: oyunun ilk karesinde listedeki varlıklar yüklenip tutulur
+        // Resource Preloader: the assets in the list are loaded and held on the game's first frame
         void PreloadResources(Scene& scene)
         {
             auto view = scene.m_Registry.view<ResourcePreloaderComponent>();
@@ -644,7 +651,7 @@ namespace Conqueror
                         if (AudioEngine::IsInitialized())
                         {
                             auto s = std::make_shared<AudioSource>();
-                            ok = s->LoadFromFile(file);   // çözülmüş veri miniaudio kaynak yöneticisinde paylaşılır
+                            ok = s->LoadFromFile(file);   // the decoded data is shared in the miniaudio resource manager
                             if (ok)
                                 p.Held.push_back(s);
                         }
@@ -672,7 +679,8 @@ namespace Conqueror
             }
         }
 
-        // Shader Globals Override: etkin bileşenlerin değerleri her kare; artık uygulanmayanlar varlıktaki değere döner
+        // Shader Globals Override: the values of the active components every frame; those no longer applied return to
+        // the value in the asset
         void UpdateShaderGlobals(Scene& scene)
         {
             std::set<std::pair<std::string, std::string>> now;
@@ -743,7 +751,7 @@ namespace Conqueror
                 it->Path = path;
             else
                 p->Resources.push_back({ name, path });
-            p->Loaded = false;   // sonraki karede yeni varlık da yüklenir
+            p->Loaded = false;   // the new asset is loaded too on the next frame
             return true;
         }
 
@@ -764,12 +772,13 @@ namespace Conqueror
             if (!runtime)
                 return;
             PreloadResources(scene);
-            GameWindows::Update(scene);   // Godot Window: ayrı işletim sistemi pencereleri
-            StatusIndicators::Update(scene);   // Godot StatusIndicator: sistem tepsisi simgesi
-            // Ekran bildirimleri ve Enabler önce: bu karede işlenmeyecek hedefler (Timer, betikler) baştan bilinsin
+            GameWindows::Update(scene);   // Godot Window: separate operating system windows
+            StatusIndicators::Update(scene);   // Godot StatusIndicator: the system tray icon
+            // The screen notifiers and the Enabler first: so the targets that will not be processed this frame
+            // (Timer, scripts) are known up front
             UpdateNotifiers(scene);
             UpdateTimers(scene, dt, TimeManager::GetUnscaledDeltaTime(), TimerProcess::Idle);
-            // Sabit adım yoksa (yalnız 2D sahne) Physics zamanlayıcıları da karede
+            // Without a fixed step (a 2D-only scene) the Physics timers run in the frame too
             if (!scene.GetPhysicsWorld3D())
                 UpdateTimers(scene, dt, TimeManager::GetUnscaledDeltaTime(), TimerProcess::Physics);
             auto rays = scene.m_Registry.view<RayCastComponent>();
@@ -781,7 +790,8 @@ namespace Conqueror
                 else
                     rc.Colliding = false;
             }
-            // Character Body 2D (Auto Move): betiksiz karakterler yerçekimi + Velocity ile ilerler
+            // Character Body 2D (Auto Move): characters without a script move with gravity +
+            // Velocity
             {
                 std::vector<uint32_t> movers;
                 for (auto e : scene.m_Registry.view<CharacterBody2DComponent>())
@@ -832,7 +842,8 @@ namespace Conqueror
             glm::vec2 motion = cb.Velocity * dt;
             if (cb.MotionMode == CharacterMotionMode::Grounded && wasOnFloor)
             {
-                // Zeminde: aşağı (yerçekimi) bileşeni zemin taşır; yatay hareket zemin eğimine yatırılır (yokuşta temas kopmaz)
+                // On the ground: the floor carries the downward (gravity) component; the horizontal motion is tilted onto the
+                // floor slope (contact is not lost on a slope)
                 const float vertical = glm::dot(motion, up);
                 glm::vec2 lateral = motion - up * vertical;
                 const glm::vec2 n = cb.FloorNormal;
@@ -844,9 +855,9 @@ namespace Conqueror
                         lateral = glm::normalize(along) * len;
                 }
                 if (vertical > 0.0f)
-                    motion = lateral + up * vertical;        // zıplama
+                    motion = lateral + up * vertical;        // jump
                 else if (cb.FloorStopOnSlope)
-                    motion = lateral;                        // duruyorsa eğimden kaymaz
+                    motion = lateral;                        // does not slide down a slope while standing still
                 else
                     motion = lateral + up * vertical;
             }
@@ -878,7 +889,8 @@ namespace Conqueror
                 return touching;
             };
             int touching = classify(planes);
-            // Zemine yapış: önceki karede zemindeydi, şimdi değil ve yukarı gitmiyor (yokuş / basamak aşağı)
+            // Snap to the floor: it was on the floor in the previous frame, not now, and it is not going up
+            // (down a slope / step)
             if (cb.MotionMode == CharacterMotionMode::Grounded && wasOnFloor && !cb.OnFloor && glm::dot(cb.Velocity, up) <= 0.0f && cb.FloorSnapLength > 0.0f)
             {
                 std::vector<PhysicsWorld2D::MoverPlane2D> snapPlanes;

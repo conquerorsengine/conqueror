@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Top Down şablonunun zemin imleci (Decal): ince parlak halka + iç yumuşak dolgu. Çıktı: Assets/Textures/cursor_ring.png"""
+"""The ground cursor (Decal) of the Top Down template: a thin bright ring + a soft inner fill. Output: Assets/Textures/cursor_ring.png"""
 import os
 import sys
 

@@ -23,7 +23,7 @@ namespace Conqueror
 
     struct TerrainBrush
     {
-        float Radius = 6.0f;          // yerel birim
+        float Radius = 6.0f;          // local units
         float Strength = 0.5f;        // 0..1
         float Falloff = 0.6f;         // 0 hard edge .. 1 soft
         float TargetHeight = 0.2f;    // Flatten (0..1)
@@ -39,7 +39,7 @@ namespace Conqueror
     {
         std::string Mask;             // a greyscale image (empty = round)
         float Falloff = 0.0f;         // extra edge softening on top of the mask (0..1)
-        float Rotation = 0.0f;        // derece
+        float Rotation = 0.0f;        // degrees
         float Scale = 1.0f;           // radius multiplier
         bool Invert = false;
     };
@@ -60,7 +60,7 @@ namespace Conqueror
     struct TerrainNoiseSettings
     {
         int Seed = 1337;
-        float Frequency = 2.5f;       // terrain boyunca
+        float Frequency = 2.5f;       // along the terrain
         int Octaves = 6;
         float Persistence = 0.5f;
         float Lacunarity = 2.0f;

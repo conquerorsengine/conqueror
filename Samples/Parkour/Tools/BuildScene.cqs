@@ -1,17 +1,17 @@
 using nativebridge;
 
-// Parkur örnek sahnesini kurar (editörde, oyun dışında):
+// Builds the Parkour sample scene (in the editor, outside the game):
 //   automation: new_scene -> run_cqs_file Tools/BuildScene.cqs -> material_bake -> save_scene_as Assets/Scenes/Main.cqscene
-// Parkur -Z yönünde ilerler. Motor küpü -1..1 olduğundan ölçek = boyut / 2.
-// Mesafeler oyuncu fiziğine göre seçildi (yerçekimi 26, zıplama 9 m/s -> tepe 1.56 m;
-// depar 11.5 m/s ile tek zıplama ~7.5 m, çift zıplama ~12 m).
+// The course runs in the -Z direction. Since the engine cube is -1..1, scale = size / 2.
+// The distances were chosen for the player physics (gravity 26, jump 9 m/s -> apex 1.56 m;
+// a single jump ~7.5 m at a 11.5 m/s sprint, a double jump ~12 m).
 
 var FONT = "Assets/Fonts/Orbitron.ttf";
 var NUMFONT = "Assets/Fonts/RussoOne.ttf";
 var level = CreateEntity("Level");
 var seed = 1337;
 var dark = {r: 0.08, g: 0.08, b: 0.1, a: 1};
-// Malzeme teması (Tools/gen_levels.py diğer seviyelerde bunları değiştirir)
+// Material theme (Tools/gen_levels.py changes these in the other levels)
 var platColor = {r: 0.90, g: 0.84, b: 0.78, a: 1};
 var platTex = "Assets/Textures/concrete.png";
 var platMetal = 0.0;
@@ -23,7 +23,7 @@ var legTex = "Assets/Textures/metal.png";
 
 func Rand()
 {
-    // Tekrarlanabilir sözde rastgele (LCG)
+    // A reproducible pseudo-random (LCG)
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return seed / 2147483648.0;
 }
@@ -56,8 +56,8 @@ func Glow(e, c, strength)
     return e;
 }
 
-// Yüzey malzemesi: doku metre başına sabit döşenir (nesne boyutundan bağımsız, nesneyle birlikte hareket eder).
-// Böylece aynı yüzey türündeki tüm nesneler tek malzemeyi paylaşır (normal oyunlarda olduğu gibi).
+// Surface material: the texture is tiled at a fixed size per metre (independent of the object size, it moves with the object).
+// So all objects of the same surface type share a single material (as in normal games).
 func Surface(e, tex, perU, perV, metallic, roughness)
 {
     EntitySetComponentField(e, "MeshRenderer", "Texture", tex);
@@ -69,8 +69,8 @@ func Surface(e, tex, perU, perV, metallic, roughness)
     return e;
 }
 
-// Kenar şeridi: dünya koordinatında kurulur, sonra platforma bağlanır (dünya dönüşümü korunur),
-// böylece hareketli platformlarla birlikte gider.
+// Edge strip: built in world coordinates, then attached to the platform (the world transform is kept),
+// so it goes with moving platforms.
 func Strip(slab, name, x, y, z, sx, sy, sz, c, strength)
 {
     var s = Glow(Mesh(name, "Cube", x, y, z, sx, sy, sz, dark), c, strength);
@@ -78,7 +78,7 @@ func Strip(slab, name, x, y, z, sx, sy, sz, c, strength)
     return s;
 }
 
-// Üst yüzeyi y=top olan platform + neon kenarlar + destek sütunları
+// A platform whose top surface is at y=top + neon edges + support columns
 func Platform(name, x, top, z, sx, sz, edge, pillars)
 {
     var thick = 1.2;
@@ -91,7 +91,7 @@ func Platform(name, x, top, z, sx, sz, edge, pillars)
     Strip(p, name + " EdgeS", x, y, z + sz / 2.0 - w / 2.0, sx, h, w, edge, 7);
     Strip(p, name + " EdgeW", x - sx / 2.0 + w / 2.0, y, z, w, h, sz - 2 * w, edge, 7);
     Strip(p, name + " EdgeE", x + sx / 2.0 - w / 2.0, y, z, w, h, sz - 2 * w, edge, 7);
-    // Yan yüzde ince ışık bandı
+    // A thin light band on the side face
     Strip(p, name + " BandS", x, top - thick + 0.25, z + sz / 2.0 + 0.01, sx * 0.96, 0.06, 0.04, edge, 3);
     if (pillars)
     {
@@ -115,11 +115,11 @@ func Wall(name, x, bottom, z, sx, sy, sz, edge)
 {
     var wl = Solid(Mesh(name, "Cube", x, bottom + sy / 2.0, z, sx, sy, sz, wallColor));
     Surface(wl, wallTex, 0.3333, 0.3333, 0.25, 0.5);
-    // Koşu yönünü gösteren neon çizgiler (her iki yüzde); ortadaki göz hizasının hemen üstünde
+    // Neon lines showing the running direction (on both faces); the middle one just above eye level
     Strip(wl, name + " StripLow", x, bottom + 1.6, z, sx + 0.04, 0.12, sz + 0.02, edge, 5);
     Strip(wl, name + " StripMid", x, bottom + 6.4, z, sx + 0.04, 0.08, sz + 0.02, edge, 3);
     Strip(wl, name + " StripHigh", x, bottom + sy - 0.5, z, sx + 0.04, 0.12, sz + 0.02, edge, 5);
-    // Uzun duvar ayakları (siste kaybolur)
+    // Tall wall legs (lost in the fog)
     var leg = Mesh(name + " Leg", "Cube", x, bottom - 29.0, z, sx * 0.8, 58, 2.0, legColor);
     Surface(leg, legTex, 0.5, 0.25, 0.6, 0.5);
     EntitySetComponentField(leg, "MeshRenderer", "CastShadows", false);
@@ -139,13 +139,13 @@ func Sparkle(name, x, y, z, bx, bz, c, rate)
         Blend: "Additive", Texture: "Assets/Textures/spark.png", EmissiveIntensity: 3, MaxParticles: 240,
         ColorOverLifetimeEnabled: true, SizeOverLifetimeEnabled: true
     };
-    // Kutu şekli parçacıkları yerel +Y (yukarı) yönünde fırlatır
+    // The box shape launches particles in the local +Y (up) direction
     foreach (var k, v in ps) { EntitySetComponentField(fx, "ParticleSystem", k, v); }
     EntitySetParent(fx, level);
     return fx;
 }
 
-// Kontrol noktası / bitiş kapısı. "name" varlığı algılama işaretidir: konum = (x, top + 1, z), ölçek x = genişlik.
+// Checkpoint / finish gate. The "name" entity is the detection marker: position = (x, top + 1, z), scale x = width.
 func Gate(name, x, top, z, width, c)
 {
     var post = 0.35;
@@ -161,7 +161,7 @@ func Gate(name, x, top, z, width, c)
     return marker;
 }
 
-// ------------------------------------------------------------------ Işık ve atmosfer
+// ------------------------------------------------------------------ Light and atmosphere
 var sun = CreateEntity("Sun");
 EntityAddComponent(sun, "DirectionalLight");
 EntitySetComponentField(sun, "DirectionalLight", "Color", {r: 1.0, g: 0.70, b: 0.46});
@@ -196,14 +196,14 @@ RenderSettingSet("Post.Saturation", 1.12);
 RenderSettingSet("Post.Temperature", 0.14);
 RenderSettingSet("Post.AntiAliasing", "SMAA");
 
-// ------------------------------------------------------------------ Parkur
+// ------------------------------------------------------------------ Course
 var cyan = {r: 0.2, g: 0.85, b: 1.0};
 var orange = {r: 1.0, g: 0.5, b: 0.15};
 var magenta = {r: 1.0, g: 0.25, b: 0.75};
 var lime = {r: 0.45, g: 1.0, b: 0.3};
 var gold = {r: 1.0, g: 0.78, b: 0.25};
 
-// A: ısınma atlamaları (5-6 m boşluklar)
+// A: warm-up jumps (5-6 m gaps)
 Platform("Start", 0, 0, 0, 14, 14, cyan, true);
 Platform("A1", 0, 0, -16, 8, 8, cyan, true);
 Platform("A2", 4, 0.8, -28, 6, 6, cyan, true);
@@ -211,20 +211,20 @@ Platform("A3", -1, 1.6, -39, 6, 6, cyan, true);
 Platform("A4", -1, 2.0, -52, 10, 8, cyan, true);
 Gate("Checkpoint1", -1, 2.0, -51, 8, cyan);
 
-// B: sağ duvarda koşu (15 m boşluk)
+// B: run on the right wall (a 15 m gap)
 Wall("WallRunA", 5.0, 0.0, -63.5, 1.0, 9, 17, orange);
 Platform("B1", 2, 2.0, -75, 8, 8, orange, true);
 
-// C: hareketli platformlar (kinematik gövde + MovingPlatform betiği)
+// C: moving platforms (kinematic body + the MovingPlatform script)
 var m1 = Platform("Mover1", 2, 2.0, -86, 4, 4, magenta, false);
 var m2 = Platform("Mover2", 2, 2.7, -95, 4, 4, magenta, false);
 var m3 = Platform("Mover3", 2, 3.4, -104, 4, 4, magenta, false);
 Platform("C1", 2, 4.0, -113.5, 8, 7, magenta, true);
 Gate("Checkpoint2", 2, 4.0, -113.5, 6, magenta);
 
-// D: engeller ve kayma tüneli
+// D: obstacles and the slide tunnel
 Platform("Runway", 2, 4.0, -133.5, 6, 33, lime, true);
-// Engeller: koyu metal gövde, üstte neon şerit, önde amber uyarı bandı
+// Obstacles: a dark metal body, a neon strip on top, an amber warning band in front
 func Hurdle(name, z)
 {
     var hb = Solid(Mesh(name, "Cube", 2, 4.0 + 0.45, z, 6, 0.9, 0.4, {r: 0.62, g: 0.64, b: 0.72, a: 1}));
@@ -241,7 +241,7 @@ Strip(tunnel, "SlideSign", 2, 4.0 + 1.3 + 0.06, -139.97, 6.8, 0.1, 0.06, {r: 1.0
 Solid(Mesh("TunnelWallL", "Cube", -1.2, 4.0 + 1.65, -144, 0.4, 3.3, 8, {r: 0.42, g: 0.44, b: 0.50, a: 1}));
 Solid(Mesh("TunnelWallR", "Cube", 5.2, 4.0 + 1.65, -144, 0.4, 3.3, 8, {r: 0.42, g: 0.44, b: 0.50, a: 1}));
 
-// E: zıplatma pedi -> yüksek platform
+// E: jump pad -> a high platform
 Platform("E1", 2, 4.0, -154, 8, 8, lime, true);
 var pad = Solid(Mesh("JumpPad1", "Cylinder", 2, 4.0 + 0.06, -154, 2.6, 0.12, 2.6, {r: 0.25, g: 0.1, b: 0.25, a: 1}));
 Glow(pad, {r: 1.0, g: 0.25, b: 0.85}, 5);
@@ -261,7 +261,7 @@ EntitySetParent(padFx, level);
 Platform("E2", 2, 10.0, -163, 8, 8, lime, true);
 Gate("Checkpoint3", 2, 10.0, -163, 6, lime);
 
-// F: sol duvar koşusu, çift zıplama boşluğu ve bitiş
+// F: left wall run, a double jump gap and the finish
 Wall("WallRunB", -3.0, 8.0, -175, 1.0, 9, 14, orange);
 Platform("F1", 0, 10.5, -187, 8, 8, orange, true);
 Platform("F2", 0, 11.5, -202, 6, 6, cyan, true);
@@ -281,7 +281,7 @@ var cps = {
 foreach (var k, v in cps) { EntitySetComponentField(confetti, "ParticleSystem", k, v); }
 EntitySetParent(confetti, level);
 
-// Toz: oyuncu sert inişte, kayarken ve duvarda koşarken yayar (Player.cqs ParticleEmitAt)
+// Dust: the player emits it on a hard landing, while sliding and while wall-running (Player.cqs ParticleEmitAt)
 var dust = CreateEntity("FX_Dust");
 EntityAddComponent(dust, "ParticleSystem");
 var dps = {
@@ -296,7 +296,7 @@ var dps = {
 foreach (var k, v in dps) { EntitySetComponentField(dust, "ParticleSystem", k, v); }
 EntitySetParent(dust, level);
 
-// Hareketli platformlar: kinematik gövde + salınım betiği (eksen, genlik m, periyot s, faz s)
+// Moving platforms: a kinematic body + an oscillation script (axis, amplitude m, period s, phase s)
 var movers = [[m1, "x", 3.5, 5.0, 0.0], [m2, "x", 3.5, 4.4, 1.1], [m3, "y", 1.4, 3.6, 0.4]];
 foreach (var mv in movers)
 {
@@ -308,7 +308,7 @@ foreach (var mv in movers)
     SetScriptField(mv[0], "phase", mv[4]);
 }
 
-// ------------------------------------------------------------------ Uzak gökdelenler
+// ------------------------------------------------------------------ Distant skyscrapers
 for (var i = 0; i < 48; i++)
 {
     var ang = Rand() * 6.2831;
@@ -317,7 +317,7 @@ for (var i = 0; i < 48; i++)
     var cz = -110 + MathSin(ang) * dist;
     var w = 10 + Rand() * 18;
     var d = 10 + Rand() * 18;
-    // Parkur boyunca ±30 m'lik koridor boş kalır (oyuncu görüşü ve başlık kamerası)
+    // A ±30 m corridor stays empty along the course (the player's view and the title camera)
     if (cz < 40 && cz > -275 && MathAbs(cx) - w / 2.0 < 30)
     {
         var sgn = cx < 0 ? -1 : 1;
@@ -330,14 +330,14 @@ for (var i = 0; i < 48; i++)
     EntitySetComponentField(b, "MeshRenderer", "EmissionStrength", 2.2);
     EntitySetComponentField(b, "MeshRenderer", "EmissionFromTexture", true);
     EntitySetComponentField(b, "MeshRenderer", "CastShadows", false);
-    // Çatı ikaz ışığı
+    // Roof warning light
     if (Rand() < 0.5)
     {
         Glow(Mesh("Tower" + i + " Beacon", "Sphere", cx, -40 + hgt + 1.0, cz, 1.2, 1.2, 1.2, {r: 0.2, g: 0.02, b: 0.02, a: 1}), {r: 1.0, g: 0.1, b: 0.1}, 9);
     }
 }
 
-// ------------------------------------------------------------------ Oyuncu
+// ------------------------------------------------------------------ Player
 var player = CreateEntity("Player");
 EntitySetPosition(player, 0, 1.0, 4.5);
 EntityAddComponent(player, "CharacterController");
@@ -361,7 +361,7 @@ EntitySetComponentField(pcam, "Camera", "FarClip", 1500);
 EntitySetComponentField(pcam, "Camera", "Primary", false);
 EntitySetPosition(pcam, 0, 1.7, 4.5);
 EntitySetParent(pcam, player);
-// Oyuncunun çevresinde süzülen toz zerreleri: hız hissi verir
+// Dust motes floating around the player: give a sense of speed
 var motes = CreateEntity("SpeedMotes");
 EntitySetPosition(motes, 0, 1.0, 4.5);
 EntityAddComponent(motes, "ParticleSystem");
@@ -395,7 +395,7 @@ EntitySetComponentField(game, "AudioSource", "OutputGroup", "Music");
 AddScript(game, "Assets/Scripts/ParkourGame.cqs");
 SetScriptField(game, "nextLevel", "Neon1");
 
-// ------------------------------------------------------------------ Arayüz
+// ------------------------------------------------------------------ UI
 var canvas = UICreateCanvas("HUD");
 EntitySetComponentField(canvas, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
 EntitySetComponentField(canvas, "CanvasScaler", "MatchWidthOrHeight", 0.5);
@@ -465,7 +465,7 @@ EntitySetColor(cross, 1, 1, 1, 0.8);
 EntitySetComponentField(cross, "UIImage", "RaycastTarget", false);
 Anchor(Txt("TimerText", hud, "0:00.00", 0, -70, 500, 80, 60, white, "Center", NUMFONT), 0.5, 1.0);
 Anchor(Txt("BestText", hud, "", 0, -126, 500, 34, 22, dim, "Center", NUMFONT), 0.5, 1.0);
-// Konum, öğenin merkezidir: sola dayalı metin için x = kenar boşluğu + genişlik / 2
+// The position is the element's centre: for left-aligned text x = margin + width / 2
 Anchor(Txt("CheckpointLabel", hud, "CHECKPOINT", 250, -58, 360, 30, 20, dim, "Left", FONT), 0.0, 1.0);
 Anchor(Txt("CheckpointText", hud, "0 / 3", 250, -100, 360, 50, 40, white, "Left", NUMFONT), 0.0, 1.0);
 Anchor(Txt("FallsText", hud, "", -250, -58, 360, 30, 20, dim, "Right", FONT), 1.0, 1.0);

@@ -1,4 +1,4 @@
--- 236: LuaQ betiği Luau VM üstünde çalışır (Luau ayrı bir dil olarak kaldırıldı)
+-- 236: a LuaQ script runs on the Luau VM (Luau was removed as a separate language)
 class Mover
     speed = 2.0
     ticks = 0

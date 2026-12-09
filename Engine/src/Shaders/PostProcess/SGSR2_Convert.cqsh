@@ -98,6 +98,6 @@ void main()
         if (prevClip.w > 0.0)
             velocity = (texCoord - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
     }
-    // SGSR 2 hareketi NDC biriminde (Upscale: PrevUV = uv - 0.5 * motion)
+    // SGSR 2 motion in NDC units (Upscale: PrevUV = uv - 0.5 * motion)
     MotionDepthClipAlphaBuffer = vec4(velocity * 2.0, depthclip, 0.0);
 }

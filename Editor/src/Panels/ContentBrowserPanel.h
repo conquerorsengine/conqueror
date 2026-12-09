@@ -21,9 +21,9 @@ namespace Conqueror
 
 namespace Conqueror::Editor
 {
-    // Proje varlık tarayıcısı (Unity Project penceresi / Unreal Content Browser karşılığı):
-    // klasör ağacı, geçmişli gezinme, arama, ızgara/liste görünümü, resim önizlemeleri,
-    // sürükle-bırak ile taşıma, yerinde yeniden adlandırma, varlık oluşturma.
+    // The project asset browser (the counterpart of the Unity Project window / Unreal Content
+    // Browser): a folder tree, navigation with history, search, grid / list view, image previews,
+    // moving with drag and drop, renaming in place, asset creation.
     class ContentBrowserPanel
     {
     public:
@@ -38,75 +38,83 @@ namespace Conqueror::Editor
         void SetSpriteEditorCallback(const FileOpenCallbackFn& callback) { m_SpriteEditorCallback = callback; }
 
         const std::filesystem::path& GetSelectedPath() const { return m_SelectedPath; }
-        // Dosya yöneticisinden bırakılanlar: bir sonraki çizimde üzerinde durulan klasöre ya da açık klasöre kopyalanır (Unity Project)
+        // Drops from the file manager: copied into the hovered folder or the open folder on the next draw (Unity Project)
         void QueueDroppedFiles(const std::vector<std::string>& paths) { m_DroppedFiles.insert(m_DroppedFiles.end(), paths.begin(), paths.end()); }
-        // Panel kapalıyken / sekmesi görünmüyorken bırakılan dosyalar: geçerli klasöre (yazılamıyorsa Assets'e) hemen içe aktarılır
+        // Files dropped while the panel is closed / its tab is not visible: imported at once into the current folder (into Assets
+        // if it is not writable)
         void ImportPendingDrops();
         const std::filesystem::path& GetCurrentDirectory() const { return m_CurrentDirectory; }
         void NavigateTo(const std::filesystem::path& directory, bool recordHistory = true);
-        // Dosyanın klasörüne git ve seç (ör. "Select Prefab Asset")
+        // Go to the file's folder and select it (e.g. "Select Prefab Asset")
         void Reveal(const std::filesystem::path& file)
         {
             NavigateTo(file.parent_path());
             m_SelectedPath = file;
             m_ScrollToSelected = true;
         }
-        // Otomasyon (278): yüklenmiş küçük resmin kartta EN ÜSTTE görünen satırlarının ortalama rengi (0-255); küçük resim yoksa false
+        // Automation (278): the mean colour (0-255) of the TOPMOST visible rows of the loaded thumbnail on the card; false if there is
+        // no thumbnail
         bool ThumbnailTopColor(const std::filesystem::path& file, float rgb[3]) const;
-        // Panel klavye odağında mı (genel kısayollar varlık yerine dosyaya uygulanmasın)
+        // Does the panel have keyboard focus (so the general shortcuts apply to the file instead of
+        // the entity)
         bool IsFocused() const { return m_Focused; }
-        // Sağ tık menüsündeki "<tür>" girişiyle aynı varlığı geçerli klasörde oluştur (otomasyon / testler); yeni yol
+        // Create the same asset as the "<type>" entry in the right-click menu in the current folder (automation /
+        // tests); the new path
         std::filesystem::path CreateAssetOfKind(const std::string& kind) { return CreateAsset(kind); }
 
-        // ---- Unity Project menüsü (sağ tık) işlemleri: menü, kısayollar ve otomasyon aynı yolu kullanır ----
-        // EditorLayer bağlantıları (sahne ve pencere işleri)
-        static inline std::function<int(const std::string&)> s_FindReferencesInScene;   // eşleşen nesneleri seçer, sayıyı döner
-        // 394: varlık editörde taşındı / yeniden adlandırıldı (proje göreli eski ve yeni yol): açık sahne ve geri alma geçmişi güncellenir
+        // ---- Unity Project menu (right click) operations: the menu, the shortcuts and the automation use the same path ----
+        // EditorLayer bindings (scene and window jobs)
+        static inline std::function<int(const std::string&)> s_FindReferencesInScene;   // selects the matching objects, returns the count
+        // 394: an asset was moved / renamed in the editor (the project-relative old and new path): the open scene and the undo history are
+        // updated
         static inline std::function<void(const std::string&, const std::string&)> s_OnAssetMoved;
         static inline std::function<bool(const std::string&)> s_OpenSceneAdditive;
         static inline std::function<void(const std::string&)> s_ReloadModelInScene;
-        static inline std::function<void(const std::string&)> s_OpenAddonManager;       // addon kimliği
+        static inline std::function<void(const std::string&)> s_OpenAddonManager;       // addon ID
         static inline std::function<void()> s_OpenScriptProject;
-        static inline std::function<void(const std::string&)> s_OpenImportActivity;    // süzgeç (yol)
+        static inline std::function<void(const std::string&)> s_OpenImportActivity;    // filter (path)
 
         void CopyAssets(const std::vector<std::filesystem::path>& paths, bool cut);
         bool PasteInto(const std::filesystem::path& directory);
-        // Otomasyon: Content Browser'daki Rename (F2) ve sürükleyip bırakmayla taşıma ile aynı yol (başvurular güncellenir)
+        // Automation: the same path as Rename (F2) and moving with drag and drop in the Content Browser (the references are
+        // updated)
         bool RenameAsset(const std::filesystem::path& path, const std::string& newName);
         bool MoveAsset(const std::filesystem::path& path, const std::filesystem::path& directory) { return MoveInto(path, directory); }
         bool HasClipboard() const { return !m_Clipboard.empty(); }
-        // Find References In Project: bu varlığın yolunu içeren proje dosyaları (sahne, prefab, malzeme, betik ...)
+        // Find References In Project: the project files containing this asset's path (scene, prefab, material,
+        // script ...)
         std::vector<std::filesystem::path> FindReferencesInProject(const std::filesystem::path& asset) const;
-        // Select Dependencies: varlığın kullandığı proje dosyaları (özyineli; kendisi dahil)
+        // Select Dependencies: the project files the asset uses (recursive; itself included)
         std::vector<std::filesystem::path> CollectDependencies(const std::filesystem::path& asset) const;
-        // Sonuç görünümü (Unity'de Project penceresi süzgeci): başlık + dosyalar; boş başlık kapatır
+        // The result view (the Project window filter in Unity): a title + files; an empty title
+        // closes it
         void ShowResults(const std::string& title, std::vector<std::filesystem::path> results);
         const std::vector<std::filesystem::path>& GetResults() const { return m_Results; }
-        // Paketler (.cqpackage: tar.gz; yollar proje köküne göre)
+        // Packages (.cqpackage: tar.gz; the paths relative to the project root)
         bool ExportPackage(const std::vector<std::filesystem::path>& files, const std::filesystem::path& file, std::string* error = nullptr);
-        bool BeginImportPackage(const std::filesystem::path& file, std::string* error = nullptr);   // "Import Package" penceresini açar
-        int CommitImportPackage();                                                                  // seçili dosyaları yazar
-        void BeginExportPackage(const std::vector<std::filesystem::path>& roots);                   // "Exporting Package" penceresi
+        bool BeginImportPackage(const std::filesystem::path& file, std::string* error = nullptr);   // opens the "Import Package" window
+        int CommitImportPackage();                                                                  // writes the selected files
+        void BeginExportPackage(const std::vector<std::filesystem::path>& roots);                   // the "Exporting Package" window
         void Reimport(const std::filesystem::path& path);
         void ReimportAll();
         void OpenProperties(const std::filesystem::path& path);
         bool ExtractModelMaterials(const std::filesystem::path& model);
         void SelectAndReveal(const std::filesystem::path& path);
 
-        // Varlık türü bilgisi (ikon + renk + ad)
+        // Asset type info (icon + colour + name)
         struct AssetTypeInfo
         {
             const char* Icon;
             ImU32 Color;
             const char* Label;
         };
-        // Kayıtlı aramayı uygula (Search varlığı)
+        // Apply a saved search (a Search asset)
         void SetSearch(const std::string& query);
         const char* GetSearch() const { return m_Search; }
 
-        // Motor paketleri (Packages/Core) salt okunur
+        // The engine packages (Packages/Core) are read-only
         static bool IsReadOnly(const std::filesystem::path& path);
-        // Yeni varlıkların yazılacağı klasör (paket içindeyken proje Assets)
+        // The folder new assets are written into (the project Assets while inside a package)
         std::filesystem::path WritableDirectory() const;
         static AssetTypeInfo GetAssetTypeInfo(const std::filesystem::path& path, bool isDirectory);
 
@@ -114,8 +122,8 @@ namespace Conqueror::Editor
         struct Entry
         {
             std::filesystem::path Path;
-            std::string Name;      // uzantısız ad (klasörde tam ad)
-            std::string Extension; // küçük harf
+            std::string Name;      // the name without the extension (the full name for a folder)
+            std::string Extension; // lower case
             bool IsDirectory = false;
             uintmax_t Size = 0;
             std::filesystem::file_time_type WriteTime{};
@@ -130,29 +138,30 @@ namespace Conqueror::Editor
         void DrawItemContextMenu(const Entry& entry);
         void DrawBackgroundContextMenu();
         void DrawCreateMenu();
-        // Create menüsü girdileri (kategori > alt menü > giriş); arama da bunları kullanır
+        // The Create menu entries (category > submenu > entry); the search uses them too
         struct CreateItem
         {
-            std::string Category;    // "" en üst, "~" en alt, diğerleri Scene / 2D / Rendering ...
-            std::string SubMenu;     // ör. 2D > Sprites
+            std::string Category;    // "" at the very top, "~" at the very bottom, the others Scene / 2D / Rendering ...
+            std::string SubMenu;     // e.g. 2D > Sprites
             std::string Label;
             std::string Icon;
-            std::string Kind;        // CreateAsset türü; boş: bilgi satırı
+            std::string Kind;        // the CreateAsset type; empty: an info line
             std::string Tooltip;
             bool Enabled = true;
             bool SeparatorBefore = false;
         };
         std::vector<CreateItem> CollectCreateItems();
         void RunCreate(const std::string& kind);
-        // Unity Project menüsü: en üstte arama ve Asset Options ikonları, sonra türe özel seçenekler ve Project girişleri
+        // The Unity Project menu: the search and the Asset Options icons at the very top, then the type-specific options
+        // and the Project entries
         void DrawProjectMenu(const std::filesystem::path& target, bool isDirectory);
-        // Menü işlemi: normal menüde ve aramada aynı tanım
+        // A menu operation: the same definition in the normal menu and in the search
         struct MenuAction
         {
             std::string Label;
             std::string Icon;
             std::string Shortcut;
-            std::string SubMenu;     // ör. "Import Package"
+            std::string SubMenu;     // e.g. "Import Package"
             bool Enabled = true;
             bool SeparatorBefore = false;
             std::string Tooltip;
@@ -167,21 +176,22 @@ namespace Conqueror::Editor
         void DrawModals();
         void DrawStatusBar();
         void HandleItemInteraction(const Entry& entry);
-        // Boş alana tıklama (Unity Project penceresi): dosya / dilim seçimini ve Inspector'daki dosyayı bırakır
+        // A click on an empty area (Unity Project window): releases the file / slice selection and the file in
+        // the Inspector
         void ClearSelection();
         void HandleKeyboard();
 
-        // Kart çizimleri
+        // Card drawing
         void DrawFolderGlyph(ImDrawList* dl, const ImVec2& min, float size, bool open, bool hasContent);
         void DrawFileGlyph(ImDrawList* dl, const ImVec2& min, float size, const Entry& entry);
 
         void RefreshEntries(bool force = false);
-        // Hiyerarşiden bırakılan varlıktan prefab oluştur
+        // Create a prefab from an entity dropped from the hierarchy
         void CreatePrefabFrom(Entity entity, const std::filesystem::path& directory);
         std::shared_ptr<Texture2D> GetThumbnail(const Entry& entry);
         bool IsImage(const std::string& ext) const;
 
-        // Dosya işlemleri
+        // File operations
     public:
         void OpenFile(const std::filesystem::path& path);
     private:
@@ -195,27 +205,27 @@ namespace Conqueror::Editor
         void ImportFile();
         void ImportDroppedFiles();
         std::vector<std::string> m_DroppedFiles;
-        std::filesystem::path m_HoveredFolder;   // bu karede fare altındaki klasör
-        int m_HoveredTreeFrame = -1;             // m_HoveredFolder bu ImGui karesinde soldaki klasör ağacından geldi (içerik silmesin)
+        std::filesystem::path m_HoveredFolder;   // the folder under the mouse this frame
+        int m_HoveredTreeFrame = -1;             // m_HoveredFolder came from the folder tree on the left in this ImGui frame (so the content does not clear it)
         void RevealInFileManager(const std::filesystem::path& path);
 
     private:
-        std::filesystem::path m_NewScriptPath;     // oluşturulup henüz adlandırılan betik
+        std::filesystem::path m_NewScriptPath;     // a script created and still being named
         std::string m_NewScriptClass;
         std::filesystem::path m_CurrentDirectory;
         std::filesystem::path m_BaseDirectory;
 
-        // Gezinme geçmişi
+        // Navigation history
         std::vector<std::filesystem::path> m_BackStack;
         std::vector<std::filesystem::path> m_ForwardStack;
 
-        // Dizin içeriği önbelleği
+        // Directory contents cache
         std::vector<Entry> m_Entries;
         std::filesystem::path m_EntriesDirectory;
         std::chrono::steady_clock::time_point m_LastRefresh{};
         bool m_Dirty = true;
 
-        // Önizleme önbelleği
+        // Preview cache
         struct Thumbnail
         {
             std::shared_ptr<Texture2D> Texture;
@@ -225,19 +235,19 @@ namespace Conqueror::Editor
         std::unordered_map<std::string, Thumbnail> m_Thumbnails;
         int m_ThumbnailLoadsThisFrame = 0;
 
-        // Seçim / yeniden adlandırma
+        // Selection / renaming
         std::filesystem::path m_SelectedPath;
-        std::string m_SelectedSlice;                 // görselin seçili dilimi (> oku)
-        std::string m_PendingInspectorSlice;         // fare bırakılınca Inspector'a geçecek dilim
-        std::set<std::string> m_ExpandedSheets;      // > oku açık görseller
-        std::filesystem::path m_PendingInspectorAsset;   // tıklandı, bırakılınca Inspector'da açılacak
+        std::string m_SelectedSlice;                 // the selected slice of the image (> arrow)
+        std::string m_PendingInspectorSlice;         // the slice that goes to the Inspector when the mouse is released
+        std::set<std::string> m_ExpandedSheets;      // the images with the > arrow open
+        std::filesystem::path m_PendingInspectorAsset;   // clicked, opens in the Inspector on release
         std::filesystem::path m_RenamingPath;
         char m_RenameBuffer[256] = {};
         int m_RenameFrame = 0;
         std::filesystem::path m_PendingDelete;
         bool m_OpenDeleteModal = false;
 
-        // Görünüm
+        // View
         float m_ThumbnailSize = 84.0f;
         bool m_ListView = false;
         char m_Search[128] = {};
@@ -247,20 +257,20 @@ namespace Conqueror::Editor
         FileOpenCallbackFn m_FileOpenCallback;
         FileOpenCallbackFn m_SpriteEditorCallback;
 
-        // Varlık panosu (Asset Options: Kes / Kopyala / Yapıştır)
+        // Asset clipboard (Asset Options: Cut / Copy / Paste)
         std::vector<std::filesystem::path> m_Clipboard;
         bool m_ClipboardCut = false;
-        // Menü araması
+        // Menu search
         char m_MenuSearch[96] = {};
-        // Sonuç görünümü
+        // Result view
         std::string m_ResultsTitle;
         std::vector<std::filesystem::path> m_Results;
-        // Paket pencereleri
+        // Package windows
         struct PackageItem
         {
-            std::string Path;        // proje köküne göre
+            std::string Path;        // relative to the project root
             bool Selected = true;
-            bool Exists = false;     // içe aktarmada: projede zaten var (üzerine yazılır)
+            bool Exists = false;     // on import: already in the project (overwritten)
             size_t Size = 0;
         };
         bool m_ExportOpen = false;
@@ -271,9 +281,9 @@ namespace Conqueror::Editor
         std::string m_ImportFile;
         std::vector<PackageItem> m_ImportItems;
         std::vector<std::pair<std::string, std::vector<uint8_t>>> m_ImportData;
-        // Properties pencereleri (Alt+P)
+        // Properties windows (Alt+P)
         std::vector<std::filesystem::path> m_PropertyWindows;
-        // Reveal / Select: seçili varlık görünür olsun diye bir kez kaydır (Unity "ping")
+        // Reveal / Select: scroll once so the selected asset is visible (Unity "ping")
         bool m_ScrollToSelected = false;
     };
 }

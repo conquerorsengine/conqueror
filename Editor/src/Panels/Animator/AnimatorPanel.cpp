@@ -58,7 +58,7 @@ namespace Conqueror::Editor
             return std::sqrt(dx * dx + dy * dy);
         }
 
-        // Dikdörtgen kenarı ile merkezden çıkan ışının kesişimi
+        // The intersection of a rectangle edge and a ray from the centre
         ImVec2 RectEdgePoint(const ImVec2& center, const ImVec2& half, const ImVec2& toward)
         {
             ImVec2 d(toward.x - center.x, toward.y - center.y);
@@ -113,7 +113,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Yaşam döngüsü
+    // ===================================================================== Life cycle
 
     AnimatorPanel::AnimatorPanel()
     {
@@ -145,7 +145,7 @@ namespace Conqueror::Editor
 
     void AnimatorPanel::SetSelectedEntity(Entity entity)
     {
-        // Sahnede başka bir şey seçildi: Inspector entity'yi göstersin
+        // Something else was selected in the scene: let the Inspector show the entity
         if (entity != m_SelectedEntity)
             ClearSelection();
         m_SelectedEntity = entity;
@@ -155,8 +155,8 @@ namespace Conqueror::Editor
         {
             m_TargetEntity = entity;
             auto& ac = entity.GetComponent<AnimationComponent>();
-            // Animator Override Controller: pencere temel controller'ı açar (durumlar / geçişler orada; override dosyası
-            // yalnız klip eşlemesidir, üzerine controller yazılmaz)
+            // Animator Override Controller: the window opens the base controller (the states / transitions are there;
+            // the override file is only a clip mapping, no controller is written over it)
             if (ac.Controller && std::filesystem::path(ac.ControllerFilePath).extension() == ".cqoverride")
             {
                 std::string base;
@@ -174,7 +174,7 @@ namespace Conqueror::Editor
                 }
                 return;
             }
-            // Entity'nin controller'ını otomatik aç
+            // Open the entity's controller automatically
             if (ac.Controller && ac.Controller != m_Controller)
             {
                 if (m_Dirty && m_Controller && !m_ControllerFilePath.empty())
@@ -195,7 +195,7 @@ namespace Conqueror::Editor
         if (m_Dirty && m_Controller && !m_ControllerFilePath.empty())
             Save();
 
-        // Aynı dosyayı kullanan entity varsa aynı nesneyi paylaş (canlı düzenleme)
+        // If an entity uses the same file, share the same object (live editing)
         std::shared_ptr<AnimationController> controller;
         std::string rel = ProjectRelative(filepath);
         if (m_Context)
@@ -266,7 +266,7 @@ namespace Conqueror::Editor
         return ok;
     }
 
-    // ===================================================================== Hedef
+    // ===================================================================== Target
 
     const Model* AnimatorPanel::TargetModel() const
     {
@@ -283,7 +283,7 @@ namespace Conqueror::Editor
         if (m_TargetEntity && m_Context && m_TargetEntity.GetScene() == m_Context)
             if (const Model* m = pick(m_TargetEntity))
                 return m;
-        // Bu controller'ı kullanan herhangi bir entity
+        // Any entity using this controller
         if (m_Context && m_Controller)
         {
             auto view = m_Context->m_Registry.view<AnimationComponent, MeshRendererComponent>();
@@ -306,7 +306,7 @@ namespace Conqueror::Editor
             if (ac.Controller == m_Controller)
                 return &ac;
         }
-        // Play modunda sahne klonlanır: aynı controller'ı kullanan ilk entity
+        // In Play mode the scene is cloned: the first entity using the same controller
         auto view = m_Context->m_Registry.view<AnimationComponent>();
         for (auto e : view)
         {
@@ -323,7 +323,7 @@ namespace Conqueror::Editor
         return ac && !ac->LayerRuntime.empty() && !EditorState::Get().IsEditing();
     }
 
-    // ===================================================================== Gezinme
+    // ===================================================================== Navigation
 
     AnimLayer* AnimatorPanel::CurrentLayer()
     {
@@ -347,7 +347,7 @@ namespace Conqueror::Editor
                     next = &sub;
             if (!next)
             {
-                m_Path.resize(i); // yol artık geçersiz (silindi/yeniden adlandırıldı)
+                m_Path.resize(i); // the path is no longer valid (deleted / renamed)
                 break;
             }
             machine = next;
@@ -380,7 +380,7 @@ namespace Conqueror::Editor
         m_RequestFrameAll = true;
     }
 
-    // ===================================================================== Seçim
+    // ===================================================================== Selection
 
     bool AnimatorPanel::IsSelected(const std::string& name) const
     {
@@ -424,7 +424,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Düzenleme
+    // ===================================================================== Editing
 
     void AnimatorPanel::PushUndo()
     {
@@ -494,7 +494,7 @@ namespace Conqueror::Editor
         state.Name = AnimationController::MakeUniqueName(*layer, name);
         state.Type = AnimStateType::BlendTree;
         state.EditorPosition = position;
-        // Kullanılabilir ilk float parametreyi bağla, yoksa "Blend" oluştur
+        // Bind the first usable float parameter, otherwise create "Blend"
         for (const auto& p : m_Controller->Parameters)
             if (p.Type == AnimParameterType::Float) { state.BlendParameter = p.Name; break; }
         if (state.BlendParameter.empty())
@@ -540,7 +540,8 @@ namespace Conqueror::Editor
         AnimTransition t;
         t.FromState = from;
         t.ToState = to;
-        // Unity varsayılanları: durumdan geçiş exit time'lı; Any State / Entry koşul bekler
+        // Unity defaults: a transition from a state has an exit time; Any State / Entry wait for a
+        // condition
         t.HasExitTime = !(from == AnimNodeNames::AnyState || from == AnimNodeNames::Entry);
         t.ExitTime = 0.75f;
         t.Duration = (from == AnimNodeNames::Entry) ? 0.0f : 0.25f;
@@ -608,7 +609,7 @@ namespace Conqueror::Editor
             [&](const AnimState& s) { return isDeleted(s.Name); }), machine->States.end());
         machine->SubStates.erase(std::remove_if(machine->SubStates.begin(), machine->SubStates.end(),
             [&](const AnimStateMachine& m) { return isDeleted(m.Name); }), machine->SubStates.end());
-        // Silinen düğümlere giden/gelen geçişler (tüm katmanda)
+        // Transitions to / from the deleted nodes (in the whole layer)
         std::function<void(AnimStateMachine&)> scrub = [&](AnimStateMachine& m)
         {
             m.Transitions.erase(std::remove_if(m.Transitions.begin(), m.Transitions.end(),
@@ -640,7 +641,7 @@ namespace Conqueror::Editor
         for (const auto& m : machine->SubStates)
             if (IsSelected(m.Name))
                 m_ClipboardMachines.push_back(m);
-        // Yalnızca seçili düğümler arasındaki geçişler
+        // Only the transitions between the selected nodes
         for (const auto& t : machine->Transitions)
             if (IsSelected(t.FromState) && IsSelected(t.ToState))
                 m_ClipboardTransitions.push_back(t);
@@ -654,7 +655,7 @@ namespace Conqueror::Editor
             return;
         PushUndo();
 
-        // Kopyaların merkezi farenin olduğu yere gelsin
+        // The centre of the copies comes to where the mouse is
         glm::vec2 center(0.0f);
         int count = 0;
         for (const auto& s : m_ClipboardStates) { center += s.EditorPosition; ++count; }
@@ -712,7 +713,7 @@ namespace Conqueror::Editor
             Paste(center / (float)n + glm::vec2(30.0f, 30.0f));
     }
 
-    // ===================================================================== Inspector köprüsü
+    // ===================================================================== Inspector bridge
 
     bool AnimatorPanel::DrawInspectorForSelection()
     {
@@ -733,14 +734,14 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ===================================================================== Ana pencere
+    // ===================================================================== Main window
 
     void AnimatorPanel::OnImGuiRender()
     {
         if (!m_IsOpen)
             return;
 
-        // Otomatik kaydetme (son değişiklikten 2 sn sonra)
+        // Auto save (2 s after the last change)
         if (m_Dirty && m_AutoSave && !m_ControllerFilePath.empty())
         {
             m_AutoSaveTimer += ImGui::GetIO().DeltaTime;
@@ -781,7 +782,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Üç bölmeli düzen: sol (katman/parametre) | grafik | sağ (özellikler)
+        // A three-pane layout: left (layers / parameters) | graph | right (properties)
         float avail = ImGui::GetContentRegionAvail().x;
         float leftW = std::clamp(m_LeftWidth, 160.0f, avail * 0.4f);
         float rightW = std::clamp(m_RightWidth, 220.0f, avail * 0.45f);
@@ -873,7 +874,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("Keep showing the current target even when another object is selected.");
 
-        // Hedef bilgisi
+        // Target info
         ImGui::SameLine();
         if (m_TargetEntity && m_Context && m_TargetEntity.GetScene() == m_Context && m_TargetEntity.HasComponent<TagComponent>())
         {
@@ -948,7 +949,7 @@ namespace Conqueror::Editor
                     ClearSelection();
                 }
             }
-            // Sürükle-bırak ile sıralama
+            // Reordering by drag and drop
             if (ImGui::BeginDragDropSource())
             {
                 ImGui::SetDragDropPayload("ANIM_LAYER", &i, sizeof(int));
@@ -990,7 +991,7 @@ namespace Conqueror::Editor
             ImGui::SameLine(0, 2);
             if (UI::ToggleButton("S", solo)) { PushUndo(); layer.Solo = solo; MarkDirty("solo"); }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Solo");
-            // Katman ayarları (Unity katman dişlisi): Mask (Avatar Mask), From Bone, Weight Parameter
+            // Layer settings (the Unity layer gear): Mask (Avatar Mask), From Bone, Weight Parameter
             ImGui::SameLine(0, 2);
             const bool masked = !layer.AvatarMask.empty() || !layer.FromBone.empty();
             if (masked)
@@ -1070,7 +1071,7 @@ namespace Conqueror::Editor
             }
             ImGui::EndDisabled();
 
-            // Canlı: katmanın aktif durumu
+            // Live: the layer's active state
             if (IsLive())
             {
                 auto* ac = TargetComponent();
@@ -1158,7 +1159,7 @@ namespace Conqueror::Editor
                     continue;
             }
             ImGui::PushID(i);
-            // Sürükleme tutamacı
+            // Drag handle
             ImGui::Button("::", ImVec2(18, 0));
             if (ImGui::BeginDragDropSource())
             {
@@ -1200,7 +1201,7 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             ImGui::SetNextItemWidth(valueW);
 
-            // Değer: canlıyken çalışma zamanı değeri, değilse varsayılan
+            // Value: the runtime value while live, otherwise the default
             AnimParameterRuntimeValue* rv = nullptr;
             if (live)
                 for (auto& v : live->Parameters)
@@ -1266,7 +1267,7 @@ namespace Conqueror::Editor
             PushUndo();
             std::string name = params[(size_t)removeIndex].Name;
             params.erase(params.begin() + removeIndex);
-            // Kullanılan koşulları da temizle
+            // Clear the conditions that use it too
             std::function<void(AnimStateMachine&)> scrub = [&](AnimStateMachine& m)
             {
                 for (auto& t : m.Transitions)
@@ -1282,7 +1283,7 @@ namespace Conqueror::Editor
             ImGui::TextDisabled("No parameters. Use + to add Float, Int, Bool or Trigger.");
     }
 
-    // ===================================================================== Grafik
+    // ===================================================================== Graph
 
     ImVec2 AnimatorPanel::ToScreen(const glm::vec2& g) const
     {
@@ -1314,7 +1315,7 @@ namespace Conqueror::Editor
 
     AnimatorPanel::GraphNode* AnimatorPanel::HitNode(std::vector<GraphNode>& nodes, const ImVec2& mouse)
     {
-        // Üstte çizilen (sonraki) düğüm önce
+        // The node drawn on top (later) first
         for (auto it = nodes.rbegin(); it != nodes.rend(); ++it)
         {
             ImVec2 a = ToScreen(*it->Position);
@@ -1348,7 +1349,7 @@ namespace Conqueror::Editor
         AnimLayer* layer = CurrentLayer();
         if (!layer)
             return;
-        CurrentMachine(); // geçersiz yolları kırp
+        CurrentMachine(); // trim invalid paths
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 2));
         if (ImGui::SmallButton(layer->Name.c_str()))
         {
@@ -1406,11 +1407,11 @@ namespace Conqueror::Editor
         if (isDefault)
             fill = kColDefault;
 
-        // Gölge
+        // Shadow
         dl->AddRectFilled(ImVec2(a.x + 3, a.y + 4), ImVec2(b.x + 3, b.y + 4), IM_COL32(0, 0, 0, 90), rounding);
         if (node.Kind == NodeKind::SubMachine)
         {
-            // Alt makine: üst üste iki kart görünümü
+            // Sub-machine: a two stacked cards look
             dl->AddRectFilled(ImVec2(a.x + 6 * m_Zoom, a.y - 5 * m_Zoom), ImVec2(b.x + 6 * m_Zoom, b.y - 5 * m_Zoom), IM_COL32(60, 64, 80, 255), rounding);
         }
         dl->AddRectFilled(a, b, fill, rounding);
@@ -1418,7 +1419,7 @@ namespace Conqueror::Editor
             dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 18), rounding);
         dl->AddRect(a, b, selected ? kColSelected : IM_COL32(20, 20, 24, 255), rounding, 0, selected ? 2.5f : 1.0f);
 
-        // Metin
+        // Text
         ImFont* font = ImGui::GetFont();
         float fontSize = ImGui::GetFontSize() * std::clamp(m_Zoom, 0.6f, 1.3f);
         std::string label = node.Name;
@@ -1428,7 +1429,7 @@ namespace Conqueror::Editor
         float maxW = (b.x - a.x) - 10.0f;
         if (ts.x > maxW)
         {
-            // Sığmayan adı kısalt
+            // Shorten a name that does not fit
             while (label.size() > 3 && font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, (label + "...").c_str()).x > maxW)
                 label.pop_back();
             label += "...";
@@ -1438,7 +1439,7 @@ namespace Conqueror::Editor
 
         if (m_Zoom > 0.55f && (node.Kind == NodeKind::State || node.Kind == NodeKind::BlendTree))
         {
-            // Klip bilgisi küçük yazı
+            // The clip info in small text
             if (AnimLayer* layer = CurrentLayer())
                 if (const AnimState* s = AnimationController::FindState(*layer, node.Name))
                 {
@@ -1464,7 +1465,7 @@ namespace Conqueror::Editor
         ImVec2 a = ToScreen(*node.Position);
         ImVec2 b(a.x + node.Size.x * m_Zoom, a.y + node.Size.y * m_Zoom);
 
-        // Bulunulan alt makine düğümü: içindeki bir durum aktifse vurgula
+        // The sub-machine node we are in: highlight if a state inside it is active
         bool active = rt.CurrentState == node.Name;
         bool next = rt.InTransition && rt.NextState == node.Name;
         if (node.Kind == NodeKind::SubMachine)
@@ -1501,7 +1502,7 @@ namespace Conqueror::Editor
             return nullptr;
         };
 
-        // Aynı yönde birden çok geçiş: tek ok + "≡" işareti
+        // Several transitions in the same direction: a single arrow + a "≡" mark
         struct Edge { std::string From, To; int Count = 0; int FirstIndex = -1; bool Selected = false; bool Muted = true; };
         std::vector<Edge> edges;
         for (int i = 0; i < (int)machine->Transitions.size(); ++i)
@@ -1549,14 +1550,14 @@ namespace Conqueror::Editor
 
             if (from == to)
             {
-                // Kendine geçiş: düğümün üstünde küçük döngü
+                // A transition to itself: a small loop above the node
                 ImVec2 c(fc.x + from->Size.x * m_Zoom * 0.35f, fa.y);
                 dl->AddCircle(c, 12.0f * m_Zoom, color, 20, thickness);
                 DrawArrowHead(dl, ImVec2(c.x + 12.0f * m_Zoom, c.y), ImVec2(0, 1), 10.0f * m_Zoom, color);
                 continue;
             }
 
-            // Çift yönlü geçişler üst üste binmesin: dik ofset
+            // So two-way transitions do not overlap: a perpendicular offset
             ImVec2 d(tc.x - fc.x, tc.y - fc.y);
             float len = std::sqrt(d.x * d.x + d.y * d.y);
             if (len < 1.0f)
@@ -1643,7 +1644,7 @@ namespace Conqueror::Editor
         ImVec2 canvasEnd(m_CanvasOrigin.x + m_CanvasSize.x, m_CanvasOrigin.y + m_CanvasSize.y);
         dl->AddRectFilled(m_CanvasOrigin, canvasEnd, IM_COL32(30, 31, 35, 255));
 
-        // Izgara (küçük + büyük)
+        // Grid (small + large)
         float minor = 20.0f * m_Zoom;
         if (minor > 6.0f)
         {
@@ -1688,7 +1689,7 @@ namespace Conqueror::Editor
         if (canvasActive && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) || (io.KeyAlt && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             m_Pan += glm::vec2(io.MouseDelta.x, io.MouseDelta.y) / m_Zoom;
 
-        // ---- Sol tık
+        // ---- Left click
         if (canvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt)
         {
             if (m_MakingTransition)
@@ -1737,7 +1738,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Çift tık: alt makineye gir / blend tree aç / yukarı çık
+        // Double click: enter the sub-machine / open the blend tree / go up
         if (canvasHovered && hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         {
             m_DraggingNodes = false;
@@ -1751,7 +1752,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Düğüm sürükleme (grid'e 10 birim yaslanır)
+        // Node drag (snaps to the grid by 10 units)
         if (m_DraggingNodes)
         {
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
@@ -1775,13 +1776,13 @@ namespace Conqueror::Editor
                 }
                 else if (!m_UndoStack.empty())
                 {
-                    m_UndoStack.pop_back(); // tıklama: hareket yok, geri alma kaydı gereksiz
+                    m_UndoStack.pop_back(); // a click: no movement, no undo record needed
                 }
                 m_DraggingNodes = false;
             }
         }
 
-        // Kutu seçimi
+        // Box selection
         if (m_BoxSelecting)
         {
             ImVec2 a(std::min(m_BoxStart.x, mouse.x), std::min(m_BoxStart.y, mouse.y));
@@ -1812,7 +1813,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // ---- Çizim
+        // ---- Drawing
         DrawTransitions(dl, nodes);
         if (m_MakingTransition)
         {
@@ -1830,7 +1831,7 @@ namespace Conqueror::Editor
         for (auto& n : nodes)
             DrawNode(dl, n, IsSelected(n.Name), hovered == &n);
 
-        // Boş grafik ipucu
+        // Empty graph hint
         if (machine->States.empty() && machine->SubStates.empty())
         {
             const char* hint = "Right-click to create a state, or drag an animation clip here.";
@@ -1838,14 +1839,14 @@ namespace Conqueror::Editor
             dl->AddText(ImVec2(m_CanvasOrigin.x + (m_CanvasSize.x - ts.x) * 0.5f, m_CanvasOrigin.y + m_CanvasSize.y - ts.y - 12.0f), IM_COL32(150, 150, 160, 200), hint);
         }
 
-        // Zoom göstergesi
+        // Zoom indicator
         char zoomText[32];
         snprintf(zoomText, sizeof(zoomText), "%d%%", (int)std::round(m_Zoom * 100.0f));
         dl->AddText(ImVec2(canvasEnd.x - 50.0f, canvasEnd.y - 22.0f), IM_COL32(150, 150, 160, 180), zoomText);
 
         dl->PopClipRect();
 
-        // ---- Bağlam menüsü
+        // ---- Context menu
         if (canvasHovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !m_MakingTransition && ImGui::GetMouseDragDelta(ImGuiMouseButton_Right).x == 0.0f)
         {
             m_ContextNode = hovered ? hovered->Name : std::string();
@@ -1868,7 +1869,7 @@ namespace Conqueror::Editor
         }
         HandleGraphContextMenu(nodes);
 
-        // Klip sürükle-bırak (Content Browser'dan model/klip)
+        // Clip drag and drop (a model / clip from the Content Browser)
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ANIM_CLIP"))
@@ -1889,7 +1890,7 @@ namespace Conqueror::Editor
             ImGui::EndDragDropTarget();
         }
 
-        // Yeniden adlandırma açılır penceresi
+        // Rename popup
         if (m_OpenRenamePopup)
         {
             ImGui::OpenPopup("Rename##animnode");
@@ -2072,7 +2073,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Özellikler
+    // ===================================================================== Properties
 
     bool AnimatorPanel::DrawClipCombo(const char* id, int& clipIndex, std::string& clipName)
     {
@@ -2108,7 +2109,7 @@ namespace Conqueror::Editor
             }
             ImGui::EndCombo();
         }
-        // Klip adı kaydırılmışsa (model yeniden içe aktarıldı) adı esas al
+        // If the clip name has shifted (the model was reimported), go by the name
         if (model && !clipName.empty())
         {
             bool indexValid = clipIndex >= 0 && clipIndex < (int)model->Animations.size() && model->Animations[(size_t)clipIndex]
@@ -2175,7 +2176,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // Seçim yok: makine/katman özeti
+        // No selection: the machine / layer summary
         ImGui::TextUnformatted(m_Path.empty() ? layer->Name.c_str() : m_Path.back().c_str());
         ImGui::Separator();
         UI::Text("States", "%d", (int)machine->States.size());
@@ -2216,7 +2217,7 @@ namespace Conqueror::Editor
             RenameNode(old, nameBuf);
             UI::EndProperty();
             ImGui::PopID();
-            return; // referans geçersiz olmuş olabilir
+            return; // the reference may have become invalid
         }
         UI::EndProperty();
 
@@ -2293,7 +2294,7 @@ namespace Conqueror::Editor
         bool writeDefaults = state.WriteDefaults;
         if (UI::Checkbox("Write Defaults", writeDefaults)) { PushUndo(); state.WriteDefaults = writeDefaults; MarkDirty("wd"); }
 
-        // Bu durumdan çıkan geçişler (öncelik sırası)
+        // The transitions out of this state (priority order)
         UI::SubHeader("Transitions");
         std::vector<std::pair<AnimStateMachine*, int>> outgoing;
         std::function<void(AnimStateMachine&)> collect = [&](AnimStateMachine& m)
@@ -2340,7 +2341,7 @@ namespace Conqueror::Editor
         if (moveUp > 0) swapTransitions(moveUp, moveUp - 1);
         if (moveDown >= 0) swapTransitions(moveDown, moveDown + 1);
 
-        // Davranışlar (script hook adları)
+        // Behaviours (script hook names)
         UI::SubHeader("Behaviours");
         int removeIdx = -1;
         for (int bi = 0; bi < (int)state.Behaviours.size(); ++bi)
@@ -2373,7 +2374,8 @@ namespace Conqueror::Editor
             MarkDirty("behaviour");
         }
 
-        // Anim Notify'lar: normalize zamanda betiklere OnAnimNotify(ad); süreli olanlar Begin/End (Notify State)
+        // Anim Notifies: OnAnimNotify(name) to the scripts at a normalised time; the timed ones Begin / End
+        // (Notify State)
         UI::SubHeader("Notifies");
         int removeNotify = -1;
         for (int ni = 0; ni < (int)state.Notifies.size(); ++ni)
@@ -2447,7 +2449,7 @@ namespace Conqueror::Editor
                     {
                         PushUndo();
                         c.ParameterName = p.Name;
-                        // Türe uygun varsayılan mod
+                        // The default mode for the type
                         if (p.Type == AnimParameterType::Bool || p.Type == AnimParameterType::Trigger)
                             c.Mode = AnimConditionMode::If;
                         else if (c.Mode == AnimConditionMode::If || c.Mode == AnimConditionMode::IfNot)
@@ -2486,7 +2488,7 @@ namespace Conqueror::Editor
             {
                 const char* modes[] = { "Greater", "Less", "Equals", "NotEqual" };
                 int m = std::clamp((int)c.Mode, 0, 3);
-                int count = type == AnimParameterType::Float ? 2 : 4; // float için eşitlik güvenilmez (Unity)
+                int count = type == AnimParameterType::Float ? 2 : 4; // equality is not reliable for floats (Unity)
                 ImGui::SetNextItemWidth(w * 0.26f);
                 if (ImGui::Combo("##mode", &m, modes, count))
                 {
@@ -2565,7 +2567,7 @@ namespace Conqueror::Editor
         if (UI::Checkbox("Mute", mute)) { PushUndo(); t.Mute = mute; MarkDirty("mute"); }
         if (UI::Checkbox("Solo", solo)) { PushUndo(); t.Solo = solo; MarkDirty("solo"); }
 
-        // Zaman çizelgesi önizlemesi: kaynak çubuğu, geçiş bölgesi, hedef çubuğu
+        // Timeline preview: the source bar, the transition region, the target bar
         {
             ImGui::Spacing();
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2632,7 +2634,8 @@ namespace Conqueror::Editor
     void AnimatorPanel::DrawBlendTreeProperties(AnimState& state)
     {
         UI::SubHeader("Blend Tree");
-        // Blend Space varlığı (Unreal Blend Space / 1D): örnekler ve tür dosyadan; parametreler eksenleri sürer
+        // Blend Space asset (Unreal Blend Space / 1D): the samples and the type from the file; the parameters
+        // drive the axes
         UI::BeginProperty("Blend Space", "A .cqblendspace file: its samples and type replace the motions below. "
                                          "The parameters below drive its axes.");
         std::string blendSpace = state.BlendSpace;
@@ -2679,7 +2682,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Canlı ağırlıklar
+        // Live weights
         AnimationComponent* live = IsLive() ? TargetComponent() : nullptr;
         std::vector<float> weights;
         AnimationStateMachine::ComputeBlendWeights(state, live, weights);
@@ -2721,7 +2724,7 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             if (ImGui::SmallButton("x"))
                 removeIdx = i;
-            // Ağırlık çubuğu
+            // Weight bar
             float weight = i < (int)weights.size() ? weights[(size_t)i] : 0.0f;
             UI::ProgressBarLabeled(weight, nullptr, UI::Colors::AccentDim);
             ImGui::EndGroup();
@@ -2781,7 +2784,7 @@ namespace Conqueror::Editor
 
         if (state->BlendType == AnimBlendTreeType::Simple1D || state->BlendType == AnimBlendTreeType::Direct)
         {
-            // Kök düğüm + çocuklar ağacı
+            // The root node + children tree
             ImVec2 rootPos(origin.x + 30.0f, origin.y + size.y * 0.5f - 25.0f);
             ImVec2 rootEnd(rootPos.x + 180.0f, rootPos.y + 50.0f);
             dl->AddRectFilled(rootPos, rootEnd, kColBlend, 6.0f);
@@ -2816,7 +2819,7 @@ namespace Conqueror::Editor
         }
         else
         {
-            // 2D: konum diyagramı (+ canlı parametre noktası)
+            // 2D: a position diagram (+ the live parameter point)
             glm::vec2 mn(-1.0f), mx(1.0f);
             for (const auto& c : state->BlendChildren)
             {

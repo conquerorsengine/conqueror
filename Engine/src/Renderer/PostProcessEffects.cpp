@@ -15,9 +15,9 @@
 #include <limits>
 #include <cmath>
 
-// Unreal render paketi: ekran uzayı yansımalar, hacimsel sis (gölgeli güneş huzmeleri), hacimsel bulutlar,
-// Temporal AA, alan derinliği (bokeh), kamera hareket bulanıklığı ve otomatik pozlama. Hepsi HDR'de, ton
-// eşlemeden önce çalışır; kapalı olanlar hiç hedef ayırmaz ve maliyetsizdir.
+// The Unreal render package: screen-space reflections, volumetric fog (shadowed sun shafts), volumetric
+// clouds, Temporal AA, depth of field (bokeh), camera motion blur and auto exposure. They all run in HDR,
+// before tone mapping; those that are off allocate no targets at all and cost nothing.
 namespace Conqueror
 {
     namespace
@@ -30,8 +30,9 @@ namespace Conqueror
             glBindTexture(GL_TEXTURE_2D, texture);
         }
 
-        // Bulut gürültüsü: 64³ döşenebilir hacim, 8x8 karolu 2B atlas (karo başına 1 texel sarmalı kenar). 3B doku
-        // yerine 2B: GL çeviri katmanları (Vulkan / D3D11 / D3D12), GLES ve Metal'de aynı yol. İlk kullanımda GPU'da üretilir.
+        // Cloud noise: a 64³ tileable volume, a 2D atlas with 8x8 tiles (1 texel of wrapped border per tile). 2D instead of a
+        // 3D texture: the same path on the GL translation layers (Vulkan / D3D11 / D3D12), GLES and Metal. Generated on the
+        // GPU at first use.
         uint32_t s_CloudNoise = 0;
         bool s_CloudDomeEnabled = true;     // r.CloudDome
 
@@ -72,7 +73,8 @@ namespace Conqueror
     void PostProcessStack::SetCloudDome(bool on) { s_CloudDomeEnabled = on; }
     bool PostProcessStack::GetCloudDome() { return s_CloudDomeEnabled; }
 
-    // Kubbenin dokusu havuza dönmeden önce kenar sarmalı varsayılana (havuzdan alan başka hedef sarmal dokuyla karşılaşmasın)
+    // Before the dome's texture returns to the pool, its edge wrapping back to the default (so another target taking it from
+    // the pool does not meet a wrapping texture)
     void PostProcessStack::ReleaseCloudDome(RenderTarget& rt)
     {
         if (rt.Texture)
@@ -147,7 +149,8 @@ namespace Conqueror
     void PostProcessStack::RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time)
     {
         const bool ssr = settings.ScreenSpaceReflections && !camera.Orthographic && GetSceneNormalTexture() != 0;
-        // Ray Traced GI açıkken ekran izli GI kullanılmaz (Unreal'da tek GI yöntemi: ilk sekme iki kez sayılmasın)
+        // With Ray Traced GI on, the screen-traced GI is not used (a single GI method in Unreal: so the first
+        // bounce is not counted twice)
         const bool gi = settings.ScreenSpaceGI && !settings.RayTracedGI && !camera.Orthographic && GetSceneNormalTexture() != 0 && GetSceneAlbedoTexture() != 0;
         const bool clouds = settings.VolumetricClouds && !camera.Orthographic;
         const bool fog = settings.VolumetricFog && !camera.Orthographic;
@@ -155,9 +158,9 @@ namespace Conqueror
             m_CloudHistoryValid = false;
         if (!ssr)
             m_SSRHistoryValid = false;
-        // AO da burada (TAA'dan önce) uygulanır: yalnız AO açıkken erken dönülüyordu, AO TAA'dan SONRA Composite'te bindiriliyordu.
-        // Titreşimli derinlikten her karede hesaplanan AO yumuşatılmadan görüntüye biniyor, ince ayrıntı (yapraklar, küplerin
-        // arası) titreşim döngüsüyle (16 kare) titriyordu
+        // AO is applied here too (before TAA): it returned early only while AO was on, and AO was layered in Composite AFTER TAA.
+        // The AO computed every frame from the jittered depth went onto the image without smoothing, and thin detail (leaves, the
+        // gaps between cubes) flickered with the jitter cycle (16 frames)
         const bool aoOnly = settings.AmbientOcclusion && m_AOValid;
         if (!ssr && !gi && !clouds && !fog && !aoOnly)
             return;
@@ -173,9 +176,10 @@ namespace Conqueror
 
         bool ssrDone = false, cloudsDone = false, cloudsDome = false, fogDone = false, giDone = false;
         uint32_t cloudsTexture = 0, ssrTexture = 0;
-        // Işın gürültüsü (SSGI, SSR) her karede değişir (TAA ve kendi birikimleri ortalar). TAA olmayan kipte (FXAA, SMAA,
-        // MSAA ...) bu değişim ortalanmıyordu: kamera dururken bile küplerin arası ve köşeler (dolaylı ışığın en etkili olduğu
-        // yerler) kare kare yanıp sönüyordu. Titreşimsiz kipte kamera dururken desen sabit: görüntü kare kare aynı
+        // The ray noise (SSGI, SSR) changes every frame (TAA and their own accumulation average it). In a non-TAA mode (FXAA,
+        // SMAA, MSAA ...) this change was not averaged: even while the camera was still the gaps between the cubes and the
+        // corners (where indirect light matters most) blinked frame by frame. In a mode without jitter the pattern is fixed
+        // while the camera is still: the image is the same frame to frame
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         const bool fixedNoise = !m_JitterActive && cameraStill;
         if (gi)
@@ -211,11 +215,11 @@ namespace Conqueror
                 BindTexture(0, m_Source);
                 BindTexture(1, depth);
                 BindTexture(2, GetSceneNormalTexture());
-                // 1) İz
+                // 1) Trace
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
                 shader->SetInt("u_Mode", 0);
                 PostProcess::DrawFullscreenQuad();
-                // 2) Zamansal birikim (önceki karelerle)
+                // 2) Temporal accumulation (with the previous frames)
                 const int next = 1 - m_GIHistoryIndex;
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GIHistory[next].Framebuffer);
                 shader->SetInt("u_Mode", 1);
@@ -223,13 +227,14 @@ namespace Conqueror
                 BindTexture(3, m_GITemp.Texture);
                 BindTexture(4, m_GIHistory[m_GIHistoryIndex].Texture);
                 PostProcess::DrawFullscreenQuad();
-                // Hata ayıklama görünümünde (tel kafes) bu karenin birikimi yalnız gösterilir, geçmiş son ışıklı karede kalır (275)
+                // In a debug view (wireframe) this frame's accumulation is only shown, the history stays at the last lit frame
+                // (275)
                 if (!m_HoldTemporalHistory)
                 {
                     m_GIHistoryIndex = next;
                     m_GIHistoryValid = true;
                 }
-                // 3) Uzamsal süzgeç
+                // 3) Spatial filter
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GI.Framebuffer);
                 shader->SetInt("u_Mode", 2);
                 BindTexture(3, m_GIHistory[next].Texture);
@@ -266,16 +271,18 @@ namespace Conqueror
                 shader->SetFloat("u_Thickness", std::max(settings.SSRThickness, 0.01f));
                 shader->SetFloat("u_MaxRoughness", std::clamp(settings.SSRMaxRoughness, 0.01f, 1.0f));
                 shader->SetFloat("u_Frame", fixedNoise ? 0.0f : (float)(m_FrameIndex % 64u));
-                // Yansıyan görüntünün kendi konumundan yeniden izdüşüldüğü için geçmiş uzun tutulabilir (0.88: yürürken
-                // TV ekranında nokta oranı %1.6, 0.95: %1.3; yansıma kapalıyken %0.4)
+                // Since the reflected image is reprojected from its own position, the history can be kept long (0.88: a
+                // dot ratio of 1.6 % on the TV screen while walking, 0.95: 1.3 %; 0.4 % with reflections off)
                 shader->SetFloat("u_Feedback", 0.95f);
                 shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)halfW, 1.0f / (float)halfH));
                 BindTexture(0, m_Source);
                 BindTexture(1, depth);
                 BindTexture(2, GetSceneNormalTexture());
-                // 1) İz: ışının başlangıcı piksel başına gürültüyle kayar (bantlaşma yok); tek karede yansıma noktalıdır.
-                // İkinci ek isabet uzaklığı (birikimde yansıyan görüntünün yeniden izdüşümü için).
-                // 316: Ray Traced açıkken ışın sahne BVH'sinde izlenir (aynı çıktı biçimi: birikim ve birleştirme aynı)
+                // 1) Trace: the ray's start shifts with per-pixel noise (no banding); in a single frame the reflection is
+                // dotted.
+                // The second attachment is the hit distance (for reprojecting the reflected image in the accumulation).
+                // 316: with Ray Traced on, the ray is traced in the scene BVH (the same output format: the accumulation
+                // and the composite are the same)
                 bool traced = false;
                 if (settings.RayTracedReflections)
                 {
@@ -290,7 +297,7 @@ namespace Conqueror
                     rin.MaxRoughness = settings.SSRMaxRoughness;
                     rin.Frame = fixedNoise ? 0u : m_FrameIndex;
                     traced = RayTracedEffects::TraceReflections(rin, m_SSR.Texture, m_SSRHit.Texture);
-                    // İz compute geçişi doku birimlerini ve programı değiştirir
+                    // The trace compute pass changes the texture units and the program
                     shader->Bind();
                     BindTexture(0, m_Source);
                     BindTexture(1, depth);
@@ -305,8 +312,9 @@ namespace Conqueror
                     shader->SetInt("u_Mode", 0);
                     PostProcess::DrawFullscreenQuad();
                 }
-                // 2) Zamansal birikim (Unreal r.SSR.Temporal, Unity HDRP SSR birikimi gibi). Yalnız TAA'ya bırakılınca kamera
-                // yürürken TAA geçmişi yansımayı tutamıyor, televizyon ekranı / parlak yüzeyler noktalı görünüyordu
+                // 2) Temporal accumulation (like Unreal r.SSR.Temporal, the Unity HDRP SSR accumulation). When it was left to
+                // TAA alone, the TAA history could not hold the reflection while the camera walked, and the TV screen / shiny
+                // surfaces looked dotted
                 const int next = 1 - m_SSRHistoryIndex;
                 glBindFramebuffer(GL_FRAMEBUFFER, m_SSRHistory[next].Framebuffer);
                 shader->SetInt("u_Mode", 1);
@@ -319,7 +327,7 @@ namespace Conqueror
                 BindTexture(4, 0);
                 BindTexture(5, 0);
                 ssrTexture = m_SSRHistory[next].Texture;
-                // Hata ayıklama görünümünde (tel kafes) geçmiş son ışıklı karede kalır (275, SSGI gibi)
+                // In a debug view (wireframe) the history stays at the last lit frame (275, like SSGI)
                 if (!m_HoldTemporalHistory)
                 {
                     m_SSRHistoryIndex = next;
@@ -336,14 +344,16 @@ namespace Conqueror
             uint32_t noise = CloudNoiseTexture();
             if (Valid(shader) && noise)
             {
-                // 360: bulutlar yön uzayındaki kubbede birikir (CloudDome.glsl / CloudDome.cqsh). Eskiden çeyrek çözünürlükte ekran uzayında
-                // birikiyordu: kamera biraz dönünce (nişan, geri tepme, fare) geçmiş her karede yeniden örneklenip bulanıklaşıyor ve gürültülü
-                // bu kareye kırpılıyordu; aynı poza dönünce gökyüzünün alt bandı 8-32 kare boyunca farklıydı ve yeniden oturuyordu (0.6
-                // derecelik sıçramadan sonra 3 seviyeden fazla farklı piksel: SSAA 8199, EQAA 2877, TAA + NIS 1538; bütün yöntemlerde). Kubbe
-                // kameraya bağlı değil: dönüş geçmişi bozmaz, bulutlar her kenar yumuşatma ve çözünürlükte aynıdır
-                // Kubbenin çözünürlüğü çıkışın yüksekliğine göre: 360 derecede ~1.5 x yükseklik texel (eski yolun yerel çözünürlükteki
-                // ayrıntısı: çeyrek çözünürlük, ~60 derece dikey görüş). Kademe 1024 / 2048 / 4096 x 1/4; kademe değişince eski kubbe yenisine
-                // süzülerek aktarılır (bulutlar sıçramaz, birikim sürer). Panel boyutu sınırda gidip gelince kademe %8 payla korunur
+                // 360: the clouds accumulate in a dome in direction space (CloudDome.glsl / CloudDome.cqsh). They used to accumulate in screen
+                // space at quarter resolution: when the camera turned a little (aiming, recoil, the mouse) the history was resampled every
+                // frame, blurred and clipped to this noisy frame; when returning to the same pose the lower band of the sky was different for
+                // 8-32 frames and settled again (pixels differing by more than 3 levels after a 0.6-degree jump: SSAA 8199, EQAA 2877, TAA +
+                // NIS 1538; with every method). The dome is not attached to the camera: turning does not break the history, and the clouds are
+                // the same with every anti-aliasing and resolution
+                // The dome's resolution follows the output height: ~1.5 x height texels over 360 degrees (the detail of the old path at native
+                // resolution: quarter resolution, ~60 degrees of vertical view). The tiers are 1024 / 2048 / 4096 x 1/4; when the tier changes
+                // the old dome is filtered into the new one (the clouds do not jump, the accumulation goes on). When the panel size goes back
+                // and forth at a boundary the tier is kept with an 8 % margin
                 static GLint s_MaxTexture = 0;
                 if (s_MaxTexture == 0)
                     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &s_MaxTexture);
@@ -379,12 +389,14 @@ namespace Conqueror
                         m_CloudDomeValid = false;
                     ReleaseCloudDome(prev);
                 }
-                // Rüzgâr: kayma kare kare birikir (hız / yön değişince bulutlar sıçramaz)
+                // Wind: the offset accumulates frame by frame (the clouds do not jump when the
+                // speed / direction changes)
                 const float rad = glm::radians(settings.CloudWindDirection);
                 m_CloudWind += glm::vec2(std::cos(rad), std::sin(rad)) * settings.CloudWindSpeed * m_DeltaTime;
                 if (glm::length(m_CloudWind) > 1.0e6f)
                     m_CloudWind = glm::mod(m_CloudWind, glm::vec2(9000.0f * 64.0f));
-                // Ayarlar değişince birikim yeniden başlar; güneş 3 dereceden çok ya da kamera 30 m'den çok yükselip alçalınca da
+                // The accumulation restarts when the settings change; also when the sun moves more than 3 degrees or the camera
+                // rises / descends more than 30 m
                 auto mixKey = [](uint64_t h, float v) { uint32_t bits; std::memcpy(&bits, &v, 4); return (h ^ bits) * 1099511628211ull; };
                 uint64_t key = 1469598103934665603ull;
                 for (float v : { settings.CloudCoverage, settings.CloudDensity, settings.CloudBottom, settings.CloudThickness, settings.CloudScale,
@@ -420,8 +432,8 @@ namespace Conqueror
                 shader->SetInt("u_Frame", (int)(m_CloudDomeFrame & 0x7fffffffu));
                 shader->SetFloat2("u_DomeSize", glm::vec2((float)kDomeW, (float)kDomeH));
                 shader->SetMat4("u_ViewProj", projection * camera.View);
-                // Görünen texel 16 karede bir güncellenir: 0.25 ağırlıkla ışın yürütme gürültüsü ~4 güncellemede (64 kare) ortalanır.
-                // Görünmeyen texel yeniden başladıktan sonraki bir turda (128 kare) yeni değeri alır
+                // A visible texel is updated every 16 frames: with a 0.25 weight the ray marching noise averages out in ~4 updates
+                // (64 frames). An invisible texel takes the new value in one round (128 frames) after a restart
                 shader->SetFloat("u_WeightVisible", 0.25f);
                 shader->SetFloat("u_WeightHidden", m_CloudDomeHiddenFresh > 0 ? 1.0f : 0.25f);
                 shader->SetFloat("u_CamHeight", m_CloudDomeHeight);
@@ -437,7 +449,7 @@ namespace Conqueror
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
                 };
-                // Yeni kubbe: bütün texel'ler; yeniden başlama: görünenlerin hepsi baştan (görünmeyenler sırayla, ağırlık 1 ile)
+                // A new dome: all texels; a restart: all visible ones from scratch (the invisible ones in turn, with weight 1)
                 if (!m_CloudDomeValid || restart)
                 {
                     shader->SetInt("u_All", m_CloudDomeValid ? 0 : 1);
@@ -462,17 +474,19 @@ namespace Conqueror
                 cloudsDone = true;
                 cloudsDome = true;
                 cloudsTexture = m_CloudDome.Texture;
-                m_CloudHistoryValid = false;        // ekran uzayı yolun geçmişi (r.CloudDome 0'a geçilince baştan)
+                m_CloudHistoryValid = false;        // the history of the screen-space path (from scratch when switching to r.CloudDome 0)
             }
             else if (auto screen = PostProcess::GetShader("Clouds"); Valid(screen) && noise)
             {
-                // r.CloudDome 0: eski ekran uzayı yol (çeyrek çözünürlük + yön uzayında yeniden izdüşürülen geçmiş)
+                // r.CloudDome 0: the old screen-space path (quarter resolution + a history reprojected in direction
+                // space)
                 m_CloudDomeValid = false;
                 auto& shader = screen;
                 EnsureTarget(m_Clouds, std::max(m_Width / 4, 1u), std::max(m_Height / 4, 1u), GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_Clouds.Framebuffer);
                 glViewport(0, 0, m_Clouds.Width, m_Clouds.Height);
-                // Rüzgâr: kayma kare kare birikir (hız / yön değişince bulutlar sıçramaz)
+                // Wind: the offset accumulates frame by frame (the clouds do not jump when the
+                // speed / direction changes)
                 const float rad = glm::radians(settings.CloudWindDirection);
                 m_CloudWind += glm::vec2(std::cos(rad), std::sin(rad)) * settings.CloudWindSpeed * m_DeltaTime;
                 if (glm::length(m_CloudWind) > 1.0e6f)
@@ -500,8 +514,9 @@ namespace Conqueror
                 cloudsDone = true;
                 cloudsTexture = m_Clouds.Texture;
 
-                // Zamansal birikim: önceki karenin bulutları yön uzayında yeniden izdüşürülüp harmanlanır (kamera
-                // dönerken / yürürken ufka yakın bulutlar kendi kendine oynamaz, ışın yürütme gürültüsü ortalanır)
+                // Temporal accumulation: the previous frame's clouds are reprojected in direction space and
+                // blended (clouds near the horizon do not move by themselves while the camera turns / walks, the
+                // ray marching noise averages out)
                 auto resolve = PostProcess::GetShader("CloudsResolve");
                 if (Valid(resolve))
                 {
@@ -558,7 +573,7 @@ namespace Conqueror
                 shader->SetFloat("u_Ambient", std::max(settings.VolumetricFogAmbient, 0.0f));
                 shader->SetInt("u_Steps", 32);
                 shader->SetInt("u_UseShadows", shadowMap ? 1 : 0);
-                // Fog Volume: yerel yoğunluk hacimleri (birim uzaya dönüşüm + parametreler)
+                // Fog Volume: local density volumes (the transform to unit space + the parameters)
                 {
                     const auto& volumes = FogVolumes::GetFrameVolumes();
                     const int count = std::min((int)volumes.size(), FogVolumes::MaxVolumes);
@@ -598,7 +613,7 @@ namespace Conqueror
         combine->SetInt("u_UseGI", giDone ? 1 : 0);
         combine->SetFloat("u_GIIntensity", std::max(settings.SSGIIntensity, 0.0f));
         combine->SetInt("u_UseAO", ao ? 1 : 0);
-        // 290: AO yalnız dolaylı aydınlığa (SceneFX.cqsh)
+        // 290: AO only on the indirect lighting (SceneFX.cqsh)
         const uint32_t indirectTex = GetSceneIndirectTexture();
         combine->SetInt("u_Indirect", 9);
         combine->SetInt("u_AOIndirectOnly", indirectTex ? 1 : 0);
@@ -663,10 +678,10 @@ namespace Conqueror
 
     // ------------------------------------------------------------------ Temporal AA
 
-    // Nesne hareket vektörleri: bu karede hareket eden opak nesneler sahne derinliğine kendi önceki konumlarıyla çizilir.
-    // Kameraya bağlı silah / eller kamera hareketiyle değil kendi hareketleriyle yeniden izdüşürülür (zıplarken, dönerken
-    // dalgalanmaz); düşen küp, hedef gibi nesneler geçmişini doğru yerden alır. Yazılmayan piksel: kamera hareketi (derinlik).
-    // TAA ve SMAA T2x çözümü kullanır
+    // Object motion vectors: the opaque objects moving this frame are drawn against the scene depth with their own previous
+    // positions. A camera-attached weapon / hands are reprojected with their own motion, not the camera motion (no wobble
+    // while jumping, turning); objects like a falling cube or a target take their history from the right place. A pixel not
+    // written: the camera motion (depth). Used by the TAA and SMAA T2x resolves
     bool PostProcessStack::RenderObjectVelocity(const RenderCamera& camera)
     {
         bool hasVelocity = false;
@@ -684,14 +699,14 @@ namespace Conqueror
             {
                 glBindFramebuffer(GL_FRAMEBUFFER, m_VelocityFramebuffer);
                 glViewport(0, 0, m_Width, m_Height);
-                const float none[4] = { 1.0e4f, 1.0e4f, 0.0f, 0.0f };   // hız yok: derinlikten kamera hareketi kullanılır
+                const float none[4] = { 1.0e4f, 1.0e4f, 0.0f, 0.0f };   // no velocity: the camera motion from the depth is used
                 glClearBufferfv(GL_COLOR, 0, none);
                 hasVelocity = Renderer3D::RenderVelocity(this, jitteredViewProj, viewProj, m_PrevViewProj);
             }
         }
-        // Çok örnekli sahne (MSAA / EQAA / CSAA / TXAA): hareket eden saydam meshler (uçan mermi izi) tepki maskesine burada,
-        // çözülmüş derinliğe karşı çizilir; sahne çizilirken maske yazılamıyordu, yerine geçmişi atılan ekran dikdörtgeni
-        // küpün üstünde ateş edince ince çizgili bir kutu olarak görünüyordu
+        // A multisampled scene (MSAA / EQAA / CSAA / TXAA): the moving transparent meshes (a flying bullet trail) are drawn
+        // into the reactive mask here, against the resolved depth; the mask could not be written while the scene was drawn,
+        // and instead a screen rectangle whose history was dropped showed as a box with thin lines when firing over a cube
         if (sceneDepth && Renderer3D::HasLateReactive(this))
         {
             EnsureTarget(m_Reactive, m_Width, m_Height, GL_R8);
@@ -715,7 +730,8 @@ namespace Conqueror
         return hasVelocity;
     }
 
-    // Bu karenin sahne derinliğini sonraki kare için saklar (aynı biçimde doku, GPU'da kopya)
+    // Keeps this frame's scene depth for the next frame (a texture of the same format, a copy on
+    // the GPU)
     void PostProcessStack::SavePrevDepth(bool wanted)
     {
         const uint32_t depth = wanted ? GetSceneDepthTexture() : 0;
@@ -724,8 +740,8 @@ namespace Conqueror
             m_PrevDepthValid = false;
             return;
         }
-        // Çok örnekli derinlik kopyalanmaz (TAA / TAAU tek örnekli çözülmüş derinliği okur). GL_TEXTURE_TARGET sorgusu Mesa'da 0
-        // döndürüyor: örnek sayısına bakılır
+        // A multisampled depth is not copied (TAA / TAAU read the single-sample resolved depth). The GL_TEXTURE_TARGET query
+        // returns 0 on Mesa: the sample count is checked
         GLint w = 0, h = 0, fmt = 0, samples = 0;
         glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_WIDTH, &w);
         glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_HEIGHT, &h);
@@ -757,7 +773,8 @@ namespace Conqueror
         m_PrevDepthValid = true;
     }
 
-    // Önceki karenin derinliği bu karenin sahne derinliğiyle aynı boyutta ve önceki kare geçerli
+    // The previous frame's depth has the same size as this frame's scene depth and the previous
+    // frame is valid
     bool PostProcessStack::PrevDepthUsable() const
     {
         const uint32_t depth = GetSceneDepthTexture();
@@ -779,8 +796,8 @@ namespace Conqueror
         RenderTarget& next = m_History[1 - m_HistoryIndex];
         RenderTarget& prevState = m_TAAState[m_HistoryIndex];
         RenderTarget& nextState = m_TAAState[1 - m_HistoryIndex];
-        // 386: yeniden boyutlandırmadan sonraki ilk karede önceki geçmiş ve durumu eski boyutlarında okunur (gölgelendirici geçmişi UV'yle ve
-        // textureSize ile adresler); bu karede yazılan geçmiş yeni boyuttadır
+        // 386: in the first frame after a resize the previous history and state are read at their old size (the shader addresses the history
+        // by UV and textureSize); the history written this frame is at the new size
         const bool carry = m_TAACarryPending && prev.Texture && prevState.Texture && prev.Width == prevState.Width && prev.Height == prevState.Height &&
                            (prev.Width != m_Width || prev.Height != m_Height);
         m_TAACarryPending = false;
@@ -791,29 +808,32 @@ namespace Conqueror
         }
         EnsureTarget(next, m_Width, m_Height, GL_RGBA16F);
         EnsureTarget(nextState, m_Width, m_Height, GL_RGBA16F);
-        // 356: birikmiş geometri kapsaması (TAA.cqsh CoverageOut). Taşınan karede önceki kapsama eski boyutta kalır (UV ile okunur)
+        // 356: the accumulated geometry coverage (TAA.cqsh CoverageOut). In a moved frame the previous coverage stays at the old
+        // size (read by UV)
         if (!carry || m_TAACoverage[m_HistoryIndex].Width != prev.Width || m_TAACoverage[m_HistoryIndex].Height != prev.Height)
             EnsureTarget(m_TAACoverage[m_HistoryIndex], m_Width, m_Height, GL_R16F);
         EnsureTarget(m_TAACoverage[1 - m_HistoryIndex], m_Width, m_Height, GL_R16F);
         const bool hasVelocity = RenderObjectVelocity(camera);
-        // NIS'ten önceki titreşim tutucu (RunStillHold) bu karenin hız tamponunu ve ışık değişimini kullanır
+        // The jitter holder before NIS (RunStillHold) uses this frame's velocity buffer and light change
         m_FinalHasVelocity = hasVelocity;
-        // Geçmiş + durum tek geçişte (iki renk eki). Ekler her karede bağlanır: boyut değişince dokular yeniden oluşur ve
-        // OpenGL silinen dokunun numarasını yeni dokuya verebilir; numaraya bakan önbellek eski (yetim) dokuya çizdirip her
-        // ikinci kareyi siyah bırakıyordu
+        // History + state in a single pass (two colour attachments). The attachments are bound every frame: when the size
+        // changes the textures are recreated, and OpenGL may give the deleted texture's number to the new texture; a cache
+        // looking at the number made it draw into the old (orphaned) texture and left every second frame black
         const int ni = 1 - m_HistoryIndex;
         if (!m_TAAFramebuffer[ni])
             glCreateFramebuffers(1, &m_TAAFramebuffer[ni]);
         const bool taaDebug = ConsoleSystem::Overrides().TAADebug == 1;
         if (taaDebug)
             EnsureTarget(m_TAADebug, m_Width, m_Height, GL_RGBA16F);
-        // Nokta / spot ışığın gücü bu karede değişti (namlu alevi): TAA aydınlığı değişen piksellerde geçmişe az güvenir. En çok 6 kare süren
-        // kısa değişim geçmişe hiç yazılmaz (sürekli yanıp sönen ışıkta yazılır, yoksa geçmiş bayatlar)
+        // The power of a point / spot light changed this frame (a muzzle flash): TAA trusts the history less in pixels whose brightness
+        // changes. A short change lasting at most 6 frames is never written into the history (with a constantly flickering light it is
+        // written, otherwise the history goes stale)
         const bool lightingChanged = Renderer3D::ConsumeLightingChange(this);
         m_TAALightingChanged = lightingChanged;
         m_LightChangeFrames = lightingChanged ? m_LightChangeFrames + 1 : 0;
         const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6;
-        // Parçacık ya da kısa ışık değişimi olan karede gösterilen görüntü geçmişten ayrı bir hedefe yazılır (duman ve alev geçmişe girmez)
+        // In a frame with particles or a short light change, the shown image is written into a target separate from the history (smoke and
+        // flashes do not go into the history)
         const bool separateDisplay = m_ReactiveUsed || lightingFreeze;
         if (separateDisplay)
             EnsureTarget(m_TAADisplay, m_Width, m_Height, GL_RGBA16F);
@@ -842,9 +862,10 @@ namespace Conqueror
         shader->SetInt("u_HistoryValid", (m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);
         shader->SetInt("u_HistoryCarry", carry ? 1 : 0);
         NoteTemporalStart(m_HistoryValid && m_HasPrevViewProj);
-        // Kamera kıpırdamıyor (titreşimsiz görüş-izdüşüm önceki kareyle aynı): sabit yüzeylerin hareketi tam sıfır. Derinlikten
-        // yeniden izdüşüm uzak yüzeylerde kayan nokta hatasıyla piksel altı "hareket" üretiyor, piksel durağan sayılmıyor,
-        // geçmiş birikmiyor ve uzak kenarlar (duvar üstü, küplerin arası) titreşim döngüsüyle yanıp sönüyordu
+        // The camera does not move (the unjittered view-projection is the same as the previous frame's): the motion of static
+        // surfaces is exactly zero. The reprojection from depth produced a subpixel "motion" on distant surfaces from
+        // floating-point error, the pixel did not count as static, the history did not accumulate, and distant edges (the wall
+        // top, the gaps between cubes) blinked with the jitter cycle
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         m_CameraStill = cameraStill;
         shader->SetInt("u_CameraStill", cameraStill ? 1 : 0);
@@ -863,9 +884,9 @@ namespace Conqueror
                 m_EditRestartLeft = 0;
         }
         shader->SetInt("u_EditRestart", editRestart);
-        // Kameranın bu ve önceki karedeki konumu: TAA yüzey noktasının bakış yönünün karede ne kadar döndüğüne bakar (kamera bir
-        // nesnenin etrafında dönerken geçmişe güvenen yollar kapanır). Perspektif izdüşümde göz noktası kırpma uzayında (0, 0, k, 0)
-        // noktasına gider: ters görüş-izdüşümün üçüncü sütunu
+        // The camera position in this and the previous frame: TAA looks at how much the view direction to a surface point turns in a
+        // frame (the paths that trust the history close while the camera turns around an object). In a perspective projection the
+        // eye point goes to the point (0, 0, k, 0) in clip space: the third column of the inverse view-projection
         {
             const auto eyeOf = [](const glm::mat4& viewProj)
             {
@@ -875,8 +896,9 @@ namespace Conqueror
             const glm::mat4 viewProjNow = camera.Projection * camera.View;
             shader->SetFloat3("u_CameraPos", eyeOf(viewProjNow));
             shader->SetFloat3("u_PrevCameraPos", eyeOf(m_HasPrevViewProj ? m_PrevViewProj : viewProjNow));
-            // Görüş açısı değişimi (sağ tık nişan, dürbün): görüntü odak uzaklıklarının oranında büyür / küçülür. Görüş dönüşümü
-            // katı olduğundan odak, görüş-izdüşümün y satırının uzunluğunun w satırınınkine oranıdır
+            // A field of view change (right-click aim, a scope): the image grows / shrinks by the ratio of the focal lengths.
+            // Since the view transform is rigid, the focal length is the ratio of the length of the view-projection's y row to
+            // that of its w row
             const auto focalOf = [](const glm::mat4& m)
             {
                 const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
@@ -887,9 +909,9 @@ namespace Conqueror
         }
         shader->SetInt("u_LightingChanged", lightingChanged ? 1 : 0);
         shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
-        // Zamansal yöntem çeşidi (TSAA / TSSAA); TXAA ve TAA ana yolu kullanır
+        // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
         shader->SetInt("u_Variant", m_TAAVariant);
-        // Hareket eden nesnelerin ekran dikdörtgenleri (fazlası son dikdörtgende birleşir)
+        // The screen rectangles of moving objects (the extra ones merge into the last rectangle)
         {
             static std::vector<glm::vec4> s_Rects;
             Renderer3D::GetMovingRects(this, s_Rects);
@@ -909,7 +931,8 @@ namespace Conqueror
             for (size_t i = 0; i < s_Rects.size(); ++i)
                 shader->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_Rects[i]);
         }
-        // Hareket eden nesnelerin dünya kutuları (gölge hacmi testi; fazlası son kutuda birleşir)
+        // The world boxes of moving objects (the shadow volume test; the extra ones merge into the
+        // last box)
         {
             static std::vector<glm::vec4> s_ShadowBoxes;
             glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
@@ -918,11 +941,12 @@ namespace Conqueror
             constexpr size_t kMaxBoxes = 32;
             if (s_ShadowBoxes.size() > kMaxBoxes * 2)
             {
-                // Fazla kutular birbirine en yakın olanlar birleştirilerek azaltılır: her adımda birleşimi en az hacim
-                // ekleyen çift (aynı nesnenin parçaları, bu ve önceki karedeki yeri). Fazlası eskiden hep son kutuda
-                // birleşiyordu: uzaktaki hareketli hedeflerle oyuncunun silahı arasındaki bütün arena tek kutu oluyor, zemin
-                // ve küpler "hareket eden gölgenin içinde" sayılıp geçmişe güvenilmiyor, oyunda yürürken küplerin arası
-                // yanıp sönüyordu (Viewport'ta hareketli nesne olmadığı için orada olmuyordu)
+                // Extra boxes are reduced by merging those closest to each other: at every step the pair whose union adds
+                // the least volume (parts of the same object, its place in this and the previous frame). The extras used to
+                // always merge into the last box: the whole arena between distant moving targets and the player's weapon
+                // became a single box, the ground and the cubes counted as "inside a moving shadow" and the history was not
+                // trusted, and the gaps between the cubes blinked while walking in the game (it did not happen in the
+                // Viewport since there were no moving objects there)
                 struct Box { glm::vec3 Lo, Hi; };
                 static std::vector<Box> s_Merge;
                 s_Merge.clear();
@@ -968,7 +992,8 @@ namespace Conqueror
             for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
                 shader->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
         }
-        // Hareket bayrağı (normal ekinin w'si): TAA açıkken normal eki her zaman var
+        // The motion flag (the normal attachment's w): with TAA on the normal attachment always
+        // exists
         const uint32_t normals = GetSceneNormalTexture();
         shader->SetInt("u_GNormal", 3);
         shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
@@ -978,7 +1003,8 @@ namespace Conqueror
         BindTexture(3, normals);
         shader->SetInt("u_State", 4);
         BindTexture(4, prevState.Texture);
-        // Güneş gölgesi eki: gölgesi değişen yüzey (hareket eden nesnenin gölgesi) geçmişe güvenmez
+        // The sun shadow attachment: a surface whose shadow changes (the shadow of a moving object)
+        // does not trust the history
         const uint32_t shadowMask = GetSceneShadowMaskTexture();
         shader->SetInt("u_GShadow", 5);
         shader->SetInt("u_HasShadowMask", shadowMask ? 1 : 0);
@@ -987,11 +1013,12 @@ namespace Conqueror
         shader->SetInt("u_Velocity", 6);
         shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
         BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
-        // Parçacık tepki maskesi: bu karede duman / toz / kıvılcımın kapladığı pikseller
+        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame
         shader->SetInt("u_Reactive", 7);
         shader->SetInt("u_HasReactive", m_ReactiveUsed ? 1 : 0);
         BindTexture(7, m_ReactiveUsed ? m_Reactive.Texture : 0);
-        // Önceki karenin derinliği (açılma testi: pikselin kendi noktası önceki karede bir örtücünün arkasında mıydı)
+        // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the
+        // previous frame)
         const bool prevDepth = PrevDepthUsable();
         shader->SetInt("u_PrevDepth", 8);
         shader->SetInt("u_CoverageHistory", 9);
@@ -1003,7 +1030,7 @@ namespace Conqueror
         BindTexture(9, m_TAACoverage[m_HistoryIndex].Texture);
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses++;
-        // Hata ayıklama görünümü: geçmiş etkilenmez, yalnız gösterilen görüntü renkli yol haritasıdır
+        // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         m_HistoryIndex = 1 - m_HistoryIndex;
         m_HistoryValid = true;
@@ -1013,7 +1040,7 @@ namespace Conqueror
         m_TAAResolved = true;
     }
 
-    // ------------------------------------------------------------------ Alan derinliği
+    // ------------------------------------------------------------------ Depth of field
 
     void PostProcessStack::RunDepthOfField(const PostProcessSettings& settings, const RenderCamera& camera)
     {
@@ -1039,20 +1066,20 @@ namespace Conqueror
         shader->SetInt("u_Orthographic", camera.Orthographic ? 1 : 0);
         BindTexture(2, depth);
 
-        // 1) CoC + yarım çözünürlüğe indirme
+        // 1) CoC + downsampling to half resolution
         glBindFramebuffer(GL_FRAMEBUFFER, m_DOFHalf.Framebuffer);
         glViewport(0, 0, halfW, halfH);
         shader->SetInt("u_Mode", 0);
         shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
         BindTexture(0, m_Source);
         PostProcess::DrawFullscreenQuad();
-        // 2) Disk toplama bulanıklığı
+        // 2) Disc gather blur
         glBindFramebuffer(GL_FRAMEBUFFER, m_DOFBlur.Framebuffer);
         shader->SetInt("u_Mode", 1);
         shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)halfW, 1.0f / (float)halfH));
         BindTexture(0, m_DOFHalf.Texture);
         PostProcess::DrawFullscreenQuad();
-        // 3) Keskin sahneyle CoC'ye göre birleştir
+        // 3) Composite with the sharp scene by the CoC
         RenderTarget& out = NextHDRTarget();
         glBindFramebuffer(GL_FRAMEBUFFER, out.Framebuffer);
         glViewport(0, 0, out.Width, out.Height);
@@ -1065,7 +1092,7 @@ namespace Conqueror
         m_Source = out.Texture;
     }
 
-    // ------------------------------------------------------------------ Hareket bulanıklığı
+    // ------------------------------------------------------------------ Motion blur
 
     void PostProcessStack::RunMotionBlur(const PostProcessSettings& settings, const RenderCamera& camera)
     {
@@ -1120,7 +1147,7 @@ namespace Conqueror
         shader->Bind();
         shader->SetInt("u_Source", 0);
         shader->SetInt("u_Previous", 1);
-        // 1) Log parlaklık (128x128) + mip zinciriyle ortalama
+        // 1) Log luminance (128x128) + averaging with the mip chain
         glBindFramebuffer(GL_FRAMEBUFFER, m_LumFramebuffer);
         glViewport(0, 0, lumSize, lumSize);
         shader->SetInt("u_Mode", 0);
@@ -1128,7 +1155,7 @@ namespace Conqueror
         PostProcess::DrawFullscreenQuad();
         glBindTexture(GL_TEXTURE_2D, m_LumTexture);
         glGenerateMipmap(GL_TEXTURE_2D);
-        // 2) Zamanla uyum (1x1, önceki değerden)
+        // 2) Adaptation over time (1x1, from the previous value)
         const int next = 1 - m_AdaptIndex;
         glBindFramebuffer(GL_FRAMEBUFFER, m_Adapt[next].Framebuffer);
         glViewport(0, 0, 1, 1);

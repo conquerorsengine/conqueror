@@ -15,9 +15,9 @@ namespace Conqueror::PolygonUnion
 {
     struct Result
     {
-        std::vector<std::vector<glm::vec2>> Loops;   // kapalı konturlar
-        std::vector<glm::vec4> Boxes;                // "Polygons" modu: birleşimi örten dikdörtgenler (minX, minY, maxX, maxY)
-        bool Exact = false;                          // dikdörtgen yolu kullanıldı
+        std::vector<std::vector<glm::vec2>> Loops;   // closed contours
+        std::vector<glm::vec4> Boxes;                // "Polygons" mode: rectangles covering the union (minX, minY, maxX, maxY)
+        bool Exact = false;                          // the rectangle path was used
     };
 
     CQ_API Result Build(const std::vector<std::vector<glm::vec2>>& polygons, float cellSize, bool wantBoxes);

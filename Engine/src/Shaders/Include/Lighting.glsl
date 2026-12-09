@@ -1,9 +1,9 @@
-// Conqueror's Engine - PBR aydınlatma kütüphanesi
-// Gerektirir: Include/Common.glsl, Include/FrameData.glsl
+// Conqueror's Engine - the PBR lighting library
+// Requires: Include/Common.glsl, Include/FrameData.glsl
 //
-// Doku birimleri (Renderer/TextureSlots.h ile aynı):
-//   12 gölge atlası, 13 IBL prefilter küp, 14 BRDF LUT, 15 lightmap,
-//   16-19 yansıma probları, 20-21 APV, 22 planar yansıma, 23-25 Ray Traced GI
+// Texture units (the same as Renderer/TextureSlots.h):
+//   12 shadow atlas, 13 IBL prefilter cube, 14 BRDF LUT, 15 lightmap,
+//   16-19 reflection probes, 20-21 APV, 22 planar reflection, 23-25 Ray Traced GI
 
 #define CQ_MAX_REFLECTION_PROBES 4
 
@@ -15,8 +15,8 @@ uniform sampler2D u_Lightmap;
 uniform samplerCube u_ReflectionProbes[CQ_MAX_REFLECTION_PROBES];
 #endif
 uniform vec4 u_ProbePositionIntensity[CQ_MAX_REFLECTION_PROBES];
-uniform vec4 u_ProbeBoxMin[CQ_MAX_REFLECTION_PROBES];   // w = blend mesafesi
-uniform vec4 u_ProbeBoxMax[CQ_MAX_REFLECTION_PROBES];   // w = mip sayısı
+uniform vec4 u_ProbeBoxMin[CQ_MAX_REFLECTION_PROBES];   // w = blend distance
+uniform vec4 u_ProbeBoxMax[CQ_MAX_REFLECTION_PROBES];   // w = the mip count
 
 #include "Include/DynamicGI.glsl"
 
@@ -27,31 +27,32 @@ uniform sampler2D u_APVSHTex;
 #endif
 uniform int u_APVNumProbes = 0;
 uniform int u_Lightmapped = 1;
-// Planar Reflection (Unreal): aynalanmış sahne; düzleme yakın ve ona bakan yüzeylerde ekran uzayında örneklenir
+// Planar Reflection (Unreal): the mirrored scene; sampled in screen space on surfaces near the plane and facing
+// it
 #ifndef CQ_TEXTURE_BUDGET_16
 uniform sampler2D u_PlanarReflection;
 #endif
 uniform vec4 u_PlanarPlane = vec4(0.0, 1.0, 0.0, 0.0);
-uniform vec4 u_PlanarParams = vec4(0.0);   // x açık, y düzleme uzaklık sınırı, z normal bozulması, w en çok pürüzlülük   // 0: hareketli nesne (ortam ışığı lightmap yerine ışık problarından / gökyüzünden)
+uniform vec4 u_PlanarParams = vec4(0.0);   // x on, y the distance limit to the plane, z the normal distortion, w the maximum roughness   // 0: a moving object (the ambient light from the light probes / the sky instead of the lightmap)
 uniform int u_ReceiveShadows = 1;
 
 struct CQ_Surface
 {
     vec3 Position;
-    vec3 Normal;          // birim, dünya uzayı
+    vec3 Normal;          // unit, world space
     vec3 GeometricNormal;
-    vec3 Albedo;          // doğrusal
+    vec3 Albedo;          // linear
     float Metallic;
-    float Roughness;      // algısal
+    float Roughness;      // perceptual
     float AO;
-    vec3 Emission;        // doğrusal HDR
+    vec3 Emission;        // linear HDR
     float Alpha;
     vec2 LightmapUV;
-    // Gölgelendirme modeli (Unreal Shading Model): 0 Default Lit, 1 Subsurface (deri), 2 Hair, 3 Cloth
+    // Shading model (Unreal Shading Model): 0 Default Lit, 1 Subsurface (skin), 2 Hair, 3 Cloth
     int ShadingModel;
-    vec3 SubsurfaceColor; // deri: saçılma rengi, saç: ikincil vurgu rengi, kumaş: parlaklık (sheen) rengi
+    vec3 SubsurfaceColor; // skin: the scatter colour, hair: the secondary highlight colour, cloth: the sheen colour
     float SubsurfaceAmount;
-    vec3 Tangent;         // saç anizotropisi için
+    vec3 Tangent;         // for hair anisotropy
 };
 
 // ---------------------------------------------------------------- BRDF
@@ -63,7 +64,7 @@ float CQ_D_GGX(float NdotH, float a)
     return a2 / (PI * d * d + 1e-7);
 }
 
-// Height-correlated Smith (Heitz 2014) - görünürlük terimi (G / 4NL NV dahil)
+// Height-correlated Smith (Heitz 2014) - the visibility term (G / 4NL NV included)
 float CQ_V_SmithGGXCorrelated(float NdotV, float NdotL, float a)
 {
     float a2 = a * a;
@@ -82,7 +83,7 @@ vec3 CQ_F_SchlickRoughness(float NdotV, vec3 F0, float roughness)
     return F0 + (max(vec3(1.0 - roughness), F0) - F0) * Pow5(1.0 - NdotV);
 }
 
-// Kajiya-Kay saç vurgusu: teğete dik bileşen
+// Kajiya-Kay hair highlight: the component perpendicular to the tangent
 float CQ_HairStrand(vec3 T, vec3 H, float exponent)
 {
     float TdotH = dot(T, H);
@@ -90,14 +91,15 @@ float CQ_HairStrand(vec3 T, vec3 H, float exponent)
     return smoothstep(-1.0, 0.0, TdotH) * pow(sinTH, exponent);
 }
 
-// Doğrudan ışık katkısı (tek ışık)
+// Direct light contribution (a single light)
 vec3 CQ_EvaluateBRDF(CQ_Surface s, vec3 V, vec3 L, vec3 radiance, vec3 F0, vec3 energyCompensation)
 {
     vec3 N = s.Normal;
     float NdotL = dot(N, L);
     if (s.ShadingModel == 1)
     {
-        // Deri (Subsurface): sarılı yayınık ışık, gölge sınırında saçılma rengi taşması, arkadan geçen ışık
+        // Skin (Subsurface): wrapped diffuse light, the scatter colour bleeding at the shadow border, light
+        // passing through from behind
         float amount = Saturate(s.SubsurfaceAmount);
         float w = 0.6 * amount;
         float wrapped = Saturate((NdotL + w) / (1.0 + w));
@@ -118,7 +120,8 @@ vec3 CQ_EvaluateBRDF(CQ_Surface s, vec3 V, vec3 L, vec3 radiance, vec3 F0, vec3 
     }
     if (s.ShadingModel == 2)
     {
-        // Saç (Kajiya-Kay, iki kaydırılmış vurgu): yumuşak yayınık + teğet boyunca parlak bant
+        // Hair (Kajiya-Kay, two shifted highlights): a soft diffuse + a bright band along the
+        // tangent
         vec3 T = normalize(s.Tangent - N * dot(s.Tangent, N) + 1e-5);
         vec3 H = normalize(V + L);
         float shift = (s.SubsurfaceAmount - 0.5) * 0.3;
@@ -133,7 +136,7 @@ vec3 CQ_EvaluateBRDF(CQ_Surface s, vec3 V, vec3 L, vec3 radiance, vec3 F0, vec3 
         return vec3(0.0);
     if (s.ShadingModel == 3)
     {
-        // Kumaş: yayınık + kenarlarda yumuşak parlaklık (sheen), keskin yansıma yok
+        // Cloth: diffuse + a soft sheen at the edges, no sharp reflection
         float NdotV = max(dot(N, V), 1e-4);
         vec3 H = normalize(V + L);
         float sinNH = sqrt(max(1.0 - Pow2(Saturate(dot(N, H))), 0.0));
@@ -159,9 +162,9 @@ vec3 CQ_EvaluateBRDF(CQ_Surface s, vec3 V, vec3 L, vec3 radiance, vec3 F0, vec3 
     return (diffuse + specular) * radiance * NdotL;
 }
 
-// ---------------------------------------------------------------- Işık sönümü
+// ---------------------------------------------------------------- Light attenuation
 
-// Menzil sonunda sıfıra yumuşakça inen pencere (UE4 stili) -> sert halka yok
+// A window falling softly to zero at the end of the range (UE4 style) -> no hard ring
 float CQ_RangeWindow(float dist, float range)
 {
     float r = dist / max(range, 1e-3);
@@ -175,7 +178,7 @@ float CQ_Attenuation(float dist, float range, vec3 clq)
     return CQ_RangeWindow(dist, range) / max(denom, 1e-4);
 }
 
-// ---------------------------------------------------------------- Gölgeler
+// ---------------------------------------------------------------- Shadows
 
 const vec2 CQ_POISSON16[16] = vec2[](
     vec2(-0.94201624, -0.39906216), vec2(0.94558609, -0.76890725),
@@ -205,10 +208,10 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     if (p.z >= 1.0 || p.z <= 0.0 || any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0))))
         return 1.0;
 
-    // Derinlik sapması dünya biriminde, cascade texel boyutuna göre (eğim ve PCF çekirdeğiyle büyür). Eskiden
-    // normalize derinlikte sabitti: ışık frustumunun derinliği 8 x cascade yarıçapı olduğundan ~40 texel'e denk
-    // geliyordu ve iç mekânlarda duvar / tavan birleşimlerinden ışık sızıyordu. DepthBias ayarı çarpan olarak kalır
-    // (varsayılan 0.005 = 1x).
+    // The depth bias in world units, relative to the cascade texel size (grows with the slope and the PCF kernel).
+    // It used to be fixed in normalised depth: since the light frustum's depth is 8 x the cascade radius it came to
+    // ~40 texels, and indoors light leaked through the wall / ceiling joins. The DepthBias setting stays as a
+    // multiplier (default 0.005 = 1x).
     int quality = int(CQ_Frame.ShadowParams.z + 0.5);
     float softnessK = max(CQ_Frame.ShadowParams.w, 0.0);
     float slope = clamp(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 0.08), 0.0, 6.0);
@@ -228,7 +231,7 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     if (quality == 0)
         return receiver > texture(u_ShadowMap, clamp(center, rectMin, rectMax)).r ? 0.0 : 1.0;
 
-    // Poisson diski her pikselde döndür -> bantlaşma yerine ince gürültü
+    // Rotate the Poisson disk per pixel -> fine noise instead of banding
     float angle = InterleavedGradientNoise(pixel) * 6.2831853;
     float ca = cos(angle), sa = sin(angle);
     mat2 rot = mat2(ca, sa, -sa, ca);
@@ -238,7 +241,7 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
 
     if (quality >= 2)
     {
-        // PCSS: engelleyici araması -> yarı gölge genişliği
+        // PCSS: the blocker search -> the penumbra width
         float searchRadius = 6.0 * softness;
         float blockerSum = 0.0;
         float blockers = 0.0;
@@ -268,7 +271,7 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     return lit / 16.0;
 }
 
-// 1 = tamamen aydınlık, 0 = tam gölge
+// 1 = fully lit, 0 = full shadow
 float CQ_SunShadow(vec3 worldPos, vec3 N, vec3 L, vec2 pixel)
 {
     if (CQ_Frame.ShadowParams.x < 0.5 || u_ReceiveShadows == 0)
@@ -288,12 +291,12 @@ float CQ_SunShadow(vec3 worldPos, vec3 N, vec3 L, vec2 pixel)
         }
     }
     if (cascade < 0)
-        return 1.0; // gölge mesafesinin dışında
+        return 1.0; // outside the shadow distance
 
     float NdotL = Saturate(dot(N, L));
     float shadow = CQ_ShadowCascade(cascade, worldPos, N, NdotL, pixel);
 
-    // Cascade geçişlerinde yumuşak karışım (patlama yok)
+    // A smooth blend at the cascade transitions (no popping)
     float fade = CQ_Frame.ShadowParams2.w;
     float split = CQ_Frame.CascadeSplits[cascade];
     if (fade > 0.0 && viewDepth > split - fade)
@@ -317,7 +320,7 @@ vec3 CQ_RotateSky(vec3 d)
 
 vec3 CQ_EvaluateSH(vec3 n)
 {
-    // SH L2, kosinüs lobu ile önceden konvolüsyon yapılmış, π'ye bölünmüş
+    // SH L2, convolved with the cosine lobe in advance, divided by π
     vec3 r = CQ_Frame.IrradianceSH[0].rgb * 0.282095;
     r += CQ_Frame.IrradianceSH[1].rgb * 0.488603 * n.y;
     r += CQ_Frame.IrradianceSH[2].rgb * 0.488603 * n.z;
@@ -343,7 +346,7 @@ vec3 CQ_AmbientDiffuse(vec3 N)
     if (source == 1)
         return CQ_Frame.AmbientSkyColor.rgb * intensity;
 
-    // Gradyan (yarıküre)
+    // Gradient (hemisphere)
     float up = N.y;
     vec3 sky = CQ_Frame.AmbientSkyColor.rgb;
     vec3 equator = CQ_Frame.AmbientEquatorColor.rgb;
@@ -352,7 +355,7 @@ vec3 CQ_AmbientDiffuse(vec3 N)
     return c * intensity;
 }
 
-// Kutu izdüşümü ile paralaks düzeltmeli yansıma yönü
+// A parallax-corrected reflection direction with box projection
 vec3 CQ_BoxProject(vec3 R, vec3 worldPos, vec3 boxMin, vec3 boxMax, vec3 probePos)
 {
     vec3 firstPlane = (boxMax - worldPos) / R;
@@ -364,15 +367,17 @@ vec3 CQ_BoxProject(vec3 R, vec3 worldPos, vec3 boxMin, vec3 boxMax, vec3 probePo
 }
 
 
-// Örnekleyici dizileri yalnızca sabit dizinle örneklenir: Direct3D 11 (SM 5.0) ve bazı GL sürücüleri değişken
-// dizinli örnekleyici dizisini derlemez (HLSL X3512). Döngü değişkeni switch ile sabit dizine çevrilir.
+// Sampler arrays are sampled only with a constant index: Direct3D 11 (SM 5.0) and some GL drivers do not
+// compile a sampler array with a variable index (HLSL X3512). The loop variable is turned into a constant
+// index with a switch.
 #if CQ_MAX_REFLECTION_PROBES != 4
 #error "CQ_SampleReflectionProbe has one case per probe: update it with CQ_MAX_REFLECTION_PROBES"
 #endif
 vec3 CQ_SampleReflectionProbe(int i, vec3 dir, float lod)
 {
 #ifdef CQ_TEXTURE_BUDGET_16
-    // 16 doku sınırlı GPU: yansıtma probları yerine gökyüzü ortam yansıması (4 doku daha az)
+    // A GPU limited to 16 textures: the sky ambient reflection instead of the reflection probes (4
+    // textures fewer)
     return textureLod(u_IBLPrefiltered, dir, lod).rgb;
 #else
     switch (i)
@@ -385,9 +390,9 @@ vec3 CQ_SampleReflectionProbe(int i, vec3 dir, float lod)
 #endif
 }
 
-// Gökyüzü yansımasının görünürlüğü (Ray Traced GI problarından; kapalı yerde gökyüzü yansımaz) ve gökyüzünün göremediği payın
-// yerine çevrenin GI ışığı (Lumen yansımalarına yakın: aydınlık odada pürüzlü yüzey odanın ışığını yansıtır). Yansıma probları
-// etkilenmez (kendi yerlerinde yakalanmışlardır)
+// The visibility of the sky reflection (from the Ray Traced GI probes; the sky is not reflected indoors) and the surroundings'
+// GI light for the share the sky cannot see (close to Lumen reflections: in a lit room a rough surface reflects the room's
+// light). The reflection probes are not affected (they were captured in their own places)
 float g_CQSkySpecularVisibility = 1.0;
 vec3 g_CQGISpecularFill = vec3(0.0);
 
@@ -433,13 +438,14 @@ vec3 CQ_SpecularEnvironment(vec3 R, float roughness, vec3 worldPos)
 
 // ---------------------------------------------------------------- APV
 
-// Işık probları (Adaptive Probe Volume + Light Probe Group): en yakın 8 geçerli probun ağırlıklı SH'si. Problar gökyüzü dahil tüm dolaylı
-// ışığı taşır (kosinüs lobu ile evriştirilmiş, π'ye bölünmüş; CQ_EvaluateSH ile aynı ölçek). found: kullanılabilir prob bulundu mu
+// Light probes (Adaptive Probe Volume + Light Probe Group): the weighted SH of the nearest 8 valid probes. The probes carry all indirect
+// light including the sky (convolved with the cosine lobe, divided by π; the same scale as CQ_EvaluateSH). found: was a usable probe
+// found
 vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
 {
     found = false;
 #ifdef CQ_TEXTURE_BUDGET_16
-    return vec3(0.0);   // 16 doku sınırlı GPU: APV örneklenmez (2 doku daha az)
+    return vec3(0.0);   // A GPU limited to 16 textures: the APV is not sampled (2 textures fewer)
 #else
     if (CQ_Frame.FeatureFlags.z == 0 || u_APVNumProbes == 0)
         return vec3(0.0);
@@ -497,7 +503,7 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
 
 // ---------------------------------------------------------------- Sis
 
-// Sisin bu noktadaki payı (0: sis yok, 1: tamamen sis)
+// The fog's share at this point (0: no fog, 1: full fog)
 float CQ_FogAmount(vec3 worldPos)
 {
     return CQ_FogAmountFrom(worldPos, CQ_CameraPosition());   // FrameData.glsl
@@ -510,9 +516,9 @@ vec3 CQ_ApplyFog(vec3 color, vec3 worldPos)
     return mix(color, CQ_Frame.FogColor.rgb, CQ_FogAmount(worldPos));
 }
 
-// ---------------------------------------------------------------- Alan ışıkları
-// Difüz: çokgenin tam Lambert form faktörü (kenar integrali); yansıma: yansıyan ışına en yakın
-// "temsilci nokta" + Karis (2013) enerji normalizasyonu (lob ışığın açısal boyutu kadar genişletilir).
+// ---------------------------------------------------------------- Area lights
+// Diffuse: the polygon's exact Lambert form factor (the edge integral); reflection: the "representative point" nearest
+// to the reflected ray + Karis (2013) energy normalisation (the lobe is widened by the light's angular size).
 
 float CQ_EdgeIntegral(vec3 a, vec3 b, vec3 n)
 {
@@ -545,7 +551,7 @@ vec3 CQ_AreaLightContribution(CQ_Surface s, CQ_AreaLight al, vec3 V, vec3 F0, ve
     float window = CQ_RangeWindow(dist, al.PositionRange.w);
     bool disc = al.Right.w > 0.5;
 
-    // Difüz: köşe yönleriyle kenar integrali (disk: 8 köşeli çokgen)
+    // Diffuse: the edge integral with the vertex directions (disc: an 8-sided polygon)
     vec3 N = s.Normal;
     float ff = 0.0;
     if (disc)
@@ -567,7 +573,8 @@ vec3 CQ_AreaLightContribution(CQ_Surface s, CQ_AreaLight al, vec3 V, vec3 F0, ve
         vec3 v3 = normalize(C - X + Y - s.Position);
         ff = CQ_EdgeIntegral(v0, v1, N) + CQ_EdgeIntegral(v1, v2, N) + CQ_EdgeIntegral(v2, v3, N) + CQ_EdgeIntegral(v3, v0, N);
     }
-    // Köşeler +Z'den bakınca saat yönü tersine: ön taraftaki alıcı için toplam negatif
+    // The vertices counter-clockwise seen from +Z: the total is negative for a receiver on the
+    // front side
     ff = (side > 0.0 ? -ff : ff) * (0.5 * INV_PI);
     ff = max(ff, 0.0);
     vec3 radiance = al.ColorIntensity.rgb * window;
@@ -577,12 +584,13 @@ vec3 CQ_AreaLightContribution(CQ_Surface s, CQ_AreaLight al, vec3 V, vec3 F0, ve
     vec3 kD = (1.0 - Fd) * (1.0 - s.Metallic);
     vec3 diffuse = kD * s.Albedo * radiance * ff;
 
-    // Yansıma: yansıyan ışının ışık düzlemini kestiği nokta, şekle kırpılır. Işın düzleme gitmiyorsa (paralel ya da
-    // uzaklaşıyor) düzlemde ışına açıca en yakın yer, ışın paralelleşirken kesişimin gittiği yer: ayak noktasından ışının
-    // düzlem bileşeni boyunca uzakta (kırpınca şeklin kenarı); iki durum kesintisiz birleşir. Eskiden ayak noktası
-    // alınıyordu: sıçrama yapıyordu ve yansıyan ışının ışık düzlemine paralel olduğu çizgide zeminde kamerayla birlikte
-    // yürüyen keskin açık / koyu sınır çıkıyordu (ArchViz bahçe ışığı: kameranın 0,34 m yanında, 10-15 seviye; o tarafta
-    // yansıma gerçek integralin 10-30 katıydı)
+    // Reflection: the point where the reflected ray crosses the light's plane, clipped to the shape. If the ray does not
+    // go toward the plane (parallel or moving away), the place on the plane angularly nearest to the ray, the place the
+    // intersection goes to as the ray becomes parallel: far from the foot point along the ray's in-plane component
+    // (clipping gives the shape's edge); the two cases join seamlessly. The foot point used to be taken: it jumped, and
+    // on the line where the reflected ray is parallel to the light's plane a sharp light / dark border walking with the
+    // camera came up on the floor (the ArchViz garden light: 0.34 m beside the camera, 10-15 levels; on that side the
+    // reflection was 10-30 times the real integral)
     vec3 R = reflect(-V, N);
     float denom = dot(R, Nl);
     float t = abs(denom) > 1e-6 ? -side / denom : -1.0;
@@ -627,16 +635,16 @@ vec3 CQ_AreaLightContribution(CQ_Surface s, CQ_AreaLight al, vec3 V, vec3 F0, ve
     return diffuse + specular;
 }
 
-// ---------------------------------------------------------------- Ana fonksiyon
+// ---------------------------------------------------------------- Main function
 
-// Son gölgelendirilen yüzeyin güneş gölgesi (G-buffer gölge eki / TAA gölge değişimi)
+// The sun shadow of the last shaded surface (the G-buffer shadow attachment / TAA shadow change)
 float g_CQSunShadow = 1.0;
-// 290: yüzeyin dolaylı (ortam / IBL / ışık probu / lightmap) aydınlığı, sisten sonra. Ekran uzayı AO yalnız buna uygulanır (Unreal ve
-// HDRP'deki gibi): eskiden AO bütün rengi, güneşin doğrudan ışığı dahil karartıyordu; yere yatan hedef tahtasının çevresinde güneşli
-// zeminde bulanık bir hale kalıyordu
+// 290: the surface's indirect (ambient / IBL / light probe / lightmap) lighting, after the fog. Screen-space AO is applied only to
+// this (as in Unreal and HDRP): AO used to darken the whole colour, the sun's direct light included; a blurry halo stayed on the
+// sunny floor around a target board lying on the ground
 vec3 g_CQIndirect = vec3(0.0);
 
-// Light Profile: 8 örnek arasında doğrusal (t: 0..1)
+// Light Profile: linear between 8 samples (t: 0..1)
 float CQ_LightProfile(vec4 p0, vec4 p1, float t)
 {
     float x = clamp(t, 0.0, 1.0) * 7.0;
@@ -655,13 +663,13 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
 
     vec3 F0 = mix(vec3(0.04), s.Albedo, s.Metallic);
     vec2 envBRDF = texture(u_BRDFLUT, vec2(NdotV, roughness)).rg;
-    // Çoklu saçılma enerji telafisi (pürüzlü metaller kararmaz)
+    // Multiple scattering energy compensation (rough metals do not darken)
     vec3 energyCompensation = 1.0 + F0 * (1.0 / max(envBRDF.x + envBRDF.y, 1e-3) - 1.0);
 
     vec2 pixel = gl_FragCoord.xy;
     vec3 Lo = vec3(0.0);
 
-    // Güneş
+    // Sun
     if (CQ_Frame.SunDirection.w > 0.5)
     {
         vec3 L = normalize(-CQ_Frame.SunDirection.xyz);
@@ -672,7 +680,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         Lo += direct * mix(CQ_Frame.ShadowColor.rgb, vec3(1.0), shadow);
     }
 
-    // Nokta ışıklar
+    // Point lights
     int pointCount = min(CQ_Frame.AmbientParams.z, CQ_MAX_POINT_LIGHTS);
     for (int i = 0; i < pointCount; ++i)
     {
@@ -687,7 +695,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         Lo += CQ_EvaluateBRDF(s, V, L, pl.ColorIntensity.rgb * att, F0, energyCompensation);
     }
 
-    // Spot ışıklar
+    // Spot lights
     int spotCount = min(CQ_Frame.AmbientParams.w, CQ_MAX_SPOT_LIGHTS);
     for (int i = 0; i < spotCount; ++i)
     {
@@ -706,17 +714,17 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         Lo += CQ_EvaluateBRDF(s, V, L, sl.ColorIntensity.rgb * att, F0, energyCompensation);
     }
 
-    // Alan ışıkları
+    // Area lights
     int areaCount = min(CQ_Frame.DebugParams.y, CQ_MAX_AREA_LIGHTS);
     for (int i = 0; i < areaCount; ++i)
         Lo += CQ_AreaLightContribution(s, CQ_Lights.AreaLights[i], V, F0, energyCompensation);
 
-    // Dolaylı ışık
+    // Indirect light
     vec3 F = CQ_F_SchlickRoughness(NdotV, F0, roughness);
     vec3 kD = (1.0 - F) * (1.0 - s.Metallic);
 
-    // Unity gibi: statik nesne lightmap'ten; diğerleri ışık problarından (problar gökyüzü dahil dolaylı ışığı taşır, ortam ışığının yerine
-    // geçer), prob yoksa gökyüzü / ortam renginden
+    // As in Unity: a static object from the lightmap; the others from the light probes (the probes carry the indirect light including the
+    // sky and replace the ambient light), from the sky / ambient colour if there are no probes
     vec3 irradiance;
     bool probeFound = false;
     if (CQ_Frame.FeatureFlags.y == 1 && u_Lightmapped == 1)
@@ -726,8 +734,9 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         irradiance = CQ_APVIrradiance(s.Position, s.Normal, probeFound);
         if (!probeFound)
             irradiance = CQ_AmbientDiffuse(s.Normal);
-        // Ray Traced GI (Lumen benzeri): ışın izlenen prob hacmi ortam ışığının yerine geçer (gökyüzü görünürlüğü, renk taşması,
-        // ışıyan yüzeyler, çoklu sekme); hacmin dışında / kenarında eski ortam ışığına yumuşak geçiş. Pişmiş lightmap korunur
+        // Ray Traced GI (Lumen-like): the ray-traced probe volume replaces the ambient light (sky visibility, colour bleeding,
+        // emissive surfaces, multiple bounces); a soft transition to the old ambient light outside / at the edge of the volume.
+        // A baked lightmap is kept
         if (CQ_Frame.GIVolume0.w > 0.0)
         {
             float giCoverage, skyVisibility;
@@ -737,7 +746,8 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
                 vec3 giLight = gi * CQ_Frame.GIVolume2.z;
                 gi = giLight + CQ_AmbientDiffuse(s.Normal) * CQ_Frame.GIVolume2.w;
                 irradiance = mix(irradiance, gi, giCoverage);
-                // Gökyüzü yansıması da gökyüzünü gören pay kadar (Skylight Leaking ile en az o kadar); kalan pay çevrenin GI ışığı
+                // The sky reflection too only by the share that sees the sky (at least as much as Skylight Leaking); the remaining
+                // share is the surroundings' GI light
                 float vis = max(skyVisibility, CQ_Frame.GIVolume2.w);
                 g_CQSkySpecularVisibility = mix(1.0, vis, giCoverage);
                 g_CQGISpecularFill = giLight * (1.0 - vis) * giCoverage;
@@ -746,7 +756,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     }
 
     vec3 R = reflect(-V, s.Normal);
-    // Pürüzlülük arttıkça yansıma normale doğru kayar (Frostbite)
+    // As roughness increases the reflection shifts toward the normal (Frostbite)
     R = mix(R, s.Normal, roughness * roughness);
     vec3 prefiltered = CQ_SpecularEnvironment(R, roughness, s.Position);
 #ifndef CQ_TEXTURE_BUDGET_16
@@ -774,7 +784,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     return vec4(color, s.Alpha);
 }
 
-// HDR çıktı kapalıysa (eski yol) burada ton eşleme + gamma uygulanır
+// If HDR output is off (the old path), tone mapping + gamma are applied here
 vec4 CQ_FinalizeOutput(vec4 c)
 {
     if (CQ_Frame.FeatureFlags.x == 1)

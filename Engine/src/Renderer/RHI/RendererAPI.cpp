@@ -115,7 +115,7 @@ namespace Conqueror
             out = Backend::Direct3D11;
             return true;
         }
-        return false;   // "auto" ya da bilinmeyen
+        return false;   // "auto" or unknown
     }
 
     RendererAPI::Backend RendererAPI::ResolveBackend(int argc, char** argv, const std::string& requested)

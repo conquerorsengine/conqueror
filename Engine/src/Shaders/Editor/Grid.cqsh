@@ -1,8 +1,8 @@
 #language GLSL
-// Sonsuz editör ızgarası: tam ekran üçgen + ışın/düzlem kesişimi.
-// 10'luk LOD seviyeleri: her seviyenin görünürlüğü, hücresinin ekrandaki piksel boyutunun SÜREKLİ
-// bir fonksiyonu; bu yüzden seviye geçişlerinde sınır/sıçrama olmaz (Unity sahne ızgarası gibi).
-// Eksenler renklidir (X kırmızı, Z mavi, 2D'de Y yeşil).
+// The infinite editor grid: a full-screen triangle + a ray / plane intersection.
+// LOD levels by 10: each level's visibility is a CONTINUOUS function of its cell's pixel size
+// on screen; so there is no boundary / jump at the level transitions (like the Unity scene grid).
+// The axes are coloured (X red, Z blue, Y green in 2D).
 #type vertex
 #version 450 core
 
@@ -19,8 +19,9 @@ vec3 Unproject(vec2 ndc, float z)
 void main()
 {
     vec2 pos = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
-    // Uzak düzlem (z=+1) kullanılmaz: 100 km'lik uzak düzlemde w, iki büyük sayının farkıdır ve
-    // ~%4 hata verir -> ışın her karede oynar, eksen çizgileri titrer. z=0 noktası iyi koşulludur.
+    // The far plane (z=+1) is not used: on a 100 km far plane w is the difference of two large
+    // numbers and gives ~4 % error -> the ray moves every frame, the axis lines flicker. The z=0
+    // point is well conditioned.
     v_Near = Unproject(pos, -1.0);
     v_Mid = Unproject(pos, 0.0);
     gl_Position = vec4(pos, 0.0, 1.0);
@@ -38,64 +39,66 @@ in vec3 v_Mid;
 
 uniform mat4 u_ViewProjection;
 uniform vec3 u_CameraPos;
-uniform int u_Plane = 0;              // 0 XZ (3D zemin), 1 XY (2D)
-uniform float u_BaseSize = 1.0;       // en küçük temel hücre (m)
+uniform int u_Plane = 0;              // 0 XZ (3D ground), 1 XY (2D)
+uniform float u_BaseSize = 1.0;       // the smallest base cell (m)
 uniform float u_Opacity = 1.0;
-uniform float u_FadeDistance = 0.0;   // 0 = otomatik
+uniform float u_FadeDistance = 0.0;   // 0 = automatic
 uniform int u_LinearOutput = 1;
 uniform int u_Orthographic = 0;
 uniform vec3 u_MinorColor = vec3(0.86);
 uniform vec3 u_MajorColor = vec3(1.0);
-uniform int u_Background = 0;         // 1: arka plan katmanı (2D görünüm; her şey ızgaranın önünde)
-uniform float u_DepthErrorQuad = 0.0;   // derinlik kuantalamasının mesafe hatası: d² · bu (perspektif)
-uniform float u_DepthErrorConst = 0.0;  // ortografik: sabit
-// 1: sahne derinliğinin örnekleri piksel merkezinde değil (MSAA: örnek başına derinlik testi ya da örnek 0'dan çözülmüş derinlik)
+uniform int u_Background = 0;         // 1: a background layer (2D view; everything in front of the grid)
+uniform float u_DepthErrorQuad = 0.0;   // the distance error of the depth quantisation: d² · this (perspective)
+uniform float u_DepthErrorConst = 0.0;  // orthographic: constant
+// 1: the scene depth samples are not at the pixel centre (MSAA: a per-sample depth test or the depth resolved from sample 0)
 uniform int u_SampleSpread = 0;
-// 1: son görüntünün üstüne (kenar yumuşatma ve ton eşlemeden sonra, TAA'ya girmeden; EditorGrid::RenderDeferred). Derinlik testi
-// sahne derinliğinden elle yapılır, karışım doğrusal uzayda u_Below (son görüntünün kopyası) ile
+// 1: over the final image (after anti-aliasing and tone mapping, without going into TAA; EditorGrid::RenderDeferred). The depth
+// test is done by hand from the scene depth, the blend in linear space with u_Below (a copy of the final image)
 uniform int u_Composite = 0;
-uniform mat4 u_InvViewProjection;       // titreşimsiz (composite)
-uniform sampler2D u_SceneDepth;         // sahne derinliği (bu karenin titreşimiyle çizildi)
-uniform sampler2D u_Below;              // son görüntü (sRGB)
-uniform vec2 u_JitterNDC = vec2(0.0);   // sahnenin bu karedeki alt piksel titreşimi
+uniform mat4 u_InvViewProjection;       // unjittered (composite)
+uniform sampler2D u_SceneDepth;         // the scene depth (drawn with this frame's jitter)
+uniform sampler2D u_Below;              // the final image (sRGB)
+uniform vec2 u_JitterNDC = vec2(0.0);   // the scene's subpixel jitter this frame
 uniform vec2 u_OutputSize = vec2(1.0);
-uniform sampler2D u_CoverageHistory;    // önceki karenin birikmiş örtme payı (ızgara düzlemi üstünde)
+uniform sampler2D u_CoverageHistory;    // the accumulated coverage of the previous frame (on the grid plane)
 uniform int u_CoverageHistoryValid = 0;
-uniform mat4 u_PrevViewProjection;      // önceki karenin titreşimsiz görüş-izdüşümü
+uniform mat4 u_PrevViewProjection;      // the previous frame's unjittered view-projection
 uniform float u_CoverageFeedback = 0.9;
-uniform int u_CoverageStill = 0;        // 1: kamera duruyor (geçmiş yalnız yukarıdan kırpılır, birikim uzun)
-uniform sampler2D u_ObjectVelocity;     // nesne hareket vektörleri (sahnenin iç çözünürlüğünde; w: 0 durağan, 1 hareket eden nesne,
-uniform int u_HasObjectVelocity = 0;    // 2 nesnenin önceki karedeki yeri, 3 yeni beliren sprite)
-// 355: tam derinlik: görünümün bu karedeki opak çizimleri titreşimsiz, çıktı çözünürlüğünün u_ExactFactor katında (piksel başına
-// u_ExactFactor² örnek, konumları kesin bilinir; EditorGrid.cpp)
+uniform int u_CoverageStill = 0;        // 1: the camera is still (the history is clipped only from above, a long accumulation)
+uniform sampler2D u_ObjectVelocity;     // the object motion vectors (at the scene's internal resolution; w: 0 static, 1 a moving object,
+uniform int u_HasObjectVelocity = 0;    // 2 an object's place in the previous frame, 3 a newly appearing sprite)
+// 355: exact depth: this frame's opaque draws of the view without jitter, at u_ExactFactor times the output resolution
+// (u_ExactFactor² samples per pixel, their positions known exactly; EditorGrid.cpp)
 uniform int u_HasExact = 0;
 uniform sampler2D u_ExactDepth;
-uniform sampler2D u_ExactWide;          // pikselin çevresindeki (1.5 iç piksel) örneklerin en yakın / en uzak doğrusal uzaklığı (ExactDepthRange.cqsh)
+uniform sampler2D u_ExactWide;          // the nearest / farthest linear distance of the samples around the pixel (1.5 internal pixels) (ExactDepthRange.cqsh)
 uniform int u_ExactFactor = 3;
-uniform vec2 u_ExactJitter = vec2(0.0);  // tam derinliğin bu karedeki kaydırması (çıktı pikseli; dururken birikim için): görüntü +kaydırma kadar kayar
-uniform vec2 u_ProjZ = vec2(-1.0, -0.2);  // izdüşümün (2,2), (3,2) öğeleri: uzaklık = (3,2) / (z_ndc + (2,2))
-layout(location = 1) out vec2 CoverageOut;   // composite: bu karenin birikmiş örtme payı (sahneye çizerken bu ek maskelenir)
+uniform vec2 u_ExactJitter = vec2(0.0);  // the exact depth's offset this frame (output pixels; for accumulation while still): the image shifts by +offset
+uniform vec2 u_ProjZ = vec2(-1.0, -0.2);  // the projection's (2,2), (3,2) elements: distance = (3,2) / (z_ndc + (2,2))
+layout(location = 1) out vec2 CoverageOut;   // composite: this frame's accumulated coverage (this attachment is masked while drawing into the scene)
 
-// Ben Golus "pristine grid" uyarlaması: AA'lı, moiré'siz, SABİT piksel kalınlığında çizgiler.
-// (Hücre oranlı kalınlık üst LOD seviyelerinde çizgileri metrelerce kalınlaştırırdı.)
+// An adaptation of Ben Golus' "pristine grid": anti-aliased, moiré-free lines of a CONSTANT pixel
+// width. (A thickness proportional to the cell would make the lines metres thick at the upper LOD
+// levels.)
 float GridLines(vec2 uv, float pixelWidth)
 {
-    vec2 deriv = fwidth(uv) * 2.0;                 // gridUV birimi = yarım hücre
-    vec2 gridUV = 1.0 - abs(fract(uv) * 2.0 - 1.0); // çizgide 0
+    vec2 deriv = fwidth(uv) * 2.0;                 // gridUV unit = half a cell
+    vec2 gridUV = 1.0 - abs(fract(uv) * 2.0 - 1.0); // 0 on the line
     vec2 target = clamp(deriv * pixelWidth, vec2(0.0), vec2(0.5));
     vec2 drawWidth = max(target, deriv);
     vec2 aa = deriv * 1.5;
     vec2 g = smoothstep(drawWidth + aa, drawWidth - aa, gridUV);
     g *= clamp(target / drawWidth, 0.0, 1.0);
-    // Hücreler pikselden küçülünce ortalama yoğunluğa düş (moiré yok)
+    // When the cells get smaller than a pixel, fall to the average density (no moiré)
     g = mix(g, target, clamp(deriv * 2.0 - 1.0, 0.0, 1.0));
     return mix(g.x, 1.0, g.y);
 }
 
-// Composite: ızgaranın bu pikselde sahnedeki nesnelerin önünde kalan payı (0..1). Sahne bu karede titreşimle çizildi: sahne dokusundaki
-// örnek c, titreşimsiz (c - titreşim) konumunu gösterir; pikselin titreşimsiz konumu dokuda uv + titreşim'e düşer. Çevresindeki 4 örneğin
-// her biri, eskiden sahneye çizilirken olduğu gibi, kendi ışınının zemin düzlemiyle kesiştiği derinlikle (aynı öne alma payıyla) sınanır
-// ve çift doğrusal ağırlıkla toplanır: nesne kenarında yumuşak, titreşimle kıpırdamaz; zemine eş düzlemli yüzeyde eskisi gibi ızgara görünür
+// Composite: the share of the grid that stays in front of the scene's objects in this pixel (0..1). The scene was drawn with jitter this
+// frame: the sample c in the scene texture shows the unjittered (c - jitter) position; the pixel's unjittered position falls at uv + jitter
+// in the texture. Each of the 4 samples around it is tested, as when it used to be drawn into the scene, with the depth where its own ray
+// meets the ground plane (with the same pull-forward margin) and summed with bilinear weights: soft at an object's edge, it does not wiggle
+// with the jitter; on a surface coplanar with the ground the grid shows as before
 float SceneCoverageAt(vec2 fragCoord, float pull)
 {
     ivec2 sz = textureSize(u_SceneDepth, 0);
@@ -112,7 +115,7 @@ float SceneCoverageAt(vec2 fragCoord, float pull)
         float sceneDepth = texelFetch(u_SceneDepth, t, 0).r;
         if (sceneDepth >= 1.0)
         {
-            cover += w;   // gökyüzü
+            cover += w;   // sky
             continue;
         }
         vec2 ndc = (vec2(t) + 0.5) / vec2(sz) * 2.0 - 1.0 - u_JitterNDC;
@@ -132,12 +135,13 @@ float SceneCoverageAt(vec2 fragCoord, float pull)
     return cover;
 }
 
-// 355: tam derinlikten örtme payı: pikselin her örneği kendi ışınıyla zemin düzlemini keser, ızgara noktası (aynı öne alma payıyla)
-// o örneğin derinliğinin önündeyse görünür. Birikim yok: kamera dururken kare kare aynı, hareket ederken bu karenin kendisi
+// 355: coverage from the exact depth: every sample of the pixel cuts the ground plane with its own ray, and the grid point (with
+// the same pull-forward margin) is visible if it is in front of that sample's depth. No accumulation: identical frame to frame
+// while the camera is still, this frame itself while moving
 float ExactCoverage(ivec2 ip, float pull)
 {
-    // Işının uçları izdüşüm bölmesinden önce NDC'nin doğrusal fonksiyonu: ters matrisin sütunlarıyla örnek başına iki çarpma-toplama.
-    // Karşılaştırma için noktanın yalnız z / w'si gerekir (matrisin 3. / 4. satırı)
+    // The ends of the ray are a linear function of the NDC before the projective divide: two multiply-adds per sample with the
+    // columns of the inverse matrix. Only the point's z / w is needed for the comparison (the 3rd / 4th row of the matrix)
     mat4 inv = u_InvViewProjection;
     vec4 rowZ = vec4(u_ViewProjection[0][2], u_ViewProjection[1][2], u_ViewProjection[2][2], u_ViewProjection[3][2]);
     vec4 rowW = vec4(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3], u_ViewProjection[3][3]);
@@ -149,7 +153,7 @@ float ExactCoverage(ivec2 ip, float pull)
         float sceneDepth = texelFetch(u_ExactDepth, ip * u_ExactFactor + sub, 0).r;
         if (sceneDepth >= 1.0)
         {
-            cover += 1.0;   // gökyüzü
+            cover += 1.0;   // sky
             continue;
         }
         vec2 ndc = (vec2(ip) + (vec2(sub) + 0.5) / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0;
@@ -185,7 +189,8 @@ vec2 ExactAccumulate(float c)
     ivec2 hsz = textureSize(u_CoverageHistory, 0);
     vec2 hist = texelFetch(u_CoverageHistory, clamp(ivec2(px), ivec2(0), hsz - 1), 0).rg;
     float n = max(hist.y - floor(hist.y / 64.0 + 1e-3) * 64.0, 1.0);
-    // Kaydırma payı en çok bir alt örnek hücresi kadar değiştirir: çok farklıysa sahne değişmiştir (geçmiş atılır)
+    // The offset changes it by at most one subsample cell: if it is very different the scene has changed (the
+    // history is dropped)
     if (abs(hist.x - c) > 0.5)
         return vec2(c, 1.0);
     return vec2(mix(c, hist.x, min(n / (n + 1.0), 0.94)), min(n + 1.0, 63.0));
@@ -196,11 +201,11 @@ float LinearDistance(float depth)
     return depth >= 1.0 ? 1e30 : u_ProjZ.y / (depth * 2.0 - 1.0 + u_ProjZ.x);
 }
 
-// Tam derinlik bu pikselde sahneyle aynı yüzeyleri mi gösteriyor: sahnenin titreşimli derinliğinin bu pikseldeki 4 örneğinden en yakını,
-// tam derinliğin çevresindeki (bir iç piksel + titreşim kadar) örneklerin aralığıyla karşılaştırılır. Sahnede daha yakın bir yüzey varsa
-// (kaydedilmeyen çizim: billboard, alfa kesmeli örnek, graph kesmeli malzeme) ya da çevredeki bütün tam derinlik örnekleri sahnenin
-// önündeyse (sahnede olmayan yüzey) bu piksel sahne derinliğinden bulunur. Küplerin arasındaki ince aralıkta sahne örneği küpe düşse de
-// çevrede küp derinliği vardır: tam derinlik kullanılır
+// Does the exact depth show the same surfaces as the scene in this pixel: the nearest of the 4 samples of the scene's jittered depth in
+// this pixel is compared with the range of the exact depth's samples around it (one internal pixel + the jitter). If there is a nearer
+// surface in the scene (an unrecorded draw: a billboard, an alpha-tested instance, a graph-clipped material) or if all exact depth
+// samples around are in front of the scene (a surface not in the scene) this pixel is found from the scene depth. In the thin gap
+// between cubes the exact depth is used, since there is cube depth around even if the scene sample falls on a cube
 bool ExactMatchesScene(vec2 fragCoord)
 {
     ivec2 sz = textureSize(u_SceneDepth, 0);
@@ -213,7 +218,8 @@ bool ExactMatchesScene(vec2 fragCoord)
         ivec2 t = clamp(b + ivec2(k & 1, k >> 1), ivec2(0), sz - 1);
         sceneNear = min(sceneNear, LinearDistance(texelFetch(u_SceneDepth, t, 0).r));
     }
-    // Tam aralığın o çevredeki en yakını / en uzağı (EditorGrid.cpp: iç çözünürlükte 1.5 iç piksel, çıktı pikseli biriminde yukarı yuvarlanmış)
+    // The nearest / farthest of the exact range around it (EditorGrid.cpp: 1.5 internal pixels at the internal resolution, rounded up in output
+    // pixels)
     vec2 r = texelFetch(u_ExactWide, ivec2(fragCoord), 0).rg;
     float exactNear = r.x;
     float exactFar = r.y;
@@ -224,11 +230,11 @@ bool ExactMatchesScene(vec2 fragCoord)
     return true;
 }
 
-// Tek karelik örtme payı nesne kenarında titreşimle değişir (kenarın hangi örneğe düştüğü karede bir değişir): kenarlarda ince
-// parıltı olurdu. Pay, ızgara düzlemindeki noktanın önceki karedeki yerinden (düzlem bilindiği için kesin) geri izdüşülüp
-// biriktirilir; artı biçimli komşuluğun en küçük / en büyük değerine kırpılır (hareket eden nesnenin kenarında iz kalmaz,
-// tamamen açık / kapalı yerde pay tam 1 / 0'dır). Çizgilerin kendisi her karede yeniden hesaplanır, birikmez
-// Dönen: x pay, y geçmişteki örnek sayısı (kamera dururken pikselin kümülatif ortalaması: n. örneğin payı 1 / n)
+// A single frame's coverage changes with the jitter at an object's edge (which sample the edge falls on changes every other frame): there would be a thin
+// shimmer at the edges. The coverage is reprojected from the previous frame's place of the point on the grid plane (exact since the plane is known)
+// and accumulated; clipped to the minimum / maximum of the plus-shaped neighbourhood (no trail at a moving object's edge,
+// the coverage is exactly 1 / 0 where it is fully open / closed). The lines themselves are recomputed every frame, they do not accumulate
+// Returns: x the coverage, y the sample count in the history (the pixel's cumulative mean while the camera is still: the n-th sample's share is 1 / n)
 vec2 TemporalCoverage(vec3 world, float pull)
 {
     vec2 px = gl_FragCoord.xy;
@@ -243,10 +249,11 @@ vec2 TemporalCoverage(vec3 world, float pull)
     }
     if (u_CoverageHistoryValid == 0)
         return vec2(c, 1.0);
-    // Nesne bu pikselde ya da 3x3 komşusunda hareket etti, belirdi ya da buradan ayrıldı (silindi / gizlendi / sürüklendi): geçmişteki
-    // pay o nesneye aittir, bu karenin payı kullanılır (291 / 292). Komşuluk kırpması yalnız hareket eden kenarı düzeltiyordu; duvarın
-    // dibi gibi durağan bir örtme kenarında (artı komşulukta hem 0 hem 1) silinen ya da duvarın üstünden sürüklenen küpün bıraktığı
-    // "örtülü" pay %93 ağırlıkla kalıyor, küpün yerinde ızgara çizgileri 1 saniye kadar yavaşça beliriyordu
+    // The object moved, appeared or left (deleted / hidden / dragged) in this pixel or its 3x3 neighbourhood: the coverage in the
+    // history belongs to that object, this frame's coverage is used (291 / 292). The neighbourhood clipping only fixed the moving
+    // edge; at a static coverage edge like the foot of a wall (both 0 and 1 in the plus neighbourhood) the "covered" share left by a
+    // deleted cube or one dragged over the wall stayed at 93 % weight, and the grid lines appeared slowly for about 1 second in the
+    // cube's place
     if (u_HasObjectVelocity == 1)
     {
         ivec2 vsz = textureSize(u_ObjectVelocity, 0);
@@ -262,8 +269,8 @@ vec2 TemporalCoverage(vec3 world, float pull)
     if (any(lessThan(puv, vec2(0.0))) || any(greaterThan(puv, vec2(1.0))))
         return vec2(c, 1.0);
     float h = texture(u_CoverageHistory, puv).r;
-    // g kanalı: örnek sayısı (en çok 63) + 64 x (2 x titreme sayacı + geçen karede yukarıdan kırpıldı); 16 bit kayan noktada 2048'e kadar tam.
-    // Paketli değer süzgeçsiz okunur (en yakın texel): çift doğrusal okuma komşu piksellerin sayaçlarını karıştırıyordu
+    // The g channel: the sample count (at most 63) + 64 x (2 x the flicker counter + clipped from above in the last frame); exact up to 2048
+    // in 16-bit float. The packed value is read unfiltered (nearest texel): a bilinear read mixed the counters of neighbouring pixels
     ivec2 hsz = textureSize(u_CoverageHistory, 0);
     float packed = texelFetch(u_CoverageHistory, clamp(ivec2(puv * vec2(hsz)), ivec2(0), hsz - 1), 0).g;
     float bits = floor(packed / 64.0 + 1e-3);
@@ -272,42 +279,44 @@ vec2 TemporalCoverage(vec3 world, float pull)
     bool clampedBefore = bits - flicker * 2.0 > 0.5;
     if (u_CoverageStill == 1)
     {
-        // Kamera dururken geçmiş yalnız yukarıdan kırpılır (yeni beliren nesnenin arkasında ızgara hemen gizlenir). İnce nesne (hedef
-        // tahtasının direği) iç çözünürlükte pikselden incedir: titreşimin bazı karelerinde hiçbir derinlik örneğine düşmez, artı komşuluk
-        // tamamen "açık" görünür ve aşağıdan kırpma birikmiş payı 1'e atıyordu; direğin arkasından geçen eksen çizgisi kare kare görünüp
-        // kayboluyordu (TAA + NIS). Hareket eden / silinen / gizlenen nesne yukarıda hız tamponuyla zaten bu karenin payını alır.
-        // 337 / 353: ince açıklıkta (küplerin arası) tersi oluyordu: titreşimin bazı karelerinde aralığa hiçbir derinlik örneği düşmüyor,
-        // artı komşuluk tamamen "örtülü" görünüyor, yukarıdan kırpma birikmiş payı 0'a atıyordu; aralıktan görünen eksen çizgisi 18
-        // karelik titreşim döngüsüyle bir kaybolup yavaşça geri geliyordu (101 -> 47 seviye). Kırpma karede bir gelip giden pikselde
-        // (TAA'nın titreme tutması gibi sayaçla) yapılmaz; sürekli kırpılan pikselde (gerçekten yeni beliren nesne) eskisi gibi hemen yapılır
+        // While the camera is still the history is clipped only from above (the grid hides at once behind a newly appearing object). A thin
+        // object (the post of the target board) is thinner than a pixel at the internal resolution: in some frames of the jitter it falls on
+        // no depth sample, the plus neighbourhood looks fully "open" and clipping from below threw the accumulated share to 1; the axis line
+        // passing behind the post appeared and disappeared frame by frame (TAA + NIS). An object moving / deleted / hidden already takes this
+        // frame's share above with the velocity buffer. 337 / 353: in a thin opening (between cubes) the reverse happened: in some frames of
+        // the jitter no depth sample fell into the gap, the plus neighbourhood looked fully "covered", and clipping from above threw the
+        // accumulated share to 0; the axis line seen through the gap disappeared once and came back slowly with the 18-frame jitter cycle
+        // (101 -> 47 levels). The clipping is not done on a pixel that comes and goes every other frame (with a counter like TAA's flicker
+        // hold); on a pixel clipped continuously (a really new object) it is done at once as before
         bool wouldClamp = h > hi + 0.02;
         flicker = clamp(flicker - 1.0 + ((wouldClamp != clampedBefore) ? 6.0 : 0.0), 0.0, 12.0);
         if (flicker < 6.0)
             h = min(h, hi);
-        // Dururken sıfırlanan (açılan / silinen nesnenin yeri) piksel önce kendi örneklerinin eşit ağırlıklı ortalamasıyla oturur, sonra %93
-        // geçmişle sürer. Daha uzun birikim (%98'e kadar) silinen küpün yerinde duvarın dibindeki çizgiyi bir saniye noktalı bırakıyordu
+        // A pixel reset while still (the place of an opened / deleted object) first settles with the equal-weight mean of its own samples,
+        // then goes on with 93 % history. A longer accumulation (up to 98 %) left the line at the foot of the wall dotted for a second in
+        // the place of a deleted cube
         return vec2(mix(c, h, min(n / (n + 1.0), 0.93)), min(n + 1.0, 63.0) + 64.0 * (flicker * 2.0 + (wouldClamp ? 1.0 : 0.0)));
     }
-    // Hareket ederken artı komşuluğa iki yandan kırpılır ve sabit ağırlık (u_CoverageFeedback). 353: ileri geri giderken küplerin arasından
-    // görünen eksen çizgisi aynı nedenle kare kare kayboluyordu: kırpma karede bir gelip giden pikselde yapılmaz (yukarıdaki sayaç);
-    // kenarın gerçekten kaydığı pikselde (paralaks, sürekli kırpılır) yapılır
-    // 355: hareket ederken sayaç kırpmayı atlatmaz: kenar her karede kaydığı için sayaç hızla yükseliyor, kırpılmayan eski "açık" pay
-    // küplerin üstünde ızgara çizgisi parçası bırakıyordu. Bu yol artık yalnız tam derinliğin sahneyle uyuşmadığı pikselde kullanılır
-    // (ince aralıklar tam derinlikle doğru); sayaç dururken kullanılmak üzere güncellenir
+    // While moving it is clipped from both sides to the plus neighbourhood with a fixed weight (u_CoverageFeedback). 353: while going back and forth the axis line
+    // seen between the cubes disappeared frame by frame for the same reason: the clipping is not done on a pixel that comes and goes every other frame (the counter above);
+    // it is done on a pixel where the edge really shifts (parallax, clipped continuously)
+    // 355: while moving the counter does not skip the clipping: since the edge shifts every frame the counter rose fast, and the old unclipped "open" share
+    // left a piece of grid line on top of the cubes. This path is now used only on pixels where the exact depth does not match the scene
+    // (thin gaps are correct with the exact depth); the counter is updated to be used while still
     bool wouldClampM = h > hi + 0.02 || h < lo - 0.02;
     flicker = clamp(flicker - 1.0 + ((wouldClampM != clampedBefore) ? 6.0 : 0.0), 0.0, 12.0);
     h = clamp(h, lo, hi);
     return vec2(mix(c, h, u_CoverageFeedback), min(n + 1.0, 1.0 / (1.0 - u_CoverageFeedback)) + 64.0 * (flicker * 2.0 + (wouldClampM ? 1.0 : 0.0)));
 }
 
-// Tek bir eksen çizgisi (piksel genişliği sabit). Piksel alanı kadar örtme (kutu süzgeci): çizgiye ekran uzayı uzaklık (türev vektörünün
-// boyu; fwidth'in |dx| + |dy|'si yatık çizgide kalınlığı değiştirir) ve 1 piksellik doğrusal geçiş. Bu profilde pikseller boyunca toplam
-// yoğunluk çizginin alt piksel konumundan bağımsız olarak hep 'pixels'tır (214: eski düz çekirdek + smoothstep kenarı, çizgi uzaklaşırken
-// / yakınlaşırken ekranda kaydıkça kareden kareye %5-10, en çok %24 parlaklık ve 2 <-> 3 piksel kalınlık sıçraması yapıyordu)
-// 214 (ikinci kısım): çizgi kutusu piksel ayak izinin çadır süzgeciyle (yarıçap 1 piksel) katlanır. Kutu + 1 piksellik doğrusal kenar
-// profilinde toplam yoğunluk sabitti ama çizgi piksel altı kaydıkça "3 tam piksel" ile "2 tam + 2 yarım piksel" arasında gidip geliyordu:
-// görünen kalınlık (RMS genişlik) %15.5 oynuyor, yakınlaşıp uzaklaşırken kırmızı eksen hafifçe büyüyüp küçülüyordu. Çadır süzgeçli
-// kutunun örneklenmiş genişliği kaymadan bağımsızdır (%0), tepe değeri 1 ve toplamı yine 'pixels'
+// A single axis line (a constant pixel width). Coverage over the pixel area (a box filter): the screen-space distance to the line (the length of the derivative
+// vector; fwidth's |dx| + |dy| changes the thickness on a slanted line) and a 1-pixel linear transition. With this profile the total density across the pixels
+// is always 'pixels' independent of the line's subpixel position (214: the old flat core + a smoothstep edge jumped by 5-10 %, at most 24 % in brightness
+// and between 2 <-> 3 pixels in thickness from frame to frame as the line slid on screen while moving away / closer)
+// 214 (second part): the line box is convolved with the tent filter of the pixel footprint (radius 1 pixel). With the box + 1-pixel linear edge
+// profile the total density was constant but as the line slid subpixel it went back and forth between "3 full pixels" and "2 full + 2 half pixels":
+// the visible thickness (the RMS width) changed by 15.5 %, and the red axis grew and shrank slightly while zooming in and out. The sampled width of the
+// tent-filtered box is independent of the shift (0 %), its peak is 1 and its total is still 'pixels'
 float TentCDF(float x)
 {
     return x <= -1.0 ? 0.0 : x <= 0.0 ? 0.5 * (x + 1.0) * (x + 1.0) : x <= 1.0 ? 1.0 - 0.5 * (1.0 - x) * (1.0 - x) : 1.0;
@@ -340,29 +349,30 @@ void main()
     float pull = 0.0;
     if (u_Background == 0)
     {
-        // Zeminle eşit derinlik yarışı (z-fighting) olmasın: ızgara kameraya doğru yalnızca gerektiği kadar öne alınır:
-        //   - derinlik tamponunun kuantalama hatası (mesafenin karesiyle büyür),
-        //   - yalnız MSAA'da: örnek konumları pikselin merkezinden yarım piksele kadar uzakta, o sürede zeminin ışın boyunca uzaklığı
-        //     fwidth(gridDist) / 2 kadar değişir (yatık bakışta büyük, tepeden bakışta küçük).
-        // Tek örnekli hedefte (TAA / FSR / SMAA / FXAA titreşimi dahil) sahne derinliği pikselin kendi (titreşimli) merkezindedir;
-        // ızgara aynı titreşimle çizilir ve son görüntüde her derinlik örneğinin ışını tam yeniden kurulur, yani o pay gerekmez.
-        // 297: MSAA olmayan görünümde de o pay uygulanıyordu: 30 m civarından sonra 3 cm'yi aşıp y = 0'ın 3 cm üstündeki Parkour
-        // platformunun (P1) üstünde ızgarayı gösteriyordu, yaklaşınca ızgara kayboluyordu. (Eskiden mesafeyle doğrusal %0.15 pay da
-        // vardı: aynı nedenle pistin asfaltının içinden görünüyordu.) Derinlik testi örnek başına yapıldığından duvar, kutu, merdiven
-        // gibi nesnelerin kenarları temiz kalır.
+        // No equal-depth fight (z-fighting) with the ground: the grid is pulled toward the camera only as much as needed:
+        //   - the quantisation error of the depth buffer (grows with the square of the distance),
+        //   - with MSAA only: the sample positions are up to half a pixel away from the pixel centre, over which the ground's distance along the ray
+        //     changes by fwidth(gridDist) / 2 (large at a grazing view, small from above).
+        // On a single-sample target (TAA / FSR / SMAA / FXAA jitter included) the scene depth is at the pixel's own (jittered) centre;
+        // the grid is drawn with the same jitter and the ray of every depth sample is rebuilt exactly in the final image, so that margin is not needed.
+        // 297: that margin was applied in a non-MSAA view too: beyond about 30 m it exceeded 3 cm and showed the grid on top of the Parkour
+        // platform (P1) 3 cm above y = 0, and the grid disappeared when getting closer. (There used to be a linear 0.15 % margin with distance too:
+        // for the same reason it showed through the track's asphalt.) Since the depth test is done per sample, the edges of objects like walls, boxes
+        // and stairs stay clean.
         float gridDist = length(world - u_CameraPos);
         float slope = u_SampleSpread == 1 ? min(fwidth(gridDist), gridDist * 0.05) : 0.0;
         pull = max(0.002, 0.75 * slope) + (u_DepthErrorQuad * gridDist * gridDist + u_DepthErrorConst) * 2.0;
         vec4 pc = u_ViewProjection * vec4(world - normalize(dir) * pull, 1.0);
         gridDepth = clamp(pc.z / pc.w * 0.5 + 0.5, 0.0, 1.0);
     }
-    // Arka plan modunda ızgara gökyüzünün hemen önünde durur: sahnedeki her şey onun önünde görünür
+    // In background mode the grid stays right in front of the sky: everything in the scene shows in
+    // front of it
     gl_FragDepth = u_Background == 1 ? 0.99999 : gridDepth;
 
-    // LOD. Seviye k'nin hücresi u_BaseSize * 10^k; görünürlüğü yalnızca o hücrenin ekrandaki piksel
-    // boyutuna bağlı (6 px altında yok, 40 px üstünde tam). En küçük görünür seviyeden başlayıp 4 seviye
-    // değerlendirilir: aralık dışında kalanların ağırlığı zaten 0 (alt) ya da çizgileri üsttekilerle
-    // çakışıyor (üst), bu yüzden aralığın kayması görünür bir değişiklik yaratmaz.
+    // LOD. The cell of level k is u_BaseSize * 10^k; its visibility depends only on that cell's pixel
+    // size on screen (none below 6 px, full above 40 px). 4 levels are evaluated starting from the
+    // smallest visible level: those outside the range already have a weight of 0 (below) or their lines
+    // coincide with the upper ones (above), so the shift of the range creates no visible change.
     vec2 dCoord = fwidth(coord);
     float worldPerPixel = max(max(dCoord.x, dCoord.y), 1e-7);
     float firstLevel = max(floor(log(worldPerPixel * 4.0 / u_BaseSize) / log(10.0)), 0.0);
@@ -376,38 +386,40 @@ void main()
         float visible = smoothstep(4.0, 28.0, cellPixels);
         if (visible <= 0.0)
             continue;
-        // Büyük hücreli seviyeler daha belirgin (her 10. çizgi): biraz kalın ve daha opak; bu da piksel
-        // boyutunun sürekli fonksiyonu olduğundan LOD geçişinde sıçrama yok
+        // The levels with large cells are more prominent (every 10th line): a little thicker and more
+        // opaque; since this is a continuous function of the pixel size too, there is no jump in the
+        // LOD transition
         float emphasis = smoothstep(60.0, 500.0, cellPixels);
         float lines = GridLines(coord / size, mix(1.0, 1.6, emphasis)) * visible;
         alpha = max(alpha, lines * mix(0.5, 0.85, emphasis));
         majorness = max(majorness, lines * emphasis);
     }
     vec3 color = mix(u_MinorColor, u_MajorColor, clamp(majorness, 0.0, 1.0));
-    // 2D görünümün koyu gri zemininde aynı opaklık fazla parlak kalır (karıştırma doğrusal uzayda olduğundan
-    // açık çizgiler daha da parlak görünür); eksen çizgileri etkilenmez
+    // On the dark grey ground of the 2D view the same opacity stays too bright (since blending is in linear
+    // space, light lines look even brighter); the axis lines are not affected
     if (u_Plane == 1)
         alpha *= 0.25;
 
-    // Eksen çizgileri
+    // Axis lines
     vec3 xAxisColor = vec3(0.93, 0.26, 0.28);
     vec3 secondAxisColor = (u_Plane == 0) ? vec3(0.25, 0.48, 0.96) : vec3(0.42, 0.85, 0.30);
-    // 3 piksel: eski düz 2 piksel çekirdek + 1 piksellik yumuşak kenarlarla aynı görsel ağırlık (toplam yoğunluk)
-    float axisA = AxisLine(coord.y, 3.0);   // X ekseni boyunca (z=0 / y=0)
-    float axisB = AxisLine(coord.x, 3.0);   // Z (ya da Y) ekseni boyunca (x=0)
+    // 3 pixels: the same visual weight (total density) as the old flat 2-pixel core + 1-pixel soft edges
+    float axisA = AxisLine(coord.y, 3.0);   // along the X axis (z=0 / y=0)
+    float axisB = AxisLine(coord.x, 3.0);   // along the Z (or Y) axis (x=0)
     if (axisA > 0.0 || axisB > 0.0)
     {
-        // Eksen ızgaranın üstüne "over" bileşimiyle: katkısı örtmeyle doğru orantılı (eskiden sRGB renk karışımı ve alpha = max(...) ile
-        // kenar piksellerinde örtmeyle doğrusal değildi, çizgi kaydıkça parlaklığı oynuyordu)
+        // The axis over the grid with "over" compositing: its contribution is proportional to the coverage (it used to be non-linear in
+        // coverage at the edge pixels with an sRGB colour blend and alpha = max(...), and the brightness changed as the line moved)
         vec3 axisColor = axisA >= axisB ? xAxisColor : secondAxisColor;
         float axisAlpha = max(axisA, axisB) * 0.95;
-        // Renkler sRGB kodlu, bileşik geçiş doğrusal uzayda karıştırır: "over" da doğrusal uzayda
+        // The colours are sRGB-encoded, the composite pass blends in linear space: "over" in linear
+        // space too
         vec3 premul = SRGBToLinear(axisColor) * axisAlpha + SRGBToLinear(color) * alpha * (1.0 - axisAlpha);
         alpha = axisAlpha + alpha * (1.0 - axisAlpha);
         color = LinearToSRGB(premul / max(alpha, 1e-6));
     }
 
-    // Uzaklık solması (kamera yüksekliğine göre ölçeklenir)
+    // Distance fade (scaled by the camera height)
     if (u_Orthographic == 0)
     {
         float height = abs((u_Plane == 0) ? u_CameraPos.y : u_CameraPos.z);
@@ -415,7 +427,7 @@ void main()
         float dist = length(world - u_CameraPos);
         alpha *= 1.0 - smoothstep(fadeEnd * 0.35, fadeEnd, dist);
 
-        // Ufka yakın açılarda ızgarayı söndür (titreme olmasın)
+        // Fade the grid out at angles near the horizon (no flicker)
         float grazing = abs(normalize(dir)[(u_Plane == 0) ? 1 : 2]);
         alpha *= smoothstep(0.0, 0.06, grazing);
     }
@@ -423,8 +435,9 @@ void main()
     alpha *= u_Opacity;
     if (u_Composite == 1)
     {
-        // Örtme payı düzlemin görünen her pikselinde yazılır (çizgi o piksele kayınca geçmişi hazır olsun). 355: tam derinlik sahneyle
-        // uyuşuyorsa pay ondan (geçmişe de o yazılır: piksel sonra sahne derinliğine dönerse oradan sürer), uyuşmuyorsa sahne derinliğinden
+        // The coverage is written on every visible pixel of the plane (so the history is ready when a line moves onto that pixel). 355: if
+        // the exact depth matches the scene the coverage comes from it (and that is written into the history too: if the pixel later
+        // returns to the scene depth it goes on from there), otherwise from the scene depth
         bool exactHere = u_HasExact == 1 && ExactMatchesScene(gl_FragCoord.xy);
         vec2 coverage = exactHere ? ExactAccumulate(ExactCoverage(ivec2(gl_FragCoord.xy), pull)) : TemporalCoverage(world, pull);
         float cover = coverage.x;

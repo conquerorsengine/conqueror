@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Conqueror Engine -> Android APK paketleyici.
 
-Derlenmiş bir oyun klasörünü (editörde Build ile üretilen klasör: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
-NativeActivity tabanlı bir APK'ya dönüştürür. Oyuncu (libconqueror.so) Android NDK ile derlenir; Java kodu yoktur.
+Turns a built game folder (the folder Build makes in the editor: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
+into a NativeActivity-based APK. The player (libconqueror.so) is compiled with the Android NDK; there is no Java code.
 
-  python3 Tools/Android/package_apk.py <oyun-klasörü> --out MyGame.apk [--abi arm64-v8a --abi x86_64] [--build]
+  python3 Tools/Android/package_apk.py <game-folder> --out MyGame.apk [--abi arm64-v8a --abi x86_64] [--build]
                                        [--automotive | --tv | --chromeos] [--install] [--run]
 
-Gerekenler: Android SDK (build-tools: aapt2, zipalign, apksigner; platforms/android-NN/android.jar), NDK (yalnızca
+Requirements: the Android SDK (build-tools: aapt2, zipalign, apksigner; platforms/android-NN/android.jar), the NDK (only
 --build), JDK (keytool / apksigner). SDK yolu $ANDROID_HOME, $ANDROID_SDK_ROOT ya da ~/Android/Sdk.
 """
 
@@ -26,17 +26,19 @@ from pathlib import Path
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ABIS = ["arm64-v8a", "x86_64"]
-MIN_SDK = 26          # Android 8.0: AAudio, EGL/GLES 3.2 yaygın
+MIN_SDK = 26          # Android 8.0: AAudio, EGL/GLES 3.2 are common
 TARGET_SDK = 36
-AUTOMOTIVE_TARGET_SDK = 34   # 35+ hedefleyen uygulamalar sistem çubuklarının altına çizilmeye zorlanır
-# Meta Quest (ve diğer Android OpenXR gözlükleri): Khronos'un Android OpenXR yükleyicisi APK'ya konur. Başlıklarla aynı sürüm
-# (External/openxr), Maven Central'dan indirilir ve SHA-256 ile doğrulanır; External/openxr/android/<abi>/ varsa o kullanılır
+AUTOMOTIVE_TARGET_SDK = 34   # apps targeting 35+ are forced to draw under the system bars
+# Meta Quest (and other Android OpenXR headsets): Khronos's Android OpenXR loader is put into the APK. The same version as
+# the headers (External/openxr), downloaded from Maven Central and verified with SHA-256; if External/openxr/android/<abi>/
+# exists it is used
 OPENXR_LOADER_VERSION = "1.1.47"
 OPENXR_LOADER_SHA256 = "125d0537f99fc348c65bd84f67e43b482940aa0cb25c5e73a20f2827feb92677"
 OPENXR_LOADER_URL = ("https://repo1.maven.org/maven2/org/khronos/openxr/openxr_loader_for_android/{v}/"
                      "openxr_loader_for_android-{v}.aar")
-# Google ARCore SDK (com.google.ar:core; "ARCore Additional Terms of Service", https://developers.google.com/ar/develop/terms):
-# depoda değil, ARCore açık projelerin APK'sı için Google Maven'dan indirilir ve SHA-256 ile doğrulanır
+# The Google ARCore SDK (com.google.ar:core; "ARCore Additional Terms of Service",
+# https://developers.google.com/ar/develop/terms): not in the repository, downloaded from Google Maven for the APK of projects
+# with ARCore on and verified with SHA-256
 ARCORE_VERSION = "1.57.0"
 ARCORE_SHA256 = "df53bb8ea8e3a9f32e256b91909959d60b2e4c60d8fcc56b905b4c3e926f5c72"
 ARCORE_MIN_APK_VERSION = "262070000"   # AAR manifestindeki com.google.ar.core.min_apk_version
@@ -101,7 +103,7 @@ def find_ndk(sdk, explicit):
 
 
 def build_native(sdk, ndk_arg, abi, build_root, build_type):
-    """libconqueror.so'yu verilen ABI için derler; yolunu döndürür."""
+    """Compiles libconqueror.so for the given ABI; returns its path."""
     ndk = find_ndk(sdk, ndk_arg)
     build_dir = build_root / f"android-{abi}"
     if not (build_dir / "CMakeCache.txt").exists():
@@ -118,7 +120,7 @@ def build_native(sdk, ndk_arg, abi, build_root, build_type):
 
 
 def strip_library(lib, work_dir, sdk, ndk_arg):
-    """Hata ayıklama bilgisini atar (NDK llvm-strip); bulunamazsa kitaplık olduğu gibi kullanılır."""
+    """Strips the debug info (NDK llvm-strip); if not found the library is used as it is."""
     try:
         ndk = find_ndk(sdk, ndk_arg)
     except SystemExit:
@@ -149,7 +151,7 @@ def find_native(abi, lib_dir, build_root):
 
 
 def read_project(game_dir):
-    """(.cqproj yolu, oyun adı, sürüm) — basit YAML okuması (bağımlılık yok)."""
+    """(.cqproj path, game name, version) — a simple YAML read (no dependencies)."""
     projects = sorted(game_dir.glob("*.cqproj"))
     if not projects:
         fail(f"no .cqproj in {game_dir} (build the game in the editor first, or pass the project folder)")
@@ -170,7 +172,7 @@ def is_desktop_binary(path):
 
 
 def collect_game_files(game_dir):
-    """Oyun klasöründeki paketlenecek dosyalar (masaüstü ikilileri ve lib/ hariç)."""
+    """The files to package in the game folder (except the desktop binaries and lib/)."""
     files = []
     for root, dirs, names in os.walk(game_dir):
         rel_root = Path(root).relative_to(game_dir)
@@ -188,7 +190,7 @@ def collect_game_files(game_dir):
 
 
 def read_png_rgba(path):
-    """8 bit RGB / RGBA, taramasız PNG -> (genişlik, yükseklik, RGBA baytları); desteklenmiyorsa None (ek kütüphane gerekmez)"""
+    """An 8-bit RGB / RGBA, non-interlaced PNG -> (width, height, RGBA bytes); None if not supported (no extra library needed)"""
     data = Path(path).read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         return None
@@ -238,7 +240,7 @@ def write_png(path, w, h, rgba):
 
 
 def make_tv_banner(icon, out):
-    """Android TV başlatıcı afişi (320x180): koyu zemin, ortada simge (yoksa düz zemin)"""
+    """The Android TV launcher banner (320x180): a dark background, the icon in the middle (a plain background if none)"""
     w, h = 320, 180
     px = bytearray(b"\x1c\x24\x38\xff" * (w * h))
     img = read_png_rgba(icon) if icon and Path(icon).is_file() else None
@@ -258,7 +260,7 @@ def make_tv_banner(icon, out):
 
 
 def openxr_loader(abi, cache_dir):
-    """<abi> için libopenxr_loader.so (Khronos Android yükleyicisi; Apache-2.0)"""
+    """libopenxr_loader.so for <abi> (the Khronos Android loader; Apache-2.0)"""
     vendored = ENGINE_ROOT / "External" / "openxr" / "android" / abi / "libopenxr_loader.so"
     if vendored.is_file():
         return vendored
@@ -289,7 +291,7 @@ def openxr_loader(abi, cache_dir):
 
 
 def bundletool_jar(cache_dir):
-    """bundletool (Google, Apache-2.0): Android modülüyle gelir; yoksa GitHub'dan indirilir (SHA-256 GitHub'ın kaydından)"""
+    """bundletool (Google, Apache-2.0): comes with the Android module; otherwise downloaded from GitHub (SHA-256 from GitHub's record)"""
     env = os.environ.get("CQ_BUNDLETOOL")
     if env and Path(env).is_file():
         return Path(env)
@@ -343,15 +345,16 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
                  banner=False, arcore=False, player=False):
     automotive_feature = ('    <uses-feature android:name="android.hardware.type.automotive" android:required="true"/>\n'
                           if automotive else "")
-    # Android TV: TV başlatıcısı (leanback), kumanda / gamepad; aynı APK telefonda da çalışır (required=false)
+    # Android TV: the TV launcher (leanback), remote / gamepad; the same APK runs on a phone too
+    # (required=false)
     if variant == "tv":
         automotive_feature += ('    <uses-feature android:name="android.software.leanback" android:required="false"/>\n'
                                '    <uses-feature android:name="android.hardware.faketouch" android:required="false"/>\n')
-    # ChromeOS (Android uygulaması): klavye / fare / dokunmatik yüzeyli PC sınıfı cihaz
+    # ChromeOS (an Android app): a PC-class device with a keyboard / mouse / touchpad
     if variant == "chromeos":
         automotive_feature += ('    <uses-feature android:name="android.hardware.type.pc" android:required="false"/>\n'
                                '    <uses-feature android:name="android.hardware.faketouch" android:required="false"/>\n')
-    # Meta Quest: kafa takibi zorunlu (yalnız gözlükler), OpenXR çalışma zamanı aracısı (Khronos yükleyicisi bulur)
+    # Meta Quest: head tracking required (headsets only), the OpenXR runtime broker (the Khronos loader finds it)
     queries = ""
     app_meta = ""
     if variant == "quest":
@@ -363,8 +366,9 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
                    '        <intent><action android:name="org.khronos.openxr.OpenXRRuntimeService"/></intent>\n'
                    '    </queries>\n')
         app_meta = '        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s"/>\n'
-    # Android XR (Samsung Galaxy XR ...): developer.android.com/develop/xr/openxr/get-started: OpenXR özelliği, tam alan
-    # (unmanaged) başlangıç kipi, sistemin OpenXR kitaplığı (libopenxr.google.so) ve IMMERSIVE_HMD kategorisi
+    # Android XR (Samsung Galaxy XR ...): developer.android.com/develop/xr/openxr/get-started: the OpenXR feature, the
+    # full space (unmanaged) start mode, the system's OpenXR library (libopenxr.google.so) and the IMMERSIVE_HMD
+    # category
     if variant == "androidxr":
         automotive_feature += ('    <uses-feature android:name="android.software.xr.api.openxr" android:version="0x00010000" android:required="true"/>\n'
                                '    <uses-permission android:name="org.khronos.openxr.permission.OPENXR"/>\n'
@@ -376,7 +380,8 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
         app_meta = ('        <property android:name="android.window.PROPERTY_XR_ACTIVITY_START_MODE"\n'
                     '            android:value="XR_ACTIVITY_START_MODE_FULL_SPACE_UNMANAGED"/>\n'
                     '        <uses-native-library android:name="libopenxr.google.so" android:required="false"/>\n')
-    # ARCore: kamera izni, AR kamera özelliği, Google Play Services for AR (yoksa ARCore'un kurulum etkinliği kurar)
+    # ARCore: the camera permission, the AR camera feature, Google Play Services for AR (if missing ARCore's install
+    # activity installs it)
     has_code = "false"
     if arcore:
         has_code = "true"
@@ -392,14 +397,14 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
                      '        <activity android:name="com.google.ar.core.InstallActivity" android:configChanges="keyboardHidden|orientation|screenSize"\n'
                      '            android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop"\n'
                      '            android:theme="@android:style/Theme.Material.Light.Dialog.Alert"/>\n')
-    # Araçta sistem çubukları gizlenemez: tam ekran olmayan tema ve kenardan kenara zorlaması olmayan hedef SDK ile
-    # pencere çubukların arasındaki alana yerleşir
+    # In a car the system bars cannot be hidden: with a non-fullscreen theme and a target SDK without the
+    # edge-to-edge enforcement the window goes into the area between the bars
     theme = "@android:style/Theme.DeviceDefault.NoActionBar" if automotive else "@android:style/Theme.NoTitleBar.Fullscreen"
     target_sdk = AUTOMOTIVE_TARGET_SDK if automotive else TARGET_SDK
     icon_attr = ' android:icon="@mipmap/ic_launcher"' if icon else ""
     if banner:
         icon_attr += ' android:banner="@drawable/banner"'
-    # Conqueror Player (264): .cqspace dosyaları "Aç" ile bu uygulamada açılır (dosya yöneticisi, indirmeler, paylaşım)
+    # Conqueror Player (264): .cqspace files open in this app with "Open" (file manager, downloads, sharing)
     player_filter = ("""            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -416,7 +421,7 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
                        '                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD"/>\n')
     if variant == "androidxr":
         tv_category = '                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD"/>\n'
-    # ChromeOS: pencere boyutlandırılabilir, açılışta 1280x720 serbest pencere
+    # ChromeOS: the window is resizable, a 1280x720 free-form window at start
     resizable = ' android:resizeableActivity="true"' if variant == "chromeos" else ' android:resizeableActivity="false"' if variant in ("quest", "androidxr") else ""
     layout = ('            <layout android:defaultWidth="1280dp" android:defaultHeight="720dp" android:gravity="center"\n'
               '                android:minWidth="640dp" android:minHeight="360dp"/>\n') if variant == "chromeos" else ""
@@ -524,7 +529,7 @@ def main():
     aapt2, zipalign, apksigner = tool(build_tools, "aapt2"), tool(build_tools, "zipalign"), tool(build_tools, "apksigner")
     log(f"SDK {sdk}  build-tools {build_tools.name}  {platform.name}  package {package}")
 
-    # 1) Oyuncu kitaplıkları
+    # 1) Player libraries
     libs = {}
     for abi in abis:
         lib = None if args.rebuild else find_native(abi, args.lib_dir, build_root)
@@ -535,7 +540,7 @@ def main():
         libs[abi] = lib
         log(f"{abi}: {lib} ({lib.stat().st_size // 1024} KB)")
 
-    # 2) Oyun dosyaları + sürüm damgası (değişince cihazda yeniden çıkarılır)
+    # 2) Game files + a version stamp (extracted again on the device when it changes)
     files = collect_game_files(game_dir)
     digest = hashlib.sha1()
     for rel in files:
@@ -548,7 +553,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="cq_apk_") as tmp:
         tmp = Path(tmp)
-        # Başlatıcı simgesi: res/mipmap-xxxhdpi/ic_launcher.png (Android diğer yoğunluklar için ölçekler)
+        # Launcher icon: res/mipmap-xxxhdpi/ic_launcher.png (Android scales it for the other densities)
         icon = Path(args.icon) if args.icon else None
         res_flags = []
         has_icon = bool(icon and icon.is_file())
@@ -558,7 +563,7 @@ def main():
             shutil.copyfile(icon, mip / "ic_launcher.png")
         elif args.icon:
             log(f"icon not found: {args.icon} (APK without a launcher icon)")
-        # Android TV afişi (TV başlatıcısı simge yerine bunu gösterir)
+        # The Android TV banner (the TV launcher shows it instead of the icon)
         has_banner = False
         if args.tv:
             drawable = tmp / "res" / "drawable-xhdpi"
@@ -571,7 +576,8 @@ def main():
         if has_icon or has_banner:
             run([aapt2, "compile", "--dir", tmp / "res", "-o", tmp / "res.zip"])
             res_flags = ["-R", tmp / "res.zip", "--auto-add-overlay"]
-        # ARCore: AAR'ın kaynakları (kurulum etkinliğinin düzeni ve metinleri) bağlanır, R sınıfı üretilir
+        # ARCore: the AAR's resources (the install activity's layout and texts) are linked, the R class is
+        # generated
         arcore_dir = None
         if args.arcore:
             arcore_dir = tmp / "arcore"
@@ -593,7 +599,8 @@ def main():
              "--target-sdk-version", str(AUTOMOTIVE_TARGET_SDK if args.automotive else TARGET_SDK)] + res_flags +
             (["--proto-format"] if args.aab else []))
 
-        # ARCore'un Java tarafı: AAR classes.jar + R sınıfları -> classes.dex (javac + d8; NativeActivity kodsuz kalır)
+        # ARCore's Java side: AAR classes.jar + R classes -> classes.dex (javac + d8; NativeActivity stays without
+        # code)
         dex = None
         if arcore_dir is not None:
             javac = shutil.which("javac") or fail("javac not found (install a JDK)")
@@ -607,7 +614,8 @@ def main():
                  arcore_dir / "classes.jar"] + classes)
             dex = tmp / "dex" / "classes.dex"
         if args.aab:
-            # App Bundle: base modülü (manifest/, res/, resources.pb, assets/, lib/, dex/) -> bundletool -> jarsigner
+            # App Bundle: the base module (manifest/, res/, resources.pb, assets/, lib/, dex/) -> bundletool ->
+            # jarsigner
             module = tmp / "base.zip"
             with zipfile.ZipFile(base) as pz, zipfile.ZipFile(module, "w", zipfile.ZIP_DEFLATED) as z:
                 for info in pz.infolist():
@@ -639,13 +647,13 @@ def main():
             if not args.keystore:
                 keytool = shutil.which("keytool") or fail("keytool not found (install a JDK)")
                 ensure_keystore(keystore, keytool)
-            # Google Play yükleme anahtarı imzası (v1 / JAR): SHA-256 + RSA
+            # The Google Play upload key signature (v1 / JAR): SHA-256 + RSA
             run([jarsigner, "-keystore", keystore, "-storepass", args.ks_pass, "-keypass", args.ks_pass,
                  "-sigalg", "SHA256withRSA", "-digestalg", "SHA-256", out, args.key_alias])
             log(f"App Bundle ready: {out} ({out.stat().st_size // (1024 * 1024)} MB)")
             return
 
-        # aapt2'nin varlık süzgeci ("_" ile başlayan klasörler, "." dosyaları) oyun dosyalarını atmasın: zipfile ile ekle
+        # So aapt2's asset filter (folders starting with "_", "." files) does not drop game files: add them with zipfile
         unaligned = tmp / "unaligned.apk"
         shutil.copyfile(base, unaligned)
         stored = (".png", ".jpg", ".jpeg", ".ogg", ".mp3", ".zst", ".ktx2", ".webp")
@@ -668,7 +676,8 @@ def main():
                 z.write(dex, "classes.dex", zipfile.ZIP_DEFLATED)
 
         aligned = tmp / "aligned.apk"
-        # -P 16: 16 KB sayfa boyutlu cihazlar için .so hizası (build-tools 35+); eski sürümlerde -p
+        # -P 16: .so alignment for devices with a 16 KB page size (build-tools 35+); -p in older
+        # versions
         r = subprocess.run([str(zipalign), "-P", "16", "-f", "4", str(unaligned), str(aligned)], capture_output=True, text=True)
         if r.returncode != 0:
             run([zipalign, "-p", "-f", "4", unaligned, aligned])

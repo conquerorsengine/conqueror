@@ -31,7 +31,7 @@ namespace Conqueror
 
         // Runtime
         bool RenderedOnce = false;
-        int Renders = 0;                      // bilgi
+        int Renders = 0;                      // info
     };
 
     namespace CameraRenderTargets

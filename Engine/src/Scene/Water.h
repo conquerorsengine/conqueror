@@ -24,7 +24,7 @@ namespace Conqueror
         float WaveAmplitude = 0.25f;          // m
         float WaveLength = 8.0f;              // m
         float WaveSpeed = 2.0f;               // m/s
-        float WaveDirection = 30.0f;          // derece
+        float WaveDirection = 30.0f;          // degrees
         float Steepness = 0.5f;               // 0..1
         glm::vec3 ShallowColor{ 0.12f, 0.6f, 0.62f };
         glm::vec3 DeepColor{ 0.02f, 0.12f, 0.2f };
@@ -37,7 +37,7 @@ namespace Conqueror
 
     struct BuoyancyComponent
     {
-        std::vector<glm::vec3> Pontoons{ { 0.0f, 0.0f, 0.0f } };   // yerel noktalar
+        std::vector<glm::vec3> Pontoons{ { 0.0f, 0.0f, 0.0f } };   // local points
         float PontoonRadius = 0.5f;
         float BuoyancyCoefficient = 1.0f;
         float WaterDrag = 3.0f;               // velocity damping by the submerged share (1/s): the bobbing settles in a few seconds

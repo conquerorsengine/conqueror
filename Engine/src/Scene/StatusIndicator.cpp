@@ -661,11 +661,11 @@ namespace Conqueror
             c.Registered = item.Registered;
         }
 
-        // ---------------------------------------------------------------- test istemcisi
+        // ---------------------------------------------------------------- test client
         struct ProbeClient
         {
             DBusConnection* Conn = nullptr;
-            std::map<dbus_uint32_t, std::string> Pending;   // seri -> istek
+            std::map<dbus_uint32_t, std::string> Pending;   // serial -> request
             std::map<std::string, std::string> Values;
         };
         ProbeClient& Probe()
@@ -1130,7 +1130,7 @@ namespace Conqueror
                     events.push_back({ (uint32_t)e, ev });
                 item->Events.clear();
             }
-            // Bildirimler en sonda (betik nesneyi silebilir)
+            // The notifications at the very end (a script may delete the object)
             for (const auto& [id, ev] : events)
             {
                 if (!scene.m_Registry.valid((entt::entity)id))

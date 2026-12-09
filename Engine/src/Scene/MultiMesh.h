@@ -37,7 +37,7 @@ namespace Conqueror
 
         MultiMeshMode Mode = MultiMeshMode::Scatter;
         int Count = 200;
-        glm::vec3 Area{ 20.0f, 0.0f, 20.0f }; // yerel kutu (merkezli)
+        glm::vec3 Area{ 20.0f, 0.0f, 20.0f }; // a local box (centred)
         int Seed = 1;
         glm::vec2 ScaleRange{ 0.8f, 1.2f };
         bool RandomYaw = true;
@@ -63,7 +63,7 @@ namespace Conqueror
         std::string LoadedTexture;
         std::shared_ptr<Model> RuntimeModel;
         std::string LoadedModel;
-        int Instances = 0;                    // bilgi
+        int Instances = 0;                    // info
         int DrawCalls = 0;                    // info: the draw calls in the last frame
     };
 

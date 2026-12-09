@@ -13,6 +13,6 @@ namespace Conqueror::Editor::ModuleInstaller
     bool Start(const std::string& platform, std::string& error);
     bool Busy();
     std::string Status();
-    // module_install start <platform> | busy | expect_status <metin> | expect_installed <platform>
+    // module_install start <platform> | busy | expect_status <text> | expect_installed <platform>
     void RegisterAutomation();
 }

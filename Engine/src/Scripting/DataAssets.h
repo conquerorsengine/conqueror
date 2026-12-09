@@ -8,13 +8,13 @@
 #include <utility>
 #include <vector>
 
-// Data Asset (.cqdata): Unity ScriptableObject / Unreal Data Asset karşılığı. Bir betik sınıfı DataAsset'ten türer
+// Data Asset (.cqdata): the counterpart of Unity ScriptableObject / Unreal Data Asset. A script class derives from DataAsset
 // (CQS: "script WeaponData : DataAsset", C#: "class WeaponData : DataAsset", Java: "class WeaponData extends DataAsset",
-// Python: "class WeaponData(DataAsset)", C++: "class WeaponData : public cq::DataAsset"); public alanları veri şablonudur.
-// Content Browser > Data Asset ile o sınıftan dosyalar oluşturulur, Inspector'da değerleri düzenlenir. Oyunda:
-// CQS LoadDataAsset("Assets/Sword.cqdata").damage, C# DataAsset.Load<WeaponData>(...), Java DataAsset.load(WeaponData.class,
-// ...), Python WeaponData.load(...), C++ cq::LoadDataAsset<WeaponData>(...); her dil DataAssetGet(yol, alan) ile de okur.
-// Betik alanı [Asset(".cqdata")] ile dosya yuvası olur.
+// Python: "class WeaponData(DataAsset)", C++: "class WeaponData : public cq::DataAsset"); its public fields are the data
+// template. Files of that class are created with Content Browser > Data Asset, and their values are edited in the Inspector.
+// In the game: CQS LoadDataAsset("Assets/Sword.cqdata").damage, C# DataAsset.Load<WeaponData>(...), Java
+// DataAsset.load(WeaponData.class, ...), Python WeaponData.load(...), C++ cq::LoadDataAsset<WeaponData>(...); every language
+// also reads with DataAssetGet(path, field). A script field becomes a file slot with [Asset(".cqdata")].
 namespace Conqueror::DataAssets
 {
     inline constexpr const char* Extension = ".cqdata";
@@ -22,36 +22,42 @@ namespace Conqueror::DataAssets
 
     struct DataAssetFile
     {
-        std::string Script;   // proje göreli betik yolu
+        std::string Script;   // project-relative script path
         std::string Class;
-        std::map<std::string, Scripting::ScriptValue> Fields;   // varsayılandan farklı değerler
+        std::map<std::string, Scripting::ScriptValue> Fields;   // values different from the defaults
     };
 
     CQ_API bool Load(const std::string& path, DataAssetFile& out);
     CQ_API bool Save(const std::string& path, const DataAssetFile& data);
-    // Bütün alanlar sınıftaki sırayla: varsayılanlar + dosyadaki değerler (betik ya da dosya değişince yeniden)
+    // All fields in the class's order: the defaults + the values in the file (again when the script or the file
+    // changes)
     CQ_API bool Resolve(const std::string& path, std::vector<std::pair<std::string, Scripting::ScriptValue>>& out, std::string* error = nullptr);
-    // Sınıfın alan tanımları (Inspector)
+    // The class's field definitions (Inspector)
     CQ_API bool ClassFields(const std::string& scriptPath, const std::string& className, std::vector<Scripting::ScriptFieldInfo>& out,
                             std::string* error = nullptr);
-    // Betik dosyasındaki sınıf DataAsset'ten mi türüyor (her dilin sınıf bildiriminden)
+    // Does the class in the script file derive from DataAsset (from each language's class
+    // declaration)
     CQ_API bool IsDataClass(const std::string& scriptPath, const std::string& className);
-    // Metindeki DataAsset sınıfları (dil kimliği: "cpp" C/C++ başlık / kaynak sözdizimi; boş: bütün diller)
+    // The DataAsset classes in the text (language ID: "cpp" C/C++ header / source syntax; empty: all
+    // languages)
     CQ_API std::vector<std::string> DataClassesInText(const std::string& text, const std::string& languageId = std::string());
-    // C++ başlık dosyası mı (.h .hpp .hh .hxx): DataAsset sınıfları başlıkta tanımlanabilir (Unreal gibi)
+    // Is it a C++ header file (.h .hpp .hh .hxx): DataAsset classes may be defined in a header (as in
+    // Unreal)
     CQ_API bool IsCppHeader(const std::string& path);
-    // Data Asset sınıfı tanımlayabilen dosya mı (betik ya da C++ başlığı)
+    // Is it a file that can define a Data Asset class (a script or a C++ header)
     CQ_API bool IsDataScriptFile(const std::string& path);
-    // Betikteki DataAsset sınıfları (önbellekli)
+    // The DataAsset classes in the script (cached)
     CQ_API std::vector<std::string> DataClassesOf(const std::string& scriptPath);
-    // Betik yalnız DataAsset sınıfı mı tanımlıyor (nesneye betik olarak eklenemez; Unity'de ScriptableObject betiği gibi).
-    // Metinden: C#/Java/C++'ta dosya adıyla aynı sınıf (çalışma zamanı bu sınıfı seçer), CQS/Python'da bütün sınıflar.
+    // Does the script define only a DataAsset class (it cannot be added to an object as a script; like a ScriptableObject
+    // script in Unity). From the text: in C#/Java/C++ the class with the same name as the file (the runtime picks this
+    // class), in CQS/Python all classes.
     CQ_API bool IsDataOnlyScript(const std::string& scriptPath);
-    // Projedeki veri sınıfları: (proje göreli betik yolu, sınıf adı)
+    // The data classes in the project: (project-relative script path, class name)
     CQ_API std::vector<std::pair<std::string, std::string>> FindDataClasses(const std::string& projectDirectory);
-    // DataAsset sınıfı tanımlanabilen diller (taban sınıf ve tipli yükleme): ConquerorScript, C#, Java, Python, C++.
-    // Diğer diller .cqdata dosyalarını LoadDataAsset / DataAssetGet ile okur.
+    // The languages in which a DataAsset class can be defined (a base class and typed loading): ConquerorScript, C#,
+    // Java, Python, C++. The other languages read .cqdata files with LoadDataAsset / DataAssetGet.
     CQ_API bool SupportsDataClasses(const std::string& languageId);
-    // "Data Asset Script" (Unity ScriptableObject Script) şablonu; languageId: cqs, cs, java, py, cpp
+    // The "Data Asset Script" (Unity ScriptableObject Script) template; languageId: cqs, cs, java,
+    // py, cpp
     CQ_API std::string NewScriptTemplate(const std::string& className, const std::string& languageId = "cqs");
 }

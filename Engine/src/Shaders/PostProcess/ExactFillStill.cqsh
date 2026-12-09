@@ -1,10 +1,11 @@
 #language GLSL
-// 314 / 330: kamera dururken siluetin yakınındaki çıktı pikselinin bu karedeki örneği, TAAU'nun duran kamera birikimi için (TAAU.cqsh
-// u_HasExactStill). TAAU'nun dar süzgeci (exp(-3.2 d²)) kenar pikselinde komşu yüzeyin iç örneğini de topluyordu; 1.5 kat ölçekte iç örnekler
-// çıktı piksellerine her sütunda başka uzaklıkta düştüğünden bu sızıntı kenar boyunca iki pikselde bir değişip duvar üstünü basamaklı
-// gösteriyordu. Burada 3x3'ün örnekleri tam derinliğin yüzeylerine ayrılır: tek yüzeyli pikselde yalnız kendi yüzeyinin örnekleri, iki yüzeyli
-// pikselde yüzeylerin renkleri tam derinliğin kapsamasıyla (ExactDepthRange.cqsh'nin payı) karışır. Çıktı: rgb örnek, a örneğin birikim
-// ağırlığı (0: kullanılmaz, TAAU kendi süzgeciyle). Hareket ederken ExactFill.cqsh (ayrı gölgelendirici: dururken yazmaç ihtiyacı küçük kalsın)
+// 314 / 330: with the camera still, this frame's sample of an output pixel near a silhouette, for TAAU's still-camera accumulation (TAAU.cqsh
+// u_HasExactStill). TAAU's narrow filter (exp(-3.2 d²)) also gathered the neighbouring surface's internal sample at an edge pixel; at a 1.5x
+// scale the internal samples fall at a different distance from the output pixels in every column, so this leak changed every second pixel along
+// the edge and showed the wall top stepped. Here the 3x3's samples are split onto the exact depth's surfaces: in a single-surface pixel only
+// its own surface's samples, in a two-surface pixel the surfaces' colours blend by the exact depth's coverage (the share from
+// ExactDepthRange.cqsh). Output: rgb the sample, a the sample's accumulation weight (0: not used, TAAU uses its own filter). While moving
+// ExactFill.cqsh (a separate shader: so the register need stays small while still)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -21,7 +22,8 @@ void main()
 layout(location = 0) out vec4 FragColor;
 #include "Include/ExactFillCommon.glsl"
 
-// Çıktı pikseli p tam derinlikte tek yüzeyli ve o yüzey d uzaklığında (gökyüzü: sky)
+// The output pixel p has a single surface in the exact depth and that surface is at distance d
+// (sky: sky)
 bool SingleOn(ivec2 p, float d, bool sky)
 {
     vec2 rr = texelFetch(u_ExactRange, clamp(p, ivec2(0), textureSize(u_ExactRange, 0) - 1), 0).rg;
@@ -30,9 +32,10 @@ bool SingleOn(ivec2 p, float d, bool sky)
     return rr.x < 1e29 && rr.y <= rr.x * 1.02 + 0.02 && abs(rr.x - d) < 0.03 * d + 0.02 + (rr.y - rr.x) * 3.0;
 }
 
-// İç örneğin yüzeyi tam derinlikte çözülmüş mü: örneğin düştüğü çıktı piksel tek yüzeyli ve o yüzeyde, ya da iki yüzeyli ve bir ötesindeki
-// piksel (bu pikselden uzağa) o yüzeyde tek yüzeyli. Çeyrek pikselden ince ayrıntı (uzaktaki küplerin arası) tam derinliğin 4x4 örneğine
-// her yerde düşmez: böyle örnek dışarıda bırakılınca aralık siliniyordu (far_gap_visibility); öyle yerde TAAU'nun kendi süzgeci kalır
+// Is the internal sample's surface resolved in the exact depth: the output pixel the sample falls on has a single surface and is on that
+// surface, or it has two surfaces and the pixel one step further (away from this pixel) has that surface alone. Detail thinner than a
+// quarter pixel (the gap between distant cubes) does not land on the exact depth's 4x4 samples everywhere: when such a sample was left out
+// the gap was erased (far_gap_visibility); in such places TAAU's own filter stays
 bool Resolved(ivec2 outPix, ivec2 t, float wd)
 {
     ivec2 o = ivec2(floor((vec2(t) + 0.5) * u_InTexel / u_OutTexel));
@@ -44,18 +47,20 @@ bool Resolved(ivec2 outPix, ivec2 t, float wd)
     return SingleOn(o + clamp(o - outPix, ivec2(-1), ivec2(1)), wd, sky);
 }
 
-// Siluetin yakınındaki pikselin örneği (yukarıda)
+// The sample of a pixel near the silhouette (above)
 vec4 StillSample(ivec2 outPix)
 {
     vec2 wide = texelFetch(u_ExactWide, outPix, 0).rg;
-    // Yakında gökyüzüyle geometri ya da %5'ten büyük derinlik sıçraması yoksa TAAU'nun kendi süzgeci (yüzey içi, değme kenarı)
+    // If there is no sky against geometry or a depth jump over 5 % nearby, TAAU's own filter (inside a surface, a contact
+    // edge)
     if (wide.x > 1e29 || !(wide.y > 1e29 || wide.y > wide.x * 1.05 + 0.05))
         return vec4(0.0);
     vec2 r = texelFetch(u_ExactRange, outPix, 0).rg;
     float dN = r.x, dF = r.y;
     bool nSky = dN > 1e29, fSky = dF > 1e29;
     bool single = nSky || dF <= dN * 1.02 + 0.02;
-    // Tek yüzeyli pikselde yüzeyin eğimi (kendi 4x4 örneğinin derinlik aralığı): yatık zeminde komşu örnek kendi yüzeyinde de uzaktır
+    // The surface's slope in a single-surface pixel (the depth range of its own 4x4 samples): on a slanted floor a neighbouring
+    // sample is far even on its own surface
     float slope = (single && !nSky) ? dF - dN : 0.0;
     vec2 inSize = 1.0 / u_InTexel;
     ivec2 inMax = ivec2(inSize) - 1;
@@ -68,7 +73,7 @@ vec4 StillSample(ivec2 outPix)
         ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
         float dep = texelFetch(u_Depth, t, 0).r;
         float wd = dep >= 1.0 ? 1e30 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
-        // Tam derinliğin çevresindeki yüzeylerin dışında kalan örnek (kaydedilmeyen çizim: billboard, alfa kesmeli örnek): kullanılmaz
+        // A sample outside the surfaces around the exact depth (an unrecorded draw: billboard, alpha-cutout instance): not used
         if (wd > 1e29 ? wide.y < 1e29 : (wd < wide.x * 0.97 - 0.02 || (wide.y < 1e29 && wd > wide.y * 1.03 + 0.02)))
             return vec4(0.0);
         vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
@@ -78,7 +83,7 @@ vec4 StillSample(ivec2 outPix)
         bool farOk = !single && (fSky ? wd > 1e29 : (wd < 1e29 && abs(wd - dF) < 0.03 * dF + 0.02));
         bool inN = nearOk && !(farOk && abs(wd - dF) < abs(wd - dN));
         bool inF = farOk && !inN;
-        // Tek yüzeyli pikselin dışarıda bıraktığı örnek çözülmüş bir yüzeyde olmalı (ince ayrıntı değil)
+        // The sample a single-surface pixel leaves out must be on a resolved surface (not thin detail)
         if (single && !inN && !Resolved(outPix, t, wd))
             return vec4(0.0);
         vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
@@ -94,8 +99,9 @@ vec4 StillSample(ivec2 outPix)
     if (wN <= 0.0)
         return vec4(0.0);
     if (single)
-        return wN >= wAll * 0.999 ? vec4(0.0) : vec4(cN / wN, wNmax);   // bütün örnekler kendi yüzeyinde: TAAU'nun süzgeciyle aynı
-    // İki yüzeyli piksel: iki yüzey de dört komşudan birinde tek başına görünmeli (geniş yüzeylerin kenarı; ince aralık ya da şerit değil)
+        return wN >= wAll * 0.999 ? vec4(0.0) : vec4(cN / wN, wNmax);   // all samples on their own surface: the same as TAAU's filter
+    // A two-surface pixel: both surfaces must show alone in one of the four neighbours (the edge of wide surfaces; not a thin gap or
+    // strip)
     bool resN = false, resF = false;
     for (int k = 0; k < 4; ++k)
     {

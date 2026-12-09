@@ -72,7 +72,7 @@ namespace Conqueror
         shader->SetFloat3("u_Material.EmissionColor", EmissionColor);
         shader->SetFloat("u_Material.EmissionStrength", EmissionStrength);
 
-        // UV tiling/offset + render modu
+        // UV tiling / offset + the render mode
         shader->SetFloat2("u_Material.Tiling", Tiling);
         shader->SetFloat2("u_Material.Offset", Offset);
         shader->SetInt("u_WorldAligned", WorldAligned ? (AlignToObject ? 2 : 1) : 0);
@@ -476,7 +476,7 @@ namespace Conqueror
         // Update the Material's PBR parameters by the graph connections. Find what is connected to
         // every input pin of the MasterOutput node
 
-        // MasterOutput node'unu bul
+        // Find the MasterOutput node
         ShaderGraphNode* masterNode = nullptr;
         for (auto& node : GraphNodes)
         {

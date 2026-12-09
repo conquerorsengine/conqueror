@@ -19,7 +19,7 @@ namespace Conqueror
 
     struct SplineContainerComponent
     {
-        std::vector<glm::vec3> Knots{ { -3.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -2.0f }, { 3.0f, 0.0f, 0.0f } }; // yerel uzayda
+        std::vector<glm::vec3> Knots{ { -3.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, -2.0f }, { 3.0f, 0.0f, 0.0f } }; // in local space
         bool Closed = false;
         SplineTangentMode Mode = SplineTangentMode::CatmullRom;
         bool ShowGizmo = true;           // draw even while not selected

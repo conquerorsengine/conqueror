@@ -11,51 +11,54 @@
     #else
         #error "x86 Builds are not supported!"
     #endif
-#elif defined(__APPLE__)   // __MACH__ değil: GNU/Hurd da GNU Mach çekirdeği üzerinde __MACH__ tanımlar
+#elif defined(__APPLE__)   // not __MACH__: GNU/Hurd defines __MACH__ too, on the GNU Mach kernel
     #include <TargetConditionals.h>
     #if TARGET_OS_IPHONE == 1
-        // iOS / iPadOS (aygıt ve simülatör): Darwin + POSIX yolları macOS ile ortak (CQ_PLATFORM_MACOS da tanımlı, Android'deki
-        // CQ_PLATFORM_LINUX gibi); pencere ve girdi UIKit (Platform/iOS, GLFW işlevleriyle), grafik yalnız Metal. Cocoa'ya ve
-        // iOS'ta olmayan süreç işlevlerine (system, fork / exec ile araç çalıştırma) dayanan yollar CQ_PLATFORM_IOS ile ayrılır
+        // iOS / iPadOS (device and simulator): Darwin + the POSIX paths shared with macOS (CQ_PLATFORM_MACOS is defined too,
+        // like CQ_PLATFORM_LINUX on Android); the window and input are UIKit (Platform/iOS, through the GLFW functions),
+        // graphics Metal only. Paths relying on Cocoa and on process functions missing on iOS (system, running tools with fork
+        // / exec) are separated with CQ_PLATFORM_IOS
         #define CQ_PLATFORM_IOS
         #define CQ_PLATFORM_MACOS
     #elif TARGET_OS_MAC == 1
-        // macOS: POSIX yolları + Vulkan arka ucu (MoltenVK -> Metal); motor statik bağlanır
+        // macOS: POSIX paths + the Vulkan back end (MoltenVK -> Metal); the engine is linked
+        // statically
         #define CQ_PLATFORM_MACOS
     #else
         #error "Unknown Apple platform!"
     #endif
 #elif defined(__ANDROID__)
-    // Android: Linux çekirdeği + bionic libc. POSIX yolları Linux ile ortak; pencere, girdi ve EGL bağlamı
-    // Platform/Android katmanında (NativeActivity), grafik OpenGL ES 3.x
+    // Android: the Linux kernel + bionic libc. The POSIX paths are shared with Linux; the window, input
+    // and EGL context are in the Platform/Android layer (NativeActivity), graphics OpenGL ES 3.x
     #define CQ_PLATFORM_ANDROID
     #define CQ_PLATFORM_LINUX
 #elif defined(__OHOS__)
-    // HarmonyOS / OpenHarmony (HarmonyOS 5+ PC "2in1" ve tablet): Linux çekirdeği + musl libc, uygulama HAP içindeki paylaşımlı
-    // kitaplıktır. POSIX yolları Linux ile ortak; pencere, girdi ve EGL bağlamı Platform/OHOS katmanında (ArkTS XComponent +
-    // OHNativeWindow, NAPI modülü), grafik OpenGL ES 3.x. Ayrı süreç başlatma (hub, araçlar) ve Linux masaüstüne özgü yollar
-    // CQ_PLATFORM_OHOS ile ayrılır
+    // HarmonyOS / OpenHarmony (HarmonyOS 5+ PC "2in1" and tablet): the Linux kernel + musl libc, the app is a shared library
+    // inside a HAP. The POSIX paths are shared with Linux; the window, input and EGL context are in the Platform/OHOS layer
+    // (ArkTS XComponent + OHNativeWindow, a NAPI module), graphics OpenGL ES 3.x. Starting separate processes (hub, tools) and
+    // paths specific to the Linux desktop are separated with CQ_PLATFORM_OHOS
     #define CQ_PLATFORM_OHOS
     #define CQ_PLATFORM_LINUX
 #elif defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
-    // BSD (FreeBSD, OpenBSD, NetBSD, DragonFly): POSIX + GLFW (X11 / Wayland), Linux ile aynı yollar. Linux'a özgü
-    // /proc ve sysinfo kullanımları CQ_PLATFORM_BSD ile ayrıca korunur.
+    // BSD (FreeBSD, OpenBSD, NetBSD, DragonFly): POSIX + GLFW (X11 / Wayland), the same paths as Linux. The
+    // Linux-specific uses of /proc and sysinfo are guarded separately with CQ_PLATFORM_BSD.
     #define CQ_PLATFORM_BSD
     #define CQ_PLATFORM_LINUX
 #elif defined(__QNX__)
-    // QNX Neutrino (SDP 7.1 / 8.0, otomotiv): POSIX. Pencere, girdi ve EGL bağlamı Platform/QNX katmanında (Screen),
-    // grafik OpenGL ES 3.x. Linux'a özgü /proc ve sysinfo kullanımları ayrıca CQ_PLATFORM_QNX ile korunur.
+    // QNX Neutrino (SDP 7.1 / 8.0, automotive): POSIX. The window, input and EGL context are in the Platform/QNX
+    // layer (Screen), graphics OpenGL ES 3.x. The Linux-specific uses of /proc and sysinfo are guarded separately
+    // with CQ_PLATFORM_QNX.
     #define CQ_PLATFORM_QNX
     #define CQ_PLATFORM_LINUX
 #elif defined(__gnu_hurd__) || defined(__GNU__)
-    // GNU/Hurd (Debian GNU/Hurd): glibc + POSIX + GLFW X11 (grafik: Mesa yazılım OpenGL). Linux yolları ortak; Linux'a özgü
-    // sysinfo ve /proc ayrıntıları ile tanımsız PATH_MAX CQ_PLATFORM_HURD ile ayrıca korunur.
+    // GNU/Hurd (Debian GNU/Hurd): glibc + POSIX + GLFW X11 (graphics: Mesa software OpenGL). The Linux paths are shared;
+    // the Linux-specific sysinfo and /proc details and the undefined PATH_MAX are guarded separately with CQ_PLATFORM_HURD.
     #define CQ_PLATFORM_HURD
     #define CQ_PLATFORM_LINUX
 #elif defined(__EMSCRIPTEN__)
-    // Web (WebAssembly, Emscripten): POSIX benzeri libc (musl) + bellek içi dosya sistemi (MEMFS), pencere ve girdi tarayıcı
-    // tuvali üzerinden GLFW, grafik WebGL 2 (OpenGL ES 3.0). Linux yolları ortak; Linux'a özgü /proc, sysinfo, dlopen ve
-    // süreç işlevleri CQ_PLATFORM_WEB ile ayrıca korunur.
+    // Web (WebAssembly, Emscripten): a POSIX-like libc (musl) + an in-memory file system (MEMFS), the window and input
+    // through GLFW on the browser canvas, graphics WebGL 2 (OpenGL ES 3.0). The Linux paths are shared; the Linux-specific
+    // /proc, sysinfo, dlopen and process functions are guarded separately with CQ_PLATFORM_WEB.
     #define CQ_PLATFORM_WEB
     #define CQ_PLATFORM_LINUX
 #elif defined(__linux__)

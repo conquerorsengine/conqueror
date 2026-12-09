@@ -34,9 +34,10 @@
 #define CQ_PCLOSE pclose
 #endif
 
-// Yerel (native) betikler: C++, C, Rust ve Zig. Projedeki kaynaklar dilin derleyicisiyle paylaşımlı bir kitaplığa
-// derlenip yüklenir. Motorla sınır her dilde aynı C ABI'dır (cq_create / cq_invoke / cq_plugin_describe ...);
-// dil başına SDK: Resources/Scripting/{Cpp,C,Rust,Zig}. Değişiklikte arka planda yeniden derlenip örnekler taşınır.
+// Native scripts: C++, C, Rust and Zig. The sources in the project are compiled into a shared library with the
+// language's compiler and loaded. The boundary with the engine is the same C ABI in every language (cq_create /
+// cq_invoke / cq_plugin_describe ...); an SDK per language: Resources/Scripting/{Cpp,C,Rust,Zig}. On a change it is
+// recompiled in the background and the instances are carried over.
 
 namespace Conqueror::Scripting
 {
@@ -50,7 +51,8 @@ namespace Conqueror::Scripting
             int32_t Dim;
             int64_t I;
             double X, Y, Z, W;
-            // 32 bit sistemlerde de 8 bayt (yapı her mimaride 64 bayt; i386 int64 / double'ı 4 bayta hizalar)
+            // 8 bytes on 32-bit systems too (the struct is 64 bytes on every architecture; i386 aligns int64
+            // / double to 4 bytes)
             union
             {
                 const char* Str;
@@ -91,7 +93,8 @@ namespace Conqueror::Scripting
 #ifdef _WIN32
             std::string full = cmd + " 2>&1";
 #else
-            // Derleyici mesajları İngilizce olsun (ayrıştırma "error:" bekler; GCC yerelleştirir: "hata:")
+            // So the compiler messages are in English (the parsing expects "error:"; GCC localises it:
+            // "hata:")
             std::string full = "LC_ALL=C LANG=C LANGUAGE=en " + cmd + " 2>&1";
 #endif
             FILE* pipe = CQ_POPEN(full.c_str(), "r");
@@ -109,17 +112,17 @@ namespace Conqueror::Scripting
 
         std::string Quote(const fs::path& p) { return "\"" + p.string() + "\""; }
 
-        // Script Debugging / Debug Mode: optimizasyonsuz, tam hata ayıklama bilgisi (gdb / lldb / Visual Studio betikte durur)
+        // Script Debugging / Debug Mode: no optimisation, full debug info (gdb / lldb / Visual Studio stop in the script)
         std::string OptimizationFlags(bool msvc)
         {
             if (msvc)
                 return ScriptDebugMode() ? "/Od /Z7" : "/O2";
             return ScriptDebugMode() ? "-O0 -g3 -fno-omit-frame-pointer" : "-O2 -g";
         }
-        // MSVC: hata ayıklama bilgisi bağlayıcıya (.pdb) iletilir
+        // MSVC: the debug info is passed to the linker (.pdb)
         std::string MsvcLinkFlags() { return ScriptDebugMode() ? " /link /DEBUG:FULL" : ""; }
 
-        // ── Değer dönüşümü ──
+        // ── Value conversion ──
         CQS::Value FromJson(const JSON::Value& j)
         {
             using CQS::Value;
@@ -233,7 +236,7 @@ namespace Conqueror::Scripting
             n.StrLen = (int32_t)storage.size();
         }
 
-        // ── Eklentiye verilen API ──
+        // ── The API given to the plug-in ──
         int HostFindNative(const char* name)
         {
             const auto& fns = NativeRegistry::Get().GetFunctions();
@@ -256,7 +259,7 @@ namespace Conqueror::Scripting
             return 1;
         }
 
-        // Dil başına günlük öneki ("[C++] ...", "[Rust] ...")
+        // A log prefix per language ("[C++] ...", "[Rust] ...")
         template<int Lang>
         void HostLog(int level, const char* message)
         {
@@ -273,7 +276,7 @@ namespace Conqueror::Scripting
             { 1, &HostFindNative, &HostCallNative, &HostLog<3> },
         };
 
-        // Paylaşımlı kitaplık
+        // Shared library
         struct Plugin
         {
             void* Handle = nullptr;
@@ -342,7 +345,7 @@ namespace Conqueror::Scripting
         };
     }
 
-    // ═══════════════════════════════════════════════ Araç zincirleri
+    // ═══════════════════════════════════════════════ Toolchains
     namespace
     {
         enum class NativeLang : int { Cpp = 0, C, Rust, Zig };
@@ -383,8 +386,8 @@ namespace Conqueror::Scripting
             return s;
         }
 
-        // gcc/clang/zig: "dosya:satır:sütun: error: mesaj"  msvc: "dosya(satır): error C1234: mesaj"
-        // rustc: "error[E0425]: mesaj" + sonraki " --> dosya:satır:sütun"
+        // gcc/clang/zig: "file:line:column: error: message"  msvc: "file(line): error C1234: message"
+        // rustc: "error[E0425]: message" + the following " --> file:line:column"
         std::vector<std::string> ParseDiagnostics(const std::string& log, const std::string& matchFile, const std::string& displayName)
         {
             std::vector<std::string> out;
@@ -418,7 +421,7 @@ namespace Conqueror::Scripting
                     out.push_back((displayName.empty() ? file : displayName) + ": Line " + m[2].str() + ":" + (m[3].matched ? m[3].str() : "1") + ": " + m[4].str());
                 }
             }
-            // Konumsuz rustc hatası (ör. bağlama)
+            // A rustc error without a location (e.g. linking)
             if (out.empty() && !pendingRust.empty() && matchFile.empty())
                 out.push_back(pendingRust);
             return out;
@@ -435,21 +438,23 @@ namespace Conqueror::Scripting
             virtual std::string Unavailable() const = 0;
             virtual std::string Compiler() const = 0;
             virtual std::string Template(const std::string& className) const = 0;
-            // SDK dosyalarının içeriği (değişince yeniden derlenir)
+            // The contents of the SDK files (recompiled when they change)
             virtual std::string SdkFingerprint() const = 0;
-            // Tüm kaynakları paylaşımlı kitaplığa derle
+            // Compile all sources into the shared library
             virtual bool Build(const std::vector<fs::path>& sources, const fs::path& outDir, const fs::path& lib, std::string& log) = 0;
-            // Söz dizimi / tür denetimi: düzenlenen dosya içeriğiyle (gerekirse tüm kaynaklarla); log + eşleşecek dosya adı
+            // Syntax / type check: with the edited file's contents (with all sources if needed); log + the file name to
+            // match
             virtual bool Check(const std::vector<fs::path>& sources, const std::string& name, const std::string& source,
                                const fs::path& workDir, std::string& log, std::string& matchFile) = 0;
-            // Projedeki başlık dosyaları (değişince yeniden derlenir); C++'ta DataAsset sınıfı tanımlayan başlıklar ayrıca
-            // derlemeye eklenir (hiçbir betik içermese de sınıf kayıtlı olur, Data Asset Inspector'ı alanları görür)
+            // The header files in the project (recompiled when they change); in C++ the headers defining a DataAsset class
+            // are also added to the build (so the class is registered even if no script includes it, and the Data Asset
+            // Inspector sees the fields)
             virtual std::vector<std::string> HeaderExtensions() const { return {}; }
             std::vector<fs::path> DataHeaders;
-            std::vector<fs::path> ExtraIncludes;   // Native Script Module klasörleri
+            std::vector<fs::path> ExtraIncludes;   // Native Script Module folders
         };
 
-        // Motor fonksiyonları (dosyaya yazılabilir adlar)
+        // Engine functions (names that can be written to the file)
         std::vector<const NativeFunctionInfo*> BridgeFunctions()
         {
             std::vector<const NativeFunctionInfo*> out;
@@ -522,7 +527,7 @@ namespace Conqueror::Scripting
                        "CQ_SCRIPT(" + className + ")\n";
             }
 
-            // NativeBridge.g.h ve eklenti giriş dosyası
+            // NativeBridge.g.h and the plug-in entry file
             void Generate(const fs::path& dir) const
             {
                 std::error_code ec;
@@ -560,7 +565,8 @@ namespace Conqueror::Scripting
                     }
                     header += "    }\n";
                 }
-                // Data Asset: .cqdata dosyasını T olarak yükle (alanlar dosyadaki, yoksa sınıftaki varsayılan değerlerle)
+                // Data Asset: load a .cqdata file as T (the fields with the values in the file, otherwise the class
+                // defaults)
                 if (NativeRegistry::Get().Find("DataAssetGet") && NativeRegistry::Get().Find("LoadDataAsset"))
                     header += "    template<typename T>\n"
                               "    T LoadDataAsset(const std::string& path)\n"
@@ -585,7 +591,7 @@ namespace Conqueror::Scripting
             bool Build(const std::vector<fs::path>& sources, const fs::path& outDir, const fs::path& lib, std::string& log) override
             {
                 Generate(outDir);
-                // DataAsset sınıfı tanımlayan başlıklar (Unreal'daki gibi sınıf başlıkta; betikler #include ile kullanır)
+                // Headers defining a DataAsset class (the class in a header as in Unreal; scripts use it with #include)
                 std::string dataUnit = "// Auto-generated: Data Asset class headers of the project (for registration)\n";
                 for (const auto& h : DataHeaders)
                     dataUnit += "#include \"" + h.generic_string() + "\"\n";
@@ -635,7 +641,7 @@ namespace Conqueror::Scripting
             }
         };
 
-        // ─────────────── C (gerçek C: C23, C++ olarak derlenmez)
+        // ─────────────── C (real C: C23, not compiled as C++)
         struct CToolchain final : Toolchain
         {
             std::string m_Compiler;
@@ -698,7 +704,7 @@ namespace Conqueror::Scripting
                        "CQ_CLASS(" + className + ")\n";
             }
 
-            // nativebridge.h: her motor fonksiyonu bir makro (C sayıları / dizeleri kendiliğinden dönüştürülür)
+            // nativebridge.h: every engine function a macro (C numbers / strings are converted automatically)
             void Generate(const fs::path& dir, const std::vector<fs::path>& sources) const
             {
                 std::error_code ec;
@@ -727,7 +733,7 @@ namespace Conqueror::Scripting
                 header += "\n#endif\n";
                 WriteIfChanged(dir / "nativebridge.h", header);
 
-                // Sınıf kaydı: kaynaklardaki CQ_CLASS(Ad) bildirimleri
+                // Class registration: the CQ_CLASS(Name) declarations in the sources
                 static const std::regex classRe(R"(CQ_CLASS\(\s*([A-Za-z_]\w*)\s*\))");
                 std::vector<std::string> classes;
                 for (const auto& s : sources)
@@ -798,7 +804,7 @@ namespace Conqueror::Scripting
             }
         };
 
-        // ─────────────── Rust (rustc ile tek crate; cargo gerekmez)
+        // ─────────────── Rust (a single crate with rustc; no cargo needed)
         struct RustToolchain final : Toolchain
         {
             std::string m_Compiler;
@@ -814,7 +820,7 @@ namespace Conqueror::Scripting
             {
                 if (const char* rc = std::getenv("RUSTC"); rc && *rc) { m_Compiler = rc; return true; }
                 if (CommandExists("rustc")) { m_Compiler = "rustc"; return true; }
-                // rustup varsayılan yeri (PATH'e eklenmemiş olabilir)
+                // rustup's default location (may not be on PATH)
                 const char* home = std::getenv("HOME");
 #ifdef _WIN32
                 if (!home) home = std::getenv("USERPROFILE");
@@ -827,7 +833,7 @@ namespace Conqueror::Scripting
                 return false;
             }
 
-            // #[path] öznitelikleri lib.rs'ye göre çözülür: mutlak yol şart
+            // The #[path] attributes are resolved relative to lib.rs: an absolute path is required
             fs::path SdkDir() const
             {
                 std::error_code ec;
@@ -868,7 +874,8 @@ namespace Conqueror::Scripting
                 return out + "_" + std::to_string(index);
             }
 
-            // nativebridge.rs + lib.rs (modüller dosyaların kendisine #[path] ile bağlanır: hata satırları doğru dosyayı gösterir)
+            // nativebridge.rs + lib.rs (the modules are bound to the files themselves with #[path]: the error lines point at the
+            // right file)
             void Generate(const fs::path& dir, const std::vector<fs::path>& sources, const fs::path* replaceFrom = nullptr, const fs::path* replaceTo = nullptr) const
             {
                 std::error_code ec;
@@ -914,7 +921,8 @@ namespace Conqueror::Scripting
             bool Check(const std::vector<fs::path>& sources, const std::string& name, const std::string& source, const fs::path& workDir,
                        std::string& log, std::string& matchFile) override
             {
-                // Düzenlenen dosya geçici kopyayla değiştirilip tüm crate yalnızca meta veriyle denetlenir
+                // The edited file is replaced by a temporary copy and the whole crate is checked with
+                // metadata only
                 const fs::path edited = workDir / fs::path(name).filename();
                 std::ofstream(edited, std::ios::binary) << source;
                 matchFile = edited.filename().string();
@@ -932,7 +940,7 @@ namespace Conqueror::Scripting
             }
         };
 
-        // ─────────────── Zig (zig build-lib -dynamic; libc ile)
+        // ─────────────── Zig (zig build-lib -dynamic; with libc)
         struct ZigToolchain final : Toolchain
         {
             std::string m_Compiler;
@@ -948,7 +956,7 @@ namespace Conqueror::Scripting
             {
                 if (const char* z = std::getenv("ZIG"); z && *z) { m_Compiler = z; return true; }
                 if (CommandExists("zig")) { m_Compiler = "zig"; return true; }
-                // pip install ziglang: python paketinin içindeki resmi zig ikilisi
+                // pip install ziglang: the official zig binary inside the python package
                 for (const char* py : { "python3", "python" })
                 {
                     int code = 0;
@@ -996,7 +1004,8 @@ namespace Conqueror::Scripting
                        "};\n";
             }
 
-            // Zig dosyaları modül kökü dışından içe aktaramaz: SDK, köprü ve betikler aynı dizine kopyalanır
+            // Zig files cannot import from outside the module root: the SDK, the bridge and the scripts are
+            // copied into the same folder
             void Generate(const fs::path& dir, const std::vector<fs::path>& sources, const fs::path* replaceFrom = nullptr, const fs::path* replaceTo = nullptr) const
             {
                 std::error_code ec;
@@ -1041,7 +1050,8 @@ namespace Conqueror::Scripting
             bool Build(const std::vector<fs::path>& sources, const fs::path& outDir, const fs::path& lib, std::string& log) override
             {
                 Generate(outDir, sources);
-                // Genel önbellek varsayılan yerinde (~/.cache/zig): projeler arası paylaşılır, ilk derleme bir kez yavaştır
+                // The global cache in its default place (~/.cache/zig): shared between projects, the first build is slow
+                // once
                 std::string cmd = m_Compiler + " build-lib -dynamic " + std::string(ScriptDebugMode() ? "-O Debug" : "-O ReleaseSafe") + " -lc --name cqscripts --cache-dir " + Quote(outDir / "zig-cache")
                                   + " -femit-bin=" + Quote(lib) + " " + Quote(outDir / "__cq_root.zig");
                 int code = 0;
@@ -1072,7 +1082,7 @@ namespace Conqueror::Scripting
         };
     }
 
-    // ═══════════════════════════════════════════════ Çalışma zamanı
+    // ═══════════════════════════════════════════════ Runtime
     class NativeRuntime final : public ScriptRuntime
     {
     public:
@@ -1203,10 +1213,11 @@ namespace Conqueror::Scripting
             Plugin* old = Current();
             if (!EnsureBuilt(error)) return -1;
             if (m_Plugins.empty() || m_Plugins.back()->Path == m_LibPath)
-                return 0; // değişiklik yok
+                return 0; // no change
             if (!LoadLatest(error)) return -1;
             Plugin* fresh = Current();
-            // Örnekleri yeni kitaplığa taşı (alanlar ada göre); eski nesneleri eski kitaplıkla yok et
+            // Carry the instances to the new library (fields by name); destroy the old objects with
+            // the old library
             JSON::Value desc = JSON::Parse(fresh->Describe());
             int migrated = 0;
             for (Instance* inst : m_Instances)
@@ -1278,7 +1289,7 @@ namespace Conqueror::Scripting
                     return true;
                 }
             }
-            // Arka planda derleyici denetimi
+            // Compiler check in the background
             if (m_CheckThread.joinable()) m_CheckThread.join();
             m_CheckRunning = true;
             m_CheckPending = true;
@@ -1288,7 +1299,7 @@ namespace Conqueror::Scripting
             std::vector<fs::path> sources = CollectSources();
             if constexpr (!Threads::Available)
             {
-                m_CheckPending = false;   // Web: yerel derleyici yok
+                m_CheckPending = false;   // Web: no native compiler
                 return false;
             }
             m_CheckThread = std::thread([this, hash, name, source, work, sources]() {
@@ -1393,7 +1404,7 @@ namespace Conqueror::Scripting
             return sources;
         }
 
-        // Projedeki bu dilin betiklerini derle (içerik değiştiyse)
+        // Compile this language's scripts in the project (if the contents changed)
         bool EnsureBuilt(std::string* error)
         {
             if (!m_Available)
@@ -1404,7 +1415,8 @@ namespace Conqueror::Scripting
             std::vector<fs::path> sources = CollectSources();
             std::string all = m_Tool->SdkFingerprint();
             for (auto& s : sources) { std::string t; ReadFile(s, t); all += s.string() + "\n" + t; }
-            // Başlıklar: değişince yeniden derle; DataAsset sınıfı tanımlayanlar derlemeye eklenir
+            // Headers: recompile when they change; those defining a DataAsset class are added to
+            // the build
             m_Tool->DataHeaders.clear();
             for (auto& h : CollectFiles(m_Tool->HeaderExtensions()))
             {
@@ -1421,7 +1433,7 @@ namespace Conqueror::Scripting
                 modules = NativeModules::Resolve();
                 all += NativeModules::Fingerprint(modules);
             }
-            // Debug / Release değişince yeniden derlenir
+            // Recompiled when Debug / Release changes
             all += ScriptDebugMode() ? "\n#debug" : "\n#release";
             size_t hash = std::hash<std::string>{}(all);
             if (m_Built && hash == m_SourceHash)
@@ -1434,7 +1446,7 @@ namespace Conqueror::Scripting
             m_OutDir = GeneratedDir();
             std::error_code ec;
             fs::create_directories(m_OutDir, ec);
-            // Eski derlemeleri temizle (yüklü olanlar hariç)
+            // Clean up old builds (except the loaded ones)
             for (auto& e : fs::directory_iterator(m_OutDir, ec))
             {
                 std::string n = e.path().filename().string();

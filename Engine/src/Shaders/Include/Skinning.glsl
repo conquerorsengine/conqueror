@@ -41,7 +41,7 @@ mat4 CQ_SkinMatrix(ivec4 ids, vec4 weights)
         skin += CQ_BoneMatrix(b) * w;
         total += w;
     }
-    return total < 1e-5 ? mat4(1.0) : skin / total;   // ağırlık toplamı 1 değilse normalize
+    return total < 1e-5 ? mat4(1.0) : skin / total;   // normalise if the weight sum is not 1
 }
 
 void CQ_ApplyMorph(inout vec3 position, inout vec3 normal)

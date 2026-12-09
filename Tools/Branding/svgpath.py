@@ -40,7 +40,7 @@ def draw_path(ctx, d):
             x, y = (x + vals[0], y + vals[1]) if rel else (vals[0], vals[1])
             ctx.move_to(x, y)
             sx, sy = x, y
-            cmd = "l" if rel else "L"     # sonraki çiftler çizgi
+            cmd = "l" if rel else "L"     # the following pairs are lines
         elif cmd in "Ll":
             x, y = (x + vals[0], y + vals[1]) if rel else (vals[0], vals[1])
             ctx.line_to(x, y)

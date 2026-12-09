@@ -18,13 +18,13 @@ namespace Conqueror
 
     struct ArticulationDrive
     {
-        float LowerLimit = -90.0f;            // derece (prismatic: m)
+        float LowerLimit = -90.0f;            // degrees (prismatic: m)
         float UpperLimit = 90.0f;
         float Stiffness = 0.0f;
         float Damping = 0.0f;
         float ForceLimit = 1.0e6f;
-        float Target = 0.0f;                  // derece (prismatic: m)
-        float TargetVelocity = 0.0f;          // derece/s (prismatic: m/s)
+        float Target = 0.0f;                  // degrees (prismatic: m)
+        float TargetVelocity = 0.0f;          // degrees/s (prismatic: m/s)
     };
 
     struct ArticulationBodyComponent
@@ -47,7 +47,7 @@ namespace Conqueror
         ArticulationDrive ZDrive;             // spherical swing Z
 
         // Runtime (info)
-        float JointPosition = 0.0f;           // ana serbestlik derecesi: derece (prismatic: m)
+        float JointPosition = 0.0f;           // the main degree of freedom: degrees (prismatic: m)
         bool IsRoot = false;
     };
 

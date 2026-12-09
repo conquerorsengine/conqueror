@@ -199,7 +199,7 @@ namespace Conqueror::VkGL
                                                      { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 512 } };
                     VkDescriptorPoolCreateInfo pi{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
                     pi.maxSets = 4096;
-                    pi.poolSizeCount = Core::Get().HasRayQuery() ? 7 : 6;   // 316: hızlandırma yapısı türü yalnız uzantı açıkken
+                    pi.poolSizeCount = Core::Get().HasRayQuery() ? 7 : 6;   // 316: the acceleration structure type only while the extension is on
                     pi.pPoolSizes = sizes;
                     VkDescriptorPool pool = VK_NULL_HANDLE;
                     if (vkCreateDescriptorPool(dev, &pi, nullptr, &pool) != VK_SUCCESS)
@@ -214,11 +214,11 @@ namespace Conqueror::VkGL
                 const VkResult r = vkAllocateDescriptorSets(dev, &ai, &set);
                 if (r == VK_SUCCESS)
                     return set;
-                ++c.PoolIndex[slot];   // dolu: sonraki havuz
+                ++c.PoolIndex[slot];   // full: the next pool
             }
         }
 
-        // Etkin çizim eklerini topla (GL çizim arabelleği eşlemesi dahil)
+        // Gather the active draw attachments (the GL draw buffer mapping included)
         struct Targets
         {
             Texture* Color[8] = {};
@@ -257,7 +257,7 @@ namespace Conqueror::VkGL
                 }
                 t.ColorCount = i + 1;
             }
-            // Sondaki boş ekleri at
+            // Drop the trailing empty attachments
             while (t.ColorCount > 0 && !(t.Color[t.ColorCount - 1] && t.Color[t.ColorCount - 1]->Image))
                 --t.ColorCount;
             if (fb->Depth.Valid())
@@ -282,7 +282,7 @@ namespace Conqueror::VkGL
         if (!c.Rendering)
             return;
         VkCommandBuffer cmd = Core::Get().Cmd();
-        StopOcclusionSegment();   // sorgu kapsamı aşamaz
+        StopOcclusionSegment();   // the query scope cannot exceed it
         vkCmdEndRendering(cmd);
         Core::Get().FullBarrier(cmd);
         c.Rendering = false;
@@ -345,7 +345,7 @@ namespace Conqueror::VkGL
         h.Add((uint64_t)depthView);
         h.Add((uint64_t)stencilView);
         if (width == UINT32_MAX)
-            return false;   // eksiz çerçeve arabelleği
+            return false;   // a framebuffer without attachments
 
         if (c.Rendering && c.RenderingKey == h.H)
             return true;
@@ -452,7 +452,8 @@ namespace Conqueror::VkGL
 
     namespace
     {
-        // glDraw*Indirect (307): komutlar GL_DRAW_INDIRECT_BUFFER'da; Count sürümünde sayı CountBuffer'da
+        // glDraw*Indirect (307): the commands in GL_DRAW_INDIRECT_BUFFER; in the Count version the count
+        // is in CountBuffer
         struct IndirectArgs
         {
             uint32_t Buffer = 0;
@@ -463,8 +464,8 @@ namespace Conqueror::VkGL
             int64_t CountOffset = 0;
         };
 
-        // Çizimin kullanacağı GPU'ya ait arabelleklerin bekleyen CPU yazımları (komut sırasıyla kopya) ve depolama görüntüsü yükseltmesi
-        // render geçişi başlamadan: geçişin içinde kopya / görüntü yeniden oluşturma kaydedilemez
+        // The pending CPU writes of the GPU-owned buffers the draw will use (copies in command order) and the storage image upgrade
+        // before the render pass starts: a copy / image recreation cannot be recorded inside the pass
         void PrepareStorageResources(Program& p, VertexArray* vao, bool indexed, const IndirectArgs* ind)
         {
             auto& c = Ctx();
@@ -495,7 +496,7 @@ namespace Conqueror::VkGL
                     use(c.S.Compute.Storage[sb.GLBinding], sb.Writable);
             if (ind)
             {
-                use(ind->Buffer, true);   // dolaylı komut arabellekleri INDIRECT kullanımlı adanmış sürümde
+                use(ind->Buffer, true);   // the indirect command buffers in the dedicated version with INDIRECT usage
                 use(ind->CountBuffer, true);
             }
             const int imageUnits = (int)c.S.Compute.Images.size();
@@ -509,7 +510,7 @@ namespace Conqueror::VkGL
                     }
             if (!need)
                 return;
-            TransferCmd();   // render geçişini bitirir
+            TransferCmd();   // ends the render pass
             for (Texture* t : images)
                 if (!EnsureStorageImage(*t))
                     CQ_CORE_WARN("[VkGL] Texture of format {0} cannot be bound as a storage image", (int)t->Format);
@@ -539,8 +540,8 @@ namespace Conqueror::VkGL
         VkCommandBuffer cmd = core.Cmd();
         VertexArray* vao = CurrentVAO();
 
-        // ── Köşe girdileri ──
-        // Çizim başına ayırma yapmamak için yeniden kullanılan geçici diziler
+        // ── Vertex inputs ──
+        // Temporary arrays reused so there is no allocation per draw
         static thread_local std::vector<VkVertexInputBindingDescription> bindings;
         static thread_local std::vector<VkVertexInputAttributeDescription> attributes;
         static thread_local std::vector<VkBuffer> vbufs;
@@ -575,7 +576,7 @@ namespace Conqueror::VkGL
             }
             else
             {
-                // GL varsayılan özniteliği (0,0,0,1): sıfır adımlı boş arabellek
+                // The GL default attribute (0,0,0,1): an empty buffer with zero stride
                 bd.stride = 0;
                 bd.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
                 ad.format = in.Integer ? VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
@@ -588,7 +589,7 @@ namespace Conqueror::VkGL
             key.Add(bd.stride);
         }
 
-        // ── Boru hattı anahtarı ──
+        // ── Pipeline key ──
         const VkPrimitiveTopology topology = ToTopology(mode);
         key.Add(topology);
         key.Add(c.S.PolygonMode);
@@ -603,7 +604,7 @@ namespace Conqueror::VkGL
         key.Add(c.S.PrimitiveRestart && indexed);
         const bool dynamicBias = core.HasDynamicDepthBiasEnable();
         if (!dynamicBias)
-            key.Add(c.S.PolygonOffsetFill ? 1 : 0);   // dinamik değilse boru hattına gömülür
+            key.Add(c.S.PolygonOffsetFill ? 1 : 0);   // baked into the pipeline if not dynamic
 
         VkPipeline pipeline = VK_NULL_HANDLE;
         auto pit = c.Pipelines.find(key.H);
@@ -650,12 +651,13 @@ namespace Conqueror::VkGL
                 b.srcAlphaBlendFactor = ToBlend(c.S.BlendSrcA);
                 b.dstAlphaBlendFactor = ToBlend(c.S.BlendDstA);
                 b.alphaBlendOp = ToBlendOp(c.S.BlendEqA);
-                b.colorWriteMask = i < 8 ? (VkColorComponentFlags)c.S.ColorMaskBits[i] : 0xF;   // R G B A bitleri Vulkan ile aynı
-                // Gölgelendiricinin yazmadığı ek korunur (Vulkan'da yazılmayan çıktı tanımsızdır)
+                b.colorWriteMask = i < 8 ? (VkColorComponentFlags)c.S.ColorMaskBits[i] : 0xF;   // the R G B A bits are the same as Vulkan's
+                // An attachment the shader does not write is kept (an unwritten output is undefined
+                // in Vulkan)
                 if (i >= 32 || !(p->ColorOutputMask & (1u << i)))
                     b.colorWriteMask = 0;
             }
-            // Bağımsız karıştırma yoksa tüm ekler aynı durumu kullanmalı
+            // Without independent blending all attachments must use the same state
             if (!core.Features().independentBlend)
                 for (size_t i = 1; i < blends.size(); ++i)
                     blends[i] = blends[0];
@@ -669,7 +671,7 @@ namespace Conqueror::VkGL
                 VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE, VK_DYNAMIC_STATE_STENCIL_OP, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
             };
             VkPipelineDynamicStateCreateInfo dy{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
-            // Son öğe (DEPTH_BIAS_ENABLE) yalnızca destekleniyorsa
+            // The last item (DEPTH_BIAS_ENABLE) only if supported
             dy.dynamicStateCount = (uint32_t)(sizeof(dyn) / sizeof(dyn[0])) - (dynamicBias ? 0u : 1u);
             dy.pDynamicStates = dyn;
             VkPipelineRenderingCreateInfo rinfo{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
@@ -702,7 +704,7 @@ namespace Conqueror::VkGL
         if (!pipeline)
             return;
 
-        // ── Tanımlayıcılar ──
+        // ── Descriptors ──
         Hasher setKey;
         setKey.Add(p->Id);
         static thread_local std::vector<VkDescriptorBufferInfo> bufferInfos;
@@ -733,7 +735,7 @@ namespace Conqueror::VkGL
             }
             else
             {
-                // Bağlı arabellek yok: sıfırlı geçici veri
+                // No bound buffer: zeroed temporary data
                 VK::RingAlloc a = core.AllocRing(std::max(blk.Size, 16u), uboAlign);
                 std::memset(a.Ptr, 0, std::max(blk.Size, 16u));
                 bi.buffer = a.Buffer;
@@ -787,7 +789,7 @@ namespace Conqueror::VkGL
             refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, first });
             if (s.SharedSampler)
             {
-                // Dizinin tamamı için tek örnekleyici: ilk geçerli dokunun parametreleri
+                // A single sampler for the whole array: the parameters of the first valid texture
                 VkDescriptorImageInfo si{};
                 si.sampler = GetSampler(shared ? *shared : *c.NullTexture2D, s.Integer);
                 setKey.Add((uint64_t)si.sampler);
@@ -795,7 +797,8 @@ namespace Conqueror::VkGL
                 imageInfos.push_back(si);
             }
         }
-        // Köşe / parça gölgelendiricisindeki depolama görüntüleri ve blokları (GL 4.3; ör. ışın izleme, küme çizici)
+        // The storage images and blocks in the vertex / fragment shader (GL 4.3; e.g. ray tracing, the cluster
+        // renderer)
         {
             const int imageUnits = (int)c.S.Compute.Images.size();
             for (const auto& ib : p->Images)
@@ -862,7 +865,7 @@ namespace Conqueror::VkGL
             c.LastSetFrame = core.FrameNumber();
         }
 
-        // ── Kayıt ──
+        // ── Recording ──
         if (c.BoundPipelineKey != key.H)
         {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
@@ -896,7 +899,7 @@ namespace Conqueror::VkGL
         if (c.S.CullFace)
             cull = c.S.CullMode == GL_FRONT ? VK_CULL_MODE_FRONT_BIT : c.S.CullMode == GL_FRONT_AND_BACK ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_BACK_BIT;
         vkCmdSetCullMode(cmd, cull);
-        // GL ve Vulkan alan formüllerinin işareti farklı: sarım ters çevrilir (bkz. VkGL.h)
+        // The signs of the GL and Vulkan area formulas differ: the winding is reversed (see VkGL.h)
         vkCmdSetFrontFace(cmd, c.S.FrontFace == GL_CCW ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
         const bool hasDepth = c.RenderingDepthFormat != VK_FORMAT_UNDEFINED;
         vkCmdSetDepthTestEnable(cmd, (c.S.DepthTest && hasDepth) ? VK_TRUE : VK_FALSE);
@@ -924,7 +927,8 @@ namespace Conqueror::VkGL
                 Buffer* eb = GetBuffer(vao->ElementBuffer);
                 if (!eb || indexType == GL_UNSIGNED_BYTE)
                 {
-                    // 8 bit indeks dolaylı çizimde genişletilemez (komutlar GPU'da)
+                    // 8-bit indices cannot be widened in an indirect draw (the commands are on the
+                    // GPU)
                     if (eb)
                         CQ_CORE_WARN("[VkGL] Indirect draw with 8-bit indices is not supported");
                     return;
@@ -951,7 +955,7 @@ namespace Conqueror::VkGL
             }
             else if (ind->DrawCount > 1 && !core.Features().multiDrawIndirect)
             {
-                // multiDrawIndirect yok: komutlar tek tek
+                // no multiDrawIndirect: the commands one by one
                 for (GLsizei i = 0; i < ind->DrawCount; ++i)
                 {
                     if (indexed)
@@ -975,7 +979,7 @@ namespace Conqueror::VkGL
             VkDeviceSize ioff;
             if (indexType == GL_UNSIGNED_BYTE)
             {
-                // 8 bit indeks Vulkan çekirdeğinde yok: 16 bit'e genişlet
+                // 8-bit indices are not in core Vulkan: widen to 16 bits
                 const size_t start = (size_t)(uintptr_t)indices;
                 if (start + (size_t)count > eb->Shadow.size())
                     return;
@@ -1046,7 +1050,8 @@ namespace Conqueror::VkGL
         }
         if (!b.Mapped || offset + size > (size_t)b.DedicatedSize)
             return false;
-        // Son kullanan gönderim bitmediyse bekle (çitle beklenmiş geri okumada beklemez)
+        // Wait if the last submit using it has not finished (no wait for a read-back already waited
+        // with a fence)
         if (b.DedicatedLastUse > core.CompletedSerial())
             FlushAndWaitGL();
         std::memcpy(out, b.Mapped + offset, size);
@@ -1058,7 +1063,7 @@ namespace Conqueror::VkGL
         if (!src.GpuOwned && !dst.GpuOwned)
             return false;
         dst.GpuOwned = true;
-        TransferCmd();   // render geçişi biter: bekleyen yazımların kopyaları geçiş dışında kaydedilir
+        TransferCmd();   // the render pass ends: the copies of the pending writes are recorded outside the pass
         VkBuffer sb, db;
         VkDeviceSize soff, doff;
         BufferRef(src, sb, soff);
@@ -1070,9 +1075,9 @@ namespace Conqueror::VkGL
         return true;
     }
 
-    // ── Hesaplama gölgelendiricisi (307): NIS, CMAA2, FSR 2 ──
-    // Render geçişi biter; tanımlayıcılar geçerli GL bağlamalarından (UBO, global blok, doku birimleri, görüntü birimleri, depolama
-    // arabellekleri) kurulur; dispatch'ten önce ve sonra tam bariyer (katmanın kaba sıralaması, Draw'daki gibi)
+    // ── Compute shaders (307): NIS, CMAA2, FSR 2 ──
+    // The render pass ends; the descriptors are built from the current GL bindings (UBOs, the global block, texture units, image units, storage
+    // buffers); a full barrier before and after the dispatch (the layer's coarse ordering, as in Draw)
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset)
     {
         auto& c = Ctx();
@@ -1080,13 +1085,14 @@ namespace Conqueror::VkGL
         Program* p = GetProgram(c.S.Program);
         if (!p || !p->Linked || !p->IsCompute || !p->ComputePipeline)
             return;
-        // Görüntü birimlerindeki dokular depolama kullanımına (yeniden oluşturma tanımlayıcılardan önce)
+        // The textures in the image units to the storage usage (recreated before the descriptors)
         const int imageUnits = (int)c.S.Compute.Images.size();
         for (const auto& ib : p->Images)
             if (Texture* t = GetTexture(c.S.Compute.Images[(size_t)std::clamp(ib.Unit, 0, imageUnits - 1)].Texture))
                 if (!EnsureStorageImage(*t))
                     CQ_CORE_WARN("[VkGL] Texture of format {0} cannot be bound as a storage image", (int)t->Format);
-        // Depolama ve dolaylı arabellekler GPU'ya aittir: içerikleri gölge kopyadan yeniden yüklenmez
+        // The storage and indirect buffers are GPU-owned: their contents are not reloaded from the
+        // shadow copy
         for (const auto& sb : p->StorageBlocks)
             if (sb.GLBinding < c.S.Compute.Storage.size())
                 if (Buffer* b = GetBuffer(c.S.Compute.Storage[sb.GLBinding]))
@@ -1206,7 +1212,8 @@ namespace Conqueror::VkGL
             refs.push_back({ sb.Binding, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, bufferInfos.size() });
             bufferInfos.push_back(bi);
         }
-        // 316: donanım ışın sorgusu TLAS'ı (yoksa dispatch atlanır: tanımlayıcı geçersiz olurdu)
+        // 316: the hardware ray query TLAS (otherwise the dispatch is skipped: the descriptor would
+        // be invalid)
         std::vector<VkWriteDescriptorSetAccelerationStructureKHR> asInfos;
         std::vector<VkAccelerationStructureKHR> asHandles;
         asInfos.reserve(p->AccelStructBindings.size());
@@ -1233,7 +1240,7 @@ namespace Conqueror::VkGL
             BufferRef(*indirect, indirectVk, indirectOff);
             indirectOff += (VkDeviceSize)std::max<int64_t>(indirectOffset, 0);
         }
-        // BufferRef halka kopyasını komut sırasıyla kaydetmiş olabilir: bariyer
+        // BufferRef may have recorded a ring copy in command order: barrier
         core.FullBarrier(cmd);
 
         VkDescriptorSet set = VK_NULL_HANDLE;
@@ -1271,20 +1278,21 @@ namespace Conqueror::VkGL
         core.FullBarrier(cmd);
         for (auto& [tex, level] : written)
             tex->DefinedLevels |= 1u << level;
-        // Çizimin önbelleklenmiş tanımlayıcı kümesi grafik bağlama noktasındadır; hesaplama ona dokunmaz
+        // The draw's cached descriptor set is at the graphics bind point; compute does not touch it
     }
 
     void MemoryBarrierGL(GLbitfield)
     {
-        // Render geçişi biter ve tam bariyer konur: parça gölgelendiricisinin depolama yazımları sonraki çizim / dispatch'te görünür
-        // (dinamik render geçişinin içinde genel bariyer konamaz)
+        // The render pass ends and a full barrier is placed: the fragment shader's storage writes are visible in the next draw /
+        // dispatch (a general barrier cannot be placed inside a dynamic render pass)
         TransferCmd();
     }
 
     void TextureBarrierGL()
     {
-        // 381: render geçişi biter ve tam bariyer konur: geçişin hedeflerine (renk / derinlik) yazılanlar, aynı hedefi örnekleyen sonraki
-        // çizimde görünür. Sonraki çizim geçişi içeriği koruyarak (LOAD) yeniden açar; derinlik yazımı kapalı okuma geri besleme döngüsü değildir
+        // 381: the render pass ends and a full barrier is placed: what was written into the pass's targets (colour / depth) is visible in the
+        // next draw sampling the same target. The next draw reopens the pass keeping the contents (LOAD); a read with depth writes off is not a
+        // feedback loop
         TransferCmd();
     }
 
@@ -1373,7 +1381,7 @@ namespace Conqueror::VkGL
                 }
                 if (depth)
                 {
-                    // Derinlik/şablon çözümlemesi yalnızca render geçişinde: boş bir geçiş, örnek 0 çözümlemesiyle
+                    // A depth / stencil resolve only in a render pass: an empty pass, with a sample-0 resolve
                     VkRenderingAttachmentInfo ds{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
                     ds.imageView = GetAttachmentView(*src, sLevel, sLayer);
                     ds.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
@@ -1464,7 +1472,7 @@ namespace Conqueror::VkGL
                     aspect |= VK_IMAGE_ASPECT_DEPTH_BIT;
                 if ((mask & GL_STENCIL_BUFFER_BIT) && (src->Aspect & VK_IMAGE_ASPECT_STENCIL_BIT) && (dst->Aspect & VK_IMAGE_ASPECT_STENCIL_BIT))
                     aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
-                // Birleşik derinlik-şablon görüntüsünde kopya iki düzlemi birlikte ister
+                // In a combined depth-stencil image a copy wants both planes together
                 if (aspect && src->Format == dst->Format && (src->Aspect & VK_IMAGE_ASPECT_STENCIL_BIT))
                     aspect = src->Aspect;
                 if (aspect)

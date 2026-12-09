@@ -68,7 +68,7 @@ namespace Conqueror::CQS
 
         Closure,            // B = constant (function prototype)   [] -> [closure]
         Class,              // B = constant (class template)     [] -> [class]
-        Inherit,            // A = 1: taban bulunamazsa yok say  [class base] -> [class]
+        Inherit,            // A = 1: ignore if the base is not found  [class base] -> [class]
         Method,             // A = kind (0 method, 1 static, 2 constructor, 3 field initialiser), B = name   [class f] -> [class]
         StaticField,        // B = ad                            [class v] -> [class]
 

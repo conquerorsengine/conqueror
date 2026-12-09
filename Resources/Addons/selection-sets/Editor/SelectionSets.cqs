@@ -6,7 +6,7 @@ script SelectionSets : ConquerorScript
 {
     public string newSetName = "Set 1";
 
-    // Bilgi
+    // Info
     public int setCount = 0;
     public int lastRestored = 0;
     public string status = "";

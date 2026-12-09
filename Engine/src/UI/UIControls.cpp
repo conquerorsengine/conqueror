@@ -34,9 +34,10 @@
     #include <windows.h>
     #include <shellapi.h>
 #elif defined(__ANDROID__)
-    // Android: tarayıcı Intent ile açılır (NativeActivity'de JNI gerekir); şimdilik bağlantı yalnız olay üretir
+    // Android: the browser is opened with an Intent (needs JNI in NativeActivity); for now the link only
+    // produces an event
 #elif defined(__OHOS__)
-    // HarmonyOS: adres ArkTS tarafında (context.openLink) açılır
+    // HarmonyOS: the address is opened on the ArkTS side (context.openLink)
     #include "Platform/OHOS/OHOSPlatform.h"
 #elif defined(__EMSCRIPTEN__)
     #include <emscripten/em_asm.h>
@@ -62,7 +63,7 @@ namespace Conqueror
         uint32_t Id(Entity e) { return (uint32_t)(entt::entity)e; }
         double Clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-        // ---------------------------------------------------------------- ertelenmiş olaylar (UI güncellemesinin sonunda gönderilir)
+        // ---------------------------------------------------------------- deferred events (sent at the end of the UI update)
         struct PendingSignal
         {
             uint32_t Entity = 0;
@@ -105,7 +106,7 @@ namespace Conqueror
             return out;
         }
 
-        // ---------------------------------------------------------------- tek satır düzenleyici
+        // ---------------------------------------------------------------- single-line editor
         enum class EditResult { None, Changed, Enter, Escape };
         EditResult LineEditInput(UILineEditState& ed, const UIInputState& in, float dt, const std::function<bool(uint32_t)>& accept)
         {
@@ -185,7 +186,7 @@ namespace Conqueror
             return buf;
         }
 
-        // Renk seçici gövdesi (Color Picker ve düğmesinin açılır paneli)
+        // The colour picker body (the Color Picker and its button's popup panel)
         struct PickerRef
         {
             float& H; float& S; float& V; int& Drag; glm::vec4& Color; bool EditAlpha; bool ShowHex;
@@ -212,7 +213,7 @@ namespace Conqueror
         }
         void SyncPicker(PickerRef& p)
         {
-            // Renk dışarıdan değiştiyse (betik, Inspector) HSV yeniden hesaplanır
+            // If the colour changed from outside (script, Inspector) the HSV is recomputed
             const glm::vec3 now = HsvToRgb(p.H, p.S, p.V);
             if (p.Drag == 0 && glm::length(now - glm::vec3(p.Color)) > 0.004f)
             {
@@ -226,7 +227,7 @@ namespace Conqueror
         {
             SyncPicker(p);
             const PickerLayout l = LayoutPicker(origin, size, p.EditAlpha);
-            // Doygunluk (x) / değer (y) karesi: hücrelerle degrade
+            // The saturation (x) / value (y) square: a gradient with cells
             const int n = 20;
             const glm::vec2 cell = (l.SvMax - l.SvMin) / (float)n;
             for (int y = 0; y < n; ++y)
@@ -239,14 +240,14 @@ namespace Conqueror
             const glm::vec2 mark = l.SvMin + (l.SvMax - l.SvMin) * glm::vec2(p.S, p.V);
             UIDraw::RoundRect(m, mark - glm::vec2(7.0f), mark + glm::vec2(7.0f), 7.0f, glm::vec4(1.0f));
             UIDraw::RoundRect(m, mark - glm::vec2(5.0f), mark + glm::vec2(5.0f), 5.0f, glm::vec4(glm::vec3(p.Color), 1.0f));
-            // Renk tonu çubuğu
+            // Hue bar
             const int hs = 24;
             const float hh = (l.HueMax.y - l.HueMin.y) / hs;
             for (int i = 0; i < hs; ++i)
                 UIDraw::Rect(m, { l.HueMin.x, l.HueMin.y + hh * i }, { l.HueMax.x, l.HueMin.y + hh * (i + 1) + 0.5f }, glm::vec4(HsvToRgb((i + 0.5f) / hs, 1, 1), 1.0f));
             const float hy = l.HueMin.y + (l.HueMax.y - l.HueMin.y) * p.H;
             UIDraw::Rect(m, { l.HueMin.x - 3.0f, hy - 2.0f }, { l.HueMax.x + 3.0f, hy + 2.0f }, glm::vec4(1.0f));
-            // Saydamlık çubuğu (dama tahtası üstünde)
+            // Alpha bar (over a checkerboard)
             if (p.EditAlpha)
             {
                 const int as = 16;
@@ -261,12 +262,12 @@ namespace Conqueror
                 const float ax = l.AlphaMin.x + (l.AlphaMax.x - l.AlphaMin.x) * p.Color.a;
                 UIDraw::Rect(m, { ax - 2.0f, l.AlphaMin.y - 3.0f }, { ax + 2.0f, l.AlphaMax.y + 3.0f }, glm::vec4(1.0f));
             }
-            // Önizleme ve onaltılık değer
+            // Preview and the hexadecimal value
             UIDraw::RoundRect(m, l.RowMin, { l.RowMin.x + 60.0f, l.RowMax.y }, 4.0f, glm::vec4(glm::vec3(p.Color), 1.0f));
             if (p.ShowHex)
                 UIDraw::Text(m, { l.RowMin.x + 72.0f, l.RowMin.y }, l.RowMax, Hex(p.Color, p.EditAlpha), 20.0f, kText, 0, 1);
         }
-        // true: renk değişti
+        // true: the colour changed
         bool PickerInput(glm::vec2 origin, glm::vec2 size, glm::vec2 local, bool press, PickerRef p)
         {
             const PickerLayout l = LayoutPicker(origin, size, p.EditAlpha);
@@ -292,7 +293,7 @@ namespace Conqueror
             return glm::length(p.Color - before) > 1e-5f;
         }
 
-        // ---------------------------------------------------------------- menü listesi
+        // ---------------------------------------------------------------- menu list
         struct MenuEntry { std::string Label; bool Separator = false, Check = false, Checked = false, Disabled = false; };
         MenuEntry ParseMenuItem(const std::string& raw)
         {
@@ -307,7 +308,7 @@ namespace Conqueror
         }
         struct MenuGeom { glm::vec2 Min{ 0.0f }, Max{ 0.0f }; float RowH = 30.0f; };
         float EntryHeight(const MenuEntry& e, float rowH) { return e.Separator ? rowH * 0.4f : rowH; }
-        // anchor: listenin sol üst köşesi (yerel)
+        // anchor: the list's top-left corner (local)
         MenuGeom LayoutMenu(const std::vector<std::string>& items, float fs, glm::vec2 anchor, float minWidth)
         {
             MenuGeom g;
@@ -364,7 +365,7 @@ namespace Conqueror
                 top -= h;
             }
         }
-        // Menü öğesine tıklandı: işaretli öğe değişir
+        // A menu item was clicked: the checked item changes
         void PressMenuItem(std::vector<std::string>& items, int i)
         {
             std::string& s = items[(size_t)i];
@@ -379,7 +380,7 @@ namespace Conqueror
             return i >= 0 && i < (int)items.size() ? ParseMenuItem(items[(size_t)i]).Label : std::string();
         }
 
-        // ---------------------------------------------------------------- sekmeler
+        // ---------------------------------------------------------------- tabs
         std::vector<float> TabWidths(const std::vector<std::string>& titles, float fs, bool closeButtons)
         {
             std::vector<float> w;
@@ -425,7 +426,7 @@ namespace Conqueror
             return titles;
         }
 
-        // ---------------------------------------------------------------- listeler
+        // ---------------------------------------------------------------- lists
         float ListRowHeight(float fs, float custom) { return custom > 0.0f ? custom : std::max(26.0f, fs * 1.7f); }
 
         void DrawScrollThumb(const glm::mat4& m, glm::vec2 size, float content, float offset)
@@ -439,7 +440,7 @@ namespace Conqueror
             UIDraw::RoundRect(m, { size.x - 8.0f, top - barH }, { size.x - 3.0f, top }, 2.5f, glm::vec4(0, 0, 0, 0.3f));
         }
 
-        // Tree: görünen öğeler (katlanmış atalar gizler)
+        // Tree: the visible items (collapsed ancestors hide them)
         std::vector<int> VisibleTreeItems(const UITreeComponent& t)
         {
             std::vector<int> visible;
@@ -460,7 +461,7 @@ namespace Conqueror
         }
         bool TreeHasChildren(const UITreeComponent& t, int i) { return i + 1 < (int)t.Items.size() && t.Items[(size_t)i + 1].Depth > t.Items[(size_t)i].Depth; }
 
-        // ---------------------------------------------------------------- dosya diyaloğu
+        // ---------------------------------------------------------------- file dialog
         fs::path DialogRoot(const UIFileDialogComponent& d)
         {
             fs::path root;
@@ -588,7 +589,7 @@ namespace Conqueror
             EmitEvent(e, d.OnFileSelected, "FileSelected", (float)picked.size(), signal, "OnFileSelected", { CQS::Value::MakeString(picked.front()) });
         }
 
-        // ---------------------------------------------------------------- metin düzenleyici
+        // ---------------------------------------------------------------- text editor
         std::vector<std::string> SplitLines(const std::string& text)
         {
             std::vector<std::string> lines;
@@ -614,7 +615,7 @@ namespace Conqueror
                 return 6.0f;
             return UIDraw::TextWidth(std::to_string(std::max(1, lineCount)), t.FontSize * 0.9f) + 20.0f;
         }
-        // Sözdizimi renkleri: anahtar sözcük, sayı, metin, yorum
+        // Syntax colours: keyword, number, string, comment
         struct Span { std::string Text; glm::vec4 Color; };
         std::vector<Span> Highlight(const UITextEditComponent& t, const std::string& line)
         {
@@ -678,7 +679,7 @@ namespace Conqueror
             return spans;
         }
 
-        // ---------------------------------------------------------------- Graph Edit geometrisi
+        // ---------------------------------------------------------------- Graph Edit geometry
         struct NodeView { Entity E; UIGraphNodeComponent* Node; glm::vec2 Size; };
         std::vector<NodeView> GraphNodes(Entity graph)
         {
@@ -689,7 +690,7 @@ namespace Conqueror
             return nodes;
         }
         constexpr float kNodeTitle = 32.0f, kPortGap = 28.0f, kPortRadius = 7.0f;
-        // İçerik koordinatı (sol üst köken, aşağı +) -> Graph Edit yereli
+        // Content coordinates (top-left origin, + down) -> Graph Edit local
         glm::vec2 ContentToLocal(const UIGraphEditComponent& g, glm::vec2 graphSize, glm::vec2 c)
         {
             return { g.ScrollOffset.x + c.x * g.Zoom, graphSize.y - g.ScrollOffset.y - c.y * g.Zoom };
@@ -698,7 +699,7 @@ namespace Conqueror
         {
             return { (l.x - g.ScrollOffset.x) / std::max(g.Zoom, 0.01f), (graphSize.y - g.ScrollOffset.y - l.y) / std::max(g.Zoom, 0.01f) };
         }
-        // Ucun içerik koordinatı (giriş solda, çıkış sağda)
+        // The content coordinates of a port (input on the left, output on the right)
         glm::vec2 PortContent(const NodeView& n, bool output, int port)
         {
             return { n.Node->PositionOffset.x + (output ? n.Size.x : 0.0f), n.Node->PositionOffset.y + kNodeTitle + 16.0f + port * kPortGap };
@@ -708,7 +709,7 @@ namespace Conqueror
         {
             return graph.HasComponent<RectTransformComponent>() ? glm::vec2(graph.GetComponent<RectTransformComponent>().ComputedRect.z, graph.GetComponent<RectTransformComponent>().ComputedRect.w) : glm::vec2(0.0f);
         }
-        // Düğüm yereli (ölçekli) -> içerik
+        // Node local (scaled) -> content
         glm::vec2 NodeLocalToContent(const NodeView& n, glm::vec2 local) { return { n.Node->PositionOffset.x + local.x, n.Node->PositionOffset.y + (n.Size.y - local.y) }; }
         void DrawBezier(const glm::mat4& m, glm::vec2 a, glm::vec2 b, float thickness, const glm::vec4& color)
         {
@@ -737,7 +738,8 @@ namespace Conqueror
 #elif defined(__OHOS__)
             Conqueror::OHOS::OpenURL(uri);
 #elif defined(__EMSCRIPTEN__)
-            // Web: yeni sekmede (yalnız http / https / mailto; "javascript:" adresleri sayfada kod çalıştıramasın)
+            // Web: in a new tab (only http / https / mailto; so "javascript:" addresses cannot run code in the
+            // page)
             if (uri.rfind("http://", 0) != 0 && uri.rfind("https://", 0) != 0 && uri.rfind("mailto:", 0) != 0)
                 return;
             MAIN_THREAD_EM_ASM({ window.open(UTF8ToString($0), "_blank", "noopener"); }, uri.c_str());
@@ -747,7 +749,7 @@ namespace Conqueror
     #else
             const char* tool = "xdg-open";
     #endif
-            // Kabuk yok: adres tek argüman (enjeksiyon olmaz)
+            // No shell: the address is a single argument (no injection)
             pid_t pid = 0;
             char* argv[] = { const_cast<char*>(tool), const_cast<char*>(uri.c_str()), nullptr };
             if (posix_spawnp(&pid, tool, nullptr, nullptr, argv, environ) == 0)
@@ -857,7 +859,7 @@ namespace Conqueror
                    (e.HasComponent<UIFileDialogComponent>() && e.GetComponent<UIFileDialogComponent>().Visible);
         }
 
-        // ================================================================ çizim
+        // ================================================================ drawing
         void Draw(Entity e, const glm::mat4& m, glm::vec2 size, const glm::vec4& tint)
         {
             // Progress Bar
@@ -978,7 +980,7 @@ namespace Conqueror
                 auto& tb = e.GetComponent<UITabBarComponent>();
                 DrawTabs(m, tb.Tabs, tb.CurrentTab, tb.HoveredTab, tb.FontSize, 0.0f, size.y, tb.CloseButtons);
             }
-            // Split Container: tutamaç
+            // Split Container: the grabber
             if (e.HasComponent<UISplitContainerComponent>())
             {
                 auto& sp = e.GetComponent<UISplitContainerComponent>();
@@ -1126,7 +1128,7 @@ namespace Conqueror
                     for (float y = y0; y < size.y; y += step)
                         UIDraw::Rect(m, { 0.0f, y }, { size.x, y + 1.0f }, line);
                 }
-                // Bağlantılar
+                // Connections
                 const std::vector<NodeView> nodes = GraphNodes(e);
                 auto findNode = [&](uint64_t id) -> const NodeView* {
                     for (const auto& n : nodes) if (Uuid(n.E) == id) return &n;
@@ -1168,7 +1170,7 @@ namespace Conqueror
             }
         }
 
-        // ================================================================ açılır katmanlar
+        // ================================================================ popup layers
         namespace
         {
             MenuGeom MenuBarGeom(const UIMenuBarComponent& bar, int menu, glm::vec2 size)
@@ -1285,7 +1287,7 @@ namespace Conqueror
         bool OverlayHit(Entity e, const glm::mat4& m, glm::vec2 size, glm::vec2 canvasPoint, glm::vec2& local)
         {
             local = glm::vec2(glm::inverse(m) * glm::vec4(canvasPoint, 0.0f, 1.0f));
-            // Modal diyaloglar tüm alanı tutar
+            // Modal dialogs hold the whole area
             if ((e.HasComponent<UIDialogComponent>() && e.GetComponent<UIDialogComponent>().Visible) ||
                 (e.HasComponent<UIFileDialogComponent>() && e.GetComponent<UIFileDialogComponent>().Visible))
                 return true;
@@ -1551,7 +1553,7 @@ namespace Conqueror
                 }
         }
 
-        // ================================================================ normal girdi
+        // ================================================================ normal input
         bool OnPress(Scene& scene, Entity e, glm::vec2 local, glm::vec2 size, bool& wantsFocus)
         {
             wantsFocus = false;
@@ -1592,7 +1594,7 @@ namespace Conqueror
                 return true;
             }
             if (e.HasComponent<UIColorPickerButtonComponent>() || e.HasComponent<UIMenuButtonComponent>() || e.HasComponent<UILinkButtonComponent>())
-                return true;   // bırakınca
+                return true;   // on release
             if (e.HasComponent<UIMenuBarComponent>())
             {
                 auto& bar = e.GetComponent<UIMenuBarComponent>();
@@ -1734,7 +1736,7 @@ namespace Conqueror
                 auto& g = graph.GetComponent<UIGraphEditComponent>();
                 for (auto c : graph.GetChildren())
                     if (c.HasComponent<UIGraphNodeComponent>()) c.GetComponent<UIGraphNodeComponent>().Selected = c == e;
-                // Çıkış ucu: bağlantı sürüklemesi
+                // Output port: dragging a connection
                 for (int i = 0; i < n.OutputPorts; ++i)
                 {
                     const float y = size.y - kNodeTitle - 16.0f - i * kPortGap;
@@ -1748,7 +1750,8 @@ namespace Conqueror
                         return true;
                     }
                 }
-                // Giriş ucu: bağlıysa kopar ve kaynağından yeniden sürükle (Godot disconnection_request)
+                // Input port: if connected, detach it and drag again from its source (Godot
+                // disconnection_request)
                 for (int i = 0; i < n.InputPorts; ++i)
                 {
                     const float y = size.y - kNodeTitle - 16.0f - i * kPortGap;
@@ -1896,7 +1899,7 @@ namespace Conqueror
                     auto& g = graph.GetComponent<UIGraphEditComponent>();
                     if (g.DragFrom)
                     {
-                        // Bırakılan noktadaki giriş ucu (içerik koordinatında)
+                        // The input port at the release point (in content coordinates)
                         const glm::vec2 point = NodeLocalToContent({ e, &n, size }, local);
                         Entity from = scene.FindEntityByUUID(g.DragFrom);
                         for (auto target : GraphNodes(graph))
@@ -1940,7 +1943,7 @@ namespace Conqueror
                 }
                 if (bar.Hovered < 1000) bar.Hovered = hovered;
                 if (hovered >= 0 && bar.OpenMenu >= 0 && bar.OpenMenu != hovered)
-                    bar.OpenMenu = hovered;   // açıkken başlıklar arasında gezinme
+                    bar.OpenMenu = hovered;   // moving between the headers while open
             }
             if (e.HasComponent<UITabContainerComponent>())
             {
@@ -2011,7 +2014,7 @@ namespace Conqueror
                 g.Zoom = std::clamp(g.Zoom * (delta > 0.0f ? 1.1f : 1.0f / 1.1f), 0.3f, 3.0f);
                 return true;
             }
-            // Dosya diyaloğu listesi
+            // File dialog list
             if (e.HasComponent<UIFileDialogComponent>() && e.GetComponent<UIFileDialogComponent>().Visible && e.HasComponent<RectTransformComponent>())
             {
                 auto& d = e.GetComponent<UIFileDialogComponent>();
@@ -2091,7 +2094,7 @@ namespace Conqueror
                             continue;
                         cur.insert(cur.begin() + t.CaretColumn, c);
                         ++t.CaretColumn;
-                        // Parantez / tırnak kapatma (Code Edit)
+                        // Closing brackets / quotes (Code Edit)
                         if (t.CodeEditor && t.AutoBraceCompletion)
                         {
                             const uint32_t close = c == '(' ? ')' : c == '[' ? ']' : c == '{' ? '}' : c == '"' ? '"' : 0;
@@ -2144,7 +2147,7 @@ namespace Conqueror
                     {
                         std::vector<uint32_t> rest(cur.begin() + t.CaretColumn, cur.end());
                         cur.erase(cur.begin() + t.CaretColumn, cur.end());
-                        // Otomatik girinti: önceki satırın boşlukları (+ "{" sonrası 4)
+                        // Auto-indent: the previous line's whitespace (+ 4 after "{")
                         std::vector<uint32_t> indent;
                         if (t.AutoIndent)
                         {
@@ -2185,7 +2188,7 @@ namespace Conqueror
                     t.Blink = 0.0f;
                     EmitEvent(e, t.OnTextChanged, "TextChanged", (float)t.Text.size(), "text_changed", "OnTextChanged", {});
                 }
-                // İmleç görünür kalsın (dikey / yatay kaydırma)
+                // Keep the cursor visible (vertical / horizontal scrolling)
                 if (e.HasComponent<RectTransformComponent>())
                 {
                     const auto& r = e.GetComponent<RectTransformComponent>().ComputedRect;
@@ -2247,10 +2250,10 @@ namespace Conqueror
             }
         }
 
-        // ================================================================ yerleşim
+        // ================================================================ layout
         void LayoutChildren(Entity parent, glm::vec2 parentSize, const std::vector<Entity>& constChildren, std::vector<glm::vec4>& forced, std::vector<bool>& hidden)
         {
-            std::vector<Entity> children = constChildren;   // Entity erişimcileri const değil
+            std::vector<Entity> children = constChildren;   // The Entity accessors are not const
             if (parent.HasComponent<UITabContainerComponent>())
             {
                 auto& tc = parent.GetComponent<UITabContainerComponent>();

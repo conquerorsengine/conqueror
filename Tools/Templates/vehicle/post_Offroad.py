@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offroad sahnesindeki "Terrain" varlığına make_offroad.py'nin ürettiği TerrainComponent bloğunu ekler."""
+"""Adds the TerrainComponent block make_offroad.py generated to the "Terrain" entity in the Offroad scene."""
 import os
 import sys
 

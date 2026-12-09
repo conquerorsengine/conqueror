@@ -39,7 +39,7 @@ namespace Conqueror
         {
             RecorderSettings Settings;
             std::atomic<bool> Recording{ false };
-            uint32_t Width = 0, Height = 0;       // kodlayıcı boyutu (çift)
+            uint32_t Width = 0, Height = 0;       // encoder size (even)
             uint32_t SourceWidth = 0, SourceHeight = 0;
             float Elapsed = 0.0f;
             float Accumulator = 0.0f;
@@ -55,22 +55,24 @@ namespace Conqueror
             std::deque<Frame> Queue;
             bool StopWorker = false;
             std::vector<uint8_t> Scratch;
-            std::atomic<int> FFmpegAvailable{ -1 };   // yoklamanın sonucu (yazılar ondan önce tamamlanır)
+            std::atomic<int> FFmpegAvailable{ -1 };   // the result of the probe (the writes complete before it)
             std::once_flag ProbeOnce;
             std::thread ProbeThread;
             std::mutex ProbeMutex;
             std::condition_variable ProbeCv;
-            std::string H264Encoder;              // "libx264" / "libopenh264" / boş (MPEG-4 Part 2'ye düşer)
-            bool Fixed = false;                   // bu kayıt sabit adımlı (çevrimdışı)
-            std::string FFmpegExe;                // bulunan ffmpeg (tırnaksız)
-            // Ses (249): WAV (16 bit PCM) kayıt sırasında yazılır, bitince videoyla birleştirilir
+            std::string H264Encoder;              // "libx264" / "libopenh264" / empty (falls back to MPEG-4 Part 2)
+            bool Fixed = false;                   // this recording is fixed-step (offline)
+            std::string FFmpegExe;                // the ffmpeg found (unquoted)
+            // Audio (249): a WAV (16-bit PCM) is written during the recording, merged with the
+            // video at the end
             bool Audio = false;
             uint32_t AudioChannels = 0, AudioRate = 0;
             uint64_t AudioFrames = 0;
             std::FILE* AudioFile = nullptr;
             std::string AudioPath;
             std::vector<float> AudioBuffer;
-            // 385: kaydın bitirilmesi (ffmpeg kapanışı, ses birleştirme) arka planda; LastOutput / LastError o iş parçacığından da yazılır
+            // 385: finishing the recording (closing ffmpeg, merging the audio) in the background; LastOutput / LastError are written from
+            // that thread too
             std::thread Finalizer;
             std::atomic<bool> Saving{ false };
             std::mutex TextMutex;
@@ -97,7 +99,7 @@ namespace Conqueror
 
         std::string Quote(const std::string& s);
 
-        // 16 bit PCM WAV: başlık şimdi, boyutlar bitince
+        // 16-bit PCM WAV: the header now, the sizes at the end
         void WriteWavHeader(std::FILE* f, uint32_t channels, uint32_t rate, uint32_t dataBytes)
         {
             auto u32 = [&](uint32_t v) { std::fwrite(&v, 4, 1, f); };
@@ -164,9 +166,9 @@ namespace Conqueror
                     char name[64];
                     snprintf(name, sizeof(name), "frame_%06u.png", frame.Index);
                     std::string path = (std::filesystem::path(s.Output) / name).string();
-                    // GL satırları alttan üste: satırlar burada ters çevrilir. stb'nin yazma ters çevirme bayrağı işlemin tamamında geçerlidir
-                    // (iş parçacığına özel değil): kayıt sürerken ana iş parçacığında yazılan PNG'ler (ekran görüntüsü, küçük resim, atlas)
-                    // bu işçinin açtığı bayrakla ikinci kez çevrilip baş aşağı kaydediliyordu
+                    // GL rows go bottom to top: the rows are flipped here. stb's write-flip flag applies to the whole process (not
+                    // thread-local): during a recording, PNGs written on the main thread (screenshots, thumbnails, atlases) were flipped a
+                    // second time by the flag this worker set and saved upside down
                     const size_t stride = (size_t)s.Width * 4;
                     std::vector<uint8_t> upright(frame.Pixels.size());
                     for (uint32_t y = 0; y < s.Height; ++y)
@@ -216,7 +218,8 @@ namespace Conqueror
         std::error_code ec;
         if (const char* env = std::getenv("CQ_FFMPEG"); env && env[0] && fs::exists(env, ec))
             return env;
-        // Motorla gelen kopya (Tools/FFmpeg/fetch-ffmpeg betiği ya da sürüm paketi buraya koyar) ve kullanıcı klasörüne indirilen
+        // The copy that comes with the engine (the Tools/FFmpeg/fetch-ffmpeg script or the release package puts it here) and the
+        // one downloaded into the user folder
         const fs::path candidates[] = {
             fs::current_path() / "Tools" / "ffmpeg" / exe,
             fs::current_path() / exe,
@@ -230,7 +233,7 @@ namespace Conqueror
 
     namespace
     {
-        // ffmpeg yoklaması (arka plan iş parçacığında): bulunan yol, kullanılabilirlik ve en iyi H.264 kodlayıcısı
+        // The ffmpeg probe (on a background thread): the path found, availability and the best H.264 encoder
         void RunFFmpegProbe(RecorderState& s)
         {
             ProcessRunner probe;
@@ -247,7 +250,7 @@ namespace Conqueror
                 out += probe.ReadAvailable();
                 ok = probe.GetExitCode() == 0 && out.find("ffmpeg") != std::string::npos;
             }
-            // En iyi H.264 kodlayıcısı (Fedora ffmpeg-free'de libx264 yok, OpenH264 var)
+            // The best H.264 encoder (Fedora's ffmpeg-free has no libx264 but has OpenH264)
             if (ok)
             {
                 ProcessRunner enc;
@@ -316,7 +319,7 @@ namespace Conqueror
         auto& s = S();
         if (s.Recording || width < 2 || height < 2)
             return false;
-        WaitForPendingSave();   // önceki kaydın dosyası arka planda bitirilirken aynı durumu kullanır
+        WaitForPendingSave();   // uses the same state while the previous recording's file is finished in the background
         s.LastError.clear();
 
         auto& cfg = s.Settings;
@@ -339,7 +342,7 @@ namespace Conqueror
 
         s.SourceWidth = width;
         s.SourceHeight = height;
-        s.Width = width & ~1u;   // kodlayıcılar çift boyut ister
+        s.Width = width & ~1u;   // encoders want even sizes
         s.Height = height & ~1u;
         std::string base = "Recording_" + Timestamp();
 
@@ -357,7 +360,7 @@ namespace Conqueror
             std::string filters = "vflip";
             if (cfg.OutputWidth > 0 && cfg.OutputHeight > 0)
             {
-                // Tam çıkış çözünürlüğü: oran korunarak sığdırılır, kalan kenarlar siyah
+                // The exact output resolution: fitted keeping the ratio, the remaining edges black
                 outW = std::clamp(cfg.OutputWidth, 2, 8192) & ~1;
                 outH = std::clamp(cfg.OutputHeight, 2, 8192) & ~1;
                 const std::string w = std::to_string(outW), h = std::to_string(outH);
@@ -372,19 +375,19 @@ namespace Conqueror
             {
                 if (s.H264Encoder == "libx264")
                 {
-                    const int crf = 14 + (int)((1.0f - q) * 20.0f);   // 14 (neredeyse kayıpsız) .. 34
+                    const int crf = 14 + (int)((1.0f - q) * 20.0f);   // 14 (nearly lossless) .. 34
                     codec = "-c:v libx264 -preset medium -crf " + std::to_string(crf) + " -pix_fmt yuv420p -movflags +faststart";
                 }
                 else if (s.H264Encoder == "libopenh264")
                 {
-                    // Bit hızı: piksel x kare x kalite (1080p30, kalite 0.85: ~14 Mbit/s)
+                    // Bit rate: pixels x frames x quality (1080p30, quality 0.85: ~14 Mbit/s)
                     const double bpp = 0.03 + 0.2 * q;
                     const long long rate = (long long)((double)outW * outH * cfg.FrameRate * bpp);
                     codec = "-c:v libopenh264 -b:v " + std::to_string(std::max(rate, 500000LL)) + " -allow_skip_frames 0 -pix_fmt yuv420p -movflags +faststart";
                 }
                 else
                 {
-                    int qscale = 2 + (int)((1.0f - q) * 12.0f); // 2 (en iyi) .. 14
+                    int qscale = 2 + (int)((1.0f - q) * 12.0f); // 2 (best) .. 14
                     codec = "-c:v mpeg4 -q:v " + std::to_string(qscale) + " -pix_fmt yuv420p";
                 }
             }
@@ -412,16 +415,17 @@ namespace Conqueror
         }
 
         s.Elapsed = 0.0f;
-        s.Accumulator = 1.0f / (float)cfg.FrameRate; // ilk kare hemen
+        s.Accumulator = 1.0f / (float)cfg.FrameRate; // the first frame at once
         s.Frames = 0;
-        // Çevrimdışı kayıt: oyun her karede tam bir video karesi kadar ilerler
+        // Offline recording: the game advances by exactly one video frame every frame
         s.Fixed = cfg.FixedTimeStep;
         if (s.Fixed)
             TimeManager::SetCaptureDeltaTime(1.0f / (float)cfg.FrameRate);
         s.StopWorker = false;
         s.Queue.clear();
 
-        // Ses: GIF'te yok; sabit adımlı kayıtta ses gerçek zamanda aktığından görüntüyle örtüşmez
+        // Audio: none in GIF; in a fixed-step recording the audio flows in real time, so it does
+        // not line up with the image
         s.Audio = false;
         s.AudioFrames = 0;
         s.AudioRate = 0;
@@ -462,7 +466,7 @@ namespace Conqueror
         }
         s.Cv.notify_all();
 
-        // Sesi kapat (WAV boyutları), görüntü dosyası bitince birleştirilecek
+        // Close the audio (WAV sizes), it will be merged when the image file is finished
         bool muxAudio = false;
         if (s.Audio)
         {
@@ -485,15 +489,15 @@ namespace Conqueror
         if (s.Finalizer.joinable())
             s.Finalizer.join();
         s.Saving = true;
-        // Video dosyasının bitirilmesi arka planda: kalan karelerin kodlayıcıya yazılması, ffmpeg'in kapanması ve sesin eklenmesi yüzlerce
-        // milisaniye sürebiliyor; eskiden editör bu sırada donuyordu (Record'a kaydı bitirmek için basınca ~0.2 sn)
+        // Finishing the video file in the background: writing the remaining frames to the encoder, closing ffmpeg and adding the audio
+        // could take hundreds of milliseconds; the editor used to freeze meanwhile (~0.2 s when pressing Record to finish a recording)
         s.Finalizer = std::thread([&s, muxAudio, format = s.Settings.Format] {
             auto SetText = [&s](std::string& field, const std::string& value) { std::lock_guard<std::mutex> lock(s.TextMutex); field = value; };
             if (s.Worker.joinable())
                 s.Worker.join();
             if (s.FFmpeg)
             {
-                // stdin kapanınca ffmpeg dosyayı bitirir; kısa süre bekle
+                // ffmpeg finishes the file when stdin closes; wait briefly
                 s.FFmpeg->CloseInput();
                 for (int i = 0; i < 1000 && s.FFmpeg->IsRunning(); ++i)
                 {
@@ -508,20 +512,21 @@ namespace Conqueror
                     SetText(s.LastError, "ffmpeg exited with code " + std::to_string(s.FFmpeg->GetExitCode()));
                 s.FFmpeg.reset();
             }
-            // 364: hiç kare gelmediyse (kaydedilen görünüm çizilmedi) oynatılamayan boş video (yalnız başlık) ve ses dosyası bırakılmaz
+            // 364: if no frame came (the recorded view was not drawn), no unplayable empty video (only a header) and no audio file are
+            // left
             if (s.Frames == 0)
             {
                 std::error_code ec;
                 if (!s.AudioPath.empty())
                     std::filesystem::remove(s.AudioPath, ec);
-                std::filesystem::remove(s.Output, ec);   // PNG dizisinde boş klasör
+                std::filesystem::remove(s.Output, ec);   // an empty folder for a PNG sequence
                 SetText(s.LastError, "Nothing was recorded (the recorded view was not drawn), so no file was saved.");
                 SetText(s.LastOutput, std::string());
                 CQ_CORE_WARN("[Recorder] {0}", s.LastError);
                 s.Saving = false;
                 return;
             }
-            // Ses + görüntü tek dosyada (görüntü yeniden kodlanmaz)
+            // Audio + image in a single file (the image is not re-encoded)
             if (muxAudio && s.LastError.empty())
             {
                 namespace fs = std::filesystem;
@@ -569,14 +574,14 @@ namespace Conqueror
             return;
         if (width != s.SourceWidth || height != s.SourceHeight)
         {
-            // Görünüm boyutu değişti: kaydı güvenle bitir
+            // The view size changed: finish the recording safely
             CQ_CORE_WARN("[Recorder] view resized during recording, stopping");
             Stop();
             return;
         }
 
         const float frameTime = 1.0f / (float)s.Settings.FrameRate;
-        // Sabit adımda her kare tam bir video karesidir (kopya / atlama yok)
+        // With a fixed step every frame is exactly one video frame (no duplication / skipping)
         if (s.Fixed)
             deltaSeconds = frameTime;
         s.Elapsed += deltaSeconds;
@@ -586,13 +591,13 @@ namespace Conqueror
         if (s.Accumulator < frameTime)
             return;
 
-        // Dokuyu bir kez oku; kare hızını korumak için gerekirse kopyala
+        // Read the texture once; copy it if needed to keep the frame rate
         size_t bytes = (size_t)s.SourceWidth * s.SourceHeight * 4;
         s.Scratch.resize(bytes);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glGetTextureImage(textureID, 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, s.Scratch.data());
 
-        // Kırp (çift boyut) + alfa'yı opak yap
+        // Crop (even size) + make the alpha opaque
         std::vector<uint8_t> pixels((size_t)s.Width * s.Height * 4);
         for (uint32_t y = 0; y < s.Height; ++y)
             memcpy(&pixels[(size_t)y * s.Width * 4], &s.Scratch[(size_t)y * s.SourceWidth * 4], (size_t)s.Width * 4);
@@ -605,13 +610,13 @@ namespace Conqueror
             s.Accumulator -= frameTime;
             ++copies;
         }
-        if (s.Accumulator > frameTime) // çok geride: biriken süreyi bırak
+        if (s.Accumulator > frameTime) // far behind: drop the accumulated time
             s.Accumulator = 0.0f;
 
         for (int c = 0; c < copies; ++c)
         {
             std::unique_lock<std::mutex> lock(s.Mutex);
-            // Kuyruk doluysa kodlayıcıyı bekle (bellek patlamasın)
+            // If the queue is full wait for the encoder (so memory does not blow up)
             s.Cv.wait(lock, [&] { return s.Queue.size() < 12; });
             Frame f;
             f.Index = s.Frames++;

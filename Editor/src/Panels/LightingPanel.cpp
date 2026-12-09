@@ -90,7 +90,7 @@ namespace Conqueror::Editor
     {
         if (scene == m_Context)
             return;
-        // Sahne değişti: kayıtlı sonuç bilgileri artık geçersiz
+        // The scene changed: the saved result info is no longer valid
         m_Context = scene;
         m_BakedInfo = {};
         m_RealtimeInfo = {};
@@ -107,7 +107,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Ana pencere
+    // ===================================================================== Main window
 
     void LightingPanel::OnImGuiRender(bool* open)
     {
@@ -198,7 +198,7 @@ namespace Conqueror::Editor
             ImGui::Checkbox("Auto Generate", &bake.AutoGenerate);
         }
 
-        // Durum satırı
+        // Status line
         if (!m_StatusMessage.empty() && std::chrono::duration<float>(std::chrono::steady_clock::now() - m_StatusTime).count() < 6.0f)
         {
             ImGui::PushStyleColor(ImGuiCol_Text, UI::Colors::TextDim);
@@ -223,27 +223,28 @@ namespace Conqueror::Editor
             ImGui::SameLine();
             ImGui::TextDisabled("No baked lighting data");
         }
-        // Generate / Clear / Auto Generate ile sekmeleri ayıran çizgi
+        // The line separating Generate / Clear / Auto Generate from the tabs
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
     }
 
-    // ===================================================================== Scene sekmesi
+    // ===================================================================== The Scene tab
 
     void LightingPanel::DrawSceneTab()
     {
         auto& rs = m_Context->GetRenderSettings();
         auto& b = rs.Bake;
 
-        // ---- Lighting Settings varlığı (Unity: Lighting Settings Asset + New / Clone)
+        // ---- Lighting Settings asset (Unity: Lighting Settings Asset + New / Clone)
         {
             static std::string watched;
             static std::filesystem::file_time_type watchedTime{};
             std::error_code ec;
             if (!b.SettingsAsset.empty())
             {
-                // Dosya başka yerde değiştiyse (başka sahne / dış düzenleme) sahneye yükle
+                // If the file changed elsewhere (another scene / an external edit), load it into
+                // the scene
                 const auto t = std::filesystem::last_write_time(SceneSerializer::ResolveAssetPath(b.SettingsAsset), ec);
                 if (!ec && (watched != b.SettingsAsset || t != watchedTime))
                 {
@@ -327,7 +328,8 @@ namespace Conqueror::Editor
             }
             UI::EndProperty();
             ImGui::Spacing();
-            // Bu karede yapılan değişiklikler (alt bölümler dahil) sonraki karede dosyaya yazılır
+            // The changes made this frame (sub-sections included) are written into the file on the
+            // next frame
             m_LightingAssetBefore = std::make_shared<LightBakeSettings>(before);
         }
 
@@ -386,7 +388,7 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Lighting Settings varlığına yaz (bu karede ayar değiştiyse)
+        // Write into the Lighting Settings asset (if a setting changed this frame)
         if (!b.SettingsAsset.empty() && m_LightingAssetBefore)
         {
             auto dump = [](const LightBakeSettings& s) {
@@ -411,7 +413,7 @@ namespace Conqueror::Editor
             UI::Combo("Bake On Scene Load", b.BakeOnSceneLoad, onLoad, 2);
             UI::Checkbox("Auto Generate", b.AutoGenerate, "Regenerates lighting one second after a light or static object changes.");
 
-            // Statik nesne sayısı (bake'e katılanlar)
+            // The number of static objects (those taking part in the bake)
             int staticCount = 0, totalCount = 0;
             auto view = m_Context->m_Registry.view<TagComponent, MeshRendererComponent>();
             for (auto e : view)
@@ -427,7 +429,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Environment sekmesi
+    // ===================================================================== The Environment tab
 
     void LightingPanel::DrawSkyboxPicker()
     {
@@ -649,7 +651,7 @@ namespace Conqueror::Editor
             }
             UI::Color3("Background Color", env.BackgroundColor, "Used when the sky is not drawn (Solid Color mode or 2D scenes).");
 
-            // Güneş
+            // Sun
             Entity sunEntity = m_Context->GetSunSourceEntity();
             std::string sunName = sunEntity && sunEntity.HasComponent<TagComponent>() ? sunEntity.GetComponent<TagComponent>().Tag : "None (Light)";
             UI::BeginProperty("Sun Source", "Directional light used for the sun disk, procedural sky and cascaded shadows.");
@@ -792,7 +794,7 @@ namespace Conqueror::Editor
                     ImGui::PopID();
                     if (remove)
                     {
-                        // Elemanı sil: sonrakileri kaydır
+                        // Delete the element: shift the following ones
                         for (int j = i; j < count - 1; ++j)
                             m_Context->SetFlareElement(j, m_Context->GetFlareElement(j + 1));
                         m_Context->SetFlareElementCount(count - 1);
@@ -811,7 +813,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Shadows sekmesi
+    // ===================================================================== The Shadows tab
 
     void LightingPanel::DrawCascadePreview()
     {
@@ -892,7 +894,7 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Güneş gölge durumu bilgisi
+        // Sun shadow state info
         Entity sun = m_Context->GetSunSourceEntity();
         if (!sun || !sun.HasComponent<DirectionalLightComponent>())
             UI::InfoBox("The scene has no directional light: add one (GameObject > Light > Directional Light) to get sun shadows.", UI::InfoType::Warning);
@@ -902,13 +904,13 @@ namespace Conqueror::Editor
             UI::Text("Active Cascades", "%d", Renderer3D::GetShadowPass().GetActiveCascadeCount());
     }
 
-    // ===================================================================== Post FX sekmesi
+    // ===================================================================== The Post FX tab
 
     void LightingPanel::ApplyPostPreset(int preset)
     {
         auto& p = m_Context->GetRenderSettings().Post;
         PostProcessSettings defaults;
-        // Önayarlar görünümü değiştirir; kenar yumuşatma ve yükseltme ayarları korunur
+        // Presets change the look; the anti-aliasing and upscaling settings are kept
         const PostProcessSettings keep = p;
         p = defaults;
         p.AntiAliasing = keep.AntiAliasing;
@@ -950,7 +952,7 @@ namespace Conqueror::Editor
     {
         auto& p = m_Context->GetRenderSettings().Post;
 
-        // Hazır ayarlar
+        // Presets
         const char* presets[] = { "Default", "Cinematic", "Vibrant", "Retro", "Noir", "Off" };
         float bw = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 5.0f) / 6.0f;
         for (int i = 0; i < 6; ++i)
@@ -1182,8 +1184,9 @@ namespace Conqueror::Editor
             UI::EndSection();
         }
 
-        // Unity / Unreal düzeni: Anti-Aliasing (yerel çözünürlükte yöntem), ayrı Upscaling (iç çözünürlük + yükseltici) ve ayrı
-        // Sharpening. Eski sahne / betik değeri (AA listesindeki FSR, DLSS, CAS ...) yeni yapıya çevrilir
+        // The Unity / Unreal layout: Anti-Aliasing (the method at native resolution), a separate Upscaling (internal resolution
+        // + upscaler) and a separate Sharpening. An old scene / script value (FSR, DLSS, CAS ... in the AA list) is converted
+        // into the new structure
         AntiAliasing::MigrateLegacy(p);
         if (UI::BeginSection("Anti-Aliasing"))
         {
@@ -1202,7 +1205,7 @@ namespace Conqueror::Editor
             ImGui::SetNextItemWidth(-1.0f);
             if (ImGui::BeginCombo("##aa_mode", preview.c_str()))
             {
-                // "None" en üstte, yöntemler kategori alt menülerinde (Unity'nin shader seçicisi gibi kısa liste)
+                // "None" on top, the methods in category submenus (a short list like Unity's shader picker)
                 if (ImGui::Selectable("None", p.AntiAliasing == AntiAliasingMode::None))
                     p.AntiAliasing = AntiAliasingMode::None;
                 const Group groups[] = { Group::PostProcess, Group::Multisample, Group::Supersampling, Group::Temporal, Group::VendorNative };
@@ -1363,7 +1366,7 @@ namespace Conqueror::Editor
         ImGui::EndDisabled();
     }
 
-    // ===================================================================== Lightmaps sekmesi
+    // ===================================================================== The Lightmaps tab
 
     void LightingPanel::DrawLightmapsTab()
     {
@@ -1428,7 +1431,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ===================================================================== Probes sekmesi
+    // ===================================================================== The Probes tab
 
     void LightingPanel::DrawProbesTab()
     {
@@ -1627,7 +1630,7 @@ namespace Conqueror::Editor
         ImGui::TextDisabled("Realtime point/spot lights: up to 64 / 32 per view. Shadows: sun (cascaded).");
     }
 
-    // ===================================================================== Bake motoru
+    // ===================================================================== The bake engine
 
     LightmapSettings LightingPanel::MakeLightmapSettings(bool realtime) const
     {
@@ -1654,7 +1657,7 @@ namespace Conqueror::Editor
 
     std::shared_ptr<Scene> LightingPanel::CreateSnapshot() const
     {
-        // Bake thread'i canlı sahneye asla dokunmaz: ana thread'de bir kopya alınır
+        // The bake thread never touches the live scene: a copy is taken on the main thread
         auto snapshot = std::make_shared<Scene>();
         snapshot->CloneSceneFrom(m_Context);
         snapshot->UpdateWorldTransforms();
@@ -1666,7 +1669,7 @@ namespace Conqueror::Editor
         if (!m_Context || m_Bake.Active)
             return;
         auto& b = m_Context->GetRenderSettings().Bake;
-        // Sıra: lightmap (BakedGI) -> APV (bileşen ya da ayar) -> yansıma probları
+        // Order: lightmap (BakedGI) -> APV (component or setting) -> reflection probes
         m_Context->InvalidateReflectionProbes();
         if (b.BakedGI && b.Lightmapper != 0)
             StartBake(BakeKind::BakedLightmap);
@@ -1759,9 +1762,11 @@ namespace Conqueror::Editor
             settings.MinSpacing = b.APVMinSpacing;
             settings.MaxSpacing = b.APVMaxSpacing;
             settings.BakingMode = b.APVBakingMode;
-            // L2 SH düşük frekanslı: yüz başına 16x16 (1536 yön) yeterli, 32x32'den 4 kat hızlı
+            // L2 SH is low frequency: 16x16 per face (1536 directions) is enough, 4 times faster
+            // than 32x32
             settings.ProbeResolution = 16;
-            // Gökyüzü / ortam ışığı: son çizilen karedeki ortamla aynı (CQ_AmbientDiffuse); problar ortam ışığının yerine geçer
+            // Sky / ambient light: the same as the environment in the last drawn frame (CQ_AmbientDiffuse); the probes replace
+            // the ambient light
             {
                 const SceneEnvironment& env = Renderer3D::GetEnvironment();
                 auto envMap = Renderer3D::GetActiveEnvironmentMap();
@@ -1793,8 +1798,8 @@ namespace Conqueror::Editor
             inv.SearchDistanceMultiplier = b.APVSearchDistanceMultiplier;
             inv.GeometryBias = b.APVGeometryBias;
             inv.RayOriginBias = b.APVRayOriginBias;
-            // Sahnede Adaptive Probe Volume bileşeni varsa (Unity'deki Probe Volume gibi) pişirme hacmi bileşenlerin kutularının birleşimidir
-            // (konum = merkez, ölçek = boyut); aralık ve geçersizlik ayarları ilk bileşenden
+            // If the scene has Adaptive Probe Volume components (like the Probe Volume in Unity), the bake volume is the union of the
+            // components' boxes (position = centre, scale = size); the spacing and invalidity settings come from the first component
             {
                 auto apvView = snapshot->m_Registry.view<TransformComponent, AdaptiveProbeVolumeComponent>();
                 bool first = true;
@@ -1836,8 +1841,8 @@ namespace Conqueror::Editor
                                  mn.x, mn.y, mn.z, settings.Size.x, settings.Size.y, settings.Size.z);
                 }
             }
-            // Light Probe Group probları (Unity): elle yerleştirilmiş, her biri olduğu yerde pişer. Hacim ızgarası yalnızca Adaptive Probe
-            // Volume bileşeni varsa ya da Bake Probe Volume düğmesiyle istenince yerleştirilir
+            // Light Probe Group probes (Unity): placed by hand, each baked where it is. The volume grid is placed only if there is an
+            // Adaptive Probe Volume component or when asked with the Bake Probe Volume button
             LightProbeGroups::CollectWorldProbes(*snapshot, settings.ExplicitProbes);
             if (settings.ExplicitProbes.size() > (size_t)APV_MAX_PROBES)
             {
@@ -1976,7 +1981,8 @@ namespace Conqueror::Editor
                     m_StatusMessage = "Lightmaps baked in " + std::to_string((int)(seconds * 10.0f) / 10.0f).substr(0, 4) + " s.";
                 }
             }
-            // Zincir: APV bileşeni varsa onu da pişir; lightmap'lenecek statik nesne olmasa da (Unity gibi: problar ışıkları / gökyüzünü yakalar)
+            // Chain: if there is an APV component bake it too; even if there are no static objects to lightmap (as in Unity: the probes capture
+            // the lights / sky)
             if (kind == BakeKind::BakedLightmap && !cancelled && !silent &&
                 (!m_Context->m_Registry.view<AdaptiveProbeVolumeComponent>().empty() || LightProbeGroups::Any(*m_Context)))
             {
@@ -2048,7 +2054,7 @@ namespace Conqueror::Editor
             m_AutoPending = true;
             m_AutoChangeTime = now;
         }
-        // Son değişiklikten 1 sn sonra (sürüklerken her karede pişirme)
+        // 1 s after the last change (no bake every frame while dragging)
         if (m_AutoPending && !m_Bake.Active && std::chrono::duration<float>(now - m_AutoChangeTime).count() > 1.0f)
         {
             m_AutoPending = false;

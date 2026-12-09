@@ -246,7 +246,7 @@ namespace Conqueror
                 if (w.Visible && fbw > 0 && fbh > 0)
                     Present((uint32_t)e, w, fbw, fbh);
             }
-            // Bildirimler en sonda (betik pencereyi / nesneyi silebilir)
+            // The notifications at the very end (a script may delete the window / object)
             for (uint32_t id : closeRequests)
             {
                 Signals::Emit(scene, id, "close_requested", nullptr, 0);

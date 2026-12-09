@@ -89,8 +89,8 @@ namespace Conqueror
         const std::vector<std::string> command = RelaunchCommand();
         if (command.empty())
             return;
-        // Otomasyon betiği yeni sürece taşınmaz (aynı betik yeniden çalışıp projeyi yine açardı); testler ikinci süreç için
-        // CQ_RELAUNCH_AUTOMATION ile ayrı bir betik verebilir
+        // The automation script is not carried to the new process (the same script would run again and open the project
+        // again); tests can give a separate script for the second process with CQ_RELAUNCH_AUTOMATION
         const char* next = std::getenv("CQ_RELAUNCH_AUTOMATION");
         const char* current = std::getenv("CQ_AUTOMATION");
         if (current && *current && !(next && *next))
@@ -117,7 +117,7 @@ namespace Conqueror
         std::vector<std::wstring> wide;
         for (const auto& a : command)
         {
-            // _wexecv argümanları birleştirip yeniden ayırır: boşluklu yollar tırnaklanır
+            // _wexecv joins the arguments and splits them again: paths with spaces are quoted
             std::wstring w = std::filesystem::path(a).wstring();
             wide.push_back(w.find(L' ') != std::wstring::npos ? L"\"" + w + L"\"" : w);
         }
@@ -141,9 +141,9 @@ namespace Conqueror
     {
         CQ_CORE_ASSERT(!s_Instance, "Application already exists!");
         s_Instance = this;
-        // Çökmelerde yığın izli rapor (+ Windows minidump)
+        // A report with a stack trace on crashes (+ a Windows minidump)
         CrashHandler::Install(m_Specification.Name);
-        // Derlenmiş oyun: --host / --server / --connect <adres> çok oyunculu oturumu başlatır
+        // Built game: --host / --server / --connect <address> starts a multiplayer session
         Net::NetworkSession::SetCommandLine(m_Specification.CommandLineArgs.Count, m_Specification.CommandLineArgs.Args);
 
         if (!m_Specification.WorkingDirectory.empty())
@@ -185,7 +185,8 @@ namespace Conqueror
 
         Automation::Init(m_Specification.CommandLineArgs.Count, m_Specification.CommandLineArgs.Args);
 
-        // --simulate-gpu=<ön ayar> (menü / seçim kuralı testi), --upscaler-self-test[=rapor] (yöntemleri dener, raporu yazar, kapanır)
+        // --simulate-gpu=<preset> (menu / selection rule tests), --upscaler-self-test[=report] (tries the methods, writes the report,
+        // quits)
         for (int i = 1; i < m_Specification.CommandLineArgs.Count; ++i)
         {
             const std::string a = m_Specification.CommandLineArgs.Args[i] ? m_Specification.CommandLineArgs.Args[i] : "";
@@ -202,19 +203,20 @@ namespace Conqueror
     Application::~Application()
     {
         UpscalerSelfTest::Cancel();
-        // Katmanlar (editör/oyun sahneleri) ses, fizik ve render alt sistemleri hâlâ ayaktayken kapanır:
-        // sahne yıkıcıları ses kaynaklarını/GPU kaynaklarını güvenle bırakabilsin
+        // The layers (editor / game scenes) shut down while the audio, physics and render subsystems are
+        // still up: so the scene destructors can release audio sources / GPU resources safely
         m_LayerStack.Clear();
         PlayerPrefs::Save();
         Automation::Shutdown();
-        // Zaman çizelgesi ses kaynakları ses motorundan önce
+        // The timeline audio sources before the audio engine
         TimelineSystem::Shutdown();
         AudioOneShots::Shutdown();
         InteractiveMusic::Shutdown();
         AudioMixer::Get().Shutdown();
         AudioEngine::Shutdown();
         PhysicsWorld3D::ShutdownGlobals();
-        // Önbellekli prefab / akışlı seviye şablon sahneleri GPU kaynakları tutar: GL bağlamı kapanmadan bırak
+        // The cached prefab / streamed level template scenes hold GPU resources: release them before the GL
+        // context closes
         PrefabSerializer::ClearCache();
         LevelStreaming::ClearCache();
         InputGlyphs::Shutdown();
@@ -264,8 +266,9 @@ namespace Conqueror
     void Application::Run()
     {
 #if defined(__EMSCRIPTEN__)
-        // Tarayıcıda engelleyen döngü olamaz: her kare requestAnimationFrame ile çağrılır (ekran tazeleme hızında). Bu çağrı
-        // geri dönmez (yığın açılır); oyun kapanınca döngü RunFrame içinde iptal edilir
+        // There can be no blocking loop in the browser: every frame is called with requestAnimationFrame (at the display
+        // refresh rate). This call does not return (the stack unwinds); when the game closes the loop is cancelled inside
+        // RunFrame
         emscripten_set_main_loop_arg([](void* app) { static_cast<Application*>(app)->RunFrame(); }, this, 0, true);
 #else
         while (m_Running)
@@ -276,12 +279,13 @@ namespace Conqueror
     void Application::RunFrame()
     {
         {
-            // Sayı biçimlemesi/ayrıştırması "C" yerel ayarına bağlıdır ("1.5"). Bazı kütüphaneler
-            // (GTK dosya iletişim kutusu, JVM) setlocale(LC_ALL, "") çağırır: her karede geri al.
+            // Number formatting / parsing depends on the "C" locale ("1.5"). Some libraries (the
+            // GTK file dialog, the JVM) call setlocale(LC_ALL, ""): undo it every frame.
             if (const char* numeric = std::setlocale(LC_NUMERIC, nullptr); numeric && std::strcmp(numeric, "C") != 0)
                 std::setlocale(LC_NUMERIC, "C");
-            // Türkçe/Azerice LC_CTYPE'ta tolower('I') 'i' vermez: cvar/bileşen/uzantı anahtarları
-            // eşleşmez. Bu durumda büyük/küçük harf eşlemesi ASCII olan C.UTF-8'e geç (UTF-8 girdi korunur).
+            // In a Turkish / Azerbaijani LC_CTYPE tolower('I') does not give 'i': cvar / component /
+            // extension keys do not match. In that case switch to C.UTF-8, whose case mapping is ASCII
+            // (UTF-8 input is kept).
             if (std::tolower('I') != 'i' && !std::setlocale(LC_CTYPE, "C.UTF-8"))
                 std::setlocale(LC_CTYPE, "C");
 
@@ -296,9 +300,11 @@ namespace Conqueror
             Input::Update();
             InputGlyphs::Update();
             Automation::OnFrameBegin();
-            // Otomasyon bu karede sabit adımlı kayıt başlattıysa karenin süresi kayıt adımıdır (TimeManager::SetCaptureDeltaTime)
+            // If the automation started a fixed-step recording this frame, the frame's duration is the recording step
+            // (TimeManager::SetCaptureDeltaTime)
             timestep = TimeManager::GetUnscaledDeltaTime();
-            // Texture Streaming: önceki karede kameraların istediği mip seviyeleri uygulanır, biten çözmeler yüklenir
+            // Texture Streaming: the mip levels the cameras asked for in the previous frame are applied, finished
+            // decodes are uploaded
             TextureStreaming::Tick();
 
             if (!m_Minimized)
@@ -308,8 +314,8 @@ namespace Conqueror
                     for (Layer* layer : m_LayerStack)
                         layer->OnUpdate(timestep);
                 }
-                // Upscaler Self-Test: sahne çizildi, arayüz ve takas henüz değil. Komut satırından istendiyse açılış ekranı ve
-                // sahnenin yüklenmesi için 5 saniye sonra başlar
+                // Upscaler Self-Test: the scene was drawn, the UI and the swap not yet. If requested from the command line it
+                // starts 5 seconds later, for the splash screen and the scene to load
                 if (s_SelfTestPending && time > 5.0f)
                 {
                     s_SelfTestPending = false;
@@ -329,8 +335,9 @@ namespace Conqueror
             }
             else
             {
-                // Simge durumunda: oyun mantığı ve simülasyon sürer (çok oyunculu sunucu, "Run In Background"),
-                // arayüz çizilmez. Döngü işlemciyi boşa yakmasın diye ~60 Hz ile sınırlanır.
+                // While minimised: the game logic and simulation continue (a multiplayer server, "Run In
+                // Background"), the UI is not drawn. The loop is limited to ~60 Hz so it does not burn the
+                // processor.
                 {
                     CQ_PROFILE_SAMPLE("Update", Other);
                     for (Layer* layer : m_LayerStack)
@@ -355,7 +362,7 @@ namespace Conqueror
                 CQ_PROFILE_SAMPLE("Present (VSync)", VSync);
                 m_Window->OnUpdate();
             }
-            // Proje "Target Frame Rate" (0 = sınırsız): kalan süre kadar bekle
+            // The project's "Target Frame Rate" (0 = unlimited): wait for the remaining time
             if (const int target = ProjectSettings::Quality().TargetFrameRate; target > 0)
             {
                 const double frameTime = 1.0 / (double)target;
@@ -364,7 +371,7 @@ namespace Conqueror
                 if (elapsed < frameTime)
                     std::this_thread::sleep_for(std::chrono::duration<double>(frameTime - elapsed));
 #else
-                (void)elapsed;   // tarayıcı kareleri ekran tazeleme hızında verir
+                (void)elapsed;   // the browser gives frames at the display refresh rate
 #endif
             }
             Profiling::FrameProfiler::EndFrame();

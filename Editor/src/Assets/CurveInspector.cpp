@@ -145,7 +145,7 @@ namespace Conqueror::Editor::CurveInspector
         auto toCurve = [&](ImVec2 s) { return ImVec2(st.T0 + (s.x - p.x) / w * tr, st.V0 + (p.y + height - s.y) / height * vr); };
         dl->PushClipRect(p, ImVec2(p.x + w, p.y + height), true);
 
-        // Izgara + etiketler
+        // Grid + labels
         const float ts = NiceStep(tr, w, 70.0f), vs = NiceStep(vr, height, 36.0f);
         for (float t = std::ceil(st.T0 / ts) * ts; t <= st.T1; t += ts)
         {

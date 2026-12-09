@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Kumanda / klavye tuş simgelerini üretir (Resources/Textures/Glyphs/<stil>/<ad>.png).
+"""Generates the gamepad / keyboard button glyphs (Resources/Textures/Glyphs/<style>/<name>.png).
 
-Simgeler bu betikle çizilir (üçüncü taraf görsel yok); yazılar motorla gelen Open Sans Bold ile.
-Stiller: xbox, playstation, nintendo, deck (Steam Deck), keyboard. Mantıksal düğüm adları GLFW standart
-yerleşimini izler: a = güney, b = doğu, x = batı, y = kuzey (Nintendo'da etiketler buna göre değişir).
+The glyphs are drawn by this script (no third-party images); the text with the Open Sans Bold that comes with the engine.
+Styles: xbox, playstation, nintendo, deck (Steam Deck), keyboard. The logical button names follow the GLFW standard
+layout: a = south, b = east, x = west, y = north (on Nintendo the labels change accordingly).
 
     python3 Tools/Glyphs/make_glyphs.py
 """
@@ -18,8 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "Resources" / "Textures" / "Glyphs"
 FONT = ROOT / "Resources" / "Fonts" / "opensans" / "OpenSans-Bold.ttf"
-S = 128            # simge boyutu
-SS = 4             # kenar yumuşatma için büyük çizip küçültme
+S = 128            # the glyph size
+SS = 4             # draw large and downscale for anti-aliasing
 
 DARK = (38, 40, 46, 255)
 DECK = (58, 61, 68, 255)
@@ -54,7 +54,7 @@ def text_center(draw, box, text, px, fill):
 
 
 def fit_px(text, base):
-    """Uzun etiketler küçülür."""
+    """Long labels shrink."""
     n = len(text)
     return base if n <= 1 else base * 0.62 if n == 2 else base * 0.46 if n == 3 else base * 0.36 if n <= 5 else base * 0.3
 
@@ -131,7 +131,7 @@ def dpad(style, name, highlight, fill=DARK):
 
 
 def menu_button(style, name, kind, fill=DARK):
-    """start / back: hamburger, iki pencere, artı / eksi."""
+    """start / back: hamburger, two windows, plus / minus."""
     img, d = canvas()
     m = 10 * SS
     d.ellipse((m, m, S * SS - m, S * SS - m), fill=fill)
@@ -170,7 +170,7 @@ def gamepad_style(style):
     elif style == "nintendo":
         for n, lab in {"a": "B", "b": "A", "x": "Y", "y": "X"}.items():
             circle_button(style, n, lab, WHITE, fill)
-    else:  # deck: tek renk A B X Y
+    else:  # deck: single-colour A B X Y
         for n, lab in {"a": "A", "b": "B", "x": "X", "y": "Y"}.items():
             circle_button(style, n, lab, WHITE, fill)
 

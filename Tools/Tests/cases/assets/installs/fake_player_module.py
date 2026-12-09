@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""build_prebuilt_player testi (47): editörün klasörüne Hub'dan kurulmuş gibi bir "Windows Build Support" modülü koyar (içindeki
-oyuncu, bu bilgisayarın oyuncusunun .exe adıyla bir kopyası: yalnız paketleme denenir, çalıştırılmaz) ya da kaldırır.
+"""The build_prebuilt_player test (47): puts into the editor's folder a "Windows Build Support" module as if installed from the Hub (its
+player is a copy of this computer's player under the .exe name: only packaging is tried, it is not run) or removes it.
 
-usage: fake_player_module.py <editör bin klasörü> create|remove [modül kimliği] [platform anahtarı] [exe adı]
-(varsayılan: windows windows ConquerorRuntime.exe)
+usage: fake_player_module.py <editor bin folder> create|remove [module id] [platform key] [exe name]
+(default: windows windows ConquerorRuntime.exe)
 """
 import os
 import shutil

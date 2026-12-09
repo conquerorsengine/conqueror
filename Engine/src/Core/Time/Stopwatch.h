@@ -25,7 +25,7 @@ namespace Conqueror
         void Reset();
         void Restart();
         
-        // Lap kaydetme
+        // Lap recording
         void RecordLap(const std::string& name = "");
         void ClearLaps();
         
@@ -33,7 +33,7 @@ namespace Conqueror
         double GetElapsedSeconds() const;
         double GetElapsedMilliseconds() const;
         
-        // Lap bilgileri
+        // Lap info
         const std::vector<Lap>& GetLaps() const { return m_Laps; }
         size_t GetLapCount() const { return m_Laps.size(); }
         double GetAverageLapTime() const;

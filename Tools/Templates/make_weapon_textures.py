@@ -98,8 +98,8 @@ print("weapon textures written to", os.path.abspath(OUT))
 s = 1024
 yy, xx = np.mgrid[0:s, 0:s] / (s - 1) * 2 - 1
 r = np.sqrt(xx * xx + yy * yy)
-lens = np.clip((0.97 - r) / 0.025, 0, 1)                 # 1: mercek içi
-edge_dark = np.clip((r - 0.75) / 0.22, 0, 1) ** 2 * 0.55   # merceğin iç kenarı koyulaşır
+lens = np.clip((0.97 - r) / 0.025, 0, 1)                 # 1: inside the lens
+edge_dark = np.clip((r - 0.75) / 0.22, 0, 1) ** 2 * 0.55   # the lens's inner edge darkens
 line = ((np.abs(xx) < 0.0028) | (np.abs(yy) < 0.0028)) & (r < 0.93)
 thick = (((np.abs(xx) < 0.009) & (np.abs(yy) > 0.45)) | ((np.abs(yy) < 0.009) & (np.abs(xx) > 0.45))) & (r < 0.95)
 dot = r < 0.008

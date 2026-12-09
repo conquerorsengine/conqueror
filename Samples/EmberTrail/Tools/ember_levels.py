@@ -18,7 +18,7 @@ class Builder:
         self.seed = seed
         self.shards = 0
 
-    # ---- temel
+    # ---- basics
     def col(self, g=None, ceiling=None):
         g = self.g if g is None else g
         c = ["#" if j < g else "." for j in range(H)]

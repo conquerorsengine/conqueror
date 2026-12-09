@@ -1,6 +1,6 @@
 // Ray marching of the volumetric clouds (Clouds.cqsh: screen space, CloudDome.cqsh: the 360 cloud dome). Common.glsl and FrameData.glsl are
 // included first
-uniform sampler2D u_Noise;   // 64³ hacim, 8x8 karolu 2B atlas (CloudNoise.cqsh)
+uniform sampler2D u_Noise;   // a 64³ volume, a 2D atlas with 8x8 tiles (CloudNoise.cqsh)
 
 // A sample from the tileable volume: two neighbouring layers (tiles) sampled bilinearly and blended
 // in z

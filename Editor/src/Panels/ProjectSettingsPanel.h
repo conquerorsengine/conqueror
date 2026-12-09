@@ -21,7 +21,7 @@ namespace Conqueror::Editor
         void OnImGuiRender();
         void SetContext(std::shared_ptr<Scene> context) { m_Context = context; }
 
-        // Otomasyon
+        // Automation
         void SelectPage(const std::string& page) { m_Page = page; }
         bool Save();
         // Write the project file (.cqproj, with the project settings): from outside the panel too (Input

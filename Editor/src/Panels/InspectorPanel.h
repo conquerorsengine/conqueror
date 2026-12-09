@@ -44,7 +44,7 @@ namespace Conqueror::Editor
         }
 
     private:
-        std::string m_NativeCompileLog;      // Native Script "Compile Now" sonucu
+        std::string m_NativeCompileLog;      // the Native Script "Compile Now" result
         bool m_NativeCompileOk = false;
         void DrawComponents(Entity entity);
         void DrawConquerorScripts(Entity entity);

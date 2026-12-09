@@ -75,7 +75,7 @@ namespace Conqueror
             return pos;
         }
 
-        // <dizin>/crash_<epoch>_<pid>.<ext>
+        // <folder>/crash_<epoch>_<pid>.<ext>
         void BuildReportPath(char* out, size_t cap, const char* ext, unsigned long long pid)
         {
             size_t p = 0;

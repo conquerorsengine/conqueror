@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Hub > Installs testi (47) için sahte GitHub Releases düzeneği: GitHub API biçiminde releases.json, sürüm bildirimleri
-(conqueror-release.json), editör ve modül arşivleri (.tar.gz / .tar.zst), file:// adresleriyle. Ağ kullanılmaz.
+"""A fake GitHub Releases setup for the Hub > Installs test (47): releases.json in the GitHub API format, release manifests
+(conqueror-release.json), editor and module archives (.tar.gz / .tar.zst), with file:// addresses. No network is used.
 
 usage: make_fixture.py <out dir>
 
-Oluşanlar:
-  releases.json      Official 0.575.3 (editör + android, java, web, docs [bozuk SHA-256]), Pre-release 0.577.3-rc1 (.tar.zst),
-                     ConquerorX (commit aaaa1111) ve atlanması gereken bir taslak
-  releases_x2.json   aynısı ama ConquerorX bbbb2222 (güncelleme testi)
-  located/           Locate ile eklenecek "kaynaktan derlenmiş" editör (--version: 0.571.3)
+Created:
+  releases.json      Official 0.575.3 (editor + android, java, web, docs [broken SHA-256]), Pre-release 0.577.3-rc1 (.tar.zst),
+                     ConquerorX (commit aaaa1111) and a draft that must be skipped
+  releases_x2.json   the same but ConquerorX bbbb2222 (the update test)
+  located/           an editor "built from source" to add with Locate (--version: 0.571.3)
   Proj575/           EditorVersion 0.575.3 olan bir proje
 """
 import hashlib
@@ -67,7 +67,7 @@ def main():
     os.makedirs(rel)
     host = host_id()
     url = lambda name: "file://" + os.path.join(rel, name)
-    long_name = "Resources/" + "deep/" * 30 + "long_file_name.txt"   # > 100 karakter: GNU uzun ad başlığı
+    long_name = "Resources/" + "deep/" * 30 + "long_file_name.txt"   # > 100 characters: a GNU long name header
 
     def editor(version, commit, channel, zst=False, tag=None):
         name = f"ConquerorEngine-{tag or version}-{host}.tar." + ("zst" if zst else "gz")
@@ -99,7 +99,7 @@ def main():
     ]:
         n, a = module(mid, files)
         if mid == "docs":
-            a["sha256"] = "0" * 64   # bozuk indirme: Hub reddetmeli
+            a["sha256"] = "0" * 64   # a broken download: the Hub must reject it
         mods.append(dict({"id": mid, "assets": {"any": a}}, **extra))
         assets.append(n)
     manifest = {"version": "0.575.3", "commit": "c575c575", "editors": {host: ed}, "modules": mods}

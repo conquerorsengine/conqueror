@@ -298,10 +298,10 @@ namespace Conqueror
         // Colours: layered dark greys + a blue accent
         auto& c = style.Colors;
         const ImVec4 bg0 = ImVec4(0.086f, 0.090f, 0.098f, 1.0f);   // the darkest (behind the dock)
-        const ImVec4 bg1 = ImVec4(0.110f, 0.115f, 0.125f, 1.0f);   // pencere
+        const ImVec4 bg1 = ImVec4(0.110f, 0.115f, 0.125f, 1.0f);   // window
         const ImVec4 bg2 = ImVec4(0.145f, 0.150f, 0.163f, 1.0f);   // frame / title
         const ImVec4 bg3 = ImVec4(0.190f, 0.197f, 0.214f, 1.0f);   // hover
-        const ImVec4 bg4 = ImVec4(0.235f, 0.244f, 0.265f, 1.0f);   // aktif
+        const ImVec4 bg4 = ImVec4(0.235f, 0.244f, 0.265f, 1.0f);   // active
         const ImVec4 accent = ImVec4(0.259f, 0.533f, 0.961f, 1.0f);
         const ImVec4 accentDim = ImVec4(0.200f, 0.400f, 0.720f, 1.0f);
         const ImVec4 text = ImVec4(0.900f, 0.910f, 0.930f, 1.0f);

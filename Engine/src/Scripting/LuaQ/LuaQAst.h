@@ -120,8 +120,8 @@ namespace Conqueror::LuaQ::Detail
         ExprP Base;
         std::vector<ClassMember> Members;
         std::vector<MatchCase> Cases;
-        std::vector<ExprP> EnumValues;       // Names ile paralel (nullptr = otomatik)
-        StatP Inner;                         // defer edilen deyim
+        std::vector<ExprP> EnumValues;       // parallel to Names (nullptr = automatic)
+        StatP Inner;                         // the deferred statement
         bool ArrayPattern = false;           // local [a, b] = ...
         std::vector<std::string> Attributes; // @native vb.
     };

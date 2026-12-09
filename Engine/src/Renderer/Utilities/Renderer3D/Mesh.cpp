@@ -135,7 +135,7 @@ namespace Conqueror
         for (size_t i = 0; i < m_Vertices.size(); i++)
             m_Vertices[i].TexCoords2 = newUV2[i];
 
-        // GPU'ya yeniden yukle
+        // Upload to the GPU again
         m_VertexBuffer->Bind();
         m_VertexBuffer->SetData(m_Vertices.data(), (uint32_t)(m_Vertices.size() * sizeof(Vertex)));
         m_VertexBuffer->Unbind();
@@ -366,7 +366,7 @@ namespace Conqueror
             indices.push_back(topCenter + 1 + i);
         }
 
-        // Alt kapak
+        // Bottom cap
         uint32_t botCenter = (uint32_t)vertices.size();
         Vertex bc;
         bc.Position = glm::vec3(0.0f, -halfHeight, 0.0f);
@@ -412,7 +412,7 @@ namespace Conqueror
         apex.TexCoords2 = glm::vec2(0.5f, 1.0f);
         vertices.push_back(apex);
 
-        // Taban merkezi
+        // Base centre
         Vertex baseCenter;
         baseCenter.Position = glm::vec3(0.0f, 0.0f, 0.0f);
         baseCenter.Normal = glm::vec3(0.0f, -1.0f, 0.0f);
@@ -479,7 +479,7 @@ namespace Conqueror
         std::vector<Vertex> vertices;
         std::vector<uint32_t> indices;
 
-        // Shaft (silindir)
+        // Shaft (cylinder)
         for (uint32_t i = 0; i <= segments; i++)
         {
             float angle = (float)i / (float)segments * 2.0f * 3.14159f;
@@ -523,7 +523,7 @@ namespace Conqueror
 
         uint32_t headBaseStart = (uint32_t)vertices.size();
 
-        // Head (koni)
+        // Head (cone)
         Vertex headApex;
         headApex.Position = glm::vec3(0.0f, shaftLength + headLength, 0.0f);
         headApex.Normal = glm::vec3(0.0f, 1.0f, 0.0f);

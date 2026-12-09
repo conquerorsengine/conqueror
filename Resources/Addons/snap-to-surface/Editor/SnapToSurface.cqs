@@ -9,7 +9,7 @@ script SnapToSurface : ConquerorScript
     public float rotationStep = 90.0;
     public float maxDrop = 1000.0;
 
-    // Bilgi
+    // Info
     public int snapped = 0;
     public float lastDrop = 0.0;
 

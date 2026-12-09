@@ -112,22 +112,22 @@ namespace Conqueror
     struct RenderCamera;
     struct SceneEnvironment;
 
-    // Editör (Scene) görünümüne özel çizim seçenekleri; oyun görünümünü etkilemez.
+    // Drawing options specific to the editor (Scene) view; they do not affect the game view.
     struct EditorViewOptions
     {
         bool Grid = true;
-        bool Gizmos = true;        // ışık/kamera simgeleri
+        bool Gizmos = true;        // light / camera icons
         bool Skybox = true;
         bool Fog = true;
         bool Shadows = true;
         bool PostEffects = true;
-        bool Sprites2D = true;     // sprite/görsel/yazı
-        bool UI = true;            // ekran üstü canvas'lar (sahne görünümü)
-        bool ScreenUIInScene = false;   // 199: HUD canvas'ları sahne görünümünde de çiz (varsayılan kapalı: UI Editor'de tasarlanır)
-        bool Colliders = true;     // seçili varlıkların çarpıştırıcı/eklem/karakter gizmo'ları
-        bool AllColliders = false; // tüm çarpıştırıcılar (fizik hata ayıklama)
-        // Unreal "Realtime" / Unity "Always Refresh": tüm parçacıklar ve zamana bağlı malzemeler düzenleyicide canlı.
-        // Kapalıyken (varsayılan) yalnızca seçili parçacık sistemi önizlenir, malzeme zamanı durur.
+        bool Sprites2D = true;     // sprite / image / text
+        bool UI = true;            // screen-space canvases (scene view)
+        bool ScreenUIInScene = false;   // 199: draw the HUD canvases in the scene view too (off by default: designed in the UI Editor)
+        bool Colliders = true;     // the collider / joint / character gizmos of the selected entities
+        bool AllColliders = false; // all colliders (physics debugging)
+        // Unreal "Realtime" / Unity "Always Refresh": all particles and time-dependent materials are live in the
+        // editor. When off (the default) only the selected particle system is previewed, the material time stops.
         bool Realtime = false;
     };
 
@@ -140,58 +140,65 @@ namespace Conqueror
         Entity CreateEntity(const std::string& name = std::string());
         Entity CreateEntityWithUUID(uint64_t uuid, const std::string& name = std::string());
         void DestroyEntity(Entity entity);
-        // Alt ağacı (çocuklarla) kopyalar; kopya kaynağın ebeveyni altında kardeş olur, EntityRef alanları kopyaya eşlenir
+        // Copies the subtree (with the children); the copy becomes a sibling under the source's parent, the EntityRef
+        // fields are mapped to the copy
         Entity DuplicateEntity(Entity source, const std::string& newName = "");
-        // Tüm bileşenleri kopyala (sahneler arası da çalışır; çalışma zamanı tutamaçları kopyalanmaz)
+        // Copy all components (works across scenes too; runtime handles are not copied)
         void CopyEntityComponents(Entity source, Entity destination, bool shareRuntimeResources = false);
-        // Alt ağacı bu sahneye kopyala (isim korunur, newName yalnızca kök için); uuidMap: eski -> yeni UUID
+        // Copy the subtree into this scene (the name is kept, newName only for the root); uuidMap: old ->
+        // new UUID
         Entity DuplicateEntityTree(Entity source, const std::string& newName, Entity parent, std::unordered_map<uint64_t, uint64_t>* uuidMap = nullptr);
-        // Alt ağaçtaki EntityRef alanlarını eşleme tablosuna göre yeniden yönlendir
+        // Redirect the EntityRef fields in the subtree by the mapping table
         void RemapEntityReferences(Entity root, const std::unordered_map<uint64_t, uint64_t>& uuidMap);
-        // Oyun sırasında oluşturulan alt ağaç: fizik gövdelerini kurulmak üzere işaretle
+        // A subtree created during play: mark its physics bodies to be set up
         void OnEntityTreeSpawned(Entity root);
-        // Tüm varlıkları sil (sahne anlık görüntüsünü geri yüklemeden önce; ortam ayarları korunur)
+        // Delete all entities (before restoring a scene snapshot; the environment settings are
+        // kept)
         void ClearEntities();
-        // reference'ta olmayan bileşenleri target'tan kaldır (anlık görüntüden geri yükleme: eklenen bileşenler geri alınır)
+        // Remove the components not in reference from target (restoring from a snapshot: added components are undone)
         void RemoveComponentsNotIn(Entity reference, Entity target);
         void CloneSceneFrom(const std::shared_ptr<Scene>& source);
-        // 394: nesnelerin kalıcı sırası (Hierarchy, kayıt dosyası, oyun kopyası, betik sırası): oluşturulan sona eklenir, silinen sırayı
-        // bozmadan çıkar. Eskiden etiket deposunun sırası kullanılıyordu; EnTT silinen nesnenin yerine son nesneyi taşıdığından ortadan bir
-        // nesne silinince en son oluşturulan nesne Hierarchy'de ve kaydedilen dosyada onun yerine atlıyordu (Git'te büyük sahte fark)
+        // 394: the persistent order of the objects (Hierarchy, the save file, the game copy, the script order): created ones are appended,
+        // deleted ones leave without breaking the order. The tag storage's order used to be used; since EnTT moves the last object into a
+        // deleted object's place, deleting an object in the middle made the most recently created object jump into its place in the
+        // Hierarchy and the saved file (a large fake diff in Git)
         std::vector<entt::entity> GetEntityOrder() const;
-        size_t GetEntityOrderIndex(entt::entity entity) const;          // yoksa SIZE_MAX
-        void SetEntityOrderIndex(entt::entity entity, size_t index);   // geri alınan silme eski yerine döner
+        size_t GetEntityOrderIndex(entt::entity entity) const;          // SIZE_MAX if none
+        void SetEntityOrderIndex(entt::entity entity, size_t index);   // an undone delete returns to its old place
 
         void OnUpdateRuntime(Timestep ts, bool renderOnly = false);
-        // Oyun modu başlangıç/bitiş (betik VM'i, OnDestroy)
-        // newPlaySession=false: oyun içi sahne geçişi (betik çalışma zamanları sıfırlanmaz, statik durum korunur)
+        // Play mode start / end (the script VM, OnDestroy)
+        // newPlaySession=false: an in-game scene change (the script runtimes are not reset, the static state is kept)
         void OnRuntimeStart(bool newPlaySession = true);
         void OnRuntimeStop(bool endPlaySession = true);
-        // Herhangi bir bileşen kaldırıldığında (fizik yeniden değerlendirir)
+        // When any component is removed (the physics re-evaluates)
         void OnComponentRemovedAny(Entity entity);
-        // Bir varlığın tüm betik örneklerinde yöntemi çağır (yoksa yok sayılır)
+        // Call the method on all script instances of an entity (ignored if missing)
         void InvokeScriptMethod(uint32_t entity, const char* method, const CQS::Value* args, int argc);
-        // Etkin betik örnekleri, Project Settings > Script Execution Order sırasıyla
+        // The active script instances, in the Project Settings > Script Execution Order order
         void CollectScriptInstances(std::vector<std::pair<Scripting::ScriptRuntime*, void*>>& instances);
-        // Unity OnMouseEnter/Over/Exit/Down/Drag/Up/UpAsButton: oyun kamerasından fare ışınıyla çarpıştırıcılı varlıklara
+        // Unity OnMouseEnter/Over/Exit/Down/Drag/Up/UpAsButton: to entities with colliders through the mouse ray from the
+        // game camera
         void UpdateMouseEvents();
         uint32_t GetMouseHoverEntity() const { return m_MouseHoverEntity; }
         void OnUpdateSimulation(Timestep ts);
         void OnUpdateEditor(Timestep ts, EditorCamera& camera);
         void OnUpdateEditor(Timestep ts, EditorCamera& camera, const glm::vec2* viewportBounds);
-        // Düzenleyicide çalışan sistemler (dönüşüm hiyerarşisi, kısıtlar, eğriler, rüzgâr, parçacık önizlemesi, ses): sahne
-        // görünümü çizilmese de (Game sekmesi öndeyken) her karede
+        // The systems running in the editor (the transform hierarchy, constraints, splines, wind, particle preview, audio):
+        // every frame even if the scene view is not drawn (while the Game tab is in front)
         void UpdateEditorSystems(Timestep ts);
-        // Sahne görünümünün çizimi (OnUpdateEditor'ın çizim kısmı)
+        // Drawing the scene view (the drawing part of OnUpdateEditor)
         void RenderEditorView(Timestep ts, EditorCamera& camera, const glm::vec2* viewportBounds);
-        // Işık / kamera simgeleri işlenmiş son görüntünün üstüne (viewport, post-process sonrası)
+        // The light / camera icons over the processed final image (viewport, after post-processing)
         void RenderEditorIcons(EditorCamera& camera, const glm::vec2* viewportBounds);
-        // Editör seçimi (çarpıştırıcı gizmo'ları için)
+        // The editor selection (for the collider gizmos)
         void SetEditorSelection(std::vector<uint32_t> selection) { m_EditorSelection = std::move(selection); }
-        // all: seçimden bağımsız tüm çarpıştırıcılar (Show All Colliders ya da oyunda Visible Collision Shapes)
+        // all: all colliders independent of the selection (Show All Colliders or Visible Collision Shapes in
+        // the game)
         void DrawPhysicsGizmos(bool all = false);
-        // Godot Debug menüsü (Visible Collision Shapes / Visible Navigation / Visible Paths), Unreal "show collision": oyun görünümünde
-        // hata ayıklama çizimleri. Game görünümü çizerken DrawRuntimeDebug çağırır (gezinme ağı kamera matrisiyle ayrıca çizilir)
+        // The Godot Debug menu (Visible Collision Shapes / Visible Navigation / Visible Paths), Unreal "show collision": debug drawings
+        // in the game view. The Game view calls DrawRuntimeDebug while drawing (the navigation mesh is drawn separately with the camera
+        // matrix)
         struct RuntimeDebugView { bool CollisionShapes = false; bool Navigation = false; bool Paths = false; };
         static RuntimeDebugView& RuntimeDebug();
         void DrawRuntimeDebug();
@@ -200,48 +207,51 @@ namespace Conqueror
 
         void OnViewportResize(uint32_t width, uint32_t height);
 
-        // 3D sahneyi verilen kameradan çizer (gölge, gökyüzü, ışıklar, meshler, şeffaflar).
-        // editorView: editör kamerası (gizmo'lar ayrıca çizilir)
+        // Draws the 3D scene from the given camera (shadows, sky, lights, meshes, transparents).
+        // editorView: the editor camera (the gizmos are drawn separately)
         void RenderScene3D(const RenderCamera& camera, bool editorView);
-        // Render hedefi kamerası: 3D sahneyi o kameradan (arka planı dahil) bağlı çerçeve tamponuna çizer
+        // Render target camera: draws the 3D scene from that camera (its background included) into the
+        // bound framebuffer
         void RenderSceneFromCamera(entt::entity cameraEntity, uint32_t width, uint32_t height);
-        // İkincil görünüm (XR gözleri): verilen kameradan, arka plan backgroundCamera'nın (GI ana görünümde güncellenir)
+        // A secondary view (XR eyes): from the given camera, the background from backgroundCamera (GI is updated in the
+        // main view)
         void RenderSceneSecondary(const RenderCamera& camera, entt::entity backgroundCamera);
-        // Sahnenin ortam ayarlarından renderer ortamını oluşturur
+        // Builds the renderer environment from the scene's environment settings
         SceneEnvironment BuildRenderEnvironment(bool hdrOutput) const;
 
-        // Oyun görünümünün arka planı (Unity Camera "Background Type"): gökyüzü mü, düz renk mi.
-        // Color sRGB'dir. Ortam ayarı "Solid Color" ise her kamerayı geçersiz kılar.
+        // The game view's background (Unity Camera "Background Type"): the sky or a solid colour.
+        // Color is sRGB. If the environment setting is "Solid Color" it overrides every camera.
         struct CameraBackground { bool DrawSky = true; glm::vec3 Color{ 0.1f }; };
         CameraBackground ResolveCameraBackground(Entity cameraEntity);
-        // Editör: 2D görünümde gökyüzü çizilmez (Unity Scene görünümü gibi düz arka plan)
+        // Editor: no sky is drawn in the 2D view (a plain background like the Unity Scene view)
         static glm::vec3 EditorBackground2D() { return glm::vec3(0.278f); }
-        // Yansıma problarını bir sonraki karede yeniden yakala
+        // Capture the reflection probes again on the next frame
         void InvalidateReflectionProbes();
-        // Birincil oyun kamerasından render kamerası (yoksa false)
+        // A render camera from the primary game camera (false if none)
         bool GetRuntimeRenderCamera(uint32_t width, uint32_t height, RenderCamera& out);
         bool HasRenderable3D() const;
-        // Tüm dünya matrislerini hiyerarşiden yeniden hesapla
+        // Recompute all world matrices from the hierarchy
         void UpdateWorldTransforms();
-        // Işığın dünya ileri yönü (-Z)
+        // The light's world forward direction (-Z)
         static glm::vec3 LightForward(const glm::mat4& world);
         void UpdateParticles(float dt, bool editorPreviewOnly);
-        // Oyun modu kopyası mı (CloneSceneFrom ile oluşturulan çalışma zamanı sahnesi)
+        // Is it the play mode copy (the runtime scene created with CloneSceneFrom)
         bool IsRuntimeScene() const { return m_IsRuntimeScene; }
-        // Yerel dönüşüm zincirinden taze dünya matrisi (önbellek beklemeden)
+        // A fresh world matrix from the local transform chain (without waiting for the cache)
         glm::mat4 ComputeWorldMatrix(entt::entity entity) const;
-        // Dünya konumu (ve isteğe bağlı dönüşü) ebeveyne göre yerel dönüşüme çevirerek yazar; ölçek korunur
+        // Writes the world position (and optionally the rotation) by converting it into a local transform
+        // relative to the parent; the scale is kept
         void SetEntityWorldPose(Entity entity, const glm::vec3& position, const glm::quat* rotation = nullptr);
         void SetRuntimeScene(bool runtime) { m_IsRuntimeScene = runtime; }
-        // UI canvas'larının editörde/oyunda kullandığı ekran boyutu (Game görünümü çözünürlüğü)
+        // The screen size UI canvases use in the editor / game (the Game view resolution)
         void SetUIScreenSize(const glm::vec2& size) { m_UIScreenSize = glm::max(size, glm::vec2(1.0f)); }
         const glm::vec2& GetUIScreenSize() const { return m_UIScreenSize; }
 
         void SetAdaptiveProbeVolume(std::shared_ptr<AdaptiveProbeVolume> apv) { m_APV = apv; }
-        // Pişirilmiş Occlusion Culling verisi (sahneyle kaydedilir)
+        // The baked Occlusion Culling data (saved with the scene)
         void SetOcclusionData(std::shared_ptr<OcclusionData> data) { m_OcclusionData = std::move(data); }
         std::shared_ptr<OcclusionData> GetOcclusionData() const { return m_OcclusionData; }
-        // Düzenleyici sahne görünümünde de ayıkla (Occlusion Culling penceresi: Visualize)
+        // Cull in the editor scene view too (the Occlusion Culling window: Visualize)
         void SetOcclusionVisualize(bool on) { m_OcclusionVisualize = on; }
         bool GetOcclusionVisualize() const { return m_OcclusionVisualize; }
         size_t GetOcclusionHiddenCount() const { return m_OcclusionHidden.size(); }
@@ -249,16 +259,17 @@ namespace Conqueror
 
         Entity GetPrimaryCameraEntity();
 
-        // Tag sistemi
+        // The tag system
         Entity FindEntityByTag(const std::string& tag);
         std::vector<Entity> FindEntitiesWithTag(const std::string& tag);
         Entity FindEntityByUUID(uint64_t uuid);
         static const std::vector<std::string>& GetAvailableTags();
-        // Proje etiketleri: yerleşikler (Untagged, Player, ...) + Project Settings > Tags & Layers'ta eklenenler
+        // Project tags: the built-in ones (Untagged, Player, ...) + those added in Project Settings > Tags &
+        // Layers
         static void SetCustomTags(const std::vector<std::string>& custom);
         static size_t GetBuiltinTagCount();
 
-        // Layer sistemi
+        // The layer system
         struct LayerInfo
         {
             int32_t ID;
@@ -272,11 +283,12 @@ namespace Conqueror
         std::string GetLayerName(int32_t layerID) const;
         int32_t GetNextLayerID() const;
 
-        // Hierarchy sistemi
-        // keepWorldTransform: çocuğun dünya konumunu koru (düzenleyicide sürükle-bırak). false: yerel değerler
-        // zaten yeni ebeveyne göredir (sahne yükleme, oyun modu kopyası)
+        // Hierarchy system
+        // keepWorldTransform: keep the child's world position (drag and drop in the editor). false: the local values
+        // are already relative to the new parent (scene loading, the play mode copy)
         void SetEntityParent(Entity entity, Entity parent, bool keepWorldTransform = true);
-        // 394: çocuğun kardeşleri arasındaki yeri (geri alınan silme eski yerine döner); yoksa SIZE_MAX
+        // 394: the child's place among its siblings (an undone delete returns to its old place);
+        // SIZE_MAX if none
         size_t GetChildIndex(Entity parent, Entity child) const;
         void SetChildIndex(Entity parent, Entity child, size_t index);
         void RemoveEntityParent(Entity entity);
@@ -285,20 +297,23 @@ namespace Conqueror
         bool HasChildren(Entity entity) const;
         // Visibility (Inspector eye toggle): visible when the component is absent
         bool IsEntityActive(entt::entity entity) const;
-        // Godot process_mode = DISABLED (Visible On Screen Enabler): nesne ve çocukları çizilir ama işlenmez (betiklerin Update /
-        // FixedUpdate'i, Animator, parçacıklar, Timer)
+        // Godot process_mode = DISABLED (Visible On Screen Enabler): the object and its children are drawn but not processed (the
+        // scripts' Update / FixedUpdate, the Animator, particles, Timer)
         void SetProcessDisabled(uint32_t entity, bool disabled);
         bool IsProcessDisabled(entt::entity entity) const;
-        // Unity DontDestroyOnLoad / Godot Autoload: oyun içi sahne değişiminde (LoadScene) yeni sahneye alt ağacıyla taşınan kök nesne
-        // (yalnız kök nesneler, Unity gibi). Betik örnekleri (alan değerleri), çalan sesler ve animasyon durumu korunur
+        // Unity DontDestroyOnLoad / Godot Autoload: a root object carried with its subtree into the new scene on an in-game scene
+        // change (LoadScene) (root objects only, as in Unity). The script instances (field values), playing sounds and the animation
+        // state are kept
         bool SetPersistent(Entity entity, bool persistent = true);
         bool IsPersistent(entt::entity entity) const;
-        // Yeni ve henüz yüklenmemiş sahne (Deserialize'dan önce): önceki sahnenin kalıcı nesnelerini aynı tanıtıcılarla ve UUID'lerle,
-        // betik örnekleri ve çalan sesleriyle alır (yükleme başarılıysa FinishAdoption). Taşınan sayısı
+        // A new scene not loaded yet (before Deserialize): takes the previous scene's persistent objects with the same handles and
+        // UUIDs, with their script instances and playing sounds (FinishAdoption if the load succeeds). The number carried over
         int AdoptPersistent(Scene& previous);
-        // Yükleme başarılı: önceki sahnedeki kopyaların betik / ses bağlarını çözer ve UUID çakışmalarını giderir (Deserialize'dan sonra)
+        // The load succeeded: releases the script / audio bindings of the copies in the previous scene and resolves the UUID clashes
+        // (after Deserialize)
         void FinishAdoption(Scene& previous);
-        // Taşınan nesneyle aynı UUID'yi taşıyan sahne nesnesi (aynı sahne yeniden yüklendi) yeni UUID alır
+        // A scene object carrying the same UUID as a carried object (the same scene was reloaded) gets a
+        // new UUID
         void ResolvePersistentDuplicates();
 
         // Environment
@@ -338,14 +353,14 @@ namespace Conqueror
         void SetAmbientIntensity(float intensity) { m_AmbientIntensity = intensity; }
         float GetAmbientIntensity() const { return m_AmbientIntensity; }
         
-        // Render ayarları (gölge, sis, post-process, ortam)
+        // Render settings (shadows, fog, post-processing, environment)
         RenderSettings& GetRenderSettings() { return m_RenderSettings; }
         const RenderSettings& GetRenderSettings() const { return m_RenderSettings; }
-        // Editör görünümü seçenekleri (her OnUpdateEditor çağrısından önce ayarlanır)
+        // Editor view options (set before every OnUpdateEditor call)
         void SetEditorViewOptions(const EditorViewOptions& options) { m_EditorViewOptions = options; }
         const EditorViewOptions& GetEditorViewOptions() const { return m_EditorViewOptions; }
 
-        // Fog (RenderSettings.Fog'a yönlendirilir)
+        // Fog (routed to RenderSettings.Fog)
         void SetFogEnabled(bool enabled) { m_RenderSettings.Fog.Enabled = enabled; }
         bool IsFogEnabled() const { return m_RenderSettings.Fog.Enabled; }
         
@@ -453,7 +468,8 @@ namespace Conqueror
 
         // AI Navigation
         NavMesh& GetNavMesh() { return m_NavMesh; }
-        // Editör: pişmiş gezinme ağını sahne görünümünde göster (Navigation penceresi açıkken)
+        // Editor: show the baked navigation mesh in the scene view (while the Navigation window is
+        // open)
         void SetShowNavMesh(bool show) { m_ShowNavMesh = show; }
         bool IsShowingNavMesh() const { return m_ShowNavMesh; }
 
@@ -467,14 +483,15 @@ namespace Conqueror
         bool IsCanvasOrCanvasChild(Entity entity) const;
         void UpdateAudioSystem(Timestep ts);
         void UpdateAnimators(Timestep ts);
-        // Editörde (oynamıyorken) animasyonlu karakterlerin çizim pozu: bekleme durumu (Unreal gibi, T-poz yerine)
+        // The draw pose of animated characters in the editor (while not playing): the idle state (as in Unreal,
+        // instead of the T-pose)
         void UpdateEditorAnimationPreview(float dt);
 
     public:
         entt::registry m_Registry;
         std::unordered_set<uint32_t> m_ProcessDisabled;   // SetProcessDisabled
-        std::unordered_set<entt::entity> m_Persistent;   // SetPersistent (kök nesneler)
-        std::vector<entt::entity> m_Adopted;             // AdoptPersistent ile alınan, FinishAdoption bekleyen
+        std::unordered_set<entt::entity> m_Persistent;   // SetPersistent (root objects)
+        std::vector<entt::entity> m_Adopted;             // taken with AdoptPersistent, waiting for FinishAdoption
         uint32_t m_ViewportWidth = 0, m_ViewportHeight = 0;
 
         // Viewport bounds for scripts (set by editor)
@@ -484,15 +501,17 @@ namespace Conqueror
         glm::mat4 m_EditorViewProjection{1.0f};
         bool m_HasEditorCamera = false;
         EditorViewOptions m_EditorViewOptions;
-        float m_EditorClock = 0.0f;   // düzenleyicideki çizim zamanı (yalnızca Realtime açıkken ilerler)
-        uint32_t m_MouseHoverEntity = 0xFFFFFFFFu;  // OnMouse*: imlecin üstünde olduğu çarpıştırıcı
-        uint32_t m_MouseDownEntity = 0xFFFFFFFFu;   // OnMouse*: basılı tutulan
+        float m_EditorClock = 0.0f;   // the draw time in the editor (advances only while Realtime is on)
+        uint32_t m_MouseHoverEntity = 0xFFFFFFFFu;  // OnMouse*: the collider the cursor is over
+        uint32_t m_MouseDownEntity = 0xFFFFFFFFu;   // OnMouse*: the held one
         bool m_IsRuntimeScene = false;
 
         void DestroyScriptInstances(bool callOnDestroy);
-        // Silinen varlığın betikleri: OnDestroy + örneği kare sonunda yok edilmek üzere emekliye ayır
+        // The scripts of a deleted entity: OnDestroy + retire the instance to be destroyed at the end
+        // of the frame
         void RetireEntityScripts(entt::entity entity);
-        // Betik örneği yüklenip Awake/OnCreate/Start çağrılmamış betikler (oyun sırasında eklenen/oluşturulan varlıklar dahil)
+        // Scripts whose instance was loaded but whose Awake/OnCreate/Start were not called (including entities added / created
+        // during play)
         void StartPendingScripts();
         void DispatchUIEventsToScripts(const std::vector<std::pair<Scripting::ScriptRuntime*, void*>>& instances);
         void InvokeScriptsFixedUpdate(float dt);
@@ -515,13 +534,13 @@ namespace Conqueror
         // Hierarchy data
         std::unordered_map<entt::entity, entt::entity> m_EntityParent; // child -> parent
         std::unordered_map<entt::entity, std::vector<entt::entity>> m_EntityChildren; // parent -> children
-        std::vector<entt::entity> m_EntityOrder;   // 394: kalıcı nesne sırası (GetEntityOrder)
+        std::vector<entt::entity> m_EntityOrder;   // 394: the persistent object order (GetEntityOrder)
 
         // UI Navigation
-        entt::entity m_SelectedButton = entt::null; // Klavye ile seçili buton
+        entt::entity m_SelectedButton = entt::null; // The button selected with the keyboard
         std::vector<uint32_t> m_EditorSelection;
         std::unordered_set<uint32_t> m_LODHidden;
-        // DestroyEntity içinde olan varlıklar (OnDestroy içinden tekrar silmeye karşı)
+        // The entities inside DestroyEntity (against deleting again from inside OnDestroy)
         std::unordered_set<uint32_t> m_DestroyingEntities;
 
         // Environment
@@ -532,17 +551,17 @@ namespace Conqueror
         
         // Ambient Light
         EnvironmentLightingSource m_EnvironmentLightingSource = EnvironmentLightingSource::Skybox;
-        glm::vec3 m_AmbientColor = glm::vec3(0.3f); // Skybox/Color mode için
+        glm::vec3 m_AmbientColor = glm::vec3(0.3f); // For the Skybox/Color mode
         glm::vec3 m_AmbientSkyColor = glm::vec3(0.5f, 0.6f, 0.7f); // Gradient: Sky
         glm::vec3 m_AmbientEquatorColor = glm::vec3(0.3f, 0.3f, 0.3f); // Gradient: Equator
         glm::vec3 m_AmbientGroundColor = glm::vec3(0.2f, 0.15f, 0.1f); // Gradient: Ground
         float m_AmbientIntensity = 1.0f;
         
-        // Render ayarları (sis, gölge, post, ortam)
+        // Render settings (fog, shadows, post, environment)
         RenderSettings m_RenderSettings;
         
         // Sun Source
-        uint64_t m_SunSourceUUID = 0; // 0 = None (ilk directional light kullanılır)
+        uint64_t m_SunSourceUUID = 0; // 0 = None (the first directional light is used)
         
         // Halo/Flare
         bool m_ShowNavMesh = false;
@@ -581,16 +600,16 @@ namespace Conqueror
         // AI
         NavMesh m_NavMesh;
 
-        // Işık verisi (sahneye bağlı; sahne değişince eski lightmap kalmaz)
+        // Light data (tied to the scene; no old lightmap stays when the scene changes)
         std::shared_ptr<AdaptiveProbeVolume> m_APV;
         std::shared_ptr<OcclusionData> m_OcclusionData;
         bool m_OcclusionVisualize = false;
         std::unordered_set<uint32_t> m_OcclusionHidden;
-        bool m_RenderingPlanar = false;          // aynalanmış kameradan çizim sürüyor (iç içe yansıma yok)
+        bool m_RenderingPlanar = false;          // drawing from the mirrored camera is in progress (no nested reflections)
         void RenderPlanarReflection(const RenderCamera& camera);
         bool m_CapturingProbes = false;
-        bool m_EditorView2D = false;                     // editör kamerası 2D modunda
-        entt::entity m_BackgroundCamera = entt::null;    // oyun görünümünün arka planını belirleyen kamera
+        bool m_EditorView2D = false;                     // the editor camera is in 2D mode
+        entt::entity m_BackgroundCamera = entt::null;    // the camera that sets the game view's background
         void CaptureReflectionProbes();
         void CaptureSceneCubes();
 
@@ -598,8 +617,8 @@ namespace Conqueror
         friend class SceneSerializer;
     };
 
-    // Explicit specialization declarations — Editor Engine.dll'den import etsin (MSVC LNK2019)
-    // Tanımlar Scene.cpp'de CQ_API (dllexport) ile.
+    // Explicit specialization declarations — so the Editor imports them from Engine.dll (MSVC
+    // LNK2019). The definitions are in Scene.cpp with CQ_API (dllexport).
     template<> void Scene::OnComponentAdded<IDComponent>(Entity entity, IDComponent& component);
     template<> void Scene::OnComponentAdded<TransformComponent>(Entity entity, TransformComponent& component);
         template<> void Scene::OnComponentAdded<TagComponent>(Entity entity, TagComponent& component);

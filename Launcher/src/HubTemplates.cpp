@@ -29,7 +29,7 @@ namespace Conqueror::Launcher
     {
         namespace fs = std::filesystem;
 
-        // ------------------------------------------------------------------ Betikler
+        // ------------------------------------------------------------------ Scripts
 
         const char* kPlayerController2D = R"CQS(using nativebridge;
 
@@ -40,7 +40,7 @@ namespace Conqueror::Launcher
 script PlayerController2D : ConquerorScript
 {
     public float moveSpeed = 6.5;
-    public float acceleration = 60.0;        // yerde (m/s²)
+    public float acceleration = 60.0;        // on the ground (m/s²)
     public float airAcceleration = 35.0;
     public float jumpHeight = 2.6;           // m (about two and a half tiles)
     public float fallMultiplier = 1.7;       // extra gravity while falling
@@ -320,10 +320,10 @@ script FirstPersonController : ConquerorScript
             };
             auto block = [&](int x0, int y0, int x1, int y1, int tile) { GridSystem::BoxFill(map, { x0, y0 }, { x1, y1 }, tile); };
             ground(-16, 14, -2);                   // starting flat
-            block(-16, -1, -16, 10, 2);            // sol duvar
+            block(-16, -1, -16, 10, 2);            // left wall
             block(5, -1, 6, 0, 3);                 // small obstacle
             ground(18, 30, -2);                    // past the first pit
-            ground(31, 32, -1);                    // basamaklar
+            ground(31, 32, -1);                    // steps
             ground(33, 34, 0);
             ground(35, 37, 1);
             block(40, 2, 42, 2, 2);                // floating platforms over the second pit
@@ -331,7 +331,7 @@ script FirstPersonController : ConquerorScript
             block(50, 2, 52, 2, 2);
             ground(55, 72, -2);
             block(58, 1, 61, 1, 3);                // brick row above (coins)
-            block(64, -1, 65, 2, 2);               // kule
+            block(64, -1, 65, 2, 2);               // tower
             block(68, 3, 71, 3, 2);
             ground(76, 100, -2);                   // last flat
             block(80, -1, 80, -1, 2);              // finish stairs
@@ -350,7 +350,7 @@ script FirstPersonController : ConquerorScript
             player.AddComponent<BoxCollider2DComponent>();
             AddScript(player, "Assets/Scripts/PlayerController2D.cqs", "PlayerController2D");
 
-            // Paralar (tetikleyici)
+            // Coins (trigger)
             const glm::vec2 coins[] = { { -6.5f, 0.0f }, { -3.5f, 0.0f }, { 5.5f, 2.0f }, { 16.0f, 2.0f }, { 24.0f, 0.0f },
                                         { 33.5f, 2.0f }, { 36.0f, 3.0f }, { 41.0f, 4.0f }, { 46.0f, 5.0f }, { 51.0f, 4.0f },
                                         { 59.5f, 3.0f }, { 60.5f, 3.0f }, { 64.5f, 4.0f }, { 69.5f, 5.0f }, { 74.0f, 2.0f }, { 83.0f, 4.0f } };
@@ -696,13 +696,13 @@ script FirstPersonController : ConquerorScript
                 if (!InstallAddon(addon, dir, error))
                     return false;
 
-        // Betikler
+        // Scripts
         if (o.TemplateId == "platformer2d")
             WriteText(dir / "Assets/Scripts/PlayerController2D.cqs", kPlayerController2D);
         if (o.TemplateId == "fps" || o.TemplateId == "archviz")
             WriteText(dir / "Assets/Scripts/FirstPersonController.cqs", kFirstPersonController);
 
-        // Sahne
+        // Scene
         auto scene = std::make_shared<Scene>();
         if (o.TemplateId == "empty") BuildEmpty(*scene);
         else if (o.TemplateId == "basic2d") BuildBasic2D(*scene);

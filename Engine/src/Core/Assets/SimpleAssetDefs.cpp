@@ -142,7 +142,7 @@ namespace Conqueror::SimpleAssets
             "A saved Content Browser search: double-click it to run it again.",
             { T("Query", "", "The text typed in the Content Browser search box.") });
 
-        // Animasyon (Unreal)
+        // Animation (Unreal)
         add("Skeleton", ".cqskeleton", "Skeleton", "Animation", "", ICON_FA_BONE, Rgb(255, 150, 190),
             "A character's bone hierarchy, taken from a model. IK Rigs and Retargeters refer to it.",
             { A("Model", { ".glb", ".gltf", ".fbx", ".dae" }, "The skinned model.") });
@@ -228,7 +228,7 @@ namespace Conqueror::SimpleAssets
             { A("Playlist", { ".cqmediaplaylist" }), B("Loop", false, "Start the playlist again after the last item."), B("Shuffle", false, "Random order."),
               F("Rate", 1.0f, "Playback speed.", 0.1f, 4.0f) });
 
-        // Oyun (Unreal Misc)
+        // Game (Unreal Misc)
         add("CameraShake", ".cqcamerashake", "Camera Shake", "Miscellaneous", "", ICON_FA_CAMERA, Rgb(170, 190, 220),
             "A reusable camera shake. Scripts call CameraShakePlay(path, scale).",
             { F("Amplitude", 1.0f, "Meters of positional shake."), F("Frequency", 12.0f, "Hz."), F("Duration", 0.4f, "Seconds."), F("Radius", 1000.0f, "Cameras farther away feel nothing.") });
@@ -265,7 +265,7 @@ namespace Conqueror::SimpleAssets
               Tab("Angle Ranges", { ColF("Start", "-45"), ColF("End", "45"), ColA("Sprite", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }) },
                   "Which way the edge's outer side faces: 0 = up, 90 = right, -90 = left, 180 = down. First matching row wins.") });
 
-        // Yapay zekâ
+        // AI
         add("Blackboard", ".cqblackboard", "Blackboard", "AI", "", ICON_FA_DATABASE, Rgb(120, 180, 255),
             "The memory of a Behavior Tree: named values shared by its tasks and decorators. Scripts use BlackboardSet / BlackboardGet.",
             { Tab("Keys", { Col("Name"), ColE("Type", { "Number", "Bool", "String", "Vector" }), Col("Default") }) });
@@ -311,7 +311,7 @@ namespace Conqueror::SimpleAssets
             "Named sets of rich text tags. <style=Heading>Text</style> expands to the tags of the Heading row.",
             { Tab("Styles", { Col("Name"), Col("Opening Tags"), Col("Closing Tags") }) });
 
-        // Eski (Legacy)
+        // Old (Legacy)
         add("CustomFont", ".cqcustomfont", "Custom Font", "UI", "Legacy", ICON_FA_FONT, Rgb(200, 160, 110),
             "A bitmap font from a texture grid. Use it in a Text component's Font slot.",
             { A("Texture", { ".png", ".jpg", ".jpeg", ".tga", ".bmp" }, "Cells run left to right, top to bottom."),

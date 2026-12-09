@@ -35,25 +35,29 @@ namespace Conqueror
 {
     namespace
     {
-        // GPU düzeni (std430). Üçgen: BLAS'ın nesne uzayında köşeler + köşe normalleri
+        // GPU layout (std430). Triangle: the vertices in the BLAS's object space + the vertex
+        // normals
         struct Tri { glm::vec4 V0, V1, V2; glm::vec4 N0, N1, N2; };
-        // BVH düğümü: Min.w = sol çocuk / ilk öğe, Max.w = öğe sayısı (0: iç düğüm); ikisi de tam sayı bitleri (floatBitsToInt)
+        // BVH node: Min.w = the left child / the first item, Max.w = the item count (0: an inner node); both integer bits
+        // (floatBitsToInt)
         struct Node { glm::vec4 Min, Max; };
-        // Albedo: rgb doğrusal renk, a temel kapsama (saydamlık); Emission: rgb ışıma, w ışıma dokusu ortalama yuvası (-1 yok);
-        // Params: x metal, y pürüz, z bayraklar (1 iki yüzlü, 2 Cutout / saydam), w renk dokusu ortalama yuvası (-1 yok)
-        // UV: xy Tiling, zw Offset; Tex: x renk dokusunun atlastaki döşemesi (-1 yok; 315: birincil isabette doku örneklenir)
-        // Params.z bayrakları ayrıca 4 dünya hizalı UV, 8 nesne uzayında hizalı UV
+        // Albedo: rgb the linear colour, a the base coverage (transparency); Emission: rgb the emission, w the emission texture mean slot (-1 none);
+        // Params: x metallic, y roughness, z flags (1 two-sided, 2 Cutout / transparent), w the colour texture mean slot (-1 none)
+        // UV: xy Tiling, zw Offset; Tex: x the colour texture's tile in the atlas (-1 none; 315: the texture is sampled at the primary hit)
+        // The Params.z flags also 4 world-aligned UV, 8 UV aligned in object space
         struct Mat
         {
             glm::vec4 Albedo{ 1.0f }, Emission{ 0.0f, 0.0f, 0.0f, -1.0f }, Params{ 0.0f, 0.5f, 0.0f, -1.0f };
             glm::vec4 UV{ 1.0f, 1.0f, 0.0f, 0.0f }, Tex{ -1.0f, 0.0f, 0.0f, 0.0f };
         };
         static_assert(sizeof(Mat) == 80, "Mat must match std430");
-        // Örnek: dünya ve ters dünya matrisinin satırları (3x4); Info: x BLAS kök düğümü, y malzeme, z üçgen sayısı
+        // Instance: the rows of the world and inverse world matrices (3x4); Info: x the BLAS root node, y the
+        // material, z the triangle count
         struct Inst { glm::vec4 W0, W1, W2; glm::vec4 I0, I1, I2; glm::ivec4 Info; };
         static_assert(sizeof(Inst) == 112, "Inst must match std430");
 
-        // MSVC tek dize sabitinde en çok 16380 bayt kabul eder (C2026): metin iki bitişik ham dizeye bölündü
+        // MSVC accepts at most 16380 bytes in a single string literal (C2026): the text was split into two
+        // adjacent raw strings
         const char* kCommonGLSL = R"(
 struct Tri { vec4 V0, V1, V2, N0, N1, N2; };
 struct Node { vec4 Min, Max; };
@@ -70,34 +74,36 @@ layout(std430, binding = 4) readonly buffer Spots { SpotL spots[]; };
 layout(std430, binding = 5) readonly buffer Areas { AreaL areas[]; };
 layout(std430, binding = 6) readonly buffer TNodes { Node tnodes[]; };
 layout(std430, binding = 7) readonly buffer Insts { Inst insts[]; };
-uniform int u_NodeCount;        // TLAS düğümü (0: boş sahne)
-uniform vec4 u_SunDir;          // xyz ışığın gittiği yön, w: güneş var
+uniform int u_NodeCount;        // TLAS node (0: an empty scene)
+uniform vec4 u_SunDir;          // xyz the direction the light goes, w: there is a sun
 uniform vec3 u_SunColor;
 uniform ivec3 u_LightCounts;    // nokta, spot, alan
-// Gökyüzü: arka plan küpü (kamera ışını) ve aydınlatma küpü (sekmeler), motorun ortam ışığı ayarları
+// Sky: the background cube (camera rays) and the lighting cube (bounces), the engine's ambient light
+// settings
 uniform samplerCube u_BgCube;
 uniform samplerCube u_LightCube;
-uniform sampler2D u_TexAvg;     // malzeme dokularının ortalaması (x: yuva), doğrusal renk + alfa
-uniform sampler2D u_TexAtlas;   // 315: renk dokularının 256 x 256 kopyaları, 8 x 8 döşemeli atlas (doğrusal, mipmap'li; döşeme Mat.Tex.x)
-uniform float u_PixelAngle;     // piksel başına açı (radyan): doku mip seviyesi için ışın konisi
-bool g_TexDetail = false;       // 315: birincil isabette dokunun kendisi örneklenir (sekmelerde ortalaması)
-uniform ivec4 u_SkyFlags;       // x arka plan küpü var, y aydınlatma küpü var, z ortam kaynağı (0 gökyüzü, 1 renk, 2 gradyan), w gökyüzü çizilir
+uniform sampler2D u_TexAvg;     // the mean of the material textures (x: slot), linear colour + alpha
+uniform sampler2D u_TexAtlas;   // 315: 256 x 256 copies of the colour textures, an atlas with 8 x 8 tiles (linear, with mipmaps; the tile is Mat.Tex.x)
+uniform float u_PixelAngle;     // the angle per pixel (radians): the ray cone for the texture mip level
+bool g_TexDetail = false;       // 315: at the primary hit the texture itself is sampled (its mean on bounces)
+uniform ivec4 u_SkyFlags;       // x there is a background cube, y there is a lighting cube, z the ambient source (0 sky, 1 colour, 2 gradient), w the sky is drawn
 uniform vec4 u_BgTintExposure;
-uniform vec2 u_SkyRot;          // cos, sin (skybox dönüşü)
-uniform vec4 u_AmbientSky;      // rgb, a ölçek
+uniform vec2 u_SkyRot;          // cos, sin (skybox rotation)
+uniform vec4 u_AmbientSky;      // rgb, a scale
 uniform vec3 u_AmbientEquator;
 uniform vec3 u_AmbientGround;
-uniform vec3 u_BgColor;         // küp yoksa düz arka plan
-uniform vec4 u_SunExclude;      // xyz güneşe yön, w cos(yarıçap): prosedürel gökyüzü küpündeki güneş diski sekmelerde sayılmaz (güneş doğrudan ışıkta)
+uniform vec3 u_BgColor;         // a plain background if there is no cube
+uniform vec4 u_SunExclude;      // xyz the direction to the sun, w cos(radius): the sun disc in the procedural sky cube does not count on bounces (the sun is in the direct light)
 
 const float PI = 3.14159265;
 uint s_Seed;
 float rnd() { s_Seed ^= s_Seed << 13; s_Seed ^= s_Seed >> 17; s_Seed ^= s_Seed << 5; return float(s_Seed & 0x00FFFFFFu) / 16777216.0; }
-int g_HitInst = -1;             // son trace isabetinin örneği
+int g_HitInst = -1;             // the instance of the last trace hit
 
 vec4 texAvg(float slot) { return slot >= 0.0 ? texelFetch(u_TexAvg, ivec2(int(slot), 0), 0) : vec4(1.0); }
-// Atlas döşemesinden tekrarlı (REPEAT) örnek: döşeme içi konum, kullanılan en kaba mip seviyesinin yarım texel'i kadar içeride
-// tutulur (komşu döşeme sızmaz). Dizi doku yerine atlas: GL çeviri katmanları (Vulkan / D3D / Metal / WebGPU) 2D dokuyu destekler
+// A repeating (REPEAT) sample from an atlas tile: the position inside the tile is kept half a texel of the coarsest mip level
+// used inside (the neighbouring tile does not leak). An atlas instead of an array texture: the GL translation layers (Vulkan /
+// D3D / Metal / WebGPU) support 2D textures
 vec3 atlasTex(float tile, vec2 uv, float lod)
 {
     lod = clamp(lod, 0.0, 7.0);
@@ -107,7 +113,7 @@ vec3 atlasTex(float tile, vec2 uv, float lod)
     return textureLod(u_TexAtlas, (cell + f) / 8.0, lod).rgb;
 }
 
-// Kutuya giriş uzaklığı (ıskalarsa 1e30)
+// The entry distance into the box (1e30 if it misses)
 float boxEntry(vec3 o, vec3 inv, vec3 mn, vec3 mx, float tMax)
 {
     vec3 t0 = (mn - o) * inv, t1 = (mx - o) * inv;
@@ -118,7 +124,8 @@ float boxEntry(vec3 o, vec3 inv, vec3 mn, vec3 mx, float tMax)
 
 uint hashU(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 
-// Kapsama (Cutout yaprak, saydam cam): ışın üçgenin bu noktasında kapsama olasılığıyla durur (konuma bağlı, kare kare aynı)
+// Coverage (a Cutout leaf, transparent glass): the ray stops at this point of the triangle with the coverage probability
+// (position-dependent, the same frame to frame)
 bool coverageHit(int tri, vec3 pObj, float coverage)
 {
     ivec3 q = ivec3(floor(pObj * 24.0));
@@ -129,13 +136,14 @@ bool coverageHit(int tri, vec3 pObj, float coverage)
 vec3 safeInv(vec3 d) { return vec3(1.0) / vec3(abs(d.x) > 1e-12 ? d.x : 1e-12, abs(d.y) > 1e-12 ? d.y : 1e-12, abs(d.z) > 1e-12 ? d.z : 1e-12); }
 
 #ifndef CQ_RAY_QUERY
-// Dolaşma yığını LDS'de (paylaşılan bellek): iş parçacığı başına RT_STACK girdi; özel dizi yavaş belleğe (scratch) taşar.
-// TLAS ve BLAS aynı dilimi paylaşır (BLAS, TLAS'ın o anki derinliğinin üstünden başlar). Yerel boyut en çok 64 iş parçacığı
+// The traversal stack in LDS (shared memory): RT_STACK entries per thread; a private array spills to slow memory (scratch).
+// The TLAS and the BLAS share the same slice (the BLAS starts above the TLAS's current depth). The local size is at most 64
+// threads
 #define RT_STACK 40
 shared int s_RTStack[64 * RT_STACK];
 
-// Bir örneğin BLAS'ı (nesne uzayı; d birim değil, t dünya ile aynı): en yakın isabet tHit'i kısaltır. base: yığında bu dolaşmanın
-// başladığı yer (dilim içi mutlak)
+// The BLAS of an instance (object space; d is not unit, t is the same as in the world): the nearest hit shortens tHit. base:
+// where this traversal started in the stack (absolute within the slice)
 int traceBlas(int root, vec3 o, vec3 d, float coverage, inout float tHit, inout vec2 bary, bool any, int base, int limit)
 {
     vec3 inv = safeInv(d);
@@ -175,7 +183,7 @@ int traceBlas(int root, vec3 o, vec3 d, float coverage, inout float tHit, inout 
         }
         else
         {
-            // Çocuk kutuları burada denenir; yakın olan önce (yığının üstünde)
+            // The child boxes are tested here; the nearer one first (on top of the stack)
             Node l = nodes[first], r = nodes[first + 1];
             float tl = boxEntry(o, inv, l.Min.xyz, l.Max.xyz, tHit);
             float tr = boxEntry(o, inv, r.Min.xyz, r.Max.xyz, tHit);
@@ -193,7 +201,8 @@ int traceBlas(int root, vec3 o, vec3 d, float coverage, inout float tHit, inout 
     return best;
 }
 
-// En yakın (any: herhangi bir) kesişim; üçgen dizini (-1: yok), t ve barisentrik; örnek g_HitInst'te
+// The nearest (any: any) intersection; the triangle index (-1: none), t and the barycentrics; the
+// instance in g_HitInst
 int trace(vec3 o, vec3 d, float tMax, out float tHit, out vec2 bary, bool any)
 {
     tHit = tMax;
@@ -252,9 +261,9 @@ int trace(vec3 o, vec3 d, float tMax, out float tHit, out vec2 bary, bool any)
     return best;
 }
 #else
-// 316: donanım ışın sorgusu (GL_EXT_ray_query; çeviri katmanı TLAS'ı kurar). Örneğin özel dizini insts[] sırası, Info.w üçgen tabanı:
-// döndürülen üçgen dizini ve barisentrik yazılım izleyicisiyle aynı. Opak olmayan örneklerde (Cutout / saydam) aday kesişim aynı
-// konuma bağlı kapsama testiyle onaylanır
+// 316: the hardware ray query (GL_EXT_ray_query; the translation layer builds the TLAS). The instance's custom index is the insts[] order, Info.w the triangle base:
+// the returned triangle index and barycentrics are the same as the software tracer's. On non-opaque instances (Cutout / transparent) a candidate intersection is
+// confirmed with the same position-dependent coverage test
 layout(binding = 9) uniform accelerationStructureEXT u_TLAS;
 int trace(vec3 o, vec3 d, float tMax, out float tHit, out vec2 bary, bool any)
 {
@@ -288,7 +297,8 @@ int trace(vec3 o, vec3 d, float tMax, out float tHit, out vec2 bary, bool any)
 
 bool occluded(vec3 o, vec3 d, float dist) { float t; vec2 b; return trace(o, d, dist, t, b, true) >= 0; }
 
-// İsabet: dünya konumu, gölgelendirme ve geometri normali (ışına bakar), arka yüze mi çarptı, malzeme (renk / ışıma doku ortalamalı)
+// Hit: the world position, the shading and geometry normals (facing the ray), whether it hit a back face, the material (colour /
+// emission with the texture means)
 struct Hit { vec3 P; vec3 N; vec3 Ng; bool Back; bool TwoSided; Mat M; };
 Hit hitInfo(int ti, vec3 o, vec3 d, float t, vec2 bc)
 {
@@ -298,7 +308,8 @@ Hit hitInfo(int ti, vec3 o, vec3 d, float t, vec2 bc)
     vec4 I0 = insts[k].I0, I1 = insts[k].I1, I2 = insts[k].I2;
     vec3 n = tr.N0.xyz * (1.0 - bc.x - bc.y) + tr.N1.xyz * bc.x + tr.N2.xyz * bc.y;
     vec3 ng = cross(tr.V1.xyz - tr.V0.xyz, tr.V2.xyz - tr.V0.xyz);
-    // Normal: ters dünya matrisinin devriği (aynalanmış nesnede de dış yüz korunur)
+    // Normal: the transpose of the inverse world matrix (the outer face is kept on a mirrored
+    // object too)
     h.N = n.x * I0.xyz + n.y * I1.xyz + n.z * I2.xyz;
     h.N = dot(h.N, h.N) > 1e-20 ? normalize(h.N) : vec3(0.0, 1.0, 0.0);
     h.Ng = ng.x * I0.xyz + ng.y * I1.xyz + ng.z * I2.xyz;
@@ -312,8 +323,8 @@ Hit hitInfo(int ti, vec3 o, vec3 d, float t, vec2 bc)
     vec3 albedoTex = texAvg(m.Params.w).rgb;
     if (g_TexDetail && m.Tex.x >= 0.0)
     {
-        // 315: ham görüntüdeki gibi UV (Tiling / Offset), dünya / nesne hizalı malzemede üç eksenli izdüşüm. Mip seviyesi ışın konisinden:
-        // isabetteki piksel boyu (t x piksel açısı) x metre başına texel
+        // 315: UVs as in the raw image (Tiling / Offset), a three-axis projection for a world / object aligned material. The mip level
+        // from the ray cone: the pixel size at the hit (t x the pixel angle) x the texels per metre
         int flags = int(m.Params.z + 0.5);
         float footprint = t * u_PixelAngle;
         if ((flags & 12) != 0)
@@ -321,7 +332,7 @@ Hit hitInfo(int ti, vec3 o, vec3 d, float t, vec2 bc)
             vec3 pos = h.P, nrm = h.N;
             if ((flags & 8) != 0)
             {
-                // Nesne uzayı: üçgenin yerel konumu, ölçek korunur (dönüşsüz)
+                // Object space: the triangle's local position, the scale kept (without rotation)
                 vec3 lp = tr.V0.xyz * (1.0 - bc.x - bc.y) + tr.V1.xyz * bc.x + tr.V2.xyz * bc.y;
                 vec3 sc = vec3(1.0 / max(length(I0.xyz), 1e-6), 1.0 / max(length(I1.xyz), 1e-6), 1.0 / max(length(I2.xyz), 1e-6));
                 pos = lp * sc;
@@ -340,7 +351,8 @@ Hit hitInfo(int ti, vec3 o, vec3 d, float t, vec2 bc)
         {
             vec2 uv0 = vec2(tr.V0.w, tr.N0.w), uv1 = vec2(tr.V1.w, tr.N1.w), uv2 = vec2(tr.V2.w, tr.N2.w);
             vec2 uv = (uv0 * (1.0 - bc.x - bc.y) + uv1 * bc.x + uv2 * bc.y) * m.UV.xy + m.UV.zw;
-            // Metre başına UV: üçgenin UV alanı / dünya alanı (örneğin ölçeği ters matrisin satırlarından)
+            // UV per metre: the triangle's UV area / world area (the instance's scale from the rows of the
+            // inverse matrix)
             vec3 e1 = tr.V1.xyz - tr.V0.xyz, e2 = tr.V2.xyz - tr.V0.xyz;
             float scale = 3.0 / max(1.0 / max(length(I0.xyz), 1e-6) + 1.0 / max(length(I1.xyz), 1e-6) + 1.0 / max(length(I2.xyz), 1e-6), 1e-6);
             float worldArea = length(cross(e1, e2)) / max(scale * scale, 1e-12);
@@ -365,11 +377,11 @@ vec3 ambient(vec3 d)
     {
         if (u_SunExclude.w > 0.0 && dot(d, u_SunExclude.xyz) > u_SunExclude.w)
         {
-            // Disk içindeki yön, diskin hemen dışındaki gökyüzüne kaydırılır
+            // A direction inside the disc is shifted to the sky right outside the disc
             vec3 s = u_SunExclude.xyz;
             vec3 perp = d - s * dot(d, s);
             perp = dot(perp, perp) > 1e-10 ? normalize(perp) : normalize(cross(s, abs(s.y) < 0.9 ? vec3(0, 1, 0) : vec3(1, 0, 0)));
-            float c = u_SunExclude.w * u_SunExclude.w * 2.0 - 1.0;   // iki katı açı
+            float c = u_SunExclude.w * u_SunExclude.w * 2.0 - 1.0;   // twice the angle
             d = s * c + perp * sqrt(max(1.0 - c * c, 0.0));
         }
         return textureLod(u_LightCube, rotSky(d), 0.0).rgb * u_AmbientSky.a;
@@ -411,8 +423,8 @@ vec3 brdf(vec3 n, vec3 v, vec3 l, Mat m)
 float rangeWindow(float dist, float range) { float r = dist / max(range, 1e-3); float r4 = r * r * r * r; float w = clamp(1.0 - r4, 0.0, 1.0); return w * w; }
 float attenuation(float dist, float range, vec3 clq) { return rangeWindow(dist, range) / max(clq.x + clq.y * dist + clq.z * dist * dist, 1e-4); }
 
-// Doğrudan ışık: güneş, nokta, spot, alan ışıkları (gölge ışınlı). diffuseOnly: yalnız yayınık terim (Ray Traced GI problarının
-// gördüğü ışık; parlama noktaları probu titretmesin)
+// Direct light: sun, point, spot, area lights (with shadow rays). diffuseOnly: only the diffuse term (the light the Ray Traced
+// GI probes see; so specular highlights do not make the probe flicker)
 vec3 directLightEx(vec3 p, vec3 po, vec3 n, vec3 v, Mat m, bool diffuseOnly)
 {
     vec3 sum = vec3(0.0);
@@ -447,7 +459,8 @@ vec3 directLightEx(vec3 p, vec3 po, vec3 n, vec3 v, Mat m, bool diffuseOnly)
     }
     for (int i = 0; i < u_LightCounts.z; ++i)
     {
-        // Alan ışığı yüzeyinden bir nokta örneklenir (dikdörtgen ya da disk), ışık +Z = sağ x yukarı yönüne yayar
+        // A point is sampled from the area light's surface (a rectangle or a disc), the light emits toward +Z =
+        // right x up
         vec3 R = areas[i].Right.xyz, U = areas[i].Up.xyz;
         bool disc = areas[i].Right.w > 0.5;
         float u1 = rnd(), u2 = rnd();
@@ -473,8 +486,9 @@ vec3 directLight(vec3 p, vec3 po, vec3 n, vec3 v, Mat m) { return directLightEx(
 
 float lumOf(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
-// Yayınık doğrudan ışık, ışık başına gölge ışını yerine: güneş + yerel ışıklardan (nokta, spot, alan) gölgesiz katkı tahminiyle
-// orantılı seçilen BİR ışık (olasılığına bölünür). Çok ışıklı sahnede maliyet sabit; gürültüsü zamanla harmanlanır (Ray Traced GI)
+// Diffuse direct light, instead of a shadow ray per light: ONE light chosen in proportion to the unshadowed contribution estimate
+// from the sun + the local lights (point, spot, area) (divided by its probability). The cost is constant in a scene with many
+// lights; the noise is blended over time (Ray Traced GI)
 vec3 directLightStochastic(vec3 p, vec3 po, vec3 n, Mat m)
 {
     vec3 lambert = (1.0 - m.Params.x) * m.Albedo.rgb / PI;
@@ -489,7 +503,7 @@ vec3 directLightStochastic(vec3 p, vec3 po, vec3 n, Mat m)
     int total = u_LightCounts.x + u_LightCounts.y + u_LightCounts.z;
     if (total == 0)
         return sum;
-    // 1) Gölgesiz katkı tahmini (ışık başına), toplam
+    // 1) The unshadowed contribution estimate (per light), the total
     float weightSum = 0.0;
     for (int i = 0; i < total; ++i)
     {
@@ -528,7 +542,7 @@ vec3 directLightStochastic(vec3 p, vec3 po, vec3 n, Mat m)
     }
     if (weightSum <= 1e-8)
         return sum;
-    // 2) Bir ışık seç (katkıyla orantılı) ve gölge ışınıyla tam hesapla
+    // 2) Choose a light (in proportion to the contribution) and compute it fully with a shadow ray
     float pick = rnd() * weightSum;
     for (int i = 0; i < total; ++i)
     {
@@ -574,7 +588,7 @@ vec3 directLightStochastic(vec3 p, vec3 po, vec3 n, Mat m)
             {
                 float areaEst = 4.0 * length(areas[k].Right.xyz) * length(areas[k].Up.xyz);
                 w = lumOf(areas[k].ColorIntensity.rgb) * rangeWindow(dc, areas[k].PositionRange.w) * areaEst / (dc * dc + areaEst) * max(dot(n, tc / dc), 0.05);
-                // Yüzeyden bir nokta (dikdörtgen ya da disk)
+                // A point on the surface (a rectangle or a disc)
                 vec3 R = areas[k].Right.xyz, U = areas[k].Up.xyz;
                 bool disc = areas[k].Right.w > 0.5;
                 float u1 = rnd(), u2 = rnd();
@@ -599,7 +613,7 @@ vec3 directLightStochastic(vec3 p, vec3 po, vec3 n, Mat m)
         pick -= w;
         if (pick > 0.0 && i < total - 1)
             continue;
-        // Seçilen ışık: görünürse katkı / olasılık
+        // The chosen light: contribution / probability if visible
         if (w > 0.0 && dot(contrib, contrib) > 0.0 && !occluded(po, l, dist - 2e-3))
             sum += contrib * (weightSum / w);
         break;
@@ -637,7 +651,7 @@ void main()
 }
 )";
 
-        // 315: renk dokusunu atlasın bir döşemesine 256 x 256 yeniden örnekler (örnekleyici sRGB'yi açar: doğrusal)
+        // 315: resamples a colour texture into an atlas tile at 256 x 256 (the sampler decodes sRGB: linear)
         const char* kTexResampleGLSL = R"(#version 450 core
 layout(local_size_x = 8, local_size_y = 8) in;
 uniform sampler2D u_Tex;
@@ -653,7 +667,7 @@ void main()
 }
 )";
 
-        // Motorun malzeme renkleri sRGB (shader SRGBToLinear ile açar)
+        // The engine's material colours are sRGB (the shader decodes them with SRGBToLinear)
         float SRGB(float c) { c = std::max(c, 0.0f); return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
         glm::vec3 SRGB(const glm::vec3& c) { return { SRGB(c.x), SRGB(c.y), SRGB(c.z) }; }
 
@@ -679,7 +693,8 @@ void main()
             return e.x * e.y + e.y * e.z + e.z * e.x;
         }
 
-        // order: öğe sırası (yapraklar order'daki aralıklara bakar); düğümler göreli (kök 0)
+        // order: the item order (the leaves look at the ranges in order); the nodes relative (root
+        // 0)
         void BuildBVH(const std::vector<Prim>& prims, std::vector<uint32_t>& order, std::vector<Node>& nodes, uint32_t maxLeaf)
         {
             const uint32_t n = (uint32_t)prims.size();
@@ -719,7 +734,7 @@ void main()
                 uint32_t mid = j.Begin;
                 if (ext[axis] < 1e-9f)
                 {
-                    // Merkezler çakışık: küçükse yaprak, değilse sırayla ikiye böl
+                    // The centres coincide: a leaf if small, otherwise split in two in order
                     if (count <= maxLeaf * 2)
                         continue;
                     mid = j.Begin + count / 2;
@@ -771,7 +786,8 @@ void main()
                         const float cost = leftArea[s] * (float)leftN[s] + rightArea[s + 1] * (float)rightN[s + 1];
                         if (cost < bestCost) { bestCost = cost; bestSplit = s; }
                     }
-                    // SAH: yaprak (count kesişim) mi, bölmek (1 geçiş + çocukların beklenen kesişimi) mi ucuz
+                    // SAH: is a leaf (count intersections) or a split (1 traversal + the children's expected
+                    // intersections) cheaper
                     const float parentArea = std::max(HalfArea(mn, mx), 1e-20f);
                     if (count <= maxLeaf && (bestSplit < 0 || 1.0f + bestCost / parentArea >= (float)count))
                         continue;
@@ -800,7 +816,7 @@ void main()
         struct BlasData
         {
             std::vector<Tri> Tris;
-            std::vector<Node> Nodes;         // göreli (kök 0, yapraklar Tris dizinine)
+            std::vector<Node> Nodes;         // relative (root 0, the leaves into the Tris array)
             glm::vec3 Min{ 0.0f }, Max{ 0.0f };
         };
 
@@ -808,7 +824,7 @@ void main()
         {
             std::vector<glm::vec3> Positions;
             std::vector<glm::vec3> Normals;
-            std::vector<glm::vec2> UVs;      // 315: birincil isabette doku örneklemesi (üçgenin V*.w / N*.w alanlarında)
+            std::vector<glm::vec2> UVs;      // 315: texture sampling at the primary hit (in the V*.w / N*.w fields of the triangle)
             std::vector<uint32_t> Indices;
         };
 
@@ -827,7 +843,7 @@ void main()
                 const glm::vec3 &p0 = in.Positions[a], &p1 = in.Positions[b], &p2 = in.Positions[c];
                 const glm::vec3 face = glm::cross(p1 - p0, p2 - p0);
                 if (glm::dot(face, face) < 1e-24f)
-                    continue;   // sıfır alan: hiçbir ışın çarpmaz
+                    continue;   // zero area: no ray hits it
                 const glm::vec3 fn = glm::normalize(face);
                 auto nrm = [&](uint32_t k) {
                     const glm::vec3 n = k < in.Normals.size() ? in.Normals[k] : fn;
@@ -869,7 +885,8 @@ void main()
                 in.Indices = is;
                 return in;
             }
-            // MultiMesh: tüm örnekler bileşenin yerel uzayında tek BLAS (sınırlı üçgen)
+            // MultiMesh: all instances as a single BLAS in the component's local space (a limited
+            // triangle count)
             const size_t tris = is.size() / 3;
             const size_t count = tris ? std::min(transforms->size(), maxTriangles / tris) : 0;
             in.Positions.reserve(vs.size() * count);
@@ -894,20 +911,20 @@ void main()
 
         struct BlasEntry
         {
-            std::weak_ptr<Mesh> Source;      // mesh yok olunca kayıt geçersiz (aynı adreste yeni mesh olabilir)
-            uint64_t Version = 0;            // kaynağın sürümü (mesh köşe güncellemesi / MultiMesh örnek verisi)
-            std::shared_ptr<BlasData> Data;  // hazır (GPU'ya yüklendi)
+            std::weak_ptr<Mesh> Source;      // the record is invalid when the mesh is gone (a new mesh may be at the same address)
+            uint64_t Version = 0;            // the source's version (a mesh vertex update / MultiMesh instance data)
+            std::shared_ptr<BlasData> Data;  // ready (uploaded to the GPU)
             std::future<std::shared_ptr<BlasData>> Job;
             uint64_t JobVersion = 0;
             bool Uploaded = false;
-            uint32_t NodeBase = 0, TriBase = 0;   // birleşik tamponlarda
+            uint32_t NodeBase = 0, TriBase = 0;   // in the merged buffers
             uint32_t NodeCount = 0, TriCount = 0;
             uint64_t LastUsed = 0;
-            uint32_t RQBlas = 0;                    // 316: donanım ışın sorgusu BLAS'ı (0 yok)
-            std::weak_ptr<BlasData> RQData;         // RQBlas'ın kurulduğu veri (mesh güncellenince yeniden kurulur)
+            uint32_t RQBlas = 0;                    // 316: the hardware ray query BLAS (0 none)
+            std::weak_ptr<BlasData> RQData;         // the data RQBlas was built from (rebuilt when the mesh is updated)
         };
 
-        // Birleşik GPU dizisi (BLAS'lar sona eklenir, büyüdükçe kopyalanarak genişler)
+        // The merged GPU array (BLASes are appended, it grows by copying)
         struct GpuArray
         {
             GLuint Buf = 0;
@@ -979,12 +996,13 @@ void main()
             uint64_t Frame = 0;
             bool LayoutChanged = true;
             RayTracingScene::Stats Info;
-            // Doku ortalamaları
+            // Texture means
             GLuint AvgTexture = 0, AvgProgram = 0, AvgSampler = 0, AvgSamplerNoMip = 0;
             bool AvgTried = false;
             std::unordered_map<const Texture2D*, TexAvgEntry> Averages;
             int NextSlot = 0;
-            // 315: renk dokularının atlası (birincil isabette örneklenir; Path Tracer istediğinde kurulur, Ray Traced GI ortalamayla yetinir)
+            // 315: the atlas of the colour textures (sampled at the primary hit; built when the Path Tracer asks for it, Ray Traced GI makes
+            // do with the mean)
             GLuint TexAtlas = 0, ResampleProgram = 0;
             bool AtlasTried = false, AtlasDirty = false, WantTextures = false;
             std::unordered_map<const Texture2D*, TexAvgEntry> AtlasTiles;
@@ -994,7 +1012,8 @@ void main()
 
         ThreadPool& Pool() { static auto& p = *new ThreadPool(2); return p; }
 
-        // 316: donanım ışın sorgusu kullanılır mı (ilk derlemede karar verilir, programlar buna göre derlenir). CQ_RAY_QUERY=0 kapatır
+        // 316: is the hardware ray query used (decided at the first compile, the programs are compiled accordingly). CQ_RAY_QUERY=0
+        // turns it off
         GLEmu::RayQueryBackend* RayQuery()
         {
             static GLEmu::RayQueryBackend* s_Backend = [] {
@@ -1009,11 +1028,12 @@ void main()
         bool UsingRayQuery() { return RayQuery() != nullptr; }
 
         constexpr int kAvgSlots = 4096;
-        constexpr int kAtlasTiles = 64;       // 8 x 8 döşeme x 256 x 256 RGBA16F (2048 x 2048 + mip: ~43 MB)
-        constexpr uint32_t kSyncTriangles = 4096;        // bundan küçük BLAS ana iş parçacığında hemen dizilir
+        constexpr int kAtlasTiles = 64;       // 8 x 8 tiles x 256 x 256 RGBA16F (2048 x 2048 + mips: ~43 MB)
+        constexpr uint32_t kSyncTriangles = 4096;        // a BLAS smaller than this is arranged at once on the main thread
         constexpr size_t kMultiMeshMaxTriangles = 2000000;
 
-        // Doku ortalamaları: yuva dokusu (beyaz ile dolu) ve ortalama alan compute programı
+        // Texture means: the slot texture (filled with white) and the compute program taking the
+        // mean
         void EnsureAverages(State& s)
         {
             if (!s.AvgTried)
@@ -1056,7 +1076,8 @@ void main()
             }
         }
 
-        // Dokunun doğrusal ortalaması için yuva (-1: doku yok / yer kalmadı). Yeni dokuda GPU'da ortalanır (geri okuma yok)
+        // A slot for a texture's linear mean (-1: no texture / no room left). For a new texture it is averaged on the GPU
+        // (no read-back)
         float AverageSlot(const std::shared_ptr<Texture2D>& tex)
         {
             if (!tex || !tex->GetRendererID())
@@ -1070,12 +1091,12 @@ void main()
                 return -1.0f;
             int slot = -1;
             if (it != s.Averages.end())
-                slot = it->second.Slot;       // aynı adres, yeni doku: yuva yeniden kullanılır
+                slot = it->second.Slot;       // the same address, a new texture: the slot is reused
             else if (s.NextSlot < kAvgSlots)
                 slot = s.NextSlot++;
             else
             {
-                // Yer kalmadı: ölü dokuların yuvaları geri alınır
+                // No room left: the slots of dead textures are taken back
                 for (auto e = s.Averages.begin(); e != s.Averages.end();)
                 {
                     if (e->second.Source.expired()) { slot = e->second.Slot; e = s.Averages.erase(e); break; }
@@ -1085,7 +1106,8 @@ void main()
                     return -1.0f;
             }
             const GLuint id = tex->GetRendererID();
-            // Mip zinciri varsa ~16 piksellik seviye, yoksa taban seviyeden 256 örnek
+            // The ~16-pixel level if there is a mip chain, otherwise 256 samples from the base
+            // level
             GLint w = 0, h = 0, w1 = 0;
             glGetTextureLevelParameteriv(id, 0, GL_TEXTURE_WIDTH, &w);
             glGetTextureLevelParameteriv(id, 0, GL_TEXTURE_HEIGHT, &h);
@@ -1113,7 +1135,8 @@ void main()
             return (float)slot;
         }
 
-        // 315: renk dokusunun atlastaki döşemesi (-1: doku yok / yer kalmadı / desteklenmiyor). Yeni dokuda GPU'da yeniden örneklenir
+        // 315: the colour texture's tile in the atlas (-1: no texture / no room left / not supported). Resampled on the GPU for a new
+        // texture
         float AtlasTile(const std::shared_ptr<Texture2D>& tex)
         {
             State& s = S();
@@ -1179,7 +1202,7 @@ void main()
             glGetTextureLevelParameteriv(id, 1, GL_TEXTURE_WIDTH, &w1);
             const bool mips = w1 > 0;
             const float lod = mips ? std::max(0.0f, std::log2((float)std::max(std::max(w, h), 1) / 256.0f)) : 0.0f;
-            EnsureAverages(s);   // örnekleyiciler
+            EnsureAverages(s);   // samplers
             glUseProgram(s.ResampleProgram);
             glUniform1i(glGetUniformLocation(s.ResampleProgram, "u_Tex"), 0);
             glUniform1f(glGetUniformLocation(s.ResampleProgram, "u_Lod"), lod);
@@ -1194,7 +1217,7 @@ void main()
             glBindSampler(0, 0);
             glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
             glActiveTexture((GLenum)prevUnit);
-            s.AtlasDirty = true;   // mip zinciri bir sonraki bağlamada yenilenir
+            s.AtlasDirty = true;   // the mip chain is renewed on the next binding
             TexAvgEntry& e = s.AtlasTiles[tex.get()];
             e.Source = tex;
             e.Id = id;
@@ -1220,7 +1243,8 @@ void main()
             }
             if (m.Shading == Material::ShadingModel::Unlit)
             {
-                // Işıksız: rengi kendi ışıması (ekran, LED duvar); yansıttığı ışık yok
+                // Unlit: its colour is its own emission (a screen, an LED wall); it reflects no
+                // light
                 out.Emission = glm::vec4(glm::vec3(out.Albedo) + glm::vec3(out.Emission), AverageSlot(m.AlbedoMap));
                 out.Albedo = glm::vec4(0.0f, 0.0f, 0.0f, out.Albedo.a);
             }
@@ -1239,7 +1263,8 @@ void main()
         }
 
 
-        // Hazır BLAS'ı birleşik tamponlara ekler (düğümlerin çocuk / üçgen dizinleri mutlak olur)
+        // Adds a ready BLAS to the merged buffers (the child / triangle indices of the nodes become
+        // absolute)
         void UploadBlas(State& s, BlasEntry& e)
         {
             const BlasData& d = *e.Data;
@@ -1263,7 +1288,8 @@ void main()
             e.NodeCount = (uint32_t)nodes.size();
             e.Uploaded = true;
             s.LayoutChanged = true;
-            // 316: donanım BLAS'ı aynı (BVH sırasına dizilmiş) üçgenlerden: ilkel dizini = e.TriBase'e göre üçgen dizini
+            // 316: the hardware BLAS from the same triangles (arranged in BVH order): the primitive index = the triangle
+            // index relative to e.TriBase
             if (GLEmu::RayQueryBackend* rq = RayQuery(); rq && (e.RQBlas == 0 || e.RQData.lock() != e.Data))
             {
                 if (e.RQBlas)
@@ -1287,7 +1313,8 @@ void main()
             }
         }
 
-        // Ölü / kullanılmayan BLAS'lar silinir; boşa giden yer çoksa birleşik tamponlar baştan kurulur
+        // Dead / unused BLASes are deleted; if a lot of space is wasted the merged buffers are rebuilt
+        // from scratch
         void CollectGarbage(State& s)
         {
             for (auto it = s.Blas.begin(); it != s.Blas.end();)
@@ -1334,7 +1361,8 @@ void main()
         {
             if (!GLProfile::RawComputeShaders())
                 return 0;
-            // 316: çeviri katmanı donanım ışın sorgusunu destekliyorsa izleme GL_EXT_ray_query ile (yazılım BVH'si yerine)
+            // 316: if the translation layer supports hardware ray queries, the tracing with GL_EXT_ray_query (instead of
+            // the software BVH)
             const bool rayQuery = UsingRayQuery();
             const std::string source = std::string(rayQuery ? "#version 460 core\n#extension GL_EXT_ray_query : require\n#define CQ_RAY_QUERY 1\n" : "#version 450 core\n")
                                      + localSize + "\n" + kCommonGLSL + body;
@@ -1372,17 +1400,18 @@ void main()
         {
             State& s = S();
             ++s.Frame;
-            s.WantTextures |= textures;   // bir kez istenince açık kalır (Path Tracer ile Ray Traced GI aynı karede malzemeyi değiştirmesin)
+            s.WantTextures |= textures;   // once asked for it stays on (so the Path Tracer and Ray Traced GI do not change the materials in the same frame)
             auto& reg = scene.m_Registry;
 
-            // Bu karenin örnekleri: (BLAS anahtarı, dünya matrisi, malzeme)
+            // This frame's instances: (BLAS key, world matrix, material)
             struct Desc { uint64_t Key; glm::mat4 World; int Mat; };
             std::vector<Desc> descs;
             std::vector<Mat> mats;
             uint64_t h = 1469598103934665603ull;
             Mix(h, (uint64_t)(uintptr_t)&scene);
 
-            // BLAS'ı ister: yoksa / kaynağı değiştiyse dizer (küçükse hemen, büyükse arka planda)
+            // Asks for the BLAS: arranges it if missing / if its source changed (at once if small,
+            // in the background if large)
             auto request = [&](uint64_t key, const std::shared_ptr<Mesh>& mesh, uint64_t version, auto&& makeInput) -> bool {
                 BlasEntry& e = s.Blas[key];
                 e.LastUsed = s.Frame;
@@ -1429,10 +1458,11 @@ void main()
                 if (request(key, mesh, version, [&]() { return InputFromMesh(*mesh); }))
                     addInstance(key, world, m);
                 else
-                    Mix(h, 0xB1A5ull);   // bekleyen yapım: hazır olunca özet değişir
+                    Mix(h, 0xB1A5ull);   // a pending build: the summary changes when it is ready
             };
 
-            // Mesh Renderer: ilkel, özel mesh, model (iskeletli modeller hariç: bağlanma pozu hareketli karakterle uyuşmaz)
+            // Mesh Renderer: primitive, custom mesh, model (except skinned models: the bind pose does not match a moving
+            // character)
             for (auto e : reg.view<TransformComponent, MeshRendererComponent>())
             {
                 if (!scene.IsEntityActive(e)) continue;
@@ -1452,7 +1482,7 @@ void main()
                     addMesh(mr.CustomMesh ? mr.CustomMesh : PrimitiveMesh(mr.Type), w, MakeMat(MeshRendererMaterial::Shared(mr)));
             }
 
-            // Arazi: katmanların splat ağırlıklı ortalama rengi
+            // Terrain: the splat-weighted mean colour of the layers
             for (auto e : reg.view<TransformComponent, TerrainComponent>())
             {
                 if (!scene.IsEntityActive(e)) continue;
@@ -1475,7 +1505,8 @@ void main()
                 {
                     const float wl = weights[l];
                     if (wl <= 0.0f) continue;
-                    // Katman dokusu: ortalaması GPU'da; arazide tek yuva kullanılır (en ağır katman), diğerleri renk ayarıyla
+                    // Layer texture: its mean on the GPU; a single slot is used on terrain (the heaviest layer), the others
+                    // by the colour setting
                     glm::vec3 c = SRGB(t.Layers[l].Tint);
                     albedo += c * wl;
                     rough += t.Layers[l].Roughness * wl;
@@ -1495,7 +1526,8 @@ void main()
                 addMesh(t.RuntimeMesh, reg.get<TransformComponent>(e).WorldTransform, m);
             }
 
-            // MultiMesh: her kaynak alt meshi için tüm örnekler tek BLAS (bileşenin yerel uzayında)
+            // MultiMesh: all instances of every source submesh as a single BLAS (in the component's
+            // local space)
             for (auto e : reg.view<TransformComponent, MultiMeshComponent>())
             {
                 if (!scene.IsEntityActive(e)) continue;
@@ -1517,7 +1549,8 @@ void main()
                     parts.push_back({ MultiMeshPrimitive(c.Primitive), MakeMat(*c.RuntimeMaterial) });
                 else
                 {
-                    // Henüz çizilmemiş (malzemesi MultiMesh::Render'da kurulur): aynı ayarlarla
+                    // Not drawn yet (its material is set up in MultiMesh::Render): with the same
+                    // settings
                     Material m;
                     m.Albedo = glm::vec3(c.Color);
                     m.Metallic = c.Metallic;
@@ -1557,10 +1590,10 @@ void main()
             if (h == s.InstanceHash && !s.LayoutChanged && s.TNodeBuf)
                 return s.Info;
 
-            // TLAS: örneklerin dünya kutuları
+            // TLAS: the world boxes of the instances
             std::vector<Inst> insts;
             std::vector<Prim> prims;
-            std::vector<uint32_t> instRQ;     // 316: örneğin donanım BLAS'ı
+            std::vector<uint32_t> instRQ;     // 316: the instance's hardware BLAS
             insts.reserve(descs.size());
             prims.reserve(descs.size());
             int triangles = 0;
@@ -1570,12 +1603,12 @@ void main()
                 if (it == s.Blas.end() || !it->second.Uploaded || !it->second.Data) continue;
                 const BlasEntry& e = it->second;
                 const glm::mat4 inv = glm::inverse(d.World);
-                if (!std::isfinite(inv[0][0]) || !std::isfinite(inv[3][3])) continue;   // sıfır ölçek
+                if (!std::isfinite(inv[0][0]) || !std::isfinite(inv[3][3])) continue;   // zero scale
                 Inst in;
                 const glm::mat4 wt = glm::transpose(d.World), it4 = glm::transpose(inv);
                 in.W0 = wt[0]; in.W1 = wt[1]; in.W2 = wt[2];
                 in.I0 = it4[0]; in.I1 = it4[1]; in.I2 = it4[2];
-                in.Info = glm::ivec4((int)e.NodeBase, d.Mat, (int)e.TriCount, (int)e.TriBase);   // w: üçgen tabanı (ışın sorgusu)
+                in.Info = glm::ivec4((int)e.NodeBase, d.Mat, (int)e.TriCount, (int)e.TriBase);   // w: the triangle base (ray query)
                 glm::vec3 mn(FLT_MAX), mx(-FLT_MAX);
                 for (int c = 0; c < 8; ++c)
                 {
@@ -1597,7 +1630,8 @@ void main()
                 sorted[i] = insts[order[i]];
             UploadSmall(s.TNodeBuf, tnodes.data(), tnodes.size() * sizeof(Node));
             UploadSmall(s.InstBuf, sorted.data(), sorted.size() * sizeof(Inst));
-            // 316: donanım TLAS'ı (özel dizin = insts[] sırası; Cutout / saydam malzemeli örnek opak değil)
+            // 316: the hardware TLAS (custom index = the insts[] order; an instance with a Cutout /
+            // transparent material is not opaque)
             if (GLEmu::RayQueryBackend* rq = RayQuery())
             {
                 std::vector<GLEmu::RayQueryInstance> rqi;
@@ -1648,7 +1682,7 @@ void main()
         uint64_t Bind(uint32_t program, int bgUnit, int lightUnit, int avgUnit)
         {
             State& s = S();
-            // Bu karenin ışıkları ve ortamı (raster ile aynı veri)
+            // This frame's lights and environment (the same data as raster)
             DirectionalLightComponent sun;
             const bool hasSun = Renderer3D::GetSunLight(sun);
             int pointCount = 0, spotCount = 0, areaCount = 0;
@@ -1698,7 +1732,8 @@ void main()
                 UploadSmall(s.AreaBuf, lights.AreaLights, sizeof(GPUAreaLight) * (size_t)areaCount);
                 s.LightHash = lh;
             }
-            // Boş sahnede de geçerli tamponlar (sürücü bağlanmamış SSBO'ya kızmasın)
+            // Valid buffers even in an empty scene (so the driver does not complain about an
+            // unbound SSBO)
             if (!s.TNodeBuf) UploadSmall(s.TNodeBuf, nullptr, 0);
             if (!s.InstBuf) UploadSmall(s.InstBuf, nullptr, 0);
             if (!s.MatBuf) UploadSmall(s.MatBuf, nullptr, 0);
@@ -1721,7 +1756,7 @@ void main()
             glUniform3fv(U("u_AmbientEquator"), 1, &env.EquatorColor.x);
             glUniform3fv(U("u_AmbientGround"), 1, &env.GroundColor.x);
             glUniform3fv(U("u_BgColor"), 1, &bgColor.x);
-            // Prosedürel gökyüzü küpü güneş diskini içerir; güneş zaten doğrudan ışık olarak örneklenir
+            // The procedural sky cube contains the sun disc; the sun is already sampled as direct light
             const bool proceduralSky = !env.Skybox && lightCube && hasSun;
             const glm::vec3 toSun = hasSun ? -glm::normalize(sun.Direction) : glm::vec3(0.0f, 1.0f, 0.0f);
             glUniform4f(U("u_SunExclude"), toSun.x, toSun.y, toSun.z, proceduralSky ? std::cos(0.05f) : 0.0f);

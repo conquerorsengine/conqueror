@@ -37,7 +37,7 @@ script VehicleCamera : ConquerorScript
         if (target < 0) { target = FindEntity(targetName); if (target < 0) { return; } }
         if (IsKeyDown("C") || (IsGamepadConnected(0) && IsGamepadButtonPressed(0, 10) && idleLook >= 0.0)) { view = (view + 1) % 3; snapped = false; }
 
-        // Etrafa bakma
+        // Looking around
         var md = GetMouseDelta();
         var lx = md.x * lookSensitivity;
         var ly = md.y * lookSensitivity;

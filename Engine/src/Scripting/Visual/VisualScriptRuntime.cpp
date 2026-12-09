@@ -28,7 +28,7 @@ namespace Conqueror::Scripting
 
         std::string StripLocation(const std::string& msg)
         {
-            // "File.cqs: Line 12:5 at 'x': mesaj" -> "mesaj"
+            // "File.cqs: Line 12:5 at 'x': message" -> "message"
             size_t p = msg.find("Line ");
             if (p == std::string::npos) return msg;
             size_t colon = msg.find(": ", p);

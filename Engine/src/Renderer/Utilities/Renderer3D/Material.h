@@ -12,7 +12,7 @@
 
 namespace Conqueror
 {
-    // ── Shader Graph veri yapıları ──────────────────────────────────────
+    // ── Shader Graph data structures ──────────────────────────────────────
     enum class ShaderGraphNodeType
     {
         MasterOutput = 0,
@@ -101,11 +101,11 @@ namespace Conqueror
         ObjectBounds,
         CustomExpression,
 
-        // Varlıkları kullanan düğümler (Unreal Material Function / Material Parameter Collection, doku türleri)
+        // Nodes that use assets (Unreal Material Function / Material Parameter Collection, texture types)
         MaterialFunctionCall,      // TexturePath: .cqmatfunc
-        FunctionInput,             // IntValue: giriş sırası, CustomCode: ad
-        FunctionOutput,            // IntValue: çıkış sırası, CustomCode: ad
-        CollectionParameter,       // TexturePath: .cqmpc, CustomCode: parametre adı
+        FunctionInput,             // IntValue: the input index, CustomCode: the name
+        FunctionOutput,            // IntValue: the output index, CustomCode: the name
+        CollectionParameter,       // TexturePath: .cqmpc, CustomCode: the parameter name
         TextureArraySample,        // TexturePath: .cqtexarray
         VolumeTextureSample,       // TexturePath: .cqvoltex
         CubeTargetSample           // TexturePath: .cqcubert
@@ -135,9 +135,9 @@ namespace Conqueror
     {
         int ID;
         int FromNodeID;
-        int FromPinIndex;   // Hangi output pin
+        int FromPinIndex;   // Which output pin
         int ToNodeID;
-        int ToPinIndex;     // Hangi input pin
+        int ToPinIndex;     // Which input pin
 
         ShaderGraphLink() = default;
         ShaderGraphLink(int id, int fromNode, int fromPin, int toNode, int toPin)
@@ -145,7 +145,7 @@ namespace Conqueror
               ToNodeID(toNode), ToPinIndex(toPin) {}
     };
 
-    // ── Material sınıfı ────────────────────────────────────────────────
+    // ── Material class ────────────────────────────────────────────────
     class CQ_API Material
     {
     public:
@@ -154,20 +154,23 @@ namespace Conqueror
 
         // Material ismi
         std::string Name = "Default-Material";
-        // Malzeme varyantı (Unity Material Variant / Unreal Material Instance): üst malzemenin .cqmat yolu; dosyada
-        // yalnız üstten farklı alanlar saklanır, üst değişince varyant da güncellenir
+        // Material variant (Unity Material Variant / Unreal Material Instance): the parent material's .cqmat path;
+        // the file keeps only the fields that differ from the parent, and the variant updates when the parent
+        // changes
         std::string ParentPath;
 
-        // Shader referansı (nullptr ise default PBR shader kullanılır)
+        // Shader reference (the default PBR shader is used if nullptr)
         std::shared_ptr<Shader> MaterialShader;
-        // Kod shader'ı (.cqsh, Unity: malzemenin Shader seçimi): doluysa (graph yokken) bu dosya derlenip kullanılır
+        // A code shader (.cqsh, Unity: the material's Shader choice): if set (while there is no graph) this file is
+        // compiled and used
         std::string ShaderPath;
-        // Material Layer yığını (.cqmatlayer, .cqmatblend): (katman, karışım) satırları, ilk satırın karışımı yok sayılır
+        // The Material Layer stack (.cqmatlayer, .cqmatblend): (layer, blend) rows, the first row's blend is ignored
         std::vector<std::pair<std::string, std::string>> Layers;
-        // ShaderPath'i derle (yoksa / graph varsa dokunmaz); başarısızsa false (varsayılan PBR kalır)
+        // Compile ShaderPath (untouched if missing / if there is a graph); false on failure (the
+        // default PBR stays)
         bool LoadShaderFile();
 
-        // PBR Parametreleri
+        // PBR Parameters
         glm::vec3 Albedo = glm::vec3(1.0f);
         float Metallic  = 0.0f;
         float Roughness = 0.5f;
@@ -180,14 +183,14 @@ namespace Conqueror
         // Tiling & Offset
         glm::vec2 Tiling = glm::vec2(1.0f);
         glm::vec2 Offset = glm::vec2(0.0f);
-        bool WorldAligned = false;          // dünya konumundan üç eksenli izdüşüm UV (Tiling = metre başına tekrar)
-        bool AlignToObject = false;         // izdüşüm nesne uzayında (ölçeği korur): doku nesneyle hareket eder
+        bool WorldAligned = false;          // a three-axis projection UV from the world position (Tiling = repeats per metre)
+        bool AlignToObject = false;         // the projection in object space (keeps the scale): the texture moves with the object
 
-        // Gölgelendirme modeli (Unreal Shading Model; MetaHuman deri / saç / kumaş)
-        // Unlit: ışıklandırma yok, renk = taban rengi + ışıma (ekran, LED duvar, gökyüzü kartı)
+        // Shading model (Unreal Shading Model; MetaHuman skin / hair / cloth)
+        // Unlit: no lighting, colour = base colour + emission (screens, LED walls, sky cards)
         enum class ShadingModel { DefaultLit = 0, Subsurface, Hair, Cloth, Unlit };
         ShadingModel Shading = ShadingModel::DefaultLit;
-        glm::vec3 SubsurfaceColor = glm::vec3(0.85f, 0.32f, 0.22f);   // deri saçılması / saç ikincil vurgu / kumaş parlaklığı
+        glm::vec3 SubsurfaceColor = glm::vec3(0.85f, 0.32f, 0.22f);   // skin scattering / hair secondary highlight / cloth sheen
         float SubsurfaceAmount = 0.5f;
 
         // Render state
@@ -196,14 +199,15 @@ namespace Conqueror
         RenderMode Rendering = RenderMode::Opaque;
         CullMode   Culling   = CullMode::Back;
         float AlphaClip = 0.5f;
-        float Opacity = 1.0f;               // albedo alfası ile çarpılır (Transparent)
+        float Opacity = 1.0f;               // multiplied by the albedo alpha (Transparent)
 
-        // glTF metal/pürüz dokusu tek dokuda: metal B, pürüz G kanalında; doku değeri çarpanla çarpılır
+        // the glTF metallic/roughness texture in a single texture: metallic in B, roughness in G; the
+        // texture value is multiplied by the factor
         int MetallicChannel = 0;
         int RoughnessChannel = 0;
         bool MapsScaleFactors = false;
 
-        // Texture haritaları
+        // Texture maps
         std::shared_ptr<Texture2D> AlbedoMap;
         std::shared_ptr<Texture2D> NormalMap;
         std::shared_ptr<Texture2D> MetallicMap;
@@ -211,44 +215,44 @@ namespace Conqueror
         std::shared_ptr<Texture2D> AOMap;
         std::shared_ptr<Texture2D> EmissionMap;
 
-        // Genel uniform override'ları
+        // General uniform overrides
         std::unordered_map<std::string, float>     FloatProperties;
         std::unordered_map<std::string, int>       IntProperties;
         std::unordered_map<std::string, glm::vec3> Vec3Properties;
         std::unordered_map<std::string, glm::vec4> Vec4Properties;
 
-        // ── Shader Graph (editör verisi) ───────────────────────────────
+        // ── Shader Graph (editor data) ───────────────────────────────
         std::vector<ShaderGraphNode> GraphNodes;
         std::vector<ShaderGraphLink> GraphLinks;
         int  NextGraphNodeID  = 1;
         int  NextGraphLinkID  = 1;
         bool GraphInitialized = false;
 
-        // ── Fonksiyonlar ───────────────────────────────────────────────
-        // Verilen shader'a tüm parametreleri gönderir
+        // ── Functions ───────────────────────────────────────────────
+        // Sends all parameters to the given shader
         void Bind(std::shared_ptr<Shader> shader) const;
 
-        // MaterialShader kullanarak bind eder
+        // Binds using the MaterialShader
         void BindSelf() const;
 
-        // Graph node uniform'larini shader'a gonderir
+        // Sends the graph node uniforms to the shader
         void BindGraphUniforms(std::shared_ptr<Shader> shader) const;
-        // Material Function çağrılarını açar (derleme ve bağlama bu düğümleri kullanır)
+        // Expands the Material Function calls (compiling and binding use these nodes)
         void ExpandFunctions(std::vector<ShaderGraphNode>& nodes, std::vector<ShaderGraphLink>& links, int depth = 0) const;
-        // Material Layers: katman yığınından Shader Graph kurar (varsa)
+        // Material Layers: builds a Shader Graph from the layer stack (if any)
         void BuildLayerGraph();
 
-        // Graph bağlantılarına göre PBR parametrelerini günceller
+        // Updates the PBR parameters by the graph connections
         void ApplyGraphToProperties();
 
-        // Graph'ı dinamik olarak GLSL'e derler ve MaterialShader oluşturur
+        // Compiles the graph into GLSL dynamically and creates the MaterialShader
         void CompileShaderGraph();
 
-        // Son derlenen shader kaynak kodu (editörde gösterim için)
+        // The last compiled shader source code (for display in the editor)
         std::string LastCompiledVertexSrc;
         std::string LastCompiledFragmentSrc;
 
-        // Fabrika
+        // Factory
         static std::shared_ptr<Material> CreateDefault();
 
     private:

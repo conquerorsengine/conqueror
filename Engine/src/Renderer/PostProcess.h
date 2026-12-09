@@ -19,29 +19,29 @@ namespace Conqueror
     class ExactDepth;
     struct RenderCamera;
 
-    // Bir görünümün (editör viewport'u, oyun paneli, runtime pencere) HDR
-    // render hedefleri ve post-process zinciri. Her görünüm kendi örneğine
-    // sahiptir; böylece farklı boyutlu paneller birbirinin hedeflerini her
-    // karede yeniden oluşturmaz.
+    // The HDR render targets and the post-process chain of a view (the editor viewport, the game
+    // panel, the runtime window). Every view has its own instance; so panels of different sizes do
+    // not recreate each other's targets every frame.
     class CQ_API PostProcessStack
     {
     public:
-        PostProcessStack();   // tanımı PostProcess.cpp'de (FSR2Upscaler eksik tür)
+        PostProcessStack();   // defined in PostProcess.cpp (FSR2Upscaler is an incomplete type)
         ~PostProcessStack();
         PostProcessStack(const PostProcessStack&) = delete;
         PostProcessStack& operator=(const PostProcessStack&) = delete;
 
-        // HDR sahne hedefini bağlar (RGBA16F + derinlik, MSAA kalite ayarından)
+        // Binds the HDR scene target (RGBA16F + depth, MSAA from the quality setting)
         void BeginScene(uint32_t width, uint32_t height);
-        // Pixel Perfect Camera (Upscale Render Texture): son geçişte en yakın komşu örnekleme, AA kapalı
+        // Pixel Perfect Camera (Upscale Render Texture): nearest-neighbour sampling in the last pass, AA
+        // off
         void SetPointUpscale(bool on) { m_PointUpscale = on; }
         void EndScene();
 
-        // Tüm zinciri çalıştırıp sonucu ŞU AN bağlı framebuffer'a yazar.
-        // litScene: sahnede aydınlatılan 3D içerik var (Scene::HasRenderable3D); saf 2D'de nötr ton eşleme renkleri korur
+        // Runs the whole chain and writes the result into the framebuffer bound RIGHT NOW. litScene: the scene has lit 3D
+        // content (Scene::HasRenderable3D); in pure 2D neutral tone mapping keeps the colours
         void Render(const PostProcessSettings& settings, const RenderCamera& camera, float time, bool litScene = true);
-        // 317: editörün Ambient Occlusion görünümü: diğer efektler kapalıyken de SSAO hesaplanır ve görüntüyle (malzeme AO'su) ham
-        // olarak çarpılır (ton eşleme / pozlama yok), Unreal'ın AO görselleştirmesi ve Unity HDRP'nin SSAO hata ayıklama görünümü gibi
+        // 317: the editor's Ambient Occlusion view: SSAO is computed even with the other effects off and multiplied raw with the image
+        // (the material AO) (no tone mapping / exposure), like Unreal's AO visualisation and Unity HDRP's SSAO debug view
         void SetAmbientOcclusionView(bool on) { m_AOView = on; }
         // 363: editor debug views (Ambient Occlusion, Lighting Only, Normals, ...) turn the effects off (settings.Enabled false) but keep the
         // project's anti-aliasing and upscaler: anti-aliasing only smooths edges and does not change what a view shows. With FXAA in their place
@@ -55,110 +55,121 @@ namespace Conqueror
 
         uint32_t GetSceneColorTexture() const;
         uint32_t GetSceneDepthTexture() const;
-        // Bu karenin nesne hareket vektörleri (x >= 5000: hız yok; w: 1 hareket eden nesne, 2 nesnenin önceki karedeki yeri, 3 yeni beliren
-        // sprite); bu kare çizilmediyse (hareket eden / silinen nesne yok, zamansal yöntem değil) 0. Viewport ızgarasının örtme payı geçmişi
-        // nesnenin ayrıldığı yerde kullanılmaz (291 / 292)
+        // This frame's object motion vectors (x >= 5000: no velocity; w: 1 a moving object, 2 an object's place in the previous frame, 3 a
+        // newly appearing sprite); 0 if this frame was not drawn (no moving / deleted objects, not a temporal method). The Viewport grid's
+        // coverage history is not used where an object left (291 / 292)
         uint32_t GetObjectVelocityTexture() const { return m_FinalHasVelocity ? m_Velocity.Texture : 0; }
-        // Sahne derinliğini başka bir çerçeve tamponunun derinlik ekine kopyalar (boyut farklıysa en yakın örnek; 274: Viewport'ta son
-        // görüntünün üstüne çizilen Screen UI nesnelerin arkasında kalsın)
+        // Copies the scene depth into the depth attachment of another framebuffer (nearest sample if the size differs; 274: so the
+        // Screen UI drawn over the final image in the Viewport stays behind objects)
         void CopySceneDepthTo(uint32_t framebuffer, uint32_t width, uint32_t height) const;
         uint32_t GetAOTexture() const { return m_AOBlur.Texture; }
         uint32_t GetBloomTexture() const { return m_BloomMips.empty() ? 0 : m_BloomMips[0].Texture; }
         uint32_t GetWidth() const { return m_Width; }
         uint32_t GetHeight() const { return m_Height; }
-        // Bu karede uygulanan kenar yumuşatma yöntemi ve yükseltici (seçilen yöntem bu sistemde yoksa en yakın karşılığı) ve iç
-        // çözünürlük çarpanı (SSAA > 1, yükseltici < 1)
+        // The anti-aliasing method and upscaler applied this frame (the nearest counterpart if the chosen method is not on this
+        // system) and the internal resolution multiplier (SSAA > 1, upscaler < 1)
         AntiAliasingMode GetAppliedAntiAliasing() const { return m_AAMode; }
         UpscalerMode GetAppliedUpscaler() const { return m_Upscaler; }
         float GetRenderScale() const { return m_RenderScale; }
         std::shared_ptr<Framebuffer> GetSceneFramebuffer() const { return m_SceneFramebuffer; }
 
-        // Eski API uyumluluğu (yalnızca AA; ton eşleme yok)
+        // Old API compatibility (AA only; no tone mapping)
         void ApplyFXAA();
         void ApplySMAA();
         void ResetHistory() { m_HistoryValid = false; m_HasPrevViewProj = false; }
-        // Bütün zamansal geçmişler (TAA, TAAU, FSR 2, SMAA T2x, kararlılık, GI, bulutlar) yeniden başlar: görüntünün bir kısmı birden
-        // değişti (editörde ızgara / gizmo kapatıldı) ya da görünüm bir süre çizilmedi
+        // All temporal histories (TAA, TAAU, FSR 2, SMAA T2x, stability, GI, clouds) restart: part of the image changed at once (the
+        // grid / gizmos were turned off in the editor) or the view was not drawn for a while
         void ResetTemporalHistory();
-        // Hata ayıklama görünümü (oyunda F1 tel kafes / F2 ışıksız / F4 yalnız ışık, 275): TAA geçmişi, önceki karenin matrisi ve derinliği,
-        // otomatik pozlama ve ekran uzayı GI geçmişi son ışıklı karedeki halinde donar (TAA ve titreşim kapalı). F3'e dönünce görüntü
-        // oturmuş haliyle anında gelir: eski mod yeni moda karışıp saydam sönmez, sıfırlanan geçmiş de saniyelerce yeniden yakınsamaz.
-        // Kamera bu arada çok oynadıysa kamera kesmesi denetimi geçmişi sıfırlar. Dondurulamayan zamansal yükselticiler (TAAU, FSR 2,
-        // DLSS, XeSS, MetalFX, SGSR 2, SMAA T2x, kararlılık) giriş ve çıkışta yeniden başlar
+        // Debug view (F1 wireframe / F2 unlit / F4 lighting only in the game, 275): the TAA history, the previous frame's matrix and depth,
+        // auto exposure and the screen-space GI history freeze in their state at the last lit frame (TAA and jitter off). On returning to F3
+        // the image comes back at once in its settled state: the old mode does not blend into the new one and fade out transparently, and a
+        // reset history does not reconverge for seconds. If the camera moved a lot meanwhile, the camera cut check resets the history. The
+        // temporal upscalers that cannot be frozen (TAAU, FSR 2, DLSS, XeSS, MetalFX, SGSR 2, SMAA T2x, stability) restart on entry and exit
         void SetHoldTemporalHistory(bool hold);
-        // Zamansal geçmişi ısıtma (339 / 328): bu karede bir zamansal yöntemin (TAA, TAAU, FSR 2, DLSS, XeSS, MetalFX, SGSR 2,
-        // SMAA T2x, kararlılık) geçmişi baştan başladıysa (görünüm ilk kez ya da bir süre sonra yeniden çiziliyor: Play / Stop, sekme
-        // değişimi; yöntem, çözünürlük ya da görünüm seçeneği değişti; kamera kesmesi) geçmiş tek örnekten başlar ve ilk karelerde her
-        // titreşim konumu görüntüyü büyük ölçüde değiştirir: iç çözünürlük pikselinden ince ayrıntı (küplerin arası) ~10 kare yanıp söner.
-        // Görünüm aynı sahne durumunu (zaman ilerlemeden, yalnız çizim) döndürülen sayı kadar daha çizerse her çizim titreşim dizisinin
-        // sonraki konumunu biriktirir ve görüntü ilk karede oturmuş olarak gelir (bir kerelik ek çizim süresi). Döndürülen sayı titreşim
-        // döngüsünün kalanı (yerel TAA 15, %67 TAAU / FSR 2 17); gerekmezse 0. cameraCut: sebep kamera kesmesi (oyun sırasında
-        // ışınlanma: oyunda takılma olmasın diye çağıran atlayabilir). Bayrak okununca temizlenir
-        // sizeOnly: yeniden başlama yalnız görünümün boyutu değiştiği için (Maximize On Play, panel boyutu): görünüm ısınmayı sonraki karelere
-        // yayabilir (386: bir karede 8-16 yeniden çizim büyütmede donma yapıyordu)
+        // Warming up the temporal history (339 / 328): if the history of a temporal method (TAA, TAAU, FSR 2, DLSS, XeSS, MetalFX, SGSR 2,
+        // SMAA T2x, stability) restarted this frame (the view is drawn for the first time or again after a while: Play / Stop, a tab change;
+        // the method, resolution or a view option changed; a camera cut), the history starts from a single sample and in the first frames
+        // every jitter position changes the image a lot: detail thinner than an internal resolution pixel (the gaps between cubes) blinks for
+        // ~10 frames. If the view draws the same scene state (without advancing time, drawing only) as many more times as the returned number,
+        // every draw accumulates the next position of the jitter sequence and the image comes in settled on the first frame (a one-off extra
+        // draw time). The returned number is the rest of the jitter cycle (native TAA 15, 67 % TAAU / FSR 2 17); 0 if not needed. cameraCut:
+        // the reason is a camera cut (a teleport during play: the caller may skip it so the game does not hitch). The flag is cleared when
+        // read
+        // sizeOnly: the restart is only because the view's size changed (Maximize On Play, the panel size): the view may spread the warm-up
+        // over the next frames (386: 8-16 redraws in one frame froze when maximising)
         uint32_t TakeTemporalWarmup(bool* cameraCut = nullptr, bool* sizeOnly = nullptr);
-        // r.RebuildSync: sahne hedefleri yeniden kurulduktan sonraki ilk çizimlerde GPU'nun bitirmesi beklenir (EndScene; AMD Polaris önlemi)
+        // r.RebuildSync: in the first draws after the scene targets are rebuilt, wait for the GPU to finish (EndScene; an AMD Polaris
+        // measure)
         static void SetRebuildSync(bool on);
         static bool GetRebuildSync();
-        // r.CloudDome: hacimsel bulutlar yön uzayındaki kubbede birikir (360; 0: eski ekran uzayı yol)
+        // r.CloudDome: volumetric clouds accumulate in a dome in direction space (360; 0: the old
+        // screen-space path)
         static void SetCloudDome(bool on);
         static bool GetCloudDome();
-        // 291: düzenleyicide kamera dururken bir nesne silinip / gizlenip arkası açıldıysa (objectsVanished, Renderer3D::HasVanishedObjects) aynı
-        // karede çizilecek titreşim döngüsünün kalanı: açılan alan ilk karede tek titreşimli düşük çözünürlüklü örnekten oluşuyor, sekiz karede
-        // oturuyordu (silinen küpün arkasında duvarın üst kenarı ve karo çizgileri birkaç kare merdivenli / bulanık). Yalnız kamera dururken ve
-        // titreşimli zamansal yöntemde; oyunda çağrılmaz (mermi izi gibi sürekli beliren / kaybolan nesneler takılmaya yol açardı)
+        // 291: if an object was deleted / hidden in the editor while the camera was still and what is behind it opened (objectsVanished,
+        // Renderer3D::HasVanishedObjects), the rest of the jitter cycle to draw in the same frame: the opened area was made of a single jittered
+        // low-resolution sample on the first frame and settled in eight frames (behind the deleted cube the wall's top edge and the tile lines
+        // were stair-stepped / blurry for a few frames). Only while the camera is still and with a jittered temporal method; not called in the
+        // game (continuously appearing / disappearing objects like bullet trails would cause hitches)
         uint32_t TakeDisocclusionWarmup(bool objectsVanished);
-        uint32_t WarmupPhases() const;   // etkin zamansal yöntemin titreşim döngüsünün bu kare dışındaki evre sayısı
+        uint32_t WarmupPhases() const;   // the number of phases of the active temporal method's jitter cycle other than this frame
         uint32_t m_DisocclusionCalls = 0, m_LastDisocclusionWarmup = 0xFFFF0000u;
         uint32_t m_EditRestartLeft = 0, m_EditRestartIndex = 0;   // 368: native TAA frames left in an edit warm-up's re-accumulation
 
-        // Renderer3D: şu an bu görünümün sahne hedefine çiziliyorsa Temporal AA alt piksel titreşimi (NDC)
+        // Renderer3D: the Temporal AA subpixel jitter (NDC) if drawing into this view's scene target right
+        // now
         static bool GetCurrentJitter(glm::vec2& outNDC);
-        // Görüş-izdüşüm matrisine bu karenin TAA alt piksel titreşimini uygular (yalnız sahne hedefine çizilirken; değilse dokunmaz).
-        // 2D dünya çizimi (sprite, metin, dünya canvas'ı) 3D sahneyle aynı titreşimle çizilmeli: titreşimsiz çizilen sprite'ın kenarları her
-        // karede aynı piksellere düşüyor, TAA onları yumuşatamıyor, eğik kenarlar merdivenli kalıyordu
+        // Applies this frame's TAA subpixel jitter to a view-projection matrix (only while drawing into the scene target; otherwise it does
+        // not touch it). 2D world drawing (sprites, text, world canvases) must be drawn with the same jitter as the 3D scene: the edges of a
+        // sprite drawn without jitter fell on the same pixels every frame, TAA could not smooth them, and slanted edges stayed stair-stepped
         static void ApplyCurrentJitter(glm::mat4& viewProjection);
-        // Bu görünüm bu karede hareket verisi istiyor mu (nesne hareket vektörleri, hareket bayrağı, önceki konum): zamansal
-        // yöntemler ve tek kare yöntemlerindeki zamansal kararlılık katmanı. Titreşim yalnız GetCurrentJitter ile uygulanır
+        // Does this view want motion data this frame (object motion vectors, the motion flag, the previous position): the
+        // temporal methods and the temporal stability layer of the single-frame methods. The jitter is applied only with
+        // GetCurrentJitter
         static bool WantsMotionData();
-        // Şu an bu görünümün sahne hedefine çiziliyorsa ve tek kare yöntemlerinin zamansal kararlılık katmanı açıksa true
-        // (tepki maskesi yazılamadığında, MSAA'da, parçacıklar ekran dikdörtgenlerini bildirir)
+        // True if drawing into this view's scene target right now and the temporal stability layer of the single-frame
+        // methods is on (when the reactive mask cannot be written, with MSAA, particles report their screen rectangles)
         static bool IsStabilityActive();
-        // Şu an bu görünümün sahne hedefine çiziliyorsa ve yükseltici iç çözünürlükte çiziyorsa malzeme dokularının mip sapması
-        // (log2(iç ölçek), eksi); yerel çözünürlükte / süper örneklemede 0
+        // The mip bias of the material textures (log2(internal scale), negative) if drawing into this view's scene target right
+        // now and the upscaler draws at an internal resolution; 0 at native resolution / with supersampling
         static float GetCurrentTextureLodBias();
-        // Şu an sahne hedefine çizilen görünüm (Renderer3D hareket maskesi anahtarı)
+        // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
-        // Şu an bu görünümün (çok örneklemesiz) sahne hedefine çiziliyorsa sahne derinliği, değilse 0. Derinlik yazmayan
-        // saydam çizimler (parçacıklar) örnekleyebilir: yüzeye yaklaşınca yumuşakça solarlar (soft particles)
+        // The scene depth if drawing into this view's (non-multisampled) scene target right now, otherwise 0.
+        // Transparent draws that do not write depth (particles) may sample it: they fade softly near a surface (soft
+        // particles)
         static uint32_t GetCurrentSceneDepth();
-        // Şu an çizilen görünümün sahne derinliğinin örnek sayısı (MSAA; EQAA / CSAA'da kapsam örnekleri; görünüm yoksa 1)
+        // The sample count of the scene depth of the view being drawn (MSAA; the coverage samples with EQAA / CSAA; 1 if
+        // there is no view)
         static uint32_t GetCurrentSamples();
-        // Son karede çözülen yükseltici ve (310) çıktı çözünürlüğünde yalnız keskinleştiren uzamsal yükseltici (yoksa None)
+        // The upscaler resolved in the last frame and (310) the spatial upscaler that only sharpens at the output
+        // resolution (None if none)
         UpscalerMode GetResolvedUpscaler() const { return m_Upscaler; }
         UpscalerMode GetSpatialSharpener() const { return m_SpatialSharpener; }
-        // TAA tepki maskesi (reactive mask): derinlik / hareket bayrağı yazmayan saydam çizimler (parçacıklar) kapladıkları
-        // pikselleri buraya yazar; TAA o piksellerde geçmişe güvenmez. Begin maskenin çerçeve tamponunu bağlar (bu görünümün
-        // TAA'lı sahne hedefine çizilmiyorsa 0), End sahne hedefini geri bağlar
+        // The TAA reactive mask: transparent draws that do not write depth / the motion flag (particles) write the pixels
+        // they cover here; TAA does not trust the history in those pixels. Begin binds the mask's framebuffer (0 if this
+        // view's TAA scene target is not being drawn), End binds the scene target back
         static uint32_t BeginReactiveDraw();
-        // Bu görünüm tepki maskesi kullanabiliyor mu (titreşimli tek örnekli sahne hedefi; çerçeve tamponu bağı sorulmaz):
-        // hareket eden saydam mesh ekran dikdörtgeni yerine maskeye piksel piksel yazılır
+        // Can this view use the reactive mask (a jittered single-sample scene target; the framebuffer binding is not
+        // checked): a moving transparent mesh is written into the mask pixel by pixel instead of a screen rectangle
         static bool CanDrawReactive();
-        // GBAA / SRAA: bu görünümün opak geometrisi bu karede toplanıp özel gölgelendiriciyle yeniden çizilecek mi (sahne hedefi
-        // bağlıyken Renderer3D sorar)
+        // GBAA / SRAA: will this view's opaque geometry be gathered this frame and redrawn with a special shader (Renderer3D
+        // asks while the scene target is bound)
         static bool WantsGeometry();
-        // 355: editör ızgarası bu görünümün sahne çiziminde opak çizimlerin kaydını ister (Renderer3D::RenderGeometryDepth ile tam
-        // derinlik). Viewport her karede, ızgarayı son görüntünün üstüne çizip çizmediğine göre ayarlar
+        // 355: the editor grid asks for a record of the opaque draws in this view's scene drawing (the exact depth with
+        // Renderer3D::RenderGeometryDepth). The Viewport sets it every frame by whether it draws the grid over the final image
         void SetWantDepthReplay(bool want) { m_WantDepthReplay = want; }
         static void EndReactiveDraw();
-        // SSR normal/pürüzlülük tamponu (yoksa 0)
+        // The SSR normal / roughness buffer (0 if none)
         uint32_t GetSceneNormalTexture() const;
-        // Güneş gölgesi (0 gölge .. 1 aydınlık), TAA açıkken: gölgesi değişen yüzey geçmişe güvenmez
+        // Sun shadow (0 shadow .. 1 lit), with TAA on: a surface whose shadow changes does not trust
+        // the history
         uint32_t GetSceneShadowMaskTexture() const;
-        // 290: sahnenin dolaylı aydınlığı (4. ek, AO açıkken; PBRForwardFragment.glsl): AO yalnız buna uygulanır
+        // 290: the scene's indirect lighting (attachment 4, with AO on; PBRForwardFragment.glsl): AO is applied
+        // only to this
         uint32_t GetSceneIndirectTexture() const;
-        // Renderer3D::BeginScene (sahne hedefi bağlı, görünümün temizlemesinden sonra): dolaylı aydınlık ekini 0'a temizler (onu yazmayan
-        // gölgelendiricilerin pikseline AO uygulanmaz; genel temizleme arka plan rengini yazıyordu)
+        // Renderer3D::BeginScene (with the scene target bound, after the view's clear): clears the indirect lighting attachment to 0 (AO
+        // is not applied to the pixels of shaders that do not write it; the general clear wrote the background colour)
         static void PrepareCurrentScene();
         // SSGI albedo tamponu (yoksa 0)
         uint32_t GetSceneAlbedoTexture() const;
@@ -176,42 +187,48 @@ namespace Conqueror
         void DestroyTarget(RenderTarget& rt);
         void ReleaseCloudDome(RenderTarget& rt);
         void EnsureTargets(uint32_t width, uint32_t height);
-        // Kenar yumuşatma ve yükseltme: seçilen yöntemlerin bu karedeki gerçek uygulaması (ortografik kamera, nokta büyütme,
-        // sistemde olmayan yöntem, eski sahnelerin AA listesindeki yükselticiler)
+        // Anti-aliasing and upscaling: the real application of the chosen methods this frame (an orthographic camera, point
+        // magnification, a method not on the system, the upscalers in old scenes' AA lists)
         void ResolveAntiAliasing(const PostProcessSettings& settings, const RenderCamera& camera, bool litScene);
-        // EQAA (AMD) / CSAA (NVIDIA): renk örneğinden fazla kapsam örnekli renderbuffer çerçeve tamponu
+        // EQAA (AMD) / CSAA (NVIDIA): a renderbuffer framebuffer with more coverage samples than colour
+        // samples
         bool CreateCoverageFramebuffer(uint32_t width, uint32_t height);
         void DestroyCoverageFramebuffer();
-        // SMAA alan / arama dokuları (Jimenez, External/smaa/Textures)
+        // The SMAA area / search textures (Jimenez, External/smaa/Textures)
         void EnsureSMAATextures();
-        // NIS katsayı dokuları (2x64 RGBA32F) ve sabit tamponu
+        // The NIS coefficient textures (2x64 RGBA32F) and the constant buffer
         void EnsureNISResources();
-        // Nesne hız geçişi (TAA, SMAA T2x): hareket eden opak nesneler m_Velocity'ye; çizildiyse true
+        // The object velocity pass (TAA, SMAA T2x): moving opaque objects into m_Velocity; true if
+        // drawn
         bool RenderObjectVelocity(const RenderCamera& camera);
-        // GBAA kenar uzaklığı (RG16F) ya da SRAA çok örnekli normal + derinlik hedefini çizer (son geçişten önce)
+        // Draws the GBAA edge distance (RG16F) or the SRAA multisampled normal + depth target (before the last
+        // pass)
         void RenderAAGeometry(const RenderCamera& camera);
         void DestroySRAATargets();
         void EnsureCMAA2Resources(uint32_t width, uint32_t height);
         void DestroyCMAA2Resources();
-        // CMAA2'yi texture üzerinde yerinde uygular (RGBA8, iç çözünürlük)
+        // Applies CMAA2 in place on the texture (RGBA8, internal resolution)
         void RunCMAA2(uint32_t texture);
-        // MSAA renk çözümü (ton eşleme ağırlıklı; TXAA'da geniş çadır süzgeci)
+        // The MSAA colour resolve (tone-mapping weighted; a wide tent filter with TXAA)
         void ResolveMultisampleColor();
         void RunSSAO(const PostProcessSettings& settings, const RenderCamera& camera, float time);
         void RunBloom(const PostProcessSettings& settings);
-        // target / source: başka hedefe başka HDR girdisiyle (354: kısa ışık değişimi çıkarılmış görüntü); varsayılan m_LDR ve sahne
+        // target / source: into another target with another HDR input (354: the image with the short light change removed); the
+        // defaults are m_LDR and the scene
         void RunComposite(const PostProcessSettings& settings, float time, RenderTarget* target = nullptr, uint32_t source = 0);
-        // 354 / 338: kısa ışık değişimi çıkarılmış görüntü m_LDRUnlit'e (kısa değişim varsa true)
+        // 354 / 338: the image with the short light change removed into m_LDRUnlit (true if there
+        // is a short change)
         bool RenderTransientSplit(const PostProcessSettings& settings, bool historyValid);
         void RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4]);
-        // Zamansal yükselticinin çıktısı için kamera dururken titreşim tutucu (FSR2Hold.cqsh); sonuç dokusu. owner: 1 FSR 2, 2 SGSR 2, 3 TAA (NIS'ten önce)
+        // The jitter holder while the camera is still, for the temporal upscaler's output (FSR2Hold.cqsh); the result texture. owner: 1 FSR 2, 2 SGSR 2, 3
+        // TAA (before NIS)
         uint32_t RunStillHold(int owner, uint32_t source, uint32_t w, uint32_t h, uint32_t reactive, uint32_t motion, bool still, bool reset);
-        // 310 / 149: zamansal yükselticinin çıktısına (çıktı çözünürlüğünde) seçilen uzamsal yükselticinin keskinleştirmesi (NIS -> NVSharpen,
-        // FSR 1 -> RCAS, CAS -> CAS); m_SpatialSharpener yoksa source döner
+        // 310 / 149: the chosen spatial upscaler's sharpening on the temporal upscaler's output (at the output resolution) (NIS -> NVSharpen,
+        // FSR 1 -> RCAS, CAS -> CAS); returns source if there is no m_SpatialSharpener
         uint32_t RunSpatialSharpener(uint32_t source, uint32_t w, uint32_t h, float sharpness);
 
-        // Unreal render paketi (PostProcessEffects.cpp): SSR + hacimsel sis/bulut birleştirme, TAA, alan derinliği,
-        // hareket bulanıklığı, otomatik pozlama. Her biri yalnızca açıkken çalışır ve hedeflerini ilk kullanımda kurar.
+        // The Unreal render package (PostProcessEffects.cpp): SSR + volumetric fog / cloud composite, TAA, depth of
+        // field, motion blur, auto exposure. Each runs only while on and sets up its targets at first use.
         void RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time);
         void ApplyAOViewBeforeAA();   // 363
         void RunTAA(const PostProcessSettings& settings, const RenderCamera& camera);
@@ -224,53 +241,56 @@ namespace Conqueror
         bool RunFullScreenPass(const struct FullScreenPassEntry& pass, uint32_t source, RenderTarget& target, float time);
         RenderTarget m_AfterPass[2];
         glm::mat4 JitteredProjection(const RenderCamera& camera) const;
-        // Kamera bu karede duruyor mu: görüş-izdüşüm önceki kareyle aynı ya da ekrandaki kayma (köşeler ve merkez, ~2 m / ~20 m / uzak
-        // düzlemde) 0.05 pikselin altında (327 / 328: nişan / göz yüksekliği gibi üstel yaklaşan değerler kamerayı 50+ kare boyunca
-        // piksel altı oynatıyor, zamansal yöntemler bu sürede hareket yoluyla çizip küplerin arasını titretiyordu)
+        // Is the camera still this frame: the view-projection is the same as the previous frame's, or the shift on screen (the corners
+        // and the centre, at ~2 m / ~20 m / the far plane) is below 0.05 pixels (327 / 328: exponentially approaching values like the
+        // aim / eye height moved the camera sub-pixel for 50+ frames, and the temporal methods drew through the motion path during
+        // that time and made the gaps between the cubes flicker)
         bool IsCameraStill(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // MSAA olabilir
-        std::shared_ptr<Framebuffer> m_ResolvedFramebuffer;  // MSAA çözülmüş (yoksa null)
-        RenderTarget m_AO;        // yarım çözünürlük: ışın izlemeli AO
-        RenderTarget m_AOFull;    // tam çözünürlük: SSAO (326)
-        RenderTarget m_AOBlur;    // bulanıklaştırılmış örtü, kaynağın çözünürlüğünde
-        std::vector<RenderTarget> m_BloomMips;   // aşağı örnekleme zinciri
-        std::vector<RenderTarget> m_BloomUp;     // yukarı örnekleme zinciri (geri besleme döngüsü olmasın)
+        std::shared_ptr<Framebuffer> m_ResolvedFramebuffer;  // MSAA resolved (null if none)
+        RenderTarget m_AO;        // half resolution: ray-traced AO
+        RenderTarget m_AOFull;    // full resolution: SSAO (326)
+        RenderTarget m_AOBlur;    // the blurred occlusion, at the source's resolution
+        std::vector<RenderTarget> m_BloomMips;   // the downsampling chain
+        std::vector<RenderTarget> m_BloomUp;     // the upsampling chain (so there is no feedback loop)
         RenderTarget m_LDR;
-        // 354: FSR AA'da kısa ışık değişiminin (namlu alevi) katkısı çıkarılmış HDR sahne ve onun Composite çıktısı (FSR 2'nin girdisi),
-        // FSR 2 çıktısına ışıklı / ışıksız farkı eklenmiş gösterim
+        // 354: with FSR AA, the HDR scene with the contribution of the short light change (a muzzle flash) removed and its Composite
+        // output (FSR 2's input), and the display with the lit / unlit difference added to the FSR 2 output
         RenderTarget m_TransientHDR, m_LDRUnlit, m_FSR2Display;
-        RenderTarget m_TAAUTransientDisplay;   // 338: TAAU'nun ışıksız çıktısı + kısa ışık değişimi farkı
-        RenderTarget m_TAAUTransientInput;     // 338: kenar yumuşatılmış girdi - kısa ışık değişimi farkı
+        RenderTarget m_TAAUTransientDisplay;   // 338: TAAU's unlit output + the short light change difference
+        RenderTarget m_TAAUTransientInput;     // 338: the anti-aliased input - the short light change difference
         float m_CompositeTime = 0.0f;
-        uint32_t m_DitherFrame = 0;   // 336: Composite'in titreşim deseninin kare sırası (ışıksız ikinci Composite aynısını kullanır)
-        bool m_DitherAnimate = false;   // titreşimli zamansal yöntemde kamera hareket ediyor: desen kayar; dururken sabit (kareler bit bit aynı)
+        uint32_t m_DitherFrame = 0;   // 336: the frame order of Composite's jitter pattern (the unlit second Composite uses the same)
+        bool m_DitherAnimate = false;   // with a jittered temporal method the camera is moving: the pattern shifts; constant while still (the frames are bit-identical)
         glm::mat4 m_DitherPrevViewProj{ 1.0f };
         bool m_DitherPrevValid = false;
         RenderTarget m_SMAAEdges;
-        RenderTarget m_SMAAWeights;    // SMAA / MLAA karışım ağırlıkları
+        RenderTarget m_SMAAWeights;    // SMAA / MLAA blend weights
         RenderTarget m_Temp;
-        RenderTarget m_Temp2;          // iç çözünürlükte ikinci LDR ara hedef (zincirli son geçişler)
-        RenderTarget m_Upscale;        // çıktı çözünürlüğünde ara hedef (FSR: EASU -> RCAS)
+        RenderTarget m_Temp2;          // a second LDR intermediate target at the internal resolution (chained final passes)
+        RenderTarget m_Upscale;        // an intermediate target at the output resolution (FSR: EASU -> RCAS)
         uint32_t m_SMAAAreaTex = 0, m_SMAASearchTex = 0;
-        uint32_t m_NISCoefScaler = 0, m_NISCoefUSM = 0, m_NISConstants = 0;   // NVIDIA Image Scaling katsayı dokuları + sabitler
-        // Intel CMAA2 çalışma kaynakları (iç çözünürlükte): kenar ve liste başı dokuları (R32UI), tamponlar (şekil adayları,
-        // ertelenmiş karışım konumları, karışım öğeleri, sayaçlar, dolaylı gönderim argümanları)
+        uint32_t m_NISCoefScaler = 0, m_NISCoefUSM = 0, m_NISConstants = 0;   // the NVIDIA Image Scaling coefficient textures + constants
+        // The Intel CMAA2 working resources (at the internal resolution): the edge and list-head textures (R32UI), the
+        // buffers (shape candidates, deferred blend locations, blend items, counters, indirect dispatch arguments)
         uint32_t m_CMAA2Edges = 0, m_CMAA2Heads = 0;
         uint32_t m_CMAA2Buffers[5] = {};
         uint32_t m_CMAA2Width = 0, m_CMAA2Height = 0;
-        // SMAA T2x: iki karenin SMAA çıktısı (LDR, alfa: hız büyüklüğü); T2x ve TAAU çözümü için bu karenin matrisleri / hız durumu
+        // SMAA T2x: the SMAA output of two frames (LDR, alpha: the velocity magnitude); this frame's matrices / velocity state for
+        // the T2x and TAAU resolves
         RenderTarget m_T2xHistory[2];
         int m_T2xIndex = 0;
         bool m_T2xValid = false;
         bool m_FinalHasVelocity = false;
         glm::mat4 m_FinalInvViewProj{ 1.0f };
         glm::vec3 m_FinalCameraPos{ 0.0f };
-        // AMD FSR 2 (Upscaling > FSR 2, Anti-Aliasing > FSR AA): bağlam, tam ekran hareket vektörleri, çıktı ve kamera bilgisi
+        // AMD FSR 2 (Upscaling > FSR 2, Anti-Aliasing > FSR AA): the context, full-screen motion vectors, the output and the
+        // camera info
         std::unique_ptr<FSR2Upscaler> m_FSR2;
-        // NVIDIA DLSS / DLAA (isteğe bağlı eklenti, Upscalers/DLSSUpscaler): FSR 2 ile aynı girdiler
+        // NVIDIA DLSS / DLAA (an optional plug-in, Upscalers/DLSSUpscaler): the same inputs as FSR 2
         std::unique_ptr<DLSSUpscaler> m_DLSS;
         RenderTarget m_DLSSOutput;
         bool m_UseDLSS = false;
@@ -286,56 +306,60 @@ namespace Conqueror
         bool m_UseMetalFX = false;
         bool m_MetalFXValid = false;
         RenderTarget m_MotionVectors;
-        RenderTarget m_FSR2Reactive;    // FSR 2 tepki maskesi: m_Reactive + hareket eden nesnelerin gölge hacimleri (R8)
-        RenderTarget m_FSR2PrevShadow;  // önceki karenin güneş gölgesi (FSR 2 tepki maskesi: gölgesi değişen pikseller)
+        RenderTarget m_FSR2Reactive;    // The FSR 2 reactive mask: m_Reactive + the shadow volumes of moving objects (R8)
+        RenderTarget m_FSR2PrevShadow;  // the previous frame's sun shadow (the FSR 2 reactive mask: pixels whose shadow changed)
         RenderTarget m_FSR2Output;
-        // FSR AA kamera dururken ince boşluk tutucu (260): gösterilen renk + durum (ortalama, varyans), iki durum dönüşümlü
+        // The FSR AA thin-gap holder while the camera is still (260): the shown colour + the state (mean, variance), two
+        // states alternating
         RenderTarget m_FSR2Hold;
-        RenderTarget m_SpatialHold;   // 285: FSR AA + uzamsal yükseltici: tutucudan önce çıktı boyutundaki görüntü
-        RenderTarget m_FSR2HoldState[2];       // FSR AA kenar ortalaması (rgb)
+        RenderTarget m_SpatialHold;   // 285: FSR AA + a spatial upscaler: the image at the output size before the holder
+        RenderTarget m_FSR2HoldState[2];       // the FSR AA edge mean (rgb)
         uint32_t m_FSR2HoldIndex = 0;
         uint32_t m_FSR2HoldFramebuffer[2] = { 0, 0 };
-        // 354: FSR AA'da kısa ışık değişimi (namlu alevi) FSR 2'nin geçmişine yazılmaz (ffx_fsr2_accumulate.h, FSR2FreezeMask.cqsh)
-        RenderTarget m_FSR2FreezeMask;  // donmayan pikseller: kendi hızıyla hareket eden nesneler (iç çözünürlük, R8)
+        // 354: with FSR AA a short light change (a muzzle flash) is not written into FSR 2's history (ffx_fsr2_accumulate.h,
+        // FSR2FreezeMask.cqsh)
+        RenderTarget m_FSR2FreezeMask;  // the pixels that do not freeze: objects moving with their own velocity (internal resolution, R8)
         int m_FSR2LightChangeFrames = 0;
-        int m_FSR2LightingState = -1;   // -1: bu karede tüketilmedi; 0 / 1: FSR 2 bloğu tüketti (tutucu aynı değeri kullanır)
+        int m_FSR2LightingState = -1;   // -1: not consumed this frame; 0 / 1: the FSR 2 block consumed it (the holder uses the same value)
         bool m_FSR2HoldValid = false;
         int m_FSR2HoldOwner = 0;
         uint32_t m_FSR2HoldFrame = 0;
         uint32_t m_FSR2HoldStillFrames = 0;
-        bool m_TAALightingChanged = false;     // RunTAA bu karede ışık değişimi gördü (RunStillHold owner 3)               // 1 FSR 2, 2 SGSR 2 (durum başka yükselticinin çıktısıyla karışmasın)
-        // Ekranda 0.02 pikselden az kayan kamera (oyundaki karakter denetleyicisinin kayan nokta kıpırtısı katı m_CameraStill'i bozar)
+        bool m_TAALightingChanged = false;     // RunTAA saw a light change this frame (RunStillHold owner 3)               // 1 FSR 2, 2 SGSR 2 (so the state does not mix with another upscaler's output)
+        // A camera shifting less than 0.02 pixels on screen (the floating-point jitter of the in-game character controller breaks the
+        // strict m_CameraStill)
         bool m_CameraNearlyStill = false;
-        // FSR AA + uzamsal yükseltici (NIS, FSR 1, CAS ...): FSR 2 iç çözünürlükte kenar yumuşatır, büyütmeyi seçilen yükseltici yapar
-        // (TAA + NIS gibi). Eskiden FSR 2 kendisi büyütüp RCAS ile keskinleştiriyor, seçilen yükseltici hiç çalışmıyordu (260)
+        // FSR AA + a spatial upscaler (NIS, FSR 1, CAS ...): FSR 2 anti-aliases at the internal resolution, and the chosen upscaler
+        // does the magnification (like TAA + NIS). FSR 2 used to magnify itself and sharpen with RCAS, and the chosen upscaler never
+        // ran (260)
         bool m_FSR2AtRenderRes = false;
         bool m_UseFSR2 = false;
-        // GBAA / SRAA geometri geçişi
-        bool m_WantGeometry = false;      // sonraki kare için istek
-        bool m_WantDepthReplay = false;   // editör ızgarasının tam derinliği (yalnız çizim kaydı; GBAA / SRAA hedefleri kurulmaz)
-        bool m_WantDepthReplayTAAU = false;   // TAAU'nun tam derinliği (geçen kare TAAU çalıştı)
-        bool m_GeometryReady = false;     // bu karenin hedefi çizildi
+        // The GBAA / SRAA geometry pass
+        bool m_WantGeometry = false;      // the request for the next frame
+        bool m_WantDepthReplay = false;   // the exact depth of the editor grid (only a draw record; the GBAA / SRAA targets are not set up)
+        bool m_WantDepthReplayTAAU = false;   // TAAU's exact depth (TAAU ran last frame)
+        bool m_GeometryReady = false;     // this frame's target was drawn
         RenderTarget m_GBAAEdges;
         uint32_t m_GeometryFramebuffer = 0;
         uint32_t m_SRAAFramebuffer = 0, m_SRAANormalMS = 0, m_SRAADepthMS = 0;
         uint32_t m_SRAAWidth = 0, m_SRAAHeight = 0;
         bool m_FSR2Valid = false;
         float m_FinalNear = 0.1f, m_FinalFar = 1000.0f, m_FinalFovY = 1.0f;
-        // TAAU: çıktı çözünürlüğünde geçmiş (RGBA16F, LDR)
+        // TAAU: the history at the output resolution (RGBA16F, LDR)
         RenderTarget m_TAAUHistory[2];
         RenderTarget m_TAAURejectAA;
-        float m_TAAUMotionPeak = 0.0f;       // 341: son hareketin karede en büyük ekran kayması (iç piksel)
+        float m_TAAUMotionPeak = 0.0f;       // 341: the largest screen shift per frame of the last motion (internal pixels)
         bool m_TAAUWasStill = true, m_TAAUSettleReset = false;
-        float m_TAAULastMotionPeak = 0.0f;   // durmadan önceki hareketin en büyük kayması
-        int m_TAAUStillFrames = 0;           // kamera kaç karedir duruyor
-        RenderTarget m_TAAUExactFar;         // 334: iki yüzeyli pikselin uzak yüzeyinin rengi (ExactFill.cqsh)
-        RenderTarget m_TAAUShadowMask;       // 386: hareket eden gölge hacmi maskesi (iç çözünürlük, MovingShadowMask.cqsh)
-        RenderTarget m_TAAUFarHist[2];       // 352: iki yüzeyli piksellerin uzak yüzey renk geçmişi (ExactFill.cqsh)
+        float m_TAAULastMotionPeak = 0.0f;   // the largest shift of the motion before stopping
+        int m_TAAUStillFrames = 0;           // for how many frames the camera has been still
+        RenderTarget m_TAAUExactFar;         // 334: the colour of a two-surface pixel's far surface (ExactFill.cqsh)
+        RenderTarget m_TAAUShadowMask;       // 386: the moving shadow volume mask (internal resolution, MovingShadowMask.cqsh)
+        RenderTarget m_TAAUFarHist[2];       // 352: the far-surface colour history of two-surface pixels (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
         bool m_TAAUFarHistValid = false;
-        RenderTarget m_TAAUExactHist;        // 352: hareket ederken TAAU'nun geçmişinin Lanczos-3 örneği (ExactFill.cqsh)
-        RenderTarget m_TAAUDisplay;          // 338: ışık dondurulan karede gösterilen TAAU çıktısı (geçmiş ışıktan önceki halinde kalır)
-        bool m_TAAULightingChanged = false;  // TAAU bu karede ışık değişimini tüketti (RunStillHold owner 4)
+        RenderTarget m_TAAUExactHist;        // 352: the Lanczos-3 sample of TAAU's history while moving (ExactFill.cqsh)
+        RenderTarget m_TAAUDisplay;          // 338: the TAAU output shown in a light-frozen frame (the history stays as it was before the light)
+        bool m_TAAULightingChanged = false;  // TAAU consumed the light change this frame (RunStillHold owner 4)
         // 367: distance fog changes with the camera position; the composite also renders this frame with the previous camera's fog amount
         // and writes the display-space difference (internal resolution), TAAU adds it to the reprojected history
         RenderTarget m_FogDelta;
@@ -344,148 +368,155 @@ namespace Conqueror
         bool m_FogDeltaRun = false;          // set before the composite: write the fog difference this frame
         glm::mat4 m_FogInvViewProj{ 1.0f };  // this frame's jittered inverse view-projection (scene depth -> world)
         glm::vec3 m_FogCameraPos{ 0.0f }, m_FogPrevCameraPos{ 0.0f };
-        // Titreşim evre sayısı: yerel TAA 16, TAAU 8 x (çıktı / iç)² (en az 16, en çok 64)
+        // The jitter phase count: native TAA 16, TAAU 8 x (output / internal)² (at least 16, at
+        // most 64)
         uint32_t JitterPhaseCount() const
         {
             if (m_RenderScale >= 0.999f)
                 return 16u;
             const float r = 1.0f / std::max(m_RenderScale, 0.25f);
             return std::clamp((uint32_t)std::ceil(8.0f * r * r), 16u, 64u);
-        }                  // 292: TAAU çıktısı, geçmişi yeni reddedilen piksellerde FXAA'lı (Unreal TSR rejection AA)
+        }                  // 292: the TAAU output, with FXAA on pixels whose history was just rejected (Unreal TSR rejection AA)
         int m_TAAUIndex = 0;
         bool m_TAAUValid = false;
-        // 334: TAAU'nun tam derinliği (bu ve önceki kare; ExactDepth): iç örneklerin bu karede ıskaladığı ince yüzey (köprünün altındaki
-        // gökyüzü şeridi, küplerin arası) gerçekten kaybolan yüzeyden ayrılır
+        // 334: TAAU's exact depth (this and the previous frame; ExactDepth): a thin surface the internal samples missed this frame (the
+        // sky strip under the bridge, the gaps between cubes) is told apart from a surface that really disappeared
         std::unique_ptr<ExactDepth> m_TAAUExact[2];
         bool m_TAAUExactValid[2] = { false, false };
         int m_TAAUExactIndex = 0;
-        glm::mat4 m_TAAUExactViewProj{ 1.0f };   // m_TAAUExact[m_TAAUExactIndex]'in çizildiği görüş-izdüşümü
-        uint64_t m_TAAUExactSig = 0;              // ve kayıtlı çizimlerin imzası (Renderer3D::GetGeometryDepthSignature)
+        glm::mat4 m_TAAUExactViewProj{ 1.0f };   // the view-projection m_TAAUExact[m_TAAUExactIndex] was drawn with
+        uint64_t m_TAAUExactSig = 0;              // and the signature of the recorded draws (Renderer3D::GetGeometryDepthSignature)
         // 399: FSR 2's edges use the exact depth too, in m_TAAUExact[0] (TAAU and FSR 2 never run in the same frame)
         bool m_FSR2ExactValid = false;
-        // Snapdragon GSR 2: hareket + derinlik kırpma (iç çözünürlük) ve çıktı çözünürlüğünde geçmiş (RGBA16F, LDR)
+        // Snapdragon GSR 2: motion + depth clipping (internal resolution) and the history at the output resolution
+        // (RGBA16F, LDR)
         RenderTarget m_SGSR2Motion;
         RenderTarget m_SGSR2History[2];
         int m_SGSR2Index = 0;
         bool m_SGSR2Valid = false;
         int m_SGSR2StillFrames = 0;
-        glm::mat4 m_FinalViewProj{ 1.0f };   // bu karenin titreşimsiz görüş-izdüşümü (TAAU açılma testi)
-        glm::mat4 m_FinalProjection{ 1.0f }; // bu karenin titreşimsiz izdüşümü (TAAU tam derinliği: görüş uzaklığı)
-        // Önceki karenin sahne derinliği (kare sonunda kopyalanır): TAA / TAAU açılma testi. Pikselin kendi noktası önceki karede
-        // daha yakın bir yüzeyin arkasındaysa ve o yüzey uzaklaştıysa geçmiş o örtücünündür (arka kenarda iz / çentik)
+        glm::mat4 m_FinalViewProj{ 1.0f };   // this frame's unjittered view-projection (the TAAU disocclusion test)
+        glm::mat4 m_FinalProjection{ 1.0f }; // this frame's unjittered projection (TAAU exact depth: the view distance)
+        // The previous frame's scene depth (copied at the end of the frame): the TAA / TAAU disocclusion test. If the pixel's own
+        // point was behind a nearer surface in the previous frame and that surface moved away, the history belongs to that
+        // occluder (a trail / notch at the back edge)
         uint32_t m_PrevDepth = 0;
         uint32_t m_PrevDepthWidth = 0, m_PrevDepthHeight = 0, m_PrevDepthFormat = 0;
         bool m_PrevDepthValid = false;
         void SavePrevDepth(bool wanted);
         bool PrevDepthUsable() const;
-        // Kenar yumuşatma planı (Renderer/AntiAliasing.h): bu karede uygulanan ve sonraki kare için istenen
+        // The anti-aliasing plan (Renderer/AntiAliasing.h): applied this frame and requested for the next
+        // frame
         AntiAliasingMode m_AAMode = AntiAliasingMode::None;
-        float m_LastCameraStep = 0.0f;   // önceki karede kameranın yer değiştirmesi (m): kamera kesmesi algılama
+        float m_LastCameraStep = 0.0f;   // the camera's displacement in the previous frame (m): camera cut detection
         UpscalerMode m_Upscaler = UpscalerMode::None;
-        UpscalerMode m_SpatialSharpener = UpscalerMode::None;   // zamansal AA + uzamsal yükseltici: AA'nın zamansal yükselticisi büyütür,
-                                                                // bu yalnız keskinleştirir (310 / 149)
-        RenderTarget m_SpatialSharpen;                          // keskinleştiricinin çıktısı (çıktı çözünürlüğünde)
-        RenderTarget m_EdgeMask[2];                             // 330: keskinleştirmenin geri alındığı geometrik kenar maskesi (EdgeMask.cqsh)
+        UpscalerMode m_SpatialSharpener = UpscalerMode::None;   // temporal AA + a spatial upscaler: the AA's temporal upscaler magnifies,
+                                                                // this one only sharpens (310 / 149)
+        RenderTarget m_SpatialSharpen;                          // the sharpener's output (at the output resolution)
+        RenderTarget m_EdgeMask[2];                             // 330: the geometric edge mask where the sharpening is undone (EdgeMask.cqsh)
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;
-        bool m_CASSharpen = false;                                 // keskinleştirme AMD CAS ile
+        bool m_CASSharpen = false;                                 // sharpening with AMD CAS
         float m_CASStrength = 0.0f;
-        float m_RenderScale = 1.0f, m_WantRenderScale = 1.0f;     // iç çözünürlük / çıktı çözünürlüğü
-        uint32_t m_OutputWidth = 0, m_OutputHeight = 0;           // panelin gerçek boyutu
-        bool m_SampleShading = false, m_WantSampleShading = false; // SGSSAA / RGSS: her MSAA örneğinde gölgelendirme
-        uint32_t m_CoverageSamples = 0, m_WantCoverageSamples = 0; // EQAA / CSAA kapsam örneği (0 = kapalı)
+        float m_RenderScale = 1.0f, m_WantRenderScale = 1.0f;     // internal resolution / output resolution
+        uint32_t m_OutputWidth = 0, m_OutputHeight = 0;           // the panel's real size
+        bool m_SampleShading = false, m_WantSampleShading = false; // SGSSAA / RGSS: shading on every MSAA sample
+        uint32_t m_CoverageSamples = 0, m_WantCoverageSamples = 0; // the EQAA / CSAA coverage sample (0 = off)
         uint32_t m_CoverageColorSamples = 0;
-        bool m_CoverageNV = false;                                 // CSAA (NV) mı EQAA (AMD) mı
+        bool m_CoverageNV = false;                                 // CSAA (NV) or EQAA (AMD)
         uint32_t m_CoverageFramebuffer = 0;
         std::vector<uint32_t> m_CoverageRenderbuffers;
         std::vector<uint32_t> m_CoverageFormats;
         uint32_t m_CoverageWidth = 0, m_CoverageHeight = 0;
-        // Hedef havuzu (347 / 350 / 346): yeniden kurulan sahne hedefleri, EQAA / CSAA kapsam tamponları ve efekt hedefleri hemen
-        // silinmez; aynı boyut ve biçim yeniden istenince yenisi ayrılmadan kullanılır. Bkz. EnsureTargets
+        // The target pool (347 / 350 / 346): rebuilt scene targets, the EQAA / CSAA coverage buffers and effect targets are not
+        // deleted at once; when the same size and format are asked for again they are reused without allocating new ones. See
+        // EnsureTargets
         struct PooledTarget { RenderTarget Rt; uint32_t Format = 0; uint64_t Bytes = 0; uint32_t Clock = 0; };
         struct PooledScene { std::shared_ptr<Framebuffer> Scene, Resolved; uint32_t Clock = 0; };
         struct PooledCoverage { uint32_t Fbo = 0; std::vector<uint32_t> Rbs; std::vector<uint32_t> Formats; uint32_t W = 0, H = 0, Coverage = 0, Color = 0; bool NV = false; uint32_t Clock = 0; };
         std::vector<PooledTarget> m_TargetPool;
         std::vector<PooledScene> m_ScenePool;
         std::vector<PooledCoverage> m_CoveragePool;
-        uint32_t m_PoolClock = 0;      // EndScene sayacı (havuzdaki hedefin yaşı)
-        bool m_PoolDisabled = false;   // yıkıcıda hedefler gerçekten silinir
+        uint32_t m_PoolClock = 0;      // the EndScene counter (the age of a pooled target)
+        bool m_PoolDisabled = false;   // the targets are really deleted in the destructor
         void TrimTargetPools(bool all);
-        bool m_TXAA = false, m_WantTXAA = false;                   // MSAA + TAA (titreşim MSAA ile birlikte)
-        bool m_MultisampleTAA = false, m_WantMultisampleTAA = false;   // Temporal Stability: MSAA / CSAA / EQAA / RGSS / SGSSAA + TAA çözümü
-        bool IsSceneDrawTarget(uint32_t framebuffer) const;        // bu kare sahnenin çizildiği çerçeve tamponu (EQAA / CSAA: kapsam örnekli olan)
+        bool m_TXAA = false, m_WantTXAA = false;                   // MSAA + TAA (jitter together with MSAA)
+        bool m_MultisampleTAA = false, m_WantMultisampleTAA = false;   // Temporal Stability: MSAA / CSAA / EQAA / RGSS / SGSSAA + the TAA resolve
+        bool IsSceneDrawTarget(uint32_t framebuffer) const;        // the framebuffer the scene is drawn into this frame (EQAA / CSAA: the one with coverage samples)
         int m_TAAVariant = 0, m_WantTAAVariant = 0;                // 0 TAA, 1 TSAA, 2 TSSAA
-        uint32_t m_SamplePositionsFor = 0;                         // u_SamplePos önbelleğinin örnek sayısı
+        uint32_t m_SamplePositionsFor = 0;                         // the sample count of the u_SamplePos cache
         float m_SamplePositions[32] = {};
         uint32_t m_BloomResult = 0;
         bool m_AOValid = false;
         bool m_LitScene = true;
-        bool m_PointUpscale = false;   // Pixel Perfect Camera: düşük çözünürlüklü sahne en yakın komşu ile büyütülür
+        bool m_PointUpscale = false;   // Pixel Perfect Camera: the low-resolution scene is magnified with nearest neighbour
         uint32_t m_Width = 0;
         uint32_t m_Height = 0;
         uint32_t m_Samples = 1;
         uint32_t m_WantSamples = 1;
 
         // Efekt zinciri
-        uint32_t m_Source = 0;          // zincirin şu anki HDR kaynağı (sahne ya da bir efekt çıktısı)
-        bool m_AOApplied = false;       // AO sahne efektlerinde uygulandı (birleştirmede tekrar uygulanmaz)
-        bool m_AOView = false;          // 317: Ambient Occlusion hata ayıklama görünümü
+        uint32_t m_Source = 0;          // the chain's current HDR source (the scene or an effect output)
+        bool m_AOApplied = false;       // AO was applied in the scene effects (not applied again in the composite)
+        bool m_AOView = false;          // 317: the Ambient Occlusion debug view
         bool m_DebugViewAA = false;     // 363: debug view with effects off keeps the anti-aliasing / upscaler (SetDebugViewAntiAliasing)
-        RenderTarget m_HDR[2];          // RGBA16F ara hedefler (sırayla)
+        RenderTarget m_HDR[2];          // RGBA16F intermediate targets (in turn)
         RenderTarget m_SSR, m_Fog, m_Clouds, m_DOFHalf, m_DOFBlur;
-        RenderTarget m_History[2];      // TAA geçmişi
+        RenderTarget m_History[2];      // the TAA history
         int m_HistoryIndex = 0;
-        // TAA tutarsızlık sayacı (R16F, geçmişle aynı sırada): geçmiş kaç karedir üst üste komşuluk kutusunun dışında.
-        // Jitter titremesi bir kare tutar bir kare tutmaz (güven sürer); hareket eden gölge üst üste tutmaz (güven kalkar)
+        // The TAA inconsistency counter (R16F, in the same order as the history): for how many consecutive frames the
+        // history has been outside the neighbourhood box. Jitter flicker holds one frame and not the next (the trust
+        // stays); a moving shadow does not hold several frames in a row (the trust goes)
         RenderTarget m_TAAState[2];
-        RenderTarget m_TAACoverage[2];      // 356: yerel TAA'nın birikmiş geometri kapsaması (Composite'te ton eşleyici tabanı)
+        RenderTarget m_TAACoverage[2];      // 356: native TAA's accumulated geometry coverage (the tone mapper base in Composite)
         bool m_TAACoverageValid = false;
         uint64_t m_TAACoverageFrame = ~0ull;
-        uint32_t m_TAAFramebuffer[2] = { 0, 0 };     // renk 0: geçmiş, renk 1: durum
-        // Zamansal kararlılık (tek kare yöntemleri): önceki çıktı + durum (titreme puanı, en yakın uzaklık), sıra sıra
+        uint32_t m_TAAFramebuffer[2] = { 0, 0 };     // colour 0: history, colour 1: state
+        // Temporal stability (single-frame methods): the previous output + state (flicker score, nearest distance), in
+        // turn
         RenderTarget m_StabHistory[2];
         RenderTarget m_StabState[2];
         uint32_t m_StabFramebuffer[2] = { 0, 0 };
         uint32_t m_StabIndex = 0;
         bool m_StabValid = false;
-        bool m_WantStability = false;   // sonraki karede kararlılık katmanı (hareket verisi toplanır)
-        bool m_StabilityActive = false; // bu kare
-        glm::mat4 m_StabInvViewProj{ 1.0f };   // kararlılık katmanı: bu karenin titreşimsiz ters görüş-izdüşümü
-        RenderTarget m_TAADisplay;                    // duman / kıvılcım / alev olan karede gösterilen görüntü (bunlar geçmişe yazılmaz)
-        int m_LightChangeFrames = 0;                  // üst üste kaç karedir bir ışığın gücü değişiyor
-        RenderTarget m_TAADebug;                      // r.TAADebug: renk 2, pikselin geçmiş yolu (yalnız gösterilir)
-        RenderTarget m_Reactive;                      // TAA tepki maskesi (R8): parçacıkların kapladığı pikseller
-        uint32_t m_ReactiveFramebuffer = 0;           // renk: m_Reactive, derinlik: sahne derinliği (salt okunur)
-        bool m_ReactiveUsed = false;                  // bu karede maskeye çizildi (ilk çizimde temizlenir)
-        RenderTarget m_Velocity;                      // nesne hareket vektörleri (RGBA16F: xy uv hızı, z 1 kesin / 0.5 yaklaşık)
-        uint32_t m_VelocityFramebuffer = 0;           // renk: m_Velocity, derinlik: sahne derinliği (salt okunur)
+        bool m_WantStability = false;   // the stability layer on the next frame (motion data is gathered)
+        bool m_StabilityActive = false; // this frame
+        glm::mat4 m_StabInvViewProj{ 1.0f };   // the stability layer: this frame's unjittered inverse view-projection
+        RenderTarget m_TAADisplay;                    // the image shown in a frame with smoke / sparks / a flash (they are not written into the history)
+        int m_LightChangeFrames = 0;                  // for how many consecutive frames a light's power has been changing
+        RenderTarget m_TAADebug;                      // r.TAADebug: colour 2, the pixel's history path (only shown)
+        RenderTarget m_Reactive;                      // the TAA reactive mask (R8): the pixels covered by particles
+        uint32_t m_ReactiveFramebuffer = 0;           // colour: m_Reactive, depth: the scene depth (read-only)
+        bool m_ReactiveUsed = false;                  // drawn into the mask this frame (cleared on the first draw)
+        RenderTarget m_Velocity;                      // object motion vectors (RGBA16F: xy uv velocity, z 1 exact / 0.5 approximate)
+        uint32_t m_VelocityFramebuffer = 0;           // colour: m_Velocity, depth: the scene depth (read-only)
         bool m_HistoryValid = false;
-        // 386: görünüm yalnız yeniden boyutlandı (ör. Maximize On Play): yerel TAA'nın geçmişi atılmaz, ilk karede eski boyutundaki dokudan
-        // (UV ile) okunur; ısınma çizimi gerekmez
+        // 386: the view was only resized (e.g. Maximize On Play): native TAA's history is not dropped, on the first frame it is read from
+        // the texture at its old size (by UV); no warm-up draw is needed
         bool m_TAACarryPending = false;
-        bool m_TAAUCarryPending = false;   // 386: TAAU (TAA + NIS ...) geçmişi yeni çıktı boyutuna ölçeklenip taşınır
-        // 386: yerel TAA / TAAU en son hangi karede çalıştı (geçmiş yalnız bir önceki karede çalışan yöntemde taşınır: AA kipi değişirken
-        // eski, bayat bir geçmiş geçerli sayılmasın)
-        uint32_t m_TAARanFrame = 0xFFFFFFF0u, m_TAAURanFrame = 0xFFFFFFF0u;   // m_FrameIndex ile aynı tür
+        bool m_TAAUCarryPending = false;   // 386: the TAAU (TAA + NIS ...) history is scaled and carried over to the new output size
+        // 386: in which frame native TAA / TAAU last ran (the history is carried only for a method that ran in the previous frame: so an
+        // old, stale history does not count as valid while the AA mode changes)
+        uint32_t m_TAARanFrame = 0xFFFFFFF0u, m_TAAURanFrame = 0xFFFFFFF0u;   // the same type as m_FrameIndex
         uint32_t m_FrameIndex = 0;
         glm::vec2 m_JitterNDC{ 0.0f };
-        bool m_JitterActive = false;    // bu karede sahne titreşimli çizildi
-        glm::vec2 m_AONearFar{ 0.1f, 1000.0f };   // AO'nun hesaplandığı izdüşümün yakın / uzak düzlemi (326: derinliğe duyarlı büyütme)
-        bool m_CameraStill = false;     // bu karede kamera durağan (TAA + FXAA geçişi için)
-        bool m_WantTAA = false;         // sonraki karede titreşim uygula
+        bool m_JitterActive = false;    // the scene was drawn jittered this frame
+        glm::vec2 m_AONearFar{ 0.1f, 1000.0f };   // the near / far plane of the projection AO was computed with (326: depth-aware upsampling)
+        bool m_CameraStill = false;     // the camera is still this frame (for the TAA + FXAA pass)
+        bool m_WantTAA = false;         // apply the jitter on the next frame
         bool m_WantNormals = false;     // sahne hedefinde SSR normal eki
         bool m_HasNormals = false;
         bool m_WantAlbedo = false;      // SSGI albedo eki (normal ekiyle birlikte)
         bool m_HasAlbedo = false;
         bool m_HasShadowMask = false;
-        bool m_WantIndirect = false;    // 290: AO açık: dolaylı aydınlık eki (4)
+        bool m_WantIndirect = false;    // 290: AO on: the indirect lighting attachment (4)
         bool m_HasIndirect = false;
         bool m_IndirectClearPending = false;
         RenderTarget m_GI, m_GITemp, m_GIHistory[2];
         int m_GIHistoryIndex = 0;
         bool m_GIHistoryValid = false;
-        int m_SyncAfterRebuild = 0;     // sahne hedefleri yeni kuruldu: sonraki 3 karede sahne çiziminden sonra GPU beklenir (EndScene)
-        RenderTarget m_SSRHit;          // SSR isabet uzaklığı (m_SSR çerçeve tamponunun ikinci eki)
+        int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)
+        RenderTarget m_SSRHit;          // the SSR hit distance (the second attachment of the m_SSR framebuffer)
         RenderTarget m_SSRHistory[2];   // SSR zamansal birikimi (m_SSR bu karenin izi)
         int m_SSRHistoryIndex = 0;
         bool m_SSRHistoryValid = false;
@@ -493,32 +524,33 @@ namespace Conqueror
         bool m_HasPrevViewProj = false;
         float m_LastTime = -1.0f;
         glm::vec2 m_CloudWind{ 0.0f };
-        RenderTarget m_CloudHistory[2];         // bulutların zamansal birikimi (çeyrek çözünürlük)
+        RenderTarget m_CloudHistory[2];         // the temporal accumulation of the clouds (quarter resolution)
         int m_CloudHistoryIndex = 0;
         bool m_CloudHistoryValid = false;
-        glm::mat4 m_PrevCloudViewProj{ 1.0f };  // önceki karede bulutların hesaplandığı matris
-        // 360: bulut kubbesi (yön uzayı, çıkış yüksekliğine göre 1024 / 2048 / 4096 x 1/4): her karede 1/16'sı güncellenir; ayar / büyük güneş /
-        // yükseklik değişiminde yeniden başlar
+        glm::mat4 m_PrevCloudViewProj{ 1.0f };  // the matrix the clouds were computed with in the previous frame
+        // 360: the cloud dome (direction space, 1024 / 2048 / 4096 x 1/4 by the output height): 1/16 of it is updated every frame; it restarts
+        // on a setting / large sun / height change
         RenderTarget m_CloudDome;
-        RenderTarget m_CloudDomeUpdate;      // blok başına bu karenin değeri (kubbenin 1/4 x 1/4'ü)
+        RenderTarget m_CloudDomeUpdate;      // this frame's value per block (1/4 x 1/4 of the dome)
         bool m_CloudDomeValid = false;
         uint32_t m_CloudDomeFrame = 0;
-        uint32_t m_CloudDomeHiddenFresh = 0; // görünmeyen texel'ler bu kadar kare daha ağırlık 1 ile (yeniden başladıktan sonra bir tur)
+        uint32_t m_CloudDomeHiddenFresh = 0; // the invisible texels with weight 1 for this many more frames (one round after a restart)
         uint64_t m_CloudDomeKey = 0;
         glm::vec3 m_CloudDomeSun{ 0.0f };
         float m_CloudDomeHeight = 0.0f;
         float m_DeltaTime = 0.0f;
-        double m_LastRunSeconds = -1.0;   // bu yığının en son çalıştığı an (s, tekdüze saat): bayat geçmiş testi
-        uint64_t m_LastRunFrame = UINT64_MAX;   // bu yığının en son çalıştığı uygulama karesi (TimeManager::GetFrameCount)
+        double m_LastRunSeconds = -1.0;   // when this stack last ran (s, monotonic clock): the stale history test
+        uint64_t m_LastRunFrame = UINT64_MAX;   // the application frame this stack last ran in (TimeManager::GetFrameCount)
         uint32_t m_LumTexture = 0, m_LumFramebuffer = 0;
         RenderTarget m_Adapt[2];
         int m_AdaptIndex = 0;
         bool m_AdaptValid = false;
         bool m_UseAutoExposure = false;
         bool m_HoldTemporalHistory = false;
-        // TakeTemporalWarmup: bu karede bir zamansal yöntem geçmişsiz başladı / sebep kamera kesmesi
+        // TakeTemporalWarmup: a temporal method started without history this frame / the reason is a
+        // camera cut
         bool m_TemporalRestarted = false;
-        bool m_SizeOnlyRebuild = false;   // bu karede sahne hedefleri yalnız boyut değiştiği için yeniden kuruldu (TakeTemporalWarmup okur)
+        bool m_SizeOnlyRebuild = false;   // the scene targets were rebuilt this frame only because the size changed (TakeTemporalWarmup reads it)
         bool m_CameraCutFrame = false;
         void NoteTemporalStart(bool historyValid)
         {
@@ -528,10 +560,11 @@ namespace Conqueror
                 m_LastTemporalStartFrame = m_FrameIndex;
             }
         }
-        uint64_t m_LastTemporalStartFrame = 0;   // zamansal yöntemin son geçmişsiz başladığı kare (386: yayılan ısınma yalnız oturmuş geçmişte)
-        // 345: sahnenin çizim yapılandırması (iç çözünürlük, titreşim, örnek sayıları, ekler) bir önceki karenin Render'ında belirlenir ve
-        // BeginScene'de uygulanır. Görünüm bir süre çizilmeyince (Play'de Game sekmesi arkadaydı) ya da ayar değişince ilk kare eski
-        // yapılandırmayla çizilir; Render'da istek değiştiyse kare bayatlamıştır, görünüm onu (TakeTemporalWarmup) hemen yeniden çizer
+        uint64_t m_LastTemporalStartFrame = 0;   // the frame the temporal method last started without history (386: the spread warm-up only in a settled history)
+        // 345: the scene's draw configuration (internal resolution, jitter, sample counts, attachments) is decided in the previous frame's
+        // Render and applied in BeginScene. When the view was not drawn for a while (the Game tab was behind in Play) or a setting
+        // changed, the first frame is drawn with the old configuration; if the request changed in Render the frame is stale, and the view
+        // (TakeTemporalWarmup) redraws it at once
         struct SceneConfig
         {
             float RenderScale = 1.0f;
@@ -559,10 +592,10 @@ namespace Conqueror
         static void Init();
         static void Shutdown();
 
-        // Varsayılan yığın (runtime oyun penceresi ve eski kod için)
+        // The default stack (for the runtime game window and old code)
         static PostProcessStack& Default();
 
-        // ---- Eski statik API (Default() yığınına yönlendirilir)
+        // ---- The old static API (routed to the Default() stack)
         static void BeginScene(uint32_t width, uint32_t height);
         static void EndScene();
         static void ApplyFXAA();
@@ -574,10 +607,10 @@ namespace Conqueror
         static std::shared_ptr<Framebuffer> GetSceneFramebuffer() { return Default().GetSceneFramebuffer(); }
         static uint32_t GetFinalTextureID() { return Default().GetSceneColorTexture(); }
 
-        // Paylaşılan kaynaklar
+        // Shared resources
         static void DrawFullscreenQuad();
         static std::shared_ptr<Shader> GetShader(const char* name);
-        // Full Screen Pass shader'ının son derleme hatası (Inspector gösterir)
+        // The last compile error of the Full Screen Pass shader (the Inspector shows it)
         static std::string GetFullScreenPassError(const std::string& path);
     };
 }

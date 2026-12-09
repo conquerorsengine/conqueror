@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""build_portable_package testi (264): derlenen .cqspace paketini oyuncuyla (ConquerorRuntime) başsız açar ve oyuncunun otomasyon
-komutlarıyla denetler: paket çözülür, oyunun başlangıç sahnesi yüklenir; daha yeni motor isteyen paket açık bir mesajla reddedilir.
+"""The build_portable_package test (264): opens the built .cqspace package headless with the player (ConquerorRuntime) and checks it with the player's
+automation commands: the package is unpacked, the game's start scene loads; a package needing a newer engine is rejected with a clear message.
 
-usage: run_player.py <bin klasörü> <paketin klasörü>
+usage: run_player.py <bin folder> <package folder>
 """
 import glob
 import os

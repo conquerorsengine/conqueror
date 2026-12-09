@@ -20,7 +20,7 @@ layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 
 uniform sampler2D u_Source;
-uniform vec2 u_TexelSize;          // kaynak dokunun 1/boyut
+uniform vec2 u_TexelSize;          // 1/size of the source texture
 uniform int u_Mode = 0;
 uniform vec4 u_Threshold;          // x threshold, y threshold - knee, z 2*knee, w 0.25/knee
 uniform float u_Scatter = 0.7;

@@ -16,7 +16,7 @@ ROOT = os.path.join(HERE, "..", "..", "..", "Resources", "Templates")
 OUT = os.path.join(ROOT, "Projects", "ar", "Assets")
 os.makedirs(os.path.join(OUT, "AR"), exist_ok=True)
 os.makedirs(os.path.join(OUT, "Textures"), exist_ok=True)
-SS = 4   # süper örnekleme (yumuşak kenarlar)
+SS = 4   # supersampling (soft edges)
 
 
 def canvas(size):

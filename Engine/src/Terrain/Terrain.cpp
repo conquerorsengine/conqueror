@@ -122,7 +122,7 @@ namespace Conqueror
             Vertex v{};
             float h = HeightAt(t, x, z) * t.Height;
             v.Position = glm::vec3(x * sx, h, z * sz);
-            // Merkezi fark normal
+            // A central difference normal
             float hl = HeightAt(t, x - 1, z) * t.Height, hr = HeightAt(t, x + 1, z) * t.Height;
             float hd = HeightAt(t, x, z - 1) * t.Height, hu = HeightAt(t, x, z + 1) * t.Height;
             float dx = (x > 0 && x < r - 1) ? 2.0f * sx : sx;
@@ -145,7 +145,7 @@ namespace Conqueror
         t.SplatResolution = std::clamp(t.SplatResolution, 16, 2048);
         t.Splat.assign((size_t)t.SplatResolution * t.SplatResolution * 4, 0);
         for (size_t i = 0; i < t.Splat.size(); i += 4)
-            t.Splat[i] = 255; // katman 0
+            t.Splat[i] = 255; // layer 0
         t.MeshDirty = true;
         t.SplatDirty = true;
         t.DataVersion++;
@@ -666,7 +666,7 @@ namespace Conqueror
                 float slope = 1.0f - GetNormalLocal(t, lx, lz).y; // 0 flat .. 1 vertical
                 float w[4];
                 w[1] = std::clamp((slope - 0.12f) / 0.15f, 0.0f, 1.0f);                       // kaya
-                w[2] = t.LayerCount > 2 ? std::clamp((h01 - 0.72f) / 0.12f, 0.0f, 1.0f) * (1.0f - w[1] * 0.6f) : 0.0f; // kar
+                w[2] = t.LayerCount > 2 ? std::clamp((h01 - 0.72f) / 0.12f, 0.0f, 1.0f) * (1.0f - w[1] * 0.6f) : 0.0f; // snow
                 w[3] = t.LayerCount > 3 ? std::clamp((0.12f - h01) / 0.08f, 0.0f, 1.0f) * (1.0f - w[1]) : 0.0f;       // kum
                 if (t.LayerCount < 2) w[1] = 0.0f;
                 w[0] = std::max(0.0f, 1.0f - w[1] - w[2] - w[3]);

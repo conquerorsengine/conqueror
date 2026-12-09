@@ -232,7 +232,7 @@ namespace Conqueror::VK
             return false;
         }
 
-        // ── Fiziksel cihaz ──
+        // ── Physical device ──
         uint32_t devCount = 0;
         vkEnumeratePhysicalDevices(m_Instance, &devCount, nullptr);
         std::vector<VkPhysicalDevice> devices(devCount);
@@ -561,7 +561,7 @@ namespace Conqueror::VK
         if (extent.width == 0 || extent.height == 0)
         {
             m_SwapExtent = extent;
-            return true;   // simge durumunda: sonra yeniden denenir
+            return true;   // minimised: retried later
         }
         uint32_t imageCount = std::max(caps.minImageCount + 1, 2u);
         if (caps.maxImageCount > 0)

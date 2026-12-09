@@ -13,13 +13,13 @@ namespace Conqueror
     class CQ_API CrashHandler
     {
     public:
-        // Bir kez kurulur; appName rapor başlığında görünür
+        // Installed once; appName shows in the report header
         static void Install(const std::string& appName);
-        // Rapor klasörü (proje açıldığında <proje>/crash_dumps, derlenmiş oyunda kullanıcı veri klasörü)
+        // The report folder (<project>/crash_dumps when a project is open, the user data folder in a built game)
         static void SetReportDirectory(const std::string& directory);
         static std::string GetReportDirectory();
         static bool IsInstalled();
-        // Test: bilerek çök ("segv", "abort", "fpe")
+        // Test: crash on purpose ("segv", "abort", "fpe")
         [[noreturn]] static void TriggerTestCrash(const std::string& kind);
     };
 }

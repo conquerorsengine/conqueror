@@ -28,7 +28,7 @@ namespace Conqueror::LuaQ
         return R"LUAQ(
 local Q = {}
 
--- ── Sınıflar
+-- ── Classes
 local kMeta = { "__tostring", "__eq", "__lt", "__le", "__add", "__sub", "__mul", "__div", "__idiv", "__mod",
                 "__pow", "__unm", "__concat", "__len", "__close", "__iter" }
 
@@ -57,7 +57,7 @@ function Q.class(name, base)
     return cls
 end
 
--- Örnek bir sınıftan (ya da alt sınıfından) mı: motor örneklerinin metatablosu { __index = sınıf } olabilir
+-- Is it an instance of a class (or of a subclass): the metatable of engine instances may be { __index = class }
 function Q.isinstance(o, cls)
     if type(o) ~= "table" then return false end
     local mt = getmetatable(o)
@@ -90,7 +90,7 @@ function Q.spreadinto(t, src)
     end
 end
 
--- ── Lua 5.4 matematik eklentileri
+-- ── Lua 5.4 math additions
 function Q.math_type(x)
     if type(x) ~= "number" then return nil end
     return if x % 1 == 0 and x >= -2^53 and x <= 2^53 then "integer" else "float"
@@ -105,7 +105,7 @@ function Q.math_ult(a, b)
     return a >= 0
 end
 
--- ── async / await (eşyordam görevleri; motor her karede Q.tick() çağırır)
+-- ── async / await (coroutine tasks; the engine calls Q.tick() every frame)
 local waiting = {}
 
 local function step(task, ...)
@@ -167,7 +167,7 @@ end
 
 function Q.pending() return #waiting end
 
--- Lua 5.4 standart kitaplık eklentileri (Luau'da olmayanlar; tablolar kilitliyse sessizce geçilir)
+-- Lua 5.4 standard library additions (those missing in Luau; skipped silently if the tables are locked)
 pcall(function()
     if math.type == nil then math.type = Q.math_type end
     if math.tointeger == nil then math.tointeger = Q.math_tointeger end

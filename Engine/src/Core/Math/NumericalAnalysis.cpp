@@ -94,7 +94,7 @@ namespace Conqueror::Math {
         double y = y0;
         double h = initialStepSize;
 
-        // Butcher tablosu (RKF45)
+        // The Butcher tableau (RKF45)
         const double c2 = 1.0/4.0, c3 = 3.0/8.0, c4 = 12.0/13.0, c5 = 1.0, c6 = 1.0/2.0;
         const double a21 = 1.0/4.0;
         const double a31 = 3.0/32.0, a32 = 9.0/32.0;

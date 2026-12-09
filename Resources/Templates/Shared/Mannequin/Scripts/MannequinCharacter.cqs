@@ -32,7 +32,7 @@ script MannequinCharacter : ConquerorScript
     public float maxPitch = 50.0;
 
     [Header("Control")]
-    [Tooltip("ThirdPerson: karakter gittiği yöne döner. Strafe: hep kameraya bakar. None: girdi yok (yapay zekâ / ara sahne)")]
+    [Tooltip("ThirdPerson: the character turns toward where it goes. Strafe: always faces the camera. None: no input (AI / cutscene)")]
     public string mode = "ThirdPerson";
     public bool canAim = true;
     public bool lockCursor = true;
@@ -49,7 +49,7 @@ script MannequinCharacter : ConquerorScript
     public float controlYaw = 0.0;
     public float controlPitch = -12.0;
 
-    // Betik girdisi (yapay zekâ, testler): moveInputX/Y -1..1, sprintInput, jumpInput
+    // Script input (AI, tests): moveInputX/Y -1..1, sprintInput, jumpInput
     public float moveInputX = 0.0;
     public float moveInputY = 0.0;
     public bool sprintInput = false;

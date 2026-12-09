@@ -38,7 +38,7 @@ namespace Conqueror::InputActionRuntime
             return pad >= 0 && Input::IsGamepadConnected(pad);
         }
 
-        // Okunacak gamepad'ler
+        // The gamepads to read
         void Pads(const InputDeviceFilter& d, int* out, int& count)
         {
             count = 0;

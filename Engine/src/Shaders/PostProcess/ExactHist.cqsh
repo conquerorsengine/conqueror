@@ -1,10 +1,10 @@
 #language GLSL
-// 352: hareket ederken TAAU'nun geçmişinin Lanczos-3 örneği (TAAU.cqsh u_ExactHist). Geçmişin yeri TAAU'nunkiyle aynı hesaplanır: tek yüzeyli
-// pikselde yüzeyin tam derinlikle izlenen yeri (TAAU'nun exactTrack'i), iki yüzeyli pikselde 3x3 iç örneğin en yakın derinliğinin kamera
-// hareketi (TAAU'nun varsayılan yeniden izdüşümü). TAAU Catmull-Rom'la örnekliyordu; yarım piksel kaymada ince çizgiyi (piramidin küplerinin
-// arası, doku çizgisi) karede ~%12 zayıflatıyor, birikimde ileri geri giderken çizgileri yarıya indiriyordu (yerel TAA aynı nedenle Lanczos-3
-// kullanır). TAAU'nun içinde yazmaç ihtiyacını artırıp geçişi 0.4 ms pahalandırdığı için ayrı geçişte. Çıktı: rgb, a 1 / 2 (yukarıdaki iki
-// yol), 0 (ekran dışı)
+// 352: the Lanczos-3 sample of TAAU's history while moving (TAAU.cqsh u_ExactHist). The place of the history is computed the same as TAAU's:
+// in a single-surface pixel the surface's place tracked with the exact depth (TAAU's exactTrack), in a two-surface pixel the camera motion of
+// the nearest depth of the 3x3 internal samples (TAAU's default reprojection). TAAU sampled with Catmull-Rom; at a half-pixel shift it
+// weakened a thin line (the gap between the pyramid's cubes, a texture line) by ~12 % per frame, and in the accumulation halved the lines
+// while moving back and forth (native TAA uses Lanczos-3 for the same reason). In a separate pass, since inside TAAU it raised the register
+// need and made the pass 0.4 ms more expensive. Output: rgb, a 1 / 2 (the two paths above), 0 (off screen)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -21,21 +21,22 @@ void main()
 layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 
-uniform sampler2D u_History;         // TAAU'nun önceki çıktısı (çıktı çözünürlüğünde)
-uniform sampler2D u_Depth;           // iç çözünürlükte derinlik (titreşimli)
-uniform sampler2D u_ExactRange;      // bu karenin tam derinliği: piksel başına en yakın / en uzak uzaklık (1e30 gökyüzü)
-uniform mat4 u_InvViewProj;          // titreşimli ters görüş-izdüşüm (iç derinlik)
-uniform mat4 u_InvViewProjNow;       // titreşimsiz ters görüş-izdüşüm
-uniform mat4 u_PrevViewProj;         // önceki karenin titreşimsiz görüş-izdüşümü
-uniform vec2 u_ProjZ;                // uzaklık = y / (z_ndc + x)
+uniform sampler2D u_History;         // TAAU's previous output (at the output resolution)
+uniform sampler2D u_Depth;           // depth at the internal resolution (jittered)
+uniform sampler2D u_ExactRange;      // this frame's exact depth: the nearest / farthest distance per pixel (1e30 sky)
+uniform mat4 u_InvViewProj;          // the jittered inverse view-projection (internal depth)
+uniform mat4 u_InvViewProjNow;       // the unjittered inverse view-projection
+uniform mat4 u_PrevViewProj;         // the previous frame's unjittered view-projection
+uniform vec2 u_ProjZ;                // distance = y / (z_ndc + x)
 uniform vec2 u_InTexel;
 uniform vec2 u_JitterUV;
 uniform sampler2D u_ExactPrevRange;  // 401: the previous frame's exact depth (near / far distance per output pixel)
 
-// 352: Lanczos-3 geçmiş örneklemesi (6x6 dokunuş; yerel TAA ile aynı). Hareket ederken geçmiş her karede piksel altı bir kaymayla yeniden
-// örneklenir; Catmull-Rom yarım piksel kaymada ince çizgiyi (piramidin küplerinin arası, doku çizgisi) karede ~%12 zayıflatıyordu, birikimde
-// bu çizgileri ileri geri giderken yarıya indiriyor (aralıklar soluk ve yanıp sönüyor), durunca yeniden birikip netleşiyordu. Lanczos-3 aynı
-// frekanslarda neredeyse kayıpsız; tam piksel konumunda (kamera dururken) geçmişi aynen kopyalar. Geçmiş görüntü uzayında (LDR)
+// 352: Lanczos-3 history sampling (6x6 taps; the same as native TAA). While moving the history is resampled every frame with a sub-pixel
+// shift; at a half-pixel shift Catmull-Rom weakened a thin line (the gap between the pyramid's cubes, a texture line) by ~12 % per frame,
+// and in the accumulation halved these lines while moving back and forth (the gaps pale and flickering), accumulating again and sharpening
+// once still. Lanczos-3 is nearly lossless at the same frequencies; at an exact pixel position (camera still) it copies the history as is.
+// The history is in display space (LDR)
 float Lanczos3(float x)
 {
     x = abs(x);
@@ -47,7 +48,8 @@ float Lanczos3(float x)
     return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
 }
 
-// Eksen başına 5 okuma: k = -2, -1, (0 ile 1 tek bilineer okuma: ikisinin ağırlığı da artı), 2, 3. w: ağırlıklar, p: texel konumları (merkez +0.5)
+// 5 reads per axis: k = -2, -1, (0 and 1 a single bilinear read: both weights are positive), 2, 3. w: the weights, p: the texel positions (centre
+// +0.5)
 void Lanczos3Axis(float base, float f, out float w0, out float w1, out float w2, out float w3, out float w4, out float p2)
 {
     w0 = Lanczos3(-2.0 - f);
@@ -65,7 +67,7 @@ vec3 SampleHistoryL3(vec2 uv)
     vec2 pos = uv * vec2(hsz) - 0.5;
     vec2 base = floor(pos);
     vec2 f = pos - base;
-    // Kamera dururken geçmiş tam texel konumundadır: aynen kopyalanır
+    // With the camera still the history is at an exact texel position: copied as is
     if (all(lessThan(abs(f - round(f)), vec2(1e-3))))
         return max(texelFetch(u_History, clamp(ivec2(round(pos)), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
     float x0, x1, x2, x3, x4, px2, y0, y1, y2, y3, y4, py2;
@@ -85,8 +87,8 @@ vec3 SampleHistoryL3(vec2 uv)
         sum += row * wy;
     }
     float wsum = (x0 + x1 + x2 + x3 + x4) * (y0 + y1 + y2 + y3 + y4);
-    // Halka önleme: sonuç 4x4 iç ayak izindeki geçmiş piksellerinin aralığında (iki texel arasına düşen ince çizginin tepe koyuluğu korunur,
-    // keskin kenardaki eksi lob taşması kırpılır)
+    // Anti-ringing: the result within the range of the history pixels in the 4x4 internal footprint (the peak darkness of a thin line
+    // falling between two texels is kept, the negative lobe overshoot at a sharp edge is clipped)
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
     ivec2 b = ivec2(base);
     for (int j = -1; j <= 2; ++j)
@@ -145,8 +147,9 @@ bool SampleHistorySurface(vec2 uv, float prevW, out vec3 result)
     return true;
 }
 
-// TAAU'nun geçmişinin yeri: tek yüzeyli pikselde yüzeyin tam derinlikle izlenen yeri (TAAU'nun exactTrack'i), iki yüzeyli pikselde 3x3 iç
-// örneğin en yakın derinliğinin kamera hareketi (TAAU'nun varsayılan yeniden izdüşümü). a: 1 / 2, 0: ekran dışı
+// The place of TAAU's history: in a single-surface pixel the surface's place tracked with the exact depth (TAAU's exactTrack), in a
+// two-surface pixel the camera motion of the nearest depth of the 3x3 internal samples (TAAU's default reprojection). a: 1 / 2, 0: off
+// screen
 vec4 HistoryForTAAU(vec2 r, bool mixed)
 {
     if (!mixed)

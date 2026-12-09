@@ -26,13 +26,13 @@ namespace Conqueror::FSR2GL
     {
         constexpr int kMaxResources = 64;
         constexpr GLuint kUniformBufferBase = 24;
-        constexpr GLuint kCqUniformBinding = kUniformBufferBase + 6;   // 354: motorun birikim geçişine bayrağı (cbCq)
+        constexpr GLuint kCqUniformBinding = kUniformBufferBase + 6;   // 354: the flag for the engine's accumulation pass (cbCq)
         bool s_CqFreeze = false;
-        GLuint s_CqFreezeMask = 0;   // motorun UBO bağlamalarıyla (0 kare, 1 ışık, 7 son geçiş) çakışmaz
-        GLuint s_CqSkyDepth = 0;     // 366: sahne derinliği (iç çözünürlük, gökyüzü 1.0); 0: gökyüzü yok sayılır
-        bool s_CqCameraMoving = false;   // 366: kamera bu karede hareket etti (birikim geçişinin gökyüzü yolu)
-        GLuint s_CqFogDelta = 0;         // 367: sisin önceki kameraya göre değişimi (iç çözünürlük); 0: yok
-        bool s_CqMagnify = false;        // 369: kamera hareket etti, büyütme matrisleri geçerli
+        GLuint s_CqFreezeMask = 0;   // does not clash with the engine's UBO bindings (0 frame, 1 lights, 7 post-processing)
+        GLuint s_CqSkyDepth = 0;     // 366: the scene depth (internal resolution, sky 1.0); 0: the sky is ignored
+        bool s_CqCameraMoving = false;   // 366: the camera moved this frame (the accumulation pass's sky path)
+        GLuint s_CqFogDelta = 0;         // 367: the change of the fog relative to the previous camera (internal resolution); 0: none
+        bool s_CqMagnify = false;        // 369: the camera moved, the upscaling matrices are valid
         float s_CqInvViewProj[16] = {}, s_CqPrevViewProj[16] = {}, s_CqProjScale = 1.0f;
         GLuint s_CqExactRange = 0, s_CqExactShare = 0, s_CqExactWide = 0;   // 399: the exact depth (display resolution); 0: off
         float s_CqProjZ[2] = { 0.0f, 0.0f };
@@ -114,16 +114,16 @@ namespace Conqueror::FSR2GL
         struct Pipeline
         {
             GLuint Program = 0;
-            std::vector<std::vector<SrvUnit>> Srvs;   // FSR 2 SRV sırası -> doku birimleri (birleşik örnekleyici başına bir)
-            std::vector<GLuint> Uavs;                 // FSR 2 UAV sırası -> görüntü birimi
-            std::vector<GLuint> Cbs;                  // FSR 2 sabit tampon sırası -> UBO bağlama noktası
+            std::vector<std::vector<SrvUnit>> Srvs;   // FSR 2 SRV order -> texture units (one per combined sampler)
+            std::vector<GLuint> Uavs;                 // FSR 2 UAV order -> image unit
+            std::vector<GLuint> Cbs;                  // FSR 2 constant buffer order -> UBO binding point
             GLint MaxTextureUnit = -1;
             GLint MaxImageUnit = -1;
-            GLint CqMaskUnit = -1;   // 354: r_cq_freeze_mask (yalnız birikim geçişi)
-            GLint CqSkyUnit = -1;    // 366: r_cq_sky_depth (yalnız RCAS: gökyüzü pikseli keskinleştirilmez)
-            GLint CqFogUnit = -1;    // 367: r_cq_fog_delta (yalnız birikim geçişi)
+            GLint CqMaskUnit = -1;   // 354: r_cq_freeze_mask (only the accumulation pass)
+            GLint CqSkyUnit = -1;    // 366: r_cq_sky_depth (only RCAS: sky pixels are not sharpened)
+            GLint CqFogUnit = -1;    // 367: r_cq_fog_delta (only the accumulation pass)
             GLint CqExactUnit[3] = { -1, -1, -1 };   // 399: r_cq_exact_range / share / wide (only the accumulation pass)
-            bool HasCq = false;      // 354: cbCq bloğu
+            bool HasCq = false;      // 354: the cbCq block
         };
 
         struct Context
@@ -158,7 +158,7 @@ namespace Conqueror::FSR2GL
             dst[n] = 0;
         }
 
-        // #include "..." -> FSR 2 GLSL klasörü
+        // #include "..." -> the FSR 2 GLSL folder
         class Includer : public glslang::TShader::Includer
         {
         public:
@@ -204,8 +204,8 @@ namespace Conqueror::FSR2GL
             }
         }
 
-        // Çevrilmiş GLSL önbelleği: glslang + SPIRV-Cross bir geçiş için ~30 ms; FSR 2 ilk seçildiğinde ~250 ms takılma yapıyordu.
-        // Anahtar: FSR 2 gölgelendirici klasöründeki tüm dosyalar + geçiş dosyası + tanımlar (çıktı aynı GLSL'dir)
+        // The translated GLSL cache: glslang + SPIRV-Cross take ~30 ms per pass; FSR 2 hitched ~250 ms when first selected. The
+        // key: all files in the FSR 2 shader folder + the pass file + the defines (the output is the same GLSL)
         uint64_t HashBytes(const void* data, size_t size, uint64_t h = 1469598103934665603ull)
         {
             const auto* b = (const unsigned char*)data;
@@ -268,7 +268,7 @@ namespace Conqueror::FSR2GL
             return s_Dir;
         }
 
-        // FSR 2 geçişini derler: Vulkan GLSL -> SPIR-V -> OpenGL GLSL 450 -> GL hesaplama programı
+        // Compiles an FSR 2 pass: Vulkan GLSL -> SPIR-V -> OpenGL GLSL 450 -> a GL compute program
         GLuint CompilePass(Context* c, FfxFsr2Pass pass, uint32_t contextFlags, std::string& error)
         {
             const char* file = PassFile(pass);
@@ -285,10 +285,10 @@ namespace Conqueror::FSR2GL
                 return 0;
             }
             const std::string source((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            // Resmi Vulkan derlemesinin tanımları (External/FidelityFX-FSR2/src/ffx-fsr2-api/CMakeLists.txt) + bu bağlamın permütasyonu.
-            // FP16 ve dalga işlemleri kapalı (OpenGL'de alt grup dörtlü işlemleri yok: SPD paylaşımlı bellek yolu). Geçmiş yeniden
-            // izdüşümü tablosuz başvuru Lanczos'u (REPROJECT_USE_LANCZOS_TYPE 0: Vulkan arka ucunun 32 / 64 dışı dalga genişliğindeki
-            // seçimi); tablo yolu bu arka uçta geçmişi her karede yumuşatıyordu (sabit kamerada 18 karede bulanık)
+            // The defines of the official Vulkan build (External/FidelityFX-FSR2/src/ffx-fsr2-api/CMakeLists.txt) + this context's permutation.
+            // FP16 and wave operations off (OpenGL has no subgroup quad operations: the SPD shared memory path). The history
+            // reprojection uses the reference Lanczos without a table (REPROJECT_USE_LANCZOS_TYPE 0: the Vulkan back end's choice for wave widths
+            // other than 32 / 64); on this back end the table path softened the history every frame (blurry after 18 frames with a still camera)
             std::ostringstream pre;
             pre << "#define FFX_GPU 1\n#define FFX_GLSL 1\n#define FFX_HALF 0\n#define SPD_NO_WAVE_OPERATIONS 1\n"
                 << "#define FFX_FSR2_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF 0\n"
@@ -356,14 +356,14 @@ namespace Conqueror::FSR2GL
                 options.es = false;
                 options.vulkan_semantics = false;
                 options.enable_420pack_extension = true;
-                // SPIRV-Cross'un ürettiği geçici değişkenler (out / inout parametreleri için param_N, FSR 2'nin clippingBox'ı) ilk değersiz
-                // kalıyordu: OpenGL sürücüsü her derlemede "used uninitialized" uyarısı yazıyordu
+                // The temporaries SPIRV-Cross produces (param_N for out / inout parameters, FSR 2's clippingBox) stayed without an initial
+                // value: the OpenGL driver wrote a "used uninitialized" warning on every compile
                 options.force_zero_initialized_variables = true;
                 comp.set_common_options(options);
                 comp.build_dummy_sampler_for_combined_images();
                 comp.build_combined_image_samplers();
-                // Birleşik örnekleyici adı: CQFSR2_<doku>_S<L doğrusal | P nokta | N örnekleyicisiz texelFetch> (GLSL "__" içeren adları
-                // ayıkladığından tek alt çizgi)
+                // The combined sampler name: CQFSR2_<texture>_S<L linear | P point | N texelFetch without a sampler> (a single
+                // underscore, since GLSL rejects names containing "__")
                 for (const auto& combined : comp.get_combined_image_samplers())
                 {
                     const std::string image = comp.get_name(combined.image_id);
@@ -575,7 +575,7 @@ namespace Conqueror::FSR2GL
             r.Texture = (GLuint)(uintptr_t)in->resource;
             r.Owned = false;
             r.Desc = in->description;
-            // descriptorData: GL iç biçimi (GetTextureResource yazar)
+            // descriptorData: the GL internal format (written by GetTextureResource)
             r.InternalFormat = in->descriptorData ? (GLenum)in->descriptorData : MapFormat(in->description.format).Internal;
             r.Integer = MapFormat(in->description.format).Integer;
             return FFX_OK;
@@ -623,7 +623,7 @@ namespace Conqueror::FSR2GL
             auto p = std::make_unique<Pipeline>();
             p->Program = program;
             std::vector<std::string> srvNames, uavNames, cbNames;
-            // Doku (birleşik örnekleyici) ve görüntü değişkenleri: birimler sırayla atanır
+            // Texture (combined sampler) and image variables: the units are assigned in order
             GLint count = 0;
             glGetProgramInterfaceiv(program, GL_UNIFORM, GL_ACTIVE_RESOURCES, &count);
             GLint nextTexture = 0, nextImage = 0;
@@ -645,7 +645,7 @@ namespace Conqueror::FSR2GL
                     const std::string image = uname.substr(7, uname.size() - 7 - 3);
                     if (image == "r_cq_sky_depth")
                     {
-                        // 366: motorun sahne derinliği (RCAS gökyüzünü keskinleştirmez)
+                        // 366: the engine's scene depth (RCAS does not sharpen the sky)
                         const GLint unit = nextTexture++;
                         glProgramUniform1i(program, values[1], unit);
                         p->CqSkyUnit = unit;
@@ -654,7 +654,8 @@ namespace Conqueror::FSR2GL
                     }
                     if (image == "r_cq_fog_delta")
                     {
-                        // 367: motorun sis farkı dokusu (birikim geçişi), SDK'nın kaynak tablosunda yok
+                        // 367: the engine's fog delta texture (the accumulation pass), not in the SDK's
+                        // resource table
                         const GLint unit = nextTexture++;
                         glProgramUniform1i(program, values[1], unit);
                         p->CqFogUnit = unit;
@@ -672,7 +673,7 @@ namespace Conqueror::FSR2GL
                     }
                     if (image == "r_cq_freeze_mask")
                     {
-                        // 354: motorun maskesi, SDK'nın kaynak tablosunda yok
+                        // 354: the engine's mask, not in the SDK's resource table
                         const GLint unit = nextTexture++;
                         glProgramUniform1i(program, values[1], unit);
                         p->CqMaskUnit = unit;
@@ -708,7 +709,7 @@ namespace Conqueror::FSR2GL
                 glGetProgramResourceName(program, GL_UNIFORM_BLOCK, (GLuint)b, sizeof(nameBuf), nullptr, nameBuf);
                 std::string bname = nameBuf;
                 if (bname.size() > 2 && bname.compare(bname.size() - 2, 2, "_t") == 0)
-                    bname.resize(bname.size() - 2);   // cbFSR2_t -> cbFSR2 (SDK'nın aradığı ad)
+                    bname.resize(bname.size() - 2);   // cbFSR2_t -> cbFSR2 (the name the SDK looks for)
                 if (bname == "cbCq")
                 {
                     glUniformBlockBinding(program, (GLuint)b, kCqUniformBinding);
@@ -909,7 +910,7 @@ namespace Conqueror::FSR2GL
                 glMemoryBarrier(GL_ALL_BARRIER_BITS);
             }
             c->Jobs.clear();
-            // Örnekleyici nesneleri ve görüntüler bırakılır: motorun sonraki çizimleri doku parametrelerini kullanır
+            // The sampler objects and images are released: the engine's next draws use the texture parameters
             for (GLint u = 0; u <= maxTex; ++u)
             {
                 glBindSampler((GLuint)u, 0);

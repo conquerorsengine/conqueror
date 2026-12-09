@@ -55,7 +55,7 @@ namespace Conqueror
 
         struct AutomationState
         {
-            // frame_time: işaretten sonraki en uzun kare (duvar saati, kare başından kare başına; 293 Hub sayfa geçişi donması)
+            // frame_time: the longest frame after the mark (wall clock, frame start to frame start; 293 Hub page switch freeze)
             std::chrono::steady_clock::time_point LastFrameStart{};
             double LongestFrameMs = 0.0;
             bool Active = false;
@@ -69,8 +69,8 @@ namespace Conqueror
             ImVec2 MousePos = { 0.0f, 0.0f };
             bool HasMousePos = false;
             std::string PendingScreenshot;
-            // screenshot_frames <önek> <n>: sonraki n karenin her biri <önek>_<i>.png (komut akışını bekletmez; sürükle-bırak
-            // gibi girdilerin tam o karesini görmek için)
+            // screenshot_frames <prefix> <n>: each of the next n frames into <prefix>_<i>.png (does not hold the command
+            // flow; to see the exact frame of inputs like drag and drop)
             std::string ShotSequencePrefix;
             int ShotSequenceLeft = 0;
             int ShotSequenceIndex = 0;
@@ -87,12 +87,13 @@ namespace Conqueror
             double TimeoutSeconds = 300.0;
             std::map<std::string, Automation::CommandHandler> Commands;
             uint64_t Frame = 0;
-            std::vector<std::pair<int, uint64_t>> PadReleases;   // gamepad tap: (düğme, bırakılacağı kare)
+            std::vector<std::pair<int, uint64_t>> PadReleases;   // gamepad tap: (button, the frame to release on)
 
-            // wait_until <ms> <komut...>: iç komut başarılı olana ya da süre dolana kadar her karede yeniden denenir
+            // wait_until <ms> <command...>: the inner command is retried every frame until it succeeds or the time
+            // runs out
             bool RetryActive = false;
-            bool Retrying = false;            // wait_until denemesi sürerken ara raporlar yutulur
-            std::string RetryLastReport;      // son denemenin raporu (sonuçla birlikte yazılır)
+            bool Retrying = false;            // interim reports are swallowed while a wait_until attempt is running
+            std::string RetryLastReport;      // the report of the last attempt (written together with the result)
             ScriptLine RetryLine;
             int RetryOuterNumber = 0;
             std::chrono::steady_clock::time_point RetryDeadline{};
@@ -341,12 +342,12 @@ namespace Conqueror
                 st.RetryDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds((int)argf(1, 1000));
                 st.RetryLastError.clear();
                 handled = true;
-                // Sonuç (OK/FAIL) koşul çözülünce yazılır
+                // The result (OK/FAIL) is written when the condition resolves
                 return true;
             }
             if (cmd == "frame_time")
             {
-                // frame_time mark | expect_max <ms>: işaretten bu yana en uzun kare süresi (donma / takılma testleri)
+                // frame_time mark | expect_max <ms>: the longest frame time since the mark (freeze / hitch tests)
                 if (t.size() >= 2 && t[1] == "mark")
                 {
                     st.LongestFrameMs = 0.0;
@@ -363,8 +364,8 @@ namespace Conqueror
             }
             if (cmd == "stall")
             {
-                // stall <ms>: ana döngüyü gerçekten bekletir (pencere arkada kalınca / Alt+Tab'da sürücünün takas beklemesi gibi);
-                // sleep'ten farkı: o sürede hiç kare çizilmez
+                // stall <ms>: really holds the main loop (like the driver's swap wait when the window goes to the back / on
+                // Alt+Tab); unlike sleep, no frames are drawn at all during that time
                 std::this_thread::sleep_for(std::chrono::milliseconds((int)argf(1, 1000)));
                 return true;
             }
@@ -394,7 +395,7 @@ namespace Conqueror
             }
             if (cmd == "crash_test")
             {
-                // crash_test <segv|abort|fpe|throw>: çökme raporlayıcısını doğrula (süreç sonlanır)
+                // crash_test <segv|abort|fpe|throw>: verify the crash reporter (the process ends)
                 Automation::Report("CRASH_TEST " + (t.size() > 1 ? t[1] : std::string("segv")));
                 CrashHandler::TriggerTestCrash(t.size() > 1 ? t[1] : std::string("segv"));
             }
@@ -455,7 +456,7 @@ namespace Conqueror
             }
             if (cmd == "click_item_offset")
             {
-                // click_item_offset <label> <dx> <dy> [window] [kaçıncı eşleşme]: öğenin ortasından (dx, dy) uzağa tıkla
+                // click_item_offset <label> <dx> <dy> [window] [which match]: click (dx, dy) away from the item's centre
                 if (t.size() < 4) { error = "click_item_offset <label> <dx> <dy> [window] [occurrence]"; return false; }
                 const char* window = t.size() > 4 && t[4] != "-" ? t[4].c_str() : nullptr;
                 const int occurrence = t.size() > 5 ? std::atoi(t[5].c_str()) : 0;
@@ -466,8 +467,8 @@ namespace Conqueror
             }
             if (cmd == "drag_window" || cmd == "rdrag_window" || cmd == "mdrag_window")
             {
-                // drag_window <pencere> <pencere>: birinci pencerenin ortasından ikincinin ortasına (sağ / orta tuşla: rdrag_ / mdrag_).
-                // Pencere adı görünen ad ya da ### kimliği ("Viewport", "Hierarchy")
+                // drag_window <window> <window>: from the middle of the first window to the middle of the second (with the right /
+                // middle button: rdrag_ / mdrag_). The window name is the shown name or the ### ID ("Viewport", "Hierarchy")
                 if (t.size() < 3) { error = cmd + " <from window> <to window>"; return false; }
                 auto find = [](std::string name) -> ImGuiWindow* {
                     std::replace(name.begin(), name.end(), '_', ' ');   // "Content_Browser" -> "Content Browser"
@@ -495,7 +496,7 @@ namespace Conqueror
             }
             if (cmd == "expect_popup")
             {
-                // expect_popup <none|any>: açık bir açılır menü / bağlam menüsü var mı
+                // expect_popup <none|any>: is there an open popup / context menu
                 const bool open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
                 const bool want = t.size() > 1 && t[1] == "any";
                 Automation::Report(std::string("popup open: ") + (open ? "yes" : "no"));
@@ -504,7 +505,7 @@ namespace Conqueror
             }
             if (cmd == "drag_item")
             {
-                // drag_item <label> <dx> <dy> [window] [kaçıncı eşleşme]
+                // drag_item <label> <dx> <dy> [window] [which match]
                 if (t.size() < 4) { error = "drag_item <label> <dx> <dy> [window] [occurrence]"; return false; }
                 const char* window = t.size() > 4 && t[4] != "-" ? t[4].c_str() : nullptr;
                 const int occurrence = t.size() > 5 ? std::atoi(t[5].c_str()) : 0;
@@ -521,7 +522,8 @@ namespace Conqueror
             }
             if (cmd == "expect_item_size")
             {
-                // expect_item_size <label> <min genişlik> <min yükseklik> [window]: pencere / öğe en az bu boyutta
+                // expect_item_size <label> <min width> <min height> [window]: the window / item is at least this
+                // size
                 if (t.size() < 4) { error = "expect_item_size <label> <minW> <minH> [window]"; return false; }
                 const auto* item = CQAutomation::FindItem(t[1].c_str(), t.size() > 4 ? t[4].c_str() : nullptr, 0);
                 if (!item) { error = "item '" + t[1] + "' not found"; return false; }
@@ -597,7 +599,7 @@ namespace Conqueror
             }
             if (cmd == "key_down" || cmd == "key_up")
             {
-                // Tuşu basılı tut / bırak (oyun girdisi testleri: yürüme, koşma)
+                // Hold / release a key (game input tests: walking, running)
                 if (t.size() < 2) { error = cmd + " needs a key name"; return false; }
                 ImGuiKey k = KeyFromName(t[1]);
                 if (k == ImGuiKey_None) { error = "unknown key '" + t[1] + "'"; return false; }
@@ -624,8 +626,8 @@ namespace Conqueror
             }
             if (cmd == "gamepad")
             {
-                // gamepad connect [ad...] | disconnect | down <düğme> | up <düğme> | tap <düğme> | axis <eksen> <değer>
-                // düğme: a b x y lb rb back start guide ls rs up right down left (ya da 0..14); eksen: lx ly rx ry lt rt (ya da 0..5)
+                // gamepad connect [name...] | disconnect | down <button> | up <button> | tap <button> | axis <axis> <value>; buttons:
+                // a b x y lb rb back start guide ls rs up right down left (or 0..14); axes: lx ly rx ry lt rt (or 0..5)
                 if (t.size() < 2) { error = "gamepad connect|disconnect|down|up|tap|axis ..."; return false; }
                 auto button = [](const std::string& n) {
                     static const char* kNames[] = { "a", "b", "x", "y", "lb", "rb", "back", "start", "guide", "ls", "rs", "up", "right", "down", "left" };
@@ -667,7 +669,8 @@ namespace Conqueror
             }
             if (cmd == "expect_nav_cursor")
             {
-                // expect_nav_cursor visible|hidden: klavye gezinme imleci (mavi çerçeve) görünüyor mu (378)
+                // expect_nav_cursor visible|hidden: is the keyboard navigation cursor (a blue frame)
+                // visible (378)
                 if (t.size() < 2 || (t[1] != "visible" && t[1] != "hidden")) { error = "expect_nav_cursor visible|hidden"; return false; }
                 const bool visible = GImGui && GImGui->NavCursorVisible && GImGui->NavId != 0;
                 Automation::Report(std::string("NAV_CURSOR ") + (visible ? "visible" : "hidden"));
@@ -721,7 +724,7 @@ namespace Conqueror
             std::string joined;
             for (const auto& tok : line.Tokens) joined += (joined.empty() ? "" : " ") + tok;
             if (ok && st.RetryActive && ToLower(line.Tokens[0]) == "wait_until")
-                return; // sonuç koşul çözülünce raporlanır
+                return; // the result is reported when the condition resolves
             if (ok)
             {
                 Automation::Report("OK   " + std::to_string(line.Number) + ": " + joined);
@@ -809,7 +812,8 @@ namespace Conqueror
             error = "empty command";
             return false;
         }
-        // Önce yerleşik komutlar (click, key, type ...) — kayıtlı komutlar bunları birleştirebilsin
+        // The built-in commands (click, key, type ...) first — so registered commands can combine
+        // them
         {
             ScriptLine builtin;
             builtin.Tokens = tokens;
@@ -871,7 +875,8 @@ namespace Conqueror
         auto& st = State();
         if (st.Retrying)
         {
-            // wait_until her karede komutu yeniden dener: yalnızca son denemenin raporu saklanır
+            // wait_until retries the command every frame: only the report of the last attempt is
+            // kept
             st.RetryLastReport = line;
             return;
         }
@@ -895,7 +900,7 @@ namespace Conqueror
                 st.LongestFrameMs = std::max(st.LongestFrameMs, std::chrono::duration<double, std::milli>(now - st.LastFrameStart).count());
             st.LastFrameStart = now;
         }
-        // gamepad tap: birkaç kare sonra bırak
+        // gamepad tap: release a few frames later
         for (auto it = st.PadReleases.begin(); it != st.PadReleases.end();)
         {
             if (st.Frame >= it->second)
@@ -927,7 +932,7 @@ namespace Conqueror
         if (std::chrono::steady_clock::now() < st.SleepUntil)
             return;
 
-        // wait_until: iç komutu sessizce dene
+        // wait_until: try the inner command silently
         if (st.RetryActive)
         {
             std::string error;
@@ -964,7 +969,7 @@ namespace Conqueror
                 ++st.Failures;
                 Report("FAIL " + std::to_string(st.RetryOuterNumber) + ": " + joined + " -> timed out: " + error);
             }
-            // Komut kare beklemesi istemiş olabilir; her durumda bu kare bitti
+            // The command may have asked to wait for frames; in every case this frame is done
             if (st.RetryActive || st.WaitFrames > 0 || !st.InputQueue.empty() || !st.PendingScreenshot.empty())
                 return;
         }
@@ -1017,7 +1022,7 @@ namespace Conqueror
                 break;
             case InputStepType::MouseWheel:
                 io.AddMouseWheelEvent(0.0f, step.Y);
-                Input::AddMouseScrollDelta(step.Y);   // gerçek tekerlek gibi motorun Input'una da (kamera yakınlaştırma)
+                Input::AddMouseScrollDelta(step.Y);   // also into the engine's Input like a real wheel (camera zoom)
                 break;
             case InputStepType::Key:
                 if (ImGuiKey mod = ModKeyFor(step.Key); mod != ImGuiKey_None)

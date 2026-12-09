@@ -33,7 +33,7 @@ uniform float u_Thickness = 0.5;
 uniform float u_MaxRoughness = 0.6;
 uniform float u_Frame = 0.0;
 uniform int u_Mode = 0;
-uniform sampler2D u_Source;       // mod 1: bu karenin izi
+uniform sampler2D u_Source;       // mode 1: this frame's trace
 uniform sampler2D u_History;      // mode 1: the accumulation of the previous frames
 uniform sampler2D u_HitDistance;  // mode 1: this frame's hit distance
 uniform vec3 u_CameraPos;

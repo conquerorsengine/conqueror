@@ -52,7 +52,7 @@ namespace Conqueror
         PlayerJoinBehavior JoinBehavior = PlayerJoinBehavior::JoinOnButtonPress;
         bool AllowKeyboardPlayer = true;  // a keyboard player joins with Enter / Space
         // Runtime
-        std::vector<int> JoinedDevices;   // gamepad kimlikleri (-1 klavye)
+        std::vector<int> JoinedDevices;   // gamepad IDs (-1 keyboard)
         int PlayerCount = 0;
     };
 

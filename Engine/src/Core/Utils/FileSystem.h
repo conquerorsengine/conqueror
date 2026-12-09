@@ -42,7 +42,7 @@ namespace Conqueror
         CQ_API bool IsFile(const std::string& path);
         CQ_API bool IsDirectory(const std::string& path);
 
-        // Dosya okuma/yazma
+        // File read / write
         CQ_API bool ReadFile(const std::string& path, std::string& outContent);
         CQ_API bool ReadFileBinary(const std::string& path, std::vector<uint8_t>& outData);
         CQ_API bool WriteFile(const std::string& path, const std::string& content);
@@ -57,7 +57,7 @@ namespace Conqueror
         CQ_API bool MoveFile(const std::string& src, const std::string& dest);
         CQ_API bool Rename(const std::string& oldPath, const std::string& newPath);
 
-        // Dosya bilgileri
+        // File info
         CQ_API uint64_t GetFileSize(const std::string& path);
         CQ_API uint64_t GetLastWriteTime(const std::string& path);
         CQ_API std::string GetExtension(const std::string& path);
@@ -77,7 +77,7 @@ namespace Conqueror
         // Locate a resource regardless of CWD/exe location (Engine/src/..., Resources/..., CQ:...)
         CQ_API std::string ResolveResourcePath(const std::string& path);
 
-        // Dizin listeleme
+        // Directory listing
         CQ_API std::vector<std::string> ListFiles(const std::string& directory, bool recursive = false);
         CQ_API std::vector<std::string> ListDirectories(const std::string& directory, bool recursive = false);
         CQ_API std::vector<std::string> ListFilesWithExtension(const std::string& directory, const std::string& extension, bool recursive = false);

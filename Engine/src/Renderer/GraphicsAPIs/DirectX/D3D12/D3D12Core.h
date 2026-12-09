@@ -124,7 +124,7 @@ namespace Conqueror::DX12
         void EndOcclusion(uint32_t index);
         bool ReadOcclusion(uint32_t index, uint64_t serial, bool wait, uint64_t& samples);
 
-        // HLSL -> bayt kodu (d3dcompiler_47)
+        // HLSL -> bytecode (d3dcompiler_47)
         static bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
 
         void Barrier(ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after, UINT subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);

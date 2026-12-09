@@ -52,7 +52,7 @@ namespace Conqueror::Scripting
 
         struct Transition
         {
-            int From = -1;      // durum dizini; -1: Any State
+            int From = -1;      // the state index; -1: Any State
             int To = 0;
             When Mode = When::AfterSeconds;
             std::string Value;

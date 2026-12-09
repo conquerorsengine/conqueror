@@ -100,7 +100,7 @@ namespace Conqueror
         std::string factoryName = "Create" + className;
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Factory function name: {0}", factoryName);
         
-        // DLL'den factory fonksiyonunu al
+        // Get the factory function from the DLL
         typedef ScriptableEntity* (*CreateFunc)();
         CQ_CORE_INFO("ScriptEngine::CreateScriptInstance - Calling GetFunction...");
         CreateFunc createFunc = (CreateFunc)it->second->GetFunction(factoryName);

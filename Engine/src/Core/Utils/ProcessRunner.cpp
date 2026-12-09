@@ -254,7 +254,7 @@ namespace Conqueror
                     break;
                 continue;
             }
-            break; // 0 = EOF, -1 = EAGAIN/hata
+            break; // 0 = EOF, -1 = EAGAIN / error
         }
         return out;
     }

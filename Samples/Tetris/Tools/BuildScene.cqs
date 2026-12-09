@@ -126,7 +126,7 @@ var tCell = Sprite("CellTemplate", "Assets/Textures/cell.png", 0, 0, -1, 1, 1, {
 EntitySetComponentField(tCell, "SpriteRenderer", "PixelsPerUnit", 64);
 EntitySetActive(tCell, false);
 
-// ------------------------------------------------------------------ Efektler
+// ------------------------------------------------------------------ Effects
 var sparks = CreateEntity("FX_Sparks");
 EntitySetPosition(sparks, 0, 0, 1);
 EntityAddComponent(sparks, "ParticleSystem");
@@ -218,7 +218,7 @@ Text("TitleHint", title, "ARROWS / WASD  MOVE      UP / X  ROTATE      Z  ROTATE
 Button("PlayBtn", title, "PLAY", 0, -5.6 * PX, 300);
 Text("Credit", title, "MADE WITH CONQUEROR'S ENGINE", 0, -11.6 * PX, 900, 30, 14, dim, "Center");
 
-// Duraklatma
+// Pause
 var pause = Layer("PauseUI", canvas, 0.62);
 Glow(Text("PausedText", pause, "PAUSED", 0, 5.2 * PX, 900, 120, 84, white, "Center"), {r: 0.3, g: 0.55, b: 1, a: 0.9});
 Button("ResumeBtn", pause, "RESUME", 0, 1.6 * PX, 360);
@@ -238,7 +238,7 @@ foreach (var s in [musicSlider, sfxSlider]) {
     EntitySetComponentField(s, "UISlider", "HandleColor", {r: 0.9, g: 0.95, b: 1, a: 1});
 }
 
-// Oyun bitti
+// Game over
 var over = Layer("GameOverUI", canvas, 0.66);
 Glow(Text("GameOverText", over, "GAME OVER", 0, 6.0 * PX, 1200, 130, 92, {r: 1, g: 0.45, b: 0.55, a: 1}, "Center"), {r: 1, g: 0.2, b: 0.35, a: 0.9});
 Text("FinalScoreLabel", over, "SCORE", 0, 3.4 * PX, 600, 40, 24, dim, "Center");

@@ -42,7 +42,7 @@ print(cnt.Next());
 // Bound method
 var speak = d.Speak;
 print(speak());
-// dinamik alan
+// a dynamic field
 a.color = "black";
 print(a.color);
 // static field access from inside the class

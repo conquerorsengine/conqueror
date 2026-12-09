@@ -51,7 +51,7 @@ namespace Conqueror::Editor
     {
         constexpr float kToolbarHeight = 30.0f;
 
-        // Araç çubuğu düğmesi: etkinse vurgu renginde
+        // Toolbar button: in the accent colour if active
         bool ToolbarButton(const char* label, bool active, const char* tooltip, float width = 0.0f)
         {
             const ImVec4* colors = ImGui::GetStyle().Colors;
@@ -72,7 +72,7 @@ namespace Conqueror::Editor
             return pressed;
         }
 
-        // Açılır ok (yanındaki düğmenin ayarları)
+        // A drop-down arrow (the settings of the button next to it)
         bool DropdownArrow(const char* id, const char* tooltip)
         {
             ImGui::SameLine(0.0f, 0.0f);
@@ -154,13 +154,16 @@ namespace Conqueror::Editor
 
     void ViewportPanel::OnUpdate(Timestep ts)
     {
-        // Gizmo kullanılıyorsa, viewport odakta değilse veya ImGui text girişi aktifse kamera güncellenmez (yazı yazarken kamera
-        // kaçmasın). Oyun çalışırken de WASD/QE ile gezilir: klavye oyuna yalnız Game görünümü odaktayken gider.
+        // The camera is not updated if a gizmo is in use, the viewport is not focused or an ImGui text input is active (so the
+        // camera does not run off while typing). While the game runs you can fly with WASD/QE too: the keyboard goes to the game
+        // only while the Game view is focused.
         const bool wantText = ImGui::GetIO().WantTextInput;
-        // Tekerlek: yalnız fare görünümün üstündeyken (odak başka paneldeyken de; Inspector'da kaydırınca kamera oynamaz)
+        // Wheel: only while the mouse is over the view (even with the focus on another panel; scrolling in the Inspector
+        // does not move the camera)
         m_EditorCamera.SetScrollEnabled(m_ViewportHovered);
-        // Fare ile gezinme yalnız basılı tuşların hepsi görünümün içinde basıldıysa. Sağ tık pencere odağını değiştirmez: Hierarchy'de
-        // sağ tıklayıp basılı tutarak görünüme gelince görünüm odakta kaldığı için kamera dönmeye başlıyordu
+        // Mouse navigation only if all the held buttons were pressed inside the view. A right click does not change the window focus:
+        // when you right-clicked in the Hierarchy and came into the view holding it, the camera started rotating since the view stayed
+        // focused
         bool mouseInView = true;
         for (int b = 0; b < 3; ++b)
             if (Input::IsMouseButtonPressed((MouseCode)b) && !m_MouseDownInView[b])
@@ -173,15 +176,15 @@ namespace Conqueror::Editor
 
         if (!m_Framebuffer || m_ViewportSize.x <= 0 || m_ViewportSize.y <= 0)
         {
-            // Sahne görünümü gizli (Game sekmesi önde): çizilmez, ama düzenleme modunda düzenleyici sistemleri (kısıtlar, eğriler,
-            // Wind Zone, parçacık önizlemesi) yine her karede çalışır (Unity gibi; Game görünümü güncel sahneyi gösterir)
+            // The scene view is hidden (the Game tab in front): not drawn, but in edit mode the editor systems (constraints,
+            // splines, Wind Zone, particle preview) still run every frame (as in Unity; the Game view shows the current scene)
             if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
                 m_Context->UpdateEditorSystems(ts);
             return;
         }
 
         RenderViewWarm(ts, true);
-        // 364: Viewport kaydı (Record Viewport öndeyken başlatıldı): ısınma yeniden çizimlerinden sonra gösterilen son görüntü
+        // 364: Viewport recording (started while Record Viewport was in front): the last image shown after the warm-up redraws
         if (m_RecordSource && Recorder::IsRecording())
             Recorder::SubmitFrame(m_Framebuffer->GetColorAttachmentRendererID(0), (uint32_t)m_ViewportSize.x, (uint32_t)m_ViewportSize.y,
                                   ts.GetSeconds());
@@ -192,7 +195,8 @@ namespace Conqueror::Editor
         RenderView(ts, updateScene);
         bool sizeOnly = false;
         uint32_t warmup = m_PostStack.TakeTemporalWarmup(nullptr, &sizeOnly);
-        // 386: yalnız boyut değiştiyse (panel sürüklenirken her kare) ısınma yayılır: gösterilen her karede bir ek çizim (GamePanel gibi)
+        // 386: the warm-up spreads only if the size changed (every frame while the panel is dragged): one extra draw on every shown frame
+        // (like GamePanel)
         if (warmup > 0 && sizeOnly)
         {
             m_PendingWarmup = warmup;
@@ -201,28 +205,29 @@ namespace Conqueror::Editor
         else if (warmup > 0)
             m_PendingWarmup = 0;
         else if (m_PendingWarmup > 0)
-            --m_PendingWarmup;   // gösterilen kare bir örnek ekledi
+            --m_PendingWarmup;   // the shown frame added a sample
         if (warmup == 0 && m_PendingWarmup > 0)
         {
             warmup = 1;
             --m_PendingWarmup;
         }
-        // 291: düzenlerken silinen / gizlenen nesnenin arkası aynı karede birikir (PostProcessStack::TakeDisocclusionWarmup)
+        // 291: while editing, what is behind a deleted / hidden object accumulates in the same frame
+        // (PostProcessStack::TakeDisocclusionWarmup)
         if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
             warmup = std::max(warmup, m_PostStack.TakeDisocclusionWarmup(Renderer3D::HasVanishedObjects(&m_PostStack) ||
                                                                            Renderer3D::HasAppearedObjects(&m_PostStack)));
         for (uint32_t i = 0; i < warmup; ++i)
         {
             RenderView(Timestep(0.0f), false);
-            // İlk yeniden çizim zamansal yöntemi baştan başlattıysa (bayat kare başka bir yöntemle çizilmişti, geçmişten atıldı) ısınma
-            // yeni yöntemin döngüsüyle sürer
+            // If the first redraw restarted the temporal method (the stale frame was drawn with another method and was dropped from the
+            // history) the warm-up goes on with the new method's cycle
             if (i == 0)
                 warmup = std::max(warmup, 1u + m_PostStack.TakeTemporalWarmup());
         }
     }
 
-    // Sahneyi görünümün boyutunda çiz. updateScene = false: yalnız çizim (panel boyutu ImGui karesinde değişince aynı karede yeni boyutta
-    // yeniden çizilir; düzenleyici sistemleri ikinci kez ilerlemez)
+    // Draw the scene at the view's size. updateScene = false: drawing only (when the panel size changes in the ImGui frame it is redrawn
+    // at the new size in the same frame; the editor systems do not advance a second time)
     static uint64_t SelectionKey()
     {
         uint64_t key = 1469598103934665603ull;
@@ -237,13 +242,13 @@ namespace Conqueror::Editor
         const uint32_t width = static_cast<uint32_t>(m_ViewportSize.x);
         const uint32_t height = static_cast<uint32_t>(m_ViewportSize.y);
 
-        // 1. Sahneyi bu görünümün HDR hedefine çiz (görünüme özel çizim modu ile). Izgara geçen karede son görüntünün üstüne çizildiyse
-        // opak çizimler kaydedilir: ızgaranın nesnelerin arkasında kalan kısmı onlardan tam derinlikle bulunur (355)
+        // 1. Draw the scene into this view's HDR target (with the view-specific draw mode). If the grid was drawn over the final image
+        // last frame, the opaque draws are recorded: the part of the grid behind the objects is found from them with exact depth (355)
         m_PostStack.SetWantDepthReplay(m_GridComposited);
         m_PostStack.BeginScene(width, height);
-        // HDR hattı doğrusal (tam sRGB eğrisi; çıkışta LinearToSRGB ile birebir geri döner)
-        // 2D görünümde Unity Scene görünümü gibi düz gri arka plan; 3D'de ortamın arka plan rengi (gökyüzü üstüne çizilir)
-        // Skybox kapalıyken 3D'de de aynı Unity Scene grisi (eskiden neredeyse siyah kalıyordu)
+        // The HDR pipeline is linear (the exact sRGB curve; it comes back one to one with LinearToSRGB at the output)
+        // In the 2D view a plain grey background like the Unity Scene view; in 3D the environment's background colour (drawn over the sky)
+        // With the Skybox off, the same Unity Scene grey in 3D too (it used to stay almost black)
         glm::vec3 bgSrgb = (m_EditorCamera.Is2D() || !m_ViewOptions.Skybox) ? Scene::EditorBackground2D()
                          : (m_Context ? m_Context->GetRenderSettings().Environment.BackgroundColor : glm::vec3(0.1f));
         glm::vec3 bg = Math::SRGBToLinear(bgSrgb);
@@ -267,8 +272,9 @@ namespace Conqueror::Editor
             Renderer3D::SetDebugView(debugView);
             Renderer3D::SetWireframe(m_Shading == ViewportShading::Wireframe);
             {
-                // Izgara, gizmo ve gösterim seçenekleri sahneyle birlikte TAA'dan geçer: kapatılan ızgara / gizmo çizgisi geçmişte kalıp
-                // bir süre yavaşça siliniyordu. Seçenek değişince zamansal geçmiş yeniden başlar (Realtime görüntüyü değiştirmez)
+                // The grid, gizmo and display options go through TAA with the scene: a grid / gizmo line turned off stayed in the
+                // history and faded slowly for a while. When an option changes the temporal history restarts (Realtime does not change
+                // the image)
                 const EditorViewOptions& a = m_AppliedViewOptions;
                 const EditorViewOptions& b = m_ViewOptions;
                 const bool changed = a.Grid != b.Grid || a.Gizmos != b.Gizmos || a.Skybox != b.Skybox || a.Fog != b.Fog || a.Shadows != b.Shadows
@@ -286,8 +292,8 @@ namespace Conqueror::Editor
                 for (auto& e : EditorState::Get().GetSelectedEntities())
                     if (e && e.GetScene() == m_Context.get())
                         selection.push_back((uint32_t)e);
-                // Seçimi kalkan nesne: gizmo çizgileri (çarpıştırıcı kutusu, ışık menzili ...) sahneyle birlikte TAA'dan geçtiği için
-                // geçmişte kalıp nesnenin kenarlarında ince beyaz çizgi olarak yaklaşık bir saniyede siliniyordu
+                // A deselected object: since the gizmo lines (the collider box, the light range ...) went through TAA with the scene,
+                // they stayed in the history and faded as a thin white line on the object's edges in about a second
                 for (uint32_t id : m_PrevSelection)
                     if (std::find(selection.begin(), selection.end(), id) == selection.end())
                         m_DeselectedGizmos.push_back({ id, 2 });
@@ -302,8 +308,9 @@ namespace Conqueror::Editor
                 else
                     m_Context->RenderEditorView(ts, m_EditorCamera, GetViewportBounds());
             }
-            // Seçimi kalktığı ilk iki karede nesnenin (ve gizmosunun) kutusu TAA'ya hareketli bildirilir: oradaki pikseller sıkı kırpılır,
-            // eski gizmo çizgisi geçmişten hemen silinir (görüntünün geri kalanının geçmişi korunur)
+            // In the first two frames after deselection the box of the object (and its gizmo) is reported to TAA as moving: the pixels
+            // there are clipped tightly, the old gizmo line is removed from the history at once (the history of the rest of the image is
+            // kept)
             for (auto it = m_DeselectedGizmos.begin(); updateScene && it != m_DeselectedGizmos.end();)
             {
                 Entity e{ (entt::entity)it->first, m_Context.get() };
@@ -332,7 +339,7 @@ namespace Conqueror::Editor
                     ++it;
             }
 
-            // Game görünümü etkilenmesin
+            // so the Game view is not affected
             Renderer3D::SetDebugView(Renderer3D::DebugView::Shaded);
             Renderer3D::SetWireframe(false);
         }
@@ -342,30 +349,32 @@ namespace Conqueror::Editor
             m_PostStack.EndScene();
         }
 
-        // Path Tracing: raster kare (ışıklar / ortam / dönüşümler bu karede güncellendi) ışın izlenmiş birikimle değiştirilir
+        // Path Tracing: the raster frame (the lights / environment / transforms were updated this frame) is replaced with the
+        // ray-traced accumulation
         if (m_Context && m_Shading == ViewportShading::PathTracing && !m_EditorCamera.Is2D())
             PathTracer::Render(*m_Context, RenderCamera::FromEditorCamera(m_EditorCamera, width, height), m_PostStack.GetSceneColorTexture(),
                                m_PostStack.GetSceneDepthTexture());
 
-        // 2. Post-process (bloom, SSAO, ton eşleme, renk, AA) -> viewport framebuffer
+        // 2. Post-processing (bloom, SSAO, tone mapping, colour, AA) -> the viewport framebuffer
         m_Framebuffer->Bind();
         RenderCommand::SetClearColor({ 0.1f, 0.1f, 0.1f, 1 });
         RenderCommand::Clear();
         m_Framebuffer->ClearAttachment(1, -1);
 
-        // Post Process Volume'lar sahne görünümünde de (editör kamerasının konumuna göre) etkilidir
+        // The Post Process Volumes are effective in the scene view too (by the editor camera's
+        // position)
         PostProcessSettings post = m_Context ? PostProcessVolumes::Resolve(*m_Context, m_Context->GetRenderSettings().Post, m_EditorCamera.GetPosition()) : PostProcessSettings{};
-        // Hata ayıklama görünümlerinde ton eşleme dışındaki efektler yanıltıcıdır
+        // In the debug views the effects other than tone mapping are misleading
         if (!m_ViewOptions.PostEffects || (m_Shading != ViewportShading::Shaded && m_Shading != ViewportShading::Wireframe &&
                                            m_Shading != ViewportShading::PathTracing))
             post.Enabled = false;
         if (m_Shading == ViewportShading::PathTracing)
         {
-            // 315: Path Tracing, Unreal'daki gibi sahnenin pozlaması, ton eşleyicisi, renk derecelendirmesi ve bloom'uyla gösterilir;
-            // eskiden son işleme tamamen kapalıydı, HDR görüntü ton eşlemesiz kırpılıp soluk ve aşırı parlak çıkıyordu. Işın izlemenin
-            // zaten hesapladığı ekran uzayı efektleri (AO, yansıma, GI) ve kendi birikimiyle çakışan zamansal AA / yükseltme kapalı.
-            // Hacimsel bulutlar açık kalır: yalnız gökyüzü piksellerine (raster derinliği uzak düzlemde) çizilir, path tracer'ın arka planı
-            // bulutsuz gökyüzü küpüdür (Unreal'ın path tracer'ı da bulutları gösterir)
+            // 315: Path Tracing is shown with the scene's exposure, tone mapper, colour grading and bloom as in Unreal; post-processing
+            // used to be fully off, and the HDR image was clipped without tone mapping and came out washed out and overbright. The
+            // screen-space effects ray tracing already computes (AO, reflections, GI) and the temporal AA / upscaling clashing with its own
+            // accumulation are off. Volumetric clouds stay on: they are drawn only on sky pixels (raster depth at the far plane), and the
+            // path tracer's background is the cloudless sky cube (Unreal's path tracer shows the clouds too)
             post.AntiAliasing = AntiAliasingMode::None;
             post.Upscaler = UpscalerMode::None;
             post.TemporalStability = false;
@@ -376,22 +385,22 @@ namespace Conqueror::Editor
             post.VolumetricFog = false;
             post.MotionBlur = false;
         }
-        // 317: Ambient Occlusion görünümü malzeme AO'su x ekran uzayı AO (SSAO) gösterir; eskiden yalnız malzeme AO dokusu çıkıyordu
-        // (dokusu olmayan şablonlarda her yer bembeyaz). Sahnenin SSAO ayarları (yarıçap, yoğunluk, açık / kapalı) kullanılır
+        // 317: the Ambient Occlusion view shows the material AO x the screen-space AO (SSAO); it used to show only the material AO
+        // texture (all white in templates without the texture). The scene's SSAO settings (radius, intensity, on / off) are used
         m_PostStack.SetAmbientOcclusionView(m_Shading == ViewportShading::AmbientOcclusion);
         // 363: debug views (Unlit, Normals, Lighting Only, Metallic / Roughness, Ambient Occlusion) keep the project's anti-aliasing and
         // upscaler; only their effects are off. With FXAA in their place the cubes' thin gaps flickered in the Ambient Occlusion view
         // while flying forward and back (the shaded view was steady)
         m_PostStack.SetDebugViewAntiAliasing(m_ViewOptions.PostEffects && m_Shading != ViewportShading::Shaded && m_Shading != ViewportShading::Wireframe &&
                                              m_Shading != ViewportShading::PathTracing);
-        // Ton eşleme yalnızca saf 2D sahnede kapalı; görünen bir gökyüzü (HDR) her zaman ton eşlenir.
-        // (Boş sahnede gökyüzünün güneşli kısmı kırpılıp beyaza patlıyordu.)
+        // Tone mapping is off only in a pure 2D scene; a visible sky (HDR) is always tone mapped. (In
+        // an empty scene the sunny part of the sky was clipped and blew out to white.)
         const bool skyVisible = m_Context && !m_EditorCamera.Is2D() && m_ViewOptions.Skybox
                              && m_Context->GetRenderSettings().Environment.Sky != SkyMode::SolidColor;
         m_PostStack.Render(post, RenderCamera::FromEditorCamera(m_EditorCamera, width, height), TimeManager::GetTime(),
                            !m_Context || m_Context->HasRenderable3D() || skyVisible);
 
-        // 3. Halo/Flare efekti (güneş ekranda ise)
+        // 3. Halo / Flare effect (if the sun is on screen)
         if (m_Context && m_ViewOptions.PostEffects && (m_Context->IsHaloEnabled() || m_Context->IsFlareEnabled()))
         {
             Entity sunSource = m_Context->GetSunSourceEntity();
@@ -399,7 +408,7 @@ namespace Conqueror::Editor
             {
                 auto& dirLight = sunSource.GetComponent<DirectionalLightComponent>();
                 glm::vec3 lightDir = glm::normalize(dirLight.Direction);
-                // Güneşe doğru, kameradan çok uzak bir nokta
+                // A point toward the sun, very far from the camera
                 glm::vec3 sunPoint = m_EditorCamera.GetPosition() - lightDir * 500.0f;
                 glm::vec4 clip = m_EditorCamera.GetViewProjection() * glm::vec4(sunPoint, 1.0f);
 
@@ -419,8 +428,9 @@ namespace Conqueror::Editor
             }
         }
 
-        // 4. Zamansal kenar yumuşatmada 3D ızgara son görüntünün üstüne (Unity Scene ızgarası / Unreal editör ilkelleri gibi): TAA'ya
-        // girince kamera dönerken önündeki fotoğrafın / nesnenin hareketiyle izdüşülüp soluyordu (273b). Sahne bu karede ertelemediyse çizmez
+        // 4. With temporal anti-aliasing the 3D grid over the final image (like the Unity Scene grid / the Unreal editor primitives): going
+        // into TAA it was reprojected with the motion of the photo / object in front of it and faded while the camera turned (273b). Not
+        // drawn if the scene did not defer it this frame
         if (m_Context)
         {
             const auto& spec = m_Framebuffer->GetSpecification();
@@ -429,8 +439,8 @@ namespace Conqueror::Editor
                                                           m_PostStack.GetObjectVelocityTexture(), &m_PostStack);
         }
 
-        // 4a. Ertelenen editör çizgileri (291 / 331): çarpıştırıcı / ışık / gezinme gizmo'ları ve hata ayıklama çizgileri kenar yumuşatma ve
-        // ton eşlemeden sonra (Unity gizmo'ları gibi); sahne derinliği bu tampona kopyalanır, nesnelerin arkasındaki çizgi gizlenir
+        // 4a. The deferred editor lines (291 / 331): the collider / light / navigation gizmos and the debug lines after anti-aliasing and
+        // tone mapping (like the Unity gizmos); the scene depth is copied into this buffer, the line behind objects is hidden
         if (m_Context && (DebugDraw::HasDeferred() || NavAgents::HasDeferredDebug()))
         {
             const auto& spec = m_Framebuffer->GetSpecification();
@@ -438,8 +448,8 @@ namespace Conqueror::Editor
             m_PostStack.CopySceneDepthTo(m_Framebuffer->GetRendererID(), w, h);
             m_Framebuffer->Bind();
             RenderCommand::SetViewport(0, 0, w, h);
-            // GL durumu geri yüklenir: karışım açık kalınca sonraki karenin son işleme geçişleri (SSR / ışın izlemeli yansımanın birikim
-            // ve birleştirme geçişleri) karışımla çiziliyor, Viewport'ta yansımalar tamamen kayboluyordu
+            // The GL state is restored: with blending left on, the next frame's post-processing passes (the accumulation and composite
+            // passes of SSR / ray-traced reflections) were drawn with blending, and the reflections vanished completely in the Viewport
             const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND);
             GLint depthFunc = GL_LESS, blendSrc = GL_ONE, blendDst = GL_ZERO, blendSrcA = GL_ONE, blendDstA = GL_ZERO;
             glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
@@ -452,7 +462,8 @@ namespace Conqueror::Editor
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             NavAgents::RenderDeferredDebug();
-            // 365: çizgiler sahne derinliğiyle eğim paylı karşılaştırılır (kopyalanan derinlik ve sabit pay yerine)
+            // 365: the lines are compared with the scene depth with a slope margin (instead of the copied depth and
+            // a fixed margin)
             DebugDraw::SetDeferredSceneDepth(m_PostStack.GetSceneDepthTexture(), glm::vec4(0.0f, 0.0f, (float)w, (float)h),
                                              RenderCamera::FromEditorCamera(m_EditorCamera, w, h).Projection);
             DebugDraw::RenderDeferred();
@@ -462,8 +473,8 @@ namespace Conqueror::Editor
             if (blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
         }
 
-        // 4b. Screen UI in Scene (274 / 294): kenar yumuşatma ve ton eşlemeden sonra (Game görünümündeki gibi); sahne derinliği bu tampona
-        // kopyalanır, canvas önündeki nesnelerin arkasında kalır
+        // 4b. Screen UI in Scene (274 / 294): after anti-aliasing and tone mapping (as in the Game view); the scene depth is copied into
+        // this buffer, it stays behind the objects in front of the canvas
         if (m_Context && UISystem::HasDeferredEditorOverlay())
         {
             const auto& spec = m_Framebuffer->GetSpecification();
@@ -474,7 +485,8 @@ namespace Conqueror::Editor
             UISystem::RenderDeferredEditorOverlay();
         }
 
-        // 5. Işık / kamera simgeleri son görüntünün üstüne (Unity gibi): TAA'ya girmez, büyürken / dönerken iz bırakmaz
+        // 5. The light / camera icons over the final image (as in Unity): they do not go into TAA, they leave no trail
+        // when growing / turning
         if (m_Context)
         {
             RenderCommand::SetViewport(0, 0, width, height);
@@ -493,8 +505,9 @@ namespace Conqueror::Editor
 
         if (!visible)
         {
-            // Sekme gizli: kamera/seçim girdisi alma, render etme. Bekleyen boyut da silinir: yoksa OnUpdate onu uygulayıp gizli
-            // görünümü her karede çiziyordu (Play'de Game sekmesi öndeyken sahne iki kez çiziliyor, FPS yarıya düşüyordu)
+            // The tab is hidden: no camera / selection input, no rendering. The pending size is cleared too: otherwise OnUpdate
+            // applied it and drew the hidden view every frame (in Play with the Game tab in front the scene was drawn twice, the
+            // FPS halved)
             m_ViewportFocused = false;
             m_ViewportHovered = false;
             m_ImageHovered = false;
@@ -509,7 +522,7 @@ namespace Conqueror::Editor
 
         DrawToolbar();
 
-        // Görüntü alanı: araç çubuğunun altı
+        // The image area: below the toolbar
         ImVec2 imagePos = ImGui::GetCursorScreenPos();
         ImVec2 avail = ImGui::GetContentRegionAvail();
         glm::vec2 newViewportSize = { (float)(int)avail.x, (float)(int)avail.y };
@@ -518,9 +531,10 @@ namespace Conqueror::Editor
         m_ViewportBounds[1] = { imagePos.x + newViewportSize.x, imagePos.y + newViewportSize.y };
         EditorState::Get().SetViewportBounds(m_ViewportBounds[0], m_ViewportBounds[1]);
 
-        // Panel boyutu değiştiyse (açılışta pencere büyürken ve yerleşim otururken, sekme görünür olunca, elle boyutlandırırken) sahne bu
-        // ImGui karesinde yeni boyutta hemen yeniden çizilir: gösterilen görüntü her zaman panelin boyutundadır. Eskiden yeni boyut bir
-        // sonraki kareye kalıyor, arada eski kare gerilmiş (196) ya da açılışın yavaş ilk karelerinde koyu alan görünüyordu (238)
+        // If the panel size changed (while the window grows and the layout settles at startup, when the tab becomes visible, while
+        // resizing by hand) the scene is redrawn at once at the new size in this ImGui frame: the shown image is always the panel's size.
+        // The new size used to wait for the next frame, and in between the old frame showed stretched (196) or a dark area showed in the
+        // slow first frames of the startup (238)
         const bool validSize = newViewportSize.x > 0.0f && newViewportSize.y > 0.0f;
         if (validSize && newViewportSize != m_ViewportSize)
         {
@@ -539,12 +553,13 @@ namespace Conqueror::Editor
                 else if (!ImGui::IsMouseDown(b))
                     m_MouseDownInView[b] = false;
             }
-            // Sağ tık da görünüme odaklanır (Unity Scene): basılı tutup WASD ile uçmak için önce sol tıklamak gerekmez
+            // A right click focuses the view too (Unity Scene): no need to left-click first to fly with WASD while
+            // holding it
             if (m_ImageHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
                 ImGui::SetWindowFocus();
             if (m_Shading == ViewportShading::PathTracing && !m_EditorCamera.Is2D())
             {
-                // Birikim durumu (Unreal: örnek sayısı / üst sınır)
+                // Accumulation state (Unreal: the sample count / limit)
                 const auto& pt = PathTracer::GetSettings();
                 char info[160];
                 const int spp = PathTracer::GetSampleCount();
@@ -557,14 +572,16 @@ namespace Conqueror::Editor
                 dl->AddRectFilled(ImVec2(pos.x - 6.0f, pos.y - 4.0f), ImVec2(pos.x + sz.x + 6.0f, pos.y + sz.y + 4.0f), IM_COL32(0, 0, 0, 150), 4.0f);
                 dl->AddText(pos, IM_COL32(235, 235, 235, 255), info);
             }
-            // İçerik Tarayıcısından sahneye bırak: prefab / model / sprite / ses (fare ışınının zeminle kesiştiği noktaya)
+            // Drop from the Content Browser into the scene: a prefab / model / sprite / sound (at the point where the
+            // mouse ray meets the ground)
             if (ImGui::BeginDragDropTarget())
             {
                 const ImVec2 imgMin = ImGui::GetItemRectMin();
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
                 {
                     std::string path((const char*)payload->Data, payload->DataSize - 1);
-                    // Malzeme / fizik malzemesi: farenin altındaki nesneye atanır (Unity: malzemeyi nesneye sürükle)
+                    // Material / physics material: assigned to the object under the mouse (Unity: drag the material
+                    // onto the object)
                     if (AssetActions::IsAppliedToEntity(path))
                     {
                         if (Entity hit = PickAt(ImGui::GetMousePos()))
@@ -574,14 +591,15 @@ namespace Conqueror::Editor
                         goto dropDone;
                     }
                     glm::vec3 drop = DropPointOnGround(glm::vec2(ImGui::GetMousePos().x - imgMin.x, ImGui::GetMousePos().y - imgMin.y));
-                    // Betik: seçili nesneye eklenir; diğerleri bırakılan noktada yeni nesne
+                    // Script: added to the selected object; the others as a new object at the drop
+                    // point
                     Entity selected = EditorState::Get().GetSelectedEntity();
                     Entity target = Scripting::ScriptRuntimes::IsScriptFile(path) && selected ? selected : Entity{};
                     Entity created = m_Context ? AssetActions::SpawnFromAsset(m_Context.get(), path, target, target ? nullptr : &drop) : Entity{};
                     if (created && m_SelectionCallback)
                         m_SelectionCallback(created, false);
                 }
-                // İçerik Tarayıcısı > oku: görselin bir dilimi
+                // Content Browser > arrow: a slice of the image
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_SPRITE"))
                 {
                     const std::string path((const char*)payload->Data);
@@ -591,18 +609,21 @@ namespace Conqueror::Editor
                     if (created && m_SelectionCallback)
                         m_SelectionCallback(created, false);
                 }
-                // Create menüsünden (Unreal Place Actors gibi): sürüklerken önizleme imlecin altındaki yüzeye oturur, bırakınca yerleşir
+                // From the Create menu (like Unreal Place Actors): while dragging the preview sits on the surface under the cursor, it
+                // is placed on release
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CQ_CREATE_ENTRY",
                         ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect))
                     UpdatePlacementDrag(std::string((const char*)payload->Data), ImGui::GetMousePos(), payload->IsDelivery());
                 ImGui::EndDragDropTarget();
             }
         dropDone:;
-            // Sürükleme görünümden çıktı ya da bırakılmadan bitti: önizleme kaldırılır (Unreal'de de görünümden çıkınca kaybolur)
+            // The drag left the view or ended without a drop: the preview is removed (in Unreal it disappears when leaving the
+            // view too)
             if (!m_PlaceRoots.empty() && ImGui::GetFrameCount() - m_PlaceSeenFrame > 1)
                 ClearPlacementPreview(true);
-            // 277: sahne bu karede çizildikten sonra seçim değiştiyse (İçerik Tarayıcısından bırakılan fotoğraf / model, menüden
-            // oluşturulan, kopyalanan ya da silinen nesne) görüntü aynı karede yeniden çizilir: gizmo ile nesne aynı karede görünür
+            // 277: if the selection changed after the scene was drawn this frame (a photo / model dropped from the Content Browser,
+            // an object created from the menu, duplicated or deleted) the image is redrawn in the same frame: the gizmo and the
+            // object show in the same frame
             if (SelectionKey() != m_RenderedSelectionKey)
                 RenderViewWarm(Timestep(0.0f), false);
         }
@@ -620,7 +641,7 @@ namespace Conqueror::Editor
 
         DrawOverlays();
 
-        // Harici düzenleme aracı (Terrain fırçası vb.)
+        // An external edit tool (the Terrain brush etc.)
         m_ToolConsumed = false;
         if (m_ToolHook && m_ViewportSize.x > 0.0f)
         {
@@ -672,12 +693,12 @@ namespace Conqueror::Editor
         }
         DrawViewCube();
 
-        // Kısayol: F = seçileni kadraja al
+        // Shortcut: F = frame the selection
         if (m_ViewportFocused && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false) &&
             !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt)
             FrameSelected();
 
-        // Stats katmanı (görüntünün sol üstüne sabit, katlanabilir)
+        // The Stats overlay (fixed at the top left of the image, collapsible)
         if (m_StatsPanel && m_ShowStats && *m_ShowStats && m_ViewportSize.x > 120.0f)
         {
             if (m_Context)
@@ -689,7 +710,7 @@ namespace Conqueror::Editor
         ImGui::End();
     }
 
-    // ------------------------------------------------------------------ Araç çubuğu
+    // ------------------------------------------------------------------ Toolbar
 
     void ViewportPanel::DrawToolbar()
     {
@@ -704,7 +725,7 @@ namespace Conqueror::Editor
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
 
-        // ---- Gölgelendirme modu
+        // ---- Shading mode
         {
             char label[96];
             snprintf(label, sizeof(label), "%s %s  " ICON_FA_CARET_DOWN, ShadingIcon(m_Shading), GetShadingName(m_Shading));
@@ -733,7 +754,7 @@ namespace Conqueror::Editor
                 }
                 if (m_Shading == ViewportShading::PathTracing)
                 {
-                    // Unreal Post Process > Path Tracing ayarları
+                    // Unreal Post Process > Path Tracing settings
                     ImGui::Separator();
                     ImGui::TextDisabled("Path Tracing");
                     auto& pt = PathTracer::GetSettings();
@@ -764,7 +785,7 @@ namespace Conqueror::Editor
                 m_EditorCamera.SetCameraMode(is2D ? EditorCameraMode::Perspective3D : EditorCameraMode::Orthographic2D);
         }
 
-        // ---- Efektler (gökyüzü, sis, gölgeler, post-process)
+        // ---- Effects (sky, fog, shadows, post-processing)
         {
             ImGui::SameLine();
             bool anyEffect = m_ViewOptions.Skybox || m_ViewOptions.Fog || m_ViewOptions.PostEffects;
@@ -783,8 +804,8 @@ namespace Conqueror::Editor
                 ImGui::Checkbox("Shadows", &m_ViewOptions.Shadows);
                 ImGui::Checkbox("Post Processing", &m_ViewOptions.PostEffects);
                 ImGui::Checkbox("2D Sprites / Text", &m_ViewOptions.Sprites2D);
-                // 199: HUD (ekran üstü) canvas'ları UI Editor'de tasarlanır; isteyen sahne görünümünde de görebilir
-                // (dünya uzayı canvas'lar her zaman sahnede)
+                // 199: HUD (screen-space) canvases are designed in the UI Editor; whoever wants can see them in the
+                // scene view too (world-space canvases are always in the scene)
                 ImGui::Checkbox("Screen UI in Scene", &m_ViewOptions.ScreenUIInScene);
                 ImGui::Separator();
                 ImGui::Checkbox("Realtime (Always Refresh)", &m_ViewOptions.Realtime);
@@ -792,7 +813,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // ---- Realtime: tüm efektler (parçacıklar, animasyonlu malzemeler) düzenleyicide canlı
+        // ---- Realtime: all effects (particles, animated materials) live in the editor
         {
             ImGui::SameLine();
             if (ToolbarButton(ICON_FA_CLOCK " Realtime##RealtimeToggle", m_ViewOptions.Realtime,
@@ -843,7 +864,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // ---- Izgara
+        // ---- Grid
         {
             ImGui::SameLine();
             if (ToolbarButton(ICON_FA_BORDER_ALL, m_ViewOptions.Grid, "Toggle grid"))
@@ -874,7 +895,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // ---- Kamera
+        // ---- Camera
         {
             ImGui::SameLine();
             if (ToolbarButton(ICON_FA_VIDEO, false, "Scene camera settings"))
@@ -942,7 +963,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // ---- Orta: oyun çözünürlüğü (Canvas çerçevesi bu orana göre çizilir)
+        // ---- Middle: the game resolution (the Canvas frame is drawn by this ratio)
         {
             auto& gv = GameViewSettings::Get();
             const char* current = gv.Current().Name.c_str();
@@ -968,7 +989,7 @@ namespace Conqueror::Editor
                 ImGui::SetTooltip("Game resolution / aspect (also used by the Game view and Canvas frame)");
         }
 
-        // ---- Sağ: istatistik, kadraj
+        // ---- Right: stats, framing
         {
             const float rightW = 2.0f * (kToolbarHeight + 2.0f) + 8.0f;
             ImGui::SameLine();
@@ -987,7 +1008,7 @@ namespace Conqueror::Editor
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + kToolbarHeight));
     }
 
-    // ------------------------------------------------------------------ Katmanlar
+    // ------------------------------------------------------------------ Layers
 
     void ViewportPanel::DrawWorldLine(ImDrawList* drawList, const glm::vec3& a, const glm::vec3& b, ImU32 color, float thickness) const
     {
@@ -995,7 +1016,7 @@ namespace Conqueror::Editor
         glm::vec4 p1 = viewProj * glm::vec4(a, 1.0f);
         glm::vec4 p2 = viewProj * glm::vec4(b, 1.0f);
 
-        // Yakın düzlem kırpması
+        // Near plane clipping
         const float nearW = 0.001f;
         if (p1.w < nearW && p2.w < nearW)
             return;
@@ -1030,7 +1051,7 @@ namespace Conqueror::Editor
 
     void ViewportPanel::DrawCanvasBounds(ImDrawList* drawList)
     {
-        // Canvas çerçevesi: Game görünümü çözünürlüğüne göre (UISystem ile aynı ölçek)
+        // The Canvas frame: by the Game view resolution (the same scale as UISystem)
         const glm::vec2 screen = m_Context->GetUIScreenSize();
         auto canvasView = m_Context->m_Registry.view<CanvasComponent, TransformComponent>();
         for (auto entity : canvasView)
@@ -1047,7 +1068,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Douglas-Peucker (kapalı çokgen): eps pikselden az sapan noktalar atılır
+        // Douglas-Peucker (a closed polygon): points deviating less than eps pixels are dropped
         std::vector<glm::vec2> SimplifyClosed(const std::vector<glm::vec2>& loop, float eps)
         {
             if (loop.size() < 8)
@@ -1095,9 +1116,9 @@ namespace Conqueror::Editor
             return out.size() >= 3 ? out : loop;
         }
 
-        // Seçim çizgisi için yumuşak dış hat: saydamlık alanının eş değer eğrisi (marching squares, piksel merkezleri arasında doğrusal
-        // ara değer). Eskiden piksel kenarları ~3,5 piksellik hatayla düz parçalara indiriliyordu: yuvarlak sprite'ta (kapsül) çizgi
-        // köşeli bir çokgen olarak eğriyi kesiyordu. Noktalar dilimin sol-alt köşesine göre piksel biriminde (GenerateOutline gibi)
+        // A smooth outline for the selection line: the iso-curve of the alpha field (marching squares, linear interpolation between the pixel
+        // centres). The pixel edges used to be reduced to straight segments with a ~3.5-pixel error: on a round sprite (a capsule) the line
+        // cut the curve as an angular polygon. The points are in pixels relative to the slice's bottom-left corner (like GenerateOutline)
         std::vector<std::vector<glm::vec2>> SmoothSpriteOutline(const uint8_t* rgba, int width, int height, const glm::vec4& rect)
         {
             std::vector<std::vector<glm::vec2>> result;
@@ -1105,7 +1126,8 @@ namespace Conqueror::Editor
             const int w = std::min((int)rect.z, width - x0), h = std::min((int)rect.w, height - y0);
             if (!rgba || w <= 0 || h <= 0)
                 return result;
-            // Izgara: piksel merkezleri + dışta bir sıra boşluk (eğriler kapansın); gx -1..w, gy -1..h. y aşağıdan yukarı
+            // Grid: the pixel centres + a row of empty space outside (so the curves close); gx -1..w, gy -1..h. y bottom
+            // to top
             const int gw = w + 2, gh = h + 2;
             std::vector<float> a((size_t)gw * gh, 0.0f);
             float maxA = 0.0f;
@@ -1117,18 +1139,19 @@ namespace Conqueror::Editor
                     a[(size_t)(y + 1) * gw + (x + 1)] = v;
                     maxA = std::max(maxA, v);
                 }
-            // Görünen kenar: en yüksek saydamlığın yarısı (yarı saydam parıltı sprite'ında da şekil çıkar)
+            // The visible edge: half the highest alpha (a shape comes out of a semi-transparent glow
+            // sprite too)
             const float iso = std::max(0.5f * maxA, 8.0f / 255.0f);
             auto val = [&](int gx, int gy) { return a[(size_t)(gy + 1) * gw + (gx + 1)]; };
             auto pos = [](int gx, int gy) { return glm::vec2((float)gx + 0.5f, (float)gy + 0.5f); };
-            // Kenar kimliği: yatay (gx, gy)-(gx+1, gy) çift, dikey (gx, gy)-(gx, gy+1) tek
+            // Edge ID: horizontal (gx, gy)-(gx+1, gy) even, vertical (gx, gy)-(gx, gy+1) odd
             auto edgeId = [&](int gx, int gy, bool vertical) { return ((int64_t)(gy + 1) * (gw + 1) + (gx + 1)) * 2 + (vertical ? 1 : 0); };
-            std::unordered_map<int64_t, int64_t> next;      // çıkış kenarı -> giriş kenarı (iç taraf solda)
-            std::unordered_map<int64_t, glm::vec2> point;   // kenardaki eğri noktası
+            std::unordered_map<int64_t, int64_t> next;      // exit edge -> entry edge (the inside on the left)
+            std::unordered_map<int64_t, glm::vec2> point;   // the curve point on the edge
             for (int cy = -1; cy < h; ++cy)
                 for (int cx = -1; cx < w; ++cx)
                 {
-                    // Köşeler saat yönünün tersine: sol-alt, sağ-alt, sağ-üst, sol-üst
+                    // The corners counter-clockwise: bottom-left, bottom-right, top-right, top-left
                     const int gxs[4] = { cx, cx + 1, cx + 1, cx };
                     const int gys[4] = { cy, cy, cy + 1, cy + 1 };
                     float v[4];
@@ -1142,7 +1165,8 @@ namespace Conqueror::Editor
                     }
                     if (count == 0 || count == 4)
                         continue;
-                    // Kenar k: köşe k -> köşe k+1. İçten dışa geçen "çıkış", dıştan içe "giriş"
+                    // Edge k: corner k -> corner k+1. Passing from inside to outside is an "exit",
+                    // from outside to inside an "entry"
                     int64_t ids[4];
                     int exits[2], entries[2], ne = 0, nn = 0;
                     for (int k = 0; k < 4; ++k)
@@ -1164,7 +1188,8 @@ namespace Conqueror::Editor
                         next[ids[exits[0]]] = ids[entries[0]];
                     else if (ne == 2 && nn == 2)
                     {
-                        // Eyer: ortası içerideyse çıkış saat yönünün tersindeki sonraki kenara, dışarıdaysa önceki kenara bağlanır
+                        // Saddle: if the middle is inside the exit connects to the next edge counter-clockwise, if outside to the
+                        // previous edge
                         const bool centerIn = 0.25f * (v[0] + v[1] + v[2] + v[3]) >= iso;
                         for (int e = 0; e < 2; ++e)
                         {
@@ -1179,7 +1204,7 @@ namespace Conqueror::Editor
                 const int64_t start = next.begin()->first;
                 std::vector<glm::vec2> loop;
                 int64_t cur = start;
-                const size_t limit = next.size() + 1;   // yürürken silinen kayıtlar sınırı küçültmesin (uzun hat yarıda kesiliyordu)
+                const size_t limit = next.size() + 1;   // so records deleted while walking do not shrink the limit (a long outline was cut in half)
                 size_t guard = 0;
                 while (guard++ <= limit)
                 {
@@ -1193,7 +1218,8 @@ namespace Conqueror::Editor
                     if (cur == start)
                         break;
                 }
-                // Dış sınırlar saat yönünün tersi (delikler atlanır, eski seçim çizgisi gibi)
+                // The outer boundaries counter-clockwise (holes are skipped, like the old selection
+                // outline)
                 float area = 0.0f;
                 for (size_t i = 0; i < loop.size(); ++i)
                 {
@@ -1207,7 +1233,8 @@ namespace Conqueror::Editor
             return result;
         }
 
-        // Sprite'ın görünen şekli (saydam olmayan pikseller, Unity seçim çerçevesi gibi): dilime göre yumuşak dış hat, önbellekli
+        // The sprite's visible shape (the non-transparent pixels, like the Unity selection frame): a smooth outline relative to
+        // the slice, cached
         const std::vector<std::vector<glm::vec2>>* SpriteShapeOutline(const SpriteRendererComponent& sr, glm::vec4& rectOut)
         {
             if (!sr.Texture || sr.Texture->GetPath().empty() || sr.Texture->GetWidth() == 0 || sr.Texture->GetHeight() == 0)
@@ -1219,7 +1246,7 @@ namespace Conqueror::Editor
             if (def && !sr.SpriteName.empty())
                 rect = def->Rect;
             rectOut = rect;
-            // Custom Outline (Sprite Editor) varsa o şekil
+            // If there is a Custom Outline (Sprite Editor), that shape
             if (def && !def->Outlines.empty() && (sr.Rect.z <= 0.0f || !sr.SpriteName.empty()))
                 return &def->Outlines;
             struct Entry
@@ -1243,7 +1270,8 @@ namespace Conqueror::Editor
             int w = 0, h = 0, channels = 0;
             if (unsigned char* rgba = stbi_load(path.c_str(), &w, &h, &channels, 4))
             {
-                // Görünen kenarı izleyen yumuşak dış hat (yuvarlak kısımlar köşeli çokgen olmaz)
+                // A smooth outline following the visible edge (round parts do not become an angular
+                // polygon)
                 entry.Shapes = SmoothSpriteOutline(rgba, w, h, rect);
                 stbi_image_free(rgba);
             }
@@ -1260,7 +1288,8 @@ namespace Conqueror::Editor
             if (!e || !e.HasComponent<TransformComponent>())
                 continue;
             const ImU32 shapeColor = i == 0 ? IM_COL32(255, 150, 30, 230) : IM_COL32(255, 200, 90, 170);
-            // Sprite: kutu yerine görünen şekli (Unity). Sliced / Tiled çizimde ve şekil çıkmazsa kutu
+            // Sprite: the visible shape instead of the box (Unity). The box in Sliced / Tiled drawing
+            // and if no shape comes out
             if (e.HasComponent<SpriteRendererComponent>())
             {
                 const auto& sr = e.GetComponent<SpriteRendererComponent>();
@@ -1289,7 +1318,7 @@ namespace Conqueror::Editor
             if (!ScenePicking::GetLocalBounds(e, mn, mx))
                 continue;
 
-            // Yerel kutuyu dünya dönüşümüyle çiz (döndürülmüş nesnelerde sıkı çerçeve)
+            // Draw the local box with the world transform (a tight frame on rotated objects)
             const glm::mat4& world = e.GetComponent<TransformComponent>().WorldTransform;
             glm::vec3 corners[8];
             for (int k = 0; k < 8; ++k)
@@ -1316,11 +1345,11 @@ namespace Conqueror::Editor
         std::vector<Entity> selectedCopy(selectedEntities.begin(), selectedEntities.end());
         const bool is2D = m_EditorCamera.Is2D();
         ImGuizmo::SetOrthographic(is2D);
-        // Unity / Unreal gibi taşıma ve ölçek okları hep eksenin artı yönünü gösterir (kırmızı = +X). ImGuizmo varsayılanda kameradan
-        // uzağa bakan oku ters çevirip eksi yön işareti olarak üstüne siyah kesik çizgiler çiziyordu (okta siyah tırtıklar); düzlem
-        // kareleri Unity'deki gibi yine kameraya dönük köşeye geçer
+        // As in Unity / Unreal the move and scale arrows always point in the axis's positive direction (red = +X). By default ImGuizmo flipped
+        // the arrow facing away from the camera and drew black dashes on it as a negative direction mark (black notches on the arrow); the plane
+        // squares still move to the corner facing the camera as in Unity
         ImGuizmo::AllowArrowFlip(false);
-        // Rect Tool: 2D'de sprite'ta kendi tutamaçları; diğer durumlarda taşıma gizmosu
+        // Rect Tool: its own handles on a sprite in 2D; the move gizmo in the other cases
         int operation = m_GizmoType;
         if (operation == kGizmoRect)
         {
@@ -1329,7 +1358,7 @@ namespace Conqueror::Editor
             operation = ImGuizmo::TRANSLATE;
         }
 
-        // UI öğesi: yalnızca taşıma; dünya deltası AnchoredPosition'a çevrilir
+        // A UI element: move only; the world delta is turned into AnchoredPosition
         if (primaryEntity.HasComponent<RectTransformComponent>())
         {
             glm::mat4 world = primaryEntity.GetComponent<TransformComponent>().WorldTransform;
@@ -1341,7 +1370,8 @@ namespace Conqueror::Editor
                                  glm::value_ptr(world), nullptr, snap ? snapValues : nullptr);
             if (ImGuizmo::IsUsing())
             {
-                // Mutlak sürükleme: başlangıç konumuna göre toplam yer değiştirme (kare kare delta birikmez)
+                // Absolute drag: the total displacement relative to the start position (no frame-by-frame
+                // delta accumulates)
                 if (!m_UIDragActive)
                 {
                     m_UIDragActive = true;
@@ -1370,7 +1400,7 @@ namespace Conqueror::Editor
         auto& tc = primaryEntity.GetComponent<TransformComponent>();
         glm::mat4 oldLocalTransform = tc.GetTransform();
 
-        // Gizmo dünya uzayında çizilir; ebeveyn matrisi
+        // The gizmo is drawn in world space; the parent matrix
         glm::mat4 parentTransform = glm::mat4(1.0f);
         Entity parent = m_Context->GetEntityParent(primaryEntity);
         if (parent && parent.HasComponent<TransformComponent>())
@@ -1380,7 +1410,7 @@ namespace Conqueror::Editor
         glm::mat4 cameraProjection = m_EditorCamera.GetProjectionMatrix();
         glm::mat4 cameraView = m_EditorCamera.GetViewMatrix();
 
-        // Snap: araç çubuğundan ya da Ctrl basılıyken
+        // Snap: from the toolbar or while Ctrl is held
         auto& es = EditorState::Get();
         bool snap = es.IsSnapEnabled() != ImGui::GetIO().KeyCtrl;
         float snapValue = es.GetSnapValue();
@@ -1394,7 +1424,7 @@ namespace Conqueror::Editor
         if (!ImGuizmo::IsUsing())
             return;
 
-        // Dünya matrisini yerel matrise çevir
+        // Turn the world matrix into the local matrix
         glm::mat4 newLocalTransform = glm::inverse(parentTransform) * transform;
 
         glm::vec3 position, rotation, scale;
@@ -1418,7 +1448,7 @@ namespace Conqueror::Editor
         }
         tc.Scale = scale;
 
-        // Diğer seçili varlıklara aynı delta
+        // The same delta to the other selected entities
         for (auto& entity : selectedCopy)
         {
             if (entity == primaryEntity || !entity || !entity.HasComponent<TransformComponent>())
@@ -1447,13 +1477,14 @@ namespace Conqueror::Editor
         if (view == before)
             return;
 
-        // Yeni görünüm matrisinden kamera açılarını çıkar (EditorCamera: quat(-pitch, -yaw, 0))
+        // Extract the camera angles from the new view matrix (EditorCamera: quat(-pitch, -yaw, 0))
         glm::mat4 camWorld = glm::inverse(view);
         glm::vec3 forward = glm::normalize(-glm::vec3(camWorld[2]));
         glm::vec3 position = glm::vec3(camWorld[3]);
         float pitch = std::asin(std::clamp(-forward.y, -1.0f, 1.0f));
         float yaw = -std::atan2(-forward.x, -forward.z);
-        // Tam dikey bakışta yaw belirsizdir; kameranın sağ vektöründen al
+        // When looking straight up / down the yaw is ambiguous; take it from the camera's right
+        // vector
         if (std::abs(forward.y) > 0.9999f)
         {
             glm::vec3 right = glm::vec3(camWorld[0]);
@@ -1467,7 +1498,7 @@ namespace Conqueror::Editor
         m_EditorCamera.SetFocalPoint(focal);
     }
 
-    // ------------------------------------------------------------------ Seçim
+    // ------------------------------------------------------------------ Selection
 
     Entity ViewportPanel::PickAt(const ImVec2& screenPos)
     {
@@ -1515,7 +1546,8 @@ namespace Conqueror::Editor
         if (glm::dot(dir, dir) < 1e-12f)
             return false;
         dir = glm::normalize(dir);
-        // Görünen yüzey (meshlerde üçgen düzeyinde, arazide yükseklik alanında); önizlemenin kendisi sayılmaz
+        // The visible surface (at triangle level on meshes, on the height field on terrain); the preview
+        // itself does not count
         PickResult hit;
         if (ScenePicking::RaycastSurface(*m_Context, origin, dir, hit, m_PlaceIgnore))
         {
@@ -1523,7 +1555,8 @@ namespace Conqueror::Editor
             normal = hit.Normal;
             return true;
         }
-        // Yüzey yoksa zemin düzlemi (y = 0); o da önde değilse kameradan 10 m ileride
+        // If there is no surface the ground plane (y = 0); if that is not in front either, 10 m
+        // ahead of the camera
         normal = glm::vec3(0.0f, 1.0f, 0.0f);
         if (std::abs(dir.y) > 1e-6f)
         {
@@ -1546,13 +1579,14 @@ namespace Conqueror::Editor
         auto& tc = e.GetComponent<TransformComponent>();
         if (m_EditorCamera.Is2D())
         {
-            // 2D: yalnız düzlemdeki konum (z korunur: sprite 0, 2D kamera 10)
+            // 2D: only the position on the plane (z is kept: sprite 0, 2D camera 10)
             tc.Position.x = point.x;
             tc.Position.y = point.y;
             return;
         }
-        // Sınır kutusunun yüzey normali yönündeki en alt noktası yüzeye değer: yere bırakılan küp zeminin içine gömülmez, duvara
-        // bırakılan nesne duvardan dışarı oturur (Unreal Place Actors gibi). Sınırı olmayan nesne (ışık, ses, kamera) noktaya konur
+        // The lowest point of the bounding box in the direction of the surface normal touches the surface: a cube dropped on the
+        // ground does not sink into it, an object dropped on a wall sits out of the wall (like Unreal Place Actors). An object
+        // without bounds (light, sound, camera) is put at the point
         glm::vec3 offset(0.0f);
         glm::vec3 mn, mx;
         if (ScenePicking::GetLocalBounds(e, mn, mx))
@@ -1573,7 +1607,8 @@ namespace Conqueror::Editor
     {
         if (!m_Context || HierarchyPanel::GetCreatePlacement(id) == HierarchyPanel::CreatePlacement::None)
             return {};
-        // Yüzey, nesne oluşturulmadan önce bulunur (yeni nesne başlangıç konumunda ışına girmesin)
+        // The surface is found before the object is created (so the new object at its start
+        // position does not get in the ray)
         glm::vec3 point(0.0f), normal(0.0f, 1.0f, 0.0f);
         const bool hasPoint = PlacementPoint(screenPos, point, normal);
         Entity e = HierarchyPanel::CreateFromEntry(m_Context.get(), id);
@@ -1590,7 +1625,7 @@ namespace Conqueror::Editor
         if (placement == HierarchyPanel::CreatePlacement::None)
             return;
         m_PlaceSeenFrame = ImGui::GetFrameCount();
-        // Alt nesneli ızgaralar (Tilemap, tahta): önizlemesiz, bırakınca oluşturulur
+        // Grids with child objects (Tilemap, board): no preview, created on release
         if (placement == HierarchyPanel::CreatePlacement::OnDrop)
         {
             if (delivered)
@@ -1602,7 +1637,8 @@ namespace Conqueror::Editor
             ClearPlacementPreview(true);
         if (m_PlaceRoots.empty())
         {
-            // Önizleme nesnesi: girişin oluşturduğu tüm nesneler önizleme sayılır (geri alma kaydına girmez, ışın testinde yok sayılır)
+            // The preview object: all objects the entry creates count as the preview (they do not go into the undo record, they are
+            // ignored in the ray test)
             std::unordered_set<uint32_t> before;
             for (auto h : m_Context->m_Registry.view<IDComponent>())
                 before.insert((uint32_t)h);
@@ -1629,7 +1665,7 @@ namespace Conqueror::Editor
             PlaceOnSurface(m_PlaceRoots.front(), point, normal);
         if (delivered)
         {
-            // Yerleşti: geri alma kaydı bir sonraki karede bunu "Create" adımı olarak alır
+            // Placed: the undo record takes this as a "Create" step on the next frame
             Entity placed = m_PlaceRoots.front();
             EditorState::Get().ClearPlacementPreview();
             m_PlaceRoots.clear();
@@ -1667,7 +1703,7 @@ namespace Conqueror::Editor
         if (!m_PickPending)
             return;
 
-        // Sürükleme olursa (kamera/gizmo) seçim iptal
+        // If a drag happens (camera / gizmo) the selection is cancelled
         ImVec2 d(io.MousePos.x - m_PickStart.x, io.MousePos.y - m_PickStart.y);
         if (d.x * d.x + d.y * d.y > 16.0f || ImGuizmo::IsUsing())
         {
@@ -1682,7 +1718,7 @@ namespace Conqueror::Editor
         Entity hit = PickAt(m_PickStart);
         const bool additive = io.KeyCtrl || io.KeyShift;
         if (!hit && additive)
-            return; // boşluğa Ctrl+tık seçimi korur
+            return; // Ctrl+click on empty space keeps the selection
         if (m_SelectionCallback)
             m_SelectionCallback(hit, additive);
         else if (hit)
@@ -1770,7 +1806,7 @@ namespace Conqueror::Editor
 
     void ViewportPanel::OnEvent(Event& e)
     {
-        // Gizmo kullanılıyorsa kamera event'lerini engelle
+        // Block the camera events if a gizmo is in use
         if (ImGuizmo::IsUsing() || ImGuizmo::IsUsingViewManipulate())
             return;
         m_EditorCamera.OnEvent(e);

@@ -26,7 +26,7 @@ dv = np.abs(v - np.round(v)) * period
 wire_w = 3.2
 d = np.minimum(du, dv)
 alpha = np.clip((wire_w - d) / 1.2 + 0.5, 0.0, 1.0)
-shade = 0.62 + 0.25 * np.clip(1.0 - d / wire_w, 0.0, 1.0)          # telin ortası parlak (yuvarlak tel)
+shade = 0.62 + 0.25 * np.clip(1.0 - d / wire_w, 0.0, 1.0)          # the middle of the wire is bright (a round wire)
 rgb = np.stack([shade * 0.92, shade * 0.95, shade], axis=-1) + rng.normal(0.0, 0.015, (s, s, 1))
 img = np.dstack([np.clip(rgb, 0, 1), alpha])
 Image.fromarray((img * 255 + 0.5).astype(np.uint8)).save(os.path.join(TEX, "ChainLink.png"))
@@ -62,7 +62,7 @@ t = np.arange(n) / rate
 noise = rng.normal(0.0, 1.0, n)
 low = np.zeros(n)
 acc = 0.0
-for i in range(n):                       # tek kutuplu alçak geçiren (zamanla kararır)
+for i in range(n):                       # a single-pole low-pass (darkens over time)
     k = 0.25 * np.exp(-t[i] * 2.2) + 0.02
     acc += k * (noise[i] - acc)
     low[i] = acc

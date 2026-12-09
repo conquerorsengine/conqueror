@@ -649,16 +649,16 @@ namespace Conqueror::StringUtils
     // UTF-8 utilities (stub)
     size_t UTF8Length(const std::string& str)
     {
-        return str.length(); // Basit implementation
+        return str.length(); // A simple implementation
     }
 
     std::string UTF8Substring(const std::string& str, size_t start, size_t length)
     {
-        return str.substr(start, length); // Basit implementation
+        return str.substr(start, length); // A simple implementation
     }
 
     bool IsValidUTF8(const std::string& str)
     {
-        return true; // Basit implementation
+        return true; // A simple implementation
     }
 }

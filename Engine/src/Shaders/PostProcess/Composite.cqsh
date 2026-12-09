@@ -1,5 +1,5 @@
 #language GLSL
-// HDR birleştirme: AO + bloom + pozlama + ton eşleme + renk derecelendirme + vinyet + CA + gren -> sRGB
+// HDR composite: AO + bloom + exposure + tone mapping + colour grading + vignette + CA + grain -> sRGB
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -26,24 +26,25 @@ uniform sampler2D u_Scene;
 uniform sampler2D u_Bloom;
 uniform sampler2D u_AO;
 uniform sampler2D u_Depth;
-uniform vec2 u_AONearFar = vec2(0.1, 1000.0);   // AO büyütmesi için izdüşümün yakın / uzak düzlemi (326)
+uniform vec2 u_AONearFar = vec2(0.1, 1000.0);   // the projection's near / far planes for the AO upscale (326)
 uniform int u_UseBloom = 0;
 uniform int u_UseAO = 0;
-uniform float u_DitherOffset = 0.0;   // 336: titreşim deseninin kaydırması (5.588238 x kare sırası; kamera dururken 0)
-// 290: AO yalnız dolaylı aydınlığa (sahnenin 4. eki, PBRForwardFragment.glsl): renk - dolaylı x (1 - AO). Ek yoksa eski yol (bütün renk)
+uniform float u_DitherOffset = 0.0;   // 336: the shift of the dither pattern (5.588238 x the frame index; 0 while the camera is still)
+// 290: AO only on the indirect lighting (the scene's 4th attachment, PBRForwardFragment.glsl): colour - indirect x (1 - AO). Without the
+// attachment the old path (the whole colour)
 uniform sampler2D u_Indirect;
-uniform sampler2D u_ToeCoverage;      // 356: yerel TAA'nın birikmiş geometri kapsaması (Neutral ton eşleyicinin tabanı gökyüzüne uygulanmaz)
+uniform sampler2D u_ToeCoverage;      // 356: native TAA's accumulated geometry coverage (the Neutral tone mapper's floor is not applied to the sky)
 uniform int u_HasToeCoverage = 0;
 uniform int u_AOIndirectOnly = 0;
 uniform float u_BloomIntensity = 0.6;
 uniform vec3 u_BloomTint = vec3(1.0);
-uniform float u_Exposure = 1.0;        // doğrusal çarpan
-uniform sampler2D u_AutoExposure;      // 1x1: uyumlanmış ortalama log parlaklık
+uniform float u_Exposure = 1.0;        // linear multiplier
+uniform sampler2D u_AutoExposure;      // 1x1: the adapted mean log luminance
 uniform int u_UseAutoExposure = 0;
 uniform vec2 u_AutoExposureRange = vec2(-3.0, 3.0);   // EV
 uniform float u_AutoExposureCompensation = 0.0;
-uniform int u_Tonemapper = 1;          // 0 yok, 1 nötr, 2 ACES, 3 AgX, 4 Reinhard
-uniform int u_LitScene = 1;            // 1: aydınlatılmış 3D içerik var, 0: saf 2D sahne (sprite / karo / UI)
+uniform int u_Tonemapper = 1;          // 0 none, 1 neutral, 2 ACES, 3 AgX, 4 Reinhard
+uniform int u_LitScene = 1;            // 1: there is lit 3D content, 0: a pure 2D scene (sprites / tiles / UI)
 
 uniform int u_UseGrading = 0;
 uniform float u_Contrast = 1.0;
@@ -71,9 +72,10 @@ uniform mat4 u_FogInvViewProj;          // this frame's jittered inverse view-pr
 uniform vec3 u_FogCameraPos;            // this and the previous frame's camera position
 uniform vec3 u_FogPrevCameraPos;
 
-// Khronos PBR Neutral. Karanlık tondaki "offset" PBR'ın %4 Fresnel speküler katkısını telafi eder; bu yüzden
-// yalnızca aydınlatılmış geometriye uygulanır, arka plan (temizleme rengi / gökyüzü) yazıldığı renkte kalır.
-// Saf 2D sahnede nötr ton eşleme hiç uygulanmaz (Unity 2D gibi): sprite renkleri piksel piksel korunur.
+// Khronos PBR Neutral. The "offset" in the dark tones compensates for PBR's 4 % Fresnel specular
+// contribution; so it is applied only to lit geometry, and the background (the clear colour / sky) stays the
+// colour it was written in. In a pure 2D scene the neutral tone mapping is not applied at all (as in Unity
+// 2D): the sprite colours are kept pixel by pixel.
 vec3 TonemapNeutral(vec3 color, float toe)
 {
     const float startCompression = 0.8 - 0.04;
@@ -107,7 +109,7 @@ vec3 TonemapACES(vec3 color)
     return clamp(ACESOutput * color, 0.0, 1.0);
 }
 
-// AgX (Troy Sobotka; minimal polinom yaklaşımı)
+// AgX (Troy Sobotka; a minimal polynomial approximation)
 vec3 AgxDefaultContrast(vec3 x)
 {
     vec3 x2 = x * x;
@@ -129,7 +131,8 @@ vec3 TonemapAgX(vec3 color)
     color = (color - minEv) / (maxEv - minEv);
     color = AgxDefaultContrast(color);
     color = agxOut * color;
-    // AgX çıktısı ekran kodlu; doğrusala çevir (sonda tekrar sRGB'ye kodlanır)
+    // The AgX output is display-encoded; convert it to linear (it is encoded to sRGB again at the
+    // end)
     return SRGBToLinear(clamp(color, 0.0, 1.0));
 }
 
@@ -206,7 +209,7 @@ vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv)
     color *= u_Exposure;
     if (u_UseAutoExposure == 1)
     {
-        // Ortalama parlaklığı orta griye (0.18) taşıyan pozlama, EV aralığında
+        // The exposure that brings the mean luminance to middle grey (0.18), within the EV range
         float avgLum = exp(texture(u_AutoExposure, vec2(0.5)).r);
         float ev = clamp(log2(0.18 / max(avgLum, 1e-5)), u_AutoExposureRange.x, u_AutoExposureRange.y);
         color *= exp2(ev + u_AutoExposureCompensation);
@@ -215,13 +218,14 @@ vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv)
     if (u_UseGrading == 1)
         color *= u_WhiteBalance;
 
-    // Arka plan pikselleri derinlik tamponunda 1.0'da kalır (gökyüzü LEQUAL ile derinlik yazmadan çizilir)
+    // Background pixels stay at 1.0 in the depth buffer (the sky is drawn with LEQUAL without writing
+    // depth)
     if (u_Tonemapper == 1 && u_LitScene == 0)
         color = clamp(color, 0.0, 1.0);
     else
     {
-        // Taban yalnız geometriye: zamansal çözümden sonra (yerel TAA) kenar pikseli iki yüzeyin zamanla ortalanmış rengidir, payı da
-        // aynı birikimle (356); yoksa bu karenin derinliği
+        // The floor only for geometry: after the temporal resolve (native TAA) an edge pixel is the time-averaged colour of two
+        // surfaces, and so is its share, with the same accumulation (356); otherwise this frame's depth
         float toe = 0.0;
         if (u_Tonemapper == 1)
             toe = u_HasToeCoverage == 1 ? clamp(texture(u_ToeCoverage, uv).r, 0.0, 1.0) : (texture(u_Depth, uv).r < 0.99999 ? 1.0 : 0.0);
@@ -230,10 +234,10 @@ vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv)
 
     if (u_UseGrading == 1)
     {
-        // Lift / Gamma / Gain (ASC-CDL benzeri, ekran uzayına yakın uygulanır)
+        // Lift / Gamma / Gain (ASC-CDL-like, applied close to display space)
         color = max(color * u_Gain + u_Lift * (1.0 - color), vec3(0.0));
         color = pow(color, 1.0 / max(u_Gamma, vec3(0.01)));
-        // Kontrast (orta gri etrafında, log benzeri) ve doygunluk
+        // Contrast (around middle grey, log-like) and saturation
         color = (color - 0.18) * u_Contrast + 0.18;
         float luma = Luminance(color);
         color = mix(vec3(luma), color, u_Saturation);
@@ -259,11 +263,11 @@ vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv)
         srgb += n * u_GrainIntensity * 0.25 * (0.4 + 0.6 * lumaMask);
     }
 
-    // 8-bit bantlaşmayı önlemek için hafif titreşim. 336: kamera hareket ederken desen her karede kayar (Unreal'ın ton eşleyicisindeki
-    // nicemleme titreşimi gibi, GrainRandomFull kare numarasıyla; IGN'nin zamansal kaydırması 5.588238 x kare, Jimenez 2014). Eskiden
-    // ekrana sabitti: yerel TAA ondan önce çalıştığı için gökyüzünde ±1 seviyelik çapraz desen kalıyor, yana yürürken içerik desenin
-    // üstünden kaydığı için ince desen titreşiyordu. Kayan deseni göz ortalar. Kamera dururken desen sabit (u_DitherOffset 0): kareler
-    // bit bit aynı kalır
+    // A light dither against 8-bit banding. 336: while the camera moves the pattern shifts every frame (like the quantisation dither
+    // in Unreal's tone mapper, GrainRandomFull with the frame number; IGN's temporal offset 5.588238 x frame, Jimenez 2014). It used
+    // to be fixed to the screen: since native TAA runs before it, a ±1-level cross pattern stayed in the sky, and while walking
+    // sideways the content slid over the pattern and the fine pattern flickered. The eye averages a moving pattern. With the camera
+    // still the pattern is fixed (u_DitherOffset 0): the frames stay bit-identical
     srgb += (InterleavedGradientNoise(gl_FragCoord.xy + u_DitherOffset) - 0.5) / 255.0;
     return srgb;
 }

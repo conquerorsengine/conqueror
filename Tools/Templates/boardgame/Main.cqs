@@ -1,7 +1,7 @@
 // 3D Board Game (a hexagonal strategy board): the island the Hex Board Kit extension generates, a low-poly diorama
 // in the middle of the sea. Forests, villages, snowy peaks; a white horse walks to the clicked tile along an A*
 // path. The sun turns with the Day Night Cycle extension (T for a time lapse). R generates a new island every time.
-// @EditorCamera 20 50 30 0 0 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 20 50 30 0 0 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 RenderSettingSet("Environment.Sky", "Atmosphere");
 RenderSettingSet("Environment.SkyboxIntensity", 1.0);
 RenderSettingSet("Shadows.Enabled", true);

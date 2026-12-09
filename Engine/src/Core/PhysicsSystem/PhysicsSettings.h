@@ -16,7 +16,7 @@ namespace YAML
 
 namespace Conqueror
 {
-    // 3D fizik motoru arka ucu (Project Settings > Physics)
+    // The 3D physics engine back end (Project Settings > Physics)
     enum class PhysicsBackend3D : int
     {
         Jolt = 0,   // default: game physics (characters, joints, triggers)
@@ -34,7 +34,7 @@ namespace Conqueror
         glm::vec3 Gravity{ 0.0f, -9.81f, 0.0f };
         glm::vec2 Gravity2D{ 0.0f, -9.81f };
 
-        float FixedTimestep = 1.0f / 60.0f;  // saniye
+        float FixedTimestep = 1.0f / 60.0f;  // seconds
         int MaxSubSteps = 8;                 // the maximum fixed steps per frame (prevents blow-ups on slow frames)
         int CollisionSteps = 1;              // Jolt: collision sub-steps per step
         int VelocityIterations = 10;

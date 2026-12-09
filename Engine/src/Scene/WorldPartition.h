@@ -17,7 +17,7 @@ namespace Conqueror
         float CellSize = 64.0f;               // m
         float LoadingRange = 128.0f;          // m (from the streaming source to the cell edge)
         float UpdateInterval = 0.25f;         // s
-        // Bilgi
+        // Info
         int Cells = 0;
         int LoadedCells = 0;
         int StreamedActors = 0;

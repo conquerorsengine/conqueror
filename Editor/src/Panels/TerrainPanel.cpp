@@ -52,7 +52,7 @@ namespace Conqueror::Editor
         t.Layers[3].Tint = glm::vec3(0.82f, 0.74f, 0.52f);
         e.AddComponent<TerrainComponent>(t);
         e.AddComponent<TerrainColliderComponent>();   // As in Unity: the terrain is created with a Terrain Collider
-        // Merkezi orijine al
+        // Move the centre to the origin
         e.GetComponent<TransformComponent>().Position = glm::vec3(-size * 0.5f, 0.0f, -size * 0.5f);
         return e;
     }

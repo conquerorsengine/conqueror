@@ -8,7 +8,7 @@ namespace Conqueror
 {
     namespace Platform
     {
-        // Platform bilgileri
+        // Platform info
         CQ_API std::string GetOSName();
         CQ_API std::string GetOSVersion();
         CQ_API std::string GetArchitecture();
@@ -18,12 +18,12 @@ namespace Conqueror
         // or CQ_STEAM_DECK=1 (for testing). The result is decided at the first call.
         CQ_API bool IsSteamDeck();
         
-        // CPU bilgileri
+        // CPU info
         CQ_API int GetCPUCoreCount();
         CQ_API int GetCPUThreadCount();
         CQ_API std::string GetCPUName();
         
-        // Memory bilgileri
+        // Memory info
         CQ_API uint64_t GetTotalPhysicalMemory();
         CQ_API uint64_t GetAvailablePhysicalMemory();
         CQ_API uint64_t GetProcessMemoryUsage();
@@ -33,7 +33,7 @@ namespace Conqueror
         CQ_API bool SetEnvironmentVariable(const std::string& name, const std::string& value);
         CQ_API std::unordered_map<std::string, std::string> GetAllEnvironmentVariables();
         
-        // Process bilgileri
+        // Process info
         CQ_API uint32_t GetProcessID();
         CQ_API std::string GetProcessPath();
         CQ_API std::string GetWorkingDirectory();

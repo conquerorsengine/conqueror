@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Dil modüllerinin içinde gelen araç zincirlerini indirir (47; yalnız lisansı yeniden dağıtıma izin verenler): Zig (MIT),
+"""Downloads the toolchains that come inside the language modules (47; only those whose licence allows redistribution): Zig (MIT),
 Eclipse Temurin JDK 21 (GPL-2.0 + Classpath Exception), .NET 8 SDK (MIT), llvm-mingw (Apache-2.0 + LLVM exception, Windows C/C++).
-Her dosyanın sağlama toplamı yayıncının kendi kaydından doğrulanır; tutmazsa çıkış kodu 1.
+The checksum of every file is verified against the publisher's own record; if it does not match the exit code is 1.
 
-usage: fetch_toolchain.py <zig|jdk|dotnet|llvm-mingw> <host: linux-x86_64|linux-arm64|windows-x86_64|macos-arm64> <hedef klasör>
+usage: fetch_toolchain.py <zig|jdk|dotnet|llvm-mingw> <host: linux-x86_64|linux-arm64|windows-x86_64|macos-arm64> <target folder>
 """
 import hashlib
 import io
@@ -20,8 +20,8 @@ UA = {"User-Agent": "conqueror-release"}
 
 
 def get(url):
-    """GitHub API istekleri iş akışının token'ıyla (GITHUB_TOKEN / GH_TOKEN) atılır: GitHub'ın paylaşılan makinelerinde kimliksiz
-    sınır saatte 60 istek, Release çalışmaları "HTTP Error 403: rate limit exceeded" ile kalıyordu. Geçici hatalarda yeniden denenir"""
+    """GitHub API requests are made with the workflow's token (GITHUB_TOKEN / GH_TOKEN): on GitHub's shared machines the anonymous
+    limit is 60 requests an hour, and Release runs got stuck with "HTTP Error 403: rate limit exceeded". Retried on transient errors"""
     import time
     import urllib.error
     headers = dict(UA)
@@ -65,7 +65,7 @@ def extract(data, name, dest, strip_to=None):
         root = tmp
         entries = os.listdir(root)
         if len(entries) == 1 and os.path.isdir(os.path.join(root, entries[0])):
-            root = os.path.join(root, entries[0])     # tek üst klasör atlanır
+            root = os.path.join(root, entries[0])     # a single top folder is skipped
         if strip_to and os.path.isdir(os.path.join(root, strip_to)):
             root = os.path.join(root, strip_to)       # macOS JDK: Contents/Home
         if os.path.isdir(dest):

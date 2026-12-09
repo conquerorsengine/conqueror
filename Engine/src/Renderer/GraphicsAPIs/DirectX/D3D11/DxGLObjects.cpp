@@ -513,7 +513,7 @@ namespace Conqueror::DxGL
         t.DefinedLevels |= 1u << level;
     }
 
-    // ── Arabellekler ──
+    // ── Buffers ──
     namespace
     {
         bool EnsureDynamic(ID3D11Buffer*& buffer, size_t& capacity, size_t size, UINT bind)

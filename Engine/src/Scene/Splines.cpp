@@ -63,7 +63,7 @@ namespace Conqueror
             return s.Knots[(size_t)i];
         }
 
-        // Parametrik (segment, yerel t) nokta
+        // A parametric (segment, local t) point
         glm::vec3 SegmentPoint(const SplineContainerComponent& s, int seg, float t)
         {
             if (s.Mode == SplineTangentMode::Linear)

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Conqueror Engine -> iOS / iPadOS uygulaması (.app, aygıt için ayrıca .ipa).
+"""Conqueror Engine -> an iOS / iPadOS app (.app, plus an .ipa for a device).
 
-Derlenmiş bir oyun klasörünü (editörde Build ile üretilen klasör: .cqproj, Assets/, Resources/, Engine/src/Shaders ...) UIKit tabanlı
-bir iOS uygulamasına dönüştürür. Oyuncu (conqueror.app) motor kaynaklarından CMake ile iOS için derlenir (Metal; Xcode gerekir,
-yalnız macOS'ta). Oyun dosyaları uygulamanın içinde game/ klasörüne girer, ilk açılışta yazılabilir klasöre kopyalanır.
+Turns a built game folder (the folder Build makes in the editor: .cqproj, Assets/, Resources/, Engine/src/Shaders ...) into a UIKit-based
+iOS app. The player (conqueror.app) is compiled for iOS from the engine sources with CMake (Metal; needs Xcode,
+macOS only). The game files go into the game/ folder inside the app and are copied to a writable folder on first start.
 
-  python3 Tools/iOS/package_ios.py <oyun-klasörü> --out MyGame.app [--simulator] [--team TEAMID] [--bundle-id com.company.game]
+  python3 Tools/iOS/package_ios.py <game-folder> --out MyGame.app [--simulator] [--team TEAMID] [--bundle-id com.company.game]
                                    [--name "My Game"] [--version 1.0] [--build-number 1] [--orientation landscape|portrait|all]
                                    [--devices universal|iphone|ipad] [--icon icon.png] [--install] [--run] [--screenshot shot.png]
 
-Takım kimliği (Team ID) yoksa uygulama iOS Simülatörü için derlenir (imzasız, ad-hoc). Takım kimliğiyle aygıt için derlenir ve
-anahtar zincirindeki "Apple Development" kimliği + o takımın hazırlık profiliyle (provisioning profile) imzalanır; .ipa da yazılır.
+Without a Team ID the app is built for the iOS Simulator (unsigned, ad-hoc). With a Team ID it is built for a device and
+signed with the "Apple Development" identity in the keychain + that team's provisioning profile; an .ipa is written too.
 """
 
 import argparse
@@ -49,7 +49,7 @@ def run(cmd, check=True, capture=False, **kw):
 
 
 def build_player(build_root: Path, simulator: bool, jobs: int) -> Path:
-    """Oyuncuyu iOS için derler (ilk seferde bütün motor, sonra yalnız değişenler); conqueror.app yolunu döner."""
+    """Compiles the player for iOS (the whole engine the first time, then only the changes); returns the conqueror.app path."""
     sdk = "iphonesimulator" if simulator else "iphoneos"
     arch = "arm64" if not simulator else ("arm64" if platform.machine() in ("arm64", "aarch64") else "x86_64")
     build = build_root / f"ios-{sdk}-{arch}"
@@ -69,7 +69,7 @@ def build_player(build_root: Path, simulator: bool, jobs: int) -> Path:
 
 
 def game_version(game: Path) -> str:
-    """Oyun dosyalarının damgası: değişince uygulama ilk açılışta dosyaları yeniden kopyalar."""
+    """The stamp of the game files: when it changes the app copies the files again on first start."""
     h = hashlib.sha256()
     for f in sorted(game.rglob("*")):
         if f.is_file():
@@ -125,7 +125,7 @@ def write_info_plist(app: Path, args, simulator: bool):
 
 
 def add_icon(app: Path, icon: Path):
-    """Uygulama simgesi: sips ile iPhone / iPad boyutları (asset catalog gerekmeden CFBundleIconFiles)."""
+    """The app icon: the iPhone / iPad sizes with sips (CFBundleIconFiles without an asset catalog)."""
     sizes = {"AppIcon60x60@2x.png": 120, "AppIcon60x60@3x.png": 180, "AppIcon76x76@2x~ipad.png": 152, "AppIcon83.5x83.5@2x~ipad.png": 167}
     for name, px in sizes.items():
         run(["sips", "-z", str(px), str(px), icon, "--out", app / name], capture=True)
@@ -141,7 +141,7 @@ def find_identity(team: str) -> str:
 
 
 def find_profile(team: str, bundle_id: str) -> Path:
-    """Takımın bu paket kimliğine (ya da joker kimliğe) uyan hazırlık profili (Xcode'un indirdiği profiller)."""
+    """The provisioning profile of the team matching this bundle ID (or a wildcard ID) (the profiles Xcode downloaded)."""
     dirs = [Path.home() / "Library" / "MobileDevice" / "Provisioning Profiles",
             Path.home() / "Library" / "Developer" / "Xcode" / "UserData" / "Provisioning Profiles"]
     best = None
@@ -194,7 +194,7 @@ def make_ipa(app: Path) -> Path:
 
 
 def simulator_device() -> str:
-    """Açık bir simülatör ya da ilk iPhone simülatörü (açılır)."""
+    """An open simulator or the first iPhone simulator (it is booted)."""
     import json
     data = json.loads(run(["xcrun", "simctl", "list", "devices", "available", "-j"], capture=True).stdout)
     devices = [d for runtime, ds in data.get("devices", {}).items() if "iOS" in runtime for d in ds]

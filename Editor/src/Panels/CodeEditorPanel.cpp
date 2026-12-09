@@ -740,7 +740,7 @@ namespace Conqueror::Editor
         std::string objectName;
         if (before == '.')
         {
-            int end = idx - (int)word.size() - 1; // '.' konumu
+            int end = idx - (int)word.size() - 1; // the '.' position
             int s = end;
             while (s > 0 && IsIdentChar(line[(size_t)s - 1])) --s;
             if (end > s) objectName = line.substr((size_t)s, (size_t)(end - s));
@@ -1274,7 +1274,7 @@ namespace Conqueror::Editor
                 doc.NeedsCheck = true;
                 doc.LastEdit = Now();
             }
-            // Tamamlama tetikleme
+            // Completion trigger
             if (forceCompletion)
                 UpdateCompletion(doc, true);
             else if (changed && !m_SuppressCompletion)

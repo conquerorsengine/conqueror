@@ -38,7 +38,7 @@
 #include <filesystem>
 #include <unordered_map>
 
-// Project Settings: Player, Quality, Graphics, Audio, Input, Navigation, Editor, Script Execution Order (Unity eşdeğerleri)
+// Project Settings: Player, Quality, Graphics, Audio, Input, Navigation, Editor, Script Execution Order (Unity equivalents)
 namespace Conqueror::Editor
 {
     void ProjectSettingsPanel::DrawPlayer()
@@ -65,7 +65,7 @@ namespace Conqueror::Editor
             auto& sp = p.Splash;
             m_Dirty |= UI::Checkbox("Show Splash Screen", sp.Show, "Logos fade in and out while the first scene loads (built games only).");
             ImGui::BeginDisabled(!sp.Show);
-            // Önizleme (Unity Preview): derlenmiş oyundaki yerleşimle aynı hesap
+            // Preview (Unity Preview): the same computation as the layout in the built game
             static double s_PreviewStart = -1.0;
             const auto steps = Splash::BuildSteps(sp);
             const float total = Splash::TotalDuration(steps);
@@ -87,8 +87,8 @@ namespace Conqueror::Editor
                 dl->PushClipRect(pos, ImVec2(pos.x + size.x, pos.y + size.y), true);
                 auto srgb = [](float c) { return (int)std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f); };
                 dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), IM_COL32(srgb(sp.BackgroundR), srgb(sp.BackgroundG), srgb(sp.BackgroundB), 255));
-                // Dokular önizleme boyunca tutulur: doku önbelleği zayıf başvuru tutar, her karede yeniden yükleniyor ve ImGui çizmeden
-                // önce siliniyordu (önizleme boş kalıyordu)
+                // The textures are held during the preview: the texture cache holds a weak reference, they were reloaded every frame
+                // and deleted before ImGui drew them (the preview stayed empty)
                 static std::unordered_map<std::string, std::shared_ptr<Texture2D>> s_PreviewTextures;
                 auto textureOf = [&](const std::string& relative, bool engine) -> std::shared_ptr<Texture2D> {
                     const std::string key = engine ? std::string("|engine") : relative;
@@ -140,7 +140,7 @@ namespace Conqueror::Editor
             m_Dirty |= UI::DragFloat("Logo Scale", sp.LogoScale, 0.01f, 0.25f, 3.0f, "%.2f");
             m_Dirty |= UI::DragFloat("Engine Logo Duration", sp.Duration, 0.05f, 0.5f, 10.0f, "%.1f s", "Seconds the engine logo is shown on its own.");
 
-            // Logolar (Unity Logos listesi): sırayla gösterilir
+            // Logos (the Unity Logos list): shown in order
             UI::BeginProperty("Logos", "Your logos, shown in order (transparent background looks best)");
             ImGui::TextDisabled("%d logo%s", (int)sp.Logos.size(), sp.Logos.size() == 1 ? "" : "s");
             UI::EndProperty();
@@ -206,7 +206,7 @@ namespace Conqueror::Editor
         }
 
         UI::SubHeader("Other Settings");
-        // Build Settings ile aynı liste
+        // The same list as Build Settings
         static const char* apis[] = { "Auto", "OpenGL", "Vulkan", "Direct3D11", "Direct3D12", "Metal", "WebGPU" };
         int api = 0;
         for (int i = 0; i < 7; ++i)
@@ -225,12 +225,13 @@ namespace Conqueror::Editor
         DrawPlatformSettings();
     }
 
-    // Platform sekmeleri (Unity Player Settings): her platformun kendi ayarları ve nasıl derlendiği. Konsollar yok.
+    // Platform tabs (Unity Player Settings): every platform's own settings and how it is built. No consoles.
     namespace
     {
         namespace fs = std::filesystem;
-        // Player Settings > Android > Create Keystore (Unity'nin Keystore Manager'ı): JDK keytool ile RSA 2048 yayın anahtarı.
-        // Parola diske ve komut satırına yazılmaz (keytool -storepass:env); oluşan dosya ve takma ad ayarlara yazılır
+        // Player Settings > Android > Create Keystore (Unity's Keystore Manager): an RSA 2048 release key with the JDK
+        // keytool. The password is not written to disk or the command line (keytool -storepass:env); the created file and
+        // alias are written into the settings
         bool DrawCreateKeystorePopup(AndroidPlayerSettings& a)
         {
             static char path[512] = "Android/release.keystore", alias[128] = "release", pass[128] = "", pass2[128] = "", owner[256] = "";
@@ -278,7 +279,7 @@ namespace Conqueror::Editor
     {
         auto& config = Project::GetActive()->GetConfig();
         auto& p = config.Player;
-        // Kimlik önerisi: derlemenin kullandığıyla aynı (com.<şirket>.<ürün>)
+        // ID suggestion: the same as the one the build uses (com.<company>.<product>)
         const std::string suggestedId = BuildPipeline::DefaultIdentifier(config);
         auto status = [](const char* platform) {
             for (const auto& info : BuildPipeline::Platforms())
@@ -297,7 +298,8 @@ namespace Conqueror::Editor
         };
         if (!ImGui::BeginTabBar("##platformTabs", ImGuiTabBarFlags_FittingPolicyScroll))
             return;
-        // Dar panelde (sağ yuvaya yerleşik) sekmeler yalnız simge: hepsi tek satıra sığar, ad ipucunda (Unity'deki gibi)
+        // In a narrow panel (docked in the right slot) the tabs are icons only: all fit on one line, the name in the
+        // tooltip (as in Unity)
         const char* names[] = { "Windows", "macOS", "Linux", "FreeBSD", "Android", "iOS", "Web", "QNX" };
         float fullWidth = 0.0f;
         for (const char* n : names)
@@ -387,7 +389,8 @@ namespace Conqueror::Editor
             m_Dirty |= UI::InputText("Key Alias", a.KeyAlias, "Key inside the keystore. Empty: androiddebugkey.");
             UI::InfoBox("The keystore password is never saved in the project: set CQ_ANDROID_KEYSTORE_PASS before building with a release key.",
                         UI::InfoType::Info);
-            // Keystore Manager (Unity gibi): yeni yayın anahtarı oluşturur (JDK'nın keytool'u; parola yalnız bu işlem için ortamda)
+            // Keystore Manager (as in Unity): creates a new release key (the JDK's keytool; the password is in the environment only
+            // for this operation)
             if (ImGui::Button(ICON_FA_KEY "  Create Keystore..."))
                 ImGui::OpenPopup("Create Keystore##android");
             m_Dirty |= DrawCreateKeystorePopup(a);
@@ -465,7 +468,7 @@ namespace Conqueror::Editor
             ProjectSettings::Apply();
             m_Dirty = true;
         }
-        // Hazır düzeyde bir değer değişirse Custom'a geçilir (değerler kopyalanır)
+        // If a value changes on a preset level it switches to Custom (the values are copied)
         QualityPreset preset = QualitySettings::GetPreset();
         bool changed = false;
         UI::SubHeader("Rendering");
@@ -501,7 +504,8 @@ namespace Conqueror::Editor
         UI::SubHeader("Frame Rate");
         m_Dirty |= UI::DragInt("Target Frame Rate", q.TargetFrameRate, 1.0f, 0, 1000, "0 = unlimited (limited by VSync).");
 
-        // Unity Quality > Textures > Mipmap Streaming: yalnız "Streaming Mipmaps" açık dokular (doku içe aktarma ayarı)
+        // Unity Quality > Textures > Mipmap Streaming: only the textures with "Streaming Mipmaps" on (a texture import
+        // setting)
         UI::SubHeader("Texture Streaming");
         auto& ts = q.Streaming;
         m_Dirty |= UI::Checkbox("Texture Streaming", ts.Enabled,
@@ -571,7 +575,8 @@ namespace Conqueror::Editor
 
     void ProjectSettingsPanel::DrawInput()
     {
-        // Project-wide Actions (Unity 6): betiklerin genel eylem sorguları bu Input Actions varlığından okunur
+        // Project-wide Actions (Unity 6): the scripts' general action queries are read from this Input Actions
+        // asset
         UI::SubHeader("Project-wide Actions");
         {
             std::string& projectWide = ProjectSettings::ProjectWideActions();
@@ -579,7 +584,8 @@ namespace Conqueror::Editor
             UI::BeginProperty("Actions Asset", "An Input Actions asset (.cqinputactions). InputGetAction, InputActionVector, InputActionPhase ... read it\n"
                                                "in every map (\"Jump\" or \"Player/Jump\"), with the keyboard, mouse and every gamepad.");
             {
-                // Unity nesne alanı: ad (tıkla: Content Browser'da seç, Input Actions dosyası sürükle-bırak) + ◎ seçici
+                // A Unity object field: the name (click: select in the Content Browser, drag and drop an Input Actions
+                // file) + the ◎ picker
                 const std::string shown = projectWide.empty() ? std::string("None (Input Actions)")
                                                                : std::filesystem::path(projectWide).filename().string();
                 ImGui::Button((std::string(ICON_FA_GAMEPAD "  ") + shown + "##pwName").c_str(),
@@ -700,7 +706,7 @@ namespace Conqueror::Editor
                 removeAction = name;
             if (open)
             {
-                // Tuşlar
+                // Keys
                 for (size_t k = 0; k < a.Keys.size(); ++k)
                 {
                     ImGui::PushID((int)k);
@@ -905,7 +911,8 @@ namespace Conqueror::Editor
             m_Dirty = true;
         }
 
-        // Scripting Define Symbols: C / C++ betiklerine -D olarak gider, Native Script Module kısıtları bunlara bakar
+        // Scripting Define Symbols: go to the C / C++ scripts as -D, the Native Script Module constraints look at
+        // them
         UI::SubHeader("Scripting Define Symbols");
         auto& defines = ProjectSettings::ScriptDefines();
         int removeDefine = -1;
@@ -935,14 +942,15 @@ namespace Conqueror::Editor
             m_Dirty = true;
         }
     }
-    // Godot Project Settings > Localization (Translations, Remaps, Locale Filter, POT Generation) ve Unity Localization'ın dil seçimi
+    // Godot Project Settings > Localization (Translations, Remaps, Locale Filter, POT Generation) and Unity Localization's language
+    // choice
     void ProjectSettingsPanel::DrawLocalization()
     {
         auto& st = Localization::Settings();
         bool reload = false;
         static const std::vector<std::string> kTranslationExt = { ".csv", ".po" };
 
-        // ---- Çeviri dosyaları
+        // ---- Translation files
         UI::SubHeader("Translations");
         UI::InfoBox("CSV: first row \"keys,en,tr,...\", then one key and its translations per row (a \"?context\" column is optional).\n"
                     "PO (gettext): one file per language with msgctxt contexts and msgid_plural plural forms.\n"
@@ -990,7 +998,7 @@ namespace Conqueror::Editor
             reload = true;
         }
         {
-            // Yeni satır: sürükle-bırak ya da ◎ ile dosya eklenir
+            // A new row: a file is added by drag and drop or with ◎
             UI::BeginProperty("Add", "Drop a .csv or .po file from the Content Browser here, or pick one.");
             const float w = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x;
             ImGui::Button(ICON_FA_PLUS "  Add Translation (.csv / .po)##trAdd", ImVec2(w, 0.0f));
@@ -1017,7 +1025,7 @@ namespace Conqueror::Editor
             UI::EndProperty();
         }
 
-        // ---- Dil seçimi
+        // ---- Language choice
         UI::SubHeader("Locale");
         const std::vector<std::string> loaded = Localization::GetLoadedLocales();
         auto localeCombo = [&](const char* label, std::string& value, const char* emptyName, const char* tooltip) {
@@ -1069,7 +1077,7 @@ namespace Conqueror::Editor
             UI::Text("Loaded", "%s", langs.empty() ? "none" : langs.c_str());
         }
 
-        // ---- Remaps: dile göre başka doku / ses / yazı tipi
+        // ---- Remaps: another texture / sound / font by language
         UI::SubHeader("Remaps");
         UI::InfoBox("Use another texture, sound or font file in a language (for example a flag image or voice lines).\n"
                     "Applied in the built game and while playing in the editor.");
@@ -1162,7 +1170,7 @@ namespace Conqueror::Editor
         if (ImGui::Button(ICON_FA_PLUS "  Add Remap"))
             st.Remaps.push_back({});
 
-        // ---- Sahte yerelleştirme (Godot Pseudolocalization)
+        // ---- Pseudolocalisation (Godot Pseudolocalization)
         UI::SubHeader("Pseudolocalization");
         auto& ps = st.Pseudo;
         bool pseudo = false;
@@ -1183,7 +1191,7 @@ namespace Conqueror::Editor
             m_Dirty = true;
         }
 
-        // ---- POT üretimi (Godot POT Generation)
+        // ---- POT generation (Godot POT Generation)
         UI::SubHeader("POT Generation");
         UI::InfoBox("Writes a translation template (.pot) with every text to translate: UI Text, Text Renderer and Dropdown options\n"
                     "in scenes and prefabs, and Tr / TrN calls in scripts. Translators make one .po file per language from it.");
@@ -1204,7 +1212,8 @@ namespace Conqueror::Editor
             m_Dirty = true;
         }
     }
-    // Godot Project Settings > Autoload: oyun başlarken sahneden önce oluşturulan, sahne değişince kalan genel nesneler
+    // Godot Project Settings > Autoload: global objects created before the scene when the game starts, which stay when
+    // the scene changes
     void ProjectSettingsPanel::DrawAutoload()
     {
         auto& list = ProjectSettings::Autoloads();
@@ -1220,7 +1229,8 @@ namespace Conqueror::Editor
         {
             auto& a = list[i];
             ImGui::PushID((int)i);
-            // 1. satır: açık / ad; 2. satır: dosya, seçici, yukarı, sil (dar panelde taşmasın)
+            // Row 1: on / name; row 2: file, picker, up, delete (so it does not overflow in a
+            // narrow panel)
             UI::BeginProperty(("Autoload " + std::to_string(i + 1)).c_str(), "Name the scripts use with GetAutoload(\"Name\"); untick to skip it.");
             m_Dirty |= ImGui::Checkbox("##on", &a.Enabled);
             ImGui::SameLine();
@@ -1310,7 +1320,7 @@ namespace Conqueror::Editor
             }
         }
         UI::EndProperty();
-        // Aynı ad iki kez: GetAutoload ilkini döndürür
+        // The same name twice: GetAutoload returns the first one
         for (size_t i = 0; i < list.size(); ++i)
             for (size_t j = i + 1; j < list.size(); ++j)
                 if (!list[i].Name.empty() && list[i].Name == list[j].Name)

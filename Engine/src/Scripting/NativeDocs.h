@@ -22,7 +22,7 @@ namespace Conqueror::Scripting
             { "LogInfo", { "LogInfo(message)", "Writes an info message to the Log panel.", "Log" } },
             { "LogWarn", { "LogWarn(message)", "Writes a warning to the Log panel.", "Log" } },
             { "LogError", { "LogError(message)", "Writes an error to the Log panel.", "Log" } },
-            // Physics (3D) — sorgular
+            // Physics (3D) — queries
             { "SceneSetSkybox", { "SceneSetSkybox(path) -> bool", "HDR sky (.hdr / .exr) used as background, image-based lighting and reflections while Environment.Sky is Auto; \"\" removes it.", "Rendering" } },
             { "Raycast", { "Raycast(ox, oy, oz, dx, dy, dz, maxDistance = 1000, layerMask = -1, ignoreSelf = false) -> {entity, name, point, normal, distance, isTrigger}", "Casts a ray; returns the closest hit or null. ignoreSelf skips this entity (e.g. the character capsule).", "Physics" } },
             { "RaycastAll", { "RaycastAll(ox, oy, oz, dx, dy, dz, maxDistance = 1000, layerMask = -1) -> [hit]", "All hits along a ray, nearest first.", "Physics" } },

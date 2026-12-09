@@ -26,7 +26,7 @@ namespace Conqueror
     struct BlendShapesComponent
     {
         std::vector<BlendShapeWeight> Weights;   // weights given by hand (by name)
-        // Bilgi
+        // Info
         int Count = 0;                           // the number of blend shapes in the model
         int Active = 0;                          // the number of non-zero active weights in the last frame
     };

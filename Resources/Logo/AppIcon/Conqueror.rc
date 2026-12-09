@@ -1,2 +1,2 @@
-// Windows çalıştırılabilir simgesi (editör, hub ve oyun oynatıcısı). Simge: Tools/Branding/make_icons.py
+// The Windows executable icon (editor, hub and game player). Icon: Tools/Branding/make_icons.py
 1 ICON "Conqueror.ico"

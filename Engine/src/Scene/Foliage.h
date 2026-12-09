@@ -23,7 +23,7 @@ namespace Conqueror
         int Seed = 1;
         bool GenerateOnPlay = false;
 
-        // Bilgi
+        // Info
         int Instances = 0;
         bool PlayGenerated = false;
     };

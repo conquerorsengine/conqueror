@@ -10,7 +10,7 @@ script MazeEditor : ConquerorScript
     public int seed = 1;
     public bool buildFloor = true;
 
-    // Bilgi
+    // Info
     public int lastWalls = 0;
     public int lastPath = 0;
 

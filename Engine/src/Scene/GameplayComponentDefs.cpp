@@ -114,7 +114,7 @@ namespace Conqueror
             .Field("OffsetCaptured", "Offset Captured", &ParentConstraintComponent::OffsetCaptured).ReadOnly();
 #undef CQ_CONSTRAINT_COMMON
 
-        // ── Ortam / oyun ──
+        // ── Environment / game ──
         ComponentDef<ParticleForceFieldComponent>("Particle System Force Field", "ParticleForceFieldComponent", "Effects", ICON_FA_TORNADO).Color(kRenderColor)
             .Describe("Pushes, pulls, swirls or slows particles inside its shape (all particle systems are affected).")
             .Field("Shape", "Shape", &ParticleForceFieldComponent::Shape).Options({ "Sphere", "Hemisphere", "Cylinder", "Box" })

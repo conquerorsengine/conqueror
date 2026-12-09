@@ -30,7 +30,7 @@ def jpg_bytes(img):
     return b.getvalue()
 
 
-# ---------------------------------------------------------------- dokular
+# ---------------------------------------------------------------- textures
 def bark_texture():
     w, h = 256, 512
     n = rng.normal(0, 1, (h // 16, w // 4))
@@ -42,7 +42,7 @@ def bark_texture():
 
 
 def leaf_atlas():
-    """Yaprak kümesi: yoğun merkez, seyrek kenar; her yaprak mercek biçimli, ton farklı. Alfa = yaprak."""
+    """A leaf cluster: a dense centre, a sparse edge; every leaf lens-shaped, with a different tone. Alpha = leaf."""
     s = 512
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -56,16 +56,16 @@ def leaf_atlas():
         pts = []
         for t in np.linspace(0, 2 * math.pi, 18, endpoint=False):
             x = math.cos(t) * length * 0.5
-            y = math.sin(t) * width * 0.5 * (1.0 - 0.35 * math.cos(t))   # sivri uç
+            y = math.sin(t) * width * 0.5 * (1.0 - 0.35 * math.cos(t))   # a pointed tip
             pts.append((cx + x * math.cos(rot) - y * math.sin(rot), cy + x * math.sin(rot) + y * math.cos(rot)))
         g = rng.uniform(0.75, 1.15)
         edge = r / (0.46 * s)
         base = np.array([0.20, 0.36, 0.12]) * g * (1.0 + 0.25 * edge)
         if rng.random() < 0.18:
-            base = base * np.array([1.25, 1.1, 0.7])      # sararmış yaprak
+            base = base * np.array([1.25, 1.1, 0.7])      # a yellowed leaf
         c = tuple(int(v) for v in (np.clip(base, 0, 1) * 255)) + (255,)
         d.polygon(pts, fill=c)
-        # orta damar
+        # the midrib
         d.line([pts[0], pts[9]], fill=tuple(int(v * 0.8) for v in c[:3]) + (255,), width=1)
     return img
 

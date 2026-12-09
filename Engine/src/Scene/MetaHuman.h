@@ -23,7 +23,7 @@ namespace Conqueror
     struct LeaderPoseComponent
     {
         uint64_t Leader = 0;          // entity UUID
-        // Bilgi
+        // Info
         int SharedBones = 0;
         std::vector<glm::mat4> BoneMatrices;   // runtime: used instead of the Animator when drawing
     };
@@ -39,7 +39,7 @@ namespace Conqueror
         float Intensity = 1.0f;       // all weights are multiplied by this
         float FrameRate = 60.0f;      // the frame part of the timecode
         std::string Remap;            // "ARKitName=BlendShape; ..." (empty: the same name, with case and _L/_R / Left/Right forms tried)
-        // Bilgi
+        // Info
         float Time = 0.0f;
         float Duration = 0.0f;
         int Curves = 0;               // the number of curves in the file
@@ -52,7 +52,7 @@ namespace Conqueror
         std::string Folder;           // project-relative folder (FBX / glTF / GLB parts)
         bool SkinShading = true;      // body / face materials Subsurface (skin)
         bool HairShading = true;      // hair / eyebrows / eyelashes: Hair + alpha clipping
-        // Bilgi
+        // Info
         int Parts = 0;
         std::string Body;
         std::string Face;

@@ -9,7 +9,7 @@ typedef struct ma_sound ma_sound;
 
 namespace Conqueror
 {
-    // Attenuation modelleri
+    // Attenuation models
     enum class AudioAttenuationModel
     {
         None = 0,
@@ -39,7 +39,7 @@ namespace Conqueror
         bool IsLooping() const;
         bool IsAtEnd() const;
 
-        // Temel ayarlar
+        // Basic settings
         void SetVolume(float volume);        // 0.0 - 1.0
         void SetPitch(float pitch);          // 0.5 - 2.0
         void SetPan(float pan);              // -1.0 (left) - 1.0 (right)
@@ -65,7 +65,7 @@ namespace Conqueror
         float GetMinDistance() const { return m_MinDistance; }
         float GetMaxDistance() const { return m_MaxDistance; }
 
-        // Spatial (3D) ses aktif/pasif
+        // Spatial (3D) sound on / off
         void SetSpatialization(bool enabled);
         bool IsSpatialized() const { return m_IsSpatialized; }
 

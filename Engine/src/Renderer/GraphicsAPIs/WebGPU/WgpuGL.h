@@ -2,18 +2,18 @@
 
 #ifdef CQ_WEBGPU_ENABLED
 
-// GL -> WebGPU çeviri katmanı. VkGL / MtlGL / DxGL ile aynı ön yüzü (GLEmu/GLFrontEnd.inl) kullanır.
+// GL -> WebGPU translation layer. It uses the same front end as VkGL / MtlGL / DxGL (GLEmu/GLFrontEnd.inl).
 //
-// Temel kurallar (MtlGL ile aynı):
-//  * Görüntüler GL yönünde tutulur (satır 0 = alt): köşe gölgelendiricisi y'yi çevirir, z'yi [-w,w] -> [0,w] taşır. Böylece
-//    gl_FragCoord, glViewport, glScissor, glReadPixels ve dokuya çizim GL ile birebir aynıdır. Sunumda dikey çevrilir.
-//  * GL_CCW ön yüz => WGPUFrontFace_CW (y çevrimi sarımı tersler).
-// WebGPU'ya özgü:
-//  * Gölgelendiriciler GLSL -> SPIR-V (GLEmu yansıtması) -> WGSL (Tint). Bağlamalar küme 0: sabit arabellekler / dokular SPIR-V
-//    numarasında, birleşik örnekleyiciden ayrılan örnekleyiciler Tint'in verdiği numarada (WGSL'den okunur).
-//  * Arabellek ve doku güncellemeleri kuyruk yazımıdır (wgpuQueueWriteBuffer): bu kare kaydedilmiş çizimlerin eski veriyi görmesi
-//    için GPU sürümü kullanılmışsa halkada yeni yer alınır (MtlGL'deki yeniden adlandırma).
-//  * Web'de GPU'dan eşzamanlı geri okuma yok (ana iş parçacığı bekleyemez): glReadPixels son tamamlanan okumayı verir.
+// Basic rules (the same as MtlGL):
+//  * Images are kept in the GL orientation (row 0 = bottom): the vertex shader flips y and moves z from [-w,w] to [0,w]. So
+//    gl_FragCoord, glViewport, glScissor, glReadPixels and drawing into a texture are exactly the same as in GL. Flipped vertically at present.
+//  * GL_CCW front face => WGPUFrontFace_CW (the y flip reverses the winding).
+// Specific to WebGPU:
+//  * Shaders are GLSL -> SPIR-V (the GLEmu reflection) -> WGSL (Tint). The bindings are set 0: constant buffers / textures at their SPIR-V
+//    number, the samplers split from combined samplers at the number Tint gives (read from the WGSL).
+//  * Buffer and texture updates are queue writes (wgpuQueueWriteBuffer): so the draws recorded this frame see the old data,
+//    a new place is taken in the ring if the GPU version was used (the renaming in MtlGL).
+//  * No synchronous read-back from the GPU on the web (the main thread cannot wait): glReadPixels gives the last completed read.
 
 #include "WebGPUApi.h"
 #include "../GLEmu/GLEmuCommon.h"
@@ -44,13 +44,13 @@ namespace Conqueror::WgpuGL
         bool Immutable = false;
         bool Integer = false;
         bool Renderable = false;
-        bool Filterable = true;                          // 32 bit float (float32-filterable yoksa) / tamsayı / derinlik: hayır
+        bool Filterable = true;                          // 32-bit float (without float32-filterable) / integer / depth: no
         uint32_t DefinedLevels = 0;
         WGPUTexture Image = nullptr;
-        WGPUTextureView View = nullptr;                  // örnekleme görünümü (tanımlı düzeyler)
+        WGPUTextureView View = nullptr;                  // the sampling view (the defined levels)
         int ViewLevels = 0;
-        uint64_t LastUseSubmit = 0;                      // en son kullanıldığı gönderim (yazmadan önce boşaltma)
-        // Örnekleyici parametreleri (ön yüz yazar)
+        uint64_t LastUseSubmit = 0;                      // the submit it was last used in (flush before writing)
+        // Sampler parameters (written by the front end)
         GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
         GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
         GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
@@ -62,19 +62,19 @@ namespace Conqueror::WgpuGL
     struct Buffer
     {
         std::vector<uint8_t> Shadow;
-        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // CPU'nun yazdığı aralık (GPU'ya ait arabellekte yalnız bu yüklenir, 307)
+        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // The range the CPU wrote (only this is uploaded in a GPU-owned buffer, 307)
         GLenum Usage = GL_STATIC_DRAW;
         bool Dirty = true;
         size_t HighWater = 0;
         uint64_t Version = 1;
         uint64_t GpuVersion = 0;
-        WGPUBuffer GpuBuffer = nullptr;                  // geçerli sürüm (kalıcı ya da halka)
+        WGPUBuffer GpuBuffer = nullptr;                  // the current version (persistent or ring)
         uint64_t GpuOffset = 0, GpuSize = 0;
         bool GpuIsRing = false;
         uint64_t RingFrame = 0;
         WGPUBuffer Dedicated = nullptr;
         uint64_t DedicatedSize = 0;
-        uint64_t DedicatedLastUse = 0;                   // son kullanan gönderim
+        uint64_t DedicatedLastUse = 0;                   // the last submit that used it
         uint64_t WriteFrame = 0;
         uint32_t WritesThisFrame = 0;
     };
@@ -132,26 +132,26 @@ namespace Conqueror::WgpuGL
     using GLEmu::BlockBinding;
     using GLEmu::VertexInput;
 
-    // WGSL'deki bir doku bağlaması ve (varsa) ayrılmış örnekleyicisi
+    // A texture binding in WGSL and its split-off sampler (if any)
     struct TextureSlot
     {
-        uint32_t Binding = 0;                            // doku (GLEmu yazmacı)
-        int SamplerBinding = -1;                         // Tint'in örnekleyiciye verdiği numara
-        int Unit = 0;                                    // GL doku birimi (ön yüzün SamplerBinding::Units'inden)
+        uint32_t Binding = 0;                            // texture (the GLEmu register)
+        int SamplerBinding = -1;                         // the number Tint gave the sampler
+        int Unit = 0;                                    // GL texture unit (from the front end's SamplerBinding::Units)
         GLenum Target = GL_TEXTURE_2D;
         bool Shadow = false;                             // texture_depth_* + sampler_comparison
         bool Integer = false;
         bool Multisampled = false;
         WGPUShaderStage Visibility = WGPUShaderStage_None;
         int ArrayElement = 0;
-        int SamplerIndex = -1;                           // Program::Samplers dizini
+        int SamplerIndex = -1;                           // the Program::Samplers index
     };
 
     struct Program
     {
         uint64_t Id = 0;
         std::vector<uint32_t> Shaders;
-        // Hesaplama gölgelendiricisi (307): görüntü uniform'ları ve depolama blokları; IsCompute ise köşe / parça aşaması yok
+        // Compute shader (307): image uniforms and storage blocks; if IsCompute there are no vertex / fragment stages
         bool IsCompute = false;
         uint32_t LocalSize[3] = { 1, 1, 1 };
         std::vector<GLEmu::ImageBinding> Images;
@@ -164,7 +164,7 @@ namespace Conqueror::WgpuGL
         uint32_t GlobalsSize = 0;
         std::vector<uint8_t> Globals;
         bool GlobalsDirty = true;
-        WGPUBuffer GlobalsBuffer = nullptr;              // halkada (GlobalsFrame gönderiminde geçerli)
+        WGPUBuffer GlobalsBuffer = nullptr;              // in the ring (valid in the GlobalsFrame submit)
         uint64_t GlobalsOffset = 0, GlobalsFrame = 0;
         std::vector<UniformSlot> Uniforms;
         std::unordered_map<std::string, int> UniformByName;
@@ -172,17 +172,17 @@ namespace Conqueror::WgpuGL
         std::vector<BlockBinding> Blocks;
         std::vector<VertexInput> Inputs;
         std::vector<TextureSlot> Textures;
-        uint32_t BlockVisibility[64] = {};               // sabit arabellek bağlaması başına aşama bitleri
+        uint32_t BlockVisibility[64] = {};               // stage bits per constant buffer binding
         uint32_t ColorOutputs = 1;
         uint32_t ColorOutputMask = 1;
         uint8_t OutputComponents[8] = { 4, 4, 4, 4, 4, 4, 4, 4 };
-        std::string Label;                               // glObjectLabel (motorun gölgelendirici adı)   // parça çıktısı bileşen sayısı (yazma maskesi bunu aşamaz)
+        std::string Label;                               // glObjectLabel (the engine's shader name)   // the fragment output component count (the write mask cannot exceed it)
         bool DeletePending = false;
     };
 
     struct QueryObject
     {
-        uint64_t Ns = 0;                                 // CPU zamanı (WebGPU'da timestamp-query her yerde yok)
+        uint64_t Ns = 0;                                 // CPU time (timestamp-query is not available everywhere in WebGPU)
         bool Written = false;
         uint64_t Frame = 0;
         bool Occlusion = false, Any = false;
@@ -190,7 +190,7 @@ namespace Conqueror::WgpuGL
 
     struct State
     {
-        GLEmu::ComputeBindings Compute;     // glBindImageTexture / depolama arabelleği / dolaylı dispatch (307)
+        GLEmu::ComputeBindings Compute;     // glBindImageTexture / storage buffer / indirect dispatch (307)
         bool Blend = false, DepthTest = false, CullFace = false, ScissorTest = false, StencilTest = false;
         bool PolygonOffsetFill = false, PrimitiveRestart = false;
         GLenum BlendSrcRGB = GL_ONE, BlendDstRGB = GL_ZERO, BlendSrcA = GL_ONE, BlendDstA = GL_ZERO;
@@ -248,11 +248,11 @@ namespace Conqueror::WgpuGL
         uint64_t NextProgramId = 1;
         VertexArray DefaultVAO;
 
-        Texture BackColor;                               // GL yönünde arka arabellek (sunumda yüzeye çevrilerek kopyalanır)
+        Texture BackColor;                               // The back buffer in GL orientation (copied flipped onto the surface at present)
         Texture BackDepth;
         Framebuffer DefaultFB;
 
-        // Açık geçiş ve hedefleri
+        // The open pass and its targets
         bool Rendering = false;
         uint32_t RenderingFBO = UINT32_MAX;
         uint64_t RenderingKey = 0;
@@ -279,32 +279,34 @@ namespace Conqueror::WgpuGL
 
     Context& Ctx();
 
-    // Cihaz / yüzey (WgpuGLCore.cpp)
+    // Device / surface (WgpuGLCore.cpp)
     bool InitDevice(GLFWwindow* window, std::string& error);
     void ShutdownDevice();
     void SetVSync(bool enabled);
     const std::string& DeviceName();
     WGPUDevice Device();
     WGPUQueue Queue();
-    WGPUCommandEncoder Encoder();                        // bu gönderimin kodlayıcısı (gerekirse açılır)
-    WGPURenderPassEncoder RenderPass();                  // açık geçiş (yoksa nullptr)
+    WGPUCommandEncoder Encoder();                        // this submit's encoder (opened when needed)
+    WGPURenderPassEncoder RenderPass();                  // the open pass (nullptr if none)
     WGPURenderPassEncoder BeginPass(const WGPURenderPassDescriptor& desc);
     void EndPass();
-    void Submit();                                       // açık geçişi kapat, kodlayıcıyı gönder
-    uint64_t SubmitSerial();                             // şu an kaydedilen gönderimin sıra numarası
+    void Submit();                                       // close the open pass, submit the encoder
+    uint64_t SubmitSerial();                             // the sequence number of the submit being recorded now
     uint64_t FrameSerial();
     bool HasFeature(WGPUFeatureName feature);
     const WGPULimits& DeviceLimits();
-    // Halka: kare başına yükleme alanı (köşe / indeks / sabit verisi). Dönen arabellek + konum; veri kuyruk yazımıyla girer.
+    // Ring: a per-frame upload area (vertex / index / constant data). Returns the buffer + offset; the data goes in with a
+    // queue write.
     WGPUBuffer RingWrite(const void* data, uint64_t size, uint64_t alignment, uint64_t& offset);
-    // Masaüstü: GPU işi bitene kadar bekler (geri okuma). Web: false (bekleyemez).
+    // Desktop: waits until the GPU work finishes (read-back). Web: false (cannot wait).
     bool WaitIdle();
-    // Gönderimden hemen sonra çalışacak iş (eşzamansız geri okumanın eşleme isteği: kopya gönderilmeden eşlenemez)
+    // A job to run right after the submit (the map request of an asynchronous read-back: it cannot be mapped
+    // before the copy is submitted)
     void AfterSubmit(void (*fn)(void*), void* user);
     bool MapRead(WGPUBuffer buffer, uint64_t size, std::vector<uint8_t>& out);
     WGPUTextureFormat SurfaceFormat();
     bool AcquireSurface(WGPUTexture& texture, uint32_t& width, uint32_t& height);
-    bool SurfaceSize(uint32_t& width, uint32_t& height);   // pencerenin çerçeve arabelleği boyu (doku almadan)
+    bool SurfaceSize(uint32_t& width, uint32_t& height);   // the size of the window's framebuffer (without acquiring a texture)
     void PresentSurface();
 
     bool Install(std::string& error);
@@ -327,7 +329,7 @@ namespace Conqueror::WgpuGL
     WGPUSampler GetSampler(const Texture& params, bool filtering, bool comparison);
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
-    // Arabelleğin GPU sürümü (gerekirse yükler)
+    // The buffer's GPU version (uploads if needed)
     WGPUBuffer BufferBinding(Buffer& b, uint64_t minSize, uint64_t& offset, uint64_t* size = nullptr);
 
     using GLEmu::Limits;
@@ -354,14 +356,14 @@ namespace Conqueror::WgpuGL
     void ClearCurrent(GLbitfield mask);
 
     bool LinkProgram(Program& p);
-    // Hesaplama gölgelendiricisi (307): geçerli program IsCompute ise dispatch (indirectBuffer 0: doğrudan x / y / z; değilse o arabellekte
-    // indirectOffset'teki üç uint), glMemoryBarrier
+    // Compute shader (307): if the current program IsCompute, dispatch (indirectBuffer 0: x / y / z directly; otherwise the three uints at
+    // indirectOffset in that buffer), glMemoryBarrier
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset);
-    void ProgramLabelGL(Program& p);       // 323: ad Program::Label'da, boru hattı oluşturulurken kullanılır
+    void ProgramLabelGL(Program& p);       // 323: the name is in Program::Label, used when the pipeline is created
     void MemoryBarrierGL(GLbitfield barriers);
     void TextureBarrierGL();   // 381: glTextureBarrier
-    // 307: GPU'ya ait arabellek (hesaplama gölgelendiricisinin yazdığı) kopyası / geri okuması (false: ön yüz gölge kopyayı kullanır),
-    // glFenceSync gönderim sayacı, dolaylı çizim ve katmanın sağlamadığı GL işlevleri (GetProcAddress boş döner)
+    // 307: a copy / read-back of a GPU-owned buffer (written by a compute shader) (false: the front end uses the shadow copy), the
+    // glFenceSync submit counter, indirect draws and the GL functions the layer does not provide (GetProcAddress returns null)
     bool CopyBufferGL(Buffer& src, Buffer& dst, size_t srcOffset, size_t dstOffset, size_t size);
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out);
     uint64_t SubmitSerialGL();
@@ -372,7 +374,7 @@ namespace Conqueror::WgpuGL
     void DestroyProgram(Program& p);
     UniformSlot* FindUniform(Program& p, GLint location);
     void ReleaseDrawHelpers();
-    // CQ_WGPUGL_TRACE=<kare sayısı>: ilk karelerde geçişleri ve çizimleri günlüğe yazar
+    // CQ_WGPUGL_TRACE=<frame count>: logs the passes and draws in the first frames
     bool Tracing();
 }
 

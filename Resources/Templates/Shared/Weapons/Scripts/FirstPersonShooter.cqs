@@ -1,10 +1,10 @@
 using nativebridge;
 
-// Birinci şahıs nişancı (Unreal First Person + Arena Shooter). Kökte Character Controller + Health.
-// Çocuklar: "Camera" -> "ViewModel" -> "Arms" (FP kolları, FPArms.cqcont; "IK Arm R/L" iki kemikli IK) ve silahlar
-//   (Weapon; "IK R" / "IK L" el hedefleri). Tepme, şarjör değiştirme, silah değiştirme, nişan silaha uygulanır, eller izler.
-//   WASD hareket, fare bakış, Shift depar, C / Ctrl çömel, Space zıpla, sol tık ateş, sağ tık nişan, R şarjör,
-//   1 / 2 / tekerlek silah değiştir, Esc imleç. Kol: sol/sağ çubuk, RT ateş, LT nişan, X şarjör, Y silah, A zıpla.
+// A first-person shooter (Unreal First Person + Arena Shooter). A Character Controller + Health on the root. Children:
+// "Camera" -> "ViewModel" -> "Arms" (the FP arms, FPArms.cqcont; "IK Arm R/L" two-bone IK) and the weapons (Weapon; the "IK
+// R" / "IK L" hand targets). Recoil, reloading, weapon switching and aiming are applied to the weapon, the hands follow.
+// WASD move, mouse look, Shift sprint, C / Ctrl crouch, Space jump, left click fire, right click aim, R reload, 1 / 2 /
+// wheel switch weapons, Esc cursor. Pad: left / right stick, RT fire, LT aim, X reload, Y weapon, A jump.
 script FirstPersonShooter : ConquerorScript
 {
     [Header("Movement")]
@@ -17,9 +17,9 @@ script FirstPersonShooter : ConquerorScript
     public float jumpHeight = 1.15;
     [Tooltip("Holding Jump jumps again as soon as the player lands")]
     public bool holdToJump = true;
-    public int jumps = 0;                   // istatistik / testler
+    public int jumps = 0;                   // stats / tests
     public float gravity = 20.0;
-    public float eyeHeight = 0.72;          // kapsül merkezinden göze
+    public float eyeHeight = 0.72;          // from the capsule centre to the eyes
     public float crouchEyeHeight = 0.2;
 
     [Header("Look")]
@@ -30,7 +30,7 @@ script FirstPersonShooter : ConquerorScript
 
     [Header("View Model")]
     public float bobAmount = 0.012;
-    // Yürürken kameranın sağa sola yatması (derece)
+    // The camera's sideways roll while walking (degrees)
     public float bobRoll = 0.4;
     [Tooltip("Near walls and obstacles the weapon is lowered (or raised over low cover) instead of sinking into them")]
     public bool avoidWalls = false;
@@ -56,7 +56,7 @@ script FirstPersonShooter : ConquerorScript
     public int shots = 0;
     public bool inputEnabled = true;
 
-    // Betik / test girdisi
+    // Script / test input
     public bool fireInput = false;
     public bool aimInput = false;
     public float moveInputX = 0.0;
@@ -81,18 +81,18 @@ script FirstPersonShooter : ConquerorScript
     private float vy = 0.0;
     private float coyote = 0.0;
     private float bobPhase = 0.0;
-    private float bobWeight = 0.0;      // yerdeyken 1, havada 0; yumuşak geçiş (zıplayıp inince kamera / silah sıçramaz)
-    private float wallT = 0.0;          // duvar pozu: 0 serbest, 1 tam indirilmiş / kaldırılmış
-    private int wallMode = 0;           // 0: aşağı (low ready), 1: yukarı (alçak siper arkasında)
-    public float wallAmount = 0.0;      // dışarıdan okunur (testler): o karedeki duvar pozu
-    public bool wallCheck = false;      // testler: silahın (namlu ucu, eller) ekranda bir engelin içinde göründüğü kareleri say
+    private float bobWeight = 0.0;      // 1 on the ground, 0 in the air; a smooth transition (the camera / weapon does not jump when landing from a jump)
+    private float wallT = 0.0;          // wall pose: 0 free, 1 fully lowered / raised
+    private int wallMode = 0;           // 0: down (low ready), 1: up (behind low cover)
+    public float wallAmount = 0.0;      // read from outside (tests): the wall pose in that frame
+    public bool wallCheck = false;      // tests: count the frames in which the weapon (the muzzle tip, the hands) appears inside an obstacle on screen
     public int wallClipFrames = 0;
-    public float wallMaxJump = 0.0;     // testler (wallCheck): duvar pozunun bir karedeki en büyük açı değişimi, derece
+    public float wallMaxJump = 0.0;     // tests (wallCheck): the largest angle change of the wall pose in a frame, degrees
     private float wallAngPrev = 0.0;
     private bool wallAngPrevSet = false;
     private float aim01 = 0.0;
-    private float recoil = 0.0;          // kamerada geri dönecek tepme
-    private float kick = 0.0;            // silahın geri tepmesi
+    private float recoil = 0.0;          // the recoil to return on the camera
+    private float kick = 0.0;            // the weapon's kickback
     private float swayX = 0.0;
     private float swayY = 0.0;
     private float eye = 0.72;
@@ -121,14 +121,14 @@ script FirstPersonShooter : ConquerorScript
         UpdateHud();
     }
 
-    // Silahlar: görünüm modelinin (eski projelerde kolların) altındaki Weapon varlıkları
+    // Weapons: the Weapon entities under the view model (under the arms in old projects)
     func CollectWeapons()
     {
         weapons = [];
         foreach (var holder in [viewModel, arms])
         {
             if (holder < 0) { continue; }
-            // Silah = "Muzzle" çocuğu olan varlık (betiklerin başlama sırasından bağımsız)
+            // A weapon = an entity with a "Muzzle" child (independent of the scripts' start order)
             foreach (var c in EntityGetChildren(holder))
             {
                 if (Child(c, "Muzzle") >= 0)
@@ -145,7 +145,7 @@ script FirstPersonShooter : ConquerorScript
         }
     }
 
-    // Motorun Euler sırası (glm::quat(euler) = Rz * Ry * Rx), açılar derece
+    // The engine's Euler order (glm::quat(euler) = Rz * Ry * Rx), angles in degrees
     func RotEuler(v, ex, ey, ez)
     {
         var a = ex * 0.017453292;
@@ -164,11 +164,11 @@ script FirstPersonShooter : ConquerorScript
         return {x: x2 * cc - y1 * sc, y: x2 * sc + y1 * cc, z: z2};
     }
 
-    // Duvar pozu: görünüm modeli (silah + kollar) omuz noktası çevresinde döner; t 0..1. mode 0: aşağı (en çok 80°),
-    // mode 1: yukarı (en çok 25°, biraz dışa yatar). t 1..2: hiçbir poz temiz değilse silah görüş alanının dışına çekilir,
-    // t = 2'de tamamen dışarıdadır (mode 0: ayrıca aşağı / geri; mode 1: namlu yukarı kalkmaya devam eder, 80°'ye kadar,
-    // ve geri çekilir). İki yönde de 0..2 kesintisiz bir yol: bir yönden ötekine geçmek gerekmez (geçiş tek karede büyük
-    // bir sıçrama olurdu). Sonuç: görünüm modelinin yerel konumu ve Euler açıları
+    // Wall pose: the view model (weapon + arms) turns around the shoulder point; t 0..1. mode 0: down (at most 80°), mode
+    // 1: up (at most 25°, leaning out a little). t 1..2: if no pose is clear, the weapon is pulled out of the field of
+    // view, fully out at t = 2 (mode 0: also down / back; mode 1: the barrel keeps rising, up to 80°, and pulls back). A
+    // continuous 0..2 path in both directions: there is no need to switch from one direction to the other (the switch
+    // would be a big jump in a single frame). Result: the view model's local position and Euler angles
     func WallPose(p0, e0, t, mode)
     {
         var pivot = {x: 0.15, y: -0.18, z: 0.02};
@@ -184,9 +184,10 @@ script FirstPersonShooter : ConquerorScript
         return {px: p0.x + k0.x - k1.x, py: p0.y + k0.y - k1.y - 0.02 * tr - stow, pz: p0.z + k0.z - k1.z + pull + back, ex: ex, ey: e0.y, ez: ez};
     }
 
-    // Silahın uç noktaları görünüm modeli uzayında (bu karenin şarjör / geri tepme pozuyla): namlu ucu, iki el ve
-    // kabzadan namlu ucuna namlunun kendisi (uçlar dışarıda kalıp namlu bir köşeden geçmesin). ext > 0: namlu ucu o kadar
-    // ileri uzatılmış bir nokta daha eklenir (silah engele değmeden önce inmeye başlar, son anda birden düşmez)
+    // The weapon's end points in view model space (with this frame's reload / recoil pose): the muzzle tip, the two hands
+    // and the barrel itself from the grip to the muzzle tip (so the tips do not stay outside while the barrel passes
+    // through a corner). ext > 0: another point is added with the muzzle tip extended that far forward (the weapon starts
+    // lowering before touching the obstacle, it does not drop suddenly at the last moment)
     func WallProbes(w, ext, handRad, muzzleRad, glove)
     {
         var list = [];
@@ -215,8 +216,8 @@ script FirstPersonShooter : ConquerorScript
         {
             list.Add({x: muzzle.x, y: muzzle.y, z: muzzle.z, rad: muzzleRad, seg: true, sx: grip.x, sy: grip.y, sz: grip.z});
         }
-        // Eldivenler (kol modelinin kemikleri, bu karenin IK pozuyla): bilek, parmak kökü, parmak uçları, avuç ve ön kol.
-        // Yalnız silahın uç noktaları denetlenince parmaklar / bilek bir yüzeyin içinde kalabiliyordu
+        // The gloves (the bones of the arm model, with this frame's IK pose): wrist, knuckles, fingertips, palm and
+        // forearm. When only the weapon's end points were checked, the fingers / wrist could stay inside a surface
         if (arms >= 0 && glove > 0.0)
         {
             var ap = EntityGetPosition(arms);
@@ -245,7 +246,8 @@ script FirstPersonShooter : ConquerorScript
                     }
                     if (pts.Has("lowerarm"))
                     {
-                        // Ön kol iki parça: görüş alanı dışındaki parça (dirseğe yakın) silahı boşuna indirmesin
+                        // The forearm in two parts: so the part outside the field of view (near the elbow) does
+                        // not lower the weapon for nothing
                         var la = pts["lowerarm"];
                         var mx = (hd.x + la.x) * 0.5;
                         var my = (hd.y + la.y) * 0.5;
@@ -259,23 +261,26 @@ script FirstPersonShooter : ConquerorScript
         return list;
     }
 
-    // Görünüm modeli uzayındaki nokta bu pozda kameraya göre nerede (kamera uzayı, -Z ileri)
+    // Where a point in view model space is relative to the camera in this pose (camera space, -Z
+    // forward)
     func WallCamPoint(v, pose)
     {
         var r = RotEuler(v, pose.ex, pose.ey, pose.ez);
         return {x: pose.px + r.x, y: pose.py + r.y, z: pose.pz + r.z};
     }
 
-    // Kamera uzayındaki küre (merkez c, yarıçap r) görüş alanına giriyor mu. tv = tan(dikey FOV / 2); yatayda 2.4 en-boy
-    // oranı (geniş ekranları da kapsar). Görüş alanı dışındaki parça bir engelin içinde olsa da görünmez
+    // Does a sphere in camera space (centre c, radius r) enter the field of view. tv = tan(vertical FOV / 2); a 2.4
+    // aspect ratio horizontally (covers wide screens too). A part outside the field of view is invisible even if it is
+    // inside an obstacle
     func WallSeen(c, r, tv)
     {
         var th = tv * 2.4;
         return -c.z > -r && MathAbs(c.y) + c.z * tv < r * MathSqrt(1.0 + tv * tv) && MathAbs(c.x) + c.z * th < r * MathSqrt(1.0 + th * th);
     }
 
-    // Bu pozda silahın / eldivenlerin ekranda görünen her noktasına kameradan engelsiz ulaşılıyor mu (nokta engelin içindeyse
-    // yol kesilir); parçalar (namlu, avuç, ön kol) kendi uçları arasında taranır. pad: her yarıçapa eklenen pay
+    // In this pose, can every point of the weapon / gloves visible on screen be reached from the camera without an obstacle
+    // (the path is cut if the point is inside an obstacle); the parts (barrel, palm, forearm) are scanned between their own
+    // ends. pad: the margin added to every radius
     func WallClear(probes, pose, cpos, R3, U3, F3, pad, tv)
     {
         foreach (var q in probes)
@@ -305,8 +310,9 @@ script FirstPersonShooter : ConquerorScript
         return true;
     }
 
-    // Enterpolasyonlu (hareketli) gövdeler ekranda fizik konumlarından en çok bir fizik adımı geride çizilir: itilen küp
-    // ekranda silaha fizikteki konumundan daha yakındır. Yakındaki en hızlı gövdenin bir adımda aldığı yol kadar pay
+    // Interpolated (moving) bodies are drawn on screen at most one physics step behind their physics position: a pushed
+    // cube is closer to the weapon on screen than in the physics. A margin as large as the distance the fastest nearby
+    // body travels in a step
     func WallDynamicPad(cpos)
     {
         var pad = 0.0;
@@ -330,14 +336,14 @@ script FirstPersonShooter : ConquerorScript
         return MathMin(pad, 0.3);
     }
 
-    // Testler: silahın / eldivenlerin ekranda görünen bir noktası engelin içinde / arkasında mı
+    // Tests: is a visible point of the weapon / gloves on screen inside / behind an obstacle
     func WallVisibleClip(probes, pose, cpos, R3, U3, F3, tv)
     {
         return !WallClear(probes, pose, cpos, R3, U3, F3, 0.0, tv);
     }
 
-    // Silahın engele değmemesi için "from"dan başlayarak en az ne kadar indirilmesi / kaldırılması gerektiği: 0..2
-    // (1'den sonrası silahı görüş dışına çeker, 2'de her zaman temiz). Yukarı yönde 1'e kadar ince adımlarla
+    // How much the weapon must at least be lowered / raised starting from "from" so it does not touch the
+    // obstacle: 0..2 (beyond 1 it pulls the weapon out of view, always clear at 2). Upward with fine steps up to 1
     func SolveWall(probes, p0, e0, mode, from, cpos, R3, U3, F3, pad, tv)
     {
         var prev = from;
@@ -396,7 +402,8 @@ script FirstPersonShooter : ConquerorScript
         reloadAnim = reloadLength;
     }
 
-    // Şarjör değiştirme: silah aşağı iner ve yana yatar, ortada kısa sarsıntı (şarjör takma), sonra geri gelir (0..1)
+    // Reload: the weapon goes down and tilts sideways, a short jolt in the middle (inserting the magazine), then
+    // comes back (0..1)
     func ReloadCurve()
     {
         if (reloadAnim <= 0.0) { return 0.0; }
@@ -421,7 +428,7 @@ script FirstPersonShooter : ConquerorScript
         if (w >= 0) { InvokeMethod(w, "CancelReload"); }
         currentWeapon = i;
         for (var k = 0; k < weapons.Count; k++) { EntitySetActive(weapons[k], k == currentWeapon); }
-        // Eller yeni silahın kabzasına / önüne
+        // The hands to the new weapon's grip / front
         var nw = CurrentWeapon();
         if (ikR >= 0) { EntitySetComponentField(ikR, "TwoBoneIKConstraint", "Target", Child(nw, "IK R")); }
         if (ikL >= 0) { EntitySetComponentField(ikL, "TwoBoneIKConstraint", "Target", Child(nw, "IK L")); }
@@ -477,28 +484,31 @@ script FirstPersonShooter : ConquerorScript
             if (IsKeyDown("2")) { SelectWeapon(1, false); }
             if (IsKeyDown("3")) { SelectWeapon(2, false); }
             var wheel = GetMouseScrollDelta();
-            // Tekerlekle (ve kol düğmesiyle) silah değiştirme arasında en az wheelSwitchCooldown saniye: tekerleği hızlı
-            // çevirmek silahları art arda "tak tak" değiştirmez (1 / 2 / 3 tuşları her zaman hemen seçer)
+            // At least wheelSwitchCooldown seconds between weapon switches with the wheel (and the pad button): spinning
+            // the wheel fast does not "click click" through the weapons (the 1 / 2 / 3 keys always select at once)
             var wheelDir = (wheel > 0.1 || PadDown(3)) ? 1 : (wheel < -0.1 ? -1 : 0);
             if (wheelDir != 0 && wheelSwitchTimer <= 0.0)
             {
                 SelectWeapon(currentWeapon + wheelDir, false);
                 wheelSwitchTimer = wheelSwitchCooldown;
             }
-            // İmleç: Esc bırakır, oyun görünümüne tıklamak geri kilitler (motor yapar; o tık ateş etmez)
+            // Cursor: Esc releases it, clicking the game view locks it again (the engine does it; that
+            // click does not fire)
             var md = GetMouseDelta();
-            // Nişanda hassasiyet görüş açısıyla orantılı (dürbünde fare yavaşlar)
+            // While aiming the sensitivity is proportional to the field of view (the mouse slows
+            // down in the scope)
             var cwf = CurrentWeapon();
             var curFov = MathLerp(fov, cwf >= 0 ? GetScriptField(cwf, "aimFov") : fov, aim01);
             var sens = mouseSensitivity * MathLerp(1.0, MathMax(curFov / fov, 0.2), aim01);
             yaw = MathNormalizeAngle(yaw - (md.x * sens + Axis(2) * stickSensitivity * dt));
             pitch += (invertY ? md.y : -md.y) * sens - Axis(3) * stickSensitivity * dt * (invertY ? -1.0 : 1.0);
         }
-        // Şarjör değiştirirken (ve silah değiştirirken) nişan alınmaz
+        // No aiming while reloading (and while switching weapons)
         var wa = CurrentWeapon();
         if (wa >= 0 && (GetScriptField(wa, "reloading") == true || reloadAnim > 0.0 || switchTimer > 0.0)) { aiming = false; }
-        // Sekme toparlanması. Üstel toparlanma hedefe hiç varmaz: atıştan sonra bakış saniyelerce piksel altı kayıyor, ince ayrıntı
-        // (küplerin arası) piksellerin üstünde sürünüp yanıp sönüyordu (327). Unreal'ın FInterpTo'su gibi hedefe çok yakınken oturur
+        // Recoil recovery. An exponential recovery never reaches the target: after a shot the view slid sub-pixel for seconds, and
+        // thin detail (the gap between cubes) crawled over the pixels and flickered (327). Like Unreal's FInterpTo it settles when
+        // very close to the target
         var rec = recoil * (1.0 - MathExp(-9.0 * dt));
         if (MathAbs(recoil) < 0.002) { rec = recoil; }
         recoil -= rec;
@@ -509,7 +519,7 @@ script FirstPersonShooter : ConquerorScript
         var il = MathSqrt(ix * ix + iy * iy);
         if (il > 1.0) { ix /= il; iy /= il; il = 1.0; }
         var r = MathDegToRad(yaw);
-        // Kamera -Z'ye bakar
+        // The camera looks at -Z
         var fx = -MathSin(r);
         var fz = -MathCos(r);
         var rx = MathCos(r);
@@ -522,13 +532,15 @@ script FirstPersonShooter : ConquerorScript
         if (aiming) { maxSpeed = MathMin(maxSpeed, aimMoveSpeed); }
         var wasGrounded = grounded;
         grounded = CharacterIsGrounded();
-        // Zıplama tuşu basılı tutulursa yere değdiği an yeniden zıplar (Unreal Character, çoğu FPS gibi)
+        // If the jump key is held, it jumps again the moment it touches the ground (Unreal Character,
+        // like most FPSs)
         if (holdToJump && jumpHeld && grounded && !wasGrounded) { jump = true; }
         var k = 1.0 - MathExp(-(grounded ? acceleration : acceleration * airControl) * dt);
         vx += (mx * maxSpeed - vx) * k;
         vz += (mz * maxSpeed - vz) * k;
-        // Durunca hız sonsuza dek sönümlenmesin: girdi yokken çok yavaşlayınca tam dur. Yoksa kamera (yürüme salınımı,
-        // yatma) saniyelerce piksel altı kıpırdıyor, görüntü oturamıyor, ince ayrıntılar (küplerin arası) yanıp sönüyordu
+        // So the velocity does not damp forever when stopping: stop fully when it is very slow without input. Otherwise
+        // the camera (walk sway, roll) moved sub-pixel for seconds, the image could not settle, and thin details (the gap
+        // between cubes) flickered
         if (crispStop && il < 0.01 && vx * vx + vz * vz < 0.0025) { vx = 0.0; vz = 0.0; }
         speed = MathSqrt(vx * vx + vz * vz);
         if (grounded)
@@ -551,25 +563,26 @@ script FirstPersonShooter : ConquerorScript
         var flags = CharacterMove(vx * dt, vy * dt, vz * dt);
         if (vy > 0.0 && flags != null && (int(flags) % 4) >= 2) { vy = 0.0; }
 
-        // Kamera: göz yüksekliği, bakış, FOV
-        // Göz yüksekliği ve nişan (görüş açısı) üstel yaklaşır ama hedefe çok yakınken oturur (Unreal FInterpTo gibi): yoksa nişan
-        // bırakılınca görüş açısı saniyelerce piksel altı değişiyor, küplerin araları sürünüp yanıp sönüyordu (327; 25 derecelik
-        // nişan aralığında 0.0002 ekranda ~0.04 piksel)
+        // Camera: eye height, look, FOV
+        // The eye height and the aim (field of view) approach exponentially but settle when very close to the target (like Unreal FInterpTo): otherwise
+        // after releasing the aim the field of view changed sub-pixel for seconds, and the gaps between the cubes crawled and flickered (327; in a 25-degree
+        // aim range 0.0002 is ~0.04 pixels on screen)
         var eyeTarget = crouching ? crouchEyeHeight : eyeHeight;
         eye = MathLerp(eye, eyeTarget, 1.0 - MathExp(-12.0 * dt));
         if (MathAbs(eye - eyeTarget) < 0.0002) { eye = eyeTarget; }
         var aimTarget = aiming ? 1.0 : 0.0;
-        // Üstel yaklaşım + en az doğrusal adım (saniyede 1.5): geçiş sonlu sürede (~0.3 s) biter, sona sıçrama yok. Yalnız üstel yaklaşımda
-        // son ~0.4 saniye görüş açısı ekranda 0.05-0.5 piksel kayıyor, zamansal kenar yumuşatma (TAA, TAA + NIS) bunu hareket sayıp nişan
-        // bırakıldıktan sonra küplerin aralarında kısa bir parıltı bırakıyordu (327)
+        // An exponential approach + a minimum linear step (1.5 per second): the transition ends in finite time (~0.3 s), no jump at the
+        // end. With only the exponential approach, in the last ~0.4 seconds the field of view slid 0.05-0.5 pixels on screen, and the
+        // temporal anti-aliasing (TAA, TAA + NIS) took it for motion and left a short shimmer between the cubes after the aim was released
+        // (327)
         var aimStep = MathMax(MathAbs(aimTarget - aim01) * (1.0 - MathExp(-aimInSpeed * dt)), 1.5 * dt);
         aim01 = aim01 < aimTarget ? MathMin(aim01 + aimStep, aimTarget) : MathMax(aim01 - aimStep, aimTarget);
         var w = CurrentWeapon();
         var aimFov = w >= 0 ? GetScriptField(w, "aimFov") : 60.0;
         if (cam >= 0)
         {
-            // Yürüme salınımı yere değince yumuşakça açılır, havada yumuşakça kapanır: basılı tutulan zıplamada her inişte
-            // bir karelik salınım / yatma sıçraması kamerayı ve silahı sarsıyordu
+            // The walk sway opens smoothly on touching the ground and closes smoothly in the air: with a held jump, a
+            // one-frame sway / roll jump shook the camera and the weapon on every landing
             bobWeight = MathLerp(bobWeight, grounded ? 1.0 : 0.0, 1.0 - MathExp(-10.0 * dt));
             var bob = MathMin(speed / walkSpeed, 1.6) * bobWeight;
             bobPhase += dt * (5.0 + speed * 1.4);
@@ -578,7 +591,7 @@ script FirstPersonShooter : ConquerorScript
             EntitySetRotation(cam, pitch, 0, MathSin(bobPhase) * bobRoll * bob * (1.0 - aim01));
             EntitySetComponentField(cam, "Camera", "FieldOfView", MathLerp(fov, aimFov, aim01));
         }
-        // Silah modeli: sallanma, yürüme salınımı, geri tepme, nişana gelme
+        // Weapon model: sway, walk bob, recoil, aiming
         var md2 = GetMouseDelta();
         swayX = MathLerp(swayX, -md2.x * swayAmount, 1.0 - MathExp(-10.0 * dt));
         swayY = MathLerp(swayY, md2.y * swayAmount, 1.0 - MathExp(-10.0 * dt));
@@ -588,7 +601,8 @@ script FirstPersonShooter : ConquerorScript
             var bob2 = MathMin(speed / walkSpeed, 1.6) * (1.0 - aim01 * 0.85) * bobWeight;
             var hipX = -0.05;
             var hipY = -0.03;
-            // Nişan: silahın "Sight" noktası kamera eksenine (ve gözün eyeRelief önüne) gelecek kayma
+            // Aim: the offset that brings the weapon's "Sight" point onto the camera axis (and
+            // eyeRelief in front of the eye)
             var adsX = 0.0;
             var adsY = 0.0;
             var adsZ = 0.0;
@@ -615,14 +629,14 @@ script FirstPersonShooter : ConquerorScript
             var rl = ReloadCurve() * (1.0 - aim01);
             var rf = reloadAnim > 0.0 ? 1.0 - reloadAnim / reloadLength : 0.0;
             var seat = (rf > 0.5 && rf < 0.62) ? MathSin((rf - 0.5) / 0.12 * 3.1415926) * 0.02 : 0.0;
-            // Yalnız silah hareket eder; eller IK ile onu izler
+            // Only the weapon moves; the hands follow it with IK
             if (w >= 0 && weaponBase.ContainsKey("" + w))
             {
                 var b = weaponBase["" + w];
                 EntitySetPosition(w, b.x - rl * 0.03, b.y - rl * 0.07 - seat, b.z + rl * 0.04);
                 EntitySetRotation(w, rl * 22.0, rl * 10.0, rl * 40.0);
-                // Şarjör değiştirirken sol el silahı bırakır: tabancada şarjör yuvasına (kabzanın altına) gider,
-                // uzun silahta aşağı inip (fişeklik / yeni şarjör) geri gelir
+                // While reloading the left hand lets go of the weapon: on a pistol it goes to the magazine well
+                // (under the grip), on a long gun it goes down (the pouch / a new magazine) and comes back
                 var lt = Child(w, "IK L");
                 if (lt >= 0)
                 {
@@ -630,8 +644,9 @@ script FirstPersonShooter : ConquerorScript
                     var lb = leftBase["" + w];
                     if (GetScriptField(w, "weaponName") == "Pistol")
                     {
-                        // Sol el IK'da kalır (bırakılırsa kendi duruşuna dönüp tabancanın içinden geçer):
-                        // aşağı iner (yeni şarjör), kabzanın altına gelir, şarjörü iter, sonra kabzaya geri döner
+                        // The left hand stays in IK (if released it returns to its own pose and passes through
+                        // the pistol): it goes down (a new magazine), comes under the grip, pushes the magazine
+                        // in, then goes back to the grip
                         if (ikL >= 0) { EntitySetComponentField(ikL, "TwoBoneIKConstraint", "Weight", 1.0); }
                         var hx = 0.0;
                         var hy = 0.0;
@@ -650,15 +665,16 @@ script FirstPersonShooter : ConquerorScript
                 }
             }
             var sprintDrop = (speed > walkSpeed + 0.5 && !aiming) ? 0.04 : 0.0;
-            // Silahsız (duvarsız) poz
+            // The pose without a weapon (without a wall)
             var p0 = {x: MathLerp(hipX, adsX, aim01) + swayX + MathCos(bobPhase) * 0.008 * bob2,
                       y: MathLerp(hipY, adsY, aim01) + swayY - MathAbs(MathSin(bobPhase)) * 0.006 * bob2 - down - sprintDrop,
                       z: MathLerp(0.0, adsZ, aim01) + kick};
             var e0 = {x: -kick * 60.0 + sprintDrop * 300.0, y: swayX * 200.0, z: swayX * 300.0};
-            // Duvar / engel: silah hiçbir karede içine girmez (gerçek FPS'lerdeki gibi). Silahın uç noktaları (namlu ucu,
-            // iki el) bu karenin gerçek pozuyla hesaplanır, kameradan bu noktalara küre süpürülür. Bir nokta engele
-            // değiyorsa silah omuz çevresinde gerektiği kadar aşağı indirilir (alçak siper arkasında aşağısı da doluysa
-            // yukarı kaldırılır); aynı karede uygulanır, engel kalkınca yumuşakça yerine döner
+            // Wall / obstacle: the weapon never goes inside one on any frame (as in real FPSs). The weapon's end points
+            // (the muzzle tip, the two hands) are computed with this frame's real pose, and spheres are swept from the
+            // camera to these points. If a point touches an obstacle the weapon is lowered around the shoulder as much as
+            // needed (raised if below is filled too behind low cover); applied in the same frame, it returns smoothly
+            // when the obstacle leaves
             var pose = WallPose(p0, e0, 0.0, 0);
             if (avoidWalls && w >= 0)
             {
@@ -668,9 +684,9 @@ script FirstPersonShooter : ConquerorScript
                 var F3 = EntityGetForward(cam);
                 var tv = MathTan(MathLerp(fov, aimFov, aim01) * 0.5 * 0.017453292) * 1.05;
                 var pad = WallDynamicPad(cpos);
-                // Sert problar: silahın kendisi (namlu ucu 15 cm uzatılmış). Erken problar: namlu ucu ayrıca oyuncunun
-                // bakış yönündeki hızıyla 0.1 s ileriye uzatılır; silah engele varmadan yumuşakça inmeye başlar, son anda
-                // tek karede düşmez
+                // Hard probes: the weapon itself (the muzzle tip extended by 15 cm). Early probes: the muzzle tip is also
+                // extended 0.1 s ahead with the player's velocity in the view direction; the weapon starts lowering
+                // smoothly before reaching the obstacle, it does not drop in a single frame at the last moment
                 var hard = WallProbes(w, 0.15, 0.05, 0.035, 1.0);
                 var ahead = MathMax(vx * F3.x + vz * F3.z, 0.0) * 0.1;
                 var soft = ahead > 0.01 ? WallProbes(w, 0.15 + ahead, 0.05, 0.035, 1.0) : hard;
@@ -680,9 +696,10 @@ script FirstPersonShooter : ConquerorScript
                 {
                     if (wallT <= 0.02)
                     {
-                        // Silah serbestken yön seçilir: önce aşağı; aşağı çok indirmek gerekiyorsa ve küçük bir kaldırma
-                        // (alçak siperin üstünden) yetiyorsa yukarı. Yukarıdaysa kaldırma yettikçe yukarıda kalır.
-                        // Yukarıya geçmek için yukarı pozun 2 cm fazla payla temiz olması gerekir (sınırda gidip gelmesin)
+                        // The direction is chosen while the weapon is free: down first; up if lowering would have to go
+                        // far and a small raise (over the low cover) is enough. Once up it stays up while a raise is
+                        // enough. To switch to up, the up pose must be clear with an extra 2 cm margin (so it does not go
+                        // back and forth at the boundary)
                         var tHigh = wallMode == 1 ? SolveWall(soft, p0, e0, 1, 0.0, cpos, R3, U3, F3, pad, tv) : 2.0;
                         if (tHigh <= 1.0) { modeReq = 1; tSoft = tHigh; }
                         else
@@ -698,20 +715,23 @@ script FirstPersonShooter : ConquerorScript
                     }
                     else
                     {
-                        // İndirilmiş / kaldırılmışken yön değişmez (ters yöne geçiş tek karede büyük bir sıçrama olurdu):
-                        // aynı yönde gerektiği kadar, gerekirse görüş alanının dışına kadar gider
+                        // While lowered / raised the direction does not change (switching to the opposite direction would
+                        // be a big jump in a single frame): it goes as far as needed in the same direction, out of the
+                        // field of view if needed
                         tSoft = SolveWall(soft, p0, e0, wallMode, 0.0, cpos, R3, U3, F3, pad, tv);
                     }
                 }
                 if (modeReq != wallMode)
                 {
-                    // Yalnız silah serbestken (en çok 1.6°): fark görünmez
+                    // Only while the weapon is free (at most 1.6°): the difference is invisible
                     wallMode = modeReq;
                     wallT = 0.0;
                 }
-                // Erken hedefe yumuşak geçiş: engele yaklaşırken hızlı, uzaklaşırken daha yavaş
+                // A smooth transition to the early target: fast when approaching an obstacle,
+                // slower when moving away
                 wallT = MathLerp(wallT, tSoft, 1.0 - MathExp(-(tSoft > wallT ? 18.0 : 9.0) * dt));
-                // Silahın kendisi hiçbir karede engelin içinde görünmez: yumuşak geçiş yetişmezse aynı karede gerektiği kadar
+                // The weapon itself never appears inside the obstacle on any frame: if the smooth transition cannot keep up,
+                // as much as needed in the same frame
                 if (!WallClear(hard, WallPose(p0, e0, wallT, wallMode), cpos, R3, U3, F3, pad, tv))
                 {
                     wallT = SolveWall(hard, p0, e0, wallMode, wallT, cpos, R3, U3, F3, pad, tv);
@@ -721,7 +741,8 @@ script FirstPersonShooter : ConquerorScript
                 if (wallCheck && WallVisibleClip(WallProbes(w, 0.0, 0.01, 0.01, 0.3), pose, cpos, R3, U3, F3, tv)) { wallClipFrames += 1; }
                 if (wallCheck)
                 {
-                    // Testler: duvar pozunun bir karede en çok kaç derece sıçradığı (silahın aniden fırlaması)
+                    // Tests: how many degrees the wall pose jumped at most in a frame (the weapon suddenly
+                    // flying up)
                     var angNow = wallMode == 0 ? -80.0 * MathMin(wallT, 1.0) - 60.0 * MathMax(wallT - 1.0, 0.0) : 25.0 * MathMin(wallT, 1.0) + 55.0 * MathMax(wallT - 1.0, 0.0);
                     if (wallAngPrevSet) { wallMaxJump = MathMax(wallMaxJump, MathAbs(angNow - wallAngPrev)); }
                     wallAngPrev = angNow;
@@ -740,7 +761,7 @@ script FirstPersonShooter : ConquerorScript
         if (switchTimer > 0.0) { switchTimer -= dt; }
         if (wheelSwitchTimer > 0.0) { wheelSwitchTimer -= dt; }
 
-        // Ateş
+        // Fire
         if (w >= 0 && !dead && switchTimer <= 0.0)
         {
             var auto = InvokeMethod(w, "IsAuto") == true;
@@ -780,7 +801,7 @@ script FirstPersonShooter : ConquerorScript
         }
         firePrev = fire;
 
-        // Hasar geri bildirimi
+        // Damage feedback
         var h = GetScriptField(GetEntityId(), "health");
         if (h != null)
         {
@@ -815,13 +836,13 @@ script FirstPersonShooter : ConquerorScript
         }
         UISetAlpha("Hitmarker", hitmarker > 0.0 ? 1.0 : 0.0);
         UISetAlpha("DamageVignette", damageFlash * 0.55);
-        // Nişangah: dağılma kadar açılır, nişan alırken kaybolur
+        // Crosshair: opens with the spread, disappears while aiming
         var gap = 10.0 + speed * 3.0 + (grounded ? 0.0 : 14.0) + kick * 300.0;
         UISetPosition("CrossTop", 0, gap + 9);
         UISetPosition("CrossBottom", 0, -gap - 9);
         UISetPosition("CrossLeft", -gap - 9, 0);
         UISetPosition("CrossRight", gap + 9, 0);
-        // Dürbün: tam nişanda dürbün görüntüsü, silah ve kollar gizli
+        // Scope: the scope image at full aim, the weapon and the arms hidden
         var cw = CurrentWeapon();
         var scopedNow = cw >= 0 && GetScriptField(cw, "scoped") == true && aim01 > 0.9 && switchTimer <= 0.0 && reloadAnim <= 0.0;
         if (scopedNow != scopeShown)
@@ -864,7 +885,7 @@ script FirstPersonShooter : ConquerorScript
         print("FPS aiming=" + aiming + " aim01=" + aim01 + " weapon=" + w + " count=" + weapons.Count + " shots=" + shots + " vm=" + (vp == null ? "none" : ("" + vp.x + "," + vp.y + "," + vp.z)) + " ammo=" + (w >= 0 ? GetScriptField(w, "ammo") : -1));
     }
 
-    // Testler / yapay zekâ sürücüsü: oyun sırasında girdi ver
+    // Tests / AI driver: give input during play
     func SetTestInput(aim, fire, mx, my)
     {
         aimInput = aim;

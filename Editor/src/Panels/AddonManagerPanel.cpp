@@ -204,7 +204,7 @@ namespace Conqueror::Editor
         }
         ImGui::Spacing();
 
-        // Eylemler
+        // Actions
         if (m_ShowCatalog)
         {
             const bool outdated = installedEntry && catalogEntry && installedEntry->Version != catalogEntry->Version;

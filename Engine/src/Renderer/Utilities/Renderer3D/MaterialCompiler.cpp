@@ -343,7 +343,7 @@ namespace Conqueror
                     nodeOutputs[nodeID] = nodeVar;
                     break;
                 case ShaderGraphNodeType::Time:
-                    code = "float " + nodeVar + " = u_Time;\n"; // u_Time = CQ_Time() (kare UBO'su)
+                    code = "float " + nodeVar + " = u_Time;\n"; // u_Time = CQ_Time() (the frame UBO)
                     nodeOutputs[nodeID] = nodeVar;
                     break;
                 case ShaderGraphNodeType::Fresnel:

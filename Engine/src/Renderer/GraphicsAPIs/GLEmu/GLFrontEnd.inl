@@ -1,15 +1,15 @@
-// GL ön yüzü: GL durum makinesi, nesne adları, uniform yazımı ve 124 GL giriş noktası. Arka uçtan bağımsızdır;
-// her çeviri katmanı (VkGL: Vulkan, DxGL: Direct3D 11) bunu kendi ad alanında içerir (#include) ve aynı adlı
-// türleri (Texture, Buffer, Program, Context...) ve kancaları sağlar:
+// The GL front end: the GL state machine, object names, uniform writes and 124 GL entry points. It is independent of the back end;
+// every translation layer (VkGL: Vulkan, DxGL: Direct3D 11) includes it in its own namespace (#include) and provides the
+// types with the same names (Texture, Buffer, Program, Context...) and the hooks:
 //   AllocateTexture, UploadTexture, ReadImage, DestroyTextureImage, GrowLevels, GenerateMipmaps, ClearTexture,
 //   BlitFramebuffer, ClearCurrent, Draw, LinkProgram, DestroyProgram, FindUniform, EndRendering, FlushAndWaitGL,
 //   CurrentVAO, AttachmentTexture, Get*, Live, GetLimits, ClampSamples, ReleaseBuffer, WriteTimestamp, ReadTimestamp,
-//   BeginOcclusion, EndOcclusion, ReadOcclusion (QueryObject'te Occlusion / Any alanları).
-// Gerekli başlıklar (glad, <algorithm>, <array>, <cstring>, <string>, <utility>, Log.h) içeren dosyadadır.
+//   BeginOcclusion, EndOcclusion, ReadOcclusion (the Occlusion / Any fields in QueryObject).
+// The required headers (glad, <algorithm>, <array>, <cstring>, <string>, <utility>, Log.h) are in the including file.
 
     namespace
     {
-        GLuint g_ActiveOcclusion = 0;   // etkin örtüşme sorgusu (BeginQuery)
+        GLuint g_ActiveOcclusion = 0;   // the active occlusion query (BeginQuery)
 
         uint32_t NewName() { return Ctx().NextName++; }
 
@@ -26,7 +26,7 @@
             return slot.get();
         }
 
-        // Etkin birime bağlı doku (küp yüzü hedefleri katman verir)
+        // The texture bound to the active unit (cube face targets give a layer)
         Texture* BoundTexture(GLenum target, int* layer = nullptr)
         {
             auto& c = Ctx();
@@ -104,11 +104,11 @@
         {
             const uint32_t name = *FramebufferBindingFor(target);
             if (name == 0)
-                return nullptr;   // varsayılan çerçeve arabelleğinin ekleri değiştirilemez
+                return nullptr;   // the attachments of the default framebuffer cannot be changed
             return GetFramebuffer(name);
         }
 
-        // Paketten çözme kaynağı: PIXEL_UNPACK_BUFFER bağlıysa işaretçi arabellek içi uzaklıktır
+        // Unpack source: if a PIXEL_UNPACK_BUFFER is bound the pointer is an offset into the buffer
         const void* UnpackSource(const void* pixels)
         {
             auto& c = Ctx();
@@ -154,7 +154,7 @@
             }
         }
 
-        // ── Değişken doku tanımı (glTexImage2D) ──
+        // ── Mutable texture definition (glTexImage2D) ──
         void DefineLevel(Texture& t, GLenum texTarget, int level, GLenum internalFormat, uint32_t w, uint32_t h)
         {
             const bool fits = t.Image && t.InternalFormat == internalFormat && t.Target == texTarget && level < (int)t.Levels &&
@@ -183,7 +183,7 @@
             CQ_CORE_WARN("[VkGL] Mip level {0} ({1}x{2}) does not match the base level ({3}x{4})", level, w, h, t.Width, t.Height);
         }
 
-        // ── Uniform yazımı ──
+        // ── Uniform writes ──
         Program* CurrentProgram()
         {
             Program* p = GetProgram(Ctx().S.Program);
@@ -202,7 +202,7 @@
             }
         }
 
-        // Skaler/vektör: dizi elemanları ArrayStride ile ilerler
+        // Scalar / vector: the array elements advance by ArrayStride
         template <typename T>
         void UniformVec(GLint location, GLsizei count, int components, const T* values)
         {
@@ -214,14 +214,14 @@
                 return;
             if (s->Image >= 0)
             {
-                // Görüntü uniform'u: değer görüntü birimidir (glBindImageTexture)
+                // Image uniform: the value is the image unit (glBindImageTexture)
                 if ((size_t)s->Image < p->Images.size())
                     p->Images[(size_t)s->Image].Unit = (int)values[0];
                 return;
             }
             if (s->Sampler >= 0)
             {
-                // Örnekleyici: değer doku birimidir
+                // Sampler: the value is the texture unit
                 auto& units = p->Samplers[(size_t)s->Sampler].Units;
                 for (GLsizei k = 0; k < count; ++k)
                 {
@@ -261,7 +261,7 @@
             }
         }
 
-        // ── Saplamalar: uygulanmamış işlevler adlarını bir kez bildirir ──
+        // ── Stubs: unimplemented functions report their name once ──
         constexpr size_t kMaxStubs = 2048;
         const char* g_StubNames[kMaxStubs] = {};
         bool g_StubReported[kMaxStubs] = {};
@@ -287,11 +287,11 @@
     }
 
     // ════════════════════════════════════════════════════════════════════════════════════════════
-    //  GL işlevleri
+    //  GL functions
     // ════════════════════════════════════════════════════════════════════════════════════════════
     namespace Entry
     {
-        // ── Hata / bilgi ──
+        // ── Error / info ──
         GLenum APIENTRY GetError() { return GL_NO_ERROR; }
 
         const GLubyte* APIENTRY GetString(GLenum name)
@@ -329,7 +329,7 @@
 
         void APIENTRY DebugMessageControl(GLenum, GLenum, GLenum, GLsizei, const GLuint*, GLboolean) {}
 
-        // ── Etkinleştirmeler ──
+        // ── Enables ──
         bool* CapFlag(GLenum cap)
         {
             auto& s = Ctx().S;
@@ -342,7 +342,7 @@
                 case GL_STENCIL_TEST: return &s.StencilTest;
                 case GL_POLYGON_OFFSET_FILL: return &s.PolygonOffsetFill;
                 case GL_PRIMITIVE_RESTART: case GL_PRIMITIVE_RESTART_FIXED_INDEX: return &s.PrimitiveRestart;
-                default: return nullptr;   // GL_MULTISAMPLE, GL_LINE_SMOOTH, GL_DEBUG_OUTPUT, küp dikişsiz (Vulkan'da hep açık)
+                default: return nullptr;   // GL_MULTISAMPLE, GL_LINE_SMOOTH, GL_DEBUG_OUTPUT, seamless cube maps (always on in Vulkan)
             }
         }
 
@@ -356,7 +356,7 @@
             return cap == GL_MULTISAMPLE || cap == GL_TEXTURE_CUBE_MAP_SEAMLESS ? GL_TRUE : GL_FALSE;
         }
 
-        // ── Sabit işlev durumu ──
+        // ── Fixed-function state ──
         void APIENTRY BlendFunc(GLenum s, GLenum d)
         {
             auto& st = Ctx().S;
@@ -378,8 +378,8 @@
         void APIENTRY DepthFunc(GLenum f) { Ctx().S.DepthFunc = f; }
         void APIENTRY DepthMask(GLboolean f) { Ctx().S.DepthMask = f != GL_FALSE; }
         void APIENTRY CullFace(GLenum m) { Ctx().S.CullMode = m; }
-        // Ön yüz sarımı: düzlemsel yansımanın aynalanmış çizimi GL_CW ister (arka uçlar S.FrontFace'i tarama durumuna yazar; giriş noktası
-        // yokken çağrı boş saplamaya gidiyor, aynalı geçişte ön yüzler ayıklanıyordu)
+        // Front face winding: the mirrored drawing of the planar reflection needs GL_CW (the back ends write S.FrontFace into the raster
+        // state; without an entry point the call went to an empty stub, and front faces were culled in the mirrored pass)
         void APIENTRY FrontFace(GLenum m)
         {
             if (m == GL_CW || m == GL_CCW)
@@ -445,7 +445,7 @@
             }
         }
 
-        // ── Temizleme ──
+        // ── Clearing ──
         void APIENTRY ClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a)
         {
             auto& cc = Ctx().S.ClearColor;
@@ -458,7 +458,7 @@
                 ClearCurrent(mask);
         }
 
-        // ── Dokular ──
+        // ── Textures ──
         void APIENTRY GenTextures(GLsizei n, GLuint* out)
         {
             for (GLsizei i = 0; i < n; ++i)
@@ -692,7 +692,7 @@
             if (!t || !t->Image || level < 0 || level >= (int)t->Levels || !pixels)
                 return;
             const int w = (int)std::max(1u, t->Width >> level), h = (int)std::max(1u, t->Height >> level);
-            // Bir katmanın bayt boyutu (paket hizası dahil)
+            // The byte size of a layer (pack alignment included)
             int channels = 4;
             switch (format)
             {
@@ -760,7 +760,7 @@
             rb->DefinedLevels = 1;
         }
 
-        // ── Çerçeve arabellekleri ──
+        // ── Framebuffers ──
         void APIENTRY GenFramebuffers(GLsizei n, GLuint* out)
         {
             auto& c = Ctx();
@@ -952,7 +952,8 @@
                 ReadImage(*src, level, layer, x, y, w, h, format, type, pixels, c.S.PackAlignment);
                 return;
             }
-            // Kısmen dışarıda: içteki bölgeyi okuyup yerine yerleştir (dışarısı tanımsız kalır)
+            // Partly outside: read the inner region and put it in place (the outside stays
+            // undefined)
             int channels = 4;
             switch (format)
             {
@@ -973,7 +974,7 @@
                             (size_t)iw * texel);
         }
 
-        // ── Arabellekler ──
+        // ── Buffers ──
         void APIENTRY GenBuffers(GLsizei n, GLuint* out)
         {
             for (GLsizei i = 0; i < n; ++i)
@@ -1060,7 +1061,7 @@
             b->Usage = usage;
             if (data)
                 WriteBuffer(*b, 0, (size_t)size, data);
-            b->DirtyBegin = 0;                       // içerik baştan tanımlandı (GPU'ya ait arabellekte de bütünü yüklenir)
+            b->DirtyBegin = 0;                       // the contents were defined from scratch (in a GPU-owned buffer the whole is uploaded too)
             b->DirtyEnd = b->Shadow.size();
             b->Dirty = true;
         }
@@ -1077,7 +1078,7 @@
                 WriteBuffer(*b, (size_t)offset, (size_t)size, data);
         }
 
-        // ── Köşe dizileri ──
+        // ── Vertex arrays ──
         void APIENTRY GenVertexArrays(GLsizei n, GLuint* out)
         {
             auto& c = Ctx();
@@ -1172,7 +1173,7 @@
                 *pointer = index < 16 ? (void*)(uintptr_t)CurrentVAO()->Attribs[index].Offset : nullptr;
         }
 
-        // ── Gölgelendiriciler / programlar ──
+        // ── Shaders / programs ──
         GLuint APIENTRY CreateShader(GLenum type)
         {
             const uint32_t name = NewName();
@@ -1201,7 +1202,8 @@
             it->second->Compiled = false;
         }
 
-        // Asıl derleme bağlamada yapılır (iki aşama birlikte: ortak global uniform bloğu)
+        // The actual compile happens at link (the two stages together: a shared global uniform
+        // block)
         void APIENTRY CompileShader(GLuint shader)
         {
             auto it = Ctx().ShaderObjects.find(shader);
@@ -1320,7 +1322,7 @@
             }
             if (Live())
                 DestroyProgram(p);
-            // Bu programın boru hatları anahtarda program kimliğini taşır: artık eşleşmezler
+            // This program's pipelines carry the program ID in the key: they no longer match
             c.Programs.erase(it);
         }
 
@@ -1350,9 +1352,9 @@
 
         GLboolean APIENTRY IsProgram(GLuint program) { return GetProgram(program) ? GL_TRUE : GL_FALSE; }
 
-        // glObjectLabel / glGetObjectLabel (323): hata ayıklama adları. Programın adı arka uca da geçer (ProgramLabelGL: Vulkan nesne
-        // adı, Direct3D hata ayıklama adı, Metal label; RenderDoc / PIX / Xcode yakalamalarında görünür); diğer nesnelerin adı saklanır.
-        // Eskiden uygulanmamış işlev olarak her açılışta uyarı veriyordu (motor her gölgelendiriciye adını verir)
+        // glObjectLabel / glGetObjectLabel (323): debug names. The program's name goes to the back end too (ProgramLabelGL: the Vulkan
+        // object name, the Direct3D debug name, the Metal label; visible in RenderDoc / PIX / Xcode captures); the names of other
+        // objects are stored. It used to warn on every start as an unimplemented function (the engine names every shader)
         std::unordered_map<uint64_t, std::string> g_ObjectLabels;
 
         void APIENTRY ObjectLabel(GLenum identifier, GLuint name, GLsizei length, const GLchar* label)
@@ -1384,7 +1386,7 @@
             }
             else if (auto it = g_ObjectLabels.find(((uint64_t)identifier << 32) | name); it != g_ObjectLabels.end())
                 text = it->second;
-            // GL: label boşsa length adın tamamının uzunluğudur (sonlandırıcısız)
+            // GL: if label is null, length is the length of the whole name (without the terminator)
             GLsizei n = (GLsizei)text.size();
             if (label && bufSize > 0)
             {
@@ -1431,7 +1433,7 @@
             auto it = p->UniformByName.find(name);
             if (it != p->UniformByName.end())
                 return it->second;
-            // "dizi[0]" ile taban adı eşdeğer
+            // "array[0]" is equivalent to the base name
             const size_t len = std::strlen(name);
             if (len > 3 && std::strcmp(name + len - 3, "[0]") == 0)
             {
@@ -1464,7 +1466,7 @@
         void APIENTRY UniformMatrix3fv(GLint loc, GLsizei count, GLboolean transpose, const GLfloat* v) { UniformMatrix(loc, count, transpose, v, 3); }
         void APIENTRY UniformMatrix4fv(GLint loc, GLsizei count, GLboolean transpose, const GLfloat* v) { UniformMatrix(loc, count, transpose, v, 4); }
 
-        // ── Çizim ──
+        // ── Drawing ──
         void APIENTRY DrawArrays(GLenum mode, GLint first, GLsizei count)
         {
             if (Live())
@@ -1495,7 +1497,7 @@
                 Draw(mode, 0, count, instances, true, type, indices, 0);
         }
 
-        // ── Zaman damgası sorguları ──
+        // ── Timestamp queries ──
         void APIENTRY GenQueries(GLsizei n, GLuint* out)
         {
             auto& c = Ctx();
@@ -1579,9 +1581,9 @@
             }
         }
 
-        // ── Doğrudan durum erişimi (DSA) ve eksik GL 4.5 girişleri ──
-        // Köşe biçimi / bağlama noktası modeli (glVertexArrayAttribFormat / VertexBuffer / AttribBinding): arka uçların
-        // Attrib yapısı öznitelik başına arabellek tutar; bağlama noktaları burada saklanıp özniteliklere yansıtılır.
+        // ── Direct state access (DSA) and the missing GL 4.5 entries ──
+        // The vertex format / binding point model (glVertexArrayAttribFormat / VertexBuffer / AttribBinding): the back ends'
+        // Attrib struct keeps a buffer per attribute; the binding points are stored here and reflected into the attributes.
         struct VertexBindingPoint
         {
             uint32_t Buffer = 0;
@@ -1708,7 +1710,7 @@
             b->Usage = usage;
             if (data)
                 WriteBuffer(*b, 0, (size_t)size, data);
-            b->DirtyBegin = 0;                       // içerik baştan tanımlandı (GPU'ya ait arabellekte de bütünü yüklenir)
+            b->DirtyBegin = 0;                       // the contents were defined from scratch (in a GPU-owned buffer the whole is uploaded too)
             b->DirtyEnd = b->Shadow.size();
             b->Dirty = true;
         }
@@ -1758,7 +1760,7 @@
                 p->Blocks[index].GLBinding = binding;
         }
 
-        // Çerçeve arabelleği DSA: bağlamayı geçici değiştirip bağlamalı sürümü çağır
+        // Framebuffer DSA: change the binding temporarily and call the bind-based version
         template <typename F>
         void WithFramebuffer(GLuint framebuffer, F&& fn)
         {
@@ -1812,11 +1814,12 @@
             c.S.ReadFBO = prevRead;
         }
 
-        // glCopyImageSubData (GL 4.3), her çeviri katmanında: kaynak ve hedef iki geçici iç çerçeve arabelleğine bağlanır ve katmanın
-        // kendi BlitFramebuffer kancası çağrılır (aynı boyut, biçim ve örnek sayısında doğrudan görüntü kopyası; derinlik dokuları
-        // derinlik ekiyle). Motor TAA'nın önceki kare derinliğini, Viewport ızgarasının altındaki görüntüyü, FSR 2 / yol izleme ara
-        // sonuçlarını bununla kopyalar; VkGL, DxGL, D12GL ve MtlGL'de yoktu (çağrı hiçbir şey yapmıyordu): Vulkan'da zamansal kenar
-        // yumuşatma açıkken ızgaralı Viewport boş görünüyordu (297). WebGPU kendi doğrudan kopyasını kurar
+        // glCopyImageSubData (GL 4.3), in every translation layer: the source and the destination are attached to two temporary
+        // internal framebuffers and the layer's own BlitFramebuffer hook is called (a direct image copy at the same size, format and
+        // sample count; depth textures with a depth attachment). The engine copies TAA's previous frame depth, the image under the
+        // Viewport grid and the FSR 2 / path tracing intermediate results with it; it was missing in VkGL, DxGL, D12GL and MtlGL (the
+        // call did nothing): in Vulkan with temporal anti-aliasing on, the Viewport with the grid looked empty (297). WebGPU sets up
+        // its own direct copy
         void APIENTRY CopyImageSubDataEntry(GLuint src, GLenum srcTarget, GLint srcLevel, GLint srcX, GLint srcY, GLint srcZ, GLuint dst,
                                             GLenum dstTarget, GLint dstLevel, GLint dstX, GLint dstY, GLint dstZ, GLsizei w, GLsizei h, GLsizei d)
         {
@@ -1884,9 +1887,10 @@
             }
         }
 
-        // glClearBufferfv: çizim arabelleğinin tek renk eki (drawbuffer) ya da derinlik, kendi temizleme değeriyle. Katmanın temizleme
-        // kancası bağlı çerçeve arabelleğinin bütün renk eklerini temizlediğinden çok ekli arabellekte geçiş yalnız o ekle yeniden açılır.
-        // VkGL / DxGL / D12GL / MtlGL'de yoktu: hız arabelleği ("hız yok" = 1e4), tepki maskesi ve FSR 2 dokuları temizlenmiyordu
+        // glClearBufferfv: a single colour attachment of the draw buffer (drawbuffer) or the depth, with its own clear value. Since the
+        // layer's clear hook clears all colour attachments of the bound framebuffer, in a multi-attachment buffer the pass is reopened
+        // with only that attachment. It was missing in VkGL / DxGL / D12GL / MtlGL: the velocity buffer ("no velocity" = 1e4), the
+        // reactive mask and the FSR 2 textures were not cleared
         void APIENTRY ClearBufferfvEntry(GLenum buffer, GLint drawbuffer, const GLfloat* value)
         {
             if (!Live() || !value)
@@ -1936,8 +1940,8 @@
             }
         }
 
-        // ── Örnekleyici nesneleri (glGenSamplers / glCreateSamplers): yalnız parametreler; çizim, birimde bağlı örnekleyicinin parametreleriyle
-        // örnekler (FSR 2'nin nokta / doğrusal örnekleyicileri; yoktu, FSR 2 dokunun kendi parametreleriyle örnekliyordu) ──
+        // ── Sampler objects (glGenSamplers / glCreateSamplers): parameters only; a draw samples with the parameters of the sampler bound
+        // to the unit (FSR 2's point / linear samplers; they were missing, FSR 2 sampled with the texture's own parameters) ──
         void APIENTRY GenSamplers(GLsizei n, GLuint* samplers)
         {
             auto& c = Ctx();
@@ -1996,8 +2000,8 @@
                 SamplerParameterf(sampler, pname, params[0]);
         }
 
-        // ── Program arayüzü sorguları (GL 4.3; FSR 2 doku / görüntü / blok adlarını bunlarla bulur) ──
-        // GL_UNIFORM dizini = uniform konumu (yansıtma sırası); GL_UNIFORM_BLOCK dizini = glGetUniformBlockIndex'inki
+        // ── Program interface queries (GL 4.3; FSR 2 finds the texture / image / block names with these) ──
+        // GL_UNIFORM index = the uniform location (reflection order); GL_UNIFORM_BLOCK index = that of glGetUniformBlockIndex
         void APIENTRY GetProgramInterfaceiv(GLuint program, GLenum programInterface, GLenum pname, GLint* params)
         {
             if (!params)
@@ -2084,7 +2088,7 @@
                     case GL_NAME_LENGTH: v = (GLint)n->size() + 1; break;
                     case GL_TYPE: v = programInterface == GL_UNIFORM ? (GLint)p->Uniforms[index].Type : 0; break;
                     case GL_LOCATION: v = programInterface == GL_UNIFORM ? (GLint)index : programInterface == GL_PROGRAM_INPUT ? p->Inputs[index].Location : -1; break;
-                    case GL_BLOCK_INDEX: v = -1; break;   // CQ_Globals üyeleri, örnekleyiciler ve görüntüler varsayılan blokta
+                    case GL_BLOCK_INDEX: v = -1; break;   // The CQ_Globals members, samplers and images are in the default block
                     case GL_ARRAY_SIZE: v = programInterface == GL_UNIFORM ? std::max(1, p->Uniforms[index].ArrayRemaining) : 1; break;
                     case GL_BUFFER_BINDING:
                         v = programInterface == GL_UNIFORM_BLOCK ? (GLint)p->Blocks[index].GLBinding :
@@ -2099,7 +2103,8 @@
                 *length = written;
         }
 
-        // glProgramUniform*: hedef program geçici olarak geçerli yapılır (uniform yazımı geçerli programa gider)
+        // glProgramUniform*: the target program is made current temporarily (uniform writes go to the current
+        // program)
         template <typename F>
         void WithProgram(GLuint program, F&& fn)
         {
@@ -2130,8 +2135,9 @@
             WithProgram(program, [&] { UniformVec<GLuint>(loc, 1, 4, v); });
         }
 
-        // glCheckNamedFramebufferStatus: yoktu (saplama 0 döndürüyordu); motor nesne hız geçişini, geç tepki maskesini, SRAA ve örtme
-        // pişirme çerçevelerini "tamam değil" sayıp atlıyordu (Vulkan / Direct3D / Metal / WebGPU'da TAA ve FSR 2 nesne hızı olmadan)
+        // glCheckNamedFramebufferStatus: it was missing (the stub returned 0); the engine counted the object velocity pass, the late
+        // reactive mask, SRAA and the occlusion bake framebuffers as "not complete" and skipped them (TAA and FSR 2 without object
+        // velocity on Vulkan / Direct3D / Metal / WebGPU)
         GLenum APIENTRY CheckNamedFramebufferStatus(GLuint framebuffer, GLenum target)
         {
             GLenum status = GL_FRAMEBUFFER_COMPLETE;
@@ -2139,7 +2145,8 @@
             return status;
         }
 
-        // ── Eksik uniform türleri (glUniform*v / *ui; motorun ışın izleme, küme çizici ve parçacık programları kullanır) ──
+        // ── Missing uniform types (glUniform*v / *ui; used by the engine's ray tracing, cluster renderer and particle
+        // programs) ──
         void APIENTRY Uniform2fv(GLint loc, GLsizei count, const GLfloat* v) { UniformVec<GLfloat>(loc, count, 2, v); }
         void APIENTRY Uniform4fv(GLint loc, GLsizei count, const GLfloat* v) { UniformVec<GLfloat>(loc, count, 4, v); }
         void APIENTRY Uniform2iv(GLint loc, GLsizei count, const GLint* v) { UniformVec<GLint>(loc, count, 2, v); }
@@ -2155,7 +2162,7 @@
         void APIENTRY Uniform4uiv(GLint loc, GLsizei count, const GLuint* v) { UniformVec<GLuint>(loc, count, 4, v); }
         void APIENTRY UniformMatrix2fv(GLint loc, GLsizei count, GLboolean transpose, const GLfloat* v) { UniformMatrix(loc, count, transpose, v, 2); }
 
-        // glGetActiveUniform: yansıtılmış uniform (dizi tabanı kalan eleman sayısıyla)
+        // glGetActiveUniform: a reflected uniform (the array base with the remaining element count)
         void APIENTRY GetActiveUniform(GLuint program, GLuint index, GLsizei bufSize, GLsizei* length, GLint* size, GLenum* type, GLchar* name)
         {
             Program* p = GetProgram(program);
@@ -2172,7 +2179,8 @@
             CopyLog(u.Name, bufSize, length, name);
         }
 
-        // glClearBufferuiv / iv: tamsayı ekin temizleme değeri (katman tamsayı ekte değeri olduğu gibi kullanır)
+        // glClearBufferuiv / iv: the clear value of an integer attachment (the layer uses the value as it is on
+        // an integer attachment)
         void APIENTRY ClearBufferuivEntry(GLenum buffer, GLint drawbuffer, const GLuint* value)
         {
             if (!value)
@@ -2198,8 +2206,8 @@
             ClearBufferfvEntry(buffer, drawbuffer, f);
         }
 
-        // ── Eşitleme nesneleri (glFenceSync): çit, kaydedildiği gönderim sayacını tutar; GPU o gönderimi bitirdiyse işaretlidir. Zaman aşımı
-        // 0 ile sorgu beklemez (küme çizicinin birkaç kare sonra okuduğu sayaçlar), sıfırdan büyük zaman aşımında komutlar gönderilip beklenir ──
+        // ── Sync objects (glFenceSync): a fence keeps the submission counter it was recorded at; it is signalled if the GPU finished that submission. With a timeout
+        // of 0 a query does not wait (the counters the cluster renderer reads a few frames later), with a timeout above zero the commands are submitted and waited for ──
         struct SyncObject { uint64_t Serial = 0; };
 
         GLsync APIENTRY FenceSync(GLenum condition, GLbitfield)
@@ -2228,7 +2236,7 @@
             return GL_CONDITION_SATISFIED;
         }
 
-        void APIENTRY WaitSync(GLsync, GLbitfield, GLuint64) {}   // tek kuyruk: GPU komutları zaten sırayla
+        void APIENTRY WaitSync(GLsync, GLbitfield, GLuint64) {}   // a single queue: the GPU commands are in order already
 
         void APIENTRY GetSynciv(GLsync sync, GLenum pname, GLsizei count, GLsizei* length, GLint* values)
         {
@@ -2248,7 +2256,7 @@
                 *length = 1;
         }
 
-        // ── Arabellek kopyası ve geri okuma: hesaplama gölgelendiricisinin yazdığı (GPU'ya ait) arabellekte içerik GPU'dadır ──
+        // ── Buffer copy and read-back: in a buffer written by a compute shader (GPU-owned) the contents are on the GPU ──
         void APIENTRY CopyNamedBufferSubData(GLuint readBuffer, GLuint writeBuffer, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)
         {
             Buffer* src = GetBuffer(readBuffer);
@@ -2256,7 +2264,8 @@
             if (!Live() || !src || !dst || size <= 0 || readOffset < 0 || writeOffset < 0 || (size_t)(readOffset + size) > src->Shadow.size() ||
                 (size_t)(writeOffset + size) > dst->Shadow.size())
                 return;
-            // Gölge kopyası her durumda (CPU'nun bildiği içerik); kaynak ya da hedef GPU'ya aitse katman GPU'da da kopyalar
+            // The shadow copy in every case (the contents the CPU knows); if the source or the destination is GPU-owned the
+            // layer copies on the GPU too
             std::memmove(dst->Shadow.data() + writeOffset, src->Shadow.data() + readOffset, (size_t)size);
             dst->HighWater = std::max(dst->HighWater, (size_t)(writeOffset + size));
             if (!CopyBufferGL(*src, *dst, (size_t)readOffset, (size_t)writeOffset, (size_t)size))
@@ -2291,8 +2300,8 @@
                 GetNamedBufferSubData(*point, offset, size, data);
         }
 
-        // ── Dolaylı çizim (GL_DRAW_INDIRECT_BUFFER; Count sürümlerinde sayı GL_PARAMETER_BUFFER'da). Katman desteklemiyorsa
-        // (BackendSupportsGL) işlevler bulunmaz: motor GetProcAddress'ten boş gösterici alıp CPU yoluna düşer ──
+        // ── Indirect drawing (GL_DRAW_INDIRECT_BUFFER; in the Count versions the count is in GL_PARAMETER_BUFFER). If the layer does not support it
+        // (BackendSupportsGL) the functions are not found: the engine gets a null pointer from GetProcAddress and falls back to the CPU path ──
         void IndirectDraw(GLenum mode, bool indexed, GLenum type, const void* indirect, GLsizei drawcount, GLsizei stride, bool counted, GLintptr countOffset,
                           GLsizei maxdrawcount)
         {
@@ -2326,9 +2335,9 @@
             IndirectDraw(mode, true, type, indirect, 0, stride, true, drawcount, maxdrawcount);
         }
 
-        // ── Hesaplama gölgelendiricisi (307) ──
-        // Motorun NIS'i ve CMAA2'si hesaplama gölgelendiricisidir; çeviri katmanlarında yoktu (bağlama "Program needs a vertex and a fragment
-        // shader" diye başarısız oluyor, NIS ve CMAA2 Vulkan / D3D / Metal projelerinde hiç çalışmıyordu)
+        // ── Compute shaders (307) ──
+        // The engine's NIS and CMAA2 are compute shaders; they were missing in the translation layers (linking failed with "Program needs a vertex and a fragment
+        // shader", NIS and CMAA2 never ran in Vulkan / D3D / Metal projects)
         void APIENTRY BindImageTexture(GLuint unit, GLuint texture, GLint level, GLboolean layered, GLint layer, GLenum access, GLenum format)
         {
             auto& c = Ctx();
@@ -2364,16 +2373,18 @@
                 MemoryBarrierGL(barriers);
         }
 
-        // 381: glTextureBarrier (GL 4.5 / ARB_texture_barrier): önceki çizimlerin dokulara yazdıkları sonraki çizimlerin doku okumalarında
-        // görünür olur (yumuşak parçacıklar ve su, derinlik yazımı kapalıyken sahne derinliğini örnekler). Eskiden çeviri katmanında
-        // yoktu: saplama Log'a "Unimplemented GL function called: glTextureBarrier" yazıyor, eşitleme yapılmıyordu
+        // 381: glTextureBarrier (GL 4.5 / ARB_texture_barrier): what earlier draws wrote into textures becomes visible to the texture
+        // reads of later draws (soft particles and water sample the scene depth while depth writes are off). It used to be missing in the
+        // translation layer: the stub wrote "Unimplemented GL function called: glTextureBarrier" to the Log, and no synchronisation was
+        // done
         void APIENTRY TextureBarrierEntry()
         {
             if (Live())
                 TextureBarrierGL();
         }
 
-        // glNamedBufferStorage: değişmez boyutlu arabellek; çeviri katmanında glNamedBufferData gibi (bayraklar yalnız GL doğrulaması içindir)
+        // glNamedBufferStorage: an immutable-size buffer; in the translation layer like glNamedBufferData (the flags are only for GL
+        // validation)
         void APIENTRY NamedBufferStorage(GLuint buffer, GLsizeiptr size, const void* data, GLbitfield)
         {
             Buffer* b = GetBuffer(buffer);
@@ -2396,8 +2407,8 @@
                 NamedBufferStorage(*point, size, data, flags);
         }
 
-        // glClearNamedBufferData / SubData: aralık, iç biçimin bir öğesi kadar desenle doldurulur (CMAA2 sayaç / liste arabellekleri,
-        // küme çizicinin sayaçları)
+        // glClearNamedBufferData / SubData: the range is filled with a pattern one element of the internal format in size (the CMAA2
+        // counter / list buffers, the cluster renderer's counters)
         size_t FormatElementBytes(GLenum internalformat)
         {
             switch (internalformat)
@@ -2444,7 +2455,7 @@
                 ClearNamedBufferData(*point, internalformat, format, type, data);
         }
 
-        // glGetBooleani_v(GL_COLOR_WRITEMASK, i): ek başına renk maskesi (glColorMaski)
+        // glGetBooleani_v(GL_COLOR_WRITEMASK, i): the colour mask per attachment (glColorMaski)
         void APIENTRY GetBooleani_v(GLenum pname, GLuint index, GLboolean* data)
         {
             if (!data)
@@ -2543,8 +2554,9 @@
             }
         }
 
-        // Örtüşme sorguları (GL_SAMPLES_PASSED / GL_ANY_SAMPLES_PASSED[_CONSERVATIVE]): arka uç kancaları
-        // BeginOcclusion / EndOcclusion / ReadOcclusion. Aynı anda tek örtüşme sorgusu etkindir (GL kuralı).
+        // Occlusion queries (GL_SAMPLES_PASSED / GL_ANY_SAMPLES_PASSED[_CONSERVATIVE]): the back end hooks
+        // BeginOcclusion / EndOcclusion / ReadOcclusion. Only one occlusion query is active at a time (the
+        // GL rule).
         void APIENTRY BeginQuery(GLenum target, GLuint id)
         {
             if (target != GL_SAMPLES_PASSED && target != GL_ANY_SAMPLES_PASSED && target != GL_ANY_SAMPLES_PASSED_CONSERVATIVE)
@@ -2579,7 +2591,7 @@
             *params = (GLuint)v;
         }
 
-        // ── Durum sorguları ──
+        // ── State queries ──
         void APIENTRY GetIntegerv(GLenum pname, GLint* data)
         {
             if (!data)
@@ -2649,7 +2661,7 @@
                 case GL_SAMPLES: *data = 1; break;
                 case GL_MAX_TEXTURE_MAX_ANISOTROPY: *data = (GLint)limits.MaxAnisotropy; break;
                 case 0x9047: case 0x9048: case 0x9049: case 0x87FC:
-                    // NVX / ATI bellek sorguları: cihaz yerel belleği (KB)
+                    // NVX / ATI memory queries: the device local memory (KB)
                     *data = limits.VideoMemoryKB;
                     if (pname == 0x87FC)
                         data[1] = data[2] = data[3] = data[0];
@@ -2732,7 +2744,7 @@
     }
 
     // ════════════════════════════════════════════════════════════════════════════════════════════
-    //  Yükleyici
+    //  Loader
     // ════════════════════════════════════════════════════════════════════════════════════════════
     namespace
     {
@@ -2851,7 +2863,7 @@
             }
         }
 
-        // Eksik doku yerine geçen 1x1 iç dokular (GL'deki gibi (0,0,0,1) döndürür)
+        // 1x1 internal textures standing in for a missing texture (return (0,0,0,1) as in GL)
         Texture* MakeInternalTexture(GLenum target, GLenum internalFormat, const void* pixel, GLenum format, GLenum type)
         {
             auto& c = Ctx();
@@ -2875,17 +2887,18 @@
                 if (std::strcmp(f.Name, name) == 0)
                     return BackendSupportsGL(name) ? f.Fn : nullptr;
 #if defined(__EMSCRIPTEN__)
-            // WebAssembly dolaylı çağrıda imza denetler: imzası farklı genel saplama sayfayı durdururdu. Gösterici boş kalır,
-            // katman kurulunca GLProfile::InstallMissingStubs imzası aynı saplamaları koyar
+            // WebAssembly checks the signature on an indirect call: a generic stub with a different signature would stop the
+            // page. The pointer stays null, and once the layer is set up GLProfile::InstallMissingStubs puts in stubs with
+            // the same signature
             return nullptr;
 #endif
-            // Uygulanmamış: adını hatırlayan saplama
+            // Unimplemented: a stub that remembers its name
             for (size_t i = 0; i < g_StubCount; ++i)
                 if (std::strcmp(g_StubNames[i], name) == 0)
                     return (void*)g_Stubs[i];
             if (g_StubCount >= kMaxStubs)
                 return (void*)g_Stubs[kMaxStubs - 1];
-            g_StubNames[g_StubCount] = name;   // glad adları statik dizgeler
+            g_StubNames[g_StubCount] = name;   // the glad names are static strings
             return (void*)g_Stubs[g_StubCount++];
         }
     }

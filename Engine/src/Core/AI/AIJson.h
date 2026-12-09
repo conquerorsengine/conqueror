@@ -24,7 +24,7 @@ namespace Conqueror::AI
         bool IsString() const { return Kind == Type::String; }
         bool IsObject() const { return Kind == Type::Object; }
         bool IsArray() const { return Kind == Type::Array; }
-        // Nesnede anahtar (yoksa nullptr)
+        // A key in an object (nullptr if missing)
         const JsonValue* Get(const std::string& key) const;
         // A path like "a.b.0.c" (a number = array index)
         const JsonValue* Path(const std::string& path) const;

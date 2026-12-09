@@ -370,13 +370,13 @@ namespace Conqueror::Editor::ObjectPicker
                 s.Open = false;
             return;
         }
-        // Arama
+        // Search
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::IsWindowAppearing())
             ImGui::SetKeyboardFocusHere();
         ImGui::InputTextWithHint("##pickerfilter", ICON_FA_MAGNIFYING_GLASS " Search", s.Filter, sizeof(s.Filter));
 
-        // Sekmeler + boyut
+        // Tabs + size
         const char* tabs[] = { "Assets", "Packages", "Scene" };
         for (int i = 0; i < 3; ++i)
         {
@@ -402,7 +402,7 @@ namespace Conqueror::Editor::ObjectPicker
         ImGui::SameLine();
         ImGui::TextDisabled("%d", shown);
 
-        // Izgara
+        // Grid
         const float footer = ImGui::GetTextLineHeightWithSpacing() * 2.4f;
         ImGui::BeginChild("##pickergrid", ImVec2(0, -footer), ImGuiChildFlags_Borders);
         const float cellW = s.Size + 16.0f + ImGui::GetStyle().ItemSpacing.x;

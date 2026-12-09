@@ -17,7 +17,7 @@ namespace Conqueror::Threads
     inline constexpr bool Available = true;
 #endif
 
-    // std::async(std::launch::async, f, args...) yerine
+    // instead of std::async(std::launch::async, f, args...)
     template<typename F, typename... Args>
     auto Async(F&& f, Args&&... args) -> std::future<std::invoke_result_t<std::decay_t<F>, std::decay_t<Args>...>>
     {

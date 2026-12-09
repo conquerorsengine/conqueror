@@ -156,7 +156,7 @@ namespace Conqueror::Editor
         std::string m_Status;        // footer / error line
         bool m_StatusIsError = false;
 
-        // Yeni proje
+        // New project
         std::string m_TemplateId = "basic3d";
         std::string m_Industry = "Games";   // New Project: selected industry (like Unreal)
         // 403: the New Project page's layout this frame (automation: "hub layout_stable" checks it does not change while the industry stays)

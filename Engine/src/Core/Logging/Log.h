@@ -71,7 +71,7 @@ namespace Conqueror
     struct LogConfig
     {
         bool UseAsyncLogger = true;        // Asynchronous logging for performance
-        size_t AsyncQueueSize = 8192;      // Asenkron kuyruk boyutu
+        size_t AsyncQueueSize = 8192;      // The asynchronous queue size
         size_t AsyncNumThreads = 1;        // Number of background log threads
 
         bool EnableConsole = true;
@@ -133,7 +133,7 @@ namespace Conqueror
         static Ref<spdlog::logger>& GetCoreLogger() { return s_CoreLogger; }
         static Ref<spdlog::logger>& GetClientLogger() { return s_ClientLogger; }
 
-        // Kategori ve Etiket (Tag) Sistemi
+        // The Category and Tag System
         static void RegisterCategory(const std::string& name, LogLevel level = LogLevel::Info);
         static void SetCategoryLevel(const std::string& name, LogLevel level);
         static void SetCategoryEnabled(const std::string& name, bool enabled);
@@ -172,7 +172,7 @@ namespace Conqueror
         static std::map<std::string, double> GetMetricsSnapshot();
         static void DumpMetricsToLog();
 
-        // Thread ve Bellek Context'leri
+        // Thread and Memory Contexts
         static void SetCurrentThreadName(const std::string& name);
         static std::string GetThreadName(uint32_t threadID);
         static std::string GetCurrentThreadName();

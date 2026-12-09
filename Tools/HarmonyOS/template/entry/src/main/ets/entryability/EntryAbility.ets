@@ -1,4 +1,4 @@
-// Conqueror Engine HAP giriş yeteneği: tek pencere, içerik pages/Index (tam pencere XComponent + motor modülü)
+// The Conqueror Engine HAP entry ability: a single window, the content pages/Index (a full-window XComponent + the engine module)
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
@@ -21,8 +21,8 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
-  // 2in1 (PC): pencerenin kapat düğmesi. Motor kendi kapanış akışını yürütür (editör kaydedilmemiş değişiklikleri sorar);
-  // motor bitince Index.ets "quit" isteğiyle terminateSelf çağırır
+  // 2in1 (PC): the window's close button. The engine runs its own shutdown flow (the editor asks about unsaved changes);
+  // when the engine ends Index.ets calls terminateSelf with the "quit" request
   onPrepareToTerminate(): boolean {
     engine.requestClose();
     return true;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Archviz şablonunun budanmış çit dokusu (şimşir): binlerce küçük yaprak, katman katman (arkadakiler koyu, öndekiler
-açık), kenarlardan sarılarak döşenebilir. 1024 piksel = 1 metre (WorldAlignedUV, Tiling 1).
+"""The trimmed hedge texture (boxwood) of the Archviz template: thousands of small leaves, layer by layer (those behind dark, those in front
+light), tileable by wrapping at the edges. 1024 pixels = 1 metre (WorldAlignedUV, Tiling 1).
 
-Kullanım: make_hedge.py <çıktı .jpg>
+Usage: make_hedge.py <output .jpg>
 """
 import math
 import sys
@@ -11,12 +11,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 SIZE = 1024
-SS = 2                      # yaprak kenarları için süper örnekleme
+SS = 2                      # supersampling for the leaf edges
 PALETTE = [(60, 96, 34), (75, 114, 39), (91, 133, 47), (52, 86, 31), (107, 146, 57), (81, 125, 52), (68, 104, 44)]
 
 
 def leaf_polygon(cx, cy, length, width, angle):
-    """Sivri uçlu yaprak (iki yay): merkez, boy, en, açı."""
+    """A pointed leaf (two arcs): centre, length, width, angle."""
     pts = []
     n = 10
     for i in range(n + 1):
@@ -39,7 +39,7 @@ def main():
     n = SIZE * SS
     img = Image.new("RGB", (n, n), (14, 24, 10))
     draw = ImageDraw.Draw(img)
-    layers = [(9000, 0.45), (9000, 0.7), (8000, 1.0)]       # (yaprak sayısı, parlaklık): arkadan öne
+    layers = [(9000, 0.45), (9000, 0.7), (8000, 1.0)]       # (leaf count, brightness): back to front
     for count, bright in layers:
         for _ in range(count):
             cx, cy = rng.uniform(0, n, 2)

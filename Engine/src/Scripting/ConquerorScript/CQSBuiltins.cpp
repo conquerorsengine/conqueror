@@ -531,7 +531,7 @@ namespace Conqueror::CQS
                 }
                 if (failed) return false;
                 e = std::move(copy);
-                return ret(self);   // zincirleme: list.Sort().Join(...)
+                return ret(self);   // chaining: list.Sort().Join(...)
             }
             if (name == "Join")
             {
@@ -925,7 +925,7 @@ namespace Conqueror::CQS
             }
             if (name == "Format")
             {
-                // "{0} ve {1}".Format(a, b)
+                // "{0} and {1}".Format(a, b)
                 std::string r;
                 for (size_t i = 0; i < s.size(); ++i)
                 {

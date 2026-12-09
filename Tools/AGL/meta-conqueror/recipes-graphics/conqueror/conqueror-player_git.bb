@@ -13,7 +13,7 @@ S = "${UNPACKDIR}/git"
 
 inherit cmake pkgconfig
 
-# GLFW Wayland arka ucu (wayland-scanner, xkbcommon) + EGL / GLES; glslang derleme bilgisi için python3-native
+# The GLFW Wayland back end (wayland-scanner, xkbcommon) + EGL / GLES; python3-native for the glslang build info
 DEPENDS = "wayland wayland-native wayland-protocols libxkbcommon virtual/egl virtual/libgles2 python3-native"
 
 EXTRA_OECMAKE = " \
@@ -33,5 +33,5 @@ do_install() {
 }
 
 FILES:${PN} = "${libexecdir}/conqueror"
-# GLFW Wayland / EGL kitaplıklarını dlopen ile açar: paket bağımlılığı otomatik bulunmaz
+# Opens the GLFW Wayland / EGL libraries with dlopen: the package dependency is not found automatically
 RDEPENDS:${PN} += "wayland libxkbcommon"

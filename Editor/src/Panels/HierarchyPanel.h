@@ -80,7 +80,7 @@ namespace Conqueror::Editor
         std::function<void(Entity)> m_FrameCallback;
         std::string m_SceneName = "Scene";
 
-        // Arama
+        // Search
         char m_Filter[128] = "";
 
         // Range selection with Shift: the visible order of the previous frame

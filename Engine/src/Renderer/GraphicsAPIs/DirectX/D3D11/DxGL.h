@@ -2,15 +2,15 @@
 
 #ifdef CQ_D3D11_ENABLED
 
-// GL -> Direct3D 11 çeviri katmanı (Windows varsayılan arka ucu). VkGL ile aynı ön yüzü (GLEmu/GLFrontEnd.inl)
-// kullanır; burada yalnızca D3D11'e özgü kaynaklar ve kancalar tanımlanır.
+// GL -> Direct3D 11 translation layer (the Windows default back end). It uses the same front end as VkGL (GLEmu/GLFrontEnd.inl);
+// only the D3D11-specific resources and hooks are defined here.
 //
-// Temel kurallar:
-//  * Görüntüler GL yönünde tutulur (bellek satırı 0 = GL alt satırı). Köşe gölgelendiricisi gl_Position.y'yi
-//    çevirir (SPIRV-Cross flip_vert_y) ve z'yi [0,w]'ya taşır (fixup_clipspace); böylece viewport/scissor/
-//    gl_FragCoord GL ile birebir aynı satırlara düşer. Sunumda takas zincirine dikey çevrilerek kopyalanır.
-//  * Y çevirmesi sarımı ters çevirir: GL_CCW ön yüz => D3D FrontCounterClockwise = FALSE.
-//  * Arabellekler D3D11 DYNAMIC + Map(WRITE_DISCARD): sürücü yeniden adlandırır, GL anlamı korunur.
+// Basic rules:
+//  * Images are kept in the GL orientation (memory row 0 = the GL bottom row). The vertex shader flips gl_Position.y
+//    (SPIRV-Cross flip_vert_y) and moves z to [0,w] (fixup_clipspace); so viewport/scissor/
+//    gl_FragCoord fall on exactly the same rows as in GL. At present it is copied into the swap chain flipped vertically.
+//  * The Y flip reverses the winding: GL_CCW front face => D3D FrontCounterClockwise = FALSE.
+//  * Buffers are D3D11 DYNAMIC + Map(WRITE_DISCARD): the driver renames them, the GL semantics are kept.
 
 #include "D3D11Core.h"
 #include "../../GLEmu/GLEmuCommon.h"
@@ -31,10 +31,10 @@ namespace Conqueror::DxGL
     {
         GLenum Target = 0;
         GLenum InternalFormat = 0;
-        DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;        // kaynak (derinlikte typeless)
+        DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;        // resource (typeless for depth)
         DXGI_FORMAT SRVFormat = DXGI_FORMAT_UNKNOWN;
         DXGI_FORMAT RTVFormat = DXGI_FORMAT_UNKNOWN;     // renk ise
-        DXGI_FORMAT DSVFormat = DXGI_FORMAT_UNKNOWN;     // derinlik ise
+        DXGI_FORMAT DSVFormat = DXGI_FORMAT_UNKNOWN;     // if depth
         bool Depth = false, Stencil = false;
         uint32_t Width = 0, Height = 0, Levels = 0, Layers = 1, Samples = 1;
         bool Immutable = false;
@@ -44,13 +44,13 @@ namespace Conqueror::DxGL
         ID3D11Texture2D* Image = nullptr;
         ID3D11ShaderResourceView* SRV = nullptr;
         int SRVLevels = 0;
-        std::unordered_map<uint32_t, ID3D11RenderTargetView*> RTVs;   // düzey | katman << 8
+        std::unordered_map<uint32_t, ID3D11RenderTargetView*> RTVs;   // level | layer << 8
         std::unordered_map<uint32_t, ID3D11DepthStencilView*> DSVs;
-        // Hesaplama (307): depolama görüntüsü olarak bağlanınca UNORDERED_ACCESS ile yeniden oluşturulur; düzey başına UAV / tek düzeyli SRV
+        // Compute (307): when bound as a storage image it is recreated with UNORDERED_ACCESS; a UAV per level / a single-level SRV
         bool StorageCapable = false;
-        std::unordered_map<uint32_t, ID3D11UnorderedAccessView*> UAVs;   // düzey | katman << 8
+        std::unordered_map<uint32_t, ID3D11UnorderedAccessView*> UAVs;   // level | layer << 8
         std::unordered_map<uint32_t, ID3D11ShaderResourceView*> LevelSRVs;
-        // Örnekleyici parametreleri (VkGL ile aynı adlar: ön yüz bunları yazar)
+        // Sampler parameters (the same names as VkGL: the front end writes them)
         GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
         GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
         GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
@@ -62,25 +62,25 @@ namespace Conqueror::DxGL
     struct Buffer
     {
         std::vector<uint8_t> Shadow;
-        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // CPU'nun yazdığı aralık (GPU'ya ait arabellekte yalnız bu yüklenir, 307)
+        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // The range the CPU wrote (only this is uploaded in a GPU-owned buffer, 307)
         GLenum Usage = GL_STATIC_DRAW;
         bool Dirty = true;
         size_t HighWater = 0;
-        uint64_t Version = 1;                            // her yazımda artar
-        ID3D11Buffer* Geometry = nullptr;                // köşe + indeks
+        uint64_t Version = 1;                            // increases on every write
+        ID3D11Buffer* Geometry = nullptr;                // vertex + index
         size_t GeometrySize = 0;
         uint64_t GeometryVersion = 0;
-        ID3D11Buffer* Constant = nullptr;                // sabit arabellek (bağlama bayrağı ayrı olmalı)
+        ID3D11Buffer* Constant = nullptr;                // constant buffer (the binding flag must be separate)
         size_t ConstantSize = 0;
         uint64_t ConstantVersion = 0;
-        // Hesaplama (307): depolama / dolaylı arabellek olarak bağlanınca içerik GPU'daki DEFAULT arabellektedir (UAV + SRV + köşe + indeks,
-        // ham görünümler, dolaylı argümanlar); CPU yazımları yalnız yazılan aralıkla UpdateSubresource
+        // Compute (307): when bound as a storage / indirect buffer the contents are in a DEFAULT buffer on the GPU (UAV + SRV + vertex +
+        // index, raw views, indirect arguments); CPU writes go with UpdateSubresource only for the written range
         bool GpuOwned = false;
         ID3D11Buffer* Storage = nullptr;
         size_t StorageSize = 0;
         std::unordered_map<uint64_t, ID3D11UnorderedAccessView*> StorageUAVs;
         std::unordered_map<uint64_t, ID3D11ShaderResourceView*> StorageSRVs;
-        ID3D11Buffer* StorageConstant = nullptr;         // GPU'ya ait arabellek sabit arabellek olarak: kopyası
+        ID3D11Buffer* StorageConstant = nullptr;         // A GPU-owned buffer as a constant buffer: its copy
         size_t StorageConstantSize = 0;
     };
 
@@ -139,10 +139,10 @@ namespace Conqueror::DxGL
 
     struct Program
     {
-        std::string Label;                  // glObjectLabel (motorun gölgelendirici adı, 323)
+        std::string Label;                  // glObjectLabel (the engine's shader name, 323)
         uint64_t Id = 0;
         std::vector<uint32_t> Shaders;
-        // Hesaplama gölgelendiricisi (307): görüntü uniform'ları ve depolama blokları; IsCompute ise köşe / parça aşaması yok
+        // Compute shader (307): image uniforms and storage blocks; if IsCompute there are no vertex / fragment stages
         bool IsCompute = false;
         uint32_t LocalSize[3] = { 1, 1, 1 };
         std::vector<GLEmu::ImageBinding> Images;
@@ -152,7 +152,7 @@ namespace Conqueror::DxGL
         ID3D11VertexShader* VS = nullptr;
         ID3D11PixelShader* PS = nullptr;
         ID3D11ComputeShader* CS = nullptr;
-        std::vector<uint8_t> VSBytecode;                 // giriş düzeni imzası için
+        std::vector<uint8_t> VSBytecode;                 // for the input layout signature
         int GlobalsRegister = -1;
         uint32_t GlobalsSize = 0;
         std::vector<uint8_t> Globals;
@@ -171,17 +171,17 @@ namespace Conqueror::DxGL
 
     struct QueryObject
     {
-        std::shared_ptr<ID3D11Query> Query;              // ön yüz silerken haritadan çıkarır: paylaşımlı bırakma
-        uint32_t Frame = 0;                              // zamanlama ayrıklık sorgusu (kare halkası) dizini
+        std::shared_ptr<ID3D11Query> Query;              // the front end removes it from the map when deleting: a shared release
+        uint32_t Frame = 0;                              // the timestamp disjoint query (frame ring) index
         uint64_t FrameSerial = 0;
         bool Written = false;
-        std::shared_ptr<ID3D11Query> Occl;              // örtüşme sorgusu (GL_SAMPLES_PASSED)
+        std::shared_ptr<ID3D11Query> Occl;              // occlusion query (GL_SAMPLES_PASSED)
         bool Occlusion = false, Any = false;
     };
 
     struct State
     {
-        GLEmu::ComputeBindings Compute;     // glBindImageTexture / depolama arabelleği / dolaylı dispatch (307)
+        GLEmu::ComputeBindings Compute;     // glBindImageTexture / storage buffer / indirect dispatch (307)
         bool Blend = false, DepthTest = false, CullFace = false, ScissorTest = false, StencilTest = false;
         bool PolygonOffsetFill = false, PrimitiveRestart = false;
         GLenum BlendSrcRGB = GL_ONE, BlendDstRGB = GL_ZERO, BlendSrcA = GL_ONE, BlendDstA = GL_ZERO;
@@ -193,7 +193,7 @@ namespace Conqueror::DxGL
         GLenum PolygonMode = GL_FILL;
         float PolygonOffsetFactor = 0.0f, PolygonOffsetUnits = 0.0f;
         bool ColorMask[4] = { true, true, true, true };
-        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // ek başına (glColorMaski): R=1 G=2 B=4 A=8
+        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // per attachment (glColorMaski): R=1 G=2 B=4 A=8
         float LineWidth = 1.0f;
         GLenum StencilFunc = GL_ALWAYS;
         GLint StencilRef = 0;
@@ -242,7 +242,7 @@ namespace Conqueror::DxGL
         Texture BackDepth;
         Framebuffer DefaultFB;
 
-        // Çıkış birleştirici bağlaması (gereksiz yeniden bağlamayı önler)
+        // Output merger binding (avoids needless rebinding)
         bool Rendering = false;
         uint32_t RenderingFBO = UINT32_MAX;
         uint64_t RenderingKey = 0;
@@ -255,13 +255,13 @@ namespace Conqueror::DxGL
         ID3D11DepthStencilView* BoundDSV = nullptr;
         uint32_t BoundRTVCount = 0;
 
-        // Durum nesnesi önbellekleri
+        // State object caches
         std::unordered_map<uint64_t, ID3D11BlendState*> BlendStates;
         std::unordered_map<uint64_t, ID3D11DepthStencilState*> DepthStates;
         std::unordered_map<uint64_t, ID3D11RasterizerState*> RasterStates;
         std::unordered_map<uint64_t, ID3D11SamplerState*> SamplerCache;
 
-        ID3D11Buffer* NullVertexBuffer = nullptr;        // kapalı öznitelik: (0,0,0,1)
+        ID3D11Buffer* NullVertexBuffer = nullptr;        // a disabled attribute: (0,0,0,1)
         std::vector<std::unique_ptr<Texture>> InternalTextures;
         Texture* NullTexture2D = nullptr;
         Texture* NullTextureCube = nullptr;
@@ -272,7 +272,7 @@ namespace Conqueror::DxGL
         GLDEBUGPROC DebugCallback = nullptr;
         const void* DebugUserParam = nullptr;
         bool Live = false;
-        // glFenceSync (307): gönderim sayacı başına olay sorgusu
+        // glFenceSync (307): an event query per submit counter
         std::vector<std::pair<uint64_t, ID3D11Query*>> SyncQueries;
         uint64_t SyncSerial = 0, SyncCompleted = 0;
     };
@@ -301,7 +301,7 @@ namespace Conqueror::DxGL
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
     ID3D11Buffer* GeometryBuffer(Buffer& b);
     ID3D11Buffer* ConstantBuffer(Buffer& b);
-    // Hesaplama (307)
+    // Compute (307)
     bool EnsureStorageImage(Texture& t);
     ID3D11UnorderedAccessView* GetUAV(Texture& t, int level, int layer);
     ID3D11ShaderResourceView* GetLevelSRV(Texture& t, int level, int layer);
@@ -333,14 +333,14 @@ namespace Conqueror::DxGL
     void ClearCurrent(GLbitfield mask);
 
     bool LinkProgram(Program& p);
-    // Hesaplama gölgelendiricisi (307): geçerli program IsCompute ise dispatch (indirectBuffer 0: doğrudan x / y / z; değilse o arabellekte
-    // indirectOffset'teki üç uint), glMemoryBarrier
+    // Compute shader (307): if the current program IsCompute, dispatch (indirectBuffer 0: x / y / z directly; otherwise the three uints at
+    // indirectOffset in that buffer), glMemoryBarrier
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset);
-    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) arka uç nesnelerine hata ayıklama adı verir
+    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) gives the back-end objects a debug name
     void MemoryBarrierGL(GLbitfield barriers);
     void TextureBarrierGL();   // 381: glTextureBarrier
-    // 307: GPU'ya ait arabellek (hesaplama gölgelendiricisinin yazdığı) kopyası / geri okuması (false: ön yüz gölge kopyayı kullanır),
-    // glFenceSync gönderim sayacı, dolaylı çizim ve katmanın sağlamadığı GL işlevleri (GetProcAddress boş döner)
+    // 307: a copy / read-back of a GPU-owned buffer (written by a compute shader) (false: the front end uses the shadow copy), the
+    // glFenceSync submit counter, indirect draws and the GL functions the layer does not provide (GetProcAddress returns null)
     bool CopyBufferGL(Buffer& src, Buffer& dst, size_t srcOffset, size_t dstOffset, size_t size);
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out);
     uint64_t SubmitSerialGL();

@@ -24,7 +24,7 @@ namespace Conqueror::AntiAliasing
         using U = UpscalerMode;
         using G = Group;
 
-        // Sıra enum ile aynı (değerler sahne dosyalarında sayı olarak saklanır)
+        // The order is the same as the enum (the values are stored as numbers in scene files)
         const ModeInfo s_Modes[] = {
             { M::None,     "None",       "No Anti-Aliasing",                               G::PostProcess,   "No anti-aliasing is applied." },
             { M::FXAA,     "FXAA",       "Fast Approximate Anti-Aliasing",                 G::PostProcess,   "NVIDIA FXAA 3.11 quality preset 39: finds edges in the tonemapped image and blends across them by the estimated sub-pixel offset." },
@@ -85,12 +85,12 @@ namespace Conqueror::AntiAliasing
         static_assert(sizeof(s_Upscalers) / sizeof(s_Upscalers[0]) == (size_t)UpscalerMode::Count, "Upscaler table out of sync");
 
 
-        Caps s_Caps;            // gerçek GPU
-        Caps s_SimCaps;         // benzetilen GPU
+        Caps s_Caps;            // the real GPU
+        Caps s_SimCaps;         // the simulated GPU
         bool s_SimActive = false;
         std::string s_SimName;
 
-        // GPU benzetimi ön ayarları: sürücülerin bildirdiği adlar ve yetenekler (menü ve seçim kurallarını denemek için)
+        // GPU simulation presets: the names and capabilities the drivers report (to try the menu and selection rules)
         const GPUPreset s_Presets[] = {
             // Id           Vendor                Renderer                                                       CSAA   EQAA   SmpSh  MaxS  Comp   MSTex  NGX    XeSS
             { "rtx4090",   "NVIDIA Corporation", "NVIDIA GeForce RTX 4090/PCIe/SSE2",                            true,  false, true,  32,   true,  true,  true,  false },
@@ -109,7 +109,8 @@ namespace Conqueror::AntiAliasing
 
         bool Contains(const std::string& lower, const char* what) { return lower.find(what) != std::string::npos; }
 
-        // Üretici ve sınıf adlardan (GL_VENDOR / GL_RENDERER; Vulkan / Direct3D katmanlarında aygıt adı)
+        // The vendor and class from the names (GL_VENDOR / GL_RENDERER; the device name in the Vulkan /
+        // Direct3D layers)
         void Classify(Caps& c)
         {
             std::string lower = c.Vendor + " " + c.Renderer;
@@ -122,7 +123,8 @@ namespace Conqueror::AntiAliasing
             c.Apple = Contains(lower, "apple");
             c.Qualcomm = Contains(lower, "qualcomm") || Contains(lower, "adreno");
             c.ARM = Contains(lower, "mali") || c.Vendor == "ARM";
-            // Tensor çekirdekli NVIDIA kartların adında RTX geçer (GeForce RTX, Quadro RTX, NVIDIA RTX A / Ada); GTX 16 serisinde yok
+            // NVIDIA cards with tensor cores have RTX in their name (GeForce RTX, Quadro RTX, NVIDIA RTX A / Ada); not in the GTX 16
+            // series
             c.NVIDIARTX = c.NVIDIA && Contains(lower, "rtx");
             c.IntelArc = c.Intel && (Contains(lower, " arc") || Contains(lower, "dg2") || Contains(lower, "bmg") || Contains(lower, "battlemage") ||
                                      Contains(lower, "lnl"));
@@ -141,16 +143,17 @@ namespace Conqueror::AntiAliasing
             return false;
         }
 
-        // Neden metinleri GPU adını içerir: kalıcı saklanır (arayüz göstericiyi bir sonraki çağrıya kadar tutar)
+        // The reason texts contain the GPU name: kept persistently (the UI holds the pointer until the next
+        // call)
         const char* Intern(const std::string& text)
         {
             static std::set<std::string> s_Texts;
             return s_Texts.insert(text).first->c_str();
         }
 
-        // Karar sırası kartın kendisine sorulanlarla: üretici, RTX (tensor çekirdeği), NVIDIA'nın NGX çalışma zamanı, motor tümleştirmesi
-        // Karar sırası kartın kendisine sorulanlarla: üretici, RTX (tensor çekirdeği), NVIDIA'nın NGX çalışma zamanı, DLSS eklentisi
-        // derlenmiş mi, son olarak NGX'in kendi yanıtı (SuperSampling.Available)
+        // The decision order with what the card itself is asked: vendor, RTX (tensor cores), NVIDIA's NGX runtime, the engine integration
+        // The decision order with what the card itself is asked: vendor, RTX (tensor cores), NVIDIA's NGX runtime, whether the DLSS plug-in
+        // was built, and finally NGX's own answer (SuperSampling.Available)
         Availability DLSSAvailability(const Caps& c)
         {
             if (!c.NVIDIA)
@@ -163,13 +166,13 @@ namespace Conqueror::AntiAliasing
                 return { false, "This RTX GPU and its NGX runtime can run DLSS, but this engine build does not include the optional NVIDIA DLSS "
                                 "plugin (Tools/DLSS/fetch-dlss-sdk.sh, then build with -DCQ_DLSS_SDK_DIR)." };
             if (!c.Simulated.empty())
-                return {};   // benzetilen GPU: gerçek NGX'e sorulmaz (çizim gerçek GPU'nun karşılığıyla)
+                return {};   // a simulated GPU: the real NGX is not asked (drawing uses the real GPU's counterpart)
             std::string reason;
             if (!DLSSUpscaler::IsAvailable(reason))
                 return { false, Intern(reason) };
             return {};
         }
-        // Windows: libxess.dll bulundu mu, sonra XeSS'in kendisine (Vulkan aygıtı, bağlam) sorulur
+        // Windows: was libxess.dll found, then XeSS itself is asked (Vulkan device, context)
         Availability XeSSAvailability(const Caps& c)
         {
 #if defined(_WIN32)
@@ -202,7 +205,7 @@ namespace Conqueror::AntiAliasing
         constexpr const char* kPSSRReason = "Runs only on PlayStation 5 Pro (Sony's NDA SDK).";
         constexpr const char* kTSRReason = "Epic's TSR source is only available under the Unreal Engine EULA and cannot be shipped in another engine.";
 
-        // AA listesindeki eski yükselticinin Upscaling karşılığı
+        // The Upscaling counterpart of an old upscaler in the AA list
         UpscalerMode LegacyUpscaler(AntiAliasingMode mode)
         {
             switch (mode)
@@ -241,23 +244,25 @@ namespace Conqueror::AntiAliasing
         s_Caps.XeSSRuntime = Detail::FindXeSSRuntime();
         s_Caps.NVCoverage = HasExtension("GL_NV_framebuffer_multisample_coverage");
         s_Caps.AMDAdvancedMS = HasExtension("GL_AMD_framebuffer_multisample_advanced") && glNamedRenderbufferStorageMultisampleAdvancedAMD != nullptr;
-        // Sürüm GL profilinden (--gl=3.3: 4.6 sürücüde de 3.3 kuralları); örnek başına gölgelendirme masaüstü GL 4.0+ (ES'de kullanılmıyor)
+        // The version from the GL profile (--gl=3.3: the 3.3 rules even on a 4.6 driver); per-sample shading on desktop GL 4.0+ (not used
+        // on ES)
         s_Caps.SampleShading = !GLProfile::Current().ES && GLProfile::Current().Major >= 4 && glMinSampleShading != nullptr;
         {
             const auto& prof = GLProfile::Current();
             s_Caps.Compute = prof.ES ? (prof.Major > 3 || (prof.Major == 3 && prof.Minor >= 1))
                                      : (prof.Major > 4 || (prof.Major == 4 && prof.Minor >= 3));
-            // GL çeviri katmanları (Vulkan, Direct3D 11 / 12, Metal, WebGPU): hesaplama gölgelendiricisini çeviren katman GL_ARB_compute_shader
-            // bildirir (307; Vulkan); bildirmeyen katmanda NIS / CMAA2 / FSR 2 kapalı
+            // The GL translation layers (Vulkan, Direct3D 11 / 12, Metal, WebGPU): a layer that translates compute shaders reports
+            // GL_ARB_compute_shader (307; Vulkan); on a layer that does not, NIS / CMAA2 / FSR 2 are off
             if (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL)
                 s_Caps.Compute = HasExtension("GL_ARB_compute_shader");
-            // Görüntü atomikleri GL 4.3'ün parçası; çeviri katmanı destekliyorsa GL_CQ_image_atomics bildirir (Metal: doku atomikleri Metal 3.1
-            // ve Apple7+ / Mac2 GPU ister; olmayan GPU'da SPIRV-Cross'un taklidi dokuyu bir arabelleğe bağlamayı gerektirir, sessizce yanlış olurdu)
+            // Image atomics are part of GL 4.3; a translation layer that supports them reports GL_CQ_image_atomics (Metal: texture atomics need
+            // Metal 3.1 and an Apple7+ / Mac2 GPU; on other GPUs SPIRV-Cross's emulation would need the texture bound to a buffer, and it would be
+            // silently wrong)
             s_Caps.ImageAtomics = s_Caps.Compute &&
                                   (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL || HasExtension("GL_CQ_image_atomics"));
             s_Caps.MultisampleTextures = prof.MultisampleTextures;
             if (RendererAPI::GetBackend() == RendererAPI::Backend::WebGPU)
-                s_Caps.MultisampleTextures = false;   // WebGPU katmanı sampler2DMS çevirmiyor (henüz)
+                s_Caps.MultisampleTextures = false;   // The WebGPU layer does not translate sampler2DMS (yet)
         }
         GLint maxSamples = 4;
         glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
@@ -265,7 +270,7 @@ namespace Conqueror::AntiAliasing
         CQ_CORE_INFO("AntiAliasing: {0} | CSAA {1}, EQAA {2}, sample shading {3}, max samples {4}, compute {5}, multisample textures {6}, "
                      "RTX {7}, NGX runtime {8}, XeSS runtime {9}", v, s_Caps.NVCoverage, s_Caps.AMDAdvancedMS, s_Caps.SampleShading, s_Caps.MaxSamples,
                      s_Caps.Compute, s_Caps.MultisampleTextures, s_Caps.NVIDIARTX, s_Caps.NGXRuntime, s_Caps.XeSSRuntime);
-        // Test ayarı: ortam değişkeniyle başlangıçta GPU benzetimi
+        // Test setting: GPU simulation at startup with an environment variable
         if (const char* sim = std::getenv("CQ_SIMULATE_GPU"); sim && *sim && !SetSimulatedGPU(sim))
             CQ_CORE_WARN("AntiAliasing: unknown CQ_SIMULATE_GPU preset '{0}'", sim);
         return s_Caps;
@@ -425,7 +430,7 @@ namespace Conqueror::AntiAliasing
 
     Availability GetAvailability(AntiAliasingMode mode) { return AvailabilityFor(mode, GetCaps()); }
 
-    // Çalışamayan yöntemin en yakın karşılığı (verilen GPU yeteneklerine göre)
+    // The nearest counterpart of a method that cannot run (by the given GPU capabilities)
     static AntiAliasingMode FallbackFor(AntiAliasingMode mode, const Caps& c)
     {
         switch (mode)
@@ -439,7 +444,7 @@ namespace Conqueror::AntiAliasing
             case M::SMAA_T2X:
             case M::GBAA:
             case M::SRAA:     return M::SMAA;
-            default:          return M::TAA;   // DLAA / XeSS AA / FSR AA / TSRAA: yerel çözünürlükte zamansal
+            default:          return M::TAA;   // DLAA / XeSS AA / FSR AA / TSRAA: temporal at native resolution
         }
     }
 
@@ -448,7 +453,7 @@ namespace Conqueror::AntiAliasing
         if ((int)mode < 0 || (int)mode >= (int)AntiAliasingMode::Count)
             return AntiAliasingMode::TAA;
         if (IsLegacyUpscaler(mode))
-            return AntiAliasingMode::TAA;   // eski AA listesi yükselticisi: kenar yumuşatma TAA, yükseltici GetPlan'da
+            return AntiAliasingMode::TAA;   // an old AA-list upscaler: the anti-aliasing is TAA, the upscaler in GetPlan
         AntiAliasingMode result = mode;
         if (!GetAvailability(mode).Available)
         {
@@ -458,7 +463,8 @@ namespace Conqueror::AntiAliasing
                 CQ_CORE_WARN("AntiAliasing: {0} is not available on this system ({1}); using {2}", GetInfo(mode).Name, GetAvailability(mode).Reason,
                              GetInfo(result).Name);
         }
-        // GPU benzetiminde menü benzetilen GPU'ya göre seçtirir; çizim gerçek GPU'nun çalıştırabildiği karşılıkla yapılır
+        // In GPU simulation the menu chooses by the simulated GPU; drawing is done with the counterpart the real GPU can
+        // run
         for (int guard = 0; s_SimActive && guard < 4 && !AvailabilityFor(result, GetRealCaps()).Available; ++guard)
         {
             const AntiAliasingMode real = FallbackFor(result, GetRealCaps());
@@ -515,7 +521,8 @@ namespace Conqueror::AntiAliasing
                              GetUpscalerInfo(UpscalerMode::FSR1).Name);
             return UpscalerMode::FSR1;
         }
-        // Çalışamayan yükseltici: her GPU'da çalışan uzamsal FSR 1 (aynı iç çözünürlükle)
+        // An upscaler that cannot run: the spatial FSR 1 that runs on every GPU (with the same
+        // internal resolution)
         static std::set<std::string> s_Logged;
         if (s_Logged.insert(GetSimulatedGPU() + "/" + std::to_string((int)mode)).second)
             CQ_CORE_WARN("AntiAliasing: upscaler {0} is not available on this system ({1}); using {2}", GetUpscalerInfo(mode).Name,
@@ -595,14 +602,15 @@ namespace Conqueror::AntiAliasing
         else
         {
             settings.Upscaler = LegacyUpscaler(old);
-            settings.UpscaleQuality = UpscaleQualityMode::Custom;   // eski sürümde iç çözünürlük doğrudan UpscaleRenderScale idi
+            settings.UpscaleQuality = UpscaleQualityMode::Custom;   // in the old version the internal resolution was UpscaleRenderScale directly
         }
         return true;
     }
 
     float RenderScale(const PostProcessSettings& settings, AntiAliasingMode resolvedAA, UpscalerMode resolvedUpscaler)
     {
-        // Süper örnekleme yerelden yüksek çözünürlükte çizer: yükseltici bu sırada kullanılmaz
+        // Supersampling draws at a higher resolution than native: the upscaler is not used
+        // meanwhile
         switch (resolvedAA)
         {
             case M::SSAA:   return std::clamp(settings.SSAAScale, 1.25f, 4.0f);
@@ -614,7 +622,7 @@ namespace Conqueror::AntiAliasing
             return 1.0f;
         const UpscaleQualityMode quality = IsLegacyUpscaler(settings.AntiAliasing) ? UpscaleQualityMode::Custom : settings.UpscaleQuality;
         const float scale = GetQualityModeScale(quality, settings.UpscaleRenderScale);
-        // NIS en çok 2x yükseltir (NVScalerUpdateConfig 0.5 .. 1 oranını kabul eder)
+        // NIS upscales at most 2x (NVScalerUpdateConfig accepts a ratio of 0.5 .. 1)
         return resolvedUpscaler == U::NIS ? std::max(scale, 0.5f) : scale;
     }
 }

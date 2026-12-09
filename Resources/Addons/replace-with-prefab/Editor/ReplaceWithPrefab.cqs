@@ -9,7 +9,7 @@ script ReplaceWithPrefab : ConquerorScript
     public bool keepName = false;
     public bool keepParent = true;
 
-    // Bilgi
+    // Info
     public int replaced = 0;
     public string status = "";
 

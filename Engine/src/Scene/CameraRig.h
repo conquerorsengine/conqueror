@@ -7,11 +7,11 @@
 
 #include <cstdint>
 
-// Cinemachine benzeri sanal kamera sistemi:
-//  - Virtual Camera: önceliği en yüksek etkin sanal kamera "canlı"dır; gövde (takip / omuz üstü / yörünge)
-//    ve nişan (bakış) davranışları, sönümleme, gürültü (el kamerası titreşimi), FOV ve yatırma (dutch).
-//  - Camera Brain: gerçek kamerada; canlı sanal kamerayı izler, değişince yumuşak geçiş (blend) yapar.
-//  - Impulse Source / Listener: patlama, darbe gibi olaylarda kamera sarsıntısı.
+// A Cinemachine-like virtual camera system:
+//  - Virtual Camera: the active virtual camera with the highest priority is "live"; body (follow / over the shoulder / orbital)
+//    and aim (look-at) behaviours, damping, noise (handheld camera shake), FOV and dutch.
+//  - Camera Brain: on the real camera; follows the live virtual camera and blends smoothly when it changes.
+//  - Impulse Source / Listener: camera shake on events like explosions and impacts.
 namespace Conqueror
 {
     class Scene;
@@ -24,117 +24,124 @@ namespace Conqueror
     struct VirtualCameraComponent
     {
         int Priority = 10;
-        uint64_t Follow = 0;              // takip edilen varlık
-        uint64_t LookAt = 0;              // bakılan varlık (boşsa Follow)
+        uint64_t Follow = 0;              // the followed entity
+        uint64_t LookAt = 0;              // the entity looked at (Follow if empty)
 
         VCamBody Body = VCamBody::Follow;
         VCamBinding Binding = VCamBinding::LockToTargetWithWorldUp;
-        glm::vec3 FollowOffset{ 0.0f, 2.5f, 6.0f };   // hedefin arkasında (+Z = arka)
+        glm::vec3 FollowOffset{ 0.0f, 2.5f, 6.0f };   // behind the target (+Z = back)
         glm::vec3 PositionDamping{ 0.4f, 0.4f, 0.4f };  // s (0 = sert)
 
-        // Omuz üstü (Third Person)
+        // Over the shoulder (Third Person)
         glm::vec3 ShoulderOffset{ 0.6f, 1.6f, 0.0f };
         float CameraDistance = 3.5f;
         bool AvoidObstacles = true;
         float CameraRadius = 0.2f;
 
-        // Yörünge (Orbital): fareyle döner
+        // Orbital: turns with the mouse
         float OrbitRadius = 6.0f;
         float OrbitHeight = 2.0f;
-        bool OrbitInput = true;           // fareyle döndür
-        float OrbitSpeed = 0.25f;         // derece / piksel
-        float OrbitYaw = 0.0f;            // derece (çalışırken değişir)
+        bool OrbitInput = true;           // turn with the mouse
+        float OrbitSpeed = 0.25f;         // degrees / pixel
+        float OrbitYaw = 0.0f;            // degrees (changes while running)
         float OrbitPitch = 15.0f;
 
         VCamAim Aim = VCamAim::Composer;
         float AimDamping = 0.3f;          // s
         glm::vec3 LookAtOffset{ 0.0f, 1.0f, 0.0f };
 
-        float FieldOfView = 60.0f;        // derece (dikey)
-        float Dutch = 0.0f;               // derece (yatırma)
+        float FieldOfView = 60.0f;        // degrees (vertical)
+        float Dutch = 0.0f;               // degrees (dutch)
 
-        // Gürültü (Perlin benzeri el kamerası)
-        float NoiseAmplitude = 0.0f;      // derece
+        // Noise (a Perlin-like handheld camera)
+        float NoiseAmplitude = 0.0f;      // degrees
         float NoiseFrequency = 1.0f;
 
-        float ImpulseGain = 1.0f;         // Impulse Listener kazancı (0 = sarsılmaz)
+        float ImpulseGain = 1.0f;         // Impulse Listener gain (0 = does not shake)
 
-        // Çalışma zamanı
+        // Runtime
         bool Live = false;
         bool Initialized = false;
         glm::vec3 StatePosition{ 0.0f };
         glm::quat StateRotation{ 1, 0, 0, 0 };
         float NoiseTime = 0.0f;
-        float EffectiveFov = -1.0f;       // Follow Zoom gibi eklerin bu karedeki FOV'u (< 0: FieldOfView)
-        // Eklerden (Confiner, Deoccluder, Group Framing) sonraki son poz: gövdenin sönümlü durumu (State*) bozulmaz
+        float EffectiveFov = -1.0f;       // this frame's FOV from extensions like Follow Zoom (< 0: FieldOfView)
+        // The final pose after the extensions (Confiner, Deoccluder, Group Framing): the body's damped state
+        // (State*) is not disturbed
         glm::vec3 FinalPosition{ 0.0f };
         glm::quat FinalRotation{ 1, 0, 0, 0 };
     };
 
-    // ── Cinemachine ekleri (sanal kameranın varlığına eklenir) ──
+    // ── Cinemachine extensions (added to the virtual camera's entity) ──
 
-    // Confiner 3D: sanal kamera bir hacmin içinde kalır (Bounding Volume varlığının kutusu: Box Collider'ı varsa onun kutusu, yoksa konum + ölçek)
+    // Confiner 3D: the virtual camera stays inside a volume (the box of the Bounding Volume entity: its Box Collider's box if it has one,
+    // otherwise position + scale)
     struct CinemachineConfiner3DComponent
     {
         uint64_t BoundingVolume = 0;
-        float SlowingDistance = 0.0f;     // kenara bu mesafeden itibaren yavaşlar (0 = sert sınır)
+        float SlowingDistance = 0.0f;     // slows down from this distance to the edge (0 = a hard limit)
     };
 
-    // Confiner 2D: sanal kamera bir 2B şeklin içinde kalır (Box Collider 2D / Polygon Collider 2D; yoksa konum + ölçek kutusu)
+    // Confiner 2D: the virtual camera stays inside a 2D shape (Box Collider 2D / Polygon Collider 2D; otherwise a position +
+    // scale box)
     struct CinemachineConfiner2DComponent
     {
         uint64_t BoundingShape = 0;
     };
 
-    // Deoccluder: hedefle kamera arasında çarpıştırıcı varsa kamera hedefe doğru öne alınır (görüş açılır)
+    // Deoccluder: if there is a collider between the target and the camera, the camera is pulled forward
+    // toward the target (the view opens)
     struct CinemachineDeoccluderComponent
     {
-        uint32_t CollideAgainst = 0xFFFFFFFFu;   // katmanlar
+        uint32_t CollideAgainst = 0xFFFFFFFFu;   // layers
         float CameraRadius = 0.2f;
         float MinimumDistanceFromTarget = 0.3f;
-        float Damping = 0.2f;                     // s: engel kalkınca geri çekilme
-        // Çalışma zamanı
-        float Pull = 0.0f;                        // hedefe doğru çekilen mesafe
+        float Damping = 0.2f;                     // s: pulling back when the obstacle leaves
+        // Runtime
+        float Pull = 0.0f;                        // the distance pulled toward the target
     };
 
-    // Group Framing: Follow / LookAt hedefi bir Target Group ise kamera grubu ekrana sığacak uzaklığa gelir (Dolly)
+    // Group Framing: if the Follow / LookAt target is a Target Group, the camera comes to a distance where the
+    // group fits on screen (Dolly)
     struct CinemachineGroupFramingComponent
     {
-        float FramingSize = 0.8f;         // grubun ekranın ne kadarını kaplayacağı (0..1)
+        float FramingSize = 0.8f;         // how much of the screen the group covers (0..1)
         float Damping = 1.0f;             // s
         float MinDistance = 1.0f, MaxDistance = 100.0f;
-        // Çalışma zamanı
+        // Runtime
         float Distance = -1.0f;
     };
 
-    // Follow Zoom: FOV, hedefin çevresindeki Width metrelik alanı ekranda sabit boyda tutacak şekilde ayarlanır
+    // Follow Zoom: the FOV is adjusted so the Width-metre area around the target keeps a constant size on
+    // screen
     struct CinemachineFollowZoomComponent
     {
         float Width = 2.0f;               // m
         float MinFov = 3.0f, MaxFov = 60.0f;
         float Damping = 1.0f;             // s
-        // Çalışma zamanı
+        // Runtime
         float Fov = -1.0f;
     };
 
-    // Target Group: kameraların takip edebileceği grup; bu varlık her karede hedeflerin ağırlıklı merkezine konur
+    // Target Group: a group the cameras can follow; this entity is put at the weighted centre of the targets
+    // every frame
     struct CinemachineTargetGroupComponent
     {
         uint64_t Target1 = 0, Target2 = 0, Target3 = 0, Target4 = 0;
         float Weight1 = 1.0f, Weight2 = 1.0f, Weight3 = 1.0f, Weight4 = 1.0f;
         float Radius1 = 1.0f, Radius2 = 1.0f, Radius3 = 1.0f, Radius4 = 1.0f;
-        // Çalışma zamanı: grubu kapsayan küre
+        // Runtime: the sphere containing the group
         float BoundingRadius = 0.0f;
     };
 
-    // Impulse Listener (Unity Cinemachine): bu sanal kameranın Impulse Source sarsıntılarına tepkisi. Varsa Virtual Camera'nın Impulse Gain
-    // alanının yerine geçer
+    // Impulse Listener (Unity Cinemachine): this virtual camera's reaction to Impulse Source shakes. If present it replaces the Virtual
+    // Camera's Impulse Gain field
     struct CinemachineImpulseListenerComponent
     {
-        float Gain = 1.0f;                // 0 = sarsılmaz
-        bool Use2DDistance = false;       // kaynağa uzaklık Z yok sayılarak (2B oyunlar)
-        bool UseCameraSpace = true;       // sarsıntı kameranın kendi eksenlerinde (sağ / yukarı / ileri)
-        float FrequencyGain = 1.0f;       // titreşim hızı çarpanı
+        float Gain = 1.0f;                // 0 = does not shake
+        bool Use2DDistance = false;       // the distance to the source ignoring Z (2D games)
+        bool UseCameraSpace = true;       // the shake in the camera's own axes (right / up / forward)
+        float FrequencyGain = 1.0f;       // the vibration speed multiplier
     };
 
     struct CameraBrainComponent
@@ -142,8 +149,8 @@ namespace Conqueror
         float DefaultBlend = 1.5f;        // s
         CameraBlendCurve BlendCurve = CameraBlendCurve::EaseInOut;
         bool ApplyFieldOfView = true;
-        // Çalışma zamanı
-        uint64_t ActiveCamera = 0;        // canlı sanal kamera (UUID)
+        // Runtime
+        uint64_t ActiveCamera = 0;        // the live virtual camera (UUID)
         float BlendProgress = 1.0f;       // 0..1
         glm::vec3 BlendFromPosition{ 0.0f };
         glm::quat BlendFromRotation{ 1, 0, 0, 0 };
@@ -153,17 +160,17 @@ namespace Conqueror
 
     struct ImpulseSourceComponent
     {
-        float Amplitude = 1.0f;           // metre (konum sarsıntısı) — açısal sarsıntı da bundan türetilir
+        float Amplitude = 1.0f;           // metres (position shake) — the angular shake is derived from it too
         float Frequency = 12.0f;          // Hz
         float Duration = 0.4f;            // s
-        float Radius = 30.0f;             // bu mesafeden sonra etkisiz
+        float Radius = 30.0f;             // no effect beyond this distance
         bool GenerateOnStart = false;
-        bool GenerateOnCollision = false; // çarpışmada (Rigidbody gerekir)
+        bool GenerateOnCollision = false; // on collision (needs a Rigidbody)
     };
 
     namespace CameraRig
     {
-        // Betiklerden: ImpulseGenerate(source, strength)
+        // From scripts: ImpulseGenerate(source, strength)
         CQ_API void GenerateImpulse(Scene& scene, uint32_t sourceEntity, float strength = 1.0f);
         CQ_API void GenerateImpulseAt(Scene& scene, const glm::vec3& position, float amplitude, float frequency, float duration, float radius);
         CQ_API void LateUpdate(Scene& scene, float dt);

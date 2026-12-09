@@ -43,11 +43,11 @@ namespace Conqueror
     {
         std::string Name;
         float Duration = 0.0f;          // 0 instant, < 0 infinite, > 0 seconds
-        float Period = 0.0f;            // > 0: periyodik (her periyotta Base'e uygula)
+        float Period = 0.0f;            // > 0: periodic (apply to Base every period)
         bool ExecuteOnApply = true;     // in a periodic effect, the first tick when applied
         std::vector<AttributeModifier> Modifiers;
         std::vector<std::string> GrantedTags;
-        std::vector<std::string> RequiredTags;    // hedefte yoksa uygulanmaz
+        std::vector<std::string> RequiredTags;    // not applied if missing on the target
         std::vector<std::string> BlockedTags;     // not applied if the target has it (e.g. "Status.Immune")
         EffectStacking Stacking = EffectStacking::Refresh;
         int MaxStacks = 1;

@@ -6,13 +6,13 @@
 #include <set>
 #include <unordered_map>
 
-// LuaQ AST -> Luau kaynağı. Satır numaraları korunur (her deyim kaynaktaki satırına yazılır; indirgemeler aynı
-// satırda kalır), böylece Luau hata iletileri LuaQ dosyasının satırlarını gösterir.
+// LuaQ AST -> Luau source. The line numbers are kept (every statement is written on its line in the source; lowerings stay on the same
+// line), so Luau error messages show the lines of the LuaQ file.
 //
-// goto: etiketin bloğunda "bölgeler" kurulur. İleri atlama: ilk goto içeren deyimden etikete kadar
-// repeat ... until true (goto -> break); geri atlama: etiketten blok sonuna while true do ... break end
-// (goto -> continue). Aradaki döngüleri / sarmalayıcıları aşan atlamalar bayrak + break zinciriyle iletilir;
-// break / continue de aynı mekanizmayı kullanır. defer ve <close> temizlikleri her çıkış noktasında çalışır.
+// goto: "regions" are set up in the label's block. A forward jump: from the first statement containing the goto to the label,
+// repeat ... until true (goto -> break); a backward jump: from the label to the end of the block, while true do ... break end
+// (goto -> continue). Jumps crossing loops / wrappers in between are passed on with a flag + a break chain;
+// break / continue use the same mechanism. The defer and <close> cleanups run at every exit point.
 namespace Conqueror::LuaQ::Detail
 {
     namespace
@@ -22,7 +22,8 @@ namespace Conqueror::LuaQ::Detail
             throw CompileError{ line, col, message };
         }
 
-        // ─── goto taraması: deyim (iç bloklar dahil, fonksiyonlar hariç) bu etikete goto içeriyor mu
+        // ─── goto scan: does the statement (inner blocks included, functions excluded) contain a
+        // goto to this label
         bool BlockDefinesLabel(const Block& b, const std::string& label)
         {
             for (const auto& s : b.Stats)
@@ -36,7 +37,7 @@ namespace Conqueror::LuaQ::Detail
         bool BlockContainsGoto(const Block* b, const std::string& label)
         {
             if (!b || BlockDefinesLabel(*b, label))
-                return false;   // iç blok aynı adı gölgeler
+                return false;   // an inner block shadows the same name
             for (const auto& s : b->Stats)
                 if (ContainsGoto(*s, label))
                     return true;
@@ -62,7 +63,7 @@ namespace Conqueror::LuaQ::Detail
 
         struct Region
         {
-            size_t Start = 0, End = 0;    // [Start, End) deyim indisleri
+            size_t Start = 0, End = 0;    // [Start, End) statement indices
             bool Forward = true;
             std::string Label;
         };
@@ -99,7 +100,7 @@ namespace Conqueror::LuaQ::Detail
             }
 
         private:
-            // ════════════════════════════════ Çıktı
+            // ════════════════════════════════ Output
             void Text(const std::string& s)
             {
                 m_Out += s;
@@ -121,7 +122,7 @@ namespace Conqueror::LuaQ::Detail
 
             std::string Temp(const char* base) { return "__q" + std::string(base) + std::to_string(++m_TempCounter); }
 
-            // ════════════════════════════════ Kapsamlar / çerçeveler
+            // ════════════════════════════════ Scopes / frames
             struct Cleanup
             {
                 bool IsClose = false;
@@ -144,14 +145,14 @@ namespace Conqueror::LuaQ::Detail
             {
                 std::string Flag;
                 std::string Action;    // "break" | "continue"
-                bool Final = false;    // hedefe varıldı (bayrak sıfırlanır)
+                bool Final = false;    // the target was reached (the flag is reset)
             };
             struct Frame
             {
                 FrameKind Kind = FrameKind::Loop;
                 std::string Label;
-                size_t ScopeIndex = 0;     // gövde kapsamının indisi
-                size_t DeclOffset = 0;     // gövde başı (bayrak yerelleri buraya eklenir)
+                size_t ScopeIndex = 0;     // the index of the body scope
+                size_t DeclOffset = 0;     // the start of the body (the flag locals are added here)
                 std::vector<std::string> Flags;
                 std::vector<Check> AfterClose;
                 int Id = 0;
@@ -231,13 +232,14 @@ namespace Conqueror::LuaQ::Detail
                 Frame f;
                 f.Kind = kind;
                 f.Label = label;
-                f.ScopeIndex = m_Scopes.size();   // sıradaki PushScope gövdedir
+                f.ScopeIndex = m_Scopes.size();   // the next PushScope is the body
                 f.DeclOffset = m_Out.size();
                 f.Id = ++m_FrameCounter;
                 m_Frames.push_back(std::move(f));
             }
 
-            // Çerçeveyi kapat: bayrak yerellerini gövde başına ekle; yapı kapandıktan sonra çağrılacak denetimleri döndür
+            // Close the frame: add the flag locals at the start of the body; return the checks to call after the
+            // construct closes
             std::vector<Check> CloseFrame()
             {
                 Frame f = std::move(m_Frames.back());
@@ -271,7 +273,8 @@ namespace Conqueror::LuaQ::Detail
                 }
             }
 
-            // break / continue / goto: hedef çerçeveye kadar temizlik + doğrudan ya da bayrakla atlama
+            // break / continue / goto: cleanup up to the target frame + a direct jump or a jump with a
+            // flag
             void EmitJump(const Stat& s, bool last)
             {
                 size_t target = 0;
@@ -313,7 +316,8 @@ namespace Conqueror::LuaQ::Detail
                     const std::string flag = "__qj" + std::to_string(tf.Id) + (action == "break" ? "b" : "c");
                     if (std::find(tf.Flags.begin(), tf.Flags.end(), flag) == tf.Flags.end())
                         tf.Flags.push_back(flag);
-                    // Aradaki her çerçeve kapanınca bayrak denetlenir; hedefin hemen içindeki çerçevede asıl eylem
+                    // The flag is checked as each frame in between closes; the real action in the frame right
+                    // inside the target
                     for (size_t k = target + 1; k < m_Frames.size(); ++k)
                         m_Frames[k].AfterClose.push_back({ flag, action, k == target + 1 });
                     Text(" " + flag + " = true; break");
@@ -322,10 +326,10 @@ namespace Conqueror::LuaQ::Detail
                 m_LastTerminator = true;
             }
 
-            // ════════════════════════════════ Bloklar
+            // ════════════════════════════════ Blocks
             void EmitBlockStatements(const Block& b)
             {
-                // Etiket bölgeleri
+                // Label regions
                 std::vector<Region> regions;
                 std::set<std::string> labels;
                 for (size_t li = 0; li < b.Stats.size(); ++li)
@@ -346,7 +350,8 @@ namespace Conqueror::LuaQ::Detail
                     if (backward)
                         regions.push_back({ li + 1, b.Stats.size(), false, s.Op });
                 }
-                // Kesişen bölgeleri iç içe hale getir (ileri bölgenin başı öne çekilir)
+                // Make overlapping regions nested (the start of the forward region is moved
+                // earlier)
                 for (bool changed = true; changed;)
                 {
                     changed = false;
@@ -425,7 +430,8 @@ namespace Conqueror::LuaQ::Detail
                     const Stat& s = *b.Stats[i];
                     if (s.Kind != SK::Label)
                     {
-                        // Bloğun son (etiket olmayan) deyimi mi: atlamalar ancak sonda yalın yazılabilir
+                        // Is it the block's last (non-label) statement: jumps can be written bare only
+                        // at the end
                         bool last = true;
                         for (size_t k = i + 1; k < to; ++k)
                             if (b.Stats[k]->Kind != SK::Label) { last = false; break; }
@@ -454,7 +460,7 @@ namespace Conqueror::LuaQ::Detail
                 PopScope();
             }
 
-            // ════════════════════════════════ Fonksiyonlar
+            // ════════════════════════════════ Functions
             void EmitParams(const FuncBody& f)
             {
                 Text("(");
@@ -473,7 +479,7 @@ namespace Conqueror::LuaQ::Detail
                     DeclareLocal("self");
                 for (const auto& p : f.Params)
                     DeclareLocal(p.Name);
-                // LuaQ varsayılan parametreler
+                // LuaQ default parameters
                 for (const auto& p : f.Params)
                     if (p.Default)
                     {
@@ -484,7 +490,7 @@ namespace Conqueror::LuaQ::Detail
                 const bool savedAsync = m_InAsync;
                 if (f.Async)
                 {
-                    // async: gövde bir görev (eşyordam) olarak başlar; çağıran görevi alır
+                    // async: the body starts as a task (a coroutine); the caller gets the task
                     Text(f.Vararg ? " return __luaq.async(function(...)" : " return __luaq.async(function()");
                     m_InAsync = true;
                     m_Frames.push_back({ FrameKind::Barrier });
@@ -556,7 +562,8 @@ namespace Conqueror::LuaQ::Detail
                     case SK::Repeat:
                     {
                         Text("repeat");
-                        // until koşulu gövde yerellerini görür: kapsamı koşuldan sonra kapat
+                        // The until condition sees the body's locals: close the scope after the
+                        // condition
                         OpenFrame(FrameKind::Loop);
                         PushScope();
                         m_LastTerminator = false;
@@ -726,13 +733,13 @@ namespace Conqueror::LuaQ::Detail
                 const auto bit = kBit.find(s.Op);
                 if (bit == kBit.end() && s.Op != "??=")
                 {
-                    // Luau yerel bileşik atama (hedef bir kez değerlendirilir)
+                    // Luau local compound assignment (the target is evaluated once)
                     EmitExpr(target);
                     Text(" " + s.Op + " ");
                     EmitExpr(*s.Values[0]);
                     return;
                 }
-                // Hedef yan etkili olabilir: nesne / anahtar bir kez değerlendirilir
+                // The target may have side effects: the object / key is evaluated once
                 std::string ref;
                 bool block = false;
                 if (target.Kind == EK::Name)
@@ -774,7 +781,8 @@ namespace Conqueror::LuaQ::Detail
 
             void EmitCallStatement(const Expr& e)
             {
-                // Saf zincirde ?. çağrısı: if nesne ~= nil then çağrı end (ifade deyimi olamaz)
+                // A ?. call in a pure chain: if object ~= nil then call end (an expression cannot
+                // be a statement)
                 std::string guard;
                 if (HasOptional(e) && OptionalGuard(e, guard))
                 {
@@ -783,7 +791,7 @@ namespace Conqueror::LuaQ::Detail
                     Text(" end");
                     return;
                 }
-                // "(function() ... end)()" önceki satırın çağrısı sanılmasın
+                // So "(function() ... end)()" is not taken for a call on the previous line
                 if (HasOptional(e))
                     Text(";");
                 EmitExpr(e);
@@ -802,7 +810,7 @@ namespace Conqueror::LuaQ::Detail
                     }
                     return;
                 }
-                // Değerler temizlikten önce hesaplanır
+                // The values are computed before the cleanup
                 const std::string tmp = Temp("r");
                 Text("do local " + tmp + " = table.pack(");
                 EmitExprList(s.Values);
@@ -915,7 +923,7 @@ namespace Conqueror::LuaQ::Detail
                 DeclareLocal(s.ClassName, true);
             }
 
-            // ════════════════════════════════ İfadeler
+            // ════════════════════════════════ Expressions
             void EmitExprList(const std::vector<ExprP>& list)
             {
                 for (size_t i = 0; i < list.size(); ++i)
@@ -953,13 +961,14 @@ namespace Conqueror::LuaQ::Detail
                 return false;
             }
 
-            // Zincirin saf önekleri için "a ~= nil and a.b ~= nil" koşulu; önek saf değilse false
+            // The condition "a ~= nil and a.b ~= nil" for the pure prefixes of the chain; false if
+            // the prefix is not pure
             bool OptionalGuard(const Expr& e, std::string& guard)
             {
                 std::vector<const Expr*> chain;
                 for (const Expr* p = &e; p; p = (p->Kind == EK::Field || p->Kind == EK::Index || p->Kind == EK::Call || p->Kind == EK::Method) ? p->A.get() : nullptr)
                     chain.push_back(p);
-                std::reverse(chain.begin(), chain.end());   // taban önce
+                std::reverse(chain.begin(), chain.end());   // the base first
                 guard.clear();
                 for (size_t i = 1; i < chain.size(); ++i)
                 {
@@ -973,7 +982,7 @@ namespace Conqueror::LuaQ::Detail
                 return !guard.empty();
             }
 
-            // ?. işaretleri yok sayılarak saflık (yalnızca ad / alan / sabit indeks)
+            // Purity ignoring the ?. marks (only names / fields / constant indices)
             static bool IsPurePlain(const Expr& e)
             {
                 switch (e.Kind)
@@ -1012,7 +1021,7 @@ namespace Conqueror::LuaQ::Detail
                 return r;
             }
 
-            // ?. işaretlerini yok sayarak zinciri yaz (koşul ayrıca sağlandığında)
+            // Write the chain ignoring the ?. marks (when the condition is provided separately)
             void EmitChainPlain(const Expr& e)
             {
                 switch (e.Kind)
@@ -1056,7 +1065,7 @@ namespace Conqueror::LuaQ::Detail
             {
                 if (e.A->Kind == EK::Super)
                 {
-                    // super:m(a) -> Sınıf.__super.m(self, a)
+                    // super:m(a) -> Class.__super.m(self, a)
                     Text(SuperRef(e) + "." + e.Text + "(self");
                     for (const auto& a : e.List)
                     {
@@ -1078,7 +1087,8 @@ namespace Conqueror::LuaQ::Detail
                 return m_ClassStack.back() + ".__super";
             }
 
-            // ?. içeren zincir: saf önekte if-ifadesi, değilse adım adım geçici değişkenli IIFE
+            // A chain containing ?.: an if-expression on a pure prefix, otherwise an IIFE with
+            // step-by-step temporaries
             void EmitOptionalChain(const Expr& e)
             {
                 std::string guard;
@@ -1132,7 +1142,8 @@ namespace Conqueror::LuaQ::Detail
                     Text("}");
                     return;
                 }
-                // {...a, x, k = v}: sırayla kur (dizi kısmı eklenir, anahtarlar atanır)
+                // {...a, x, k = v}: build in order (the array part is appended, the keys are
+                // assigned)
                 const std::string t = Temp("tb");
                 Text("(function() local " + t + " = {}");
                 for (const auto& it : e.Items)
@@ -1269,7 +1280,7 @@ namespace Conqueror::LuaQ::Detail
                             if (e.A->Kind == EK::Super)
                                 Text(SuperRef(e) + "." + e.Text);
                             else if (e.A->Kind == EK::Name && e.A->Text == "math" && (e.Text == "type" || e.Text == "tointeger" || e.Text == "ult"))
-                                Text("__luaq.math_" + e.Text);   // Lua 5.4 matematik eklentileri
+                                Text("__luaq.math_" + e.Text);   // Lua 5.4 math additions
                             else
                             {
                                 EmitExpr(*e.A);
@@ -1289,7 +1300,7 @@ namespace Conqueror::LuaQ::Detail
                         {
                             if (e.A->Kind == EK::Super)
                             {
-                                // super(...) -> taban init
+                                // super(...) -> the base init
                                 Text(SuperRef(e) + ".init(self");
                                 for (const auto& a : e.List) { Text(", "); EmitExpr(*a); }
                                 Text(")");

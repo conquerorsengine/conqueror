@@ -1,43 +1,43 @@
 using nativebridge;
 
-// Conqueror's Engine — Parkur örneği: birinci şahıs oyuncu denetleyicisi.
-// Koşu/depar, çakılma süresi (coyote time), zıplama tamponu, değişken zıplama yüksekliği, çift zıplama,
-// duvar koşusu + duvar zıplaması, kayma ve çömelme, kenara tutunup tırmanma, zıplatma pedleri, hareketli platformlar.
-// ParkourGame denetimi "mode" alanıyla açıp kapatır ve Respawn(...) ile oyuncuyu taşır.
+// Conqueror's Engine — the Parkour sample: a first-person player controller. Run / sprint, coyote time, a jump
+// buffer, variable jump height, double jump, wall run + wall jump, slide and crouch, ledge grab and climb, jump pads,
+// moving platforms. ParkourGame turns the control on and off with the "mode" field and moves the player with
+// Respawn(...).
 script Player : ConquerorScript
 {
-    [Header("Koşu")]
-    [Tooltip("Normal koşu hızı (m/s)")]
+    [Header("Running")]
+    [Tooltip("The normal running speed (m/s)")]
     [Range(3, 15)]
     public float runSpeed = 8.5;
-    [Tooltip("Depar hızı: Shift ya da sol çubuğu sonuna kadar itmek (m/s)")]
+    [Tooltip("The sprint speed: Shift or pushing the left stick all the way (m/s)")]
     [Range(4, 20)]
     public float sprintSpeed = 11.5;
-    [Tooltip("Yerde hızlanma (m/s²)")]
+    [Tooltip("Ground acceleration (m/s²)")]
     public float groundAccel = 80;
     [Tooltip("Girdi yokken yerde durma ivmesi (m/s²)")]
     public float groundFriction = 60;
-    [Tooltip("Havada yön değiştirme ivmesi (m/s²)")]
+    [Tooltip("The direction change acceleration in the air (m/s²)")]
     public float airAccel = 24;
 
-    [Header("Zıplama")]
+    [Header("Jumping")]
     public float gravity = 26;
     public float jumpVelocity = 9.0;
     public float airJumpVelocity = 8.4;
     [Range(0, 3)]
     public int maxAirJumps = 1;
-    [Tooltip("Kenardan düştükten sonra hâlâ zıplanabilen süre (s)")]
+    [Tooltip("The time you can still jump after falling off an edge (s)")]
     public float coyoteTime = 0.12;
-    [Tooltip("Zıplama tuşu basılı tutulursa yere iner inmez yeniden zıplar")]
+    [Tooltip("If the jump key is held, jumps again as soon as it lands")]
     public bool holdToJump = true;
-    [Tooltip("Yere inmeden hemen önce basılan zıplamanın hatırlanma süresi (s)")]
+    [Tooltip("How long a jump pressed right before landing is remembered (s)")]
     public float jumpBuffer = 0.15;
-    [Tooltip("Zıplatma pedinin verdiği dikey hız (m/s)")]
+    [Tooltip("The vertical speed the jump pad gives (m/s)")]
     public float padVelocity = 20;
-    [Tooltip("Ped uçuşunda yatay hız sınırı (m/s): hızlı gelince hedef platformu aşmasın")]
+    [Tooltip("The horizontal speed limit in a pad flight (m/s): so a fast approach does not overshoot the target platform")]
     public float padAirSpeed = 7.5;
 
-    [Header("Duvar koşusu")]
+    [Header("Wall running")]
     public float wallRunMinSpeed = 5.0;
     public float wallRunSpeed = 10.0;
     public float wallRunMaxTime = 1.7;
@@ -61,7 +61,7 @@ script Player : ConquerorScript
     public bool headBob = true;
 
     [Header("Durum")]
-    [Tooltip("0 donuk, 1 yalnızca bakış, 2 tam denetim, 3 fren (girdi yok, fizik sürer)")]
+    [Tooltip("0 frozen, 1 look only, 2 full control, 3 brake (no input, the physics goes on)")]
     public int mode = 0;
     public float yaw = 0;
     public float pitch = 0;
@@ -69,12 +69,12 @@ script Player : ConquerorScript
     public bool grounded = false;
     public bool wallRunning = false;
     public bool sliding = false;
-    [Tooltip("Üzerinde durulan varlık (-1 havada)")]
+    [Tooltip("The entity stood on (-1 in the air)")]
     public int standingOn = -1;
     public int jumpCount = 0;
     public int wallRunCount = 0;
     public float topSpeed = 0;
-    [Tooltip("Son duvar koşusunun neden bittiği (hata ayıklama)")]
+    [Tooltip("Why the last wall run ended (debugging)")]
     public string wallEndReason = "";
 
     [Header("Otopilot (test / demo)")]
@@ -86,7 +86,7 @@ script Player : ConquerorScript
     public bool botSlide = false;
     public bool botSprint = true;
 
-    // ---------------------------------------------------------------- İç durum
+    // ---------------------------------------------------------------- Internal state
     private float DEG = 0.0174532925;
     private int cam = -1;
     private float vx = 0;
@@ -142,12 +142,12 @@ script Player : ConquerorScript
     private int ignoreMouse = 3;
     private var padPrev = {};
 
-    // ================================================================ Yaşam döngüsü
+    // ================================================================ Life cycle
     func Start()
     {
         cam = FindEntity("PlayerCamera");
         airJumps = maxAirJumps;
-        // Zıplatma pedleri: JumpPad1, JumpPad2, ...
+        // Jump pads: JumpPad1, JumpPad2, ...
         for (var i = 1; i <= 64; i++)
         {
             var pad = FindEntity("JumpPad" + i);
@@ -160,8 +160,8 @@ script Player : ConquerorScript
 
     func Update(dt)
     {
-        if (dt <= 0) { return; }        // duraklatıldı (zaman ölçeği 0)
-        if (dt > 0.05) { dt = 0.05; }   // takılmalarda dev adımlar atma
+        if (dt <= 0) { return; }        // paused (time scale 0)
+        if (dt > 0.05) { dt = 0.05; }   // no giant steps on hitches
         if (mode == 1 || mode == 2) { Look(dt); }
         if (mode >= 2) { Move(dt); }
         else { speed = 0; lastInputX = 0; }
@@ -169,7 +169,7 @@ script Player : ConquerorScript
         UpdateWind(dt);
     }
 
-    // ParkourGame çağırır: oyuncuyu bir noktaya ışınlar ve hareket durumunu sıfırlar
+    // ParkourGame calls it: teleports the player to a point and resets the movement state
     func Respawn(x, y, z, faceYaw)
     {
         if (crouched) { SetCrouched(false); }
@@ -205,7 +205,7 @@ script Player : ConquerorScript
         botSlide = false;
     }
 
-    // Duraklatmadan dönünce imleç kilitlenirken oluşan fare sıçramasını yut
+    // When coming back from pause, swallow the mouse jump created while the cursor is locked
     func SkipMouse()
     {
         ignoreMouse = 3;
@@ -224,7 +224,7 @@ script Player : ConquerorScript
         topSpeed = 0;
     }
 
-    // ================================================================ Girdi
+    // ================================================================ Input
     func Pad(b) { return IsGamepadConnected(0) && IsGamepadButtonPressed(0, b); }
 
     func PadDown(b)
@@ -302,7 +302,7 @@ script Player : ConquerorScript
         return IsKeyPressed("LeftControl") || IsKeyPressed("C") || Pad(1) || Pad(10);
     }
 
-    // ================================================================ Bakış
+    // ================================================================ Look
     func Look(dt)
     {
         if (!autopilot)
@@ -310,7 +310,7 @@ script Player : ConquerorScript
             var md = GetMouseDelta();
             var mx = md.x;
             var my = md.y;
-            // İmleç kilitlenirken gelen sıçramaları yok say
+            // Ignore the jumps that come while the cursor is locked
             if (ignoreMouse > 0 || MathAbs(mx) > 500 || MathAbs(my) > 500)
             {
                 mx = 0;
@@ -333,7 +333,7 @@ script Player : ConquerorScript
         SetRotation(0, yaw, 0);
     }
 
-    // ================================================================ Hareket
+    // ================================================================ Movement
     func Move(dt)
     {
         var p = GetPosition();
@@ -353,7 +353,7 @@ script Player : ConquerorScript
 
         if (buffer > 0) { buffer -= dt; }
         if (!braking && JumpPressed()) { buffer = jumpBuffer; }
-        // Basılı tutulan zıplama yere inince yeniden zıplatır (yalnız oyuncu; autopilot zıplamalarını kendi verir)
+        // A held jump jumps again on landing (the player only; the autopilot gives its own jumps)
         if (!braking && !autopilot && holdToJump && justLanded && JumpHeld()) { buffer = jumpBuffer; }
         justLanded = false;
         jumpHeld = !braking && JumpHeld();
@@ -365,7 +365,7 @@ script Player : ConquerorScript
         var target = !braking && SprintHeld() ? sprintSpeed : runSpeed;
         if (inp.y < -0.3) { target = runSpeed * 0.7; }
 
-        // Zemin: hareketli platformun yer değiştirmesi, zıplatma pedi
+        // Ground: the moving platform's displacement, the jump pad
         platDx = 0; platDy = 0; platDz = 0;
         if (grounded && groundId >= 0)
         {
@@ -381,7 +381,8 @@ script Player : ConquerorScript
                 Bounce(groundId);
             }
         }
-        // Pedin kenarından/çaprazdan geçerken zemin hâlâ alttaki platform görünebilir: ayak izi denetimi
+        // While passing the edge of a pad / diagonally the ground may still look like the platform
+        // below: a footprint check
         if (grounded && vy <= 0.5)
         {
             var under = PadUnderFeet(p);
@@ -418,7 +419,8 @@ script Player : ConquerorScript
         }
         if ((flags & 1) != 0 && !wallRunning && mantleTimer <= 0)
         {
-            // Engele çarpınca o yöndeki hız kaybolur (karakter yüzey boyunca kayar)
+            // On hitting an obstacle the velocity in that direction is lost (the character slides
+            // along the surface)
             var ax = (after.x - before.x - platDx) / dt;
             var az = (after.z - before.z - platDz) / dt;
             if (ax * ax + az * az < vx * vx + vz * vz)
@@ -459,7 +461,7 @@ script Player : ConquerorScript
         if (speed > topSpeed) { topSpeed = speed; }
     }
 
-    // Hız vektörünü (vx, vz) hedefe en fazla maxDelta kadar yaklaştırır
+    // Moves the velocity vector (vx, vz) toward the target by at most maxDelta
     func Approach(tx, tz, maxDelta)
     {
         var dx = tx - vx;
@@ -478,14 +480,14 @@ script Player : ConquerorScript
     func GroundMove(dt, wx, wz, wl, target)
     {
         var rate = wl > 0.05 ? groundAccel : groundFriction;
-        // Kayma / ped sonrası fazla hız yavaşça söner
+        // The extra speed after a slide / pad fades slowly
         if (wl > 0.05 && speed > target + 0.5) { rate = 14; }
         Approach(wx * target, wz * target, rate * dt);
     }
 
     func AirMove(dt, wx, wz, wl, target)
     {
-        if (wl < 0.05) { return; }      // havada momentum korunur
+        if (wl < 0.05) { return; }      // momentum is kept in the air
         var cur = MathSqrt(vx * vx + vz * vz);
         var cap = MathMax(cur, target);
         if (padFlight) { cap = MathMin(cap, padAirSpeed); }
@@ -503,19 +505,19 @@ script Player : ConquerorScript
         if (grounded && vy <= 0) { return; }
         var g = gravity;
         if (wallRunning) { g = wallRunGravity; }
-        else if (vy > 0 && !jumpHeld && !padFlight && mantleTimer <= 0) { g = gravity * 2.0; }   // kısa basış = alçak zıplama
+        else if (vy > 0 && !jumpHeld && !padFlight && mantleTimer <= 0) { g = gravity * 2.0; }   // a short press = a low jump
         else if (vy < 0) { g = gravity * 1.1; }
         vy -= g * dt;
         if (vy < -40) { vy = -40; }
     }
 
-    // ================================================================ Zıplama
+    // ================================================================ Jump
     func TryJump(wx, wz, wl, target)
     {
         if (sliding && !CanStand()) { return; }
         if (grounded || coyote > 0)
         {
-            if (sliding) { EndSlide(); }        // kayarak zıplama: hız korunur
+            if (sliding) { EndSlide(); }        // a slide jump: the speed is kept
             vy = jumpVelocity;
             grounded = false;
             groundId = -1;
@@ -530,7 +532,8 @@ script Player : ConquerorScript
             WallJump();
             return;
         }
-        // Ped fırlatması hâlâ güçlüyken çift zıplama onu ezmesin (yüksek hızda pedden hemen önce basılan zıplama)
+        // So a double jump does not overwrite a pad launch while it is still strong (a jump pressed right before
+        // a pad at high speed)
         if (padFlight && vy > airJumpVelocity) { buffer = 0; return; }
         if (airJumps > 0 && mantleTimer <= 0)
         {
@@ -539,7 +542,8 @@ script Player : ConquerorScript
             buffer = 0;
             padFlight = false;
             jumpCount += 1;
-            // Çift zıplamada yön değiştirilebilir: hız girdi yönüne kısmen döner
+            // The direction can change in a double jump: the velocity turns partly toward the input
+            // direction
             if (wl > 0.1)
             {
                 var cur = MathSqrt(vx * vx + vz * vz);
@@ -552,7 +556,7 @@ script Player : ConquerorScript
         }
     }
 
-    // Ayakların altında bir ped var mı (silindir: ölçek = yarıçap, üst = y + ölçek.y)
+    // Is there a pad under the feet (cylinder: scale = radius, top = y + scale.y)
     func PadUnderFeet(p)
     {
         var feet = p.y - 0.9;
@@ -576,10 +580,11 @@ script Player : ConquerorScript
         grounded = false;
         groundId = -1;
         coyote = 0;
-        buffer = 0;             // pedden hemen önce basılan zıplamayı ped tüketir
+        buffer = 0;             // the pad consumes a jump pressed right before the pad
         airJumps = maxAirJumps;
         padFlight = true;
-        // Ped oyuncuyu hedef platforma taşıyacak kadar ileri iter, fazlasını keser
+        // The pad pushes the player far enough forward to carry them to the target platform,
+        // cutting the excess
         var h = MathSqrt(vx * vx + vz * vz);
         if (h > padAirSpeed)
         {
@@ -606,15 +611,15 @@ script Player : ConquerorScript
         stepDist = 0;
     }
 
-    // ================================================================ Duvar koşusu
+    // ================================================================ Wall run
     func WallRay(p, side)
     {
         var sy = MathSin(yaw * DEG);
         var cy = MathCos(yaw * DEG);
         var rx = cy * side;
         var rz = -sy * side;
-        // Işınlar kapsülün dışından başlar (karakterin iç gövdesine çarpmasın)
-        // Yalnızca tam yandaki duvar: koşu boyunca aynı ışın duvarı görmeye devam etmeli
+        // The rays start outside the capsule (so they do not hit the character's own body)
+        // Only a wall right beside: the same ray must keep seeing the wall during the run
         var h = Raycast(p.x + rx * 0.38, p.y + 0.1, p.z + rz * 0.38, rx, 0, rz, 0.7);
         if (h == null || h.isTrigger || MathAbs(h.normal.y) > 0.3) { return null; }
         return h;
@@ -674,7 +679,7 @@ script Player : ConquerorScript
         if (h != null && !h.isTrigger && MathAbs(h.normal.y) <= 0.3) { wallMiss = 0; }
         else if (h == null && wallMiss + dt < 0.1)
         {
-            // Duvar dikişleri / kare atlaması: kısa kaçırmada koşu sürer
+            // Wall seams / a frame skip: on a short miss the run continues
             wallMiss += dt;
             h = {normal: {x: wallNx, y: 0, z: wallNz}, isTrigger: false};
         }
@@ -711,7 +716,7 @@ script Player : ConquerorScript
             return;
         }
         if (along < wallRunSpeed) { along = MathMin(wallRunSpeed, along + 20 * dt); }
-        // Duvara hafifçe bastır: temas sürsün
+        // Press lightly into the wall: so the contact continues
         vx = tx * along - wallNx * 1.5;
         vz = tz * along - wallNz * 1.5;
         wallStep += along * dt;
@@ -719,7 +724,7 @@ script Player : ConquerorScript
         {
             wallStep = 0;
             Step(1.15);
-            // Duvara basılan noktada toz
+            // Dust at the point pressed against the wall
             ParticleEmitAt("FX_Dust", p.x - wallNx * 0.35, p.y - 0.4, p.z - wallNz * 0.35, 4);
         }
     }
@@ -762,17 +767,17 @@ script Player : ConquerorScript
         Sfx("Assets/Audio/jump.wav", 0.6, 1.08);
     }
 
-    // ================================================================ Kenara tutunma
+    // ================================================================ Ledge grab
     func TryMantle(p, inp, fx, fz)
     {
         if (mantleCooldown > 0 || vy > 5 || inp.y < 0.3) { return; }
-        // Göğüs hizasında önde duvar
+        // A wall in front at chest height
         var h = Raycast(p.x + fx * 0.38, p.y + 0.2, p.z + fz * 0.38, fx, 0, fz, 0.55);
         if (h == null || h.isTrigger || MathAbs(h.normal.y) > 0.3) { return; }
-        // Baş hizası boş olmalı
+        // Head height must be free
         var head = Raycast(p.x + fx * 0.38, p.y + 1.25, p.z + fz * 0.38, fx, 0, fz, 0.9);
         if (head != null) { return; }
-        // Kenarın üst yüzeyi
+        // The top surface of the ledge
         var reach = h.distance + 0.38 + 0.35;
         var top = Raycast(p.x + fx * reach, p.y + 1.25, p.z + fz * reach, 0, -1, 0, 1.4);
         if (top == null || top.normal.y < 0.7) { return; }
@@ -792,13 +797,13 @@ script Player : ConquerorScript
     func MantleMove(dt)
     {
         mantleTimer -= dt;
-        // Önce yukarı, sonra ileri
+        // Up first, then forward
         var push = mantleTimer < 0.18 ? 5.0 : 1.0;
         vx = mantleFx * push;
         vz = mantleFz * push;
     }
 
-    // ================================================================ Kayma / çömelme
+    // ================================================================ Slide / crouch
     func StartSlide()
     {
         slideQueue = 0;
@@ -807,7 +812,7 @@ script Player : ConquerorScript
         var cur = MathSqrt(vx * vx + vz * vz);
         if (cur < 5.0)
         {
-            slideTimer = 0;     // yavaşken çömel
+            slideTimer = 0;     // crouch while slow
             return;
         }
         var s = MathMin(cur + slideBoost, slideMaxSpeed);
@@ -841,7 +846,7 @@ script Player : ConquerorScript
                 vz = dz * next;
             }
             if (next < crouchSpeed) { slideTimer = 0; }
-            // Kayarken ayak altından toz
+            // Dust from under the feet while sliding
             dustTimer -= dt;
             if (dustTimer <= 0 && grounded)
             {
@@ -879,7 +884,7 @@ script Player : ConquerorScript
         }
     }
 
-    // Ayağa kalkmak için başın üstünde yer var mı (kapsül yarıçapını da yokla)
+    // Is there room above the head to stand up (check the capsule radius too)
     func CanStand()
     {
         if (!crouched) { return true; }
@@ -893,7 +898,7 @@ script Player : ConquerorScript
         return true;
     }
 
-    // Ayak hizasında toz bulutu
+    // A dust cloud at foot level
     func Dust(p, count)
     {
         ParticleEmitAt("FX_Dust", p.x, p.y - 0.85, p.z, count);
@@ -934,22 +939,22 @@ script Player : ConquerorScript
         AudioSetPitch(0.8 + MathClamp(total / 40, 0, 0.7));
     }
 
-    // ================================================================ Kamera
+    // ================================================================ Camera
     func UpdateCameraFx(dt)
     {
         if (cam == null) { return; }
         camHeight = MathLerp(camHeight, crouched ? 0.05 : 0.7, 1 - MathExp(-14 * dt));
-        // İniş yaylanması
+        // Landing bounce
         dipVel += (-dip * 140 - dipVel * 18) * dt;
         dip += dipVel * dt;
-        // Baş sallanması
+        // Head bob
         var moving = mode >= 2 && grounded && !sliding && speed > 1.0;
         var bobTarget = moving && headBob ? MathMin(speed / sprintSpeed, 1.2) : 0;
         bobAmount = MathLerp(bobAmount, bobTarget, 1 - MathExp(-8 * dt));
         if (moving) { bobPhase += dt * speed * 1.15; }
         var by = MathSin(bobPhase * 2) * 0.05 * bobAmount;
         var bx = MathCos(bobPhase) * 0.035 * bobAmount;
-        // Duvar koşusunda duvardan uzağa, yan adımda hafif eğilme
+        // Away from the wall in a wall run, a slight lean when side-stepping
         var rollTarget = wallRunning ? wallSide * 13 : -lastInputX * 1.5;
         camRoll = MathLerp(camRoll, rollTarget, 1 - MathExp(-9 * dt));
         var sx = 0;
@@ -962,7 +967,7 @@ script Player : ConquerorScript
         }
         EntitySetPosition(cam, bx + sx, camHeight + by + dip + syy, 0);
         EntitySetRotation(cam, pitch, 0, camRoll);
-        // Hızla genişleyen görüş alanı
+        // A field of view that widens with speed
         var sp = MathClamp((speed - runSpeed) / (sprintSpeed - runSpeed), 0, 1.6);
         fovKick = MathLerp(fovKick, 0, 1 - MathExp(-3 * dt));
         var targetFov = fov + sp * 6 + fovKick;

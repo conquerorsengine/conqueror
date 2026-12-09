@@ -40,7 +40,7 @@ while read -r f; do
     curl -sfL -o "$WORK/$n" "$MIRROR/$f" || curl -sfL -o "$WORK/$n" "https://deb.debian.org/debian/$f"
     (cd "$WORK/deb" && rm -f data.tar.* control.tar.* debian-binary && ar x "$WORK/$n" && tar -xf data.tar.* -C "$DEST")
 done < "$WORK/files.txt"
-# clang'ın Hurd hedefi __float128 desteklemiyor: glibc başlığı onu yalnız GCC için açsın
+# clang's Hurd target does not support __float128: let the glibc header enable it only for GCC
 F="$DEST/usr/include/x86_64-gnu/bits/floatn.h"
 python3 - "$F" <<'PY'
 import sys
@@ -51,6 +51,6 @@ if old in s and "__clang__ && defined __GNU__" not in s:
     s = s.replace(old, "# if defined __clang__ && defined __GNU__\n#  define __HAVE_FLOAT128 0\n# else\n#  define __HAVE_FLOAT128 1\n# endif\n#else\n# define __HAVE_FLOAT128 0\n#endif", 1)
     open(p, "w").write(s)
 PY
-# Debian birleşik /usr düzeni: libc.so betiği /lib/ld-x86-64.so.1 arar
+# The Debian merged /usr layout: the libc.so script looks for /lib/ld-x86-64.so.1
 [ -e "$DEST/lib" ] || ln -s usr/lib "$DEST/lib"
 echo "GNU/Hurd sysroot ready: $DEST"

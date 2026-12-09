@@ -2,17 +2,17 @@
 
 #ifdef CQ_METAL_ENABLED
 
-// GL -> Metal çeviri katmanı (yalnızca .mm, ARC). VkGL / DxGL / D12GL ile aynı ön yüzü (GLEmu/GLFrontEnd.inl) kullanır.
+// GL -> Metal translation layer (.mm only, ARC). It uses the same front end as VkGL / DxGL / D12GL (GLEmu/GLFrontEnd.inl).
 //
-// Temel kurallar (D3D katmanlarıyla aynı):
-//  * Görüntüler GL yönünde tutulur; köşe gölgelendiricisi y'yi çevirir, z'yi [0,w]'ya taşır. Sunumda dikey çevrilir.
-//  * GL_CCW ön yüz => MTLWindingClockwise.
-// Metal'e özgü:
-//  * Gölgelendiriciler SPIR-V -> MSL (SPIRV-Cross), çalışma anında derlenir. Dizinler: köşe arabellekleri 0..15,
-//    sabit arabellekler 16 + b, doku / örnekleyici = GLEmu yazmacı.
-//  * Hedef değişimi, kopya ve geri okuma render kodlayıcısını kapatır; sonraki çizim yeni geçiş açar (yükle / sakla).
-//  * Metal komut arabellekleri kaynakları tutar: bırakma ertelenmez. Arabellek güncellemesi GPU'da kullanılan sürümü
-//    değiştirmez (yeniden adlandırma ya da halka).
+// Basic rules (the same as the D3D layers):
+//  * Images are kept in the GL orientation; the vertex shader flips y and moves z to [0,w]. Flipped vertically at present.
+//  * GL_CCW front face => MTLWindingClockwise.
+// Specific to Metal:
+//  * Shaders are SPIR-V -> MSL (SPIRV-Cross), compiled at run time. Indices: vertex buffers 0..15,
+//    constant buffers 16 + b, texture / sampler = the GLEmu register.
+//  * A target change, a copy and a read-back close the render encoder; the next draw opens a new pass (load / store).
+//  * Metal command buffers hold the resources: releases are not deferred. A buffer update does not change the version used
+//    on the GPU (renaming or the ring).
 
 #include "MetalCore.h"
 #include "../GLEmu/GLEmuCommon.h"
@@ -43,12 +43,12 @@ namespace Conqueror::MtlGL
         bool Renderable = false;
         uint32_t DefinedLevels = 0;
         id<MTLTexture> Image = nil;
-        id<MTLTexture> View = nil;                       // örnekleme görünümü (tanımlı düzeyler)
+        id<MTLTexture> View = nil;                       // the sampling view (the defined levels)
         int ViewLevels = 0;
-        // Hesaplama (307): depolama görüntüsü olarak bağlanınca MTLTextureUsageShaderWrite ile yeniden oluşturulur; düzey / katman görünümleri
+        // Compute (307): when bound as a storage image it is recreated with MTLTextureUsageShaderWrite; level / layer views
         bool StorageCapable = false;
         std::unordered_map<uint32_t, id<MTLTexture>> LevelViews;
-        // Örnekleyici parametreleri (ön yüz yazar)
+        // Sampler parameters (written by the front end)
         GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
         GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
         GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
@@ -60,21 +60,22 @@ namespace Conqueror::MtlGL
     struct Buffer
     {
         std::vector<uint8_t> Shadow;
-        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // CPU'nun yazdığı aralık (GPU'ya ait arabellekte yalnız bu yüklenir, 307)
+        size_t DirtyBegin = SIZE_MAX, DirtyEnd = 0;  // The range the CPU wrote (only this is uploaded in a GPU-owned buffer, 307)
         GLenum Usage = GL_STATIC_DRAW;
         bool Dirty = true;
         size_t HighWater = 0;
         uint64_t Version = 1;
         uint64_t GpuVersion = 0;
-        id<MTLBuffer> GpuBuffer = nil;                   // geçerli sürüm (kalıcı ya da halka)
+        id<MTLBuffer> GpuBuffer = nil;                   // the current version (persistent or ring)
         uint64_t GpuOffset = 0, GpuSize = 0;
         bool GpuIsRing = false;
         uint64_t RingFrame = 0;
         id<MTLBuffer> Dedicated = nil;
-        uint64_t DedicatedLastUse = 0;                   // son kullanan kare
+        uint64_t DedicatedLastUse = 0;                   // the last frame that used it
         uint64_t WriteFrame = 0;
         uint32_t WritesThisFrame = 0;
-        // Hesaplama (307): depolama / dolaylı arabellek olarak bağlanınca içerik GPU'daki kalıcı arabellekte; CPU yazımları blit ile
+        // Compute (307): when bound as a storage / indirect buffer the contents are in a persistent buffer on the GPU; CPU writes
+        // with a blit
         bool GpuOwned = false;
         id<MTLBuffer> Storage = nil;
     };
@@ -134,25 +135,25 @@ namespace Conqueror::MtlGL
 
     struct Program
     {
-        std::string Label;                  // glObjectLabel (motorun gölgelendirici adı, 323)
+        std::string Label;                  // glObjectLabel (the engine's shader name, 323)
         uint64_t Id = 0;
         std::vector<uint32_t> Shaders;
-        // Hesaplama gölgelendiricisi (307): görüntü uniform'ları ve depolama blokları; IsCompute ise köşe / parça aşaması yok
+        // Compute shader (307): image uniforms and storage blocks; if IsCompute there are no vertex / fragment stages
         bool IsCompute = false;
         uint32_t LocalSize[3] = { 1, 1, 1 };
         std::vector<GLEmu::ImageBinding> Images;
         std::vector<GLEmu::StorageBlockBinding> StorageBlocks;
-        int AccelStructBuffer = -1;                      // 316: u_TLAS'ın arabellek dizini (Metal ışın izleme), yoksa -1
+        int AccelStructBuffer = -1;                      // 316: the buffer index of u_TLAS (Metal ray tracing), -1 otherwise
         bool Linked = false;
         std::string Log;
         id<MTLFunction> VS = nil, PS = nil;
-        id<MTLComputePipelineState> ComputePipeline = nil;   // hesaplama programı (307)
-        bool NeedsBufferSizes = false;                       // depolama bloklarının boyut tablosu [[buffer(kBufferSizeIndex)]] (307)
+        id<MTLComputePipelineState> ComputePipeline = nil;   // compute program (307)
+        bool NeedsBufferSizes = false;                       // the size table of the storage blocks [[buffer(kBufferSizeIndex)]] (307)
         int GlobalsRegister = -1;
         uint32_t GlobalsSize = 0;
         std::vector<uint8_t> Globals;
         bool GlobalsDirty = true;
-        id<MTLBuffer> GlobalsBuffer = nil;               // halkada (GlobalsFrame karesinde geçerli)
+        id<MTLBuffer> GlobalsBuffer = nil;               // in the ring (valid in frame GlobalsFrame)
         uint64_t GlobalsOffset = 0, GlobalsFrame = 0;
         std::vector<UniformSlot> Uniforms;
         std::unordered_map<std::string, int> UniformByName;
@@ -166,9 +167,9 @@ namespace Conqueror::MtlGL
 
     struct QueryObject
     {
-        uint64_t Ns = 0;                                 // CPU zamanı (Metal'de komut başına GPU zaman damgası yok)
+        uint64_t Ns = 0;                                 // CPU time (Metal has no per-command GPU timestamps)
         bool Written = false;
-        // Örtüşme sorgusu: görünürlük arabelleğinde geçiş (kodlayıcı) başına bir yuva, sonuçlar toplanır
+        // Occlusion query: one slot per pass (encoder) in the visibility buffer, the results are summed
         std::vector<uint32_t> Slots;
         uint64_t Frame = 0;
         bool Occlusion = false, Any = false;
@@ -176,7 +177,7 @@ namespace Conqueror::MtlGL
 
     struct State
     {
-        GLEmu::ComputeBindings Compute;     // glBindImageTexture / depolama arabelleği / dolaylı dispatch (307)
+        GLEmu::ComputeBindings Compute;     // glBindImageTexture / storage buffer / indirect dispatch (307)
         bool Blend = false, DepthTest = false, CullFace = false, ScissorTest = false, StencilTest = false;
         bool PolygonOffsetFill = false, PrimitiveRestart = false;
         GLenum BlendSrcRGB = GL_ONE, BlendDstRGB = GL_ZERO, BlendSrcA = GL_ONE, BlendDstA = GL_ZERO;
@@ -188,7 +189,7 @@ namespace Conqueror::MtlGL
         GLenum PolygonMode = GL_FILL;
         float PolygonOffsetFactor = 0.0f, PolygonOffsetUnits = 0.0f;
         bool ColorMask[4] = { true, true, true, true };
-        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // ek başına (glColorMaski): R=1 G=2 B=4 A=8
+        uint8_t ColorMaskBits[8] = { 15, 15, 15, 15, 15, 15, 15, 15 };   // per attachment (glColorMaski): R=1 G=2 B=4 A=8
         float LineWidth = 1.0f;
         GLenum StencilFunc = GL_ALWAYS;
         GLint StencilRef = 0;
@@ -237,7 +238,7 @@ namespace Conqueror::MtlGL
         Texture BackDepth;
         Framebuffer DefaultFB;
 
-        // Açık geçiş (render kodlayıcısı) ve hedefleri
+        // The open pass (render encoder) and its targets
         bool Rendering = false;
         uint32_t RenderingFBO = UINT32_MAX;
         uint64_t RenderingKey = 0;
@@ -257,12 +258,12 @@ namespace Conqueror::MtlGL
         std::unordered_map<uint64_t, id<MTLRenderPipelineState>> Pipelines;
         std::unordered_map<uint64_t, id<MTLDepthStencilState>> DepthStates;
         std::unordered_map<uint64_t, id<MTLSamplerState>> SamplerCache;
-        id<MTLBuffer> NullVertexBuffer = nil;            // kapalı öznitelik: (0,0,0,1)
-        id<MTLBuffer> ZeroConstants = nil;               // bağlanmamış blok: 64 KB sıfır
-        id<MTLBuffer> Visibility = nil;                  // örtüşme sayaçları (her geçişe bağlı)
+        id<MTLBuffer> NullVertexBuffer = nil;            // a disabled attribute: (0,0,0,1)
+        id<MTLBuffer> ZeroConstants = nil;               // an unbound block: 64 KB of zeros
+        id<MTLBuffer> Visibility = nil;                  // occlusion counters (bound to every pass)
         uint32_t NextVisibilitySlot = 0;
         QueryObject* ActiveOcclusion = nullptr;
-        uint64_t OcclusionEpoch = 0;                     // açık yuvanın kodlayıcısı
+        uint64_t OcclusionEpoch = 0;                     // the encoder of the open slot
         std::vector<std::unique_ptr<Texture>> InternalTextures;
         Texture* NullTexture2D = nullptr;
         Texture* NullTextureCube = nullptr;
@@ -279,8 +280,8 @@ namespace Conqueror::MtlGL
 
     bool Install(std::string& error);
     void Shutdown();
-    // 316: Metal ışın izleme (MtlGLRayQuery.mm): destekleniyorsa GLEmu'ya kaydedilir; TLAS'ı (ve kullandığı BLAS'ları) hesaplama
-    // kodlayıcısına bağlar, TLAS yoksa false
+    // 316: Metal ray tracing (MtlGLRayQuery.mm): registered with GLEmu if supported; binds the TLAS (and the BLASes it uses) to
+    // the compute encoder, false if there is no TLAS
     void InstallRayQuery();
     void ShutdownRayQuery();
     bool BindRayQueryTLAS(id<MTLComputeCommandEncoder> enc, uint32_t bufferIndex);
@@ -300,7 +301,7 @@ namespace Conqueror::MtlGL
     id<MTLSamplerState> GetSampler(const Texture& params, bool integer, bool comparison);
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
-    // Arabelleğin GPU sürümü (gerekirse yükler); minSize: sabit arabellek bildirilen boyu
+    // The buffer's GPU version (uploads if needed); minSize: the declared size of a constant buffer
     id<MTLBuffer> BufferBinding(Buffer& b, uint64_t minSize, uint64_t& offset, uint64_t* size = nullptr);
 
     using GLEmu::Limits;
@@ -326,19 +327,19 @@ namespace Conqueror::MtlGL
     void Draw(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex);
     void ClearCurrent(GLbitfield mask);
 
-    // Hesaplama (307)
+    // Compute (307)
     bool EnsureStorageImage(Texture& t);
     id<MTLTexture> ImageView(Texture& t, int level, int layer);
     id<MTLBuffer> StorageBuffer(Buffer& b);
     bool LinkProgram(Program& p);
-    // Hesaplama gölgelendiricisi (307): geçerli program IsCompute ise dispatch (indirectBuffer 0: doğrudan x / y / z; değilse o arabellekte
-    // indirectOffset'teki üç uint), glMemoryBarrier
+    // Compute shader (307): if the current program IsCompute, dispatch (indirectBuffer 0: x / y / z directly; otherwise the three uints at
+    // indirectOffset in that buffer), glMemoryBarrier
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset);
-    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) arka uç nesnelerine hata ayıklama adı verir
+    void ProgramLabelGL(Program& p);       // 323: glObjectLabel(GL_PROGRAM) gives the back-end objects a debug name
     void MemoryBarrierGL(GLbitfield barriers);
     void TextureBarrierGL();   // 381: glTextureBarrier
-    // 307: GPU'ya ait arabellek (hesaplama gölgelendiricisinin yazdığı) kopyası / geri okuması (false: ön yüz gölge kopyayı kullanır),
-    // glFenceSync gönderim sayacı, dolaylı çizim ve katmanın sağlamadığı GL işlevleri (GetProcAddress boş döner)
+    // 307: a copy / read-back of a GPU-owned buffer (written by a compute shader) (false: the front end uses the shadow copy), the
+    // glFenceSync submit counter, indirect draws and the GL functions the layer does not provide (GetProcAddress returns null)
     bool CopyBufferGL(Buffer& src, Buffer& dst, size_t srcOffset, size_t dstOffset, size_t size);
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out);
     uint64_t SubmitSerialGL();

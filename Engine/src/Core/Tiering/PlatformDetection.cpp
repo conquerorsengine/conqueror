@@ -51,7 +51,7 @@ namespace Conqueror
         }
         return "Unknown CPU";
 #elif _WIN32
-        // Windows CPU detection (WMI veya registry)
+        // Windows CPU detection (WMI or registry)
         return "Windows CPU";
 #else
         return "Unknown CPU";
@@ -132,7 +132,7 @@ namespace Conqueror
         uint64_t ram = s_SystemInfo.TotalRAM;
         int cores = s_SystemInfo.CPUCores;
         
-        // Basit heuristic
+        // A simple heuristic
         if (ram >= 16000 && cores >= 8)
             return QualityLevel::Ultra;
         else if (ram >= 8000 && cores >= 4)

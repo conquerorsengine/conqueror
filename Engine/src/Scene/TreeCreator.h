@@ -15,10 +15,11 @@ namespace Conqueror
     class Scene;
     struct Model;
 
-    // Unity Tree Creator (GameObject > 3D Object > Tree): tohumla (seed) üretilen prosedürel ağaç. Gruplar bir hiyerarşi
-    // kurar: kökten çıkan dal grubu (gövde) -> dallar -> ince dallar -> yapraklar. Her grubun dağılımı (sıklık, düzen, büyüme
-    // açısı / ölçeği), şekli (uzunluk, yarıçap, kırışıklık, güneşe yönelme, gürültü, kök genişlemesi) ve malzemesi vardır.
-    // Üretilen ağ (kabuk + yaprak) aynı varlığın Mesh Renderer'ına model olarak verilir: gölge, seçim, ışık hazır gelir
+    // Unity Tree Creator (GameObject > 3D Object > Tree): a procedural tree generated from a seed. The groups form a
+    // hierarchy: the branch group coming out of the root (the trunk) -> branches -> twigs -> leaves. Each group has a
+    // distribution (frequency, layout, growth angle / scale), a shape (length, radius, crinkliness, seek sun, noise, flare)
+    // and a material. The generated mesh (bark + leaves) is given to the same entity's Mesh Renderer as a model: shadows,
+    // selection and lighting come ready
     struct TreeGroup
     {
         enum class Kind : int { Branch = 0, Leaf };
@@ -27,35 +28,35 @@ namespace Conqueror
 
         std::string Name;
         Kind Type = Kind::Branch;
-        int Parent = -1;                        // üst grup (-1: kök, Unity Tree Root Node)
-        // Dağılım (Unity Distribution)
-        int Seed = 1;                           // grubun kendi tohumu (Unity Group Seed)
-        int Frequency = 1;                      // her üst dal için kaç tane
+        int Parent = -1;                        // parent group (-1: the root, Unity Tree Root Node)
+        // Distribution (Unity Distribution)
+        int Seed = 1;                           // the group's own seed (Unity Group Seed)
+        int Frequency = 1;                      // how many per parent branch
         Distribution Mode = Distribution::Random;
-        int Whorl = 3;                          // Whorled: bir halkadaki sayı
-        float Twirl = 0.0f;                     // ardışık dallar / halkalar arası ek dönüş (derece)
-        glm::vec2 Range{ 0.0f, 1.0f };          // üst dal boyunca dağılım aralığı (0 kök, 1 uç)
-        glm::vec2 GrowthScale{ 1.0f, 1.0f };    // üst dalın kökünde / ucunda ölçek
-        glm::vec2 GrowthAngle{ 0.0f, 0.0f };    // üst dalın eksenine göre açı (derece), kökünde / ucunda
-        // Şekil: dal
-        glm::vec2 Length{ 8.0f, 10.0f };        // metre (Relative Length açıksa üst dalın uzunluğuna oran)
+        int Whorl = 3;                          // Whorled: the number in a ring
+        float Twirl = 0.0f;                     // extra rotation between consecutive branches / rings (degrees)
+        glm::vec2 Range{ 0.0f, 1.0f };          // the distribution range along the parent branch (0 root, 1 tip)
+        glm::vec2 GrowthScale{ 1.0f, 1.0f };    // scale at the root / tip of the parent branch
+        glm::vec2 GrowthAngle{ 0.0f, 0.0f };    // angle relative to the parent branch's axis (degrees), at its root / tip
+        // Shape: branch
+        glm::vec2 Length{ 8.0f, 10.0f };        // metres (a ratio of the parent branch's length if Relative Length is on)
         bool RelativeLength = false;
-        float Radius = 0.3f;                    // metre (üst dalın o noktadaki yarıçapını aşmaz)
-        float CapTaper = 0.2f;                  // uç yarıçapı / kök yarıçapı
-        float Crinkliness = 0.1f;               // dalın rastgele kıvrılması
-        float SeekSun = 0.1f;                   // -1 aşağı sarkar .. 1 yukarı yönelir
-        float Noise = 0.1f;                     // kabuk yüzeyindeki pürüz
-        float FlareRadius = 0.0f;               // kök genişlemesi (yarıçapa oran)
-        float FlareHeight = 0.1f;               // genişlemenin yüksekliği (uzunluğa oran)
-        // Şekil: yaprak
+        float Radius = 0.3f;                    // metres (does not exceed the parent branch's radius at that point)
+        float CapTaper = 0.2f;                  // tip radius / root radius
+        float Crinkliness = 0.1f;               // random bending of the branch
+        float SeekSun = 0.1f;                   // -1 droops down .. 1 seeks up
+        float Noise = 0.1f;                     // the roughness on the bark surface
+        float FlareRadius = 0.0f;               // root flare (ratio of the radius)
+        float FlareHeight = 0.1f;               // the height of the flare (ratio of the length)
+        // Shape: leaf
         glm::vec2 Size{ 0.5f, 0.7f };           // metre
         LeafShape Shape = LeafShape::Plane;
-        float PerpendicularAlign = 0.0f;        // yaprak yüzü üst dala dik
-        float HorizontalAlign = 0.0f;           // yaprak yüzü yukarı (yatay)
-        // Malzeme (.cqmat); boş = varsayılan kabuk / yaprak
+        float PerpendicularAlign = 0.0f;        // the leaf face perpendicular to the parent branch
+        float HorizontalAlign = 0.0f;           // the leaf face up (horizontal)
+        // Material (.cqmat); empty = the default bark / leaf
         std::string Material;
-        // Rüzgâr (Wind Zone): grubun ana rüzgârla eğilmesi, kendi salınımı ve yaprak kenarı titremesi (Unity Main Wind,
-        // Main Turbulence, Edge Turbulence)
+        // Wind (Wind Zone): the group's bending with the main wind, its own sway and the leaf edge flutter (Unity Main
+        // Wind, Main Turbulence, Edge Turbulence)
         float MainWind = 1.0f;
         float MainTurbulence = 1.0f;
         float EdgeTurbulence = 1.0f;
@@ -64,36 +65,38 @@ namespace Conqueror
     struct TreeComponent
     {
         int Seed = 1234;
-        float LODQuality = 0.6f;                // dal kesiti ve boy bölümleri
-        float AreaSpread = 0.0f;                // kökten birden çok gövde çıkınca dağıldığı yarıçap (metre)
-        float GroundOffset = 0.0f;              // gövdenin yere gömülme derinliği (metre)
-        std::vector<TreeGroup> Groups;          // sırayla: bir grubun üst grubu her zaman kendinden önce
-        int SelectedGroup = 0;                  // editör: Inspector'da düzenlenen grup
+        float LODQuality = 0.6f;                // branch cross-section and length segments
+        float AreaSpread = 0.0f;                // the radius over which several trunks spread when they come out of the root (metres)
+        float GroundOffset = 0.0f;              // how deep the trunk is sunk into the ground (metres)
+        std::vector<TreeGroup> Groups;          // in order: a group's parent group always comes before it
+        int SelectedGroup = 0;                  // editor: the group edited in the Inspector
 
-        // Çalışma zamanı (serileştirilmez)
+        // Runtime (not serialised)
         uint64_t BuiltHash = 0;
         std::shared_ptr<Model> Generated;
         uint32_t VertexCount = 0, TriangleCount = 0;
-        float Height = 1.0f;                    // üretilen ağacın boyu (rüzgâr salınımının ölçeği)
-        float LeafFlutter = 1.0f;               // yaprak gruplarının ortalama Edge Turbulence'ı
+        float Height = 1.0f;                    // the height of the generated tree (the scale of the wind sway)
+        float LeafFlutter = 1.0f;               // the mean Edge Turbulence of the leaf groups
 
         TreeComponent();
     };
 
     namespace TreeCreator
     {
-        // Gövde + dallar + ince dallar + yapraklar
+        // Trunk + branches + twigs + leaves
         CQ_API void MakeDefault(TreeComponent& tree);
         CQ_API TreeGroup MakeGroup(TreeGroup::Kind kind, int parent, const std::string& name);
         CQ_API uint64_t Hash(const TreeComponent& tree);
         CQ_API std::shared_ptr<Model> Generate(const TreeComponent& tree, uint32_t* vertices = nullptr, uint32_t* triangles = nullptr);
-        // Ayarı değişen ağaçları yeniden üretir ve Mesh Renderer'a verir (çizimden önce, her karede ucuz)
+        // Regenerates the trees whose settings changed and gives them to the Mesh Renderer (before
+        // drawing, cheap every frame)
         CQ_API void Update(Scene& scene);
-        // Grubu ve alt gruplarını siler, üst grup indislerini düzeltir
+        // Deletes the group and its subgroups, fixes the parent group indices
         CQ_API void RemoveGroup(TreeComponent& tree, int index);
-        // Grubu (alt grupları olmadan) aynı üst grubun altına kopyalar
+        // Copies the group (without its subgroups) under the same parent group
         CQ_API int DuplicateGroup(TreeComponent& tree, int index);
-        // Varlık üretilmiş bir ağaçsa ve Wind Zone rüzgârı varsa çizim / gölge için rüzgâr (Renderer3D::SetDrawWind ile aynı)
+        // If the entity is a generated tree and there is Wind Zone wind, the wind for drawing / shadows (the same as
+        // Renderer3D::SetDrawWind)
         CQ_API bool WindFor(Scene& scene, entt::entity entity, glm::vec4& wind, glm::vec2& params);
     }
 

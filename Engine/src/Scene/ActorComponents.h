@@ -30,7 +30,7 @@ namespace Conqueror
 
     struct InterpToMovementComponent
     {
-        float Duration = 2.0f;                // s, bir tur
+        float Duration = 2.0f;                // s, one lap
         InterpBehaviour Behaviour = InterpBehaviour::PingPong;
         std::vector<glm::vec3> ControlPoints{ { 0.0f, 0.0f, 0.0f }, { 0.0f, 2.0f, 0.0f } };   // relative to the start position
         bool AutoActivate = true;
@@ -67,8 +67,8 @@ namespace Conqueror
         CineFocusMethod FocusMethod = CineFocusMethod::Manual;
         float ManualFocusDistance = 10.0f;    // m
         uint64_t TrackingTarget = 0;
-        // Bilgi
-        float FieldOfView = 0.0f;             // dikey derece
+        // Info
+        float FieldOfView = 0.0f;             // vertical degrees
         float CurrentFocusDistance = 0.0f;
     };
 

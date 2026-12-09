@@ -30,7 +30,8 @@
 
 namespace Conqueror
 {
-    // Ağaç rüzgârı (Include/TreeWind.glsl, Init'te CQShaderLoader ile açılır): gölge de ağaçla birlikte salınır
+    // Tree wind (Include/TreeWind.glsl, expanded with CQShaderLoader in Init): the shadow sways with the tree
+    // too
     static const char* s_DepthVertexSrc = R"(
         #version 450 core
         #include "Include/TreeWind.glsl"
@@ -47,7 +48,7 @@ namespace Conqueror
         }
     )";
 
-    // MultiMesh örnekleri: yerel örnek matrisi 8..11 özniteliklerinde
+    // MultiMesh instances: the local instance matrix in attributes 8..11
     static const char* s_InstancedDepthVertexSrc = R"(
         #version 450 core
         layout(location = 0) in vec3 a_Position;
@@ -63,7 +64,8 @@ namespace Conqueror
         }
     )";
 
-    // Skinning.glsl ile aynı palet / blend shape okuma (kaynak dizesi olduğu için #include yerine burada)
+    // The same palette / blend shape reads as Skinning.glsl (here instead of #include, since it is a
+    // source string)
     static const char* s_SkinnedDepthVertexSrc = R"(
         #version 450 core
         layout(location = 0) in vec3 a_Position;
@@ -117,7 +119,7 @@ namespace Conqueror
         void main() { }
     )";
 
-    // Alfa kırpmalı (Cutout) yüzeyler: yaprak kartları, tel örgü, delikli levhalar gölgede de delikli düşer
+    // Alpha-cutout (Cutout) surfaces: leaf cards, wire mesh, perforated plates cast holes in the shadow too
     static const char* s_CutoutDepthVertexSrc = R"(
         #version 450 core
         #include "Include/TreeWind.glsl"
@@ -182,7 +184,7 @@ namespace Conqueror
     void ShadowPass::Init()
     {
         m_DirectionalShadowMap = ShadowMap::Create(4096, 4096);
-        // #include "Include/TreeWind.glsl" açılır (dize kaynakları include çözmez)
+        // #include "Include/TreeWind.glsl" is expanded (string sources do not resolve includes)
         const std::string depthVertex = CQShaderLoader::LoadFromString(s_DepthVertexSrc).Source;
         const std::string cutoutVertex = CQShaderLoader::LoadFromString(s_CutoutDepthVertexSrc).Source;
         m_DepthShader = Shader::Create("ShadowDepthShader", depthVertex, s_DepthFragmentSrc);
@@ -249,7 +251,7 @@ namespace Conqueror
         const float shadowNear = 0.1f;
         CalculateCascadeSplits(shadowNear, shadowFar, cascades, settings.CascadeSplitLambda);
 
-        // Atlas yerleşimi
+        // Atlas layout
         const int cols = cascades == 1 ? 1 : 2;
         const int rows = cascades <= 2 ? 1 : 2;
         const uint32_t atlas = m_DirectionalShadowMap->GetWidth();
@@ -271,12 +273,12 @@ namespace Conqueror
         glDepthMask(GL_TRUE);
         glEnable(GL_CULL_FACE);
         glCullFace(GL_BACK);
-        // Eğimli yüzeylerde akne'yi bastır
+        // Suppress acne on slanted surfaces
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.5f, 2.0f);
 
         const glm::vec3 lightDir = glm::normalize(lightDirection);
-        // Işık neredeyse dikeyse 'up' vektörünü değiştir (lookAt NaN üretmesin)
+        // If the light is almost vertical change the 'up' vector (so lookAt does not produce NaN)
         const glm::vec3 up = std::abs(lightDir.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
 
         const glm::mat4 invCamVP = glm::inverse(cameraProj * cameraView);
@@ -289,22 +291,22 @@ namespace Conqueror
             worldNear[k] = glm::vec3(n) / n.w;
             worldFar[k] = glm::vec3(f) / f.w;
         }
-        // Kamera ışınlarını gölge mesafesine göre yeniden ölçekle (yalnızca yön kullanılır)
+        // Rescale the camera rays by the shadow distance (only the direction is used)
         glm::vec3 camForward = -glm::vec3(glm::inverse(cameraView)[2]);
         glm::vec3 rayDir[4];
         for (int k = 0; k < 4; ++k)
         {
             glm::vec3 d = worldFar[k] - worldNear[k];
             float along = glm::dot(d, camForward);
-            rayDir[k] = std::abs(along) > 1e-5f ? d / along : glm::normalize(d); // ileri ekseninde birim
+            rayDir[k] = std::abs(along) > 1e-5f ? d / along : glm::normalize(d); // unit on the forward axis
         }
 
         auto& registry = scene->m_Registry;
         auto meshView = registry.view<TransformComponent, MeshRendererComponent>();
         auto modelView = registry.view<TransformComponent, MeshRendererComponent>();
 
-        // Kademe kırpması: her kademe yalnız kendi ışık hacmine giren gölge düşürenleri çizer (GPU zaten kırpardı; burada çizim
-        // çağrısı hiç yapılmaz). İskeletli modellerin poz kutusu pahalıdır: karede bir kez hesaplanır.
+        // Cascade culling: each cascade draws only the shadow casters inside its own light volume (the GPU would clip them
+        // anyway; here no draw call is made at all). The pose box of skinned models is expensive: computed once per frame.
         const bool cull = Renderer3D::GetFrustumCulling();
         struct CasterBox { glm::vec3 Center{ 0.0f }, Extents{ 0.0f }; bool Valid = false; };
         static thread_local std::unordered_map<uint32_t, CasterBox> s_SkinnedBoxes;
@@ -330,7 +332,7 @@ namespace Conqueror
                 corners[k + 4] = cameraPos + rayDir[k] * splitFar;
             }
 
-            // Kararlı sınırlayıcı küre (kamera dönerken gölge yüzmez)
+            // A stable bounding sphere (the shadow does not swim while the camera turns)
             glm::vec3 center(0.0f);
             for (auto& c : corners) center += c;
             center /= 8.0f;
@@ -342,16 +344,16 @@ namespace Conqueror
             const float texelSize = (radius * 2.0f) / (float)tileW;
             m_CascadeTexelWorld[i] = texelSize;
 
-            // Merkezi texel ızgarasına oturt. Izgara dünya orijinine bağlı, yalnız dönen bir ışık uzayında olmalı:
-            // merkeze göre kurulan bir görünümde merkez hep (0,0)'a düşer ve yuvarlama hiçbir şey yapmaz
-            // (kamera her kıpırdadığında gölge kenarları titrer).
+            // Snap the centre to the texel grid. The grid must be tied to the world origin, in a light space that
+            // only rotates: in a view built around the centre the centre always falls on (0,0) and the rounding
+            // does nothing (the shadow edges shimmer every time the camera moves).
             const glm::mat4 lightRot = glm::lookAt(glm::vec3(0.0f), lightDir, up);
             glm::vec4 centerLS = lightRot * glm::vec4(center, 1.0f);
             centerLS.x = std::floor(centerLS.x / texelSize + 0.5f) * texelSize;
             centerLS.y = std::floor(centerLS.y / texelSize + 0.5f) * texelSize;
             center = glm::vec3(glm::inverse(lightRot) * centerLS);
 
-            // Kamera arkasındaki yüksek dağlar/binalar da gölge düşürsün diye z aralığı geniş
+            // A wide z range so tall mountains / buildings behind the camera also cast shadows
             const float zBack = radius * 6.0f;
             glm::mat4 lightView = glm::lookAt(center - lightDir * zBack, center, up);
             glm::mat4 lightProjection = glm::ortho(-radius, radius, -radius, radius, 0.0f, zBack + radius * 2.0f);
@@ -364,7 +366,8 @@ namespace Conqueror
 
             m_DepthShader->Bind();
             m_DepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
-            // Ağaç rüzgârı yalnız ağaç modellerinde açılır (önceki kademenin son ağacından kalmasın)
+            // The tree wind is turned on only for tree models (so it does not carry over from the
+            // last tree of the previous cascade)
             m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
 
@@ -373,13 +376,14 @@ namespace Conqueror
                 if (!scene->IsEntityActive(entity))
                     continue;
                 auto [transform, meshRenderer] = meshView.get<TransformComponent, MeshRendererComponent>(entity);
-                if (meshRenderer.IsModel()) continue;   // model ağı model döngüsünde
-                // Çoğunlukla saydam yüzeyler (cam) ışığı kesmez
+                if (meshRenderer.IsModel()) continue;   // the model mesh in the model loop
+                // Mostly transparent surfaces (glass) do not block light
                 const Material& mat = MeshRendererMaterial::Shared(meshRenderer);
                 if (!meshRenderer.CastShadows || (mat.Rendering == Material::RenderMode::Transparent && mat.Opacity < 0.5f))
                     continue;
 
-                // Prosedürel ağ (kumaş, Spline Extrude...) varsa çizimdeki gibi o kullanılır; yoksa ilkel ağ
+                // If there is a procedural mesh (cloth, Spline Extrude ...) it is used as in drawing;
+                // otherwise the primitive mesh
                 std::shared_ptr<Mesh> mesh = meshRenderer.CustomMesh;
                 if (!mesh)
                 {
@@ -393,11 +397,12 @@ namespace Conqueror
                 }
                 if (!mesh || outside(*mesh, transform.WorldTransform))
                     continue;
-                // Düzlem ve prosedürel yüzeyler (kumaş gibi tek katman) tek yüzlü olabilir; arka yüz ayıklaması onları
-                // gölgeden silmesin
+                // Planes and procedural surfaces (single-layer like cloth) may be single-sided; so back-face culling
+                // does not erase them from the shadow
                 const bool twoSided = meshRenderer.CustomMesh || meshRenderer.Type == MeshType::Plane;
                 const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh.get();
-                // Alfa kırpmalı doku (nesne UV'si): delikler gölgede de delik (dünyaya hizalı UV'de tam gölge)
+                // An alpha-cutout texture (object UVs): holes are holes in the shadow too (a full shadow with
+                // world-aligned UVs)
                 if (mat.Rendering == Material::RenderMode::Cutout && mat.AlbedoMap && !mat.WorldAligned && CutoutReady())
                 {
                     glDisable(GL_CULL_FACE);
@@ -415,7 +420,7 @@ namespace Conqueror
                 Renderer::GetStats().ShadowDrawCalls++;
             }
 
-            // Terrain gölgeleri (mesh ilk çizimde oluşturulur)
+            // Terrain shadows (the mesh is created on the first draw)
             {
                 auto terrainView = registry.view<TransformComponent, TerrainComponent>();
                 for (auto entity : terrainView)
@@ -459,7 +464,8 @@ namespace Conqueror
                         auto it = s_SkinnedBoxes.find((uint32_t)entity);
                         if (it == s_SkinnedBoxes.end())
                         {
-                            // Aşağıdaki yükleme ile aynı palet: geçerli kemikler ya da 128 birim matris
+                            // The same palette as the upload below: the current bones or 128 identity
+                            // matrices
                             const bool posed = bones && bones->size() >= boneCount && boneCount > 0;
                             CasterBox box;
                             glm::vec3 c, ext;
@@ -503,21 +509,22 @@ namespace Conqueror
                 }
 
                 m_DepthShader->SetMat4("u_Transform", transform.WorldTransform);
-                // Tree Creator ağacı rüzgârda: gölgesi de aynı salınımla
+                // A Tree Creator tree in the wind: its shadow with the same sway
                 glm::vec4 treeWind(0.0f);
                 glm::vec2 treeWindParams(0.0f);
                 const bool windy = TreeCreator::WindFor(*scene, entity, treeWind, treeWindParams);
                 const glm::vec4 windUniform = windy ? glm::vec4(Renderer3D::GetWindTime(), 1.0f, treeWindParams.x, treeWindParams.y) : glm::vec4(0.0f);
                 m_DepthShader->SetFloat4("u_TreeWind", treeWind);
                 m_DepthShader->SetFloat4("u_TreeWindParams", windUniform);
-                // Virtual Geometry: GPU güdümlü yoldaki nesneler aşağıda partiler halinde çizilir
+                // Virtual Geometry: the objects on the GPU-driven path are drawn in batches below
                 if (ClusterRenderer::Handles((uint32_t)entity))
                 {
                     if (windy)
                         m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
                     continue;
                 }
-                // Virtual Geometry (CPU seçimi): gölgede daha kaba hata eşiğiyle küme seçimi (ana kameraya göre)
+                // Virtual Geometry (CPU selection): cluster selection with a coarser error threshold in the
+                // shadow (relative to the main camera)
                 if (auto* vg = registry.try_get<VirtualGeometryComponent>(entity); vg && vg->Enabled && vg->Ready)
                 {
                     const RenderCamera& cam = Renderer3D::GetCamera();
@@ -531,7 +538,7 @@ namespace Conqueror
                     {
                         auto clusters = VirtualGeometry::Acquire(mesh, vg->ClusterSize);
                         if (!clusters || !clusters->IsUploaded()) { drawnAll = false; break; }
-                        // Kümeler de kademenin ışık hacmiyle kırpılır
+                        // The clusters are culled with the cascade's light volume too
                         clusters->Select(cameraLocal, scale, pixelScale, vg->ShadowErrorThreshold, cam.Orthographic, world,
                                          cull ? planes : nullptr, s_Selected);
                         clusters->Draw(s_Selected);
@@ -545,12 +552,13 @@ namespace Conqueror
                     auto& mesh = model->Meshes[mi];
                     if (!mesh || outside(*mesh, transform.WorldTransform))
                         continue;
-                    // Gölge de otomatik LOD'u kullanır (ucuz derinlik çizimi)
+                    // The shadow uses the automatic LOD too (a cheap depth draw)
                     const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh.get();
                     const Material* mat = mi < model->Materials.size() ? model->Materials[mi].get() : nullptr;
                     if (mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady())
                     {
-                        // Yaprak kartı / tel örgü: albedo alfasıyla kırpılır; çift yüzlü malzemede iki yüz de gölge düşürür
+                        // Leaf cards / wire mesh: clipped with the albedo alpha; with a two-sided material both faces cast
+                        // shadows
                         const bool open = mat->Culling == Material::CullMode::Off;
                         if (open) glDisable(GL_CULL_FACE);
                         DrawCutout(*lod, transform.WorldTransform, m_LightSpaceMatrices[i], *mat->AlbedoMap, mat->AlphaClip, 1.0f,
@@ -567,12 +575,12 @@ namespace Conqueror
                     m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             }
 
-            // MultiMesh: her toplu örnek kümesi tek çağrıda
+            // MultiMesh: every batched instance cluster in a single call
             if (m_InstancedDepthShader && m_InstancedDepthShader->IsValid())
             {
                 m_InstancedDepthShader->Bind();
                 m_InstancedDepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
-                // Örnek kümeleri de kademenin ışık hacmiyle kırpılır
+                // The instance clusters are culled with the cascade's light volume too
                 MultiMesh::ForEachShadowBatch(*scene, cull ? planes : nullptr, [&](const Mesh& mesh, const glm::mat4& world, uint32_t buffer,
                                                                                    uint32_t first, uint32_t count, bool doubleSided) {
                     m_InstancedDepthShader->SetMat4("u_Transform", world);
@@ -585,8 +593,8 @@ namespace Conqueror
                 });
             }
 
-            // Virtual Geometry (Nanite benzeri, GPU güdümlü): kümeler kademenin ışık hacmi ve gölge eşiğiyle GPU'da seçilir, aynı
-            // küme meshli nesneler tek dolaylı çizimde
+            // Virtual Geometry (Nanite-like, GPU-driven): the clusters are selected on the GPU with the cascade's light volume
+            // and the shadow threshold, objects with the same cluster mesh in a single indirect draw
             if (m_InstancedDepthShader && m_InstancedDepthShader->IsValid())
             {
                 glm::vec4 lightPlanes[6];

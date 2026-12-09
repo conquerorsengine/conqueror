@@ -1,6 +1,6 @@
 // Arena Shooter (a variation of Unreal 5.6 First Person "Arena Shooter"): first person, pistol + sniper rifle, reach
 // 15 kills against respawning AI shooters. Cover, a central tower, ramps.
-// @EditorCamera 52 35 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 52 35 0 0 1 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-42, -30);
 ShooterFX();
 CombatArena(GRID, GRID_DARK, GRID, GRID_ORANGE);

@@ -574,7 +574,7 @@ namespace Conqueror::WgpuGL
         t.DefinedLevels |= 1u << level;
     }
 
-    // ── Arabellekler ──
+    // ── Buffers ──
     WGPUBuffer BufferBinding(Buffer& b, uint64_t minSize, uint64_t& offset, uint64_t* size)
     {
         const uint64_t submit = SubmitSerial();

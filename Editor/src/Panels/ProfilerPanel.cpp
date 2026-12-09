@@ -162,7 +162,7 @@ namespace Conqueror::Editor
         ImGui::TextDisabled("|");
         ImGui::SameLine();
 
-        // Kare gezinme
+        // Frame navigation
         const FrameData* sel = SelectedFrameData();
         auto step = [&](int dir) {
             if (!sel || frames.empty())

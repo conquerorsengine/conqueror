@@ -1,22 +1,24 @@
-// Conqueror's Engine - PBR forward fragment gövdesi (PBR.cqsh ve PBRSkinned.cqsh paylaşır)
-// Shader Graph enjeksiyon işaretleri burada; MaterialCompiler include'ları açtıktan sonra değiştirir.
+// Conqueror's Engine - the PBR forward fragment body (shared by PBR.cqsh and PBRSkinned.cqsh). The
+// Shader Graph injection markers are here; MaterialCompiler replaces them after expanding the
+// includes.
 
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 #include "Include/Lighting.glsl"
 
 layout(location = 0) out vec4 FragColor;
-// SSR için: xy oktahedral dünya normali, z pürüzlülük, w 2 + metalik (opak yüzey; bu karede hareket eden nesnede
-// 4 + metalik: Temporal AA hareket bayrağı). Şeffaflar 0 yazar: karışımda kaynak alfası 0 olduğundan alttaki opak
-// yüzeyin verisi korunur.
+// For SSR: xy octahedral world normal, z roughness, w 2 + metallic (an opaque surface; on an object moving this
+// frame 4 + metallic: the Temporal AA motion flag). Transparents write 0: since the source alpha is 0 in the
+// blend, the data of the opaque surface below is kept.
 layout(location = 1) out vec4 CQ_GBufferNormal;
-// 3: güneş gölgesi (TAA: gölgesi değişen yüzey, ör. hareket eden nesnenin gölgesi, geçmişe güvenmez)
+// 3: the sun shadow (TAA: a surface whose shadow changes, e.g. the shadow of a moving object, does
+// not trust the history)
 layout(location = 3) out float CQ_GBufferShadow;
-uniform float u_MotionFlag = 0.0;   // 2: bu karede hareket etti (Renderer3D)
-// SSGI için: doğrusal albedo (rgb) + ortam örtmesi (a); şeffaflar 0 (alttaki opak korunur)
+uniform float u_MotionFlag = 0.0;   // 2: moved this frame (Renderer3D)
+// For SSGI: linear albedo (rgb) + ambient occlusion (a); transparents 0 (the opaque below is kept)
 layout(location = 2) out vec4 CQ_GBufferAlbedo;
-// 290: dolaylı aydınlık (rgb, doğrusal HDR, sisten sonra): ekran uzayı AO yalnız buna uygulanır; şeffaflar 0 (alttaki opak korunur),
-// ışıksız / hata ayıklama görünümü 0 (AO uygulanmaz)
+// 290: indirect lighting (rgb, linear HDR, after the fog): the screen-space AO is applied only to this; transparents 0 (the opaque
+// below is kept), unlit / debug view 0 (no AO applied)
 layout(location = 4) out vec4 CQ_GBufferIndirect;
 
 vec2 CQ_OctEncode(vec3 n)
@@ -46,7 +48,8 @@ struct Material {
     float EmissionStrength;
     vec2 Tiling;
     vec2 Offset;
-    // HLSL (D3D11/12) paketlemesiyle std140 aynı ofsetleri versin: vec3 16 bayt sınırında, int en sonda
+    // So std140 gives the same offsets as the HLSL (D3D11/12) packing: vec3 on a 16-byte boundary, int
+    // at the very end
     vec3 SubsurfaceColor;
     float SubsurfaceAmount;
     int ShadingModel;
@@ -67,23 +70,24 @@ uniform bool u_UseRoughnessMap;
 uniform bool u_UseAOMap;
 uniform bool u_UseEmissionMap;
 
-uniform int u_RenderMode = 0;      // 0 opak, 1 cutout, 2 şeffaf
-uniform int u_WorldAligned = 0;    // 1: UV dünya konumundan (üç eksenli izdüşüm), 2: nesne uzayında (metre); Tiling = metre başına tekrar
+uniform int u_RenderMode = 0;      // 0 opaque, 1 cutout, 2 transparent
+uniform int u_WorldAligned = 0;    // 1: UV from the world position (a three-axis projection), 2: in object space (metres); Tiling = repeats per metre
 uniform float u_AlphaClip = 0.5;
-uniform int u_MetallicChannel = 0;   // glTF metal/pürüz dokusu: metal B (2), pürüz G (1)
+uniform int u_MetallicChannel = 0;   // the glTF metallic/roughness texture: metallic B (2), roughness G (1)
 uniform int u_RoughnessChannel = 0;
-uniform bool u_MapsScaleFactors = false; // glTF: doku * çarpan (yoksa doku çarpanın yerine geçer)
+uniform bool u_MapsScaleFactors = false; // glTF: texture * factor (otherwise the texture replaces the factor)
 uniform float u_Opacity = 1.0;
-uniform vec3 u_Tint = vec3(1.0);         // örnek renk çarpanı (Model.Tint), malzeme rengi gibi sRGB
+uniform vec3 u_Tint = vec3(1.0);         // the instance colour multiplier (Model.Tint), sRGB like the material colour
 uniform mat4 u_Transform;
 
-// Shader Graph uyumluluğu
+// Shader Graph compatibility
 #define u_CameraPos CQ_CameraPosition()
 #define u_Time CQ_Time()
 
 // #GRAPH_INJECT_UNIFORMS#
 
-// Kod shader'ı (Create > Shader > Lit Shader): include'dan önce CQ_USER_SURFACE tanımlanırsa kullanıcı yüzeyi değiştirir
+// A code shader (Create > Shader > Lit Shader): if CQ_USER_SURFACE is defined before the include, the user changes the
+// surface
 #ifdef CQ_USER_SURFACE
 void CQ_UserSurface(inout CQ_Surface surface, vec2 uv);
 #endif
@@ -94,12 +98,14 @@ void main()
     vec4 albedoSample = vec4(1.0);
     if (u_WorldAligned != 0)
     {
-        // Üç eksenli izdüşüm: yüzeye en dik eksenler ağırlıklı karışır; diğer haritalar baskın düzlemi kullanır
+        // Three-axis projection: the axes most perpendicular to the surface blend weighted; the other maps use
+        // the dominant plane
         vec3 pos = fs_in.FragPos;
         vec3 nrm = normalize(fs_in.Normal);
         if (u_WorldAligned == 2)
         {
-            // Nesne uzayı (dönüşsüz, ölçekli): doku nesneyle hareket eder, ölçekte metre boyutunu korur
+            // Object space (no rotation, scaled): the texture moves with the object, keeps its metre
+            // size at any scale
             mat3 m = mat3(u_Transform);
             vec3 sc = vec3(length(m[0]), length(m[1]), length(m[2]));
             mat3 rot = mat3(m[0] / max(sc.x, 1e-6), m[1] / max(sc.y, 1e-6), m[2] / max(sc.z, 1e-6));
@@ -123,7 +129,7 @@ void main()
     if (u_RenderMode == 1 && alpha < u_AlphaClip)
         discard;
 
-    // Mesh Paint köşe rengi albedoyu çarpar (boyanmamış nesnede beyaz)
+    // The Mesh Paint vertex colour multiplies the albedo (white on an unpainted object)
     vec3 albedo = SRGBToLinear(albedoSample.rgb * u_Material.Albedo * u_Tint * fs_in.Color.rgb);
 
     float metallic = u_UseMetallicMap ? texture(u_MetallicMap, uv, CQ_Frame.RenderParams.x)[u_MetallicChannel] * (u_MapsScaleFactors ? u_Material.Metallic : 1.0)
@@ -138,7 +144,7 @@ void main()
 
     vec3 geometricNormal = normalize(fs_in.Normal);
     if (!gl_FrontFacing)
-        geometricNormal = -geometricNormal; // çift taraflı materyaller
+        geometricNormal = -geometricNormal; // two-sided materials
 
     vec3 N;
     if (u_UseNormalMap)
@@ -174,14 +180,15 @@ void main()
     CQ_UserSurface(surface, uv);
 #endif
 
-    // Unlit: ekran-uzayı yansıma / GI bu yüzeye eklenmesin diye G-buffer'da tam pürüzlü
+    // Unlit: fully rough in the G-buffer so screen-space reflections / GI are not added to this
+    // surface
     bool unlit = surface.ShadingModel == 4;
     CQ_GBufferNormal = u_RenderMode == 2 ? vec4(0.0) : vec4(CQ_OctEncode(surface.Normal), unlit ? 1.0 : surface.Roughness, 2.0 + u_MotionFlag + clamp(surface.Metallic, 0.0, 1.0));
     CQ_GBufferAlbedo = u_RenderMode == 2 ? vec4(0.0) : vec4(surface.Albedo * (1.0 - surface.Metallic), surface.AO);
-    CQ_GBufferShadow = 1.0;   // gölgelendirme (aşağıda) güneş gölgesini yazar; hata ayıklama / ışıksız yolda aydınlık
+    CQ_GBufferShadow = 1.0;   // the shading (below) writes the sun shadow; lit in the debug / unlit path
     CQ_GBufferIndirect = u_RenderMode == 2 ? vec4(0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
-    // Editör hata ayıklama görünümleri
+    // Editor debug views
     int debugView = CQ_Frame.DebugParams.x;
     if (debugView == 1)
     {
@@ -211,7 +218,8 @@ void main()
     }
     else if (debugView == 6 || debugView == 7)
     {
-        // 318: ayrı gri tonlu Metallic / Roughness (ekranda ham değer: 0.75 pürüzlülük 191 gri)
+        // 318: separate greyscale Metallic / Roughness (the raw value on screen: 0.75 roughness is
+        // grey 191)
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(vec3(debugView == 6 ? surface.Metallic : surface.Roughness)), 1.0));
         return;
     }

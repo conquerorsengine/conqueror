@@ -35,7 +35,7 @@ namespace Conqueror::Math
         
         if (seed != 0)
         {
-            // Basit seed-based shuffle
+            // A simple seed-based shuffle
             for (int i = 0; i < 256; i++)
             {
                 int j = (seed + i * 17) % 256;
@@ -296,13 +296,13 @@ namespace Conqueror::Math
     
     float SimplexNoise::Noise3D(float x, float y, float z) const
     {
-        // Basit 3D simplex noise implementation
+        // A simple 3D simplex noise implementation
         return Noise2D(x, y) * 0.5f + Noise2D(y, z) * 0.5f;
     }
     
     float SimplexNoise::Noise4D(float x, float y, float z, float w) const
     {
-        // Basit 4D simplex noise implementation
+        // A simple 4D simplex noise implementation
         return Noise3D(x, y, z) * 0.5f + Noise3D(y, z, w) * 0.5f;
     }
     

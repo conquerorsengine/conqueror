@@ -19,7 +19,7 @@ namespace Conqueror
         std::string Tree;
         bool Enabled = true;
         float TickInterval = 0.0f;
-        std::string RunningTask;      // bilgi
+        std::string RunningTask;      // info
 
         std::shared_ptr<Runtime> RT;
     };

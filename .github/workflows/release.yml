@@ -1,12 +1,12 @@
 name: Release
 
-# 47: Hub > Installs için sürüm yayımlama. "v*" etiketi = GitHub Release (etikette "-" varsa Pre-release), main'e her push =
-# ConquerorX kanalı (tek "conquerorx" ön sürümü her commit'te yenilenir; kuruluysa Hub her açılışta ona günceller).
-# Her sürüm: işletim sistemi başına editör arşivi + modül arşivleri (hazır derlenmiş oyuncular, dil araç zincirleri, belgeler) +
-# conqueror-release.json (boyut, SHA-256). Arşivler Tools/Release/package.py, bildirim make_manifest.py ile yapılır.
+# 47: release publishing for Hub > Installs. A "v*" tag = a GitHub Release (a Pre-release if the tag contains "-"), every push to main =
+# the ConquerorX channel (the single "conquerorx" pre-release is renewed on every commit; if installed the Hub updates to it on every start).
+# Every release: an editor archive per operating system + module archives (ready-built players, language toolchains, documentation) +
+# conqueror-release.json (size, SHA-256). The archives are made with Tools/Release/package.py, the manifest with make_manifest.py.
 on:
   push:
-    # ci/release-*: deneme (her şey derlenir ve paketlenir, yayımlanmaz; dosyalar iş akışı çıktısı olarak kalır)
+    # ci/release-*: a trial (everything is built and packaged, nothing is published; the files stay as workflow artifacts)
     branches: [main, "ci/release-*"]
     tags: ["v*"]
   workflow_dispatch:
@@ -169,7 +169,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           SO=$(find build-android -name 'libconqueror.so' | head -1)
-          # bundletool (Apache-2.0): App Bundle (.aab) paketleme
+          # bundletool (Apache-2.0): App Bundle (.aab) packaging
           python3 Tools/Release/fetch_toolchain.py bundletool any tc/bundletool
           for m in android meta-quest android-xr; do
             python3 Tools/Release/package.py module $m --host any --out dist --add $SO=player/android/arm64-v8a/libconqueror.so --add tc/bundletool=bundletool
@@ -373,7 +373,7 @@ jobs:
         run: |
           FILES="dist/*.tar.gz dist/conqueror-release.json"
           if [ "$CHANNEL" = "conquerorx" ]; then
-            # Tek kayan ön sürüm: eskisi (etiketiyle) silinir, bu commit'le yeniden yayımlanır
+            # A single rolling pre-release: the old one (with its tag) is deleted and published again with this commit
             gh release delete conquerorx --yes --cleanup-tag || true
             gh release create conquerorx $FILES --prerelease --target $GITHUB_SHA --title "ConquerorX ${GITHUB_SHA::8}" \
               --notes "Built from commit $GITHUB_SHA. Installed from the Hub, ConquerorX updates itself to the newest commit each time the Hub starts."

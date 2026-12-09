@@ -25,7 +25,7 @@ namespace Conqueror::VkGLInterop
         VkFormat Format = VK_FORMAT_UNDEFINED;
         uint32_t Width = 0, Height = 0;
         uint32_t GLTexture = 0;   // the GL texture using the same memory
-        uint32_t GLMemory = 0;    // GL bellek nesnesi
+        uint32_t GLMemory = 0;    // the GL memory object
     };
 
     // Extra Vulkan extensions the upscaler wants (e.g. NVSDK_NGX_VULKAN_RequiredExtensions)

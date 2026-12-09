@@ -20,7 +20,7 @@ namespace Conqueror
 {
     namespace
     {
-        // GLFW standart gamepad: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 Back, 7 Start, ...; eksenler 0 LX, 1 LY, 2 RX, 3 RY
+        // The GLFW standard gamepad: 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 Back, 7 Start, ...; axes 0 LX, 1 LY, 2 RX, 3 RY
         float Deadzone(float v, float dz) { return std::fabs(v) < dz ? 0.0f : v; }
 
         float EvaluateAction(const InputAction& a, const PlayerInputComponent& p)

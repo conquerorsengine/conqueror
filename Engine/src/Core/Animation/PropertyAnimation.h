@@ -22,7 +22,7 @@ namespace Conqueror
         std::string Path;        // the child object path from the root ("" = root)
         std::string Component;   // "Transform" or the component type name ("PointLightComponent")
         std::string Field;       // Transform: "Position" / "Rotation" / "Scale"; the field name for the others
-        TimelineChannel Channel; // anahtarlar (Rotation derece)
+        TimelineChannel Channel; // keys (Rotation in degrees)
     };
 
     struct AnimEventDef
@@ -42,7 +42,7 @@ namespace Conqueror
         std::vector<AnimCurveBinding> Curves;
         std::vector<AnimEventDef> Events;
 
-        float ContentEnd() const;   // son anahtar / olay
+        float ContentEnd() const;   // the last key / event
         AnimCurveBinding* Find(const std::string& path, const std::string& component, const std::string& field);
     };
 

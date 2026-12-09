@@ -57,9 +57,9 @@ nx, ny = 96, 40
 pleats = 7
 pos, nrm, uv = [], [], []
 for j in range(ny + 1):
-    t = j / ny                       # 0 = alt etek, 1 = üst
+    t = j / ny                       # 0 = the bottom hem, 1 = the top
     yy = t * H
-    amp = 0.045 + 0.03 * (1.0 - t)   # etekte daha geniş kıvrım
+    amp = 0.045 + 0.03 * (1.0 - t)   # a wider fold at the hem
     for i in range(nx + 1):
         u = i / nx
         xx = (u - 0.5) * W

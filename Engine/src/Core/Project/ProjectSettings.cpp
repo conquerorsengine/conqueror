@@ -328,7 +328,7 @@ namespace Conqueror
 
     void ProjectSettings::Apply()
     {
-        // Kalite
+        // Quality
         if (s_Quality.Level == (int)QualityLevel::Custom)
             QualitySettings::SetCustomPreset(s_Quality.Custom);
         else

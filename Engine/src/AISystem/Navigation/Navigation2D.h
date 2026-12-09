@@ -25,7 +25,7 @@ namespace Conqueror
         bool ParseColliders = true;     // the static 2D colliders and solid tiles inside the region are obstacles
         float TravelCost = 1.0f;        // the cost multiplier of walking in this region
         bool Enabled = true;
-        // Okunur
+        // Read-only
         int WalkableCells = 0;
         bool Baked = false;
     };
@@ -34,14 +34,14 @@ namespace Conqueror
     {
         glm::vec2 TargetPosition{ 0.0f };
         bool HasTarget = false;               // true when TargetPosition is set (Inspector / script)
-        float MaxSpeed = 3.0f;                // birim / saniye
+        float MaxSpeed = 3.0f;                // units / second
         float PathDesiredDistance = 0.15f;    // moves on to the next path point when this close to one
         float TargetDesiredDistance = 0.15f;  // finishes when this close to the target
         float Radius = 0.25f;                 // avoidance radius
         bool AvoidanceEnabled = true;
         bool AutoMove = true;                 // moves the object itself (with the Character Body 2D / Rigidbody 2D if present)
         float RepathInterval = 0.25f;         // if the target moves, the path is refreshed at this interval (seconds)
-        // Okunur
+        // Read-only
         bool Finished = true;
         bool Reachable = true;
         glm::vec2 NextPathPosition{ 0.0f };
@@ -57,14 +57,14 @@ namespace Conqueror
     struct NavigationObstacle2DComponent
     {
         float Radius = 0.5f;                  // a circle obstacle (if Size is zero)
-        glm::vec2 Size{ 0.0f };               // kutu engel (yerel, tam boyut)
+        glm::vec2 Size{ 0.0f };               // a box obstacle (local, full size)
         bool CarveNavigation = true;          // carves the navigation area (updated when it moves)
         bool AvoidanceEnabled = true;         // agents avoid it
     };
 
     struct NavigationLink2DComponent
     {
-        glm::vec2 StartPosition{ -1.0f, 0.0f };   // yerel
+        glm::vec2 StartPosition{ -1.0f, 0.0f };   // local
         glm::vec2 EndPosition{ 1.0f, 0.0f };
         bool Bidirectional = true;
         float TravelCost = 1.0f;

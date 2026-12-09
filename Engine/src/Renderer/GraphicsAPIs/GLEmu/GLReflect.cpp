@@ -1,6 +1,6 @@
-// GL çeviri katmanlarının ortak gölgelendirici yansıtması (DxGL, D12GL, MtlGL): GLSL -> SPIR-V (glslang, gevşek Vulkan
-// kuralları: gevşek uniform'lar CQ_Globals bloğunda) -> kaynak yazmaçları + uniform yuvaları. Hedef dil (HLSL / MSL)
-// arka uçta üretilir; burada bağlama numaraları son yazmaçlara taşınmış SPIR-V döner.
+// The shared shader reflection of the GL translation layers (DxGL, D12GL, MtlGL): GLSL -> SPIR-V (glslang, relaxed Vulkan
+// rules: loose uniforms in the CQ_Globals block) -> resource registers + uniform slots. The target language (HLSL / MSL)
+// is produced in the back end; here SPIR-V with the binding numbers moved to the final registers is returned.
 
 #include "GLReflect.h"
 #include "GLShaderUtil.h"
@@ -53,14 +53,15 @@ namespace Conqueror::GLEmu
 
     namespace
     {
-        // Aşama başına 16 örnekleyici: büyük örnekleyici dizileri ayrı doku dizisi + tek örnekleyiciye çevrilir
+        // 16 samplers per stage: large sampler arrays are turned into a separate texture array + a single
+        // sampler
         constexpr uint32_t kMaxCombinedArray = 8;
 
         std::string PatchSource(const std::string& src)
         {
             std::string s = src;
             std::regex versionRe(R"(#version[^\n]*)");
-            // 4.60 korunur (316: GL_EXT_ray_query 4.60 ister; VkGL ile aynı), diğerleri 4.50
+            // 4.60 is kept (316: GL_EXT_ray_query needs 4.60; the same as VkGL), the others 4.50
             std::smatch vm;
             const bool v460 = std::regex_search(s, vm, versionRe) && vm.str().find("460") != std::string::npos;
             if (std::regex_search(s, versionRe))
@@ -69,7 +70,7 @@ namespace Conqueror::GLEmu
                 s = "#version 450\n" + s;
             s = std::regex_replace(s, std::regex(R"(\bgl_VertexID\b)"), "gl_VertexIndex");
             s = std::regex_replace(s, std::regex(R"(\bgl_InstanceID\b)"), "gl_InstanceIndex");
-            // Motor aydınlatma dokuları sabit durumlu ortak örnekleyicilere (aşama başına 16 örnekleyici sınırı; GLShaderUtil.h)
+            // The engine's lighting textures to fixed-state shared samplers (the limit of 16 samplers per stage; GLShaderUtil.h)
             return GLEmu::GroupEngineSamplers(GLEmu::SplitLargeSamplerArrays(s, kMaxCombinedArray));
         }
 
@@ -147,7 +148,8 @@ namespace Conqueror::GLEmu
             }
         }
 
-        // Bağlama numaraları (D3D yazmaçları) + tek küme + uniform Location süslemelerini at
+        // Drop the binding numbers (D3D registers) + a single set + the uniform Location
+        // decorations
         void PatchBindings(std::vector<uint32_t>& spv, const std::map<uint32_t, uint32_t>& idToBinding)
         {
             if (spv.size() < 5)
@@ -308,7 +310,7 @@ namespace Conqueror::GLEmu
             return false;
         }
 
-        // ── Yansıtma ──
+        // ── Reflection ──
         struct Pending
         {
             std::string Name;
@@ -316,7 +318,7 @@ namespace Conqueror::GLEmu
             uint32_t OrigBinding = 0, Size = 0, Count = 1;
             GLenum Target = GL_TEXTURE_2D;
             bool Shadow = false, Integer = false;
-            bool Writable = true;                        // depolama görüntüsü / bloğu readonly değil
+            bool Writable = true;                        // the storage image / block is not readonly
         };
         std::vector<Pending> resources;
         auto findRes = [&](const std::string& name) -> int {
@@ -338,8 +340,8 @@ namespace Conqueror::GLEmu
         {
             spirv_cross::Compiler comp(words);
             spirv_cross::ShaderResources res = comp.get_shader_resources();
-            // Depolama görüntüleri / blokları yalnız etkin olanlar (GL'de kullanılmayan blok etkin değildir, bağlanması gerekmez: ortak ışın
-            // izleme başlığını içeren ama Tris'i okumayan ortalama gölgelendiricisi gibi)
+            // Only the active storage images / blocks (an unused block is not active in GL and need not be bound: like the averaging shader
+            // that includes the shared ray tracing header but does not read Tris)
             const spirv_cross::ShaderResources activeRes = comp.get_shader_resources(comp.get_active_interface_variables());
             for (const auto& ub : res.uniform_buffers)
             {
@@ -371,7 +373,7 @@ namespace Conqueror::GLEmu
                     p.GlobalsSize = size;
                 }
             }
-            auto addImage = [&, &stage = stage](const spirv_cross::Resource& r, Pending::Kind kind) {   // bağlama başlatıcılı yakalamayla (clang 15)
+            auto addImage = [&, &stage = stage](const spirv_cross::Resource& r, Pending::Kind kind) {   // the binding through an init-capture (clang 15)
                 int idx = findRes(r.name);
                 if (idx < 0)
                 {
@@ -392,7 +394,7 @@ namespace Conqueror::GLEmu
                 addImage(si, Pending::Image);
             for (const auto& si : res.separate_samplers)
                 addImage(si, Pending::Sampler);
-            // Depolama görüntüleri ve blokları (yalnız hesaplama programında)
+            // Storage images and blocks (only in a compute program)
             for (const auto& si : activeRes.storage_images)
             {
                 int idx = findRes(si.name);
@@ -427,8 +429,8 @@ namespace Conqueror::GLEmu
                 }
                 stageIdToRes[stage][sb.id] = idx;
             }
-            // 316: donanım ışın sorgusunun hızlandırma yapısı (GL_EXT_ray_query, u_TLAS): kaynak görünümü (t#; DXR'de
-            // RaytracingAccelerationStructure SRV'si, Metal'de instance_acceleration_structure)
+            // 316: the acceleration structure of the hardware ray query (GL_EXT_ray_query, u_TLAS): a shader resource
+            // view (t#; a RaytracingAccelerationStructure SRV in DXR, instance_acceleration_structure in Metal)
             for (const auto& as : activeRes.acceleration_structures)
             {
                 int idx = findRes(as.name);
@@ -482,7 +484,7 @@ namespace Conqueror::GLEmu
             }
         }
 
-        // ── D3D yazmaçları: b# bloklar sonra globaller; birleşik örnekleyiciler t#=s#; ayrık dokular / örnekleyiciler ardından ──
+        // ── D3D registers: b# the blocks then the globals; combined samplers t#=s#; separate textures / samplers after them ──
         std::vector<uint32_t> finalBinding(resources.size(), 0);
         uint32_t nextB = 0, nextTS = 0;
         for (int pass = 0; pass < 2; ++pass)
@@ -517,9 +519,9 @@ namespace Conqueror::GLEmu
                 finalBinding[i] = nextS++;
         }
         p.TextureRegisters = nextT;
-        // Depolama görüntüleri / blokları: salt okunur olanlar kaynak görünümü (t#: Texture2D / ByteAddressBuffer; D3D11'de RGBA16F gibi
-        // biçimlerden UAV okuması isteğe bağlıdır), yazılabilirler UAV (u#). Hesaplamada u0'dan; çizimde D3D11 UAV yuvaları renk hedefleriyle
-        // ortak olduğundan en üstteki yuvalardan (limits.UnorderedAccess - sayı)
+        // Storage images / blocks: read-only ones are shader resource views (t#: Texture2D / ByteAddressBuffer; in D3D11 a UAV read from
+        // formats like RGBA16F is optional), writable ones UAVs (u#). In compute from u0; in drawing from the topmost slots
+        // (limits.UnorderedAccess - count), since D3D11 UAV slots are shared with the render targets
         uint32_t uavCount = 0;
         for (const auto& r : resources)
             if ((r.K == Pending::StorageImage || r.K == Pending::StorageBuffer) && r.Writable)
@@ -576,7 +578,7 @@ namespace Conqueror::GLEmu
             return false;
         }
 
-        // Örnekleyici kayıtları + uniform konumları (glUniform1i ile birim)
+        // Sampler registrations + uniform locations (the unit with glUniform1i)
         for (size_t i = 0; i < resources.size(); ++i)
         {
             const auto& r = resources[i];
@@ -596,7 +598,8 @@ namespace Conqueror::GLEmu
                 const int kind = GLEmu::GroupedSamplerKindOf(r.Name, &grouped);
                 if (kind >= 0)
                 {
-                    // "<ad>_cqgt<k>": motor dokusu, grubun sabit durumlu örnekleyicisi "cqsmp_fixed<k>" (GroupEngineSamplers)
+                    // "<name>_cqgt<k>": an engine texture, the group's fixed-state sampler "cqsmp_fixed<k>"
+                    // (GroupEngineSamplers)
                     glName = grouped;
                     sb.FixedSampler = kind;
                     const int smp = findRes(GLEmu::GroupedSamplerName(kind));
@@ -604,7 +607,7 @@ namespace Conqueror::GLEmu
                 }
                 else
                 {
-                    // "<ad>_cqtex": eşleşen "<ad>_cqsmp" örnekleyicisi
+                    // "<name>_cqtex": the matching "<name>_cqsmp" sampler
                     glName = r.Name.size() > 6 ? r.Name.substr(0, r.Name.size() - 6) : r.Name;
                     const int smp = findRes(glName + "_cqsmp");
                     sb.SamplerRegister = smp >= 0 ? finalBinding[(size_t)smp] : 0;
@@ -633,7 +636,7 @@ namespace Conqueror::GLEmu
             }
         }
 
-        // Bağlama numaraları son yazmaçlara (küme 0) taşınmış SPIR-V
+        // SPIR-V with the binding numbers moved to the final registers (set 0)
         for (auto& [stage, words] : spirv)
         {
             std::map<uint32_t, uint32_t> remap;

@@ -64,7 +64,7 @@ namespace Conqueror
 
         NavMesh();
 
-        // ---- Sorgular
+        // ---- Queries
         bool IsBaked() const { return !m_Cells.empty(); }
         int FindNearestCell(const glm::vec3& position, float maxDistance = 3.0f) const;
         bool SamplePosition(const glm::vec3& position, float maxDistance, glm::vec3& outPosition) const;
@@ -81,7 +81,7 @@ namespace Conqueror
         const std::vector<Link>& GetLinks() const { return m_Links; }
         const NavBuildSettings& GetSettings() const { return m_Settings; }
 
-        // ---- Alan maliyetleri (Unity Navigation Areas)
+        // ---- Area costs (Unity Navigation Areas)
         void SetAreaCost(int area, float cost) { if (area >= 0 && area < kNavMaxAreas) m_AreaCost[(size_t)area] = cost; }
         float GetAreaCost(int area) const { return area >= 0 && area < kNavMaxAreas ? m_AreaCost[(size_t)area] : 1.0f; }
 

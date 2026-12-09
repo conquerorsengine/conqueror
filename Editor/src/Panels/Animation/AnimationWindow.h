@@ -79,7 +79,7 @@ namespace Conqueror::Editor
         };
         enum class Drag { None, Playhead, Keys, Box, Event, CurveKey, Pan, Splitter };
 
-        // Hedef / klip
+        // Target / clip
         void SyncTarget();
         void LoadClip(const std::string& assetPath);
         void ReloadIfChanged();
@@ -145,7 +145,7 @@ namespace Conqueror::Editor
         bool m_PlayMode = false;
 
         std::string m_ClipPath;   // the asset path kept in the component
-        std::string m_ClipFile;   // mutlak dosya
+        std::string m_ClipFile;   // an absolute file
         PropertyClip m_Clip;
         bool m_ClipLoaded = false;
         std::filesystem::file_time_type m_ClipTime{};
@@ -167,7 +167,7 @@ namespace Conqueror::Editor
 
         // View
         bool m_CurvesView = false;
-        float m_Zoom = 240.0f;          // piksel / saniye
+        float m_Zoom = 240.0f;          // pixels / second
         float m_ScrollTime = -0.05f;
         float m_LanesX0 = 0.0f;
         float m_LeftWidth = 300.0f;

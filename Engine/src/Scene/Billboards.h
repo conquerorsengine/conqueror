@@ -51,7 +51,7 @@ namespace Conqueror
         float Size = 0.25f;          // ratio of the screen height
         float Intensity = 1.0f;
         float Position = 0.0f;       // 0 = on the light, 0.5 = the screen centre, 1 = the light's mirror
-        int Count = 1;               // tekrar (hayaletler)
+        int Count = 1;               // repeat (ghosts)
         float Spacing = 0.3f;        // position step between repeats
         float Stretch = 1.0f;        // horizontal stretch (streak)
     };

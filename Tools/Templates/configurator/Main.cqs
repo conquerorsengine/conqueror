@@ -3,7 +3,7 @@
 // turntable with an LED ring and a chrome edge, a soft contact shadow under the car. Variant sets: paint, interior,
 // rim finish, brake calipers; environment (white / dark studio, outdoor), preset camera angles + the driver's seat,
 // hotspots on the car (rim, cockpit, headlights), headlights, depth of field, price.
-// @EditorCamera 8.5 14 -145 0 0.7 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 8.5 14 -145 0 0.7 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 SceneSetSkybox("Assets/Studio/studio_small_09.hdr");
 RenderSettingSet("Environment.Sky", "Auto");
 RenderSettingSet("Environment.SkyboxIntensity", 1.0);

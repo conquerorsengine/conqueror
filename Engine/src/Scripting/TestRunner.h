@@ -23,7 +23,7 @@ namespace Conqueror::Scripting::TestRunner
 
     struct Test
     {
-        std::string Script;     // mutlak yol
+        std::string Script;     // an absolute path
         std::string Class;
         std::string Method;
         bool PlayMode = false;
@@ -39,7 +39,7 @@ namespace Conqueror::Scripting::TestRunner
     // Prepare to start the Play Mode tests; EditorLayer enters Play, then Update is called every frame
     CQ_API void QueuePlayMode(const std::string& onlyMethod = "");
     CQ_API bool HasQueuedPlayMode();
-    // true: bitti, Play durdurulabilir
+    // true: done, Play can be stopped
     CQ_API bool UpdatePlayMode(Scene& scene, float dt);
     CQ_API void CancelPlayMode();
     CQ_API int CountWithStatus(Status status);

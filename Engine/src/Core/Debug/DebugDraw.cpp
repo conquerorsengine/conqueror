@@ -109,7 +109,7 @@ namespace Conqueror
             uniform int u_SceneTest = 0;
             uniform sampler2D u_SceneDepth;
             uniform vec4 u_OutRect;
-            uniform vec3 u_ProjZ;        // (P22, P32, ortografik)
+            uniform vec3 u_ProjZ;        // (P22, P32, orthographic)
             float LinDepth(float d)
             {
                 float ndc = d * 2.0 - 1.0;
@@ -299,7 +299,7 @@ namespace Conqueror
         Line(glm::vec3(max.x, max.y, max.z), glm::vec3(min.x, max.y, max.z), color);
         Line(glm::vec3(min.x, max.y, max.z), glm::vec3(min.x, max.y, min.z), color);
         
-        // Dikey kenarlar
+        // Vertical edges
         Line(glm::vec3(min.x, min.y, min.z), glm::vec3(min.x, max.y, min.z), color);
         Line(glm::vec3(max.x, min.y, min.z), glm::vec3(max.x, max.y, min.z), color);
         Line(glm::vec3(max.x, min.y, max.z), glm::vec3(max.x, max.y, max.z), color);
@@ -346,7 +346,7 @@ namespace Conqueror
         Line(corners[6], corners[7], color);
         Line(corners[7], corners[4], color);
         
-        // Dikey kenarlar
+        // Vertical edges
         Line(corners[0], corners[4], color);
         Line(corners[1], corners[5], color);
         Line(corners[2], corners[6], color);

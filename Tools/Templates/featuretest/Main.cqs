@@ -1,9 +1,10 @@
-// Feature Test (Flax / Stride örnek sahneleri gibi): motorun özelliklerini çalışırken gösteren istasyon salonu.
-// Her istasyon kendi kaidesinde, başlığı ve kısa açıklamasıyla: PBR malzemeler, ışıklar, fizik, kumaş, yıkım,
-// parçacıklar, animasyon, ragdoll, NavMesh, spline'lar, iz / çizgi, eklemler, IK + kısıtlar, render target,
-// instancing + LOD, yüzeyler, CSG, tetikleyici + ışın, kuvvetler; koridorda 3D ses, Post Process Volume, Decal.
-// Kamera: serbest uçuş (sağ tık bak, WASD, Q / E, Shift), 1-9 ve 0 istasyonlara atlar, Tab sonraki istasyon.
-// @EditorCamera 150 40 0 0 0 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// Feature Test (like the Flax / Stride sample scenes): a hall of stations showing the engine's features at
+// work. Each station on its own plinth, with its title and a short description: PBR materials, lights, physics,
+// cloth, destruction, particles, animation, ragdoll, NavMesh, splines, trails / lines, joints, IK +
+// constraints, render targets, instancing + LOD, surfaces, CSG, triggers + rays, forces; 3D sound, a Post
+// Process Volume and a Decal in the corridor. Camera: free flight (right click to look, WASD, Q / E, Shift),
+// 1-9 and 0 jump to the stations, Tab the next station.
+// @EditorCamera 150 40 0 0 0 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-42, -35);
 RenderSettingSet("Post.CloudCoverage", 0.35);
 
@@ -16,11 +17,11 @@ func Station(i, title, desc, x, z, faceNorth)
     EntitySetPosition(s, x, 0, z);
     var pedestal = Box("Station " + i + " Base", x, 0, z, 12, 0.3, 12, GRID_DARK);
     EntitySetComponentField(pedestal, "MeshRenderer", "Roughness", 0.6);
-    // Başlık panosu kaidenin arka kenarında, ziyaretçiye dönük
+    // The title board on the back edge of the plinth, facing the visitor
     var dz = faceNorth ? -6.6 : 6.6;
     var board = Mesh("Station " + i + " Board", "Cube", x, 3.3, z + dz, 11, 2.0, 0.2, "", {r: 0.06, g: 0.065, b: 0.075, a: 1});
     EntitySetComponentField(board, "MeshRenderer", "Roughness", 0.4);
-    EntitySetComponentField(board, "MeshRenderer", "CastShadows", false);   // pano, sergilenen şeyin üstüne gölge düşürmesin
+    EntitySetComponentField(board, "MeshRenderer", "CastShadows", false);   // so the board does not cast a shadow on the exhibit
     var t = CreateEntity("Station " + i + " Title");
     EntitySetPosition(t, x, 3.7, z + dz + (faceNorth ? 0.12 : -0.12));
     EntityAddComponent(t, "TextRenderer");
@@ -37,13 +38,14 @@ func Station(i, title, desc, x, z, faceNorth)
     EntitySetComponentField(d, "TextRenderer", "Color", {r: 0.75, g: 0.8, b: 0.86, a: 1});
     EntitySetComponentField(d, "TextRenderer", "Alignment", "Center");
     EntitySetRotation(d, 0, faceNorth ? 0 : 180, 0);
-    // İstasyonun "önü": FreeFlyCamera buradan bakar (kuzeydekiler güneye, güneydekiler kuzeye)
+    // The station's "front": FreeFlyCamera looks from here (the northern ones to the south, the
+    // southern ones to the north)
     EntitySetRotation(s, 0, faceNorth ? 180 : 0, 0);
     STATIONS.Add(s);
     return s;
 }
 func Col(r, g, b) { return {r: r, g: g, b: b, a: 1}; }
-// Koyu panel üstünde ortalı yazı (gökyüzü önünde de okunur); izleyici tarafına bakar
+// Centred text on a dark panel (readable against the sky too); faces the viewer's side
 func InfoText(name, text, x, y, z, faceNorth, size, color)
 {
     var panel = Mesh(name + " Panel", "Cube", x, y + size * 0.3, z, StringLength(text) * size * 0.36 + 0.35, size * 1.5, 0.04, "", {r: 0.05, g: 0.055, b: 0.065, a: 1});
@@ -61,7 +63,8 @@ func InfoText(name, text, x, y, z, faceNorth, size, color)
     return t;
 }
 
-// Dinamik gövde: Mesh + Rigidbody (Dynamic) + çarpıştırıcı; PhysicsReset ile istasyon tekrarlarında başa döner
+// A dynamic body: Mesh + Rigidbody (Dynamic) + a collider; back to the start with PhysicsReset when the
+// station repeats
 func DynBody(name, kind, x, y, z, sx, sy, sz, color, mass)
 {
     var e = Mesh(name, kind, x, y, z, sx, sy, sz, "", color);
@@ -78,7 +81,8 @@ func Steel(e, rough)
     EntitySetComponentField(e, "MeshRenderer", "Roughness", rough);
     return e;
 }
-// Sergi tabelası: kaidenin üstünde arkaya yatık küçük koyu levha + sarı yazı (izleyicinin bakış yönünden okunur)
+// Exhibit sign: a small dark plate tilted back on the plinth + yellow text (readable from the viewer's
+// direction)
 func FloorLabel(text, x, z, faceNorth)
 {
     var yaw = faceNorth ? 0 : 180;
@@ -87,7 +91,8 @@ func FloorLabel(text, x, z, faceNorth)
     EntitySetComponentField(plate, "MeshRenderer", "CastShadows", false);
     EntitySetRotation(plate, -22, yaw, 0);
     var legs = Mesh("Plaque Stand " + text, "Cube", x, 0.4, z + (faceNorth ? -0.07 : 0.07), 0.06, 0.2, 0.06, "", {r: 0.05, g: 0.055, b: 0.065, a: 1});
-    // Yazı levhanın yatık ön yüzünde: levha merkezine göre (0, -0.1, 0.035) noktası 22 derece döndürülmüş
+    // The text on the tilted front face of the plate: the point (0, -0.1, 0.035) relative to the plate
+    // centre rotated 22 degrees
     var t = CreateEntity("Label " + text);
     var tilt = MathDegToRad(22.0);
     var oy = -0.1 * MathCos(tilt) + 0.035 * MathSin(tilt);
@@ -102,7 +107,7 @@ func FloorLabel(text, x, z, faceNorth)
     return t;
 }
 
-// ---------------------------------------------------------------- 1 PBR malzemeler
+// ---------------------------------------------------------------- 1 PBR materials
 Station(1, "PBR MATERIALS", "metallic 0 -> 1 (left to right), roughness 0.05 / 0.45 / 0.9 (top to bottom)", -56, -14, true);
 for (var mi = 0; mi < 5; mi++)
 {
@@ -113,7 +118,7 @@ for (var mi = 0; mi < 5; mi++)
         EntitySetComponentField(sp, "MeshRenderer", "Roughness", [0.05, 0.45, 0.9][ri]);
     }
 }
-// ---------------------------------------------------------------- 2 Işıklar
+// ---------------------------------------------------------------- 2 Lights
 Station(2, "LIGHTS", "point, spot and area lights with shadows, emissive surfaces, lens flare", -28, -14, true);
 var orbit = CreateEntity("Light Orbit");
 EntitySetPosition(orbit, -28, 1.6, -14);
@@ -155,11 +160,11 @@ EntitySetRotation(area, -30, 180, 0);
 var lamp = Mesh("Emissive Panel", "Cube", -24, 3.0, -17.1, 3, 1.2, 0.05, "", Col(1, 1, 1));
 EntitySetComponentField(lamp, "MeshRenderer", "EmissionColor", {r: 1, g: 0.97, b: 0.9});
 EntitySetComponentField(lamp, "MeshRenderer", "EmissionStrength", 4.0);
-// ---------------------------------------------------------------- 3 Fizik
+// ---------------------------------------------------------------- 3 Physics
 Station(3, "RIGID BODIES", "stacked boxes, rolling balls and dominoes (Jolt): click Play and watch them settle", 0, -14, true);
 for (var row = 0; row < 5; row++)
 {
-    // Piramit sola yaslı: ortalanmış başlık panosu arkada görünür kalsın
+    // The pyramid to the left: so the centred title board behind stays visible
     for (var c = 0; c <= 4 - row; c++) { PhysicsCube("Pyramid " + row + "-" + c, -5.1 + c * 1.02 + row * 0.51, 0.3 + row * 1.0, -15, 1, 20); }
 }
 for (var di = 0; di < 9; di++)
@@ -184,14 +189,15 @@ for (var bi = 0; bi < 6; bi++)
     EntitySetComponentField(ball, "Rigidbody", "Mass", 3);
     EntityAddComponent(ball, "SphereCollider");
 }
-// ---------------------------------------------------------------- 4 Kumaş
+// ---------------------------------------------------------------- 4 Cloth
 Station(4, "CLOTH + WIND", "position based cloth pinned on a bar, pushed by a pulsing Wind Zone", 28, -14, true);
-// Bayrak panonun önünde ama başlığı kapatmayacak yükseklikte (üst kenar 3.1 m)
+// The flag in front of the board but at a height that does not cover the title (the top edge at 3.1
+// m)
 Box("Cloth Post L", 24.6, 0.3, -14, 0.25, 2.95, 0.25, GRID_DARK);
 Box("Cloth Post R", 31.4, 0.3, -14, 0.25, 2.95, 0.25, GRID_DARK);
 Box("Cloth Bar", 28, 3.15, -14, 7.2, 0.15, 0.15, GRID_DARK);
 var cloth = CreateEntity("Cloth Banner");
-EntitySetPosition(cloth, 28, 1.98, -14);   // kumaş merkezli: üst kenar çubukta
+EntitySetPosition(cloth, 28, 1.98, -14);   // the cloth centred: the top edge on the rod
 EntityAddComponent(cloth, "Cloth");
 EntitySetComponentField(cloth, "Cloth", "Size", {x: 6.4, y: 2.3});
 EntitySetComponentField(cloth, "Cloth", "Resolution", 24);
@@ -208,7 +214,7 @@ EntitySetComponentField(wind, "WindZone", "Turbulence", 1.0);
 EntitySetComponentField(wind, "WindZone", "PulseMagnitude", 1.5);
 EntitySetComponentField(wind, "WindZone", "PulseFrequency", 0.4);
 EntitySetRotation(wind, 0, 0, 0);
-// ---------------------------------------------------------------- 5 Yıkım
+// ---------------------------------------------------------------- 5 Destruction
 Station(5, "DESTRUCTION", "Fracture: the wall breaks into pieces when the falling ball hits it", 56, -14, true);
 for (var wi = 0; wi < 3; wi++)
 {
@@ -228,7 +234,7 @@ for (var wi = 0; wi < 3; wi++)
     EntitySetComponentField(wrecker, "Rigidbody", "Mass", 200);
     EntityAddComponent(wrecker, "SphereCollider");
 }
-// ---------------------------------------------------------------- 6 Parçacıklar
+// ---------------------------------------------------------------- 6 Particles
 Station(6, "PARTICLES", "GPU-friendly particle systems: fire, smoke and a spark fountain", -56, 14, false);
 var fire = Particles("Fire", null, {RateOverTime: 60, StartLifetime: {x: 0.6, y: 1.1}, StartSpeed: {x: 0.8, y: 1.8}, StartSize: {x: 0.35, y: 0.7},
     StartColorA: {r: 1, g: 0.55, b: 0.15, a: 1}, StartColorB: {r: 1, g: 0.3, b: 0.05, a: 1}, Shape: "Cone", Radius: 0.35, GravityModifier: -0.4,
@@ -253,24 +259,26 @@ var sparks = Particles("Spark Fountain", null, {RateOverTime: 120, StartLifetime
     Blend: "Additive", EmissiveIntensity: 6, MaxParticles: 600});
 EntitySetPosition(sparks, -53, 0.4, 14);
 EntitySetRotation(sparks, -90, 0, 0);
-// ---------------------------------------------------------------- 7 Animasyon
+// ---------------------------------------------------------------- 7 Animation
 Station(7, "ANIMATION", "skinned meshes with animation state machines: idle, walk, dance, talk", -28, 14, false);
 var clips = ["idle", "walk", "dance", "talk"];
 for (var ai = 0; ai < 4; ai++) { Actor("Actor " + clips[ai], -32 + ai * 2.6, 0.3, 14, 0, ai % 2 == 0 ? "Mannequin_Male" : "Mannequin_Female", clips[ai]); }
 // ---------------------------------------------------------------- 8 Ragdoll
 Station(8, "RAGDOLL", "physics ragdoll built from the skeleton (capsules + character joints), tumbling down steps", 0, 14, false);
-// Merdiven izleyiciye doğru iner (en üst basamak arkada); manken en üstten düşüp yuvarlanır
-// Gerçekçi dik merdiven (9 basamak, 25 cm rıht, 38 cm basamak) + tepede sahanlık; manken sahanlıktan merdivene itilir
+// The stairs go down toward the viewer (the top step at the back); the mannequin falls from the top and tumbles
+// Realistic steep stairs (9 steps, a 25 cm riser, a 38 cm tread) + a landing at the top; the mannequin is pushed from the landing onto the stairs
 Stairs("Ragdoll Steps", 0, 0.3, 10.6, 9, 0.25, 0.38, 5, 0, GRID);
-// Merdiven z 10.6 + 9 x 0.38 = 14.02 m'de biter: sahanlık tam orada başlar (arada boşluk kalmaz), arka kenar 15.92
+// The stairs end at z 10.6 + 9 x 0.38 = 14.02 m: the landing starts exactly there (no gap between), the back edge
+// at 15.92
 Box("Ragdoll Landing", 0, 0.3, 14.97, 5, 2.25, 1.9, GRID);
-var rd = Actor("Ragdoll Mannequin", 0, 2.56, 14.45, 180, "Mannequin_Male", "idle");   // sahanlığın ön kenarından 43 cm geride, izleyiciye dönük
+var rd = Actor("Ragdoll Mannequin", 0, 2.56, 14.45, 180, "Mannequin_Male", "idle");   // 43 cm behind the front edge of the landing, facing the viewer
 EntitySetRotation(rd, 0, 180, 0);
 EntityAddComponent(rd, "Ragdoll");
-AddScript(rd, "Assets/Scripts/RagdollDemo.cqs");   // tepeden izleyiciye doğru itilir, 7 sn'de bir başa döner
+AddScript(rd, "Assets/Scripts/RagdollDemo.cqs");   // pushed from the top toward the viewer, back to the start every 7 s
 // ---------------------------------------------------------------- 9 NavMesh
 Station(9, "NAVIGATION", "NavMesh baked on Play; agents wander, avoid each other and the obstacles", 28, 14, false);
-// Engellerin üstü yürünemez (NavMesh Modifier varsayılanı: Not Walkable); ajanlar yalnız çevresinden dolaşır
+// The tops of the obstacles are not walkable (the NavMesh Modifier default: Not Walkable); the agents only
+// go around them
 foreach (var ob in [Box("Nav Obstacle A", 26, 0.3, 13, 1.2, 1.2, 3, GRID_ORANGE), Box("Nav Obstacle B", 30.5, 0.3, 15.5, 2.5, 1.2, 1.2, GRID_ORANGE)])
 {
     EntityAddComponent(ob, "NavMeshModifier");
@@ -286,7 +294,7 @@ for (var ni = 0; ni < 5; ni++)
     IgnoreFromNav(ag);
 }
 NavSurface();
-// ---------------------------------------------------------------- 10 Spline'lar, iz ve çizgi
+// ---------------------------------------------------------------- 10 Splines, trails and lines
 Station(10, "SPLINES + TRAILS", "Spline Extrude tube, an object riding the spline, trail and line renderers", 56, 14, false);
 var spl = CreateEntity("Spline");
 EntitySetPosition(spl, 56, 0.3, 14);
@@ -327,9 +335,10 @@ EntitySetComponentField(line, "LineRenderer", "EndWidth", 0.08);
 EntitySetComponentField(line, "LineRenderer", "StartColor", {r: 0.2, g: 0.8, b: 1, a: 1});
 EntitySetComponentField(line, "LineRenderer", "EndColor", {r: 0.8, g: 0.3, b: 1, a: 1});
 EntitySetComponentField(line, "LineRenderer", "Emissive", 2.0);
-// ---------------------------------------------------------------- 11 Eklemler
+// ---------------------------------------------------------------- 11 Joints
 Station(11, "JOINTS", "ball-joint chain + wrecking ball, motor hinge, slider piston, spring-loaded door, spring joint", 84, -14, true);
-// Yıkım topu: Ball Joint zinciri portal kirişinden sarkar; WreckingBall betiği sola çekip bırakır, sandık yığınına çarpar
+// Wrecking ball: a Ball Joint chain hangs from the gantry beam; the WreckingBall script pulls it left and lets go, it
+// hits the crate stack
 var PIVOT_X = 79.8;
 var PIVOT_Y = 4.85;
 var PIVOT_Z = -14.0;
@@ -341,7 +350,7 @@ for (var ci = 0; ci < 8; ci++)
 {
     var link = Steel(DynBody("Chain Link " + ci, "Cylinder", PIVOT_X, PIVOT_Y - (ci + 0.5) * 0.36, PIVOT_Z, 0.08, 0.36, 0.08, Col(0.3, 0.31, 0.33), 30), 0.35);
     EntityAddComponent(link, "BallJoint");
-    EntitySetComponentField(link, "BallJoint", "Anchor", {x: 0, y: 1, z: 0});   // halkanın üst ucu (yerel: birim silindir -1..1)
+    EntitySetComponentField(link, "BallJoint", "Anchor", {x: 0, y: 1, z: 0});   // the top end of the link (local: unit cylinder -1..1)
     if (prevLink >= 0) { EntitySetComponentField(link, "BallJoint", "ConnectedBody", prevLink); }
     prevLink = link;
 }
@@ -368,7 +377,8 @@ for (var cy = 0; cy < 4; cy++)
     }
 }
 FloorLabel("BALL JOINT CHAIN", 80.9, -11.5, true);
-// Motorlu menteşe: pervane göbeği Hinge Joint (Z ekseni) + motor; kanatlar göbeğin çocuk çarpıştırıcıları (bileşik gövde)
+// A motorised hinge: the propeller hub is a Hinge Joint (Z axis) + a motor; the blades are child colliders of the hub (a
+// compound body)
 Box("Windmill Post", 88.8, 0.3, -18.15, 0.18, 1.95, 0.18, GRID_DARK);
 var hub = Mesh("Windmill Hub", "Sphere", 88.8, 2.25, -17.78, 0.26, 0.26, 0.26, "", Col(0.85, 0.86, 0.88));
 Steel(hub, 0.3);
@@ -393,7 +403,8 @@ EntitySetComponentField(hub, "HingeJoint", "UseMotor", true);
 EntitySetComponentField(hub, "HingeJoint", "MotorTargetVelocity", 55);
 EntitySetComponentField(hub, "HingeJoint", "MotorForce", 3000);
 FloorLabel("HINGE + MOTOR", 88.6, -16.2, true);
-// Piston (Slider Joint + motor, PistonDemo yönünü değiştirir) yaylı kapıyı (Hinge Joint + spring + limit) iter
+// A piston (Slider Joint + a motor, PistonDemo changes its direction) pushes a spring door (Hinge Joint +
+// spring + limit)
 Box("Piston Housing", 89.6, 0.3, -10.25, 0.8, 0.9, 0.9, GRID_DARK);
 var head = Mesh("Piston Head", "Cube", 88.55, 0.75, -10.25, 0.6, 0.6, 0.6, "", Col(0.95, 0.72, 0.12));
 EntitySetComponentField(head, "MeshRenderer", "Roughness", 0.4);
@@ -423,7 +434,7 @@ EntitySetComponentField(door, "Rigidbody", "Mass", 15);
 EntitySetComponentField(door, "Rigidbody", "AllowSleep", false);
 EntityAddComponent(door, "BoxCollider");
 EntityAddComponent(door, "HingeJoint");
-EntitySetComponentField(door, "HingeJoint", "Anchor", {x: 0, y: 0, z: -1});   // kapının arka kenarı (z -11.0)
+EntitySetComponentField(door, "HingeJoint", "Anchor", {x: 0, y: 0, z: -1});   // the door's back edge (z -11.0)
 EntitySetComponentField(door, "HingeJoint", "Axis", {x: 0, y: 1, z: 0});
 EntitySetComponentField(door, "HingeJoint", "UseLimits", true);
 EntitySetComponentField(door, "HingeJoint", "MinAngle", -110);
@@ -434,7 +445,8 @@ EntitySetComponentField(door, "HingeJoint", "Damper", 30);
 EntitySetComponentField(door, "HingeJoint", "TargetAngle", 0);
 FloorLabel("SLIDER + MOTOR", 88.7, -9.05, true);
 FloorLabel("HINGE + SPRING", 85.6, -9.05, true);
-// Yay: ağırlık askı kolundan Spring Joint ile sarkar (doğal boy 0.7 m); SpringBungee aşağı çekip bırakır, bobini çizer
+// Spring: a weight hangs from the hanger arm with a Spring Joint (natural length 0.7 m); SpringBungee pulls it down
+// and lets go, draws the coil
 Box("Spring Post", 78.7, 0.3, -9.0, 0.14, 3.2, 0.14, GRID_DARK);
 Box("Spring Arm", 79.3, 3.38, -9.0, 1.3, 0.12, 0.12, GRID_DARK);
 var weight = Steel(DynBody("Spring Weight", "Sphere", 79.8, 3.38 - 0.7 - 0.22, -9.0, 0.44, 0.44, 0.44, Col(0.95, 0.3, 0.2), 5), 0.25);
@@ -442,7 +454,7 @@ EntitySetComponentField(weight, "MeshRenderer", "Metallic", 0.0);
 EntityAddComponent(weight, "SpringJoint");
 EntitySetComponentField(weight, "SpringJoint", "Anchor", {x: 0, y: 1, z: 0});
 EntitySetComponentField(weight, "SpringJoint", "AutoConfigureConnectedAnchor", false);
-EntitySetComponentField(weight, "SpringJoint", "ConnectedAnchor", {x: 79.8, y: 3.38, z: -9.0});   // bağlı gövde yok: dünya noktası
+EntitySetComponentField(weight, "SpringJoint", "ConnectedAnchor", {x: 79.8, y: 3.38, z: -9.0});   // no connected body: a world point
 EntitySetComponentField(weight, "SpringJoint", "Spring", 110);
 EntitySetComponentField(weight, "SpringJoint", "Damper", 0.8);
 AddScript(weight, "Assets/Scripts/SpringBungee.cqs");
@@ -455,7 +467,7 @@ EntitySetComponentField(coil, "LineRenderer", "EndWidth", 0.022);
 EntitySetComponentField(coil, "LineRenderer", "StartColor", {r: 0.75, g: 0.77, b: 0.8, a: 1});
 EntitySetComponentField(coil, "LineRenderer", "EndColor", {r: 0.75, g: 0.77, b: 0.8, a: 1});
 FloorLabel("SPRING JOINT", 79.5, -8.45, true);
-// ---------------------------------------------------------------- 12 IK + kısıtlar
+// ---------------------------------------------------------------- 12 IK + constraints
 Station(12, "IK + CONSTRAINTS", "Animation Rigging: Two Bone IK hands and Multi-Aim head follow the orb; Aim and Look At constraints", 84, 14, false);
 var ikActor = Actor("IK Mannequin", 84, 0.3, 15.3, 180, "Mannequin_Male", "idle");
 var ikOrb = Mesh("IK Orb", "Sphere", 84, 1.38, 14.95, 0.26, 0.26, 0.26, "", Col(1.0, 0.55, 0.15));
@@ -467,7 +479,7 @@ EntitySetComponentField(ikOrb, "PointLight", "Color", {r: 1.0, g: 0.6, b: 0.25})
 EntitySetComponentField(ikOrb, "PointLight", "Intensity", 2.5);
 EntitySetComponentField(ikOrb, "PointLight", "Range", 3.0);
 AddScript(ikOrb, "Assets/Scripts/IKOrb.cqs");
-// Baş küreye bakar (Multi-Aim: kafa kemiğinin +Z ekseni yüz yönü, +Y yukarı)
+// The head looks at the sphere (Multi-Aim: the head bone's +Z axis is the face direction, +Y up)
 var headAim = CreateEntity("Head Aim");
 EntitySetParent(headAim, ikActor);
 EntityAddComponent(headAim, "MultiAimConstraint");
@@ -476,11 +488,11 @@ EntitySetComponentField(headAim, "MultiAimConstraint", "Target", ikOrb);
 EntitySetComponentField(headAim, "MultiAimConstraint", "AimAxis", "Z");
 EntitySetComponentField(headAim, "MultiAimConstraint", "UpAxis", "Y");
 EntitySetComponentField(headAim, "MultiAimConstraint", "MaxAngle", 75);
-// Eller: Two Bone IK, dirsek ipuçları arkada ve dışarıda; ağırlıkları IKOrb sürer
+// Hands: Two Bone IK, the elbow hints behind and outside; IKOrb drives their weights
 for (var hs = 0; hs < 2; hs++)
 {
     var sfx = hs == 0 ? "r" : "l";
-    var sx = hs == 0 ? 1.0 : -1.0;     // manken -Z'ye bakıyor: sağ eli +X tarafında
+    var sx = hs == 0 ? 1.0 : -1.0;     // the mannequin looks at -Z: its right hand on the +X side
     var tgt = CreateEntity("IK Target " + StringToUpper(sfx));
     EntitySetPosition(tgt, 84 + sx * 0.3, 1.3, 14.7);
     var hint = CreateEntity("Elbow Hint " + StringToUpper(sfx));
@@ -496,7 +508,7 @@ for (var hs = 0; hs < 2; hs++)
     EntitySetComponentField(ik, "TwoBoneIKConstraint", "TargetRotationWeight", 0.0);
     EntitySetComponentField(ik, "TwoBoneIKConstraint", "Weight", 0.0);
 }
-// Taretler küreyi namluyla izler (Aim Constraint: yerel -Z küreye)
+// The turrets follow the sphere with their barrels (Aim Constraint: local -Z to the sphere)
 func Turret(name, x, z, target)
 {
     var pedestalT = Mesh(name + " Base", "Cylinder", x, 0.3 + 0.4, z, 0.42, 0.8, 0.42, "", Col(0.16, 0.17, 0.19));
@@ -522,7 +534,8 @@ func Turret(name, x, z, target)
 }
 Turret("Turret A", 80.5, 16.6, ikOrb);
 Turret("Turret B", 87.5, 16.6, ikOrb);
-// Takip ışığı: Look At Constraint ile spot ışık küreyi aydınlatır (mankenin gölgesi zeminde dolaşır)
+// Follow light: a spot light lights the sphere with a Look At Constraint (the mannequin's shadow
+// wanders on the floor)
 Box("Spot Pole", 79.6, 0.3, 11.4, 0.12, 3.9, 0.12, GRID_DARK);
 var trackSpot = CreateEntity("Tracking Spot");
 EntitySetPosition(trackSpot, 79.6, 4.3, 11.4);
@@ -544,7 +557,7 @@ FloorLabel("AIM CONSTRAINT", 80.5, 15.0, false);
 FloorLabel("LOOK AT CONSTRAINT", 79.9, 9.6, false);
 // ---------------------------------------------------------------- 13 Render Target
 Station(13, "RENDER TARGETS", "cameras rendering into textures: a panning security camera and a top-down orthographic overview", 112, -14, true);
-// Ekranlar: çerçeve + ışıksız (Unlit) ekran yüzeyi; doku yolu rt://<Render Target adı>
+// Screens: a frame + an unlit (Unlit) screen surface; the texture path rt://<Render Target name>
 func Monitor(name, x, y, z, w, h, rt)
 {
     var bezel = Mesh(name + " Bezel", "Cube", x, y, z, w + 0.2, h + 0.2, 0.12, "", Col(0.035, 0.037, 0.042));
@@ -558,7 +571,8 @@ func Monitor(name, x, y, z, w, h, rt)
 }
 Monitor("Security Monitor", 108.7, 1.5, -16.6, 2.88, 1.62, "SecurityCam");
 Monitor("Overview Monitor", 115.5, 1.25, -16.6, 4.0, 1.0, "Overview");
-// Güvenlik kamerası: direk üstünde, batıdaki Eklemler istasyonuna bakar ve sağa sola tarar
+// A security camera: on a pole, looking at the Joints station to the west and panning left and
+// right
 Box("Security Pole", 106.4, 0.3, -9.4, 0.14, 3.0, 0.14, GRID_DARK);
 var secCam = CreateEntity("Security Camera");
 EntitySetPosition(secCam, 106.4, 3.45, -9.4);
@@ -566,7 +580,7 @@ EntityAddComponent(secCam, "Camera");
 EntitySetComponentField(secCam, "Camera", "Primary", false);
 EntitySetComponentField(secCam, "Camera", "FieldOfView", 24);
 EntitySetComponentField(secCam, "Camera", "FarClip", 400);
-EntitySetComponentField(secCam, "Camera", "NearClip", 0.3);   // kendi gövdesi / merceği görüntüye girmesin
+EntitySetComponentField(secCam, "Camera", "NearClip", 0.3);   // so its own body / lens does not enter the image
 EntityAddComponent(secCam, "RenderTarget");
 EntitySetComponentField(secCam, "RenderTarget", "Name", "SecurityCam");
 EntitySetComponentField(secCam, "RenderTarget", "Width", 768);
@@ -584,7 +598,7 @@ EntitySetParent(recLed, secCam);
 EntitySetRotation(secCam, -5, 79.5, 0);
 AddScript(secCam, "Assets/Scripts/SecurityCamPan.cqs");
 SetFields(secCam, {centerX: 112.0, centerZ: -14.0, amplitude: 12.0});
-// Tepeden ortografik genel görünüm (4:1 ekran = 256 x 64 m salon)
+// An orthographic overview from above (a 4:1 screen = a 256 x 64 m hall)
 var overCam = CreateEntity("Overview Camera");
 EntitySetPosition(overCam, 0, 160, 0);
 EntityAddComponent(overCam, "Camera");
@@ -611,7 +625,7 @@ EntitySetComponentField(field, "MultiMesh", "Color", {r: 0.35, g: 0.7, b: 1.0, a
 EntitySetComponentField(field, "MultiMesh", "Roughness", 0.4);
 EntitySetComponentField(field, "MultiMesh", "Mode", "Scatter");
 EntitySetComponentField(field, "MultiMesh", "Count", 12000);
-EntitySetComponentField(field, "MultiMesh", "Area", {x: 4.2, y: 1.0, z: 4.2});   // dönen küp bulutu
+EntitySetComponentField(field, "MultiMesh", "Area", {x: 4.2, y: 1.0, z: 4.2});   // a spinning cube cloud
 EntitySetComponentField(field, "MultiMesh", "ScaleRange", {x: 0.02, y: 0.05});
 EntitySetComponentField(field, "MultiMesh", "RandomYaw", true);
 EntitySetComponentField(field, "MultiMesh", "ColorVariation", 0.55);
@@ -620,7 +634,8 @@ EntityAddComponent(field, "Rotator");
 EntitySetComponentField(field, "Rotator", "RotationRate", {x: 0, y: 14, z: 0});
 var stats = InfoText("Instance Stats", "12000 INSTANCES  /  1 DRAW CALL", 115.3, 2.05, 14.8, false, 0.26, {r: 0.55, g: 0.85, b: 1.0, a: 1});
 AddScript(stats, "Assets/Scripts/InstanceStats.cqs");
-// LOD: aynı nesne üç derinlikte; yeşil küre (LOD 0), sarı silindir (LOD 1), kırmızı küp (LOD 2) ekrandaki boyuta göre
+// LOD: the same object at three depths; a green sphere (LOD 0), a yellow cylinder (LOD 1), a red cube (LOD 2) by the
+// size on screen
 var lodColors = [Col(0.3, 0.9, 0.4), Col(1.0, 0.8, 0.2), Col(1.0, 0.3, 0.25)];
 var lodMeshes = ["Sphere", "Cylinder", "Cube"];
 for (var lo = 0; lo < 3; lo++)
@@ -649,20 +664,22 @@ for (var lo = 0; lo < 3; lo++)
 }
 FloorLabel("MULTI MESH (GPU INSTANCING)", 115.3, 9.3, false);
 FloorLabel("LOD GROUP", 109.2, 8.9, false);
-// ---------------------------------------------------------------- 15 Yüzeyler
+// ---------------------------------------------------------------- 15 Surfaces
 Station(15, "SURFACES", "transparency, alpha clip (cutout), emissive + bloom, scrolling UVs, world-aligned vs object UVs", -84, -14, true);
 func Plinth(name, x, z) { var p = Box(name, x, 0.3, z, 1.3, 0.4, 1.3, GRID_DARK); return p; }
-// Saydam: cam küre, arkasındaki çizgili sütun camın ardından görünür
+// Transparent: a glass sphere, the striped column behind it is visible through the glass
 Plinth("Glass Plinth", -88.8, -14.6);
 var stripes = [Col(0.95, 0.3, 0.2), Col(0.95, 0.95, 0.95)];
 for (var st = 0; st < 6; st++) { Mesh("Glass Backdrop " + st, "Cube", -88.8, 0.85 + st * 0.3, -15.15, 1.15, 0.3, 0.08, "", stripes[st % 2]); }
-// Küre çizgili panonun hemen önünde; izleyici sağda durduğu için biraz sağa kaydırılmış (paralaks): pano camın ardından görünür
+// The sphere right in front of the striped board; shifted a little to the right since the viewer stands on the right
+// (parallax): the board is visible through the glass
 var glass = Mesh("Glass Sphere", "Sphere", -88.55, 1.45, -14.75, 0.85, 0.85, 0.85, "", {r: 0.55, g: 0.8, b: 1.0, a: 0.32});
 EntitySetComponentField(glass, "MeshRenderer", "Roughness", 0.04);
 EntitySetComponentField(glass, "MeshRenderer", "Metallic", 0.0);
 EntitySetComponentField(glass, "MeshRenderer", "CastShadows", false);
 FloorLabel("TRANSPARENT", -88.8, -11.6, true);
-// Alfa kırpma: tel örgü dokusundaki delikler kesilir (ışık ve gölge deliklerden geçer)
+// Alpha cutout: the holes in the wire mesh texture are cut (light and shadow pass through the
+// holes)
 Plinth("Fence Plinth", -86.4, -14.6);
 Box("Fence Post L", -87.2, 0.7, -14.6, 0.07, 1.7, 0.07, GRID_DARK);
 Box("Fence Post R", -85.6, 0.7, -14.6, 0.07, 1.7, 0.07, GRID_DARK);
@@ -674,7 +691,7 @@ EntitySetComponentField(fence, "MeshRenderer", "AlphaClipThreshold", 0.5);
 EntitySetComponentField(fence, "MeshRenderer", "Metallic", 0.7);
 EntitySetComponentField(fence, "MeshRenderer", "Roughness", 0.4);
 FloorLabel("ALPHA CLIP", -86.4, -10.6, true);
-// Işıyan yüzeyler + bloom: neon tüpler
+// Emissive surfaces + bloom: neon tubes
 Plinth("Neon Plinth", -84.0, -14.6);
 var neon = [Col(1.0, 0.15, 0.7), Col(0.1, 0.85, 1.0), Col(1.0, 0.8, 0.15)];
 for (var ni2 = 0; ni2 < 3; ni2++)
@@ -691,7 +708,7 @@ for (var ni2 = 0; ni2 < 3; ni2++)
     EntitySetComponentField(glow, "PointLight", "Range", 2.5);
 }
 FloorLabel("EMISSIVE + BLOOM", -84.0, -11.6, true);
-// Doku kaydırma: konveyör bandı (UVScroll Offset'i ilerletir)
+// Texture scroll: a conveyor belt (UVScroll advances the Offset)
 Plinth("Conveyor Plinth", -81.6, -14.6);
 var belt = Mesh("Conveyor Belt", "Cube", -81.6, 0.78, -14.6, 0.9, 0.1, 2.6, "", WHITE);
 EntitySetComponentField(belt, "MeshRenderer", "Texture", "Assets/Textures/ConveyorArrows.png");
@@ -704,7 +721,8 @@ for (var rl = 0; rl < 2; rl++)
     EntitySetRotation(roller, 0, 0, 90);
 }
 FloorLabel("UV SCROLL", -81.6, -10.6, true);
-// Dünyaya hizalı UV (doku ölçeği sabit) ile nesne UV'si (uzatınca doku da uzar)
+// World-aligned UVs (the texture scale fixed) against object UVs (the texture stretches when
+// stretched)
 Plinth("UV Plinth", -79.2, -14.6);
 var wuv = Mesh("World UV Block", "Cube", -79.6, 1.45, -14.6, 0.5, 1.9, 0.5, GRID_ORANGE, WHITE);
 var ouv = Mesh("Object UV Block", "Cube", -78.8, 1.45, -14.6, 0.5, 1.9, 0.5, "", WHITE);
@@ -754,7 +772,8 @@ var ci = CSGExhibit("CSG Intersection", -85.5, null);
 var ciRoot = CSGShape("CSG Intersection Shape", ci, "Box", "Union", 0, 0, 0, {x: 0.95, y: 0.95, z: 0.95}, 0);
 EntitySetPosition(ciRoot, 0, 0, 0);
 CSGShape("Intersect Sphere", ciRoot, "Sphere", "Intersection", 0, 0, 0, 0.64, 0);
-// Hızlı blokaj: duvar kutusundan kapı ve pencereler çıkarılır, dört kenarlı koni çatı eklenir
+// Quick blockout: the door and windows are subtracted from a wall box, a four-sided cone roof is
+// added
 var ch = CSGExhibit("CSG Blockout", -88.4, null);
 var chRoot = CSGShape("CSG House", ch, "Box", "Union", 0, 0, 0, {x: 1.5, y: 0.95, z: 1.2}, 0);
 EntitySetPosition(chRoot, 0, -0.1, 0);
@@ -779,9 +798,9 @@ FloorLabel("UNION", -79.6, 10.6, false);
 FloorLabel("SUBTRACTION", -82.5, 10.6, false);
 FloorLabel("INTERSECTION", -85.5, 10.6, false);
 FloorLabel("BLOCKOUT", -88.4, 10.6, false);
-// ---------------------------------------------------------------- 17 Tetikleyiciler + ışın
+// ---------------------------------------------------------------- 17 Triggers + rays
 Station(17, "TRIGGERS + RAYCASTS", "a raycast laser tripwire with an alarm, and a trigger volume counting the balls rolling through", -112, -14, true);
-// Lazer: verici +X yönünde Raycast yapar; aradaki kinematik blok ışını keser
+// Laser: the emitter does a Raycast in the +X direction; a kinematic block in between cuts the beam
 var emitter = Mesh("Laser Emitter", "Cube", -117.2, 1.1, -10.8, 0.3, 0.3, 0.3, "", Col(0.12, 0.12, 0.14));
 EntityAddComponent(emitter, "Rigidbody");
 EntitySetComponentField(emitter, "Rigidbody", "BodyType", "Static");
@@ -821,8 +840,9 @@ EntityAddComponent(blocker, "BoxCollider");
 AddScript(blocker, "Assets/Scripts/Oscillator.cqs");
 SetFields(blocker, {amplitude: 0.9, period: 4.0});
 FloorLabel("RAYCAST LASER", -114.6, -9.0, true);
-// Tetikleyici: toplar rampadan yuvarlanıp yarı saydam hacimden geçer; hacim içerideki topları sayar
-Ramp("Trigger Ramp", -114.4, 0.3, -15.6, 2.7, 1.3, 1.2, -90, GRID_DARK);   // -X yönünde yükselir: toplar +X'e (hacme) yuvarlanır
+// Trigger: balls roll down a ramp and pass through a semi-transparent volume; the volume counts the
+// balls inside
+Ramp("Trigger Ramp", -114.4, 0.3, -15.6, 2.7, 1.3, 1.2, -90, GRID_DARK);   // rises toward -X: the balls roll to +X (into the volume)
 var zone = Mesh("Trigger Volume", "Cube", -110.6, 1.0, -15.6, 1.8, 1.4, 1.6, "", {r: 0.25, g: 0.55, b: 1.0, a: 0.2});
 EntitySetComponentField(zone, "MeshRenderer", "Roughness", 0.1);
 EntitySetComponentField(zone, "MeshRenderer", "CastShadows", false);
@@ -834,14 +854,14 @@ Box("Trigger Stop", -107.2, 0.3, -15.6, 0.3, 0.4, 2.4, GRID_DARK);
 var ballCols = [Col(1, 0.35, 0.2), Col(0.3, 0.6, 1), Col(1, 0.85, 0.2), Col(0.4, 0.9, 0.45)];
 for (var tb = 0; tb < 4; tb++)
 {
-    var tball = DynBody("Trigger Ball " + tb, "Sphere", -116.75, 1.95 + tb * 0.42, -15.6, 0.36, 0.36, 0.36, ballCols[tb], 3);   // üst üste: rampanın tepesine sırayla düşer
+    var tball = DynBody("Trigger Ball " + tb, "Sphere", -116.75, 1.95 + tb * 0.42, -15.6, 0.36, 0.36, 0.36, ballCols[tb], 3);   // stacked: they drop onto the top of the ramp in turn
     EntitySetComponentField(tball, "MeshRenderer", "Roughness", 0.3);
 }
 var feeder = CreateEntity("Trigger Ball Feeder");
 AddScript(feeder, "Assets/Scripts/GroupReset.cqs");
 SetFields(feeder, {prefix: "Trigger Ball", interval: 7.0, stagger: 0.8, firstDelay: 0.3});
 FloorLabel("TRIGGER VOLUME", -110.6, -12.6, true);
-// ---------------------------------------------------------------- 18 Kuvvetler
+// ---------------------------------------------------------------- 18 Forces
 Station(18, "FORCES", "explosion force throws a crate pyramid; Constant Force balloons pull on Spring Joint strings", -112, 14, false);
 var blastCrates = 0;
 for (var br = 0; br < 4; br++)
@@ -875,7 +895,8 @@ var bsmoke = Particles("Blast Smoke", null, {RateOverTime: 0, StartLifetime: {x:
     SizeOverLifetimeEnabled: true, SizeOverLifetimeKeys: "0:0.6; 1:2.2", MaxParticles: 200});
 EntitySetPosition(bsmoke, -110.2, 0.7, 14.3);
 FloorLabel("EXPLOSION FORCE", -110.2, 9.4, false);
-// Balonlar: Constant Force yukarı çeker, Spring Joint (en çok ip boyu) zemindeki ağırlığa bağlar
+// Balloons: a Constant Force pulls up, a Spring Joint (at most the rope length) ties them to a
+// weight on the floor
 Box("Balloon Weight", -115.4, 0.3, 14.6, 0.5, 0.3, 0.5, GRID_DARK);
 var bcols = [Col(0.95, 0.15, 0.2), Col(1.0, 0.8, 0.1), Col(0.2, 0.5, 1.0)];
 for (var bl = 0; bl < 3; bl++)
@@ -912,7 +933,7 @@ for (var bl = 0; bl < 3; bl++)
     SetFields(balloon, {anchorX: ax, anchorY: 0.6, anchorZ: 14.6, radius: 0.34, phase: bl * 2.1, stringName: "Balloon String " + bl});
 }
 FloorLabel("CONSTANT FORCE + SPRING", -115.4, 9.4, false);
-// ---------------------------------------------------------------- 3D ses, Post Process Volume, Decal (orta koridor)
+// ---------------------------------------------------------------- 3D audio, Post Process Volume, Decal (the middle corridor)
 var speaker = Mesh("Speaker (3D Audio)", "Cube", -14, 0.6, 0, 0.8, 1.2, 0.6, "", Col(0.1, 0.1, 0.12));
 EntityAddComponent(speaker, "AudioSource");
 EntitySetComponentField(speaker, "AudioSource", "Clip", "Assets/Audio/music_box_loop.wav");

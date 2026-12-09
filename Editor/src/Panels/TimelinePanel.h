@@ -24,7 +24,7 @@ namespace Conqueror::Editor
         // Close the preview (before Play, on a scene change): the bound entities are restored
         void StopPreview();
 
-        // Otomasyon
+        // Automation
         bool SelectDirector(Entity e);
         bool CreateTimelineFor(Entity e, std::string* error = nullptr);
         bool AddTrack(TimelineTrackType type, const std::string& bindingName, std::string* error = nullptr);
@@ -86,7 +86,7 @@ namespace Conqueror::Editor
         std::vector<std::pair<uint64_t, std::shared_ptr<Scene>>> m_Snapshots;
 
         // View
-        float m_Zoom = 120.0f;            // piksel / saniye
+        float m_Zoom = 120.0f;            // pixels / second
         float m_ScrollTime = -0.2f;
         float m_LanesX0 = 0.0f;
         float m_HeaderWidth = 230.0f;

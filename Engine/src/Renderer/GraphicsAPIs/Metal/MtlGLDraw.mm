@@ -20,7 +20,7 @@ namespace Conqueror::MtlGL
             void Add(uint64_t v) { H = (H ^ v) * 1099511628211ull; }
         };
 
-        // Kodlayıcıya bağlı durum (gereksiz çağrıları önler); her yeni geçişte sıfırlanır
+        // The state bound to the encoder (avoids needless calls); reset on every new pass
         struct Bound
         {
             uint64_t Epoch = 0;
@@ -247,10 +247,10 @@ namespace Conqueror::MtlGL
             return t;
         }
 
-        // Bekleyen temizleme (bir sonraki geçişin yükleme eylemi)
+        // A pending clear (the next pass's load action)
         GLbitfield s_PendingClear = 0;
 
-        // ── Yardımcı çizimler (ölçekli / çevrilmiş kopya, kısmi temizleme, sunum) ──
+        // ── Helper draws (a scaled / flipped copy, a partial clear, present) ──
         const char* kHelperMSL = R"(
 #include <metal_stdlib>
 using namespace metal;
@@ -260,7 +260,8 @@ vertex VSOut cq_vs(uint vid [[vertex_id]], constant Params& p [[buffer(0)]])
 {
     float2 q = float2((vid << 1) & 2, vid & 2);
     VSOut o;
-    // Hedef viewport'u GL yönünde dolduran üçgen: q.y=0 -> viewport alt satırı (bellek satırı originY)
+    // A triangle filling the target viewport in GL orientation: q.y=0 -> the viewport's bottom row
+    // (memory row originY)
     o.pos = float4(q * 2.0 - 1.0, p.depth.x, 1.0);
     o.pos.y = -o.pos.y;
     o.uv = mix(p.uv.xy, p.uv.zw, q);
@@ -369,7 +370,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             return pso;
         }
 
-        // Açık kodlayıcıda yardımcı üçgen çiz (hedefler ve viewport çağıranda)
+        // Draw a helper triangle in the open encoder (the targets and viewport set by the caller)
         void HelperTriangle(id<MTLRenderCommandEncoder> enc, id<MTLRenderPipelineState> pso, const HelperParams& params, id<MTLTexture> src, bool linear)
         {
             [enc setRenderPipelineState:pso];
@@ -386,7 +387,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             s_Bound = Bound{};
         }
 
-        // Tek hedefe tam ekran kopya (yeni geçiş, hedef yüklenir)
+        // A fullscreen copy into a single target (a new pass, the target is loaded)
         void HelperBlit(Texture& dst, int level, int layer, int x0, int y0, int x1, int y1, const float uv[4], HelperPS ps, id<MTLTexture> src, bool linear)
         {
             if (!EnsureHelpers())
@@ -469,7 +470,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
     {
         auto& c = Ctx();
         if (c.Rendering && s_PendingClear)
-            EnsureRendering();   // bekleyen temizleme kaybolmasın
+            EnsureRendering();   // so a pending clear is not lost
         c.Rendering = false;
         c.RenderingKey = 0;
         c.RenderingFBO = UINT32_MAX;
@@ -521,10 +522,10 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             return false;
         if (!s_PendingClear && c.Rendering && c.RenderingKey == h.H && c.RenderingEpoch == core.EncoderEpoch() && core.RenderEncoder())
             return true;
-        // Sabit arabellek bağlamaları ve diğer durumlar kodlayıcıya bağlı: yeni geçiş
+        // The constant buffer bindings and the other states are tied to the encoder: a new pass
         MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
         BindEncoderTargets(pass, t, s_PendingClear);
-        pass.visibilityResultBuffer = c.Visibility;   // örtüşme sorguları
+        pass.visibilityResultBuffer = c.Visibility;   // occlusion queries
         s_PendingClear = 0;
         if (!core.BeginRender(pass))
             return false;
@@ -582,14 +583,14 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             anyInteger = anyInteger || c.RenderColorInteger[i];
         if ((full && (fullMask || !(mask & GL_COLOR_BUFFER_BIT))) || anyInteger || !EnsureHelpers())
         {
-            // Tam temizleme: geçişi yükleme eylemi = temizle ile yeniden aç
+            // A full clear: reopen the pass with load action = clear
             s_PendingClear = mask;
             core.EndEncoding();
             c.Rendering = false;
             EnsureRendering();
             return;
         }
-        // Kısmi (makaslı / renk maskeli) temizleme: dörtgen
+        // A partial (scissored / colour-masked) clear: a quad
         HelperTargets ht;
         for (uint32_t i = 0; i < c.RenderColorCount; ++i)
             ht.Color[i] = c.RenderColorFormats[i];
@@ -638,7 +639,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
 
     namespace
     {
-        // glDraw*Indirect (307): komutlar GL_DRAW_INDIRECT_BUFFER'da (Metal'de sayı arabelleği yok: Count sürümleri bulunmaz)
+        // glDraw*Indirect (307): the commands in GL_DRAW_INDIRECT_BUFFER (no count buffer in Metal: the Count versions do not
+        // exist)
         struct IndirectArgs
         {
             uint32_t Buffer = 0;
@@ -660,8 +662,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             return;
         if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && ToTopologyClass(mode) == MTLPrimitiveTopologyClassTriangle)
             return;
-        // Depolama kaynakları (307): yazılabilir görüntüler yazma kullanımlı dokuya, depolama / dolaylı arabelleklerin bekleyen CPU yazımları
-        // blit ile; ikisi de render kodlayıcısı açılmadan (blit onu kapatırdı)
+        // Storage resources (307): writable images to a texture with write usage, the pending CPU writes of the storage / indirect buffers
+        // with a blit; both before the render encoder opens (a blit would close it)
         const int imageUnits = (int)c.S.Compute.Images.size();
         for (const auto& ib : p->Images)
             if (Texture* t = GetTexture(c.S.Compute.Images[(size_t)std::clamp(ib.Unit, 0, imageUnits - 1)].Texture))
@@ -687,7 +689,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         VertexArray* vao = CurrentVAO();
         const uint64_t frame = core.FrameSerial();
 
-        // ── Köşe düzeni + arabellekler (öznitelik başına bir arabellek yuvası) ──
+        // ── Vertex layout + buffers (one buffer slot per attribute) ──
         MTLVertexDescriptor* vd = [MTLVertexDescriptor vertexDescriptor];
         Hasher layoutKey;
         uint32_t n = 0;
@@ -713,7 +715,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             }
             else
             {
-                // GL varsayılan özniteliği (0,0,0,1): sabit adımlı arabellek
+                // The GL default attribute (0,0,0,1): a constant-step buffer
                 attr.format = in.Integer ? MTLVertexFormatInt4 : MTLVertexFormatFloat4;
                 layout.stride = 16;
                 layout.stepFunction = MTLVertexStepFunctionConstant;
@@ -725,7 +727,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             ++n;
         }
 
-        // ── Sabit arabellekler (16 + yazmaç) ──
+        // ── Constant buffers (16 + register) ──
         for (const auto& blk : p->Blocks)
         {
             if (blk.Register >= MTL::kMaxConstantBuffers)
@@ -763,7 +765,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             }
         }
 
-        // ── Dokular + örnekleyiciler ──
+        // ── Textures + samplers ──
         auto boundAsTarget = [&](const Texture* t) {
             if (t == c.RenderDepth)
                 return true;
@@ -781,7 +783,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 const uint32_t texName = s.Target == GL_TEXTURE_CUBE_MAP ? c.S.TexCube[(size_t)unit] :
                                          s.Target == GL_TEXTURE_2D_MULTISAMPLE ? c.S.Tex2DMS[(size_t)unit] : c.S.Tex2D[(size_t)unit];
                 Texture* tex = GetTexture(texName);
-                // Bağlı hedef aynı geçişte örneklenemez (D3D katmanlarıyla aynı: boş doku)
+                // A bound target cannot be sampled in the same pass (the same as the D3D layers: an
+                // empty texture)
                 if (!tex || !tex->Image || (s.Target == GL_TEXTURE_CUBE_MAP) != (tex->Layers == 6) || tex->Integer != s.Integer || boundAsTarget(tex))
                     tex = s.Target == GL_TEXTURE_CUBE_MAP ? c.NullTextureCube : s.Integer ? c.NullTextureInt : c.NullTexture2D;
                 const Texture* params = tex;
@@ -814,7 +817,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             }
         }
 
-        // Depolama görüntüleri ve blokları (köşe / parça gölgelendiricisi)
+        // Storage images and blocks (vertex / fragment shader)
         for (const auto& ib : p->Images)
         {
             const GLEmu::ImageUnit& u = c.S.Compute.Images[(size_t)std::clamp(ib.Unit, 0, imageUnits - 1)];
@@ -848,7 +851,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             [enc setFragmentBytes:storageSizes length:sizeof(storageSizes) atIndex:MTL::kBufferSizeIndex];
         }
 
-        // ── Boru hattı durumu ──
+        // ── Pipeline state ──
         Hasher bk;
         bk.Add(c.S.Blend ? 1 : 0);
         if (c.S.Blend)
@@ -893,7 +896,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 const uint8_t m = c.S.ColorMaskBits[i];
                 ca.writeMask = ((m & 1) ? MTLColorWriteMaskRed : 0) | ((m & 2) ? MTLColorWriteMaskGreen : 0) | ((m & 4) ? MTLColorWriteMaskBlue : 0) |
                                ((m & 8) ? MTLColorWriteMaskAlpha : 0);
-                // Gölgelendiricinin yazmadığı hedef korunur
+                // A target the shader does not write is kept
                 if (!(p->ColorOutputMask & (1u << i)))
                     ca.writeMask = MTLColorWriteMaskNone;
             }
@@ -915,7 +918,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             s_Bound.Pipeline = pso;
         }
 
-        // Derinlik / şablon
+        // Depth / stencil
         const bool depthTest = c.S.DepthTest && c.RenderingHasDepth;
         const bool stencilTest = c.S.StencilTest && c.RenderingHasStencil;
         Hasher dk;
@@ -964,7 +967,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             s_Bound.StencilRef = ref;
         }
 
-        // Tarama durumu
+        // Raster state
         const int cull = !c.S.CullFace ? (int)MTLCullModeNone : c.S.CullMode == GL_FRONT ? (int)MTLCullModeFront :
                          c.S.CullMode == GL_FRONT_AND_BACK ? (int)MTLCullModeNone : (int)MTLCullModeBack;
         if (s_Bound.Cull != cull)
@@ -972,7 +975,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             [enc setCullMode:(MTLCullMode)cull];
             s_Bound.Cull = cull;
         }
-        // Y çevirmesi sarımı ters çevirir: GL_CCW ön yüz -> saat yönü
+        // The Y flip reverses the winding: GL_CCW front face -> clockwise
         const int winding = c.S.FrontFace == GL_CW ? (int)MTLWindingCounterClockwise : (int)MTLWindingClockwise;
         if (s_Bound.Winding != winding)
         {
@@ -985,13 +988,15 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             [enc setTriangleFillMode:(MTLTriangleFillMode)fill];
             s_Bound.Fill = fill;
         }
-        // GL birimleri en küçük çözünürlük adımıdır; 32F derinlikte Metal sabit kaydırmayı da benzer ölçekler
+        // The GL units are the smallest resolution step; with a 32F depth Metal scales the constant offset
+        // similarly
         if (c.S.PolygonOffsetFill)
             [enc setDepthBias:c.S.PolygonOffsetUnits slopeScale:c.S.PolygonOffsetFactor clamp:0.0f];
         else
             [enc setDepthBias:0.0f slopeScale:0.0f clamp:0.0f];
 
-        // Görünüm alanı / makas (bellek satırları GL satırlarıyla aynı); makas hedef sınırları içinde olmalı
+        // Viewport / scissor (the memory rows are the same as the GL rows); the scissor must be inside the
+        // target bounds
         MTLViewport vp{ (double)c.S.Viewport[0], (double)c.S.Viewport[1], (double)std::max(1, c.S.Viewport[2]), (double)std::max(1, c.S.Viewport[3]), 0.0, 1.0 };
         [enc setViewport:vp];
         int sx = 0, sy = 0, sw = (int)c.RenderWidth, sh = (int)c.RenderHeight;
@@ -1019,12 +1024,13 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             {
                 Buffer* eb = GetBuffer(vao->ElementBuffer);
                 if (!eb || indexType == GL_UNSIGNED_BYTE)
-                    return;   // 8 bit indeks dolaylı çizimde genişletilemez
+                    return;   // 8-bit indices cannot be widened in an indirect draw
                 ib = BufferBinding(*eb, 0, ioff);
                 if (!ib)
                     return;
             }
-            // Metal'de çoklu dolaylı çizim yok: komutlar tek tek (bağımsız değişken düzeni GL'inkiyle aynı)
+            // No multi indirect draw in Metal: the commands one by one (the argument layout is the same as
+            // GL's)
             for (GLsizei i = 0; i < ind->DrawCount; ++i)
             {
                 const uint64_t off = (uint64_t)std::max<int64_t>(ind->Offset, 0) + (uint64_t)i * (uint64_t)ind->Stride;
@@ -1047,7 +1053,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 return;
             if (indexType == GL_UNSIGNED_BYTE)
             {
-                // 8 bit indeks Metal'de yok: 16 bit'e genişletilmiş halka kopyası
+                // No 8-bit indices in Metal: a ring copy widened to 16 bits
                 const size_t start = (size_t)(uintptr_t)indices;
                 if (start + (size_t)count > eb->Shadow.size())
                     return;
@@ -1118,7 +1124,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             if (sameSize && noFlip && src->Samples > 1 && dst->Samples == 1 && src->Format == dst->Format && x0 == 0 && y0 == 0 && x1 == sw && y1 == sh &&
                 (int)std::max(1u, dst->Width >> dLevel) == sw && (int)std::max(1u, dst->Height >> dLevel) == sh)
             {
-                // Çoklu örnek çözümleme: boş geçiş, saklama eylemi = çözümle
+                // Multisample resolve: an empty pass, store action = resolve
                 MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
                 pass.colorAttachments[0].texture = src->Image;
                 pass.colorAttachments[0].loadAction = MTLLoadActionLoad;
@@ -1146,7 +1152,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                            destinationOrigin:MTLOriginMake((NSUInteger)(std::min(dx0, dx1) + (cx0 - x0)), (NSUInteger)(std::min(dy0, dy1) + (cy0 - y0)), 0)];
                 return;
             }
-            // Ölçekli / çevrilmiş / çözümlemeli kopya: yardımcı çizim
+            // A scaled / flipped / resolving copy: a helper draw
             if (dst->Integer || dst->Depth)
                 return;
             float uv[4] = { (float)sx0 / (float)sw, (float)sy0 / (float)sh, (float)sx1 / (float)sw, (float)sy1 / (float)sh };
@@ -1202,7 +1208,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                                destinationOrigin:MTLOriginMake(0, 0, 0)];
                 else if (full && src->Samples > 1 && dst->Samples == 1 && src->Format == dst->Format)
                 {
-                    // Çoklu örnek derinlik çözümleme: örnek 0 (şablon çözümlenmez)
+                    // Multisampled depth resolve: sample 0 (the stencil is not resolved)
                     MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
                     pass.depthAttachment.texture = src->Image;
                     pass.depthAttachment.loadAction = MTLLoadActionLoad;
@@ -1219,10 +1225,10 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         EndRendering();
     }
 
-    // ── Hesaplama gölgelendiricisi (307): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları ──
-    // Hesaplama kodlayıcısında: sabit arabellekler [[buffer(16 + yazmaç)]], dokular / örnekleyiciler, depolama görüntüleri (örneklenen dokulardan
-    // sonra) ve blokları [[buffer(0..)]]. Kaynak izleme (varsayılan) kodlayıcılar arası bağımlılıkları sıralar; aynı kodlayıcıdaki ardışık
-    // dispatch'ler seridir
+    // ── Compute shaders (307): NIS, CMAA2, FSR 2, ray tracing, GPU particles ──
+    // In the compute encoder: the constant buffers [[buffer(16 + register)]], the textures / samplers, the storage images (after the sampled
+    // textures) and blocks [[buffer(0..)]]. Resource tracking (the default) orders the dependencies between encoders; consecutive dispatches in the
+    // same encoder are serial
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset)
     {
         auto& c = Ctx();
@@ -1232,7 +1238,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             return;
         const uint64_t frame = core.FrameSerial();
         EndRendering();
-        // Blit gerektiren hazırlıklar (doku yükseltmesi, arabellek yüklemesi) hesaplama kodlayıcısı açılmadan
+        // The preparations that need a blit (texture upgrade, buffer upload) before the compute encoder opens
         const int imageUnits = (int)c.S.Compute.Images.size();
         for (const auto& ib : p->Images)
         {
@@ -1270,7 +1276,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             if (!StorageBuffer(*args))
                 return;
         }
-        // Sabit arabellekler ve global blok (halka; BufferBinding blit açabilir: kodlayıcıdan önce)
+        // The constant buffers and the global block (ring; BufferBinding may open a blit: before
+        // the encoder)
         struct CB { id<MTLBuffer> Buf; uint64_t Off; uint32_t Index; };
         std::vector<CB> cbs;
         for (const auto& blk : p->Blocks)
@@ -1348,7 +1355,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             if (ib.Writable)
                 written.push_back({ tex, level });
         }
-        // Depolama blokları ve (.length() kullanan çekirdekte) boyut tablosu: dizin başına bağlanan aralığın bayt boyu
+        // The storage blocks and (in a kernel using .length()) the size table: the byte size of the range bound per
+        // index
         uint32_t sizes[MTL::kConstantBufferBase] = {};
         for (const auto& sb : p->StorageBlocks)
         {
@@ -1364,7 +1372,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         }
         if (p->NeedsBufferSizes)
             [enc setBytes:sizes length:sizeof(sizes) atIndex:MTL::kBufferSizeIndex];
-        // 316: donanım ışın sorgusunun TLAS'ı (yoksa dispatch atlanır: arabellek dizini boş kalırdı)
+        // 316: the TLAS of the hardware ray query (otherwise the dispatch is skipped: the buffer
+        // index would stay empty)
         if (p->AccelStructBuffer >= 0 && !BindRayQueryTLAS(enc, (uint32_t)p->AccelStructBuffer))
         {
             CQ_CORE_WARN("[MtlGL] Compute dispatch skipped: no ray tracing acceleration structure is built");
@@ -1379,8 +1388,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             tex->DefinedLevels |= 1u << level;
     }
 
-    void MemoryBarrierGL(GLbitfield) {}   // kaynak izleme sıralar; aynı hesaplama kodlayıcısındaki dispatch'ler seri
-    void TextureBarrierGL() {}   // 381: kaynak izleme kodlayıcılar arası yazım -> okuma sırasını kendisi kurar
+    void MemoryBarrierGL(GLbitfield) {}   // resource tracking orders them; the dispatches in the same compute encoder are serial
+    void TextureBarrierGL() {}   // 381: resource tracking sets up the write -> read order between encoders itself
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t, int64_t)
@@ -1393,7 +1402,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         DrawImpl(mode, 0, 1, 1, indexed, indexType, nullptr, 0, &a);
     }
 
-    // Metal'de dolaylı çizim sayısı (Count) yok: glMulti*IndirectCount bulunmaz, motor CPU yoluna düşer
+    // No indirect draw count (Count) in Metal: glMulti*IndirectCount does not exist, the engine falls
+    // back to the CPU path
     bool BackendSupportsGL(const char* name)
     {
         return std::strcmp(name, "glMultiDrawElementsIndirectCount") != 0 && std::strcmp(name, "glMultiDrawArraysIndirectCount") != 0;
@@ -1403,7 +1413,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
 
     bool SerialCompletedGL(uint64_t serial) { return Core::Get().CompletedFrame() >= serial; }
 
-    // GPU'ya ait arabellek paylaşımlı bellekte: komutlar gönderilip beklenir, içerik doğrudan okunur
+    // A GPU-owned buffer is in shared memory: the commands are submitted and waited for, the
+    // contents are read directly
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out)
     {
         if (!b.GpuOwned)
@@ -1466,7 +1477,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 id<MTLRenderCommandEncoder> enc = core.BeginRender(pass);
                 MTLViewport vp{ 0.0, 0.0, (double)drawable.texture.width, (double)drawable.texture.height, 0.0, 1.0 };
                 [enc setViewport:vp];
-                // GL yönü (satır 0 = alt) -> ekran (satır 0 = üst): UV dikey ters
+                // GL orientation (row 0 = bottom) -> screen (row 0 = top): UV flipped vertically
                 HelperParams params{};
                 params.UV[0] = 0.0f;
                 params.UV[1] = 1.0f;

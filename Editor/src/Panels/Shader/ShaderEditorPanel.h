@@ -51,7 +51,7 @@ namespace Conqueror::Editor
         const Conqueror::Material* m_LastMaterial = nullptr;
         bool m_PreviewRotate = true;
         float m_PreviewTime = 0.0f;
-        // Derleme
+        // Compilation
         bool m_AutoCompile = true;
         uint64_t m_LastGraphHash = 0;
         float m_DirtyTimer = -1.0f;

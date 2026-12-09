@@ -283,7 +283,7 @@ script ShooterAI : ConquerorScript
         else
         {
             aim01 = MathLerp(aim01, 0.0, 1.0 - MathExp(-4.0 * dt));
-            // Devriye / arama: NavMesh yolu
+            // Patrol / search: a NavMesh path
             repath -= dt;
             if (repath <= 0.0 || pathIndex >= path.Count)
             {

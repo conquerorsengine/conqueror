@@ -19,7 +19,7 @@ namespace Conqueror
         Activation = 0,   // the entity is active during the clips
         Transform,        // position / rotation / scale keys
         Property,         // keys of any component field (float / vec / colour)
-        Audio,            // ses klipleri
+        Audio,            // audio clips
         Signal,           // markers: call a script method
         Animation,        // drives the Animator clip index and time
         Playable,         // Playable Asset / behaviour script clips (OnClipStart, OnClipUpdate, OnClipStop)

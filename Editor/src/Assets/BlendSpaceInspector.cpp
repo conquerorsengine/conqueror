@@ -130,7 +130,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
         bool changed = false;
         auto edit = [&] { BeginEdit(path); changed = true; };
 
-        // ---- Eksenler
+        // ---- Axes
         auto axisUI = [&](const char* id, const char* title, BlendSpaceAxis& axis) {
             ImGui::PushID(id);
             UI::SubHeader(title);
@@ -159,7 +159,7 @@ namespace Conqueror::Editor::BlendSpaceInspector
                     if (c)
                         clips.push_back(c->Name);
 
-        // ---- Izgara
+        // ---- Grid
         const float w = ImGui::GetContentRegionAvail().x;
         const float h = a.Is2D ? std::min(w, 300.0f) : 70.0f;
         const ImVec2 o = ImGui::GetCursorScreenPos();

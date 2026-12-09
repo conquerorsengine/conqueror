@@ -144,8 +144,8 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
       - name: Build
-        # Yalnız hatalar ve özet (binlerce üçüncü taraf uyarısı asıl hatayı gömüyordu); her proje /MP ile zaten tüm
-        # çekirdekleri kullanır, aynı anda en çok 2 proje (bellek tükenip cl.exe sessizce düşmesin)
+        # Only errors and the summary (thousands of third-party warnings buried the real error); every project already uses all
+        # cores with /MP, at most 2 projects at once (so memory does not run out and cl.exe does not silently die)
         run: cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
       - name: DXC runtime is next to the editor (Direct3D 12 ray tracing)
         shell: bash
@@ -154,7 +154,7 @@ jobs:
   windows-arm64:
     name: Windows on ARM (MSVC ARM64)
     runs-on: windows-11-arm
-    # İlk ARM64 Windows derlemeleri burada yapılıyor (yerelde ARM64 Windows yok): yeşile dönene kadar iş akışını düşürmez
+    # The first ARM64 Windows builds happen here (no ARM64 Windows locally): it does not fail the workflow until it turns green
     continue-on-error: true
     steps:
       - uses: actions/checkout@v5
@@ -162,7 +162,7 @@ jobs:
         shell: bash
         run: bash Tools/DXC/fetch-dxc.sh dxc arm64
       - name: Configure
-        # Görüntüdeki en yeni Visual Studio (windows-11-arm'da 2022 yok) CMake'in kendi seçimiyle
+        # The newest Visual Studio in the image (no 2022 on windows-11-arm) with CMake's own choice
         run: cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
       - name: Build
         run: cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
@@ -208,7 +208,7 @@ jobs:
           if [ $? -ne 0 ]; then
             cat ~/.cache/cq-build/regression/_Reg_ios_simulator.txt.result.txt
             grep -E "package_ios|error:|Error|FAILED|iOS" build/bin/Conqueror.log | tail -150
-            # Editör sonuç yazmadan kapanırsa (çökme / zaman aşımı) son satırlar nerede kaldığını gösterir
+            # If the editor closes without writing a result (a crash / timeout) the last lines show where it stopped
             echo "--- last editor log lines"
             tail -120 build/bin/Conqueror.log
             exit 1
@@ -224,13 +224,13 @@ jobs:
           if [ $? -ne 0 ]; then
             cat ~/.cache/cq-build/regression/_Reg_ios_simulator_ar.txt.result.txt
             grep -E "package_ios|error:|Error|FAILED|iOS" build/bin/Conqueror.log | tail -150
-            # Editör ilk karede takılırsa (307) son satırlar nerede beklediğini gösterir
+            # If the editor hangs on the first frame (307) the last lines show where it waits
             echo "--- last editor log lines"
             tail -120 build/bin/Conqueror.log
             exit 1
           fi
           app=$(ls -d ~/.cache/cq-build/regression/Reg_ios_simulator_ar/Builds/iOS/*.app | head -1)
-          # Önceki adımın 3D oyunu kapatılır (AR oyunu simülatörün Metal sunucusunu tek başına kullanır)
+          # The previous step's 3D game is closed (the AR game uses the simulator's Metal server alone)
           basic=$(ls -d ~/.cache/cq-build/regression/Reg_ios_simulator/Builds/iOS/*.app 2>/dev/null | head -1)
           close=""
           if [ -n "$basic" ]; then close="--close $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$basic/Info.plist")"; fi

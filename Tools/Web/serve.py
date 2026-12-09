@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Conqueror web oyununu yerelde sunar (Unity "Build And Run" gibi): doğru MIME türleri, .gz / .br dosyaları için
-Content-Encoding ve çok iş parçacıklı oyuncunun istediği COOP / COEP başlıkları.
+"""Serves a Conqueror web game locally (like Unity "Build And Run"): the right MIME types, Content-Encoding for .gz / .br files
+and the COOP / COEP headers the multi-threaded player needs.
 
-  python3 Tools/Web/serve.py <web-klasörü> [--port 8080] [--open]
+  python3 Tools/Web/serve.py <web-folder> [--port 8080] [--open]
 """
 
 import argparse

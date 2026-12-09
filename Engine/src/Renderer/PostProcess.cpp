@@ -26,7 +26,7 @@
 #include <glad/glad.h>
 #include <glm/gtc/packing.hpp>
 #include <glm/gtc/type_ptr.hpp>
-// SMAA alan / arama dokuları (Jimenez ve ark., MIT): iryoku/smaa Textures/*.h
+// The SMAA area / search textures (Jimenez et al., MIT): iryoku/smaa Textures/*.h
 #include "../../../External/smaa/Textures/AreaTex.h"
 #include "../../../External/smaa/Textures/SearchTex.h"
 #include "../../../External/NVIDIAImageScaling/NIS/NIS_Config.h"
@@ -43,7 +43,8 @@ namespace Conqueror
 {
     namespace
     {
-        // Ton eşlenmiş LDR karede (RunFinal) çözülen zamansal yükselticiler: TAA çözümünün yerini alır, kendi geçmişlerini tutar
+        // The temporal upscalers resolved on the tone-mapped LDR frame (RunFinal): they replace the TAA resolve and keep their
+        // own histories
         bool IsLDRTemporalUpscaler(UpscalerMode mode) { return mode == UpscalerMode::TAAU || mode == UpscalerMode::SGSR2; }
 
         std::unordered_map<std::string, std::shared_ptr<Shader>> s_Shaders;
@@ -59,14 +60,14 @@ namespace Conqueror
 
         bool Valid(const std::shared_ptr<Shader>& s) { return s && s->IsValid(); }
 
-        // Şu an sahnesi çizilen yığın (Temporal AA titreşimi için)
+        // The stack whose scene is being drawn right now (for the Temporal AA jitter)
         PostProcessStack* s_Current = nullptr;
 
-        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes);   // aşağıda (gölge kutularını birleştirir)
+        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes);   // below (merges the shadow boxes)
 
-        // SMAA T2x titreşimi ve SMAA alt örnek indisleri. SMAA.hlsl: jitters { (0.25, -0.25), (-0.25, 0.25) } ile
-        // subsampleIndices { (1, 1, 1, 0), (2, 2, 2, 0) } D3D doku uzayında (y aşağı); OpenGL doku uzayında y yukarı olduğundan
-        // titreşimin y bileşeni ters: (0.25, 0.25) -> S0, (-0.25, -0.25) -> S1
+        // The SMAA T2x jitter and the SMAA subsample indices. SMAA.hlsl: jitters { (0.25, -0.25), (-0.25, 0.25) } with
+        // subsampleIndices { (1, 1, 1, 0), (2, 2, 2, 0) } in D3D texture space (y down); since y is up in OpenGL texture space
+        // the y component of the jitter is flipped: (0.25, 0.25) -> S0, (-0.25, -0.25) -> S1
         glm::vec2 SMAAT2xJitter(uint32_t frame)
         {
             return (frame & 1u) ? glm::vec2(-0.25f, -0.25f) : glm::vec2(0.25f, 0.25f);
@@ -95,7 +96,7 @@ namespace Conqueror
             glBindTexture(GL_TEXTURE_2D, texture);
         }
 
-        // Kelvin benzeri sıcaklık/renk tonu -> beyaz dengesi çarpanı (Unity'nin basit yaklaşımı)
+        // A Kelvin-like temperature / tint -> white balance multiplier (Unity's simple approach)
         glm::vec3 WhiteBalance(float temperature, float tint)
         {
             float t = temperature * 0.6f;
@@ -104,13 +105,13 @@ namespace Conqueror
             warm.g *= 1.0f - g * 0.2f;
             warm.r *= 1.0f + g * 0.1f;
             warm.b *= 1.0f + g * 0.1f;
-            // parlaklığı koru
+            // keep the brightness
             float lum = 0.2126f * warm.r + 0.7152f * warm.g + 0.0722f * warm.b;
             return glm::max(warm / std::max(lum, 0.01f), glm::vec3(0.0f));
         }
     }
 
-    // ================================================================== PostProcess (paylaşılan)
+    // ================================================================== PostProcess (shared)
 
     void PostProcess::Init()
     {
@@ -331,8 +332,8 @@ namespace Conqueror
 
     void PostProcessStack::TrimTargetPools(bool all)
     {
-        // Havuz sınırı: bir dakikadan uzun kullanılmayan ya da toplamı 384 MB'ı aşan efekt hedefleri (en eskisinden başlayarak) silinir;
-        // en çok 3 sahne hedefi takımı ve 2 kapsam tamponu bekletilir
+        // The pool limit: effect targets unused for more than a minute or whose total exceeds 384 MB are deleted (starting from the
+        // oldest); at most 3 scene target sets and 2 coverage buffers are kept waiting
         constexpr uint32_t kMaxAge = 3600;
         constexpr uint64_t kMaxBytes = 384ull << 20;
         uint64_t bytes = 0;
@@ -394,7 +395,7 @@ namespace Conqueror
             glBindFramebuffer(GL_FRAMEBUFFER, rt.Framebuffer);
         else
         {
-            m_SyncAfterRebuild = 3;   // yeni ayrım: ilk kullanımda sürücü yarışı (f016b689)
+            m_SyncAfterRebuild = 3;   // a new allocation: the driver race at first use (f016b689)
             glGenTextures(1, &rt.Texture);
             glBindTexture(GL_TEXTURE_2D, rt.Texture);
             glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, (GLsizei)rt.Width, (GLsizei)rt.Height);
@@ -410,10 +411,11 @@ namespace Conqueror
             CQ_CORE_ERROR("PostProcess: incomplete render target {0}x{1}", rt.Width, rt.Height);
         else
         {
-            // Yeni doku GPU belleğinde önceden kalan içerikle başlar (eski karelerin, başka dokuların parçaları; AMD'de 32x32 bloklar):
-            // oluşturulur oluşturulmaz sıfırlanır. Temizlenmeden okunan bir hedef (TAA geçmişi / durumu, tepki maskesi, hareket
-            // vektörü) oyunda nadiren küplerin üstünde bloklar halinde başka bir görüntü (dama tahtası, saydam görünüm) gösterebiliyordu.
-            // Sıfır geçmişin uzaklığı 0'dır: TAA onu hiçbir yüzeyle eşleştirmez. Kırpma ve renk maskesi o an ne olursa olsun tamamı yazılır
+            // A new texture starts with the contents left in GPU memory (pieces of old frames, of other textures; 32x32 blocks on AMD): it
+            // is cleared as soon as it is created. A target read without being cleared (the TAA history / state, the reactive mask, the
+            // motion vectors) could rarely show another image in blocks on top of the cubes in the game (a checkerboard, a transparent
+            // look). The distance of a zero history is 0: TAA matches it with no surface. The whole is written regardless of the scissor
+            // and colour mask at that moment
             const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
             GLboolean mask[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
             glGetBooleanv(GL_COLOR_WRITEMASK, mask);
@@ -448,17 +450,19 @@ namespace Conqueror
     {
         CQ_PROFILE_SAMPLE("Render.EnsureTargets", Rendering);
         uint32_t samples = m_WantSamples > 0 ? m_WantSamples : 1;
-        // Temporal AA kendi kenar yumuşatmasını yapar: MSAA ile birlikte gereksiz maliyet (TXAA hariç: MSAA + zamansal süzgeç)
+        // Temporal AA does its own anti-aliasing: an unnecessary cost together with MSAA (except TXAA: MSAA + a temporal
+        // filter)
         if (m_WantTAA && !m_WantTXAA && !m_WantMultisampleTAA)
             samples = 1;
-        // EQAA / CSAA: sahne ayrı (kapsam örnekli renderbuffer) çerçeve tamponuna çizilir; sahne hedefi çözülmüş tek örnek
+        // EQAA / CSAA: the scene is drawn into a separate framebuffer (a renderbuffer with coverage samples); the scene
+        // target is the resolved single sample
         if (m_WantCoverageSamples > 0)
             samples = 1;
         samples = std::min<uint32_t>(samples, (uint32_t)std::max(1, AntiAliasing::GetRealCaps().MaxSamples));
-        // Albedo eki normal ekini gerektirir (ek sırası sabit: 1 normal, 2 albedo). Temporal AA da normal ekinin w'sindeki
-        // hareket bayrağını okur (hareket eden nesne iz bırakmasın)
-        // 290: AO açıkken dolaylı aydınlık eki (4); ek sırası sabit olduğundan 1-3 de oluşturulur. 5 renk eki çizemeyen sistemde (ES 3.0 /
-        // WebGL 2'nin alt sınırı 4) AO eskisi gibi bütün renge uygulanır
+        // The albedo attachment needs the normal attachment (the attachment order is fixed: 1 normal, 2 albedo). Temporal AA also reads
+        // the motion flag in the normal attachment's w (so a moving object leaves no trail)
+        // 290: with AO on, the indirect lighting attachment (4); since the attachment order is fixed, 1-3 are created too. On a system
+        // that cannot draw 5 colour attachments (the lower limit of ES 3.0 / WebGL 2 is 4) AO is applied to the whole colour as before
         static GLint s_MaxDrawBuffers = 0;
         if (s_MaxDrawBuffers == 0)
         {
@@ -469,7 +473,8 @@ namespace Conqueror
         }
         const bool wantIndirect = m_WantIndirect && s_MaxDrawBuffers >= 5;
         const bool wantNormals = m_WantNormals || m_WantAlbedo || m_WantTAA || m_WantGeometry || wantIndirect;
-        // TAA: güneş gölgesi eki (3) de yazılır; ek sırası sabit olduğundan albedo eki (2) de oluşturulur
+        // TAA: the sun shadow attachment (3) is written too; since the attachment order is fixed, the
+        // albedo attachment (2) is created too
         const bool wantShadowMask = m_WantTAA || wantIndirect;
         const bool wantAlbedo = m_WantAlbedo || wantShadowMask;
         const bool coverageOk = m_CoverageSamples == m_WantCoverageSamples;
@@ -477,19 +482,21 @@ namespace Conqueror
             m_HasAlbedo == wantAlbedo && m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk)
             return;
 
-        // Sahne hedefleri yeniden kuruluyor (boyut, örnek sayısı ya da ek değişti): zamansal geçmişler eski hedeflere aittir, hepsi baştan
-        // başlar. Eskiden yalnız boyut değişince sıfırlanıyordu: aynı boyutta ek / örnek değişince TAA, SSGI ve bulut geçmişi geçerli
-        // sayılıp yeni hedeflerle uyuşmayan eski içeriği okuyabiliyordu
-        // 386: yalnız boyut değiştiyse (ekler / örnekler aynı) yerel TAA'nın geçmişi taşınır: geçmiş ekranın aynı görüş alanını tutar, önceki
-        // karenin matrisiyle izdüşürülen piksel eski boyuttaki dokudan UV ile okunur. Eskiden geçmiş atılıp görünüm aynı karede 15 kez
-        // yeniden çiziliyordu (ısınma): Maximize On Play'e basınca editör ~0.2-0.5 sn donuyordu
+        // The scene targets are being rebuilt (the size, sample count or attachments changed): the temporal histories belong to the old
+        // targets and all restart. They used to be reset only when the size changed: when an attachment / sample count changed at the same
+        // size, the TAA, SSGI and cloud histories counted as valid and could read old contents not matching the new targets
+        // 386: if only the size changed (the same attachments / samples) native TAA's history is carried over: the history holds the same
+        // field of view of the screen, and a pixel reprojected with the previous frame's matrix is read by UV from the texture at the old
+        // size. The history used to be dropped and the view redrawn 15 times in the same frame (the warm-up): pressing Maximize On Play froze
+        // the editor for ~0.2-0.5 s
         const bool sizeOnly = m_SceneFramebuffer && m_Samples == samples && m_HasNormals == wantNormals && m_HasAlbedo == wantAlbedo &&
                               m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && (m_Width != width || m_Height != height);
         const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAARanFrame + 1u == m_FrameIndex;
         const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAAURanFrame + 1u == m_FrameIndex;
         ResetTemporalHistory();
-        // Isınma yalnız geçmiş oturmuşken (son yeniden başlamadan beri en az 48 kare) yayılır: Play'in ilk karesi gizli sekmede eski boyutta
-        // çizilip sonraki karede boyut değişince geçmiş henüz bir karelikti, ilk görünen kareler oturmamış geliyordu
+        // The warm-up is spread only while the history is settled (at least 48 frames since the last restart): the first frame of Play was
+        // drawn at the old size in a hidden tab, and when the size changed on the next frame the history was only one frame old, so the
+        // first visible frames came unsettled
         m_SizeOnlyRebuild = sizeOnly && m_FrameIndex >= m_LastTemporalStartFrame + 48u;
         if (carryTAA)
         {
@@ -514,7 +521,8 @@ namespace Conqueror
         FramebufferSpecification spec;
         spec.Width = width;
         spec.Height = height;
-        // SSR / SSGI açıkken ek renk ekleri: PBR shader'ları normal / pürüzlülük / metaliklik ve albedo yazar
+        // Extra colour attachments while SSR / SSGI are on: the PBR shaders write the normal / roughness /
+        // metallic and the albedo
         if (m_HasIndirect)
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::R8,
                                  FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::Depth };
@@ -528,10 +536,11 @@ namespace Conqueror
         else
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::Depth };
         spec.Samples = samples;
-        // 347 / 350 / 346: hedefler silinip yenisi ayrılınca AMD Polaris (radeonsi, Mesa 25.3) ilk saniyede bazı karelerde sahnenin
-        // nesnelerini (piramit, duvarlar, merdiven; gölgeleri kalıyor) ya da ekran karolarını çizmiyordu. Sürücü silinen tamponları
-        // ~0,5 s içinde yeni ayrımlara veriyor; FSR AA + NIS <-> EQAA gibi sık değişimde (iç çözünürlük de değişir) bozukluk sıklaşıyor,
-        // aralıklar uzayınca azalıyordu. Eski takım havuzda bekletilir, geri dönülünce aynısı kullanılır: hiç yeni ayrım yapılmaz
+        // 347 / 350 / 346: when targets were deleted and new ones allocated, AMD Polaris (radeonsi, Mesa 25.3) did not draw some of the
+        // scene's objects (the pyramid, the walls, the stairs; their shadows stayed) or screen tiles in some frames in the first second.
+        // The driver gives the deleted buffers to new allocations within ~0.5 s; with frequent switches like FSR AA + NIS <-> EQAA (the
+        // internal resolution changes too) the corruption became more frequent, and less so as the intervals grew. The old set is kept
+        // waiting in the pool and reused when switching back: no new allocation is made at all
         m_ScenePool.push_back({ m_SceneFramebuffer, m_ResolvedFramebuffer, m_PoolClock });
         m_SceneFramebuffer.reset();
         m_ResolvedFramebuffer.reset();
@@ -554,8 +563,9 @@ namespace Conqueror
         m_ScenePool.erase(std::remove_if(m_ScenePool.begin(), m_ScenePool.end(), [](const PooledScene& p) { return !p.Scene; }), m_ScenePool.end());
         if (!m_SceneFramebuffer)
         {
-            // Sürücü yarışı yalnız yeni ayrılan hedeflerin ilk kullanımında (f016b689): havuzdan geri gelen takımda GPU beklenmez.
-            // 386: eskiden her yeniden kurulumda bekleniyordu; Maximize On Play'den çıkarken (havuzdaki eski boyut) 3 karede 20-50 ms
+            // The driver race only at the first use of newly allocated targets (f016b689): the GPU is not waited for on a set
+            // returning from the pool. 386: it used to be waited for on every rebuild; 20-50 ms over 3 frames when leaving Maximize
+            // On Play (the old size in the pool)
             m_SyncAfterRebuild = 3;
             m_SceneFramebuffer = Framebuffer::Create(spec);
             if (samples > 1)
@@ -568,10 +578,10 @@ namespace Conqueror
 
         const uint32_t halfW = std::max(width / 2, 1u);
         const uint32_t halfH = std::max(height / 2, 1u);
-        // 326: SSAO tam çözünürlükte (Godot'nun / HDRP'nin "Full Resolution" seçeneği, Unreal'ın tam çözünürlükte birleştirmesi gibi).
-        // Yarım çözünürlükte gürültünün deseni ekranda iki kat büyüyor, onu silen bulanıklaştırma ~10 piksele yayılıyordu: AO görünümünde
-        // uzaktaki küplerin ve merdivenin çevresi bulanık ve gri haleliydi. Işın izlemeli AO (ışın başına pahalı) yarım çözünürlükte kalır;
-        // ikisi de derinliğe duyarlı büyütülür (Include/AOUpsample.glsl)
+        // 326: SSAO at full resolution (like the "Full Resolution" option of Godot / HDRP, Unreal's full-resolution composite). At half
+        // resolution the noise pattern grew twice as large on screen, and the blur erasing it spread over ~10 pixels: in the AO view the
+        // surroundings of the distant cubes and the stairs were blurry with a grey halo. Ray-traced AO (expensive per ray) stays at half
+        // resolution; both are upsampled depth-aware (Include/AOUpsample.glsl)
         CreateTarget(m_AO, halfW, halfH, GL_R8);
         CreateTarget(m_AOFull, width, height, GL_R8);
         CreateTarget(m_AOBlur, width, height, GL_R8);
@@ -598,7 +608,8 @@ namespace Conqueror
         CreateTarget(m_Temp, width, height, GL_RGBA8);
         CreateTarget(m_Temp2, width, height, GL_RGBA8);
 
-        // EQAA / CSAA çerçeve tamponu (sahne hedefinin eklerinin kapsam örnekli kopyası)
+        // The EQAA / CSAA framebuffer (a copy of the scene target's attachments with coverage
+        // samples)
         if (m_CoverageFramebuffer)
         {
             m_CoveragePool.push_back({ m_CoverageFramebuffer, m_CoverageRenderbuffers, m_CoverageFormats, m_CoverageWidth, m_CoverageHeight,
@@ -624,7 +635,8 @@ namespace Conqueror
     {
         const AntiAliasing::Caps& caps = AntiAliasing::GetRealCaps();
         const uint32_t coverage = m_WantCoverageSamples;
-        // Renk depolama örneği kapsamın yarısı (EQAA 8 kapsam / 4 renk; CSAA 16 kapsam / 8 renk)
+        // The colour storage samples are half of the coverage (EQAA 8 coverage / 4 colour; CSAA 16
+        // coverage / 8 colour)
         const uint32_t color = std::max(1u, coverage / 2);
         m_CoverageNV = !caps.AMDAdvancedMS && caps.NVCoverage;
         if (!caps.AMDAdvancedMS && !caps.NVCoverage)
@@ -652,7 +664,7 @@ namespace Conqueror
         m_CoverageFormats = formats;
         m_CoverageWidth = width;
         m_CoverageHeight = height;
-        m_SyncAfterRebuild = 3;   // yeni ayrım: ilk kullanımda sürücü yarışı (f016b689)
+        m_SyncAfterRebuild = 3;   // a new allocation: the driver race at first use (f016b689)
         glCreateFramebuffers(1, &m_CoverageFramebuffer);
         std::vector<GLenum> drawBuffers;
         for (size_t i = 0; i <= formats.size(); ++i)
@@ -669,7 +681,8 @@ namespace Conqueror
             }
             else
             {
-                // Derinlik / şablonda depolama örneği kapsama eşit olmalı (AMD_framebuffer_multisample_advanced)
+                // In depth / stencil the storage samples must equal the coverage
+                // (AMD_framebuffer_multisample_advanced)
                 glNamedRenderbufferStorageMultisampleAdvancedAMD(rb, (GLsizei)coverage, (GLsizei)(depth ? coverage : color), fmt, (GLsizei)width, (GLsizei)height);
             }
             glNamedFramebufferRenderbuffer(m_CoverageFramebuffer, depth ? GL_DEPTH_STENCIL_ATTACHMENT : (GLenum)(GL_COLOR_ATTACHMENT0 + i), GL_RENDERBUFFER, rb);
@@ -704,7 +717,8 @@ namespace Conqueror
     {
         if (m_SMAAAreaTex && m_SMAASearchTex)
             return;
-        // Satırlar bellekteki sırayla yüklenir (v = 0 ilk satır); SMAA kodu bu düzeni kendi koordinat hesabıyla bekler
+        // The rows are uploaded in memory order (v = 0 the first row); the SMAA code expects this layout with its own
+        // coordinate computation
         glCreateTextures(GL_TEXTURE_2D, 1, &m_SMAAAreaTex);
         glTextureStorage2D(m_SMAAAreaTex, 1, GL_RG8, AREATEX_WIDTH, AREATEX_HEIGHT);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -727,7 +741,8 @@ namespace Conqueror
     {
         if (m_NISCoefScaler && m_NISCoefUSM && m_NISConstants)
             return;
-        // Satır başına bir evre (64), satırda 8 katsayı = 2 RGBA32F texel (NIS örneğindeki düzen)
+        // One phase per row (64), 8 coefficients per row = 2 RGBA32F texels (the layout in the NIS
+        // sample)
         auto makeCoef = [](uint32_t& tex, const float (*coef)[kFilterSize]) {
             glCreateTextures(GL_TEXTURE_2D, 1, &tex);
             glTextureStorage2D(tex, 1, GL_RGBA32F, (GLsizei)(kFilterSize / 4), (GLsizei)kPhaseCount);
@@ -762,7 +777,7 @@ namespace Conqueror
         DestroyCMAA2Resources();
         m_CMAA2Width = width;
         m_CMAA2Height = height;
-        // Kenarlar: iki pikselin 4 bitlik kenar bilgisi bir texelde (yarım genişlik); liste başları: 2x2 dörtlü başına
+        // Edges: the 4-bit edge info of two pixels in one texel (half width); list heads: per 2x2 quad
         glCreateTextures(GL_TEXTURE_2D, 1, &m_CMAA2Edges);
         glTextureStorage2D(m_CMAA2Edges, 1, GL_R32UI, (GLsizei)((width + 1) / 2), (GLsizei)height);
         glCreateTextures(GL_TEXTURE_2D, 1, &m_CMAA2Heads);
@@ -772,11 +787,11 @@ namespace Conqueror
         const GLsizeiptr pixels = (GLsizeiptr)width * (GLsizeiptr)height;
         const GLsizeiptr quads = (GLsizeiptr)((width + 1) / 2) * (GLsizeiptr)((height + 1) / 2);
         const GLsizeiptr sizes[5] = {
-            pixels * 4,    // şekil adayları (piksel başına en çok bir)
-            quads * 4,     // ertelenmiş karışım konumları (dörtlü başına en çok bir)
-            pixels * 8,    // karışım öğeleri (uvec2; taşarsa gölgelendirici atlar)
-            16 * 4,        // sayaçlar
-            4 * 4          // dolaylı gönderim argümanları
+            pixels * 4,    // shape candidates (at most one per pixel)
+            quads * 4,     // deferred blend locations (at most one per quad)
+            pixels * 8,    // blend items (uvec2; the shader skips if it overflows)
+            16 * 4,        // counters
+            4 * 4          // indirect dispatch arguments
         };
         glCreateBuffers(5, m_CMAA2Buffers);
         for (int i = 0; i < 5; ++i)
@@ -796,8 +811,8 @@ namespace Conqueror
         if (!Valid(edges) || !Valid(args) || !Valid(process) || !Valid(apply))
             return;
         EnsureCMAA2Resources(m_Width, m_Height);
-        // Bağlamalar (HLSL kayıtlarıyla aynı): görüntüler u0 renk, u1 kenarlar, u5 liste başları; tamponlar u2 adaylar,
-        // u3 konumlar, u4 öğeler, u6 sayaçlar, u7 dolaylı argümanlar; renk dokusu t0 -> doku birimi 8
+        // Bindings (the same as the HLSL registers): images u0 colour, u1 edges, u5 list heads; buffers u2 candidates,
+        // u3 locations, u4 items, u6 counters, u7 indirect arguments; the colour texture t0 -> texture unit 8
         glBindImageTexture(0, texture, 0, GL_FALSE, 0, GL_READ_WRITE, GL_RGBA8);
         glBindImageTexture(1, m_CMAA2Edges, 0, GL_FALSE, 0, GL_READ_WRITE, GL_R32UI);
         glBindImageTexture(5, m_CMAA2Heads, 0, GL_FALSE, 0, GL_READ_WRITE, GL_R32UI);
@@ -806,7 +821,7 @@ namespace Conqueror
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, ssboBinding[i], m_CMAA2Buffers[i]);
         glBindTextureUnit(8, texture);
         glBindBuffer(GL_DISPATCH_INDIRECT_BUFFER, m_CMAA2Buffers[4]);
-        // Motorun gölgelendirici yolu görüntü / örnekleyici layout(binding)'ini siler (ada göre atanır): birimler her çekirdekte
+        // The engine's shader path removes the image / sampler layout(binding) (assigned by name): the units in every kernel
         auto bindUnits = [](const std::shared_ptr<Shader>& sh)
         {
             sh->SetInt("g_inoutColorWriteonly", 0);
@@ -815,25 +830,26 @@ namespace Conqueror
             sh->SetInt("SPIRV_Cross_Combinedg_inoutColorReadonlySPIRV_Cross_DummySampler", 8);
         };
         const GLbitfield storage = GL_SHADER_STORAGE_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT;
-        // 1) Kenar algılama: 16x16 iş parçacığı, kenar şeridi hariç 14x14'ü 2x2 piksel işler (28x28 piksel / grup)
+        // 1) Edge detection: 16x16 threads, 14x14 of them (except the border strip) process 2x2 pixels (28x28
+        // pixels / group)
         edges->Bind();
         bindUnits(edges);
         glDispatchCompute((m_Width + 27) / 28, (m_Height + 27) / 28, 1);
         glMemoryBarrier(storage);
-        // 2) Şekil adayları için dolaylı gönderim argümanları
+        // 2) The indirect dispatch arguments for the shape candidates
         args->Bind();
         glDispatchCompute(2, 1, 1);
         glMemoryBarrier(storage | GL_COMMAND_BARRIER_BIT);
-        // 3) Adaylar: şekiller izlenir, karışım renkleri ertelenmiş listeye
+        // 3) Candidates: the shapes are traced, the blend colours to the deferred list
         process->Bind();
         bindUnits(process);
         glDispatchComputeIndirect(0);
         glMemoryBarrier(storage);
-        // 4) Ertelenmiş uygulama için argümanlar (sayaçlar sonraki kare için sıfırlanır)
+        // 4) The arguments for the deferred application (the counters are reset for the next frame)
         args->Bind();
         glDispatchCompute(1, 2, 1);
         glMemoryBarrier(storage | GL_COMMAND_BARRIER_BIT);
-        // 5) Karışım renkleri görüntüye yazılır (değişmeyen pikseller olduğu gibi kalır)
+        // 5) The blend colours are written into the image (unchanged pixels stay as they are)
         apply->Bind();
         bindUnits(apply);
         glDispatchComputeIndirect(0);
@@ -873,8 +889,8 @@ namespace Conqueror
         m_BeganConfig = WantedSceneConfig();
         m_BeganConfigValid = true;
         m_IndirectClearPending = true;
-        // İç çözünürlük: süper örneklemede (SSAA / OGSSAA / FSAA) büyük, yükselticilerde (FSR / NIS / CAS) küçük; son geçiş çıktıya
-        // süzer (küçültme ya da EASU / CAS büyütme)
+        // The internal resolution: large with supersampling (SSAA / OGSSAA / FSAA), small with the upscalers (FSR / NIS / CAS); the
+        // last pass filters into the output (downscaling or EASU / CAS upscaling)
         m_OutputWidth = width;
         m_OutputHeight = height;
         m_RenderScale = m_PointUpscale ? 1.0f : m_WantRenderScale;
@@ -897,7 +913,7 @@ namespace Conqueror
         }
         else
             m_SceneFramebuffer->Bind();
-        // SGSSAA / RGSS: parça gölgelendirici her MSAA örneğinde ayrı çalışır (gerçek süper örnekleme)
+        // SGSSAA / RGSS: the fragment shader runs separately on every MSAA sample (real supersampling)
         m_SampleShading = m_WantSampleShading && m_Samples > 1 && AntiAliasing::GetRealCaps().SampleShading;
         if (m_SampleShading)
         {
@@ -909,9 +925,10 @@ namespace Conqueror
         m_TAAVariant = m_WantTAAVariant;
         s_Current = this;
         m_ReactiveUsed = false;
-        // Temporal AA: Halton(2,3) dizisiyle 16 karelik alt piksel titreşimi. 8 konum küçük nesnelerin / küçük pencerede
-        // kenarların örtüsünü 8 kaba basamağa bölüyordu (hafif merdiven); durunca birikim uzun olduğundan 16'nın ortalaması alınır
-        // Hata ayıklama görünümünde (275) titreşim kapalı; sahne hedefinin ekleri ise son ışıklı karedeki gibi kalır
+        // Temporal AA: a 16-frame subpixel jitter with the Halton(2,3) sequence. 8 positions split the coverage of small objects /
+        // edges in a small window into 8 coarse steps (a slight staircase); since the accumulation is long when still, the mean of
+        // 16 is taken
+        // In the debug view (275) the jitter is off; the scene target's attachments stay as in the last lit frame
         m_JitterActive = m_WantTAA && !m_HoldTemporalHistory;
         m_StabilityActive = m_WantStability;
         if (!m_StabilityActive)
@@ -921,25 +938,26 @@ namespace Conqueror
             glm::vec2 pixel;
             if (m_TAAVariant == 1)
             {
-                // TSAA: iki konum (çapraz beşli düzen), karede bir değişir
+                // TSAA: two positions (a diagonal quincunx layout), changing every other frame
                 pixel = (m_FrameIndex & 1u) ? glm::vec2(0.25f, -0.25f) : glm::vec2(-0.25f, 0.25f);
             }
             else if (m_TAAVariant == 3)
             {
-                // SMAA T2x: iki konum (±0.25 piksel çapraz), SMAA'nın alt örnek indisleriyle eşleşir (RunFinal)
+                // SMAA T2x: two positions (±0.25 pixels diagonal), matching SMAA's subsample indices (RunFinal)
                 pixel = SMAAT2xJitter(m_FrameIndex);
             }
             else if (m_TAAVariant == 4)
             {
-                // FSR 2: SDK'nın titreşim dizisi (evre sayısı 8 x (çıktı / iç)²)
+                // FSR 2: the SDK's jitter sequence (phase count 8 x (output / internal)²)
                 pixel = FSR2Upscaler::JitterOffset(m_FrameIndex, m_Width, m_FSR2AtRenderRes ? m_Width : std::max(m_OutputWidth, m_Width));
             }
             else
             {
-                // TAA: Halton(2,3) 16 konum; TSSAA (8TX): ilk 8 konum
-                // TAAU (iç çözünürlük < 1): her çıktı pikseline yerel TAA'daki kadar farklı örnek düşsün diye evre sayısı 8 x ölçek²
-                // (FSR 2 / DLSS'nin önerisi; Kaliteli kipte 18, Dengeli 24, Performans 32). 16 sabit evrede çıktı pikseli başına
-                // yerel TAA'nın üçte biri kadar örnek birikiyordu (330 / 314: duvar üstünün kenarı yerel TAA'dan merdivenli)
+                // TAA: Halton(2,3) 16 positions; TSSAA (8TX): the first 8 positions
+                // TAAU (internal resolution < 1): the phase count is 8 x scale² so that as many different samples fall on every
+                // output pixel as with native TAA (the recommendation of FSR 2 / DLSS; 18 in Quality mode, 24 Balanced, 32
+                // Performance). With 16 fixed phases a third as many samples per output pixel as native TAA accumulated (330 / 314:
+                // the wall top's edge was more stair-stepped than native TAA)
                 const uint32_t count = m_TAAVariant == 2 ? 8u : JitterPhaseCount();
                 const uint32_t i = (m_FrameIndex % count) + 1u;
                 pixel = glm::vec2(Halton(i, 2) - 0.5f, Halton(i, 3) - 0.5f);
@@ -1036,23 +1054,24 @@ namespace Conqueror
 
     uint32_t PostProcessStack::RunStillHold(int owner, uint32_t source, uint32_t w, uint32_t h, uint32_t reactive, uint32_t motion, bool still, bool reset)
     {
-        // Kamera dururken derinlik kenarlarında (ince boşluk, merdiven) zamansal yükselticinin çıktısının yavaş ortalaması ve kenar
-        // dışında 16 seviyeye kadar kıpırtının kısa ortalaması (FSR2Hold.cqsh). Işık değişen karede (namlu alevi) ve hareket eden
-        // nesnenin yakınında ortalama yapılmaz; kamera hareket ederken geçiş yalnız durumu yeniler. owner: 1 FSR 2, 2 SGSR 2, 3 TAA (NIS
-        // öncesi, zamansal ikizi olmayan yolda), 4 TAAU (uzamsal keskinleştirici öncesi, 310)
+        // While the camera is still, a slow mean of the temporal upscaler's output on depth edges (thin gaps, stairs) and a short mean
+        // of wobble up to 16 levels off the edges (FSR2Hold.cqsh). No averaging in a light-change frame (a muzzle flash) and near a
+        // moving object; while the camera moves the pass only renews the state. owner: 1 FSR 2, 2 SGSR 2, 3 TAA (before NIS, on the path
+        // without a temporal twin), 4 TAAU (before the spatial sharpener, 310)
         auto hold = PostProcess::GetShader("FSR2Hold");
         if (!Valid(hold))
         {
             m_FSR2HoldValid = false;
             return source;
         }
-        // Başka yükselticinin durumu ya da araya giren karelerde (başka yöntem seçiliydi) eskiyen durum kullanılmaz
+        // Another upscaler's state, or a state that went stale in the frames in between (another method was
+        // selected), is not used
         if (m_FSR2HoldOwner != owner || m_FSR2HoldFrame + 1 != m_FrameIndex)
             m_FSR2HoldValid = false;
         m_FSR2HoldOwner = owner;
         m_FSR2HoldFrame = m_FrameIndex;
-        // TAA çıktısında (owner 3) ışık değişimini TAA bu karede zaten tüketti
-        // FSR AA'da (owner 1) FSR 2 bloğu değişimi girişten önce tüketti (354)
+        // On the TAA output (owner 3) TAA already consumed the light change this frame
+        // With FSR AA (owner 1) the FSR 2 block consumed the change before the input (354)
         const bool lightingChanged = owner == 3 ? m_TAALightingChanged : owner == 4 ? m_TAAULightingChanged
                                    : (owner == 1 && m_FSR2LightingState >= 0) ? m_FSR2LightingState == 1 : Renderer3D::ConsumeLightingChange(this);
         if (owner == 1)
@@ -1079,12 +1098,12 @@ namespace Conqueror
         hold->SetInt("u_HasReactive", reactive ? 1 : 0);
         hold->SetInt("u_Velocity", 5);
         hold->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
-        // Kamera durduktan sonra 20 kare beklenir: yükselticinin geçmişi hareketten sonra yakınsarken (kenarlar netleşirken) ortalama
-        // bu netleşmeyi geciktirirdi
+        // 20 frames are waited after the camera stops: while the upscaler's history converges after motion (the edges sharpen),
+        // averaging would delay this sharpening
         m_FSR2HoldStillFrames = still ? m_FSR2HoldStillFrames + 1 : 0;
         {
-            // 291: hareket eden / silinen gölge düşürücülerin gölge hacmindeki pikseller tutulmaz (TAAU ile aynı kutular): tutucu derinlik
-            // kenarlarındaki yavaş ortalamayla silinen küpün duvara düşen gölgesini kenarda ince bir çizgi olarak yarım saniye tutuyordu
+            // 291: pixels in the shadow volume of moving / deleted shadow casters are not held (the same boxes as TAAU): with the slow
+            // mean on depth edges the holder kept the shadow a deleted cube cast on the wall as a thin line at the edge for half a second
             static std::vector<glm::vec4> s_HoldShadowBoxes;
             glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
             if (!Renderer3D::GetMovingShadowBoxes(this, s_HoldShadowBoxes, towardSun))
@@ -1141,15 +1160,16 @@ namespace Conqueror
         if (sizeOnly)
             *sizeOnly = restarted && m_SizeOnlyRebuild;
         m_SizeOnlyRebuild = false;
-        // Eski yapılandırmayla çizilen kare (345: Play'de AA kapalıyken bile önceki yöntemin titreşimiyle çizilip bir kare kaymış
-        // görünüyordu) en az bir kez yeni yapılandırmayla yeniden çizilir
+        // A frame drawn with the old configuration (345: in Play, even with AA off, it was drawn with the previous method's
+        // jitter and looked shifted for a frame) is redrawn with the new configuration at least once
         const uint32_t stale = m_ConfigStale ? 1u : 0u;
         if (cameraCut)
             *cameraCut = m_CameraCutFrame;
         m_TemporalRestarted = false;
         m_CameraCutFrame = false;
         m_ConfigStale = false;
-        // Titreşimsiz zamansal yöntem (yalnız kararlılık katmanı) ısıtılmaz: aynı örnek tekrar birikir, yanıp sönme yok
+        // A temporal method without jitter (only the stability layer) is not warmed up: the same sample accumulates
+        // again, no blinking
         if (!restarted || !m_JitterActive || m_HoldTemporalHistory)
             return stale;
         return std::max(WarmupPhases(), stale);
@@ -1157,8 +1177,8 @@ namespace Conqueror
 
     uint32_t PostProcessStack::TakeDisocclusionWarmup(bool objectsVanished)
     {
-        // En çok 30 gösterilen karede bir: düzenlerken her karede kaybolan bir nesne (betiksiz görünürlük animasyonu) görünümü her karede
-        // döngü kadar yeniden çizdirmesin
+        // At most once every 30 shown frames: so an object disappearing every frame while editing (a visibility animation without a
+        // script) does not make the view redraw as many times as the cycle every frame
         ++m_DisocclusionCalls;
         if (!objectsVanished || !m_CameraStill || !m_JitterActive || m_HoldTemporalHistory || m_DisocclusionCalls - m_LastDisocclusionWarmup < 30u)
             return 0u;
@@ -1188,14 +1208,16 @@ namespace Conqueror
             phases = 8u;   // TSSAA (8TX)
         else
             phases = JitterPhaseCount();
-        // TAA gölgelendiricisi (TAA, TSAA, TSSAA, SMAA T2x, TXAA) durağan pikseli yeniden başladıktan 8 durgun kare sonra oturmuş yola alır
-        // (TAA.cqsh: stillAge >= 8), titreme tutması da birkaç karede oluşur. İki konumlu TSAA / T2x'te döngünün kalanı tek çizimdi: Game
-        // sekmesi daha önce hiç çizilmeden Play'e basınca ilk 7 karede pikseller güvenilir / sakin yoldan oturmuş yola geçerken kenarlar
-        // 4-5 karede 50 seviyeye varan bir kayışla yerine oturuyordu (Play'den sonraki 20 karede 8 seviyeden çok değişen piksel %4.0;
-        // 8 çizimde ilk görünen karede kenarın bir kısmı hâlâ sakin yolda, %0.08). TAA'nın 16 evresi kadar çizilince ilk kare oturmuş gelir
+        // The TAA shader (TAA, TSAA, TSSAA, SMAA T2x, TXAA) moves a static pixel to the settled path 8 still frames after a restart
+        // (TAA.cqsh: stillAge >= 8), and the flicker hold builds up over a few frames too. With the two-position TSAA / T2x the rest of the
+        // cycle was a single draw: when Play was pressed without the Game tab ever drawn, in the first 7 frames, as the pixels moved from
+        // the trusted / calm path to the settled path, the edges settled into place in 4-5 frames with a drift of up to 50 levels (pixels
+        // changing by more than 8 levels in the 20 frames after Play 4.0 %; with 8 draws part of the edge was still on the calm path on the
+        // first visible frame, 0.08 %). Drawn as many times as TAA's 16 phases, the first frame comes in settled
         if (m_TAAVariant != 4)
             phases = std::max(phases, 16u);
-        // Bu kare ilk örnek; döngünün kalanı (en çok 31: %50 altı iç çözünürlükte süre sınırı, kalan örnekler normal birikir)
+        // This frame is the first sample; the rest of the cycle (at most 31: a time limit at internal resolutions below 50 %,
+        // the remaining samples accumulate normally)
         return std::min(phases, 32u) - 1u;
     }
 
@@ -1220,10 +1242,11 @@ namespace Conqueror
         if (!s_Current || !s_Current->m_SceneFramebuffer)
             return 0.0f;
         const float scale = s_Current->m_RenderScale;
-        // Yerel çözünürlükte zamansal kenar yumuşatma (TAA ve TAA çözümünü kullanan yöntemler: titreşim + birikim): geçmiş 16 titreşim
-        // konumunun ortalamasıdır, piksel içinde süper örnekleme gibi. Dokular piksel boyutundaki mipten örneklenince bu ortalama onları
-        // bir kez daha yumuşatıyordu: TAA'da zemin ve duvar dokuları yürürken SSAA'dan %10-21 bulanık. Bir ince mip (SSAA'nın iki kat
-        // çözünürlükte örneklediği mip): yürürken ayrıntı SSAA düzeyinde, doku titremesi SSAA'nın altında kalır
+        // Temporal anti-aliasing at native resolution (TAA and the methods using the TAA resolve: jitter + accumulation): the history is
+        // the mean of 16 jitter positions, like supersampling within the pixel. When textures were sampled from the pixel-size mip this
+        // mean smoothed them once more: with TAA the ground and wall textures were 10-21 % blurrier than SSAA while walking. One mip
+        // finer (the mip SSAA samples at twice the resolution): while walking the detail is at the SSAA level, the texture shimmer stays
+        // below SSAA's
         const bool temporalNative = scale >= 0.999f && scale <= 1.001f && s_Current->m_JitterActive;
         if (scale >= 0.999f && !temporalNative)
             return 0.0f;
@@ -1264,9 +1287,9 @@ namespace Conqueror
     {
         m_GeometryReady = false;
         const uint32_t depth = GetSceneDepthTexture();
-        const glm::mat4 viewProj = camera.Projection * camera.View;   // uzamsal yöntemler: titreşimsiz
+        const glm::mat4 viewProj = camera.Projection * camera.View;   // spatial methods: no jitter
         const glm::vec2 size((float)m_Width, (float)m_Height);
-        // Kamera bilgisi (SRAA derinliği doğrusallaştırır)
+        // Camera info (SRAA linearises the depth)
         const glm::mat4& P = camera.Projection;
         if (!camera.Orthographic)
         {
@@ -1286,7 +1309,7 @@ namespace Conqueror
                 return;
             glBindFramebuffer(GL_FRAMEBUFFER, m_GeometryFramebuffer);
             glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
-            const float none[4] = { 9.0f, 9.0f, 0.0f, 0.0f };   // kenar bilgisi yok
+            const float none[4] = { 9.0f, 9.0f, 0.0f, 0.0f };   // no edge info
             glClearBufferfv(GL_COLOR, 0, none);
             Renderer3D::RenderGeometry(this, Renderer3D::GeometryPass::GBAAEdges, viewProj, size);
             m_GeometryReady = true;
@@ -1327,7 +1350,7 @@ namespace Conqueror
 
     namespace
     {
-        GLint s_ReactivePrevFramebuffer = 0;   // tepki maskesi çiziminden önce bağlı sahne hedefi (EQAA / CSAA: kapsam örnekli olan)
+        GLint s_ReactivePrevFramebuffer = 0;   // the scene target bound before the reactive mask draw (EQAA / CSAA: the one with coverage samples)
     }
 
     uint32_t PostProcessStack::BeginReactiveDraw()
@@ -1339,15 +1362,17 @@ namespace Conqueror
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
         if (!st->IsSceneDrawTarget((uint32_t)drawFBO))
             return 0;
-        // Çok örnekli sahne (MSAA / EQAA / CSAA / TXAA): derinliği tek örnekli maskeye bağlanamaz, maske derinlik testsiz yazılır
-        // (bu kipte TAA'nın gördüğü kare zaten çok örnekle yumuşatılmış; arkada kalan parçacığın pikselinde de geçmiş korunur).
-        // Eskiden maske hiç yazılmıyor, duman / kıvılcım / toz ekran dikdörtgeniyle bildiriliyordu: küpün üstünde ateş edince
-        // dikdörtgenin içi geçmişsiz kalıp kenarları ince çizgili bir kutu olarak görünüyordu
+        // A multisampled scene (MSAA / EQAA / CSAA / TXAA): its depth cannot be bound to a single-sample mask, so the mask is
+        // written without a depth test (in this mode the frame TAA sees is already smoothed by the multiple samples; the history
+        // is kept in the pixel of a particle behind too). The mask used to not be written at all, and smoke / sparks / dust were
+        // reported with a screen rectangle: when firing over a cube the inside of the rectangle was left without history and its
+        // edges showed as a box with thin lines
         const bool multisampled = st->m_Samples > 1 || st->m_CoverageSamples > 0;
         st->EnsureTarget(st->m_Reactive, st->m_Width, st->m_Height, GL_R8);
         if (!st->m_ReactiveFramebuffer)
             glCreateFramebuffers(1, &st->m_ReactiveFramebuffer);
-        // Ekler her seferinde: boyut değişince dokular yeniden oluşur (geç çizim derinlik + şablon ekini kullanır: önce ikisi de sökülür)
+        // The attachments every time: when the size changes the textures are recreated (the late draw uses the depth + stencil
+        // attachment: both are detached first)
         glNamedFramebufferTexture(st->m_ReactiveFramebuffer, GL_COLOR_ATTACHMENT0, st->m_Reactive.Texture, 0);
         glNamedFramebufferTexture(st->m_ReactiveFramebuffer, GL_DEPTH_STENCIL_ATTACHMENT, 0, 0);
         glNamedFramebufferTexture(st->m_ReactiveFramebuffer, GL_DEPTH_ATTACHMENT, multisampled ? 0 : st->m_SceneFramebuffer->GetDepthAttachmentRendererID(), 0);
@@ -1377,10 +1402,10 @@ namespace Conqueror
     {
         if (!s_Current)
             return 1u;
-        // 321: EQAA / CSAA'da sahne hedefi tek örnek ama sahne kapsam örnekli çerçeve tamponuna çizilir; derinlik testi o örneklerin
-        // konumlarında yapılır ve çözülen derinlik bir örnekten gelir. Eskiden 1 dönüyordu: Viewport ızgarası derinliğin piksel merkezinde
-        // olduğunu varsayıp eğim payı vermiyor, alçak açıda zeminin örnekleri ızgaranın önünde kalıyor, zemindeki ızgara ve eksen
-        // çizgileri EQAA'da hiç görünmüyordu (yalnız gökyüzünün önündeki parçaları)
+        // 321: with EQAA / CSAA the scene target is single-sample but the scene is drawn into a framebuffer with coverage samples; the
+        // depth test is done at those samples' positions and the resolved depth comes from one sample. It used to return 1: the Viewport
+        // grid assumed the depth was at the pixel centre and gave no slope margin, the ground's samples stayed in front of the grid at low
+        // angles, and the grid and axis lines on the ground never showed with EQAA (only the parts in front of the sky)
         const uint32_t coverage = (s_Current->m_CoverageFramebuffer && s_Current->m_CoverageSamples > 0) ? s_Current->m_CoverageSamples : 0u;
         return std::max({ 1u, s_Current->m_Samples, coverage });
     }
@@ -1456,15 +1481,15 @@ namespace Conqueror
         ++m_PoolClock;
         if (!m_TargetPool.empty() || !m_ScenePool.empty() || !m_CoveragePool.empty())
             TrimTargetPools(false);
-        // Sahne hedefleri yeniden kurulduktan sonraki 3 karede, sahne çizildikten sonra GPU'nun bitirmesi beklenir. AMD Polaris
-        // (radeonsi, Mesa 25.3) bu karelerde bazı nesneleri ekran karoları (16 px dama) ya da bant halinde çizmiyordu: TAA <-> FSAA,
-        // pencere boyutu ya da Stop ile hedefler yeniden kurulunca küplerin orta sırası, merdiven yok, arkadaki duvar görünüyordu
-        // (AA'yı 20 kez değiştiren testte 37 koşunun 36'sında, koşu başına 1-3 kez). Bozuk ve sağlam karelerde gönderilen GL
-        // komutları birebir aynı; Vulkan arka ucunda ve Hyper-Z kapalıyken (AMD_DEBUG=nohyperz) hiç çıkmıyor: sürücüde, yeni
-        // dokular GPU'da ilk kullanıldıktan sonraki bir zamanlama yarışı. Yeniden kurulumdan hemen sonra (çizimden önce) beklemek
-        // hiç önlemiyor, yalnız ilk karede beklemek yetmiyor (5 koşunun 4'ü bozuk); ilk 3 karede beklemek tamamen önlüyor.
-        // Yalnız hedef yeniden kurulan karelerde ve gerçek OpenGL sürücüsünde çalışır (çeviri katmanlarında glFinish yok, gerek de
-        // yok): sıradan karelerin hızı, Hyper-Z ve görüntü değişmez
+        // In the 3 frames after the scene targets are rebuilt, wait for the GPU to finish after the scene is drawn. In these frames
+        // AMD Polaris (radeonsi, Mesa 25.3) did not draw some objects in screen tiles (a 16 px checkerboard) or in bands: when the
+        // targets were rebuilt by TAA <-> FSAA, the window size or Stop, the middle row of the cubes and the stairs were missing and
+        // the wall behind showed (in 36 of 37 runs of a test switching the AA 20 times, 1-3 times per run). The GL commands sent in
+        // broken and good frames are identical; it never comes up on the Vulkan back end or with Hyper-Z off (AMD_DEBUG=nohyperz): a
+        // timing race in the driver after new textures are first used on the GPU. Waiting right after the rebuild (before drawing)
+        // does not prevent it at all, and waiting only on the first frame is not enough (4 of 5 runs broken); waiting in the first 3
+        // frames prevents it completely. It runs only in frames where a target was rebuilt and on a real OpenGL driver (the
+        // translation layers have no glFinish, and need none): the speed of ordinary frames, Hyper-Z and the image do not change
         if (m_SyncAfterRebuild > 0)
         {
             --m_SyncAfterRebuild;
@@ -1481,7 +1506,8 @@ namespace Conqueror
         }
         if (m_CoverageFramebuffer && m_CoverageSamples > 0)
         {
-            // EQAA / CSAA çözümü: kapsam örnekli renderbuffer'lardan sahne hedefinin (tek örnek) eklerine
+            // The EQAA / CSAA resolve: from the renderbuffers with coverage samples into the scene
+            // target's (single-sample) attachments
             const GLuint src = m_CoverageFramebuffer, dst = m_SceneFramebuffer->GetRendererID();
             const int count = 1 + (m_HasNormals ? 1 : 0) + (m_HasAlbedo ? 1 : 0) + (m_HasShadowMask ? 1 : 0) + (m_HasIndirect ? 1 : 0);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1502,14 +1528,14 @@ namespace Conqueror
         {
             glBindFramebuffer(GL_READ_FRAMEBUFFER, m_SceneFramebuffer->GetRendererID());
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_ResolvedFramebuffer->GetRendererID());
-            // Renk: ton eşleme ağırlıklı çözüm (shader yoksa donanım ortalaması)
+            // Colour: a tone-mapping weighted resolve (the hardware mean without a shader)
             ResolveMultisampleColor();
             glBindFramebuffer(GL_READ_FRAMEBUFFER, m_SceneFramebuffer->GetRendererID());
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_ResolvedFramebuffer->GetRendererID());
             glBlitFramebuffer(0, 0, m_Width, m_Height, 0, 0, m_Width, m_Height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
             if (m_HasNormals)
             {
-                // SSR / SSGI ekleri de çözülür (en yakın örnek)
+                // The SSR / SSGI attachments are resolved too (nearest sample)
                 const GLuint src = m_SceneFramebuffer->GetRendererID(), dst = m_ResolvedFramebuffer->GetRendererID();
                 const int extra = m_HasIndirect ? 4 : (m_HasShadowMask ? 3 : (m_HasAlbedo ? 2 : 1));
                 for (int a = 1; a <= extra; ++a)
@@ -1570,9 +1596,10 @@ namespace Conqueror
 
     namespace
     {
-        // Hareket eden gölge düşürücülerin dünya kutularını (min, max çiftleri) en çok maxBoxes kutuya indirir: her adımda
-        // birleşimi en az hacim ekleyen çift birleşir (aynı nesnenin parçaları, bu ve önceki karedeki yeri). Hepsini tek
-        // kutuda birleştirmek uzaktaki hedeflerle silah arasındaki bütün arenayı "gölge hacmi" yapardı (TAA'daki birleştirmeyle aynı)
+        // Reduces the world boxes of moving shadow casters (min, max pairs) to at most maxBoxes boxes: at every step the pair whose
+        // union adds the least volume merges (parts of the same object, its place in this and the previous frame). Merging all of
+        // them into a single box would make the whole arena between distant targets and the weapon a "shadow volume" (the same as the
+        // merging in TAA)
         void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes)
         {
             if (minMax.size() <= maxBoxes * 2)
@@ -1617,7 +1644,7 @@ namespace Conqueror
             }
         }
 
-        // Zamansal birikim (TAA geçişi) kullanan yöntemler
+        // The methods using temporal accumulation (the TAA pass)
         bool UsesTemporalAA(AntiAliasingMode aa)
         {
             switch (aa)
@@ -1633,15 +1660,17 @@ namespace Conqueror
             }
         }
 
-        // Bu kipte HDR TAA çözümü çalışır mı: zamansal yöntemler ve "Temporal Stability" açıkken bütün tek kare yöntemleri (FXAA, SMAA,
-        // MLAA, CMAA, DEAA, GBAA, SRAA; MSAA, EQAA, RGSS, SGSSAA, SSAA ailesi kendi çoklu örnekli sonucuyla TAA'ya girer, duvar üstü
-        // merdiveni de birikimle kapanır). Tek kareye bakan bu yöntemlerde pikselden ince ayrıntı (küplerin arası, uzak basamak)
-        // kamera kaydıkça örnek noktasına bir denk gelip bir gelmiyor, yürürken yanıp sönüyordu; önceki karelerle ortalamak
-        // yanıp sönmeyi tam kesmiyor, aralıkları da açıyordu. Alt piksel titreşimi + birikim ayrıntıyı her karede pikselin farklı
-        // bir noktasından örnekler (TAA); yöntem yalnız TAA'nın geçmişi olmayan (yeni açılan) piksellerde uygulanır
+        // Does the HDR TAA resolve run in this mode: the temporal methods, and with "Temporal Stability" on all single-frame methods
+        // (FXAA, SMAA, MLAA, CMAA, DEAA, GBAA, SRAA; the MSAA, EQAA, RGSS, SGSSAA, SSAA family enter TAA with their own multisampled
+        // result, and the wall top staircase is closed by the accumulation too). With these methods looking at a single frame, detail
+        // thinner than a pixel (the gaps between cubes, a distant step) coincided with a sample point one moment and not the next as
+        // the camera slid, and blinked while walking; averaging with the previous frames did not fully stop the blinking and also
+        // opened the gaps. A subpixel jitter + accumulation samples the detail from a different point of the pixel every frame (TAA);
+        // the method is applied only on pixels without a TAA history (newly disoccluded)
         bool UsesTAAResolve(AntiAliasingMode aa, const PostProcessSettings& settings)
         {
-            // SMAA T2x: Temporal Stability açıkken TAA çözümüne girer (SMAA + birikim); kapalıyken kendi iki karelik çözümü
+            // SMAA T2x: with Temporal Stability on it enters the TAA resolve (SMAA + accumulation); with it off its own
+            // two-frame resolve
             return UsesTemporalAA(aa) || (settings.TemporalStability && (AntiAliasing::IsSingleFrame(aa) || aa == AntiAliasingMode::SMAA_T2X));
         }
 
@@ -1663,7 +1692,8 @@ namespace Conqueror
 
     uint32_t PostProcessStack::RunEdgeMask(uint32_t w, uint32_t h)
     {
-        // 330: keskinleştirmenin geri alındığı geometrik kenar maskesi; kamera dururken önceki karenin maskesiyle karışır (EdgeMask.cqsh)
+        // 330: the geometric edge mask where the sharpening is undone; blended with the previous frame's mask while the camera is still
+        // (EdgeMask.cqsh)
         auto mask = PostProcess::GetShader("EdgeMask");
         if (!Valid(mask))
             return 0;
@@ -1701,7 +1731,7 @@ namespace Conqueror
         sharpness = std::clamp(sharpness, 0.0f, 1.0f);
         if (m_SpatialSharpener == UpscalerMode::NIS)
         {
-            // NVSharpen (NIS'in 1:1 kipi): hesaplama gölgelendiricisi, sabitler NVScaler'ınkiyle aynı tamponda
+            // NVSharpen (NIS's 1:1 mode): a compute shader, the constants in the same buffer as NVScaler's
             auto nis = PostProcess::GetShader("NIS_Sharpen");
             NISConfig config{};
             if (!Valid(nis) || !NVSharpenUpdateConfig(config, sharpness, 0, 0, w, h, w, h, 0, 0, NISHDRMode::None))
@@ -1724,7 +1754,7 @@ namespace Conqueror
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
         if (m_SpatialSharpener == UpscalerMode::FSR1)
         {
-            // FSR 1'in keskinleştirme yarısı (RCAS): 0 = en keskin .. 2 durak azaltma
+            // The sharpening half of FSR 1 (RCAS): 0 = sharpest .. 2 stops less
             auto rcas = PostProcess::GetShader("FSR_RCAS");
             if (!Valid(rcas))
                 return source;
@@ -1736,7 +1766,7 @@ namespace Conqueror
         }
         else
         {
-            // CAS (ölçeklemesiz)
+            // CAS (without scaling)
             auto cas = PostProcess::GetShader("CAS");
             if (!Valid(cas))
                 return source;
@@ -1768,12 +1798,12 @@ namespace Conqueror
             m_AAMode = AntiAliasingMode::None;
             return;
         }
-        // Eski sahnelerin AA listesindeki yükselticiler (FSR, DLSS, CAS ...) planda TAA + yükseltici / keskinleştirme olur
+        // The upscalers in old scenes' AA lists (FSR, DLSS, CAS ...) become TAA + upscaler / sharpening in the plan
         const AntiAliasing::Plan plan = AntiAliasing::GetPlan(settings);
         // 363: an editor debug view keeps the project's anti-aliasing and upscaler while its effects are off
         const bool aaOn = settings.Enabled || m_DebugViewAA;
         AntiAliasingMode aa = AntiAliasing::ResolveForThisSystem(aaOn ? plan.AA : AntiAliasingMode::FXAA);
-        // Ortografik kamerada zamansal yöntem yok (TAA FXAA'ya, TXAA MSAA'ya düşer)
+        // No temporal method with an orthographic camera (TAA falls to FXAA, TXAA to MSAA)
         if (camera.Orthographic)
         {
             if (aa == AntiAliasingMode::TXAA)
@@ -1781,22 +1811,24 @@ namespace Conqueror
             else if (aa == AntiAliasingMode::TAA || aa == AntiAliasingMode::TAA_FXAA || aa == AntiAliasingMode::TSAA || aa == AntiAliasingMode::TSSAA)
                 aa = AntiAliasingMode::FXAA;
             else if (aa == AntiAliasingMode::SMAA_T2X || aa == AntiAliasingMode::FSRAA || aa == AntiAliasingMode::DLAA || aa == AntiAliasingMode::XeSSAA)
-                aa = AntiAliasingMode::SMAA;   // titreşim yok: yalnız SMAA 1x
+                aa = AntiAliasingMode::SMAA;   // no jitter: only SMAA 1x
         }
-        // Saf 2D sahne (yalnız sprite, düz arka plan): varsayılan FXAA sprite içindeki ince ayrıntıyı bulandırır, yumuşatılacak 3B kenar yok
+        // A pure 2D scene (sprites only, a plain background): the default FXAA blurs the fine detail inside sprites, and there are no 3D
+        // edges to smooth
         if (aa == AntiAliasingMode::FXAA && !litScene)
             aa = AntiAliasingMode::None;
         m_AAMode = aa;
         if (!aaOn)
             return;
-        // Süper örnekleme yerelden yüksek çözünürlükte çizer: o sırada yükseltici kullanılmaz
+        // Supersampling draws at a resolution higher than native: no upscaler is used then
         if (!AntiAliasing::IsSupersampling(aa))
             m_Upscaler = AntiAliasing::ResolveUpscalerForThisSystem(plan.Upscaler);
-        // Ortografik kamerada titreşim yok: zamansal yükseltici yerine uzamsal FSR 1
+        // No jitter with an orthographic camera: spatial FSR 1 instead of a temporal upscaler
         if (camera.Orthographic && (IsLDRTemporalUpscaler(m_Upscaler) || m_Upscaler == UpscalerMode::FSR2 || m_Upscaler == UpscalerMode::DLSS ||
                                     m_Upscaler == UpscalerMode::XeSS || m_Upscaler == UpscalerMode::MetalFX))
             m_Upscaler = UpscalerMode::FSR1;
-        // FSR 2 bağlamı kurulamadıysa (gölgelendirici / sürücü): yükseltici FSR 1, FSR AA yerine TAA
+        // If the FSR 2 context could not be set up (shader / driver): the upscaler is FSR 1, TAA
+        // instead of FSR AA
         if (m_FSR2 && m_FSR2->HasFailed())
         {
             if (m_Upscaler == UpscalerMode::FSR2)
@@ -1804,13 +1836,13 @@ namespace Conqueror
             if (m_AAMode == AntiAliasingMode::FSRAA)
                 m_AAMode = AntiAliasingMode::TAA;
         }
-        // 310 / 149: zamansal AA + uzamsal yükseltici, diğer motorlardaki gibi (Unreal'in varsayılanı: zamansal yükseltme açık, NVIDIA'nın NIS
-        // eklentisi ikincil yükseltici kipinde; Unity HDRP / Godot'ta da büyütmeyi zamansal yöntem yapar): büyütmeyi AA'nın kendi zamansal
-        // yükselticisi yapar (TAA -> TAAU, FSR AA -> FSR 2, DLAA -> DLSS, XeSS AA -> XeSS), seçilen uzamsal yükseltici çıktı çözünürlüğünde
-        // yalnız keskinleştirir (NIS -> NVSharpen, FSR 1 -> RCAS, CAS -> CAS; Bilinear / Nearest / Lanczos / SGSR'nin keskinleştirmesi yok).
-        // Eskiden zamansal AA iç çözünürlükte çalışıp sonucu uzamsal yükseltici büyütüyordu: TAA + NIS'te ileri geri giderken küplerin arası
-        // yanıp sönüyordu (0.337 / 0.306; TAAU 0.146 / 0.137), NIS'in basamaklarını gizlemek için çıktıya standart dışı bir FXAA ekleniyordu (149),
-        // FSR AA + NIS bulanıktı (yerel FSR AA ayrıntısının %74 / 61 / 65'i; FSR 2 büyütünce %84 / 67 / 72)
+        // 310 / 149: temporal AA + a spatial upscaler, as in the other engines (Unreal's default: temporal upscaling on, NVIDIA's NIS plug-in in
+        // the secondary upscaler mode; in Unity HDRP / Godot the temporal method does the magnification too): the AA's own temporal upscaler does
+        // the magnification (TAA -> TAAU, FSR AA -> FSR 2, DLAA -> DLSS, XeSS AA -> XeSS), and the chosen spatial upscaler only sharpens at the
+        // output resolution (NIS -> NVSharpen, FSR 1 -> RCAS, CAS -> CAS; Bilinear / Nearest / Lanczos / SGSR have no sharpening). The temporal AA
+        // used to run at the internal resolution and the spatial upscaler magnified the result: with TAA + NIS the gaps between the cubes blinked
+        // while going back and forth (0.337 / 0.306; TAAU 0.146 / 0.137), a non-standard FXAA was added to the output to hide NIS's steps (149),
+        // and FSR AA + NIS was blurry (74 / 61 / 65 % of the native FSR AA detail; 84 / 67 / 72 % when FSR 2 magnifies)
         if (!camera.Orthographic && m_Upscaler != UpscalerMode::None && !AntiAliasing::IsSupersampling(m_AAMode))
         {
             const bool spatial = m_Upscaler == UpscalerMode::NIS || m_Upscaler == UpscalerMode::FSR1 || m_Upscaler == UpscalerMode::CAS ||
@@ -1825,16 +1857,17 @@ namespace Conqueror
                 case AntiAliasingMode::DLAA: twin = UpscalerMode::DLSS; break;
                 case AntiAliasingMode::XeSSAA: twin = UpscalerMode::XeSS; break;
                 default:
-                    // Zamansal Kararlılık açıkken FXAA / SMAA / SMAA T2x da TAA çözümüyle birikir (titreşimli): büyütmeyi TAA gibi TAAU yapar.
-                    // Uzamsal NIS büyütmesinde ileri geri giderken küplerin arası 0.362 / 0.346 yanıp sönüyordu (TAA + NIS'in eski sorunu)
+                    // With Temporal Stability on, FXAA / SMAA / SMAA T2x also accumulate with the TAA resolve (jittered): TAAU does the
+                    // magnification as with TAA. With the spatial NIS magnification the gaps between the cubes blinked at 0.362 / 0.346 while
+                    // going back and forth (the old TAA + NIS problem)
                     if (UsesTAAResolve(m_AAMode, settings))
                         twin = UpscalerMode::TAAU;
                     break;
             }
             if (spatial && twin != UpscalerMode::None && AntiAliasing::ResolveUpscalerForThisSystem(twin) == twin)
             {
-                // FSR 2 keskinleştirmeyi kendi RCAS'ıyla yapar (üstüne NIS / CAS her ölçüde daha kötüydü, aşağıda FSR 2 yolunda);
-                // Bilinear / Nearest / Lanczos / SGSR'nin keskinleştirmesi yok
+                // FSR 2 sharpens with its own RCAS (NIS / CAS on top were worse at every scale, below on the FSR 2 path);
+                // Bilinear / Nearest / Lanczos / SGSR have no sharpening
                 const bool sharpens = m_Upscaler == UpscalerMode::NIS || m_Upscaler == UpscalerMode::FSR1 || m_Upscaler == UpscalerMode::CAS;
                 m_SpatialSharpener = twin != UpscalerMode::FSR2 && sharpens ? m_Upscaler : UpscalerMode::None;
                 m_Upscaler = twin;
@@ -1847,7 +1880,8 @@ namespace Conqueror
                                        || m_Upscaler == UpscalerMode::TSR;
             m_FSR2AtRenderRes = m_UseFSR2 && m_AAMode == AntiAliasingMode::FSRAA && m_Upscaler != UpscalerMode::None && !temporalUpscaler;
         }
-        // DLSS çalışırken hata verdiyse (NGX, sürücü): yükseltici FSR 1, DLAA yerine TAA
+        // If DLSS failed while running (NGX, the driver): the upscaler is FSR 1, TAA instead of
+        // DLAA
         if (m_DLSS && m_DLSS->HasFailed())
         {
             if (m_Upscaler == UpscalerMode::DLSS)
@@ -1903,7 +1937,8 @@ namespace Conqueror
         if (!Valid(ssao) || !Valid(blur) || camera.Orthographic)
             return;
 
-        // 316: Ray Traced AO açıkken örtü sahne BVH'sinde izlenir (aynı R8 hedef, sonra aynı bulanıklaştırma); desteklenmezse SSAO
+        // 316: with Ray Traced AO on, the occlusion is traced in the scene BVH (the same R8 target, then the same blur); SSAO if
+        // not supported
         bool traced = false;
         if (settings.RayTracedAO)
         {
@@ -1916,11 +1951,13 @@ namespace Conqueror
             ain.Intensity = settings.AOIntensity;
             ain.Power = settings.AOPower;
             ain.Rays = settings.RTAORays;
-            // Titreşimli kipte (TAA ...) desen her karede döner ve birikimle ortalanır; titreşimsizde sabit (SSAO gibi)
+            // In a jittered mode (TAA ...) the pattern rotates every frame and is averaged by the accumulation; fixed
+            // without jitter (like SSAO)
             ain.Frame = m_JitterActive ? m_FrameIndex : 0u;
             traced = RayTracedEffects::TraceAO(ain, m_AO.Texture);
         }
-        // Full Resolution kapalıysa SSAO da yarım çözünürlükte (eski hız; bulanıklaştırma ve derinliğe duyarlı büyütme aynı)
+        // If Full Resolution is off, SSAO at half resolution too (the old speed; the blur and depth-aware upsampling are the
+        // same)
         const RenderTarget& aoSource = (traced || !settings.AOFullResolution) ? m_AO : m_AOFull;
         glBindFramebuffer(GL_FRAMEBUFFER, aoSource.Framebuffer);
         glViewport(0, 0, aoSource.Width, aoSource.Height);
@@ -1935,7 +1972,8 @@ namespace Conqueror
             ssao->SetFloat("u_Intensity", settings.AOIntensity);
             ssao->SetFloat("u_Power", settings.AOPower);
             ssao->SetFloat("u_Time", time);
-            // 340: örtüyü büyüten ayarlarda daha çok örnek (Intensity x Power 2'den 4'e: 1 -> 4 küme, 16 -> 64 örnek)
+            // 340: more samples with settings that enlarge the occlusion (Intensity x Power from 2 to 4: 1 -> 4 sets,
+            // 16 -> 64 samples)
             const float aoGain = std::max(settings.AOIntensity, 0.0f) * std::max(settings.AOPower, 0.0f);
             ssao->SetInt("u_Sets", 1 + (int)std::round(3.0f * std::clamp((aoGain - 2.0f) / 2.0f, 0.0f, 1.0f)));
             BindTexture(0, GetSceneDepthTexture());
@@ -1946,7 +1984,7 @@ namespace Conqueror
         glBindFramebuffer(GL_FRAMEBUFFER, m_AOBlur.Framebuffer);
         glViewport(0, 0, m_AOBlur.Width, m_AOBlur.Height);
         {
-            // 326: AO bulanıklaştırması ve büyütmesi görüş uzaklığıyla karşılaştırır (OpenGL perspektif matrisinden yakın / uzak düzlem)
+            // 326: the AO blur and upsampling compare with the view distance (the near / far plane from the OpenGL perspective matrix)
             const glm::mat4& P = camera.Projection;
             m_AONearFar = glm::vec2(P[3][2] / (P[2][2] - 1.0f), P[3][2] / (P[2][2] + 1.0f));
         }
@@ -1955,9 +1993,10 @@ namespace Conqueror
         blur->SetInt("u_Depth", 1);
         blur->SetFloat2("u_NearFar", m_AONearFar);
         blur->SetFloat2("u_TexelSize", glm::vec2(1.0f / aoSource.Width, 1.0f / aoSource.Height));
-        // 286: zamansal yükseltmede (iç çözünürlük < çıktı, titreşimli birikim) bulanıklaştırmanın çıktı pikselindeki genişliği yerel
-        // çözünürlükteki kadar: iç çözünürlükte 5x5 ekranda 1 / ölçek kat genişleyip küplerin arasındaki örtüyü sığlaştırıyordu. Yalnız
-        // zamansal birikimde (titreşim açık): kalan gürültü titreşim evreleri boyunca ortalanır; uzamsal yükselticide değişmez
+        // 286: with temporal upscaling (internal resolution < output, a jittered accumulation) the blur's width in output pixels is the
+        // same as at native resolution: a 5x5 at the internal resolution widened by 1 / scale on screen and made the occlusion between
+        // the cubes shallower. Only with temporal accumulation (jitter on): the remaining noise is averaged over the jitter phases;
+        // unchanged with a spatial upscaler
         const float aoScale = (m_JitterActive && m_RenderScale < 0.999f) ? std::max(m_RenderScale, 0.25f) : 1.0f;
         blur->SetFloat("u_SpatialScale", 1.0f / (aoScale * aoScale));
         BindTexture(0, aoSource.Texture);
@@ -1979,7 +2018,7 @@ namespace Conqueror
         bloom->SetInt("u_Source", 0);
         bloom->SetInt("u_Higher", 1);
 
-        // Ön filtre: sahne -> mip0
+        // Prefilter: scene -> mip0
         float knee = std::max(settings.BloomThreshold * settings.BloomKnee, 1e-4f);
         bloom->SetFloat4("u_Threshold", glm::vec4(settings.BloomThreshold, settings.BloomThreshold - knee, 2.0f * knee, 0.25f / knee));
         bloom->SetInt("u_Mode", 0);
@@ -1989,7 +2028,7 @@ namespace Conqueror
         BindTexture(0, m_Source ? m_Source : GetSceneColorTexture());
         PostProcess::DrawFullscreenQuad();
 
-        // Aşağı örnekleme
+        // Downsampling
         bloom->SetInt("u_Mode", 1);
         for (size_t i = 1; i < m_BloomMips.size(); ++i)
         {
@@ -2002,7 +2041,7 @@ namespace Conqueror
             PostProcess::DrawFullscreenQuad();
         }
 
-        // Yukarı örnekleme (en küçükten başlayarak)
+        // Upsampling (starting from the smallest)
         bloom->SetInt("u_Mode", 2);
         bloom->SetFloat("u_Scatter", glm::clamp(settings.BloomScatter, 0.0f, 1.0f));
         uint32_t current = m_BloomMips.back().Texture;
@@ -2024,10 +2063,11 @@ namespace Conqueror
         Renderer::GetStats().PostProcessPasses += (uint32_t)(m_BloomMips.size() * 2);
     }
 
-    // 354 / 338: kısa süren ışık değişiminin (namlu alevinin nokta ışığı) katkısı sahneden çıkarılır (TransientLight.cqsh mod 0), ışıksız HDR
-    // Composite'ten geçirilip m_LDRUnlit'e yazılır. Zamansal yöntem (FSR 2, TAAU) bu ışıksız görüntüyü biriktirir, gösterilene bu karenin
-    // ışıklı / ışıksız farkı eklenir: geçmiş alevli kareyi hiç görmez. Kısa değişim yoksa false (Renderer3D::GetTransientLights her karede
-    // çağrılır: ışıkların kararlı değeri izlenir)
+    // 354 / 338: the contribution of a short-lived light change (the point light of the muzzle flash) is removed from the scene
+    // (TransientLight.cqsh mode 0), the unlit HDR goes through Composite and is written into m_LDRUnlit. The temporal method (FSR 2, TAAU)
+    // accumulates this unlit image, and this frame's lit / unlit difference is added to what is shown: the history never sees the flash
+    // frame. False if there is no short change (Renderer3D::GetTransientLights is called every frame: the steady value of the lights is
+    // tracked)
     bool PostProcessStack::RenderTransientSplit(const PostProcessSettings& settings, bool historyValid)
     {
         auto transientPass = PostProcess::GetShader("TransientLight");
@@ -2139,13 +2179,15 @@ namespace Conqueror
         composite->SetFloat2("u_AONearFar", m_AONearFar);
         composite->SetInt("u_LitScene", m_LitScene ? 1 : 0);
         composite->SetInt("u_UseBloom", (on && settings.Bloom && m_BloomResult) ? 1 : 0);
-        // AO yalnızca bu karede hesaplandıysa (ortografik kamerada atlanır; eski sonuç kullanılmaz)
+        // Only if AO was computed this frame (skipped with an orthographic camera; an old result is
+        // not used)
         composite->SetInt("u_UseAO", ((on || m_AOView) && settings.AmbientOcclusion && m_AOBlur.Texture && m_AOValid && !m_AOApplied) ? 1 : 0);
-        // 290: AO yalnız dolaylı aydınlığa (Unreal / HDRP); ek yoksa (AO görünümü, ortografik ...) bütün renge
+        // 290: AO only on the indirect lighting (Unreal / HDRP); on the whole colour if there is no attachment
+        // (the AO view, orthographic ...)
         const uint32_t indirect = GetSceneIndirectTexture();
         composite->SetInt("u_Indirect", 5);
-        // 356: yerel TAA bu karede çözdüyse ton eşleyici tabanı onun birikmiş geometri kapsamasıyla (titreşimli derinlikten ikili karar
-        // gökyüzüne bakan kenarı titreşim döngüsüyle parlatıyordu)
+        // 356: if native TAA resolved this frame, the tone mapper base with its accumulated geometry coverage (a binary decision from
+        // the jittered depth made the edge against the sky flash with the jitter cycle)
         const bool toeCoverage = m_TAAResolved && m_TAACoverageValid && m_TAACoverageFrame == m_FrameIndex && m_TAACoverage[m_HistoryIndex].Texture;
         composite->SetInt("u_ToeCoverage", 6);
         composite->SetInt("u_HasToeCoverage", toeCoverage ? 1 : 0);
@@ -2202,46 +2244,53 @@ namespace Conqueror
         }
     }
 
-    // TAA hareket keskinliği: kamera hareket ederken TAA keskinleştirmesine eklenen miktar (Sharpen.cqsh, 0..1)
+    // The TAA motion sharpness: the amount added to the TAA sharpening while the camera moves (Sharpen.cqsh,
+    // 0..1)
     static constexpr float kTAAMotionSharpen = 0.6f;
-    // NIS keskinliği = Upscaling Sharpness (varsayılan 0.5, NVIDIA'nın varsayılanı). TAA + NIS (67%) yerel çözünürlüğün ayrıntısının
-    // %100 / 95 / 85'ini gösterir (zemin / küpler / merdiven; 286'da hâlâ bulanık bulundu: 0.75 katında %91 / 90 / 80). Tam keskinlik
-    // eskiden TAA'nın kalan titreşimini büyütüyordu; NIS'ten önce TAA çıktısındaki tutucuyla duran görüntüde >16 seviye %0.013 (doğal TAA
-    // %0.026). 310'dan beri yalnız zamansal olmayan AA'da (Zamansal Kararlılık kapalı FXAA / SMAA, MSAA ...) NIS büyütür; çıktıya FXAA
-    // eklenmez (149, Unreal'daki gibi)
+    // The NIS sharpness = Upscaling Sharpness (default 0.5, NVIDIA's default). TAA + NIS (67 %) shows 100 / 95 / 85 % of the native
+    // resolution's detail (ground / cubes / stairs; 286 still found it blurry: at 0.75 times 91 / 90 / 80 %). Full sharpness used to
+    // magnify TAA's remaining jitter; with the holder on the TAA output before NIS, >16 levels 0.013 % on a still image (native TAA 0.026
+    // %). Since 310 NIS magnifies only with non-temporal AA (FXAA / SMAA with Temporal Stability off, MSAA ...); no FXAA is added to the
+    // output (149, as in Unreal)
     static constexpr float kNISSharpnessScale = 1.0f;
-    // FSR AA + NIS: FSR 2'nin çıktısı TAA'nınkinden keskin (tam keskinlikte doğal çözünürlüğün ayrıntısının %107'si, aşırı); yarı keskinlik
-    // hem doğal ayrıntıya denk gelir hem FSR 2'nin kalan titreşimini daha az büyütür (fsraa_flicker). 285'te tutucu NIS ve FXAA'dan sonraya
-    // alındı; tam keskinlik orada da oyuncu görünümünde titremeyi ikiye katlıyordu (>8 seviye %0.33 -> %1.0), yarı keskinlik kaldı
+    // FSR AA + NIS: FSR 2's output is sharper than TAA's (107 % of the native resolution's detail at full sharpness, excessive); half
+    // sharpness both matches the native detail and magnifies FSR 2's remaining jitter less (fsraa_flicker). In 285 the holder was moved
+    // after NIS and FXAA; full sharpness doubled the flicker in the player view there too (>8 levels 0.33 % -> 1.0 %), half sharpness
+    // stayed
     static constexpr float kNISSharpnessScaleFSR = 0.5f;
-    // 310: TAA + NIS / FSR 1 / CAS: TAAU büyütür, seçilen yükseltici yalnız keskinleştirir (tutucudan sonra). Yarı keskinlik: yerel FSR AA
-    // ayrıntısının %80 / 64 / 62'si (eski TAA + NIS %77 / 58 / 63), ileri geri giderken küplerin arası 0.186 / 0.178 (eski 0.337 / 0.306),
-    // kamera dururken >8 seviye %0.030 (eski %0.377). Tam keskinlik %101 / 80 / 76 ama 0.256 / 0.240 ve %0.072; çeyrek keskinlik bulanık
+    // 310: TAA + NIS / FSR 1 / CAS: TAAU magnifies, the chosen upscaler only sharpens (after the holder). Half sharpness: 80 / 64 / 62 %
+    // of the native FSR AA detail (old TAA + NIS 77 / 58 / 63 %), the gaps between the cubes 0.186 / 0.178 while going back and forth (old
+    // 0.337 / 0.306), >8 levels 0.030 % while the camera is still (old 0.377 %). Full sharpness 101 / 80 / 76 % but 0.256 / 0.240 and
+    // 0.072 %; quarter sharpness blurry
     static constexpr float kNISSharpnessScaleTAAU = 0.5f;
-    // Zamansal Kararlılıklı FXAA / SMAA + NIS (TAAU büyütür): FXAA / SMAA iç çözünürlükte biraz yumuşattığı için tam keskinlik. FXAA: ayrıntı
-    // %87 / 71 / 68 (eski FXAA + NIS + FXAA %76 / 58 / 62), küplerin arası 0.205 / 0.193 (eski 0.318 / 0.310), duran görüntü %0.048 (eski
-    // %0.377); SMAA %93 / 74 / 70, 0.232 / 0.216, %0.066. Yarı keskinlikte FXAA %68 / 56 / 59 (eskisinden bulanık)
+    // FXAA / SMAA with Temporal Stability + NIS (TAAU magnifies): full sharpness since FXAA / SMAA soften a little at the internal
+    // resolution. FXAA: detail 87 / 71 / 68 % (old FXAA + NIS + FXAA 76 / 58 / 62 %), the gaps between the cubes 0.205 / 0.193 (old 0.318 /
+    // 0.310), a still image 0.048 % (old 0.377 %); SMAA 93 / 74 / 70 %, 0.232 / 0.216, 0.066 %. At half sharpness FXAA 68 / 56 / 59 %
+    // (blurrier than the old one)
     static constexpr float kNISSharpnessScaleTAAUSingleFrame = 1.0f;
 
     void PostProcessStack::RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4])
     {
         CQ_PROFILE_GPU("Final");
-        // TAAU yolu çalışırsa yeniden açar (334: tam derinlik için opak çizimler kaydedilir)
+        // If the TAAU path runs it turns it back on (334: the opaque draws are recorded for the
+        // exact depth)
         m_WantDepthReplayTAAU = false;
         auto fxaa = PostProcess::GetShader("FXAA");
         auto sharpen = PostProcess::GetShader("Sharpen");
         const glm::vec2 invSize(1.0f / m_Width, 1.0f / m_Height);
         const AntiAliasingMode aa = m_AAMode;
-        // TAA bu karede HDR'de çözüldü (zamansal yöntemler); ortografik kamerada TAA yok
+        // TAA was resolved in HDR this frame (temporal methods); no TAA with an orthographic camera
         const bool taa = m_TAAResolved;
         const uint32_t outW = (uint32_t)std::max(outputViewport[2], 1), outH = (uint32_t)std::max(outputViewport[3], 1);
-        // İç çözünürlük çıktıdan farklı: süper örnekleme küçültmesi ya da yükseltme (piksel sanatı büyütmesi hariç)
+        // The internal resolution differs from the output: supersampling downscale or upscaling (except pixel art
+        // magnification)
         const bool resample = !m_PointUpscale && (outW != m_Width || outH != m_Height);
         const GLint ldrFilter = m_PointUpscale ? GL_NEAREST : GL_LINEAR;
         glTextureParameteri(m_LDR.Texture, GL_TEXTURE_MIN_FILTER, ldrFilter);
         glTextureParameteri(m_LDR.Texture, GL_TEXTURE_MAG_FILTER, ldrFilter);
         glm::vec2 outOrigin((float)outputViewport[0], (float)outputViewport[1]);
-        // 285: FSR AA + uzamsal yükselticide uzamsal geçiş çıktı boyutunda ara hedefe çizilir, tutucu en sonda onun üstünde çalışır
+        // 285: with FSR AA + a spatial upscaler the spatial pass is drawn into an intermediate target at the output size, and the
+        // holder runs on top of it at the very end
         uint32_t outFBO = outputFramebuffer;
         int outVP[4] = { outputViewport[0], outputViewport[1], outputViewport[2], outputViewport[3] };
         bool holdAfterSpatial = false;
@@ -2249,7 +2298,8 @@ namespace Conqueror
         bool holdStill = false, holdReset = false;
 
         uint32_t cur = m_LDR.Texture;
-        // İç çözünürlükte bir geçiş: sonuç sıradaki ara hedefe (m_Temp / m_Temp2)
+        // A pass at the internal resolution: the result into the next intermediate target (m_Temp /
+        // m_Temp2)
         auto internalPass = [&]() -> RenderTarget&
         {
             RenderTarget& dst = (cur == m_Temp.Texture) ? m_Temp2 : m_Temp;
@@ -2263,9 +2313,9 @@ namespace Conqueror
             glViewport(outVP[0], outVP[1], outVP[2], outVP[3]);
         };
 
-        // 1) Uzamsal kenar yumuşatma (iç çözünürlükte, ton eşlenmiş görüntüde)
-        // Temporal Stability: TAA çözümünün üstünde SMAA / MLAA / CMAA / DEAA yalnız TAA'nın geçmişini reddettiği piksellerde
-        // kalır (aşağıda); FXAA bunu kendi içinde yapar (u_RejectOnly)
+        // 1) Spatial anti-aliasing (at the internal resolution, on the tone-mapped image)
+        // Temporal Stability: on top of the TAA resolve, SMAA / MLAA / CMAA / DEAA stay only on the pixels whose history TAA
+        // rejected (below); FXAA does this inside itself (u_RejectOnly)
         const uint32_t beforeSpatial = cur;
         const bool rejectOnlySpatial = taa && (AntiAliasing::IsPostProcess(aa) || aa == AntiAliasingMode::SMAA_T2X || aa == AntiAliasingMode::GBAA || aa == AntiAliasingMode::SRAA) && aa != AntiAliasingMode::FXAA;
         if (aa == AntiAliasingMode::SMAA || aa == AntiAliasingMode::MLAA || aa == AntiAliasingMode::SMAA_T2X)
@@ -2280,7 +2330,7 @@ namespace Conqueror
                 EnsureSMAATextures();
                 const glm::vec4 metrics(1.0f / m_Width, 1.0f / m_Height, (float)m_Width, (float)m_Height);
                 glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-                // Kenarlar (kenarsız piksel atılır: hedef temiz başlar)
+                // Edges (pixels without edges are discarded: the target starts clean)
                 glBindFramebuffer(GL_FRAMEBUFFER, m_SMAAEdges.Framebuffer);
                 glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
                 glClear(GL_COLOR_BUFFER_BIT);
@@ -2289,7 +2339,7 @@ namespace Conqueror
                 edge->SetInt("u_ColorTex", 0);
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
-                // Karışım ağırlıkları (alan + arama dokuları)
+                // Blend weights (area + search textures)
                 glBindFramebuffer(GL_FRAMEBUFFER, m_SMAAWeights.Framebuffer);
                 glClear(GL_COLOR_BUFFER_BIT);
                 weights->Bind();
@@ -2297,13 +2347,13 @@ namespace Conqueror
                 weights->SetInt("u_EdgesTex", 0);
                 weights->SetInt("u_AreaTex", 1);
                 weights->SetInt("u_SearchTex", 2);
-                // SMAA T2x: bu karenin titreşim konumuna karşılık gelen alt örnek indisleri
+                // SMAA T2x: the subsample indices matching this frame's jitter position
                 weights->SetFloat4("u_SubsampleIndices", t2x ? SMAAT2xSubsampleIndices(m_FrameIndex) : glm::vec4(0.0f));
                 BindTexture(0, m_SMAAEdges.Texture);
                 BindTexture(1, m_SMAAAreaTex);
                 BindTexture(2, m_SMAASearchTex);
                 PostProcess::DrawFullscreenQuad();
-                // Komşu karışımı
+                // Neighbourhood blending
                 RenderTarget& dst = internalPass();
                 neighborhood->Bind();
                 neighborhood->SetFloat4("u_RTMetrics", metrics);
@@ -2317,7 +2367,8 @@ namespace Conqueror
                 auto resolve = PostProcess::GetShader("SMAAT2xResolve");
                 if (t2x && Valid(resolve))
                 {
-                    // İki karenin SMAA çıktısının yeniden izdüşümlü birleşimi; bu karenin çıktısı (alfa: hız) sonraki kareye
+                    // The reprojected combination of the SMAA output of two frames; this frame's output (alpha: velocity) to
+                    // the next frame
                     RenderTarget& out = internalPass();
                     const int ni = 1 - m_T2xIndex;
                     EnsureTarget(m_T2xHistory[0], m_Width, m_Height, GL_RGBA8);
@@ -2362,7 +2413,8 @@ namespace Conqueror
         }
         else if (aa == AntiAliasingMode::CMAA)
         {
-            // CMAA2 yerinde çalışır: giriş ara hedefe kopyalanır, yalnız kenar pikselleri değişir
+            // CMAA2 works in place: the input is copied into an intermediate target, only edge
+            // pixels change
             RenderTarget& dst = internalPass();
             glCopyImageSubData(cur, GL_TEXTURE_2D, 0, 0, 0, 0, dst.Texture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)m_Width, (GLsizei)m_Height, 1);
             RunCMAA2(dst.Texture);
@@ -2425,9 +2477,9 @@ namespace Conqueror
         }
         else if (Valid(fxaa) && (aa == AntiAliasingMode::FXAA || taa))
         {
-            // FXAA: tüm görüntüde. TAA + FXAA: hareket eden ve geçmişi olmayan piksellerde. Diğer zamansal yöntemlerde yalnız
-            // TAA'nın geçmişini reddettiği (yeni açılan) piksellerde: orada TAA'nın tek karesi basamaklı / dalgalı kalıyordu
-            // (duvarın arkasından çıkınca öndeki duvarın üst ve alt kenarı)
+            // FXAA: on the whole image. TAA + FXAA: on moving pixels and pixels without history. In the other temporal
+            // methods only on the pixels whose history TAA rejected (newly disoccluded): there TAA's single frame stayed
+            // stepped / wavy (the top and bottom edges of the wall in front when coming out from behind a wall)
             RenderTarget& dst = internalPass();
             fxaa->Bind();
             fxaa->SetInt("u_ScreenTexture", 0);
@@ -2459,7 +2511,8 @@ namespace Conqueror
             Renderer::GetStats().PostProcessPasses++;
         }
 
-        // 1b) Tek kare yöntemlerinde zamansal kararlılık: yürürken yanıp sönen ince ayrıntılar önceki çıktıyla ortalanır
+        // 1b) Temporal stability in the single-frame methods: thin details blinking while walking are averaged with the
+        // previous output
         auto stab = PostProcess::GetShader("Stabilize");
         if (m_StabilityActive && Valid(stab) && GetSceneDepthTexture())
         {
@@ -2500,8 +2553,9 @@ namespace Conqueror
             stab->SetMat4("u_InvViewProj", m_StabInvViewProj);
             stab->SetMat4("u_PrevViewProj", m_PrevViewProj);
             stab->SetFloat2("u_Texel", invSize);
-            // Tepki maskesi yazılamıyorsa (MSAA) hareket eden saydam nesnelerin / parçacıkların bu ve önceki karedeki ekran
-            // dikdörtgenleri: katman orada kendini kapatır (namlu alevi kaybolduktan sonra iz kalmaz). Fazlası sonuncuda birleşir
+            // If the reactive mask cannot be written (MSAA), the screen rectangles of moving transparent objects / particles in
+            // this and the previous frame: the layer turns itself off there (no trail after the muzzle flash disappears). The
+            // extras merge into the last one
             {
                 static std::vector<glm::vec4> s_StabRects;
                 Renderer3D::GetMovingRects(this, s_StabRects);
@@ -2522,8 +2576,8 @@ namespace Conqueror
                 for (size_t i = 0; i < s_StabRects.size(); ++i)
                     stab->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_StabRects[i]);
             }
-            // Hareket eden nesnelerin gölge hacimleri (dünya kutuları + güneş yönü): gölge duran yüzeyin üstünde kayar, katman
-            // orada kendini kapatır (yoksa gölgenin kenarı beneklenip lekeleniyordu)
+            // The shadow volumes of moving objects (world boxes + the sun direction): the shadow slides over a static surface,
+            // and the layer turns itself off there (otherwise the shadow's edge became speckled and blotched)
             {
                 static std::vector<glm::vec4> s_StabShadowBoxes;
                 glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
@@ -2548,12 +2602,12 @@ namespace Conqueror
             m_StabValid = true;
         }
 
-        // 2) Çıktı: keskinleştirme, süper örnekleme küçültmesi ya da yükseltme (Upscaling bölümündeki yükseltici)
+        // 2) Output: sharpening, supersampling downscale or upscaling (the upscaler in the Upscaling section)
         const UpscalerMode up = m_Upscaler;
         auto cas = PostProcess::GetShader("CAS");
-        // Yerel çözünürlükte CAS: Sharpening > CAS ya da ölçeksiz (Render Scale 1) CAS yükselticisi
+        // CAS at native resolution: Sharpening > CAS or the unscaled (Render Scale 1) CAS upscaler
         const bool casNative = !resample && (m_CASSharpen || up == UpscalerMode::CAS) && Valid(cas);
-        // FSR (RCAS) ve CAS kendi keskinleştirmesini yapar: TAA keskinliği eklenmez
+        // FSR (RCAS) and CAS do their own sharpening: the TAA sharpness is not added
         const bool ownSharpen = casNative || (resample && (up == UpscalerMode::FSR1 || up == UpscalerMode::CAS));
         float sharpenAmount = ((taa && !ownSharpen) ? settings.TAASharpness : 0.0f) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f);
         // 363: with the effects off (debug view) only the temporal anti-aliasing's own sharpness stays
@@ -2564,7 +2618,8 @@ namespace Conqueror
         const float upSharp = std::clamp(settings.UpscaleSharpness, 0.0f, 1.0f);
 
         auto motion = PostProcess::GetShader("MotionVectors");
-        // Üretici yükselticileri (DLSS, XeSS) ve FSR 2'nin ortak girdisi: tam ekran hareket vektörleri (iç çözünürlük, uv, önceki - şimdiki)
+        // The shared input of the vendor upscalers (DLSS, XeSS) and FSR 2: full-screen motion vectors (internal resolution, uv, previous -
+        // current)
         auto renderMotionVectors = [&]()
         {
             EnsureTarget(m_MotionVectors, m_Width, m_Height, GL_RG16F);
@@ -2582,10 +2637,11 @@ namespace Conqueror
             BindTexture(1, m_FinalHasVelocity ? m_Velocity.Texture : 0);
             PostProcess::DrawFullscreenQuad();
         };
-        // Üretici yükselticisinin çıktısı (çıktı çözünürlüğünde) -> çıktıya keskinleştirerek kopya
+        // The vendor upscaler's output (at the output resolution) -> copied into the output with
+        // sharpening
         auto presentVendorOutput = [&](uint32_t texture, bool native)
         {
-            // 310: DLAA / XeSS AA + NIS / FSR 1 / CAS: üretici yükselticisi büyüttü, keskinleştirmeyi seçilen uzamsal yükseltici yapar
+            // 310: DLAA / XeSS AA + NIS / FSR 1 / CAS: the vendor upscaler magnified, the chosen spatial upscaler does the sharpening
             const bool spatialSharpen = !native && (m_SpatialSharpener == UpscalerMode::NIS || m_SpatialSharpener == UpscalerMode::FSR1 ||
                                                     m_SpatialSharpener == UpscalerMode::CAS);
             if (spatialSharpen)
@@ -2603,7 +2659,8 @@ namespace Conqueror
         };
         if (m_UseMetalFX && m_JitterActive && Valid(motion) && Valid(sharpen) && !(m_MetalFX && m_MetalFX->HasFailed()))
         {
-            // Apple MetalFX (Metal arka ucu): FSR 2 ile aynı girdiler -> MetalFX zamansal yükseltici -> çıktıya kopya
+            // Apple MetalFX (the Metal back end): the same inputs as FSR 2 -> the MetalFX temporal upscaler -> copied
+            // into the output
             renderMotionVectors();
             EnsureTarget(m_MetalFXOutput, outW, outH, GL_RGBA8);
             if (!m_MetalFX)
@@ -2629,7 +2686,8 @@ namespace Conqueror
         }
         if (m_UseXeSS && m_JitterActive && Valid(motion) && Valid(sharpen) && !(m_XeSS && m_XeSS->HasFailed()))
         {
-            // Intel XeSS / XeSS AA (Windows): FSR 2 ile aynı girdiler -> XeSS (çıktı çözünürlüğünde) -> çıktıya kopya
+            // Intel XeSS / XeSS AA (Windows): the same inputs as FSR 2 -> XeSS (at the output resolution) -> copied
+            // into the output
             renderMotionVectors();
             EnsureTarget(m_XeSSOutput, outW, outH, GL_RGBA8);
             if (!m_XeSS)
@@ -2658,7 +2716,8 @@ namespace Conqueror
         }
         if (m_UseDLSS && m_JitterActive && Valid(motion) && Valid(sharpen) && !(m_DLSS && m_DLSS->HasFailed()))
         {
-            // NVIDIA DLSS / DLAA: FSR 2 ile aynı hareket vektörleri (iç çözünürlük) -> DLSS (çıktı çözünürlüğünde) -> çıktıya kopya
+            // NVIDIA DLSS / DLAA: the same motion vectors as FSR 2 (internal resolution) -> DLSS (at the output resolution) ->
+            // copied into the output
             EnsureTarget(m_MotionVectors, m_Width, m_Height, GL_RG16F);
             glBindFramebuffer(GL_FRAMEBUFFER, m_MotionVectors.Framebuffer);
             glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
@@ -2710,8 +2769,9 @@ namespace Conqueror
         }
         if (m_UseFSR2 && m_JitterActive && Valid(motion) && Valid(sharpen) && !(m_FSR2 && m_FSR2->HasFailed()))
         {
-            // FSR 2: tam ekran hareket vektörleri (iç çözünürlük) -> FSR 2 (çıktı çözünürlüğünde görüntü) -> çıktıya kopya.
-            // FSR AA + uzamsal yükseltici: FSR 2 iç çözünürlükte (kenar yumuşatma), büyütme aşağıdaki uzamsal yükselticide
+            // FSR 2: full-screen motion vectors (internal resolution) -> FSR 2 (the image at the output resolution) ->
+            // copied into the output. FSR AA + a spatial upscaler: FSR 2 at the internal resolution (anti-aliasing), the
+            // magnification in the spatial upscaler below
             const uint32_t fsrW = m_FSR2AtRenderRes ? m_Width : outW, fsrH = m_FSR2AtRenderRes ? m_Height : outH;
             EnsureTarget(m_MotionVectors, m_Width, m_Height, GL_RG16F);
             glBindFramebuffer(GL_FRAMEBUFFER, m_MotionVectors.Framebuffer);
@@ -2736,8 +2796,9 @@ namespace Conqueror
             prm.Depth = GetSceneDepthTexture();
             prm.DepthFormat = GL_DEPTH24_STENCIL8;
             prm.Motion = m_MotionVectors.Texture;
-            // Tepki maskesi: parçacıklar / saydam hareketli nesneler + hareket eden nesnelerin gölge hacimleri. Gölge duran yüzeyin
-            // üstünde kayar (yüzey aynı, hız sıfır); FSR 2 eski gölgeyi geçmişte tutup kenarını benekli bırakıyordu
+            // The reactive mask: particles / transparent moving objects + the shadow volumes of moving objects. The shadow slides
+            // over a static surface (the same surface, zero velocity); FSR 2 kept the old shadow in the history and left its edge
+            // speckled
             uint32_t fsrReactive = m_ReactiveUsed ? m_Reactive.Texture : 0;
             auto fsrReactivePass = PostProcess::GetShader("FSR2Reactive");
             if (Valid(fsrReactivePass))
@@ -2780,7 +2841,7 @@ namespace Conqueror
                     Renderer::GetStats().PostProcessPasses++;
                     fsrReactive = m_FSR2Reactive.Texture;
                 }
-                // Sonraki kare için bu karenin güneş gölgesi
+                // This frame's sun shadow for the next frame
                 if (shadowMask)
                 {
                     EnsureTarget(m_FSR2PrevShadow, m_Width, m_Height, GL_R8);
@@ -2789,24 +2850,27 @@ namespace Conqueror
                 }
             }
             prm.Reactive = fsrReactive;
-            // FSR AA (yerel çözünürlük): RCAS birikmiş görüntüdeki ince çizgileri (duvar ızgarası, uzak kenar) noktalı / benekli
-            // keskinleştiriyordu; yerel çözünürlükte keskinlik TAA'nınkiyle aynı (TAA Sharpness + hareket ederken artış)
+            // FSR AA (native resolution): RCAS sharpened the thin lines in the accumulated image (the wall grid, a distant edge)
+            // into dots / speckles; at native resolution the sharpness is the same as TAA's (TAA Sharpness + the increase while
+            // moving)
             const bool nativeFSR = m_AAMode == AntiAliasingMode::FSRAA && fsrW == m_Width && fsrH == m_Height;
-            // 354: yerel çözünürlükte kamera dururken FSR 2'nin geçmiş ağırlığı yüksek ve ince ayrıntı yalnız varyans kutusuyla kırpılıyor:
-            // namlu alevinin ışığı geçmişe girip tavan karolarının çizgilerinde ~1.5 saniye beyaz kalıyordu. En çok 6 kare süren ışık
-            // değişiminde FSR 2'nin birikim geçişi geçmişi dondurur, görüntüyü eskisi gibi gösterir (ffx_fsr2_accumulate.h; yerel TAA /
-            // TAAU'daki gibi); kendi hızıyla hareket eden nesneler (FSR2FreezeMask.cqsh) normal yoldan geçer
-            // 354: kısa ışık değişimi (namlu alevinin nokta ışığı) FSR 2'nin girdisinden çıkarılır: katkısı ileri gölgelendiricinin BRDF'siyle
-            // G-buffer'dan bulunur (TransientLight.cqsh), Composite ışıksız HDR ile bir kez daha çalışır; FSR 2'nin çıktısına bu karenin ışıklı /
-            // ışıksız LDR farkı eklenir. Geçmiş alevli kareyi hiç görmez: geri tepmeyle kamera kıpırdarken de (pikseller hareketli, aşağıdaki
-            // dondurma onlara uygulanmaz) tavanın karo çizgileri bir buçuk saniye beyaz kalıyordu. FSR AA'da (yerel çözünürlükte ya da FSR 2
-            // çıktı çözünürlüğüne büyütürken; çıktısı doğrudan gösterilir) ve G-buffer (normal, albedo) varken
+            // 354: at native resolution while the camera is still, FSR 2's history weight is high and thin detail is clipped only by the variance
+            // box: the muzzle flash light went into the history and stayed white on the lines of the ceiling tiles for ~1.5 seconds. On a light
+            // change lasting at most 6 frames FSR 2's accumulation pass freezes the history and shows the image as before (ffx_fsr2_accumulate.h;
+            // as in native TAA / TAAU); objects moving with their own velocity (FSR2FreezeMask.cqsh) take the normal path
+            // 354: the short light change (the point light of the muzzle flash) is removed from FSR 2's input: its contribution is found from the
+            // G-buffer with the forward shader's BRDF (TransientLight.cqsh), and Composite runs once more with the unlit HDR; this frame's lit /
+            // unlit LDR difference is added to FSR 2's output. The history never sees the flash frame: while the camera wobbled with the recoil
+            // too (the pixels are moving, the freeze below does not apply to them) the ceiling's tile lines stayed white for a second and a half.
+            // With FSR AA (at native resolution or while FSR 2 magnifies to the output resolution; its output is shown directly) and while there
+            // is a G-buffer (normal, albedo)
             bool transientSplit = false;
             uint32_t fsrInput = cur;
             {
                 auto transientPass = PostProcess::GetShader("TransientLight");
-                // 362: FSR AA + yükseltici (FSR 2 çıktı çözünürlüğüne büyütür) da: alevli kare FSR 2'ye girince o karede tavanın siyah karo
-                // çizgileri kalın / çift / merdivenli görünüyor, sonraki karelerde soluk kalıyordu. Fark iki doğrusal büyütülerek eklenir (aşağıda)
+                // 362: FSR AA + an upscaler (FSR 2 magnifies to the output resolution) too: when the flash frame entered FSR 2, the ceiling's black
+                // tile lines looked thick / double / stair-stepped in that frame and stayed faint in the following frames. The difference is added
+                // magnified bilinearly (below)
                 const bool canSplit = m_AAMode == AntiAliasingMode::FSRAA && fsrW == outW && fsrH == outH && cur == m_LDR.Texture && m_HasAlbedo && m_LitScene
                                       && Valid(transientPass) && GetSceneNormalTexture() && GetSceneAlbedoTexture();
                 if (canSplit && RenderTransientSplit(settings, m_FSR2Valid))
@@ -2852,9 +2916,10 @@ namespace Conqueror
             prm.FrameTimeMs = m_DeltaTime * 1000.0f;
             prm.Reset = !m_FSR2Valid;
             NoteTemporalStart(m_FSR2Valid);
-            // 310: FSR AA + uzamsal yükseltici: FSR 2 büyütür ve kendi RCAS'ıyla keskinleştirir (Unreal'in FSR eklentisi gibi); üstüne NIS /
-            // CAS eklenmez: NIS'in keskinleştirmesi her ölçüde RCAS'tan kötüydü (0.25 keskinlikte ayrıntı %76 / 58 / 62, küplerin arası 0.180 /
-            // 0.167, duran görüntü %0.083; RCAS %84 / 67 / 72, 0.176 / 0.162, %0.081; eski FSR AA + NIS %74 / 61 / 65, 0.198 / 0.173, %0.101)
+            // 310: FSR AA + a spatial upscaler: FSR 2 magnifies and sharpens with its own RCAS (like Unreal's FSR plug-in); NIS / CAS is not
+            // added on top: NIS's sharpening was worse than RCAS at every scale (at 0.25 sharpness detail 76 / 58 / 62 %, the gaps between the
+            // cubes 0.180 / 0.167, a still image 0.083 %; RCAS 84 / 67 / 72 %, 0.176 / 0.162, 0.081 %; the old FSR AA + NIS 74 / 61 / 65 %,
+            // 0.198 / 0.173, 0.101 %)
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
             prm.Sharpness = upSharp;
             // 399: the exact depth (TAAU's object, at display resolution) for FSR 2's edges; the opaque draws are recorded for it from the
@@ -2873,7 +2938,8 @@ namespace Conqueror
                 FSR2GL::SetExactEdge(m_FSR2ExactValid ? exact->RangeTexture() : 0, exact->ShareTexture(), exact->WideTexture(), projZ.x, projZ.y);
             }
             FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture);
-            // 366: gökyüzü RCAS'ta keskinleştirilmez, kamera hareket ederken geniş süzgeçle ve sütundan bağımsız ağırlıkla birikir
+            // 366: the sky is not sharpened in RCAS, it accumulates with a wide filter and a column-independent weight while the
+            // camera moves
             FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);
             // 367: the history gets this frame's change from the previous camera's distance fog (RunComposite)
             FSR2GL::SetFogDelta((m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height) ? m_FogDelta.Texture : 0);
@@ -2900,16 +2966,16 @@ namespace Conqueror
             if (fsrDispatched)
             {
                 m_FSR2Valid = true;
-                // 260: FSR AA'da kamera dururken ince boşluklar (küplerin arası) jitter yüzünden yanıp sönüyordu (FSR 2 boşluktaki
-                // derinlik değişimini açığa çıkan yüzey sayıp geçmişi atıyor). Derinlik kesintili, durağan piksellerde FSR çıktısının zamansal
-                // ortalaması; hareket eden ya da gerçekten değişen pikseller dokunulmadan geçer (FSR2Hold.cqsh). Kamera hareket ederken
-                // geçiş yalnız durumu yeniler
-                // FSR 2 yükseltmede de (TAA + FSR 2, 288): iç çözünürlükten büyütürken merdiven basamakları ve zemin çizgileri 18 karelik
-                // titreşim döngüsüyle 10-15 seviye sıçrıyordu (duran görüntüde >8 seviye %0.98, TAAU %0.03)
-                // 285: FSR AA + uzamsal yükseltici (NIS / FSR 1 / CAS ...): tutucu iç çözünürlükte değil, büyütmeden sonra çıktı
-                // çözünürlüğünde çalışır. NIS'in keskinleştirmesi ve ardından gelen FXAA (kenar maskesi bu karenin titreşimli derinliğinden)
-                // tutucudan geçmiş küçük kıpırtıyı yeniden büyütüyordu: kamera dururken mavi küplerin arası beyazlayıp sönüyordu
-                // (piramit bölgesinde >8 seviye değişen piksel %0.59, yerel FSR AA %0.016)
+                // 260: with FSR AA, while the camera was still, thin gaps (between the cubes) blinked because of the jitter (FSR 2 took the
+                // depth change in the gap for a disoccluded surface and dropped the history). A temporal mean of the FSR output on static
+                // pixels with a depth discontinuity; moving or really changing pixels pass untouched (FSR2Hold.cqsh). While the camera moves
+                // the pass only renews the state
+                // In FSR 2 upscaling too (TAA + FSR 2, 288): while magnifying from the internal resolution, the stair steps and ground lines
+                // jumped by 10-15 levels with the 18-frame jitter cycle (>8 levels 0.98 % on a still image, TAAU 0.03 %)
+                // 285: FSR AA + a spatial upscaler (NIS / FSR 1 / CAS ...): the holder runs not at the internal resolution but at the output
+                // resolution after the magnification. NIS's sharpening and the FXAA after it (the edge mask from this frame's jittered depth)
+                // magnified again the small wobble that passed the holder: while the camera was still the gaps between the blue cubes whitened
+                // and faded (pixels changing by more than 8 levels in the pyramid region 0.59 %, native FSR AA 0.016 %)
                 const bool spatialAfter = (fsrW != outW || fsrH != outH) && up != UpscalerMode::SGSR2 && up != UpscalerMode::TAAU;
                 uint32_t fsrResult = spatialAfter ? m_FSR2Output.Texture
                                                   : RunStillHold(1, m_FSR2Output.Texture, fsrW, fsrH, fsrReactive, m_MotionVectors.Texture,
@@ -2917,12 +2983,12 @@ namespace Conqueror
                 auto transientPass = PostProcess::GetShader("TransientLight");
                 if (transientSplit && !spatialAfter && Valid(transientPass))
                 {
-                    // 354: gösterilen görüntü = FSR 2'nin ışıksız çıktısı + bu karenin ışıklı / ışıksız LDR farkı
+                    // 354: the shown image = FSR 2's unlit output + this frame's lit / unlit LDR difference
                     EnsureTarget(m_FSR2Display, fsrW, fsrH, GL_RGBA8);
                     glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2Display.Framebuffer);
                     glViewport(0, 0, (GLsizei)fsrW, (GLsizei)fsrH);
                     transientPass->Bind();
-                    transientPass->SetInt("u_Mode", (fsrW == m_Width && fsrH == m_Height) ? 1 : 2);   // 2: iç çözünürlükteki fark büyütülür
+                    transientPass->SetInt("u_Mode", (fsrW == m_Width && fsrH == m_Height) ? 1 : 2);   // 2: the difference at the internal resolution is magnified
                     transientPass->SetInt("u_Scene", 0);
                     transientPass->SetInt("u_Lit", 1);
                     transientPass->SetInt("u_Unlit", 2);
@@ -2935,7 +3001,8 @@ namespace Conqueror
                 }
                 if (fsrW != outW || fsrH != outH)
                 {
-                    // FSR AA + uzamsal yükseltici: kenar yumuşatılmış iç çözünürlük görüntüsü aşağıda büyütülür (NIS / FSR 1 / CAS ...)
+                    // FSR AA + a spatial upscaler: the anti-aliased internal resolution image is magnified below (NIS / FSR 1 / CAS
+                    // ...)
                     cur = fsrResult;
                     if (spatialAfter)
                     {
@@ -2952,14 +3019,15 @@ namespace Conqueror
                 sharpen->Bind();
                 sharpen->SetInt("u_ScreenTexture", 0);
                 sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
-                // FSR AA'da duran görüntüye TAA Sharpness eklenmez (288): FSR 2'nin kendi çıktısı SSAA'dan keskin (zemin dokusu ayrıntısı %132,
-                // TAA %115); üstüne eklenen keskinlik merdivenlerin doku çizgilerini çift / kumlu gösteriyordu (%139). Hareket ederken artış kalır
+                // With FSR AA no TAA Sharpness is added to a still image (288): FSR 2's own output is sharper than SSAA (ground texture detail 132
+                // %, TAA 115 %); the sharpness added on top showed the stairs' texture lines double / grainy (139 %). The increase while moving
+                // stays
                 sharpen->SetFloat("u_Amount", std::min((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f, 1.0f));
                 sharpen->SetInt("u_HasMotionState", (nativeFSR && !m_CameraStill) ? 2 : 0);
                 sharpen->SetFloat("u_MotionAmount", kTAAMotionSharpen);
-                // 366: yerel TAA'daki gibi yalnız gökyüzü olan piksel keskinleştirilmez (FSR 2 yerel çözünürlükte: sahne derinliği çıktıyla
-                // aynı boyutta). Hareket keskinleştirmesi FSR 2'nin sütun sütun hafif dalgalanmasını büyütüp yana koşarken piramidin açtığı
-                // gökyüzünde dikey tarak deseni bırakıyordu
+                // 366: as in native TAA, a pixel that is only sky is not sharpened (FSR 2 at native resolution: the scene depth has the
+                // same size as the output). The motion sharpening magnified FSR 2's slight column-by-column wobble and left a vertical comb
+                // pattern in the sky the pyramid uncovered while running sideways
                 const uint32_t fsrSkyDepth = nativeFSR ? GetSceneDepthTexture() : 0;
                 sharpen->SetInt("u_SkyMode", fsrSkyDepth ? 2 : 0);
                 sharpen->SetInt("u_SkyRange", 4);
@@ -2988,8 +3056,8 @@ namespace Conqueror
         auto sgsrUpscale = PostProcess::GetShader("SGSR2_Upscale");
         if (up == UpscalerMode::SGSR2 && m_JitterActive && Valid(sgsrConvert) && Valid(sgsrUpscale) && Valid(sharpen))
         {
-            // Snapdragon GSR 2 (2 geçiş, parça gölgelendiricisi): Convert iç çözünürlükte hareket + derinlik kırpma, Upscale çıktı
-            // çözünürlüğünde yükseltme + geçmiş; sonra TAAU gibi çıktıya keskinleştirerek
+            // Snapdragon GSR 2 (2 passes, fragment shaders): Convert does motion + depth clipping at the internal resolution,
+            // Upscale does the upscaling + history at the output resolution; then into the output with sharpening, like TAAU
             const glm::vec2 renderSize((float)m_Width, (float)m_Height), outputSize((float)outW, (float)outH);
             m_SGSR2StillFrames = m_CameraStill ? m_SGSR2StillFrames + 1 : 0;
             EnsureTarget(m_SGSR2Motion, m_Width, m_Height, GL_RGBA16F);
@@ -3025,7 +3093,8 @@ namespace Conqueror
             sgsrUpscale->SetFloat2("u_OutputSize", outputSize);
             sgsrUpscale->SetFloat2("u_RenderSizeRcp", 1.0f / renderSize);
             sgsrUpscale->SetFloat2("u_JitterOffset", m_JitterNDC * 0.5f * renderSize);
-            // Qualcomm'un örneğindeki değerler: çıktı / iç genişlik ve alan oranının küpü (en çok 20)
+            // The values in Qualcomm's sample: the cube of the output / internal width and area ratio
+            // (at most 20)
             const float areaRatio = (outputSize.x * outputSize.y) / std::max(1.0f, renderSize.x * renderSize.y);
             sgsrUpscale->SetFloat2("u_ScaleRatio", glm::vec2(outputSize.x / renderSize.x, std::min(20.0f, areaRatio * areaRatio * areaRatio)));
             sgsrUpscale->SetFloat("u_MinLerpContribution", m_SGSR2StillFrames > 5 ? 0.3f : 0.0f);
@@ -3043,9 +3112,9 @@ namespace Conqueror
             PostProcess::DrawFullscreenQuad();
             m_SGSR2Index = ni;
             m_SGSR2Valid = true;
-            // 288: SGSR 2 kamera dururken küp silüetlerini ve merdivenleri titreşim döngüsüyle oynatıyordu (>8 seviye %0.87, TAAU %0.03);
-            // FSR 2'deki tutucu (hareket vektörü yok: yalnız kamera tam dururken)
-            // Parçacık / saydam hareket (duman, mermi izi) tepki maskesinden: oralarda ortalama yapılmaz
+            // 288: while the camera was still SGSR 2 moved the cube silhouettes and the stairs with the jitter cycle (>8 levels 0.87 %,
+            // TAAU 0.03 %); the holder from FSR 2 (no motion vectors: only while the camera is fully still)
+            // Particle / transparent motion (smoke, a bullet trail) from the reactive mask: no averaging there
             const uint32_t sgsrResult = RunStillHold(2, m_SGSR2History[ni].Texture, outW, outH, m_ReactiveUsed ? m_Reactive.Texture : 0, 0, m_CameraStill, !historyOk);
 
             toOutput();
@@ -3065,18 +3134,21 @@ namespace Conqueror
         auto taau = PostProcess::GetShader("TAAU");
         if (up == UpscalerMode::TAAU && m_JitterActive && Valid(taau) && Valid(sharpen))
         {
-            // TAAU: iç çözünürlükteki titreşimli kare + çıktı çözünürlüğündeki geçmiş -> yeni geçmiş, sonra çıktıya keskinleştirerek
+            // TAAU: the jittered frame at the internal resolution + the history at the output resolution -> the new history, then
+            // into the output with sharpening
             const int ni = 1 - m_TAAUIndex;
-            // RGBA32F: alfa kanalı birikmiş ağırlığı (0.5 adımla, en çok evre sayısı) + titreme sayacını tam sayı olarak taşır; RGBA16F
-            // 2048'den büyük tam sayıları tutamıyordu (birikim üst sınırı 15.5'ti)
-            // 386: görünüm yalnız yeniden boyutlandıysa (Maximize On Play) geçmiş atılmaz: yeni çıktı boyutuna çift doğrusal ölçeklenir,
-            // durum kanalı bu karede genç sayılır (u_HistoryCarry). Eskiden geçmiş atılıp görünüm aynı karede 15 kez yeniden çiziliyordu
+            // RGBA32F: the alpha channel carries the accumulated weight (in 0.5 steps, at most the phase count) + the flicker counter as
+            // an integer; RGBA16F could not hold integers above 2048 (the accumulation limit was 15.5)
+            // 386: if the view was only resized (Maximize On Play) the history is not dropped: it is scaled bilinearly to the new output
+            // size, and the state channel counts as young this frame (u_HistoryCarry). The history used to be dropped and the view
+            // redrawn 15 times in the same frame
             bool taauCarry = false;
             if (m_TAAUCarryPending)
             {
                 m_TAAUCarryPending = false;
                 RenderTarget& cur = m_TAAUHistory[m_TAAUIndex];
-                // Yalnız çıktı boyutu değiştiyse taşınır (Maximize On Play); çıktı aynıyken iç çözünürlük değişti (AA / ölçek): eskisi gibi baştan
+                // Carried only if the output size changed (Maximize On Play); if the internal resolution changed with the same output (AA /
+                // scale): from scratch as before
                 if (!(cur.Width != outW || cur.Height != outH))
                     m_TAAUValid = false;
                 else if (m_TAAUValid && cur.Texture && cur.Framebuffer)
@@ -3093,22 +3165,24 @@ namespace Conqueror
             EnsureTarget(m_TAAUHistory[0], outW, outH, GL_RGBA32F);
             EnsureTarget(m_TAAUHistory[1], outW, outH, GL_RGBA32F);
             const bool historyValid = m_TAAUValid && m_HasPrevViewProj && m_TAAUHistory[m_TAAUIndex].Width == outW && m_TAAUHistory[m_TAAUIndex].Height == outH;
-            // r.TAADebug: pikselin geçmiş yolu ikinci hedefe (TAA'daki gibi), yalnız gösterilir
+            // r.TAADebug: the pixel's history path into the second target (as in TAA), only shown
             const bool taauDebug = ConsoleSystem::Overrides().TAADebug == 1;
-            // 338: nokta / spot ışığın gücü bu karede değişti (namlu alevi). En çok 6 kare süren kısa değişim geçmişe yazılmaz (yerel TAA
-            // gibi): gösterilen görüntü ayrı hedefe (alev yalnız orada), geçmiş ışıktan önceki haliyle kalır
+            // 338: a point / spot light's power changed this frame (a muzzle flash). A short change lasting at most 6 frames is not
+            // written into the history (like native TAA): the shown image goes into a separate target (the flash only there), and the
+            // history stays as it was before the light
             const bool lightingChanged = Renderer3D::ConsumeLightingChange(this);
             m_TAAULightingChanged = lightingChanged;
             m_LightChangeFrames = lightingChanged ? m_LightChangeFrames + 1 : 0;
             const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6 && historyValid;
-            // 349: parçacık varken de gösterilen renk ayrı hedefe yazılır (parçacığın altındaki yüzeyin geçmişi korunur, TAAU.cqsh)
+            // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
+            // particle is kept, TAAU.cqsh)
             const bool particleFreeze = m_ReactiveUsed && historyValid;
             const bool separateDisplay = lightingFreeze || particleFreeze;
-            // 338 / 354: kısa ışık değişimi (namlu alevinin nokta ışığı) TAAU'nun girdisinden çıkarılır (FSR AA'daki gibi, RenderTransientSplit),
-            // gösterilene bu karenin ışıklı / ışıksız farkı eklenir (aşağıda). TAAU'nun ışık dondurması yalnız duran pikselde geçmişi koruyordu:
-            // geri tepmeyle kamera kıpırdayınca pikseller hareketli sayılıp alevli kare geçmişe giriyor, köprünün altındaki tavanın karo
-            // çizgileri yarım saniye beyaz kalıyordu
-            // Girdi ham kare değilse (Zamansal Kararlılıklı FXAA / SMAA önce kenar yumuşatır) farkı ondan çıkarılır (mod 3)
+            // 338 / 354: the short light change (the point light of the muzzle flash) is removed from TAAU's input (as in FSR AA,
+            // RenderTransientSplit), and this frame's lit / unlit difference is added to what is shown (below). TAAU's light freeze kept the
+            // history only on still pixels: when the camera wobbled with the recoil the pixels counted as moving and the flash frame went into
+            // the history, and the tile lines of the ceiling under the bridge stayed white for half a second
+            // If the input is not the raw frame (FXAA / SMAA with Temporal Stability anti-alias first) the difference is removed from it (mode 3)
             const uint32_t taauLit = m_LDR.Texture;
             const bool taauSplit = m_HasAlbedo && m_LitScene && GetSceneNormalTexture() && GetSceneAlbedoTexture()
                                    && RenderTransientSplit(settings, historyValid);
@@ -3134,23 +3208,25 @@ namespace Conqueror
                     taauInput = m_TAAUTransientInput.Texture;
                 }
             }
-            // Ek hedefler bağlamalardan önce kurulur (CreateTarget kendi çerçeve tamponunu ve dokusunu bağlar: sonra kurulunca ilk
-            // dondurulan karede TAAU yanlış hedefe ve yanlış dokularla çizip görüntüyü siyah bırakıyordu)
+            // The extra targets are set up before the bindings (CreateTarget binds its own framebuffer and texture: set up
+            // afterwards, TAAU drew into the wrong target with the wrong textures on the first frozen frame and left the image
+            // black)
             if (separateDisplay)
                 EnsureTarget(m_TAAUDisplay, outW, outH, GL_RGBA16F);
             if (taauDebug)
                 EnsureTarget(m_TAADebug, outW, outH, GL_RGBA16F);
-            // 334: tam derinlik (bu karenin opak çizimleri titreşimsiz, çıktı çözünürlüğünün 3 katında; ExactDepth). Çıktı pikselinin kendi
-            // yüzeyi bu karede hiçbir iç örneğe denk gelmediyse (köprünün altındaki ince gökyüzü şeridi, küplerin arası) ve önceki karenin tam
-            // derinliği geçmişin aynı yüzeyden geldiğini gösteriyorsa geçmiş kırpılmaz (TAAU.cqsh). Bir sonraki karede de çizimler kaydedilir.
-            // Hareketin ilk karesinde önceki karenin tam derinliği geçersizse o da önceki matrisle çizilir (nesneler bu karedeki yerlerinde; kendi hızıyla hareket eden nesnenin pikseli onu kullanmaz)
+            // 334: the exact depth (this frame's opaque draws without jitter, at 3 times the output resolution; ExactDepth). If the output pixel's own surface coincided with no internal sample this
+            // frame (the thin sky strip under the bridge, the gaps between cubes) and the previous frame's exact depth shows that the history came from the same surface, the history is not clipped
+            // (TAAU.cqsh). The draws are recorded on the next frame too. On the first frame of motion, if the previous frame's exact depth is invalid it is drawn with the previous matrix too (the
+            // objects at their places this frame; the pixel of an object moving with its own velocity does not use it)
             m_WantDepthReplayTAAU = true;
             for (auto& e : m_TAAUExact)
                 if (!e)
                     e = std::make_unique<ExactDepth>(4);
             m_FSR2ExactValid = false;   // 399: m_TAAUExact[0] is TAAU's again
-            // 314 / 330: kamera dururken de kullanılır (kenar piksellerinin birikimi). Görüş-izdüşümü ve kayıtlı çizimler (imza) son çizilen
-            // tam derinlikle aynıysa yeniden çizilmez: önceki ve bu karenin tam derinliği aynı doku
+            // 314 / 330: used while the camera is still too (the accumulation of edge pixels). If the view-projection and the recorded draws
+            // (the signature) are the same as the last drawn exact depth, it is not redrawn: the previous and this frame's exact depth are
+            // the same texture
             const uint64_t exactSig = Renderer3D::GetGeometryDepthSignature(this);
             const ExactDepth* exactLast = m_TAAUExact[m_TAAUExactIndex].get();
             const bool exactReuse = m_CameraStill && exactSig != 0 && exactSig == m_TAAUExactSig && m_TAAUExactValid[m_TAAUExactIndex] && historyValid
@@ -3167,20 +3243,22 @@ namespace Conqueror
             const ExactDepth* exactPrev = m_TAAUExact[m_TAAUExactIndex].get();
             const bool exactPrevOk = historyValid && m_TAAUExactValid[exactNow] && exactPrev && m_TAAUExactValid[m_TAAUExactIndex]
                                      && exactPrev->Width() == outW && exactPrev->Height() == outH;
-            // 334: iki yüzeyli pikselin 3x3'e düşmeyen uzak yüzeyinin rengi ayrı geçişte (ExactFill.cqsh; TAAU'nun yazmaç ihtiyacı artmasın)
+            // 334: the colour of a two-surface pixel's far surface that does not fall into the 3x3 in a separate pass (ExactFill.cqsh; so
+            // TAAU's register need does not grow)
             bool exactFar = false;
             bool exactHist = false;
-            // Kamera dururken ayrı gölgelendirici (314 / 330: siluet yakınındaki pikselin örneği; hareketin uzak yüzey renk geçmişi yazılmaz)
+            // A separate shader while the camera is still (314 / 330: the sample of a pixel near the silhouette; the motion's far-surface
+            // colour history is not written)
             auto exactFill = PostProcess::GetShader(m_CameraStill ? "ExactFillStill" : "ExactFill");
             if (m_TAAUExactValid[exactNow] && Valid(exactFill))
             {
                 CQ_PROFILE_GPU("Exact Fill");
                 EnsureTarget(m_TAAUExactFar, outW, outH, GL_RGBA16F);
-                // 352: uzak yüzeyin renk geçmişi (ExactFill'in ikinci çıktısı)
+                // 352: the far surface's colour history (ExactFill's second output)
                 EnsureTarget(m_TAAUFarHist[0], outW, outH, GL_RGBA16F);
                 EnsureTarget(m_TAAUFarHist[1], outW, outH, GL_RGBA16F);
-                // Kamera dururken uzak yüzeylerin rengi değişmez: geçmiş yazılmaz, hareket başlayınca son yazılan kullanılır (durulan karenin tam
-                // derinliği son hareket karesininkiyle aynıdır)
+                // While the camera is still the colour of far surfaces does not change: the history is not written, and when motion starts the
+                // last written one is used (the exact depth of the settled frame is the same as the last motion frame's)
                 const bool farWrite = !m_CameraStill;
                 const int farNext = farWrite ? (m_TAAUFarHistIndex ^ 1) : m_TAAUFarHistIndex;
                 const bool farPrevOk = m_TAAUFarHistValid && exactPrevOk;
@@ -3231,7 +3309,8 @@ namespace Conqueror
             }
             else
                 m_TAAUFarHistValid = false;
-            // 352: hareket ederken TAAU'nun geçmişinin Lanczos-3 örneği ayrı geçişte (ExactHist.cqsh; TAAU'nun yazmaç ihtiyacı artmasın)
+            // 352: the Lanczos-3 sample of TAAU's history while moving in a separate pass (ExactHist.cqsh; so TAAU's register need does
+            // not grow)
             auto exactHistShader = PostProcess::GetShader("ExactHist");
             if (!m_CameraStill && exactPrevOk && Valid(exactHistShader))
             {
@@ -3258,9 +3337,10 @@ namespace Conqueror
                 Renderer::GetStats().PostProcessPasses++;
                 exactHist = true;
             }
-            // 324: hareket eden nesnelerin gölge hacimleri (TAA / Temporal Stability ile aynı kutular): kayan gölgenin kenarı durağan zeminde
-            // tutulmasın (TAA + NIS'te kalkan hedefin gölgesi noktalı / lekeli kalıyordu). 386: kutu testi iç çözünürlükte bir kez yapılır
-            // (MovingShadowMask.cqsh), TAAU 3x3'ün maskesini okur: her çıktı pikselinde dokuz kez yapılınca büyütülmüş görünümde 8.6 ms
+            // 324: the shadow volumes of moving objects (the same boxes as TAA / Temporal Stability): so the edge of a sliding shadow is not
+            // held on the static ground (with TAA + NIS the shadow of a lifting target stayed dotted / blotchy). 386: the box test is done
+            // once at the internal resolution (MovingShadowMask.cqsh), and TAAU reads the 3x3's mask: done nine times in every output pixel
+            // it took 8.6 ms in a maximised view
             static std::vector<glm::vec4> s_TAAUShadowBoxes;
             glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
             if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
@@ -3309,7 +3389,8 @@ namespace Conqueror
             taau->SetInt("u_SettleReset", m_TAAUSettleReset ? 1 : 0);
             taau->SetMat4("u_InvViewProj", m_FinalInvViewProj);
             {
-                // Bu ve önceki karenin göz noktası (kırpma uzayında (0, 0, k, 0)): yüzeye bakış yönünün karede ne kadar döndüğü için
+                // The eye point of this and the previous frame ((0, 0, k, 0) in clip space): for how much the view direction to a
+                // surface turns per frame
                 const auto eyeOf = [](const glm::vec4& e) { return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f); };
                 taau->SetFloat3("u_CameraPos", eyeOf(m_FinalInvViewProj[2]));
                 taau->SetFloat3("u_PrevCameraPos", eyeOf(glm::inverse(m_PrevViewProj)[2]));
@@ -3334,7 +3415,8 @@ namespace Conqueror
             BindTexture(13, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->WideTexture() : 0);
             taau->SetInt("u_ExactShare", 14);
             BindTexture(14, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->ShareTexture() : 0);
-            // 336: önceki karenin yakın yüzey payı (gökyüzü pikselinin geçmişinin yerinde yüzeyin payı)
+            // 336: the previous frame's near surface share (the surface share at the history's place of
+            // a sky pixel)
             taau->SetInt("u_ExactPrevShare", 8);
             BindTexture(8, exactPrevOk ? exactPrev->ShareTexture() : 0);
             taau->SetInt("u_ExactFar", 15);
@@ -3343,14 +3425,15 @@ namespace Conqueror
             taau->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
             taau->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
             BindTexture(5, m_ReactiveUsed ? m_Reactive.Texture : 0);
-            // Önceki karenin derinliği (iç çözünürlük): açılma testi
+            // The previous frame's depth (internal resolution): the disocclusion test
             const bool prevDepth = PrevDepthUsable();
             taau->SetInt("u_PrevDepth", 6);
             taau->SetInt("u_HasPrevDepth", prevDepth ? 1 : 0);
             taau->SetMat4("u_PrevInvViewProj", glm::inverse(m_PrevViewProj));
             taau->SetMat4("u_ViewProjNow", m_FinalViewProj);
             {
-                // Görüş açısı değişimi (sağ tık nişan, dürbün): odak = görüş-izdüşümün y satırının uzunluğu / w satırınınki
+                // A field of view change (right-click aim, a scope): focal = the length of the view-projection's y row /
+                // that of its w row
                 const auto focalOf = [](const glm::mat4& m)
                 {
                     const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
@@ -3403,16 +3486,18 @@ namespace Conqueror
             m_TAAUExactIndex = exactNow;
             m_TAAUValid = true;
             m_TAAURanFrame = m_FrameIndex;
-            // 310 / 149: TAA + NIS / FSR 1 / CAS: TAAU büyüttü, keskinleştirmeyi seçilen uzamsal yükseltici yapar (kendi 0.5 x keskinliği yerine)
+            // 310 / 149: TAA + NIS / FSR 1 / CAS: TAAU magnified, and the chosen spatial upscaler does the sharpening (instead of its own 0.5 x
+            // sharpness)
             const bool spatialSharpen = m_SpatialSharpener == UpscalerMode::NIS || m_SpatialSharpener == UpscalerMode::FSR1 ||
                                         m_SpatialSharpener == UpscalerMode::CAS;
-            // Keskinleştirme TAAU'nun kamera dururken kalan küçük titreşimini büyütür (285 / 288'deki gibi): önce FSR 2 / SGSR 2'deki duran
-            // kamera tutucusu (owner 4), sonra keskinleştirici
+            // The sharpening magnifies TAAU's small remaining jitter while the camera is still (as in 285 / 288): first the still-camera
+            // holder from FSR 2 / SGSR 2 (owner 4), then the sharpener
             uint32_t taauResult = separateDisplay ? m_TAAUDisplay.Texture : m_TAAUHistory[ni].Texture;
             auto transientShow = PostProcess::GetShader("TransientLight");
             if (taauSplit && Valid(transientShow))
             {
-                // 338: gösterilen = TAAU'nun ışıksız çıktısı + bu karenin ışıklı / ışıksız farkı (iç çözünürlükten büyütülerek, mod 2)
+                // 338: shown = TAAU's unlit output + this frame's lit / unlit difference (magnified from the internal resolution, mode
+                // 2)
                 EnsureTarget(m_TAAUTransientDisplay, outW, outH, GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUTransientDisplay.Framebuffer);
                 glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
@@ -3429,10 +3514,11 @@ namespace Conqueror
                 taauResult = m_TAAUTransientDisplay.Texture;
             }
             uint32_t unsharpened = 0;
-            // 292: geçmişi yeni reddedilen (açılan, nesnenin ayrıldığı) piksel ilk karelerde yalnız birkaç titreşimli düşük çözünürlüklü
-            // örnekten oluşur: küp duvarın üstünden kaldırılınca duvar üstünün kenarı birkaç kare merdivenli kalıyordu. Yerel TAA'daki gibi
-            // (son geçişin FXAA'sı yalnız reddedilen piksellerde) ve Unreal TSR'nin reddedilen geçmişteki uzamsal kenar yumuşatması gibi:
-            // FXAA yalnız birikmiş ağırlığı küçük piksellerde, ağırlık büyüdükçe azalarak (FXAA.cqsh u_MaskMode 2, maske geçmişin alfası)
+            // 292: a pixel whose history was just rejected (disoccluded, where an object left) is made of only a few jittered
+            // low-resolution samples in the first frames: when a cube was lifted off the wall the wall top's edge stayed stair-stepped for
+            // a few frames. As in native TAA (the last pass's FXAA only on rejected pixels) and like Unreal TSR's spatial anti-aliasing on
+            // rejected history: FXAA only on pixels with a small accumulated weight, fading as the weight grows (FXAA.cqsh u_MaskMode 2,
+            // the mask is the history's alpha)
             auto rejectFxaa = PostProcess::GetShader("FXAA");
             if (!taauDebug && Valid(rejectFxaa))
             {
@@ -3447,7 +3533,7 @@ namespace Conqueror
                 rejectFxaa->SetInt("u_RejectOnly", 0);
                 rejectFxaa->SetInt("u_CameraStill", 0);
                 rejectFxaa->SetInt("u_MaskMode", 2);
-                // 336: tamamen gökyüzü olan çıktı pikselleri (tam derinlik) FXAA'ya girmez
+                // 336: output pixels that are fully sky (exact depth) do not enter FXAA
                 const uint32_t rejectSky = m_TAAUExactValid[exactNow] && m_TAAUExact[exactNow] ? m_TAAUExact[exactNow]->RangeTexture() : 0;
                 rejectFxaa->SetInt("u_SkyRange", 2);
                 rejectFxaa->SetInt("u_HasSkyRange", rejectSky ? 1 : 0);
@@ -3471,24 +3557,26 @@ namespace Conqueror
                                                  (AntiAliasing::IsSingleFrame(m_AAMode) || m_AAMode == AntiAliasingMode::SMAA_T2X ? kNISSharpnessScaleTAAUSingleFrame
                                                                                                                                   : kNISSharpnessScaleTAAU) * upSharp);
             }
-            // 330: geometrik kenarda keskinleştirilmemiş TAAU çıktısı (Sharpen.cqsh); keskinleştirici çalışmadıysa (aynı doku) gerekmez
+            // 330: the unsharpened TAAU output on geometric edges (Sharpen.cqsh); not needed if the sharpener did not run (the same
+            // texture)
             const uint32_t edgeMask = unsharpened && unsharpened != taauResult ? RunEdgeMask(outW, outH) : 0;
             toOutput();
             sharpen->Bind();
             sharpen->SetInt("u_ScreenTexture", 0);
             sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
             sharpen->SetFloat("u_Amount", std::min((spatialSharpen ? 0.0f : 0.5f * upSharp) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f), 1.0f));
-            // Hareket ederken geçmiş her karede yeniden örneklenip yumuşar (TAA'daki gibi): kamera kıpırdadıysa keskinlik artar. 341: durunca
-            // artış, hareketin bulanık geçmişinin birikimdeki payıyla söner (8 / (8 + n); 90 karede sürekli olarak sıfıra inecek biçimde
-            // kaydırılmış, sönüşün sonunda sıçrama olmaz). Eskiden durulan karede birden
-            // kalkıyordu: hızlı dönüşten sonra duvar üstü bir anda bulanıklaşıp yarım saniyede netleşiyordu (yüksek frekans 3.54 -> 2.84 -> 3.20)
+            // While moving the history is resampled every frame and softens (as in TAA): if the camera moved the sharpness increases. 341: when
+            // stopping, the increase fades with the motion's blurry history's share in the accumulation (8 / (8 + n); shifted so it reaches zero
+            // continuously in 90 frames, no jump at the end of the fade). It used to be removed at once on the settling frame: after a fast turn
+            // the wall top blurred at once and sharpened in half a second (high frequency 3.54 -> 2.84 -> 3.20)
             {
                 const float n = (float)m_TAAUStillFrames;
                 constexpr float kEnd = 8.0f / 98.0f;
                 const float settleFade = m_CameraStill ? (m_TAAULastMotionPeak >= 1.0f ? std::max(8.0f / (8.0f + n) - kEnd, 0.0f) / (1.0f - kEnd) : 0.0f) : 1.0f;
                 sharpen->SetInt("u_HasMotionState", settleFade > 0.0f ? 2 : 0);
                 sharpen->SetFloat("u_MotionAmount", kTAAMotionSharpen);
-                // Yalnız hareketten gelen keskinlik varsa (NIS yolu: durağan miktar 0) çekirdek sönüşle birlikte sürekli küçülür
+                // If there is only sharpness from motion (the NIS path: the static amount 0) the kernel shrinks continuously
+                // with the fade
                 const bool onlyMotion = (spatialSharpen ? 0.0f : 0.5f * upSharp) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f) <= 0.0f;
                 sharpen->SetFloat("u_WeightScale", onlyMotion ? settleFade : 1.0f);
             }
@@ -3497,14 +3585,14 @@ namespace Conqueror
             {
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
-                // 286: kenarlardaki keskinleştirilmemiş TAAU çıktısı yerel TAA'daki kadar keskinleştirilir (TAA Sharpness + Sharpen)
+                // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
                 sharpen->SetFloat("u_EdgeAmount", std::min(settings.TAASharpness + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f), 1.0f));
                 BindTexture(2, unsharpened);
                 BindTexture(3, edgeMask);
             }
-            // 366: yalnız gökyüzü olan çıktı pikseli keskinleştirilmez, NIS'ten önceki TAAU çıktısı gösterilir (Sharpen.cqsh; bulutlarda geri
-            // kazanılacak doku ayrıntısı yok): TAAU'nun 1.5 ölçekteki sütun sütun hafif dalgalanması hareket keskinliği ve NIS ile büyüyüp yana
-            // koşarken piramidin açtığı gökyüzünde dikey tarak deseni oluyordu
+            // 366: an output pixel that is only sky is not sharpened, the TAAU output before NIS is shown (Sharpen.cqsh; there is no texture
+            // detail to recover in the clouds): TAAU's slight column-by-column wobble at a 1.5 scale grew with the motion sharpness and NIS and
+            // became a vertical comb pattern in the sky the pyramid uncovered while running sideways
             const uint32_t skyRange = (m_TAAUExactValid[m_TAAUExactIndex] && m_TAAUExact[m_TAAUExactIndex]) ? m_TAAUExact[m_TAAUExactIndex]->RangeTexture() : 0;
             sharpen->SetInt("u_SkyMode", skyRange ? 1 : 0);
             sharpen->SetInt("u_SkyRange", 4);
@@ -3538,19 +3626,21 @@ namespace Conqueror
             }
             else if (Valid(sharpen))
             {
-                // Keskinleştirme (yoksa kopya)
+                // Sharpening (otherwise a copy)
                 toOutput();
                 sharpen->Bind();
                 sharpen->SetInt("u_ScreenTexture", 0);
                 sharpen->SetFloat2("u_InverseScreenSize", invSize);
                 sharpen->SetFloat("u_Amount", std::min(sharpenAmount, 1.0f));
-                // TAA: hareket ederken geçmiş her karede piksel altı kaymayla yeniden örneklenip yumuşar (dokular, küplerin arası);
-                // o piksellerde keskinlik artar, durunca (yeniden birikimle geçmiş keskinleşince) eski değerine döner
+                // TAA: while moving the history is resampled with a subpixel shift every frame and softens (textures, the gaps
+                // between cubes); the sharpness increases on those pixels, and when stopping (when the history sharpens with the
+                // re-accumulation) it returns to its old value
                 const bool motionSharpen = taa && !ownSharpen;
                 sharpen->SetInt("u_MotionState", 1);
                 sharpen->SetInt("u_HasMotionState", motionSharpen ? 1 : 0);
                 sharpen->SetFloat("u_MotionAmount", motionSharpen ? kTAAMotionSharpen : 0.0f);
-                // 366: yalnız gökyüzü olan piksel keskinleştirilmez (sahne derinliği çıktıyla aynı çözünürlükte)
+                // 366: a pixel that is only sky is not sharpened (the scene depth at the same resolution as the
+                // output)
                 const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
                 sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
                 sharpen->SetInt("u_SkyRange", 4);
@@ -3560,7 +3650,8 @@ namespace Conqueror
                 PostProcess::DrawFullscreenQuad();
                 BindTexture(4, 0);
                 sharpen->SetInt("u_SkyMode", 0);
-                // Diğer keskinleştirme geçişleri bu tekdüzeyi kurmaz: program durumunda açık kalmasın
+                // The other sharpening passes do not set this uniform: so it does not stay on in the
+                // program state
                 sharpen->SetInt("u_HasMotionState", 0);
             }
         }
@@ -3572,7 +3663,8 @@ namespace Conqueror
             auto rcas = PostProcess::GetShader("FSR_RCAS");
             auto casScale = PostProcess::GetShader("CAS_Scale");
             auto nis = PostProcess::GetShader("NIS");
-            // NVIDIA Image Scaling: hesaplama gölgelendiricisi iç çözünürlük görüntüsünü m_Upscale'e (çıktı boyutu) yazar
+            // NVIDIA Image Scaling: the compute shader writes the internal resolution image into m_Upscale (the output
+            // size)
             auto NISUpscale = [&](uint32_t source, uint32_t w, uint32_t h, float sharpness) -> bool
             {
                 NISConfig config{};
@@ -3585,7 +3677,7 @@ namespace Conqueror
                 nis->SetInt("in_texture", 0);
                 nis->SetInt("coef_scaler", 1);
                 nis->SetInt("coef_usm", 2);
-                nis->SetInt("out_texture", 0);   // görüntü birimi (motor layout(binding)'i siler, ada göre atanır)
+                nis->SetInt("out_texture", 0);   // image unit (the engine removes layout(binding), assigned by name)
                 glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::PostProcessConstants, m_NISConstants);
                 BindTexture(0, source);
                 BindTexture(1, m_NISCoefScaler);
@@ -3597,8 +3689,9 @@ namespace Conqueror
                 Renderer::GetStats().PostProcessPasses++;
                 return true;
             };
-            // 288: TAA + NIS kamera dururken TAA'nın kalan titreşimi (birkaç seviye) NIS'in keskinleştirmesiyle büyüyordu (>8 seviye
-            // değişen piksel doğal TAA'nın 3-4 katı); NIS'ten önce TAA çıktısında aynı tutucu (FSR 2 / SGSR 2'deki; FSR AA'da zaten var)
+            // 288: with TAA + NIS, while the camera was still, TAA's remaining jitter (a few levels) grew with NIS's sharpening (pixels
+            // changing by more than 8 levels 3-4 times native TAA); the same holder on the TAA output before NIS (the one in FSR 2 /
+            // SGSR 2; FSR AA has it already)
             if (up == UpscalerMode::NIS && Valid(nis) && m_JitterActive && !m_UseFSR2 && !AntiAliasing::IsSupersampling(aa))
                 cur = RunStillHold(3, cur, m_Width, m_Height, m_ReactiveUsed ? m_Reactive.Texture : 0, 0, m_CameraStill, false);
             if (AntiAliasing::IsSupersampling(aa) && Valid(down))
@@ -3614,7 +3707,7 @@ namespace Conqueror
             }
             else if (up == UpscalerMode::FSR1 && Valid(easu) && Valid(rcas))
             {
-                // EASU: iç çözünürlük -> çıktı boyutunda ara hedef
+                // EASU: internal resolution -> an intermediate target at the output size
                 EnsureTarget(m_Upscale, outW, outH, GL_RGBA8);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_Upscale.Framebuffer);
                 glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
@@ -3641,10 +3734,11 @@ namespace Conqueror
             }
             else if (up == UpscalerMode::NIS && Valid(nis) && NISUpscale(cur, outW, outH, (m_UseFSR2 ? kNISSharpnessScaleFSR : kNISSharpnessScale) * upSharp))
             {
-                // NIS çıktısı çıktı boyutunda ara hedefte: çıktıya kopya. 149: buraya standart dışı bir FXAA ekleniyordu (NIS'in basamaklarını
-                // yumuşatmak için; görüntüyü yumuşatıyor, kenar maskesi titreşimli derinlikten olduğu için kamera dururken kenarları kıpırdatıyordu).
-                // Diğer motorlardaki gibi kaldırıldı: zamansal AA'da büyütmeyi artık AA'nın zamansal yükselticisi yapar (basamak oluşmaz), NIS
-                // yalnız zamansal olmayan AA'da (FXAA, SMAA, MSAA ...) büyütür; Unreal'in NIS'i ve Unity'nin FSR 1'i de orada FXAA eklemez
+                // The NIS output is in an intermediate target at the output size: copied into the output. 149: a non-standard FXAA used to be added
+                // here (to smooth NIS's steps; it softened the image, and since the edge mask came from the jittered depth it wobbled the edges while
+                // the camera was still). Removed as in the other engines: with temporal AA the AA's temporal upscaler now does the magnification (no
+                // steps form), and NIS magnifies only with non-temporal AA (FXAA, SMAA, MSAA ...); Unreal's NIS and Unity's FSR 1 do not add FXAA
+                // there either
                 toOutput();
                 sharpen->Bind();
                 sharpen->SetInt("u_ScreenTexture", 0);
@@ -3665,7 +3759,7 @@ namespace Conqueror
                 spatial->SetFloat2("u_OutSize", glm::vec2(oW, oH));
                 spatial->SetFloat2("u_InSize", glm::vec2(inW, inH));
                 spatial->SetInt("u_Mode", up == UpscalerMode::NearestNeighbor ? 0 : up == UpscalerMode::Lanczos ? 2 : up == UpscalerMode::SGSR ? 3 : 1);
-                // SGSR kenar keskinliği: Upscaling Sharpness 0..1 -> 1..2 (resmi varsayılan 2)
+                // SGSR edge sharpness: Upscaling Sharpness 0..1 -> 1..2 (the official default 2)
                 spatial->SetFloat("u_EdgeSharpness", 1.0f + std::clamp(upSharp, 0.0f, 1.0f));
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
@@ -3684,7 +3778,7 @@ namespace Conqueror
             }
             else if (Valid(sharpen))
             {
-                // Genel: çift doğrusal ölçekleme (+ keskinleştirme)
+                // General: bilinear scaling (+ sharpening)
                 toOutput();
                 sharpen->Bind();
                 sharpen->SetInt("u_ScreenTexture", 0);
@@ -3696,7 +3790,8 @@ namespace Conqueror
         }
         if (holdAfterSpatial)
         {
-            // 285: büyütülmüş (ve keskinleştirilmiş, FXAA'dan geçmiş) görüntüde kamera dururken tutucu, sonra gerçek çıktıya kopya
+            // 285: the holder on the magnified (and sharpened, FXAA-passed) image while the camera is still, then copied into the
+            // real output
             outFBO = outputFramebuffer;
             for (int i = 0; i < 4; ++i)
                 outVP[i] = outputViewport[i];
@@ -3743,35 +3838,38 @@ namespace Conqueror
         if ((settings.Enabled || m_AOView) && settings.AmbientOcclusion && quality.EnableSSAO)
             RunSSAO(settings, camera, time);
 
-        // HDR efekt zinciri: sahne -> (SSR + bulut + hacimsel sis) -> TAA -> alan derinliği -> hareket bulanıklığı
+        // The HDR effect chain: scene -> (SSR + clouds + volumetric fog) -> TAA -> depth of field -> motion blur
         const float deltaTime = m_LastTime < 0.0f ? 0.0f : std::clamp(time - m_LastTime, 0.0f, 0.5f);
-        // Görünüm uygulama karelerini atladıysa (sekmesi gizliydi, Realtime kapalıyken bekledi) dünya o arada ilerledi: geçmiş bayat.
-        // Bütün uygulama durduysa (pencere arkada kaldı / Alt+Tab, simge durumu, takılma) görünüm bir önceki uygulama karesinde de
-        // çizilmiştir ve dünya en çok bir (kırpılmış) adım ilerler: geçmiş geçerlidir. Eskiden duvar saatine bakılıyordu; pencere
-        // değiştirip dönünce zamansal geçmiş baştan başlıyor, görüntü bir an parlayıp ~2 saniyede eski haline sönüyordu
+        // If the view skipped application frames (its tab was hidden, it waited with Realtime off) the world advanced meanwhile: the
+        // history is stale. If the whole application stopped (the window went to the back / Alt+Tab, minimised, a hitch) the view was
+        // drawn in the previous application frame too and the world advances at most one (clamped) step: the history is valid. The
+        // wall clock used to be checked; after switching windows and back the temporal history restarted, and the image flashed for a
+        // moment and faded back to its old state in ~2 seconds
         const uint64_t frame = TimeManager::GetFrameCount();
         const bool skippedFrames = m_LastRunFrame != UINT64_MAX && frame > m_LastRunFrame + 1;
         m_LastRunFrame = frame;
         if (m_LastTime >= 0.0f && time - m_LastTime > 0.5f && skippedFrames)
-            m_HistoryValid = false;   // görünüm bir süre çizilmedi: eski geçmiş güvenilmez
+            m_HistoryValid = false;   // the view was not drawn for a while: the old history is not trusted
         m_LastTime = time;
-        // Kamera kesmesi (ışınlanma, yeniden doğma): önceki karenin görüntüsünün bu kareyle ilgisi yok, zamansal yöntemler baştan başlar.
-        // FSR 2 eski konumdan kalan ince ayrıntı kilitlerini koruyup dururken bile görüntüyü bozuk bırakıyordu (aralıklar soluk, kenarlar koyu)
-        // Görünüm bir süre çizilmediyse (sekmesi gizliydi, Realtime kapalıyken bekledi, uzun takılma) zamansal geçmiş bayattır: eski
-        // kameradan kalan görüntü yeni kareyle karışıp bir süre silik bir kopya olarak sönüyordu (oyun oynarken Viewport'a dönünce)
+        // A camera cut (a teleport, a respawn): the previous frame's image has nothing to do with this frame, and the temporal methods restart.
+        // FSR 2 kept the thin detail locks left from the old position and left the image broken even while still (faint gaps, dark edges)
+        // If the view was not drawn for a while (its tab was hidden, it waited with Realtime off, a long hitch) the temporal history is stale:
+        // the image left from the old camera mixed with the new frame and faded as a faint copy for a while (when returning to the Viewport
+        // while playing)
         {
             const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            // Kayıt (Recorder, sabit zaman adımı) sırasında kareler gerçek zamanda yavaştır (kodlama): duvar saatiyle bakılınca TAA her
-            // karede baştan başlıyor, kaydedilen videoda kenar yumuşatma hiç birikmiyordu (ince ayrıntı titreşim döngüsüyle titriyordu)
+            // During recording (Recorder, a fixed time step) the frames are slow in real time (encoding): looked at with the wall clock
+            // TAA restarted every frame, and anti-aliasing never accumulated in the recorded video (thin detail flickered with the
+            // jitter cycle)
             if (m_LastRunSeconds >= 0.0 && now - m_LastRunSeconds > 0.25 && TimeManager::GetCaptureDeltaTime() <= 0.0f && skippedFrames)
                 ResetTemporalHistory();
             m_LastRunSeconds = now;
         }
         if (m_HasPrevViewProj && !camera.Orthographic)
         {
-            // Kamera kesmesi: bir karede 2 m'den çok ve önceki karenin adımının 4 katından çok yer değiştirme (ışınlanma, bakış noktası
-            // değişimi; hızlı giden araçta / düşük FPS'te sürekli büyük adım kesme sayılmaz) ya da 60 dereceden çok dönüş. Eski eşik 8 m'ydi:
-            // odadaki bakış noktaları arasında geçmiş yeni görüntüye karışıyordu
+            // A camera cut: a displacement of more than 2 m and more than 4 times the previous frame's step in a frame (a teleport, a view
+            // point change; a continuously large step in a fast vehicle / at a low FPS does not count as a cut) or a turn of more than 60
+            // degrees. The old threshold was 8 m: between the view points in a room the history mixed into the new image
             const glm::mat4 prevInv = glm::inverse(m_PrevViewProj);
             const glm::mat4 curInv = glm::inverse(camera.Projection * camera.View);
             auto unproject = [](const glm::mat4& inv, float z) {
@@ -3810,14 +3908,15 @@ namespace Conqueror
         else if (aaFx && m_AOView && settings.AmbientOcclusion)
             ApplyAOViewBeforeAA();   // 363: the Ambient Occlusion view's AO goes through the anti-aliasing (PostProcessEffects.cpp)
         m_TAAResolved = false;
-        // TAAU seçiliyken zamansal kenar yumuşatma TAAU'nun kendisidir (Unreal'daki gibi zamansal yükseltici TAA'nın yerini alır)
+        // With TAAU selected the temporal anti-aliasing is TAAU itself (as in Unreal the temporal upscaler replaces TAA)
         if (m_HoldTemporalHistory)
-            ;   // hata ayıklama görünümü: TAA çalışmaz, geçmiş son ışıklı karede kalır
+            ;   // debug view: TAA does not run, the history stays at the last lit frame
         else if (aaFx && UsesTAAResolve(m_AAMode, settings) && !camera.Orthographic && !IsLDRTemporalUpscaler(m_Upscaler) && !m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX)
             RunTAA(settings, camera);
         else
             m_HistoryValid = false;
-        // SMAA T2x / TAAU: çözüm RunFinal'da (LDR); hız vektörleri ve bu karenin titreşimli ters matrisi şimdi
+        // SMAA T2x / TAAU: the resolve in RunFinal (LDR); the velocity vectors and this frame's jittered
+        // inverse matrix now
         const bool t2xSeparate = m_AAMode == AntiAliasingMode::SMAA_T2X && !UsesTAAResolve(m_AAMode, settings);
         if (aaFx && (t2xSeparate || IsLDRTemporalUpscaler(m_Upscaler) || m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX) && !camera.Orthographic && m_JitterActive)
         {
@@ -3829,7 +3928,8 @@ namespace Conqueror
             const glm::mat4 now = camera.Projection * camera.View;
             const bool still = IsCameraStill(now);
             m_CameraStill = still;
-            // Görüntü köşeleri ve ortası uzak düzlemde: bu ve önceki karenin matrisiyle ekrandaki kayma (piksel)
+            // The image corners and the centre on the far plane: the shift on screen (pixels) with this and the
+            // previous frame's matrix
             {
                 float maxShift = m_HasPrevViewProj ? 0.0f : 1e9f;
                 if (m_HasPrevViewProj)
@@ -3847,8 +3947,8 @@ namespace Conqueror
                     }
                 }
                 m_CameraNearlyStill = maxShift < 0.02f;
-                // 341: hızlı hareketten (dönüş, yana kayma) sonra kameranın durduğu ilk kare: TAAU'nun hareket boyunca yeniden örneklenip
-                // bulanıklaşan geçmişi daha az örnek değerinde sayılır
+                // 341: the first frame the camera stops after a fast motion (a turn, a sideways slide): TAAU's history, resampled and
+                // blurred throughout the motion, counts as worth fewer samples
                 m_TAAUMotionPeak = still ? m_TAAUMotionPeak : std::max(m_TAAUMotionPeak * 0.8f, std::min(maxShift, 1e4f));
                 m_TAAUSettleReset = still && !m_TAAUWasStill && m_TAAUMotionPeak >= 4.0f;
                 if (still && !m_TAAUWasStill)
@@ -3889,11 +3989,12 @@ namespace Conqueror
             m_XeSSValid = false;
             m_MetalFXValid = false;
         }
-        // Tek kare yöntemlerinde zamansal kararlılık (RunFinal'da, kenar yumuşatmasından sonra): nesne hareket vektörleri, bu
-        // karenin (titreşimsiz) ters matrisi ve kameranın kıpırdayıp kıpırdamadığı şimdi
+        // Temporal stability in the single-frame methods (in RunFinal, after the anti-aliasing): the object motion vectors,
+        // this frame's (unjittered) inverse matrix and whether the camera moved, now
         if (aaFx && m_StabilityActive && !camera.Orthographic)
         {
-            // SMAA T2x: hız vektörleri ve titreşimli ters matris yukarıda (T2x çözümü için) hazırlandı; katman titreşimsiz matrisi kullanır
+            // SMAA T2x: the velocity vectors and the jittered inverse matrix were prepared above (for the T2x resolve); the layer uses the
+            // unjittered matrix
             const bool t2xPrepared = t2xSeparate && m_JitterActive;
             if (!t2xPrepared)
                 m_FinalHasVelocity = RenderObjectVelocity(camera);
@@ -3908,7 +4009,7 @@ namespace Conqueror
             RunDepthOfField(settings, camera);
         if (fx && settings.MotionBlur)
             RunMotionBlur(settings, camera);
-        // Full Screen Pass (Before Post Processing): HDR sahne rengi üzerinde
+        // Full Screen Pass (Before Post Processing): on the HDR scene colour
         for (const auto& pass : settings.FullScreenPasses)
             if (!pass.AfterPostProcess)
             {
@@ -3920,7 +4021,7 @@ namespace Conqueror
         if (fx && settings.AutoExposure)
         {
             if (m_HoldTemporalHistory && m_AdaptValid)
-                m_UseAutoExposure = true;   // donmuş: son uyum değeri (m_Adapt[m_AdaptIndex]) aynen kullanılır
+                m_UseAutoExposure = true;   // frozen: the last adaptation value (m_Adapt[m_AdaptIndex]) is used as it is
             else
                 RunAutoExposure(settings, deltaTime);
         }
@@ -3931,16 +4032,17 @@ namespace Conqueror
             RunBloom(settings);
         else
             m_BloomResult = 0;
-        // 336: titreşim deseni yalnız kamera hareket ederken kayar (RunComposite). Önceki matris burada, her karede tutulur (geçmiş tutan
-        // görünümlerde, ör. Path Tracing, m_PrevViewProj güncellenmez: kamera dururken desen kayıyordu)
+        // 336: the jitter pattern shifts only while the camera moves (RunComposite). The previous matrix is kept here every frame (in
+        // views that keep a history, e.g. Path Tracing, m_PrevViewProj is not updated: the pattern shifted while the camera was still)
         {
             const glm::mat4 vpNow = camera.Projection * camera.View;
             bool same = m_DitherPrevValid;
             for (int c = 0; c < 4 && same; ++c)
                 for (int r = 0; r < 4 && same; ++r)
                     same = std::abs(vpNow[c][r] - m_DitherPrevViewProj[c][r]) <= 1e-6f * std::max(1.0f, std::abs(vpNow[c][r]));
-            // Yalnız titreşimli zamansal yöntemde (TAA ailesi): desen onların çıktısının üstünde sabit kalıyordu. Path Tracing görünümünün
-            // kendi birikimi var (zamansal AA kapalı), tek kare yöntemlerde desen zaten her karede aynı yere düşer
+            // Only with a jittered temporal method (the TAA family): the pattern stayed fixed on top of their output. The Path Tracing
+            // view has its own accumulation (temporal AA off), and with single-frame methods the pattern falls on the same place every
+            // frame anyway
             m_DitherAnimate = !camera.Orthographic && !same && m_JitterActive;
             m_DitherPrevViewProj = vpNow;
             m_DitherPrevValid = true;
@@ -3962,7 +4064,8 @@ namespace Conqueror
             }
         }
         RunComposite(settings, time);
-        // GBAA / SRAA: kenar uzaklığı ya da çok örnekli geometri hedefi (RunFinal'daki çözüm için)
+        // GBAA / SRAA: the edge distance or the multisampled geometry target (for the resolve in
+        // RunFinal)
         m_GeometryReady = false;
         if (m_AAMode == AntiAliasingMode::GBAA || m_AAMode == AntiAliasingMode::SRAA)
             RenderAAGeometry(camera);
@@ -3972,7 +4075,8 @@ namespace Conqueror
             RunFinal(settings, (uint32_t)outputFBO, outputViewport);
         else
         {
-            // Full Screen Pass (After Post Processing): son görüntü ara hedefe, geçişler, sonra çıktıya kopya
+            // Full Screen Pass (After Post Processing): the final image into an intermediate target, the
+            // passes, then copied into the output
             const uint32_t w = (uint32_t)std::max(outputViewport[2], 1), h = (uint32_t)std::max(outputViewport[3], 1);
             EnsureTarget(m_AfterPass[0], w, h, GL_RGBA8);
             EnsureTarget(m_AfterPass[1], w, h, GL_RGBA8);
@@ -3982,7 +4086,8 @@ namespace Conqueror
             for (const auto& pass : settings.FullScreenPasses)
                 if (pass.AfterPostProcess && RunFullScreenPass(pass, m_AfterPass[cur].Texture, m_AfterPass[1 - cur], time))
                     cur = 1 - cur;
-            // Çıktıya tam ekran kopya (çıktı tamponunda tamsayı ekler olabilir: blit yerine çizim)
+            // A full-screen copy into the output (the output buffer may have integer attachments: a
+            // draw instead of a blit)
             static GLuint copyProgram = 0;
             if (!copyProgram)
             {
@@ -4007,35 +4112,38 @@ namespace Conqueror
             PostProcess::DrawFullscreenQuad();
         }
 
-        // Sonraki karenin TAA / TAAU açılma testi için bu karenin derinliği (bütün geçişlerden sonra)
-        // Hata ayıklama görünümünde önceki kare derinliği ve matrisi son ışıklı karede kalır (donmuş TAA / GI geçmişiyle eşleşir)
+        // This frame's depth for the next frame's TAA / TAAU disocclusion test (after all passes)
+        // In the debug view the previous frame's depth and matrix stay at the last lit frame (matching the frozen TAA / GI
+        // history)
         if (!m_HoldTemporalHistory)
         {
             SavePrevDepth(aaFx && !camera.Orthographic && m_JitterActive);
-            // Sonraki kare için: titreşimsiz görüş-izdüşüm (TAA / hareket bulanıklığı yeniden izdüşümü), istekler
+            // For the next frame: the unjittered view-projection (TAA / motion blur reprojection), the requests
             m_PrevViewProj = camera.Projection * camera.View;
             m_HasPrevViewProj = true;
         }
         ++m_FrameIndex;
-        // Hata ayıklama görünümünde (oyunda F1/F2/F4, 275) sonraki karenin istekleri (sahne hedefinin ekleri, örnek sayısı, titreşim)
-        // son ışıklı karedeki gibi kalır: değişince sahne hedefleri yeniden kurulup bütün zamansal geçmiş sıfırlanıyordu
-        // (hedefler yeniden kurulunca geçmişin sıfırlanması doğru; F3'e dönüş yine saydam sönme / yeniden yakınsama gösteriyordu)
+        // In the debug view (F1/F2/F4 in the game, 275) the next frame's requests (the scene target's attachments, the sample count,
+        // the jitter) stay as in the last lit frame: when they changed the scene targets were rebuilt and the whole temporal history
+        // was reset (resetting the history when the targets are rebuilt is right; returning to F3 still showed a transparent fade /
+        // reconvergence)
         if (!m_HoldTemporalHistory)
         {
-            // Kenar yumuşatma istekleri (sonraki karenin sahne hedefi ve titreşimi)
+            // The anti-aliasing requests (the next frame's scene target and jitter)
             const AntiAliasingMode next = m_AAMode;
             const bool temporal = aaFx && !camera.Orthographic && UsesTAAResolve(next, settings);
             const bool t2x = aaFx && !camera.Orthographic && next == AntiAliasingMode::SMAA_T2X && !temporal;
             const bool taau = aaFx && !camera.Orthographic && IsLDRTemporalUpscaler(m_Upscaler);
-            // DLSS de FSR 2'nin titreşim dizisini kullanır (Halton 2,3; evre sayısı 8 x ölçek², NVIDIA'nın önerisi)
+            // DLSS uses FSR 2's jitter sequence too (Halton 2,3; phase count 8 x scale², NVIDIA's recommendation)
             const bool fsr2 = aaFx && (m_UseFSR2 || m_UseDLSS || m_UseXeSS || m_UseMetalFX);
-            m_WantTAA = temporal || t2x || taau || fsr2;   // titreşim (+ hareket bayrağı için normal eki)
+            m_WantTAA = temporal || t2x || taau || fsr2;   // jitter (+ the normal attachment for the motion flag)
             m_WantTXAA = temporal && next == AntiAliasingMode::TXAA && !fsr2;
-            // Temporal Stability: çoklu örnekli yöntemlerde de titreşim sahneye uygulanır (TXAA gibi); uygulanmayınca TAA olmayan bir
-            // titreşimi geri alıyor, görüntüyü yarım piksel oynatıp yumuşatıyordu
+            // Temporal Stability: the jitter is applied to the scene with the multisampled methods too (like TXAA); when it was not
+            // applied, TAA undid a jitter that was not there, and moved the image by half a pixel and softened it
             m_WantMultisampleTAA = temporal && !taau && !fsr2 && (next == AntiAliasingMode::MSAA || next == AntiAliasingMode::CSAA || next == AntiAliasingMode::EQAA
                                                                   || next == AntiAliasingMode::RGSS || next == AntiAliasingMode::SGSSAA);
-            // TAAU: 16 konumlu Halton titreşimi; FSR 2: SDK'nın dizisi (zamansal yükseltici kenar yumuşatmanın yerini alır)
+            // TAAU: a 16-position Halton jitter; FSR 2: the SDK's sequence (the temporal upscaler replaces the
+            // anti-aliasing)
             m_WantTAAVariant = fsr2 ? 4 : taau ? 0 : next == AntiAliasingMode::TSAA ? 1 : next == AntiAliasingMode::TSSAA ? 2 : t2x ? 3 : 0;
             switch (next)
             {
@@ -4054,9 +4162,9 @@ namespace Conqueror
                 m_WantCoverageSamples = 0;
             m_WantRenderScale = (aaFx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
             m_WantGeometry = next == AntiAliasingMode::GBAA || next == AntiAliasingMode::SRAA;
-            // Tek kare yöntemlerinde zamansal kararlılık: hareket verisi (nesne hareket vektörleri, önceki konum) toplanır
-            // SMAA T2x: iki titreşim konumunu birleştirir, hareket ederken pikselden ince ayrıntı yine yanıp sönüyordu; katman T2x'in
-            // birleşik çıktısında çalışır (dururken çıktı sabit, katman dokunmaz)
+            // Temporal stability in the single-frame methods: motion data (object motion vectors, the previous position) is gathered
+            // SMAA T2x: it combines two jitter positions, and detail thinner than a pixel still blinked while moving; the layer runs
+            // on T2x's combined output (the output is fixed while still, the layer does not touch it)
             m_WantStability = aaFx && !camera.Orthographic && settings.TemporalStability && !temporal && !taau && !fsr2
                               && (AntiAliasing::IsSingleFrame(next) || t2x);
             // 367: the composite writes the fog difference for the LDR temporal filters (TAAU, Temporal Stability)
@@ -4064,23 +4172,24 @@ namespace Conqueror
         }
         if (!m_HoldTemporalHistory)
         {
-            const bool ssgi = settings.ScreenSpaceGI && !settings.RayTracedGI;   // Ray Traced GI açıkken ekran izli GI yok
+            const bool ssgi = settings.ScreenSpaceGI && !settings.RayTracedGI;   // No screen-traced GI while Ray Traced GI is on
             m_WantNormals = fx && (settings.ScreenSpaceReflections || ssgi) && !camera.Orthographic;
             m_WantAlbedo = fx && ssgi && !camera.Orthographic;
-            // 290: AO (ekran uzayı ya da ışın izlemeli) yalnız dolaylı aydınlığa uygulanır: o eki iste (ortografik kamerada AO yok)
+            // 290: AO (screen-space or ray-traced) is applied only to the indirect lighting: ask for that attachment (no AO with an
+            // orthographic camera)
             m_WantIndirect = fx && settings.AmbientOcclusion && !camera.Orthographic;
             if (!m_WantAlbedo)
                 m_GIHistoryValid = false;
         }
-        // 345: bu kare bir önceki karenin istediği yapılandırmayla çizildi (BeginScene); sonraki karenin isteği farklıysa kare bayattır,
-        // görünüm onu hemen yeni yapılandırmayla yeniden çizer (TakeTemporalWarmup)
+        // 345: this frame was drawn with the configuration the previous frame asked for (BeginScene); if the next frame's request
+        // differs the frame is stale, and the view redraws it at once with the new configuration (TakeTemporalWarmup)
         const SceneConfig wanted = WantedSceneConfig();
         m_ConfigStale = m_BeganConfigValid && !(wanted == m_BeganConfig);
-        // Zamansal örnekleme (yöntem / titreşim dizisi) değişti: bu karenin örnekleri yeni yöntemin geçmişine ait değil, yöntem yeni
-        // yapılandırmayla yeniden çizilen karede baştan başlar (ısınma o yöntemin döngüsüyle sürer). Game sekmesi önce açıkken (TAA'yla
-        // çizilmiş) TSAA seçilip Play'e basınca ilk kare TAA'nın titreşimiyle çiziliyor, o örnek TSAA geçmişinde kalıp kenarlar 20 kareden
-        // uzun süre yavaşça kayıyordu (20 karede 8 seviyeden çok değişen piksel %0.4). Hata ayıklama görünümünün titreşimi kapatması
-        // (geçmiş donar, 275) burada sayılmaz
+        // The temporal sampling (method / jitter sequence) changed: this frame's samples do not belong to the new method's history, and
+        // the method restarts on the frame redrawn with the new configuration (the warm-up goes on with that method's cycle). With the
+        // Game tab open before (drawn with TAA), choosing TSAA and pressing Play drew the first frame with TAA's jitter, that sample
+        // stayed in the TSAA history and the edges slid slowly for more than 20 frames (pixels changing by more than 8 levels in 20 frames
+        // 0.4 %). The debug view turning the jitter off (the history freezes, 275) does not count here
         if (m_ConfigStale && (wanted.TAAVariant != m_BeganConfig.TAAVariant || wanted.TXAA != m_BeganConfig.TXAA ||
                               wanted.MultisampleTAA != m_BeganConfig.MultisampleTAA || wanted.Stability != m_BeganConfig.Stability))
         {
@@ -4106,7 +4215,7 @@ namespace Conqueror
 
     namespace
     {
-        // Image Effect Shader programları (dosya değişince yeniden derlenir)
+        // Image Effect Shader programs (recompiled when the file changes)
         struct FullScreenProgram { GLuint Program = 0; std::filesystem::file_time_type Time{}; std::string Error; };
         std::unordered_map<std::string, FullScreenProgram>& FullScreenPrograms()
         {

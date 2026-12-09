@@ -59,8 +59,8 @@ namespace Conqueror
         glm::vec3 Velocity{ 0.0f };
         glm::vec4 StartColor{ 1.0f };
         float StartSize = 1.0f;
-        float Rotation = 0.0f;         // radyan
-        float AngularVelocity = 0.0f;  // radyan/s
+        float Rotation = 0.0f;         // radians
+        float AngularVelocity = 0.0f;  // radians/s
         float Age = 0.0f;
         float Lifetime = 1.0f;
         float Random = 0.0f;           // a fixed random per particle (0..1)
@@ -79,7 +79,7 @@ namespace Conqueror
         glm::vec2 StartLifetime{ 2.0f, 3.0f };      // min, max
         glm::vec2 StartSpeed{ 2.0f, 4.0f };
         glm::vec2 StartSize{ 0.3f, 0.6f };
-        glm::vec2 StartRotation{ 0.0f, 0.0f };      // derece
+        glm::vec2 StartRotation{ 0.0f, 0.0f };      // degrees
         glm::vec4 StartColorA{ 1.0f };
         glm::vec4 StartColorB{ 1.0f };              // random between A..B
         float GravityModifier = 0.0f;
@@ -120,7 +120,7 @@ namespace Conqueror
         bool SizeOverLifetimeEnabled = false;
         FloatCurve SizeOverLifetime;
         bool RotationOverLifetimeEnabled = false;
-        float AngularVelocity = 45.0f;               // derece/s
+        float AngularVelocity = 45.0f;               // degrees/s
 
         // ---- Collision (an infinite ground plane)
         bool CollisionEnabled = false;
@@ -139,7 +139,7 @@ namespace Conqueror
         ParticleBlend Blend = ParticleBlend::Alpha;
         std::string TexturePath;                     // a soft circle if empty
         std::string SubUV;                           // .cqsubuv: Texture Sheet Animation settings
-        std::string Asset;                           // .cqparticle: ayarlar bu dosyadan gelir
+        std::string Asset;                           // .cqparticle: the settings come from this file
         float LengthScale = 2.0f;                    // Stretched
         float SpeedScale = 0.1f;
         bool SortByDistance = true;
@@ -167,7 +167,7 @@ namespace Conqueror
             std::mt19937 Rng{ 12345u };
             std::shared_ptr<Texture2D> Texture;
             std::string LoadedTexturePath;
-            std::string AppliedAsset;                // uygulanan .cqparticle
+            std::string AppliedAsset;                // the applied .cqparticle
         };
         std::shared_ptr<Runtime> RT = std::make_shared<Runtime>();
         bool EditorPreview = false;                   // a preview while selected in the editor

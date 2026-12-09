@@ -63,11 +63,11 @@ namespace Conqueror::Editor
         void MakeUI(Entity e)
         {
             if (e.HasComponent<LayerComponent>())
-                e.GetComponent<LayerComponent>().Layer = 5; // UI katmanı
+                e.GetComponent<LayerComponent>().Layer = 5; // UI layer
         }
     }
 
-    // ------------------------------------------------------------------ İkonlar
+    // ------------------------------------------------------------------ Icons
 
     HierarchyPanel::ComponentIcon HierarchyPanel::GetPrimaryIcon(Entity entity)
     {
@@ -124,13 +124,13 @@ namespace Conqueror::Editor
         add(entity.HasComponent<NavMeshObstacleComponent>(), { ICON_FA_ROUTE, kColNav, "NavMesh Obstacle" });
         add(entity.HasComponent<ReflectionProbeComponent>(), { ICON_FA_GLOBE, kColProbe, "Reflection Probe" });
         add(entity.HasComponent<ParticleSystemComponent>(), { ICON_FA_FIRE, kColAudio, "Particle System" });
-        // Kayıtlı bileşenler (eklemler, Character Controller, Constant Force ...)
+        // Registered components (joints, Character Controller, Constant Force ...)
         for (auto& info : ComponentRegistry::All())
             if (!info.Builtin && info.Has(entity))
                 add(true, { info.Icon.c_str(), ImVec4(info.IconColor.r, info.IconColor.g, info.IconColor.b, info.IconColor.a), info.Name.c_str() });
     }
 
-    // ------------------------------------------------------------------ Temel
+    // ------------------------------------------------------------------ Basics
 
     HierarchyPanel::HierarchyPanel(const std::shared_ptr<Scene>& scene)
     {
@@ -165,7 +165,8 @@ namespace Conqueror::Editor
 
     std::vector<Entity> HierarchyPanel::GetRootEntities() const
     {
-        // En eski en üstte, sahnenin kalıcı sırasıyla (394: silme diğerlerinin yerini değiştirmez)
+        // The oldest on top, in the scene's persistent order (394: a delete does not change the
+        // others' places)
         std::vector<Entity> roots;
         for (entt::entity entityID : m_Context->GetEntityOrder())
         {
@@ -181,7 +182,7 @@ namespace Conqueror::Editor
         if (m_Filter[0] == '\0')
             return true;
         std::string filter = ToLower(m_Filter);
-        // "t:Light" -> bileşen/ikon adına göre filtre (Unity tarzı)
+        // "t:Light" -> a filter by component / icon name (Unity style)
         if (filter.rfind("t:", 0) == 0)
         {
             std::string type = filter.substr(2);
@@ -218,7 +219,7 @@ namespace Conqueror::Editor
             {
                 if (a > b) std::swap(a, b);
                 std::vector<Entity> range(a, b + 1);
-                // Birincil seçim tıklanan varlık olsun
+                // The primary selection is the clicked entity
                 range.erase(std::remove(range.begin(), range.end(), entity), range.end());
                 range.insert(range.begin(), entity);
                 Select(entity);
@@ -243,7 +244,7 @@ namespace Conqueror::Editor
         m_RangeAnchor = entity;
     }
 
-    // ------------------------------------------------------------------ Çizim
+    // ------------------------------------------------------------------ Drawing
 
     void HierarchyPanel::OnImGuiRender()
     {
@@ -281,7 +282,7 @@ namespace Conqueror::Editor
 
         DrawToolbar();
 
-        // Seçim dışarıdan (viewport) değiştiyse ebeveynleri aç ve kaydır
+        // If the selection changed from outside (viewport), open the parents and scroll
         Entity selected = EditorState::Get().GetSelectedEntity();
         if (selected && selected != m_LastSelected)
         {
@@ -296,7 +297,7 @@ namespace Conqueror::Editor
 
         m_VisibleOrderBuilding.clear();
 
-        // Sahne başlığı
+        // Scene header
         {
             ImGui::PushStyleColor(ImGuiCol_Text, UI::Colors::TextDim);
             ImGui::Text(ICON_FA_CLAPPERBOARD "  %s", m_SceneName.c_str());
@@ -312,7 +313,8 @@ namespace Conqueror::Editor
         }
         else
         {
-            // Unity: Play'de DontDestroyOnLoad / Autoload nesneleri sahneden ayrı "DontDestroyOnLoad" başlığı altında
+            // Unity: in Play the DontDestroyOnLoad / Autoload objects are under a separate "DontDestroyOnLoad" header
+            // outside the scene
             std::vector<Entity> persistent;
             for (auto& entity : GetRootEntities())
             {
@@ -336,7 +338,7 @@ namespace Conqueror::Editor
 
         m_VisibleOrder = m_VisibleOrderBuilding;
 
-        // Boş alan: seçimi temizle, kök seviyesine bırak, oluşturma menüsü
+        // Empty area: clear the selection, drop to the root level, the create menu
         ImVec2 rest = ImGui::GetContentRegionAvail();
         rest.y = std::max(rest.y, 40.0f);
         ImGui::InvisibleButton("##HierarchyEmpty", rest);
@@ -355,7 +357,7 @@ namespace Conqueror::Editor
                 if (dropped && dropped.GetParent())
                     UndoRedoManager::Get().Execute(std::make_shared<ReparentEntityCommand>(dropped, Entity{}));
             }
-            // İçerik Tarayıcısından: prefab / model / sprite / ses -> sahneye
+            // From the Content Browser: prefab / model / sprite / sound -> into the scene
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
             {
                 std::string path((const char*)payload->Data, payload->DataSize - 1);
@@ -405,7 +407,7 @@ namespace Conqueror::Editor
             ImGui::SetTooltip("Create GameObject");
         if (ImGui::BeginPopup("##CreatePopup"))
         {
-            // Seçili nesne varsa Shift ile çocuk olarak oluşturulabilir
+            // If there is a selected object it can be created as a child with Shift
             Entity parent = ImGui::GetIO().KeyShift ? EditorState::Get().GetSelectedEntity() : Entity{};
             Entity created = DrawCreateMenuItems(m_Context.get(), parent);
             if (created)
@@ -424,7 +426,7 @@ namespace Conqueror::Editor
 
     void HierarchyPanel::DrawFilteredList()
     {
-        // Eşleşenleri düz liste olarak göster (yol ipucu ile)
+        // Show the matches as a flat list (with a path hint)
         std::vector<Entity> matches;
         for (entt::entity id : m_Context->GetEntityOrder())
         {
@@ -460,7 +462,7 @@ namespace Conqueror::Editor
         if (!hasChildren)
             flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 
-        // Dışarıdan seçilen varlığın ebeveynlerini aç
+        // Open the parents of an entity selected from outside
         if (hasChildren && m_ForceOpen.count((uint32_t)entity))
         {
             ImGui::SetNextItemOpen(true);
@@ -468,7 +470,8 @@ namespace Conqueror::Editor
         }
 
         ComponentIcon primary = GetPrimaryIcon(entity);
-        // Etiket metni kendimiz çiziyoruz; gizli etiket yalnızca otomasyon/arama için ("##Ad")
+        // We draw the label text ourselves; the hidden label is only for automation / search
+        // ("##Name")
         const std::string hiddenLabel = "##" + tag;
         bool opened = ImGui::TreeNodeBehavior(ImGui::GetID((void*)(uint64_t)(uint32_t)entity), flags, hiddenLabel.c_str(), hiddenLabel.c_str());
 
@@ -485,7 +488,7 @@ namespace Conqueror::Editor
             m_ScrollTo = {};
         }
 
-        // Sürükle-bırak: üzerine bırak = çocuk yap
+        // Drag and drop: drop onto = make a child
         if (!renaming && ImGui::BeginDragDropSource())
         {
             ImGui::SetDragDropPayload("ENTITY_NODE", &entity, sizeof(Entity));
@@ -500,7 +503,7 @@ namespace Conqueror::Editor
                 if (dropped != entity && !IsDescendant(dropped, entity) && dropped.GetParent() != entity)
                     UndoRedoManager::Get().Execute(std::make_shared<ReparentEntityCommand>(dropped, entity));
             }
-            // İçerik Tarayıcısından: bu nesnenin çocuğu olarak (betik: bu nesneye eklenir)
+            // From the Content Browser: as a child of this object (a script: added to this object)
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
             {
                 std::string path((const char*)payload->Data, payload->DataSize - 1);
@@ -533,7 +536,7 @@ namespace Conqueror::Editor
 
         ImGui::PushID((void*)(uint64_t)(uint32_t)entity);
 
-        // İkon + ad
+        // Icon + name
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float textY = rowMin.y + ImGui::GetStyle().FramePadding.y;
         float x = rowMin.x + ImGui::GetTreeNodeToLabelSpacing();
@@ -574,12 +577,12 @@ namespace Conqueror::Editor
             ImU32 textColor = ImGui::GetColorU32(active ? ImGuiCol_Text : ImGuiCol_TextDisabled);
             if (((entity.HasComponent<MeshRendererComponent>() && entity.GetComponent<MeshRendererComponent>().IsModel())
                  || entity.HasComponent<PrefabInstanceComponent>()) && active)
-                textColor = ImGui::GetColorU32(ImVec4(0.55f, 0.75f, 1.0f, 1.0f)); // prefab / model örnekleri mavi (Unity gibi)
+                textColor = ImGui::GetColorU32(ImVec4(0.55f, 0.75f, 1.0f, 1.0f)); // prefab / model instances in blue (as in Unity)
             dl->AddText(ImVec2(x, textY), textColor, tag.c_str());
             nameEnd = x + ImGui::CalcTextSize(tag.c_str()).x + 8.0f;
         }
 
-        // Sağ: bileşen ikonları
+        // Right: component icons
         const float right = rowMax.x - eyeW - 4.0f;
         if (!renaming)
         {
@@ -589,7 +592,7 @@ namespace Conqueror::Editor
             int fit = (int)std::max(0.0f, (right - nameEnd) / iconStep);
             int shown = std::min((int)icons.size(), fit);
             if (shown < (int)icons.size() && shown > 0)
-                shown--; // "+N" için yer
+                shown--; // room for "+N"
             float ix = right - shown * iconStep;
             int hoveredIcon = -1;
             for (int i = 0; i < shown; ++i)
@@ -619,7 +622,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Görünürlük (aktiflik) düğmesi: satır üzerindeyken ya da kapalıyken görünür
+        // The visibility (active) button: visible while over the row or while off
         {
             auto* activeComp = entity.HasComponent<ActiveComponent>() ? &entity.GetComponent<ActiveComponent>() : nullptr;
             const bool selfActive = !activeComp || activeComp->Active;
@@ -645,14 +648,15 @@ namespace Conqueror::Editor
             HandleRowClick(entity);
         if (rowDoubleClicked && !renaming)
         {
-            // 199: ekran üstü canvas (ya da içindeki öğe) UI Editor'de açılır; diğerleri Viewport'ta çerçevelenir
+            // 199: a screen-space canvas (or an element inside it) opens in the UI Editor; the others are framed
+            // in the Viewport
             if (!(s_OpenInUIEditor && s_OpenInUIEditor(entity)) && m_FrameCallback)
                 m_FrameCallback(entity);
         }
 
         if (rowRightClicked && !renaming)
         {
-            // Unity gibi: sağ tık seçili değilse önce seçer
+            // As in Unity: a right click selects first if not selected
             if (!isSelected)
             {
                 EditorState::Get().SelectEntity(entity);
@@ -823,18 +827,19 @@ namespace Conqueror::Editor
         ImGui::EndPopup();
     }
 
-    // ------------------------------------------------------------------ Oluşturma menüsü
+    // ------------------------------------------------------------------ Create menu
 
     namespace
     {
-        // Create menüsünün girişleri tek yerde (Hierarchy "+", sağ tık, Create Child, GameObject menüsü, şeritteki Insert): menüler bu
-        // ağaçtan çizilir; girişler Viewport'a sürüklenip bırakılabilir (Unreal Place Actors gibi). Bırakmada aynı oluşturma kodu çalışır
+        // The Create menu entries in one place (Hierarchy "+", right click, Create Child, the GameObject menu, Insert in the strip): the
+        // menus are drawn from this tree; the entries can be dragged and dropped into the Viewport (like Unreal's Place Actors). The same
+        // creation code runs on a drop
         struct CreateNode
         {
             enum class Kind { Item, Separator, Heading, Menu };
             Kind Type = Kind::Item;
             std::string Label;
-            std::string Id;   // Item: menü yolu + etiket (ayraç \x1f), sürükleme yükü
+            std::string Id;   // Item: menu path + label (separator \x1f), the drag payload
             HierarchyPanel::CreatePlacement Placement = HierarchyPanel::CreatePlacement::Preview;
             std::function<Entity(Scene*, Entity)> Create;
             std::vector<CreateNode> Children;
@@ -871,11 +876,11 @@ namespace Conqueror::Editor
         {
             Entity e = MakeEntity(scene, parent, name);
             auto& mr = e.AddComponent<MeshRendererComponent>();
-            mr.Type = type;   // varsayılan malzeme (Default Grid) eklemede atanır
-            AssetActions::AddPrimitiveCollider(e);   // Unity gibi çarpıştırıcısıyla gelir
+            mr.Type = type;   // the default material (Default Grid) is assigned on add
+            AssetActions::AddPrimitiveCollider(e);   // comes with its collider as in Unity
             return e;
         }
-        // Eski (Legacy) UI öğesi: verilen canvas / UI öğesinin, yoksa ilk canvas'ın altına
+        // A Legacy UI element: under the given canvas / UI element, otherwise the first canvas
         Entity MakeLegacyUI(Scene* scene, Entity parent, const char* name)
         {
             Entity canvas = (parent && (parent.HasComponent<CanvasComponent>() || parent.GetParent())) ? parent : FindOrCreateCanvas(scene);
@@ -884,7 +889,7 @@ namespace Conqueror::Editor
             MakeUI(e);
             return e;
         }
-        // UI öğeleri seçili UI öğesinin / canvas'ın altına (yoksa ilk canvas) eklenir
+        // UI elements are added under the selected UI element / canvas (otherwise the first canvas)
         Entity UIParentFor(Entity parent)
         {
             if (parent)
@@ -907,14 +912,16 @@ namespace Conqueror::Editor
                 Item("Sphere", [](Scene* s, Entity p) { return MakeMesh(s, p, "Sphere", MeshType::Sphere); }),
                 Item("Plane", [](Scene* s, Entity p) { return MakeMesh(s, p, "Plane", MeshType::Plane); }),
                 Item("Cylinder", [](Scene* s, Entity p) { return MakeMesh(s, p, "Cylinder", MeshType::Cylinder); }),
-                // Arazi büyük ve sahneye göre yerleşir: sürüklenmez (Unreal'de de Landscape Place Actors'ta değil)
+                // Terrain is large and placed relative to the scene: not draggable (in Unreal Landscape is not in
+                // Place Actors either)
                 Item(ICON_FA_MOUNTAIN_SUN "  Terrain", [](Scene* s, Entity p) {
                     Entity e = TerrainPanel::CreateTerrain(s);
                     if (e && p)
                         e.SetParent(p);
                     return e;
                 }, P::None),
-                // Unity 3D Object > Tree: Tree Creator ağacı (gövde, dallar, ince dallar, yapraklar), Mesh Renderer çizer
+                // Unity 3D Object > Tree: a Tree Creator tree (trunk, branches, twigs, leaves), the Mesh Renderer draws
+                // it
                 Item(ICON_FA_TREE "  Tree", [](Scene* s, Entity p) {
                     Entity e = MakeEntity(s, p, "Tree");
                     if (auto* info = ComponentRegistry::Find("TreeComponent"))
@@ -951,7 +958,7 @@ namespace Conqueror::Editor
                 }));
                 items.push_back(Separator());
                 items.push_back(Item(ICON_FA_VIDEO "  2D Camera", [](Scene* s, Entity p) {
-                    // Ortografik kamera, sahnenin önünde (z=10) -Z'ye bakar
+                    // An orthographic camera in front of the scene (z=10) looking at -Z
                     Entity cam = MakeEntity(s, p, "2D Camera");
                     cam.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, 10.0f };
                     auto& cc = cam.AddComponent<CameraComponent>();
@@ -995,7 +1002,7 @@ namespace Conqueror::Editor
                 Item(ICON_FA_SUN "  Directional Light", [](Scene* s, Entity p) {
                     Entity sun = MakeEntity(s, p, "Directional Light");
                     auto& light = sun.AddComponent<DirectionalLightComponent>();
-                    // Yön dönüşten gelir: aşağı bakan eğik güneş
+                    // The direction comes from the rotation: a slanted sun looking down
                     sun.GetComponent<TransformComponent>().Rotation = Math::EulerForForward(glm::vec3(-0.4f, -1.0f, -0.3f));
                     sun.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
                     light.Color = glm::vec3(1.0f);
@@ -1040,7 +1047,8 @@ namespace Conqueror::Editor
             }));
 
             {
-                // UI öğeleri canvas'a yerleşir (konumu RectTransform belirler): Viewport'a sürüklenmez
+                // UI elements are placed on a canvas (the RectTransform sets their position): not
+                // dragged into the Viewport
                 std::vector<CreateNode> items;
                 items.push_back(Item(ICON_FA_TABLE_CELLS_LARGE "  Canvas", [](Scene* s, Entity) { return UISystem::CreateCanvas(*s); }, P::None));
                 items.push_back(Separator());
@@ -1055,7 +1063,7 @@ namespace Conqueror::Editor
                     const std::string type = it.Type;
                     items.push_back(Item(it.Label, [type](Scene* s, Entity p) { return UISystem::CreateElement(*s, type, UIParentFor(p)); }, P::None));
                 }
-                // Godot denetimleri (Unity UGUI'de yok)
+                // Godot controls (not in Unity UGUI)
                 {
                     std::vector<CreateNode> controls;
                     struct { const char* Label; const char* Type; } godot[] = {
@@ -1089,7 +1097,8 @@ namespace Conqueror::Editor
                         e.AddComponent<TextRendererComponent>();
                         return e;
                     }, P::None),
-                    // Eski düğmenin arka planı Sprite Renderer (eski Image bileşeni kaldırıldı; resim / panel için yukarıdaki UI Image)
+                    // The old button's background is a Sprite Renderer (the old Image component was removed; the UI Image above for
+                    // images / panels)
                     Item("Button", [](Scene* s, Entity p) {
                         Entity button = MakeLegacyUI(s, p, "Button");
                         auto& image = button.AddComponent<SpriteRendererComponent>();
@@ -1118,7 +1127,7 @@ namespace Conqueror::Editor
             root.push_back(Item(ICON_FA_VIDEO "  Camera", [](Scene* s, Entity p) { Entity e = MakeEntity(s, p, "Camera"); e.AddComponent<CameraComponent>(); return e; }));
 
             CreateNode tree = Menu("", std::move(root));
-            // Kimlikler: menü yolu + etiket
+            // IDs: menu path + label
             std::function<void(CreateNode&, const std::string&)> assign = [&](CreateNode& n, const std::string& prefix) {
                 for (auto& c : n.Children)
                 {
@@ -1132,18 +1141,20 @@ namespace Conqueror::Editor
             return tree;
         }
 
-        // Menü öğesinden sürükleme: ImGui menü öğesi fare bırakılınca tetiklenir, basılıyken etkin öğe olmadığından olağan sürükleme
-        // kaynağı hiç başlamaz; açık menü de arkadaki Viewport'un fareyi görmesini engeller. Basılan giriş kaydedilir, fare sürüklenince
-        // menüler kapanır ve yük her karede dış kaynak olarak (UpdateCreateDrag) bırakılana kadar sürer
+        // Dragging from a menu item: an ImGui menu item fires when the mouse is released, and since there is no active item while
+        // pressed, the normal drag source never starts; the open menu also keeps the Viewport behind from seeing the mouse. The pressed
+        // entry is recorded, the menus close when the mouse is dragged and the payload goes on every frame as an external source
+        // (UpdateCreateDrag) until dropped
         std::string s_PressedEntry, s_PressedLabel, s_DraggingEntry, s_DraggingLabel;
 
-        // Tek giriş: tıklayınca oluşturur; basılı tutup sürükleyince Viewport'a bırakılabilir (Unreal Place Actors gibi)
+        // A single entry: creates when clicked; press and drag to drop into the Viewport (like Unreal's Place Actors)
         Entity DrawCreateItem(const CreateNode& c, const char* label, Scene* scene, Entity parent)
         {
             Entity created;
             if (ImGui::MenuItem(label) && s_DraggingEntry.empty())
                 created = c.Create(scene, parent);
-            // Viewport'a sürükleyip bırak (Unreal Place Actors gibi): bırakılan yüzeye oluşturulur
+            // Drag and drop into the Viewport (like Unreal's Place Actors): created on the dropped
+            // surface
             if (c.Placement != HierarchyPanel::CreatePlacement::None)
             {
                 if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -1187,9 +1198,10 @@ namespace Conqueror::Editor
             return created;
         }
 
-        // (UpdateCreateDrag aşağıda, HierarchyPanel üyesi)
+        // (UpdateCreateDrag below, a HierarchyPanel member)
 
-        // Simge önekini (ve boşlukları) atlayarak etiket karşılaştırması: otomasyon yolları simgesiz yazılabilir ("3D Object/Cube")
+        // A label comparison skipping the icon prefix (and spaces): automation paths can be written without icons ("3D
+        // Object/Cube")
         std::string PlainLabel(const std::string& label)
         {
             size_t i = 0;
@@ -1219,7 +1231,8 @@ namespace Conqueror::Editor
             return nullptr;
         }
 
-        // Kimlik: menü yolu \x1f ile (sürükleme yükü) ya da otomasyonda "/" ile ve simgesiz
+        // ID: the menu path with \x1f (the drag payload) or, in automation, with "/" and without
+        // icons
         const CreateNode* FindCreateEntry(const CreateNode& tree, const std::string& id)
         {
             const bool plain = id.find('\x1f') == std::string::npos;
@@ -1242,7 +1255,7 @@ namespace Conqueror::Editor
 
     namespace
     {
-        // Arama için düz liste: her giriş ve menü yolu ("3D Object", "Light" ...)
+        // A flat list for search: every entry and its menu path ("3D Object", "Light" ...)
         void CollectCreateItems(const CreateNode& node, const std::string& path, std::vector<std::pair<const CreateNode*, std::string>>& out)
         {
             for (const auto& c : node.Children)
@@ -1260,7 +1273,8 @@ namespace Conqueror::Editor
             return s;
         }
 
-        // Menü penceresi başına arama metni (GameObject menüsü ve içindeki Create Child aynı anda açık olabilir)
+        // The search text per menu window (the GameObject menu and the Create Child inside it may be open at the
+        // same time)
         std::unordered_map<ImGuiID, std::string>& CreateSearchTexts()
         {
             static auto& m = *new std::unordered_map<ImGuiID, std::string>();
@@ -1274,8 +1288,9 @@ namespace Conqueror::Editor
             return {};
         const CreateNode tree = BuildCreateTree();
 
-        // Arama (Unity Add Component / Godot "Create New Node" gibi): menü açılınca imleç arama kutusunda, yazınca tüm girişler
-        // menü yollarıyla düz liste olur; Enter ilk sonucu oluşturur. Kutu boşken olağan menü ağacı
+        // Search (like Unity's Add Component / Godot's "Create New Node"): when the menu opens the cursor is in the search box,
+        // typing turns all entries into a flat list with their menu paths; Enter creates the first result. With the box empty,
+        // the normal menu tree
         const ImGuiID id = ImGui::GetID("##CreateSearch");
         std::string& query = CreateSearchTexts()[id];
         if (ImGui::IsWindowAppearing())
@@ -1327,7 +1342,7 @@ namespace Conqueror::Editor
         return created;
     }
 
-    // Otomasyon / testler: arama kutusunun sonuçları (menü çizilmeden), yalnız etiketler
+    // Automation / tests: the search box's results (without drawing the menu), labels only
     std::vector<std::string> HierarchyPanel::SearchCreateEntries(const std::string& query)
     {
         const CreateNode tree = BuildCreateTree();
@@ -1348,7 +1363,8 @@ namespace Conqueror::Editor
     {
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
-            // Bırakıldı: yük bu karede hâlâ geçerli (önceki karede verildi), Viewport'un hedefi teslim alır
+            // Dropped: the payload is still valid this frame (given in the previous frame), the Viewport's
+            // target takes it
             s_PressedEntry.clear();
             s_DraggingEntry.clear();
             return;

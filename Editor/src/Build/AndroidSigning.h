@@ -9,6 +9,6 @@ namespace Conqueror::Editor::AndroidSigning
 {
     bool CreateKeystore(const std::filesystem::path& file, const std::string& alias, const std::string& password, const std::string& owner,
                         int years, std::string& error);
-    // android_keystore create <dosya> <takma ad> <parola> | use <dosya> <takma ad>
+    // android_keystore create <file> <alias> <password> | use <file> <alias>
     void RegisterAutomation();
 }

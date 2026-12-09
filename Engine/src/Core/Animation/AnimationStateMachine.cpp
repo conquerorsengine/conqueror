@@ -91,7 +91,7 @@ namespace Conqueror
             return true;
         }
 
-        // Yalnızca bu geçişte kullanılan trigger'ları tüket (Unity davranışı)
+        // Consume only the triggers used by this transition (Unity behaviour)
         void ConsumeTriggers(AnimationComponent& ac, const AnimTransition& t)
         {
             for (const auto& c : t.Conditions)
@@ -121,7 +121,8 @@ namespace Conqueror
             return speed;
         }
 
-        // ---- Anim Notify: (prev, norm] aralığında geçilen notify zamanları (döngüde her tur)
+        // ---- Anim Notify: the notify times passed in the (prev, norm] range (every round in a
+        // loop)
         void CrossingsOf(float prev, float norm, float t, bool loops, int kind, std::vector<std::pair<float, int>>& out)
         {
             if (norm <= prev)
@@ -144,7 +145,7 @@ namespace Conqueror
                 ++ac.NotifyCount;
         }
 
-        // owner: notify state kaydının sahibi (durum adı ya da montaj)
+        // owner: the owner of the notify state record (a state name or a montage)
         void FireNotifies(AnimationComponent& ac, std::vector<std::pair<std::string, std::string>>& active, const std::string& owner,
                           const std::vector<AnimNotify>& notifies, float prev, float norm, bool loops)
         {
@@ -160,7 +161,8 @@ namespace Conqueror
                         PushNotifyEvent(ac, nt.Name, AnimNotifyEventKind::Notify);
                     continue;
                 }
-                // Notify State: başlangıç / bitiş geçişleri sırayla (bitiş, aynı noktadaki başlangıçtan önce)
+                // Notify State: the begin / end transitions in order (the end before a begin at the same
+                // point)
                 std::vector<std::pair<float, int>> hits;
                 CrossingsOf(prev, norm, nt.Time, loops, 1, hits);
                 const float endT = nt.Time + nt.Duration;
@@ -184,7 +186,7 @@ namespace Conqueror
             }
         }
 
-        // Sahibi artık oynamayan Notify State'leri kapat (durumdan erken çıkış)
+        // Close the Notify States whose owner no longer plays (an early exit from the state)
         void CloseNotifyStates(AnimationComponent& ac, std::vector<std::pair<std::string, std::string>>& active,
                                const std::string& keepA, const std::string& keepB)
         {
@@ -200,7 +202,7 @@ namespace Conqueror
             }
         }
 
-        // Exit time'a bu karede ulaşıldı mı (döngülü durumlarda her turda bir kez)
+        // Was the exit time reached this frame (once per round in looping states)
         bool ExitTimeReached(float prevNorm, float norm, float exitTime, bool loops, bool firstFrame)
         {
             if (!loops || exitTime >= 1.0f)
@@ -241,7 +243,7 @@ namespace Conqueror
             for (const auto& sub : container.SubStates)
                 if (sub.Name == name)
                     return EnterMachine(ctx, sub, depth + 1);
-            // Katmanın herhangi bir yerinde (iç içe) arama
+            // Search anywhere in the layer (nested)
             if (AnimationController::FindState(ctx.Layer, name))
                 return name;
             if (const AnimStateMachine* sub = AnimationController::FindSubMachine(ctx.Layer, name))
@@ -282,7 +284,8 @@ namespace Conqueror
             return {};
         }
 
-        // Bir sub-state machine'den çıkış: üstteki "alt makineden" geçişler, yoksa üstün girişi
+        // Leaving a sub-state machine: the "from the sub-machine" transitions above, otherwise the
+        // parent's entry
         std::string ExitMachine(LayerContext& ctx, const AnimStateMachine& machine, int depth)
         {
             if (depth > kMaxDepth)
@@ -316,7 +319,7 @@ namespace Conqueror
                 CollectAnyStateTransitions(sub, out);
         }
 
-        // ---- Blend tree ağırlıkları
+        // ---- Blend tree weights
         float ParamValue(const AnimationComponent* ac, const std::string& name)
         {
             if (!ac || name.empty())
@@ -379,7 +382,8 @@ namespace Conqueror
             }
             default:
             {
-                // 2D: gradyan bant enterpolasyonu (Johansen) - kartezyen, yönlü türlerde de kararlı
+                // 2D: gradient band interpolation (Johansen) - Cartesian, stable for the
+                // directional types too
                 glm::vec2 p(ParamValue(ac, state.BlendParameter), ParamValue(ac, state.BlendParameterY));
                 float total = 0.0f;
                 for (size_t i = 0; i < n; ++i)
@@ -404,7 +408,7 @@ namespace Conqueror
                     for (auto& x : w) x /= total;
                 else
                 {
-                    // Tüm ağırlıklar sıfır: en yakın çocuk
+                    // All weights zero: the nearest child
                     size_t best = 0;
                     float bestD = 1e30f;
                     for (size_t i = 0; i < n; ++i)
@@ -449,7 +453,7 @@ namespace Conqueror
             v.BoolValue = def.DefaultValue > 0.5f;
             v.IntValue = (int)std::lround(def.DefaultValue);
             if (const auto* existing = FindParam(ac, def.Name); existing && existing->Type == def.Type)
-                v = *existing; // çalışma zamanı değerini koru
+                v = *existing; // keep the runtime value
             synced.push_back(v);
         }
         ac.Parameters = std::move(synced);
@@ -540,14 +544,14 @@ namespace Conqueror
             {
                 rt.CurrentState = rt.NextState;
                 rt.StateTime = rt.NextTime;
-                // Hedefin başlangıcındaki notify'lar sonraki karede ateşlensin diye bir tık geriden
+                // One tick behind so the notifies at the start of the target fire on the next frame
                 rt.PreviousNormalized = (targetDuration > 0.0f ? rt.StateTime / targetDuration : 0.0f) - 1e-4f;
                 rt.InTransition = false;
                 rt.NextState.clear();
             }
         }
 
-        // Geçiş adaylarını sırayla değerlendir; biri başlarsa true
+        // Evaluate the transition candidates in order; true if one starts
         bool TryTransitions(LayerContext& ctx, AnimLayerRuntime& rt, const std::string& fromState, float prevNorm, float norm,
                             bool loops, bool firstFrame, float duration, const AnimTransition* exclude)
         {
@@ -566,7 +570,7 @@ namespace Conqueror
                     if (t->Mute || (anySolo && !t->Solo) || t == exclude)
                         continue;
                     if (t->Conditions.empty() && !t->HasExitTime)
-                        continue; // Unity: koşulsuz ve exit time'sız geçiş geçersizdir
+                        continue; // Unity: a transition without conditions and without an exit time is invalid
                     if (fromAny && !t->CanTransitionToSelf)
                     {
                         std::string resolved = t->ToState;
@@ -614,7 +618,8 @@ namespace Conqueror
                 return;
 
             float duration = AnimationStateMachine::GetStateDuration(*current, ctx.ModelRef, &ac);
-            // Faz koruma: blend tree süresi (ağırlıklar) değişince birikmiş saniye aynı normalize zamana ölçeklenir
+            // Phase preservation: when the blend tree duration (the weights) changes, the accumulated seconds are
+            // scaled to the same normalised time
             if (current->Type == AnimStateType::BlendTree && rt.TimeDurationState == rt.CurrentState && rt.TimeDuration > 1e-6f &&
                 duration > 1e-6f)
                 rt.StateTime *= duration / rt.TimeDuration;
@@ -657,7 +662,8 @@ namespace Conqueror
                                      nextPrevTime / nextDuration - (nextFresh ? 1e-4f : 0.0f) + next->CycleOffset,
                                      rt.NextNormalized + next->CycleOffset, next->Loop);
 
-                    // Kesinti (interruption): kaynak/hedef durumun geçişleri aktif geçişi bölebilir
+                    // Interruption: the transitions of the source / target state may interrupt the
+                    // active transition
                     auto mode = rt.ActiveTransition.Interruption;
                     if (mode != AnimInterruptionSource::None)
                     {
@@ -745,7 +751,7 @@ namespace Conqueror
             return (si >= 0 && si + 1 < (int)m.Sections.size()) ? m.Sections[(size_t)si + 1].Start : 1.0f;
         }
 
-        // Bölümün sonrası: SetNextSection geçersiz kılması > bölümün Next alanı
+        // After the section: the SetNextSection override > the section's Next field
         std::string NextOf(const AnimMontageInstance& mi, const AnimMontage& m, int si)
         {
             if (si < 0)
@@ -783,7 +789,7 @@ namespace Conqueror
             PushNotifyEvent(ac, mi.Montage ? mi.Montage->Name : std::string(), AnimNotifyEventKind::MontageBlendingOut, interrupted);
         }
 
-        // Montaj zamanı, bölüm geçişleri, notify'lar ve karışma ağırlığı; pozu finalPose üstüne karıştırır
+        // The montage time, section transitions, notifies and blend weight; blends the pose over finalPose
         void UpdateMontage(AnimationComponent& ac, const Model& model, const Skeleton& skeleton, float dt, Pose& finalPose)
         {
             AnimMontageInstance& mi = ac.Montage;
@@ -804,7 +810,7 @@ namespace Conqueror
                 return;
             }
 
-            // Zaman ve bölümler (ileri oynatma)
+            // Time and sections (forward playback)
             int si = SectionIndex(m, mi.Section);
             float prev = mi.Time / len - (mi.Fresh ? 1e-4f : 0.0f);
             mi.Fresh = false;
@@ -822,7 +828,7 @@ namespace Conqueror
                     const int ni = (next.empty() || next == "Stop") ? -1 : SectionIndex(m, next);
                     if (next.empty() && si >= 0 && si + 1 < (int)m.Sections.size())
                     {
-                        // Zaman çizelgesinde sonraki bölüme akış
+                        // Flow into the next section on the timeline
                         ++si;
                         mi.Section = m.Sections[(size_t)si].Name;
                         prev = sectionEnd;
@@ -831,13 +837,13 @@ namespace Conqueror
                     }
                     if (ni < 0)
                     {
-                        // Bitti: son karede kal ve (henüz başlamadıysa) karışarak çık
+                        // Done: stay on the last frame and (if not started yet) blend out
                         reachedEnd = true;
                         mi.Time = sectionEnd * len;
                         norm = sectionEnd;
                         break;
                     }
-                    // Bölüme atla (kendine atlama = döngü)
+                    // Jump to the section (a jump to itself = a loop)
                     si = ni;
                     mi.Section = m.Sections[(size_t)ni].Name;
                     prev = m.Sections[(size_t)ni].Start - 1e-4f;
@@ -848,7 +854,8 @@ namespace Conqueror
                 if (!reachedEnd)
                     FireNotifies(ac, mi.ActiveNotifyStates, "montage", m.Notifies, prev, norm, false);
 
-                // Bitişe BlendOut süresi kaldıysa çıkışa erken başla (bitişte ağırlık 0 olsun)
+                // If only the BlendOut time is left to the end, start the exit early (so the weight
+                // is 0 at the end)
                 if (!mi.BlendingOut)
                 {
                     const std::string next = NextOf(mi, m, si);
@@ -860,7 +867,7 @@ namespace Conqueror
                 }
             }
 
-            // Ağırlık
+            // Weight
             if (mi.BlendingOut)
                 mi.Weight -= mi.BlendOutTime > 1e-4f ? dt / mi.BlendOutTime : 1.0f;
             else
@@ -880,7 +887,7 @@ namespace Conqueror
                 Animator::BlendPoses(finalPose, s_Montage, ws, finalPose);
                 return;
             }
-            // Layered Blend per Bone: yalnızca FromBone ve altındaki düğümler
+            // Layered Blend per Bone: only FromBone and the nodes under it
             const auto& nodes = Animator::Flatten(skeleton);
             static thread_local std::vector<uint8_t> s_Mask;
             s_Mask.assign(nodes.size(), 0);
@@ -912,7 +919,8 @@ namespace Conqueror
         float startWeight = 0.0f;
         if (ac.Montage.Active)
         {
-            // Oynayan montaj kesilir; yeni montaj onun ağırlığından devralır (pat diye geçiş olmasın)
+            // The playing montage is cut; the new montage takes over from its weight (no sudden
+            // switch)
             startWeight = std::max(ac.Montage.Weight, 0.0f);
             ac.Montage.Interrupted = true;
             FinishMontage(ac);
@@ -984,7 +992,7 @@ namespace Conqueror
         const bool hasController = ac.Controller && !ac.Controller->Layers.empty();
         if (!hasController && !ac.Montage.Active)
             return;
-        // Animator Override Controller: değiştirilen kliplerin dizinleri bu modelden ada göre
+        // Animator Override Controller: the indices of the replaced clips from this model by name
         if (hasController && ac.Controller->PendingClipResolve)
             ac.Controller->ResolveClips(model);
 
@@ -1038,7 +1046,7 @@ namespace Conqueror
                     {
                         EvaluateStatePose(*next, rt.NextTime, ac, model, skeleton, s_Bind, s_NextPose);
                         float t = rt.TransitionDuration > 1e-5f ? rt.TransitionElapsed / rt.TransitionDuration : 1.0f;
-                        // Yumuşak giriş/çıkış (smoothstep) geçişleri daha doğal yapar
+                        // Smooth in / out (smoothstep) makes transitions more natural
                         t = std::clamp(t, 0.0f, 1.0f);
                         t = t * t * (3.0f - 2.0f * t);
                         Animator::BlendPoses(s_LayerPose, s_NextPose, t, s_LayerPose);
@@ -1051,7 +1059,7 @@ namespace Conqueror
                     Animator::ApplyAdditive(s_Final, s_LayerPose, s_Bind, weight);
                 else if (const AvatarMask* mask = layer.AvatarMask.empty() ? nullptr : AvatarMasks::Get(layer.AvatarMask))
                 {
-                    // Avatar Mask: insan bölümleri ya da seçili kemikler (Unity katman maskesi)
+                    // Avatar Mask: human body parts or the selected bones (the Unity layer mask)
                     const auto& nodes = Animator::Flatten(skeleton);
                     static thread_local std::vector<std::string> s_Names;
                     static thread_local std::vector<int> s_Parents;
@@ -1076,7 +1084,7 @@ namespace Conqueror
                 }
                 else if (!layer.FromBone.empty())
                 {
-                    // Kemik maskesi: yalnızca FromBone ve altındaki düğümler
+                    // Bone mask: only FromBone and the nodes under it
                     const auto& nodes = Animator::Flatten(skeleton);
                     static thread_local std::vector<uint8_t> s_LayerMask;
                     s_LayerMask.assign(nodes.size(), 0);
@@ -1097,7 +1105,7 @@ namespace Conqueror
             }
         }
 
-        // Montaj: durum makinesinin üstünde (Unreal "DefaultSlot")
+        // Montage: above the state machine (Unreal "DefaultSlot")
         UpdateMontage(ac, model, skeleton, dt, s_Final);
 
         if (postPose && *postPose)
@@ -1105,7 +1113,7 @@ namespace Conqueror
         Animator::PoseToSkinning(skeleton, s_Final, ac.BoneMatricesGPU);
         ac.FinalPose = s_Final;
 
-        // Eski alanlar (Inspector / scriptler) taban katmandan
+        // The old fields (Inspector / scripts) from the base layer
         if (hasController && !ac.LayerRuntime.empty())
         {
             const AnimLayerRuntime& base = ac.LayerRuntime[0];

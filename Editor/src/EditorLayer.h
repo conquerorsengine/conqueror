@@ -71,12 +71,13 @@ namespace Conqueror::Editor
         void GameObjectMenu();
         void WindowMenu();
         void HelpMenu();
-        // 364: Record öndeki görünümü kaydeder (Viewport görünür ve Game görünmüyorsa Viewport, yoksa Game)
+        // 364: Record records the view in front (the Viewport if it is visible and the Game is not,
+        // otherwise the Game)
         bool RecordViewportInFront() const;
         bool StartRecording(bool fromViewport, std::string* error);
-        // viewport_dump: Viewport'ta gösterilen her kare PNG olarak (açılışın ilk karelerinden itibaren, boyut değişse de; 359)
-        // GPU'yu bekletmeden: her kare bir piksel tamponuna kopyalanır, 4 kare sonra okunup yazılır (her karede beklemek sürücüdeki
-        // zamanlama yarışlarını gizleyebiliyor, 347)
+        // viewport_dump: every frame shown in the Viewport as a PNG (from the first frames at startup, even if the size changes;
+        // 359) without stalling the GPU: every frame is copied into a pixel buffer and read and written 4 frames later (waiting
+        // every frame can hide timing races in the driver, 347)
         void DumpViewportFrame();
         void FlushViewportDumpSlot(int slot, bool wait);
         std::string m_ViewportDumpDir;
@@ -86,38 +87,43 @@ namespace Conqueror::Editor
         ViewportDumpSlot m_ViewportDumpSlots[4];
         int m_ViewportDumpCursor = 0;
         void BuildMenu();
-        // Godot Debug menüsü + Unity Code Optimization (Debug Mode): Script Debugging, Visible Collision Shapes / Navigation / Paths
+        // The Godot Debug menu + Unity Code Optimization (Debug Mode): Script Debugging, Visible Collision Shapes / Navigation /
+        // Paths
         void DebugMenu();
-        // Debug > Rendering > Run Upscaler Self-Test bitince raporu gösteren pencere
+        // The window showing the report when Debug > Rendering > Run Upscaler Self-Test finishes
         void SelfTestReportWindow();
         bool m_ShowSelfTestReport = false;
         bool m_SelfTestWasRunning = false;
-        // Build > Build AssetBundles (bağımlılıklar Content Browser'ın Select Dependencies toplayıcısıyla)
+        // Build > Build AssetBundles (the dependencies with the Content Browser's Select Dependencies
+        // collector)
         bool BuildAssetBundles();
         void SyncScriptDebugSetting();
         void SaveScriptDebugSetting();
-        const void* m_ScriptDebugProject = nullptr;   // ayarın okunduğu proje (değişince UserSettings'ten yeniden okunur)
+        const void* m_ScriptDebugProject = nullptr;   // the project the setting was read for (re-read from UserSettings when it changes)
         void AddonsMenu();
-        // Oyun betiklerinin girdisi: Game görünümü odaktayken ImGui'den (otomasyon dahil) beslenir
+        // The game scripts' input: fed from ImGui (automation included) while the Game view is
+        // focused
         void FeedGameInput();
         void SetupAddonHost();
-        // Addon "Inserts" prefab'ını kameranın baktığı yere ekle
+        // Add the addon's "Inserts" prefab where the camera is looking
         Entity SpawnAddonInsert(const AddonManifest& addon, const AddonInsertItem& item);
 
         // Edit operations
         void HandleKeyboardShortcuts();
-        // 259: açılışta düzen oturana kadar kareler ekrana gönderilmez (örtü yok), pencere ilk kez oturmuş haliyle görünür
+        // 259: at startup no frames are sent to the screen until the layout settles (no cover), the window first appears
+        // in its settled state
         void UpdateStartupPresent();
-        // 218: Prefab Mode (Unity): prefab kendi sahne aşamasında düzenlenir, değişiklikler prefab dosyasına yazılır
+        // 218: Prefab Mode (Unity): the prefab is edited in its own scene stage, the changes are written into the
+        // prefab file
         struct PrefabStage
         {
             bool Active = false;
             std::filesystem::path Path;
-            std::shared_ptr<Scene> SavedScene;         // çıkınca gösterilecek sahne (oyun sırasında açıldıysa oyunun sahnesi)
-            std::shared_ptr<Scene> SavedEditorScene;   // düzenlenen sahne (Stop'ta dönülen; prefab kopyaları çıkınca burada yenilenir)
+            std::shared_ptr<Scene> SavedScene;         // the scene to show on exit (the game's scene if it was opened during play)
+            std::shared_ptr<Scene> SavedEditorScene;   // the edited scene (the one returned to on Stop; the prefab copies are refreshed here on exit)
             std::filesystem::path SavedScenePath;
             std::vector<std::shared_ptr<EditorCommand>> SavedUndo, SavedRedo;
-            std::vector<uint64_t> CleanInstances;   // açılırken prefab'den farkı olmayan sahne kopyaları: çıkınca güncellenir
+            std::vector<uint64_t> CleanInstances;   // the scene copies with no difference from the prefab when opening: updated on exit
             uint64_t RootID = 0;
             bool AutoSave = true;
             bool Dirty = false;
@@ -139,7 +145,7 @@ namespace Conqueror::Editor
         bool m_StartupSettled = false;
         int m_StartupFrames = 0, m_StartupStableFrames = 0, m_StartupLayoutFrame = -1;
         float m_StartupLastW = 0.0f, m_StartupLastH = 0.0f;
-        int m_StartupSplashCloseIn = 0;   // 270: editör göründükten sonra açılış penceresini kapatmak için kare sayacı
+        int m_StartupSplashCloseIn = 0;   // 270: the frame counter for closing the splash window after the editor appears
         void EditCopy();
         void EditCut();
         void EditPaste();
@@ -155,7 +161,7 @@ namespace Conqueror::Editor
         void PerformUndo();
         void PerformRedo();
         void RefreshAllPanels();
-        // Oynat/durdur sahne değişiminde seçimi UUID ile korur
+        // Keeps the selection by UUID on the play / stop scene switch
         uint64_t GetSelectedEntityUUID() const;
         void RestoreSelectionByUUID(uint64_t uuid);
         void UpdateHierarchySelection();
@@ -163,26 +169,27 @@ namespace Conqueror::Editor
         // Scene operations
         void NewScene();
         void ApplyNewSceneTemplate();
-        // File > New Scene penceresi (yerleşik şablonlar + projedeki .cqscenetemplate dosyaları)
+        // The File > New Scene window (built-in templates + the .cqscenetemplate files in the
+        // project)
         void DrawNewSceneDialog();
         void DrawMessagePopup();
         void ConfirmNewScene(const std::string& choice);
-        bool CreateNewScene(const std::string& choice);   // "builtin:basic" | "builtin:empty" | şablon dosyası yolu
+        bool CreateNewScene(const std::string& choice);   // "builtin:basic" | "builtin:empty" | a template file path
         bool OpenInExternalEditor(const std::string& path);
         void OpenScene();
         bool OpenScene(const std::filesystem::path& path);
         void SaveScene();
         void SaveSceneAs();
-        // Çökme kurtarma: otomatik kayıt <proje>/Library/Recovery altına yazar (gerçek sahne dosyasının üzerine değil)
+        // Crash recovery: the auto save writes under <project>/Library/Recovery (not over the real scene file)
         std::filesystem::path GetRecoveryPath(const std::filesystem::path& scenePath) const;
         void WriteRecoverySnapshot();
         void RemoveRecoverySnapshot(const std::filesystem::path& scenePath);
         void CheckRecoverySnapshot(const std::filesystem::path& scenePath);
         void DrawRecoveryPopup();
-        // Kaydedilmemiş değişiklikler: kapatma / yeni sahne / başka sahne açma öncesi sor
+        // Unsaved changes: ask before closing / a new scene / opening another scene
         bool HasUnsavedChanges();
-        std::string NormalizedSceneText();     // düzenleyici sahnesinin karşılaştırmalık metni
-        void CaptureSceneBaseline();           // kaydedilmemiş değişiklik karşılaştırmasının temeli (açılış / son kayıt)
+        std::string NormalizedSceneText();     // the comparison text of the editor scene
+        void CaptureSceneBaseline();           // the base of the unsaved-changes comparison (opening / the last save)
         bool SaveStreamedLevel(Entity root);
         void RequestNewScene();
         void RequestOpenScene(const std::filesystem::path& path);
@@ -194,37 +201,40 @@ namespace Conqueror::Editor
         // Project operations
         void NewProject();
         void OpenProject();
-        // 303: başka projeye geçiş = editör kapanış akışı (Prefab Mode kaydedilip kapanır, kaydedilmemiş sahne sorulur) ve yeni
-        // projeyle yeniden başlatma (Unity / Unreal / Godot gibi). Aynı süreçte geçiş eski projenin durumunu taşıyordu
+        // 303: switching to another project = the editor's close flow (Prefab Mode saved and closed, an unsaved scene asked
+        // about) and a restart with the new project (as in Unity / Unreal / Godot). Switching within the same process carried
+        // the old project's state
         void RequestProjectSwitch(const std::filesystem::path& projectDir);
         void SaveProject();
         
-        // Viewport kamera durumunu al
+        // Get the Viewport camera state
         EditorCamera* GetEditorCamera();
 
-        // Seçimi tüm panellere uygula (hiyerarşi, inspector, viewport, animator ...)
+        // Apply the selection to all panels (hierarchy, inspector, viewport, animator ...)
         void SelectEntityEverywhere(Entity entity);
         void SyncPanelContexts();
         Scene* m_PanelSceneContext = nullptr;
-        // Geri alma geçmişinin ait olduğu düzenleyici sahnesi (sahne değişince geçmiş temizlenir)
+        // The editor scene the undo history belongs to (the history is cleared when the scene
+        // changes)
         Scene* m_UndoSceneOwner = nullptr;
-        // Varsayılan yerleşimin araç bölgesi (Hiyerarşi altı): addon panelleri buraya sekme olarak yerleşir
+        // The tool area of the default layout (below the Hierarchy): addon panels dock here as tabs
         unsigned int m_ToolsDockId = 0;
-        // 247: şerit (araç çubuğu) bölmesi ve ana yerleşim alanı; şeride sekme olarak düşmüş paneller oradan geri alınır
+        // 247: the strip (toolbar) node and the main layout area; panels that fell into the strip as tabs are taken back
+        // from there
         unsigned int m_ToolbarDockId = 0;
         unsigned int m_CentralDockId = 0;
         bool m_ResetLayout = false;
         int m_RibbonTab = 0;
 
-        // UI otomasyon komutları (select, play, stop, focus, panel ...)
+        // UI automation commands (select, play, stop, focus, panel ...)
         void RegisterAutomationCommands();
         bool* FindPanelVisibilityFlag(const std::string& name);
         std::string m_PendingFocusWindow;
         bool m_ReturnToViewportOnStop = false;
-        // Prefab Revert varlığı yeniden oluşturur: denetçi çizimi bittikten sonra (sonraki karede) uygulanır
+        // Prefab Revert recreates the entity: applied after the inspector drawing ends (on the next frame)
         Entity m_PendingPrefabRevert;
-        const Scene* m_NavPrebakedScene = nullptr;   // gezinme ağı önceden pişirilen editör sahnesi
-        // Sahne anlık görüntüsüyle geri alınabilir eylem (addon'lar, toplu düzenlemeler)
+        const Scene* m_NavPrebakedScene = nullptr;   // the editor scene whose navigation mesh was baked in advance
+        // An action undoable with a scene snapshot (addons, bulk edits)
         std::function<void(const std::string&, const std::function<void()>&)> m_AddonUndoable;
         bool m_StepFrame = false;
 
@@ -233,7 +243,7 @@ namespace Conqueror::Editor
         // Scene
         std::shared_ptr<Scene> m_ActiveScene;
         std::shared_ptr<Scene> m_EditorScene;
-        std::shared_ptr<Scene> m_RuntimeScene; // Play mode için kopyalanan scene
+        std::shared_ptr<Scene> m_RuntimeScene; // The scene copied for Play mode
         
         // Panels
         std::unique_ptr<HierarchyPanel> m_HierarchyPanel;
@@ -244,7 +254,8 @@ namespace Conqueror::Editor
         std::unique_ptr<ViewportPanel> m_ViewportPanel;
         std::unique_ptr<GamePanel> m_GamePanel;
         std::unique_ptr<UIEditorPanel> m_UIEditorPanel;   // 199
-        // 199 + 306: UI Editor / Blueprint (Visual Script) / Shader Graph son karede açık mıydı; Palette'i hangileri açtı (bit)
+        // 199 + 306: were the UI Editor / Blueprint (Visual Script) / Shader Graph open in the last frame; which of them opened
+        // the Palette (bits)
         bool m_GraphEditorWasOpen[3] = { false, false, false };
         unsigned m_PaletteOpenedBy = 0;
         BindWidgetsPanel m_BindWidgetsPanel;
@@ -258,7 +269,7 @@ namespace Conqueror::Editor
         std::unique_ptr<MultiplayerPanel> m_MultiplayerPanel;
         std::unique_ptr<BuildSettingsPanel> m_BuildSettingsPanel;
         std::unique_ptr<TimelinePanel> m_TimelinePanel;
-        std::unique_ptr<AnimationWindow> m_AnimationWindow;   // Window > Animation (Unity Animation penceresi)
+        std::unique_ptr<AnimationWindow> m_AnimationWindow;   // Window > Animation (the Unity Animation window)
         std::unique_ptr<SpriteEditorPanel> m_SpriteEditorPanel;
         std::unique_ptr<InputActionsEditorPanel> m_InputActionsEditor;
         std::unique_ptr<TerrainPanel> m_TerrainPanel;
@@ -294,11 +305,11 @@ namespace Conqueror::Editor
         bool m_ShowAnimation = false;
         bool m_ShowSpriteEditor = false;
         bool m_ShowTerrain = true;
-        bool m_ShowTilePalette = true;     // 306: Palette editör açılınca Terrain'in yanında sekme olarak açık gelir
+        bool m_ShowTilePalette = true;     // 306: when the editor opens, the Palette comes open as a tab next to the Terrain
         bool m_PaletteWasShown = false;
         void DockPaletteNextToTerrain();   // 282
-        int m_StartupToolTabFrames = 120;  // 306: Terrain / Palette bölmesinin öndeki sekmesi seçilene kadar denenecek kare
-        unsigned m_StartupToolTabNodeID = 0;  // seçimin yapıldığı bölme (yerleşim yeniden kurulunca yeniden seçilir)
+        int m_StartupToolTabFrames = 120;  // 306: the frames to try until the front tab of the Terrain / Palette node is selected
+        unsigned m_StartupToolTabNodeID = 0;  // the node the choice was made in (chosen again when the layout is rebuilt)
         void SelectStartupToolTab();
         bool m_ShowAddonManager = false;
         bool m_ShowProjectSettings = true;
@@ -311,20 +322,20 @@ namespace Conqueror::Editor
 
         // Scene file path
         std::filesystem::path m_CurrentScenePath;
-        std::string m_SceneBaseline;           // açılıştaki / son kayıttaki sahne metni
-        const void* m_BaselineScene = nullptr; // temelin ait olduğu sahne ve yol: değişince temel yeniden alınır
+        std::string m_SceneBaseline;           // the scene text at opening / the last save
+        const void* m_BaselineScene = nullptr; // the scene and path the base belongs to: the base is taken again when they change
         std::filesystem::path m_BaselinePath;
-        int m_SceneBaselineDelay = 0;          // sahne açıldıktan sonra temel alınana kadar kalan kare
+        int m_SceneBaselineDelay = 0;          // the frames left until the base is taken after the scene opens
 
         // New Project Popup state
         bool m_ShowNewProjectPopup = false;
         char m_NewProjectName[256] = "UntitledProject";
         char m_NewProjectLocation[256] = "";
         
-        // Otomatik kaydetme
+        // Auto save
         float m_AutoSaveTimer = 0.0f;
         float m_SceneAutoSaveTimer = 0.0f;   // Project Settings > Editor > Auto Save
-        std::filesystem::path m_RecoveryCandidate;   // açılan sahne için bulunan kurtarma kopyası
+        std::filesystem::path m_RecoveryCandidate;   // the recovery copy found for the opened scene
         bool m_OpenRecoveryPopup = false;
         enum class PendingSceneAction { None, Close, NewScene, OpenScene };
         PendingSceneAction m_PendingAction = PendingSceneAction::None;
@@ -334,20 +345,22 @@ namespace Conqueror::Editor
         std::string m_NewSceneChoice = "builtin:basic";
         std::string m_PendingNewSceneChoice = "builtin:basic";
         bool m_CloseConfirmed = false;
-        bool m_AutomationClosePrompt = false;   // otomasyonda da kapatma sorusu (283 testi)
-        const float m_AutoSaveInterval = 300.0f; // 5 dakika (300 saniye)
+        bool m_AutomationClosePrompt = false;   // the close question in automation too (the 283 test)
+        const float m_AutoSaveInterval = 300.0f; // 5 minutes (300 seconds)
         
         // FPS tracking
         float m_FPS = 0.0f;
         float m_FrameTime = 0.0f;
-        // tab_watch (380): sonraki N karenin her birinde pencerenin (ya da "<ad> (Maximized)" eşinin) önde olduğu denetlenir
+        // tab_watch (380): on each of the next N frames it is checked that the window (or its "<name> (Maximized)" twin) is
+        // in front
         std::string m_TabWatchWindow;
         int m_TabWatchFrames = 0;
         int m_TabWatchBad = 0;
-        bool m_GameMouseCaptured = false;   // oyun fareyi kilitledi: paneller fareyi görmez
-        // Sağ / orta fare tuşunun basıldığı pencere (ImGui kök pencere kimliği): bırakma yalnız o pencereye aittir (263)
+        bool m_GameMouseCaptured = false;   // the game locked the mouse: the panels do not see the mouse
+        // The window the right / middle mouse button was pressed in (the ImGui root window ID): the release belongs only
+        // to that window (263)
         unsigned int m_MousePressWindow[3] = { 0, 0, 0 };
         bool m_WindowWasFocused = false;
-        int m_FocusOverride = -1;            // otomasyon: pencere odağı (-1 gerçek durum, 0 odaksız, 1 odaklı; 319 ekran görüntüsü arayüzü)
+        int m_FocusOverride = -1;            // automation: window focus (-1 the real state, 0 unfocused, 1 focused; 319 the screenshot UI)
 };
 }

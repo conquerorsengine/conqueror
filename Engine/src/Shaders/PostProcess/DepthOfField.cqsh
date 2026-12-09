@@ -23,7 +23,7 @@ uniform sampler2D u_Source;     // modes 0/2: the full-resolution scene; mode 1:
 uniform sampler2D u_Blurred;    // mod 2
 uniform sampler2D u_Depth;
 uniform int u_Mode = 0;
-uniform vec2 u_Texel;           // kaynak dokunun texel boyutu
+uniform vec2 u_Texel;           // the source texture's texel size
 uniform float u_Near = 0.1;
 uniform float u_Far = 1000.0;
 uniform float u_FocusDistance = 10.0;

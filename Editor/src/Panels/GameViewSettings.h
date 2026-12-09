@@ -12,7 +12,7 @@ namespace Conqueror::Editor
     struct GameResolutionPreset
     {
         std::string Name;
-        int Width = 0;       // 0: serbest/oran
+        int Width = 0;       // 0: free / ratio
         int Height = 0;
         float Aspect = 0.0f; // if >0, only the aspect ratio
     };

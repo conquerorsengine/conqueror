@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""iOS Simülatöründe oyun testi (CI): uygulamayı kurar, başlatır, bekler, ekran görüntüsü alır ve sahnenin çizildiğini denetler
-(siyah / tek renk değil, uygulama hâlâ çalışıyor). Başarısızlıkta uygulamanın son günlük satırlarını yazar.
+"""A game test in the iOS Simulator (CI): installs the app, launches it, waits, takes a screenshot and checks that the scene is drawn
+(not black / a single colour, the app is still running). On failure it writes the app's last log lines.
 
   python3 Tools/iOS/simulator_test.py <MyGame.app> --screenshot shot.png [--wait 40] [--expect-log REGEX]
 
@@ -33,7 +33,7 @@ def sh(cmd, check=True):
 
 
 def png_stats(path: Path):
-    """8 bit RGB / RGBA PNG: ortalama ve standart sapma (parlaklık), her 4. satır / sütun."""
+    """An 8-bit RGB / RGBA PNG: the mean and standard deviation (brightness), every 4th row / column."""
     data = path.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
     pos, idat, width, height, bpp = 8, b"", 0, 0, 4

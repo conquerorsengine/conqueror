@@ -5,7 +5,7 @@
 
 namespace Conqueror
 {
-    // Runtime'da dinamik quality scaling
+    // Dynamic quality scaling at runtime
     class CQ_API DynamicQualityScaler
     {
     public:

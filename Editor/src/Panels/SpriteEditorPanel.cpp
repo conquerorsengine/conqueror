@@ -177,7 +177,7 @@ namespace Conqueror::Editor
         MarkDirty();
     }
 
-    // ------------------------------------------------------------------ Dilimleme
+    // ------------------------------------------------------------------ Slicing
 
     void SpriteEditorPanel::AddSprites(const std::vector<glm::vec4>& rects, bool replace)
     {
@@ -514,7 +514,7 @@ namespace Conqueror::Editor
             m_Pan += glm::vec2(io.MousePos.x, io.MousePos.y) - after;
         }
 
-        // Doku + dama deseni
+        // Texture + checker pattern
         glm::vec2 tmin = TexToScreen({ 0.0f, (float)m_Height });
         glm::vec2 tmax = TexToScreen({ (float)m_Width, 0.0f });
         {
@@ -631,7 +631,7 @@ namespace Conqueror::Editor
             if (!m_ReadOnly && hoverMode == DragMode::None && io.MousePos.x > a.x && io.MousePos.x < b.x && io.MousePos.y > a.y && io.MousePos.y < b.y)
                 hoverMode = DragMode::Move;
 
-            // Pivot (daire)
+            // Pivot (circle)
             dl->AddCircle(ImVec2(pv.x, pv.y), 6.0f, IM_COL32(10, 10, 12, 255), 16, 3.0f);
             dl->AddCircle(ImVec2(pv.x, pv.y), 6.0f, hoverMode == DragMode::Pivot ? IM_COL32(255, 255, 255, 255) : IM_COL32(80, 170, 255, 255), 16, 1.8f);
         }

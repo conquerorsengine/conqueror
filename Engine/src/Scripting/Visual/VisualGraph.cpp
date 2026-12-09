@@ -76,7 +76,7 @@ namespace Conqueror::Visual
             return from == to;
         if (from == to || from == PinType::Any || to == PinType::Any)
             return true;
-        // Sayı ve mantık birbirine, her şey metne dönüşebilir
+        // Number and logic convert into each other, everything can become text
         if (to == PinType::String) return true;
         if ((from == PinType::Number && to == PinType::Bool) || (from == PinType::Bool && to == PinType::Number)) return true;
         return false;
@@ -131,7 +131,7 @@ namespace Conqueror::Visual
             const NodeKind E = NodeKind::Event, F = NodeKind::Flow, P = NodeKind::Pure, A = NodeKind::Action;
             const PinType N = PinType::Number, B = PinType::Bool, S = PinType::String, V = PinType::Vector, X = PinType::Any, L = PinType::List;
 
-            // ── Olaylar ──
+            // ── Events ──
             add(Make("event.start", "On Start", "Events", E, {}, { ExecOut() }, "", "Called once before the first frame."));
             add(Make("event.awake", "On Awake", "Events", E, {}, { ExecOut() }, "", "Called when the script instance is created."));
             add(Make("event.update", "On Update", "Events", E, {}, { ExecOut(), Out("Delta Time", N) }, "", "Called every frame."));
@@ -184,7 +184,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Fonksiyonlar ──
+            // ── Functions ──
             {
                 NodeDef d = Make("event.function", "Function", "Functions", E, {}, { ExecOut() }, "",
                                  "Entry of a function with inputs (comma separated) and an optional Return Value; call it with Call Function, or from other scripts with InvokeMethod.");
@@ -193,7 +193,7 @@ namespace Conqueror::Visual
             }
             add(Make("flow.returnvalue", "Return Value", "Functions", F, { ExecIn(), In("Value", X) }, {}, "", "Ends the function and returns the value to the caller."));
 
-            // ── Makrolar (Unreal Blueprint Macro): gövde her kullanımda satır içi açılır ──
+            // ── Macros (Unreal Blueprint Macro): the body is expanded inline at every use ──
             {
                 NodeDef d = Make("macro.inputs", "Inputs", "Macros", F, {}, {}, "", "Macro entry: its pins (Pins, e.g. \"In:exec, Speed:number\") are the macro node's inputs.");
                 d.Properties = { { "Pins", "In:exec" } };
@@ -216,7 +216,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Akış ──
+            // ── Flow ──
             add(Make("flow.branch", "Branch", "Flow", F, { ExecIn(), In("Condition", B, "true") }, { ExecOut("True"), ExecOut("False") }, "", "If / else."));
             add(Make("flow.sequence", "Sequence", "Flow", F, { ExecIn() }, { ExecOut("Then 0"), ExecOut("Then 1"), ExecOut("Then 2"), ExecOut("Then 3") }, "", "Runs outputs in order."));
             add(Make("flow.for", "For Loop", "Flow", F, { ExecIn(), In("First", N, "0"), In("Last", N, "9") }, { ExecOut("Body"), Out("Index", N), ExecOut("Completed") }, "", "Index goes from First to Last (inclusive)."));
@@ -264,7 +264,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Unity Visual Scripting: kontrol ve zaman düğümleri ──
+            // ── Unity Visual Scripting: control and time nodes ──
             const PinType EX = PinType::Exec, D = PinType::Dictionary;
             add(Make("flow.trycatch", "Try Catch", "Flow", F, { ExecIn() }, { ExecOut("Try"), ExecOut("Catch"), ExecOut("Finally"), Out("Exception", S) }, "",
                      "Runs Try; if it throws, Catch runs (Exception: the message); Finally always runs last."));
@@ -296,7 +296,7 @@ namespace Conqueror::Visual
                      "Evaluates Input once when entered and keeps the result in Output (an expensive value is not recomputed by every reader)."));
             add(Make("flow.nullcheck", "Null Check", "Flow", F, { ExecIn(), In("Input", X) }, { ExecOut("Not Null"), ExecOut("Null") }, "", "Branches on whether the input is null."));
 
-            // ── Unreal: yeniden yönlendirme, alt grafik ──
+            // ── Unreal: reroute, subgraph ──
             add(Make("reroute", "Reroute", "Utility", P, { In("In", X) }, { Out("Out", X, "{0}") }, "",
                      "Reroute node: bends a connection (execution or data); its type follows what is connected. Double-click a connection to add one."));
             {
@@ -352,7 +352,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Kullanıcı türleri: yapı ve sayım (Unreal User Defined Struct / Enum) ──
+            // ── User types: struct and enum (Unreal User Defined Struct / Enum) ──
             {
                 NodeDef d = Make("struct.make", "Make Struct", "Structs", P, {}, { Out("Struct", D) }, "", "Builds a struct value (a dictionary with the struct's fields).");
                 d.Properties = { { "Struct", "" } };
@@ -385,7 +385,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Değişken / sabit ──
+            // ── Variable / constant ──
             {
                 NodeDef d = Make("var.get", "Get", "Variables", NodeKind::Variable, {}, { Out("Value", X) });
                 d.Properties = { { "Variable", "" } };
@@ -417,7 +417,7 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Eylemler ──
+            // ── Actions ──
             add(Make("action.print", "Print", "Debug", A, { ExecIn(), In("Message", X, "Hello") }, { ExecOut() }, "print({0})", "Writes to the Log panel."));
             add(Make("action.listadd", "Add To List", "Collections", A, { ExecIn(), In("List", L), In("Item", X) }, { ExecOut() }, "{0}.Add({1})"));
             add(Make("action.listclear", "Clear List", "Collections", A, { ExecIn(), In("List", L) }, { ExecOut() }, "{0}.Clear()"));
@@ -453,8 +453,8 @@ namespace Conqueror::Visual
                 add(d);
             }
 
-            // ── Karşılaştırma / mantık ──
-            // Numeric (Unity): sayı pinleri; Equal / Not Equal yaklaşık karşılaştırır (Mathf.Approximately)
+            // ── Comparison / logic ──
+            // Numeric (Unity): number pins; Equal / Not Equal compare approximately (Mathf.Approximately)
             auto cmp = [&](const char* id, const char* title, const char* op) {
                 NodeDef d = Make(std::string("compare.") + id, title, "Logic", P, { In("A", X, "0"), In("B", X, "0") }, { Out("Result", B, std::string("({0} ") + op + " {1})") });
                 d.Properties = { { "Numeric", "false" } };
@@ -480,7 +480,7 @@ namespace Conqueror::Visual
             add(Make("logic.nullcoalesce", "Null Coalesce", "Logic", P, { In("Input", X), In("Fallback", X) }, { Out("Result", X, "({0} != null ? {0} : {1})") }, "",
                      "Input when it is not null, otherwise Fallback."));
 
-            // ── Vektör ──
+            // ── Vector ──
             add(Make("vector.make", "Make Vector", "Vector", P, { In("X", N, "0"), In("Y", N, "0"), In("Z", N, "0") }, { Out("Vector", V, "Vector3({0}, {1}, {2})") }));
             add(Make("vector.break", "Break Vector", "Vector", P, { In("Vector", V) }, { Out("X", N, "({0}).x"), Out("Y", N, "({0}).y"), Out("Z", N, "({0}).z") }));
             add(Make("vector.add", "Vector Add", "Vector", P, { In("A", V), In("B", V) }, { Out("Result", V, "({0} + {1})") }));
@@ -490,20 +490,20 @@ namespace Conqueror::Visual
             add(Make("vector.distance", "Distance", "Vector", P, { In("A", V), In("B", V) }, { Out("Distance", N, "Vec3Distance({0}, {1})") }));
             add(Make("vector.normalize", "Normalize", "Vector", P, { In("Vector", V) }, { Out("Result", V, "Vec3Normalize({0})") }));
 
-            // ── Metin ──
+            // ── Text ──
             add(Make("string.concat", "Append", "Text", P, { In("A", X, ""), In("B", X, "") }, { Out("Result", S, "(str({0}) + str({1}))") }));
             add(Make("string.tostring", "To Text", "Text", P, { In("Value", X) }, { Out("Result", S, "str({0})") }));
             add(Make("string.length", "Length", "Text", P, { In("Value", X) }, { Out("Length", N, "len({0})") }));
             add(Make("string.contains", "Contains", "Text", P, { In("Text", S), In("Part", S) }, { Out("Result", B, "({0}).Contains({1})") }));
 
-            // ── Koleksiyon ──
+            // ── Collections ──
             add(Make("list.make", "Make List", "Collections", P, { In("A", X), In("B", X), In("C", X) }, { Out("List", L, "[{0}, {1}, {2}]") }));
             add(Make("list.empty", "Empty List", "Collections", P, {}, { Out("List", L, "[]") }));
             add(Make("list.get", "Get Item", "Collections", P, { In("List", L), In("Index", N, "0") }, { Out("Item", X, "({0})[int({1})]") }));
             add(Make("list.count", "Count", "Collections", P, { In("List", L) }, { Out("Count", N, "len({0})") }));
             add(Make("list.contains", "List Contains", "Collections", P, { In("List", L), In("Item", X) }, { Out("Result", B, "({0}).Contains({1})") }));
 
-            // ── Sözlükler (Unity Collections/Dictionaries; anahtarlar metne çevrilir) ──
+            // ── Dictionaries (Unity Collections/Dictionaries; the keys are turned into text) ──
             const PinType DI = PinType::Dictionary;
             const std::string DC = "Collections/Dictionaries";
             add(Make("dict.create", "Create Dictionary", DC, P, {}, { Out("Dictionary", DI, "{}") }, "", "A new empty dictionary (keys are text)."));
@@ -521,9 +521,10 @@ namespace Conqueror::Visual
             add(Make("dict.merge", "Merge Dictionaries", DC, P, { In("A", DI), In("B", DI) }, { Out("Dictionary", DI, "VSDictMerge({0}, {1})") }, "",
                      "A new dictionary with the items of A and B (B wins on equal keys)."));
 
-            // ── nativebridge: tüm motor fonksiyonları ──
+            // ── nativebridge: all engine functions ──
             std::unordered_set<std::string> covered = { "print", "LogInfo", "VSTrace" };
-            // VS* yardımcıları üretilen koda aittir (VSWatch, VSGetVar ...): düğüm kitaplığında gösterilmez
+            // The VS* helpers belong to the generated code (VSWatch, VSGetVar ...): not shown in the node
+            // library
             const auto& docs = Scripting::GetNativeDocs();
             for (const auto& f : Scripting::NativeRegistry::Get().GetFunctions())
             {
@@ -548,7 +549,7 @@ namespace Conqueror::Visual
                     for (auto& [p, c] : prefixes)
                         if (f.Name.rfind(p, 0) == 0) { category = c; break; }
                 }
-                // Parametre adları imzadan: "SetPosition(x, y, z)"
+                // The parameter names from the signature: "SetPosition(x, y, z)"
                 std::vector<std::string> names;
                 size_t lp = signature.find('('), rp = signature.find(')');
                 if (lp != std::string::npos && rp != std::string::npos && rp > lp + 1)
@@ -577,7 +578,7 @@ namespace Conqueror::Visual
                     inputs.push_back(In(pin, t, t == N ? "0" : ""));
                     args += (i ? ", " : "") + std::string("{") + std::to_string(i) + "}";
                 }
-                // Dönüş türü imzadan
+                // The return type from the signature
                 PinType ret = X;
                 size_t arrow = signature.find("->");
                 bool returns = arrow != std::string::npos;
@@ -594,7 +595,7 @@ namespace Conqueror::Visual
                                                     "Base64", "Hash", "URL", "Make" })
                             && !StartsWithAny(f.Name, { "MathRunThreadSafetyTest" });
                 if (!returns && pure)
-                    returns = true; // saf fonksiyonlar değer döndürür
+                    returns = true; // pure functions return a value
                 std::string expr = f.Name + "(" + args + ")";
                 NodeDef d;
                 d.Id = "native." + f.Name;
@@ -718,7 +719,7 @@ namespace Conqueror::Visual
 
     namespace
     {
-        // "A, B, C" -> {"A", "B", "C"} (boşluklar kırpılır, boş öğeler atlanır)
+        // "A, B, C" -> {"A", "B", "C"} (spaces trimmed, empty items skipped)
         std::vector<std::string> SplitList(const std::string& s)
         {
             std::vector<std::string> out;
@@ -733,7 +734,8 @@ namespace Conqueror::Visual
             return out;
         }
 
-        // CQS metin sabiti (ResolveDef ifadeleri için; { } de kaçırılır: metin içi ifade sözdizimi)
+        // A CQS string constant (for the ResolveDef expressions; { } are escaped too: the in-string
+        // expression syntax)
         std::string QuoteCqs(const std::string& s)
         {
             std::string out = "\"";
@@ -752,7 +754,8 @@ namespace Conqueror::Visual
             return out + "\"";
         }
 
-        // Reroute düğümünün türü: girişine bağlı kaynaktan, yoksa çıkışının hedeflerinden (zincirler dahil)
+        // The type of a reroute node: from the source connected to its input, otherwise from its output's
+        // targets (chains included)
         PinType RerouteTypeDown(const Graph& g, int id, int depth)
         {
             if (depth > 32) return PinType::Any;
@@ -1087,7 +1090,8 @@ namespace Conqueror::Visual
             if (error) *error = "unknown pin";
             return false;
         }
-        // Henüz türü belli olmayan reroute düğümü her türü kabul eder (türü bağlantıdan alır)
+        // A reroute node whose type is not known yet accepts every type (it takes the type from the
+        // link)
         const bool freeReroute = (b->Type == "reroute" && RerouteTypeDown(*this, b->Id, 0) == PinType::Any)
                               || (a->Type == "reroute" && !FindInputLink(a->Id, "In") && in->Type != PinType::Any);
         if (!PinsCompatible(out->Type, in->Type) && !freeReroute)
@@ -1097,12 +1101,12 @@ namespace Conqueror::Visual
         }
         if (out->Type == PinType::Exec || in->Type == PinType::Exec)
         {
-            // Exec çıkışı tek hedefe gider; exec girişi birden çok kaynaktan gelebilir
+            // An exec output goes to a single target; an exec input may come from several sources
             Links.erase(std::remove_if(Links.begin(), Links.end(), [&](const Link& l) { return l.FromNode == fromNode && l.FromPin == fromPin; }), Links.end());
         }
         else
         {
-            // Veri girişi tek kaynaklıdır
+            // A data input has a single source
             Links.erase(std::remove_if(Links.begin(), Links.end(), [&](const Link& l) { return l.ToNode == toNode && l.ToPin == toPin; }), Links.end());
         }
         Link l;
@@ -1381,7 +1385,8 @@ namespace Conqueror::Visual
         for (auto& l : flat.Links) nextLink = std::max(nextLink, l.Id + 1);
         for (auto& n : flat.Nodes) flat.NextId = std::max(flat.NextId, n.Id + 1);
         flat.NextId = std::max(flat.NextId, nextLink);
-        // Düğüm -> açıldığı en dıştaki makro düğümü ve açılma derinliği (kendini çağıran makro sonsuza açılmasın)
+        // Node -> the outermost macro node it was expanded from and the expansion depth (so a macro calling
+        // itself does not expand forever)
         std::unordered_map<int, int> owner, depth;
         for (;;)
         {
@@ -1396,7 +1401,8 @@ namespace Conqueror::Visual
             const std::string macroName = propIt != inst.Properties.end() ? propIt->second : "";
             if (inst.Disabled)
             {
-                // Devre dışı makro / alt grafik: ilk exec girişinden ilk exec çıkışına geçiş
+                // A disabled macro / subgraph: a pass from the first exec input to the first exec
+                // output
                 const NodeDef idef = ResolveDef(inst);
                 std::string inPin, outPin;
                 for (auto& p : idef.Inputs) if (p.Type == PinType::Exec && inPin.empty()) inPin = p.Name;
@@ -1421,8 +1427,8 @@ namespace Conqueror::Visual
                     }
                 continue;
             }
-            // Alt grafik: dosyadan, kendi makroları / alt grafikleri önce düzleştirilmiş; grafik değişkenleri örneğe özgü adlarla
-            // (Unity: her alt grafik örneğinin kendi grafik değişkenleri vardır)
+            // Subgraph: from the file, with its own macros / subgraphs flattened first; the graph variables with
+            // instance-specific names (Unity: every subgraph instance has its own graph variables)
             std::shared_ptr<Graph> subBody;
             const MacroDef* macro = nullptr;
             if (isSubgraph)
@@ -1479,7 +1485,7 @@ namespace Conqueror::Visual
                 else if (n.Type.rfind("event.", 0) == 0 && !isSubgraph)
                     messages.push_back({ topInstance, "Macro '" + macroName + "' contains an event node; events belong in the graph, not in macros.", false });
             }
-            // 1) Gövde düğümlerinin kopyaları (tüneller hariç), yeni kimliklerle
+            // 1) Copies of the body nodes (excluding the tunnels), with new IDs
             std::unordered_map<int, int> map;
             for (auto& n : body.Nodes)
             {
@@ -1494,7 +1500,7 @@ namespace Conqueror::Visual
                     (*expandedToInstance)[c.Id] = topInstance;
                 flat.Nodes.push_back(std::move(c));
             }
-            // Örneğin dış bağlantıları
+            // The instance's external links
             std::vector<Link> into, outOf;
             for (auto& l : flat.Links)
             {
@@ -1510,18 +1516,18 @@ namespace Conqueror::Visual
                 l.ToPin = toPin;
                 flat.Links.push_back(l);
             };
-            // Örnekteki bir giriş pininin kaynağı (bağlantı ya da sabit)
+            // The source of an input pin on the instance (a link or a constant)
             auto inputDefault = [&](const std::string& pin) -> std::string {
                 auto dit = inst.InputDefaults.find(pin);
                 return dit != inst.InputDefaults.end() ? dit->second : std::string();
             };
-            // 2) Gövde bağlantıları
+            // 2) Body links
             for (auto& l : body.Links)
             {
                 const bool fromIn = l.FromNode == inputsNode, toOut = l.ToNode == outputsNode;
                 if (fromIn && toOut)
                 {
-                    // Doğrudan geçiş: dış kaynak -> dış hedef
+                    // A direct pass: an external source -> an external target
                     for (auto& src : into)
                         if (src.ToPin == l.FromPin)
                             for (auto& dst : outOf)
@@ -1540,7 +1546,8 @@ namespace Conqueror::Visual
                             addLink(src.FromNode, src.FromPin, target->second, l.ToPin);
                             linked = true;
                         }
-                    // Bağlı olmayan veri girişi: örnekteki sabit iç düğümün girişine
+                    // An unconnected data input: the constant on the instance goes to the inner
+                    // node's input
                     if (!linked)
                     {
                         const std::string def = inputDefault(l.FromPin);
@@ -1563,7 +1570,7 @@ namespace Conqueror::Visual
                 if (a != map.end() && b != map.end())
                     addLink(a->second, l.FromPin, b->second, l.ToPin);
             }
-            // 3) Örnek düğümü ve bağlantıları kalkar
+            // 3) The instance node and its links are removed
             flat.RemoveNode(inst.Id);
         }
         return flat;
@@ -1633,7 +1640,7 @@ namespace Conqueror::Visual
             return r;
         }
 
-        // Pin türüne göre bir sabiti CQS ifadesine çevir
+        // Turn a constant into a CQS expression by the pin type
         std::string LiteralFor(PinType type, const std::string& raw)
         {
             switch (type)
@@ -1694,11 +1701,12 @@ namespace Conqueror::Visual
                 Line("", 0);
                 Line("script " + className + " : ConquerorScript", 0);
                 Line("{", 0);
-                // Değişkenler
+                // Variables
                 std::set<std::string> names;
                 for (auto& v : m_Graph.Variables)
                 {
-                    // Yalnız grafik kapsamı sınıf alanıdır; Object / Scene / Application / Saved VSGetVar / VSSetVar ile, Local fonksiyonda
+                    // Only the graph scope is a class field; Object / Scene / Application / Saved with VSGetVar / VSSetVar, Local in the
+                    // function
                     if (v.Scope != VariableScope::Graph)
                     {
                         if (v.Scope == VariableScope::Local && v.Function.empty())
@@ -1722,7 +1730,8 @@ namespace Conqueror::Visual
                     }
                     Line(decl, 0);
                 }
-                // Gövdeleri önce üret (gizli alanlar bu sırada toplanır), sonra alanları yaz
+                // Generate the bodies first (the hidden fields are gathered meanwhile), then write
+                // the fields
                 std::vector<std::pair<std::string, int>> body;
                 std::swap(m_Out, body);
                 GenerateEvents();
@@ -1754,11 +1763,12 @@ namespace Conqueror::Visual
             std::vector<std::pair<std::string, int>> m_Out;
             std::set<std::string> m_HiddenFields;
             std::set<std::string> m_HiddenNumberFields;
-            std::set<std::pair<int, std::string>> m_ExecStack;   // (düğüm, giriş pini): Gate Exit -> Close gibi bağlantılar döngü değildir
+            std::set<std::pair<int, std::string>> m_ExecStack;   // (node, input pin): links like Gate Exit -> Close are not loops
             std::set<int> m_DataStack;
-            std::string m_CurrentFunction;                        // üretilen fonksiyon (yerel değişkenler için; olaylarda boş)
+            std::string m_CurrentFunction;                        // the generated function (for local variables; empty for events)
 
-            // Değişken varsayılanı: yapı türü -> alan varsayılanlarıyla sözlük, sayım türü -> girdinin sırası
+            // A variable default: a struct type -> a map with the field defaults, an enum type -> the entry's
+            // index
             std::string VariableDefault(const Variable& v)
             {
                 if (!v.TypeAsset.empty())
@@ -1780,7 +1790,7 @@ namespace Conqueror::Visual
                 return LiteralFor(v.Type, v.Default);
             }
 
-            // Değişken okuma / yazma kapsamına göre
+            // Variable read / write by its scope
             std::string VarRead(const std::string& name, int node)
             {
                 const Variable* v = m_Graph.FindVariable(name);
@@ -1803,7 +1813,7 @@ namespace Conqueror::Visual
                 return std::string("VSSetVar(\"") + VariableScopeName(v->Scope) + "\", " + QuoteString(name) + ", " + value + ");";
             }
 
-            // Hata ayıklayıcı (editör): değeri pin değeri olarak kaydeden sarmalayıcı (Unity Values, Unreal Watch)
+            // Debugger (editor): a wrapper recording the value as a pin value (Unity Values, Unreal Watch)
             std::string Watch(int node, const std::string& pin, const std::string& expr) const
             {
                 if (!m_Trace)
@@ -1824,7 +1834,7 @@ namespace Conqueror::Visual
                 return p ? InputExpr(n, *p) : std::string("null");
             }
 
-            // Cooldown / Timer: Unscaled girişine göre kare süresi
+            // Cooldown / Timer: the frame time by the Unscaled input
             std::string DeltaExpr(const Node& n, const NodeDef& def)
             {
                 const std::string u = In(n, def, "Unscaled");
@@ -1838,7 +1848,8 @@ namespace Conqueror::Visual
                 return Prop(n, "Start On", "true") == "true" ? "(" + field + " != false)" : "(" + field + " == true)";
             }
 
-            // Unity Formula: a, b, c ... girişler; bilinen fonksiyonlar Math* karşılıklarına; and / or / not; tek '=' karşılaştırma
+            // Unity Formula: a, b, c ... the inputs; known functions to their Math* counterparts; and / or / not; a single '='
+            // compares
             std::string FormulaExpr(const Node& n, const NodeDef& def)
             {
                 const std::vector<std::string> args = InputExprs(n, def);
@@ -1915,7 +1926,7 @@ namespace Conqueror::Visual
                 return "_" + std::string(prefix) + std::to_string(node) + (pin.empty() ? "" : "_" + SanitizeIdentifier(pin));
             }
 
-            // ── Veri ifadeleri ──
+            // ── Data expressions ──
             std::string OutputExpr(const Node& n, const std::string& pin)
             {
                 NodeDef def = m_Graph.ResolveDef(n);
@@ -1986,7 +1997,7 @@ namespace Conqueror::Visual
                         if (n.Type == "flow.timeline" && pin == "Time") { m_HiddenNumberFields.insert(Field("tlt", n.Id)); return Field("tlt", n.Id); }
                         if (def.Kind == NodeKind::Flow)
                         {
-                            // Pure akış düğümü (Select)
+                            // A pure flow node (Select)
                             for (auto& o : def.Outputs)
                                 if (o.Name == pin && !o.Default.empty())
                                     return FormatExpr(o.Default, InputExprs(n, def));
@@ -2004,7 +2015,8 @@ namespace Conqueror::Visual
                         }
                         if (n.Disabled)
                         {
-                            // Devre dışı saf düğüm: aynı türdeki ilk girişi geçirir, yoksa türün varsayılanı
+                            // A disabled pure node: passes the first input of the same type, otherwise the
+                            // type's default
                             PinType outType = PinType::Any;
                             for (auto& o : def.Outputs) if (o.Name == pin) outType = o.Type;
                             std::string r = LiteralFor(outType, "");
@@ -2053,7 +2065,7 @@ namespace Conqueror::Visual
                         return "null";
                     }
                     std::string expr = Watch(src->Id, l->FromPin, OutputExpr(*src, l->FromPin));
-                    // Örtük dönüşümler (PinsCompatible ile izin verilenler)
+                    // Implicit conversions (those PinsCompatible allows)
                     PinType from = PinType::Any;
                     for (auto& o : m_Graph.ResolveDef(*src).Outputs)
                         if (o.Name == l->FromPin) from = o.Type;
@@ -2070,8 +2082,8 @@ namespace Conqueror::Visual
                 return LiteralFor(in.Type, raw);
             }
 
-            // ── Akış ──
-            // Blueprint hata ayıklayıcısı: düğüm yürütüldü
+            // ── Flow ──
+            // The Blueprint debugger: the node was executed
             void TraceNode(const Node& n, int indent)
             {
                 if (m_Trace)
@@ -2094,7 +2106,7 @@ namespace Conqueror::Visual
 
             double TimelineLength(const Node& n) const { return std::max(std::atof(Prop(n, "Length", "1").c_str()), 0.001); }
 
-            // Timeline anahtarları (zaman:değer) arasında doğrusal ara değer ifadesi
+            // A linear interpolation expression between the Timeline keys (time:value)
             std::string TimelineValueExpr(const Node& n, const std::string& t)
             {
                 std::vector<std::pair<double, double>> keys;
@@ -2127,7 +2139,7 @@ namespace Conqueror::Visual
                 return "(" + t + " <= " + Num(keys.front().first) + " ? " + Num(keys.front().second) + " : " + expr + ")";
             }
 
-            // Delay / Timeline: Update başında geri sayım ve devam akışı
+            // Delay / Timeline: the countdown and the continuation flow at the start of Update
             void EmitLatentTick(const Node& n)
             {
                 const NodeDef def = m_Graph.ResolveDef(n);
@@ -2282,7 +2294,8 @@ namespace Conqueror::Visual
                 const std::string ind = Indent(indent);
                 if (n.Disabled)
                 {
-                    // Unreal Disable Node: düğüm çalışmaz, akış ilk exec çıkışından devam eder
+                    // Unreal Disable Node: the node does not run, the flow continues from the first
+                    // exec output
                     for (auto& o : def.Outputs)
                         if (o.Type == PinType::Exec)
                         {
@@ -2335,7 +2348,7 @@ namespace Conqueror::Visual
                 }
                 else if (n.Type == "flow.multigate")
                 {
-                    int count = 0;   // bağlı en yüksek çıkışa kadar
+                    int count = 0;   // up to the highest connected output
                     for (int k = 0; k < 4; ++k)
                         if (!m_Graph.FindOutputLinks(n.Id, "Out " + std::to_string(k)).empty()) count = k + 1;
                     const bool random = Prop(n, "Random", "false") == "true", loop = Prop(n, "Loop", "false") == "true";
@@ -2376,7 +2389,7 @@ namespace Conqueror::Visual
                     }
                     else if (count > 0)
                     {
-                        // Rastgele: henüz çalışmamış çıkışlardan biri
+                        // Random: one of the outputs that has not run yet
                         const std::string free = Field("mgk", n.Id), pick = Field("mgr", n.Id);
                         m_HiddenNumberFields.insert(free);
                         m_HiddenNumberFields.insert(pick);
@@ -2801,7 +2814,7 @@ namespace Conqueror::Visual
 
             void EmitEventPrologue(const Node& n, const std::vector<std::pair<std::string, std::string>>& params, int indent)
             {
-                // Olay parametrelerini alanlara kopyala (başka akışlardan okunabilsin)
+                // Copy the event parameters into fields (so they can be read from other flows)
                 for (auto& [pin, param] : params)
                 {
                     std::string f = Field("e", n.Id, pin);
@@ -2812,7 +2825,7 @@ namespace Conqueror::Visual
 
             void GenerateEvents()
             {
-                // Olayları türlerine göre grupla (aynı türden birden çok düğüm tek fonksiyonda birleşir)
+                // Group the events by type (several nodes of the same type merge into one function)
                 std::vector<const Node*> start, awake, update, late, destroy, perFrame, enterState, exitState, functions, latent;
                 std::map<std::string, std::vector<const Node*>> custom, physics;
                 for (auto& n : m_Graph.Nodes)
@@ -2821,7 +2834,7 @@ namespace Conqueror::Visual
                                        || n.Type == "flow.timer" || n.Type == "flow.waituntil" || n.Type == "flow.waitwhile" || n.Type == "flow.waitframe";
                     if (isLatent && !n.Disabled)
                         latent.push_back(&n);
-                    // Devre dışı olay hiç çalışmaz (fonksiyon girişleri çağrılabilir kalır)
+                    // A disabled event never runs (the function inputs stay callable)
                     if (n.Disabled && n.Type.rfind("event.", 0) == 0 && n.Type != "event.function" && n.Type != "event.interface")
                         continue;
                     if (n.Type == "event.collision" || n.Type == "event.trigger")
@@ -2871,7 +2884,7 @@ namespace Conqueror::Visual
                     Line("", 0);
                     Line("    func Update(dt)", !update.empty() ? update.front()->Id : !perFrame.empty() ? perFrame.front()->Id : latent.front()->Id);
                     Line("    {", 0);
-                    // Gecikmeler / Timeline'lar önce: bu karede başlatılan bir geri sayım bir sonraki karede ilerler (Unreal gibi)
+                    // Delays / Timelines first: a countdown started this frame advances on the next frame (as in Unreal)
                     for (const Node* n : latent)
                         EmitLatentTick(*n);
                     for (const Node* n : update)
@@ -2942,7 +2955,7 @@ namespace Conqueror::Visual
                 simple("OnEnterState", enterState);
                 simple("OnExitState", exitState);
                 static const std::set<std::string> reserved = { "Start", "Awake", "Update", "LateUpdate", "OnDestroy", "OnUpdate", "OnCreate", "OnEnterState", "OnExitState", "init" };
-                // Fizik olayları (Unity adları; Unreal Event Hit / Begin Overlap / End Overlap)
+                // Physics events (Unity names; Unreal Event Hit / Begin Overlap / End Overlap)
                 for (auto& [method, nodes] : physics)
                 {
                     Line("", 0);
@@ -2962,7 +2975,8 @@ namespace Conqueror::Visual
                     }
                     Line("    }", 0);
                 }
-                // Fonksiyonlar: girişler _a0, _a1 ... parametreleri; giriş düğümünün çıkışları bu değerleri verir
+                // Functions: the inputs are the parameters _a0, _a1 ...; the entry node's outputs give these
+                // values
                 std::set<std::string> functionNames;
                 for (const Node* n : functions)
                 {
@@ -2998,7 +3012,8 @@ namespace Conqueror::Visual
                     Line("", 0);
                     Line("    func " + name + "(" + signature + ")", n->Id);
                     Line("    {", 0);
-                    // Unreal yerel değişkenleri: yalnız bu fonksiyonda (her çağrıda varsayılandan)
+                    // Unreal local variables: only in this function (from the default on every
+                    // call)
                     m_CurrentFunction = rawName;
                     for (auto& v : m_Graph.Variables)
                         if (v.Scope == VariableScope::Local && v.Function == rawName)
@@ -3009,7 +3024,8 @@ namespace Conqueror::Visual
                     m_CurrentFunction.clear();
                     Line("    }", 0);
                 }
-                // Blueprint Interface: uygulanan her arayüz için işaret yöntemi (Does Implement Interface / VSImplements)
+                // Blueprint Interface: a mark method for every implemented interface (Does Implement Interface /
+                // VSImplements)
                 std::set<std::string> interfaces(m_Graph.Interfaces.begin(), m_Graph.Interfaces.end());
                 for (const Node* n : functions)
                     if (n->Type == "event.interface" && !Prop(*n, "Interface").empty()) interfaces.insert(Prop(*n, "Interface"));
@@ -3056,8 +3072,8 @@ namespace Conqueror::Visual
             Transpiler t(*this, messages, trace);
             return t.Run(SanitizeIdentifier(className), lineToNode);
         }
-        // Blueprint Macro: örnekler gövdeleriyle açılır (Unreal'daki gibi derlemede satır içi); açılan düğümlerin hataları ve satır
-        // eşlemesi makro düğümüne bağlanır
+        // Blueprint Macro: the instances are expanded with their bodies (inline at compile time as in Unreal); the errors and line
+        // mapping of the expanded nodes are tied to the macro node
         std::unordered_map<int, int> expanded;
         Graph flat = ExpandMacros(messages, &expanded);
         const size_t firstMessage = messages.size();
@@ -3082,16 +3098,17 @@ namespace Conqueror::Visual
         {
             bool Enabled = false;
             std::unordered_map<std::string, std::string> Paths;
-            std::unordered_map<std::string, std::unordered_map<int, std::pair<double, uint64_t>>> Hits;   // zaman, sayı
+            std::unordered_map<std::string, std::unordered_map<int, std::pair<double, uint64_t>>> Hits;   // time, number
             std::unordered_map<std::string, std::unordered_set<int>> Breakpoints;
             bool BreakPending = false;
             std::string BreakGraph;
             int BreakNode = 0;
-            // Düzenleyici paneli her karede günceller; panel henüz çizilmeden oyun başlarsa da (otomasyon) değerler yakalansın
+            // The editor panel updates every frame; the values are captured even if the game starts before the panel is drawn
+            // (automation)
             bool CaptureValues = true;
-            // Canlı pin değerleri: grafik -> (düğüm, pin) -> (değer, zaman)
+            // Live pin values: graph -> (node, pin) -> (value, time)
             std::unordered_map<std::string, std::map<std::pair<int, std::string>, std::pair<std::string, double>>> Values;
-            // Son yürütülen düğümler (halka) ve kesme noktasındaki anlık görüntüsü (çağrı yığını)
+            // The last executed nodes (a ring) and their snapshot at a breakpoint (call stack)
             std::vector<std::pair<std::string, int>> Trail;
             size_t TrailHead = 0;
             std::vector<std::pair<std::string, int>> BreakTrail;
@@ -3225,7 +3242,7 @@ namespace Conqueror::Visual
 {
     namespace
     {
-        // (sahip varlık, dağıtıcı) -> bağlı (varlık, yöntem) listesi
+        // (owner entity, dispatcher) -> the list of bound (entity, method)
         std::map<std::pair<uint32_t, std::string>, std::vector<DispatcherRegistry::Binding>>& Bindings()
         {
             static auto& b = *new std::map<std::pair<uint32_t, std::string>, std::vector<DispatcherRegistry::Binding>>();

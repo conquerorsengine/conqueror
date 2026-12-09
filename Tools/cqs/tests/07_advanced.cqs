@@ -31,7 +31,7 @@ var px = p.x++;
 print(px, p.x, ++p.x, p.x--, p.x);
 var a, b = 5;
 print(a, b);
-// lambdas this yakalar
+// lambdas capture this
 class Clicker {
     var clicks = 0;
     func MakeHandler() { return () => { clicks++; return clicks; }; }
@@ -53,7 +53,7 @@ func touch() { calls++; return true; }
 var t = false && touch();
 var u = true || touch();
 print(t, u, calls);
-// map nesneleri metot gibi
+// map objects like methods
 var api = { greet: name => "hi " + name };
 print(api.greet("bob"));
 // large loop + GC

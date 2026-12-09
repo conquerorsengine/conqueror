@@ -181,7 +181,7 @@ def build(char_path, ual1, ual2, out_path, mannequin, arms_only=False):
         s = dict(s)
         s["inverseBindMatrices"] = copy_acc(s["inverseBindMatrices"])
         skins.append(s)
-    # Malzemeler ve dokular
+    # Materials and textures
     images, textures, samplers = [], [], j.get("samplers", [{}])
     tex_remap = {}
 
@@ -210,7 +210,7 @@ def build(char_path, ual1, ual2, out_path, mannequin, arms_only=False):
             # Like Unreal's template mannequin: light grey, slightly glossy; the muscle detail comes from
             # the normal map
             pbr.pop("baseColorTexture", None)
-            pbr["baseColorFactor"] = [0.45, 0.45, 0.46, 1.0]   # doğrusal (≈ sRGB 0.70)
+            pbr["baseColorFactor"] = [0.45, 0.45, 0.46, 1.0]   # linear (≈ sRGB 0.70)
             pbr["metallicFactor"] = 0.1
             pbr["roughnessFactor"] = 0.45
             pbr.pop("metallicRoughnessTexture", None)
@@ -284,7 +284,7 @@ def main():
         build(src, ual1, ual2, os.path.join(out, f"Human_{body}.glb"), False)
         build(src, ual1, ual2, os.path.join(out, f"Arms_{body}.glb"), True, arms_only=True)
     with open(os.path.join(out, "clips.json"), "w") as f:
-        json.dump([c[2] for c in CLIPS], f, indent=0)   # ClipIndex = konum (0 tabanlı)
+        json.dump([c[2] for c in CLIPS], f, indent=0)   # ClipIndex = position (0-based)
 
 
 if __name__ == "__main__":

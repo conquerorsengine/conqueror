@@ -16,8 +16,8 @@ namespace Conqueror
 
     struct FullScreenPassComponent
     {
-        std::string Shader;            // proje göreli .glsl
-        float Intensity = 1.0f;        // 0 = efekt yok, 1 = tam (kaynakla karışım)
+        std::string Shader;            // a project-relative .glsl
+        float Intensity = 1.0f;        // 0 = no effect, 1 = full (blend with the source)
         int Order = 0;
         FullScreenPassInjection Injection = FullScreenPassInjection::BeforePostProcess;
     };

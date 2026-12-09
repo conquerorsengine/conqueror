@@ -27,24 +27,25 @@ namespace Conqueror
         glm::vec2 TexCoord;
         float TexIndex;
         float TilingFactor;
-        glm::vec2 UV1{ 0.0f };              // ikinci UV kanalı (UI Position As UV1); varsayılan shader okumaz
+        glm::vec2 UV1{ 0.0f };              // a second UV channel (UI Position As UV1); the default shader does not read it
     };
 
-    // Toplu quad çizici: tek vertex buffer, 32 doku yuvası. Çizim sırası korunur
-    // (aynı draw çağrısında üçgenler sırayla rasterize edilir) -> saydamlık doğru.
+    // A batched quad renderer: a single vertex buffer, 32 texture slots. The draw order is kept
+    // (the triangles in the same draw call are rasterised in order) -> transparency is correct.
     struct Renderer2DData
     {
         static constexpr uint32_t MaxQuads = 20000;
         static constexpr uint32_t MaxVertices = MaxQuads * 4;
         static constexpr uint32_t MaxIndices = MaxQuads * 6;
-        static constexpr uint32_t MaxTextureSlots = 31;   // 31. birim: 2D ışık dokusu
-        // Aşama başına 16 doku sınırlı GPU (WebGPU, WebGL 2, birçok mobil GPU): 14 yuva + ışık dokusu (Texture.cqsh CQ_TEXTURE_BUDGET_16)
+        static constexpr uint32_t MaxTextureSlots = 31;   // unit 31: the 2D light texture
+        // A GPU limited to 16 textures per stage (WebGPU, WebGL 2, many mobile GPUs): 14 slots + the light texture (Texture.cqsh
+        // CQ_TEXTURE_BUDGET_16)
         static constexpr uint32_t BudgetTextureSlots = 14;
         uint32_t SlotCount = MaxTextureSlots;
         uint32_t LightTextureSlot = MaxTextureSlots;
 
         std::shared_ptr<Shader> TextureShader;
-        // Özel shader (UI Image > Material) ve ek uniform'ları; boşsa TextureShader
+        // The custom shader (UI Image > Material) and its extra uniforms; TextureShader if empty
         std::shared_ptr<Shader> CustomShader;
         std::function<void(Shader&)> CustomUniforms;
         std::shared_ptr<Texture2D> WhiteTexture;
@@ -53,10 +54,10 @@ namespace Conqueror
         std::vector<QuadVertex> Vertices;
         uint32_t IndexCount = 0;
         std::array<std::shared_ptr<Texture2D>, MaxTextureSlots> TextureSlots;
-        uint32_t TextureSlotIndex = 1; // 0 = beyaz doku
+        uint32_t TextureSlotIndex = 1; // 0 = the white texture
         int OutputMode = -1;
         float AlphaClip = 0.01f;
-        // 2D ışıklandırma (Light 2D) ve Sprite Mask etkileşimi: çizim anında uygulanır
+        // 2D lighting (Light 2D) and the Sprite Mask interaction: applied at draw time
         uint32_t LightTexture = 0;
         glm::vec2 LightOrigin{ 0.0f };
         bool Lit = false;
@@ -68,7 +69,8 @@ namespace Conqueror
 
     static Renderer2DData s_Data;
 
-    // Doku yuvası örnekleyicileri: normalde u_Textures[0..30], 16 doku sınırında ayrı u_Tex0..u_Tex13 (WGSL'de dizi yok)
+    // The texture slot samplers: normally u_Textures[0..30], separate u_Tex0..u_Tex13 at the 16-texture limit (no arrays
+    // in WGSL)
     static void SetSamplerUniforms(Shader& shader)
     {
         if (s_Data.SlotCount == Renderer2DData::BudgetTextureSlots)
@@ -90,7 +92,8 @@ namespace Conqueror
         s_Data.WhiteTexture->SetData(&whiteTextureData, sizeof(uint32_t));
 
         const bool budget = ShaderCompiler::IsTextureBudget16();
-        // Aşama başına doku sınırı 32'den az olan API'de (Metal 31) yuva sayısı bir eksik: ışık dokusu da sığar (Texture.cqsh CQ_2D_SLOTS)
+        // On an API whose per-stage texture limit is below 32 (Metal 31) one slot fewer: so the light texture fits too (Texture.cqsh
+        // CQ_2D_SLOTS)
         s_Data.SlotCount = budget ? Renderer2DData::BudgetTextureSlots : std::min(Renderer2DData::MaxTextureSlots, ShaderCompiler::Get2DTextureSlots());
         s_Data.LightTextureSlot = s_Data.SlotCount;
         s_Data.TextureShader = Shader::Create("Engine/src/Shaders/2D/Texture.cqsh");
@@ -131,7 +134,7 @@ namespace Conqueror
 
     void Renderer2D::Shutdown()
     {
-        // GL nesneleri bağlam kapanmadan bırakılır
+        // The GL objects are released before the context closes
         s_Data = Renderer2DData{};
     }
 
@@ -171,7 +174,7 @@ namespace Conqueror
         ResetStats();
         ApplySceneState(enableDepthTest, enableDepthWrite);
         s_Data.ViewProjection = camera.GetViewProjection();
-        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: 3D sahneyle aynı titreşim (kenarlar yumuşar)
+        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: the same jitter as the 3D scene (the edges smooth)
         ResetCustomShader();
         StartBatch();
     }
@@ -181,17 +184,17 @@ namespace Conqueror
         ResetStats();
         ApplySceneState(enableDepthTest, enableDepthWrite);
         s_Data.ViewProjection = camera.GetProjection() * glm::inverse(transform);
-        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: 3D sahneyle aynı titreşim (kenarlar yumuşar)
+        PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);   // TAA: the same jitter as the 3D scene (the edges smooth)
         ResetCustomShader();
         StartBatch();
     }
 
     void Renderer2D::BeginScene(const glm::mat4& viewProjection, bool enableDepthTest, bool enableDepthWrite)
     {
-        // UI: depth test kapalı (her zaman en önde)
+        // UI: depth test off (always in front)
         ApplySceneState(enableDepthTest, enableDepthWrite);
         s_Data.ViewProjection = viewProjection;
-        if (enableDepthTest)   // dünyadaki canvas (ekran üstü UI titreşimsiz, keskin kalır)
+        if (enableDepthTest)   // a canvas in the world (screen-space UI stays sharp without jitter)
             PostProcessStack::ApplyCurrentJitter(s_Data.ViewProjection);
         ResetCustomShader();
         StartBatch();
@@ -224,7 +227,7 @@ namespace Conqueror
         }
         if (s_Data.CustomShader && s_Data.CustomUniforms)
             s_Data.CustomUniforms(shader);
-        // Sprite Mask: stencil bit 0 (Lighting2D yazar); başka kullanıcıların stencil durumuna dokunulmaz
+        // Sprite Mask: stencil bit 0 (written by Lighting2D); other users' stencil state is not touched
         if (s_Data.MaskMode != 0)
         {
             glEnable(GL_STENCIL_TEST);
@@ -244,7 +247,7 @@ namespace Conqueror
 
     void Renderer2D::SetCustomShader(const std::shared_ptr<Shader>& shader, const std::function<void(Shader&)>& uniforms)
     {
-        // Varsayılan -> varsayılan: hiçbir şey (her UI görselinde çağrılır, toplu çizim bozulmasın)
+        // Default -> default: nothing (called on every UI image, so the batching is not broken)
         if (!shader && !s_Data.CustomShader)
             return;
         Flush();
@@ -302,7 +305,7 @@ namespace Conqueror
     {
         Flush();
 
-        // Stats'ı Renderer'a aktar
+        // Pass the Stats to the Renderer
         auto& rendererStats = Renderer::GetStats();
         rendererStats.DrawCalls += s_Data.Stats.DrawCalls;
         rendererStats.Vertices += s_Data.Stats.Vertices;
@@ -385,7 +388,7 @@ namespace Conqueror
         DrawRect(transform, glm::vec2(-0.5f), glm::vec2(0.5f), texture, uvMin, uvMax, tintColor);
     }
 
-    // ------------------------------------------------------------------ Sprite geometri çözümü
+    // ------------------------------------------------------------------ Sprite geometry resolution
 
     namespace
     {
@@ -396,7 +399,7 @@ namespace Conqueror
             glm::vec4 BorderPx;
             float PPU;
             glm::vec2 TexSize;
-            const std::vector<glm::vec2>* Outline = nullptr;   // Custom Outline üçgenleri (piksel, dilime göre)
+            const std::vector<glm::vec2>* Outline = nullptr;   // Custom Outline triangles (pixels, relative to the slice)
         };
 
         bool ResolveSprite(const SpriteRendererComponent& sprite, SpriteGeometry& g)
@@ -413,7 +416,8 @@ namespace Conqueror
                 auto sheet = SpriteSheet::Get(sprite.Texture->GetPath());
                 if (const SpriteDef* def = sheet ? sheet->FindForSprite(sprite.SpriteName, g.TexSize) : nullptr)
                 {
-                    // Sprite Mode: Single (ad boş, tek dilim tüm doku): boyut ve pivot bileşenden, yalnız çizim ağı dilimden
+                    // Sprite Mode: Single (empty name, a single slice the whole texture): the size and pivot from the
+                    // component, only the draw mesh from the slice
                     if (!sprite.SpriteName.empty())
                     {
                         g.RectPx = def->Rect;
@@ -437,7 +441,8 @@ namespace Conqueror
         if (TextureImportSettings::Load(sprite.Texture->GetPath(), settings) &&
             (settings.Type == TextureType::Sprite || settings.Type == TextureType::UI))
             sprite.PixelsPerUnit = settings.PixelsPerUnit;
-        // Tek dilimli sayfa (ör. Create > 2D > Sprites > 9-Sliced): dilim seçilir, kenarlıkları Sliced / Tiled modda kullanılır
+        // A single-slice sheet (e.g. Create > 2D > Sprites > 9-Sliced): the slice is selected, its borders are used in Sliced /
+        // Tiled mode
         if (auto sheet = SpriteSheet::Get(sprite.Texture->GetPath()); sheet && sheet->Sprites.size() == 1 && sprite.SpriteName.empty())
             sprite.SpriteName = sheet->Sprites.front().Name;
     }
@@ -447,7 +452,7 @@ namespace Conqueror
         SpriteGeometry g;
         if (!sprite.Texture)
         {
-            // Dokusuz sprite: düz renkli birim kare (Sliced/Tiled: Size)
+            // A sprite without a texture: a solid-colour unit square (Sliced/Tiled: Size)
             const glm::vec2 size = sprite.DrawMode == SpriteDrawMode::Simple ? glm::vec2(1.0f) : glm::max(sprite.Size, glm::vec2(0.0001f));
             outMin = -sprite.Pivot * size;
             outMax = outMin + size;
@@ -494,7 +499,8 @@ namespace Conqueror
         (void)tilingFactor;
         if (!texture)
         {
-            // Dokusuz sprite düz renkli dikdörtgen olarak çizilir (sahne ve oyun görünümü aynı)
+            // A sprite without a texture is drawn as a solid-colour rectangle (the same in the
+            // scene and game views)
             glm::vec2 mn, mx;
             GetSpriteLocalBounds(sprite, mn, mx);
             DrawRect(transform, mn, mx, s_Data.WhiteTexture, glm::vec2(0.0f), glm::vec2(1.0f), tintColor);
@@ -505,7 +511,8 @@ namespace Conqueror
         if (!ResolveSprite(sprite, g))
             return;
 
-        // Sprite Atlas: görsel bir atlasa paketlenmişse atlas dokusu ve oradaki yeri kullanılır
+        // Sprite Atlas: if the image is packed into an atlas, the atlas texture and its place there
+        // are used
         std::shared_ptr<Texture2D> drawTexture = texture;
         glm::vec2 atlasOffset(0.0f), uvSpace = g.TexSize;
         SpriteAtlases::Lookup atlas;
@@ -517,7 +524,8 @@ namespace Conqueror
         }
         const std::shared_ptr<Texture2D>& tex = drawTexture;
 
-        // UV: piksel dikdörtgeni -> [0,1] (doku sol-alt köken; yükleyici dikey çevirir)
+        // UV: the pixel rectangle -> [0,1] (texture bottom-left origin; the loader flips
+        // vertically)
         glm::vec2 uvMin((atlasOffset.x + g.RectPx.x) / uvSpace.x, (atlasOffset.y + g.RectPx.y) / uvSpace.y);
         glm::vec2 uvMax((atlasOffset.x + g.RectPx.x + g.RectPx.z) / uvSpace.x, (atlasOffset.y + g.RectPx.y + g.RectPx.w) / uvSpace.y);
         if (sprite.FlipX) std::swap(uvMin.x, uvMax.x);
@@ -531,7 +539,8 @@ namespace Conqueror
             glm::vec2 mn = -g.Pivot * nativeSize;
             if (g.Outline)
             {
-                // Custom Outline (Mesh Type: Tight): yalnız çokgenin içi çizilir; çevrilmiş sprite'ta çokgen de çevrilir
+                // Custom Outline (Mesh Type: Tight): only the inside of the polygon is drawn; on a flipped sprite the
+                // polygon is flipped too
                 const glm::vec2 rectSize(std::max(g.RectPx.z, 1.0f), std::max(g.RectPx.w, 1.0f));
                 auto corner = [&](const glm::vec2& px, glm::vec3& pos, glm::vec2& uv) {
                     glm::vec2 f = px / rectSize;
@@ -562,7 +571,7 @@ namespace Conqueror
 
         if (sprite.DrawMode == SpriteDrawMode::Tiled)
         {
-            // Dikdörtgeni doğal boyutta karolarla doldur (son karolar kırpılır)
+            // Fill the rectangle with tiles at their natural size (the last tiles are cropped)
             int nx = std::min(256, (int)std::ceil(size.x / nativeSize.x));
             int ny = std::min(256, (int)std::ceil(size.y / nativeSize.y));
             for (int y = 0; y < ny; ++y)
@@ -579,9 +588,9 @@ namespace Conqueror
             return;
         }
 
-        // Sliced (9-slice): köşeler sabit, kenarlar/merkez esner
-        glm::vec4 b = g.BorderPx / g.PPU; // sol, alt, sağ, üst (dünya)
-        // Kenarlıklar toplam boyutu aşarsa orantılı küçült
+        // Sliced (9-slice): the corners fixed, the edges / centre stretch
+        glm::vec4 b = g.BorderPx / g.PPU; // left, bottom, right, top (world)
+        // If the borders exceed the total size, shrink them proportionally
         float sx = (b.x + b.z) > size.x ? size.x / (b.x + b.z) : 1.0f;
         float sy = (b.y + b.w) > size.y ? size.y / (b.y + b.w) : 1.0f;
         b.x *= sx; b.z *= sx; b.y *= sy; b.w *= sy;
@@ -616,7 +625,7 @@ namespace Conqueror
 
     std::shared_ptr<Texture2D> Renderer2D::GetCircleTexture()
     {
-        // TODO: Circle texture oluştur
+        // TODO: create a circle texture
         return s_Data.WhiteTexture;
     }
 
@@ -633,9 +642,9 @@ namespace Conqueror
 
     void Renderer2D::DrawText(const std::string& text, const glm::mat4& transform, float scale, const glm::vec4& color)
     {
-        // Text rendering için ayrı bir sistem gerekiyor
-        // Mevcut Renderer2D yapısı sprite-based, text için uygun değil
-        // TODO: TextRenderer sistemi kur
+        // Text rendering needs a separate system
+        // The current Renderer2D structure is sprite-based, not suitable for text
+        // TODO: set up a TextRenderer system
         (void)text;
         (void)transform;
         (void)scale;

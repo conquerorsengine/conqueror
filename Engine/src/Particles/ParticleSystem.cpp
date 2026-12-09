@@ -130,7 +130,7 @@ namespace Conqueror
         std::sort(Keys.begin(), Keys.end(), [](const Key& a, const Key& b) { return a.Time < b.Time; });
     }
 
-    // ------------------------------------------------------------------ Kontrol
+    // ------------------------------------------------------------------ Control
 
     void ParticleSystem::Play(ParticleSystemComponent& ps)
     {
@@ -387,7 +387,7 @@ namespace Conqueror
                     wind = glm::inverse(glm::mat3(world)) * wind;
                 p.Velocity += wind * dt;
             }
-            // Particle System Force Field'lar
+            // Particle System Force Fields
             if (GameplaySystems::HasForceFields())
             {
                 const bool localSpace = ps.SimulationSpace == ParticleSpace::Local;
@@ -450,7 +450,7 @@ namespace Conqueror
         if (!r.ParticleShader || !r.ParticleShader->IsValid())
             return;
 
-        // Doku
+        // Texture
         if (rt.LoadedTexturePath != ps.TexturePath)
         {
             rt.LoadedTexturePath = ps.TexturePath;

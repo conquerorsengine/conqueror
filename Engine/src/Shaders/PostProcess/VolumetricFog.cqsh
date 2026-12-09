@@ -73,9 +73,9 @@ float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
         int shape = int(params.x + 0.5);
         float d = 0.0;   // 1: edge, < 1 inside
         vec3 u = (u_VolumeToUnit[i] * vec4(p, 1.0)).xyz;
-        if (shape == 0)       d = max(max(abs(u.x), abs(u.y)), abs(u.z));      // kutu
+        if (shape == 0)       d = max(max(abs(u.x), abs(u.y)), abs(u.z));      // box
         else if (shape == 1)  d = length(u);                                    // elipsoit
-        else if (shape == 2)  d = max(length(u.xz), abs(u.y));                  // silindir (Y ekseni)
+        else if (shape == 2)  d = max(length(u.xz), abs(u.y));                  // cylinder (Y axis)
         else if (shape == 3)                                                    // cone: base down (y = -1), tip up
         {
             float h = clamp(u.y * 0.5 + 0.5, 0.0, 1.0);

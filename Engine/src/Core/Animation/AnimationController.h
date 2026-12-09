@@ -11,7 +11,7 @@
 
 namespace Conqueror
 {
-    // Özel düğüm adları (geçişlerde From/To olarak kullanılır)
+    // Special node names (used as From/To in transitions)
     namespace AnimNodeNames
     {
         inline constexpr const char* Entry = "Entry";
@@ -47,14 +47,14 @@ namespace Conqueror
     {
         std::string FromState;           // durum / sub-state / "Any State" / "Entry"
         std::string ToState;             // durum / sub-state / "Exit"
-        float Duration = 0.25f;          // FixedDuration ise saniye, değilse normalize
+        float Duration = 0.25f;          // seconds if FixedDuration, otherwise normalised
         float ExitTime = 0.8f;           // normalize
         bool HasExitTime = true;
         bool FixedDuration = true;
-        float Offset = 0.f;              // hedef durumun başlangıç normalize zamanı
+        float Offset = 0.f;              // the target state's normalised start time
         AnimInterruptionSource Interruption = AnimInterruptionSource::None;
         bool OrderedInterruption = true;
-        bool CanTransitionToSelf = false; // yalnızca Any State geçişlerinde anlamlı
+        bool CanTransitionToSelf = false; // meaningful only for Any State transitions
         bool Mute = false;
         bool Solo = false;
         std::string Name;
@@ -66,9 +66,10 @@ namespace Conqueror
         State, BlendTree
     };
 
-    // Unreal Anim Notify / Unity Animation Event: durumun (ya da montajın) normalize zamanı geçilince betiklere
-    // OnAnimNotify(ad) gelir; Duration > 0 ise Notify State: OnAnimNotifyBegin(ad) ... OnAnimNotifyEnd(ad)
-    // (durumdan erken çıkılsa da End gelir). "Sound:Assets/x.wav" adlı notify sesi varlığın konumunda çalar.
+    // Unreal Anim Notify / Unity Animation Event: when the state's (or montage's) normalised time is passed,
+    // OnAnimNotify(name) comes to the scripts; if Duration > 0 it is a Notify State: OnAnimNotifyBegin(name)
+    // ... OnAnimNotifyEnd(name) (End comes even if the state is left early). A notify named
+    // "Sound:Assets/x.wav" plays the sound at the entity's position.
     struct AnimNotify
     {
         std::string Name;
@@ -82,25 +83,26 @@ namespace Conqueror
         MontageBlendingOut, MontageEnded
     };
 
-    // Çalışma zamanında üretilen olay (Scene betiklere dağıtır)
+    // An event produced at run time (Scene dispatches it to the scripts)
     struct AnimNotifyEvent
     {
         std::string Name;
         AnimNotifyEventKind Kind = AnimNotifyEventKind::Notify;
-        bool Interrupted = false;        // montaj olayları
+        bool Interrupted = false;        // montage events
     };
 
-    // Montaj bölümü: Next boş = zaman çizelgesinde sonraki bölüme devam, "Stop" = bitir, ad = o bölüme atla
+    // Montage section: Next empty = continue to the next section on the timeline, "Stop" = finish, a name =
+    // jump to that section
     struct AnimMontageSection
     {
         std::string Name;
-        float Start = 0.0f;              // normalize (klip uzunluğu)
+        float Start = 0.0f;              // normalised (clip length)
         std::string Next;
     };
 
-    // Unreal Anim Montage: durum makinesinin üstünde oynatılan tek seferlik klip (saldırı, etkileşim, kombo);
-    // bölümler (sections) ile atlama, karışma girişi/çıkışı ve kemik filtresi (FromBone: yalnızca o kemik ve
-    // altı — "Layered Blend per Bone", ör. koşarken üst gövdeyle saldırı).
+    // Unreal Anim Montage: a one-off clip played on top of the state machine (an attack, an interaction, a
+    // combo); jumping with sections, a blend in / out and a bone filter (FromBone: only that bone and below —
+    // "Layered Blend per Bone", e.g. attacking with the upper body while running).
     struct CQ_API AnimMontage
     {
         std::string Name;
@@ -115,24 +117,24 @@ namespace Conqueror
 
         bool Serialize(const std::string& filepath) const;
         static std::shared_ptr<AnimMontage> Load(const std::string& filepath);
-        // Bölüm adı -> bölüm (yoksa nullptr)
+        // Section name -> section (nullptr if missing)
         const AnimMontageSection* FindSection(const std::string& name) const;
     };
 
-    // Oynayan montajın çalışma zamanı durumu (AnimationComponent içinde)
+    // The runtime state of the playing montage (inside AnimationComponent)
     struct AnimMontageInstance
     {
         std::shared_ptr<AnimMontage> Montage;
         bool Active = false;
         bool BlendingOut = false;
         bool Interrupted = false;
-        bool Fresh = true;                // ilk karede başlangıçtaki notify'lar da ateşlenir
-        float Time = 0.0f;                // saniye
+        bool Fresh = true;                // on the first frame the notifies at the start fire too
+        float Time = 0.0f;                // seconds
         float Weight = 0.0f;
         float Rate = 1.0f;
         float BlendOutTime = 0.2f;
         std::string Section;
-        std::vector<std::pair<std::string, std::string>> NextSectionOverrides;   // (bölüm, sonraki)
+        std::vector<std::pair<std::string, std::string>> NextSectionOverrides;   // (section, next)
         std::vector<std::pair<std::string, std::string>> ActiveNotifyStates;
     };
 
@@ -168,15 +170,15 @@ namespace Conqueror
         bool Mirror = false;
         bool FootIK = false;
         bool WriteDefaults = true;
-        std::string MotionTimeParameter;  // doluysa normalize zamanı bu parametre sürer
-        std::string SpeedParameter;       // doluysa hız bu parametreyle çarpılır
+        std::string MotionTimeParameter;  // if set this parameter drives the normalised time
+        std::string SpeedParameter;       // if set the speed is multiplied by this parameter
         std::string Tag;
         glm::vec2 EditorPosition{ 0.f };
         std::vector<std::string> Behaviours;
         std::vector<AnimNotify> Notifies;
 
-        // Blend tree
-        // Doluysa örnekler bu Blend Space varlığından (.cqblendspace) gelir: tür (1D / 2D) ve çocuklar yüklenirken kurulur
+        // Blend tree. If set, the samples come from this Blend Space asset (.cqblendspace): the type (1D / 2D) and the
+        // children are set up on load
         std::string BlendSpace;
         AnimBlendTreeType BlendType = AnimBlendTreeType::Simple1D;
         std::string BlendParameter;
@@ -184,24 +186,24 @@ namespace Conqueror
         std::vector<AnimBlendChild> BlendChildren;
     };
 
-    // Bir durum makinesi: katmanın kökü ya da iç içe bir Sub-State Machine
+    // A state machine: a layer's root or a nested Sub-State Machine
     struct AnimStateMachine
     {
         std::string Name;
         std::string DefaultState;
         std::vector<AnimState> States;
         std::vector<AnimTransition> Transitions;
-        std::vector<AnimStateMachine> SubStates;   // iç içe sub-state machine'ler
+        std::vector<AnimStateMachine> SubStates;   // nested sub-state machines
 
-        // Editör yerleşimi
-        glm::vec2 EditorPosition{ 0.f };            // üst makinede bu düğümün konumu
+        // Editor layout
+        glm::vec2 EditorPosition{ 0.f };            // this node's position in the parent machine
         glm::vec2 EntryPosition{ 50.f, 200.f };
         glm::vec2 AnyStatePosition{ 50.f, 330.f };
         glm::vec2 ExitPosition{ 760.f, 200.f };
-        glm::vec2 ParentPosition{ 420.f, 60.f };    // "(Up)" düğümü (sub-state içinde)
+        glm::vec2 ParentPosition{ 420.f, 60.f };    // the "(Up)" node (inside a sub-state)
     };
 
-    // Eski isim (geriye uyumluluk)
+    // The old name (backward compatibility)
     using AnimSubStateData = AnimStateMachine;
 
     enum class AnimLayerBlending
@@ -215,11 +217,12 @@ namespace Conqueror
         bool Solo = false;
         bool Mute = false;
         AnimLayerBlending Blending = AnimLayerBlending::Override;
-        // Avatar Mask / Layered blend per bone: doluysa katman yalnızca bu kemiği ve altını etkiler (ör. "spine_01")
+        // Avatar Mask / Layered blend per bone: if set the layer affects only this bone and below (e.g. "spine_01")
         std::string FromBone;
-        // Avatar Mask varlığı (.cqmask, Unity Layer > Mask): doluysa katman yalnız maskedeki kemikleri karıştırır
+        // Avatar Mask asset (.cqmask, Unity Layer > Mask): if set the layer blends only the bones in the mask
         std::string AvatarMask;
-        // Doluysa katman ağırlığı bu float parametreden okunur (0..1; ör. nişan alırken üst gövde)
+        // If set the layer weight is read from this float parameter (0..1; e.g. the upper body
+        // while aiming)
         std::string WeightParameter;
 
         AnimLayer() { Name = "Base Layer"; }
@@ -232,17 +235,18 @@ namespace Conqueror
         float DefaultValue = 0.f;
     };
 
-    // Bir katmanın çalışma zamanı durumu (AnimationComponent içinde tutulur)
+    // The runtime state of a layer (kept inside AnimationComponent)
     struct AnimLayerRuntime
     {
         std::string CurrentState;
-        float StateTime = 0.f;            // saniye (durum hızı uygulanmış)
+        float StateTime = 0.f;            // seconds (the state speed applied)
         float PreviousNormalized = 0.f;
-        float CurrentNormalized = 0.f;    // editör gösterimi
+        float CurrentNormalized = 0.f;    // editor display
         float CurrentDuration = 0.f;
-        // Blend tree süresi karışım ağırlıklarıyla değişir (yürüme 1.3 s, koşu 0.9 s, depar 0.7 s): birikmiş saniye hangi
-        // süreyle hesaplandıysa o tutulur; süre değişince aynı normalize faza ölçeklenir (Unity / Unreal senkron karışım).
-        // Aksi halde hız değişince adım fazı sıçrar (Shift'e dokununca, ani ters yöne dönünce bacaklar öne-arkaya titrer)
+        // The blend tree's duration changes with the blend weights (walk 1.3 s, run 0.9 s, sprint 0.7 s): the accumulated
+        // seconds keep the duration they were computed with; when the duration changes they are scaled to the same
+        // normalised phase (Unity / Unreal synced blending). Otherwise the step phase jumps when the speed changes (the
+        // legs jitter back and forth when touching Shift or turning around suddenly)
         float TimeDuration = 0.f;
         std::string TimeDurationState;
         float NextTimeDuration = 0.f;
@@ -258,7 +262,7 @@ namespace Conqueror
 
         float EffectiveWeight = 1.f;
 
-        // Açık Notify State'ler: (durum, notify adı)
+        // Open Notify States: (state, notify name)
         std::vector<std::pair<std::string, std::string>> ActiveNotifyStates;
     };
 
@@ -270,36 +274,39 @@ namespace Conqueror
         int NextNodeID = 1;
 
         bool Serialize(const std::string& filepath) const;
-        // .cqcont ya da .cqoverride (Animator Override Controller: temel controller + klip değiştirme listesi)
+        // .cqcont or .cqoverride (Animator Override Controller: a base controller + a clip replacement list)
         static std::shared_ptr<AnimationController> Deserialize(const std::string& filepath);
 
-        // Animator Override Controller (Unity): klip adı -> yeni klip adı. Override yüklenince durumların klip adları
-        // değişir, dizinleri modelden ada göre bulunur (ilk güncellemede ResolveClips)
+        // Animator Override Controller (Unity): clip name -> new clip name. When the override is loaded the states'
+        // clip names change, and their indices are found in the model by name (ResolveClips on the first update)
         bool PendingClipResolve = false;
         void ResolveClips(const struct Model& model);
-        // Temel controller'daki tüm klip adları (durumlar + blend tree çocukları, sırayla, tekrarsız)
+        // All clip names in the base controller (states + blend tree children, in order, without
+        // repeats)
         std::vector<std::string> CollectClipNames() const;
-        // Blend Space varlığını duruma uygula: tür + çocuklar (klip dizinleri modelden ada göre, ResolveClips)
+        // Apply a Blend Space asset to the state: type + children (the clip indices from the model by name,
+        // ResolveClips)
         static bool ApplyBlendSpace(AnimState& state);
-        // Varsayılan "Base Layer" içeren yeni controller
+        // A new controller with the default "Base Layer"
         static std::shared_ptr<AnimationController> CreateDefault();
 
         AnimLayer* GetLayer(const std::string& name);
-        // Katman kökünde arar (eski API)
+        // Searches the layer root (old API)
         AnimState* GetState(AnimLayer& layer, const std::string& name);
         AnimState* GetDefaultState(AnimLayer& layer);
 
-        // Makine ağacında (iç içe dahil) durum arama; owner: durumu içeren makine
+        // Search a state in the machine tree (nested included); owner: the machine containing the
+        // state
         static AnimState* FindState(AnimStateMachine& machine, const std::string& name, AnimStateMachine** owner = nullptr);
         static const AnimState* FindState(const AnimStateMachine& machine, const std::string& name, const AnimStateMachine** owner = nullptr);
         static AnimStateMachine* FindSubMachine(AnimStateMachine& machine, const std::string& name, AnimStateMachine** parent = nullptr);
         static const AnimStateMachine* FindSubMachine(const AnimStateMachine& machine, const std::string& name, const AnimStateMachine** parent = nullptr);
-        // Bir makinedeki (ve alt makinelerdeki) tüm durum/sub-state adları benzersiz mi
+        // Are all state / sub-state names in a machine (and its sub-machines) unique
         static bool IsNameUsed(const AnimStateMachine& root, const std::string& name);
         static std::string MakeUniqueName(const AnimStateMachine& root, const std::string& base);
-        // Adı tüm geçişlerde ve varsayılan durum referanslarında değiştirir
+        // Renames in all transitions and default state references
         static void RenameNode(AnimStateMachine& root, const std::string& oldName, const std::string& newName);
-        // Bir parametrenin adını tüm koşullarda/blend tree'lerde değiştirir
+        // Renames a parameter in all conditions / blend trees
         void RenameParameter(const std::string& oldName, const std::string& newName);
         AnimParameter* FindParameter(const std::string& name);
     };

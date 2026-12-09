@@ -23,7 +23,7 @@ namespace Conqueror
     {
         CSGShapeType Shape = CSGShapeType::Box;
         CSGOperation Operation = CSGOperation::Union;    // how it applies to the parent CSG (ignored on the root)
-        glm::vec3 Size{ 2.0f };           // kutu
+        glm::vec3 Size{ 2.0f };           // box
         float Radius = 1.0f;              // sphere / cylinder / cone
         float Height = 2.0f;
         int Sides = 24;                   // sphere / cylinder segment count

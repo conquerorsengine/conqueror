@@ -118,7 +118,7 @@ namespace Conqueror
         // Per frame (reduces several calls to a single frame)
         void Update();
 
-        // ---- Gruplar
+        // ---- Groups
         std::vector<MixerGroup>& GetGroups() { return m_Groups; }
         MixerGroup* FindGroup(const std::string& name);
         int FindGroupIndex(const std::string& name) const;
@@ -145,7 +145,7 @@ namespace Conqueror
         void BeginPlaySession();
         void EndPlaySession();
 
-        // ---- Snapshot'lar
+        // ---- Snapshots
         std::vector<MixerSnapshot>& GetSnapshots() { return m_Snapshots; }
         void CaptureSnapshot(const std::string& name);
         void ApplySnapshot(const std::string& name, float transitionSeconds = 0.5f);

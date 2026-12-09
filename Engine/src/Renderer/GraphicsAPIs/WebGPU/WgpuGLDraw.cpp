@@ -1,7 +1,7 @@
 #ifdef CQ_WEBGPU_ENABLED
 
-// WebGPU çeviri katmanı: geçişler (hedefler, yükle / temizle), boru hattı önbelleği, bağlama grupları, çizim, temizleme, blit,
-// mipmap ve sunum. Yardımcı çizimler (kısmi temizleme, ölçekli blit, mipmap, sunum çevirmesi) küçük WGSL gölgelendiricileriyle.
+// WebGPU translation layer: passes (targets, load / clear), the pipeline cache, bind groups, drawing, clearing, blits, mipmaps
+// and present. The helper draws (partial clears, scaled blits, mipmaps, the present flip) with small WGSL shaders.
 
 #include "WgpuGL.h"
 #include "Core/Logging/Log.h"
@@ -33,15 +33,15 @@ namespace Conqueror::WgpuGL
         };
 
         GLbitfield s_PendingClear = 0;
-        Texture* s_ShowTexture = nullptr;                // CQ_WGPUGL_SHOW: gösterilecek ara görüntü
-        uint64_t s_PassEpoch = 0;                        // her yeni geçişte artar (geçiş başına durum yeniden kurulur)
+        Texture* s_ShowTexture = nullptr;                // CQ_WGPUGL_SHOW: the intermediate image to show
+        uint64_t s_PassEpoch = 0;                        // increases on every new pass (the state is rebuilt per pass)
         std::unordered_map<uint64_t, WGPURenderPipeline> s_Pipelines;
         std::unordered_map<uint64_t, WGPUBindGroupLayout> s_Layouts;
         std::unordered_map<uint64_t, WGPUPipelineLayout> s_PipelineLayouts;
-        WGPUBuffer s_NullVertex = nullptr;               // kapalı öznitelik: (0,0,0,1) float ve tamsayı
-        WGPUBuffer s_ZeroUniform = nullptr;              // bağlanmamış blok: 64 KB sıfır
+        WGPUBuffer s_NullVertex = nullptr;               // a disabled attribute: (0,0,0,1) float and integer
+        WGPUBuffer s_ZeroUniform = nullptr;              // an unbound block: 64 KB of zeros
 
-        // ── Yardımcı gölgelendiriciler ──
+        // ── Helper shaders ──
         const char* kHelperWgsl = R"(
 struct P { color : vec4f, rect : vec4f, depth : f32, flip : f32, lod : f32, pad : f32 };
 @group(0) @binding(0) var<uniform> u : P;
@@ -52,7 +52,8 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
     let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
     var o : VO;
     o.pos = vec4f(q.x * 2.0 - 1.0, q.y * 2.0 - 1.0, u.depth, 1.0);
-    // NDC y = +1 görüntü alanının bellek satırı başı (GL yönünde alt): kaynak dikdörtgeni doğrusal eşlenir; flip: dikey ters
+    // NDC y = +1 is the start of the viewport's memory rows (the bottom in GL orientation): the source rectangle is mapped
+    // linearly; flip: vertically reversed
     let t = select(1.0 - q.y, q.y, u.flip > 0.5);
     o.uv = vec2f(mix(u.rect.x, u.rect.z, q.x), mix(u.rect.y, u.rect.w, t));
     return o;
@@ -64,7 +65,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         WGPUBindGroupLayout s_HelperLayout = nullptr;
         WGPUBindGroupLayout s_HelperLayoutUnfilt = nullptr;
         std::unordered_map<uint64_t, WGPURenderPipeline> s_HelperPipelines;
-        std::unordered_map<uint32_t, WGPUShaderModule> s_ClearModules;    // hedef sayısı -> modül
+        std::unordered_map<uint32_t, WGPUShaderModule> s_ClearModules;    // target count -> module
         WGPUBindGroupLayout s_ClearLayout = nullptr;
 
         struct HelperParams { float Color[4]; float Rect[4]; float Depth; float Flip; float Lod; float Pad; };
@@ -139,7 +140,8 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             return p;
         }
 
-        // Kaynak görünümden hedef görünüme dikdörtgen çizimi (ölçekli blit, mipmap, sunum)
+        // Draws a rectangle from the source view into the target view (scaled blit, mipmap,
+        // present)
         void HelperBlit(WGPUTextureView srcView, bool filtering, bool linear, const float rect[4], bool flip, float lod, WGPUTextureView dstView,
                         WGPUTextureFormat dstFormat, int vx, int vy, int vw, int vh)
         {
@@ -201,7 +203,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             return W().TextureCreateView(t.Image, &vd);
         }
 
-        // ── Hedefler ──
+        // ── Targets ──
         struct Targets
         {
             Texture* Color[8] = {};
@@ -357,7 +359,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             return false;
         }
 
-        // GL üçgen yelpazesi / çizgi döngüsü WebGPU'da yok: liste / şerit dizinine çevrilir
+        // The GL triangle fan / line loop are not in WebGPU: turned into a list / strip index array
         std::vector<uint32_t> ExpandIndices(GLenum mode, const std::vector<uint32_t>& src)
         {
             std::vector<uint32_t> out;
@@ -382,7 +384,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
 
     bool Tracing()
     {
-        // "N": ilk N kare, "A-B": A..B kareleri
+        // "N": the first N frames, "A-B": frames A..B
         static const std::pair<int, int> s_Range = [] {
             const char* v = std::getenv("CQ_WGPUGL_TRACE");
             if (!v || !*v)
@@ -407,7 +409,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
     {
         auto& c = Ctx();
         if (c.Rendering && s_PendingClear)
-            EnsureRendering();   // bekleyen temizleme kaybolmasın
+            EnsureRendering();   // so a pending clear is not lost
         c.Rendering = false;
         c.RenderingKey = 0;
         c.RenderingFBO = UINT32_MAX;
@@ -465,7 +467,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         {
             ca[i].depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
             if (!t.Color[i])
-                continue;   // view = nullptr: boş yuva
+                continue;   // view = nullptr: an empty slot
             views[i] = TargetView(*t.Color[i], t.ColorLevel[i], t.ColorLayer[i]);
             ca[i].view = views[i];
             const bool clear = (s_PendingClear & GL_COLOR_BUFFER_BIT) != 0;
@@ -565,8 +567,8 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         const bool fullMask = c.S.ColorMask[0] && c.S.ColorMask[1] && c.S.ColorMask[2] && c.S.ColorMask[3];
         if (!full || (!fullMask && (mask & GL_COLOR_BUFFER_BIT)))
         {
-            // Kısmi temizleme (makas / maske): WebGPU'da geçiş temizlemesi tüm hedefi kapsar. Bu sürümde yalnız tam temizleme
-            // geçiş yükleme eylemiyle yapılır; kısmi durumda da tüm hedef temizlenir (nadiren kullanılır)
+            // A partial clear (scissor / mask): in WebGPU a pass clear covers the whole target. In this version only a full
+            // clear is done with the pass load action; in the partial case the whole target is cleared too (rarely used)
             static bool s_Warned = false;
             if (!s_Warned)
             {
@@ -597,7 +599,8 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         VertexArray* vao = CurrentVAO();
         const uint64_t submit = SubmitSerial();
 
-        // ── Köşe düzeni: aynı arabellek + adım + bölen öznitelikleri tek WebGPU arabelleğinde ──
+        // ── Vertex layout: attributes with the same buffer + stride + divisor in a single WebGPU
+        // buffer ──
         struct VBuf { WGPUBuffer Buffer = nullptr; uint64_t Offset = 0; uint64_t Size = 0; uint32_t Stride = 0; bool Instance = false; std::vector<WGPUVertexAttribute> Attrs; uint32_t GLBuffer = 0; uint64_t Base = 0; };
         std::vector<VBuf> vbufs;
         std::vector<WGPUVertexAttribute> nullAttrs;
@@ -670,14 +673,14 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         if (!nullAttrs.empty())
         {
             WGPUVertexBufferLayout l{};
-            l.arrayStride = 0;   // her köşe aynı öğe: GL'in kapalı öznitelik değeri
+            l.arrayStride = 0;   // the same element for every vertex: GL's disabled attribute value
             l.stepMode = WGPUVertexStepMode_Vertex;
             l.attributeCount = nullAttrs.size();
             l.attributes = nullAttrs.data();
             layouts.push_back(l);
         }
 
-        // ── Bağlama grubu düzeni (bağlı dokuların türüne göre) + kaynaklar ──
+        // ── Bind group layout (by the types of the bound textures) + resources ──
         std::vector<WGPUBindGroupLayoutEntry> le;
         std::vector<WGPUBindGroupEntry> be;
         Hasher bgKey;
@@ -708,7 +711,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 const uint64_t extra = c.S.UBOOffsets[glb] > 0 ? (uint64_t)c.S.UBOOffsets[glb] : 0;
                 off += extra;
                 if (off % 256 != 0 || extra + bindSize > size)
-                    b = nullptr;   // hizasız / taşan aralık: sıfır blok
+                    b = nullptr;   // an unaligned / overflowing range: the zero block
             }
             if (!b)
             {
@@ -734,7 +737,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         for (const auto& slot : p->Textures)
         {
             const SamplerBinding& sb = p->Samplers[(size_t)slot.SamplerIndex];
-            // Doku birimi çizim anında (glUniform1i bağlamadan sonra da değişebilir)
+            // The texture unit at draw time (glUniform1i may change after linking too)
             const int unit = std::clamp((size_t)slot.ArrayElement < sb.Units.size() ? sb.Units[(size_t)slot.ArrayElement] : 0, 0, 63);
             const uint32_t texName = slot.Target == GL_TEXTURE_CUBE_MAP ? c.S.TexCube[(size_t)unit] :
                                      slot.Target == GL_TEXTURE_2D_MULTISAMPLE ? c.S.Tex2DMS[(size_t)unit] : c.S.Tex2D[(size_t)unit];
@@ -744,7 +747,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 (slot.Shadow && !tex->Depth) || (slot.Multisampled != (tex->Samples > 1)))
                 tex = cube ? c.NullTextureCube : slot.Integer ? c.NullTextureInt : slot.Shadow ? c.NullTextureDepth : c.NullTexture2D;
             if (slot.Multisampled && tex->Samples == 1)
-                continue;   // çok örnekli boş doku yok: çizim düzeni geçersiz kalır (nadiren)
+                continue;   // no empty multisampled texture: the draw layout stays invalid (rarely)
             tex->LastUseSubmit = submit;
             const Texture* params = tex;
             if (auto so = c.SamplerObjects.find(c.S.Samplers[(size_t)unit]); so != c.SamplerObjects.end() && c.S.Samplers[(size_t)unit])
@@ -767,8 +770,9 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             bgKey.Add(((uint64_t)slot.Binding << 32) | ((uint64_t)st << 8) | (cube ? 1u : 0u) | (tex->Samples > 1 ? 2u : 0u) | ((uint64_t)slot.Visibility << 16));
             if (slot.SamplerBinding >= 0)
             {
-                // Motor dokusu grubunun sabit durumlu örnekleyicisi (GLShaderUtil.h GroupEngineSamplers): hep süzen (doğrusal) örnekleyici;
-                // gruptaki süzülemeyen dokular (RGBA32F APV) yalnız texelFetch (textureLoad) ile okunur, örnekleyiciyle eşleşmez
+                // The fixed-state sampler of the engine texture group (GLShaderUtil.h GroupEngineSamplers): always a filtering (linear)
+                // sampler; the textures in the group that cannot be filtered (RGBA32F APV) are read only with texelFetch (textureLoad) and
+                // do not pair with a sampler
                 const bool fixedSmp = sb.FixedSampler >= 0;
                 const bool filtering = fixedSmp || st == WGPUTextureSampleType_Float;
                 const bool comparison = !fixedSmp && st == WGPUTextureSampleType_Depth;
@@ -805,7 +809,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             pl = W().DeviceCreatePipelineLayout(Device(), &d);
         }
 
-        // ── Dizin / topoloji ──
+        // ── Index / topology ──
         WGPUPrimitiveTopology topo = WGPUPrimitiveTopology_TriangleList;
         switch (mode)
         {
@@ -829,7 +833,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             Buffer* eb = GetBuffer(vao->ElementBuffer ? vao->ElementBuffer : c.S.ElementBufferNoVAO);
             const uint64_t byteOffset = (uint64_t)(uintptr_t)indices;
             if (indexed && !eb)
-                needCpu = true;   // istemci tarafı dizinler
+                needCpu = true;   // client-side indices
             if (needCpu)
             {
                 const uint8_t* srcData = indexed ? (eb ? eb->Shadow.data() + std::min<uint64_t>(byteOffset, eb->Shadow.size()) : (const uint8_t*)indices) : nullptr;
@@ -875,7 +879,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         }
         const bool strip = topo == WGPUPrimitiveTopology_LineStrip || topo == WGPUPrimitiveTopology_TriangleStrip;
 
-        // ── Boru hattı ──
+        // ── Pipeline ──
         Hasher xk;
         xk.Add(layoutKey.H);
         xk.Add(p->Id);
@@ -923,8 +927,9 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 ct[i].writeMask = (WGPUColorWriteMask)(((m & 1) ? WGPUColorWriteMask_Red : 0) | ((m & 2) ? WGPUColorWriteMask_Green : 0) |
                                                        ((m & 4) ? WGPUColorWriteMask_Blue : 0) | ((m & 8) ? WGPUColorWriteMask_Alpha : 0));
                 if (!(p->ColorOutputMask & (1u << i)))
-                    ct[i].writeMask = WGPUColorWriteMask_None;   // gölgelendiricinin yazmadığı hedef korunur
-                // WebGPU: gölgelendiricinin vermediği bileşenler yazma maskesinde olamaz (vec2 çıktı -> yalnız R G)
+                    ct[i].writeMask = WGPUColorWriteMask_None;   // a target the shader does not write is kept
+                // WebGPU: components the shader does not give cannot be in the write mask (a vec2 output -> R G
+                // only)
                 static const WGPUColorWriteMask kComp[5] = { WGPUColorWriteMask_None, WGPUColorWriteMask_Red,
                                                              (WGPUColorWriteMask)(WGPUColorWriteMask_Red | WGPUColorWriteMask_Green),
                                                              (WGPUColorWriteMask)(WGPUColorWriteMask_Red | WGPUColorWriteMask_Green | WGPUColorWriteMask_Blue),
@@ -956,7 +961,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             d.vertex.buffers = layouts.data();
             d.primitive.topology = topo;
             d.primitive.stripIndexFormat = strip && useIndices ? indexFormat : WGPUIndexFormat_Undefined;
-            d.primitive.frontFace = c.S.FrontFace == GL_CCW ? WGPUFrontFace_CW : WGPUFrontFace_CCW;   // y çevrimi sarımı tersler
+            d.primitive.frontFace = c.S.FrontFace == GL_CCW ? WGPUFrontFace_CW : WGPUFrontFace_CCW;   // the y flip reverses the winding
             d.primitive.cullMode = !c.S.CullFace ? WGPUCullMode_None : c.S.CullMode == GL_FRONT ? WGPUCullMode_Front : WGPUCullMode_Back;
             if (c.RenderDepth)
             {
@@ -994,7 +999,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 return;
         }
 
-        // Hata ayıklama: CQ_WGPUGL_SHOW=<gölgelendirici adı>:<renk eki> o gölgelendiricinin çizdiği hedefi sunumda gösterir
+        // Debugging: CQ_WGPUGL_SHOW=<shader name>:<colour attachment> shows the target that shader drew at present
         static const char* s_Show = std::getenv("CQ_WGPUGL_SHOW");
         if (s_Show && *s_Show)
         {
@@ -1022,7 +1027,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             W().RenderPassEncoderSetVertexBuffer(pass, slotIndex++, vb.Buffer, vb.Offset, WGPU_WHOLE_SIZE);
         if (!nullAttrs.empty())
             W().RenderPassEncoderSetVertexBuffer(pass, slotIndex++, s_NullVertex, 0, 32);
-        // Görüntü alanı / makas (bellek satırları GL satırlarıyla aynı)
+        // Viewport / scissor (the memory rows are the same as the GL rows)
         const float vx = (float)c.S.Viewport[0], vy = (float)c.S.Viewport[1];
         const float vw = (float)std::max(1, c.S.Viewport[2]), vh = (float)std::max(1, c.S.Viewport[3]);
         W().RenderPassEncoderSetViewport(pass, vx, vy, vw, vh, 0.0f, 1.0f);
@@ -1095,7 +1100,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 if (src->Samples > 1 && d->Samples == 1 && sameSize && src->Format == d->Format && sx0 == 0 && sy0 == 0 && dx0 == 0 && dy0 == 0 &&
                     (uint32_t)sx1 == src->Width && (uint32_t)sy1 == src->Height)
                 {
-                    // Çok örnekli -> tek örnek çözümleme (GL'in MSAA çözüm blit'i)
+                    // A multisampled -> single-sample resolve (GL's MSAA resolve blit)
                     WGPUTextureView msView = TargetView(*src, 0, 0);
                     WGPUTextureView rv = TargetView(*d, dst.ColorLevel[i], dst.ColorLayer[i]);
                     WGPURenderPassColorAttachment ca{};
@@ -1171,7 +1176,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         }
     }
 
-    // Hesaplama gölgelendiricisi (307): bu katmanda henüz yok (GL_ARB_compute_shader bildirilmez, motor NIS / CMAA2 / FSR 2'yi kapatır)
+    // Compute shaders (307): not in this layer yet (GL_ARB_compute_shader is not reported, the engine turns off NIS / CMAA2 / FSR 2)
     void DispatchComputeGL(uint32_t, uint32_t, uint32_t, uint32_t, int64_t)
     {
         static bool s_Logged = false;
@@ -1183,11 +1188,11 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
     }
 
     void MemoryBarrierGL(GLbitfield) {}
-    void TextureBarrierGL() {}   // 381: WebGPU geçişler arası kullanım bağımlılıklarını kendisi izler
-    void ProgramLabelGL(Program&) {}   // 323: ad Program::Label'da, boru hattı oluşturulurken kullanılır
+    void TextureBarrierGL() {}   // 381: WebGPU tracks the usage dependencies between passes itself
+    void ProgramLabelGL(Program&) {}   // 323: the name is in Program::Label, used when the pipeline is created
 
-    // 307: bu katmanda hesaplama yok: GPU'ya ait arabellek oluşmaz (kopya / geri okuma gölge kopyayla), çitler hemen işaretli (geri okumalar
-    // zaten bekler), dolaylı çizim işlevleri GetProcAddress'te yok (motor CPU yoluna düşer)
+    // 307: no compute in this layer: no GPU-owned buffers come up (copy / read-back with the shadow copy), the fences are signalled at once
+    // (read-backs wait anyway), the indirect draw functions are not in GetProcAddress (the engine falls back to the CPU path)
     bool CopyBufferGL(Buffer&, Buffer&, size_t, size_t, size_t) { return false; }
     bool ReadBufferGL(Buffer&, size_t, size_t, void*) { return false; }
     uint64_t SubmitSerialGL() { return 0; }
@@ -1202,7 +1207,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
     {
         auto& c = Ctx();
         uint32_t w = 0, h = 0;
-        // Arka arabellek boyu pencerenin çerçeve arabelleğiyle aynı
+        // The back buffer size is the same as the window's framebuffer
         if (!c.BackColor.Image || c.BackColor.Width == 0)
         {
             if (!SurfaceSize(w, h))
@@ -1237,12 +1242,14 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             vd.aspect = WGPUTextureAspect_All;
             vd.usage = WGPUTextureUsage_RenderAttachment;
             WGPUTextureView dst = W().TextureCreateView(surface, &vd);
-            // Hata ayıklama: CQ_WGPUGL_SHOW=<fbo>:<renk eki> arka arabellek yerine o ara görüntüyü gösterir (HDR değerler 1'de kırpılır)
+            // Debugging: CQ_WGPUGL_SHOW=<fbo>:<colour attachment> shows that intermediate image instead of the back buffer (HDR values
+            // are clipped at 1)
             Texture* shown = &c.BackColor;
             if (s_ShowTexture && s_ShowTexture->Image && s_ShowTexture->Samples == 1 && !s_ShowTexture->Depth && !s_ShowTexture->Integer)
                 shown = s_ShowTexture;
             WGPUTextureView src = SingleView(*shown, 0, 0, WGPUTextureUsage_TextureBinding);
-            // GL yönündeki arka arabellek (satır 0 = alt) yüzeye (satır 0 = üst) dikey çevrilerek
+            // The back buffer in GL orientation (row 0 = bottom) flipped vertically onto the
+            // surface (row 0 = top)
             const float rect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
             HelperBlit(src, shown->Filterable, false, rect, true, 0.0f, dst, SurfaceFormat(), 0, 0, (int)w, (int)h);
             W().TextureViewRelease(src);
@@ -1256,7 +1263,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 W().TextureRelease(surface);
             Submit();
         }
-        // Pencere boyu değiştiyse arka arabellek bir sonraki karede yeni boyda
+        // If the window size changed, the back buffer has the new size on the next frame
         if (w && h && (w != c.BackColor.Width || h != c.BackColor.Height))
         {
             AllocateTexture(c.BackColor, GL_TEXTURE_2D, GL_RGBA8, w, h, 1, 1);

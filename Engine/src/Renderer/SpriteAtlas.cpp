@@ -91,7 +91,7 @@ namespace Conqueror::SpriteAtlases
             bool Built = false;
             struct Item { std::string AtlasPng; glm::vec2 Offset; glm::vec2 Size; };
             std::unordered_map<std::string, Item> Sources;                       // source key -> placement
-            std::unordered_map<std::string, std::shared_ptr<Texture2D>> Textures;   // atlas png -> doku
+            std::unordered_map<std::string, std::shared_ptr<Texture2D>> Textures;   // atlas png -> texture
             std::unordered_map<std::string, std::string> PathKeys;               // texture path -> key (cache)
         };
         Table& T()

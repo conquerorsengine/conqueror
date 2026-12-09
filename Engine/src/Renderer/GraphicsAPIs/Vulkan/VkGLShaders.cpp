@@ -22,14 +22,15 @@ namespace Conqueror::VkGL
 
     namespace
     {
-        // GL GLSL -> Vulkan GLSL: sürüm satırı, gl_VertexID/InstanceID, derinlik aralığı [-1,1] -> [0,1]
+        // GL GLSL -> Vulkan GLSL: the version line, gl_VertexID/InstanceID, the depth range [-1,1] ->
+        // [0,1]
         std::string PatchSource(const std::string& src, GLenum type)
         {
             std::string s = src;
-            // #version satırı (yorum ve boşlukları atlayarak ilk yönerge)
+            // The #version line (the first directive, skipping comments and whitespace)
             std::regex versionRe(R"(#version[^\n]*)");
             std::smatch vm;
-            // 4.60 korunur (316: GL_EXT_ray_query 4.60 ister), diğerleri 4.50
+            // 4.60 is kept (316: GL_EXT_ray_query needs 4.60), the others 4.50
             const bool v460 = std::regex_search(s, vm, versionRe) && vm.str().find("460") != std::string::npos;
             if (std::regex_search(s, versionRe))
                 s = std::regex_replace(s, versionRe, v460 ? "#version 460" : "#version 450", std::regex_constants::format_first_only);
@@ -87,7 +88,8 @@ namespace Conqueror::VkGL
                 p.UniformByName[name] = loc;
         }
 
-        // CQ_Globals üyelerini düzleştir: diziler eleman eleman, yapılar alan alan ayrı konum alır
+        // Flatten the CQ_Globals members: arrays element by element, structs field by field get
+        // separate locations
         void Flatten(spirv_cross::Compiler& comp, const spirv_cross::SPIRType& st, uint32_t base, const std::string& prefix, Program& p)
         {
             for (uint32_t i = 0; i < (uint32_t)st.member_types.size(); ++i)
@@ -145,8 +147,9 @@ namespace Conqueror::VkGL
             return n == 1 ? VK_FORMAT_R32_SFLOAT : n == 2 ? VK_FORMAT_R32G32_SFLOAT : n == 3 ? VK_FORMAT_R32G32B32_SFLOAT : VK_FORMAT_R32G32B32A32_SFLOAT;
         }
 
-        // Bağlama noktalarını yeniden numaralandır, tek kümeye topla ve GL'ye özgü uniform konumlarını at
-        // (otomatik konum eşlemesi örnekleyicilere Location verir; Vulkan'da yalnızca girdi/çıktıda geçerli)
+        // Renumber the binding points, gather them into a single set and drop the GL-specific uniform
+        // locations (the automatic location mapping gives samplers a Location; in Vulkan it is valid only on
+        // inputs / outputs)
         void PatchBindings(std::vector<uint32_t>& spv, const std::map<uint32_t, uint32_t>& idToBinding)
         {
             if (spv.size() < 5)
@@ -191,7 +194,7 @@ namespace Conqueror::VkGL
                     if (it != idToBinding.end())
                         out[at + 3] = it->second;
                 }
-                // OpDecorate <id> DescriptorSet <n> -> tek küme
+                // OpDecorate <id> DescriptorSet <n> -> a single set
                 if (op == 71 && count >= 4 && out[at + 2] == 34)
                     out[at + 3] = 0;
                 i += count;
@@ -199,7 +202,7 @@ namespace Conqueror::VkGL
             spv.swap(out);
         }
 
-        // GL uniform başlangıç değerleri ("uniform float u_X = 0.6;"): Vulkan bloğunda kaybolur, Globals'a yazılır
+        // GL uniform initial values ("uniform float u_X = 0.6;"): lost in a Vulkan block, written into Globals
         struct UniformInit
         {
             std::string Name;
@@ -225,7 +228,8 @@ namespace Conqueror::VkGL
                     else if (t == "false") u.Values.push_back(0.0);
                     else u.Values.push_back(std::strtod(t.c_str(), nullptr));
                 }
-                // vecN(..) yapıcısındaki "N" de sayı olarak yakalanır: tür adının sayısını at
+                // The "N" in a vecN(..) constructor is caught as a number too: drop the type name's
+                // number
                 if (u.Type.size() > 3 && std::isdigit((unsigned char)u.Type.back()) && !u.Values.empty() && expr.find('(') != std::string::npos)
                 {
                     const std::string head = expr.substr(0, expr.find('('));
@@ -318,9 +322,9 @@ namespace Conqueror::VkGL
         p.GlobalsSize = 0;
 
         std::map<ShaderStage, std::string> sources;
-        std::map<std::string, int> explicitBindings;   // kaynakta layout(binding = N) ile verilen örnekleyiciler
-        // Bellek niteleyicileri uniform'dan önce ya da sonra olabilir ("uniform readonly image2D u_In": eskiden ad yerine "image2D"
-        // yakalanıyor, yol izleyicinin süzgecinde iki görüntü de birim 0'a düşüyordu)
+        std::map<std::string, int> explicitBindings;   // samplers given with layout(binding = N) in the source
+        // Memory qualifiers may come before or after uniform ("uniform readonly image2D u_In": "image2D" used to be caught instead
+        // of the name, and in the path tracer's filter both images fell on unit 0)
         static const std::regex s_LayoutUniform(
             R"(layout\s*\(([^)]*)\)\s*(?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*uniform\s+(?:(?:readonly|writeonly|coherent|volatile|restrict|lowp|mediump|highp)\s+)*\w+\s+(\w+))");
         static const std::regex s_Binding(R"(binding\s*=\s*(\d+))");
@@ -333,7 +337,8 @@ namespace Conqueror::VkGL
             if (it == c.ShaderObjects.end())
                 continue;
             std::string patched = PatchSource(it->second->Source, it->second->Type);
-            // Metal (MoltenVK) aşama başına 16 örnekleyici: büyük örnekleyici dizileri ayrık doku + tek örnekleyici
+            // Metal (MoltenVK) has 16 samplers per stage: large sampler arrays become a separate texture + a single
+            // sampler
             if (splitSamplers)
                 patched = GLEmu::SplitLargeSamplerArrays(patched, 8);
             sources[StageOf(it->second->Type)] = std::move(patched);
@@ -348,7 +353,8 @@ namespace Conqueror::VkGL
                     explicitBindings[(*m)[2].str()] = std::stoi(b[1].str());
             }
         }
-        // Hesaplama programı (307): tek hesaplama aşaması (NIS, CMAA2, FSR 2); köşe / parça aşamasıyla birlikte olamaz
+        // Compute program (307): a single compute stage (NIS, CMAA2, FSR 2); cannot be together with vertex / fragment
+        // stages
         const bool compute = sources.count(ShaderStage::Compute) != 0;
         if (compute && sources.size() != 1)
         {
@@ -360,7 +366,7 @@ namespace Conqueror::VkGL
             p.Log = "Program needs a vertex and a fragment shader";
             return false;
         }
-        // Hata ayıklama: CQ_VKGL_DUMP=<klasör> çevrilen kaynakları yazar
+        // Debugging: CQ_VKGL_DUMP=<folder> writes the translated sources
         static const char* s_Dump = std::getenv("CQ_VKGL_DUMP");
         if (s_Dump && *s_Dump)
             for (const auto& [stage, text] : sources)
@@ -373,7 +379,7 @@ namespace Conqueror::VkGL
             return false;
         }
 
-        // ── Yansıtma: kaynaklar ada göre birleşik, bağlama noktaları yeniden numaralanır ──
+        // ── Reflection: resources merged by name, the binding points renumbered ──
         struct Pending
         {
             std::string Name;
@@ -383,7 +389,7 @@ namespace Conqueror::VkGL
             uint32_t Count = 1;
             GLenum Target = GL_TEXTURE_2D;
             bool Shadow = false, Integer = false;
-            bool Writable = true;               // depolama görüntüsü / arabelleği: readonly değil
+            bool Writable = true;               // storage image / buffer: not readonly
         };
         std::vector<Pending> resources;
         auto findRes = [&](const std::string& name) -> int {
@@ -398,8 +404,8 @@ namespace Conqueror::VkGL
         {
             spirv_cross::Compiler comp(words);
             spirv_cross::ShaderResources res = comp.get_shader_resources();
-            // Depolama görüntüleri / blokları yalnız etkin olanlar (GL'de kullanılmayan blok etkin değildir, bağlanması gerekmez: ortak ışın
-            // izleme başlığını içeren ama Tris'i okumayan ortalama gölgelendiricisi gibi)
+            // Only the active storage images / blocks (an unused block is not active in GL and need not be bound: like the averaging shader
+            // that includes the shared ray tracing header but does not read Tris)
             const spirv_cross::ShaderResources activeRes = comp.get_shader_resources(comp.get_active_interface_variables());
             for (const auto& ub : res.uniform_buffers)
             {
@@ -426,7 +432,8 @@ namespace Conqueror::VkGL
                 stageIdToRes[stage][ub.id] = idx;
                 if (globals)
                 {
-                    // Üye tablosu (her iki aşamada aynı düzen; ilk gelen yeterli ama en büyüğü al)
+                    // The member table (the same layout in both stages; the first one is enough,
+                    // but take the largest)
                     if ((uint32_t)comp.get_declared_struct_size(type) >= p.GlobalsSize)
                     {
                         p.Uniforms.erase(std::remove_if(p.Uniforms.begin(), p.Uniforms.end(), [](const UniformSlot& u) { return u.Sampler < 0; }),
@@ -457,7 +464,7 @@ namespace Conqueror::VkGL
                 }
                 stageIdToRes[stage][si.id] = idx;
             }
-            // Ayrık doku dizileri (SplitLargeSamplerArrays) ve ortak örnekleyicileri
+            // Separate texture arrays (SplitLargeSamplerArrays) and their shared samplers
             for (const auto& si : res.separate_images)
             {
                 int idx = findRes(si.name);
@@ -476,7 +483,7 @@ namespace Conqueror::VkGL
                 }
                 stageIdToRes[stage][si.id] = idx;
             }
-            // Depolama görüntüleri (image2D / uimage2D) ve depolama blokları (std430 buffer): yalnız hesaplama programında
+            // Storage images (image2D / uimage2D) and storage blocks (std430 buffer): only in a compute program
             for (const auto& si : activeRes.storage_images)
             {
                 int idx = findRes(si.name);
@@ -514,7 +521,8 @@ namespace Conqueror::VkGL
                 }
                 stageIdToRes[stage][sb.id] = idx;
             }
-            // 316: donanım ışın sorgusunun hızlandırma yapısı (GL_EXT_ray_query; TLAS'ı VkGLRayQuery kurar)
+            // 316: the acceleration structure of the hardware ray query (GL_EXT_ray_query; VkGLRayQuery
+            // builds the TLAS)
             for (const auto& as : activeRes.acceleration_structures)
             {
                 int idx = findRes(as.name);
@@ -549,7 +557,8 @@ namespace Conqueror::VkGL
             {
                 for (const auto& in : res.stage_inputs)
                 {
-                    // mat4 / dizi girdileri ardışık konumlar kaplar (sütun / eleman başına bir konum)
+                    // mat4 / array inputs take consecutive locations (one location per column /
+                    // element)
                     const auto& type = comp.get_type(in.type_id);
                     const uint32_t base = comp.get_decoration(in.id, spv::DecorationLocation);
                     const uint32_t columns = std::max(1u, type.columns);
@@ -581,11 +590,11 @@ namespace Conqueror::VkGL
             }
         }
 
-        // Yeni bağlama noktaları: bloklar, global blok, örnekleyiciler
+        // The new binding points: blocks, the global block, samplers
         uint32_t next = 0;
         std::vector<VkDescriptorSetLayoutBinding> layoutBindings;
         std::vector<uint32_t> finalBinding(resources.size(), 0);
-        // Ortak örnekleyiciler önce numaralanır: doku dizisi kaydı kendi örnekleyicisinin bağlamasını bilmeli
+        // The shared samplers are numbered first: the texture array record must know its sampler's binding
         std::map<std::string, uint32_t> sharedSamplerBinding;
         for (int pass = 0; pass < 7; ++pass)
         {
@@ -609,7 +618,8 @@ namespace Conqueror::VkGL
                 layoutBindings.push_back(lb);
                 if (r.K == Pending::StorageImage)
                 {
-                    // GL: birim kaynaktaki layout(binding) (motor görüntülerinkini siler, glUniform1i ile verir); uniform konumu alır
+                    // GL: the unit from the layout(binding) in the source (the engine deletes the one for images and gives it with
+                    // glUniform1i); gets a uniform location
                     GLEmu::ImageBinding ib;
                     ib.Name = r.Name;
                     ib.Binding = next;
@@ -642,7 +652,8 @@ namespace Conqueror::VkGL
                     sharedSamplerBinding[r.Name] = next;
                 else
                 {
-                    // Ayrık doku dizisi: GL adı "<ad>_cqtex" son ekinden arındırılır, eşi "<ad>_cqsmp"
+                    // A separate texture array: the GL name is stripped of the "_cqtex" suffix, its
+                    // pair is "<name>_cqsmp"
                     const bool image = r.K == Pending::Image;
                     const std::string glName = image && r.Name.size() > 6 ? r.Name.substr(0, r.Name.size() - 6) : r.Name;
                     SamplerBinding sb;
@@ -656,13 +667,14 @@ namespace Conqueror::VkGL
                     sb.Target = r.Target;
                     sb.Shadow = r.Shadow;
                     sb.Integer = r.Integer;
-                    // GL: başlangıç birimi kaynaktaki layout(binding) değeri; yoksa 0 (otomatik eşlenen bağlama değil)
+                    // GL: the initial unit is the layout(binding) value in the source; otherwise 0 (not the
+                    // automatically mapped binding)
                     sb.Units.assign(r.Count, 0);
                     if (auto eb = explicitBindings.find(glName); eb != explicitBindings.end())
                         for (uint32_t e = 0; e < r.Count; ++e)
                             sb.Units[e] = eb->second + (int)e;
                     p.Samplers.push_back(sb);
-                    // Örnekleyiciler de uniform konumu alır (glUniform1i ile birim)
+                    // The samplers get a uniform location too (the unit with glUniform1i)
                     const int sIdx = (int)p.Samplers.size() - 1;
                     for (uint32_t e = 0; e < r.Count; ++e)
                     {
@@ -688,7 +700,7 @@ namespace Conqueror::VkGL
             PatchBindings(words, remap);
         }
 
-        // ── Vulkan nesneleri ──
+        // ── Vulkan objects ──
         VkDevice dev = core.Device();
         auto makeModule = [&](const std::vector<uint32_t>& words) {
             VkShaderModuleCreateInfo mi{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
@@ -735,11 +747,11 @@ namespace Conqueror::VkGL
         if (!p.Linked)
             p.Log = compute ? "Vulkan compute pipeline creation failed" : "Vulkan shader module creation failed";
         else if (!p.Label.empty())
-            ProgramLabelGL(p);   // yeniden bağlamada yeni nesneler de adını alır
+            ProgramLabelGL(p);   // on relinking the new objects get the name too
         return p.Linked;
     }
 
-    // 323: VK_EXT_debug_utils nesne adı (uzantı yoksa sessizce atlanır)
+    // 323: the VK_EXT_debug_utils object name (silently skipped if there is no extension)
     void NameVkObject(VkObjectType type, uint64_t handle, const std::string& name)
     {
         static PFN_vkSetDebugUtilsObjectNameEXT fn = nullptr;

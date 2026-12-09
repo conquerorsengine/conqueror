@@ -29,7 +29,8 @@
     #if __has_include(<EGL/egl.h>)
         #include <EGL/egl.h>
     #else
-        // EGL başlıkları yoksa (ör. yalnız X11 paketli çapraz sistem kökü): OpenXR bağlama yapısının ve bizim kullandığımız türler
+        // If there are no EGL headers (e.g. a cross sysroot packaged with X11 only): the OpenXR binding struct and the types we
+        // use
         #include <cstdint>
         typedef void* EGLDisplay;
         typedef void* EGLConfig;
@@ -43,12 +44,12 @@
         #define EGL_CONFIG_ID 0x3028
         #define EGL_NONE 0x3038
     #endif
-    // Yalnız Wayland görüntüleri (AGL / Yocto, GLFW_BUILD_X11=OFF) X11 başlıkları olmadan derlenir: o zaman yalnız EGL bağlaması
+    // Wayland-only images (AGL / Yocto, GLFW_BUILD_X11=OFF) are built without the X11 headers: then only the EGL binding
     #if __has_include(<X11/Xlib.h>)
         #define CQ_OPENXR_XLIB 1
         #include <X11/Xlib.h>
         #include <X11/Xutil.h>
-        // GLX türleri (GL/glx.h glad ile çakışır): yalnız OpenXR bağlama yapısının istedikleri
+        // GLX types (GL/glx.h clashes with glad): only what the OpenXR binding struct needs
         typedef struct __GLXcontextRec* GLXContext;
         typedef struct __GLXFBConfigRec* GLXFBConfig;
         typedef XID GLXDrawable;
@@ -61,11 +62,12 @@
         #define NOMINMAX
     #endif
     #include <windows.h>
-    // openxr_platform.h Win32 yapıları IUnknown kullanır; WIN32_LEAN_AND_MEAN (CMake) COM başlıklarını dışarıda bırakır
+    // The Win32 structs in openxr_platform.h use IUnknown; WIN32_LEAN_AND_MEAN (CMake) leaves out the COM headers
     #include <unknwn.h>
     #define XR_USE_PLATFORM_WIN32
 #elif defined(__ANDROID__)
-    // Meta Quest / Pico / Android XR: Khronos Android yükleyicisi (APK'da libopenxr_loader.so), OpenGL ES bağlamı
+    // Meta Quest / Pico / Android XR: the Khronos Android loader (libopenxr_loader.so in the APK), an OpenGL ES
+    // context
     #define CQ_OPENXR_ANDROID 1
     #include <dlfcn.h>
     #include <jni.h>
@@ -87,7 +89,7 @@
     #include <openxr/openxr_platform.h>
 #endif
 #if defined(CQ_OPENXR_LINUX)
-    // Xlib makroları motor adlarıyla çakışıyor (OpenXR::Status -> int)
+    // Xlib macros clash with engine names (OpenXR::Status -> int)
     #undef Status
     #undef Bool
     #undef None
@@ -96,7 +98,8 @@
 #endif
 
 #if defined(CQ_OPENXR_LINUX)
-// GLFW yerel erişimi (glfw3native.h GL/glx.h ister): zayıf bağ, GLFW'nin o arka ucu yoksa boş
+// GLFW native access (glfw3native.h needs GL/glx.h): a weak link, empty if GLFW does not have that
+// back end
 extern "C"
 {
 #if defined(CQ_OPENXR_XLIB)
@@ -152,7 +155,7 @@ namespace Conqueror::OpenXR
 #else
     namespace
     {
-        // ---------------------------------------------------------------- yükleyici ve işlevler
+        // ---------------------------------------------------------------- loader and functions
         void* s_Loader = nullptr;
         PFN_xrGetInstanceProcAddr s_GetProc = nullptr;
         XrInstance s_Instance = XR_NULL_HANDLE;
@@ -187,7 +190,7 @@ namespace Conqueror::OpenXR
 #if defined(CQ_OPENXR_ANDROID)
         using SwapchainImage = XrSwapchainImageOpenGLESKHR;
         constexpr XrStructureType kSwapchainImageType = XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR;
-        constexpr bool kDesktopGL = false;   // ES: sRGB eke yazım her zaman dönüştürülür (GL_FRAMEBUFFER_SRGB yok)
+        constexpr bool kDesktopGL = false;   // ES: writes into an sRGB attachment are always converted (no GL_FRAMEBUFFER_SRGB)
         const char* const kGraphicsExtension = XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME;
 #else
         using SwapchainImage = XrSwapchainImageOpenGLKHR;
@@ -219,7 +222,8 @@ namespace Conqueror::OpenXR
             if (s_Loader)
                 s_GetProc = reinterpret_cast<PFN_xrGetInstanceProcAddr>(dlsym(s_Loader, "xrGetInstanceProcAddr"));
     #if defined(CQ_OPENXR_ANDROID)
-            // Android yükleyicisi uzantı sorgusundan önce Java VM + etkinlikle başlatılmalı (XR_KHR_loader_init_android)
+            // The Android loader must be initialised with the Java VM + activity before the extension query
+            // (XR_KHR_loader_init_android)
             if (s_GetProc)
             {
                 PFN_xrInitializeLoaderKHR init = nullptr;
@@ -251,7 +255,7 @@ namespace Conqueror::OpenXR
             return reinterpret_cast<F>(fn);
         }
 
-        // ---------------------------------------------------------------- gözler
+        // ---------------------------------------------------------------- eyes
         struct Eye
         {
             XrSwapchain Swapchain = XR_NULL_HANDLE;
@@ -266,7 +270,7 @@ namespace Conqueror::OpenXR
         std::shared_ptr<Shader> s_Resolve;
         GLuint s_Vao = 0;
 
-        // ---------------------------------------------------------------- eylemler (kumandalar)
+        // ---------------------------------------------------------------- actions (controllers)
         XrActionSet s_ActionSet = XR_NULL_HANDLE;
         XrAction s_GripPose = XR_NULL_HANDLE, s_AimPose = XR_NULL_HANDLE, s_Trigger = XR_NULL_HANDLE, s_Squeeze = XR_NULL_HANDLE,
                  s_PrimaryButton = XR_NULL_HANDLE, s_SecondaryButton = XR_NULL_HANDLE, s_MenuButton = XR_NULL_HANDLE,
@@ -274,7 +278,7 @@ namespace Conqueror::OpenXR
         XrPath s_HandPath[2] = { XR_NULL_PATH, XR_NULL_PATH };
         XrSpace s_AimSpace[2] = { XR_NULL_HANDLE, XR_NULL_HANDLE };
 
-        // Son konumlanan pozlar (takip uzayında)
+        // The last located poses (in tracking space)
         struct Pose { bool Valid = false; glm::vec3 Position{ 0.0f }; glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f }; };
         Pose s_Head, s_Hands[2];
         HandInput s_Input[2];
@@ -289,7 +293,8 @@ namespace Conqueror::OpenXR
                 gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
             }
         )";
-        // HDR -> ACES ton eşleme (+ sRGB olmayan swapchain için gama); gözlüğe giden görüntü
+        // HDR -> ACES tone mapping (+ gamma for a non-sRGB swapchain); the image going to the
+        // headset
         const char* kResolveFragment = R"(
             #version 450 core
             in vec2 v_UV;
@@ -318,7 +323,8 @@ namespace Conqueror::OpenXR
             const Pose pose = ToPose(p);
             return glm::translate(glm::mat4(1.0f), pose.Position) * glm::mat4_cast(pose.Rotation);
         }
-        // OpenGL kırpma uzayı, asimetrik görüş açısı (OpenXR örneklerindeki xr_linear CreateProjectionFov)
+        // OpenGL clip space, an asymmetric field of view (xr_linear CreateProjectionFov in the OpenXR
+        // samples)
         glm::mat4 ProjectionFov(const XrFovf& fov, float nearZ, float farZ)
         {
             const float l = std::tan(fov.angleLeft), r = std::tan(fov.angleRight), u = std::tan(fov.angleUp), d = std::tan(fov.angleDown);
@@ -372,7 +378,8 @@ namespace Conqueror::OpenXR
             return ok;
         }
 
-        // ---------------------------------------------------------------- oturum bağlama yapısı (etkin OpenGL bağlamı)
+        // ---------------------------------------------------------------- session binding struct (the active OpenGL
+        // context)
 #if defined(CQ_OPENXR_LINUX)
         XrGraphicsBindingEGLMNDX s_EglBinding{ XR_TYPE_GRAPHICS_BINDING_EGL_MNDX };
     #if defined(CQ_OPENXR_XLIB)
@@ -393,7 +400,7 @@ namespace Conqueror::OpenXR
         const void* MakeBinding(bool eglExtension, bool glExtension)
         {
 #if defined(CQ_OPENXR_ANDROID)
-            // Etkin EGL bağlamı (Android GLFW katmanı oluşturur)
+            // The active EGL context (created by the Android GLFW layer)
             (void)eglExtension;
             if (!glExtension)
                 return nullptr;
@@ -416,7 +423,8 @@ namespace Conqueror::OpenXR
             GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
 #endif
 #if defined(CQ_OPENXR_LINUX)
-            // Wayland'da GLFW'nin "yerel" bağlamı da EGL'dir (öznitelik GLFW_NATIVE_CONTEXT_API döner)
+            // On Wayland GLFW's "native" context is EGL too (the attribute returns
+            // GLFW_NATIVE_CONTEXT_API)
             const bool egl = glfwGetWindowAttrib(window, GLFW_CONTEXT_CREATION_API) == GLFW_EGL_CONTEXT_API ||
                              glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
             if (egl)
@@ -556,7 +564,7 @@ namespace Conqueror::OpenXR
             s_Stick = MakeAction("thumbstick", "Thumbstick", XR_ACTION_TYPE_VECTOR2F_INPUT);
             s_StickClick = MakeAction("thumbstick_click", "Thumbstick Click", XR_ACTION_TYPE_BOOLEAN_INPUT);
             s_HapticAction = MakeAction("haptic", "Haptic", XR_ACTION_TYPE_VIBRATION_OUTPUT);
-            // Her kumanda için önerilen bağlar (Unity OpenXR Interaction Profiles)
+            // The suggested bindings for every controller (Unity OpenXR Interaction Profiles)
             Suggest("/interaction_profiles/khr/simple_controller", {
                 { s_GripPose, "/user/hand/left/input/grip/pose" }, { s_GripPose, "/user/hand/right/input/grip/pose" },
                 { s_AimPose, "/user/hand/left/input/aim/pose" }, { s_AimPose, "/user/hand/right/input/aim/pose" },
@@ -701,7 +709,7 @@ namespace Conqueror::OpenXR
             s_Status.Running = s_Running;
         }
 
-        // XR Origin (yoksa ana kamera) dünya matrisi ve yakın / uzak düzlem
+        // The world matrix of the XR Origin (otherwise the main camera) and the near / far planes
         glm::mat4 OriginWorld(Scene& scene, float& nearZ, float& farZ, entt::entity& background)
         {
             nearZ = 0.05f;
@@ -730,11 +738,12 @@ namespace Conqueror::OpenXR
                 const auto& sc = cam.GetComponent<CameraComponent>().Camera;
                 nearZ = std::max(0.01f, sc.GetPerspectiveNearClip());
                 farZ = std::max(nearZ + 1.0f, sc.GetPerspectiveFarClip());
-                // Unity Tracked Pose Driver gibi: kameranın ebeveyni (rig kökü, ör. betikli "XR Origin") takip uzayının kökeni,
-                // kameranın yerel pozu baş pozudur
+                // Like Unity's Tracked Pose Driver: the camera's parent (the rig root, e.g. a scripted "XR Origin") is the
+                // origin of the tracking space, the camera's local pose is the head pose
                 if (Entity parent = cam.GetParent())
                     return scene.ComputeWorldMatrix((entt::entity)parent);
-                // XR Origin yok: ana kameranın konumu zemin kökeni gibi (yalnız yatay dönüş)
+                // No XR Origin: the main camera's position acts as the floor origin (horizontal
+                // rotation only)
                 const glm::mat4 w = cam.GetComponent<TransformComponent>().WorldTransform;
                 const glm::vec3 fwd = -glm::vec3(w[2]);
                 const float yaw = std::atan2(-fwd.x, -fwd.z);
@@ -790,7 +799,8 @@ namespace Conqueror::OpenXR
 #endif
         XrInstanceCreateInfo info{ XR_TYPE_INSTANCE_CREATE_INFO };
 #if defined(CQ_OPENXR_ANDROID)
-        // Android: örnek Java VM ve etkinlikle oluşturulur (XR_KHR_android_create_instance)
+        // Android: the instance is created with the Java VM and activity
+        // (XR_KHR_android_create_instance)
         XrInstanceCreateInfoAndroidKHR androidInfo{ XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR };
         if (android_app* app = Android::GetApp(); app && app->activity && has(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME))
         {
@@ -834,7 +844,7 @@ namespace Conqueror::OpenXR
         if (XR_SUCCEEDED(s_Fn.xrGetSystemProperties(s_Instance, s_System, &sp)))
             s_Status.System = sp.systemName;
 
-        // OpenGL gereksinimleri oturumdan önce sorulmalı (OpenXR kuralı)
+        // The OpenGL requirements must be asked before the session (an OpenXR rule)
 #if defined(CQ_OPENXR_ANDROID)
         XrGraphicsRequirementsOpenGLESKHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR };
 #else
@@ -872,7 +882,7 @@ namespace Conqueror::OpenXR
         }
         s_Status.SessionCreated = true;
 
-        // Referans uzayı: Stage (zemin kökeni, oda ölçeği) yoksa Local
+        // Reference space: Stage (floor origin, room scale), otherwise Local
         uint32_t spaceCount = 0;
         s_Fn.xrEnumerateReferenceSpaces(s_Session, 0, &spaceCount, nullptr);
         std::vector<XrReferenceSpaceType> spaces(spaceCount);
@@ -882,14 +892,14 @@ namespace Conqueror::OpenXR
         rs.referenceSpaceType = stage ? XR_REFERENCE_SPACE_TYPE_STAGE : XR_REFERENCE_SPACE_TYPE_LOCAL;
         rs.poseInReferenceSpace.orientation.w = 1.0f;
         if (!stage)
-            rs.poseInReferenceSpace.position.y = -1.6f;   // Local: baş kökende, zemin 1.6 m aşağıda
+            rs.poseInReferenceSpace.position.y = -1.6f;   // Local: the head at the origin, the floor 1.6 m below
         Check(s_Fn.xrCreateReferenceSpace(s_Session, &rs, &s_AppSpace), "app space");
         rs.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
         rs.poseInReferenceSpace = {};
         rs.poseInReferenceSpace.orientation.w = 1.0f;
         Check(s_Fn.xrCreateReferenceSpace(s_Session, &rs, &s_ViewSpace), "view space");
 
-        // Swapchain biçimi: sRGB tercih (doğrusal yazılır), yoksa RGBA8 (gama gölgelendiricide)
+        // Swapchain format: sRGB preferred (written linear), otherwise RGBA8 (gamma in the shader)
         uint32_t formatCount = 0;
         s_Fn.xrEnumerateSwapchainFormats(s_Session, 0, &formatCount, nullptr);
         std::vector<int64_t> formats(formatCount);
@@ -941,7 +951,7 @@ namespace Conqueror::OpenXR
     {
         if (s_Session && s_Running && s_Fn.xrRequestExitSession)
         {
-            // Oturumu düzgün kapat: STOPPING olayıyla xrEndSession
+            // Close the session properly: xrEndSession with the STOPPING event
             s_Fn.xrRequestExitSession(s_Session);
             for (int i = 0; i < 50 && s_Running; ++i)
                 PollEvents();
@@ -1047,7 +1057,7 @@ namespace Conqueror::OpenXR
         if (!Check(s_Fn.xrBeginFrame(s_Session, &beginInfo), "xrBeginFrame"))
             return;
 
-        // Baş ve eller (bu karenin gösterim zamanına göre)
+        // Head and hands (at this frame's display time)
         {
             XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
             if (XR_SUCCEEDED(s_Fn.xrLocateSpace(s_ViewSpace, s_AppSpace, frame.predictedDisplayTime, &loc)) &&
@@ -1073,7 +1083,7 @@ namespace Conqueror::OpenXR
             {
                 if (!s_Resolve)
                     s_Resolve = Shader::Create("OpenXRResolve", kResolveVertex, kResolveFragment);
-                // GL durumunu sakla (oyun görünümünün çizimi bunun etrafında sürüyor)
+                // Save the GL state (the game view's drawing continues around it)
                 GLint prevFbo = 0, prevViewport[4];
                 glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
                 glGetIntegerv(GL_VIEWPORT, prevViewport);
@@ -1093,7 +1103,7 @@ namespace Conqueror::OpenXR
                     XrSwapchainImageWaitInfo wait{ XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO };
                     wait.timeout = XR_INFINITE_DURATION;
                     s_Fn.xrWaitSwapchainImage(e.Swapchain, &wait);
-                    // Göz kamerası: XR Origin * göz pozu
+                    // Eye camera: XR Origin * eye pose
                     const glm::mat4 eyeWorld = origin * PoseMatrix(views[i].pose);
                     RenderCamera cam;
                     cam.View = glm::inverse(eyeWorld);
@@ -1110,7 +1120,7 @@ namespace Conqueror::OpenXR
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
                     glEnable(GL_DEPTH_TEST);
                     scene.RenderSceneSecondary(cam, background);
-                    // Ton eşleme -> swapchain görüntüsü
+                    // Tone mapping -> the swapchain image
                     glBindFramebuffer(GL_FRAMEBUFFER, e.ImageFbos[index]);
                     glViewport(0, 0, (GLsizei)e.Width, (GLsizei)e.Height);
                     glDisable(GL_DEPTH_TEST);

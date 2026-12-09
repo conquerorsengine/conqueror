@@ -5,26 +5,26 @@ using nativebridge;
 // inherits the platform's velocity (vx, vy, vz).
 script MovingPlatform : ConquerorScript
 {
-    [Header("Salınım")]
+    [Header("Oscillation")]
     [Tooltip("Hareket ekseni: x, y veya z")]
     public string axis = "x";
     [Tooltip("Merkezden en uzak nokta (m)")]
     [Range(0, 20)]
     public float amplitude = 3.0;
-    [Tooltip("Bir tam gidiş-dönüş süresi (s)")]
+    [Tooltip("The time of one full round trip (s)")]
     [Range(0.5, 20)]
     public float period = 4.0;
-    [Tooltip("Başlangıç zaman kayması (s)")]
+    [Tooltip("The start time offset (s)")]
     public float phase = 0.0;
 
-    [Header("Çalışma zamanı (salt okunur)")]
+    [Header("Runtime (read-only)")]
     public float dx = 0;
     public float dy = 0;
     public float dz = 0;
     public float vx = 0;
     public float vy = 0;
     public float vz = 0;
-    [Tooltip("Salınım zamanı (s); öngörü için okunabilir")]
+    [Tooltip("The oscillation time (s); readable for prediction")]
     public float time = 0;
 
     private var origin = null;

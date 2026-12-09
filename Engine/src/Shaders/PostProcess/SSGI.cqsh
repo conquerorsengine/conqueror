@@ -37,7 +37,7 @@ uniform int u_Rays = 4;
 uniform float u_Frame = 0.0;
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
-uniform vec2 u_Texel;             // kaynak dokunun texel boyutu
+uniform vec2 u_Texel;             // the source texture's texel size
 
 vec3 OctDecode(vec2 e)
 {

@@ -36,15 +36,16 @@ namespace Conqueror
 {
     namespace
     {
-        constexpr float kWorldUnitsPerPixel = 0.1f; // sahne görünümünde canvas ölçeği (1080 px = 108 birim)
+        constexpr float kWorldUnitsPerPixel = 0.1f; // the canvas scale in the scene view (1080 px = 108 units)
 
         std::vector<UIEvent> s_Events;
         std::vector<UIEvent> s_PendingEvents;
         bool s_PointerOverUI = false;
-        // Ekran uzayı canvas'larının çizildiği görünümün kökü (maske kırpması pencere koordinatında)
+        // The root of the view the screen-space canvases are drawn in (the mask clipping in window
+        // coordinates)
         glm::ivec2 s_ScreenOrigin{ 0, 0 };
 
-        // Odak / basılı öğe (sahne doğrulamalı)
+        // The focused / pressed element (scene-validated)
         struct EntityRef
         {
             Scene* SceneRef = nullptr;
@@ -59,10 +60,10 @@ namespace Conqueror
             void Clear() { SceneRef = nullptr; Handle = entt::null; }
         };
         EntityRef s_Pressed, s_Focused, s_OpenDropdown, s_OverlayPressed;
-        // Event Trigger: imlecin üstünde / basılı olduğu öğe
+        // Event Trigger: the element under / pressed by the cursor
         EntityRef s_TriggerHover, s_TriggerPressed;
         glm::vec2 s_TriggerPressPos{ 0.0f };
-        // Klavye / gamepad gezinmesi
+        // Keyboard / gamepad navigation
         EntityRef s_Selected;
         bool s_NavActive = false;
         glm::vec2 s_LastMouse{ -1.0f };
@@ -70,9 +71,9 @@ namespace Conqueror
         float s_NavRepeat = 0.0f;
         bool s_PadSubmitPrev = false, s_PadCancelPrev = false;
 
-        std::shared_ptr<Texture2D> s_RoundSprite;   // 9-slice yuvarlak dikdörtgen
+        std::shared_ptr<Texture2D> s_RoundSprite;   // A 9-slice rounded rectangle
         std::shared_ptr<Texture2D> s_CircleSprite;
-        constexpr float kRoundRadius = 16.0f;       // dokudaki köşe yarıçapı (piksel)
+        constexpr float kRoundRadius = 16.0f;       // the corner radius in the texture (pixels)
 
         std::shared_ptr<Texture2D> MakeShapeTexture(int size, float radius)
         {
@@ -80,7 +81,7 @@ namespace Conqueror
             for (int y = 0; y < size; ++y)
                 for (int x = 0; x < size; ++x)
                 {
-                    // Yuvarlak dikdörtgen işaretli mesafe (kenar yumuşatmalı)
+                    // A rounded rectangle signed distance (anti-aliased)
                     glm::vec2 p((float)x + 0.5f, (float)y + 0.5f);
                     glm::vec2 c((float)size * 0.5f);
                     glm::vec2 q = glm::abs(p - c) - (c - glm::vec2(radius));
@@ -103,21 +104,21 @@ namespace Conqueror
                 s_CircleSprite = MakeShapeTexture(64, 32.0f);
         }
 
-        // ------------------------------------------------------------ Yerleşim
+        // ------------------------------------------------------------ Layout
 
         struct Item
         {
             mutable Entity E;
-            glm::mat4 M{ 1.0f };    // öğe yereli (0..w,0..h) -> canvas birimi
+            glm::mat4 M{ 1.0f };    // element local (0..w,0..h) -> canvas units
             glm::vec2 Size{ 0.0f };
-            glm::vec4 Clip{ 0.0f }; // canvas uzayı AABB (z<0: kırpma yok)
+            glm::vec4 Clip{ 0.0f }; // a canvas-space AABB (z<0: no clipping)
             int Depth = 0;
-            float Alpha = 1.0f;       // Canvas Group saydamlığı (üstlerle çarpılmış)
-            bool Interactable = true; // Canvas Group etkileşimi
-            bool Blocks = true;       // Canvas Group: tıklamayı engeller mi
+            float Alpha = 1.0f;       // the Canvas Group transparency (multiplied with the parents')
+            bool Interactable = true; // the Canvas Group interaction
+            bool Blocks = true;       // Canvas Group: does it block clicks
         };
 
-        // Content Size Fitter için metnin tercih edilen boyutu (aşağıda tanımlı)
+        // The preferred size of the text for the Content Size Fitter (defined below)
         glm::vec2 PreferredTextSize(const UITextComponent& t, float maxWidth);
 
         float ComputeScaleFactor(Entity canvas, const glm::vec2& screen)
@@ -192,15 +193,15 @@ namespace Conqueror
                 return c.HasComponent<UILayoutElementComponent>() && c.GetComponent<UILayoutElementComponent>().IgnoreLayout;
             };
 
-            // Yerleşim grubu: çocukların dikdörtgenlerini doğrudan belirler
+            // A layout group: sets the children's rectangles directly
             std::vector<glm::vec4> forced(children.size(), glm::vec4(-1.0f));
             if (parent.HasComponent<UILayoutGroupComponent>())
             {
                 auto& lg = parent.GetComponent<UILayoutGroupComponent>();
-                const glm::vec4 pad = lg.Padding; // sol, sağ, üst, alt
+                const glm::vec4 pad = lg.Padding; // left, right, top, bottom
                 const float availW = std::max(0.0f, parentSize.x - pad.x - pad.y);
                 const float availH = std::max(0.0f, parentSize.y - pad.z - pad.w);
-                // Layout Element "Ignore Layout" olanlar kendi çapalarıyla yerleşir
+                // Those with Layout Element "Ignore Layout" are placed with their own anchors
                 std::vector<size_t> laid;
                 for (size_t i = 0; i < children.size(); ++i)
                     if (!ignored(children[i]))
@@ -226,7 +227,8 @@ namespace Conqueror
                 }
                 else if (lg.Type == UILayoutType::HorizontalFlow || lg.Type == UILayoutType::VerticalFlow)
                 {
-                    // Godot HFlowContainer / VFlowContainer: sığmayan öğe sonraki satıra (sütuna) geçer
+                    // Godot HFlowContainer / VFlowContainer: an element that does not fit goes to the
+                    // next row (column)
                     const bool columns = lg.Type == UILayoutType::VerticalFlow;
                     float cursor = 0.0f, line = 0.0f, lineSize = 0.0f;
                     for (int i = 0; i < n; ++i)
@@ -286,7 +288,7 @@ namespace Conqueror
                     bool controlMain = vertical ? lg.ControlChildHeight : lg.ControlChildWidth;
                     if (controlMain && flexTotal > 0.0f && mainAvail > total)
                     {
-                        // Esnek öğeler kalan alanı ağırlıklarına göre paylaşır
+                        // Flexible elements share the remaining space by their weights
                         float extra = mainAvail - total;
                         for (int i = 0; i < n; ++i)
                             mainSizes[(size_t)i] += extra * flex[(size_t)i] / flexTotal;
@@ -316,7 +318,7 @@ namespace Conqueror
                     }
                     contentSize = vertical ? glm::vec2(parentSize.x, total + pad.z + pad.w) : glm::vec2(total + pad.x + pad.y, parentSize.y);
                 }
-                // İçeriğe sığdır: üstün SizeDelta'sını güncelle (ScrollRect içeriği için)
+                // Fit to the contents: update the parent's SizeDelta (for the ScrollRect contents)
                 if (lg.FitContent && parent.HasComponent<RectTransformComponent>())
                 {
                     auto& prt = parent.GetComponent<RectTransformComponent>();
@@ -327,11 +329,12 @@ namespace Conqueror
                 }
             }
 
-            // Godot kapları (Tab Container, Split Container, Graph Edit): çocuk dikdörtgenleri ve gizlenen sekmeler
+            // Godot containers (Tab Container, Split Container, Graph Edit): the child rectangles and the hidden
+            // tabs
             std::vector<bool> hidden(children.size(), false);
             UIControls::LayoutChildren(parent, parentSize, children, forced, hidden);
 
-            // ScrollRect: ilk çocuk içerik; kaydırma ofseti + kırpma
+            // ScrollRect: the first child is the content; the scroll offset + clipping
             glm::mat4 childBase = parentMatrix;
             glm::vec4 childClip = clip;
             if (UIControls::ChildTransform(parent, parentSize, childBase))
@@ -339,10 +342,10 @@ namespace Conqueror
             UIScrollRectComponent* scroll = parent.HasComponent<UIScrollRectComponent>() ? &parent.GetComponent<UIScrollRectComponent>() : nullptr;
             if (scroll && scroll->Mask)
                 childClip = IntersectClip(clip, TransformedAABB(parentMatrix, parentSize));
-            // Rect Mask 2D / Mask: çocuklar bu dikdörtgene kırpılır
+            // Rect Mask 2D / Mask: the children are clipped to this rectangle
             if (parent.HasComponent<UIRectMask2DComponent>())
             {
-                const glm::vec4 pad = parent.GetComponent<UIRectMask2DComponent>().Padding;   // sol, sağ, üst, alt
+                const glm::vec4 pad = parent.GetComponent<UIRectMask2DComponent>().Padding;   // left, right, top, bottom
                 glm::mat4 inner = glm::translate(parentMatrix, glm::vec3(pad.x, pad.w, 0.0f));
                 glm::vec2 innerSize = glm::max(parentSize - glm::vec2(pad.x + pad.y, pad.z + pad.w), glm::vec2(0.0f));
                 childClip = IntersectClip(childClip, TransformedAABB(inner, innerSize));
@@ -364,7 +367,7 @@ namespace Conqueror
                 }
                 else
                 {
-                    // Content Size Fitter: metnin tercih edilen boyutu SizeDelta'yı belirler (çapalar ayrık olmalı)
+                    // Content Size Fitter: the text's preferred size sets the SizeDelta (the anchors must be apart)
                     if (child.HasComponent<UIContentSizeFitterComponent>() && child.HasComponent<UITextComponent>())
                     {
                         const auto& fit = child.GetComponent<UIContentSizeFitterComponent>();
@@ -414,7 +417,7 @@ namespace Conqueror
                 glm::mat4 m = base * LocalMatrix(pivotPos, rt, size);
                 rt.CanvasMatrix = m;
                 rt.ComputedRect = glm::vec4(pivotPos - size * rt.Pivot, size);
-                // Canvas Group: saydamlık ve etkileşim alt ağaca geçer
+                // Canvas Group: the transparency and the interaction pass to the subtree
                 float alpha = groupAlpha;
                 bool interactable = groupInteractable, blocks = groupBlocks;
                 if (child.HasComponent<UICanvasGroupComponent>())
@@ -434,7 +437,7 @@ namespace Conqueror
             }
         }
 
-        uint64_t s_SoloCanvas = 0;   // UI Editor: yalnız bu canvas
+        uint64_t s_SoloCanvas = 0;   // UI Editor: only this canvas
 
         std::vector<Entity> SortedCanvases(Scene& scene)
         {
@@ -446,7 +449,7 @@ namespace Conqueror
                 {
                     Entity c{ e, &scene };
                     if ((uint64_t)c.GetComponent<IDComponent>().ID == s_SoloCanvas)
-                        canvases.push_back(c);   // tasarlanan canvas etkin olmasa da görünür
+                        canvases.push_back(c);   // the designed canvas is visible even if it is not active
                     continue;
                 }
                 if (scene.IsEntityActive(e))
@@ -473,12 +476,13 @@ namespace Conqueror
             LayoutRecursive(scene, canvas, glm::mat4(1.0f), canvasSize, glm::vec4(0, 0, -1, -1), 0, items, alpha, interactable, blocks);
         }
 
-        // ------------------------------------------------------------ Çizim yardımcıları
+        // ------------------------------------------------------------ Drawing helpers
 
-        // Çizilen öğenin Canvas Group saydamlığı (tüm UI çizimleri bununla çarpılır)
+        // The Canvas Group transparency of the drawn element (all UI drawing is multiplied by it)
         float s_DrawAlpha = 1.0f;
 
-        // Çizim bağlamı (UIDraw::PushClip için): ekran makas mı şablon mu, canvas -> piksel, öğenin kırpması
+        // The drawing context (for UIDraw::PushClip): screen scissor or stencil, canvas -> pixel, the
+        // element's clipping
         struct DrawContext
         {
             bool Active = false;
@@ -488,8 +492,9 @@ namespace Conqueror
             int* StencilRef = nullptr;
         } s_DrawCtx;
 
-        // Position As UV1 (Unity BaseMeshEffect): çizilen öğede varsa köşelerin yerel konumu (pivota göre, canvas pikseli)
-        // ikinci UV kanalına yazılır. Ters matris öğenin kendi matrisidir: Shadow / Outline kopyaları kendi (kaymış) konumlarını alır
+        // Position As UV1 (Unity BaseMeshEffect): if the drawn element has it, the vertices' local position (relative to the pivot,
+        // canvas pixels) is written into the second UV channel. The inverse matrix is the element's own matrix: the Shadow / Outline
+        // copies get their own (shifted) positions
         bool s_PositionUV1 = false;
         glm::mat4 s_UV1Inverse{ 1.0f };
         glm::vec2 s_UV1Pivot{ 0.0f };
@@ -511,8 +516,9 @@ namespace Conqueror
             Renderer2D::DrawQuadCorners(p, uv, tex, c, tiling, PositionUV1(p, uv1));
         }
 
-        // Görselin malzemesi (Image / Raw Image > Material, Unity Graphic.material): Shader alanında bir UI shader'ı olan
-        // .cqmat. Derlenemeyen shader her karede yeniden denenmez (dosya değişince MaterialAsset yeniden derler)
+        // The image's material (Image / Raw Image > Material, Unity Graphic.material): a .cqmat with a UI shader in its
+        // Shader field. A shader that fails to compile is not retried every frame (MaterialAsset recompiles it when the
+        // file changes)
         std::shared_ptr<Material> UIMaterial(const std::string& path)
         {
             if (path.empty())
@@ -533,7 +539,8 @@ namespace Conqueror
             return mat->MaterialShader ? mat : nullptr;
         }
 
-        // Malzemenin değerleri UI shader'ına (dokular 2D çizicinin yuvalarında: malzeme dokuları bağlanmaz)
+        // The material's values to the UI shader (the textures are in the 2D renderer's slots: the material
+        // textures are not bound)
         void BindUIMaterial(Shader& shader, const Material& mat)
         {
             shader.SetFloat3("u_Material.Albedo", mat.Albedo);
@@ -548,7 +555,7 @@ namespace Conqueror
             for (const auto& [name, v] : mat.Vec4Properties) shader.SetFloat4(name, v);
         }
 
-        // Bir görselin çizimi boyunca malzemesinin shader'ı (yoksa varsayılan)
+        // The shader of an image's material while it is drawn (otherwise the default)
         struct ScopedUIMaterial
         {
             bool Active = false;
@@ -575,7 +582,7 @@ namespace Conqueror
             DrawCorners(p, uv, tex ? tex : Renderer2D::GetWhiteTexture(), color, tiling);
         }
 
-        // Metin dörtgeni: bit eşlem yazı tipinde (Custom Font) SDF değil, renk geçişi varsa köşe başına renk
+        // A text quad: in a bitmap font (Custom Font) not SDF, a colour per vertex if there is a gradient
         bool s_BitmapFont = false;
         const glm::vec4* s_TextGradient = nullptr;
 
@@ -606,7 +613,7 @@ namespace Conqueror
             DrawCorners(p, uv, Renderer2D::GetWhiteTexture(), color);
         }
 
-        // 9-dilim (border: sol, alt, sağ, üst; piksel cinsinden hem hedef hem kaynak)
+        // 9-slice (border: left, bottom, right, top; in pixels for both the target and the source)
         void Sliced(const glm::mat4& m, glm::vec2 size, const std::shared_ptr<Texture2D>& tex, glm::vec2 uv0, glm::vec2 uv1, glm::vec4 srcBorderUV,
                     glm::vec4 border, const glm::vec4& color)
         {
@@ -643,7 +650,7 @@ namespace Conqueror
             Quad(m, center - glm::vec2(r), center + glm::vec2(r), s_CircleSprite, { 0, 0 }, { 1, 1 }, color);
         }
 
-        // ------------------------------------------------------------ Metin
+        // ------------------------------------------------------------ Text
 
         struct TextLine { size_t Begin, End; float Width; };
 
@@ -732,9 +739,9 @@ namespace Conqueror
             }
         }
 
-        // ------------------------------------------------------------ Zengin metin (BBCode)
+        // ------------------------------------------------------------ Rich text (BBCode)
 
-        // İtalik için eğik dörtgen: üst kenar taban çizgisine göre kaydırılır
+        // A slanted quad for italics: the top edge is shifted relative to the baseline
         void GlyphQuad(const glm::mat4& m, glm::vec2 mn, glm::vec2 mx, const std::shared_ptr<Texture2D>& tex, glm::vec2 uv0, glm::vec2 uv1,
                        const glm::vec4& color, float skew, float baseline, const glm::vec4* gradient)
         {
@@ -753,8 +760,8 @@ namespace Conqueror
             return std::chrono::duration<float>(std::chrono::steady_clock::now() - s_Start).count();
         }
 
-        // fontSize: bu çizimdeki boyut (Best Fit sonrası); sizeRatio: fontSize / bileşen boyutu ([size=N] buna göre ölçeklenir).
-        // overrideColor: gölge / dış çizgi geçişleri her harfi tek renkle çizer.
+        // fontSize: the size in this drawing (after Best Fit); sizeRatio: fontSize / the component size ([size=N] scales by it).
+        // overrideColor: the shadow / outline passes draw every letter in one colour.
         void DrawRichTextBlock(const glm::mat4& m, glm::vec2 size, const std::string& text, const std::string& fontPath, float fontSize, float sizeRatio,
                                const glm::vec4& baseColor, bool overrideColor, UITextAlignH ah, UITextAlignV av, bool wrap, float lineSpacing,
                                glm::vec2 offset = glm::vec2(0.0f))
@@ -775,7 +782,7 @@ namespace Conqueror
                 const float v = styles[i].Size;
                 px[i] = v > 0.0f ? v * sizeRatio : v < 0.0f ? fontSize * -v : fontSize;
             }
-            // Tuş simgesi: satır yüksekliğinde resim (genişlik dokunun en-boy oranından)
+            // Button glyph: an image at the line height (the width from the texture's aspect ratio)
             auto glyphTexture = [&](size_t i) -> std::shared_ptr<Texture2D> {
                 if (!RichText::IsGlyph(cps[i]))
                     return nullptr;
@@ -878,7 +885,7 @@ namespace Conqueror
                     {
                         auto gt = glyphTexture(i);
                         const float h = px[i] * 1.25f * glyphScale(i), w = glyphWidth(i, gt);
-                        // Yazının x yüksekliğine ortalanır
+                        // Centred on the text's x height
                         const float centerY = baseline + px[i] * 0.33f;
                         glm::vec4 tint(1.0f, 1.0f, 1.0f, baseColor.a);
                         if (overrideColor)
@@ -920,7 +927,8 @@ namespace Conqueror
                         const float base = baseline + offset.y + jitter.y;
                         const glm::vec4* gradient = overrideColor ? nullptr : (st.Gradient ? st.Gradient : s_TextGradient);
                         GlyphQuad(m, mn, mx, tex, g.UVMin, g.UVMax, color, skew, base, gradient);
-                        // Kalın: yatayda hafif kaydırılmış ikinci çizim (SDF kenarı kalınlaşır)
+                        // Bold: a second drawing shifted slightly horizontally (the SDF edge
+                        // thickens)
                         if (st.Flags & RichText::Bold)
                         {
                             const glm::vec2 d(std::max(0.75f, px[i] * 0.035f), 0.0f);
@@ -949,7 +957,8 @@ namespace Conqueror
             }
         }
 
-        // Görünen metin: Auto Translate açıksa ve metin bir çeviri anahtarıysa etkin dildeki çevirisi
+        // The shown text: its translation in the active language if Auto Translate is on and the text
+        // is a translation key
         const std::string& ShownText(const UITextComponent& t)
         {
             return t.AutoTranslate ? Localization::Translate(t.Text) : t.Text;
@@ -991,7 +1000,7 @@ namespace Conqueror
             return lo;
         }
 
-        // ------------------------------------------------------------ Seçilebilir durum
+        // ------------------------------------------------------------ Selectable state
 
         UISelectableState* GetSelectable(Entity e)
         {
@@ -1005,10 +1014,10 @@ namespace Conqueror
             return UIControls::GetSelectable(e);
         }
 
-        // Etkileşim: kendi ayarı ve üstteki Canvas Group'ların ayarı
+        // Interaction: its own setting and the settings of the Canvas Groups above
         bool CanInteract(const UISelectableState& s) { return s.Interactable && s.GroupInteractable; }
 
-        // Scrollbar geometrisi: "değer 0" ucundan ölçülen konumlar
+        // Scrollbar geometry: positions measured from the "value 0" end
         struct ScrollbarGeom { bool Vertical = true; bool Reversed = false; float Track = 0.0f; float Handle = 0.0f; };
         ScrollbarGeom GetScrollbarGeom(const UIScrollbarComponent& sb, const glm::vec2& size)
         {
@@ -1040,7 +1049,7 @@ namespace Conqueror
             }
         }
 
-        // Event Trigger: aynı varlıktaki betik yöntemini çağır (değer: kaydırma miktarı vb.)
+        // Event Trigger: call the script method on the same entity (value: the scroll amount etc.)
         void Trigger(Scene& scene, Entity e, std::string UIEventTriggerComponent::* method, float value = 0.0f)
         {
             if (!e || !e.HasComponent<UIEventTriggerComponent>())
@@ -1076,7 +1085,7 @@ namespace Conqueror
             s_PendingEvents.push_back({ EventName(e, configured), type, e, value });
         }
 
-        // ------------------------------------------------------------ Öğe çizimi
+        // ------------------------------------------------------------ Element drawing
 
         void DrawItem(const Item& it)
         {
@@ -1090,7 +1099,8 @@ namespace Conqueror
                 sm = m * glm::translate(glm::mat4(1.0f), glm::vec3(size * 0.5f, 0)) * glm::scale(glm::mat4(1.0f), glm::vec3(sel->CurrentScale, sel->CurrentScale, 1)) *
                      glm::translate(glm::mat4(1.0f), glm::vec3(-size * 0.5f, 0));
 
-            // Position As UV1: bu öğenin tüm köşeleri (görsel, efekt kopyaları, metin) yerel konumlarını UV1'e yazar
+            // Position As UV1: all vertices of this element (the image, the effect copies, the text) write their
+            // local positions into UV1
             struct UV1Scope
             {
                 UV1Scope(bool on, const glm::mat4& m, const glm::vec2& pivot)
@@ -1106,10 +1116,11 @@ namespace Conqueror
             } uv1Scope(e.HasComponent<UIPositionAsUV1Component>(), sm,
                        size * (e.HasComponent<RectTransformComponent>() ? e.GetComponent<RectTransformComponent>().Pivot : glm::vec2(0.5f)));
 
-            // Mask: "Show Mask Graphic" kapalıysa maskenin kendi görseli çizilmez (çocuklar kırpılarak çizilir)
+            // Mask: if "Show Mask Graphic" is off the mask's own image is not drawn (the children are drawn
+            // clipped)
             const bool hideGraphic = e.HasComponent<UIMaskComponent>() && !e.GetComponent<UIMaskComponent>().ShowMaskGraphic;
 
-            // Ham görsel (Raw Image)
+            // Raw image (Raw Image)
             if (e.HasComponent<UIRawImageComponent>() && !hideGraphic)
             {
                 auto& raw = e.GetComponent<UIRawImageComponent>();
@@ -1124,7 +1135,7 @@ namespace Conqueror
                 Quad(sm, { 0, 0 }, size, tex, uv0, uv1, raw.Color);
             }
 
-            // Kaydırma çubuğu (Scrollbar): iz + tutamaç
+            // Scrollbar: the track + the handle
             if (e.HasComponent<UIScrollbarComponent>())
             {
                 auto& sb = e.GetComponent<UIScrollbarComponent>();
@@ -1145,7 +1156,8 @@ namespace Conqueror
                     RoundRect(sm, { start + inset, inset }, { start + handle - inset, size.y - inset }, std::max(radius - inset, 0.0f), handleColor);
             }
 
-            // Görsel (Shadow / Outline efektleri aynı görseli efekt rengiyle kaydırarak önce çizer)
+            // Image (the Shadow / Outline effects draw the same image first, shifted, in the effect
+            // colour)
             struct GraphicEffect { glm::vec4 Color; bool UseGraphicAlpha; };
             auto drawImage = [&](const glm::mat4& gm, const GraphicEffect* effect) {
                 auto& img = e.GetComponent<UIImageComponent>();
@@ -1161,7 +1173,7 @@ namespace Conqueror
                 const bool untextured = !tex || tex->GetWidth() == 0;
                 if (untextured && img.Type == UIImageType::Filled && img.FillMethod != UIFillMethod::Radial360)
                 {
-                    // Düz renk dolum (can / ilerleme çubuğu): köşe yarıçapı korunur
+                    // A solid colour fill (a health / progress bar): the corner radius is kept
                     const float fa = std::clamp(img.FillAmount, 0.0f, 1.0f);
                     const glm::vec2 fillMax = img.FillMethod == UIFillMethod::Horizontal ? glm::vec2(size.x * fa, size.y) : glm::vec2(size.x, size.y * fa);
                     if (fa > 0.0f)
@@ -1174,7 +1186,7 @@ namespace Conqueror
                 else
                 {
                     if (untextured)
-                        tex = Renderer2D::GetWhiteTexture();   // düz renk radyal dolum
+                        tex = Renderer2D::GetWhiteTexture();   // a solid colour radial fill
                     glm::vec2 ts((float)tex->GetWidth(), (float)tex->GetHeight());
                     glm::vec4 rect(0, 0, ts.x, ts.y);
                     glm::vec4 border = img.Border;
@@ -1224,7 +1236,8 @@ namespace Conqueror
                                 Quad(gm, mn, { mx.x, mn.y + (mx.y - mn.y) * fa }, tex, uv0, { uv1.x, uv0.y + (uv1.y - uv0.y) * fa }, color);
                             else
                             {
-                                // Radyal: merkezden üçgen yelpazesi (12 yönünden)
+                                // Radial: a triangle fan from the centre (from the 12 o'clock
+                                // direction)
                                 glm::vec2 c = (mn + mx) * 0.5f, half = (mx - mn) * 0.5f;
                                 int seg = std::max(1, (int)std::ceil(64 * fa));
                                 for (int i = 0; i < seg; ++i)
@@ -1233,7 +1246,7 @@ namespace Conqueror
                                     float dir = img.FillClockwise ? -1.0f : 1.0f;
                                     auto pt = [&](float a) {
                                         glm::vec2 d(std::sin(a) * -dir, std::cos(a));
-                                        float k = 1.0f / std::max(std::fabs(d.x), std::fabs(d.y)); // kareye yansıt
+                                        float k = 1.0f / std::max(std::fabs(d.x), std::fabs(d.y)); // project onto the square
                                         return c + d * k * half;
                                     };
                                     glm::vec2 p0 = pt(a0), p1 = pt(a1);
@@ -1274,7 +1287,7 @@ namespace Conqueror
                 drawImage(sm, nullptr);
             }
 
-            // Toggle: sol kutu + onay işareti
+            // Toggle: the box on the left + the check mark
             if (e.HasComponent<UIToggleComponent>())
             {
                 auto& tg = e.GetComponent<UIToggleComponent>();
@@ -1286,7 +1299,7 @@ namespace Conqueror
                 {
                     glm::vec4 c(0.18f, 0.55f, 0.95f, 1.0f);
                     RoundRect(sm, mn + glm::vec2(4.0f), mn + glm::vec2(b - 4.0f), 4.0f, c);
-                    // ✓ iki kalın çizgi
+                    // ✓ two thick lines
                     auto thick = [&](glm::vec2 a, glm::vec2 bb, float w) {
                         glm::vec2 d = glm::normalize(bb - a), n(-d.y, d.x);
                         glm::vec3 P[4] = { glm::vec3(sm * glm::vec4(a + n * w, 0, 1)), glm::vec3(sm * glm::vec4(bb + n * w, 0, 1)),
@@ -1300,7 +1313,7 @@ namespace Conqueror
                 }
             }
 
-            // Slider: arka plan + dolgu + tutamaç
+            // Slider: the background + the fill + the handle
             if (e.HasComponent<UISliderComponent>())
             {
                 auto& sl = e.GetComponent<UISliderComponent>();
@@ -1361,7 +1374,7 @@ namespace Conqueror
                 }
             }
 
-            // Dropdown (kapalı hali)
+            // Dropdown (closed state)
             if (e.HasComponent<UIDropdownComponent>())
             {
                 auto& dd = e.GetComponent<UIDropdownComponent>();
@@ -1377,12 +1390,13 @@ namespace Conqueror
                 else Triangle(sm, { ax - a, ay + a * 0.5f }, { ax, ay - a * 0.6f }, { ax + a, ay + a * 0.5f }, glm::vec4(0.3f, 0.3f, 0.35f, 1.0f));
             }
 
-            // Metin
+            // Text
             if (e.HasComponent<UITextComponent>())
             {
                 auto& t = e.GetComponent<UITextComponent>();
                 float fs = BestFitSize(t, size);
-                // Zengin metin: aynı çağrı imzası, harf başına stil (gölge / dış çizgi tek renk)
+                // Rich text: the same call signature, a style per letter (shadow / outline in one
+                // colour)
                 const float sizeRatio = t.FontSize > 0.0f ? fs / t.FontSize : 1.0f;
                 auto drawText = [&](const glm::mat4& tm, const glm::vec4& col, bool overrideColor, glm::vec2 off) {
                     s_TextGradient = !overrideColor && !t.ColorGradient.empty() ? RichText::FindGradient(t.ColorGradient) : nullptr;
@@ -1407,7 +1421,7 @@ namespace Conqueror
                 if (parent)
                     if (UISelectableState* ps = GetSelectable(parent); ps && !ps->Interactable)
                         c.a *= 0.5f;
-                // Shadow / Outline bileşenleri metinde de çalışır (Unity BaseMeshEffect)
+                // The Shadow / Outline components work on text too (Unity BaseMeshEffect)
                 drawEffects([&](const glm::mat4& gm, const GraphicEffect* fx) {
                     glm::vec4 ec(glm::vec3(fx->Color), fx->Color.a * (fx->UseGraphicAlpha ? c.a : 1.0f));
                     drawText(gm, ec, true, glm::vec2(0.0f));
@@ -1415,7 +1429,7 @@ namespace Conqueror
                 drawText(sm, c, false, glm::vec2(0.0f));
             }
 
-            // ScrollRect kaydırma çubuğu
+            // The ScrollRect scrollbar
             if (e.HasComponent<UIScrollRectComponent>())
             {
                 auto& sr = e.GetComponent<UIScrollRectComponent>();
@@ -1429,11 +1443,11 @@ namespace Conqueror
                 }
             }
 
-            // Godot denetimleri (Spin Box, Color Picker, Menu Bar, Tab Container, Item List, Tree, Text / Code Edit, Graph Edit ...)
+            // Godot controls (Spin Box, Color Picker, Menu Bar, Tab Container, Item List, Tree, Text / Code Edit, Graph Edit ...)
             UIControls::Draw(e, sm, size, tint);
         }
 
-        // Açık dropdown listesi (en üstte çizilir) ve satır dikdörtgenleri
+        // The open dropdown list (drawn on top) and the row rectangles
         void DropdownListGeometry(const Item& it, const UIDropdownComponent& dd, float& rowH, glm::vec2& listMin, glm::vec2& listMax)
         {
             rowH = std::max(it.Size.y, dd.FontSize * 1.6f);
@@ -1461,8 +1475,8 @@ namespace Conqueror
             }
         }
 
-        // Dünya/editör uzayında maske: kırpma dikdörtgeni şablon (stencil) tamponuna yazılır,
-        // içerik yalnızca o değere eşit piksellere çizilir (perspektifte de doğru).
+        // A mask in world / editor space: the clip rectangle is written into the stencil buffer,
+        // the content is drawn only into pixels equal to that value (correct in perspective too).
         void ApplyStencilClip(const glm::vec4& clip, int& stencilRef)
         {
             Renderer2D::Flush();
@@ -1548,7 +1562,7 @@ namespace Conqueror
                 Entity e = it.E;
                 if (e.HasComponent<UIDropdownComponent>() && e.GetComponent<UIDropdownComponent>().Expanded)
                     DrawDropdownList(it);
-                // Açılır menüler, renk seçici, diyaloglar
+                // Popup menus, the colour picker, dialogs
                 if (UIControls::HasOverlay(e))
                     UIControls::DrawOverlay(e, it.M, it.Size);
             }
@@ -1612,7 +1626,7 @@ namespace Conqueror
         }
     }
 
-    // ================================================================== Genel API
+    // ================================================================== General API
 
     float UISystem::GetCanvasScaleFactor(Entity canvas, const glm::vec2& screenSize)
     {
@@ -1758,7 +1772,7 @@ namespace Conqueror
             img.CornerRadius = 10.0f;
             e.AddComponent<UILayoutGroupComponent>();
         }
-        // Godot denetimleri (Spin Box, Tab Container, Tree, Graph Edit ...)
+        // Godot controls (Spin Box, Tab Container, Tree, Graph Edit ...)
         if (!e)
             e = UIControls::CreateElement(scene, type, parent);
         return e;
@@ -1796,7 +1810,7 @@ namespace Conqueror
     }
 
 
-    // ------------------------------------------------------------ Ekran klavyesi (Steam Deck / kumanda / dokunmatik)
+    // ------------------------------------------------------------ On-screen keyboard (Steam Deck / gamepad / touch)
     namespace
     {
         enum class OskAction { Char, Shift, Symbols, Space, Backspace, Done };
@@ -1806,12 +1820,12 @@ namespace Conqueror
             uint32_t Codepoint = 0;
             OskAction Action = OskAction::Char;
             float Width = 1.0f;
-            glm::vec2 Min{ 0.0f }, Max{ 0.0f };   // ekran pikseli (sol-alt köken)
+            glm::vec2 Min{ 0.0f }, Max{ 0.0f };   // screen pixels (bottom-left origin)
         };
 
         struct OnScreenKeyboard
         {
-            int Mode = 0;                         // 0 otomatik, 1 hep, 2 hiç
+            int Mode = 0;                         // 0 automatic, 1 always, 2 never
             bool Open = false;
             bool Shift = false;
             bool Symbols = false;
@@ -1821,7 +1835,7 @@ namespace Conqueror
             uint32_t PrevButtons = 0;
             glm::vec2 PanelMin{ 0.0f }, PanelMax{ 0.0f };
             std::vector<std::vector<OskKey>> Rows;
-            std::string Preview;                  // odaklı alanın metni (alan klavyenin altında kalabilir)
+            std::string Preview;                  // the text of the focused field (the field may be under the keyboard)
             int PreviewCaret = 0;
         };
         OnScreenKeyboard s_Osk;
@@ -1841,7 +1855,7 @@ namespace Conqueror
 
         void OskBuildRows();
 
-        // Açılış: harf düzeni, seçim ilk harf satırının başında
+        // Opening: the letter layout, the selection at the start of the first letter row
         void OskOpen()
         {
             if (s_Osk.Open)
@@ -1881,7 +1895,7 @@ namespace Conqueror
             s_Osk.Col = std::clamp(s_Osk.Col, 0, (int)s_Osk.Rows[(size_t)s_Osk.Row].size() - 1);
         }
 
-        // Ekranın alt bölümü: 5 satır tuş + üstte önizleme şeridi
+        // The bottom part of the screen: 5 rows of keys + a preview strip on top
         void OskLayout(const glm::vec2& screen)
         {
             if (s_Osk.Rows.empty())
@@ -1912,7 +1926,7 @@ namespace Conqueror
             }
         }
 
-        // Tuşa basıldı: karakter / silme / bitti
+        // A key was pressed: character / delete / done
         void OskPress(const OskKey& key, std::vector<uint32_t>& chars, bool& backspace, bool& done)
         {
             switch (key.Action)
@@ -1921,7 +1935,7 @@ namespace Conqueror
                     chars.push_back(key.Codepoint);
                     if (s_Osk.Shift && !s_Osk.Symbols)
                     {
-                        s_Osk.Shift = false;   // tek harf büyük (Caps Lock değil)
+                        s_Osk.Shift = false;   // a single capital letter (not Caps Lock)
                         OskBuildRows();
                     }
                     break;
@@ -1933,7 +1947,7 @@ namespace Conqueror
             }
         }
 
-        // Kumanda / dokunma girdisi. Fare tıklaması klavyenin üstündeyse true (alttaki arayüz bu tıklamayı görmez).
+        // Gamepad / touch input. True if a mouse click is over the keyboard (the UI below does not see this click).
         bool OskHandleInput(const UIInputState& input, float dt, std::vector<uint32_t>& chars, bool& backspace, bool& done, bool& cancel,
                             int& caretMove)
         {
@@ -1952,7 +1966,7 @@ namespace Conqueror
                             {
                                 s_Osk.Row = (int)r;
                                 s_Osk.Col = (int)c;
-                                const OskKey pressed = k;   // OskPress satırları yeniden kurabilir
+                                const OskKey pressed = k;   // OskPress may rebuild the rows
                                 OskPress(pressed, chars, backspace, done);
                                 return true;
                             }
@@ -1983,7 +1997,7 @@ namespace Conqueror
             s_Osk.Held = pad;
             if (dir.y != 0)
             {
-                // Satır değişince en yakın yatay konumdaki tuş
+                // When the row changes, the key at the nearest horizontal position
                 const auto& from = s_Osk.Rows[(size_t)s_Osk.Row][(size_t)s_Osk.Col];
                 const float cx = (from.Min.x + from.Max.x) * 0.5f;
                 s_Osk.Row = (s_Osk.Row + dir.y + (int)s_Osk.Rows.size()) % (int)s_Osk.Rows.size();
@@ -2002,17 +2016,17 @@ namespace Conqueror
                 const int n = (int)s_Osk.Rows[(size_t)s_Osk.Row].size();
                 s_Osk.Col = (s_Osk.Col + dir.x + n) % n;
             }
-            if (edge(0))   // A: tuşa bas
+            if (edge(0))   // A: press the key
             {
                 const OskKey pressed = s_Osk.Rows[(size_t)s_Osk.Row][(size_t)s_Osk.Col];
                 OskPress(pressed, chars, backspace, done);
             }
             if (edge(1)) backspace = true;                                // B: sil
-            if (edge(2)) { s_Osk.Shift = !s_Osk.Shift; OskBuildRows(); }  // X: büyük harf
-            if (edge(3)) chars.push_back(' ');                            // Y: boşluk
-            if (edge(7)) done = true;                                     // Menu / Start: bitti
-            if (edge(6)) cancel = true;                                   // View / Back: kapat
-            if (edge(4)) caretMove = -1;                                  // LB / RB: imleç
+            if (edge(2)) { s_Osk.Shift = !s_Osk.Shift; OskBuildRows(); }  // X: capital letter
+            if (edge(3)) chars.push_back(' ');                            // Y: space
+            if (edge(7)) done = true;                                     // Menu / Start: done
+            if (edge(6)) cancel = true;                                   // View / Back: close
+            if (edge(4)) caretMove = -1;                                  // LB / RB: cursor
             if (edge(5)) caretMove = 1;
             return consumedPointer;
         }
@@ -2023,7 +2037,7 @@ namespace Conqueror
                 return;
             RoundRect(glm::mat4(1.0f), s_Osk.PanelMin, s_Osk.PanelMax, 14.0f, { 0.07f, 0.08f, 0.1f, 0.95f });
             const float keyH = s_Osk.Rows.empty() || s_Osk.Rows[0].empty() ? 40.0f : s_Osk.Rows[0][0].Max.y - s_Osk.Rows[0][0].Min.y;
-            // Önizleme: alanın metni ve imleç
+            // Preview: the field's text and the cursor
             const float previewTop = s_Osk.PanelMax.y - keyH * 0.12f;
             const glm::vec2 pMin(s_Osk.PanelMin.x + keyH * 0.2f, previewTop - keyH * 0.8f), pMax(s_Osk.PanelMax.x - keyH * 0.2f, previewTop);
             RoundRect(glm::mat4(1.0f), pMin, pMax, 8.0f, { 0.16f, 0.17f, 0.21f, 1.0f });
@@ -2040,7 +2054,7 @@ namespace Conqueror
                           { 0.95f, 0.96f, 0.98f, 1.0f }, UITextAlignH::Left, UITextAlignV::Middle, false, 1.0f);
             if (InputGlyphs::UsingGamepad())
             {
-                // Kumanda kısayolları (Deck / Xbox / PlayStation simgeleriyle)
+                // Gamepad shortcuts (with Deck / Xbox / PlayStation glyphs)
                 const std::string hints = "<glyph=a> Type   <glyph=b> Delete   <glyph=x> Shift   <glyph=y> Space   <glyph=start> Done";
                 glm::mat4 hm = glm::translate(glm::mat4(1.0f), glm::vec3(pMin.x, pMax.y + keyH * 0.08f, 0.0f));
                 DrawRichTextBlock(hm, glm::vec2(pMax.x - pMin.x, keyH * 0.5f), hints, "", keyH * 0.3f, 1.0f, { 0.8f, 0.82f, 0.88f, 1.0f },
@@ -2089,8 +2103,8 @@ namespace Conqueror
     void UISystem::Update(Scene& scene, const glm::vec2& screenSize, const UIInputState& rawInput, float dt)
     {
         UIToolkit::Update(scene);
-        UIBindings::Update(scene);   // 199: Property Binding (yerleşimden önce)
-        // Touch Interface: ekran denetimleri fare / dokunuşla sanal kumandayı sürer
+        UIBindings::Update(scene);   // 199: Property Binding (before the layout)
+        // Touch Interface: the screen controls drive the virtual gamepad with the mouse / touch
         if (auto& controls = AssetRuntime::ActiveTouchControls(); !controls.empty())
         {
             for (auto& c : controls)
@@ -2114,7 +2128,8 @@ namespace Conqueror
         }
         UIInputState input = rawInput;
         bool oskConsumed = false;
-        // Ekran klavyesi açıksa: tuşları karakter / silme / bitti olarak girdiye ekler, üstündeki tıklamayı yutar
+        // If the on-screen keyboard is open: adds the keys to the input as character / delete / done, swallows
+        // the click over it
         if (s_Osk.Open)
         {
             OskLayout(screenSize);
@@ -2136,7 +2151,7 @@ namespace Conqueror
         }
         s_PendingEvents.clear();
         s_PointerOverUI = oskConsumed;
-        // Kare başı bayrakları sıfırla
+        // Reset the per-frame flags
         for (auto e : scene.m_Registry.view<UIButtonComponent>()) scene.m_Registry.get<UIButtonComponent>(e).ClickedThisFrame = false;
         for (auto e : scene.m_Registry.view<UIToggleComponent>()) scene.m_Registry.get<UIToggleComponent>(e).ChangedThisFrame = false;
         for (auto e : scene.m_Registry.view<UISliderComponent>()) scene.m_Registry.get<UISliderComponent>(e).ChangedThisFrame = false;
@@ -2145,11 +2160,11 @@ namespace Conqueror
         for (auto e : scene.m_Registry.view<UIScrollbarComponent>()) scene.m_Registry.get<UIScrollbarComponent>(e).ChangedThisFrame = false;
         UIControls::Update(scene, dt);
 
-        // Seçilebilir durum sıfırlama (geçişler aşağıda)
+        // Reset the selectable state (the transitions below)
         auto canvases = SortedCanvases(scene);
         std::vector<Item> items;
 
-        // Tüm canvas'ların öğeleri (üstten alta sırayla hit-test için ters sıra)
+        // The elements of all canvases (reverse order for hit testing from top to bottom)
         struct CanvasItems { Entity Canvas; float Scale; std::vector<Item> Items; };
         std::vector<CanvasItems> all;
         for (Entity canvas : canvases)
@@ -2162,7 +2177,7 @@ namespace Conqueror
             BuildItems(scene, canvas, CanvasSize(canvas, screenSize), ci.Items);
             all.push_back(std::move(ci));
         }
-        // Canvas Group etkileşimi seçilebilir öğelere yansır
+        // The Canvas Group interaction is reflected into the selectable elements
         for (auto& ci : all)
             for (auto& it : ci.Items)
                 if (UISelectableState* sel = GetSelectable(it.E))
@@ -2173,10 +2188,11 @@ namespace Conqueror
         glm::vec2 hoveredLocal(0.0f);
         int dropdownOption = -1;
         Entity dropdownHit;
-        // Godot denetimlerinin açılır katmanları (menüler, renk seçici, modal diyaloglar) her şeyin üstünde
+        // The popup layers of the Godot controls (menus, the colour picker, modal dialogs) on top of
+        // everything
         Entity overlayHit;
         glm::vec2 overlayLocal(0.0f), overlaySize(0.0f);
-        // Öğenin dikdörtgeni ve imlecin onun yerelindeki konumu
+        // The element's rectangle and the cursor's position in its local space
         auto itemLocal = [&](Entity target, glm::vec2& local, glm::vec2& size) {
             for (auto& ci : all)
                 for (auto& it : ci.Items)
@@ -2211,7 +2227,7 @@ namespace Conqueror
         }
         if (input.Valid && !overlayHit)
         {
-            // Açık dropdown listesi her şeyin üstündedir
+            // The open dropdown list is on top of everything
             if (openDropdown && openDropdown.HasComponent<UIDropdownComponent>())
             {
                 for (auto& ci : all)
@@ -2256,12 +2272,12 @@ namespace Conqueror
             }
         }
 
-        // Seçilebilir öğeyi bul (kendisi ya da üstleri)
+        // Find the selectable element (itself or its parents)
         Entity hoveredSelectable;
         for (Entity e = hovered; e; e = e.GetParent())
             if (GetSelectable(e)) { hoveredSelectable = e; break; }
 
-        // Godot denetimleri: üzerine gelinen denetim ve açık katmanların vurgusu
+        // Godot controls: the hovered control and the highlight of the open layers
         Entity hoveredControl = overlayHit ? Entity{} : UIControls::FindControl(hovered);
         for (auto& ci : all)
             for (auto& it : ci.Items)
@@ -2275,11 +2291,11 @@ namespace Conqueror
         }
         Entity focusedBeforePress = s_Focused.Get(scene);
 
-        // Dropdown seçenek vurgusu
+        // Dropdown option highlight
         if (openDropdown && openDropdown.HasComponent<UIDropdownComponent>())
             openDropdown.GetComponent<UIDropdownComponent>().HoveredOption = dropdownHit ? dropdownOption : -1;
 
-        // ---- Basma
+        // ---- Press
         if (input.MousePressed && overlayHit)
         {
             bool focus = false;
@@ -2305,14 +2321,14 @@ namespace Conqueror
             }
             else
             {
-                // Dışarı tıklama: açık dropdown kapanır
+                // A click outside: the open dropdown closes
                 if (openDropdown && openDropdown != hoveredSelectable && openDropdown.HasComponent<UIDropdownComponent>())
                 {
                     openDropdown.GetComponent<UIDropdownComponent>().Expanded = false;
                     s_OpenDropdown.Clear();
                 }
                 s_Pressed.Set(hoveredSelectable);
-                // Odak (input field)
+                // Focus (input field)
                 Entity focused = s_Focused.Get(scene);
                 if (focused && focused != hoveredSelectable && focused.HasComponent<UIInputFieldComponent>())
                     focused.GetComponent<UIInputFieldComponent>().Focused = false;
@@ -2333,7 +2349,7 @@ namespace Conqueror
                 }
                 else
                     s_Focused.Clear();
-                // Scrollbar: tutamacı yakala ya da tıklanan yere atla
+                // Scrollbar: grab the handle or jump to the clicked place
                 if (hoveredSelectable && hoveredSelectable.HasComponent<UIScrollbarComponent>() && hoveredSelectable == hovered)
                 {
                     auto& sb = hoveredSelectable.GetComponent<UIScrollbarComponent>();
@@ -2352,7 +2368,7 @@ namespace Conqueror
                         sb.Dragging = true;
                     }
                 }
-                // Slider: hemen değer al
+                // Slider: take the value at once
                 if (hoveredSelectable && hoveredSelectable.HasComponent<UISliderComponent>() && hoveredSelectable == hovered)
                 {
                     auto& sl = hoveredSelectable.GetComponent<UISliderComponent>();
@@ -2362,7 +2378,8 @@ namespace Conqueror
                         ApplySliderValue(sl, hoveredItem, hoveredLocal);
                     }
                 }
-                // Godot denetimleri: dışarı tıklama açık menüleri kapatır, denetim basmayı kendisi işler
+                // Godot controls: a click outside closes the open menus, the control handles the press
+                // itself
                 UIControls::CloseOverlays(scene, hoveredControl);
                 if (hoveredControl)
                 {
@@ -2376,13 +2393,14 @@ namespace Conqueror
                 }
             }
         }
-        // Odağı kaybeden Godot denetimi (Spin Box düzenlemesi işlenir, Text Edit imleci kapanır)
+        // A Godot control losing focus (the Spin Box edit is committed, the Text Edit cursor
+        // closes)
         if (input.MousePressed && focusedBeforePress && focusedBeforePress != s_Focused.Get(scene) && UIControls::FindControl(focusedBeforePress) == focusedBeforePress)
             UIControls::Unfocus(focusedBeforePress);
         if (input.MousePressed && focusedBeforePress && focusedBeforePress != s_Focused.Get(scene) && focusedBeforePress.HasComponent<UIFileDialogComponent>())
             UIControls::Unfocus(focusedBeforePress);
 
-        // ---- Sürükleme (slider)
+        // ---- Dragging (slider)
         Entity pressed = s_Pressed.Get(scene);
         if (Entity op = s_OverlayPressed.Get(scene))
         {
@@ -2425,7 +2443,7 @@ namespace Conqueror
                         }
         }
 
-        // ---- Bırakma = tıklama
+        // ---- Release = click
         if (input.MouseReleased && pressed)
         {
             if (pressed == hoveredSelectable)
@@ -2442,7 +2460,8 @@ namespace Conqueror
                 }
                 if (pressed.HasComponent<UIToggleComponent>())
                 {
-                    // Grup: numaralı grup ya da en yakın üstteki Toggle Group bileşeni (UIExtras)
+                    // Group: a numbered group or the nearest Toggle Group component above
+                    // (UIExtras)
                     if (CanInteract(pressed.GetComponent<UIToggleComponent>().Selectable) && UIExtras::ClickToggle(scene, (entt::entity)pressed))
                     {
                         auto& tg = pressed.GetComponent<UIToggleComponent>();
@@ -2472,7 +2491,7 @@ namespace Conqueror
             s_Pressed.Clear();
         }
 
-        // ---- Kaydırma (fare tekerleği)
+        // ---- Scrolling (mouse wheel)
         if (input.Scroll != 0.0f && overlayHit)
             UIControls::OnScroll(scene, overlayHit, input.Scroll);
         else if (input.Scroll != 0.0f && hovered)
@@ -2491,7 +2510,7 @@ namespace Conqueror
             }
         }
 
-        // ---- Klavye (odaklı input field)
+        // ---- Keyboard (the focused input field)
         Entity focused = s_Focused.Get(scene);
         const bool keyboardOwnedByField = focused && (focused.HasComponent<UIInputFieldComponent>() || UIControls::WantsKeyboard(focused));
         if (focused && UIControls::WantsKeyboard(focused))
@@ -2538,7 +2557,7 @@ namespace Conqueror
             }
         }
 
-        // Ekran klavyesi: odak bitince kapanır; açıkken alanın metnini önizler
+        // On-screen keyboard: closes when the focus ends; while open it previews the field's text
         {
             Entity f = s_Focused.Get(scene);
             if (!f || !f.HasComponent<UIInputFieldComponent>() || !f.GetComponent<UIInputFieldComponent>().Focused)
@@ -2552,7 +2571,7 @@ namespace Conqueror
             }
         }
 
-        // ---- ScrollRect <-> Scrollbar eşitlemesi
+        // ---- ScrollRect <-> Scrollbar sync
         for (auto& ci : all)
             for (auto& it : ci.Items)
             {
@@ -2579,13 +2598,14 @@ namespace Conqueror
                 sync(sr.HorizontalScrollbar, false);
             }
 
-        // ---- Event Trigger (işaretçi olayları üstlere kabarcıklanır)
+        // ---- Event Trigger (pointer events bubble up to the parents)
         {
             using T = UIEventTriggerComponent;
             Entity triggerHover;
             for (Entity e = hovered; e; e = e.GetParent())
                 if (e.HasComponent<T>()) { triggerHover = e; break; }
-            // UI öğesinin üstünde değilse dünya nesnesi (kamerada Physics / Physics 2D Raycaster): Event Trigger'ı olan en yakın üst nesne
+            // If not over a UI element, a world object (a Physics / Physics 2D Raycaster on the camera): the nearest parent object with an
+            // Event Trigger
             if (!hovered && input.Valid)
             {
                 const entt::entity w = UIExtras::WorldPointerTarget(scene, screenSize, input.MousePosition);
@@ -2619,10 +2639,10 @@ namespace Conqueror
             if (input.Scroll != 0.0f && triggerHover)
                 Trigger(scene, triggerHover, &T::Scroll, input.Scroll);
         }
-        // Ekran denetimleri (On-Screen Stick / Button): sanal gamepad
+        // Screen controls (On-Screen Stick / Button): a virtual gamepad
         const bool onScreenHeld = UIExtras::UpdateOnScreenControls(scene, input, hovered ? (entt::entity)hovered : entt::null);
 
-        // ---- Klavye / gamepad gezinmesi (Unity EventSystem)
+        // ---- Keyboard / gamepad navigation (Unity EventSystem)
         {
             using T = UIEventTriggerComponent;
             if (input.Valid && s_LastMouse.x >= 0.0f && glm::distance(input.MousePosition, s_LastMouse) > 2.0f)
@@ -2640,7 +2660,7 @@ namespace Conqueror
             else if (input.Down) dir.y = -1;
             else if (input.Left) dir.x = -1;
             else if (input.Right) dir.x = 1;
-            // Gamepad: d-pad ya da sol çubuk; basılı tutunca tekrarlar (GLFW standart eşleme)
+            // Gamepad: the d-pad or the left stick; repeats while held (the GLFW standard mapping)
             glm::ivec2 pad(0);
             bool padSubmit = false, padCancel = false;
             if (Input::IsGamepadConnected(0) && !onScreenHeld)
@@ -2688,11 +2708,12 @@ namespace Conqueror
                 const Candidate* curC = nullptr;
                 for (auto& c : candidates) if (c.E == cur) curC = &c;
                 if (cur && !curC)
-                    cur = {};   // silinmiş / etkileşimsiz olmuş
+                    cur = {};   // deleted / became non-interactive
                 s_NavActive = true;
                 if (!cur && (dir != glm::ivec2(0) || submit))
                 {
-                    // İlk seçim: EventSystem.FirstSelected, yoksa en üstteki sol üst öğe
+                    // The first selection: EventSystem.FirstSelected, otherwise the top-left
+                    // element on top
                     Entity first = es && es->FirstSelected ? scene.FindEntityByUUID(es->FirstSelected) : Entity{};
                     const Candidate* best = nullptr;
                     for (auto& c : candidates)
@@ -2728,7 +2749,8 @@ namespace Conqueror
                             dd.HoveredOption = std::clamp((dd.HoveredOption < 0 ? dd.Value : dd.HoveredOption) - dir.y, 0, count - 1);
                         consumed = true;
                     }
-                    // Gezinme ayarı (199): None hiç gitmez, Horizontal / Vertical yalnız o eksende, Explicit belirtilen hedefe
+                    // The navigation setting (199): None never moves, Horizontal / Vertical only on that axis, Explicit to the
+                    // given target
                     if (!consumed)
                     {
                         const UISelectableState* cs = GetSelectable(cur);
@@ -2746,7 +2768,8 @@ namespace Conqueror
                     }
                     if (!consumed)
                     {
-                        // Uzamsal: yön boyunca en yakın, yana sapması az olan öğe
+                        // Spatial: the nearest element along the direction with the least sideways
+                        // deviation
                         glm::vec2 d((float)dir.x, (float)dir.y);
                         const Candidate* best = nullptr;
                         float bestScore = 1e30f;
@@ -2808,7 +2831,8 @@ namespace Conqueror
                         if (OskWanted(padSubmit))
                         {
                             OskOpen();
-                            // Bu karedeki A basışı klavyede tuşa basmış sayılmasın
+                            // So this frame's A press does not count as pressing a key on the
+                            // keyboard
                             s_Osk.PrevButtons = 0;
                             for (int b = 0; b <= 14; ++b)
                                 if (Input::IsGamepadButtonPressed(b, 0))
@@ -2828,7 +2852,7 @@ namespace Conqueror
             }
         }
 
-        // ---- Seçilebilir görsel geçişleri
+        // ---- Selectable visual transitions
         for (auto& ci : all)
         {
             for (auto& it : ci.Items)
@@ -2838,7 +2862,8 @@ namespace Conqueror
                     continue;
                 s->Hovered = it.E == hoveredSelectable;
                 s->Pressed = it.E == s_Pressed.Get(scene) && s->Hovered && input.MouseDown;
-                // Gezinmeyle seçili öğe de vurgulanır (fare kullanılırken yalnızca üstünde olunan)
+                // The element selected by navigation is highlighted too (with the mouse, only the
+                // hovered one)
                 s->Selected = it.E == s_Selected.Get(scene);
                 const bool highlighted = s->Hovered || (s->Selected && s_NavActive);
                 glm::vec4 target = !CanInteract(*s) ? s->DisabledColor : s->Pressed ? s->PressedColor : highlighted ? s->HighlightedColor : s->NormalColor;
@@ -2849,10 +2874,11 @@ namespace Conqueror
             }
         }
 
-        // Bu karenin olayları (scriptler aynı karede okur)
+        // This frame's events (scripts read them in the same frame)
         s_Events = std::move(s_PendingEvents);
         s_PendingEvents.clear();
-        // Godot denetimlerinin sinyalleri ve betik metotları (güncelleme bittikten sonra: betik UI'yı değiştirebilir)
+        // The signals and script methods of the Godot controls (after the update finishes: a script may change the
+        // UI)
         UIControls::FlushEvents(scene);
     }
 
@@ -2933,7 +2959,7 @@ namespace Conqueror
             const uint64_t target = dir.y > 0 ? s->SelectOnUp : dir.y < 0 ? s->SelectOnDown : dir.x < 0 ? s->SelectOnLeft : s->SelectOnRight;
             return target ? scene.FindEntityByUUID(target) : Entity{};
         }
-        // Aynı canvas'taki seçilebilirler, yerleşimin dikdörtgen merkezleriyle (çalışma zamanının uzamsal kuralı)
+        // The selectables in the same canvas, with the layout's rectangle centres (the runtime's spatial rule)
         Entity canvas = from;
         while (canvas && !canvas.HasComponent<CanvasComponent>())
             canvas = canvas.GetParent();
@@ -2988,7 +3014,8 @@ namespace Conqueror
 
         GLint vp[4];
         glGetIntegerv(GL_VIEWPORT, vp);
-        // Çağıranın görünüm kökü korunur (Android Automotive: oyun araç çubuklarının arasındaki alana çizilir)
+        // The caller's view root is kept (Android Automotive: the game is drawn into the area between the
+        // vehicle bars)
         glViewport(vp[0], vp[1], (GLsizei)screenSize.x, (GLsizei)screenSize.y);
         s_ScreenOrigin = { vp[0], vp[1] };
         const glm::mat4 ortho = glm::ortho(0.0f, screenSize.x, 0.0f, screenSize.y, -1.0f, 1.0f);
@@ -3006,7 +3033,7 @@ namespace Conqueror
             Renderer2D::EndScene();
             Renderer2D::SetOutputMode(-1);
         }
-        // Touch Interface denetimleri
+        // Touch Interface controls
         if (const auto& controls = AssetRuntime::ActiveTouchControls(); !controls.empty())
         {
             Renderer2D::BeginScene(ortho, false);
@@ -3026,7 +3053,7 @@ namespace Conqueror
             Renderer2D::EndScene();
             Renderer2D::SetOutputMode(-1);
         }
-        // Dialogue Wave altyazısı (ekranın altı)
+        // Dialogue Wave subtitle (the bottom of the screen)
         {
             std::string speaker, text;
             if (Dialogue::GetSubtitle(speaker, text))
@@ -3076,10 +3103,11 @@ namespace Conqueror
         }
     }
 
-    // 274: canvas sahneyle birlikte sahne hedefine (TAA / SMAA'nın Temporal Stability'si / FSR 2 ... öncesine) çiziliyordu: yarı saydam
-    // panellerin pikseli panel + arkadaki bina karışımıydı, zamansal yöntemler onu binanın derinliği ve hareketiyle geri izliyordu; kamera
-    // hareket ederken koyu düğmelerin arkasındaki binalar bulaşıyordu (durunca düzeliyordu). Ayrıca ton eşleme / pozlama / bloom UI renklerini
-    // değiştiriyordu. 294: seçenek açılıp kapanınca geçmiş UI'sız kalıyor, ilk karelerde paneller saydam, yazılar bozuk görünüyordu
+    // 274: the canvas was drawn into the scene target together with the scene (before TAA / SMAA's Temporal Stability / FSR 2 ...): the pixel
+    // of a semi-transparent panel was a mix of the panel + the building behind, and the temporal methods traced it back with the building's
+    // depth and motion; while the camera moved, the buildings behind the dark buttons smeared (it cleared up when stopping). Also tone mapping
+    // / exposure / bloom changed the UI colours. 294: when the option was toggled the history stayed without the UI, and in the first frames
+    // the panels looked transparent and the text broken
     void UISystem::DeferEditorOverlayCanvases(Scene& scene, const glm::mat4& viewProjection, const glm::vec2& editorScreenSize)
     {
         DeferredOverlay& d = Deferred();
@@ -3121,20 +3149,21 @@ namespace Conqueror
             BuildItems(scene, canvas, CanvasSize(canvas, screen), items);
             if (items.empty())
                 continue;
-            // Aynı canvas'ın öğeleri (panel, gölge, metin, tam ekran karartma) aynı düzlemde: derinlik yazılınca LEQUAL testi hangisinin
-            // önde kalacağını piksel piksel ve TAA titreşimiyle her karede değiştiriyordu; metin üstündeki öğeyle yarışıp noktalı görünüyor,
-            // hareket edince parçalanıyordu (274: Parkour menüsü). Unity'nin UI gölgelendiricisi gibi renk derinlik yazmadan, hiyerarşi
-            // sırasıyla çizilir; ardından yalnız derinlik yazılır (canvas'ın arkasındakiler ve sonra çizilen gizmo / nesneler için düzlem)
+            // The elements of the same canvas (panel, shadow, text, a full-screen dim) are on the same plane: when depth was written, the
+            // LEQUAL test changed which one stayed in front pixel by pixel and with the TAA jitter every frame; the text raced with the
+            // element above it, looked dotted and fell apart when moving (274: the Parkour menu). Like Unity's UI shader the colour is drawn
+            // without writing depth, in hierarchy order; then only the depth is written (a plane for what is behind the canvas and for
+            // gizmos / objects drawn later)
             const glm::mat4 vp = viewProjection * GetCanvasWorldMatrix(canvas, screen);
             Renderer2D::BeginScene(vp, depthTest, !depthTest);
             RenderItems(items, glm::mat4(1.0f), false, screen);
             Renderer2D::EndScene();
             if (depthTest)
             {
-                // Derinliği yalnız opak pikseller yazar (274): tuvalin tamamını kaplayan yarı saydam karartma (Parkour menüsünde %35'lik
-                // MenuRoot) ve %90 opak koyu düğmeler derinlik yazınca TAA arkalarında görünen binaları tuvalin derinliğiyle geri izliyor,
-                // kamera hareket ederken onları parçalayıp bulaştırıyordu; arkası görünen yerlerde sahnenin kendi derinliği kalır,
-                // tam opak yazılar tuvalin derinliğini yazıp keskin kalır
+                // Only opaque pixels write depth (274): when the semi-transparent dim covering the whole canvas (the 35 % MenuRoot in the
+                // Parkour menu) and the 90 % opaque dark buttons wrote depth, TAA traced the buildings visible behind them back with the
+                // canvas depth and broke and smeared them while the camera moved; where the background shows through the scene's own depth
+                // stays, and fully opaque text writes the canvas depth and stays sharp
                 glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
                 Renderer2D::SetAlphaClip(0.95f);
                 Renderer2D::BeginScene(vp, true, true);
@@ -3167,7 +3196,7 @@ namespace Conqueror
     {
         if (!element || !element.HasComponent<RectTransformComponent>())
             return;
-        // Canvas'ı bul
+        // Find the canvas
         Entity canvas = element.GetParent();
         while (canvas && !canvas.HasComponent<CanvasComponent>())
             canvas = canvas.GetParent();
@@ -3190,7 +3219,7 @@ namespace Conqueror
         FontAtlas::ShutdownAll();
     }
 
-    // ================================================================ UIDraw (Godot denetimleri için çizim yardımcıları)
+    // ================================================================ UIDraw (drawing helpers for the Godot controls)
     namespace UIDraw
     {
         void Rect(const glm::mat4& m, glm::vec2 mn, glm::vec2 mx, const glm::vec4& color) { Quad(m, mn, mx, nullptr, { 0, 0 }, { 1, 1 }, color); }

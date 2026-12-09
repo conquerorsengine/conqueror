@@ -32,7 +32,7 @@ namespace Conqueror::Editor
         using Tool = TilePalettePanel::Tool;
         using BrushType = TilePalettePanel::BrushType;
 
-        // Araç çubuğu Unity sırasıyla: Select, Move, Paint, Box Fill, Picker, Eraser, Flood Fill
+        // The toolbar in Unity's order: Select, Move, Paint, Box Fill, Picker, Eraser, Flood Fill
         const Tool kToolOrder[] = { Tool::Select, Tool::Move, Tool::Paint, Tool::Box, Tool::Picker, Tool::Erase, Tool::Fill };
         const char* ToolName(Tool t)
         {
@@ -89,7 +89,8 @@ namespace Conqueror::Editor
             return g.Layout == GridLayout::HexagonPointyTop || g.Layout == GridLayout::HexagonFlatTop;
         }
 
-        // Palet karesi: doku varsa doku, yoksa renk; altıgen ızgarada altıgen şekil
+        // A palette square: the texture if there is one, otherwise the colour; a hexagon shape on a
+        // hexagonal grid
         void DrawSwatch(ImDrawList* dl, ImVec2 a, ImVec2 b, const TileDefinition& def, bool hex)
         {
             const ImU32 col = ToU32(def.Color);
@@ -115,7 +116,7 @@ namespace Conqueror::Editor
             {
                 dl->AddRectFilled(a, b, col, 3.0f);
             }
-            // Katı / yürünemez işaretleri
+            // Solid / unwalkable marks
             if (!def.Walkable)
                 dl->AddText(ImVec2(b.x - 13.0f, a.y + 1.0f), IM_COL32(255, 255, 255, 200), ICON_FA_BAN);
             if (def.Solid)
@@ -124,7 +125,7 @@ namespace Conqueror::Editor
 
         uint64_t UUIDOf(Entity e) { return e && e.HasComponent<IDComponent>() ? (uint64_t)e.GetComponent<IDComponent>().ID : 0; }
 
-        // apply(T, q) == apply(C, apply(B, q)): fırça dönüşümü B'nin hücre dönüşümü C'nin üstüne uygulanmışı
+        // apply(T, q) == apply(C, apply(B, q)): the brush transform B applied on top of the cell transform C
         uint8_t ComposeTransform(uint8_t brush, uint8_t cell)
         {
             const glm::vec2 probes[3] = { { 0.13f, 0.27f }, { 0.71f, 0.33f }, { 0.41f, 0.89f } };
@@ -154,7 +155,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Hedef / oluşturma
+    // ------------------------------------------------------------------ Target / creation
 
     Entity TilePalettePanel::CreateTilemap(Scene* scene, GridLayout layout, GridPlane plane, bool render3D, Entity parent)
     {
@@ -168,7 +169,7 @@ namespace Conqueror::Editor
         auto& g = grid.AddComponent<GridComponent>();
         g.Layout = layout;
         g.Plane = plane;
-        // Düzgün altıgen: genişlik 1, yükseklik 2/sqrt(3); izometrik: 2:1 elmas
+        // A regular hexagon: width 1, height 2/sqrt(3); isometric: a 2:1 diamond
         if (layout == GridLayout::HexagonPointyTop)
             g.CellSize = { 1.0f, 1.1547005f };
         else if (layout == GridLayout::HexagonFlatTop)
@@ -188,7 +189,7 @@ namespace Conqueror::Editor
     {
         if (!m_Context)
             return {};
-        // Unity Active Tilemap: seçimden bağımsız boyama hedefi
+        // Unity Active Tilemap: the paint target independent of the selection
         if (m_ActiveTilemap != 0)
             if (Entity a = m_Context->FindEntityByUUID(m_ActiveTilemap); a && a.HasComponent<TilemapComponent>())
                 return a;
@@ -197,7 +198,7 @@ namespace Conqueror::Editor
         {
             if (sel.HasComponent<TilemapComponent>())
                 return sel;
-            // Izgara seçili: ilk karo haritası çocuğu
+            // A grid is selected: its first tilemap child
             if (sel.HasComponent<GridComponent>())
                 for (Entity child : sel.GetChildren())
                     if (child.HasComponent<TilemapComponent>())
@@ -274,7 +275,7 @@ namespace Conqueror::Editor
                 w->MarkDirty(e);
     }
 
-    // ------------------------------------------------------------------ Fırça
+    // ------------------------------------------------------------------ Brush
 
     void TilePalettePanel::RotateBrush(int quarterTurnsCCW)
     {
@@ -377,7 +378,8 @@ namespace Conqueror::Editor
         glm::ivec2 size(1);
         for (const auto& s : m_Stamp)
             size = glm::max(size, s.Offset + glm::ivec2(1));
-        // Desen konumları fırça dönüşümüyle (altıgende hücre komşuluğu dönmez: desen yerinde kalır, hücreler döner)
+        // The pattern positions with the brush transform (on a hexagon the cell adjacency does not rotate: the
+        // pattern stays in place, the cells rotate)
         const bool turnPattern = !IsHex(g);
         for (const auto& s : m_Stamp)
         {
@@ -385,7 +387,8 @@ namespace Conqueror::Editor
             glm::ivec2 dim = size;
             if (turnPattern)
             {
-                // InverseTileTransform'un tamsayı karşılığı: önce ters dönüşler, sonra ayna
+                // The integer counterpart of InverseTileTransform: the inverse rotations first,
+                // then the flip
                 for (int k = 0; k < TileTurns(m_BrushTransform); ++k)
                 {
                     o = glm::ivec2(dim.y - 1 - o.y, o.x);
@@ -444,7 +447,8 @@ namespace Conqueror::Editor
         out.clear();
         if (!IsHex(g))
         {
-            // Bresenham; Fill Gaps (Unity Line Brush): çapraz adımlar yatay + dikey olur (kesintisiz kenar)
+            // Bresenham; Fill Gaps (the Unity Line Brush): diagonal steps become horizontal + vertical (a
+            // continuous edge)
             glm::ivec2 p = a;
             const glm::ivec2 d(std::abs(b.x - a.x), -std::abs(b.y - a.y)), s(a.x < b.x ? 1 : -1, a.y < b.y ? 1 : -1);
             int err = d.x + d.y;
@@ -462,7 +466,7 @@ namespace Conqueror::Editor
             }
             return;
         }
-        // Altıgen: hücre merkezleri arasında eşit adımlar
+        // Hexagon: equal steps between the cell centres
         const int n = std::max(1, GridSystem::Distance(g, a, b));
         const glm::vec2 pa = GridSystem::CellToPlane(g, a), pb = GridSystem::CellToPlane(g, b);
         for (int i = 0; i <= n; ++i)
@@ -497,7 +501,8 @@ namespace Conqueror::Editor
 
     void TilePalettePanel::PickGroup(Entity e, const glm::ivec2& start)
     {
-        // Unity Group Brush: başlangıç hücresine bağlı (Gap kadar boşluk atlayarak) dolu hücreler, en çok Limit tane
+        // The Unity Group Brush: the filled cells connected to the start cell (skipping up to Gap empty cells), at
+        // most Limit
         auto& map = e.GetComponent<TilemapComponent>();
         if (!map.Cells.count(GridKey(start.x, start.y)))
             return;
@@ -533,14 +538,15 @@ namespace Conqueror::Editor
         m_BrushTransform = 0;
     }
 
-    // GameObject / Prefab fırçası: örnekler karo haritasının çocuğu, hücre merkezinde (Unity GameObject Brush)
+    // GameObject / Prefab brush: the instances are children of the tilemap, at the cell centre (the Unity
+    // GameObject Brush)
     Entity TilePalettePanel::ObjectAtCell(Entity e, const glm::ivec2& cell) const
     {
         const GridComponent& g = GridSystem::GridOf(e);
         for (Entity child : e.GetChildren())
         {
             if (child.HasComponent<TileObjectComponent>() || !child.HasComponent<TransformComponent>())
-                continue;   // karo prefab örnekleri haritadan yönetilir
+                continue;   // the tile prefab instances are managed by the map
             const glm::ivec2 c = GridSystem::PlaneToCell(g, GridSystem::LocalToPlane(g, child.GetComponent<TransformComponent>().Position));
             if (c == cell)
                 return child;
@@ -587,7 +593,7 @@ namespace Conqueror::Editor
             m_Context->DestroyEntity(obj);
     }
 
-    // ------------------------------------------------------------------ Seçim (Grid Selection)
+    // ------------------------------------------------------------------ Selection (Grid Selection)
 
     void TilePalettePanel::SetSelection(const glm::ivec2& a, const glm::ivec2& b)
     {
@@ -641,7 +647,7 @@ namespace Conqueror::Editor
         m_Tool = Tool::Paint;
     }
 
-    // ------------------------------------------------------------------ Araç uygulama
+    // ------------------------------------------------------------------ Applying tools
 
     void TilePalettePanel::ApplyTool(Entity e, const glm::ivec2& a, const glm::ivec2& b, bool invert)
     {
@@ -688,7 +694,7 @@ namespace Conqueror::Editor
                 const glm::ivec2 mn = glm::min(a, b), mx = glm::max(a, b);
                 if (UsesStamp() && !invert)
                 {
-                    // Çok hücreli fırça kutuyu döşer (desen tekrarlanır)
+                    // A multi-cell brush tiles the box (the pattern repeats)
                     glm::ivec2 size(1);
                     std::vector<std::pair<glm::ivec2, const StampCell*>> pattern;
                     StampCells(g, glm::ivec2(0), pattern);
@@ -725,7 +731,7 @@ namespace Conqueror::Editor
                 PushUndo(e);
                 const int before = GridSystem::GetTile(map, a);
                 GridSystem::FloodFill(g, map, a, invert ? -1 : tile);
-                // Doldurulan hücreler fırçanın rengini / dönüşümünü alır
+                // The filled cells take the brush's colour / transform
                 if (!invert && before != tile)
                     for (auto& [key, cell] : map.Cells)
                         if (cell.Tile == tile && cell.Transform == 0 && cell.Color == glm::vec4(1.0f))
@@ -775,7 +781,7 @@ namespace Conqueror::Editor
             return;
         PushUndo(e);
         map.Palette.erase(map.Palette.begin() + index);
-        // Bu karoyu kullanan hücreleri sil, sonrakileri kaydır
+        // Delete the cells using this tile, shift the following ones
         for (auto it = map.Cells.begin(); it != map.Cells.end();)
         {
             if (it->second.Tile == index)
@@ -807,7 +813,7 @@ namespace Conqueror::Editor
         const ImU32 fill = (color & 0x00FFFFFF) | 0x38000000;
         for (const auto& c : cells)
         {
-            // 3D karo haritasında mevcut karonun üst yüzüne oturt
+            // On a 3D tilemap sit on the top face of the existing tile
             float h = 0.002f;
             if (map.Render3D)
             {
@@ -853,10 +859,11 @@ namespace Conqueror::Editor
         if (ImGui::IsKeyPressed(ImGuiKey_G, false)) m_Tool = Tool::Fill;
         if (ImGui::IsKeyPressed(ImGuiKey_D, false)) m_Tool = Tool::Erase;
         if (ImGui::IsKeyPressed(ImGuiKey_I, false)) m_Tool = Tool::Picker;
-        // Unity: [ saat yönü tersine, ] saat yönüne döndür; Shift+[ yatay, Shift+] dikey aynala
+        // Unity: [ rotate counter-clockwise, ] clockwise; Shift+[ flip horizontally, Shift+]
+        // vertically
         if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket, false)) io.KeyShift ? FlipBrush(false) : RotateBrush(1);
         if (ImGui::IsKeyPressed(ImGuiKey_RightBracket, false)) io.KeyShift ? FlipBrush(true) : RotateBrush(-1);
-        // Fırça boyutu (Unity'de yok): - / =
+        // Brush size (not in Unity): - / =
         if (ImGui::IsKeyPressed(ImGuiKey_Minus)) SetBrushSize(m_BrushSize - 1);
         if (ImGui::IsKeyPressed(ImGuiKey_Equal)) SetBrushSize(m_BrushSize + 1);
         if (m_HasSelection && (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)))
@@ -875,7 +882,8 @@ namespace Conqueror::Editor
         if (!EditorState::Get().IsEditing() || !e)
             return false;
         auto& map = e.GetComponent<TilemapComponent>();
-        // Scene görünümü katmanı (Unity 6 Tile Palette Clipboard + Brush Picks): üstündeyken boyanmaz
+        // The Scene view overlay (Unity 6 Tile Palette Clipboard + Brush Picks): no painting while
+        // over it
         if (m_ShowOverlay && IsTargetActive(e) && DrawSceneOverlay(ctx, e, map))
             return true;
         if (m_Tool == Tool::None || !IsTargetActive(e))
@@ -890,7 +898,7 @@ namespace Conqueror::Editor
         HandleShortcuts(e, ctx.Hovered);
         const GridComponent& g = GridSystem::GridOf(e);
 
-        // Seçimin çerçevesi her araçta görünür
+        // The selection's frame is visible with every tool
         if (m_HasSelection)
         {
             std::vector<glm::ivec2> sel;
@@ -906,7 +914,7 @@ namespace Conqueror::Editor
         const bool onPlane = ctx.Hovered && GridSystem::RaycastPlane(e, ctx.RayOrigin, ctx.RayDirection, hit);
         if (!onPlane)
         {
-            // Düzlem dışına çıkılırken bırakıldıysa kutuyu son hücreyle uygula
+            // If released while leaving the plane, apply the box with the last cell
             if (m_BoxActive && !ctx.MouseDown)
             {
                 ApplyTool(e, m_BoxStart, m_BoxEnd, ctx.Shift);
@@ -934,7 +942,7 @@ namespace Conqueror::Editor
                                        ? (ToU32(glm::vec4(glm::vec3(map.Palette[(size_t)m_SelectedTile].Color) * 0.5f + 0.5f, 1.0f)))
                                        : IM_COL32(120, 200, 255, 230);
 
-        // Önizleme
+        // Preview
         std::vector<glm::ivec2> cells;
         auto boxCells = [&](const glm::ivec2& p0, const glm::ivec2& p1) {
             const glm::ivec2 mn = glm::min(p0, p1), mx = glm::max(p0, p1);
@@ -980,7 +988,7 @@ namespace Conqueror::Editor
             }
         }
 
-        // Ctrl+Click: damlalık
+        // Ctrl+Click: eyedropper
         if (ctx.Ctrl && ctx.MouseClicked && m_Tool != Tool::Picker && m_Tool != Tool::Select && m_Tool != Tool::Move)
         {
             auto it = map.Cells.find(GridKey(cell.x, cell.y));
@@ -1105,7 +1113,7 @@ namespace Conqueror::Editor
         const float sw = 26.0f, gap = 4.0f;
         const int perRow = std::max(1, (int)((width - 16.0f + gap) / (sw + gap)));
         const int tileRows = std::min(3, ((int)map.Palette.size() + perRow - 1) / std::max(1, perRow));
-        // Araç satırı + palet satırları + Brush Picks satırı + iç boşluk
+        // The tool row + palette rows + the Brush Picks row + inner padding
         const float height = 26.0f + (float)tileRows * (sw + gap) + 24.0f + 14.0f;
         ImGui::SetCursorScreenPos(ImVec2(ctx.ViewportMin.x + 10.0f, ctx.ViewportMax.y - height - 10.0f));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.10f, 0.12f, 0.92f));
@@ -1115,7 +1123,7 @@ namespace Conqueror::Editor
         if (ImGui::BeginChild("##TilePaletteOverlay", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
         {
-            // Araçlar
+            // Tools
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 2.0f));
             for (Tool t : kToolOrder)
             {
@@ -1134,7 +1142,7 @@ namespace Conqueror::Editor
             }
             ImGui::TextDisabled(" %s", kBrushNames[(int)m_BrushType]);
             ImGui::PopStyleVar();
-            // Palet panosu
+            // The palette board
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const GridComponent& g = GridSystem::GridOf(e);
             for (int i = 0; i < (int)map.Palette.size() && i < perRow * 3; ++i)
@@ -1318,7 +1326,7 @@ namespace Conqueror::Editor
             ImGui::End();
             return;
         }
-        // 199: evrensel Palette (UI | Blueprint | Shader | Tiles); Tiles eski karo paleti
+        // 199: the universal Palette (UI | Blueprint | Shader | Tiles); Tiles is the old tile palette
         if (!Palette::DrawCategoryBar())
         {
             Palette::DrawCategory();
@@ -1338,7 +1346,7 @@ namespace Conqueror::Editor
         Entity gridEntity;
         GridSystem::GridOf(e, &gridEntity);
         const bool active = IsTargetActive(e);
-        // Focus Mode (Unity): odak dışındaki karo haritaları soluk
+        // Focus Mode (Unity): the tilemaps out of focus are faded
         if (m_Focus != FocusMode::None)
             GridSystem::SetEditorFocus((uint32_t)e, gridEntity ? (uint32_t)gridEntity : 0u, (int)m_Focus);
 
@@ -1366,7 +1374,7 @@ namespace Conqueror::Editor
 
     void TilePalettePanel::DrawActiveTilemap(Entity e)
     {
-        // Unity Active Tilemap açılır listesi + Focus On
+        // The Unity Active Tilemap drop-down + Focus On
         std::vector<Entity> maps;
         m_Context->m_Registry.view<TilemapComponent>().each([&](auto h, auto&) { maps.push_back(Entity{ h, m_Context }); });
         auto labelOf = [](Entity m) {
@@ -1465,7 +1473,7 @@ namespace Conqueror::Editor
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Redo (Ctrl+Y)");
 
-        // Fırça türü (Unity: paletin altındaki brush açılır listesi) ve dönüşüm
+        // The brush type (Unity: the brush drop-down under the palette) and the transform
         int brush = (int)m_BrushType;
         ImGui::SetNextItemWidth(std::max(120.0f, ImGui::GetContentRegionAvail().x - 4.0f * 30.0f - 20.0f));
         if (ImGui::Combo("##brushtype", &brush, kBrushNames, (int)BrushType::Count))
@@ -1566,7 +1574,7 @@ namespace Conqueror::Editor
     void TilePalettePanel::DrawPaletteAsset(Entity e, TilemapComponent& map)
     {
         namespace fs = std::filesystem;
-        // Projedeki paletler (saniyede bir taranır)
+        // The palettes in the project (scanned once a second)
         static std::vector<std::string> palettes;
         static double lastScan = -10.0;
         if (ImGui::GetTime() - lastScan > 1.0 && Project::GetActive())
@@ -1613,8 +1621,8 @@ namespace Conqueror::Editor
         GridSystem::TilePaletteAsset palette;
         if (!m_PaletteAsset.empty() && GridSystem::LoadPalette(m_PaletteAsset, palette))
         {
-            // Unity paleti gibi ızgara: karolar kendi konumlarında (y yukarı). Tıkla = seç, sürükle = kutuyla çok hücreli fırça;
-            // Edit: karoyu sürükleyip taşı, boş hücreye karo / görsel bırak, sağ tık sil
+            // A grid like the Unity palette: the tiles at their own positions (y up). Click = select, drag = a multi-cell brush
+            // with a box; Edit: drag a tile to move it, drop a tile / image into an empty cell, right click deletes
             const GridComponent& g = GridSystem::GridOf(e);
             const float cell = 46.0f;
             glm::ivec2 mn(0), mx(0);
@@ -1665,7 +1673,7 @@ namespace Conqueror::Editor
             }
             if (m_PaletteEdit && m_PaletteDrag >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
             {
-                // Bırakılan hücre doluysa yer değiştirir
+                // If the drop cell is filled they swap places
                 if (hoverCell != palette.Positions[(size_t)m_PaletteDrag])
                 {
                     if (int other = tileAt(hoverCell); other >= 0)
@@ -1682,7 +1690,7 @@ namespace Conqueror::Editor
                     palette.Positions.erase(palette.Positions.begin() + hit);
                     changed = true;
                 }
-            // Çizim
+            // Drawing
             for (int y = mn.y; y <= mx.y; ++y)
                 for (int x = mn.x; x <= mx.x; ++x)
                 {
@@ -1717,7 +1725,8 @@ namespace Conqueror::Editor
                 cellRect({ boxMax.x, boxMin.y }, a1, b1);
                 dl->AddRect(a0, b1, ImGui::GetColorU32(UI::Colors::Accent), 4.0f, 0, 2.0f);
             }
-            // Karo / görsel bırak: hücreye (Edit) ya da ilk boş konuma eklenir (görselden yeni Tile varlığı, Unity gibi)
+            // Dropping a tile / image: added into the cell (Edit) or the first empty position (a new Tile asset from an
+            // image, as in Unity)
             auto acceptDrop = [&](bool atHover) {
                 if (!ImGui::BeginDragDropTarget())
                     return;
@@ -1794,7 +1803,7 @@ namespace Conqueror::Editor
                     m_Tool = Tool::Paint;
             }
             const bool hovered = ImGui::IsItemHovered();
-            // Sağ tık: kopyala / sil / Random fırçaya ekle
+            // Right click: copy / delete / add to the Random brush
             if (ImGui::BeginPopupContextItem("##tilectx"))
             {
                 if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate"))
@@ -1822,7 +1831,7 @@ namespace Conqueror::Editor
                 const TileDefinition& def = map.Palette[(size_t)i];
                 dl->AddRectFilled(a, b, IM_COL32(28, 30, 34, 255), 5.0f);
                 DrawSwatch(dl, ImVec2(a.x + 6, a.y + 4), ImVec2(b.x - 6, b.y - 14), def, IsHex(g));
-                // Ad (kısaltılmış)
+                // Name (shortened)
                 std::string name = def.Name;
                 if (ImGui::CalcTextSize(name.c_str()).x > cell - 4.0f)
                 {
@@ -1842,7 +1851,7 @@ namespace Conqueror::Editor
                 if (hovered)
                     ImGui::SetTooltip("%s\n%s%s  Cost %d  Height %.2f", def.Name.c_str(), def.Solid ? "Solid  " : "", def.Walkable ? "Walkable" : "Blocked",
                                       def.Cost, def.Height);
-                // Kısayol numarası (1-9)
+                // Shortcut number (1-9)
                 if (i < 9)
                 {
                     char num[4];
@@ -1861,7 +1870,7 @@ namespace Conqueror::Editor
             PushUndo(e);
             TileDefinition def;
             def.Name = "Tile " + std::to_string(map.Palette.size());
-            // Sıradaki renk: altın oran tonu
+            // The next colour: a golden ratio hue
             float hue = std::fmod(0.13f + 0.618034f * (float)map.Palette.size(), 1.0f);
             ImVec4 rgb;
             ImGui::ColorConvertHSVtoRGB(hue, 0.55f, 0.85f, rgb.x, rgb.y, rgb.z);
@@ -1872,7 +1881,7 @@ namespace Conqueror::Editor
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Add a tile to the palette");
-        // Doku sürükle-bırak: yeni karo
+        // Texture drag and drop: a new tile
         if (ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -1889,7 +1898,7 @@ namespace Conqueror::Editor
             ImGui::EndDragDropTarget();
         }
 
-        // 1-9: karo seçimi (panel odaktayken)
+        // 1-9: tile selection (while the panel is focused)
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl)
             for (int k = 0; k < 9 && k < (int)map.Palette.size(); ++k)
                 if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_1 + k), false))
@@ -1957,7 +1966,7 @@ namespace Conqueror::Editor
         if (def.Walkable)
             changed |= UI::DragInt("Path Cost", def.Cost, 0.1f, 1, 100, "Higher cost tiles are avoided by pathfinding");
         changed |= UI::DragFloat("Height", def.Height, 0.01f, 0.01f, 50.0f, "%.2f", "Prism height when the Tilemap renders as 3D tiles");
-        // Otomatik döşeme (Godot terrain / Unity Rule Tile)
+        // Auto-tiling (Godot terrain / Unity Rule Tile)
         static const char* kAutotile[] = { "None", "16 Tiles (4 edges, 4x4 atlas)", "47 Tiles Blob (8 neighbours, 8x6 atlas)" };
         changed |= UI::Combo("Autotile", def.Autotile, kAutotile, 3,
                              "The texture is an atlas; each cell picks the variant that matches its neighbours (rectangle / isometric grids)");
@@ -1966,7 +1975,8 @@ namespace Conqueror::Editor
             changed |= UI::DragInt("Terrain", def.Terrain, 0.1f, -1, 64, "Tiles with the same Terrain id connect to each other (-1: only this tile)");
             if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES " Create Template Texture"))
             {
-                // Sanatçı şablonu: projede Assets/Textures/Autotile_<mod>.png, karoya atanır
+                // The artist template: Assets/Textures/Autotile_<mode>.png in the project, assigned
+                // to the tile
                 const std::string relative = def.Autotile == 2 ? "Assets/Textures/Autotile_Blob47.png" : "Assets/Textures/Autotile_16.png";
                 const auto projectDir = Project::GetActiveProjectDirectory();
                 const std::string full = projectDir.empty() ? relative : (projectDir / relative).string();
@@ -2113,7 +2123,7 @@ namespace Conqueror::Editor
                 painted += map.Cells.count(GridKey(x, y)) ? 1 : 0;
         UI::Text("Position", "%d, %d", m_SelMin.x, m_SelMin.y);
         UI::Text("Size", "%d x %d  (%d painted)", size.x, size.y, painted);
-        // Seçimdeki hücrelere uygulanır (tek hücrede değerleri gösterir)
+        // Applied to the cells in the selection (shows the values for a single cell)
         TileCell* single = nullptr;
         if (size == glm::ivec2(1))
             if (auto it = map.Cells.find(GridKey(m_SelMin.x, m_SelMin.y)); it != map.Cells.end())
@@ -2241,7 +2251,7 @@ namespace Conqueror::Editor
         UI::Checkbox("Cell Outlines", map.Outline);
         UI::Color4("Tint", map.Tint);
 
-        // Sınırlar
+        // Bounds
         if (!map.Cells.empty())
         {
             glm::ivec2 mn(INT32_MAX), mx(INT32_MIN);
@@ -2280,7 +2290,7 @@ namespace Conqueror::Editor
     }
 
 
-    // ------------------------------------------------------------------ Denetçi
+    // ------------------------------------------------------------------ Inspector
 
     void TilePalettePanel::DrawTilemapInspector(Entity e)
     {
@@ -2289,7 +2299,7 @@ namespace Conqueror::Editor
         auto& map = e.GetComponent<TilemapComponent>();
         const GridComponent& g = GridSystem::GridOf(e);
         ImGui::Spacing();
-        // Palet şeridi
+        // Palette strip
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float sw = 22.0f;
         ImVec2 p = ImGui::GetCursorScreenPos();

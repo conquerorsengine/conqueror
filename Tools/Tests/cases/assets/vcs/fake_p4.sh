@@ -6,7 +6,7 @@
 # revisions are "<local path>#<revision>" files under .fakep4/depot. sync copies the files under .fakep4incoming into the
 # project as changes "from the server" (the Get Latest test).
 D="$(pwd)/.fakep4"
-STATE="$D/state"           # yol|eylem|kilit|liste
+STATE="$D/state"           # path|action|lock|list
 mkdir -p "$D/pending" "$D/submitted" "$D/depot"
 touch "$STATE"
 ZTAG=0

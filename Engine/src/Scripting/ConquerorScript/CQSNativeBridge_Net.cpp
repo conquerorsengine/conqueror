@@ -78,7 +78,7 @@ namespace Conqueror::CQS
 
     void RegisterNetNatives(Scripting::NativeRegistry* vm)
     {
-        // ── Oturum ──
+        // ── Session ──
         vm->DefineNative("NetStartHost", [](int argc, Value* args) -> Value { return StartServer(argc, args, true); }, -1);
         vm->DefineNative("NetStartServer", [](int argc, Value* args) -> Value { return StartServer(argc, args, false); }, -1);
         vm->DefineNative("NetStartClient", [](int argc, Value* args) -> Value {
@@ -121,7 +121,7 @@ namespace Conqueror::CQS
         }, 0);
         vm->DefineNative("NetGetPing", [](int, Value*) -> Value { return Value::MakeFloat(NetworkSession::Get().GetStats().RTTMs); }, 0);
 
-        // ── Nesneler ──
+        // ── Objects ──
         vm->DefineNative("NetSpawn", [](int argc, Value* args) -> Value {
             const std::string prefab = StrArg(argc, args, 0);
             const glm::vec3 pos((float)NumArg(argc, args, 1), (float)NumArg(argc, args, 2), (float)NumArg(argc, args, 3));

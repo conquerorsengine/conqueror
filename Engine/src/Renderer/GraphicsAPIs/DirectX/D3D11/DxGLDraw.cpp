@@ -18,7 +18,7 @@ namespace Conqueror::DxGL
             void Add(uint64_t v) { H = (H ^ v) * 1099511628211ull; }
         };
 
-        // Bağlı durum önbelleği (gereksiz D3D çağrılarını önler); sunum ve yardımcı çizimlerden sonra sıfırlanır
+        // The bound state cache (avoids needless D3D calls); reset after the present and the helper draws
         struct Bound
         {
             ID3D11VertexShader* VS = nullptr;
@@ -201,7 +201,7 @@ namespace Conqueror::DxGL
             return t;
         }
 
-        // ── Yardımcı çizimler (ölçekli / çevrilmiş kopya, çoklu örnek derinlik çözümleme) ──
+        // ── Helper draws (a scaled / flipped copy, a multisampled depth resolve) ──
         const char* kHelperHLSL = R"(
 cbuffer Blit : register(b0) { float4 g_UV; float4 g_Pad; };
 Texture2D g_Src : register(t0);
@@ -214,7 +214,8 @@ VSOut VSMain(uint id : SV_VertexID)
 {
     VSOut o;
     float2 p = float2((id << 1) & 2, id & 2);
-    // Hedef viewport'u GL yönünde dolduran üçgen: p.y=0 -> viewport alt satırı (bellek satırı TopLeftY)
+    // A triangle filling the target viewport in GL orientation: p.y=0 -> the viewport's bottom row
+    // (memory row TopLeftY)
     o.Pos = float4(p * 2.0 - 1.0, 0.0, 1.0);
     o.Pos.y = -o.Pos.y;
     o.UV = lerp(g_UV.xy, g_UV.zw, p);
@@ -316,7 +317,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             h.Tried = false;
         }
 
-        // Yardımcı tam ekran çizim: hedef görünüm + dikdörtgen (GL satırları), kaynak UV dikdörtgeni
+        // A helper fullscreen draw: the target view + rectangle (GL rows), the source UV rectangle
         void HelperDraw(ID3D11RenderTargetView* rtv, ID3D11DepthStencilView* dsv, int x0, int y0, int x1, int y1, const float uv[4], ID3D11PixelShader* ps,
                         ID3D11ShaderResourceView* srv, UINT srvSlot, bool linear, bool depthWrite)
         {
@@ -372,7 +373,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
 
     void FlushAndWaitGL()
     {
-        // D3D11 Map/GetData beklemeyi kendisi yapar; komutları sürücüye it
+        // D3D11 Map/GetData do the waiting themselves; push the commands to the driver
         if (Core::Get().IsInitialized())
             Core::Get().Context()->Flush();
     }
@@ -477,8 +478,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             GLsizei Stride = 0;
         };
 
-        // Çizimin UAV'leri (parça gölgelendiricisinin yazdığı depolama görüntüsü / bloğu): renk hedeflerinden sonraki yuvalara bağlanır,
-        // çizimden sonra çözülür (sonraki geçişler aynı kaynağı SRV / hedef olarak kullanabilsin)
+        // The draw's UAVs (a storage image / block the fragment shader writes): bound to the slots after the colour targets, unbound
+        // after the draw (so the next passes can use the same resource as an SRV / target)
         struct PixelUAVBinding
         {
             UINT Start = 0, Count = 0;
@@ -505,8 +506,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         Program* p = GetProgram(c.S.Program);
         if (!p || !p->Linked || p->IsCompute)
             return;
-        // Depolama kaynakları (307): yazılabilir görüntüler UAV'li dokuya yükseltilir (hedef bağlanmadan önce), depolama ve dolaylı
-        // arabellekler GPU'daki DEFAULT arabellekte
+        // Storage resources (307): writable images are upgraded to a texture with a UAV (before the target is bound), the storage
+        // and indirect buffers are in the DEFAULT buffer on the GPU
         const int imageUnits = (int)c.S.Compute.Images.size();
         for (const auto& ib : p->Images)
             if (!ib.SRV)
@@ -523,7 +524,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             return;
         VertexArray* vao = CurrentVAO();
 
-        // ── Giriş düzeni + köşe arabellekleri (öznitelik başına bir yuva) ──
+        // ── Input layout + vertex buffers (one slot per attribute) ──
         ID3D11Buffer* vbufs[16] = {};
         UINT strides[16] = {}, offsets[16] = {};
         D3D11_INPUT_ELEMENT_DESC elems[16] = {};
@@ -551,7 +552,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             }
             else
             {
-                // GL varsayılan özniteliği (0,0,0,1): sıfır adımlı sabit arabellek
+                // The GL default attribute (0,0,0,1): a constant buffer with zero stride
                 e.Format = in.Integer ? DXGI_FORMAT_R32G32B32A32_SINT : DXGI_FORMAT_R32G32B32A32_FLOAT;
                 e.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
                 vbufs[n] = c.NullVertexBuffer;
@@ -604,7 +605,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             s_Bound.PS = p->PS;
         }
 
-        // ── Sabit arabellekler ──
+        // ── Constant buffers ──
         ID3D11Buffer* cbs[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {};
         UINT cbCount = 0;
         for (const auto& blk : p->Blocks)
@@ -635,7 +636,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             ctx->PSSetConstantBuffers(0, cbCount, cbs);
         }
 
-        // ── Dokular + örnekleyiciler ──
+        // ── Textures + samplers ──
         ID3D11ShaderResourceView* srvs[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
         ID3D11SamplerState* samplers[D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT] = {};
         UINT srvCount = 0, smpCount = 0;
@@ -676,7 +677,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 smpCount = std::max(smpCount, s.SamplerRegister + 1);
             }
         }
-        // Depolama kaynakları: salt okunur görüntü / blok SRV (t#), yazılabilir UAV (u#, renk hedeflerinden sonraki yuvalar)
+        // Storage resources: a read-only image / block as an SRV (t#), a writable one as a UAV (u#, the slots after the
+        // colour targets)
         ID3D11UnorderedAccessView* puavs[D3D11_PS_CS_UAV_REGISTER_COUNT] = {};
         UINT uavLo = D3D11_PS_CS_UAV_REGISTER_COUNT, uavHi = 0;
         for (const auto& ib : p->Images)
@@ -756,7 +758,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             ctx->VSSetSamplers(0, smpCount, samplers);
         }
 
-        // ── Sabit işlev durumları ──
+        // ── Fixed-function states ──
         {
             Hasher k;
             k.Add(c.S.PolygonMode);
@@ -778,7 +780,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 d.FillMode = c.S.PolygonMode == GL_LINE ? D3D11_FILL_WIREFRAME : D3D11_FILL_SOLID;
                 d.CullMode = !c.S.CullFace ? D3D11_CULL_NONE : c.S.CullMode == GL_FRONT ? D3D11_CULL_FRONT :
                              c.S.CullMode == GL_FRONT_AND_BACK ? D3D11_CULL_NONE : D3D11_CULL_BACK;
-                // Y çevirmesi sarımı ters çevirir (bkz. DxGL.h)
+                // The Y flip reverses the winding (see DxGL.h)
                 d.FrontCounterClockwise = c.S.FrontFace == GL_CW ? TRUE : FALSE;
                 if (c.S.PolygonOffsetFill)
                 {
@@ -795,7 +797,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 ctx->RSSetState(rs);
                 s_Bound.Raster = rs;
             }
-            // GL_FRONT_AND_BACK ayıklama: hiçbir üçgen çizilmez
+            // GL_FRONT_AND_BACK culling: no triangles are drawn
             if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && topology >= D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST)
                 return;
         }
@@ -863,8 +865,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                     rt.SrcBlendAlpha = ToBlend(c.S.BlendSrcA, true);
                     rt.DestBlendAlpha = ToBlend(c.S.BlendDstA, true);
                     rt.BlendOpAlpha = ToBlendOp(c.S.BlendEqA);
-                    rt.RenderTargetWriteMask = c.S.ColorMaskBits[i];   // R G B A bitleri D3D ile aynı
-                    // Gölgelendiricinin yazmadığı hedef korunur
+                    rt.RenderTargetWriteMask = c.S.ColorMaskBits[i];   // the R G B A bits are the same as D3D's
+                    // A target the shader does not write is kept
                     if (!(p->ColorOutputMask & (1u << i)))
                         rt.RenderTargetWriteMask = 0;
                 }
@@ -877,7 +879,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             }
         }
 
-        // ── Görünüm alanı / makas (bellek satırları GL satırlarıyla aynı) ──
+        // ── Viewport / scissor (the memory rows are the same as the GL rows) ──
         D3D11_VIEWPORT vp{ (float)c.S.Viewport[0], (float)c.S.Viewport[1], (float)std::max(1, c.S.Viewport[2]), (float)std::max(1, c.S.Viewport[3]), 0.0f, 1.0f };
         ctx->RSSetViewports(1, &vp);
         if (c.S.ScissorTest)
@@ -898,10 +900,11 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             {
                 Buffer* eb = GetBuffer(vao->ElementBuffer);
                 if (!eb || indexType == GL_UNSIGNED_BYTE)
-                    return;   // 8 bit indeks dolaylı çizimde genişletilemez
+                    return;   // 8-bit indices cannot be widened in an indirect draw
                 ctx->IASetIndexBuffer(GeometryBuffer(*eb), indexType == GL_UNSIGNED_SHORT ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
             }
-            // D3D11'de çoklu dolaylı çizim yok: komutlar tek tek (bağımsız değişken düzeni GL'in DrawElements / DrawArraysIndirectCommand'ı)
+            // No multi indirect draw in D3D11: the commands one by one (the argument layout is GL's DrawElements /
+            // DrawArraysIndirectCommand)
             for (GLsizei i = 0; i < ind->DrawCount; ++i)
             {
                 const UINT off = (UINT)(std::max<int64_t>(ind->Offset, 0) + (int64_t)i * ind->Stride);
@@ -919,7 +922,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 return;
             if (indexType == GL_UNSIGNED_BYTE)
             {
-                // 8 bit indeks D3D11'de yok: 16 bit'e genişletilmiş geçici arabellek
+                // No 8-bit indices in D3D11: a temporary buffer widened to 16 bits
 
                 const size_t start = (size_t)(uintptr_t)indices;
                 if (start + (size_t)count > eb->Shadow.size())
@@ -973,8 +976,9 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             GrowLevels(t, wanted);
         if (t.Levels < 2)
             return;
-        // Kendi küçültme geçişimiz (düzey ve katman başına): ID3D11DeviceContext::GenerateMips sürücüye bağlıdır,
-        // yalnızca MIP_AUTOGEN biçimlerinde çalışır ve bazı uygulamalarda (Wine) küp dokularda düzeyleri doldurmaz
+        // Our own downsampling pass (per level and layer): ID3D11DeviceContext::GenerateMips depends on the
+        // driver, works only with MIP_AUTOGEN formats and in some implementations (Wine) does not fill the levels
+        // of cube textures
         if (t.Depth || !EnsureHelpers())
             return;
         auto* dev = Core::Get().Device();
@@ -1052,14 +1056,14 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                                            &box);
                 return;
             }
-            // Ölçekli / çevrilmiş / çözümlemeli kopya: yardımcı çizim
+            // A scaled / flipped / resolving copy: a helper draw
             if (!EnsureHelpers())
                 return;
             ID3D11RenderTargetView* rtv = GetRTV(*dst, dLevel, dLayer);
             if (!rtv)
                 return;
             const float uv[4] = { (float)sx0 / (float)sw, (float)sy0 / (float)sh, (float)sx1 / (float)sw, (float)sy1 / (float)sh };
-            // Hedef dikdörtgen yönü UV ile birleştirilir (dx1 < dx0 ise UV ters)
+            // The target rectangle's direction is combined with the UV (UV reversed if dx1 < dx0)
             float uvAdj[4] = { uv[0], uv[1], uv[2], uv[3] };
             if (dx1 < dx0) std::swap(uvAdj[0], uvAdj[2]);
             if (dy1 < dy0) std::swap(uvAdj[1], uvAdj[3]);
@@ -1104,10 +1108,11 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 const bool full = std::min(sx0, sx1) == 0 && std::min(sy0, sy1) == 0 && std::max(sx0, sx1) == sw && std::max(sy0, sy1) == sh &&
                                   (int)dst->Width == sw && (int)dst->Height == sh;
                 if (full && sameSize && noFlip && src->Samples == dst->Samples && src->Format == dst->Format)
-                    ctx->CopyResource(dst->Image, src->Image);   // derinlik kaynakları yalnızca bütün olarak kopyalanır
+                    ctx->CopyResource(dst->Image, src->Image);   // depth resources are copied only as a whole
                 else if (src->Samples > 1 && dst->Samples == 1 && sameSize && noFlip && EnsureHelpers())
                 {
-                    // Çoklu örnek derinlik çözümleme: örnek 0, SV_Depth ile yazılır (şablon çözümlenmez)
+                    // Multisampled depth resolve: sample 0, written with SV_Depth (the stencil is not
+                    // resolved)
                     const float uv[4] = { 0, 0, 1, 1 };
                     HelperDraw(nullptr, GetDSV(*dst, 0, 0), dx0, dy0, dx1, dy1, uv, s_Helpers.PSDepthMS, GetSRV(*src), 2, false, true);
                 }
@@ -1119,10 +1124,10 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         InvalidateBound();
     }
 
-    // ── Hesaplama gölgelendiricisi (307): NIS, CMAA2, FSR 2, ışın izleme, GPU parçacıkları ──
-    // Sabit arabellekler, örnekleyiciler, salt okunur depolama SRV'leri (t#) ve yazılabilir UAV'ler (u#) CS aşamasına bağlanır. Renk hedefleri
-    // önce çözülür: hedef olarak bağlı doku CS'de SRV olarak okunamazdı (çalışma zamanı girişi boşaltır). D3D11, dispatch'ler ve çizimler
-    // arasındaki UAV bağımlılıklarını kendisi sıralar (glMemoryBarrier gerekmez)
+    // ── Compute shaders (307): NIS, CMAA2, FSR 2, ray tracing, GPU particles ──
+    // The constant buffers, samplers, read-only storage SRVs (t#) and writable UAVs (u#) are bound to the CS stage. The colour targets
+    // are unbound first: a texture bound as a target could not be read as an SRV in the CS (the runtime clears the input). D3D11 orders the UAV
+    // dependencies between dispatches and draws itself (no glMemoryBarrier needed)
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset)
     {
         auto& c = Ctx();
@@ -1282,7 +1287,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             ctx->DispatchIndirect(args, (UINT)std::max<int64_t>(indirectOffset, 0));
         else
             ctx->Dispatch(x, y, z);
-        // Kaynaklar çözülür: sonraki çizim aynı dokuyu SRV / hedef olarak bağlayabilsin
+        // The resources are unbound: so the next draw can bind the same texture as an SRV / target
         ID3D11ShaderResourceView* nullSrvs[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
         ID3D11UnorderedAccessView* nullUavs[D3D11_PS_CS_UAV_REGISTER_COUNT] = {};
         if (srvCount)
@@ -1293,8 +1298,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             tex->DefinedLevels |= 1u << level;
     }
 
-    void MemoryBarrierGL(GLbitfield) {}   // D3D11 UAV bağımlılıklarını kendisi sıralar
-    void TextureBarrierGL() {}   // 381: D3D11 hedef / kaynak bağımlılıklarını kendisi sıralar
+    void MemoryBarrierGL(GLbitfield) {}   // D3D11 orders the UAV dependencies itself
+    void TextureBarrierGL() {}   // 381: D3D11 orders the target / resource dependencies itself
 
     void DrawIndirectGL(GLenum mode, bool indexed, GLenum indexType, uint32_t indirectBuffer, int64_t offset, GLsizei drawCount, GLsizei stride,
                         uint32_t, int64_t)
@@ -1307,13 +1312,15 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         DrawImpl(mode, 0, 1, 1, indexed, indexType, nullptr, 0, &a);
     }
 
-    // D3D11'de dolaylı çizim sayısı (Count) yok: glMulti*IndirectCount bulunmaz, motor CPU yoluna düşer
+    // No indirect draw count (Count) in D3D11: glMulti*IndirectCount does not exist, the engine falls
+    // back to the CPU path
     bool BackendSupportsGL(const char* name)
     {
         return std::strcmp(name, "glMultiDrawElementsIndirectCount") != 0 && std::strcmp(name, "glMultiDrawArraysIndirectCount") != 0;
     }
 
-    // glFenceSync: gönderim başına olay sorgusu; işaretli mi diye sürücüyü beklemeden sorulur
+    // glFenceSync: an event query per submit; asked whether it is signalled without waiting for the
+    // driver
     uint64_t SubmitSerialGL()
     {
         auto& c = Ctx();
@@ -1343,7 +1350,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         return serial <= c.SyncCompleted;
     }
 
-    // GPU'ya ait arabellek: hazırlık arabelleğine kopyalanıp eşlenir (Map, GPU'nun bitirmesini bekler)
+    // A GPU-owned buffer: copied into a staging buffer and mapped (Map waits for the GPU to finish)
     bool ReadBufferGL(Buffer& b, size_t offset, size_t size, void* out)
     {
         if (!b.GpuOwned)
@@ -1389,7 +1396,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             core.Context()->CopySubresourceRegion(d, 0, (UINT)dstOffset, 0, 0, s, 0, &box);
             return true;
         }
-        // Aynı arabellek içinde: ara arabellek üzerinden (kaynak ve hedef alt kaynağı aynı olamaz)
+        // Within the same buffer: through an intermediate buffer (the source and target subresource
+        // cannot be the same)
         D3D11_BUFFER_DESC bd{};
         bd.ByteWidth = (UINT)((size + 15) & ~(size_t)15);
         bd.Usage = D3D11_USAGE_DEFAULT;
@@ -1422,7 +1430,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
     {
         auto& c = Ctx();
         auto& core = Core::Get();
-        // Sunum kopyası kaynak görünümü bağladığı için hedefler önce çözülür
+        // Since the present copy binds the source view, the targets are unbound first
         core.Context()->OMSetRenderTargets(0, nullptr, nullptr);
         EndRendering();
         core.Present(GetSRV(c.BackColor), c.BackColor.Width, c.BackColor.Height);

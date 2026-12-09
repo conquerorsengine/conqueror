@@ -13,7 +13,7 @@ namespace Conqueror
         // Color
         RGBA8,
         RED_INTEGER,
-        RGBA16F,     // HDR sahne rengi
+        RGBA16F,     // the HDR scene colour
         RGBA32F,
         RG16F,       // velocity / normal
         R16F,        // SSAO, luminance

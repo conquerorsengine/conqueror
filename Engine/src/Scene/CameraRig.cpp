@@ -257,7 +257,7 @@ namespace Conqueror
                 scene.SetEntityWorldPose(Entity{ h, &scene }, center, nullptr);
             }
 
-            // ── Sanal kameralar ──
+            // ── Virtual cameras ──
             uint32_t live = 0xFFFFFFFFu;
             int livePriority = -2147483647;
             const glm::vec2 mouseDelta = GameInput::GetMouseDelta();

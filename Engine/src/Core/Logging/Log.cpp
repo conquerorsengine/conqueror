@@ -215,7 +215,7 @@ namespace Conqueror
     }
 
     // -----------------------------------------------------------------------------------------
-    // Kurulum (Initialization)
+    // Setup (Initialization)
     // -----------------------------------------------------------------------------------------
     void Log::Init(const LogConfig& config)
     {
@@ -223,7 +223,7 @@ namespace Conqueror
         if constexpr (!Threads::Available)
             s_Config.UseAsyncLogger = false;   // Web (Threads off): no background logging thread
 
-        // Kilit gerektiren log sistemi (stdout)
+        // A log system that needs a lock (stdout)
         s_ConsoleSink = std::make_shared<ConsoleSink<std::mutex>>();
         if (s_Config.UseAsyncLogger)
             spdlog::init_thread_pool(config.AsyncQueueSize, config.AsyncNumThreads);
@@ -234,7 +234,7 @@ namespace Conqueror
         if (config.EnableConsole)
         {
             auto stdout_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-            // [Zaman] [Thread] [Logger] Mesaj
+            // [Time] [Thread] [Logger] Message
             stdout_sink->set_pattern("%^[%T] [T:%t] [%n] %v%$");
             logSinks.push_back(stdout_sink);
 #ifdef __ANDROID__
@@ -333,7 +333,7 @@ namespace Conqueror
     }
 
     // -----------------------------------------------------------------------------------------
-    // Kategori ve Etiketler
+    // Categories and Tags
     // -----------------------------------------------------------------------------------------
     void Log::RegisterCategory(const std::string& name, LogLevel level)
     {

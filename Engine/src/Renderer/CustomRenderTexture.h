@@ -27,7 +27,7 @@ namespace Conqueror
         glm::vec4 InitColor{ 0.0f, 0.0f, 0.0f, 1.0f };
         std::string InitTexture;       // InitColor if empty
         bool DoubleBuffered = true;
-        bool Repeat = false;           // doku sarma (kenarlar)
+        bool Repeat = false;           // texture wrapping (edges)
     };
 
     namespace CustomRenderTextures

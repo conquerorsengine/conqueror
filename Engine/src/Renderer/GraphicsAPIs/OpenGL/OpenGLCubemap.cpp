@@ -24,7 +24,8 @@ namespace Conqueror
 
     OpenGLCubemap::OpenGLCubemap(const std::string faces[6])
     {
-        // Yol: ilk yüz (Cubemap varlığından gelince SetPath ile .cqcubemap olur); nullptr: boş küp (yansıma yoklaması)
+        // Path: the first face (it becomes the .cqcubemap with SetPath when coming from a Cubemap asset); nullptr: an
+        // empty cube (reflection probe)
         m_Path = faces ? faces[0] : std::string();
         LoadFromFaces(faces);
     }
@@ -47,10 +48,10 @@ namespace Conqueror
 
     namespace
     {
-        // Panoramadan küp haritası karenin ortasında da oluşturulur (script Start'ında SceneSetSkybox: sahnenin framebuffer'ı bağlıyken).
-        // Dönüştürme kendi framebuffer'ını, viewport'unu, programını ve köşe dizisini bağlar; çağırana ait GL durumu aynen geri konur.
-        // Eskiden framebuffer 0'a ve 512x512 viewport'a bırakılıyordu: Play'in ilk karesi boş (siyah) çiziliyor, TAA bu kareyi geçmişe
-        // yazıp görüntüyü ~3 saniyede siyahtan açıyordu (Archviz şablonu)
+        // A cube map from a panorama is also created in the middle of a frame (SceneSetSkybox in a script's Start: while the scene's
+        // framebuffer is bound). The conversion binds its own framebuffer, viewport, program and vertex array; the GL state belonging to
+        // the caller is put back as it was. It used to be left at framebuffer 0 and a 512x512 viewport: Play's first frame was drawn
+        // empty (black), TAA wrote this frame into the history and faded the image in from black over ~3 seconds (the Archviz template)
         struct CaptureStateGuard
         {
             GLint DrawFramebuffer{}, ReadFramebuffer{}, Renderbuffer{}, Viewport[4]{}, Program{}, VertexArray{}, ArrayBuffer{};
@@ -77,7 +78,8 @@ namespace Conqueror
                 Blend = glIsEnabled(GL_BLEND);
                 Scissor = glIsEnabled(GL_SCISSOR_TEST);
                 StencilTest = glIsEnabled(GL_STENCIL_TEST);
-                // Dönüştürme her yüzün tamamını yazar: önceki çizimin kırpma / harmanlama / ayıklama / maske ayarları ona karışmasın
+                // The conversion writes the whole of every face: so the previous draw's scissor / blend / cull / mask settings do
+                // not interfere with it
                 glDisable(GL_SCISSOR_TEST);
                 glDisable(GL_BLEND);
                 glDisable(GL_CULL_FACE);
@@ -113,10 +115,11 @@ namespace Conqueror
     void OpenGLCubemap::ConvertEquirectangularToCubemap(const std::string& path, uint32_t resolution)
     {
         const CaptureStateGuard stateGuard;
-        // HDR texture yükle
+        // Load the HDR texture
         const StbFlipScope stbFlip(true);
         int width, height, channels;
-        // Her zaman 3 kanal iste: alfa kanallı (RGBA) PNG/JPG'ler GL_RGB yüklemesinde satırları kaydırıyordu
+        // Always ask for 3 channels: PNG/JPGs with an alpha channel (RGBA) shifted the rows in a GL_RGB
+        // upload
         float* data = stbi_loadf(path.c_str(), &width, &height, &channels, 3);
 
         if (!data)
@@ -127,15 +130,15 @@ namespace Conqueror
 
         CQ_CORE_INFO("Loaded HDR: {0} ({1}x{2}, {3} channels)", path, width, height, channels);
 
-        // HDR gökyüzleri göreli birimlerle gelir (ortalama 0.5 de olabilir 50 de). Unreal bunu otomatik
-        // pozlamayla çözer; burada yüklerken alan ağırlıklı medyan parlaklık ~0.45 olacak şekilde ölçeklenir
-        // (0.25 ufku düzeltiyordu ama gökyüzünü fazla karartıyordu).
-        // Gökyüzü ve ondan üretilen ortam ışığı birlikte ölçeklendiği için sahne tutarlı kalır; ince ayar
-        // Lighting panelindeki Skybox Exposure ile yapılır. LDR (PNG/JPG) görüntüler olduğu gibi kalır.
+        // HDR skies come in relative units (the mean may be 0.5 or 50). Unreal solves this with auto
+        // exposure; here at load time they are scaled so the area-weighted median brightness is ~0.45 (0.25
+        // fixed the horizon but darkened the sky too much). Since the sky and the ambient light produced
+        // from it are scaled together, the scene stays consistent; fine tuning is done with Skybox Exposure
+        // in the Lighting panel. LDR (PNG/JPG) images stay as they are.
         if (stbi_is_hdr(path.c_str()) && width > 0 && height > 0)
         {
             const int step = std::max(1, (int)std::sqrt((double)width * height / 200000.0));
-            std::vector<std::pair<float, float>> samples;   // (parlaklık, alan ağırlığı)
+            std::vector<std::pair<float, float>> samples;   // (brightness, area weight)
             samples.reserve((size_t)(width / step + 1) * (height / step + 1));
             double totalWeight = 0.0;
             for (int y = 0; y < height; y += step)
@@ -171,15 +174,16 @@ namespace Conqueror
             }
         }
 
-        // RGB16F en çok 65504 tutar: güneşli HDR'lerde (puresky) güneş pikselleri sonsuza taşar, filtrelenmiş ortam
-        // ışığı NaN olur ve tüm sahne siyah görünür. Değerler sınırlanır (güneş yine çok parlak kalır), NaN atılır.
+        // RGB16F holds at most 65504: in sunny HDRs (puresky) the sun pixels overflow to infinity, the filtered
+        // ambient light becomes NaN and the whole scene looks black. The values are clamped (the sun still stays
+        // very bright), NaNs are dropped.
         {
             const size_t count = (size_t)width * height * 3;
             for (size_t i = 0; i < count; ++i)
                 data[i] = std::isfinite(data[i]) ? std::clamp(data[i], 0.0f, 20000.0f) : 0.0f;
         }
 
-        // Equirectangular texture oluştur
+        // Create the equirectangular texture
         uint32_t hdrTexture;
         glGenTextures(1, &hdrTexture);
         glBindTexture(GL_TEXTURE_2D, hdrTexture);
@@ -191,7 +195,7 @@ namespace Conqueror
 
         stbi_image_free(data);
 
-        // Cubemap oluştur
+        // Create the cubemap
         glGenTextures(1, &m_RendererID);
         glBindTexture(GL_TEXTURE_CUBE_MAP, m_RendererID);
         for (uint32_t i = 0; i < 6; i++)
@@ -215,13 +219,13 @@ namespace Conqueror
             glm::lookAt(glm::vec3(0.0f), glm::vec3( 0.0f,  0.0f, -1.0f), glm::vec3(0.0f, -1.0f,  0.0f))
         };
 
-        // Conversion shader yükle
+        // Load the conversion shader
         auto conversionShader = Shader::Create("Engine/src/Shaders/3D/EquirectangularToCubemap.cqsh");
         conversionShader->Bind();
         conversionShader->SetInt("u_EquirectangularMap", 0);
         conversionShader->SetMat4("u_Projection", captureProjection);
 
-        // Cube mesh oluştur
+        // Create the cube mesh
         float cubeVertices[] = {
             -1.0f,  1.0f, -1.0f,  -1.0f, -1.0f, -1.0f,   1.0f, -1.0f, -1.0f,
              1.0f, -1.0f, -1.0f,   1.0f,  1.0f, -1.0f,  -1.0f,  1.0f, -1.0f,
@@ -246,7 +250,7 @@ namespace Conqueror
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
 
-        // Framebuffer oluştur
+        // Create the framebuffer
         uint32_t captureFBO, captureRBO;
         glGenFramebuffers(1, &captureFBO);
         glGenRenderbuffers(1, &captureRBO);
@@ -255,7 +259,7 @@ namespace Conqueror
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, resolution, resolution);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, captureRBO);
 
-        // Equirectangular'ı cubemap'e convert et
+        // Convert the equirectangular to the cubemap
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, hdrTexture);
 
@@ -285,7 +289,7 @@ namespace Conqueror
 
     void OpenGLCubemap::LoadFromFaces(const std::string faces[6])
     {
-        const CaptureStateGuard stateGuard;   // karenin ortasında oluşturulabilir: çağıranın doku bağlamaları korunur
+        const CaptureStateGuard stateGuard;   // may be created in the middle of a frame: the caller's texture bindings are kept
         glGenTextures(1, &m_RendererID);
         glBindTexture(GL_TEXTURE_CUBE_MAP, m_RendererID);
         glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -298,7 +302,8 @@ namespace Conqueror
             return;
         }
 
-        // Yüzler: HDR (float) ya da LDR (sRGB); boyutlar farklıysa en büyük kare boyuta ölçeklenir, eksik yüz gri olur
+        // Faces: HDR (float) or LDR (sRGB); if the sizes differ they are scaled to the largest square size, a missing
+        // face becomes grey
         struct Face
         {
             std::vector<float> Hdr;
@@ -306,7 +311,7 @@ namespace Conqueror
             int W = 0, H = 0;
         };
         Face loaded[6];
-        const StbFlipScope stbFlip(false);   // küp yüzleri OpenGL kuralında üstten başlar
+        const StbFlipScope stbFlip(false);   // cube faces start from the top in the OpenGL convention
         int size = 0;
         for (int i = 0; i < 6; ++i)
         {
@@ -351,7 +356,7 @@ namespace Conqueror
                 else
                     for (size_t k = 0; k < src.size(); ++k)
                     {
-                        // sRGB -> doğrusal (HDR akışında gökyüzü doğru parlaklıkta)
+                        // sRGB -> linear (the sky at the correct brightness in the HDR flow)
                         const float v = f.Ldr[k] / 255.0f;
                         src[k] = (k % 4 == 3) ? v : (v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f));
                     }

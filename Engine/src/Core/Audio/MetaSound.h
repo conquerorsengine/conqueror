@@ -21,8 +21,8 @@ namespace Conqueror
         bool Spatialize = true;
         float MinDistance = 1.0f;
         float MaxDistance = 50.0f;
-        std::string Group = "SFX";            // Audio Mixer grubu (yoksa Master)
-        // Bilgi
+        std::string Group = "SFX";            // the Audio Mixer group (Master if missing)
+        // Info
         bool Playing = false;
         float PeakLevel = 0.0f;               // peak of the last audio block
         bool AutoStarted = false;             // Play On Awake done in this session

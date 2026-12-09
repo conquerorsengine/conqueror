@@ -4,7 +4,7 @@
 
 namespace Conqueror
 {
-    // Scene serializer icin lightmap verileri
+    // Lightmap data for the scene serializer
     struct LightmapData
     {
         bool HasLightmap = false;

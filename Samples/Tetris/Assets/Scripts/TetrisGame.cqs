@@ -1,20 +1,20 @@
 using nativebridge;
 
-// Conqueror's Engine — Tetris örneği.
-// Modern kurallar: SRS dönüş + duvar tekmeleri, 7'li torba, tutma (hold), hayalet parça, kilit gecikmesi,
-// DAS/ARR, T-spin (3 köşe kuralı), back-to-back, kombo, mükemmel temizlik, seviye/yerçekimi eğrisi.
+// Conqueror's Engine — the Tetris sample. Modern rules: SRS rotation + wall kicks, a 7-bag, hold, a ghost
+// piece, lock delay, DAS/ARR, T-spin (the 3-corner rule), back-to-back, combo, perfect clear, a level /
+// gravity curve.
 script TetrisGame : ConquerorScript
 {
-    [Tooltip("Delayed auto shift: yan tuş basılı tutulunca tekrar başlamadan önceki süre (s)")]
+    [Tooltip("Delayed auto shift: the time before the repeat starts while a side key is held (s)")]
     [Range(0.05, 0.4)]
     public float das = 0.16;
-    [Tooltip("Auto repeat rate: tekrar aralığı (s); 0 = anında duvara")]
+    [Tooltip("Auto repeat rate: the repeat interval (s); 0 = straight to the wall")]
     [Range(0, 0.1)]
     public float arr = 0.033;
-    [Tooltip("Yumuşak düşüşte yerçekimi çarpanı")]
+    [Tooltip("The gravity multiplier in a soft drop")]
     [Range(5, 60)]
     public float softDropFactor = 20;
-    [Tooltip("Zemine değen parçanın kilitlenmeden önce beklediği süre (s)")]
+    [Tooltip("The time a piece touching the ground waits before it locks (s)")]
     [Range(0.1, 2)]
     public float lockDelay = 0.5;
     public int maxLockResets = 15;
@@ -22,15 +22,15 @@ script TetrisGame : ConquerorScript
     public int startLevel = 1;
     public bool showGhost = true;
 
-    // ---------------------------------------------------------------- Sabitler / veri
+    // ---------------------------------------------------------------- Constants / data
     private var shapes = [];
     private var colors = [];
     private var kicksJLSTZ = {};
     private var kicksI = {};
     private var garbageColor = null;
 
-    // ---------------------------------------------------------------- Durum
-    // 0 başlık, 1 geri sayım, 2 oyun, 3 satır silme, 4 duraklatma, 5 bitiş animasyonu, 6 bitiş ekranı
+    // ---------------------------------------------------------------- State
+    // 0 title, 1 countdown, 2 game, 3 line clear, 4 pause, 5 game over animation, 6 game over screen
     private int state = 0;
     private float stateTime = 0;
     private var board = [];
@@ -75,7 +75,7 @@ script TetrisGame : ConquerorScript
     private bool pendingPerfect = false;
     private int pendingLines = 0;
 
-    // ---------------------------------------------------------------- Varlıklar
+    // ---------------------------------------------------------------- Entities
     private int field = -1;
     private int cam = -1;
     private int sparks = -1;
@@ -93,7 +93,7 @@ script TetrisGame : ConquerorScript
     private var rainIds = [];
     private var rain = [];
 
-    // ---------------------------------------------------------------- Efektler
+    // ---------------------------------------------------------------- Effects
     private float shake = 0;
     private float popupTime = -1;
     private float popupDuration = 1.4;
@@ -104,7 +104,7 @@ script TetrisGame : ConquerorScript
     private var flashCells = [];
     private float flashTime = 0;
 
-    // ---------------------------------------------------------------- Menü / ayarlar
+    // ---------------------------------------------------------------- Menu / settings
     private var menuButtons = [];
     private int menuIndex = 0;
     private float musicVol = 0.7;
@@ -112,7 +112,7 @@ script TetrisGame : ConquerorScript
     private var padPrev = {};
     private bool demoMode = false;
 
-    // ================================================================ Yaşam döngüsü
+    // ================================================================ Life cycle
     func Start()
     {
         DefineData();
@@ -157,7 +157,7 @@ script TetrisGame : ConquerorScript
     // ================================================================ Veri
     func DefineData()
     {
-        // SRS durumları (sütun, satır; satır aşağı doğru) — sıra: I O T S Z J L
+        // SRS states (column, row; row going down) — order: I O T S Z J L
         shapes = [
             [[[0,1],[1,1],[2,1],[3,1]], [[2,0],[2,1],[2,2],[2,3]], [[0,2],[1,2],[2,2],[3,2]], [[1,0],[1,1],[1,2],[1,3]]],
             [[[1,0],[2,0],[1,1],[2,1]], [[1,0],[2,0],[1,1],[2,1]], [[1,0],[2,0],[1,1],[2,1]], [[1,0],[2,0],[1,1],[2,1]]],
@@ -173,7 +173,7 @@ script TetrisGame : ConquerorScript
             {r: 1.00, g: 0.60, b: 0.16}
         ];
         garbageColor = {r: 0.42, g: 0.45, b: 0.58};
-        // Duvar tekmeleri (x sağa, y yukarı)
+        // Wall kicks (x right, y up)
         kicksJLSTZ = {
             "01": [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]], "10": [[0,0],[1,0],[1,-1],[0,2],[1,2]],
             "12": [[0,0],[1,0],[1,-1],[0,2],[1,2]],     "21": [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]],
@@ -188,7 +188,7 @@ script TetrisGame : ConquerorScript
         };
     }
 
-    // ================================================================ Kurulum
+    // ================================================================ Setup
     func BuildBoardSprites()
     {
         var tBlock = FindEntity("BlockTemplate");
@@ -286,7 +286,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Yardımcılar
+    // ================================================================ Helpers
     func CellX(x) { return -4.5 + x; }
     func CellY(y) { return -9.5 + y; }
 
@@ -340,7 +340,7 @@ script TetrisGame : ConquerorScript
         return $"{int(m)}:{int(r):D2}";
     }
 
-    // ---------------------------------------------------------------- Girdi
+    // ---------------------------------------------------------------- Input
     func Key(a, b) { return IsKeyPressed(a) || (b != "" && IsKeyPressed(b)); }
     func KeyDown(a, b) { return IsKeyDown(a) || (b != "" && IsKeyDown(b)); }
 
@@ -360,7 +360,7 @@ script TetrisGame : ConquerorScript
 
     func ConfirmPressed() { return KeyDown("Enter", "Space") || PadDown(0) || PadDown(7); }
 
-    // ================================================================ Başlık ekranı
+    // ================================================================ Title screen
     func EnterTitle()
     {
         state = 0;
@@ -384,7 +384,7 @@ script TetrisGame : ConquerorScript
 
     func UpdateTitle(dt)
     {
-        // Logo dalgalanması
+        // Logo wave
         for (var i = 0; i < logoIds.Count; i++)
         {
             var b = logoBase[i];
@@ -419,7 +419,7 @@ script TetrisGame : ConquerorScript
                 r.speed = random(1.2, 2.6);
                 r.size = random(0.55, 0.95);
             }
-            // Ortadaki logo/menü alanını boş bırak
+            // Leave the logo / menu area in the middle empty
             var cells = shapes[r.type][0];
             var cc = colors[r.type];
             var fade = MathAbs(r.x) < 13 ? 0.10 : 0.28;
@@ -434,7 +434,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Oyun başlangıcı
+    // ================================================================ Game start
     func StartGame()
     {
         foreach (var e in logoIds) { EntitySetActive(e, false); }
@@ -471,7 +471,7 @@ script TetrisGame : ConquerorScript
         state = 1;
         stateTime = 0;
         countdownStep = -1;
-        // Önceki oyunun "GO!" sönmesi yeni geri sayımı silmesin
+        // So the previous game's "GO!" fade does not erase the new countdown
         goFade = -1;
         UISetTextColor("CountdownText", 0.92, 0.95, 1.0, 1);
         menuButtons = [];
@@ -514,7 +514,7 @@ script TetrisGame : ConquerorScript
             }
             else
             {
-                // GO: oyun başlar; yazının sönmesi ve büyüme animasyonu UpdateEffects'te
+                // GO: the game starts; the text's fade and grow animation in UpdateEffects
                 UISetText("CountdownText", "GO!");
                 UISetScale("CountdownText", 1.5);
                 goFade = 0;
@@ -531,7 +531,7 @@ script TetrisGame : ConquerorScript
         UISetScale("CountdownText", 1.0 + 0.5 * MathExp(-t * 9.0));
     }
 
-    // ================================================================ Parça yönetimi
+    // ================================================================ Piece management
     func SpawnNext()
     {
         var t = queue[0];
@@ -558,7 +558,7 @@ script TetrisGame : ConquerorScript
             StartGameOver();
             return;
         }
-        // Kılavuz: doğduktan hemen sonra bir sıra düşer
+        // Guide: drops one row right after spawning
         if (Fits(cur, rot, px, py - 1)) { py -= 1; }
         lowestY = py;
         var cc = colors[cur];
@@ -613,7 +613,7 @@ script TetrisGame : ConquerorScript
 
     func OnPieceMoved()
     {
-        // Zemindeyken hareket kilit süresini sıfırlar (sınırlı sayıda)
+        // While on the ground a move resets the lock time (a limited number of times)
         if (!Fits(cur, rot, px, py - 1) && lockResets < maxLockResets)
         {
             lockTimer = 0;
@@ -637,7 +637,7 @@ script TetrisGame : ConquerorScript
         }
         if (dist > 0) { lastRotate = false; }
         score += dist * 2;
-        // Düşüş izi
+        // Drop trail
         foreach (var c in shapes[cur][rot])
         {
             var x = px + c[0];
@@ -726,7 +726,7 @@ script TetrisGame : ConquerorScript
             StartGameOver();
             return;
         }
-        // Tam satırlar
+        // Full rows
         clearRows = [];
         for (var y = 0; y < 22; y++)
         {
@@ -805,7 +805,7 @@ script TetrisGame : ConquerorScript
         }
         score += pts;
 
-        // Mükemmel temizlik: silinecek satırlar dışında tahtada blok kalmayacak mı?
+        // Perfect clear: will no blocks be left on the board apart from the rows to clear?
         pendingPerfect = false;
         if (n > 0)
         {
@@ -822,7 +822,7 @@ script TetrisGame : ConquerorScript
             }
         }
 
-        // Ses ve yazılar
+        // Sounds and texts
         if (tspin > 0) { Sfx("tspin", 0.9, 1.0); }
         if (n == 4) { Sfx("tetris", 1.0, 1.0); }
         else if (n == 3) { Sfx("clear3", 0.9, 1.0); }
@@ -862,7 +862,7 @@ script TetrisGame : ConquerorScript
         UpdateHud(false);
     }
 
-    // ================================================================ Satır silme
+    // ================================================================ Line clear
     func StartClearFx()
     {
         var n = clearRows.Count;
@@ -894,7 +894,7 @@ script TetrisGame : ConquerorScript
                 for (var x = 0; x < 10; x++)
                 {
                     var id = cellIds[y * 10 + x];
-                    // Ortadan dışarı doğru küçülerek kaybol
+                    // Disappear by shrinking from the middle outward
                     var d = MathAbs(x - 4.5) / 4.5;
                     var s = MathMax(0.0, MathMin(1.0, k * 1.6 - d * 0.6));
                     EntitySetScale(id, s, s, 1);
@@ -904,7 +904,7 @@ script TetrisGame : ConquerorScript
         }
         if (clearTime >= clearDuration)
         {
-            // Satırları kaldır, üsttekileri indir
+            // Remove the rows, bring the ones above down
             var kept = [];
             for (var y = 0; y < 22; y++)
             {
@@ -923,7 +923,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Oyun döngüsü
+    // ================================================================ Game loop
     func UpdatePlaying(dt)
     {
         playTime += dt;
@@ -941,7 +941,7 @@ script TetrisGame : ConquerorScript
         }
         if (cur < 0) { return; }
 
-        // Döndürme / tutma / sert düşüş
+        // Rotate / hold / hard drop
         if (KeyDown("Up", "X") || KeyDown("W", "") || PadDown(0)) { TryRotate(1); }
         if (KeyDown("Z", "LeftControl") || PadDown(1)) { TryRotate(-1); }
         if (KeyDown("C", "LeftShift") || PadDown(4) || PadDown(5))
@@ -957,7 +957,7 @@ script TetrisGame : ConquerorScript
 
         UpdateDas(dt, true);
 
-        // Yerçekimi (yumuşak düşüşte hızlı)
+        // Gravity (fast while soft dropping)
         var soft = Key("Down", "S") || Pad(13);
         var interval = GravityInterval();
         if (soft) { interval = MathMin(interval, interval / softDropFactor); }
@@ -982,7 +982,7 @@ script TetrisGame : ConquerorScript
             }
         }
 
-        // Kilit gecikmesi
+        // Lock delay
         if (!Fits(cur, rot, px, py - 1))
         {
             lockTimer += dt;
@@ -1040,7 +1040,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Çizim
+    // ================================================================ Drawing
     func RenderBoard(force)
     {
         for (var y = 0; y < 20; y++)
@@ -1068,7 +1068,7 @@ script TetrisGame : ConquerorScript
     {
         if (cur < 0) { return; }
         var cells = shapes[cur][rot];
-        // Hayalet: aşağı düşürülmüş konum
+        // Ghost: the position dropped down
         var gy = py;
         while (Fits(cur, rot, px, gy - 1)) { gy--; }
         for (var i = 0; i < 4; i++)
@@ -1138,7 +1138,7 @@ script TetrisGame : ConquerorScript
         if (force) { UISetText("ScoreValue", "0"); }
     }
 
-    // ================================================================ Efektler
+    // ================================================================ Effects
     func ShowPopup(text, sub, color)
     {
         UISetText("PopupText", text);
@@ -1149,7 +1149,7 @@ script TetrisGame : ConquerorScript
 
     func UpdateEffects(dt)
     {
-        // Ekran sarsıntısı
+        // Screen shake
         if (shake > 0.001)
         {
             EntitySetPosition(cam, random(-1.0, 1.0) * shake, random(-1.0, 1.0) * shake, 10);
@@ -1161,7 +1161,7 @@ script TetrisGame : ConquerorScript
             EntitySetPosition(cam, 0, 0, 10);
         }
 
-        // Patlama yazısı: büyüyerek gelir, sonda söner
+        // Burst text: comes in growing, fades out at the end
         if (popupTime >= 0)
         {
             popupTime += dt;
@@ -1179,8 +1179,9 @@ script TetrisGame : ConquerorScript
             }
         }
 
-        // Geri sayım yazısı ("GO!") oyun başlayınca söner. Kendi sayacıyla: kare süresi ne olursa olsun
-        // sonunda mutlaka temizlenir (yavaş / düzensiz karelerde eşik atlanıp yazı soluk kalıyordu)
+        // The countdown text ("GO!") fades out when the game starts. With its own counter: it is always
+        // cleared at the end whatever the frame time (on slow / uneven frames the threshold was skipped
+        // and the text stayed faded)
         if (goFade >= 0)
         {
             goFade += dt;
@@ -1196,7 +1197,7 @@ script TetrisGame : ConquerorScript
             }
         }
 
-        // Kilitlenen parçanın parlaması
+        // The glow of the locked piece
         if (flashTime > 0 && state != 3)
         {
             flashTime -= dt;
@@ -1211,7 +1212,7 @@ script TetrisGame : ConquerorScript
             }
         }
 
-        // Seviye atlayınca çerçeve parlaması
+        // A frame glow on level up
         if (frameFlash > 0)
         {
             frameFlash = MathMax(0.0, frameFlash - dt * 1.6);
@@ -1219,7 +1220,7 @@ script TetrisGame : ConquerorScript
             EntitySetColor(frame, frameColor.r * f, frameColor.g * f, frameColor.b * f, 1);
         }
 
-        // Puan sayacı yumuşak artar
+        // The score counter rises smoothly
         if (state >= 2 && state <= 6)
         {
             displayScore += (score - displayScore) * MathMin(1.0, dt * 10.0);
@@ -1229,7 +1230,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Duraklatma
+    // ================================================================ Pause
     func EnterPause()
     {
         state = 4;
@@ -1286,7 +1287,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Oyun sonu
+    // ================================================================ Game over
     func StartGameOver()
     {
         state = 5;
@@ -1301,7 +1302,7 @@ script TetrisGame : ConquerorScript
 
     func UpdateGameOverFill(dt)
     {
-        // Alttan yukarı gri dolum
+        // A grey fill from the bottom up
         var rows = MathMin(20, MathFloor(stateTime / 0.045));
         for (var y = 0; y < rows; y++)
         {
@@ -1356,7 +1357,7 @@ script TetrisGame : ConquerorScript
         UISetTextColor("NewRecord", 1.0, 0.85, 0.3, pulse);
     }
 
-    // ================================================================ Test kancaları (otomasyon: script call Game Debug...)
+    // ================================================================ Test hooks (automation: script call Game Debug...)
     func DebugFillRows(rows, holeX)
     {
         for (var y = 0; y < rows; y++)
@@ -1366,7 +1367,7 @@ script TetrisGame : ConquerorScript
         RenderBoard(true);
     }
 
-    // Alt 4 satır (holeX sütunu boş) + dikey I: sert düşüşte TETRIS
+    // The bottom 4 rows (the holeX column empty) + a vertical I: a TETRIS on a hard drop
     func DebugPrepareTetris()
     {
         DebugFillRows(4, 9);
@@ -1377,7 +1378,8 @@ script TetrisGame : ConquerorScript
         RenderActive();
     }
 
-    // Klasik T-spin double: satır 0 (x=4 boş), satır 1 (x=3..5 boş), (3,2) çıkıntı; T aşağı bakar
+    // A classic T-spin double: row 0 (x=4 empty), row 1 (x=3..5 empty), an overhang at (3,2); T
+    // facing down
     func DebugTSpinDouble()
     {
         for (var i = 0; i < 220; i++) { board[i] = 0; }
@@ -1409,7 +1411,7 @@ script TetrisGame : ConquerorScript
 
     func DebugState() { return $"state={state} cur={cur} hold={holdType} lines={lines} score={score} level={level} b2b={backToBack} combo={combo}"; }
 
-    // ================================================================ Klavye ile menü
+    // ================================================================ Menu with the keyboard
     func SetMenu(buttons)
     {
         menuButtons = buttons;
@@ -1435,11 +1437,11 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // Seçilen düğme adı (Enter / A) ya da ""
+    // The chosen button name (Enter / A) or ""
     func UpdateMenu()
     {
         if (menuButtons.Count == 0) { return ""; }
-        // Fare üzerine gelince seçimi izle
+        // Follow the selection when the mouse hovers
         for (var i = 0; i < menuButtons.Count; i++)
         {
             if (UIIsHovered(menuButtons[i]) && i != menuIndex)

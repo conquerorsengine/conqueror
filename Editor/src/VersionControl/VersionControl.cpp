@@ -296,7 +296,7 @@ namespace Conqueror::Editor::VersionControl
         }
     }
 
-    // ------------------------------------------------------------------ Detail (VersionControlOps.cpp ile ortak)
+    // ------------------------------------------------------------------ Detail (shared with VersionControlOps.cpp)
     namespace Detail
     {
         std::string Quote(const std::string& s)

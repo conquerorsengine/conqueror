@@ -299,7 +299,7 @@ namespace Conqueror::Editor
                     m_SceneChanged = true;
                 if (done)
                     done(r);
-                VC::Refresh(false);   // Content Browser / Inspector durum simgeleri
+                VC::Refresh(false);   // the Content Browser / Inspector status icons
                 RefreshAll();
                 if (history && m_HistoryLoaded)
                     LoadHistory();
@@ -1148,7 +1148,7 @@ namespace Conqueror::Editor
             ImGui::EndDisabled();
         }
 
-        // ---- Dallar
+        // ---- Branches
         Section("Branches");
         const float tableHeight = std::max(90.0f, ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeightWithSpacing() * 4.5f);
         if (ImGui::BeginTable("##branches", 4, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable,
@@ -1221,7 +1221,7 @@ namespace Conqueror::Editor
         }
         ImGui::EndDisabled();
 
-        // ---- Uzak depolar
+        // ---- Remotes
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("Remotes:");
         ImGui::SameLine();
@@ -1424,7 +1424,7 @@ namespace Conqueror::Editor
         ImGui::End();
     }
 
-    // ------------------------------------------------------------------ Otomasyon
+    // ------------------------------------------------------------------ Automation
 
     void VersionControlPanel::RegisterAutomation()
     {

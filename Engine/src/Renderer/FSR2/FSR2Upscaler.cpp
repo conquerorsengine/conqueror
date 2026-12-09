@@ -120,7 +120,7 @@ namespace Conqueror
         d.output = FSR2GL::GetTextureResource(p.Output, p.DisplayWidth, p.DisplayHeight, p.OutputFormat, L"FSR2_Output");
         d.output.state = FFX_RESOURCE_STATE_UNORDERED_ACCESS;
         d.jitterOffset = { p.JitterPixels.x, p.JitterPixels.y };
-        d.motionVectorScale = { (float)p.RenderWidth, (float)p.RenderHeight };   // doku uv birimi -> FSR 2 sabiti 1
+        d.motionVectorScale = { (float)p.RenderWidth, (float)p.RenderHeight };   // texture uv units -> FSR 2 constant 1
         d.renderSize = { p.RenderWidth, p.RenderHeight };
         d.enableSharpening = p.Sharpen;
         d.sharpness = std::clamp(p.Sharpness, 0.0f, 1.0f);

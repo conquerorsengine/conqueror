@@ -48,10 +48,10 @@ namespace Conqueror
             return;
         }
 
-        // Font boyutu ayarla (48 pixel)
+        // Set the font size (48 pixels)
         FT_Set_Pixel_Sizes(face, 0, 48);
         
-        // FreeType library ve face'i sakla
+        // Keep the FreeType library and face
         m_FTLibrary = ft;
         m_Face = face;
 

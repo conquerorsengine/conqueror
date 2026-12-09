@@ -1,6 +1,6 @@
 // Third Person Shooter (like CryEngine TPS / Unreal Lyra): over-the-shoulder camera, right click to aim,
 // left click to fire, AI shooters, an arena with cover.
-// @EditorCamera 52 35 0 0 1 0   (proje açıldığında editör görünümü: uzaklık, eğim, yön, odak)
+// @EditorCamera 52 35 0 0 1 0   (the editor view when the project opens: distance, pitch, yaw, focus)
 OutdoorLighting(-40, 150);
 ShooterFX();
 CombatArena(GRID, GRID_DARK, GRID, GRID_ORANGE);

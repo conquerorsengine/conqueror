@@ -20,7 +20,7 @@ namespace Conqueror
         float DistanceFromPlaneFadeEnd = 1.0f;   // m: surfaces farther than this from the plane get no reflection
         float NormalDistortionStrength = 0.03f;
         float MaxRoughness = 0.6f;            // rougher surfaces stay with the sky reflection
-        // Bilgi
+        // Info
         int Renders = 0;
     };
 

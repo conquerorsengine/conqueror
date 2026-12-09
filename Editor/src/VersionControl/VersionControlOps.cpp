@@ -1,7 +1,8 @@
-// Version Control penceresinin git / p4 işlemleri (Unity Version Control, Unreal Source Control karşılığı). Hepsi eşzamanlı ve
-// iş parçacığı güvenli: yalnız verilen Context'i kullanır (proje / ayar okumaz, ImGui'ye dokunmaz). Git komutları depo kökünde, depo
-// köküne göre yollarla çalışır (porcelain / diff-tree çıktıları da köke göredir); Perforce komutları proje klasöründe, yerel mutlak
-// yollarla. Dosya listeleri geçici dosyadan verilir (git --pathspec-from-file, p4 -x): uzun listeler komut satırı sınırına takılmaz.
+// The git / p4 operations of the Version Control window (the counterpart of Unity Version Control, Unreal Source Control). All
+// synchronous and thread-safe: they use only the given Context (they do not read the project / settings, do not touch ImGui). Git
+// commands run at the repository root with paths relative to the repository root (the porcelain / diff-tree outputs are relative to
+// the root too); Perforce commands in the project folder, with local absolute paths. File lists are given through a temporary file
+// (git --pathspec-from-file, p4 -x): long lists do not hit the command line limit.
 #include "VersionControl.h"
 #include "VersionControlDetail.h"
 
@@ -25,9 +26,10 @@ namespace Conqueror::Editor::VersionControl
 
     namespace
     {
-        // Renksiz, tırnaksız yol, sayfalayıcısız, isteğe bağlı kilitsiz (arka plan durumu ile çakışmasın), yollar desen değil düz ad
+        // Uncoloured, unquoted paths, no pager, optionally lock-free (so it does not clash with the background status), paths as
+        // plain names, not patterns
         const std::string kGit = "git -c core.quotepath=off -c color.ui=false -c core.pager=cat --no-optional-locks --literal-pathspecs";
-        constexpr size_t kMaxFileBytes = 16u * 1024u * 1024u;   // farkta gösterilen en büyük dosya
+        constexpr size_t kMaxFileBytes = 16u * 1024u * 1024u;   // the largest file shown in a diff
 
         std::vector<std::string> SplitNul(const std::string& s)
         {
@@ -108,10 +110,10 @@ namespace Conqueror::Editor::VersionControl
             return true;
         }
 
-        // git gibi: ilk 8000 baytta NUL varsa ikili
+        // like git: binary if there is a NUL in the first 8000 bytes
         bool LooksBinary(const std::string& data) { return data.find('\0', 0) < std::min<size_t>(data.size(), 8000); }
 
-        // Dosyanın tamamı eklendi / silindi (yeni, sürümlenmeyen ya da silinen dosya)
+        // The whole file was added / deleted (a new, untracked or deleted file)
         void WholeFile(const std::string& data, bool added, Diff& d)
         {
             if (LooksBinary(data))
@@ -131,10 +133,10 @@ namespace Conqueror::Editor::VersionControl
             (added ? d.Added : d.Removed) += (int)lines.size();
         }
 
-        // ---------------------------------------------------------------- p4 -ztag ayrıştırma
-        // "... anahtar değer" satırları; çok satırlı değerler (desc) sonraki satırlarda sürer. Kayıtlar boş satırla ayrılır; boş satır
-        // açıklamanın içinde de olabilir: yeni kayıt ancak boş satırdan sonra "... " ile başlayan satır gelince ya da anahtar aynı kayıtta
-        // yinelenince başlar.
+        // ---------------------------------------------------------------- p4 -ztag parsing
+        // "... key value" lines; multi-line values (desc) continue on the following lines. Records are separated by an empty line; an empty line
+        // may also be inside the description: a new record starts only when a line starting with "... " comes after an empty line, or when a key
+        // repeats in the same record.
         using Record = std::map<std::string, std::string>;
         std::vector<Record> ParseZtag(const std::string& text)
         {
@@ -196,19 +198,19 @@ namespace Conqueror::Editor::VersionControl
 
         std::string P4All(const Context& ctx) { return Quote((fs::path(ctx.ProjectDir) / "...").string()); }
 
-        // p4'ün "dosya yok / açık değil" uyarıları hata sayılmaz
+        // p4's "no such file / not opened" warnings do not count as errors
         bool P4Harmless(const std::string& err)
         {
             return err.empty() || err.find("not opened") != std::string::npos || err.find("no such file") != std::string::npos ||
                    err.find("file(s) up-to-date") != std::string::npos || err.find("No such file") != std::string::npos;
         }
 
-        // ---------------------------------------------------------------- Git deposu
+        // ---------------------------------------------------------------- Git repository
         struct GitRepo
         {
             bool Ok = false;
-            std::string Root;     // depo kökü
-            std::string Prefix;   // proje klasörü köke göre ("" = kök)
+            std::string Root;     // repository root
+            std::string Prefix;   // the project folder relative to the root ("" = the root)
             std::string Error;
         };
 
@@ -245,12 +247,12 @@ namespace Conqueror::Editor::VersionControl
             const std::string pre = g.Prefix + "/";
             if (repoPath.rfind(pre, 0) == 0)
                 return repoPath.substr(pre.size());
-            return "/" + repoPath;   // proje klasörünün dışında (depo köküne göre)
+            return "/" + repoPath;   // outside the project folder (relative to the repository root)
         }
 
         std::string ProjectSpec(const GitRepo& g) { return Quote(g.Prefix.empty() ? std::string(".") : g.Prefix); }
 
-        // Proje göreli ya da mutlak yol -> depo köküne göre (dışındaysa boş)
+        // A project-relative or absolute path -> relative to the repository root (empty if outside)
         std::string ToRepo(const GitRepo& g, const Context& ctx, const std::string& path)
         {
             fs::path p(path);
@@ -279,7 +281,7 @@ namespace Conqueror::Editor::VersionControl
             return s.empty() ? -1 : std::atoll(s.c_str());
         }
 
-        // Süren işlem (rebase / merge / cherry-pick)
+        // An operation in progress (rebase / merge / cherry-pick)
         std::string GitOperation(const GitRepo& g)
         {
             std::string out, err;
@@ -312,9 +314,9 @@ namespace Conqueror::Editor::VersionControl
 
         std::string Pathspec(const TempFile& f) { return " --pathspec-from-file=" + Quote(f.Path) + " --pathspec-file-nul"; }
 
-        // ---------------------------------------------------------------- Perforce değişiklik listesi
-        // Seçili dosyalar için numaralı liste: changelist "default" ise yeni liste açılır; açıklama yazılır, seçili dosyalar listeye,
-        // listede olup seçilmeyenler default'a taşınır. Numara döner (hata: boş, nedeni message'da)
+        // ---------------------------------------------------------------- Perforce changelist
+        // A numbered changelist for the selected files: if changelist is "default" a new list is opened; the description is written, the selected files go into the list,
+        // those in the list but not selected move to default. Returns the number (error: empty, the reason in message)
         std::string PrepareChangelist(const Context& ctx, const std::vector<Change>& files, const std::string& description,
                                       const std::string& changelist, std::string& message)
         {
@@ -325,7 +327,8 @@ namespace Conqueror::Editor::VersionControl
                 message = ErrorText(out, err);
                 return {};
             }
-            // Description bölümü yenisiyle değişir; yeni listede Files bölümü atılır (default listedeki bütün dosyalar girmesin)
+            // The Description section is replaced with the new one; the Files section is dropped in a new list (so not every
+            // file in the default list goes in)
             std::string spec;
             bool skipping = false;
             for (const std::string& line : SplitLines(out))
@@ -432,7 +435,7 @@ namespace Conqueror::Editor::VersionControl
                 if (error) *error = ErrorText(out, err);
                 return list;
             }
-            // XY yol\0 (yeniden adlandırma / kopya: XY yeni\0eski\0)
+            // XY path\0 (rename / copy: XY new\0old\0)
             size_t i = 0;
             while (i + 3 < out.size())
             {
@@ -534,7 +537,7 @@ namespace Conqueror::Editor::VersionControl
                 r.Output = ErrorText(out, err);
                 return r;
             }
-            // Birleştirme sırasında git kısmi kayda izin vermez: bütün index kaydedilir
+            // git does not allow a partial commit during a merge: the whole index is committed
             const std::string op = GitOperation(g);
             if (op == "rebase")
             {
@@ -563,7 +566,8 @@ namespace Conqueror::Editor::VersionControl
                 return r;
             int code = RunSplit(ctx.ProjectDir, P4(ctx) + " submit -c " + number, out, err);
             r.Output = ErrorText(out, err);
-            // Rafa kaldırılmış (shelve) dosyası olan liste gönderilemez: P4V gibi önce raf silinir (dosyalar açık kalır), sonra yeniden
+            // A changelist with shelved files cannot be submitted: like P4V the shelf is deleted first (the files stay open), then
+            // again
             if (code != 0 && r.Output.find("shelved") != std::string::npos &&
                 RunSplit(ctx.ProjectDir, P4(ctx) + " shelve -d -c " + number, out, err) == 0)
             {
@@ -631,7 +635,7 @@ namespace Conqueror::Editor::VersionControl
             for (const Change& c : files)
             {
                 if (c.Kind == '?')
-                    ++skipped;   // sürümlenmeyen dosya silinmez
+                    ++skipped;   // an untracked file is not deleted
                 else if (c.Kind == 'A')
                     unstage.push_back(c.RepoPath);
                 else if (c.Kind == 'R')
@@ -654,7 +658,7 @@ namespace Conqueror::Editor::VersionControl
                     log += ErrorText(out, err) + "\n";
                 }
             };
-            // Yeniden adlandırma: iki yol da index'ten çıkar, eski dosya geri gelir (yeni dosya sürümlenmeyen olarak kalır)
+            // Rename: both paths leave the index, the old file comes back (the new file stays untracked)
             std::vector<std::string> both = renamedNew;
             both.insert(both.end(), renamedOld.begin(), renamedOld.end());
             step("reset -q", both);
@@ -731,7 +735,7 @@ namespace Conqueror::Editor::VersionControl
                 }
                 fs::path abs = fs::path(g.Root) / repo;
                 std::error_code ec;
-                // Tek dosya: yeniden adlandırmaları izle (--follow yalnız tek yolda çalışır)
+                // A single file: follow renames (--follow works only on a single path)
                 spec = (fs::is_directory(abs, ec) ? std::string() : std::string("--follow ")) + "-- " + Quote(repo);
             }
             else
@@ -740,7 +744,7 @@ namespace Conqueror::Editor::VersionControl
                                            Quote("%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%ad%x1f%B") + " " + spec, out, err);
             if (code != 0)
             {
-                // Henüz kayıt yok: boş geçmiş, hata değil
+                // No commits yet: an empty history, not an error
                 if (err.find("does not have any commits") == std::string::npos && error)
                     *error = ErrorText("", err);
                 return commits;
@@ -807,7 +811,7 @@ namespace Conqueror::Editor::VersionControl
                     RunSplit(ctx.ProjectDir, P4(ctx) + " -ztag filelog -l -m " + std::to_string(maxCount) + " " + Quote(target), out, err);
                 for (const Record& r : ParseZtag(out))
                 {
-                    if (IsNumber(Field(r, "change")))   // klasör: changes çıktısı
+                    if (IsNumber(Field(r, "change")))   // folder: the changes output
                     {
                         CommitInfo c;
                         c.Id = c.ShortId = Field(r, "change");
@@ -819,7 +823,7 @@ namespace Conqueror::Editor::VersionControl
                         commits.push_back(std::move(c));
                         continue;
                     }
-                    for (int i = 0;; ++i)   // filelog: rev0, change0, ... (yeniden eskiye)
+                    for (int i = 0;; ++i)   // filelog: rev0, change0, ... (newest to oldest)
                     {
                         const std::string n = std::to_string(i);
                         if (!r.count("rev" + n))
@@ -915,7 +919,8 @@ namespace Conqueror::Editor::VersionControl
 
     void ParseUnifiedDiff(const std::string& text, Diff& d)
     {
-        // Parça başlığındaki satır sayıları tükenene dek satırlar içeriktir ("--- " ile başlayan içerik satırı başlık sanılmaz)
+        // Until the line counts in the hunk header run out the lines are content (a content line starting with "--- " is not
+        // taken for a header)
         int oldLeft = 0, newLeft = 0, oldNo = 0, newNo = 0;
         auto readRange = [](const std::string& s, size_t& i, int& start, int& count) {
             start = 0;
@@ -1173,7 +1178,7 @@ namespace Conqueror::Editor::VersionControl
             }
             if (d.Binary && d.OldSize < 0 && d.NewSize < 0)
             {
-                // diff2 boyut vermez: iki sürümün içeriği
+                // diff2 gives no sizes: the contents of the two revisions
                 std::string a, b, e2;
                 RunSplit(ctx.ProjectDir, P4(ctx) + " print -q " + Quote(depot + "#" + std::to_string(rev - 1)), a, e2);
                 RunSplit(ctx.ProjectDir, P4(ctx) + " print -q " + Quote(depot + "#" + std::to_string(rev)), b, e2);
@@ -1188,7 +1193,8 @@ namespace Conqueror::Editor::VersionControl
         return d;
     }
 
-    // ------------------------------------------------------------------ Depo bilgisi, dallar, eşitleme
+    // ------------------------------------------------------------------ Repository info, branches,
+    // sync
 
     RepoInfo GetRepoInfo(const Context& ctx)
     {
@@ -1224,7 +1230,7 @@ namespace Conqueror::Editor::VersionControl
                 info.Conflicts = SplitNul(out);
             if (GitRun(g, "status --porcelain=v1 -uno -z", out, err) == 0)
             {
-                // XY yol\0 (R/C: ardından eski yol)
+                // XY path\0 (R/C: followed by the old path)
                 size_t i = 0;
                 while (i + 3 < out.size())
                 {
@@ -1297,7 +1303,7 @@ namespace Conqueror::Editor::VersionControl
                 continue;
             const std::string& ref = f[1];
             if (ref.rfind("refs/remotes/", 0) == 0 && ref.size() >= 5 && ref.compare(ref.size() - 5, 5, "/HEAD") == 0)
-                continue;   // origin/HEAD işaretçisi
+                continue;   // the origin/HEAD pointer
             Branch b;
             b.Current = f[0] == "*";
             b.Remote = ref.rfind("refs/remotes/", 0) == 0;
@@ -1308,7 +1314,7 @@ namespace Conqueror::Editor::VersionControl
             b.Subject = f[6];
             list.push_back(std::move(b));
         }
-        // Yerel dallar önce
+        // Local branches first
         std::stable_sort(list.begin(), list.end(), [](const Branch& a, const Branch& b) { return !a.Remote && b.Remote; });
         return list;
     }
@@ -1353,7 +1359,7 @@ namespace Conqueror::Editor::VersionControl
             return r;
         }
         std::string out, err;
-        // --autostash: kaydedilmemiş değişiklikler saklanır, çekildikten sonra geri konur
+        // --autostash: uncommitted changes are stashed and put back after the pull
         const int code = GitRun(g, rebase ? "-c core.editor=true pull --rebase --autostash" : "-c core.editor=true pull --no-rebase --no-edit --autostash", out, err);
         r.Ok = code == 0;
         r.Output = ErrorText(out, err);
@@ -1394,7 +1400,7 @@ namespace Conqueror::Editor::VersionControl
                 r.Output = "HEAD is detached: switch to a branch before pushing.";
                 return r;
             }
-            cmd = "push -u " + Quote(remote) + " HEAD";   // ilk gönderim: izleme dalını kurar
+            cmd = "push -u " + Quote(remote) + " HEAD";   // the first push: sets up the tracking branch
         }
         const int code = GitRun(g, cmd, out, err);
         r.Ok = code == 0;
@@ -1421,7 +1427,8 @@ namespace Conqueror::Editor::VersionControl
             r.Output = "'" + name + "' is not a valid branch name (no spaces, no .. ~ ^ : ? * [ or trailing /).";
             return r;
         }
-        // Yeni dal HEAD'den açılır: kaydedilmemiş değişiklikler çalışma kopyasında kalır (git switch -c bunları taşır, kaybetmez)
+        // The new branch is opened from HEAD: uncommitted changes stay in the working copy (git switch -c carries them, does not
+        // lose them)
         const int code = GitRun(g, (switchTo ? "switch -c " : "branch ") + Quote(Trim(name)), out, err);
         r.Ok = code == 0;
         r.Output = r.Ok ? (switchTo ? "Created and switched to branch " : "Created branch ") + Trim(name) + "." : ErrorText(out, err);
@@ -1444,7 +1451,8 @@ namespace Conqueror::Editor::VersionControl
             return r;
         }
         std::string out, err;
-        // Kaydedilmemiş değişiklikle dal değiştirmek onları diğer dala taşır ya da üzerine yazılacağı için git durdurur: önce Commit / Revert
+        // Switching branches with uncommitted changes carries them to the other branch, or git stops because they would be overwritten:
+        // Commit / Revert first
         if (GitRun(g, "status --porcelain=v1 -uno -z", out, err) == 0 && !out.empty())
         {
             int n = 0;
@@ -1538,12 +1546,13 @@ namespace Conqueror::Editor::VersionControl
         std::string out, err;
         if (how != Resolve::MarkResolved)
         {
-            // Rebase'de taraflar ters: "ours" çekilen (üst akış) dal, "theirs" yeniden uygulanan kendi kaydınız
+            // In a rebase the sides are reversed: "ours" is the pulled (upstream) branch, "theirs" your own
+            // commit being reapplied
             const bool rebase = GitOperation(g) == "rebase";
             const bool ours = (how == Resolve::Mine) != rebase;
             if (GitRun(g, std::string("checkout ") + (ours ? "--ours" : "--theirs") + " -- " + Quote(repoPath), out, err) != 0)
             {
-                // Seçilen tarafta dosya yok (orada silinmiş): dosya silinir
+                // The file does not exist on the chosen side (deleted there): the file is deleted
                 if (GitRun(g, "rm -q -- " + Quote(repoPath), out, err) != 0)
                 {
                     r.Output = ErrorText(out, err);

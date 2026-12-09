@@ -1,19 +1,19 @@
 using nativebridge;
 
-// AR oturumu (Unity AR Foundation ARSession + ARPlaneManager + ARPointCloudManager + ARRaycastManager, Unreal
-// ARSessionConfig + ARTrackedGeometry karşılığı). Cihaz kamerası yokken AR Simulation çalışır: "AR Simulation
-// Environment" altındaki oda gerçek dünyanın yerini tutar. Her karede kameradan görüş alanına rastgele ışınlar atılır:
-// çarptıkları yerde öznitelik noktaları (feature points) belirir, "AR Surface" etiketli yatay yüzeylerde düzlem bulunur
-// ve kamera gezdikçe büyür (ARCore / ARKit gibi). Yerleştirme RaycastPlanes ile yalnız bulunan düzlemlere ışın atar.
-// Cihaz hızlı sallanınca izleme "Limited" olur ve algılama durur.
-// Android'de ARCore açıksa (XR Plug-in Management > ARCore) gerçek düzlemler ARCore'dan gelir: simülasyon odası gizlenir,
-// kamera görüntüsü arka plan olur, yatay düzlemler (zemin, masa) sınırlarıyla çizilir ve yerleştirme onlara yapılır.
+// AR session (the counterpart of Unity AR Foundation ARSession + ARPlaneManager + ARPointCloudManager + ARRaycastManager,
+// Unreal ARSessionConfig + ARTrackedGeometry). Without a device camera the AR Simulation runs: the room under "AR
+// Simulation Environment" stands in for the real world. Every frame random rays are cast from the camera into its field
+// of view: feature points appear where they hit, planes are found on horizontal surfaces tagged "AR Surface" and grow as
+// the camera roams (like ARCore / ARKit). Placement casts rays with RaycastPlanes only into the found planes. When the
+// device shakes quickly the tracking becomes "Limited" and detection stops. On Android with ARCore on (XR Plug-in
+// Management > ARCore) the real planes come from ARCore: the simulation room is hidden, the camera image becomes the
+// background, horizontal planes (floor, table) are drawn with their boundaries and placement is done on them.
 script ARSession : ConquerorScript
 {
     public int raysPerFrame = 14;
-    public float maxRange = 4.5;            // derinlik algılama menzili (m)
-    public float minPlaneSize = 0.3;        // bu boyuttan küçük düzlem gösterilmez (m)
-    public float initTime = 1.2;            // oturum açılışı (s)
+    public float maxRange = 4.5;            // depth sensing range (m)
+    public float minPlaneSize = 0.3;        // planes smaller than this are not shown (m)
+    public float initTime = 1.2;            // session start-up (s)
     public bool showPlanes = true;
     public string surfaceTag = "AR Surface";
     [Header("State")]
@@ -24,13 +24,13 @@ script ARSession : ConquerorScript
 
     private var cam = -1;
     private var points = -1;
-    private var planes = Map();             // yüzey varlığı -> düzlem
+    private var planes = Map();             // surface entity -> plane
     private var keys = [];
     private var lastPos = null;
     private var lastFwd = null;
     private float limited = 0.0;
     private int emitTick = 0;
-    private bool real = false;              // ARCore oturumu (gerçek kamera ve düzlemler)
+    private bool real = false;              // ARCore session (the real camera and planes)
 
     func Start()
     {
@@ -38,7 +38,7 @@ script ARSession : ConquerorScript
         points = EntityFindChild(GetEntityId(), "AR Feature Points");
     }
 
-    // Kamera görüş alanında rastgele yön (dikey FOV ~55, 16:9)
+    // A random direction in the camera's field of view (vertical FOV ~55, 16:9)
     func RandomRay()
     {
         var f = EntityGetForward(cam);
@@ -63,7 +63,7 @@ script ARSession : ConquerorScript
             var speed = MathSqrt(dx * dx + dy * dy + dz * dz) / dt;
             var dot = MathClamp(f.x * lastFwd.x + f.y * lastFwd.y + f.z * lastFwd.z, -1.0, 1.0);
             var turn = MathRadToDeg(MathAcos(dot)) / dt;
-            if (speed > 3.0 || turn > 360.0) { limited = 0.6; }   // ani savurma (fareyle normal bakış izlemeyi bozmaz)
+            if (speed > 3.0 || turn > 360.0) { limited = 0.6; }   // a sudden swing (normal looking with the mouse does not break the tracking)
         }
         lastPos = p;
         lastFwd = f;
@@ -98,7 +98,7 @@ script ARSession : ConquerorScript
             var d = RandomRay();
             var hit = Raycast(o.x, o.y, o.z, d.x, d.y, d.z, maxRange, -1, false);
             if (hit == null || hit.distance < 0.15) { continue; }
-            // Öznitelik noktaları her yüzeyde (duvar, mobilya) görünür; düzlemler yalnız yatay AR yüzeylerinde
+            // Feature points show on every surface (walls, furniture); planes only on horizontal AR surfaces
             emitTick++;
             if (showPlanes && points >= 0 && emitTick % 2 == 0)
             {
@@ -117,7 +117,7 @@ script ARSession : ConquerorScript
         EntitySetComponentField(e, "MeshRenderer", "Mesh", "Plane");
         EntitySetComponentField(e, "MeshRenderer", "Texture", "Assets/AR/plane_dots.png");
         EntitySetComponentField(e, "MeshRenderer", "WorldAlignedUV", true);
-        EntitySetComponentField(e, "MeshRenderer", "Tiling", {x: 3, y: 3});      // 4 x 4 nokta / 33 cm: ~8 cm aralık
+        EntitySetComponentField(e, "MeshRenderer", "Tiling", {x: 3, y: 3});      // 4 x 4 points / 33 cm: ~8 cm spacing
         EntitySetComponentField(e, "MeshRenderer", "Unlit", true);
         EntitySetComponentField(e, "MeshRenderer", "CastShadows", false);
         EntitySetColor(e, {r: 1, g: 1, b: 1, a: 0.01});
@@ -131,7 +131,7 @@ script ARSession : ConquerorScript
         EntitySetComponentField(b, "LineRenderer", "EndWidth", 0.006);
         EntitySetComponentField(b, "LineRenderer", "Emissive", 1.0);
         pl.border = b;
-        // Görünen dikdörtgen bulunan noktaların ortasından başlar ve onlara doğru büyür
+        // The visible rectangle starts in the middle of the found points and grows toward them
         var cx = (pl.minX + pl.maxX) * 0.5;
         var cz = (pl.minZ + pl.maxZ) * 0.5;
         pl.dx0 = cx;
@@ -164,7 +164,7 @@ script ARSession : ConquerorScript
         EntitySetComponentField(pl.border, "LineRenderer", "EndColor", c);
     }
 
-    // Çokgenin içinde mi (XZ)
+    // Inside the polygon (XZ)?
     func InsidePolygon(pts, x, z)
     {
         var inside = false;
@@ -180,7 +180,8 @@ script ARSession : ConquerorScript
         return inside;
     }
 
-    // ARCore: bulunan yatay düzlemler (Unity ARPlaneManager.trackables); kaybolan / birleşen düzlemlerin görselleri silinir
+    // ARCore: the found horizontal planes (Unity ARPlaneManager.trackables); the visuals of lost / merged planes are
+    // deleted
     func UpdateReal(dt)
     {
         trackingState = ARGetTrackingState();
@@ -253,7 +254,8 @@ script ARSession : ConquerorScript
         {
             if (!real)
             {
-                // Gerçek dünya kameradan: simülasyon odası ve öznitelik noktaları kapanır, simüle düzlemler silinir
+                // The real world from the camera: the simulation room and the feature points turn off, the
+                // simulated planes are deleted
                 real = true;
                 ResetSession();
                 var room = FindEntity("AR Simulation Environment");
@@ -277,7 +279,7 @@ script ARSession : ConquerorScript
         }
     }
 
-    // Bulunan düzlemlere ışın (ARRaycastManager): en yakın {point, key, y} ya da null
+    // A ray into the found planes (ARRaycastManager): the nearest {point, key, y} or null
     func RaycastPlanes(ox, oy, oz, dx, dy, dz)
     {
         var best = null;
@@ -291,14 +293,14 @@ script ARSession : ConquerorScript
             var px = ox + dx * t;
             var pz = oz + dz * t;
             if (px < pl.dx0 || px > pl.dx1 || pz < pl.dz0 || pz > pl.dz1) { continue; }
-            if (real && !InsidePolygon(pl.poly, px, pz)) { continue; }   // ARCore düzlemi: gerçek sınırı
+            if (real && !InsidePolygon(pl.poly, px, pz)) { continue; }   // ARCore plane: its real boundary
             bestT = t;
             best = {point: {x: px, y: pl.y, z: pz}, key: key, y: pl.y};
         }
         return best;
     }
 
-    // Düzlemin görünen sınırları (sürüklemede nesne düzlemde kalsın)
+    // The visible bounds of the plane (so the object stays on the plane while dragged)
     func PlaneBounds(key)
     {
         var pl = planes[key];
@@ -308,7 +310,7 @@ script ARSession : ConquerorScript
 
     func SetShowPlanes(on) { showPlanes = on; }
 
-    // Oturumu sıfırla (ARSession.Reset): düzlemler yeniden aranır
+    // Reset the session (ARSession.Reset): the planes are searched again
     func ResetSession()
     {
         foreach (var key in keys)

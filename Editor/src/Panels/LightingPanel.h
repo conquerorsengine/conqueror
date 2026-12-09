@@ -62,7 +62,7 @@ namespace Conqueror::Editor
             std::shared_ptr<LightmapBaker> Baker;
             std::shared_ptr<AdaptiveProbeVolume> APV;
             std::chrono::steady_clock::time_point Start;
-            bool Silent = false;                       // otomatik (arka plan) bake
+            bool Silent = false;                       // an automatic (background) bake
         };
 
         struct BakeResultInfo
@@ -76,7 +76,7 @@ namespace Conqueror::Editor
             std::string When;
         };
 
-        // Sekmeler
+        // Tabs
         void DrawToolbar();
         void DrawSceneTab();
         void DrawEnvironmentTab();
@@ -121,11 +121,11 @@ namespace Conqueror::Editor
         std::chrono::steady_clock::time_point m_AutoChangeTime{};
 
         // Skybox
-        int m_SkyboxResolutionIndex = 2; // 0 512, 1 1024, 2 2048, 3 4096, 4 kaynak
+        int m_SkyboxResolutionIndex = 2; // 0 512, 1 1024, 2 2048, 3 4096, 4 source
         std::vector<std::string> m_SkyboxCandidates;
         std::chrono::steady_clock::time_point m_LastSkyboxScan{};
 
-        // Light Explorer filtresi
+        // The Light Explorer filter
         char m_LightFilter[64] = {};
         std::string m_StatusMessage;
         std::chrono::steady_clock::time_point m_StatusTime{};

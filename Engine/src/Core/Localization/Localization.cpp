@@ -51,7 +51,7 @@ namespace Conqueror
         {
             LocalizationSettings Settings;
             std::unordered_map<std::string, Language> Tables;   // language -> translations
-            std::string Locale;                                   // etkin
+            std::string Locale;                                   // active
             const Language* Active = nullptr;
             const Language* Fallback = nullptr;
             uint64_t Version = 1;

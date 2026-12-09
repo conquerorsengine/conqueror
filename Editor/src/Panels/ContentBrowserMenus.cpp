@@ -1,8 +1,8 @@
-// Content Browser menüleri (Unity Project penceresi sağ tık menüsü + Create menüsü):
-//  - En üstte arama kutusu (bütün menü girişlerinde, Create alt menüleri dahil) ve Asset Options ikon satırı
-//    (Kes, Kopyala, Yapıştır, Sil, Yeniden Adlandır, Özellikler).
-//  - "Other Options related to asset type": seçili varlığın türüne özel işlemler.
-//  - Project bölümü: Create > (kategorili), Open Containing Folder, Open, Open Scene Additive, Delete, Rename, Copy Path,
+// Content Browser menus (the Unity Project window's right-click menu + the Create menu):
+//  - A search box at the very top (over all menu entries, the Create submenus included) and the Asset Options icon row
+//    (Cut, Copy, Paste, Delete, Rename, Properties).
+//  - "Other Options related to asset type": operations specific to the selected asset's type.
+//  - The Project section: Create > (categorised), Open Containing Folder, Open, Open Scene Additive, Delete, Rename, Copy Path,
 //    View in Addon Manager, Create Addon Package, Import Package > Custom Package, Export Package, Export As Addon Package,
 //    Import New Asset, Extract Materials, Find References In Scene / Project, Select Dependencies, Refresh, Reimport,
 //    Reimport All, Open Script Project, View in Import Activity Window, Properties.
@@ -83,7 +83,7 @@ namespace Conqueror::Editor
             return std::any_of(std::begin(exts), std::end(exts), [&](const char* x) { return e == x; });
         }
 
-        // Başka varlıklara yol ile başvurabilen metin dosyaları (sahne, prefab, malzeme, betik ...)
+        // Text files that can refer to other assets by path (scene, prefab, material, script ...)
         bool IsTextAsset(const fs::path& p)
         {
             const std::string e = Lower(p.extension().string());
@@ -121,7 +121,7 @@ namespace Conqueror::Editor
             return ec ? std::string() : rel.generic_string();
         }
 
-        // Dosyaya eşlik eden yan dosyalar (içe aktarma ayarı, sprite kesimi, atlas dokusu)
+        // The side files accompanying a file (import settings, sprite slicing, atlas texture)
         std::vector<fs::path> Sidecars(const fs::path& p)
         {
             std::vector<fs::path> out;
@@ -136,7 +136,7 @@ namespace Conqueror::Editor
             return out;
         }
 
-        // Metindeki proje yolları ("Assets/..." / "Packages/..."), var olan dosyalar
+        // The project paths in the text ("Assets/..." / "Packages/..."), the existing files
         void FindPathsInText(const std::string& text, const fs::path& projectDir, std::vector<fs::path>& out)
         {
             for (const char* root : { "Assets/", "Packages/" })
@@ -154,7 +154,7 @@ namespace Conqueror::Editor
                     while (end < text.size() && text[end] != '\n' && text[end] != '\r' && text[end] != '"' && text[end] != '\'')
                         ++end;
                     std::string candidate = text.substr(pos, end - pos);
-                    // Uzundan kısaya: sondaki boşluk / ayraçlar atılır, akış YAML'ında ',' ']' '}' ')' üzerinde kesilir
+                    // From long to short: trailing spaces / separators are dropped, cut at ',' ']' '}' ')' in flow YAML
                     std::vector<size_t> cuts{ candidate.size() };
                     for (size_t i = 0; i < candidate.size(); ++i)
                         if (candidate[i] == ',' || candidate[i] == ']' || candidate[i] == '}' || candidate[i] == ')')
@@ -192,7 +192,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Create menüsü
+    // ------------------------------------------------------------------ Create menu
 
     std::vector<ContentBrowserPanel::CreateItem> ContentBrowserPanel::CollectCreateItems()
     {
@@ -385,7 +385,7 @@ namespace Conqueror::Editor
                     "A " + cls + " asset (class in " + script + "): values edited in the Inspector, read in game with LoadDataAsset.");
         }
 
-        // Curve (Unreal Curve Float / Vector / Linear Color): CurveEvaluate ile okunur
+        // Curve (Unreal Curve Float / Vector / Linear Color): read with CurveEvaluate
         add("Data", "", "Data Table", ICON_FA_TABLE, "datatable", "Rows of game data edited as a grid. Scripts read it with DataTableGetValue(path, row, column).");
         add("Data", "Curve", "Curve Table", ICON_FA_CHART_LINE, "curvetable", "Named curves in a grid. Scripts read it with CurveTableEvaluate(path, row, time).");
         add("Data", "Curve", "Float Curve", ICON_FA_CHART_LINE, "curve:float", "One value over time (Unreal Curve Float). Read with CurveEvaluate(path, t).");
@@ -403,7 +403,7 @@ namespace Conqueror::Editor
         add("UI", "UI Toolkit", "UI Document", ICON_FA_WINDOW_MAXIMIZE, "uidocument", "UI layout in a text file (.cquxml). Show it with a UI Document component.");
         add("UI", "UI Toolkit", "Style Sheet", ICON_FA_FILE_LINES, "uistyle", "Selectors and properties (.cquss) for UI Documents.");
 
-        // Tabloyla tanımlı varlıklar
+        // Assets defined with a table
         for (const auto& def : SimpleAssets::All())
             add(def.Category, def.Submenu, def.Label, def.Icon, "simple:" + def.Kind, def.Tooltip);
 
@@ -418,7 +418,7 @@ namespace Conqueror::Editor
             return;
         m_Dirty = true;
         m_SelectedPath = created;
-        EditorState::Get().SelectAsset(created.string());   // Unity: yeni varlık Inspector'da açılır
+        EditorState::Get().SelectAsset(created.string());   // Unity: the new asset opens in the Inspector
         BeginRename(created);
     }
 
@@ -460,7 +460,7 @@ namespace Conqueror::Editor
             if (!it.Tooltip.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
                 ImGui::SetTooltip("%s", it.Tooltip.c_str());
         };
-        // Bir kategorinin girişleri: alt menüler ilk göründükleri yerde açılır
+        // The entries of a category: submenus open where they first appear
         auto drawCategory = [&](const std::string& category) {
             std::vector<std::string> doneSubs;
             for (const auto& it : items)
@@ -507,7 +507,8 @@ namespace Conqueror::Editor
             RunCreate(run);
     }
 
-    // ------------------------------------------------------------------ Türe özel ve Project işlemleri
+    // ------------------------------------------------------------------ Type-specific and Project
+    // operations
 
     std::vector<ContentBrowserPanel::MenuAction> ContentBrowserPanel::TypeActions(const fs::path& target, bool isDirectory)
     {
@@ -533,7 +534,8 @@ namespace Conqueror::Editor
             if (m_SpriteEditorCallback)
                 add("Open in Sprite Editor", ICON_FA_OBJECT_UNGROUP, [this, target]() { m_SpriteEditorCallback(target); });
             add("Create Material", ICON_FA_CIRCLE_HALF_STROKE, [this, target]() {
-                // Unreal: dokuya sağ tık > Create Material (doku taban haritası olur)
+                // Unreal: right click on a texture > Create Material (the texture becomes the base
+                // map)
                 fs::path created = MakeUniquePath(WritableDirectory() / (target.stem().string() + ".cqmat"));
                 Material m;
                 m.AlbedoMap = Texture2D::Create(target.string());
@@ -623,7 +625,8 @@ namespace Conqueror::Editor
         add("Rename", ICON_FA_PEN, "F2", [this, target]() { BeginRename(target); }, hasTarget && !readOnly);
         add("Copy Path", ICON_FA_COPY, "Ctrl+Alt+C", [target]() { ImGui::SetClipboardText(ProjectRelative(target).c_str()); }, hasTarget);
 
-        // Paketler (Unity Package Manager / UPM karşılığı: addon'lar Packages klasöründe)
+        // Packages (the counterpart of the Unity Package Manager / UPM: addons in the Packages
+        // folder)
         const AddonManifest* addon = hasTarget ? AddonContaining(target) : nullptr;
         add("View in Addon Manager", ICON_FA_PUZZLE_PIECE, "", [addon]() {
             if (addon && s_OpenAddonManager)
@@ -672,7 +675,7 @@ namespace Conqueror::Editor
         add("Import New Asset...", ICON_FA_FILE_IMPORT, "", [this]() { ImportFile(); }, !readOnly);
         add("Extract Materials", ICON_FA_FILE_EXPORT, "", [this, target]() { ExtractModelMaterials(target); }, hasTarget && IsModelFile(target) && !readOnly);
 
-        // Başvurular
+        // References
         add("Find References In Scene", ICON_FA_MAGNIFYING_GLASS, "", [target]() {
             if (s_FindReferencesInScene)
             {
@@ -687,7 +690,7 @@ namespace Conqueror::Editor
             ShowResults("Dependencies of " + target.filename().string(), CollectDependencies(target));
         }, hasTarget);
 
-        // İçe aktarma
+        // Import
         add("Refresh", ICON_FA_ARROWS_ROTATE, "Ctrl+R", [this]() {
             m_Thumbnails.clear();
             m_Dirty = true;
@@ -706,10 +709,11 @@ namespace Conqueror::Editor
         }, hasTarget && (bool)s_OpenImportActivity);
         add("Properties...", ICON_FA_CUBE, "Alt+P", [this, target]() { OpenProperties(target); }, hasTarget && !isDirectory);
 
-        // Sürüm denetimi (Unity Version Control / Unreal Source Control sağ tık menüsü): geçmiş ve fark Window > Version Control'de
+        // Version control (the Unity Version Control / Unreal Source Control right-click menu): history and diff in Window >
+        // Version Control
         if (VersionControl::IsEnabled())
         {
-            // Alt menünün simgesi ilk girişinki
+            // The submenu's icon is the first entry's
             add("Show History", ICON_FA_CODE_BRANCH, "", [target]() { VersionControlPanel::Get().ShowHistory(target.string()); }, hasTarget, true,
                 "Version Control", "Commits that changed this asset or folder");
             add("Diff Against Latest", ICON_FA_CODE_COMPARE, "", [target]() { VersionControlPanel::Get().ShowDiff(target.string()); }, hasTarget && !isDirectory,
@@ -720,16 +724,16 @@ namespace Conqueror::Editor
         return v;
     }
 
-    // ------------------------------------------------------------------ Sağ tık menüsü
+    // ------------------------------------------------------------------ Right-click menu
 
     void ContentBrowserPanel::DrawItemContextMenu(const Entry& entry)
     {
         if (!ImGui::BeginPopupContextItem("##ItemContext"))
             return;
         if (ImGui::IsWindowAppearing())
-            m_SelectedPath = entry.Path;   // Unity: sağ tıklanan varlık seçilir
+            m_SelectedPath = entry.Path;   // Unity: the right-clicked asset is selected
         DrawProjectMenu(entry.Path, entry.IsDirectory);
-        // AssetBundle ataması (klasöre verilen ad içindekilere geçer)
+        // AssetBundle assignment (a name given to a folder passes to its contents)
         if (!IsReadOnly(entry.Path))
         {
             ImGui::Separator();
@@ -772,7 +776,7 @@ namespace Conqueror::Editor
         const bool readOnly = hasTarget ? IsReadOnly(target) : IsReadOnly(m_CurrentDirectory);
         const fs::path folder = hasTarget ? (isDirectory ? target : target.parent_path()) : m_CurrentDirectory;
 
-        // ── Arama ──
+        // ── Search ──
         if (ImGui::IsWindowAppearing())
         {
             m_MenuSearch[0] = '\0';
@@ -786,7 +790,8 @@ namespace Conqueror::Editor
 
         if (m_MenuSearch[0] != '\0')
         {
-            // Düz sonuç listesi: Create girişleri (kategori yoluyla), türe özel ve Project işlemleri
+            // A flat result list: Create entries (by category path), type-specific and Project
+            // operations
             const std::string q = m_MenuSearch;
             int shown = 0;
             ImGui::Separator();
@@ -825,7 +830,7 @@ namespace Conqueror::Editor
             return;
         }
 
-        // ── Asset Options: ikonlu satır ──
+        // ── Asset Options: the icon row ──
         ImGui::Spacing();
         ImGui::TextDisabled("Asset Options");
         {
@@ -879,7 +884,7 @@ namespace Conqueror::Editor
             ImGui::PopStyleColor();
         }
 
-        // ── Türe özel seçenekler ──
+        // ── Type-specific options ──
         if (ImGui::BeginMenu(ICON_FA_LIST "  Other Options related to asset type", !typeActions.empty()))
         {
             for (auto& a : typeActions)
@@ -927,7 +932,7 @@ namespace Conqueror::Editor
         }
     }
 
-    // ------------------------------------------------------------------ Pano (Kes / Kopyala / Yapıştır)
+    // ------------------------------------------------------------------ Clipboard (Cut / Copy / Paste)
 
     bool ContentBrowserPanel::CopyWithSidecars(const fs::path& source, const fs::path& target)
     {
@@ -938,13 +943,14 @@ namespace Conqueror::Editor
             CQ_CORE_ERROR("Copy failed: {0} -> {1} ({2})", source.string(), target.string(), ec.message());
             return false;
         }
-        // İçe aktarma ayarı, sprite kesimi ve atlas dokusu da kopyalanır
+        // The import settings, sprite slicing and atlas texture are copied too
         for (const auto& side : Sidecars(source))
         {
             const std::string suffix = side.string().substr(source.string().size());
             fs::copy(side, target.string() + suffix, fs::copy_options::overwrite_existing, ec);
         }
-        // 394: kopya yeni kalıcı kimlik alır (Unity gibi); yoksa sahnelerdeki başvuru taşınan özgün yerine kopyaya gidebilirdi
+        // 394: the copy gets a new persistent ID (as in Unity); otherwise the references in scenes could go to the copy
+        // instead of the moved original
         AssetGuid::Regenerate(target);
         return true;
     }
@@ -976,7 +982,7 @@ namespace Conqueror::Editor
             }
             else
             {
-                // Aynı klasöre yapıştırma: "Ad 1" (Unity: "Ad 1")
+                // Pasting into the same folder: "Name 1" (Unity: "Name 1")
                 const fs::path target = MakeUniquePath(directory / source.filename());
                 if (CopyWithSidecars(source, target))
                     last = target;
@@ -991,7 +997,7 @@ namespace Conqueror::Editor
         return true;
     }
 
-    // ------------------------------------------------------------------ Başvurular / bağımlılıklar
+    // ------------------------------------------------------------------ References / dependencies
 
     std::vector<fs::path> ContentBrowserPanel::FindReferencesInProject(const fs::path& asset) const
     {
@@ -1017,7 +1023,7 @@ namespace Conqueror::Editor
                     const bool startOk = pos == 0 || std::string(" \"':[{,(\n\t").find(text[pos - 1]) != std::string::npos;
                     const bool endOk = end >= text.size() || std::string("\n\r\"',]})").find(text[end]) != std::string::npos ||
                                        (text[end] == ' ' && (end + 1 >= text.size() || text[end + 1] == '#'));
-                    // Klasör: altındaki her şeye başvuru da sayılır
+                    // Folder: a reference to anything under it counts too
                     const bool folderOk = fs::is_directory(asset, ec) && end < text.size() && text[end] == '/';
                     if (startOk && (endOk || folderOk))
                     {
@@ -1062,7 +1068,8 @@ namespace Conqueror::Editor
                 continue;
             std::vector<fs::path> found;
             FindPathsInText(ReadText(current), projectDir, found);
-            // Data Asset betiği, malzeme grafiği vb. proje göreli yolla durur; model içe aktarma eşlemesi .meta'da
+            // The Data Asset script, the material graph etc. are stored with a project-relative path; the model
+            // import mapping is in the .meta
             if (IsModelFile(current))
                 for (const auto& [name, file] : ModelLoader::ReadMaterialRemap(current.string()))
                     if (!file.empty())
@@ -1071,7 +1078,7 @@ namespace Conqueror::Editor
                 if (fs::is_regular_file(f, ec))
                     push(f);
         }
-        // Modellerin malzeme eşlemesi (metin olmayan dosya)
+        // The material mapping of models (a non-text file)
         for (size_t i = 0; i < out.size(); ++i)
             if (IsModelFile(out[i]))
                 for (const auto& [name, file] : ModelLoader::ReadMaterialRemap(out[i].string()))
@@ -1114,7 +1121,7 @@ namespace Conqueror::Editor
         EditorState::Get().SelectAsset(path.string());
     }
 
-    // ------------------------------------------------------------------ Paketler (.cqpackage)
+    // ------------------------------------------------------------------ Packages (.cqpackage)
 
     bool ContentBrowserPanel::ExportPackage(const std::vector<fs::path>& files, const fs::path& file, std::string* error)
     {
@@ -1198,7 +1205,7 @@ namespace Conqueror::Editor
         std::error_code ec;
         for (auto& e : entries)
         {
-            // Güvenlik: yalnız Assets/ ve Packages/ altı, ".." ve mutlak yol yok
+            // Safety: only under Assets/ and Packages/, no ".." and no absolute paths
             const fs::path rel(e.Path);
             bool safe = !rel.is_absolute() && (e.Path.rfind("Assets/", 0) == 0 || e.Path.rfind("Packages/", 0) == 0);
             for (const auto& part : rel)
@@ -1372,10 +1379,10 @@ namespace Conqueror::Editor
             return;
         }
         const std::string ext = Lower(path.extension().string());
-        // Sahne ve prefab açık sahneyi değiştirmesin: yalnız içe aktarılan türler yeniden okunur
+        // So scenes and prefabs do not change the open scene: only the imported types are re-read
         if (ext == ".cqscene" || ext == PrefabSerializer::Extension || ext == ".meta")
             return;
-        // Dosya izleyicileri (doku, malzeme, betik, Data Asset ...) değişiklik görsün
+        // So the file watchers (texture, material, script, Data Asset ...) see the change
         if (!IsReadOnly(path))
             fs::last_write_time(path, fs::file_time_type::clock::now(), ec);
         if (IsImageFile(path))
@@ -1406,7 +1413,7 @@ namespace Conqueror::Editor
         CQ_CORE_INFO("Reimported all assets");
     }
 
-    // ------------------------------------------------------------------ Properties pencereleri / model malzemeleri
+    // ------------------------------------------------------------------ Properties windows / model materials
 
     void ContentBrowserPanel::OpenProperties(const fs::path& path)
     {

@@ -12,7 +12,7 @@ namespace Conqueror::Math {
         // Julia set: for the point z = x + iy and the constant c = cx + icy
         static int Julia(float x, float y, float cx, float cy, int maxIterations);
 
-        // 3D Mandelbulb (Mesafe Kestirim Fonksiyonu)
+        // 3D Mandelbulb (Distance Estimation Function)
         static float MandelbulbDistance(const CQVec3& pos, int maxIterations, float power = 8.0f);
 
         // L-system (a simple rule-based system evaluator). rules: e.g. "F->F+F-F-F+F"

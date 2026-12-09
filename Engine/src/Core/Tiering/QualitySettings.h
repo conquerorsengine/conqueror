@@ -58,7 +58,7 @@ namespace Conqueror
         
         static void ApplyPreset();
         
-        // Preset'ler
+        // Presets
         static QualityPreset GetLowPreset();
         static QualityPreset GetMediumPreset();
         static QualityPreset GetHighPreset();
