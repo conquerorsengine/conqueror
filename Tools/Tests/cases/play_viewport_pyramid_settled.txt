@@ -1,0 +1,25 @@
+# template: fps
+# 390 (the user, 4 December: at Play the Viewport's pyramid looked whitish / semi-transparent in the first frames, with the grid's
+# axis line showing through it): at Play the Viewport restarts its temporal history and warms it up with 16 back-to-back draws in one
+# frame. AMD Polaris (radeonsi) sometimes reprojected the history with a wrong depth in those draws: doubled cube edges, the floor and the
+# red axis line seen through the cubes, kept by the settled history for ~80 frames. The view now sends the previous drawing's commands
+# to the GPU (glFlush) before each extra draw in the same frame. Every Play frame must look like the settled frame at the end: in the
+# pyramid's region at most a few pixels differ by more than 12 levels (broken runs: 200-650 per frame). The race depends on CPU timing:
+# with per-frame logging added it broke 4 of 8 runs of the old build (0 of 14 with the fix); this plain run hits it less often
+timeout 300
+wait 90
+focus Viewport
+wait 60
+screenshot_frames {work}/play390/v 80
+wait 2
+play
+focus Viewport
+wait 1
+focus Viewport
+wait 1
+focus Viewport
+wait 120
+image_seq_edges {work}/play390/v {work}/play390/v 3 40 790 420 990 540 diff 12 max 60 ref_frame 79 all 1
+stop
+wait 5
+quit

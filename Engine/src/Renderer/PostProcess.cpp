@@ -884,6 +884,21 @@ namespace Conqueror
 
     void PostProcessStack::BeginScene(uint32_t width, uint32_t height)
     {
+        // 390: the same view drawn again in the same application frame (the warm-up draws after a temporal restart, a redraw at a new
+        // size, the disocclusion warm-up): the commands of the previous drawing are sent to the GPU first (glFlush, no wait). In the
+        // warm-up at Play (16 back-to-back draws of the Viewport in one frame) AMD Polaris (radeonsi, Mesa 25.3) sometimes reprojected the
+        // history with a wrong depth: the pyramid looked semi-transparent with doubled edges, the floor and the grid's axis line showed
+        // through it, and the settled history kept this for ~80 frames. The CPU side (the draws, their transforms, every TAA decision) was
+        // identical in the good and the broken runs. Play test: 4 of 8 runs broken without this, 0 of 14 with it (a glFinish here fixed it
+        // too, but made the maximize / restore frames up to 23 ms longer). Only for these extra draws and on a real OpenGL driver
+        {
+            static std::unordered_map<const PostProcessStack*, uint64_t> s_LastBeginFrame;
+            const uint64_t frame = TimeManager::GetFrameCount();
+            auto [it, inserted] = s_LastBeginFrame.try_emplace(this, frame);
+            if (!inserted && it->second == frame && RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && GetRebuildSync())
+                glFlush();
+            it->second = frame;
+        }
         width = std::max(width, 1u);
         height = std::max(height, 1u);
         m_BeganConfig = WantedSceneConfig();
