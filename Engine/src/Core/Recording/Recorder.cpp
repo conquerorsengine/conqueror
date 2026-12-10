@@ -35,6 +35,23 @@ namespace Conqueror
             uint32_t Index = 0;
         };
 
+        // 384: one recording's encoder side (its ffmpeg, the writer thread and its queue). A stopped recording keeps its own session while
+        // it is finished in the background, so the next recording starts at once: pressing Record shortly after stopping used to wait on
+        // the main thread for the previous file to be closed and its sound merged (the editor froze for 0.2-0.5 s)
+        struct Session
+        {
+            RecordingFormat Format = RecordingFormat::MP4;
+            uint32_t Width = 0, Height = 0;       // encoder size (even)
+            std::string Output;
+            std::unique_ptr<ProcessRunner> FFmpeg;
+            std::thread Worker;
+            std::mutex Mutex;
+            std::condition_variable Cv;
+            std::deque<Frame> Queue;
+            bool StopWorker = false;
+            std::string Error;                    // set by the writer thread (under Mutex)
+        };
+
         struct RecorderState
         {
             RecorderSettings Settings;
@@ -47,13 +64,7 @@ namespace Conqueror
             std::string Output;
             std::string LastOutput;
             std::string LastError;
-            std::unique_ptr<ProcessRunner> FFmpeg;
-
-            std::thread Worker;
-            std::mutex Mutex;
-            std::condition_variable Cv;
-            std::deque<Frame> Queue;
-            bool StopWorker = false;
+            std::shared_ptr<Session> Cur;         // the recording in progress
             std::vector<uint8_t> Scratch;
             std::atomic<int> FFmpegAvailable{ -1 };   // the result of the probe (the writes complete before it)
             std::once_flag ProbeOnce;
@@ -72,14 +83,22 @@ namespace Conqueror
             std::string AudioPath;
             std::vector<float> AudioBuffer;
             // 385: finishing the recording (closing ffmpeg, merging the audio) in the background; LastOutput / LastError are written from
-            // that thread too
-            std::thread Finalizer;
-            std::atomic<bool> Saving{ false };
+            // those threads too. 384: several can run at once (a new recording does not wait for the previous one's)
+            struct Finalizer
+            {
+                std::thread Thread;
+                std::shared_ptr<std::atomic<bool>> Done;
+            };
+            std::vector<Finalizer> Finalizers;
+            std::mutex FinalizerMutex;
+            std::atomic<int> Saving{ 0 };
             std::mutex TextMutex;
             ~RecorderState()
             {
-                if (Finalizer.joinable())
-                    Finalizer.join();
+                std::lock_guard<std::mutex> lock(FinalizerMutex);
+                for (auto& f : Finalizers)
+                    if (f.Thread.joinable())
+                        f.Thread.join();
             }
         };
 
@@ -145,44 +164,44 @@ namespace Conqueror
 #endif
         }
 
-        void WorkerLoop()
+        void WorkerLoop(Session& ss)
         {
-            auto& s = S();
             for (;;)
             {
                 Frame frame;
                 {
-                    std::unique_lock<std::mutex> lock(s.Mutex);
-                    s.Cv.wait(lock, [&] { return s.StopWorker || !s.Queue.empty(); });
-                    if (s.Queue.empty() && s.StopWorker)
+                    std::unique_lock<std::mutex> lock(ss.Mutex);
+                    ss.Cv.wait(lock, [&] { return ss.StopWorker || !ss.Queue.empty(); });
+                    if (ss.Queue.empty() && ss.StopWorker)
                         break;
-                    frame = std::move(s.Queue.front());
-                    s.Queue.pop_front();
+                    frame = std::move(ss.Queue.front());
+                    ss.Queue.pop_front();
                 }
-                s.Cv.notify_all();
+                ss.Cv.notify_all();
 
-                if (s.Settings.Format == RecordingFormat::PNGSequence)
+                if (ss.Format == RecordingFormat::PNGSequence)
                 {
                     char name[64];
                     snprintf(name, sizeof(name), "frame_%06u.png", frame.Index);
-                    std::string path = (std::filesystem::path(s.Output) / name).string();
+                    std::string path = (std::filesystem::path(ss.Output) / name).string();
                     // GL rows go bottom to top: the rows are flipped here. stb's write-flip flag applies to the whole process (not
                     // thread-local): during a recording, PNGs written on the main thread (screenshots, thumbnails, atlases) were flipped a
                     // second time by the flag this worker set and saved upside down
-                    const size_t stride = (size_t)s.Width * 4;
+                    const size_t stride = (size_t)ss.Width * 4;
                     std::vector<uint8_t> upright(frame.Pixels.size());
-                    for (uint32_t y = 0; y < s.Height; ++y)
-                        std::memcpy(&upright[(size_t)y * stride], &frame.Pixels[(size_t)(s.Height - 1 - y) * stride], stride);
-                    stbi_write_png(path.c_str(), (int)s.Width, (int)s.Height, 4, upright.data(), (int)stride);
+                    for (uint32_t y = 0; y < ss.Height; ++y)
+                        std::memcpy(&upright[(size_t)y * stride], &frame.Pixels[(size_t)(ss.Height - 1 - y) * stride], stride);
+                    stbi_write_png(path.c_str(), (int)ss.Width, (int)ss.Height, 4, upright.data(), (int)stride);
                 }
-                else if (s.FFmpeg)
+                else if (ss.FFmpeg)
                 {
                     std::string data(reinterpret_cast<const char*>(frame.Pixels.data()), frame.Pixels.size());
-                    if (!s.FFmpeg->WriteInput(data))
+                    if (!ss.FFmpeg->WriteInput(data))
                     {
-                        s.LastError = "ffmpeg stopped accepting frames";
+                        std::lock_guard<std::mutex> lock(ss.Mutex);
+                        ss.Error = "ffmpeg stopped accepting frames";
                     }
-                    std::string out = s.FFmpeg->ReadAvailable();
+                    std::string out = ss.FFmpeg->ReadAvailable();
                     if (!out.empty())
                         CQ_CORE_WARN("[Recorder] ffmpeg: {0}", out);
                 }
@@ -197,13 +216,19 @@ namespace Conqueror
     const std::string& Recorder::GetCurrentOutput() { return S().Output; }
     std::string Recorder::GetLastOutput() { std::lock_guard<std::mutex> lock(S().TextMutex); return S().LastOutput; }
     std::string Recorder::GetLastError() { std::lock_guard<std::mutex> lock(S().TextMutex); return S().LastError; }
-    bool Recorder::IsSaving() { return S().Saving.load(); }
+    bool Recorder::IsSaving() { return S().Saving.load() > 0; }
 
     void Recorder::WaitForPendingSave()
     {
         auto& s = S();
-        if (s.Finalizer.joinable())
-            s.Finalizer.join();
+        std::vector<RecorderState::Finalizer> pending;
+        {
+            std::lock_guard<std::mutex> lock(s.FinalizerMutex);
+            pending.swap(s.Finalizers);
+        }
+        for (auto& f : pending)
+            if (f.Thread.joinable())
+                f.Thread.join();
     }
     float Recorder::GetAudioSeconds() { return S().AudioRate ? (float)((double)S().AudioFrames / S().AudioRate) : 0.0f; }
 
@@ -319,15 +344,31 @@ namespace Conqueror
         auto& s = S();
         if (s.Recording || width < 2 || height < 2)
             return false;
-        WaitForPendingSave();   // uses the same state while the previous recording's file is finished in the background
-        s.LastError.clear();
+        // 384: the previous recording is finished in the background with its own session (no wait here); only the finished threads are
+        // collected
+        {
+            std::lock_guard<std::mutex> lock(s.FinalizerMutex);
+            for (auto& f : s.Finalizers)
+                if (f.Done->load() && f.Thread.joinable())
+                    f.Thread.join();
+            s.Finalizers.erase(std::remove_if(s.Finalizers.begin(), s.Finalizers.end(), [](const RecorderState::Finalizer& f) { return !f.Thread.joinable(); }),
+                               s.Finalizers.end());
+        }
+        auto session = std::make_shared<Session>();
+        {
+            std::lock_guard<std::mutex> lock(s.TextMutex);
+            s.LastError.clear();
+        }
 
         auto& cfg = s.Settings;
         cfg.FrameRate = std::clamp(cfg.FrameRate, 1, 240);
         if (cfg.Format != RecordingFormat::PNGSequence && !IsFFmpegAvailable())
         {
-            s.LastError = "ffmpeg not found: falling back to PNG sequence";
-            CQ_CORE_WARN("[Recorder] {0}", s.LastError);
+            {
+                std::lock_guard<std::mutex> lock(s.TextMutex);
+                s.LastError = "ffmpeg not found: falling back to PNG sequence";
+            }
+            CQ_CORE_WARN("[Recorder] ffmpeg not found: falling back to PNG sequence");
             cfg.Format = RecordingFormat::PNGSequence;
         }
 
@@ -345,6 +386,11 @@ namespace Conqueror
         s.Width = width & ~1u;   // encoders want even sizes
         s.Height = height & ~1u;
         std::string base = "Recording_" + Timestamp();
+        const char* ext = cfg.Format == RecordingFormat::PNGSequence ? "" : cfg.Format == RecordingFormat::WebM ? ".webm" : cfg.Format == RecordingFormat::GIF ? ".gif" : ".mp4";
+        // 384: two recordings in the same second (Record pressed again right after stopping) get different names; the previous one may
+        // still be being finished under its name
+        for (int n = 2; std::filesystem::exists(dir / (base + ext), ec) && n < 1000; ++n)
+            base = "Recording_" + Timestamp() + "_" + std::to_string(n);
 
         if (cfg.Format == RecordingFormat::PNGSequence)
         {
@@ -353,7 +399,6 @@ namespace Conqueror
         }
         else
         {
-            const char* ext = cfg.Format == RecordingFormat::WebM ? ".webm" : cfg.Format == RecordingFormat::GIF ? ".gif" : ".mp4";
             s.Output = (dir / (base + ext)).string();
             int outW = std::max(2, (int)((float)s.Width * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
             int outH = std::max(2, (int)((float)s.Height * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
@@ -405,14 +450,18 @@ namespace Conqueror
             std::string cmd = Quote(s.FFmpegExe) + " -y -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s "
                 + std::to_string(s.Width) + "x" + std::to_string(s.Height) + " -r " + std::to_string(cfg.FrameRate)
                 + " -i - -vf " + Quote(filters) + " " + codec + " " + Quote(s.Output);
-            s.FFmpeg = std::make_unique<ProcessRunner>();
-            if (!s.FFmpeg->Start(cmd, dir))
+            session->FFmpeg = std::make_unique<ProcessRunner>();
+            if (!session->FFmpeg->Start(cmd, dir))
             {
+                std::lock_guard<std::mutex> lock(s.TextMutex);
                 s.LastError = "failed to start ffmpeg";
-                s.FFmpeg.reset();
                 return false;
             }
         }
+        session->Format = cfg.Format;
+        session->Width = s.Width;
+        session->Height = s.Height;
+        session->Output = s.Output;
 
         s.Elapsed = 0.0f;
         s.Accumulator = 1.0f / (float)cfg.FrameRate; // the first frame at once
@@ -421,8 +470,6 @@ namespace Conqueror
         s.Fixed = cfg.FixedTimeStep;
         if (s.Fixed)
             TimeManager::SetCaptureDeltaTime(1.0f / (float)cfg.FrameRate);
-        s.StopWorker = false;
-        s.Queue.clear();
 
         // Audio: none in GIF; in a fixed-step recording the audio flows in real time, so it does
         // not line up with the image
@@ -443,7 +490,8 @@ namespace Conqueror
                 AudioEngine::Get().EndCapture();
         }
 
-        s.Worker = std::thread(WorkerLoop);
+        session->Worker = std::thread([session] { WorkerLoop(*session); });
+        s.Cur = session;
         s.Recording = true;
         CQ_CORE_INFO("[Recorder] Recording to {0} ({1}x{2} @ {3} fps)", s.Output, s.Width, s.Height, cfg.FrameRate);
         return true;
@@ -460,14 +508,19 @@ namespace Conqueror
             TimeManager::SetCaptureDeltaTime(0.0f);
             s.Fixed = false;
         }
+        std::shared_ptr<Session> session = std::move(s.Cur);
+        if (session)
         {
-            std::lock_guard<std::mutex> lock(s.Mutex);
-            s.StopWorker = true;
+            {
+                std::lock_guard<std::mutex> lock(session->Mutex);
+                session->StopWorker = true;
+            }
+            session->Cv.notify_all();
         }
-        s.Cv.notify_all();
 
         // Close the audio (WAV sizes), it will be merged when the image file is finished
         bool muxAudio = false;
+        std::string audioPath;
         if (s.Audio)
         {
             DrainAudio();
@@ -478,6 +531,7 @@ namespace Conqueror
             std::fclose(s.AudioFile);
             s.AudioFile = nullptr;
             s.Audio = false;
+            audioPath = s.AudioPath;
             muxAudio = s.Settings.Format != RecordingFormat::PNGSequence && s.AudioFrames > 0;
             if (s.AudioFrames == 0 && s.Settings.Format != RecordingFormat::PNGSequence)
             {
@@ -486,54 +540,68 @@ namespace Conqueror
             }
         }
 
-        if (s.Finalizer.joinable())
-            s.Finalizer.join();
-        s.Saving = true;
+        s.Saving.fetch_add(1);
         // Finishing the video file in the background: writing the remaining frames to the encoder, closing ffmpeg and adding the audio
-        // could take hundreds of milliseconds; the editor used to freeze meanwhile (~0.2 s when pressing Record to finish a recording)
-        s.Finalizer = std::thread([&s, muxAudio, format = s.Settings.Format] {
+        // could take hundreds of milliseconds; the editor used to freeze meanwhile (~0.2 s when pressing Record to finish a recording).
+        // 384: everything the finishing needs is the stopped recording's own (its session, paths and counts), so a new recording can
+        // start at once
+        auto done = std::make_shared<std::atomic<bool>>(false);
+        std::thread finalizer([&s, session, done, muxAudio, audioPath, format = s.Settings.Format, output = s.Output, frames = s.Frames,
+                               elapsed = s.Elapsed, ffmpegExe = s.FFmpegExe] {
             auto SetText = [&s](std::string& field, const std::string& value) { std::lock_guard<std::mutex> lock(s.TextMutex); field = value; };
-            if (s.Worker.joinable())
-                s.Worker.join();
-            if (s.FFmpeg)
+            std::string error;
+            if (session)
             {
-                // ffmpeg finishes the file when stdin closes; wait briefly
-                s.FFmpeg->CloseInput();
-                for (int i = 0; i < 1000 && s.FFmpeg->IsRunning(); ++i)
+                if (session->Worker.joinable())
+                    session->Worker.join();
                 {
-                    std::string out = s.FFmpeg->ReadAvailable();
-                    if (!out.empty())
-                        CQ_CORE_WARN("[Recorder] ffmpeg: {0}", out);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    std::lock_guard<std::mutex> lock(session->Mutex);
+                    error = session->Error;
                 }
-                if (s.FFmpeg->IsRunning())
-                    s.FFmpeg->Terminate();
-                else if (s.FFmpeg->GetExitCode() != 0)
-                    SetText(s.LastError, "ffmpeg exited with code " + std::to_string(s.FFmpeg->GetExitCode()));
-                s.FFmpeg.reset();
+                if (session->FFmpeg)
+                {
+                    // ffmpeg finishes the file when stdin closes; wait briefly
+                    session->FFmpeg->CloseInput();
+                    for (int i = 0; i < 1000 && session->FFmpeg->IsRunning(); ++i)
+                    {
+                        std::string out = session->FFmpeg->ReadAvailable();
+                        if (!out.empty())
+                            CQ_CORE_WARN("[Recorder] ffmpeg: {0}", out);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                    }
+                    if (session->FFmpeg->IsRunning())
+                        session->FFmpeg->Terminate();
+                    else if (session->FFmpeg->GetExitCode() != 0 && error.empty())
+                        error = "ffmpeg exited with code " + std::to_string(session->FFmpeg->GetExitCode());
+                    session->FFmpeg.reset();
+                }
             }
+            if (!error.empty())
+                SetText(s.LastError, error);
             // 364: if no frame came (the recorded view was not drawn), no unplayable empty video (only a header) and no audio file are
             // left
-            if (s.Frames == 0)
+            if (frames == 0)
             {
                 std::error_code ec;
-                if (!s.AudioPath.empty())
-                    std::filesystem::remove(s.AudioPath, ec);
-                std::filesystem::remove(s.Output, ec);   // an empty folder for a PNG sequence
-                SetText(s.LastError, "Nothing was recorded (the recorded view was not drawn), so no file was saved.");
+                if (!audioPath.empty())
+                    std::filesystem::remove(audioPath, ec);
+                std::filesystem::remove(output, ec);   // an empty folder for a PNG sequence
+                const std::string msg = "Nothing was recorded (the recorded view was not drawn), so no file was saved.";
+                SetText(s.LastError, msg);
                 SetText(s.LastOutput, std::string());
-                CQ_CORE_WARN("[Recorder] {0}", s.LastError);
-                s.Saving = false;
+                CQ_CORE_WARN("[Recorder] {0}", msg);
+                s.Saving.fetch_sub(1);
+                done->store(true);
                 return;
             }
             // Audio + image in a single file (the image is not re-encoded)
-            if (muxAudio && s.LastError.empty())
+            if (muxAudio && error.empty())
             {
                 namespace fs = std::filesystem;
-                const fs::path video(s.Output);
+                const fs::path video(output);
                 const fs::path tmp = video.parent_path() / (video.stem().string() + ".mux" + video.extension().string());
                 const std::string audioCodec = format == RecordingFormat::WebM ? "-c:a libopus -b:a 160k" : "-c:a aac -b:a 192k";
-                const std::string cmd = Quote(s.FFmpegExe) + " -y -hide_banner -loglevel error -i " + Quote(s.Output) + " -i " + Quote(s.AudioPath)
+                const std::string cmd = Quote(ffmpegExe) + " -y -hide_banner -loglevel error -i " + Quote(output) + " -i " + Quote(audioPath)
                     + " -map 0:v:0 -map 1:a:0 -c:v copy " + audioCodec + " -shortest " + Quote(tmp.string());
                 ProcessRunner mux;
                 bool ok = false;
@@ -552,25 +620,27 @@ namespace Conqueror
                 if (ok && fs::exists(tmp, ec) && fs::file_size(tmp, ec) > 0)
                 {
                     fs::rename(tmp, video, ec);
-                    fs::remove(s.AudioPath, ec);
+                    fs::remove(audioPath, ec);
                 }
                 else
                 {
                     fs::remove(tmp, ec);
-                    SetText(s.LastError, "could not add the sound to the video (kept next to it: " + fs::path(s.AudioPath).filename().string() + ")");
+                    SetText(s.LastError, "could not add the sound to the video (kept next to it: " + fs::path(audioPath).filename().string() + ")");
                 }
             }
-            SetText(s.LastOutput, s.Output);
-            CQ_CORE_INFO("[Recorder] Saved {0} frames ({1:.1f}s) to {2}", s.Frames, s.Elapsed, s.Output);
-    
-            s.Saving = false;
+            SetText(s.LastOutput, output);
+            CQ_CORE_INFO("[Recorder] Saved {0} frames ({1:.1f}s) to {2}", frames, elapsed, output);
+            s.Saving.fetch_sub(1);
+            done->store(true);
         });
+        std::lock_guard<std::mutex> lock(s.FinalizerMutex);
+        s.Finalizers.push_back({ std::move(finalizer), done });
     }
 
     void Recorder::SubmitFrame(uint32_t textureID, uint32_t width, uint32_t height, float deltaSeconds)
     {
         auto& s = S();
-        if (!s.Recording || textureID == 0)
+        if (!s.Recording || textureID == 0 || !s.Cur)
             return;
         if (width != s.SourceWidth || height != s.SourceHeight)
         {
@@ -613,17 +683,23 @@ namespace Conqueror
         if (s.Accumulator > frameTime) // far behind: drop the accumulated time
             s.Accumulator = 0.0f;
 
+        Session& ss = *s.Cur;
+        // 384: the queue holds up to 256 MB of frames (at least 12): ffmpeg reads nothing until it has started (loaded its libraries and
+        // the encoder), which takes 0.5 s or more the first time after a boot (a cold disk). With a 12-frame limit the main thread then
+        // waited for the encoder and the editor froze when Record was pressed (315 ms with an ffmpeg that starts 0.6 s late; now no wait).
+        // If the encoder really cannot keep up the queue still fills and the game waits (memory does not blow up)
+        const size_t frameBytes = std::max<size_t>((size_t)ss.Width * ss.Height * 4, 1);
+        const size_t queueLimit = std::max<size_t>(12, (size_t(256) << 20) / frameBytes);
         for (int c = 0; c < copies; ++c)
         {
-            std::unique_lock<std::mutex> lock(s.Mutex);
-            // If the queue is full wait for the encoder (so memory does not blow up)
-            s.Cv.wait(lock, [&] { return s.Queue.size() < 12; });
+            std::unique_lock<std::mutex> lock(ss.Mutex);
+            ss.Cv.wait(lock, [&] { return ss.Queue.size() < queueLimit; });
             Frame f;
             f.Index = s.Frames++;
             f.Pixels = (c + 1 == copies) ? std::move(pixels) : pixels;
-            s.Queue.push_back(std::move(f));
+            ss.Queue.push_back(std::move(f));
             lock.unlock();
-            s.Cv.notify_all();
+            ss.Cv.notify_all();
         }
 
         DrainAudio();
