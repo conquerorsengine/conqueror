@@ -24,8 +24,8 @@ namespace Conqueror::FSR2GL
 
     // 354: on the following dispatches the accumulation pass freezes the history for a short light change (freeze); mask: an R8
     // texture at the internal resolution, a pixel > 0.5 (an object moving with its own velocity) does not freeze. Turned off with
-    // false after the dispatch
-    void SetLightingFreeze(bool freeze, uint32_t mask);
+    // false after the dispatch. 397: particles: the still pixels under the reactive mask's particles are frozen too
+    void SetLightingFreeze(bool freeze, uint32_t mask, bool particles = false);
 
     // 366: the scene depth (internal resolution, sky 1.0). RCAS does not sharpen a pixel whose 3x3 output neighbourhood is
     // entirely sky; while the camera moves (cameraMoving) the accumulation pass takes this frame's sample of a pixel whose source

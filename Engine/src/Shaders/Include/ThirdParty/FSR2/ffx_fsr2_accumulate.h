@@ -32,7 +32,7 @@
 #if defined(FFX_GLSL)
 layout (set = 1, binding = 60, std140) uniform cbCq_t
 {
-    FfxInt32 iCqLightingFreeze;
+    FfxInt32 iCqLightingFreeze; // bit 1: a short light change (354); bit 2: particles drawn into the reactive mask this frame (397)
     FfxInt32 iCqCameraMoving;   // 366: the camera moved this frame (CqSkyUpsample)
     FfxInt32 iCqFogDelta;       // 367: r_cq_fog_delta is bound (the camera moved and the scene has distance fog)
     FfxInt32 iCqMagnify;        // 369: the camera moved; mCqInvViewProj / mCqPrevViewProj / fCqProjScale are set
@@ -86,7 +86,7 @@ layout (set = 1, binding = 61) uniform texture2D r_cq_freeze_mask;
 // and the flash fades quickly anyway
 FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
 {
-    if (cbCq.iCqLightingFreeze == 0 || !params.bIsExistingSample || params.bIsResetFrame)
+    if ((cbCq.iCqLightingFreeze & 1) == 0 || !params.bIsExistingSample || params.bIsResetFrame)
         return 0.0f;
     const FfxInt32x2 iRenderPos = FfxInt32x2(params.fHrUv * FfxFloat32x2(RenderSize()));
     if (texelFetch(r_cq_freeze_mask, iRenderPos, 0).r > 0.5f)
@@ -96,7 +96,22 @@ FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
 }
 FfxBoolean CqLightingFreezeFrame()
 {
-    return cbCq.iCqLightingFreeze != 0;
+    return (cbCq.iCqLightingFreeze & 1) != 0;
+}
+// Conqueror Engine change (397): a still pixel under particles (smoke, sparks, dust: the reactive mask) keeps its reprojected history,
+// lock and luma history unchanged as in a light change (354), and the output shows the frame as FSR 2 accumulates it (the smoke
+// included). The reactive factor cut the history's weight there: the thin gaps between the cubes (kept by locks and a long accumulation)
+// lost their darkness under the muzzle smoke and had not come back 40 frames after a shot (FSR AA + CAS 0.77 -> 0.63-0.67 of SSAA's,
+// 0.72 at the end). Objects moving on their own (r_cq_freeze_mask) and moving pixels are not frozen
+FfxFloat32 CqParticleFreezeWeight(const AccumulationPassCommonParams params)
+{
+    if ((cbCq.iCqLightingFreeze & 2) == 0 || !params.bIsExistingSample || params.bIsResetFrame)
+        return 0.0f;
+    const FfxInt32x2 iRenderPos = FfxInt32x2(params.fHrUv * FfxFloat32x2(RenderSize()));
+    if (texelFetch(r_cq_freeze_mask, iRenderPos, 0).r > 0.5f)
+        return 0.0f;
+    return smoothstep(0.003f, 0.01f, params.fDilatedReactiveFactor) * (1.0f - smoothstep(0.02f, 0.3f, params.fDepthClipFactor))
+         * (1.0f - smoothstep(0.1f, 0.25f, params.fHrVelocity));
 }
 
 // Conqueror Engine change (366): while the camera moves, a pixel whose source footprint is all sky takes this frame's sample from a
@@ -286,6 +301,10 @@ void CqExactEdgeHistory(FfxInt32 iEdge, FfxFloat32x3 fNear, FfxFloat32x3 fFar, F
 }
 #else
 FfxFloat32 CqFreezeWeight(const AccumulationPassCommonParams params)
+{
+    return 0.0f;
+}
+FfxFloat32 CqParticleFreezeWeight(const AccumulationPassCommonParams params)
 {
     return 0.0f;
 }
@@ -610,7 +629,7 @@ void Accumulate(FfxInt32x2 iPxHrPos)
         const FfxFloat32 fEncoded = abs(fCqReprojectedAlpha);
         fCqHistoryReactive = ffxSaturate(fEncoded - floor(fEncoded));
     }
-    const FfxFloat32 fCqFreeze = CqFreezeWeight(params) * (1.0f - smoothstep(0.005f, 0.02f, fCqHistoryReactive));
+    const FfxFloat32 fCqFreeze = ffxMax(CqFreezeWeight(params) * (1.0f - smoothstep(0.005f, 0.02f, fCqHistoryReactive)), CqParticleFreezeWeight(params));
     // Locks, luma history and the stored alpha follow the dominant side; the colour is blended
     const FfxBoolean bCqFreeze = fCqFreeze > 0.5f;
     const FfxFloat32x3 fCqFrozenColor = YCoCgToRGB(fHistoryColor);
