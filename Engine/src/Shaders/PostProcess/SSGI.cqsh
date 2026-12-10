@@ -26,7 +26,7 @@ uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;
 uniform sampler2D u_GNormal;
 uniform sampler2D u_Source;       // modes 1/2: the previous step's output
-uniform sampler2D u_History;      // mod 1
+uniform sampler2D u_History;      // mode 1
 uniform mat4 u_Projection;
 uniform mat4 u_InvProjection;
 uniform mat4 u_View;

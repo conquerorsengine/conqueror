@@ -333,7 +333,7 @@ namespace Conqueror
             QualitySettings::SetCustomPreset(s_Quality.Custom);
         else
             QualitySettings::SetQualityLevel((QualityLevel)s_Quality.Level);
-        // Ses
+        // Audio
         if (AudioEngine::IsInitialized())
             AudioEngine::Get().SetMasterVolume(s_Audio.DisableAudio ? 0.0f : std::clamp(s_Audio.GlobalVolume, 0.0f, 4.0f));
         Scene::SetCustomTags(CustomTags());

@@ -205,7 +205,7 @@ script MannequinCharacter : ConquerorScript
         yaw = MathNormalizeAngle(yaw + diff * (1.0 - MathExp(-turnRate * dt)));
         SetRotation(0, yaw, 0);
 
-        // Dikey
+        // Vertical
         if (onGround)
         {
             coyote = 0.12;

@@ -76,7 +76,7 @@ script Weapon : ConquerorScript
                     EntitySetActive(c, false);
                     var front = EntityFindChild(c, "Flash Front");
                     flashRig = front != null && front >= 0;
-                    if (flashRig) { flashTime = 0.034; }     // 2 kare
+                    if (flashRig) { flashTime = 0.034; }     // 2 frames
                 }
             }
         }

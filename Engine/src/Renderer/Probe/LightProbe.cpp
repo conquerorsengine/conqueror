@@ -24,8 +24,8 @@ namespace Conqueror
         uint32_t res = m_Settings.Resolution;
         std::vector<glm::vec3> cubemapData(res * res * 6);
 
-        // Bu su an basitlestirilmis - gercektesinde render yapilmali
-        // Simdi default degerler kullanalim
+        // Simplified for now - it should really be rendered
+        // The default values for now
         for (auto& color : cubemapData)
         {
             color = glm::vec3(0.3f, 0.4f, 0.5f); // Default ambient

@@ -74,7 +74,7 @@ float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
         float d = 0.0;   // 1: edge, < 1 inside
         vec3 u = (u_VolumeToUnit[i] * vec4(p, 1.0)).xyz;
         if (shape == 0)       d = max(max(abs(u.x), abs(u.y)), abs(u.z));      // box
-        else if (shape == 1)  d = length(u);                                    // elipsoit
+        else if (shape == 1)  d = length(u);                                    // ellipsoid
         else if (shape == 2)  d = max(length(u.xz), abs(u.y));                  // cylinder (Y axis)
         else if (shape == 3)                                                    // cone: base down (y = -1), tip up
         {
@@ -82,7 +82,7 @@ float FogSample(vec3 p, out vec3 albedo, out vec3 emission)
             float r = max(1.0 - h, 1e-3);
             d = max(length(u.xz) / r, abs(u.y));
         }
-        else                  d = 0.0;                                          // her yer
+        else                  d = 0.0;                                          // everywhere
         if (d >= 1.0)
             continue;
         float fade = params.w > 1e-4 ? clamp((1.0 - d) / params.w, 0.0, 1.0) : 1.0;

@@ -54,7 +54,7 @@ for k in range(90):                        # thin twigs
     a = rng.uniform(0, math.pi)
     L = rng.uniform(30, 110)
     d.line([(x0, y0), (x0 + math.cos(a) * L, y0 + math.sin(a) * L)], fill=(52, 38, 26), width=int(rng.integers(2, 5)))
-for k in range(260):                       # yosun lekeleri
+for k in range(260):                       # moss patches
     x0, y0, r = rng.uniform(0, S), rng.uniform(0, S), rng.uniform(4, 16)
     d.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], fill=(60, 78, 34))
 img = img.filter(ImageFilter.GaussianBlur(0.6))
@@ -124,7 +124,7 @@ os.makedirs(os.path.join(ROOT, "Props"), exist_ok=True)
 g.save(os.path.join(ROOT, "Props", "fern.glb"))
 
 
-# ---------------------------------------------------------------- yosunlu kaya
+# ---------------------------------------------------------------- mossy rock
 def rock_texture():
     S = 512
     base = 0.5 + smooth_noise(S, S, 32, 0.6) + smooth_noise(S, S, 6, 0.3)

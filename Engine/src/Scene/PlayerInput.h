@@ -30,7 +30,7 @@ namespace Conqueror
         std::string Actions;
         std::string ActionMap = "Gameplay";
         std::string DefaultScheme;        // control scheme (empty: all)
-        int PlayerIndex = 0;              // okunacak gamepad (-1: yok)
+        int PlayerIndex = 0;              // the gamepad to read (-1: none)
         bool UseKeyboardMouse = true;     // are the keyboard + mouse this player's
         PlayerInputBehavior Behavior = PlayerInputBehavior::SendMessages;
         bool GenerateMoveLook = true;     // produce OnMove / OnLook (if the map has no Move / Look)

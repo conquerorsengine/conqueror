@@ -16,7 +16,7 @@ namespace Conqueror
 
     struct DecalProjectorComponent
     {
-        std::string Texture;                       // albedo + alfa
+        std::string Texture;                       // albedo + alpha
         glm::vec4 Color{ 1.0f, 1.0f, 1.0f, 1.0f }; // multiplier; alpha = opacity
         glm::vec3 Size{ 1.0f, 1.0f, 1.0f };        // width, height, projection depth (local -Z)
         glm::vec2 Tiling{ 1.0f, 1.0f };

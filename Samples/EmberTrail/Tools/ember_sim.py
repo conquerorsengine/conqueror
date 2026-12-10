@@ -308,7 +308,7 @@ def step_player(p, w, move, jump, dash, events=None):
             p.ride = -1
     if p.ground:
         p.dashok = True
-    # Yaylar
+    # Springs
     for (si, sj) in lv.springs:
         if p.vy <= 0.0 and overlap(p.x, p.y, HW, HH, si + 0.5, sj + 0.25, 0.4, 0.25):
             p.vy = SPRING_V

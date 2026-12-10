@@ -1256,7 +1256,7 @@ namespace Conqueror
     {
         uint32_t phases;
         if (m_TAAVariant == 1 || m_TAAVariant == 3)
-            phases = 2u;   // TSAA, SMAA T2x: iki konum
+            phases = 2u;   // TSAA, SMAA T2x: two positions
         else if (m_TAAVariant == 4)
             phases = FSR2Upscaler::JitterPhaseCount(m_Width, m_FSR2AtRenderRes ? m_Width : std::max(m_OutputWidth, m_Width));
         else if (m_TAAVariant == 2)
@@ -3776,7 +3776,7 @@ namespace Conqueror
                 SetUInt4(easu, "u_Con3", glm::uvec4(FloatBits(0.0f), FloatBits(4.0f / inH), 0u, 0u));
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
-                // RCAS: keskinlik (0 = en keskin .. 2 durak azaltma)
+                // RCAS: sharpness (0 = the sharpest .. 2 stops less)
                 toOutput();
                 rcas->Bind();
                 rcas->SetInt("u_Source", 0);
@@ -4032,7 +4032,7 @@ namespace Conqueror
                 m_XeSSValid = false;
             if (!m_UseMetalFX)
                 m_MetalFXValid = false;
-            // FSR 2 kamera bilgisi (OpenGL perspektif matrisinden)
+            // FSR 2 camera data (from the OpenGL perspective matrix)
             const glm::mat4& P = camera.Projection;
             m_FinalFovY = 2.0f * std::atan(1.0f / std::max(std::abs(P[1][1]), 1e-6f));
             m_FinalNear = P[3][2] / (P[2][2] - 1.0f);

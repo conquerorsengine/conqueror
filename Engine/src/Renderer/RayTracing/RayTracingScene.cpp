@@ -77,7 +77,7 @@ layout(std430, binding = 7) readonly buffer Insts { Inst insts[]; };
 uniform int u_NodeCount;        // TLAS node (0: an empty scene)
 uniform vec4 u_SunDir;          // xyz the direction the light goes, w: there is a sun
 uniform vec3 u_SunColor;
-uniform ivec3 u_LightCounts;    // nokta, spot, alan
+uniform ivec3 u_LightCounts;    // point, spot, area
 // Sky: the background cube (camera rays) and the lighting cube (bounces), the engine's ambient light
 // settings
 uniform samplerCube u_BgCube;

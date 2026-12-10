@@ -108,7 +108,7 @@ void main()
             vec3 F = F_Schlick(max(dot(n, v), 0.0), f0);
             throughput *= (1.0 - F) * (1.0 - m.Params.x) * m.Albedo.rgb / (1.0 - specP);
         }
-        // Rus ruleti
+        // Russian roulette
         if (bounce >= 2)
         {
             float q = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.05, 0.95);

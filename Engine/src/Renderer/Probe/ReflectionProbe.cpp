@@ -14,7 +14,7 @@ namespace Conqueror
     ReflectionProbe::ReflectionProbe(const ReflectionProbeSettings& settings)
         : m_Settings(settings)
     {
-        // Cubemap olustur
+        // Create the cubemap
         m_Cubemap = Cubemap::CreateFromFaces(nullptr);
     }
 
@@ -26,7 +26,7 @@ namespace Conqueror
         CQ_CORE_INFO("Reflection probe capturing at ({0}, {1}, {2})",
                       m_Settings.Position.x, m_Settings.Position.y, m_Settings.Position.z);
 
-        // Her yon icin render et
+        // Render every direction
         // +X, -X, +Y, -Y, +Z, -Z
         struct FaceData {
             glm::vec3 target;
@@ -42,7 +42,7 @@ namespace Conqueror
             { glm::vec3(0, 0, -1), glm::vec3(0, -1, 0) },  // -Z
         };
 
-        // Framebuffer olustur
+        // Create the framebuffer
         FramebufferSpecification spec;
         spec.Width = m_Settings.Resolution;
         spec.Height = m_Settings.Resolution;
@@ -64,7 +64,7 @@ namespace Conqueror
                                       const glm::vec3& center, const glm::vec3& up,
                                       uint32_t faceIndex)
 {
-        // Bu yon icin view matrix olustur
+        // The view matrix of this direction
         glm::mat4 view = glm::lookAt(position, center, up);
         glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
 

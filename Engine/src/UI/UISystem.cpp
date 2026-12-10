@@ -2021,7 +2021,7 @@ namespace Conqueror
                 const OskKey pressed = s_Osk.Rows[(size_t)s_Osk.Row][(size_t)s_Osk.Col];
                 OskPress(pressed, chars, backspace, done);
             }
-            if (edge(1)) backspace = true;                                // B: sil
+            if (edge(1)) backspace = true;                                // B: delete
             if (edge(2)) { s_Osk.Shift = !s_Osk.Shift; OskBuildRows(); }  // X: capital letter
             if (edge(3)) chars.push_back(' ');                            // Y: space
             if (edge(7)) done = true;                                     // Menu / Start: done

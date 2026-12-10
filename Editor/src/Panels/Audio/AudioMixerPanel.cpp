@@ -93,7 +93,7 @@ namespace Conqueror::Editor
         float zeroY = pos.y + (1.0f - DbToPos(0.0f)) * travel + knobH * 0.5f;
         dl->AddLine(ImVec2(pos.x + 2.0f, zeroY), ImVec2(pos.x + size.x - 2.0f, zeroY), IM_COL32(255, 255, 255, 40));
 
-        // Topuz
+        // Fader knob
         float ky = pos.y + (1.0f - DbToPos(db)) * travel;
         const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
         dl->AddRectFilled(ImVec2(pos.x + 1.0f, ky), ImVec2(pos.x + size.x - 1.0f, ky + knobH),

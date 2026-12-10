@@ -54,7 +54,7 @@ float calculateOcclusion(vec2 lightPos)
     if (rayLength > 0.0)
         rayDir = normalize(rayDir);
     else
-        return 1.0; // Light tam merkezde
+        return 1.0; // The light is exactly at the centre
     
     // Ray marching: take depth samples from the light toward the centre
     int sampleCount = 16; // 16 sample

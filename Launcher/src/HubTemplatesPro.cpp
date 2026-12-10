@@ -902,7 +902,7 @@ script Wanderer : ConquerorScript
             surf.AgentHeight = 1.8f;
             surf.BakeOnPlay = true;
 
-            // Yayalar
+            // Pedestrians
             const char* variants[] = { "male-a", "male-c", "female-a", "female-d" };
             for (int i = 0; i < 24; ++i)
             {

@@ -230,7 +230,7 @@ namespace Conqueror::Editor
         m_HasSelection = false;
     }
 
-    // ------------------------------------------------------------------ Geri al
+    // ------------------------------------------------------------------ Undo
 
     void TilePalettePanel::PushUndo(Entity e)
     {
@@ -1862,7 +1862,7 @@ namespace Conqueror::Editor
             ImGui::EndGroup();
             ImGui::PopID();
         }
-        // Yeni karo
+        // New tile
         if (!map.Palette.empty() && (int)map.Palette.size() % columns != 0)
             ImGui::SameLine(0.0f, gap);
         if (ImGui::Button(ICON_FA_PLUS "##addtile", ImVec2(cell, cell)))

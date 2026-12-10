@@ -415,7 +415,7 @@ namespace Conqueror::Installs
         return true;
     }
 
-    // ------------------------------------------------------------------ bu bilgisayar
+    // ------------------------------------------------------------------ this computer
     std::string HostOS()
     {
 #if defined(_WIN32)

@@ -100,7 +100,7 @@ def main():
     save("pistol_shot.wav", gunshot(140, 0.018, 0.05, 0.9, 0.35, 2500))
     save("rifle_shot.wav", gunshot(95, 0.03, 0.08, 1.4, 0.6, 1800), 0.95)
     save("smg_shot.wav", gunshot(170, 0.012, 0.035, 0.6, 0.25, 3000), 0.85)
-    # Mekanik
+    # Mechanical
     save("dry_fire.wav", mix(click(0.05, 2500, 9000, 0.004), delay(click(0.03, 1500, 5000, 0.004), 0.025, 0.6)), 0.5)
     save("mag_out.wav", mix(click(0.06, 800, 4000, 0.01), delay(band(noise(0.15), 300, 2000) * expenv(0.15, 0.04), 0.03, 0.5)), 0.6)
     save("mag_in.wav", mix(band(noise(0.1), 400, 3000) * expenv(0.1, 0.02), delay(click(0.05, 1500, 7000, 0.006), 0.07, 1.3)), 0.7)

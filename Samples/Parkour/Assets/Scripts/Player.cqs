@@ -904,7 +904,7 @@ script Player : ConquerorScript
         ParticleEmitAt("FX_Dust", p.x, p.y - 0.85, p.z, count);
     }
 
-    // ================================================================ Ses
+    // ================================================================ Audio
     func Sfx(path, vol, pitch)
     {
         AudioPlayOneShot(path, vol, pitch, 0, "SFX");

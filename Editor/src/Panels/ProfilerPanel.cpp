@@ -768,7 +768,7 @@ namespace Conqueror::Editor
         m_TimelineStartMs = start;
         m_TimelineSpanMs = span >= frameMs - 1e-9 ? 0.0 : span;
 
-        // Cetvel
+        // Ruler
         {
             const double targetTicks = std::max(2.0, width / 90.0);
             double tick = span / targetTicks;

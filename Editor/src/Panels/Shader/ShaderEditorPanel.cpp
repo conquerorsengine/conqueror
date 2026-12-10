@@ -1232,7 +1232,7 @@ namespace Conqueror::Editor
         ImGui::End();
     }
 
-    // ------------------------------------------------------------------ Yan panel
+    // ------------------------------------------------------------------ Side panel
 
     uint64_t ShaderEditorPanel::HashGraph(const Material* m) const
     {

@@ -10,11 +10,11 @@ namespace Conqueror::Math
     class CQ_API BezierCurve
     {
     public:
-        // Cubic Bezier (4 nokta)
+        // Cubic Bezier (4 points)
         static glm::vec3 Cubic(const glm::vec3& p0, const glm::vec3& p1, 
                                const glm::vec3& p2, const glm::vec3& p3, float t);
         
-        // Quadratic Bezier (3 nokta)
+        // Quadratic Bezier (3 points)
         static glm::vec3 Quadratic(const glm::vec3& p0, const glm::vec3& p1, 
                                    const glm::vec3& p2, float t);
     };

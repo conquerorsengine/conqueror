@@ -422,7 +422,7 @@ namespace Conqueror::Visual
             add(Make("action.listadd", "Add To List", "Collections", A, { ExecIn(), In("List", L), In("Item", X) }, { ExecOut() }, "{0}.Add({1})"));
             add(Make("action.listclear", "Clear List", "Collections", A, { ExecIn(), In("List", L) }, { ExecOut() }, "{0}.Clear()"));
 
-            // ── Matematik ──
+            // ── Math ──
             auto bin = [&](const char* id, const char* title, const char* op) {
                 add(Make(std::string("math.") + id, title, "Math", P, { In("A", N, "0"), In("B", N, "0") }, { Out("Result", N, std::string("({0} ") + op + " {1})") }));
             };

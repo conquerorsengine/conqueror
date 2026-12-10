@@ -354,7 +354,7 @@ namespace Conqueror
         enum class State { Normal = 0, Hover, Pressed, Disabled, Highlighted };
         enum class NavigationMode { None = 0, Horizontal, Vertical, Automatic, Explicit };
         
-        // Durum
+        // State
         State CurrentState = State::Normal;
         bool Interactable = true;
         bool IsHovered = false;

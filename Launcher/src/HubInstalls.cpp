@@ -124,7 +124,7 @@ namespace Conqueror::Editor
         bool Contains(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
     }
 
-    // ------------------------------------------------------------------ veri
+    // ------------------------------------------------------------------ data
     void ProjectHub::ReloadInstalls()
     {
         m_Installs = Installs::LoadInstalls(ConfigDirectory());

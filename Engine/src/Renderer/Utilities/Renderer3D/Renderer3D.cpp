@@ -1518,7 +1518,7 @@ namespace Conqueror
         return true;
     }
 
-    // ------------------------------------------------------------------ Kare
+    // ------------------------------------------------------------------ Frame
 
     float Renderer3D::GetFrameTime()
     {
@@ -1999,7 +1999,7 @@ namespace Conqueror
         if (hasIBL && env.Skybox)
             f.AmbientSkyColor.a *= skyExposure;
 
-        // Sis
+        // Fog
         f.FogColor = glm::vec4(rs.Fog.Color, rs.Fog.Enabled ? 1.0f : 0.0f);
         f.FogParams = glm::vec4((float)rs.Fog.Mode, rs.Fog.Density, rs.Fog.Start, rs.Fog.End);
         f.FogParams2 = glm::vec4(rs.Fog.HeightFalloff, rs.Fog.BaseHeight, 0.0f, 0.0f);

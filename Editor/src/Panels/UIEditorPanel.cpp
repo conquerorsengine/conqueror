@@ -487,7 +487,7 @@ namespace Conqueror::Editor
         const glm::vec4 r = ElementRect(selected);
         const glm::vec2 ra = ToScreen({ r.x, r.y + r.w }, imageMin), rb = ToScreen({ r.x + r.z, r.y }, imageMin);
         dl->AddRect(ImVec2(ra.x, ra.y), ImVec2(rb.x, rb.y), IM_COL32(70, 150, 255, 255), 0.0f, 0, 2.0f);
-        // Kulplar
+        // Handles
         const glm::vec2 hs[8] = { { r.x, r.y }, { r.x + r.z * 0.5f, r.y }, { r.x + r.z, r.y }, { r.x + r.z, r.y + r.w * 0.5f },
                                   { r.x + r.z, r.y + r.w }, { r.x + r.z * 0.5f, r.y + r.w }, { r.x, r.y + r.w }, { r.x, r.y + r.w * 0.5f } };
         for (const glm::vec2& h : hs)

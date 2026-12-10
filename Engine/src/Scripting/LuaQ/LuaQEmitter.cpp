@@ -518,7 +518,7 @@ namespace Conqueror::LuaQ::Detail
                     Text(a + " ");
             }
 
-            // ════════════════════════════════ Deyimler
+            // ════════════════════════════════ Statements
             void EmitStatement(const Stat& s, bool last)
             {
                 At(s.Line);

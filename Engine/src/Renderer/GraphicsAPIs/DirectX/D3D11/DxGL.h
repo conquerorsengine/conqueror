@@ -33,7 +33,7 @@ namespace Conqueror::DxGL
         GLenum InternalFormat = 0;
         DXGI_FORMAT Format = DXGI_FORMAT_UNKNOWN;        // resource (typeless for depth)
         DXGI_FORMAT SRVFormat = DXGI_FORMAT_UNKNOWN;
-        DXGI_FORMAT RTVFormat = DXGI_FORMAT_UNKNOWN;     // renk ise
+        DXGI_FORMAT RTVFormat = DXGI_FORMAT_UNKNOWN;     // if colour
         DXGI_FORMAT DSVFormat = DXGI_FORMAT_UNKNOWN;     // if depth
         bool Depth = false, Stencil = false;
         uint32_t Width = 0, Height = 0, Levels = 0, Layers = 1, Samples = 1;

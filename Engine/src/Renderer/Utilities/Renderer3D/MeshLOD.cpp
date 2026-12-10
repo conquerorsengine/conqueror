@@ -79,7 +79,7 @@ namespace Conqueror::MeshLOD
         mix((uint64_t)std::llround(s.Reduction * 10000.0f));
         for (float f : s.ScreenSizes)
             mix((uint64_t)std::llround(f * 100000.0f));
-        return h | 1ull;   // 0 = LOD yok
+        return h | 1ull;   // 0 = no LOD
     }
 
     int Generate(const std::shared_ptr<Mesh>& mesh, const Settings& settings)

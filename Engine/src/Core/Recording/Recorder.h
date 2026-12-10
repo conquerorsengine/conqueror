@@ -11,7 +11,7 @@ namespace Conqueror
     {
         MP4 = 0,       // MPEG-4 (ffmpeg)
         WebM,          // VP9 (ffmpeg)
-        GIF,           // paletli GIF (ffmpeg)
+        GIF,           // GIF with a palette (ffmpeg)
         PNGSequence    // no ffmpeg needed
     };
 

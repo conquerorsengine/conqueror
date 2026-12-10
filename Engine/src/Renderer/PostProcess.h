@@ -171,7 +171,7 @@ namespace Conqueror
         // Renderer3D::BeginScene (with the scene target bound, after the view's clear): clears the indirect lighting attachment to 0 (AO
         // is not applied to the pixels of shaders that do not write it; the general clear wrote the background colour)
         static void PrepareCurrentScene();
-        // SSGI albedo tamponu (yoksa 0)
+        // SSGI albedo buffer (0 if there is none)
         uint32_t GetSceneAlbedoTexture() const;
 
     private:
@@ -237,7 +237,7 @@ namespace Conqueror
         void RunAutoExposure(const PostProcessSettings& settings, float deltaTime);
         void EnsureTarget(RenderTarget& rt, uint32_t width, uint32_t height, uint32_t internalFormat);
         RenderTarget& NextHDRTarget();
-        // Full Screen Pass (Image Effect Shader): kaynak doku -> hedef
+        // Full Screen Pass (Image Effect Shader): source texture -> target
         bool RunFullScreenPass(const struct FullScreenPassEntry& pass, uint32_t source, RenderTarget& target, float time);
         RenderTarget m_AfterPass[2];
         glm::mat4 JitteredProjection(const RenderCamera& camera) const;
@@ -252,7 +252,7 @@ namespace Conqueror
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
         void ReleaseEffectTargets();
 
-        std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // MSAA olabilir
+        std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA
         std::shared_ptr<Framebuffer> m_ResolvedFramebuffer;  // MSAA resolved (null if none)
         RenderTarget m_AO;        // half resolution: ray-traced AO
         RenderTarget m_AOFull;    // full resolution: SSAO (326)
@@ -303,7 +303,7 @@ namespace Conqueror
         RenderTarget m_XeSSOutput;
         bool m_UseXeSS = false;
         bool m_XeSSValid = false;
-        // Apple MetalFX (Metal arka ucu; Upscalers/MetalFXUpscaler)
+        // Apple MetalFX (the Metal back end; Upscalers/MetalFXUpscaler)
         std::unique_ptr<MetalFXUpscaler> m_MetalFX;
         RenderTarget m_MetalFXOutput;
         bool m_UseMetalFX = false;
@@ -458,7 +458,7 @@ namespace Conqueror
         uint32_t m_Samples = 1;
         uint32_t m_WantSamples = 1;
 
-        // Efekt zinciri
+        // Effect chain
         uint32_t m_Source = 0;          // the chain's current HDR source (the scene or an effect output)
         bool m_AOApplied = false;       // AO was applied in the scene effects (not applied again in the composite)
         bool m_AOView = false;          // 317: the Ambient Occlusion debug view
@@ -507,9 +507,9 @@ namespace Conqueror
         glm::vec2 m_AONearFar{ 0.1f, 1000.0f };   // the near / far plane of the projection AO was computed with (326: depth-aware upsampling)
         bool m_CameraStill = false;     // the camera is still this frame (for the TAA + FXAA pass)
         bool m_WantTAA = false;         // apply the jitter on the next frame
-        bool m_WantNormals = false;     // sahne hedefinde SSR normal eki
+        bool m_WantNormals = false;     // the SSR normal attachment on the scene target
         bool m_HasNormals = false;
-        bool m_WantAlbedo = false;      // SSGI albedo eki (normal ekiyle birlikte)
+        bool m_WantAlbedo = false;      // SSGI albedo attachment (together with the normal attachment)
         bool m_HasAlbedo = false;
         bool m_HasShadowMask = false;
         bool m_WantIndirect = false;    // 290: AO on: the indirect lighting attachment (4)
@@ -520,7 +520,7 @@ namespace Conqueror
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)
         RenderTarget m_SSRHit;          // the SSR hit distance (the second attachment of the m_SSR framebuffer)
-        RenderTarget m_SSRHistory[2];   // SSR zamansal birikimi (m_SSR bu karenin izi)
+        RenderTarget m_SSRHistory[2];   // SSR temporal accumulation (m_SSR is this frame's trace)
         int m_SSRHistoryIndex = 0;
         bool m_SSRHistoryValid = false;
         glm::mat4 m_PrevViewProj{ 1.0f };

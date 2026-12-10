@@ -174,7 +174,7 @@ namespace Conqueror::CQS
                 for (int64_t i = 0; i < r->Count(); ++i) list->Elements.push_back(Value::MakeInt(r->At(i)));
             }
             else if (argc == 1 && args[0].IsNumber())
-                list->Elements.reserve((size_t)std::clamp<int64_t>(args[0].ToInt(), 0, 1 << 20)); // kapasite (C#)
+                list->Elements.reserve((size_t)std::clamp<int64_t>(args[0].ToInt(), 0, 1 << 20)); // capacity (C#)
             else
                 for (int i = 0; i < argc; ++i) list->Elements.push_back(args[i]);
             return Value::MakeObject(list);

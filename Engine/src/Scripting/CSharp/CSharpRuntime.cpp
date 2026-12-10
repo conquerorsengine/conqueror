@@ -625,7 +625,7 @@ namespace Conqueror::Scripting
             CQ_CORE_ERROR("[C#] {0}", message);
         }
 
-        // ── .NET kurulumunu bul ──
+        // ── Find the .NET installation ──
         void Locate()
         {
             std::vector<fs::path> roots;

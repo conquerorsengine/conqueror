@@ -136,7 +136,7 @@ namespace Conqueror
         }
     }
 
-    // ------------------------------------------------------------------ Veri
+    // ------------------------------------------------------------------ Data
 
     void TerrainSystem::Initialize(TerrainComponent& t, int resolution, float flatHeight01)
     {
@@ -665,9 +665,9 @@ namespace Conqueror
                 float h01 = (GetHeightLocal(t, lx, lz) / std::max(t.Height, 1e-4f) - mn) / range;
                 float slope = 1.0f - GetNormalLocal(t, lx, lz).y; // 0 flat .. 1 vertical
                 float w[4];
-                w[1] = std::clamp((slope - 0.12f) / 0.15f, 0.0f, 1.0f);                       // kaya
+                w[1] = std::clamp((slope - 0.12f) / 0.15f, 0.0f, 1.0f);                       // rock
                 w[2] = t.LayerCount > 2 ? std::clamp((h01 - 0.72f) / 0.12f, 0.0f, 1.0f) * (1.0f - w[1] * 0.6f) : 0.0f; // snow
-                w[3] = t.LayerCount > 3 ? std::clamp((0.12f - h01) / 0.08f, 0.0f, 1.0f) * (1.0f - w[1]) : 0.0f;       // kum
+                w[3] = t.LayerCount > 3 ? std::clamp((0.12f - h01) / 0.08f, 0.0f, 1.0f) * (1.0f - w[1]) : 0.0f;       // sand
                 if (t.LayerCount < 2) w[1] = 0.0f;
                 w[0] = std::max(0.0f, 1.0f - w[1] - w[2] - w[3]);
                 float sum = w[0] + w[1] + w[2] + w[3];

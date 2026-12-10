@@ -158,7 +158,7 @@ void main()
         }
     }
 
-    // ------------------------------------------------------------------ Seri hale getirme
+    // ------------------------------------------------------------------ Serialization
 
     std::string OcclusionData::Serialize() const
     {

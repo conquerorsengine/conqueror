@@ -646,7 +646,7 @@ namespace Conqueror
                         inst.Playing = true;
                 }
 
-                // Ses
+                // Audio
                 if (inst.Sound)
                 {
                     ma_sound_set_volume(inst.Sound, std::clamp(vp.Volume, 0.0f, 4.0f));

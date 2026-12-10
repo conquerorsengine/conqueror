@@ -24,7 +24,7 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     vec4 IrradianceSH[9];        // IBL diffuse SH (divided by π, directly * albedo)
     vec4 IBLParams;              // x reflection intensity, y prefilter max mip, z cos(rot), w sin(rot)
 
-    // Sis
+    // Fog
     vec4 FogColor;               // rgb, a = on
     vec4 FogParams;              // x mode, y density, z start, w end
     vec4 FogParams2;             // x height falloff, y base height

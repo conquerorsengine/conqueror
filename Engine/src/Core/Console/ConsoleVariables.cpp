@@ -504,7 +504,7 @@ namespace Conqueror
             []() { return std::to_string(Renderer3D::GetOpaqueSorting()); },
             [](const std::string& t) { int i; if (!ParseInt(t, i) || i < 0 || i > 1) return false; Renderer3D::SetOpaqueSorting(i); return true; });
 
-        // ---- Motor geneli
+        // ---- Engine-wide
         AddValue("ui.OnScreenKeyboard", "On-screen keyboard for text fields: 0 auto (gamepad / Steam Deck / touch), 1 always, 2 off", CVarType::Int,
             []() { return std::to_string(UISystem::GetOnScreenKeyboardMode()); },
             [](const std::string& t) { int i; if (!ParseInt(t, i) || i < 0 || i > 2) return false; UISystem::SetOnScreenKeyboardMode(i); return true; });

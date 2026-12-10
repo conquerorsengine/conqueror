@@ -487,7 +487,7 @@ namespace Conqueror
             float z = std::sin(angle) * shaftRadius;
             glm::vec3 normal = glm::normalize(glm::vec3(x, 0.0f, z));
 
-            // Alt
+            // Bottom
             Vertex bottom;
             bottom.Position = glm::vec3(x, 0.0f, z);
             bottom.Normal = normal;

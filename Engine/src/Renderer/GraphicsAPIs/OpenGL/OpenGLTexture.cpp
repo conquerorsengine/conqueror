@@ -401,7 +401,7 @@ namespace Conqueror
 
         if (stbi_is_hdr_from_memory(bytes, (int)size))
         {
-            // HDR (.hdr): 16-bit kayan nokta
+            // HDR (.hdr): 16-bit floating point
             float* data = stbi_loadf_from_memory(bytes, (int)size, &w, &h, &channels, 4);
             if (!data)
                 return false;
@@ -715,7 +715,7 @@ namespace Conqueror
         return true;
     }
 
-    // ------------------------------------------------------------------ Kurucular
+    // ------------------------------------------------------------------ Constructors
 
     OpenGLTexture2D::OpenGLTexture2D(uint32_t width, uint32_t height)
         : m_Width(width > 0 ? width : 1), m_Height(height > 0 ? height : 1)   // GL does not accept a zero-size texture

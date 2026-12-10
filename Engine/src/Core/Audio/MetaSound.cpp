@@ -47,7 +47,7 @@ namespace Conqueror
             std::vector<std::string> ParamNames;
             std::vector<float> ParamDefaults;
             float Volume = 1.0f;
-            float Duration = 0.0f;             // s, 0 = durdurulana kadar
+            float Duration = 0.0f;             // s, 0 = until stopped
         };
 
         int ChoiceIndex(const std::string& v, std::initializer_list<const char*> options)

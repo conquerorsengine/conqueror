@@ -333,7 +333,7 @@ for (var i = 0; i < 48; i++)
     Surface(b, "Assets/Textures/sand.png", 0.125, 0.125, 0.0, 0.95);
     EntitySetRotation(b, 0, Rand() * 90, 0);
     EntitySetComponentField(b, "MeshRenderer", "CastShadows", false);
-    // Kademeli tepe
+    // Stepped hill
     var cap = Mesh("Mesa" + i + " Cap", "Cube", c.x, -40 + hgt + 3.0, c.z, w * 0.6, 6, d * 0.6, {r: 0.98, g: 0.82, b: 0.66, a: 1});
     Surface(cap, "Assets/Textures/sand.png", 0.0833, 0.1667, 0.0, 0.95);
     EntitySetComponentField(cap, "MeshRenderer", "CastShadows", false);

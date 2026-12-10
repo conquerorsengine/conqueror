@@ -154,7 +154,7 @@ script TetrisGame : ConquerorScript
         UpdateEffects(dt);
     }
 
-    // ================================================================ Veri
+    // ================================================================ Data
     func DefineData()
     {
         // SRS states (column, row; row going down) — order: I O T S Z J L
@@ -752,7 +752,7 @@ script TetrisGame : ConquerorScript
         }
     }
 
-    // ================================================================ Puanlama
+    // ================================================================ Scoring
     func ScoreLock(n, tspin)
     {
         var basePts = 0;
