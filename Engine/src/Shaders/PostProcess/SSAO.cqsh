@@ -106,8 +106,12 @@ void main()
         // An occluder closer than 0.7 m to the camera (first-person hands, the gun) does not occlude a farther surface (like
         // Unreal's First Person primitives and the separate weapon pass in games): when aiming close to a wall a speckled dark
         // halo was drawn on the wall around the hand, and when the hand was pulled back a dark speckled trail stayed on the
-        // wall where the hand had been. The hands' own occlusion (both near) is kept
-        if (-sceneZ < 0.7 && -p.z >= 0.7)
+        // wall where the hand had been. The hands' own occlusion (both near) is kept. 402: also when the surface itself is near (the
+        // camera pressed against a wall, the round tiled cylinder): an occluder nearer than 0.7 m that is more than 6 cm in front of the
+        // surface is the viewmodel; the hands drew a sandy dark halo on the cylinder beside them (the noise of the samples, which TAA
+        // could not settle while the hands swayed). The hands' own occlusion (fingers, palm and the grip within a few centimetres) is
+        // kept
+        if (-sceneZ < 0.7 && (-p.z >= 0.7 || -p.z + sceneZ > 0.06))
             continue;
         // Distance limit: an occluding surface counts fully within the radius and drops to zero at twice the radius. It used to
         // be smoothed with (radius / difference): an object standing 1 m in front of a surface (first-person hands, the gun)

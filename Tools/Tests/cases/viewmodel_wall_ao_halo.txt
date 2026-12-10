@@ -1,0 +1,35 @@
+# template: fps
+# 402 (the user, 3 December, images 136-138 and the video "degisiknokta"): looking at the round tiled cylinder from close up, sandy dark
+# specks appeared on its surface beside the first-person arms (a triangular patch). SSAO counted the arms and the pistol as occluders of
+# the cylinder behind them: 231 only excluded occluders nearer than 0.7 m from surfaces farther than 0.7 m, and pressed against the
+# cylinder the surface itself is nearer. The halo is the noise of the samples, which TAA could not settle while the arms sway. An occluder
+# nearer than 0.7 m that is more than 6 cm in front of the surface is now the viewmodel and does not occlude it (the hands' own occlusion
+# stays). Here the arms are kept up (avoidWalls off) 0.6 m from the cylinder: pixels beside the hand darkened by SSAO by more than 6
+# levels (AO on against AO off): old 11 %, now 0 %
+timeout 400
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set Player@FirstPersonShooter avoidWalls bool false
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player -20 0.9 10.6
+wait 4
+script set Player@FirstPersonShooter yaw float 25
+script set Player@FirstPersonShooter pitch float 35
+wait 60
+cvar r.SSAO 1
+wait 60
+screenshot {work}/vmao_on.png
+cvar r.SSAO 0
+wait 60
+screenshot {work}/vmao_off.png
+cvar r.SSAO 1
+image_diff {work}/vmao_on.png {work}/vmao_off.png 0.4583 0.6520 0.4896 0.7287 max% 3 diff 6
+stop
+wait 5
+quit
