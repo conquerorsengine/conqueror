@@ -4,7 +4,8 @@
 // frame lit by the flame entered the history and stayed white on the lines for ~1.5 seconds. As in native TAA and TAAU (338), a short
 // light change is not written into the history: in those frames FSR 2's accumulation pass keeps the history of a still, existing, not
 // revealed, non-reactive pixel unchanged and shows the image as before (ffx_fsr2_accumulate.h). This pass marks the pixels that must not
-// freeze: objects moving with their own velocity (the weapon, a target); their reflection and position change independently of the light
+// freeze: objects moving with their own velocity (the weapon, a target); their reflection and position change independently of the light.
+// 397: also used for the particle freeze (the still pixels under smoke / sparks keep their history)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -30,7 +31,9 @@ void main()
     if (u_HasVelocity == 1)
     {
         vec4 v = texture(u_Velocity, v_UV);
-        if (v.x < 5000.0 && length(v.xy / u_Texel) > 0.02)
+        // 397: slower than 0.1 pixels per frame (the pyramid's cubes settling for a second after a bullet's push) the history is
+        // reprojected with the object's own velocity and may be kept, as in TAAU
+        if (v.x < 5000.0 && length(v.xy / u_Texel) > 0.1)
             moving = 1.0;
     }
     o_Color = vec4(moving, 0.0, 0.0, 1.0);

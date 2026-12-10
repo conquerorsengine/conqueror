@@ -6,6 +6,9 @@
 # every shot. An object slower than 0.1 internal pixels per frame with an exact velocity is now treated like a still surface (its history
 # is reprojected with its own velocity). The same two aimed shots are recorded with SSAA and with TAA + NIS (Stop resets the cubes); the
 # gaps' darkness relative to SSAA from the second shot to the end: before the shots 0.752, after the second shot (frames 44-83) old 0.691, now 0.748
+# With FSR AA + CAS (FSR 2 magnifies) the smoke's reactive mask cut the history's weight, and the gaps' accumulation and locks had not
+# come back by the end: the still pixels under particles now keep their history (as in a light change, 354). Before the shots 0.833, after
+# the second shot old 0.748, now 0.842
 timeout 600
 fixed_step 60
 random_seed 7
@@ -77,6 +80,41 @@ script set Player@FirstPersonShooter fireInput bool false
 wait 44
 stop
 wait 10
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/fire397_fcas 84
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 44
+stop
+wait 10
 image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_tnis 2 9 824 410 954 530 blue min 0.73
 image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_tnis 44 83 824 410 954 530 blue min 0.72
+image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_fcas 2 9 824 410 954 530 blue min 0.81
+image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_fcas 44 83 824 410 954 530 blue min 0.80
 quit

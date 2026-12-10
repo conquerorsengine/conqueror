@@ -2954,14 +2954,24 @@ namespace Conqueror
             }
             prm.Color = fsrInput;
             bool fsrFreeze = false;
+            // 397: when FSR 2 magnifies (FSR AA + an upscaler) particles (the reactive mask) freeze the history of the still pixels under
+            // them: the smoke cut the accumulation and the locks of the gaps between the cubes, and they had not come back 40 frames after a
+            // shot (0.77 -> 0.63-0.67 of SSAA's darkness, 0.72 at the end; now 0.69-0.76, 0.77). At native resolution the fade was small
+            // (0.81 -> 0.79) and the freeze made the frames under the smoke jumpier (the output follows each jittered frame from the same
+            // kept history): not there
+            const bool fsrParticleFreeze = !nativeFSR && m_ReactiveUsed && m_FSR2Valid && m_HasPrevViewProj;
+            bool fsrParticles = false;
             m_FSR2LightingState = -1;
-            if (nativeFSR)
             {
-                const bool lightingChanged = Renderer3D::ConsumeLightingChange(this);
-                m_FSR2LightingState = lightingChanged ? 1 : 0;
-                m_FSR2LightChangeFrames = lightingChanged ? m_FSR2LightChangeFrames + 1 : 0;
+                const bool lightingChanged = nativeFSR && Renderer3D::ConsumeLightingChange(this);
+                if (nativeFSR)
+                {
+                    m_FSR2LightingState = lightingChanged ? 1 : 0;
+                    m_FSR2LightChangeFrames = lightingChanged ? m_FSR2LightChangeFrames + 1 : 0;
+                }
                 auto freezeMask = PostProcess::GetShader("FSR2FreezeMask");
-                if (lightingChanged && m_FSR2LightChangeFrames <= 6 && m_FSR2Valid && m_HasPrevViewProj && Valid(freezeMask))
+                const bool lightFreeze = lightingChanged && m_FSR2LightChangeFrames <= 6 && m_FSR2Valid && m_HasPrevViewProj;
+                if ((lightFreeze || fsrParticleFreeze) && Valid(freezeMask))
                 {
                     EnsureTarget(m_FSR2FreezeMask, m_Width, m_Height, GL_R8);
                     glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2FreezeMask.Framebuffer);
@@ -2973,7 +2983,8 @@ namespace Conqueror
                     BindTexture(4, m_FinalHasVelocity ? m_Velocity.Texture : 0);
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
-                    fsrFreeze = true;
+                    fsrFreeze = lightFreeze;
+                    fsrParticles = fsrParticleFreeze;
                 }
             }
             prm.Output = m_FSR2Output.Texture;
@@ -3010,7 +3021,7 @@ namespace Conqueror
                 const glm::vec2 projZ = ExactDepth::ProjZ(m_FinalProjection);
                 FSR2GL::SetExactEdge(m_FSR2ExactValid ? exact->RangeTexture() : 0, exact->ShareTexture(), exact->WideTexture(), projZ.x, projZ.y);
             }
-            FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture);
+            FSR2GL::SetLightingFreeze(fsrFreeze, m_FSR2FreezeMask.Texture, fsrParticles);
             // 366: the sky is not sharpened in RCAS, it accumulates with a wide filter and a column-independent weight while the
             // camera moves
             FSR2GL::SetSkyDepth(GetSceneDepthTexture(), !m_CameraStill && !m_CameraNearlyStill);

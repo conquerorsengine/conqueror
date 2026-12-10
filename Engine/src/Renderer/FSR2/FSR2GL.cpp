@@ -28,6 +28,7 @@ namespace Conqueror::FSR2GL
         constexpr GLuint kUniformBufferBase = 24;
         constexpr GLuint kCqUniformBinding = kUniformBufferBase + 6;   // 354: the flag for the engine's accumulation pass (cbCq)
         bool s_CqFreeze = false;
+        bool s_CqParticleFreeze = false;   // 397
         GLuint s_CqFreezeMask = 0;   // does not clash with the engine's UBO bindings (0 frame, 1 lights, 7 post-processing)
         GLuint s_CqSkyDepth = 0;     // 366: the scene depth (internal resolution, sky 1.0); 0: the sky is ignored
         bool s_CqCameraMoving = false;   // 366: the camera moved this frame (the accumulation pass's sky path)
@@ -874,7 +875,7 @@ namespace Conqueror::FSR2GL
                 }
                 // std140 cbCq: 4 ints, two mat4 (369), vec4 (369)
                 struct { int32_t Flags[4]; float InvViewProj[16]; float PrevViewProj[16]; float ProjScale[4]; } data = {};
-                data.Flags[0] = s_CqFreeze ? 1 : 0;
+                data.Flags[0] = (s_CqFreeze ? 1 : 0) | (s_CqParticleFreeze ? 2 : 0);
                 data.Flags[1] = (s_CqCameraMoving && s_CqSkyDepth) ? 1 : 0;
                 data.Flags[2] = s_CqFogDelta ? 1 : 0;
                 data.Flags[3] = (s_CqMagnify && s_CqSkyDepth) ? 1 : 0;
@@ -983,10 +984,11 @@ namespace Conqueror::FSR2GL
         return r;
     }
 
-    void SetLightingFreeze(bool freeze, uint32_t mask)
+    void SetLightingFreeze(bool freeze, uint32_t mask, bool particles)
     {
         s_CqFreeze = freeze;
-        s_CqFreezeMask = freeze ? (GLuint)mask : 0;
+        s_CqParticleFreeze = particles;
+        s_CqFreezeMask = (freeze || particles) ? (GLuint)mask : 0;
     }
 
     void SetSkyDepth(uint32_t depth, bool cameraMoving)
