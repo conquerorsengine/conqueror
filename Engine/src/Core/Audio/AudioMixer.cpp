@@ -610,7 +610,7 @@ namespace Conqueror
     bool AudioMixer::RemoveGroup(const std::string& name)
     {
         int idx = FindGroupIndex(name);
-        if (idx <= 0) // Master silinemez
+        if (idx <= 0) // Master cannot be deleted
             return false;
         std::string parent = m_Groups[(size_t)idx].Parent;
         // The children to the parent group

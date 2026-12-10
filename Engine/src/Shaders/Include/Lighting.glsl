@@ -501,7 +501,7 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
 #endif
 }
 
-// ---------------------------------------------------------------- Sis
+// ---------------------------------------------------------------- Fog
 
 // The fog's share at this point (0: no fog, 1: full fog)
 float CQ_FogAmount(vec3 worldPos)

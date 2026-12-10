@@ -263,7 +263,7 @@ namespace
         }
     }
 
-    // s.Lock tutulurken
+    // while s.Lock is held
     int ModsLocked()
     {
         int m = 0;

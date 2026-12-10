@@ -51,7 +51,7 @@ namespace Conqueror
         float m_FrameTime;
         float m_AverageFrameTime;
         
-        // Frame time history (son 60 frame)
+        // Frame time history (the last 60 frames)
         static constexpr size_t HISTORY_SIZE = 60;
         float m_FrameTimeHistory[HISTORY_SIZE]{};
         size_t m_HistoryIndex;

@@ -136,7 +136,7 @@ def wick_frame(c, ox, frame, kind):
         for i, ch in enumerate(row):
             if ch != ".":
                 c.put(fx + i, fy + j, WICK_PAL[ch])
-    # Ayaklar
+    # Feet
     fy = top + body_h
     feet = {"idle0": (1, 5), "idle1": (1, 5), "run0": (0, 5), "run1": (1, 4), "run2": (2, 6), "run3": (1, 4),
             "jump": (1, 6), "fall": (0, 6), "dash": (0, 6), "hit": (1, 5), "land": (0, 6)}[kind]
@@ -472,7 +472,7 @@ def ui_textures():
     save(wick.crop((0, 0, T, T + 4)), "icon_wick.png")
 
 
-# ----------------------------------------------------------------------------- ses
+# ----------------------------------------------------------------------------- audio
 
 def t_axis(d):
     return np.arange(int(d * SR)) / SR
@@ -595,7 +595,7 @@ def song(path, bpm, prog, melody, lead_duty=0.25, bass_shape="tri", swing=0.0, d
                     place(k * 0.35, tb)
                 else:
                     place(noise(0.12, 900 + bar * 4 + b) * env(int(0.12 * SR), 0.001, 0.05, 0.15, 0.05) * 0.16, tb)
-    # Melodi
+    # Melody
     mel = melody.split()
     step = beat / 2
     i = 0

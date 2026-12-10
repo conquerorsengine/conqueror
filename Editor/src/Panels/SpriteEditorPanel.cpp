@@ -143,7 +143,7 @@ namespace Conqueror::Editor
             Open(path);
     }
 
-    // ------------------------------------------------------------------ Geri al
+    // ------------------------------------------------------------------ Undo
 
     void SpriteEditorPanel::PushUndo()
     {
@@ -228,7 +228,7 @@ namespace Conqueror::Editor
         AddSprites(SpriteSheet::SliceAutomatic(m_Pixels.data(), m_Width, m_Height, m_MinSize), !m_SliceKeepExisting);
     }
 
-    // ------------------------------------------------------------------ Koordinatlar
+    // ------------------------------------------------------------------ Coordinates
 
     glm::vec2 SpriteEditorPanel::TexToScreen(const glm::vec2& px) const
     {

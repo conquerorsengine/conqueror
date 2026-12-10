@@ -398,7 +398,7 @@ namespace Conqueror
                         a.SessionRequest(IdentitySteamID(msg.Param));
                     break;
                 case kCallbackSessionFailed:
-                    // SteamNetworkingMessagesSessionFailed_t { SteamNetConnectionInfo_t m_info; } -> m_identityRemote ilk alan
+                    // SteamNetworkingMessagesSessionFailed_t { SteamNetConnectionInfo_t m_info; } -> m_identityRemote is the first field
                     if (msg.ParamSize >= (int)kIdentitySize && a.SessionFailed)
                         a.SessionFailed(IdentitySteamID(msg.Param));
                     break;

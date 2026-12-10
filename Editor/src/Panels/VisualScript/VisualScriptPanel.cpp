@@ -661,7 +661,7 @@ namespace Conqueror::Editor
         if (button(ICON_FA_CIRCLE_CHECK, "Compile Now")) Recompile();
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
-        // Durum
+        // State
         int errors = GetErrorCount(), warnings = (int)m_Messages.size() - errors;
         ImGui::SameLine(0, 16);
         if (errors > 0) ImGui::TextColored(UI::Colors::Error, ICON_FA_CIRCLE_XMARK " %d error%s", errors, errors == 1 ? "" : "s");

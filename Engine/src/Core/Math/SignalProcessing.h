@@ -28,7 +28,7 @@ namespace Conqueror::Math {
         static std::vector<double> WindowBlackman(int size);
         static std::vector<double> WindowBartlett(int size);
 
-        // Filtreler
+        // Filters
         static std::vector<double> FIRFilter(const std::vector<double>& input, const std::vector<double>& coefficients);
     };
 }

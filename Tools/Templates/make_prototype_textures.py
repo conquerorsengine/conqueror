@@ -54,7 +54,7 @@ def main():
     save(out, "WorldGrid.png", grid(0.70, 0.30, 0.05, 0.025, 3), (1.0, 1.0, 1.01))         # ground / blocks
     save(out, "WorldGridDark.png", grid(0.36, 0.14, 0.03, 0.02, 4), (1.0, 1.0, 1.03))     # walls
     save(out, "WorldGridBlue.png", grid(0.80, 0.22, 0.04, 0.0, 5), (0.15, 0.42, 1.0))     # physics cubes
-    save(out, "WorldGridOrange.png", grid(0.85, 0.22, 0.04, 0.0, 6), (1.0, 0.45, 0.12))   # vurgular
+    save(out, "WorldGridOrange.png", grid(0.85, 0.22, 0.04, 0.0, 6), (1.0, 0.45, 0.12))   # highlights
 
 
 if __name__ == "__main__":

@@ -96,7 +96,7 @@ namespace Conqueror::GridSystem
     }
 
     // ════════════════════════════════════════
-    //  Matematik
+    //  Math
     // ════════════════════════════════════════
     glm::vec2 CellToPlane(const GridComponent& g, const glm::ivec2& c)
     {

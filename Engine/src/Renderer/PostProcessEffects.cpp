@@ -144,7 +144,7 @@ namespace Conqueror
         return p;
     }
 
-    // ------------------------------------------------------------------ SSR + bulutlar + hacimsel sis -> HDR
+    // ------------------------------------------------------------------ SSR + clouds + volumetric fog -> HDR
 
     void PostProcessStack::RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time)
     {
@@ -373,7 +373,7 @@ namespace Conqueror
                     RenderTarget prev = m_CloudDome;
                     m_CloudDome = RenderTarget{};
                     CreateTarget(m_CloudDome, kDomeW, kDomeH, GL_RGBA16F);
-                    // Yatayda (azimut) sarmal
+                    // A spiral in the horizontal (azimuth)
                     glBindTexture(GL_TEXTURE_2D, m_CloudDome.Texture);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -1119,7 +1119,7 @@ namespace Conqueror
         m_Source = out.Texture;
     }
 
-    // ------------------------------------------------------------------ Otomatik pozlama
+    // ------------------------------------------------------------------ Auto exposure
 
     void PostProcessStack::RunAutoExposure(const PostProcessSettings& settings, float deltaTime)
     {

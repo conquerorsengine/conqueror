@@ -407,7 +407,7 @@ namespace Conqueror
                             if (!BaryTest(uv, tri.uv0, tri.uv1, tri.uv2, c0, c1, c2)) { c0 = b0; c1 = b1; c2 = b2; }
                             glm::vec3 wp = tri.v0 * c0 + tri.v1 * c1 + tri.v2 * c2;
                             glm::vec3 n = glm::normalize(tri.n0 * c0 + tri.n1 * c1 + tri.n2 * c2);
-                            // Direkt isik + ambient
+                            // Direct light + ambient
                             bool shadow = AnyHitExcl(wp + n * tri.pushoff, -lightDir, tris, 500, tri.meshID);
                             float direct = shadow ? 0.0f : std::max(0.0f, glm::dot(n, -lightDir));
                             sum += ambient + lightColor * lightIntensity * 0.2f * direct;

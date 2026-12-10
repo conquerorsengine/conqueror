@@ -137,7 +137,7 @@ namespace Conqueror
 
         // Definition parsers (Inspector text, a Data Table row)
         CQ_API bool ParseModifiers(const std::string& text, std::vector<AttributeModifier>& out);   // "Health:add:-10; Speed:mul:0.5"
-        CQ_API std::vector<std::string> ParseTagList(const std::string& text);                     // "A.B, C" ya da "A.B|C"
+        CQ_API std::vector<std::string> ParseTagList(const std::string& text);                     // "A.B, C" or "A.B|C"
 
         CQ_API void Update(Scene& scene, float dt);
     }

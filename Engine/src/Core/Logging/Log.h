@@ -80,7 +80,7 @@ namespace Conqueror
         bool EnableJsonExport = true;
 
         size_t FileMaxSize = 1048576 * 10; // 10 MB limit
-        size_t FileMaxCount = 5;           // Rotasyon limiti
+        size_t FileMaxCount = 5;           // Rotation limit
         
         size_t RingBufferSize = 2500;      // History for the in-game console
         
@@ -213,7 +213,7 @@ namespace Conqueror
         static LogLevel s_GlobalLevel;
         static CriticalCallback s_CriticalCallback;
 
-        // Metrikler
+        // Metrics
         static std::mutex s_MetricsMutex;
         static std::unordered_map<std::string, std::shared_ptr<MetricData>> s_Metrics;
 

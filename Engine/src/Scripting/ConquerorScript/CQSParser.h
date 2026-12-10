@@ -59,7 +59,7 @@ namespace Conqueror::CQS
         std::vector<ASTNodePtr> ParseParameters();
         std::vector<std::string> ParseAttributes();
         std::string ParseTypeName();
-        bool TryParseTypeName(std::string& out);      // geri sarabilir
+        bool TryParseTypeName(std::string& out);      // may rewind
         bool LooksLikeTypedDeclaration(size_t& nameIndex) const;
 
         // ── Statements ──

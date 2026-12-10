@@ -128,7 +128,7 @@ namespace Conqueror::Editor
             ImGui::PopID();
         }
 
-        // Alt: yeni addon
+        // Bottom: new addon
         ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), ImGui::GetWindowHeight() - 64.0f));
         ImGui::Separator();
         ImGui::TextDisabled("New addon");

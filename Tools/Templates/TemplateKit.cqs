@@ -598,7 +598,7 @@ func ShooterHUD()
     UISetAlpha(sr, 0);
     var hm = HudImage("Hitmarker", canvas, "Assets/Weapons/Textures/hitmarker.png", 0, 0, 44, 44, 0.5, 0.5);
     UISetAlpha(hm, 0);
-    // Can (sol alt)
+    // Health (bottom left)
     var hb = HudImage("HealthBack", canvas, "", 230, 70, 340, 18, 0, 0);
     EntitySetColor(hb, 0, 0, 0, 0.45);
     var hf = HudImage("HealthFill", canvas, "", 230, 70, 340, 18, 0, 0);

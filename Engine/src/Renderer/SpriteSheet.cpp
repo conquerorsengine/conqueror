@@ -229,10 +229,10 @@ namespace Conqueror
             {
                 if (!at(x, y))
                     continue;
-                if (!at(x, y - 1)) add(x, y, x + 1, y);             // alt
+                if (!at(x, y - 1)) add(x, y, x + 1, y);             // bottom
                 if (!at(x + 1, y)) add(x + 1, y, x + 1, y + 1);     // right
                 if (!at(x, y + 1)) add(x + 1, y + 1, x, y + 1);     // top
-                if (!at(x - 1, y)) add(x, y + 1, x, y);             // sol
+                if (!at(x - 1, y)) add(x, y + 1, x, y);             // left
             }
         const float eps = glm::mix(std::max(w, h) * 0.08f, 0.5f, std::clamp(tolerance, 0.0f, 1.0f));
         for (size_t i = 0; i < edges.size(); ++i)

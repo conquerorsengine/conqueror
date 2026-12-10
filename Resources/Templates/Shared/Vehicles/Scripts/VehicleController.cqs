@@ -9,7 +9,7 @@ using nativebridge;
 script VehicleController : ConquerorScript
 {
     [Header("Engine")]
-    public float maxEngineTorque = 310.0;        // N·m (tepe)
+    public float maxEngineTorque = 310.0;        // N·m (peak)
     public float idleRpm = 900.0;
     public float peakTorqueRpm = 4400.0;
     public float maxRpm = 7200.0;
@@ -294,7 +294,7 @@ script VehicleController : ConquerorScript
             var k = -downforce * forwardSpeed * forwardSpeed * mass * 0.01;
             ApplyForce(up.x * k, up.y * k, up.z * k);
         }
-        // Hava direnci
+        // Air drag
         var sp = MathSqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         if (sp > 0.1) { ApplyForce(-v.x * sp * airDrag, -v.y * sp * airDrag, -v.z * sp * airDrag); }
 

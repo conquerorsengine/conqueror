@@ -290,7 +290,7 @@ namespace Conqueror
         s_ConsoleSink->set_pattern("%T\x1f%n\x1f%v");
         logSinks.push_back(s_ConsoleSink);
 
-        // 4. Advanced Ring Buffer Sink (Memory & Thread takipli)
+        // 4. Advanced Ring Buffer Sink (with Memory & Thread tracking)
         auto ring_buffer_sink = std::make_shared<AdvancedRingBufferSink<std::mutex>>();
         logSinks.push_back(ring_buffer_sink);
 

@@ -152,7 +152,7 @@ namespace Conqueror
         Material();
         ~Material() = default;
 
-        // Material ismi
+        // The material's name
         std::string Name = "Default-Material";
         // Material variant (Unity Material Variant / Unreal Material Instance): the parent material's .cqmat path;
         // the file keeps only the fields that differ from the parent, and the variant updates when the parent

@@ -295,7 +295,7 @@ def music(path, bpm=104, bars=32):
             l = 4 * beat
             pad = (osc_saw(note(n), l) + osc_saw(note(n) * 1.006, l)) * env(int(l * SR), 0.5, 0.5, 0.8, 0.8)
             place(out, lp(pad, 1400 + 600 * (section % 2)) * 0.06, t0)
-        # Bas (sekizlik)
+        # Bass (eighth notes)
         if section >= 1:
             for k in range(8):
                 l = beat / 2 * 0.9
@@ -310,7 +310,7 @@ def music(path, bpm=104, bars=32):
                 l = beat / 4 * 0.8
                 a = osc_square(f, l, 0.3) * env(int(l * SR), 0.002, 0.05, 0.3, 0.05)
                 place(out, lp(a, 3500) * 0.07, t0 + k * beat / 4)
-        # Davul
+        # Drums
         if section >= 1:
             for b in range(4):
                 tb = t0 + b * beat

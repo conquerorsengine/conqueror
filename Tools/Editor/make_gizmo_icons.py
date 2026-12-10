@@ -26,9 +26,9 @@ def finish(img, name):
 def bulb():
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse([64, 28, 192, 156], fill=W)                       # cam
+    d.ellipse([64, 28, 192, 156], fill=W)                       # glass
     d.polygon([(92, 140), (164, 140), (150, 182), (106, 182)], fill=W)
-    for k in range(3):                                            # duy
+    for k in range(3):                                            # socket
         y = 188 + k * 16
         d.rounded_rectangle([102, y, 154, y + 10], radius=5, fill=W)
     d.ellipse([116, 232, 140, 244], fill=W)

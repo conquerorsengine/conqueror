@@ -182,7 +182,7 @@ namespace Conqueror::Editor
         char m_RenameBuffer[128] = {};
         bool m_OpenRenamePopup = false;
 
-        // Pano
+        // Clipboard
         std::vector<AnimState> m_ClipboardStates;
         std::vector<AnimTransition> m_ClipboardTransitions;
         std::vector<AnimStateMachine> m_ClipboardMachines;

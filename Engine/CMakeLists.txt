@@ -60,7 +60,7 @@ else()
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_DYNAMIC_LINK)
 endif()
 
-# sljit: ConquerorScript JIT arka ucu (x86-32/64, ARM32/64, RISC-V, PPC, s390x, LoongArch, MIPS)
+# sljit: ConquerorScript JIT back end (x86-32/64, ARM32/64, RISC-V, PPC, s390x, LoongArch, MIPS)
 set(CQ_SLJIT_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/../External/sljit/sljit_src/sljitLir.c)
 # Web: WebAssembly cannot produce machine code; iOS gives no executable memory: the JIT is not compiled (CQSJit.cpp leaves it
 # to the interpreter)

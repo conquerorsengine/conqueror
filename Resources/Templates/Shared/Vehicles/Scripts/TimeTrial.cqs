@@ -190,7 +190,7 @@ script TimeTrial : ConquerorScript
         SendMessage(vehicle, "SetResetPoint", cp.x, cp.y, cp.z, EntityGetRotation(gates[i]).y);
         if (i == 0)
         {
-            // Tur tamam
+            // Lap complete
             lap += 1;
             lapTimes.Add(lapTime);
             var best = bestLap <= 0.0 || lapTime < bestLap;

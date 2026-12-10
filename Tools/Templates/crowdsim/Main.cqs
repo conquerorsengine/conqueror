@@ -15,7 +15,7 @@ RenderSettingSet("Post.Exposure", -0.2);   // so the light stone floor does not 
 // The square set: TemplateKit.cqs PlazaSet() (the Shared/Plaza package)
 PlazaSet();
 
-// ---------------------------------------------------------------- NavMesh ve yayalar
+// ---------------------------------------------------------------- NavMesh and pedestrians
 var nav = CreateEntity("NavMesh Surface");
 EntityAddComponent(nav, "NavMeshSurface");
 EntitySetComponentField(nav, "NavMeshSurface", "CollectObjects", "All Game Objects");

@@ -41,7 +41,7 @@ OPENXR_LOADER_URL = ("https://repo1.maven.org/maven2/org/khronos/openxr/openxr_l
 # with ARCore on and verified with SHA-256
 ARCORE_VERSION = "1.57.0"
 ARCORE_SHA256 = "df53bb8ea8e3a9f32e256b91909959d60b2e4c60d8fcc56b905b4c3e926f5c72"
-ARCORE_MIN_APK_VERSION = "262070000"   # AAR manifestindeki com.google.ar.core.min_apk_version
+ARCORE_MIN_APK_VERSION = "262070000"   # com.google.ar.core.min_apk_version in the AAR manifest
 ARCORE_URL = "https://dl.google.com/dl/android/maven2/com/google/ar/core/{v}/core-{v}.aar"
 
 

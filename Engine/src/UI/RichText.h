@@ -58,6 +58,6 @@ namespace Conqueror::RichText
     CQ_API void Parse(const std::string& text, std::vector<uint32_t>& codepoints, std::vector<Style>& styles);
     // Plain text with the tags stripped (measuring / accessibility / search)
     CQ_API std::string Strip(const std::string& text);
-    // "#rgb", "#rrggbb", "#rrggbbaa" ya da ad (red, green, ...) -> renk
+    // "#rgb", "#rrggbb", "#rrggbbaa" or a name (red, green, ...) -> colour
     CQ_API bool ParseColor(const std::string& value, glm::vec4& out);
 }

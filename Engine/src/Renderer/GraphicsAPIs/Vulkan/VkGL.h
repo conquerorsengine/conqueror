@@ -326,7 +326,7 @@ namespace Conqueror::VkGL
         QueryObject* ActiveOcclusion = nullptr;   // a GL query is active
         bool OcclusionRunning = false;            // a Vulkan query is open in the current draw scope
         static constexpr uint32_t kQueryCount = 4096;
-        float TimestampPeriod = 1.0f;       // ns / tik
+        float TimestampPeriod = 1.0f;       // ns / tick
         bool TimestampsSupported = false;
         VkBuffer NullVertexBuffer = VK_NULL_HANDLE;     // 0..15: float (0,0,0,1), 16..31: int (0,0,0,1)
         VkDeviceMemory NullVertexMemory = VK_NULL_HANDLE;

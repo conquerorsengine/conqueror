@@ -29,7 +29,7 @@ namespace Conqueror
         std::vector<SpriteBone> Bones;
         std::vector<glm::vec2> Vertices;       // pixels, relative to the slice
         std::vector<uint32_t> Indices;         // triangles
-        std::vector<glm::ivec4> BoneIndex;     // -1: yok
+        std::vector<glm::ivec4> BoneIndex;     // -1: none
         std::vector<glm::vec4> BoneWeight;
     };
 

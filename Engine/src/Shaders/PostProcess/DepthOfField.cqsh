@@ -20,7 +20,7 @@ layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 
 uniform sampler2D u_Source;     // modes 0/2: the full-resolution scene; mode 1: half resolution (rgb + CoC)
-uniform sampler2D u_Blurred;    // mod 2
+uniform sampler2D u_Blurred;    // mode 2
 uniform sampler2D u_Depth;
 uniform int u_Mode = 0;
 uniform vec2 u_Texel;           // the source texture's texel size

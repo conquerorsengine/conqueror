@@ -21,7 +21,7 @@ namespace Conqueror
         MeasureFrameTime(result, duration);
         MeasureMemoryUsage(result);
         
-        // Recommended quality belirle
+        // Determine the recommended quality
         if (result.AverageFPS >= 60.0f)
             result.RecommendedQuality = QualityLevel::Ultra;
         else if (result.AverageFPS >= 45.0f)

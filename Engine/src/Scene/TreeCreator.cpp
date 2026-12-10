@@ -128,7 +128,7 @@ namespace Conqueror
                 {
                     const glm::vec2 p((x + 0.5f) / N, (y + 0.5f) / N);
                     glm::vec4& out = img[(size_t)y * N + x];
-                    // Sap
+                    // Stem
                     const float stem = std::fabs(p.x - 0.5f);
                     if (stem < 0.008f && p.y > 0.0f && p.y < 0.9f)
                         out = glm::vec4(0.24f, 0.30f, 0.10f, 1.0f);

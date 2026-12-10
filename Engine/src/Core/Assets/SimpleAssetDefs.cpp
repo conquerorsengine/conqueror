@@ -216,7 +216,7 @@ namespace Conqueror::SimpleAssets
             "A set of Foliage Types scattered together. Assign it to a Foliage Volume and press Generate.",
             { I("Random Seed", 1), Tab("Foliage Types", { ColA("Foliage Type", { ".cqfoliage" }), ColF("Density Scale", "1") }) });
 
-        // Medya
+        // Media
         add("MediaSource", ".cqmediasource", "Media Source", "Media", "", ICON_FA_FILM, Rgb(200, 120, 255),
             "A video to play. Assign it to a Video Player's Source, or list it in a Media Playlist.",
             { A("File", { ".avi", ".gif", ".mp4", ".mkv", ".mov", ".webm" }, "The video file.") });
@@ -270,7 +270,7 @@ namespace Conqueror::SimpleAssets
             "The memory of a Behavior Tree: named values shared by its tasks and decorators. Scripts use BlackboardSet / BlackboardGet.",
             { Tab("Keys", { Col("Name"), ColE("Type", { "Number", "Bool", "String", "Vector" }), Col("Default") }) });
 
-        // Ses (Unreal)
+        // Audio (Unreal)
         add("SoundAttenuation", ".cqattenuation", "Sound Attenuation", "Audio", "", ICON_FA_VOLUME_LOW, Rgb(255, 170, 90),
             "How a sound fades with distance. Assign it in a Sound Settings component.",
             { E("Model", { "Inverse", "Linear", "Exponential", "None" }), F("Min Distance", 1.0f, "Full volume inside this distance."),

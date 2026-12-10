@@ -148,7 +148,7 @@ namespace Conqueror
         struct SpriteMotionState
         {
             glm::mat4 Transform{ 1.0f };
-            glm::vec4 Look{ 0.0f };      // renk
+            glm::vec4 Look{ 0.0f };      // colour
             glm::vec4 Bounds{ 0.0f };    // local bounds (min xy, max xy)
             glm::vec4 UV{ 0.0f };        // the texture region (a sprite sheet frame; changes in animation)
             const void* Texture = nullptr;
@@ -355,7 +355,7 @@ namespace Conqueror
             { 5, "UI" }
         };
         
-        // Default flare elements (3 adet)
+        // Default flare elements (3 of them)
         m_FlareElements.resize(3);
         m_FlareElements[0] = { glm::vec3(1.0f), 0.08f, 0.3f, 1.0f };
         m_FlareElements[1] = { glm::vec3(1.0f), 0.06f, 0.6f, 0.8f };
@@ -804,7 +804,7 @@ namespace Conqueror
     {
         Entity entity = { m_Registry.create(), this };
         
-        // UUID 0 ise generate et (timestamp + random)
+        // If the UUID is 0, generate one (timestamp + random)
         if (uuid == 0)
         {
             auto now = std::chrono::high_resolution_clock::now();
@@ -1029,7 +1029,7 @@ namespace Conqueror
         if (src.HasComponent<MeshColliderComponent>())
             reg.emplace_or_replace<MeshColliderComponent>(h, src.GetComponent<MeshColliderComponent>()).RuntimeShape = nullptr;
 
-        // Ses
+        // Audio
         if (src.HasComponent<AudioSourceComponent>())
         {
             auto& a = reg.emplace_or_replace<AudioSourceComponent>(h, src.GetComponent<AudioSourceComponent>());
@@ -2711,7 +2711,7 @@ namespace Conqueror
                     }
                     else
                     {
-                        depthTestEnabled = false; // Overlay/Camera: depth test KAPALI
+                        depthTestEnabled = false; // Overlay/Camera: depth test OFF
                     }
                 }
             }
@@ -3586,7 +3586,7 @@ namespace Conqueror
         // 3D tilemaps (hexagon / box prisms)
         GridSystem::DrawTilemaps3D(*this);
 
-        // Modeller
+        // Models
         auto modelView = m_Registry.view<TransformComponent, MeshRendererComponent>();
         for (auto entity : modelView)
         {
@@ -3922,7 +3922,7 @@ namespace Conqueror
 
     void Scene::RemoveLayer(int32_t layerID)
     {
-        if (layerID == 0) return; // Default layer silinemez
+        if (layerID == 0) return; // The Default layer cannot be deleted
         
         auto it = std::find_if(m_Layers.begin(), m_Layers.end(),
             [layerID](const LayerInfo& layer) { return layer.ID == layerID; });
@@ -4714,7 +4714,7 @@ namespace Conqueror
 
     void Scene::UpdateButtonInput(EditorCamera& camera, Timestep ts, const glm::vec2* viewportBounds)
     {
-        // Mouse pozisyonunu al
+        // Get the mouse position
         glm::vec2 mousePos = Input::GetMousePosition();
 
         // Viewport bounds check
@@ -4926,7 +4926,7 @@ namespace Conqueror
                 transformedVerts[i].y += offset.y;
             }
             
-            // AABB bounds (transformed vertex'lerden min/max bul)
+            // AABB bounds (min / max of the transformed vertices)
             glm::vec2 min = glm::vec2(transformedVerts[0].x, transformedVerts[0].y);
             glm::vec2 max = min;
             
@@ -5472,7 +5472,7 @@ namespace Conqueror
             glm::vec4 targetBackgroundColor;
             glm::vec4 targetTextColor;
             
-            // Blocked ise normal state
+            // If blocked, the normal state
             if (button.IsBlockedByDepth)
             {
                 button.CurrentState = ButtonComponent::State::Normal;

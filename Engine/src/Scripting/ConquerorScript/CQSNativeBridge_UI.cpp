@@ -591,7 +591,7 @@ namespace Conqueror::CQS
             Entity c = UISystem::CreateCanvas(*scene, argc > 0 && args[0].IsString() ? args[0].AsString()->Value : std::string("Canvas"));
             return Value::MakeInt((int64_t)(uint32_t)c);
         }, -1);
-        // UICreateElement(type, parent = ilk canvas, name = "") -> id; type: Panel, Image, RawImage, Text, Button, Toggle, Slider, Scrollbar, InputField, Dropdown, ScrollView, LayoutGroup
+        // UICreateElement(type, parent = the first canvas, name = "") -> id; type: Panel, Image, RawImage, Text, Button, Toggle, Slider, Scrollbar, InputField, Dropdown, ScrollView, LayoutGroup
         vm->DefineNative("UICreateElement", [](int argc, Value* args) -> Value {
             Scene* scene = ActiveScene();
             if (!scene || argc < 1 || !args[0].IsString()) return Value::MakeNull();

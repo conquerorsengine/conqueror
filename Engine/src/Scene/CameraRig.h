@@ -30,7 +30,7 @@ namespace Conqueror
         VCamBody Body = VCamBody::Follow;
         VCamBinding Binding = VCamBinding::LockToTargetWithWorldUp;
         glm::vec3 FollowOffset{ 0.0f, 2.5f, 6.0f };   // behind the target (+Z = back)
-        glm::vec3 PositionDamping{ 0.4f, 0.4f, 0.4f };  // s (0 = sert)
+        glm::vec3 PositionDamping{ 0.4f, 0.4f, 0.4f };  // s (0 = hard)
 
         // Over the shoulder (Third Person)
         glm::vec3 ShoulderOffset{ 0.6f, 1.6f, 0.0f };

@@ -70,7 +70,7 @@ namespace Conqueror::CQS
         Class,              // B = constant (class template)     [] -> [class]
         Inherit,            // A = 1: ignore if the base is not found  [class base] -> [class]
         Method,             // A = kind (0 method, 1 static, 2 constructor, 3 field initialiser), B = name   [class f] -> [class]
-        StaticField,        // B = ad                            [class v] -> [class]
+        StaticField,        // B = name                          [class v] -> [class]
 
         NewList,            // B = count                         [e1..en] -> [list]
         NewMap,             // B = pair count                    [k1 v1 ..] -> [map]

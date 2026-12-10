@@ -31,8 +31,8 @@ in vec2 v_UV;
 
 #define CQ_MAX_TRANSIENT 8
 uniform int u_Mode = 0;
-uniform sampler2D u_Lit;        // mod 1
-uniform sampler2D u_Unlit;      // mod 1
+uniform sampler2D u_Lit;        // mode 1
+uniform sampler2D u_Unlit;      // mode 1
 uniform sampler2D u_Scene;      // the scene's HDR colour (mode 1: FSR 2's output)
 uniform sampler2D u_Depth;      // scene depth (jittered)
 uniform sampler2D u_GNormal;    // xy octahedral normal, z roughness, w 2 + motion flag + metallic (0: no opaque surface)

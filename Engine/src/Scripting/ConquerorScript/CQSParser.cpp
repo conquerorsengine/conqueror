@@ -463,7 +463,7 @@ namespace Conqueror::CQS
             return ParseVar(isPublic, isPrivate, isStatic, attributes);
         if (Match(TokenType::Event))
         {
-            // event Action OnDeath;  -> alan
+            // event Action OnDeath;  -> field
             std::string type;
             TryParseTypeName(type);
             const Token& name = Consume(TokenType::Identifier, "Expected event name.");
@@ -1141,7 +1141,7 @@ namespace Conqueror::CQS
 
     bool CQSParser::IsGenericCallAhead(std::vector<std::string>& genericArgs, size_t& endIndex) const
     {
-        // < Tip (, Tip)* > (
+        // < Type (, Type)* > (
         if (!Check(TokenType::Less))
             return false;
         size_t i = m_Current + 1;

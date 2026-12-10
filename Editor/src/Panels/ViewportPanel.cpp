@@ -822,7 +822,7 @@ namespace Conqueror::Editor
                 m_ViewOptions.Realtime = !m_ViewOptions.Realtime;
         }
 
-        // ---- Ses
+        // ---- Audio
         {
             ImGui::SameLine();
             if (ToolbarButton(m_AudioMuted ? ICON_FA_VOLUME_XMARK : ICON_FA_VOLUME_HIGH, !m_AudioMuted, m_AudioMuted ? "Unmute audio" : "Mute audio"))
@@ -843,7 +843,7 @@ namespace Conqueror::Editor
 
         ToolbarSeparator();
 
-        // ---- Gizmolar
+        // ---- Gizmos
         {
             if (ToolbarButton(ICON_FA_LOCATION_CROSSHAIRS " Gizmos", m_ViewOptions.Gizmos, "Toggle gizmos"))
                 m_ViewOptions.Gizmos = !m_ViewOptions.Gizmos;

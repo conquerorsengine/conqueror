@@ -7,7 +7,7 @@ print(Game.Util.Clamp01(5), Clamp01(-2), new Game.Util.Box().w);
 print(nativebridge.MathClamp(15, 0, 10), MathAbs(-3));
 enum Dir { Up, Down = 5, Left }
 print(Dir.Up, Dir.Down, Dir.Left, Dir);
-// ?. ve ??=
+// ?. and ??=
 class Node { var next = null; var val = 0; func init(v) { val = v; } }
 var n = new Node(1);
 print(n.next?.val, n?.val, n.next?.val ?? "none");

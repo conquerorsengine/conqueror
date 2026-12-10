@@ -198,7 +198,7 @@ namespace Conqueror::Physics3D
         std::vector<glm::vec3> Vertices;
         std::vector<uint32_t> Triangles;
         std::vector<float> InvMass;
-        float Compliance = 1e-4f;          // germe (0 = esnemez)
+        float Compliance = 1e-4f;          // stretching (0 = does not stretch)
         float BendCompliance = 1e-2f;      // bending (larger = softer)
         float Damping = 0.1f;
         float Friction = 0.3f;

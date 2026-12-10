@@ -13,7 +13,7 @@ script VehicleAutopilot : ConquerorScript
     public float grip = 8.0;                   // m/s² (safe lateral acceleration)
     public float brakeDecel = 6.5;             // m/s² (planned braking deceleration; a little less than the car's real one)
     public float maxSpeed = 55.0;              // m/s
-    public float laneOffset = 0.0;             // + sol
+    public float laneOffset = 0.0;             // + left
     [Header("State")]
     public bool active = false;
     public float targetSpeed = 0.0;

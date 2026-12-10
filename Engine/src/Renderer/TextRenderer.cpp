@@ -315,7 +315,7 @@ namespace Conqueror
                     x0, y1, 0.0f, a.x, a.y,     // top left
                     x1, y1, 0.0f, b.x, a.y,     // top right
                     x1, y0, 0.0f, b.x, b.y,     // bottom right
-                    x0, y0, 0.0f, a.x, b.y      // sol alt
+                    x0, y0, 0.0f, a.x, b.y      // bottom left
                 };
                 s_Data.BatchVertices.insert(s_Data.BatchVertices.end(), quad, quad + 20);
             }

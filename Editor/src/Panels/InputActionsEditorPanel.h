@@ -118,7 +118,7 @@ namespace Conqueror::Editor
 
         // Scheme window
         bool m_SchemePopup = false;
-        int m_SchemeEditIndex = -1;  // -1 yeni
+        int m_SchemeEditIndex = -1;  // -1 new
         char m_SchemeName[64] = {};
         std::vector<std::string> m_SchemeDevices;
         std::vector<bool> m_SchemeOptional;
