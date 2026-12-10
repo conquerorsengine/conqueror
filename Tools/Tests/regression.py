@@ -132,9 +132,26 @@ def make_project(tid, name, env=None):
     return project if os.path.isdir(project) else None
 
 
+# The editor saves its window layout (which tab is in front in each dock) to imgui.ini in the bin folder when it quits, and the next
+# editor starts with it: after a Play test the Game tab stayed in front, the next test's Viewport was hidden in its first frames and its
+# jitter sequence started at another phase (viewport_dolly_gaps gave 0.773 after another test, 0.832 on its own). Every editor now
+# starts with the layout the bin folder had when the run began, and that layout is put back at the end (the user's own layout)
+LAYOUT = os.path.join(BIN, "imgui.ini")
+LAYOUT_AT_START = open(LAYOUT, "rb").read() if os.path.isfile(LAYOUT) else None
+
+
+def restore_layout():
+    if LAYOUT_AT_START is not None:
+        with open(LAYOUT, "wb") as f:
+            f.write(LAYOUT_AT_START)
+    elif os.path.isfile(LAYOUT):
+        os.remove(LAYOUT)
+
+
 def run_editor(script, project, env=None):
     if os.path.exists(script + ".result.txt"):
         os.remove(script + ".result.txt")
+    restore_layout()
     runner = os.environ.get("CQ_RUNNER")
     if runner:
         code, out = run(["bash", runner, script, project], env=env)
@@ -375,6 +392,7 @@ def main():
                 report(futures[f], *f.result())
         for c in serial:
             report(c, *run_case(c))
+    restore_layout()
     failed = [r for r in results if r[1] is False]
     skipped = [r for r in results if r[1] is None]
     print(f"\n{len(results) - len(failed) - len(skipped)} / {len(results) - len(skipped)} passed" + (f", {len(skipped)} skipped" if skipped else ""))
