@@ -1,0 +1,31 @@
+# template: fps
+# env: CQ_FFMPEG={dir}/assets/recorder/slow_ffmpeg.sh
+# 384 (the user, 3 December): pressing Record froze the editor for about half a second, and the recording only started after it. The
+# encoder (ffmpeg) reads nothing until it has started, which takes 0.5 s or more the first time after a boot; the frame queue was limited
+# to 12 frames, so the main thread waited for ffmpeg once it was full. With an ffmpeg that starts 0.6 s late (the slow_ffmpeg.sh
+# wrapper) the longest frame after pressing Record was 315 ms; the queue now holds up to 256 MB of frames and the longest frame is ~25 ms,
+# with no frame dropped. Pressing Record again right after stopping no longer waits for the previous file to be finished either (each
+# recording is finished in the background with its own encoder)
+timeout 300
+wait 60
+focus Game
+play
+wait 120
+key Escape
+wait 20
+frame_time mark
+click_item "##ribbon"
+wait 90
+frame_time expect_max 120
+click_item "##ribbon"
+frame_time mark
+wait 2
+click_item "##ribbon"
+wait 60
+frame_time expect_max 120
+click_item "##ribbon"
+wait 40
+expect_recording
+stop
+wait 10
+quit
