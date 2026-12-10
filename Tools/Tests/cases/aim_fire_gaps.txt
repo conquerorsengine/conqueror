@@ -1,0 +1,82 @@
+# template: fps
+# 397 (the user, 3 December, images 120 / 121: firing at the pyramid while aiming, the gaps between the blue cubes next to the sight
+# blink): a bullet's push (impulse 8) sets the pyramid's cubes moving by about a millimetre for a second (under 0.06 pixels per frame). With
+# an exact velocity written for them, TAAU took the moving-object way for these pixels: no still accumulation, no particle / light
+# freeze and no flicker hold, so the gaps thinner than an internal pixel faded to half under the muzzle smoke for half a second after
+# every shot. An object slower than 0.1 internal pixels per frame with an exact velocity is now treated like a still surface (its history
+# is reprojected with its own velocity). The same two aimed shots are recorded with SSAA and with TAA + NIS (Stop resets the cubes); the
+# gaps' darkness relative to SSAA from the second shot to the end: before the shots 0.752, after the second shot (frames 44-83) old 0.691, now 0.748
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/fire397_ssaa 84
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 44
+stop
+wait 10
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/fire397_tnis 84
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 44
+stop
+wait 10
+image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_tnis 2 9 824 410 954 530 blue min 0.73
+image_seq_gap_dip {work}/fire397_ssaa {work}/fire397_tnis 44 83 824 410 954 530 blue min 0.72
+quit

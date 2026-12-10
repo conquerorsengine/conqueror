@@ -554,6 +554,26 @@ void main()
     // w = 2 mark of a sliding target's old place used to throw its history away) and its history is not clamped while the camera is still
     // (below). With TAA + NIS the posts under the bridge flickered while standing and while jumping (steady with SSAA)
     bool missedNear = exThin && !nearRep;
+    // 397: an object moving slower than 0.1 internal pixels per frame with an exact velocity (the pyramid's cubes settling for a second
+    // after a bullet's push: ~1 mm, under 0.06 pixels per frame): its history is reprojected with the object's own exact velocity, so the
+    // pixel is treated like a still surface (as native TAA does for slow exact objects). It went the moving-object way: no still
+    // accumulation, no particle / light freeze and no flicker hold, and the gaps between the cubes faded to half for half a second after
+    // every shot (with the muzzle smoke over them). The nearest motion-flagged sample of the 3x3 must be that slow too
+    bool microObject = false;
+    if (objectVelocity && exactObject && length(velocity * inSize) < 0.1)
+    {
+        microObject = true;
+        if (moving && movTex != closestTex)
+        {
+            vec4 mv = texelFetch(u_Velocity, movTex, 0);
+            microObject = mv.x < 5000.0 && mv.z > 0.75 && length(mv.xy * inSize) < 0.1;
+        }
+    }
+    if (microObject)
+    {
+        moving = false;
+        objectVelocity = false;
+    }
     bool movingStrict = moving && !exactObject;
     // 334: an object really sliding in the pixel (the nearest sample's velocity on screen above 0.02 internal pixels; static physics cubes
     // write near-zero velocities too, and counting them turned off the flicker hold in the pyramid's gaps and made them blink while the
