@@ -80,6 +80,10 @@ namespace Conqueror
         // All temporal histories (TAA, TAAU, FSR 2, SMAA T2x, stability, GI, clouds) restart: part of the image changed at once (the
         // grid / gizmos were turned off in the editor) or the view was not drawn for a while
         void ResetTemporalHistory();
+        // Tests: the jitter sequences (TAA 16, TAAU / FSR 2 ...) continue from a frame index whose remainder by 16 is the given phase,
+        // and the temporal histories restart. The index only counts the frames this view drew, so a test's result depended on how long
+        // the view had been hidden before (which tab was in front when the editor opened)
+        void AlignJitterPhase(uint32_t phase);
         // Debug view (F1 wireframe / F2 unlit / F4 lighting only in the game, 275): the TAA history, the previous frame's matrix and depth,
         // auto exposure and the screen-space GI history freeze in their state at the last lit frame (TAA and jitter off). On returning to F3
         // the image comes back at once in its settled state: the old mode does not blend into the new one and fade out transparently, and a

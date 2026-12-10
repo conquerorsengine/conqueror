@@ -9,13 +9,21 @@
 # 0.742; in the second step the verified history is not clipped while moving back: 0.772). 352 (step 3): when moving forward the
 # magnification far away is ~1.5 % per frame, so the verified history was still clipped and the gaps halved at take-off; in a two-surface
 # footprint that magnifies little the dark direction is not clipped. All 0.779 -> 0.813, the forward flight only (2-44) 0.750 -> 0.849
-timeout 600
+# The result of one recording depends on the jitter phase at take-off (the motion runs in step with the jitter cycle), and the phase
+# depended on how long the Viewport had been hidden before (the tab the previous test left in front: the same build gave 0.773 or 0.832
+# for the forward flight). The flight is now recorded at every phase of TAA + NIS's cycle (18 at 67 %; jitter_phase) and the mean over
+# the phases and the worst phase are checked. camera_fly does not wait: each flight is waited out before the next command moves the camera
+timeout 1500
+fixed_step 60
+random_seed 7
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
 view_option grid off
 cvar r.AntiAliasing 7
 cvar r.Upscaler 0
+wait 5
+jitter_phase 0
 camera 37 10 0 -0.6 0.6 0
 wait 150
 screenshot_frames {work}/dolly352_ssaa 100
@@ -25,13 +33,151 @@ camera_fly 0 0 -25 45
 wait 60
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3
+wait 5
+jitter_phase 0
 camera 37 10 0 -0.6 0.6 0
-wait 150
-screenshot_frames {work}/dolly352_nis 100
+wait 60
+screenshot_frames {work}/dolly352_nis0 100
 camera_fly 0 0 25 45
 wait 55
 camera_fly 0 0 -25 45
+wait 47
+jitter_phase 1
+camera 37 10 0 -0.6 0.6 0
 wait 60
-image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis 2 99 780 340 990 725 blue min 0.79
-image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis 2 44 780 340 990 725 blue min 0.82
+screenshot_frames {work}/dolly352_nis1 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 2
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis2 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 3
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis3 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 4
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis4 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 5
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis5 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 6
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis6 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 7
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis7 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 8
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis8 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 9
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis9 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 10
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis10 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 11
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis11 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 12
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis12 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 13
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis13 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 14
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis14 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 15
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis15 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 16
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis16 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+jitter_phase 17
+camera 37 10 0 -0.6 0.6 0
+wait 60
+screenshot_frames {work}/dolly352_nis17 100
+camera_fly 0 0 25 45
+wait 55
+camera_fly 0 0 -25 45
+wait 47
+image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis0,{work}/dolly352_nis1,{work}/dolly352_nis2,{work}/dolly352_nis3,{work}/dolly352_nis4,{work}/dolly352_nis5,{work}/dolly352_nis6,{work}/dolly352_nis7,{work}/dolly352_nis8,{work}/dolly352_nis9,{work}/dolly352_nis10,{work}/dolly352_nis11,{work}/dolly352_nis12,{work}/dolly352_nis13,{work}/dolly352_nis14,{work}/dolly352_nis15,{work}/dolly352_nis16,{work}/dolly352_nis17 2 99 780 340 990 725 blue min 0.79 each 0.76
+image_seq_gap_dip {work}/dolly352_ssaa {work}/dolly352_nis0,{work}/dolly352_nis1,{work}/dolly352_nis2,{work}/dolly352_nis3,{work}/dolly352_nis4,{work}/dolly352_nis5,{work}/dolly352_nis6,{work}/dolly352_nis7,{work}/dolly352_nis8,{work}/dolly352_nis9,{work}/dolly352_nis10,{work}/dolly352_nis11,{work}/dolly352_nis12,{work}/dolly352_nis13,{work}/dolly352_nis14,{work}/dolly352_nis15,{work}/dolly352_nis16,{work}/dolly352_nis17 2 44 780 340 990 725 blue min 0.77 each 0.72
 quit

@@ -22,6 +22,7 @@
 #include "Renderer/Upscalers/XeSSUpscaler.h"
 #include "Renderer/Upscalers/MetalFXUpscaler.h"
 #include "Scene/Scene.h"
+#include "Core/Automation/Automation.h"
 
 #include <glad/glad.h>
 #include <glm/gtc/packing.hpp>
@@ -1188,6 +1189,23 @@ namespace Conqueror
         m_FSR2HoldIndex = next;
         m_FSR2HoldValid = true;
         return m_FSR2Hold.Texture;
+    }
+
+    void PostProcessStack::AlignJitterPhase(uint32_t phase)
+    {
+        // The phase count of the active method (as in BeginScene: TAA 16, TAAU 8 x scale² (at least 16), FSR 2 the SDK's, TSAA / SMAA T2x 2,
+        // TSSAA 8). Only forward: the frame bookkeeping (last temporal start, the holder's last frame) compares unsigned indices
+        uint32_t count = JitterPhaseCount();
+        if (m_TAAVariant == 1 || m_TAAVariant == 3)
+            count = 2u;
+        else if (m_TAAVariant == 2)
+            count = 8u;
+        else if (m_TAAVariant == 4)
+            count = FSR2Upscaler::JitterPhaseCount(m_Width, m_FSR2AtRenderRes ? m_Width : std::max(m_OutputWidth, m_Width));
+        count = std::max(count, 1u);
+        m_FrameIndex += ((phase % count) + count - (m_FrameIndex % count)) % count;
+        ResetTemporalHistory();
+        Automation::Report("JITTER phase " + std::to_string(phase % count) + " of " + std::to_string(count));
     }
 
     void PostProcessStack::ResetTemporalHistory()
