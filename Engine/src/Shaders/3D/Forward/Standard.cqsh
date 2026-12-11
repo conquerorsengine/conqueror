@@ -160,9 +160,25 @@ vec3 CalculateSpotLight(SpotLight light, vec3 N, vec3 V, vec3 FragPos, vec3 albe
     return diffuse + specular;
 }
 
+// 401: the material mip bias with our TAAU's extra bias on strongly minified, face-on textures (as CQ_MaterialLodBias in
+// PBRForwardFragment.glsl)
+float CQ_StandardLodBias(vec2 uvRef)
+{
+    if (CQ_Frame.RenderParams.y == 0.0 || !u_UseAlbedoMap)
+        return CQ_Frame.RenderParams.x;
+    vec2 ts = vec2(textureSize(u_AlbedoMap, 0));
+    vec2 dx = dFdx(uvRef) * ts, dy = dFdy(uvRef) * ts;
+    float a = dot(dx, dx), b = dot(dx, dy), c = dot(dy, dy);
+    float h = sqrt(max(0.25 * (a - c) * (a - c) + b * b, 0.0));
+    float lmax = 0.5 * (a + c) + h;
+    float elong = sqrt(lmax / max(0.5 * (a + c) - h, 1e-20));
+    float lod = 0.5 * log2(max(lmax, 1e-20));
+    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * smoothstep(4.0, 5.0, lod);
+}
+
 void main()
 {
-    vec3 albedo = u_UseAlbedoMap ? texture(u_AlbedoMap, fs_in.TexCoord, CQ_Frame.RenderParams.x).rgb * u_Albedo : u_Albedo;
+    vec3 albedo = u_UseAlbedoMap ? texture(u_AlbedoMap, fs_in.TexCoord, CQ_StandardLodBias(fs_in.TexCoord)).rgb * u_Albedo : u_Albedo;
     albedo = pow(albedo, vec3(2.2)); // sRGB to linear
     
     vec3 N = normalize(fs_in.Normal);

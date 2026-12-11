@@ -1332,6 +1332,27 @@ namespace Conqueror
         return std::log2(std::max(scale, 0.25f));
     }
 
+    float PostProcessStack::GetCurrentTemporalDetailLodBias()
+    {
+        // 401: a temporal upscaler samples textures from the mip of the output resolution (above), one mip coarser than native TAA and
+        // SSAA: with TAA + NIS the dark frame of the target board (a thin dark border in its texture, ~1 output pixel at 8 m) was blurred
+        // into the white rings and looked ~11 levels lighter than SSAA, with more flicker while climbing the ramp toward it. The materials
+        // take half a mip more detail where a texture is strongly minified (mip level 4-5 and up) and seen face-on (CQ_MaterialLodBias,
+        // PBRForwardFragment.glsl). A full mip (native TAA's) or 3/4 fixed the frame entirely but made the board's rings flicker more
+        // while climbing; without the limits the ramp's grid lines flickered more (grazing angle) and the ceiling's grid lines under the
+        // bridge turned darker than SSAA (nearer textures). Only our TAAU (TAA + NIS, TAA + FSR 1 / CAS ...): FSR AA's frame was already
+        // at native TAA's level, and its still image flickered more with it
+        if (!s_Current || !s_Current->m_SceneFramebuffer || !s_Current->m_JitterActive || !s_Current->m_WantDetailLodBias)
+            return 0.0f;
+        if (s_Current->m_RenderScale >= 0.999f)
+            return 0.0f;
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        if ((uint32_t)drawFBO != s_Current->m_SceneFramebuffer->GetRendererID())
+            return 0.0f;
+        return -0.5f;
+    }
+
     const void* PostProcessStack::GetCurrentStack()
     {
         return s_Current;
@@ -4257,6 +4278,7 @@ namespace Conqueror
                               && (AntiAliasing::IsSingleFrame(next) || t2x);
             // 367: the composite writes the fog difference for the LDR temporal filters (TAAU, Temporal Stability)
             m_WantFogDelta = (taau && !fsr2) || m_WantStability || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);
+            m_WantDetailLodBias = taau && !fsr2;
         }
         if (!m_HoldTemporalHistory)
         {

@@ -11749,8 +11749,11 @@ namespace Conqueror::Editor
         // depended on how long the Viewport had been hidden before (the tab left in front by the previous session); a test can now measure
         // every phase
         Automation::RegisterCommand("jitter_phase", [this](const Args& a, std::string& err) {
-            if (!m_ViewportPanel || a.size() < 2) { err = "jitter_phase <0-15>"; return false; }
-            m_ViewportPanel->GetPostProcessStack().AlignJitterPhase((uint32_t)std::max(0, std::atoi(a[1].c_str())));
+            // jitter_phase <n> [game]: the Viewport's stack, or the Game view's with "game"
+            const bool game = a.size() >= 3 && a[2] == "game";
+            if (a.size() < 2 || (game ? !m_GamePanel : !m_ViewportPanel)) { err = "jitter_phase <0-17> [game]"; return false; }
+            PostProcessStack& st = game ? m_GamePanel->GetPostProcessStack() : m_ViewportPanel->GetPostProcessStack();
+            st.AlignJitterPhase((uint32_t)std::max(0, std::atoi(a[1].c_str())));
             return true;
         });
         Automation::RegisterCommand("camera_info", [this](const Args&, std::string& err) {
