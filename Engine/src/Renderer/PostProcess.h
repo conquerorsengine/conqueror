@@ -137,6 +137,8 @@ namespace Conqueror
         // The mip bias of the material textures (log2(internal scale), negative) if drawing into this view's scene target right
         // now and the upscaler draws at an internal resolution; 0 at native resolution / with supersampling
         static float GetCurrentTextureLodBias();
+        // 401: our TAAU's extra (negative) mip bias for strongly minified textures seen face-on (RenderParams.y), 0 otherwise
+        static float GetCurrentTemporalDetailLodBias();
         // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
         // The scene depth if drawing into this view's (non-multisampled) scene target right now, otherwise 0.
@@ -372,6 +374,7 @@ namespace Conqueror
         RenderTarget m_FogDelta;
         bool m_FogDeltaValid = false;        // written by this frame's composite
         bool m_WantFogDelta = false;         // the TAAU path runs (decided at the end of the previous frame)
+        bool m_WantDetailLodBias = false;    // 401: our TAAU (TAA + NIS ...) magnifies: the texture detail bias (decided at the end of the previous frame)
         bool m_FogDeltaRun = false;          // set before the composite: write the fog difference this frame
         glm::mat4 m_FogInvViewProj{ 1.0f };  // this frame's jittered inverse view-projection (scene depth -> world)
         glm::vec3 m_FogCameraPos{ 0.0f }, m_FogPrevCameraPos{ 0.0f };

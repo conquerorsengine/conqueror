@@ -111,6 +111,7 @@ namespace Conqueror
             bool FrameActive = false;
             bool FrameDirty = true;
             float TextureLodBias = 0.0f;   // the material texture mip bias (taken in BeginScene, while the scene target is bound)
+            float TextureDetailLodBias = 0.0f;   // 401: our TAAU's extra bias for strongly minified textures seen face-on
             // Frustum culling: the camera's frustum planes (re-extracted when the camera changes)
             glm::vec4 Frustum[6]{};
             bool FrustumDirty = true;
@@ -1560,6 +1561,7 @@ namespace Conqueror
         // the motion flag, the previous place of a moving object
         // If the upscaler draws at an internal resolution, the mip bias of the material textures (now, before the shadow pass binds another target)
         s->TextureLodBias = PostProcessStack::GetCurrentTextureLodBias();
+        s->TextureDetailLodBias = PostProcessStack::GetCurrentTemporalDetailLodBias();
         PostProcessStack::PrepareCurrentScene();
         s->FrameDirty = true;
         if (PostProcessStack::WantsMotionData())
@@ -2037,8 +2039,9 @@ namespace Conqueror
         f.DebugParams = glm::ivec4(s->DebugView, s->AreaCount, 0, 0);
         // If the upscaler draws at an internal resolution the textures are sampled from the mip suiting the output resolution (otherwise everything is blurry from the scale too)
         // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
-        const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * LightingLodScale(PostProcessStack::GetCurrentStack()) : s->TextureLodBias;
-        f.RenderParams = glm::vec4(lodBias, 0.0f, 0.0f, 0.0f);
+        const float lodScale = LightingLodScale(PostProcessStack::GetCurrentStack());
+        const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * lodScale : s->TextureLodBias;
+        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, 0.0f, 0.0f);
         const bool giOn = s->GI.Volume0.w > 0.0f && s->GI.Irradiance && s->GI.Distance && s->GI.ProbeData;
         f.GIVolume0 = giOn ? s->GI.Volume0 : glm::vec4(0.0f);
         f.GIVolume1 = giOn ? s->GI.Volume1 : glm::vec4(0.0f);
