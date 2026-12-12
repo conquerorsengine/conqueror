@@ -2066,6 +2066,12 @@ namespace Conqueror
             ssao->SetFloat("u_Intensity", settings.AOIntensity);
             ssao->SetFloat("u_Power", settings.AOPower);
             ssao->SetFloat("u_Time", time);
+            // The rotation pattern of the samples is fixed on screen (moving it every frame made the gaps between the pyramid's
+            // cubes flicker in the shaded view, 340). In the Ambient Occlusion debug view with a temporal anti-aliasing it moves
+            // every frame and the accumulation averages it: since 363 the debug view keeps the project's anti-aliasing instead of
+            // a forced FXAA, which had blurred the pattern; with TAA the halos of strong AO were grainier than before (speckle
+            // 0.017 -> 0.022), now 0.014 with a still and a moving camera flickering as before
+            ssao->SetInt("u_NoiseFrame", (m_AOView && m_JitterActive) ? (int)(m_FrameIndex % 64u) : 0);
             // 340: more samples with settings that enlarge the occlusion (Intensity x Power from 2 to 4: 1 -> 4 sets,
             // 16 -> 64 samples)
             const float aoGain = std::max(settings.AOIntensity, 0.0f) * std::max(settings.AOPower, 0.0f);

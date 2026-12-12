@@ -6,16 +6,24 @@
 # 256-sample reference, the RMS error in the AO view 17.7 -> 2.2, pixels off by more than 16 levels 21.8 % -> 0.04 %; the thin
 # occlusion between the cubes does not blur (a wide second blur was tried and dropped since it opened the gaps). Measure: pixels in the
 # cylinders' halos off their 3x3 median by more than 8 levels (old 0.149 % / 0.154 %, new 0.017 % / 0.008 %)
+# Since 363 the debug views keep the project's anti-aliasing (they used to force FXAA, whose blur those numbers included): with AA off
+# the view shows the raw SSAO (0.088 / 0.028). With TAA the sample rotation pattern, fixed on screen, moves every frame in this view
+# and the accumulation averages it: 0.022 / 0.014 -> 0.014 / 0.011. The editor grid is off (its lines counted as speckle)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
+view_option grid off
 cvar r.AntiAliasing 0
 render_setting Post.AORadius 5
 render_setting Post.AOIntensity 4
 render_setting Post.AOPower 4
 shading ao
 wait 60
-viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.08
-viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.08
+viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.10
+viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.05
+cvar r.AntiAliasing 3
+wait 90
+viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.018
+viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.013
 shading shaded
 quit
