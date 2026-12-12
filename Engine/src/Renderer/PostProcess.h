@@ -166,6 +166,17 @@ namespace Conqueror
         // Renderer3D::RenderGeometryDepth). The Viewport sets it every frame by whether it draws the grid over the final image
         void SetWantDepthReplay(bool want) { m_WantDepthReplay = want; }
         static void EndReactiveDraw();
+        // 397: separate translucency for native TAA (Unreal's separate translucency): the scene calls Begin / End around its particle draws,
+        // a particle system calls NoteTranslucentDraw right before its colour draw. The scene colour is copied before the first particle
+        // draw and after the last; TAA accumulates the image without the particles and the particles' contribution is added to the
+        // shown image only
+        static void BeginParticleTranslucency();
+        static void NoteTranslucentDraw();
+        static void EndParticleTranslucency();
+        // 397: the particles' transmittance (what share of the scene behind is still seen: the product of 1 - alpha of the alpha-blended
+        // and premultiplied particles) is written by a third draw of the particle between Begin / EndTransmittanceDraw (0: not wanted)
+        static uint32_t BeginTransmittanceDraw();
+        static void EndTransmittanceDraw();
         // The SSR normal / roughness buffer (0 if none)
         uint32_t GetSceneNormalTexture() const;
         // Sun shadow (0 shadow .. 1 lit), with TAA on: a surface whose shadow changes does not trust
@@ -499,6 +510,18 @@ namespace Conqueror
         RenderTarget m_Reactive;                      // the TAA reactive mask (R8): the pixels covered by particles
         uint32_t m_ReactiveFramebuffer = 0;           // colour: m_Reactive, depth: the scene depth (read-only)
         bool m_ReactiveUsed = false;                  // drawn into the mask this frame (cleared on the first draw)
+        // 397: separate translucency (BeginParticleTranslucency): the scene colour before the first and after the last particle draw, the
+        // reactive mask before the particles (water / moving transparent meshes) and TAA's input without the particles' contribution
+        RenderTarget m_TranslucencyBefore, m_TranslucencyAfter, m_ReactiveBeforeParticles, m_TAAOpaqueInput;
+        RenderTarget m_ParticleTransmittance;         // 397: R16F, the particles' transmittance (1: nothing in front of the scene)
+        RenderTarget m_TranslucencyHistory[2];        // 397: the particle layer shown (rgb its light, a the transmittance), by m_HistoryIndex
+        bool m_TranslucencyHistoryValid = false;      // the previous TAA frame wrote it
+        uint32_t m_TransmittanceFramebuffer = 0;      // colour: m_ParticleTransmittance, depth: the scene depth (read-only)
+        bool m_WantSeparateTranslucency = false;      // the native TAA resolve runs (decided at the end of the previous frame)
+        bool m_TranslucencyArmed = false;             // between BeginParticleTranslucency and EndParticleTranslucency
+        bool m_TranslucencyCaptured = false;          // the scene colour before the particles was copied this frame
+        bool m_TranslucencyDone = false;              // ... and after them (TAA uses the pair)
+        bool m_ReactiveBeforeUsed = false;            // the mask had coverage before the particles (water / transparent meshes)
         RenderTarget m_Velocity;                      // object motion vectors (RGBA16F: xy uv velocity, z 1 exact / 0.5 approximate)
         uint32_t m_VelocityFramebuffer = 0;           // colour: m_Velocity, depth: the scene depth (read-only)
         bool m_HistoryValid = false;

@@ -28,6 +28,7 @@ layout(location = 2) out vec4 DebugOut;   // r.TAADebug: the pixel's history pat
 // (surface + sky), in the frames where the jitter sample fell on the sky the offset was removed, and the cube's edge flashed by ~11
 // levels every fourth frame
 layout(location = 4) out vec4 CoverageOut;
+layout(location = 5) out vec4 TranslucencyOut;   // 397: this frame's particle layer as shown (rgb its own light, a the transmittance)
 uniform sampler2D u_CoverageHistory;
 uniform int u_HasCoverageHistory = 0;
 in vec2 v_UV;
@@ -70,10 +71,61 @@ uniform float u_ProjScale = 1.0;     // this frame's focal length / the previous
 uniform int u_MinifyHold = 0;        // 327 / 328: only the field of view widened this frame (releasing the aim): the stillness age is kept
 uniform sampler2D u_Reactive;     // the particle reactive mask (R: this frame's smoke / dust / spark coverage)
 uniform int u_HasReactive = 0;    // 1: the camera is at its place in the previous frame (the motion of static surfaces is exactly zero)
+uniform int u_HasTranslucency = 0;      // 397: the particles are not in u_Current; their contribution (after - before) is added to the shown image
+uniform sampler2D u_TranslucentBefore;  // the scene colour before the first particle draw
+uniform sampler2D u_TranslucentAfter;   // ... and after the last
+uniform sampler2D u_TranslucentTransmittance;   // the particles' transmittance (after = before x T + the particles' own light)
+uniform sampler2D u_TranslucencyHistory;        // the particle layer shown in the previous frame (TranslucencyOut)
+uniform int u_HasTranslucencyHistory = 0;
 uniform sampler2D u_PrevDepth;    // the previous frame's scene depth (jittered): the disocclusion test
 uniform int u_HasPrevDepth = 0;
 uniform mat4 u_PrevInvViewProj;   // the previous frame's unjittered inverse view-projection
 uniform mat4 u_ViewProjNow;       // this frame's unjittered view-projection
+
+// 397: the shown colour (linear) with this pixel's particles laid over it (separate translucency). The particles over the scene:
+// after = before x T + L (T the transmittance, L their own light), so over the anti-aliased image: shown x T + L. Adding only
+// after - before put the jittered frame's aliasing back in under the smoke (- before x (1 - T))
+// The layer is drawn in the jittered frame: thin smoke / dust over a sub-pixel gap between the cubes took the gap's depth in some frames of
+// the jitter and the face's in others (the soft-particle fade, the depth test), and the gap under the dust blinked (its layer changed
+// ~8x more from frame to frame than SSAA's). A faint layer (thin, not bright) is averaged with the previous frame's (75 %, histUV: where
+// the pixel's surface was); a dense or bright one (the flame, sparks, a thick puff) and a fast camera take this frame's as it is (no trail)
+vec4 WithTranslucency(vec4 shown, vec2 histUV, float speedPx)
+{
+    if (u_HasTranslucency == 0)
+    {
+        TranslucencyOut = vec4(0.0, 0.0, 0.0, 1.0);
+        return shown;
+    }
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    float t = clamp(texelFetch(u_TranslucentTransmittance, p, 0).r, 0.0, 1.0);
+    vec3 light = texelFetch(u_TranslucentAfter, p, 0).rgb - texelFetch(u_TranslucentBefore, p, 0).rgb * t;
+    if (u_HasTranslucencyHistory == 1 && all(greaterThanEqual(histUV, vec2(0.0))) && all(lessThanEqual(histUV, vec2(1.0))))
+    {
+        vec4 h = texture(u_TranslucencyHistory, histUV);
+        // The previous layer is limited to this frame's 3x3 range of the layer: a moving puff's edge leaves no lag (the muzzle smoke spreads
+        // fast in the first ~15 frames)
+        vec4 lo = vec4(light, t), hi = lo;
+        for (int k = 0; k < 9; ++k)
+        {
+            if (k == 4)
+                continue;
+            ivec2 q = clamp(p + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), textureSize(u_TranslucentAfter, 0) - 1);
+            float tq = clamp(texelFetch(u_TranslucentTransmittance, q, 0).r, 0.0, 1.0);
+            vec4 v = vec4(texelFetch(u_TranslucentAfter, q, 0).rgb - texelFetch(u_TranslucentBefore, q, 0).rgb * tq, tq);
+            lo = min(lo, v);
+            hi = max(hi, v);
+        }
+        h = clamp(h, lo, hi);
+        float dense = 1.0 - min(t, clamp(h.a, 0.0, 1.0));
+        float bright = max(Luminance(max(light, vec3(0.0))), Luminance(max(h.rgb, vec3(0.0))));
+        float w = 0.75 * (1.0 - smoothstep(0.25, 0.6, dense)) * (1.0 - smoothstep(0.1, 0.4, bright)) * (1.0 - smoothstep(0.5, 2.0, speedPx));
+        light = mix(light, h.rgb, w);
+        t = mix(t, clamp(h.a, 0.0, 1.0), w);
+    }
+    TranslucencyOut = vec4(light, t);
+    vec3 rgb = shown.rgb * t + light;
+    return vec4(max(rgb, vec3(0.0)), shown.a);
+}
 
 // Is a world point in a moving object's shadow volume: does the ray from the point to the sun hit one of the boxes
 bool InMovingShadow(vec3 p)
@@ -398,7 +450,7 @@ void main()
     if (u_HistoryValid == 0)
     {
         FragColor = vec4(Expand(current), outAlpha);
-        DisplayOut = FragColor;
+        DisplayOut = WithTranslucency(FragColor, vec2(-1.0), 1e3);
         DebugOut = DebugColor(current, vec3(1.0), 1.0);
         return;
     }
@@ -494,7 +546,7 @@ void main()
     if (prevClip.w <= 0.0 || any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
     {
         FragColor = vec4(Expand(current), outAlpha);
-        DisplayOut = FragColor;
+        DisplayOut = WithTranslucency(FragColor, vec2(-1.0), 1e3);
         DebugOut = DebugColor(current, vec3(1.0), 1.0);
         return;
     }
@@ -868,10 +920,12 @@ void main()
     // not flicker, wobble while jumping / turning). Edge pixels (the centre in the background) and where the object left
     // keep being clipped tightly
     bool centerExact = false;
+    bool centerOnExactObject = false;   // 397: the pixel's own sample is on that object (not an edge pixel whose centre is in the background)
     if (hasObjectVelocity && objectVelocity.z > 0.75)
     {
         vec4 cv = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0);
         centerExact = cv.x < 5000.0 && cv.z > 0.75 && length((cv.xy - objectVelocity.xy) / u_Texel) < 0.5;
+        centerOnExactObject = centerExact;
         // OWN-3: an object with an exact vector that moves less than a quarter pixel a frame (the arms' idle animation, now with exact
         // skinned vectors): its silhouette's history comes from the right place too, the sub-pixel move uncovers nothing; strict clamping
         // there let each frame's jittered edge through and the hands' outline flickered
@@ -888,7 +942,11 @@ void main()
         stillness = 0.0;
         sameSurface = false;
     }
-    else if (closestDepth < 1.0 && !nearMovingShadow && !shadowShift)
+    // 397: inside an object moving with an exact motion vector (the pistol returning from a shot's kickback) the moving-shadow volume does
+    // not block the trusted path: the object lies in its own volume, and its surface's history comes from the right place (a shadow that
+    // really changes still counts above). The pistol's dark lines and edges lost their contrast to the tight clipping for the ~25 frames of
+    // the kickback's return (their darkness 0.67-0.70 of SSAA's, SSAA 0.92-0.99)
+    else if (closestDepth < 1.0 && (!nearMovingShadow || centerOnExactObject) && !shadowShift)
     {
         float tol = 0.03 * prevClip.w + 0.02;
         trust = (1.0 - smoothstep(tol, 2.0 * tol, abs(storedW - prevClip.w))) * (1.0 - smoothstep(1.5, 3.0, speed)) * turnTrust;
@@ -964,7 +1022,12 @@ void main()
     // (the camera-attached pistol and arms are drawn with their own field of view and move back from the aim pose): keeping their age
     // left dark spots of the pistol's previous pose on it for ~10 frames (ads_fire_trail_ssaa 0.1 -> 2.2 pixels off per frame)
     bool centerOnMover = u_HasVelocity == 1 && texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0).x < 5000.0;
-    float stillAge = stillness > 0.99 ? min(stillBefore + 1.0, 31.0) : ((u_MinifyHold == 1 && !centerOnMover) ? stillBefore : 0.0);
+    // 397: a pixel inside an object moving slowly (under half a pixel a frame) with an exact motion vector counts its still age too: its
+    // history comes from the right place, and after a fast move (a shot's kickback) the re-accumulation below (the equal-weight mean of the new
+    // frames) starts while it slows down instead of after it stops. The pistol's lines stayed soft for ~25 frames of the kickback's sub-pixel
+    // return. It does not settle while it moves (settled needs real stillness)
+    bool slowExactInside = centerOnExactObject && speed < 0.5;
+    float stillAge = (stillness > 0.99 || slowExactInside) ? min(stillBefore + 1.0, 31.0) : ((u_MinifyHold == 1 && !centerOnMover) ? stillBefore : 0.0);
     // The narrow filter only when the camera has been still for a few frames, gradually: when the filter changed on every
     // still frame, while rotating with the mouse (single still frames in between) the image was sharp one frame and soft the
     // next and blinked
@@ -1436,6 +1499,7 @@ void main()
             DisplayOut = vec4(Expand(shown), outAlpha);
         }
     }
+    DisplayOut = WithTranslucency(DisplayOut, v_UV - velocity, speed);
     if (u_Debug == 1)
     {
         // Red: a moving object / where it left, orange: a moving shadow, green: settled static, cyan: calm (slowing), blue:

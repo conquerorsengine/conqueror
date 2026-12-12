@@ -9,6 +9,8 @@
 // u_Mode 1: display = u_Scene (FSR 2's output from the unlit input) + u_Lit - u_Unlit (this frame's lit / unlit LDR image)
 // u_Mode 2: the same for TAAU (u_Scene the output, u_Lit / u_Unlit at the internal resolution, sampled bilinearly)
 // u_Mode 3: when TAAU's input is not the raw frame (FXAA / SMAA with Temporal Stability run first): u_Scene - (u_Lit - u_Unlit)
+// u_Mode 4: 397, native TAA's input without the particles (HDR, not clamped to 1): u_Scene - (u_Lit - u_Unlit) with u_Lit / u_Unlit the scene colour
+// after / before the particle draws
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -96,6 +98,11 @@ void main()
         // 338: the unlit TAAU input when the input is not the raw frame (FXAA / SMAA first): input - (lit - unlit), at the
         // same resolution
         FragColor = vec4(clamp(scene.rgb - texelFetch(u_Lit, p, 0).rgb + texelFetch(u_Unlit, p, 0).rgb, 0.0, 1.0), scene.a);
+        return;
+    }
+    if (u_Mode == 4)
+    {
+        FragColor = vec4(max(scene.rgb - texelFetch(u_Lit, p, 0).rgb + texelFetch(u_Unlit, p, 0).rgb, vec3(0.0)), scene.a);
         return;
     }
     if (u_Mode == 2)
