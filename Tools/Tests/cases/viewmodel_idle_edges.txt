@@ -5,7 +5,10 @@
 # jittered edge. The vectors now use the previous frame's bones (exact, as Unreal's and Unity's skinned motion vectors), and native
 # TAA treats the silhouette of an exactly moving object that moves less than a quarter pixel a frame like its inside. Check: pixels of
 # the viewmodel region changing by more than 16 levels between two frames, the most over 60 frame pairs: TAA + NIS 70 before, 11 now
-# (native TAA, reported: 38 before, 33 now)
+# (native TAA, reported: 38 before, 33 now). Native TAA, own finding OWN-3 residual: a pixel just outside the silhouette with no sample of the
+# arms / pistol this frame but one in the previous frame was clamped as a moving object even when that object moved less than half a pixel
+# (the motion share in the state); like the slow exact silhouette, it is not clamped tightly now: the most pixels in a pair 35 -> 22 (all
+# pairs 1247 -> 890; SSAA 1 / 8)
 timeout 900
 fixed_step 60
 random_seed 7
@@ -29,7 +32,7 @@ wait 200
 screenshot_frames {work}/vmidle_taa 62
 wait 70
 image_seq_changes {work}/vmidle_tnis 1 61 956 536 1436 770 diff 16 max 30
-image_seq_changes {work}/vmidle_taa 1 61 956 536 1436 770 diff 16
+image_seq_changes {work}/vmidle_taa 1 61 956 536 1436 770 diff 16 max 28
 stop
 wait 5
 quit
