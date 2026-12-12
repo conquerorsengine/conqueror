@@ -937,7 +937,14 @@ void main()
     // flicker: below 3 pixels of velocity the clipping is as wide as when static, and the history weight high. In fast motion
     // (jumping, turning) the old behaviour (the last pass FXAA included)
     float trust = 0.0;
-    if (((movingNow || movedBefore) && !centerExact) || shadowChanged)
+    // OWN-3: a pixel next to a slowly moving object's silhouette (the pistol and arms in their idle sway) that has no sample of it this frame
+    // but had one in the previous frame (the history's motion flag) and moved less than half a pixel then (the state's motion share is 0):
+    // like the slow exact silhouette above, the sub-pixel move uncovers nothing. Clamped tightly, the edge came and went with the jitter
+    // (the viewmodel's pixels changing by more than 16 levels between frames: native TAA 1247 over 60 frames, SSAA 8)
+    // (the motion share without the +2 flag of a young / rejected history: a tightly clamped edge pixel stayed young every frame)
+    float motionShareBefore = stateBefore.x >= 2.0 ? stateBefore.x - 2.0 : max(stateBefore.x, 0.0);
+    bool slowEdgeBefore = !movingNow && movedBefore && u_HasVelocity == 1 && motionShareBefore < 0.001;
+    if (((movingNow || movedBefore) && !centerExact && !slowEdgeBefore) || shadowChanged)
     {
         stillness = 0.0;
         sameSurface = false;
