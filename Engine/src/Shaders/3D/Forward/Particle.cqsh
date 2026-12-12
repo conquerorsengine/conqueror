@@ -103,7 +103,20 @@ void main()
     // particle's size). No dead-straight cut line is left where a flat quad cuts a cube / the weapon / the ground
     if (u_SoftDepth == 1)
     {
-        float scene = texelFetch(u_SceneDepth, ivec2(gl_FragCoord.xy), 0).r;
+        // 397: the nearest surface behind the particle among the pixel and its 4 neighbours: with a jittered depth a sub-pixel gap between two
+        // cubes was the surface behind the fade in some frames and the cubes' face in others, and the dust of a bullet's impact over the gap
+        // blinked with the jitter (the gaps' darkness changed ~4x more from frame to frame than with SSAA); the neighbours always hold the
+        // face. A neighbour in front of the particle (the edge of an object the smoke is behind) does not count: no smoke-free rim beside it
+        ivec2 sp = ivec2(gl_FragCoord.xy);
+        ivec2 smax = textureSize(u_SceneDepth, 0) - 1;
+        float scene = texelFetch(u_SceneDepth, sp, 0).r;
+        for (int k = 0; k < 4; ++k)
+        {
+            ivec2 o = k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1);
+            float n = texelFetch(u_SceneDepth, clamp(sp + o, ivec2(0), smax), 0).r;
+            if (n > gl_FragCoord.z)
+                scene = min(scene, n);
+        }
         if (scene < 1.0)
         {
             vec4 ps = CQ_Frame.InvProjection * vec4(0.0, 0.0, scene * 2.0 - 1.0, 1.0);

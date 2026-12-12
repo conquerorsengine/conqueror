@@ -931,8 +931,17 @@ namespace Conqueror
             EnsureTarget(m_ReactiveBeforeParticles, m_Width, m_Height, GL_R8);
             EnsureTarget(m_TAAOpaqueInput, m_Width, m_Height, GL_RGBA16F);
             EnsureTarget(m_ParticleTransmittance, m_Width, m_Height, GL_R16F);
-            EnsureTarget(m_TranslucencyHistory[0], m_Width, m_Height, GL_RGBA16F);
-            EnsureTarget(m_TranslucencyHistory[1], m_Width, m_Height, GL_RGBA16F);
+            if (!m_WantSeparateTranslucencyLDR)
+            {
+                EnsureTarget(m_TranslucencyHistory[0], m_Width, m_Height, GL_RGBA16F);
+                EnsureTarget(m_TranslucencyHistory[1], m_Width, m_Height, GL_RGBA16F);
+            }
+            else if (m_LDR.Texture)
+            {
+                EnsureTarget(m_LDRUnlit, m_LDR.Width, m_LDR.Height, GL_RGBA8);   // RenderLDRSplit's composite target
+                EnsureTarget(m_LDRLayer[0], m_Width, m_Height, GL_RGBA16F);     // ResolveLDRParticleLayer's targets
+                EnsureTarget(m_LDRLayer[1], m_Width, m_Height, GL_RGBA16F);
+            }
         }
         if (m_CoverageFramebuffer && m_CoverageSamples > 0)
         {
@@ -957,6 +966,7 @@ namespace Conqueror
         m_TranslucencyCaptured = false;
         m_TranslucencyDone = false;
         m_ReactiveBeforeUsed = false;
+        m_LDRSplitParticles = false;
         // Temporal AA: a 16-frame subpixel jitter with the Halton(2,3) sequence. 8 positions split the coverage of small objects /
         // edges in a small window into 8 coarse steps (a slight staircase); since the accumulation is long when still, the mean of
         // 16 is taken
@@ -2273,7 +2283,97 @@ namespace Conqueror
     // accumulates this unlit image, and this frame's lit / unlit difference is added to what is shown: the history never sees the flash
     // frame. False if there is no short change (Renderer3D::GetTransientLights is called every frame: the steady value of the lights is
     // tracked)
-    bool PostProcessStack::RenderTransientSplit(const PostProcessSettings& settings, bool historyValid)
+    bool PostProcessStack::TranslucencyReady() const
+    {
+        return m_TranslucencyDone && m_TranslucencyAfter.Width == m_Width && m_TranslucencyAfter.Height == m_Height
+               && m_TranslucencyBefore.Width == m_Width && m_ParticleTransmittance.Width == m_Width && m_ParticleTransmittance.Height == m_Height;
+    }
+
+    uint32_t PostProcessStack::ResolveLDRParticleLayer(uint32_t lit)
+    {
+        auto pass = PostProcess::GetShader("TransientLight");
+        if (!m_LDRSplitParticles || !Valid(pass) || m_LDR.Width != m_Width || m_LDR.Height != m_Height || m_LDRUnlit.Width != m_Width
+            || m_LDRUnlit.Height != m_Height)
+            return 0;
+        const int ni = 1 - m_LDRLayerIndex;
+        EnsureTarget(m_LDRLayer[ni], m_Width, m_Height, GL_RGBA16F);
+        const RenderTarget& prev = m_LDRLayer[m_LDRLayerIndex];
+        // The layer holds the short light change too (lit - unlit): not averaged in a flash frame or the frame after it (a faint flash on a dim
+        // surface stayed below the brightness gate and came in at a quarter in its first frame: fire_edge_flash's TAA + NIS edges in the flash
+        // frames, 4542 pixels off SSAA against 4000)
+        const bool history = m_LDRLayerFrame + 1u == m_FrameIndex && m_HasPrevViewProj && prev.Width == m_Width && prev.Height == m_Height
+                             && !m_LDRSplitLight && !m_LDRLayerHadLight;
+        glBindFramebuffer(GL_FRAMEBUFFER, m_LDRLayer[ni].Framebuffer);
+        glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+        pass->Bind();
+        pass->SetInt("u_Mode", 5);
+        pass->SetInt("u_Lit", 1);
+        pass->SetInt("u_Unlit", 2);
+        pass->SetInt("u_Transmittance", 3);
+        pass->SetInt("u_LayerHistory", 4);
+        pass->SetInt("u_Depth", 5);
+        pass->SetInt("u_HasLayerHistory", history ? 1 : 0);
+        pass->SetMat4("u_InvViewProj", m_FinalInvViewProj);
+        pass->SetMat4("u_PrevViewProj", m_PrevViewProj);
+        pass->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+        pass->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
+        BindTexture(1, lit);
+        BindTexture(2, m_LDRUnlit.Texture);
+        BindTexture(3, m_ParticleTransmittance.Texture);
+        BindTexture(4, history ? prev.Texture : 0);
+        BindTexture(5, GetSceneDepthTexture());
+        PostProcess::DrawFullscreenQuad();
+        Renderer::GetStats().PostProcessPasses++;
+        m_LDRLayerIndex = ni;
+        m_LDRLayerFrame = m_FrameIndex;
+        m_LDRLayerHadLight = m_LDRSplitLight;
+        return m_LDRLayer[ni].Texture;
+    }
+
+    bool PostProcessStack::RenderLDRSplit(const PostProcessSettings& settings, bool historyValid, bool lightSplit)
+    {
+        m_LDRSplitParticles = false;
+        m_LDRSplitLight = false;
+        auto split = PostProcess::GetShader("TransientLight");
+        if (!Valid(split))
+            return false;
+        uint32_t hdr = m_Source ? m_Source : GetSceneColorTexture();
+        const bool particles = TranslucencyReady();
+        if (particles)
+        {
+            // The scene without the particles (HDR): scene - (after - before), as native TAA's input
+            EnsureTarget(m_TAAOpaqueInput, m_Width, m_Height, GL_RGBA16F);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_TAAOpaqueInput.Framebuffer);
+            glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+            split->Bind();
+            split->SetInt("u_Mode", 4);
+            split->SetInt("u_Scene", 0);
+            split->SetInt("u_Lit", 1);
+            split->SetInt("u_Unlit", 2);
+            BindTexture(0, hdr);
+            BindTexture(1, m_TranslucencyAfter.Texture);
+            BindTexture(2, m_TranslucencyBefore.Texture);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+            hdr = m_TAAOpaqueInput.Texture;
+        }
+        // The short light change from the particle-free scene (Renderer3D::GetTransientLights is called once per frame, as before)
+        if (lightSplit && RenderTransientSplit(settings, historyValid, hdr))
+        {
+            m_LDRSplitParticles = particles;
+            m_LDRSplitLight = true;
+            return true;
+        }
+        if (!particles)
+            return false;
+        EnsureTarget(m_LDRUnlit, m_LDR.Width, m_LDR.Height, GL_RGBA8);
+        RunComposite(settings, m_CompositeTime, &m_LDRUnlit, hdr);
+        Renderer::GetStats().PostProcessPasses++;
+        m_LDRSplitParticles = true;
+        return true;
+    }
+
+    bool PostProcessStack::RenderTransientSplit(const PostProcessSettings& settings, bool historyValid, uint32_t source)
     {
         auto transientPass = PostProcess::GetShader("TransientLight");
         Renderer3D::TransientLights transient;
@@ -2315,7 +2415,7 @@ namespace Conqueror
             transientPass->SetFloat4("u_SpotProfile0" + k, l.Profile0);
             transientPass->SetFloat4("u_SpotProfile1" + k, l.Profile1);
         }
-        BindTexture(0, m_Source ? m_Source : GetSceneColorTexture());
+        BindTexture(0, source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
         BindTexture(1, GetSceneDepthTexture());
         BindTexture(2, GetSceneNormalTexture());
         BindTexture(3, GetSceneAlbedoTexture());
@@ -3001,10 +3101,18 @@ namespace Conqueror
             prm.Depth = GetSceneDepthTexture();
             prm.DepthFormat = GL_DEPTH24_STENCIL8;
             prm.Motion = m_MotionVectors.Texture;
+            // 397 / 362: separate translucency: when FSR 2's output is shown directly (FSR AA at native resolution or magnifying to the output)
+            // the particles are taken out of its input and laid over its output (RenderLDRSplit, ResolveLDRParticleLayer, TransientLight mode 6 /
+            // 7). FSR 2 accumulated the smoke with its long still-camera history: the smoke came in late and its ghost stayed ~50 frames after it
+            // was gone (the ceiling's tile lines under the bridge 4 % lighter after the shots, SSAA back at 99 % of its darkness)
+            const bool fsrDirect = m_AAMode == AntiAliasingMode::FSRAA && fsrW == outW && fsrH == outH && cur == m_LDR.Texture;
+            const bool fsrParticleSplit = fsrDirect && m_WantSeparateTranslucencyLDR && TranslucencyReady();
+            const bool fsrReactiveUsed = fsrParticleSplit ? m_ReactiveBeforeUsed : m_ReactiveUsed;
+            const uint32_t fsrReactiveMask = fsrParticleSplit ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture;
             // The reactive mask: particles / transparent moving objects + the shadow volumes of moving objects. The shadow slides
             // over a static surface (the same surface, zero velocity); FSR 2 kept the old shadow in the history and left its edge
             // speckled
-            uint32_t fsrReactive = m_ReactiveUsed ? m_Reactive.Texture : 0;
+            uint32_t fsrReactive = fsrReactiveUsed ? fsrReactiveMask : 0;
             auto fsrReactivePass = PostProcess::GetShader("FSR2Reactive");
             if (Valid(fsrReactivePass))
             {
@@ -3030,14 +3138,14 @@ namespace Conqueror
                     fsrReactivePass->SetInt("u_HasPrevShadow", shadowReactive ? 1 : 0);
                     fsrReactivePass->SetInt("u_Velocity", 5);
                     fsrReactivePass->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
-                    fsrReactivePass->SetInt("u_HasReactive", m_ReactiveUsed ? 1 : 0);
+                    fsrReactivePass->SetInt("u_HasReactive", fsrReactiveUsed ? 1 : 0);
                     fsrReactivePass->SetMat4("u_InvViewProj", m_FinalInvViewProj);
                     fsrReactivePass->SetInt("u_ShadowBoxCount", shadowReactive ? (int)(s_FSRShadowBoxes.size() / 2) : 0);
                     fsrReactivePass->SetFloat3("u_TowardSun", towardSun);
                     for (size_t i = 0; i < s_FSRShadowBoxes.size(); ++i)
                         fsrReactivePass->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_FSRShadowBoxes[i]);
                     BindTexture(0, GetSceneDepthTexture());
-                    BindTexture(1, m_ReactiveUsed ? m_Reactive.Texture : 0);
+                    BindTexture(1, fsrReactiveUsed ? fsrReactiveMask : 0);
                     BindTexture(2, shadowMask);
                     BindTexture(3, m_FSR2PrevShadow.Texture);
                     BindTexture(4, m_MotionVectors.Texture);
@@ -3076,9 +3184,8 @@ namespace Conqueror
                 // 362: FSR AA + an upscaler (FSR 2 magnifies to the output resolution) too: when the flash frame entered FSR 2, the ceiling's black
                 // tile lines looked thick / double / stair-stepped in that frame and stayed faint in the following frames. The difference is added
                 // magnified bilinearly (below)
-                const bool canSplit = m_AAMode == AntiAliasingMode::FSRAA && fsrW == outW && fsrH == outH && cur == m_LDR.Texture && m_HasAlbedo && m_LitScene
-                                      && Valid(transientPass) && GetSceneNormalTexture() && GetSceneAlbedoTexture();
-                if (canSplit && RenderTransientSplit(settings, m_FSR2Valid))
+                const bool lightSplit = fsrDirect && m_HasAlbedo && m_LitScene && Valid(transientPass) && GetSceneNormalTexture() && GetSceneAlbedoTexture();
+                if ((lightSplit || fsrParticleSplit) && RenderLDRSplit(settings, m_FSR2Valid, lightSplit))
                 {
                     fsrInput = m_LDRUnlit.Texture;
                     transientSplit = true;
@@ -3091,7 +3198,7 @@ namespace Conqueror
             // shot (0.77 -> 0.63-0.67 of SSAA's darkness, 0.72 at the end; now 0.69-0.76, 0.77). At native resolution the fade was small
             // (0.81 -> 0.79) and the freeze made the frames under the smoke jumpier (the output follows each jittered frame from the same
             // kept history): not there
-            const bool fsrParticleFreeze = !nativeFSR && m_ReactiveUsed && m_FSR2Valid && m_HasPrevViewProj;
+            const bool fsrParticleFreeze = !nativeFSR && fsrReactiveUsed && m_FSR2Valid && m_HasPrevViewProj;
             bool fsrParticles = false;
             m_FSR2LightingState = -1;
             {
@@ -3204,13 +3311,23 @@ namespace Conqueror
                     glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2Display.Framebuffer);
                     glViewport(0, 0, (GLsizei)fsrW, (GLsizei)fsrH);
                     transientPass->Bind();
-                    transientPass->SetInt("u_Mode", (fsrW == m_Width && fsrH == m_Height) ? 1 : 2);   // 2: the difference at the internal resolution is magnified
+                    // 397: with the particles split off, their resolved layer (mode 5; it holds the short light change too): modes 6 / 7
+                    const uint32_t layer = ResolveLDRParticleLayer(cur);
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2Display.Framebuffer);
+                    glViewport(0, 0, (GLsizei)fsrW, (GLsizei)fsrH);
+                    transientPass->Bind();
+                    const bool sameRes = fsrW == m_Width && fsrH == m_Height;
+                    transientPass->SetInt("u_Mode", layer ? (sameRes ? 6 : 7) : (sameRes ? 1 : 2));   // 2 / 7: magnified from the internal resolution
                     transientPass->SetInt("u_Scene", 0);
                     transientPass->SetInt("u_Lit", 1);
                     transientPass->SetInt("u_Unlit", 2);
+                    transientPass->SetInt("u_Transmittance", 3);
+                    transientPass->SetInt("u_HasTransmittance", 0);
+                    transientPass->SetInt("u_Layer", 4);
                     BindTexture(0, fsrResult);
                     BindTexture(1, cur);
                     BindTexture(2, m_LDRUnlit.Texture);
+                    BindTexture(4, layer);
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
                     fsrResult = m_FSR2Display.Texture;
@@ -3390,18 +3507,24 @@ namespace Conqueror
             m_TAAULightingChanged = lightingChanged;
             m_LightChangeFrames = lightingChanged ? m_LightChangeFrames + 1 : 0;
             const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6 && historyValid;
-            // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
-            // particle is kept, TAAU.cqsh)
-            const bool particleFreeze = m_ReactiveUsed && historyValid;
-            const bool separateDisplay = lightingFreeze || particleFreeze;
             // 338 / 354: the short light change (the point light of the muzzle flash) is removed from TAAU's input (as in FSR AA,
             // RenderTransientSplit), and this frame's lit / unlit difference is added to what is shown (below). TAAU's light freeze kept the
             // history only on still pixels: when the camera wobbled with the recoil the pixels counted as moving and the flash frame went into
             // the history, and the tile lines of the ceiling under the bridge stayed white for half a second
             // If the input is not the raw frame (FXAA / SMAA with Temporal Stability anti-alias first) the difference is removed from it (mode 3)
+            // 397: the particles likewise (separate translucency, RenderLDRSplit): TAAU accumulates the scene without them and they are laid over
+            // the shown image with their transmittance. The history used to be kept under the smoke and the smoke shown on top of it
             const uint32_t taauLit = m_LDR.Texture;
-            const bool taauSplit = m_HasAlbedo && m_LitScene && GetSceneNormalTexture() && GetSceneAlbedoTexture()
-                                   && RenderTransientSplit(settings, historyValid);
+            const bool taauLightSplit = m_HasAlbedo && m_LitScene && GetSceneNormalTexture() && GetSceneAlbedoTexture();
+            const bool taauSplit = (taauLightSplit || (m_WantSeparateTranslucencyLDR && TranslucencyReady()))
+                                   && RenderLDRSplit(settings, historyValid, taauLightSplit);
+            const bool taauParticleSplit = taauSplit && m_LDRSplitParticles;
+            const bool taauReactiveUsed = taauParticleSplit ? m_ReactiveBeforeUsed : m_ReactiveUsed;
+            const uint32_t taauReactiveMask = taauParticleSplit ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture;
+            // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
+            // particle is kept, TAAU.cqsh); with the particles split off only for the coverage drawn before them (water, transparent meshes)
+            const bool particleFreeze = taauReactiveUsed && historyValid;
+            const bool separateDisplay = lightingFreeze || particleFreeze;
             uint32_t taauInput = taauSplit ? m_LDRUnlit.Texture : cur;
             if (taauSplit && cur != m_LDR.Texture)
             {
@@ -3618,7 +3741,7 @@ namespace Conqueror
             taau->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
             taau->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
             taau->SetInt("u_Reactive", 5);
-            taau->SetInt("u_HasReactive", m_ReactiveUsed ? 1 : 0);
+            taau->SetInt("u_HasReactive", taauReactiveUsed ? 1 : 0);
             taau->SetInt("u_HasExact", m_TAAUExactValid[exactNow] ? 1 : 0);
             taau->SetInt("u_HasExactStill", m_CameraStill && exactFar ? 1 : 0);
             taau->SetInt("u_HasExactHist", exactHist ? 1 : 0);
@@ -3641,7 +3764,7 @@ namespace Conqueror
             BindTexture(7, exactHist ? m_TAAUExactHist.Texture : 0);
             taau->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
             taau->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
-            BindTexture(5, m_ReactiveUsed ? m_Reactive.Texture : 0);
+            BindTexture(5, taauReactiveUsed ? taauReactiveMask : 0);
             // The previous frame's depth (internal resolution): the disocclusion test
             const bool prevDepth = PrevDepthUsable();
             taau->SetInt("u_PrevDepth", 6);
@@ -3714,18 +3837,24 @@ namespace Conqueror
             if (taauSplit && Valid(transientShow))
             {
                 // 338: shown = TAAU's unlit output + this frame's lit / unlit difference (magnified from the internal resolution, mode
-                // 2)
+                // 2). 397: with the particles split off, their resolved layer (mode 5, it holds the short light change too) magnified (mode 7)
+                const uint32_t taauLayer = ResolveLDRParticleLayer(taauLit);
                 EnsureTarget(m_TAAUTransientDisplay, outW, outH, GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUTransientDisplay.Framebuffer);
                 glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
                 transientShow->Bind();
-                transientShow->SetInt("u_Mode", 2);
+                transientShow->SetInt("u_Mode", taauLayer ? 7 : 2);
                 transientShow->SetInt("u_Scene", 0);
                 transientShow->SetInt("u_Lit", 1);
                 transientShow->SetInt("u_Unlit", 2);
+                transientShow->SetInt("u_Transmittance", 3);
+                transientShow->SetInt("u_HasTransmittance", taauParticleSplit ? 1 : 0);
+                transientShow->SetInt("u_Layer", 4);
                 BindTexture(0, taauResult);
                 BindTexture(1, taauLit);
                 BindTexture(2, m_LDRUnlit.Texture);
+                BindTexture(3, taauParticleSplit ? m_ParticleTransmittance.Texture : 0);
+                BindTexture(4, taauLayer);
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
                 taauResult = m_TAAUTransientDisplay.Texture;
@@ -4391,7 +4520,10 @@ namespace Conqueror
             m_WantFogDelta = (taau && !fsr2) || m_WantStability || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);
             m_WantDetailLodBias = taau && !fsr2;
             // 397: native TAA (TAA / TSAA / TSSAA, FXAA / SMAA / SSAA with Temporal Stability) accumulates without the particles
-            m_WantSeparateTranslucency = temporal && !taau && !fsr2 && ConsoleSystem::Overrides().SeparateTranslucency != 0;
+            // ... and TAAU / FSR 2 (the LDR temporal methods: the particle-free scene goes through Composite once more, RenderLDRSplit)
+            const bool ldrTemporal = (taau && !fsr2) || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);
+            m_WantSeparateTranslucency = ((temporal && !taau && !fsr2) || ldrTemporal) && ConsoleSystem::Overrides().SeparateTranslucency != 0;
+            m_WantSeparateTranslucencyLDR = m_WantSeparateTranslucency && ldrTemporal;
         }
         if (!m_HoldTemporalHistory)
         {

@@ -11,6 +11,9 @@
 // u_Mode 3: when TAAU's input is not the raw frame (FXAA / SMAA with Temporal Stability run first): u_Scene - (u_Lit - u_Unlit)
 // u_Mode 4: 397, native TAA's input without the particles (HDR, not clamped to 1): u_Scene - (u_Lit - u_Unlit) with u_Lit / u_Unlit the scene colour
 // after / before the particle draws
+// u_Mode 5: 397, the particle layer of TAAU / FSR 2 (internal resolution, RGBA16F): rgb = u_Lit - u_Unlit x T, a = T, a faint layer averaged with
+// the previous frame's (u_LayerHistory); u_Mode 6 / 7: shown = u_Scene x layer.a + layer.rgb (7: magnified bilinearly); u_Mode 2 with
+// u_HasTransmittance: u_Scene x T + u_Lit - u_Unlit x T
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -35,6 +38,14 @@ in vec2 v_UV;
 uniform int u_Mode = 0;
 uniform sampler2D u_Lit;        // mode 1
 uniform sampler2D u_Unlit;      // mode 1
+uniform sampler2D u_Transmittance;   // modes 2 / 5: the particles' transmittance at the internal resolution (separate translucency)
+uniform int u_HasTransmittance = 0;
+uniform sampler2D u_Layer;          // modes 6 / 7: the resolved particle layer (rgb its light incl. a short light change, a the transmittance)
+uniform sampler2D u_LayerHistory;   // mode 5: the previous frame's resolved layer
+uniform int u_HasLayerHistory = 0;
+uniform mat4 u_PrevViewProj;        // mode 5: the previous frame's unjittered view-projection
+uniform vec2 u_JitterUV;            // mode 5: this frame's jitter (UV)
+uniform int u_CameraStill = 0;      // mode 5
 uniform sampler2D u_Scene;      // the scene's HDR colour (mode 1: FSR 2's output)
 uniform sampler2D u_Depth;      // scene depth (jittered)
 uniform sampler2D u_GNormal;    // xy octahedral normal, z roughness, w 2 + motion flag + metallic (0: no opaque surface)
@@ -105,11 +116,72 @@ void main()
         FragColor = vec4(max(scene.rgb - texelFetch(u_Lit, p, 0).rgb + texelFetch(u_Unlit, p, 0).rgb, vec3(0.0)), scene.a);
         return;
     }
+    if (u_Mode == 5)
+    {
+        // 397: the particle layer of the LDR temporal methods (internal resolution): light = lit - unlit x T, a = T. It is drawn in the jittered
+        // frame: thin smoke / dust over a sub-pixel gap took the gap's depth in some frames and the face's in others, and the gaps blinked under
+        // it (with FSR AA + CAS twice as much as when FSR 2 accumulated the smoke). A faint layer (thin, not bright) is averaged with the previous
+        // frame's (75 %, limited to this frame's 3x3 range of the layer: a spreading puff leaves no lag); a dense or bright one (the flame,
+        // sparks, the flash) and a fast camera take this frame's as it is. As native TAA's WithTranslucency
+        float t = clamp(texelFetch(u_Transmittance, p, 0).r, 0.0, 1.0);
+        vec3 light = texelFetch(u_Lit, p, 0).rgb - texelFetch(u_Unlit, p, 0).rgb * t;
+        vec4 lo = vec4(light, t), hi = lo;
+        ivec2 sz = textureSize(u_Lit, 0);
+        for (int k = 0; k < 9; ++k)
+        {
+            if (k == 4)
+                continue;
+            ivec2 q = clamp(p + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), sz - 1);
+            float tq = clamp(texelFetch(u_Transmittance, q, 0).r, 0.0, 1.0);
+            vec4 v = vec4(texelFetch(u_Lit, q, 0).rgb - texelFetch(u_Unlit, q, 0).rgb * tq, tq);
+            lo = min(lo, v);
+            hi = max(hi, v);
+        }
+        if (u_HasLayerHistory == 1)
+        {
+            vec2 velocity = vec2(0.0);
+            float depth = texelFetch(u_Depth, p, 0).r;
+            if (u_CameraStill == 0)
+            {
+                vec4 w = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+                vec4 pc = u_PrevViewProj * (w / w.w);
+                velocity = pc.w > 0.0 ? (v_UV - u_JitterUV) - (pc.xy / pc.w * 0.5 + 0.5) : vec2(1e3);
+            }
+            vec2 hu = v_UV - velocity;
+            float speedPx = length(velocity * vec2(sz));
+            if (all(greaterThanEqual(hu, vec2(0.0))) && all(lessThanEqual(hu, vec2(1.0))))
+            {
+                vec4 h = clamp(texture(u_LayerHistory, hu), lo, hi);
+                float dense = 1.0 - min(t, h.a);
+                float bright = max(Luminance(max(light, vec3(0.0))), Luminance(max(h.rgb, vec3(0.0))));
+                float wgt = 0.75 * (1.0 - smoothstep(0.25, 0.6, dense)) * (1.0 - smoothstep(0.1, 0.4, bright)) * (1.0 - smoothstep(0.5, 2.0, speedPx));
+                light = mix(light, h.rgb, wgt);
+                t = mix(t, h.a, wgt);
+            }
+        }
+        FragColor = vec4(light, t);
+        return;
+    }
+    if (u_Mode == 6)
+    {
+        // 397: FSR 2's output at the internal resolution x the layer's transmittance + its light (mode 5)
+        vec4 layer = texelFetch(u_Layer, p, 0);
+        FragColor = vec4(clamp(scene.rgb * layer.a + layer.rgb, 0.0, 1.0), scene.a);
+        return;
+    }
+    if (u_Mode == 7)
+    {
+        // 397: TAAU's output x the layer's transmittance + its light (mode 5), the layer magnified bilinearly from the internal resolution
+        vec4 layer = texture(u_Layer, v_UV);
+        FragColor = vec4(clamp(scene.rgb * layer.a + layer.rgb, 0.0, 1.0), 1.0);
+        return;
+    }
     if (u_Mode == 2)
     {
         // 338: TAAU (output resolution) + the lit / unlit difference at the internal resolution, upscaled
         // bilinearly
-        FragColor = vec4(clamp(scene.rgb + texture(u_Lit, v_UV).rgb - texture(u_Unlit, v_UV).rgb, 0.0, 1.0), 1.0);
+        float t = u_HasTransmittance == 1 ? clamp(texture(u_Transmittance, v_UV).r, 0.0, 1.0) : 1.0;
+        FragColor = vec4(clamp(scene.rgb * t + texture(u_Lit, v_UV).rgb - texture(u_Unlit, v_UV).rgb * t, 0.0, 1.0), 1.0);
         return;
     }
     vec4 gn = texelFetch(u_GNormal, p, 0);
