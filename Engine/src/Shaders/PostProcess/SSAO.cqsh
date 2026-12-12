@@ -27,6 +27,7 @@ uniform float u_Radius = 0.6;
 uniform float u_Intensity = 1.0;
 uniform float u_Power = 1.5;
 uniform float u_Time = 0.0;
+uniform int u_NoiseFrame = 0;   // 0: the sample rotation pattern is fixed on screen; else it moves with this frame number (the AO debug view with a temporal AA)
 // 340: the number of sample sets (1..4). With settings that strengthen the occlusion (high Intensity x Power; Unity HDRP's upper limit
 // is Intensity 4, Radius 5 m) the noise of 16 samples was amplified and stayed speckled even after the blur (dots in wide halos and on
 // a light floor). The 16-sample kernel is rotated around the normal and sampled 2-4 times: the noise drops at the source, and thin
@@ -80,7 +81,7 @@ void main()
     vec3 p = ViewPos(uv);
     vec3 n = ReconstructNormal(uv, p);
 
-    float noise = InterleavedGradientNoise(gl_FragCoord.xy) * 6.2831853;
+    float noise = InterleavedGradientNoise(gl_FragCoord.xy + 5.588238 * float(u_NoiseFrame)) * 6.2831853;
     float radius = u_Radius;
     float occlusion = 0.0;
     int sets = clamp(u_Sets, 1, 4);
