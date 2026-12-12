@@ -8053,6 +8053,52 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && pct > limit) { err = std::string("over the limit: ") + line; return false; }
             return true;
         });
+        // image_seq_brighter <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 diff d [max p]: in two screenshot_frames sequences of the same camera
+        // path (prefix_N.png), the share of the region's pixels at least d levels brighter than the reference, per frame, the mean reported
+        // (374: walking toward a wall, its top edge showed a light dashed line against SSAA's: the edge's history lagged behind the edge)
+        Automation::RegisterCommand("image_seq_brighter", [](const Args& a, std::string& err) {
+            if (a.size() < 11 || a[9] != "diff") { err = "image_seq_brighter <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 diff d [max p]"; return false; }
+            const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
+            const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
+            const double d = std::atof(a[10].c_str());
+            float limit = -1.0f;
+            for (size_t k = 11; k + 1 < a.size(); k += 2)
+                if (a[k] == "max") limit = (float)std::atof(a[k + 1].c_str());
+            double shareSum = 0.0;
+            int frames = 0;
+            for (int f = first; f <= last; ++f)
+            {
+                int rw = 0, rh = 0, rn = 0, tw = 0, th = 0, tn = 0;
+                unsigned char* r = stbi_load((a[1] + "_" + std::to_string(f) + ".png").c_str(), &rw, &rh, &rn, 3);
+                unsigned char* t = stbi_load((a[2] + "_" + std::to_string(f) + ".png").c_str(), &tw, &th, &tn, 3);
+                if (r && t && rw == tw && rh == th)
+                {
+                    long count = 0, total = 0;
+                    for (int y = std::max(y0, 0); y < std::min(y1, rh); ++y)
+                        for (int x = std::max(x0, 0); x < std::min(x1, rw); ++x)
+                        {
+                            const unsigned char* pr = r + ((size_t)y * rw + x) * 3;
+                            const unsigned char* pt = t + ((size_t)y * tw + x) * 3;
+                            const double lr = 0.299 * pr[0] + 0.587 * pr[1] + 0.114 * pr[2], lt = 0.299 * pt[0] + 0.587 * pt[1] + 0.114 * pt[2];
+                            count += lt - lr >= d ? 1 : 0;
+                            ++total;
+                        }
+                    if (total > 0)
+                    {
+                        shareSum += 100.0 * (double)count / (double)total;
+                        ++frames;
+                    }
+                }
+                if (r) stbi_image_free(r);
+                if (t) stbi_image_free(t);
+            }
+            if (frames == 0) { err = "no frames"; return false; }
+            char line[200];
+            std::snprintf(line, sizeof(line), "SEQ BRIGHTER frames %d-%d: %.4f %% of the region per frame at least %.0f levels brighter than the reference", first, last, shareSum / frames, d);
+            Automation::Report(line);
+            if (limit >= 0.0f && shareSum / frames > limit) { err = std::string("over the limit: ") + line; return false; }
+            return true;
+        });
         // image_seq_gap_dip <refPrefix> <prefix[,prefix...]> <first> <last> x0 y0 x1 y1 [blue] [min r] [each r] [jump r]: in two screenshot_frames sequences (prefix_N.png; the
         // same camera path, for example SSAA and the mode tested) the darkness of the thin vertical dark lines in the region (pixels darker by more
         // than 12 levels than the ±2 pixels on both sides in the reference: between the pyramid's cubes); in the tested mode the line may shift by
