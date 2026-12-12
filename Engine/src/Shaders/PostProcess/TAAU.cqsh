@@ -930,8 +930,13 @@ void main()
     // of a surface at the same distance (the object's velocity is unknown, none of its samples is in this frame's 3x3; the history taken
     // with the floor's motion did not contain the post, and a sliding target's post vanished every few frames while jumping). Only where a
     // moving object left a trace in the previous frame (w = 2 mark or the history's motion flag): a still thin object never takes this path
+    // 361: also a thin near surface missed in this AND the previous frame (no trace of a moving object then: neither frame's samples hit it). A
+    // target's post sliding ~0.15 output pixels a frame in front of the wall with the camera still went the still-camera way in those frames:
+    // its history stayed where the post was and was averaged with frames without it, and the post faded almost completely while sliding
+    // (SSAA and native TAA show it sharp). The pixel of the previous exact depth with the largest share of the surface is the post's
+    // previous place; for a still post it is its own pixel (the same history as before)
     bool missedTrack = false;
-    if ((moverMissed || (missedNear && movedBefore)) && !reactive && u_HasExactPrev == 1)
+    if ((moverMissed || missedNear) && !reactive && u_HasExactPrev == 1)
     {
         float zN = u_ProjZ.y / erAll.x - u_ProjZ.x;
         vec4 mw = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, zN, 1.0);
@@ -942,7 +947,7 @@ void main()
             ivec2 psz = textureSize(u_ExactPrevRange, 0);
             vec2 pp = (mp.xy / mp.w * 0.5 + 0.5) * vec2(psz) - 0.5;
             ivec2 p0 = ivec2(floor(pp + 0.5));
-            float bestS = 0.0;
+            float bestS = 0.0, bestShare = 1.0;
             ivec2 bestQ = p0;
             for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
@@ -952,16 +957,21 @@ void main()
                 vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
                 if (rr.x > 1e29 || abs(rr.x - mp.w) > 0.03 * mp.w + 0.02)
                     continue;
-                float sc = (rr.y <= rr.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactPrevShare, q, 0).r) - 0.1 * length(vec2(q) - pp);
+                float share = rr.y <= rr.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactPrevShare, q, 0).r;
+                float sc = share - 0.1 * length(vec2(q) - pp);
                 if (sc > bestS)
                 {
                     bestS = sc;
                     bestQ = q;
+                    bestShare = share;
                 }
             }
             if (bestS > 0.3)
             {
-                history = max(texelFetch(u_History, bestQ, 0).rgb, vec3(0.0));
+                // Weighted by how much of the surface this pixel covers against that pixel (the exact depth's shares): a pixel covering only
+                // part of the post took the post's darkest previous pixel whole
+                float shareNow = erAll.y <= erAll.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactShare, outPix, 0).r;
+                history = mix(history, max(texelFetch(u_History, bestQ, 0).rgb, vec3(0.0)), clamp(shareNow / max(bestShare, 0.05), 0.0, 1.0));
                 missedTrack = true;
             }
         }
