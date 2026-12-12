@@ -54,6 +54,7 @@ namespace Conqueror
         int RTReflections = -1, RTAO = -1;   // 316: ray-traced reflections / AO
         int SSAOFullRes = -1;                // SSAO at full resolution (Full Resolution)
         int TAADebug = -1;   // 1: the TAA debug view (each pixel's history path in colour)
+        int SeparateTranslucency = -1;   // 397: particles laid over TAA's result instead of accumulated in it (Unreal's r.SeparateTranslucency); 0 off
         int TemporalStability = -1;   // temporal stability for the single-frame methods (0 off, 1 on)
     };
 

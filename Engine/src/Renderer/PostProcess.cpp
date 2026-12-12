@@ -922,6 +922,18 @@ namespace Conqueror
         // the sky over the ceiling (the first-use race of f016b689; ceiling_fire_whitening)
         if ((m_WantTAA && !m_HoldTemporalHistory) || m_WantStability)
             EnsureTarget(m_Reactive, m_Width, m_Height, GL_R8);
+        // 397: the separate translucency copies, also before the scene pass (the same first-use race)
+        const bool separateTranslucency = m_WantSeparateTranslucency && m_WantTAA && !m_HoldTemporalHistory && m_Samples <= 1 && m_CoverageSamples == 0;
+        if (separateTranslucency)
+        {
+            EnsureTarget(m_TranslucencyBefore, m_Width, m_Height, GL_RGBA16F);
+            EnsureTarget(m_TranslucencyAfter, m_Width, m_Height, GL_RGBA16F);
+            EnsureTarget(m_ReactiveBeforeParticles, m_Width, m_Height, GL_R8);
+            EnsureTarget(m_TAAOpaqueInput, m_Width, m_Height, GL_RGBA16F);
+            EnsureTarget(m_ParticleTransmittance, m_Width, m_Height, GL_R16F);
+            EnsureTarget(m_TranslucencyHistory[0], m_Width, m_Height, GL_RGBA16F);
+            EnsureTarget(m_TranslucencyHistory[1], m_Width, m_Height, GL_RGBA16F);
+        }
         if (m_CoverageFramebuffer && m_CoverageSamples > 0)
         {
             glBindFramebuffer(GL_FRAMEBUFFER, m_CoverageFramebuffer);
@@ -941,6 +953,10 @@ namespace Conqueror
         m_TAAVariant = m_WantTAAVariant;
         s_Current = this;
         m_ReactiveUsed = false;
+        m_TranslucencyArmed = false;
+        m_TranslucencyCaptured = false;
+        m_TranslucencyDone = false;
+        m_ReactiveBeforeUsed = false;
         // Temporal AA: a 16-frame subpixel jitter with the Halton(2,3) sequence. 8 positions split the coverage of small objects /
         // edges in a small window into 8 coarse steps (a slight staircase); since the accumulation is long when still, the mean of
         // 16 is taken
@@ -1490,6 +1506,95 @@ namespace Conqueror
         else if (s_Current && s_Current->m_SceneFramebuffer)
             glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_SceneFramebuffer->GetRendererID());
         s_ReactivePrevFramebuffer = 0;
+    }
+
+    namespace
+    {
+        // A copy of a whole single-level texture of the same size and format class (no framebuffer binding changes)
+        void CopyWholeTexture(uint32_t src, uint32_t dst, uint32_t width, uint32_t height)
+        {
+            glCopyImageSubData(src, GL_TEXTURE_2D, 0, 0, 0, 0, dst, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)width, (GLsizei)height, 1);
+        }
+    }
+
+    void PostProcessStack::BeginParticleTranslucency()
+    {
+        PostProcessStack* st = s_Current;
+        if (!st || !st->m_SceneFramebuffer)
+            return;
+        st->m_TranslucencyArmed = false;
+        // Only the native TAA resolve of a single-sample jittered scene (the copies were made in BeginScene at the scene's size); the scene
+        // target must be the one being drawn (another view's stack may still be current)
+        if (!st->m_WantSeparateTranslucency || !st->m_JitterActive || st->m_HoldTemporalHistory || st->m_Samples > 1 || st->m_CoverageSamples > 0
+            || st->m_TranslucencyCaptured)
+            return;
+        const auto fits = [st](const RenderTarget& rt) { return rt.Texture && rt.Width == st->m_Width && rt.Height == st->m_Height; };
+        if (!fits(st->m_TranslucencyBefore) || !fits(st->m_TranslucencyAfter) || !fits(st->m_ReactiveBeforeParticles) || !fits(st->m_Reactive)
+            || !fits(st->m_ParticleTransmittance))
+            return;
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        if ((uint32_t)drawFBO != st->m_SceneFramebuffer->GetRendererID())
+            return;
+        st->m_TranslucencyArmed = true;
+    }
+
+    void PostProcessStack::NoteTranslucentDraw()
+    {
+        PostProcessStack* st = s_Current;
+        if (!st || !st->m_TranslucencyArmed || st->m_TranslucencyCaptured)
+            return;
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        if ((uint32_t)drawFBO != st->m_SceneFramebuffer->GetRendererID())
+            return;
+        // The scene colour without any particle (the first particle colour draw follows) and the mask's coverage so far (water / moving
+        // transparent meshes, drawn before the particles)
+        CopyWholeTexture(st->m_SceneFramebuffer->GetColorAttachmentRendererID(), st->m_TranslucencyBefore.Texture, st->m_Width, st->m_Height);
+        st->m_ReactiveBeforeUsed = st->m_ReactiveUsed;
+        if (st->m_ReactiveUsed)
+            CopyWholeTexture(st->m_Reactive.Texture, st->m_ReactiveBeforeParticles.Texture, st->m_Width, st->m_Height);
+        const float one[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+        glClearTexImage(st->m_ParticleTransmittance.Texture, 0, GL_RGBA, GL_FLOAT, one);
+        st->m_TranslucencyCaptured = true;
+    }
+
+    uint32_t PostProcessStack::BeginTransmittanceDraw()
+    {
+        PostProcessStack* st = s_Current;
+        if (!st || !st->m_TranslucencyArmed || !st->m_TranslucencyCaptured)
+            return 0;
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        if ((uint32_t)drawFBO != st->m_SceneFramebuffer->GetRendererID())
+            return 0;
+        if (!st->m_TransmittanceFramebuffer)
+            glCreateFramebuffers(1, &st->m_TransmittanceFramebuffer);
+        glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_COLOR_ATTACHMENT0, st->m_ParticleTransmittance.Texture, 0);
+        glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_DEPTH_STENCIL_ATTACHMENT, 0, 0);
+        glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_DEPTH_ATTACHMENT, st->m_SceneFramebuffer->GetDepthAttachmentRendererID(), 0);
+        if (glCheckNamedFramebufferStatus(st->m_TransmittanceFramebuffer, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            return 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, st->m_TransmittanceFramebuffer);
+        return st->m_TransmittanceFramebuffer;
+    }
+
+    void PostProcessStack::EndTransmittanceDraw()
+    {
+        if (s_Current && s_Current->m_SceneFramebuffer)
+            glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_SceneFramebuffer->GetRendererID());
+    }
+
+    void PostProcessStack::EndParticleTranslucency()
+    {
+        PostProcessStack* st = s_Current;
+        if (!st || !st->m_TranslucencyArmed)
+            return;
+        st->m_TranslucencyArmed = false;
+        if (!st->m_TranslucencyCaptured)
+            return;
+        CopyWholeTexture(st->m_SceneFramebuffer->GetColorAttachmentRendererID(), st->m_TranslucencyAfter.Texture, st->m_Width, st->m_Height);
+        st->m_TranslucencyDone = true;
     }
 
     uint32_t PostProcessStack::GetCurrentSamples()
@@ -4285,6 +4390,8 @@ namespace Conqueror
             // 367: the composite writes the fog difference for the LDR temporal filters (TAAU, Temporal Stability)
             m_WantFogDelta = (taau && !fsr2) || m_WantStability || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);
             m_WantDetailLodBias = taau && !fsr2;
+            // 397: native TAA (TAA / TSAA / TSSAA, FXAA / SMAA / SSAA with Temporal Stability) accumulates without the particles
+            m_WantSeparateTranslucency = temporal && !taau && !fsr2 && ConsoleSystem::Overrides().SeparateTranslucency != 0;
         }
         if (!m_HoldTemporalHistory)
         {

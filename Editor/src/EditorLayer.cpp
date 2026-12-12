@@ -8053,22 +8053,24 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && pct > limit) { err = std::string("over the limit: ") + line; return false; }
             return true;
         });
-        // image_seq_gap_dip <refPrefix> <prefix[,prefix...]> <first> <last> x0 y0 x1 y1 [blue] [min r] [each r]: in two screenshot_frames sequences (prefix_N.png; the
+        // image_seq_gap_dip <refPrefix> <prefix[,prefix...]> <first> <last> x0 y0 x1 y1 [blue] [min r] [each r] [jump r]: in two screenshot_frames sequences (prefix_N.png; the
         // same camera path, for example SSAA and the mode tested) the darkness of the thin vertical dark lines in the region (pixels darker by more
         // than 12 levels than the ±2 pixels on both sides in the reference: between the pyramid's cubes); in the tested mode the line may shift by
         // ±1 pixel. The total darkness ratio over all frames is reported (352: while going back and forth the gaps faded and blinked). blue: both
-        // sides of the line are blue in the reference (the pyramid's cubes)
+        // sides of the line are blue in the reference (the pyramid's cubes). jump: the frame-to-frame blink of the darkness ratio (each frame's ratio
+        // against the mean of its two neighbours, averaged; 397: the gaps blinked while a shot's smoke was over them), at most r
         Automation::RegisterCommand("image_seq_gap_dip", [](const Args& a, std::string& err) {
-            if (a.size() < 9) { err = "image_seq_gap_dip <refPrefix> <prefix[,prefix...]> <first> <last> x0 y0 x1 y1 [blue] [min r] [each r]"; return false; }
+            if (a.size() < 9) { err = "image_seq_gap_dip <refPrefix> <prefix[,prefix...]> <first> <last> x0 y0 x1 y1 [blue] [min r] [each r] [jump r]"; return false; }
             const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
             const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
-            float limit = -1.0f, eachLimit = -1.0f;
+            float limit = -1.0f, eachLimit = -1.0f, jumpLimit = -1.0f;
             bool blue = false;
             for (size_t k = 9; k < a.size(); ++k)
             {
                 if (a[k] == "blue") blue = true;
                 else if (a[k] == "min" && k + 1 < a.size()) limit = (float)std::atof(a[++k].c_str());
                 else if (a[k] == "each" && k + 1 < a.size()) eachLimit = (float)std::atof(a[++k].c_str());
+                else if (a[k] == "jump" && k + 1 < a.size()) jumpLimit = (float)std::atof(a[++k].c_str());
             }
             // Several tested sequences (the same path recorded at different jitter phases, separated by commas): the ratio over all of
             // them (the mean) and the worst one are reported; "min" applies to the mean, "each" to every sequence
@@ -8080,14 +8082,16 @@ namespace Conqueror::Editor
                     prefixes.push_back(a[2].substr(p0, comma - p0));
                 p0 = comma + 1;
             }
-            double refAll = 0.0, testAll = 0.0, worst = 1e9;
-            long gaps = 0;
+            double refAll = 0.0, testAll = 0.0, worst = 1e9, jumpSum = 0.0;
+            long gaps = 0, jumpCount = 0;
             int frames = 0, worstIndex = -1;
             for (size_t s = 0; s < prefixes.size(); ++s)
             {
                 double refSum = 0.0, testSum = 0.0;
+                std::vector<double> frameRatio;   // each frame's darkness ratio (-1: the frame is missing)
                 for (int f = first; f <= last; ++f)
                 {
+                    const double refBefore = refSum, testBefore = testSum;
                     int rw = 0, rh = 0, rn = 0, tw = 0, th = 0, tn = 0;
                     unsigned char* r = stbi_load((a[1] + "_" + std::to_string(f) + ".png").c_str(), &rw, &rh, &rn, 3);
                     unsigned char* t = stbi_load((prefixes[s] + "_" + std::to_string(f) + ".png").c_str(), &tw, &th, &tn, 3);
@@ -8117,9 +8121,16 @@ namespace Conqueror::Editor
                             }
                         ++frames;
                     }
+                    frameRatio.push_back(refSum - refBefore > 0.0 ? (testSum - testBefore) / (refSum - refBefore) : -1.0);
                     if (r) stbi_image_free(r);
                     if (t) stbi_image_free(t);
                 }
+                for (size_t i = 1; i + 1 < frameRatio.size(); ++i)
+                    if (frameRatio[i - 1] >= 0.0 && frameRatio[i] >= 0.0 && frameRatio[i + 1] >= 0.0)
+                    {
+                        jumpSum += std::abs(frameRatio[i] - 0.5 * (frameRatio[i - 1] + frameRatio[i + 1]));
+                        ++jumpCount;
+                    }
                 if (refSum > 0.0 && testSum / refSum < worst)
                 {
                     worst = testSum / refSum;
@@ -8136,6 +8147,14 @@ namespace Conqueror::Editor
             else
                 std::snprintf(line, sizeof(line), "SEQ GAP DIP frames %d-%d: %.3f of the reference (%ld gap pixels in %d frames)", first, last, testAll / refAll, gaps, frames);
             Automation::Report(line);
+            const double jump = jumpCount > 0 ? jumpSum / (double)jumpCount : 0.0;
+            if (jumpLimit >= 0.0f)
+            {
+                char jline[200];
+                std::snprintf(jline, sizeof(jline), "SEQ GAP BLINK frames %d-%d: %.4f (frame-to-frame change of the darkness ratio)", first, last, jump);
+                Automation::Report(jline);
+                if (jump > jumpLimit) { err = std::string("over the blink limit: ") + jline; return false; }
+            }
             if (limit >= 0.0f && testAll / refAll < limit) { err = std::string("under the limit: ") + line; return false; }
             if (eachLimit >= 0.0f && worst < eachLimit) { err = std::string("a sequence is under the limit: ") + line; return false; }
             return true;

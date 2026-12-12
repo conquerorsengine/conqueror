@@ -1,0 +1,87 @@
+# template: fps
+# 397 (the user's images 120-121): aiming at the pyramid and firing, the gaps between the cubes next to the sight blinked and faded with TAA
+# while a shot's smoke and the bullet's dust were over them. Native TAA (and FXAA / SMAA / SSAA with Temporal Stability, which run through
+# the same resolve) kept the history under the particles and showed the smoke as the history plus the jittered frame's low-frequency
+# change; the jittered frame missed the sub-pixel gaps in some frames. Now the particles are taken out of TAA's input and laid over the
+# anti-aliased result (separate translucency, r.SeparateTranslucency), with the faint layer averaged over two frames. Two shots, 80 frames;
+# the reference is SSAA without Temporal Stability (it does not run through TAA's resolve). Measured outside the test (gaps' darkness
+# against SSAA's per frame, change against the mean of the two neighbouring frames): SSAA itself 0.0096 / 0.0083, TAA before 0.0193 /
+# 0.0188, now 0.0108 / 0.0127; after the smoke 0.0060 -> 0.0018 (SSAA 0.0003). In this test's region over frames 12-78: blink 0.0126 with
+# r.SeparateTranslucency 0, 0.0045 with it; the darkness ratio 0.818 -> 0.801 (without any particles 0.804: the kept history did not show
+# the smoke lightening the gaps as SSAA does)
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/blink397_ref 80
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+stop
+wait 20
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+cvar r.SeparateTranslucency 1
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/blink397_taa 80
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+stop
+wait 20
+image_seq_gap_dip {work}/blink397_ref {work}/blink397_taa 12 78 825 410 955 530 blue min 0.76 jump 0.008
+quit

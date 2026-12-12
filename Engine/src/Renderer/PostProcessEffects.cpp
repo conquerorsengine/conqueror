@@ -102,7 +102,9 @@ namespace Conqueror
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
                           &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_FogDelta })
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_FogDelta,
+                          &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
+                          &m_TranslucencyHistory[0], &m_TranslucencyHistory[1] })
             DestroyTarget(*rt);
         m_StabValid = false;
         if (m_VelocityFramebuffer)
@@ -111,6 +113,10 @@ namespace Conqueror
         if (m_ReactiveFramebuffer)
             glDeleteFramebuffers(1, &m_ReactiveFramebuffer);
         m_ReactiveFramebuffer = 0;
+        if (m_TransmittanceFramebuffer)
+            glDeleteFramebuffers(1, &m_TransmittanceFramebuffer);
+        m_TransmittanceFramebuffer = 0;
+        m_TranslucencyHistoryValid = false;
         for (int i = 0; i < 2; ++i)
         {
             if (m_TAAFramebuffer[i])
@@ -835,14 +841,50 @@ namespace Conqueror
         const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6;
         // In a frame with particles or a short light change, the shown image is written into a target separate from the history (smoke and
         // flashes do not go into the history)
-        const bool separateDisplay = m_ReactiveUsed || lightingFreeze;
+        const bool separateDisplay = m_ReactiveUsed || lightingFreeze || m_TranslucencyDone;
         if (separateDisplay)
             EnsureTarget(m_TAADisplay, m_Width, m_Height, GL_RGBA16F);
+        // 397: separate translucency (Unreal's separate translucency): the particles' contribution this frame (the scene colour after the
+        // particles - before them) is taken out of TAA's input and added to the shown image only. The history used to be kept under the
+        // smoke and the smoke shown as the history + the low-frequency difference of the jittered frame: in the ~20 frames of a shot's
+        // muzzle smoke the gaps between the cubes faded and blinked (the jittered frame misses the sub-pixel gaps in some frames). Now
+        // the surfaces under the smoke accumulate as without it, and the smoke is laid over the anti-aliased image
+        uint32_t taaInput = m_Source;
+        bool separateTranslucency = false;
+        if (m_TranslucencyDone && m_TranslucencyAfter.Width == m_Width && m_TranslucencyAfter.Height == m_Height)
         {
-            const GLenum buffers[5] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, taaDebug ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
-                                        separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE, GL_COLOR_ATTACHMENT4 };
-            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], 5, buffers);
+            auto split = PostProcess::GetShader("TransientLight");
+            if (Valid(split))
+            {
+                EnsureTarget(m_TAAOpaqueInput, m_Width, m_Height, GL_RGBA16F);
+                glBindFramebuffer(GL_FRAMEBUFFER, m_TAAOpaqueInput.Framebuffer);
+                glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+                split->Bind();
+                split->SetInt("u_Mode", 4);
+                split->SetInt("u_Scene", 0);
+                split->SetInt("u_Lit", 1);
+                split->SetInt("u_Unlit", 2);
+                BindTexture(0, m_Source);
+                BindTexture(1, m_TranslucencyAfter.Texture);
+                BindTexture(2, m_TranslucencyBefore.Texture);
+                PostProcess::DrawFullscreenQuad();
+                Renderer::GetStats().PostProcessPasses++;
+                taaInput = m_TAAOpaqueInput.Texture;
+                separateTranslucency = true;
+            }
         }
+        {
+            const GLenum buffers[6] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, taaDebug ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
+                                        separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE, GL_COLOR_ATTACHMENT4,
+                                        separateTranslucency ? (GLenum)GL_COLOR_ATTACHMENT5 : (GLenum)GL_NONE };
+            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], 6, buffers);
+        }
+        // 397: the particle layer shown this frame (the next frame averages a faint layer with it)
+        const bool translucencyHistory = separateTranslucency && m_TranslucencyHistoryValid && m_HistoryValid && m_HasPrevViewProj
+                                         && m_TranslucencyHistory[m_HistoryIndex].Width == m_Width && m_TranslucencyHistory[m_HistoryIndex].Height == m_Height;
+        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT5,
+                                  (separateTranslucency && m_TranslucencyHistory[ni].Width == m_Width && m_TranslucencyHistory[ni].Height == m_Height)
+                                      ? m_TranslucencyHistory[ni].Texture : 0, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT4, m_TAACoverage[ni].Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT3, separateDisplay ? m_TAADisplay.Texture : 0, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
@@ -1000,7 +1042,7 @@ namespace Conqueror
         const uint32_t normals = GetSceneNormalTexture();
         shader->SetInt("u_GNormal", 3);
         shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
-        BindTexture(0, m_Source);
+        BindTexture(0, taaInput);
         BindTexture(1, prev.Texture);
         BindTexture(2, GetSceneDepthTexture());
         BindTexture(3, normals);
@@ -1016,10 +1058,22 @@ namespace Conqueror
         shader->SetInt("u_Velocity", 6);
         shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
         BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
-        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame
+        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are
+        // not in the input: only the coverage drawn before them (water, moving transparent meshes)
+        const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
         shader->SetInt("u_Reactive", 7);
-        shader->SetInt("u_HasReactive", m_ReactiveUsed ? 1 : 0);
-        BindTexture(7, m_ReactiveUsed ? m_Reactive.Texture : 0);
+        shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
+        BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
+        shader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
+        shader->SetInt("u_TranslucentBefore", 10);
+        shader->SetInt("u_TranslucentAfter", 11);
+        BindTexture(10, separateTranslucency ? m_TranslucencyBefore.Texture : 0);
+        BindTexture(11, separateTranslucency ? m_TranslucencyAfter.Texture : 0);
+        shader->SetInt("u_TranslucentTransmittance", 13);
+        BindTexture(13, separateTranslucency ? m_ParticleTransmittance.Texture : 0);
+        shader->SetInt("u_TranslucencyHistory", 12);
+        shader->SetInt("u_HasTranslucencyHistory", translucencyHistory ? 1 : 0);
+        BindTexture(12, translucencyHistory ? m_TranslucencyHistory[m_HistoryIndex].Texture : 0);
         // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the
         // previous frame)
         const bool prevDepth = PrevDepthUsable();
@@ -1037,6 +1091,7 @@ namespace Conqueror
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         m_HistoryIndex = 1 - m_HistoryIndex;
         m_HistoryValid = true;
+        m_TranslucencyHistoryValid = separateTranslucency && m_TranslucencyHistory[ni].Width == m_Width && m_TranslucencyHistory[ni].Height == m_Height;
         m_TAACoverageValid = true;
         m_TAACoverageFrame = m_FrameIndex;
         m_TAARanFrame = m_FrameIndex;

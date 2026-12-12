@@ -3743,6 +3743,8 @@ namespace Conqueror
             CQ_PROFILE_SAMPLE("Particles.Render", Particles);
             CQ_PROFILE_GPU("Particles");
             auto particleView = m_Registry.view<TransformComponent, ParticleSystemComponent>();
+            // 397: native TAA accumulates the scene without the particles (separate translucency, PostProcessStack)
+            PostProcessStack::BeginParticleTranslucency();
             for (auto entity : particleView)
             {
                 if (!IsEntityActive(entity))
@@ -3750,6 +3752,7 @@ namespace Conqueror
                 auto [transform, ps] = particleView.get<TransformComponent, ParticleSystemComponent>(entity);
                 ParticleSystem::Render(ps, transform.WorldTransform);
             }
+            PostProcessStack::EndParticleTranslucency();
             VisualEffects::Render(*this);
             // Line and trail renderers (transparent)
             GameplaySystems::RenderRibbons(*this);

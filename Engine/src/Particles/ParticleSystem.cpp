@@ -540,6 +540,7 @@ namespace Conqueror
 
         glBindVertexArray(r.VAO);
         shader->SetInt("u_ReactivePass", 0);
+        PostProcessStack::NoteTranslucentDraw();   // 397: the scene colour before the first particle (separate translucency)
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
         // TAA reactive mask: particles move every frame and write no depth or motion flag. The pixels they cover are written
         // into a separate mask (the largest coverage), and TAA does not trust the history only at those pixels. Without the
@@ -570,6 +571,15 @@ namespace Conqueror
                 hi = glm::max(hi, glm::vec3(inst.PosSize) + radius);
             }
             Renderer3D::MarkMovingBounds((lo + hi) * 0.5f, (hi - lo) * 0.5f);
+        }
+        // 397: the transmittance (separate translucency): an additive particle hides nothing
+        if (ps.Blend != ParticleBlend::Additive && PostProcessStack::BeginTransmittanceDraw())
+        {
+            shader->SetInt("u_ReactivePass", 1);
+            glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
+            shader->SetInt("u_ReactivePass", 0);
+            PostProcessStack::EndTransmittanceDraw();
         }
         glBindVertexArray(0);
 
@@ -642,6 +652,7 @@ namespace Conqueror
         glDepthMask(GL_FALSE);
         glBindVertexArray(s_GpuVAO);
         shader->SetInt("u_ReactivePass", 0);
+        PostProcessStack::NoteTranslucentDraw();
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)count);
         if (PostProcessStack::BeginReactiveDraw())
         {
@@ -655,6 +666,14 @@ namespace Conqueror
         }
         else if (PostProcessStack::IsStabilityActive())
             Renderer3D::MarkMovingBounds((d.BoundsMin + d.BoundsMax) * 0.5f, (d.BoundsMax - d.BoundsMin) * 0.5f);
+        if (d.Blend != (int)ParticleBlend::Additive && PostProcessStack::BeginTransmittanceDraw())
+        {
+            shader->SetInt("u_ReactivePass", 1);
+            glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)count);
+            shader->SetInt("u_ReactivePass", 0);
+            PostProcessStack::EndTransmittanceDraw();
+        }
         glBindVertexArray(0);
         glDepthMask(depthMask);
         if (!blend) glDisable(GL_BLEND);
