@@ -53,7 +53,8 @@ BIN = os.environ.get("CQ_REGRESSION_BIN") or os.path.join(ROOT, "build", "bin")
 # in real time)
 os.environ.setdefault("CQ_AUDIO_NULL", "1")
 CASES = os.path.join(HERE, "cases")
-WORK = os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "regression")
+# CQ_REGRESSION_WORK: another work folder (two runs on different builds at the same time do not share the cases' projects and recordings)
+WORK = os.environ.get("CQ_REGRESSION_WORK") or os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "regression")
 
 
 def hub_templates():
