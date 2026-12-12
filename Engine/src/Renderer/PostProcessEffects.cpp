@@ -831,6 +831,7 @@ namespace Conqueror
         const bool lightingChanged = Renderer3D::ConsumeLightingChange(this);
         m_TAALightingChanged = lightingChanged;
         m_LightChangeFrames = lightingChanged ? m_LightChangeFrames + 1 : 0;
+        m_FramesSinceLightChange = lightingChanged ? 0 : std::min(m_FramesSinceLightChange + 1, 1000);
         const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6;
         // In a frame with particles or a short light change, the shown image is written into a target separate from the history (smoke and
         // flashes do not go into the history)
@@ -909,6 +910,7 @@ namespace Conqueror
             shader->SetInt("u_MinifyHold", (!IsCameraStill(viewProjNow) && IsFieldOfViewWidening(viewProjNow)) ? 1 : 0);
         }
         shader->SetInt("u_LightingChanged", lightingChanged ? 1 : 0);
+        shader->SetInt("u_LightingSince", m_FramesSinceLightChange);
         shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
         // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
         shader->SetInt("u_Variant", m_TAAVariant);
