@@ -479,6 +479,18 @@ void main()
         // compared with the previous frame's unjittered position (otherwise the history slides by a subpixel every
         // frame even while the camera is still)
         velocity = (closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+        // 374 / 399: the motion of the point at THIS pixel (its unjittered centre, at the nearest depth), not of the nearest sample's point a
+        // pixel away. Walking toward a wall the image expands: the wall top's edge pixel took the motion of the wall point a row below it, a
+        // little slower, and the edge's history was carried a little short every frame; accumulated, the edge lagged ~0.14 pixels behind the
+        // real one and its top row of the wall showed lighter, a dashed white line along the wall's top while approaching it (the user's 374 /
+        // 400; the wall top's roughness, 399)
+        if (closestDepth < 1.0)
+        {
+            vec4 own = u_InvViewProj * vec4((v_UV + u_JitterUV) * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+            vec4 ownPrev = u_PrevViewProj * (own / own.w);
+            if (ownPrev.w > 0.0)
+                velocity = v_UV - (ownPrev.xy / ownPrev.w * 0.5 + 0.5);
+        }
         // If the camera does not move, the motion of a static surface is exactly zero: the reprojection from depth
         // produced a subpixel "motion" on distant surfaces from floating-point error, the pixel did not count as static,
         // the history did not accumulate, and distant edges (the wall top, the gaps between cubes) blinked with the

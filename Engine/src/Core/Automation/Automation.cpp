@@ -64,6 +64,7 @@ namespace Conqueror
             std::vector<ScriptLine> Lines;
             size_t Cursor = 0;
             int WaitFrames = 0;
+            bool EndFrame = false;   // "frame": the next command runs in the next frame (no frame is skipped)
             std::chrono::steady_clock::time_point SleepUntil{};
             std::deque<InputStep> InputQueue;
             ImVec2 MousePos = { 0.0f, 0.0f };
@@ -326,6 +327,14 @@ namespace Conqueror
             if (cmd == "wait")
             {
                 st.WaitFrames = std::max(1, (int)argf(1, 1));
+                return true;
+            }
+            // frame: ends this frame's commands, the next one runs in the next frame. "wait 1" skips a whole frame after the one it runs in, so
+            // a camera moved by one command per "wait 1" moved every other frame (a still frame in between); a deterministic walk moving the
+            // player every frame needs this
+            if (cmd == "frame")
+            {
+                st.EndFrame = true;
                 return true;
             }
             if (cmd == "wait_until")
@@ -978,6 +987,11 @@ namespace Conqueror
         while (st.Cursor < st.Lines.size() && !st.QuitRequested)
         {
             ExecuteLine(st.Lines[st.Cursor++]);
+            if (st.EndFrame)
+            {
+                st.EndFrame = false;
+                break;
+            }
             if (st.WaitFrames > 0 || !st.InputQueue.empty() || !st.PendingScreenshot.empty()
                 || std::chrono::steady_clock::now() < st.SleepUntil || st.RetryActive)
                 break;
