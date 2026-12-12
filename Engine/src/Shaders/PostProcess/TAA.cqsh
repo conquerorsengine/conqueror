@@ -65,6 +65,7 @@ uniform int u_EditRestart;        // 368: k-th draw of an edit warm-up's re-accu
 uniform int u_Variant = 0;
 uniform int u_LightingFreeze = 0;    // a short light change (a muzzle flash: at most 6 frames): these frames are not written into the history, only shown
 uniform int u_LightingChanged = 0;   // a point / spot light's power changed this frame (a muzzle flash; reported by the engine)
+uniform int u_LightingSince = 1000;  // 382: frames since a light's power last changed
 uniform float u_ProjScale = 1.0;     // this frame's focal length / the previous frame's (> 1 when the field of view narrows: right-click aim, a scope)
 uniform int u_MinifyHold = 0;        // 327 / 328: only the field of view widened this frame (releasing the aim): the stillness age is kept
 uniform sampler2D u_Reactive;     // the particle reactive mask (R: this frame's smoke / dust / spark coverage)
@@ -1048,7 +1049,15 @@ void main()
         flicker = 0.0;
     // The hold is off in an orbit too (the view direction turns more than 0.46° per frame); while walking sideways the rotation is
     // 0.31° on cubes at 14 m, the hold stays
-    bool hold = historyValid && flicker >= 8.0 && !restart && viewTurn < 0.008 && !shadowShift;
+    // 382 / 383: a thin bright line (the neon edge strip of a far platform in the Parkour menu, thinner than a pixel) is drawn only in
+    // some frames of the jitter; with the menu camera's slow orbit the 3x3 box clipped it in every frame without it, the history
+    // stayed inside the dimmed box, and the counter rose only to 2-5: the strip looked dashed (and a fifth dimmer than SSAA). A history
+    // above the box (brighter) is held from half the count: a single change of a static pixel gets one or two held frames at most, and
+    // a dark history (the gaps between cubes) keeps the full count. Not for 30 frames after a light change: the ceiling lit by a muzzle
+    // flash kept its brightness for a few frames after the flash (taau_fire_recoil_whitening's SSAA reference, which runs through this
+    // resolve with Temporal Stability)
+    bool brightHold = flicker >= 4.0 && rawHistory.x > center.x + extent.x && u_LightingSince > 30;
+    bool hold = historyValid && (flicker >= 8.0 || brightHold) && !restart && viewTurn < 0.008 && !shadowShift;
     // In a frame where the light changes, the rescaled history is the best estimate: it is not clipped and its weight stays high. If the
     // jittered sample of these frames had no thin line, the line faded (27 % over three flash frames) and stayed broken on the ground
     // On a silhouette (two surfaces in the 3x3) the newly scaled history is not trusted: in the flash frames the edge's previous place

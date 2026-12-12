@@ -1,0 +1,38 @@
+# sample-project: Parkour
+# 382 / 383 (the user's image 99): in the Parkour menu, with TAA the thin cyan neon edge strip of a far platform (between the level rows)
+# looked dashed. The strip is thinner than a pixel, so it is drawn only in some frames of the jitter; with the menu camera's slow orbit
+# the 3x3 box clipped it in every frame without it, and the flicker hold never engaged (its count rose only to 2-5). A history brighter
+# than the box is now held from half the count. The same orbit is recorded with SSAA and with TAA (Play restarts the menu camera); edge
+# pixels of the strip more than 32 levels off SSAA per frame: before 25.5 on average, now 2.2. Not for 30 frames after a light change
+# (a muzzle flash): the flash-lit ceiling stayed bright for a few frames (taau_fire_recoil_whitening)
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+open_scene Assets/Scenes/Menu.cqscene
+wait 30
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 7
+jitter_phase 0 game
+wait 120
+record_start png fixed fps=60 out={work}/strip382_ssaa
+wait 60
+record_stop
+wait 5
+stop
+wait 10
+play
+wait 30
+cvar r.AntiAliasing 3
+jitter_phase 0 game
+wait 120
+record_start png fixed fps=60 out={work}/strip382_taa
+wait 60
+record_stop
+wait 5
+image_seq_trail {work}/strip382_ssaa {work}/strip382_taa 10 59 583 288 645 304 edges 1 diff 32 max 12
+stop
+wait 5
+quit

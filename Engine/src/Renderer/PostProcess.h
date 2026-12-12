@@ -494,6 +494,7 @@ namespace Conqueror
         glm::mat4 m_StabInvViewProj{ 1.0f };   // the stability layer: this frame's unjittered inverse view-projection
         RenderTarget m_TAADisplay;                    // the image shown in a frame with smoke / sparks / a flash (they are not written into the history)
         int m_LightChangeFrames = 0;                  // for how many consecutive frames a light's power has been changing
+        int m_FramesSinceLightChange = 1000;          // 382: frames since a light's power last changed (TAA u_LightingSince)
         RenderTarget m_TAADebug;                      // r.TAADebug: colour 2, the pixel's history path (only shown)
         RenderTarget m_Reactive;                      // the TAA reactive mask (R8): the pixels covered by particles
         uint32_t m_ReactiveFramebuffer = 0;           // colour: m_Reactive, depth: the scene depth (read-only)
