@@ -235,7 +235,16 @@ namespace Conqueror
         void RunComposite(const PostProcessSettings& settings, float time, RenderTarget* target = nullptr, uint32_t source = 0);
         // 354 / 338: the image with the short light change removed into m_LDRUnlit (true if there
         // is a short change)
-        bool RenderTransientSplit(const PostProcessSettings& settings, bool historyValid);
+        // 397: TAAU / FSR 2 (the LDR temporal methods): the LDR image without the particles (separate translucency: the scene - (after -
+        // before) through Composite) and, with lightSplit, without a short light change (RenderTransientSplit) into m_LDRUnlit; false if there
+        // is neither. m_LDRSplitParticles tells whether the particles were split off (the shown image lays them over with the transmittance)
+        bool RenderLDRSplit(const PostProcessSettings& settings, bool historyValid, bool lightSplit);
+        // The particles were captured this frame and fit the scene's size (separate translucency)
+        bool TranslucencyReady() const;
+        // 397: this frame's particle layer of TAAU / FSR 2 (TransientLight mode 5) from lit, m_LDRUnlit and the transmittance, a faint layer
+        // averaged with the previous frame's; the layer texture (internal size), 0 if the particles were not split off
+        uint32_t ResolveLDRParticleLayer(uint32_t lit);
+        bool RenderTransientSplit(const PostProcessSettings& settings, bool historyValid, uint32_t source = 0);
         void RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4]);
         // The jitter holder while the camera is still, for the temporal upscaler's output (FSR2Hold.cqsh); the result texture. owner: 1 FSR 2, 2 SGSR 2, 3
         // TAA (before NIS)
@@ -517,7 +526,14 @@ namespace Conqueror
         RenderTarget m_TranslucencyHistory[2];        // 397: the particle layer shown (rgb its light, a the transmittance), by m_HistoryIndex
         bool m_TranslucencyHistoryValid = false;      // the previous TAA frame wrote it
         uint32_t m_TransmittanceFramebuffer = 0;      // colour: m_ParticleTransmittance, depth: the scene depth (read-only)
-        bool m_WantSeparateTranslucency = false;      // the native TAA resolve runs (decided at the end of the previous frame)
+        bool m_WantSeparateTranslucency = false;      // the native TAA resolve, TAAU or FSR 2 runs (decided at the end of the previous frame)
+        bool m_WantSeparateTranslucencyLDR = false;   // ... TAAU / FSR 2 (the split is made in LDR, RenderLDRSplit; no layer history)
+        bool m_LDRSplitParticles = false;             // RenderLDRSplit took the particles out this frame
+        bool m_LDRSplitLight = false;                 // ... and a short light change (the muzzle flash)
+        bool m_LDRLayerHadLight = false;              // m_LDRLayer[m_LDRLayerIndex] holds a short light change
+        RenderTarget m_LDRLayer[2];                   // 397: the resolved particle layer of TAAU / FSR 2 (RGBA16F, internal size)
+        int m_LDRLayerIndex = 0;
+        uint32_t m_LDRLayerFrame = 0xFFFFFFF0u;       // the frame m_LDRLayer[m_LDRLayerIndex] was written in
         bool m_TranslucencyArmed = false;             // between BeginParticleTranslucency and EndParticleTranslucency
         bool m_TranslucencyCaptured = false;          // the scene colour before the particles was copied this frame
         bool m_TranslucencyDone = false;              // ... and after them (TAA uses the pair)
