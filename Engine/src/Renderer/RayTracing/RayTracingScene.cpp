@@ -56,8 +56,7 @@ namespace Conqueror
         struct Inst { glm::vec4 W0, W1, W2; glm::vec4 I0, I1, I2; glm::ivec4 Info; };
         static_assert(sizeof(Inst) == 112, "Inst must match std430");
 
-        // MSVC accepts at most 16380 bytes in a single string literal (C2026): the text was split into two
-        // adjacent raw strings
+        // MSVC accepts at most 16380 bytes in a single string literal (C2026): the text is split into adjacent raw strings
         const char* kCommonGLSL = R"(
 struct Tri { vec4 V0, V1, V2, N0, N1, N2; };
 struct Node { vec4 Min, Max; };
@@ -200,6 +199,7 @@ int traceBlas(int root, vec3 o, vec3 d, float coverage, inout float tHit, inout 
     }
     return best;
 }
+)" R"(
 
 // The nearest (any: any) intersection; the triangle index (-1: none), t and the barycentrics; the
 // instance in g_HitInst
