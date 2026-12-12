@@ -30,6 +30,9 @@ wait 200
 record_start png fixed fps=60 out={work}/upedge371_ref
 wait 30
 record_stop
+# record_stop turns the fixed step off: the frames before the second recording run with it too (in real time the menu's orbit / the
+# player advanced by the wall clock, and under load the second recording started at another place)
+fixed_step 60
 wait 10
 cvar r.AntiAliasing 26
 cvar r.Upscaler 2
