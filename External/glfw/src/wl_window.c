@@ -2068,13 +2068,13 @@ static void dataDeviceHandleEnter(void* userData,
                 _glfw.wl.dragAction = 0;
 
                 wl_data_offer_accept(offer, serial, "text/uri-list");
-                // Conqueror: sürükleme sırasında imleç konumu pencereye iletilir (X11'deki XdndPosition gibi). Wayland'de
-                // sürüklerken işaretçi olayı gelmez: editör bırakılan dosyanın hangi klasörün üstüne bırakıldığını bilemiyordu
+                // Conqueror: during a drag the cursor position is passed to the window (like XdndPosition on X11). On Wayland no
+                // pointer events arrive while dragging: the editor could not tell over which folder the file was dropped
                 window->wl.cursorPosX = wl_fixed_to_double(x);
                 window->wl.cursorPosY = wl_fixed_to_double(y);
                 _glfwInputCursorPos(window, window->wl.cursorPosX, window->wl.cursorPosY);
-                // Conqueror: sürüm 3'te hedef eylemini bildirmezse bırakma iptal edilebilir. Yalnız kopyalama: Shift ile
-                // sürüklense de kaynak (dosya yöneticisi) özgün dosyayı silmez
+                // Conqueror: in version 3 the drop may be cancelled if the target does not report its action. Copy only: even when
+                // dragged with Shift the source (the file manager) does not delete the original file
                 if (wl_data_offer_get_version(offer) >= WL_DATA_OFFER_SET_ACTIONS_SINCE_VERSION)
                 {
                     wl_data_offer_set_actions(offer,
@@ -2112,10 +2112,10 @@ static void dataDeviceHandleMotion(void* userData,
                                    wl_fixed_t x,
                                    wl_fixed_t y)
 {
-    // Conqueror: GTK / Qt gibi kabul her harekette yinelenir (kaynak hedefin hâlâ kabul ettiğini bilir)
+    // Conqueror: as in GTK / Qt the accept is repeated on every motion (the source knows the target still accepts)
     if (_glfw.wl.dragOffer)
         wl_data_offer_accept(_glfw.wl.dragOffer, _glfw.wl.dragSerial, "text/uri-list");
-    // Conqueror: imleç konumu sürüklerken de güncellenir (bırakılan yerin altındaki klasör / öğe bulunur)
+    // Conqueror: the cursor position is updated while dragging too (the folder / item under the drop point is found)
     _GLFWwindow* window = _glfw.wl.dragFocus;
     if (window)
     {
@@ -2132,7 +2132,7 @@ static void dataDeviceHandleDrop(void* userData,
         return;
 
     char* string = readDataOfferAsString(_glfw.wl.dragOffer, "text/uri-list");
-    // Conqueror: sürüm 3'te veri alındıktan sonra bırakma bitirilir (kaynak işlemi tamamlanmış sayar)
+    // Conqueror: in version 3 the drop is finished after the data is received (the source counts the operation as done)
     if (string && _glfw.wl.dragAction != 0 &&
         wl_data_offer_get_version(_glfw.wl.dragOffer) >= WL_DATA_OFFER_FINISH_SINCE_VERSION)
     {
@@ -3269,7 +3269,7 @@ static void dataSourceHandleCancelled(void* userData,
     _glfw.wl.selectionSource = NULL;
 }
 
-// Conqueror: sürüm 3 kaynak olayları (yalnız sürükle-bırak kaynaklarına gelir; pano kaynağı için boş)
+// Conqueror: version 3 source events (they come only to drag-and-drop sources; empty for the clipboard source)
 static void dataSourceHandleDndDropPerformed(void* userData,
                                              struct wl_data_source* source)
 {

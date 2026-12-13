@@ -1,25 +1,26 @@
 # External Dependencies
 
-# Tüm external library'leri -fPIC ile derle (shared library desteği için)
+# Build every external library with -fPIC (for shared library support)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# Üçüncü taraf kitaplıklar statik. (Masaüstünde ilk tanımlayan GLFW'nin OFF seçeneğiydi; GLFW'siz derlemelerde
-# — Android — Assimp'in ON varsayılanı önbelleğe yazılıp spdlog/glslang/Jolt'u paylaşımlı yapıyordu.)
+# Third-party libraries are static. (On the desktop GLFW's OFF option defined it first; in builds without GLFW
+# — Android — Assimp's ON default was written into the cache and made spdlog / glslang / Jolt shared.)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
 
 # GLFW
 if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "QNX" OR EMSCRIPTEN OR IOS OR CMAKE_SYSTEM_NAME STREQUAL "OHOS")
-    # iOS / iPadOS: Engine/src/Platform/iOS/GLFWiOS.mm (UIKit + CAMetalLayer). Android / QNX'te GLFW yok: motor aynı API'yi Engine/src/Platform/Android/GLFWAndroid.cpp (NativeActivity + EGL) ve
-    # Engine/src/Platform/QNX/GLFWQnx.cpp (Screen + EGL) ile sağlar. Web: Emscripten'in GLFW 3 uygulaması (contrib.glfw3,
-    # tarayıcı tuvali) bağlanır, başlıklar aynı. HarmonyOS: Engine/src/Platform/OHOS/GLFWOhos.cpp (XComponent + EGL)
+    # iOS / iPadOS: Engine/src/Platform/iOS/GLFWiOS.mm (UIKit + CAMetalLayer). Android / QNX have no GLFW: the engine provides the same API with
+    # Engine/src/Platform/Android/GLFWAndroid.cpp (NativeActivity + EGL) and Engine/src/Platform/QNX/GLFWQnx.cpp (Screen + EGL). Web:
+    # Emscripten's GLFW 3 implementation (contrib.glfw3, the browser canvas) is linked, the headers are the same. HarmonyOS:
+    # Engine/src/Platform/OHOS/GLFWOhos.cpp (XComponent + EGL)
     add_library(glfw INTERFACE)
     target_include_directories(glfw INTERFACE glfw/include)
 else()
     set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    # Wayland başlıkları yoksa (OpenBSD / NetBSD temel sistemi, GNU/Hurd) GLFW yalnız X11 ile derlenir; kullanıcı açıkça
-    # GLFW_BUILD_WAYLAND verdiyse ona dokunulmaz
+    # Without the Wayland headers (the OpenBSD / NetBSD base system, GNU/Hurd) GLFW is built with X11 only; a GLFW_BUILD_WAYLAND the user
+    # set explicitly is left as it is
     if(UNIX AND NOT APPLE AND NOT DEFINED GLFW_BUILD_WAYLAND)
         find_path(CQ_WAYLAND_CLIENT_INCLUDE wayland-client-core.h)
         if(NOT CQ_WAYLAND_CLIENT_INCLUDE)
@@ -28,7 +29,7 @@ else()
         endif()
     endif()
     add_subdirectory(glfw)
-    # GNU/Hurd glibc'si clock_gettime / CLOCK_MONOTONIC için özellik makrosu ister (Linux'ta GLFW kendisi tanımlar)
+    # GNU/Hurd's glibc needs a feature macro for clock_gettime / CLOCK_MONOTONIC (on Linux GLFW defines it itself)
     if(CMAKE_SYSTEM_NAME STREQUAL "GNU")
         target_compile_definitions(glfw PRIVATE _GNU_SOURCE)
     endif()
@@ -43,7 +44,7 @@ target_include_directories(glad PUBLIC glad/include)
 # GLM
 add_subdirectory(glm)
 
-# glslang (GLSL -> SPIR-V derleyici; shader önbelleği ve Vulkan/Metal/DX yolu)
+# glslang (the GLSL -> SPIR-V compiler; the shader cache and the Vulkan / Metal / DX path)
 set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
 set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
 set(GLSLANG_TESTS OFF CACHE BOOL "" FORCE)
@@ -53,7 +54,7 @@ set(ENABLE_HLSL OFF CACHE BOOL "" FORCE)
 set(ENABLE_PCH OFF CACHE BOOL "" FORCE)
 add_subdirectory(glslang)
 
-# SPIRV-Cross (yansıtma + GLSL/HLSL/MSL'ye çapraz derleme)
+# SPIRV-Cross (reflection + cross-compiling to GLSL / HLSL / MSL)
 set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
 set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 set(SPIRV_CROSS_SHARED OFF CACHE BOOL "" FORCE)
@@ -68,8 +69,8 @@ add_subdirectory(SPIRV-Cross)
 add_subdirectory(spdlog)
 
 # ImGui
-# Motor DLL olarak derlenirse Engine.dll + exe aynı ImGui context'ini (GImGui) paylaşmalı; o durumda imgui
-# paylaşılan DLL olur. Varsayılan: motor Windows/macOS'ta statik (tek kopya), imgui de statik.
+# If the engine is built as a DLL, Engine.dll and the exe must share the same ImGui context (GImGui); imgui is then a
+# shared DLL. Default: the engine is static on Windows / macOS (a single copy), imgui is static too.
 option(CQ_IMGUI_SHARED "Build ImGui/ImGuizmo as DLLs (only needed with a DLL engine on Windows)" OFF)
 if(WIN32 AND CQ_IMGUI_SHARED)
     add_library(imgui SHARED
@@ -80,8 +81,8 @@ if(WIN32 AND CQ_IMGUI_SHARED)
         imgui/imgui_widgets.cpp
         imgui_automation/CQImGuiAutomation.cpp
     )
-    # NOT: target_compile_definitions parantezli değeri VS vcxproj'da bölüyor;
-    # /D bayrağı compile_options ile verbatim geçilir. MinGW (GCC/Clang) normal tanım kullanır.
+    # NOTE: target_compile_definitions splits a value with parentheses in the VS vcxproj;
+    # the /D flag is passed verbatim with compile_options. MinGW (GCC / Clang) uses the normal definition.
     if(MSVC)
         target_compile_options(imgui PRIVATE "/DIMGUI_API=__declspec(dllexport)")
         target_compile_options(imgui INTERFACE "/DIMGUI_API=__declspec(dllimport)")
@@ -100,7 +101,7 @@ else()
     )
 endif()
 target_include_directories(imgui PUBLIC imgui imgui_automation)
-# UI otomasyon kancaları (Engine Automation sistemi widget'ları etiketle bulur/tıklar)
+# UI automation hooks (the engine's Automation system finds / clicks widgets by label)
 target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE)
 
 # ImNodes
@@ -128,10 +129,10 @@ add_subdirectory(yaml-cpp)
 add_subdirectory(entt)
 
 # ImGuizmo
-# ImGuizmo.h eskiden kendi API'si için IMGUI_API makrosunu yeniden kullanıyordu;
-# imgui paylaşılan DLL olunca bu makro dllimport'a dönüşüp statik imguizmo
-# linkini bozuyordu. ImGuizmo.h artık IMGUZMO_API kullanıyor, Windows'ta
-# imguizmo da paylaşılan DLL yapılır (tek state, tek context).
+# ImGuizmo.h used to reuse the IMGUI_API macro for its own API; when imgui
+# was a shared DLL the macro turned into dllimport and broke the static imguizmo
+# link. ImGuizmo.h now uses IMGUZMO_API; on Windows imguizmo is a shared DLL
+# too (one state, one context).
 if(WIN32 AND CQ_IMGUI_SHARED)
     add_library(imguizmo SHARED
         ImGuizmo/ImGuizmo.cpp
@@ -163,8 +164,8 @@ set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
 set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
-# FreeType FT_DISABLE_ZLIB ile kendi gömülü zlib'siz derlenir;
-# önceki cache'den kalma ZLIB_* freetype'i bozmasın diye burada temizle
+# FreeType is built with FT_DISABLE_ZLIB, without its own bundled zlib;
+# the ZLIB_* left in the cache from earlier are cleared here so they do not break freetype
 unset(ZLIB_FOUND CACHE)
 unset(ZLIB_FOUND)
 unset(ZLIB_INCLUDE_DIR CACHE)
@@ -173,8 +174,8 @@ unset(ZLIB_LIBRARY CACHE)
 unset(ZLIB_LIBRARIES CACHE)
 add_subdirectory(freetype)
 
-# zlib — External'deki hali kullanılacak (Windows'ta sistem zlib yok, Assimp de bunu kullanır)
-# FreeType FT_DISABLE_ZLIB ile derlendiği için ZLIB beklemez; Assimp için ZLIB_* burada verilir.
+# zlib — the copy in External is used (Windows has no system zlib; Assimp uses it too)
+# FreeType is built with FT_DISABLE_ZLIB and does not expect ZLIB; ZLIB_* is given here for Assimp.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zlib/CMakeLists.txt")
     set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
     set(ZLIB_BUILD_SHARED ON CACHE BOOL "" FORCE)
@@ -185,7 +186,7 @@ else()
     message(WARNING "zlib not found in External/zlib")
 endif()
 
-# Assimp (External/zlib'i kullanır)
+# Assimp (uses External/zlib)
 set(ZLIB_FOUND TRUE)
 set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/zlib;${CMAKE_CURRENT_BINARY_DIR}/zlib")
 set(ZLIB_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/zlib;${CMAKE_CURRENT_BINARY_DIR}/zlib")
@@ -198,14 +199,14 @@ set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ZLIB OFF CACHE BOOL "" FORCE)
 add_subdirectory(assimp)
-# MinGW (msvcrt): assimp eski CRT sürümünde _fstat32'yi seçiyor, msvcrt.dll bunu vermiyor; _fstat64 yolunu seçtir
+# MinGW (msvcrt): with the old CRT version assimp picks _fstat32, which msvcrt.dll does not export; make it take the _fstat64 path
 if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_definitions(assimp PRIVATE __MSVCRT_VERSION__=0x0601)
 endif()
 
-# NFD (Native File Dialog) — yalnızca editör/başlatıcı kullanır; oyuncuda dosya iletişim kutusu yok (Android, QNX ve
-# yalnız oyuncu derlemelerinde GTK / X11 bağımlılığı gelmesin). HarmonyOS editöründe NFD işlevleri sistemin belge seçicisine
-# (ArkTS DocumentViewPicker) bağlanır: Engine/src/Platform/OHOS/NFDOhos.cpp
+# NFD (Native File Dialog) — used by the editor / launcher only; the player has no file dialog (so Android, QNX and
+# player-only builds do not pull in GTK / X11). In the HarmonyOS editor the NFD functions are bound to the system's document
+# picker (ArkTS DocumentViewPicker): Engine/src/Platform/OHOS/NFDOhos.cpp
 if(ANDROID OR CQ_RUNTIME_ONLY OR CMAKE_SYSTEM_NAME STREQUAL "QNX" OR EMSCRIPTEN OR IOS OR CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     add_library(nfd INTERFACE)
     target_include_directories(nfd INTERFACE nativefiledialog-extended/src/include)
@@ -225,7 +226,7 @@ else()
 endif()
 
 # JoltPhysics (3D Physics)
-# QNX: Jolt platformu tanımıyor (Core.h "Unknown platform"); QNX'te 3B fizik varsayılan kapalı, 2B fizik (Box2D) açık
+# QNX: Jolt does not know the platform (Core.h "Unknown platform"); on QNX 3D physics is off by default, 2D physics (Box2D) on
 set(_cq_jolt_default ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "QNX")
     set(_cq_jolt_default OFF)
@@ -238,25 +239,25 @@ if(CQ_ENABLE_JOLT AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JoltPhysics/Build/CMake
     set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
     set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
     if(ANDROID)
-        # Android (API < 29) öykünmeli TLS kullanır; Jolt'un ThinLTO nesneleri bağlamada yerel TLS üretip
-        # motorun öykünmeli TLS başvurularıyla (ProfileThread::sInstance) çakışıyordu
+        # Android (API < 29) uses emulated TLS; at link time Jolt's ThinLTO objects produced native TLS and
+        # clashed with the engine's emulated TLS references (ProfileThread::sInstance)
         set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
     endif()
-    # Projenin geri kalanı /MD (dinamik CRT) kullanır; Jolt varsayılan /MT ile LNK2038 verir
+    # The rest of the project uses /MD (the dynamic CRT); Jolt's default /MT gives LNK2038
     set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
-    # Jolt'un GPU hesaplama arka uçları (saç simülasyonu vb.) motorda kullanılmıyor: gölgelendirici derleyicisi
-    # (glslc/dxc) gerektirmesin ve ikiliye girmesin
+    # Jolt's GPU compute back ends (hair simulation etc.) are not used by the engine: they must not require a shader compiler
+    # (glslc / dxc) or end up in the binary
     foreach(_jolt_gpu JPH_USE_DX12 JPH_USE_VK JPH_USE_MTL JPH_USE_CPU_COMPUTE)
         set(${_jolt_gpu} OFF CACHE BOOL "" FORCE)
     endforeach()
-    # Dağıtılabilir ikili: AVX/AVX2/FMA/F16C gerektirmesin (x86-64-v2 tabanı); yerel derlemede tam hız
+    # A distributable binary must not require AVX / AVX2 / FMA / F16C (an x86-64-v2 baseline); a local build runs at full speed
     if(NOT CQ_NATIVE_ARCH)
         foreach(_jolt_opt USE_AVX USE_AVX2 USE_AVX512 USE_LZCNT USE_TZCNT USE_F16C USE_FMADD)
             set(${_jolt_opt} OFF CACHE BOOL "" FORCE)
         endforeach()
     endif()
     add_subdirectory(JoltPhysics/Build)
-    # MinGW GCC: Jolt'un -Werror'u Windows API işlev işaretçisi dönüşümünü hata sayıyor
+    # MinGW GCC: Jolt's -Werror treats the Windows API function pointer casts as errors
     if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(Jolt PRIVATE -Wno-cast-function-type)
     endif()
@@ -270,8 +271,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zstd/build/cmake/CMakeLists.txt")
     set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     add_subdirectory(zstd/build/cmake)
 elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zstd/lib/zstd.h")
-    # build/cmake altmodülü eksikse External/zstd/lib kaynaklarından minimal statik lib kur
-    # (Windows'ta sistem zstd yok, kaldırmadan devam etmek için)
+    # If the build/cmake submodule is missing, build a minimal static lib from the External/zstd/lib sources
+    # (Windows has no system zstd; so the build goes on without it)
     file(GLOB ZSTD_COMMON_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/zstd/lib/common/*.c")
     file(GLOB ZSTD_COMPRESS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/zstd/lib/compress/*.c")
     file(GLOB ZSTD_DECOMPRESS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/zstd/lib/decompress/*.c")
@@ -289,12 +290,12 @@ elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zstd/lib/zstd.h")
 else()
     message(WARNING "zstd not found - using system zstd")
 endif()
-# HarmonyOS musl'ünde qsort_r yok (zstd __linux__ görünce GNU qsort_r'ı seçiyor): sözlük oluşturucu standart qsort ile
+# HarmonyOS's musl has no qsort_r (zstd picks GNU qsort_r when it sees __linux__): the dictionary builder uses the standard qsort
 if(CMAKE_SYSTEM_NAME STREQUAL "OHOS" AND TARGET libzstd_static)
     target_compile_definitions(libzstd_static PRIVATE ZDICT_QSORT=0)
 endif()
 
-# ENet (Networking). Web: tarayıcıda UDP soketi yok (çok oyunculu Web için WebSocket / WebRTC gerekir), ENet derlenmez
+# ENet (Networking). Web: the browser has no UDP sockets (multiplayer on the web needs WebSocket / WebRTC), ENet is not built
 if(EMSCRIPTEN)
     message(STATUS "Web: ENet (UDP) and NAT traversal are not available in browsers")
 elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/enet/CMakeLists.txt)
@@ -307,11 +308,11 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/CMakeLists.txt")
     set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
     set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
-    # Üçüncü taraf kodda derleyiciye özgü yeni uyarılar derlemeyi kırmasın (-Werror kapalı)
+    # New compiler-specific warnings in third-party code must not break the build (-Werror off)
     set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
     
     # GCC 15 support: Disable false positive warnings on unterminated strings & zero-init union warnings
-    # (yalnızca GCC bu bayrakları tanır; Clang/MinGW-Clang hata verir)
+    # (only GCC knows these flags; Clang / MinGW-Clang report an error)
     if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-unterminated-string-initialization")
         if(CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
@@ -332,7 +333,7 @@ endif()
 
 # miniupnpc (NAT Traversal)
 if(EMSCRIPTEN)
-    # tarayıcıda UPnP yok
+    # the browser has no UPnP
 elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/miniupnpc/CMakeLists.txt)
     set(UPNPC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(UPNPC_BUILD_SAMPLE OFF CACHE BOOL "" FORCE)
@@ -343,7 +344,7 @@ else()
     message(WARNING "miniupnpc not found in External/miniupnpc - NAT traversal will not be available")
 endif()
 
-# Luau (Roblox Lua lehçesi): betik dili VM + derleyici + yerel kod üretici
+# Luau (the Roblox Lua dialect): the scripting VM + compiler + native code generator
 set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
@@ -351,7 +352,7 @@ set(LUAU_WERROR OFF CACHE BOOL "" FORCE)
 set(LUAU_BUILD_SHARED OFF CACHE BOOL "" FORCE)
 add_subdirectory(luau)
 
-# Crunch (crnlib): Use Crunch Compression'ın gerçek kodlayıcı / çözücüsü
+# Crunch (crnlib): the real encoder / decoder behind Use Crunch Compression
 add_subdirectory(crunch)
 foreach(luau_target Luau.Common Luau.Ast Luau.Bytecode Luau.Inliner Luau.Compiler Luau.Config Luau.Analysis Luau.CodeGen Luau.VM Luau.Require Luau.CLI.lib isocline)
     if(TARGET ${luau_target})

@@ -150,8 +150,8 @@ static void registryHandleGlobal(void* userData,
     {
         if (!_glfw.wl.dataDeviceManager)
         {
-            // Conqueror: sürüm 3 (sürükle-bırak eylem pazarlığı). Sürüm 1'de eylem hiç bildirilmiyordu; GNOME'da (Mutter)
-            // dosya yöneticisinden sürüklenen dosya bazen bırakılmıyordu
+            // Conqueror: version 3 (drag-and-drop action negotiation). Version 1 never reported an action; on GNOME (Mutter) a file
+            // dragged from the file manager was sometimes not dropped
             _glfw.wl.dataDeviceManager =
                 wl_registry_bind(registry, name,
                                  &wl_data_device_manager_interface,

@@ -12,8 +12,8 @@ namespace
     ImVector<CQAutomation::ItemRecord> s_Current;
     ImVector<CQAutomation::ItemRecord> s_Previous;
 
-    // Bu karede ItemAdd ile kaydedilen dikdörtgenler (kimlik -> rect)
-    ImGuiStorage s_AddIndex;          // id -> s_AddRects içindeki indeks + 1
+    // The rectangles recorded with ItemAdd this frame (id -> rect)
+    ImGuiStorage s_AddIndex;          // id -> the index in s_AddRects + 1
     ImVector<ImRect> s_AddRects;
 
     void CopyTruncated(char* dst, size_t dstSize, const char* src)
@@ -61,7 +61,7 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* lab
 
     CQAutomation::ItemRecord record;
     record.ID = id;
-    // Dikdörtgen kare sonunda kimlikten çözülür (bazı widget'larda ItemInfo, ItemAdd'den önce gelir)
+    // The rectangle is resolved from the id at the end of the frame (for some widgets ItemInfo comes before ItemAdd)
     if (ctx->LastItemData.ID == id)
     {
         record.Min = ctx->LastItemData.Rect.Min;
@@ -103,7 +103,7 @@ namespace CQAutomation
     {
         if (!s_Enabled)
             return;
-        // Kayıtların dikdörtgenlerini ItemAdd verisinden kesinleştir
+        // Finalize the records' rectangles from the ItemAdd data
         for (auto& r : s_Current)
         {
             int slot = s_AddIndex.GetInt(r.ID, 0);
