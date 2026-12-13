@@ -1452,6 +1452,185 @@ namespace Conqueror::GLProfile
     }
 #endif
 
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__QNX__) && !defined(__OHOS__)
+    // CQ_GL_FEEDBACK=1 (debugging only, off by default): before every draw, the textures the current program samples are compared
+    // with the textures attached to the bound draw framebuffer. A texture that is sampled while it is attached is a rendering feedback
+    // loop (OpenGL 4.6, 9.3.1: undefined results); each program / attachment combination is reported once in the log with its program
+    // label, the attachment and whether the draw can write to it
+    namespace FeedbackCheck
+    {
+        PFNGLDRAWARRAYSPROC o_DrawArrays = nullptr;
+        PFNGLDRAWELEMENTSPROC o_DrawElements = nullptr;
+        PFNGLDRAWARRAYSINSTANCEDPROC o_DrawArraysInstanced = nullptr;
+        PFNGLDRAWELEMENTSINSTANCEDPROC o_DrawElementsInstanced = nullptr;
+        PFNGLDRAWRANGEELEMENTSPROC o_DrawRangeElements = nullptr;
+        PFNGLDRAWELEMENTSBASEVERTEXPROC o_DrawElementsBaseVertex = nullptr;
+        PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXPROC o_DrawElementsInstancedBaseVertex = nullptr;
+        PFNGLMULTIDRAWELEMENTSPROC o_MultiDrawElements = nullptr;
+        PFNGLDRAWELEMENTSINDIRECTPROC o_DrawElementsIndirect = nullptr;
+        PFNGLMULTIDRAWELEMENTSINDIRECTPROC o_MultiDrawElementsIndirect = nullptr;
+
+        struct Sampler { GLint Location; GLenum Binding; std::string Name; };
+        std::unordered_map<GLuint, std::vector<Sampler>> s_Programs;
+        std::unordered_map<std::string, int> s_Reported;
+
+        GLenum BindingFor(GLenum type)
+        {
+            switch (type)
+            {
+                case GL_SAMPLER_2D: case GL_SAMPLER_2D_SHADOW: case GL_INT_SAMPLER_2D: case GL_UNSIGNED_INT_SAMPLER_2D: return GL_TEXTURE_BINDING_2D;
+                case GL_SAMPLER_2D_ARRAY: case GL_SAMPLER_2D_ARRAY_SHADOW: case GL_INT_SAMPLER_2D_ARRAY: case GL_UNSIGNED_INT_SAMPLER_2D_ARRAY: return GL_TEXTURE_BINDING_2D_ARRAY;
+                case GL_SAMPLER_2D_MULTISAMPLE: case GL_INT_SAMPLER_2D_MULTISAMPLE: case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE: return GL_TEXTURE_BINDING_2D_MULTISAMPLE;
+                case GL_SAMPLER_CUBE: case GL_SAMPLER_CUBE_SHADOW: return GL_TEXTURE_BINDING_CUBE_MAP;
+                case GL_SAMPLER_3D: return GL_TEXTURE_BINDING_3D;
+                default: return 0;
+            }
+        }
+
+        const std::vector<Sampler>& SamplersOf(GLuint program)
+        {
+            auto it = s_Programs.find(program);
+            if (it != s_Programs.end())
+                return it->second;
+            std::vector<Sampler> list;
+            GLint count = 0;
+            glad_glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &count);
+            for (GLint i = 0; i < count; ++i)
+            {
+                char name[256];
+                GLsizei len = 0;
+                GLint size = 0;
+                GLenum type = 0;
+                glad_glGetActiveUniform(program, (GLuint)i, sizeof(name), &len, &size, &type, name);
+                const GLenum binding = BindingFor(type);
+                if (!binding)
+                    continue;
+                for (GLint e = 0; e < size; ++e)
+                {
+                    std::string n = name;
+                    if (size > 1)
+                    {
+                        if (const size_t b = n.find('['); b != std::string::npos)
+                            n = n.substr(0, b);
+                        n += "[" + std::to_string(e) + "]";
+                    }
+                    const GLint loc = glad_glGetUniformLocation(program, n.c_str());
+                    if (loc >= 0)
+                        list.push_back({ loc, binding, n });
+                }
+            }
+            return s_Programs.emplace(program, std::move(list)).first->second;
+        }
+
+        void Check()
+        {
+            GLint program = 0, fb = 0;
+            glad_glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+            glad_glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+            if (!program || !fb)
+                return;
+            struct Attachment { GLenum Point; GLint Texture; };
+            Attachment attached[10];
+            int numAttached = 0;
+            const GLenum points[10] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3, GL_COLOR_ATTACHMENT4,
+                                        GL_COLOR_ATTACHMENT5, GL_COLOR_ATTACHMENT6, GL_COLOR_ATTACHMENT7, GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT };
+            for (GLenum point : points)
+            {
+                GLint type = GL_NONE, name = 0;
+                glad_glGetNamedFramebufferAttachmentParameteriv((GLuint)fb, point, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+                if (type != GL_TEXTURE)
+                    continue;
+                glad_glGetNamedFramebufferAttachmentParameteriv((GLuint)fb, point, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+                attached[numAttached++] = { point, name };
+            }
+            if (!numAttached)
+                return;
+            GLint active = GL_TEXTURE0;
+            glad_glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+            for (const Sampler& smp : SamplersOf((GLuint)program))
+            {
+                GLint unit = 0;
+                glad_glGetUniformiv((GLuint)program, smp.Location, &unit);
+                glad_glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
+                GLint tex = 0;
+                glad_glGetIntegerv(smp.Binding, &tex);
+                if (!tex)
+                    continue;
+                for (int a = 0; a < numAttached; ++a)
+                {
+                    if (attached[a].Texture != tex)
+                        continue;
+                    bool writes = false;
+                    if (attached[a].Point == GL_DEPTH_ATTACHMENT)
+                    {
+                        GLboolean mask = GL_FALSE;
+                        glad_glGetBooleanv(GL_DEPTH_WRITEMASK, &mask);
+                        writes = mask == GL_TRUE;
+                    }
+                    else if (attached[a].Point == GL_STENCIL_ATTACHMENT)
+                    {
+                        GLint wm = 0;
+                        glad_glGetIntegerv(GL_STENCIL_WRITEMASK, &wm);
+                        writes = glad_glIsEnabled(GL_STENCIL_TEST) && wm != 0;
+                    }
+                    else
+                    {
+                        for (GLint d = 0; d < 8; ++d)
+                        {
+                            GLint buf = GL_NONE;
+                            glad_glGetIntegerv(GL_DRAW_BUFFER0 + d, &buf);
+                            if ((GLenum)buf != attached[a].Point)
+                                continue;
+                            GLboolean cm[4] = {};
+                            glad_glGetBooleani_v(GL_COLOR_WRITEMASK, (GLuint)d, cm);
+                            writes = cm[0] || cm[1] || cm[2] || cm[3];
+                        }
+                    }
+                    char label[128] = {};
+                    if (glad_glGetObjectLabel)
+                        glad_glGetObjectLabel(GL_PROGRAM, (GLuint)program, sizeof(label), nullptr, label);
+                    const std::string point = attached[a].Point == GL_DEPTH_ATTACHMENT ? "depth" : attached[a].Point == GL_STENCIL_ATTACHMENT ? "stencil"
+                                              : "color" + std::to_string(attached[a].Point - GL_COLOR_ATTACHMENT0);
+                    GLint mode = -1;
+                    if (const GLint ml = glad_glGetUniformLocation((GLuint)program, "u_Mode"); ml >= 0)
+                        glad_glGetUniformiv((GLuint)program, ml, &mode);
+                    GLint fmt = 0;
+                    glad_glGetTextureLevelParameteriv((GLuint)tex, 0, GL_TEXTURE_INTERNAL_FORMAT, &fmt);
+                    const std::string key = std::string(label) + "|" + smp.Name + "|" + point + "|" + (writes ? "w" : "r") + "|" + std::to_string(mode);
+                    if (s_Reported[key]++ == 0)
+                        CQ_CORE_WARN("GL feedback loop: program '{0}' (u_Mode {1}) sampler {2} (unit {3}) samples the {4} attachment (texture {5}, "
+                                     "format 0x{6:x}) of framebuffer {7}; the draw {8} it",
+                                     label, mode, smp.Name, unit, point, tex, fmt, fb, writes ? "writes" : "does not write");
+                }
+            }
+            glad_glActiveTexture((GLenum)active);
+        }
+
+        void APIENTRY W_DrawArrays(GLenum m, GLint f, GLsizei c) { Check(); o_DrawArrays(m, f, c); }
+        void APIENTRY W_DrawElements(GLenum m, GLsizei c, GLenum t, const void* i) { Check(); o_DrawElements(m, c, t, i); }
+        void APIENTRY W_DrawArraysInstanced(GLenum m, GLint f, GLsizei c, GLsizei n) { Check(); o_DrawArraysInstanced(m, f, c, n); }
+        void APIENTRY W_DrawElementsInstanced(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n) { Check(); o_DrawElementsInstanced(m, c, t, i, n); }
+        void APIENTRY W_DrawRangeElements(GLenum m, GLuint s, GLuint e, GLsizei c, GLenum t, const void* i) { Check(); o_DrawRangeElements(m, s, e, c, t, i); }
+        void APIENTRY W_DrawElementsBaseVertex(GLenum m, GLsizei c, GLenum t, const void* i, GLint b) { Check(); o_DrawElementsBaseVertex(m, c, t, i, b); }
+        void APIENTRY W_DrawElementsInstancedBaseVertex(GLenum m, GLsizei c, GLenum t, const void* i, GLsizei n, GLint b) { Check(); o_DrawElementsInstancedBaseVertex(m, c, t, i, n, b); }
+        void APIENTRY W_MultiDrawElements(GLenum m, const GLsizei* c, GLenum t, const void* const* i, GLsizei n) { Check(); o_MultiDrawElements(m, c, t, i, n); }
+        void APIENTRY W_DrawElementsIndirect(GLenum m, GLenum t, const void* i) { Check(); o_DrawElementsIndirect(m, t, i); }
+        void APIENTRY W_MultiDrawElementsIndirect(GLenum m, GLenum t, const void* i, GLsizei n, GLsizei s) { Check(); o_MultiDrawElementsIndirect(m, t, i, n, s); }
+
+        void Install()
+        {
+    #define CQ_FB_WRAP(fn, w) if (glad_##fn && glad_##fn != &W_##w) { o_##w = glad_##fn; glad_##fn = &W_##w; }
+            CQ_FB_WRAP(glDrawArrays, DrawArrays); CQ_FB_WRAP(glDrawElements, DrawElements); CQ_FB_WRAP(glDrawArraysInstanced, DrawArraysInstanced);
+            CQ_FB_WRAP(glDrawElementsInstanced, DrawElementsInstanced); CQ_FB_WRAP(glDrawRangeElements, DrawRangeElements);
+            CQ_FB_WRAP(glDrawElementsBaseVertex, DrawElementsBaseVertex); CQ_FB_WRAP(glDrawElementsInstancedBaseVertex, DrawElementsInstancedBaseVertex);
+            CQ_FB_WRAP(glMultiDrawElements, MultiDrawElements); CQ_FB_WRAP(glDrawElementsIndirect, DrawElementsIndirect);
+            CQ_FB_WRAP(glMultiDrawElementsIndirect, MultiDrawElementsIndirect);
+    #undef CQ_FB_WRAP
+            CQ_CORE_WARN("CQ_GL_FEEDBACK: every draw is checked for rendering feedback loops (slow, debugging only)");
+        }
+    }
+#endif
+
     void OnContextCreated(void* (*getProc)(const char* name))
     {
         const char* version = (const char*)glad_glGetString(GL_VERSION);
@@ -1631,6 +1810,10 @@ namespace Conqueror::GLProfile
 #endif
         CQ_CORE_INFO("OpenGL profile: {0} (requested {1}), GLSL target {2}{3}{4}", s_Info.Description, KindName(s_Requested), s_Info.GLSLVersion,
                      s_Info.GLSLES ? " es" : "", s_Info.HasDSA ? "" : ", DSA emulated");
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__QNX__) && !defined(__OHOS__)
+        if (const char* fbCheck = std::getenv("CQ_GL_FEEDBACK"); fbCheck && fbCheck[0] == '1' && !s_Info.ES)
+            FeedbackCheck::Install();
+#endif
     }
 
     const Info& Current() { return s_Info; }
