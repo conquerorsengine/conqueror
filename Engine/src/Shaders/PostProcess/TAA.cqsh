@@ -173,6 +173,22 @@ vec3 SampleHistory(vec2 uv)
     return Expand(clamp(max(sum / max(wsum, 1e-4), vec3(0.0)), lo, hi));
 }
 
+// Sub-pixel offset history (see main): a stored sub-pixel offset (-0.5 .. 0.5 pixels, 6 bits) and motion (-0.5 .. 0.5 pixels a frame,
+// 5 bits) per axis packed into one integer of a half-float channel (1 .. 1983, exact; 0: no offset history)
+float PackOffset(float offsetPx, float velPx)
+{
+    float qo = floor((clamp(offsetPx, -0.5, 0.5) + 0.5) * 62.0 + 0.5);
+    float qv = floor((clamp(velPx, -0.5, 0.5) + 0.5) * 30.0 + 0.5);
+    return 1.0 + qo + 64.0 * qv;
+}
+
+vec2 UnpackOffset(float code)   // x the offset, y the motion (pixels)
+{
+    float v = floor(code + 0.5) - 1.0;
+    float qv = floor(v / 64.0);
+    return vec2((v - 64.0 * qv) / 62.0 - 0.5, qv / 30.0 - 0.5);
+}
+
 // The view distance from a depth buffer value (clip space w)
 float ViewW(vec2 uv, float depth)
 {
@@ -301,7 +317,7 @@ void main()
     }
     vec3 current = currentSum / max(weightSum, 1e-4);
     const float coverageNow = narrowCoverage / max(narrowWeight, 1e-4);
-    CoverageOut = vec4(coverageNow, 0.0, 0.0, 1.0);
+    CoverageOut = vec4(coverageNow, 0.0, 0.0, 0.0);
     // A ±2-pixel plus: the footprint of the sky edge (the box covers both faces of the edge)
     vec3 emin = nmin, emax = nmax;
     bool skyNear = farDepth >= 1.0;
@@ -519,6 +535,101 @@ void main()
         }
     }
     vec2 prevUV = v_UV - velocity;
+    // Sub-pixel offset history: an object moving slower than half a pixel a frame (a target's post sliding, the arms' idle sway). Its
+    // history used to be resampled (Lanczos-3) at a fractional position every frame, and with the long accumulation of a slow pixel the
+    // repeated resampling spread a thin post over 2-3 pixels; in the frames the jitter missed the post in the whole image (it is thinner
+    // than a pixel) its pixels went the static way and the history stayed behind. The post faded to ~40 % of SSAA's darkness. Now the
+    // history pixel keeps its content where it is and remembers its sub-pixel offset and the object's motion (the coverage target's g / b:
+    // x / y packed, a: frames left): the content moves by whole pixels only when the offset passes half a pixel (copied, not resampled),
+    // and this frame's samples are filtered at the content's place. In a frame without a sample of the object (the jitter missed a post
+    // thinner than a pixel in the whole image: up to 3 frames after the last sample; the object moves under half a pixel a frame, so it is
+    // still in this pixel's neighbourhood) the motion goes on with the stored one and the history is not clipped (a larger object that
+    // moved away leaves at most 3 such frames). The shown image samples the history once at the pixel's own place (DisplayOut)
+    vec2 offsetPrev = vec2(0.0), offsetVelPrev = vec2(0.0);
+    float offsetLeft = 0.0;
+    ivec2 ofsSize = textureSize(u_CoverageHistory, 0);
+    ivec2 ofsP0 = clamp(ivec2(prevUV * vec2(ofsSize)), ivec2(0), ofsSize - 1);
+    bool ofsOwn = false;
+    if (u_HasCoverageHistory == 1)
+    {
+        vec4 ofs = texelFetch(u_CoverageHistory, ofsP0, 0);
+        ofsOwn = ofs.g > 0.5;
+        if (!ofsOwn)
+        {
+            // A pixel joining the band takes the offset of a marked neighbour (the band's pixels keep the same offset, so content copied
+            // from a neighbour lands where its offset says)
+            for (int k = 0; k < 4 && !(ofs.g > 0.5); ++k)
+                ofs = texelFetch(u_CoverageHistory, clamp(ofsP0 + (k == 0 ? ivec2(-1, 0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(0, -1) : ivec2(0, 1)), ivec2(0), ofsSize - 1), 0);
+        }
+        if (ofs.g > 0.5)
+        {
+            vec2 ux = UnpackOffset(ofs.g), uy = UnpackOffset(ofs.b);
+            offsetPrev = vec2(ux.x, uy.x);
+            offsetVelPrev = vec2(ux.y, uy.y);
+            offsetLeft = ofsOwn ? ofs.a : 0.0;
+        }
+    }
+    vec2 bandVel = vec2(0.0);
+    bool offsetBand = false, offsetMissed = false;
+    float bandLeft = 0.0;
+    // (Not in the first frame after a resize: the coverage history is still at the old size)
+    if (u_HistoryValid == 1 && u_HasCoverageHistory == 1 && u_HistoryCarry == 0 && hasObjectVelocity && objectVelocity.z > 0.75 && length(velocity / u_Texel) < 0.5)
+    {
+        offsetBand = true;
+        bandVel = velocity / u_Texel;
+        bandLeft = 3.0;
+    }
+    else if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
+    {
+        offsetBand = true;
+        offsetMissed = true;
+        bandVel = offsetVelPrev;
+        bandLeft = offsetLeft - 1.0;
+        velocity = bandVel * u_Texel;
+    }
+    vec2 storeOffset = vec2(0.0);
+    if (offsetBand)
+    {
+        // The source texel s whose content is now within half a pixel of this one: s + its offset + the motion; the offset is read again at
+        // the source (one refinement)
+        ivec2 me = ivec2(gl_FragCoord.xy);
+        vec2 k = floor(bandVel + offsetPrev + 0.5);
+        ivec2 src = clamp(me - ivec2(k), ivec2(0), ofsSize - 1);
+        vec4 so = texelFetch(u_CoverageHistory, src, 0);
+        vec2 srcOffset = so.g > 0.5 ? vec2(UnpackOffset(so.g).x, UnpackOffset(so.b).x) : vec2(0.0);
+        vec2 k2 = floor(bandVel + srcOffset + 0.5);
+        if (any(notEqual(k2, k)))
+        {
+            k = k2;
+            src = clamp(me - ivec2(k), ivec2(0), ofsSize - 1);
+            so = texelFetch(u_CoverageHistory, src, 0);
+            srcOffset = so.g > 0.5 ? vec2(UnpackOffset(so.g).x, UnpackOffset(so.b).x) : vec2(0.0);
+        }
+        storeOffset = clamp(bandVel + srcOffset - k, vec2(-0.5), vec2(0.5));
+        prevUV = (vec2(src) + 0.5) / vec2(ofsSize);
+        CoverageOut.gba = vec3(PackOffset(storeOffset.x, bandVel.x), PackOffset(storeOffset.y, bandVel.y), bandLeft);
+    }
+    else if (u_HasCoverageHistory == 1)
+    {
+        // Leaving the band: the content is resampled once at its place
+        vec4 own = texelFetch(u_CoverageHistory, ofsP0, 0);
+        if (own.g > 0.5)
+            prevUV -= vec2(UnpackOffset(own.g).x, UnpackOffset(own.b).x) * u_Texel;
+    }
+    vec3 currentAtOffset = vec3(0.0);
+    if (offsetBand)
+    {
+        vec3 ns = vec3(0.0);
+        float nw = 0.0;
+        for (int k = 0; k < 9; ++k)
+        {
+            vec2 d = vec2(k % 3 - 1, k / 3 - 1) - jitterPx - storeOffset;
+            float wn = exp(-4.5 * dot(d, d));
+            ns += Compress(curLin[k]) * wn;
+            nw += wn;
+        }
+        currentAtOffset = ns / max(nw, 1e-4);
+    }
     if (prevClip.w <= 0.0 || any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
     {
         FragColor = vec4(Expand(current), outAlpha);
@@ -1015,6 +1126,9 @@ void main()
     // still frame, while rotating with the mouse (single still frames in between) the image was sharp one frame and soft the
     // next and blinked
     current = narrowSum / max(narrowWeight, 1e-4);
+    vec3 currentAtPixel = current;
+    if (offsetBand)
+        current = currentAtOffset;
     // Re-accumulation when stopping after motion (like Unreal's camera cut): during motion or zooming the history is
     // resampled every frame and blurs. When stopping this blurry history stayed in the accumulation for 1-2 seconds (after
     // moving away and closer the cubes were blurry / ghosted, then sharpened). In the first 16 still frames after motion
@@ -1109,7 +1223,7 @@ void main()
     // On a silhouette (two surfaces in the 3x3) the newly scaled history is not trusted: in the flash frames the edge's previous place
     // showed as a thin line
     bool relit = historyValid && lightChanged && !restart && ViewW(farUV, farDepth) < closestW * 1.02 + 0.02;
-    if (hold || relit)
+    if (hold || relit || offsetMissed)
         history = rawHistory;
     // A slowly sliding sky edge (while walking, when the camera tilts the wall top / sky edge slides perpendicular by less than
     // 1 pixel per frame): with the jitter an edge pixel samples the sky one frame and the wall the next, and a narrow box
@@ -1383,7 +1497,7 @@ void main()
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: the coverage with the same weight as the colour (its history from the same place)
     if (u_HasCoverageHistory == 1)
-        CoverageOut = vec4(mix(coverageNow, texture(u_CoverageHistory, prevUV).r, feedback), 0.0, 0.0, 1.0);
+        CoverageOut = vec4(mix(coverageNow, texture(u_CoverageHistory, prevUV).r, feedback), CoverageOut.gba);
     // State x: the motion share (0..1, the last pass FXAA with TAA + FXAA) + 2 x a pixel whose history was rejected (newly disoccluded /
     // its surface changed): TAA has only this frame there, it would stay stepped; the last pass applies FXAA only to these pixels
     // The last pass FXAA in the first two frames of a disoccluded pixel (the history is only 1-2 frames yet: the step is not fully
@@ -1405,6 +1519,17 @@ void main()
         outRGB *= capL / max(outL, 1e-6);
     FragColor = vec4(Expand(outRGB), outAlpha);
     DisplayOut = FragColor;
+    if (offsetBand)
+    {
+        // Shown: the history sampled once at this pixel's own place (its content's previous place minus the stored offset there), with the
+        // same correction the clipping made to the kept history, blended with this frame's samples filtered at the pixel
+        vec3 shownHist = RGBToYCoCg(Compress(SampleHistory(v_UV - velocity - (ofsOwn ? offsetPrev : vec2(0.0)) * u_Texel))) + (history - rawHistory);
+        vec3 shown = max(YCoCgToRGB(mix(RGBToYCoCg(currentAtPixel), shownHist, feedback)), vec3(0.0));
+        float shownL = Luminance(shown);
+        if (shownL > capL)
+            shown *= capL / max(shownL, 1e-6);
+        DisplayOut = vec4(Expand(shown), outAlpha);
+    }
     if (freezeHistory)
     {
         // The surface behind is written into the history; the state counters (stillness age, flicker, age) stay as
