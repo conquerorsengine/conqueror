@@ -916,7 +916,23 @@ namespace Conqueror
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, taaDebug ? m_TAADebug.Texture : 0, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
         glViewport(0, 0, next.Width, next.Height);
+        // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening
+        // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
+        // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
+        {
+            const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
+            const bool stillQuiet = IsCameraStill(viewProjQuiet);
+            const bool quiet = !taaDebug && !carry && !lightingChanged && !lightingFreeze && !separateTranslucency && !m_ReactiveUsed
+                               && !(m_EditRestartLeft > 0 && stillQuiet) && !(!stillQuiet && IsFieldOfViewWidening(viewProjQuiet));
+            if (quiet)
+            {
+                auto quietShader = PostProcess::GetShader(stillQuiet ? "TAAStill" : "TAAMove");
+                if (Valid(quietShader))
+                    shader = quietShader;
+            }
+        }
         shader->Bind();
+        shader->SetInt("u_LoopOne", 1);   // OWN-1 (Include/TAAFragment.glsl: the history sample's loops are not unrolled)
         shader->SetInt("u_Current", 0);
         shader->SetInt("u_History", 1);
         shader->SetInt("u_Depth", 2);
