@@ -136,6 +136,9 @@ namespace Conqueror
         LoadShader("SMAABlend", "Engine/src/Shaders/PostProcess/SMAA_Blend.cqsh");
         LoadShader("SMAAT2xResolve", "Engine/src/Shaders/PostProcess/SMAA_T2xResolve.cqsh");
         LoadShader("TAAU", "Engine/src/Shaders/PostProcess/TAAU.cqsh");
+        // OWN-1: TAAU in a frame without events, the camera still / moving (Include/TAAUFragment.glsl)
+        LoadShader("TAAUStill", "Engine/src/Shaders/PostProcess/TAAUStill.cqsh");
+        LoadShader("TAAUMove", "Engine/src/Shaders/PostProcess/TAAUMove.cqsh");
         LoadShader("MovingShadowMask", "Engine/src/Shaders/PostProcess/MovingShadowMask.cqsh");
         LoadShader("SGSR2_Convert", "Engine/src/Shaders/PostProcess/SGSR2_Convert.cqsh");
         LoadShader("SGSR2_Upscale", "Engine/src/Shaders/PostProcess/SGSR2_Upscale.cqsh");
@@ -173,6 +176,9 @@ namespace Conqueror
         LoadShader("CloudNoise", "Engine/src/Shaders/PostProcess/CloudNoise.cqsh");
         LoadShader("SceneFX", "Engine/src/Shaders/PostProcess/SceneFX.cqsh");
         LoadShader("TAA", "Engine/src/Shaders/PostProcess/TAA.cqsh");
+        // OWN-1: TAA in a frame without events, the camera still / moving (Include/TAAFragment.glsl)
+        LoadShader("TAAStill", "Engine/src/Shaders/PostProcess/TAAStill.cqsh");
+        LoadShader("TAAMove", "Engine/src/Shaders/PostProcess/TAAMove.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
         LoadShader("FSR2Reactive", "Engine/src/Shaders/PostProcess/FSR2Reactive.cqsh");
@@ -3711,6 +3717,21 @@ namespace Conqueror
             CQ_PROFILE_GPU("TAAU");
             glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUHistory[ni].Framebuffer);
             glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
+            // OWN-1: a frame without any of the events (the debug view, a light change, particles / water in the reactive mask, a resized
+            // history, the first frame of a stop, a widening field of view, the fog difference of a moving camera) runs a program with them
+            // folded out and the camera's stillness folded in (TAAUStill / TAAUMove, Include/TAAUFragment.glsl); the uniforms below are set
+            // the same way
+            {
+                const bool fogDeltaNow = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                const bool quiet = !taauDebug && !lightingFreeze && !particleFreeze && !taauCarry && !m_TAAUSettleReset && !taauReactiveUsed
+                                   && !fogDeltaNow && !(!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj));
+                if (quiet)
+                {
+                    auto quietShader = PostProcess::GetShader(m_CameraStill ? "TAAUStill" : "TAAUMove");
+                    if (Valid(quietShader))
+                        taau = quietShader;
+                }
+            }
             taau->Bind();
             taau->SetInt("u_Current", 0);
             taau->SetInt("u_History", 1);

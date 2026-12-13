@@ -1,0 +1,24 @@
+#language GLSL
+// TAAU in a frame without events, the camera moving (OWN-1; the fragment stage in Include/TAAUFragment.glsl)
+// TAAU (Temporal Anti-Aliasing Upsampling): the scene is drawn at the internal resolution with subpixel jitter; this pass runs
+// at the output resolution. This frame's colour is built from the 3x3 samples at the internal resolution, weighted by the
+// distance of each sample's jittered position to the output pixel (a Blackman-Harris approximation); the history (at the output
+// resolution) is sampled with Catmull-Rom by reprojection from the depth and clipped to the YCoCg variance box of the 3x3
+// neighbourhood. If no sample fell near the output pixel this frame the update is small: over 16 jitter frames every output
+// pixel fills with the samples at its own subpixel position (upscaling). Tone-mapped LDR.
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#define CQ_TAAU_QUIET 1
+#define CQ_TAAU_CAMERA_STILL 0
+#include "Include/TAAUFragment.glsl"
