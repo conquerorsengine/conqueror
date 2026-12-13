@@ -1508,6 +1508,12 @@ void main()
                 stillAge = 0.0;
         }
     }
+    // OWN-3: a pixel with a sample of a moving object whose exact motion is under half a pixel a frame (the arms' and the pistol's idle sway,
+    // ~0.3 pixels a frame): its history is reprojected with that exact motion and keeps at least 0.9 of its weight. Next to their outline the
+    // object is in the 3x3 in some jitter frames and not in others; on the moving path the low weight showed that frame's jittered sample, and
+    // such pixels changed by 18-25 levels in a 16-frame pattern (viewmodel_idle_edges: 783 -> 605 changes)
+    if (movingNow && hasObjectVelocity && objectVelocity.z > 0.75 && length(objectVelocity.xy / u_Texel) < 0.5 && !freezeHistory)
+        feedback = max(feedback, 0.9);
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: the coverage with the same weight as the colour (its history from the same place)
     if (u_HasCoverageHistory == 1)
