@@ -5,6 +5,7 @@
 # first a reference without anti-aliasing, then TAA + NIS; the number of pixels clearly off the reference where the reference is flat.
 # The hint text's region is left out (it fades over time)
 timeout 400
+fixed_step 60
 wait 60
 focus Game
 play
@@ -37,6 +38,9 @@ wait 30
 script set Player@FirstPersonShooter aimInput bool false
 wait 40
 record_stop
+# record_stop turns the fixed step off: the frames before the second recording run with it too (in real time the pistol's idle sway
+# advanced by the wall clock and the measure changed with the build's frame rate: 1.3 / 3.0 pixels off per frame)
+fixed_step 60
 wait 60
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3
