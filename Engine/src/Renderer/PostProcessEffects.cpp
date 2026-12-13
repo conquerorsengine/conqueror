@@ -817,8 +817,8 @@ namespace Conqueror
         // 356: the accumulated geometry coverage (TAA.cqsh CoverageOut). In a moved frame the previous coverage stays at the old
         // size (read by UV)
         if (!carry || m_TAACoverage[m_HistoryIndex].Width != prev.Width || m_TAACoverage[m_HistoryIndex].Height != prev.Height)
-            EnsureTarget(m_TAACoverage[m_HistoryIndex], m_Width, m_Height, GL_R16F);
-        EnsureTarget(m_TAACoverage[1 - m_HistoryIndex], m_Width, m_Height, GL_R16F);
+            EnsureTarget(m_TAACoverage[m_HistoryIndex], m_Width, m_Height, GL_RGBA16F);
+        EnsureTarget(m_TAACoverage[1 - m_HistoryIndex], m_Width, m_Height, GL_RGBA16F);
         const bool hasVelocity = RenderObjectVelocity(camera);
         // The jitter holder before NIS (RunStillHold) uses this frame's velocity buffer and light change
         m_FinalHasVelocity = hasVelocity;
@@ -840,8 +840,9 @@ namespace Conqueror
         m_FramesSinceLightChange = lightingChanged ? 0 : std::min(m_FramesSinceLightChange + 1, 1000);
         const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6;
         // In a frame with particles or a short light change, the shown image is written into a target separate from the history (smoke and
-        // flashes do not go into the history)
-        const bool separateDisplay = m_ReactiveUsed || lightingFreeze || m_TranslucencyDone;
+        // flashes do not go into the history). Also with moving objects: an object moving slower than half a pixel a frame keeps a history
+        // with a sub-pixel offset (TAA.cqsh), shown sampled at the pixel's own place
+        const bool separateDisplay = m_ReactiveUsed || lightingFreeze || m_TranslucencyDone || hasVelocity;
         if (separateDisplay)
             EnsureTarget(m_TAADisplay, m_Width, m_Height, GL_RGBA16F);
         // 397: separate translucency (Unreal's separate translucency): the particles' contribution this frame (the scene colour after the
