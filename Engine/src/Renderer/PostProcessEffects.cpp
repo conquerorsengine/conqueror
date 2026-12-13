@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include <algorithm>
+#include <initializer_list>
 #include <limits>
 #include <cmath>
 
@@ -28,6 +29,14 @@ namespace Conqueror
         {
             glActiveTexture(GL_TEXTURE0 + unit);
             glBindTexture(GL_TEXTURE_2D, texture);
+        }
+
+        // The units a pass's samplers point at but the pass does not bind are cleared: they still hold an earlier pass's texture, which can
+        // be the target this pass draws into (a feedback loop; PostProcess.cpp ClearTextureUnits)
+        void ClearTextureUnits(std::initializer_list<uint32_t> units)
+        {
+            for (uint32_t unit : units)
+                BindTexture(unit, 0);
         }
 
         // Cloud noise: a 64³ tileable volume, a 2D atlas with 8x8 tiles (1 texel of wrapped border per tile). 2D instead of a
@@ -865,6 +874,7 @@ namespace Conqueror
                 split->SetInt("u_Scene", 0);
                 split->SetInt("u_Lit", 1);
                 split->SetInt("u_Unlit", 2);
+                ClearTextureUnits({ 3, 4, 5 });   // u_Transmittance / u_Layer / u_Depth (not read by mode 4)
                 BindTexture(0, m_Source);
                 BindTexture(1, m_TranslucencyAfter.Texture);
                 BindTexture(2, m_TranslucencyBefore.Texture);

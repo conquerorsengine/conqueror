@@ -34,6 +34,7 @@
 #include "Renderer/TextureSlots.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <map>
 #include <cmath>
 #include <cstring>
@@ -95,6 +96,17 @@ namespace Conqueror
         {
             glActiveTexture(GL_TEXTURE0 + unit);
             glBindTexture(GL_TEXTURE_2D, texture);
+        }
+
+        // A program keeps every sampler it declares active, also those the chosen mode does not read, and a sampler keeps its unit
+        // between passes (TransientLight's u_Depth stays on unit 5 after mode 5). A unit the pass does not bind still holds an earlier
+        // pass's texture, which can be the target this pass draws into: a feedback loop, undefined in GL (CQ_GL_FEEDBACK=1 reported
+        // TransientLight mode 7 sampling its own output through u_Depth). The units a pass's samplers point at but the pass does not bind
+        // are cleared first
+        void ClearTextureUnits(std::initializer_list<uint32_t> units)
+        {
+            for (uint32_t unit : units)
+                BindTexture(unit, 0);
         }
 
         // A Kelvin-like temperature / tint -> white balance multiplier (Unity's simple approach)
@@ -2323,6 +2335,7 @@ namespace Conqueror
         pass->SetMat4("u_PrevViewProj", m_PrevViewProj);
         pass->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
         pass->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
+        ClearTextureUnits({ 0 });   // u_Scene (not read by mode 5)
         BindTexture(1, lit);
         BindTexture(2, m_LDRUnlit.Texture);
         BindTexture(3, m_ParticleTransmittance.Texture);
@@ -2356,6 +2369,7 @@ namespace Conqueror
             split->SetInt("u_Scene", 0);
             split->SetInt("u_Lit", 1);
             split->SetInt("u_Unlit", 2);
+            ClearTextureUnits({ 3, 4, 5 });   // u_Transmittance / u_Layer / u_Depth (not read by mode 4)
             BindTexture(0, hdr);
             BindTexture(1, m_TranslucencyAfter.Texture);
             BindTexture(2, m_TranslucencyBefore.Texture);
@@ -3330,6 +3344,7 @@ namespace Conqueror
                     transientPass->SetInt("u_Transmittance", 3);
                     transientPass->SetInt("u_HasTransmittance", 0);
                     transientPass->SetInt("u_Layer", 4);
+                    ClearTextureUnits({ 3, 5 });   // u_Transmittance (u_HasTransmittance 0) / u_Depth
                     BindTexture(0, fsrResult);
                     BindTexture(1, cur);
                     BindTexture(2, m_LDRUnlit.Texture);
@@ -3545,6 +3560,7 @@ namespace Conqueror
                     transientSub->SetInt("u_Scene", 0);
                     transientSub->SetInt("u_Lit", 1);
                     transientSub->SetInt("u_Unlit", 2);
+                    ClearTextureUnits({ 3, 4, 5 });   // u_Transmittance / u_Layer / u_Depth (not read by mode 3)
                     BindTexture(0, cur);
                     BindTexture(1, m_LDR.Texture);
                     BindTexture(2, m_LDRUnlit.Texture);
@@ -3871,6 +3887,7 @@ namespace Conqueror
                 transientShow->SetInt("u_Transmittance", 3);
                 transientShow->SetInt("u_HasTransmittance", taauParticleSplit ? 1 : 0);
                 transientShow->SetInt("u_Layer", 4);
+                ClearTextureUnits({ 5 });   // u_Depth (not read by modes 2 / 7)
                 BindTexture(0, taauResult);
                 BindTexture(1, taauLit);
                 BindTexture(2, m_LDRUnlit.Texture);
