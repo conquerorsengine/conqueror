@@ -8,7 +8,8 @@
 # (native TAA, reported: 38 before, 33 now). Native TAA, own finding OWN-3 residual: a pixel just outside the silhouette with no sample of the
 # arms / pistol this frame but one in the previous frame was clamped as a moving object even when that object moved less than half a pixel
 # (the motion share in the state); like the slow exact silhouette, it is not clamped tightly now: the most pixels in a pair 35 -> 22 (all
-# pairs 1247 -> 890; SSAA 1 / 8)
+# pairs 1247 -> 890; SSAA 1 / 8). A pixel with a sample of the arms / pistol (exact motion under half a pixel a frame) keeps at least 0.9 of
+# its history weight: all pairs 788 -> 605, the most in a pair 20 -> 16
 timeout 900
 fixed_step 60
 random_seed 7
