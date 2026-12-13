@@ -1,0 +1,62 @@
+# template: fps
+# 367 (the user's images 38-40): in the Viewport with TAA, flying fast back and forth along the boundary wall's top, the tile lines of its top
+# surface and the lines between its blocks faded while the camera moved and came back when it stopped. The lines are thinner than a pixel at that
+# angle: in many frames no sample of the 3x3 lay on them, and the history (which has them) was clipped to this frame's range every frame, because
+# the wide clip box of the trusted path was off while the camera moved (the view direction to a near point turns, and the image slides more than 3
+# pixels a frame). Now a static surface whose history comes from the same depth keeps the wide box when the history's low frequencies (its 2 x 2
+# bilinear mean) agree with this frame's 3 x 3 mean: the shading did not change, only the sub-pixel detail differs. The same flight is recorded
+# twice (SSAA without Temporal Stability, then TAA; fixed step, seeded) and the gain of the SSAA's line pattern in the wall top is measured in the
+# flight's frames (1 = as strong as SSAA): before 0.928 mean (worst 0.875), now 0.958 (worst 0.899); limits 0.945 / 0.89
+timeout 900
+wait 60
+focus Viewport
+view_option grid off
+render_setting Post.CloudWindSpeed 0
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+camera 8 12 -5 -29.0 4.0 -8
+jitter_phase 0
+wait 90
+screenshot_frames {work}/walltop_ssaa 200
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+wait 70
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+camera 8 12 -5 -29.0 4.0 -8
+jitter_phase 0
+wait 90
+screenshot_frames {work}/walltop_taa 200
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+camera_fly 0 0 10 20
+wait 20
+camera_fly 0 0 -10 20
+wait 20
+wait 70
+image_seq_line_gain {work}/walltop_ssaa {work}/walltop_taa 20 140 420 330 860 700 mean 0.945 worst 0.89
+quit

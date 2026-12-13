@@ -1038,6 +1038,7 @@ void main()
     // flicker: below 3 pixels of velocity the clipping is as wide as when static, and the history weight high. In fast motion
     // (jumping, turning) the old behaviour (the last pass FXAA included)
     float trust = 0.0;
+    float clipTrust = 0.0;   // 367: the clip box's width on a static surface whose history agrees with this frame (below)
     // OWN-3: a pixel next to a slowly moving object's silhouette (the pistol and arms in their idle sway) that has no sample of it this frame
     // but had one in the previous frame (the history's motion flag) and moved less than half a pixel then (the state's motion share is 0):
     // like the slow exact silhouette above, the sub-pixel move uncovers nothing. Clamped tightly, the edge came and went with the jitter
@@ -1057,12 +1058,28 @@ void main()
     else if (closestDepth < 1.0 && (!nearMovingShadow || centerOnExactObject) && !shadowShift)
     {
         float tol = 0.03 * prevClip.w + 0.02;
-        trust = (1.0 - smoothstep(tol, 2.0 * tol, abs(storedW - prevClip.w))) * (1.0 - smoothstep(1.5, 3.0, speed)) * turnTrust;
+        float depthMatch = 1.0 - smoothstep(tol, 2.0 * tol, abs(storedW - prevClip.w));
+        trust = depthMatch * (1.0 - smoothstep(1.5, 3.0, speed)) * turnTrust;
+        // 367: flying fast back and forth along a wall top in the Viewport, the tile lines of its top surface faded while moving and came back
+        // when stopping (the user's images 38-40; the gain of SSAA's line pattern in the moving frames: 0.940 of SSAA's, the worst frames 0.88; 0.968 / 0.903 now).
+        // The lines are thinner than a pixel at that angle: in many frames no sample of the 3x3 lies on them, and the history (which has them)
+        // was clipped to this frame's range every frame. The trusted path's wide box was off: the view direction to a near point turns while
+        // moving (turnTrust, which keeps view-dependent shading from lagging while orbiting) and the image slides more than 3 pixels a frame.
+        // A static surface whose history comes from the same depth is clipped widely when the history's low frequencies (its 2x2 bilinear
+        // mean around its place) agree with this frame's 3x3 mean: the shading did not change, only the sub-pixel detail differs (a changing
+        // highlight or shadow moves the mean and keeps the tight clip, like Unreal TSR's shading rejection). Only the clip box widens; the
+        // history weight is unchanged
+        vec2 ht = u_Texel * 0.75;
+        vec3 histLow = 0.25 * (texture(u_History, prevUV + vec2(-ht.x, -ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, -ht.y)).rgb
+                             + texture(u_History, prevUV + vec2(-ht.x, ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, ht.y)).rgb);
+        float lowY = RGBToYCoCg(Compress(max(histLow, vec3(0.0)))).x;
+        float agree = 1.0 - smoothstep(0.35, 0.8, abs(lowY - boxMean.x) / (boxSigma.x + 0.01));
+        clipTrust = depthMatch * max(turnTrust, agree);
     }
-    float wide = max(stillness, trust);
+    float wide = max(stillness, clipTrust);
     vec3 mean = boxMean;
     vec3 sigma = boxSigma;
-    float gamma = mix(1.25, 2.5, wide);
+    float gamma = mix(1.25, mix(2.5, 4.0, clipTrust), wide);
     vec3 lo = mix(max(mean - sigma * gamma, nmin), mean - sigma * gamma, wide);
     vec3 hi = mix(min(mean + sigma * gamma, nmax), mean + sigma * gamma, wide);
     vec3 center = 0.5 * (hi + lo);

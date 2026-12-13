@@ -8252,6 +8252,116 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && worst < limit) { err = std::string("under the limit: ") + line; return false; }
             return true;
         });
+        // image_seq_line_gain <ref prefix> <test prefix> <first> <last> x0 y0 x1 y1 [mean m] [worst w]: in two screenshot_frames sequences
+        // (prefix_N.png) the gain of the reference's fine line pattern in the test: in the pixels of the reference's mid-grey surface
+        // (brightness 62-125, closed over 3 pixels and eroded by 3: a surface with its thin dark lines) the band-pass of the picture (Gauss 0.7
+        // minus Gauss 1.8) is taken; the gain is sum(test * ref) / sum(ref * ref), 1: the test shows the lines as strongly as the reference.
+        // The mean and the smallest of the frames are reported and may be limited (367: the wall top's tile lines fading while flying)
+        Automation::RegisterCommand("image_seq_line_gain", [](const Args& a, std::string& err) {
+            if (a.size() < 9) { err = "image_seq_line_gain <ref prefix> <test prefix> <first> <last> x0 y0 x1 y1 [mean m] [worst w]"; return false; }
+            const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
+            const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
+            float meanLimit = -1.0f, worstLimit = -1.0f;
+            for (size_t k = 9; k + 1 < a.size(); k += 2)
+            {
+                if (a[k] == "mean") meanLimit = (float)std::atof(a[k + 1].c_str());
+                else if (a[k] == "worst") worstLimit = (float)std::atof(a[k + 1].c_str());
+            }
+            const int rw = x1 - x0, rh = y1 - y0;
+            if (rw < 16 || rh < 16) { err = "region too small"; return false; }
+            auto load = [&](const std::string& prefix, int idx, std::vector<float>& out) {
+                int w = 0, h = 0, n = 0;
+                unsigned char* d = stbi_load((prefix + "_" + std::to_string(idx) + ".png").c_str(), &w, &h, &n, 3);
+                if (!d)
+                    return false;
+                if (w < x1 || h < y1) { stbi_image_free(d); return false; }
+                out.resize((size_t)rw * rh);
+                for (int y = 0; y < rh; ++y)
+                    for (int x = 0; x < rw; ++x)
+                    {
+                        const unsigned char* px = d + ((size_t)(y0 + y) * w + (x0 + x)) * 3;
+                        out[(size_t)y * rw + x] = 0.299f * px[0] + 0.587f * px[1] + 0.114f * px[2];
+                    }
+                stbi_image_free(d);
+                return true;
+            };
+            // Separable Gauss blur (clamped edges)
+            auto blur = [&](const std::vector<float>& in, float sigma) {
+                const int r = std::max(1, (int)std::ceil(3.0f * sigma));
+                std::vector<float> k((size_t)2 * r + 1);
+                float sum = 0.0f;
+                for (int i = -r; i <= r; ++i) { k[(size_t)i + r] = std::exp(-0.5f * i * i / (sigma * sigma)); sum += k[(size_t)i + r]; }
+                for (float& v : k) v /= sum;
+                std::vector<float> tmp(in.size()), out(in.size());
+                for (int y = 0; y < rh; ++y)
+                    for (int x = 0; x < rw; ++x)
+                    {
+                        float v = 0.0f;
+                        for (int i = -r; i <= r; ++i) v += k[(size_t)i + r] * in[(size_t)y * rw + std::clamp(x + i, 0, rw - 1)];
+                        tmp[(size_t)y * rw + x] = v;
+                    }
+                for (int y = 0; y < rh; ++y)
+                    for (int x = 0; x < rw; ++x)
+                    {
+                        float v = 0.0f;
+                        for (int i = -r; i <= r; ++i) v += k[(size_t)i + r] * tmp[(size_t)std::clamp(y + i, 0, rh - 1) * rw + x];
+                        out[(size_t)y * rw + x] = v;
+                    }
+                return out;
+            };
+            auto bandPass = [&](const std::vector<float>& in) {
+                std::vector<float> fine = blur(in, 0.7f), coarse = blur(in, 1.8f);
+                for (size_t i = 0; i < fine.size(); ++i) fine[i] -= coarse[i];
+                return fine;
+            };
+            // Square morphology (radius 3)
+            auto morph = [&](const std::vector<unsigned char>& in, bool dilate) {
+                std::vector<unsigned char> out(in.size());
+                for (int y = 0; y < rh; ++y)
+                    for (int x = 0; x < rw; ++x)
+                    {
+                        unsigned char v = dilate ? 0 : 1;
+                        for (int j = -3; j <= 3 && (dilate ? !v : v); ++j)
+                            for (int i = -3; i <= 3; ++i)
+                            {
+                                const int yy = y + j, xx = x + i;
+                                const unsigned char m = (yy < 0 || yy >= rh || xx < 0 || xx >= rw) ? (dilate ? 0 : 1) : in[(size_t)yy * rw + xx];
+                                if (dilate && m) { v = 1; break; }
+                                if (!dilate && !m) { v = 0; break; }
+                            }
+                        out[(size_t)y * rw + x] = v;
+                    }
+                return out;
+            };
+            double total = 0.0, worst = 1e9;
+            int frames = 0, worstFrame = -1;
+            for (int f = first; f <= last; ++f)
+            {
+                std::vector<float> ref, test;
+                if (!load(a[1], f, ref) || !load(a[2], f, test))
+                    continue;
+                std::vector<unsigned char> mask(ref.size());
+                for (size_t i = 0; i < ref.size(); ++i) mask[i] = ref[i] > 62.0f && ref[i] < 125.0f;
+                mask = morph(morph(morph(mask, true), false), false);
+                const std::vector<float> bs = bandPass(ref), bm = bandPass(test);
+                double num = 0.0, den = 0.0;
+                for (size_t i = 0; i < ref.size(); ++i)
+                    if (mask[i]) { num += (double)bm[i] * bs[i]; den += (double)bs[i] * bs[i]; }
+                if (den < 1.0)
+                    continue;
+                const double g = num / den;
+                total += g;
+                ++frames;
+                if (g < worst) { worst = g; worstFrame = f; }
+            }
+            if (!frames) { err = "no frames"; return false; }
+            char line[200];
+            std::snprintf(line, sizeof(line), "SEQ LINE GAIN frames %d-%d (%d used): mean %.3f, worst %.3f (frame %d)", first, last, frames, total / frames, worst, worstFrame);
+            Automation::Report(line);
+            if (meanLimit >= 0.0f && total / frames < meanLimit) { err = std::string("mean under the limit: ") + line; return false; }
+            if (worstLimit >= 0.0f && worst < worstLimit) { err = std::string("worst frame under the limit: ") + line; return false; }
+            return true;
+        });
         Automation::RegisterCommand("image_seq_trail", [](const Args& a, std::string& err) {
             if (a.size() < 9) { err = "image_seq_trail <ref dir> <test dir> <first> <last> x0 y0 x1 y1 [max n] [diff n]"; return false; }
             // record_start opens a Recording_<time> subfolder inside the output folder
