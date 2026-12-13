@@ -869,22 +869,45 @@ namespace Conqueror
                 BindTexture(2, m_TranslucencyBefore.Texture);
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
-                taaInput = m_TAAOpaqueInput.Texture;
-                separateTranslucency = true;
+                // This frame's particle layer (light = after - before x T, a = T; a faint layer averaged with the previous frame's) in its own pass
+                // (TransientLight mode 5, as for the LDR methods), laid over TAA's shown image. It used to be a sixth output of the TAA pass: with
+                // the shown image that made 36 bytes per pixel, more than the 32 Apple GPUs before the A11 and the iOS Simulator take in one pass
+                // (the pipeline was refused and the game stopped at the first particles; WebGPU's default limit is 32 bytes too)
+                if (m_TranslucencyHistory[ni].Width == m_Width && m_TranslucencyHistory[ni].Height == m_Height)
+                {
+                    const bool layerHistory = m_TranslucencyHistoryValid && m_HistoryValid && m_HasPrevViewProj
+                                              && m_TranslucencyHistory[m_HistoryIndex].Width == m_Width && m_TranslucencyHistory[m_HistoryIndex].Height == m_Height;
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_TranslucencyHistory[ni].Framebuffer);
+                    glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+                    split->SetInt("u_Mode", 5);
+                    split->SetInt("u_Lit", 1);
+                    split->SetInt("u_Unlit", 2);
+                    split->SetInt("u_Transmittance", 3);
+                    split->SetInt("u_LayerHistory", 4);
+                    split->SetInt("u_Depth", 5);
+                    split->SetInt("u_HasLayerHistory", layerHistory ? 1 : 0);
+                    split->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+                    split->SetMat4("u_PrevViewProj", m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View);
+                    split->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+                    split->SetInt("u_CameraStill", IsCameraStill(camera.Projection * camera.View) ? 1 : 0);
+                    BindTexture(1, m_TranslucencyAfter.Texture);
+                    BindTexture(2, m_TranslucencyBefore.Texture);
+                    BindTexture(3, m_ParticleTransmittance.Texture);
+                    BindTexture(4, layerHistory ? m_TranslucencyHistory[m_HistoryIndex].Texture : 0);
+                    BindTexture(5, GetSceneDepthTexture());
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                    taaInput = m_TAAOpaqueInput.Texture;
+                    separateTranslucency = true;
+                }
             }
         }
         {
-            const GLenum buffers[6] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, taaDebug ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
-                                        separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE, GL_COLOR_ATTACHMENT4,
-                                        separateTranslucency ? (GLenum)GL_COLOR_ATTACHMENT5 : (GLenum)GL_NONE };
-            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], 6, buffers);
+            const GLenum buffers[5] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, taaDebug ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
+                                        separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE, GL_COLOR_ATTACHMENT4 };
+            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], 5, buffers);
         }
-        // 397: the particle layer shown this frame (the next frame averages a faint layer with it)
-        const bool translucencyHistory = separateTranslucency && m_TranslucencyHistoryValid && m_HistoryValid && m_HasPrevViewProj
-                                         && m_TranslucencyHistory[m_HistoryIndex].Width == m_Width && m_TranslucencyHistory[m_HistoryIndex].Height == m_Height;
-        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT5,
-                                  (separateTranslucency && m_TranslucencyHistory[ni].Width == m_Width && m_TranslucencyHistory[ni].Height == m_Height)
-                                      ? m_TranslucencyHistory[ni].Texture : 0, 0);
+        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT5, 0, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT4, m_TAACoverage[ni].Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT3, separateDisplay ? m_TAADisplay.Texture : 0, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
@@ -1065,15 +1088,8 @@ namespace Conqueror
         shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
         BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
         shader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
-        shader->SetInt("u_TranslucentBefore", 10);
-        shader->SetInt("u_TranslucentAfter", 11);
-        BindTexture(10, separateTranslucency ? m_TranslucencyBefore.Texture : 0);
-        BindTexture(11, separateTranslucency ? m_TranslucencyAfter.Texture : 0);
-        shader->SetInt("u_TranslucentTransmittance", 13);
-        BindTexture(13, separateTranslucency ? m_ParticleTransmittance.Texture : 0);
-        shader->SetInt("u_TranslucencyHistory", 12);
-        shader->SetInt("u_HasTranslucencyHistory", translucencyHistory ? 1 : 0);
-        BindTexture(12, translucencyHistory ? m_TranslucencyHistory[m_HistoryIndex].Texture : 0);
+        shader->SetInt("u_TranslucencyLayer", 12);
+        BindTexture(12, separateTranslucency ? m_TranslucencyHistory[ni].Texture : 0);
         // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the
         // previous frame)
         const bool prevDepth = PrevDepthUsable();
