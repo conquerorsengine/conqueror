@@ -1048,6 +1048,21 @@ void main()
     // accumulated at the output resolution was erased (the upscaling stayed blurry). The box widens by a small margin (a large
     // change, the muzzle flash light, is still clipped)
     bool settle = u_CameraStill == 1 && !moving && !reactive && !shadowChanged;
+    // While the camera is still, a nearer surface the previous frame's exact depth showed in this output pixel is gone (only the surface that
+    // was behind it is there now): a slowly sliding object left the pixel. Its colour was in the settled history (up to ~16 samples) and the
+    // difference stayed inside the widened box, so a target's post sliding 0.16 pixels a frame left a 3-4 pixel dark trail behind it (SSAA has
+    // none). The accumulation restarts there and the history is clipped without the margin and the flicker hold
+    bool departed = false;
+    if (settle && u_HasExact == 1 && u_HasExactPrev == 1 && erAll.x < 1e29 && erAll.y <= erAll.x * 1.02 + 0.02)
+    {
+        vec2 pr = texelFetch(u_ExactPrevRange, clamp(outPix, ivec2(0), textureSize(u_ExactPrevRange, 0) - 1), 0).rg;
+        // The surface behind must be the same in both frames: the previous exact depth may be one drawn with another view (while the
+        // camera is still the exact depth is drawn again only when the scene changes; after releasing the aim the last one drawn had the
+        // aim's field of view, and the whole image restarted: ads_fire_trail's TAA + NIS floor lines 1.3 -> 3.0 pixels off per frame)
+        departed = pr.x < erAll.x * 0.97 - 0.02 && abs(pr.y - erAll.y) < 0.02 * erAll.y + 0.02;
+    }
+    if (departed)
+        accBefore = min(accBefore, 1.0);
     vec3 historyBeforeClamp = history;
     // 352: no clipping while moving in a single-surface pixel whose history is confirmed from the same surface with the previous frame's
     // exact depth. A line thinner than an internal pixel (the texture line at the edge of the cubes) falls on no sample of the 3x3 in a
@@ -1093,9 +1108,9 @@ void main()
     // 8 frames and came back slowly: distant target posts flickered even with the camera still, steady with SSAA). The silhouette of a large
     // object (the object itself on one side) is clamped as before
     bool thinHold = (settle && exThin && !vacated && !reactive) || missedTrack;
-    if (!hold && !verifiedHistory && !thinHold)
+    if ((!hold || departed) && !verifiedHistory && !thinHold)
     {
-        vec3 pad = settle ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
+        vec3 pad = (settle && !departed) ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
         vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
         if (verifiedDark || verifiedSkyEdge)
             clo.x = min(clo.x, historyY.x);
