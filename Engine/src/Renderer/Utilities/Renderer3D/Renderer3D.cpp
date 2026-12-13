@@ -432,6 +432,12 @@ namespace Conqueror
             // about a second
             std::unordered_set<uint64_t> PrevMovedTransparent, CurMovedTransparent;
             std::vector<Footprint> SettledTransparent;
+            // An opaque mesh that moved in one of the last 3 frames and stays in place now: the frames since its last move. It is drawn
+            // into the motion vector pass with zero motion (exact): TAA tells an object that paused (moved by a script every other frame,
+            // a fixed-step physics body between two steps, one that stopped) from one its samples missed. Without a sample in a frame,
+            // native TAA's sub-pixel offset history went on with the stored motion: a target moved every other frame slid twice as far
+            // on screen, its board shown 2 pixels ahead of its place with the left edge gone
+            std::unordered_map<uint64_t, int> PrevRecentMove, CurRecentMove;
             // In a multisampled scene (MSAA / EQAA / CSAA / TXAA) the reactive mask cannot be written while the scene is drawn: the moving
             // transparent meshes are gathered here and drawn into the mask right before TAA against the resolved depth. The screen rectangle
             // used to be marked: the rectangle of a flying bullet trail was a wide area whose history was dropped when firing over a cube,
@@ -1590,6 +1596,8 @@ namespace Conqueror
             track.CurFoot.clear();
             std::swap(track.PrevMovedTransparent, track.CurMovedTransparent);
             track.CurMovedTransparent.clear();
+            std::swap(track.PrevRecentMove, track.CurRecentMove);
+            track.CurRecentMove.clear();
             track.SettledTransparent.clear();
             track.LateReactive.clear();
             track.SkinnedOccurrence.clear();
@@ -2622,6 +2630,22 @@ namespace Conqueror
         if (!fromQueue && s_MotionCur && (!materialIn || materialIn->Rendering != Material::RenderMode::Transparent))
             s_MotionCur->CurFoot[motionKey] = { meshIn, transform };
         const glm::mat4 prevCopy = prevTransform ? *prevTransform : transform;   // the map may change in later draws
+        // Moved in one of the last 3 frames, in place now: drawn into the motion vector pass with zero motion (MotionTrack::CurRecentMove)
+        bool pausedMover = false;
+        if (!fromQueue && s_MotionCur && prevTransform && (!materialIn || materialIn->Rendering != Material::RenderMode::Transparent))
+        {
+            if (transformMoved)
+                s_MotionCur->CurRecentMove[motionKey] = 0;
+            else
+            {
+                auto recent = s_MotionCur->PrevRecentMove.find(motionKey);
+                if (recent != s_MotionCur->PrevRecentMove.end() && recent->second < 3)
+                {
+                    s_MotionCur->CurRecentMove[motionKey] = recent->second + 1;
+                    pausedMover = true;
+                }
+            }
+        }
         // Tree wind: the vertices sway every frame (moving even if the transform stays the same)
         const bool windy = s->WindParams.y > 0.0f;
         // A subpixel wiggle (a physics cube shaking when a bullet hits or while falling asleep): the motion vector is still written
@@ -2712,7 +2736,7 @@ namespace Conqueror
         }
         // A moving opaque object: drawn with its own motion in the TAA motion vector pass (if its previous position is known). A
         // tree swaying in the wind every frame even if its transform does not change (the vertices sway at two times)
-        if (!fromQueue && ((transformMoved && prevTransform) || windy) && s_MotionCur && material->Rendering != Material::RenderMode::Transparent)
+        if (!fromQueue && ((transformMoved && prevTransform) || windy || pausedMover) && s_MotionCur && material->Rendering != Material::RenderMode::Transparent)
         {
             MotionTrack::VelocityDraw v;
             v.MeshRef = meshIn;
@@ -2724,7 +2748,7 @@ namespace Conqueror
             v.Exact = !material->MaterialShader;   // a graph material may have vertex motion: approximate
             v.Wind = windy ? s->Wind : glm::vec4(0.0f);
             v.WindParams = windy ? s->WindParams : glm::vec2(0.0f);
-            v.SubPixel = subPixel;
+            v.SubPixel = subPixel || pausedMover;   // a paused mover has no old place to mark
             v.Cover = (meshIn->GetBoundsRadius() > 0.0f && !windy) ? CoverageTransform(meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), transform, prevCopy) : prevCopy;
             if (material->Rendering == Material::RenderMode::Cutout && material->AlbedoMap)
             {
