@@ -1043,7 +1043,14 @@ void main()
     // The sky never takes the trusted path (like native TAA; onClosestSurface is wrong on the sky): a colour smeared onto a sky pixel as a
     // cube's edge passed faded slowly with the wide box and 96 % weight when the cube moved away, and a vertical comb stayed in the clouds
     // behind the cube while walking sideways
-    float slowTrust = (moving || reactive || objectVelocity || shadowChanged || u_CameraStill == 1 || young || !historyDepthOk || !onClosestSurface || exactRecon) ? 0.0 : (1.0 - smoothstep(1.5, 3.0, speedPx)) * (1.0 - smoothstep(0.003, 0.006, viewTurn));
+    // A moving object left this pixel (it was in the history's 2x2 footprint in the previous frame, there is none in the 3x3 now): its colour
+    // is in the history (the background's own accumulation weight and the edge's share of the object). No trusted wide box, no margin of
+    // the still camera and a short accumulation: after releasing the aim the camera-attached pistol's outline stayed behind it as thin dashed
+    // lines (the field-of-view hold, the still camera's margin and the flicker hold kept them; ads_fire_trail's TAA + NIS 1.5 -> 0.5 pixels
+    // off per frame)
+    // A thin object the exact depth still shows here (a post the internal samples missed in this jitter phase) has not left
+    bool moverLeft = movedBefore && !moving && !objectNear && !objectVelocity && !vacated && !exThin && !missedTrack;
+    float slowTrust = (moving || reactive || objectVelocity || moverLeft || shadowChanged || u_CameraStill == 1 || young || !historyDepthOk || !onClosestSurface || exactRecon) ? 0.0 : (1.0 - smoothstep(1.5, 3.0, speedPx)) * (1.0 - smoothstep(0.003, 0.006, viewTurn));
     // While the camera is still: when the history was clipped to this low-resolution 3x3's range every frame, the detail
     // accumulated at the output resolution was erased (the upscaling stayed blurry). The box widens by a small margin (a large
     // change, the muzzle flash light, is still clipped)
@@ -1063,6 +1070,8 @@ void main()
     }
     if (departed)
         accBefore = min(accBefore, 1.0);
+    if (moverLeft)
+        accBefore = min(accBefore, 2.0);
     vec3 historyBeforeClamp = history;
     // 352: no clipping while moving in a single-surface pixel whose history is confirmed from the same surface with the previous frame's
     // exact depth. A line thinner than an internal pixel (the texture line at the edge of the cubes) falls on no sample of the 3x3 in a
@@ -1071,7 +1080,10 @@ void main()
     // ±1.5 pixels) (the faces of side-by-side cubes; at an edge against the sky / a far background the Lanczos history carried the other
     // surface and shifted the wall top), when not magnifying (while going forward the history is lower resolution than this frame) and when
     // slow on screen (less than 2 internal pixels: the error grew on fast-sliding near ground)
-    bool verifiedHistory = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && !objectVelocity && !reactive && speedPx < 2.0;
+    // Not where a moving object was in the history's footprint in the previous frame (the state's 4096 mark): the camera-attached pistol is
+    // not in the exact depth, so after releasing the aim the background it left looked confirmed and kept the pistol's edge colour, thin
+    // dashed lines along its previous outline (ads_fire_trail's TAA + NIS 1.3 -> 0.6 pixels off per frame)
+    bool verifiedHistory = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && !objectVelocity && !movedBefore && !reactive && speedPx < 2.0;
     // 352 (third step): while going forward the gaps of the distant pyramid faded by half as soon as the camera started (the gap's darkness
     // went from SSAA's 0.93 to 0.43-0.56, and came back when stopping): far away the magnification is only ~1.5 % per frame, but the 0.2 %
     // threshold turned the clipping on. In a confirmed history magnifying little (< 2 %), if there is a second near surface in the footprint
@@ -1110,7 +1122,7 @@ void main()
     bool thinHold = (settle && exThin && !vacated && !reactive) || missedTrack;
     if ((!hold || departed) && !verifiedHistory && !thinHold)
     {
-        vec3 pad = (settle && !departed) ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
+        vec3 pad = (settle && !departed && !moverLeft) ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
         vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
         if (verifiedDark || verifiedSkyEdge)
             clo.x = min(clo.x, historyY.x);
