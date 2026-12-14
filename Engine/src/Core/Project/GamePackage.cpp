@@ -314,7 +314,16 @@ namespace Conqueror::GamePackage
             }
             return out;
         };
-        const auto pa = parts(a), pb = parts(b);
+        auto pa = parts(a), pb = parts(b);
+        // Releases up to 0.579.3 were numbered 0.YYZ.W; they are written 0.YY.ZW since 0.58.0 (0.579.3 = 0.57.93, 0.577.3 = 0.57.73,
+        // 0.575.3 = 0.57.53), so an old number must not rank above the new ones
+        for (auto* v : { &pa, &pb })
+            if (v->size() >= 3 && (*v)[0] == 0 && (*v)[1] >= 100)
+            {
+                const long minor = (*v)[1];
+                (*v)[1] = minor / 10;
+                (*v)[2] = (minor % 10) * 10 + (*v)[2];
+            }
         for (size_t i = 0; i < std::max(pa.size(), pb.size()); ++i)
         {
             const long x = i < pa.size() ? pa[i] : 0, y = i < pb.size() ? pb[i] : 0;

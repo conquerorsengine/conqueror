@@ -916,6 +916,15 @@ namespace Conqueror::Installs
         std::string pa, pb;
         split(a, na, pa);
         split(b, nb, pb);
+        // Releases up to 0.579.3 were numbered 0.YYZ.W; they are written 0.YY.ZW since 0.58.0 (0.579.3 = 0.57.93, 0.577.3 = 0.57.73,
+        // 0.575.3 = 0.57.53), so an old number must not rank above the new ones
+        for (auto* v : { &na, &nb })
+            if (v->size() >= 3 && (*v)[0] == 0 && (*v)[1] >= 100)
+            {
+                const long minor = (*v)[1];
+                (*v)[1] = minor / 10;
+                (*v)[2] = (minor % 10) * 10 + (*v)[2];
+            }
         const size_t n = std::max(na.size(), nb.size());
         for (size_t i = 0; i < n; ++i)
         {
