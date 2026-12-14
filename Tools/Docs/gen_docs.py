@@ -4,7 +4,7 @@
 Usage:
     1. Dump the registries from the editor (automation command):
            docs_dump <dump dir>
-       e.g. CQ_AUTOMATION=script.txt ./ConquerorsEngine <project>   with script.txt containing "wait 30", "docs_dump /tmp/cqdocs", "quit"
+       e.g. CQ_AUTOMATION=script.txt ./conquerorsengine <project>   with script.txt containing "wait 30", "docs_dump /tmp/cqdocs", "quit"
     2. python3 Tools/Docs/gen_docs.py <dump dir> [repo root]
 
 Writes Components.md, ScriptingAPI.md, ConsoleVariables.md and Automation.md. Automation command descriptions come from

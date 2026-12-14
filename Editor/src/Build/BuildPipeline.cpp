@@ -708,7 +708,7 @@ namespace Conqueror::Editor
         if (executable.extension() == GamePackage::Extension)
         {
             std::error_code ec;
-            const fs::path runtime = ExecutableNames::Find(DynamicLibrary::ExecutableDirectory(), ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy,
+            const fs::path runtime = ExecutableNames::Find(DynamicLibrary::ExecutableDirectory(), ExecutableNames::Runtime, ExecutableNames::RuntimePrevious, ExecutableNames::RuntimeLegacy,
                                                            ExecutableNames::HostIsWindows());
             if (!fs::exists(runtime, ec))
             {
@@ -1143,7 +1143,7 @@ namespace Conqueror::Editor
             // root
             const char* rootEnv = std::getenv(crossTarget->RootEnv);
             const fs::path buildRoot = rootEnv && *rootEnv ? fs::path(rootEnv) : source / crossTarget->BuildDir;
-            const fs::path crossExe = ExecutableNames::Find(buildRoot / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, targetWindows);
+            const fs::path crossExe = ExecutableNames::Find(buildRoot / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimePrevious, ExecutableNames::RuntimeLegacy, targetWindows);
             const unsigned jobs = std::max(2u, std::thread::hardware_concurrency());
             if (!fs::exists(buildRoot / "CMakeCache.txt", ec))
             {
@@ -1171,7 +1171,7 @@ namespace Conqueror::Editor
             playerBinDir = buildRoot / "bin";
             playerLibDir = buildRoot / "lib";
         }
-        const fs::path runtimeExe = ExecutableNames::Find(playerBinDir, ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, targetWindows);
+        const fs::path runtimeExe = ExecutableNames::Find(playerBinDir, ExecutableNames::Runtime, ExecutableNames::RuntimePrevious, ExecutableNames::RuntimeLegacy, targetWindows);
         if (!packaged && !cross && !fs::exists(runtimeExe, ec))
         {
             const fs::path buildDir = o.EngineBinDir.parent_path();

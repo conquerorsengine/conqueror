@@ -9,7 +9,7 @@ screenshot is cropped and scaled to 640 x 360. Templates without a picture keep 
 
 Environment (headless runs need a compositor, see Docs/Testing.md):
   CQ_RUNNER      wrapper "<automation file> <project dir>" that runs the editor (same as build_templates.py)
-  CQ_HUB_RUNNER  wrapper "<automation file>" that runs the hub (ConquerorLauncher)
+  CQ_HUB_RUNNER  wrapper "<automation file>" that runs the hub (conquerorslauncher)
   CQ_THUMB_RECT  "x0 y0 x1 y1": game view rectangle in the screenshot. Default: the editor's default layout at
                  1920 x 1080 (game view right of the hierarchy, above the content browser).
 """
@@ -88,21 +88,21 @@ foreach (var c in FindEntitiesWithComponent("Canvas")) { EntitySetActive(c, fals
 
 
 
-def exe(name, legacy):
-    # 395: the new name (ConquerorsEngine ...); the old name in old build folders
-    for n in (name, legacy):
+def exe(*names):
+    # The new lower-case name (conquerorsengine ...); the earlier names (ConquerorsEngine, ConquerorEngine) in old build folders
+    for n in names:
         for suffix in ("", ".exe"):
             p = os.path.join(BIN, n + suffix)
             if os.path.exists(p):
                 return p
-    return os.path.join(BIN, name)
+    return os.path.join(BIN, names[0])
 
 def run_hub(script):
     runner = os.environ.get("CQ_HUB_RUNNER")
     if runner:
         subprocess.run(["bash", runner, script], check=False)
     else:
-        subprocess.run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
+        subprocess.run([exe("conquerorslauncher", "ConquerorsLauncher", "ConquerorLauncher")], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
 
 
 def run_editor(script, project):
@@ -110,7 +110,7 @@ def run_editor(script, project):
     if runner:
         subprocess.run(["bash", runner, script, project], check=False)
     else:
-        subprocess.run([exe("ConquerorsEngine", "ConquerorEngine"), project], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
+        subprocess.run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(os.environ, CQ_AUTOMATION=script), cwd=BIN, check=False)
 
 
 def shoot(tid):

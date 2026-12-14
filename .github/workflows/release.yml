@@ -45,7 +45,7 @@ jobs:
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/
           python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-x86_64 --out dist --channel $CHANNEL
-          python3 Tools/Release/package.py module linux --host any --out dist --add build/bin/ConquerorsRuntime=player/linux/bin/ConquerorsRuntime --add sharedlib=player/linux/lib
+          python3 Tools/Release/package.py module linux --host any --out dist --add build/bin/conquerorsruntime=player/linux/bin/conquerorsruntime --add sharedlib=player/linux/lib
           python3 Tools/Release/package.py module docs --host any --out dist --add Docs=docs
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux, path: dist, retention-days: 3 }
@@ -68,7 +68,7 @@ jobs:
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/
           python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-arm64 --out dist --channel $CHANNEL
-          python3 Tools/Release/package.py module linux-arm64 --host any --out dist --add build/bin/ConquerorsRuntime=player/linux-arm64/bin/ConquerorsRuntime --add sharedlib=player/linux-arm64/lib
+          python3 Tools/Release/package.py module linux-arm64 --host any --out dist --add build/bin/conquerorsruntime=player/linux-arm64/bin/conquerorsruntime --add sharedlib=player/linux-arm64/lib
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux-arm64, path: dist, retention-days: 3 }
 
@@ -89,7 +89,7 @@ jobs:
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL
-          mkdir -p player/bin && cp $BIN/ConquerorsRuntime.exe player/bin/ && cp $BIN/*.dll player/bin/ 2>/dev/null || true
+          mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll player/bin/ 2>/dev/null || true
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows
       - uses: actions/upload-artifact@v4
         with: { name: dist-windows, path: dist, retention-days: 3 }
@@ -107,7 +107,7 @@ jobs:
       - name: Package
         run: |
           python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host macos-arm64 --out dist --channel $CHANNEL
-          python3 Tools/Release/package.py module macos --host any --out dist --add build/bin/ConquerorsRuntime=player/macos/bin/ConquerorsRuntime
+          python3 Tools/Release/package.py module macos --host any --out dist --add build/bin/conquerorsruntime=player/macos/bin/conquerorsruntime
       - uses: actions/upload-artifact@v4
         with: { name: dist-macos, path: dist, retention-days: 3 }
 
@@ -127,7 +127,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/ 2>/dev/null || true
-          python3 Tools/Release/package.py module embedded-linux --host any --out dist --add build/bin/ConquerorsRuntime=player/embedded-linux/bin/ConquerorsRuntime --add sharedlib=player/embedded-linux/lib
+          python3 Tools/Release/package.py module embedded-linux --host any --out dist --add build/bin/conquerorsruntime=player/embedded-linux/bin/conquerorsruntime --add sharedlib=player/embedded-linux/lib
       - uses: actions/upload-artifact@v4
         with:
           name: dist-embedded-linux
@@ -206,7 +206,7 @@ jobs:
           cmake -S . -B build-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake \
             -DCQ_LINUX_ARCH=${{ matrix.arch }} -DCQ_LINUX_SYSROOT=$HOME/sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
           cmake --build build-cross --target ConquerorRuntime --parallel
-          mkdir -p raw/player/${{ matrix.key }}/bin && cp build-cross/bin/ConquerorsRuntime raw/player/${{ matrix.key }}/bin/
+          mkdir -p raw/player/${{ matrix.key }}/bin && cp build-cross/bin/conquerorsruntime raw/player/${{ matrix.key }}/bin/
           mkdir -p raw/player/${{ matrix.key }}/lib && cp -a build-cross/lib/*.so* raw/player/${{ matrix.key }}/lib/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
@@ -234,7 +234,7 @@ jobs:
           cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
             -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
           cmake --build build-hurd --target ConquerorRuntime --parallel
-          python3 Tools/Release/package.py module hurd --host any --out dist --add build-hurd/bin/ConquerorsRuntime=player/gnu-hurd/bin/ConquerorsRuntime
+          python3 Tools/Release/package.py module hurd --host any --out dist --add build-hurd/bin/conquerorsruntime=player/gnu-hurd/bin/conquerorsruntime
       - uses: actions/upload-artifact@v4
         with: { name: dist-hurd, path: dist, retention-days: 3 }
 
@@ -256,7 +256,7 @@ jobs:
             cmake --build build --target ConquerorRuntime
       - name: Collect
         run: |
-          mkdir -p raw/player/freebsd/bin && cp build/bin/ConquerorsRuntime raw/player/freebsd/bin/
+          mkdir -p raw/player/freebsd/bin && cp build/bin/conquerorsruntime raw/player/freebsd/bin/
           mkdir -p raw/player/freebsd/lib && cp -a build/lib/*.so* raw/player/freebsd/lib/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-freebsd, path: raw, retention-days: 3 }
@@ -277,7 +277,7 @@ jobs:
             cmake --build build --target ConquerorRuntime
       - name: Collect
         run: |
-          mkdir -p raw/player/openbsd/bin && cp build/bin/ConquerorsRuntime raw/player/openbsd/bin/
+          mkdir -p raw/player/openbsd/bin && cp build/bin/conquerorsruntime raw/player/openbsd/bin/
           mkdir -p raw/player/openbsd/lib && cp -a build/lib/*.so* raw/player/openbsd/lib/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-openbsd, path: raw, retention-days: 3 }
@@ -302,7 +302,7 @@ jobs:
             cmake --build build --target ConquerorRuntime
       - name: Collect
         run: |
-          mkdir -p raw/player/netbsd/bin && cp build/bin/ConquerorsRuntime raw/player/netbsd/bin/
+          mkdir -p raw/player/netbsd/bin && cp build/bin/conquerorsruntime raw/player/netbsd/bin/
           mkdir -p raw/player/netbsd/lib && cp -a build/lib/*.so* raw/player/netbsd/lib/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-netbsd, path: raw, retention-days: 3 }

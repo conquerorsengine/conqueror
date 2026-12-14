@@ -15,7 +15,7 @@ Cases:
                       # env: K=V K2=V2                 extra environment for the editor of this case
                       # matrix: VAR=v1 v2 ...          runs the case once per value as <name>@<value> with VAR=<value>;
                                                        "{matrix}" in the script is replaced by the value
-                      # hub                            the script runs in the hub (ConquerorLauncher) with its own fresh
+                      # hub                            the script runs in the hub (conquerorslauncher) with its own fresh
                                                        config folder instead of in the editor (no project is made)
                       # setup: <command>               runs before the case (e.g. a fixture generator from cases/assets)
                       # teardown: <command>            runs after the case, also when it failed ("{bin}": the binaries)
@@ -30,7 +30,7 @@ GPU resource released after the GL context, is a failure too).
 
 Environment (headless machines need a compositor, see Docs/Testing.md):
   CQ_RUNNER      wrapper "<automation file> <project dir>" that runs the editor and prints ENGINE_EXIT=<code>
-  CQ_HUB_RUNNER  wrapper "<automation file>" that runs the hub (ConquerorLauncher)
+  CQ_HUB_RUNNER  wrapper "<automation file>" that runs the hub (conquerorslauncher)
 Projects are made in ~/.cache/cq-build/regression. Game saves go to XDG_DATA_HOME (set it to keep tests away from
 your own saves).
 """
@@ -64,14 +64,14 @@ def hub_templates():
     return re.findall(r'\{\s*"([a-z0-9]+)",\s*"[^"]+",\s*"(?:Core|Sample|Test)"', body)
 
 
-def exe(name, legacy):
-    # 395: the new name (ConquerorsEngine ...); the old name in old build folders
-    for n in (name, legacy):
+def exe(*names):
+    # The new lower-case name (conquerorsengine ...); the earlier names (ConquerorsEngine, ConquerorEngine) in old build folders
+    for n in names:
         for suffix in ("", ".exe"):
             p = os.path.join(BIN, n + suffix)
             if os.path.exists(p):
                 return p
-    return os.path.join(BIN, name)
+    return os.path.join(BIN, names[0])
 
 
 def run(cmd, env=None, cwd=None):
@@ -129,7 +129,7 @@ def make_project(tid, name, env=None):
     if runner:
         run(["bash", runner, script], env=env)
     else:
-        run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        run([exe("conquerorslauncher", "ConquerorsLauncher", "ConquerorLauncher")], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     return project if os.path.isdir(project) else None
 
 
@@ -159,7 +159,7 @@ def run_editor(script, project, env=None):
         m = re.search(r"ENGINE_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
-        code, out = run([exe("ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 
@@ -182,7 +182,7 @@ def run_hub(script, name, env=None):
         m = re.search(r"HUB_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
-        code, out = run([exe("ConquerorsLauncher", "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        code, out = run([exe("conquerorslauncher", "ConquerorsLauncher", "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 

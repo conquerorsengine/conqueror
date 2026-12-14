@@ -453,7 +453,7 @@ namespace Conqueror::Installs
     {
         std::error_code ec;
         // 395: the new name (ConquerorsEngine) and the name of older versions (ConquerorEngine)
-        for (const char* name : { ExecutableNames::Editor, ExecutableNames::EditorLegacy })
+        for (const char* name : { ExecutableNames::Editor, ExecutableNames::EditorPrevious, ExecutableNames::EditorLegacy })
         {
             const std::string exe = Exe(name);
             for (const fs::path& p : { installDir / exe, installDir / "bin" / exe, installDir / (std::string(name) + ".app") / "Contents" / "MacOS" / name })
@@ -599,7 +599,7 @@ namespace Conqueror::Installs
             return fs::is_regular_file(dir / "conqueror.wasm", ec) ? dir : fs::path();
         if (key == "android")
             return fs::is_regular_file(dir / "arm64-v8a" / "libconqueror.so", ec) ? dir : fs::path();
-        return fs::is_regular_file(ExecutableNames::Find(dir / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimeLegacy, windows), ec) ? dir : fs::path();
+        return fs::is_regular_file(ExecutableNames::Find(dir / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimePrevious, ExecutableNames::RuntimeLegacy, windows), ec) ? dir : fs::path();
     }
 
     // ------------------------------------------------------------------ catalogue
@@ -976,9 +976,9 @@ namespace Conqueror::Installs
                         r.ManifestUrl = url;
                 }
                 // The editor archive by naming if there is no manifest:
-                // ConquerorEngine-<version>-<host>.tar.gz / .tar.zst
+                // conquerorsengine-<version>-<host>.tar.gz / .tar.zst (the first releases: ConquerorEngine-...)
                 for (const auto& [name, url] : r.Assets)
-                    if (name.find("ConquerorEngine-") == 0 && name.find(HostId()) != std::string::npos)
+                    if ((name.find("conquerorsengine-") == 0 || name.find("ConquerorEngine-") == 0) && name.find(HostId()) != std::string::npos)
                     {
                         r.EditorAsset = name;
                         r.EditorUrl = url;

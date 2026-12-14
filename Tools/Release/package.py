@@ -82,7 +82,7 @@ def main():
 
     if args.kind == "editor":
         tag = f"conquerorx-{args.commit[:8]}" if args.channel == "conquerorx" else version
-        name = f"ConquerorEngine-{tag}-{args.host}.tar.gz"
+        name = f"conquerorsengine-{tag}-{args.host}.tar.gz"
         path = os.path.join(args.out, name)
         info = json.dumps({"version": version, "commit": args.commit, "channel": args.channel}, indent=1).encode()
         with tarfile.open(path, "w:gz", compresslevel=9, format=tarfile.GNU_FORMAT) as tar:

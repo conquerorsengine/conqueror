@@ -1,7 +1,7 @@
 # Conqueror's Engine (Libre Engine)
 
 A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
-nine scripting languages plus visual scripting, and a Unity/Roblox-style editor.
+nine scripting languages plus visual scripting, and a built-in editor.
 
 **Version:** 0.58.0
 
@@ -192,9 +192,9 @@ folder only needs system DLLs (`d3d11`, `d3dcompiler_47`, ...).
 
 ```bash
 cd build/bin
-./ConquerorLauncher             # project hub: create/open projects from templates
-./ConquerorEngine <project-dir>  # editor
-./ConquerorRuntime <project-dir> # play a project without the editor (built games use this player)
+./conquerorslauncher             # project hub: create/open projects from templates
+./conquerorsengine <project-dir>  # editor
+./conquerorsruntime <project-dir> # play a project without the editor (built games use this player)
 ```
 
 Useful command-line options: `--opengl` / `--vulkan` / `--d3d11`, and for multiplayer games `--host`, `--server`,

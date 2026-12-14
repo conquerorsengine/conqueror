@@ -30,6 +30,6 @@ To regenerate after changing components, natives or console variables:
 
 ```sh
 printf 'wait 30\ndocs_dump /tmp/cqdocs\nquit\n' > /tmp/docs.txt
-CQ_AUTOMATION=/tmp/docs.txt ./build/bin/ConquerorEngine <any project>
+CQ_AUTOMATION=/tmp/docs.txt ./build/bin/conquerorsengine <any project>
 python3 Tools/Docs/gen_docs.py /tmp/cqdocs
 ```

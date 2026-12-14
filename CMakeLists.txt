@@ -110,25 +110,34 @@ function(cq_apply_sanitizers target)
 endfunction()
 
 # External dependencies
-# 395: the executables are named "Conqueror's" (ConquerorsEngine, ConquerorsLauncher, ConquerorsRuntime). The old name (ConquerorEngine ...)
-# stays in the same folder as a compatibility link: the users' shortcuts, scripts and the Hub of older versions keep working.
+# 0.58.0: the executables are named in lower case: conquerorsengine, conquerorslauncher, conquerorsruntime. The names of earlier releases (the CamelCase
+# "Conqueror's" names of 0.57.x: ConquerorsEngine ..., and the first names: ConquerorEngine ...) stay in the same folder as compatibility
+# links: the users' shortcuts, scripts and the Hub of older versions keep working. Windows and macOS do not tell the case apart: a name that is
+# the new name in another case is not linked (it would be the file itself).
 # The CMake target names do not change (like --target ConquerorRuntime in CI and the build scripts)
-function(cq_executable_name target newname oldname)
+function(cq_executable_name target newname previousname oldname)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${newname})
     if(EMSCRIPTEN OR ANDROID OR IOS OR CMAKE_SYSTEM_NAME STREQUAL "OHOS")
         return()
     endif()
-    if(WIN32)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${oldname}.exe"
-            COMMAND ${CMAKE_COMMAND} -E create_hardlink "$<TARGET_FILE:${target}>" "$<TARGET_FILE_DIR:${target}>/${oldname}.exe"
-            VERBATIM)
-    else()
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${oldname}"
-            COMMAND ${CMAKE_COMMAND} -E create_symlink "$<TARGET_FILE_NAME:${target}>" "$<TARGET_FILE_DIR:${target}>/${oldname}"
-            VERBATIM)
-    endif()
+    string(TOLOWER "${newname}" _cq_new_lower)
+    foreach(_cq_link ${previousname} ${oldname})
+        string(TOLOWER "${_cq_link}" _cq_link_lower)
+        if((WIN32 OR APPLE) AND _cq_link_lower STREQUAL _cq_new_lower)
+            continue()
+        endif()
+        if(WIN32)
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${_cq_link}.exe"
+                COMMAND ${CMAKE_COMMAND} -E create_hardlink "$<TARGET_FILE:${target}>" "$<TARGET_FILE_DIR:${target}>/${_cq_link}.exe"
+                VERBATIM)
+        else()
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:${target}>/${_cq_link}"
+                COMMAND ${CMAKE_COMMAND} -E create_symlink "$<TARGET_FILE_NAME:${target}>" "$<TARGET_FILE_DIR:${target}>/${_cq_link}"
+                VERBATIM)
+        endif()
+    endforeach()
 endfunction()
 
 add_subdirectory(External)
