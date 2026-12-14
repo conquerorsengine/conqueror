@@ -5,6 +5,7 @@ layout(location = 0) out vec4 FragColor;
 uniform int u_LoopOne = 1;
 layout(location = 1) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
+layout(location = 3) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
 in vec2 v_UV;
 uniform int u_Debug = 0;
 uniform int u_LightingFreeze = 0;   // 338: a short light change (a muzzle flash, reported by the engine: at most 6 frames): not written into the history, only shown
@@ -16,9 +17,8 @@ uniform sampler2D u_History;    // the history at the output resolution
 uniform int u_HistoryCarry = 0;  // 386: the history was scaled from the previous size (the state channel is mixed): it counts as young
 uniform sampler2D u_Depth;      // depth at the internal resolution
 uniform sampler2D u_Velocity;   // object velocities (xy uv; x > 5000: none)
-uniform sampler2D u_GNormal;    // w >= 3.5: an opaque object moving this frame
 uniform int u_HasVelocity = 0;
-uniform int u_HasMotionFlag = 0;
+uniform int u_HasMotionFlag = 0;   // u_InternalMask's b is set (an opaque object moving this frame)
 uniform int u_HistoryValid = 0;
 uniform int u_CameraStill = 0;
 uniform int u_SettleReset = 0;   // 341: the first frame the camera stops after a fast motion
@@ -29,10 +29,9 @@ uniform vec2 u_InTexel;         // 1 / internal resolution
 uniform vec2 u_OutTexel;        // 1 / output resolution
 uniform vec2 u_JitterUV;        // this frame's jitter (uv)
 uniform float u_Feedback = 0.92;
-uniform sampler2D u_Reactive;   // the particle / transparent moving object mask (at the internal resolution)
 uniform vec3 u_CameraPos;      // the camera's position in this and the previous frame (world)
 uniform vec3 u_PrevCameraPos;
-uniform int u_HasReactive = 0;
+uniform int u_HasReactive = 0;    // u_InternalMask's g is set (the particle / transparent moving object mask)
 uniform sampler2D u_PrevDepth;  // the previous frame's depth (internal resolution, jittered)
 uniform int u_HasPrevDepth = 0;
 uniform mat4 u_PrevInvViewProj; // the previous frame's unjittered inverse view-projection
@@ -57,7 +56,13 @@ uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera m
 #define u_HasFogDelta 0
 #define u_CameraStill CQ_TAAU_CAMERA_STILL
 #endif
-uniform sampler2D u_MovingShadowMask;   // 386: the moving shadow volume mask (internal resolution, MovingShadowMask.cqsh)
+// 386 / 361: the internal-resolution masks (MovingShadowMask.cqsh, RGBA8): r the moving shadow volume, g the reactive mask, b an opaque
+// object moving this frame, a the sun shadow (one texture for them: TAAU binds 16 textures, the most a fragment stage has on every target GPU)
+uniform sampler2D u_InternalMask;
+uniform int u_HasShadowFactor = 0;   // u_InternalMask's a is the sun shadow
+// the previous frame's ShadowOut (the 3x3's sun shadow + 2 in a moving shadow volume, 0: none; output resolution)
+uniform sampler2D u_ShadowHistory;
+uniform int u_HasShadowHistory = 0;
 // 334: exact depth (ExactDepth: this frame's opaque draws without jitter, at 3 times the output resolution). The nearest / farthest view
 // distance of the samples per output pixel (1e30: sky); this and the previous frame
 uniform int u_HasExact = 0;
@@ -253,6 +258,7 @@ bool ExactThin(ivec2 p, float nearDist)
 
 void main()
 {
+    ShadowOut = 0.0;
     vec2 inSize = 1.0 / u_InTexel;
     ivec2 inMax = ivec2(inSize) - 1;
     // The centre of the output pixel in this frame's jittered internal resolution coordinates (the texel
@@ -382,7 +388,7 @@ void main()
             farthest = dep;
             farTex = t;
         }
-        if (u_HasMotionFlag == 1 && texelFetch(u_GNormal, t, 0).w >= 3.5)
+        if (u_HasMotionFlag == 1 && texelFetch(u_InternalMask, t, 0).b > 0.5)
         {
             moving = true;
             if (dep < movDepth)
@@ -795,10 +801,19 @@ void main()
     // and it was not clipped since there was dark ground in the neighbourhood
     bool movingShadow = false;
     // 386: the box test once at the internal resolution (MovingShadowMask.cqsh: the same formula, sky 0); here the 3x3's
-    // mask is read
+    // mask is read. The 3x3's mean sun shadow too (below)
+    float shadowNow = 1.0;
     if (u_ShadowBoxCount > 0)
-        for (int i = 0; i < 9 && !movingShadow; ++i)
-            movingShadow = texelFetch(u_MovingShadowMask, clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax), 0).r > 0.5;
+    {
+        shadowNow = 0.0;
+        for (int i = 0; i < 9 * u_LoopOne; ++i)
+        {
+            vec4 mk = texelFetch(u_InternalMask, clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax), 0);
+            movingShadow = movingShadow || mk.r > 0.5;
+            shadowNow += mk.a;
+        }
+        shadowNow /= 9.0;
+    }
     // 334 / 329: edge parallax (as in native TAA). While the camera moves (jumping, sliding sideways) the 3x3's nearest and farthest
     // surfaces slide at different speeds on screen; the back side of the edge opens or closes a little every frame. Since the flicker
     // hold and the wide box (the trusted path) kept the history there with a high weight without clipping it, the edge lagged behind:
@@ -921,7 +936,7 @@ void main()
     float reactiveNow = 0.0;
     if (u_HasReactive == 1)
         for (int k = 0; k < 9 * u_LoopOne; ++k)
-            reactiveNow = max(reactiveNow, texelFetch(u_Reactive, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).r);
+            reactiveNow = max(reactiveNow, texelFetch(u_InternalMask, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).g);
     bool reactive = reactiveNow > 0.003;
     // 361: history of a sliding thin object: of the camera reprojection and its 8 neighbours, the previous-frame pixel with the largest share
     // of a surface at the same distance (the object's velocity is unknown, none of its samples is in this frame's 3x3; the history taken
@@ -1012,7 +1027,19 @@ void main()
     // cube's shadow lifted from) is updated fast. Every pixel in the volume used to be drawn with weak accumulation for 8 frames:
     // since the volume stretches in the sun direction and covers the wall, after deleting, the wall's tile lines and top edge
     // flickered and showed as white lines (291)
-    bool shadowChanged = movingShadow && outsideNow;
+    // The box is conservative (the caster's whole bounds swept toward the sun): most of its pixels keep their light. Where the history carries the
+    // previous frame's 3x3 sun shadow (ShadowOut), only a pixel whose sun shadow changed counts (as native TAA's shadow state): every pixel of the
+    // volume used to accumulate faster (at least 20 % a frame) and, when its history left the box, was clipped tightly and taken at half weight; the
+    // texture detail around a moving object flickered with the jitter. Without the previous value (the first frame of the volume) as before
+    float shadowDelta = 1.0;
+    if (movingShadow && u_HasShadowFactor == 1 && u_HasShadowHistory == 1)
+    {
+        float before = texelFetch(u_ShadowHistory, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).r;
+        if (before > 1.5)
+            shadowDelta = abs(shadowNow - (before - 2.0));
+    }
+    bool shadowChanged = movingShadow && outsideNow && shadowDelta > 0.08;
+    bool shadowMoving = movingShadow && shadowDelta > 0.02;
     float flicker = (moving || objectNear || movedBefore || reactive || skyNear || vacated || shadowChanged) ? 0.0 : clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore) ? 6.0 : 0.0), 0.0, 16.0);
     if (velAmbiguous)
         flicker = 0.0;   // like native TAA: on edge parallax / an inconsistent history the flicker counter starts from scratch
@@ -1213,7 +1240,7 @@ void main()
     // A pixel in the volume whose light changes a little (the border of the old shadow, a difference staying inside the clip
     // box): the flicker protection and the narrow filter are kept, only the accumulation speeds up a little (otherwise the
     // border stayed dark for 20 frames)
-    if (movingShadow && !shadowChanged && !vacated)
+    if (shadowMoving && !shadowChanged && !vacated)
         alpha = max(alpha, 0.2);
     if (shadowChanged && !vacated)
     {
@@ -1303,6 +1330,7 @@ void main()
         DisplayOut = vec4(max(YCoCgToRGB(RGBToYCoCg(historyBeforeClamp) + mean - histMean), vec3(0.0)), FragColor.a);
         FragColor = vec4(max(historyBeforeClamp, vec3(0.0)), stateBefore);
     }
+    ShadowOut = (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1) ? shadowNow + 2.0 : 0.0;
     if (u_Debug == 1)
     {
         // Pink: where an object left, orange: an opened area, gold: light changing in a moving shadow, red: a moving object / the

@@ -382,7 +382,10 @@ namespace Conqueror
         float m_TAAULastMotionPeak = 0.0f;   // the largest shift of the motion before stopping
         int m_TAAUStillFrames = 0;           // for how many frames the camera has been still
         RenderTarget m_TAAUExactFar;         // 334: the colour of a two-surface pixel's far surface (ExactFill.cqsh)
-        RenderTarget m_TAAUShadowMask;       // 386: the moving shadow volume mask (internal resolution, MovingShadowMask.cqsh)
+        RenderTarget m_TAAUMask;             // 386: the moving shadow volume, reactive, motion and sun shadow masks (internal resolution, MovingShadowMask.cqsh)
+        RenderTarget m_TAAUShadowHist[2];    // the 3x3's sun shadow in moving shadow volumes (ping-pong; TAAU.cqsh ShadowOut)
+        int m_TAAUShadowHistIndex = 0;
+        bool m_TAAUShadowHistValid = false;  // m_TAAUShadowHist[m_TAAUShadowHistIndex] was written by the last TAAU frame
         RenderTarget m_TAAUFarHist[2];       // 352: the far-surface colour history of two-surface pixels (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
         bool m_TAAUFarHistValid = false;

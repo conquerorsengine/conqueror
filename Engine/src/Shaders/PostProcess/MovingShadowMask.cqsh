@@ -2,6 +2,9 @@
 // 386 (TAAU cost): the shadow volume mask of moving objects, at the internal resolution (once per internal sample). For every output pixel
 // TAAU redid the back-projection and the box test for all nine of the 3x3 internal samples: 8.6 ms of TAA + NIS's 22 ms pass in the
 // maximized Game view. The same formula per sample (the same as TAAU.cqsh's old loop): sky 0
+// TAAU's per-internal-sample masks in one RGBA8 target (TAAU binds 16 textures, the most a fragment stage has on every target GPU): r the
+// moving shadow volume, g the reactive mask (particles / transparent moving objects), b an opaque object moving this frame (the scene normal
+// target's w >= 3.5), a the sun shadow (0 shadow .. 1 lit; 1 without the shadow mask)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -15,7 +18,7 @@ void main()
 
 #type fragment
 #version 450 core
-layout(location = 0) out float Mask;
+layout(location = 0) out vec4 Mask;
 in vec2 v_UV;
 
 uniform sampler2D u_Depth;        // the scene's depth (internal resolution, jittered)
@@ -24,6 +27,12 @@ uniform vec2 u_InTexel;
 uniform vec4 u_ShadowBoxes[64];   // world boxes of the moving shadow casters: [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun;
+uniform sampler2D u_Reactive;     // the reactive mask (internal resolution)
+uniform int u_HasReactive = 0;
+uniform sampler2D u_GNormal;      // the scene normals (w >= 3.5: an opaque object moving this frame)
+uniform int u_HasMotionFlag = 0;
+uniform sampler2D u_GShadow;      // this frame's sun shadow (0 shadow .. 1 lit)
+uniform int u_HasGShadow = 0;
 
 // Is the world point in the shadow volume of a moving object: does the ray from the point to the sun hit one of the boxes (the same as TAAU
 // / TAA)
@@ -48,12 +57,18 @@ bool InMovingShadow(vec3 p)
 void main()
 {
     ivec2 t = ivec2(gl_FragCoord.xy);
-    float sd = texelFetch(u_Depth, t, 0).r;
-    if (sd >= 1.0)
+    float reactive = u_HasReactive == 1 ? texelFetch(u_Reactive, t, 0).r : 0.0;
+    float motion = (u_HasMotionFlag == 1 && texelFetch(u_GNormal, t, 0).w >= 3.5) ? 1.0 : 0.0;
+    float shadow = 0.0;
+    if (u_ShadowBoxCount > 0)
     {
-        Mask = 0.0;
-        return;
+        float sd = texelFetch(u_Depth, t, 0).r;
+        if (sd < 1.0)
+        {
+            vec4 wp = u_InvViewProj * vec4(((vec2(t) + 0.5) * u_InTexel) * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
+            shadow = InMovingShadow(wp.xyz / wp.w) ? 1.0 : 0.0;
+        }
     }
-    vec4 wp = u_InvViewProj * vec4(((vec2(t) + 0.5) * u_InTexel) * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
-    Mask = InMovingShadow(wp.xyz / wp.w) ? 1.0 : 0.0;
+    float sun = u_HasGShadow == 1 ? texture(u_GShadow, (vec2(t) + 0.5) * u_InTexel).r : 1.0;
+    Mask = vec4(shadow, reactive, motion, sun);
 }

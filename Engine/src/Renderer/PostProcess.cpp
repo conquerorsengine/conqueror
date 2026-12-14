@@ -299,6 +299,10 @@ namespace Conqueror
         DestroyTarget(m_TAAUFarHist[0]);
         DestroyTarget(m_TAAUFarHist[1]);
         DestroyTarget(m_TAAUExactHist);
+        DestroyTarget(m_TAAUMask);
+        DestroyTarget(m_TAAUShadowHist[0]);
+        DestroyTarget(m_TAAUShadowHist[1]);
+        m_TAAUShadowHistValid = false;
         DestroyTarget(m_LDRUnlit);
         DestroyTarget(m_FSR2Display);
         DestroyTarget(m_TAAUTransientDisplay);
@@ -3545,7 +3549,8 @@ namespace Conqueror
             // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
             // particle is kept, TAAU.cqsh); with the particles split off only for the coverage drawn before them (water, transparent meshes)
             const bool particleFreeze = taauReactiveUsed && historyValid;
-            const bool separateDisplay = lightingFreeze || particleFreeze;
+            // (The debug view shows its own target: the display target is not bound then)
+            const bool separateDisplay = !taauDebug && (lightingFreeze || particleFreeze);
             uint32_t taauInput = taauSplit ? m_LDRUnlit.Texture : cur;
             if (taauSplit && cur != m_LDR.Texture)
             {
@@ -3707,17 +3712,27 @@ namespace Conqueror
             if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
                 s_TAAUShadowBoxes.clear();
             MergeShadowBoxes(s_TAAUShadowBoxes, 32);
-            bool shadowMask = false;
-            if (!s_TAAUShadowBoxes.empty())
+            // The motion flag (the scene normals' w), the reactive mask and the sun shadow go into the same internal-resolution mask (r moving
+            // shadow volume, g reactive, b motion, a sun shadow): TAAU binds all 16 texture units a fragment stage has on every target GPU
+            const uint32_t normals = GetSceneNormalTexture();
+            const uint32_t gShadow = GetSceneShadowMaskTexture();
+            bool shadowMask = false, internalMask = false;
+            if (!s_TAAUShadowBoxes.empty() || normals || taauReactiveUsed)
             {
                 auto maskShader = PostProcess::GetShader("MovingShadowMask");
                 if (Valid(maskShader))
                 {
-                    EnsureTarget(m_TAAUShadowMask, m_Width, m_Height, GL_R8);
-                    glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUShadowMask.Framebuffer);
+                    EnsureTarget(m_TAAUMask, m_Width, m_Height, GL_RGBA8);
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUMask.Framebuffer);
                     glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
                     maskShader->Bind();
                     maskShader->SetInt("u_Depth", 0);
+                    maskShader->SetInt("u_Reactive", 1);
+                    maskShader->SetInt("u_GNormal", 2);
+                    maskShader->SetInt("u_GShadow", 3);
+                    maskShader->SetInt("u_HasReactive", taauReactiveUsed ? 1 : 0);
+                    maskShader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
+                    maskShader->SetInt("u_HasGShadow", gShadow ? 1 : 0);
                     maskShader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
                     maskShader->SetFloat2("u_InTexel", invSize);
                     maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
@@ -3725,11 +3740,25 @@ namespace Conqueror
                     for (size_t i = 0; i < s_TAAUShadowBoxes.size(); ++i)
                         maskShader->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_TAAUShadowBoxes[i]);
                     BindTexture(0, GetSceneDepthTexture());
+                    BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
+                    BindTexture(2, normals);
+                    BindTexture(3, gShadow);
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
-                    shadowMask = true;
+                    shadowMask = !s_TAAUShadowBoxes.empty();
+                    internalMask = true;
                 }
             }
+            // In a moving shadow volume TAAU keeps the 3x3's sun shadow (TAAU.cqsh ShadowOut): only the pixels whose shadow really changes
+            // accumulate faster
+            const bool shadowWrite = shadowMask && gShadow && historyValid && !taauCarry;
+            if (shadowWrite)
+            {
+                EnsureTarget(m_TAAUShadowHist[0], outW, outH, GL_R16F);
+                EnsureTarget(m_TAAUShadowHist[1], outW, outH, GL_R16F);
+            }
+            const bool shadowPrevOk = shadowWrite && m_TAAUShadowHistValid && m_TAAUShadowHist[m_TAAUShadowHistIndex].Width == outW
+                                      && m_TAAUShadowHist[m_TAAUShadowHistIndex].Height == outH;
             CQ_PROFILE_GPU("TAAU");
             glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUHistory[ni].Framebuffer);
             glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
@@ -3753,10 +3782,11 @@ namespace Conqueror
             taau->SetInt("u_History", 1);
             taau->SetFloat("u_AccCap", (float)JitterPhaseCount() - 0.5f);
             taau->SetInt("u_Depth", 2);
-            taau->SetInt("u_GNormal", 3);
             taau->SetInt("u_Velocity", 4);
-            const uint32_t normals = GetSceneNormalTexture();
-            taau->SetInt("u_HasMotionFlag", normals ? 1 : 0);
+            taau->SetInt("u_ShadowHistory", 3);
+            taau->SetInt("u_HasShadowHistory", shadowPrevOk ? 1 : 0);
+            taau->SetInt("u_HasShadowFactor", shadowWrite ? 1 : 0);
+            taau->SetInt("u_HasMotionFlag", internalMask && normals ? 1 : 0);
             taau->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
             taau->SetInt("u_HistoryValid", historyValid ? 1 : 0);
             taau->SetInt("u_HistoryCarry", taauCarry ? 1 : 0);
@@ -3777,8 +3807,7 @@ namespace Conqueror
             taau->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
             taau->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
             taau->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
-            taau->SetInt("u_Reactive", 5);
-            taau->SetInt("u_HasReactive", taauReactiveUsed ? 1 : 0);
+            taau->SetInt("u_HasReactive", internalMask && taauReactiveUsed ? 1 : 0);
             taau->SetInt("u_HasExact", m_TAAUExactValid[exactNow] ? 1 : 0);
             taau->SetInt("u_HasExactStill", m_CameraStill && exactFar ? 1 : 0);
             taau->SetInt("u_HasExactHist", exactHist ? 1 : 0);
@@ -3801,7 +3830,6 @@ namespace Conqueror
             BindTexture(7, exactHist ? m_TAAUExactHist.Texture : 0);
             taau->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
             taau->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
-            BindTexture(5, taauReactiveUsed ? taauReactiveMask : 0);
             // The previous frame's depth (internal resolution): the disocclusion test
             const bool prevDepth = PrevDepthUsable();
             taau->SetInt("u_PrevDepth", 6);
@@ -3820,8 +3848,8 @@ namespace Conqueror
                 taau->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
             }
             taau->SetInt("u_ShadowBoxCount", shadowMask ? (int)(s_TAAUShadowBoxes.size() / 2) : 0);
-            taau->SetInt("u_MovingShadowMask", 9);
-            BindTexture(9, shadowMask ? m_TAAUShadowMask.Texture : 0);
+            taau->SetInt("u_InternalMask", 9);
+            BindTexture(9, internalMask ? m_TAAUMask.Texture : 0);
             BindTexture(6, prevDepth ? m_PrevDepth : 0);
             // 367: display-space fog difference of this frame's internal samples (RunComposite)
             const bool fogDelta = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
@@ -3832,7 +3860,7 @@ namespace Conqueror
             BindTexture(0, taauInput);
             BindTexture(1, m_TAAUHistory[m_TAAUIndex].Texture);
             BindTexture(2, GetSceneDepthTexture());
-            BindTexture(3, normals);
+            BindTexture(3, shadowPrevOk ? m_TAAUShadowHist[m_TAAUShadowHistIndex].Texture : 0);
             BindTexture(4, m_FinalHasVelocity ? m_Velocity.Texture : 0);
             taau->SetInt("u_Debug", taauDebug ? 1 : 0);
             taau->SetInt("u_LoopOne", 1);   // OWN-1 (TAAU.cqsh)
@@ -3842,14 +3870,17 @@ namespace Conqueror
                 glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT1, m_TAADebug.Texture, 0);
             if (separateDisplay)
                 glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT2, m_TAAUDisplay.Texture, 0);
-            if (taauDebug || separateDisplay)
+            if (shadowWrite)
+                glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT3, m_TAAUShadowHist[m_TAAUShadowHistIndex ^ 1].Texture, 0);
+            if (taauDebug || separateDisplay || shadowWrite)
             {
-                const GLenum buffers[3] = { GL_COLOR_ATTACHMENT0, taauDebug ? (GLenum)GL_COLOR_ATTACHMENT1 : (GLenum)GL_NONE,
-                                            separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE };
-                glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, separateDisplay ? 3 : 2, buffers);
+                const GLenum buffers[4] = { GL_COLOR_ATTACHMENT0, taauDebug ? (GLenum)GL_COLOR_ATTACHMENT1 : (GLenum)GL_NONE,
+                                            separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
+                                            shadowWrite ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE };
+                glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, shadowWrite ? 4 : (separateDisplay ? 3 : 2), buffers);
             }
             PostProcess::DrawFullscreenQuad();
-            if (taauDebug || separateDisplay)
+            if (taauDebug || separateDisplay || shadowWrite)
             {
                 const GLenum buffers[1] = { GL_COLOR_ATTACHMENT0 };
                 glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, 1, buffers);
@@ -3857,7 +3888,12 @@ namespace Conqueror
                     glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
                 if (separateDisplay)
                     glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT2, 0, 0);
+                if (shadowWrite)
+                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT3, 0, 0);
             }
+            if (shadowWrite)
+                m_TAAUShadowHistIndex ^= 1;
+            m_TAAUShadowHistValid = shadowWrite;
             glTextureParameteri(taauInput, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             m_TAAUIndex = ni;
             m_TAAUExactIndex = exactNow;
