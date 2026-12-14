@@ -120,6 +120,9 @@ jobs:
           VER=$(python -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
           ZIP=$(ls dist/conquerorsengine-*-windows-x86_64.zip | head -1)
           python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('stage')" "$ZIP"
+          # Every file the installer's shortcuts point to must be in the package under exactly this name (Windows does not tell the case apart, so test -f is not enough)
+          for f in conquerorslauncher.exe conquerorsengine.exe conquerorsruntime.exe; do ls stage/bin | grep -qx "$f" || { echo "MISSING in the package: $f"; ls stage/bin; exit 1; }; done
+          ls stage/bin | grep -qi '^python3[0-9]*\.dll$' || { echo "MISSING in the package: python3NN.dll"; exit 1; }
           ISCC=$(ls "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" 2>/dev/null || true)
           if [ -z "$ISCC" ]; then choco install innosetup -y --no-progress; ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; fi
           # Git Bash turns an argument that starts with / into a Windows path (/DAppVersion=... looked like a second script file)
