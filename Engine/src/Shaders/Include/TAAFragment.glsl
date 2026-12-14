@@ -1438,8 +1438,10 @@ void main()
             {
                 const float arriving = texture(u_CoverageHistory, clamp(v_UV - motion, vec2(0.0), vec2(1.0))).r;
                 const float excess = coverageHist - arriving;
-                skyLeft = excess >= 0.05 && arriving < 0.03;
-                skyEdgeLeft = !skyLeft && excess >= 0.1;
+                // 336 (residual): an excess share of 2 % is enough (a moving cube's edge sweeping a sky pixel leaves a few levels of its colour in
+                // the history, which sat as dotted dark columns beside the edge for several frames); the dropped history is this frame's clean sky
+                skyLeft = excess >= 0.02 && arriving < 0.03;
+                skyEdgeLeft = !skyLeft && excess >= 0.04;
             }
         }
     }
