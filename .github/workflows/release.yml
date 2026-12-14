@@ -273,6 +273,14 @@ jobs:
           cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
             -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
           cmake --build build-hurd --target ConquerorRuntime --parallel
+          # The editor (Hub + editor + tools): a failure does not stop the player archives; the log says "EDITOR BUILD FAILED"
+          cmake -S . -B build-hurd-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
+            -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DGLFW_BUILD_WAYLAND=OFF && cmake --build build-hurd-ed --parallel || echo "EDITOR BUILD FAILED"
+          if [ -f build-hurd-ed/bin/conquerorsengine ]; then
+            python3 Tools/Release/package.py editor --bin build-hurd-ed/bin --lib build-hurd-ed/lib --host gnu-hurd-x86_64 --out dist --channel $CHANNEL --zip
+          else
+            echo "::warning::the Hurd editor did not build (see the build step)"
+          fi
           mkdir -p raw/player/gnu-hurd/bin raw/player/gnu-hurd/lib
           cp build-hurd/bin/conquerorsruntime raw/player/gnu-hurd/bin/
           cp -a build-hurd/lib/*.so* raw/player/gnu-hurd/lib/
