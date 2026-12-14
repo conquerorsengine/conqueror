@@ -2263,7 +2263,17 @@ namespace Conqueror
         // the cubes shallower. Only with temporal accumulation (jitter on): the remaining noise is averaged over the jitter phases;
         // unchanged with a spatial upscaler
         const float aoScale = (m_JitterActive && m_RenderScale < 0.999f) ? std::max(m_RenderScale, 0.25f) : 1.0f;
-        blur->SetFloat("u_SpatialScale", 1.0f / (aoScale * aoScale));
+        // Narrower with temporal accumulation (the user's Ambient Occlusion: the gaps between the cubes looked paler than in 4x4 SSAA, whose
+        // blur covers a quarter of the screen distance): the AO's own noise is averaged over the jitter phases, and the 5x5 blur's width
+        // (about 1.5 pixels) spread the occlusion of a one-pixel crack over its neighbours. The weight of the spatial falloff x 11 at native
+        // resolution, x 3 with an upscaler (whose scale factor above already widens the falloff). The noise of the 16 samples grows with
+        // Intensity x Power (ao_extreme_noise: Radius 5, Intensity 4, Power 4): from 2 to 4 the blur goes back to the old width. Gap pixels
+        // against 4x4 SSAA (the walking-stop test of 14 December): native TAA +12.2 -> about 0 levels, TAA + NIS +9 -> -1. Without jitter
+        // (no temporal averaging) the blur is the old one
+        const float aoNoise = std::clamp((settings.AOIntensity * settings.AOPower - 2.0f) * 0.5f, 0.0f, 1.0f);
+        const float aoNarrow = m_JitterActive ? (aoScale < 0.999f ? 3.0f : 11.0f) : 1.0f;
+        const float aoSharpen = 1.0f + (aoNarrow - 1.0f) * (1.0f - aoNoise);
+        blur->SetFloat("u_SpatialScale", aoSharpen / (aoScale * aoScale));
         BindTexture(0, aoSource.Texture);
         BindTexture(1, GetSceneDepthTexture());
         PostProcess::DrawFullscreenQuad();
