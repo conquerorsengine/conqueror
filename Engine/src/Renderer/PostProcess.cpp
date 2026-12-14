@@ -39,6 +39,8 @@
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <unordered_map>
 
 namespace Conqueror
@@ -918,7 +920,7 @@ namespace Conqueror
             static std::unordered_map<const PostProcessStack*, uint64_t> s_LastBeginFrame;
             const uint64_t frame = TimeManager::GetFrameCount();
             auto [it, inserted] = s_LastBeginFrame.try_emplace(this, frame);
-            if (!inserted && it->second == frame && RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && GetRebuildSync())
+            if (!inserted && it->second == frame && RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && FlushBeforeRedraw())
                 glFlush();
             it->second = frame;
         }
@@ -1703,9 +1705,35 @@ namespace Conqueror
         return m_SceneFramebuffer ? m_SceneFramebuffer->GetColorAttachmentRendererID(2) : 0;
     }
 
-    namespace { bool s_RebuildSync = true; }
-    void PostProcessStack::SetRebuildSync(bool on) { s_RebuildSync = on; }
-    bool PostProcessStack::GetRebuildSync() { return s_RebuildSync; }
+    namespace
+    {
+        int s_RebuildSyncSetting = -1;   // -1: by the driver (below), 0 / 1: r.RebuildSync
+        // The rebuild race is Mesa's (radeonsi, tile-culling state of the depth buffer after new targets are first used): found with a
+        // bisect of Mesa's source between 26.0 (2026-01-14, broken, 0 clean runs of 3) and 26.1 (2026-04-14, clean in 3 of 3 runs, also
+        // main): the first clean state is commit 88986dcc9 "radeonsi: account for outputs_written when updating spi_shader_col_format"
+        // (11 March 2026), so Mesa 26.1 and newer need no wait. Every other driver keeps the wait
+        bool DriverNeedsRebuildSync()
+        {
+            static int s_Needs = -1;
+            if (s_Needs >= 0)
+                return s_Needs == 1;
+            s_Needs = 1;
+            const char* version = (const char*)glGetString(GL_VERSION);
+            const char* mesa = version ? std::strstr(version, "Mesa ") : nullptr;
+            if (mesa)
+            {
+                int major = 0, minor = 0;
+                if (std::sscanf(mesa + 5, "%d.%d", &major, &minor) == 2 && (major > 26 || (major == 26 && minor >= 1)))
+                    s_Needs = 0;
+            }
+            return s_Needs == 1;
+        }
+    }
+    // 390's flush stays on every driver unless r.RebuildSync 0: with Mesa 27 (main of 11 December 2026) the Play warm-up test still broke
+    // without it in 2 of 3 runs, while the rebuild race (aa_switch_rebuild_glitch) was gone in 3 of 3 runs
+    bool PostProcessStack::FlushBeforeRedraw() { return s_RebuildSyncSetting != 0; }
+    void PostProcessStack::SetRebuildSync(bool on) { s_RebuildSyncSetting = on ? 1 : 0; }
+    bool PostProcessStack::GetRebuildSync() { return s_RebuildSyncSetting >= 0 ? s_RebuildSyncSetting == 1 : DriverNeedsRebuildSync(); }
 
     void PostProcessStack::EndScene()
     {
@@ -1724,7 +1752,7 @@ namespace Conqueror
         if (m_SyncAfterRebuild > 0)
         {
             --m_SyncAfterRebuild;
-            if (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && s_RebuildSync)
+            if (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && GetRebuildSync())
             {
                 CQ_PROFILE_SAMPLE("Render.RebuildSync", Rendering);
                 glFinish();

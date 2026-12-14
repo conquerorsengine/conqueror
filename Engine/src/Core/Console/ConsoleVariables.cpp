@@ -520,7 +520,7 @@ namespace Conqueror
         AddValue("r.CloudDome", "Volumetric clouds accumulate in a direction-space dome that does not depend on the camera's rotation (on by default); 0 uses the screen-space path", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetCloudDome() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetCloudDome(b); return true; });
-        AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround, on by default)", CVarType::Bool,
+        AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });
         AddValue("t.MaxFPS", "Frame rate limit (0 = unlimited)", CVarType::Int,

@@ -106,6 +106,7 @@ namespace Conqueror
         // measure)
         static void SetRebuildSync(bool on);
         static bool GetRebuildSync();
+        static bool FlushBeforeRedraw();
         // r.CloudDome: volumetric clouds accumulate in a dome in direction space (360; 0: the old
         // screen-space path)
         static void SetCloudDome(bool on);
