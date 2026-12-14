@@ -101,7 +101,10 @@ jobs:
           # Python (the executables are linked against python3NN.dll, the one of this runner): the official embeddable package of the SAME version next to
           # them (python3NN.dll, the standard library as python3NN.zip, the extension modules), so a Windows without Python opens the editor
           # and the Python scripts work ("python314.dll was not found" in 0.58.0)
-          PYV=$(python -c "import platform; print(platform.python_version())")
+          # The Python the build was linked with (CMake's choice), not the first "python" of the runner: they differ (3.13 / 3.14)
+          PYEXE=$(grep '^Python3_EXECUTABLE' build/CMakeCache.txt | cut -d= -f2)
+          PYV=$("$PYEXE" -c "import platform; print(platform.python_version())")
+          echo "Python of the build: $PYEXE $PYV"
           curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%rc*}/python-$PYV-embed-amd64.zip" || curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%[a-z]*}/python-$PYV-embed-amd64.zip"
           python -c "import sys, zipfile; zipfile.ZipFile('embed.zip').extractall(sys.argv[1])" $BIN
           rm -f $BIN/python.exe $BIN/pythonw.exe
