@@ -44,9 +44,14 @@ jobs:
       - name: Package
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/
-          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-x86_64 --out dist --channel $CHANNEL
+          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-x86_64 --out dist --channel $CHANNEL --zip
           python3 Tools/Release/package.py module linux --host any --out dist --add build/bin/conquerorsruntime=player/linux/bin/conquerorsruntime --add sharedlib=player/linux/lib
           python3 Tools/Release/package.py module docs --host any --out dist --add Docs=docs
+      - name: AppImage
+        run: |
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          mkdir -p stage && tar -xzf dist/conquerorsengine-$VER-linux-x86_64.tar.gz -C stage 2>/dev/null || tar -xzf dist/conquerorsengine-conquerorx-*-linux-x86_64.tar.gz -C stage
+          bash Tools/Release/make_appimage.sh stage $VER x86_64 dist
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux, path: dist, retention-days: 3 }
 
@@ -67,8 +72,13 @@ jobs:
       - name: Package
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/
-          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-arm64 --out dist --channel $CHANNEL
+          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host linux-arm64 --out dist --channel $CHANNEL --zip
           python3 Tools/Release/package.py module linux-arm64 --host any --out dist --add build/bin/conquerorsruntime=player/linux-arm64/bin/conquerorsruntime --add sharedlib=player/linux-arm64/lib
+      - name: AppImage
+        run: |
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          mkdir -p stage && tar -xzf dist/conquerorsengine-$VER-linux-arm64.tar.gz -C stage 2>/dev/null || tar -xzf dist/conquerorsengine-conquerorx-*-linux-arm64.tar.gz -C stage
+          bash Tools/Release/make_appimage.sh stage $VER aarch64 dist
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux-arm64, path: dist, retention-days: 3 }
 
@@ -88,9 +98,18 @@ jobs:
         shell: bash
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
-          python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL
+          python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
           mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll player/bin/ 2>/dev/null || true
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows
+      - name: Installer (Inno Setup)
+        shell: bash
+        run: |
+          VER=$(python -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          ZIP=$(ls dist/conquerorsengine-*-windows-x86_64.zip | head -1)
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('stage')" "$ZIP"
+          ISCC=$(ls "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" 2>/dev/null || true)
+          if [ -z "$ISCC" ]; then choco install innosetup -y --no-progress; ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; fi
+          "$ISCC" "/DAppVersion=$VER" "/DSourceDir=$(cygpath -w "$PWD/stage")" "/DOutputDir=$(cygpath -w "$PWD/dist")" "/DIconFile=$(cygpath -w "$PWD/Resources/Logo/AppIcon/Conqueror.ico")" Tools/Release/windows.iss
       - uses: actions/upload-artifact@v4
         with: { name: dist-windows, path: dist, retention-days: 3 }
 
@@ -106,8 +125,13 @@ jobs:
           cmake --build build --parallel
       - name: Package
         run: |
-          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host macos-arm64 --out dist --channel $CHANNEL
+          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host macos-arm64 --out dist --channel $CHANNEL --zip
           python3 Tools/Release/package.py module macos --host any --out dist --add build/bin/conquerorsruntime=player/macos/bin/conquerorsruntime
+      - name: Disk image (.dmg)
+        run: |
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          mkdir -p stage && tar -xzf dist/conquerorsengine-*-macos-arm64.tar.gz -C stage
+          hdiutil create -volname "Conqueror's Engine $VER" -srcfolder stage -ov -format UDZO "dist/conquerorsengine-$VER-macos-arm64.dmg"
       - uses: actions/upload-artifact@v4
         with: { name: dist-macos, path: dist, retention-days: 3 }
 
@@ -307,6 +331,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-netbsd, path: raw, retention-days: 3 }
 
+  harmonyos:
+    name: HarmonyOS PC / tablet module (editor + player libraries, HAP project)
+    runs-on: ubuntu-24.04
+    env:
+      OHOS_SDK_URL: https://repo.huaweicloud.com/openharmony/os/6.0-Release/ohos-sdk-windows_linux-public.tar.gz
+      OHOS_SDK_SHA256: a315834ac133625efc912bd078f3e2b2550868d04aef1b5aa4f9679c8b3c9d8e
+      OHOS_NATIVE_ZIP: linux/native-linux-x64-6.0.0.47-Beta1.zip
+      OHOS_NATIVE_SHA256: 19ffd1a3f0001536f6826a9ef507afd36a1e050cc27ecb85f4e6c284c546c0af
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build unzip
+      - name: Download the OpenHarmony native SDK (checksum-verified)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ohos-sdk.tar.gz" "$OHOS_SDK_URL"
+          echo "$OHOS_SDK_SHA256  $RUNNER_TEMP/ohos-sdk.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/ohos-sdk.tar.gz" -C "$RUNNER_TEMP" "$OHOS_NATIVE_ZIP"
+          echo "$OHOS_NATIVE_SHA256  $RUNNER_TEMP/$OHOS_NATIVE_ZIP" | sha256sum -c -
+          mkdir -p ~/ohos-sdk && unzip -q "$RUNNER_TEMP/$OHOS_NATIVE_ZIP" -d ~/ohos-sdk
+      - name: Build both ABIs
+        run: |
+          for arch in arm64-v8a x86_64; do
+            cmake -S . -B build-ohos-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_TOOLCHAIN_FILE=$HOME/ohos-sdk/native/build/cmake/ohos.toolchain.cmake \
+              -DOHOS_ARCH=$arch -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_static
+            cmake --build build-ohos-$arch --target ConquerorEngine conqueror --parallel
+          done
+      - name: Package
+        run: |
+          mkdir -p ohos/libs
+          for arch in arm64-v8a x86_64; do
+            mkdir -p ohos/libs/$arch
+            cp build-ohos-$arch/lib/$arch/libConquerorEditor.so build-ohos-$arch/lib/$arch/libconqueror.so ohos/libs/$arch/
+          done
+          python3 Tools/Release/package.py module harmonyos --host any --out dist --add ohos=harmonyos
+      - uses: actions/upload-artifact@v4
+        with: { name: dist-harmonyos, path: dist, retention-days: 3 }
+
   languages:
     name: Language modules (${{ matrix.host }})
     runs-on: ubuntu-24.04
@@ -346,7 +408,7 @@ jobs:
 
   publish:
     name: Publish (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ConquerorX' }})
-    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-macos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -371,7 +433,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FILES="dist/*.tar.gz dist/conqueror-release.json"
+          FILES="dist/*.tar.gz dist/*.zip dist/*.exe dist/*.dmg dist/*.AppImage dist/conqueror-release.json"
           if [ "$CHANNEL" = "conquerorx" ]; then
             # A single rolling pre-release: the old one (with its tag) is deleted and published again with this commit
             gh release delete conquerorx --yes --cleanup-tag || true

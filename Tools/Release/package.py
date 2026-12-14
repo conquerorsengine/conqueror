@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import tarfile
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SKIP_DIRS = {"Library", "Logs", "logs", "Temp", "regression", "__pycache__", ".cache", "Cache", "Modules"}
@@ -58,6 +59,26 @@ def add_tree(tar, src, arc, skip=True):
     return total
 
 
+def tar_to_zip(tar_path, zip_path):
+    """The same archive as a .zip for people who download it by hand (the Hub uses the .tar.gz). The Unix mode of every file (the executables
+    stay executable) and the symbolic links (the executables' compatibility names) are kept in the entries' external attributes, which
+    Info-ZIP unzip, Python and macOS Archive Utility read."""
+    with tarfile.open(tar_path, "r:gz") as tar, zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for m in tar:
+            zi = zipfile.ZipInfo(m.name + ("/" if m.isdir() else ""), date_time=(1980, 1, 1, 0, 0, 0))
+            zi.create_system = 3
+            if m.issym():
+                zi.external_attr = (0o120777 << 16)
+                z.writestr(zi, m.linkname)
+            elif m.isdir():
+                zi.external_attr = (0o40755 << 16) | 0x10
+                z.writestr(zi, b"")
+            elif m.isfile():
+                zi.external_attr = ((0o100000 | (m.mode & 0o777)) << 16)
+                zi.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(zi, tar.extractfile(m).read())
+
+
 def write_meta(archive, meta):
     meta["installed_size"] = meta.get("installed_size", 0)
     with open(archive + ".meta.json", "w") as f:
@@ -76,6 +97,7 @@ def main():
     ap.add_argument("--commit", default=os.environ.get("GITHUB_SHA", ""))
     ap.add_argument("--add", action="append", default=[])
     ap.add_argument("--bundles", default="")
+    ap.add_argument("--zip", action="store_true", help="editor: also write the archive as a .zip next to the .tar.gz")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     version = engine_version()
@@ -104,6 +126,10 @@ def main():
             import io
             tar.addfile(ti, io.BytesIO(info))
         write_meta(path, {"kind": "editor", "host": args.host, "installed_size": size})
+        if args.zip:
+            zip_path = path[: -len(".tar.gz")] + ".zip"
+            tar_to_zip(path, zip_path)
+            print(f"{os.path.basename(zip_path)}: {os.path.getsize(zip_path) / 1048576:.1f} MB")
     else:
         if not args.id:
             sys.exit("module id missing")
