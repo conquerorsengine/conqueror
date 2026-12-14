@@ -1159,7 +1159,11 @@ void main()
     // Less trust in the history in fast motion and on a moving object; a small update if there is no sample near the
     // output pixel
     float speed = length(velocity * inSize);
-    float feedback = mix(u_Feedback, 0.7, clamp(speed / 16.0, 0.0, 1.0));
+    // While moving the history weight fell to 0.7 at 16 internal pixels a frame and over: walking back and forth, the dark thin features (the
+    // posts of the targets, the shadows, the dark sides of the walls) changed 5.7 % of their pixels by more than 10 levels from one frame to the
+    // next against SSAA's own change (native TAA 2.7 %). A floor of 0.85 (the clipping of a moving pixel is separate): 4.3 %, the whole
+    // image's difference from SSAA unchanged
+    float feedback = mix(u_Feedback, 0.85, clamp(speed / 16.0, 0.0, 1.0));
     // While still: the weighted mean of the samples since the camera stopped (each sample's weight is its closeness to the output pixel,
     // the accumulated weight at most 15.5). When the game starts / stops the history settles to this position's mean in half a second.
     // The update used to be a fixed 0.96 x closeness: output pixels with no sample falling near them changed slowly for 2 seconds (the
