@@ -563,7 +563,11 @@ void main()
     // accumulation, no particle / light freeze and no flicker hold, and the gaps between the cubes faded to half for half a second after
     // every shot (with the muzzle smoke over them). The nearest motion-flagged sample of the 3x3 must be that slow too
     bool microObject = false;
-    if (objectVelocity && exactObject && length(velocity * inSize) < 0.1)
+    // Only while the camera is still: a camera-attached object (the pistol and the arms) hardly moves on the screen while the camera
+    // still moves (walking, then stopping for ~1 s): treated like a still surface its history was taken as the ground's behind it, and
+    // for about a second after stopping the weapon and hands looked eaten into dots (TAA + NIS, TAA + CAS; native TAA and SSAA were
+    // clean). Pistol and arms vs SSAA after walking and stopping: 2.65 levels off (the worst frame 4.68) -> 1.90 (2.60)
+    if (objectVelocity && exactObject && u_CameraStill == 1 && length(velocity * inSize) < 0.1)
     {
         microObject = true;
         if (moving && movTex != closestTex)

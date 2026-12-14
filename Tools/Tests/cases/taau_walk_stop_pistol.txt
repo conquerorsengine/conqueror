@@ -1,0 +1,62 @@
+# template: fps
+# 14 December (the user, TAA + NIS and TAA + CAS, videos of 14 December): walking with W / S and stopping, the pistol and the arms looked eaten into
+# dots and patches for about a second (native TAA and SSAA were clean). The pistol and arms hardly move on the screen while the camera
+# still moves for a moment after the keys are released; TAA + NIS (our TAAU) took such an object (exact velocity under 0.1 internal pixels) for
+# a still surface, and its history came from the ground behind it. The rule now holds only while the camera is still. Check: the share of
+# pixels in the pistol and arms' region more than 24 levels off a 2x2 SSAA recording of the same walk (fixed step, seeded): up to 4.3 %
+# before at frames 56-64 after the stop, 1.1 % now (native TAA 0.7 %)
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/walkstop_ssaa 200
+key_down W
+wait 40
+key_up W
+wait 50
+key_down S
+wait 40
+key_up S
+wait 70
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/walkstop_tnis 200
+key_down W
+wait 40
+key_up W
+wait 50
+key_down S
+wait 40
+key_up S
+wait 70
+stop
+wait 10
+image_diff {work}/walkstop_ssaa_60.png {work}/walkstop_tnis_60.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
+image_diff {work}/walkstop_ssaa_64.png {work}/walkstop_tnis_64.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
+image_diff {work}/walkstop_ssaa_164.png {work}/walkstop_tnis_164.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
+quit
