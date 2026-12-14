@@ -72,7 +72,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.Height = 720;
 
     std::filesystem::path projectPath = Conqueror::Runtime::FindProjectPath(args);
-    // Portable game package (264): ConquerorsRuntime <game>.cqspace, or a double-click through the file association
+    // Portable game package (264): conquerorsruntime <game>.cqspace, or a double-click through the file association
     std::filesystem::path packagePath;
     std::error_code ec;
     if (Conqueror::GamePackage::IsPackagePath(projectPath.string()) && std::filesystem::is_regular_file(projectPath, ec))

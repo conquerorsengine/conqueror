@@ -98,8 +98,21 @@ jobs:
         shell: bash
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          # Python (the executables are linked against python3NN.dll, the one of this runner): the official embeddable package of the SAME version next to
+          # them (python3NN.dll, the standard library as python3NN.zip, the extension modules), so a Windows without Python opens the editor
+          # and the Python scripts work ("python314.dll was not found" in 0.58.0)
+          PYV=$(python -c "import platform; print(platform.python_version())")
+          curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%rc*}/python-$PYV-embed-amd64.zip" || curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%[a-z]*}/python-$PYV-embed-amd64.zip"
+          python -c "import sys, zipfile; zipfile.ZipFile('embed.zip').extractall(sys.argv[1])" $BIN
+          rm -f $BIN/python.exe $BIN/pythonw.exe
+          # The Visual C++ runtime next to the executables (app-local): a Windows without the "Visual C++ Redistributable" says "VCRUNTIME140.dll was not found"
+          CRT=$(ls -d "/c/Program Files/Microsoft Visual Studio/2022"/*/VC/Redist/MSVC/*/x64/Microsoft.VC143.CRT | tail -1)
+          cp "$CRT"/*.dll $BIN/
+          test -f $BIN/vcruntime140.dll && test -f $BIN/vcruntime140_1.dll && test -f $BIN/msvcp140.dll
+          # Every DLL the executables import must be in the folder or belong to Windows: a missing one stops the release
+          python Tools/Release/check_imports.py $BIN
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
-          mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll player/bin/ 2>/dev/null || true
+          mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows
       - name: Installer (Inno Setup)
         shell: bash
@@ -260,7 +273,13 @@ jobs:
           cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
             -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
           cmake --build build-hurd --target ConquerorRuntime --parallel
-          python3 Tools/Release/package.py module hurd --host any --out dist --add build-hurd/bin/conquerorsruntime=player/gnu-hurd/bin/conquerorsruntime
+          mkdir -p raw/player/gnu-hurd/bin raw/player/gnu-hurd/lib
+          cp build-hurd/bin/conquerorsruntime raw/player/gnu-hurd/bin/
+          cp -a build-hurd/lib/*.so* raw/player/gnu-hurd/lib/
+          test -f raw/player/gnu-hurd/lib/libEngine.so
+          python3 Tools/Release/package.py module hurd --host any --out dist --add raw/player/gnu-hurd=player/gnu-hurd
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          tar -czf dist/conquerorsruntime-$VER-gnu-hurd-x86_64.tar.gz -C raw/player/gnu-hurd .
       - uses: actions/upload-artifact@v4
         with: { name: dist-hurd, path: dist, retention-days: 3 }
 
@@ -276,14 +295,24 @@ jobs:
           mem: 12288
           prepare: |
             pkg install -y cmake ninja pkgconf python3 xorgproto libX11 libXrandr libXinerama libXcursor libXi libXext \
-              libxkbcommon wayland wayland-protocols evdev-proto
+              libxkbcommon wayland wayland-protocols evdev-proto gtk3
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
             cmake --build build --target ConquerorRuntime
+            # The editor (Hub + editor + tools): a failure here does not stop the player; the result is in the log (EDITOR BUILD FAILED)
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
           mkdir -p raw/player/freebsd/bin && cp build/bin/conquerorsruntime raw/player/freebsd/bin/
           mkdir -p raw/player/freebsd/lib && cp -a build/lib/*.so* raw/player/freebsd/lib/ 2>/dev/null || true
+          test -f raw/player/freebsd/lib/libEngine.so
+          VER=$(grep '#define CQ_ENGINE_VERSION ' Engine/src/Core/Base/Version.h | cut -d'"' -f2)
+          tar -czf raw/conquerorsruntime-$VER-freebsd-x86_64.tar.gz -C raw/player/freebsd .
+          if [ -f build-ed/bin/conquerorsengine ]; then
+            python3 Tools/Release/package.py editor --bin build-ed/bin --lib build-ed/lib --host freebsd-x86_64 --out raw --channel $CHANNEL --zip
+          else
+            echo "::warning::the freebsd editor did not build (see the build step)"
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-freebsd, path: raw, retention-days: 3 }
 
@@ -301,10 +330,19 @@ jobs:
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
             cmake --build build --target ConquerorRuntime
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
           mkdir -p raw/player/openbsd/bin && cp build/bin/conquerorsruntime raw/player/openbsd/bin/
           mkdir -p raw/player/openbsd/lib && cp -a build/lib/*.so* raw/player/openbsd/lib/ 2>/dev/null || true
+          test -f raw/player/openbsd/lib/libEngine.so
+          VER=$(grep '#define CQ_ENGINE_VERSION ' Engine/src/Core/Base/Version.h | cut -d'"' -f2)
+          tar -czf raw/conquerorsruntime-$VER-openbsd-x86_64.tar.gz -C raw/player/openbsd .
+          if [ -f build-ed/bin/conquerorsengine ]; then
+            python3 Tools/Release/package.py editor --bin build-ed/bin --lib build-ed/lib --host openbsd-x86_64 --out raw --channel $CHANNEL --zip
+          else
+            echo "::warning::the openbsd editor did not build (see the build step)"
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-openbsd, path: raw, retention-days: 3 }
 
@@ -326,10 +364,19 @@ jobs:
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
             cmake --build build --target ConquerorRuntime
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
           mkdir -p raw/player/netbsd/bin && cp build/bin/conquerorsruntime raw/player/netbsd/bin/
           mkdir -p raw/player/netbsd/lib && cp -a build/lib/*.so* raw/player/netbsd/lib/ 2>/dev/null || true
+          test -f raw/player/netbsd/lib/libEngine.so
+          VER=$(grep '#define CQ_ENGINE_VERSION ' Engine/src/Core/Base/Version.h | cut -d'"' -f2)
+          tar -czf raw/conquerorsruntime-$VER-netbsd-x86_64.tar.gz -C raw/player/netbsd .
+          if [ -f build-ed/bin/conquerorsengine ]; then
+            python3 Tools/Release/package.py editor --bin build-ed/bin --lib build-ed/lib --host netbsd-x86_64 --out raw --channel $CHANNEL --zip
+          else
+            echo "::warning::the netbsd editor did not build (see the build step)"
+          fi
       - uses: actions/upload-artifact@v4
         with: { name: raw-bsd-netbsd, path: raw, retention-days: 3 }
 
@@ -424,6 +471,8 @@ jobs:
         run: |
           python3 Tools/Release/package.py module linux-extra --host any --out dist --add raw-linux-extra/player=player
           python3 Tools/Release/package.py module bsd --host any --out dist --add raw-bsd/player=player
+          cp raw-bsd/conquerorsruntime-*.tar.gz dist/
+          cp raw-bsd/conquerorsengine-*.tar.gz raw-bsd/conquerorsengine-*.zip dist/ 2>/dev/null || true
       - name: Manifest
         run: python3 Tools/Release/make_manifest.py --dist dist --channel $CHANNEL --commit $GITHUB_SHA
       - name: Keep the files (dry run)

@@ -704,7 +704,7 @@ namespace Conqueror::Editor
 
     bool BuildPipeline::Launch(const fs::path& executable, std::string* error)
     {
-        // The portable game package: the player next to the editor (ConquerorsRuntime <package>)
+        // The portable game package: the player next to the editor (conquerorsruntime <package>)
         if (executable.extension() == GamePackage::Extension)
         {
             std::error_code ec;

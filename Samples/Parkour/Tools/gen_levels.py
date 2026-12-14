@@ -11,7 +11,7 @@ jump platforms. Each piece also emits its autopilot route and its tutorial hints
 completed by the autopilot (the automated tests do exactly that).
 
 Then, in the editor (or headless):
-    CQ_AUTOMATION=Tools/Levels/build_levels.txt ConquerorsEngine Samples/Parkour
+    CQ_AUTOMATION=Tools/Levels/build_levels.txt conquerorsengine Samples/Parkour
 """
 import json
 import os

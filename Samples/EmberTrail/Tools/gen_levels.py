@@ -7,7 +7,7 @@ usage: gen_levels.py
    a level that cannot be finished stops the script.
 2. Writes Tools/Levels/<Scene>.cqs (scene builders) + Tools/Levels/Menu.cqs + Tools/Levels/build_levels.txt.
    The recorded solution goes into the scene (EmberGame.demo) for the autopilot and the tests.
-3. Build the scenes in the editor:  CQ_AUTOMATION=Tools/Levels/build_levels.txt ConquerorsEngine Samples/EmberTrail
+3. Build the scenes in the editor:  CQ_AUTOMATION=Tools/Levels/build_levels.txt conquerorsengine Samples/EmberTrail
 """
 import json
 import os

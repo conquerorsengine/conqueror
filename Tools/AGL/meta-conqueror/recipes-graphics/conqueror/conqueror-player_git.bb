@@ -29,7 +29,7 @@ OECMAKE_TARGET_COMPILE = "ConquerorRuntime"
 
 do_install() {
     install -d ${D}${libexecdir}/conqueror
-    install -m 0755 ${B}/bin/ConquerorsRuntime ${D}${libexecdir}/conqueror/conqueror-player
+    install -m 0755 ${B}/bin/conquerorsruntime ${D}${libexecdir}/conqueror/conqueror-player
 }
 
 FILES:${PN} = "${libexecdir}/conqueror"

@@ -1,10 +1,10 @@
 # Makes .cqspace files open with the Conqueror Player (264): only for this user (HKCU, no administrator rights needed).
-# usage: powershell -ExecutionPolicy Bypass -File Tools\Windows\register-cqspace.ps1 <the ConquerorsRuntime.exe folder>
+# usage: powershell -ExecutionPolicy Bypass -File Tools\Windows\register-cqspace.ps1 <the conquerorsruntime.exe folder>
 param([Parameter(Mandatory = $true)][string]$Bin)
-# 395: the new name is ConquerorsRuntime.exe; ConquerorRuntime.exe in old versions
-$exe = Join-Path (Resolve-Path $Bin) "ConquerorsRuntime.exe"
+# 395: the new name is conquerorsruntime.exe; ConquerorRuntime.exe in old versions
+$exe = Join-Path (Resolve-Path $Bin) "conquerorsruntime.exe"
 if (-not (Test-Path $exe)) { $exe = Join-Path (Resolve-Path $Bin) "ConquerorRuntime.exe" }
-if (-not (Test-Path $exe)) { Write-Error "no ConquerorsRuntime.exe in $Bin"; exit 1 }
+if (-not (Test-Path $exe)) { Write-Error "no conquerorsruntime.exe in $Bin"; exit 1 }
 $classes = "HKCU:\Software\Classes"
 New-Item -Path "$classes\.cqspace" -Force | Out-Null
 Set-ItemProperty -Path "$classes\.cqspace" -Name "(Default)" -Value "ConquerorEngine.Game"

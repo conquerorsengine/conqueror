@@ -454,7 +454,7 @@ namespace Conqueror::Editor
         if (!enginePath.empty() && fs::exists(enginePath, ec))
             m_LaunchCommand = "\"" + enginePath + "\" \"" + project.Path.string() + "\"";
         else
-            CQ_CORE_ERROR("[Hub] The editor (ConquerorsEngine) was not found at {0}", enginePath);
+            CQ_CORE_ERROR("[Hub] The editor (conquerorsengine) was not found at {0}", enginePath);
         m_ShouldClose = true;
     }
 

@@ -241,7 +241,7 @@ namespace Conqueror::PlatformModules
         // it on every platform
         if (platform == "Portable Game (.cqspace)")
             return Make(platform, Status::Ready, "Engine only (no compiler or SDK needed)",
-                        "Writes Builds/<Game>.cqspace, which the Conqueror player (ConquerorsRuntime) opens on every platform it runs on");
+                        "Writes Builds/<Game>.cqspace, which the Conqueror player (conquerorsruntime) opens on every platform it runs on");
         if (platform == "Windows")
         {
             if (host == "Windows")

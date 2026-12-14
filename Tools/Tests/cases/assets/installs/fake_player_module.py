@@ -26,7 +26,7 @@ else:
         sys.exit(f"a real {module_id} module is installed here; not touching it")
     player = os.path.join(module, "player", key, "bin")
     os.makedirs(player, exist_ok=True)
-    shutil.copy2(os.path.join(bin_dir, "ConquerorRuntime"), os.path.join(player, exe_name))
+    shutil.copy2(os.path.join(bin_dir, "conquerorsruntime"), os.path.join(player, exe_name))
     if exe_name.endswith(".exe"):
         open(os.path.join(player, "fake.dll"), "wb").write(b"MZ fake")
     else:
