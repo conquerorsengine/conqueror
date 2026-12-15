@@ -343,11 +343,13 @@ jobs:
         with:
           mem: 12288
           prepare: |
-            pkg_add -I cmake ninja pkgconf gtk+3
+            pkg_add -I cmake ninja
+            # GTK3 for the editor's file dialogs: a failure here must not stop the player build
+            pkg_add -I gtk+3 || true
           run: |
-            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON
             cmake --build build --target ConquerorRuntime
-            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-ed || echo "EDITOR BUILD FAILED"
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
           mkdir -p raw/player/openbsd/bin && cp build/bin/conquerorsruntime raw/player/openbsd/bin/
@@ -374,14 +376,16 @@ jobs:
           mem: 12288
           prepare: |
             /usr/sbin/pkg_add pkgin || true
-            pkgin -y install cmake ninja-build pkgconf gtk3+
+            pkgin -y install cmake ninja-build
+            # pkg-config + GTK3 for the editor's file dialogs: a failure here must not stop the player build
+            pkgin -y install pkgconf gtk3+ || true
             for set in xbase xcomp; do
               ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /
             done
           run: |
-            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
             cmake --build build --target ConquerorRuntime
-            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed || echo "EDITOR BUILD FAILED"
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
           mkdir -p raw/player/netbsd/bin && cp build/bin/conquerorsruntime raw/player/netbsd/bin/
