@@ -36,6 +36,13 @@ def imports(path):
         o += 20
     return names
 
+def subsystem(path):
+    with open(path, "rb") as f:
+        d = f.read(4096)
+    pe = struct.unpack_from("<I", d, 0x3C)[0]
+    return struct.unpack_from("<H", d, pe + 24 + 68)[0]   # 2 = Windows GUI, 3 = console
+
+
 def main():
     folder = sys.argv[1]
     present = {f.lower() for f in os.listdir(folder)}
@@ -49,6 +56,10 @@ def main():
             if low in present or base in SYSTEM or low.startswith(("api-ms-win-", "ext-ms-win-")):
                 continue
             bad.append(f"{f} -> {dll}")
+    for name in ("conquerorsengine.exe", "conquerorslauncher.exe", "conquerorsruntime.exe"):
+        path = os.path.join(folder, name)
+        if os.path.exists(path) and subsystem(path) != 2:
+            bad.append(f"{name} is a console program (a black terminal window opens with it); it must be a GUI program")
     if bad:
         print("MISSING DLLs (not in the folder, not a Windows system DLL):")
         print("\n".join("  " + b for b in bad))
