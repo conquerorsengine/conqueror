@@ -1,0 +1,16 @@
+# sample-project: Parkour
+timeout 300
+wait 60
+open_scene Assets/Scenes/Menu.cqscene
+wait 30
+click_item Game
+play
+wait 120
+click_item Viewport
+wait 60
+screenshot_frames {work}/tab370_parkour/g 30
+click_item Game
+wait 40
+stop
+wait 5
+quit

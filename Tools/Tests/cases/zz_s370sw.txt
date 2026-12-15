@@ -1,0 +1,63 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player -10 0.9 1
+wait 4
+script set Player@FirstPersonShooter yaw float 8
+script set Player@FirstPersonShooter pitch float -6
+wait 90
+record_start png fixed fps=60 out={work}/s370sw
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 0
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 1
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 1
+cvar r.Upscaler 2
+wait 20
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 20
+record_stop
+wait 5
+stop
+wait 5
+quit

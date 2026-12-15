@@ -1,0 +1,26 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+cvar r.TAADebug 1
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/wkd 130
+key_down W
+wait 40
+key_up W
+wait 90
+stop
+wait 10
+quit

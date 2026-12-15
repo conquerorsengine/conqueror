@@ -1,0 +1,114 @@
+# template: fps
+timeout 2400
+fixed_step 60
+random_seed 7
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+view_option grid off
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/dph_ssaa 45
+camera_fly 0 0 25 45
+wait 60
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/dph_n0 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 151
+screenshot_frames {work}/dph_n1 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 152
+screenshot_frames {work}/dph_n2 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 153
+screenshot_frames {work}/dph_n3 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 154
+screenshot_frames {work}/dph_n4 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 155
+screenshot_frames {work}/dph_n5 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 156
+screenshot_frames {work}/dph_n6 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 157
+screenshot_frames {work}/dph_n7 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 158
+screenshot_frames {work}/dph_n8 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 159
+screenshot_frames {work}/dph_n9 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 160
+screenshot_frames {work}/dph_n10 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 161
+screenshot_frames {work}/dph_n11 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 162
+screenshot_frames {work}/dph_n12 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 163
+screenshot_frames {work}/dph_n13 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 164
+screenshot_frames {work}/dph_n14 45
+camera_fly 0 0 25 45
+wait 60
+camera 37 10 0 -0.6 0.6 0
+wait 165
+screenshot_frames {work}/dph_n15 45
+camera_fly 0 0 25 45
+wait 60
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+quit

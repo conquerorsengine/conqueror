@@ -1,0 +1,79 @@
+# template: fps
+timeout 900
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/f358y_ssaa
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/f358y_nis
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 26
+cvar r.Upscaler 3
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/f358y_fsrnis
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+entity move Player 2.5 0.9 -10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 18
+wait 120
+random_seed 7
+record_start png fixed fps=60 out={work}/f358y_fsraa
+wait 6
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+record_stop
+wait 10
+stop
+wait 5
+quit

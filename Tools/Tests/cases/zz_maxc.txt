@@ -1,0 +1,51 @@
+# template: fps
+# serial
+# 386: pressing Maximize On Play while playing froze the editor for ~0.2-0.5 s (then it grew). When the view was resized the temporal
+# history was dropped and the image was redrawn 15 times in the same frame before it was shown (the warm-up). When only the size changed,
+# native TAA's history is carried over (read with UV from the old-size texture on the first frame), TAAU's (TAA + NIS) is scaled to the new
+# size; in both the state counts as young. No frame may exceed 60 ms while maximizing and restoring (the previous build: TAA 189 / 77 ms,
+# TAA + NIS 192 / 77 ms). MSAA, EQAA, FSR AA, FSR AA + NIS (386, third part): the GPU is not waited for on targets coming back from the
+# pool (only on a new allocation), and FSR 2's warm-up restarting only because of the size is spread over the next frames; 55 ms (before:
+# MSAA 22 / 37, EQAA 43 / 42, FSR AA 59 / 63, FSR AA + NIS 93 / 49 ms). After every click it is checked that the view really grew / shrank
+timeout 600
+wait 60
+focus Game
+play
+wait 60
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+expect_game_maximized true
+frame_time expect_max 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+expect_game_maximized false
+frame_time expect_max 60
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+expect_game_maximized true
+frame_time expect_max 60
+key Escape
+wait 20
+frame_time mark
+click_item " Maximize On Play"
+wait 40
+expect_game_maximized false
+frame_time expect_max 60
+stop
+wait 10
+quit

@@ -1,0 +1,189 @@
+# template: fps
+# 361 (residual): with TAA + NIS a target's post sliding slowly in front of a wall (here Target 2 moved by 1.5 cm a frame, ~0.15 output pixels,
+# seen from 35 m so the post is thinner than an internal pixel) faded almost completely while the camera was still: in the frames no internal
+# sample hit the post the pixel went the still-camera way, its history stayed where the post had been and was averaged with frames without
+# it. The pixel of the previous frame's exact depth with the largest share of the post is now its history (weighted by the pixel's own
+# share). Measured outside the test (the post's darkness against SSAA's while sliding): before 0.58, now 0.90 (native TAA 0.82)
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player -7.2 0.9 8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 150
+random_seed 7
+screenshot_frames {work}/post361sg_ref 60
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+stop
+wait 20
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player -7.2 0.9 8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -1
+wait 150
+random_seed 7
+screenshot_frames {work}/post361sg_taa 60
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+stop
+wait 20
+#image_seq_gap_dip {work}/post361sg_ref {work}/post361sg_taa 20 58 900 520 1150 580 min 0.75
+quit

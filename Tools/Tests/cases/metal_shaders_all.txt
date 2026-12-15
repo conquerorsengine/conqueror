@@ -1,0 +1,11 @@
+# template: basic3d
+# requires: CQ_TEST_METAL
+# env: CQ_RENDERER=metal
+# 0.58 (macOS CI): every shader of the engine (Engine/src/Shaders/**/*.cqsh) compiles and links with Metal (the translation layer MtlGL + Apple's Metal
+# compiler), not only the ones the editor loads at start. Shaders Metal cannot run (compute without support, multisampled textures) are the
+# known gaps of "gpu expect_shaders_ok"
+wait 60
+gpu expect_backend Metal
+gpu compile_all_shaders
+gpu expect_shaders_ok
+quit

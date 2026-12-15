@@ -1,0 +1,18 @@
+# template: fps
+timeout 300
+fixed_step 60
+focus Viewport
+view_option grid off
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+camera 8 10 0 -30.5 4.0 -8
+wait 10
+screenshot_frames {work}/w367_a 1
+camera 8 10 0 -30.5 3.0 -8
+wait 10
+screenshot_frames {work}/w367_b 1
+camera 8 10 -15 -30.5 4.0 -8
+wait 10
+screenshot_frames {work}/w367_c 1
+quit

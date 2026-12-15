@@ -1,0 +1,37 @@
+# template: fps
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+cvar r.TAADebug 1
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/aimdbg 6
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 34
+stop
+wait 5
+quit

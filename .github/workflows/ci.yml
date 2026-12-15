@@ -206,6 +206,14 @@ jobs:
           cat ~/.cache/cq-build/regression/_Reg_metal_smoke.txt.result.txt || true
           grep -E "Metal|ERROR|CRITICAL|Graphics" build/bin/Conqueror.log | tail -40 || true
           exit 1
+      - name: Every shader links with Metal (all of Engine/src/Shaders, not only the ones loaded at start)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          CQ_TEST_METAL=1 python3 Tools/Tests/regression.py metal_shaders_all && exit 0
+          cat ~/.cache/cq-build/regression/_Reg_metal_shaders_all.txt.result.txt || true
+          grep -E "Metal|ERROR|CRITICAL|link error" build/bin/Conqueror.log | tail -60 || true
+          exit 1
       - name: Metal lighting and ray tracing tests (reflection probe, planar reflection and Ray Traced GI are sampled on Metal; ray traced reflections / AO / Path Tracing with Metal ray tracing when the GPU has it, else the compute BVH)
         if: ${{ !cancelled() }}
         timeout-minutes: 25

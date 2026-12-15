@@ -1,0 +1,91 @@
+# template: fps
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+entity move Player 0.43 0.9 11
+frame
+entity move Player 0.46 0.9 11
+frame
+entity move Player 0.49 0.9 11
+frame
+screenshot_frames {work}/aimgap_ssaa 110
+script set Player@FirstPersonShooter aimInput bool true
+wait 60
+script set Player@FirstPersonShooter aimInput bool false
+wait 50
+stop
+wait 10
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+entity move Player 0.43 0.9 11
+frame
+entity move Player 0.46 0.9 11
+frame
+entity move Player 0.49 0.9 11
+frame
+screenshot_frames {work}/aimgap_taa 110
+script set Player@FirstPersonShooter aimInput bool true
+wait 60
+script set Player@FirstPersonShooter aimInput bool false
+wait 50
+stop
+wait 10
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+entity move Player 0.43 0.9 11
+frame
+entity move Player 0.46 0.9 11
+frame
+entity move Player 0.49 0.9 11
+frame
+screenshot_frames {work}/aimgap_tnis 110
+script set Player@FirstPersonShooter aimInput bool true
+wait 60
+script set Player@FirstPersonShooter aimInput bool false
+wait 50
+stop
+wait 10
+quit

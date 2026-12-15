@@ -1,0 +1,42 @@
+# template: fps
+timeout 400
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -18.9 0.9 10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 25
+script set Player@FirstPersonShooter pitch float 12
+wait 120
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+wait 90
+screenshot {work}/p402_none.png
+wait 2
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 90
+screenshot {work}/p402_ssaa.png
+wait 2
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 90
+screenshot {work}/p402_taa.png
+wait 2
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 90
+screenshot {work}/p402_tnis.png
+wait 2
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 90
+screenshot {work}/p402_fcas.png
+wait 2
+stop
+wait 5
+quit

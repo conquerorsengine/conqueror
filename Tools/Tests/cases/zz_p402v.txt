@@ -1,0 +1,63 @@
+# template: fps
+timeout 500
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player -20 0.9 10.45
+wait 4
+script set Player@FirstPersonShooter yaw float 10
+script set Player@FirstPersonShooter pitch float 30
+wait 60
+cvar r.SSAO 1
+wait 60
+screenshot {work}/p402v_a_ao.png
+cvar r.SSAO 0
+wait 60
+screenshot {work}/p402v_a_noao.png
+cvar r.SSAO 1
+entity move Player -20 0.9 10.6
+wait 4
+script set Player@FirstPersonShooter yaw float 25
+script set Player@FirstPersonShooter pitch float 35
+wait 60
+cvar r.SSAO 1
+wait 60
+screenshot {work}/p402v_b_ao.png
+cvar r.SSAO 0
+wait 60
+screenshot {work}/p402v_b_noao.png
+cvar r.SSAO 1
+entity move Player -18.6 0.9 9.6
+wait 4
+script set Player@FirstPersonShooter yaw float 40
+script set Player@FirstPersonShooter pitch float 25
+wait 60
+cvar r.SSAO 1
+wait 60
+screenshot {work}/p402v_c_ao.png
+cvar r.SSAO 0
+wait 60
+screenshot {work}/p402v_c_noao.png
+cvar r.SSAO 1
+entity move Player -20 0.9 10.3
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 45
+wait 60
+cvar r.SSAO 1
+wait 60
+screenshot {work}/p402v_d_ao.png
+cvar r.SSAO 0
+wait 60
+screenshot {work}/p402v_d_noao.png
+cvar r.SSAO 1
+stop
+wait 5
+quit

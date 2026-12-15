@@ -1,0 +1,26 @@
+# sample-project: Parkour
+timeout 300
+fixed_step 60
+random_seed 7
+wait 60
+open_scene Assets/Scenes/Menu.cqscene
+wait 30
+focus Viewport
+view_option grid off
+view_option screen_ui off
+cvar r.AntiAliasing 3
+camera 22.0 14 8.117 0.092 9.876 -39.353
+wait 150
+screenshot {work}/m382v_p.png
+camera_spin 2.865 0 90 inplace
+wait 45
+screenshot {work}/m382v_pspin.png
+wait 50
+camera 22.0 14 -8.117 6.120 9.876 -39.353
+wait 150
+screenshot {work}/m382v_n.png
+camera_spin 2.865 0 90 inplace
+wait 45
+screenshot {work}/m382v_nspin.png
+wait 50
+quit

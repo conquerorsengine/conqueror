@@ -1,0 +1,541 @@
+# template: fps
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/agw_ssaa 100
+script set Player@FirstPersonShooter aimInput bool true
+script set Player@FirstPersonShooter yaw float 2.000
+frame
+script set Player@FirstPersonShooter yaw float 2.051
+frame
+script set Player@FirstPersonShooter yaw float 2.097
+frame
+script set Player@FirstPersonShooter yaw float 2.130
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.129
+frame
+script set Player@FirstPersonShooter yaw float 2.096
+frame
+script set Player@FirstPersonShooter yaw float 2.050
+frame
+script set Player@FirstPersonShooter yaw float 1.999
+frame
+script set Player@FirstPersonShooter yaw float 1.947
+frame
+script set Player@FirstPersonShooter yaw float 1.902
+frame
+script set Player@FirstPersonShooter yaw float 1.869
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.871
+frame
+script set Player@FirstPersonShooter yaw float 1.905
+frame
+script set Player@FirstPersonShooter yaw float 1.951
+frame
+script set Player@FirstPersonShooter yaw float 2.003
+frame
+script set Player@FirstPersonShooter yaw float 2.054
+frame
+script set Player@FirstPersonShooter yaw float 2.099
+frame
+script set Player@FirstPersonShooter yaw float 2.131
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.128
+frame
+script set Player@FirstPersonShooter yaw float 2.094
+frame
+script set Player@FirstPersonShooter yaw float 2.048
+frame
+script set Player@FirstPersonShooter yaw float 1.996
+frame
+script set Player@FirstPersonShooter yaw float 1.945
+frame
+script set Player@FirstPersonShooter yaw float 1.901
+frame
+script set Player@FirstPersonShooter yaw float 1.868
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.872
+frame
+script set Player@FirstPersonShooter yaw float 1.907
+frame
+script set Player@FirstPersonShooter yaw float 1.953
+frame
+script set Player@FirstPersonShooter yaw float 2.005
+frame
+script set Player@FirstPersonShooter yaw float 2.056
+frame
+script set Player@FirstPersonShooter yaw float 2.100
+frame
+script set Player@FirstPersonShooter yaw float 2.133
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.127
+frame
+script set Player@FirstPersonShooter yaw float 2.092
+frame
+script set Player@FirstPersonShooter yaw float 2.045
+frame
+script set Player@FirstPersonShooter yaw float 1.994
+frame
+script set Player@FirstPersonShooter yaw float 1.943
+frame
+script set Player@FirstPersonShooter yaw float 1.899
+frame
+script set Player@FirstPersonShooter yaw float 1.867
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.874
+frame
+script set Player@FirstPersonShooter yaw float 1.909
+frame
+script set Player@FirstPersonShooter yaw float 1.956
+frame
+script set Player@FirstPersonShooter yaw float 2.008
+frame
+script set Player@FirstPersonShooter yaw float 2.058
+frame
+script set Player@FirstPersonShooter yaw float 2.102
+frame
+script set Player@FirstPersonShooter yaw float 2.134
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.146
+frame
+script set Player@FirstPersonShooter yaw float 2.125
+frame
+script set Player@FirstPersonShooter yaw float 2.090
+frame
+script set Player@FirstPersonShooter yaw float 2.043
+frame
+script set Player@FirstPersonShooter yaw float 1.991
+frame
+script set Player@FirstPersonShooter yaw float 1.940
+frame
+script set Player@FirstPersonShooter yaw float 1.897
+frame
+script set Player@FirstPersonShooter yaw float 1.866
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.875
+frame
+script set Player@FirstPersonShooter yaw float 1.911
+frame
+script set Player@FirstPersonShooter yaw float 1.958
+frame
+script set Player@FirstPersonShooter yaw float 2.010
+frame
+script set Player@FirstPersonShooter yaw float 2.061
+frame
+script set Player@FirstPersonShooter yaw float 2.104
+frame
+script set Player@FirstPersonShooter yaw float 2.135
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.145
+frame
+script set Player@FirstPersonShooter yaw float 2.124
+frame
+script set Player@FirstPersonShooter yaw float 2.088
+frame
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/agw_taa 100
+script set Player@FirstPersonShooter aimInput bool true
+script set Player@FirstPersonShooter yaw float 2.000
+frame
+script set Player@FirstPersonShooter yaw float 2.051
+frame
+script set Player@FirstPersonShooter yaw float 2.097
+frame
+script set Player@FirstPersonShooter yaw float 2.130
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.129
+frame
+script set Player@FirstPersonShooter yaw float 2.096
+frame
+script set Player@FirstPersonShooter yaw float 2.050
+frame
+script set Player@FirstPersonShooter yaw float 1.999
+frame
+script set Player@FirstPersonShooter yaw float 1.947
+frame
+script set Player@FirstPersonShooter yaw float 1.902
+frame
+script set Player@FirstPersonShooter yaw float 1.869
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.871
+frame
+script set Player@FirstPersonShooter yaw float 1.905
+frame
+script set Player@FirstPersonShooter yaw float 1.951
+frame
+script set Player@FirstPersonShooter yaw float 2.003
+frame
+script set Player@FirstPersonShooter yaw float 2.054
+frame
+script set Player@FirstPersonShooter yaw float 2.099
+frame
+script set Player@FirstPersonShooter yaw float 2.131
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.128
+frame
+script set Player@FirstPersonShooter yaw float 2.094
+frame
+script set Player@FirstPersonShooter yaw float 2.048
+frame
+script set Player@FirstPersonShooter yaw float 1.996
+frame
+script set Player@FirstPersonShooter yaw float 1.945
+frame
+script set Player@FirstPersonShooter yaw float 1.901
+frame
+script set Player@FirstPersonShooter yaw float 1.868
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.872
+frame
+script set Player@FirstPersonShooter yaw float 1.907
+frame
+script set Player@FirstPersonShooter yaw float 1.953
+frame
+script set Player@FirstPersonShooter yaw float 2.005
+frame
+script set Player@FirstPersonShooter yaw float 2.056
+frame
+script set Player@FirstPersonShooter yaw float 2.100
+frame
+script set Player@FirstPersonShooter yaw float 2.133
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.127
+frame
+script set Player@FirstPersonShooter yaw float 2.092
+frame
+script set Player@FirstPersonShooter yaw float 2.045
+frame
+script set Player@FirstPersonShooter yaw float 1.994
+frame
+script set Player@FirstPersonShooter yaw float 1.943
+frame
+script set Player@FirstPersonShooter yaw float 1.899
+frame
+script set Player@FirstPersonShooter yaw float 1.867
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.874
+frame
+script set Player@FirstPersonShooter yaw float 1.909
+frame
+script set Player@FirstPersonShooter yaw float 1.956
+frame
+script set Player@FirstPersonShooter yaw float 2.008
+frame
+script set Player@FirstPersonShooter yaw float 2.058
+frame
+script set Player@FirstPersonShooter yaw float 2.102
+frame
+script set Player@FirstPersonShooter yaw float 2.134
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.146
+frame
+script set Player@FirstPersonShooter yaw float 2.125
+frame
+script set Player@FirstPersonShooter yaw float 2.090
+frame
+script set Player@FirstPersonShooter yaw float 2.043
+frame
+script set Player@FirstPersonShooter yaw float 1.991
+frame
+script set Player@FirstPersonShooter yaw float 1.940
+frame
+script set Player@FirstPersonShooter yaw float 1.897
+frame
+script set Player@FirstPersonShooter yaw float 1.866
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.875
+frame
+script set Player@FirstPersonShooter yaw float 1.911
+frame
+script set Player@FirstPersonShooter yaw float 1.958
+frame
+script set Player@FirstPersonShooter yaw float 2.010
+frame
+script set Player@FirstPersonShooter yaw float 2.061
+frame
+script set Player@FirstPersonShooter yaw float 2.104
+frame
+script set Player@FirstPersonShooter yaw float 2.135
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.145
+frame
+script set Player@FirstPersonShooter yaw float 2.124
+frame
+script set Player@FirstPersonShooter yaw float 2.088
+frame
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/agw_tnis 100
+script set Player@FirstPersonShooter aimInput bool true
+script set Player@FirstPersonShooter yaw float 2.000
+frame
+script set Player@FirstPersonShooter yaw float 2.051
+frame
+script set Player@FirstPersonShooter yaw float 2.097
+frame
+script set Player@FirstPersonShooter yaw float 2.130
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.129
+frame
+script set Player@FirstPersonShooter yaw float 2.096
+frame
+script set Player@FirstPersonShooter yaw float 2.050
+frame
+script set Player@FirstPersonShooter yaw float 1.999
+frame
+script set Player@FirstPersonShooter yaw float 1.947
+frame
+script set Player@FirstPersonShooter yaw float 1.902
+frame
+script set Player@FirstPersonShooter yaw float 1.869
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.871
+frame
+script set Player@FirstPersonShooter yaw float 1.905
+frame
+script set Player@FirstPersonShooter yaw float 1.951
+frame
+script set Player@FirstPersonShooter yaw float 2.003
+frame
+script set Player@FirstPersonShooter yaw float 2.054
+frame
+script set Player@FirstPersonShooter yaw float 2.099
+frame
+script set Player@FirstPersonShooter yaw float 2.131
+frame
+script set Player@FirstPersonShooter yaw float 2.148
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.128
+frame
+script set Player@FirstPersonShooter yaw float 2.094
+frame
+script set Player@FirstPersonShooter yaw float 2.048
+frame
+script set Player@FirstPersonShooter yaw float 1.996
+frame
+script set Player@FirstPersonShooter yaw float 1.945
+frame
+script set Player@FirstPersonShooter yaw float 1.901
+frame
+script set Player@FirstPersonShooter yaw float 1.868
+frame
+script set Player@FirstPersonShooter yaw float 1.852
+frame
+script set Player@FirstPersonShooter yaw float 1.853
+frame
+script set Player@FirstPersonShooter yaw float 1.872
+frame
+script set Player@FirstPersonShooter yaw float 1.907
+frame
+script set Player@FirstPersonShooter yaw float 1.953
+frame
+script set Player@FirstPersonShooter yaw float 2.005
+frame
+script set Player@FirstPersonShooter yaw float 2.056
+frame
+script set Player@FirstPersonShooter yaw float 2.100
+frame
+script set Player@FirstPersonShooter yaw float 2.133
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.147
+frame
+script set Player@FirstPersonShooter yaw float 2.127
+frame
+script set Player@FirstPersonShooter yaw float 2.092
+frame
+script set Player@FirstPersonShooter yaw float 2.045
+frame
+script set Player@FirstPersonShooter yaw float 1.994
+frame
+script set Player@FirstPersonShooter yaw float 1.943
+frame
+script set Player@FirstPersonShooter yaw float 1.899
+frame
+script set Player@FirstPersonShooter yaw float 1.867
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.874
+frame
+script set Player@FirstPersonShooter yaw float 1.909
+frame
+script set Player@FirstPersonShooter yaw float 1.956
+frame
+script set Player@FirstPersonShooter yaw float 2.008
+frame
+script set Player@FirstPersonShooter yaw float 2.058
+frame
+script set Player@FirstPersonShooter yaw float 2.102
+frame
+script set Player@FirstPersonShooter yaw float 2.134
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.146
+frame
+script set Player@FirstPersonShooter yaw float 2.125
+frame
+script set Player@FirstPersonShooter yaw float 2.090
+frame
+script set Player@FirstPersonShooter yaw float 2.043
+frame
+script set Player@FirstPersonShooter yaw float 1.991
+frame
+script set Player@FirstPersonShooter yaw float 1.940
+frame
+script set Player@FirstPersonShooter yaw float 1.897
+frame
+script set Player@FirstPersonShooter yaw float 1.866
+frame
+script set Player@FirstPersonShooter yaw float 1.851
+frame
+script set Player@FirstPersonShooter yaw float 1.854
+frame
+script set Player@FirstPersonShooter yaw float 1.875
+frame
+script set Player@FirstPersonShooter yaw float 1.911
+frame
+script set Player@FirstPersonShooter yaw float 1.958
+frame
+script set Player@FirstPersonShooter yaw float 2.010
+frame
+script set Player@FirstPersonShooter yaw float 2.061
+frame
+script set Player@FirstPersonShooter yaw float 2.104
+frame
+script set Player@FirstPersonShooter yaw float 2.135
+frame
+script set Player@FirstPersonShooter yaw float 2.149
+frame
+script set Player@FirstPersonShooter yaw float 2.145
+frame
+script set Player@FirstPersonShooter yaw float 2.124
+frame
+script set Player@FirstPersonShooter yaw float 2.088
+frame
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+stop
+wait 10
+quit

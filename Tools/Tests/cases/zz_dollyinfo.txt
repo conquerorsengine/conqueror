@@ -1,0 +1,18 @@
+timeout 300
+fixed_step 60
+random_seed 7
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+view_option grid off
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot {work}/zzd_noaa.png
+wait 5
+cvar r.AntiAliasing 7
+wait 60
+screenshot {work}/zzd_ssaa.png
+wait 5
+quit

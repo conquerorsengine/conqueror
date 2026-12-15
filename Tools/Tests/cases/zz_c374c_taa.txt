@@ -1,0 +1,202 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+wait 150
+record_start png fixed fps=60 out={work}/c374c_taa
+wait 5
+entity move Player 21.000 0.900 -21.000
+frame
+entity move Player 21.060 0.900 -21.060
+frame
+entity move Player 21.120 0.900 -21.120
+frame
+entity move Player 21.180 0.900 -21.180
+frame
+entity move Player 21.240 0.900 -21.240
+frame
+entity move Player 21.300 0.900 -21.300
+frame
+entity move Player 21.360 0.900 -21.360
+frame
+entity move Player 21.420 0.900 -21.420
+frame
+entity move Player 21.480 0.900 -21.480
+frame
+entity move Player 21.540 0.900 -21.540
+frame
+entity move Player 21.600 0.900 -21.600
+frame
+entity move Player 21.660 0.900 -21.660
+frame
+entity move Player 21.720 0.900 -21.720
+frame
+entity move Player 21.780 0.900 -21.780
+frame
+entity move Player 21.840 0.900 -21.840
+frame
+entity move Player 21.900 0.900 -21.900
+frame
+entity move Player 21.960 0.900 -21.960
+frame
+entity move Player 22.020 0.900 -22.020
+frame
+entity move Player 22.080 0.900 -22.080
+frame
+entity move Player 22.140 0.900 -22.140
+frame
+entity move Player 22.200 0.900 -22.200
+frame
+entity move Player 22.260 0.900 -22.260
+frame
+entity move Player 22.320 0.900 -22.320
+frame
+entity move Player 22.380 0.900 -22.380
+frame
+entity move Player 22.440 0.900 -22.440
+frame
+entity move Player 22.500 0.900 -22.500
+frame
+entity move Player 22.560 0.900 -22.560
+frame
+entity move Player 22.620 0.900 -22.620
+frame
+entity move Player 22.680 0.900 -22.680
+frame
+entity move Player 22.740 0.900 -22.740
+frame
+entity move Player 22.800 0.900 -22.800
+frame
+entity move Player 22.860 0.900 -22.860
+frame
+entity move Player 22.920 0.900 -22.920
+frame
+entity move Player 22.980 0.900 -22.980
+frame
+entity move Player 23.040 0.900 -23.040
+frame
+entity move Player 23.100 0.900 -23.100
+frame
+entity move Player 23.160 0.900 -23.160
+frame
+entity move Player 23.220 0.900 -23.220
+frame
+entity move Player 23.280 0.900 -23.280
+frame
+entity move Player 23.340 0.900 -23.340
+frame
+entity move Player 23.400 0.900 -23.400
+frame
+entity move Player 23.460 0.900 -23.460
+frame
+entity move Player 23.520 0.900 -23.520
+frame
+entity move Player 23.580 0.900 -23.580
+frame
+entity move Player 23.640 0.900 -23.640
+frame
+entity move Player 23.700 0.900 -23.700
+frame
+entity move Player 23.760 0.900 -23.760
+frame
+entity move Player 23.820 0.900 -23.820
+frame
+entity move Player 23.880 0.900 -23.880
+frame
+entity move Player 23.940 0.900 -23.940
+frame
+entity move Player 24.000 0.900 -24.000
+frame
+entity move Player 24.060 0.900 -24.060
+frame
+entity move Player 24.120 0.900 -24.120
+frame
+entity move Player 24.180 0.900 -24.180
+frame
+entity move Player 24.240 0.900 -24.240
+frame
+entity move Player 24.300 0.900 -24.300
+frame
+entity move Player 24.360 0.900 -24.360
+frame
+entity move Player 24.420 0.900 -24.420
+frame
+entity move Player 24.480 0.900 -24.480
+frame
+entity move Player 24.540 0.900 -24.540
+frame
+entity move Player 24.600 0.900 -24.600
+frame
+entity move Player 24.660 0.900 -24.660
+frame
+entity move Player 24.720 0.900 -24.720
+frame
+entity move Player 24.780 0.900 -24.780
+frame
+entity move Player 24.840 0.900 -24.840
+frame
+entity move Player 24.900 0.900 -24.900
+frame
+entity move Player 24.960 0.900 -24.960
+frame
+entity move Player 25.020 0.900 -25.020
+frame
+entity move Player 25.080 0.900 -25.080
+frame
+entity move Player 25.140 0.900 -25.140
+frame
+entity move Player 25.200 0.900 -25.200
+frame
+entity move Player 25.260 0.900 -25.260
+frame
+entity move Player 25.320 0.900 -25.320
+frame
+entity move Player 25.380 0.900 -25.380
+frame
+entity move Player 25.440 0.900 -25.440
+frame
+entity move Player 25.500 0.900 -25.500
+frame
+entity move Player 25.560 0.900 -25.560
+frame
+entity move Player 25.620 0.900 -25.620
+frame
+entity move Player 25.680 0.900 -25.680
+frame
+entity move Player 25.740 0.900 -25.740
+frame
+entity move Player 25.800 0.900 -25.800
+frame
+entity move Player 25.860 0.900 -25.860
+frame
+entity move Player 25.920 0.900 -25.920
+frame
+entity move Player 25.980 0.900 -25.980
+frame
+entity move Player 26.040 0.900 -26.040
+frame
+entity move Player 26.100 0.900 -26.100
+frame
+entity move Player 26.160 0.900 -26.160
+frame
+entity move Player 26.220 0.900 -26.220
+frame
+entity move Player 26.280 0.900 -26.280
+frame
+wait 30
+record_stop
+wait 5
+stop
+wait 5
+quit

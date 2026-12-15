@@ -1,0 +1,24 @@
+# template: fps
+timeout 600
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+view_option grid off
+render_setting Post.AmbientOcclusion 1
+render_setting Post.AORadius 0.5
+render_setting Post.AOIntensity 0.4
+render_setting Post.AOPower 4
+render_setting Post.AOFullResolution 1
+shading ao
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+camera 37 10 0 -0.6 0.6 0
+wait 150
+screenshot_frames {work}/aost_taa 40
+cvar r.Upscaler 3
+wait 150
+screenshot_frames {work}/aost_tnis 40
+cvar r.Upscaler 0
+camera_fly 0 0 25 45
+wait 60
+quit

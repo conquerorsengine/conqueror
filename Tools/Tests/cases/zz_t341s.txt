@@ -1,0 +1,20 @@
+# template: fps
+# 341: in the Viewport with TAA + NIS, looking along the boundary wall from above it, after a sudden turn the wall top blurred at once and
+# sharpened over half a second (the user's images 20-21). During motion the history is resampled and blurred every frame and a sharpness
+# boost makes up for it; the boost went away all at once on the stopping frame, and since the blurred history also counted as 4 samples it
+# was withdrawn slowly (high frequency 3.54 while turning, 2.84 when stopping, 3.20 over 30 frames). Now on the first still frame the new
+# sample enters with at least half the weight and the sharpness boost fades at the history's settling rate (8 / (8 + n), zero at 90 frames):
+# 3.54 -> 3.65 -> 3.37 -> 3.26, then flat. Measure: the smallest ratio of the high frequency over the 50 frames after the turn to that at
+# frame 100 (old 0.85, new 1.00)
+timeout 400
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 14 18 0 -28 3 0
+wait 120
+camera_spin 400 0 8 inplace
+screenshot_frames {work}/t341x 110
+wait 120
+quit

@@ -1,0 +1,15 @@
+# template: tpsshooter
+timeout 400
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 240
+pause
+wait 10
+screenshot_frames {work}/p392/g 64
+wait 80
+stop
+wait 5
+quit

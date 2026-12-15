@@ -1,0 +1,8 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# 0.58: every shader of the engine (Engine/src/Shaders/**/*.cqsh, not only the ones the editor loads at start) compiles and links on this back end;
+# on the Windows runner (Direct3D 11 + FXC) and on macOS (Metal) the same command runs in the CI smoke tests
+wait 60
+gpu compile_all_shaders
+gpu expect_shaders_ok
+quit

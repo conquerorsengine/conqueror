@@ -1,0 +1,368 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+entity move Player -11 0.9 14
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 90
+record_start png fixed fps=60 out={work}/s370
+entity move Player -11 0.9 14.000
+wait 1
+entity move Player -11 0.9 13.910
+wait 1
+entity move Player -11 0.9 13.820
+wait 1
+entity move Player -11 0.9 13.730
+wait 1
+entity move Player -11 0.9 13.640
+wait 1
+entity move Player -11 0.9 13.550
+wait 1
+entity move Player -11 0.9 13.460
+wait 1
+entity move Player -11 0.9 13.370
+wait 1
+entity move Player -11 0.9 13.280
+wait 1
+entity move Player -11 0.9 13.190
+wait 1
+entity move Player -11 0.9 13.100
+wait 1
+entity move Player -11 0.9 13.010
+wait 1
+entity move Player -11 0.9 12.920
+wait 1
+entity move Player -11 0.9 12.830
+wait 1
+entity move Player -11 0.9 12.740
+wait 1
+entity move Player -11 0.9 12.650
+wait 1
+entity move Player -11 0.9 12.560
+wait 1
+entity move Player -11 0.9 12.470
+wait 1
+entity move Player -11 0.9 12.380
+wait 1
+entity move Player -11 0.9 12.290
+wait 1
+entity move Player -11 0.9 12.200
+wait 1
+entity move Player -11 0.9 12.110
+wait 1
+entity move Player -11 0.9 12.020
+wait 1
+entity move Player -11 0.9 11.930
+wait 1
+entity move Player -11 0.9 11.840
+wait 1
+entity move Player -11 0.9 11.750
+wait 1
+entity move Player -11 0.9 11.660
+wait 1
+entity move Player -11 0.9 11.570
+wait 1
+entity move Player -11 0.9 11.480
+wait 1
+entity move Player -11 0.9 11.390
+wait 1
+entity move Player -11 0.9 11.300
+wait 1
+entity move Player -11 0.9 11.210
+wait 1
+entity move Player -11 0.9 11.120
+wait 1
+entity move Player -11 0.9 11.030
+wait 1
+entity move Player -11 0.9 10.940
+wait 1
+entity move Player -11 0.9 10.850
+wait 1
+entity move Player -11 0.9 10.760
+wait 1
+entity move Player -11 0.9 10.670
+wait 1
+entity move Player -11 0.9 10.580
+wait 1
+entity move Player -11 0.9 10.490
+wait 1
+entity move Player -11 0.9 10.400
+wait 1
+entity move Player -11 0.9 10.310
+wait 1
+entity move Player -11 0.9 10.220
+wait 1
+entity move Player -11 0.9 10.130
+wait 1
+entity move Player -11 0.9 10.040
+wait 1
+entity move Player -11 0.9 9.950
+wait 1
+entity move Player -11 0.9 9.860
+wait 1
+entity move Player -11 0.9 9.770
+wait 1
+entity move Player -11 0.9 9.680
+wait 1
+entity move Player -11 0.9 9.590
+wait 1
+entity move Player -11 0.9 9.500
+wait 1
+entity move Player -11 0.9 9.410
+wait 1
+entity move Player -11 0.9 9.320
+wait 1
+entity move Player -11 0.9 9.230
+wait 1
+entity move Player -11 0.9 9.140
+wait 1
+entity move Player -11 0.9 9.050
+wait 1
+entity move Player -11 0.9 8.960
+wait 1
+entity move Player -11 0.9 8.870
+wait 1
+entity move Player -11 0.9 8.780
+wait 1
+entity move Player -11 0.9 8.690
+wait 1
+entity move Player -11 0.9 8.600
+wait 1
+entity move Player -11 0.9 8.510
+wait 1
+entity move Player -11 0.9 8.420
+wait 1
+entity move Player -11 0.9 8.330
+wait 1
+entity move Player -11 0.9 8.240
+wait 1
+entity move Player -11 0.9 8.150
+wait 1
+entity move Player -11 0.9 8.060
+wait 1
+entity move Player -11 0.9 7.970
+wait 1
+entity move Player -11 0.9 7.880
+wait 1
+entity move Player -11 0.9 7.790
+wait 1
+entity move Player -11 0.9 7.700
+wait 1
+entity move Player -11 0.9 7.610
+wait 1
+entity move Player -11 0.9 7.520
+wait 1
+entity move Player -11 0.9 7.430
+wait 1
+entity move Player -11 0.9 7.340
+wait 1
+entity move Player -11 0.9 7.250
+wait 1
+entity move Player -11 0.9 7.160
+wait 1
+entity move Player -11 0.9 7.070
+wait 1
+entity move Player -11 0.9 6.980
+wait 1
+entity move Player -11 0.9 6.890
+wait 1
+entity move Player -11 0.9 6.800
+wait 1
+entity move Player -11 0.9 6.710
+wait 1
+entity move Player -11 0.9 6.620
+wait 1
+entity move Player -11 0.9 6.530
+wait 1
+entity move Player -11 0.9 6.440
+wait 1
+entity move Player -11 0.9 6.350
+wait 1
+entity move Player -11 0.9 6.260
+wait 1
+entity move Player -11 0.9 6.170
+wait 1
+entity move Player -11 0.9 6.080
+wait 1
+entity move Player -11 0.9 5.990
+wait 1
+entity move Player -11 0.9 5.900
+wait 1
+entity move Player -11 0.9 5.810
+wait 1
+entity move Player -11 0.9 5.720
+wait 1
+entity move Player -11 0.9 5.630
+wait 1
+entity move Player -11 0.9 5.540
+wait 1
+entity move Player -11 0.9 5.450
+wait 1
+entity move Player -11 0.9 5.360
+wait 1
+entity move Player -11 0.9 5.270
+wait 1
+entity move Player -11 0.9 5.180
+wait 1
+entity move Player -11 0.9 5.090
+wait 1
+entity move Player -11 0.9 5.000
+wait 1
+entity move Player -11 0.9 4.910
+wait 1
+entity move Player -11 0.9 4.820
+wait 1
+entity move Player -11 0.9 4.730
+wait 1
+entity move Player -11 0.9 4.640
+wait 1
+entity move Player -11 0.9 4.550
+wait 1
+entity move Player -11 0.9 4.460
+wait 1
+entity move Player -11 0.9 4.370
+wait 1
+entity move Player -11 0.9 4.280
+wait 1
+entity move Player -11 0.9 4.190
+wait 1
+entity move Player -11 0.9 4.100
+wait 1
+entity move Player -11 0.9 4.010
+wait 1
+entity move Player -11 0.9 3.920
+wait 1
+entity move Player -11 0.9 3.830
+wait 1
+entity move Player -11 0.9 3.740
+wait 1
+entity move Player -11 0.9 3.650
+wait 1
+entity move Player -11 0.9 3.560
+wait 1
+entity move Player -11 0.9 3.470
+wait 1
+entity move Player -11 0.9 3.380
+wait 1
+entity move Player -11 0.9 3.290
+wait 1
+entity move Player -11 0.9 3.200
+wait 1
+entity move Player -11 0.9 3.110
+wait 1
+entity move Player -11 0.9 3.020
+wait 1
+entity move Player -11 0.9 2.930
+wait 1
+entity move Player -11 0.9 2.840
+wait 1
+entity move Player -11 0.9 2.750
+wait 1
+entity move Player -11 0.9 2.660
+wait 1
+entity move Player -11 0.9 2.570
+wait 1
+entity move Player -11 0.9 2.480
+wait 1
+entity move Player -11 0.9 2.390
+wait 1
+entity move Player -11 0.9 2.300
+wait 1
+entity move Player -11 0.9 2.210
+wait 1
+entity move Player -11 0.9 2.120
+wait 1
+entity move Player -11 0.9 2.030
+wait 1
+entity move Player -11 0.9 1.940
+wait 1
+entity move Player -11 0.9 1.850
+wait 1
+entity move Player -11 0.9 1.760
+wait 1
+entity move Player -11 0.9 1.670
+wait 1
+entity move Player -11 0.9 1.580
+wait 1
+entity move Player -11 0.9 1.490
+wait 1
+entity move Player -11 0.9 1.400
+wait 1
+entity move Player -11 0.9 1.310
+wait 1
+entity move Player -11 0.9 1.220
+wait 1
+entity move Player -11 0.9 1.130
+wait 1
+entity move Player -11 0.9 1.040
+wait 1
+entity move Player -11 0.9 0.950
+wait 1
+entity move Player -11 0.9 0.860
+wait 1
+entity move Player -11 0.9 0.770
+wait 1
+entity move Player -11 0.9 0.680
+wait 1
+entity move Player -11 0.9 0.590
+wait 1
+entity move Player -11 0.9 0.500
+wait 1
+entity move Player -11 0.9 0.410
+wait 1
+entity move Player -11 0.9 0.320
+wait 1
+entity move Player -11 0.9 0.230
+wait 1
+entity move Player -11 0.9 0.140
+wait 1
+entity move Player -11 0.9 0.050
+wait 1
+entity move Player -11 0.9 -0.040
+wait 1
+entity move Player -11 0.9 -0.130
+wait 1
+entity move Player -11 0.9 -0.220
+wait 1
+entity move Player -11 0.9 -0.310
+wait 1
+entity move Player -11 0.9 -0.400
+wait 1
+entity move Player -11 0.9 -0.490
+wait 1
+entity move Player -11 0.9 -0.580
+wait 1
+entity move Player -11 0.9 -0.670
+wait 1
+entity move Player -11 0.9 -0.760
+wait 1
+entity move Player -11 0.9 -0.850
+wait 1
+entity move Player -11 0.9 -0.940
+wait 1
+entity move Player -11 0.9 -1.030
+wait 1
+entity move Player -11 0.9 -1.120
+wait 1
+entity move Player -11 0.9 -1.210
+wait 1
+entity move Player -11 0.9 -1.300
+wait 1
+entity move Player -11 0.9 -1.390
+wait 1
+entity move Player -11 0.9 -1.480
+wait 1
+wait 30
+record_stop
+wait 5
+stop
+wait 5
+quit

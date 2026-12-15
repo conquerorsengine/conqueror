@@ -1,0 +1,45 @@
+# template: fps
+# 371 (the user's images 48-50): with FSR AA + CAS (FSR 2 upscales from 67 % and sharpens with RCAS), standing on the high platform and
+# looking at the targets in front of the north wall, the wall's top and bottom edges looked dotted, floor lines stepped and the targets'
+# rings formed a cross-shaped moire. FSR 2 narrowed its reconstruction kernel by the whole upscale factor: the next render samples fell
+# into the Lanczos kernel's negative lobe, depending on where each output pixel sits on the render grid (a 3-pixel pattern at 1.5x),
+# and a high-contrast edge came out 10-23 levels too dark in dots. The kernel is now narrowed by half the factor. Check: edge pixels of
+# the SSAA reference in the wall band (5x5 range 40 and more) that the FSR AA + CAS image misses by more than 16 levels, still camera:
+# 543 per frame before, 184 now
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 28
+render_setting Post.SSAAScale 4
+cvar r.Upscaler 0
+entity move Player -11 3.9 -12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 200
+record_start png fixed fps=60 out={work}/e371_og4
+wait 30
+record_stop
+wait 10
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player -11 3.9 -12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 200
+record_start png fixed fps=60 out={work}/e371_tnis
+wait 30
+record_stop
+wait 10
+stop
+wait 5
+quit

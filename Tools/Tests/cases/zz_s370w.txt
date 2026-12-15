@@ -1,0 +1,67 @@
+# template: fps
+timeout 600
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+entity move Player -10 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -5
+wait 60
+record_start png fps=60 out={work}/s370w
+key_down W
+wait 60
+key_down LeftShift
+wait 50
+key_up LeftShift
+wait 40
+key_up W
+key_down A
+wait 30
+key_up A
+key_down D
+wait 30
+key_up D
+script set Player@FirstPersonShooter yaw float 0
+wait 2
+script set Player@FirstPersonShooter yaw float 4
+wait 2
+script set Player@FirstPersonShooter yaw float 8
+wait 2
+script set Player@FirstPersonShooter yaw float 12
+wait 2
+script set Player@FirstPersonShooter yaw float 16
+wait 2
+script set Player@FirstPersonShooter yaw float 20
+wait 2
+script set Player@FirstPersonShooter yaw float 24
+wait 2
+script set Player@FirstPersonShooter yaw float 28
+wait 2
+script set Player@FirstPersonShooter yaw float 32
+wait 2
+script set Player@FirstPersonShooter yaw float 36
+wait 2
+script set Player@FirstPersonShooter yaw float 40
+wait 2
+script set Player@FirstPersonShooter yaw float 44
+wait 2
+script set Player@FirstPersonShooter yaw float 48
+wait 2
+script set Player@FirstPersonShooter yaw float 52
+wait 2
+script set Player@FirstPersonShooter yaw float 56
+wait 2
+key_down W
+wait 90
+key_up W
+wait 30
+record_stop
+wait 5
+stop
+wait 5
+quit

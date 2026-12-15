@@ -1,0 +1,33 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+record_start png fixed fps=60 out={work}/stH_ssaa
+wait 30
+record_stop
+wait 5
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 200
+record_start png fixed fps=60 out={work}/stH_nis
+wait 30
+record_stop
+wait 5
+stop
+wait 5
+quit

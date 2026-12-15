@@ -1,0 +1,57 @@
+# template: fps
+wait 40
+entity move Player -2 0.9 5.5
+focus Game
+cvar r.RebuildSync 0
+play
+wait 30
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 200
+record_start png fixed fps=60 out={work}/fbcur
+wait 20
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+record_stop
+wait 5
+stop
+wait 5
+quit

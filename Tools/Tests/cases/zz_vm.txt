@@ -1,0 +1,45 @@
+# template: fps
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 200
+record_start png fixed fps=60 out={work}/vm_ssaa
+wait 90
+record_stop
+wait 10
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 200
+record_start png fixed fps=60 out={work}/vm_taa
+wait 90
+record_stop
+wait 10
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 200
+record_start png fixed fps=60 out={work}/vm_tnis
+wait 90
+record_stop
+wait 10
+stop
+wait 5
+quit

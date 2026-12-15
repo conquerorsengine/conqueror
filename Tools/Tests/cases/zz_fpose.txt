@@ -1,0 +1,56 @@
+# template: fps
+timeout 400
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 26
+cvar r.Upscaler 3
+entity move Player 0 0.9 -6
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose0 1
+wait 3
+entity move Player 0 0.9 -6
+wait 4
+script set Player@FirstPersonShooter yaw float 180
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose1 1
+wait 3
+entity move Player 0 0.9 6
+wait 4
+script set Player@FirstPersonShooter yaw float 180
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose2 1
+wait 3
+entity move Player 0 0.9 12
+wait 4
+script set Player@FirstPersonShooter yaw float 180
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose3 1
+wait 3
+entity move Player 0 0.9 -12
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose4 1
+wait 3
+entity move Player 0 0.9 -12
+wait 4
+script set Player@FirstPersonShooter yaw float 180
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fpose5 1
+wait 3
+stop
+wait 10
+quit

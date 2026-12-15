@@ -1,0 +1,32 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/jmP361_nis
+wait 10
+key_down Space
+wait 4
+key_up Space
+wait 70
+key_down Space
+wait 4
+key_up Space
+wait 80
+record_stop
+wait 5
+stop
+wait 5
+quit

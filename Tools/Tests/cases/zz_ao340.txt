@@ -1,0 +1,22 @@
+# template: fps
+# 340: at its strongest settings (Radius 5 m, Intensity 4, Power 4; Unity HDRP's upper limits) SSAO showed speckled noise in the halos
+# and on the open floor (the user's images 18-19). The noise of 16 samples grew with Intensity x Power and stayed after the blur; with
+# an exponent of 4 the noisy average also came out ~10 levels too light. As Intensity x Power goes from 2 to 4, the 16-sample kernel is
+# sampled rotated 2-4 times around the normal (at most 64 samples; no change at the default and template settings). Against a
+# 256-sample reference, the RMS error in the AO view 17.7 -> 2.2, pixels off by more than 16 levels 21.8 % -> 0.04 %; the thin
+# occlusion between the cubes does not blur (a wide second blur was tried and dropped since it opened the gaps). Measure: pixels in the
+# cylinders' halos off their 3x3 median by more than 8 levels (old 0.149 % / 0.154 %, new 0.017 % / 0.008 %)
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 0
+render_setting Post.AORadius 5
+render_setting Post.AOIntensity 4
+render_setting Post.AOPower 4
+shading ao
+wait 60
+screenshot {work}/ao340.png
+viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.08
+viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.08
+shading shaded
+quit

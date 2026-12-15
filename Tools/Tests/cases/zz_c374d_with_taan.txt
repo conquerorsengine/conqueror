@@ -1,0 +1,114 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+wait 150
+record_start png fixed fps=60 out={work}/c374d_with_taan
+wait 5
+entity move Player 21.00 0.9 -21.00
+wait 1
+entity move Player 21.12 0.9 -21.12
+wait 1
+entity move Player 21.24 0.9 -21.24
+wait 1
+entity move Player 21.36 0.9 -21.36
+wait 1
+entity move Player 21.48 0.9 -21.48
+wait 1
+entity move Player 21.60 0.9 -21.60
+wait 1
+entity move Player 21.72 0.9 -21.72
+wait 1
+entity move Player 21.84 0.9 -21.84
+wait 1
+entity move Player 21.96 0.9 -21.96
+wait 1
+entity move Player 22.08 0.9 -22.08
+wait 1
+entity move Player 22.20 0.9 -22.20
+wait 1
+entity move Player 22.32 0.9 -22.32
+wait 1
+entity move Player 22.44 0.9 -22.44
+wait 1
+entity move Player 22.56 0.9 -22.56
+wait 1
+entity move Player 22.68 0.9 -22.68
+wait 1
+entity move Player 22.80 0.9 -22.80
+wait 1
+entity move Player 22.92 0.9 -22.92
+wait 1
+entity move Player 23.04 0.9 -23.04
+wait 1
+entity move Player 23.16 0.9 -23.16
+wait 1
+entity move Player 23.28 0.9 -23.28
+wait 1
+entity move Player 23.40 0.9 -23.40
+wait 1
+entity move Player 23.52 0.9 -23.52
+wait 1
+entity move Player 23.64 0.9 -23.64
+wait 1
+entity move Player 23.76 0.9 -23.76
+wait 1
+entity move Player 23.88 0.9 -23.88
+wait 1
+entity move Player 24.00 0.9 -24.00
+wait 1
+entity move Player 24.12 0.9 -24.12
+wait 1
+entity move Player 24.24 0.9 -24.24
+wait 1
+entity move Player 24.36 0.9 -24.36
+wait 1
+entity move Player 24.48 0.9 -24.48
+wait 1
+entity move Player 24.60 0.9 -24.60
+wait 1
+entity move Player 24.72 0.9 -24.72
+wait 1
+entity move Player 24.84 0.9 -24.84
+wait 1
+entity move Player 24.96 0.9 -24.96
+wait 1
+entity move Player 25.08 0.9 -25.08
+wait 1
+entity move Player 25.20 0.9 -25.20
+wait 1
+entity move Player 25.32 0.9 -25.32
+wait 1
+entity move Player 25.44 0.9 -25.44
+wait 1
+entity move Player 25.56 0.9 -25.56
+wait 1
+entity move Player 25.68 0.9 -25.68
+wait 1
+entity move Player 25.80 0.9 -25.80
+wait 1
+entity move Player 25.92 0.9 -25.92
+wait 1
+entity move Player 26.04 0.9 -26.04
+wait 1
+entity move Player 26.16 0.9 -26.16
+wait 1
+entity move Player 26.28 0.9 -26.28
+wait 1
+wait 30
+record_stop
+wait 5
+stop
+wait 5
+quit

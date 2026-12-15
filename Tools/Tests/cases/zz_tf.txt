@@ -1,0 +1,19 @@
+# template: fps
+# serial
+timeout 900
+wait 60
+profiler open
+profiler record on
+focus Game
+play
+wait 60
+cvar r.AntiAliasing 26
+cvar r.Upscaler 2
+wait 90
+profiler export {work}/trf_n.json
+key Escape
+wait 20
+click_item " Maximize On Play"
+wait 90
+profiler export {work}/trf_m.json
+stop

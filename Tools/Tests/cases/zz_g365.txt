@@ -1,0 +1,84 @@
+# template: basic3d
+timeout 400
+wait 40
+create_primitive Cube Crate 0 0.5 0
+comp add Crate BoxColliderComponent
+entity move "Main Camera" -0.7 1.5 4.6
+focus Game
+play
+wait 60
+cvar debug.CollisionShapes 1
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+wait 60
+entity move "Main Camera" -0.7 1.5 4.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/noaa_4.6
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.1
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/noaa_5.1
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/noaa_5.6
+wait 24
+record_stop
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 60
+entity move "Main Camera" -0.7 1.5 4.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taa_4.6
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.1
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taa_5.1
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taa_5.6
+wait 24
+record_stop
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 60
+entity move "Main Camera" -0.7 1.5 4.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taanis_4.6
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.1
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taanis_5.1
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/taanis_5.6
+wait 24
+record_stop
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+wait 60
+entity move "Main Camera" -0.7 1.5 4.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/fsr_4.6
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.1
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/fsr_5.1
+wait 24
+record_stop
+entity move "Main Camera" -0.7 1.5 5.6
+wait 30
+record_start png fixed fps=60 out=/home/fazli/.cache/cq-harness/work/out/g365/fsr_5.6
+wait 24
+record_stop
+stop
+quit

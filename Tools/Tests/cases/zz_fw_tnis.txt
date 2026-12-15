@@ -1,0 +1,343 @@
+# template: fps
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 0 0.9 -3
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 150
+record_start png fixed fps=60 out={work}/fw_tnis
+wait 5
+entity move Player 0 0.900 -3.000
+frame
+entity move Player 0 0.900 -3.070
+frame
+entity move Player 0 0.900 -3.140
+frame
+entity move Player 0 0.900 -3.210
+frame
+entity move Player 0 0.900 -3.280
+frame
+entity move Player 0 0.900 -3.350
+frame
+entity move Player 0 0.900 -3.420
+frame
+entity move Player 0 0.900 -3.490
+frame
+entity move Player 0 0.900 -3.560
+frame
+entity move Player 0 0.900 -3.630
+frame
+entity move Player 0 0.900 -3.700
+frame
+entity move Player 0 0.900 -3.770
+frame
+entity move Player 0 0.900 -3.840
+frame
+entity move Player 0 0.900 -3.910
+frame
+entity move Player 0 0.900 -3.980
+frame
+entity move Player 0 0.900 -4.050
+frame
+entity move Player 0 0.900 -4.120
+frame
+entity move Player 0 0.900 -4.190
+frame
+entity move Player 0 0.900 -4.260
+frame
+entity move Player 0 0.900 -4.330
+frame
+entity move Player 0 0.900 -4.400
+frame
+entity move Player 0 0.900 -4.470
+frame
+entity move Player 0 0.900 -4.540
+frame
+entity move Player 0 0.900 -4.610
+frame
+entity move Player 0 0.900 -4.680
+frame
+entity move Player 0 0.900 -4.750
+frame
+entity move Player 0 0.900 -4.820
+frame
+entity move Player 0 0.900 -4.890
+frame
+entity move Player 0 0.900 -4.960
+frame
+entity move Player 0 0.900 -5.030
+frame
+entity move Player 0 0.900 -5.100
+frame
+entity move Player 0 0.900 -5.170
+frame
+entity move Player 0 0.900 -5.240
+frame
+entity move Player 0 0.900 -5.310
+frame
+entity move Player 0 0.900 -5.380
+frame
+entity move Player 0 0.900 -5.450
+frame
+entity move Player 0 0.900 -5.520
+frame
+entity move Player 0 0.900 -5.590
+frame
+entity move Player 0 0.900 -5.660
+frame
+entity move Player 0 0.900 -5.730
+frame
+entity move Player 0 0.900 -5.800
+frame
+entity move Player 0 0.900 -5.870
+frame
+entity move Player 0 0.900 -5.940
+frame
+entity move Player 0 0.900 -6.010
+frame
+entity move Player 0 0.900 -6.080
+frame
+entity move Player 0 0.900 -6.150
+frame
+entity move Player 0 0.900 -6.220
+frame
+entity move Player 0 0.900 -6.290
+frame
+entity move Player 0 0.900 -6.360
+frame
+entity move Player 0 0.900 -6.430
+frame
+entity move Player 0 0.900 -6.500
+frame
+entity move Player 0 0.900 -6.570
+frame
+entity move Player 0 0.900 -6.640
+frame
+entity move Player 0 0.900 -6.710
+frame
+entity move Player 0 0.900 -6.780
+frame
+entity move Player 0 0.900 -6.850
+frame
+entity move Player 0 0.900 -6.920
+frame
+entity move Player 0 0.900 -6.990
+frame
+entity move Player 0 0.900 -7.060
+frame
+entity move Player 0 0.900 -7.130
+frame
+entity move Player 0 0.900 -7.200
+frame
+entity move Player 0 0.900 -7.270
+frame
+entity move Player 0 0.900 -7.340
+frame
+entity move Player 0 0.900 -7.410
+frame
+entity move Player 0 0.900 -7.480
+frame
+entity move Player 0 0.900 -7.550
+frame
+entity move Player 0 0.900 -7.620
+frame
+entity move Player 0 0.900 -7.690
+frame
+entity move Player 0 0.900 -7.760
+frame
+entity move Player 0 0.900 -7.830
+frame
+entity move Player 0 0.900 -7.900
+frame
+entity move Player 0 0.900 -7.970
+frame
+entity move Player 0 0.900 -8.040
+frame
+entity move Player 0 0.900 -8.110
+frame
+entity move Player 0 0.900 -8.180
+frame
+entity move Player 0 0.900 -8.250
+frame
+entity move Player 0 0.900 -8.320
+frame
+entity move Player 0 0.900 -8.390
+frame
+entity move Player 0 0.900 -8.460
+frame
+entity move Player 0 0.900 -8.530
+frame
+entity move Player 0 0.900 -8.530
+frame
+entity move Player 0 0.900 -8.460
+frame
+entity move Player 0 0.900 -8.390
+frame
+entity move Player 0 0.900 -8.320
+frame
+entity move Player 0 0.900 -8.250
+frame
+entity move Player 0 0.900 -8.180
+frame
+entity move Player 0 0.900 -8.110
+frame
+entity move Player 0 0.900 -8.040
+frame
+entity move Player 0 0.900 -7.970
+frame
+entity move Player 0 0.900 -7.900
+frame
+entity move Player 0 0.900 -7.830
+frame
+entity move Player 0 0.900 -7.760
+frame
+entity move Player 0 0.900 -7.690
+frame
+entity move Player 0 0.900 -7.620
+frame
+entity move Player 0 0.900 -7.550
+frame
+entity move Player 0 0.900 -7.480
+frame
+entity move Player 0 0.900 -7.410
+frame
+entity move Player 0 0.900 -7.340
+frame
+entity move Player 0 0.900 -7.270
+frame
+entity move Player 0 0.900 -7.200
+frame
+entity move Player 0 0.900 -7.130
+frame
+entity move Player 0 0.900 -7.060
+frame
+entity move Player 0 0.900 -6.990
+frame
+entity move Player 0 0.900 -6.920
+frame
+entity move Player 0 0.900 -6.850
+frame
+entity move Player 0 0.900 -6.780
+frame
+entity move Player 0 0.900 -6.710
+frame
+entity move Player 0 0.900 -6.640
+frame
+entity move Player 0 0.900 -6.570
+frame
+entity move Player 0 0.900 -6.500
+frame
+entity move Player 0 0.900 -6.430
+frame
+entity move Player 0 0.900 -6.360
+frame
+entity move Player 0 0.900 -6.290
+frame
+entity move Player 0 0.900 -6.220
+frame
+entity move Player 0 0.900 -6.150
+frame
+entity move Player 0 0.900 -6.080
+frame
+entity move Player 0 0.900 -6.010
+frame
+entity move Player 0 0.900 -5.940
+frame
+entity move Player 0 0.900 -5.870
+frame
+entity move Player 0 0.900 -5.800
+frame
+entity move Player 0 0.900 -5.730
+frame
+entity move Player 0 0.900 -5.660
+frame
+entity move Player 0 0.900 -5.590
+frame
+entity move Player 0 0.900 -5.520
+frame
+entity move Player 0 0.900 -5.450
+frame
+entity move Player 0 0.900 -5.380
+frame
+entity move Player 0 0.900 -5.310
+frame
+entity move Player 0 0.900 -5.240
+frame
+entity move Player 0 0.900 -5.170
+frame
+entity move Player 0 0.900 -5.100
+frame
+entity move Player 0 0.900 -5.030
+frame
+entity move Player 0 0.900 -4.960
+frame
+entity move Player 0 0.900 -4.890
+frame
+entity move Player 0 0.900 -4.820
+frame
+entity move Player 0 0.900 -4.750
+frame
+entity move Player 0 0.900 -4.680
+frame
+entity move Player 0 0.900 -4.610
+frame
+entity move Player 0 0.900 -4.540
+frame
+entity move Player 0 0.900 -4.470
+frame
+entity move Player 0 0.900 -4.400
+frame
+entity move Player 0 0.900 -4.330
+frame
+entity move Player 0 0.900 -4.260
+frame
+entity move Player 0 0.900 -4.190
+frame
+entity move Player 0 0.900 -4.120
+frame
+entity move Player 0 0.900 -4.050
+frame
+entity move Player 0 0.900 -3.980
+frame
+entity move Player 0 0.900 -3.910
+frame
+entity move Player 0 0.900 -3.840
+frame
+entity move Player 0 0.900 -3.770
+frame
+entity move Player 0 0.900 -3.700
+frame
+entity move Player 0 0.900 -3.630
+frame
+entity move Player 0 0.900 -3.560
+frame
+entity move Player 0 0.900 -3.490
+frame
+entity move Player 0 0.900 -3.420
+frame
+entity move Player 0 0.900 -3.350
+frame
+entity move Player 0 0.900 -3.280
+frame
+entity move Player 0 0.900 -3.210
+frame
+entity move Player 0 0.900 -3.140
+frame
+entity move Player 0 0.900 -3.070
+frame
+entity move Player 0 0.900 -3.000
+frame
+wait 5
+record_stop
+stop
+wait 10
+quit

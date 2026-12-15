@@ -1,0 +1,33 @@
+# template: fps
+timeout 300
+wait 60
+focus Game
+play
+wait 60
+key Escape
+wait 20
+click_item " Maximize On Play"
+wait 60
+expect_game_maximized true
+frame_time mark
+wait 30
+frame_time expect_max 5000
+frame_time mark
+record_start out={work}/rec384m audio
+wait 30
+frame_time expect_max 5000
+frame_time mark
+wait 60
+frame_time expect_max 5000
+record_stop
+wait 30
+frame_time mark
+record_start out={work}/rec384m audio
+wait 30
+frame_time expect_max 5000
+wait 30
+record_stop
+wait 10
+stop
+wait 5
+quit

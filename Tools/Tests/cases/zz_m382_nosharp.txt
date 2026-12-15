@@ -1,0 +1,20 @@
+# sample-project: Parkour
+timeout 300
+fixed_step 60
+random_seed 7
+wait 60
+open_scene Assets/Scenes/Menu.cqscene
+wait 30
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 3
+render_setting Post.TAASharpness 0
+wait 120
+record_start png fixed fps=60 out={work}/m382_nosharp
+wait 60
+record_stop
+wait 5
+stop
+wait 5
+quit

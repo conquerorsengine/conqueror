@@ -1,0 +1,9 @@
+# template: fps
+wait 40
+texture set Assets/Weapons/Textures/target.png mipfilter kaiser
+wait 5
+texture select Assets/Weapons/Textures/target.png
+wait 30
+screenshot {work}/texmip_inspector.png
+wait 5
+quit

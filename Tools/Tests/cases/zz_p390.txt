@@ -1,0 +1,17 @@
+# template: fps
+timeout 300
+wait 90
+focus Viewport
+wait 60
+screenshot_frames {work}/p390/v 80
+wait 2
+play
+focus Viewport
+wait 1
+focus Viewport
+wait 1
+focus Viewport
+wait 120
+stop
+wait 5
+quit

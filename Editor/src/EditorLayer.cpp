@@ -8824,6 +8824,24 @@ namespace Conqueror::Editor
                 if (n) { err = "unimplemented GL functions called: " + GLEmu::UnimplementedCallNames(); return false; }
                 return true;
             }
+            if (sub == "compile_all_shaders")
+            {
+                // gpu compile_all_shaders: every .cqsh of Engine/src/Shaders is compiled and linked on this back end (not only the ones the editor
+                // loads at start); failures are recorded for "gpu expect_shaders_ok" (a shader that links on one back end and not on another, like the
+                // TAA shaders on Direct3D 11 in 0.58.0, is found before a release)
+                std::vector<std::string> files;
+                std::error_code ec;
+                for (const auto& entry : std::filesystem::recursive_directory_iterator("Engine/src/Shaders", ec))
+                    if (entry.is_regular_file() && entry.path().extension() == ".cqsh" &&
+                        entry.path().generic_string().find("/Forward/Standard.cqsh") == std::string::npos)   // gets the frame uniform block from the material system: alone it does not link on any back end
+                        files.push_back(entry.path().generic_string());
+                std::sort(files.begin(), files.end());
+                if (files.empty()) { err = "no shaders found under Engine/src/Shaders"; return false; }
+                for (const auto& f : files)
+                    (void)Shader::Create(f);
+                Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders");
+                return true;
+            }
             if (sub == "expect_shaders_ok")
             {
                 // Were all the draw shaders linked on this back end (except the back end's known gaps: compute shaders, multisampled

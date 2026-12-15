@@ -1,0 +1,145 @@
+# template: fps
+timeout 600
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 10 0.9 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 2
+jitter_phase 12 game
+wait 150
+record_start png fixed fps=60 out={work}/c401_tnis12
+wait 5
+entity move Player 10 0.950 1.500
+wait 1
+entity move Player 10 0.950 1.360
+wait 1
+entity move Player 10 0.950 1.220
+wait 1
+entity move Player 10 0.950 1.080
+wait 1
+entity move Player 10 0.950 0.940
+wait 1
+entity move Player 10 0.950 0.800
+wait 1
+entity move Player 10 0.950 0.660
+wait 1
+entity move Player 10 0.950 0.520
+wait 1
+entity move Player 10 0.950 0.380
+wait 1
+entity move Player 10 0.950 0.240
+wait 1
+entity move Player 10 0.950 0.100
+wait 1
+entity move Player 10 0.966 -0.040
+wait 1
+entity move Player 10 1.021 -0.180
+wait 1
+entity move Player 10 1.076 -0.320
+wait 1
+entity move Player 10 1.132 -0.460
+wait 1
+entity move Player 10 1.187 -0.600
+wait 1
+entity move Player 10 1.242 -0.740
+wait 1
+entity move Player 10 1.297 -0.880
+wait 1
+entity move Player 10 1.353 -1.020
+wait 1
+entity move Player 10 1.408 -1.160
+wait 1
+entity move Player 10 1.463 -1.300
+wait 1
+entity move Player 10 1.518 -1.440
+wait 1
+entity move Player 10 1.574 -1.580
+wait 1
+entity move Player 10 1.629 -1.720
+wait 1
+entity move Player 10 1.684 -1.860
+wait 1
+entity move Player 10 1.739 -2.000
+wait 1
+entity move Player 10 1.795 -2.140
+wait 1
+entity move Player 10 1.850 -2.280
+wait 1
+entity move Player 10 1.905 -2.420
+wait 1
+entity move Player 10 1.961 -2.560
+wait 1
+entity move Player 10 2.016 -2.700
+wait 1
+entity move Player 10 2.071 -2.840
+wait 1
+entity move Player 10 2.126 -2.980
+wait 1
+entity move Player 10 2.182 -3.120
+wait 1
+entity move Player 10 2.237 -3.260
+wait 1
+entity move Player 10 2.292 -3.400
+wait 1
+entity move Player 10 2.347 -3.540
+wait 1
+entity move Player 10 2.403 -3.680
+wait 1
+entity move Player 10 2.458 -3.820
+wait 1
+entity move Player 10 2.513 -3.960
+wait 1
+entity move Player 10 2.568 -4.100
+wait 1
+entity move Player 10 2.624 -4.240
+wait 1
+entity move Player 10 2.679 -4.380
+wait 1
+entity move Player 10 2.734 -4.520
+wait 1
+entity move Player 10 2.789 -4.660
+wait 1
+entity move Player 10 2.845 -4.800
+wait 1
+entity move Player 10 2.900 -4.940
+wait 1
+entity move Player 10 2.955 -5.080
+wait 1
+entity move Player 10 3.011 -5.220
+wait 1
+entity move Player 10 3.066 -5.360
+wait 1
+entity move Player 10 3.121 -5.500
+wait 1
+entity move Player 10 3.176 -5.640
+wait 1
+entity move Player 10 3.232 -5.780
+wait 1
+entity move Player 10 3.287 -5.920
+wait 1
+entity move Player 10 3.342 -6.060
+wait 1
+entity move Player 10 3.397 -6.200
+wait 1
+entity move Player 10 3.453 -6.340
+wait 1
+entity move Player 10 3.508 -6.480
+wait 1
+entity move Player 10 3.563 -6.620
+wait 1
+entity move Player 10 3.618 -6.760
+wait 1
+wait 20
+record_stop
+wait 5
+stop
+wait 5
+quit

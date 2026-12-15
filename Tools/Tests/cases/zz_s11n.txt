@@ -1,0 +1,74 @@
+# template: fps
+# 361r: moving targets under the bridge while jumping (each mode its own Play session, same seed / fixed step; 4x4 SSAA = truth)
+timeout 1500
+wait 60
+focus Game
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.SSAAScale 4
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/s11n_ssaa4
+wait 10
+wait 90
+record_stop
+fixed_step 60
+wait 5
+stop
+wait 20
+render_setting Post.SSAAScale 2
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/s11n_nis
+wait 10
+wait 90
+record_stop
+fixed_step 60
+wait 5
+stop
+wait 20
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/s11n_taa
+wait 10
+wait 90
+record_stop
+fixed_step 60
+wait 5
+stop
+wait 20
+quit

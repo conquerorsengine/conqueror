@@ -1,0 +1,38 @@
+# template: fps
+# Own finding (OWN-3): standing still, the arms' idle animation moves them by less than a pixel a frame and their outline flickered with
+# TAA + NIS and native TAA (SSAA is steady). Animated (skinned) models wrote motion vectors with this frame's bones for the previous
+# frame too, marked approximate: the temporal methods clamped those pixels as a moving object every frame and showed each frame's
+# jittered edge. The vectors now use the previous frame's bones (exact, as Unreal's and Unity's skinned motion vectors), and native
+# TAA treats the silhouette of an exactly moving object that moves less than a quarter pixel a frame like its inside. Check: pixels of
+# the viewmodel region changing by more than 16 levels between two frames, the most over 60 frame pairs: TAA + NIS 70 before, 11 now
+# (native TAA, reported: 38 before, 33 now). Native TAA, own finding OWN-3 residual: a pixel just outside the silhouette with no sample of the
+# arms / pistol this frame but one in the previous frame was clamped as a moving object even when that object moved less than half a pixel
+# (the motion share in the state); like the slow exact silhouette, it is not clamped tightly now: the most pixels in a pair 35 -> 22 (all
+# pairs 1247 -> 890; SSAA 1 / 8). A pixel with a sample of the arms / pistol (exact motion under half a pixel a frame) keeps at least 0.9 of
+# its history weight: all pairs 788 -> 605, the most in a pair 20 -> 16
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 200
+screenshot_frames {work}/vmidle_tnis 62
+wait 70
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+cvar r.TAADebug 1
+wait 200
+screenshot_frames {work}/vmidle_vmH 62
+wait 70
+stop
+wait 5
+quit

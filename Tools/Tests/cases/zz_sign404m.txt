@@ -1,0 +1,213 @@
+# template: featuretest
+timeout 900
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+camera 7 4 0 0 3.2 -20.48
+wait 150
+screenshot_frames {work}/s404c_tnis 6
+wait 20
+camera 30 4 0 0 3.2 -20.48
+wait 150
+camera 30 4 0 0.000 3.2 -20.48
+screenshot {work}/s404m_tnis_0.png
+camera 30 4 0 0.031 3.2 -20.48
+screenshot {work}/s404m_tnis_1.png
+camera 30 4 0 0.062 3.2 -20.48
+screenshot {work}/s404m_tnis_2.png
+camera 30 4 0 0.093 3.2 -20.48
+screenshot {work}/s404m_tnis_3.png
+camera 30 4 0 0.124 3.2 -20.48
+screenshot {work}/s404m_tnis_4.png
+camera 30 4 0 0.155 3.2 -20.48
+screenshot {work}/s404m_tnis_5.png
+camera 30 4 0 0.186 3.2 -20.48
+screenshot {work}/s404m_tnis_6.png
+camera 30 4 0 0.217 3.2 -20.48
+screenshot {work}/s404m_tnis_7.png
+camera 30 4 0 0.248 3.2 -20.48
+screenshot {work}/s404m_tnis_8.png
+camera 30 4 0 0.279 3.2 -20.48
+screenshot {work}/s404m_tnis_9.png
+camera 30 4 0 0.310 3.2 -20.48
+screenshot {work}/s404m_tnis_10.png
+camera 30 4 0 0.341 3.2 -20.48
+screenshot {work}/s404m_tnis_11.png
+camera 30 4 0 0.372 3.2 -20.48
+screenshot {work}/s404m_tnis_12.png
+camera 30 4 0 0.403 3.2 -20.48
+screenshot {work}/s404m_tnis_13.png
+camera 30 4 0 0.434 3.2 -20.48
+screenshot {work}/s404m_tnis_14.png
+camera 30 4 0 0.465 3.2 -20.48
+screenshot {work}/s404m_tnis_15.png
+camera 30 4 0 0.496 3.2 -20.48
+screenshot {work}/s404m_tnis_16.png
+camera 30 4 0 0.527 3.2 -20.48
+screenshot {work}/s404m_tnis_17.png
+camera 30 4 0 0.558 3.2 -20.48
+screenshot {work}/s404m_tnis_18.png
+camera 30 4 0 0.589 3.2 -20.48
+screenshot {work}/s404m_tnis_19.png
+camera 30 4 0 0.620 3.2 -20.48
+screenshot {work}/s404m_tnis_20.png
+camera 30 4 0 0.651 3.2 -20.48
+screenshot {work}/s404m_tnis_21.png
+camera 30 4 0 0.682 3.2 -20.48
+screenshot {work}/s404m_tnis_22.png
+camera 30 4 0 0.713 3.2 -20.48
+screenshot {work}/s404m_tnis_23.png
+camera 30 4 0 0.744 3.2 -20.48
+screenshot {work}/s404m_tnis_24.png
+camera 30 4 0 0.775 3.2 -20.48
+screenshot {work}/s404m_tnis_25.png
+camera 30 4 0 0.806 3.2 -20.48
+screenshot {work}/s404m_tnis_26.png
+camera 30 4 0 0.837 3.2 -20.48
+screenshot {work}/s404m_tnis_27.png
+camera 30 4 0 0.868 3.2 -20.48
+screenshot {work}/s404m_tnis_28.png
+camera 30 4 0 0.899 3.2 -20.48
+screenshot {work}/s404m_tnis_29.png
+wait 30
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+camera 7 4 0 0 3.2 -20.48
+wait 150
+screenshot_frames {work}/s404c_taa 6
+wait 20
+camera 30 4 0 0 3.2 -20.48
+wait 150
+camera 30 4 0 0.000 3.2 -20.48
+screenshot {work}/s404m_taa_0.png
+camera 30 4 0 0.031 3.2 -20.48
+screenshot {work}/s404m_taa_1.png
+camera 30 4 0 0.062 3.2 -20.48
+screenshot {work}/s404m_taa_2.png
+camera 30 4 0 0.093 3.2 -20.48
+screenshot {work}/s404m_taa_3.png
+camera 30 4 0 0.124 3.2 -20.48
+screenshot {work}/s404m_taa_4.png
+camera 30 4 0 0.155 3.2 -20.48
+screenshot {work}/s404m_taa_5.png
+camera 30 4 0 0.186 3.2 -20.48
+screenshot {work}/s404m_taa_6.png
+camera 30 4 0 0.217 3.2 -20.48
+screenshot {work}/s404m_taa_7.png
+camera 30 4 0 0.248 3.2 -20.48
+screenshot {work}/s404m_taa_8.png
+camera 30 4 0 0.279 3.2 -20.48
+screenshot {work}/s404m_taa_9.png
+camera 30 4 0 0.310 3.2 -20.48
+screenshot {work}/s404m_taa_10.png
+camera 30 4 0 0.341 3.2 -20.48
+screenshot {work}/s404m_taa_11.png
+camera 30 4 0 0.372 3.2 -20.48
+screenshot {work}/s404m_taa_12.png
+camera 30 4 0 0.403 3.2 -20.48
+screenshot {work}/s404m_taa_13.png
+camera 30 4 0 0.434 3.2 -20.48
+screenshot {work}/s404m_taa_14.png
+camera 30 4 0 0.465 3.2 -20.48
+screenshot {work}/s404m_taa_15.png
+camera 30 4 0 0.496 3.2 -20.48
+screenshot {work}/s404m_taa_16.png
+camera 30 4 0 0.527 3.2 -20.48
+screenshot {work}/s404m_taa_17.png
+camera 30 4 0 0.558 3.2 -20.48
+screenshot {work}/s404m_taa_18.png
+camera 30 4 0 0.589 3.2 -20.48
+screenshot {work}/s404m_taa_19.png
+camera 30 4 0 0.620 3.2 -20.48
+screenshot {work}/s404m_taa_20.png
+camera 30 4 0 0.651 3.2 -20.48
+screenshot {work}/s404m_taa_21.png
+camera 30 4 0 0.682 3.2 -20.48
+screenshot {work}/s404m_taa_22.png
+camera 30 4 0 0.713 3.2 -20.48
+screenshot {work}/s404m_taa_23.png
+camera 30 4 0 0.744 3.2 -20.48
+screenshot {work}/s404m_taa_24.png
+camera 30 4 0 0.775 3.2 -20.48
+screenshot {work}/s404m_taa_25.png
+camera 30 4 0 0.806 3.2 -20.48
+screenshot {work}/s404m_taa_26.png
+camera 30 4 0 0.837 3.2 -20.48
+screenshot {work}/s404m_taa_27.png
+camera 30 4 0 0.868 3.2 -20.48
+screenshot {work}/s404m_taa_28.png
+camera 30 4 0 0.899 3.2 -20.48
+screenshot {work}/s404m_taa_29.png
+wait 30
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+camera 7 4 0 0 3.2 -20.48
+wait 150
+screenshot_frames {work}/s404c_ssaa 6
+wait 20
+camera 30 4 0 0 3.2 -20.48
+wait 150
+camera 30 4 0 0.000 3.2 -20.48
+screenshot {work}/s404m_ssaa_0.png
+camera 30 4 0 0.031 3.2 -20.48
+screenshot {work}/s404m_ssaa_1.png
+camera 30 4 0 0.062 3.2 -20.48
+screenshot {work}/s404m_ssaa_2.png
+camera 30 4 0 0.093 3.2 -20.48
+screenshot {work}/s404m_ssaa_3.png
+camera 30 4 0 0.124 3.2 -20.48
+screenshot {work}/s404m_ssaa_4.png
+camera 30 4 0 0.155 3.2 -20.48
+screenshot {work}/s404m_ssaa_5.png
+camera 30 4 0 0.186 3.2 -20.48
+screenshot {work}/s404m_ssaa_6.png
+camera 30 4 0 0.217 3.2 -20.48
+screenshot {work}/s404m_ssaa_7.png
+camera 30 4 0 0.248 3.2 -20.48
+screenshot {work}/s404m_ssaa_8.png
+camera 30 4 0 0.279 3.2 -20.48
+screenshot {work}/s404m_ssaa_9.png
+camera 30 4 0 0.310 3.2 -20.48
+screenshot {work}/s404m_ssaa_10.png
+camera 30 4 0 0.341 3.2 -20.48
+screenshot {work}/s404m_ssaa_11.png
+camera 30 4 0 0.372 3.2 -20.48
+screenshot {work}/s404m_ssaa_12.png
+camera 30 4 0 0.403 3.2 -20.48
+screenshot {work}/s404m_ssaa_13.png
+camera 30 4 0 0.434 3.2 -20.48
+screenshot {work}/s404m_ssaa_14.png
+camera 30 4 0 0.465 3.2 -20.48
+screenshot {work}/s404m_ssaa_15.png
+camera 30 4 0 0.496 3.2 -20.48
+screenshot {work}/s404m_ssaa_16.png
+camera 30 4 0 0.527 3.2 -20.48
+screenshot {work}/s404m_ssaa_17.png
+camera 30 4 0 0.558 3.2 -20.48
+screenshot {work}/s404m_ssaa_18.png
+camera 30 4 0 0.589 3.2 -20.48
+screenshot {work}/s404m_ssaa_19.png
+camera 30 4 0 0.620 3.2 -20.48
+screenshot {work}/s404m_ssaa_20.png
+camera 30 4 0 0.651 3.2 -20.48
+screenshot {work}/s404m_ssaa_21.png
+camera 30 4 0 0.682 3.2 -20.48
+screenshot {work}/s404m_ssaa_22.png
+camera 30 4 0 0.713 3.2 -20.48
+screenshot {work}/s404m_ssaa_23.png
+camera 30 4 0 0.744 3.2 -20.48
+screenshot {work}/s404m_ssaa_24.png
+camera 30 4 0 0.775 3.2 -20.48
+screenshot {work}/s404m_ssaa_25.png
+camera 30 4 0 0.806 3.2 -20.48
+screenshot {work}/s404m_ssaa_26.png
+camera 30 4 0 0.837 3.2 -20.48
+screenshot {work}/s404m_ssaa_27.png
+camera 30 4 0 0.868 3.2 -20.48
+screenshot {work}/s404m_ssaa_28.png
+camera 30 4 0 0.899 3.2 -20.48
+screenshot {work}/s404m_ssaa_29.png
+wait 30
+quit

@@ -1,0 +1,27 @@
+# template: fps
+timeout 300
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+window_focus 1
+wait 240
+screenshot_frames {work}/p319/g 60
+wait 8
+window_focus 0
+stall 400
+wait 20
+window_focus 1
+wait 40
+quit

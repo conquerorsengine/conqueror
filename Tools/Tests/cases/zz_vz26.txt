@@ -1,0 +1,31 @@
+# template: fps
+# 212: Viewport'ta piramide fare tekerleğiyle yakınlaşıp uzaklaşınca piramidin sağında bir an koyu gri bir leke (ve üstünde gri bir
+# dikey şerit) kalıp sonra kayboluyordu (11 Kasım, kullanıcının görüntüleri kayıp). Yakınlaşma / uzaklaşma bittikten sonraki 60 karede
+# görüntünün her pikselinin parlaklık aralığı: sönen bir iz 16 seviyeyi aşan geniş bir bölge bırakır. Şimdi TAA 0.002 %, FSR AA
+# 0 %, SSAA 0 % (FSR AA + NIS ve TAA + NIS ile de en çok 0.03 %; kamera dururken TAA 0.001 %)
+timeout 300
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+cvar r.AntiAliasing 26
+cvar r.Upscaler 0
+camera 25 12 0 -0.6 1 0
+wait 150
+scroll 920 470 3
+wait 1
+scroll 920 470 3
+wait 1
+scroll 920 470 3
+wait 1
+viewport_flicker 60 max% 0.2
+screenshot_frames {work}/vz26 12
+wait 70
+scroll 920 470 -3
+wait 1
+scroll 920 470 -3
+wait 1
+scroll 920 470 -3
+wait 1
+viewport_flicker 60 max% 0.2
+wait 70
+quit

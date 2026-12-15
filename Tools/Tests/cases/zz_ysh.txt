@@ -1,0 +1,122 @@
+# template: fps
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/ysh_ssaa 120
+script set Player@FirstPersonShooter yaw float 2.12
+frame
+script set Player@FirstPersonShooter yaw float 2.24
+frame
+script set Player@FirstPersonShooter yaw float 2.36
+frame
+script set Player@FirstPersonShooter yaw float 2.48
+frame
+script set Player@FirstPersonShooter yaw float 2.60
+frame
+script set Player@FirstPersonShooter yaw float 2.72
+frame
+wait 120
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.TAASharpness 0.25
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/ysh_taa25 120
+script set Player@FirstPersonShooter yaw float 2.12
+frame
+script set Player@FirstPersonShooter yaw float 2.24
+frame
+script set Player@FirstPersonShooter yaw float 2.36
+frame
+script set Player@FirstPersonShooter yaw float 2.48
+frame
+script set Player@FirstPersonShooter yaw float 2.60
+frame
+script set Player@FirstPersonShooter yaw float 2.72
+frame
+wait 120
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.TAASharpness 0.5
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/ysh_taa50 120
+script set Player@FirstPersonShooter yaw float 2.12
+frame
+script set Player@FirstPersonShooter yaw float 2.24
+frame
+script set Player@FirstPersonShooter yaw float 2.36
+frame
+script set Player@FirstPersonShooter yaw float 2.48
+frame
+script set Player@FirstPersonShooter yaw float 2.60
+frame
+script set Player@FirstPersonShooter yaw float 2.72
+frame
+wait 120
+stop
+wait 10
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.TAASharpness 0.8
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+wait 150
+random_seed 7
+screenshot_frames {work}/ysh_taa80 120
+script set Player@FirstPersonShooter yaw float 2.12
+frame
+script set Player@FirstPersonShooter yaw float 2.24
+frame
+script set Player@FirstPersonShooter yaw float 2.36
+frame
+script set Player@FirstPersonShooter yaw float 2.48
+frame
+script set Player@FirstPersonShooter yaw float 2.60
+frame
+script set Player@FirstPersonShooter yaw float 2.72
+frame
+wait 120
+stop
+wait 10
+quit

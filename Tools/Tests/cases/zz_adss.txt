@@ -1,0 +1,67 @@
+# template: fps
+# 322: with TAA + NIS (TAAU), aiming and firing left blue / pixelated smudges around the muzzle flame, and releasing the aim left a
+# light trail on the floor for a moment (the same cause as 324: TAAU lacked the paths for the pixel an object left and the moving
+# shadow volume). The same aimed shot is recorded twice with a fixed step (recoil and spread off, so the two sequences are the same):
+# first a reference without anti-aliasing, then TAA + NIS; the number of pixels clearly off the reference where the reference is flat.
+# The hint text's region is left out (it fades over time)
+timeout 400
+fixed_step 60
+wait 60
+focus Game
+play
+wait 30
+# The sliding targets seen through the door gap are in the measured region: their positions changed with timing between the two
+# recordings (under load the comparison found 10-20 pixels at the target's place); they are stopped so the measure is the muzzle
+# flame's trail
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+wait 90
+random_seed 7
+record_start png fixed fps=60 out={work}/adss_ref
+script set Player@FirstPersonShooter aimInput bool true
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+record_stop
+# record_stop turns the fixed step off: the frames before the second recording run with it too (in real time the pistol's idle sway
+# advanced by the wall clock and the measure changed with the build's frame rate: 1.3 / 3.0 pixels off per frame)
+fixed_step 60
+wait 60
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 90
+random_seed 7
+record_start png fixed fps=60 out={work}/adss_nis
+script set Player@FirstPersonShooter aimInput bool true
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+record_stop
+# The first shot (the muzzle flame; report only: in the flame frames TAA's light freeze already differs from the reference, old
+# TAAU 549, now 416)
+image_seq_trail {work}/adss_ref {work}/adss_nis 30 35 300 230 760 560
+# After the aim is released: old TAAU 6.5 per frame (max 93), now 0.2
+image_seq_trail {work}/adss_ref {work}/adss_nis 64 100 300 230 760 560 max 2
+stop
+wait 5
+quit

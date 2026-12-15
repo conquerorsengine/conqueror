@@ -1,0 +1,12 @@
+# template: fps
+# env: CQ_LOG_STILL=1
+timeout 600
+wait 60
+focus Game
+play
+wait 300
+log_expect STILLDBG
+wait 30
+stop
+wait 10
+quit

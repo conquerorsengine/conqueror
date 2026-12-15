@@ -1,0 +1,5 @@
+# template: fps
+timeout 200
+screenshot_frames {work}/o359/v 100
+wait 140
+quit

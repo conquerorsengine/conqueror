@@ -1,0 +1,8 @@
+# template: empty
+timeout 200
+wait 40
+vs new Assets/Scripts/S377.cqgraph
+wait 30
+expect_item_steady "##q" 30
+rclick 900 450
+wait 160
