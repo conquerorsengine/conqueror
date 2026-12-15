@@ -385,6 +385,7 @@ jobs:
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
             cmake --build build --target ConquerorRuntime
+            export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/pkg/share/pkgconfig:/usr/X11R7/lib/pkgconfig:/usr/X11R7/lib/pkgconfig
             cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
