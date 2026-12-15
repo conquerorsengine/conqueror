@@ -496,7 +496,8 @@ jobs:
           python3 Tools/Release/package.py module linux-extra --host any --out dist --add raw-linux-extra/player=player
           python3 Tools/Release/package.py module bsd --host any --out dist --add raw-bsd/player=player
           cp raw-bsd/conquerorsruntime-*.tar.gz dist/
-          cp raw-bsd/conquerorsengine-*.tar.gz raw-bsd/conquerorsengine-*.zip dist/ 2>/dev/null || true
+          # The .meta.json files too: the manifest (Hub > Installs) is made from them
+          cp raw-bsd/conquerorsengine-*.tar.gz raw-bsd/conquerorsengine-*.zip raw-bsd/conquerorsengine-*.meta.json dist/ 2>/dev/null || true
       - name: Manifest
         run: python3 Tools/Release/make_manifest.py --dist dist --channel $CHANNEL --commit $GITHUB_SHA
       - name: Keep the files (dry run)
