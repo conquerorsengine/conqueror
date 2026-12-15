@@ -1,0 +1,13 @@
+# template: basic3d
+# requires: CQ_TEST_WINDOWS
+# env: CQ_RENDERER=d3d12
+# 0.58 (Windows, CI): the editor opens with Direct3D 12 (the translation layer D12GL + DXC; on the runner the software device WARP), every
+# shader of the engine links (0.58.0: the TAA / TAAU shaders did not link on Windows, error X3511), the Game view draws the 3D template (not black / empty)
+wait 60
+gpu expect_backend Direct3D12
+focus Game
+wait 90
+game_region 0.1 0.1 0.9 0.9 lum mean >30
+gpu compile_all_shaders
+gpu expect_shaders_ok
+quit
