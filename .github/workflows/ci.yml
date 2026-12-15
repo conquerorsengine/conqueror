@@ -147,6 +147,11 @@ jobs:
         # Only errors and the summary (thousands of third-party warnings buried the real error); every project already uses all
         # cores with /MP, at most 2 projects at once (so memory does not run out and cl.exe does not silently die)
         run: cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
+      - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
+        shell: bash
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          bash Tools/Release/check_windows_start.sh $BIN
       - name: DXC runtime is next to the editor (Direct3D 12 ray tracing)
         shell: bash
         run: for f in dxcompiler.dll dxil.dll; do test -f "build/bin/$f" || { echo "build/bin/$f missing"; ls build/bin | head -50; exit 1; }; done

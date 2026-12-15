@@ -117,6 +117,8 @@ jobs:
           test -f $BIN/vcruntime140.dll && test -f $BIN/vcruntime140_1.dll && test -f $BIN/msvcp140.dll
           # Every DLL the executables import must be in the folder or belong to Windows: a missing one stops the release
           python Tools/Release/check_imports.py $BIN
+          bash Tools/Release/check_windows_start.sh $BIN
+          rm -f $BIN/Conqueror*.log
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
           mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows

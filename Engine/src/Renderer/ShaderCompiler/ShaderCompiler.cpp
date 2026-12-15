@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <regex>
 #include <memory>
@@ -348,6 +349,14 @@ namespace Conqueror
                     s_Preamble += "#define CQ_NO_GATHER 1\n";
                 if (TextureBudget16())
                     s_Preamble += "#define CQ_TEXTURE_BUDGET_16 1\n";
+                // The translation layers over Direct3D (GL_VERSION "... Conqueror DxGL" / "... D12GL"): explicit LOD in the TAA loops (Include/TAAFragment.glsl)
+                static const bool s_ExplicitLod = []
+                {
+                    const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+                    return version && (std::strstr(version, "DxGL") || std::strstr(version, "D12GL"));
+                }();
+                if (s_ExplicitLod)
+                    s_Preamble += "#define CQ_EXPLICIT_LOD 1\n";
                 s_Preamble += Slots2DDefine();
                 if (!s_Preamble.empty())
                     shader->setPreamble(s_Preamble.c_str());
