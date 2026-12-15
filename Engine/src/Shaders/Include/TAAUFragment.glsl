@@ -3,12 +3,6 @@ layout(location = 0) out vec4 FragColor;
 // OWN-1: loop bounds through a uniform (1): the driver cannot unroll the loops and start all their texture reads at once; unrolled,
 // TAAU needed all 256 vector registers (one wave per SIMD, nothing hides the reads' latency)
 uniform int u_LoopOne = 1;
-// Direct3D (the translation layers DxGL / D12GL, CQ_EXPLICIT_LOD 1): every texture() of this file reads LOD 0 explicitly. The HLSL compiler (FXC) has to
-// unroll a loop that holds a read needing derivatives and cannot do it when the bound is a uniform (error X3511 on Windows in 0.58.0: the TAA
-// shaders did not link). The textures read here are render targets without mip levels, so the result is the same
-#ifdef CQ_EXPLICIT_LOD
-#define texture(s, uv) textureLod(s, uv, 0.0)
-#endif
 layout(location = 1) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
 layout(location = 3) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
