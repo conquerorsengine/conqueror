@@ -7,6 +7,7 @@ on:
     branches: ['ci/bsd-smoke-**']
 jobs:
   freebsd:
+    if: false   # passed in the first trial (49580053918)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -30,6 +31,7 @@ jobs:
             cat xvfb.log | tail -10
             exit $status
   openbsd:
+    if: false   # passed in the first trial (49580053918)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -77,6 +79,12 @@ jobs:
             (/usr/X11R7/bin/Xvfb :99 -screen 0 1920x1080x24 > xvfb.log 2>&1 &)
             sleep 5
             export DISPLAY=:99 CQ_REGRESSION_BIN=$PWD/build-ed/bin
+            echo "=== DEBUG: Xvfb, libraries, a direct start of the Launcher"
+            ps ax | grep -i xvfb | grep -v grep | head -3; cat xvfb.log | tail -5
+            ls -la build-ed/bin | head -12
+            ldd build-ed/bin/conquerorslauncher 2>&1 | head -40
+            (cd build-ed/bin && timeout 30 ./conquerorslauncher 2>&1 | head -40)
+            echo "=== DEBUG end"
             python3 Tools/Tests/regression.py linux_smoke shaders_compile_all@opengl
             status=$?
             cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -60
