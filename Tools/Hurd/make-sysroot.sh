@@ -77,4 +77,11 @@ if old in s and "__clang__ && defined __GNU__" not in s:
 PY
 # The Debian merged /usr layout: the libc.so script looks for /lib/ld-x86-64.so.1
 [ -e "$DEST/lib" ] || ln -s usr/lib "$DEST/lib"
+# The editor build (CQ_HURD_EDITOR=1): the pkg-config files of some packages are missing on the Hurd because glibc has the pthread functions
+# itself (libxcb asks for pthread-stubs): an empty description is what is meant
+if [ -n "${CQ_HURD_EDITOR:-}" ]; then
+    PC="$DEST/usr/lib/x86_64-gnu/pkgconfig"
+    mkdir -p "$PC"
+    [ -e "$PC/pthread-stubs.pc" ] || printf 'Name: pthread-stubs\nDescription: pthread functions are in libc on the Hurd\nVersion: 0.5\nLibs:\nCflags:\n' > "$PC/pthread-stubs.pc"
+fi
 echo "GNU/Hurd sysroot ready: $DEST"
