@@ -1,6 +1,9 @@
 # Trial: the GNU/Hurd editor (cross build with a GTK 3 sysroot). Started by hand (workflow_dispatch); the result decides the Hurd step of release.yml.
 name: Hurd editor trial
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/hurd-editor-**']
 jobs:
   hurd-editor:
     runs-on: ubuntu-24.04
