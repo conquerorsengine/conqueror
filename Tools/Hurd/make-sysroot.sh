@@ -28,8 +28,32 @@ want = ["libc0.3", "libc0.3-dev", "hurd-dev", "gnumach-dev", "libx11-dev", "libx
         "libxinerama-dev", "libxinerama1", "libxcursor-dev", "libxcursor1", "libxi-dev", "libxi6", "libxext-dev", "libxext6",
         "libxrender-dev", "libxrender1", "libxfixes-dev", "libxfixes3", "libxcb1-dev", "libxcb1", "libxau-dev", "libxau6",
         "libxdmcp-dev", "libxdmcp6", "libbsd0", "libmd0", "libstdc++6", "libgcc-s1", "libstdc++-15-dev", "libgcc-15-dev"]
+# CQ_HURD_EDITOR=1: also GTK 3 (the editor's file dialogs) with everything it depends on, so the editor can be built too
+import os
+extra = []
+if os.environ.get("CQ_HURD_EDITOR"):
+    provides = {}
+    for name, entries in pk.items():
+        for part in entries[-1].get("Provides", "").split(","):
+            part = part.strip().split(" ")[0]
+            if part:
+                provides.setdefault(part, name)
+    seen, stack = set(want), ["libgtk-3-dev", "pkgconf", "libdbus-1-dev"]
+    while stack:
+        n = stack.pop()
+        if n not in pk:
+            n = provides.get(n, n)
+        if n in seen or n not in pk:
+            continue
+        seen.add(n)
+        extra.append(n)
+        for part in pk[n][-1].get("Depends", "").split(","):
+            alt = part.strip().split("|")[0].strip()
+            dep = re.sub(r"\s*\(.*\)", "", alt).split(":")[0].strip()
+            if dep:
+                stack.append(dep)
 with open(sys.argv[2], "w") as out:
-    for w in want:
+    for w in want + extra:
         if w not in pk:
             sys.exit("missing package " + w)
         out.write(pk[w][-1]["Filename"] + "\n")
