@@ -163,7 +163,7 @@ jobs:
           status=$?
           if [ $status -ne 0 ]; then
             cat "$HOME/.cache/cq-build/regression/_Reg_windows_smoke.txt.result.txt" 2>/dev/null
-            grep -v "warning X" $BIN/Conqueror.log | grep -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
+            grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
           fi
           exit $status
       - name: Every shader links with Direct3D 12 (software device WARP; reports first, does not fail the job yet)
@@ -178,7 +178,7 @@ jobs:
           status=$?
           if [ $status -ne 0 ]; then
             cat "$HOME/.cache/cq-build/regression/_Reg_windows_d3d12_shaders.txt.result.txt" 2>/dev/null
-            grep -v "warning X" $BIN/Conqueror.log | grep -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
+            grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
           fi
           exit $status
       - name: DXC runtime is next to the editor (Direct3D 12 ray tracing)
