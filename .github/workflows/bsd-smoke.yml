@@ -1,13 +1,12 @@
-# Trial: on FreeBSD / OpenBSD / NetBSD (VMs) the editor is built, opened on a virtual X display (Xvfb + Mesa software OpenGL) and every shader is compiled.
-# Starts on a push to ci/bsd-smoke-* or by hand; the result decides whether the step goes into ci.yml / release.yml.
-name: BSD smoke trial
+# On FreeBSD / OpenBSD / NetBSD (VMs) the editor is built, opened on a virtual X display (Xvfb + Mesa software OpenGL), a 3D project is made, the
+# Game view must draw and every shader must compile (the same cases as the Linux job of ci.yml). Runs when main moves and by hand (each VM build is ~1 hour).
+name: BSD smoke
 on:
   workflow_dispatch:
   push:
-    branches: ['ci/bsd-smoke-**']
+    branches: [main]
 jobs:
   freebsd:
-    if: false   # passed in the first trial (49580053918)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -31,7 +30,6 @@ jobs:
             cat xvfb.log | tail -10
             exit $status
   openbsd:
-    if: false   # passed in the first trial (49580053918)
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
