@@ -8854,7 +8854,7 @@ namespace Conqueror::Editor
                 {
                     const bool computeMissing = !caps.Compute && (reason.find("compute") != std::string::npos || reason.find("Compute") != std::string::npos);
                     const bool atomicsMissing = !caps.ImageAtomics && reason.find("image atomics") != std::string::npos;
-                    const bool known = reason.find("Only vertex and fragment shaders") != std::string::npos ||
+                    const bool known = reason.find("Only vertex") != std::string::npos ||
                                        reason.find("sampler2DMS") != std::string::npos || reason.find("Multisample textures") != std::string::npos ||
                                        reason.find("desktop GLSL") != std::string::npos ||   // GBAA's geometry shader: not on OpenGL ES (the mode falls back to SMAA)
                                        computeMissing || atomicsMissing;
