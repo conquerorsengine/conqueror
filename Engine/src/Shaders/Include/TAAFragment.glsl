@@ -46,12 +46,6 @@ uniform int u_HasVelocity = 0;
 // 256 vector registers (one wave per SIMD); now the still program 84 (three waves), the moving one 128 (two). The same arithmetic in the
 // same order
 uniform int u_LoopOne = 1;
-// Direct3D (the translation layers DxGL / D12GL, CQ_EXPLICIT_LOD 1): every texture() of this file reads LOD 0 explicitly. The HLSL compiler (FXC) has to
-// unroll a loop that holds a read needing derivatives and cannot do it when the bound is a uniform (error X3511 on Windows in 0.58.0: the TAA
-// shaders did not link). The textures read here are render targets without mip levels, so the result is the same
-#ifdef CQ_EXPLICIT_LOD
-#define texture(s, uv) textureLod(s, uv, 0.0)
-#endif
 uniform int u_Debug = 0;          // 1: debug view (r.TAADebug): the pixel's history path as a colour
 uniform int u_CameraStill = 0;
 uniform vec3 u_CameraPos;         // the camera's position in this and the previous frame (world): for the view direction rotation of a surface point
