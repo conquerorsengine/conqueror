@@ -1,3 +1,4 @@
+#include "Core/Base/ParentConsole.h"
 #include "Core/Application.h"
 #include "Core/Project/Project.h"
 #include "Core/Utils/Platform.h"
@@ -179,6 +180,7 @@ int CQ_RuntimeMain(int argc, char** argv)
 #if !defined(__ANDROID__) && !defined(CQ_PLATFORM_IOS) && !defined(__OHOS__)
 int main(int argc, char** argv)
 {
+    Conqueror::AttachParentConsole();
     return CQ_RuntimeMain(argc, argv);
 }
 #endif

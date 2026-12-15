@@ -121,10 +121,16 @@ jobs:
           rm -f $BIN/Conqueror*.log
           # The editor opens a 3D project with Direct3D 11, every shader links, the Game view draws (the same case as the Windows job of CI)
           export CQ_REGRESSION_BIN="$PWD/$BIN"
-          CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          # Pass 1 fills the shader cache (shipped in the package: the user's FIRST start compiles nothing); pass 2 is that first start and must be quick
+          CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
           rm -f $BIN/Conqueror*.log
+          CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 10
+          rm -f $BIN/Conqueror*.log
+          echo "shader cache: $(ls $BIN/ShaderCache/dxbc | wc -l) programs"
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
           mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
+          cp -r $BIN/ShaderCache player/bin/ShaderCache
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows
       - name: Installer (Inno Setup)
         shell: bash

@@ -10,9 +10,17 @@
 #include <dxcapi.h>
 #include <spirv_hlsl.hpp>
 
+#include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <regex>
+#include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace Conqueror::DXCommon
 {
@@ -114,7 +122,121 @@ namespace Conqueror::DXCommon
         return true;
     }
 
+    // The compiled shader cache (DXBC). FXC compiles every program on the user's machine at the first start: on a slow laptop (Intel HD 620) the editor
+    // and the Launcher sat for more than a minute in a white window (0.59.0). A compiled program is stored by the hash of its HLSL text and read back
+    // instead of being compiled again. Folders, searched in this order: CQ_DXBC_CACHE_DIR (the release build fills it), <executable folder>/ShaderCache/dxbc
+    // (shipped in the package, so the very first start is fast too), %LOCALAPPDATA%/ConquerorEngine/ShaderCache/dxbc (the user's own, written on a miss).
+    namespace
+    {
+        namespace fs = std::filesystem;
+
+        uint64_t Fnv1a(const std::string& text, uint64_t hash)
+        {
+            for (unsigned char c : text)
+            {
+                hash ^= c;
+                hash *= 1099511628211ull;
+            }
+            return hash;
+        }
+
+        std::string DxbcCacheKey(const std::string& source, const char* entry, const char* target)
+        {
+            const std::string salt = std::string("dxbc1|d3dcompiler_47|opt2|") + entry + "|" + target + "|";
+            const std::string text = salt + source;
+            char hex[40];
+            std::snprintf(hex, sizeof(hex), "%016llx%016llx", (unsigned long long)Fnv1a(text, 14695981039346656037ull), (unsigned long long)Fnv1a(text, 0x9E3779B97F4A7C15ull));
+            return hex;
+        }
+
+        fs::path UserDxbcDir()
+        {
+#ifdef _WIN32
+            if (const char* local = std::getenv("LOCALAPPDATA"))
+                return fs::path(local) / "ConquerorEngine" / "ShaderCache" / "dxbc";
+#endif
+            if (const char* home = std::getenv("HOME"))
+                return fs::path(home) / ".cache" / "ConquerorEngine" / "ShaderCache" / "dxbc";
+            return {};
+        }
+
+        fs::path ExecutableDxbcDir()
+        {
+#ifdef _WIN32
+            wchar_t buffer[MAX_PATH * 2] = {};
+            if (GetModuleFileNameW(nullptr, buffer, (DWORD)(sizeof(buffer) / sizeof(buffer[0]))) > 0)
+                return fs::path(buffer).parent_path() / "ShaderCache" / "dxbc";
+#endif
+            return {};
+        }
+
+        std::vector<fs::path> DxbcReadDirs()
+        {
+            std::vector<fs::path> dirs;
+            if (const char* env = std::getenv("CQ_DXBC_CACHE_DIR"); env && *env)
+                dirs.emplace_back(env);
+            if (auto exe = ExecutableDxbcDir(); !exe.empty())
+                dirs.push_back(exe);
+            if (auto user = UserDxbcDir(); !user.empty())
+                dirs.push_back(user);
+            return dirs;
+        }
+
+        fs::path DxbcWriteDir()
+        {
+            if (const char* env = std::getenv("CQ_DXBC_CACHE_DIR"); env && *env)
+                return fs::path(env);
+            return UserDxbcDir();
+        }
+
+        std::atomic<int> s_CacheHits{ 0 }, s_CacheMisses{ 0 };
+        std::atomic<long long> s_CompileMs{ 0 };
+    }
+
+    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
+
     bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors)
+    {
+        std::error_code ec;
+        const std::string key = DxbcCacheKey(source, entry, target);
+        for (const auto& dir : DxbcReadDirs())
+        {
+            std::ifstream in(dir / (key + ".dxbc"), std::ios::binary);
+            if (!in)
+                continue;
+            out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            if (!out.empty())
+            {
+                ++s_CacheHits;
+                return true;
+            }
+        }
+        const auto begin = std::chrono::steady_clock::now();
+        if (!CompileHLSLUncached(source, name, entry, target, out, errors))
+            return false;
+        const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+        s_CompileMs += ms;
+        const int misses = ++s_CacheMisses;
+        if (ms > 400)
+            CQ_CORE_INFO("[DxGL] {0} took {1} ms to compile (not in the shader cache)", name, ms);
+        if (misses % 10 == 0)
+            CQ_CORE_INFO("[DxGL] shader cache: {0} hits, {1} compiled ({2} ms in the HLSL compiler)", s_CacheHits.load(), misses, s_CompileMs.load());
+        if (const fs::path dir = DxbcWriteDir(); !dir.empty())
+        {
+            fs::create_directories(dir, ec);
+            const fs::path tmp = dir / (key + ".tmp" + std::to_string(::std::hash<std::thread::id>{}(std::this_thread::get_id()) % 100000));
+            {
+                std::ofstream file(tmp, std::ios::binary | std::ios::trunc);
+                file.write((const char*)out.data(), (std::streamsize)out.size());
+            }
+            fs::rename(tmp, dir / (key + ".dxbc"), ec);
+            if (ec)
+                fs::remove(tmp, ec);
+        }
+        return true;
+    }
+
+    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors)
     {
         ID3DBlob* blob = nullptr;
         ID3DBlob* err = nullptr;

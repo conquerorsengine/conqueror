@@ -183,8 +183,11 @@ jobs:
           set +e
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN"
+          CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          rm -f $BIN/Conqueror*.log
           CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
           status=$?
+          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 10 || status=1
           if [ $status -ne 0 ]; then
             cat "$HOME/.cache/cq-build/regression/_Reg_windows_smoke.txt.result.txt" 2>/dev/null
             grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60

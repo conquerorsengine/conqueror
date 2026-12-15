@@ -8,6 +8,13 @@ file(GLOB_RECURSE LAUNCHER_SOURCES CONFIGURE_DEPENDS
 # Create executable
 add_executable(${PROJECT_NAME} ${LAUNCHER_SOURCES})
 cq_executable_name(${PROJECT_NAME} conquerorslauncher ConquerorsLauncher ConquerorLauncher)
+if(WIN32)
+    # A GUI program: no black console window (0.59.0 opened one). main() stays the entry point; ParentConsole.h attaches the terminal it was started from
+    set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+    if(MSVC)
+        target_link_options(${PROJECT_NAME} PRIVATE "/ENTRY:mainCRTStartup")
+    endif()
+endif()
 if(WIN32 AND CQ_APP_ICON_RC)
     target_sources(${PROJECT_NAME} PRIVATE ${CQ_APP_ICON_RC})
 endif()

@@ -1,3 +1,4 @@
+#include "Core/Base/ParentConsole.h"
 #include "LauncherApp.h"
 #include "LauncherLayer.h"
 
@@ -58,6 +59,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
 
 int main(int argc, char** argv)
 {
+    Conqueror::AttachParentConsole();
     // Set the working directory to the executable's folder
     std::filesystem::path exePath = argv[0];
     std::filesystem::path exeDir = exePath.parent_path();

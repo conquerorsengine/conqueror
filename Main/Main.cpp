@@ -1,6 +1,7 @@
 #include "Core/Base/Base.h"
 #include "Core/Application.h"
 #include "Core/Logging/Log.h"
+#include "Core/Base/ParentConsole.h"
 
 #include <filesystem>
 
@@ -14,6 +15,7 @@ int CQ_EditorMain(int argc, char** argv)
 int main(int argc, char** argv)
 #endif
 {
+    Conqueror::AttachParentConsole();
     // Set the working directory to where the executable is
     std::filesystem::path exePath = argv[0];
     std::filesystem::path exeDir = exePath.parent_path();
