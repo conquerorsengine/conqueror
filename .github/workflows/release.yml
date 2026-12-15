@@ -343,7 +343,7 @@ jobs:
         with:
           mem: 12288
           prepare: |
-            pkg_add -I cmake ninja
+            pkg_add -I cmake ninja pkgconf gtk+3
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
             cmake --build build --target ConquerorRuntime
@@ -374,7 +374,7 @@ jobs:
           mem: 12288
           prepare: |
             /usr/sbin/pkg_add pkgin || true
-            pkgin -y install cmake ninja-build
+            pkgin -y install cmake ninja-build pkgconf gtk3+
             for set in xbase xcomp; do
               ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /
             done
