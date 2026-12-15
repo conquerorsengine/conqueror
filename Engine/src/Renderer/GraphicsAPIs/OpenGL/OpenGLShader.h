@@ -39,14 +39,14 @@ namespace Conqueror
         void SetFloat3Array(const std::string& name, const glm::vec3* values, uint32_t count) override;
 
         const std::string& GetName() const override { return m_Name; }
-        bool IsValid() const override { return m_RendererID != 0; }
+        bool IsValid() const override { EnsureLoaded(); return m_RendererID != 0; }
         bool Reload() override;
         const std::string& GetFilePath() const override { return m_FilePath; }
-        const std::string& GetLastError() const override { return m_LastError; }
-        uint32_t GetRendererID() const override { return m_RendererID; }
+        const std::string& GetLastError() const override { EnsureLoaded(); return m_LastError; }
+        uint32_t GetRendererID() const override { EnsureLoaded(); return m_RendererID; }
         bool IsSourceModified() const override;
-        const ShaderReflection* GetReflection() const override { return m_FromSPIRV ? &m_Reflection : nullptr; }
-        bool IsCompiledFromSPIRV() const override { return m_FromSPIRV; }
+        const ShaderReflection* GetReflection() const override { EnsureLoaded(); return m_FromSPIRV ? &m_Reflection : nullptr; }
+        bool IsCompiledFromSPIRV() const override { EnsureLoaded(); return m_FromSPIRV; }
         std::string GetStageCode(int stage, const std::string& view) const override;
 
         void UploadUniformInt(const std::string& name, int value);
@@ -61,6 +61,10 @@ namespace Conqueror
         void UploadUniformMat4(const std::string& name, const glm::mat4& matrix);
 
     private:
+        // A shader made from a file is compiled when it is first USED (Bind, a uniform, IsValid ...), not when it is created: the Launcher / editor create ~70
+        // post-process shaders at start and need a handful of them (0.59.0: 77 seconds in a white window on a laptop, every shader was compiled at start)
+        void EnsureLoaded() const;
+        mutable bool m_Pending = false;
         std::string ReadFile(const std::string& filepath);
         std::unordered_map<GLenum, std::string> PreProcess(const std::string& source);
         bool Compile(const std::unordered_map<GLenum, std::string>& shaderSources);

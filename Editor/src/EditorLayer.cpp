@@ -8838,7 +8838,11 @@ namespace Conqueror::Editor
                 std::sort(files.begin(), files.end());
                 if (files.empty()) { err = "no shaders found under Engine/src/Shaders"; return false; }
                 for (const auto& f : files)
-                    (void)Shader::Create(f);
+                {
+                    auto shader = Shader::Create(f);
+                    if (shader)
+                        (void)shader->IsValid();   // shaders compile on first use: this is the use
+                }
                 Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders");
                 return true;
             }

@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "OpenGLShader.h"
 #include "GLProfile.h"
 #include "Core/Logging/Log.h"
@@ -122,7 +123,20 @@ namespace Conqueror
     OpenGLShader::OpenGLShader(const std::string& filepath)
         : m_RendererID(0), m_Name(NameFromPath(filepath)), m_FilePath(filepath)
     {
-        LoadFromFile(filepath);
+        // CQ_SHADER_EAGER=1: compile at creation like before (to find every error at start)
+        static const bool s_Eager = std::getenv("CQ_SHADER_EAGER") != nullptr;
+        if (s_Eager)
+            LoadFromFile(filepath);
+        else
+            m_Pending = true;
+    }
+
+    void OpenGLShader::EnsureLoaded() const
+    {
+        if (!m_Pending)
+            return;
+        m_Pending = false;
+        const_cast<OpenGLShader*>(this)->LoadFromFile(m_FilePath);
     }
 
     bool OpenGLShader::LoadFromFile(const std::string& filepath)
@@ -156,6 +170,7 @@ namespace Conqueror
     {
         if (m_FilePath.empty())
             return false;
+        m_Pending = false;
         uint32_t oldProgram = m_RendererID;
         m_RendererID = 0;
         if (!LoadFromFile(m_FilePath))
@@ -174,6 +189,8 @@ namespace Conqueror
 
     bool OpenGLShader::IsSourceModified() const
     {
+        if (m_Pending)
+            return false;
         for (size_t i = 0; i < m_Dependencies.size() && i < m_DependencyTimes.size(); ++i)
             if (FileTime(m_Dependencies[i]) != m_DependencyTimes[i])
                 return true;
@@ -269,6 +286,7 @@ namespace Conqueror
 
     std::string OpenGLShader::GetStageCode(int stage, const std::string& view) const
     {
+        EnsureLoaded();
         ShaderStage st = (ShaderStage)stage;
         if (view == "source")
         {
@@ -540,6 +558,7 @@ namespace Conqueror
 
     void OpenGLShader::Bind() const
     {
+        EnsureLoaded();
         // A shader that failed to link: if the previous program stayed bound, the next draws were done with it and
         // painted the screen (on WebGPU the 2D batch draw whitened the whole image with the Sharpen program); with
         // program 0 the draw is skipped
@@ -667,6 +686,7 @@ namespace Conqueror
 
     int OpenGLShader::GetLocationCached(const std::string& name) const
     {
+        EnsureLoaded();
         auto it = m_UniformLocationCache.find(name);
         if (it != m_UniformLocationCache.end())
             return it->second;
