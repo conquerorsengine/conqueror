@@ -7,8 +7,8 @@
 # usage: check_windows_start.sh <bin folder>
 set -u
 BIN="${1:?usage: check_windows_start.sh <bin folder>}"
+HERE="$(cd "$(dirname "$0")" && pwd)"   # before the cd: $0 is a relative path
 cd "$BIN"
-HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="${RUNNER_TEMP:-/tmp}/cq_start.txt"
 OUT="${RUNNER_TEMP:-/tmp}/cq_start_out.txt"
 BUDGET="${CQ_START_BUDGET:-8}"
