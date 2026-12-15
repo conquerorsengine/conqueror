@@ -167,6 +167,7 @@ jobs:
           fi
           exit $status
       - name: Every shader links with Direct3D 12 (software device WARP; reports first, does not fail the job yet)
+        if: ${{ !cancelled() }}
         shell: bash
         timeout-minutes: 30
         continue-on-error: true
