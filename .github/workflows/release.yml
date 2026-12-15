@@ -119,6 +119,10 @@ jobs:
           python Tools/Release/check_imports.py $BIN
           bash Tools/Release/check_windows_start.sh $BIN
           rm -f $BIN/Conqueror*.log
+          # The editor opens a 3D project with Direct3D 11, every shader links, the Game view draws (the same case as the Windows job of CI)
+          export CQ_REGRESSION_BIN="$PWD/$BIN"
+          CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          rm -f $BIN/Conqueror*.log
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
           mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
           python Tools/Release/package.py module windows --host any --out dist --add player=player/windows

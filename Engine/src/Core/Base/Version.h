@@ -2,7 +2,7 @@
 
 // Engine version (Launcher, About window, project files, release packages: Tools/Release/package.py and make_manifest.py read it here).
 // Must match project(... VERSION) in the root CMakeLists.txt: configuration stops if it differs
-#define CQ_ENGINE_VERSION "0.58.0"
+#define CQ_ENGINE_VERSION "0.59.0"
 #define CQ_ENGINE_VERSION_MAJOR 0
 #define CQ_ENGINE_VERSION_MINOR 58
 #define CQ_ENGINE_VERSION_PATCH 0

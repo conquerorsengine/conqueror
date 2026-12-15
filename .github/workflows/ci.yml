@@ -25,6 +25,18 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
       - name: Build
         run: cmake --build build --parallel
+      - name: The editor opens a 3D project (Xvfb + Mesa software OpenGL), every shader links and the Game view draws
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
+          export CQ_REGRESSION_BIN="$PWD/build/bin"
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@opengl linux_smoke || { cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -40; grep -a -E "ERROR|error|CRITICAL|link error" build/bin/Conqueror.log | tail -40; exit 1; }
+      - name: Every shader links through the Vulkan path (lavapipe; reports first, does not fail the job yet)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin"
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@vulkan
 
   linux-arm64:
     name: Linux ARM64 (GCC 14, editor + player; Raspberry Pi 4 / 5, ARM laptops)
@@ -40,6 +52,18 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
       - name: Build
         run: cmake --build build --parallel
+      - name: The editor opens a 3D project (Xvfb + Mesa software OpenGL), every shader links and the Game view draws
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
+          export CQ_REGRESSION_BIN="$PWD/build/bin"
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@opengl linux_smoke || { cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -40; grep -a -E "ERROR|error|CRITICAL|link error" build/bin/Conqueror.log | tail -40; exit 1; }
+      - name: Every shader links through the Vulkan path (lavapipe; reports first, does not fail the job yet)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin"
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@vulkan
 
   linux-arm64-cross:
     name: Linux ARM64 player (cross-compiled from x86_64 with clang, Tools/Linux)

@@ -1,0 +1,9 @@
+# template: basic3d
+# 0.59 (Linux, CI: Xvfb + Mesa llvmpipe): the editor opens a 3D project with OpenGL, the Game view draws it (not black / empty) and every shader that
+# the editor loads at start links (the all-shaders case is shaders_compile_all)
+wait 60
+focus Game
+wait 90
+game_region 0.1 0.1 0.9 0.9 lum mean >30
+gpu expect_shaders_ok
+quit
