@@ -152,6 +152,20 @@ jobs:
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           bash Tools/Release/check_windows_start.sh $BIN
+      - name: The editor opens a 3D project with Direct3D 11, every shader links and the Game view draws (software device)
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          set +e
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN"
+          CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          status=$?
+          if [ $status -ne 0 ]; then
+            cat "$HOME/.cache/cq-build/regression/_Reg_windows_smoke.txt.result.txt" 2>/dev/null
+            grep -v "warning X" $BIN/Conqueror.log | grep -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
+          fi
+          exit $status
       - name: DXC runtime is next to the editor (Direct3D 12 ray tracing)
         shell: bash
         run: for f in dxcompiler.dll dxil.dll; do test -f "build/bin/$f" || { echo "build/bin/$f missing"; ls build/bin | head -50; exit 1; }; done
