@@ -78,6 +78,8 @@ jobs:
             cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed
             (/usr/X11R7/bin/Xvfb :99 -screen 0 1920x1080x24 > xvfb.log 2>&1 &)
             sleep 5
+            # GLFW opens libX11 / libXrandr ... with dlopen at run time: on NetBSD /usr/X11R7/lib is not in the loader's default search path (the sets were extracted by hand)
+            export LD_LIBRARY_PATH=/usr/X11R7/lib:/usr/pkg/lib
             export DISPLAY=:99 CQ_REGRESSION_BIN=$PWD/build-ed/bin
             echo "=== DEBUG: Xvfb, libraries, a direct start of the Launcher"
             ps ax | grep -i xvfb | grep -v grep | head -3; cat xvfb.log | tail -5
