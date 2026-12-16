@@ -10,6 +10,7 @@
 # usage: check_launcher_opens_editor.sh <bin folder>
 set -u
 BIN="${1:?usage: check_launcher_opens_editor.sh <bin folder>}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$BIN"
 BUDGET="${CQ_EDITOR_BUDGET:-60}"
 WARM="${CQ_EDITOR_WARM:-900}"
@@ -38,6 +39,8 @@ wait_frame() {   # wait_frame <seconds>: 0 when the first frame shows up
     while [ $SECONDS -lt "$1" ]; do has_frame && { echo "first frame after $SECONDS s"; return 0; }; sleep 2; done
     return 1
 }
+crash_info() { powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1001} -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { \$_.TimeCreated.ToString('HH:mm:ss') + ' ' + (\$_.Message -split [char]10 | Select-Object -First 8 | Out-String) }" 2>/dev/null; }
+gaps() { for f in Conqueror*.log; do echo "--- where $f waits:"; python "$HERE/log_gaps.py" "$f" 1.5; done 2>/dev/null; }
 show_logs() { for f in Conqueror*.log; do echo "--- $f"; tail -n "${1:-60}" "$f"; done 2>/dev/null; }
 busy() { for i in 1 2; do powershell -NoProfile -Command "Get-Process conquerorsengine | Select-Object Id,Responding,CPU,@{n='Threads';e={\$_.Threads.Count}} | Format-Table -AutoSize | Out-String"; sleep 5; done; }
 
@@ -65,7 +68,7 @@ if ! wait_ready "$BUDGET"; then
     show_logs; exit 1
 fi
 sleep 75
-if ! alive; then echo "the editor closed by itself"; show_logs; exit 1; fi
+if ! alive; then echo "the editor closed by itself"; echo "== Windows error reports (the program that crashed and where):"; crash_info; gaps; show_logs; exit 1; fi
 if cat Conqueror*.log | grep -a -h -E "link error|error X[0-9]+|rejected by the driver|CRITICAL" | head -20 | grep -a .; then
     echo "ERRORS in the editor log above"; exit 1
 fi
@@ -76,4 +79,5 @@ if [ "$MISSES" -gt 0 ]; then
     exit 1
 fi
 KILL
+gaps
 echo "the editor opens from the Launcher, compiles no shader on its first start, and stays open"

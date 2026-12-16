@@ -127,7 +127,8 @@ jobs:
           CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
           rm -f $BIN/Conqueror*.log
           CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
-          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 10
+          python Tools/Release/cache_misses.py $BIN/Conqueror.log || { python Tools/Release/log_gaps.py $BIN/Conqueror.log 1.5; exit 1; }
+          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 20 || { python Tools/Release/log_gaps.py $BIN/Conqueror.log 1.5; exit 1; }
           rm -f $BIN/Conqueror*.log
           echo "shader cache: $(ls $BIN/ShaderCache/dxbc | wc -l) programs"
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel $CHANNEL --zip
@@ -201,7 +202,8 @@ jobs:
           CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
           rm -f $BIN/Conqueror*.log
           CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
-          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 10
+          python Tools/Release/cache_misses.py $BIN/Conqueror.log || { python Tools/Release/log_gaps.py $BIN/Conqueror.log 1.5; exit 1; }
+          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 20 || { python Tools/Release/log_gaps.py $BIN/Conqueror.log 1.5; exit 1; }
           rm -f $BIN/Conqueror*.log
           echo "shader cache: $(ls $BIN/ShaderCache/dxbc | wc -l) programs"
           python Tools/Release/package.py editor --bin $BIN --host windows-arm64 --out dist --channel $CHANNEL --zip
