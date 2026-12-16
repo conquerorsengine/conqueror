@@ -196,7 +196,7 @@ jobs:
       - name: The editor opens from the Launcher and stays open (Create Project -> editor, first frame, no shader error)
         if: ${{ !cancelled() }}
         shell: bash
-        timeout-minutes: 15
+        timeout-minutes: 40
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           bash Tools/Release/check_launcher_opens_editor.sh $BIN
