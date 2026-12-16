@@ -11,7 +11,7 @@
 set -u
 BIN="${1:?usage: check_launcher_opens_editor.sh <bin folder>}"
 cd "$BIN"
-BUDGET="${CQ_EDITOR_BUDGET:-40}"
+BUDGET="${CQ_EDITOR_BUDGET:-60}"
 WARM="${CQ_EDITOR_WARM:-900}"
 TMP="${RUNNER_TEMP:-/tmp}"
 WIN() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
@@ -41,24 +41,39 @@ wait_frame() {   # wait_frame <seconds>: 0 when the first frame shows up
 show_logs() { for f in Conqueror*.log; do echo "--- $f"; tail -n "${1:-60}" "$f"; done 2>/dev/null; }
 busy() { for i in 1 2; do powershell -NoProfile -Command "Get-Process conquerorsengine | Select-Object Id,Responding,CPU,@{n='Threads';e={\$_.Threads.Count}} | Format-Table -AutoSize | Out-String"; sleep 5; done; }
 
+ready() { cat Conqueror*.log 2>/dev/null | grep -a -q "\[AutoLoad\] Scene loaded successfully"; }
+wait_ready() {   # wait_ready <seconds>: the editor started, opened the project and loaded its scene
+    SECONDS=0
+    while [ $SECONDS -lt "$1" ]; do ready && { echo "project open after $SECONDS s"; return 0; }; sleep 2; done
+    return 1
+}
+# (the editor's first frame is not measured here: on the runner's software device the full editor draws a frame in seconds; what makes a first start
+# slow on a real laptop is compiling shaders, and that is what the second start checks: none must be compiled)
+
 start_from_launcher "the Launcher opens the editor and fills the shader cache" cache
-if ! wait_frame "$WARM"; then
-    echo "the editor did not reach its first frame in $WARM s (even while filling the cache)"; alive && busy; show_logs; exit 1
+if ! wait_ready 120; then
+    echo "the editor did not open the project within 120 s"; alive && busy; show_logs; exit 1
 fi
-sleep 60   # shaders compiled lazily after the first frame
+sleep "${CQ_EDITOR_WARM:-150}"   # frames draw, the shaders of the editor's real start are compiled and cached
 KILL
 echo "shader cache: $(ls "$CACHE" | wc -l) programs"
 
 start_from_launcher "the user's first start (shipped cache only)"
-if ! wait_frame "$BUDGET"; then
-    echo "the editor did not come up from the Launcher within $BUDGET s with the shipped cache"
+if ! wait_ready "$BUDGET"; then
+    echo "the editor did not open the project within $BUDGET s with the shipped cache"
     alive && { echo "(still running: busy or stuck?)"; busy; } || echo "(not running: it closed)"
     show_logs; exit 1
 fi
-sleep 15
+sleep 75
 if ! alive; then echo "the editor closed by itself"; show_logs; exit 1; fi
 if cat Conqueror*.log | grep -a -h -E "link error|error X[0-9]+|rejected by the driver|CRITICAL" | head -20 | grep -a .; then
     echo "ERRORS in the editor log above"; exit 1
 fi
+MISSES=$(cat Conqueror*.log | grep -a -c "was not in the shader cache")
+if [ "$MISSES" -gt 0 ]; then
+    echo "the first start compiled $MISSES shader(s) that are not in the shipped cache:"
+    cat Conqueror*.log | grep -a "was not in the shader cache" | head -30 | cut -c1-200
+    exit 1
+fi
 KILL
-echo "the editor opens from the Launcher, fast, and stays open"
+echo "the editor opens from the Launcher, compiles no shader on its first start, and stays open"

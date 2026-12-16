@@ -226,8 +226,9 @@ namespace Conqueror::DXCommon
 #endif
         s_CompileMs += ms;
         const int misses = ++s_CacheMisses;
-        if (ms > 400)
-            CQ_CORE_INFO("[DxGL] {0} took {1} ms to compile (not in the shader cache)", name, ms);
+        // Every shader that was not in the cache is named: a first start that compiles anything is slow on a real laptop (0.59.0: 77 s), and
+        // the release checks (Tools/Release/check_launcher_opens_editor.sh) require none of these lines on the first start
+        CQ_CORE_INFO("[DxGL] {0} was not in the shader cache ({1} ms to compile)", name, ms);
         if (misses % 10 == 0)
             CQ_CORE_INFO("[DxGL] shader cache: {0} hits, {1} compiled ({2} ms in the HLSL compiler)", s_CacheHits.load(), misses, s_CompileMs.load());
         if (const fs::path dir = DxbcWriteDir(); !dir.empty())
