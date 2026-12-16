@@ -12,7 +12,8 @@ for line in open(path, encoding="utf-8", errors="replace"):
     t = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S.%f")
     first = first or t; last = t
     if prev is not None and (t - prev[0]).total_seconds() > limit:
-        print(f"  {(t - prev[0]).total_seconds():6.1f} s before: {line.strip()[:200]}")
+        print(f"  {(t - prev[0]).total_seconds():6.1f} s of waiting, after: {prev[1].strip()[:140]}")
+        print(f"           then: {line.strip()[:140]}")
     prev = (t, line)
 if first:
     print(f"  log spans {(last - first).total_seconds():.1f} s")

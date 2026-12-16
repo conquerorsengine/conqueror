@@ -68,7 +68,7 @@ if ! wait_ready "$BUDGET"; then
     show_logs; exit 1
 fi
 sleep 75
-if ! alive; then echo "the editor closed by itself"; echo "== Windows error reports (the program that crashed and where):"; crash_info; gaps; show_logs; exit 1; fi
+if ! alive; then echo "the editor closed by itself"; echo "== Windows error reports (the program that crashed and where):"; crash_info; echo "== the editor's own crash reports:"; for f in "$PROJ"/LauncherOpen/crash_dumps/*.txt "$HOME"/AppData/*/Conqueror*/crash_dumps/*.txt; do [ -f "$f" ] && { echo "--- $f"; cat "$f"; }; done; gaps; show_logs; exit 1; fi
 if cat Conqueror*.log | grep -a -h -E "link error|error X[0-9]+|rejected by the driver|CRITICAL" | head -20 | grep -a .; then
     echo "ERRORS in the editor log above"; exit 1
 fi
