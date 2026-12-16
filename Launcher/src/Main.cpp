@@ -90,6 +90,12 @@ int main(int argc, char** argv)
     {
         CQ_CORE_INFO("Launching engine: {0}", launchCmd);
         Conqueror::Log::FlushAll();   // the engine may take long to start: have the earlier lines in the file
+        // The Launcher's own automation script (tests) must not run again in the editor it starts
+#if defined(_WIN32)
+        SetEnvironmentVariableW(L"CQ_AUTOMATION", nullptr);
+#else
+        unsetenv("CQ_AUTOMATION");
+#endif
 #if defined(_WIN32)
         // Not std::system: it runs "cmd.exe /c <line>", and cmd strips the first and the last quote of a line that starts with a quote and has more
         // than two ("exe" "project" became exe" "project: "not recognized"), so the editor never started from the Launcher (0.59.0) and cmd opened a

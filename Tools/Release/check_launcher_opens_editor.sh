@@ -27,14 +27,14 @@ done
 if [ $up -ne 1 ]; then
     echo "the editor did not come up from the Launcher within $BUDGET s"
     tasklist 2>/dev/null | grep -i conqueror
-    tail -40 Conqueror*.log 2>/dev/null
+    for f in Conqueror*.log; do echo "--- $f"; tail -n 40 "$f"; done 2>/dev/null
     exit 1
 fi
 echo "the editor reached its first frame; still running after 15 s?"
 sleep 15
 if ! tasklist 2>/dev/null | grep -qi conquerorsengine.exe; then
     echo "the editor closed by itself"
-    tail -60 Conqueror*.log
+    for f in Conqueror*.log; do echo "--- $f"; tail -n 60 "$f"; done
     exit 1
 fi
 if cat Conqueror*.log | grep -a -h -E "link error|error X[0-9]+|rejected by the driver|CRITICAL" | head -20 | grep -a .; then
