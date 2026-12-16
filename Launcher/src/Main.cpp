@@ -10,6 +10,13 @@
 
 #include <filesystem>
 #include <cstdlib>
+#include <string>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "Core/Base/NativeDialog.h"
 #include "Core/Logging/Log.h"
 
@@ -83,7 +90,29 @@ int main(int argc, char** argv)
     {
         CQ_CORE_INFO("Launching engine: {0}", launchCmd);
         Conqueror::Log::FlushAll();   // the engine may take long to start: have the earlier lines in the file
+#if defined(_WIN32)
+        // Not std::system: it runs "cmd.exe /c <line>", and cmd strips the first and the last quote of a line that starts with a quote and has more
+        // than two ("exe" "project" became exe" "project: "not recognized"), so the editor never started from the Launcher (0.59.0) and cmd opened a
+        // console window next to the GUI programs. The editor is started directly and the Launcher does not wait for it.
+        {
+            const int n = MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, nullptr, 0);
+            std::wstring line(n > 0 ? (size_t)n : 1, L'\0');
+            if (n > 0)
+                MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, line.data(), n);
+            STARTUPINFOW si{};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+            {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+            else
+                CQ_CORE_ERROR("Could not start the editor (error {0}): {1}", (unsigned)GetLastError(), launchCmd);
+        }
+#else
         std::system(launchCmd.c_str());
+#endif
     }
 
     Conqueror::Log::Shutdown();

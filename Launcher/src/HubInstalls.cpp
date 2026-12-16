@@ -2,6 +2,7 @@
 // (Official / Pre-release / ConquerorX channels), adding modules (platforms, languages, documentation; their requirements are detected), Locate,
 // uninstalling, and ConquerorX updating itself to the latest commit build every time the Hub starts.
 #include "ProjectHub.h"
+#include "Core/Utils/ShellCompat.h"
 
 #include "Core/Automation/Automation.h"
 #include "Core/Base/Version.h"
@@ -55,7 +56,7 @@ namespace Conqueror::Editor
 #else
             std::string cmd = "open \"" + target + "\"";
 #endif
-            const int rc = std::system(cmd.c_str());
+            const int rc = RunShell(cmd.c_str());
             (void)rc;
         }
 

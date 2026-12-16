@@ -1,4 +1,5 @@
 #include "ProjectHub.h"
+#include "Core/Utils/ShellCompat.h"
 #include "HubTemplates.h"
 #include "Core/Project/PlatformModules.h"
 #include "HubLearn.h"
@@ -70,7 +71,7 @@ namespace Conqueror::Editor
 #else
             std::string cmd = "open \"" + path.string() + "\"";
 #endif
-            int rc = std::system(cmd.c_str());
+            int rc = RunShell(cmd.c_str());
             (void)rc;
         }
 

@@ -1,4 +1,5 @@
 #include "Scripting/DataAssets.h"
+#include "Core/Utils/ShellCompat.h"
 #include <glad/glad.h>
 #include "Core/Math/CurveAsset.h"
 #include "Renderer/CubemapAsset.h"
@@ -2353,7 +2354,7 @@ namespace Conqueror::Editor
 #else
         std::string command = "open \"" + p + "\"";
 #endif
-        int rc = std::system(command.c_str());
+        int rc = RunShell(command.c_str());
         (void)rc;
     }
 

@@ -1,6 +1,7 @@
 // glad before the other headers (GLFW): the gpu_probe GL read-back calls
 #define GLFW_INCLUDE_NONE
 #include "Scene/GodotNodes.h"
+#include "Core/Utils/ShellCompat.h"
 #include "Core/Math/Random.h"
 #include "Scripting/ConquerorScript/CQSNativeBridge.h"
 #include "Core/Localization/Localization.h"
@@ -1228,7 +1229,7 @@ namespace Conqueror::Editor
         const std::string line = cmd + " " + quoted + " >/dev/null 2>&1 &";
 #endif
         CQ_CORE_INFO("[Editor] Opening {} with {}", path, cmd);
-        return std::system(line.c_str()) == 0;
+        return RunShell(line.c_str()) == 0;
     }
 
     void EditorLayer::TrackCreatedEntities()
@@ -2801,9 +2802,9 @@ namespace Conqueror::Editor
 #ifdef CQ_PLATFORM_LINUX
                         OpenURL(dir);
 #elif defined(CQ_PLATFORM_WINDOWS)
-                        system(("explorer \"" + dir + "\"").c_str());
+                        RunShell(("explorer \"" + dir + "\"").c_str());
 #else
-                        system(("open \"" + dir + "\"").c_str());
+                        RunShell(("open \"" + dir + "\"").c_str());
 #endif
                     }
                 }

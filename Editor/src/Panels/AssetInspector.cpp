@@ -1,4 +1,5 @@
 #include "AssetInspector.h"
+#include "Core/Utils/ShellCompat.h"
 #include "Core/Audio/InteractiveMusic.h"
 #include "VersionControl/VersionControl.h"
 #include "Panels/VersionControlPanel.h"
@@ -924,7 +925,7 @@ namespace Conqueror::Editor::AssetInspector
 #else
             const std::string command = "xdg-open \"" + path + "\" >/dev/null 2>&1 &";
 #endif
-            const int rc = std::system(command.c_str());
+            const int rc = RunShell(command.c_str());
             (void)rc;
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))

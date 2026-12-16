@@ -1,4 +1,5 @@
 #include "ObjectPicker.h"
+#include "Core/Utils/ShellCompat.h"
 #include "BuildSettingsPanel.h"
 #include "ModuleInstaller.h"
 #include "Build/BuildPipeline.h"
@@ -54,7 +55,7 @@ namespace Conqueror::Editor
 #else
             std::string cmd = "xdg-open \"" + dir.string() + "\" >/dev/null 2>&1 &";
 #endif
-            [[maybe_unused]] int rc = std::system(cmd.c_str());
+            [[maybe_unused]] int rc = RunShell(cmd.c_str());
         }
     }
 

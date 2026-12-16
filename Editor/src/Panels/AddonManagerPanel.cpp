@@ -1,4 +1,5 @@
 #include "AddonManagerPanel.h"
+#include "Core/Utils/ShellCompat.h"
 #include "Addons/AddonManager.h"
 #include "Addons/AddonHost.h"
 #include "UI/EditorUI.h"
@@ -44,7 +45,7 @@ namespace Conqueror::Editor
 #else
             std::string command = "open \"" + dir.string() + "\"";
 #endif
-            int rc = std::system(command.c_str());
+            int rc = RunShell(command.c_str());
             (void)rc;
         }
     }
