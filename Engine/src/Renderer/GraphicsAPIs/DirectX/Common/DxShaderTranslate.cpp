@@ -215,6 +215,15 @@ namespace Conqueror::DXCommon
         if (!CompileHLSLUncached(source, name, entry, target, out, errors))
             return false;
         const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+#if defined(_WIN32)
+        // A first start without a shipped shader cache compiles for a long time on the thread that owns the window; Windows turns the window
+        // white with "Not responding" after 5 s without a message check. Looking at the queue (sent messages only, nothing removed or
+        // dispatched, so no window callback runs in the middle of a draw) keeps the window alive.
+        {
+            MSG pump;
+            PeekMessageW(&pump, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        }
+#endif
         s_CompileMs += ms;
         const int misses = ++s_CacheMisses;
         if (ms > 400)

@@ -1442,6 +1442,13 @@ namespace Conqueror::Editor
                 if (!CreateFromTemplate(a[2], a[3], a[4], false)) { err = m_Status; return false; }
                 return true;
             }
+            // Same as create, then opens the project in the editor like the Create Project button (the Launcher starts the editor and closes):
+            // CI checks that the editor really comes up from the Launcher (Tools/Release/check_launcher_opens_editor.sh)
+            if (a[1] == "create_open" && a.size() > 4)
+            {
+                if (!CreateFromTemplate(a[2], a[3], a[4], true)) { err = m_Status; return false; }
+                return true;
+            }
             // Automatic name of the New Project page (test): location, expected name, creating with the name in the box
             if (a[1] == "location" && a.size() > 2)
             {

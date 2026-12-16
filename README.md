@@ -3,7 +3,7 @@
 A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
 nine scripting languages plus visual scripting, and a built-in editor.
 
-**Version:** 0.59.1
+**Version:** 0.59.2
 
 **Developed & maintained by [TurcoLabs](https://github.com/TurcoLabs).**
 

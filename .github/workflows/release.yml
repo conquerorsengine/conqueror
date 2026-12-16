@@ -141,6 +141,11 @@ jobs:
           # Every file the installer's shortcuts point to must be in the package under exactly this name (Windows does not tell the case apart, so test -f is not enough)
           for f in conquerorslauncher.exe conquerorsengine.exe conquerorsruntime.exe; do ls stage/bin | grep -qx "$f" || { echo "MISSING in the package: $f"; ls stage/bin; exit 1; }; done
           ls stage/bin | grep -qi '^python3[0-9]*\.dll$' || { echo "MISSING in the package: python3NN.dll"; exit 1; }
+          test -d stage/bin/ShaderCache/dxbc && [ "$(ls stage/bin/ShaderCache/dxbc | wc -l)" -gt 15 ] || { echo "MISSING in the package: the shipped shader cache (ShaderCache/dxbc)"; exit 1; }
+          # The package as the user gets it (unpacked from the zip, not the build folder): the Launcher starts fast, and the editor opens from the Launcher
+          bash Tools/Release/check_windows_start.sh stage/bin
+          bash Tools/Release/check_launcher_opens_editor.sh stage/bin
+          rm -f stage/bin/Conqueror*.log
           ISCC=$(ls "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" 2>/dev/null || true)
           if [ -z "$ISCC" ]; then choco install innosetup -y --no-progress; ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"; fi
           # Git Bash turns an argument that starts with / into a Windows path (/DAppVersion=... looked like a second script file)
