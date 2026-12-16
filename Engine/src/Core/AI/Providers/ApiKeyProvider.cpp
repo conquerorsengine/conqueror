@@ -14,6 +14,7 @@ namespace Conqueror::AI
             case ApiVendor::Anthropic: return "anthropic";
             case ApiVendor::OpenAI: return "openai";
             case ApiVendor::Gemini: return "gemini";
+            case ApiVendor::OpenRouter: return "openrouter";
             case ApiVendor::OpenAICompatible: return "openai-compatible";
         }
         return "anthropic";
@@ -26,6 +27,7 @@ namespace Conqueror::AI
             case ApiVendor::Anthropic: return "Anthropic (Claude)";
             case ApiVendor::OpenAI: return "OpenAI";
             case ApiVendor::Gemini: return "Google Gemini";
+            case ApiVendor::OpenRouter: return "OpenRouter";
             case ApiVendor::OpenAICompatible: return "OpenAI-compatible";
         }
         return "API";
@@ -33,7 +35,7 @@ namespace Conqueror::AI
 
     bool ApiVendorFromId(const std::string& id, ApiVendor& out)
     {
-        for (ApiVendor v : { ApiVendor::Anthropic, ApiVendor::OpenAI, ApiVendor::Gemini, ApiVendor::OpenAICompatible })
+        for (ApiVendor v : { ApiVendor::Anthropic, ApiVendor::OpenAI, ApiVendor::Gemini, ApiVendor::OpenRouter, ApiVendor::OpenAICompatible })
             if (id == ApiVendorId(v)) { out = v; return true; }
         return false;
     }
@@ -113,6 +115,7 @@ namespace Conqueror::AI
             case ApiVendor::Anthropic: return "https://api.anthropic.com/v1";
             case ApiVendor::OpenAI: return "https://api.openai.com/v1";
             case ApiVendor::Gemini: return "https://generativelanguage.googleapis.com/v1beta";
+            case ApiVendor::OpenRouter: return "https://openrouter.ai/api/v1";
             case ApiVendor::OpenAICompatible: return m_BaseUrl;
         }
         return m_BaseUrl;
@@ -218,7 +221,7 @@ namespace Conqueror::AI
         {
             // Default: the provider's current general-purpose model if it is in the list, otherwise
             // the first model
-            const char* preferred = m_Vendor == ApiVendor::Anthropic ? "claude-opus-5-5" : m_Vendor == ApiVendor::Gemini ? "gemini-2.5-pro" : "gpt-5";
+            const char* preferred = m_Vendor == ApiVendor::Anthropic ? "claude-opus-5-5" : m_Vendor == ApiVendor::Gemini ? "gemini-2.5-pro" : m_Vendor == ApiVendor::OpenRouter ? "openai/gpt-5" : "gpt-5";
             if (std::find(m_Models.begin(), m_Models.end(), preferred) != m_Models.end())
                 m_SelectedModel = preferred;
             else if (!m_Models.empty())

@@ -15,6 +15,7 @@ namespace Conqueror::AI
         Anthropic,          // Claude (api.anthropic.com, Messages API)
         OpenAI,             // api.openai.com, Chat Completions
         Gemini,             // Google AI Studio (generativelanguage.googleapis.com)
+        OpenRouter,         // openrouter.ai (one key for models of many companies; OpenAI-compatible API with a fixed address)
         OpenAICompatible    // Any OpenAI-compatible endpoint (OpenRouter, Groq, a local LM Studio / Ollama ...)
     };
 

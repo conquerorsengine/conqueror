@@ -65,7 +65,7 @@ namespace Conqueror::Editor
         {
             ImGui::TextUnformatted("Connect an AI model");
             ImGui::Spacing();
-            if (card("api", "API key", "Use your own key from Anthropic (Claude), OpenAI, Google Gemini or any OpenAI-compatible service. "
+            if (card("api", "API key", "Use your own key from Anthropic (Claude), OpenAI, Google Gemini, OpenRouter or any OpenAI-compatible service. "
                                        "Requests go straight to that provider and are billed to your account there."))
                 m_Page = Page::ApiKey;
             if (card("sub", "Conqueror subscription", "Plans are not available yet."))
@@ -90,13 +90,14 @@ namespace Conqueror::Editor
         }
 
         // API key
-        const AI::ApiVendor vendors[] = { AI::ApiVendor::Anthropic, AI::ApiVendor::OpenAI, AI::ApiVendor::Gemini, AI::ApiVendor::OpenAICompatible };
-        m_Vendor = std::clamp(m_Vendor, 0, 3);
+        const AI::ApiVendor vendors[] = { AI::ApiVendor::Anthropic, AI::ApiVendor::OpenAI, AI::ApiVendor::Gemini, AI::ApiVendor::OpenRouter, AI::ApiVendor::OpenAICompatible };
+        constexpr int kVendorCount = (int)(sizeof(vendors) / sizeof(vendors[0]));
+        m_Vendor = std::clamp(m_Vendor, 0, kVendorCount - 1);
         ImGui::TextUnformatted("Provider");
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::BeginCombo("##Vendor", AI::ApiVendorDisplayName(vendors[m_Vendor])))
         {
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < kVendorCount; ++i)
                 if (ImGui::Selectable(AI::ApiVendorDisplayName(vendors[i]), i == m_Vendor))
                     m_Vendor = i;
             ImGui::EndCombo();
