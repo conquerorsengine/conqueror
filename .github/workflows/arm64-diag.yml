@@ -1,0 +1,35 @@
+name: ARM64 diagnosis
+
+# Which render feature makes the editor die inside the software renderer (WARP) of the Windows ARM64 runner? Builds once, starts the editor
+# once per variant (one feature off), prints a table. Runs only on branches named arm64diag-* (and by hand), never on main.
+on:
+  push:
+    branches: ["arm64diag-*"]
+  workflow_dispatch:
+
+jobs:
+  diag:
+    name: Editor variants (Windows ARM64)
+    runs-on: windows-11-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the DirectX Shader Compiler
+        shell: bash
+        run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+      - name: Build
+        run: |
+          cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+          cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
+      - name: Variants
+        shell: bash
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          PYEXE=$(grep -m1 -E '^_?Python3_EXECUTABLE:' build/CMakeCache.txt | cut -d= -f2- || true)
+          PYV=$("$PYEXE" -c "import platform; print(platform.python_version())")
+          curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%rc*}/python-$PYV-embed-arm64.zip" || curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%[a-z]*}/python-$PYV-embed-arm64.zip"
+          python -c "import sys, zipfile; zipfile.ZipFile('embed.zip').extractall(sys.argv[1])" $BIN
+          rm -f $BIN/python.exe $BIN/pythonw.exe
+          CRT=$(find "/c/Program Files/Microsoft Visual Studio" -type d -name "Microsoft.VC14*.CRT" -path "*arm64*" 2>/dev/null | grep -v -i onecore | tail -1 || true)
+          cp "$CRT"/*.dll $BIN/
+          bash Tools/Release/arm64_diag.sh $BIN
