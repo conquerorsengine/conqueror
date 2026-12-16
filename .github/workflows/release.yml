@@ -156,6 +156,62 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: dist-windows, path: dist, retention-days: 3 }
 
+  editor-windows-arm64:
+    name: Editor + Windows player (ARM64)
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the DirectX Shader Compiler (Direct3D 12 hardware ray tracing needs dxcompiler.dll + dxil.dll next to the editor and the player)
+        shell: bash
+        run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+      - name: Build
+        run: |
+          cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+          cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
+      - name: Package
+        shell: bash
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          # Python (the executables are linked against python3NN.dll, the one of this runner): the official embeddable package of the SAME version next to
+          # them (python3NN.dll, the standard library as python3NN.zip, the extension modules), so a Windows without Python opens the editor
+          # and the Python scripts work ("python314.dll was not found" in 0.58.0)
+          # The Python the build was linked with (CMake's choice), not the first "python" of the runner: they differ (3.13 / 3.14)
+          PYEXE=$(grep -m1 -E '^_?Python3_EXECUTABLE:' build/CMakeCache.txt | cut -d= -f2- || true)
+          [ -n "$PYEXE" ] || { echo "Python3_EXECUTABLE not in build/CMakeCache.txt"; grep -i python build/CMakeCache.txt | head -20; exit 1; }
+          PYV=$("$PYEXE" -c "import platform; print(platform.python_version())")
+          echo "Python of the build: $PYEXE $PYV"
+          curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%rc*}/python-$PYV-embed-arm64.zip" || curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%[a-z]*}/python-$PYV-embed-arm64.zip"
+          python -c "import sys, zipfile; zipfile.ZipFile('embed.zip').extractall(sys.argv[1])" $BIN
+          rm -f $BIN/python.exe $BIN/pythonw.exe
+          # The Visual C++ runtime next to the executables (app-local): a Windows without the "Visual C++ Redistributable" says "VCRUNTIME140.dll was not found"
+          CRT=$(find "/c/Program Files/Microsoft Visual Studio" -type d -name "Microsoft.VC14*.CRT" -path "*arm64*" 2>/dev/null | grep -v -i onecore | tail -1 || true)
+          [ -n "$CRT" ] || { echo "the ARM64 Visual C++ runtime folder was not found"; exit 1; }
+          echo "Visual C++ runtime from: $CRT"
+          cp "$CRT"/*.dll $BIN/
+          test -f $BIN/vcruntime140.dll && test -f $BIN/vcruntime140_1.dll && test -f $BIN/msvcp140.dll
+          # Every DLL the executables import must be in the folder or belong to Windows: a missing one stops the release
+          python Tools/Release/check_imports.py $BIN
+          bash Tools/Release/check_windows_start.sh $BIN
+          # The editor the way a user opens it (from the Launcher): fills the shipped shader cache with everything it compiles, then the first start must be quick
+          bash Tools/Release/check_launcher_opens_editor.sh $BIN
+          rm -f $BIN/Conqueror*.log
+          # The editor opens a 3D project with Direct3D 11, every shader links, the Game view draws (the same case as the Windows job of CI)
+          export CQ_REGRESSION_BIN="$PWD/$BIN"
+          # Pass 1 fills the shader cache (shipped in the package: the user's FIRST start compiles nothing); pass 2 is that first start and must be quick
+          CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          rm -f $BIN/Conqueror*.log
+          CQ_TEST_WINDOWS=1 python Tools/Tests/regression.py windows_smoke
+          python Tools/Release/startup_time.py $BIN/Conqueror.log "First frame shown" 10
+          rm -f $BIN/Conqueror*.log
+          echo "shader cache: $(ls $BIN/ShaderCache/dxbc | wc -l) programs"
+          python Tools/Release/package.py editor --bin $BIN --host windows-arm64 --out dist --channel $CHANNEL --zip
+          mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
+          cp -r $BIN/ShaderCache player/bin/ShaderCache
+          python Tools/Release/package.py module windows-arm64 --host any --out dist --add player=player/windows-arm64
+      - uses: actions/upload-artifact@v4
+        with: { name: dist-windows-arm64, path: dist, retention-days: 3 }
+
+
   editor-macos:
     name: Editor + Mac player (Apple Silicon)
     runs-on: macos-15
@@ -500,7 +556,7 @@ jobs:
 
   publish:
     name: Publish (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ConquerorX' }})
-    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
