@@ -344,7 +344,7 @@ namespace Conqueror::GamePackage
         }
         if (!m.EngineVersion.empty() && CompareVersions(m.EngineVersion, CQ_ENGINE_VERSION) > 0)
         {
-            reason = name + " needs Conqueror Engine " + m.EngineVersion + " or newer.\nThis player is Conqueror Engine " + CQ_ENGINE_VERSION +
+            reason = name + " needs Conqueror's Engine " + m.EngineVersion + " or newer.\nThis player is Conqueror's Engine " + CQ_ENGINE_VERSION +
                      ". Update the Conqueror player to play it.";
             return false;
         }

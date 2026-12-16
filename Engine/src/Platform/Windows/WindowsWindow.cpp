@@ -96,7 +96,7 @@ namespace Conqueror
         Log::FlushAll();
         std::fprintf(stderr, "Conqueror: %s\n", what);
 #ifdef CQ_PLATFORM_WINDOWS
-        MessageBoxA(nullptr, what, "Conqueror Engine", MB_OK | MB_ICONERROR);
+        MessageBoxA(nullptr, what, "Conqueror's Engine", MB_OK | MB_ICONERROR);
 #endif
         std::exit(1);
     }

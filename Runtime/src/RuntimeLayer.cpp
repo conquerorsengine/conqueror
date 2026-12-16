@@ -741,7 +741,7 @@ namespace Conqueror::Runtime
         m_ErrorText = message;
         CQ_CORE_ERROR("[GamePackage] {0}: {1}", title, message);
         std::fprintf(stderr, "%s\n%s\n", title.c_str(), message.c_str());
-        Application::Get().GetWindow().SetTitle("Conqueror Player");
+        Application::Get().GetWindow().SetTitle("Conqueror's Player");
     }
 
     void RuntimeLayer::ShowLauncher()
@@ -755,7 +755,7 @@ namespace Conqueror::Runtime
                 if (entry.is_regular_file(ec) && GamePackage::IsPackagePath(entry.path().string()))
                     m_FoundGames.push_back(entry.path());
         std::sort(m_FoundGames.begin(), m_FoundGames.end());
-        Application::Get().GetWindow().SetTitle("Conqueror Player");
+        Application::Get().GetWindow().SetTitle("Conqueror's Player");
     }
 
     void RuntimeLayer::PollOpenRequests()
@@ -916,8 +916,8 @@ namespace Conqueror::Runtime
     {
         float column = 0.0f;
         BeginPlayerScreen("##ConquerorPlayer", column);
-        Heading("Conqueror Player", 1.8f);
-        ImGui::TextDisabled("Conqueror Engine %s - plays portable games (.cqspace) made with this engine version or older", CQ_ENGINE_VERSION);
+        Heading("Conqueror's Player", 1.8f);
+        ImGui::TextDisabled("Conqueror's Engine %s - plays portable games (.cqspace) made with this engine version or older", CQ_ENGINE_VERSION);
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
 
         bool dialogRunning = false;
@@ -1028,7 +1028,7 @@ namespace Conqueror::Runtime
     {
         float column = 0.0f;
         BeginPlayerScreen("##ConquerorPlayerOpening", column);
-        Heading("Conqueror Player", 1.8f);
+        Heading("Conqueror's Player", 1.8f);
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
         ImGui::Text("Opening %s ...", m_PackagePath.filename().string().c_str());
         ImGui::SetNextItemWidth(column);
@@ -1041,7 +1041,7 @@ namespace Conqueror::Runtime
     {
         float column = 0.0f;
         BeginPlayerScreen("##ConquerorPlayerError", column);
-        Heading("Conqueror Player", 1.8f);
+        Heading("Conqueror's Player", 1.8f);
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.4f, 1.0f));
         Heading(m_ErrorTitle.c_str(), 1.25f);
