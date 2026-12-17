@@ -146,6 +146,12 @@ namespace Conqueror::Editor
         int m_StartupFrames = 0, m_StartupStableFrames = 0, m_StartupLayoutFrame = -1;
         float m_StartupLastW = 0.0f, m_StartupLastH = 0.0f;
         int m_StartupSplashCloseIn = 0;   // 270: the frame counter for closing the splash window after the editor appears
+        // Debug > Performance Report: records the frame profiler for ~3 seconds and writes the average CPU / GPU time of every pass to a text file (0.59.3: a Windows laptop
+        // with an Intel HD 620 ran the editor at 10 FPS; the report tells which passes cost the time)
+        int m_PerfReportFramesLeft = 0;
+        bool m_PerfReportWasRecording = false;
+        void StartPerformanceReport();
+        void FinishPerformanceReport();
         void EditCopy();
         void EditCut();
         void EditPaste();

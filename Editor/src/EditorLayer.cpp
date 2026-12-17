@@ -136,6 +136,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <map>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <cstring>
@@ -1338,8 +1339,82 @@ namespace Conqueror::Editor
         AutomationPlaceDrag s_AutomationPlaceDrag;
     }
 
+
+    void EditorLayer::StartPerformanceReport()
+    {
+        if (m_PerfReportFramesLeft > 0)
+            return;
+        using namespace Profiling;
+        m_PerfReportWasRecording = FrameProfiler::IsRecording();
+        FrameProfiler::Clear();
+        FrameProfiler::SetRecording(true);
+        m_PerfReportFramesLeft = 240;   // about 3 seconds at 60 FPS, 24 at 10 FPS: the frames are counted, the average is what matters
+        CQ_CORE_INFO("[Performance] Recording the report ({0} frames) ...", m_PerfReportFramesLeft);
+    }
+
+    void EditorLayer::FinishPerformanceReport()
+    {
+        using namespace Profiling;
+        const auto& frames = FrameProfiler::GetFrames();
+        FrameProfiler::SetRecording(m_PerfReportWasRecording);
+        std::map<std::string, std::pair<double, int>> gpu;   // name -> (total ms, frames that had it)
+        std::map<std::string, std::pair<double, int>> cpu;
+        double cpuTotal = 0.0, gpuTotal = 0.0;
+        int gpuFrames = 0, usedFrames = 0;
+        for (const FrameData& f : frames)
+        {
+            if (f.GPUMs < 0.0)
+                continue;   // the GPU timestamps of the newest frames resolve later
+            ++usedFrames;
+            cpuTotal += f.CPUMs;
+            gpuTotal += f.GPUMs;
+            ++gpuFrames;
+            for (const GPUSample& g : f.GPUSamples)
+            {
+                auto& e = gpu[g.Name];
+                e.first += g.DurationMs;
+                ++e.second;
+            }
+            for (const Sample& smp : f.Samples)
+            {
+                auto& e = cpu[std::string(smp.Name) + " [" + CategoryName(smp.Cat) + "]"];
+                e.first += (double)smp.DurationNs * 1e-6;
+                ++e.second;
+            }
+        }
+        std::filesystem::path dir = Project::GetActive() ? Project::GetActiveProjectDirectory() : std::filesystem::current_path();
+        std::error_code ec;
+        if (!std::filesystem::exists(dir, ec))
+            dir = std::filesystem::current_path();
+        const std::filesystem::path path = dir / "PerformanceReport.txt";
+        std::ofstream out(path, std::ios::trunc);
+        out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance report\n";
+        out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
+        out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
+        out << "Frames recorded: " << usedFrames << "\n";
+        if (usedFrames > 0)
+        {
+            out << "Average CPU frame: " << (cpuTotal / usedFrames) << " ms, average GPU: " << (gpuTotal / gpuFrames) << " ms -> about " << (1000.0 / std::max(cpuTotal / usedFrames, gpuTotal / gpuFrames)) << " FPS\n";
+        }
+        auto dump = [&](const char* title, std::map<std::string, std::pair<double, int>>& m, int n) {
+            std::vector<std::pair<std::string, double>> rows;
+            for (auto& [name, v] : m)
+                rows.emplace_back(name, v.first / std::max(n, 1));
+            std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
+            out << "\n" << title << " (average ms per frame, largest first)\n";
+            for (size_t i = 0; i < rows.size() && i < 40; ++i)
+                out << "  " << rows[i].second << "\t" << rows[i].first << "\n";
+        };
+        dump("GPU passes", gpu, usedFrames);
+        dump("CPU samples", cpu, usedFrames);
+        out.close();
+        CQ_CORE_INFO("[Performance] Report written: {0} ({1} frames)", path.string(), usedFrames);
+    }
+
     void EditorLayer::OnUpdate(Timestep ts)
     {
+        if (m_PerfReportFramesLeft > 0 && --m_PerfReportFramesLeft == 0)
+            FinishPerformanceReport();
         // Interactive music preview (Inspector): the transitions / the next part are scheduled by the
         // engine clock
         InteractiveMusic::UpdatePreview();
@@ -3782,6 +3857,10 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Unity Debug Mode: C++, C, Rust, Zig and C# scripts compile without optimization and with full debug info,\n"
                               "so a debugger attached to the editor can stop in them. Release Mode runs them optimized.");
+        if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Performance Report (3 s)"))
+            StartPerformanceReport();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("Records the frame profiler for about three seconds and writes the average CPU and GPU time of every pass to PerformanceReport.txt in the project folder");
         ImGui::Separator();
         auto& view = Scene::RuntimeDebug();
         ImGui::MenuItem("Visible Collision Shapes", nullptr, &view.CollisionShapes);
