@@ -1,0 +1,27 @@
+# template: fps
+# serial
+# requires: CQ_PERF_PASSES
+# setup: mkdir -p {work}/perf_passes
+# check: python3 -I {dir}/checks/perf_passes.py {work}/perf_passes
+# The cost of every render pass of the FPS template (the weak-laptop report: Intel HD 620, about 10 FPS): the frame profiler records
+# the editor Viewport (edit mode) and the Game view (Play) and exports both; checks/perf_passes.py prints the average GPU time of
+# every pass (GL timestamp queries) and the CPU samples, largest first. Run it on the software rasterizer as a weak-GPU proxy:
+#   CQ_PERF_PASSES=1 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe regression.py perf_passes_fps
+# The analysis uses the last 120 frames of each export (the profiler keeps 300).
+timeout 590
+wait 30
+profiler open
+profiler record on
+wait 5
+click_item Viewport
+wait 30
+wait 120
+profiler export {work}/perf_passes/viewport.json
+click_item Game
+play
+wait 30
+wait 120
+profiler export {work}/perf_passes/game.json
+stop
+wait 5
+quit
