@@ -3,9 +3,38 @@
 param([string]$Out, [int]$Seconds = 240, [switch]$NoShots, [string]$StopFile = '', [string]$NameRegex = '')
 # -NoShots: no screenshots, only the spawned list (release check); -StopFile: the watcher ends as soon as this file exists; -NameRegex: regex of program names to report
 New-Item -ItemType Directory -Force $Out | Out-Null
+# A console window the user would SEE: a visible top-level window of the console classes (classic conhost, Windows Terminal host). A program started with CREATE_NO_WINDOW
+# (our hidden PopenHidden / RunShellHidden) shows nothing and must not count.
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public class CqConsoleWindows {
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    public static List<string> Visible() {
+        var r = new List<string>();
+        EnumWindows((h, l) => {
+            if (IsWindowVisible(h)) {
+                var sb = new StringBuilder(256);
+                GetClassName(h, sb, 256);
+                string c = sb.ToString();
+                if (c == "ConsoleWindowClass" || c == "CASCADIA_HOSTING_WINDOW_CLASS") r.Add(c);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return r;
+    }
+}
+"@
 if (-not $NoShots) { Add-Type -AssemblyName System.Windows.Forms, System.Drawing }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $seen = @{}
+$alive = @{}   # programs of ours that are still running (hidden or not)
+$visibleSeen = $false
 $shot = 0
 $names = if ($NameRegex) { $NameRegex } else { '^(cmd|conhost|where|powershell|pwsh|dotnet|java|javac|rustc|cargo|zig|cl|clang|clang\+\+|clang-cl|g\+\+|gcc|git|python|nvidia-smi)\.exe$' }
 while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Path $StopFile))) {
@@ -19,9 +48,20 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Pat
             $own = ($par -and $par.Name -match '^(conquerorsengine|conquerorslauncher)\.exe$') -or ($gp -and $gp.Name -match '^(conquerorsengine|conquerorslauncher)\.exe$')
             if ($own) {
                 $seen[[int]$p.ProcessId] = 1
-                "SPAWNED $($p.Name) pid $($p.ProcessId) (parent $($par.Name)) at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned.txt"
+                "SPAWNED $($p.Name) pid $($p.ProcessId) (parent $($par.Name)) at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned_processes.txt"
+                $alive[[int]$p.ProcessId] = $p.Name
             }
         }
+    }
+    # still running ones; a visible console window while one of them runs = a black window the user sees
+    foreach ($id in @($alive.Keys)) { if (-not $byId.ContainsKey([int]$id)) { $alive.Remove($id) } }
+    if ($alive.Count -gt 0) {
+        $vis = [CqConsoleWindows]::Visible()
+        if ($vis.Count -gt 0 -and -not $visibleSeen) {
+            $visibleSeen = $true
+            "VISIBLE CONSOLE WINDOW ($($vis -join ', ')) while running: $(($alive.Values | Sort-Object -Unique) -join ', ') at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned.txt"
+        }
+        elseif ($vis.Count -eq 0) { $visibleSeen = $false }
     }
     if (-not $NoShots -and $sw.Elapsed.TotalSeconds -ge $shot) {
         try {

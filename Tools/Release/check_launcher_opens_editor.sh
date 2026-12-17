@@ -97,9 +97,9 @@ fi
 KILL
 stop_watch
 if [ -s "$SPAWN/spawned.txt" ]; then
-    echo "the editor / the Launcher started programs that open a console window on Windows:"; cat "$SPAWN/spawned.txt"
+    echo "the editor / the Launcher opened a visible console window on Windows:"; cat "$SPAWN/spawned.txt"; echo "(programs started: $(cat "$SPAWN/spawned_processes.txt" 2>/dev/null | tr '\n' ';'))"
     exit 1
 fi
 gaps
-echo "no console window program was started by the editor or the Launcher"
+echo "no console window was opened by the editor or the Launcher (programs started hidden: $(wc -l < "$SPAWN/spawned_processes.txt" 2>/dev/null || echo 0))"
 echo "the editor opens from the Launcher, compiles no shader on its first start, and stays open"
