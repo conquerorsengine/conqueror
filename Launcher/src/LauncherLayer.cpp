@@ -2,6 +2,7 @@
 #include "ProjectHub.h"
 #include "Core/Logging/Log.h"
 #include "Core/Application.h"
+#include <cstdlib>
 
 namespace Conqueror::Launcher
 {
@@ -49,7 +50,7 @@ namespace Conqueror::Launcher
         // The window starts hidden (Main.cpp); it is shown after a few frames, so no empty white window comes first (counted here, not in the draw: a hidden
         // Vulkan window skips drawing)
         static int s_Frames = 0;
-        if (s_Frames < 4 && ++s_Frames == 4)
+        if (s_Frames < 4 && ++s_Frames == 4 && !std::getenv("CQ_AUTOMATION"))
             Application::Get().GetWindow().Show();
         if (m_ProjectHub && m_ProjectHub->ShouldClose())
         {
