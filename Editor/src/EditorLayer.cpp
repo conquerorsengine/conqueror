@@ -52,6 +52,7 @@
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
 #include "EditorLayer.h"
+#include "Core/Base/WindowsSplash.h"
 #include "Core/Input/InputGlyphs.h"
 #include "AISystem/Navigation/NavAgents.h"
 #include "Core/Project/ProjectSettings.h"
@@ -1981,7 +1982,8 @@ namespace Conqueror::Editor
         if (m_StartupFrames == 0)
         {
             GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-            if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))
+            // Windows: the native card is on screen, the window (still white, frames are not presented yet) is shown only when the layout has settled
+            if (!glfwGetWindowAttrib(window, GLFW_VISIBLE) && !WindowsSplash::IsOpen())
                 glfwShowWindow(window);
         }
         ++m_StartupFrames;
@@ -1991,6 +1993,11 @@ namespace Conqueror::Editor
         {
             m_StartupSettled = true;
             m_StartupSplashCloseIn = 2;
+            {
+                GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+                if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))
+                    glfwShowWindow(window);
+            }
             CQ_CORE_INFO("[Editor] First frame shown after {0} frames (layout built at frame {1}, window {2}x{3})", m_StartupFrames,
                          m_StartupLayoutFrame, (int)m_StartupLastW, (int)m_StartupLastH);
             if (Automation::IsActive())
