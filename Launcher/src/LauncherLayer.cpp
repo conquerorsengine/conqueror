@@ -51,10 +51,14 @@ namespace Conqueror::Launcher
         // The window starts hidden (Main.cpp); it is shown after a few frames, so no empty white window comes first (counted here, not in the draw: a hidden
         // Vulkan window skips drawing)
         static int s_Frames = 0;
-        if (s_Frames < 6 && ++s_Frames == 6 && !std::getenv("CQ_AUTOMATION"))
+        if (s_Frames < 20 && !std::getenv("CQ_AUTOMATION"))
         {
-            Application::Get().GetWindow().Show();
-            WindowsSplash::Close();   // the Windows loading card (nothing elsewhere)
+            ++s_Frames;
+            if (s_Frames == 6)
+                Application::Get().GetWindow().Show();
+            // The loading card stays over the window for a while after it is shown: the first presented frames of a freshly shown window can still be white
+            if (s_Frames == 20)
+                WindowsSplash::Close();   // the Windows loading card (nothing elsewhere)
         }
         if (m_ProjectHub && m_ProjectHub->ShouldClose())
         {

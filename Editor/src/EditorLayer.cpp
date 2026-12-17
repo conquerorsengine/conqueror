@@ -1992,7 +1992,7 @@ namespace Conqueror::Editor
         if ((layoutReady && m_StartupStableFrames >= 2 && statsReady) || m_StartupFrames > 40)
         {
             m_StartupSettled = true;
-            m_StartupSplashCloseIn = 2;
+            m_StartupSplashCloseIn = WindowsSplash::IsOpen() ? 12 : 2;   // Windows: the card stays over the freshly shown window until real frames are on screen
             {
                 GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
                 if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))
