@@ -178,6 +178,7 @@ namespace Conqueror
         LoadShader("HaloFlare", "Engine/src/Shaders/PostProcess/HaloFlare.cqsh");
         LoadShader("Bloom", "Engine/src/Shaders/PostProcess/Bloom.cqsh");
         LoadShader("SSAO", "Engine/src/Shaders/PostProcess/SSAO.cqsh");
+        LoadShader("SSAOSingle", "Engine/src/Shaders/PostProcess/SSAOSingle.cqsh");
         LoadShader("SSAOBlur", "Engine/src/Shaders/PostProcess/SSAOBlur.cqsh");
         LoadShader("Composite", "Engine/src/Shaders/PostProcess/Composite.cqsh");
         LoadShader("Sharpen", "Engine/src/Shaders/PostProcess/Sharpen.cqsh");
@@ -2190,7 +2191,12 @@ namespace Conqueror
     void PostProcessStack::RunSSAO(const PostProcessSettings& settings, const RenderCamera& camera, float time)
     {
         CQ_PROFILE_GPU("SSAO");
-        auto ssao = PostProcess::GetShader("SSAO");
+        // 340: more samples with settings that enlarge the occlusion (Intensity x Power from 2 to 4: 1 -> 4 sets, 16 -> 64 samples). The default
+        // settings use one set: SSAOSingle.cqsh has no outer loop (0.59.3: the Windows ARM64 runner's software renderer (WARP) crashed in its pixel
+        // shader JIT on SSAO's nested loops)
+        const float aoGain = std::max(settings.AOIntensity, 0.0f) * std::max(settings.AOPower, 0.0f);
+        const int aoSets = 1 + (int)std::round(3.0f * std::clamp((aoGain - 2.0f) / 2.0f, 0.0f, 1.0f));
+        auto ssao = PostProcess::GetShader(aoSets == 1 ? "SSAOSingle" : "SSAO");
         auto blur = PostProcess::GetShader("SSAOBlur");
         m_AOValid = false;
         if (!Valid(ssao) || !Valid(blur) || camera.Orthographic)
@@ -2237,10 +2243,7 @@ namespace Conqueror
             // a forced FXAA, which had blurred the pattern; with TAA the halos of strong AO were grainier than before (speckle
             // 0.017 -> 0.022), now 0.014 with a still and a moving camera flickering as before
             ssao->SetInt("u_NoiseFrame", (m_AOView && m_JitterActive) ? (int)(m_FrameIndex % 64u) : 0);
-            // 340: more samples with settings that enlarge the occlusion (Intensity x Power from 2 to 4: 1 -> 4 sets,
-            // 16 -> 64 samples)
-            const float aoGain = std::max(settings.AOIntensity, 0.0f) * std::max(settings.AOPower, 0.0f);
-            ssao->SetInt("u_Sets", 1 + (int)std::round(3.0f * std::clamp((aoGain - 2.0f) / 2.0f, 0.0f, 1.0f)));
+            ssao->SetInt("u_Sets", aoSets);
             BindTexture(0, GetSceneDepthTexture());
             PostProcess::DrawFullscreenQuad();
         }
