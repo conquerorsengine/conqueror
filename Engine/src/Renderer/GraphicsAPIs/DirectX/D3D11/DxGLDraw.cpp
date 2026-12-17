@@ -4,6 +4,8 @@
 #include "Core/Logging/Log.h"
 
 #include <algorithm>
+#include <chrono>
+#include <unordered_set>
 #include <cstring>
 
 namespace Conqueror::DxGL
@@ -494,7 +496,34 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         };
     }
 
+    static void DrawImplInner(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex,
+                              const IndirectArgs* ind);
+
+    // 0.59.3 diagnosis (Windows laptop, Intel HD 620: 13 seconds in the first frames with the shader cache hit on every program): the first draw with each program is
+    // timed; the graphics driver turns the Direct3D bytecode into its own code when a shader is first used, on this thread. A first draw over 30 ms is in the log with
+    // the running total (the editor's startup log shows where the time goes)
     static void DrawImpl(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex,
+                         const IndirectArgs* ind)
+    {
+        static std::unordered_set<uint32_t> s_SeenPrograms;
+        static double s_TotalMs = 0.0;
+        Program* p = GetProgram(Ctx().S.Program);
+        const bool firstUse = p && p->Linked && !p->IsCompute && s_SeenPrograms.insert(p->Id).second;
+        if (!firstUse)
+        {
+            DrawImplInner(mode, first, count, instances, indexed, indexType, indices, baseVertex, ind);
+            return;
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        DrawImplInner(mode, first, count, instances, indexed, indexType, indices, baseVertex, ind);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        s_TotalMs += ms;
+        if (ms > 30.0)
+            CQ_CORE_INFO("[DxGL] first draw with program {0} took {1:.0f} ms (the driver compiles the shader; first draws so far: {2:.0f} ms)",
+                         p->Label.empty() ? std::to_string(p->Id) : p->Label, ms, s_TotalMs);
+    }
+
+    static void DrawImplInner(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex,
                          const IndirectArgs* ind)
     {
         auto& c = Ctx();

@@ -7,6 +7,8 @@
 #include "DxGL.h"
 #include "Core/Logging/Log.h"
 
+#include <chrono>
+
 namespace Conqueror::DxGL
 {
     using DX::Core;
@@ -30,6 +32,7 @@ namespace Conqueror::DxGL
         DestroyProgram(p);
         p.Linked = false;
         p.Log.clear();
+        const auto linkStart = std::chrono::steady_clock::now();
 
         std::vector<DXCommon::ShaderSource> shaders;
         for (uint32_t name : p.Shaders)
@@ -78,6 +81,14 @@ namespace Conqueror::DxGL
             bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
             bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
             core.Device()->CreateBuffer(&bd, nullptr, &p.GlobalsBuffer);
+        }
+        {
+            // 0.59.3 diagnosis: a link (the translation or the shader cache, the creation of the Direct3D shader objects) over 30 ms
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - linkStart).count();
+            static double s_TotalMs = 0.0;
+            s_TotalMs += ms;
+            if (ms > 30.0)
+                CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (links so far: {2:.0f} ms)", p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms, s_TotalMs);
         }
         p.Id = c.NextProgramId++;
         p.Linked = (p.IsCompute ? p.CS != nullptr : (p.VS && p.PS)) && (p.GlobalsRegister < 0 || p.GlobalsBuffer);
