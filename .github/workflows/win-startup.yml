@@ -11,7 +11,7 @@ jobs:
   probe:
     name: Windows x64 start
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the DirectX Shader Compiler
@@ -62,17 +62,18 @@ jobs:
           rm -f $BIN/Conqueror*.log
           python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel conquerorx --zip
           ls -la dist
-      - name: Regression subset on Windows (which Linux behaviour is missing here)
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1
-          rm -f $BIN/Conqueror*.log
-          python Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tail -60
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: win-startup-probe, path: probe, retention-days: 5 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-test-build, path: dist, retention-days: 5 }
+      - name: Regression subset on Windows (which Linux behaviour is missing here)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1
+          rm -f $BIN/Conqueror*.log
+          python Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tail -60
