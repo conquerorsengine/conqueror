@@ -1377,7 +1377,7 @@ namespace Conqueror::Editor
             }
             for (const Sample& smp : f.Samples)
             {
-                auto& e = cpu[std::string(smp.Name) + " [" + CategoryName(smp.Cat) + "]"];
+                auto& e = cpu[std::string(smp.Name) + " [" + FrameProfiler::CategoryName(smp.Cat) + "]"];
                 e.first += (double)smp.DurationNs * 1e-6;
                 ++e.second;
             }
