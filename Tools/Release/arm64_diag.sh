@@ -58,15 +58,10 @@ PY
     run_variant "$1" "" ""
 }
 run_variant base "" ""
-shader_variant ssao_trivial 's=s.replace("vec3 p = ViewPos(uv);","FragAO = 1.0; return; vec3 p = ViewPos(uv);")'
-shader_variant blur_trivial 'b=b.replace("ivec2 hsz = textureSize(u_AO, 0);","FragAO = 1.0; return; ivec2 hsz = textureSize(u_AO, 0);")'
-shader_variant ssao_sets1 's=s.replace("int sets = clamp(u_Sets, 1, 4);","int sets = 1;")'
-shader_variant ssao_loop4 's=s.replace("i < 16","i < 4")'
-shader_variant ssao_kernel_const 's=s.replace("KERNEL[i]","KERNEL[0]")'
-shader_variant ssao_no_viewpos_loop 's=s.replace("float sceneZ = ViewPos(suv).z;","float sceneZ = p.z;")'
-shader_variant ssao_no_continue 's=s.replace("            continue;\n","            { }\n")'
-shader_variant blur_no_loop 'b=b.replace("for (int y = -2; y <= 2; ++y)","for (int y = 0; y <= 0; ++y)").replace("for (int x = -2; x <= 2; ++x)","for (int x = 0; x <= 0; ++x)")'
-shader_variant ssao_noise_const 's=s.replace("InterleavedGradientNoise(gl_FragCoord.xy + 5.588238 * float(u_NoiseFrame)) * 6.2831853","1.0")'
+# a second and third start of the same shipped binary (the crash came within seconds of the scene load)
+run_variant base_again "" ""
+run_variant base_aa0 "cvar r.AntiAliasing 0" ""
+run_variant base_fsr "cvar r.AntiAliasing 26" ""
 cp "$TMP/SSAO.orig" "$SH/SSAO.cqsh"; cp "$TMP/SSAOBlur.orig" "$SH/SSAOBlur.cqsh"
 echo "=============== SUMMARY"
 printf "$RESULTS\n"
