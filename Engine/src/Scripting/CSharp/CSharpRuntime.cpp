@@ -20,8 +20,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#define CQ_POPEN _popen
-#define CQ_PCLOSE _pclose
+#include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
+#define CQ_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
+#define CQ_PCLOSE ::Conqueror::PcloseHidden
 #else
 #include <dlfcn.h>
 #define CQ_POPEN popen

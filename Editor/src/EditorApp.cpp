@@ -4,6 +4,7 @@
 #include "Core/Project/ProjectSerializer.h"
 
 #include "Core/Base/Version.h"
+#include "Core/Base/WindowsSplash.h"
 #include "Core/Project/EditorInstalls.h"
 #include "Core/Utils/FileSystem.h"
 
@@ -64,6 +65,24 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
             std::fflush(stdout);
             std::exit(0);
         }
+    // Windows: the loading card appears at once (own thread, before the graphics device and the project load; the Direct3D 11 editor has no splash window of the
+    // OpenGL kind and showed an empty white window for up to a minute). Not in an automated test run (CQ_AUTOMATION) or with CQ_NO_SPLASH
+#if defined(_WIN32)
+    if (!std::getenv("CQ_AUTOMATION") && !std::getenv("CQ_NO_SPLASH"))
+    {
+        std::filesystem::path projectDir;
+        std::string projectName = "Conqueror's Engine";
+        if (args.Count > 1 && args[1])
+        {
+            projectDir = args[1];
+            std::error_code ec;
+            for (const auto& entry : std::filesystem::directory_iterator(projectDir, ec))
+                if (entry.path().extension() == ".cqproj")
+                    projectName = entry.path().stem().string();
+        }
+        ::Conqueror::WindowsSplash::Start(projectName, projectDir, std::filesystem::current_path());
+    }
+#endif
     ApplicationSpecification spec;
     spec.Name = "Conqueror's Engine";
     spec.CommandLineArgs = args;

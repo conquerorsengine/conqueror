@@ -26,8 +26,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#define CQ_POPEN _popen
-#define CQ_PCLOSE _pclose
+#include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
+#define CQ_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
+#define CQ_PCLOSE ::Conqueror::PcloseHidden
 #else
 #include <dlfcn.h>
 #define CQ_POPEN popen
@@ -370,13 +371,15 @@ namespace Conqueror::Scripting
 
         bool CommandExists(const std::string& cmd)
         {
-            int code = 0;
 #ifdef _WIN32
-            RunCommand("where " + cmd, code);
+            // A search of the PATH folders, no program: "where" started a cmd.exe with a black console window for each of the ~10 compilers checked at every start
+            // (twice), 29 seconds on a laptop (0.59.3)
+            return ::Conqueror::ExistsOnPath(cmd.c_str());
 #else
+            int code = 0;
             RunCommand("command -v " + cmd, code);
-#endif
             return code == 0;
+#endif
         }
 
         std::string Slashes(const fs::path& p)

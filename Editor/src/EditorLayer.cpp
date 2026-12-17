@@ -3624,7 +3624,7 @@ namespace Conqueror::Editor
 #ifdef CQ_PLATFORM_LINUX
                 OpenURL("https://conquerorsengine.com/documentations");
 #elif defined(CQ_PLATFORM_WINDOWS)
-                system("start https://conquerorsengine.com/documentations");
+                ::Conqueror::OpenUrlWindows("https://conquerorsengine.com/documentations");
 #else
                 system("open https://conquerorsengine.com/documentations");
 #endif
@@ -3685,7 +3685,7 @@ namespace Conqueror::Editor
 #ifdef CQ_PLATFORM_LINUX
                 OpenURL("https://www.linkedin.com/in/fazl%C4%B1-%C3%B6zlemi%C5%9F-3929673b0/");
 #elif defined(CQ_PLATFORM_WINDOWS)
-                system("start https://www.linkedin.com/in/fazl%C4%B1-%C3%B6zlemi%C5%9F-3929673b0/");
+                ::Conqueror::OpenUrlWindows("https://www.linkedin.com/in/fazl%C4%B1-%C3%B6zlemi%C5%9F-3929673b0/");
 #else
                 system("open https://www.linkedin.com/in/fazl%C4%B1-%C3%B6zlemi%C5%9F-3929673b0/");
 #endif

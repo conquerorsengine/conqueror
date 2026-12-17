@@ -1,4 +1,5 @@
 #include "VersionControl.h"
+#include "Core/Utils/ShellCompat.h"
 #include "VersionControlDetail.h"
 
 #include "Core/Logging/Log.h"
@@ -331,7 +332,7 @@ namespace Conqueror::Editor::VersionControl
                 output.clear();
 #if defined(_WIN32)
                 const std::string full = "cd /d " + Quote(dir) + " && set LC_ALL=C&& set GIT_TERMINAL_PROMPT=0&& (" + command + ") <NUL 2>" + stderrTarget;
-                FILE* pipe = _popen(full.c_str(), "r");
+                FILE* pipe = ::Conqueror::PopenHidden(full.c_str());
 #else
                 const std::string full = "cd " + Quote(dir) + " && (GIT_TERMINAL_PROMPT=0; LC_ALL=C; export GIT_TERMINAL_PROMPT LC_ALL; " + command + "\n) </dev/null 2>" +
                                          stderrTarget;
@@ -344,7 +345,7 @@ namespace Conqueror::Editor::VersionControl
                 while ((n = fread(buffer, 1, sizeof(buffer), pipe)) > 0)
                     output.append(buffer, n);
 #if defined(_WIN32)
-                return _pclose(pipe);
+                return ::Conqueror::PcloseHidden(pipe);
 #else
                 const int status = pclose(pipe);
                 return WIFEXITED(status) ? WEXITSTATUS(status) : -1;

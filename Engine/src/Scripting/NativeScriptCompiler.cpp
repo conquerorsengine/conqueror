@@ -16,8 +16,9 @@
 #include <cstdlib>
 
 #ifdef _WIN32
-    #define CQ_NS_POPEN _popen
-    #define CQ_NS_PCLOSE _pclose
+    #include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
+    #define CQ_NS_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
+    #define CQ_NS_PCLOSE ::Conqueror::PcloseHidden
 #else
     #define CQ_NS_POPEN popen
     #define CQ_NS_PCLOSE pclose

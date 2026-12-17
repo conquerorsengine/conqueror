@@ -1,4 +1,5 @@
 #include "VisualScriptPanel.h"
+#include "Core/Utils/ShellCompat.h"
 #include "Core/Automation/Automation.h"
 #include "Core/Logging/Log.h"
 #include "Core/Project/Project.h"
@@ -66,7 +67,7 @@ namespace Conqueror::Editor
         {
             output.clear();
 #if defined(_WIN32)
-            FILE* pipe = _popen(command.c_str(), "r");
+            FILE* pipe = ::Conqueror::PopenHidden(command.c_str());
 #else
             FILE* pipe = popen(command.c_str(), "r");
 #endif
@@ -76,7 +77,7 @@ namespace Conqueror::Editor
             while ((n = fread(buffer, 1, sizeof(buffer), pipe)) > 0)
                 output.append(buffer, n);
 #if defined(_WIN32)
-            return _pclose(pipe);
+            return ::Conqueror::PcloseHidden(pipe);
 #else
             const int status = pclose(pipe);
             return WIFEXITED(status) ? WEXITSTATUS(status) : -1;

@@ -5,6 +5,7 @@
 #include "Core/ImGui/ImGuiLayer.h"
 #include "Core/Logging/Log.h"
 #include "Core/Utils/LoadingProgress.h"
+#include "Core/Base/WindowsSplash.h"
 #include "Renderer/RHI/RendererAPI.h"
 #include "Renderer/RHI/Texture.h"
 
@@ -310,8 +311,13 @@ namespace Conqueror::Editor::LoadingScreen
         s.Fraction = 0.0f;
         s.Draws = 0;
         GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-        CreateSplash();
-        if (!s.Splash)
+        // Windows: the card is already on screen (WindowsSplash, started at the editor's entry); the main window stays hidden until its first frame
+        const bool nativeCard = WindowsSplash::IsOpen();
+        if (nativeCard)
+            WindowsSplash::SetProject(projectName);
+        else
+            CreateSplash();
+        if (!s.Splash && !nativeCard)
             glfwShowWindow(main);   // without a splash window the editor window stays visible during loading
         s.MainVisibleWhileLoading = glfwGetWindowAttrib(main, GLFW_VISIBLE) == GLFW_TRUE;
         // The project's thumbnail in the Hub; otherwise the emblem. The logo comes with the engine
@@ -321,6 +327,17 @@ namespace Conqueror::Editor::LoadingScreen
         s.Logo = TryLoad(fs::current_path() / "Resources" / "Logo" / "Conqueror_Logo.png");
         LoadingProgress::SetHandler([](const std::string& step, const std::string& detail, float fraction) {
             State& st = S();
+            if (WindowsSplash::IsOpen())
+            {
+                // The card draws itself in its own thread (30 times a second); this only hands over the numbers
+                if (!step.empty())
+                    st.Step = step;
+                st.Detail = detail;
+                if (fraction >= 0.0f)
+                    st.Fraction = std::max(st.Fraction, fraction);
+                WindowsSplash::Update(step, detail, fraction);
+                return;
+            }
             if (!step.empty())
                 st.Step = step;
             st.Detail = detail;
@@ -347,7 +364,10 @@ namespace Conqueror::Editor::LoadingScreen
         s.Fraction = 1.0f;
         s.Step = "Starting editor";
         s.Detail.clear();
-        Draw();
+        if (WindowsSplash::IsOpen())
+            WindowsSplash::Update("Starting editor", "", 1.0f);
+        else
+            Draw();
         LoadingProgress::SetHandler(nullptr);
         s.Active = false;
         GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
@@ -361,6 +381,7 @@ namespace Conqueror::Editor::LoadingScreen
     void Finish()
     {
         State& s = S();
+        WindowsSplash::Close();   // the Windows card (nothing if it never opened)
         if (!s.Splash)
             return;
         GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());

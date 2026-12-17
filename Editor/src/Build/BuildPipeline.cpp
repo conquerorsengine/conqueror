@@ -1,4 +1,5 @@
 #include "Renderer/SpriteAtlas.h"
+#include "Core/Utils/ShellCompat.h"
 #include "BuildPipeline.h"
 #include "Core/Base/ExecutableNames.h"
 #include <crnlib.h>
@@ -269,7 +270,7 @@ namespace Conqueror::Editor
         int RunCommand(const std::string& command, const std::function<void(const std::string&)>& log)
         {
 #ifdef _WIN32
-            FILE* pipe = _popen((command + " 2>&1").c_str(), "r");
+            FILE* pipe = ::Conqueror::PopenHidden((command + " 2>&1").c_str());
 #else
             FILE* pipe = popen(("LC_ALL=C " + command + " 2>&1").c_str(), "r");
 #endif
@@ -285,7 +286,7 @@ namespace Conqueror::Editor
                     log(s);
             }
 #ifdef _WIN32
-            return _pclose(pipe);
+            return ::Conqueror::PcloseHidden(pipe);
 #else
             const int status = pclose(pipe);
             return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
