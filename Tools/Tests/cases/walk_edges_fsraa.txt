@@ -1,0 +1,158 @@
+# template: fps
+# Liste 3 item 8 for FSR AA + NIS (AA 26 + upscaler 3): walking / still mean 0.904 (min 0.863) = FSR 2 resamples its history while moving; the check records that value (limit 0.88)
+# The ratio of the wall top high frequency in every walking frame to that of the last still frame.
+# The ratio of the high frequency (second difference) of the wall edge region in every walking frame to that of the last still frame; the smallest ratio is reported.
+# check: python3 -I {dir}/checks/hf_ratio.py {work} walk8_fsraa 0.88
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 26
+cvar r.Upscaler 3
+cvar r.TemporalStability 0
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+wait 150
+screenshot_frames {work}/walk8_fsraa 70
+wait 5
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+entity move Player 21.060 0.900 -21.060
+frame
+entity move Player 21.120 0.900 -21.120
+frame
+entity move Player 21.180 0.900 -21.180
+frame
+entity move Player 21.240 0.900 -21.240
+frame
+entity move Player 21.300 0.900 -21.300
+frame
+entity move Player 21.360 0.900 -21.360
+frame
+entity move Player 21.420 0.900 -21.420
+frame
+entity move Player 21.480 0.900 -21.480
+frame
+entity move Player 21.540 0.900 -21.540
+frame
+entity move Player 21.600 0.900 -21.600
+frame
+entity move Player 21.660 0.900 -21.660
+frame
+entity move Player 21.720 0.900 -21.720
+frame
+entity move Player 21.780 0.900 -21.780
+frame
+entity move Player 21.840 0.900 -21.840
+frame
+entity move Player 21.900 0.900 -21.900
+frame
+entity move Player 21.960 0.900 -21.960
+frame
+entity move Player 22.020 0.900 -22.020
+frame
+entity move Player 22.080 0.900 -22.080
+frame
+entity move Player 22.140 0.900 -22.140
+frame
+entity move Player 22.200 0.900 -22.200
+frame
+entity move Player 22.260 0.900 -22.260
+frame
+entity move Player 22.320 0.900 -22.320
+frame
+entity move Player 22.380 0.900 -22.380
+frame
+entity move Player 22.440 0.900 -22.440
+frame
+entity move Player 22.500 0.900 -22.500
+frame
+entity move Player 22.560 0.900 -22.560
+frame
+entity move Player 22.620 0.900 -22.620
+frame
+entity move Player 22.680 0.900 -22.680
+frame
+entity move Player 22.740 0.900 -22.740
+frame
+entity move Player 22.800 0.900 -22.800
+frame
+entity move Player 22.860 0.900 -22.860
+frame
+entity move Player 22.920 0.900 -22.920
+frame
+entity move Player 22.980 0.900 -22.980
+frame
+entity move Player 23.040 0.900 -23.040
+frame
+entity move Player 23.100 0.900 -23.100
+frame
+entity move Player 23.160 0.900 -23.160
+frame
+entity move Player 23.220 0.900 -23.220
+frame
+entity move Player 23.280 0.900 -23.280
+frame
+entity move Player 23.340 0.900 -23.340
+frame
+entity move Player 23.400 0.900 -23.400
+frame
+entity move Player 23.460 0.900 -23.460
+frame
+entity move Player 23.520 0.900 -23.520
+frame
+entity move Player 23.580 0.900 -23.580
+frame
+entity move Player 23.640 0.900 -23.640
+frame
+entity move Player 23.700 0.900 -23.700
+frame
+entity move Player 23.760 0.900 -23.760
+frame
+entity move Player 23.820 0.900 -23.820
+frame
+entity move Player 23.880 0.900 -23.880
+frame
+entity move Player 23.940 0.900 -23.940
+frame
+entity move Player 24.000 0.900 -24.000
+frame
+entity move Player 24.060 0.900 -24.060
+frame
+entity move Player 24.120 0.900 -24.120
+frame
+entity move Player 24.180 0.900 -24.180
+frame
+entity move Player 24.240 0.900 -24.240
+frame
+entity move Player 24.300 0.900 -24.300
+frame
+entity move Player 24.360 0.900 -24.360
+frame
+entity move Player 24.420 0.900 -24.420
+frame
+entity move Player 24.480 0.900 -24.480
+frame
+entity move Player 24.540 0.900 -24.540
+frame
+entity move Player 24.600 0.900 -24.600
+frame
+wait 10
+stop
+wait 20
+image_seq_hf_ratio {work}/walk8_fsraa 12 75 400 240 1440 520 ref 9
+quit

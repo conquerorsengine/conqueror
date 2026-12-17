@@ -124,7 +124,15 @@ vec4 Trace(out float hitDistance)
     }
     if (!hit)
         return vec4(0.0);
-    vec3 color = textureLod(u_Scene, hitUV, 0.0).rgb;
+    // The reflected image is blurred (a cone instead of a single ray, like Unreal / HDRP's prefiltered scene colour): the scene colour is not
+    // anti-aliased yet and jitters with the TAA jitter, and a reflection moves differently from the surface, so TAA could not average that
+    // aliasing and it stayed as single-pixel grain while the camera moved (ArchViz TV, pre-HN items 9 / 11). A mirror-like surface (roughness
+    // under 0.04) keeps its sharp reflection
+    vec2 st = 1.0 / vec2(textureSize(u_Scene, 0));
+    vec3 color = vec3(0.0);
+    for (int by = -1; by <= 1; ++by)
+    for (int bx = -1; bx <= 1; ++bx)
+        color += textureLod(u_Scene, hitUV + vec2(bx, by) * st * (2.0 * smoothstep(0.0, 0.04, g.z)), 0.0).rgb * (bx == 0 && by == 0 ? 0.25 : (bx == 0 || by == 0 ? 0.125 : 0.0625));
     if (any(isnan(color)) || any(isinf(color)))
         color = vec3(0.0);
     vec2 edge = min(hitUV, 1.0 - hitUV);
@@ -152,6 +160,28 @@ void main()
     HitDistance = 0.0;
     vec4 current = texture(u_Source, v_UV);
     float depth = texture(u_Depth, v_UV).r;
+    // The ray noise (a hit next to a miss) is reduced at its source: the premultiplied samples of the 5x5 neighbourhood on the same surface (a
+    // depth-aware weight) are averaged, so the mean stays correct and the history is blended with a calmer image (a mirror-like surface keeps its
+    // sharp reflection). ArchViz TV (deterministic test archviz_tv_dots), the share of
+    // single-pixel dots on the screen walking forward 5.65 -> 3.14 %, strafing 1.41 -> 1.02 %, standing 1.45 -> 2.06 % (the cone's width 2 pixels; 3 pixels gave 3.47 % /
+    // 1.22 % but moved the sunny-floor share of ao_indirect_only to 5.08 % over its limit of 5) (a history clamp 1.5 times
+    // wider gave 2.90 % but left a trail in the sprint_reveal_trail case of the FPS template, so the clamp stays as it was)
+    if (depth < 1.0)
+    {
+        float lz = ViewPosition(v_UV, depth).z;
+        vec4 acc = current * 2.0; float wsum = 2.0;
+        for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x)
+        {
+            if (x == 0 && y == 0) continue;
+            vec2 uv = v_UV + vec2(x, y) * u_Texel;
+            float nd = texture(u_Depth, uv).r;
+            if (nd >= 1.0) continue;
+            float w = exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
+            acc += texture(u_Source, uv) * w; wsum += w;
+        }
+        current = mix(current, acc / wsum, smoothstep(0.0, 0.04, texture(u_GNormal, v_UV).z));
+    }
     if (u_HistoryValid == 0 || depth >= 1.0)
     {
         FragColor = current;

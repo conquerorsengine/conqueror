@@ -1,0 +1,31 @@
+# template: archviz
+# Liste 3 items 9 / 11 (ArchViz: the TV wall / screen reflection looked dotted while moving, clean when still): the screen-space reflection is
+# accumulated over time with the reflection's own motion (01dd856e). The share of single-pixel dots on the TV screen while walking west and strafing
+# must stay under 3.5 % (measured on this build: no fix 3.8 % at the first measurement, then 5.65 % with the 1034 x 594 recording, 3.14 % with the cone prefilter + the 5x5 filter, reflection off 0.9 %, AA off 0.19 %). Visitor 3.3 0.9 3.0, yaw -20.
+# check: python3 -I {dir}/checks/tv_dots.py {work}/tvdots 3.5
+timeout 900
+fixed_step 60
+random_seed 7
+wait 40
+entity move Visitor 3.3 0.9 3.0
+focus Game
+play
+wait 30
+script set Visitor@ArchvizWalker yaw float -20
+script set Visitor@ArchvizWalker pitch float 0
+wait 200
+record_start png fixed fps=60 out={work}/tvdots
+wait 40
+key_down W
+wait 40
+key_up W
+wait 60
+key_down A
+wait 40
+key_up A
+wait 60
+record_stop
+wait 5
+stop
+wait 5
+quit

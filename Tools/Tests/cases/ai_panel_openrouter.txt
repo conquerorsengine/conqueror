@@ -1,0 +1,14 @@
+# template: fps
+# Liste 4 item 4: OpenRouter is in the AI Assistant's Provider list (the API key page: Anthropic (Claude), OpenAI, Google Gemini, OpenRouter,
+# OpenAI-compatible). The user's screenshot of 16 December showed the list without it (an older build)
+timeout 300
+wait 60
+click_item " AI "
+wait 20
+click_item "##card"
+wait 20
+click 1680 120
+wait 20
+screenshot {work}/ai_openrouter.png
+expect_item "OpenRouter"
+quit
