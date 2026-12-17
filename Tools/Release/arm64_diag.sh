@@ -58,10 +58,12 @@ PY
     run_variant "$1" "" ""
 }
 run_variant base "" ""
-# a second and third start of the same shipped binary (the crash came within seconds of the scene load)
-run_variant base_again "" ""
-run_variant base_aa0 "cvar r.AntiAliasing 0" ""
-run_variant base_fsr "cvar r.AntiAliasing 26" ""
+shader_variant vB_single_loop 's=s.replace("    for (int set = 0; set < sets; ++set)\n    {","    for (int k = 0; k < sets * 16; ++k)\n    {\n    int set = k / 16;\n    int i = k - set * 16;",1).replace("    for (int i = 0; i < 16; ++i)\n    {\n        float scale","    {\n        float scale",1)'
+shader_variant vC_dynamic_inner 's=s.replace("uniform int u_Sets = 1;","uniform int u_Sets = 1;\nuniform int u_SampleCount = 16;",1).replace("for (int i = 0; i < 16; ++i)","for (int i = 0; i < u_SampleCount; ++i)",1)'
+shader_variant vD_sets_const4 's=s.replace("int sets = clamp(u_Sets, 1, 4);","int sets = 1;",1)'
+shader_variant vE_no_range 's=s.replace("float rangeCheck = 1.0 - smoothstep(radius, 2.0 * radius, abs(p.z - sceneZ));","float rangeCheck = 1.0;",1)'
+shader_variant vF_no_near_test 's=s.replace("if (!(-sceneZ < 0.7 && (-p.z >= 0.7 || -p.z + sceneZ > 0.06)))","if (true)",1)'
+shader_variant vG_single_loop_sets1 's=s.replace("    for (int set = 0; set < sets; ++set)\n    {","    for (int k = 0; k < 16; ++k)\n    {\n    int set = 0;\n    int i = k;",1).replace("    for (int i = 0; i < 16; ++i)\n    {\n        float scale","    {\n        float scale",1).replace("int sets = clamp(u_Sets, 1, 4);","int sets = 1;",1)'
 cp "$TMP/SSAO.orig" "$SH/SSAO.cqsh"; cp "$TMP/SSAOBlur.orig" "$SH/SSAOBlur.cqsh"
 echo "=============== SUMMARY"
 printf "$RESULTS\n"
