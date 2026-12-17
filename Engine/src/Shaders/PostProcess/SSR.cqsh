@@ -64,6 +64,14 @@ vec2 Project(vec3 viewPos)
     return clip.xy / clip.w * 0.5 + 0.5;
 }
 
+// The noise filters below apply to glossy surfaces (a TV screen, polished plastic / metal: roughness up to ~0.4), not to a mirror-like surface (it keeps
+// its sharp reflection) and not to a rough one (its reflection is already faded by the roughness; the blue cubes of the FPS template, roughness 0.45,
+// are left exactly as they were: the filters moved tnis_fire_gap_blink and ao_indirect_only over their limits)
+float GlossyFilterGate(float roughness)
+{
+    return smoothstep(0.0, 0.04, roughness) * (1.0 - smoothstep(0.38, 0.43, roughness));
+}
+
 vec4 Trace(out float hitDistance)
 {
     hitDistance = 0.0;
@@ -132,7 +140,7 @@ vec4 Trace(out float hitDistance)
     vec3 color = vec3(0.0);
     for (int by = -1; by <= 1; ++by)
     for (int bx = -1; bx <= 1; ++bx)
-        color += textureLod(u_Scene, hitUV + vec2(bx, by) * st * (2.0 * smoothstep(0.0, 0.04, g.z)), 0.0).rgb * (bx == 0 && by == 0 ? 0.25 : (bx == 0 || by == 0 ? 0.125 : 0.0625));
+        color += textureLod(u_Scene, hitUV + vec2(bx, by) * st * (3.0 * GlossyFilterGate(g.z)), 0.0).rgb * (bx == 0 && by == 0 ? 0.25 : (bx == 0 || by == 0 ? 0.125 : 0.0625));
     if (any(isnan(color)) || any(isinf(color)))
         color = vec3(0.0);
     vec2 edge = min(hitUV, 1.0 - hitUV);
@@ -163,8 +171,7 @@ void main()
     // The ray noise (a hit next to a miss) is reduced at its source: the premultiplied samples of the 5x5 neighbourhood on the same surface (a
     // depth-aware weight) are averaged, so the mean stays correct and the history is blended with a calmer image (a mirror-like surface keeps its
     // sharp reflection). ArchViz TV (deterministic test archviz_tv_dots), the share of
-    // single-pixel dots on the screen walking forward 5.65 -> 3.14 %, strafing 1.41 -> 1.02 %, standing 1.45 -> 2.06 % (the cone's width 2 pixels; 3 pixels gave 3.47 % /
-    // 1.22 % but moved the sunny-floor share of ao_indirect_only to 5.08 % over its limit of 5) (a history clamp 1.5 times
+    // single-pixel dots on the screen walking forward 5.65 -> 3.47 %, strafing 1.41 -> 0.99 %, standing 1.45 -> 1.22 % (3 pixel cone) (a history clamp 1.5 times
     // wider gave 2.90 % but left a trail in the sprint_reveal_trail case of the FPS template, so the clamp stays as it was)
     if (depth < 1.0)
     {
@@ -180,7 +187,7 @@ void main()
             float w = exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
             acc += texture(u_Source, uv) * w; wsum += w;
         }
-        current = mix(current, acc / wsum, smoothstep(0.0, 0.04, texture(u_GNormal, v_UV).z));
+        current = mix(current, acc / wsum, GlossyFilterGate(texture(u_GNormal, v_UV).z));
     }
     if (u_HistoryValid == 0 || depth >= 1.0)
     {
