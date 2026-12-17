@@ -4,6 +4,7 @@
 
 #include "Core/Base/Base.h"
 #include "Core/Application.h"
+#include "Core/Base/WindowsSplash.h"
 #include "Core/Logging/Log.h"
 
 #include "Core/Utils/FileSystem.h"
@@ -54,6 +55,15 @@ namespace Conqueror::Launcher
 
 Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args)
 {
+    // Windows: the loading card (own thread) is on screen at once while the window, the graphics device and the Hub load; closed when the Launcher's window is
+    // shown (LauncherLayer::OnUpdate). Not in a test run.
+#if defined(_WIN32)
+    if (!std::getenv("CQ_AUTOMATION") && !std::getenv("CQ_NO_SPLASH"))
+    {
+        ::Conqueror::WindowsSplash::Start("Conqueror's Launcher", std::filesystem::path(), std::filesystem::current_path());
+        ::Conqueror::WindowsSplash::Update("Starting the Launcher", "", 0.4f);
+    }
+#endif
     ApplicationSpecification spec;
     spec.Name = "Conqueror's Launcher";   // 395: window title
     spec.CommandLineArgs = args;

@@ -2,6 +2,7 @@
 #include "ProjectHub.h"
 #include "Core/Logging/Log.h"
 #include "Core/Application.h"
+#include "Core/Base/WindowsSplash.h"
 #include <cstdlib>
 
 namespace Conqueror::Launcher
@@ -51,7 +52,10 @@ namespace Conqueror::Launcher
         // Vulkan window skips drawing)
         static int s_Frames = 0;
         if (s_Frames < 4 && ++s_Frames == 4 && !std::getenv("CQ_AUTOMATION"))
+        {
             Application::Get().GetWindow().Show();
+            WindowsSplash::Close();   // the Windows loading card (nothing elsewhere)
+        }
         if (m_ProjectHub && m_ProjectHub->ShouldClose())
         {
             s_PendingLaunchCommand = m_ProjectHub->GetLaunchCommand();
