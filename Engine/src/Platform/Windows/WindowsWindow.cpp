@@ -408,6 +408,8 @@ namespace Conqueror
         }
     }
 
+    static bool s_ShowAfterPresent = false;   // set by Show(), applied in OnUpdate after the buffer swap
+
     void WindowsWindow::OnUpdate()
     {
         if (s_NativeDialog.Active)
@@ -439,6 +441,12 @@ namespace Conqueror
         if (!ImGuiLayer::ConsumeSkipPresent())
             m_Context->SwapBuffers();
 
+        if (s_ShowAfterPresent && m_Window)
+        {
+            s_ShowAfterPresent = false;
+            glfwShowWindow(m_Window);
+        }
+
         if (m_Data.SoftVSync)
         {
             // Frame limiting at the display refresh rate (a cumulative target: no drift)
@@ -457,10 +465,11 @@ namespace Conqueror
         }
     }
 
+    // Show() is applied after the next buffer swap: the window then appears with a rendered frame, not an empty (white) one
     void WindowsWindow::Show()
     {
         if (m_Window)
-            glfwShowWindow(m_Window);
+            s_ShowAfterPresent = true;
     }
 
     void WindowsWindow::SetTitle(const std::string& title)

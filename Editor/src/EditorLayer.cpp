@@ -1996,7 +1996,7 @@ namespace Conqueror::Editor
             {
                 GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
                 if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))
-                    glfwShowWindow(window);
+                    Application::Get().GetWindow().Show();   // Windows: applied after this frame's swap
             }
             CQ_CORE_INFO("[Editor] First frame shown after {0} frames (layout built at frame {1}, window {2}x{3})", m_StartupFrames,
                          m_StartupLayoutFrame, (int)m_StartupLastW, (int)m_StartupLastH);
