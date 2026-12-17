@@ -57,6 +57,10 @@ namespace Conqueror::Launcher
     {
         if (m_ProjectHub)
             m_ProjectHub->OnImGuiRender();
+        // The window starts hidden (Main.cpp); it is shown when the first frames are drawn, so no empty white window comes first
+        static int s_Frames = 0;
+        if (s_Frames < 3 && ++s_Frames == 3)
+            Application::Get().GetWindow().Show();
     }
 
     void LauncherLayer::OnEvent(Event& /*e*/)

@@ -46,6 +46,8 @@ namespace Conqueror
         virtual void SetFullscreenMode(int mode) { (void)mode; }
         virtual void SetResizable(bool resizable) { (void)resizable; }
         virtual bool SetIcon(const std::string& pngPath) { (void)pngPath; return false; }
+        // Shows a window that started hidden (WindowProps::Visible = false): the Launcher shows itself when its first frame is drawn
+        virtual void Show() {}
 
         virtual void* GetNativeWindow() const = 0;
 

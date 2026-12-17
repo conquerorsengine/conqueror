@@ -457,6 +457,12 @@ namespace Conqueror
         }
     }
 
+    void WindowsWindow::Show()
+    {
+        if (m_Window)
+            glfwShowWindow(m_Window);
+    }
+
     void WindowsWindow::SetTitle(const std::string& title)
     {
         m_Data.Title = title;

@@ -60,6 +60,8 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.WorkingDirectory = "";
     spec.Width = 1280;
     spec.Height = 720;
+    // The window opens when its first frame is drawn (LauncherLayer::OnImGuiRender): until then it was an empty white window on Windows (0.59.3)
+    spec.StartHidden = true;
 
     return new Conqueror::Launcher::LauncherApp(spec);
 }
