@@ -1,0 +1,29 @@
+# template: archviz
+# Liste 3 item 12 (ArchViz: the pendant lamp cable flickers while moving): the cable stays continuous (>= 0.95 of its rows) in every frame of the forward walk. Same recording as archviz_tv_dots.
+# check: python3 -I {dir}/checks/cable_continuity.py {work}/cable 0.95
+timeout 900
+fixed_step 60
+random_seed 7
+wait 40
+entity move Visitor 3.3 0.9 3.0
+focus Game
+play
+wait 30
+script set Visitor@ArchvizWalker yaw float -20
+script set Visitor@ArchvizWalker pitch float 0
+wait 200
+record_start png fixed fps=60 out={work}/cable
+wait 40
+key_down W
+wait 40
+key_up W
+wait 60
+key_down A
+wait 40
+key_up A
+wait 60
+record_stop
+wait 5
+stop
+wait 5
+quit

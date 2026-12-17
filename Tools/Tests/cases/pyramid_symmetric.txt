@@ -1,0 +1,6 @@
+# template: fps
+# check: python3 -I {dir}/checks/pyramid_symmetric.py {dir}/../../../Resources/Templates/Projects/fps/Assets/Scenes/Main.cqscene
+# Liste 3 item 14 (the pyramid looks skewed from the side, we said perspective): the template's cubes are symmetric about the pyramid's axis (every row centred on x = -1.425, each row shifted by half a spacing, one z)
+timeout 120
+wait 30
+quit
