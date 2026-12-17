@@ -51,7 +51,7 @@ namespace Conqueror::Launcher
         // The window starts hidden (Main.cpp); it is shown after a few frames, so no empty white window comes first (counted here, not in the draw: a hidden
         // Vulkan window skips drawing)
         static int s_Frames = 0;
-        if (s_Frames < 20 && !std::getenv("CQ_AUTOMATION"))
+        if (s_Frames < 20 && (!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")))
         {
             ++s_Frames;
             if (s_Frames == 6)

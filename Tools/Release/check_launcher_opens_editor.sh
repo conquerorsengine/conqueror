@@ -43,7 +43,7 @@ start_from_launcher() {   # start_from_launcher <label> [cache env]
     KILL; rm -f Conqueror*.log
     echo "== $1"
     if [ "${2:-}" = cache ]; then export CQ_DXBC_CACHE_DIR="$(WIN "$CACHE")"; else unset CQ_DXBC_CACHE_DIR; fi
-    CQ_HUB_CONFIG_DIR="$(WIN "$CFG")" CQ_AUTOMATION="$(WIN "$SCRIPT")" CQ_AUDIO_NULL=1 timeout 300 ./conquerorslauncher.exe > "$TMP/cq_open_out.txt" 2>&1
+    CQ_HUB_CONFIG_DIR="$(WIN "$CFG")" CQ_AUTOMATION="$(WIN "$SCRIPT")" CQ_REAL_START=1 CQ_AUDIO_NULL=1 timeout 300 ./conquerorslauncher.exe > "$TMP/cq_open_out.txt" 2>&1
     echo "launcher exit code: $?"
     unset CQ_DXBC_CACHE_DIR
 }

@@ -58,7 +58,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     // Windows: the loading card (own thread) is on screen at once while the window, the graphics device and the Hub load; closed when the Launcher's window is
     // shown (LauncherLayer::OnUpdate). Not in a test run.
 #if defined(_WIN32)
-    if (!std::getenv("CQ_AUTOMATION") && !std::getenv("CQ_NO_SPLASH"))
+    if ((!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")) && !std::getenv("CQ_NO_SPLASH"))
     {
         ::Conqueror::WindowsSplash::Start("Conqueror's Launcher", std::filesystem::path(), std::filesystem::current_path());
         ::Conqueror::WindowsSplash::Update("Starting the Launcher", "", 0.4f);
@@ -71,7 +71,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.Width = 1280;
     spec.Height = 720;
     // The window opens when its first frame is drawn (LauncherLayer::OnImGuiRender): until then it was an empty white window on Windows (0.59.3)
-    spec.StartHidden = std::getenv("CQ_AUTOMATION") == nullptr;   // (a test run keeps it visible from the first frame: the hub scripts need the first frames drawn)
+    spec.StartHidden = std::getenv("CQ_AUTOMATION") == nullptr || std::getenv("CQ_REAL_START") != nullptr;   // (a test run keeps it visible from the first frame: the hub scripts need the first frames drawn)
 
     return new Conqueror::Launcher::LauncherApp(spec);
 }
