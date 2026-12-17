@@ -19,7 +19,20 @@ WIN() { cygpath -w "$1" 2>/dev/null || echo "$1"; }
 CACHE="$PWD/ShaderCache/dxbc"; mkdir -p "$CACHE"
 CFG="$TMP/cq_hub_cfg_open"; PROJ="$TMP/cq_hub_projects_open"
 SCRIPT="$TMP/cq_open_editor.txt"
-trap 'taskkill //F //IM conquerorsengine.exe >/dev/null 2>&1' EXIT
+# Console-window watcher (win_startup_probe.ps1, no screenshots): lists every cmd/conhost/where/powershell/dotnet/java/compiler process whose parent or
+# grandparent is conquerorsengine.exe / conquerorslauncher.exe (0.59.3: the editor opened 5-6 black console windows at start). Processes of anything else are ignored.
+SPAWN="$TMP/cq_spawn_watch"; STOP="$SPAWN/stop"; rm -rf "$SPAWN"; mkdir -p "$SPAWN"; WPID=""
+SPAWN_NAMES='^(cmd|conhost|where|powershell|pwsh|dotnet|java|javac|rustc|cargo|zig|cl|clang|clang\+\+|clang-cl|g\+\+|gcc)\.exe$'
+stop_watch() {   # always called (EXIT trap): ends the watcher, never fails
+    [ -n "$WPID" ] || return 0
+    : > "$STOP" 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$WPID" 2>/dev/null || break; sleep 1; done
+    kill "$WPID" 2>/dev/null; WPID=""
+}
+trap 'stop_watch; taskkill //F //IM conquerorsengine.exe >/dev/null 2>&1' EXIT
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(WIN "$HERE/win_startup_probe.ps1")" -Out "$(WIN "$SPAWN")" -Seconds 3000 -NoShots -StopFile "$(WIN "$STOP")" -NameRegex "$SPAWN_NAMES" > "$SPAWN/watcher_out.txt" 2>&1 &
+WPID=$!
+sleep 3
 KILL() { taskkill //F //IM conquerorsengine.exe >/dev/null 2>&1; sleep 2; }
 has_frame() { cat Conqueror*.log 2>/dev/null | grep -a -q "First frame shown"; }
 alive() { tasklist 2>/dev/null | grep -qi conquerorsengine.exe; }
@@ -82,5 +95,11 @@ if [ "$MISSES" -gt 0 ]; then
     exit 1
 fi
 KILL
+stop_watch
+if [ -s "$SPAWN/spawned.txt" ]; then
+    echo "the editor / the Launcher started programs that open a console window on Windows:"; cat "$SPAWN/spawned.txt"
+    exit 1
+fi
 gaps
+echo "no console window program was started by the editor or the Launcher"
 echo "the editor opens from the Launcher, compiles no shader on its first start, and stays open"
