@@ -77,7 +77,13 @@ def exe(*names):
 def run(cmd, env=None, cwd=None):
     # In a parallel run (-j) every worker's environment (its own game save folder) comes from
     # run_case
-    p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, check=False)
+    # CQ_PROCESS_TIMEOUT (seconds, default none): a hung program is killed so one case cannot stop the whole run (CI)
+    limit = float(os.environ.get("CQ_PROCESS_TIMEOUT", "0")) or None
+    try:
+        p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, check=False, timeout=limit)
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")) + "\nPROCESS TIMEOUT after %ss" % limit
+        return 124, out
     return p.returncode, (p.stdout or "") + (p.stderr or "")
 
 
