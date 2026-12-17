@@ -1,0 +1,59 @@
+#language GLSL
+// The screen-space reflection added to the anti-aliased image (native TAA): the reflection is accumulated on its own (SSR.cqsh), TAA cannot follow a
+// reflection that moves differently from its surface (the ArchViz TV screen looked dotted while walking), so it is added after TAA. The same
+// maths as the reflection part of SceneFX.cqsh.
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 FragColor;
+in vec2 v_UV;
+
+uniform sampler2D u_Scene;      // the TAA output (HDR)
+uniform sampler2D u_Depth;
+uniform sampler2D u_SSR;        // the accumulated reflection (half resolution, premultiplied: colour x confidence, alpha the confidence)
+uniform sampler2D u_GNormal;    // xy octahedral world normal, z roughness, w 2 + metallic
+uniform mat4 u_InvViewProj;
+uniform vec3 u_CameraPos;
+uniform float u_SSRIntensity = 1.0;
+
+vec3 OctDecode(vec2 e)
+{
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
+}
+
+void main()
+{
+    vec4 scene = texture(u_Scene, v_UV);
+    vec3 color = scene.rgb;
+    float depth = texture(u_Depth, v_UV).r;
+    vec4 g = texture(u_GNormal, v_UV);
+    vec4 r = texture(u_SSR, v_UV);
+    if (g.w > 1.5 && r.a > 0.0)
+    {
+        vec4 world = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+        vec3 V = normalize(u_CameraPos - world.xyz / world.w);
+        vec3 N = OctDecode(g.xy);
+        // w: 2 + metallic (4 + metallic on a moving object, the Temporal AA flag)
+        float metallic = clamp(g.w - (g.w >= 3.5 ? 4.0 : 2.0), 0.0, 1.0);
+        float roughness = g.z;
+        float f0 = mix(0.04, 0.75, metallic);
+        float NdotV = clamp(dot(N, V), 0.0, 1.0);
+        float fresnel = f0 + (max(1.0 - roughness, f0) - f0) * pow(1.0 - NdotV, 5.0);
+        color += r.rgb * fresnel * u_SSRIntensity * (1.0 - roughness);
+    }
+    FragColor = vec4(color, scene.a);
+}

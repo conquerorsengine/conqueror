@@ -571,6 +571,15 @@ namespace Conqueror
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)
         RenderTarget m_SSRHit;          // the SSR hit distance (the second attachment of the m_SSR framebuffer)
+        // Pre-HN items 9 / 11: with native TAA the reflection is added AFTER the TAA resolve (SSRComposite.cqsh), not in the scene combine: TAA could not follow a reflection that moves
+        // differently from its surface (the ArchViz TV screen: dots while walking)
+        bool m_DeferSSR = false;
+        uint32_t m_DeferredSSRTexture = 0;
+        float m_DeferredSSRIntensity = 1.0f;
+        glm::mat4 m_DeferredSSRInvViewProj = glm::mat4(1.0f);
+        glm::vec3 m_DeferredSSRCameraPos = glm::vec3(0.0f);
+        RenderTarget m_SSRComposite;
+        void ApplyDeferredSSR(const RenderCamera& camera);
         RenderTarget m_SSRHistory[2];   // SSR temporal accumulation (m_SSR is this frame's trace)
         int m_SSRHistoryIndex = 0;
         bool m_SSRHistoryValid = false;

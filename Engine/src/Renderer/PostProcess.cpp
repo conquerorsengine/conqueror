@@ -184,6 +184,7 @@ namespace Conqueror
         LoadShader("Sharpen", "Engine/src/Shaders/PostProcess/Sharpen.cqsh");
         LoadShader("EdgeMask", "Engine/src/Shaders/PostProcess/EdgeMask.cqsh");
         LoadShader("SSR", "Engine/src/Shaders/PostProcess/SSR.cqsh");
+        LoadShader("SSRComposite", "Engine/src/Shaders/PostProcess/SSRComposite.cqsh");
         LoadShader("VolumetricFog", "Engine/src/Shaders/PostProcess/VolumetricFog.cqsh");
         LoadShader("Clouds", "Engine/src/Shaders/PostProcess/Clouds.cqsh");
         LoadShader("CloudsResolve", "Engine/src/Shaders/PostProcess/CloudsResolve.cqsh");
@@ -4364,6 +4365,10 @@ namespace Conqueror
         const bool fx = settings.Enabled && !m_PointUpscale;
         // 363: anti-aliasing passes also run in an editor debug view (effects off, SetDebugViewAntiAliasing)
         const bool aaFx = (settings.Enabled || m_DebugViewAA) && !m_PointUpscale;
+        // Native TAA resolves this frame (the same condition as below): the reflection is added after it (ApplyDeferredSSR)
+        m_DeferredSSRTexture = 0;
+        m_DeferSSR = aaFx && !m_HoldTemporalHistory && UsesTAAResolve(m_AAMode, settings) && !camera.Orthographic && !IsLDRTemporalUpscaler(m_Upscaler) && !m_UseFSR2 &&
+                     !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX;
         if (fx)
             RunSceneEffects(settings, camera, time);
         else if (aaFx && m_AOView && settings.AmbientOcclusion)

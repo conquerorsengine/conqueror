@@ -633,7 +633,14 @@ namespace Conqueror
         combine->SetInt("u_Indirect", 9);
         combine->SetInt("u_AOIndirectOnly", indirectTex ? 1 : 0);
         combine->SetFloat2("u_AONearFar", m_AONearFar);
-        combine->SetInt("u_UseSSR", ssrDone ? 1 : 0);
+        combine->SetInt("u_UseSSR", (ssrDone && !m_DeferSSR) ? 1 : 0);
+        if (ssrDone && m_DeferSSR)
+        {
+            m_DeferredSSRTexture = ssrTexture;
+            m_DeferredSSRIntensity = std::max(settings.SSRIntensity, 0.0f);
+            m_DeferredSSRInvViewProj = invViewProj;
+            m_DeferredSSRCameraPos = camera.Position;
+        }
         combine->SetInt("u_UseClouds", cloudsDone ? 1 : 0);
         combine->SetInt("u_CloudDome", cloudsDome ? 1 : 0);
         combine->SetInt("u_UseFog", fogDone ? 1 : 0);
@@ -1132,6 +1139,8 @@ namespace Conqueror
         Renderer::GetStats().PostProcessPasses++;
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
+        if (m_DeferredSSRTexture && !taaDebug)
+            ApplyDeferredSSR(camera);
         m_HistoryIndex = 1 - m_HistoryIndex;
         m_HistoryValid = true;
         m_TranslucencyHistoryValid = separateTranslucency && m_TranslucencyHistory[ni].Width == m_Width && m_TranslucencyHistory[ni].Height == m_Height;
@@ -1139,6 +1148,34 @@ namespace Conqueror
         m_TAACoverageFrame = m_FrameIndex;
         m_TAARanFrame = m_FrameIndex;
         m_TAAResolved = true;
+    }
+
+    void PostProcessStack::ApplyDeferredSSR(const RenderCamera& /*camera*/)
+    {
+        auto shader = PostProcess::GetShader("SSRComposite");
+        const uint32_t reflection = m_DeferredSSRTexture;
+        m_DeferredSSRTexture = 0;
+        if (!Valid(shader) || !reflection || !m_Source)
+            return;
+        CQ_PROFILE_SAMPLE("Render.PostProcess.SSRComposite", Rendering); CQ_PROFILE_GPU("SSRComposite");
+        EnsureTarget(m_SSRComposite, m_Width, m_Height, GL_RGBA16F);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_SSRComposite.Framebuffer);
+        glViewport(0, 0, m_SSRComposite.Width, m_SSRComposite.Height);
+        shader->Bind();
+        shader->SetInt("u_Scene", 0);
+        shader->SetInt("u_Depth", 1);
+        shader->SetInt("u_SSR", 2);
+        shader->SetInt("u_GNormal", 3);
+        shader->SetMat4("u_InvViewProj", m_DeferredSSRInvViewProj);   // the one the scene combine used (the jittered depth)
+        shader->SetFloat3("u_CameraPos", m_DeferredSSRCameraPos);
+        shader->SetFloat("u_SSRIntensity", m_DeferredSSRIntensity);
+        BindTexture(0, m_Source);
+        BindTexture(1, GetSceneDepthTexture());
+        BindTexture(2, reflection);
+        BindTexture(3, GetSceneNormalTexture());
+        PostProcess::DrawFullscreenQuad();
+        Renderer::GetStats().PostProcessPasses++;
+        m_Source = m_SSRComposite.Texture;
     }
 
     // ------------------------------------------------------------------ Depth of field
