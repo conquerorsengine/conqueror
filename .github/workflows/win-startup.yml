@@ -71,9 +71,18 @@ jobs:
       - name: Regression subset on Windows (which Linux behaviour is missing here)
         if: always()
         continue-on-error: true
-        timeout-minutes: 45
+        timeout-minutes: 70
         shell: bash
         run: |
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
-          python Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tee regression_windows.log | tail -60
+          python -u Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tee regression_windows.log | tail -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-regression-log
+          path: |
+            regression_windows.log
+            build/bin/Conqueror*.log
+          if-no-files-found: ignore
+          retention-days: 5
