@@ -61,7 +61,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.Width = 1280;
     spec.Height = 720;
     // The window opens when its first frame is drawn (LauncherLayer::OnImGuiRender): until then it was an empty white window on Windows (0.59.3)
-    spec.StartHidden = true;
+    spec.StartHidden = std::getenv("CQ_AUTOMATION") == nullptr;   // (a test run keeps it visible from the first frame: the hub scripts need the first frames drawn)
 
     return new Conqueror::Launcher::LauncherApp(spec);
 }
