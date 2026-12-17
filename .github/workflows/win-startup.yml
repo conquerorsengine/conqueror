@@ -50,6 +50,14 @@ jobs:
           echo "=== log gaps over 1.5 s:"
           for f in $BIN/Conqueror*.log; do echo "--- $f"; python Tools/Release/log_gaps.py "$f" 1.5 2>/dev/null | head -20; done
           ls probe | wc -l
+      - name: Regression subset on Windows (which Linux behaviour is missing here)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1
+          rm -f $BIN/Conqueror*.log
+          python Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tail -60
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: win-startup-probe, path: probe, retention-days: 5 }
