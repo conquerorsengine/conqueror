@@ -22,7 +22,7 @@ public class CqConsoleWindows {
                 var sb = new StringBuilder(256);
                 GetClassName(h, sb, 256);
                 string c = sb.ToString();
-                if (c == "ConsoleWindowClass" || c == "CASCADIA_HOSTING_WINDOW_CLASS") r.Add(c);
+                if (c == "ConsoleWindowClass" || c == "CASCADIA_HOSTING_WINDOW_CLASS") r.Add(h.ToInt64().ToString() + ":" + c);
             }
             return true;
         }, IntPtr.Zero);
@@ -35,6 +35,9 @@ $sw = [Diagnostics.Stopwatch]::StartNew()
 $seen = @{}
 $alive = @{}   # programs of ours that are still running (hidden or not)
 $visibleSeen = $false
+# The console windows that exist before we start (the CI runner's own console is always open): only a NEW one counts
+$baseline = @{}
+foreach ($w in [CqConsoleWindows]::Visible()) { $baseline[$w] = 1 }
 $shot = 0
 $names = if ($NameRegex) { $NameRegex } else { '^(cmd|conhost|where|powershell|pwsh|dotnet|java|javac|rustc|cargo|zig|cl|clang|clang\+\+|clang-cl|g\+\+|gcc|git|python|nvidia-smi)\.exe$' }
 while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Path $StopFile))) {
@@ -56,7 +59,7 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Pat
     # still running ones; a visible console window while one of them runs = a black window the user sees
     foreach ($id in @($alive.Keys)) { if (-not $byId.ContainsKey([int]$id)) { $alive.Remove($id) } }
     if ($alive.Count -gt 0) {
-        $vis = [CqConsoleWindows]::Visible()
+        $vis = @([CqConsoleWindows]::Visible() | Where-Object { -not $baseline.ContainsKey($_) })
         if ($vis.Count -gt 0 -and -not $visibleSeen) {
             $visibleSeen = $true
             "VISIBLE CONSOLE WINDOW ($($vis -join ', ')) while running: $(($alive.Values | Sort-Object -Unique) -join ', ') at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned.txt"
