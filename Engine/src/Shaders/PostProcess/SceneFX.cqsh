@@ -41,6 +41,7 @@ uniform int u_UseAO = 0;
 uniform sampler2D u_Indirect;
 uniform int u_AOIndirectOnly = 0;
 uniform int u_UseSSR = 0;
+uniform int u_DeferSSR = 0;   // 1: native TAA: the glossy band's reflection is added after TAA (SSRComposite.cqsh)
 uniform int u_UseClouds = 0;
 uniform int u_CloudDome = 0;      // 360: u_Clouds is the cloud dome (direction space, CloudDome.glsl)
 uniform int u_UseFog = 0;
@@ -78,6 +79,13 @@ vec4 UpsampleDepthAware(sampler2D low, vec2 lowSize, vec2 uv, float depth)
         if (d < bestDiff) { bestDiff = d; best = samples[i]; }
     }
     return consistent ? texture(low, uv) : best;
+}
+
+// The glossy band (a TV screen, polished plastic / metal: roughness 0.04 - 0.4) is the one the reflection is added to after TAA (SSRComposite.cqsh); a rough surface (the
+// FPS template's blue cubes, roughness 0.45) and a mirror keep their reflection in the scene combine, in front of TAA, exactly as before
+float GlossyDeferGate(float roughness)
+{
+    return smoothstep(0.0, 0.04, roughness) * (1.0 - smoothstep(0.38, 0.43, roughness));
 }
 
 void main()
@@ -120,7 +128,8 @@ void main()
             float f0 = mix(0.04, 0.75, metallic);
             float NdotV = clamp(dot(N, V), 0.0, 1.0);
             float fresnel = f0 + (max(1.0 - roughness, f0) - f0) * pow(1.0 - NdotV, 5.0);
-            color += r.rgb * fresnel * u_SSRIntensity * (1.0 - roughness);   // r.rgb premultiplied (colour x confidence)
+            float ssrWeight = u_DeferSSR == 1 ? 1.0 - GlossyDeferGate(roughness) : 1.0;
+            color += r.rgb * fresnel * u_SSRIntensity * (1.0 - roughness) * ssrWeight;   // r.rgb premultiplied (colour x confidence)
         }
     }
     if (u_UseClouds == 1 && depth >= 1.0)

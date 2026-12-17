@@ -633,7 +633,8 @@ namespace Conqueror
         combine->SetInt("u_Indirect", 9);
         combine->SetInt("u_AOIndirectOnly", indirectTex ? 1 : 0);
         combine->SetFloat2("u_AONearFar", m_AONearFar);
-        combine->SetInt("u_UseSSR", (ssrDone && !m_DeferSSR) ? 1 : 0);
+        combine->SetInt("u_UseSSR", ssrDone ? 1 : 0);
+        combine->SetInt("u_DeferSSR", (ssrDone && m_DeferSSR) ? 1 : 0);
         if (ssrDone && m_DeferSSR)
         {
             m_DeferredSSRTexture = ssrTexture;

@@ -35,6 +35,13 @@ vec3 OctDecode(vec2 e)
     return normalize(n);
 }
 
+// The glossy band (a TV screen, polished plastic / metal: roughness 0.04 - 0.4) is the one the reflection is added to after TAA (SSRComposite.cqsh); a rough surface (the
+// FPS template's blue cubes, roughness 0.45) and a mirror keep their reflection in the scene combine, in front of TAA, exactly as before
+float GlossyDeferGate(float roughness)
+{
+    return smoothstep(0.0, 0.04, roughness) * (1.0 - smoothstep(0.38, 0.43, roughness));
+}
+
 void main()
 {
     vec4 scene = texture(u_Scene, v_UV);
@@ -53,7 +60,7 @@ void main()
         float f0 = mix(0.04, 0.75, metallic);
         float NdotV = clamp(dot(N, V), 0.0, 1.0);
         float fresnel = f0 + (max(1.0 - roughness, f0) - f0) * pow(1.0 - NdotV, 5.0);
-        color += r.rgb * fresnel * u_SSRIntensity * (1.0 - roughness);
+        color += r.rgb * fresnel * u_SSRIntensity * (1.0 - roughness) * GlossyDeferGate(roughness);
     }
     FragColor = vec4(color, scene.a);
 }
