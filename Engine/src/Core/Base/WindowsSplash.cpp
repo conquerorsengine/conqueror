@@ -226,7 +226,7 @@ namespace Conqueror::WindowsSplash
                 wc.cbSize = sizeof(wc);
                 wc.lpfnWndProc = Proc;
                 wc.hInstance = inst;
-                wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+                wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
                 wc.lpszClassName = L"ConquerorSplash";
                 RegisterClassExW(&wc);
                 const int cardW = (int)(kCardW * ctx.Scale);
