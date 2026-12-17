@@ -49,7 +49,18 @@ jobs:
           cat probe/spawned.txt 2>/dev/null || echo "(none)"
           echo "=== log gaps over 1.5 s:"
           for f in $BIN/Conqueror*.log; do echo "--- $f"; python Tools/Release/log_gaps.py "$f" 1.5 2>/dev/null | head -20; done
+          echo "=== shader timing lines of the editor's log (prewarm, links and first draws over 30 ms):"
+          grep -a -h "prewarm\|first draw with\|linking program\|First frame shown\|Script runtimes" $BIN/Conqueror*.log | head -80
           ls probe | wc -l
+      - name: Test build for the user (zip with the shader cache)
+        if: always()
+        shell: bash
+        env:
+          CHANNEL: conquerorx
+        run: |
+          rm -f $BIN/Conqueror*.log
+          python Tools/Release/package.py editor --bin $BIN --host windows-x86_64 --out dist --channel conquerorx --zip
+          ls -la dist
       - name: Regression subset on Windows (which Linux behaviour is missing here)
         if: always()
         continue-on-error: true
@@ -61,3 +72,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: win-startup-probe, path: probe, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-test-build, path: dist, retention-days: 5 }

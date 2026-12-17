@@ -1,6 +1,7 @@
 #ifdef CQ_D3D11_ENABLED
 
 #include "D3D11Core.h"
+#include "DxShaderPrewarm.h"
 #include "Core/Logging/Log.h"
 #include "../Common/DxShared.h"
 
@@ -125,6 +126,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             m_Device->CreateQuery(&qd, &q);
         BeginTiming();
 
+        DxGL::StartShaderPrewarm(m_Device);   // worker threads make the cached programs ready while the main thread loads (DxShaderPrewarm.cpp)
         CQ_CORE_INFO("[D3D11] Device: {0} (feature level {1}.{2}, {3} MB){4}", m_DeviceName, (m_FeatureLevel >> 12) & 0xF, (m_FeatureLevel >> 8) & 0xF,
                      m_VideoMemory / (1024 * 1024), m_FlipModel ? "" : " [bitblt swap chain]");
         return true;
@@ -313,6 +315,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
     {
         if (!m_Device)
             return;
+        DxGL::StopShaderPrewarm();
         EndTiming();
         if (m_Context)
         {

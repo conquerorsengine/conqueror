@@ -46,6 +46,11 @@ namespace Conqueror::Launcher
 
     void LauncherLayer::OnUpdate(Timestep /*ts*/)
     {
+        // The window starts hidden (Main.cpp); it is shown after a few frames, so no empty white window comes first (counted here, not in the draw: a hidden
+        // Vulkan window skips drawing)
+        static int s_Frames = 0;
+        if (s_Frames < 4 && ++s_Frames == 4)
+            Application::Get().GetWindow().Show();
         if (m_ProjectHub && m_ProjectHub->ShouldClose())
         {
             s_PendingLaunchCommand = m_ProjectHub->GetLaunchCommand();
@@ -57,10 +62,6 @@ namespace Conqueror::Launcher
     {
         if (m_ProjectHub)
             m_ProjectHub->OnImGuiRender();
-        // The window starts hidden (Main.cpp); it is shown when the first frames are drawn, so no empty white window comes first
-        static int s_Frames = 0;
-        if (s_Frames < 3 && ++s_Frames == 3)
-            Application::Get().GetWindow().Show();
     }
 
     void LauncherLayer::OnEvent(Event& /*e*/)
