@@ -159,9 +159,8 @@ jobs:
 
   editor-windows-arm64:
     name: Editor + Windows player (ARM64)
-    # 0.59.2: left out of the release. The editor dies inside Microsoft's software renderer (WARP) of this runner (the SSAO pass); it returns in
-    # 0.59.3 when that is fixed and proven here (arm64-diag.yml finds the cause). Nothing ships that was not proven to start.
-    if: ${{ false }}
+    # 0.59.2 left this package out: the editor died inside Microsoft's software renderer (WARP) of this runner (the SSAO pass). 0.59.3: SSAO has a
+    # one-set shader without the outer loop; this job proves the editor opens from the Launcher and stays open here before anything ships.
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@v5
@@ -561,7 +560,7 @@ jobs:
 
   publish:
     name: Publish (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ConquerorX' }})
-    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
