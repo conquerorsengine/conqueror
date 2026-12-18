@@ -119,6 +119,11 @@ namespace Conqueror::DxGL
             return;
         // A software device (WARP, 'Microsoft Basic Render Driver') has no driver compile to hide: there the prewarm only competes with the main thread for the
         // processor (measured on the CI runner: with 286 cached programs the editor stopped after the scene load, without the prewarm it opened)
+        // The workers get a device of their own on the same adapter: the shader objects are made from several threads while the main thread uses the main
+        // device (its context, its objects), and a rare silent death of the editor in the middle of the scene load with the prewarm running (Intel HD 620, 0.59.4)
+        // and a dead editor on the CI runner with 286 cached programs pointed at the shared device. The driver's compiled shader cache is shared between devices
+        // (and processes), so the main device's later links still find what the workers compiled.
+        ID3D11Device* workerDevice = nullptr;
         {
             IDXGIDevice* dxgiDevice = nullptr;
             bool software = false;
@@ -130,6 +135,13 @@ namespace Conqueror::DxGL
                     DXGI_ADAPTER_DESC desc{};
                     if (SUCCEEDED(adapter->GetDesc(&desc)))
                         software = desc.VendorId == 0x1414 || (desc.VendorId == 0 && desc.DeviceId == 0);   // Microsoft (WARP / basic render driver)
+                    if (!software)
+                    {
+                        D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
+                        D3D_FEATURE_LEVEL got{};
+                        if (FAILED(D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, levels, 2, D3D11_SDK_VERSION, &workerDevice, &got, nullptr)))
+                            workerDevice = nullptr;
+                    }
                     adapter->Release();
                 }
                 dxgiDevice->Release();
@@ -137,6 +149,11 @@ namespace Conqueror::DxGL
             if (software)
             {
                 CQ_CORE_INFO("[DxGL] shader prewarm skipped: software device");
+                return;
+            }
+            if (!workerDevice)
+            {
+                CQ_CORE_INFO("[DxGL] shader prewarm skipped: no second device for the workers");
                 return;
             }
         }
@@ -156,7 +173,10 @@ namespace Conqueror::DxGL
                 if (e.path().extension() == ".dxbc")
                     files.emplace_back(e.last_write_time(ec), e.path());
         if (files.empty())
+        {
+            workerDevice->Release();
             return;
+        }
         std::sort(files.begin(), files.end(), [](auto& a, auto& b) { return a.first < b.first; });   // oldest first: the order of the editor's own start
         for (auto& f : files)
             p.Files.push_back(f.second);
@@ -164,10 +184,9 @@ namespace Conqueror::DxGL
         unsigned n = std::thread::hardware_concurrency();
         n = std::max(1u, std::min(n > 1 ? n - 1 : 1u, 3u));
         p.Active = (int)n;
-        device->AddRef();   // the workers use it until StopShaderPrewarm
-        p.Device = device;
+        p.Device = workerDevice;   // released in StopShaderPrewarm
         for (unsigned i = 0; i < n; ++i)
-            p.Threads.emplace_back(Worker, device);
+            p.Threads.emplace_back(Worker, workerDevice);
         CQ_CORE_INFO("[DxGL] shader prewarm started: {0} cached programs, {1} worker threads", p.Files.size(), n);
     }
 
