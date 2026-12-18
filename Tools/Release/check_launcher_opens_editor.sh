@@ -56,6 +56,10 @@ crash_info() { powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{L
 gaps() { for f in Conqueror*.log; do echo "--- where $f waits:"; python "$HERE/log_gaps.py" "$f" 1.5; done 2>/dev/null; }
 show_logs() { for f in Conqueror*.log; do echo "--- $f"; tail -n "${1:-60}" "$f"; done 2>/dev/null; }
 busy() { for i in 1 2; do powershell -NoProfile -Command "Get-Process conquerorsengine | Select-Object Id,Responding,CPU,@{n='Threads';e={\$_.Threads.Count}} | Format-Table -AutoSize | Out-String"; sleep 5; done; }
+threads() {   # what every thread of the editor is doing (a hang: which thread burns the processor / waits for what)
+    for f in Conqueror*.log; do echo "--- $f: $(wc -c < "$f") bytes, 5 s later: $(sleep 5; wc -c < "$f") bytes"; done 2>/dev/null
+    powershell -NoProfile -Command "\$p = Get-Process conquerorsengine -ErrorAction SilentlyContinue | Select-Object -First 1; if (\$p) { \$p.Threads | Sort-Object TotalProcessorTime -Descending | Select-Object -First 12 Id, ThreadState, WaitReason, @{n='CPU_s';e={[math]::Round(\$_.TotalProcessorTime.TotalSeconds,2)}}, StartAddress | Format-Table -AutoSize | Out-String -Width 200 }" 2>&1 | head -30
+}
 
 ready() { cat Conqueror*.log 2>/dev/null | grep -a -q "\[AutoLoad\] Scene loaded successfully"; }
 wait_ready() {   # wait_ready <seconds>: the editor started, opened the project and loaded its scene
@@ -68,7 +72,7 @@ wait_ready() {   # wait_ready <seconds>: the editor started, opened the project 
 
 start_from_launcher "the Launcher opens the editor and fills the shader cache" cache
 if ! wait_ready 120; then
-    echo "the editor did not open the project within 120 s"; alive && busy; show_logs; exit 1
+    echo "the editor did not open the project within 120 s"; alive && busy; alive && threads; show_logs; exit 1
 fi
 sleep "${CQ_EDITOR_WARM:-150}"   # frames draw, the shaders of the editor's real start are compiled and cached
 KILL
