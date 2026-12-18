@@ -12,6 +12,7 @@
 #endif
 #include <windows.h>
 #include <d3d11.h>
+#include <dxgi.h>
 
 #include <algorithm>
 #include <atomic>
@@ -116,6 +117,29 @@ namespace Conqueror::DxGL
         Prewarm& p = P();
         if (!device || !p.Threads.empty() || std::getenv("CQ_NO_SHADER_PREWARM"))
             return;
+        // A software device (WARP, 'Microsoft Basic Render Driver') has no driver compile to hide: there the prewarm only competes with the main thread for the
+        // processor (measured on the CI runner: with 286 cached programs the editor stopped after the scene load, without the prewarm it opened)
+        {
+            IDXGIDevice* dxgiDevice = nullptr;
+            bool software = false;
+            if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgiDevice))) && dxgiDevice)
+            {
+                IDXGIAdapter* adapter = nullptr;
+                if (SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) && adapter)
+                {
+                    DXGI_ADAPTER_DESC desc{};
+                    if (SUCCEEDED(adapter->GetDesc(&desc)))
+                        software = desc.VendorId == 0x1414 || (desc.VendorId == 0 && desc.DeviceId == 0);   // Microsoft (WARP / basic render driver)
+                    adapter->Release();
+                }
+                dxgiDevice->Release();
+            }
+            if (software)
+            {
+                CQ_CORE_INFO("[DxGL] shader prewarm skipped: software device");
+                return;
+            }
+        }
         // The cache folders (DxShaderTranslate.cpp): CQ_DXBC_CACHE_DIR, <executable folder>/ShaderCache/dxbc, %LOCALAPPDATA%/ConquerorEngine/ShaderCache/dxbc
         std::vector<fs::path> dirs;
         if (const char* env = std::getenv("CQ_DXBC_CACHE_DIR"); env && *env)
