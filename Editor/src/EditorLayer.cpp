@@ -2986,8 +2986,10 @@ namespace Conqueror::Editor
         {
             if (m_ShowProfiler)
                 m_ProfilerPanel->OnImGuiRender(&m_ShowProfiler);
-            // As in Unity: frame recording only while the window is open (from the next frame on)
-            m_ProfilerPanel->UpdateRecordingState(m_ShowProfiler);
+            // As in Unity: frame recording only while the window is open (from the next frame on). Not while the performance report records: with the Profiler window
+            // closed this switched the recording off again at once, so the report had 0 frames (Intel HD 620 laptop, 0.59.4)
+            if (m_PerfReportFramesLeft <= 0)
+                m_ProfilerPanel->UpdateRecordingState(m_ShowProfiler);
         }
 
         if (m_ShowSpriteEditor && m_SpriteEditorPanel)
