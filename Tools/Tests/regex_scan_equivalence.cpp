@@ -1,7 +1,6 @@
 // Checks that the text scanners of GLSourceScan.h / GLShaderUtil.h return exactly what the std::regex code they replaced returned.
-//   g++ -O2 -std=c++20 -I Engine/src -I <old header folder> Tools/Tests/regex_scan_equivalence.cpp -o scan_eq
+//   g++ -O2 -std=c++20 -I Engine/src -I Tools/Tests Tools/Tests/regex_scan_equivalence.cpp -o scan_eq
 //   ./scan_eq <shader folder> [random runs]
-// <old header folder> holds GLShaderUtilOld.h: the previous GLShaderUtil.h with its namespace renamed to OldGL (git show <commit before>:...).
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -14,7 +13,7 @@
 #include <vector>
 
 #include "Renderer/GraphicsAPIs/GLEmu/GLShaderUtil.h"
-#include "GLShaderUtilOld.h"
+#include "regex_scan_old/GLShaderUtilOld.h"
 
 namespace
 {
