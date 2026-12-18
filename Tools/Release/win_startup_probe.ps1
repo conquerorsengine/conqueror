@@ -41,7 +41,7 @@ foreach ($w in [CqConsoleWindows]::Visible()) { $baseline[$w] = 1 }
 $shot = 0
 $names = if ($NameRegex) { $NameRegex } else { '^(cmd|conhost|where|powershell|pwsh|dotnet|java|javac|rustc|cargo|zig|cl|clang|clang\+\+|clang-cl|g\+\+|gcc|git|python|nvidia-smi)\.exe$' }
 while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Path $StopFile))) {
-    $procs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name
+    $procs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine
     $byId = @{}
     foreach ($p in $procs) { $byId[[int]$p.ProcessId] = $p }
     foreach ($p in $procs) {
@@ -51,7 +51,7 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Pat
             $own = ($par -and $par.Name -match '^(conquerorsengine|conquerorslauncher)\.exe$') -or ($gp -and $gp.Name -match '^(conquerorsengine|conquerorslauncher)\.exe$')
             if ($own) {
                 $seen[[int]$p.ProcessId] = 1
-                "SPAWNED $($p.Name) pid $($p.ProcessId) (parent $($par.Name)) at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned_processes.txt"
+                "SPAWNED $($p.Name) pid $($p.ProcessId) (parent $($par.Name)) cmd: $($p.CommandLine) at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned_processes.txt"
                 $alive[[int]$p.ProcessId] = $p.Name
             }
         }
