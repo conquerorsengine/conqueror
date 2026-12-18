@@ -5,7 +5,7 @@ usage: check_imports.py <bin folder>"""
 import os, struct, sys
 
 # What every supported Windows (10 and newer) has in System32; api-ms-win-* / ext-ms-win-* are the Universal CRT forwarders
-SYSTEM = {n.lower() for n in """kernel32 user32 gdi32 advapi32 shell32 ole32 oleaut32 imm32 winmm ws2_32 iphlpapi bcrypt ntdll shlwapi comdlg32 comctl32
+SYSTEM = {n.lower() for n in """kernel32 user32 gdi32 gdiplus advapi32 shell32 ole32 oleaut32 imm32 winmm ws2_32 iphlpapi bcrypt ntdll shlwapi comdlg32 comctl32
     d3d11 d3d12 dxgi d3dcompiler_47 dwmapi version setupapi cfgmgr32 crypt32 secur32 userenv wldap32 ucrtbase opengl32 glu32 winspool
     dbghelp psapi uxtheme msimg32 hid wininet winhttp mf mfplat mfreadwrite mfuuid propsys shcore xinput1_4 dinput8 dsound avrt
     normaliz rpcrt4 wsock32 mswsock netapi32 powrprof cabinet msvcrt combase""".split()}
