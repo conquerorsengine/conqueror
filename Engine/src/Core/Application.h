@@ -54,6 +54,7 @@ namespace Conqueror
         // display refresh)
         void RunFrame();
         bool IsRunning() const { return m_Running; }
+        bool IsMinimized() const { return m_Minimized; }   // the window has no size: nothing is rendered (the simulation goes on)
         // force=false: the layers are asked (stays open if one refuses); true: close
         // unconditionally
         void Close(bool force = false);

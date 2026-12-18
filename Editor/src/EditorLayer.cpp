@@ -1435,13 +1435,11 @@ namespace Conqueror::Editor
     {
         if (m_PerfReportFramesLeft > 0)
         {
-            // Count the frames that were really rendered (GPU time resolved); give up after 45 s with what exists
-            int rendered = 0;
-            for (const Profiling::FrameData& f : Profiling::FrameProfiler::GetFrames())
-                if (f.GPUMs >= 0.0)
-                    ++rendered;
+            // A minimized window renders nothing: its frames are not counted (the first report had 0 frames); give up after 45 s with what exists
+            if (!Application::Get().IsMinimized())
+                --m_PerfReportFramesLeft;
             const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            if (rendered >= 240 || now - m_PerfReportStartTime > 45.0)
+            if (m_PerfReportFramesLeft <= 0 || now - m_PerfReportStartTime > 45.0)
             {
                 m_PerfReportFramesLeft = 0;
                 FinishPerformanceReport();
