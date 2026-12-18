@@ -75,6 +75,9 @@ namespace Conqueror::Launcher
         {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
+            // The Launcher's own shut-down (graphics device, audio, files) runs on in the background at the lowest priority: it must not take the processor
+            // from the editor that is starting (two cores on a laptop; the shut-down took seconds)
+            SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
         }
         else
             CQ_CORE_ERROR("Could not start the editor (error {0}): {1}", (unsigned)GetLastError(), launchCmd);
