@@ -163,6 +163,22 @@ namespace Conqueror::WindowsSplash
             DeleteDC(mem);
         }
 
+        // Windows fades a window in when it is shown (a grey, half transparent veil on the desktop for a moment, and the card appeared transparent):
+        // no transition for the card and the backdrop. dwmapi is loaded at run time.
+        void NoTransition(HWND hwnd)
+        {
+            if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll"))
+            {
+                using SetAttrFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+                if (auto setAttr = reinterpret_cast<SetAttrFn>(reinterpret_cast<void*>(GetProcAddress(dwm, "DwmSetWindowAttribute"))))
+                {
+                    const BOOL disable = TRUE;
+                    setAttr(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &disable, sizeof(disable));
+                }
+                FreeLibrary(dwm);
+            }
+        }
+
         struct Context
         {
             Images Img;
@@ -209,6 +225,7 @@ namespace Conqueror::WindowsSplash
                                                       GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, bc.hInstance, nullptr);
                         if (st.Backdrop)
                         {
+                            NoTransition(st.Backdrop);
                             ShowWindow(st.Backdrop, SW_SHOWNOACTIVATE);
                             UpdateWindow(st.Backdrop);
                             SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // the card above the backdrop (neither is topmost: clicking another window brings that one to the front, like the other cards)
@@ -284,6 +301,7 @@ namespace Conqueror::WindowsSplash
                 HRGN rgn = CreateRoundRectRgn(0, 0, cardW + 1, cardH + 1, (int)(14 * ctx.Scale), (int)(14 * ctx.Scale));
                 SetWindowRgn(hwnd, rgn, TRUE);
                 s.Window = hwnd;
+                NoTransition(hwnd);
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 UpdateWindow(hwnd);

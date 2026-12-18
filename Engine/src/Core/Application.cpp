@@ -170,8 +170,11 @@ namespace Conqueror
 
         Renderer::Init();
         PhysicsWorld3D::InitGlobals();
-        AudioEngine::Init();
-        AudioMixer::Get().Init();
+        if (m_Specification.UseAudio)
+        {
+            AudioEngine::Init();
+            AudioMixer::Get().Init();
+        }
         TimeManager::Init();
 
         std::filesystem::path exePath = Platform::GetProcessPath();
@@ -212,7 +215,8 @@ namespace Conqueror
         TimelineSystem::Shutdown();
         AudioOneShots::Shutdown();
         InteractiveMusic::Shutdown();
-        AudioMixer::Get().Shutdown();
+        if (m_Specification.UseAudio)
+            AudioMixer::Get().Shutdown();
         AudioEngine::Shutdown();
         PhysicsWorld3D::ShutdownGlobals();
         // The cached prefab / streamed level template scenes hold GPU resources: release them before the GL

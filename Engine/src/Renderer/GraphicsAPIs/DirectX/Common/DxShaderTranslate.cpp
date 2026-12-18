@@ -272,8 +272,12 @@ namespace Conqueror::DXCommon
     bool TranslateProgram(const std::vector<ShaderSource>& shaders, uint64_t id, const ShaderLimits& limits, TranslatedProgram& p, std::string& log)
     {
         p = TranslatedProgram{};
+        const auto msSince = [](std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); };
+        const auto reflectStart = std::chrono::steady_clock::now();
         if (!GLEmu::ReflectProgram(shaders, limits, p, log))
             return false;
+        const double reflectMs = msSince(reflectStart);
+        p.ReflectMs = reflectMs;
         static const char* s_Dump = std::getenv("CQ_DXGL_DUMP");
         if (p.Compute)
         {
@@ -317,6 +321,7 @@ namespace Conqueror::DXCommon
             std::string hlsl;
             try
             {
+                const auto crossStart = std::chrono::steady_clock::now();
                 spirv_cross::CompilerHLSL hc(vs ? p.VertexSpirv : p.FragmentSpirv);
                 spirv_cross::CompilerHLSL::Options ho;
                 ho.shader_model = 50;
@@ -328,6 +333,7 @@ namespace Conqueror::DXCommon
                 go.vertex.fixup_clipspace = true;      // z: [-w,w] -> [0,w]
                 hc.set_common_options(go);
                 hlsl = PortableHLSL(hc.compile());
+                p.CrossMs += msSince(crossStart);
             }
             catch (const std::exception& e)
             {
@@ -337,7 +343,10 @@ namespace Conqueror::DXCommon
             if (s_Dump && *s_Dump)
                 std::ofstream(std::string(s_Dump) + "/prog" + std::to_string(id) + (vs ? ".vs.hlsl" : ".ps.hlsl")) << hlsl;
             std::string err;
-            if (!CompileHLSL(hlsl, vs ? "dxgl_vs" : "dxgl_ps", "main", vs ? "vs_5_0" : "ps_5_0", vs ? p.VS : p.PS, err))
+            const auto compileStart = std::chrono::steady_clock::now();
+            const bool compiled = CompileHLSL(hlsl, vs ? "dxgl_vs" : "dxgl_ps", "main", vs ? "vs_5_0" : "ps_5_0", vs ? p.VS : p.PS, err);
+            p.CompileMs += msSince(compileStart);
+            if (!compiled)
             {
                 log = std::string(vs ? "[vertex] " : "[fragment] ") + err;
                 return false;

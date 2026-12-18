@@ -90,6 +90,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     spec.WorkingDirectory = "";
     spec.Width = 1280;
     spec.Height = 720;
+    spec.UseAudio = false;   // the Launcher plays no sound; the audio device start-up took 1.7 s of its opening on a slow laptop
     // The window opens when its first frame is drawn (LauncherLayer::OnImGuiRender): until then it was an empty white window on Windows (0.59.3)
     spec.StartHidden = std::getenv("CQ_AUTOMATION") == nullptr || std::getenv("CQ_REAL_START") != nullptr;   // (a test run keeps it visible from the first frame: the hub scripts need the first frames drawn)
 

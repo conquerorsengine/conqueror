@@ -39,6 +39,8 @@ namespace Conqueror
         // The main window starts hidden (editor: a separate splash window shows while the project loads, shown on the
         // first frame) (270)
         bool StartHidden = false;
+        // false: no audio engine / mixer (the Launcher plays no sound; starting the audio device took 1.7 s on a slow laptop)
+        bool UseAudio = true;
     };
 
     class CQ_API Application

@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
@@ -275,6 +276,7 @@ namespace Conqueror
             ::CreateDirectoryA(s_ReportDir, nullptr);   // fails if it already exists, no problem
             HANDLE file = ::CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 
+            std::string logText;   // the same text goes into the log file too: a log sent without the crash_dumps folder shows where the program died
             char line[1024];
             size_t p = 0;
             p = AppendStr(line, p, sizeof(line), "========== ");
@@ -291,11 +293,13 @@ namespace Conqueror
             p = AppendUInt(line, p, sizeof(line), (unsigned long long)std::time(nullptr));
             AppendStr(line, p, sizeof(line), "\r\n");
             WriteAll(file, line);
+            logText += line;
             if (address)
             {
                 DescribeAddress(line, sizeof(line), address);
                 WriteAll(file, "Fault address: ");
                 WriteAll(file, line);
+                logText += std::string("Fault address: ") + line + "\n";
                 WriteAll(file, "\r\n");
             }
             if (s_TerminateMessage[0])
@@ -311,6 +315,7 @@ namespace Conqueror
                 DescribeAddress(line, sizeof(line), frames[i]);
                 WriteAll(file, "  ");
                 WriteAll(file, line);
+                logText += std::string("  ") + line + "\n";
                 WriteAll(file, "\r\n");
             }
             WriteAll(file, "See Conqueror.log for the log leading up to the crash.\r\n");
@@ -336,6 +341,8 @@ namespace Conqueror
                     }
                 }
             }
+            if (auto logger = Log::GetCoreLogger())
+                logger->critical("The program crashed (report: {0}):\n{1}", path, logText);   // not CQ_CORE_CRITICAL: that writes a crash dump again
             Log::FlushAll();
         }
 

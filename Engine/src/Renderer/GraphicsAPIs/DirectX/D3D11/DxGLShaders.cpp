@@ -89,9 +89,10 @@ namespace Conqueror::DxGL
             static double s_TotalMs = 0.0;
             s_TotalMs += ms;
             if (ms > 30.0)
-                CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (translation and cache {2:.0f} ms, Direct3D objects {3:.0f} ms; links so far: {4:.0f} ms)",
+                CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (translation {2:.0f} ms = source patching, SPIR-V and reflection {3:.0f} + SPIRV-Cross {4:.0f} + HLSL compiler or its cache {5:.0f}; Direct3D objects {6:.0f} ms; links so far: {7:.0f} ms)",
                              p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms,
-                             std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), ms - std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), s_TotalMs);
+                             std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), tp.ReflectMs, tp.CrossMs, tp.CompileMs,
+                             ms - std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), s_TotalMs);
         }
         p.Id = c.NextProgramId++;
         p.Linked = (p.IsCompute ? p.CS != nullptr : (p.VS && p.PS)) && (p.GlobalsRegister < 0 || p.GlobalsBuffer);

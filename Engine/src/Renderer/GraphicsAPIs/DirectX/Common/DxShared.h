@@ -40,6 +40,7 @@ namespace Conqueror::DXCommon
     {
         std::vector<uint8_t> VS, PS;
         std::vector<uint8_t> CS;                     // compute program (307): cs_5_0
+        double ReflectMs = 0.0, CrossMs = 0.0, CompileMs = 0.0;   // where the time of a translation went (logged for a slow link): source patching + SPIR-V + reflection / SPIRV-Cross / HLSL compiler or its cache
     };
 
     // Translates a GLSL vertex + fragment shader into HLSL and compiles it; id is only for the dump
