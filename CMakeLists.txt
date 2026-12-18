@@ -116,6 +116,16 @@ endfunction()
 # The CMake target names do not change (like --target ConquerorRuntime in CI and the build scripts)
 function(cq_executable_name target newname previousname oldname)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${newname})
+    # Windows: the main thread's stack is 1 MB by default (Linux 8 MB). The editor of the FPS template died silently (no crash report, the log ended)
+    # in the middle of the Arms_Male.glb import in every run on the CI runner and now and then on a laptop: deep recursion and large frames of the model import
+    # (and of the scene loading around it) do not fit into 1 MB; a stack overflow leaves no report. 16 MB is only reserved address space.
+    if(WIN32)
+        if(MSVC)
+            target_link_options(${target} PRIVATE "/STACK:16777216")
+        else()
+            target_link_options(${target} PRIVATE "-Wl,--stack,16777216")
+        endif()
+    endif()
 endfunction()
 
 add_subdirectory(External)
