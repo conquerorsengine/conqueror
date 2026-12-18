@@ -77,7 +77,7 @@ jobs:
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
           python -u Tools/Tests/regression.py perf_report scene_roundtrip_archviz windows_smoke template:fps template:archviz 2>&1 | tee regression_windows.log | tail -60
-      - name: The FPS template editor under the debugger (it died 3 s after the start in every run: where, and with the page heap on)
+      - name: "The FPS template editor under the debugger (it died 3 s after the start in every run; where, and with the page heap on)"
         if: always()
         continue-on-error: true
         timeout-minutes: 40
