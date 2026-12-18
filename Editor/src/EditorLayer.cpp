@@ -1987,6 +1987,8 @@ namespace Conqueror::Editor
                 glfwShowWindow(window);
         }
         ++m_StartupFrames;
+        if (m_StartupLayoutFrame >= 0)
+            WindowsSplash::Cover();   // a few frames before the window is shown: the screen behind the card turns dark (no white around it)
         const bool layoutReady = m_StartupLayoutFrame >= 0 && m_StartupFrames - m_StartupLayoutFrame >= 3;
         const bool statsReady = !m_StatsPanel || m_StatsPanel->IsShowingFPS();
         if ((layoutReady && m_StartupStableFrames >= 2 && statsReady) || m_StartupFrames > 40)

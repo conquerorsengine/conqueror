@@ -54,6 +54,8 @@ namespace Conqueror::Launcher
         if (s_Frames < 20 && (!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")))
         {
             ++s_Frames;
+            if (s_Frames == 2)
+                WindowsSplash::Cover();
             if (s_Frames == 6)
                 Application::Get().GetWindow().Show();
             // The loading card stays over the window for a while after it is shown: the first presented frames of a freshly shown window can still be white

@@ -42,6 +42,7 @@ namespace Conqueror::WindowsSplash
             std::atomic<bool> Open{false};
             std::atomic<bool> StopRequested{false};
             HWND Window = nullptr;
+            HWND Backdrop = nullptr;   // (card thread only)
         };
 
         State& S()
@@ -192,7 +193,35 @@ namespace Conqueror::WindowsSplash
                     return 0;
                 case WM_NCHITTEST:
                     return HTCLIENT;
+                case WM_APP + 1:   // Cover(): the dark backdrop behind the card
+                {
+                    State& st = S();
+                    if (!st.Backdrop)
+                    {
+                        WNDCLASSEXW bc{};
+                        bc.cbSize = sizeof(bc);
+                        bc.lpfnWndProc = DefWindowProcW;
+                        bc.hInstance = GetModuleHandleW(nullptr);
+                        bc.hbrBackground = CreateSolidBrush(RGB(22, 24, 29));
+                        bc.lpszClassName = L"ConquerorSplashBackdrop";
+                        RegisterClassExW(&bc);
+                        st.Backdrop = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, bc.lpszClassName, L"", WS_POPUP, 0, 0,
+                                                      GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, bc.hInstance, nullptr);
+                        if (st.Backdrop)
+                        {
+                            ShowWindow(st.Backdrop, SW_SHOWNOACTIVATE);
+                            UpdateWindow(st.Backdrop);
+                            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // the card above the backdrop
+                        }
+                    }
+                    return 0;
+                }
                 case WM_DESTROY:
+                    if (S().Backdrop)
+                    {
+                        DestroyWindow(S().Backdrop);
+                        S().Backdrop = nullptr;
+                    }
                     PostQuitMessage(0);
                     return 0;
             }
@@ -313,5 +342,12 @@ namespace Conqueror::WindowsSplash
     }
 
     bool IsOpen() { return S().Open.load() && S().Thread.joinable(); }
+
+    void Cover()
+    {
+        State& s = S();
+        if (s.Window && s.Open.load())
+            PostMessageW(s.Window, WM_APP + 1, 0, 0);
+    }
 }
 #endif

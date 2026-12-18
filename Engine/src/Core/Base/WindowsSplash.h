@@ -20,11 +20,13 @@ namespace Conqueror::WindowsSplash
     CQ_API void SetProject(const std::string& projectName);
     CQ_API void Close();     // closes the card (also when it never opened); safe to call more than once
     CQ_API bool IsOpen();
+    CQ_API void Cover();     // a dark backdrop over the whole screen behind the card (the window that is about to be shown is still empty for a moment)
 #else
     inline void Start(const std::string&, const std::filesystem::path&, const std::filesystem::path&) {}
     inline void Update(const std::string&, const std::string&, float) {}
     inline void SetProject(const std::string&) {}
     inline void Close() {}
     inline bool IsOpen() { return false; }
+    inline void Cover() {}
 #endif
 }
