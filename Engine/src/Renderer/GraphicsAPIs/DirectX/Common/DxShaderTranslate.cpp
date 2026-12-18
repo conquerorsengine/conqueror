@@ -5,6 +5,7 @@
 
 #include "DxShared.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/GraphicsAPIs/GLEmu/GLSourceScan.h"
 
 #include <d3dcompiler.h>
 #include <dxcapi.h>
@@ -30,8 +31,8 @@ namespace Conqueror::DXCommon
         // pattern
         std::string PortableHLSL(const std::string& hlsl)
         {
-            static const std::regex s_IsNan(R"(\bisnan\s*\()"), s_IsInf(R"(\bisinf\s*\()");
-            const bool nan = std::regex_search(hlsl, s_IsNan), inf = std::regex_search(hlsl, s_IsInf);
+            // (text scanning, not std::regex: a pass over the whole HLSL took long on MSVC; see GLEmu/GLSourceScan.h)
+            const bool nan = GLEmu::Scan::HasCall(hlsl, "isnan"), inf = GLEmu::Scan::HasCall(hlsl, "isinf");
             if (!nan && !inf)
                 return hlsl;
             std::string helpers;
@@ -43,8 +44,8 @@ namespace Conqueror::DXCommon
                 if (inf)
                     helpers += std::string(t[1]) + " cq_isinf(" + t[0] + " x) { return (asuint(x) & 0x7FFFFFFFu) == 0x7F800000u; }\n";
             }
-            std::string out = std::regex_replace(hlsl, s_IsNan, "cq_isnan(");
-            out = std::regex_replace(out, s_IsInf, "cq_isinf(");
+            std::string out = GLEmu::Scan::ReplaceCall(hlsl, "isnan", "cq_isnan(");
+            out = GLEmu::Scan::ReplaceCall(out, "isinf", "cq_isinf(");
             return helpers + out;
         }
 

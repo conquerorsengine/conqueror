@@ -101,8 +101,29 @@ namespace
         return out;
     }
 
+    std::string HlslOld(const std::string& hlsl)
+    {
+        static const std::regex s_IsNan(R"(\bisnan\s*\()"), s_IsInf(R"(\bisinf\s*\()");
+        const bool nan = std::regex_search(hlsl, s_IsNan), inf = std::regex_search(hlsl, s_IsInf);
+        if (!nan && !inf)
+            return hlsl;
+        std::string out = std::regex_replace(hlsl, s_IsNan, "cq_isnan(");
+        out = std::regex_replace(out, s_IsInf, "cq_isinf(");
+        return std::string(nan ? "N" : "-") + (inf ? "I" : "-") + out;
+    }
+    std::string HlslNew(const std::string& hlsl)
+    {
+        const bool nan = Scan::HasCall(hlsl, "isnan"), inf = Scan::HasCall(hlsl, "isinf");
+        if (!nan && !inf)
+            return hlsl;
+        std::string out = Scan::ReplaceCall(hlsl, "isnan", "cq_isnan(");
+        out = Scan::ReplaceCall(out, "isinf", "cq_isinf(");
+        return std::string(nan ? "N" : "-") + (inf ? "I" : "-") + out;
+    }
+
     void CheckAll(const std::string& src, const char* what)
     {
+        Check(HlslOld(src) == HlslNew(src), "HLSL isnan / isinf", src);
         Check(PatchOld(src) == PatchNew(src), "patch (version, gl_VertexID, gl_InstanceID)", src);
         Check(InitsOld(src) == InitsNew(src), "uniform initializers", src);
         Check(LayoutOld(src) == LayoutNew(src), "layout uniforms", src);
@@ -125,7 +146,7 @@ namespace
             "sampler2D", "samplerCube", "isampler2D", "usampler2D", "image2D", "float", "int", "uint", "bool", "vec3", "vec4", "ivec2", "mat4",
             "u_BRDFLUT", "u_PlanarReflection", "u_IBLPrefiltered", "u_GIProbeData", "u_Textures", "u_Maps", "u_Other", "[", "]", "[8]", "[ 32 ]", "[kMax]", "[0]", "[i + 1]",
             ";", "=", "1.0", "vec3(1.0, 2.0, 3.0)", "true", "false", "-0.5e-3", "gl_VertexID", "gl_InstanceID", "gl_VertexIDx", "xgl_VertexID", "#version 460 core", "#version 330",
-            "void main()", "{", "}", ",", "u_BRDFLUT_x", "xu_BRDFLUT", "layoutuniform", "uniformlayout" };
+            "void main()", "{", "}", ",", "isnan", "isinf", "isnan(x)", "xisnan(", "isnanx(", "isinf (", "(", "isnan\n(", "u_BRDFLUT_x", "xu_BRDFLUT", "layoutuniform", "uniformlayout" };
         const int n = (int)(rng() % 40) + 5;
         std::string s;
         for (int i = 0; i < n; ++i)

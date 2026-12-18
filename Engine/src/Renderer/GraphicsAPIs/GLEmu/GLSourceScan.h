@@ -85,6 +85,42 @@ namespace Conqueror::GLEmu::Scan
         return out;
     }
 
+    // regex_search(s, \bword\s*\( )
+    inline bool HasCall(const std::string& s, const std::string& word)
+    {
+        for (size_t p = FindWordStart(s, word, 0); p != std::string::npos; p = FindWordStart(s, word, p + 1))
+        {
+            const size_t i = SkipSpace(s, p + word.size());
+            if (i < s.size() && s[i] == '(')
+                return true;
+        }
+        return false;
+    }
+
+    // regex_replace(s, \bword\s*\(, repl): every match, the text of the match (the word, the white space and the parenthesis) is replaced
+    inline std::string ReplaceCall(const std::string& s, const std::string& word, const std::string& repl)
+    {
+        std::string out;
+        size_t pos = 0;
+        for (size_t p = FindWordStart(s, word, 0); p != std::string::npos; p = FindWordStart(s, word, pos))
+        {
+            const size_t i = SkipSpace(s, p + word.size());
+            if (i < s.size() && s[i] == '(')
+            {
+                out.append(s, pos, p - pos);
+                out += repl;
+                pos = i + 1;
+            }
+            else
+            {
+                out.append(s, pos, p + 1 - pos);   // not a call: copy one character on and search again
+                pos = p + 1;
+            }
+        }
+        out.append(s, pos, std::string::npos);
+        return out;
+    }
+
     // (?:(?:lowp|mediump|highp)\s+)?  at i: the position after it (i when there is no precision qualifier)
     inline size_t SkipPrecision(const std::string& s, size_t i)
     {
