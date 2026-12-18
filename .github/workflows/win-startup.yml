@@ -77,12 +77,25 @@ jobs:
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
           python -u Tools/Tests/regression.py perf_report scene_roundtrip_archviz windows_smoke template:fps template:archviz 2>&1 | tee regression_windows.log | tail -60
+      - name: The FPS template editor under the debugger (it died 3 s after the start in every run: where, and with the page heap on)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 40
+        shell: bash
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=900
+          rm -f $BIN/Conqueror*.log
+          CQ_RUNNER=Tools/Tests/cdb_runner.sh python -u Tools/Tests/regression.py template:fps 2>&1 | tee regression_fps_cdb.log | tail -150
+          echo "=== the same with the page heap (a heap overrun stops at the write)"
+          CQ_PAGEHEAP=1 CQ_RUNNER=Tools/Tests/cdb_runner.sh python -u Tools/Tests/regression.py template:fps 2>&1 | tee regression_fps_cdb_pageheap.log | tail -150
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-regression-log
           path: |
             regression_windows.log
+            regression_fps_cdb*.log
+            build/bin/cdb_out*.txt
             build/bin/Conqueror*.log
           if-no-files-found: ignore
           retention-days: 5
