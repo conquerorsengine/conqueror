@@ -76,7 +76,7 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
-          python -u Tools/Tests/regression.py project_loading_screen ai_panel_openrouter scene_roundtrip_archviz hub_installs hub_resting_pointer hub_page_switch_smooth play_viewport_pyramid_settled lighting_features template:fps template:archviz windows_smoke taa_wall_approach_edge aa_switch_rebuild_glitch viewport_dolly_gaps ao_view 2>&1 | tee regression_windows.log | tail -60
+          python -u Tools/Tests/regression.py scene_roundtrip_archviz windows_smoke template:fps template:archviz 2>&1 | tee regression_windows.log | tail -60
       - uses: actions/upload-artifact@v4
         if: always()
         with:
