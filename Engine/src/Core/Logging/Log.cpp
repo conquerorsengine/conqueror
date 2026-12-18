@@ -13,6 +13,7 @@
 #endif
 #include <fstream>
 #include <ctime>
+#include <chrono>
 #include <filesystem>
 #include <sstream>
 #include <iomanip>
@@ -308,6 +309,11 @@ namespace Conqueror
 
         spdlog::register_logger(s_CoreLogger);
         spdlog::register_logger(s_ClientLogger);
+        // The file is written in 8 KB blocks otherwise: a program that is busy (or hangs) for a while leaves the last lines of its log in the buffer, and a log read
+        // from outside (the release check, a user's report) ends in the middle of a line. Warnings and errors go to the file at once, everything else within a second
+        s_CoreLogger->flush_on(spdlog::level::warn);
+        s_ClientLogger->flush_on(spdlog::level::warn);
+        spdlog::flush_every(std::chrono::seconds(1));
 
         SetGlobalLevel(LogLevel::Trace);
         SetCurrentThreadName("MainThread");
