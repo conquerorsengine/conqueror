@@ -15,6 +15,7 @@
 #include <cstring>
 #include <map>
 #include <regex>
+#include "GLSourceScan.h"
 #include <set>
 
 namespace Conqueror::GLEmu
@@ -59,17 +60,22 @@ namespace Conqueror::GLEmu
 
         std::string PatchSource(const std::string& src)
         {
+            // (text scanning, not std::regex: see GLSourceScan.h)
             std::string s = src;
-            std::regex versionRe(R"(#version[^\n]*)");
             // 4.60 is kept (316: GL_EXT_ray_query needs 4.60; the same as VkGL), the others 4.50
-            std::smatch vm;
-            const bool v460 = std::regex_search(s, vm, versionRe) && vm.str().find("460") != std::string::npos;
-            if (std::regex_search(s, versionRe))
-                s = std::regex_replace(s, versionRe, v460 ? "#version 460" : "#version 450", std::regex_constants::format_first_only);
+            const size_t versionAt = s.find("#version");
+            if (versionAt != std::string::npos)
+            {
+                size_t lineEnd = s.find('\n', versionAt);
+                if (lineEnd == std::string::npos)
+                    lineEnd = s.size();
+                const bool v460 = s.substr(versionAt, lineEnd - versionAt).find("460") != std::string::npos;
+                s.replace(versionAt, lineEnd - versionAt, v460 ? "#version 460" : "#version 450");
+            }
             else
                 s = "#version 450\n" + s;
-            s = std::regex_replace(s, std::regex(R"(\bgl_VertexID\b)"), "gl_VertexIndex");
-            s = std::regex_replace(s, std::regex(R"(\bgl_InstanceID\b)"), "gl_InstanceIndex");
+            s = Scan::ReplaceWholeWord(s, "gl_VertexID", "gl_VertexIndex");
+            s = Scan::ReplaceWholeWord(s, "gl_InstanceID", "gl_InstanceIndex");
             // The engine's lighting textures to fixed-state shared samplers (the limit of 16 samplers per stage; GLShaderUtil.h)
             return GLEmu::GroupEngineSamplers(GLEmu::SplitLargeSamplerArrays(s, kMaxCombinedArray));
         }
@@ -200,14 +206,13 @@ namespace Conqueror::GLEmu
         std::vector<UniformInit> ParseUniformInitializers(const std::string& src)
         {
             std::vector<UniformInit> out;
-            static const std::regex s_Init(R"(\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234])\s+(\w+)\s*=\s*([^;]+);)");
             static const std::regex s_Number(R"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|true|false)");
-            for (std::sregex_iterator m(src.begin(), src.end(), s_Init), end; m != end; ++m)
+            for (const Scan::UniformInitText& m : Scan::FindUniformInitializers(src))
             {
                 UniformInit u;
-                u.Type = (*m)[1].str();
-                u.Name = (*m)[2].str();
-                const std::string expr = (*m)[3].str();
+                u.Type = m.Type;
+                u.Name = m.Name;
+                const std::string& expr = m.Expr;
                 for (std::sregex_iterator n(expr.begin(), expr.end(), s_Number), e2; n != e2; ++n)
                 {
                     const std::string t = n->str();
@@ -266,8 +271,6 @@ namespace Conqueror::GLEmu
         std::map<ShaderStage, std::string> sources;
         std::map<std::string, int> explicitBindings;
         std::vector<UniformInit> inits;
-        static const std::regex s_LayoutUniform(
-            R"(layout\s*\(([^)]*)\)\s*(?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*uniform\s+(?:(?:readonly|writeonly|coherent|volatile|restrict|lowp|mediump|highp)\s+)*\w+\s+(\w+))");
         static const std::regex s_Binding(R"(binding\s*=\s*(\d+))");
         for (const ShaderSource& sh : shaders)
         {
@@ -282,12 +285,11 @@ namespace Conqueror::GLEmu
             sources[StageOf(sh.Type)] = PatchSource(src);
             for (auto& u : ParseUniformInitializers(src))
                 inits.push_back(std::move(u));
-            for (std::sregex_iterator m(src.begin(), src.end(), s_LayoutUniform), end; m != end; ++m)
+            for (const Scan::LayoutUniform& m : Scan::FindLayoutUniforms(src))
             {
-                const std::string qualifiers = (*m)[1].str();
                 std::smatch b;
-                if (std::regex_search(qualifiers, b, s_Binding))
-                    explicitBindings[(*m)[2].str()] = std::stoi(b[1].str());
+                if (std::regex_search(m.Qualifiers, b, s_Binding))
+                    explicitBindings[m.Name] = std::stoi(b[1].str());
             }
         }
         const bool compute = sources.count(ShaderStage::Compute) != 0;

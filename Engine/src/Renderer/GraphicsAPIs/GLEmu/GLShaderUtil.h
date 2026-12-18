@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <regex>
+#include "GLSourceScan.h"
 #include <string>
 #include <vector>
 
@@ -29,42 +30,45 @@ namespace Conqueror::GLEmu
     // state (that of the first valid texture in the draw).
     inline std::string SplitLargeSamplerArrays(const std::string& src, uint32_t maxCombined)
     {
-        static const std::regex s_Decl(R"((?:layout\s*\([^)]*\)\s*)?uniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler2D|samplerCube|isampler2D|usampler2D)\s+(\w+)\s*\[\s*(\d+)\s*\]\s*;)");
+        // (text scanning, not std::regex: see GLSourceScan.h)
         struct Found
         {
             std::string Type, Name;
             uint32_t Count;
         };
         std::vector<Found> found;
-        for (std::sregex_iterator m(src.begin(), src.end(), s_Decl), end; m != end; ++m)
         {
-            const uint32_t count = (uint32_t)std::stoul((*m)[3].str());
-            if (count > maxCombined)
-                found.push_back({ (*m)[1].str(), (*m)[2].str(), count });
+            Scan::SamplerDecl d;
+            size_t from = 0;
+            while (Scan::FindSamplerArrayDecl(src, from, d))
+            {
+                const uint32_t count = (uint32_t)d.Count;
+                if (count > maxCombined)
+                    found.push_back({ d.Type, d.Name, count });
+                from = d.End;
+            }
         }
         std::string s = src;
         for (const auto& f : found)
         {
             const std::string texType = f.Type == "samplerCube" ? "textureCube" : f.Type == "isampler2D" ? "itexture2D" : f.Type == "usampler2D" ? "utexture2D" : "texture2D";
-            const std::regex decl("(?:layout\\s*\\([^)]*\\)\\s*)?uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?" + f.Type + "\\s+" + f.Name + "\\s*\\[\\s*\\d+\\s*\\]\\s*;");
-            s = std::regex_replace(s, decl, "uniform " + texType + " " + f.Name + "_cqtex[" + std::to_string(f.Count) + "]; uniform sampler " + f.Name + "_cqsmp;",
-                                   std::regex_constants::format_first_only);
-            const std::regex use("\\b" + f.Name + "\\s*\\[");
+            {
+                Scan::SamplerDecl d;
+                if (Scan::FindSamplerArrayDecl(s, 0, d, &f.Name, &f.Type))
+                    s = s.substr(0, d.Start) + "uniform " + texType + " " + f.Name + "_cqtex[" + std::to_string(f.Count) + "]; uniform sampler " + f.Name + "_cqsmp;" + s.substr(d.End);
+            }
             std::string out;
             size_t pos = 0;
-            std::smatch m;
-            std::string rest = s;
-            while (std::regex_search(rest, m, use))
+            size_t at = 0, matchEnd = 0;
+            while (Scan::FindIndexedUse(s, f.Name, pos, at, matchEnd))
             {
-                const size_t at = pos + (size_t)m.position(0);
-                const size_t open = at + (size_t)m.length(0) - 1;
+                const size_t open = matchEnd - 1;
                 const size_t close = MatchingBracket(s, open);
                 if (close == std::string::npos)
                     break;
                 out += s.substr(pos, at - pos);
                 out += f.Type + "(" + f.Name + "_cqtex" + s.substr(open, close - open + 1) + ", " + f.Name + "_cqsmp)";
                 pos = close + 1;
-                rest = s.substr(pos);
             }
             out += s.substr(pos);
             s = out;
@@ -132,14 +136,12 @@ namespace Conqueror::GLEmu
         bool declared[(int)FixedSamplerKind::Count] = {};
         for (const auto& g : EngineGroupedSamplers())
         {
-            const std::regex decl("(?:layout\\s*\\([^)]*\\)\\s*)?uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(sampler2D|samplerCube)\\s+" + std::string(g.Name) +
-                                  "\\s*(\\[\\s*\\w+\\s*\\])?\\s*;");
-            std::smatch m;
-            if (!std::regex_search(s, m, decl))
+            Scan::SamplerDecl m;
+            if (!Scan::FindNamedSamplerDecl(s, g.Name, m))
                 continue;
             const int kind = (int)g.Kind;
-            const std::string type = m[1].str();
-            const std::string array = m[2].str();
+            const std::string type = m.Type;
+            const std::string array = m.Array;
             const std::string tex = std::string(g.Name) + "_cqgt" + std::to_string(kind);
             const std::string smp = GroupedSamplerName(kind);
             // The group's sampler at the place of the first member's declaration (every use comes after its own declaration, and
@@ -147,20 +149,17 @@ namespace Conqueror::GLEmu
             const std::string repl = (declared[kind] ? std::string() : "uniform sampler " + smp + "; ") + "uniform " +
                                      (type == "samplerCube" ? "textureCube " : "texture2D ") + tex + array + ";";
             declared[kind] = true;
-            const size_t at = (size_t)m.position(0), len = (size_t)m.length(0);
-            s = s.substr(0, at) + repl + s.substr(at + len);
+            s = s.substr(0, m.Start) + repl + s.substr(m.End);
             // Uses: for an array u_X[i] -> type(u_X_cqgtk[i], smp), otherwise u_X -> type(u_X_cqgtk, smp)
-            const std::regex use("\\b" + std::string(g.Name) + "\\b");
+            const std::string gname = g.Name;
             std::string out;
             size_t pos = 0;
             for (;;)
             {
-                std::smatch u;
-                const std::string rest = s.substr(pos);
-                if (!std::regex_search(rest, u, use))
+                const size_t ua = Scan::FindWholeWord(s, gname, pos);
+                if (ua == std::string::npos)
                     break;
-                const size_t ua = pos + (size_t)u.position(0);
-                size_t end = ua + (size_t)u.length(0);
+                size_t end = ua + gname.size();
                 std::string index;
                 if (!array.empty())
                 {
