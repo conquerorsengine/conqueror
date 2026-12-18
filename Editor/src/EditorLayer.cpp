@@ -3900,7 +3900,7 @@ namespace Conqueror::Editor
         if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Performance Report"))
             StartPerformanceReport();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-            ImGui::SetTooltip("Records the frame profiler for about three seconds and writes the average CPU and GPU time of every pass to PerformanceReport.txt in the project folder");
+            ImGui::SetTooltip("Records 240 rendered frames (about 4 seconds at 60 FPS, 25 at 10 FPS; keep this window open, a minimized window renders nothing) and writes the average CPU and GPU time of every pass, the slowest frame and the slowest passes to PerformanceReport.txt in the project folder");
         ImGui::Separator();
         auto& view = Scene::RuntimeDebug();
         ImGui::MenuItem("Visible Collision Shapes", nullptr, &view.CollisionShapes);
@@ -8935,6 +8935,33 @@ namespace Conqueror::Editor
             };
             if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no ..."; return false; }
             const std::string sub = a[1];
+            if (sub == "perf_report")
+            {
+                // gpu perf_report: the same as Debug > Performance Report; "gpu expect_perf_report" checks the file after enough frames
+                StartPerformanceReport();
+                return true;
+            }
+            if (sub == "expect_perf_report")
+            {
+                // The report of the first user run had 0 frames (a minimized window, GPU times that never resolved): it must have recorded rendered frames,
+                // an average, the slowest frame and a table of GPU passes
+                const std::filesystem::path path = (Project::GetActive() ? Project::GetActiveProjectDirectory() : std::filesystem::current_path()) / "PerformanceReport.txt";
+                std::ifstream in(path);
+                std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                int frames = -1;
+                if (const size_t at = text.find("Frames recorded: "); at != std::string::npos)
+                    frames = std::atoi(text.c_str() + at + 17);
+                const bool slowest = text.find("Slowest frame (CPU)") != std::string::npos;
+                const size_t gpuAt = text.find("GPU passes");
+                const bool passRows = gpuAt != std::string::npos && text.find('\t', gpuAt) != std::string::npos;
+                Automation::Report("Performance report: " + std::to_string(frames) + " frames, slowest frame line " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no"));
+                if (frames < 200 || !slowest || !passRows)
+                {
+                    err = "PerformanceReport.txt: " + std::to_string(frames) + " frames, slowest frame " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no");
+                    return false;
+                }
+                return true;
+            }
             if (sub == "expect_no_unimplemented")
             {
                 // 323: no unimplemented GL function was called in the translation layer (Vulkan / Direct3D / Metal / WebGPU) (glObjectLabel

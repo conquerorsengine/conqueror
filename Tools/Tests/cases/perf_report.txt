@@ -1,0 +1,10 @@
+# template: basic3d
+# 0.59.4 -> 0.59.5: Debug > Performance Report on the user's laptop wrote "Frames recorded: 0" and empty tables (the window had been minimized while it recorded and the GPU
+# times of D3D11 never counted). The report now counts rendered frames. The automation command does what the menu does; after enough frames the file has to hold
+# the frames, the slowest frame and the GPU pass table.
+timeout 300
+wait 60
+gpu perf_report
+wait 400
+gpu expect_perf_report
+quit
