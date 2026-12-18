@@ -12,6 +12,9 @@ namespace Conqueror
 namespace Conqueror::Launcher
 {
     const std::string& GetPendingLaunchCommand();
+#if defined(_WIN32)
+    void LaunchEditorNow(const std::string& launchCmd);   // Main.cpp
+#endif
 
     class LauncherLayer : public Layer
     {

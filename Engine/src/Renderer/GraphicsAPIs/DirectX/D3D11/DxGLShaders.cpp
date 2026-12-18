@@ -47,6 +47,7 @@ namespace Conqueror::DxGL
         DXCommon::TranslatedProgram tp;
         if (!DXCommon::TranslateProgram(shaders, c.NextProgramId, limits, tp, p.Log))
             return false;
+        const auto translatedAt = std::chrono::steady_clock::now();   // the log of a slow link splits the time: translation (+ shader cache) / Direct3D objects
 
         p.Uniforms = std::move(tp.Uniforms);
         p.UniformByName = std::move(tp.UniformByName);
@@ -88,7 +89,9 @@ namespace Conqueror::DxGL
             static double s_TotalMs = 0.0;
             s_TotalMs += ms;
             if (ms > 30.0)
-                CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (links so far: {2:.0f} ms)", p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms, s_TotalMs);
+                CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (translation and cache {2:.0f} ms, Direct3D objects {3:.0f} ms; links so far: {4:.0f} ms)",
+                             p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms,
+                             std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), ms - std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), s_TotalMs);
         }
         p.Id = c.NextProgramId++;
         p.Linked = (p.IsCompute ? p.CS != nullptr : (p.VS && p.PS)) && (p.GlobalsRegister < 0 || p.GlobalsBuffer);

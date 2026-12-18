@@ -2,7 +2,6 @@
 #include "ProjectHub.h"
 #include "Core/Logging/Log.h"
 #include "Core/Application.h"
-#include "Core/Base/WindowsSplash.h"
 #include <cstdlib>
 
 namespace Conqueror::Launcher
@@ -51,20 +50,21 @@ namespace Conqueror::Launcher
         // The window starts hidden (Main.cpp); it is shown after a few frames, so no empty white window comes first (counted here, not in the draw: a hidden
         // Vulkan window skips drawing)
         static int s_Frames = 0;
-        if (s_Frames < 20 && (!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")))
+        if (s_Frames < 6 && (!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")))
         {
-            ++s_Frames;
-            if (s_Frames == 2)
-                WindowsSplash::Cover();
-            if (s_Frames == 6)
+            if (++s_Frames == 6)
                 Application::Get().GetWindow().Show();
-            // The loading card stays over the window for a while after it is shown: the first presented frames of a freshly shown window can still be white
-            if (s_Frames == 20)
-                WindowsSplash::Close();   // the Windows loading card (nothing elsewhere)
         }
         if (m_ProjectHub && m_ProjectHub->ShouldClose())
         {
             s_PendingLaunchCommand = m_ProjectHub->GetLaunchCommand();
+#if defined(_WIN32)
+            if (!s_PendingLaunchCommand.empty())
+            {
+                LaunchEditorNow(s_PendingLaunchCommand);   // at once, not after the Launcher is torn down
+                s_PendingLaunchCommand.clear();
+            }
+#endif
             Application::Get().Close();
         }
     }

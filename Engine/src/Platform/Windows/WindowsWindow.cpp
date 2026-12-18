@@ -34,6 +34,8 @@
         #define WIN32_LEAN_AND_MEAN
     #endif
     #include <windows.h>
+    #define GLFW_EXPOSE_NATIVE_WIN32
+    #include <GLFW/glfw3native.h>
 #endif
 
 namespace Conqueror
@@ -444,6 +446,21 @@ namespace Conqueror
         if (s_ShowAfterPresent && m_Window)
         {
             s_ShowAfterPresent = false;
+#if defined(CQ_PLATFORM_WINDOWS) && !defined(__EMSCRIPTEN__)
+            // No fade-in animation of the window frame: it showed the desktop through a half transparent window for a moment while opening (the
+            // window already has its first rendered frame). dwmapi is loaded at run time (no import).
+            if (HWND hwnd = glfwGetWin32Window(m_Window))
+                if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll"))
+                {
+                    using SetAttrFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+                    if (auto setAttr = reinterpret_cast<SetAttrFn>(reinterpret_cast<void*>(GetProcAddress(dwm, "DwmSetWindowAttribute"))))
+                    {
+                        const BOOL disable = TRUE;
+                        setAttr(hwnd, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, &disable, sizeof(disable));
+                    }
+                    FreeLibrary(dwm);
+                }
+#endif
             glfwShowWindow(m_Window);
         }
 

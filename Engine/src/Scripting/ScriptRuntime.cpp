@@ -1,3 +1,4 @@
+#include <chrono>
 #include "ScriptRuntime.h"
 #include "Core/Logging/Log.h"
 #include "Scripting/ConquerorScript/CQSRuntime.h"
@@ -92,26 +93,34 @@ namespace Conqueror::Scripting
     {
         if (!Storage().empty())
             return;
-        auto add = [](std::unique_ptr<ScriptRuntime> r) {
+        const auto initStart = std::chrono::steady_clock::now();
+        // Every runtime looks for its tools (SDKs, compilers) when it is created; the time of each is logged when it is long (startup of the editor)
+        auto add = [](const char* label, auto&& make) {
+            const auto t0 = std::chrono::steady_clock::now();
+            std::unique_ptr<ScriptRuntime> r = make();
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+            if (ms >= 100)
+                CQ_CORE_INFO("[Scripting] {0} runtime took {1} ms to set up", label, ms);
             if (!r) return;
             Views().push_back(r.get());
             Storage().push_back(std::move(r));
         };
-        add(std::make_unique<CQS::CQSRuntime>());
-        add(CreateLuaQRuntime());
-        add(CreatePythonRuntime());
-        add(CreateCSharpRuntime());
-        add(CreateJavaRuntime());
-        add(CreateCppRuntime());
-        add(CreateCRuntime());
-        add(CreateRustRuntime());
-        add(CreateZigRuntime());
-        add(CreateVisualScriptRuntime());
-        add(CreateStateGraphRuntime());
+        add("ConquerorScript", [] { return std::make_unique<CQS::CQSRuntime>(); });
+        add("LuaQ", [] { return CreateLuaQRuntime(); });
+        add("Python", [] { return CreatePythonRuntime(); });
+        add("C#", [] { return CreateCSharpRuntime(); });
+        add("Java", [] { return CreateJavaRuntime(); });
+        add("C++", [] { return CreateCppRuntime(); });
+        add("C", [] { return CreateCRuntime(); });
+        add("Rust", [] { return CreateRustRuntime(); });
+        add("Zig", [] { return CreateZigRuntime(); });
+        add("Visual Script", [] { return CreateVisualScriptRuntime(); });
+        add("State Graph", [] { return CreateStateGraphRuntime(); });
         std::string names;
         for (auto* r : Views())
             names += std::string(names.empty() ? "" : ", ") + r->GetName() + (r->IsAvailable() ? "" : " (unavailable)");
-        CQ_CORE_INFO("Script runtimes: {0}", names);
+        CQ_CORE_INFO("Script runtimes: {0} ({1} ms)", names,
+                     std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - initStart).count());
     }
 
     void ScriptRuntimes::Shutdown()

@@ -32,6 +32,7 @@
 #include "Build/AndroidSigning.h"
 #include "Core/ImGui/ImGuiLayer.h"
 #include "stb_image_write.h"
+#include <chrono>
 #include <stb_image.h>
 #include <thread>
 #include "Renderer/GameViewModes.h"
@@ -1349,7 +1350,8 @@ namespace Conqueror::Editor
         m_PerfReportWasRecording = FrameProfiler::IsRecording();
         FrameProfiler::Clear();
         FrameProfiler::SetRecording(true);
-        m_PerfReportFramesLeft = 240;   // about 3 seconds at 60 FPS, 24 at 10 FPS: the frames are counted, the average is what matters
+        m_PerfReportFramesLeft = 240;   // frames still to be RENDERED (a minimized window renders none and counts none: the first report had 0 frames)
+        m_PerfReportStartTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         CQ_CORE_INFO("[Performance] Recording the report ({0} frames) ...", m_PerfReportFramesLeft);
     }
 
@@ -1362,14 +1364,26 @@ namespace Conqueror::Editor
         std::map<std::string, std::pair<double, int>> cpu;
         double cpuTotal = 0.0, gpuTotal = 0.0;
         int gpuFrames = 0, usedFrames = 0;
+        // The frames whose GPU timestamps resolved; if none did (a driver without timer queries) every frame counts and the GPU rows are empty
+        bool anyGpu = false;
+        for (const FrameData& f : frames)
+            if (f.GPUMs >= 0.0)
+                anyGpu = true;
+        double worstCpu = 0.0;
+        std::vector<double> cpuTimes;
         for (const FrameData& f : frames)
         {
-            if (f.GPUMs < 0.0)
+            if (anyGpu && f.GPUMs < 0.0)
                 continue;   // the GPU timestamps of the newest frames resolve later
             ++usedFrames;
+            worstCpu = std::max(worstCpu, f.CPUMs);
+            cpuTimes.push_back(f.CPUMs);
             cpuTotal += f.CPUMs;
-            gpuTotal += f.GPUMs;
-            ++gpuFrames;
+            if (f.GPUMs >= 0.0)
+            {
+                gpuTotal += f.GPUMs;
+                ++gpuFrames;
+            }
             for (const GPUSample& g : f.GPUSamples)
             {
                 auto& e = gpu[g.Name];
@@ -1395,7 +1409,12 @@ namespace Conqueror::Editor
         out << "Frames recorded: " << usedFrames << "\n";
         if (usedFrames > 0)
         {
-            out << "Average CPU frame: " << (cpuTotal / usedFrames) << " ms, average GPU: " << (gpuTotal / gpuFrames) << " ms -> about " << (1000.0 / std::max(cpuTotal / usedFrames, gpuTotal / gpuFrames)) << " FPS\n";
+            const double avgGpu = gpuFrames > 0 ? gpuTotal / gpuFrames : 0.0;
+            out << "Average CPU frame: " << (cpuTotal / usedFrames) << " ms, average GPU: " << avgGpu << " ms -> about " << (1000.0 / std::max(cpuTotal / usedFrames, std::max(avgGpu, 0.001))) << " FPS\n";
+            std::sort(cpuTimes.begin(), cpuTimes.end());
+            out << "Slowest frame (CPU): " << worstCpu << " ms, 99th percentile: " << cpuTimes[std::min(cpuTimes.size() - 1, (size_t)(cpuTimes.size() * 0.99))] << " ms (60 FPS needs 16.7 ms)\n";
+            if (!anyGpu)
+                out << "GPU timestamps: not available on this driver (only the CPU rows below)\n";
         }
         auto dump = [&](const char* title, std::map<std::string, std::pair<double, int>>& m, int n) {
             std::vector<std::pair<std::string, double>> rows;
@@ -1414,8 +1433,20 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnUpdate(Timestep ts)
     {
-        if (m_PerfReportFramesLeft > 0 && --m_PerfReportFramesLeft == 0)
-            FinishPerformanceReport();
+        if (m_PerfReportFramesLeft > 0)
+        {
+            // Count the frames that were really rendered (GPU time resolved); give up after 45 s with what exists
+            int rendered = 0;
+            for (const Profiling::FrameData& f : Profiling::FrameProfiler::GetFrames())
+                if (f.GPUMs >= 0.0)
+                    ++rendered;
+            const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            if (rendered >= 240 || now - m_PerfReportStartTime > 45.0)
+            {
+                m_PerfReportFramesLeft = 0;
+                FinishPerformanceReport();
+            }
+        }
         // Interactive music preview (Inspector): the transitions / the next part are scheduled by the
         // engine clock
         InteractiveMusic::UpdatePreview();
@@ -3866,7 +3897,7 @@ namespace Conqueror::Editor
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Unity Debug Mode: C++, C, Rust, Zig and C# scripts compile without optimization and with full debug info,\n"
                               "so a debugger attached to the editor can stop in them. Release Mode runs them optimized.");
-        if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Performance Report (3 s)"))
+        if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Performance Report"))
             StartPerformanceReport();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Records the frame profiler for about three seconds and writes the average CPU and GPU time of every pass to PerformanceReport.txt in the project folder");

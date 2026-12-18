@@ -4,7 +4,6 @@
 
 #include "Core/Base/Base.h"
 #include "Core/Application.h"
-#include "Core/Base/WindowsSplash.h"
 #include "Core/Logging/Log.h"
 
 #include "Core/Utils/FileSystem.h"
@@ -53,17 +52,38 @@ namespace Conqueror::Launcher
     }
 }
 
+#if defined(_WIN32)
+namespace Conqueror::Launcher
+{
+    // Windows: the editor is started right when the project is chosen, not after the Launcher's window, graphics device and audio are torn down (that
+    // took 2-5 s on a slow laptop, the card stayed on screen for that long). Not std::system: it runs "cmd.exe /c <line>", and cmd strips the first
+    // and the last quote of a line that starts with a quote and has more than two, and it opens a console window. The Launcher does not wait for it.
+    void LaunchEditorNow(const std::string& launchCmd)
+    {
+        CQ_CORE_INFO("Launching engine: {0}", launchCmd);
+        Conqueror::Log::FlushAll();   // the engine may take long to start: have the earlier lines in the file
+        // The Launcher's own automation script (tests) must not run again in the editor it starts
+        SetEnvironmentVariableW(L"CQ_AUTOMATION", nullptr);
+        const int n = MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, nullptr, 0);
+        std::wstring line(n > 0 ? (size_t)n : 1, L'\0');
+        if (n > 0)
+            MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, line.data(), n);
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+        {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+        else
+            CQ_CORE_ERROR("Could not start the editor (error {0}): {1}", (unsigned)GetLastError(), launchCmd);
+    }
+}
+#endif
+
 Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args)
 {
-    // Windows: the loading card (own thread) is on screen at once while the window, the graphics device and the Hub load; closed when the Launcher's window is
-    // shown (LauncherLayer::OnUpdate). Not in a test run.
-#if defined(_WIN32)
-    if ((!std::getenv("CQ_AUTOMATION") || std::getenv("CQ_REAL_START")) && !std::getenv("CQ_NO_SPLASH"))
-    {
-        ::Conqueror::WindowsSplash::Start("Conqueror's Launcher", std::filesystem::path(), std::filesystem::current_path());
-        ::Conqueror::WindowsSplash::Update("Starting the Launcher", "", 0.4f);
-    }
-#endif
     ApplicationSpecification spec;
     spec.Name = "Conqueror's Launcher";   // 395: window title
     spec.CommandLineArgs = args;
@@ -97,38 +117,14 @@ int main(int argc, char** argv)
     app->Run();
     delete app;
 
+    // Not Windows: the editor is started after the Launcher has shut down (Windows: LaunchEditorNow, called the moment the project is chosen)
     const auto& launchCmd = Conqueror::Launcher::GetPendingLaunchCommand();
     if (!launchCmd.empty())
     {
         CQ_CORE_INFO("Launching engine: {0}", launchCmd);
-        Conqueror::Log::FlushAll();   // the engine may take long to start: have the earlier lines in the file
-        // The Launcher's own automation script (tests) must not run again in the editor it starts
-#if defined(_WIN32)
-        SetEnvironmentVariableW(L"CQ_AUTOMATION", nullptr);
-#else
-        unsetenv("CQ_AUTOMATION");
-#endif
-#if defined(_WIN32)
-        // Not std::system: it runs "cmd.exe /c <line>", and cmd strips the first and the last quote of a line that starts with a quote and has more
-        // than two ("exe" "project" became exe" "project: "not recognized"), so the editor never started from the Launcher (0.59.0) and cmd opened a
-        // console window next to the GUI programs. The editor is started directly and the Launcher does not wait for it.
-        {
-            const int n = MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, nullptr, 0);
-            std::wstring line(n > 0 ? (size_t)n : 1, L'\0');
-            if (n > 0)
-                MultiByteToWideChar(CP_UTF8, 0, launchCmd.c_str(), -1, line.data(), n);
-            STARTUPINFOW si{};
-            si.cb = sizeof(si);
-            PROCESS_INFORMATION pi{};
-            if (CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
-            {
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
-            }
-            else
-                CQ_CORE_ERROR("Could not start the editor (error {0}): {1}", (unsigned)GetLastError(), launchCmd);
-        }
-#else
+        Conqueror::Log::FlushAll();
+#if !defined(_WIN32)
+        unsetenv("CQ_AUTOMATION");   // The Launcher's own automation script (tests) must not run again in the editor it starts
         std::system(launchCmd.c_str());
 #endif
     }

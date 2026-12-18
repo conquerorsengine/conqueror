@@ -205,13 +205,13 @@ namespace Conqueror::WindowsSplash
                         bc.hbrBackground = CreateSolidBrush(RGB(22, 24, 29));
                         bc.lpszClassName = L"ConquerorSplashBackdrop";
                         RegisterClassExW(&bc);
-                        st.Backdrop = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, bc.lpszClassName, L"", WS_POPUP, 0, 0,
+                        st.Backdrop = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, bc.lpszClassName, L"", WS_POPUP, 0, 0,
                                                       GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, bc.hInstance, nullptr);
                         if (st.Backdrop)
                         {
                             ShowWindow(st.Backdrop, SW_SHOWNOACTIVATE);
                             UpdateWindow(st.Backdrop);
-                            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // the card above the backdrop
+                            SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // the card above the backdrop (neither is topmost: clicking another window brings that one to the front, like the other cards)
                         }
                     }
                     return 0;
@@ -231,6 +231,14 @@ namespace Conqueror::WindowsSplash
         void ThreadMain()
         {
             State& s = S();
+            // Per-monitor DPI aware for this thread: the process may not be aware yet when the card opens (the window library sets it later), then the
+            // work area and the sizes were virtualised and the card was off centre on a scaled screen
+            if (HMODULE user32 = GetModuleHandleW(L"user32.dll"))
+            {
+                using SetCtxFn = void* (WINAPI*)(void*);
+                if (auto fn = reinterpret_cast<SetCtxFn>(reinterpret_cast<void*>(GetProcAddress(user32, "SetThreadDpiAwarenessContext"))))
+                    fn(reinterpret_cast<void*>(static_cast<INT_PTR>(-4)));   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+            }
             Gdiplus::GdiplusStartupInput input;
             ULONG_PTR token = 0;
             if (Gdiplus::GdiplusStartup(&token, &input, nullptr) != Gdiplus::Ok)
@@ -264,7 +272,7 @@ namespace Conqueror::WindowsSplash
                 RECT work{};
                 SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
                 const int x = work.left + ((work.right - work.left) - cardW) / 2, y = work.top + ((work.bottom - work.top) - cardH) / 2;
-                HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, wc.lpszClassName, L"Conqueror's Engine", WS_POPUP, x, y, cardW, cardH, nullptr, nullptr, inst, nullptr);
+                HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, L"Conqueror's Engine", WS_POPUP, x, y, cardW, cardH, nullptr, nullptr, inst, nullptr);
                 if (!hwnd)
                 {
                     s.Open = false;
@@ -277,6 +285,7 @@ namespace Conqueror::WindowsSplash
                 SetWindowRgn(hwnd, rgn, TRUE);
                 s.Window = hwnd;
                 ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 UpdateWindow(hwnd);
                 SetTimer(hwnd, 1, 33, nullptr);
                 s.Open = true;

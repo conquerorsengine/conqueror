@@ -150,6 +150,7 @@ namespace Conqueror::Editor
         // with an Intel HD 620 ran the editor at 10 FPS; the report tells which passes cost the time)
         int m_PerfReportFramesLeft = 0;
         bool m_PerfReportWasRecording = false;
+        double m_PerfReportStartTime = 0.0;   // steady clock seconds: the report ends after 240 rendered frames or 45 s
         void StartPerformanceReport();
         void FinishPerformanceReport();
         void EditCopy();
