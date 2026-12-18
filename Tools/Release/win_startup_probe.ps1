@@ -36,6 +36,7 @@ $sw = [Diagnostics.Stopwatch]::StartNew()
 $seen = @{}
 $alive = @{}   # programs of ours that are still running (hidden or not)
 $visibleSeen = $false
+$logged = @{}
 # The console windows that exist before we start (the CI runner's own console is always open): only a NEW one counts
 $baseline = @{}
 foreach ($w in [CqConsoleWindows]::Visible()) { $baseline[$w.Substring(0, $w.LastIndexOf(':'))] = 1 }
@@ -69,7 +70,7 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Pat
             $owner = $byId[$wpid]
             $ownerPar = if ($owner) { $byId[[int]$owner.ParentProcessId] } else { $null }
             $ours = $alive.ContainsKey($wpid) -or ($owner -and $alive.ContainsKey([int]$owner.ParentProcessId)) -or ($ownerPar -and $alive.ContainsKey([int]$ownerPar.ProcessId))
-            "console window $w owner=$($owner.Name) cmd=[$($owner.CommandLine)] parent=$($ownerPar.Name) ours=$ours at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/console_windows.txt"
+            if (-not $script:logged.ContainsKey($w)) { $script:logged[$w] = 1; "console window $w owner=$($owner.Name) cmd=[$($owner.CommandLine)] parent=$($ownerPar.Name) ours=$ours at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/console_windows.txt" }
             if ($ours) { $vis += $w }
         }
         if ($vis.Count -gt 0 -and -not $visibleSeen) {
