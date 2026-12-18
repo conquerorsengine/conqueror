@@ -1,3 +1,5 @@
+#include <unordered_set>
+#include <chrono>
 #include "Core/Utils/ShellCompat.h"
 
 #if defined(_WIN32)
@@ -131,37 +133,63 @@ namespace Conqueror
         ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL);
     }
 
+    // The probe of the script languages asks for about ten compilers at every start (and again at every project open): with the PATH folders (~20) and the
+    // PATHEXT extensions (~12) that were ~2500 file system calls, 1.2 s on a laptop with a virus scanner (0.59.4). The PATH folders are listed once (a name set,
+    // lower case: the Windows file system ignores the case) and the answers come from that; a listing older than 3 seconds is made again (a compiler that was
+    // installed while the editor runs is found at the next project open).
     bool ExistsOnPath(const char* name)
     {
         namespace fs = std::filesystem;
         const char* pathEnv = std::getenv("PATH");
         if (!name || !*name || !pathEnv)
             return false;
-        std::vector<std::string> exts;
+        auto lower = [](std::string v) {
+            for (char& c : v)
+                if (c >= 'A' && c <= 'Z')
+                    c = (char)(c + 32);
+            return v;
+        };
+        static std::mutex s_Lock;
+        static std::unordered_set<std::string> s_Files;   // lower case file names (not folders) of every PATH folder
+        static std::string s_ForPath;
+        static std::chrono::steady_clock::time_point s_Built;
+        std::lock_guard<std::mutex> lock(s_Lock);
+        const auto now = std::chrono::steady_clock::now();
+        if (s_ForPath != pathEnv || now - s_Built > std::chrono::seconds(3) || s_Built.time_since_epoch().count() == 0)
+        {
+            s_Files.clear();
+            std::string paths = pathEnv;
+            std::error_code ec;
+            for (size_t i = 0; i < paths.size();)
+            {
+                size_t j = paths.find(';', i);
+                if (j == std::string::npos) j = paths.size();
+                std::string dir = paths.substr(i, j - i);
+                i = j + 1;
+                if (dir.empty()) continue;
+                if (dir.front() == '"' && dir.back() == '"' && dir.size() > 1) dir = dir.substr(1, dir.size() - 2);
+                for (fs::directory_iterator it(fs::path(dir), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+                {
+                    std::error_code typeEc;   // a reparse point that cannot be examined (an app execution alias) must not stop the listing
+                    if (!it->is_directory(typeEc))
+                        s_Files.insert(lower(it->path().filename().string()));
+                }
+                ec.clear();
+            }
+            s_ForPath = pathEnv;
+            s_Built = now;
+        }
         std::string pe = std::getenv("PATHEXT") ? std::getenv("PATHEXT") : ".COM;.EXE;.BAT;.CMD";
+        const std::string base = lower(name);
+        if (s_Files.count(base))
+            return true;
         for (size_t i = 0; i < pe.size();)
         {
             size_t j = pe.find(';', i);
             if (j == std::string::npos) j = pe.size();
-            if (j > i) exts.push_back(pe.substr(i, j - i));
-            i = j + 1;
-        }
-        std::string paths = pathEnv;
-        std::error_code ec;
-        for (size_t i = 0; i < paths.size();)
-        {
-            size_t j = paths.find(';', i);
-            if (j == std::string::npos) j = paths.size();
-            std::string dir = paths.substr(i, j - i);
-            i = j + 1;
-            if (dir.empty()) continue;
-            if (!dir.empty() && dir.front() == '"' && dir.back() == '"' && dir.size() > 1) dir = dir.substr(1, dir.size() - 2);
-            const fs::path base(dir);
-            if (fs::exists(base / name, ec) && !fs::is_directory(base / name, ec))
+            if (j > i && s_Files.count(base + lower(pe.substr(i, j - i))))
                 return true;
-            for (const std::string& e : exts)
-                if (fs::exists(base / (std::string(name) + e), ec))
-                    return true;
+            i = j + 1;
         }
         return false;
     }
