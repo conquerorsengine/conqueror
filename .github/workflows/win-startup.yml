@@ -68,6 +68,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-test-build, path: dist, retention-days: 5 }
+      - name: Start with a FULL shader cache (what the CI job does), prewarm on and off
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=300
+          CQ_DXBC_CACHE_DIR="$(cygpath -w "$PWD/$BIN/ShaderCache/dxbc")" python -u Tools/Tests/regression.py windows_smoke 2>&1 | tail -3
+          echo "cached programs: $(ls $BIN/ShaderCache/dxbc | wc -l)"
+          for MODE in prewarm_on prewarm_off; do
+            rm -f $BIN/Conqueror*.log
+            if [ $MODE = prewarm_off ]; then export CQ_NO_SHADER_PREWARM=1; fi
+            S=$(date +%s)
+            bash Tools/Release/check_launcher_opens_editor.sh $BIN > fullcache_$MODE.txt 2>&1 || echo "($MODE: the check failed)"
+            echo "== $MODE: $(( $(date +%s) - S )) s"
+            grep -a -h "prewarm\|First frame shown\|Scene .* loaded" $BIN/Conqueror*.log | head -12 | cut -c1-200
+            cp $BIN/Conqueror*.log fullcache_$MODE.log 2>/dev/null || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-fullcache, path: "fullcache_*", retention-days: 5, if-no-files-found: ignore }
       - name: Regression subset on Windows (which Linux behaviour is missing here)
         if: always()
         continue-on-error: true
