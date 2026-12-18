@@ -15,6 +15,7 @@ public class CqConsoleWindows {
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     public static List<string> Visible() {
         var r = new List<string>();
         EnumWindows((h, l) => {
@@ -22,7 +23,7 @@ public class CqConsoleWindows {
                 var sb = new StringBuilder(256);
                 GetClassName(h, sb, 256);
                 string c = sb.ToString();
-                if (c == "ConsoleWindowClass" || c == "CASCADIA_HOSTING_WINDOW_CLASS") r.Add(h.ToInt64().ToString() + ":" + c);
+                if (c == "ConsoleWindowClass" || c == "CASCADIA_HOSTING_WINDOW_CLASS") { uint pid; GetWindowThreadProcessId(h, out pid); r.Add(h.ToInt64().ToString() + ":" + c + ":" + pid.ToString()); }
             }
             return true;
         }, IntPtr.Zero);
@@ -37,7 +38,7 @@ $alive = @{}   # programs of ours that are still running (hidden or not)
 $visibleSeen = $false
 # The console windows that exist before we start (the CI runner's own console is always open): only a NEW one counts
 $baseline = @{}
-foreach ($w in [CqConsoleWindows]::Visible()) { $baseline[$w] = 1 }
+foreach ($w in [CqConsoleWindows]::Visible()) { $baseline[$w.Substring(0, $w.LastIndexOf(':'))] = 1 }
 $shot = 0
 $names = if ($NameRegex) { $NameRegex } else { '^(cmd|conhost|where|powershell|pwsh|dotnet|java|javac|rustc|cargo|zig|cl|clang|clang\+\+|clang-cl|g\+\+|gcc|git|python|nvidia-smi)\.exe$' }
 while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Path $StopFile))) {
@@ -59,7 +60,18 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds -and -not ($StopFile -and (Test-Pat
     # still running ones; a visible console window while one of them runs = a black window the user sees
     foreach ($id in @($alive.Keys)) { if (-not $byId.ContainsKey([int]$id)) { $alive.Remove($id) } }
     if ($alive.Count -gt 0) {
-        $vis = @([CqConsoleWindows]::Visible() | Where-Object { -not $baseline.ContainsKey($_) })
+        # A new visible console window counts only when it is OURS: its process (conhost) or that process's parent is a program the editor / Launcher started
+        $vis = @()
+        foreach ($w in [CqConsoleWindows]::Visible()) {
+            $key = $w.Substring(0, $w.LastIndexOf(':'))
+            if ($baseline.ContainsKey($key)) { continue }
+            $wpid = [int]$w.Substring($w.LastIndexOf(':') + 1)
+            $owner = $byId[$wpid]
+            $ownerPar = if ($owner) { $byId[[int]$owner.ParentProcessId] } else { $null }
+            $ours = $alive.ContainsKey($wpid) -or ($owner -and $alive.ContainsKey([int]$owner.ParentProcessId)) -or ($ownerPar -and $alive.ContainsKey([int]$ownerPar.ProcessId))
+            "console window $w owner=$($owner.Name) cmd=[$($owner.CommandLine)] parent=$($ownerPar.Name) ours=$ours at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/console_windows.txt"
+            if ($ours) { $vis += $w }
+        }
         if ($vis.Count -gt 0 -and -not $visibleSeen) {
             $visibleSeen = $true
             "VISIBLE CONSOLE WINDOW ($($vis -join ', ')) while running: $(($alive.Values | Sort-Object -Unique) -join ', ') at $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s" | Add-Content "$Out/spawned.txt"
