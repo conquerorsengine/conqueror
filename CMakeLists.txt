@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ConquerorEngine VERSION 0.59.4 LANGUAGES C CXX)
+project(ConquerorEngine VERSION 0.59.5 LANGUAGES C CXX)
 # The version is in two places: here and in Engine/src/Core/Base/Version.h (the editor's --version, the Hub and the release packages
 # read it from there). In 0.575.3 only this one was updated, and the editor and packages thought they were 0.573.3: configuration
 # stops if they differ
