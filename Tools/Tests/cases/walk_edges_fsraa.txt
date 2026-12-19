@@ -1,8 +1,8 @@
 # template: fps
-# Liste 3 item 8 for FSR AA + NIS (AA 26 + upscaler 3): walking / still mean 0.904 (min 0.863) = FSR 2 resamples its history while moving; the check records that value (limit 0.88)
+# Liste 3 item 8 for FSR AA + NIS (AA 26 + upscaler 3): walking / still mean was 0.904 (min 0.863) because FSR 2 resamples its history while moving; its RCAS sharpness now rises by 0.22 while the camera moves (PostProcess FSRMotionSharpness): 0.956 (min 0.913), SSAA 1.059; limit 0.95
 # The ratio of the wall top high frequency in every walking frame to that of the last still frame.
 # The ratio of the high frequency (second difference) of the wall edge region in every walking frame to that of the last still frame; the smallest ratio is reported.
-# check: python3 -I {dir}/checks/hf_ratio.py {work} walk8_fsraa 0.88
+# check: python3 -I {dir}/checks/hf_ratio.py {work} walk8_fsraa 0.95
 timeout 900
 fixed_step 60
 wait 60

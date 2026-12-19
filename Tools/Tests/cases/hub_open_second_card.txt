@@ -1,0 +1,18 @@
+# hub
+# Liste 1 (19 Dec): in the Launcher's project list, clicking "My Game (422)" (2nd card) opened "My Game (423)" (1st); only a project on top opened itself.
+# OpenProject kept a reference into the project list; AddToRecentProjects erases the entry and inserts it at the front, so the reference named the project
+# that slid into its place. Three projects are made; the 2nd card, then the 3rd card, are opened like a click and the launch command must name that card's folder.
+timeout 180
+wait 20
+hub create basic3d OpenA {work}/_hubcfg_Reg_hub_open_second_card
+wait 10
+hub create basic3d OpenB {work}/_hubcfg_Reg_hub_open_second_card
+wait 10
+hub create basic3d OpenC {work}/_hubcfg_Reg_hub_open_second_card
+wait 10
+hub expect_projects 3
+hub open_check 1 OpenB
+wait 5
+hub open_check 2 OpenA
+wait 5
+quit

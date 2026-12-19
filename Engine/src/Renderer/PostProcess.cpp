@@ -2629,6 +2629,7 @@ namespace Conqueror
     // after NIS and FXAA; full sharpness doubled the flicker in the player view there too (>8 levels 0.33 % -> 1.0 %), half sharpness
     // stayed
     static constexpr float kNISSharpnessScaleFSR = 0.5f;
+    static constexpr float kFSRMotionSharpnessAdd = 0.22f;
     // 310: TAA + NIS / FSR 1 / CAS: TAAU magnifies, the chosen upscaler only sharpens (after the holder). Half sharpness: 80 / 64 / 62 %
     // of the native FSR AA detail (old TAA + NIS 77 / 58 / 63 %), the gaps between the cubes 0.186 / 0.178 while going back and forth (old
     // 0.337 / 0.306), >8 levels 0.030 % while the camera is still (old 0.377 %). Full sharpness 101 / 80 / 76 % but 0.256 / 0.240 and
@@ -2639,6 +2640,14 @@ namespace Conqueror
     // 0.310), a still image 0.048 % (old 0.377 %); SMAA 93 / 74 / 70 %, 0.232 / 0.216, 0.066 %. At half sharpness FXAA 68 / 56 / 59 %
     // (blurrier than the old one)
     static constexpr float kNISSharpnessScaleTAAUSingleFrame = 1.0f;
+
+    // Liste 3 item 8: FSR 2 resamples its history every frame while the camera moves, which makes the image about 10 % softer than still (walking /
+    // still high frequency 0.904, SSAA 1.059); its RCAS sharpness rises by kFSRMotionSharpnessAdd while moving (smoothed, so stopping does not pop)
+    float PostProcessStack::FSRMotionSharpness(float sharpness)
+    {
+        m_FSRNisMotion += ((m_CameraStill ? 0.0f : 1.0f) - m_FSRNisMotion) * 0.25f;
+        return std::min(1.0f, sharpness + kFSRMotionSharpnessAdd * m_FSRNisMotion);
+    }
 
     void PostProcessStack::RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4])
     {
@@ -3310,7 +3319,7 @@ namespace Conqueror
             // cubes 0.180 / 0.167, a still image 0.083 %; RCAS 84 / 67 / 72 %, 0.176 / 0.162, 0.081 %; the old FSR AA + NIS 74 / 61 / 65 %,
             // 0.198 / 0.173, 0.101 %)
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
-            prm.Sharpness = upSharp;
+            prm.Sharpness = FSRMotionSharpness(upSharp);
             // 399: the exact depth (TAAU's object, at display resolution) for FSR 2's edges; the opaque draws are recorded for it from the
             // next frame. Rendered every frame: reusing it while the camera stood still (as TAAU does) left the first frame after a
             // mouse-wheel zoom in the Viewport with the pyramid missing

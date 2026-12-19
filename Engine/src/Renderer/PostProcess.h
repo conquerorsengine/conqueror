@@ -253,6 +253,7 @@ namespace Conqueror
         // 310 / 149: the chosen spatial upscaler's sharpening on the temporal upscaler's output (at the output resolution) (NIS -> NVSharpen,
         // FSR 1 -> RCAS, CAS -> CAS); returns source if there is no m_SpatialSharpener
         uint32_t RunSpatialSharpener(uint32_t source, uint32_t w, uint32_t h, float sharpness);
+        float FSRMotionSharpness(float scale);
 
         // The Unreal render package (PostProcessEffects.cpp): SSR + volumetric fog / cloud composite, TAA, depth of
         // field, motion blur, auto exposure. Each runs only while on and sets up its targets at first use.
@@ -556,6 +557,7 @@ namespace Conqueror
         glm::vec2 m_JitterNDC{ 0.0f };
         bool m_JitterActive = false;    // the scene was drawn jittered this frame
         glm::vec2 m_AONearFar{ 0.1f, 1000.0f };   // the near / far plane of the projection AO was computed with (326: depth-aware upsampling)
+        float m_FSRNisMotion = 0.0f;    // 0 still .. 1 moving: FSR AA + NIS sharpens more while the camera moves (Liste 3 item 8)
         bool m_CameraStill = false;     // the camera is still this frame (for the TAA + FXAA pass)
         bool m_WantTAA = false;         // apply the jitter on the next frame
         bool m_WantNormals = false;     // the SSR normal attachment on the scene target

@@ -434,8 +434,11 @@ namespace Conqueror::Editor
 
     // ------------------------------------------------------------------ Actions
 
-    void ProjectHub::OpenProject(const ProjectInfo& project)
+    void ProjectHub::OpenProject(const ProjectInfo& projectRef)
     {
+        // A copy: the card passes a reference into m_Projects, AddToRecentProjects erases that entry and inserts it at the front, so the
+        // reference would then name the project that slid into its place (clicking the 2nd card opened the 1st)
+        const ProjectInfo project = projectRef;
         std::error_code ec;
         if (!fs::exists(project.Path, ec))
         {
@@ -725,7 +728,7 @@ namespace Conqueror::Editor
                 if (i % columns != 0)
                     ImGui::SameLine(0.0f, gap);
                 DrawProjectCard(m_Projects[(size_t)visible[(size_t)i]], visible[(size_t)i], cardW, cardH);
-                if (m_PendingRemove >= 0)
+                if (m_PendingRemove >= 0 || m_ShouldClose)
                     break;
             }
         }
@@ -734,7 +737,7 @@ namespace Conqueror::Editor
             for (int idx : visible)
             {
                 DrawProjectRow(m_Projects[(size_t)idx], idx);
-                if (m_PendingRemove >= 0)
+                if (m_PendingRemove >= 0 || m_ShouldClose)
                     break;
             }
         }
@@ -1473,6 +1476,25 @@ namespace Conqueror::Editor
             {
                 int n = (int)VisibleProjects().size();
                 if (n != std::atoi(a[2].c_str())) { err = "projects " + std::to_string(n); return false; }
+                return true;
+            }
+            // hub open_check <visible index> <project name>: opens that card exactly like a click and checks that the launch command names the
+            // project of the card (Liste 1: clicking the 2nd card opened the 1st: OpenProject kept a reference into m_Projects); then forgets the launch
+            if (a[1] == "open_check" && a.size() > 3)
+            {
+                const auto vis = VisibleProjects();
+                const int at = std::atoi(a[2].c_str());
+                if (at < 0 || at >= (int)vis.size()) { err = "no card " + a[2]; return false; }
+                const ProjectInfo& card = m_Projects[(size_t)vis[(size_t)at]];
+                if (card.Name != a[3]) { err = "card " + a[2] + " is " + card.Name; return false; }
+                const std::string wantPath = card.Path.string();
+                OpenProject(card);
+                const bool ok = m_LaunchCommand.find("\"" + wantPath + "\"") != std::string::npos;
+                const std::string got = m_LaunchCommand;
+                m_LaunchCommand.clear();
+                m_ShouldClose = false;
+                m_ProjectSelected = false;
+                if (!ok) { err = "opened " + got + " instead of " + wantPath; return false; }
                 return true;
             }
             if (a[1] == "search") { m_Search = a.size() > 2 ? a[2] : ""; return true; }

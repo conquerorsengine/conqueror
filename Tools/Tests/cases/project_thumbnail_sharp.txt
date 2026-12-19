@@ -1,0 +1,9 @@
+# template: fps
+# Liste 1 (19 Dec): the picture on the opening card ("Starting editor") and on the Hub's project card was very blurry: Library/thumbnail.png was only 384 x 216
+# pixels while the card shows it about 760 pixels wide. Saving the scene now writes it at 960 x 540 (cropped to 16:9 from the Game / Viewport frame).
+# check: python3 -I -c "from PIL import Image; import sys; w,h=Image.open('{work}/Reg_project_thumbnail_sharp/Library/thumbnail.png').size; print(w,h); sys.exit(0 if (w,h)==(960,540) else 1)"
+timeout 240
+wait 80
+save_scene
+wait 40
+quit
