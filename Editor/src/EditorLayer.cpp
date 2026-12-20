@@ -2023,7 +2023,7 @@ namespace Conqueror::Editor
         if ((layoutReady && m_StartupStableFrames >= 2 && statsReady) || m_StartupFrames > 40)
         {
             m_StartupSettled = true;
-            m_StartupSplashCloseIn = 2;   // the card never stays next to / over the editor window (Liste 4): the window is shown with a rendered frame, the card closes two frames later (Windows too)
+            m_StartupSplashCloseIn = 1;   // the card never stays next to / over the editor window (Liste 4): the window is shown with a rendered frame, the card closes the next frame (Windows too)
             {
                 GLFWwindow* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
                 if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))

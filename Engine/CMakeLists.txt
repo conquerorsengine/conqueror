@@ -439,6 +439,10 @@ if(WIN32)
     # for imgui.dll imports
     target_compile_definitions(${PROJECT_NAME} PUBLIC IMGUI_IMPL_API=)
     target_link_libraries(${PROJECT_NAME} PUBLIC ws2_32 winmm)
+    if(MINGW)
+        # WindowsSplash.cpp asks for gdiplus with #pragma comment(lib, ...), which only MSVC reads
+        target_link_libraries(${PROJECT_NAME} PUBLIC gdiplus)
+    endif()
 elseif(ANDROID)
     # NativeActivity + EGL + OpenGL ES 3; the android_native_app_glue.h header for GLFWAndroid.cpp
     target_include_directories(${PROJECT_NAME} PUBLIC ${ANDROID_NDK}/sources/android/native_app_glue)
