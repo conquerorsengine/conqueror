@@ -1522,11 +1522,63 @@ namespace Conqueror::GLProfile
             return s_Programs.emplace(program, std::move(list)).first->second;
         }
 
+        // The fragment outputs (locations) a program writes, cached per program
+        std::unordered_map<GLuint, unsigned> s_Outputs;
+        unsigned OutputMaskOf(GLuint program)
+        {
+            auto it = s_Outputs.find(program);
+            if (it != s_Outputs.end())
+                return it->second;
+            unsigned mask = 0;
+            GLint count = 0;
+            glad_glGetProgramInterfaceiv(program, GL_PROGRAM_OUTPUT, GL_ACTIVE_RESOURCES, &count);
+            for (GLint i = 0; i < count; ++i)
+            {
+                const GLenum prop = GL_LOCATION;
+                GLint loc = -1;
+                glad_glGetProgramResourceiv(program, GL_PROGRAM_OUTPUT, (GLuint)i, 1, &prop, 1, nullptr, &loc);
+                if (loc >= 0 && loc < 8)
+                    mask |= 1u << loc;
+            }
+            return s_Outputs.emplace(program, mask).first->second;
+        }
+
+        // A colour draw buffer that is enabled (attachment present, colour writes on) while the program writes no output at that location
+        // is undefined in OpenGL (4.6, 17.4.1) and, with some drivers (radeonsi before Mesa 26.1: spi_shader_col_format), wrong
+        void CheckOutputs(GLuint program, GLint fb)
+        {
+            if (!program || !fb)
+                return;
+            const unsigned written = OutputMaskOf(program);
+            for (GLint d = 0; d < 8; ++d)
+            {
+                GLint buf = GL_NONE;
+                glad_glGetIntegerv(GL_DRAW_BUFFER0 + d, &buf);
+                if ((GLenum)buf == GL_NONE || (written >> d & 1u))
+                    continue;
+                GLint type = GL_NONE;
+                glad_glGetNamedFramebufferAttachmentParameteriv((GLuint)fb, (GLenum)buf, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+                if (type == GL_NONE)
+                    continue;
+                GLboolean cm[4] = {};
+                glad_glGetBooleani_v(GL_COLOR_WRITEMASK, (GLuint)d, cm);
+                if (!(cm[0] || cm[1] || cm[2] || cm[3]))
+                    continue;
+                char label[128] = {};
+                if (glad_glGetObjectLabel)
+                    glad_glGetObjectLabel(GL_PROGRAM, program, sizeof(label), nullptr, label);
+                const std::string key = std::string("out|") + label + "|" + std::to_string(d) + "|" + std::to_string(written);
+                if (s_Reported[key]++ == 0)
+                    CQ_CORE_WARN("GL output mismatch: program '{0}' writes outputs 0x{1:x} but draw buffer {2} (framebuffer {3}) is enabled with colour writes on", label, written, d, fb);
+            }
+        }
+
         void Check()
         {
             GLint program = 0, fb = 0;
             glad_glGetIntegerv(GL_CURRENT_PROGRAM, &program);
             glad_glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb);
+            CheckOutputs((GLuint)program, fb);
             if (!program || !fb)
                 return;
             struct Attachment { GLenum Point; GLint Texture; };

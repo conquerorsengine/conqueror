@@ -2649,6 +2649,53 @@ namespace Conqueror
         return std::min(1.0f, sharpness + kFSRMotionSharpnessAdd * m_FSRNisMotion);
     }
 
+    // The output buffer of a view can carry more attachments than the colour (the Viewport's entity ids, an integer attachment). The
+    // final draws write the colour only: with every draw buffer enabled the unwritten outputs are undefined (OpenGL 4.6, 17.4.1; the
+    // integer attachment even gets a float shader's result type) and radeonsi before Mesa 26.1 built the pixel shader's export format from
+    // all of them (spi_shader_col_format). While this object lives the framebuffer draws to attachment 0 only; the draw buffers come back after
+    struct ScopedColorZeroOnly
+    {
+        GLuint Fb = 0;
+        GLenum Saved[8] = { GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE };
+        GLsizei Count = 0;
+
+        explicit ScopedColorZeroOnly(GLuint fb)
+        {
+            if (!fb)
+                return;
+            GLint previous = 0, maxBuffers = 0;
+            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+            glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxBuffers);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fb);
+            const GLsizei count = (GLsizei)std::min<GLint>(maxBuffers, 8);
+            int enabled = 0;
+            GLenum saved[8] = { GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE };
+            for (GLsizei i = 0; i < count; ++i)
+            {
+                GLint b = GL_NONE;
+                glGetIntegerv(GL_DRAW_BUFFER0 + i, &b);
+                saved[i] = (GLenum)b;
+                if (b != GL_NONE)
+                    ++enabled;
+            }
+            if (enabled > 1 && saved[0] == GL_COLOR_ATTACHMENT0)
+            {
+                std::copy(saved, saved + 8, Saved);
+                Count = count;
+                Fb = fb;
+                glNamedFramebufferDrawBuffer(fb, GL_COLOR_ATTACHMENT0);
+            }
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)previous);
+        }
+        ~ScopedColorZeroOnly()
+        {
+            if (Fb)
+                glNamedFramebufferDrawBuffers(Fb, Count, Saved);
+        }
+        ScopedColorZeroOnly(const ScopedColorZeroOnly&) = delete;
+        ScopedColorZeroOnly& operator=(const ScopedColorZeroOnly&) = delete;
+    };
+
     void PostProcessStack::RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4])
     {
         CQ_PROFILE_GPU("Final");
@@ -4550,7 +4597,10 @@ namespace Conqueror
         const bool afterPasses = std::any_of(settings.FullScreenPasses.begin(), settings.FullScreenPasses.end(),
                                              [](const FullScreenPassEntry& p) { return p.AfterPostProcess; });
         if (!afterPasses)
+        {
+            ScopedColorZeroOnly colorOnly((GLuint)outputFBO);
             RunFinal(settings, (uint32_t)outputFBO, outputViewport);
+        }
         else
         {
             // Full Screen Pass (After Post Processing): the final image into an intermediate target, the
@@ -4582,6 +4632,7 @@ namespace Conqueror
                 glDeleteShader(v);
                 glDeleteShader(f);
             }
+            ScopedColorZeroOnly colorOnly((GLuint)outputFBO);
             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)outputFBO);
             glViewport(outputViewport[0], outputViewport[1], outputViewport[2], outputViewport[3]);
             glUseProgram(copyProgram);
