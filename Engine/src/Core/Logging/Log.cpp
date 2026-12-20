@@ -262,7 +262,7 @@ namespace Conqueror
             if (dataDir.empty())
                 dataDir = Platform::GetTempDirectory();
             if (!dataDir.empty())
-                candidates.push_back(std::filesystem::path(dataDir) / "ConquerorEngine" / "Logs" / std::filesystem::path(config.DefaultLogPath).filename());
+                candidates.push_back(std::filesystem::path(dataDir) / "ConquerorsEngine" / "Logs" / std::filesystem::path(config.DefaultLogPath).filename());
             for (const auto& candidate : candidates)
             {
                 try

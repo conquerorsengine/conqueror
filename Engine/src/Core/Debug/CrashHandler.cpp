@@ -384,7 +384,7 @@ namespace Conqueror
             std::string dir = Platform::GetUserAppDataDirectory();
             if (dir.empty())
                 dir = Platform::GetTempDirectory();
-            const auto defaultDir = std::filesystem::path(dir) / "ConquerorEngine" / "crash_dumps";
+            const auto defaultDir = std::filesystem::path(dir) / "ConquerorsEngine" / "crash_dumps";
             std::error_code ec;
             std::filesystem::create_directories(defaultDir.parent_path(), ec);
             SetReportDirectory(defaultDir.string());

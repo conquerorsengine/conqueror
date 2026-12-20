@@ -2,6 +2,7 @@
 #define GLFW_INCLUDE_NONE
 #include "Scene/GodotNodes.h"
 #include "Core/Utils/ShellCompat.h"
+#include "Core/Debug/StartupTrace.h"
 #include "Core/Math/Random.h"
 #include "Scripting/ConquerorScript/CQSNativeBridge.h"
 #include "Core/Localization/Localization.h"
@@ -2158,6 +2159,7 @@ namespace Conqueror::Editor
                 if (!glfwGetWindowAttrib(window, GLFW_VISIBLE))
                     Application::Get().GetWindow().Show();   // Windows: applied after this frame's swap
             }
+            StartupTrace::Mark("DONE (editor first frame shown)");
             CQ_CORE_INFO("[Editor] First frame shown after {0} frames (layout built at frame {1}, window {2}x{3})", m_StartupFrames,
                          m_StartupLayoutFrame, (int)m_StartupLastW, (int)m_StartupLastH);
             if (Automation::IsActive())

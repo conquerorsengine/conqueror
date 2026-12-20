@@ -1,5 +1,6 @@
 #include "EditorApp.h"
 #include "EditorLayer.h"
+#include "Core/Debug/StartupTrace.h"
 #include "Core/Project/Project.h"
 #include "Core/Project/ProjectSerializer.h"
 
@@ -65,6 +66,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
             std::fflush(stdout);
             std::exit(0);
         }
+    ::Conqueror::StartupTrace::Begin();   // Windows: a synchronous trace of every start-up stage (a hard crash loses the asynchronous log's last lines)
     // Windows: the loading card appears at once (own thread, before the graphics device and the project load; the Direct3D 11 editor has no splash window of the
     // OpenGL kind and showed an empty white window for up to a minute). Not in an automated test run (CQ_AUTOMATION) or with CQ_NO_SPLASH
 #if defined(_WIN32)
@@ -83,6 +85,7 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
         ::Conqueror::WindowsSplash::Start(projectName, projectDir, std::filesystem::current_path());
     }
 #endif
+    ::Conqueror::StartupTrace::Mark("creating the application / window");
     ApplicationSpecification spec;
     spec.Name = "Conqueror's Engine";
     spec.CommandLineArgs = args;

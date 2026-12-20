@@ -112,7 +112,11 @@ int main(int argc, char** argv)
         std::filesystem::current_path(exeDir);
     }
 
-    Conqueror::Log::Init();
+    // Its own log file: the editor the Launcher starts opens Conqueror.log while the Launcher still holds it; on Windows the open file cannot be
+    // renamed, so the rotation lost Conqueror.1.log and cut the Launcher's log (the editor's start-up lines were gone from the user's logs)
+    Conqueror::LogConfig launcherLog;
+    launcherLog.DefaultLogPath = "ConquerorLauncher.log";
+    Conqueror::Log::Init(launcherLog);
 
     CQ_CORE_INFO("Conqueror's Launcher starting...");
     CQ_CORE_INFO("Working Directory: {0}", std::filesystem::current_path().string());

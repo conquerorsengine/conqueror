@@ -12,7 +12,7 @@ namespace Conqueror::Editor
     class StatsPanel
     {
     public:
-        bool IsShowingFPS() const { return m_Ready && m_ShownFPS > 0.0f; }
+        bool IsShowingFPS() const { return (m_Ready && m_ShownFPS > 0.0f) || m_ProvisionalMs > 0.0f; }
         float GetShownFPS() const { return m_ShownFPS; }
         StatsPanel() = default;
         ~StatsPanel() = default;
@@ -44,6 +44,7 @@ namespace Conqueror::Editor
         float m_GoodMs = 0.0f, m_PrevFrameMs = 0.0f;   // startup: the sum of consecutive regular frames / the previous frame
         bool m_Ready = false;
         float m_EstimateHz = 0.0f;
+        float m_ProvisionalMs = 0.0f;   // the frame time measured so far, shown until the settled average exists
         uint32_t m_EntityCount = 0;
 
         std::array<float, 120> m_FrameHistory{};

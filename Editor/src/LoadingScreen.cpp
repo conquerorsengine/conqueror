@@ -1,6 +1,7 @@
 #include "LoadingScreen.h"
 
 #include "Core/Application.h"
+#include "Core/Debug/StartupTrace.h"
 #include "Core/Base/Version.h"
 #include "Core/ImGui/ImGuiLayer.h"
 #include "Core/Logging/Log.h"
@@ -327,6 +328,8 @@ namespace Conqueror::Editor::LoadingScreen
         s.Logo = TryLoad(fs::current_path() / "Resources" / "Logo" / "Conqueror_Logo.png");
         LoadingProgress::SetHandler([](const std::string& step, const std::string& detail, float fraction) {
             State& st = S();
+            if (!step.empty() && step != st.Step)
+                StartupTrace::Mark("loading: " + step + (detail.empty() ? std::string() : " (" + detail + ")"));
             if (WindowsSplash::IsOpen())
             {
                 // The card draws itself in its own thread (30 times a second); this only hands over the numbers
@@ -352,6 +355,9 @@ namespace Conqueror::Editor::LoadingScreen
         });
         Draw();
         CQ_CORE_INFO("[Loading] Opening '{0}'", projectName);
+        StartupTrace::Mark("loading: opening project " + projectName);
+        if (!StartupTrace::PreviousProblem().empty())
+            CQ_CORE_WARN("[Startup] {0}", StartupTrace::PreviousProblem());
     }
 
     void End()

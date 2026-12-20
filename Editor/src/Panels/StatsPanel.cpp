@@ -25,6 +25,8 @@ namespace Conqueror::Editor
         m_SinceStartMs += frameTime;
         if (!m_Ready)
         {
+            // A number is always shown: until the settled average exists it is the speed measured so far (the steady frames' average, else this frame)
+            m_ProvisionalMs = m_GoodFrames > 0 ? m_GoodMs / (float)m_GoodFrames : frameTime;
             const bool steady = frameTime < 99.0f && m_PrevFrameMs > 0.0f &&
                                 std::fabs(frameTime - m_PrevFrameMs) <= 0.3f * std::max(frameTime, m_PrevFrameMs);
             m_PrevFrameMs = frameTime;
@@ -73,9 +75,9 @@ namespace Conqueror::Editor
         const bool measured = m_Ready && m_ShownFPS > 0.0f;
         // Only a measured speed is shown: the screen refresh rate (60) used to appear first and looked like a real 60 FPS while the
         // frames really ran at 10
-        const bool ready = measured;
-        const float shownFPS = measured ? m_ShownFPS : 0.0f;
-        const float shownMs = measured ? m_ShownFrameTime : 0.0f;
+        const bool ready = measured || m_ProvisionalMs > 0.0f;
+        const float shownMs = measured ? m_ShownFrameTime : m_ProvisionalMs;
+        const float shownFPS = shownMs > 0.0f ? 1000.0f / std::max(shownMs, 1e-3f) : 0.0f;
         const ImVec4 fpsColor = !ready ? ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)
                               : shownFPS >= 55.0f ? UI::Colors::Success : (shownFPS >= 30.0f ? UI::Colors::Warning : UI::Colors::Error);
 
@@ -124,8 +126,9 @@ namespace Conqueror::Editor
         for (float f : m_FrameHistory) maxFrame = std::max(maxFrame, f);
         char overlay[48];
         const bool measured = m_Ready && m_ShownFPS > 0.0f;
-        const float fps = measured ? m_ShownFPS : 0.0f;
-        snprintf(overlay, sizeof(overlay), "%.1f FPS  (%.2f ms)", fps, measured ? m_ShownFrameTime : (fps > 0.0f ? 1000.0f / fps : 0.0f));
+        const float ms = measured ? m_ShownFrameTime : m_ProvisionalMs;
+        const float fps = ms > 0.0f ? 1000.0f / std::max(ms, 1e-3f) : 0.0f;
+        snprintf(overlay, sizeof(overlay), "%.1f FPS  (%.2f ms)", fps, ms);
         ImGui::PushStyleColor(ImGuiCol_PlotLines, UI::Colors::Accent);
         ImGui::PlotLines("##frametime", m_FrameHistory.data(), (int)m_FrameHistory.size(), m_HistoryOffset,
                          overlay, 0.0f, maxFrame * 1.2f, ImVec2(-1.0f, 42.0f));
