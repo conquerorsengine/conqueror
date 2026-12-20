@@ -2016,8 +2016,8 @@ namespace Conqueror::Editor
                 glfwShowWindow(window);
         }
         ++m_StartupFrames;
-        if (m_StartupLayoutFrame >= 0)
-            WindowsSplash::Cover();   // a few frames before the window is shown: the screen behind the card turns dark (no white around it)
+        // (No full-screen dark backdrop behind the card any more (Liste 4): it was the black screen the user saw when the editor opened. The main window is hidden
+        // until its first frame is on screen, so nothing white shows around the card.)
         const bool layoutReady = m_StartupLayoutFrame >= 0 && m_StartupFrames - m_StartupLayoutFrame >= 3;
         const bool statsReady = !m_StatsPanel || m_StatsPanel->IsShowingFPS();
         if ((layoutReady && m_StartupStableFrames >= 2 && statsReady) || m_StartupFrames > 40)
