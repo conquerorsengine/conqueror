@@ -1,0 +1,9 @@
+# template: basic3d
+# Liste 4: Debug > Performance Experiments runs the scene with one setting changed at a time and writes PerformanceExperiments.txt (the user's laptop could not be reached
+# otherwise: one run shows which part of the frame costs what there). The file must hold the baseline and every step with a GPU time.
+timeout 600
+wait 60
+gpu perf_experiments
+wait 1500
+gpu expect_perf_experiments
+quit

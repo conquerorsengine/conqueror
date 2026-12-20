@@ -153,6 +153,17 @@ namespace Conqueror::Editor
         double m_PerfReportStartTime = 0.0;   // steady clock seconds: the report ends after 240 rendered frames or 45 s
         void StartPerformanceReport();
         void FinishPerformanceReport();
+        // Debug > Performance Experiments (Liste 4): runs the scene with one setting changed at a time (post effects off, other anti-aliasing, half-resolution AO ...)
+        // and writes the average GPU time of each step and its slowest passes to PerformanceExperiments.txt: on a GPU this build cannot be run on (the user's laptop) one run
+        // shows which part of the frame costs what
+        int m_PerfExpStep = -1;           // -1: not running
+        int m_PerfExpFramesLeft = 0;      // rendered frames still to record in this step (warm-up frames first)
+        int m_PerfExpWarmLeft = 0;
+        double m_PerfExpStartTime = 0.0;
+        bool m_PerfExpWasRecording = false;
+        std::string m_PerfExpText;
+        void StartPerformanceExperiments();
+        void StepPerformanceExperiments();
         void EditCopy();
         void EditCut();
         void EditPaste();

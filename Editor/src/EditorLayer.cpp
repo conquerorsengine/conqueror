@@ -1431,8 +1431,137 @@ namespace Conqueror::Editor
         CQ_CORE_INFO("[Performance] Report written: {0} ({1} frames)", path.string(), usedFrames);
     }
 
+    namespace
+    {
+        struct PerfExperiment { const char* Name; const char* Command; };
+        // One change at a time from the project's own settings (the console variables of Core/Console/ConsoleVariables.cpp)
+        constexpr PerfExperiment kPerfExperiments[] = {
+            { "baseline (the project's settings)", "" },
+            { "SSAO off", "r.SSAO 0" },
+            { "SSAO at half resolution", "r.SSAOFullRes 0" },
+            { "SSGI off", "r.SSGI 0" },
+            { "Bloom off", "r.Bloom 0" },
+            { "Shadows off", "r.Shadows 0" },
+            { "Volumetric clouds off", "r.VolumetricClouds 0" },
+            { "Sky atmosphere off", "r.SkyAtmosphere 0" },
+            { "Anti-aliasing off", "r.AntiAliasing 0" },
+            { "FXAA", "r.AntiAliasing 1" },
+            { "TAA", "r.AntiAliasing 3" },
+            { "all post-processing off", "r.PostProcess 0" },
+        };
+        constexpr int kPerfExperimentCount = (int)(sizeof(kPerfExperiments) / sizeof(kPerfExperiments[0]));
+        constexpr int kPerfExpWarmFrames = 30, kPerfExpFrames = 90;
+    }
+
+    void EditorLayer::StartPerformanceExperiments()
+    {
+        if (m_PerfExpStep >= 0 || m_PerfReportFramesLeft > 0)
+            return;
+        using namespace Profiling;
+        m_PerfExpWasRecording = FrameProfiler::IsRecording();
+        m_PerfExpText.clear();
+        m_PerfExpStep = 0;
+        m_PerfExpStartTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        ConsoleSystem::ClearOverrides();
+        {
+            std::string out;
+            if (kPerfExperiments[0].Command[0])
+                ConsoleSystem::Execute(kPerfExperiments[0].Command, out);
+        }
+        FrameProfiler::Clear();
+        FrameProfiler::SetRecording(true);
+        m_PerfExpWarmLeft = kPerfExpWarmFrames;
+        m_PerfExpFramesLeft = kPerfExpFrames;
+        CQ_CORE_INFO("[Performance] Experiments started ({0} steps)", kPerfExperimentCount);
+    }
+
+    // Called once per frame from OnUpdate while the experiments run
+    void EditorLayer::StepPerformanceExperiments()
+    {
+        using namespace Profiling;
+        if (Application::Get().IsMinimized())
+            return;   // a minimized window renders nothing
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if (m_PerfExpWarmLeft > 0)
+        {
+            if (--m_PerfExpWarmLeft == 0)
+                FrameProfiler::Clear();   // the frames after the change only
+            return;
+        }
+        --m_PerfExpFramesLeft;
+        const bool timeUp = now - m_PerfExpStartTime > 420.0;
+        if (m_PerfExpFramesLeft > 0 && !timeUp)
+            return;
+        // The step is over: its average GPU / CPU time and the slowest passes
+        const auto& frames = FrameProfiler::GetFrames();
+        std::map<std::string, std::pair<double, int>> gpu;
+        double gpuTotal = 0.0, cpuTotal = 0.0;
+        int gpuFrames = 0, used = 0;
+        for (const FrameData& f : frames)
+        {
+            if (f.GPUMs < 0.0)
+                continue;
+            ++used;
+            cpuTotal += f.CPUMs;
+            gpuTotal += f.GPUMs;
+            ++gpuFrames;
+            for (const GPUSample& g : f.GPUSamples)
+            {
+                auto& e = gpu[g.Name];
+                e.first += g.DurationMs;
+                ++e.second;
+            }
+        }
+        std::vector<std::pair<std::string, double>> rows;
+        for (auto& [name, v] : gpu)
+            rows.emplace_back(name, v.first / std::max(used, 1));
+        std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
+        char line[256];
+        std::snprintf(line, sizeof(line), "%-38s GPU %8.2f ms  (%d of %d frames)   ", kPerfExperiments[m_PerfExpStep].Name, gpuFrames > 0 ? gpuTotal / gpuFrames : -1.0, used, (int)frames.size());
+        m_PerfExpText += line;
+        for (size_t i = 0; i < rows.size() && i < 6; ++i)
+        {
+            std::snprintf(line, sizeof(line), "%s %.2f   ", rows[i].first.c_str(), rows[i].second);
+            m_PerfExpText += line;
+        }
+        m_PerfExpText += "\n";
+        (void)cpuTotal;
+
+        ++m_PerfExpStep;
+        ConsoleSystem::ClearOverrides();
+        if (m_PerfExpStep >= kPerfExperimentCount || timeUp)
+        {
+            FrameProfiler::SetRecording(m_PerfExpWasRecording);
+            m_PerfExpStep = -1;
+            std::filesystem::path dir = Project::GetActive() ? Project::GetActiveProjectDirectory() : std::filesystem::current_path();
+            std::error_code ec;
+            if (!std::filesystem::exists(dir, ec))
+                dir = std::filesystem::current_path();
+            const std::filesystem::path path = dir / "PerformanceExperiments.txt";
+            std::ofstream out(path, std::ios::trunc);
+            out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance experiments\n";
+            out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
+            out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
+            out << "Every step: " << kPerfExpWarmFrames << " warm-up frames, then " << kPerfExpFrames << " rendered frames; one setting changed at a time; the six slowest GPU passes (ms per frame)\n\n";
+            out << m_PerfExpText;
+            out.close();
+            CQ_CORE_INFO("[Performance] Experiments written: {0}", path.string());
+            return;
+        }
+        {
+            std::string out;
+            if (kPerfExperiments[m_PerfExpStep].Command[0])
+                ConsoleSystem::Execute(kPerfExperiments[m_PerfExpStep].Command, out);
+        }
+        FrameProfiler::Clear();
+        m_PerfExpWarmLeft = kPerfExpWarmFrames;
+        m_PerfExpFramesLeft = kPerfExpFrames;
+    }
+
     void EditorLayer::OnUpdate(Timestep ts)
     {
+        if (m_PerfExpStep >= 0)
+            StepPerformanceExperiments();
         if (m_PerfReportFramesLeft > 0)
         {
             // A minimized window renders nothing: its frames are not counted (the first report had 0 frames); give up after 45 s with what exists
@@ -2988,7 +3117,7 @@ namespace Conqueror::Editor
                 m_ProfilerPanel->OnImGuiRender(&m_ShowProfiler);
             // As in Unity: frame recording only while the window is open (from the next frame on). Not while the performance report records: with the Profiler window
             // closed this switched the recording off again at once, so the report had 0 frames (Intel HD 620 laptop, 0.59.4)
-            if (m_PerfReportFramesLeft <= 0)
+            if (m_PerfReportFramesLeft <= 0 && m_PerfExpStep < 0)   // (the report / the experiments record on their own)
                 m_ProfilerPanel->UpdateRecordingState(m_ShowProfiler);
         }
 
@@ -3901,6 +4030,10 @@ namespace Conqueror::Editor
             StartPerformanceReport();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ImGui::SetTooltip("Records 240 rendered frames (about 4 seconds at 60 FPS, 25 at 10 FPS; keep this window open, a minimized window renders nothing) and writes the average CPU and GPU time of every pass, the slowest frame and the slowest passes to PerformanceReport.txt in the project folder");
+        if (ImGui::MenuItem(ICON_FA_GAUGE_HIGH "  Performance Experiments"))
+            StartPerformanceExperiments();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("Runs the scene with one setting changed at a time (post effects off, other anti-aliasing, SSAO at half resolution ...) and writes the GPU time of every step to PerformanceExperiments.txt in the project folder (about 25 seconds at 10 FPS, 6 at 60 FPS; keep this window open)");
         ImGui::Separator();
         auto& view = Scene::RuntimeDebug();
         ImGui::MenuItem("Visible Collision Shapes", nullptr, &view.CollisionShapes);
@@ -8935,10 +9068,31 @@ namespace Conqueror::Editor
             };
             if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no ..."; return false; }
             const std::string sub = a[1];
+            if (sub == "perf_experiments")
+            {
+                StartPerformanceExperiments();   // gpu perf_experiments: the same as Debug > Performance Experiments
+                return true;
+            }
             if (sub == "perf_report")
             {
                 // gpu perf_report: the same as Debug > Performance Report; "gpu expect_perf_report" checks the file after enough frames
                 StartPerformanceReport();
+                return true;
+            }
+            if (sub == "expect_perf_experiments")
+            {
+                const std::filesystem::path path = (Project::GetActive() ? Project::GetActiveProjectDirectory() : std::filesystem::current_path()) / "PerformanceExperiments.txt";
+                std::ifstream in(path);
+                std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                int steps = 0;
+                for (size_t at = 0; (at = text.find(" GPU ", at)) != std::string::npos; at += 5)
+                    ++steps;
+                Automation::Report("Performance experiments: " + std::to_string(steps) + " steps");
+                if (steps < kPerfExperimentCount || text.find("baseline") == std::string::npos)
+                {
+                    err = "PerformanceExperiments.txt: " + std::to_string(steps) + " steps";
+                    return false;
+                }
                 return true;
             }
             if (sub == "expect_perf_report")
