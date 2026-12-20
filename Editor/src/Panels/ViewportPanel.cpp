@@ -903,6 +903,10 @@ namespace Conqueror::Editor
                 ImGui::Checkbox("Screen UI in Scene", &m_ViewOptions.ScreenUIInScene);
                 ImGui::Separator();
                 ImGui::Checkbox("Realtime (Always Refresh)", &m_ViewOptions.Realtime);
+                if (ImGui::Checkbox("Idle Hold", &m_IdleHoldEnabled))
+                    SetIdleHold(m_IdleHoldEnabled);
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("While nothing changes (camera, selection, edits, input) the Scene view keeps its last image instead of drawing the\nscene again every frame: the editor stays smooth on a slow graphics card. Any change draws again at once.");
                 ImGui::EndPopup();
             }
         }
