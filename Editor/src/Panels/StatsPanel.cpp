@@ -71,9 +71,11 @@ namespace Conqueror::Editor
     {
         const float width = expanded ? 250.0f : 0.0f;
         const bool measured = m_Ready && m_ShownFPS > 0.0f;
-        const bool ready = measured || m_EstimateHz > 0.0f;
-        const float shownFPS = measured ? m_ShownFPS : m_EstimateHz;
-        const float shownMs = measured ? m_ShownFrameTime : (m_EstimateHz > 0.0f ? 1000.0f / m_EstimateHz : 0.0f);
+        // Only a measured speed is shown: the screen refresh rate (60) used to appear first and looked like a real 60 FPS while the
+        // frames really ran at 10
+        const bool ready = measured;
+        const float shownFPS = measured ? m_ShownFPS : 0.0f;
+        const float shownMs = measured ? m_ShownFrameTime : 0.0f;
         const ImVec4 fpsColor = !ready ? ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)
                               : shownFPS >= 55.0f ? UI::Colors::Success : (shownFPS >= 30.0f ? UI::Colors::Warning : UI::Colors::Error);
 
@@ -122,7 +124,7 @@ namespace Conqueror::Editor
         for (float f : m_FrameHistory) maxFrame = std::max(maxFrame, f);
         char overlay[48];
         const bool measured = m_Ready && m_ShownFPS > 0.0f;
-        const float fps = measured ? m_ShownFPS : m_EstimateHz;
+        const float fps = measured ? m_ShownFPS : 0.0f;
         snprintf(overlay, sizeof(overlay), "%.1f FPS  (%.2f ms)", fps, measured ? m_ShownFrameTime : (fps > 0.0f ? 1000.0f / fps : 0.0f));
         ImGui::PushStyleColor(ImGuiCol_PlotLines, UI::Colors::Accent);
         ImGui::PlotLines("##frametime", m_FrameHistory.data(), (int)m_FrameHistory.size(), m_HistoryOffset,

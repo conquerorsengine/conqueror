@@ -12,7 +12,7 @@ namespace Conqueror::Editor
     class StatsPanel
     {
     public:
-        bool IsShowingFPS() const { return (m_Ready && m_ShownFPS > 0.0f) || m_EstimateHz > 0.0f; }
+        bool IsShowingFPS() const { return m_Ready && m_ShownFPS > 0.0f; }
         float GetShownFPS() const { return m_ShownFPS; }
         StatsPanel() = default;
         ~StatsPanel() = default;
