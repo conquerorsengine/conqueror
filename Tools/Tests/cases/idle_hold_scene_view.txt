@@ -1,0 +1,22 @@
+# template: basic3d
+# Liste 4 (weak GPUs): the Scene view does not draw the scene again while nothing it depends on changes and the temporal anti-aliasing has settled (a held
+# frame costs the interface only: 60 FPS on a laptop whose GPU needs 100 ms for the scene). Automated runs have the hold off; this one turns it on.
+#  1. with the hold on and nothing changing, frames are held;  2. the held image is the same as the drawn one (under 0.5 % of the centre differs by more than 3 levels);
+#  3. a camera move draws again at once and the image changes.
+timeout 400
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+idle_hold off
+wait 160
+screenshot {work}/hold_ref.png
+idle_hold on
+wait 240
+idle_hold expect_held 60
+screenshot {work}/hold_held.png
+image_diff {work}/hold_ref.png {work}/hold_held.png 0.3 0.3 0.7 0.7 max% 0.5 diff 3
+camera 6 4 0 -24 2 0
+wait 100
+screenshot {work}/hold_moved.png
+image_diff {work}/hold_ref.png {work}/hold_moved.png 0.3 0.3 0.7 0.7 min% 3 diff 3
+quit

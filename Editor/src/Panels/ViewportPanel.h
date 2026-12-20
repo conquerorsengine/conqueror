@@ -117,6 +117,8 @@ namespace Conqueror::Editor
         // 364: if Record was started with the Viewport in front, the image this view shows goes
         // into the recording
         void SetRecordSource(bool on) { m_RecordSource = on; }
+        void SetIdleHold(bool on) { m_IdleHoldEnabled = on; m_IdleStableFrames = 0; m_IdleHeldRun = 0; }
+        uint64_t GetIdleHeldFrames() const { return m_IdleHeldTotal; }
         std::shared_ptr<Framebuffer> GetFramebuffer() const { return m_Framebuffer; }
         EditorCamera& GetEditorCamera() { return m_EditorCamera; }
 
@@ -218,6 +220,9 @@ namespace Conqueror::Editor
         // scene state is redrawn for the rest of the jitter cycle: the image comes settled on the first frame, the gaps between the
         // cubes do not flicker (339 / 328)
         void RenderViewWarm(Timestep ts, bool updateScene);
+        // Idle hold (Liste 4, weak GPUs): while nothing the image depends on changes and the temporal anti-aliasing has settled, the scene is not drawn
+        // again (the shown image is the last drawn one); any input, edit, camera / selection / option change draws every frame again
+        bool HoldIdleImage();
         EditorViewOptions m_AppliedViewOptions;   // given to the scene in the last frame (the temporal history restarts when it changes)
         bool m_ViewOptionsApplied = false;
         bool m_ShowSelectionOutline = true;
@@ -254,6 +259,12 @@ namespace Conqueror::Editor
 
         // This view's HDR targets + the post-process chain
         PostProcessStack m_PostStack;
+        bool m_IdleHoldEnabled = true;
+        uint64_t m_IdleHoldSignature = 0;
+        uint32_t m_IdleStableFrames = 0;   // drawn frames in a row with an unchanged signature
+        uint32_t m_IdleHeldRun = 0;        // held frames since the last drawn one
+        uint64_t m_IdleHeldTotal = 0;
+        glm::vec2 m_IdleMousePos{ -1.0f, -1.0f };
         uint32_t m_PendingWarmup = 0;   // 386: the remaining draws of the warm-up spread after a size change
         bool m_GridComposited = false;   // the grid was drawn over the final image in the last frame (the opaque draw recording is requested, 355)
     };

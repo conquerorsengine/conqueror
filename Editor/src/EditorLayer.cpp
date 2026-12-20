@@ -426,6 +426,8 @@ namespace Conqueror::Editor
         {
             CQ_CORE_INFO("EditorLayer: Creating ViewportPanel...");
             m_ViewportPanel = std::make_unique<ViewportPanel>();
+            // The idle hold (no redraw while nothing changes) is off in automated runs: every test measures drawn frames; the tests of the hold itself turn it on
+            m_ViewportPanel->SetIdleHold(!Automation::IsActive());
             m_ViewportPanel->SetContext(m_ActiveScene);
             m_ViewportPanel->SetSelectionCallback([this](Entity entity, bool additive) {
                 if (additive && entity)
@@ -10491,6 +10493,19 @@ namespace Conqueror::Editor
             const int baked = MeshRendererMaterial::BakeInstances(*m_ActiveScene, dir, &created);
             CQ_CORE_INFO("material_bake: {} renderers, {} new material files in {}", baked, created, dir.string());
             return true;
+        });
+        // idle_hold <on|off|expect_held <min frames>>: the Scene view's idle hold (the scene is not drawn again while nothing changes)
+        Automation::RegisterCommand("idle_hold", [this](const Args& a, std::string& err) {
+            if (a.size() < 2 || !m_ViewportPanel) { err = "idle_hold <on|off|expect_held <min>>"; return false; }
+            if (a[1] == "on" || a[1] == "off") { m_ViewportPanel->SetIdleHold(a[1] == "on"); return true; }
+            if (a[1] == "expect_held" && a.size() >= 3)
+            {
+                const uint64_t held = m_ViewportPanel->GetIdleHeldFrames(), need = (uint64_t)std::stoull(a[2]);
+                if (held < need) { err = "held frames " + std::to_string(held) + " < " + a[2]; return false; }
+                return true;
+            }
+            err = "idle_hold <on|off|expect_held <min>>";
+            return false;
         });
         Automation::RegisterCommand("view_option", [this](const Args& a, std::string& err) {
             if (a.size() < 3 || !m_ViewportPanel) { err = "view_option <grid|gizmos|skybox|fog|shadows|post|sprites|realtime> <on|off>"; return false; }

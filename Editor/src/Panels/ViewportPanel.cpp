@@ -1,5 +1,6 @@
 #include "ViewportPanel.h"
 #include "Core/Recording/Recorder.h"
+#include "UndoRedo/UndoRedoManager.h"
 #include "HierarchyPanel.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Input/Input.h"
@@ -183,6 +184,13 @@ namespace Conqueror::Editor
             return;
         }
 
+        if (HoldIdleImage())
+        {
+            // Nothing changed: the last drawn image stays; the editor systems still run (as with a hidden Scene view)
+            if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
+                m_Context->UpdateEditorSystems(ts);
+            return;
+        }
         RenderViewWarm(ts, true);
         // 364: Viewport recording (started while Record Viewport was in front): the last image shown after the warm-up redraws
         if (m_RecordSource && Recorder::IsRecording())
@@ -234,6 +242,92 @@ namespace Conqueror::Editor
         for (const Entity& e : EditorState::Get().GetSelectedEntities())
             key = (key ^ (uint64_t)(uint32_t)(entt::entity)e) * 1099511628211ull;
         return key ^ EditorState::Get().GetSelectionCount();
+    }
+
+    bool ViewportPanel::HoldIdleImage()
+    {
+        // 1. Cases where the image must be drawn every frame: off, not editing, a live view (Realtime, particle previews, path tracing), a
+        // recording / profiling run (a report of held frames would show nothing), a warm-up in progress
+        const auto reset = [this]() { m_IdleStableFrames = 0; m_IdleHeldRun = 0; return false; };
+        if (!m_IdleHoldEnabled || !m_Context || m_Context->IsRuntimeScene() || !EditorState::Get().IsEditing())
+            return reset();
+        if (m_ViewOptions.Realtime || m_Shading == ViewportShading::PathTracing || m_PendingWarmup > 0 || Recorder::IsRecording() ||
+            Profiling::FrameProfiler::IsRecording())
+            return reset();
+        {
+            auto particles = m_Context->m_Registry.view<ParticleSystemComponent>();
+            for (auto e : particles)
+                if (particles.get<ParticleSystemComponent>(e).EditorPreview)
+                    return reset();
+        }
+        // 2. Input of any kind draws live (the hover highlight, a gizmo, a drag, a typed value, the wheel, a key)
+        const ImGuiIO& io = ImGui::GetIO();
+        bool input = ImGui::IsAnyItemActive() || ImGui::GetDragDropPayload() != nullptr || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f ||
+                     ImGuizmo::IsUsing() || ImGuizmo::IsOver();
+        for (int b = 0; b < ImGuiMouseButton_COUNT && !input; ++b)
+            input = io.MouseDown[b];
+        for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !input; ++k)
+            input = ImGui::IsKeyDown((ImGuiKey)k);
+        const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
+        if (m_ViewportHovered && mouse != m_IdleMousePos)
+            input = true;
+        m_IdleMousePos = mouse;
+        // 3. Everything the image is a function of
+        uint64_t sig = 1469598103934665603ull;
+        const auto mix = [&sig](const void* data, size_t size) {
+            const auto* bytes = static_cast<const unsigned char*>(data);
+            for (size_t i = 0; i < size; ++i)
+                sig = (sig ^ bytes[i]) * 1099511628211ull;
+        };
+        {
+            const glm::mat4 vp = m_EditorCamera.GetViewProjection();
+            mix(&vp, sizeof(vp));
+            mix(&m_ViewportSize, sizeof(m_ViewportSize));
+            const bool opts[] = { m_ViewOptions.Grid, m_ViewOptions.Gizmos, m_ViewOptions.Skybox, m_ViewOptions.Fog, m_ViewOptions.Shadows,
+                                  m_ViewOptions.PostEffects, m_ViewOptions.Sprites2D, m_ViewOptions.UI, m_ViewOptions.ScreenUIInScene,
+                                  m_ViewOptions.Colliders, m_ViewOptions.AllColliders };
+            mix(opts, sizeof(opts));
+            const int shading = (int)m_Shading;
+            mix(&shading, sizeof(shading));
+            const uint64_t selection = SelectionKey(), undo = UndoRedoManager::Get().GetVersion();
+            mix(&selection, sizeof(selection));
+            mix(&undo, sizeof(undo));
+            const void* context = m_Context.get();
+            mix(&context, sizeof(context));
+            auto view = m_Context->m_Registry.view<TransformComponent>();
+            uint32_t count = 0;
+            for (auto entity : view)
+            {
+                const auto& t = view.get<TransformComponent>(entity);
+                const float v[9] = { t.Position.x, t.Position.y, t.Position.z, t.Rotation.x, t.Rotation.y, t.Rotation.z, t.Scale.x, t.Scale.y, t.Scale.z };
+                mix(v, sizeof(v));
+                const uint32_t id = (uint32_t)entity;
+                mix(&id, sizeof(id));
+                ++count;
+            }
+            mix(&count, sizeof(count));
+        }
+        if (input || sig != m_IdleHoldSignature)
+        {
+            m_IdleHoldSignature = sig;
+            return reset();
+        }
+        // 4. Unchanged: hold once the temporal history has settled (more than the jitter cycle of 16 frames, and the warm-up and settle paths
+        // after a change); every 45th frame is drawn again so a change that nothing above sees (a texture that finished streaming) shows up
+        constexpr uint32_t kSettleFrames = 72, kRefreshEvery = 45;
+        if (m_IdleStableFrames < kSettleFrames)
+        {
+            ++m_IdleStableFrames;
+            m_IdleHeldRun = 0;
+            return false;
+        }
+        if (++m_IdleHeldRun >= kRefreshEvery)
+        {
+            m_IdleHeldRun = 0;
+            return false;
+        }
+        ++m_IdleHeldTotal;
+        return true;
     }
 
     void ViewportPanel::RenderView(Timestep ts, bool updateScene)
