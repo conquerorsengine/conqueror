@@ -24,6 +24,7 @@ namespace Conqueror
 
         void SetTitle(const std::string& title) override;
         void Show() override;
+        void Hide() override;
         void SetFullscreenMode(int mode) override;
         void SetResizable(bool resizable) override;
         bool SetIcon(const std::string& pngPath) override;

@@ -48,6 +48,8 @@ namespace Conqueror
         virtual bool SetIcon(const std::string& pngPath) { (void)pngPath; return false; }
         // Shows a window that started hidden (WindowProps::Visible = false): the Launcher shows itself when its first frame is drawn
         virtual void Show() {}
+        // Hides the window at once (Windows Launcher: the moment the editor is started, the Launcher's slow shut-down must not stay on screen behind the editor's card)
+        virtual void Hide() {}
 
         virtual void* GetNativeWindow() const = 0;
 

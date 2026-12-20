@@ -62,6 +62,7 @@ namespace Conqueror::Launcher
             if (!s_PendingLaunchCommand.empty())
             {
                 LaunchEditorNow(s_PendingLaunchCommand);   // at once, not after the Launcher is torn down
+                Application::Get().GetWindow().Hide();      // the Launcher is gone from the screen now: its shut-down (idle priority, seconds) stays invisible, no "not responding" window behind the editor's card
                 s_PendingLaunchCommand.clear();
             }
 #endif

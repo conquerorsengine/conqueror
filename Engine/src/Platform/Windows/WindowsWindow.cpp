@@ -489,6 +489,13 @@ namespace Conqueror
             s_ShowAfterPresent = true;
     }
 
+    void WindowsWindow::Hide()
+    {
+        s_ShowAfterPresent = false;
+        if (m_Window)
+            glfwHideWindow(m_Window);
+    }
+
     void WindowsWindow::SetTitle(const std::string& title)
     {
         m_Data.Title = title;
