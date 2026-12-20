@@ -958,6 +958,16 @@ namespace Conqueror
         shader->SetMat4("u_PrevViewProj", m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View);
         shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
         shader->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+        {
+            // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
+            const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
+            for (int k = 0; k < 9; ++k)
+            {
+                const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
+                shader->SetFloat("u_FilterW[" + std::to_string(k) + "]", std::exp(-2.29f * glm::dot(d, d)));
+                shader->SetFloat("u_FilterWNarrow[" + std::to_string(k) + "]", std::exp(-4.5f * glm::dot(d, d)));
+            }
+        }
         shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
         shader->SetInt("u_Debug", taaDebug ? 1 : 0);
         shader->SetInt("u_HistoryValid", (m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);

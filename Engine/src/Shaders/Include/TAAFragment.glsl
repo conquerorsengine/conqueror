@@ -24,6 +24,9 @@ uniform sampler2D u_Depth;
 uniform mat4 u_InvViewProj;       // jittered (drawn this frame)
 uniform mat4 u_PrevViewProj;      // the previous frame's unjittered matrix
 uniform vec2 u_Texel;
+// The 3x3 filter weights exp(-2.29 d^2) / exp(-4.5 d^2) depend only on this frame's jitter: computed once on the CPU (18 exp per pixel before)
+uniform float u_FilterW[9];
+uniform float u_FilterWNarrow[9];
 uniform vec2 u_JitterUV;          // this frame's subpixel offset (uv)
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
@@ -311,13 +314,13 @@ void main()
         vec3 raw = Compress(lin);
         if (any(isnan(raw)))
             raw = vec3(0.0);
-        vec2 d = o - jitterPx;
+        const int tap = (y + 1) * 3 + (x + 1);
         // While the camera is still the filter is narrow (the mean of 16 jitter frames already softens the edge; a wide filter
         // needlessly blurred thin detail like distant steps / cube gaps). While moving a Blackman-Harris approximation
-        float w = exp(-2.29 * dot(d, d));
+        float w = u_FilterW[tap];
         currentSum += raw * w;
         weightSum += w;
-        float wn = exp(-4.5 * dot(d, d));
+        float wn = u_FilterWNarrow[tap];
         narrowSum += raw * wn;
         narrowWeight += wn;
         vec3 c = RGBToYCoCg(raw);
