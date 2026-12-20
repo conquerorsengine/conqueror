@@ -73,6 +73,9 @@ namespace Conqueror::Launcher
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
         {
+            // The Launcher has the foreground right (the user just clicked in it): the editor may take the foreground when its window appears. Without
+            // it Windows can leave the editor window behind another program's window and the closed card looks like an editor that never opened
+            AllowSetForegroundWindow(pi.dwProcessId);
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);
             // The Launcher's own shut-down (graphics device, audio, files) runs on in the background at the lowest priority: it must not take the processor

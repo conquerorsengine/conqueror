@@ -9,6 +9,7 @@
 #include "Core/ImGui/ImGuiLayer.h"
 #include "Core/Base/NativeDialog.h"
 #include "Core/Base/WindowsSplash.h"
+#include "Core/Debug/StartupTrace.h"
 
 #include <imgui.h>
 
@@ -243,6 +244,7 @@ namespace Conqueror
         }
         ++s_GLFWWindowCount;
         CQ_CORE_INFO("Graphics backend: {0}", m_Context->GetName());
+        StartupTrace::Mark(std::string("window and graphics ready (") + m_Context->GetName() + ")");
         // The hints carry over to later windows: so panels dragged out of the main window (ImGui platform windows) do not open
         // maximised or hidden
         glfwWindowHint(GLFW_MAXIMIZED, GLFW_FALSE);
@@ -464,6 +466,10 @@ namespace Conqueror
 #endif
             glfwShowWindow(m_Window);
 #if defined(CQ_PLATFORM_WINDOWS) && !defined(__EMSCRIPTEN__)
+            // The editor's first window comes to the front and takes the focus (glfwShowWindow shows without activating: the window could stay behind the
+            // program that was in front, with the card already gone). Not in automated runs.
+            if (!std::getenv("CQ_AUTOMATION"))
+                glfwFocusWindow(m_Window);
             // The loading card closes right here, in the same step that shows the editor window (Liste 4: the card never stays next to the editor; closing it a frame
             // later left it beside the window for 100 ms on a slow laptop and for seconds under a software renderer). Nothing happens without a card.
             WindowsSplash::Close();

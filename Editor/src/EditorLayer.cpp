@@ -193,6 +193,7 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnAttach()
     {
+        StartupTrace::Mark("editor layer attach begins");
         CQ_CORE_INFO("EditorLayer: Creating editor scene...");
         
         // Renderer3D is now initialized by Application::Renderer::Init()
@@ -1062,6 +1063,7 @@ namespace Conqueror::Editor
         }
 
         CQ_CORE_INFO("EditorLayer: Initialization complete");
+        StartupTrace::Mark("editor layer initialized");
 
         RegisterAutomationCommands();
         SetupAddonHost();
@@ -1113,6 +1115,7 @@ namespace Conqueror::Editor
                                 if (sceneSerializer.Deserialize(m_CurrentScenePath))
                                 {
                                     CQ_CORE_INFO("[AutoLoad] Scene loaded successfully");
+                                    StartupTrace::Mark("scene loaded");
 
                                     if (m_HierarchyPanel) m_HierarchyPanel->SetContext(m_ActiveScene);
                                     if (m_InspectorPanel) m_InspectorPanel->SetContext(m_ActiveScene.get());
@@ -2152,6 +2155,8 @@ namespace Conqueror::Editor
                 glfwShowWindow(window);
         }
         ++m_StartupFrames;
+        if (m_StartupFrames == 1 || m_StartupFrames % 10 == 0)
+            StartupTrace::Mark("start-up frame " + std::to_string(m_StartupFrames) + (m_StartupLayoutFrame >= 0 ? ", layout built" : ", layout not built"));
         // (No full-screen dark backdrop behind the card any more (Liste 4): it was the black screen the user saw when the editor opened. The main window is hidden
         // until its first frame is on screen, so nothing white shows around the card.)
         const bool layoutReady = m_StartupLayoutFrame >= 0 && m_StartupFrames - m_StartupLayoutFrame >= 3;
