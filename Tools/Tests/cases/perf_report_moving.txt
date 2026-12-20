@@ -1,0 +1,10 @@
+# template: basic3d
+# The Performance Report while the camera keeps turning (the TAA history is resampled with a subpixel shift every frame: the expensive path). The file has to
+# hold the frames and the GPU pass table; the TAA / Post Processing numbers of this report are what the moving-camera speed work is measured with.
+timeout 300
+wait 60
+camera_spin 600 0 8 inplace
+gpu perf_report
+wait 400
+gpu expect_perf_report
+quit

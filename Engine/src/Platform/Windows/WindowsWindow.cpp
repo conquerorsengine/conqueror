@@ -8,6 +8,7 @@
 #include "Renderer/Renderer.h"
 #include "Core/ImGui/ImGuiLayer.h"
 #include "Core/Base/NativeDialog.h"
+#include "Core/Base/WindowsSplash.h"
 
 #include <imgui.h>
 
@@ -462,6 +463,11 @@ namespace Conqueror
                 }
 #endif
             glfwShowWindow(m_Window);
+#if defined(CQ_PLATFORM_WINDOWS) && !defined(__EMSCRIPTEN__)
+            // The loading card closes right here, in the same step that shows the editor window (Liste 4: the card never stays next to the editor; closing it a frame
+            // later left it beside the window for 100 ms on a slow laptop and for seconds under a software renderer). Nothing happens without a card.
+            WindowsSplash::Close();
+#endif
         }
 
         if (m_Data.SoftVSync)

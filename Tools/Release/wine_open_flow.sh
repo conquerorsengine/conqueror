@@ -7,7 +7,7 @@ BIN=/home/fazli/.cache/cq-build/win_main/bin
 PROBE=/home/fazli/.cache/cq-harness/work/tools/winprobe/winprobe.exe
 W() { echo "Z:$(echo "$1" | tr / '\\')"; }
 rm -rf "$OUT"; mkdir -p "$OUT/cfg" "$OUT/proj"
-printf 'timeout 600\nwait 20\nhub create_open basic3d WineOpen %s\nwait 600\nquit\n' "$(W "$OUT/proj")" > "$OUT/auto.txt"
+printf 'timeout 600\nwait 20\nhub create_open %s WineOpen %s\nwait 600\nquit\n' "${TEMPLATE:-basic3d}" "$(W "$OUT/proj")" > "$OUT/auto.txt"
 cp -f "$PROBE" "$BIN/winprobe.exe"
 printf 'start /b winprobe.exe %s %s\r\nconquerorslauncher.exe\r\n' "$SECS" "$(W "$OUT/windows.txt")" > "$BIN/open_flow.bat"
 cd "$BIN" || exit 1
