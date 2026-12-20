@@ -50,6 +50,9 @@ jobs:
           echo "-- programs started (hidden or not):"; cat probe/spawned_processes.txt 2>/dev/null || echo "(none)"
           echo "=== log gaps over 1.5 s:"
           for f in $BIN/Conqueror*.log; do echo "--- $f"; python Tools/Release/log_gaps.py "$f" 1.5 2>/dev/null | head -20; done
+          echo "=== start-up trace of the editor (every stage written at once; EXIT = exit() was called, no EXIT after the last stage = killed / crashed):"
+          for f in "$LOCALAPPDATA"/ConquerorsEngine/Logs/ConquerorStartup*.log; do echo "--- $f"; cat "$f" 2>/dev/null; done
+          echo "=== crash dumps:"; ls -la "$LOCALAPPDATA"/ConquerorsEngine/crash_dumps "$BIN"/crash_dumps 2>/dev/null | head -20
           echo "=== shader timing lines of the editor's log (prewarm, links and first draws over 30 ms):"
           grep -a -h "prewarm\|first draw with\|linking program\|First frame shown\|Script runtimes" $BIN/Conqueror*.log | head -80
           ls probe | wc -l
