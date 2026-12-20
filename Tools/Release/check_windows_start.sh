@@ -23,17 +23,17 @@ run_launcher() {   # run_launcher <label>
     CQ_AUTOMATION="$(WIN "$SCRIPT")" timeout 1200 ./conquerorslauncher.exe > "$OUT" 2>&1
     echo "launcher exit code: $?"
     ls -la Conqueror*.log 2>/dev/null || { echo "no log file written"; exit 1; }
-    grep -a -h -E "Graphics backend|Device:" Conqueror.log | head -4
+    grep -a -h -E "Graphics backend|Device:" ConquerorLauncher.log | head -4
     # grep -a: the log can hold bytes that make grep say "binary file matches" and print nothing (0.58 negative test: the check passed with the error in the log)
     if grep -a -h -E "link error|error X[0-9]+|rejected by the driver" Conqueror*.log "$OUT" | head -30 | grep -a .; then
         echo "SHADER ERRORS in the log above"
         exit 1
     fi
-    grep -a -q "TextRenderer initialized" Conqueror.log || { echo "the Launcher did not get past the start"; tail -30 Conqueror.log; exit 1; }
+    grep -a -q "TextRenderer initialized" ConquerorLauncher.log || { echo "the Launcher did not get past the start"; tail -30 ConquerorLauncher.log; exit 1; }
 }
 
 CQ_DXBC_CACHE_DIR="$(WIN "$CACHE")" run_launcher "fills the shader cache"
 echo "shader cache: $(ls "$CACHE" | wc -l) programs"
 run_launcher "the user's first start (shipped cache only)"
-python "$HERE/startup_time.py" Conqueror.log "LauncherLayer: Initialization complete" "$BUDGET" || { echo "the Launcher is too slow to start"; exit 1; }
+python "$HERE/startup_time.py" ConquerorLauncher.log "LauncherLayer: Initialization complete" "$BUDGET" || { echo "the Launcher is too slow to start"; exit 1; }
 echo "the Launcher started, every shader linked, and the first start is fast"

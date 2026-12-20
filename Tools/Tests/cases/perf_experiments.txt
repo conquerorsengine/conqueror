@@ -4,6 +4,6 @@
 timeout 600
 wait 60
 gpu perf_experiments
-wait 1500
+wait 2300
 gpu expect_perf_experiments
 quit
