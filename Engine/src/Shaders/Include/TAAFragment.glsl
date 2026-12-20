@@ -149,6 +149,13 @@ vec3 SampleHistory(vec2 uv)
     vec2 pos = uv * vec2(hsz) - 0.5;
     vec2 base = floor(pos);
     vec2 f = pos - base;
+    // A still camera reads the history at an exact texel centre: every Lanczos weight but the middle one is zero (Lanczos3 snaps to 1 within 1e-4
+    // of a texel, the others are below the half-float history's precision there), so one fetch gives the same value as the 36 + 16 fetches
+    {
+        vec2 r = f - floor(f + 0.5);
+        if (max(abs(r.x), abs(r.y)) < 1e-4)
+            return max(texelFetch(u_History, clamp(ivec2(base + floor(f + 0.5)), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
+    }
     float wx[6], wy[6];
     for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
