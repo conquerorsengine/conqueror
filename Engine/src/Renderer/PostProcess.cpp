@@ -2629,7 +2629,7 @@ namespace Conqueror
     // after NIS and FXAA; full sharpness doubled the flicker in the player view there too (>8 levels 0.33 % -> 1.0 %), half sharpness
     // stayed
     static constexpr float kNISSharpnessScaleFSR = 0.5f;
-    static constexpr float kFSRMotionSharpnessAdd = 0.10f;
+    static constexpr float kFSRMotionSharpnessAdd = 0.13f;
     // 310: TAA + NIS / FSR 1 / CAS: TAAU magnifies, the chosen upscaler only sharpens (after the holder). Half sharpness: 80 / 64 / 62 %
     // of the native FSR AA detail (old TAA + NIS 77 / 58 / 63 %), the gaps between the cubes 0.186 / 0.178 while going back and forth (old
     // 0.337 / 0.306), >8 levels 0.030 % while the camera is still (old 0.377 %). Full sharpness 101 / 80 / 76 % but 0.256 / 0.240 and
