@@ -1,5 +1,5 @@
 ; Conqueror's Engine: the Windows installer (Inno Setup 6). Built by the release workflow:
-;   ISCC /DAppVersion=0.59.6 /DSourceDir=<the extracted editor archive: bin\ + Tools\> /DOutputDir=dist /DIconFile=<Conqueror.ico> windows.iss
+;   ISCC /DAppVersion=0.59.7 /DSourceDir=<the extracted editor archive: bin\ + Tools\> /DOutputDir=dist /DIconFile=<Conqueror.ico> windows.iss
 ; Installs for the current user without administrator rights by default (the user can pick "for all users" in the dialog). The start
 ; menu entry opens the Launcher (conquerorslauncher.exe), the project hub.
 
