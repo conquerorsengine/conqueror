@@ -2157,8 +2157,8 @@ namespace Conqueror::Editor
                 glfwShowWindow(window);
         }
         ++m_StartupFrames;
-        if (m_StartupFrames == 1 || m_StartupFrames % 10 == 0)
-            StartupTrace::Mark("start-up frame " + std::to_string(m_StartupFrames) + (m_StartupLayoutFrame >= 0 ? ", layout built" : ", layout not built"));
+        // Every start-up frame (the card waits for them): the trace shows what each one costs together with the shader links / first draws inside it
+        StartupTrace::Mark("start-up frame " + std::to_string(m_StartupFrames) + (m_StartupLayoutFrame >= 0 ? ", layout built" : ", layout not built"));
         // (No full-screen dark backdrop behind the card any more (Liste 4): it was the black screen the user saw when the editor opened. The main window is hidden
         // until its first frame is on screen, so nothing white shows around the card.)
         const bool layoutReady = m_StartupLayoutFrame >= 0 && m_StartupFrames - m_StartupLayoutFrame >= 3;

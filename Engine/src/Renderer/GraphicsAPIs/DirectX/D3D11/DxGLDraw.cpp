@@ -2,6 +2,7 @@
 
 #include "DxGL.h"
 #include "Core/Logging/Log.h"
+#include "Core/Debug/StartupTrace.h"
 
 #include <algorithm>
 #include <chrono>
@@ -518,6 +519,8 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         DrawImplInner(mode, first, count, instances, indexed, indexType, indices, baseVertex, ind);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         s_TotalMs += ms;
+        if (ms > 30.0)
+            StartupTrace::Mark("  first draw " + (p->Label.empty() ? std::to_string(p->Id) : p->Label) + " " + std::to_string((int)ms) + " ms");
         if (ms > 30.0)
             CQ_CORE_INFO("[DxGL] first draw with program {0} took {1:.0f} ms (the driver compiles the shader; first draws so far: {2:.0f} ms)",
                          p->Label.empty() ? std::to_string(p->Id) : p->Label, ms, s_TotalMs);

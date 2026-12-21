@@ -3,7 +3,6 @@
 #include "DxShaderPrewarm.h"
 
 #include "Core/Logging/Log.h"
-#include "Core/Debug/StartupTrace.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -81,11 +80,6 @@ namespace Conqueror::DxGL
             Prewarm& p = P();
             // Below the main thread: the window, the scripts and the project load come first
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-            // The editor's start (liste 4: on a laptop the card sometimes closed and the editor never opened, a silent process death in the scene load
-            // with these threads compiling in the graphics driver): the workers begin once the editor has shown its first frame (the Launcher's own prewarm,
-            // which ran while the project was chosen, and the driver's disk cache have the programs ready for the start itself); 30 s at most
-            for (int waited = 0; StartupTrace::StartingUp() && !p.Stop.load() && waited < 600; ++waited)
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
             for (;;)
             {
                 if (p.Stop.load())

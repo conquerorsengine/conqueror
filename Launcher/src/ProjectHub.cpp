@@ -213,10 +213,15 @@ namespace Conqueror::Editor
         // User folder: on Windows the Known Folder (FOLDERID_Profile = C:\Users\<name>; not the HOME that Git Bash / MSYS set),
         // $HOME on Linux / macOS / BSD. Unity Hub and Unreal also take the default location from the user folder.
         if (const std::string home = Platform::GetUserHomeDirectory(); !home.empty())
-            m_DefaultLocation = (fs::path(home) / "ConquerorProjects").string();
+            m_DefaultLocation = (fs::path(home) / "ConquerorsProjects").string();
         else
             m_DefaultLocation = (fs::current_path() / "Projects").string();
+        const std::string oldBuiltInLocation = fs::path(Platform::GetUserHomeDirectory()).empty() ? std::string() : (fs::path(Platform::GetUserHomeDirectory()) / "ConquerorProjects").string();
         LoadConfig();
+        // The built-in default folder is ConquerorsProjects now (like the ConquerorsEngine data folder); a saved location that is still the old built-in one moves to it
+        // (the projects already in the list keep their own paths; a folder the user chose himself is never changed)
+        if (!oldBuiltInLocation.empty() && fs::path(m_DefaultLocation) == fs::path(oldBuiltInLocation))
+            m_DefaultLocation = (fs::path(Platform::GetUserHomeDirectory()) / "ConquerorsProjects").string();
         m_NewLocation = m_DefaultLocation;
         RefreshProjectStates();
 

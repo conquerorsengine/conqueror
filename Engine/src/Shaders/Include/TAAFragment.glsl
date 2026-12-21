@@ -172,25 +172,24 @@ vec3 SampleHistory(vec2 uv)
     vec3 sum = vec3(0.0);
     float wsum = 0.0;
     ivec2 b = ivec2(base);
+    // Ringing prevention: the negative lobes produce an under / overshoot at a sharp edge (the wall top / sky); the result
+    // is limited to the range of the history pixels of the inner 4x4 footprint (the sharpness is kept, no dark / bright
+    // line accumulates at the edge; a 4x4 footprint instead of 2x2 keeps the peak darkness of a thin line falling between two texels, a large
+    // overshoot is still clipped). The inner 4x4 are 16 of the 36 texels read for the sum: the range is taken from the same fetches (the same
+    // values as reading them again, 16 fetches fewer per pixel while the camera moves)
+    vec3 lo = vec3(1e9), hi = vec3(-1e9);
     for (int j = 0; j < 6 * u_LoopOne; ++j)
     for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
         float w = wx[i] * wy[j];
-        sum += Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0))) * w;
-        wsum += w;
-    }
-    // Ringing prevention: the negative lobes produce an under / overshoot at a sharp edge (the wall top / sky); the result
-    // is limited to the range of the 4 history pixels in the bilinear footprint (the sharpness is kept, no dark / bright
-    // line accumulates at the edge)
-    // A 4x4 inner footprint (instead of 2x2): the peak darkness of a thin line falling between two texels is kept, a large
-    // overshoot is still clipped
-    vec3 lo = vec3(1e9), hi = vec3(-1e9);
-    for (int j = 1; j <= 4 * u_LoopOne; ++j)
-    for (int i = 1; i <= 4 * u_LoopOne; ++i)
-    {
         vec3 t = Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0)));
-        lo = min(lo, t);
-        hi = max(hi, t);
+        sum += t * w;
+        wsum += w;
+        if (i >= 1 && i <= 4 && j >= 1 && j <= 4)
+        {
+            lo = min(lo, t);
+            hi = max(hi, t);
+        }
     }
     return Expand(clamp(max(sum / max(wsum, 1e-4), vec3(0.0)), lo, hi));
 }

@@ -6,6 +6,7 @@
 
 #include "DxGL.h"
 #include "Core/Logging/Log.h"
+#include "Core/Debug/StartupTrace.h"
 
 #include <chrono>
 
@@ -88,6 +89,8 @@ namespace Conqueror::DxGL
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - linkStart).count();
             static double s_TotalMs = 0.0;
             s_TotalMs += ms;
+            if (ms > 30.0)
+                StartupTrace::Mark("  shader link " + (p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label) + " " + std::to_string((int)ms) + " ms");
             if (ms > 30.0)
                 CQ_CORE_INFO("[DxGL] linking program {0} took {1:.0f} ms (translation {2:.0f} ms = source patching, SPIR-V and reflection {3:.0f} + SPIRV-Cross {4:.0f} + HLSL compiler or its cache {5:.0f}; Direct3D objects {6:.0f} ms; links so far: {7:.0f} ms)",
                              p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms,
