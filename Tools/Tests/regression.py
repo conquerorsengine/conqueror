@@ -167,7 +167,51 @@ def run_editor(script, project, env=None):
     else:
         code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
     result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
+    if "DONE failures=" not in result:
+        death_report(script, code, out, project)
     return code, result
+
+
+PRINT_LOCK = threading.Lock()
+
+
+def tail_lines(path, n):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().splitlines()[-n:]
+    except OSError:
+        return []
+
+
+def death_report(script, code, out, project=None):
+    # The editor ended before its automation finished (a crash, a kill, a timeout): what is needed to find the cause is printed at once
+    # and kept next to the script (<script>.death.txt), before the next case's editor overwrites the logs: the exit code (Windows:
+    # 0xC0000005 access violation, 0xC0000374 heap corruption, 0xC0000409 fast fail / stack buffer overrun, 0xC00000FD stack overflow),
+    # the start-up trace (Windows, every stage written at once), the end of the editor's log and the crash dumps
+    lines = [f"=== the editor ended before its automation finished: {os.path.basename(script)}",
+             f"exit code: {code} (0x{code & 0xFFFFFFFF:08X})"]
+    if out and out.strip():
+        lines += ["--- process output (end):"] + out.strip().splitlines()[-150:]
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        trace = os.path.join(local, "ConquerorsEngine", "Logs", "ConquerorStartup.log")
+        lines += [f"--- {trace}:"] + tail_lines(trace, 40)
+    lines += ["--- Conqueror.log (end):"] + tail_lines(os.path.join(BIN, "Conqueror.log"), 40)
+    for dumps in ([os.path.join(project, "crash_dumps")] if project else []) + ([os.path.join(local, "ConquerorsEngine", "crash_dumps")] if local else []) + [os.path.join(BIN, "crash_dumps")]:
+        if os.path.isdir(dumps):
+            found = sorted(os.listdir(dumps), key=lambda f: os.path.getmtime(os.path.join(dumps, f)))[-5:]
+            lines += [f"--- {dumps}: " + ", ".join(found)]
+            for f in found:
+                if f.endswith(".txt"):
+                    lines += tail_lines(os.path.join(dumps, f), 40)
+    text = "\n".join(lines) + "\n"
+    try:
+        with open(script + ".death.txt", "w", encoding="utf-8") as f:
+            f.write(text)
+    except OSError:
+        pass
+    with PRINT_LOCK:
+        print(text, flush=True)
 
 
 def run_hub(script, name, env=None):
