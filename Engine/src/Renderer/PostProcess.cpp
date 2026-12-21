@@ -2640,6 +2640,10 @@ namespace Conqueror
     // stayed
     static constexpr float kNISSharpnessScaleFSR = 0.5f;
     static constexpr float kFSRMotionSharpnessAdd = 0.13f;
+    // Liste 3 item 8: inside surfaces (no sky / depth step in the 3x3, FSR2GL::SetRcasInterior) the motion add is larger: the detail lost to
+    // the history resampling is there, while silhouettes keep kFSRMotionSharpnessAdd (a larger add there brings out their stair steps,
+    // fsr_wall_top_steps)
+    static constexpr float kFSRMotionSharpnessAddInterior = 0.25f;
     // 310: TAA + NIS / FSR 1 / CAS: TAAU magnifies, the chosen upscaler only sharpens (after the holder). Half sharpness: 80 / 64 / 62 %
     // of the native FSR AA detail (old TAA + NIS 77 / 58 / 63 %), the gaps between the cubes 0.186 / 0.178 while going back and forth (old
     // 0.337 / 0.306), >8 levels 0.030 % while the camera is still (old 0.377 %). Full sharpness 101 / 80 / 76 % but 0.256 / 0.240 and
@@ -3377,6 +3381,7 @@ namespace Conqueror
             // 0.198 / 0.173, 0.101 %)
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
             prm.Sharpness = FSRMotionSharpness(upSharp);
+            FSR2GL::SetRcasInterior(prm.Sharpen ? std::min(1.0f, upSharp + kFSRMotionSharpnessAddInterior * m_FSRNisMotion) : 0.0f);
             // 399: the exact depth (TAAU's object, at display resolution) for FSR 2's edges; the opaque draws are recorded for it from the
             // next frame. Rendered every frame: reusing it while the camera stood still (as TAAU does) left the first frame after a
             // mouse-wheel zoom in the Viewport with the pyramid missing
@@ -3415,6 +3420,7 @@ namespace Conqueror
             const bool fsrDispatched = m_FSR2->Dispatch(prm);
             FSR2GL::SetMagnify(nullptr, nullptr, 1.0f);
             FSR2GL::SetExactEdge(0, 0, 0, 0.0f, 0.0f);
+            FSR2GL::SetRcasInterior(0.0f);
             FSR2GL::SetFogDelta(0);
             FSR2GL::SetSkyDepth(0, false);
             FSR2GL::SetLightingFreeze(false, 0);

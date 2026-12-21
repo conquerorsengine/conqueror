@@ -1,8 +1,8 @@
 # template: fps
-# Liste 3 item 8 for FSR AA + NIS (AA 26 + upscaler 3): walking / still mean was 0.904 (min 0.863) because FSR 2 resamples its history while moving; its RCAS sharpness now rises by 0.13 while the camera moves (PostProcess FSRMotionSharpness): 0.931 (min 0.890), SSAA 1.059; 0.16 pushes fsr_wall_top_steps over its limit (62.6 > 62), 0.13 passes (61.7); limit 0.91
+# Liste 3 item 8 for FSR AA + NIS (AA 26 + upscaler 3): walking / still mean was 0.904 (min 0.863) because FSR 2 resamples its history while moving; RCAS sharpness +0.10 / +0.13 while moving gave 0.924 / 0.931 (0.16 pushed fsr_wall_top_steps over its limit). 2026-12-21: the loss is inside surfaces (texture and tile lines 0.914 of the still image) while silhouettes against the sky rise to 1.19 (their stair steps), so RCAS now adds 0.25 while moving to the pixels without the sky or a depth step in their 5x5 (FSR2GL::SetRcasInterior) and keeps +0.13 at silhouettes: walking / still 0.955 (min 0.915), the still image unchanged (its high frequency identical), fsr_wall_top_steps unchanged; SSAA 1.059; limit 0.95
 # The ratio of the wall top high frequency in every walking frame to that of the last still frame.
 # The ratio of the high frequency (second difference) of the wall edge region in every walking frame to that of the last still frame; the smallest ratio is reported.
-# check: python3 -I {dir}/checks/hf_ratio.py {work} walk8_fsraa 0.91
+# check: python3 -I {dir}/checks/hf_ratio.py {work} walk8_fsraa 0.95
 timeout 900
 fixed_step 60
 wait 60

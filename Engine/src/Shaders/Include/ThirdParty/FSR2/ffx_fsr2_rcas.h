@@ -62,17 +62,57 @@ FfxBoolean CqSkyOnly(FfxInt32x2 iPxPos)
 }
 #endif
 
+#if defined(FFX_GLSL)
+// Conqueror Engine change (Liste 3 item 8): while the camera moves FSR 2 resamples its history every frame; inside surfaces (texture and tile
+// lines) the high frequency fell to 0.914 of the still image (FSR AA + NIS walking toward the FPS template's north-east corner) while
+// silhouettes against the sky rose to 1.19 (their stair steps show more). The engine raises the sharpness inside surfaces more than at
+// silhouettes: a pixel whose 5x5 output neighbourhood has the sky or a depth step (distance ratio over 5 %) keeps the dispatch's sharpness,
+// the rest uses cbCq.fCqRcas.x (the same lobe scale encoding as RCASConfig().x). The same layout as ffx_fsr2_accumulate.h
+layout (set = 1, binding = 60, std140) uniform cbCq_t
+{
+    FfxInt32 iCqLightingFreeze;
+    FfxInt32 iCqCameraMoving;
+    FfxInt32 iCqFogDelta;
+    FfxInt32 iCqMagnify;
+    mat4 mCqInvViewProj;
+    mat4 mCqPrevViewProj;
+    FfxFloat32x4 fCqProjScale;
+    FfxFloat32x4 fCqRcas;
+} cbCq;
+
+FfxBoolean CqRcasEdge(FfxInt32x2 iPxPos)
+{
+    const FfxFloat32x2 fScale = FfxFloat32x2(RenderSize()) / FfxFloat32x2(DisplaySize());
+    FfxFloat32 fNear = 1e30f, fFar = 0.0f;
+    for (FfxInt32 k = 0; k < 25; ++k)
+    {
+        const FfxInt32x2 iOut = iPxPos + FfxInt32x2(k % 5 - 2, k / 5 - 2);
+        const FfxInt32x2 iRender = clamp(FfxInt32x2((FfxFloat32x2(iOut) + 0.5f) * fScale), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
+        const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iRender, 0).r;
+        if (fDepth >= 1.0f)
+            return true;
+        const FfxFloat32 fDistance = cbCq.fCqProjScale.w / (fDepth * 2.0f - 1.0f + cbCq.fCqProjScale.z);
+        fNear = min(fNear, fDistance);
+        fFar = max(fFar, fDistance);
+    }
+    return fFar > fNear * 1.05f + 0.02f;
+}
+#endif
+
 void CurrFilter(FFX_MIN16_U2 pos)
 {
+    FfxUInt32x4 uRcasConfig = RCASConfig();
 #if defined(FFX_GLSL)
     if (CqSkyOnly(FfxInt32x2(pos)))
     {
         WriteUpscaledOutput(pos, UnprepareRgb(PrepareRgb(LoadRCAS_Input(FfxInt32x2(pos)).rgb, Exposure(), PreExposure()), Exposure()));
         return;
     }
+    if (cbCq.fCqRcas.x > 0.0f && !CqRcasEdge(FfxInt32x2(pos)))
+        uRcasConfig.x = ffxAsUInt32(cbCq.fCqRcas.x);
 #endif
     FfxFloat32x3 c;
-    FsrRcasF(c.r, c.g, c.b, pos, RCASConfig());
+    FsrRcasF(c.r, c.g, c.b, pos, uRcasConfig);
 
     c = UnprepareRgb(c, Exposure());
 

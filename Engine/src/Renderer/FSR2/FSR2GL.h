@@ -43,4 +43,10 @@ namespace Conqueror::FSR2GL
     // 399: the exact depth at display resolution (ExactDepth: range RG near / far view distance, share R, wide RG over 5 x 5) and the
     // projection's (2,2) / (3,2) elements; the accumulation pass rebuilds this frame's colour at depth edges from it. range 0: off
     void SetExactEdge(uint32_t range, uint32_t share, uint32_t wide, float projZx, float projZy);
+    // Liste 3 item 8: RCAS's sharpness (0..1, the same scale as the dispatch's sharpness) for the pixels inside surfaces: while the camera
+    // moves FSR 2 resamples its history every frame and the detail inside surfaces (texture and tile lines) loses ~9 % of its high
+    // frequency, while silhouettes against the sky / a farther surface do not (they rather show their stair steps more). Pixels with the sky
+    // or a depth step in their 3x3 keep the dispatch's sharpness. 0: off (every pixel the dispatch's sharpness). Turned off with 0 after the
+    // dispatch
+    void SetRcasInterior(float sharpness);
 }

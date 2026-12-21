@@ -40,6 +40,7 @@ layout (set = 1, binding = 60, std140) uniform cbCq_t
     mat4 mCqPrevViewProj;       // 369: the previous frame's view-projection
     FfxFloat32x4 fCqProjScale;  // 369: x = this frame's focal length / the previous frame's (zoom by field of view); 399: y = 1: the
                                 // exact depth is bound (r_cq_exact_*), z / w = the projection's (2,2) / (3,2) (distance = w / (z_ndc + z))
+    FfxFloat32x4 fCqRcas;       // Liste 3 item 8: x = RCAS's lobe scale inside surfaces (0: off), used by the RCAS pass (ffx_fsr2_rcas.h)
 } cbCq;
 // Conqueror Engine change (367): distance fog grows with the camera's distance and the history carries the previous camera's fog
 // amount; flying back, the pyramid's faces lagged ~2 levels darker and brightened after stopping. The engine's composite writes the

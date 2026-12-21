@@ -31,6 +31,7 @@ namespace Conqueror::FSR2GL
         bool s_CqParticleFreeze = false;   // 397
         GLuint s_CqFreezeMask = 0;   // does not clash with the engine's UBO bindings (0 frame, 1 lights, 7 post-processing)
         GLuint s_CqSkyDepth = 0;     // 366: the scene depth (internal resolution, sky 1.0); 0: the sky is ignored
+        float s_CqRcasInterior = 0.0f;   // Liste 3 item 8: RCAS sharpness inside surfaces (0: off)
         bool s_CqCameraMoving = false;   // 366: the camera moved this frame (the accumulation pass's sky path)
         GLuint s_CqFogDelta = 0;         // 367: the change of the fog relative to the previous camera (internal resolution); 0: none
         bool s_CqMagnify = false;        // 369: the camera moved, the upscaling matrices are valid
@@ -704,7 +705,10 @@ namespace Conqueror::FSR2GL
             }
             GLint blocks = 0;
             glGetProgramInterfaceiv(program, GL_UNIFORM_BLOCK, GL_ACTIVE_RESOURCES, &blocks);
-            for (GLint b = 0; b < blocks && b < FFX_MAX_NUM_CONST_BUFFERS; ++b)
+            // Every block is looked at: the engine's own cbCq can be the third block of a pass (RCAS: cbFSR2, cbRCAS, cbCq); the SDK's limit
+            // applies to the SDK's constant buffers only (with "b < FFX_MAX_NUM_CONST_BUFFERS" a pass with three blocks left one of them
+            // unbound and wrote a black image)
+            for (GLint b = 0; b < blocks; ++b)
             {
                 char nameBuf[256];
                 glGetProgramResourceName(program, GL_UNIFORM_BLOCK, (GLuint)b, sizeof(nameBuf), nullptr, nameBuf);
@@ -717,7 +721,9 @@ namespace Conqueror::FSR2GL
                     p->HasCq = true;
                     continue;
                 }
-                const GLuint binding = kUniformBufferBase + (GLuint)b;
+                if (cbNames.size() >= FFX_MAX_NUM_CONST_BUFFERS)
+                    continue;
+                const GLuint binding = kUniformBufferBase + (GLuint)cbNames.size();
                 glUniformBlockBinding(program, (GLuint)b, binding);
                 cbNames.push_back(bname);
                 p->Cbs.push_back(binding);
@@ -871,10 +877,10 @@ namespace Conqueror::FSR2GL
                 if (!c->CqUbo)
                 {
                     glCreateBuffers(1, &c->CqUbo);
-                    glNamedBufferData(c->CqUbo, 160, nullptr, GL_DYNAMIC_DRAW);
+                    glNamedBufferData(c->CqUbo, 176, nullptr, GL_DYNAMIC_DRAW);
                 }
-                // std140 cbCq: 4 ints, two mat4 (369), vec4 (369)
-                struct { int32_t Flags[4]; float InvViewProj[16]; float PrevViewProj[16]; float ProjScale[4]; } data = {};
+                // std140 cbCq: 4 ints, two mat4 (369), vec4 (369), vec4 (Liste 3 item 8: RCAS inside surfaces)
+                struct { int32_t Flags[4]; float InvViewProj[16]; float PrevViewProj[16]; float ProjScale[4]; float Rcas[4]; } data = {};
                 data.Flags[0] = (s_CqFreeze ? 1 : 0) | (s_CqParticleFreeze ? 2 : 0);
                 data.Flags[1] = (s_CqCameraMoving && s_CqSkyDepth) ? 1 : 0;
                 data.Flags[2] = s_CqFogDelta ? 1 : 0;
@@ -885,7 +891,10 @@ namespace Conqueror::FSR2GL
                 data.ProjScale[1] = (s_CqExactRange && s_CqSkyDepth) ? 1.0f : 0.0f;   // 399
                 data.ProjScale[2] = s_CqProjZ[0];
                 data.ProjScale[3] = s_CqProjZ[1];
-                static_assert(sizeof(data) == 160, "cbCq layout");
+                // RCAS's lobe scale for the pixels inside surfaces: the SDK maps a sharpness s to exp2(-(2 - 2 s)) (ffx_fsr2.cpp, FsrRcasCon); the
+                // edge test needs the scene depth (r_cq_sky_depth) and the projection's z elements
+                data.Rcas[0] = (s_CqRcasInterior > 0.0f && s_CqSkyDepth && s_CqProjZ[1] != 0.0f) ? std::exp2(-(2.0f - 2.0f * std::min(s_CqRcasInterior, 1.0f))) : 0.0f;
+                static_assert(sizeof(data) == 176, "cbCq layout");
                 glNamedBufferSubData(c->CqUbo, 0, sizeof(data), &data);
                 glBindBufferBase(GL_UNIFORM_BUFFER, kCqUniformBinding, c->CqUbo);
             }
@@ -995,6 +1004,11 @@ namespace Conqueror::FSR2GL
     {
         s_CqSkyDepth = (GLuint)depth;
         s_CqCameraMoving = cameraMoving;
+    }
+
+    void SetRcasInterior(float sharpness)
+    {
+        s_CqRcasInterior = sharpness;
     }
 
     void SetFogDelta(uint32_t texture)
