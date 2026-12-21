@@ -2085,9 +2085,11 @@ namespace Conqueror
         // Supersampling draws at a resolution higher than native: no upscaler is used then
         if (!AntiAliasing::IsSupersampling(aa))
             m_Upscaler = AntiAliasing::ResolveUpscalerForThisSystem(plan.Upscaler);
-        // Dynamic Resolution: with TAA and no upscaler, the temporal upscaler TAAU brings the lower internal resolution back to the output size
+        // Dynamic Resolution: with TAA and no upscaler, a temporal upscaler brings the lower internal resolution back to the output size. SGSR 2 (one
+        // fragment pass at the output size) costs about half of what the game view cost at native resolution on the RX 580 (2.8 ms against 5.7 ms at a
+        // scale of 0.5), TAAU 4.1 ms (it draws the exact depth again at the output size), FSR 2 4.5 ms; every spatial upscaler on top of TAA 5.4 ms or more
         if (m_DynamicResolutionAllowed && DynamicResolution::Active() && m_Upscaler == UpscalerMode::None && aa == AntiAliasingMode::TAA && !camera.Orthographic)
-            m_Upscaler = UpscalerMode::TAAU;
+            m_Upscaler = UpscalerMode::SGSR2;
         // No jitter with an orthographic camera: spatial FSR 1 instead of a temporal upscaler
         if (camera.Orthographic && (IsLDRTemporalUpscaler(m_Upscaler) || m_Upscaler == UpscalerMode::FSR2 || m_Upscaler == UpscalerMode::DLSS ||
                                     m_Upscaler == UpscalerMode::XeSS || m_Upscaler == UpscalerMode::MetalFX))
