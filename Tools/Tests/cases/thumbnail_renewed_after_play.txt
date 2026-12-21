@@ -1,0 +1,15 @@
+# template: fps
+# Liste 1 (photo 110): the opening card showed the project picture blurry because a project made from a template has the template's small preview (384 x 216).
+# When the game stops, a small picture is renewed from the Game view's last frame at 960 x 540. The test removes the picture and marks it small (as the editor does when it
+# reads a width under 900 at its start), plays, stops, and expects a 960 pixel wide picture.
+timeout 400
+fixed_step 60
+wait 60
+thumbnail_test prepare
+focus Game
+play
+wait 120
+stop
+wait 30
+thumbnail_test expect 960
+quit

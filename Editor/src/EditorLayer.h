@@ -143,6 +143,7 @@ namespace Conqueror::Editor
         void UpdatePrefabStage(float dt);
         void DrawPrefabStageHeader();
         bool m_StartupSettled = false;
+        bool m_ThumbnailSmall = false;   // the project's Hub / start-card picture is small (a template's preview): renewed from the Game view once it has a real frame
         int m_StartupFrames = 0, m_StartupStableFrames = 0, m_StartupLayoutFrame = -1;
         float m_StartupLastW = 0.0f, m_StartupLastH = 0.0f;
         int m_StartupSplashCloseIn = 0;   // 270: the frame counter for closing the splash window after the editor appears
@@ -214,7 +215,7 @@ namespace Conqueror::Editor
         void DrawUnsavedChangesPopup();
         bool OnCloseRequested() override;
         void LoadRuntimeScene(const std::filesystem::path& path);
-        void WriteThumbnail();
+        bool WriteThumbnail(bool gameViewOnly = false);
         
         // Project operations
         void NewProject();

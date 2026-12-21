@@ -2144,6 +2144,7 @@ namespace Conqueror::Editor
             // shows in between) (270)
             if (m_StartupSplashCloseIn > 0 && --m_StartupSplashCloseIn == 0)
                 LoadingScreen::Finish();
+
             return;
         }
         // The main window starts hidden (only the splash window is visible while the project loads): shown on the first
@@ -2172,6 +2173,22 @@ namespace Conqueror::Editor
                     Application::Get().GetWindow().Show();   // Windows: applied after this frame's swap
             }
             StartupTrace::Mark("DONE (editor first frame shown)");
+            if (!Automation::IsActive())
+            {
+                // The picture's width from the PNG header (big-endian at byte 16)
+                const auto dir = Project::GetActiveProjectDirectory();
+                uint32_t pictureWidth = 0;
+                if (!dir.empty())
+                {
+                    std::ifstream png(dir / "Library" / "thumbnail.png", std::ios::binary);
+                    unsigned char head[24] = {};
+                    if (png.read(reinterpret_cast<char*>(head), 24))
+                        pictureWidth = ((uint32_t)head[16] << 24) | ((uint32_t)head[17] << 16) | ((uint32_t)head[18] << 8) | head[19];
+                    // The picture on the start card and in the Hub is the project's Library/thumbnail.png; a project made from a template has the template's small
+                    // preview (384 x 216) which the card stretched blurry (Liste 1, photo 110): it is renewed at 960 x 540 from the Game view when the game is stopped
+                    m_ThumbnailSmall = pictureWidth < 900;
+                }
+            }
             CQ_CORE_INFO("[Editor] First frame shown after {0} frames (layout built at frame {1}, window {2}x{3})", m_StartupFrames,
                          m_StartupLayoutFrame, (int)m_StartupLastW, (int)m_StartupLastH);
             if (Automation::IsActive())
@@ -3442,6 +3459,9 @@ namespace Conqueror::Editor
         
         if (!editorState.IsEditing())
         {
+            // The Game view still holds the last frame of the play: a small project picture is renewed from it (sharp start card / Hub card)
+            if (m_ThumbnailSmall && WriteThumbnail(true))
+                m_ThumbnailSmall = false;
             // Unity: the open AssetBundles close when Play ends
             AssetBundles::UnloadAll();
             // Save the selected entity's UUID (before the runtime scene is deleted)
@@ -5154,21 +5174,21 @@ namespace Conqueror::Editor
         }
     }
 
-    void EditorLayer::WriteThumbnail()
+    bool EditorLayer::WriteThumbnail(bool gameViewOnly)
     {
         // For the Hub project card: the game camera's last frame (otherwise the scene view)
         auto projectDir = Project::GetActiveProjectDirectory();
         if (projectDir.empty())
-            return;
+            return false;
         std::shared_ptr<Framebuffer> fb;
         if (m_GamePanel && m_GamePanel->HasCamera() && m_GamePanel->GetViewportSize().x > 1.0f && m_GamePanel->GetViewportSize().y > 1.0f)
             fb = m_GamePanel->GetFramebuffer();
-        else if (m_ViewportPanel && m_ViewportPanel->GetViewportSize().x > 1.0f && m_ViewportPanel->GetViewportSize().y > 1.0f)
+        else if (!gameViewOnly && m_ViewportPanel && m_ViewportPanel->GetViewportSize().x > 1.0f && m_ViewportPanel->GetViewportSize().y > 1.0f)
             fb = m_ViewportPanel->GetFramebuffer();
         if (!fb)
-            return;
+            return false;
         const auto& spec = fb->GetSpecification();
-        WriteProjectThumbnail(fb->GetColorAttachmentRendererID(0), spec.Width, spec.Height, projectDir / "Library" / "thumbnail.png");
+        return WriteProjectThumbnail(fb->GetColorAttachmentRendererID(0), spec.Width, spec.Height, projectDir / "Library" / "thumbnail.png");
     }
 
     void EditorLayer::SaveSceneAs()
@@ -5436,6 +5456,27 @@ namespace Conqueror::Editor
             }
             err = "unknown pathtracer command " + a[1];
             return false;
+        });
+        Automation::RegisterCommand("thumbnail_test", [this](const Args& a, std::string& err) {
+            // thumbnail_test prepare: removes the project's picture and marks it small (as a template project's); thumbnail_test expect <width>: its width now
+            const auto dir = Project::GetActiveProjectDirectory();
+            if (a.size() < 2 || dir.empty()) { err = "thumbnail_test prepare | expect <width>"; return false; }
+            const auto file = dir / "Library" / "thumbnail.png";
+            if (a[1] == "prepare")
+            {
+                std::error_code ec;
+                std::filesystem::remove(file, ec);
+                m_ThumbnailSmall = true;
+                return true;
+            }
+            uint32_t width = 0;
+            std::ifstream png(file, std::ios::binary);
+            unsigned char head[24] = {};
+            if (png.read(reinterpret_cast<char*>(head), 24))
+                width = ((uint32_t)head[16] << 24) | ((uint32_t)head[17] << 16) | ((uint32_t)head[18] << 8) | head[19];
+            Automation::Report("THUMBNAIL width = " + std::to_string(width));
+            if (a.size() < 3 || width != (uint32_t)std::atoi(a[2].c_str())) { err = "thumbnail width " + std::to_string(width); return false; }
+            return true;
         });
         Automation::RegisterCommand("expect_dynamic_resolution", [](const Args& a, std::string& err) {
             // expect_dynamic_resolution <below|equal> <scale>: the Dynamic Resolution scale now (see DynamicResolution.h); also reports the measured GPU ms
