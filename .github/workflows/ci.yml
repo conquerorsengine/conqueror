@@ -42,6 +42,15 @@ jobs:
           export CQ_REGRESSION_BIN="$PWD/build/bin"
           xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@vulkan
 
+  model-import-asan:
+    name: Model import (AddressSanitizer, every model in the repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: The bundled Assimp built with AddressSanitizer imports every model with the editor's flags (an out-of-bounds read killed the Windows editor)
+        run: bash Tools/Tests/model_import_asan.sh build-asan-assimp
+
   linux-arm64:
     name: Linux ARM64 (GCC 14, editor + player; Raspberry Pi 4 / 5, ARM laptops)
     runs-on: ubuntu-24.04-arm

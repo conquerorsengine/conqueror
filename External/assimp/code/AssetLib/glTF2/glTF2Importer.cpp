@@ -449,9 +449,13 @@ template <typename T>
 aiColor4D *GetVertexColorsForType(Ref<Accessor> input, std::vector<unsigned int> *vertexRemappingTable) {
     constexpr float max = std::numeric_limits<T>::max();
     aiColor4t<T> *colors;
-    input->ExtractData(colors, vertexRemappingTable);
-    auto output = new aiColor4D[input->count];
-    for (size_t i = 0; i < input->count; i++) {
+    // Conqueror Engine change: ExtractData returns the number of colours it extracted, which is the remapping table's size when one is given
+    // (fewer than the accessor's count); reading input->count of them read past the end of the array (AddressSanitizer: heap-buffer-overflow).
+    // On Windows the editor died with an access violation here in about one start in four while opening the FPS template (Arms_Male.glb), when
+    // the array happened to end at a page boundary
+    const size_t count = input->ExtractData(colors, vertexRemappingTable);
+    auto output = new aiColor4D[count];
+    for (size_t i = 0; i < count; i++) {
         output[i] = aiColor4D(
                 colors[i].r / max, colors[i].g / max,
                 colors[i].b / max, colors[i].a / max);
