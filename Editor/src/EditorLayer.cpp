@@ -3105,11 +3105,11 @@ namespace Conqueror::Editor
             // In Prefab Mode the root row is the prefab's name (Unity)
             m_HierarchyPanel->SetSceneName(m_PrefabStage.Active ? m_PrefabStage.Path.stem().string()
                                            : m_CurrentScenePath.empty() ? std::string("Untitled") : m_CurrentScenePath.stem().string());
-            m_HierarchyPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("HierarchyPanel ImGui"); m_HierarchyPanel->OnImGuiRender(); }
         }
 
         if (m_ShowInspector && m_InspectorPanel)
-            m_InspectorPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("InspectorPanel ImGui"); m_InspectorPanel->OnImGuiRender(); }
 
         if (m_ShowLighting && m_LightingPanel)
             m_LightingPanel->OnImGuiRender(&m_ShowLighting);
@@ -3226,10 +3226,10 @@ namespace Conqueror::Editor
         AddonHost::Get().DrawPanels();
 
         if (m_ShowProjectSettings && m_ProjectSettingsPanel)
-            m_ProjectSettingsPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("ProjectSettingsPanel ImGui"); m_ProjectSettingsPanel->OnImGuiRender(); }
 
         if (m_ShowContentBrowser && m_ContentBrowserPanel)
-            m_ContentBrowserPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("ContentBrowserPanel ImGui"); m_ContentBrowserPanel->OnImGuiRender(); }
         else if (m_ContentBrowserPanel)
             m_ContentBrowserPanel->ImportPendingDrops();   // files dropped while the panel is closed are imported too
 
@@ -3243,23 +3243,23 @@ namespace Conqueror::Editor
 
 
         if (m_AnimatorPanel)
-            m_AnimatorPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("AnimatorPanel ImGui"); m_AnimatorPanel->OnImGuiRender(); }
 
         if (m_ShowShaderGraph && m_ShaderEditorPanel)
-            m_ShaderEditorPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("ShaderEditorPanel ImGui"); m_ShaderEditorPanel->OnImGuiRender(); }
         ObjectPicker::Draw();
 
         if (m_CodeEditorPanel && m_CodeEditorPanel->GetIsOpen())
         {
-            m_CodeEditorPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("CodeEditorPanel ImGui"); m_CodeEditorPanel->OnImGuiRender(); }
         }
 
         if (m_VisualScriptPanel && m_VisualScriptPanel->GetIsOpen())
-            m_VisualScriptPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("VisualScriptPanel ImGui"); m_VisualScriptPanel->OnImGuiRender(); }
         if (m_NodeAssetPanel && m_NodeAssetPanel->GetIsOpen())
-            m_NodeAssetPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("NodeAssetPanel ImGui"); m_NodeAssetPanel->OnImGuiRender(); }
         if (m_TestRunnerPanel && m_TestRunnerPanel->GetIsOpen())
-            m_TestRunnerPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("TestRunnerPanel ImGui"); m_TestRunnerPanel->OnImGuiRender(); }
         VersionControlPanel::Get().OnImGuiRender();   // it takes the results of the background jobs while closed too
 
         if (m_InputActionsEditor)
@@ -3306,14 +3306,14 @@ namespace Conqueror::Editor
         }
 
         if (m_ShowGame && m_GamePanel)
-            m_GamePanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("GamePanel ImGui"); m_GamePanel->OnImGuiRender(); }
         else if (m_GamePanel)
             m_GamePanel->MarkHidden();
         if (m_UIEditorPanel)
-            m_UIEditorPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("UIEditorPanel ImGui"); m_UIEditorPanel->OnImGuiRender(); }
 
         if (m_ShowViewport && m_ViewportPanel)
-            m_ViewportPanel->OnImGuiRender();
+            { StartupTrace::Stage startupStage("ViewportPanel ImGui"); m_ViewportPanel->OnImGuiRender(); }
 
         ImGui::End(); // DockSpace
     }
