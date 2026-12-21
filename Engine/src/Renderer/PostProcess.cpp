@@ -4695,6 +4695,7 @@ namespace Conqueror
                 m_WantCoverageSamples = 0;
             m_WantRenderScale = (aaFx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
             if (m_DynamicResolutionAllowed && aaFx && !m_PointUpscale && !camera.Orthographic && !AntiAliasing::IsSupersampling(next) && DynamicResolution::Active() &&
+                !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX &&   // the vendor upscalers keep their fixed quality-mode sizes
                 (m_Upscaler != UpscalerMode::None || next == AntiAliasingMode::TAA) && m_WantRenderScale <= 1.0f)
                 m_WantRenderScale = std::max(std::min(m_WantRenderScale, DynamicResolution::GetMinScale()), m_WantRenderScale * DynamicResolution::Scale());
             m_WantGeometry = next == AntiAliasingMode::GBAA || next == AntiAliasingMode::SRAA;
