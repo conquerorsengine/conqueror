@@ -1,5 +1,4 @@
 #include "StatsPanel.h"
-#include "Renderer/DynamicResolution.h"
 #include <string>
 #include "UI/EditorUI.h"
 
@@ -150,14 +149,6 @@ namespace Conqueror::Editor
             ImGui::TextColored(UI::Colors::Accent, "%s", title);
         };
 
-        {
-            // Dynamic Resolution (a slow GPU lowers the internal resolution of the Game / Scene view, never below r.DynamicResolutionMin)
-            bool dynamic = DynamicResolution::IsEnabled();
-            if (ImGui::Checkbox("Dynamic Resolution", &dynamic))
-                DynamicResolution::SetEnabled(dynamic);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("While the GPU needs more than 16 ms per frame the Game and Scene views draw at a lower internal resolution\n(temporal upscaling brings it back); a fast GPU stays at 100 %%.\nConsole: r.DynamicResolution, r.DynamicResolutionMin, r.DynamicResolutionTarget");
-        }
         if (ImGui::BeginTable("##stats", 2, ImGuiTableFlags_SizingStretchProp))
         {
             ImGui::TableSetupColumn("k", ImGuiTableColumnFlags_WidthStretch, 1.2f);
@@ -168,10 +159,6 @@ namespace Conqueror::Editor
             row("Triangles", "%u", m_Stats.Triangles);
             row("Vertices", "%u", m_Stats.Vertices);
             row("Entities", "%u", m_EntityCount);
-            if (DynamicResolution::Active())
-                row("Dynamic Resolution", "%.0f %%", 100.0f * DynamicResolution::Scale());
-            if (DynamicResolution::GpuMs() > 0.0f)
-                row("GPU Time", "%.2f ms", DynamicResolution::GpuMs());
             section("3D");
             row("Meshes", "%u", m_Stats.MeshCount);
             row("Culled (off screen)", "%u", m_Stats.CulledObjects);

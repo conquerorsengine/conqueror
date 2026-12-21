@@ -38,7 +38,6 @@
 #include "Core/Utils/FileSystem.h"
 #include "Core/Automation/Automation.h"
 #include "Core/Debug/StartupTrace.h"
-#include "Renderer/DynamicResolution.h"
 #include "Core/Utils/PlayerPrefs.h"
 #include "Core/Debug/CrashHandler.h"
 #include "Core/Audio/AudioOneShots.h"
@@ -315,10 +314,6 @@ namespace Conqueror
 
             if (!m_Minimized)
             {
-                // Dynamic Resolution: the GPU time of the frame is measured; the automation (tests) keeps the native resolution
-                static const bool s_DynamicResolutionOff = [] { if (Automation::IsActive()) DynamicResolution::SetEnabled(false); return true; }();
-                (void)s_DynamicResolutionOff;
-                DynamicResolution::BeginFrame();
                 {
                     CQ_PROFILE_SAMPLE("Update", Other);
                     StartupTrace::Stage stage("layers update (scene / game view render)");
@@ -347,7 +342,6 @@ namespace Conqueror
                     StartupTrace::Stage stage("ImGui draw");
                     m_ImGuiLayer->End();
                 }
-                DynamicResolution::EndFrame();
             }
             else
             {

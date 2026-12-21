@@ -28,7 +28,6 @@ Guides and generated reference pages are in [Docs/](Docs/README.md): [getting st
   upscaling: FSR 1, FSR 2.2, NVIDIA Image Scaling, TAAU, Snapdragon GSR 1 and 2, Lanczos, Bilinear and Nearest-Neighbor, plus CAS sharpening
 - Each method is selectable only when the GPU can run it (checked on the GPU and its driver); Debug > Rendering > Simulate GPU
   previews the menus for other GPUs and Run Upscaler Self-Test writes a report of every method on this GPU
-- Dynamic Resolution: on a GPU that cannot hold 60 FPS the Game and Scene views lower their internal resolution (down to 35 % by default, SGSR 2 brings it back) and return to 100 % when there is room; `r.DynamicResolution`, `r.DynamicResolutionMin`, `r.DynamicResolutionTarget`
 - DLSS (optional plugin built with NVIDIA's SDK, `Tools/DLSS/fetch-dlss-sdk.sh`), XeSS (Windows, `libxess.dll`) and MetalFX (Metal)
   are connected through OpenGL <-> Vulkan image sharing or the Metal backend, but were **not run on RTX, Intel or Apple GPUs yet**;
   PSSR (PlayStation) is not available; the editor shows the reason next to each method a GPU cannot run

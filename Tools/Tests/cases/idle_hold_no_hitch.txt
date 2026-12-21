@@ -1,0 +1,84 @@
+# template: fps
+# The Scene view's idle hold (0.59.8) made the editor hitch: the first draw after held frames (the refresh every 45th frame while idle, the first
+# frame of a camera move after standing still) took the held frames for a view that was not drawn for a while, restarted the temporal history
+# and drew the whole jitter cycle in one frame. Measured on the RX 580 with this template: longest frame 87 ms while idle, 85 ms when the camera
+# started moving (without the hold 16.7 ms); with a software renderer a refresh took ~1 s, the empty scene ran at 25 instead of 49 FPS. A held
+# frame now keeps the history valid (PostProcessStack::ContinueHeldFrame). Checks: no frame over 40 ms while held / when moving after a hold
+# (a frame is 16.7 ms at headless 60 Hz), and 50 consecutive frames across a refresh look the same as the view drawn every frame
+timeout 900
+wait_until 3000 layout_settled
+focus Viewport
+render_setting Post.CloudWindSpeed 0
+idle_hold off
+wait 160
+screenshot {work}/nohold_ref.png
+idle_hold on
+wait 120
+frame_time mark
+wait 100
+frame_time expect_max 40
+idle_hold expect_held 60
+screenshot_frames {work}/held 50
+wait 55
+wait 100
+frame_time mark
+camera_fly 0 0 10 20
+wait 25
+frame_time expect_max 40
+camera_fly 0 0 -10 20
+wait 150
+frame_time mark
+camera_fly 0 0 10 20
+wait 25
+frame_time expect_max 40
+image_diff {work}/nohold_ref.png {work}/held_0.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_1.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_2.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_3.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_4.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_5.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_6.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_7.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_8.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_9.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_10.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_11.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_12.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_13.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_14.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_15.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_16.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_17.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_18.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_19.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_20.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_21.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_22.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_23.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_24.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_25.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_26.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_27.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_28.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_29.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_30.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_31.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_32.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_33.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_34.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_35.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_36.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_37.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_38.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_39.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_40.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_41.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_42.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_43.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_44.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_45.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_46.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_47.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_48.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+image_diff {work}/nohold_ref.png {work}/held_49.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
+quit

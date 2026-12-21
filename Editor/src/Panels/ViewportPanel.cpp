@@ -143,7 +143,6 @@ namespace Conqueror::Editor
         fbSpec.Height = 720;
         fbSpec.Attachments = { FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::RED_INTEGER, FramebufferTextureFormat::Depth };
         m_Framebuffer = Framebuffer::Create(fbSpec);
-        m_PostStack.SetDynamicResolutionAllowed(true);   // a slow GPU lowers the Scene view's internal resolution too (DynamicResolution.h); tests keep native
     }
 
     void ViewportPanel::ApplyViewportSize(const glm::vec2& size)
@@ -188,7 +187,9 @@ namespace Conqueror::Editor
 
         if (HoldIdleImage())
         {
-            // Nothing changed: the last drawn image stays; the editor systems still run (as with a hidden Scene view)
+            // Nothing changed: the last drawn image stays; the editor systems still run (as with a hidden Scene view). The temporal
+            // history stays valid: the next draw continues it like a frame drawn every frame (no restart and no warm-up hitch)
+            m_PostStack.ContinueHeldFrame();
             if (m_Context && !m_Context->IsRuntimeScene() && EditorState::Get().IsEditing())
                 m_Context->UpdateEditorSystems(ts);
             return;

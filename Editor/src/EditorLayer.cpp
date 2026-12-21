@@ -133,7 +133,6 @@
 #include "Core/Utils/FileSystem.h"
 #include "Core/Automation/Automation.h"
 #include "StartupHold.h"
-#include "Renderer/DynamicResolution.h"
 #include "Core/Recording/Recorder.h"
 #include "UI/EditorUI.h"
 #include <IconsFontAwesome6.h>
@@ -5480,15 +5479,6 @@ namespace Conqueror::Editor
                 width = ((uint32_t)head[16] << 24) | ((uint32_t)head[17] << 16) | ((uint32_t)head[18] << 8) | head[19];
             Automation::Report("THUMBNAIL width = " + std::to_string(width));
             if (a.size() < 3 || width != (uint32_t)std::atoi(a[2].c_str())) { err = "thumbnail width " + std::to_string(width); return false; }
-            return true;
-        });
-        Automation::RegisterCommand("expect_dynamic_resolution", [](const Args& a, std::string& err) {
-            // expect_dynamic_resolution <below|equal> <scale>: the Dynamic Resolution scale now (see DynamicResolution.h); also reports the measured GPU ms
-            if (a.size() < 3) { err = "expect_dynamic_resolution <below|equal> <scale>"; return false; }
-            const float now = DynamicResolution::Scale(), want = (float)std::atof(a[2].c_str());
-            Automation::Report("DYNRES scale = " + std::to_string(now) + ", gpu = " + std::to_string(DynamicResolution::GpuMs()) + " ms");
-            const bool ok = a[1] == "below" ? now < want : std::abs(now - want) < 0.001f;
-            if (!ok) { err = "dynamic resolution scale " + std::to_string(now); return false; }
             return true;
         });
         Automation::RegisterCommand("viewport_drag2d", [this](const Args& a, std::string& err) {

@@ -397,7 +397,6 @@ namespace Conqueror::Runtime
 
         // the HDR scene -> post-process -> window
         auto& post = PostProcess::Default();
-        post.SetDynamicResolutionAllowed(true);   // Dynamic Resolution (see DynamicResolution.h)
         // Pixel Perfect Camera: low-resolution scene + integer upscale / frame
         const PixelPerfect::View pixelView = PixelPerfect::Resolve(*m_ActiveScene, width, height);
         // Scene + post-process. renderOnly: the same scene state is only redrawn (time, game and input do not advance; warming the temporal history)

@@ -14,7 +14,6 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Renderer/AntiAliasing.h"
-#include "Renderer/DynamicResolution.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Renderer/FSR2/FSR2Upscaler.h"
@@ -1280,6 +1279,16 @@ namespace Conqueror
         m_PrevDepthValid = false;
     }
 
+    void PostProcessStack::ContinueHeldFrame()
+    {
+        // Only a stack that has drawn: the first draw of a view keeps its own start
+        if (m_LastRunFrame == UINT64_MAX)
+            return;
+        m_LastRunFrame = TimeManager::GetFrameCount();
+        m_LastRunSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        m_LastTime = TimeManager::GetTime();
+    }
+
     uint32_t PostProcessStack::TakeTemporalWarmup(bool* cameraCut, bool* sizeOnly)
     {
         const bool restarted = m_TemporalRestarted;
@@ -2085,11 +2094,6 @@ namespace Conqueror
         // Supersampling draws at a resolution higher than native: no upscaler is used then
         if (!AntiAliasing::IsSupersampling(aa))
             m_Upscaler = AntiAliasing::ResolveUpscalerForThisSystem(plan.Upscaler);
-        // Dynamic Resolution: with TAA and no upscaler, a temporal upscaler brings the lower internal resolution back to the output size. SGSR 2 (one
-        // fragment pass at the output size) costs about half of what the game view cost at native resolution on the RX 580 (2.8 ms against 5.7 ms at a
-        // scale of 0.5), TAAU 4.1 ms (it draws the exact depth again at the output size), FSR 2 4.5 ms; every spatial upscaler on top of TAA 5.4 ms or more
-        if (m_DynamicResolutionAllowed && DynamicResolution::Active() && m_Upscaler == UpscalerMode::None && aa == AntiAliasingMode::TAA && !camera.Orthographic)
-            m_Upscaler = UpscalerMode::SGSR2;
         // No jitter with an orthographic camera: spatial FSR 1 instead of a temporal upscaler
         if (camera.Orthographic && (IsLDRTemporalUpscaler(m_Upscaler) || m_Upscaler == UpscalerMode::FSR2 || m_Upscaler == UpscalerMode::DLSS ||
                                     m_Upscaler == UpscalerMode::XeSS || m_Upscaler == UpscalerMode::MetalFX))
@@ -4696,10 +4700,6 @@ namespace Conqueror
             else
                 m_WantCoverageSamples = 0;
             m_WantRenderScale = (aaFx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
-            if (m_DynamicResolutionAllowed && aaFx && !m_PointUpscale && !camera.Orthographic && !AntiAliasing::IsSupersampling(next) && DynamicResolution::Active() &&
-                !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX &&   // the vendor upscalers keep their fixed quality-mode sizes
-                (m_Upscaler != UpscalerMode::None || next == AntiAliasingMode::TAA) && m_WantRenderScale <= 1.0f)
-                m_WantRenderScale = std::max(std::min(m_WantRenderScale, DynamicResolution::GetMinScale()), m_WantRenderScale * DynamicResolution::Scale());
             m_WantGeometry = next == AntiAliasingMode::GBAA || next == AntiAliasingMode::SRAA;
             // Temporal stability in the single-frame methods: motion data (object motion vectors, the previous position) is gathered
             // SMAA T2x: it combines two jitter positions, and detail thinner than a pixel still blinked while moving; the layer runs
