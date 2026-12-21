@@ -150,6 +150,14 @@ namespace Conqueror::Editor
             ImGui::TextColored(UI::Colors::Accent, "%s", title);
         };
 
+        {
+            // Dynamic Resolution (a slow GPU lowers the internal resolution of the Game / Scene view, never below r.DynamicResolutionMin)
+            bool dynamic = DynamicResolution::IsEnabled();
+            if (ImGui::Checkbox("Dynamic Resolution", &dynamic))
+                DynamicResolution::SetEnabled(dynamic);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("While the GPU needs more than 16 ms per frame the Game and Scene views draw at a lower internal resolution\n(temporal upscaling brings it back); a fast GPU stays at 100 %%.\nConsole: r.DynamicResolution, r.DynamicResolutionMin, r.DynamicResolutionTarget");
+        }
         if (ImGui::BeginTable("##stats", 2, ImGuiTableFlags_SizingStretchProp))
         {
             ImGui::TableSetupColumn("k", ImGuiTableColumnFlags_WidthStretch, 1.2f);
