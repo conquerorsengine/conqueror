@@ -1,6 +1,7 @@
 #include "Renderer/PostProcess.h"
 #include "Renderer2D.h"
 #include "Renderer.h"
+#include "DrawBufferGuard.h"
 #include "SpriteSheet.h"
 #include "SpriteAtlas.h"
 #include "RHI/TextureSettings.h"
@@ -235,7 +236,10 @@ namespace Conqueror
             glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
             glStencilMask(0x00);
         }
-        RenderCommand::DrawIndexed(s_Data.QuadVertexArray, s_Data.IndexCount);
+        {
+            DrawBufferGuard colourOnly(0x1);   // the 2D shader writes the colour only (the Viewport's entity-id attachment stays)
+            RenderCommand::DrawIndexed(s_Data.QuadVertexArray, s_Data.IndexCount);
+        }
         if (s_Data.MaskMode != 0)
         {
             glStencilMask(0xFF);

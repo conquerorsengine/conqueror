@@ -2,6 +2,7 @@
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PostProcess.h"
 #include "Renderer/ExactDepth.h"
 #include "Core/Profiling/FrameProfiler.h"
@@ -162,9 +163,12 @@ namespace Conqueror
         GLboolean mask1[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
         glGetBooleani_v(GL_COLOR_WRITEMASK, 1, mask1);
         glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        glBindVertexArray(s_EmptyVAO);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        glBindVertexArray(0);
+        {
+            DrawBufferGuard writtenOnly(0x3);   // the grid shader's outputs 0 (colour) and 1 (composite coverage); not the normal / albedo ... attachments
+            glBindVertexArray(s_EmptyVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindVertexArray(0);
+        }
         Renderer::GetStats().DrawCalls++;
         glColorMaski(1, mask1[0], mask1[1], mask1[2], mask1[3]);
 
@@ -377,9 +381,12 @@ namespace Conqueror
             s_GridShader->SetFloat2("u_ExactJitter", exactJitter);
             s_GridShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(camera.Projection));
         }
-        glBindVertexArray(s_EmptyVAO);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        glBindVertexArray(0);
+        {
+            DrawBufferGuard writtenOnly(0x3);
+            glBindVertexArray(s_EmptyVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindVertexArray(0);
+        }
         Renderer::GetStats().DrawCalls++;
         if (exact)
         {

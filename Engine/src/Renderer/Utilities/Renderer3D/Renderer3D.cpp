@@ -18,6 +18,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 
+#include "Renderer/DrawBufferGuard.h"
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -2306,42 +2307,12 @@ namespace Conqueror
         if (!s_SkyVAO)
             glGenVertexArrays(1, &s_SkyVAO);
         glBindVertexArray(s_SkyVAO);
-        // The sky shader writes the colour only; the scene target's other attachments (normal, albedo, sun shadow, indirect light) keep the
-        // clear values. With every draw buffer enabled the unwritten outputs are undefined (OpenGL 4.6, 17.4.1) and radeonsi before Mesa 26.1
-        // built the pixel shader's export format from all of them (spi_shader_col_format), so the draw goes to attachment 0 only
-        GLint skyFB = 0;
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &skyFB);
-        GLenum savedBuffers[8] = { GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE, GL_NONE };
-        bool narrowed = false;
-        if (skyFB != 0)
         {
-            GLint maxBuffers = 0;
-            glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxBuffers);
-            maxBuffers = std::min<GLint>(maxBuffers, 8);
-            int enabled = 0;
-            for (GLint i = 0; i < maxBuffers; ++i)
-            {
-                GLint b = GL_NONE;
-                glGetIntegerv(GL_DRAW_BUFFER0 + i, &b);
-                savedBuffers[i] = (GLenum)b;
-                if (b != GL_NONE)
-                    ++enabled;
-            }
-            if (enabled > 1 && savedBuffers[0] == GL_COLOR_ATTACHMENT0)
-            {
-                const GLenum only = GL_COLOR_ATTACHMENT0;
-                glDrawBuffers(1, &only);
-                narrowed = true;
-            }
-        }
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        glBindVertexArray(0);
-        if (narrowed)
-        {
-            GLint maxBuffers = 0;
-            glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxBuffers);
-            maxBuffers = std::min<GLint>(maxBuffers, 8);
-            glDrawBuffers(maxBuffers, savedBuffers);
+            // The sky shader writes the colour only; the scene target's other attachments (normal, albedo, sun shadow, indirect light) keep
+            // the clear values (see DrawBufferGuard)
+            DrawBufferGuard colourOnly(0x1);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindVertexArray(0);
         }
 
         glDepthMask(GL_TRUE);

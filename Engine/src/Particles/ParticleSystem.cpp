@@ -6,6 +6,7 @@
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/PostProcess.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RHI/Texture.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
@@ -506,6 +507,7 @@ namespace Conqueror
 
         auto& shader = r.ParticleShader;
         shader->Bind();
+        DrawBufferGuard colourOnly(0x1);   // the particle shader writes the colour only
         shader->SetInt("u_RenderMode", (int)ps.RenderMode);
         shader->SetFloat("u_LengthScale", ps.LengthScale);
         shader->SetFloat("u_SpeedScale", ps.SpeedScale);
@@ -623,6 +625,7 @@ namespace Conqueror
 
         auto& shader = r.ParticleShader;
         shader->Bind();
+        DrawBufferGuard colourOnly(0x1);   // the particle shader writes the colour only
         shader->SetInt("u_RenderMode", d.RenderMode);
         shader->SetFloat("u_LengthScale", d.LengthScale);
         shader->SetFloat("u_SpeedScale", d.SpeedScale);
