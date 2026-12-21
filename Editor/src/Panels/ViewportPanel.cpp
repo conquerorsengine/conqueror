@@ -1,4 +1,5 @@
 #include "ViewportPanel.h"
+#include "StartupHold.h"
 #include "Core/Recording/Recorder.h"
 #include "UndoRedo/UndoRedoManager.h"
 #include "HierarchyPanel.h"
@@ -630,7 +631,8 @@ namespace Conqueror::Editor
         // resizing by hand) the scene is redrawn at once at the new size in this ImGui frame: the shown image is always the panel's size.
         // The new size used to wait for the next frame, and in between the old frame showed stretched (196) or a dark area showed in the
         // slow first frames of the startup (238)
-        const bool validSize = newViewportSize.x > 0.0f && newViewportSize.y > 0.0f;
+        // Start-up (dock layout not built yet): no draw at the floating windows' sizes, they are never shown (StartupHold.h)
+        const bool validSize = newViewportSize.x > 0.0f && newViewportSize.y > 0.0f && !StartupHold::Active();
         if (validSize && newViewportSize != m_ViewportSize)
         {
             ApplyViewportSize(newViewportSize);

@@ -1,5 +1,6 @@
 #include "Core/Profiling/FrameProfiler.h"
 #include "GamePanel.h"
+#include "StartupHold.h"
 #include "ViewportPanel.h"
 #include "Core/Math/Math.h"
 #include "Renderer/RHI/RenderCommand.h"
@@ -557,6 +558,9 @@ namespace Conqueror::Editor
             visible = ImGui::Begin("Game", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs);
         }
         ImGui::PopStyleVar();
+        // While the editor's dock layout is not built (start-up) the Game view is not drawn: its tab is behind the Scene view in the finished layout
+        if (StartupHold::Active())
+            visible = false;
         m_TabVisible = visible;
         if (m_FocusRequested)
         {

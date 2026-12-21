@@ -132,6 +132,7 @@
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Utils/FileSystem.h"
 #include "Core/Automation/Automation.h"
+#include "StartupHold.h"
 #include "Renderer/DynamicResolution.h"
 #include "Core/Recording/Recorder.h"
 #include "UI/EditorUI.h"
@@ -1960,6 +1961,7 @@ namespace Conqueror::Editor
 
     void EditorLayer::OnImGuiRender()
     {
+        StartupHold::Flag() = !m_StartupSettled && m_StartupLayoutFrame < 0 && m_StartupFrames < 30;
         if (m_TabWatchFrames > 0)
         {
             // The state of the windows submitted in the previous frame (the tab visibility was
