@@ -126,7 +126,9 @@ namespace Conqueror::DynamicResolution
             s.Ema = s.Measured == 0 ? ms : s.Ema + (ms - s.Ema) * 0.08f;
             ++s.Measured;
             ++s.SinceChange;
-            if (s.Enabled && s.Measured >= kWarmupFrames && s.SinceChange >= kCooldownFrames)
+            // A GPU that is far over the budget (a frame rate of 10-20) does not wait the full cooldown
+            const int cooldown = s.Ema > 1.5f * TargetMs() ? kCooldownFrames / 3 : kCooldownFrames;
+            if (s.Enabled && s.Measured >= kWarmupFrames && s.SinceChange >= cooldown)
             {
                 const float next = NextScale(s.Scale, s.Ema, TargetMs(), s.MinScale);
                 if (next != s.Scale)
