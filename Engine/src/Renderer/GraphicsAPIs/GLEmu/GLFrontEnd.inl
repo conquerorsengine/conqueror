@@ -2656,6 +2656,15 @@
                 case GL_MAX_UNIFORM_BLOCK_SIZE: *data = limits.MaxUniformBlockSize; break;
                 case GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT: *data = limits.UniformBufferAlignment; break;
                 case GL_MAX_COLOR_ATTACHMENTS: case GL_MAX_DRAW_BUFFERS: *data = limits.MaxColorAttachments; break;
+                case GL_DRAW_BUFFER0: case GL_DRAW_BUFFER1: case GL_DRAW_BUFFER2: case GL_DRAW_BUFFER3:
+                case GL_DRAW_BUFFER4: case GL_DRAW_BUFFER5: case GL_DRAW_BUFFER6: case GL_DRAW_BUFFER7:
+                {
+                    // The draw buffer i of the bound draw framebuffer (DrawBufferGuard narrows and restores them)
+                    const int i = (int)(pname - GL_DRAW_BUFFER0);
+                    Framebuffer* dfb = s.DrawFBO ? GetFramebuffer(s.DrawFBO) : nullptr;
+                    *data = dfb ? (GLint)dfb->DrawBuffers[i] : (i == 0 ? (GLint)GL_BACK : (GLint)GL_NONE);
+                    break;
+                }
                 case GL_MAX_SAMPLES: *data = (GLint)ClampSamples(64, false); break;
                 case GL_MAX_VIEWPORT_DIMS: data[0] = limits.MaxViewport[0]; data[1] = limits.MaxViewport[1]; break;
                 case GL_SAMPLES: *data = 1; break;
