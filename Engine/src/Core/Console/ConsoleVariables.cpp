@@ -530,7 +530,7 @@ namespace Conqueror
         AddValue("r.DynamicResolutionTarget", "Dynamic Resolution: the GPU time per frame it aims for, in ms (0 = 15.5, 60 FPS)", CVarType::Float,
             []() { return std::to_string(DynamicResolution::GetTargetMs()); },
             [](const std::string& t) { float f; if (!ParseFloat(t, f)) return false; DynamicResolution::SetTargetMs(f); return true; });
-        AddValue("r.DynamicResolutionMin", "Dynamic Resolution: the lowest internal resolution per axis (0.33 .. 1, default 0.5)", CVarType::Float,
+        AddValue("r.DynamicResolutionMin", "Dynamic Resolution: the lowest internal resolution per axis (0.33 .. 1, default 0.35)", CVarType::Float,
             []() { return std::to_string(DynamicResolution::GetMinScale()); },
             [](const std::string& t) { float f; if (!ParseFloat(t, f)) return false; DynamicResolution::SetMinScale(f); return true; });
         AddValue("r.DynamicResolutionScale", "Dynamic Resolution: the scale now (read only) and the smoothed GPU ms of the frame", CVarType::Float,

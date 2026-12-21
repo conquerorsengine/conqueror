@@ -176,6 +176,8 @@ namespace Conqueror::Launcher
             if (!trace.empty() && EditorReachedFirstFrame(trace, launchedAt))
                 return;   // it ended after its first frame: the user closed it
             CQ_CORE_ERROR("The editor process ended during its start-up with exit code 0x{0:X} (last stage: {1})", (unsigned)code, trace.empty() ? std::string("?") : LastTraceStage(trace));
+            if (local)
+                CQ_CORE_ERROR("Its crash report, if it wrote one: {0}", (std::filesystem::path(local) / "ConquerorsEngine" / "crash_dumps").string());
             Conqueror::Log::FlushAll();
             if (code == 0 || attempt == 1)
                 return;

@@ -21,7 +21,7 @@ namespace Conqueror::DynamicResolution
             bool Enabled = true;
             bool Supported = false, Checked = false;
             float TargetMs = 0.0f;               // 0: 60 FPS (15.5 ms)
-            float MinScale = 0.5f;
+            float MinScale = 0.35f;
             float Scale = 1.0f;
             float Ema = 0.0f;
             float Recent[15] = {};               // the last measured frames: the decision uses their median, so a hitch (a shader compiled on the draw thread, a stall of the window) is not taken for the GPU's load
