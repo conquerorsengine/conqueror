@@ -24,6 +24,7 @@ namespace Conqueror::DynamicResolution
             float MinScale = 0.5f;
             float Scale = 1.0f;
             float Ema = 0.0f;
+            float Peak = 0.0f;                   // the recent worst frame (decays): the scale climbs only when even that fits, so an idle Scene view that draws every 45th frame does not climb and fall again
             int Measured = 0, SinceChange = 0;
             uint32_t Queries[kRing][2] = {};
             bool InFlight[kRing] = {};
@@ -124,13 +125,14 @@ namespace Conqueror::DynamicResolution
             if (ms > 1000.0f)
                 continue;   // a stall / a suspended window, not a frame
             s.Ema = s.Measured == 0 ? ms : s.Ema + (ms - s.Ema) * 0.08f;
+            s.Peak = std::max(ms, s.Peak * 0.985f);
             ++s.Measured;
             ++s.SinceChange;
             // A GPU that is far over the budget (a frame rate of 10-20) does not wait the full cooldown
             const int cooldown = s.Ema > 1.5f * TargetMs() ? kCooldownFrames / 3 : kCooldownFrames;
             if (s.Enabled && s.Measured >= kWarmupFrames && s.SinceChange >= cooldown)
             {
-                const float next = NextScale(s.Scale, s.Ema, TargetMs(), s.MinScale);
+                const float next = NextScale(s.Scale, s.Ema > 1.06f * TargetMs() ? s.Ema : std::max(s.Ema, s.Peak), TargetMs(), s.MinScale);
                 if (next != s.Scale)
                 {
                     s.Scale = next;
@@ -159,6 +161,7 @@ namespace Conqueror::DynamicResolution
         State& s = S();
         s.Scale = 1.0f;
         s.Ema = 0.0f;
+        s.Peak = 0.0f;
         s.Measured = 0;
         s.SinceChange = 0;
     }
