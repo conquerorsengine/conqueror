@@ -185,6 +185,25 @@ def run_editor(script, project, env=None):
 PRINT_LOCK = threading.Lock()
 
 
+def symbolized_offsets(report):
+    import glob
+    cdb = (glob.glob(r"C:\Program Files*\Windows Kits\10\Debuggers\x64\cdb.exe") or [None])[0]
+    if not cdb:
+        return ["(no cdb for the report)"]
+    text = "\n".join(tail_lines(report, 200))
+    offsets = re.findall(r"conquerorsengine\.exe\+0x([0-9a-fA-F]+)", text)
+    exe_path = os.path.join(BIN, "conquerorsengine.exe")
+    if not offsets or not os.path.isfile(exe_path):
+        return []
+    cmds = ".lines -e; " + "; ".join(f"ln conquerorsengine+0x{o}" for o in offsets) + "; q"
+    try:
+        p = subprocess.run([cdb, "-z", exe_path, "-y", BIN, "-c", cmds], capture_output=True, text=True, timeout=600, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"(cdb failed: {e})"]
+    keep = [l for l in (p.stdout or "").splitlines() if l.strip() and ("!" in l or "Exact matches" in l or "[" in l) and not l.startswith(("ModLoad", "***"))]
+    return [f"--- symbols of {os.path.basename(report)}:"] + keep[-150:]
+
+
 def symbolized_dump(dump):
     import glob
     cdb = (glob.glob(r"C:\Program Files*\Windows Kits\10\Debuggers\x64\cdb.exe") or [None])[0]
@@ -228,6 +247,10 @@ def death_report(script, code, out, project=None):
             for f in found:
                 if f.endswith(".txt"):
                     lines += tail_lines(os.path.join(dumps, f), 40)
+                    # Windows: the report's module offsets resolved with the debugger on the executable and its .pdb (the minidump the
+                    # crashed process writes for itself can come out empty)
+                    if os.name == "nt":
+                        lines += symbolized_offsets(os.path.join(dumps, f))
                 # Windows: the minidump opened with the debugger and the program's symbols (the build's .pdb next to the executable): the call
                 # stack with function names and lines
                 if f.endswith(".dmp") and os.name == "nt":
