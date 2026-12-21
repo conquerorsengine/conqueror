@@ -142,6 +142,7 @@ namespace Conqueror::Editor
         fbSpec.Height = 720;
         fbSpec.Attachments = { FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::RED_INTEGER, FramebufferTextureFormat::Depth };
         m_Framebuffer = Framebuffer::Create(fbSpec);
+        m_PostStack.SetDynamicResolutionAllowed(true);   // a slow GPU lowers the Scene view's internal resolution too (DynamicResolution.h); tests keep native
     }
 
     void ViewportPanel::ApplyViewportSize(const glm::vec2& size)
