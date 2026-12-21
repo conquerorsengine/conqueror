@@ -1,8 +1,9 @@
 # template: archviz
 # Liste 3 items 9 / 11 (ArchViz: the TV wall / screen reflection looked dotted while moving, clean when still): the screen-space reflection is
 # accumulated over time with the reflection's own motion (01dd856e). The share of single-pixel dots on the TV screen while walking west and strafing
-# must stay under 2.0 % (measured on this build: no fix 3.8 % at the first measurement, then 5.65 % with the 1034 x 594 recording, 3.47 % with the cone prefilter + the 5x5 filter, 1.50 % with the reflection added after TAA (SSRComposite.cqsh), reflection off 0.9 %, AA off 0.19 %). Visitor 3.3 0.9 3.0, yaw -20.
-# check: python3 -I {dir}/checks/tv_dots.py {work}/tvdots 2.0
+# must stay under 1.2 % (measured on this build: no fix 3.8 % at the first measurement, then 5.65 % with the 1034 x 594 recording, 3.47 % with the cone prefilter + the 5x5 filter, 1.50 % with the reflection added after TAA (SSRComposite.cqsh), reflection off 0.9 %, AA off 0.19 %). Visitor 3.3 0.9 3.0, yaw -20.
+# 2026-12-21: the grain left while walking (1.48 / 1.61 %; it stayed with SSR, SSGI and AO all off, it was absent without AA and with SSAA) was native TAA's flicker hold: on the smooth glossy screen the history sat at the edge of the clip box and went in and out by fractions of a level, so random pixels were held unclipped next to clipped ones. The flicker test now needs the history more than 0.01 outside the box (as TAAU): walking west 0.84 %, strafing 0.52 % (the share with the reflection off), the walking frames look like SSAA's.
+# check: python3 -I {dir}/checks/tv_dots.py {work}/tvdots 1.2
 timeout 900
 fixed_step 60
 random_seed 7

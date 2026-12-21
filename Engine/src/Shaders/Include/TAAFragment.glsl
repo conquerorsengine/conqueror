@@ -1239,7 +1239,12 @@ void main()
         if (enclosed)
             parallaxPx = 0.0;
     }
-    bool outsideNow = maxUnit > 1.0;
+    // The flicker test counts a history outside the box by more than 0.01 (as TAAU does): a smooth glossy surface whose view-dependent shading
+    // changes while walking (the ArchViz TV screen, Liste 3 items 9 / 11) has a tiny box, and its history sat right at the box's edge: pixels
+    // went in and out by fractions of a level, the counter rose in random pixels, those were held unclipped next to clipped neighbours and
+    // the screen looked grainy while walking (clean when still, clean with SSAA / without AA). A thin line missing from a jittered frame lies
+    // far outside the box and still counts
+    bool outsideNow = any(greaterThan(abs(offset) - extent, vec3(0.01)));
     bool historyValid = closestDepth < 1.0 && farDepth < 1.0 && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02
                         && !((movingNow || movedBefore) && !centerExact) && !nearMovingShadow && !shadowChanged && parallaxPx < 0.06;
     // In a pixel where the light changes (the muzzle flash flickers) a change between inside / outside the box does not count
