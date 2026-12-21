@@ -21,6 +21,8 @@
 #include "Core/Logging/Log.h"
 
 #include <chrono>
+#include <fstream>
+#include <iterator>
 #include <nfd.h>
 
 namespace Conqueror::Launcher
@@ -58,6 +60,11 @@ namespace Conqueror::Launcher
     // Windows: the editor is started right when the project is chosen, not after the Launcher's window, graphics device and audio are torn down (that
     // took 2-5 s on a slow laptop, the card stayed on screen for that long). Not std::system: it runs "cmd.exe /c <line>", and cmd strips the first
     // and the last quote of a line that starts with a quote and has more than two, and it opens a console window. The Launcher does not wait for it.
+    // The editor process the Launcher started and the command line, kept so the Launcher can watch the editor's start-up (SuperviseEditorStart)
+    static HANDLE s_EditorProcess = nullptr;
+    static std::wstring s_EditorLine;
+    static std::chrono::steady_clock::time_point s_EditorStarted;
+
     void LaunchEditorNow(const std::string& launchCmd)
     {
         CQ_CORE_INFO("Launching engine: {0}", launchCmd);
@@ -77,13 +84,116 @@ namespace Conqueror::Launcher
             // it Windows can leave the editor window behind another program's window and the closed card looks like an editor that never opened
             AllowSetForegroundWindow(pi.dwProcessId);
             CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
+            // Kept for SuperviseEditorStart (waits on it until the editor's first frame) when it is this Launcher's own editor; another installed version may not write
+            // the start-up trace
+            bool own = false;
+            if (launchCmd.size() > 2 && launchCmd[0] == '"')
+            {
+                const size_t end = launchCmd.find('"', 1);
+                std::error_code ec;
+                if (end != std::string::npos)
+                    own = std::filesystem::equivalent(std::filesystem::path(launchCmd.substr(1, end - 1)).parent_path(), std::filesystem::current_path(), ec) && !ec;
+            }
+            if (own)
+            {
+                s_EditorProcess = pi.hProcess;
+                s_EditorLine = line;
+                s_EditorStarted = std::chrono::steady_clock::now();
+            }
+            else
+                CloseHandle(pi.hProcess);
             // The Launcher's own shut-down (graphics device, audio, files) runs on in the background at the lowest priority: it must not take the processor
             // from the editor that is starting (two cores on a laptop; the shut-down took seconds)
             SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
         }
         else
             CQ_CORE_ERROR("Could not start the editor (error {0}): {1}", (unsigned)GetLastError(), launchCmd);
+    }
+
+    namespace
+    {
+        // True when the editor's start-up trace (written at once, stage by stage) has reached its first frame since 'since'
+        bool EditorReachedFirstFrame(const std::filesystem::path& trace, std::filesystem::file_time_type since)
+        {
+            std::error_code ec;
+            if (!std::filesystem::exists(trace, ec) || std::filesystem::last_write_time(trace, ec) < since)
+                return false;
+            std::ifstream in(trace);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            return text.find("  DONE") != std::string::npos;
+        }
+
+        std::string LastTraceStage(const std::filesystem::path& trace)
+        {
+            std::ifstream in(trace);
+            std::string line, last;
+            while (std::getline(in, line))
+                if (!line.empty() && line != "\r" && line.find("  EXIT") == std::string::npos)
+                    last = line;
+            return last.empty() ? std::string("(no trace)") : last;
+        }
+    }
+
+    // Liste 4: on some starts the loading card closed and the editor never opened (the editor process died in the middle of its start; the Launcher had
+    // already gone). The Launcher now stays (no window, lowest priority) until the editor's first frame is shown: when the editor process ends before it
+    // with an error code, the start is tried once more and the log says why. A normal exit (code 0) or a user closing is never started again.
+    void SuperviseEditorStart()
+    {
+        if (!s_EditorProcess)
+            return;
+        const char* local = std::getenv("LOCALAPPDATA");
+        const std::filesystem::path trace = local ? std::filesystem::path(local) / "ConquerorsEngine" / "Logs" / "ConquerorStartup.log" : std::filesystem::path();
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            const auto launchedAt = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
+            bool exited = false;
+            DWORD code = 0;
+            for (;;)
+            {
+                if (WaitForSingleObject(s_EditorProcess, 250) == WAIT_OBJECT_0)
+                {
+                    exited = true;
+                    GetExitCodeProcess(s_EditorProcess, &code);
+                    break;
+                }
+                if (!trace.empty() && EditorReachedFirstFrame(trace, launchedAt))
+                {
+                    CQ_CORE_INFO("The editor showed its first frame; the Launcher is done.");
+                    CloseHandle(s_EditorProcess);
+                    s_EditorProcess = nullptr;
+                    return;
+                }
+                if (std::chrono::steady_clock::now() - s_EditorStarted > std::chrono::seconds(240))
+                {
+                    CQ_CORE_WARN("The editor has not shown its first frame after 240 s; the Launcher stops watching.");
+                    CloseHandle(s_EditorProcess);
+                    s_EditorProcess = nullptr;
+                    return;
+                }
+            }
+            CloseHandle(s_EditorProcess);
+            s_EditorProcess = nullptr;
+            if (!trace.empty() && EditorReachedFirstFrame(trace, launchedAt))
+                return;   // it ended after its first frame: the user closed it
+            CQ_CORE_ERROR("The editor process ended during its start-up with exit code 0x{0:X} (last stage: {1})", (unsigned)code, trace.empty() ? std::string("?") : LastTraceStage(trace));
+            Conqueror::Log::FlushAll();
+            if (code == 0 || attempt == 1)
+                return;
+            CQ_CORE_WARN("Starting the editor once more.");
+            STARTUPINFOW si{};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi{};
+            std::wstring line = s_EditorLine;
+            if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi))
+            {
+                CQ_CORE_ERROR("Could not start the editor again (error {0})", (unsigned)GetLastError());
+                return;
+            }
+            AllowSetForegroundWindow(pi.dwProcessId);
+            CloseHandle(pi.hThread);
+            s_EditorProcess = pi.hProcess;
+            s_EditorStarted = std::chrono::steady_clock::now();
+        }
     }
 }
 #endif
@@ -140,6 +250,9 @@ int main(int argc, char** argv)
 #endif
     }
 
+#if defined(_WIN32)
+    Conqueror::Launcher::SuperviseEditorStart();
+#endif
     Conqueror::Log::Shutdown();
     return 0;
 }

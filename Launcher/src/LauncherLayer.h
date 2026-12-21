@@ -14,6 +14,7 @@ namespace Conqueror::Launcher
     const std::string& GetPendingLaunchCommand();
 #if defined(_WIN32)
     void LaunchEditorNow(const std::string& launchCmd);   // Main.cpp
+    void SuperviseEditorStart();                         // Main.cpp: waits for the editor's first frame, starts it once more if it died before
 #endif
 
     class LauncherLayer : public Layer

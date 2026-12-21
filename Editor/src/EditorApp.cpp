@@ -13,6 +13,16 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 #include "Core/Base/NativeDialog.h"
 #include "Core/Recording/Recorder.h"
 #include "Core/Logging/Log.h"
@@ -86,6 +96,18 @@ Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs 
     }
 #endif
     ::Conqueror::StartupTrace::Mark("creating the application / window");
+#if defined(_WIN32)
+    // Test hook (CQ_TEST_START_CRASH=<marker file>): the first start dies like a driver crash would (the Launcher must start the editor again), the second runs
+    if (const char* marker = std::getenv("CQ_TEST_START_CRASH"); marker && *marker)
+    {
+        std::error_code ec;
+        if (!std::filesystem::exists(marker, ec))
+        {
+            std::ofstream(marker) << "crashed once";
+            TerminateProcess(GetCurrentProcess(), 0xC0000005u);
+        }
+    }
+#endif
     ApplicationSpecification spec;
     spec.Name = "Conqueror's Engine";
     spec.CommandLineArgs = args;
