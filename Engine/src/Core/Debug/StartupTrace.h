@@ -9,6 +9,7 @@
 #include <string>
 
 #if defined(_WIN32)
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +37,7 @@ namespace Conqueror::StartupTrace
         inline std::string& Problem() { static std::string s; return s; }
         inline std::chrono::steady_clock::time_point& Start() { static auto t = std::chrono::steady_clock::now(); return t; }
         inline bool& Active() { static bool a = false; return a; }
+        inline std::atomic<bool>& Finished() { static std::atomic<bool> f{ false }; return f; }
     }
 
     inline void Mark(const std::string& stage)
@@ -48,6 +50,8 @@ namespace Conqueror::StartupTrace
             if (f.empty())
                 return;
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Detail::Start()).count();
+            if (stage.rfind("DONE", 0) == 0)
+                Detail::Finished() = true;
             std::ofstream out(f, std::ios::app);
             char head[32];
             std::snprintf(head, sizeof(head), "%9.1f ms  ", ms);
@@ -102,11 +106,15 @@ namespace Conqueror::StartupTrace
         catch (...) {}
     }
 
+    // True in the editor process while its start-up has not reached the first frame yet (the editor started a trace and has not marked DONE)
+    inline bool StartingUp() { return Detail::Active() && !Detail::Finished(); }
+
     // Non-empty when the previous editor start did not finish
     inline const std::string& PreviousProblem() { return Detail::Problem(); }
 #else
     inline void Mark(const std::string&) {}
     inline void Begin() {}
+    inline bool StartingUp() { return false; }
     inline const std::string& PreviousProblem() { static std::string s; return s; }
 #endif
 }
