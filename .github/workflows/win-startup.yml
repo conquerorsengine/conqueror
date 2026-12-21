@@ -19,7 +19,9 @@ jobs:
         run: bash Tools/DXC/fetch-dxc.sh dxc x64
       - name: Build
         run: |
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+          # Release with program databases (the same optimisation; /Zi + /DEBUG only add the symbols): a crash's minidump is opened with
+          # the symbols in the regression's death report (Tools/Tests/regression.py)
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc" -DCMAKE_C_FLAGS_RELEASE="/O2 /Ob2 /DNDEBUG /Zi" -DCMAKE_CXX_FLAGS_RELEASE="/O2 /Ob2 /DNDEBUG /Zi" -DCMAKE_EXE_LINKER_FLAGS_RELEASE="/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO" -DCMAKE_SHARED_LINKER_FLAGS_RELEASE="/DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO"
           cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
       - name: Runtime files
         shell: bash
@@ -79,7 +81,7 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
-          python -u Tools/Tests/regression.py perf_report scene_roundtrip_archviz windows_smoke template:fps template:archviz template:fps template:fps template:fps 2>&1 | tee regression_windows.log | tail -400
+          python -u Tools/Tests/regression.py perf_report scene_roundtrip_archviz windows_smoke template:fps template:archviz template:fps template:fps template:fps template:fps template:fps 2>&1 | tee regression_windows.log | tail -400
       - name: "The FPS template editor under the debugger (it died 3 s after the start in every run; where, and with the page heap on)"
         if: always()
         continue-on-error: true
@@ -88,7 +90,7 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=900
           rm -f $BIN/Conqueror*.log
-          CQ_RUNNER=Tools/Tests/cdb_runner.sh python -u Tools/Tests/regression.py template:fps 2>&1 | tee regression_fps_cdb.log | tail -400
+          CQ_RUNNER=Tools/Tests/cdb_runner.sh python -u Tools/Tests/regression.py template:fps template:fps template:fps 2>&1 | tee regression_fps_cdb.log | tail -400
           echo "=== the same with the page heap (a heap overrun stops at the write)"
           CQ_PAGEHEAP=1 CQ_RUNNER=Tools/Tests/cdb_runner.sh python -u Tools/Tests/regression.py template:fps 2>&1 | tee regression_fps_cdb_pageheap.log | tail -400
       - uses: actions/upload-artifact@v4

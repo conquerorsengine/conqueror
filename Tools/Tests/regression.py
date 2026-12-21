@@ -155,13 +155,23 @@ def restore_layout():
         os.remove(LAYOUT)
 
 
+def bash_exe():
+    # On Windows "bash" from a Python process is C:\Windows\System32\bash.exe (WSL: "no installed distributions", the runner never ran:
+    # the cdb runs of the Windows probe failed in 1.5 s); the Git for Windows bash runs the runner scripts
+    if os.name == "nt":
+        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432"), r"C:\Program Files"):
+            if base and os.path.isfile(os.path.join(base, "Git", "bin", "bash.exe")):
+                return os.path.join(base, "Git", "bin", "bash.exe")
+    return "bash"
+
+
 def run_editor(script, project, env=None):
     if os.path.exists(script + ".result.txt"):
         os.remove(script + ".result.txt")
     restore_layout()
     runner = os.environ.get("CQ_RUNNER")
     if runner:
-        code, out = run(["bash", runner, script, project], env=env)
+        code, out = run([bash_exe(), runner, script, project], env=env)
         m = re.search(r"ENGINE_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
@@ -173,6 +183,20 @@ def run_editor(script, project, env=None):
 
 
 PRINT_LOCK = threading.Lock()
+
+
+def symbolized_dump(dump):
+    import glob
+    cdb = (glob.glob(r"C:\Program Files*\Windows Kits\10\Debuggers\x64\cdb.exe") or [None])[0]
+    if not cdb:
+        return ["(no cdb for the minidump)"]
+    try:
+        p = subprocess.run([cdb, "-z", dump, "-y", BIN, "-i", BIN, "-c", ".symfix+; .reload /f; .ecxr; kn 40; !analyze -v; q"],
+                           capture_output=True, text=True, timeout=600, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"(cdb failed: {e})"]
+    keep = [l for l in (p.stdout or "").splitlines() if l.strip() and not l.startswith(("ModLoad", "*** ", "***"))]
+    return [f"--- cdb {os.path.basename(dump)}:"] + keep[-120:]
 
 
 def tail_lines(path, n):
@@ -204,6 +228,10 @@ def death_report(script, code, out, project=None):
             for f in found:
                 if f.endswith(".txt"):
                     lines += tail_lines(os.path.join(dumps, f), 40)
+                # Windows: the minidump opened with the debugger and the program's symbols (the build's .pdb next to the executable): the call
+                # stack with function names and lines
+                if f.endswith(".dmp") and os.name == "nt":
+                    lines += symbolized_dump(os.path.join(dumps, f))
     text = "\n".join(lines) + "\n"
     try:
         with open(script + ".death.txt", "w", encoding="utf-8") as f:
@@ -228,7 +256,7 @@ def run_hub(script, name, env=None):
     env = dict(env or os.environ, CQ_HUB_CONFIG_DIR=cfg)
     runner = os.environ.get("CQ_HUB_RUNNER")
     if runner:
-        code, out = run(["bash", runner, script], env=env)
+        code, out = run([bash_exe(), runner, script], env=env)
         m = re.search(r"HUB_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
