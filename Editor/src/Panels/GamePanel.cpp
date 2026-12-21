@@ -47,6 +47,7 @@ namespace Conqueror::Editor
         fbSpec.Height = 720;
         fbSpec.Attachments = { FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::RED_INTEGER, FramebufferTextureFormat::Depth };
         m_Framebuffer = Framebuffer::Create(fbSpec);
+        m_PostStack.SetDynamicResolutionAllowed(true);   // Dynamic Resolution scales the Game view (not the Scene view)
     }
 
     void GamePanel::OnUpdate(Timestep ts, bool isPlaying)

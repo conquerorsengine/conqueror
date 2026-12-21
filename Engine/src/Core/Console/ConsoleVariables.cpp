@@ -17,6 +17,7 @@
 #include "Core/Time/TimeManager.h"
 #include "Renderer/RenderSettings.h"
 #include "Renderer/PostProcess.h"
+#include "Renderer/DynamicResolution.h"
 #include "Renderer/AntiAliasing.h"
 #include "Scene/Scene.h"
 #include "Scripting/ScriptRuntime.h"
@@ -523,6 +524,18 @@ namespace Conqueror
         AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });
+        AddValue("r.DynamicResolution", "Dynamic Resolution: the Game view / player lower the internal resolution (TAAU) while the GPU needs more than the target time per frame, 1 (default) / 0", CVarType::Bool,
+            []() { return std::string(DynamicResolution::IsEnabled() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; DynamicResolution::SetEnabled(b); return true; });
+        AddValue("r.DynamicResolutionTarget", "Dynamic Resolution: the GPU time per frame it aims for, in ms (0 = 15.5, 60 FPS)", CVarType::Float,
+            []() { return std::to_string(DynamicResolution::GetTargetMs()); },
+            [](const std::string& t) { float f; if (!ParseFloat(t, f)) return false; DynamicResolution::SetTargetMs(f); return true; });
+        AddValue("r.DynamicResolutionMin", "Dynamic Resolution: the lowest internal resolution per axis (0.33 .. 1, default 0.5)", CVarType::Float,
+            []() { return std::to_string(DynamicResolution::GetMinScale()); },
+            [](const std::string& t) { float f; if (!ParseFloat(t, f)) return false; DynamicResolution::SetMinScale(f); return true; });
+        AddValue("r.DynamicResolutionScale", "Dynamic Resolution: the scale now (read only) and the smoothed GPU ms of the frame", CVarType::Float,
+            []() { return std::to_string(DynamicResolution::Scale()); },
+            [](const std::string&) { return false; });
         AddValue("t.MaxFPS", "Frame rate limit (0 = unlimited)", CVarType::Int,
             []() { return std::to_string(ProjectSettings::Quality().TargetFrameRate); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; ProjectSettings::Quality().TargetFrameRate = std::max(0, i); return true; });

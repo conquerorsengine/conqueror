@@ -71,6 +71,8 @@ namespace Conqueror
         AntiAliasingMode GetAppliedAntiAliasing() const { return m_AAMode; }
         UpscalerMode GetAppliedUpscaler() const { return m_Upscaler; }
         float GetRenderScale() const { return m_RenderScale; }
+        // Dynamic Resolution (see DynamicResolution.h): only the Game view and the player allow it, never the editor's Scene view
+        void SetDynamicResolutionAllowed(bool allowed) { m_DynamicResolutionAllowed = allowed; }
         std::shared_ptr<Framebuffer> GetSceneFramebuffer() const { return m_SceneFramebuffer; }
 
         // Old API compatibility (AA only; no tone mapping)
@@ -453,6 +455,7 @@ namespace Conqueror
         bool m_EdgeMaskValid = false;
         bool m_CASSharpen = false;                                 // sharpening with AMD CAS
         float m_CASStrength = 0.0f;
+        bool m_DynamicResolutionAllowed = false;
         float m_RenderScale = 1.0f, m_WantRenderScale = 1.0f;     // internal resolution / output resolution
         uint32_t m_OutputWidth = 0, m_OutputHeight = 0;           // the panel's real size
         bool m_SampleShading = false, m_WantSampleShading = false; // SGSSAA / RGSS: shading on every MSAA sample

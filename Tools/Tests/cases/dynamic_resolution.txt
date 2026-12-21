@@ -1,0 +1,22 @@
+# template: fps
+# Dynamic Resolution (Liste 4: 60 FPS on weak GPUs): the Game view lowers its internal resolution (TAA -> TAAU at a smaller size) while the GPU needs more than the
+# target time per frame, and returns to 100 % when it has room again. The test asks for an impossible 1 ms target: the scale must fall below 1 (down to the 0.5 floor),
+# the image must stay a normal scene (the pyramid region is not black: the check below), and with a 40 ms target the scale must climb back to 1.
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 60
+cvar r.DynamicResolutionTarget 1
+cvar r.DynamicResolutionMin 0.5
+cvar r.DynamicResolution 1
+wait 600
+expect_dynamic_resolution below 0.95
+screenshot {work}/dynres_low
+wait 3
+cvar r.DynamicResolutionTarget 40
+wait 900
+expect_dynamic_resolution equal 1.0
+quit

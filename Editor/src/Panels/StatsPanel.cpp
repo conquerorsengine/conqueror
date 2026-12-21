@@ -1,4 +1,5 @@
 #include "StatsPanel.h"
+#include "Renderer/DynamicResolution.h"
 #include <string>
 #include "UI/EditorUI.h"
 
@@ -159,6 +160,10 @@ namespace Conqueror::Editor
             row("Triangles", "%u", m_Stats.Triangles);
             row("Vertices", "%u", m_Stats.Vertices);
             row("Entities", "%u", m_EntityCount);
+            if (DynamicResolution::Active())
+                row("Dynamic Resolution", "%.0f %%", 100.0f * DynamicResolution::Scale());
+            if (DynamicResolution::GpuMs() > 0.0f)
+                row("GPU Time", "%.2f ms", DynamicResolution::GpuMs());
             section("3D");
             row("Meshes", "%u", m_Stats.MeshCount);
             row("Culled (off screen)", "%u", m_Stats.CulledObjects);

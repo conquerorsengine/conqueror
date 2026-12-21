@@ -14,6 +14,7 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Renderer/AntiAliasing.h"
+#include "Renderer/DynamicResolution.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Renderer/FSR2/FSR2Upscaler.h"
@@ -2084,6 +2085,9 @@ namespace Conqueror
         // Supersampling draws at a resolution higher than native: no upscaler is used then
         if (!AntiAliasing::IsSupersampling(aa))
             m_Upscaler = AntiAliasing::ResolveUpscalerForThisSystem(plan.Upscaler);
+        // Dynamic Resolution: with TAA and no upscaler, the temporal upscaler TAAU brings the lower internal resolution back to the output size
+        if (m_DynamicResolutionAllowed && DynamicResolution::Active() && m_Upscaler == UpscalerMode::None && aa == AntiAliasingMode::TAA && !camera.Orthographic)
+            m_Upscaler = UpscalerMode::TAAU;
         // No jitter with an orthographic camera: spatial FSR 1 instead of a temporal upscaler
         if (camera.Orthographic && (IsLDRTemporalUpscaler(m_Upscaler) || m_Upscaler == UpscalerMode::FSR2 || m_Upscaler == UpscalerMode::DLSS ||
                                     m_Upscaler == UpscalerMode::XeSS || m_Upscaler == UpscalerMode::MetalFX))
@@ -4690,6 +4694,9 @@ namespace Conqueror
             else
                 m_WantCoverageSamples = 0;
             m_WantRenderScale = (aaFx && !m_PointUpscale) ? AntiAliasing::RenderScale(settings, next, m_Upscaler) : 1.0f;
+            if (m_DynamicResolutionAllowed && aaFx && !m_PointUpscale && !camera.Orthographic && !AntiAliasing::IsSupersampling(next) && DynamicResolution::Active() &&
+                (m_Upscaler != UpscalerMode::None || next == AntiAliasingMode::TAA) && m_WantRenderScale <= 1.0f)
+                m_WantRenderScale = std::max(std::min(m_WantRenderScale, DynamicResolution::GetMinScale()), m_WantRenderScale * DynamicResolution::Scale());
             m_WantGeometry = next == AntiAliasingMode::GBAA || next == AntiAliasingMode::SRAA;
             // Temporal stability in the single-frame methods: motion data (object motion vectors, the previous position) is gathered
             // SMAA T2x: it combines two jitter positions, and detail thinner than a pixel still blinked while moving; the layer runs
