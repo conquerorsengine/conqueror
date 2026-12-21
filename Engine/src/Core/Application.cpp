@@ -37,6 +37,7 @@
 #include "Core/Utils/Platform.h"
 #include "Core/Utils/FileSystem.h"
 #include "Core/Automation/Automation.h"
+#include "Core/Debug/StartupTrace.h"
 #include "Renderer/DynamicResolution.h"
 #include "Core/Utils/PlayerPrefs.h"
 #include "Core/Debug/CrashHandler.h"
@@ -320,6 +321,7 @@ namespace Conqueror
                 DynamicResolution::BeginFrame();
                 {
                     CQ_PROFILE_SAMPLE("Update", Other);
+                    StartupTrace::Stage stage("layers update (scene / game view render)");
                     for (Layer* layer : m_LayerStack)
                         layer->OnUpdate(timestep);
                 }
@@ -334,11 +336,15 @@ namespace Conqueror
 
                 CQ_PROFILE_SAMPLE("GUI", Editor);
                 m_ImGuiLayer->Begin();
-                for (Layer* layer : m_LayerStack)
-                    layer->OnImGuiRender();
+                {
+                    StartupTrace::Stage stage("layers ImGui build");
+                    for (Layer* layer : m_LayerStack)
+                        layer->OnImGuiRender();
+                }
                 {
                     CQ_PROFILE_SAMPLE("GUI.Render", Editor);
                     CQ_PROFILE_GPU("GUI");
+                    StartupTrace::Stage stage("ImGui draw");
                     m_ImGuiLayer->End();
                 }
                 DynamicResolution::EndFrame();
@@ -370,6 +376,7 @@ namespace Conqueror
             }
             {
                 CQ_PROFILE_SAMPLE("Present (VSync)", VSync);
+                StartupTrace::Stage stage("present");
                 m_Window->OnUpdate();
             }
             // The project's "Target Frame Rate" (0 = unlimited): wait for the remaining time

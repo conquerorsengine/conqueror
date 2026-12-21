@@ -109,12 +109,32 @@ namespace Conqueror::StartupTrace
     // True in the editor process while its start-up has not reached the first frame yet (the editor started a trace and has not marked DONE)
     inline bool StartingUp() { return Detail::Active() && !Detail::Finished(); }
 
+    // While the editor is starting up: writes "<name> N ms" to the trace when the scope took 40 ms or more (what the card waits for)
+    struct Stage
+    {
+        const char* Name;
+        std::chrono::steady_clock::time_point Begin;
+        bool On;
+        explicit Stage(const char* name) : Name(name), Begin(), On(StartingUp()) { if (On) Begin = std::chrono::steady_clock::now(); }
+        ~Stage()
+        {
+            if (!On)
+                return;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Begin).count();
+            if (ms >= 40.0)
+                Mark(std::string("  ") + Name + " " + std::to_string((int)ms) + " ms");
+        }
+        Stage(const Stage&) = delete;
+        Stage& operator=(const Stage&) = delete;
+    };
+
     // Non-empty when the previous editor start did not finish
     inline const std::string& PreviousProblem() { return Detail::Problem(); }
 #else
     inline void Mark(const std::string&) {}
     inline void Begin() {}
     inline bool StartingUp() { return false; }
+    struct Stage { explicit Stage(const char*) {} };
     inline const std::string& PreviousProblem() { static std::string s; return s; }
 #endif
 }

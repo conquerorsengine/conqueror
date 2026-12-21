@@ -1867,6 +1867,7 @@ namespace Conqueror::Editor
             // The Viewport image shown in the previous frame (ImGui drew that image; before this frame redraws)
             if (m_ViewportDumpLeft > 0)
                 DumpViewportFrame();
+            StartupTrace::Stage stage("Scene view render");
             m_ViewportPanel->OnUpdate(ts);
         }
 
@@ -1881,6 +1882,7 @@ namespace Conqueror::Editor
             CQ_PROFILE_GPU("Game View");
             bool advance = editorState.IsPlaying() || m_StepFrame;
             m_GamePanel->SetPlaying(!editorState.IsEditing());
+            StartupTrace::Stage stage("Game view render");
             m_GamePanel->OnUpdate(m_StepFrame && !editorState.IsPlaying() ? Timestep(1.0f / 60.0f) : ts, advance);
             m_StepFrame = false;
         }
