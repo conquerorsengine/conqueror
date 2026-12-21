@@ -24,6 +24,8 @@ namespace Conqueror::DynamicResolution
             float MinScale = 0.5f;
             float Scale = 1.0f;
             float Ema = 0.0f;
+            float Recent[15] = {};               // the last measured frames: the decision uses their median, so a hitch (a shader compiled on the draw thread, a stall of the window) is not taken for the GPU's load
+            int RecentCount = 0, RecentIndex = 0;
             float Peak = 0.0f;                   // the recent worst frame (decays): the scale climbs only when even that fits, so an idle Scene view that draws every 45th frame does not climb and fall again
             int Measured = 0, SinceChange = 0;
             uint32_t Queries[kRing][2] = {};
@@ -124,7 +126,15 @@ namespace Conqueror::DynamicResolution
             const float ms = (float)((double)(t1 - t0) * 1e-6);
             if (ms > 1000.0f)
                 continue;   // a stall / a suspended window, not a frame
-            s.Ema = s.Measured == 0 ? ms : s.Ema + (ms - s.Ema) * 0.08f;
+            s.Recent[s.RecentIndex] = ms;
+            s.RecentIndex = (s.RecentIndex + 1) % 15;
+            s.RecentCount = std::min(s.RecentCount + 1, 15);
+            {
+                float sorted[15];
+                std::copy(s.Recent, s.Recent + s.RecentCount, sorted);
+                std::sort(sorted, sorted + s.RecentCount);
+                s.Ema = sorted[s.RecentCount / 2];   // the median (named Ema from before)
+            }
             s.Peak = std::max(ms, s.Peak * 0.985f);
             ++s.Measured;
             ++s.SinceChange;
@@ -162,6 +172,8 @@ namespace Conqueror::DynamicResolution
         s.Scale = 1.0f;
         s.Ema = 0.0f;
         s.Peak = 0.0f;
+        s.RecentCount = 0;
+        s.RecentIndex = 0;
         s.Measured = 0;
         s.SinceChange = 0;
     }
