@@ -3,8 +3,9 @@
 # frame of a camera move after standing still) took the held frames for a view that was not drawn for a while, restarted the temporal history
 # and drew the whole jitter cycle in one frame. Measured on the RX 580 with this template: longest frame 87 ms while idle, 85 ms when the camera
 # started moving (without the hold 16.7 ms); with a software renderer a refresh took ~1 s, the empty scene ran at 25 instead of 49 FPS. A held
-# frame now keeps the history valid (PostProcessStack::ContinueHeldFrame). Checks: no frame over 40 ms while held / when moving after a hold
-# (a frame is 16.7 ms at headless 60 Hz), and 50 consecutive frames across a refresh look the same as the view drawn every frame
+# frame now keeps the history valid (PostProcessStack::ContinueHeldFrame). Checks: no frame over 60 ms while held / when moving after a hold
+# (a frame is 16.7 ms at headless 60 Hz; limit 60 ms: the hitch measured 67-87 ms, three editors sharing the GPU in a -j 3 run gave one 47 ms frame),
+# and 50 consecutive frames across a refresh look the same as the view drawn every frame
 timeout 900
 wait_until 3000 layout_settled
 focus Viewport
@@ -16,7 +17,7 @@ idle_hold on
 wait 120
 frame_time mark
 wait 100
-frame_time expect_max 40
+frame_time expect_max 60
 idle_hold expect_held 60
 screenshot_frames {work}/held 50
 wait 55
@@ -24,13 +25,13 @@ wait 100
 frame_time mark
 camera_fly 0 0 10 20
 wait 25
-frame_time expect_max 40
+frame_time expect_max 60
 camera_fly 0 0 -10 20
 wait 150
 frame_time mark
 camera_fly 0 0 10 20
 wait 25
-frame_time expect_max 40
+frame_time expect_max 60
 image_diff {work}/nohold_ref.png {work}/held_0.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
 image_diff {work}/nohold_ref.png {work}/held_1.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
 image_diff {work}/nohold_ref.png {work}/held_2.png 0.25 0.32 0.72 0.78 max% 0.3 diff 3
