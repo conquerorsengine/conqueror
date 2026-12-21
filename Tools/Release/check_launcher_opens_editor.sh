@@ -99,6 +99,20 @@ if [ "$MISSES" -gt 0 ]; then
     exit 1
 fi
 KILL
+# 3. Liste 4: the editor's first start dies in the middle of its start (a test hook kills it like a graphics driver crash, exit code 0xC0000005): the Launcher
+# has to start it once more and the second start has to open the project
+MARK="$TMP/cq_start_crash_marker"; rm -f "$MARK"
+export CQ_TEST_START_CRASH="$(WIN "$MARK")"
+start_from_launcher "the editor's first start dies: the Launcher starts it again"
+unset CQ_TEST_START_CRASH
+if ! wait_ready "$BUDGET"; then
+    echo "the editor did not open the project after its first start died"; show_logs; exit 1
+fi
+if ! grep -a -q "Starting the editor once more" ConquerorLauncher.log 2>/dev/null; then
+    echo "the Launcher did not say it started the editor again:"; show_logs 20; exit 1
+fi
+echo "the Launcher started the editor again after it died: $(grep -a 'ended during its start-up' ConquerorLauncher.log | cut -c1-200)"
+KILL
 stop_watch
 if [ -s "$SPAWN/spawned.txt" ]; then
     echo "the editor / the Launcher opened a visible console window on Windows:"; cat "$SPAWN/spawned.txt"; echo "(programs started: $(cat "$SPAWN/spawned_processes.txt" 2>/dev/null | tr '\n' ';'))"
