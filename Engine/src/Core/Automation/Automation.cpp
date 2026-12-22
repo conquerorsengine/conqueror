@@ -58,6 +58,8 @@ namespace Conqueror
             // frame_time: the longest frame after the mark (wall clock, frame start to frame start; 293 Hub page switch freeze)
             std::chrono::steady_clock::time_point LastFrameStart{};
             double LongestFrameMs = 0.0;
+            double FrameMsSum = 0.0;   // frame_time expect_mean: the frames since the mark
+            int FrameCount = 0;
             bool Active = false;
             bool QuitRequested = false;
             std::string ScriptPath;
@@ -360,6 +362,8 @@ namespace Conqueror
                 if (t.size() >= 2 && t[1] == "mark")
                 {
                     st.LongestFrameMs = 0.0;
+                    st.FrameMsSum = 0.0;
+                    st.FrameCount = 0;
                     return true;
                 }
                 if (t.size() >= 3 && t[1] == "expect_max")
@@ -368,7 +372,16 @@ namespace Conqueror
                     if (st.LongestFrameMs > argf(2, 100.0f)) { error = "longest frame " + std::to_string((int)st.LongestFrameMs) + " ms"; return false; }
                     return true;
                 }
-                error = "frame_time mark | expect_max <ms>";
+                // expect_mean <ms>: the mean frame time since the mark (an idle editor's speed on a slow device)
+                if (t.size() >= 3 && t[1] == "expect_mean")
+                {
+                    const double mean = st.FrameCount ? st.FrameMsSum / st.FrameCount : 0.0;
+                    Automation::Report("FRAME_TIME mean " + std::to_string(mean) + " ms over " + std::to_string(st.FrameCount) + " frames, longest " +
+                                       std::to_string(st.LongestFrameMs) + " ms");
+                    if (mean > argf(2, 100.0f)) { error = "mean frame " + std::to_string(mean) + " ms"; return false; }
+                    return true;
+                }
+                error = "frame_time mark | expect_max <ms> | expect_mean <ms>";
                 return false;
             }
             if (cmd == "stall")
@@ -906,7 +919,12 @@ namespace Conqueror
         {
             const auto now = std::chrono::steady_clock::now();
             if (st.LastFrameStart.time_since_epoch().count() != 0)
-                st.LongestFrameMs = std::max(st.LongestFrameMs, std::chrono::duration<double, std::milli>(now - st.LastFrameStart).count());
+            {
+                const double ms = std::chrono::duration<double, std::milli>(now - st.LastFrameStart).count();
+                st.LongestFrameMs = std::max(st.LongestFrameMs, ms);
+                st.FrameMsSum += ms;
+                ++st.FrameCount;
+            }
             st.LastFrameStart = now;
         }
         // gamepad tap: release a few frames later

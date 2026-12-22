@@ -1,0 +1,15 @@
+# template: fps
+# "Boşta bile 10 FPS" (the user's Windows 11 VM, 21 December, image 132: Direct3D 11 on the software device): the idle editor with the
+# Scene view's idle hold (on by default) has to run at the screen's rate. Every frame used to read the file system ~100 times (the
+# Content Browser's folder cards and tree, 64373 calls in 10 s on Linux; on Windows each goes through the I/O manager and the antivirus
+# filter, in a VM through the virtual disk). The mean frame time over 120 idle frames (60 Hz headless: 16.7 ms) must stay under 25 ms; the
+# Windows probe (WARP, the VM's software device) prints its number
+timeout 900
+wait_until 60000 layout_settled
+focus Viewport
+idle_hold on
+wait 120
+frame_time mark
+wait 120
+frame_time expect_mean 25
+quit
