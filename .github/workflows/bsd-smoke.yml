@@ -79,13 +79,15 @@ jobs:
             # GLFW opens libX11 / libXrandr ... with dlopen at run time: on NetBSD /usr/X11R7/lib is not in the loader's default search path (the sets were extracted by hand)
             export LD_LIBRARY_PATH=/usr/X11R7/lib:/usr/pkg/lib
             export DISPLAY=:99 CQ_REGRESSION_BIN=$PWD/build-ed/bin
-            # llvmpipe of this Mesa (21.3, LLVM 13) aborts in its JIT on some runner CPUs (UNREACHABLE in TargetSchedule.cpp, a VPGATHERDD of the AVX2 path): 128-bit vectors avoid it
-            export LP_NATIVE_VECTOR_WIDTH=128
+            # llvmpipe of this Mesa (21.3, LLVM 13) aborts in its JIT on runner CPUs with AVX2 (UNREACHABLE in TargetSchedule.cpp on a VPGATHERDD: the
+            # Launcher died in 4 of 8 runs from 18 to 22 December, "hub could not create a project"). 128-bit vectors alone did not avoid it (the gather
+            # is the 128-bit AVX2 form): the CPU capabilities are capped at SSE 4.1 so LLVM gets no AVX / AVX2; GALLIUM_DUMP_CPU prints what Mesa uses
+            export LP_NATIVE_VECTOR_WIDTH=128 GALLIUM_OVERRIDE_CPU_CAPS=sse4.1 GALLIUM_DUMP_CPU=1
             echo "=== DEBUG: Xvfb, libraries, a direct start of the Launcher"
             ps ax | grep -i xvfb | grep -v grep | head -3; cat xvfb.log | tail -5
             ls -la build-ed/bin | head -12
             ldd build-ed/bin/conquerorslauncher 2>&1 | head -40
-            (cd build-ed/bin && timeout 30 ./conquerorslauncher 2>&1 | head -40)
+            (cd build-ed/bin && timeout 30 ./conquerorslauncher 2>&1 | head -60)
             echo "=== DEBUG end"
             python3 Tools/Tests/regression.py linux_smoke shaders_compile_all@opengl
             status=$?
