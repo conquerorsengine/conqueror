@@ -7994,7 +7994,10 @@ namespace Conqueror::Editor
                             s_Gaps.emplace_back(x, y);
                     }
                 }
-                Automation::Report("GAPS marked " + std::to_string(s_Gaps.size()));
+                // The region's size too: a run under heavy load once marked 148 gaps instead of 140 and failed; the size tells whether the
+                // viewport had another size then
+                Automation::Report("GAPS marked " + std::to_string(s_Gaps.size()) + " in " + std::to_string(w) + "x" + std::to_string(h) + " pixels of a " +
+                                   std::to_string(spec.Width) + "x" + std::to_string(spec.Height) + " viewport");
                 if (s_Gaps.empty()) { err = "no gaps found"; return false; }
                 return true;
             }
