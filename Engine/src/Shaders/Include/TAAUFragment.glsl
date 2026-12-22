@@ -1310,7 +1310,12 @@ void main()
     // state are written into the history; shown: the history + the light's low-frequency contribution (this frame's 3x3 mean - the
     // history's mean over the same footprint: the detail from the history, the light from this frame). A moving object, a pixel an object
     // left / a disocclusion, particles and an inconsistent history take the old path
-    bool lightFrozen = u_LightingFreeze == 1 && !moving && !objectVelocity && !reactive && !vacated && !revealed && historyDepthOk && !velAmbiguous;
+    // Liste 1 item 13: not where the previous frame's history came from a moving / reactive path (the 4096 mark, as for the particle freeze):
+    // after a shot the muzzle flame was written into the history of the pixels around the kicking pistol (the moving-object way), and in the
+    // next light-frozen frames that history was kept and shown unclamped: a light, dotted rim around the pistol for two frames (TAA + NIS 183
+    // levels against SSAA's 88)
+    bool lightFrozen = u_LightingFreeze == 1 && !moving && !objectVelocity && !reactive && !vacated && !revealed && historyDepthOk && !velAmbiguous
+                       && !movedBefore;
     if (particleFrozen)
     {
         // Shown: the history + the smoke's low-frequency contribution (this frame's 3x3 mean - the history's mean over the same

@@ -1,0 +1,123 @@
+# template: fps
+# Liste 1 item 13 (tnis_fire_gap_blink's frames, looked at): with TAA + NIS, aiming at the pyramid and firing, a light dotted rim stayed around the
+# pistol for two frames after it came back from the kick (SSAA has none). The muzzle flame around the kicking pistol went through TAAU's
+# moving-object way into the history of the pixels next to it, and in the next frames of the flash's light change these pixels were "light
+# frozen": the history was kept and shown without clipping. A history marked as moving / reactive in the previous frame is no longer frozen
+# (like the particle freeze). The same two aimed shots with SSAA and with TAA + NIS at two jitter phases (pinned, the result used to depend on
+# the start-up frame count); the share of the pistol region's pixels at least 50 levels brighter than SSAA in the frame after the return
+# (frame 48): before 0.99 / 1.06 %, now 0.26 / 0.37 % (the rest is the moving pistol's softer outline)
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+jitter_phase 0 game
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/rim_ref 80
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+stop
+wait 20
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+cvar r.SeparateTranslucency 1
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+jitter_phase 0 game
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/rim_tnis0 80
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+stop
+wait 20
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon aimSpread float 0
+script set Pistol@Weapon moveSpread float 0
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+cvar r.SeparateTranslucency 1
+entity move Player 0.4 0.9 11
+wait 4
+script set Player@FirstPersonShooter yaw float 2
+script set Player@FirstPersonShooter pitch float -5
+jitter_phase 12 game
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+random_seed 7
+screenshot_frames {work}/rim_tnis12 80
+wait 10
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+stop
+wait 20
+image_seq_brighter {work}/rim_ref {work}/rim_tnis0 48 48 880 470 980 540 diff 50 max 0.6
+image_seq_brighter {work}/rim_ref {work}/rim_tnis12 48 48 880 470 980 540 diff 50 max 0.6
+quit
