@@ -1,0 +1,108 @@
+# template: fps
+# Liste 1 item 8: switching between EQAA and TAA again and again, on AMD Polaris (radeonsi, Mesa 25.3 and 26.1) a frame within the first
+# three after the switch now and then came out with the pyramid's cubes / the pistol missing in tiles or bands (the depth test of some opaque
+# draws failed): the wait after the scene (r.RebuildSync) covered only newly allocated targets, not a set taken back from the target pool.
+# A memory barrier between the opaque draws in the 3 frames after any target change removes it (zz_fbcur-like switching, the driver's
+# setting: system Mesa 2 / 2 / 0 broken frames in three runs -> 0 / 0 / 0, Mesa 26.1 2 / 2 / 2 -> 0 / 0 / 0). The largest number of pixels
+# of the pyramid region changing by more than 40 levels between two frames over 40 switches: a clean switch changes a few dozen, a broken
+# frame thousands. It depends on a driver race: on a machine without it the test passes before and after
+timeout 900
+wait 40
+entity move Player -2 0.9 5.5
+focus Game
+play
+wait 30
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+wait 200
+record_start png fixed fps=60 out={work}/aaswm
+wait 20
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+record_stop
+wait 5
+image_seq_changes {work}/aaswm 20 580 380 120 660 330 diff 40 max 2000
+stop
+wait 5
+quit
