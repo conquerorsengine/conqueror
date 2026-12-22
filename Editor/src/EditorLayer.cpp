@@ -9167,7 +9167,10 @@ namespace Conqueror::Editor
                 const size_t gpuAt = text.find("GPU passes");
                 const bool passRows = gpuAt != std::string::npos && text.find('\t', gpuAt) != std::string::npos;
                 Automation::Report("Performance report: " + std::to_string(frames) + " frames, slowest frame line " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no"));
-                if (frames < 200 || !slowest || !passRows)
+                // gpu expect_perf_report [min frames]: the report stops after 45 s; a slow device (the FPS template on the Windows probe's software device,
+                // ~3 FPS) records fewer than the default 200 frames in that time
+                const int minFrames = a.size() > 2 ? std::max(1, std::atoi(a[2].c_str())) : 200;
+                if (frames < minFrames || !slowest || !passRows)
                 {
                     err = "PerformanceReport.txt: " + std::to_string(frames) + " frames, slowest frame " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no");
                     return false;

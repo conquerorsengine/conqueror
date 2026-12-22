@@ -1,11 +1,12 @@
 # template: fps
 # The Performance Report of the FPS template's Scene view (the user's scene on the Intel HD 620 laptop): the file has to hold the frames and the GPU pass
-# table. The Windows probe prints it (Direct3D 11 through the GL translation layer, the laptop's path) next to the basic 3D template's report
+# table. The Windows probe prints it (Direct3D 11 through the GL translation layer, the laptop's path) next to the basic 3D template's report. The
+# report stops after 45 s: on the probe's software device (~3 FPS) that is ~125 frames, so at least 60 are required here
 timeout 600
 wait 60
 focus Viewport
 wait 120
 gpu perf_report
 wait 400
-gpu expect_perf_report
+gpu expect_perf_report 60
 quit
