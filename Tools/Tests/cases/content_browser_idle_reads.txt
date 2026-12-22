@@ -1,0 +1,13 @@
+# template: basic3d
+# Liste 4 (the laptop's CPU frame): an idle editor made ~6400 file system calls a second (strace: every folder card in the Content Browser opened
+# its folder, every node of the folder tree listed its folder, the current folder's existence and every prefab's time were read every frame: ~18
+# folder listings a frame); on Windows every listing goes through the I/O manager and the antivirus filter. The panel now reads them with the
+# listing (once a second) and at once after a file operation in it or a new search: 502 calls in 10 s. Over 120 idle frames the panel's reads
+# (listings, folder emptiness, tree nodes, existence checks) stay under 80 (two listing refreshes: ~36; the old code read ~2000)
+timeout 300
+wait_until 3000 layout_settled
+wait 30
+content scan_mark
+wait 120
+content expect_scans 80
+quit

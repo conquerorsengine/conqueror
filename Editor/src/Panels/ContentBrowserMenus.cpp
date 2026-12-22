@@ -1106,6 +1106,8 @@ namespace Conqueror::Editor
         if (!e.IsDirectory)
             e.Size = fs::file_size(path, ec);
         e.WriteTime = fs::last_write_time(path, ec);
+        if (e.IsDirectory)
+            e.HasContent = !fs::is_empty(path, ec);
         return e;
     }
 

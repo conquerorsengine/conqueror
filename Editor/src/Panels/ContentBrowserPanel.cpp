@@ -128,13 +128,19 @@ namespace Conqueror::Editor
         // So the file is not read every frame (cached with the modification time)
         bool IsPrefabVariantCached(const fs::path& path)
         {
-            static std::unordered_map<std::string, std::pair<fs::file_time_type, bool>> cache;
+            // The modification time is looked at once a second per file (it was a stat call per prefab card every frame)
+            struct Cached { fs::file_time_type Time{}; bool Variant = false; std::chrono::steady_clock::time_point Checked{}; bool Valid = false; };
+            static std::unordered_map<std::string, Cached> cache;
+            auto& entry = cache[path.string()];
+            const auto now = std::chrono::steady_clock::now();
+            if (entry.Valid && now - entry.Checked < std::chrono::milliseconds(1000))
+                return entry.Variant;
             std::error_code ec;
             const auto t = fs::last_write_time(path, ec);
-            auto& entry = cache[path.string()];
-            if (entry.first != t || ec)
-                entry = { t, PrefabSerializer::IsVariant(path) };
-            return entry.second;
+            if (!entry.Valid || entry.Time != t || ec)
+                entry = { t, PrefabSerializer::IsVariant(path), now, true };
+            entry.Checked = now;
+            return entry.Variant;
         }
     }
 
@@ -326,6 +332,8 @@ namespace Conqueror::Editor
         m_EntriesDirectory = m_CurrentDirectory;
         m_LastRefresh = now;
         m_Dirty = false;
+        ++m_ListingEpoch;
+        ++m_FileSystemReads;
 
         std::error_code ec;
         for (fs::directory_iterator it(m_CurrentDirectory, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
@@ -342,6 +350,11 @@ namespace Conqueror::Editor
             if (!e.IsDirectory)
                 e.Size = it->file_size(ec2);
             e.WriteTime = it->last_write_time(ec2);
+            if (e.IsDirectory)
+            {
+                e.HasContent = !fs::is_empty(p, ec2);
+                ++m_FileSystemReads;
+            }
             m_Entries.push_back(std::move(e));
         }
 
@@ -430,10 +443,17 @@ namespace Conqueror::Editor
         m_ThumbnailLoadsThisFrame = 0;
 
         std::error_code ec;
-        if (!fs::exists(m_CurrentDirectory, ec))
+        // Whether the folder still exists is read with the listing (once a second / after a change), not every frame
+        if (m_Dirty || m_EntriesDirectory != m_CurrentDirectory || std::chrono::steady_clock::now() - m_LastRefresh >= std::chrono::milliseconds(1000))
+        {
+            m_CurrentExists = fs::exists(m_CurrentDirectory, ec);
+            ++m_FileSystemReads;
+        }
+        if (!m_CurrentExists)
         {
             RefreshContext();
-            if (!fs::exists(m_CurrentDirectory, ec))
+            m_CurrentExists = fs::exists(m_CurrentDirectory, ec);
+            if (!m_CurrentExists)
             {
                 ImGui::TextDisabled("Project directory not found: %s", m_CurrentDirectory.string().c_str());
                 ImGui::End();
@@ -612,26 +632,39 @@ namespace Conqueror::Editor
     void ContentBrowserPanel::DrawFolderTree(const fs::path& path, int depth)
     {
         std::error_code ec;
-        if (!fs::is_directory(path, ec) || depth > 32)
+        if (depth > 32)
             return;
-
-        // Is there a subfolder?
-        std::vector<fs::path> subdirs;
-        for (fs::directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+        // The node's subfolders, read with the listing's cadence (TreeDir)
+        TreeDir& node = m_TreeCache[path.string()];
+        if (node.Epoch != m_ListingEpoch)
         {
-            std::error_code ec2;
-            if (it->is_directory(ec2) && !IsHidden(it->path()))
-                subdirs.push_back(it->path());
+            node.Epoch = m_ListingEpoch;
+            ++m_FileSystemReads;
+            node.Subdirs.clear();
+            node.IsDirectory = fs::is_directory(path, ec);
+            if (node.IsDirectory)
+            {
+                // Is there a subfolder?
+                for (fs::directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+                {
+                    std::error_code ec2;
+                    if (it->is_directory(ec2) && !IsHidden(it->path()))
+                        node.Subdirs.push_back(it->path());
+                }
+                std::sort(node.Subdirs.begin(), node.Subdirs.end(), [](const fs::path& a, const fs::path& b) {
+                    return ToLower(a.filename().string()) < ToLower(b.filename().string());
+                });
+                // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
+                // copied)
+                if (depth == 0 && path == m_BaseDirectory / "Packages")
+                    for (fs::directory_iterator it(EnginePackagesDir(), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+                        if (std::error_code ec2; it->is_directory(ec2))
+                            node.Subdirs.push_back(it->path());
+            }
         }
-        std::sort(subdirs.begin(), subdirs.end(), [](const fs::path& a, const fs::path& b) {
-            return ToLower(a.filename().string()) < ToLower(b.filename().string());
-        });
-        // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
-        // copied)
-        if (depth == 0 && path == m_BaseDirectory / "Packages")
-            for (fs::directory_iterator it(EnginePackagesDir(), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
-                if (std::error_code ec2; it->is_directory(ec2))
-                    subdirs.push_back(it->path());
+        if (!node.IsDirectory)
+            return;
+        const std::vector<fs::path> subdirs = node.Subdirs;
 
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth |
                                    ImGuiTreeNodeFlags_FramePadding;
@@ -721,7 +754,9 @@ namespace Conqueror::Editor
             if (!m_ResultsTitle.empty())
                 entries = &resultEntries;
         }
-        if (searching && m_ResultsTitle.empty())
+        if (searching && m_ResultsTitle.empty() && ToLower(m_Search) == m_SearchCacheFilter && m_SearchCacheEpoch == m_ListingEpoch)
+            entries = &m_SearchCache;   // the same search since the last listing refresh: the tree is not walked again every frame
+        else if (searching && m_ResultsTitle.empty())
         {
             std::string filter = ToLower(m_Search);
             std::error_code ec;
@@ -747,10 +782,16 @@ namespace Conqueror::Editor
                 e.Extension = ToLower(e.Path.extension().string());
                 if (!e.IsDirectory) e.Size = it->file_size(ec2);
                 e.WriteTime = it->last_write_time(ec2);
+                if (e.IsDirectory)
+                    e.HasContent = !fs::is_empty(e.Path, ec2);
                 searchResults.push_back(std::move(e));
                 ++count;
             }
-            entries = &searchResults;
+            ++m_FileSystemReads;
+            m_SearchCache = std::move(searchResults);
+            m_SearchCacheFilter = filter;
+            m_SearchCacheEpoch = m_ListingEpoch;
+            entries = &m_SearchCache;
         }
 
         if (entries->empty())
@@ -964,9 +1005,7 @@ namespace Conqueror::Editor
         const ImVec2 thumbMin(cellMin.x + 9.0f, cellMin.y + 6.0f);
         if (entry.IsDirectory)
         {
-            std::error_code ec;
-            bool hasContent = !fs::is_empty(entry.Path, ec);
-            DrawFolderGlyph(dl, thumbMin, thumb, hovered, hasContent);
+            DrawFolderGlyph(dl, thumbMin, thumb, hovered, entry.HasContent);
         }
         else
         {

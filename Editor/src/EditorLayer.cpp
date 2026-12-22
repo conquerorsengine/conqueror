@@ -10248,6 +10248,16 @@ namespace Conqueror::Editor
                 return (x.is_relative() && Project::GetActive() ? Project::GetActiveProjectDirectory() / x : x);
             };
             const std::string& op = a[1];
+            // content scan_mark | content expect_scans <max>: the file system reads of the panel since the mark (folder listings, a folder's
+            // emptiness, tree nodes, the existence check; Liste 4: an idle editor read ~18 folders a frame)
+            if (op == "scan_mark") { cb.ResetFileSystemReads(); return true; }
+            if (op == "expect_scans" && a.size() > 2)
+            {
+                const uint64_t reads = cb.GetFileSystemReads(), limit = (uint64_t)std::stoull(a[2]);
+                Automation::Report("CONTENT file system reads " + std::to_string(reads));
+                if (reads > limit) { err = "file system reads " + std::to_string(reads) + " > " + a[2]; return false; }
+                return true;
+            }
             if ((op == "copy" || op == "cut") && a.size() > 2) { cb.CopyAssets({ abs(a[2]) }, op == "cut"); return true; }
             // content rename <path> <new name (without extension)> | content move <path> <folder>: as in the Content Browser (the
             // references are updated)

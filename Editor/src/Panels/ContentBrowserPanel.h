@@ -27,6 +27,8 @@ namespace Conqueror::Editor
     class ContentBrowserPanel
     {
     public:
+        uint64_t GetFileSystemReads() const { return m_FileSystemReads; }
+        void ResetFileSystemReads() { m_FileSystemReads = 0; }
         ContentBrowserPanel();
         ~ContentBrowserPanel() = default;
 
@@ -127,6 +129,7 @@ namespace Conqueror::Editor
             bool IsDirectory = false;
             uintmax_t Size = 0;
             std::filesystem::file_time_type WriteTime{};
+            bool HasContent = false;   // a folder that is not empty (read with the listing, not every frame)
         };
 
         void DrawToolbar();
@@ -224,6 +227,22 @@ namespace Conqueror::Editor
         std::filesystem::path m_EntriesDirectory;
         std::chrono::steady_clock::time_point m_LastRefresh{};
         bool m_Dirty = true;
+        // Liste 4 (the laptop's CPU frame): what the panel read from the file system every frame (~100 calls a frame on an idle editor: every
+        // folder card opened its folder, every tree node listed its folder) is read once a second with the listing, and at once after a file
+        // operation in the panel (m_Dirty) or a new search
+        struct TreeDir
+        {
+            std::vector<std::filesystem::path> Subdirs;
+            bool IsDirectory = false;
+            uint64_t Epoch = 0;
+        };
+        std::unordered_map<std::string, TreeDir> m_TreeCache;
+        uint64_t m_ListingEpoch = 1;   // advances with every listing refresh: tree nodes read before it are read again
+        bool m_CurrentExists = true;
+        std::string m_SearchCacheFilter;
+        uint64_t m_SearchCacheEpoch = 0;
+        std::vector<Entry> m_SearchCache;
+        uint64_t m_FileSystemReads = 0;   // folder listings / emptiness / existence reads (automation: content expect_scans)
 
         // Preview cache
         struct Thumbnail
