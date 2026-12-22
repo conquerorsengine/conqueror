@@ -9,9 +9,11 @@ uniform int u_LoopOne = 1;
 #ifdef CQ_EXPLICIT_LOD
 #define texture(s, uv) textureLod(s, uv, 0.0)
 #endif
-layout(location = 1) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
+// Liste 1 item 8: the slots in the order of how often they are bound (PostProcess.cpp binds every slot below the highest one it needs: no
+// empty draw buffer below a bound one; with radeonsi from Mesa 26.1 the outputs after an empty slot were lost)
+layout(location = 1) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
-layout(location = 3) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
+layout(location = 3) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
 in vec2 v_UV;
 uniform int u_Debug = 0;
 uniform int u_LightingFreeze = 0;   // 338: a short light change (a muzzle flash, reported by the engine: at most 6 frames): not written into the history, only shown
@@ -249,8 +251,6 @@ bool SurfaceHistory(float dist, bool sky, out vec3 color)
     return found;
 }
 
-// 361: is the exact depth's near surface thin: on both sides (horizontally or vertically), 2 output pixels away, there is a farther surface
-// or the sky (a post, a wire, a thin bar). On the silhouette of a large object one side is the object itself
 // Liste 1 item 13: this frame's colour at the output pixel interpolated from the 4x4 internal samples around it with Catmull-Rom (the internal
 // frame magnified like a spatial upscaler, the same sharpness at every output pixel's position between the internal samples), limited to the
 // range of the 2x2 nearest samples (no ringing at an edge)
@@ -281,6 +281,8 @@ vec3 CurrentCatmullRom(vec2 inPos, ivec2 inMax)
     return clamp(sum, lo, hi);
 }
 
+// 361: is the exact depth's near surface thin: on both sides (horizontally or vertically), 2 output pixels away, there is a farther surface
+// or the sky (a post, a wire, a thin bar). On the silhouette of a large object one side is the object itself
 bool ExactThin(ivec2 p, float nearDist)
 {
     ivec2 emax = textureSize(u_ExactRange, 0) - 1;

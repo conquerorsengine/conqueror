@@ -23,14 +23,18 @@
 layout(location = 0) out vec4 FragColor;
 // Shadow state: y = this pixel's sun shadow (the next frame compares it); x unused
 layout(location = 1) out vec4 StateOut;   // x motion share (the last pass FXAA), y sun shadow + 2 x history age, z stillness age (frames)
+// Liste 1 item 8: the outputs every frame writes come first and in a row (0 history, 1 state, 2 coverage), then the ones only some frames
+// bind (3 the separate display, 4 the debug view): no empty draw buffer below a bound one (PostProcessEffects.cpp). The framebuffer used
+// to bind 0, 1 and 4 (and 3) with the debug slot 2 empty; with radeonsi from Mesa 26.1 the outputs after the empty slot were lost and the
+// image froze while TAA was on
 layout(location = 3) out vec4 DisplayOut; // the colour shown on screen (separate from the history in a pixel under smoke; unused without a mask)
-layout(location = 2) out vec4 DebugOut;   // r.TAADebug: the pixel's history path (not written into the history, only shown)
+layout(location = 4) out vec4 DebugOut;   // r.TAADebug: the pixel's history path (not written into the history, only shown)
 // 356: the pixel's geometry coverage (the share of its jittered samples falling on a scene object), accumulated with the same filter and
 // the same history weight as its colour. Composite applies the Neutral tone mapper's base offset (not applied to the sky) by it: a
 // binary decision used to be made from this frame's jittered depth; while an edge pixel against the sky was averaged over time in colour
 // (surface + sky), in the frames where the jitter sample fell on the sky the offset was removed, and the cube's edge flashed by ~11
 // levels every fourth frame
-layout(location = 4) out vec4 CoverageOut;
+layout(location = 2) out vec4 CoverageOut;
 uniform sampler2D u_CoverageHistory;
 uniform int u_HasCoverageHistory = 0;
 in vec2 v_UV;

@@ -1,0 +1,39 @@
+# template: fps
+# Liste 1 item 8: the renderer's draw buffer lists have no empty (GL_NONE) slot below a bound one. Valid OpenGL, but radeonsi from Mesa 26.1
+# (88986dcc9, measured with a build of it) did not write the fragment outputs after the empty slot: native TAA's slots were 0 history, 1 state,
+# 2 debug (empty without the debug view), 3 display, 4 coverage, and its history and shown image froze while TAA was on (zz_fbcur: frame-to-frame
+# change 0.00; six native TAA tests failed); TAA + NIS's were 0 history, 1 debug, 2 display, 3 shadow, and in a muzzle flash frame (the separate
+# display after the empty debug slot) the image showed the display target's stale content (tnis_fire_pistol_rim: 20 % of the region 50 levels
+# brighter, the next frame covered in cyan noise). Now every frame's outputs come first and a frame binding a higher slot binds the lower ones too.
+# The driver's behaviour cannot be tested on this machine's Mesa: the lists are counted instead (GLProfile), through the frames that bind the
+# extra slots: a moving shadow volume (the moving targets), a shot's flash and smoke (the separate display), the debug view, in TAA + NIS and in
+# native TAA. Before: 280 lists with a gap here; now 0
+timeout 400
+wait 60
+focus Game
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 90
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+cvar r.TAADebug 1
+wait 15
+cvar r.TAADebug 0
+cvar r.Upscaler 0
+wait 60
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 40
+cvar r.TAADebug 1
+wait 15
+cvar r.TAADebug 0
+wait 15
+expect_drawbuffer_gaps 0
+stop
+wait 5
+quit

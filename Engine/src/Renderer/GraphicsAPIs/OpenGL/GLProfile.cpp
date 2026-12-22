@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <cstdio>
@@ -1683,6 +1684,64 @@ namespace Conqueror::GLProfile
     }
 #endif
 
+    // Liste 1 item 8: a draw buffer list with an empty (GL_NONE) slot below a bound one. Valid OpenGL, but radeonsi from Mesa 26.1 (88986dcc9)
+    // did not write the fragment outputs after the empty slot: native TAA's history and shown image froze while TAA was on, and TAA + NIS showed
+    // the separate display target's stale content in the frames of a muzzle flash. The engine's lists have no such gap; every list set is
+    // checked here (a few compares per call, a warning on the first one) and the count is read by the automation (expect_drawbuffer_gaps)
+    namespace DrawBufferCheck
+    {
+        PFNGLDRAWBUFFERSPROC o_DrawBuffers = nullptr;
+        PFNGLNAMEDFRAMEBUFFERDRAWBUFFERSPROC o_NamedFramebufferDrawBuffers = nullptr;
+        std::atomic<unsigned int> s_Gaps{ 0 };
+
+        void Check(GLsizei n, const GLenum* bufs)
+        {
+            if (!bufs)
+                return;
+            bool empty = false;
+            for (GLsizei i = 0; i < n; ++i)
+            {
+                if (bufs[i] == GL_NONE)
+                    empty = true;
+                else if (empty)
+                {
+                    if (s_Gaps.fetch_add(1) == 0)
+                        CQ_CORE_WARN("Draw buffer list with an empty slot below a bound one ({0} slots, slot {1} bound): some drivers lose the outputs after the empty slot", n, i);
+                    return;
+                }
+            }
+        }
+
+        void APIENTRY W_DrawBuffers(GLsizei n, const GLenum* bufs)
+        {
+            Check(n, bufs);
+            o_DrawBuffers(n, bufs);
+        }
+
+        void APIENTRY W_NamedFramebufferDrawBuffers(GLuint framebuffer, GLsizei n, const GLenum* bufs)
+        {
+            Check(n, bufs);
+            o_NamedFramebufferDrawBuffers(framebuffer, n, bufs);
+        }
+
+        // After the profile's own emulations (they stay inside: the ES slot mapping is not the engine's list)
+        void Install()
+        {
+            if (glad_glDrawBuffers && glad_glDrawBuffers != &W_DrawBuffers)
+            {
+                o_DrawBuffers = glad_glDrawBuffers;
+                glad_glDrawBuffers = &W_DrawBuffers;
+            }
+            if (glad_glNamedFramebufferDrawBuffers && glad_glNamedFramebufferDrawBuffers != &W_NamedFramebufferDrawBuffers)
+            {
+                o_NamedFramebufferDrawBuffers = glad_glNamedFramebufferDrawBuffers;
+                glad_glNamedFramebufferDrawBuffers = &W_NamedFramebufferDrawBuffers;
+            }
+        }
+    }
+
+    unsigned int DrawBufferGapCount() { return DrawBufferCheck::s_Gaps.load(); }
+
     void OnContextCreated(void* (*getProc)(const char* name))
     {
         const char* version = (const char*)glad_glGetString(GL_VERSION);
@@ -1862,6 +1921,7 @@ namespace Conqueror::GLProfile
 #endif
         CQ_CORE_INFO("OpenGL profile: {0} (requested {1}), GLSL target {2}{3}{4}", s_Info.Description, KindName(s_Requested), s_Info.GLSLVersion,
                      s_Info.GLSLES ? " es" : "", s_Info.HasDSA ? "" : ", DSA emulated");
+        DrawBufferCheck::Install();
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__QNX__) && !defined(__OHOS__)
         if (const char* fbCheck = std::getenv("CQ_GL_FEEDBACK"); fbCheck && fbCheck[0] == '1' && !s_Info.ES)
             FeedbackCheck::Install();

@@ -860,7 +860,8 @@ namespace Conqueror
         // flashes do not go into the history). Also with moving objects: an object moving slower than half a pixel a frame keeps a history
         // with a sub-pixel offset (TAA.cqsh), shown sampled at the pixel's own place
         const bool separateDisplay = m_ReactiveUsed || lightingFreeze || m_TranslucencyDone || hasVelocity;
-        if (separateDisplay)
+        // The debug view binds the display target too (its slot is below the debug slot, see the draw buffers below)
+        if (separateDisplay || taaDebug)
             EnsureTarget(m_TAADisplay, m_Width, m_Height, GL_RGBA16F);
         // 397: separate translucency (Unreal's separate translucency): the particles' contribution this frame (the scene colour after the
         // particles - before them) is taken out of TAA's input and added to the shown image only. The history used to be kept under the
@@ -922,16 +923,21 @@ namespace Conqueror
             }
         }
         {
-            const GLenum buffers[5] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, taaDebug ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
-                                        separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE, GL_COLOR_ATTACHMENT4 };
-            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], 5, buffers);
+            // Liste 1 item 8: the draw buffers have no empty (GL_NONE) slot below a bound one. The attachments every frame writes come first
+            // (history, state, coverage), then the separate display, then the debug view (TAAFragment.glsl's output locations); the debug
+            // view binds the display slot too (written, not shown). The debug slot used to be 2, empty in every frame without the debug view:
+            // with radeonsi from Mesa 26.1 (88986dcc9) the outputs after the empty slot were not written, the history and the shown image
+            // froze while TAA was on (zz_fbcur: frame-to-frame change 0.00) and six native TAA tests failed
+            const bool displayBound = separateDisplay || taaDebug;
+            const GLenum buffers[5] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3, GL_COLOR_ATTACHMENT4 };
+            glNamedFramebufferDrawBuffers(m_TAAFramebuffer[ni], taaDebug ? 5 : (displayBound ? 4 : 3), buffers);
         }
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT5, 0, 0);
-        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT4, m_TAACoverage[ni].Texture, 0);
-        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT3, separateDisplay ? m_TAADisplay.Texture : 0, 0);
+        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT4, taaDebug ? m_TAADebug.Texture : 0, 0);
+        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT3, (separateDisplay || taaDebug) ? m_TAADisplay.Texture : 0, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT1, nextState.Texture, 0);
-        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, taaDebug ? m_TAADebug.Texture : 0, 0);
+        glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, m_TAACoverage[ni].Texture, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
         glViewport(0, 0, next.Width, next.Height);
         // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening

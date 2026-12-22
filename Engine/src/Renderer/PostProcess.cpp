@@ -1723,25 +1723,16 @@ namespace Conqueror
     namespace
     {
         int s_RebuildSyncSetting = -1;   // -1: by the driver (below), 0 / 1: r.RebuildSync
-        // The rebuild race is Mesa's (radeonsi, tile-culling state of the depth buffer after new targets are first used): found with a
-        // bisect of Mesa's source between 26.0 (2026-01-14, broken, 0 clean runs of 3) and 26.1 (2026-04-14, clean in 3 of 3 runs, also
-        // main): the first clean state is commit 88986dcc9 "radeonsi: account for outputs_written when updating spi_shader_col_format"
-        // (11 March 2026), so Mesa 26.1 and newer need no wait. Every other driver keeps the wait
+        // The rebuild race is Mesa's (radeonsi on Polaris, the depth buffer's HTILE after new targets are first used: none with
+        // AMD_DEBUG=nohyperz, unchanged with nooutoforder). Every driver keeps the wait. Liste 1 item 8: an earlier bisect of Mesa's source
+        // took commit 88986dcc9 "radeonsi: account for outputs_written when updating spi_shader_col_format" (Mesa 26.1) for the fix and
+        // dropped the wait from 26.1 on, but with that commit native TAA's outputs after its empty draw buffer were lost and the image froze
+        // while TAA was on: the glitch frames were hidden, not gone. With the draw buffers fixed (no empty slot) the same build shows the
+        // glitch again without the wait (zz_fbcur with r.RebuildSync 0: 8 / 4 / 6 glitch frames in three runs, the system's Mesa 25.3.6
+        // 2 / 4 / 4, AMD_DEBUG=nohyperz 0 / 0 / 0)
         bool DriverNeedsRebuildSync()
         {
-            static int s_Needs = -1;
-            if (s_Needs >= 0)
-                return s_Needs == 1;
-            s_Needs = 1;
-            const char* version = (const char*)glGetString(GL_VERSION);
-            const char* mesa = version ? std::strstr(version, "Mesa ") : nullptr;
-            if (mesa)
-            {
-                int major = 0, minor = 0;
-                if (std::sscanf(mesa + 5, "%d.%d", &major, &minor) == 2 && (major > 26 || (major == 26 && minor >= 1)))
-                    s_Needs = 0;
-            }
-            return s_Needs == 1;
+            return true;
         }
     }
     // 390's flush stays on every driver unless r.RebuildSync 0: with Mesa 27 (main of 11 December 2026) the Play warm-up test still broke
@@ -3705,7 +3696,8 @@ namespace Conqueror
             // The extra targets are set up before the bindings (CreateTarget binds its own framebuffer and texture: set up
             // afterwards, TAAU drew into the wrong target with the wrong textures on the first frozen frame and left the image
             // black)
-            if (separateDisplay)
+            // The debug view binds the display slot too (below the debug slot: TAAU's draw buffers have no empty slot, see the draw)
+            if (separateDisplay || taauDebug)
                 EnsureTarget(m_TAAUDisplay, outW, outH, GL_RGBA16F);
             if (taauDebug)
                 EnsureTarget(m_TAADebug, outW, outH, GL_RGBA16F);
@@ -3880,7 +3872,10 @@ namespace Conqueror
             // In a moving shadow volume TAAU keeps the 3x3's sun shadow (TAAU.cqsh ShadowOut): only the pixels whose shadow really changes
             // accumulate faster
             const bool shadowWrite = shadowMask && gShadow && historyValid && !taauCarry;
-            if (shadowWrite)
+            // TAAU's output slots: 0 the history, 1 the shadow, 2 the separate display, 3 the debug view (TAAU.cqsh); a frame binding a
+            // higher slot binds the lower ones too
+            const int taauOutputs = taauDebug ? 4 : (separateDisplay ? 3 : (shadowWrite ? 2 : 1));
+            if (taauOutputs > 1)
             {
                 EnsureTarget(m_TAAUShadowHist[0], outW, outH, GL_R16F);
                 EnsureTarget(m_TAAUShadowHist[1], outW, outH, GL_R16F);
@@ -3994,30 +3989,30 @@ namespace Conqueror
             taau->SetInt("u_LoopOne", 1);   // OWN-1 (TAAU.cqsh)
             taau->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             taau->SetInt("u_ParticleFreeze", particleFreeze ? 1 : 0);
-            if (taauDebug)
-                glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT1, m_TAADebug.Texture, 0);
-            if (separateDisplay)
-                glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT2, m_TAAUDisplay.Texture, 0);
-            if (shadowWrite)
-                glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT3, m_TAAUShadowHist[m_TAAUShadowHistIndex ^ 1].Texture, 0);
-            if (taauDebug || separateDisplay || shadowWrite)
+            // Liste 1 item 8: no empty (GL_NONE) draw buffer below a bound one. The slots used to be 1 debug, 2 display, 3 shadow, with the
+            // unused ones empty: with radeonsi from Mesa 26.1 (88986dcc9) the outputs after an empty slot were not written, and in the frames of
+            // a muzzle flash (the separate display, slot 2 after the empty debug slot) TAA + NIS showed the display target's stale / undefined
+            // content (tnis_fire_pistol_rim: 20 % of the region 50 levels brighter, the next frame covered in cyan noise). Now the shadow (a
+            // moving shadow volume, often every frame) is slot 1 and the rarer outputs follow; a frame binding a higher slot binds the lower ones
+            // too: the shadow slot then writes the target that is not read next frame (m_TAAUShadowHistValid stays false without shadowWrite),
+            // the display slot in the debug view is not shown
+            if (taauOutputs > 1)
             {
-                const GLenum buffers[4] = { GL_COLOR_ATTACHMENT0, taauDebug ? (GLenum)GL_COLOR_ATTACHMENT1 : (GLenum)GL_NONE,
-                                            separateDisplay ? (GLenum)GL_COLOR_ATTACHMENT2 : (GLenum)GL_NONE,
-                                            shadowWrite ? (GLenum)GL_COLOR_ATTACHMENT3 : (GLenum)GL_NONE };
-                glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, shadowWrite ? 4 : (separateDisplay ? 3 : 2), buffers);
+                glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT1, m_TAAUShadowHist[m_TAAUShadowHistIndex ^ 1].Texture, 0);
+                if (taauOutputs > 2)
+                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT2, m_TAAUDisplay.Texture, 0);
+                if (taauOutputs > 3)
+                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT3, m_TAADebug.Texture, 0);
+                const GLenum buffers[4] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3 };
+                glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, taauOutputs, buffers);
             }
             PostProcess::DrawFullscreenQuad();
-            if (taauDebug || separateDisplay || shadowWrite)
+            if (taauOutputs > 1)
             {
                 const GLenum buffers[1] = { GL_COLOR_ATTACHMENT0 };
                 glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, 1, buffers);
-                if (taauDebug)
-                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
-                if (separateDisplay)
-                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT2, 0, 0);
-                if (shadowWrite)
-                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, GL_COLOR_ATTACHMENT3, 0, 0);
+                for (int slot = 1; slot < taauOutputs; ++slot)
+                    glNamedFramebufferTexture(m_TAAUHistory[ni].Framebuffer, (GLenum)(GL_COLOR_ATTACHMENT0 + slot), 0, 0);
             }
             if (shadowWrite)
                 m_TAAUShadowHistIndex ^= 1;

@@ -8563,6 +8563,17 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && worst < limit) { err = std::string("under the limit: ") + line; return false; }
             return true;
         });
+        // expect_drawbuffer_gaps <max>: how many draw buffer lists the renderer set so far with an empty slot below a bound one (GLProfile; Liste 1
+        // item 8: radeonsi from Mesa 26.1 lost the outputs after the empty slot)
+        Automation::RegisterCommand("expect_drawbuffer_gaps", [](const Args& a, std::string& err) {
+            const unsigned int limit = a.size() > 1 ? (unsigned int)std::atoi(a[1].c_str()) : 0u;
+            const unsigned int gaps = GLProfile::DrawBufferGapCount();
+            char line[160];
+            std::snprintf(line, sizeof(line), "DRAWBUFFER GAPS %u draw buffer lists with an empty slot below a bound one", gaps);
+            Automation::Report(line);
+            if (gaps > limit) { err = std::string("over the limit: ") + line; return false; }
+            return true;
+        });
         // image_seq_hf_match <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [min r] [max r]: in two screenshot_frames sequences of the same camera path
         // (prefix_N.png; e.g. SSAA and the mode tested), every frame's high frequency in the region (the brightness's second difference, as
         // image_seq_hf_ratio) over the reference's at the same frame; the smallest and the largest are reported and may be limited (Liste 1 item 13:

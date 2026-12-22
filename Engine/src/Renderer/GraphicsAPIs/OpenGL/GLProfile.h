@@ -48,4 +48,7 @@ namespace Conqueror::GLProfile
     CQ_API bool RawComputeShaders();
     // The "#version ..." string for the ImGui OpenGL3 back end
     CQ_API const char* ImGuiGLSLVersion();
+    // How many draw buffer lists set so far had an empty (GL_NONE) slot below a bound one (some drivers lose the outputs after it; the
+    // engine's lists have none)
+    CQ_API unsigned int DrawBufferGapCount();
 }
