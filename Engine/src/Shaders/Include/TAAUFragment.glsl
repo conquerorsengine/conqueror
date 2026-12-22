@@ -1348,7 +1348,15 @@ void main()
                           && !velAmbiguous && !movedBefore;
     FragColor = vec4(max(mix(history, current, alpha), vec3(0.0)), floor(acc * 2.0) * 64.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
                                                                     + ((moving || objectNear || vacated || (reactive && !particleFrozen)) ? 4096.0 : 0.0));
-    DisplayOut = FragColor;
+    // Liste 1 item 6: a reactive pixel whose 3x3 got clearly lighter than its history shows this frame. Only shown: the history keeps its
+    // weight (the flame written into the history of the pixels around the kicking pistol came back as a light rim, item 13; with it in the
+    // history tnis_fire_pistol_rim went 0.27 -> 0.34 %). The reactive mask is the coverage (the texture's alpha x the opacity), but an
+    // emissive transparent mesh (the muzzle flame's petals, emission 10) covers the pixel visually far beyond its alpha: with at most half of
+    // this frame (feedback 0.5) the flame's second frame came out 6 levels darker than SSAA's. From the 3x3 mean (Y): a sub-pixel gap that the
+    // jittered samples hit or miss moves it by a third of the gap's contrast (~0.06 for the cube gaps), below the ramp's start; only a lighter
+    // image (new light) counts, a darker one (dense smoke) keeps the weight as before
+    float alphaShown = reactive ? max(alpha, smoothstep(0.05, 0.125, mean.x - RGBToYCoCg(historyBeforeClamp).x)) : alpha;
+    DisplayOut = alphaShown > alpha ? vec4(max(mix(history, current, alphaShown), vec3(0.0)), FragColor.a) : FragColor;
     // 338: a short light change like a muzzle flash (the engine reports that a point / spot light's power changed; at most 6 frames) is not
     // written into the history (as in native TAA). The flash frame used to go into the history and, while still, fade in 0.5 seconds with
     // the accumulation's 1/18 weight: when firing the ceiling stayed +14 levels lighter, and the thin tile lines turned into white dashes
@@ -1380,7 +1388,11 @@ void main()
         histMean /= 25.0;
         curMean5 /= 25.0;
         // In the flash frame too (398): the raw frame there cut the gaps for that frame; the flame and sparks are shown as they are
-        float showCurrent = smoothstep(0.3, 0.8, reactiveNow);
+        // Liste 1 item 6: by the coverage alone (the reactive mask) the muzzle flame's petals (emissive transparent meshes, their texture's
+        // alpha soft) mostly took the smoke's way in their first frame: the history + the 5x5 low-frequency difference, the flame pale and
+        // spread (TAA + NIS 14 levels darker than SSAA in the flame, 34 % of its edge pixels more than 32 levels off, native TAA 9 %). This
+        // frame also where the 5x5 mean got clearly lighter than the history's (a faint smoke stays far below the ramp's start)
+        float showCurrent = max(smoothstep(0.3, 0.8, reactiveNow), smoothstep(0.05, 0.125, curMean5.x - histMean.x));
         vec3 shown = mix(RGBToYCoCg(historyBeforeClamp) + curMean5 - histMean, RGBToYCoCg(currentWide), showCurrent);
         DisplayOut = vec4(max(YCoCgToRGB(shown), vec3(0.0)), FragColor.a);
         FragColor = vec4(max(historyBeforeClamp, vec3(0.0)), stateBefore);

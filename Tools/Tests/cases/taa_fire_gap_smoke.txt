@@ -5,7 +5,8 @@
 # were jittered, and TAAU's 3x3 means moved by a third of a gap's contrast whenever a jittered sample hit or missed it, and both showed
 # the raw jittered frame in the flash frame. Measured outside the test (gap darkness against SSAA, frame-to-frame change): TAA 0.0293
 # -> 0.0223 (largest 0.095 -> 0.075), TAA + NIS 0.0206 -> 0.0145. This test guards the gaps' total darkness in the 29 frames after the
-# shot against SSAA (separate Play sessions: a shot's bullet hole stays until Stop): TAA + NIS 0.72, TAA 0.82-0.83
+# shot against SSAA (separate Play sessions: a shot's bullet hole stays until Stop): TAA + NIS 0.72, TAA 0.82-0.83. At the end the flame's
+# own frames (Liste 1 item 6)
 timeout 900
 fixed_step 60
 wait 60
@@ -102,4 +103,9 @@ stop
 wait 20
 image_seq_gap_dip {work}/gaps398_ref {work}/gaps398_tnis 12 40 825 410 955 530 blue min 0.69
 image_seq_gap_dip {work}/gaps398_ref {work}/gaps398_taa 12 40 825 410 955 530 blue min 0.79
+# Liste 1 item 6: the muzzle flame's two frames (11, 12) in TAA + NIS against SSAA around the flame (pixels more than 32 levels off): the
+# petals (emissive transparent meshes in the reactive mask) used to take the smoke's way and come out pale and spread, 3.88 % / 2.49 %; now
+# 1.69 % / 1.24 % (native TAA 0.78 % in frame 11)
+image_diff {work}/gaps398_ref_11.png {work}/gaps398_tnis_11.png 0.4375 0.4314 0.5521 0.5369 max% 2.6 diff 32
+image_diff {work}/gaps398_ref_12.png {work}/gaps398_tnis_12.png 0.4375 0.4314 0.5521 0.5369 max% 1.85 diff 32
 quit
