@@ -3515,17 +3515,8 @@ namespace Conqueror
         });
         const glm::vec3 tint = s->Tint;
         const bool receive = s->ReceiveShadows, lightmapped = s->Lightmapped;
-        // Liste 1 item 8: in the 3 frames after the scene targets changed, a memory barrier before every opaque draw (each draw waits for the
-        // previous draws' pixel shaders, SYNC_PS / SYNC_CS in radeonsi). On AMD Polaris (radeonsi, Mesa 25.3 and 26.1) the depth test of some
-        // opaque draws failed in screen tiles / bands in the first frames after the targets changed (cubes, stairs and the pistol missing for
-        // a frame); r.RebuildSync's wait after the scene did not cover a set taken back from the pool. Measured with a barrier before every
-        // opaque draw in every frame: no broken frame (zz_fbcur 0 / 0, before 6 / 6), and without it at the end of BeginScene, before the
-        // first opaque draw or after the last one the frames stayed broken. Only in those frames: the barrier costs ~1.4 ms a frame
-        const bool drawSync = PostProcessStack::WantsOpaqueDrawSync() && glMemoryBarrier != nullptr;   // GL 4.2 / ES 3.1
         for (auto& item : s->Opaque)
         {
-            if (drawSync)
-                glMemoryBarrier(GL_ALL_BARRIER_BITS);
             s_QueuedVertexColors = item.VertexColors;
             s->Tint = item.Tint;
             s->ReceiveShadows = item.ReceiveShadows;

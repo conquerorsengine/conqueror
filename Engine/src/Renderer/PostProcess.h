@@ -141,9 +141,6 @@ namespace Conqueror
         // True if drawing into this view's scene target right now and the temporal stability layer of the single-frame
         // methods is on (when the reactive mask cannot be written, with MSAA, particles report their screen rectangles)
         static bool IsStabilityActive();
-        // Liste 1 item 8: drawing into this view's scene target in one of the 3 frames after its targets changed (a new allocation or a set taken
-        // back from the pool): Renderer3D puts a memory barrier before every opaque draw (the radeonsi Hyper-Z race, see EndScene)
-        static bool WantsOpaqueDrawSync();
         // The mip bias of the material textures (log2(internal scale), negative) if drawing into this view's scene target right
         // now and the upscaler draws at an internal resolution; 0 at native resolution / with supersampling
         static float GetCurrentTextureLodBias();
@@ -587,7 +584,6 @@ namespace Conqueror
         int m_GIHistoryIndex = 0;
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)
-        int m_OpaqueSyncFrames = 0;     // Liste 1 item 8: targets changed (new or from the pool): a barrier between the opaque draws in the next 3 frames
         RenderTarget m_SSRHit;          // the SSR hit distance (the second attachment of the m_SSR framebuffer)
         // Pre-HN items 9 / 11: with native TAA the reflection is added AFTER the TAA resolve (SSRComposite.cqsh), not in the scene combine: TAA could not follow a reflection that moves
         // differently from its surface (the ArchViz TV screen: dots while walking)
