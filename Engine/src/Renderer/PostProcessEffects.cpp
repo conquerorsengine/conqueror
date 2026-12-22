@@ -1133,6 +1133,14 @@ namespace Conqueror
         shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
         BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
         shader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
+        // Liste 4 item 4: this and the previous drawing's occlusion; near a moving object TAA drops the history where the occlusion changed
+        const bool aoChange = m_AOValid && m_AOPrevValid && m_AOPrev.Width == m_AOBlur.Width && m_AOPrev.Height == m_AOBlur.Height;
+        shader->SetInt("u_AONow", 10);
+        shader->SetInt("u_AOPrev", 11);
+        shader->SetInt("u_HasAOChange", aoChange ? 1 : 0);
+        shader->SetFloat("u_AOReach", 2.0f * std::max(settings.AORadius, 0.01f));
+        BindTexture(10, aoChange ? m_AOBlur.Texture : 0);
+        BindTexture(11, aoChange ? m_AOPrev.Texture : 0);
         shader->SetInt("u_TranslucencyLayer", 12);
         BindTexture(12, separateTranslucency ? m_TranslucencyHistory[ni].Texture : 0);
         // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the

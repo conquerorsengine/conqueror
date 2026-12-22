@@ -1,0 +1,47 @@
+# template: fps
+# Liste 4 item 4 (the user's images 133-139): pushing the pyramid's top cube along the cube under it left a white line / light band at the pushed
+# cube's bottom edge. With Dynamic Resolution (0.59.9 / 0.59.10) it was 12 times stronger (removed); without it a ~10 pixel light band stayed in
+# front of the cube: the ambient occlusion the cube casts on the cube under it moves with the cube and TAA's history kept the old occlusion.
+# TAA now drops the history within the occlusion's reach of a moving object where the blurred occlusion changed (TAAFragment.glsl u_AONow /
+# u_AOPrev). The same push is recorded with TAA and with SSAA (fixed step, seeded); the mean number of pixels in the contact band more than 8
+# levels brighter than SSAA over the push: before 2150, now ~770 (with AO off ~800: the rest is the cube's own colour at the contact edge)
+# check: python3 -I {dir}/checks/push_band.py {work} 1300
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -0.5 3.95 2.0
+wait 4
+script set Player@FirstPersonShooter yaw float 90
+script set Player@FirstPersonShooter pitch float -45
+wait 60
+screenshot_frames {work}/band_taa 40
+key_down W
+wait 36
+key_up W
+wait 10
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player -0.5 3.95 2.0
+wait 4
+script set Player@FirstPersonShooter yaw float 90
+script set Player@FirstPersonShooter pitch float -45
+wait 60
+screenshot_frames {work}/band_ssaa 40
+key_down W
+wait 36
+key_up W
+wait 10
+stop
+quit

@@ -291,6 +291,11 @@ namespace Conqueror
         RenderTarget m_AO;        // half resolution: ray-traced AO
         RenderTarget m_AOFull;    // full resolution: SSAO (326)
         RenderTarget m_AOBlur;    // the blurred occlusion, at the source's resolution
+        // Liste 4 item 4: the previous drawing's blurred occlusion (TAA compares it with this one near moving objects); m_AOHasFrame: m_AOBlur
+        // holds the last drawing's occlusion (AO ran in it)
+        RenderTarget m_AOPrev;
+        bool m_AOHasFrame = false;
+        bool m_AOPrevValid = false;
         std::vector<RenderTarget> m_BloomMips;   // the downsampling chain
         std::vector<RenderTarget> m_BloomUp;     // the upsampling chain (so there is no feedback loop)
         RenderTarget m_LDR;

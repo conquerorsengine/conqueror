@@ -268,6 +268,9 @@ namespace Conqueror
         DestroyTarget(m_AfterPass[0]);
         DestroyTarget(m_AfterPass[1]);
         DestroyTarget(m_AOBlur);
+        DestroyTarget(m_AOPrev);
+        m_AOHasFrame = false;
+        m_AOPrevValid = false;
         for (auto& rt : m_BloomMips) DestroyTarget(rt);
         for (auto& rt : m_BloomUp) DestroyTarget(rt);
         DestroyTarget(m_LDR);
@@ -2210,6 +2213,16 @@ namespace Conqueror
         auto ssao = PostProcess::GetShader(aoSets == 1 ? "SSAOSingle" : "SSAO");
         auto blur = PostProcess::GetShader("SSAOBlur");
         m_AOValid = false;
+        // Liste 4 item 4: the previous drawing's occlusion is kept before this drawing overwrites it (TAA compares the two near moving objects)
+        m_AOPrevValid = false;
+        if (m_AOHasFrame && m_AOBlur.Texture)
+        {
+            EnsureTarget(m_AOPrev, m_AOBlur.Width, m_AOBlur.Height, GL_R8);
+            glCopyImageSubData(m_AOBlur.Texture, GL_TEXTURE_2D, 0, 0, 0, 0, m_AOPrev.Texture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)m_AOBlur.Width,
+                               (GLsizei)m_AOBlur.Height, 1);
+            m_AOPrevValid = true;
+        }
+        m_AOHasFrame = false;
         if (!Valid(ssao) || !Valid(blur) || camera.Orthographic)
             return;
 
@@ -2293,6 +2306,7 @@ namespace Conqueror
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses += 2;
         m_AOValid = true;
+        m_AOHasFrame = true;
     }
 
     void PostProcessStack::RunBloom(const PostProcessSettings& settings)
@@ -4371,6 +4385,8 @@ namespace Conqueror
         const QualityPreset& quality = QualitySettings::GetPreset();
         if ((settings.Enabled || m_AOView) && settings.AmbientOcclusion && quality.EnableSSAO)
             RunSSAO(settings, camera, time);
+        else
+            m_AOHasFrame = m_AOPrevValid = false;   // the next drawing with AO has no previous occlusion to compare with
 
         // The HDR effect chain: scene -> (SSR + clouds + volumetric fog) -> TAA -> depth of field -> motion blur
         const float deltaTime = m_LastTime < 0.0f ? 0.0f : std::clamp(time - m_LastTime, 0.0f, 0.5f);

@@ -56,6 +56,10 @@ uniform int u_LoopOne = 1;
 #define texture(s, uv) textureLod(s, uv, 0.0)
 #endif
 uniform int u_Debug = 0;          // 1: debug view (r.TAADebug): the pixel's history path as a colour
+uniform sampler2D u_AONow;          // Liste 4 item 4: this drawing's blurred ambient occlusion
+uniform sampler2D u_AOPrev;         // the previous drawing's (the frame the history comes from)
+uniform int u_HasAOChange = 0;      // both are bound and the same size
+uniform float u_AOReach = 1.2;      // how far the occlusion of an object reaches (2 x the AO radius: SSAO's range check)
 uniform int u_CameraStill = 0;
 uniform vec3 u_CameraPos;         // the camera's position in this and the previous frame (world): for the view direction rotation of a surface point
 uniform vec3 u_PrevCameraPos;
@@ -122,6 +126,15 @@ bool InMovingShadow(vec3 p)
         if (tFar >= tNear)
             return true;
     }
+    return false;
+}
+
+// Is a world point within reach of a moving object's box (its place this or the previous frame, the boxes InMovingShadow uses)
+bool NearMovingBox(vec3 p, float reach)
+{
+    for (int i = 0; i < u_ShadowBoxCount; ++i)
+        if (all(greaterThanEqual(p, u_ShadowBoxes[2 * i].xyz - vec3(reach))) && all(lessThanEqual(p, u_ShadowBoxes[2 * i + 1].xyz + vec3(reach))))
+            return true;
     return false;
 }
 
@@ -1032,6 +1045,25 @@ void main()
     }
     float shadowReset = dynamicShadow ? smoothstep(0.2, 0.5, abs(shadowNow - shadowBefore)) : 0.0;
     bool shadowChanged = dynamicShadow;
+    // Liste 4 item 4: the ambient occlusion a moving object casts on the surface under / beside it moves with the object (a cube pushed over the
+    // cube under it): the history kept the old occlusion, and a light band stayed in front of the cube while it was pushed (SSAA shows none). Within
+    // the occlusion's reach of a moving object, a change of the blurred occlusion between the drawing the history comes from and this one drops the
+    // history like a moving shadow does; elsewhere, and where the occlusion did not change, nothing is different
+    if (u_HasAOChange == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0 && !shadowChanged)
+    {
+        vec4 aw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+        if (NearMovingBox(aw.xyz / aw.w, u_AOReach))
+        {
+            // The occlusion is already blurred (SSAOBlur): one bilinear sample of each (a 3x3 mean here cost the TAA pass 15 % on the RX 580 even
+            // where it never ran, the register pressure of the unrolled loop)
+            float aoDelta = abs(texture(u_AONow, v_UV).r - texture(u_AOPrev, prevUV).r);
+            if (aoDelta > 0.06)
+            {
+                shadowChanged = true;
+                shadowReset = max(shadowReset, smoothstep(0.06, 0.25, aoDelta));
+            }
+        }
+    }
     // If the pixel itself is on a solid object with an exact motion vector (and the nearest depth has the same motion) the
     // history comes from the right place: it is not clipped tightly like a moving object (a camera-attached weapon does
     // not flicker, wobble while jumping / turning). Edge pixels (the centre in the background) and where the object left
