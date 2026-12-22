@@ -9242,6 +9242,17 @@ namespace Conqueror::Editor
                 }
                 return true;
             }
+            if (sub == "dx_shader_report")
+            {
+                // gpu dx_shader_report: every pixel shader the Direct3D translation layer compiled so far (temporary registers, dynamic flow
+                // control, instructions, indexable temporary arrays), one line each; nothing on other back ends
+                const auto all = GLEmu::GetAllPixelShaderStats();
+                for (const auto& [label, st] : all)
+                    Automation::Report("DX SHADER " + label + ": " + std::to_string(st.TempRegisters) + " temps, " + std::to_string(st.DynamicFlowControl) + " flow, " +
+                                       std::to_string(st.Instructions) + " instructions, " + std::to_string(st.TempArrays) + " array registers");
+                Automation::Report("DX SHADERS recorded: " + std::to_string(all.size()));
+                return true;
+            }
             if (sub == "expect_dx_shader" && a.size() > 2)
             {
                 // gpu expect_dx_shader <shader> [max_temps <n>] [min_flow <n>] [max_arrays <n>]: on the Direct3D translation layers, the pixel shader of

@@ -1,4 +1,6 @@
 #pragma once
+#include <vector>
+#include <utility>
 
 #include "Core/Base/Base.h"
 
@@ -27,6 +29,8 @@ namespace Conqueror::GLEmu
     };
     CQ_API void NotePixelShaderStats(const std::string& label, const PixelShaderStats& stats);
     CQ_API PixelShaderStats GetPixelShaderStats(const std::string& label);
+    // Every recorded program (label, statistics), sorted by label
+    CQ_API std::vector<std::pair<std::string, PixelShaderStats>> GetAllPixelShaderStats();
 
     // 316: hardware ray queries (Vulkan VK_KHR_ray_query + VK_KHR_acceleration_structure; later DXR / Metal RT with the same
     // interface). A translation layer that supports them registers at startup; the engine's ray tracer (RayTracingScene) builds

@@ -69,6 +69,12 @@ namespace Conqueror::GLEmu
         return it != g_PixelStats.end() ? it->second : PixelShaderStats{};
     }
 
+    std::vector<std::pair<std::string, PixelShaderStats>> GetAllPixelShaderStats()
+    {
+        std::lock_guard<std::mutex> lock(g_PixelStatsMutex);
+        return { g_PixelStats.begin(), g_PixelStats.end() };
+    }
+
     namespace { RayQueryBackend* g_RayQuery = nullptr; }
     void SetRayQueryBackend(RayQueryBackend* backend) { g_RayQuery = backend; }
     RayQueryBackend* GetRayQueryBackend() { return g_RayQuery; }
