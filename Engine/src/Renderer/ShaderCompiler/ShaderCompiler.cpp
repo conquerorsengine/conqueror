@@ -255,6 +255,22 @@ namespace Conqueror
         bool s_RelaxedVulkan11 = false;
         int s_TextureBudget16 = -1;   // -1: queried in OpenGL
 
+        // The translation layers over Direct3D (GL_VERSION "... Conqueror DxGL" / "... D12GL"): explicit LOD in the TAA loops
+        // (Include/TAAFragment.glsl, CQ_EXPLICIT_LOD). The answer is kept only once a context answered (a call before any context exists
+        // returned "no" for the whole run before)
+        int s_ExplicitLod = -1;
+        bool ExplicitLod()
+        {
+            if (s_ExplicitLod < 0)
+            {
+                const char* version = glad_glGetString ? reinterpret_cast<const char*>(glGetString(GL_VERSION)) : nullptr;
+                if (!version)
+                    return false;
+                s_ExplicitLod = (std::strstr(version, "DxGL") || std::strstr(version, "D12GL")) ? 1 : 0;
+            }
+            return s_ExplicitLod == 1;
+        }
+
         bool TextureBudget16()
         {
             if (s_TextureBudget16 < 0)
@@ -349,13 +365,8 @@ namespace Conqueror
                     s_Preamble += "#define CQ_NO_GATHER 1\n";
                 if (TextureBudget16())
                     s_Preamble += "#define CQ_TEXTURE_BUDGET_16 1\n";
-                // The translation layers over Direct3D (GL_VERSION "... Conqueror DxGL" / "... D12GL"): explicit LOD in the TAA loops (Include/TAAFragment.glsl)
-                static const bool s_ExplicitLod = []
-                {
-                    const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
-                    return version && (std::strstr(version, "DxGL") || std::strstr(version, "D12GL"));
-                }();
-                if (s_ExplicitLod)
+                // The translation layers over Direct3D: explicit LOD in the TAA loops (ExplicitLod)
+                if (ExplicitLod())
                     s_Preamble += "#define CQ_EXPLICIT_LOD 1\n";
                 s_Preamble += Slots2DDefine();
                 if (!s_Preamble.empty())
@@ -608,7 +619,10 @@ namespace Conqueror
         // The 16-texture budget too (the CQ_TEXTURE_BUDGET_16 prefix): otherwise an output compiled without the budget (e.g. on OpenGL) was
         // reused on Direct3D / Metal, rejected at the 16-sampler limit, and it fell back to the original GLSL on every start
         uint64_t h = Fnv1a("cq-spirv-gl" + std::to_string(profile.GLSLVersion) + (profile.GLSLES ? "es" : "") +
-                           (profile.UniformBindingLayouts ? "b" : "") + (TextureBudget16() ? "t16" : "") + (Slots2D() < 31 ? "s" + std::to_string(Slots2D()) : std::string()) + "-v" +
+                           (profile.UniformBindingLayouts ? "b" : "") + (TextureBudget16() ? "t16" : "") + (Slots2D() < 31 ? "s" + std::to_string(Slots2D()) : std::string()) +
+                           // and the explicit-LOD prefix: an output compiled on OpenGL / Vulkan (no prefix) was reused on Direct3D 11, FXC could not
+                           // unroll the TAA's loops (error X3511) and the TAA program did not link (the Windows editor under Wine after a Vulkan run)
+                           (ExplicitLod() ? "xl" : "") + "-v" +
                            std::to_string(kCacheVersion));
         for (const auto& [stage, src] : sources)
             h = Fnv1a(std::string(StageName(stage)) + "\n" + src, h);
