@@ -4,8 +4,13 @@
 # the screen-space AO: AO darkened the whole colour, including the sun's direct light (up to 22 levels on the sunny floor next to the
 # board). AO now applies only to the indirect light (Unreal / HDRP; the forward shader's indirect share is in the scene's 4th
 # attachment). Measure: the same image with AO on / off; the share of pixels changing by more than 8 levels on the sunny floor right
-# of the board's shadow (old 36.3 %, new 1.8 %) and by more than 5 levels on the floor left of the board (old 11.0 %, new 0 %)
+# of the board's shadow (old 36.3 %, new 1.8 %) and by more than 5 levels on the floor left of the board (old 11.0 %, new 0 %).
+# The game is paused for the two images and the physics runs at a fixed step: the falling board still moved a few pixels between them and
+# its shadow's edge entered the measured floor (failed now and then: 7.8 % of the pixels, and only where the edge had moved). Now the
+# same in every run: 2.9 % and 0.04 %
 timeout 400
+fixed_step 60
+random_seed 7
 wait 60
 focus Game
 cvar r.AntiAliasing 5
@@ -30,6 +35,7 @@ focus Viewport
 view_option gizmos off
 view_option grid off
 camera 2.6 38 0 -2.4 0.05 -28.0
+pause
 wait 30
 screenshot {work}/ao290_on.png
 render_setting Post.AmbientOcclusion false
