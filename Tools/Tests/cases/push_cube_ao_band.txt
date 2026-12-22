@@ -3,9 +3,10 @@
 # cube's bottom edge. With Dynamic Resolution (0.59.9 / 0.59.10) it was 12 times stronger (removed); without it a ~10 pixel light band stayed in
 # front of the cube: the ambient occlusion the cube casts on the cube under it moves with the cube and TAA's history kept the old occlusion.
 # TAA now drops the history within the occlusion's reach of a moving object where the blurred occlusion changed (TAAFragment.glsl u_AONow /
-# u_AOPrev). The same push is recorded with TAA and with SSAA (fixed step, seeded); the mean number of pixels in the contact band more than 8
-# levels brighter than SSAA over the push: before 2150, now ~770 (with AO off ~800: the rest is the cube's own colour at the contact edge)
-# check: python3 -I {dir}/checks/push_band.py {work} 1300
+# u_AOPrev), and since the user's photo of 22 December the SSAO blur around moving objects is SSAA's wide one (SSAOBlur.cqsh: the narrow blur's
+# noise showed as a hatched band where TAA dropped its history). The same push is recorded with TAA and with SSAA (fixed step, seeded); the mean
+# number of pixels in the contact band more than 8 levels brighter than SSAA over the push: 0.59.11 2150, 0.59.12 ~770, now ~190 (limit 400)
+# check: python3 -I {dir}/checks/push_band.py {work} 400
 timeout 900
 fixed_step 60
 wait 60

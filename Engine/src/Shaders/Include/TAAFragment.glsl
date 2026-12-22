@@ -1078,10 +1078,13 @@ void main()
             // The occlusion is already blurred (SSAOBlur): one bilinear sample of each (a 3x3 mean here cost the TAA pass 15 % on the RX 580 even
             // where it never ran, the register pressure of the unrolled loop)
             float aoDelta = abs(texture(u_AONow, v_UV).r - texture(u_AOPrev, prevUV).r);
-            CQ_BRANCH if (aoDelta > 0.06)
+            // 0.03: since the SSAO blur is the wide one around moving objects (SSAOBlur.cqsh) the occlusion there is clean enough for a
+            // lower threshold; with 0.06 a row whose occlusion changed by less kept its old history and showed as a light line along the pushed
+            // cube's edge (the user's photo of 22 December; light pixels in the contact region 272 -> 221 in that frame)
+            CQ_BRANCH if (aoDelta > 0.03)
             {
                 shadowChanged = true;
-                shadowReset = max(shadowReset, smoothstep(0.06, 0.25, aoDelta));
+                shadowReset = max(shadowReset, smoothstep(0.03, 0.25, aoDelta));
             }
         }
     }

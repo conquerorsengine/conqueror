@@ -270,6 +270,9 @@ namespace Conqueror
         // the shadow softness margin) and the direction toward the sun. TAA casts a ray from the pixel's world point to the sun: if
         // it hits one of the boxes, the point is in a moving object's shadow volume. False if there is no sun
         static bool GetMovingShadowBoxes(const void* view, std::vector<glm::vec4>& minMax, glm::vec3& towardSun);
+        // Liste 4 item 4: the world boxes (min, max pairs) of the opaque objects that moved this or the previous frame, with or without a
+        // sun: the ambient occlusion around them changes (the SSAO blur widens there)
+        static bool GetMovingOccluderBoxes(const void* view, std::vector<glm::vec4>& minMax);
         // Temporal AA object motion vectors: draws the opaque meshes / animated models moving in this view this frame into
         // the bound framebuffer (colour: RGBA16F velocity, depth: the scene depth; no depth writes). False if there is
         // nothing to draw

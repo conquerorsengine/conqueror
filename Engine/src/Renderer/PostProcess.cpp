@@ -2339,6 +2339,40 @@ namespace Conqueror
         const float aoNarrow = m_JitterActive ? (aoScale < 0.999f ? 3.0f : 11.0f) : 1.0f;
         const float aoSharpen = 1.0f + (aoNarrow - 1.0f) * (1.0f - aoNoise);
         blur->SetFloat("u_SpatialScale", aoSharpen / (aoScale * aoScale));
+        // Liste 4 item 4 (the user's photo of 22 December): the narrow blur's noise is averaged only by the temporal accumulation, and under /
+        // around a moving object TAA cannot keep its history (the occlusion moves with the object and no motion vector describes that): it
+        // either kept the old occlusion (light stripes in front of a pushed cube) or dropped its history and showed the noise (a hatched band
+        // right under the cube's edge). Within the occlusion's reach of an opaque object that moved this or the previous frame the blur is the
+        // wide one SSAA uses (clean in a single frame); everywhere else nothing changes
+        {
+            static std::vector<glm::vec4> s_AOBoxes;
+            const bool narrow = aoSharpen > 1.0001f;
+            if (!narrow || !Renderer3D::GetMovingOccluderBoxes(this, s_AOBoxes))
+                s_AOBoxes.clear();
+            constexpr size_t kMaxAOBoxes = 32;
+            if (s_AOBoxes.size() > kMaxAOBoxes * 2)
+            {
+                // The extra boxes are merged into the last one (a larger widened area, never a missing one)
+                glm::vec4 lo = s_AOBoxes[kMaxAOBoxes * 2 - 2], hi = s_AOBoxes[kMaxAOBoxes * 2 - 1];
+                for (size_t i = kMaxAOBoxes * 2; i + 1 < s_AOBoxes.size(); i += 2)
+                {
+                    lo = glm::min(lo, s_AOBoxes[i]);
+                    hi = glm::max(hi, s_AOBoxes[i + 1]);
+                }
+                s_AOBoxes.resize(kMaxAOBoxes * 2);
+                s_AOBoxes[kMaxAOBoxes * 2 - 2] = lo;
+                s_AOBoxes[kMaxAOBoxes * 2 - 1] = hi;
+            }
+            blur->SetInt("u_MovingBoxCount", (int)(s_AOBoxes.size() / 2));
+            for (size_t i = 0; i < s_AOBoxes.size(); ++i)
+                blur->SetFloat4("u_MovingBoxes[" + std::to_string(i) + "]", s_AOBoxes[i]);
+            if (!s_AOBoxes.empty())
+            {
+                blur->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+                blur->SetFloat("u_AOReach", 2.0f * std::max(settings.AORadius, 0.01f));
+                blur->SetFloat("u_WideScale", 1.0f / (aoScale * aoScale));
+            }
+        }
         BindTexture(0, aoSource.Texture);
         BindTexture(1, GetSceneDepthTexture());
         PostProcess::DrawFullscreenQuad();

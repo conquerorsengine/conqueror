@@ -373,6 +373,10 @@ namespace Conqueror
             // moves to its new place without delay)
             std::vector<glm::vec4> LastShadowBoxes;
             std::vector<glm::vec4> ShadowBoxes;
+            // Liste 4 item 4: the world boxes of the moving opaque objects for the ambient occlusion (with or without a sun): where their
+            // occlusion moves, the SSAO blur is the wide one (SSAOBlur.cqsh)
+            std::vector<glm::vec4> LastOccluderBoxes;
+            std::vector<glm::vec4> OccluderBoxes;
             // 291: the box of a deleted / hidden shadow caster is given for a few more frames: the shadow map may update a frame or two
             // late, and the old shadow stays on screen in those frames; TAAU / TAA restart that pixel's accumulation only while there is
             // a box (otherwise the edge of the shadow a deleted cube cast on the wall faded as thin lines for half a second with the high
@@ -555,6 +559,14 @@ namespace Conqueror
         // A moving box casts a shadow: the world box is stored with the edge margin the shadow filter softens. Where the
         // shadow falls is found pixel by pixel in TAA (does the ray from the point to the sun hit this box); the ground
         // height is not guessed.
+        void AddOccluderBox(const glm::vec3& c, const glm::vec3& e)
+        {
+            if (!s_MotionCur)
+                return;
+            s_MotionCur->OccluderBoxes.push_back(glm::vec4(c - e, 0.0f));
+            s_MotionCur->OccluderBoxes.push_back(glm::vec4(c + e, 0.0f));
+        }
+
         void AddShadowBox(const glm::vec3& c, const glm::vec3& e)
         {
             if (!s_MotionCur || !s || !s->HasSun || !s_DrawCastsShadows)
@@ -1526,6 +1538,19 @@ namespace Conqueror
         return true;
     }
 
+    bool Renderer3D::GetMovingOccluderBoxes(const void* view, std::vector<glm::vec4>& minMax)
+    {
+        minMax.clear();
+        if (!s)
+            return false;
+        auto it = s_Motion.find(view);
+        if (it == s_Motion.end())
+            return false;
+        minMax = it->second.OccluderBoxes;
+        minMax.insert(minMax.end(), it->second.LastOccluderBoxes.begin(), it->second.LastOccluderBoxes.end());
+        return !minMax.empty();
+    }
+
     // ------------------------------------------------------------------ Frame
 
     float Renderer3D::GetFrameTime()
@@ -1583,6 +1608,8 @@ namespace Conqueror
             track.Rects.clear();
             track.LastShadowBoxes.swap(track.ShadowBoxes);
             track.ShadowBoxes.clear();
+            track.LastOccluderBoxes.swap(track.OccluderBoxes);
+            track.OccluderBoxes.clear();
             for (auto& v : track.Vanished)
                 --v.FramesLeft;
             track.Vanished.erase(std::remove_if(track.Vanished.begin(), track.Vanished.end(), [](const auto& v) { return v.FramesLeft <= 0; }),
@@ -2668,6 +2695,7 @@ namespace Conqueror
             glm::vec3 c, e;
             TransformBox(transform, meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), c, e);
             AddShadowBox(c, e);
+            AddOccluderBox(c, e);
         }
         // Frustum culling: a mesh outside the camera frustum is not drawn and not added to the
         // transparent queue
@@ -3429,6 +3457,7 @@ namespace Conqueror
                 glm::vec3 worldCenter, worldExtents;
                 TransformBox(transform, center, extents, worldCenter, worldExtents);
                 AddShadowBox(worldCenter, worldExtents);
+                AddOccluderBox(worldCenter, worldExtents);
             }
         }
 

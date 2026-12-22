@@ -1,0 +1,48 @@
+# template: fps
+# Liste 4 item 4, the user's photo of 22 December: pushing the pyramid's top cube over its edge from the cube beside it, seen steeply from above,
+# TAA showed a hatched light band on the cube under it right below the pushed cube's edge (and before 0.59.12 light stripes). SSAO's narrow
+# blur with jitter leaves noise that TAA's colour history averages; under the moving cube the occlusion changes and TAA either kept the old
+# occlusion or dropped its history and showed the noise. Around objects that moved the blur is now SSAA's wide one (SSAOBlur.cqsh). Checks the
+# first 21 frames of the push against SSAA (checks/contact_hatch.py): TAA / SSAA high frequency 1.208 -> 1.060, pixels more than 16 levels off
+# 1188 -> 843 (limits 1.10 / 1000)
+# check: python3 -I {dir}/checks/contact_hatch.py {work} 1.10 1000
+timeout 1500
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -0.5 3.95 2.0
+wait 4
+script set Player@FirstPersonShooter yaw float 90
+script set Player@FirstPersonShooter pitch float -62
+wait 60
+key_down W
+wait 8
+screenshot_frames {work}/hatch_taa 40
+wait 45
+key_up W
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player -0.5 3.95 2.0
+wait 4
+script set Player@FirstPersonShooter yaw float 90
+script set Player@FirstPersonShooter pitch float -62
+wait 60
+key_down W
+wait 8
+screenshot_frames {work}/hatch_ssaa 40
+wait 45
+key_up W
+stop
+wait 30
+quit
