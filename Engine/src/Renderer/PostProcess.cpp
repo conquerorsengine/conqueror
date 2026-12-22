@@ -3686,7 +3686,7 @@ namespace Conqueror
             const bool lightingChanged = Renderer3D::ConsumeLightingChange(this);
             m_TAAULightingChanged = lightingChanged;
             m_LightChangeFrames = lightingChanged ? m_LightChangeFrames + 1 : 0;
-            const bool lightingFreeze = lightingChanged && m_LightChangeFrames <= 6 && historyValid;
+            const bool lightingShort = lightingChanged && m_LightChangeFrames <= 6 && historyValid;
             // 338 / 354: the short light change (the point light of the muzzle flash) is removed from TAAU's input (as in FSR AA,
             // RenderTransientSplit), and this frame's lit / unlit difference is added to what is shown (below). TAAU's light freeze kept the
             // history only on still pixels: when the camera wobbled with the recoil the pixels counted as moving and the flash frame went into
@@ -3699,6 +3699,11 @@ namespace Conqueror
             const bool taauSplit = (taauLightSplit || (m_WantSeparateTranslucencyLDR && TranslucencyReady()))
                                    && RenderLDRSplit(settings, historyValid, taauLightSplit);
             const bool taauParticleSplit = taauSplit && m_LDRSplitParticles;
+            // Liste 1 item 13: the light freeze only where the short light change could not be taken out of TAAU's input. With the split the
+            // input already has no flash: the freeze kept the history and showed it plus this frame's low-frequency difference from it, which in
+            // a still image is only the internal resolution's jittered aliasing; the gaps between the cubes swung lighter / darker frame by frame
+            // during a shot (tnis_fire_gap_blink's frames 45-49: 1.022 0.968 1.044 0.987 of SSAA's darkness)
+            const bool lightingFreeze = lightingShort && !(taauSplit && taauLightSplit);
             const bool taauReactiveUsed = taauParticleSplit ? m_ReactiveBeforeUsed : m_ReactiveUsed;
             const uint32_t taauReactiveMask = taauParticleSplit ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture;
             // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
