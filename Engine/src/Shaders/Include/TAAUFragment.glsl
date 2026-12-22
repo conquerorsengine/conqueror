@@ -251,6 +251,36 @@ bool SurfaceHistory(float dist, bool sky, out vec3 color)
 
 // 361: is the exact depth's near surface thin: on both sides (horizontally or vertically), 2 output pixels away, there is a farther surface
 // or the sky (a post, a wire, a thin bar). On the silhouette of a large object one side is the object itself
+// Liste 1 item 13: this frame's colour at the output pixel interpolated from the 4x4 internal samples around it with Catmull-Rom (the internal
+// frame magnified like a spatial upscaler, the same sharpness at every output pixel's position between the internal samples), limited to the
+// range of the 2x2 nearest samples (no ringing at an edge)
+vec3 CurrentCatmullRom(vec2 inPos, ivec2 inMax)
+{
+    vec2 b = floor(inPos);
+    vec2 f = inPos - b;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    float wx[4] = float[4](w0.x, w1.x, w2.x, w3.x);
+    float wy[4] = float[4](w0.y, w1.y, w2.y, w3.y);
+    ivec2 ib = ivec2(b);
+    vec3 sum = vec3(0.0);
+    vec3 lo = vec3(1e9), hi = vec3(-1e9);
+    for (int j = 0; j < 4 * u_LoopOne; ++j)
+        for (int i = 0; i < 4 * u_LoopOne; ++i)
+        {
+            vec3 c = max(texelFetch(u_Current, clamp(ib + ivec2(i - 1, j - 1), ivec2(0), inMax), 0).rgb, vec3(0.0));
+            sum += c * (wx[i] * wy[j]);
+            if (i >= 1 && i <= 2 && j >= 1 && j <= 2)
+            {
+                lo = min(lo, c);
+                hi = max(hi, c);
+            }
+        }
+    return clamp(sum, lo, hi);
+}
+
 bool ExactThin(ivec2 p, float nearDist)
 {
     ivec2 emax = textureSize(u_ExactRange, 0) - 1;
@@ -1240,7 +1270,21 @@ void main()
         // cube (the trail of the blue cubes while walking sideways)
         alpha = max(alpha, 1.0 / (accBefore + 1.0));
         acc = min(accBefore + 1.0, 4.0);
-        current = currentWide;
+        // Liste 1 item 13: the internal frame interpolated with Catmull-Rom (a fully sky pixel by the exact depth: the sky-only wide filter, 336).
+        // The wide Gauss (sigma 0.9 output pixels) took a third of the output resolution's detail away: after a fast turn (the Viewport, 400
+        // degrees a second) nearly all of the newly seen image was young, its fine detail at 0.2 of SSAA's while turning, and on stopping it
+        // came back over ~25 frames (the 341 blur, the high frequency 0.945-0.958 of the settled image depending on the jitter phase). Catmull-Rom
+        // interpolates: the same sharpness at every output column, so the comb of the 1.5 scale (366, the reason for the wide filter) does not
+        // come back
+        // At a depth edge the exact depth's surfaces instead (exactRecon: a two-surface pixel mixed by its exact share, a one-surface pixel from
+        // its own surface's samples): Catmull-Rom over both surfaces left single dark dots along the wall top against the sky while walking
+        // sideways (strafe_edge_sky_dots_nis 1.84 -> 2.06)
+        if (exactSky && exactSingle && !inBoxSurface && wsumSky > 0.0)
+            current = currentWide;
+        else if (exactRecon && (exactMixed || wN < wsum * 0.999))
+            current = exactMixed ? mix(exCF, exCN, fNear) : exCN;
+        else
+            current = CurrentCatmullRom(inPos, inMax);
     }
     // 366: when the whole 3x3 is sky, while moving the sample is from the wide Gauss filter and the weight is the same in every output pixel
     // (not depending on the nearest internal sample's distance): in the sky there is no detail to gain from weighting the near sample; at a

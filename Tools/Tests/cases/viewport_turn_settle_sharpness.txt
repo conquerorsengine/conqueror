@@ -6,16 +6,49 @@
 # sample enters with at least half the weight and the sharpness boost fades at the history's settling rate (8 / (8 + n), zero at 90 frames):
 # 3.54 -> 3.65 -> 3.37 -> 3.26, then flat. Measure: the smallest ratio of the high frequency over the 50 frames after the turn to that at
 # frame 100 (old 0.85, new 1.00)
-timeout 400
+# Liste 1 item 13: the result depended on the Viewport's jitter phase (the start-up frame count; 0.945-0.958 over six phases of the same build, so the
+# test failed or passed by luck): the jitter phase is now pinned and three phases are measured. The softening itself came from the newly seen
+# image: while turning this fast nearly every pixel is young (fewer than 4 samples) and took the wide Gauss filter (sigma 0.9 output pixels),
+# 0.86-0.89 of SSAA's high frequency over the view while turning (0.2 of SSAA's power at 0.3-0.5 cycles a pixel on the floor) and ~25 frames to
+# come back after stopping. A young pixel now takes the internal frame interpolated with Catmull-Rom, without the extra motion sharpening.
+# The same turn is drawn with SSAA (without Temporal Stability) and every turning frame's high frequency is compared with SSAA's at the same frame
+timeout 600
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
-cvar r.AntiAliasing 3
-cvar r.Upscaler 3
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
 camera 14 18 0 -28 3 0
 wait 120
 camera_spin 400 0 8 inplace
-screenshot_frames {work}/turn341 110
+screenshot_frames {work}/turn341_ref 20
+wait 40
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+camera 14 18 0 -28 3 0
+jitter_phase 0
 wait 120
-image_seq_hf_ratio {work}/turn341 8 58 405 185 1437 778 ref 100 min 0.95
+camera_spin 400 0 8 inplace
+screenshot_frames {work}/turn341_p0 110
+wait 120
+camera 14 18 0 -28 3 0
+jitter_phase 6
+wait 120
+camera_spin 400 0 8 inplace
+screenshot_frames {work}/turn341_p6 110
+wait 120
+camera 14 18 0 -28 3 0
+jitter_phase 12
+wait 120
+camera_spin 400 0 8 inplace
+screenshot_frames {work}/turn341_p12 110
+wait 120
+image_seq_hf_ratio {work}/turn341_p0 8 58 405 245 1437 778 ref 100 min 0.95
+image_seq_hf_ratio {work}/turn341_p6 8 58 405 245 1437 778 ref 100 min 0.95
+image_seq_hf_ratio {work}/turn341_p12 8 58 405 245 1437 778 ref 100 min 0.95
+image_seq_hf_match {work}/turn341_ref {work}/turn341_p0 3 7 405 245 1437 778 min 0.95 max 1.15
+image_seq_hf_match {work}/turn341_ref {work}/turn341_p6 3 7 405 245 1437 778 min 0.95 max 1.15
+image_seq_hf_match {work}/turn341_ref {work}/turn341_p12 3 7 405 245 1437 778 min 0.95 max 1.15
 quit

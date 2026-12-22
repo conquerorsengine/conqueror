@@ -4121,7 +4121,10 @@ namespace Conqueror
                 const float n = (float)m_TAAUStillFrames;
                 constexpr float kEnd = 8.0f / 98.0f;
                 const float settleFade = m_CameraStill ? (m_TAAULastMotionPeak >= 1.0f ? std::max(8.0f / (8.0f + n) - kEnd, 0.0f) / (1.0f - kEnd) : 0.0f) : 1.0f;
-                sharpen->SetInt("u_HasMotionState", settleFade > 0.0f ? 2 : 0);
+                // Liste 1 item 13: per pixel by TAAU's accumulated weight (Sharpen.cqsh mode 3; a young pixel is not sharpened more)
+                sharpen->SetInt("u_HasMotionState", settleFade > 0.0f ? 3 : 0);
+                sharpen->SetInt("u_MotionState", 5);
+                BindTexture(5, m_TAAUHistory[m_TAAUIndex].Texture);
                 sharpen->SetFloat("u_MotionAmount", kTAAMotionSharpen);
                 // If there is only sharpness from motion (the NIS path: the static amount 0) the kernel shrinks continuously
                 // with the fade
@@ -4190,6 +4193,7 @@ namespace Conqueror
                 // 366: a pixel that is only sky is not sharpened (the scene depth at the same resolution as the
                 // output)
                 const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
+            BindTexture(5, 0);
                 sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
                 sharpen->SetInt("u_SkyRange", 4);
                 BindTexture(4, skyDepth);

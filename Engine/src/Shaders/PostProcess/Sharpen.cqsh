@@ -113,7 +113,17 @@ void main()
         amount += u_MotionAmount * (1.0 - clamp(stillAge / 8.0, 0.0, 1.0));
     }
     else if (u_HasMotionState == 2)
-        amount += u_MotionAmount;   // TAAU: no pixel state, over the whole image if the camera moved this frame
+        amount += u_MotionAmount;   // over the whole image if the camera moved this frame
+    else if (u_HasMotionState == 3)
+    {
+        // Liste 1 item 13: TAAU (u_MotionState = its new history: alpha 64 x (2 x the accumulated weight) + flags). The motion sharpness makes up
+        // for the history's resampling softness; a young pixel (fewer than 4 samples: newly seen while turning, opened behind an object) has no
+        // resampled history: it is this frame's internal samples interpolated (Catmull-Rom, TAAU.cqsh) and already as sharp as SSAA, the
+        // extra sharpening only brought out the internal resolution's steps
+        float stateRaw = max(texelFetch(u_MotionState, ivec2(gl_FragCoord.xy), 0).a, 0.0);
+        float acc = floor(mod(stateRaw, 4096.0) / 64.0 + 1e-3) * 0.5;
+        amount += u_MotionAmount * smoothstep(1.5, 4.0, acc);
+    }
     if (amount <= 0.0 || u_WeightScale <= 0.0)
     {
         FragColor = vec4(c, 1.0);

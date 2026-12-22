@@ -8563,6 +8563,57 @@ namespace Conqueror::Editor
             if (limit >= 0.0f && worst < limit) { err = std::string("under the limit: ") + line; return false; }
             return true;
         });
+        // image_seq_hf_match <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [min r] [max r]: in two screenshot_frames sequences of the same camera path
+        // (prefix_N.png; e.g. SSAA and the mode tested), every frame's high frequency in the region (the brightness's second difference, as
+        // image_seq_hf_ratio) over the reference's at the same frame; the smallest and the largest are reported and may be limited (Liste 1 item 13:
+        // while turning fast, TAA + NIS kept only a fifth of SSAA's fine detail in the newly seen image; too large a ratio is over-sharpening)
+        Automation::RegisterCommand("image_seq_hf_match", [](const Args& a, std::string& err) {
+            if (a.size() < 9) { err = "image_seq_hf_match <refPrefix> <prefix> <first> <last> x0 y0 x1 y1 [min r] [max r]"; return false; }
+            const int first = std::atoi(a[3].c_str()), last = std::atoi(a[4].c_str());
+            const int x0 = std::atoi(a[5].c_str()), y0 = std::atoi(a[6].c_str()), x1 = std::atoi(a[7].c_str()), y1 = std::atoi(a[8].c_str());
+            float minLimit = -1.0f, maxLimit = -1.0f;
+            for (size_t k = 9; k + 1 < a.size(); k += 2)
+            {
+                if (a[k] == "min") minLimit = (float)std::atof(a[k + 1].c_str());
+                else if (a[k] == "max") maxLimit = (float)std::atof(a[k + 1].c_str());
+            }
+            auto hfOf = [&](const std::string& prefix, int idx, double& out) {
+                const std::string path = prefix + "_" + std::to_string(idx) + ".png";
+                int w = 0, h = 0, n = 0;
+                unsigned char* d = stbi_load(path.c_str(), &w, &h, &n, 3);
+                if (!d)
+                    return false;
+                const int rx1 = std::min(x1, w), ry1 = std::min(y1, h);
+                auto lum = [&](int x, int y) { const unsigned char* p = d + ((size_t)y * w + x) * 3; return (p[0] + p[1] + p[2]) / 3.0; };
+                double hs = 0.0, vs = 0.0;
+                long hn = 0, vn = 0;
+                for (int y = y0; y < ry1; ++y)
+                    for (int x = x0 + 1; x + 1 < rx1; ++x) { hs += std::abs(lum(x + 1, y) - 2.0 * lum(x, y) + lum(x - 1, y)); ++hn; }
+                for (int y = y0 + 1; y + 1 < ry1; ++y)
+                    for (int x = x0; x < rx1; ++x) { vs += std::abs(lum(x, y + 1) - 2.0 * lum(x, y) + lum(x, y - 1)); ++vn; }
+                stbi_image_free(d);
+                out = 0.5 * (hs / std::max(hn, 1L) + vs / std::max(vn, 1L));
+                return true;
+            };
+            double lo = 1e9, hi = -1e9;
+            int loFrame = -1, hiFrame = -1;
+            for (int f = first; f <= last; ++f)
+            {
+                double r = 0.0, t = 0.0;
+                if (!hfOf(a[1], f, r) || !hfOf(a[2], f, t) || r <= 0.0)
+                    continue;
+                const double q = t / r;
+                if (q < lo) { lo = q; loFrame = f; }
+                if (q > hi) { hi = q; hiFrame = f; }
+            }
+            if (loFrame < 0) { err = "no frames"; return false; }
+            char line[200];
+            std::snprintf(line, sizeof(line), "SEQ HF MATCH frames %d-%d: min %.3f (frame %d), max %.3f (frame %d) of the reference", first, last, lo, loFrame, hi, hiFrame);
+            Automation::Report(line);
+            if (minLimit >= 0.0f && lo < minLimit) { err = std::string("under the limit: ") + line; return false; }
+            if (maxLimit >= 0.0f && hi > maxLimit) { err = std::string("over the limit: ") + line; return false; }
+            return true;
+        });
         // image_seq_line_gain <ref prefix> <test prefix> <first> <last> x0 y0 x1 y1 [mean m] [worst w]: in two screenshot_frames sequences
         // (prefix_N.png) the gain of the reference's fine line pattern in the test: in the pixels of the reference's mid-grey surface
         // (brightness 62-125, closed over 3 pixels and eroded by 3: a surface with its thin dark lines) the band-pass of the picture (Gauss 0.7
