@@ -27,6 +27,9 @@ namespace Conqueror
         
         // Total time since start
         static float GetTime() { return s_Time; }
+        // The automation's time_set: the time the time-driven effects read (water waves, shader time) set to a known value, so two recordings
+        // made at different moments of a run see the same animation phase
+        static void SetTime(float t) { s_Time = t; }
         static float GetUnscaledTime() { return s_UnscaledTime; }
         
         // Frame count

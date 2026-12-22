@@ -8978,6 +8978,14 @@ namespace Conqueror::Editor
             Math::Random::SetSeed((uint32_t)std::stoul(a[1]));
             return true;
         });
+        // time_set <seconds>: sets the engine time (TimeManager::GetTime: water waves, shader time). Water animates with the time since the
+        // editor started, so an SSAA recording and a TAA + NIS recording of the same run saw different waves; with time_set before each
+        // recording (and fixed_step) both see the same wave phase frame by frame
+        Automation::RegisterCommand("time_set", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "time_set <seconds>"; return false; }
+            TimeManager::SetTime((float)std::atof(a[1].c_str()));
+            return true;
+        });
         // image_diff <a.png> <b.png> u0 v0 u1 v1 [max% p] [diff n]: the share of pixels differing by more than n levels in the region
         // (0..1) of two screenshots (screenshot / screenshot_frames). Is the first shown frame of Play the same as the following ones
         // (345: what the window shows, not the Game view's framebuffer; the game's first frame is drawn before the tab comes to the front)

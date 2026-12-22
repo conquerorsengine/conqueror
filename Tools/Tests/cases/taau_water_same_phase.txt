@@ -1,0 +1,61 @@
+# template: fps
+# Water animates with the engine time (the time since the editor started): an SSAA and a TAA + NIS shot of the same run saw different waves,
+# so water could not be compared against the reference. time_set puts the time to the same value before each Play session (fixed steps):
+# a lake with moving waves, SSAA then TAA + NIS (water writes the reactive mask), the share of the lake's pixels more than 24 levels off
+# SSAA on frames 10 / 25: 0.39 / 0.43 % (without time_set the waves differ: ~19 levels mean difference over the lake). Liste 1 item 6's
+# reactive change measured with it: 2.03 against 2.05 levels mean difference before it, frame-to-frame 0.613 against 0.625
+timeout 900
+fixed_step 60
+random_seed 7
+wait 60
+focus Game
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+entity create Lake 0 0.05 5
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 8 6
+time_set 100
+entity move Player 0 0.9 9.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -14
+wait 200
+screenshot_frames {work}/wphase_ssaa 30
+wait 34
+stop
+wait 20
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+cvar r.TemporalStability 1
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+entity create Lake 0 0.05 5
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 8 6
+time_set 100
+entity move Player 0 0.9 9.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -14
+wait 200
+screenshot_frames {work}/wphase_tnis 30
+wait 34
+stop
+wait 20
+image_diff {work}/wphase_ssaa_10.png {work}/wphase_tnis_10.png 0.15 0.40 0.97 0.58 max% 1.5 diff 24
+image_diff {work}/wphase_ssaa_25.png {work}/wphase_tnis_25.png 0.15 0.40 0.97 0.58 max% 1.5 diff 24
