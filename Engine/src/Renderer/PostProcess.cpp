@@ -419,6 +419,7 @@ namespace Conqueror
                 rt.Framebuffer = p.Rt.Framebuffer;
                 m_TargetPool.erase(m_TargetPool.begin() + (std::ptrdiff_t)i);
                 reused = true;
+                m_OpaqueSyncFrames = 1;   // Liste 1 item 8: a set back from the pool races too
                 break;
             }
         }
@@ -426,7 +427,7 @@ namespace Conqueror
             glBindFramebuffer(GL_FRAMEBUFFER, rt.Framebuffer);
         else
         {
-            m_SyncAfterRebuild = 3;   // a new allocation: the driver race at first use (f016b689)
+            m_SyncAfterRebuild = 3; m_OpaqueSyncFrames = 1;   // a new allocation: the driver race at first use (f016b689)
             glGenTextures(1, &rt.Texture);
             glBindTexture(GL_TEXTURE_2D, rt.Texture);
             glTexStorage2D(GL_TEXTURE_2D, 1, internalFormat, (GLsizei)rt.Width, (GLsizei)rt.Height);
@@ -587,6 +588,7 @@ namespace Conqueror
             if (m_ScenePool[k].Scene && sameSpec(m_ScenePool[k].Scene->GetSpecification(), spec))
             {
                 m_SceneFramebuffer = m_ScenePool[k].Scene;
+                m_OpaqueSyncFrames = 1;   // Liste 1 item 8: a set back from the pool races too
                 m_ResolvedFramebuffer = m_ScenePool[k].Resolved;
                 m_ScenePool.erase(m_ScenePool.begin() + (std::ptrdiff_t)k);
                 break;
@@ -597,7 +599,7 @@ namespace Conqueror
             // The driver race only at the first use of newly allocated targets (f016b689): the GPU is not waited for on a set
             // returning from the pool. 386: it used to be waited for on every rebuild; 20-50 ms over 3 frames when leaving Maximize
             // On Play (the old size in the pool)
-            m_SyncAfterRebuild = 3;
+            m_SyncAfterRebuild = 3; m_OpaqueSyncFrames = 1;
             m_SceneFramebuffer = Framebuffer::Create(spec);
             if (samples > 1)
             {
@@ -695,7 +697,7 @@ namespace Conqueror
         m_CoverageFormats = formats;
         m_CoverageWidth = width;
         m_CoverageHeight = height;
-        m_SyncAfterRebuild = 3;   // a new allocation: the driver race at first use (f016b689)
+        m_SyncAfterRebuild = 3; m_OpaqueSyncFrames = 1;   // a new allocation: the driver race at first use (f016b689)
         glCreateFramebuffers(1, &m_CoverageFramebuffer);
         std::vector<GLenum> drawBuffers;
         for (size_t i = 0; i <= formats.size(); ++i)
@@ -1076,6 +1078,17 @@ namespace Conqueror
         const bool temporal = s_Current->m_JitterActive && (s_Current->m_Samples <= 1 || s_Current->m_TXAA || s_Current->m_MultisampleTAA);
         if (!temporal && !s_Current->m_StabilityActive)
             return false;
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        return s_Current->IsSceneDrawTarget((uint32_t)drawFBO);
+    }
+
+    bool PostProcessStack::WantsOpaqueDrawSync()
+    {
+        if (!s_Current || s_Current->m_OpaqueSyncFrames <= 0 || !s_Current->m_SceneFramebuffer || RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL)
+            return false;
+        if (!GetRebuildSync())
+            return false;   // r.RebuildSync 0 turns the whole rebuild measure off (the wait and the barriers)
         GLint drawFBO = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
         return s_Current->IsSceneDrawTarget((uint32_t)drawFBO);
@@ -1756,6 +1769,8 @@ namespace Conqueror
         // does not prevent it at all, and waiting only on the first frame is not enough (4 of 5 runs broken); waiting in the first 3
         // frames prevents it completely. It runs only in frames where a target was rebuilt and on a real OpenGL driver (the
         // translation layers have no glFinish, and need none): the speed of ordinary frames, Hyper-Z and the image do not change
+        if (m_OpaqueSyncFrames > 0)
+            --m_OpaqueSyncFrames;
         if (m_SyncAfterRebuild > 0)
         {
             --m_SyncAfterRebuild;
@@ -2605,7 +2620,7 @@ namespace Conqueror
                 glClearTexImage(m_FogDelta.Texture, 0, GL_RGBA, GL_FLOAT, zero);
                 m_FogDelta.Width = dst.Width;
                 m_FogDelta.Height = dst.Height;
-                m_SyncAfterRebuild = 3;   // new allocation: driver race on first use (f016b689)
+                m_SyncAfterRebuild = 3; m_OpaqueSyncFrames = 1;   // new allocation: driver race on first use (f016b689)
             }
             else if (!m_WantFogDelta && m_FogDelta.Texture)
                 DestroyTarget(m_FogDelta);

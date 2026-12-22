@@ -3515,8 +3515,19 @@ namespace Conqueror
         });
         const glm::vec3 tint = s->Tint;
         const bool receive = s->ReceiveShadows, lightmapped = s->Lightmapped;
+        // Liste 1 item 8: in the first frame after the scene targets changed (a new allocation or a set taken back from the pool), a memory
+        // barrier before every opaque draw (framebuffer + texture fetch: each draw waits for the previous draws' writes). On AMD Polaris
+        // (radeonsi, Mesa 25.3 and 26.1) the depth test of some opaque draws failed in screen tiles / bands in the first frame after the
+        // targets changed: switching the anti-aliasing back and forth, cubes, stairs and the pistol were missing for a frame
+        // (aa_switch_no_missing_frames: 23105 / 19175 / 19181 pixels changed between frames without it, 9-10 with it); r.RebuildSync's wait
+        // after the scene did not cover it. With all barrier bits / 3 frames / framebuffer only: the same 10 pixels. Measured without it at
+        // the end of BeginScene, before the first opaque draw or after the last one: the frames stayed broken. Ordinary frames do not pay
+        // anything; Maximize On Play's frames stay as without it (maximize_play_no_freeze)
+        const bool drawSync = PostProcessStack::WantsOpaqueDrawSync() && glMemoryBarrier != nullptr;   // GL 4.2 / ES 3.1
         for (auto& item : s->Opaque)
         {
+            if (drawSync)
+                glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
             s_QueuedVertexColors = item.VertexColors;
             s->Tint = item.Tint;
             s->ReceiveShadows = item.ReceiveShadows;
