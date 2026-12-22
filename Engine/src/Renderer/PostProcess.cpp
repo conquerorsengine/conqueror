@@ -2679,8 +2679,10 @@ namespace Conqueror
     static constexpr float kFSRMotionSharpnessAdd = 0.13f;
     // Liste 3 item 8: inside surfaces (no sky / depth step in the 3x3, FSR2GL::SetRcasInterior) the motion add is larger: the detail lost to
     // the history resampling is there, while silhouettes keep kFSRMotionSharpnessAdd (a larger add there brings out their stair steps,
-    // fsr_wall_top_steps)
-    static constexpr float kFSRMotionSharpnessAddInterior = 0.25f;
+    // fsr_wall_top_steps). Since Liste 1 item 3 the geometric edges get no motion add at all (ffx_fsr2_rcas.h CqGeometricEdge): the
+    // walking / still high frequency fell 0.955 -> 0.949 (walk_edges_fsraa, limit 0.95), so the interior add is 0.28 (0.25: 0.949, 0.30:
+    // 0.962 and the orbit flips 0.0617 -> 0.0645 %, 0.35: 0.981 and 0.0711 %; the still image is the same with any of them)
+    static constexpr float kFSRMotionSharpnessAddInterior = 0.28f;
     // 310: TAA + NIS / FSR 1 / CAS: TAAU magnifies, the chosen upscaler only sharpens (after the holder). Half sharpness: 80 / 64 / 62 %
     // of the native FSR AA detail (old TAA + NIS 77 / 58 / 63 %), the gaps between the cubes 0.186 / 0.178 while going back and forth (old
     // 0.337 / 0.306), >8 levels 0.030 % while the camera is still (old 0.377 %). Full sharpness 101 / 80 / 76 % but 0.256 / 0.240 and
