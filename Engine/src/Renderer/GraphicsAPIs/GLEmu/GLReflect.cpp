@@ -48,6 +48,27 @@ namespace Conqueror::GLEmu
         return g_UnimplementedNames;
     }
 
+    namespace
+    {
+        std::mutex g_PixelStatsMutex;
+        std::map<std::string, PixelShaderStats> g_PixelStats;
+    }
+
+    void NotePixelShaderStats(const std::string& label, const PixelShaderStats& stats)
+    {
+        if (label.empty())
+            return;
+        std::lock_guard<std::mutex> lock(g_PixelStatsMutex);
+        g_PixelStats[label] = stats;
+    }
+
+    PixelShaderStats GetPixelShaderStats(const std::string& label)
+    {
+        std::lock_guard<std::mutex> lock(g_PixelStatsMutex);
+        const auto it = g_PixelStats.find(label);
+        return it != g_PixelStats.end() ? it->second : PixelShaderStats{};
+    }
+
     namespace { RayQueryBackend* g_RayQuery = nullptr; }
     void SetRayQueryBackend(RayQueryBackend* backend) { g_RayQuery = backend; }
     RayQueryBackend* GetRayQueryBackend() { return g_RayQuery; }

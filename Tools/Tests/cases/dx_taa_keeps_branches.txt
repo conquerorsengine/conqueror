@@ -1,0 +1,15 @@
+# template: fps
+# Liste 4 (the Intel HD 620 laptop, TAA 53 of 109 ms): on the Direct3D path FXC flattened most of the TAA's branches (276 in the HLSL, 50 left: both
+# sides computed and selected) and the programs needed 20-25 % more registers in the driver than on Vulkan (RADV through DXVK: the moving program 117,
+# the still one 109; an Intel GPU has 128 per thread at SIMD8). The TAA programs mark their branches (Include/TAAFragment.glsl) and the translation
+# layer keeps all of them ([branch] / [loop]): 105 / 97, the same image. Checks the compiled pixel shaders on Direct3D (the Windows probe; Wine with
+# DXVK locally): fewer temporary registers and far more dynamic branches than the flattened build (FXC bytecode, flattened -> kept: TAAMove 44 / 84
+# -> 39 / 242, TAAStill 34 / 57 -> 33 / 171, TAA 54 / 134 -> 47 / 350; temporary registers / dynamic flow control). On other back ends it passes
+timeout 900
+wait_until 60000 layout_settled
+gpu compile_all_shaders
+wait 5
+gpu expect_dx_shader TAAMove max_temps 41 min_flow 200
+gpu expect_dx_shader TAAStill max_temps 34 min_flow 140
+gpu expect_dx_shader TAA max_temps 50 min_flow 300
+quit

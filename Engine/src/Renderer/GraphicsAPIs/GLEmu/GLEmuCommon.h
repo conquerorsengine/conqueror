@@ -15,6 +15,18 @@ namespace Conqueror::GLEmu
     CQ_API int UnimplementedCallCount();
     CQ_API std::string UnimplementedCallNames();
 
+    // Liste 4 (the Intel HD 620 laptop): the pixel shader statistics of a linked program in the Direct3D translation layers, from the HLSL
+    // compiler's reflection (temporary registers, dynamic flow control instructions, instructions), by the program's label (the engine's
+    // shader name). The automation "gpu expect_dx_shader" checks that the TAA programs keep their branches; -1: not recorded (other back ends)
+    struct PixelShaderStats
+    {
+        int TempRegisters = -1;
+        int DynamicFlowControl = -1;
+        int Instructions = -1;
+    };
+    CQ_API void NotePixelShaderStats(const std::string& label, const PixelShaderStats& stats);
+    CQ_API PixelShaderStats GetPixelShaderStats(const std::string& label);
+
     // 316: hardware ray queries (Vulkan VK_KHR_ray_query + VK_KHR_acceleration_structure; later DXR / Metal RT with the same
     // interface). A translation layer that supports them registers at startup; the engine's ray tracer (RayTracingScene) builds
     // the BLAS / TLAS here and compute shaders trace the acceleration structure named "u_TLAS" with GL_EXT_ray_query (instead of

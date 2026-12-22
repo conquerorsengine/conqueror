@@ -247,6 +247,23 @@ namespace Conqueror::DXCommon
         return true;
     }
 
+    // Every OpSelectionMerge / OpLoopMerge without a control hint gets DontFlatten / DontUnroll (SPIRV-Cross writes [branch] / [loop])
+    static void KeepControlFlow(std::vector<uint32_t>& words)
+    {
+        constexpr uint32_t kOpLoopMerge = 246, kOpSelectionMerge = 247, kDontFlatten = 0x2, kDontUnroll = 0x2;
+        for (size_t i = 5; i < words.size();)
+        {
+            const uint32_t op = words[i] & 0xFFFFu, count = words[i] >> 16;
+            if (count == 0 || i + count > words.size())
+                break;
+            if (op == kOpSelectionMerge && count >= 3 && words[i + 2] == 0)
+                words[i + 2] = kDontFlatten;
+            else if (op == kOpLoopMerge && count >= 4 && words[i + 3] == 0)
+                words[i + 3] = kDontUnroll;
+            i += count;
+        }
+    }
+
     bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors)
     {
         ID3DBlob* blob = nullptr;
@@ -315,6 +332,18 @@ namespace Conqueror::DXCommon
                 return false;
             }
             return true;
+        }
+        // A program that marks its branches / loops as kept (GL_EXT_control_flow_attributes: Include/TAAFragment.glsl) keeps every branch and loop
+        // of its fragment stage in FXC, also the ones the GLSL front end makes (short-circuit && / ||, ?: chains, inlined helpers): [branch] /
+        // [loop] in the HLSL. FXC flattened them (both sides computed and selected): the TAA programs needed 117 / 109 vector registers in the
+        // driver (RADV through DXVK) instead of 105 / 97 with every branch kept; the selected side is the one computed, the result is the same
+        {
+            bool keepBranches = false;
+            for (const auto& sh : shaders)
+                if (sh.Type == GL_FRAGMENT_SHADER && sh.Source && GLEmu::Scan::FindWholeWord(*sh.Source, "GL_EXT_control_flow_attributes", 0) != std::string::npos)
+                    keepBranches = true;
+            if (keepBranches)
+                KeepControlFlow(p.FragmentSpirv);
         }
         for (int stage = 0; stage < 2; ++stage)
         {

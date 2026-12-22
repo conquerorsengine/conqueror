@@ -1,5 +1,22 @@
 // Native TAA (and FXAA / SMAA / SSAA with Temporal Stability): the fragment stage of TAA.cqsh, TAAStill.cqsh and TAAMove.cqsh
 
+// Liste 4 (the Intel HD 620 laptop): the HLSL compiler (FXC) of the Direct3D path flattened most of this file's branches (276 in the HLSL, 50 left
+// in the bytecode: both sides computed and selected), and the driver needed 20-25 % more registers than for the same code on Vulkan (RADV's
+// demand through DXVK: TAAMove 117 vector registers against 98, the still program 109 against 87; an Intel GPU has 128 per thread at SIMD8, its
+// inputs and constants included, and spills to memory beyond them). Every branch and
+// loop here keeps its control flow there (GL_EXT_control_flow_attributes: [branch] / [loop] in the HLSL): 105 / 97 registers, the same arithmetic
+// (the selected side is the one computed), the same image. Only on the Direct3D translation layers (CQ_EXPLICIT_LOD, set by the shader compiler
+// for DxGL / D12GL; part of the shader cache key): OpenGL (Mesa honours the hints too: on the RX 580 the moving program grew 3 % with more
+// spilled scalars) and Vulkan compile exactly as before
+#extension GL_EXT_control_flow_attributes : enable
+#if defined(CQ_EXPLICIT_LOD) && defined(GL_EXT_control_flow_attributes)
+#define CQ_BRANCH [[dont_flatten]]
+#define CQ_LOOP [[dont_unroll]]
+#else
+#define CQ_BRANCH
+#define CQ_LOOP
+#endif
+
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 
@@ -103,7 +120,7 @@ uniform mat4 u_ViewProjNow;       // this frame's unjittered view-projection
 // gap made the gap blink)
 vec4 WithTranslucency(vec4 shown)
 {
-    if (u_HasTranslucency == 0)
+    CQ_BRANCH if (u_HasTranslucency == 0)
         return shown;
     vec4 layer = texelFetch(u_TranslucencyLayer, ivec2(gl_FragCoord.xy), 0);
     vec3 rgb = shown.rgb * clamp(layer.a, 0.0, 1.0) + layer.rgb;
@@ -116,14 +133,14 @@ bool InMovingShadow(vec3 p)
     vec3 dir = u_TowardSun;
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
     vec3 inv = 1.0 / dir;
-    for (int i = 0; i < u_ShadowBoxCount; ++i)
+    CQ_LOOP for (int i = 0; i < u_ShadowBoxCount; ++i)
     {
         vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
         vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
         vec3 tn = min(t1, t2), tf = max(t1, t2);
         float tNear = max(max(tn.x, tn.y), max(tn.z, 0.0));
         float tFar = min(min(tf.x, tf.y), tf.z);
-        if (tFar >= tNear)
+        CQ_BRANCH if (tFar >= tNear)
             return true;
     }
     return false;
@@ -132,8 +149,8 @@ bool InMovingShadow(vec3 p)
 // Is a world point within reach of a moving object's box (its place this or the previous frame, the boxes InMovingShadow uses)
 bool NearMovingBox(vec3 p, float reach)
 {
-    for (int i = 0; i < u_ShadowBoxCount; ++i)
-        if (all(greaterThanEqual(p, u_ShadowBoxes[2 * i].xyz - vec3(reach))) && all(lessThanEqual(p, u_ShadowBoxes[2 * i + 1].xyz + vec3(reach))))
+    CQ_LOOP for (int i = 0; i < u_ShadowBoxCount; ++i)
+        CQ_BRANCH if (all(greaterThanEqual(p, u_ShadowBoxes[2 * i].xyz - vec3(reach))) && all(lessThanEqual(p, u_ShadowBoxes[2 * i + 1].xyz + vec3(reach))))
             return true;
     return false;
 }
@@ -151,9 +168,9 @@ vec3 Expand(vec3 c) { return c / max(1.0 - Luminance(c), 1e-4); }
 float Lanczos3(float x)
 {
     x = abs(x);
-    if (x < 1e-4)
+    CQ_BRANCH if (x < 1e-4)
         return 1.0;
-    if (x >= 3.0)
+    CQ_BRANCH if (x >= 3.0)
         return 0.0;
     float px = 3.14159265 * x;
     return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
@@ -169,11 +186,11 @@ vec3 SampleHistory(vec2 uv)
     // of a texel, the others are below the half-float history's precision there), so one fetch gives the same value as the 36 + 16 fetches
     {
         vec2 r = f - floor(f + 0.5);
-        if (max(abs(r.x), abs(r.y)) < 1e-4)
+        CQ_BRANCH if (max(abs(r.x), abs(r.y)) < 1e-4)
             return max(texelFetch(u_History, clamp(ivec2(base + floor(f + 0.5)), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
     }
     float wx[6], wy[6];
-    for (int i = 0; i < 6 * u_LoopOne; ++i)
+    CQ_LOOP for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
         wx[i] = Lanczos3(float(i - 2) - f.x);
         wy[i] = Lanczos3(float(i - 2) - f.y);
@@ -185,8 +202,8 @@ vec3 SampleHistory(vec2 uv)
     vec3 sum = vec3(0.0);
     float wsum = 0.0;
     ivec2 b = ivec2(base);
-    for (int j = 0; j < 6 * u_LoopOne; ++j)
-    for (int i = 0; i < 6 * u_LoopOne; ++i)
+    CQ_LOOP for (int j = 0; j < 6 * u_LoopOne; ++j)
+    CQ_LOOP for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
         float w = wx[i] * wy[j];
         sum += Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0))) * w;
@@ -198,8 +215,8 @@ vec3 SampleHistory(vec2 uv)
     // A 4x4 inner footprint (instead of 2x2): the peak darkness of a thin line falling between two texels is kept, a large
     // overshoot is still clipped
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
-    for (int j = 1; j <= 4 * u_LoopOne; ++j)
-    for (int i = 1; i <= 4 * u_LoopOne; ++i)
+    CQ_LOOP for (int j = 1; j <= 4 * u_LoopOne; ++j)
+    CQ_LOOP for (int i = 1; i <= 4 * u_LoopOne; ++i)
     {
         vec3 t = Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0)));
         lo = min(lo, t);
@@ -262,23 +279,23 @@ float ViewW(vec2 uv, float depth)
 float RevealShift(vec2 uv, vec2 prevUV, float prevW, out float occW)
 {
     occW = 1e9;
-    if (any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
+    CQ_BRANCH if (any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
         return -1.0;
     ivec2 psz = textureSize(u_PrevDepth, 0);
     vec2 pp = prevUV * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
     float dmax = 0.0;
-    for (int j = 0; j <= 1 * u_LoopOne; ++j)
-    for (int i = 0; i <= 1 * u_LoopOne; ++i)
+    CQ_LOOP for (int j = 0; j <= 1 * u_LoopOne; ++j)
+    CQ_LOOP for (int i = 0; i <= 1 * u_LoopOne; ++i)
         dmax = max(dmax, texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r);
     occW = ViewW(prevUV, dmax);
-    if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
+    CQ_BRANCH if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
         return -1.0;
     float dq = texelFetch(u_PrevDepth, clamp(ivec2(prevUV * vec2(psz)), ivec2(0), psz - 1), 0).r;
     vec4 q = u_PrevInvViewProj * vec4(prevUV * 2.0 - 1.0, dq * 2.0 - 1.0, 1.0);
     q /= q.w;
     vec4 qn = u_ViewProjNow * q;
-    if (qn.w <= 0.0)
+    CQ_BRANCH if (qn.w <= 0.0)
         return 1e3;
     return length((qn.xy / qn.w * 0.5 + 0.5 - uv) / u_Texel);
 }
@@ -315,17 +332,17 @@ void main()
     int movingWhy = 0;   // debug: 1 motion flag, 2 transparent rectangle, 3 previous coverage
     float movDepth = 1.0;   // the nearest of the motion-flagged (moving object) samples in the 3x3 (309: the contact edge)
     vec2 movUV = v_UV;
-    for (int y = -1; y <= 1 * u_LoopOne; ++y)
-    for (int x = -1; x <= 1 * u_LoopOne; ++x)
+    CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+    CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
     {
         vec2 o = vec2(x, y);
         vec2 uv = v_UV + o * u_Texel;
         vec3 lin = max(texture(u_Current, uv).rgb, vec3(0.0));
-        if (any(isnan(lin)))
+        CQ_BRANCH if (any(isnan(lin)))
             lin = vec3(0.0);
         curLinSum += lin;
         vec3 raw = Compress(lin);
-        if (any(isnan(raw)))
+        CQ_BRANCH if (any(isnan(raw)))
             raw = vec3(0.0);
         const int tap = (y + 1) * 3 + (x + 1);
         // While the camera is still the filter is narrow (the mean of 16 jitter frames already softens the edge; a wide filter
@@ -344,15 +361,15 @@ void main()
         maxCurL = max(maxCurL, Luminance(raw));
         float dep = texture(u_Depth, uv).r;
         narrowCoverage += dep < 0.99999 ? wn : 0.0;
-        if (dep < closestDepth) { closestDepth = dep; closestUV = uv; }
-        if (dep > farDepth) { farDepth = dep; farUV = uv; }
-        if (dep >= 1.0)
+        CQ_BRANCH if (dep < closestDepth) { closestDepth = dep; closestUV = uv; }
+        CQ_BRANCH if (dep > farDepth) { farDepth = dep; farUV = uv; }
+        CQ_BRANCH if (dep >= 1.0)
             skyDir += o;
-        if (u_HasMotionFlag == 1 && texture(u_GNormal, uv).w >= 3.5)
+        CQ_BRANCH if (u_HasMotionFlag == 1 && texture(u_GNormal, uv).w >= 3.5)
         {
             movingNow = true;
             movingWhy = 1;
-            if (dep < movDepth)
+            CQ_BRANCH if (dep < movDepth)
             {
                 movDepth = dep;
                 movUV = uv;
@@ -365,18 +382,18 @@ void main()
     // A ±2-pixel plus: the footprint of the sky edge (the box covers both faces of the edge)
     vec3 emin = nmin, emax = nmax;
     bool skyNear = farDepth >= 1.0;
-    for (int i = 0; i < 4 * u_LoopOne; ++i)
+    CQ_LOOP for (int i = 0; i < 4 * u_LoopOne; ++i)
     {
         vec2 o = i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0);
         vec2 uv = v_UV + o * u_Texel;
         vec3 raw = Compress(max(texture(u_Current, uv).rgb, vec3(0.0)));
-        if (any(isnan(raw)))
+        CQ_BRANCH if (any(isnan(raw)))
             raw = vec3(0.0);
         vec3 c = RGBToYCoCg(raw);
         emin = min(emin, c);
         emax = max(emax, c);
         float pd = texture(u_Depth, uv).r;
-        if (pd >= 1.0)
+        CQ_BRANCH if (pd >= 1.0)
         {
             skyNear = true;
             skyDir += o * 0.5;
@@ -384,10 +401,10 @@ void main()
     }
     // Transparent object / particle rectangles (they do not write into the G-buffer)
     vec2 pad = u_Texel * 3.0;
-    for (int i = 0; i < u_MovingCount && !movingNow; ++i)
+    CQ_LOOP for (int i = 0; i < u_MovingCount && !movingNow; ++i)
     {
         vec4 r = u_MovingRects[i];
-        if (all(greaterThanEqual(v_UV, r.xy - pad)) && all(lessThanEqual(v_UV, r.zw + pad)))
+        CQ_BRANCH if (all(greaterThanEqual(v_UV, r.xy - pad)) && all(lessThanEqual(v_UV, r.zw + pad)))
         {
             movingNow = true;
             movingWhy = 2;
@@ -400,11 +417,11 @@ void main()
     // weight, and when firing over a cube thin white dotted lines stayed on both sides of the trail for about a second; now the history
     // of those pixels is kept too
     float reactiveNow = 0.0;
-    if (u_HasReactive == 1)
+    CQ_BRANCH if (u_HasReactive == 1)
     {
         ivec2 rsz = textureSize(u_Reactive, 0);
         ivec2 rc = clamp(ivec2(v_UV * vec2(rsz)), ivec2(0), rsz - 1);
-        for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
             reactiveNow = max(reactiveNow, texelFetch(u_Reactive, clamp(rc + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), rsz - 1), 0).r);
     }
     // An opened area (the motion vector pass): this pixel is at a moving object's place in the previous frame. So when an object
@@ -414,15 +431,15 @@ void main()
     // history stayed close to the photo's light tones and was kept at 96 % weight in the following frames, and the photo looked light
     // / faded for about a second. The history is dropped, its age starts from 1
     bool replacedNow = false;
-    if (u_HasVelocity == 1)
+    CQ_BRANCH if (u_HasVelocity == 1)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
         replacedNow = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0).w > 2.5;
     }
-    if (u_HasVelocity == 1 && !movingNow)
+    CQ_BRANCH if (u_HasVelocity == 1 && !movingNow)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
-        if (texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0).w > 1.5)
+        CQ_BRANCH if (texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0).w > 1.5)
         {
             movingNow = true;
             movingWhy = 3;
@@ -438,12 +455,12 @@ void main()
     // (a history that took a share from the object with the 3x3 filter) was never marked, and the cube's outline stayed as a thin line.
     // The texels the object covers now and where its new position overlaps its old one (there is object velocity) do not count
     bool vacated = false;
-    if (u_HasVelocity == 1)
+    CQ_BRANCH if (u_HasVelocity == 1)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
         ivec2 vc = clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1);
-        if (texelFetch(u_Velocity, vc, 0).x >= 5000.0)
-            for (int i = 0; i < 9 && !vacated; ++i)
+        CQ_BRANCH if (texelFetch(u_Velocity, vc, 0).x >= 5000.0)
+            CQ_LOOP for (int i = 0; i < 9 && !vacated; ++i)
             {
                 vec4 nv = texelFetch(u_Velocity, clamp(vc + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), vsz - 1), 0);
                 vacated = nv.w > 1.5 && nv.w < 2.5 && nv.x >= 5000.0;
@@ -458,10 +475,10 @@ void main()
     // the jitter; a single sample's change counted as "the shadow changed", the history was dropped every frame, and the line blinked. The
     // mean changes little with the jitter of a thin line and clearly with a shadow really coming / going
     float shadowNow = 1.0;
-    if (u_HasShadowMask == 1)
+    CQ_BRANCH if (u_HasShadowMask == 1)
     {
         shadowNow = 0.0;
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
             shadowNow += texture(u_GShadow, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).r;
         shadowNow /= 9.0;
     }
@@ -470,7 +487,7 @@ void main()
     // State y: the sun shadow (0..0.99) + 2 x the history age (the number of frames in the history, 1..16). A pixel
     // without history: age 1
     StateOut = vec4(1.0, min(shadowNow, 0.99) + 2.0, 0.0, 0.0);
-    if (u_HistoryValid == 0)
+    CQ_BRANCH if (u_HistoryValid == 0)
     {
         FragColor = vec4(Expand(current), outAlpha);
         DisplayOut = WithTranslucency(FragColor);
@@ -496,7 +513,7 @@ void main()
         vec4 world = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
         world /= world.w;
         prevClip = u_PrevViewProj * world;
-        if (closestDepth < 1.0 && u_CameraStill == 0)
+        CQ_BRANCH if (closestDepth < 1.0 && u_CameraStill == 0)
             viewTurn = length(cross(normalize(world.xyz - u_CameraPos), normalize(world.xyz - u_PrevCameraPos)));
         // closestUV is the position in the jittered drawing: its unjittered position (closestUV - u_JitterUV) is
         // compared with the previous frame's unjittered position (otherwise the history slides by a subpixel every
@@ -507,18 +524,18 @@ void main()
         // little slower, and the edge's history was carried a little short every frame; accumulated, the edge lagged ~0.14 pixels behind the
         // real one and its top row of the wall showed lighter, a dashed white line along the wall's top while approaching it (the user's 374 /
         // 400; the wall top's roughness, 399)
-        if (closestDepth < 1.0)
+        CQ_BRANCH if (closestDepth < 1.0)
         {
             vec4 own = u_InvViewProj * vec4((v_UV + u_JitterUV) * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
             vec4 ownPrev = u_PrevViewProj * (own / own.w);
-            if (ownPrev.w > 0.0)
+            CQ_BRANCH if (ownPrev.w > 0.0)
                 velocity = v_UV - (ownPrev.xy / ownPrev.w * 0.5 + 0.5);
         }
         // If the camera does not move, the motion of a static surface is exactly zero: the reprojection from depth
         // produced a subpixel "motion" on distant surfaces from floating-point error, the pixel did not count as static,
         // the history did not accumulate, and distant edges (the wall top, the gaps between cubes) blinked with the
         // jitter cycle (most in the Viewport, where everything is far away)
-        if (u_CameraStill == 1)
+        CQ_BRANCH if (u_CameraStill == 1)
             velocity = vec2(0.0);
     }
     // The object's own motion (the motion vector pass): a camera-attached weapon / hands, a falling cube, a lifting target take their
@@ -530,13 +547,13 @@ void main()
     // is behind the nearest static sample by the contact margin (it does not pass behind the static object in front of it) the edge's
     // history is taken with the object's motion
     bool contactEdge = false;
-    if (u_HasVelocity == 1 && movDepth < 1.0 && closestDepth < movDepth)
+    CQ_BRANCH if (u_HasVelocity == 1 && movDepth < 1.0 && closestDepth < movDepth)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
         vec4 sv = texelFetch(u_Velocity, clamp(ivec2(closestUV * vec2(vsz)), ivec2(0), vsz - 1), 0);
         vec4 mv = texelFetch(u_Velocity, clamp(ivec2(movUV * vec2(vsz)), ivec2(0), vsz - 1), 0);
         float wS = ViewW(closestUV, closestDepth);
-        if (sv.x >= 5000.0 && mv.x < 5000.0 && mv.z > 0.75 && ViewW(movUV, movDepth) - wS < 0.03 * wS + 0.05)
+        CQ_BRANCH if (sv.x >= 5000.0 && mv.x < 5000.0 && mv.z > 0.75 && ViewW(movUV, movDepth) - wS < 0.03 * wS + 0.05)
         {
             closestUV = movUV;
             closestDepth = movDepth;
@@ -544,22 +561,22 @@ void main()
         }
     }
     vec4 objectVelocity = vec4(1e4);
-    if (u_HasVelocity == 1)
+    CQ_BRANCH if (u_HasVelocity == 1)
         objectVelocity = texelFetch(u_Velocity, clamp(ivec2(closestUV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0);
     bool hasObjectVelocity = objectVelocity.x < 5000.0;
     // 309: the pixel tracks the edge of a moving object (the history is taken with the object's exact motion, from the edge's previous
     // place): the previous coverage mark in the 3x3 belongs to the same object, the history is not dropped. The edge strip left behind a
     // dragged cube used to be reset every frame and left with a single jittered sample (a stair-stepped back edge). There is no object
     // velocity at the place of a deleted / hidden object: dropped
-    if (hasObjectVelocity && objectVelocity.z > 0.75)
+    CQ_BRANCH if (hasObjectVelocity && objectVelocity.z > 0.75)
         vacated = false;
-    if (hasObjectVelocity)
+    CQ_BRANCH if (hasObjectVelocity)
     {
         velocity = objectVelocity.xy;
         prevClip = vec4(0.0, 0.0, 0.0, ViewW(closestUV, closestDepth));   // the previous distance is approximately the current one
         viewTurn = 0.0;   // an object tracked with its own motion (a camera-attached weapon: turns with the camera)
     }
-    if (centerDepth >= 1.0)
+    CQ_BRANCH if (centerDepth >= 1.0)
     {
         vec4 skyWorld = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, 1.0, 1.0);
         skyWorld /= skyWorld.w;
@@ -570,7 +587,7 @@ void main()
         // others with the jitter, it always takes the same history; a per-pixel choice made 1-2 pixel notches on the edge
         // while jumping fast at the foot of the wall
         bool useSky = closestDepth >= 1.0;
-        if (useSky)
+        CQ_BRANCH if (useSky)
         {
             velocity = skyVelocity;
             prevClip = skyClip;
@@ -593,18 +610,18 @@ void main()
     ivec2 ofsSize = textureSize(u_CoverageHistory, 0);
     ivec2 ofsP0 = clamp(ivec2(prevUV * vec2(ofsSize)), ivec2(0), ofsSize - 1);
     bool ofsOwn = false;
-    if (u_HasCoverageHistory == 1)
+    CQ_BRANCH if (u_HasCoverageHistory == 1)
     {
         vec4 ofs = texelFetch(u_CoverageHistory, ofsP0, 0);
         ofsOwn = ofs.g > 0.5;
-        if (!ofsOwn)
+        CQ_BRANCH if (!ofsOwn)
         {
             // A pixel joining the band takes the offset of a marked neighbour (the band's pixels keep the same offset, so content copied
             // from a neighbour lands where its offset says)
-            for (int k = 0; k < 4 && !(ofs.g > 0.5); ++k)
+            CQ_LOOP for (int k = 0; k < 4 && !(ofs.g > 0.5); ++k)
                 ofs = texelFetch(u_CoverageHistory, clamp(ofsP0 + (k == 0 ? ivec2(-1, 0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(0, -1) : ivec2(0, 1)), ivec2(0), ofsSize - 1), 0);
         }
-        if (ofs.g > 0.5)
+        CQ_BRANCH if (ofs.g > 0.5)
         {
             vec2 ux = UnpackOffset(ofs.g), uy = UnpackOffset(ofs.b);
             offsetPrev = vec2(ux.x, uy.x);
@@ -616,13 +633,13 @@ void main()
     bool offsetBand = false, offsetMissed = false;
     float bandLeft = 0.0;
     // (Not in the first frame after a resize: the coverage history is still at the old size)
-    if (u_HistoryValid == 1 && u_HasCoverageHistory == 1 && u_HistoryCarry == 0 && hasObjectVelocity && objectVelocity.z > 0.75 && length(velocity / u_Texel) < 0.5)
+    CQ_BRANCH if (u_HistoryValid == 1 && u_HasCoverageHistory == 1 && u_HistoryCarry == 0 && hasObjectVelocity && objectVelocity.z > 0.75 && length(velocity / u_Texel) < 0.5)
     {
         offsetBand = true;
         bandVel = velocity / u_Texel;
         bandLeft = 3.0;
     }
-    else if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
+    else CQ_BRANCH if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
     {
         offsetBand = true;
         offsetMissed = true;
@@ -631,7 +648,7 @@ void main()
         velocity = bandVel * u_Texel;
     }
     vec2 storeOffset = vec2(0.0);
-    if (offsetBand)
+    CQ_BRANCH if (offsetBand)
     {
         // The source texel s whose content is now within half a pixel of this one: s + its offset + the motion; the offset is read again at
         // the source (one refinement)
@@ -641,7 +658,7 @@ void main()
         vec4 so = texelFetch(u_CoverageHistory, src, 0);
         vec2 srcOffset = so.g > 0.5 ? vec2(UnpackOffset(so.g).x, UnpackOffset(so.b).x) : vec2(0.0);
         vec2 k2 = floor(bandVel + srcOffset + 0.5);
-        if (any(notEqual(k2, k)))
+        CQ_BRANCH if (any(notEqual(k2, k)))
         {
             k = k2;
             src = clamp(me - ivec2(k), ivec2(0), ofsSize - 1);
@@ -652,19 +669,19 @@ void main()
         prevUV = (vec2(src) + 0.5) / vec2(ofsSize);
         CoverageOut.gba = vec3(PackOffset(storeOffset.x, bandVel.x), PackOffset(storeOffset.y, bandVel.y), bandLeft);
     }
-    else if (u_HasCoverageHistory == 1)
+    else CQ_BRANCH if (u_HasCoverageHistory == 1)
     {
         // Leaving the band: the content is resampled once at its place
         vec4 own = texelFetch(u_CoverageHistory, ofsP0, 0);
-        if (own.g > 0.5)
+        CQ_BRANCH if (own.g > 0.5)
             prevUV -= vec2(UnpackOffset(own.g).x, UnpackOffset(own.b).x) * u_Texel;
     }
     vec3 currentAtOffset = vec3(0.0);
-    if (offsetBand)
+    CQ_BRANCH if (offsetBand)
     {
         vec3 ns = vec3(0.0);
         float nw = 0.0;
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
         {
             vec2 d = vec2(k % 3 - 1, k / 3 - 1) - jitterPx - storeOffset;
             float wn = exp(-4.5 * dot(d, d));
@@ -673,7 +690,7 @@ void main()
         }
         currentAtOffset = ns / max(nw, 1e-4);
     }
-    if (prevClip.w <= 0.0 || any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
+    CQ_BRANCH if (prevClip.w <= 0.0 || any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
     {
         FragColor = vec4(Expand(current), outAlpha);
         DisplayOut = WithTranslucency(FragColor);
@@ -709,7 +726,7 @@ void main()
     bool healSelf = false;            // the source pixel's own texel (the state counters are kept)
     // In a pixel an object left the history is not frozen (the frozen history is the object's colour; a trail would stay
     // when a flash / smoke passes)
-    if (!movingNow && !vacated && (reactiveNow > 0.003 || u_LightingFreeze == 1))
+    CQ_BRANCH if (!movingNow && !vacated && (reactiveNow > 0.003 || u_LightingFreeze == 1))
     {
         freezeHistory = sameSurface && !movedBefore;
         // A pixel seeing the sky (sky in the 3x3: the sky itself or an edge against the sky): if its history belongs to the sky or the
@@ -718,11 +735,11 @@ void main()
         // moving and leave a mark, the mark spread frame by frame to the cubes' edges against the sky, and the flash light and smoke went
         // into the history of those edges: after a lot of firing whitish lines and jagged corners stayed on the top and left edges of the
         // upper cubes. While walking (large parallax) the old behaviour: the opened background is not frozen with the old edge colour
-        if (!freezeHistory && farDepth >= 1.0)
+        CQ_BRANCH if (!freezeHistory && farDepth >= 1.0)
         {
             bool skyHistory = storedW > 0.5 * ViewW(v_UV, 1.0);
             float parallaxEdge = 0.0;
-            if (closestDepth < 1.0)
+            CQ_BRANCH if (closestDepth < 1.0)
             {
                 vec4 qa = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
                 vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farDepth * 2.0 - 1.0, 1.0);
@@ -742,23 +759,23 @@ void main()
         // history of a pixel whose own texel is used is its own anyway, its age is kept. An edge pixel (two surfaces in the 3x3: the cube's
         // edge, around the weapon) is not repaired: when the flat colour of the inner surface was copied to the edge the anti-aliasing went
         // away and the cube's edge looked stair-stepped for a few frames. Without a suitable texel the old behaviour
-        if (!freezeHistory && reactiveNow > 0.003 && closestDepth < 1.0 && farDepth < 1.0
+        CQ_BRANCH if (!freezeHistory && reactiveNow > 0.003 && closestDepth < 1.0 && farDepth < 1.0
             && ViewW(farUV, farDepth) < closestW * 1.05 + 0.05)
         {
             float tol = 0.03 * prevClip.w + 0.02;
             vec2 hpos = prevUV * vec2(histSize);
             float bestD = 1e9;
-            for (int k = 0; k < 9 * u_LoopOne; ++k)
+            CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
                 ivec2 t = clamp(hn + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), histSize - 1);
                 vec4 tv = texelFetch(u_History, t, 0);
-                if (tv.a <= 0.0 || abs(tv.a - prevClip.w) >= tol)
+                CQ_BRANCH if (tv.a <= 0.0 || abs(tv.a - prevClip.w) >= tol)
                     continue;
                 vec4 ts = texelFetch(u_State, t, 0);
-                if (floor(max(ts.y, 0.0) * 0.5 + 1e-3) < 2.0)
+                CQ_BRANCH if (floor(max(ts.y, 0.0) * 0.5 + 1e-3) < 2.0)
                     continue;
                 vec2 dv = vec2(t) + 0.5 - hpos;
-                if (dot(dv, dv) < bestD)
+                CQ_BRANCH if (dot(dv, dv) < bestD)
                 {
                     bestD = dot(dv, dv);
                     healColor = max(tv.rgb, vec3(0.0));
@@ -769,9 +786,9 @@ void main()
             healed = bestD < 1e8;
             freezeHistory = healed;
         }
-        if (freezeHistory)
+        CQ_BRANCH if (freezeHistory)
             outAlpha = closestW;
-        else if (reactiveNow > 0.003)
+        else CQ_BRANCH if (reactiveNow > 0.003)
         {
             movingNow = true;
             movingWhy = 4;
@@ -793,14 +810,14 @@ void main()
     // Only if the whole 3x3 of the history is surface: a thin branch / leaf against the sky disappears from the 3x3 in some
     // frames of the jitter, and its history contains sky too; if the history were dropped there the leaf would blink
     bool skyRevealed = false;
-    if (closestDepth >= 1.0 && u_HistoryValid == 1)
+    CQ_BRANCH if (closestDepth >= 1.0 && u_HistoryValid == 1)
     {
         int surfaces = 0;
-        for (int y = -1; y <= 1 * u_LoopOne; ++y)
-        for (int x = -1; x <= 1 * u_LoopOne; ++x)
+        CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+        CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
         {
             float w = abs(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).a);
-            if (w > 0.0 && w < 0.5 * closestW) ++surfaces;
+            CQ_BRANCH if (w > 0.0 && w < 0.5 * closestW) ++surfaces;
         }
         skyRevealed = surfaces == 9;
     }
@@ -808,12 +825,12 @@ void main()
     // 367: distance fog grows with the camera's distance (Lighting.glsl CQ_ApplyFog: mix(colour, fog, f)); the history carries the previous
     // camera's fog amount. Flying back, the fog over the pyramid's faces grew every frame and the history lagged behind: the faces were
     // ~2 levels darker while moving and brightened after stopping. The history of the surface point gets this frame's fog amount
-    if (u_CameraStill == 0 && closestDepth < 1.0 && CQ_Frame.FogColor.a > 0.5)
+    CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && CQ_Frame.FogColor.a > 0.5)
     {
         vec4 fogWorld = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
         fogWorld /= fogWorld.w;
         float fogNow = CQ_FogAmountFrom(fogWorld.xyz, u_CameraPos), fogPrev = CQ_FogAmountFrom(fogWorld.xyz, u_PrevCameraPos);
-        if (fogPrev < 0.98)
+        CQ_BRANCH if (fogPrev < 0.98)
             historyLin = max(CQ_Frame.FogColor.rgb + (historyLin - CQ_Frame.FogColor.rgb) * ((1.0 - fogNow) / (1.0 - fogPrev)), vec3(0.0));
     }
     const vec3 historyBeforeLight = historyLin;   // the history before the light scaling (written as it is to a frozen pixel)
@@ -830,24 +847,24 @@ void main()
     // wrongly, and round trails stayed where the sparks passed
     bool particleSample[9];
     bool particleNear = false;
-    for (int i = 0; i < 9 * u_LoopOne; ++i)
+    CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
     {
         particleSample[i] = false;
-        if (u_HasReactive == 1 && u_LightingChanged == 1)
+        CQ_BRANCH if (u_HasReactive == 1 && u_LightingChanged == 1)
         {
             particleSample[i] = texture(u_Reactive, v_UV + vec2(i % 3 - 1, i / 3 - 1) * u_Texel).r > 0.003;
             particleNear = particleNear || particleSample[i];
         }
     }
-    if (u_LightingChanged == 1 && closestDepth < 1.0)
+    CQ_BRANCH if (u_LightingChanged == 1 && closestDepth < 1.0)
     {
         vec3 histLinSum = vec3(0.0);
         vec3 histLin[9];
-        for (int y = -1; y <= 1 * u_LoopOne; ++y)
-        for (int x = -1; x <= 1 * u_LoopOne; ++x)
+        CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+        CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
         {
             vec3 hs = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
-            if (any(isnan(hs)))
+            CQ_BRANCH if (any(isnan(hs)))
                 hs = vec3(0.0);
             histLin[(y + 1) * 3 + (x + 1)] = hs;
             histLinSum += hs;
@@ -858,21 +875,21 @@ void main()
         // ground speckled. The decision is continuous too (no threshold): a threshold turned on and off pixel by pixel in the ring where
         // the flash was weak
         float maxC = 0.0, maxH = 0.0;
-        for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
         {
-            if (particleSample[i])
+            CQ_BRANCH if (particleSample[i])
                 continue;
             maxC = max(maxC, Luminance(SampleLin(i)));
             maxH = max(maxH, Luminance(histLin[i]));
         }
         vec3 brightC = vec3(0.0), brightH = vec3(0.0);
         float nC = 0.0, nH = 0.0;
-        for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
         {
-            if (particleSample[i])
+            CQ_BRANCH if (particleSample[i])
                 continue;
-            if (Luminance(SampleLin(i)) >= 0.8 * maxC) { brightC += SampleLin(i); nC += 1.0; }
-            if (Luminance(histLin[i]) >= 0.8 * maxH) { brightH += histLin[i]; nH += 1.0; }
+            CQ_BRANCH if (Luminance(SampleLin(i)) >= 0.8 * maxC) { brightC += SampleLin(i); nC += 1.0; }
+            CQ_BRANCH if (Luminance(histLin[i]) >= 0.8 * maxH) { brightH += histLin[i]; nH += 1.0; }
         }
         vec3 robustRatio = clamp((brightC / max(nC, 1.0) + 1e-4) / (brightH / max(nH, 1.0) + 1e-4), vec3(0.2), vec3(5.0));
         lightWeight = (nC > 0.0 && nH > 0.0) ? smoothstep(0.02, 0.06, abs(Luminance(robustRatio) - 1.0)) : 0.0;
@@ -881,12 +898,12 @@ void main()
         // is large, the threshold above did not see the light change; when the muzzle flash lit the ground in the shadow,
         // the edge kept the old shadow and became jagged
         bool shadowEdge = false;
-        if (u_HasShadowMask == 1)
+        CQ_BRANCH if (u_HasShadowMask == 1)
         {
             // 3x3 + ±2 axis samples: a face pixel within 1 pixel of the edge too (whose 3x3 does not touch the shadow)
             // carried the old brightness for a frame when the flash faded and left a thin light line at the edge
             float shMin = 1.0, shMax = 0.0;
-            for (int k = 0; k < 13 * u_LoopOne; ++k)
+            CQ_LOOP for (int k = 0; k < 13 * u_LoopOne; ++k)
             {
                 vec2 o = k < 9 ? vec2(k % 3 - 1, k / 3 - 1) : (k == 9 ? vec2(2.0, 0.0) : k == 10 ? vec2(-2.0, 0.0) : k == 11 ? vec2(0.0, 2.0) : vec2(0.0, -2.0));
                 float sv = texture(u_GShadow, v_UV + o * u_Texel).r;
@@ -896,7 +913,7 @@ void main()
             shadowEdge = shMax - shMin > 0.5;
         }
         float lumHist = Luminance(histLinSum), lumCur = Luminance(curLinSum);
-        if (shadowEdge && !particleNear && abs(lumCur - lumHist) > 0.05 * max(lumHist, 1e-4))
+        CQ_BRANCH if (shadowEdge && !particleNear && abs(lumCur - lumHist) > 0.05 * max(lumHist, 1e-4))
         {
             lightChanged = true;
             lightWeight = 1.0;
@@ -907,7 +924,7 @@ void main()
         // in the new light at once. The history used to be clipped tightly to this frame's neighbourhood and take 25 % weight: when
         // firing over a cube the corners became stair-stepped in the flash frame, the lines (those not sampled in this frame's
         // jitter) were erased, and they did not come back in the recoil motion right after either and stayed faint
-        if (lightWeight > 0.0)
+        CQ_BRANCH if (lightWeight > 0.0)
         {
             // If the two sides of an edge brightened by different ratios (the flash lights the ground in the cube's shadow many
             // times more than the blue face), a single ratio left the old shadow in the edge pixel: dark teeth along the edge in
@@ -917,10 +934,10 @@ void main()
             // its own new colour while keeping the mix ratio (the edge stays soft, no old shadow stays)
             float rMin = 1e9, rMax = 0.0;
             vec3 sh = vec3(0.0), sc = vec3(0.0), shh = vec3(0.0), shc = vec3(0.0);
-            for (int gi = 0; gi < 4 * u_LoopOne; ++gi)
+            CQ_LOOP for (int gi = 0; gi < 4 * u_LoopOne; ++gi)
             {
                 float maxCs = 0.0, maxHs = 0.0;
-                for (int k = -1; k <= 1 * u_LoopOne; ++k)
+                CQ_LOOP for (int k = -1; k <= 1 * u_LoopOne; ++k)
                 {
                     ivec2 o = gi == 0 ? ivec2(-1, k) : gi == 1 ? ivec2(1, k) : gi == 2 ? ivec2(k, -1) : ivec2(k, 1);
                     vec3 cv = max(texture(u_Current, v_UV + vec2(o) * u_Texel).rgb, vec3(0.0));
@@ -933,10 +950,10 @@ void main()
                 rMax = max(rMax, r);
             }
             lightUneven = (rMax > 1.6 * rMin || shadowEdge) && !particleNear;
-            if (lightUneven)
+            CQ_BRANCH if (lightUneven)
             {
-                for (int y = -1; y <= 1 * u_LoopOne; ++y)
-                for (int x = -1; x <= 1 * u_LoopOne; ++x)
+                CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+                CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
                 {
                     vec3 cv = max(texture(u_Current, v_UV + vec2(x, y) * u_Texel).rgb, vec3(0.0));
                     vec3 hv = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
@@ -985,7 +1002,7 @@ void main()
     // 386: the carried history was sampled at the old resolution (soft when magnified): its age is lowered to 2, in the following
     // frames new samples accumulate with 1 / (age + 1) weight (like the warm-up cycle), and the settled history's 98.5 % weight
     // does not keep the soft image long
-    if (u_HistoryCarry == 1)
+    CQ_BRANCH if (u_HistoryCarry == 1)
         ageBefore = min(ageBefore, 2.0);
     // Fade at the shadow distance: as the sun shadow approaches the boundary of the last cascade it opens up along a band by the
     // view depth (Lighting.glsl CQ_SunShadow). While the camera moves away the band advances along the ground toward the camera,
@@ -995,7 +1012,7 @@ void main()
     // two depths with the same formula: no guessing, it never kicks in at a shadow edge / when firing / while walking (the depth
     // outside the fade band)
     bool shadowShift = false;
-    if (u_HasShadowMask == 1 && u_ShadowFade.y > 0.0 && centerDepth < 1.0 && (shadowNow < 0.99 || shadowBefore < 0.99))
+    CQ_BRANCH if (u_HasShadowMask == 1 && u_ShadowFade.y > 0.0 && centerDepth < 1.0 && (shadowNow < 0.99 || shadowBefore < 0.99))
     {
         vec4 fw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         float wPrev = (u_PrevViewProj * (fw / fw.w)).w;
@@ -1009,7 +1026,7 @@ void main()
     float meanBefore = stateBefore.w - 2.0 * blurBefore;
     // On a light change the local mean counts in the new light too (the history was scaled): a settled / calm pixel
     // stays settled
-    if (lightChanged)
+    CQ_BRANCH if (lightChanged)
         meanBefore = boxMean.x;
     // Magnification / minification (zooming in the viewport, fast back and forth): the history is resampled with scaling every
     // frame and blurs. When the camera stopped this blurry history was averaged with a high weight, and the cubes stayed
@@ -1022,7 +1039,7 @@ void main()
     // while rotating and made it blink)
     float zoomRate = 0.0;
     float magnify = 0.0;   // closing in: the image's growth ratio this frame (0 when moving away)
-    if (u_CameraStill == 0 && closestDepth < 1.0 && !hasObjectVelocity && prevClip.w > 0.0)
+    CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && !hasObjectVelocity && prevClip.w > 0.0)
     {
         // A field of view change (right-click aim, a scope) also magnifies the image by the focal length ratio, the distance does
         // not change. Only the distance used to be checked: while aiming the image counted as still, the history magnified every
@@ -1035,7 +1052,7 @@ void main()
     bool zoomNow = zoomRate > 0.05;   // zooming with the wheel: the image grows by more than 5 % in a frame (2-3 % while walking near a wall)
     bool dynamicShadow = false;
     bool nearMovingShadow = false;   // in the (widened) shadow volume of a moving object: penumbra included
-    if (u_HasShadowMask == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0)
+    CQ_BRANCH if (u_HasShadowMask == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0)
     {
         vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         nearMovingShadow = InMovingShadow(wp.xyz / wp.w);
@@ -1049,15 +1066,15 @@ void main()
     // cube under it): the history kept the old occlusion, and a light band stayed in front of the cube while it was pushed (SSAA shows none). Within
     // the occlusion's reach of a moving object, a change of the blurred occlusion between the drawing the history comes from and this one drops the
     // history like a moving shadow does; elsewhere, and where the occlusion did not change, nothing is different
-    if (u_HasAOChange == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0 && !shadowChanged)
+    CQ_BRANCH if (u_HasAOChange == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0 && !shadowChanged)
     {
         vec4 aw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
-        if (NearMovingBox(aw.xyz / aw.w, u_AOReach))
+        CQ_BRANCH if (NearMovingBox(aw.xyz / aw.w, u_AOReach))
         {
             // The occlusion is already blurred (SSAOBlur): one bilinear sample of each (a 3x3 mean here cost the TAA pass 15 % on the RX 580 even
             // where it never ran, the register pressure of the unrolled loop)
             float aoDelta = abs(texture(u_AONow, v_UV).r - texture(u_AOPrev, prevUV).r);
-            if (aoDelta > 0.06)
+            CQ_BRANCH if (aoDelta > 0.06)
             {
                 shadowChanged = true;
                 shadowReset = max(shadowReset, smoothstep(0.06, 0.25, aoDelta));
@@ -1070,7 +1087,7 @@ void main()
     // keep being clipped tightly
     bool centerExact = false;
     bool centerOnExactObject = false;   // 397: the pixel's own sample is on that object (not an edge pixel whose centre is in the background)
-    if (hasObjectVelocity && objectVelocity.z > 0.75)
+    CQ_BRANCH if (hasObjectVelocity && objectVelocity.z > 0.75)
     {
         vec4 cv = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0);
         centerExact = cv.x < 5000.0 && cv.z > 0.75 && length((cv.xy - objectVelocity.xy) / u_Texel) < 0.5;
@@ -1094,7 +1111,7 @@ void main()
     // (the motion share without the +2 flag of a young / rejected history: a tightly clamped edge pixel stayed young every frame)
     float motionShareBefore = stateBefore.x >= 2.0 ? stateBefore.x - 2.0 : max(stateBefore.x, 0.0);
     bool slowEdgeBefore = !movingNow && movedBefore && u_HasVelocity == 1 && motionShareBefore < 0.001;
-    if (((movingNow || movedBefore) && !centerExact && !slowEdgeBefore) || shadowChanged)
+    CQ_BRANCH if (((movingNow || movedBefore) && !centerExact && !slowEdgeBefore) || shadowChanged)
     {
         stillness = 0.0;
         sameSurface = false;
@@ -1103,7 +1120,7 @@ void main()
     // not block the trusted path: the object lies in its own volume, and its surface's history comes from the right place (a shadow that
     // really changes still counts above). The pistol's dark lines and edges lost their contrast to the tight clipping for the ~25 frames of
     // the kickback's return (their darkness 0.67-0.70 of SSAA's, SSAA 0.92-0.99)
-    else if (closestDepth < 1.0 && (!nearMovingShadow || centerOnExactObject) && !shadowShift)
+    else CQ_BRANCH if (closestDepth < 1.0 && (!nearMovingShadow || centerOnExactObject) && !shadowShift)
     {
         float tol = 0.03 * prevClip.w + 0.02;
         float depthMatch = 1.0 - smoothstep(tol, 2.0 * tol, abs(storedW - prevClip.w));
@@ -1141,21 +1158,21 @@ void main()
     // ~0), also pulled the brightness to the dark centre of the box at the smallest hue deviation: while walking, when the
     // camera tilted, single-frame dark breaks appeared in the sky row right above the wall top and the lower part of the
     // sky flickered
-    if (maxUnit > 1.0)
+    CQ_BRANCH if (maxUnit > 1.0)
     {
         history = clamp(history, center - extent, center + extent);
         // When per-channel clipping falls into a corner of the box a negative channel may come out in RGB (zeroed, the pixel
         // darkens: black squares on the stairs). Then the history is pulled toward this frame's filtered colour up to where
         // it enters the box (a mix of two real colours, no negative channel)
-        if (any(lessThan(YCoCgToRGB(history), vec3(-1e-4))))
+        CQ_BRANCH if (any(lessThan(YCoCgToRGB(history), vec3(-1e-4))))
         {
             vec3 cur = RGBToYCoCg(current);
             vec3 clo = center - extent, chi = center + extent, d = cur - rawHistory;
             float t = 0.0;
-            for (int c = 0; c < 3 * u_LoopOne; ++c)
+            CQ_LOOP for (int c = 0; c < 3 * u_LoopOne; ++c)
             {
-                if (rawHistory[c] < clo[c]) t = max(t, (clo[c] - rawHistory[c]) / max(d[c], 1e-6));
-                else if (rawHistory[c] > chi[c]) t = max(t, (chi[c] - rawHistory[c]) / min(d[c], -1e-6));
+                CQ_BRANCH if (rawHistory[c] < clo[c]) t = max(t, (clo[c] - rawHistory[c]) / max(d[c], 1e-6));
+                else CQ_BRANCH if (rawHistory[c] > chi[c]) t = max(t, (chi[c] - rawHistory[c]) / min(d[c], -1e-6));
             }
             history = rawHistory + clamp(t, 0.0, 1.0) * d;
         }
@@ -1163,7 +1180,7 @@ void main()
     // A still camera + the same surface: the history may go slightly outside the box (subpixel lines are not drawn
     // at all in some frames, and the box does not contain them in that frame). A wide margin toward the dark side
     // (thin dark gaps), a narrow one toward the bright side (a glow / muzzle flash light leaves no trail)
-    if (sameSurface)
+    CQ_BRANCH if (sameSurface)
     {
         // The margins only while the image barely shifts (< 0.1 px / frame): so a dark history leaves no trail behind a
         // slowly sliding edge (the top of a jump)
@@ -1185,7 +1202,7 @@ void main()
     // box last frame)
     float zHi = floor(max(stateBefore.z, 0.0) / 32.0 + 1e-3);
     float stillBefore = max(stateBefore.z, 0.0) - 32.0 * zHi;
-    if (u_HistoryCarry == 1)
+    CQ_BRANCH if (u_HistoryCarry == 1)
         stillBefore = min(stillBefore, 1.0);
     float flickerBefore = floor(zHi * 0.5 + 1e-3);
     bool outsideBefore = zHi - 2.0 * flickerBefore > 0.5;
@@ -1206,7 +1223,7 @@ void main()
     // next and blinked
     current = narrowSum / max(narrowWeight, 1e-4);
     vec3 currentAtPixel = current;
-    if (offsetBand)
+    CQ_BRANCH if (offsetBand)
         current = currentAtOffset;
     // Re-accumulation when stopping after motion (like Unreal's camera cut): during motion or zooming the history is
     // resampled every frame and blurs. When stopping this blurry history stayed in the accumulation for 1-2 seconds (after
@@ -1238,7 +1255,7 @@ void main()
     // jitter leaves are kept (while rotating with the mouse the image was pulled to a single jittered frame in the still
     // frames in between and flickered); a large change (the muzzle flash light, the blurry history of zooming) is still
     // clipped, no trail or broken patch stays
-    if ((settled || calm) && !strongNow)
+    CQ_BRANCH if ((settled || calm) && !strongNow)
         history = clamp(rawHistory, center - extent - vec3(0.04, 0.02, 0.02), center + extent + vec3(0.04, 0.02, 0.02));
     // A settled / calm pixel is now clipped (its long accumulation goes on): when the camera stopped the history was kept at
     // 98.5 % without clipping, after zooming in the viewport and stopping the old image stayed as a faint copy for 1-2 seconds,
@@ -1249,7 +1266,7 @@ void main()
     // stays outside in the same direction all the time is clipped. A pixel with two surfaces sliding relative to each other at
     // its edge (the ground / wall behind the cube) or with the sky is not held (a trail would stay)
     float parallaxPx = 0.0;
-    if (closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && u_CameraStill == 0)
+    CQ_BRANCH if (closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && u_CameraStill == 0)
     {
         vec4 qa = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
         vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farDepth * 2.0 - 1.0, 1.0);
@@ -1260,15 +1277,15 @@ void main()
     // A thin gap (between the cubes): both sides of the gap are surrounded by the nearest surface (front faces at the same
     // distance). The gap slides with the front faces and does not count as edge parallax even if its inside looks deep (in the
     // gaps on the right the depth of what is behind showed, the gap was not held, and it blinked while walking sideways)
-    if (parallaxPx >= 0.06)
+    CQ_BRANCH if (parallaxPx >= 0.06)
     {
         float cw = ViewW(closestUV, closestDepth);
         bool nr[8];
-        for (int k = 0; k < 8 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 8 * u_LoopOne; ++k)
             nr[k] = AxisDepth(k) < 1.0 && abs(ViewW(v_UV, AxisDepth(k)) - cw) < 0.02 * cw + 0.02;
         // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
         bool enclosed = ((nr[0] || nr[5]) && (nr[1] || nr[4])) || ((nr[2] || nr[7]) && (nr[3] || nr[6]));
-        if (enclosed)
+        CQ_BRANCH if (enclosed)
             parallaxPx = 0.0;
     }
     // The flicker test counts a history outside the box by more than 0.01 (as TAAU does): a smooth glossy surface whose view-dependent shading
@@ -1289,7 +1306,7 @@ void main()
     float flicker = historyValid ? clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore && !lightChanged && !shadowShift) ? 6.0 : 0.0), 0.0, 16.0) : 0.0;
     // The flicker counter of a pixel an object left restarts too (the old counter was for the object's edge; the hold would keep the
     // history without clipping)
-    if (vacated)
+    CQ_BRANCH if (vacated)
         flicker = 0.0;
     // The hold is off in an orbit too (the view direction turns more than 0.46° per frame); while walking sideways the rotation is
     // 0.31° on cubes at 14 m, the hold stays
@@ -1307,7 +1324,7 @@ void main()
     // On a silhouette (two surfaces in the 3x3) the newly scaled history is not trusted: in the flash frames the edge's previous place
     // showed as a thin line
     bool relit = historyValid && lightChanged && !restart && ViewW(farUV, farDepth) < closestW * 1.02 + 0.02;
-    if (hold || relit || offsetMissed)
+    CQ_BRANCH if (hold || relit || offsetMissed)
         history = rawHistory;
     // A slowly sliding sky edge (while walking, when the camera tilts the wall top / sky edge slides perpendicular by less than
     // 1 pixel per frame): with the jitter an edge pixel samples the sky one frame and the wall the next, and a narrow box
@@ -1318,7 +1335,7 @@ void main()
     float perpSpeed = dot(skyDir, skyDir) > 0.01 ? abs(dot(velPx, normalize(skyDir))) : speed;
     bool silhouetteSlow = skyNear && closestDepth < 1.0 && perpSpeed < 1.0 && speed < 4.0 && !settled
                           && !((movingNow || movedBefore) && !centerExact) && !nearMovingShadow && !shadowChanged;
-    if (silhouetteSlow)
+    CQ_BRANCH if (silhouetteSlow)
         history = clamp(rawHistory, emin, emax);
     float meanOut = (stillAge > 0.0 || trust > 0.5) ? mix(meanBefore, meanY, 0.25) : meanY;
     float accumulate = stillAge >= 31.0 ? (settled ? 0.985 : 0.96) : min(1.0 - 1.0 / (stillAge + 2.0), settled ? 0.985 : 0.96);   // 0.67, 0.75, 0.8 ...
@@ -1327,18 +1344,18 @@ void main()
     // change
     // A slowing calm pixel: a long accumulation as when static (at 0.96 the 8 jitter positions wobbled by ~2 % every frame in a
     // thin gap)
-    if (calm)
+    CQ_BRANCH if (calm)
         feedback = max(feedback, 0.98);
-    if (hold)
+    CQ_BRANCH if (hold)
         feedback = max(feedback, 0.96);
-    if (relit)
+    CQ_BRANCH if (relit)
         feedback = max(feedback, 0.98);
-    if (silhouetteSlow)
+    CQ_BRANCH if (silhouetteSlow)
         feedback = 0.98;
     // The weight is not changed while closing in / moving away (when lowered, thin detail like the gaps between cubes
     // blinked while closing in and when stopping); the history blurred by magnification is dropped by the re-accumulation
     // (below) when the camera stops
-    if (restart)
+    CQ_BRANCH if (restart)
     {
         // The mean of the new frames taken from this camera: not clipped (from the same place, it cannot be a trail),
         // only this frame on the first frame
@@ -1353,9 +1370,9 @@ void main()
     // An opened area (the history from another surface: the newly visible part of a wall when coming out from behind a
     // cube): the old colour is wrong, and the dragged lines and the single frame's noise looked wavy. The history is trusted
     // little, it settles to this surface's colour in a few frames
-    if (disoccluded)
+    CQ_BRANCH if (disoccluded)
         feedback = min(feedback, 0.6);
-    if (skyRevealed)
+    CQ_BRANCH if (skyRevealed)
         feedback = 0.0;
     // An area opened at an edge: while the camera moves there was a clearly NEARER surface (an occluder) at this point in the
     // history. When coming out from behind a wall / cube, the top and bottom edges of the far wall in front (which did not enter
@@ -1372,13 +1389,13 @@ void main()
     // far plane) counted as a disocclusion, its history was dropped and a single jittered frame was shown: a single-frame dark /
     // light flicker on the line where the sky meets the wall (most while walking sideways)
     float nearW = closestDepth < 1.0 ? ViewW(closestUV, closestDepth) : 1e9;
-    for (int k = 4; k < 8 * u_LoopOne; ++k)
-        if (AxisDepth(k) < 1.0)
+    CQ_LOOP for (int k = 4; k < 8 * u_LoopOne; ++k)
+        CQ_BRANCH if (AxisDepth(k) < 1.0)
             nearW = min(nearW, ViewW(v_UV, AxisDepth(k)));
     bool edgeDisoccluded = !disoccluded && u_CameraStill == 0 && !hasObjectVelocity && prevClip.w > 0.0
                            && fpMaxW < prevClip.w * 0.85 - 0.05 && !((movingNow || movedBefore) && !centerExact)
                            && (centerDepth < 1.0 || fpMaxW < nearW * 0.85 - 0.05);
-    if (edgeDisoccluded)
+    CQ_BRANCH if (edgeDisoccluded)
     {
         history = clamp(rawHistory, nmin, nmax);
         feedback = min(feedback, 0.25);
@@ -1386,7 +1403,7 @@ void main()
     // A disocclusion (from the previous frame's depth, with the pixel's own point): the history is clipped only to the range of the
     // samples belonging to this point's surface (the occluder colours in the 3x3 do not enter the range), its weight low
     bool revealedPD = false;
-    if (!disoccluded && !edgeDisoccluded && u_HasPrevDepth == 1 && u_CameraStill == 0 && !((movingNow || movedBefore) && !centerExact))
+    CQ_BRANCH if (!disoccluded && !edgeDisoccluded && u_HasPrevDepth == 1 && u_CameraStill == 0 && !((movingNow || movedBefore) && !centerExact))
     {
         vec4 cw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         cw /= cw.w;
@@ -1394,10 +1411,10 @@ void main()
         vec2 cNow = v_UV - u_JitterUV;
         vec2 cPrevUV = cp.xy / cp.w * 0.5 + 0.5;
         float cPrevW = cp.w;
-        if (u_HasVelocity == 1)
+        CQ_BRANCH if (u_HasVelocity == 1)
         {
             vec4 ov = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(textureSize(u_Velocity, 0))), ivec2(0), textureSize(u_Velocity, 0) - 1), 0);
-            if (ov.x < 5000.0)
+            CQ_BRANCH if (ov.x < 5000.0)
             {
                 cPrevUV = cNow - ov.xy;
                 cPrevW = ViewW(v_UV, centerDepth);
@@ -1411,15 +1428,15 @@ void main()
         bool occluderAdjacent = centerDepth >= 1.0 && occW >= nearW * 0.85 - 0.05;
         revealedPD = shiftPx >= (occluderAdjacent ? 3.0 : 1.5);
     }
-    if (revealedPD)
+    CQ_BRANCH if (revealedPD)
     {
         float cwv = ViewW(v_UV, centerDepth);
         vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
         {
             float sd = SampleDepth(k);
             bool same = centerDepth >= 1.0 ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(v_UV, sd) - cwv) < 0.05 * cwv + 0.02);
-            if (same)
+            CQ_BRANCH if (same)
             {
                 sMin = min(sMin, SampleYCoCg(k));
                 sMax = max(sMax, SampleYCoCg(k));
@@ -1443,7 +1460,7 @@ void main()
     bool skyLeft = false;       // the 3x3 is fully sky and no surface comes: the history is dropped (this frame's sky)
     bool skyEdgeLeft = false;   // there is an excess share but a little surface share will come too (the tip of the edge): the history renews faster
     bool allSkyNow = true;
-    for (int k = 0; k < 9 * u_LoopOne; ++k)
+    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
         allSkyNow = allSkyNow && SampleDepth(k) >= 0.99999;
     // Only a pixel whose history is taken with the sky's velocity (the whole 3x3 is sky). If there is a surface in the 3x3 the
     // history is taken with that surface's velocity, and the surface's share comes along with it anyway (the pixel of an advancing
@@ -1455,11 +1472,11 @@ void main()
     // The pixel of the disocclusion paths (disocclusion at an edge, disocclusion from the previous depth) too: they clip the history
     // and keep it at 0.25-0.6 weight, and dirt stayed in the cloud dome's wide box (a short dotted line to the right of the upper
     // cube with EQAA)
-    if (allSkyNow && inside && u_HasPrevDepth == 1 && u_HasCoverageHistory == 1 && u_CameraStill == 0 && !movingNow
+    CQ_BRANCH if (allSkyNow && inside && u_HasPrevDepth == 1 && u_HasCoverageHistory == 1 && u_CameraStill == 0 && !movingNow
         && !movedBefore && !skyRevealed)
     {
         const float coverageHist = texture(u_CoverageHistory, prevUV).r;
-        if (coverageHist > 0.05)
+        CQ_BRANCH if (coverageHist > 0.05)
         {
             ivec2 psz = textureSize(u_PrevDepth, 0);
             vec2 hpx = prevUV * vec2(psz);
@@ -1467,27 +1484,27 @@ void main()
             float nearestPrev = 1e9;
             vec2 motion = vec2(0.0);
             bool surface = false;
-            for (int j = -1; j <= 1 * u_LoopOne; ++j)
-            for (int i = -1; i <= 1 * u_LoopOne; ++i)
+            CQ_LOOP for (int j = -1; j <= 1 * u_LoopOne; ++j)
+            CQ_LOOP for (int i = -1; i <= 1 * u_LoopOne; ++i)
             {
                 ivec2 t = clamp(pc + ivec2(i, j), ivec2(0), psz - 1);
                 float d = texelFetch(u_PrevDepth, t, 0).r;
-                if (d >= 0.99999)
+                CQ_BRANCH if (d >= 0.99999)
                     continue;
                 float dPrev = length(vec2(t) + 0.5 - hpx);
-                if (dPrev >= nearestPrev)
+                CQ_BRANCH if (dPrev >= nearestPrev)
                     continue;
                 vec2 tuv = (vec2(t) + 0.5) / vec2(psz);
                 vec4 q = u_PrevInvViewProj * vec4(tuv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
                 q /= q.w;
                 vec4 qn = u_ViewProjNow * q;
-                if (qn.w <= 0.0)
+                CQ_BRANCH if (qn.w <= 0.0)
                     continue;
                 nearestPrev = dPrev;
                 motion = qn.xy / qn.w * 0.5 + 0.5 - tuv;   // the surface point's motion on screen (uv)
                 surface = true;
             }
-            if (surface)
+            CQ_BRANCH if (surface)
             {
                 const float arriving = texture(u_CoverageHistory, clamp(v_UV - motion, vec2(0.0), vec2(1.0))).r;
                 const float excess = coverageHist - arriving;
@@ -1504,7 +1521,7 @@ void main()
     // gaps thickened and opened up (whitened), sharpening when stopping (Unreal TSR also lowers the sample count of a magnified
     // history). The history weight drops with the magnification ratio: the mean magnification of the blended history does not
     // exceed ~12 %. In a slow approach (distant thin gaps, growth < 1 %) it does not change
-    if (magnify > 0.0 && !restart)
+    CQ_BRANCH if (magnify > 0.0 && !restart)
         feedback = min(feedback, 0.12 / (0.12 + magnify));
     feedback *= 1.0 - shadowReset;
     // History age (like the per-pixel sample count in Unreal TSR / FSR 2): in a pixel whose history was just rejected (disoccluded) an
@@ -1516,13 +1533,13 @@ void main()
     // 1/3, 1/4 ...) shifted toward the last sample by (A - B) / 2n on the odd frames in an A, B, A, B sequence, and in the first frames
     // after Play the edges flickered back and forth while fading (1.5 % of the edge pixels by more than 8 levels in 5 frames); after the
     // second sample the normal feedback
-    if (ageBefore < 16.0)
+    CQ_BRANCH if (ageBefore < 16.0)
         feedback = min(feedback, u_Variant == 1 ? (ageBefore >= 2.0 ? 1.0 : ageBefore / (ageBefore + 1.0)) : ageBefore / (ageBefore + 1.0));
-    if (replacedNow || vacated || skyLeft)
+    CQ_BRANCH if (replacedNow || vacated || skyLeft)
         feedback = 0.0;
     // If a surface share will come (the tip of the edge was missed this frame with the jitter) the history
     // is not dropped, it renews faster
-    if (skyEdgeLeft)
+    CQ_BRANCH if (skyEdgeLeft)
         feedback = min(feedback, 0.5);
     // The age is reset only on a real disocclusion (and on a newly appearing sprite, where an object left) (in a sky pixel the
     // ±2-pixel condition above is inside the edge disocclusion)
@@ -1541,7 +1558,7 @@ void main()
     // some frames of the jitter; the short accumulation and the standard clipping erased it in the missed frames and made it blink
     // while walking, and even opened the gap while standing. Only a pixel whose history stays inside the box one frame and outside
     // the next (blinking) is held without clipping
-    if ((u_Variant == 1 || u_Variant == 2) && hold && !replacedNow && !vacated && !skyLeft)
+    CQ_BRANCH if ((u_Variant == 1 || u_Variant == 2) && hold && !replacedNow && !vacated && !skyLeft)
     {
         history = rawHistory;
         feedback = max(feedback, u_Variant == 2 ? 0.96 : 0.9);
@@ -1550,7 +1567,7 @@ void main()
     // positions shifted by the jitter; the value at the pixel centre is found bilinearly from four samples. A single jittered frame
     // deviated by a few levels in the dense bands of the cloud dome near the horizon (20-30 levels from row to row) and stayed like a dot
     // among the accumulated neighbours
-    if (skyLeft)
+    CQ_BRANCH if (skyLeft)
     {
         vec2 sp = v_UV / u_Texel + jitterPx - 0.5;
         ivec2 sb = ivec2(floor(sp));
@@ -1561,7 +1578,7 @@ void main()
         vec3 s01 = Compress(max(texelFetch(u_Current, clamp(sb + ivec2(0, 1), ivec2(0), smax), 0).rgb, vec3(0.0)));
         vec3 s11 = Compress(max(texelFetch(u_Current, clamp(sb + ivec2(1, 1), ivec2(0), smax), 0).rgb, vec3(0.0)));
         vec3 sky = mix(mix(s00, s10, sf.x), mix(s01, s11, sf.x), sf.y);
-        if (!any(isnan(sky)))
+        CQ_BRANCH if (!any(isnan(sky)))
             current = sky;
     }
     // 368: an edit (a deleted cube restored with Ctrl+Z) changed this pixel's neighbourhood, e.g. the cube's shadow line on the wall top:
@@ -1569,14 +1586,14 @@ void main()
     // first draw of the edit warm-up the changed pixels (3x3 mean off its smoothed value by more than ~4 levels) restart with this
     // sample (still age 0), the following draws average equally (k - 1) / k; the restarted pixels are the ones whose still age is k - 1
     // (the others are at 31). The warm-up draws are not shown: the first shown frame is the mean of the whole jitter cycle
-    if (u_EditRestart > 0 && stillness > 0.99)
+    CQ_BRANCH if (u_EditRestart > 0 && stillness > 0.99)
     {
         bool editPixel = u_EditRestart == 1 ? abs(meanY - meanBefore) > 0.015 : abs(stillAge - float(u_EditRestart - 1)) < 0.5;
-        if (editPixel)
+        CQ_BRANCH if (editPixel)
         {
             history = rawHistory;
             feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(u_EditRestart);
-            if (u_EditRestart == 1)
+            CQ_BRANCH if (u_EditRestart == 1)
                 stillAge = 0.0;
         }
     }
@@ -1584,11 +1601,11 @@ void main()
     // ~0.3 pixels a frame): its history is reprojected with that exact motion and keeps at least 0.9 of its weight. Next to their outline the
     // object is in the 3x3 in some jitter frames and not in others; on the moving path the low weight showed that frame's jittered sample, and
     // such pixels changed by 18-25 levels in a 16-frame pattern (viewmodel_idle_edges: 783 -> 605 changes)
-    if (movingNow && hasObjectVelocity && objectVelocity.z > 0.75 && length(objectVelocity.xy / u_Texel) < 0.5 && !freezeHistory)
+    CQ_BRANCH if (movingNow && hasObjectVelocity && objectVelocity.z > 0.75 && length(objectVelocity.xy / u_Texel) < 0.5 && !freezeHistory)
         feedback = max(feedback, 0.9);
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: the coverage with the same weight as the colour (its history from the same place)
-    if (u_HasCoverageHistory == 1)
+    CQ_BRANCH if (u_HasCoverageHistory == 1)
         CoverageOut = vec4(mix(coverageNow, texture(u_CoverageHistory, prevUV).r, feedback), CoverageOut.gba);
     // State x: the motion share (0..1, the last pass FXAA with TAA + FXAA) + 2 x a pixel whose history was rejected (newly disoccluded /
     // its surface changed): TAA has only this frame there, it would stay stepped; the last pass applies FXAA only to these pixels
@@ -1607,22 +1624,22 @@ void main()
     vec3 outRGB = max(YCoCgToRGB(result), vec3(0.0));
     float capL = min(max(maxCurL, Luminance(max(YCoCgToRGB(rawHistory), vec3(0.0)))), 0.995);
     float outL = Luminance(outRGB);
-    if (outL > capL)
+    CQ_BRANCH if (outL > capL)
         outRGB *= capL / max(outL, 1e-6);
     FragColor = vec4(Expand(outRGB), outAlpha);
     DisplayOut = FragColor;
-    if (offsetBand)
+    CQ_BRANCH if (offsetBand)
     {
         // Shown: the history sampled once at this pixel's own place (its content's previous place minus the stored offset there), with the
         // same correction the clipping made to the kept history, blended with this frame's samples filtered at the pixel
         vec3 shownHist = RGBToYCoCg(Compress(SampleHistory(v_UV - velocity - (ofsOwn ? offsetPrev : vec2(0.0)) * u_Texel))) + (history - rawHistory);
         vec3 shown = max(YCoCgToRGB(mix(RGBToYCoCg(currentAtPixel), shownHist, feedback)), vec3(0.0));
         float shownL = Luminance(shown);
-        if (shownL > capL)
+        CQ_BRANCH if (shownL > capL)
             shown *= capL / max(shownL, 1e-6);
         DisplayOut = vec4(Expand(shown), outAlpha);
     }
-    if (freezeHistory)
+    CQ_BRANCH if (freezeHistory)
     {
         // The surface behind is written into the history; the state counters (stillness age, flicker, age) stay as
         // in the last frame
@@ -1631,7 +1648,7 @@ void main()
         // Shown: the history + the smoke's low-frequency contribution (the 3x3 mean difference); the broken lines of the jittered frame
         // do not show under the smoke. In a dense smoke and spark core, in a light-change frame, this frame directly. In a pixel with
         // only a flash the normal result above is shown (the history scaled to the light)
-        if (reactiveNow > 0.003)
+        CQ_BRANCH if (reactiveNow > 0.003)
         {
             // 398: the history's mean is taken where this frame's samples were in the previous frame (bilinear, as for the 358 silhouette
             // below), not at the history's own texels: the jittered samples missed a sub-pixel gap in some frames, their 3x3 mean was
@@ -1639,14 +1656,14 @@ void main()
             // 0.67 of their darkness and blinked for the ~20 frames of a shot's smoke while aiming
             vec3 histBox = vec3(0.0);
             vec2 smokeFoot = v_UV - u_JitterUV - velocity;
-            for (int y = -1; y <= 1 * u_LoopOne; ++y)
-            for (int x = -1; x <= 1 * u_LoopOne; ++x)
+            CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+            CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
                 histBox += RGBToYCoCg(Compress(max(texture(u_History, smokeFoot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
             // In the flash frame too (398; before only for pixels that see the sky): showing the raw jittered frame there cut the gaps
             // between the cubes for that frame. The flame and the sparks themselves have a high reactive value and are shown as they are
             float showCurrent = smoothstep(0.3, 0.8, reactiveNow);
             vec3 base = rawHistory, curMean = boxMean, histMean = histBox / 9.0;
-            if (healed)
+            CQ_BRANCH if (healed)
             {
                 // In a repaired pixel the base is the source texel, and the smoke's contribution only from the samples of the same
                 // surface (marked history texels carry the colour of the weapon / the other surface; if they entered the mean the
@@ -1655,21 +1672,21 @@ void main()
                 float tol = 0.03 * prevClip.w + 0.02, cw = ViewW(v_UV, centerDepth);
                 vec3 hs = vec3(0.0), cs = vec3(0.0);
                 float hc = 0.0, cc = 0.0;
-                for (int k = 0; k < 9 * u_LoopOne; ++k)
+                CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
                 {
                     vec4 tv = texelFetch(u_History, clamp(hn + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), histSize - 1), 0);
-                    if (tv.a > 0.0 && abs(tv.a - prevClip.w) < tol)
+                    CQ_BRANCH if (tv.a > 0.0 && abs(tv.a - prevClip.w) < tol)
                     {
                         hs += RGBToYCoCg(Compress(max(tv.rgb, vec3(0.0))));
                         hc += 1.0;
                     }
-                    if (SampleDepth(k) < 1.0 && abs(ViewW(v_UV, SampleDepth(k)) - cw) < 0.03 * cw + 0.02)
+                    CQ_BRANCH if (SampleDepth(k) < 1.0 && abs(ViewW(v_UV, SampleDepth(k)) - cw) < 0.03 * cw + 0.02)
                     {
                         cs += SampleYCoCg(k);
                         cc += 1.0;
                     }
                 }
-                if (hc > 0.0 && cc > 0.0)
+                CQ_BRANCH if (hc > 0.0 && cc > 0.0)
                 {
                     histMean = hs / hc;
                     curMean = cs / cc;
@@ -1677,11 +1694,11 @@ void main()
             }
             vec3 shown = max(YCoCgToRGB(mix(base + curMean - histMean, RGBToYCoCg(current), showCurrent)), vec3(0.0));
             float shownL = Luminance(shown);
-            if (shownL > 0.995)
+            CQ_BRANCH if (shownL > 0.995)
                 shown *= 0.995 / shownL;
             DisplayOut = vec4(Expand(shown), outAlpha);
         }
-        else if (farDepth >= 1.0 || ViewW(farUV, farDepth) > closestW * 1.05 + 0.05)
+        else CQ_BRANCH if (farDepth >= 1.0 || ViewW(farUV, farDepth) > closestW * 1.05 + 0.05)
         {
             // 358: a silhouette pixel (sky or a much farther surface in its 3x3: the beam's edge against the sky) whose history is kept
             // during the muzzle flash shows its kept history + the light's low-frequency change (this frame's 3x3 mean - the history's 3x3
@@ -1689,36 +1706,36 @@ void main()
             // to its own jittered neighbourhood: the edge copied the jittered frame's steps and looked dashed in the frames of the flash
             vec3 histBox = vec3(0.0);
             vec2 foot = v_UV - u_JitterUV - velocity;
-            for (int y = -1; y <= 1 * u_LoopOne; ++y)
-            for (int x = -1; x <= 1 * u_LoopOne; ++x)
+            CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
+            CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
                 histBox += RGBToYCoCg(Compress(max(texture(u_History, foot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
             vec3 shown = max(YCoCgToRGB(RGBToYCoCg(Compress(historyBeforeLight)) + boxMean - histBox / 9.0), vec3(0.0));
             float shownL = Luminance(shown);
-            if (shownL > 0.995)
+            CQ_BRANCH if (shownL > 0.995)
                 shown *= 0.995 / shownL;
             DisplayOut = vec4(Expand(shown), outAlpha);
         }
     }
     DisplayOut = WithTranslucency(DisplayOut);
-    if (u_Debug == 1)
+    CQ_BRANCH if (u_Debug == 1)
     {
         // Red: a moving object / where it left, orange: a moving shadow, green: settled static, cyan: calm (slowing), blue:
         // trusted wide clipping, yellow: normal clipping (dark yellow: the history was not clipped), magenta: sky, gold: a
         // sun shadow fading at the shadow distance
         vec3 tint;
-        if (freezeHistory) tint = vec3(0.75, 0.45, 1.0);   // lilac: a pixel whose history is kept under smoke / sparks
-        else if ((movingNow || movedBefore) && !centerExact)
+        CQ_BRANCH if (freezeHistory) tint = vec3(0.75, 0.45, 1.0);   // lilac: a pixel whose history is kept under smoke / sparks
+        else CQ_BRANCH if ((movingNow || movedBefore) && !centerExact)
             tint = movingWhy == 1 ? vec3(1.0, 0.0, 0.0) : movingWhy == 2 ? vec3(0.5, 0.0, 0.0) : movingWhy == 3 ? vec3(1.0, 0.4, 0.6) : movingWhy == 4 ? vec3(0.6, 0.0, 1.0) : vec3(0.45, 0.25, 0.1);
-        else if (vacated) tint = vec3(1.0, 0.4, 0.6);   // pink: around where an object left (the history was dropped)
-        else if (skyLeft) tint = vec3(0.3, 1.0, 0.3);   // light green: sky a surface receded from (336, the history was dropped)
-        else if (skyEdgeLeft) tint = vec3(0.6, 1.0, 0.3);   // yellowish green: sky a surface receded from beside a remaining edge (clipped)
-        else if (shadowChanged) tint = vec3(1.0, 0.5, 0.0);
-        else if (shadowShift) tint = vec3(1.0, 0.8, 0.0);   // gold: fading at the shadow distance, the history is not held
-        else if (settled) tint = vec3(0.0, 1.0, 0.0);
-        else if (hold) tint = vec3(0.5, 1.0, 0.6);
-        else if (calm) tint = vec3(0.0, 1.0, 1.0);
-        else if (trust > 0.5) tint = vec3(0.1, 0.3, 1.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
-        else if (centerDepth >= 1.0) tint = vec3(1.0, 0.0, 1.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
+        else CQ_BRANCH if (vacated) tint = vec3(1.0, 0.4, 0.6);   // pink: around where an object left (the history was dropped)
+        else CQ_BRANCH if (skyLeft) tint = vec3(0.3, 1.0, 0.3);   // light green: sky a surface receded from (336, the history was dropped)
+        else CQ_BRANCH if (skyEdgeLeft) tint = vec3(0.6, 1.0, 0.3);   // yellowish green: sky a surface receded from beside a remaining edge (clipped)
+        else CQ_BRANCH if (shadowChanged) tint = vec3(1.0, 0.5, 0.0);
+        else CQ_BRANCH if (shadowShift) tint = vec3(1.0, 0.8, 0.0);   // gold: fading at the shadow distance, the history is not held
+        else CQ_BRANCH if (settled) tint = vec3(0.0, 1.0, 0.0);
+        else CQ_BRANCH if (hold) tint = vec3(0.5, 1.0, 0.6);
+        else CQ_BRANCH if (calm) tint = vec3(0.0, 1.0, 1.0);
+        else CQ_BRANCH if (trust > 0.5) tint = vec3(0.1, 0.3, 1.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
+        else CQ_BRANCH if (centerDepth >= 1.0) tint = vec3(1.0, 0.0, 1.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
         else tint = vec3(1.0, 1.0, 0.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
         DebugOut = DebugColor(YCoCgToRGB(result), tint, 1.0);
     }

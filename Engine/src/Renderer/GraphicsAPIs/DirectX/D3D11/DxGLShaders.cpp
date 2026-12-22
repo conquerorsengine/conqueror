@@ -8,6 +8,8 @@
 #include "Core/Logging/Log.h"
 #include "Core/Debug/StartupTrace.h"
 
+#include <d3dcompiler.h>
+
 #include <chrono>
 
 namespace Conqueror::DxGL
@@ -96,6 +98,18 @@ namespace Conqueror::DxGL
                              p.Label.empty() ? std::to_string(c.NextProgramId) : p.Label, ms,
                              std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), tp.ReflectMs, tp.CrossMs, tp.CompileMs,
                              ms - std::chrono::duration<double, std::milli>(translatedAt - linkStart).count(), s_TotalMs);
+        }
+        // The pixel shader's statistics from the HLSL compiler's reflection (GLEmu::GetPixelShaderStats; "gpu expect_dx_shader")
+        if (!p.IsCompute && !p.Label.empty() && !tp.PS.empty())
+        {
+            ID3D11ShaderReflection* reflection = nullptr;
+            if (SUCCEEDED(D3DReflect(tp.PS.data(), tp.PS.size(), IID_ID3D11ShaderReflection, (void**)&reflection)) && reflection)
+            {
+                D3D11_SHADER_DESC desc{};
+                if (SUCCEEDED(reflection->GetDesc(&desc)))
+                    GLEmu::NotePixelShaderStats(p.Label, { (int)desc.TempRegisterCount, (int)desc.DynamicFlowControlCount, (int)desc.InstructionCount });
+                reflection->Release();
+            }
         }
         p.Id = c.NextProgramId++;
         p.Linked = (p.IsCompute ? p.CS != nullptr : (p.VS && p.PS)) && (p.GlobalsRegister < 0 || p.GlobalsBuffer);
