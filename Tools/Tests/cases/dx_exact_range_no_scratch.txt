@@ -1,0 +1,13 @@
+# template: fps
+# Liste 4 (the HD 620 laptop, Direct3D 11): the exact depth's range pass (ExactDepthRange.cqsh: the editor grid's 3 x 3 and TAAU's 4 x 4 samples per
+# pixel) kept its sample distances in a local array indexed by loops up to the uniform factor; Direct3D's compiler made it an indexable temporary
+# array (x0[16] of float4) that AMD keeps in scratch memory, and the pass took 0.53-0.80 ms on Direct3D 11 against 0.28 ms on OpenGL (RX 580 through
+# DXVK, 1920 x 1054 editor, perf_report_fps). One branch per factor with constant loop bounds and four gather vectors: no indexable array, 0.37 ms on
+# Direct3D 11, the same 0.28 ms on OpenGL and the same image (0 pixels different in the 3D view, TAA with the grid and TAA + NIS, still and moving).
+# Checks the compiled pixel shader on Direct3D (Wine with DXVK locally, the Windows probe); on other back ends it passes
+timeout 900
+wait_until 60000 layout_settled
+gpu compile_all_shaders
+wait 5
+gpu expect_dx_shader ExactDepthRange max_arrays 0
+quit

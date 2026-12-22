@@ -9244,9 +9244,10 @@ namespace Conqueror::Editor
             }
             if (sub == "expect_dx_shader" && a.size() > 2)
             {
-                // gpu expect_dx_shader <shader> [max_temps <n>] [min_flow <n>]: on the Direct3D translation layers, the pixel shader of the named
-                // program as the HLSL compiler built it (Liste 4: the TAA programs keep their branches, so an Intel GPU does not run out of
-                // registers); on other back ends nothing is recorded and the check passes
+                // gpu expect_dx_shader <shader> [max_temps <n>] [min_flow <n>] [max_arrays <n>]: on the Direct3D translation layers, the pixel shader of
+                // the named program as the HLSL compiler built it (Liste 4: the TAA programs keep their branches, so an Intel GPU does not run out of
+                // registers; max_arrays: indexable temporary arrays, which AMD keeps in scratch memory); on other back ends nothing is recorded and
+                // the check passes
                 const GLEmu::PixelShaderStats st = GLEmu::GetPixelShaderStats(a[2]);
                 if (st.TempRegisters < 0)
                 {
@@ -9254,12 +9255,14 @@ namespace Conqueror::Editor
                     return true;
                 }
                 Automation::Report("DX SHADER " + a[2] + ": " + std::to_string(st.TempRegisters) + " temporary registers, " + std::to_string(st.DynamicFlowControl) +
-                                   " dynamic flow control, " + std::to_string(st.Instructions) + " instructions");
+                                   " dynamic flow control, " + std::to_string(st.Instructions) + " instructions, " + std::to_string(st.TempArrays) +
+                                   " indexable temporary arrays");
                 for (size_t i = 3; i + 1 < a.size(); i += 2)
                 {
                     const int v = std::atoi(a[i + 1].c_str());
                     if (a[i] == "max_temps" && st.TempRegisters > v) { err = a[2] + ": " + std::to_string(st.TempRegisters) + " temporary registers > " + a[i + 1]; return false; }
                     if (a[i] == "min_flow" && st.DynamicFlowControl < v) { err = a[2] + ": " + std::to_string(st.DynamicFlowControl) + " dynamic flow control < " + a[i + 1]; return false; }
+                    if (a[i] == "max_arrays" && st.TempArrays > v) { err = a[2] + ": " + std::to_string(st.TempArrays) + " indexable temporary arrays > " + a[i + 1]; return false; }
                 }
                 return true;
             }

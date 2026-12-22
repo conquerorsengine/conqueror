@@ -23,6 +23,7 @@ namespace Conqueror::GLEmu
         int TempRegisters = -1;
         int DynamicFlowControl = -1;
         int Instructions = -1;
+        int TempArrays = -1;   // indexable temporary arrays (x# registers): AMD keeps them in scratch memory
     };
     CQ_API void NotePixelShaderStats(const std::string& label, const PixelShaderStats& stats);
     CQ_API PixelShaderStats GetPixelShaderStats(const std::string& label);

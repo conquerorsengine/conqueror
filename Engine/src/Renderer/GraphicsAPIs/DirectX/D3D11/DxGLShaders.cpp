@@ -107,7 +107,7 @@ namespace Conqueror::DxGL
             {
                 D3D11_SHADER_DESC desc{};
                 if (SUCCEEDED(reflection->GetDesc(&desc)))
-                    GLEmu::NotePixelShaderStats(p.Label, { (int)desc.TempRegisterCount, (int)desc.DynamicFlowControlCount, (int)desc.InstructionCount });
+                    GLEmu::NotePixelShaderStats(p.Label, { (int)desc.TempRegisterCount, (int)desc.DynamicFlowControlCount, (int)desc.InstructionCount, (int)desc.TempArrayCount });
                 reflection->Release();
             }
         }
