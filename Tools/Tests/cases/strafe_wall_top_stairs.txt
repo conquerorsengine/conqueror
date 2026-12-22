@@ -7,7 +7,10 @@
 # the wall's top edge from a straight line (staircase residue, pixels; my own measure, columns 30-560): SSAA 0.06, native TAA 0.11, FSR
 # AA + NIS 0.12, TAA + NIS old 0.29 -> new 0.08. The measure below (the deviation of the edge in the region from a straight line, 6
 # frames while walking): old 0.35-0.80, new 0.07-0.16
+# Liste 1: the walk runs with a fixed step (60 per second): with the real frame time, under the full suite's two lanes the player walked
+# further per frame, the edge left the region and the measure read 0.28-1.1 (HEAD and the candidate alike); now the same in every run
 timeout 400
+fixed_step 60
 wait 60
 focus Game
 play
