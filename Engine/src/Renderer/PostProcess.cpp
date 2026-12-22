@@ -183,6 +183,7 @@ namespace Conqueror
         LoadShader("Composite", "Engine/src/Shaders/PostProcess/Composite.cqsh");
         LoadShader("Sharpen", "Engine/src/Shaders/PostProcess/Sharpen.cqsh");
         LoadShader("EdgeMask", "Engine/src/Shaders/PostProcess/EdgeMask.cqsh");
+        LoadShader("EdgePairs", "Engine/src/Shaders/PostProcess/EdgePairs.cqsh");
         LoadShader("SSR", "Engine/src/Shaders/PostProcess/SSR.cqsh");
         LoadShader("SSRComposite", "Engine/src/Shaders/PostProcess/SSRComposite.cqsh");
         LoadShader("VolumetricFog", "Engine/src/Shaders/PostProcess/VolumetricFog.cqsh");
@@ -1962,13 +1963,42 @@ namespace Conqueror
         auto mask = PostProcess::GetShader("EdgeMask");
         if (!Valid(mask))
             return 0;
+        const uint32_t normals = GetSceneNormalTexture();
+        const uint32_t depth = GetSceneDepthTexture();
+        // Liste 1 item 9: the tests between neighbouring internal samples once per frame at the internal resolution (EdgePairs.cqsh); the
+        // mask reads them instead of repeating them for every output pixel (the same values: 2.86 -> 0.73 ms with TAA + NIS maximized
+        // at 1080p while moving)
+        auto pairsShader = PostProcess::GetShader("EdgePairs");
+        GLint depthW = 0, depthH = 0;
+        if (depth)
+        {
+            glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_WIDTH, &depthW);
+            glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_HEIGHT, &depthH);
+        }
+        const bool pairs = Valid(pairsShader) && depth && depthW > 0 && depthH > 0;
+        if (pairs)
+        {
+            EnsureTarget(m_EdgePairs, (uint32_t)depthW, (uint32_t)depthH, GL_RGBA32F);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_EdgePairs.Framebuffer);
+            glViewport(0, 0, depthW, depthH);
+            pairsShader->Bind();
+            pairsShader->SetInt("u_EdgeDepth", 0);
+            pairsShader->SetInt("u_EdgeNormal", 1);
+            pairsShader->SetInt("u_HasEdgeNormal", normals ? 1 : 0);
+            pairsShader->SetFloat2("u_EdgeNearFar", glm::vec2(m_FinalNear, m_FinalFar));
+            BindTexture(0, depth);
+            BindTexture(1, normals);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
         const int next = 1 - m_EdgeMaskIndex;
         EnsureTarget(m_EdgeMask[0], w, h, GL_RG8);
         EnsureTarget(m_EdgeMask[1], w, h, GL_RG8);
         glBindFramebuffer(GL_FRAMEBUFFER, m_EdgeMask[next].Framebuffer);
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
-        const uint32_t normals = GetSceneNormalTexture();
         mask->Bind();
+        mask->SetInt("u_EdgePairs", 3);
+        mask->SetInt("u_HasEdgePairs", pairs ? 1 : 0);
         mask->SetInt("u_EdgeDepth", 0);
         mask->SetInt("u_EdgeNormal", 1);
         mask->SetInt("u_PrevMask", 2);
@@ -1978,10 +2008,12 @@ namespace Conqueror
         const bool useHistory = m_EdgeMaskValid && m_CameraStill && m_EdgeMask[m_EdgeMaskIndex].Width == w && m_EdgeMask[m_EdgeMaskIndex].Height == h;
         mask->SetInt("u_UseHistory", useHistory ? 1 : 0);
         mask->SetFloat("u_HistoryWeight", 0.9f);
-        BindTexture(0, GetSceneDepthTexture());
+        BindTexture(0, depth);
         BindTexture(1, normals);
         BindTexture(2, m_EdgeMask[m_EdgeMaskIndex].Texture);
+        BindTexture(3, pairs ? m_EdgePairs.Texture : 0);
         PostProcess::DrawFullscreenQuad();
+        BindTexture(3, 0);
         Renderer::GetStats().PostProcessPasses++;
         m_EdgeMaskIndex = next;
         m_EdgeMaskValid = true;
@@ -3387,6 +3419,8 @@ namespace Conqueror
             prm.Sharpen = !nativeFSR && upSharp > 0.0f;
             prm.Sharpness = FSRMotionSharpness(upSharp);
             FSR2GL::SetRcasInterior(prm.Sharpen ? std::min(1.0f, upSharp + kFSRMotionSharpnessAddInterior * m_FSRNisMotion) : 0.0f);
+            // Liste 1 item 3: the motion part of the sharpness stays off the geometric edges (ffx_fsr2_rcas.h)
+            prm.SharpnessEdge = upSharp;
             // 399: the exact depth (TAAU's object, at display resolution) for FSR 2's edges; the opaque draws are recorded for it from the
             // next frame. Rendered every frame: reusing it while the camera stood still (as TAAU does) left the first frame after a
             // mouse-wheel zoom in the Viewport with the pyramid missing
@@ -3419,8 +3453,6 @@ namespace Conqueror
                     return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
                 };
                 const float focalPrev = focalOf(m_PrevViewProj), focalNow = focalOf(m_FinalViewProj);
-            // Liste 1 item 3: the motion part of the sharpness stays off the geometric edges (ffx_fsr2_rcas.h)
-            prm.SharpnessEdge = upSharp;
                 fsrProjScale = (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f;
             }
             FSR2GL::SetMagnify(fsrMagnify ? glm::value_ptr(m_FinalInvViewProj) : nullptr, fsrMagnify ? glm::value_ptr(m_PrevViewProj) : nullptr, fsrProjScale);
@@ -4008,7 +4040,11 @@ namespace Conqueror
                 const GLenum buffers[4] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3 };
                 glNamedFramebufferDrawBuffers(m_TAAUHistory[ni].Framebuffer, taauOutputs, buffers);
             }
-            PostProcess::DrawFullscreenQuad();
+            {
+                // Liste 1 item 9: the resolve alone (the "TAAU" scope covers every pass of this path up to the output)
+                CQ_PROFILE_GPU("TAAU Resolve");
+                PostProcess::DrawFullscreenQuad();
+            }
             if (taauOutputs > 1)
             {
                 const GLenum buffers[1] = { GL_COLOR_ATTACHMENT0 };
@@ -4064,9 +4100,11 @@ namespace Conqueror
             // a few frames. As in native TAA (the last pass's FXAA only on rejected pixels) and like Unreal TSR's spatial anti-aliasing on
             // rejected history: FXAA only on pixels with a small accumulated weight, fading as the weight grows (FXAA.cqsh u_MaskMode 2,
             // the mask is the history's alpha)
+            CQ_PROFILE_GPU("TAAU Output Passes");
             auto rejectFxaa = PostProcess::GetShader("FXAA");
             if (!taauDebug && Valid(rejectFxaa))
             {
+                CQ_PROFILE_GPU("TAAU Reject FXAA");
                 EnsureTarget(m_TAAURejectAA, outW, outH, GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_TAAURejectAA.Framebuffer);
                 glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
@@ -4096,6 +4134,7 @@ namespace Conqueror
                 taauResult = m_TAADebug.Texture;
             else if (spatialSharpen)
             {
+                CQ_PROFILE_GPU("TAAU Hold + Spatial Sharpen");
                 taauResult = RunStillHold(4, taauResult, outW, outH, m_ReactiveUsed ? m_Reactive.Texture : 0, 0, m_CameraStill, !historyValid);
                 unsharpened = taauResult;
                 taauResult = RunSpatialSharpener(taauResult, outW, outH,
@@ -4104,7 +4143,13 @@ namespace Conqueror
             }
             // 330: the unsharpened TAAU output on geometric edges (Sharpen.cqsh); not needed if the sharpener did not run (the same
             // texture)
-            const uint32_t edgeMask = unsharpened && unsharpened != taauResult ? RunEdgeMask(outW, outH) : 0;
+            uint32_t edgeMask = 0;
+            if (unsharpened && unsharpened != taauResult)
+            {
+                CQ_PROFILE_GPU("TAAU Edge Mask");
+                edgeMask = RunEdgeMask(outW, outH);
+            }
+            CQ_PROFILE_GPU("TAAU Final Sharpen");
             toOutput();
             sharpen->Bind();
             sharpen->SetInt("u_ScreenTexture", 0);
@@ -4148,6 +4193,7 @@ namespace Conqueror
             BindTexture(0, taauResult);
             PostProcess::DrawFullscreenQuad();
             BindTexture(4, 0);
+            BindTexture(5, 0);
             sharpen->SetInt("u_SkyMode", 0);
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);
@@ -4190,7 +4236,6 @@ namespace Conqueror
                 // 366: a pixel that is only sky is not sharpened (the scene depth at the same resolution as the
                 // output)
                 const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
-            BindTexture(5, 0);
                 sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
                 sharpen->SetInt("u_SkyRange", 4);
                 BindTexture(4, skyDepth);

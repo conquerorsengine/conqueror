@@ -460,6 +460,7 @@ namespace Conqueror
                                                                 // this one only sharpens (310 / 149)
         RenderTarget m_SpatialSharpen;                          // the sharpener's output (at the output resolution)
         RenderTarget m_EdgeMask[2];                             // 330: the geometric edge mask where the sharpening is undone (EdgeMask.cqsh)
+        RenderTarget m_EdgePairs;                               // Liste 1 item 9: the mask's tests per internal sample (EdgePairs.cqsh)
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;
         bool m_CASSharpen = false;                                 // sharpening with AMD CAS

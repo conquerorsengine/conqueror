@@ -26,73 +26,36 @@ uniform sampler2D u_PrevMask;
 uniform int u_UseHistory = 0;      // 1: the camera is still and the previous mask is valid
 uniform float u_HistoryWeight = 0.9;
 
-uniform sampler2D u_EdgeDepth;      // scene depth (internal resolution)
-uniform sampler2D u_EdgeNormal;     // scene normal (internal resolution, xy octahedral)
-uniform int u_HasEdgeNormal = 0;
-uniform vec2 u_EdgeNearFar = vec2(0.1, 1000.0);
-
-vec3 EdgeOctDecode(vec2 e)
-{
-    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
-    if (n.z < 0.0)
-        n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-    return normalize(n);
-}
-
+#include "Include/EdgeMaskCommon.glsl"
 uniform vec2 u_EdgeJitterUV = vec2(0.0);   // the scene's sub-pixel jitter this frame (uv)
+uniform sampler2D u_EdgePairs;     // Liste 1 item 9: EdgePairs.cqsh (rg the edges to the right / lower neighbour, ba the thin gaps)
+uniform int u_HasEdgePairs = 0;
 
-float EdgeViewZ(float d)
+// The pair tests of EdgeBetween / GapAt read from EdgePairs.cqsh. A pair whose two samples clamp to the same one (outside the image) is
+// no edge (EdgeBetween of a sample with itself is 0); a gap test centred outside the image is done here as before
+float PairH(ivec2 t, ivec2 sz)
 {
-    return 2.0 * u_EdgeNearFar.x * u_EdgeNearFar.y / max(u_EdgeNearFar.y + u_EdgeNearFar.x - (d * 2.0 - 1.0) * (u_EdgeNearFar.y - u_EdgeNearFar.x), 1e-6);
-}
-
-// A geometric edge between two internal samples (0..1): sky / object, a depth discontinuity or a normal
-// crease
-float EdgeBetween(ivec2 a, ivec2 b, ivec2 sz)
-{
-    a = clamp(a, ivec2(0), sz - 1);
-    b = clamp(b, ivec2(0), sz - 1);
-    float da = texelFetch(u_EdgeDepth, a, 0).r, db = texelFetch(u_EdgeDepth, b, 0).r;
-    if ((da >= 1.0) != (db >= 1.0))
-        return 1.0;
-    if (da >= 1.0)
+    if (t.x < 0 || t.x >= sz.x - 1)
         return 0.0;
-    float za = EdgeViewZ(da), zb = EdgeViewZ(db);
-    float e = smoothstep(0.02, 0.06, abs(za - zb) / max(min(za, zb), 1e-3));
-    if (u_HasEdgeNormal == 1)
-        e = max(e, 1.0 - smoothstep(0.75, 0.9, dot(EdgeOctDecode(texelFetch(u_EdgeNormal, a, 0).xy), EdgeOctDecode(texelFetch(u_EdgeNormal, b, 0).xy))));
-    return e;
+    return texelFetch(u_EdgePairs, ivec2(t.x, clamp(t.y, 0, sz.y - 1)), 0).r;
 }
-
-// A thin gap at t: t (or t and t + dir) deeper than the samples on its two sides, the two sides at similar
-// distances
-float GapAt(ivec2 t, ivec2 dir, ivec2 sz)
+float PairV(ivec2 t, ivec2 sz)
 {
-    float zm = 1e9;
-    {
-        float d = texelFetch(u_EdgeDepth, clamp(t, ivec2(0), sz - 1), 0).r;
-        zm = d >= 1.0 ? 1e9 : EdgeViewZ(d);
-    }
-    for (int wdt = 1; wdt <= 2; ++wdt)
-    {
-        ivec2 a = clamp(t - dir, ivec2(0), sz - 1), b = clamp(t + dir * wdt, ivec2(0), sz - 1);
-        float da = texelFetch(u_EdgeDepth, a, 0).r, db = texelFetch(u_EdgeDepth, b, 0).r;
-        if (da >= 1.0 || db >= 1.0)
-            continue;
-        float za = EdgeViewZ(da), zb = EdgeViewZ(db);
-        float zin = zm;
-        if (wdt == 2)
-        {
-            float d2 = texelFetch(u_EdgeDepth, clamp(t + dir, ivec2(0), sz - 1), 0).r;
-            zin = min(zm, d2 >= 1.0 ? 1e9 : EdgeViewZ(d2));
-        }
-        float near = max(za, zb);
-        // The threshold is the same as the geometric edge's (2 %): the gap between distant cubes is only a few
-        // metres deeper than the front faces
-        if (abs(za - zb) < 0.02 * min(za, zb) + 0.02 && zin - near > 0.02 * near + 0.02)
-            return 1.0;
-    }
-    return 0.0;
+    if (t.y < 0 || t.y >= sz.y - 1)
+        return 0.0;
+    return texelFetch(u_EdgePairs, ivec2(clamp(t.x, 0, sz.x - 1), t.y), 0).g;
+}
+float GapH(ivec2 t, ivec2 sz)
+{
+    if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, sz)))
+        return GapAt(t, ivec2(1, 0), sz);
+    return texelFetch(u_EdgePairs, t, 0).b;
+}
+float GapV(ivec2 t, ivec2 sz)
+{
+    if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, sz)))
+        return GapAt(t, ivec2(0, 1), sz);
+    return texelFetch(u_EdgePairs, t, 0).a;
 }
 
 // 0..1: a thin gap within 1.5 internal pixels of the output pixel (horizontal or vertical)
@@ -110,7 +73,7 @@ float ThinGap()
             if (d >= 1.5)
                 continue;
             float f = 1.0 - smoothstep(0.75, 1.5, d);
-            g = max(g, max(GapAt(t, ivec2(1, 0), sz), GapAt(t, ivec2(0, 1), sz)) * f);
+            g = max(g, max(u_HasEdgePairs == 1 ? GapH(t, sz) : GapAt(t, ivec2(1, 0), sz), u_HasEdgePairs == 1 ? GapV(t, sz) : GapAt(t, ivec2(0, 1), sz)) * f);
         }
     return g;
 }
@@ -133,21 +96,55 @@ float GeometricEdge()
             {
                 float d = length(vec2(t) + vec2(0.5, 0.0) - p);
                 if (d < 1.75)
-                    mask = max(mask, EdgeBetween(t, t + ivec2(1, 0), sz) * (1.0 - smoothstep(0.75, 1.75, d)));
+                    mask = max(mask, (u_HasEdgePairs == 1 ? PairH(t, sz) : EdgeBetween(t, t + ivec2(1, 0), sz)) * (1.0 - smoothstep(0.75, 1.75, d)));
             }
             if (y < 2)
             {
                 float d = length(vec2(t) + vec2(0.0, 0.5) - p);
                 if (d < 1.75)
-                    mask = max(mask, EdgeBetween(t, t + ivec2(0, 1), sz) * (1.0 - smoothstep(0.75, 1.75, d)));
+                    mask = max(mask, (u_HasEdgePairs == 1 ? PairV(t, sz) : EdgeBetween(t, t + ivec2(0, 1), sz)) * (1.0 - smoothstep(0.75, 1.75, d)));
             }
         }
     return mask;
 }
 
+// The output pixel away from the image border: the 4 x 4 pair / gap results around it read once (GeometricEdge's pairs are on these samples;
+// ThinGap's candidates, the 3 x 3 around c = floor(p + 0.5), are among them since c is b or b + 1 per axis, and the other ones of the
+// 4 x 4 are 1.5 or more from p, skipped as there): the same values in the same order
+vec2 EdgeMaskBlock(vec2 p, ivec2 b)
+{
+    float mask = 0.0, g = 0.0;
+    for (int y = -1; y <= 2; ++y)
+        for (int x = -1; x <= 2; ++x)
+        {
+            ivec2 t = b + ivec2(x, y);
+            vec4 v = texelFetch(u_EdgePairs, t, 0);
+            if (x < 2)
+            {
+                float d = length(vec2(t) + vec2(0.5, 0.0) - p);
+                if (d < 1.75)
+                    mask = max(mask, v.r * (1.0 - smoothstep(0.75, 1.75, d)));
+            }
+            if (y < 2)
+            {
+                float d = length(vec2(t) + vec2(0.0, 0.5) - p);
+                if (d < 1.75)
+                    mask = max(mask, v.g * (1.0 - smoothstep(0.75, 1.75, d)));
+            }
+            float dg = length(vec2(t) - p);
+            if (dg < 1.5)
+                g = max(g, max(v.b, v.a) * (1.0 - smoothstep(0.75, 1.5, dg)));
+        }
+    return vec2(mask, g);
+}
+
 void main()
 {
-    vec2 m = vec2(GeometricEdge(), ThinGap());
+    ivec2 sz = textureSize(u_EdgeDepth, 0);
+    vec2 p = (v_UV + u_EdgeJitterUV) * vec2(sz) - 0.5;
+    ivec2 b = ivec2(floor(p));
+    vec2 m = u_HasEdgePairs == 1 && all(greaterThanEqual(b, ivec2(1))) && all(lessThanEqual(b, sz - 3)) ? EdgeMaskBlock(p, b)
+                                                                                                         : vec2(GeometricEdge(), ThinGap());
     if (u_UseHistory == 1)
     {
         vec2 prev = texture(u_PrevMask, v_UV).rg;

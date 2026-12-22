@@ -1,0 +1,29 @@
+#language GLSL
+// Liste 1 item 9: the edge mask's tests per internal sample, once per frame (internal resolution): r the geometric edge to the right
+// neighbour, g to the lower neighbour, b a thin gap at this sample horizontally, a vertically (EdgeMaskCommon.glsl, the same clamped
+// samples and arithmetic as EdgeMask.cqsh used per output pixel). EdgeMask.cqsh reads them: each output pixel used to repeat up to 24 pair
+// tests and 18 gap tests over the same samples (~200 texture reads and ~200 view-distance conversions; with TAA + NIS maximized at 1080p
+// the mask took 2.9 ms of TAAU's 9.5 while moving)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 FragPairs;
+in vec2 v_UV;
+#include "Include/EdgeMaskCommon.glsl"
+
+void main()
+{
+    ivec2 sz = textureSize(u_EdgeDepth, 0);
+    ivec2 t = ivec2(gl_FragCoord.xy);
+    FragPairs = vec4(EdgeBetween(t, t + ivec2(1, 0), sz), EdgeBetween(t, t + ivec2(0, 1), sz), GapAt(t, ivec2(1, 0), sz), GapAt(t, ivec2(0, 1), sz));
+}
