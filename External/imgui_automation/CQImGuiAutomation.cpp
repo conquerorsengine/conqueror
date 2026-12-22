@@ -144,8 +144,17 @@ namespace CQAutomation
                     size_t vis = VisibleLength(r.Label);
                     // Labels often start with an icon glyph + space; accept a suffix match too.
                     match = (vis == wanted && strncmp(r.Label, label, vis) == 0);
-                    if (!match && vis > wanted && wanted > 0)
-                        match = strncmp(r.Label + (vis - wanted), label, wanted) == 0 && r.Label[vis - wanted - 1] == ' ';
+                    if (!match && vis > wanted && wanted > 0 && strncmp(r.Label + (vis - wanted), label, wanted) == 0)
+                    {
+                        // After a space ("Maximize On Play" in "<icon> Maximize On Play"), or a label written with its leading space
+                        // (" Maximize On Play") right after a single icon glyph (1-4 bytes of UTF-8 above ASCII). Liste 1 item 12: the
+                        // leading-space form used to need a space before the space too and never matched the icon's last byte
+                        const size_t head = vis - wanted;
+                        bool icon = label[0] == ' ' && head <= 4;
+                        for (size_t k = 0; icon && k < head; ++k)
+                            icon = (unsigned char)r.Label[k] >= 0x80;
+                        match = r.Label[head - 1] == ' ' || icon;
+                    }
                 }
                 else if (pass == 1)
                 {
