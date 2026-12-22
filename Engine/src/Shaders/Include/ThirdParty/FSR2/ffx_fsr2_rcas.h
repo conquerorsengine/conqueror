@@ -99,6 +99,26 @@ FfxBoolean CqRcasEdge(FfxInt32x2 iPxPos)
 }
 #endif
 
+// Conqueror Engine change (Liste 1 item 3): a depth silhouette in the 3x3 render pixels around the output pixel (the engine's scene depth,
+// view-space distances apart by more than 5 %, or the sky next to geometry)
+FfxBoolean CqGeometricEdge(FfxInt32x2 iPxPos)
+{
+    if (all(FFX_EQUAL(CqRCASConfigEdge(), RCASConfig())))
+        return false;
+    const FfxFloat32x2 fScale = FfxFloat32x2(RenderSize()) / FfxFloat32x2(DisplaySize());
+    const FfxInt32x2 iCenter = FfxInt32x2((FfxFloat32x2(iPxPos) + 0.5f) * fScale);
+    FfxFloat32 fNear = 1e30f, fFar = 0.0f;
+    for (FfxInt32 k = 0; k < 9; ++k)
+    {
+        const FfxInt32x2 iSrc = clamp(iCenter + FfxInt32x2(k % 3 - 1, k / 3 - 1), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
+        const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iSrc, 0).r;
+        const FfxFloat32 fView = fDepth >= 1.0f ? 1e30f : abs(GetViewSpaceDepth(fDepth));
+        fNear = min(fNear, fView);
+        fFar = max(fFar, fView);
+    }
+    return fFar > fNear * 1.05f + 0.05f;
+}
+
 void CurrFilter(FFX_MIN16_U2 pos)
 {
     FfxUInt32x4 uRcasConfig = RCASConfig();
@@ -108,11 +128,24 @@ void CurrFilter(FFX_MIN16_U2 pos)
         WriteUpscaledOutput(pos, UnprepareRgb(PrepareRgb(LoadRCAS_Input(FfxInt32x2(pos)).rgb, Exposure(), PreExposure()), Exposure()));
         return;
     }
+    FfxBoolean bInterior = false;
     if (cbCq.fCqRcas.x > 0.0f && !CqRcasEdge(FfxInt32x2(pos)))
+    {
         uRcasConfig.x = ffxAsUInt32(cbCq.fCqRcas.x);
+        bInterior = true;
+    }
 #endif
     FfxFloat32x3 c;
+#if defined(FFX_GLSL)
+    // Conqueror Engine changes: inside surfaces the stronger interior sharpness (Liste 3 item 8, uRcasConfig above); on a geometric edge the
+    // sharpness without the engine's motion part (Liste 1 item 3: FSR 2 resamples its history while the camera moves and RCAS sharpens more then;
+    // sharpened on the edges too, the wall top against the sky showed the render resolution's steps more while walking, fsr_wall_top_steps 53 pixels
+    // per frame before the motion sharpening, 62-63 with it). The pixels between keep the dispatch's sharpness; the same whenever the camera is
+    // still (both configs equal)
+    FsrRcasF(c.r, c.g, c.b, pos, (!bInterior && CqGeometricEdge(FfxInt32x2(pos))) ? CqRCASConfigEdge() : uRcasConfig);
+#else
     FsrRcasF(c.r, c.g, c.b, pos, uRcasConfig);
+#endif
 
     c = UnprepareRgb(c, Exposure());
 

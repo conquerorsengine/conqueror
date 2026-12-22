@@ -30,6 +30,7 @@ namespace Conqueror
             bool Reset = false;
             bool Sharpen = false;
             float Sharpness = 0.5f;
+            float SharpnessEdge = -1.0f;   // Liste 1 item 3: RCAS on geometric edges (negative: the same as Sharpness)
         };
 
         bool Dispatch(const Params& params);

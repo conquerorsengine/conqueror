@@ -123,6 +123,7 @@ typedef enum Fsr2RootSignatureLayout {
 typedef struct Fsr2RcasConstants {
 
     uint32_t                    rcasConfig[4];
+    uint32_t                    cqRcasConfigEdge[4];    // Conqueror Engine (Liste 1 item 3): RCAS on geometric edges (ffx_fsr2_rcas.h)
 } FfxRcasConstants;
 
 typedef struct Fsr2SpdConstants {
@@ -1003,6 +1004,8 @@ static FfxErrorCode fsr2Dispatch(FfxFsr2Context_Private* context, const FfxFsr2D
     Fsr2RcasConstants rcasConsts = {};
     const float sharpenessRemapped = (-2.0f * params->sharpness) + 2.0f;
     FsrRcasCon(rcasConsts.rcasConfig, sharpenessRemapped);
+    const float cqEdgeSharpness = params->cqSharpnessEdge < 0.0f ? params->sharpness : params->cqSharpnessEdge;
+    FsrRcasCon(rcasConsts.cqRcasConfigEdge, (-2.0f * cqEdgeSharpness) + 2.0f);
 
     Fsr2GenerateReactiveConstants2 genReactiveConsts = {};
     genReactiveConsts.autoTcThreshold = params->autoTcThreshold;

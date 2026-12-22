@@ -40,14 +40,23 @@
     layout (set = 1, binding = FSR2_BIND_CB_RCAS, std140) uniform cbRCAS_t
     {
         uvec4 rcasConfig;
+        uvec4 cqRcasConfigEdge;   // Conqueror Engine (Liste 1 item 3): RCAS on geometric edges (ffx_fsr2_rcas.h)
     } cbRCAS;
 
     uvec4 RCASConfig()
     {
         return cbRCAS.rcasConfig;
     }
+    uvec4 CqRCASConfigEdge()
+    {
+        return cbRCAS.cqRcasConfigEdge;
+    }
 #else
     uvec4 RCASConfig()
+    {
+        return uvec4(0);
+    }
+    uvec4 CqRCASConfigEdge()
     {
         return uvec4(0);
     }

@@ -124,6 +124,7 @@ namespace Conqueror
         d.renderSize = { p.RenderWidth, p.RenderHeight };
         d.enableSharpening = p.Sharpen;
         d.sharpness = std::clamp(p.Sharpness, 0.0f, 1.0f);
+        d.cqSharpnessEdge = p.SharpnessEdge < 0.0f ? -1.0f : std::clamp(p.SharpnessEdge, 0.0f, 1.0f);
         d.frameTimeDelta = std::max(p.FrameTimeMs, 0.1f);
         d.preExposure = 1.0f;
         d.reset = reset;

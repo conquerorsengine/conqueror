@@ -3419,6 +3419,8 @@ namespace Conqueror
                     return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
                 };
                 const float focalPrev = focalOf(m_PrevViewProj), focalNow = focalOf(m_FinalViewProj);
+            // Liste 1 item 3: the motion part of the sharpness stays off the geometric edges (ffx_fsr2_rcas.h)
+            prm.SharpnessEdge = upSharp;
                 fsrProjScale = (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f;
             }
             FSR2GL::SetMagnify(fsrMagnify ? glm::value_ptr(m_FinalInvViewProj) : nullptr, fsrMagnify ? glm::value_ptr(m_PrevViewProj) : nullptr, fsrProjScale);

@@ -130,6 +130,7 @@ typedef struct FfxFsr2DispatchDescription {
     FfxDimensions2D             renderSize;                         ///< The resolution that was used for rendering the input resources.
     bool                        enableSharpening;                   ///< Enable an additional sharpening pass.
     float                       sharpness;                          ///< The sharpness value between 0 and 1, where 0 is no additional sharpness and 1 is maximum additional sharpness.
+    float                       cqSharpnessEdge;                    ///< Conqueror Engine (Liste 1 item 3): the sharpness on geometric edges (negative: the same as sharpness).
     float                       frameTimeDelta;                     ///< The time elapsed since the last frame (expressed in milliseconds).
     float                       preExposure;                        ///< The pre exposure value (must be > 0.0f)
     bool                        reset;                              ///< A boolean value which when set to true, indicates the camera has moved discontinuously.
