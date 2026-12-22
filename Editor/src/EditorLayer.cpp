@@ -10253,12 +10253,24 @@ namespace Conqueror::Editor
             const std::string& op = a[1];
             // content scan_mark | content expect_scans <max>: the file system reads of the panel since the mark (folder listings, a folder's
             // emptiness, tree nodes, the existence check; Liste 4: an idle editor read ~18 folders a frame)
-            if (op == "scan_mark") { cb.ResetFileSystemReads(); return true; }
+            // content expect_scan_rate <max per second>: the same reads per second since the mark (the panel reads once a second, so the rate does not
+            // depend on the frame rate: the Windows probe's software device draws ~35 idle frames a second, the old code read every frame)
+            static std::chrono::steady_clock::time_point s_ScanMark{};
+            if (op == "scan_mark") { cb.ResetFileSystemReads(); s_ScanMark = std::chrono::steady_clock::now(); return true; }
             if (op == "expect_scans" && a.size() > 2)
             {
                 const uint64_t reads = cb.GetFileSystemReads(), limit = (uint64_t)std::stoull(a[2]);
                 Automation::Report("CONTENT file system reads " + std::to_string(reads));
                 if (reads > limit) { err = "file system reads " + std::to_string(reads) + " > " + a[2]; return false; }
+                return true;
+            }
+            if (op == "expect_scan_rate" && a.size() > 2)
+            {
+                const double seconds = std::max(1e-3, std::chrono::duration<double>(std::chrono::steady_clock::now() - s_ScanMark).count());
+                const double rate = (double)cb.GetFileSystemReads() / seconds, limit = std::stod(a[2]);
+                Automation::Report("CONTENT file system reads " + std::to_string(cb.GetFileSystemReads()) + " in " + std::to_string(seconds) + " s (" +
+                                   std::to_string(rate) + " a second)");
+                if (rate > limit) { err = "file system reads " + std::to_string(rate) + " a second > " + a[2]; return false; }
                 return true;
             }
             if ((op == "copy" || op == "cut") && a.size() > 2) { cb.CopyAssets({ abs(a[2]) }, op == "cut"); return true; }
