@@ -81,7 +81,13 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=420
           rm -f $BIN/Conqueror*.log
-          python -u Tools/Tests/regression.py perf_report scene_roundtrip_archviz windows_smoke template:fps template:archviz template:fps template:fps template:fps template:fps template:fps 2>&1 | tee regression_windows.log | tail -400
+          python -u Tools/Tests/regression.py perf_report perf_report_fps scene_roundtrip_archviz windows_smoke template:fps template:archviz template:fps template:fps template:fps template:fps template:fps 2>&1 | tee regression_windows.log | tail -400
+      - name: Performance reports on Direct3D 11 (the laptop's path; the runner draws with WARP, a software device)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          for f in ~/.cache/cq-build/regression/Reg_perf_report*/PerformanceReport.txt; do echo "=== $f"; head -60 "$f"; done
       - name: "The FPS template editor under the debugger (it died 3 s after the start in every run; where, and with the page heap on)"
         if: always()
         continue-on-error: true
