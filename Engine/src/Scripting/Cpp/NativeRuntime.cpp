@@ -6,6 +6,8 @@
 #include "Scripting/ScriptContext.h"
 #include "Core/Logging/Log.h"
 #include "Core/Project/Project.h"
+#include "Core/Project/PlatformModules.h"
+#include "Core/Utils/ChildProcess.h"
 #include "Core/Utils/FileSystem.h"
 #include "Core/Utils/JSON.h"
 
@@ -26,13 +28,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
-#define CQ_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
-#define CQ_PCLOSE ::Conqueror::PcloseHidden
+#include "Core/Utils/ShellCompat.h"   // ExistsOnPath without launching cmd.exe (0.59.3)
 #else
 #include <dlfcn.h>
-#define CQ_POPEN popen
-#define CQ_PCLOSE pclose
 #endif
 
 // Native scripts: C++, C, Rust and Zig. The sources in the project are compiled into a shared library with the
@@ -88,40 +86,56 @@ namespace Conqueror::Scripting
             return true;
         }
 
-        std::string RunCommand(const std::string& cmd, int& exitCode)
+        std::string RunCommand(const std::vector<std::string>& argv, int& exitCode)
         {
             std::string output;
-#ifdef _WIN32
-            std::string full = cmd + " 2>&1";
-#else
+            ChildProcess::Options opts;
+            opts.MergeStderr = true;
+#ifndef _WIN32
             // So the compiler messages are in English (the parsing expects "error:"; GCC localises it:
             // "hata:")
-            std::string full = "LC_ALL=C LANG=C LANGUAGE=en " + cmd + " 2>&1";
+            opts.EnvOverrides = { { "LC_ALL", "C" }, { "LANG", "C" }, { "LANGUAGE", "en" } };
 #endif
-            FILE* pipe = CQ_POPEN(full.c_str(), "r");
-            if (!pipe)
+            const bool started = ChildProcess::Run(argv, std::string(), std::string(),
+                [&](const char* data, size_t size) { output.append(data, size); }, opts, &exitCode);
+            if (!started)
             {
                 exitCode = -1;
                 return "failed to start process";
             }
-            char buf[4096];
-            while (std::fgets(buf, sizeof(buf), pipe))
-                output += buf;
-            exitCode = CQ_PCLOSE(pipe);
             return output;
         }
 
-        std::string Quote(const fs::path& p) { return "\"" + p.string() + "\""; }
-
         // Script Debugging / Debug Mode: no optimisation, full debug info (gdb / lldb / Visual Studio stop in the script)
-        std::string OptimizationFlags(bool msvc)
+        void AppendOptimizationFlags(std::vector<std::string>& argv, bool msvc)
         {
             if (msvc)
-                return ScriptDebugMode() ? "/Od /Z7" : "/O2";
-            return ScriptDebugMode() ? "-O0 -g3 -fno-omit-frame-pointer" : "-O2 -g";
+            {
+                if (ScriptDebugMode()) { argv.push_back("/Od"); argv.push_back("/Z7"); }
+                else argv.push_back("/O2");
+                return;
+            }
+            if (ScriptDebugMode())
+            {
+                argv.push_back("-O0");
+                argv.push_back("-g3");
+                argv.push_back("-fno-omit-frame-pointer");
+            }
+            else
+            {
+                argv.push_back("-O2");
+                argv.push_back("-g");
+            }
         }
         // MSVC: the debug info is passed to the linker (.pdb)
-        std::string MsvcLinkFlags() { return ScriptDebugMode() ? " /link /DEBUG:FULL" : ""; }
+        void AppendMsvcLinkFlags(std::vector<std::string>& argv)
+        {
+            if (ScriptDebugMode())
+            {
+                argv.push_back("/link");
+                argv.push_back("/DEBUG:FULL");
+            }
+        }
 
         // ── Value conversion ──
         CQS::Value FromJson(const JSON::Value& j)
@@ -376,9 +390,7 @@ namespace Conqueror::Scripting
             // (twice), 29 seconds on a laptop (0.59.3)
             return ::Conqueror::ExistsOnPath(cmd.c_str());
 #else
-            int code = 0;
-            RunCommand("command -v " + cmd, code);
-            return code == 0;
+            return !PlatformModules::FindProgram(cmd).empty();
 #endif
         }
 
@@ -600,14 +612,19 @@ namespace Conqueror::Scripting
                     dataUnit += "#include \"" + h.generic_string() + "\"\n";
                 WriteIfChanged(outDir / "__cq_data_assets.cpp", dataUnit);
                 const fs::path includeDir = IncludeDir();
-                std::string cmd;
+                std::vector<std::string> argv;
                 if (m_IsMsvc)
                 {
-                    cmd = m_Compiler + " /nologo /std:c++20 " + OptimizationFlags(true) + " /EHsc /LD /MD /I" + Quote(includeDir) + " /I" + Quote(outDir) + " /Fo" + Quote(outDir / "") + " /Fe" + Quote(lib);
-                    for (const auto& inc : ExtraIncludes) cmd += " /I" + Quote(inc);
-                    cmd += " " + Quote(outDir / "__cq_plugin_main.cpp") + " " + Quote(outDir / "__cq_data_assets.cpp");
-                    for (auto& s : sources) cmd += " /Tp" + Quote(s);
-                    cmd += MsvcLinkFlags();
+                    argv = { m_Compiler, "/nologo", "/std:c++20" };
+                    AppendOptimizationFlags(argv, true);
+                    argv.insert(argv.end(), { "/EHsc", "/LD", "/MD",
+                        "/I" + includeDir.string(), "/I" + outDir.string(),
+                        "/Fo" + (outDir / "").string(), "/Fe" + lib.string() });
+                    for (const auto& inc : ExtraIncludes) argv.push_back("/I" + inc.string());
+                    argv.push_back((outDir / "__cq_plugin_main.cpp").string());
+                    argv.push_back((outDir / "__cq_data_assets.cpp").string());
+                    for (auto& s : sources) argv.push_back("/Tp" + s.string());
+                    AppendMsvcLinkFlags(argv);
                 }
                 else
                 {
@@ -616,13 +633,18 @@ namespace Conqueror::Scripting
 #else
                     const char* shared = "-shared";
 #endif
-                    cmd = m_Compiler + " -std=c++20 " + OptimizationFlags(false) + " -fPIC " + shared + " -fvisibility=hidden -I" + Quote(includeDir) + " -I" + Quote(outDir);
-                    for (const auto& inc : ExtraIncludes) cmd += " -I" + Quote(inc);
-                    cmd += " -o " + Quote(lib) + " " + Quote(outDir / "__cq_plugin_main.cpp") + " " + Quote(outDir / "__cq_data_assets.cpp") + " -x c++";
-                    for (auto& s : sources) cmd += " " + Quote(s);
+                    argv = { m_Compiler, "-std=c++20" };
+                    AppendOptimizationFlags(argv, false);
+                    argv.insert(argv.end(), { "-fPIC", shared, "-fvisibility=hidden",
+                        "-I" + includeDir.string(), "-I" + outDir.string() });
+                    for (const auto& inc : ExtraIncludes) argv.push_back("-I" + inc.string());
+                    argv.insert(argv.end(), { "-o", lib.string(),
+                        (outDir / "__cq_plugin_main.cpp").string(), (outDir / "__cq_data_assets.cpp").string(),
+                        "-x", "c++" });
+                    for (auto& s : sources) argv.push_back(s.string());
                 }
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 std::error_code ec;
                 return code == 0 && fs::exists(lib, ec);
             }
@@ -635,11 +657,13 @@ namespace Conqueror::Scripting
                 std::ofstream(file, std::ios::binary) << source;
                 matchFile = file.filename().string();
                 const fs::path gen = workDir.parent_path() / "cpp";
-                std::string cmd = m_IsMsvc
-                    ? m_Compiler + " /nologo /std:c++20 /EHsc /Zs /I" + Quote(IncludeDir()) + " /I" + Quote(gen) + " " + Quote(file)
-                    : m_Compiler + " -std=c++20 -fsyntax-only -Wall -Wextra -I" + Quote(IncludeDir()) + " -I" + Quote(gen) + " -x c++ " + Quote(file);
+                std::vector<std::string> argv = m_IsMsvc
+                    ? std::vector<std::string>{ m_Compiler, "/nologo", "/std:c++20", "/EHsc", "/Zs",
+                        "/I" + IncludeDir().string(), "/I" + gen.string(), file.string() }
+                    : std::vector<std::string>{ m_Compiler, "-std=c++20", "-fsyntax-only", "-Wall", "-Wextra",
+                        "-I" + IncludeDir().string(), "-I" + gen.string(), "-x", "c++", file.string() };
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 return code == 0;
             }
         };
@@ -757,19 +781,28 @@ namespace Conqueror::Scripting
                 WriteIfChanged(dir / "__cq_main.c", main);
             }
 
-            std::string Flags() const { return m_IsMsvc ? "/std:clatest /Zc:preprocessor" : "-std=c2x"; }
+            void AppendFlags(std::vector<std::string>& argv) const
+            {
+                if (m_IsMsvc) { argv.push_back("/std:clatest"); argv.push_back("/Zc:preprocessor"); }
+                else argv.push_back("-std=c2x");
+            }
 
             bool Build(const std::vector<fs::path>& sources, const fs::path& outDir, const fs::path& lib, std::string& log) override
             {
                 Generate(outDir, sources);
-                std::string cmd;
+                std::vector<std::string> argv = { m_Compiler };
                 if (m_IsMsvc)
                 {
-                    cmd = m_Compiler + " /nologo " + Flags() + " " + OptimizationFlags(true) + " /LD /MD /I" + Quote(IncludeDir()) + " /I" + Quote(outDir) + " /Fo" + Quote(outDir / "") + " /Fe" + Quote(lib);
-                    for (const auto& inc : ExtraIncludes) cmd += " /I" + Quote(inc);
-                    cmd += " /Tc" + Quote(outDir / "__cq_main.c");
-                    for (auto& s : sources) cmd += " /Tc" + Quote(s);
-                    cmd += MsvcLinkFlags();
+                    argv.push_back("/nologo");
+                    AppendFlags(argv);
+                    AppendOptimizationFlags(argv, true);
+                    argv.insert(argv.end(), { "/LD", "/MD",
+                        "/I" + IncludeDir().string(), "/I" + outDir.string(),
+                        "/Fo" + (outDir / "").string(), "/Fe" + lib.string() });
+                    for (const auto& inc : ExtraIncludes) argv.push_back("/I" + inc.string());
+                    argv.push_back("/Tc" + (outDir / "__cq_main.c").string());
+                    for (auto& s : sources) argv.push_back("/Tc" + s.string());
+                    AppendMsvcLinkFlags(argv);
                 }
                 else
                 {
@@ -778,14 +811,17 @@ namespace Conqueror::Scripting
 #else
                     const char* shared = "-shared";
 #endif
-                    cmd = m_Compiler + " " + Flags() + " " + OptimizationFlags(false) + " -fPIC " + shared + " -fvisibility=hidden -I" + Quote(IncludeDir()) + " -I" + Quote(outDir);
-                    for (const auto& inc : ExtraIncludes) cmd += " -I" + Quote(inc);
-                    cmd += " -o " + Quote(lib) + " -x c " + Quote(outDir / "__cq_main.c");
-                    for (auto& s : sources) cmd += " " + Quote(s);
-                    cmd += " -lm";
+                    AppendFlags(argv);
+                    AppendOptimizationFlags(argv, false);
+                    argv.insert(argv.end(), { "-fPIC", shared, "-fvisibility=hidden",
+                        "-I" + IncludeDir().string(), "-I" + outDir.string() });
+                    for (const auto& inc : ExtraIncludes) argv.push_back("-I" + inc.string());
+                    argv.insert(argv.end(), { "-o", lib.string(), "-x", "c", (outDir / "__cq_main.c").string() });
+                    for (auto& s : sources) argv.push_back(s.string());
+                    argv.push_back("-lm");
                 }
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 std::error_code ec;
                 return code == 0 && fs::exists(lib, ec);
             }
@@ -798,11 +834,20 @@ namespace Conqueror::Scripting
                 fs::path file = workDir / fs::path(name).filename();
                 std::ofstream(file, std::ios::binary) << source;
                 matchFile = file.filename().string();
-                std::string cmd = m_IsMsvc
-                    ? m_Compiler + " /nologo " + Flags() + " /Zs /I" + Quote(IncludeDir()) + " /I" + Quote(gen) + " /Tc" + Quote(file)
-                    : m_Compiler + " " + Flags() + " -fsyntax-only -Wall -I" + Quote(IncludeDir()) + " -I" + Quote(gen) + " -x c " + Quote(file);
+                std::vector<std::string> argv = { m_Compiler };
+                if (m_IsMsvc)
+                {
+                    argv.push_back("/nologo");
+                    AppendFlags(argv);
+                    argv.insert(argv.end(), { "/Zs", "/I" + IncludeDir().string(), "/I" + gen.string(), "/Tc" + file.string() });
+                }
+                else
+                {
+                    AppendFlags(argv);
+                    argv.insert(argv.end(), { "-fsyntax-only", "-Wall", "-I" + IncludeDir().string(), "-I" + gen.string(), "-x", "c", file.string() });
+                }
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 return code == 0;
             }
         };
@@ -832,7 +877,7 @@ namespace Conqueror::Scripting
                 const fs::path candidate = home ? fs::path(home) / ".cargo" / "bin" / "rustc" : fs::path();
 #endif
                 std::error_code ec;
-                if (!candidate.empty() && fs::exists(candidate, ec)) { m_Compiler = Quote(candidate); return true; }
+                if (!candidate.empty() && fs::exists(candidate, ec)) { m_Compiler = candidate.string(); return true; }
                 return false;
             }
 
@@ -912,11 +957,12 @@ namespace Conqueror::Scripting
             bool Build(const std::vector<fs::path>& sources, const fs::path& outDir, const fs::path& lib, std::string& log) override
             {
                 Generate(outDir, sources);
-                std::string cmd = m_Compiler + " --edition 2021 --crate-type cdylib --crate-name cqscripts " +
-                                  std::string(ScriptDebugMode() ? "-C opt-level=0 -C debuginfo=2" : "-C opt-level=2 -C debuginfo=1") + " --error-format=human -o "
-                                  + Quote(lib) + " " + Quote(outDir / "lib.rs");
+                std::vector<std::string> argv = { m_Compiler, "--edition", "2021", "--crate-type", "cdylib", "--crate-name", "cqscripts",
+                    "-C", ScriptDebugMode() ? "opt-level=0" : "opt-level=2",
+                    "-C", ScriptDebugMode() ? "debuginfo=2" : "debuginfo=1",
+                    "--error-format=human", "-o", lib.string(), (outDir / "lib.rs").string() };
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 std::error_code ec;
                 return code == 0 && fs::exists(lib, ec);
             }
@@ -935,10 +981,10 @@ namespace Conqueror::Scripting
                     if (s.filename() == edited.filename()) original = s;
                 if (original.empty()) all.push_back(edited);
                 Generate(workDir, all, original.empty() ? nullptr : &original, &edited);
-                std::string cmd = m_Compiler + " --edition 2021 --crate-type cdylib --crate-name cqcheck --emit=metadata -o "
-                                  + Quote(workDir / "check.rmeta") + " " + Quote(workDir / "lib.rs");
+                std::vector<std::string> argv = { m_Compiler, "--edition", "2021", "--crate-type", "cdylib", "--crate-name", "cqcheck",
+                    "--emit=metadata", "-o", (workDir / "check.rmeta").string(), (workDir / "lib.rs").string() };
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 return code == 0;
             }
         };
@@ -963,7 +1009,7 @@ namespace Conqueror::Scripting
                 for (const char* py : { "python3", "python" })
                 {
                     int code = 0;
-                    std::string out = RunCommand(std::string(py) + " -c \"import ziglang, os; print(os.path.dirname(ziglang.__file__))\"", code);
+                    std::string out = RunCommand({ py, "-c", "import ziglang, os; print(os.path.dirname(ziglang.__file__))" }, code);
                     if (code != 0) continue;
                     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
 #ifdef _WIN32
@@ -972,7 +1018,7 @@ namespace Conqueror::Scripting
                     const fs::path candidate = fs::path(out) / "zig";
 #endif
                     std::error_code ec;
-                    if (fs::exists(candidate, ec)) { m_Compiler = Quote(candidate); return true; }
+                    if (fs::exists(candidate, ec)) { m_Compiler = candidate.string(); return true; }
                 }
                 return false;
             }
@@ -1055,10 +1101,12 @@ namespace Conqueror::Scripting
                 Generate(outDir, sources);
                 // The global cache in its default place (~/.cache/zig): shared between projects, the first build is slow
                 // once
-                std::string cmd = m_Compiler + " build-lib -dynamic " + std::string(ScriptDebugMode() ? "-O Debug" : "-O ReleaseSafe") + " -lc --name cqscripts --cache-dir " + Quote(outDir / "zig-cache")
-                                  + " -femit-bin=" + Quote(lib) + " " + Quote(outDir / "__cq_root.zig");
+                std::vector<std::string> argv = { m_Compiler, "build-lib", "-dynamic",
+                    "-O", ScriptDebugMode() ? "Debug" : "ReleaseSafe",
+                    "-lc", "--name", "cqscripts", "--cache-dir", (outDir / "zig-cache").string(),
+                    "-femit-bin=" + lib.string(), (outDir / "__cq_root.zig").string() };
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 std::error_code ec;
                 return code == 0 && fs::exists(lib, ec);
             }
@@ -1077,9 +1125,10 @@ namespace Conqueror::Scripting
                 Generate(workDir, all, original.empty() ? nullptr : &original, &edited);
                 if (original.empty())
                     WriteIfChanged(workDir / fs::path(name).filename(), source);
-                std::string cmd = m_Compiler + " build-lib -dynamic -lc -fno-emit-bin --cache-dir " + Quote(workDir / "zig-cache") + " " + Quote(workDir / "__cq_root.zig");
+                std::vector<std::string> argv = { m_Compiler, "build-lib", "-dynamic", "-lc", "-fno-emit-bin",
+                    "--cache-dir", (workDir / "zig-cache").string(), (workDir / "__cq_root.zig").string() };
                 int code = 0;
-                log = RunCommand(cmd, code);
+                log = RunCommand(argv, code);
                 return code == 0;
             }
         };
