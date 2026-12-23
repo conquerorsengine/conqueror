@@ -739,7 +739,9 @@ void main()
                 {
                     float before = texelFetch(u_State, clamp(ivec2((v_UV - velocity - step) * vec2(textureSize(u_State, 0))), ivec2(0), textureSize(u_State, 0) - 1), 0).y;
                     before -= 2.0 * floor(max(before, 0.0) * 0.5 + 1e-3);
-                    shadowCarried = (shadowNow > 0.02 && shadowNow < 0.98) || (before > 0.02 && before < 0.97);
+                    // A lit pixel's 0.99 comes back as 0.969 from the half float with an age of 16 in it (AMD rounds it down): 0.97 as the limit took
+                    // the whole sunny floor in the box for the shadow's edge, and its texture slid with the shadow
+                    shadowCarried = (shadowNow > 0.02 && shadowNow < 0.98) || (before > 0.02 && before < 0.95);
                     CQ_BRANCH if (shadowCarried)
                         velocity += step;
                 }
@@ -752,7 +754,7 @@ void main()
     // repeated resampling spread a thin post over 2-3 pixels; in the frames the jitter missed the post in the whole image (it is thinner
     // than a pixel) its pixels went the static way and the history stayed behind. The post faded to ~40 % of SSAA's darkness. Now the
     // history pixel keeps its content where it is and remembers its sub-pixel offset and the object's motion (the coverage target's g / b:
-    // x / y packed, a: frames left): the content moves by whole pixels only when the offset passes half a pixel (copied, not resampled),
+    // x / y packed, a: frames left, 4 more for a shadow): the content moves by whole pixels only when the offset passes half a pixel (copied, not resampled),
     // and this frame's samples are filtered at the content's place. In a frame without a sample of the object (the jitter missed a post
     // thinner than a pixel in the whole image: up to 3 frames after the last sample; the object moves under half a pixel a frame, so it is
     // still in this pixel's neighbourhood) the motion goes on with the stored one and the history is not clipped (a larger object that
@@ -797,15 +799,17 @@ void main()
     {
         offsetBand = true;
         bandVel = velocity / u_Texel;
-        bandLeft = 3.0;
+        // A shadow's mark is 4 higher: whether it still slides is known in every frame from its object's box, so it does not go on by itself in the
+        // branch below (the shadow of an object that had just stopped was moved on for three frames, and its edge took over a second to settle)
+        bandLeft = shadowCarried ? 7.0 : 3.0;
         // The jittered samples of this frame all missed the thin shadow: as for a missed post below, the kept content is not clipped to them
-        CQ_BRANCH if (shadowCarried && shadowNow >= 0.98 && offsetLeft > 0.5)
+        CQ_BRANCH if (shadowCarried && shadowNow >= 0.98 && offsetLeft > 4.5)
         {
             offsetMissed = true;
             bandLeft = offsetLeft - 1.0;
         }
     }
-    else CQ_BRANCH if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
+    else CQ_BRANCH if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && offsetLeft < 3.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
     {
         offsetBand = true;
         offsetMissed = true;
