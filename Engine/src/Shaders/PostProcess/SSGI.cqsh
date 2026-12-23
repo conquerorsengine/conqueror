@@ -54,10 +54,11 @@ vec3 ViewPosition(vec2 uv, float depth)
     return p.xyz / p.w;
 }
 
-vec2 Project(vec3 viewPos)
+// The view space z alone of a depth: a projection's z and w do not depend on the place on screen
+float ViewZ(float depth)
 {
-    vec4 clip = u_Projection * vec4(viewPos, 1.0);
-    return clip.xy / clip.w * 0.5 + 0.5;
+    float ndc = depth * 2.0 - 1.0;
+    return (u_InvProjection[2][2] * ndc + u_InvProjection[3][2]) / (u_InvProjection[2][3] * ndc + u_InvProjection[3][3]);
 }
 
 float Hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -78,6 +79,9 @@ vec4 Trace()
     float hits = 0.0;
     int rays = clamp(u_Rays, 1, 16);
     const int kSteps = 14;
+    // The ray starts a little above the surface. Along a ray the clip position is linear: projecting the start and the direction once is enough
+    vec3 start = P + N * 0.03;
+    vec3 startClip = (u_Projection * vec4(start, 1.0)).xyw;
     for (int r = 0; r < rays; ++r)
     {
         // Cosine-weighted direction (rotates per pixel and per frame)
@@ -87,35 +91,35 @@ vec4 Trace()
         float phi = 6.2831853 * u2;
         vec3 dir = normalize(T * (rad * cos(phi)) + B * (rad * sin(phi)) + N * sqrt(max(1.0 - u1, 0.0)));
         float stepLen = u_Radius / float(kSteps) * (0.5 + noise);
-        vec3 pos = P + N * 0.03;
-        vec3 prev = pos;
+        vec3 dirClip = (u_Projection * vec4(dir, 0.0)).xyw;
+        float along = 0.0;
         for (int i = 0; i < kSteps; ++i)
         {
-            pos += dir * stepLen;
+            along += stepLen;
             stepLen *= 1.12;
-            if (pos.z > -0.05)
+            float rayZ = start.z + dir.z * along;
+            if (rayZ > -0.05)
                 break;
-            vec2 uv = Project(pos);
+            vec3 clip = startClip + dirClip * along;
+            vec2 uv = clip.xy / clip.z * 0.5 + 0.5;
             if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
                 break;
             float sd = textureLod(u_Depth, uv, 0.0).r;
             if (sd >= 1.0)
                 continue;
-            float sceneZ = ViewPosition(uv, sd).z;
-            float diff = sceneZ - pos.z;
+            float diff = ViewZ(sd) - rayZ;
             if (diff > 0.0 && diff < max(0.4, stepLen * 1.5))
             {
                 vec3 c = textureLod(u_Scene, uv, 0.0).rgb;
                 if (!any(isnan(c)) && !any(isinf(c)))
                 {
                     // Very far hits are weakened (softens the lack of off-screen information)
-                    float fade = 1.0 - smoothstep(0.6, 1.0, length(pos - P) / u_Radius);
+                    float fade = 1.0 - smoothstep(0.6, 1.0, length(N * 0.03 + dir * along) / u_Radius);
                     sum += min(c, vec3(32.0)) * fade;
                     hits += 1.0;
                 }
                 break;
             }
-            prev = pos;
         }
     }
     return vec4(sum / float(rays), hits / float(rays));
@@ -169,7 +173,8 @@ void main()
         return;
     }
     vec3 n = OctDecode(g.xy);
-    float z = ViewPosition(v_UV, depth).z;
+    float z = ViewZ(depth);
+    float zScale = 1.0 / max(abs(z) * 0.03, 0.02);
     vec4 sum = vec4(0.0);
     float wsum = 0.0;
     for (int y = -2; y <= 2; ++y)
@@ -180,9 +185,10 @@ void main()
         vec4 sg = texture(u_GNormal, uv);
         if (sd >= 1.0 || sg.w < 1.5)
             continue;
-        float sz = ViewPosition(uv, sd).z;
-        float w = exp(-abs(sz - z) / max(abs(z) * 0.03, 0.02)) * pow(max(dot(OctDecode(sg.xy), n), 0.0), 8.0)
-                * exp(-float(x * x + y * y) / 8.0);
+        float facing = max(dot(OctDecode(sg.xy), n), 0.0);
+        facing *= facing;
+        facing *= facing;
+        float w = exp(-abs(ViewZ(sd) - z) * zScale - float(x * x + y * y) / 8.0) * facing * facing;
         sum += texture(u_Source, uv) * w;
         wsum += w;
     }

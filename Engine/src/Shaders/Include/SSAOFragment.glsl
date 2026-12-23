@@ -26,6 +26,13 @@ vec3 ViewPos(vec2 uv)
     return v.xyz / v.w;
 }
 
+// The view space z alone: a projection's z and w do not depend on the place on screen
+float ViewZ(vec2 uv)
+{
+    float ndc = SampleDepth(u_Depth, uv) * 2.0 - 1.0;
+    return (u_InvProjection[2][2] * ndc + u_InvProjection[3][2]) / (u_InvProjection[2][3] * ndc + u_InvProjection[3][3]);
+}
+
 vec3 ReconstructNormal(vec2 uv, vec3 p)
 {
     // Pick the neighbour with the smallest derivative: the correct normal at edges
@@ -68,6 +75,7 @@ void main()
     float noise = InterleavedGradientNoise(gl_FragCoord.xy + 5.588238 * float(u_NoiseFrame)) * 6.2831853;
     float radius = u_Radius;
     float occlusion = 0.0;
+    vec3 centreClip = (u_Projection * vec4(p, 1.0)).xyw;
 #ifdef CQ_SSAO_SINGLE
     // One set of samples (the default and the template settings): a constant, so the shader has no outer loop (0.59.3: the Windows ARM64 runner's software
     // renderer (WARP) crashed in its pixel shader JIT on the nested loops; with one set the editor lives, CI diagnosis arm64diag-2 / 4)
@@ -82,21 +90,23 @@ void main()
     vec3 rnd = vec3(cos(angle), sin(angle), 0.0);
     vec3 tangent = normalize(rnd - n * dot(rnd, n));
     vec3 bitangent = cross(n, tangent);
-    mat3 tbn = mat3(tangent, bitangent, n);
+    // The sphere's axes in clip space: a sample's clip position is a sum of three products, not two matrices per sample
+    mat3 axes = mat3((u_Projection * vec4(tangent * radius, 0.0)).xyw, (u_Projection * vec4(bitangent * radius, 0.0)).xyw, (u_Projection * vec4(n * radius, 0.0)).xyw);
+    vec3 axesZ = vec3(tangent.z, bitangent.z, n.z) * radius;
     for (int i = 0; i < 16; ++i)
     {
         float scale = float(i + 1) / 16.0;
         scale = mix(0.1, 1.0, scale * scale);
-        vec3 samplePos = p + tbn * KERNEL[i] * radius * scale;
-        vec4 offset = u_Projection * vec4(samplePos, 1.0);
-        offset.xy /= offset.w;
-        vec2 suv = offset.xy * 0.5 + 0.5;
+        vec3 k = KERNEL[i] * scale;
+        float sampleZ = p.z + dot(axesZ, k);
+        vec3 clip = centreClip + axes * k;
+        vec2 suv = clip.xy / clip.z * 0.5 + 0.5;
         // 0.59.3: no "continue" in this nested loop. On the Windows ARM64 runner (WARP, Microsoft's software renderer) the pixel shader JIT
         // (d3d10warp PixelJITProcessor::ExecuteJIT) crashed the editor with an access violation on this loop; the same conditions as nested ifs
         // (CI diagnosis: without the continue, with one set or with 4 samples the editor lives)
         if (all(greaterThanEqual(suv, vec2(0.0))) && all(lessThanEqual(suv, vec2(1.0))))
         {
-            float sceneZ = ViewPos(suv).z;
+            float sceneZ = ViewZ(suv);
             // An occluder closer than 0.7 m to the camera (first-person hands, the gun) does not occlude a farther surface (like
             // Unreal's First Person primitives and the separate weapon pass in games): when aiming close to a wall a speckled dark
             // halo was drawn on the wall around the hand, and when the hand was pulled back a dark speckled trail stayed on the
@@ -113,7 +123,7 @@ void main()
                 // releasing, this halo stayed in the TAA history as dark lines where the hand had been. Corner and contact occlusion
                 // (difference smaller than the radius) does not change
                 float rangeCheck = 1.0 - smoothstep(radius, 2.0 * radius, abs(p.z - sceneZ));
-                occlusion += (sceneZ >= samplePos.z + 0.02 ? 1.0 : 0.0) * rangeCheck;
+                occlusion += (sceneZ >= sampleZ + 0.02 ? 1.0 : 0.0) * rangeCheck;
             }
         }
     }

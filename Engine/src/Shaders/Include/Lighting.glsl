@@ -242,12 +242,13 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     if (quality >= 2)
     {
         // PCSS: the blocker search -> the penumbra width
-        float searchRadius = 6.0 * softness;
+        vec2 searchRadius = 6.0 * softness * atlasTexel;
+        mat2 search = mat2(rot[0] * searchRadius, rot[1] * searchRadius);
         float blockerSum = 0.0;
         float blockers = 0.0;
         for (int i = 0; i < 16; ++i)
         {
-            vec2 uv = clamp(center + rot * CQ_POISSON16[i] * searchRadius * atlasTexel, rectMin, rectMax);
+            vec2 uv = clamp(center + search * CQ_POISSON16[i], rectMin, rectMax);
             float d = texture(u_ShadowMap, uv).r;
             if (d < receiver)
             {
@@ -263,9 +264,10 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     }
 
     float lit = 0.0;
+    mat2 disk = mat2(rot[0] * radiusTexels * atlasTexel, rot[1] * radiusTexels * atlasTexel);
     for (int i = 0; i < 16; ++i)
     {
-        vec2 uv = clamp(center + rot * CQ_POISSON16[i] * radiusTexels * atlasTexel, rectMin, rectMax);
+        vec2 uv = clamp(center + disk * CQ_POISSON16[i], rectMin, rectMax);
         lit += receiver > texture(u_ShadowMap, uv).r ? 0.0 : 1.0;
     }
     return lit / 16.0;
@@ -450,10 +452,10 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
     if (CQ_Frame.FeatureFlags.z == 0 || u_APVNumProbes == 0)
         return vec3(0.0);
 
-    float bestD[8];
-    int bestI[8];
-    for (int i = 0; i < 8; ++i) { bestD[i] = 1e20; bestI[i] = -1; }
-
+    // The nearest 8 in order, in vectors (nearest first: DA.x .. DA.w, DB.x .. DB.w): a loop that indexes an array makes Direct3D keep it in
+    // "indexable" registers, which every pixel of the surface pays for on Intel's integrated GPUs, with or without probes in the scene
+    vec4 DA = vec4(1e20), DB = vec4(1e20);
+    ivec4 IA = ivec4(-1), IB = ivec4(-1);
     for (int p = 0; p < u_APVNumProbes; ++p)
     {
         vec4 pd = texelFetch(u_APVPositionTex, ivec2(p, 0), 0);
@@ -461,42 +463,50 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
             continue;
         vec3 dv = pd.xyz - worldPos;
         float d = dot(dv, dv);
-        if (d < bestD[7])
+        if (d < DB.w)
         {
-            bestD[7] = d; bestI[7] = p;
-            for (int i = 6; i >= 0; --i)
-            {
-                if (bestD[i + 1] < bestD[i])
-                {
-                    float td = bestD[i]; bestD[i] = bestD[i + 1]; bestD[i + 1] = td;
-                    int ti = bestI[i]; bestI[i] = bestI[i + 1]; bestI[i + 1] = ti;
-                }
-                else break;
-            }
+            // Every place keeps its probe when that one is nearer; the first that is not takes the new probe, the ones after it their neighbour's
+            vec4 dPrevA = vec4(-1.0, DA.xyz), dPrevB = vec4(DA.w, DB.xyz);
+            ivec4 iPrevA = ivec4(-1, IA.xyz), iPrevB = ivec4(IA.w, IB.xyz);
+            bvec4 keepA = lessThanEqual(DA, vec4(d)), keepB = lessThanEqual(DB, vec4(d));
+            bvec4 hereA = lessThanEqual(dPrevA, vec4(d)), hereB = lessThanEqual(dPrevB, vec4(d));
+            DA = mix(mix(dPrevA, vec4(d), hereA), DA, keepA);
+            DB = mix(mix(dPrevB, vec4(d), hereB), DB, keepB);
+            IA = ivec4(keepA.x ? IA.x : hereA.x ? p : iPrevA.x, keepA.y ? IA.y : hereA.y ? p : iPrevA.y,
+                       keepA.z ? IA.z : hereA.z ? p : iPrevA.z, keepA.w ? IA.w : hereA.w ? p : iPrevA.w);
+            IB = ivec4(keepB.x ? IB.x : hereB.x ? p : iPrevB.x, keepB.y ? IB.y : hereB.y ? p : iPrevB.y,
+                       keepB.z ? IB.z : hereB.z ? p : iPrevB.z, keepB.w ? IB.w : hereB.w ? p : iPrevB.w);
         }
     }
 
-    vec3 sh[9];
-    for (int i = 0; i < 9; ++i) sh[i] = vec3(0.0);
+    // The SH basis at this normal; the probes are summed already multiplied by it (nine colours do not have to be kept)
+    vec4 basisA = vec4(0.282095, 0.488603 * n.y, 0.488603 * n.z, 0.488603 * n.x);
+    vec4 basisB = vec4(1.092548 * n.x * n.y, 1.092548 * n.y * n.z, 0.315392 * (3.0 * n.z * n.z - 1.0), 1.092548 * n.x * n.z);
+    float basisC = 0.546274 * (n.x * n.x - n.y * n.y);
+    vec3 r = vec3(0.0);
     float total = 0.0;
     for (int i = 0; i < 8; ++i)
     {
-        if (bestI[i] < 0) continue;
-        float w = 1.0 / (bestD[i] + 1e-4);
-        for (int c = 0; c < 9; ++c)
-            sh[c] += texelFetch(u_APVSHTex, ivec2(c, bestI[i]), 0).rgb * w;
+        int probe = IA.x;
+        float w = 1.0 / (DA.x + 1e-4);
+        IA = ivec4(IA.yzw, IB.x);
+        IB = IB.yzww;
+        DA = vec4(DA.yzw, DB.x);
+        DB = DB.yzww;
+        if (probe < 0)
+            break;   // (the empty places are at the end)
+        vec3 sum = texelFetch(u_APVSHTex, ivec2(0, probe), 0).rgb * basisA.x + texelFetch(u_APVSHTex, ivec2(1, probe), 0).rgb * basisA.y
+                 + texelFetch(u_APVSHTex, ivec2(2, probe), 0).rgb * basisA.z + texelFetch(u_APVSHTex, ivec2(3, probe), 0).rgb * basisA.w
+                 + texelFetch(u_APVSHTex, ivec2(4, probe), 0).rgb * basisB.x + texelFetch(u_APVSHTex, ivec2(5, probe), 0).rgb * basisB.y
+                 + texelFetch(u_APVSHTex, ivec2(6, probe), 0).rgb * basisB.z + texelFetch(u_APVSHTex, ivec2(7, probe), 0).rgb * basisB.w
+                 + texelFetch(u_APVSHTex, ivec2(8, probe), 0).rgb * basisC;
+        r += sum * w;
         total += w;
     }
     if (total <= 0.0)
         return vec3(0.0);
     found = true;
-    for (int c = 0; c < 9; ++c) sh[c] /= total;
-
-    vec3 r = sh[0] * 0.282095
-           + sh[1] * 0.488603 * n.y + sh[2] * 0.488603 * n.z + sh[3] * 0.488603 * n.x
-           + sh[4] * 1.092548 * n.x * n.y + sh[5] * 1.092548 * n.y * n.z
-           + sh[6] * 0.315392 * (3.0 * n.z * n.z - 1.0)
-           + sh[7] * 1.092548 * n.x * n.z + sh[8] * 0.546274 * (n.x * n.x - n.y * n.y);
+    r /= total;
     return max(r, vec3(0.0));
 #endif
 }
@@ -648,9 +658,8 @@ vec3 g_CQIndirect = vec3(0.0);
 float CQ_LightProfile(vec4 p0, vec4 p1, float t)
 {
     float x = clamp(t, 0.0, 1.0) * 7.0;
-    int i = min(int(x), 6);
-    float samples[8] = float[8](p0.x, p0.y, p0.z, p0.w, p1.x, p1.y, p1.z, p1.w);
-    return mix(samples[i], samples[i + 1], x - float(i));
+    // The two samples beside x by their distance to it, the others 0 (an array indexed with x: slow registers on Direct3D, see the APV above)
+    return dot(p0, max(1.0 - abs(x - vec4(0.0, 1.0, 2.0, 3.0)), vec4(0.0))) + dot(p1, max(1.0 - abs(x - vec4(4.0, 5.0, 6.0, 7.0)), vec4(0.0)));
 }
 
 
@@ -673,11 +682,17 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     if (CQ_Frame.SunDirection.w > 0.5)
     {
         vec3 L = normalize(-CQ_Frame.SunDirection.xyz);
-        float shadow = CQ_SunShadow(s.Position, s.GeometricNormal, L, pixel);
-        g_CQSunShadow = shadow;
-        vec3 radiance = CQ_Frame.SunColor.rgb;
-        vec3 direct = CQ_EvaluateBRDF(s, V, L, radiance, F0, energyCompensation);
-        Lo += direct * mix(CQ_Frame.ShadowColor.rgb, vec3(1.0), shadow);
+        // A surface turned away from the sun gets no direct light (skin and hair let some through): its up to 32 shadow map reads are skipped, it
+        // lies in its own shade
+        g_CQSunShadow = 0.0;
+        if (dot(s.Normal, L) > 0.0 || s.ShadingModel == 1 || s.ShadingModel == 2)
+        {
+            float shadow = CQ_SunShadow(s.Position, s.GeometricNormal, L, pixel);
+            g_CQSunShadow = shadow;
+            vec3 radiance = CQ_Frame.SunColor.rgb;
+            vec3 direct = CQ_EvaluateBRDF(s, V, L, radiance, F0, energyCompensation);
+            Lo += direct * mix(CQ_Frame.ShadowColor.rgb, vec3(1.0), shadow);
+        }
     }
 
     // Point lights
