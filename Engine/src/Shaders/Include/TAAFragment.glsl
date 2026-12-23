@@ -242,6 +242,7 @@ float ShadowMean()
 // The six Lanczos-3 weights of a history sample along one axis (texels -2 .. 3 around it, f: its place between texels 0 and 1) in two vectors,
 // not in an array: Direct3D keeps an array that a loop indexes in "indexable" registers, slow memory on Intel's integrated GPUs.
 // 3 sin(pi x) sin(pi x / 3) / (pi x)^2: sin(pi x) is the same for all six texels but its sign, and sin(pi x / 3) follows from one sine and cosine
+float g_SkyEdge = 0.0;   // 1: the pixel is at an edge of a surface against the sky
 void LanczosWeights(float f, out vec3 left, out vec3 right)
 {
     float s = 0.30396355 * sin(3.14159265 * f), s3 = sin(1.04719755 * f), c3 = cos(1.04719755 * f);
@@ -251,6 +252,13 @@ void LanczosWeights(float f, out vec3 left, out vec3 right)
     // At a texel's centre the weight is exactly 1
     left.z = abs(xl.z) < 1e-4 ? 1.0 : left.z;
     right.x = abs(xr.x) < 1e-4 ? 1.0 : right.x;
+    // The six weights' centre lies up to 0.02 pixels beside f (the kernel is cut off at three texels). The history is sampled anew every frame: at an
+    // edge against the sky, whose history keeps the most weight, the sum of these small shifts moved the sliding edge by up to 0.4 pixels. A little
+    // weight moved over the four middle texels puts the centre exactly at f; spread like this it leaves the finest detail's strength as it is
+    float beside = g_SkyEdge * 0.5 * (dot(left, xl) + dot(right, xr));
+    vec2 moved = vec2(beside * (1.0 - f), beside * f);
+    left.yz += moved;
+    right.xy -= moved;
 }
 // One history texel in the compressed space, t limited to the picture
 vec3 HistoryTexel(int x, int y, int xMax) { return Compress(max(texelFetch(u_History, ivec2(clamp(x, 0, xMax), y), 0).rgb, vec3(0.0))); }
@@ -989,6 +997,7 @@ void main()
         }
         skyRevealed = surfaces == 9;
     }
+    g_SkyEdge = skyNear && closestDepth < 1.0 ? 1.0 : 0.0;
     vec3 historyLin = SampleHistory(prevUV);
     // 367: distance fog grows with the camera's distance (Lighting.glsl CQ_ApplyFog: mix(colour, fog, f)); the history carries the previous
     // camera's fog amount. Flying back, the fog over the pyramid's faces grew every frame and the history lagged behind: the faces were
@@ -1541,8 +1550,10 @@ void main()
         feedback = max(feedback, 0.96);
     CQ_BRANCH if (relit)
         feedback = max(feedback, 0.98);
+    // Liste 6 item 6: 0.98 while the edge slides slowly; from 2 pixels a frame 0.94. Every frame samples the history anew and softens it a little; with
+    // the weight of 50 frames the top edge of the pyramid's cubes was spread over two rows, with a light notch where the edge steps to the next row
     CQ_BRANCH if (silhouetteSlow)
-        feedback = 0.98;
+        feedback = mix(0.98, 0.94, clamp((speed - 0.5) / 1.5, 0.0, 1.0));
     // The weight is not changed while closing in / moving away (when lowered, thin detail like the gaps between cubes
     // blinked while closing in and when stopping); the history blurred by magnification is dropped by the re-accumulation
     // (below) when the camera stops

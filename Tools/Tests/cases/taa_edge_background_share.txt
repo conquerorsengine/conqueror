@@ -5,6 +5,9 @@
 # the pyramid the cubes' far edges ran ~0.4 pixels ahead of the real ones (light, wavy edges against the sky): the motion was taken with the
 # nearest sample's depth instead of the surface's depth at the pixel. Compared with SSAA without Temporal Stability, pixels at least 16 levels
 # lighter: beside the post under the wall top 11.0 % -> 0.0 %, at the wall top itself 17.2 % -> 9.6 %, around the cubes' left edges 1.14 % -> 0.87 %
+# (3) at 3 pixels a frame the edge against the sky kept 0.98 of a history that is sampled anew every frame by a filter whose centre lay up to 0.02
+# pixels off: the cubes' top edges were spread over two rows, with a light notch at the steps. 0.94 from 2 pixels a frame on and a centred filter:
+# 0.85 % -> 0.68 %
 timeout 900
 fixed_step 60
 wait 60
@@ -97,5 +100,5 @@ stop
 wait 30
 image_seq_brighter {work}/post_ref {work}/post_taa 71 79 917 457 926 470 diff 16 max 1.5
 image_seq_brighter {work}/post_ref {work}/post_taa 66 79 917 446 926 457 diff 16 max 13
-image_seq_brighter {work}/cube_ref {work}/cube_taa 12 38 1000 280 1180 366 diff 16 max 1.0
+image_seq_brighter {work}/cube_ref {work}/cube_taa 12 38 1000 280 1180 366 diff 16 max 0.8
 quit
