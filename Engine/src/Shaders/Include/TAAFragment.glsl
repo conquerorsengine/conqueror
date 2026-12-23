@@ -19,6 +19,7 @@
 
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
+#include "Include/GatherCompat.glsl"
 
 layout(location = 0) out vec4 FragColor;
 // Shadow state: y = this pixel's sun shadow (the next frame compares it); x unused
@@ -46,8 +47,8 @@ uniform mat4 u_InvViewProj;       // jittered (drawn this frame)
 uniform mat4 u_PrevViewProj;      // the previous frame's unjittered matrix
 uniform vec2 u_Texel;
 // The 3x3 filter weights exp(-2.29 d^2) / exp(-4.5 d^2) depend only on this frame's jitter: computed once on the CPU (18 exp per pixel before)
-uniform float u_FilterW[9];
-uniform float u_FilterWNarrow[9];
+uniform vec2 u_FilterW[9];      // x: the wide filter, y: the narrow one
+uniform vec2 u_FilterWSum;      // the sums of the nine
 uniform vec2 u_JitterUV;          // this frame's subpixel offset (uv)
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
@@ -62,6 +63,8 @@ uniform int u_HasShadowMask = 0;
 uniform vec2 u_ShadowFade = vec2(0.0);   // the shadow distance (the last cascade boundary, the view depth) and the width of the fade band
 uniform vec4 u_ShadowBoxes[64];   // the world boxes of moving shadow casters (this + the previous frame): [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
+uniform vec4 u_ShadowGroups[12];  // the boxes in at most 6 groups of neighbours: [2i] the group's min and its first box, [2i+1] max and its last box + 1
+uniform int u_ShadowGroupCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform sampler2D u_Velocity;     // object motion vectors: xy uv velocity (current - previous), z 1 exact / 0.5 approximate; x > 5000: none
 uniform int u_HasVelocity = 0;
@@ -131,7 +134,17 @@ vec4 WithTranslucency(vec4 shown)
     return vec4(max(rgb, vec3(0.0)), shown.a);
 }
 
-// Is a world point in a moving object's shadow volume: does the ray from the point to the sun hit one of the boxes
+// Does the ray from a point (inv: 1 / its direction) hit the box
+bool RayHitsBox(vec3 p, vec3 inv, vec3 lo, vec3 hi)
+{
+    vec3 t1 = (lo - p) * inv;
+    vec3 t2 = (hi - p) * inv;
+    vec3 tn = min(t1, t2), tf = max(t1, t2);
+    return min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
+}
+
+// Is a world point in a moving object's shadow volume: does the ray from the point to the sun hit one of the boxes. Most pixels hit none: they
+// test only the groups (every pixel tested all boxes before, a fifth of this pass in the FPS template's Game view)
 // shift: how far that object's shadow slid on a level surface since the previous frame (world x, z; 1e6: not known)
 bool InMovingShadow(vec3 p, out vec2 shift)
 {
@@ -139,17 +152,18 @@ bool InMovingShadow(vec3 p, out vec2 shift)
     vec3 dir = u_TowardSun;
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
     vec3 inv = 1.0 / dir;
-    CQ_LOOP for (int i = 0; i < u_ShadowBoxCount; ++i)
+    CQ_LOOP for (int g = 0; g < u_ShadowGroupCount; ++g)
     {
-        vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
-        vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
-        vec3 tn = min(t1, t2), tf = max(t1, t2);
-        float tNear = max(max(tn.x, tn.y), max(tn.z, 0.0));
-        float tFar = min(min(tf.x, tf.y), tf.z);
-        CQ_BRANCH if (tFar >= tNear)
+        vec4 groupLo = u_ShadowGroups[2 * g], groupHi = u_ShadowGroups[2 * g + 1];
+        CQ_BRANCH if (!RayHitsBox(p, inv, groupLo.xyz, groupHi.xyz))
+            continue;
+        CQ_LOOP for (int i = int(groupLo.w); i < int(groupHi.w); ++i)
         {
-            shift = vec2(u_ShadowBoxes[2 * i].w, u_ShadowBoxes[2 * i + 1].w);
-            return true;
+            CQ_BRANCH if (RayHitsBox(p, inv, u_ShadowBoxes[2 * i].xyz, u_ShadowBoxes[2 * i + 1].xyz))
+            {
+                shift = vec2(u_ShadowBoxes[2 * i].w, u_ShadowBoxes[2 * i + 1].w);
+                return true;
+            }
         }
     }
     return false;
@@ -167,9 +181,15 @@ vec3 OctDecode(vec2 e)
 // Is a world point within reach of a moving object's box (its place this or the previous frame, the boxes InMovingShadow uses)
 bool NearMovingBox(vec3 p, float reach)
 {
-    CQ_LOOP for (int i = 0; i < u_ShadowBoxCount; ++i)
-        CQ_BRANCH if (all(greaterThanEqual(p, u_ShadowBoxes[2 * i].xyz - vec3(reach))) && all(lessThanEqual(p, u_ShadowBoxes[2 * i + 1].xyz + vec3(reach))))
-            return true;
+    CQ_LOOP for (int g = 0; g < u_ShadowGroupCount; ++g)
+    {
+        vec4 groupLo = u_ShadowGroups[2 * g], groupHi = u_ShadowGroups[2 * g + 1];
+        CQ_BRANCH if (any(lessThan(p, groupLo.xyz - vec3(reach))) || any(greaterThan(p, groupHi.xyz + vec3(reach))))
+            continue;
+        CQ_LOOP for (int i = int(groupLo.w); i < int(groupHi.w); ++i)
+            CQ_BRANCH if (all(greaterThanEqual(p, u_ShadowBoxes[2 * i].xyz - vec3(reach))) && all(lessThanEqual(p, u_ShadowBoxes[2 * i + 1].xyz + vec3(reach))))
+                return true;
+    }
     return false;
 }
 
@@ -183,16 +203,57 @@ vec3 Expand(vec3 c) { return c / max(1.0 - Luminance(c), 1e-4); }
 // with 0.9 feedback this accumulated and halved the lines in motion (they opened up and whitened), and when stopping they
 // accumulated again and sharpened. Lanczos-3 is almost lossless at the same frequencies; at an exact pixel position (while
 // the camera is still) it copies the history as it is.
-float Lanczos3(float x)
+// The largest w of the 3x3 texels around t: four gathers (four texels each, the middle row and column twice) instead of nine reads. The common
+// pixel only has to know that none of the nine is marked. Without textureGather (Include/GatherCompat.glsl) the nine reads
+float MaxW3x3(sampler2D s, ivec2 t)
 {
-    x = abs(x);
-    CQ_BRANCH if (x < 1e-4)
-        return 1.0;
-    CQ_BRANCH if (x >= 3.0)
-        return 0.0;
-    float px = 3.14159265 * x;
-    return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
+#ifdef CQ_NO_GATHER
+    float m = -1e9;
+    ivec2 last = textureSize(s, 0) - 1;
+    CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+        m = max(m, texelFetch(s, clamp(t + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), last), 0).w);
+    return m;
+#else
+    vec2 inv = 1.0 / vec2(textureSize(s, 0));
+    vec4 m = max(max(textureGather(s, vec2(t) * inv, 3), textureGather(s, vec2(t + ivec2(1, 0)) * inv, 3)),
+                 max(textureGather(s, vec2(t + ivec2(0, 1)) * inv, 3), textureGather(s, vec2(t + ivec2(1, 1)) * inv, 3)));
+    return max(max(m.x, m.y), max(m.z, m.w));
+#endif
 }
+
+// This frame's sun shadow, the mean of the 3x3 around the pixel
+float ShadowMean()
+{
+#ifdef CQ_NO_GATHER
+    float sum = 0.0;
+    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+        sum += texture(u_GShadow, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).r;
+    return sum / 9.0;
+#else
+    vec2 inv = 1.0 / vec2(textureSize(u_GShadow, 0));
+    vec2 t = floor(v_UV / inv);
+    // A gather's x, y, z, w: the upper left, upper right, lower right, lower left texel
+    vec4 a = textureGather(u_GShadow, t * inv), b = textureGather(u_GShadow, (t + vec2(1.0, 0.0)) * inv);
+    vec4 c = textureGather(u_GShadow, (t + vec2(0.0, 1.0)) * inv), d = textureGather(u_GShadow, (t + vec2(1.0, 1.0)) * inv);
+    return (a.x + a.y + a.z + a.w + b.y + b.z + c.x + c.y + d.y) / 9.0;
+#endif
+}
+
+// The six Lanczos-3 weights of a history sample along one axis (texels -2 .. 3 around it, f: its place between texels 0 and 1) in two vectors,
+// not in an array: Direct3D keeps an array that a loop indexes in "indexable" registers, slow memory on Intel's integrated GPUs.
+// 3 sin(pi x) sin(pi x / 3) / (pi x)^2: sin(pi x) is the same for all six texels but its sign, and sin(pi x / 3) follows from one sine and cosine
+void LanczosWeights(float f, out vec3 left, out vec3 right)
+{
+    float s = 0.30396355 * sin(3.14159265 * f), s3 = sin(1.04719755 * f), c3 = cos(1.04719755 * f);
+    vec3 xl = vec3(-2.0, -1.0, 0.0) - f, xr = vec3(1.0, 2.0, 3.0) - f;
+    left = s * (vec3(0.8660254, -0.8660254, 0.0) * c3 + vec3(-0.5, -0.5, 1.0) * s3) / max(xl * xl, vec3(1e-12));
+    right = s * (vec3(0.8660254, -0.8660254, 0.0) * c3 + vec3(-0.5, -0.5, 1.0) * s3) / max(xr * xr, vec3(1e-12));
+    // At a texel's centre the weight is exactly 1
+    left.z = abs(xl.z) < 1e-4 ? 1.0 : left.z;
+    right.x = abs(xr.x) < 1e-4 ? 1.0 : right.x;
+}
+// One history texel in the compressed space, t limited to the picture
+vec3 HistoryTexel(int x, int y, int xMax) { return Compress(max(texelFetch(u_History, ivec2(clamp(x, 0, xMax), y), 0).rgb, vec3(0.0))); }
 
 vec3 SampleHistory(vec2 uv)
 {
@@ -207,39 +268,44 @@ vec3 SampleHistory(vec2 uv)
         CQ_BRANCH if (max(abs(r.x), abs(r.y)) < 1e-4)
             return max(texelFetch(u_History, clamp(ivec2(base + floor(f + 0.5)), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
     }
-    float wx[6], wy[6];
-    CQ_LOOP for (int i = 0; i < 6 * u_LoopOne; ++i)
-    {
-        wx[i] = Lanczos3(float(i - 2) - f.x);
-        wy[i] = Lanczos3(float(i - 2) - f.y);
-    }
+    vec3 xLeft, xRight, yLeft, yRight;
+    LanczosWeights(f.x, xLeft, xRight);
+    LanczosWeights(f.y, yLeft, yRight);
+    float weightX = dot(xLeft + xRight, vec3(1.0)), weightY = dot(yLeft + yRight, vec3(1.0));
     // Sampling is done in a compressed space (close to the brightness on screen), the result is expanded back to linear. In linear HDR
     // a mix of a bright sky and a dark wall looks very close to the sky on screen: while moving, the resampling every frame lightened
     // the edge into the dark surface, and this accumulated and left a white line on the top edge of dark walls against the sky while
     // running (gone when stopping). While the camera is still (an exact texel position) the result is the same
+    // Ringing prevention: the negative lobes produce an under / overshoot at a sharp edge (the wall top / sky); the result
+    // is limited to the range of the inner 4x4 texels (instead of 2x2: the peak darkness of a thin line falling between two texels is kept, a
+    // large overshoot is still clipped). A row of six texels at a time: 36 separate steps of a loop spent most of their instructions on the
+    // loop itself and on choosing the weight
     vec3 sum = vec3(0.0);
-    float wsum = 0.0;
+    vec3 lo = vec3(1e9), hi = vec3(-1e9);
     ivec2 b = ivec2(base);
     CQ_LOOP for (int j = 0; j < 6 * u_LoopOne; ++j)
-    CQ_LOOP for (int i = 0; i < 6 * u_LoopOne; ++i)
     {
-        float w = wx[i] * wy[j];
-        sum += Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0))) * w;
-        wsum += w;
+        int y = clamp(b.y + j - 2, 0, hsz.y - 1);
+        vec3 t = HistoryTexel(b.x - 1, y, hsz.x - 1);
+        vec3 row = t * xLeft.y, rowLo = t, rowHi = t;
+        t = HistoryTexel(b.x, y, hsz.x - 1);
+        row += t * xLeft.z; rowLo = min(rowLo, t); rowHi = max(rowHi, t);
+        t = HistoryTexel(b.x + 1, y, hsz.x - 1);
+        row += t * xRight.x; rowLo = min(rowLo, t); rowHi = max(rowHi, t);
+        t = HistoryTexel(b.x + 2, y, hsz.x - 1);
+        row += t * xRight.y; rowLo = min(rowLo, t); rowHi = max(rowHi, t);
+        row += HistoryTexel(b.x - 2, y, hsz.x - 1) * xLeft.x + HistoryTexel(b.x + 3, y, hsz.x - 1) * xRight.z;
+        CQ_BRANCH if (j >= 1 && j <= 4)
+        {
+            lo = min(lo, rowLo);
+            hi = max(hi, rowHi);
+        }
+        sum += row * yLeft.x;
+        // The next row's weight moves to the front
+        yLeft = vec3(yLeft.yz, yRight.x);
+        yRight = yRight.yzz;
     }
-    // Ringing prevention: the negative lobes produce an under / overshoot at a sharp edge (the wall top / sky); the result
-    // is limited to the range of the 4 history pixels in the bilinear footprint (the sharpness is kept, no dark / bright
-    // line accumulates at the edge)
-    // A 4x4 inner footprint (instead of 2x2): the peak darkness of a thin line falling between two texels is kept, a large
-    // overshoot is still clipped
-    vec3 lo = vec3(1e9), hi = vec3(-1e9);
-    CQ_LOOP for (int j = 1; j <= 4 * u_LoopOne; ++j)
-    CQ_LOOP for (int i = 1; i <= 4 * u_LoopOne; ++i)
-    {
-        vec3 t = Compress(max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0)));
-        lo = min(lo, t);
-        hi = max(hi, t);
-    }
+    float wsum = weightX * weightY;
     return Expand(clamp(max(sum / max(wsum, 1e-4), vec3(0.0)), lo, hi));
 }
 
@@ -275,8 +341,10 @@ vec3 SampleYCoCg(int k)
 float SampleDepth(int k) { return texture(u_Depth, SampleUV(k)).r; }
 float AxisDepth(int k)
 {
-    const vec2 off[8] = vec2[](vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0), vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
-    return texture(u_Depth, v_UV + off[k] * u_Texel).r;
+    // left, right, up, down 1; right, left, down, up 2 pixels away
+    float len = k < 4 ? 1.0 : 2.0;
+    float side = (k == 0 || k == 2 || k == 5 || k == 7) ? -len : len;
+    return texture(u_Depth, v_UV + ((k & 2) == 0 ? vec2(side, 0.0) : vec2(0.0, side)) * u_Texel).r;
 }
 
 // The view distance from a depth buffer value (clip space w)
@@ -322,10 +390,8 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, out float occW)
     ivec2 psz = textureSize(u_PrevDepth, 0);
     vec2 pp = prevUV * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
-    float dmax = 0.0;
-    CQ_LOOP for (int j = 0; j <= 1 * u_LoopOne; ++j)
-    CQ_LOOP for (int i = 0; i <= 1 * u_LoopOne; ++i)
-        dmax = max(dmax, texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r);
+    vec4 before = textureGather(u_PrevDepth, vec2(p0 + 1) / vec2(psz), 0);
+    float dmax = max(max(before.x, before.y), max(before.z, before.w));
     occW = ViewW(prevUV, dmax);
     CQ_BRANCH if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
         return -1.0;
@@ -355,11 +421,11 @@ void main()
     vec3 m1 = vec3(0.0), m2 = vec3(0.0);
     vec3 nmin = vec3(1e9), nmax = vec3(-1e9);
     vec3 currentSum = vec3(0.0);
-    float weightSum = 0.0;
+    float weightSum = u_FilterWSum.x;
     vec3 curLinSum = vec3(0.0);   // the 3x3's linear (uncompressed) colour sum: to scale the history on a light change
     vec3 narrowSum = vec3(0.0);   // a narrow filter (when the camera has been still for a while: thin detail is sharper)
     float narrowCoverage = 0.0;   // 356: the geometry share with the narrow filter
-    float narrowWeight = 0.0;
+    float narrowWeight = u_FilterWSum.y;
     float closestDepth = 1.0;
     vec2 closestUV = v_UV;
     float maxCurL = 0.0;       // the 3x3's brightest (compressed) luminance
@@ -370,27 +436,29 @@ void main()
     int movingWhy = 0;   // debug: 1 motion flag, 2 transparent rectangle, 3 previous coverage
     float movDepth = 1.0;   // the nearest of the motion-flagged (moving object) samples in the 3x3 (309: the contact edge)
     vec2 movUV = v_UV;
-    CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-    CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+    // Is any of the 3x3 a moving object's sample (its flag)
+    bool flagNear = false;
+    CQ_BRANCH if (u_HasMotionFlag == 1)
+        flagNear = MaxW3x3(u_GNormal, ivec2(v_UV * vec2(textureSize(u_GNormal, 0)))) >= 3.5;
+    // One loop, not a loop in a loop: the compilers copy everything that is carried along (~35 values here) once per loop level
+    vec2 o = vec2(-1.0);
+    CQ_LOOP for (int tap = 0; tap < 9 * u_LoopOne; ++tap)
     {
-        vec2 o = vec2(x, y);
         vec2 uv = v_UV + o * u_Texel;
         vec3 lin = max(texture(u_Current, uv).rgb, vec3(0.0));
-        CQ_BRANCH if (any(isnan(lin)))
-            lin = vec3(0.0);
-        curLinSum += lin;
         vec3 raw = Compress(lin);
-        CQ_BRANCH if (any(isnan(raw)))
+        // (a NaN or infinite sample: its sum is not a number)
+        CQ_BRANCH if (isnan(raw.r + raw.g + raw.b))
+        {
+            lin = vec3(0.0);
             raw = vec3(0.0);
-        const int tap = (y + 1) * 3 + (x + 1);
+        }
+        curLinSum += lin;
         // While the camera is still the filter is narrow (the mean of 16 jitter frames already softens the edge; a wide filter
         // needlessly blurred thin detail like distant steps / cube gaps). While moving a Blackman-Harris approximation
-        float w = u_FilterW[tap];
-        currentSum += raw * w;
-        weightSum += w;
-        float wn = u_FilterWNarrow[tap];
-        narrowSum += raw * wn;
-        narrowWeight += wn;
+        vec2 w = u_FilterW[tap];
+        currentSum += raw * w.x;
+        narrowSum += raw * w.y;
         vec3 c = RGBToYCoCg(raw);
         m1 += c;
         m2 += c * c;
@@ -398,12 +466,12 @@ void main()
         nmax = max(nmax, c);
         maxCurL = max(maxCurL, Luminance(raw));
         float dep = texture(u_Depth, uv).r;
-        narrowCoverage += dep < 0.99999 ? wn : 0.0;
+        narrowCoverage += dep < 0.99999 ? w.y : 0.0;
         CQ_BRANCH if (dep < closestDepth) { closestDepth = dep; closestUV = uv; }
         CQ_BRANCH if (dep > farDepth) { farDepth = dep; farUV = uv; }
         CQ_BRANCH if (dep >= 1.0)
             skyDir += o;
-        CQ_BRANCH if (u_HasMotionFlag == 1 && texture(u_GNormal, uv).w >= 3.5)
+        CQ_BRANCH if (flagNear && texture(u_GNormal, uv).w >= 3.5)
         {
             movingNow = true;
             movingWhy = 1;
@@ -413,6 +481,7 @@ void main()
                 movUV = uv;
             }
         }
+        o = o.x > 0.5 ? vec2(-1.0, o.y + 1.0) : vec2(o.x + 1.0, o.y);
     }
     vec3 current = currentSum / max(weightSum, 1e-4);
     const float coverageNow = narrowCoverage / max(narrowWeight, 1e-4);
@@ -420,6 +489,7 @@ void main()
     // A ±2-pixel plus: the footprint of the sky edge (the box covers both faces of the edge)
     vec3 emin = nmin, emax = nmax;
     bool skyNear = farDepth >= 1.0;
+    float plusDepth = 1.0;   // the nearest depth of the four
     CQ_LOOP for (int i = 0; i < 4 * u_LoopOne; ++i)
     {
         vec2 o = i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0);
@@ -431,6 +501,7 @@ void main()
         emin = min(emin, c);
         emax = max(emax, c);
         float pd = texture(u_Depth, uv).r;
+        plusDepth = min(plusDepth, pd);
         CQ_BRANCH if (pd >= 1.0)
         {
             skyNear = true;
@@ -468,20 +539,17 @@ void main()
     // history of these pixels belongs to another surface (the sky / ground behind). Tight clipping was not enough: the clipped
     // history stayed close to the photo's light tones and was kept at 96 % weight in the following frames, and the photo looked light
     // / faded for about a second. The history is dropped, its age starts from 1
-    bool replacedNow = false;
+    vec4 velocityHere = vec4(1e4, 1e4, 0.0, 0.0);   // this pixel's own texel of the motion vector pass
     CQ_BRANCH if (u_HasVelocity == 1)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
-        replacedNow = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0).w > 2.5;
+        velocityHere = texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0);
     }
-    CQ_BRANCH if (u_HasVelocity == 1 && !movingNow)
+    bool replacedNow = velocityHere.w > 2.5;
+    CQ_BRANCH if (velocityHere.w > 1.5 && !movingNow)
     {
-        ivec2 vsz = textureSize(u_Velocity, 0);
-        CQ_BRANCH if (texelFetch(u_Velocity, clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1), 0).w > 1.5)
-        {
-            movingNow = true;
-            movingWhy = 3;
-        }
+        movingNow = true;
+        movingWhy = 3;
     }
     // Where an object left (291 / 292): the pixel is now on a static surface (no object velocity) and it or its 3x3 neighbour was under
     // an object in the previous frame (w = 2 in the motion vector pass and no object there now: the place of a deleted / hidden object,
@@ -497,12 +565,15 @@ void main()
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
         ivec2 vc = clamp(ivec2(v_UV * vec2(vsz)), ivec2(0), vsz - 1);
-        CQ_BRANCH if (texelFetch(u_Velocity, vc, 0).x >= 5000.0)
-            CQ_LOOP for (int i = 0; i < 9 && !vacated; ++i)
-            {
-                vec4 nv = texelFetch(u_Velocity, clamp(vc + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), vsz - 1), 0);
-                vacated = nv.w > 1.5 && nv.w < 2.5 && nv.x >= 5000.0;
-            }
+        CQ_BRANCH if (velocityHere.x >= 5000.0)
+        {
+            CQ_BRANCH if (MaxW3x3(u_Velocity, vc) > 1.5)
+                CQ_LOOP for (int i = 0; i < 9 && !vacated; ++i)
+                {
+                    vec4 nv = texelFetch(u_Velocity, clamp(vc + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), vsz - 1), 0);
+                    vacated = nv.w > 1.5 && nv.w < 2.5 && nv.x >= 5000.0;
+                }
+        }
     }
     // The history's alpha channel: the nearest view distance in the 3x3 (does not change with the jitter; the
     // same-surface test on the next frame), its sign is the motion flag (negative: a moving object was here this frame
@@ -514,12 +585,7 @@ void main()
     // mean changes little with the jitter of a thin line and clearly with a shadow really coming / going
     float shadowNow = 1.0;
     CQ_BRANCH if (u_HasShadowMask == 1)
-    {
-        shadowNow = 0.0;
-        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
-            shadowNow += texture(u_GShadow, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).r;
-        shadowNow /= 9.0;
-    }
+        shadowNow = ShadowMean();
     // State x: the motion share (0 static .. 1 fast / no history). The last pass smooths the staircase left on
     // fast-sliding edges with FXAA; a static image is not touched
     // State y: the sun shadow (0..0.99) + 2 x the history age (the number of frames in the history, 1..16). A pixel
@@ -696,7 +762,14 @@ void main()
     ivec2 ofsSize = textureSize(u_CoverageHistory, 0);
     ivec2 ofsP0 = clamp(ivec2(prevUV * vec2(ofsSize)), ivec2(0), ofsSize - 1);
     bool ofsOwn = false;
+    bool ofsNear = false;   // a mark on the pixel's own texel or on one of its four neighbours (two gathers hold all five)
     CQ_BRANCH if (u_HasCoverageHistory == 1)
+    {
+        vec4 ga = textureGather(u_CoverageHistory, vec2(ofsP0) / vec2(ofsSize), 1), gb = textureGather(u_CoverageHistory, vec2(ofsP0 + 1) / vec2(ofsSize), 1);
+        ga = max(ga, gb);
+        ofsNear = max(max(ga.x, ga.y), max(ga.z, ga.w)) > 0.5;
+    }
+    CQ_BRANCH if (ofsNear)
     {
         vec4 ofs = texelFetch(u_CoverageHistory, ofsP0, 0);
         ofsOwn = ofs.g > 0.5;
@@ -762,7 +835,7 @@ void main()
         prevUV = (vec2(src) + 0.5) / vec2(ofsSize);
         CoverageOut.gba = vec3(PackOffset(storeOffset.x, bandVel.x), PackOffset(storeOffset.y, bandVel.y), bandLeft);
     }
-    else CQ_BRANCH if (u_HasCoverageHistory == 1)
+    else CQ_BRANCH if (ofsNear)
     {
         // Leaving the band: the content is resampled once at its place
         vec4 own = texelFetch(u_CoverageHistory, ofsP0, 0);
@@ -796,13 +869,11 @@ void main()
     vec2 hp = prevUV * vec2(histSize) - 0.5;
     ivec2 h0 = clamp(ivec2(floor(hp)), ivec2(0), histSize - 1);
     ivec2 h1 = clamp(h0 + ivec2(1), ivec2(0), histSize - 1);
-    float a00 = texelFetch(u_History, h0, 0).a;
-    float a10 = texelFetch(u_History, ivec2(h1.x, h0.y), 0).a;
-    float a01 = texelFetch(u_History, ivec2(h0.x, h1.y), 0).a;
-    float a11 = texelFetch(u_History, h1, 0).a;
+    vec4 corners = textureGather(u_History, (floor(hp) + 1.0) / vec2(histSize), 3);   // the four texels in one read (clamped at the edge)
+    float a00 = corners.w, a10 = corners.z, a01 = corners.x, a11 = corners.y;
     bool movedBefore = min(min(a00, a10), min(a01, a11)) < 0.0;
     ivec2 hn = clamp(ivec2(floor(prevUV * vec2(histSize))), ivec2(0), histSize - 1);
-    float storedW = abs(texelFetch(u_History, hn, 0).a);
+    float storedW = abs(hn.y == h0.y ? (hn.x == h0.x ? a00 : a10) : (hn.x == h0.x ? a01 : a11));   // the nearest of them
     bool sameSurface = closestDepth < 1.0 && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02;
     // A pixel smoke / sparks pass over: the surface behind did not change, its history is kept (no smoke is written into the history,
     // the state counters stay as they are), the smoke is added only to the shown image. The pixel used to be reset like a moving object:
@@ -938,17 +1009,11 @@ void main()
     bool lightUneven = false;   // the light change in the neighbourhood cannot be explained by a single ratio (a shadowed ground / lit face edge)
     // Spark / smoke samples do not enter the light ratio: the particle's brightness inflated the ratio, the history was scaled
     // wrongly, and round trails stayed where the sparks passed
-    bool particleSample[9];
-    bool particleNear = false;
-    CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
-    {
-        particleSample[i] = false;
-        CQ_BRANCH if (u_HasReactive == 1 && u_LightingChanged == 1)
-        {
-            particleSample[i] = texture(u_Reactive, v_UV + vec2(i % 3 - 1, i / 3 - 1) * u_Texel).r > 0.003;
-            particleNear = particleNear || particleSample[i];
-        }
-    }
+    int particleSamples = 0;   // one bit per 3x3 sample
+    CQ_BRANCH if (u_HasReactive == 1 && u_LightingChanged == 1)
+        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+            particleSamples |= texture(u_Reactive, v_UV + vec2(i % 3 - 1, i / 3 - 1) * u_Texel).r > 0.003 ? 1 << i : 0;
+    bool particleNear = particleSamples != 0;
     CQ_BRANCH if (u_LightingChanged == 1 && closestDepth < 1.0)
     {
         vec3 histLinSum = vec3(0.0);
@@ -970,7 +1035,7 @@ void main()
         float maxC = 0.0, maxH = 0.0;
         CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
         {
-            CQ_BRANCH if (particleSample[i])
+            CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
                 continue;
             maxC = max(maxC, Luminance(SampleLin(i)));
             maxH = max(maxH, Luminance(histLin[i]));
@@ -979,7 +1044,7 @@ void main()
         float nC = 0.0, nH = 0.0;
         CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
         {
-            CQ_BRANCH if (particleSample[i])
+            CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
                 continue;
             CQ_BRANCH if (Luminance(SampleLin(i)) >= 0.8 * maxC) { brightC += SampleLin(i); nC += 1.0; }
             CQ_BRANCH if (Luminance(histLin[i]) >= 0.8 * maxH) { brightH += histLin[i]; nH += 1.0; }
@@ -1254,11 +1319,15 @@ void main()
     CQ_BRANCH if (parallaxPx >= 0.06)
     {
         float cw = ViewW(closestUV, closestDepth);
-        bool nr[8];
+        // One bit per axis sample that lies on the nearest surface (bits, not an array a loop indexes: see LanczosWeights)
+        int near = 0;
         CQ_LOOP for (int k = 0; k < 8 * u_LoopOne; ++k)
-            nr[k] = AxisDepth(k) < 1.0 && abs(ViewW(v_UV, AxisDepth(k)) - cw) < 0.02 * cw + 0.02;
-        // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
-        bool enclosed = ((nr[0] || nr[5]) && (nr[1] || nr[4])) || ((nr[2] || nr[7]) && (nr[3] || nr[6]));
+        {
+            float ad = AxisDepth(k);
+            near |= ad < 1.0 && abs(ViewW(v_UV, ad) - cw) < 0.02 * cw + 0.02 ? 1 << k : 0;
+        }
+        // Bits: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2. Both sides of an axis
+        bool enclosed = ((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0);
         CQ_BRANCH if (enclosed)
             parallaxPx = 0.0;
     }
@@ -1507,9 +1576,8 @@ void main()
     // far plane) counted as a disocclusion, its history was dropped and a single jittered frame was shown: a single-frame dark /
     // light flicker on the line where the sky meets the wall (most while walking sideways)
     float nearW = closestDepth < 1.0 ? ViewW(closestUV, closestDepth) : 1e9;
-    CQ_LOOP for (int k = 4; k < 8 * u_LoopOne; ++k)
-        CQ_BRANCH if (AxisDepth(k) < 1.0)
-            nearW = min(nearW, ViewW(v_UV, AxisDepth(k)));
+    CQ_BRANCH if (plusDepth < 1.0)
+        nearW = min(nearW, ViewW(v_UV, plusDepth));   // (the view distance grows with the depth: the nearest sample's)
     bool edgeDisoccluded = !disoccluded && u_CameraStill == 0 && !hasObjectVelocity && prevClip.w > 0.0
                            && fpMaxW < prevClip.w * 0.85 - 0.05 && !((movingNow || movedBefore) && !centerExact)
                            && (centerDepth < 1.0 || fpMaxW < nearW * 0.85 - 0.05);
@@ -1577,9 +1645,7 @@ void main()
     // motion)
     bool skyLeft = false;       // the 3x3 is fully sky and no surface comes: the history is dropped (this frame's sky)
     bool skyEdgeLeft = false;   // there is an excess share but a little surface share will come too (the tip of the edge): the history renews faster
-    bool allSkyNow = true;
-    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
-        allSkyNow = allSkyNow && SampleDepth(k) >= 0.99999;
+    bool allSkyNow = closestDepth >= 0.99999;   // (the 3x3's nearest depth)
     // Only a pixel whose history is taken with the sky's velocity (the whole 3x3 is sky). If there is a surface in the 3x3 the
     // history is taken with that surface's velocity, and the surface's share comes along with it anyway (the pixel of an advancing
     // edge); looked at with another surface's (the wall behind's) velocity a fake excess share came out, and the edge pixel

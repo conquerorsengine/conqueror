@@ -39,6 +39,61 @@ namespace Conqueror
                 BindTexture(unit, 0);
         }
 
+        // Orders boxes (min, max pairs) into groups of neighbours and gives the groups' bounds: [2i] the min and the group's first box in w, [2i+1]
+        // the max and its last box + 1. A pixel that hits none of the boxes tests the groups only: about 2 x sqrt(n) tests instead of n. The groups
+        // form by joining the two whose union adds the least volume, down to sqrt(n) groups; inside a group the boxes keep their order
+        void GroupBoxes(std::vector<glm::vec4>& boxes, std::vector<glm::vec4>& groups)
+        {
+            groups.clear();
+            const size_t count = boxes.size() / 2;
+            if (count == 0)
+                return;
+            struct Group { glm::vec3 Lo, Hi; std::vector<size_t> Boxes; };
+            std::vector<Group> open;
+            for (size_t i = 0; i < count; ++i)
+                open.push_back({ glm::vec3(boxes[2 * i]), glm::vec3(boxes[2 * i + 1]), { i } });
+            const size_t target = (size_t)std::ceil(std::sqrt((float)count));   // 32 boxes: 6 (TAAFragment.glsl u_ShadowGroups)
+            auto volume = [](const glm::vec3& lo, const glm::vec3& hi) {
+                const glm::vec3 d = glm::max(hi - lo, glm::vec3(0.05f));
+                return d.x * d.y * d.z;
+            };
+            while (open.size() > target)
+            {
+                size_t bestA = 0, bestB = 1;
+                float bestCost = std::numeric_limits<float>::max();
+                for (size_t a = 0; a < open.size(); ++a)
+                    for (size_t b = a + 1; b < open.size(); ++b)
+                    {
+                        const float cost = volume(glm::min(open[a].Lo, open[b].Lo), glm::max(open[a].Hi, open[b].Hi)) - volume(open[a].Lo, open[a].Hi)
+                                         - volume(open[b].Lo, open[b].Hi);
+                        if (cost < bestCost)
+                        {
+                            bestCost = cost;
+                            bestA = a;
+                            bestB = b;
+                        }
+                    }
+                open[bestA].Lo = glm::min(open[bestA].Lo, open[bestB].Lo);
+                open[bestA].Hi = glm::max(open[bestA].Hi, open[bestB].Hi);
+                open[bestA].Boxes.insert(open[bestA].Boxes.end(), open[bestB].Boxes.begin(), open[bestB].Boxes.end());
+                open.erase(open.begin() + (std::ptrdiff_t)bestB);
+            }
+            std::vector<glm::vec4> ordered;
+            ordered.reserve(boxes.size());
+            for (Group& g : open)
+            {
+                std::sort(g.Boxes.begin(), g.Boxes.end());
+                groups.push_back(glm::vec4(g.Lo, (float)(ordered.size() / 2)));
+                for (size_t i : g.Boxes)
+                {
+                    ordered.push_back(boxes[2 * i]);
+                    ordered.push_back(boxes[2 * i + 1]);
+                }
+                groups.push_back(glm::vec4(g.Hi, (float)(ordered.size() / 2)));
+            }
+            boxes.swap(ordered);
+        }
+
         // Cloud noise: a 64³ tileable volume, a 2D atlas with 8x8 tiles (1 texel of wrapped border per tile). 2D instead of a
         // 3D texture: the same path on the GL translation layers (Vulkan / D3D11 / D3D12), GLES and Metal. Generated on the
         // GPU at first use.
@@ -972,12 +1027,15 @@ namespace Conqueror
         {
             // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
             const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
+            glm::vec2 sum(0.0f);
             for (int k = 0; k < 9; ++k)
             {
                 const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
-                shader->SetFloat("u_FilterW[" + std::to_string(k) + "]", std::exp(-2.29f * glm::dot(d, d)));
-                shader->SetFloat("u_FilterWNarrow[" + std::to_string(k) + "]", std::exp(-4.5f * glm::dot(d, d)));
+                const glm::vec2 w(std::exp(-2.29f * glm::dot(d, d)), std::exp(-4.5f * glm::dot(d, d)));
+                sum += w;
+                shader->SetFloat2("u_FilterW[" + std::to_string(k) + "]", w);
             }
+            shader->SetFloat2("u_FilterWSum", sum);
         }
         shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
         shader->SetInt("u_Debug", taaDebug ? 1 : 0);
@@ -1115,6 +1173,11 @@ namespace Conqueror
                     s_ShadowBoxes.push_back(b.Hi);
                 }
             }
+            static std::vector<glm::vec4> s_Groups;
+            GroupBoxes(s_ShadowBoxes, s_Groups);
+            shader->SetInt("u_ShadowGroupCount", (int)(s_Groups.size() / 2));
+            for (size_t i = 0; i < s_Groups.size(); ++i)
+                shader->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
             shader->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
             shader->SetFloat3("u_TowardSun", towardSun);
             for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
