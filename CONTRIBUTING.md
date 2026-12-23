@@ -32,7 +32,7 @@ This project adheres to the Contributor Covenant Code of Conduct. By participati
 ### Development Setup
 
 1. Clone the repository
-2. Ensure you have CMake 3.20+ and a C++17 compiler
+2. Ensure you have CMake 3.20+ and a C++23 compiler (GCC 13+, Clang 17+, or MSVC 2022)
 3. External dependencies are included in the `External/` directory
 4. Build using CMake:
 

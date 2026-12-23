@@ -994,10 +994,6 @@ namespace Conqueror::CQS
         
         // ── Vector 3D Math ──
         vm->DefineNative("Vec3Create", Vec3Create, 3);
-        vm->DefineNative("Vec3Cross", Vec3Cross, 2);
-        vm->DefineNative("Vec3Dot", Vec3Dot, 2);
-        vm->DefineNative("Vec3Normalize", Vec3Normalize, 1);
-        vm->DefineNative("Vec3Distance", Vec3Distance, 2);
         vm->DefineNative("Vec3Project", Vec3Project, 2);
         vm->DefineNative("Vec3Angle", Vec3Angle, 2);
         
@@ -1155,20 +1151,12 @@ namespace Conqueror::CQS
         vm->DefineGlobal("Math", Value::MakeObject(mathMap));
 
         // ── Phase 7 Bindings ──
-        vm->DefineNative("MathSmoothStep", MathSmoothStep, 3);
-        vm->DefineNative("MathPingPong", MathPingPong, 2);
         vm->DefineNative("MathRemap", MathRemap, 5);
         vm->DefineNative("MathWrap", MathWrap, 3);
         vm->DefineNative("MathBezierQuad", MathBezierQuad, 4);
         vm->DefineNative("MathBezierCubic", MathBezierCubic, 5);
         vm->DefineNative("MathCatmullRom", MathCatmullRom, 5);
         vm->DefineNative("MathHermite", MathHermite, 5);
-        vm->DefineNative("Base64Encode", Base64Encode, 1);
-        vm->DefineNative("Base64Decode", Base64Decode, 1);
-        vm->DefineNative("URLEncode", URLEncode, 1);
-        vm->DefineNative("URLDecode", URLDecode, 1);
-        vm->DefineNative("HexEncode", HexEncode, 1);
-        vm->DefineNative("HexDecode", HexDecode, 1);
         vm->DefineNative("Rot13", Rot13, 1);
         vm->DefineNative("SetUnion", SetUnion, 2);
         vm->DefineNative("SetIntersection", SetIntersection, 2);
@@ -1179,26 +1167,13 @@ namespace Conqueror::CQS
         vm->DefineNative("ListPopFront", ListPopFront, 1);
         vm->DefineNative("ListPopBack", ListPopBack, 1);
         vm->DefineNative("ListInsertAt", ListInsertAt, 3);
-        vm->DefineNative("ListRemoveAt", ListRemoveAt, 2);
         vm->DefineNative("ListSortAscending", ListSortAscending, 1);
         vm->DefineNative("ListSortDescending", ListSortDescending, 1);
-        vm->DefineNative("ListFill", ListFill, 2);
-        vm->DefineNative("ListChunk", ListChunk, 2);
-        vm->DefineNative("StringPadLeft", StringPadLeft, 3);
-        vm->DefineNative("StringPadRight", StringPadRight, 3);
-        vm->DefineNative("StringRepeat", StringRepeat, 2);
-        vm->DefineNative("StringReverse", StringReverse, 1);
-        vm->DefineNative("StringTrimLeft", StringTrimLeft, 1);
-        vm->DefineNative("StringTrimRight", StringTrimRight, 1);
-        vm->DefineNative("StringSplit", StringSplit, 2);
         vm->DefineNative("StringJoin", StringJoin, 2);
         vm->DefineNative("ColorToCMYK", ColorToCMYK, 3);
         vm->DefineNative("ColorFromCMYK", ColorFromCMYK, 4);
         vm->DefineNative("ColorToHSL", ColorToHSL, 3);
         vm->DefineNative("ColorFromHSL", ColorFromHSL, 3);
-        vm->DefineNative("ColorInvert", ColorInvert, 3);
-        vm->DefineNative("ColorLighten", ColorLighten, 4);
-        vm->DefineNative("ColorDarken", ColorDarken, 4);
         vm->DefineNative("BinaryToDecimal", BinaryToDecimal, 1);
         vm->DefineNative("DecimalToBinary", DecimalToBinary, 1);
         vm->DefineNative("HexToDecimal", HexToDecimal, 1);
@@ -1208,14 +1183,7 @@ namespace Conqueror::CQS
         vm->DefineNative("Mat3Determinant", Mat3Determinant, 1);
         vm->DefineNative("Mat3Transpose", Mat3Transpose, 1);
         vm->DefineNative("Mat3Multiply", Mat3Multiply, 2);
-        vm->DefineNative("QuatCreate", QuatCreate, 4);
         vm->DefineNative("QuatIdentity", QuatIdentity, 0);
-        vm->DefineNative("QuatMultiply", QuatMultiply, 2);
-        vm->DefineNative("QuatInverse", QuatInverse, 1);
-        vm->DefineNative("QuatNormalize", QuatNormalize, 1);
-        vm->DefineNative("QuatSlerp", QuatSlerp, 3);
-        vm->DefineNative("QuatToEuler", QuatToEuler, 1);
-        vm->DefineNative("QuatFromEuler", QuatFromEuler, 3);
 
         // ── Phase 8 ──
         vm->DefineNative("JSONStringify", JSONStringify, 1);
@@ -1316,9 +1284,6 @@ namespace Conqueror::CQS
         vm->DefineNative("MathGradientDescent", MathGradientDescent, 1);
         vm->DefineNative("MathStatNormalPDF", MathStatNormalPDF, 3);
         vm->DefineNative("MathFractalMandelbrot", MathFractalMandelbrot, 3);
-
-        vm->DefineNative("CryptoBase32Encode", CryptoBase32Encode, 1);
-        vm->DefineNative("CryptoBase32Decode", CryptoBase32Decode, 1);
 
         // Physics queries, character, joints, component fields, the entity API
         RegisterPhysicsNatives(vm);
