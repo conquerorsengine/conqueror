@@ -943,6 +943,8 @@ namespace Conqueror
         // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening
         // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
+        // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
+        const char* taaProgramLabel = "TAA program: full (TAA)";
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
@@ -952,7 +954,10 @@ namespace Conqueror
             {
                 auto quietShader = PostProcess::GetShader(stillQuiet ? "TAAStill" : "TAAMove");
                 if (Valid(quietShader))
+                {
                     shader = quietShader;
+                    taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
+                }
             }
         }
         shader->Bind();
@@ -1160,7 +1165,10 @@ namespace Conqueror
         shader->SetMat4("u_ViewProjNow", camera.Projection * camera.View);
         BindTexture(8, prevDepth ? m_PrevDepth : 0);
         BindTexture(9, m_TAACoverage[m_HistoryIndex].Texture);
-        PostProcess::DrawFullscreenQuad();
+        {
+            CQ_PROFILE_GPU(taaProgramLabel);
+            PostProcess::DrawFullscreenQuad();
+        }
         Renderer::GetStats().PostProcessPasses++;
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
