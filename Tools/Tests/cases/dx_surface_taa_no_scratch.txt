@@ -1,0 +1,14 @@
+# template: fps
+# Liste 4 item 2 (the HD 620 laptop, Direct3D 11): the TAA programs of an ordinary frame and the surface shader hold no array that a loop indexes. Direct3D's
+# compiler puts such an array into "indexable" registers, slow memory on Intel's and AMD's GPUs, and every pixel pays for it even when the code that uses it
+# does not run. TAAStill had 24 of them, TAAMove 32 (the Lanczos weights of the history sample, the flags of the eight axis samples), PBR 41 (the eight nearest
+# light probes, their spherical harmonics, the light profile's samples). Checks the compiled pixel shaders on Direct3D (Wine with DXVK locally, the
+# Windows probe); on other back ends it passes
+timeout 900
+wait_until 60000 layout_settled
+gpu compile_all_shaders
+wait 5
+gpu expect_dx_shader TAAStill max_arrays 0
+gpu expect_dx_shader TAAMove max_arrays 0
+gpu expect_dx_shader PBR max_arrays 0
+quit
