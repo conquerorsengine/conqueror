@@ -152,7 +152,10 @@ def restore_layout():
         with open(LAYOUT, "wb") as f:
             f.write(LAYOUT_AT_START)
     elif os.path.isfile(LAYOUT):
-        os.remove(LAYOUT)
+        try:
+            os.remove(LAYOUT)
+        except FileNotFoundError:
+            pass   # another worker of this run (-j) removed it between the two lines
 
 
 def bash_exe():
