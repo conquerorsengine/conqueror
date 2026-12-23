@@ -1,0 +1,28 @@
+# template: fps
+# Liste 6 item 1 (the user's image of 23 December): the search box of the Hierarchy "+" menu and of Add Component opened blue-selected
+# (ImGui's keyboard navigation frame): ImGui::SetKeyboardFocusHere counts as navigation and InputText showed the frame. The frame now shows
+# only after a navigation key (ImGuiLayer: KeepNavCursorForNavigationKeys); typing still goes into the box and the arrow keys still show it.
+# Old build: the "+" menu's box blue at frame 74 (nav cursor visible)
+timeout 200
+wait 60
+click 30 176
+wait 5
+screenshot {work}/plus_open.png
+expect_nav_cursor hidden
+key DownArrow
+wait 5
+expect_nav_cursor visible
+key Escape
+wait 30
+entity create Zz
+wait 10
+click_item "##HierarchySearch"
+type Zz
+wait 15
+click_item "##Zz"
+wait 20
+click_item "+  Add Component"
+wait 5
+screenshot {work}/ac_open.png
+expect_nav_cursor hidden
+quit

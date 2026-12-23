@@ -164,6 +164,34 @@ namespace Conqueror
 
     namespace
     {
+        // Liste 6 item 1: ImGui's keyboard navigation frame (a blue frame around the focused widget) only after a navigation key. A field
+        // focused by the program (ImGui::SetKeyboardFocusHere: the search box of Add Component, of the Hierarchy "+" menu and of the
+        // other search popups when they open) counts as activated by navigation, and InputText then made the frame visible: the search
+        // box opened blue-selected. Typing still goes into the focused field; the arrow keys, Tab, Page Up / Down, Home / End and a gamepad
+        // still show the frame (378: add_component_hover_no_nav)
+        bool s_NavCursorWasVisible = false;
+        int s_LastNavKeyFrame = -1000;
+        void KeepNavCursorForNavigationKeys()
+        {
+            ImGuiContext* g = ImGui::GetCurrentContext();
+            if (!g)
+                return;
+            static const ImGuiKey navKeys[] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Tab,
+                                                ImGuiKey_PageUp, ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End,
+                                                ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight,
+                                                ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight };
+            for (ImGuiKey k : navKeys)
+                if (ImGui::IsKeyDown(k))
+                    s_LastNavKeyFrame = ImGui::GetFrameCount();
+            // The navigation move a key starts is applied in the next frame(s): a few frames of grace after the key
+            if (g->NavCursorVisible && !s_NavCursorWasVisible && ImGui::GetFrameCount() - s_LastNavKeyFrame > 3)
+                ImGui::SetNavCursorVisible(false);
+            s_NavCursorWasVisible = g->NavCursorVisible;
+        }
+    }
+
+    namespace
+    {
         bool s_DisplayOverride = false;
         ImVec2 s_OverrideSize, s_OverrideScale;
     }
@@ -177,6 +205,7 @@ namespace Conqueror
 
     void ImGuiLayer::EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA)
     {
+        KeepNavCursorForNavigationKeys();
         ImGui::Render();
         GLFWwindow* target = static_cast<GLFWwindow*>(nativeWindow);
         GLFWwindow* previous = glfwGetCurrentContext();
@@ -237,6 +266,7 @@ namespace Conqueror
         io.DisplaySize = ImVec2((float)app.GetWindow().GetWidth(), (float)app.GetWindow().GetHeight());
 
         // Rendering
+        KeepNavCursorForNavigationKeys();
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
