@@ -1,5 +1,5 @@
 #language GLSL
-// Bloom: 0 = prefilter (soft threshold + Karis average), 1 = downsample (13-tap), 2 = upsample (3x3 tent)
+// Bloom: 0 = prefilter (soft threshold + Karis average), 1 = downsample (13-tap), 2 = upsample (3x3 tent in four samples)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -79,17 +79,18 @@ void main()
     }
     else
     {
-        vec2 t = u_TexelSize;
-        vec3 sum = texture(u_Source, v_UV + vec2(-t.x, -t.y)).rgb;
-        sum += texture(u_Source, v_UV + vec2(0.0, -t.y)).rgb * 2.0;
-        sum += texture(u_Source, v_UV + vec2(t.x, -t.y)).rgb;
-        sum += texture(u_Source, v_UV + vec2(-t.x, 0.0)).rgb * 2.0;
-        sum += texture(u_Source, v_UV).rgb * 4.0;
-        sum += texture(u_Source, v_UV + vec2(t.x, 0.0)).rgb * 2.0;
-        sum += texture(u_Source, v_UV + vec2(-t.x, t.y)).rgb;
-        sum += texture(u_Source, v_UV + vec2(0.0, t.y)).rgb * 2.0;
-        sum += texture(u_Source, v_UV + vec2(t.x, t.y)).rgb;
-        vec3 upsampled = sum / 16.0;
+        // The 3x3 tent of bilinear samples (1 2 1 along each axis) gives the four texels around the pixel along an axis the weights 1-f, 2-f, 1+f, f
+        // (over 4; f: the place between the two middle ones). Each pair of them is one bilinear sample between the two texels: four samples
+        // give exactly what the nine gave
+        vec2 p = v_UV / u_TexelSize - 0.5;
+        vec2 base = floor(p);
+        vec2 f = p - base;
+        vec2 low = (base - 0.5 + (2.0 - f) / (3.0 - 2.0 * f)) * u_TexelSize;
+        vec2 high = (base + 1.5 + f / (1.0 + 2.0 * f)) * u_TexelSize;
+        vec2 w = 0.75 - 0.5 * f;   // the share of the low pair
+        vec3 upper = mix(texture(u_Source, vec2(high.x, low.y)).rgb, texture(u_Source, low).rgb, w.x);
+        vec3 lower = mix(texture(u_Source, high).rgb, texture(u_Source, vec2(low.x, high.y)).rgb, w.x);
+        vec3 upsampled = mix(lower, upper, w.y);
         vec3 current = texture(u_Higher, v_UV).rgb;
         FragColor = vec4(mix(current, upsampled, u_Scatter), 1.0);
     }
