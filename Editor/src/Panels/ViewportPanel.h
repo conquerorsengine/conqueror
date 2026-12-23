@@ -1,4 +1,5 @@
 #pragma once
+#include "UndoRedo/EditorCommand.h"
 
 #include <vector>
 
@@ -152,6 +153,12 @@ namespace Conqueror::Editor
         // preview object does not count); the object is placed so its bounding box sits on the surface
         bool PlacementPoint(const ImVec2& screenPos, glm::vec3& point, glm::vec3& normal);
         void PlaceOnSurface(Entity e, const glm::vec3& point, const glm::vec3& normal);
+        // Liste 6 item 5 (EditorState Collisions, like Roblox Studio): dragging an object, or the move gizmo's centre, keeps it on the
+        // surface under the cursor; the move arrows stop where the selection touches another object
+        bool CanSurfaceDrag() const;
+        void BeginSurfaceDrag(Entity grabbed);
+        void UpdateSurfaceDrag();
+        float CollisionMoveFraction(const glm::vec3& worldDelta);
         void ClearPlacementPreview(bool destroy);
 
         void DrawToolbar();
@@ -254,6 +261,10 @@ namespace Conqueror::Editor
         std::string m_PlaceId;
         std::vector<Entity> m_PlaceRoots;
         std::vector<uint32_t> m_PlaceIgnore;
+        bool m_SurfaceDrag = false;
+        bool m_SurfaceDragArmed = false;
+        uint32_t m_SurfaceDragGrabbed = 0;
+        std::vector<MoveEntitiesCommand::Move> m_SurfaceDragMoves;
         int m_PlaceSeenFrame = -10;                     // the previous frame's selection (to find the object whose selection was cleared)
         std::vector<std::pair<uint32_t, int>> m_DeselectedGizmos;  // the object whose selection was cleared, the number of frames to report it to TAA as moving   // the left / right / middle button was pressed inside the view (mouse navigation only then)
 

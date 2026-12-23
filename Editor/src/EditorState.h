@@ -132,6 +132,12 @@ namespace Conqueror::Editor
         void SetSnapEnabled(bool enabled) { m_SnapEnabled = enabled; }
         bool IsSnapEnabled() const { return m_SnapEnabled; }
         
+        // Liste 6 item 5 (like Roblox Studio's Collisions): moved objects stay out of other objects. Dragging an object (or the move
+        // gizmo's centre) puts it on the surface under the cursor; the move arrows stop where the object touches another one. Off: the old
+        // free move through objects
+        void SetCollisionsEnabled(bool enabled) { m_CollisionsEnabled = enabled; }
+        bool IsCollisionsEnabled() const { return m_CollisionsEnabled; }
+
         void SetSnapValue(float value) { m_SnapValue = value; }
         float GetSnapValue() const { return m_SnapValue; }
 
@@ -179,6 +185,7 @@ namespace Conqueror::Editor
 
         // Snap
         bool m_SnapEnabled = false;
+        bool m_CollisionsEnabled = true;
         float m_SnapValue = 0.5f;
 
         // Undo/Redo

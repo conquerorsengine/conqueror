@@ -1,0 +1,48 @@
+# template: fps
+# Liste 6 item 5 (the user's image of 23 December: a cube moved with the arrow sank into the floor): with Collide on (the default, like Roblox
+# Studio's Collisions) the move arrow stops where the cube touches the floor, a cube already half in the floor cannot be pushed deeper,
+# dragging the gizmo's centre keeps the cube on the floor, dragging the cube itself (Select tool) onto another cube puts it on that cube's
+# top, one undo step per drag; with Collide off the arrow moves through the floor as before. The Cube primitive is 2 m (resting at y = 1)
+timeout 300
+wait 60
+focus Viewport
+camera 16 22 30 8 1 10
+create_primitive Cube A 8 1 10
+create_primitive Cube B 12 1 10
+create_primitive Cube C 4 0.5 12
+wait 10
+select A
+wait 10
+gizmo_drag y -260
+wait 20
+expect_position A y above 0.99
+gizmo_drag center -60 60
+wait 20
+expect_position A y above 0.99
+expect_position A y below 1.01
+select C
+wait 10
+gizmo_drag y -200
+wait 20
+expect_position C y above 0.49
+select A
+wait 10
+key q
+wait 5
+drag_entity A B
+wait 20
+expect_position A y above 2.99
+expect_position A y below 3.01
+undo
+wait 10
+expect_position A y above 0.99
+expect_position A y below 1.01
+key w
+wait 5
+collisions off
+gizmo_drag y -260
+wait 20
+expect_position A y below 0.5
+collisions on
+screenshot {work}/end.png
+quit

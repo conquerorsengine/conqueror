@@ -86,6 +86,7 @@
 #include "Addons/AddonHost.h"
 #include "Addons/AddonManager.h"
 #include "UndoRedo/SceneSnapshotCommand.h"
+#include "Scene/ScenePicking.h"
 #include "UI/IconNames.h"
 #include "Core/Input/GameInput.h"
 #include "Core/Base/Version.h"
@@ -2560,6 +2561,12 @@ namespace Conqueror::Editor
             bool snap = editorState.IsSnapEnabled();
             if (RibbonButton(ICON_FA_MAGNET, "Snap", "Grid snapping (hold Ctrl to toggle while dragging)", snap))
                 editorState.SetSnapEnabled(!snap);
+            ImGui::SameLine();
+            bool collisions = editorState.IsCollisionsEnabled();
+            if (RibbonButton(ICON_FA_CUBES_STACKED, "Collide", "Collisions: moved objects stay out of other objects. Dragging an object or the move "
+                             "gizmo's centre puts it on the surface under the cursor, the move arrows stop where it touches another object "
+                             "(like Roblox Studio). Off: objects move freely through each other", collisions))
+                editorState.SetCollisionsEnabled(!collisions);
             ImGui::SameLine();
             ImGui::BeginGroup();
             ImGui::Dummy(ImVec2(0, 8));
@@ -12482,6 +12489,16 @@ namespace Conqueror::Editor
             const glm::mat4 vp = cam.GetViewProjection();
             const glm::mat4& world = e.GetComponent<TransformComponent>().WorldTransform;
             const glm::vec3 p = glm::vec3(world[3]);
+            if (a[1] == "center")
+            {
+                // gizmo_drag center <dx> <dy>: presses the move gizmo's centre and drags it by (dx, dy) pixels (Liste 6 item 5)
+                if (a.size() < 4) { err = "gizmo_drag center <dx> <dy>"; return false; }
+                const glm::vec4 c = vp * glm::vec4(p, 1.0f);
+                const glm::vec2 n = glm::vec2(c) / c.w;
+                const glm::vec2 s0(b[0].x + (n.x * 0.5f + 0.5f) * size.x, b[0].y + (0.5f - n.y * 0.5f) * size.y);
+                Automation::QueueMouseDrag(s0.x, s0.y, s0.x + std::stof(a[2]), s0.y + std::stof(a[3]), 24, 0);
+                return true;
+            }
             const int axis = a[1] == "y" ? 1 : (a[1] == "z" ? 2 : 0);
             glm::vec3 dir(0.0f);
             dir[axis] = 1.0f;
@@ -12499,6 +12516,40 @@ namespace Conqueror::Editor
             const float pixels = std::stof(a[2]);
             const glm::vec2 grab = s0 + sd * 30.0f;   // the viewport bounds are already absolute screen coordinates
             Automation::QueueMouseDrag(grab.x, grab.y, grab.x + sd.x * pixels, grab.y + sd.y * pixels, 24, 0);
+            return true;
+        });
+        // drag_entity <name> <target name>: presses the named object (the middle of its bounds on screen) and drags it onto the top of
+        // the target object; collisions <on|off>: the Collide toggle of the ribbon (Liste 6 item 5)
+        Automation::RegisterCommand("drag_entity", [this](const Args& a, std::string& err) {
+            if (a.size() < 3 || !m_ViewportPanel || !m_ActiveScene) { err = "drag_entity <name> <target name>"; return false; }
+            auto find = [&](const std::string& name) {
+                Entity found{};
+                m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == name) found = Entity{ id, m_ActiveScene.get() }; });
+                return found;
+            };
+            Entity e = find(a[1]), t = find(a[2]);
+            if (!e || !t) { err = "entity not found"; return false; }
+            const glm::vec2* b = EditorState::Get().GetViewportBounds();
+            const glm::vec2 size = b[1] - b[0];
+            const glm::mat4 vp = m_ViewportPanel->GetEditorCamera().GetViewProjection();
+            auto toScreen = [&](const glm::vec3& w) {
+                const glm::vec4 c = vp * glm::vec4(w, 1.0f);
+                const glm::vec2 n = glm::vec2(c) / c.w;
+                return glm::vec2(b[0].x + (n.x * 0.5f + 0.5f) * size.x, b[0].y + (0.5f - n.y * 0.5f) * size.y);
+            };
+            auto top = [&](Entity x) {
+                glm::vec3 lo(0.0f), hi(0.0f);
+                ScenePicking::GetLocalBounds(x, lo, hi);
+                const glm::mat4& w = x.GetComponent<TransformComponent>().WorldTransform;
+                return glm::vec3(w * glm::vec4(0.5f * (lo.x + hi.x), hi.y, 0.5f * (lo.z + hi.z), 1.0f));
+            };
+            const glm::vec2 from = toScreen(top(e) - glm::vec3(0.0f, 0.05f, 0.0f)), to = toScreen(top(t));
+            Automation::QueueMouseDrag(from.x, from.y, to.x, to.y, 24, 0);
+            return true;
+        });
+        Automation::RegisterCommand("collisions", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "collisions <on|off>"; return false; }
+            EditorState::Get().SetCollisionsEnabled(a[1] == "on");
             return true;
         });
         // skybox <equirect hdr/png path | none>: loads a sky as in the Lighting panel

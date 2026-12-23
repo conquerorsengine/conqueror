@@ -783,6 +783,7 @@ namespace Conqueror::Editor
         {
             DrawGizmo();
             HandlePicking();
+            UpdateSurfaceDrag();
             Handle2DDrag();
         }
         else
@@ -1520,6 +1521,22 @@ namespace Conqueror::Editor
             snapValue = 15.0f;
         float snapValues[3] = { snapValue, snapValue, snapValue };
         ImGuizmo::MODE mode = (es.GetGizmoMode() == GizmoMode::World && m_GizmoType != ImGuizmo::SCALE) ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
+        // Liste 6 item 5: pressing the move gizmo's centre (Collide on) drags the object over the surfaces under the cursor, like
+        // dragging the object itself; the gizmo is disabled while that drag lasts
+        if (m_GizmoType == ImGuizmo::TRANSLATE && CanSurfaceDrag() && !m_SurfaceDrag && m_ImageHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)
+            && !ImGui::GetIO().KeyAlt && m_ViewportSize.x > 0.0f && m_ViewportSize.y > 0.0f)
+        {
+            const glm::vec4 c = cameraProjection * cameraView * glm::vec4(glm::vec3(transform[3]), 1.0f);
+            if (c.w > 1e-6f)
+            {
+                const glm::vec2 ndc = glm::vec2(c) / c.w;
+                const ImVec2 centre(m_ViewportBounds[0].x + (ndc.x * 0.5f + 0.5f) * m_ViewportSize.x,
+                                    m_ViewportBounds[0].y + (0.5f - ndc.y * 0.5f) * m_ViewportSize.y);
+                const ImVec2 mouse = ImGui::GetMousePos();
+                if ((mouse.x - centre.x) * (mouse.x - centre.x) + (mouse.y - centre.y) * (mouse.y - centre.y) <= 10.0f * 10.0f)
+                    BeginSurfaceDrag(primaryEntity);
+            }
+        }
         ImGuizmo::Manipulate(glm::value_ptr(cameraView), glm::value_ptr(cameraProjection),
                              (ImGuizmo::OPERATION)operation, mode, glm::value_ptr(transform), nullptr, snap ? snapValues : nullptr);
 
@@ -1534,6 +1551,16 @@ namespace Conqueror::Editor
         glm::vec3 oldPos, oldRot, oldScale;
         ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(oldLocalTransform), glm::value_ptr(oldPos), glm::value_ptr(oldRot), glm::value_ptr(oldScale));
 
+        // Liste 6 item 5: with Collide on the move arrows / planes stop where the selection touches another object (it never goes into
+        // the floor or another cube; objects already inside each other may move out)
+        if (!is2D && (m_GizmoType == ImGuizmo::TRANSLATE || m_GizmoType == kGizmoRect) && EditorState::Get().IsCollisionsEnabled()
+            && EditorState::Get().IsEditing())
+        {
+            const glm::vec3 worldDelta = glm::vec3(transform[3]) - glm::vec3((parentTransform * oldLocalTransform)[3]);
+            const float t = CollisionMoveFraction(worldDelta);
+            if (t < 1.0f)
+                position = oldPos + (position - oldPos) * t;
+        }
         glm::vec3 deltaPos = position - oldPos;
         glm::vec3 deltaRot = rotation - oldRot;
         glm::vec3 deltaScale = scale - oldScale;
@@ -1705,6 +1732,213 @@ namespace Conqueror::Editor
         tc.Position = point + offset;
     }
 
+    namespace
+    {
+        // The world axis-aligned box of an entity's visual bounds (false: none, e.g. a light, a camera, a sound)
+        bool WorldBounds(Entity e, glm::vec3& mn, glm::vec3& mx)
+        {
+            glm::vec3 lo, hi;
+            if (!e || !e.HasComponent<TransformComponent>() || !ScenePicking::GetLocalBounds(e, lo, hi))
+                return false;
+            const glm::mat4& w = e.GetComponent<TransformComponent>().WorldTransform;
+            mn = glm::vec3(std::numeric_limits<float>::max());
+            mx = -mn;
+            for (int k = 0; k < 8; ++k)
+            {
+                const glm::vec3 c((k & 1) ? hi.x : lo.x, (k & 2) ? hi.y : lo.y, (k & 4) ? hi.z : lo.z);
+                const glm::vec3 p = glm::vec3(w * glm::vec4(c, 1.0f));
+                mn = glm::min(mn, p);
+                mx = glm::max(mx, p);
+            }
+            return true;
+        }
+
+        void CollectTree(Entity e, std::vector<uint32_t>& out)
+        {
+            out.push_back((uint32_t)e);
+            for (Entity c : e.GetChildren())
+                CollectTree(c, out);
+        }
+    }
+
+    bool ViewportPanel::CanSurfaceDrag() const
+    {
+        return m_Context && EditorState::Get().IsCollisionsEnabled() && EditorState::Get().IsEditing() && !m_EditorCamera.Is2D()
+               && (m_GizmoType == ImGuizmo::TRANSLATE || m_GizmoType == -1);
+    }
+
+    void ViewportPanel::BeginSurfaceDrag(Entity grabbed)
+    {
+        if (!grabbed || !grabbed.HasComponent<TransformComponent>() || grabbed.GetParent())
+            return;
+        auto& state = EditorState::Get();
+        bool selected = false;
+        for (Entity e : state.GetSelectedEntities())
+            selected = selected || e == grabbed;
+        if (!selected)
+        {
+            // Like Roblox Studio: pressing on an object and dragging selects it and moves it
+            if (m_SelectionCallback)
+                m_SelectionCallback(grabbed, false);
+            else
+                state.SelectEntity(grabbed);
+            m_SelectedEntity = state.GetSelectedEntity();
+        }
+        m_SurfaceDragGrabbed = (uint32_t)grabbed;
+        m_SurfaceDragMoves.clear();
+        m_PlaceIgnore.clear();   // the moved objects are not surfaces for themselves
+        bool hasGrabbed = false;
+        for (Entity e : state.GetSelectedEntities())
+        {
+            if (!e || !e.HasComponent<TransformComponent>())
+                continue;
+            CollectTree(e, m_PlaceIgnore);
+            if (!e.GetParent())   // the top-level objects move; children follow their parents
+            {
+                const glm::vec3 p = e.GetComponent<TransformComponent>().Position;
+                m_SurfaceDragMoves.push_back({ e, p, p });
+                hasGrabbed = hasGrabbed || e == grabbed;
+            }
+        }
+        if (!hasGrabbed)
+        {
+            m_SurfaceDragMoves.clear();
+            m_PlaceIgnore.clear();
+            return;
+        }
+        m_SurfaceDrag = true;
+        ImGuizmo::Enable(false);   // the gizmo does not move the object at the same time
+    }
+
+    void ViewportPanel::UpdateSurfaceDrag()
+    {
+        if (!m_SurfaceDrag)
+            return;
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) || !m_Context)
+        {
+            // Released: one undo step for the whole drag
+            m_SurfaceDrag = false;
+            ImGuizmo::Enable(true);
+            m_PlaceIgnore.clear();
+            bool moved = false;
+            for (auto& m : m_SurfaceDragMoves)
+                if (m.Target && m.Target.HasComponent<TransformComponent>())
+                {
+                    m.To = m.Target.GetComponent<TransformComponent>().Position;
+                    moved = moved || m.To != m.From;
+                }
+            if (moved)
+                UndoRedoManager::Get().Execute(std::make_shared<MoveEntitiesCommand>(m_SurfaceDragMoves));
+            m_SurfaceDragMoves.clear();
+            return;
+        }
+        if (!m_Context->m_Registry.valid((entt::entity)m_SurfaceDragGrabbed))
+            return;
+        Entity grabbed{ (entt::entity)m_SurfaceDragGrabbed, m_Context.get() };
+        glm::vec3 point(0.0f), normal(0.0f, 1.0f, 0.0f);
+        if (!grabbed.HasComponent<TransformComponent>() || !PlacementPoint(ImGui::GetMousePos(), point, normal))
+            return;
+        auto& tc = grabbed.GetComponent<TransformComponent>();
+        const glm::vec3 before = tc.Position;
+        PlaceOnSurface(grabbed, point, normal);
+        // Snap: along the surface in snap steps (the object stays on the surface)
+        auto& es = EditorState::Get();
+        if (es.IsSnapEnabled() != ImGui::GetIO().KeyCtrl)
+        {
+            const float step = std::max(es.GetSnapValue(), 0.01f);
+            const glm::vec3 an = glm::abs(normal);
+            const int axis = (an.x > an.y && an.x > an.z) ? 0 : (an.y > an.z ? 1 : 2);
+            for (int i = 0; i < 3; ++i)
+                if (i != axis)
+                    tc.Position[i] = std::round(tc.Position[i] / step) * step;
+        }
+        const glm::vec3 delta = tc.Position - before;
+        for (auto& m : m_SurfaceDragMoves)
+            if (m.Target && m.Target != grabbed && m.Target.HasComponent<TransformComponent>())
+                m.Target.GetComponent<TransformComponent>().Position += delta;
+    }
+
+    float ViewportPanel::CollisionMoveFraction(const glm::vec3& delta)
+    {
+        if (!m_Context || glm::dot(delta, delta) < 1e-12f)
+            return 1.0f;
+        std::vector<uint32_t> moving;
+        glm::vec3 amin(std::numeric_limits<float>::max()), amax(-std::numeric_limits<float>::max());
+        bool any = false;
+        for (Entity e : EditorState::Get().GetSelectedEntities())
+        {
+            if (!e)
+                continue;
+            const size_t from = moving.size();
+            CollectTree(e, moving);
+            for (size_t i = from; i < moving.size(); ++i)
+            {
+                glm::vec3 mn, mx;
+                if (WorldBounds(Entity{ (entt::entity)moving[i], m_Context.get() }, mn, mx))
+                {
+                    amin = glm::min(amin, mn);
+                    amax = glm::max(amax, mx);
+                    any = true;
+                }
+            }
+        }
+        if (!any)
+            return 1.0f;
+        constexpr float eps = 1e-4f;
+        float t = 1.0f;
+        auto view = m_Context->m_Registry.view<TransformComponent>();
+        for (auto h : view)
+        {
+            if (std::find(moving.begin(), moving.end(), (uint32_t)h) != moving.end() || !m_Context->IsEntityActive(h))
+                continue;
+            glm::vec3 bmin, bmax;
+            if (!WorldBounds(Entity{ h, m_Context.get() }, bmin, bmax))
+                continue;
+            // Already inside each other when the move starts (put there before, or with Collide off; the user's image: a cube half sunk
+            // into the floor): it may move out and along, but not deeper. The axis of the smallest overlap is the contact's direction;
+            // moving toward the other object's centre on it is stopped
+            bool overlap = true;
+            for (int i = 0; i < 3; ++i)
+                overlap = overlap && amax[i] > bmin[i] + eps && amin[i] < bmax[i] - eps;
+            if (overlap)
+            {
+                int axis = 0;
+                float least = std::numeric_limits<float>::max();
+                for (int i = 0; i < 3; ++i)
+                {
+                    const float depth = std::min(amax[i] - bmin[i], bmax[i] - amin[i]);
+                    if (depth < least)
+                    {
+                        least = depth;
+                        axis = i;
+                    }
+                }
+                const float out = (amin[axis] + amax[axis]) > (bmin[axis] + bmax[axis]) ? 1.0f : -1.0f;
+                if (delta[axis] * out < -1e-9f)
+                    t = 0.0f;
+                continue;
+            }
+            // The swept boxes: the part of the move after which they overlap on all three axes (touching faces may slide along)
+            float enter = -std::numeric_limits<float>::max(), leave = std::numeric_limits<float>::max();
+            bool hits = true;
+            for (int i = 0; i < 3 && hits; ++i)
+            {
+                if (std::abs(delta[i]) < 1e-9f)
+                {
+                    hits = amax[i] > bmin[i] + eps && amin[i] < bmax[i] - eps;
+                    continue;
+                }
+                const float t0 = delta[i] > 0.0f ? (bmin[i] - amax[i]) / delta[i] : (bmax[i] - amin[i]) / delta[i];
+                const float t1 = delta[i] > 0.0f ? (bmax[i] - amin[i]) / delta[i] : (bmin[i] - amax[i]) / delta[i];
+                enter = std::max(enter, t0);
+                leave = std::min(leave, t1);
+            }
+            if (hits && enter < leave && leave > 0.0f && enter < t)
+                t = std::max(enter, 0.0f);
+        }
+        return t;
+    }
+
     Entity ViewportPanel::PlaceCreateEntry(const std::string& id, const ImVec2& screenPos)
     {
         if (!m_Context || HierarchyPanel::GetCreatePlacement(id) == HierarchyPanel::CreatePlacement::None)
@@ -1796,20 +2030,35 @@ namespace Conqueror::Editor
         const bool overGizmo = (m_GizmoType != -1 && m_GizmoType != kGizmoRect && EditorState::Get().HasSelection() && (ImGuizmo::IsOver() || ImGuizmo::IsUsing()))
                                || ImGuizmo::IsViewManipulateHovered() || ImGuizmo::IsUsingViewManipulate();
 
-        if (m_ImageHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt && !overGizmo)
+        if (m_ImageHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt && !overGizmo && !m_SurfaceDrag)
         {
             m_PickPending = true;
             m_PickStart = io.MousePos;
+            // Liste 6 item 5: pressing on an object can start dragging it over the surfaces (Collide on, Select / Move tool)
+            m_SurfaceDragArmed = false;
+            if (CanSurfaceDrag() && !io.KeyCtrl && !io.KeyShift)
+            {
+                Entity h = PickAt(io.MousePos);
+                if (h && h.HasComponent<TransformComponent>() && !h.GetParent())
+                {
+                    m_SurfaceDragArmed = true;
+                    m_SurfaceDragGrabbed = (uint32_t)h;
+                }
+            }
         }
 
         if (!m_PickPending)
             return;
 
-        // If a drag happens (camera / gizmo) the selection is cancelled
+        // If a drag happens (camera / gizmo) the selection is cancelled; a drag that began on an object moves it (Collide on)
         ImVec2 d(io.MousePos.x - m_PickStart.x, io.MousePos.y - m_PickStart.y);
         if (d.x * d.x + d.y * d.y > 16.0f || ImGuizmo::IsUsing())
         {
             m_PickPending = false;
+            if (m_SurfaceDragArmed && !ImGuizmo::IsUsing() && ImGui::IsMouseDown(ImGuiMouseButton_Left) && m_Context
+                && m_Context->m_Registry.valid((entt::entity)m_SurfaceDragGrabbed))
+                BeginSurfaceDrag(Entity{ (entt::entity)m_SurfaceDragGrabbed, m_Context.get() });
+            m_SurfaceDragArmed = false;
             return;
         }
 

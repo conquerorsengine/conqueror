@@ -110,6 +110,20 @@ namespace Conqueror::Editor
         bool m_Created = false;
     };
 
+    // Liste 6 item 5: one undo step for a drag that moved several objects (the Viewport's surface drag); positions only
+    class MoveEntitiesCommand : public EditorCommand
+    {
+    public:
+        struct Move { Entity Target; glm::vec3 From{ 0.0f }; glm::vec3 To{ 0.0f }; };
+        explicit MoveEntitiesCommand(std::vector<Move> moves) : m_Moves(std::move(moves)) {}
+        void Execute() override;
+        void Unexecute() override;
+        std::string GetDescription() const override { return "Move"; }
+
+    private:
+        std::vector<Move> m_Moves;
+    };
+
     class ModifyTransformCommand : public EditorCommand
     {
     public:

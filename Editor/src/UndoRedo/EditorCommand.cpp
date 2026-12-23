@@ -189,6 +189,20 @@ namespace Conqueror::Editor
         m_Created = false;
     }
 
+    void MoveEntitiesCommand::Execute()
+    {
+        for (auto& m : m_Moves)
+            if (m.Target && m.Target.HasComponent<TransformComponent>())
+                m.Target.GetComponent<TransformComponent>().Position = m.To;
+    }
+
+    void MoveEntitiesCommand::Unexecute()
+    {
+        for (auto& m : m_Moves)
+            if (m.Target && m.Target.HasComponent<TransformComponent>())
+                m.Target.GetComponent<TransformComponent>().Position = m.From;
+    }
+
     ModifyTransformCommand::ModifyTransformCommand(Entity entity, const TransformComponent& oldTransform, const TransformComponent& newTransform)
         : m_Entity(entity), m_OldTransform(oldTransform), m_NewTransform(newTransform) {}
 
