@@ -3,9 +3,11 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <limits>
 
 namespace Conqueror::Archive
 {
@@ -39,18 +41,68 @@ namespace Conqueror::Archive
             std::snprintf(dst, width, "%0*llo", (int)width - 1, (unsigned long long)value);
         }
 
-        uint64_t ParseOctal(const char* s, size_t width)
+        constexpr uint64_t kMaxEntrySize = 1ull << 32;
+        constexpr uint64_t kMaxLongLinkSize = 65536;
+        constexpr size_t kStreamChunkSize = 65536;
+
+        bool ParseOctal(const char* s, size_t width, uint64_t& value, bool requireDigit)
         {
-            uint64_t v = 0;
-            for (size_t i = 0; i < width && s[i]; ++i)
+            value = 0;
+            size_t i = 0;
+            while (i < width && s[i] == ' ')
+                ++i;
+            bool hasDigit = false;
+            while (i < width && s[i] >= '0' && s[i] <= '7')
             {
-                if (s[i] == ' ')
-                    continue;
-                if (s[i] < '0' || s[i] > '7')
-                    break;
-                v = v * 8 + (uint64_t)(s[i] - '0');
+                if (value > (std::numeric_limits<uint64_t>::max() / 8))
+                    return false;
+                value = value * 8 + (uint64_t)(s[i] - '0');
+                hasDigit = true;
+                ++i;
             }
-            return v;
+            while (i < width)
+            {
+                if (s[i] != '\0' && s[i] != ' ')
+                    return false;
+                ++i;
+            }
+            return hasDigit || !requireDigit;
+        }
+
+        bool IsZeroBlock(const Header& h)
+        {
+            const auto* bytes = reinterpret_cast<const unsigned char*>(&h);
+            for (size_t i = 0; i < sizeof(h); ++i)
+                if (bytes[i] != 0)
+                    return false;
+            return true;
+        }
+
+        bool VerifyHeaderChecksum(const Header& h)
+        {
+            uint64_t expected = 0;
+            if (!ParseOctal(h.Checksum, sizeof(h.Checksum), expected, true))
+                return false;
+            const auto* ubytes = reinterpret_cast<const unsigned char*>(&h);
+            const auto* sbytes = reinterpret_cast<const signed char*>(&h);
+            const size_t ckStart = offsetof(Header, Checksum);
+            const size_t ckEnd = ckStart + sizeof(h.Checksum);
+            uint64_t unsignedSum = 0;
+            int64_t signedSum = 0;
+            for (size_t i = 0; i < sizeof(h); ++i)
+            {
+                if (i >= ckStart && i < ckEnd)
+                {
+                    unsignedSum += static_cast<unsigned char>(' ');
+                    signedSum += static_cast<signed char>(' ');
+                }
+                else
+                {
+                    unsignedSum += ubytes[i];
+                    signedSum += sbytes[i];
+                }
+            }
+            return expected == unsignedSum || (signedSum >= 0 && expected == static_cast<uint64_t>(signedSum));
         }
 
         // Long paths: ustar prefix (155) + name (100); longer ones via GNU "././@LongLink"
@@ -108,16 +160,24 @@ namespace Conqueror::Archive
             return true;
         }
 
-        bool ReadAll(gzFile f, void* data, size_t size)
+        // Stream entry bytes in bounded chunks so a crafted header claiming a multi-GiB size cannot allocate
+        // gigabytes upfront before encountering EOF or corruption.
+        bool ReadStreamed(gzFile f, uint64_t expectedSize, std::vector<uint8_t>& out)
         {
-            auto* p = static_cast<char*>(data);
-            while (size > 0)
+            out.clear();
+            if (expectedSize == 0)
+                return true;
+            out.reserve((size_t)std::min<uint64_t>(expectedSize, kStreamChunkSize));
+            std::vector<uint8_t> buf(kStreamChunkSize);
+            uint64_t remaining = expectedSize;
+            while (remaining > 0)
             {
-                const unsigned chunk = (unsigned)std::min<size_t>(size, 1u << 30);
-                if (gzread(f, p, chunk) != (int)chunk)
+                const unsigned chunk = (unsigned)std::min<uint64_t>(remaining, kStreamChunkSize);
+                const int got = gzread(f, buf.data(), chunk);
+                if (got <= 0)
                     return false;
-                p += chunk;
-                size -= chunk;
+                out.insert(out.end(), buf.data(), buf.data() + got);
+                remaining -= (uint64_t)got;
             }
             return true;
         }
@@ -177,19 +237,59 @@ namespace Conqueror::Archive
         for (;;)
         {
             Header h;
-            if (gzread(f, &h, sizeof(h)) != (int)sizeof(h))
+            const int hr = gzread(f, &h, sizeof(h));
+            if (hr < 0)
+            {
+                ok = false;
+                if (error) *error = "corrupt archive " + file;
                 break;
-            if (h.Name[0] == '\0')
+            }
+            if (hr == 0)
+            {
+                int gzerr = Z_OK;
+                gzerror(f, &gzerr);
+                if (gzerr != Z_OK && gzerr != Z_STREAM_END)
+                {
+                    ok = false;
+                    if (error) *error = "corrupt archive " + file;
+                }
+                break;
+            }
+            if (hr != (int)sizeof(h))
+            {
+                ok = false;
+                if (error) *error = "truncated archive " + file;
+                break;
+            }
+            if (IsZeroBlock(h))
                 break;   // end of archive
-            const uint64_t size = ParseOctal(h.Size, sizeof(h.Size));
-            if (size > (1ull << 32))
+            if (!VerifyHeaderChecksum(h))
+            {
+                ok = false;
+                if (error) *error = "corrupt tar header in " + file;
+                break;
+            }
+            uint64_t size = 0;
+            if (!ParseOctal(h.Size, sizeof(h.Size), size, false))
+            {
+                ok = false;
+                if (error) *error = "invalid entry size in " + file;
+                break;
+            }
+            if (size > kMaxEntrySize)
             {
                 ok = false;
                 if (error) *error = "entry too large in " + file;
                 break;
             }
-            std::vector<uint8_t> data((size_t)size);
-            if (size && !ReadAll(f, data.data(), (size_t)size))
+            if (h.Type == 'L' && size > kMaxLongLinkSize)
+            {
+                ok = false;
+                if (error) *error = "long path entry too large in " + file;
+                break;
+            }
+            std::vector<uint8_t> data;
+            if (!ReadStreamed(f, size, data))
             {
                 ok = false;
                 if (error) *error = "truncated archive " + file;
@@ -201,6 +301,7 @@ namespace Conqueror::Archive
                 if (gzread(f, skip, (unsigned)pad) != (int)pad)
                 {
                     ok = false;
+                    if (error) *error = "truncated archive " + file;
                     break;
                 }
             }
@@ -229,7 +330,14 @@ namespace Conqueror::Archive
             e.Data = std::move(data);
             out.push_back(std::move(e));
         }
-        gzclose(f);
+        if (gzclose(f) != Z_OK)
+        {
+            ok = false;
+            if (error && error->empty())
+                *error = "corrupt archive " + file;
+        }
+        if (!ok)
+            out.clear();
         return ok;
     }
 }
