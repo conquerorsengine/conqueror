@@ -1,0 +1,101 @@
+# template: fps
+# With TAA an edge pixel's history comes along with its nearer surface; two errors in it (the user's images 135-149 of 23 December):
+# (1) sprinting up the ramp the sides of the target's post carried the sky down over the dark wall behind it (white sides, ten rows deep): the wide
+# clip box let it through; where the two surfaces slide relative to each other the box now stays within this frame's 3x3. (2) strafing in front of
+# the pyramid the cubes' far edges ran ~0.4 pixels ahead of the real ones (light, wavy edges against the sky): the motion was taken with the
+# nearest sample's depth instead of the surface's depth at the pixel. Compared with SSAA without Temporal Stability, pixels at least 16 levels
+# lighter: beside the post under the wall top 11.0 % -> 0.0 %, at the wall top itself 17.2 % -> 9.6 %, around the cubes' left edges 1.14 % -> 0.87 %
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 10 0.95 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 90
+screenshot_frames {work}/post_ref 80
+key_down LeftShift
+key_down W
+wait 82
+key_up W
+key_up LeftShift
+wait 20
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+entity move Player 10 0.95 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+wait 90
+screenshot_frames {work}/post_taa 80
+key_down LeftShift
+key_down W
+wait 82
+key_up W
+key_up LeftShift
+wait 20
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 11 0.9 3.5
+wait 4
+script set Player@FirstPersonShooter yaw float 102
+script set Player@FirstPersonShooter pitch float -15
+wait 90
+screenshot_frames {work}/cube_ref 80
+key_down A
+wait 40
+key_up A
+key_down D
+wait 40
+key_up D
+wait 20
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+entity move Player 11 0.9 3.5
+wait 4
+script set Player@FirstPersonShooter yaw float 102
+script set Player@FirstPersonShooter pitch float -15
+wait 90
+screenshot_frames {work}/cube_taa 80
+key_down A
+wait 40
+key_up A
+key_down D
+wait 40
+key_up D
+wait 20
+stop
+wait 30
+image_seq_brighter {work}/post_ref {work}/post_taa 71 79 917 457 926 470 diff 16 max 1.5
+image_seq_brighter {work}/post_ref {work}/post_taa 66 79 917 446 926 457 diff 16 max 13
+image_seq_brighter {work}/cube_ref {work}/cube_taa 12 38 1000 280 1180 366 diff 16 max 1.0
+quit

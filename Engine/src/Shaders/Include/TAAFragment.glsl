@@ -272,6 +272,26 @@ float ViewW(vec2 uv, float depth)
     return 1.0 / max(abs(w.w), 1e-8);
 }
 
+// The depth's change per step on the surface of the sample at uv (depth d), 0 when it is not a plane there (the depth buffer is linear in
+// screen space on a plane). Both neighbours with the same change are that plane; otherwise the neighbour towards the pixel (side), then the
+// other one, each confirmed by the sample after it: at a silhouette and past a thin post the next surface is a jump that the sample after
+// it does not continue
+float DepthSlope(vec2 uv, float d, vec2 stepUV, float side)
+{
+    vec2 s = side < 0.0 ? -stepUV : stepUV;
+    float da = texture(u_Depth, uv + s).r, db = texture(u_Depth, uv - s).r;
+    float a = da - d, b = d - db;
+    float g = 0.0;
+    CQ_BRANCH if (abs(a - b) <= 0.25 * min(abs(a), abs(b)) + 2e-7)
+        g = a;
+    else
+    {
+        float a2 = texture(u_Depth, uv + 2.0 * s).r - da, b2 = db - texture(u_Depth, uv - 2.0 * s).r;
+        g = abs(a2 - a) <= 0.25 * abs(a) + 2e-7 ? a : abs(b2 - b) <= 0.25 * abs(b) + 2e-7 ? b : 0.0;
+    }
+    return side < 0.0 ? -g : g;
+}
+
 // Disocclusion (from the previous frame's depth): the pixel's own point (its unjittered place this frame uv, its place in the
 // previous frame prevUV, its distance prevW) was behind a clearly nearer surface in the previous frame (even the farthest of the
 // previous depth's 2x2 footprint is near) and that surface moved at least 1.5 pixels away from this point this frame. The alpha in
@@ -530,7 +550,19 @@ void main()
         // 400; the wall top's roughness, 399)
         CQ_BRANCH if (closestDepth < 1.0)
         {
-            vec4 own = u_InvViewProj * vec4((v_UV + u_JitterUV) * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+            // Liste 6 item 6: with the depth its surface has at this pixel. On a face receding from the camera the nearest sample is up to a pixel
+            // closer (about 1 % on the side faces of the pyramid's cubes at 12 m), so the motion came out as much too large in every frame, and
+            // accumulated the face's silhouette ran ~0.5 pixels ahead of the real one: strafing in front of the pyramid the cubes' far side
+            // edges and top edges showed the sky through them as a light, wavy line (still it matched SSAA). The nearest sample's plane is
+            // continued to this pixel
+            float ownDepth = closestDepth;
+            CQ_BRANCH if (u_CameraStill == 0)
+            {
+                vec2 rel = (v_UV + u_JitterUV - closestUV) / u_Texel;
+                ownDepth += DepthSlope(closestUV, closestDepth, vec2(u_Texel.x, 0.0), rel.x) * rel.x + DepthSlope(closestUV, closestDepth, vec2(0.0, u_Texel.y), rel.y) * rel.y;
+                ownDepth = clamp(ownDepth, 0.0, 0.9999999);
+            }
+            vec4 own = u_InvViewProj * vec4((v_UV + u_JitterUV) * 2.0 - 1.0, ownDepth * 2.0 - 1.0, 1.0);
             vec4 ownPrev = u_PrevViewProj * (own / own.w);
             CQ_BRANCH if (ownPrev.w > 0.0)
                 velocity = v_UV - (ownPrev.xy / ownPrev.w * 0.5 + 0.5);
@@ -1152,8 +1184,40 @@ void main()
     vec3 mean = boxMean;
     vec3 sigma = boxSigma;
     float gamma = mix(1.25, mix(2.5, 4.0, clipTrust), wide);
+    // The two surfaces of an edge pixel sliding relative to each other (parallax, pixels a frame; also the flicker hold's limit below)
+    float parallaxPx = 0.0;
+    CQ_BRANCH if (closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && u_CameraStill == 0)
+    {
+        vec4 qa = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+        vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farDepth * 2.0 - 1.0, 1.0);
+        vec4 pa = u_PrevViewProj * (qa / qa.w);
+        vec4 pb = u_PrevViewProj * (qb / qb.w);
+        parallaxPx = length(((closestUV - (pa.xy / pa.w * 0.5 + 0.5)) - (farUV - (pb.xy / pb.w * 0.5 + 0.5))) / u_Texel);
+    }
+    // A thin gap (between the cubes): both sides of the gap are surrounded by the nearest surface (front faces at the same
+    // distance). The gap slides with the front faces and does not count as edge parallax even if its inside looks deep (in the
+    // gaps on the right the depth of what is behind showed, the gap was not held, and it blinked while walking sideways)
+    CQ_BRANCH if (parallaxPx >= 0.06)
+    {
+        float cw = ViewW(closestUV, closestDepth);
+        bool nr[8];
+        CQ_LOOP for (int k = 0; k < 8 * u_LoopOne; ++k)
+            nr[k] = AxisDepth(k) < 1.0 && abs(ViewW(v_UV, AxisDepth(k)) - cw) < 0.02 * cw + 0.02;
+        // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
+        bool enclosed = ((nr[0] || nr[5]) && (nr[1] || nr[4])) || ((nr[2] || nr[7]) && (nr[3] || nr[6]));
+        CQ_BRANCH if (enclosed)
+            parallaxPx = 0.0;
+    }
+    // Liste 6 items 3 and 6: the history of an edge pixel comes along with its nearer surface, and its background share comes from where that
+    // surface was before: running up the ramp the sides of the target's post carried the sky down over the wall behind it, and the corner of a
+    // pyramid cube carried the sky over the wall's top while strafing. The wide box did not clip it: with a dark post and a grey wall in the
+    // 3x3 the mean + 4 sigma reaches far above both (the post's sides at 104-142 levels ten rows deep, SSAA 78-83). Where the two
+    // surfaces slide relative to each other the box stays within this frame's samples
+    float slide = smoothstep(0.06, 0.25, parallaxPx);
     vec3 lo = mix(max(mean - sigma * gamma, nmin), mean - sigma * gamma, wide);
     vec3 hi = mix(min(mean + sigma * gamma, nmax), mean + sigma * gamma, wide);
+    lo = mix(lo, max(lo, nmin), slide);
+    hi = mix(hi, min(hi, nmax), slide);
     vec3 center = 0.5 * (hi + lo);
     vec3 extent = max(0.5 * (hi - lo), vec3(1e-5));
     vec3 rawHistory = history;
@@ -1263,7 +1327,10 @@ void main()
     // frames in between and flickered); a large change (the muzzle flash light, the blurry history of zooming) is still
     // clipped, no trail or broken patch stays
     CQ_BRANCH if ((settled || calm) && !strongNow)
-        history = clamp(rawHistory, center - extent - vec3(0.04, 0.02, 0.02), center + extent + vec3(0.04, 0.02, 0.02));
+    {
+        vec3 margin = vec3(0.04, 0.02, 0.02) * (1.0 - slide);
+        history = clamp(rawHistory, center - extent - margin, center + extent + margin);
+    }
     // A settled / calm pixel is now clipped (its long accumulation goes on): when the camera stopped the history was kept at
     // 98.5 % without clipping, after zooming in the viewport and stopping the old image stayed as a faint copy for 1-2 seconds,
     // and when firing while standing the muzzle flash light faded differently pixel by pixel and looked broken frame by frame.
@@ -1272,29 +1339,6 @@ void main()
     // intermittently deviating pixel is not clipped. A history that changed once (the flash light, a passing object, zooming) or
     // stays outside in the same direction all the time is clipped. A pixel with two surfaces sliding relative to each other at
     // its edge (the ground / wall behind the cube) or with the sky is not held (a trail would stay)
-    float parallaxPx = 0.0;
-    CQ_BRANCH if (closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && u_CameraStill == 0)
-    {
-        vec4 qa = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
-        vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farDepth * 2.0 - 1.0, 1.0);
-        vec4 pa = u_PrevViewProj * (qa / qa.w);
-        vec4 pb = u_PrevViewProj * (qb / qb.w);
-        parallaxPx = length(((closestUV - (pa.xy / pa.w * 0.5 + 0.5)) - (farUV - (pb.xy / pb.w * 0.5 + 0.5))) / u_Texel);
-    }
-    // A thin gap (between the cubes): both sides of the gap are surrounded by the nearest surface (front faces at the same
-    // distance). The gap slides with the front faces and does not count as edge parallax even if its inside looks deep (in the
-    // gaps on the right the depth of what is behind showed, the gap was not held, and it blinked while walking sideways)
-    CQ_BRANCH if (parallaxPx >= 0.06)
-    {
-        float cw = ViewW(closestUV, closestDepth);
-        bool nr[8];
-        CQ_LOOP for (int k = 0; k < 8 * u_LoopOne; ++k)
-            nr[k] = AxisDepth(k) < 1.0 && abs(ViewW(v_UV, AxisDepth(k)) - cw) < 0.02 * cw + 0.02;
-        // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
-        bool enclosed = ((nr[0] || nr[5]) && (nr[1] || nr[4])) || ((nr[2] || nr[7]) && (nr[3] || nr[6]));
-        CQ_BRANCH if (enclosed)
-            parallaxPx = 0.0;
-    }
     // The flicker test counts a history outside the box by more than 0.01 (as TAAU does): a smooth glossy surface whose view-dependent shading
     // changes while walking (the ArchViz TV screen, Liste 3 items 9 / 11) has a tiny box, and its history sat right at the box's edge: pixels
     // went in and out by fractions of a level, the counter rose in random pixels, those were held unclipped next to clipped neighbours and
@@ -1342,8 +1386,9 @@ void main()
     float perpSpeed = dot(skyDir, skyDir) > 0.01 ? abs(dot(velPx, normalize(skyDir))) : speed;
     bool silhouetteSlow = skyNear && closestDepth < 1.0 && perpSpeed < 1.0 && speed < 4.0 && !settled
                           && !((movingNow || movedBefore) && !centerExact) && !nearMovingShadow && !shadowChanged;
+    // Liste 6 item 3: only this frame's 3x3 where the two surfaces slide (the post's sides kept the sky two rows down over the wall)
     CQ_BRANCH if (silhouetteSlow)
-        history = clamp(rawHistory, emin, emax);
+        history = clamp(rawHistory, mix(emin, nmin, slide), mix(emax, nmax, slide));
     float meanOut = (stillAge > 0.0 || trust > 0.5) ? mix(meanBefore, meanY, 0.25) : meanY;
     float accumulate = stillAge >= 31.0 ? (settled ? 0.985 : 0.96) : min(1.0 - 1.0 / (stillAge + 2.0), settled ? 0.985 : 0.96);   // 0.67, 0.75, 0.8 ...
     feedback = mix(feedback, stillAge > 0.0 ? accumulate : max(feedback, 0.95), stillness);
