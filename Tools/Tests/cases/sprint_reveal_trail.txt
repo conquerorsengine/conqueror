@@ -6,11 +6,16 @@
 # motion once the two motions separate by at least 1 internal pixel (like the disocclusion test), and a history whose tone is foreign to
 # the neighbourhood is not kept. The same run is recorded with a fixed step with SSAA (the reference) and TAA + NIS; pixels clearly off the
 # reference on the wall uncovered right of the pyramid, per frame: 23.2 (before the motion fixes), 12.6 (after the 334 / 329 fix), now 1.8
+# Fixed step, seed and still clouds, the game restarted between the two recordings and the fixed step switched on again after the first (the end of a
+# recording switched it off, the walk then started at a random phase of the physics step: one run in twenty was off by up to 25 pixels)
 timeout 400
+fixed_step 60
 wait 60
 focus Game
+random_seed 7
 play
 wait 30
+render_setting Post.CloudWindSpeed 0
 cvar r.TemporalStability 1
 cvar r.AntiAliasing 7
 cvar r.Upscaler 0
@@ -29,7 +34,15 @@ key_up D
 key_up LeftShift
 wait 20
 record_stop
+fixed_step 60
 wait 30
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 1
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3
 wait 120
