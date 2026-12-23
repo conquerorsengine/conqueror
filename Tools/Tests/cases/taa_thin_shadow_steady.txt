@@ -1,0 +1,55 @@
+# template: fps
+# With TAA the thin shadows of the target posts and boards under the bridge (1-2 pixels tall) came and went in pieces (the user's image 143 of 23
+# December). (1) The three targets there slide sideways by ~0.3 pixels a frame: the shadow's history was looked for where the shadow no longer was, counted as
+# changed and dropped, and the raw jittered frame showed; it is now taken from where the shadow was. (2) While walking the shadows of
+# standing targets faded: a frame whose samples all missed the shadow clipped it out of the history. Compared with SSAA without Temporal
+# Stability: pixels going back and forth in the shadows' rows while standing, and pixels at least 12 levels too light there while strafing
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 120
+screenshot_frames {work}/ref_still 40
+wait 44
+screenshot_frames {work}/ref_walk 40
+key_down D
+wait 42
+key_up D
+wait 4
+stop
+wait 30
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 120
+screenshot_frames {work}/taa_still 40
+wait 44
+screenshot_frames {work}/taa_walk 40
+key_down D
+wait 42
+key_up D
+wait 4
+stop
+wait 30
+image_seq_flips {work}/ref_still {work}/taa_still 8 39 800 496 1000 500 max 1.9
+image_seq_brighter {work}/ref_walk {work}/taa_walk 12 37 780 490 1000 495 diff 12 max 4.8
+quit

@@ -1071,13 +1071,13 @@ namespace Conqueror
                 // became a single box, the ground and the cubes counted as "inside a moving shadow" and the history was not
                 // trusted, and the gaps between the cubes blinked while walking in the game (it did not happen in the
                 // Viewport since there were no moving objects there)
-                struct Box { glm::vec3 Lo, Hi; };
+                struct Box { glm::vec4 Lo, Hi; };   // w: the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
                 static std::vector<Box> s_Merge;
                 s_Merge.clear();
                 for (size_t i = 0; i + 1 < s_ShadowBoxes.size(); i += 2)
-                    s_Merge.push_back({ glm::vec3(s_ShadowBoxes[i]), glm::vec3(s_ShadowBoxes[i + 1]) });
-                auto volume = [](const glm::vec3& lo, const glm::vec3& hi) {
-                    const glm::vec3 d = glm::max(hi - lo, glm::vec3(0.05f));
+                    s_Merge.push_back({ s_ShadowBoxes[i], s_ShadowBoxes[i + 1] });
+                auto volume = [](const glm::vec4& lo, const glm::vec4& hi) {
+                    const glm::vec3 d = glm::max(glm::vec3(hi - lo), glm::vec3(0.05f));
                     return d.x * d.y * d.z;
                 };
                 while (s_Merge.size() > kMaxBoxes)
@@ -1099,16 +1099,20 @@ namespace Conqueror
                             }
                         }
                     }
-                    s_Merge[bestA].Lo = glm::min(s_Merge[bestA].Lo, s_Merge[bestB].Lo);
-                    s_Merge[bestA].Hi = glm::max(s_Merge[bestA].Hi, s_Merge[bestB].Hi);
+                    // One object's boxes of this and the previous frame are the usual pair: its speed changed a little in between
+                    const glm::vec2 shiftA(s_Merge[bestA].Lo.w, s_Merge[bestA].Hi.w), shiftB(s_Merge[bestB].Lo.w, s_Merge[bestB].Hi.w);
+                    const bool sameShift = glm::length(shiftA - shiftB) <= 0.1f * std::max(glm::length(shiftA), glm::length(shiftB)) + 0.0005f;
+                    const glm::vec2 shift = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
+                    s_Merge[bestA].Lo = glm::vec4(glm::vec3(glm::min(s_Merge[bestA].Lo, s_Merge[bestB].Lo)), shift.x);
+                    s_Merge[bestA].Hi = glm::vec4(glm::vec3(glm::max(s_Merge[bestA].Hi, s_Merge[bestB].Hi)), shift.y);
                     s_Merge[bestB] = s_Merge.back();
                     s_Merge.pop_back();
                 }
                 s_ShadowBoxes.clear();
                 for (const Box& b : s_Merge)
                 {
-                    s_ShadowBoxes.push_back(glm::vec4(b.Lo, 0.0f));
-                    s_ShadowBoxes.push_back(glm::vec4(b.Hi, 0.0f));
+                    s_ShadowBoxes.push_back(b.Lo);
+                    s_ShadowBoxes.push_back(b.Hi);
                 }
             }
             shader->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));

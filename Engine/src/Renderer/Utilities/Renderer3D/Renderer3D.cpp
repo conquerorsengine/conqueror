@@ -567,13 +567,31 @@ namespace Conqueror
             s_MotionCur->OccluderBoxes.push_back(glm::vec4(c + e, 0.0f));
         }
 
-        void AddShadowBox(const glm::vec3& c, const glm::vec3& e)
+        // moved: how far the box moved since the previous frame, for an object that only slid (no turning, scaling, swaying). Its shadow
+        // slides with it, and TAA takes the shadow's history from where the shadow was. A shift along the sun's rays does not move a
+        // shadow, so the same shift without its height fits into the two free w's (x in the min corner, z in the max corner). Unknown:
+        // Renderer3D::kUnknownShadowShift
+        void AddShadowBox(const glm::vec3& c, const glm::vec3& e, const glm::vec3* moved = nullptr)
         {
             if (!s_MotionCur || !s || !s->HasSun || !s_DrawCastsShadows)
                 return;
             const float margin = 0.15f + 0.1f * std::max(e.x, std::max(e.y, e.z));
-            s_MotionCur->ShadowBoxes.push_back(glm::vec4(c - e - margin, 0.0f));
-            s_MotionCur->ShadowBoxes.push_back(glm::vec4(c + e + margin, 0.0f));
+            glm::vec2 shift(Renderer3D::kUnknownShadowShift);
+            const glm::vec3& L = s->Sun.Direction;
+            if (moved && std::abs(L.y) > 0.05f * glm::length(L))
+                shift = { moved->x - L.x / L.y * moved->y, moved->z - L.z / L.y * moved->y };
+            s_MotionCur->ShadowBoxes.push_back(glm::vec4(c - e - margin, shift.x));
+            s_MotionCur->ShadowBoxes.push_back(glm::vec4(c + e + margin, shift.y));
+        }
+
+        // The shift of an object that only slid between two transforms (false when it also turned or changed its size)
+        bool SlidOnly(const glm::mat4& now, const glm::mat4& before, const glm::vec3& centre, float radius, glm::vec3& moved)
+        {
+            moved = glm::vec3(now * glm::vec4(centre, 1.0f)) - glm::vec3(before * glm::vec4(centre, 1.0f));
+            float turned = 0.0f;
+            for (int col = 0; col < 3; ++col)
+                turned = std::max(turned, glm::length(glm::vec3(now[col]) - glm::vec3(before[col])) * radius);
+            return turned <= 0.1f * glm::length(moved) + 0.0005f;
         }
 
         // Did the object move this frame relative to the previous frame (a newly appearing object counts as moving
@@ -1527,7 +1545,7 @@ namespace Conqueror
             glm::vec3 c, e;
             TransformBox(f.Transform, f.MeshRef->GetBoundsCenter(), f.MeshRef->GetBoundsExtents(), c, e);
             const float margin = 0.15f + 0.1f * std::max(e.x, std::max(e.y, e.z));
-            vanished.push_back({ key, glm::vec4(c - e - margin, 0.0f), glm::vec4(c + e + margin, 0.0f), 8 });
+            vanished.push_back({ key, glm::vec4(c - e - margin, kUnknownShadowShift), glm::vec4(c + e + margin, kUnknownShadowShift), 8 });
         }
         for (const auto& v : vanished)
         {
@@ -2694,7 +2712,10 @@ namespace Conqueror
         {
             glm::vec3 c, e;
             TransformBox(transform, meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), c, e);
-            AddShadowBox(c, e);
+            glm::vec3 moved;
+            const bool slid = prevTransform && !windy && !(materialIn && materialIn->MaterialShader)
+                              && SlidOnly(transform, *prevTransform, meshIn->GetBoundsCenter(), meshIn->GetBoundsRadius(), moved);
+            AddShadowBox(c, e, slid ? &moved : nullptr);
             AddOccluderBox(c, e);
         }
         // Frustum culling: a mesh outside the camera frustum is not drawn and not added to the

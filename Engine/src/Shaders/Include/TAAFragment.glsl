@@ -132,8 +132,10 @@ vec4 WithTranslucency(vec4 shown)
 }
 
 // Is a world point in a moving object's shadow volume: does the ray from the point to the sun hit one of the boxes
-bool InMovingShadow(vec3 p)
+// shift: how far that object's shadow slid on a level surface since the previous frame (world x, z; 1e6: not known)
+bool InMovingShadow(vec3 p, out vec2 shift)
 {
+    shift = vec2(1e6);
     vec3 dir = u_TowardSun;
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
     vec3 inv = 1.0 / dir;
@@ -145,9 +147,21 @@ bool InMovingShadow(vec3 p)
         float tNear = max(max(tn.x, tn.y), max(tn.z, 0.0));
         float tFar = min(min(tf.x, tf.y), tf.z);
         CQ_BRANCH if (tFar >= tNear)
+        {
+            shift = vec2(u_ShadowBoxes[2 * i].w, u_ShadowBoxes[2 * i + 1].w);
             return true;
+        }
     }
     return false;
+}
+
+vec3 OctDecode(vec2 e)
+{
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
 }
 
 // Is a world point within reach of a moving object's box (its place this or the previous frame, the boxes InMovingShadow uses)
@@ -630,6 +644,42 @@ void main()
             closestDepth = 1.0;
         }
     }
+    // Is the pixel's own point in the (widened) shadow volume of a moving object: penumbra included
+    bool nearMovingShadow = false;
+    // Liste 6 item 4: the edge of a slowly sliding object's shadow on a static surface (the user's image 143: the shadows of the target posts
+    // under the bridge). The shadow slides by a fraction of a pixel a frame and is 1-2 pixels tall; its history was looked for at the pixel's own
+    // place, the shadow there had "changed" in most frames, the history was dropped and the raw jittered frame showed: the shadow
+    // came and went in pieces. The object only slid, so where its shadow's edge was in the previous frame is known: the surface point's place
+    // moved back along the surface by the shadow's own shift
+    bool shadowCarried = false;
+    CQ_BRANCH if (u_HasShadowMask == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0)
+    {
+        vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+        wp /= wp.w;
+        vec2 shift;
+        nearMovingShadow = InMovingShadow(wp.xyz, shift);
+        CQ_BRANCH if (nearMovingShadow && abs(shift.x) < 1e5 && u_HasMotionFlag == 1 && !hasObjectVelocity && !movingNow && !vacated)
+        {
+            vec3 n = OctDecode(texture(u_GNormal, v_UV).xy);
+            vec3 slid = vec3(shift.x, 0.0, shift.y);
+            float facing = dot(u_TowardSun, n);
+            CQ_BRANCH if (facing > 0.1)
+            {
+                vec4 sNow = u_PrevViewProj * wp;
+                vec4 sBefore = u_PrevViewProj * vec4(wp.xyz - slid + u_TowardSun * (dot(slid, n) / facing), 1.0);
+                vec2 step = (sNow.xy / sNow.w - sBefore.xy / sBefore.w) * 0.5;
+                float stepPx = length(step / u_Texel);
+                CQ_BRANCH if (sBefore.w > 0.0 && stepPx > 0.01 && stepPx < 0.5)
+                {
+                    float before = texelFetch(u_State, clamp(ivec2((v_UV - velocity - step) * vec2(textureSize(u_State, 0))), ivec2(0), textureSize(u_State, 0) - 1), 0).y;
+                    before -= 2.0 * floor(max(before, 0.0) * 0.5 + 1e-3);
+                    shadowCarried = (shadowNow > 0.02 && shadowNow < 0.98) || (before > 0.02 && before < 0.97);
+                    CQ_BRANCH if (shadowCarried)
+                        velocity += step;
+                }
+            }
+        }
+    }
     vec2 prevUV = v_UV - velocity;
     // Sub-pixel offset history: an object moving slower than half a pixel a frame (a target's post sliding, the arms' idle sway). Its
     // history used to be resampled (Lanczos-3) at a fractional position every frame, and with the long accumulation of a slow pixel the
@@ -669,11 +719,18 @@ void main()
     bool offsetBand = false, offsetMissed = false;
     float bandLeft = 0.0;
     // (Not in the first frame after a resize: the coverage history is still at the old size)
-    CQ_BRANCH if (u_HistoryValid == 1 && u_HasCoverageHistory == 1 && u_HistoryCarry == 0 && hasObjectVelocity && objectVelocity.z > 0.75 && length(velocity / u_Texel) < 0.5)
+    CQ_BRANCH if (u_HistoryValid == 1 && u_HasCoverageHistory == 1 && u_HistoryCarry == 0 && ((hasObjectVelocity && objectVelocity.z > 0.75) || shadowCarried)
+        && length(velocity / u_Texel) < 0.5)
     {
         offsetBand = true;
         bandVel = velocity / u_Texel;
         bandLeft = 3.0;
+        // The jittered samples of this frame all missed the thin shadow: as for a missed post below, the kept content is not clipped to them
+        CQ_BRANCH if (shadowCarried && shadowNow >= 0.98 && offsetLeft > 0.5)
+        {
+            offsetMissed = true;
+            bandLeft = offsetLeft - 1.0;
+        }
     }
     else CQ_BRANCH if (u_HistoryValid == 1 && u_HistoryCarry == 0 && !hasObjectVelocity && offsetLeft > 0.5 && length(velocity / u_Texel) < 0.5 && closestDepth < 1.0)
     {
@@ -1087,14 +1144,11 @@ void main()
     }
     bool zoomNow = zoomRate > 0.05;   // zooming with the wheel: the image grows by more than 5 % in a frame (2-3 % while walking near a wall)
     bool dynamicShadow = false;
-    bool nearMovingShadow = false;   // in the (widened) shadow volume of a moving object: penumbra included
-    CQ_BRANCH if (u_HasShadowMask == 1 && u_ShadowBoxCount > 0 && centerDepth < 1.0)
+    CQ_BRANCH if (nearMovingShadow)
     {
-        vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
-        nearMovingShadow = InMovingShadow(wp.xyz / wp.w);
         // 379: only if the shadow really changed (the 3x3 mean by more than one ninth): a thin shadow line blinking with the jitter keeps the
         // history
-        dynamicShadow = nearMovingShadow && (shadowNow < 0.9 || shadowBefore < 0.9) && abs(shadowNow - shadowBefore) > 0.12;
+        dynamicShadow = nearMovingShadow && (shadowNow < 0.9 || shadowBefore < 0.9) && abs(shadowNow - shadowBefore) > (shadowCarried ? 0.5 : 0.12);
     }
     float shadowReset = dynamicShadow ? smoothstep(0.2, 0.5, abs(shadowNow - shadowBefore)) : 0.0;
     bool shadowChanged = dynamicShadow;
@@ -1389,6 +1443,18 @@ void main()
     // Liste 6 item 3: only this frame's 3x3 where the two surfaces slide (the post's sides kept the sky two rows down over the wall)
     CQ_BRANCH if (silhouetteSlow)
         history = clamp(rawHistory, mix(emin, nmin, slide), mix(emax, nmax, slide));
+    // The edge of a carried shadow: the +-2 pixel range as well. A frame whose samples all missed the shadow does not clip it away (while
+    // walking too, where the pixel is not in the sub-pixel band); shadowBefore is a running mean here, so this ends after a few frames
+    CQ_BRANCH if (shadowCarried && !offsetMissed)
+        history = shadowNow >= 0.98 ? rawHistory : clamp(rawHistory, emin, emax);
+    // The thin shadow of a standing object on a standing surface (the target posts' and boards' shadows on the floor under the bridge, 0.7 pixels tall)
+    // while the camera moves: in the frames whose samples all missed it the box holds only the lit floor, the shadow was clipped away and
+    // came back slowly; walking, only a third of its contrast was left. It sticks to the surface, so the history from the same surface is
+    // right: such a frame does not lighten it. The kept shadow value is a running mean, so a shadow that really left ends this in a few frames
+    bool shadowStanding = u_HasShadowMask == 1 && !nearMovingShadow && !shadowShift && centerDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore
+                          && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02 && ViewW(farUV, farDepth) < closestW * 1.2 + 0.05;
+    CQ_BRANCH if (shadowStanding && !lightChanged && shadowBefore < 0.95 && shadowNow > shadowBefore + 0.06 && rawHistory.x < history.x)
+        history = rawHistory;
     float meanOut = (stillAge > 0.0 || trust > 0.5) ? mix(meanBefore, meanY, 0.25) : meanY;
     float accumulate = stillAge >= 31.0 ? (settled ? 0.985 : 0.96) : min(1.0 - 1.0 / (stillAge + 2.0), settled ? 0.985 : 0.96);   // 0.67, 0.75, 0.8 ...
     feedback = mix(feedback, stillAge > 0.0 ? accumulate : max(feedback, 0.95), stillness);
@@ -1655,6 +1721,8 @@ void main()
     // such pixels changed by 18-25 levels in a 16-frame pattern (viewmodel_idle_edges: 783 -> 605 changes)
     CQ_BRANCH if (movingNow && hasObjectVelocity && objectVelocity.z > 0.75 && length(objectVelocity.xy / u_Texel) < 0.5 && !freezeHistory)
         feedback = max(feedback, 0.9);
+    CQ_BRANCH if (shadowCarried)
+        feedback = max(feedback, 0.95);
     vec3 result = mix(RGBToYCoCg(current), history, feedback);
     // 356: the coverage with the same weight as the colour (its history from the same place)
     CQ_BRANCH if (u_HasCoverageHistory == 1)
@@ -1668,7 +1736,12 @@ void main()
     // stair-stepped every frame. Like Unreal TSR's spatial anti-aliasing on rejected history, these pixels also enter the last pass's
     // FXAA / SMAA
     bool movingReject = (movingNow || movedBefore) && !centerExact;
-    StateOut = vec4(((hold || silhouetteSlow) ? 0.0 : clamp((speed - 0.5) / 4.0, 0.0, 1.0)) + ((disoccluded || edgeDisoccluded || ageNow <= 2.0 || movingReject) ? 2.0 : 0.0), min(shadowNow, 0.99) + 2.0 * ageNow, stillAge + 32.0 * (2.0 * flicker + (outsideNow ? 1.0 : 0.0)), clamp(meanOut, 0.0, 0.999) + 2.0 * blurAge);
+    // State y's shadow value: a running mean where the thin shadow is kept through the frames that missed it (above), this frame's otherwise.
+    // At least 0.05 a frame toward the light: the state is a half float with the age in it (steps of 0.03), a smaller step would be rounded away
+    float shadowKept = shadowNow;
+    CQ_BRANCH if (shadowCarried || (shadowStanding && !historyOccluder))
+        shadowKept = shadowNow > shadowBefore ? min(shadowNow, max(mix(shadowBefore, shadowNow, 0.25), shadowBefore + 0.05)) : mix(shadowBefore, shadowNow, 0.25);
+    StateOut = vec4(((hold || silhouetteSlow) ? 0.0 : clamp((speed - 0.5) / 4.0, 0.0, 1.0)) + ((disoccluded || edgeDisoccluded || ageNow <= 2.0 || movingReject) ? 2.0 : 0.0), min(shadowKept, 0.99) + 2.0 * ageNow, stillAge + 32.0 * (2.0 * flicker + (outsideNow ? 1.0 : 0.0)), clamp(meanOut, 0.0, 0.999) + 2.0 * blurAge);
     // A brightness limit: the result cannot exceed the brightest (compressed) value in this frame's 3x3 and in the history.
     // When the clipped history went back to RGB the compressed brightness could approach 1, and Expand magnified it hundreds
     // of times: a single pixel turned into a white round blotch with bloom, and if large into a momentary full-screen
@@ -1684,7 +1757,7 @@ void main()
     {
         // Shown: the history sampled once at this pixel's own place (its content's previous place minus the stored offset there), with the
         // same correction the clipping made to the kept history, blended with this frame's samples filtered at the pixel
-        vec3 shownHist = RGBToYCoCg(Compress(SampleHistory(v_UV - velocity - (ofsOwn ? offsetPrev : vec2(0.0)) * u_Texel))) + (history - rawHistory);
+        vec3 shownHist = RGBToYCoCg(Compress(SampleHistory(v_UV - velocity - (ofsOwn ? offsetPrev : vec2(0.0)) * u_Texel))) + (shadowCarried ? vec3(0.0) : history - rawHistory);
         vec3 shown = max(YCoCgToRGB(mix(RGBToYCoCg(currentAtPixel), shownHist, feedback)), vec3(0.0));
         float shownL = Luminance(shown);
         CQ_BRANCH if (shownL > capL)

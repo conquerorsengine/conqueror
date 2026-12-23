@@ -269,6 +269,9 @@ namespace Conqueror
         // The world boxes of the moving opaque objects / animated models (this + the previous frame; pairs: min, max; enlarged by
         // the shadow softness margin) and the direction toward the sun. TAA casts a ray from the pixel's world point to the sun: if
         // it hits one of the boxes, the point is in a moving object's shadow volume. False if there is no sun
+        // The w of the pair (min.w, max.w): how far the shadow slid on a level surface since the previous frame (world x, z);
+        // kUnknownShadowShift for an object that turned, changed its size, sways, is animated or was deleted
+        static constexpr float kUnknownShadowShift = 1e6f;
         static bool GetMovingShadowBoxes(const void* view, std::vector<glm::vec4>& minMax, glm::vec3& towardSun);
         // Liste 4 item 4: the world boxes (min, max pairs) of the opaque objects that moved this or the previous frame, with or without a
         // sun: the ambient occlusion around them changes (the SSAO blur widens there)
