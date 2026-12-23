@@ -1159,22 +1159,46 @@ namespace Conqueror::Editor
         for (int i = 0; i <= (int)guides.size(); ++i)
         {
             const bool api = i == (int)guides.size();
-            const char* icon = api ? ICON_FA_BOOK : guides[(size_t)i].Icon;
-            const char* title = api ? "Script API Reference" : guides[(size_t)i].Title;
-            const char* summary = api ? "Every engine function available to scripts." : guides[(size_t)i].Summary;
+            const char* icon = api ? ICON_FA_BOOK : guides[(size_t)i].Icon.c_str();
+            const char* title = api ? "Script API Reference" : guides[(size_t)i].Title.c_str();
+            const char* summary = api ? "Every engine function available to scripts." : guides[(size_t)i].Summary.c_str();
             ImGui::PushID(i);
             ImVec2 a = ImGui::GetCursorScreenPos();
             const float h = 64.0f * m_UIScale;
-            if (ImGui::InvisibleButton("##guide", ImVec2(listW - 8.0f, h)))
+            // The card fills the list's width left of its scrollbar (the scrollbar no longer covers the card's right edge)
+            const float cardW = std::max(ImGui::GetContentRegionAvail().x - 4.0f, 40.0f);
+            if (ImGui::InvisibleButton("##guide", ImVec2(cardW, h)))
                 m_LearnTopic = i;
             const bool hovered = ImGui::IsItemHovered();
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(a, ImVec2(a.x + listW - 8.0f, a.y + h), m_LearnTopic == i ? IM_COL32(40, 62, 98, 255) : hovered ? kCardHover : kCardBg, 8.0f);
+            dl->AddRectFilled(a, ImVec2(a.x + cardW, a.y + h), m_LearnTopic == i ? IM_COL32(40, 62, 98, 255) : hovered ? kCardHover : kCardBg, 8.0f);
             dl->AddText(ImVec2(a.x + 12, a.y + 10), IM_COL32(140, 180, 255, 255), icon);
-            dl->AddText(ImVec2(a.x + 40, a.y + 9), IM_COL32(235, 236, 240, 255), title);
-            dl->PushClipRect(a, ImVec2(a.x + listW - 12.0f, a.y + h), true);
-            dl->AddText(ImVec2(a.x + 40, a.y + 32), IM_COL32(140, 144, 152, 255), summary);
-            dl->PopClipRect();
+            // Title and summary end with "..." when they do not fit (the whole summary is the hover tooltip)
+            const float textW = cardW - 40.0f - 10.0f;
+            auto fit = [textW](const char* text) {
+                std::string s = text;
+                if (ImGui::CalcTextSize(s.c_str()).x <= textW)
+                    return s;
+                const float dotsW = ImGui::CalcTextSize("...").x;
+                while (!s.empty() && ImGui::CalcTextSize(s.c_str()).x + dotsW > textW)
+                    s.pop_back();
+                while (!s.empty() && (s.back() == ' ' || s.back() == ',' || ((unsigned char)s.back() & 0xC0) == 0x80))
+                    s.pop_back();
+                if (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0xC0)
+                    s.pop_back();   // a cut multi-byte character
+                return s + "...";
+            };
+            const std::string titleFit = fit(title), summaryFit = fit(summary);
+            dl->AddText(ImVec2(a.x + 40, a.y + 9), IM_COL32(235, 236, 240, 255), titleFit.c_str());
+            dl->AddText(ImVec2(a.x + 40, a.y + 32), IM_COL32(140, 144, 152, 255), summaryFit.c_str());
+            if (hovered && (summaryFit != summary || titleFit != title) && ImGui::BeginTooltip())
+            {
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+                ImGui::TextUnformatted(title);
+                ImGui::TextDisabled("%s", summary);
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
             ImGui::Dummy(ImVec2(0, 2));
             ImGui::PopID();
         }
@@ -1192,7 +1216,7 @@ namespace Conqueror::Editor
         {
             const auto& g = guides[(size_t)m_LearnTopic];
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.35f);
-            ImGui::Text("%s  %s", g.Icon, g.Title);
+            ImGui::Text("%s  %s", g.Icon.c_str(), g.Title.c_str());
             ImGui::PopFont();
             ImGui::Separator();
             Launcher::DrawMarkup(g.Body);

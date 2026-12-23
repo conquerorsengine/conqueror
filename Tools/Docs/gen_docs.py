@@ -7,7 +7,7 @@ Usage:
        e.g. CQ_AUTOMATION=script.txt ./conquerorsengine <project>   with script.txt containing "wait 30", "docs_dump /tmp/cqdocs", "quit"
     2. python3 Tools/Docs/gen_docs.py <dump dir> [repo root]
 
-Writes Components.md, ScriptingAPI.md, ConsoleVariables.md and Automation.md. Automation command descriptions come from
+Writes Components.md, ScriptingAPI.md, ConsoleVariables.md, Automation.md and CreateMenu.md. Automation command descriptions come from
 the comment / usage string next to each RegisterCommand in the source, so they stay in sync with the code.
 """
 import json
@@ -34,7 +34,7 @@ def write(path, text):
     print("wrote", path)
 
 
-def components_page(components):
+def components_page(components, repo=None):
     by_cat = defaultdict(list)
     for c in components:
         by_cat[c["category"] or "Other"].append(c)
@@ -73,16 +73,55 @@ def components_page(components):
                 if len(default) > 40:
                     default = default[:37] + "..."
                 out.append(f"| {label} | `{f['name']}` | {f['kind']} | {('`' + default + '`') if default else ''} | {desc} |\n")
+    extra = inspector_only_components(components, repo) if repo else []
+    if extra:
+        out.append("\n## Components with their own Inspector\n\n"
+                   "These components are in Add Component but are not in the component registry yet: the Inspector draws their fields "
+                   "with its own code (Editor/src/Panels/InspectorPanel.cpp), so their fields are not listed here.\n\n"
+                   "| Component | Type |\n|---|---|\n")
+        for name, type_name in extra:
+            out.append(f"| {md_escape(name)} | `{type_name}` |\n")
     return "".join(out)
 
 
-def natives_page(natives):
+def inspector_only_components(components, repo):
+    """Add Component entries of the Inspector (drawEntry + DrawAddComponentEntry<T>) whose type is not in the registry dump."""
+    path = os.path.join(repo, "Editor", "src", "Panels", "InspectorPanel.cpp")
+    if not os.path.exists(path):
+        return []
+    known = {c["type"] for c in components}
+    found = re.findall(r'drawEntry\("([^"]+)",\s*\[&\]\(\)\s*\{\s*DrawAddComponentEntry<([A-Za-z0-9_:]+)>',
+                       open(path, encoding="utf-8", errors="replace").read())
+    out, seen = [], set()
+    for name, type_name in found:
+        if type_name not in known and type_name not in seen:
+            seen.add(type_name)
+            out.append((name, type_name))
+    return sorted(out)
+
+
+def undocumented_natives(natives, repo):
+    """Natives registered in the source (DefineNative) that have no entry in Engine/src/Scripting/NativeDocs.h: listed with their
+    argument count so the reference names every function."""
+    documented = {n["name"] for n in natives}
+    found = {}
+    pat = re.compile(r'DefineNative\("([A-Za-z0-9_]+)",\s*[A-Za-z0-9_:]+,\s*(-?\d+)')
+    for root, _, files in os.walk(os.path.join(repo, "Engine", "src", "Scripting")):
+        for f in files:
+            if f.endswith((".cpp", ".h")):
+                for name, arity in pat.findall(open(os.path.join(root, f), encoding="utf-8", errors="replace").read()):
+                    if name not in documented:
+                        found.setdefault(name, int(arity))
+    return found
+
+
+def natives_page(natives, repo=None):
     by_cat = defaultdict(list)
     for n in natives:
         by_cat[n["category"] or "Other"].append(n)
     out = [HEADER, "# Scripting API\n\n",
            "Native functions available to every scripting language (ConquerorScript, LuaQ, C#, Python, Java, C++, C, Rust, Zig "
-           "and Visual Script nodes). The names are identical in all languages; see [Scripting](../Scripting.md) for how each language "
+           "and Visual Script nodes). The names are identical in all languages; see [Scripting](../Learn/06-Scripting.md) for how each language "
            "calls them. Functions that act on \"this\" use the entity the script is attached to.\n\n",
            f"{len(natives)} functions in {len(by_cat)} categories.\n\n## Categories\n\n"]
     for cat in sorted(by_cat):
@@ -91,6 +130,13 @@ def natives_page(natives):
         out.append(f"\n## {cat}\n\n| Function | Description |\n|---|---|\n")
         for n in sorted(by_cat[cat], key=lambda n: n["name"].lower()):
             out.append(f"| `{md_escape(n['signature'])}` | {md_escape(n['description'])} |\n")
+    extra = undocumented_natives(natives, repo) if repo else {}
+    if extra:
+        out.append("\n## Functions without a description yet\n\n"
+                   f"{len(extra)} more functions are available to scripts but have no description in `Engine/src/Scripting/NativeDocs.h` yet. "
+                   "Arguments: how many the function expects (-1 = any number).\n\n| Function | Arguments |\n|---|---|\n")
+        for name in sorted(extra, key=str.lower):
+            out.append(f"| `{name}` | {extra[name]} |\n")
     return "".join(out)
 
 
@@ -206,7 +252,7 @@ def automation_page(names, repo):
     out = [HEADER, "# Automation commands\n\n",
            "The editor and players can be driven by a text script (one command per line) for automated tests and tooling: set "
            "`CQ_AUTOMATION=<script>` and start the executable. Results are written to `<script>.result.txt`; every command logs OK or "
-           "FAIL. See [Testing](../Testing.md) for the workflow. `wait <frames>`, `screenshot <png>` and `quit` are always available; "
+           "FAIL. See [Testing](../Learn/28-Testing.md) for the workflow. `wait <frames>`, `screenshot <png>` and `quit` are always available; "
            "the rest are registered by the editor / runtime.\n\n",
            "Descriptions are taken from the comments next to each command in the source (Turkish comments are kept as written).\n\n",
            "| Command | Description |\n|---|---|\n"]
@@ -219,6 +265,25 @@ def automation_page(names, repo):
     return "".join(out)
 
 
+def create_menu_page(paths):
+    """The Create menu (Hierarchy "+", GameObject menu, ribbon Insert): every entry grouped by its top-level menu."""
+    groups = OrderedDict()
+    for path in paths:
+        parts = [p.strip() for p in path.split(" / ")]
+        top = parts[0] if len(parts) > 1 else "(top level)"
+        groups.setdefault(top, []).append(" / ".join(parts[1:]) if len(parts) > 1 else parts[0])
+    out = [HEADER, "# Create Menu\n\n",
+           "Every entry of the Hierarchy's **+** menu (also the GameObject menu and the ribbon's Insert). Type in the menu's search box to "
+           "filter them; Enter creates the first result. Drag an entry into the Scene view to place it on the surface under the cursor.\n\n",
+           f"{len(paths)} entries.\n\n"]
+    for top, items in groups.items():
+        out.append(f"## {md_escape(top)}\n\n")
+        for item in items:
+            out.append(f"- {md_escape(item)}\n")
+        out.append("\n")
+    return "".join(out)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -227,10 +292,12 @@ def main():
     repo = sys.argv[2] if len(sys.argv) > 2 else os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     out_dir = os.path.join(repo, "Docs", "Reference")
     load = lambda n: json.load(open(os.path.join(dump, n), encoding="utf-8"))
-    write(os.path.join(out_dir, "Components.md"), components_page(load("components.json")))
-    write(os.path.join(out_dir, "ScriptingAPI.md"), natives_page(load("natives.json")))
+    write(os.path.join(out_dir, "Components.md"), components_page(load("components.json"), repo))
+    write(os.path.join(out_dir, "ScriptingAPI.md"), natives_page(load("natives.json"), repo))
     write(os.path.join(out_dir, "ConsoleVariables.md"), console_page(load("console.json")))
     write(os.path.join(out_dir, "Automation.md"), automation_page(load("automation.json"), repo))
+    if os.path.exists(os.path.join(dump, "create_menu.json")):
+        write(os.path.join(out_dir, "CreateMenu.md"), create_menu_page(load("create_menu.json")))
     return 0
 
 

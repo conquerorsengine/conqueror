@@ -1,4 +1,5 @@
 # LuaQ language reference
+<!-- icon: code | summary: The LuaQ language: Lua 5.4 + Luau with classes, match, async / await and more. -->
 
 LuaQ (`.luaq`) is Conqueror's own Lua dialect. Every Lua 5.1–5.4 program and every Luau program is valid LuaQ;
 on top of that LuaQ adds classes, enums, pattern matching, optional chaining and more. LuaQ source is compiled to

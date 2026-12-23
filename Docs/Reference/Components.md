@@ -4,7 +4,7 @@
 
 Every component that can be added to an entity (Inspector > Add Component, `comp add <Entity> <Component>` in automation, `AddComponent("Name")` from scripts). Field names are the keys used in scene files and by `GetComponentField` / `SetComponentField` in scripts; defaults are the values of a freshly added component.
 
-251 components in 29 categories.
+279 components in 30 categories.
 
 ## Categories
 
@@ -24,15 +24,16 @@ Every component that can be added to an entity (Inspector > Add Component, `comp
 - **Grid**: [Grid](#grid), [Tilemap](#tilemap), [Tilemap Collider 2D](#tilemap-collider-2d)
 - **Input**: [On-Screen Button](#on-screen-button), [On-Screen Stick](#on-screen-stick), [Player Input](#player-input), [Player Input Manager](#player-input-manager)
 - **Lighting**: [Area Light](#area-light), [Directional Light](#directional-light), [Exponential Height Fog](#exponential-height-fog), [Light Probe Group](#light-probe-group), [Point Light](#point-light), [Sky Atmosphere](#sky-atmosphere), [Sky Light](#sky-light), [Spot Light](#spot-light), [Volumetric Cloud](#volumetric-cloud)
+- **Navigation**: [Navigation Agent 2D](#navigation-agent-2d), [Navigation Link 2D](#navigation-link-2d), [Navigation Obstacle 2D](#navigation-obstacle-2d), [Navigation Region 2D](#navigation-region-2d)
 - **Network**: [Network Animator](#network-animator), [Network Manager](#network-manager), [Network Object](#network-object), [Network Rigidbody](#network-rigidbody), [Network Transform](#network-transform)
 - **Physics**: [Articulation Body](#articulation-body), [Ball Joint](#ball-joint), [Box Collider](#box-collider), [Buoyancy](#buoyancy), [Capsule Collider](#capsule-collider), [Character Controller](#character-controller), [Character Joint](#character-joint), [Cloth](#cloth), [Configurable Joint](#configurable-joint), [Constant Force](#constant-force), [Fixed Joint](#fixed-joint), [Fracture](#fracture), [Hinge Joint](#hinge-joint), [Mesh Collider](#mesh-collider), [Radial Force](#radial-force), [Ragdoll](#ragdoll), [Ray Cast](#ray-cast), [Rigidbody](#rigidbody), [Shape Cast](#shape-cast), [Slider Joint](#slider-joint), [Sphere Collider](#sphere-collider), [Spring Joint](#spring-joint), [Terrain Collider](#terrain-collider), [Wheel Collider](#wheel-collider)
 - **Physics 2D**: [Area Effector 2D](#area-effector-2d), [Box Collider 2D](#box-collider-2d), [Buoyancy Effector 2D](#buoyancy-effector-2d), [Capsule Collider 2D](#capsule-collider-2d), [Character Body 2D](#character-body-2d), [Circle Collider 2D](#circle-collider-2d), [Composite Collider 2D](#composite-collider-2d), [Constant Force 2D](#constant-force-2d), [Distance Joint 2D](#distance-joint-2d), [Edge Collider 2D](#edge-collider-2d), [Fixed Joint 2D](#fixed-joint-2d), [Friction Joint 2D](#friction-joint-2d), [Hinge Joint 2D](#hinge-joint-2d), [Platform Effector 2D](#platform-effector-2d), [Point Effector 2D](#point-effector-2d), [Polygon Collider 2D](#polygon-collider-2d), [Relative Joint 2D](#relative-joint-2d), [Rigidbody 2D](#rigidbody-2d), [Slider Joint 2D](#slider-joint-2d), [Spring Joint 2D](#spring-joint-2d), [Surface Effector 2D](#surface-effector-2d), [Target Joint 2D](#target-joint-2d), [Wheel Joint 2D](#wheel-joint-2d)
 - **Prefab**: [Prefab Instance](#prefab-instance)
-- **Rendering**: [Adaptive Probe Volume](#adaptive-probe-volume), [Arrow](#arrow), [Auto LOD](#auto-lod), [Billboard Renderer](#billboard-renderer), [CSG Shape](#csg-shape), [Cable](#cable), [Camera](#camera), [Decal Projector](#decal-projector), [Flipbook Player](#flipbook-player), [Fog Volume](#fog-volume), [Foliage Volume](#foliage-volume), [Full Screen Pass](#full-screen-pass), [Halo](#halo), [LOD Group](#lod-group), [Lens Flare](#lens-flare), [Light 2D](#light-2d), [Light Profile](#light-profile), [Mesh Renderer](#mesh-renderer), [Multi Mesh](#multi-mesh), [Note](#note), [Occlusion Area](#occlusion-area), [Occlusion Portal](#occlusion-portal), [Parallax 2D](#parallax-2d), [Pixel Perfect Camera](#pixel-perfect-camera), [Planar Reflection](#planar-reflection), [Post Process Volume](#post-process-volume), [Reflection Probe](#reflection-probe), [Scene Capture Cube](#scene-capture-cube), [Shadow Caster 2D](#shadow-caster-2d), [Skybox](#skybox), [Sorting Group](#sorting-group), [Sprite Mask](#sprite-mask), [Sprite Renderer](#sprite-renderer), [Streaming Controller](#streaming-controller), [Text Renderer](#text-renderer), [Tree](#tree), [Vertex Paint](#vertex-paint), [Virtual Geometry](#virtual-geometry), [Visible On Screen Enabler](#visible-on-screen-enabler), [Visible On Screen Notifier](#visible-on-screen-notifier), [Water Body](#water-body)
-- **Scripting**: [Signal Connections](#signal-connections), [Signal Receiver](#signal-receiver), [Timer](#timer)
+- **Rendering**: [Adaptive Probe Volume](#adaptive-probe-volume), [Arrow](#arrow), [Auto LOD](#auto-lod), [Billboard Renderer](#billboard-renderer), [CSG Shape](#csg-shape), [Cable](#cable), [Camera](#camera), [Decal Projector](#decal-projector), [Flipbook Player](#flipbook-player), [Fog Volume](#fog-volume), [Foliage Volume](#foliage-volume), [Full Screen Pass](#full-screen-pass), [Halo](#halo), [LOD Group](#lod-group), [Lens Flare](#lens-flare), [Light 2D](#light-2d), [Light Profile](#light-profile), [Mesh Renderer](#mesh-renderer), [Multi Mesh](#multi-mesh), [Note](#note), [Occlusion Area](#occlusion-area), [Occlusion Portal](#occlusion-portal), [Parallax 2D](#parallax-2d), [Pixel Perfect Camera](#pixel-perfect-camera), [Planar Reflection](#planar-reflection), [Post Process Volume](#post-process-volume), [Reflection Probe](#reflection-probe), [Scene Capture Cube](#scene-capture-cube), [Shader Globals Override](#shader-globals-override), [Shadow Caster 2D](#shadow-caster-2d), [Skybox](#skybox), [Sorting Group](#sorting-group), [Sprite Mask](#sprite-mask), [Sprite Renderer](#sprite-renderer), [Streaming Controller](#streaming-controller), [Text Renderer](#text-renderer), [Tree](#tree), [Vertex Paint](#vertex-paint), [Virtual Geometry](#virtual-geometry), [Visible On Screen Enabler](#visible-on-screen-enabler), [Visible On Screen Notifier](#visible-on-screen-notifier), [Water Body](#water-body), [Window](#window)
+- **Scripting**: [Resource Preloader](#resource-preloader), [Signal Connections](#signal-connections), [Signal Receiver](#signal-receiver), [Timer](#timer)
 - **Splines**: [Spline Animate](#spline-animate), [Spline Container](#spline-container), [Spline Extrude](#spline-extrude), [Spline Instantiate](#spline-instantiate), [Spline Mesh](#spline-mesh)
 - **Transform**: [Remote Transform](#remote-transform)
-- **UI**: [Aspect Ratio Fitter](#aspect-ratio-fitter), [Button](#button), [Canvas](#canvas), [Canvas Group](#canvas-group), [Canvas Scaler](#canvas-scaler), [Content Size Fitter](#content-size-fitter), [Dropdown](#dropdown), [Event System](#event-system), [Event Trigger](#event-trigger), [Image](#image), [Input Field](#input-field), [Layout Element](#layout-element), [Layout Group](#layout-group), [Mask](#mask), [Outline](#outline), [Physics 2D Raycaster](#physics-2d-raycaster), [Physics Raycaster](#physics-raycaster), [Position As UV1](#position-as-uv1), [Raw Image](#raw-image), [Rect Mask 2D](#rect-mask-2d), [Rect Transform](#rect-transform), [Scroll Rect](#scroll-rect), [Scrollbar](#scrollbar), [Selectable](#selectable), [Shadow](#shadow), [Slider](#slider), [Text](#text), [Toggle](#toggle), [Toggle Group](#toggle-group), [UI Document](#ui-document), [UI Skin](#ui-skin)
+- **UI**: [Aspect Ratio Fitter](#aspect-ratio-fitter), [Button](#button), [Canvas](#canvas), [Canvas Group](#canvas-group), [Canvas Scaler](#canvas-scaler), [Color Picker](#color-picker), [Color Picker Button](#color-picker-button), [Content Size Fitter](#content-size-fitter), [Dialog](#dialog), [Dropdown](#dropdown), [Event System](#event-system), [Event Trigger](#event-trigger), [File Dialog](#file-dialog), [Graph Edit](#graph-edit), [Graph Node](#graph-node), [Image](#image), [Input Field](#input-field), [Item List](#item-list), [Layout Element](#layout-element), [Layout Group](#layout-group), [Link Button](#link-button), [Mask](#mask), [Menu Bar](#menu-bar), [Menu Button](#menu-button), [Outline](#outline), [Physics 2D Raycaster](#physics-2d-raycaster), [Physics Raycaster](#physics-raycaster), [Popup Menu](#popup-menu), [Position As UV1](#position-as-uv1), [Progress Bar](#progress-bar), [Raw Image](#raw-image), [Rect Mask 2D](#rect-mask-2d), [Rect Transform](#rect-transform), [Scroll Rect](#scroll-rect), [Scrollbar](#scrollbar), [Selectable](#selectable), [Shadow](#shadow), [Slider](#slider), [Spin Box](#spin-box), [Split Container](#split-container), [Status Indicator](#status-indicator), [Tab Bar](#tab-bar), [Tab Container](#tab-container), [Text](#text), [Text Edit](#text-edit), [Toggle](#toggle), [Toggle Group](#toggle-group), [Tree](#tree), [UI Binding](#ui-binding), [UI Document](#ui-document), [UI Skin](#ui-skin), [UI Widget](#ui-widget)
 - **Video**: [Video Player](#video-player)
 - **Volumes**: [Cull Distance Volume](#cull-distance-volume), [Kill Z Volume](#kill-z-volume), [Pain Causing Volume](#pain-causing-volume), [Physics Volume](#physics-volume)
 - **World**: [Always Loaded](#always-loaded), [Level Streaming Volume](#level-streaming-volume), [Streamed Level](#streamed-level), [World Partition](#world-partition), [World Partition Streaming Source](#world-partition-streaming-source)
@@ -937,6 +938,8 @@ Type `RenderTargetComponent`; script name `RenderTarget`; requires `CameraCompon
 | Height | `Height` | Int | `512` |  |
 | Update Mode | `UpdateMode` | Enum | `Always` | Options: Always, Once, Disabled. |
 | Exposure (EV) | `Exposure` | Float | `0` |  |
+| Anti-aliasing | `AntiAliasing` | Int | `0` | MSAA for this camera's texture (Unity Render Texture Anti-aliasing): smooth edges at the cost of memory and fill rate. Options: None, 2 samples, 4 samples, 8 samples. |
+| Generate Mip Maps | `GenerateMipmaps` | Bool | `false` | Builds mip maps after every render (Unity Render Texture Mip Maps + Auto Generate): the texture stays smooth when shown smaller than its size. |
 | Renders | `Renders` | Int | `0` |  |
 
 ### Virtual Camera
@@ -1589,6 +1592,75 @@ Type `VolumetricCloudComponent`; script name `VolumetricCloud`.
 | Wind Speed | `WindSpeed` | Float | `12` |  |
 | Wind Direction | `WindDirection` | Float | `30` |  |
 | Albedo | `Color` | Color3 | `1 1 1` |  |
+
+## Navigation
+
+### Navigation Agent 2D
+
+Godot NavigationAgent2D: finds a path to Target Position over the Navigation Region 2D areas and follows it (Auto Move; with a Character Body 2D or Rigidbody 2D it moves them). Agents keep away from each other and from avoidance obstacles; an unreachable target leads to the closest point.
+
+Type `NavigationAgent2DComponent`; script name `NavigationAgent2D`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Target Position | `TargetPosition` | Vec2 | `0 0` |  |
+| Has Target | `HasTarget` | Bool | `false` | Off: the agent stands still. |
+| Max Speed | `MaxSpeed` | Float | `3` |  |
+| Path Desired Distance | `PathDesiredDistance` | Float | `0.15` |  |
+| Target Desired Distance | `TargetDesiredDistance` | Float | `0.15` |  |
+| Radius | `Radius` | Float | `0.25` |  |
+| Avoidance | `AvoidanceEnabled` | Bool | `true` |  |
+| Auto Move | `AutoMove` | Bool | `true` | Off: only computes the path; scripts read NextPathPosition and move it. |
+| Repath Interval | `RepathInterval` | Float | `0.25` |  |
+| Finished | `Finished` | Bool | `true` |  |
+| Reachable | `Reachable` | Bool | `true` |  |
+| Next Path Position | `NextPathPosition` | Vec2 | `0 0` |  |
+| Velocity | `Velocity` | Vec2 | `0 0` |  |
+| Path Length | `PathLength` | Float | `0` |  |
+
+### Navigation Link 2D
+
+Godot NavigationLink2D: joins two points of the walkable area (a gap to jump, a ladder, a teleporter) so paths may use it.
+
+Type `NavigationLink2DComponent`; script name `NavigationLink2D`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Start Position | `StartPosition` | Vec2 | `-1 0` |  |
+| End Position | `EndPosition` | Vec2 | `1 0` |  |
+| Bidirectional | `Bidirectional` | Bool | `true` |  |
+| Travel Cost | `TravelCost` | Float | `1` |  |
+| Enabled | `Enabled` | Bool | `true` |  |
+
+### Navigation Obstacle 2D
+
+Godot NavigationObstacle2D: a moving circle (or box when Size is set) that cuts the walkable area (Carve) and that agents steer around (Avoidance).
+
+Type `NavigationObstacle2DComponent`; script name `NavigationObstacle2D`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Radius | `Radius` | Float | `0.5` |  |
+| Size | `Size` | Vec2 | `0 0` | Box size; 0 = circle with Radius. |
+| Carve Navigation | `CarveNavigation` | Bool | `true` |  |
+| Avoidance | `AvoidanceEnabled` | Bool | `true` |  |
+
+### Navigation Region 2D
+
+Godot NavigationRegion2D: the outline polygon is the walkable area on the XY plane. Static 2D colliders and solid / not walkable tiles inside it are cut out, everything stays Agent Radius away from walls. Overlapping or touching regions join into one area. Select it to see the walkable area.
+
+Type `NavigationRegion2DComponent`; script name `NavigationRegion2D`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Outline | `Outline` | Vec2List |  | Local corners of the walkable area. |
+| Cell Size | `CellSize` | Float | `0.1` | Smaller = more exact paths near walls, slower to bake. |
+| Agent Radius | `AgentRadius` | Float | `0.25` |  |
+| Parse Colliders | `ParseColliders` | Bool | `true` | Cut out static 2D colliders and blocking tiles. |
+| Travel Cost | `TravelCost` | Float | `1` | Paths avoid regions with a higher cost. |
+| Enabled | `Enabled` | Bool | `true` |  |
+| Walkable Cells | `WalkableCells` | Int | `0` |  |
+| Baked | `Baked` | Bool | `false` |  |
 
 ## Network
 
@@ -2883,7 +2955,7 @@ Type `MeshRendererComponent`; script name `MeshRenderer`.
 | Tiling | `Tiling` | Vec2 | `0.5 0.5` |  |
 | Offset | `Offset` | Vec2 | `0 0` |  |
 | World Aligned UV | `WorldAlignedUV` | Bool | `true` |  |
-| Align To Object | `AlignToObject` | Bool | `false` |  |
+| Align To Object | `AlignToObject` | Bool | `true` |  |
 | Unlit | `Unlit` | Bool | `false` |  |
 | Alpha Clipping | `AlphaClip` | Bool | `false` |  |
 | Alpha Clip Threshold | `AlphaClipThreshold` | Float | `0.5` |  |
@@ -3066,6 +3138,16 @@ Type `SceneCaptureCubeComponent`; script name `SceneCaptureCube`.
 |---|---|---|---|---|
 | Target | `Target` | Asset |  |  |
 | Interval | `Interval` | Float | `0` | Seconds between captures; 0 captures once when the game starts. |
+
+### Shader Globals Override
+
+Godot ShaderGlobalsOverride: while this object is active, its values replace the Material Parameter Collection's global shader parameters (every material reading them changes); disabled or removed, they go back to the collection's values. Works in the editor too. (Unity: Shader.SetGlobalFloat; Unreal: Material Parameter Collection.)
+
+Type `ShaderGlobalsOverrideComponent`; script name `ShaderGlobalsOverride`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Collection | `Collection` | Asset |  |  |
 
 ### Shadow Caster 2D
 
@@ -3254,7 +3336,40 @@ Type `WaterBodyComponent`; script name `WaterBody`.
 | Roughness | `Roughness` | Float | `0.05` |  |
 | Foam | `Foam` | Float | `0.5` |  |
 
+### Window
+
+Godot Window: a separate operating-system window while the game runs. The Camera renders into it (give it its own camera, not the main one); it can be moved and resized, and its close button emits close_requested and calls OnCloseRequested on this object's scripts. Scripts: GameWindowShow / Hide / SetTitle / SetSize / GetSize / GrabFocus / HasFocus. (Unity only has Display.Activate for a second monitor.)
+
+Type `GameWindowComponent`; script name `GameWindow`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Title | `Title` | String | `Window` |  |
+| Size | `Size` | Vec2 | `640 360` |  |
+| Position | `Position` | Vec2 | `120 120` | Screen position (on Wayland the compositor places windows itself) |
+| Visible | `Visible` | Bool | `true` |  |
+| Borderless | `Borderless` | Bool | `false` |  |
+| Always On Top | `AlwaysOnTop` | Bool | `false` |  |
+| Resizable | `Resizable` | Bool | `true` |  |
+| Hide On Close | `HideOnClose` | Bool | `true` | The close button hides the window; off: only the signal / OnCloseRequested |
+| Camera | `Camera` | EntityRef | `0` | The camera that renders into this window |
+| Open | `Open` | Bool | `false` |  |
+| Focused | `Focused` | Bool | `false` |  |
+| Frames | `Frames` | Int | `0` |  |
+| Probe Request | `ProbeRequest` | Bool | `false` |  |
+| Probe Mean | `ProbeMean` | Float | `-1` |  |
+
 ## Scripting
+
+### Resource Preloader
+
+Godot ResourcePreloader: a named list of assets loaded when the game starts (textures to the GPU, sounds into memory, models and prefabs into the cache) and kept loaded while this object exists, so their first use does not hitch. Scripts get a path by name with PreloaderGetResource. (Unity: Preloaded Assets in Player Settings.)
+
+Type `ResourcePreloaderComponent`; script name `ResourcePreloader`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Loaded | `LoadedCount` | Int | `0` |  |
 
 ### Signal Connections
 
@@ -3449,6 +3564,34 @@ Type `CanvasScalerComponent`; script name `CanvasScaler`.
 | Reference Resolution | `ReferenceResolution` | Vec2 | `1920 1080` |  |
 | Match | `MatchWidthOrHeight` | Float | `0.5` |  |
 
+### Color Picker
+
+Godot ColorPicker: saturation / value square, hue bar, alpha bar and hex value. Emits color_changed and calls OnColorChanged. (Unity has no runtime color picker.)
+
+Type `UIColorPickerComponent`; script name `UIColorPicker`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Color | `Color` | Color4 | `1 1 1 1` |  |
+| Edit Alpha | `EditAlpha` | Bool | `true` |  |
+| Show Hex | `ShowHex` | Bool | `true` |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Color Changed | `OnColorChanged` | String |  |  |
+
+### Color Picker Button
+
+Godot ColorPickerButton: shows the color; clicking opens a color picker below it. Emits color_changed, picker_created and popup_closed.
+
+Type `UIColorPickerButtonComponent`; script name `UIColorPickerButton`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Color | `Color` | Color4 | `1 1 1 1` |  |
+| Edit Alpha | `EditAlpha` | Bool | `true` |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Color Changed | `OnColorChanged` | String |  |  |
+| Open | `Open` | Bool | `false` |  |
+
 ### Content Size Fitter
 
 Resizes a Text element to its content.
@@ -3459,6 +3602,27 @@ Type `UIContentSizeFitterComponent`; script name `UIContentSizeFitter`.
 |---|---|---|---|---|
 | Horizontal Fit | `HorizontalFit` | Enum | `Unconstrained` | Options: Unconstrained, Min Size, Preferred Size. |
 | Vertical Fit | `VerticalFit` | Enum | `Preferred Size` | Options: Unconstrained, Min Size, Preferred Size. |
+
+### Dialog
+
+Godot AcceptDialog / ConfirmationDialog: a modal panel with a title, text and OK (and Cancel) buttons over a dimmed screen; nothing else can be clicked while it is open. Open it with DialogPopup. Emits confirmed / canceled and calls OnConfirmed / OnCanceled.
+
+Type `UIDialogComponent`; script name `UIDialog`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Kind | `Kind` | Int | `0` | Options: Accept, Confirmation. |
+| Title | `Title` | String | `Alert!` |  |
+| Text | `Text` | String | `Are you sure?` |  |
+| OK Text | `OkText` | String | `OK` |  |
+| Cancel Text | `CancelText` | String | `Cancel` |  |
+| Visible | `Visible` | Bool | `false` |  |
+| Size | `Size` | Vec2 | `520 240` |  |
+| Font Size | `FontSize` | Float | `24` |  |
+| Hide On OK | `HideOnOk` | Bool | `true` |  |
+| On Confirmed | `OnConfirmed` | String |  |  |
+| Confirmed | `Confirmed` | Int | `0` |  |
+| Canceled | `Canceled` | Int | `0` |  |
 
 ### Dropdown
 
@@ -3504,6 +3668,56 @@ Type `UIEventTriggerComponent`; script name `UIEventTrigger`.
 | Submit | `Submit` | String |  |  |
 | Cancel | `Cancel` | String |  |  |
 
+### File Dialog
+
+Godot FileDialog: an in-game file browser (open one or more files, a folder, or save a file) in the user data folder, the game folder or the whole file system, with filters such as "*.png, *.jpg". Open it with FileDialogPopup; the choice comes with file_selected / OnFileSelected(path) and FileDialogGetPath.
+
+Type `UIFileDialogComponent`; script name `UIFileDialog`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| File Mode | `FileMode` | Int | `0` | Options: Open File, Open Files, Open Dir, Save File. |
+| Access | `Access` | Int | `0` | Options: User Data, Game Data, File System. |
+| Title | `Title` | String | `Open a File` |  |
+| Root Subfolder | `RootSubfolder` | String |  |  |
+| Filters | `Filters` | String |  | Comma separated, e.g. *.png, *.jpg (empty: all files) |
+| Visible | `Visible` | Bool | `false` |  |
+| Size | `Size` | Vec2 | `720 520` |  |
+| Font Size | `FontSize` | Float | `22` |  |
+| On File Selected | `OnFileSelected` | String |  |  |
+| Current Dir | `CurrentDir` | String |  |  |
+| Last Selected | `LastSelected` | String |  |  |
+
+### Graph Edit
+
+Godot GraphEdit: an area for Graph Node children with a grid, panning (drag the background), zoom (wheel) and connections. Dragging from an output port to an input port emits connection_request (Auto Connect adds it); dragging a connected input away emits disconnection_request.
+
+Type `UIGraphEditComponent`; script name `UIGraphEdit`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Scroll Offset | `ScrollOffset` | Vec2 | `0 0` |  |
+| Zoom | `Zoom` | Float | `1` |  |
+| Show Grid | `ShowGrid` | Bool | `true` |  |
+| Auto Connect | `AutoConnect` | Bool | `true` |  |
+| On Connection Request | `OnConnectionRequest` | String |  |  |
+
+### Graph Node
+
+Godot GraphNode: a node inside a Graph Edit with a title bar (drag to move) and input / output ports.
+
+Type `UIGraphNodeComponent`; script name `UIGraphNode`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Title | `Title` | String | `Node` |  |
+| Position Offset | `PositionOffset` | Vec2 | `40 40` |  |
+| Input Ports | `InputPorts` | Int | `1` |  |
+| Output Ports | `OutputPorts` | Int | `1` |  |
+| Title Color | `TitleColor` | Color4 | `0.3 0.45 0.75 1` |  |
+| Draggable | `Draggable` | Bool | `true` |  |
+| Selected | `Selected` | Bool | `false` |  |
+
 ### Image
 
 Type `UIImageComponent`; script name `UIImage`.
@@ -3538,6 +3752,22 @@ Type `UIInputFieldComponent`; script name `UIInputField`.
 | On Submit | `OnSubmit` | String |  |  |
 | Focused | `Focused` | Bool | `false` |  |
 
+### Item List
+
+Godot ItemList: a scrolling list of items with optional icons, single or multi selection and columns. Emits item_selected / multi_selected / item_activated (double click). (Unity UI Toolkit ListView.)
+
+Type `UIItemListComponent`; script name `UIItemList`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Select Mode | `SelectMode` | Int | `0` | Options: Single, Multi. |
+| Font Size | `FontSize` | Float | `22` |  |
+| Row Height | `RowHeight` | Float | `0` | 0: from the font size |
+| Max Columns | `MaxColumns` | Int | `1` |  |
+| Allow Reselect | `AllowReselect` | Bool | `false` |  |
+| On Item Selected | `OnItemSelected` | String |  |  |
+| Last Activated | `LastActivated` | Int | `-1` |  |
+
 ### Layout Element
 
 Overrides how a Layout Group sizes this element (-1 = not set).
@@ -3560,7 +3790,7 @@ Type `UILayoutGroupComponent`; script name `UILayoutGroup`.
 
 | Field | Key | Type | Default | Description |
 |---|---|---|---|---|
-| Type | `LayoutType` | Enum | `Vertical` | Options: Horizontal, Vertical, Grid. |
+| Type | `LayoutType` | Enum | `Vertical` | Options: Horizontal, Vertical, Grid, HorizontalFlow, VerticalFlow. |
 | Padding | `Padding` | Vec4 | `10 10 10 10` |  |
 | Spacing | `Spacing` | Float | `8` |  |
 | Cell Size | `CellSize` | Vec2 | `100 100` |  |
@@ -3568,6 +3798,23 @@ Type `UILayoutGroupComponent`; script name `UILayoutGroup`.
 | Columns | `Constraint` | Int | `0` |  |
 | Child Alignment | `ChildAlignment` | Enum | `UpperLeft` | Options: UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight. |
 | Fit Content | `FitContent` | Bool | `false` |  |
+
+### Link Button
+
+Godot LinkButton: underlined text that acts as a button; with a URI it opens it in the browser. Emits pressed and calls OnPressed.
+
+Type `UILinkButtonComponent`; script name `UILinkButton`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Text | `Text` | String | `Link` |  |
+| URI | `Uri` | String |  |  |
+| Underline | `Underline` | Int | `0` | Options: Always, On Hover, Never. |
+| Color | `Color` | Color4 | `0.26 0.55 0.98 1` |  |
+| Font Size | `FontSize` | Float | `24` |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Click | `OnClick` | String |  |  |
+| Clicks | `Clicks` | Int | `0` |  |
 
 ### Mask
 
@@ -3578,6 +3825,35 @@ Type `UIMaskComponent`; script name `UIMask`.
 | Field | Key | Type | Default | Description |
 |---|---|---|---|---|
 | Show Mask Graphic | `ShowMaskGraphic` | Bool | `true` |  |
+
+### Menu Bar
+
+Godot MenuBar: a row of menus (File, Edit ...). While one is open, hovering another title switches menus. Emits menu_item_pressed (menu, item, text) and calls OnMenuBarItemPressed.
+
+Type `UIMenuBarComponent`; script name `UIMenuBar`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Font Size | `FontSize` | Float | `22` |  |
+| On Item Pressed | `OnItemPressed` | String |  |  |
+| Last Menu | `LastMenu` | Int | `-1` |  |
+| Last Item | `LastItem` | Int | `-1` |  |
+
+### Menu Button
+
+Godot MenuButton: a button that opens a menu of actions. Items: "-" separator, "[x] Name" / "[ ] Name" check item, "!Name" disabled. Emits id_pressed (index, text) and calls OnMenuItemPressed.
+
+Type `UIMenuButtonComponent`; script name `UIMenuButton`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Text | `Text` | String | `Menu` |  |
+| Font Size | `FontSize` | Float | `24` |  |
+| Flat | `Flat` | Bool | `true` |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Item Pressed | `OnItemPressed` | String |  |  |
+| Last Pressed | `LastPressed` | Int | `-1` |  |
+| Open | `Open` | Bool | `false` |  |
 
 ### Outline
 
@@ -3612,6 +3888,21 @@ Type `PhysicsRaycasterComponent`; script name `PhysicsRaycaster`.
 | Event Mask | `EventMask` | LayerMask | `4294967295` |  |
 | Max Ray Distance | `MaxRayDistance` | Float | `0` | 0 uses the camera's far clip plane |
 
+### Popup Menu
+
+Godot PopupMenu: a context menu opened from scripts with PopupMenuShow(x, y) (local position of its top-left corner). Closes when clicking elsewhere (popup_hide). Emits id_pressed and calls OnMenuItemPressed.
+
+Type `UIPopupMenuComponent`; script name `UIPopupMenu`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Font Size | `FontSize` | Float | `24` |  |
+| Hide On Item Selection | `HideOnItemSelection` | Bool | `true` |  |
+| Visible | `Visible` | Bool | `false` |  |
+| Position | `Position` | Vec2 | `0 0` |  |
+| On Item Pressed | `OnItemPressed` | String |  |  |
+| Last Pressed | `LastPressed` | Int | `-1` |  |
+
 ### Position As UV1
 
 Writes each vertex's local position (relative to the pivot, in canvas pixels) into the second UV channel (UV1) of this Image, Raw Image or Text. Custom UI shaders read it as a_UV1 (Image > Material, Create > Shader > UI Shader).
@@ -3619,6 +3910,24 @@ Writes each vertex's local position (relative to the pivot, in canvas pixels) in
 Type `UIPositionAsUV1Component`; script name `UIPositionAsUV1`.
 
 _No editable fields (edited with its own inspector or from code)._
+
+### Progress Bar
+
+Godot ProgressBar: fill from a value between Min and Max with the percentage written on it; Indeterminate animates while the amount is unknown. (Unity UI Toolkit ProgressBar.)
+
+Type `UIProgressBarComponent`; script name `UIProgressBar`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Value | `Value` | Float | `0` |  |
+| Min Value | `MinValue` | Float | `0` |  |
+| Max Value | `MaxValue` | Float | `100` |  |
+| Show Percentage | `ShowPercentage` | Bool | `true` |  |
+| Fill Mode | `FillMode` | Int | `0` | Options: Begin To End, End To Begin, Top To Bottom, Bottom To Top. |
+| Indeterminate | `Indeterminate` | Bool | `false` |  |
+| Fill Color | `FillColor` | Color4 | `0.26 0.59 0.98 1` |  |
+| Background Color | `BackgroundColor` | Color4 | `0.86 0.87 0.9 1` |  |
+| Font Size | `FontSize` | Float | `20` |  |
 
 ### Raw Image
 
@@ -3735,6 +4044,87 @@ Type `UISliderComponent`; script name `UISlider`.
 | Handle Size | `HandleSize` | Float | `22` |  |
 | On Value Changed | `OnValueChanged` | String |  |  |
 
+### Spin Box
+
+Godot SpinBox: a number field with up / down arrows (hold to repeat, mouse wheel, type a value). Emits value_changed and calls OnValueChanged. Unity UGUI has no equivalent (UI Toolkit IntegerField / FloatField).
+
+Type `UISpinBoxComponent`; script name `UISpinBox`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Value | `Value` | Float | `0` |  |
+| Min Value | `MinValue` | Float | `0` |  |
+| Max Value | `MaxValue` | Float | `100` |  |
+| Step | `Step` | Float | `1` |  |
+| Allow Greater | `AllowGreater` | Bool | `false` |  |
+| Allow Lesser | `AllowLesser` | Bool | `false` |  |
+| Prefix | `Prefix` | String |  |  |
+| Suffix | `Suffix` | String |  |  |
+| Font Size | `FontSize` | Float | `24` |  |
+| Editable | `Editable` | Bool | `true` |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Value Changed | `OnValueChanged` | String |  |  |
+
+### Split Container
+
+Godot HSplitContainer / VSplitContainer: the first two children fill two panes separated by a draggable handle. Emits dragged (ratio). (Unity UI Toolkit TwoPaneSplitView.)
+
+Type `UISplitContainerComponent`; script name `UISplitContainer`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Vertical | `Vertical` | Bool | `false` | Off: side by side; on: top and bottom |
+| Split Ratio | `SplitRatio` | Float | `0.5` |  |
+| Min Pane Size | `MinPaneSize` | Float | `40` |  |
+| Collapsed | `Collapsed` | Bool | `false` |  |
+| Dragger Visible | `DraggerVisible` | Bool | `true` |  |
+| Dragger Thickness | `DraggerThickness` | Float | `10` |  |
+| On Dragged | `OnDragged` | String |  |  |
+
+### Status Indicator
+
+Godot StatusIndicator: an icon in the system tray (notification area) while the game runs, with a tooltip and a menu. A click emits pressed (button 1 left, 2 right, 3 middle, x, y) and calls OnStatusIndicatorPressed; a menu item emits menu_item_pressed (index) and calls OnStatusMenuItemPressed. Linux / BSD: StatusNotifierItem (KDE, XFCE, LXQt; GNOME with the AppIndicator extension); Windows: notification area; macOS: menu bar (right-click or Control-click opens the menu). iOS has no menu bar. Unity and Unreal have no equivalent.
+
+Type `StatusIndicatorComponent`; script name `StatusIndicator`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Icon | `Icon` | Asset |  |  |
+| Tooltip | `Tooltip` | String | `Game` |  |
+| Visible | `Visible` | Bool | `true` |  |
+| In Tray | `Registered` | Bool | `false` |  |
+| Presses | `Presses` | Int | `0` |  |
+| Last Button | `LastButton` | Int | `0` |  |
+| Last Menu Item | `LastMenuItem` | Int | `-1` |  |
+
+### Tab Bar
+
+Godot TabBar: a row of tabs without content (switch content yourself on tab_changed). Optional close buttons emit tab_close_pressed.
+
+Type `UITabBarComponent`; script name `UITabBar`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Current Tab | `CurrentTab` | Int | `0` |  |
+| Font Size | `FontSize` | Float | `22` |  |
+| Close Buttons | `CloseButtons` | Bool | `false` |  |
+| On Tab Changed | `OnTabChanged` | String |  |  |
+
+### Tab Container
+
+Godot TabContainer: each child is a tab (its name is the title); only the current tab is shown and fills the area under the tabs. Emits tab_changed and calls OnTabChanged. (Unity UI Toolkit TabView.)
+
+Type `UITabContainerComponent`; script name `UITabContainer`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Current Tab | `CurrentTab` | Int | `0` |  |
+| Tabs Visible | `TabsVisible` | Bool | `true` |  |
+| Tab Height | `TabHeight` | Float | `44` |  |
+| Font Size | `FontSize` | Float | `22` |  |
+| On Tab Changed | `OnTabChanged` | String |  |  |
+| Tab Count | `TabCount` | Int | `0` |  |
+
 ### Text
 
 Type `UITextComponent`; script name `UIText`.
@@ -3759,6 +4149,29 @@ Type `UITextComponent`; script name `UIText`.
 | Shadow Offset | `ShadowOffset` | Vec2 | `2 -2` |  |
 | Shadow Color | `ShadowColor` | Color4 | `0 0 0 0.5` |  |
 
+### Text Edit
+
+Godot TextEdit / CodeEdit: multi-line text editing (caret, arrows, Home / End, scrolling). Code Editor adds line numbers, syntax colors for keywords / numbers / strings / comments, auto indent and bracket closing. Emits text_changed and calls OnTextChanged.
+
+Type `UITextEditComponent`; script name `UITextEdit`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Text | `Text` | String |  |  |
+| Editable | `Editable` | Bool | `true` |  |
+| Code Editor | `CodeEditor` | Bool | `false` |  |
+| Line Numbers | `LineNumbers` | Bool | `true` |  |
+| Highlight Syntax | `HighlightSyntax` | Bool | `true` |  |
+| Auto Brace Completion | `AutoBraceCompletion` | Bool | `true` |  |
+| Auto Indent | `AutoIndent` | Bool | `true` |  |
+| Keywords | `Keywords` | String | `if else for while return var func cla...` | Space separated words colored as keywords |
+| Font Size | `FontSize` | Float | `22` |  |
+| Placeholder | `Placeholder` | String |  |  |
+| Interactable | `Interactable` | Bool | `true` |  |
+| On Text Changed | `OnTextChanged` | String |  |  |
+| Caret Line | `CaretLine` | Int | `0` |  |
+| Caret Column | `CaretColumn` | Int | `0` |  |
+
 ### Toggle
 
 Type `UIToggleComponent`; script name `UIToggle`.
@@ -3778,6 +4191,37 @@ Type `ToggleGroupComponent`; script name `ToggleGroup`.
 | Field | Key | Type | Default | Description |
 |---|---|---|---|---|
 | Allow Switch Off | `AllowSwitchOff` | Bool | `false` |  |
+
+### Tree
+
+Godot Tree: a hierarchical list; items with children fold with their arrow. Emits item_selected, item_activated (double click) and item_collapsed. (Unity UI Toolkit TreeView.)
+
+Type `UITreeComponent`; script name `UITree`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Hide Root | `HideRoot` | Bool | `false` |  |
+| Font Size | `FontSize` | Float | `22` |  |
+| Indent | `Indent` | Float | `22` |  |
+| On Item Selected | `OnItemSelected` | String |  |  |
+| Selected | `Selected` | Int | `-1` |  |
+| Last Activated | `LastActivated` | Int | `-1` |  |
+
+### UI Binding
+
+Property Binding (Unreal UMG Bind): this UI element's text, value, fill, color, visibility or interactable state follows another object's component field every frame, without a script.
+
+Type `UIBindingComponent`; script name `UIBinding`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Text | `Text` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
+| Text Format | `Format` | String | `{0}` | {0} is replaced by the value, e.g. "HP: {0}" |
+| Value | `Value` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
+| Fill Amount | `Fill` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
+| Color | `Color` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
+| Visible | `Active` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
+| Interactable | `Interactable` | String |  | Source: Entity.Component.Field, e.g. Player.Health.Current (Inspector names work). Empty: not bound. |
 
 ### UI Document
 
@@ -3800,6 +4244,16 @@ Type `UISkinComponent`; script name `UISkin`.
 | Field | Key | Type | Default | Description |
 |---|---|---|---|---|
 | Skin | `Skin` | Asset |  |  |
+
+### UI Widget
+
+Shows a UI Widget (.cqwidget: a HUD or menu designed in the UI Editor) when the game plays. The same widget can be used in every scene; its elements are created under this object before scripts start, so scripts find them by name.
+
+Type `UIWidgetComponent`; script name `UIWidget`.
+
+| Field | Key | Type | Default | Description |
+|---|---|---|---|---|
+| Widget | `Widget` | Asset |  |  |
 
 ## Video
 
@@ -4040,3 +4494,20 @@ Type `XRRayInteractorComponent`; script name `XRRayInteractor`.
 | Line Width | `LineWidth` | Float | `0.01` |  |
 | Valid Color | `ValidColor` | Color4 | `1 1 1 1` |  |
 | Invalid Color | `InvalidColor` | Color4 | `1 0.3 0.3 1` |  |
+
+## Components with their own Inspector
+
+These components are in Add Component but are not in the component registry yet: the Inspector draws their fields with its own code (Editor/src/Panels/InspectorPanel.cpp), so their fields are not listed here.
+
+| Component | Type |
+|---|---|
+| Audio Chorus Filter | `AudioChorusFilterComponent` |
+| Audio Distortion Filter | `AudioDistortionFilterComponent` |
+| Audio Echo Filter | `AudioEchoFilterComponent` |
+| Audio High Pass Filter | `AudioHighPassFilterComponent` |
+| Audio Low Pass Filter | `AudioLowPassFilterComponent` |
+| Audio Reverb Filter | `AudioReverbFilterComponent` |
+| Audio Reverb Zone | `AudioReverbZoneComponent` |
+| Button | `ButtonComponent` |
+| Graphic Raycaster | `GraphicRaycasterComponent` |
+| Terrain | `TerrainComponent` |

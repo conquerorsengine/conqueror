@@ -1,0 +1,14 @@
+# template: fps
+# The ribbon's Global / Local button promised the shortcut X in its tooltip ("Gizmo orientation (X)") but X did nothing. X now switches
+# the gizmo between Global and Local like in Unity (only in edit mode, not while flying with the right mouse button, not while typing).
+# Old build: still "local" after X
+timeout 200
+wait 60
+expect_gizmo_space local
+key X
+wait 3
+expect_gizmo_space global
+key X
+wait 3
+expect_gizmo_space local
+quit

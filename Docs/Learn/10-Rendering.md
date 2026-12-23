@@ -1,14 +1,15 @@
 # Rendering
+<!-- icon: render | summary: Graphics backends, the render pipeline, lighting, shadows, post-processing, debugging. -->
 
 ## Backends
 
 All rendering code is written against OpenGL 4.5. Vulkan, Direct3D 11, Direct3D 12 and Metal are translation layers
 that implement that API on top of the native one, so every feature works the same everywhere. Details and selection
-rules are in the [README](../README.md#graphics-backends).
+rules are in the [README](../../README.md#graphics-backends).
 
 | Backend | Default on | Select with |
 |---------|-----------|-------------|
-| OpenGL 4.6 (4.5 / 4.1 / 3.3, GL ES 3.2 / 3.1 / 3.0 and WebGL 2 profiles) | Linux, Android (ES), automotive (ES), web (WebGL 2) | `--opengl`, `--gl=es3.0` ... ([OpenGL profiles](Automotive.md#opengl-profiles)) |
+| OpenGL 4.6 (4.5 / 4.1 / 3.3, GL ES 3.2 / 3.1 / 3.0 and WebGL 2 profiles) | Linux, Android (ES), automotive (ES), web (WebGL 2) | `--opengl`, `--gl=es3.0` ... ([OpenGL profiles](29-Automotive.md#opengl-profiles)) |
 | Vulkan 1.2 / 1.3 | — | `--vulkan` |
 | Direct3D 11 | Windows | `--d3d11` |
 | Direct3D 12 | — | `--d3d12` |
@@ -58,7 +59,7 @@ volumetric fog (height falloff, anisotropy, sun scattering) are in the Lighting 
 ## Post-processing
 
 Configured per camera / Post Process Volume; each effect has a console variable for quick toggling (see
-[Console variables](Reference/ConsoleVariables.md)).
+[Console variables](../Reference/ConsoleVariables.md)).
 
 | Effect | Notes |
 |--------|-------|

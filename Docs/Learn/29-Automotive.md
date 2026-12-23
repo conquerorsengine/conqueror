@@ -1,4 +1,5 @@
 # Android, Android Automotive, AGL and QNX
+<!-- icon: xr | summary: Android Automotive, Automotive Grade Linux, QNX and the OpenGL / GL ES profiles. -->
 
 The game player runs on mobile and in-vehicle systems through **OpenGL ES 3.x**. The engine itself is written against
 the OpenGL 4.5 API; on ES (and on older desktop GL) the missing parts are emulated by `GLProfile`

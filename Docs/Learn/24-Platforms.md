@@ -1,4 +1,5 @@
 # Platforms and building games
+<!-- icon: build | summary: Build Settings, every target platform, portable packages, what is tested where. -->
 
 ## Building a game
 
@@ -77,7 +78,7 @@ Linux is started with Wine by **Build And Run** when Wine is installed.
 | Windows x64 | Windows (MSVC / MinGW) or Linux (MinGW cross toolchain, `Tools/Windows`; also from the editor's Build Settings) | cross build tested under Wine on OpenGL, Vulkan, Direct3D 11 and Direct3D 12 |
 | macOS | macOS | editor, player and hub built on Apple Silicon in CI; the CI renders a 3D template in the editor with the Metal backend (test metal_smoke) |
 | Android (phone / tablet) | Linux with the Android NDK | APK built and signed without Gradle (`Tools/Android/package_apk.py`); tested on the emulator (GL ES 3) |
-| Android Automotive | same | tested on the AAOS emulator ([Automotive](Automotive.md)) |
+| Android Automotive | same | tested on the AAOS emulator ([Automotive](29-Automotive.md)) |
 | Automotive Grade Linux | Yocto layer `Tools/AGL/meta-conqueror` | Wayland-only player build tested |
 | FreeBSD | Linux (cross, `Tools/BSD`) or FreeBSD | cross build links; runtime not yet tested on BSD |
 | QNX | QNX SDP (`Tools/QNX`) | compile-checked against stub headers only |

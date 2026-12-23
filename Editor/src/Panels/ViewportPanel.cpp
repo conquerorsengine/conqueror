@@ -728,6 +728,9 @@ namespace Conqueror::Editor
         else
         {
             m_ImageHovered = false;
+            // No image in the first frames (size not known yet): an empty item ends the toolbar's cursor move, otherwise ImGui
+            // reports "Code uses SetCursorPos()/SetCursorScreenPos() to extend window/parent boundaries"
+            ImGui::Dummy(ImVec2(0.0f, 0.0f));
         }
         m_ViewportHovered = m_ImageHovered;
         EditorState::Get().SetViewportHovered(m_ViewportHovered);

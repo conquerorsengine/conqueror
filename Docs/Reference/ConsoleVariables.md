@@ -16,6 +16,15 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 |---|---|---|
 | `au.MasterVolume` | `1` | Master audio volume (0..1+) |
 
+## debug (`debug.*`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `debug.CollisionShapes` | `0` | Draw every collider in the game view while playing |
+| `debug.Navigation` | `0` | Draw the navigation mesh in the game view while playing |
+| `debug.Paths` | `0` | Draw the paths of navigation agents in the game view while playing |
+| `debug.ScriptDebugging` | `0` | Compile scripts without optimization and with debug info (Unity Debug Mode); takes effect on the next compile |
+
 ## Input (`input.*`)
 
 | Variable | Default | Description |
@@ -32,18 +41,19 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 
 | Variable | Default | Description |
 |---|---|---|
-| `r.AntiAliasing` | `1` | Anti-aliasing method: 0 off, 1 FXAA, 2 SMAA, 3 TAA, 4 TAA+FXAA, 5 MSAA, 6 CSAA, 7 SSAA, 8 FSAA, 9 EQAA, 10 MLAA, 11 CMAA, 12 TXAA, 13 TSAA, 15 SMAA T2x, 16 TSRAA, 19 DLAA, 26 FSR AA, 27 XeSS AA, 28 OGSSAA, 29 SGSSAA, 30 RGSS, 31 TSSAA, 32 DEAA, 33 GBAA, 34 SRAA (a method this system cannot run falls back to the closest one; old upscaler numbers 14, 17, 18, 20-25 map to TAA + r.Upscaler) |
+| `r.AntiAliasing` | `3` | Anti-aliasing method: 0 off, 1 FXAA, 2 SMAA, 3 TAA, 4 TAA+FXAA, 5 MSAA, 6 CSAA, 7 SSAA, 8 FSAA, 9 EQAA, 10 MLAA, 11 CMAA, 12 TXAA, 13 TSAA, 15 SMAA T2x, 16 TSRAA, 19 DLAA, 26 FSR AA, 27 XeSS AA, 28 OGSSAA, 29 SGSSAA, 30 RGSS, 31 TSSAA, 32 DEAA, 33 GBAA, 34 SRAA (a method this system cannot run falls back to the closest one; old upscaler numbers 14, 17, 18, 20-25 map to TAA + r.Upscaler) |
 | `r.AutoExposure` | `0` | Eye adaptation (auto exposure) on/off |
 | `r.Bloom` | `1` | Bloom on/off |
-| `r.Bloom.Intensity` | `0.6` | Bloom intensity |
+| `r.Bloom.Intensity` | `0.25` | Bloom intensity |
 | `r.ChromaticAberration` | `0` | Chromatic aberration on/off |
+| `r.CloudDome` | `1` | Volumetric clouds accumulate in a direction-space dome that does not depend on the camera's rotation (on by default); 0 uses the screen-space path |
 | `r.ColorGrading` | `1` | Color grading on/off |
 | `r.Contrast` | `1` | Color grading contrast |
 | `r.DepthOfField` | `0` | Depth of field on/off |
 | `r.Exposure` | `0` | Exposure in EV |
 | `r.FilmGrain` | `0` | Film grain on/off |
-| `r.Fog` | `0` | Scene fog on/off |
-| `r.Fog.Density` | `0.02` | Exponential fog density |
+| `r.Fog` | `1` | Scene fog on/off |
+| `r.Fog.Density` | `0.0025` | Exponential fog density |
 | `r.ForceLOD` | `-1` | Force a mesh LOD level on every Auto LOD mesh (-1 = automatic by screen size) |
 | `r.FrustumCulling` | `1` | Skip meshes outside the camera view and outside each shadow cascade (0 = draw everything, for debugging) |
 | `r.MotionBlur` | `0` | Camera motion blur on/off |
@@ -52,27 +62,32 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
+| `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |
+| `r.RTAO` | `0` | Ray traced ambient occlusion (scene BVH instead of the depth buffer) on/off |
 | `r.RTGI` | `0` | Ray traced global illumination (Lumen-style probes traced against the scene) on/off |
 | `r.RTGI.Intensity` | `1` | Ray traced GI indirect lighting intensity |
 | `r.RTGI.Rays` | `128` | Ray traced GI rays per probe (32..256) |
+| `r.RTReflections` | `0` | Ray traced reflections (scene BVH instead of screen traces) on/off |
 | `r.Saturation` | `1` | Color grading saturation |
 | `r.ScreenPercentage` | `66.6667` | Upscaler internal resolution in percent (33 .. 100); sets the quality mode to Custom |
+| `r.SeparateTranslucency` | `1` | Separate translucency with the TAA resolve (TAA, and FXAA / SMAA / SSAA with Temporal Stability): 1 the particles are taken out of the accumulated image and laid over the anti-aliased result (the surfaces under smoke keep accumulating), 0 the particles stay in the accumulated image (the history is kept under them) |
 | `r.Shadows` | `1` | Realtime shadows on/off |
-| `r.Shadows.Cascades` | `2` | Directional light shadow cascades (1..4) |
-| `r.Shadows.Distance` | `80` | Shadow draw distance in meters |
+| `r.Shadows.Cascades` | `4` | Directional light shadow cascades (1..4) |
+| `r.Shadows.Distance` | `120` | Shadow draw distance in meters |
 | `r.Shadows.Resolution` | `4096` | Shadow atlas width in pixels (512..8192) |
 | `r.Sharpen` | `0` | Sharpen filter on/off |
-| `r.SkyAtmosphere` | `0` | Physically based sky atmosphere on/off |
+| `r.SkyAtmosphere` | `1` | Physically based sky atmosphere on/off |
 | `r.SSAO` | `1` | Screen space ambient occlusion on/off |
-| `r.SSGI` | `0` | Screen space global illumination (Lumen-style screen traces) on/off |
-| `r.SSGI.Intensity` | `1` | Screen space GI bounce strength |
+| `r.SSAOFullRes` | `1` | SSAO at full resolution (sharper, about twice the cost) or half resolution |
+| `r.SSGI` | `1` | Screen space global illumination (Lumen-style screen traces) on/off |
+| `r.SSGI.Intensity` | `0.8` | Screen space GI bounce strength |
 | `r.SSR` | `0` | Screen space reflections on/off |
 | `r.TAADebug` | `0` | TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history) |
 | `r.TemporalStability` | `1` | Temporal stability for single-frame AA methods: 1 on (the method's result is accumulated over sub-pixel jittered frames like TAA; SMAA T2x averages only flickering pixels), 0 off |
-| `r.Tonemapper` | `1` | 0 none, 1 Neutral, 2 ACES, 3 AgX, 4 Reinhard |
-| `r.Upscaler` | `0` | Upscaler: 0 off (native), 1 FSR 1, 2 CAS, 3 NIS, 4 TAAU, 5 TSR, 6 DLSS, 7 XeSS, 8 MetalFX, 9 PSSR, 10 FSR 2 (an upscaler this system cannot run falls back to FSR 1) |
-| `r.Vignette` | `0` | Vignette on/off |
-| `r.VolumetricClouds` | `0` | Volumetric clouds on/off |
+| `r.Tonemapper` | `2` | 0 none, 1 Neutral, 2 ACES, 3 AgX, 4 Reinhard |
+| `r.Upscaler` | `0` | Upscaler: 0 off (native), 1 FSR 1, 2 CAS, 3 NIS, 4 TAAU, 5 TSR, 6 DLSS, 7 XeSS, 8 MetalFX, 9 PSSR, 10 FSR 2, 11 Bilinear, 12 Nearest-Neighbor, 13 Lanczos, 14 SGSR, 15 SGSR 2 (an upscaler this system cannot run falls back to FSR 1) |
+| `r.Vignette` | `1` | Vignette on/off |
+| `r.VolumetricClouds` | `1` | Volumetric clouds on/off |
 | `r.VolumetricFog` | `0` | Volumetric fog (shadowed light shafts) on/off |
 | `r.VSync` | `1` | Vertical sync on/off |
 
@@ -97,5 +112,8 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `exec` | Run a file of console lines: exec Config/Low.ini |
 | `help` | List console variables and commands (optional prefix): help r. |
 | `r.ResetOverrides` | Return every r.* variable to the scene's own settings |
+| `r.SimulateGPU` | Test setting: build the anti-aliasing / upscaler menus and selection rules as if this were another GPU (rendering still uses this GPU): r.SimulateGPU <preset> \| off \| list |
+| `r.UpscalerSelfTest` | Run every anti-aliasing method and upscaler this system can select for a few frames and write a report (passed / failed / fell back / not available): r.UpscalerSelfTest [report file] \| cancel |
+| `r.VkGLInteropTest` | Test OpenGL <-> Vulkan image sharing (the bridge used by DLSS / XeSS with the OpenGL backend) |
 | `slomo` | Set the game time scale: slomo 0.5 |
 | `stat` | Statistics overlay: stat fps \| unit \| none |

@@ -9,9 +9,9 @@ nine scripting languages plus visual scripting, and a built-in editor.
 
 ## Documentation
 
-Guides and generated reference pages are in [Docs/](Docs/README.md): [getting started](Docs/GettingStarted.md),
-[editor](Docs/Editor.md), [scripting](Docs/Scripting.md), [rendering](Docs/Rendering.md), [platforms](Docs/Platforms.md),
-[testing](Docs/Testing.md), and the full [component](Docs/Reference/Components.md), [scripting API](Docs/Reference/ScriptingAPI.md),
+Guides and generated reference pages are in [Docs/](Docs/README.md): [getting started](Docs/Learn/01-GettingStarted.md),
+[editor](Docs/Learn/02-Editor.md), [scripting](Docs/Learn/06-Scripting.md), [rendering](Docs/Learn/10-Rendering.md), [platforms](Docs/Learn/24-Platforms.md),
+[testing](Docs/Learn/28-Testing.md), and the full [component](Docs/Reference/Components.md), [scripting API](Docs/Reference/ScriptingAPI.md),
 [console variable](Docs/Reference/ConsoleVariables.md) and [automation](Docs/Reference/Automation.md) references.
 
 ## Images
@@ -84,7 +84,7 @@ SPIRV-Cross and compiled with `d3dcompiler_47` (shared code in `.../DirectX/Comm
 | Backend | Selected by | Notes |
 |---------|-------------|-------|
 | OpenGL 4.6 | default on Linux, `--opengl` | reference backend |
-| OpenGL 4.6 / 4.5 / 4.1 / 3.3 core, OpenGL ES 3.2 / 3.1 / 3.0, WebGL 2 | `--gl=4.1`, `--gl=es3.0`, `CQ_GL_PROFILE`; ES is the default on Android, QNX and AGL builds, WebGL 2 on the web | missing GL 4.5 functions are emulated, shaders are cross-compiled to the target GLSL / GLSL ES version; the test `gl_profiles` renders the same image on all seven profiles ([details](Docs/Automotive.md#opengl-profiles)) |
+| OpenGL 4.6 / 4.5 / 4.1 / 3.3 core, OpenGL ES 3.2 / 3.1 / 3.0, WebGL 2 | `--gl=4.1`, `--gl=es3.0`, `CQ_GL_PROFILE`; ES is the default on Android, QNX and AGL builds, WebGL 2 on the web | missing GL 4.5 functions are emulated, shaders are cross-compiled to the target GLSL / GLSL ES version; the test `gl_profiles` renders the same image on all seven profiles ([details](Docs/Learn/29-Automotive.md#opengl-profiles)) |
 | Vulkan 1.3 (or 1.2 + `VK_KHR_dynamic_rendering` / `VK_EXT_extended_dynamic_state`) | `--vulkan` | loader opened at runtime (no SDK needed to build, no hard dependency on `vulkan-1.dll` / `libvulkan`); MoltenVK portability supported |
 | Direct3D 11 (feature level 11_0) | `--d3d11`, default on Windows | own mip generation, depth resolve via shader, large sampler arrays split for the 16-sampler limit |
 | Direct3D 12 (feature level 11_0, Windows 10+) | `--d3d12` | `d3d12.dll` opened at runtime; one root signature (12 root CBVs + SRV/sampler tables), pipeline state cache, per-resource state tracking, 3 frames in flight; falls back to Direct3D 11 if unavailable |
@@ -112,10 +112,10 @@ Debugging: `CQ_VK_VALIDATION=1` enables the Vulkan validation layer, `CQ_VK_DEVI
 | QNX 7.1 / 8.0 | Screen + EGL platform layer and toolchain file; **not compiled** (needs the QNX SDP) |
 | HarmonyOS 5+ PC (2in1) and tablet (arm64-v8a, x86_64) | editor and player as native libraries of a HAP app (ArkTS XComponent + EGL, OpenGL ES 3, system file picker); both compile and link with the OpenHarmony 6.0 native SDK (CI job), HAP project template and packager in `Tools/HarmonyOS`; **not run yet** (no HarmonyOS device or emulator was available) |
 | FreeBSD, OpenBSD, NetBSD (x86-64) | players built in CI inside FreeBSD / OpenBSD / NetBSD virtual machines and cross-compiled from Linux; not run on a BSD desktop yet |
-| Portable game (`.cqspace`) | one file that the player opens on every platform ([Docs/Platforms.md](Docs/Platforms.md#portable-game-package-cqspace)); tested with the desktop player |
+| Portable game (`.cqspace`) | one file that the player opens on every platform ([Docs/Learn/24-Platforms.md](Docs/Learn/24-Platforms.md#portable-game-package-cqspace)); tested with the desktop player |
 
-See [Docs/Automotive.md](Docs/Automotive.md) for Android, Android Automotive, AGL and QNX, and
-[Docs/Platforms.md](Docs/Platforms.md#harmonyos-pc-and-tablet) for HarmonyOS.
+See [Docs/Learn/29-Automotive.md](Docs/Learn/29-Automotive.md) for Android, Android Automotive, AGL and QNX, and
+[Docs/Learn/24-Platforms.md](Docs/Learn/24-Platforms.md#harmonyos-pc-and-tablet) for HarmonyOS.
 
 ## Sample games
 
@@ -417,7 +417,7 @@ pub const Spinner = struct {
 };
 ```
 
-More in [Scripting](Docs/Scripting.md) and [Native scripting](Docs/NativeScripting.md).
+More in [Scripting](Docs/Learn/06-Scripting.md) and [Native scripting](Docs/Learn/08-NativeScripting.md).
 
 ## Third-Party Libraries
 

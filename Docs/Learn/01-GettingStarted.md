@@ -1,4 +1,5 @@
 # Getting started
+<!-- icon: flag | summary: Install, the Hub, create or open a project, the project folder, your first scene. -->
 
 ## Building the engine
 
@@ -20,8 +21,8 @@ The build produces three programs in `build/bin`:
 
 CMake target names are unchanged (`cmake --build build --target ConquerorRuntime`).
 
-Platform-specific notes (Windows, macOS, FreeBSD, Android, QNX cross builds) are in the main [README](../README.md) and in
-[Platforms](Platforms.md).
+Platform-specific notes (Windows, macOS, FreeBSD, Android, QNX cross builds) are in the main [README](../../README.md) and in
+[Platforms](24-Platforms.md).
 
 ## Creating a project
 
@@ -76,7 +77,7 @@ Paths inside scenes are stored relative to the project, so a project folder can 
 1. **Create > Shape > Cube** (or right-click in the Hierarchy) adds an entity with a mesh. Move it with **W**, rotate with
    **E**, scale with **R**.
 2. In the **Inspector**, **Add Component > Physics > Rigidbody** and **Box Collider** make it fall.
-3. **Create > Script** in the Content Browser creates a script in the language of your choice (see [Scripting](Scripting.md));
+3. **Create > Script** in the Content Browser creates a script in the language of your choice (see [Scripting](06-Scripting.md));
    drag it onto the entity.
 4. Press **Play** (top ribbon). The Game panel shows the primary camera. Press **Stop** to return; changes made during play
    are discarded, like in Unity.
@@ -85,4 +86,4 @@ Paths inside scenes are stored relative to the project, so a project folder can 
 ## Building a game
 
 **Build > Build Settings** (Ctrl+Shift+B): add scenes to the build list, choose the target platform, press **Build**. The
-output folder contains the player executable, the project data and the engine library. See [Platforms](Platforms.md).
+output folder contains the player executable, the project data and the engine library. See [Platforms](24-Platforms.md).

@@ -52,5 +52,12 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     $<TARGET_FILE_DIR:${PROJECT_NAME}>/Resources
     VERBATIM
 )
+# The Learn pages (Docs/Learn, the same Markdown as the repository's Docs) next to the executable: the Hub's Learn section reads them
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_SOURCE_DIR}/Docs/Learn
+    $<TARGET_FILE_DIR:${PROJECT_NAME}>/Docs/Learn
+    VERBATIM
+)
 
 cq_apply_sanitizers(${PROJECT_NAME})

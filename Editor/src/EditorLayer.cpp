@@ -11206,6 +11206,18 @@ namespace Conqueror::Editor
             };
             static const char* kinds[] = { "Bool", "Int", "Float", "Angle", "Vec2", "Vec3", "Vec4", "Color3", "Color4", "String", "Enum", "EntityRef", "LayerMask",
                                            "Asset", "Vec2List", "Vec3List" };
+            // The Create menu (Hierarchy "+", GameObject menu): every entry with its menu path (Docs/Reference/CreateMenu.md)
+            {
+                std::ofstream out(dir / "create_menu.json");
+                out << "[\n";
+                bool first = true;
+                for (const auto& path : HierarchyPanel::SearchCreateEntries(""))
+                {
+                    out << (first ? "" : ",\n") << esc(path);
+                    first = false;
+                }
+                out << "\n]\n";
+            }
             // Components (the default values from an empty entity in a temporary scene)
             {
                 auto scene = std::make_shared<Scene>();
@@ -11451,6 +11463,14 @@ namespace Conqueror::Editor
             const char* now = st.IsEditing() ? "edit" : st.IsPaused() ? "pause" : "play";
             Automation::Report(std::string("STATE ") + now);
             if (a[1] != now) { err = std::string("state is ") + now; return false; }
+            return true;
+        });
+        // expect_gizmo_space global|local: the gizmo orientation (ribbon Snap & Space button, shortcut X)
+        Automation::RegisterCommand("expect_gizmo_space", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "expect_gizmo_space global|local"; return false; }
+            const char* now = EditorState::Get().GetGizmoMode() == GizmoMode::World ? "global" : "local";
+            Automation::Report(std::string("GIZMO SPACE ") + now);
+            if (a[1] != now) { err = std::string("gizmo space is ") + now; return false; }
             return true;
         });
         // window_float <name> <x> <y> <w> <h>: undocks the panel; window_size <name> <w> <h>: resizes the floating window
@@ -12916,6 +12936,8 @@ namespace Conqueror::Editor
             else if (ImGui::IsKeyPressed(ImGuiKey_R, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::SCALE);
             else if (ImGui::IsKeyPressed(ImGuiKey_T, false)) m_ViewportPanel->SetGizmoType(ViewportPanel::kGizmoRect);
             else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::UNIVERSAL);
+            // Unity: X switches the handle rotation between Global and Local (the ribbon button's tooltip names it)
+            else if (ImGui::IsKeyPressed(ImGuiKey_X, false)) EditorState::Get().ToggleGizmoMode();
         }
     }
 

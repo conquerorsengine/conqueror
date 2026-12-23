@@ -2,17 +2,17 @@
 
 # Scripting API
 
-Native functions available to every scripting language (ConquerorScript, LuaQ, C#, Python, Java, C++, C, Rust, Zig and Visual Script nodes). The names are identical in all languages; see [Scripting](../Scripting.md) for how each language calls them. Functions that act on "this" use the entity the script is attached to.
+Native functions available to every scripting language (ConquerorScript, LuaQ, C#, Python, Java, C++, C, Rust, Zig and Visual Script nodes). The names are identical in all languages; see [Scripting](../Learn/06-Scripting.md) for how each language calls them. Functions that act on "this" use the entity the script is attached to.
 
-621 functions in 46 categories.
+718 functions in 49 categories.
 
 ## Categories
 
 - [AI](#ai) (6)
 - [Abilities](#abilities) (14)
-- [Animation](#animation) (17)
-- [Assets](#assets) (4)
-- [Audio](#audio) (23)
+- [Animation](#animation) (31)
+- [Assets](#assets) (14)
+- [Audio](#audio) (27)
 - [Camera](#camera) (6)
 - [Cameras](#cameras) (3)
 - [Character](#character) (7)
@@ -26,12 +26,13 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Entity](#entity) (47)
 - [Gameplay](#gameplay) (17)
 - [Grid](#grid) (19)
-- [Input](#input) (45)
+- [Input](#input) (51)
 - [Localization](#localization) (6)
 - [Log](#log) (4)
 - [Math](#math) (19)
 - [MultiMesh](#multimesh) (7)
 - [Navigation](#navigation) (8)
+- [Navigation 2D](#navigation-2d) (12)
 - [Network](#network) (33)
 - [Noise](#noise) (7)
 - [Particles](#particles) (12)
@@ -39,7 +40,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Physics 2D](#physics-2d) (23)
 - [Prefs](#prefs) (13)
 - [Profiler](#profiler) (3)
-- [Rendering](#rendering) (31)
+- [Rendering](#rendering) (33)
 - [Scene](#scene) (10)
 - [Scenes](#scenes) (4)
 - [Scripting](#scripting) (3)
@@ -52,8 +53,10 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Timeline](#timeline) (8)
 - [Transform](#transform) (9)
 - [Tween](#tween) (7)
-- [UI](#ui) (35)
+- [UI](#ui) (58)
 - [Video](#video) (8)
+- [Window](#window) (9)
+- [XR](#xr) (17)
 
 ## AI
 
@@ -93,6 +96,13 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `AnimationPlay([entity,] ["Assets/Door.cqanim"]) -> bool` | Plays the Animation component's clip (or the given Animation Clip) from the start. |
 | `AnimationStop([entity]) -> bool` | Stops the Animation component (the object keeps its current pose). |
 | `AnimationTime([entity]) -> float` | Seconds since the Animation component's clip started. |
+| `AnimatorGetSpeed() -> float` | Playback speed of this object's Animator (1 when it has none). |
+| `AnimatorPlay()` | Resumes this object's Animator (the imported model's clip player). |
+| `AnimatorSetClip(index)` | Switches this object's Animator to another clip of the model (0 = the first clip). |
+| `AnimatorSetSpeed(speed)` | Playback speed of this object's Animator (1 = normal). |
+| `AnimatorStop()` | Pauses this object's Animator. |
+| `AnimGetBool("Grounded") -> bool` | Current value of a Bool parameter of this object's Animation state machine (false if there is none). |
+| `AnimGetFloat("Speed") -> float` | Current value of a Float parameter of this object's Animation state machine (0 if there is none). |
 | `AnimGetNotifyCount(target = self) -> int` | How many anim notifies fired so far (debugging). Notifies call OnAnimNotify(name), notify states OnAnimNotifyBegin(name) / OnAnimNotifyEnd(name). |
 | `AnimGetState(target = self, layer = 0) -> string` | Current state of an Animation (state machine) layer. |
 | `AnimMontageGetName(target = self) -> string` | Name of the playing montage ("" if none). |
@@ -104,6 +114,13 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `AnimMontagePlay(target, "Assets/Anim/Attack.cqmontage" \| clipName, rate = 1, section = "", blendIn = -1, blendOut = -1, fromBone = "") -> seconds` | Plays a one-shot montage over the state machine (target may be the character root). fromBone limits it to that bone and its children (upper-body attacks while running). Events: OnMontageBlendingOut(name, interrupted), OnMontageEnded(name, interrupted). Returns 0 on failure. |
 | `AnimMontageSetNextSection(target, fromSection, toSection) -> bool` | When fromSection ends continue with toSection (combos; "Stop" ends the montage, a section linked to itself loops). |
 | `AnimMontageStop(target = self, blendOut = -1) -> bool` | Blends the playing montage out (interrupted = true). |
+| `AnimPlay()` | Resumes this object's Animation state machine. |
+| `AnimSetBool("Grounded", value)` | Sets a Bool parameter of this object's Animation state machine. |
+| `AnimSetFloat("Speed", value)` | Sets a Float parameter of this object's Animation state machine (the Controller's parameters). |
+| `AnimSetInt("Weapon", value)` | Sets an Int parameter of this object's Animation state machine. |
+| `AnimSetSpeed(speed)` | Playback speed of this object's Animation state machine (1 = normal). |
+| `AnimSetTrigger("Jump")` | Fires a Trigger parameter of this object's Animation state machine (consumed by the transition that uses it). |
+| `AnimStop()` | Pauses this object's Animation state machine (the pose stays). |
 | `GetBoneLocalPosition(target, "hand_r") -> {x, y, z}` | Position of a bone in the skinned model's own space (final pose, after IK). Independent of the model's world transform. |
 | `GetBonePosition(target, "LeftHand") -> {x, y, z}` | World position of a bone of a skinned model in its final pose (after IK). Name suffixes match ("Hand" finds "mixamorig:LeftHand"). |
 
@@ -111,10 +128,20 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 
 | Function | Description |
 |---|---|
+| `AssetBundleContains(handle, "Assets/X.png") -> bool` | Whether the bundle holds the asset. |
+| `AssetBundleGetAssetNames(handle) -> list` | Paths of the assets in the bundle. |
 | `CurveEvaluate("Assets/Curves/Jump.cqcurve", t) -> number \| {x, y, z} \| {r, g, b, a}` | Value of a Curve asset at time t (Float, Vector or Color curve; Clamp / Loop / PingPong / Linear outside its keys). |
 | `CurveTimeRange("Assets/Curves/Jump.cqcurve") -> {x, y}` | Time of the first (x) and last (y) key of a Curve asset. |
 | `DataAssetGet("Assets/Data/Sword.cqdata", "damage") -> value` | One field of a Data Asset (null when it has no such field). |
+| `GetLoadedAssetBundles() -> list` | Names of the open AssetBundles. |
+| `LoadAssetBundle("AssetBundles/Linux/levels.cqbundle") -> handle` | Opens an AssetBundle (0 on failure); its assets load with their normal Assets/... paths. |
 | `LoadDataAsset("Assets/Data/Sword.cqdata") -> {field: value ...}` | Reads a Data Asset (Unity ScriptableObject): its class defaults plus the values set in the Inspector. |
+| `PreloaderAddResource([target,] name, path) -> bool` | Resource Preloader: adds (or replaces) an asset; it is loaded on the next frame. |
+| `PreloaderGetResource([target,] name) -> path \| null` | Resource Preloader: path of the asset with this name (Godot get_resource). |
+| `PreloaderGetResourceList([target]) -> [name]` | Resource Preloader: names of its assets. |
+| `PreloaderHasResource([target,] name) -> bool` | Resource Preloader: true if it has an asset with this name. |
+| `PreloaderRemoveResource([target,] name) -> bool` | Resource Preloader: removes an asset from the list. |
+| `UnloadAssetBundle(handle) -> bool` | Closes an AssetBundle. |
 
 ## Audio
 
@@ -141,6 +168,10 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `AudioStopEntity(target) -> bool` | Stops another entity's Audio Source. |
 | `AudioStopOneShot(handle)` | Stops a one-shot early. |
 | `DialoguePlay("Assets/X.cqdialogue", volume = 1) -> bool` | Plays a Dialogue Wave with its subtitle. |
+| `MusicGetCurrentClip([target]) -> string` | Name of the interactive music clip playing now (a playlist returns the track index). |
+| `MusicGetPosition([target]) -> float` | Playback position (s) in the clip or track playing now. |
+| `MusicSetLayerVolume([target,] layer, volumeDb) -> bool` | Audio Stream Synchronized: volume of one layer (smoothly), e.g. bring in the drums when combat starts. |
+| `MusicSwitchToClip([target,] clip) -> bool` | Audio Stream Interactive: switches to a clip by name or index, following the transition table (immediately, next beat, next bar or at the end, with fades, filler and hold). |
 | `SoundMixPop("Assets/X.cqsoundmix") -> bool` | Fades a Sound Mix out. |
 | `SoundMixPush("Assets/X.cqsoundmix") -> bool` | Activates a Sound Mix. |
 
@@ -394,6 +425,12 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `InputActionPhase("Jump") -> string` | Phase of a Project-wide Actions action: Waiting, Started, Performed or Canceled. |
 | `InputActionStarted("Jump") -> bool` | True in the frame a Project-wide Actions action started. |
 | `InputActionVector("Player/Move") -> {x, y}` | 2D value of a Project-wide Actions action (Project Settings > Input). |
+| `InputGetAction("Jump") -> bool` | True while an action is held (Project-wide Actions first, then the project's Input Map). |
+| `InputGetActionAxis1D("Throttle") -> float` | 1D value of an action (a 2D action returns its length). |
+| `InputGetActionAxis2D("Move") -> {x, y}` | 2D value of an action (WASD / left stick). |
+| `InputGetActionState("Jump") -> int` | 0 none, 1 started (pressed this frame), 2 ongoing (held), 3 completed (released this frame), 4 canceled. |
+| `InputGetAnyKey() -> string` | Name of a key that is held down now ("None" if no key is): rebinding screens. |
+| `InputIsComboTriggered("Name") -> bool` | True in the frame a registered key combo (keys pressed in order within its time window) completed. |
 | `IsGamepadButtonPressed(pad, button) -> bool` | Gamepad button held (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 Back, 7 Start, 8 Guide, 9 LS, 10 RS, 11-14 D-pad up/right/down/left). One argument = button on pad 0. |
 | `IsGamepadConnected(pad = 0) -> bool` | True if the gamepad is plugged in. |
 | `IsKeyDown(Key.X) -> bool` | True on the frame the key went down. |
@@ -490,6 +527,23 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `NavResume([target])` | Resumes a stopped NavMesh Agent. |
 | `NavSamplePosition(x, y, z, maxDistance = 2) -> {x, y, z} \| null` | Closest point on the NavMesh. |
 | `NavWarp([target,] x, y, z) -> bool` | Teleports an agent onto the NavMesh and clears its path. |
+
+## Navigation 2D
+
+| Function | Description |
+|---|---|
+| `Nav2DBake()` | Re-bakes every Navigation Region 2D (after moving obstacles or colliders by script). |
+| `Nav2DClosestPoint(x, y, maxDistance = 5) -> {x, y} \| null` | Closest walkable point (NavigationServer2D map_get_closest_point). |
+| `Nav2DFindPath(x0, y0, x1, y1) -> [{x, y}]` | Corner points of the shortest 2D path; ends at the closest reachable point if blocked, empty if none (NavigationServer2D map_get_path). |
+| `Nav2DIsWalkable(x, y) -> bool` | True if the point is inside a baked Navigation Region 2D and not blocked. |
+| `NavAgent2DDistanceToTarget([target]) -> float` | Straight-line distance from the agent to its target (Godot distance_to_target). |
+| `NavAgent2DGetNextPosition([target]) -> {x, y}` | Next corner of the agent's path (Godot get_next_path_position). |
+| `NavAgent2DGetPath([target]) -> [{x, y}]` | Corner points of the agent's current path (Godot get_current_navigation_path). |
+| `NavAgent2DGetPathLength([target]) -> float` | Length of the agent's current path (Godot get_path_length). |
+| `NavAgent2DGetVelocity([target]) -> {x, y}` | Velocity the agent wants this frame, after avoidance. |
+| `NavAgent2DIsFinished([target]) -> bool` | True once the agent reached its target (Godot is_navigation_finished). |
+| `NavAgent2DIsReachable([target]) -> bool` | False if the target cannot be reached and the agent walks to the closest point instead (Godot is_target_reachable). |
+| `NavAgent2DSetTarget([target,] x, y) -> bool` | Sends a Navigation Agent 2D to a point (Godot target_position); it walks there itself when Auto Move is on. |
 
 ## Network
 
@@ -696,6 +750,8 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `MeshGenerateLODs(target = self, levels = 3, reduction = 0.5) -> int` | Adds Auto LOD to a model and builds its simplified LOD meshes now; returns the number of levels. |
 | `MeshGetCurrentLOD(target = self) -> int` | LOD level the renderer picks for the object (Auto LOD component). |
 | `MeshGetLODTriangles(target = self) -> [int]` | Triangle count of every LOD level of the model (LOD0 first). |
+| `MPCGetScalar("Assets/X.cqmpc", "Name") -> float \| null` | Current value of a Material Parameter Collection scalar (script overrides and Shader Globals Override included). |
+| `MPCGetVector("Assets/X.cqmpc", "Name") -> {x, y, z, w} \| null` | Current value of a Material Parameter Collection vector. |
 | `MPCSetScalar("Assets/X.cqmpc", "Name", value) -> bool` | Sets a Material Parameter Collection scalar. |
 | `MPCSetVector("Assets/X.cqmpc", "Name", r, g, b, a) -> bool` | Sets a Material Parameter Collection vector. |
 | `RenderSettingGet("Fog.Color") -> value` | Reads a scene render setting. |
@@ -857,6 +913,29 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 
 | Function | Description |
 |---|---|
+| `DialogHide([target]) -> bool` | Closes a dialog. |
+| `DialogPopup([target,] text = keep) -> bool` | Accept / Confirmation Dialog or File Dialog: opens it (modal). |
+| `FileDialogGetPath([target]) -> string` | File Dialog: the chosen path (first one for Open Files). |
+| `FileDialogGetPaths([target]) -> [string]` | File Dialog: every chosen path. |
+| `FileDialogPopup([target]) -> bool` | File Dialog: opens it and lists the current folder. |
+| `GraphEditConnect(graph, fromNode, fromPort, toNode, toPort) -> bool` | Graph Edit: adds a connection (Godot connect_node). |
+| `GraphEditDisconnect(graph, fromNode, fromPort, toNode, toPort) -> bool` | Graph Edit: removes a connection. |
+| `GraphEditGetConnections([graph]) -> [{from, fromPort, to, toPort}]` | Graph Edit: connections with node names. |
+| `ItemListAddItem(target, text, icon = "") -> index` | Item List: adds an item (optional icon texture). |
+| `ItemListClear([target]) -> bool` | Item List: removes every item. |
+| `ItemListGetItemText(target, index) -> string` | Item List: text of an item. |
+| `ItemListGetSelected([target]) -> [index]` | Item List: selected item indices. |
+| `ItemListSelect(target, index) -> bool` | Item List: selects an item (no signal). |
+| `MenuBarAddMenu(target, title, [items]) -> index` | Menu Bar: adds a menu. |
+| `MenuSetItems(target, [items]) -> bool` | Menu Button / Popup Menu items: "-" separator, "[x] Name" check item, "!Name" disabled. |
+| `PopupMenuHide([target]) -> bool` | Popup Menu: closes it. |
+| `PopupMenuShow([target,] x, y) -> bool` | Popup Menu: opens it with its top-left corner at this local point (Godot popup). |
+| `TabBarAddTab(target, title) -> index` | Tab Bar: adds a tab. |
+| `TreeAddItem(target, text, depth = 0) -> index` | Tree: adds an item at a depth (children follow their parent). |
+| `TreeClear([target]) -> bool` | Tree: removes every item. |
+| `TreeGetItemText(target, index) -> string` | Tree: text of an item. |
+| `TreeGetSelected([target]) -> index` | Tree: selected item, -1 if none. |
+| `TreeSetCollapsed(target, index, collapsed) -> bool` | Tree: folds / unfolds an item. |
 | `UICreateCanvas(name = "Canvas") -> entity` | Creates a screen-space canvas with a Canvas Scaler. |
 | `UICreateElement(type, parent = canvas, name = "") -> entity` | Creates Panel, Image, Text, Button, Toggle, Slider, InputField, Dropdown, ScrollView or LayoutGroup. |
 | `UIGetAlpha(target) -> float` | Canvas Group alpha (1 when there is none). |
@@ -905,3 +984,647 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `VideoPlay([target])` | Starts / resumes a Video Player (restarts if it had finished). |
 | `VideoSeek([target,] seconds)` | Jumps to a time in the video. |
 | `VideoStop([target])` | Stops and rewinds a Video Player. |
+
+## Window
+
+| Function | Description |
+|---|---|
+| `GameWindowGetSize([target]) -> {x, y}` | Window: current size (also after the player resizes it). |
+| `GameWindowGrabFocus([target]) -> bool` | Window: brings it to the front (Godot grab_focus). |
+| `GameWindowHasFocus([target]) -> bool` | Window: true while it has the keyboard focus. |
+| `GameWindowHide([target]) -> bool` | Window: hides it (Godot hide). |
+| `GameWindowIsVisible([target]) -> bool` | Window: true while the window is open and visible. |
+| `GameWindowSetPosition([target,] x, y) -> bool` | Window: moves it on the screen (where the system allows it). |
+| `GameWindowSetSize([target,] width, height) -> bool` | Window: resizes it (pixels). |
+| `GameWindowSetTitle([target,] title) -> bool` | Window: sets the title bar text. |
+| `GameWindowShow([target]) -> bool` | Window: shows the separate OS window (Godot show). |
+
+## XR
+
+| Function | Description |
+|---|---|
+| `ARGetCameraFov() -> float` | ARCore: vertical field of view of the physical camera (degrees) for the AR camera. |
+| `ARGetCameraPosition() -> vec3` | ARCore: device camera position in AR session space (meters). |
+| `ARGetCameraRotation() -> vec3` | ARCore: device camera rotation (Euler degrees, same order as EntitySetRotation). |
+| `ARGetPlanes() -> [{id, position, rotation, extentX, extentZ, type, polygon, boundary}]` | ARCore: detected planes (floor, tables, walls, ceilings); polygon in plane space, boundary as world points. |
+| `ARGetTrackingState() -> string` | ARCore: Unavailable, Installing, Waiting for camera permission, Initializing, Tracking or Limited. |
+| `ARIsAvailable() -> bool` | ARCore: a real AR session runs (Android with ARCore enabled); otherwise use the AR Simulation. |
+| `ARRaycast(screenX, screenY) -> {point, normal, plane, distance}` | ARCore: hit test from a screen point against detected planes (tap to place). |
+| `XRGetButton(hand, button) -> float` | OpenXR: trigger, grip (0..1), primary, secondary, menu or thumbstick click (0 / 1). |
+| `XRGetHandPosition(hand) -> vec3` | OpenXR: controller aim position (hand 0 / "left", 1 / "right") in tracking space. |
+| `XRGetHandRotation(hand) -> vec3` | OpenXR: controller aim rotation (Euler degrees) in tracking space. |
+| `XRGetHeadPosition() -> vec3` | OpenXR: head position in tracking space (floor origin, meters); null without a headset. |
+| `XRGetHeadRotation() -> vec3` | OpenXR: head rotation (Euler degrees, same order as EntitySetRotation) in tracking space. |
+| `XRGetHeadsetName() -> string` | OpenXR: the headset (system) name. |
+| `XRGetRuntimeName() -> string` | OpenXR: the active runtime and its version (Monado, SteamVR, Oculus ...). |
+| `XRGetThumbstick(hand) -> vec2` | OpenXR: thumbstick (or Vive trackpad) axes, -1..1. |
+| `XRHaptic(hand, amplitude, seconds) -> bool` | OpenXR: vibrates the controller. |
+| `XRIsHeadsetActive() -> bool` | OpenXR: a headset session is running (frames go to the headset). |
+
+## Functions without a description yet
+
+601 more functions are available to scripts but have no description in `Engine/src/Scripting/NativeDocs.h` yet. Arguments: how many the function expects (-1 = any number).
+
+| Function | Arguments |
+|---|---|
+| `AudioGetMasterVolume` | 0 |
+| `AudioGetVolume` | 0 |
+| `AudioPause` | 0 |
+| `AudioSetLoop` | 1 |
+| `AudioSetMasterVolume` | 1 |
+| `Base64Decode` | 1 |
+| `Base64Encode` | 1 |
+| `BinaryToDecimal` | 1 |
+| `BitAnd` | 2 |
+| `BitCheck` | 2 |
+| `BitCount` | 1 |
+| `BitNot` | 1 |
+| `BitOr` | 2 |
+| `BitShiftLeft` | 2 |
+| `BitShiftRight` | 2 |
+| `BitToggle` | 2 |
+| `BitXor` | 2 |
+| `BSplineInterpolate` | 3 |
+| `BufferCreate` | 1 |
+| `BufferFromBase64` | 1 |
+| `BufferReadFloat` | 2 |
+| `BufferReadInt32` | 2 |
+| `BufferReadInt8` | 2 |
+| `BufferReadString` | 3 |
+| `BufferToBase64` | 1 |
+| `BufferWriteFloat` | 3 |
+| `BufferWriteInt32` | 3 |
+| `BufferWriteInt8` | 3 |
+| `BufferWriteString` | 3 |
+| `CharToCode` | 1 |
+| `CodeToChar` | 1 |
+| `ColorBlend` | 3 |
+| `ColorBlendMultiply` | 2 |
+| `ColorBlendOverlay` | 2 |
+| `ColorBlendScreen` | 2 |
+| `ColorBrightness` | 3 |
+| `ColorDarken` | 2 |
+| `ColorDesaturate` | 2 |
+| `ColorFromCMYK` | 4 |
+| `ColorFromHSL` | 3 |
+| `ColorGrayscale` | 3 |
+| `ColorHexToRGB` | 1 |
+| `ColorHSLToRGB` | 1 |
+| `ColorHSVToRGB` | 1 |
+| `ColorInvert` | 3 |
+| `ColorLerp` | 3 |
+| `ColorLighten` | 2 |
+| `ColorLuminance` | 3 |
+| `ColorRGBToHex` | 3 |
+| `ColorRGBToHSL` | 1 |
+| `ColorRGBToHSV` | 1 |
+| `ColorSaturate` | 2 |
+| `ColorToCMYK` | 3 |
+| `ColorToGrayscale` | 1 |
+| `ColorToHSL` | 3 |
+| `CompGeomPolygonArea3D` | 1 |
+| `ComplexAdd` | 2 |
+| `ComplexExp` | 1 |
+| `CompressLZ77` | 1 |
+| `CompressRLE` | 1 |
+| `CryptoAdler32` | 1 |
+| `CryptoBase32Decode` | 1 |
+| `CryptoBase32Encode` | 1 |
+| `CryptoCRC32` | 1 |
+| `CryptoHashCombine` | 2 |
+| `CryptoMD5` | 1 |
+| `CryptoRC4` | 2 |
+| `CryptoSHA1` | 1 |
+| `CryptoSHA256` | 1 |
+| `DateDiffSeconds` | 2 |
+| `DateFormat` | 2 |
+| `DateGetDay` | 1 |
+| `DateGetDayOfWeek` | 1 |
+| `DateGetDayOfYear` | 1 |
+| `DateGetHours` | 1 |
+| `DateGetMinutes` | 1 |
+| `DateGetMonth` | 1 |
+| `DateGetSeconds` | 1 |
+| `DateGetYear` | 1 |
+| `DateIsLeapYear` | 1 |
+| `DateNow` | 0 |
+| `DebugDrawBox` | 3 |
+| `DebugDrawCapsule` | 3 |
+| `DebugDrawClear` | 0 |
+| `DebugDrawClearTimed` | 0 |
+| `DebugDrawCoordinateAxes` | 2 |
+| `DebugDrawGrid` | 3 |
+| `DebugDrawLine` | 3 |
+| `DebugDrawLineC` | 4 |
+| `DebugDrawPointC` | 4 |
+| `DebugDrawRay` | 3 |
+| `DebugDrawSetEnabled` | 1 |
+| `DebugDrawSetLineWidth` | 1 |
+| `DebugDrawSolidBox` | 3 |
+| `DebugDrawSolidBoxC` | 4 |
+| `DebugDrawSolidSphere` | 3 |
+| `DebugDrawSolidSphereC` | 4 |
+| `DebugDrawSolidTriangleC` | 5 |
+| `DebugDrawSphere` | 3 |
+| `DebugDrawText3D` | 3 |
+| `DebugDrawTriangleC` | 5 |
+| `DebugDrawVelocity` | 3 |
+| `DecimalToBinary` | 1 |
+| `DecimalToHex` | 1 |
+| `DecompressLZ77` | 1 |
+| `DecompressRLE` | 1 |
+| `Dictionary` | -1 |
+| `DSPConvolve1D` | 2 |
+| `DualQuatFromTR` | 2 |
+| `EaseInBounce` | 1 |
+| `EaseInCubic` | 1 |
+| `EaseInElastic` | 1 |
+| `EaseInExpo` | 1 |
+| `EaseInOutCubic` | 1 |
+| `EaseInOutExpo` | 1 |
+| `EaseInOutQuad` | 1 |
+| `EaseInOutSine` | 1 |
+| `EaseInQuad` | 1 |
+| `EaseInSine` | 1 |
+| `EaseOutBounce` | 1 |
+| `EaseOutCubic` | 1 |
+| `EaseOutElastic` | 1 |
+| `EaseOutExpo` | 1 |
+| `EaseOutQuad` | 1 |
+| `EaseOutSine` | 1 |
+| `EncodeUTF8Length` | 1 |
+| `EnvGetOS` | 0 |
+| `EnvGetProcessorCount` | 0 |
+| `FileDelete` | 1 |
+| `FileExists` | 1 |
+| `FileExistsVirtual` | 1 |
+| `FileGetSize` | 1 |
+| `FileGetSizeVirtual` | 1 |
+| `FileReadText` | 1 |
+| `FileWriteText` | 2 |
+| `GeomAABBIntersect` | 8 |
+| `GeomAABBIntersect2D` | 4 |
+| `GeomAABBIntersect3D` | 4 |
+| `GeomAngleBetween` | 4 |
+| `GeomBezierPoint2D` | 5 |
+| `GeomBezierPoint3D` | 5 |
+| `GeomCatmullRomPoint2D` | 6 |
+| `GeomCatmullRomPoint3D` | 6 |
+| `GeomCircleIntersect` | 6 |
+| `GeomClosestPointOnLine` | 3 |
+| `GeomClosestPointOnTriangle3D` | 4 |
+| `GeomConvexHull2D` | 1 |
+| `GeomDistance2D` | 4 |
+| `GeomDistance3D` | 2 |
+| `GeomDistanceSquared3D` | 2 |
+| `GeomEarClipTriangulate` | 1 |
+| `GeomLineIntersect2D` | 4 |
+| `GeomLineIntersection2D` | 4 |
+| `GeomPointInAABB3D` | 3 |
+| `GeomPointInPolygon` | 2 |
+| `GeomPointInRect` | 6 |
+| `GeomPointInSphere` | 3 |
+| `GeomPolygonArea` | 1 |
+| `GeomPolygonCentroid` | 1 |
+| `GeomRayAABBIntersect` | 4 |
+| `GeomRayCircleIntersect2D` | 4 |
+| `GeomRaySphereIntersect` | 4 |
+| `GeomSphereIntersect` | 4 |
+| `GeomTriangleArea3D` | 3 |
+| `GeomTriangleNormal` | 3 |
+| `GeomTriangleTriangleIntersect3D` | 6 |
+| `GetAngularVelocity2D` | -1 |
+| `GetCameraFOV` | 0 |
+| `GetEntityTag` | 0 |
+| `GetFrameCount` | 0 |
+| `GetMouseX` | 0 |
+| `GetMouseY` | 0 |
+| `GetUnscaledDeltaTime` | 0 |
+| `GetViewportBoundsMax` | 0 |
+| `GetViewportBoundsMin` | 0 |
+| `GetViewportSize` | 0 |
+| `HasAnimationComponent` | 0 |
+| `HasAnimator` | 0 |
+| `HasAudioSource` | 0 |
+| `HasCamera` | 0 |
+| `HashCRC32` | 1 |
+| `HashMap` | -1 |
+| `HashMD5Fallback` | 1 |
+| `HashSHA1Fallback` | 1 |
+| `HashSHA256Fallback` | 1 |
+| `HasRigidbody` | 0 |
+| `HermiteTangent` | 5 |
+| `HexDecode` | 1 |
+| `HexEncode` | 1 |
+| `HexToDecimal` | 1 |
+| `ImageBoxBlur` | 2 |
+| `ImageCreate` | 2 |
+| `ImageDrawCircle` | 8 |
+| `ImageDrawLine` | 9 |
+| `ImageGetPixel` | 3 |
+| `ImageSetPixel` | 7 |
+| `InputBindAction` | 3 |
+| `InputBindChord` | 4 |
+| `InputCreateContext` | 2 |
+| `InputPopContext` | 0 |
+| `InputPushContext` | 1 |
+| `InputSwitchContext` | 1 |
+| `IsBool` | 1 |
+| `IsFloat` | 1 |
+| `IsInt` | 1 |
+| `IsList` | 1 |
+| `IsMap` | 1 |
+| `IsMouseButtonUp` | 1 |
+| `IsNull` | 1 |
+| `IsNumber` | 1 |
+| `IsString` | 1 |
+| `IsViewportHovered` | 0 |
+| `JSONParse` | 1 |
+| `JSONStringify` | 1 |
+| `LinearAlgebraDeterminant` | 1 |
+| `ListAdd` | 2 |
+| `ListAverage` | 1 |
+| `ListChunk` | 2 |
+| `ListClear` | 1 |
+| `ListCompact` | 1 |
+| `ListContains` | 2 |
+| `ListCount` | 2 |
+| `ListCountValue` | 2 |
+| `ListDifference` | 2 |
+| `ListDrop` | 2 |
+| `ListFill` | 2 |
+| `ListFlatten` | 1 |
+| `ListIndexOf` | 2 |
+| `ListInsert` | 3 |
+| `ListInsertAt` | 3 |
+| `ListIntersection` | 2 |
+| `ListJoin` | 2 |
+| `ListLastIndexOf` | 2 |
+| `ListMax` | 1 |
+| `ListMin` | 1 |
+| `ListPad` | 3 |
+| `ListPop` | 1 |
+| `ListPopBack` | 1 |
+| `ListPopFront` | 1 |
+| `ListProduct` | 1 |
+| `ListPushFront` | 2 |
+| `ListRemoveAt` | 2 |
+| `ListRepeat` | 2 |
+| `ListReverse` | 1 |
+| `ListReverseInPlace` | 1 |
+| `ListRotate` | 2 |
+| `ListShuffle` | 1 |
+| `ListSize` | 1 |
+| `ListSlice` | 3 |
+| `ListSort` | 1 |
+| `ListSortAscending` | 1 |
+| `ListSortDescending` | 1 |
+| `ListSum` | 1 |
+| `ListSwap` | 3 |
+| `ListTake` | 2 |
+| `ListUnion` | 2 |
+| `ListUnique` | 1 |
+| `ListWithout` | 2 |
+| `ListZip` | 2 |
+| `LogClearLogHistory` | 0 |
+| `LogDisableNetworkBroadcaster` | 0 |
+| `LogDumpMetricsToLog` | 0 |
+| `LogEnableNetworkBroadcaster` | 1 |
+| `LogExportHistoryToHtml` | 1 |
+| `LogExportHistoryToJson` | 1 |
+| `LogExportProfilerSession` | 1 |
+| `LogFlushAll` | 0 |
+| `LogGenerateCrashDump` | 1 |
+| `LogGetCurrentContext` | 0 |
+| `LogGetGlobalLevel` | 0 |
+| `LogGetHistoryCount` | 0 |
+| `LogIsCategoryEnabled` | 1 |
+| `LogJSON` | 2 |
+| `LogMetricIncrement` | 2 |
+| `LogMetricRecordTime` | 2 |
+| `LogMetricSetGauge` | 2 |
+| `LogPopContext` | 0 |
+| `LogPushContext` | 1 |
+| `LogRegisterCategory` | 2 |
+| `LogSendWebhookAlert` | 1 |
+| `LogSetCategoryEnabled` | 2 |
+| `LogSetGlobalLevel` | 1 |
+| `LogSetLevel` | 2 |
+| `MakeVec2` | 2 |
+| `MakeVec3` | 3 |
+| `MapClear` | 1 |
+| `MapClone` | 1 |
+| `MapCount` | 1 |
+| `MapDefaultGet` | 3 |
+| `MapEntries` | 1 |
+| `MapFilter` | 2 |
+| `MapFromLists` | 2 |
+| `MapGet` | 2 |
+| `MapHasKey` | 2 |
+| `MapHasValue` | 2 |
+| `MapInvert` | 1 |
+| `MapIsEmpty` | 1 |
+| `MapKeys` | 1 |
+| `MapMerge` | 2 |
+| `MapRemove` | 2 |
+| `MapSet` | 3 |
+| `MapSize` | 1 |
+| `MapToList` | 1 |
+| `MapValues` | 1 |
+| `Mat3Create` | 0 |
+| `Mat3Determinant` | 1 |
+| `Mat3Identity` | 0 |
+| `Mat3Multiply` | 2 |
+| `Mat3Transpose` | 1 |
+| `Mat4Create` | 0 |
+| `Mat4Determinant` | 1 |
+| `Mat4Identity` | 0 |
+| `Mat4Inverse` | 1 |
+| `Mat4LookAt` | 3 |
+| `Mat4Multiply` | 2 |
+| `Mat4Ortho` | 6 |
+| `Mat4Perspective` | 4 |
+| `Mat4Rotate` | 3 |
+| `Mat4Scale` | 2 |
+| `Mat4Translate` | 2 |
+| `Mat4Transpose` | 1 |
+| `MathAcos` | 1 |
+| `MathAcosh` | 1 |
+| `MathAsin` | 1 |
+| `MathAsinh` | 1 |
+| `MathAtan` | 1 |
+| `MathAtan2` | 2 |
+| `MathAtanh` | 1 |
+| `MathBezierCubic` | 5 |
+| `MathBezierQuad` | 4 |
+| `MathCatmullRom` | 5 |
+| `MathCbrt` | 1 |
+| `MathCeil` | 1 |
+| `MathCellularConway` | 3 |
+| `MathClamp01` | 1 |
+| `MathComputeMinimalBoundingSphere` | 1 |
+| `MathCosh` | 1 |
+| `MathCurveNURBS` | 5 |
+| `MathDegrees` | 1 |
+| `MathDegToRad` | 1 |
+| `MathDelaunayTriangulate` | 1 |
+| `MathDiffGeomCurvature` | 2 |
+| `MathEvalExpression` | 2 |
+| `MathEvaluateEasing` | 2 |
+| `MathExp` | 1 |
+| `MathExpm1` | 1 |
+| `MathFactorial` | 1 |
+| `MathFluidSPHPoly6` | 2 |
+| `MathFmod` | 2 |
+| `MathFourierFFT` | 2 |
+| `MathFractalMandelbrot` | 3 |
+| `MathFuzzyTrapezoid` | 5 |
+| `MathGCD` | 2 |
+| `MathGeometricAlgebraMultivectorMul` | 2 |
+| `MathGradientDescent` | 1 |
+| `MathGraphDijkstra` | 3 |
+| `MathHashMurmur3` | 2 |
+| `MathHermite` | 5 |
+| `MathHSLToRGB` | 3 |
+| `MathHypot` | 2 |
+| `MathIsPrime` | 1 |
+| `MathLCM` | 2 |
+| `MathLog` | 1 |
+| `MathLog10` | 1 |
+| `MathLog1p` | 1 |
+| `MathLog2` | 1 |
+| `MathMarkovNextState` | 3 |
+| `MathMedian` | 1 |
+| `MathNormalizeAngle` | 1 |
+| `MathPingPong` | 2 |
+| `MathPow` | 2 |
+| `MathPrimeFactors` | 1 |
+| `MathRadians` | 1 |
+| `MathRadToDeg` | 1 |
+| `MathRayCapsuleIntersect` | 2 |
+| `MathRemap` | 5 |
+| `MathRepeat` | 2 |
+| `MathRGBToHSL` | 3 |
+| `MathRunThreadSafetyTest` | 0 |
+| `MathSHEvaluateLight` | 2 |
+| `MathSign` | 1 |
+| `MathSignalDCT` | 1 |
+| `MathSinh` | 1 |
+| `MathSmoothStep` | 3 |
+| `MathSolveFABRIK` | 3 |
+| `MathSpatialCrossMotion` | 4 |
+| `MathSphericalHaversine` | 5 |
+| `MathStandardDeviation` | 1 |
+| `MathStatNormalPDF` | 3 |
+| `MathSumOfSquares` | 1 |
+| `MathTan` | 1 |
+| `MathTanh` | 1 |
+| `MathTensorOuterProduct` | 2 |
+| `MathTopologyEuler` | 3 |
+| `MathTrunc` | 1 |
+| `MathVariance` | 1 |
+| `MathVoronoiLloydRelax` | 4 |
+| `MathWrap` | 3 |
+| `MLCalculateMean` | 1 |
+| `MLCalculateStandardDeviation` | 1 |
+| `MLCalculateVariance` | 1 |
+| `MLKMeansCluster` | 2 |
+| `MLLinearRegression` | 2 |
+| `NavBake` | 0 |
+| `NavGetSpeed` | 0 |
+| `NavHasPath` | 0 |
+| `NavIsStopped` | 0 |
+| `NavSetDestination` | 3 |
+| `NavSetSpeed` | 1 |
+| `NavStop` | 0 |
+| `NetCloseNATPort` | 1 |
+| `NetEnableEncryption` | 0 |
+| `NetGetExternalIP` | 0 |
+| `NetHttpRequest` | 3 |
+| `NetIsEncryptionEnabled` | 0 |
+| `NetOpenNATPort` | 1 |
+| `NetWebSocketConnect` | 1 |
+| `NetWebSocketReceive` | 1 |
+| `NetWebSocketSend` | 2 |
+| `NoiseFade` | 1 |
+| `NoiseFBM1D` | 3 |
+| `NoiseGrad1D` | 2 |
+| `NoiseHash` | 1 |
+| `NoisePerlin1D` | 1 |
+| `ParseFloat` | 1 |
+| `ParseInt` | 1 |
+| `PathChangeExtension` | 2 |
+| `PathCombine` | 2 |
+| `PathGetDirectory` | 1 |
+| `PathGetDirectoryName` | 1 |
+| `PathGetExtension` | 1 |
+| `PathGetFileName` | 1 |
+| `PathGetFileNameWithoutExtension` | 1 |
+| `PathIsAbsolute` | 1 |
+| `PathIsRelative` | 1 |
+| `PathNormalize` | 1 |
+| `PatternExtract` | 2 |
+| `PatternMatch` | 2 |
+| `PatternReplace` | 3 |
+| `PatternSearch` | 2 |
+| `PhysMathComputeBuoyancyForce` | 3 |
+| `PhysMathComputeDragForce` | 4 |
+| `PhysMathComputeMagnusForce` | 5 |
+| `PhysMathExplicitEuler` | 4 |
+| `PhysMathGravityForce` | 3 |
+| `PhysMathKineticEnergy` | 2 |
+| `PhysMathMomentum` | 2 |
+| `PhysMathProjectileRange` | 2 |
+| `PhysMathResolveElasticCollision` | 6 |
+| `PhysMathRK4` | 4 |
+| `PhysMathSemiImplicitEuler` | 4 |
+| `PhysMathSolveDistanceConstraint` | 5 |
+| `PhysMathSpringForce` | 2 |
+| `PhysMathTerminalVelocity` | 3 |
+| `PhysMathVelocityVerlet` | 4 |
+| `QuatConjugate` | 1 |
+| `QuatCreate` | 4 |
+| `QuatDot` | 2 |
+| `QuatFromAxisAngle` | 2 |
+| `QuatFromEuler` | 1 |
+| `QuatIdentity` | 0 |
+| `QuatInverse` | 1 |
+| `QuatLength` | 1 |
+| `QuatMultiply` | 2 |
+| `QuatNormalize` | 1 |
+| `QuatRotateVec3` | 2 |
+| `QuatSlerp` | 3 |
+| `QuatToEuler` | 1 |
+| `RandColor` | 0 |
+| `RandGaussian` | 2 |
+| `RandInUnitCircle` | 0 |
+| `RandInUnitSphere` | 0 |
+| `RandomChoice` | 1 |
+| `RandomColor` | 0 |
+| `RandomGaussian` | 2 |
+| `RandomRange` | 2 |
+| `RandomShuffleList` | 1 |
+| `RandomUnitVec2` | 0 |
+| `RandomUnitVec3` | 0 |
+| `RandUUID` | 0 |
+| `RegexIsMatch` | 2 |
+| `RegexMatch` | 2 |
+| `RegexReplace` | 3 |
+| `RGBtoOKLAB` | 1 |
+| `ROT13` | 1 |
+| `Rot13` | 1 |
+| `SamplePoissonDisk2D` | 2 |
+| `SetAngularVelocity2D` | -1 |
+| `SetCameraFOV` | 1 |
+| `SetDifference` | 2 |
+| `SetEntityTag` | 1 |
+| `SetGamepadVibration` | 3 |
+| `SetIntersection` | 2 |
+| `SetIsSubset` | 2 |
+| `SetIsSuperset` | 2 |
+| `SetUnion` | 2 |
+| `SignalWindowHamming` | 1 |
+| `StatGeometricMean` | 1 |
+| `StatHarmonicMean` | 1 |
+| `StatMean` | 1 |
+| `StatMode` | 1 |
+| `StatRange` | 1 |
+| `StatRootMeanSquare` | 1 |
+| `StringCapitalize` | 1 |
+| `StringCenter` | 2 |
+| `StringCharAt` | 2 |
+| `StringCharCodeAt` | 2 |
+| `StringContains` | 2 |
+| `StringCount` | 2 |
+| `StringCountWords` | 1 |
+| `StringEndsWith` | 2 |
+| `StringExpandTabs` | 2 |
+| `StringFromCharCode` | 1 |
+| `StringIndexOf` | 2 |
+| `StringIsAlnum` | 1 |
+| `StringIsAlpha` | 1 |
+| `StringIsAlphaNumeric` | 1 |
+| `StringIsAscii` | 1 |
+| `StringIsDigit` | 1 |
+| `StringIsLowerCase` | 1 |
+| `StringIsNumeric` | 1 |
+| `StringIsUpperCase` | 1 |
+| `StringIsWhitespace` | 1 |
+| `StringJoin` | 2 |
+| `StringLastIndexOf` | 2 |
+| `StringLeft` | 2 |
+| `StringLength` | 1 |
+| `StringLJust` | 2 |
+| `StringPadLeft` | 3 |
+| `StringPadRight` | 3 |
+| `StringRemovePrefix` | 2 |
+| `StringRemoveSuffix` | 2 |
+| `StringRepeat` | 2 |
+| `StringReplace` | 3 |
+| `StringReverse` | 1 |
+| `StringReverseWords` | 1 |
+| `StringRight` | 2 |
+| `StringRJust` | 2 |
+| `StringSlice` | 3 |
+| `StringSplit` | 2 |
+| `StringStartsWith` | 2 |
+| `StringSubstring` | 3 |
+| `StringSwapCase` | 1 |
+| `StringTitle` | 1 |
+| `StringToLower` | 1 |
+| `StringToTitleCase` | 1 |
+| `StringToUpper` | 1 |
+| `StringTrim` | 1 |
+| `StringTrimLeft` | 1 |
+| `StringTrimRight` | 1 |
+| `StringZFill` | 2 |
+| `SurfaceBezier` | 3 |
+| `SysPID` | 0 |
+| `SysThreadID` | 0 |
+| `SysUptime` | 0 |
+| `TimeAddDays` | 2 |
+| `TimeDaysInMonth` | 2 |
+| `TimeDiffSeconds` | 2 |
+| `TimeFormatDate` | 2 |
+| `TimeIsLeapYear` | 1 |
+| `TimeNow` | 0 |
+| `ToBool` | 1 |
+| `ToFloat` | 1 |
+| `ToInt` | 1 |
+| `ToNumberNative` | 1 |
+| `ToString` | 1 |
+| `ToStringNative` | 1 |
+| `TransformGetLocalMatrix` | 3 |
+| `TransformHierarchyCalcGlobal` | 2 |
+| `TransformPoint` | 2 |
+| `TypeOf` | 1 |
+| `URLDecode` | 1 |
+| `URLEncode` | 1 |
+| `URLGetHost` | 1 |
+| `URLGetPath` | 1 |
+| `URLGetProtocol` | 1 |
+| `URLGetQuery` | 1 |
+| `Vec2Add` | 2 |
+| `Vec2Angle` | 2 |
+| `Vec2Create` | 2 |
+| `Vec2Distance` | 2 |
+| `Vec2Dot` | 2 |
+| `Vec2Normalize` | 1 |
+| `Vec2Sub` | 2 |
+| `Vec3Add` | 2 |
+| `Vec3Angle` | 2 |
+| `Vec3Create` | 3 |
+| `Vec3Cross` | 2 |
+| `Vec3Div` | 2 |
+| `Vec3Dot` | 2 |
+| `Vec3Lerp` | 3 |
+| `Vec3Mul` | 2 |
+| `Vec3Project` | 2 |
+| `Vec3Reflect` | 2 |
+| `Vec3Sub` | 2 |
+| `ViewportScreenToWorld` | 3 |
+| `WavePulse` | 3 |
+| `WaveSawtooth` | 2 |
+| `WaveSine` | 2 |
+| `WaveSquare` | 2 |
+| `WaveTriangle` | 2 |

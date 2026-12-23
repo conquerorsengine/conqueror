@@ -1,4 +1,5 @@
 # Editor
+<!-- icon: editor | summary: Every panel and the ribbon, viewport navigation, shortcuts, Play mode, prefabs, undo. -->
 
 ## Layout
 
@@ -8,21 +9,23 @@
 | Hierarchy | Entities of the open scene; drag to re-parent, right-click for create / duplicate / delete, search with `t:Type` filters |
 | Viewport | The scene camera: Shaded / Wireframe modes, 2D / 3D switch, gizmos, grid, camera settings, Stats overlay |
 | Game | What the primary camera sees in play mode; aspect presets, scale, Maximize On Play, mute |
-| Inspector | Components of the selected entity (see [Components](Reference/Components.md)) |
+| Inspector | Components of the selected entity (see [Components](../Reference/Components.md)) |
 | Content Browser | Project files; create assets, import by drag and drop, double-click to open |
-| Console / Log | Engine log, and the console for [console variables](Reference/ConsoleVariables.md) and commands |
+| Console / Log | Engine log, and the console for [console variables](../Reference/ConsoleVariables.md) and commands |
 | Lighting | Environment, sky, fog, baked lighting |
-| Project Settings | Player, Quality, Graphics, Audio, Input, Physics, Navigation, Tags and Layers, Script Execution Order |
+| Project Settings | General, Player, Quality, Graphics, Audio, Input, Physics, Physics 2D, Navigation, Localization, Time, Tags & Layers, Editor, Script Execution Order, Scripting, Autoload, Version Control, XR Plug-in Management |
 
 Other windows (Window menu): Animator, Timeline, Shader Graph, Visual Script editor, Code editor, Audio Mixer, Sprite
 Editor, Tile Palette, Terrain tools, Profiler (Ctrl+7), AI Assistant, Multiplayer, Build Settings (Ctrl+Shift+B).
 
 ## Viewport navigation
 
+The full Scene view guide (tools, Snap, Collide, draw modes, view options, the grid) is [Scene View](03-SceneView.md).
+
 | Input | Action |
 |-------|--------|
-| Right mouse drag | Look around (3D) / pan (2D) |
-| WASD + Q / E | Move forward, left, back, right, down / up (Shift: faster); disabled in play mode |
+| Right mouse drag | Orbit around the focal point (3D) / pan (2D) |
+| W A S D + Q / E | Move forward, left, back, right, down / up while the Scene view has focus (Shift: 2.5x faster); not while the game runs |
 | Alt + left mouse | Orbit (3D) |
 | Alt + middle mouse | Pan |
 | Alt + right mouse | Zoom |
@@ -34,7 +37,9 @@ Editor, Tile Palette, Terrain tools, Profiler (Ctrl+7), AI Assistant, Multiplaye
 
 | Shortcut | Action |
 |----------|--------|
-| Q / W / E / R / Y | No tool / Move / Rotate / Scale / Universal gizmo (when not flying) |
+| Ctrl+P | Play / Stop |
+| Q / W / E / R / T / Y | No tool / Move / Rotate / Scale / Rect / Universal gizmo (when not flying) |
+| X | Gizmo Global / Local |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / Cut / Paste entities |
 | Ctrl+D | Duplicate |
@@ -44,9 +49,10 @@ Editor, Tile Palette, Terrain tools, Profiler (Ctrl+7), AI Assistant, Multiplaye
 | Ctrl+N / Ctrl+O | New scene / Open scene |
 | Ctrl+S / Ctrl+Shift+S | Save / Save As |
 | Ctrl+Shift+B | Build Settings |
-| Ctrl+7 | Profiler |
+| Ctrl+6 / Ctrl+7 | Animation window / Profiler |
 
-When the Content Browser has focus, copy / paste / rename / delete apply to files instead of entities.
+When the Content Browser has focus, copy / paste / rename / delete apply to files instead of entities. Every shortcut (Content
+Browser, code editor, Tile Palette, play mode): [Keyboard Shortcuts](30-Shortcuts.md).
 
 ## Play mode
 
@@ -85,7 +91,7 @@ Right-click in the Content Browser (on an asset or on an empty area) for the pro
 - **Find References In Scene** selects the objects that use the asset, **Find References In Project** and
   **Select Dependencies** show the matching files in the Content Browser (Clear returns to the folder).
 - **Refresh** (Ctrl+R), **Reimport**, **Reimport All**, **Open Script Project** (External Script Editor or the Code
-  Editor), **View in Import Activity Window** (Window > Import Activity lists every texture, model, material and audio
+  Editor), **View in Import Activity Window** (Window > Analysis > Import Activity lists every texture, model, material and audio
   import with its duration and result) and **Properties...** (a floating Inspector for the asset).
 
 A new asset is selected and ready to rename; its settings appear in the Inspector.

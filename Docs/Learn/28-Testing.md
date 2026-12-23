@@ -1,4 +1,5 @@
 # Testing and automation
+<!-- icon: console | summary: Driving the editor from scripts, screenshots, pixel checks and the regression workflow. -->
 
 The editor and the player can be driven by a plain-text script. This is how the engine's own features are tested and
 it is available for game projects too (smoke tests, screenshots for store pages, performance captures).
@@ -44,7 +45,7 @@ Built games accept the same variable (`CQ_AUTOMATION=... ./MyGame`) with the run
 | `cvar <name> <value>` | set a console variable |
 | `docs_dump <dir>` | write the registries used to generate the reference docs |
 
-The complete list with descriptions is in [Automation commands](Reference/Automation.md).
+The complete list with descriptions is in [Automation commands](../Reference/Automation.md).
 
 ## Graphics backends
 

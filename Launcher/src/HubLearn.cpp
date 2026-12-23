@@ -8,12 +8,27 @@
 #include <cctype>
 #include <map>
 #include <sstream>
+#include <filesystem>
+#include <fstream>
+
+#include "Core/Utils/FileSystem.h"
 
 namespace Conqueror::Launcher
 {
-    const std::vector<LearnGuide>& GetGuides()
+    namespace
     {
-        static const std::vector<LearnGuide> s_Guides = {
+        struct BuiltInGuide
+        {
+            const char* Title;
+            const char* Icon;
+            const char* Summary;
+            const char* Body;
+        };
+
+        // The short guides shown when Docs/Learn is missing (a custom build without the folder)
+        const std::vector<BuiltInGuide>& BuiltInGuides()
+        {
+        static const std::vector<BuiltInGuide> s_Guides = {
             { "Getting Started", ICON_FA_FLAG_CHECKERED, "Editor layout, creating objects, Play mode and saving.",
               R"(# The editor at a glance
 The Hierarchy (left) lists the objects of the open scene. The Scene view (center) is where you build the level; the Game view shows what the player sees. The Inspector (right) edits the selected object's components. The Content Browser (bottom) holds your project's files.
@@ -107,14 +122,243 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
 - Ctrl+P: play / stop
 
 # Tile Palette
-- B brush, U box fill, G flood fill, D erase, I picker, [ and ] brush size, 1-9 select tile)" },
+- B brush, U box fill, G flood fill, D erase, I picker, [ and ] rotate the brush (Shift flips it), - and = brush size, 1-9 select tile)" },
         };
+        return s_Guides;
+        }
+
+        const char* IconFor(const std::string& name)
+        {
+            static const std::map<std::string, const char*> s_Icons = {
+                { "flag", ICON_FA_FLAG_CHECKERED }, { "editor", ICON_FA_WINDOW_MAXIMIZE }, { "scene", ICON_FA_CUBE }, { "objects", ICON_FA_CUBES },
+                { "prefab", ICON_FA_CUBES_STACKED }, { "code", ICON_FA_CODE }, { "graph", ICON_FA_DIAGRAM_PROJECT }, { "render", ICON_FA_PALETTE },
+                { "light", ICON_FA_LIGHTBULB }, { "aa", ICON_FA_WAND_MAGIC_SPARKLES }, { "physics", ICON_FA_WEIGHT_HANGING }, { "animation", ICON_FA_PERSON_RUNNING },
+                { "audio", ICON_FA_VOLUME_HIGH }, { "ui", ICON_FA_TABLE_COLUMNS }, { "particles", ICON_FA_FIRE }, { "ai", ICON_FA_ROBOT },
+                { "grid", ICON_FA_TABLE_CELLS }, { "terrain", ICON_FA_MOUNTAIN }, { "input", ICON_FA_GAMEPAD }, { "network", ICON_FA_NETWORK_WIRED },
+                { "xr", ICON_FA_VR_CARDBOARD }, { "build", ICON_FA_BOX_ARCHIVE }, { "performance", ICON_FA_GAUGE_HIGH }, { "addons", ICON_FA_PUZZLE_PIECE },
+                { "settings", ICON_FA_GEAR }, { "console", ICON_FA_TERMINAL }, { "keyboard", ICON_FA_KEYBOARD }, { "book", ICON_FA_BOOK },
+            };
+            const auto it = s_Icons.find(name);
+            return it != s_Icons.end() ? it->second : ICON_FA_BOOK;
+        }
+
+        std::string Trim(std::string s)
+        {
+            while (!s.empty() && std::isspace((unsigned char)s.back()))
+                s.pop_back();
+            size_t i = 0;
+            while (i < s.size() && std::isspace((unsigned char)s[i]))
+                ++i;
+            return s.substr(i);
+        }
+
+        // One page: "# Title", "<!-- icon: x | summary: y -->", body
+        bool LoadGuide(const std::filesystem::path& file, LearnGuide& out)
+        {
+            std::ifstream in(file, std::ios::binary);
+            if (!in)
+                return false;
+            std::string line, body;
+            bool titled = false, meta = false;
+            while (std::getline(in, line))
+            {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                if (!titled)
+                {
+                    if (line.rfind("# ", 0) != 0)
+                        continue;
+                    out.Title = Trim(line.substr(2));
+                    titled = true;
+                    continue;
+                }
+                if (!meta && line.rfind("<!--", 0) == 0)
+                {
+                    meta = true;
+                    const size_t end = line.find("-->");
+                    const std::string inner = line.substr(4, end == std::string::npos ? std::string::npos : end - 4);
+                    std::istringstream parts(inner);
+                    std::string part;
+                    while (std::getline(parts, part, '|'))
+                    {
+                        const size_t colon = part.find(':');
+                        if (colon == std::string::npos)
+                            continue;
+                        const std::string key = Trim(part.substr(0, colon)), value = Trim(part.substr(colon + 1));
+                        if (key == "icon")
+                            out.Icon = IconFor(value);
+                        else if (key == "summary")
+                            out.Summary = value;
+                    }
+                    continue;
+                }
+                body += line;
+                body += '\n';
+            }
+            if (!titled)
+                return false;
+            if (out.Icon.empty())
+                out.Icon = ICON_FA_BOOK;
+            out.Body = body;
+            return true;
+        }
+
+        std::vector<std::filesystem::path> LearnFolders()
+        {
+            std::vector<std::filesystem::path> dirs;
+            const std::string exe = FileSystem::GetExecutablePath();
+            if (!exe.empty())
+            {
+                const std::filesystem::path bin = std::filesystem::path(exe).parent_path();
+                dirs.push_back(bin / "Docs" / "Learn");
+                dirs.push_back(bin.parent_path() / "Docs" / "Learn");
+            }
+            std::error_code ec;
+            dirs.push_back(std::filesystem::current_path(ec) / "Docs" / "Learn");
+            return dirs;
+        }
+    }
+
+    const std::vector<LearnGuide>& GetGuides()
+    {
+        static std::vector<LearnGuide> s_Guides;
+        static bool s_Loaded = false;
+        if (s_Loaded)
+            return s_Guides;
+        s_Loaded = true;
+        for (const auto& dir : LearnFolders())
+        {
+            std::error_code ec;
+            if (!std::filesystem::is_directory(dir, ec))
+                continue;
+            std::vector<std::filesystem::path> files;
+            for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
+                if (entry.is_regular_file() && entry.path().extension() == ".md" && entry.path().filename() != "README.md")
+                    files.push_back(entry.path());
+            std::sort(files.begin(), files.end());   // the pages are numbered (01-..., 02-...)
+            for (const auto& f : files)
+            {
+                LearnGuide g;
+                if (LoadGuide(f, g))
+                    s_Guides.push_back(std::move(g));
+            }
+            if (!s_Guides.empty())
+                return s_Guides;
+        }
+        for (const auto& b : BuiltInGuides())
+            s_Guides.push_back({ b.Title, b.Icon, b.Summary, b.Body });
         return s_Guides;
     }
 
-    void DrawMarkup(const char* text)
+    namespace
     {
+        // **bold** and `code` markers are dropped (ImGui draws one style per text run); [text](url) shows the text
+        std::string Inline(const std::string& s)
+        {
+            std::string out;
+            out.reserve(s.size());
+            for (size_t i = 0; i < s.size(); ++i)
+            {
+                if (s.compare(i, 2, "**") == 0)
+                {
+                    ++i;
+                    continue;
+                }
+                if (s[i] == '`')
+                    continue;
+                if (s[i] == '[')
+                {
+                    const size_t close = s.find("](", i);
+                    const size_t end = close == std::string::npos ? std::string::npos : s.find(')', close);
+                    if (close != std::string::npos && end != std::string::npos)
+                    {
+                        out += s.substr(i + 1, close - i - 1);
+                        i = end;
+                        continue;
+                    }
+                }
+                out += s[i];
+            }
+            return out;
+        }
+
+        std::vector<std::string> TableCells(const std::string& line)
+        {
+            std::vector<std::string> cells;
+            std::string cur;
+            for (size_t i = 1; i < line.size(); ++i)
+            {
+                if (line[i] == '|')
+                {
+                    cells.push_back(Inline(Trim(cur)));
+                    cur.clear();
+                }
+                else
+                    cur += line[i];
+            }
+            return cells;
+        }
+    }
+
+    // Markdown wraps paragraphs, list items and notes over several source lines: join them into one logical line each, so the
+    // page wraps them at the panel's width instead of breaking where the file breaks. Code blocks, tables, headings and new list
+    // items start their own lines
+    static std::vector<std::string> LogicalLines(const std::string& text)
+    {
+        std::vector<std::string> out;
         std::istringstream in(text);
+        std::string line;
+        bool code = false, joinable = false;
+        auto startsBlock = [](const std::string& rest) {
+            if (rest.rfind("#", 0) == 0 || rest.rfind("|", 0) == 0 || rest.rfind("```", 0) == 0 || rest.rfind("<!--", 0) == 0 ||
+                rest.rfind("- ", 0) == 0 || rest.rfind("* ", 0) == 0)
+                return true;
+            size_t d = 0;
+            while (d < rest.size() && std::isdigit((unsigned char)rest[d]))
+                ++d;
+            return d > 0 && d + 1 < rest.size() && rest[d] == '.' && rest[d + 1] == ' ';
+        };
+        while (std::getline(in, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (line.rfind("```", 0) == 0)
+                code = !code, joinable = false;
+            if (code || line.rfind("```", 0) == 0)
+            {
+                out.push_back(line);
+                continue;
+            }
+            size_t indent = 0;
+            while (indent < line.size() && line[indent] == ' ')
+                ++indent;
+            const std::string rest = line.substr(indent);
+            if (rest.empty())
+            {
+                out.push_back(line);
+                joinable = false;
+                continue;
+            }
+            const bool note = rest.rfind("> ", 0) == 0;
+            if (joinable && !out.empty() && !startsBlock(rest))
+            {
+                const bool prevNote = Trim(out.back()).rfind("> ", 0) == 0;
+                if (note == prevNote)
+                {
+                    out.back() += " " + (note ? rest.substr(2) : rest);
+                    continue;
+                }
+            }
+            out.push_back(line);
+            joinable = !(rest.rfind("#", 0) == 0 || rest.rfind("|", 0) == 0 || rest.rfind("<!--", 0) == 0);
+        }
+        return out;
+    }
+
+    void DrawMarkup(const std::string& text)
+    {
+        const std::vector<std::string> logical = LogicalLines(text);
+        size_t next = 0;
         std::string line;
         bool code = false;
         std::string codeBlock;
@@ -131,8 +375,48 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             ImGui::PopStyleColor();
             codeBlock.clear();
         };
-        while (std::getline(in, line))
+        std::vector<std::string> tableRows;
+        int tableIndex = 0;
+        auto flushTable = [&]() {
+            if (tableRows.empty())
+                return;
+            std::vector<std::vector<std::string>> rows;
+            for (const auto& r : tableRows)
+            {
+                const std::string t = Trim(r);
+                if (t.find_first_not_of("|-: ") == std::string::npos)
+                    continue;   // the separator under the header
+                rows.push_back(TableCells(t));
+            }
+            tableRows.clear();
+            size_t cols = 0;
+            for (const auto& r : rows)
+                cols = std::max(cols, r.size());
+            if (rows.empty() || cols == 0)
+                return;
+            ImGui::PushID(tableIndex++);
+            if (ImGui::BeginTable("##mdtable", (int)cols, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+            {
+                for (size_t r = 0; r < rows.size(); ++r)
+                {
+                    ImGui::TableNextRow();
+                    for (size_t c = 0; c < cols; ++c)
+                    {
+                        ImGui::TableSetColumnIndex((int)c);
+                        const std::string cell = c < rows[r].size() ? rows[r][c] : std::string();
+                        if (r == 0)
+                            ImGui::TextColored(ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "%s", cell.c_str());
+                        else
+                            ImGui::TextWrapped("%s", cell.c_str());
+                    }
+                }
+                ImGui::EndTable();
+            }
+            ImGui::PopID();
+        };
+        while (next < logical.size())
         {
+            line = logical[next++];
             if (line.rfind("```", 0) == 0)
             {
                 if (code)
@@ -145,19 +429,67 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
                 codeBlock += (codeBlock.empty() ? "" : "\n") + line;
                 continue;
             }
-            if (line.rfind("# ", 0) == 0)
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            // A table: consecutive "| a | b |" lines (also indented under a list item); the "|---|" line under the header is
+            // skipped
+            if (line.find_first_not_of(' ') != std::string::npos && line[line.find_first_not_of(' ')] == '|')
             {
+                tableRows.push_back(line);
+                continue;
+            }
+            flushTable();
+            if (line.rfind("# ", 0) == 0 || line.rfind("## ", 0) == 0 || line.rfind("### ", 0) == 0)
+            {
+                const int level = line[1] == '#' ? (line[2] == '#' ? 3 : 2) : 1;
                 ImGui::Spacing();
-                ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-                ImGui::TextColored(ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "%s", line.c_str() + 2);
+                ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * (level == 1 ? 1.25f : (level == 2 ? 1.12f : 1.0f)));
+                ImGui::TextColored(level == 3 ? ImVec4(0.8f, 0.85f, 0.95f, 1.0f) : ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "%s", Inline(line.substr((size_t)level + 1)).c_str());
                 ImGui::PopFont();
                 continue;
             }
-            if (line.rfind("- ", 0) == 0)
+            size_t indent = 0;
+            while (indent < line.size() && line[indent] == ' ')
+                ++indent;
+            const std::string rest = line.substr(indent);
+            if (rest.rfind("- ", 0) == 0 || rest.rfind("* ", 0) == 0)
             {
+                if (indent)
+                    ImGui::Indent(16.0f * (float)(indent / 2));
                 ImGui::Bullet();
                 ImGui::SameLine();
-                ImGui::TextWrapped("%s", line.c_str() + 2);
+                ImGui::TextWrapped("%s", Inline(rest.substr(2)).c_str());
+                if (indent)
+                    ImGui::Unindent(16.0f * (float)(indent / 2));
+                continue;
+            }
+            {
+                size_t d = 0;
+                while (d < rest.size() && std::isdigit((unsigned char)rest[d]))
+                    ++d;
+                if (d > 0 && d + 1 < rest.size() && rest[d] == '.' && rest[d + 1] == ' ')
+                {
+                    if (indent)
+                        ImGui::Indent(16.0f * (float)(indent / 2));
+                    ImGui::TextColored(ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "%s", rest.substr(0, d + 1).c_str());
+                    ImGui::SameLine();
+                    ImGui::TextWrapped("%s", Inline(rest.substr(d + 2)).c_str());
+                    if (indent)
+                        ImGui::Unindent(16.0f * (float)(indent / 2));
+                    continue;
+                }
+            }
+            if (rest.rfind("> ", 0) == 0)
+            {
+                // A note: a coloured bar at the left
+                const ImVec2 a = ImGui::GetCursorScreenPos();
+                ImGui::Indent(12.0f);
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.85f, 0.55f, 1.0f));
+                ImGui::TextWrapped("%s", Inline(rest.substr(2)).c_str());
+                ImGui::PopStyleColor();
+                ImGui::Unindent(12.0f);
+                const ImVec2 b = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRectFilled(a, ImVec2(a.x + 3.0f, b.y), IM_COL32(240, 200, 90, 255));
                 continue;
             }
             if (line.empty())
@@ -165,8 +497,9 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
                 ImGui::Spacing();
                 continue;
             }
-            ImGui::TextWrapped("%s", line.c_str());
+            ImGui::TextWrapped("%s", Inline(line).c_str());
         }
+        flushTable();
         flushCode();
     }
 

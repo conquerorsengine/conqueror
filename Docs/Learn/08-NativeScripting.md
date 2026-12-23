@@ -1,4 +1,5 @@
 # Native scripting: C, C++, Rust and Zig
+<!-- icon: code | summary: C++, C, Rust and Zig scripts compiled to native libraries. -->
 
 Scripts written in C (`.c`), C++ (`.cpp`, `.cc`, `.cxx`), Rust (`.rs`) and Zig (`.zig`) are compiled by the engine with
 the language's own compiler into a shared library and loaded automatically when you press Play. You never build a DLL

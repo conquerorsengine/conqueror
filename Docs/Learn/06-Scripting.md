@@ -1,18 +1,19 @@
 # Scripting
+<!-- icon: code | summary: The script languages, the script lifecycle, Inspector fields, hot reload, calling the engine. -->
 
 ## Languages
 
 A script is attached to an entity with the Script component (or by dragging the file onto the entity). All languages see
-the same engine API (see [Scripting API](Reference/ScriptingAPI.md)) and the same lifecycle; pick per script.
+the same engine API (see [Scripting API](../Reference/ScriptingAPI.md)) and the same lifecycle; pick per script.
 
 | Language | Extension | Runtime | Notes |
 |----------|-----------|---------|-------|
 | ConquerorScript | `.cqs` | own interpreter | C#-like syntax made for the engine |
-| LuaQ | `.luaq` | compiled to Luau, runs on the embedded Luau VM | Lua 5.4 + Luau + classes, `match`, `?.`, `??`, `defer`, `async`/`await` ([details](LuaQ.md)) |
+| LuaQ | `.luaq` | compiled to Luau, runs on the embedded Luau VM | Lua 5.4 + Luau + classes, `match`, `?.`, `??`, `defer`, `async`/`await` ([details](07-LuaQ.md)) |
 | C# | `.cs` | .NET (hosted) | class derives from the API in `Resources/Scripting/CSharp` |
 | Python | `.py` | embedded CPython 3 | method names in snake_case (`update`, `on_collision_enter`) |
 | Java | `.java` | JVM (JNI) | |
-| C++ | `.cpp` | compiled to a native library | [Native scripting](NativeScripting.md) |
+| C++ | `.cpp` | compiled to a native library | [Native scripting](08-NativeScripting.md) |
 | C | `.c` | compiled as C23 | |
 | Rust | `.rs` | `rustc` cdylib | |
 | Zig | `.zig` | `zig build-lib` | |
@@ -166,7 +167,7 @@ and in the code editor.
 
 `FindEntity("Name")`, `FindEntitiesWithTag`, `FindEntitiesWithScript`, `GetComponentField("Component", "Field")` /
 `EntityGetComponentField(entity, ...)`, `SetComponentField(...)`, `InvokeMethod(...)`, Signals (`SignalConnect` / `SignalEmit`) and console access (`CVarGet` / `CVarSet` / `ConsoleCommand`)
-cover most cases. See the [Scripting API](Reference/ScriptingAPI.md) for the full list.
+cover most cases. See the [Scripting API](../Reference/ScriptingAPI.md) for the full list.
 
 ## Visual Scripts
 
