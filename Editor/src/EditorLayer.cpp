@@ -1358,20 +1358,34 @@ namespace Conqueror::Editor
         m_PerfReportWasRecording = FrameProfiler::IsRecording();
         FrameProfiler::Clear();
         FrameProfiler::SetRecording(true);
-        RendererAPI::SetDriverCallTiming(true);
         m_PerfReportCalls = RendererAPI::GetDriverCalls();
         m_PerfReportRendered = 0;
+        m_PerfReportTiming = false;
+        m_PerfReportRecordedFrames = 0;
         m_PerfReportFramesLeft = 240;   // frames still to be RENDERED (a minimized window renders none and counts none: the first report had 0 frames)
         m_PerfReportStartTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         CQ_CORE_INFO("[Performance] Recording the report ({0} frames) ...", m_PerfReportFramesLeft);
+    }
+
+    void EditorLayer::EndPerformanceRecording()
+    {
+        if (m_PerfReportRecordedFrames > 0)
+            return;
+        m_PerfReportRecordedFrames = std::max(m_PerfReportRendered, 1);
+        m_PerfReportRecorded = RendererAPI::GetDriverCalls();
+        Profiling::FrameProfiler::SetRecording(false);
     }
 
     void EditorLayer::FinishPerformanceReport()
     {
         using namespace Profiling;
         const auto& frames = FrameProfiler::GetFrames();
-        FrameProfiler::SetRecording(m_PerfReportWasRecording);
+        EndPerformanceRecording();
+        const RendererAPI::DriverCalls timedEnd = RendererAPI::GetDriverCalls();
+        const int timedFrames = m_PerfReportTiming ? m_PerfReportRendered - m_PerfReportRecordedFrames : 0;
+        m_PerfReportTiming = false;
         RendererAPI::SetDriverCallTiming(false);
+        FrameProfiler::SetRecording(m_PerfReportWasRecording);
         std::map<std::string, std::pair<double, int>> gpu;   // name -> (total ms, frames that had it)
         std::map<std::string, std::pair<double, int>> cpu;
         double cpuTotal = 0.0, gpuTotal = 0.0;
@@ -1440,19 +1454,23 @@ namespace Conqueror::Editor
             if (!anyGpu)
                 out << "GPU timestamps: not available on this driver (only the CPU rows below)\n";
         }
-        if (const RendererAPI::DriverCalls now = RendererAPI::GetDriverCalls(); now.Valid && m_PerfReportRendered > 0)
+        if (const RendererAPI::DriverCalls& end = m_PerfReportRecorded; end.Valid)
         {
-            auto perFrame = [&](uint64_t a, uint64_t b) { return (double)(a - b) / m_PerfReportRendered; };
+            auto perFrame = [&](uint64_t a, uint64_t b) { return (double)(a - b) / m_PerfReportRecordedFrames; };
             const RendererAPI::DriverCalls& start = m_PerfReportCalls;
-            out << "Per frame: " << perFrame(now.Draws, start.Draws) << " draw calls, " << perFrame(now.StateCalls, start.StateCalls) << " binding calls, "
-                << perFrame(now.TargetChanges, start.TargetChanges) << " target changes, " << perFrame(now.BufferWrites, start.BufferWrites) << " buffer writes ("
-                << perFrame(now.BufferBytes, start.BufferBytes) / 1024.0 << " KB)\n";
+            out << "Per frame: " << perFrame(end.Draws, start.Draws) << " draw calls, " << perFrame(end.StateCalls, start.StateCalls) << " binding calls, "
+                << perFrame(end.TargetChanges, start.TargetChanges) << " target changes, " << perFrame(end.BufferWrites, start.BufferWrites) << " buffer writes ("
+                << perFrame(end.BufferBytes, start.BufferBytes) / 1024.0 << " KB)\n";
             // The CPU rows below contain these waits: a pass that is first in the frame can show the GPU's time as its own
-            out << "Time in the driver's calls per frame (of it waiting for the GPU):";
-            static const char* names[] = { " buffer writes ", ", bindings ", ", draws " };
-            for (int k = 0; k < 3; ++k)
-                out << names[k] << (now.Ms[k] - start.Ms[k]) / m_PerfReportRendered << " ms (" << (now.WaitMs[k] - start.WaitMs[k]) / m_PerfReportRendered << ")";
-            out << "\n";
+            if (timedFrames > 0)
+            {
+                out << "Time in the driver's calls per frame (of it waiting for the GPU):";
+                static const char* names[] = { " buffer writes ", ", bindings ", ", draws " };
+                for (int k = 0; k < 3; ++k)
+                    out << names[k] << (timedEnd.Ms[k] - m_PerfReportTimedStart.Ms[k]) / timedFrames << " ms ("
+                        << (timedEnd.WaitMs[k] - m_PerfReportTimedStart.WaitMs[k]) / timedFrames << ")";
+                out << " [" << timedFrames << " frames of their own, the measuring itself costs time]\n";
+            }
         }
         auto dump = [&](const char* title, std::map<std::string, std::pair<double, int>>& m, int n) {
             std::vector<std::pair<std::string, double>> rows;
@@ -1617,8 +1635,16 @@ namespace Conqueror::Editor
                 --m_PerfReportFramesLeft;
                 ++m_PerfReportRendered;
             }
-            const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-            if (m_PerfReportFramesLeft <= 0 || now - m_PerfReportStartTime > 45.0)
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() - m_PerfReportStartTime;
+            if (!m_PerfReportTiming && (m_PerfReportFramesLeft <= 0 || seconds > 38.0) && seconds <= 45.0 && m_PerfReportRendered > 0 && RendererAPI::GetDriverCalls().Valid)
+            {
+                EndPerformanceRecording();
+                m_PerfReportTiming = true;
+                RendererAPI::SetDriverCallTiming(true);
+                m_PerfReportTimedStart = RendererAPI::GetDriverCalls();
+                m_PerfReportFramesLeft = kPerfReportTimedFrames;
+            }
+            else if (m_PerfReportFramesLeft <= 0 || seconds > 45.0)
             {
                 m_PerfReportFramesLeft = 0;
                 FinishPerformanceReport();

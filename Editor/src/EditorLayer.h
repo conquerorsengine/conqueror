@@ -153,10 +153,17 @@ namespace Conqueror::Editor
         int m_PerfReportFramesLeft = 0;
         RendererAPI::DriverCalls m_PerfReportCalls;   // the driver calls when the report started
         int m_PerfReportRendered = 0;                 // frames rendered since then
+        // After the recorded frames: a few more in which every driver call is timed. (Two clock reads per call made the CPU rows of the same frames 2-3
+        // times as long under Wine)
+        static constexpr int kPerfReportTimedFrames = 40;
+        RendererAPI::DriverCalls m_PerfReportRecorded, m_PerfReportTimedStart;
+        int m_PerfReportRecordedFrames = 0;
+        bool m_PerfReportTiming = false;
         bool m_PerfReportWasRecording = false;
         double m_PerfReportStartTime = 0.0;   // steady clock seconds: the report ends after 240 rendered frames or 45 s
         void StartPerformanceReport();
         void FinishPerformanceReport();
+        void EndPerformanceRecording();   // the rows of the report are complete
         // Debug > Performance Experiments (Liste 4): runs the scene with one setting changed at a time (post effects off, other anti-aliasing, half-resolution AO ...)
         // and writes the average GPU time of each step and its slowest passes to PerformanceExperiments.txt: on a GPU this build cannot be run on (the user's laptop) one run
         // shows which part of the frame costs what
