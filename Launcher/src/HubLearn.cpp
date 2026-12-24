@@ -513,40 +513,66 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
         std::string q = search;
         std::transform(q.begin(), q.end(), q.begin(), [](unsigned char c) { return (char)std::tolower(c); });
 
-        // Group by category (sorted)
-        std::map<std::string, std::vector<std::pair<std::string, const Scripting::NativeDoc*>>> byCategory;
-        for (const auto& [name, doc] : Scripting::GetNativeDocs())
+        // Grouped by category and sorted; built again only when the search text changes. Height: the row's height at the current width (0 = not
+        // drawn yet), so that rows outside the visible part are skipped instead of laid out
+        struct Row { const std::string* Name; const Scripting::NativeDoc* Doc; float Height; };
+        static std::map<std::string, std::vector<Row>> s_Groups;
+        static std::string s_Query = "\n";   // never a search text: the list is built on the first frame
+        static size_t s_Total = 0;
+        static float s_Width = 0.0f, s_FontSize = 0.0f;
+        if (s_Query != q)
         {
-            if (!q.empty())
+            s_Groups.clear();
+            s_Total = 0;
+            for (const auto& [name, doc] : Scripting::GetNativeDocs())
             {
-                std::string hay = name + " " + doc.Description + " " + doc.Category;
-                std::transform(hay.begin(), hay.end(), hay.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-                if (hay.find(q) == std::string::npos)
-                    continue;
+                if (!q.empty())
+                {
+                    std::string hay = name + " " + doc.Description + " " + doc.Category;
+                    std::transform(hay.begin(), hay.end(), hay.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+                    if (hay.find(q) == std::string::npos)
+                        continue;
+                }
+                s_Groups[doc.Category].push_back({ &name, &doc, 0.0f });
+                ++s_Total;
             }
-            byCategory[doc.Category].push_back({ name, &doc });
+            for (auto& [cat, rows] : s_Groups)
+                std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return *a.Name < *b.Name; });
+            s_Query = q;
         }
-        size_t total = 0;
-        for (auto& [cat, list] : byCategory)
-            total += list.size();
-        ImGui::TextDisabled("%zu functions", total);
+        ImGui::TextDisabled("%zu functions", s_Total);
         ImGui::BeginChild("##apilist", ImVec2(0, 0), ImGuiChildFlags_None);
-        for (auto& [cat, list] : byCategory)
+        const float width = ImGui::GetContentRegionAvail().x;
+        if (width != s_Width || ImGui::GetFontSize() != s_FontSize)
         {
-            std::sort(list.begin(), list.end(), [](auto& a, auto& b) { return a.first < b.first; });
-            if (!ImGui::CollapsingHeader((cat + " (" + std::to_string(list.size()) + ")").c_str(), q.empty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen))
+            for (auto& [cat, rows] : s_Groups)
+                for (Row& row : rows) row.Height = 0.0f;
+            s_Width = width;
+            s_FontSize = ImGui::GetFontSize();
+        }
+        for (auto& [cat, rows] : s_Groups)
+        {
+            if (!ImGui::CollapsingHeader((cat + " (" + std::to_string(rows.size()) + ")").c_str(), q.empty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen))
                 continue;
-            for (auto& [name, doc] : list)
+            for (Row& row : rows)
             {
+                const float top = ImGui::GetCursorPosY();
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                if (row.Height > 0.0f && !ImGui::IsRectVisible(at, ImVec2(at.x + 1.0f, at.y + row.Height)))
+                {
+                    ImGui::Dummy(ImVec2(0.0f, row.Height - ImGui::GetStyle().ItemSpacing.y));
+                    continue;
+                }
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 0.86f, 1.0f, 1.0f));
-                ImGui::TextWrapped("%s", doc->Signature);
+                ImGui::TextWrapped("%s", row.Doc->Signature);
                 ImGui::PopStyleColor();
                 ImGui::Indent(14.0f);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.7f, 0.72f, 0.76f, 1.0f));
-                ImGui::TextWrapped("%s", doc->Description);
+                ImGui::TextWrapped("%s", row.Doc->Description);
                 ImGui::PopStyleColor();
                 ImGui::Unindent(14.0f);
                 ImGui::Spacing();
+                row.Height = ImGui::GetCursorPosY() - top;
             }
         }
         ImGui::EndChild();

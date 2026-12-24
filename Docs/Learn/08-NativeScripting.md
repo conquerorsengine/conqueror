@@ -7,7 +7,7 @@ by hand: edit a file, press Play (or keep playing — the library is rebuilt in 
 migrated with their field values).
 
 All four languages talk to the engine through the same small C ABI (`cq_plugin_describe`, `cq_create`, `cq_invoke`,
-`cq_get_field` / `cq_set_field` ...). Every `nativebridge` function (the same 930+ functions the other script languages
+`cq_get_field` / `cq_set_field` ...). Every `nativebridge` function (the same 1,300+ functions the other script languages
 use) is generated for each language in `Library/ScriptAssemblies/<language>/`.
 
 | Language | Compiler that is looked for | SDK |
