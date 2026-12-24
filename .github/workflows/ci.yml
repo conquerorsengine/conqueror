@@ -183,7 +183,7 @@ jobs:
       - name: Build
         # Only errors and the summary (thousands of third-party warnings buried the real error); every project already uses all
         # cores with /MP, at most 2 projects at once (so memory does not run out and cl.exe does not silently die)
-        run: cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
+        run: cmake --build build --config Release --parallel 2 -- '/clp:Summary' /v:minimal
       - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
         shell: bash
         run: |
@@ -247,7 +247,7 @@ jobs:
         # The newest Visual Studio in the image (no 2022 on windows-11-arm) with CMake's own choice
         run: cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
       - name: Build
-        run: cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
+        run: cmake --build build --config Release --parallel 2 -- '/clp:Summary' /v:minimal
 
   macos:
     name: macOS (Apple Silicon)
