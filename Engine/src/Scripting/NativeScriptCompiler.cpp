@@ -7,22 +7,14 @@
 #include "Scene/Components.h"
 #include "Core/Project/Project.h"
 #include "Core/Project/PlatformModules.h"
+#include "Core/Utils/ChildProcess.h"
 #include "Core/Utils/DynamicLibrary.h"
 #include "Core/Logging/Log.h"
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <cstdlib>
-
-#ifdef _WIN32
-    #include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
-    #define CQ_NS_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
-    #define CQ_NS_PCLOSE ::Conqueror::PcloseHidden
-#else
-    #define CQ_NS_POPEN popen
-    #define CQ_NS_PCLOSE pclose
-#endif
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -50,27 +42,22 @@ namespace Conqueror::NativeScriptCompiler
 #endif
         }
 
-        std::string Quote(const fs::path& p) { return "\"" + p.string() + "\""; }
-
-        std::string Run(const std::string& cmd, int& exitCode)
+        std::string Run(const std::vector<std::string>& argv, int& exitCode)
         {
-#ifdef _WIN32
-            const std::string full = cmd + " 2>&1";
-#else
-            // Compiler messages in English (GCC localises them)
-            const std::string full = "LC_ALL=C LANG=C " + cmd + " 2>&1";
-#endif
             std::string output;
-            FILE* pipe = CQ_NS_POPEN(full.c_str(), "r");
-            if (!pipe)
+            ChildProcess::Options opts;
+            opts.MergeStderr = true;
+#ifndef _WIN32
+            // Compiler messages in English (GCC localises them)
+            opts.EnvOverrides = { { "LC_ALL", "C" }, { "LANG", "C" } };
+#endif
+            const bool started = ChildProcess::Run(argv, std::string(), std::string(),
+                [&](const char* data, size_t size) { output.append(data, size); }, opts, &exitCode);
+            if (!started)
             {
                 exitCode = -1;
                 return "failed to start the compiler";
             }
-            char buf[4096];
-            while (std::fgets(buf, sizeof(buf), pipe))
-                output += buf;
-            exitCode = CQ_NS_PCLOSE(pipe);
             return output;
         }
     }
@@ -157,12 +144,13 @@ namespace Conqueror::NativeScriptCompiler
         }
         fs::create_directories(r.Library.parent_path(), ec);
         const fs::path tmp = r.Library.string() + ".new";
-        std::string cmd = cxx + " -std=c++23 -O2 -g -fPIC -shared -fvisibility=hidden -DGLM_ENABLE_EXPERIMENTAL";
+        std::vector<std::string> argv = { cxx, "-std=c++23", "-O2", "-g", "-fPIC", "-shared", "-fvisibility=hidden", "-DGLM_ENABLE_EXPERIMENTAL" };
         for (const char* inc : { "Engine/src", "External/glm", "External/entt/single_include", "External/spdlog/include", "External/yaml-cpp/include",
                                  "External/imgui", "External/IconFontCppHeaders" })
-            cmd += " -I" + Quote(root / inc);
+            argv.push_back("-I" + (root / inc).string());
 #if defined(__APPLE__)
-        cmd += " -undefined dynamic_lookup";    // engine symbols from the loading process
+        argv.push_back("-undefined");
+        argv.push_back("dynamic_lookup");    // engine symbols from the loading process
 #endif
         // Native Script Module: definitions and include folders; not compiled if the module is
         // excluded
@@ -175,13 +163,16 @@ namespace Conqueror::NativeScriptCompiler
                     r.Log = "Excluded by Native Script Module '" + module->Name + "': " + module->Why;
                     return r;
                 }
-                cmd += NativeModules::CompilerFlags(*module);
+                const auto flags = NativeModules::CompilerFlagArgs(*module);
+                argv.insert(argv.end(), flags.begin(), flags.end());
             }
         }
-        cmd += " " + Quote(source) + " -o " + Quote(tmp);
+        argv.push_back(source.string());
+        argv.push_back("-o");
+        argv.push_back(tmp.string());
         CQ_CORE_INFO("Compiling native script {0}", source.filename().string());
         int code = 0;
-        r.Log = Run(cmd, code);
+        r.Log = Run(argv, code);
         if (code != 0 || !fs::exists(tmp, ec))
         {
             fs::remove(tmp, ec);

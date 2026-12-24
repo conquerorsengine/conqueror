@@ -30,11 +30,6 @@ namespace Conqueror::NativeModules
 #endif
         }
 
-        std::string Quote(const fs::path& p)
-        {
-            return "\"" + p.string() + "\"";
-        }
-
         bool IsInside(const fs::path& folder, const fs::path& file)
         {
             const std::string a = folder.generic_string() + "/", b = file.generic_string();
@@ -142,21 +137,21 @@ namespace Conqueror::NativeModules
         return best;
     }
 
-    std::string CompilerFlags(const Module& module)
+    std::vector<std::string> CompilerFlagArgs(const Module& module)
     {
-        std::string flags;
+        std::vector<std::string> flags;
         for (const auto& row : module.Data.Table("Defines"))
         {
             const std::string name = SimpleAssets::Cell(row, 0);
             if (!name.empty())
-                flags += " -D" + name + "=" + SimpleAssets::Cell(row, 1, "1");
+                flags.push_back("-D" + name + "=" + SimpleAssets::Cell(row, 1, "1"));
         }
         for (const auto& symbol : ProjectSettings::ScriptDefines())
-            flags += " -D" + symbol + "=1";
+            flags.push_back("-D" + symbol + "=1");
         for (const auto& row : module.Data.Table("Include Directories"))
             if (const std::string dir = SimpleAssets::Cell(row, 0); !dir.empty())
-                flags += " -I" + Quote(Project::GetActiveProjectDirectory() / dir);
-        flags += " -I" + Quote(module.Folder);
+                flags.push_back("-I" + (Project::GetActiveProjectDirectory() / dir).string());
+        flags.push_back("-I" + module.Folder.string());
         return flags;
     }
 

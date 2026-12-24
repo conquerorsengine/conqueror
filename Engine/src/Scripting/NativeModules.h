@@ -27,8 +27,8 @@ namespace Conqueror::NativeModules
     CQ_API std::string Fingerprint(const std::vector<Module>& modules);
     // The nearest module containing the source (nullptr if none)
     CQ_API const Module* ForSource(const std::vector<Module>& modules, const std::filesystem::path& source);
-    // This module's compiler flags (-D, -I)
-    CQ_API std::string CompilerFlags(const Module& module);
+    // This module's compiler flag arguments (-D, -I) passed directly without a shell
+    CQ_API std::vector<std::string> CompilerFlagArgs(const Module& module);
     // Units to compile: sources without a module as they are, those with a module wrapped with its definitions,
     // excluded ones removed
     CQ_API std::vector<std::filesystem::path> ApplyModules(const std::vector<Module>& modules, const std::vector<std::filesystem::path>& sources,
