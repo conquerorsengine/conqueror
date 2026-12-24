@@ -154,7 +154,11 @@ def main():
     if not ok and host_lost:
         print("::warning title=iOS Simulator::the simulator's Metal host (SimMetalHost) restarted during the run; the game is launched once more")
         sh(["xcrun", "simctl", "terminate", udid, bundle_id], check=False)
-        time.sleep(5)
+        # The simulator starts afresh: once its own home screen had gone down together with the Metal host, and the second launch was refused ("The
+        # system shell probably crashed", CI 51656032270)
+        sh(["xcrun", "simctl", "shutdown", udid], check=False)
+        sh(["xcrun", "simctl", "boot", udid], check=False)
+        sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
         ok, alive, logs = attempt()
     if not ok:
         print("\n".join(logs.splitlines()[-120:]))
