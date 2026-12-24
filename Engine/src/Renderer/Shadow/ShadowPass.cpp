@@ -64,6 +64,22 @@ namespace Conqueror
         }
     )";
 
+    // Objects with the same mesh in one call: the world matrix of each in attributes 8..11 (the same arithmetic as s_DepthVertexSrc, so the same depth)
+    static const char* s_BatchedDepthVertexSrc = R"(
+        #version 450 core
+        layout(location = 0) in vec3 a_Position;
+        layout(location = 8) in vec4 a_Instance0;
+        layout(location = 9) in vec4 a_Instance1;
+        layout(location = 10) in vec4 a_Instance2;
+        layout(location = 11) in vec4 a_Instance3;
+        uniform mat4 u_LightSpaceMatrix;
+        void main()
+        {
+            vec4 world = mat4(a_Instance0, a_Instance1, a_Instance2, a_Instance3) * vec4(a_Position, 1.0);
+            gl_Position = u_LightSpaceMatrix * world;
+        }
+    )";
+
     // The same palette / blend shape reads as Skinning.glsl (here instead of #include, since it is a
     // source string)
     static const char* s_SkinnedDepthVertexSrc = R"(
@@ -190,6 +206,7 @@ namespace Conqueror
         m_DepthShader = Shader::Create("ShadowDepthShader", depthVertex, s_DepthFragmentSrc);
         m_SkinnedDepthShader = Shader::Create("ShadowDepthSkinnedShader", s_SkinnedDepthVertexSrc, s_DepthFragmentSrc);
         m_InstancedDepthShader = Shader::Create("ShadowDepthInstancedShader", s_InstancedDepthVertexSrc, s_DepthFragmentSrc);
+        m_BatchedDepthShader = Shader::Create("ShadowDepthBatchedShader", s_BatchedDepthVertexSrc, s_DepthFragmentSrc);
         m_CutoutDepthShader = Shader::Create("ShadowDepthCutoutShader", cutoutVertex, s_CutoutDepthFragmentSrc);
         m_LightSpaceMatrices.assign(kMaxCascades, glm::mat4(1.0f));
         m_CascadeSplits.assign(kMaxCascades, 0.0f);
@@ -203,6 +220,11 @@ namespace Conqueror
         m_DepthShader.reset();
         m_SkinnedDepthShader.reset();
         m_InstancedDepthShader.reset();
+        m_BatchedDepthShader.reset();
+        if (m_CasterBuffer)
+            glDeleteBuffers(1, &m_CasterBuffer);
+        m_CasterBuffer = 0;
+        m_CasterCapacity = 0;
         m_CutoutDepthShader.reset();
         m_LightSpaceMatrices.clear();
         m_CascadeSplits.clear();
@@ -320,6 +342,8 @@ namespace Conqueror
             return !Renderer3D::BoxInFrustum(planes, c, e);
         };
 
+        for (CasterList& list : m_Casters)
+            list.Clear();
         for (int i = 0; i < cascades; ++i)
         {
             float splitNear = (i == 0) ? shadowNear : m_CascadeSplits[i - 1];
@@ -362,15 +386,8 @@ namespace Conqueror
             const int col = i % cols;
             const int row = i / cols;
             m_CascadeRects[i] = glm::vec4((float)col / cols, (float)row / rows, 1.0f / cols, 1.0f / rows);
-            glViewport(col * tileW, row * tileH, tileW, tileH);
-
-            m_DepthShader->Bind();
-            m_DepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
-            // The tree wind is turned on only for tree models (so it does not carry over from the
-            // last tree of the previous cascade)
-            m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
-
+            CasterList& casters = m_Casters[i];
             for (auto entity : meshView)
             {
                 if (!scene->IsEntityActive(entity))
@@ -405,19 +422,108 @@ namespace Conqueror
                 // world-aligned UVs)
                 if (mat.Rendering == Material::RenderMode::Cutout && mat.AlbedoMap && !mat.WorldAligned && CutoutReady())
                 {
-                    glDisable(GL_CULL_FACE);
-                    DrawCutout(*lod, transform.WorldTransform, m_LightSpaceMatrices[i], *mat.AlbedoMap,
-                               mat.AlphaClip, mat.Opacity, mat.Tiling, mat.Offset);
-                    glEnable(GL_CULL_FACE);
-                    m_DepthShader->Bind();
-                    Renderer::GetStats().ShadowDrawCalls++;
+                    casters.Cutouts.push_back({ lod, &mat, transform.WorldTransform });
                     continue;
                 }
-                if (twoSided) glDisable(GL_CULL_FACE);
-                m_DepthShader->SetMat4("u_Transform", transform.WorldTransform);
-                RenderCommand::DrawIndexed(lod->GetVertexArray(), lod->GetIndexCount());
-                if (twoSided) glEnable(GL_CULL_FACE);
-                Renderer::GetStats().ShadowDrawCalls++;
+                const auto [it, added] = casters.Index.try_emplace(((uint64_t)(uintptr_t)lod << 1) | (twoSided ? 1u : 0u), (uint32_t)casters.Used);
+                if (added)
+                {
+                    if (casters.Used == casters.Batches.size())
+                        casters.Batches.emplace_back();
+                    CasterBatch& fresh = casters.Batches[casters.Used++];
+                    fresh.Geometry = lod;
+                    fresh.TwoSided = twoSided;
+                    fresh.Transforms.clear();
+                }
+                casters.Batches[it->second].Transforms.push_back(transform.WorldTransform);
+            }
+        }
+        // The matrices of every cascade's repeated meshes in one buffer, written once per frame. A scene of many small objects made one call and one
+        // constant buffer write per object and cascade: most of the CPU time of the shadows on a slow laptop
+        const bool batching = m_BatchedDepthShader && m_BatchedDepthShader->IsValid();
+        if (batching)
+        {
+            struct Record { glm::mat4 World; glm::vec4 Unused; };   // (the layout of Renderer3D::BindInstanceAttributes)
+            static thread_local std::vector<Record> s_Records;
+            s_Records.clear();
+            for (int i = 0; i < cascades; ++i)
+                for (size_t b = 0; b < m_Casters[i].Used; ++b)
+                {
+                    CasterBatch& batch = m_Casters[i].Batches[b];
+                    batch.First = (uint32_t)s_Records.size();
+                    if (batch.Transforms.size() > 1)
+                        for (const glm::mat4& m : batch.Transforms)
+                            s_Records.push_back({ m, glm::vec4(1.0f) });
+                }
+            if (!s_Records.empty())
+            {
+                if (!m_CasterBuffer)
+                    glGenBuffers(1, &m_CasterBuffer);
+                glBindBuffer(GL_ARRAY_BUFFER, m_CasterBuffer);
+                if (m_CasterCapacity < s_Records.size())
+                    m_CasterCapacity = std::max<size_t>(s_Records.size() + s_Records.size() / 2, 256);
+                glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(m_CasterCapacity * sizeof(Record)), nullptr, GL_STREAM_DRAW);
+                glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(s_Records.size() * sizeof(Record)), s_Records.data());
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+            }
+        }
+
+        for (int i = 0; i < cascades; ++i)
+        {
+            glViewport((i % cols) * tileW, (i / cols) * tileH, tileW, tileH);
+            m_DepthShader->Bind();
+            m_DepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
+            // The tree wind is turned on only for tree models (so it does not carry over from the
+            // last tree of the previous cascade)
+            m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
+            Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
+
+            bool batches = false;
+            for (size_t b = 0; b < m_Casters[i].Used; ++b)
+            {
+                const CasterBatch& batch = m_Casters[i].Batches[b];
+                if (batching && batch.Transforms.size() > 1)
+                {
+                    batches = true;
+                    continue;
+                }
+                if (batch.TwoSided) glDisable(GL_CULL_FACE);
+                for (const glm::mat4& world : batch.Transforms)
+                {
+                    m_DepthShader->SetMat4("u_Transform", world);
+                    RenderCommand::DrawIndexed(batch.Geometry->GetVertexArray(), batch.Geometry->GetIndexCount());
+                    Renderer::GetStats().ShadowDrawCalls++;
+                }
+                if (batch.TwoSided) glEnable(GL_CULL_FACE);
+            }
+            if (batches)
+            {
+                m_BatchedDepthShader->Bind();
+                m_BatchedDepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
+                for (size_t b = 0; b < m_Casters[i].Used; ++b)
+                {
+                    const CasterBatch& batch = m_Casters[i].Batches[b];
+                    if (batch.Transforms.size() < 2)
+                        continue;
+                    if (batch.TwoSided) glDisable(GL_CULL_FACE);
+                    Renderer3D::BindInstanceAttributes(*batch.Geometry, m_CasterBuffer, batch.First);
+                    glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)batch.Geometry->GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)batch.Transforms.size());
+                    Renderer3D::UnbindInstanceAttributes(*batch.Geometry);
+                    if (batch.TwoSided) glEnable(GL_CULL_FACE);
+                    Renderer::GetStats().ShadowDrawCalls++;
+                }
+                m_DepthShader->Bind();
+            }
+            if (!m_Casters[i].Cutouts.empty())
+            {
+                glDisable(GL_CULL_FACE);
+                for (const CutoutCaster& c : m_Casters[i].Cutouts)
+                {
+                    DrawCutout(*c.Geometry, c.World, m_LightSpaceMatrices[i], *c.Surface->AlbedoMap, c.Surface->AlphaClip, c.Surface->Opacity, c.Surface->Tiling, c.Surface->Offset);
+                    Renderer::GetStats().ShadowDrawCalls++;
+                }
+                glEnable(GL_CULL_FACE);
+                m_DepthShader->Bind();
             }
 
             // Terrain shadows (the mesh is created on the first draw)

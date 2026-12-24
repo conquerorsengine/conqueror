@@ -8,11 +8,13 @@
 
 #include <glm/glm.hpp>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace Conqueror
 {
     class Mesh;
+    class Material;
     class Texture2D;
 
     class Scene;
@@ -74,6 +76,22 @@ namespace Conqueror
         std::shared_ptr<Shader> m_SkinnedDepthShader;
         std::shared_ptr<Shader> m_InstancedDepthShader;
         std::shared_ptr<Shader> m_CutoutDepthShader;     // alpha-clipped materials (leaves, chain-link fence)
+
+        // The mesh objects each cascade draws this frame, by mesh: several with the same one go in a single instanced call
+        struct CasterBatch { const Mesh* Geometry = nullptr; bool TwoSided = false; uint32_t First = 0; std::vector<glm::mat4> Transforms; };
+        struct CutoutCaster { const Mesh* Geometry; const Material* Surface; glm::mat4 World; };
+        struct CasterList
+        {
+            std::vector<CasterBatch> Batches;   // the first Used ones belong to this frame (the rest keep their memory)
+            size_t Used = 0;
+            std::unordered_map<uint64_t, uint32_t> Index;
+            std::vector<CutoutCaster> Cutouts;
+            void Clear() { Used = 0; Index.clear(); Cutouts.clear(); }
+        };
+        CasterList m_Casters[kMaxCascades];
+        std::shared_ptr<Shader> m_BatchedDepthShader;
+        uint32_t m_CasterBuffer = 0;
+        size_t m_CasterCapacity = 0;   // in instances
 
         std::vector<glm::mat4> m_LightSpaceMatrices;
         std::vector<float> m_CascadeSplits;
