@@ -318,6 +318,7 @@ void main()
     float wsumG = 0.0;
     float wmaxG = 0.0;
     float wz[9];                // the 3x3's view distances (sky 1e9): the thin gap pattern
+    float wNearest = 1e9, wFarthest = 0.0;   // the 3x3's nearest / farthest view distance (without the sky)
     bool skyNear = false;       // sky in the 3x3: a silhouette edge (wall top / sky)
     vec3 mn = vec3(1e9), mx = vec3(-1e9), m1 = vec3(0.0), m2 = vec3(0.0);
     float closest = 1.0;
@@ -351,6 +352,11 @@ void main()
     vec3 cN = vec3(0.0), cF = vec3(0.0);
     float wN = 0.0, wF = 0.0, wNmax = 0.0, wFmax = 0.0;
     vec3 bNlo = vec3(1e9), bNhi = vec3(-1e9), bFlo = vec3(1e9), bFhi = vec3(-1e9);
+    // 334: does the exact depth show the same surfaces as the scene in this pixel: the distance of every 3x3 internal sample must be within
+    // the range of the surfaces around the exact depth (5x5 output pixels). If there is an unrecorded draw (a billboard, an alpha-tested
+    // instance) the exact depth is not used (the pixel's colour as before)
+    bool exactOk = exactActive;
+    vec2 exactWide = exactActive ? texelFetch(u_ExactWide, outPix, 0).rg : vec2(0.0);
     for (int y = -1; y <= 1 * u_LoopOne; ++y)
     for (int x = -1; x <= 1 * u_LoopOne; ++x)
     {
@@ -394,8 +400,14 @@ void main()
         float dep = texelFetch(u_Depth, t, 0).r;
         float wd = dep >= 1.0 ? 1e9 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
         wz[(y + 1) * 3 + (x + 1)] = wd;
+        if (wd < 1e8)
+        {
+            wNearest = min(wNearest, wd);
+            wFarthest = max(wFarthest, wd);
+        }
         if (exactActive)
         {
+            exactOk = exactOk && (wd > 1e8 ? exactWide.y > 1e29 : (wd >= exactWide.x * 0.97 - 0.02 && (exactWide.y > 1e29 || wd <= exactWide.y * 1.03 + 0.02)));
             // 352: if a sample is within the tolerance of both surfaces (the two-surface threshold 2 %, the tolerance 3 %: the gaps between
             // the pyramid's cubes) it goes to the nearer one. The near surface used to be checked first, so the gap's samples counted toward
             // the front face, the far group stayed empty, the setup failed in that frame and the gaps flickered while going back and forth
@@ -437,21 +449,6 @@ void main()
         }
     }
     vec3 current = sum / max(wsum, 1e-4);
-    // 334: does the exact depth show the same surfaces as the scene in this pixel: the distance of every 3x3 internal sample must be within
-    // the range of the surfaces around the exact depth (5x5 output pixels). If there is an unrecorded draw (a billboard, an alpha-tested
-    // instance) the exact depth is not used (the pixel's colour as before)
-    bool exactOk = false;
-    if (exactActive)
-    {
-        vec2 wide = texelFetch(u_ExactWide, outPix, 0).rg;
-        float nearN = wide.x, farN = wide.y;
-        exactOk = true;
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
-        {
-            float w = wz[k] > 1e8 ? 1e30 : wz[k];
-            exactOk = exactOk && (w > 1e29 ? farN > 1e29 : (w >= nearN * 0.97 - 0.02 && (farN > 1e29 || w <= farN * 1.03 + 0.02)));
-        }
-    }
     // The near surface's share among the samples (ExactDepthRange.cqsh)
     bool exactMixed = exactOk && !exactSingle;
     float fNear = exactMixed ? texelFetch(u_ExactShare, outPix, 0).r : 1.0;
@@ -511,13 +508,6 @@ void main()
     // Depth silhouette: sky in the 3x3 or a distance difference over 2 %. The thin gap pattern: in a row / column the middle sample
     // is deeper than the two beside it, and the two sides are at the same distance (the gap between cubes); does not count as a
     // silhouette
-    float wNearest = 1e9, wFarthest = 0.0;
-    for (int k = 0; k < 9 * u_LoopOne; ++k)
-        if (wz[k] < 1e8)
-        {
-            wNearest = min(wNearest, wz[k]);
-            wFarthest = max(wFarthest, wz[k]);
-        }
     bool silhouette = skyNear || (wFarthest - wNearest > 0.02 * wNearest + 0.02);
     // 361: is the exact depth's near surface a thin one (a farther surface or the sky shows behind it in the 3x3 and 2 pixels away on both
     // sides: a post, a wire, a thin bar) and, if so, does any sample of the 3x3 represent it (on a single surface the tolerance follows the
@@ -934,15 +924,17 @@ void main()
             if (fogTarget[g] < 0.0 || (g == 1 && !(exactOk && exactMixed)))
                 continue;
             float best = 1e30;
+            int bestK = 4;
             for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
                 float e = abs(wz[k] - fogTarget[g]);
                 if (e < best)
                 {
                     best = e;
-                    fogD[g] = texelFetch(u_FogDelta, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).rgb;
+                    bestK = k;
                 }
             }
+            fogD[g] = texelFetch(u_FogDelta, clamp(base + ivec2(bestK % 3 - 1, bestK / 3 - 1), ivec2(0), inMax), 0).rgb;
         }
         history = max(history + (exactOk && exactMixed ? mix(fogD[0], fogD[1], fNear) : fogD[0]), vec3(0.0));
     }
