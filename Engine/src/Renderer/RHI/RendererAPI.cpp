@@ -14,6 +14,10 @@
     #include <windows.h>
 #endif
 
+#ifdef CQ_D3D11_ENABLED
+    #include "Renderer/GraphicsAPIs/DirectX/D3D11/DxGL.h"
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -42,6 +46,33 @@ namespace Conqueror
     {
         const GLubyte* renderer = glGetString ? glGetString(GL_RENDERER) : nullptr;
         return renderer ? std::string((const char*)renderer) : std::string();
+    }
+
+    RendererAPI::DriverCalls RendererAPI::GetDriverCalls()
+    {
+        DriverCalls out;
+#ifdef CQ_D3D11_ENABLED
+        if (s_Backend == Backend::Direct3D11)
+        {
+            const DxGL::DrawCounters& c = DxGL::Counters();
+            out = { true, c.Draws, c.StateCalls, c.TargetChanges, c.BufferWrites, c.BufferBytes };
+            for (int k = 0; k < 3; ++k)
+            {
+                out.Ms[k] = c.Ms[k];
+                out.WaitMs[k] = c.WaitMs[k];
+            }
+        }
+#endif
+        return out;
+    }
+
+    void RendererAPI::SetDriverCallTiming(bool on)
+    {
+        (void)on;
+#ifdef CQ_D3D11_ENABLED
+        if (s_Backend == Backend::Direct3D11)
+            DxGL::Counters().Timing = on;
+#endif
     }
 
     const char* RendererAPI::GetBackendName(Backend backend)

@@ -257,6 +257,7 @@ namespace Conqueror::DxGL
         c.DepthStates.clear();
         c.RasterStates.clear();
         c.SamplerCache.clear();
+        ForgetSamplers();
         c.NullTexture2D = c.NullTextureCube = c.NullTextureInt = nullptr;
     }
 }

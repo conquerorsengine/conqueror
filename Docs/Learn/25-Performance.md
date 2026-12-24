@@ -23,6 +23,9 @@ text and the memory used by textures and meshes.
 - the GPU name and graphics API, the window size and the number of frames;
 - the average CPU and GPU frame time and the frame rate they allow;
 - the slowest frame and the 99th percentile;
+- on Direct3D 11, the draw calls, binding calls, target changes and buffer writes per frame, and the time spent inside the graphics
+  driver's calls. The number in brackets is waiting: the driver holds the CPU until the GPU has caught up. On a slow GPU this wait is
+  also inside the CPU sample of whatever pass made the call, so a pass can look expensive on the CPU without doing any work;
 - **GPU passes**: the average milliseconds per frame of every render pass, largest first;
 - **CPU samples**: the same for the CPU.
 

@@ -32,10 +32,58 @@ namespace Conqueror::DxGL
             UINT StencilRef = 0;
             ID3D11BlendState* Blend = nullptr;
             D3D11_PRIMITIVE_TOPOLOGY Topology = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
+            // The slot arrays (0.59.14: they were set again for every draw, up to 80 textures and samplers each time). The context keeps a reference
+            // to what is bound, so an address cannot be used again while it is in here. Count = the slots known since the last reset
+            ID3D11Buffer* VertexBuffers[16] = {};
+            UINT Strides[16] = {}, Offsets[16] = {};
+            UINT VertexBufferCount = 0;
+            ID3D11Buffer* Constants[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {};
+            UINT ConstantCount = 0;
+            ID3D11ShaderResourceView* Resources[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
+            UINT ResourceCount = 0;
+            ID3D11SamplerState* Samplers[D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT] = {};
+            UINT SamplerCount = 0;
+            ID3D11Buffer* IndexBuffer = nullptr;
+            DXGI_FORMAT IndexFormat = DXGI_FORMAT_UNKNOWN;
+            UINT IndexOffset = 0;
+            D3D11_VIEWPORT Viewport{};   // Width 0: not known
+            D3D11_RECT Scissor{ 0, 0, 0, 0 };
         };
         Bound s_Bound;
 
         void InvalidateBound() { s_Bound = Bound{}; }
+
+        // The runtime takes a texture out of the input slots when it becomes a target: the slots are not known any more after a target change
+        void InvalidateBoundResources() { s_Bound.ResourceCount = 0; }
+
+        // The changed part [first, last) of a slot array against what is bound; the new values are remembered. False: nothing to set
+        template <typename T>
+        bool ChangedSlots(T* const* wanted, UINT count, T** bound, UINT& boundCount, UINT& first, UINT& last)
+        {
+            first = count;
+            last = 0;
+            for (UINT i = 0; i < count; ++i)
+                if (i >= boundCount || bound[i] != wanted[i])
+                {
+                    first = std::min(first, i);
+                    last = i + 1;
+                    bound[i] = wanted[i];
+                }
+            boundCount = std::max(boundCount, count);
+            return last > first;
+        }
+
+        void BindIndexBuffer(ID3D11DeviceContext* ctx, ID3D11Buffer* buffer, DXGI_FORMAT format, UINT offset)
+        {
+            if (buffer && s_Bound.IndexBuffer == buffer && s_Bound.IndexFormat == format && s_Bound.IndexOffset == offset)
+                return;
+            CallTimer timer(DrawCounters::Bind);
+            ctx->IASetIndexBuffer(buffer, format, offset);
+            ++Counters().StateCalls;
+            s_Bound.IndexBuffer = buffer;
+            s_Bound.IndexFormat = format;
+            s_Bound.IndexOffset = offset;
+        }
 
         D3D11_BLEND ToBlend(GLenum f, bool alpha)
         {
@@ -357,6 +405,12 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         }
     }
 
+    DrawCounters& Counters()
+    {
+        static DrawCounters s_Counters;
+        return s_Counters;
+    }
+
     VertexArray* CurrentVAO()
     {
         auto& c = Ctx();
@@ -413,7 +467,12 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             return false;
         if (c.Rendering && c.RenderingKey == h.H)
             return true;
-        Core::Get().Context()->OMSetRenderTargets((UINT)t.ColorCount, rtvs, dsv);
+        {
+            CallTimer timer(DrawCounters::Bind);
+            Core::Get().Context()->OMSetRenderTargets((UINT)t.ColorCount, rtvs, dsv);
+        }
+        InvalidateBoundResources();
+        ++Counters().TargetChanges;
         c.RenderingColorFormats.assign((size_t)t.ColorCount, DXGI_FORMAT_UNKNOWN);
         c.RenderingColorInteger.assign((size_t)t.ColorCount, false);
         for (int i = 0; i < t.ColorCount; ++i)
@@ -493,6 +552,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 ID3D11UnorderedAccessView* nulls[D3D11_PS_CS_UAV_REGISTER_COUNT] = {};
                 Core::Get().Context()->OMSetRenderTargetsAndUnorderedAccessViews(D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL, nullptr, nullptr, Start, Count,
                                                                                  nulls, nullptr);
+                InvalidateBound();   // a written resource was taken out of every input slot it was in
             }
         };
     }
@@ -618,8 +678,17 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             ctx->IASetInputLayout(layout);
             s_Bound.Layout = layout;
         }
-        if (n)
+        if (n && (s_Bound.VertexBufferCount < n || std::memcmp(s_Bound.VertexBuffers, vbufs, n * sizeof(vbufs[0])) || std::memcmp(s_Bound.Strides, strides, n * sizeof(UINT)) ||
+                  std::memcmp(s_Bound.Offsets, offsets, n * sizeof(UINT))))
+        {
+            CallTimer timer(DrawCounters::Bind);
             ctx->IASetVertexBuffers(0, n, vbufs, strides, offsets);
+            ++Counters().StateCalls;
+            std::copy_n(vbufs, n, s_Bound.VertexBuffers);
+            std::copy_n(strides, n, s_Bound.Strides);
+            std::copy_n(offsets, n, s_Bound.Offsets);
+            s_Bound.VertexBufferCount = std::max(s_Bound.VertexBufferCount, n);
+        }
         const D3D11_PRIMITIVE_TOPOLOGY topology = ToTopology(mode);
         if (s_Bound.Topology != topology)
         {
@@ -652,20 +721,26 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             if (p->GlobalsDirty)
             {
                 D3D11_MAPPED_SUBRESOURCE m{};
+                CallTimer timer(DrawCounters::Write);
                 if (SUCCEEDED(ctx->Map(p->GlobalsBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
                 {
                     std::memcpy(m.pData, p->Globals.data(), p->Globals.size());
                     ctx->Unmap(p->GlobalsBuffer, 0);
+                    ++Counters().BufferWrites;
+                    Counters().BufferBytes += p->Globals.size();
                 }
                 p->GlobalsDirty = false;
             }
             cbs[p->GlobalsRegister] = p->GlobalsBuffer;
             cbCount = std::max(cbCount, (UINT)p->GlobalsRegister + 1);
         }
-        if (cbCount)
+        UINT slot0 = 0, slot1 = 0;
+        if (ChangedSlots(cbs, cbCount, s_Bound.Constants, s_Bound.ConstantCount, slot0, slot1))
         {
-            ctx->VSSetConstantBuffers(0, cbCount, cbs);
-            ctx->PSSetConstantBuffers(0, cbCount, cbs);
+            CallTimer timer(DrawCounters::Bind);
+            ctx->VSSetConstantBuffers(slot0, slot1 - slot0, cbs + slot0);
+            ctx->PSSetConstantBuffers(slot0, slot1 - slot0, cbs + slot0);
+            Counters().StateCalls += 2;
         }
 
         // ── Textures + samplers ──
@@ -765,10 +840,12 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 uavHi = std::max(uavHi, sb.Binding + 1);
             }
         }
-        if (srvCount)
+        if (ChangedSlots(srvs, srvCount, s_Bound.Resources, s_Bound.ResourceCount, slot0, slot1))
         {
-            ctx->PSSetShaderResources(0, srvCount, srvs);
-            ctx->VSSetShaderResources(0, srvCount, srvs);
+            CallTimer timer(DrawCounters::Bind);
+            ctx->PSSetShaderResources(slot0, slot1 - slot0, srvs + slot0);
+            ctx->VSSetShaderResources(slot0, slot1 - slot0, srvs + slot0);
+            Counters().StateCalls += 2;
         }
         PixelUAVBinding uavBinding;
         if (uavHi > uavLo)
@@ -784,10 +861,12 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                                                            nullptr);
         }
 
-        if (smpCount)
+        if (ChangedSlots(samplers, smpCount, s_Bound.Samplers, s_Bound.SamplerCount, slot0, slot1))
         {
-            ctx->PSSetSamplers(0, smpCount, samplers);
-            ctx->VSSetSamplers(0, smpCount, samplers);
+            CallTimer timer(DrawCounters::Bind);
+            ctx->PSSetSamplers(slot0, slot1 - slot0, samplers + slot0);
+            ctx->VSSetSamplers(slot0, slot1 - slot0, samplers + slot0);
+            Counters().StateCalls += 2;
         }
 
         // ── Fixed-function states ──
@@ -913,14 +992,25 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
 
         // ── Viewport / scissor (the memory rows are the same as the GL rows) ──
         D3D11_VIEWPORT vp{ (float)c.S.Viewport[0], (float)c.S.Viewport[1], (float)std::max(1, c.S.Viewport[2]), (float)std::max(1, c.S.Viewport[3]), 0.0f, 1.0f };
-        ctx->RSSetViewports(1, &vp);
+        if (std::memcmp(&s_Bound.Viewport, &vp, sizeof(vp)))
+        {
+            ctx->RSSetViewports(1, &vp);
+            ++Counters().StateCalls;
+            s_Bound.Viewport = vp;
+        }
         if (c.S.ScissorTest)
         {
             D3D11_RECT r{ c.S.Scissor[0], c.S.Scissor[1], c.S.Scissor[0] + std::max(0, c.S.Scissor[2]), c.S.Scissor[1] + std::max(0, c.S.Scissor[3]) };
             if (r.right <= r.left || r.bottom <= r.top)
                 return;
-            ctx->RSSetScissorRects(1, &r);
+            if (std::memcmp(&s_Bound.Scissor, &r, sizeof(r)))
+            {
+                ctx->RSSetScissorRects(1, &r);
+                ++Counters().StateCalls;
+                s_Bound.Scissor = r;
+            }
         }
+        ++Counters().Draws;
 
         if (ind)
         {
@@ -933,7 +1023,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 Buffer* eb = GetBuffer(vao->ElementBuffer);
                 if (!eb || indexType == GL_UNSIGNED_BYTE)
                     return;   // 8-bit indices cannot be widened in an indirect draw
-                ctx->IASetIndexBuffer(GeometryBuffer(*eb), indexType == GL_UNSIGNED_SHORT ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
+                BindIndexBuffer(ctx, GeometryBuffer(*eb), indexType == GL_UNSIGNED_SHORT ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, 0);
             }
             // No multi indirect draw in D3D11: the commands one by one (the argument layout is GL's DrawElements /
             // DrawArraysIndirectCommand)
@@ -970,13 +1060,14 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
                 ID3D11Buffer* tmp = nullptr;
                 if (FAILED(dev->CreateBuffer(&bd, &init, &tmp)))
                     return;
-                ctx->IASetIndexBuffer(tmp, DXGI_FORMAT_R16_UINT, 0);
+                BindIndexBuffer(ctx, tmp, DXGI_FORMAT_R16_UINT, 0);
                 ctx->DrawIndexedInstanced((UINT)count, (UINT)instances, 0, baseVertex, 0);
                 tmp->Release();
                 return;
             }
             ID3D11Buffer* ib = GeometryBuffer(*eb);
-            ctx->IASetIndexBuffer(ib, indexType == GL_UNSIGNED_SHORT ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, (UINT)(uintptr_t)indices);
+            BindIndexBuffer(ctx, ib, indexType == GL_UNSIGNED_SHORT ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT, (UINT)(uintptr_t)indices);
+            CallTimer timer(DrawCounters::Draw);
             if (instances > 1)
                 ctx->DrawIndexedInstanced((UINT)count, (UINT)instances, 0, baseVertex, 0);
             else
@@ -984,6 +1075,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         }
         else
         {
+            CallTimer timer(DrawCounters::Draw);
             if (instances > 1)
                 ctx->DrawInstanced((UINT)count, (UINT)instances, (UINT)first, 0);
             else
@@ -1170,6 +1262,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             return;
         ctx->OMSetRenderTargets(0, nullptr, nullptr);
         EndRendering();
+        InvalidateBound();   // the runtime takes what the dispatch writes out of every input slot
 
         ID3D11Buffer* cbs[D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT] = {};
         UINT cbCount = 0;
@@ -1185,10 +1278,13 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             if (p->GlobalsDirty)
             {
                 D3D11_MAPPED_SUBRESOURCE m{};
+                CallTimer timer(DrawCounters::Write);
                 if (SUCCEEDED(ctx->Map(p->GlobalsBuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
                 {
                     std::memcpy(m.pData, p->Globals.data(), p->Globals.size());
                     ctx->Unmap(p->GlobalsBuffer, 0);
+                    ++Counters().BufferWrites;
+                    Counters().BufferBytes += p->Globals.size();
                 }
                 p->GlobalsDirty = false;
             }

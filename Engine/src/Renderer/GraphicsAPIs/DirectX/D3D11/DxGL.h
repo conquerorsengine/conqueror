@@ -19,6 +19,7 @@
 #include <glad/glad.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -27,7 +28,19 @@
 
 namespace Conqueror::DxGL
 {
-    struct Texture
+    // Sampler parameters (the same names as VkGL: the front end writes them)
+    struct SamplerParams
+    {
+        GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
+        GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
+        GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
+        float MaxAnisotropy = 1.0f, MinLod = -1000.0f, MaxLod = 1000.0f, LodBias = 0.0f;
+        int BaseLevel = 0, MaxLevel = 1000;
+        float BorderColor[4] = { 0, 0, 0, 0 };
+        bool operator==(const SamplerParams&) const = default;
+    };
+
+    struct Texture : SamplerParams
     {
         GLenum Target = 0;
         GLenum InternalFormat = 0;
@@ -50,13 +63,57 @@ namespace Conqueror::DxGL
         bool StorageCapable = false;
         std::unordered_map<uint32_t, ID3D11UnorderedAccessView*> UAVs;   // level | layer << 8
         std::unordered_map<uint32_t, ID3D11ShaderResourceView*> LevelSRVs;
-        // Sampler parameters (the same names as VkGL: the front end writes them)
-        GLenum MinFilter = GL_NEAREST_MIPMAP_LINEAR, MagFilter = GL_LINEAR;
-        GLenum WrapS = GL_REPEAT, WrapT = GL_REPEAT, WrapR = GL_REPEAT;
-        GLenum CompareMode = GL_NONE, CompareFunc = GL_LEQUAL;
-        float MaxAnisotropy = 1.0f, MinLod = -1000.0f, MaxLod = 1000.0f, LodBias = 0.0f;
-        int BaseLevel = 0, MaxLevel = 1000;
-        float BorderColor[4] = { 0, 0, 0, 0 };
+        // The sampler object of these parameters as last asked for (every texture of every draw asks; index: integer * 2 + comparison)
+        struct SamplerMemo
+        {
+            SamplerParams Params;
+            ID3D11SamplerState* State = nullptr;
+            uint32_t Epoch = 0;             // GetSampler's epoch: the states are released with the context
+        };
+        mutable SamplerMemo SamplerMemos[4];
+    };
+
+    // Counted since the start (the Performance Report shows the average per frame)
+    struct DrawCounters
+    {
+        uint64_t Draws = 0, StateCalls = 0, TargetChanges = 0, BufferWrites = 0, BufferBytes = 0;
+        // Time inside the driver's calls, only while a report is recorded. A call over kWaitMs is a wait (the driver holds this thread until the GPU has
+        // caught up), not work: without the split a report on a slow GPU shows the wait as the cost of whatever pass came first
+        enum Kind { Write, Bind, Draw, KindCount };
+        static constexpr double kWaitMs = 0.3;
+        bool Timing = false;
+        double Ms[KindCount] = {}, WaitMs[KindCount] = {};
+        uint64_t Waits[KindCount] = {};
+    };
+    DrawCounters& Counters();
+
+    struct CallTimer
+    {
+        explicit CallTimer(DrawCounters::Kind kind) : m_Kind(kind), m_On(Counters().Timing)
+        {
+            if (m_On)
+                m_Start = std::chrono::steady_clock::now();
+        }
+        ~CallTimer()
+        {
+            if (!m_On)
+                return;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_Start).count();
+            DrawCounters& c = Counters();
+            c.Ms[m_Kind] += ms;
+            if (ms > DrawCounters::kWaitMs)
+            {
+                c.WaitMs[m_Kind] += ms;
+                ++c.Waits[m_Kind];
+            }
+        }
+        CallTimer(const CallTimer&) = delete;
+        CallTimer& operator=(const CallTimer&) = delete;
+
+    private:
+        DrawCounters::Kind m_Kind;
+        bool m_On;
+        std::chrono::steady_clock::time_point m_Start;
     };
 
     struct Buffer
@@ -297,6 +354,7 @@ namespace Conqueror::DxGL
     ID3D11RenderTargetView* GetRTV(Texture& t, int level, int layer);
     ID3D11DepthStencilView* GetDSV(Texture& t, int level, int layer);
     ID3D11SamplerState* GetSampler(const Texture& params, bool integer, bool comparison);
+    void ForgetSamplers();                              // the sampler states were released
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment);
     ID3D11Buffer* GeometryBuffer(Buffer& b);

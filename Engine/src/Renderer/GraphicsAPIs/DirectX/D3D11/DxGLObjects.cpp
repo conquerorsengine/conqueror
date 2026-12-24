@@ -352,7 +352,24 @@ namespace Conqueror::DxGL
         return dsv;
     }
 
+    static uint32_t s_SamplerEpoch = 1;
+    static ID3D11SamplerState* FindSampler(const Texture& p, bool integer, bool comparison);
+
     ID3D11SamplerState* GetSampler(const Texture& p, bool integer, bool comparison)
+    {
+        Texture::SamplerMemo& memo = p.SamplerMemos[(integer ? 2 : 0) + (comparison ? 1 : 0)];
+        if (memo.Epoch == s_SamplerEpoch && memo.Params == p)
+            return memo.State;
+        ID3D11SamplerState* state = FindSampler(p, integer, comparison);
+        memo.Params = p;
+        memo.State = state;
+        memo.Epoch = s_SamplerEpoch;
+        return state;
+    }
+
+    void ForgetSamplers() { ++s_SamplerEpoch; }
+
+    static ID3D11SamplerState* FindSampler(const Texture& p, bool integer, bool comparison)
     {
         auto& c = Ctx();
         const DXCommon::SamplerDesc d = DXCommon::MakeSamplerDesc(p, integer, comparison);
@@ -540,12 +557,15 @@ namespace Conqueror::DxGL
         {
             D3D11_MAPPED_SUBRESOURCE m{};
             auto* ctx = Core::Get().Context();
+            CallTimer timer(DrawCounters::Write);
             if (FAILED(ctx->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &m)))
                 return;
             const size_t bytes = std::min({ b.Shadow.size(), b.HighWater, capacity });
             if (bytes)
                 std::memcpy(m.pData, b.Shadow.data(), bytes);
             ctx->Unmap(buffer, 0);
+            ++Counters().BufferWrites;
+            Counters().BufferBytes += bytes;
         }
     }
 

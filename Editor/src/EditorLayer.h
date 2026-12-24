@@ -3,6 +3,7 @@
 
 #include "Core/Layer.h"
 #include "EditorState.h"
+#include "Renderer/RHI/RendererAPI.h"
 #include "Panels/HierarchyPanel.h"
 #include "Panels/InspectorPanel.h"
 #include "Panels/ConsolePanel.h"
@@ -150,6 +151,8 @@ namespace Conqueror::Editor
         // Debug > Performance Report: records the frame profiler for ~3 seconds and writes the average CPU / GPU time of every pass to a text file (0.59.3: a Windows laptop
         // with an Intel HD 620 ran the editor at 10 FPS; the report tells which passes cost the time)
         int m_PerfReportFramesLeft = 0;
+        RendererAPI::DriverCalls m_PerfReportCalls;   // the driver calls when the report started
+        int m_PerfReportRendered = 0;                 // frames rendered since then
         bool m_PerfReportWasRecording = false;
         double m_PerfReportStartTime = 0.0;   // steady clock seconds: the report ends after 240 rendered frames or 45 s
         void StartPerformanceReport();

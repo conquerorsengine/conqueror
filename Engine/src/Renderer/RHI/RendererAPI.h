@@ -59,6 +59,16 @@ namespace Conqueror
         static bool ParseBackend(const std::string& name, Backend& out);
         // Description of the active GPU (GL_RENDERER; on Vulkan the device name + API version)
         static std::string GetDeviceDescription();
+        // What the translation layer sent to the driver since the start (Direct3D 11; Valid = false elsewhere): for the Performance Report
+        struct DriverCalls
+        {
+            bool Valid = false;
+            uint64_t Draws = 0, StateCalls = 0, TargetChanges = 0, BufferWrites = 0, BufferBytes = 0;
+            // Time inside the driver's calls while timing is on: buffer writes, bindings, draws; the part in calls over 0.3 ms is waiting for the GPU
+            double Ms[3] = {}, WaitMs[3] = {};
+        };
+        static DriverCalls GetDriverCalls();
+        static void SetDriverCallTiming(bool on);
 
     private:
         static API s_API;

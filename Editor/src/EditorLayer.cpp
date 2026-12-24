@@ -1358,6 +1358,9 @@ namespace Conqueror::Editor
         m_PerfReportWasRecording = FrameProfiler::IsRecording();
         FrameProfiler::Clear();
         FrameProfiler::SetRecording(true);
+        RendererAPI::SetDriverCallTiming(true);
+        m_PerfReportCalls = RendererAPI::GetDriverCalls();
+        m_PerfReportRendered = 0;
         m_PerfReportFramesLeft = 240;   // frames still to be RENDERED (a minimized window renders none and counts none: the first report had 0 frames)
         m_PerfReportStartTime = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
         CQ_CORE_INFO("[Performance] Recording the report ({0} frames) ...", m_PerfReportFramesLeft);
@@ -1368,6 +1371,7 @@ namespace Conqueror::Editor
         using namespace Profiling;
         const auto& frames = FrameProfiler::GetFrames();
         FrameProfiler::SetRecording(m_PerfReportWasRecording);
+        RendererAPI::SetDriverCallTiming(false);
         std::map<std::string, std::pair<double, int>> gpu;   // name -> (total ms, frames that had it)
         std::map<std::string, std::pair<double, int>> cpu;
         double cpuTotal = 0.0, gpuTotal = 0.0;
@@ -1423,6 +1427,20 @@ namespace Conqueror::Editor
             out << "Slowest frame (CPU): " << worstCpu << " ms, 99th percentile: " << cpuTimes[std::min(cpuTimes.size() - 1, (size_t)(cpuTimes.size() * 0.99))] << " ms (60 FPS needs 16.7 ms)\n";
             if (!anyGpu)
                 out << "GPU timestamps: not available on this driver (only the CPU rows below)\n";
+        }
+        if (const RendererAPI::DriverCalls now = RendererAPI::GetDriverCalls(); now.Valid && m_PerfReportRendered > 0)
+        {
+            auto perFrame = [&](uint64_t a, uint64_t b) { return (double)(a - b) / m_PerfReportRendered; };
+            const RendererAPI::DriverCalls& start = m_PerfReportCalls;
+            out << "Per frame: " << perFrame(now.Draws, start.Draws) << " draw calls, " << perFrame(now.StateCalls, start.StateCalls) << " binding calls, "
+                << perFrame(now.TargetChanges, start.TargetChanges) << " target changes, " << perFrame(now.BufferWrites, start.BufferWrites) << " buffer writes ("
+                << perFrame(now.BufferBytes, start.BufferBytes) / 1024.0 << " KB)\n";
+            // The CPU rows below contain these waits: a pass that is first in the frame can show the GPU's time as its own
+            out << "Time in the driver's calls per frame (of it waiting for the GPU):";
+            static const char* names[] = { " buffer writes ", ", bindings ", ", draws " };
+            for (int k = 0; k < 3; ++k)
+                out << names[k] << (now.Ms[k] - start.Ms[k]) / m_PerfReportRendered << " ms (" << (now.WaitMs[k] - start.WaitMs[k]) / m_PerfReportRendered << ")";
+            out << "\n";
         }
         auto dump = [&](const char* title, std::map<std::string, std::pair<double, int>>& m, int n) {
             std::vector<std::pair<std::string, double>> rows;
@@ -1578,7 +1596,10 @@ namespace Conqueror::Editor
         {
             // A minimized window renders nothing: its frames are not counted (the first report had 0 frames); give up after 45 s with what exists
             if (!Application::Get().IsMinimized())
+            {
                 --m_PerfReportFramesLeft;
+                ++m_PerfReportRendered;
+            }
             const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
             if (m_PerfReportFramesLeft <= 0 || now - m_PerfReportStartTime > 45.0)
             {
@@ -9250,6 +9271,19 @@ namespace Conqueror::Editor
                 // gpu expect_perf_report [min frames]: the report stops after 45 s; a slow device (the FPS template on the Windows probe's software device,
                 // ~3 FPS) records fewer than the default 200 frames in that time
                 const int minFrames = a.size() > 2 ? std::max(1, std::atoi(a[2].c_str())) : 200;
+                // Direct3D 11: what is already bound is not set again (it was about 9 binding calls for every draw)
+                if (const size_t at = text.find("Per frame: "); at != std::string::npos)
+                {
+                    const double draws = std::atof(text.c_str() + at + 11);
+                    const size_t bindAt = text.find("draw calls, ", at);
+                    const double binds = bindAt != std::string::npos ? std::atof(text.c_str() + bindAt + 12) : 1e9;
+                    Automation::Report("Direct3D 11 per frame: " + std::to_string(draws) + " draws, " + std::to_string(binds) + " binding calls");
+                    if (draws > 200.0 && binds > draws * 3.0)
+                    {
+                        err = "too many binding calls: " + std::to_string(binds) + " for " + std::to_string(draws) + " draws";
+                        return false;
+                    }
+                }
                 if (frames < minFrames || !slowest || !passRows)
                 {
                     err = "PerformanceReport.txt: " + std::to_string(frames) + " frames, slowest frame " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no");
