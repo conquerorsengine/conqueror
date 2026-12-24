@@ -294,6 +294,12 @@ bool ExactThin(ivec2 p, float nearDist)
     return (xl > eb && xr > eb) || (yd > eb && yu > eb);
 }
 
+// Liste 1 item 11: the average of two display colours taken in linear light (gamma 2.0), as SSAA averages its samples
+vec3 MixLight(vec3 a, vec3 b, float t)
+{
+    return sqrt(max(mix(a * a, b * b, t), vec3(0.0)));
+}
+
 void main()
 {
     ShadowOut = 0.0;
@@ -1338,7 +1344,17 @@ void main()
     vec2 histFoot = (vec2(clamp(base, ivec2(0), inMax)) + 0.5) * u_InTexel - u_JitterUV - velocity;
     bool particleFrozen = u_ParticleFreeze == 1 && reactive && !moving && !objectVelocity && !vacated && !revealed && historyDepthOk
                           && !velAmbiguous && !movedBefore;
-    FragColor = vec4(max(mix(history, current, alpha), vec3(0.0)), floor(acc * 2.0) * 64.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
+    // Liste 1 item 11: a light line thinner than a pixel (the Parkour menu's neon strips) covers a pixel only in part of the frames. Averaged as
+    // display values it came out at 0.79 of SSAA's light, which averages in linear light; where the pixel is clearly lighter than its 3x3 the
+    // accumulation does so too (0.85). Not everywhere: thin dark lines would turn paler (the jump's floor and wall lines 0.91 -> 0.88 of SSAA's depth)
+    // Only while the camera moves and on still surfaces: beside a moving object (the pistol, a sliding post) the lighter background grew into it by a
+    // pixel (tnis_fire_pistol_rim 0.21 -> 0.34 %), and after the camera stopped single pixels settled in larger steps (play_start_stop_flicker)
+    bool lightStill = u_CameraStill == 1 || moving || objectVelocity || reactive || movedBefore || vacated;
+    vec3 accumulated = max(mix(history, current, alpha), vec3(0.0));
+    float lightOver = lightStill ? 0.0 : max(RGBToYCoCg(history).x, RGBToYCoCg(current).x) - mean.x;
+    if (lightOver > 0.06)
+        accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
+    FragColor = vec4(accumulated, floor(acc * 2.0) * 64.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
                                                                     + ((moving || objectNear || vacated || (reactive && !particleFrozen)) ? 4096.0 : 0.0));
     // Liste 1 item 6: a reactive pixel whose 3x3 got clearly lighter than its history shows this frame. Only shown: the history keeps its
     // weight (the flame written into the history of the pixels around the kicking pistol came back as a light rim, item 13; with it in the
