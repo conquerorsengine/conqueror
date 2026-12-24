@@ -1,13 +1,13 @@
 # template: basic3d
 # 233: the Navigation and Occlusion Culling windows open as tabs next to the Inspector as in Unity; they used to open undocked and
-# become a narrow vertical strip compared to their wrapped text, covering the Viewport and the Content Browser
+# become a narrow vertical strip compared to their wrapped text, covering the Viewport and the Content Browser. (380: the Inspector column is 390 pixels wide by default since 0.59.15, 400 before)
 wait 40
 panel "Occlusion Culling" on
 wait 10
-expect_item_size "###OcclusionCulling" 400 600 "###OcclusionCulling"
+expect_item_size "###OcclusionCulling" 380 600 "###OcclusionCulling"
 expect_item "Bake" "###OcclusionCulling"
 panel "Occlusion Culling" off
 panel "Navigation" on
 wait 10
-expect_item_size "Navigation" 400 600 "Navigation"
+expect_item_size "Navigation" 380 600 "Navigation"
 quit
