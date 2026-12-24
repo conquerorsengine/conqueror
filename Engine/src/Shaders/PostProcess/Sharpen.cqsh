@@ -41,13 +41,12 @@ uniform float u_EdgeAmount = 0.0; // the sharpness of the unsharpened image at t
 // while the camera moves slowly: the resampled history's lines are soft (with the same limit the target board's rings drifted from SSAA while climbing
 // the ramp: ramp_board_frame_tnis 20.6 -> 22.4 % of its pixels, with twice the limit 20.1 %)
 const float kSharpenerLimit = 0.03;
-// The share of the sharpener's change on weak detail (a change below 0.008-0.02): the floor's texture detail with a local contrast below 10 levels
-// was at 81 % of SSAA's
-const float kSharpenerShare = 1.15;
-// ... of a pixel whose history was resampled this frame while the camera moves slowly (u_SlowMove 1; a fast turn 0: there most of the picture is
-// new and already as sharp as SSAA): walking, the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall
-// tops' single dark pixels against it grew (strafe_edge_sky_dots_nis)
-const float kSharpenerWhileMoving = 1.85;
+// The share of the sharpener's change on weak detail (a change below 0.008-0.02), set for each sharpener (PostProcess.cpp SharpenerShare). x: NIS 1.15,
+// the floor's texture detail with a local contrast below 10 levels was at 81 % of SSAA's. y: of a pixel whose history was resampled this frame
+// while the camera moves slowly (u_SlowMove 1; a fast turn 0: there most of the picture is new and already as sharp as SSAA): NIS 1.85, walking,
+// the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall tops' single dark pixels against it grew
+// (strafe_edge_sky_dots_nis)
+uniform vec2 u_SharpenerShare = vec2(1.0, 1.0);
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
 // levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
 // across it goes deeper by this share of its depth against the pixels two to the side, at most by kSharpenerLimit (0.2 made the gaps darker than SSAA's from
@@ -94,7 +93,7 @@ bool IsSky(ivec2 p)
     return u_SkyMode == 1 ? r > 1e29 : r >= 1.0;
 }
 
-// Is a sky pixel in the 3x3 or three pixels away (the wall tops' rows, see kSharpenerWhileMoving). Almost nowhere: no sample of the four 5x5 areas around
+// Is a sky pixel in the 3x3 or three pixels away (the wall tops' rows, see u_SharpenerShare). Almost nowhere: no sample of the four 5x5 areas around
 // the diagonal neighbours at two pixels (u_SkyWide.y: the farthest distance), which hold all these pixels, is sky, and the 17 pixels need not be read
 bool SkyNear(ivec2 p, ivec2 size)
 {
@@ -167,7 +166,7 @@ void main()
         vec2 em = texture(u_EdgeMask, v_UV).rg;
         bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
         float soft = slow && !skyNear ? u_SlowMove : 0.0;
-        float share = mix(1.0, mix(kSharpenerShare, kSharpenerWhileMoving, soft), weak);
+        float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft), weak);
         float limit = mix(kSharpenerLimit, 2.0 * kSharpenerLimit, soft);
         c = clamp(plain + clamp(change * share, vec3(-limit), vec3(limit)), vec3(0.0), vec3(1.0));
         // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on

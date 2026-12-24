@@ -1,0 +1,75 @@
+# template: fps
+# Liste 1 item 7 gave TAAU's sharpener more of its change on weak detail, measured with NIS only: with the same shares TAA + CAS sharpened more than SSAA shows while
+# walking (sharpness 1.12, mean error 1.456 -> 1.564 levels). Every sharpener has its own shares now (PostProcess.cpp SharpenerShare). The same standing and
+# walking picture with SSAA, TAA + CAS and TAA + FSR 1 (walking the pictures are about a pixel apart, the sharpness is the measure there):
+# CAS still 0.914 levels / 1.026 on 24 Dec morning, 0.874 / 1.067 with NIS's shares, now 0.792 / 1.009; walking 1.013, 1.125, now 1.014
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_cas_still 0.85 0.95 1.045
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_walk shp_cas_walk 5 0.95 1.07
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_fsr1_still 0.88 0.91 1.02
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_walk shp_fsr1_walk 5 0.9 1.03
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.TemporalStability 1
+entity move Player 1.5 0.9 -2.3
+wait 20
+key_down D
+wait 24
+key_up D
+wait 45
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+entity move Player 1.5 0.9 -2.3
+wait 2
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 90
+screenshot_frames {work}/shp_ssaa_still 3
+wait 6
+key_down D
+wait 6
+screenshot_frames {work}/shp_ssaa_walk 8
+wait 10
+key_up D
+wait 45
+cvar r.AntiAliasing 3
+cvar r.Upscaler 2
+entity move Player 1.5 0.9 -2.3
+wait 2
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 90
+screenshot_frames {work}/shp_cas_still 3
+wait 6
+key_down D
+wait 6
+screenshot_frames {work}/shp_cas_walk 8
+wait 10
+key_up D
+wait 45
+cvar r.AntiAliasing 3
+cvar r.Upscaler 1
+entity move Player 1.5 0.9 -2.3
+wait 2
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 90
+screenshot_frames {work}/shp_fsr1_still 3
+wait 6
+key_down D
+wait 6
+screenshot_frames {work}/shp_fsr1_walk 8
+wait 10
+key_up D
+wait 45
+stop
+wait 5
+quit

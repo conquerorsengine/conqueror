@@ -2059,6 +2059,19 @@ namespace Conqueror
         return m_EdgeMask[next].Texture;
     }
 
+    // How much of the sharpener's change of weak detail stays after TAAU (Sharpen.cqsh; x the camera still, y walking). NIS draws it too softly, CAS
+    // sharpens it more than SSAA shows it. Mean error against SSAA in the FPS template, still / walking (levels):
+    // FSR 1 with NIS's shares 0.700 / 1.399, with its own 0.699 / 1.330; CAS 0.798 / 1.564 -> 0.720 / 1.405; TSR 0.674 / 1.397 -> 0.675 / 1.328
+    static glm::vec2 SharpenerShare(UpscalerMode sharpener)
+    {
+        switch (sharpener)
+        {
+            case UpscalerMode::NIS: return { 1.15f, 1.85f };
+            case UpscalerMode::CAS: return { 0.5f, 0.7f };
+            default:                return { 1.0f, 1.0f };
+        }
+    }
+
     uint32_t PostProcessStack::RunSpatialSharpener(uint32_t source, uint32_t w, uint32_t h, float sharpness)
     {
         if (m_SpatialSharpener != UpscalerMode::NIS && m_SpatialSharpener != UpscalerMode::FSR1 && m_SpatialSharpener != UpscalerMode::CAS)
@@ -4259,6 +4272,7 @@ namespace Conqueror
                 // Liste 1 item 7: walking / sliding (not a fast turn) the resampled history gets more of the sharpener's change (Sharpen.cqsh)
                 const float turnPx = m_CameraStill ? 0.0f : GetCurrentCameraMotion(m_FinalViewProj).w;
                 sharpen->SetFloat("u_SlowMove", m_CameraStill ? 0.0f : 1.0f - std::clamp((turnPx - 2.0f) / 4.0f, 0.0f, 1.0f));
+                sharpen->SetFloat2("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
                 // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
