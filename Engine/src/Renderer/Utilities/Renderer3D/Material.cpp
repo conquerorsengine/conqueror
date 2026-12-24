@@ -8,6 +8,9 @@
 #include <unordered_map>
 #include "Renderer3D.h"
 
+// The name of a shader value as a string made once: a std::string built from the literal for every value of every draw allocated memory each time
+#define CQ_UNIFORM(name) ([]() -> const std::string& { static const std::string s_Name(name); return s_Name; }())
+
 namespace Conqueror
 {
     bool Material::LoadShaderFile()
@@ -63,28 +66,28 @@ namespace Conqueror
         shader->Bind();
 
         // Send the PBR parameters to the shader
-        shader->SetFloat3("u_Material.Albedo", Albedo);
-        shader->SetFloat("u_Material.Metallic", Metallic);
-        shader->SetFloat("u_Material.Roughness", Roughness);
-        shader->SetFloat("u_Material.AO", AO);
+        shader->SetFloat3(CQ_UNIFORM("u_Material.Albedo"), Albedo);
+        shader->SetFloat(CQ_UNIFORM("u_Material.Metallic"), Metallic);
+        shader->SetFloat(CQ_UNIFORM("u_Material.Roughness"), Roughness);
+        shader->SetFloat(CQ_UNIFORM("u_Material.AO"), AO);
 
         // Emission
-        shader->SetFloat3("u_Material.EmissionColor", EmissionColor);
-        shader->SetFloat("u_Material.EmissionStrength", EmissionStrength);
+        shader->SetFloat3(CQ_UNIFORM("u_Material.EmissionColor"), EmissionColor);
+        shader->SetFloat(CQ_UNIFORM("u_Material.EmissionStrength"), EmissionStrength);
 
         // UV tiling / offset + the render mode
-        shader->SetFloat2("u_Material.Tiling", Tiling);
-        shader->SetFloat2("u_Material.Offset", Offset);
-        shader->SetInt("u_WorldAligned", WorldAligned ? (AlignToObject ? 2 : 1) : 0);
-        shader->SetInt("u_Material.ShadingModel", (int)Shading);
-        shader->SetFloat3("u_Material.SubsurfaceColor", SubsurfaceColor);
-        shader->SetFloat("u_Material.SubsurfaceAmount", SubsurfaceAmount);
-        shader->SetInt("u_RenderMode", (int)Rendering);
-        shader->SetFloat("u_AlphaClip", AlphaClip);
-        shader->SetFloat("u_Opacity", Opacity);
-        shader->SetInt("u_MetallicChannel", MetallicChannel);
-        shader->SetInt("u_RoughnessChannel", RoughnessChannel);
-        shader->SetInt("u_MapsScaleFactors", MapsScaleFactors ? 1 : 0);
+        shader->SetFloat2(CQ_UNIFORM("u_Material.Tiling"), Tiling);
+        shader->SetFloat2(CQ_UNIFORM("u_Material.Offset"), Offset);
+        shader->SetInt(CQ_UNIFORM("u_WorldAligned"), WorldAligned ? (AlignToObject ? 2 : 1) : 0);
+        shader->SetInt(CQ_UNIFORM("u_Material.ShadingModel"), (int)Shading);
+        shader->SetFloat3(CQ_UNIFORM("u_Material.SubsurfaceColor"), SubsurfaceColor);
+        shader->SetFloat(CQ_UNIFORM("u_Material.SubsurfaceAmount"), SubsurfaceAmount);
+        shader->SetInt(CQ_UNIFORM("u_RenderMode"), (int)Rendering);
+        shader->SetFloat(CQ_UNIFORM("u_AlphaClip"), AlphaClip);
+        shader->SetFloat(CQ_UNIFORM("u_Opacity"), Opacity);
+        shader->SetInt(CQ_UNIFORM("u_MetallicChannel"), MetallicChannel);
+        shader->SetInt(CQ_UNIFORM("u_RoughnessChannel"), RoughnessChannel);
+        shader->SetInt(CQ_UNIFORM("u_MapsScaleFactors"), MapsScaleFactors ? 1 : 0);
 
         // ── Bind the textures ───────────────────────────────────────
 
@@ -92,84 +95,84 @@ namespace Conqueror
         if (AlbedoMap)
         {
             AlbedoMap->Bind(0);
-            shader->SetInt("u_AlbedoMap", 0);
-            shader->SetInt("u_UseAlbedoMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_AlbedoMap"), 0);
+            shader->SetInt(CQ_UNIFORM("u_UseAlbedoMap"), 1);
         }
         else
         {
             m_WhiteTexture->Bind(0);
-            shader->SetInt("u_AlbedoMap", 0);
-            shader->SetInt("u_UseAlbedoMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_AlbedoMap"), 0);
+            shader->SetInt(CQ_UNIFORM("u_UseAlbedoMap"), 0);
         }
 
         // Normal Map (slot 1)
         if (NormalMap)
         {
             NormalMap->Bind(1);
-            shader->SetInt("u_NormalMap", 1);
-            shader->SetInt("u_UseNormalMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_NormalMap"), 1);
+            shader->SetInt(CQ_UNIFORM("u_UseNormalMap"), 1);
         }
         else
         {
             m_DefaultNormalMap->Bind(1);
-            shader->SetInt("u_NormalMap", 1);
-            shader->SetInt("u_UseNormalMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_NormalMap"), 1);
+            shader->SetInt(CQ_UNIFORM("u_UseNormalMap"), 0);
         }
 
         // Metallic Map (slot 2)
         if (MetallicMap)
         {
             MetallicMap->Bind(2);
-            shader->SetInt("u_MetallicMap", 2);
-            shader->SetInt("u_UseMetallicMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_MetallicMap"), 2);
+            shader->SetInt(CQ_UNIFORM("u_UseMetallicMap"), 1);
         }
         else
         {
             m_WhiteTexture->Bind(2);
-            shader->SetInt("u_MetallicMap", 2);
-            shader->SetInt("u_UseMetallicMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_MetallicMap"), 2);
+            shader->SetInt(CQ_UNIFORM("u_UseMetallicMap"), 0);
         }
 
         // Roughness Map (slot 3)
         if (RoughnessMap)
         {
             RoughnessMap->Bind(3);
-            shader->SetInt("u_RoughnessMap", 3);
-            shader->SetInt("u_UseRoughnessMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_RoughnessMap"), 3);
+            shader->SetInt(CQ_UNIFORM("u_UseRoughnessMap"), 1);
         }
         else
         {
             m_WhiteTexture->Bind(3);
-            shader->SetInt("u_RoughnessMap", 3);
-            shader->SetInt("u_UseRoughnessMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_RoughnessMap"), 3);
+            shader->SetInt(CQ_UNIFORM("u_UseRoughnessMap"), 0);
         }
 
         // AO Map (slot 4)
         if (AOMap)
         {
             AOMap->Bind(4);
-            shader->SetInt("u_AOMap", 4);
-            shader->SetInt("u_UseAOMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_AOMap"), 4);
+            shader->SetInt(CQ_UNIFORM("u_UseAOMap"), 1);
         }
         else
         {
             m_WhiteTexture->Bind(4);
-            shader->SetInt("u_AOMap", 4);
-            shader->SetInt("u_UseAOMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_AOMap"), 4);
+            shader->SetInt(CQ_UNIFORM("u_UseAOMap"), 0);
         }
 
         // Emission Map (slot 5)
         if (EmissionMap)
         {
             EmissionMap->Bind(5);
-            shader->SetInt("u_EmissionMap", 5);
-            shader->SetInt("u_UseEmissionMap", 1);
+            shader->SetInt(CQ_UNIFORM("u_EmissionMap"), 5);
+            shader->SetInt(CQ_UNIFORM("u_UseEmissionMap"), 1);
         }
         else
         {
             m_BlackTexture->Bind(5);
-            shader->SetInt("u_EmissionMap", 5);
-            shader->SetInt("u_UseEmissionMap", 0);
+            shader->SetInt(CQ_UNIFORM("u_EmissionMap"), 5);
+            shader->SetInt(CQ_UNIFORM("u_UseEmissionMap"), 0);
         }
 
         // ── General uniform overrides ────────────────────────────────

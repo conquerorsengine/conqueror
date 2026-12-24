@@ -31,6 +31,9 @@
 #include <unordered_map>
 #include <unordered_set>
 
+// (as in Material.cpp) the name of a shader value as a string made once
+#define CQ_UNIFORM(name) ([]() -> const std::string& { static const std::string s_Name(name); return s_Name; }())
+
 namespace Conqueror
 {
     ShadowPass Renderer3D::s_ShadowPass;
@@ -486,6 +489,9 @@ namespace Conqueror
         std::vector<GeometryDraw>* s_GeometryCur = nullptr;
         std::shared_ptr<Shader> s_GBAAShader, s_SRAAShader;
         bool s_QueuedMoving = false;   // the motion flag of the item drawn from the queue
+        // What the previous draw of the opaque queue left in the program (compared only, never read)
+        const Material* s_QueuedMaterial = nullptr;
+        const Shader* s_QueuedShader = nullptr;
         uint64_t s_DrawIdentity = 0;   // the entity ID of the next draws (0 = none)
 
         // A frame-to-frame stable key of the draw. With an entity ID: entity + mesh + which draw inside the entity. Mesh + the
@@ -2847,17 +2853,25 @@ namespace Conqueror
         shader->Bind();
         BindFrameResources(shader);
 
-        shader->SetMat4("u_Transform", transform);
-        shader->SetMat4("u_NormalMatrix", glm::mat4(glm::inverseTranspose(glm::mat3(transform))));
-        shader->SetInt("u_ReceiveShadows", s->ReceiveShadows ? 1 : 0);
-        shader->SetInt("u_Lightmapped", s->Lightmapped ? 1 : 0);
-        shader->SetFloat3("u_Tint", s->Tint);
+        shader->SetMat4(CQ_UNIFORM("u_Transform"), transform);
+        shader->SetMat4(CQ_UNIFORM("u_NormalMatrix"), glm::mat4(glm::inverseTranspose(glm::mat3(transform))));
+        shader->SetInt(CQ_UNIFORM("u_ReceiveShadows"), s->ReceiveShadows ? 1 : 0);
+        shader->SetInt(CQ_UNIFORM("u_Lightmapped"), s->Lightmapped ? 1 : 0);
+        shader->SetFloat3(CQ_UNIFORM("u_Tint"), s->Tint);
         // Tree wind (Include/TreeWind.glsl): y = 0 when off
-        shader->SetFloat4("u_TreeWind", s->Wind);
-        shader->SetFloat4("u_TreeWindParams", glm::vec4(GetWindTime(), s->WindParams.y > 0.0f ? 1.0f : 0.0f, s->WindParams.x, s->WindParams.y));
-        material->Bind(shader);
-        if (material->MaterialShader)
-            material->BindGraphUniforms(shader);
+        shader->SetFloat4(CQ_UNIFORM("u_TreeWind"), s->Wind);
+        shader->SetFloat4(CQ_UNIFORM("u_TreeWindParams"), glm::vec4(GetWindTime(), s->WindParams.y > 0.0f ? 1.0f : 0.0f, s->WindParams.x, s->WindParams.y));
+        // Opaque objects in the queue one after another with the same material: its ~45 values and 6 textures are already in the program and nothing
+        // between two draws of the queue changes them. (A graph material has values that change with time: always sent)
+        const bool sameMaterial = fromQueue && !material->MaterialShader && s_QueuedMaterial == material.get() && s_QueuedShader == shader.get();
+        if (!sameMaterial)
+        {
+            material->Bind(shader);
+            if (material->MaterialShader)
+                material->BindGraphUniforms(shader);
+        }
+        s_QueuedMaterial = fromQueue ? material.get() : nullptr;
+        s_QueuedShader = fromQueue ? shader.get() : nullptr;
 
         ApplyCulling(material, doubleSided);
         bool transparent = material->Rendering == Material::RenderMode::Transparent;
@@ -2873,7 +2887,7 @@ namespace Conqueror
         // A colour stream is bound to the shared VAO for this draw and turned off after the draw (the other
         // instances read white)
         const bool painted = vertexColors && mesh->GetVertexArray();
-        shader->SetInt("u_UseVertexColor", painted ? 1 : 0);
+        shader->SetInt(CQ_UNIFORM("u_UseVertexColor"), painted ? 1 : 0);
         if (painted)
         {
             mesh->GetVertexArray()->Bind();
@@ -2882,10 +2896,10 @@ namespace Conqueror
             glVertexAttribPointer(kVertexColorAttrib, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
         }
         if (moving)
-            shader->SetFloat("u_MotionFlag", 2.0f);
+            shader->SetFloat(CQ_UNIFORM("u_MotionFlag"), 2.0f);
         RenderCommand::DrawIndexed(mesh->GetVertexArray(), mesh->GetIndexCount());
         if (moving)
-            shader->SetFloat("u_MotionFlag", 0.0f);   // later draws using the same program start without motion
+            shader->SetFloat(CQ_UNIFORM("u_MotionFlag"), 0.0f);   // later draws using the same program start without motion
         if (painted)
         {
             mesh->GetVertexArray()->Bind();
@@ -3545,6 +3559,7 @@ namespace Conqueror
         // the end of BeginScene, before the first opaque draw or after the last one: the frames stayed broken. Ordinary frames do not pay
         // anything; Maximize On Play's frames stay as without it (maximize_play_no_freeze)
         const bool drawSync = PostProcessStack::WantsOpaqueDrawSync() && glMemoryBarrier != nullptr;   // GL 4.2 / ES 3.1
+        s_QueuedMaterial = nullptr;
         for (auto& item : s->Opaque)
         {
             if (drawSync)
@@ -3583,6 +3598,7 @@ namespace Conqueror
                 s->Tint = item.Tint;
                 s->Lightmapped = item.Lightmapped;
                 s_QueuedMoving = item.Moving;
+                s_QueuedMaterial = nullptr;   // (the reactive mask of the previous one used the same texture units)
                 DrawMeshInternal(item.MeshRef, item.Transform, item.MaterialRef, item.DoubleSided, true);
             }
             s->Tint = tint;
