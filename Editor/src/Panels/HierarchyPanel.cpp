@@ -469,7 +469,6 @@ namespace Conqueror::Editor
             m_ForceOpen.erase((uint32_t)entity);
         }
 
-        ComponentIcon primary = GetPrimaryIcon(entity);
         // We draw the label text ourselves; the hidden label is only for automation / search
         // ("##Name")
         const std::string hiddenLabel = "##" + tag;
@@ -492,7 +491,7 @@ namespace Conqueror::Editor
         if (!renaming && ImGui::BeginDragDropSource())
         {
             ImGui::SetDragDropPayload("ENTITY_NODE", &entity, sizeof(Entity));
-            ImGui::Text("%s  %s", primary.Icon, tag.c_str());
+            ImGui::Text("%s  %s", GetPrimaryIcon(entity).Icon, tag.c_str());
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget())
@@ -534,7 +533,20 @@ namespace Conqueror::Editor
             ImGui::EndDragDropTarget();
         }
 
+        // A row outside the visible part of the list keeps its place, its tree node (keyboard navigation, dragging, scrolling to it) and its children, but
+        // its icons, texts, button and menu are not built: in the FPS template they took more than half of the CPU time of the whole editor interface
+        if (!renaming && !ImGui::IsRectVisible(rowMin, rowMax) && GImGui->OpenPopupStack.empty())
+        {
+            if (opened && hasChildren)
+            {
+                for (auto child : entity.GetChildren())
+                    DrawEntityNode(child, depth + 1);
+                ImGui::TreePop();
+            }
+            return;
+        }
         ImGui::PushID((void*)(uint64_t)(uint32_t)entity);
+        const ComponentIcon primary = GetPrimaryIcon(entity);
 
         // Icon + name
         ImDrawList* dl = ImGui::GetWindowDrawList();

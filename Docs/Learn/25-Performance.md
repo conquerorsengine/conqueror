@@ -27,7 +27,8 @@ text and the memory used by textures and meshes.
   driver's calls. The number in brackets is waiting: the driver holds the CPU until the GPU has caught up. On a slow GPU this wait is
   also inside the CPU sample of whatever pass made the call, so a pass can look expensive on the CPU without doing any work;
 - **GPU passes**: the average milliseconds per frame of every render pass, largest first;
-- **CPU samples**: the same for the CPU.
+- **CPU samples**: the same for the CPU. A row contains the rows that ran inside it; `(own ...)` is the time without them. Every open
+  panel of the editor has its own row (`GUI.Hierarchy`, `GUI.Inspector`, `GUI.ContentBrowser` ...).
 
 Keep the editor window open while it records: a minimized window renders nothing and its frames are not counted (it gives up
 after 45 seconds with what it has).
@@ -81,7 +82,7 @@ paths in the Game view while playing.
 |------|-------|
 | Resolution | An upscaler with a temporal anti-aliasing method ([Anti-Aliasing & Upscaling](11-AntiAliasing.md)) |
 | Screen-space GI, AO and reflections | The Lighting window's Post FX tab |
-| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab) |
+| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab). Objects that share a mesh are drawn into each cascade in one call, so many copies of one mesh cost far fewer calls than many different meshes |
 
 ## Related
 

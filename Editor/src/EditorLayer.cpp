@@ -1377,6 +1377,7 @@ namespace Conqueror::Editor
         double cpuTotal = 0.0, gpuTotal = 0.0;
         int gpuFrames = 0, usedFrames = 0;
         // The frames whose GPU timestamps resolved; if none did (a driver without timer queries) every frame counts and the GPU rows are empty
+        std::map<std::string, double> cpuOwn;
         bool anyGpu = false;
         for (const FrameData& f : frames)
             if (f.GPUMs >= 0.0)
@@ -1402,11 +1403,22 @@ namespace Conqueror::Editor
                 e.first += g.DurationMs;
                 ++e.second;
             }
-            for (const Sample& smp : f.Samples)
+            // A row's own time (without the rows inside it): time that no row inside explains stays visible
+            std::vector<double> own(f.Samples.size());
+            for (size_t i = 0; i < f.Samples.size(); ++i)
             {
-                auto& e = cpu[std::string(smp.Name) + " [" + FrameProfiler::CategoryName(smp.Cat) + "]"];
+                own[i] += (double)f.Samples[i].DurationNs * 1e-6;
+                if (f.Samples[i].Parent < f.Samples.size())
+                    own[f.Samples[i].Parent] -= (double)f.Samples[i].DurationNs * 1e-6;
+            }
+            for (size_t i = 0; i < f.Samples.size(); ++i)
+            {
+                const Sample& smp = f.Samples[i];
+                const std::string name = std::string(smp.Name) + " [" + FrameProfiler::CategoryName(smp.Cat) + "]";
+                auto& e = cpu[name];
                 e.first += (double)smp.DurationNs * 1e-6;
                 ++e.second;
+                cpuOwn[name] += own[i];
             }
         }
         std::filesystem::path dir = Project::GetActive() ? Project::GetActiveProjectDirectory() : std::filesystem::current_path();
@@ -1449,7 +1461,12 @@ namespace Conqueror::Editor
             std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
             out << "\n" << title << " (average ms per frame, largest first)\n";
             for (size_t i = 0; i < rows.size() && i < 40; ++i)
-                out << "  " << rows[i].second << "\t" << rows[i].first << "\n";
+            {
+                out << "  " << rows[i].second << "\t" << rows[i].first;
+                if (auto it = cpuOwn.find(rows[i].first); &m == &cpu && it != cpuOwn.end() && rows[i].second - it->second / std::max(n, 1) > 0.05)
+                    out << "\t(own " << std::max(it->second / std::max(n, 1), 0.0) << ")";
+                out << "\n";
+            }
         };
         dump("GPU passes", gpu, usedFrames);
         dump("CPU samples", cpu, usedFrames);
@@ -2119,8 +2136,14 @@ namespace Conqueror::Editor
 
         UpdatePrefabStage(ImGui::GetIO().DeltaTime);
         SetupDockspace();
-        RenderMenuBar();
-        RenderToolbar();
+        {
+            CQ_PROFILE_SAMPLE("GUI.MenuBar", Editor);
+            RenderMenuBar();
+        }
+        {
+            CQ_PROFILE_SAMPLE("GUI.Toolbar", Editor);
+            RenderToolbar();
+        }
         RenderPanels();
         HandleKeyboardShortcuts();
         UpdateStartupPresent();
@@ -3125,7 +3148,10 @@ namespace Conqueror::Editor
     void EditorLayer::RenderPanels()
     {
         // Version control states (in the background, every few seconds)
-        VersionControl::Update();
+        {
+            CQ_PROFILE_SAMPLE("VersionControl.Update", Editor);
+            VersionControl::Update();
+        }
         // Dragging from the Create menu into the Viewport goes on after the menu closes too (even if the
         // Hierarchy is hidden)
         HierarchyPanel::UpdateCreateDrag();
@@ -3134,14 +3160,14 @@ namespace Conqueror::Editor
             // In Prefab Mode the root row is the prefab's name (Unity)
             m_HierarchyPanel->SetSceneName(m_PrefabStage.Active ? m_PrefabStage.Path.stem().string()
                                            : m_CurrentScenePath.empty() ? std::string("Untitled") : m_CurrentScenePath.stem().string());
-            { StartupTrace::Stage startupStage("HierarchyPanel ImGui"); m_HierarchyPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("HierarchyPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.Hierarchy", Editor); m_HierarchyPanel->OnImGuiRender(); }
         }
 
         if (m_ShowInspector && m_InspectorPanel)
-            { StartupTrace::Stage startupStage("InspectorPanel ImGui"); m_InspectorPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("InspectorPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.Inspector", Editor); m_InspectorPanel->OnImGuiRender(); }
 
         if (m_ShowLighting && m_LightingPanel)
-            m_LightingPanel->OnImGuiRender(&m_ShowLighting);
+            { CQ_PROFILE_SAMPLE("GUI.Lighting", Editor); m_LightingPanel->OnImGuiRender(&m_ShowLighting); }
         if (m_OcclusionPanel)
         {
             m_OcclusionPanel->SetContext(m_ActiveScene.get());
@@ -3176,7 +3202,7 @@ namespace Conqueror::Editor
         if (m_ProfilerPanel)
         {
             if (m_ShowProfiler)
-                m_ProfilerPanel->OnImGuiRender(&m_ShowProfiler);
+                { CQ_PROFILE_SAMPLE("GUI.Profiler", Editor); m_ProfilerPanel->OnImGuiRender(&m_ShowProfiler); }
             // As in Unity: frame recording only while the window is open (from the next frame on). Not while the performance report records: with the Profiler window
             // closed this switched the recording off again at once, so the report had 0 frames (Intel HD 620 laptop, 0.59.4)
             if (m_PerfReportFramesLeft <= 0 && m_PerfExpStep < 0)   // (the report / the experiments record on their own)
@@ -3187,7 +3213,7 @@ namespace Conqueror::Editor
             m_SpriteEditorPanel->OnImGuiRender(&m_ShowSpriteEditor);
 
         if (m_ShowTerrain && m_TerrainPanel)
-            m_TerrainPanel->OnImGuiRender(&m_ShowTerrain);
+            { CQ_PROFILE_SAMPLE("GUI.Terrain", Editor); m_TerrainPanel->OnImGuiRender(&m_ShowTerrain); }
 
         // 282: when the Palette opens, if it is in its old default place (next to the Hierarchy, from old layout files) or not docked at
         // all, it is moved as a tab into Terrain's pane; a Palette the user moved elsewhere stays where it is
@@ -3195,7 +3221,7 @@ namespace Conqueror::Editor
             DockPaletteNextToTerrain();
         m_PaletteWasShown = m_ShowTilePalette;
         if (m_ShowTilePalette && m_TilePalettePanel)
-            m_TilePalettePanel->OnImGuiRender(&m_ShowTilePalette);
+            { CQ_PROFILE_SAMPLE("GUI.Palette", Editor); m_TilePalettePanel->OnImGuiRender(&m_ShowTilePalette); }
         // 306: the front tab in the pane of Terrain and the Palette at startup (the Palette in a 2D project,
         // Terrain in a 3D project)
         SelectStartupToolTab();
@@ -3255,40 +3281,40 @@ namespace Conqueror::Editor
         AddonHost::Get().DrawPanels();
 
         if (m_ShowProjectSettings && m_ProjectSettingsPanel)
-            { StartupTrace::Stage startupStage("ProjectSettingsPanel ImGui"); m_ProjectSettingsPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("ProjectSettingsPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.ProjectSettings", Editor); m_ProjectSettingsPanel->OnImGuiRender(); }
 
         if (m_ShowContentBrowser && m_ContentBrowserPanel)
-            { StartupTrace::Stage startupStage("ContentBrowserPanel ImGui"); m_ContentBrowserPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("ContentBrowserPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.ContentBrowser", Editor); m_ContentBrowserPanel->OnImGuiRender(); }
         else if (m_ContentBrowserPanel)
             m_ContentBrowserPanel->ImportPendingDrops();   // files dropped while the panel is closed are imported too
 
         if (m_ShowLog && m_LogPanel)
-            m_LogPanel->OnImGuiRender(&m_ShowLog);
+            { CQ_PROFILE_SAMPLE("GUI.Log", Editor); m_LogPanel->OnImGuiRender(&m_ShowLog); }
 
         if (m_ShowConsole && m_ConsolePanel)
-            m_ConsolePanel->OnImGuiRender(&m_ShowConsole);
+            { CQ_PROFILE_SAMPLE("GUI.Console", Editor); m_ConsolePanel->OnImGuiRender(&m_ShowConsole); }
 
         // Stats is now drawn as a fixed, collapsible overlay in the Scene / Game views
 
 
         if (m_AnimatorPanel)
-            { StartupTrace::Stage startupStage("AnimatorPanel ImGui"); m_AnimatorPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("AnimatorPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.Animator", Editor); m_AnimatorPanel->OnImGuiRender(); }
 
         if (m_ShowShaderGraph && m_ShaderEditorPanel)
-            { StartupTrace::Stage startupStage("ShaderEditorPanel ImGui"); m_ShaderEditorPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("ShaderEditorPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.ShaderEditor", Editor); m_ShaderEditorPanel->OnImGuiRender(); }
         ObjectPicker::Draw();
 
         if (m_CodeEditorPanel && m_CodeEditorPanel->GetIsOpen())
         {
-            { StartupTrace::Stage startupStage("CodeEditorPanel ImGui"); m_CodeEditorPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("CodeEditorPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.CodeEditor", Editor); m_CodeEditorPanel->OnImGuiRender(); }
         }
 
         if (m_VisualScriptPanel && m_VisualScriptPanel->GetIsOpen())
-            { StartupTrace::Stage startupStage("VisualScriptPanel ImGui"); m_VisualScriptPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("VisualScriptPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.VisualScript", Editor); m_VisualScriptPanel->OnImGuiRender(); }
         if (m_NodeAssetPanel && m_NodeAssetPanel->GetIsOpen())
-            { StartupTrace::Stage startupStage("NodeAssetPanel ImGui"); m_NodeAssetPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("NodeAssetPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.NodeAsset", Editor); m_NodeAssetPanel->OnImGuiRender(); }
         if (m_TestRunnerPanel && m_TestRunnerPanel->GetIsOpen())
-            { StartupTrace::Stage startupStage("TestRunnerPanel ImGui"); m_TestRunnerPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("TestRunnerPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.TestRunner", Editor); m_TestRunnerPanel->OnImGuiRender(); }
         VersionControlPanel::Get().OnImGuiRender();   // it takes the results of the background jobs while closed too
 
         if (m_InputActionsEditor)
@@ -3335,14 +3361,14 @@ namespace Conqueror::Editor
         }
 
         if (m_ShowGame && m_GamePanel)
-            { StartupTrace::Stage startupStage("GamePanel ImGui"); m_GamePanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("GamePanel ImGui"); CQ_PROFILE_SAMPLE("GUI.Game", Editor); m_GamePanel->OnImGuiRender(); }
         else if (m_GamePanel)
             m_GamePanel->MarkHidden();
         if (m_UIEditorPanel)
-            { StartupTrace::Stage startupStage("UIEditorPanel ImGui"); m_UIEditorPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("UIEditorPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.UIEditor", Editor); m_UIEditorPanel->OnImGuiRender(); }
 
         if (m_ShowViewport && m_ViewportPanel)
-            { StartupTrace::Stage startupStage("ViewportPanel ImGui"); m_ViewportPanel->OnImGuiRender(); }
+            { StartupTrace::Stage startupStage("ViewportPanel ImGui"); CQ_PROFILE_SAMPLE("GUI.Viewport", Editor); m_ViewportPanel->OnImGuiRender(); }
 
         ImGui::End(); // DockSpace
     }
@@ -11340,14 +11366,19 @@ namespace Conqueror::Editor
             Automation::Report("DOCS dumped to " + dir.string());
             return true;
         });
-        // render_stats: the render counters of the last drawn view (without opening the profiler window; does not close
-        // the screenshot)
-        Automation::RegisterCommand("render_stats", [](const Args&, std::string&) {
+        // render_stats [shadow_max <n>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
+        // shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade)
+        Automation::RegisterCommand("render_stats", [](const Args& a, std::string& err) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
             std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u",
                           rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws);
             Automation::Report(buf);
+            if (a.size() > 2 && a[1] == "shadow_max" && (rs.ShadowDrawCalls == 0 || rs.ShadowDrawCalls > (uint32_t)std::stoul(a[2])))
+            {
+                err = std::to_string(rs.ShadowDrawCalls) + " shadow draw calls (1 to " + a[2] + " expected)";
+                return false;
+            }
             return true;
         });
         Automation::RegisterCommand("profiler", [this](const Args& a, std::string& err) {

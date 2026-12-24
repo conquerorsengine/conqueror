@@ -171,7 +171,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `record_stop` | Stop recording. |
 | `redo` |  |
 | `render_setting` | render_setting <name> <value>: an image setting of the active scene (the RenderSettingSet names in scripts: Post.AOIntensity ...). So the tests can run with settings other than the template's defaults (as in the user's project) |
-| `render_stats` | render_stats: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot) |
+| `render_stats` | render_stats [shadow_max <n>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot). shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade) |
 | `resolution` | Usage: `resolution <preset index>` |
 | `run_cqs_file` | run_cqs_file <path>: run a CQS file in the editor scene (outside the game) — scene setup scripts |
 | `save_project` | expect_unsaved <true\|false>: unsaved change detection (the close question uses it) |

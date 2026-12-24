@@ -1,0 +1,22 @@
+# template: fps
+# The Hierarchy builds icons, texts and buttons only for the rows in view (the others took more than half of the editor interface's CPU time). A row
+# out of view still works: selecting its object elsewhere scrolls to it, it can be clicked and opened, and its children can be reached
+timeout 200
+wait_until 60000 layout_settled
+wait 30
+scroll 200 400 400
+wait 20
+select "HUD"
+wait 20
+expect_item "##HUD" Hierarchy
+scroll 200 400 400
+wait 20
+scroll 200 400 -400
+wait 20
+click_item "##Game" Hierarchy
+wait 5
+expect_selected Game
+click_item "##HUD" Hierarchy
+wait 5
+expect_selected HUD
+quit
