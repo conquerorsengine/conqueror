@@ -17,6 +17,13 @@ jobs:
       - name: Fetch the DirectX Shader Compiler
         shell: bash
         run: bash Tools/DXC/fetch-dxc.sh dxc x64
+      - name: How long the window questions of every frame take here
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          gcc -O2 -D_GLFW_WIN32 -DUNICODE -D_UNICODE -IExternal/glfw/include -IExternal/glfw/src Tools/Tests/window_questions.c External/glfw/src/context.c External/glfw/src/init.c External/glfw/src/input.c External/glfw/src/monitor.c External/glfw/src/platform.c External/glfw/src/vulkan.c External/glfw/src/window.c External/glfw/src/egl_context.c External/glfw/src/osmesa_context.c External/glfw/src/null_init.c External/glfw/src/null_joystick.c External/glfw/src/null_monitor.c External/glfw/src/null_window.c External/glfw/src/win32_init.c External/glfw/src/win32_joystick.c External/glfw/src/win32_module.c External/glfw/src/win32_monitor.c External/glfw/src/win32_thread.c External/glfw/src/win32_time.c External/glfw/src/win32_window.c External/glfw/src/wgl_context.c -lgdi32 -luser32 -lshell32 -o wq.exe
+          for i in 1 2 3; do ./wq.exe; done
       - name: Build
         run: |
           # Release with program databases (the same optimisation; /Zi + /DEBUG only add the symbols): a crash's minidump is opened with
