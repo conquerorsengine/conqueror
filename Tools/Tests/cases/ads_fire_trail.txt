@@ -4,6 +4,8 @@
 # shadow volume). The same aimed shot is recorded twice with a fixed step (recoil and spread off, so the two sequences are the same):
 # first a reference without anti-aliasing, then TAA + NIS; the number of pixels clearly off the reference where the reference is flat.
 # The hint text's region is left out (it fades over time)
+# random_seed before each recording: the muzzle flame's random size / rotation is the same in both (without it the first number went from 380 to 1130
+# between runs of the same program)
 timeout 400
 fixed_step 60
 wait 60
@@ -28,6 +30,7 @@ script set Pistol@Weapon moveSpread float 0
 cvar r.AntiAliasing 0
 cvar r.Upscaler 0
 wait 90
+random_seed 7
 record_start png fixed fps=60 out={work}/ads322_ref
 script set Player@FirstPersonShooter aimInput bool true
 wait 30
@@ -45,6 +48,7 @@ wait 60
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3
 wait 90
+random_seed 7
 record_start png fixed fps=60 out={work}/ads322_nis
 script set Player@FirstPersonShooter aimInput bool true
 wait 30
