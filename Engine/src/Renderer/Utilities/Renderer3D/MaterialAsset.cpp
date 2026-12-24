@@ -1,6 +1,7 @@
 #include "Core/Assets/AssetGuid.h"
 #include "MaterialAsset.h"
 #include "Core/Utils/ImportActivity.h"
+#include "Core/Utils/FileSystem.h"
 
 #include <chrono>
 #include "Material.h"
@@ -33,9 +34,8 @@ namespace Conqueror
 
         std::string Key(const std::string& path)
         {
-            std::error_code ec;
-            auto p = std::filesystem::weakly_canonical(std::filesystem::path(path), ec);
-            return (ec ? std::filesystem::path(path).lexically_normal() : p).generic_string();
+            const std::filesystem::path p = FileSystem::CanonicalPath(path);
+            return (p.empty() ? std::filesystem::path(path).lexically_normal() : p).generic_string();
         }
 
         std::filesystem::file_time_type MTime(const std::string& path)

@@ -1,4 +1,5 @@
 #include "Scripting/DataAssets.h"
+#include "Core/Utils/Threads.h"
 #include "Core/Utils/ShellCompat.h"
 #include <glad/glad.h>
 #include "Core/Math/CurveAsset.h"
@@ -322,33 +323,23 @@ namespace Conqueror::Editor
         m_Dirty = true;
     }
 
-    void ContentBrowserPanel::RefreshEntries(bool force)
+    std::vector<ContentBrowserPanel::Entry> ContentBrowserPanel::ListFolder(const fs::path& folder, uint64_t& reads)
     {
-        auto now = std::chrono::steady_clock::now();
-        if (!force && !m_Dirty && m_EntriesDirectory == m_CurrentDirectory && now - m_LastRefresh < std::chrono::milliseconds(1000))
-            return;
-
-        ++m_ListingEpoch;
-        // A change made in the editor or another folder: the whole tree at once. The look once a second: a few folders per frame
-        if (force || m_Dirty || m_EntriesDirectory != m_CurrentDirectory)
-            m_TreeForcedEpoch = m_ListingEpoch;
-        m_Entries.clear();
-        m_EntriesDirectory = m_CurrentDirectory;
-        m_LastRefresh = now;
-        m_Dirty = false;
-        ++m_FileSystemReads;
-
+        struct SortKey { bool IsDirectory; std::string Name; size_t Index; };
+        std::vector<Entry> entries;
+        std::vector<SortKey> order;
+        ++reads;
         std::error_code ec;
-        for (fs::directory_iterator it(m_CurrentDirectory, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+        for (fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
         {
             const fs::path& p = it->path();
             if (IsHidden(p))
                 continue;
             Entry e;
-            e.Path = p;
+            e.SetPath(p);
             std::error_code ec2;
             e.IsDirectory = it->is_directory(ec2);
-            e.Name = e.IsDirectory ? p.filename().string() : p.stem().string();
+            e.Name = e.IsDirectory ? e.FileName : p.stem().string();
             e.Extension = ToLower(p.extension().string());
             if (!e.IsDirectory)
                 e.Size = it->file_size(ec2);
@@ -356,27 +347,181 @@ namespace Conqueror::Editor
             if (e.IsDirectory)
             {
                 e.HasContent = !fs::is_empty(p, ec2);
-                ++m_FileSystemReads;
+                ++reads;
             }
-            m_Entries.push_back(std::move(e));
+            order.push_back({ e.IsDirectory, ToLower(e.FileName), entries.size() });
+            entries.push_back(std::move(e));
+        }
+        // Folders first, then by name (case-insensitive)
+        std::sort(order.begin(), order.end(), [](const SortKey& a, const SortKey& b) {
+            return a.IsDirectory != b.IsDirectory ? a.IsDirectory : a.Name < b.Name;
+        });
+        std::vector<Entry> sorted;
+        sorted.reserve(entries.size());
+        for (const SortKey& k : order)
+            sorted.push_back(std::move(entries[k.Index]));
+        return sorted;
+    }
+
+    std::vector<ContentBrowserPanel::Entry> ContentBrowserPanel::SearchFolder(const fs::path& folder, const std::string& filter, uint64_t& reads)
+    {
+        std::vector<Entry> found;
+        ++reads;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end && found.size() < 500;
+             it.increment(ec))
+        {
+            std::error_code ec2;
+            if (IsHidden(it->path()))
+            {
+                if (it->is_directory(ec2))
+                    it.disable_recursion_pending();
+                continue;
+            }
+            if (ToLower(it->path().filename().string()).find(filter) == std::string::npos)
+                continue;
+            Entry e;
+            e.SetPath(it->path());
+            e.IsDirectory = it->is_directory(ec2);
+            e.Name = e.IsDirectory ? e.FileName : e.Path.stem().string();
+            e.Extension = ToLower(e.Path.extension().string());
+            if (!e.IsDirectory)
+                e.Size = it->file_size(ec2);
+            e.WriteTime = it->last_write_time(ec2);
+            if (e.IsDirectory)
+                e.HasContent = !fs::is_empty(e.Path, ec2);
+            found.push_back(std::move(e));
+        }
+        return found;
+    }
+
+    ContentBrowserPanel::TreeRoots ContentBrowserPanel::GetTreeRoots() const
+    {
+        const fs::path project = Project::GetActiveProjectDirectory();
+        return { m_BaseDirectory / "Packages", EnginePackagesDir(), project.empty() ? fs::path() : project / "Packages" };
+    }
+
+    void ContentBrowserPanel::ReadTreeDir(TreeDir& node, const TreeRoots& roots, uint64_t& reads)
+    {
+        std::error_code ec;
+        const fs::path& path = node.Path;
+        ++reads;
+        std::vector<std::pair<std::string, fs::path>> found;
+        auto children = std::make_shared<std::vector<TreeChild>>();
+        node.IsDirectory = fs::is_directory(path, ec);
+        if (node.IsDirectory)
+        {
+            // Is there a subfolder?
+            for (fs::directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+            {
+                std::error_code ec2;
+                if (it->is_directory(ec2) && !IsHidden(it->path()))
+                    found.push_back({ ToLower(it->path().filename().string()), it->path() });
+            }
+            std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
+            // copied)
+            if (path == roots.Packages)
+                for (fs::directory_iterator it(roots.EnginePackages, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
+                    if (std::error_code ec2; it->is_directory(ec2))
+                        found.push_back({ {}, it->path() });
+        }
+        for (auto& [name, p] : found)
+        {
+            std::string key = p.string();
+            children->push_back({ std::move(p), std::move(key) });
+        }
+        node.Subdirs = std::move(children);
+        // What the row shows (every frame these path operations took most of the panel's time)
+        node.ReadOnly = IsUnder(path, roots.EnginePackages) || (!roots.ProjectPackages.empty() && IsUnder(path, roots.ProjectPackages));
+        node.PackageRoot = node.ReadOnly && path.parent_path() == roots.EnginePackages;
+        node.Label = node.PackageRoot ? "Conqueror " + path.filename().string() : path.filename().string();
+    }
+
+    ContentBrowserPanel::FolderScan ContentBrowserPanel::RunScan(FolderScan scan)
+    {
+        std::error_code ec;
+        ++scan.Reads;
+        scan.Exists = fs::exists(scan.Folder, ec);
+        if (scan.Exists)
+            scan.Entries = ListFolder(scan.Folder, scan.Reads);
+        for (auto& [key, node] : scan.Tree)
+            ReadTreeDir(node, scan.Roots, scan.Reads);
+        if (!scan.SearchFilter.empty())
+            scan.Found = SearchFolder(scan.SearchRoot, scan.SearchFilter, scan.Reads);
+        return scan;
+    }
+
+    void ContentBrowserPanel::RefreshEntries(bool force)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        const bool changed = force || m_Dirty || m_EntriesDirectory != m_CurrentDirectory;
+        if (m_Scan.valid() && m_Scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        {
+            FolderScan scan;
+            try { scan = m_Scan.get(); }
+            catch (const std::exception& e)
+            {
+                CQ_CORE_WARN("[Content Browser] The folder could not be read: {0}", e.what());
+                m_LastRefresh = now;
+            }
+            if (!changed && scan.Epoch == m_ListingEpoch && scan.Folder == m_CurrentDirectory)
+            {
+                m_LastRefresh = now;
+                m_CurrentExists = scan.Exists;
+                m_FileSystemReads += scan.Reads;
+                ++m_ListingEpoch;
+                if (scan.Exists)
+                    m_Entries = std::move(scan.Entries);
+                for (auto& [key, node] : scan.Tree)
+                {
+                    node.Epoch = node.Drawn = m_ListingEpoch;
+                    m_TreeCache[key] = std::move(node);
+                }
+                if (!scan.SearchFilter.empty() && scan.SearchFilter == m_SearchCacheFilter)
+                {
+                    m_SearchCache = std::move(scan.Found);
+                    m_SearchCacheEpoch = m_ListingEpoch;
+                }
+            }
+        }
+        if (!changed && (m_Scan.valid() || now - m_LastRefresh < std::chrono::milliseconds(1000)))
+            return;
+        if (!changed)
+        {
+            FolderScan scan;
+            scan.Folder = m_CurrentDirectory;
+            scan.SearchRoot = m_BaseDirectory / "Assets";
+            scan.SearchFilter = m_Search[0] != '\0' ? ToLower(m_Search) : std::string();
+            scan.Roots = GetTreeRoots();
+            scan.Epoch = m_ListingEpoch;
+            for (const auto& [key, node] : m_TreeCache)
+                if (node.IsDirectory && node.Drawn == m_ListingEpoch)
+                {
+                    TreeDir ask;
+                    ask.Path = node.Path;
+                    scan.Tree.push_back({ key, std::move(ask) });
+                }
+            m_Scan = Threads::Async(&ContentBrowserPanel::RunScan, std::move(scan));
+            return;
         }
 
-        // Folders first, then by name (case-insensitive)
-        std::sort(m_Entries.begin(), m_Entries.end(), [](const Entry& a, const Entry& b) {
-            if (a.IsDirectory != b.IsDirectory)
-                return a.IsDirectory;
-            return ToLower(a.Path.filename().string()) < ToLower(b.Path.filename().string());
-        });
+        // A change made in the editor or another folder: at once, the whole tree too
+        m_TreeForcedEpoch = ++m_ListingEpoch;
+        m_EntriesDirectory = m_CurrentDirectory;
+        m_LastRefresh = now;
+        m_Dirty = false;
+        m_Entries = ListFolder(m_CurrentDirectory, m_FileSystemReads);
     }
 
     std::shared_ptr<Texture2D> ContentBrowserPanel::GetThumbnail(const Entry& entry)
     {
-        if (AssetPreview::CanPreview(entry.Path))
-            return AssetPreview::Get(entry.Path);
+        if (AssetPreview::CanPreviewExtension(entry.Extension))
+            return AssetPreview::Get(entry.Path, entry.Key, entry.WriteTime);
         if (!IsImage(entry.Extension) || entry.Size > 64ull * 1024 * 1024)
             return nullptr;
 
-        auto key = entry.Path.string();
+        const std::string& key = entry.Key;
         auto it = m_Thumbnails.find(key);
         if (it != m_Thumbnails.end() && it->second.WriteTime == entry.WriteTime)
             return it->second.Failed ? nullptr : it->second.Texture;
@@ -444,10 +589,14 @@ namespace Conqueror::Editor
         }
         m_Focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         m_ThumbnailLoadsThisFrame = 0;
+        m_DrawnItemsLastFrame = m_DrawnItems;
+        m_DrawnItems = 0;
 
         std::error_code ec;
         // Whether the folder still exists is read with the listing (once a second / after a change), not every frame
-        if (m_Dirty || m_EntriesDirectory != m_CurrentDirectory || std::chrono::steady_clock::now() - m_LastRefresh >= std::chrono::milliseconds(1000))
+        if (ImGui::IsWindowAppearing())
+            m_Dirty = true;   // the tab was hidden: what it shows first is what is on the disk now
+        if (m_Dirty || m_EntriesDirectory != m_CurrentDirectory)
         {
             m_CurrentExists = fs::exists(m_CurrentDirectory, ec);
             ++m_FileSystemReads;
@@ -639,48 +788,17 @@ namespace Conqueror::Editor
 
     void ContentBrowserPanel::DrawFolderTree(const fs::path& path, const std::string& self, int depth)
     {
-        std::error_code ec;
         if (depth > 32)
             return;
         // The node's subfolders, read with the listing's cadence (TreeDir)
         TreeDir& node = m_TreeCache[self];
+        node.Drawn = m_ListingEpoch;
         if (node.Epoch < m_TreeForcedEpoch || (node.Epoch != m_ListingEpoch && m_TreeReadsLeft > 0))
         {
             --m_TreeReadsLeft;
             node.Epoch = m_ListingEpoch;
-            ++m_FileSystemReads;
-            std::vector<fs::path> found;
-            node.IsDirectory = fs::is_directory(path, ec);
-            if (node.IsDirectory)
-            {
-                // Is there a subfolder?
-                for (fs::directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
-                {
-                    std::error_code ec2;
-                    if (it->is_directory(ec2) && !IsHidden(it->path()))
-                        found.push_back(it->path());
-                }
-                std::sort(found.begin(), found.end(), [](const fs::path& a, const fs::path& b) {
-                    return ToLower(a.filename().string()) < ToLower(b.filename().string());
-                });
-                // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
-                // copied)
-                if (depth == 0 && path == m_BaseDirectory / "Packages")
-                    for (fs::directory_iterator it(EnginePackagesDir(), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
-                        if (std::error_code ec2; it->is_directory(ec2))
-                            found.push_back(it->path());
-            }
-            auto children = std::make_shared<std::vector<TreeChild>>();
-            for (fs::path& p : found)
-            {
-                std::string key = p.string();
-                children->push_back({ std::move(p), std::move(key) });
-            }
-            node.Subdirs = std::move(children);
-            // What the row shows (every frame these path operations took most of the panel's time)
-            node.ReadOnly = IsReadOnly(path);
-            node.PackageRoot = node.ReadOnly && path.parent_path() == EnginePackagesDir();
-            node.Label = node.PackageRoot ? "Conqueror " + path.filename().string() : path.filename().string();
+            node.Path = path;
+            ReadTreeDir(node, GetTreeRoots(), m_FileSystemReads);
         }
         if (!node.IsDirectory)
             return;
@@ -750,16 +868,31 @@ namespace Conqueror::Editor
         return std::any_of(it->second.Subdirs->begin(), it->second.Subdirs->end(), [&](const TreeChild& c) { return c.Path == folder; });
     }
 
+    bool ContentBrowserPanel::SkipItem(const Entry& entry, float height)
+    {
+        // While ImGui looks for the item a key moves to (arrows, Page Down, End) every item is there
+        const ImGuiContext& g = *GImGui;
+        const bool keyboard = g.NavMoveScoringItems || g.NavInitRequest;
+        const float y = ImGui::GetCursorScreenPos().y;
+        const ImRect& clip = ImGui::GetCurrentWindow()->ClipRect;
+        const bool nearView = y + height * 2.0f >= clip.Min.y && y <= clip.Max.y + height;
+        const bool wanted = (m_ScrollToSelected && m_SelectedPath == entry.Path) || (!m_RenamingPath.empty() && m_RenamingPath == entry.Path);
+        const bool held = g.ActiveId != 0 && g.ActiveIdWindow == ImGui::GetCurrentWindow();
+        if (!nearView && !keyboard && !wanted && !held && !ImGui::IsDragDropActive() &&
+            !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+            return true;
+        ++m_DrawnItems;
+        return false;
+    }
+
     void ContentBrowserPanel::DrawContent()
     {
         if (m_HoveredTreeFrame != ImGui::GetFrameCount())
             m_HoveredFolder.clear();
         // Search: search in all subfolders
-        std::vector<Entry> searchResults;
         const bool searching = m_Search[0] != '\0';
         const std::vector<Entry>* entries = &m_Entries;
         // The Find References / Select Dependencies results (the Project window filter in Unity)
-        std::vector<Entry> resultEntries;
         if (!m_ResultsTitle.empty())
         {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 3.0f));
@@ -774,49 +907,24 @@ namespace Conqueror::Editor
             }
             ImGui::PopStyleVar();
             ImGui::Separator();
-            std::error_code rec;
-            for (const auto& p : m_Results)
-                if (fs::exists(p, rec))
-                    resultEntries.push_back(MakeEntry(p));
+            if (m_ResultEntriesEpoch != m_ListingEpoch)
+            {
+                m_ResultEntriesEpoch = m_ListingEpoch;
+                m_ResultEntries.clear();
+                std::error_code rec;
+                for (const auto& p : m_Results)
+                    if (fs::exists(p, rec))
+                        m_ResultEntries.push_back(MakeEntry(p));
+            }
             if (!m_ResultsTitle.empty())
-                entries = &resultEntries;
+                entries = &m_ResultEntries;
         }
         if (searching && m_ResultsTitle.empty() && ToLower(m_Search) == m_SearchCacheFilter && m_SearchCacheEpoch == m_ListingEpoch)
             entries = &m_SearchCache;   // the same search since the last listing refresh: the tree is not walked again every frame
         else if (searching && m_ResultsTitle.empty())
         {
-            std::string filter = ToLower(m_Search);
-            std::error_code ec;
-            int count = 0;
-            for (fs::recursive_directory_iterator it(m_BaseDirectory / "Assets", fs::directory_options::skip_permission_denied, ec), end;
-                 !ec && it != end && count < 500; it.increment(ec))
-            {
-                if (IsHidden(it->path()))
-                {
-                    std::error_code ec2;
-                    if (it->is_directory(ec2))
-                        it.disable_recursion_pending();
-                    continue;
-                }
-                std::string name = ToLower(it->path().filename().string());
-                if (name.find(filter) == std::string::npos)
-                    continue;
-                Entry e;
-                std::error_code ec2;
-                e.Path = it->path();
-                e.IsDirectory = it->is_directory(ec2);
-                e.Name = e.IsDirectory ? e.Path.filename().string() : e.Path.stem().string();
-                e.Extension = ToLower(e.Path.extension().string());
-                if (!e.IsDirectory) e.Size = it->file_size(ec2);
-                e.WriteTime = it->last_write_time(ec2);
-                if (e.IsDirectory)
-                    e.HasContent = !fs::is_empty(e.Path, ec2);
-                searchResults.push_back(std::move(e));
-                ++count;
-            }
-            ++m_FileSystemReads;
-            m_SearchCache = std::move(searchResults);
-            m_SearchCacheFilter = filter;
+            m_SearchCacheFilter = ToLower(m_Search);
+            m_SearchCache = SearchFolder(m_BaseDirectory / "Assets", m_SearchCacheFilter, m_FileSystemReads);
             m_SearchCacheEpoch = m_ListingEpoch;
             entries = &m_SearchCache;
         }
@@ -865,8 +973,8 @@ namespace Conqueror::Editor
                 nextCell();
                 DrawGridItem(e, thumb);
                 // An image with its arrow open: its slices follow it (Unity Project window)
-                if (m_ExpandedSheets.count(e.Path.string()))
-                    if (auto sheet = SpriteSheet::Get(e.Path.string()))
+                if (!m_ExpandedSheets.empty() && m_ExpandedSheets.count(e.Key))
+                    if (auto sheet = SpriteSheet::Get(e.Key))
                         for (const auto& slice : sheet->Sprites)
                         {
                             nextCell();
@@ -999,15 +1107,22 @@ namespace Conqueror::Editor
         const float cellW = thumb + 18.0f;
         const float textH = ImGui::GetTextLineHeight();
         const ImVec2 cellSize(cellW, thumb + textH + 14.0f);
+        if (SkipItem(entry, cellSize.y))
+        {
+            if (!entry.IsDirectory)
+                GetThumbnail(entry);   // the previews of the whole folder are made ahead, a few per frame: scrolling shows them at once
+            ImGui::Dummy(cellSize);
+            return;
+        }
         const bool selected = m_SelectedPath == entry.Path && m_SelectedSlice.empty();
         const bool renaming = m_RenamingPath == entry.Path;
 
-        ImGui::PushID(entry.Path.string().c_str());
+        ImGui::PushID(entry.Key.c_str());
         const ImVec2 cellMin = ImGui::GetCursorScreenPos();
         ImGui::SetNextItemAllowOverlap();
         // The ID carries the file name (automation tests find the asset by name); unique inside
         // PushID(path)
-        ImGui::InvisibleButton(("##cell_" + entry.Path.filename().string()).c_str(), cellSize,
+        ImGui::InvisibleButton(("##cell_" + entry.FileName).c_str(), cellSize,
                                ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         if (selected && m_ScrollToSelected)
         {
@@ -1045,7 +1160,7 @@ namespace Conqueror::Editor
         // locked
         if (cellVisible && !entry.IsDirectory && VersionControl::IsEnabled())
         {
-            const auto st = VersionControl::Get(entry.Path.string());
+            const auto st = VersionControl::Get(entry.Key);
             const char* icon = nullptr;
             ImU32 color = 0;
             switch (st.Status)
@@ -1069,14 +1184,14 @@ namespace Conqueror::Editor
 
         // A sliced image: the arrow on the right opens / closes the slices (Unity Project window)
         if (cellVisible && !entry.IsDirectory && IsSpriteImage(entry.Extension))
-            if (auto sheet = SpriteSheet::Get(entry.Path.string()); sheet && !sheet->Sprites.empty())
+            if (auto sheet = SpriteSheet::Get(entry.Key); sheet && !sheet->Sprites.empty())
             {
-                const std::string key = entry.Path.string();
+                const std::string key = entry.Key;
                 const bool expanded = m_ExpandedSheets.count(key) != 0;
                 const float r = 9.0f;
                 const ImVec2 center(cellMin.x + cellW - r - 3.0f, thumbMin.y + thumb * 0.5f);
                 ImGui::SetCursorScreenPos(ImVec2(center.x - r - 2.0f, center.y - r - 2.0f));
-                if (ImGui::InvisibleButton(("##expand_" + entry.Path.filename().string()).c_str(), ImVec2((r + 2.0f) * 2.0f, (r + 2.0f) * 2.0f)))
+                if (ImGui::InvisibleButton(("##expand_" + entry.FileName).c_str(), ImVec2((r + 2.0f) * 2.0f, (r + 2.0f) * 2.0f)))
                 {
                     if (expanded)
                         m_ExpandedSheets.erase(key);
@@ -1125,9 +1240,14 @@ namespace Conqueror::Editor
     {
         const float cellW = thumb + 18.0f;
         const ImVec2 cellSize(cellW, thumb + ImGui::GetTextLineHeight() + 14.0f);
+        if (SkipItem(entry, cellSize.y))
+        {
+            ImGui::Dummy(cellSize);
+            return;
+        }
         const bool selected = m_SelectedPath == entry.Path && m_SelectedSlice == slice.Name;
 
-        ImGui::PushID((entry.Path.string() + "#" + slice.Name).c_str());
+        ImGui::PushID((entry.Key + "#" + slice.Name).c_str());
         const ImVec2 cellMin = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton(("##slice_" + slice.Name).c_str(), cellSize, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         const bool hovered = ImGui::IsItemHovered();
@@ -1173,7 +1293,7 @@ namespace Conqueror::Editor
         {
             if (hovered)
             {
-                EditorState::Get().SelectAsset(entry.Path.string());
+                EditorState::Get().SelectAsset(entry.Key);
                 EditorState::Get().SetSelectedAssetSlice(slice.Name);
             }
             m_PendingInspectorSlice.clear();
@@ -1190,7 +1310,7 @@ namespace Conqueror::Editor
         if (ImGui::BeginDragDropSource())
         {
             m_PendingInspectorSlice.clear();
-            std::string data = entry.Path.string();
+            std::string data = entry.Key;
             data.push_back('\0');
             data += slice.Name;
             ImGui::SetDragDropPayload("CONTENT_BROWSER_SPRITE", data.c_str(), data.size() + 1);
@@ -1214,7 +1334,12 @@ namespace Conqueror::Editor
     {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::PushID(entry.Path.string().c_str());
+        if (SkipItem(entry, ImGui::GetTextLineHeightWithSpacing()))
+        {
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetTextLineHeight()));
+            return;
+        }
+        ImGui::PushID(entry.Key.c_str());
 
         AssetTypeInfo info = GetAssetTypeInfo(entry.Path, entry.IsDirectory);
         const bool selected = m_SelectedPath == entry.Path;
@@ -1233,8 +1358,13 @@ namespace Conqueror::Editor
         }
         else
         {
-            std::string label = std::string("      ") + entry.Path.filename().string();
+            std::string label = std::string("      ") + entry.FileName;
             ImGui::Selectable(label.c_str(), selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap);
+            if (selected && m_ScrollToSelected)
+            {
+                ImGui::SetScrollHereY(0.5f);
+                m_ScrollToSelected = false;
+            }
             ImVec2 min = ImGui::GetItemRectMin();
             ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + 2.0f, min.y), info.Color, info.Icon);
             HandleItemInteraction(entry);
@@ -1279,7 +1409,7 @@ namespace Conqueror::Editor
         {
             if (hovered)
             {
-                EditorState::Get().SelectAsset(entry.Path.string());
+                EditorState::Get().SelectAsset(entry.Key);
                 EditorState::Get().SetSelectedAssetSlice({});
             }
             m_PendingInspectorAsset.clear();
@@ -1297,9 +1427,9 @@ namespace Conqueror::Editor
             AssetTypeInfo info = GetAssetTypeInfo(entry.Path, entry.IsDirectory);
             if (ImGui::BeginItemTooltip())
             {
-                ImGui::TextUnformatted(entry.Path.filename().string().c_str());
+                ImGui::TextUnformatted(entry.FileName.c_str());
                 ImGui::TextDisabled("%s%s%s", info.Label, entry.IsDirectory ? "" : "  |  ", entry.IsDirectory ? "" : FormatSize(entry.Size).c_str());
-                if (auto it = m_Thumbnails.find(entry.Path.string()); it != m_Thumbnails.end() && it->second.Texture && !it->second.Failed)
+                if (auto it = m_Thumbnails.find(entry.Key); it != m_Thumbnails.end() && it->second.Texture && !it->second.Failed)
                     ImGui::TextDisabled("%u x %u", it->second.Texture->GetWidth(), it->second.Texture->GetHeight());
                 ImGui::EndTooltip();
             }
@@ -1310,12 +1440,12 @@ namespace Conqueror::Editor
         {
             if (m_PendingInspectorAsset == entry.Path)
                 m_PendingInspectorAsset.clear();   // dragging: the selection does not pass to the Inspector
-            std::string itemPath = entry.Path.string();
+            std::string itemPath = entry.Key;
             ImGui::SetDragDropPayload("CONTENT_BROWSER_ITEM", itemPath.c_str(), itemPath.size() + 1);
             AssetTypeInfo info = GetAssetTypeInfo(entry.Path, entry.IsDirectory);
             ImGui::TextColored(ImColor(info.Color).Value, "%s", info.Icon);
             ImGui::SameLine();
-            ImGui::TextUnformatted(entry.Path.filename().string().c_str());
+            ImGui::TextUnformatted(entry.FileName.c_str());
             ImGui::EndDragDropSource();
         }
         // Drop onto a folder = move
@@ -1371,17 +1501,25 @@ namespace Conqueror::Editor
         ImGui::AlignTextToFramePadding();
         if (!m_SelectedPath.empty())
         {
-            std::error_code ec;
-            bool dir = fs::is_directory(m_SelectedPath, ec);
-            AssetTypeInfo info = GetAssetTypeInfo(m_SelectedPath, dir);
-            ImGui::TextColored(ImColor(info.Color).Value, "%s", info.Icon);
+            // Read with the listing, not every frame
+            if (m_StatusEpoch != m_ListingEpoch || m_StatusPath != m_SelectedPath)
+            {
+                std::error_code ec;
+                m_StatusEpoch = m_ListingEpoch;
+                m_StatusPath = m_SelectedPath;
+                const bool dir = fs::is_directory(m_SelectedPath, ec);
+                m_StatusInfo = GetAssetTypeInfo(m_SelectedPath, dir);
+                const fs::path rel = fs::relative(m_SelectedPath, m_BaseDirectory, ec);
+                m_StatusName = (ec ? m_SelectedPath : rel).string();
+                m_StatusSize = dir ? std::string() : FormatSize(fs::file_size(m_SelectedPath, ec));
+            }
+            ImGui::TextColored(ImColor(m_StatusInfo.Color).Value, "%s", m_StatusInfo.Icon);
             ImGui::SameLine();
-            auto rel = fs::relative(m_SelectedPath, m_BaseDirectory, ec);
-            ImGui::TextUnformatted((ec ? m_SelectedPath : rel).string().c_str());
-            if (!dir)
+            ImGui::TextUnformatted(m_StatusName.c_str());
+            if (!m_StatusSize.empty())
             {
                 ImGui::SameLine();
-                ImGui::TextDisabled("  %s  |  %s", info.Label, FormatSize(fs::file_size(m_SelectedPath, ec)).c_str());
+                ImGui::TextDisabled("  %s  |  %s", m_StatusInfo.Label, m_StatusSize.c_str());
             }
         }
         else

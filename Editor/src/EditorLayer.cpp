@@ -10476,6 +10476,7 @@ namespace Conqueror::Editor
         //   | export <output.cqpackage> <paths...> | import <package> | reimport <path> | reimport_all | properties <path>
         //   | extract <model> | additive <scene> | exists <path> <0|1> | select <path>
         //   | scan_mark | expect_scans <max> | expect_scan_rate <max per second> | expect_tree <folder> <0|1>
+        //   | make_files <folder> <count> | expect_drawn <max> | list_view <0|1> | expect_listed <file> <0|1>
         // The Content Browser context menu operations themselves (without the file dialogs); the paths may be project-relative
         Automation::RegisterCommand("content", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "content <command> ..."; return false; }
@@ -10496,6 +10497,36 @@ namespace Conqueror::Editor
                 const uint64_t reads = cb.GetFileSystemReads(), limit = (uint64_t)std::stoull(a[2]);
                 Automation::Report("CONTENT file system reads " + std::to_string(reads));
                 if (reads > limit) { err = "file system reads " + std::to_string(reads) + " > " + a[2]; return false; }
+                return true;
+            }
+            // content make_files <folder> <count>: a folder with Data_000.json, Data_001.json ... (a crowded folder)
+            if (op == "make_files" && a.size() > 3)
+            {
+                const std::filesystem::path folder = abs(a[2]);
+                std::error_code ec;
+                std::filesystem::create_directories(folder, ec);
+                for (int i = 0; i < std::stoi(a[3]); ++i)
+                {
+                    char name[32];
+                    std::snprintf(name, sizeof(name), "Data_%03d.json", i);
+                    std::ofstream(folder / name) << "{}";
+                }
+                return true;
+            }
+            // content expect_listed <file> <0|1>: the open folder shows the file
+            if (op == "expect_listed" && a.size() > 3)
+            {
+                const bool listed = cb.Lists(abs(a[2]));
+                if (listed != (a[3] == "1")) { err = a[2] + (listed ? " is shown" : " is not shown"); return false; }
+                return true;
+            }
+            if (op == "list_view" && a.size() > 2) { cb.SetListView(a[2] == "1"); return true; }
+            // content expect_drawn <max>: so many items at most were drawn in the last frame (those far out of view are only placed), and at least one
+            if (op == "expect_drawn" && a.size() > 2)
+            {
+                const int drawn = cb.GetDrawnItems();
+                Automation::Report("CONTENT items drawn " + std::to_string(drawn));
+                if (drawn < 1 || drawn > std::stoi(a[2])) { err = std::to_string(drawn) + " items drawn, expected 1 to " + a[2]; return false; }
                 return true;
             }
             // content expect_tree <folder> <0|1>: the folder tree has a row for the folder (its parent is open in the tree)

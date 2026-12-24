@@ -162,20 +162,28 @@ namespace Conqueror::Editor::AssetPreview
         }
     }
 
+    // (the extension in lower case)
+    bool CanPreviewExtension(const std::string& e)
+    {
+        return e == ".glb" || e == ".gltf" || e == ".fbx" || e == ".obj" || e == ".dae" || e == ".blend" || e == ".3ds" || e == ".cqmesh";
+    }
+
     bool CanPreview(const fs::path& path)
     {
         std::string e = path.extension().string();
         std::transform(e.begin(), e.end(), e.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-        return e == ".glb" || e == ".gltf" || e == ".fbx" || e == ".obj" || e == ".dae" || e == ".blend" || e == ".3ds" || e == ".cqmesh";
+        return CanPreviewExtension(e);
     }
 
     std::shared_ptr<Texture2D> Get(const fs::path& path)
     {
         std::error_code ec;
         const auto time = fs::last_write_time(path, ec);
-        if (ec)
-            return nullptr;
-        const std::string key = path.string();
+        return ec ? nullptr : Get(path, path.string(), time);
+    }
+
+    std::shared_ptr<Texture2D> Get(const fs::path& path, const std::string& key, fs::file_time_type time)
+    {
         auto& entry = Cache()[key];
         if (entry.Done && entry.Time == time)
             return entry.Texture;

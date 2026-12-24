@@ -1091,6 +1091,7 @@ namespace Conqueror::Editor
     {
         m_ResultsTitle = title;
         m_Results = std::move(results);
+        m_ResultEntriesEpoch = 0;   // read at once
         if (!m_Results.empty())
             m_SelectedPath = m_Results.front();
     }
@@ -1099,7 +1100,7 @@ namespace Conqueror::Editor
     {
         Entry e;
         std::error_code ec;
-        e.Path = path;
+        e.SetPath(path);
         e.IsDirectory = fs::is_directory(path, ec);
         e.Name = e.IsDirectory ? path.filename().string() : path.stem().string();
         e.Extension = Lower(path.extension().string());

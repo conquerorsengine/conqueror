@@ -3,13 +3,17 @@
 #include "Core/Assets/AssetBundle.h"
 #include "Core/Logging/Log.h"
 #include "Core/Project/Project.h"
+#include "Core/Utils/FileSystem.h"
 
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 
 namespace Conqueror::Editor::AssetBundleBuilder
@@ -29,11 +33,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
             fs::path p(path);
             if (p.is_relative())
                 p = project / p;
-            std::error_code ec;
-            const fs::path rel = fs::relative(p.lexically_normal(), project, ec);
-            if (ec || rel.empty() || rel.generic_string().rfind("..", 0) == 0)
-                return {};
-            return rel.generic_string();
+            const std::string rel = FileSystem::RelativePath(p.lexically_normal(), project).generic_string();
+            return rel.rfind("..", 0) == 0 ? std::string() : rel;
         }
 
         // Bundle name: lower case, letters / digits / - _ . / (Unity converts the names to lower
@@ -52,23 +53,56 @@ namespace Conqueror::Editor::AssetBundleBuilder
             return out;
         }
 
-        std::map<std::string, std::string> Load()
+        using Assignments = std::map<std::string, std::string>;
+
+        // The assignments as they were read: the Inspector asks twice every frame. The file is looked at every quarter of a second and read when it
+        // changed (a build asks from its own thread)
+        struct Known
         {
-            std::map<std::string, std::string> map;
-            std::error_code ec;
-            if (!fs::exists(AssignmentFile(), ec))
-                return map;
-            try
-            {
-                YAML::Node root = YAML::LoadFile(AssignmentFile().string());
-                for (const auto& kv : root["AssetBundles"])
-                    map[kv.first.as<std::string>()] = kv.second.as<std::string>();
-            }
-            catch (...) {}
-            return map;
+            std::mutex Mutex;
+            fs::path File;
+            fs::file_time_type Time{};
+            uintmax_t Size = 0;
+            std::chrono::steady_clock::time_point Looked{};
+            std::shared_ptr<const Assignments> Map;
+        };
+        Known& GetKnown()
+        {
+            static Known known;
+            return known;
         }
 
-        void Save(const std::map<std::string, std::string>& map)
+        std::shared_ptr<const Assignments> Load()
+        {
+            const fs::path file = AssignmentFile();
+            const auto now = std::chrono::steady_clock::now();
+            Known& known = GetKnown();
+            std::lock_guard lock(known.Mutex);
+            if (known.Map && known.File == file && now - known.Looked < std::chrono::milliseconds(250))
+                return known.Map;
+            known.Looked = now;
+            std::error_code none, ec;
+            const fs::file_time_type time = fs::last_write_time(file, none);
+            const uintmax_t size = none ? 0 : fs::file_size(file, ec);
+            if (known.Map && known.File == file && !none && known.Time == time && known.Size == size)
+                return known.Map;
+            auto map = std::make_shared<Assignments>();
+            if (!none)
+                try
+                {
+                    YAML::Node root = YAML::LoadFile(file.string());
+                    for (const auto& kv : root["AssetBundles"])
+                        (*map)[kv.first.as<std::string>()] = kv.second.as<std::string>();
+                }
+                catch (...) {}
+            known.File = file;
+            known.Time = none ? fs::file_time_type{} : time;
+            known.Size = size;
+            known.Map = std::move(map);
+            return known.Map;
+        }
+
+        void Save(const Assignments& map)
         {
             YAML::Emitter out;
             out << YAML::BeginMap << YAML::Key << "AssetBundles" << YAML::Value << YAML::BeginMap;
@@ -76,6 +110,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
                 out << YAML::Key << path << YAML::Value << bundle;
             out << YAML::EndMap << YAML::EndMap;
             std::ofstream(AssignmentFile(), std::ios::trunc) << out.c_str() << "\n";
+            std::lock_guard lock(GetKnown().Mutex);
+            GetKnown().Map = nullptr;
         }
 
         bool IsSidecar(const fs::path& p)
@@ -89,8 +125,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
     {
         const std::string rel = Relative(assetPath);
         const auto map = Load();
-        auto it = map.find(rel);
-        return it == map.end() ? std::string() : it->second;
+        auto it = map->find(rel);
+        return it == map->end() ? std::string() : it->second;
     }
 
     std::string GetBundleName(const std::string& assetPath)
@@ -98,8 +134,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
         const auto map = Load();
         for (fs::path p = Relative(assetPath); !p.empty(); p = p.parent_path())
         {
-            auto it = map.find(p.generic_string());
-            if (it != map.end())
+            auto it = map->find(p.generic_string());
+            if (it != map->end())
                 return it->second;
             if (p == p.parent_path())
                 break;
@@ -112,7 +148,7 @@ namespace Conqueror::Editor::AssetBundleBuilder
         const std::string rel = Relative(assetPath);
         if (rel.empty())
             return;
-        auto map = Load();
+        Assignments map = *Load();
         const std::string name = CleanName(bundle);
         if (name.empty())
             map.erase(rel);
@@ -124,7 +160,8 @@ namespace Conqueror::Editor::AssetBundleBuilder
     std::vector<std::string> GetAllBundleNames()
     {
         std::set<std::string> names;
-        for (const auto& [path, bundle] : Load())
+        const auto map = Load();
+        for (const auto& [path, bundle] : *map)
             names.insert(bundle);
         return { names.begin(), names.end() };
     }
@@ -135,7 +172,7 @@ namespace Conqueror::Editor::AssetBundleBuilder
         const fs::path project = ProjectDir();
         std::error_code ec;
         const auto map = Load();
-        for (const auto& [path, name] : map)
+        for (const auto& [path, name] : *map)
         {
             if (name != bundle)
                 continue;

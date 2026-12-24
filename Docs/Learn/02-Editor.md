@@ -94,6 +94,9 @@ Right-click in the Content Browser (on an asset or on an empty area) for the pro
   Editor), **View in Import Activity Window** (Window > Analysis > Import Activity lists every texture, model, material and audio
   import with its duration and result) and **Properties...** (a floating Inspector for the asset).
 
+Files that appear, change or go outside the editor are noticed within about a second (**Refresh** looks at once). The look runs beside the
+frame, and only the assets in view are drawn, so a folder with thousands of files does not slow the editor down.
+
 A new asset is selected and ready to rename; its settings appear in the Inspector.
 
 A Physics Material (`.cqphysmat`) sets friction and bounciness. Drop it on a collider's Material slot (or onto the

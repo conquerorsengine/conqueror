@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <set>
 #include <functional>
+#include <algorithm>
+#include <future>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -28,6 +30,12 @@ namespace Conqueror::Editor
     {
     public:
         uint64_t GetFileSystemReads() const { return m_FileSystemReads; }
+        bool Lists(const std::filesystem::path& path) const   // the open folder shows it
+        {
+            return std::any_of(m_Entries.begin(), m_Entries.end(), [&](const Entry& e) { return e.Path == path; });
+        }
+        void SetListView(bool list) { m_ListView = list; }
+        int GetDrawnItems() const { return m_DrawnItemsLastFrame; }   // of the last frame (items far out of view are only placed)
         void ResetFileSystemReads() { m_FileSystemReads = 0; }
         bool TreeLists(const std::filesystem::path& folder) const;   // automation: the folder tree has a row for this folder (its parent is open)
         ContentBrowserPanel();
@@ -131,7 +139,17 @@ namespace Conqueror::Editor
             uintmax_t Size = 0;
             std::filesystem::file_time_type WriteTime{};
             bool HasContent = false;   // a folder that is not empty (read with the listing, not every frame)
+            // Path and its file name as text, for drawing (converting a path every frame is slow on Windows)
+            std::string Key, FileName;
+            void SetPath(const std::filesystem::path& path)
+            {
+                Path = path;
+                Key = path.string();
+                FileName = path.filename().string();
+            }
         };
+        // An item that need not be drawn: more than a row out of view and nothing is held, dragged or open on the panel
+        bool SkipItem(const Entry& entry, float height);
 
         void DrawToolbar();
         void DrawFolderTree(const std::filesystem::path& path, const std::string& self, int depth);
@@ -234,12 +252,35 @@ namespace Conqueror::Editor
         struct TreeChild { std::filesystem::path Path; std::string Key; };   // Key: Path as text (converting it every frame is slow on Windows)
         struct TreeDir
         {
+            std::filesystem::path Path;
             std::shared_ptr<const std::vector<TreeChild>> Subdirs = std::make_shared<std::vector<TreeChild>>();   // (drawing keeps it while a click changes the tree)
             std::string Label;
             bool ReadOnly = false, PackageRoot = false;
             bool IsDirectory = false;
             uint64_t Epoch = 0;
+            uint64_t Drawn = 0;   // the listing it was last drawn with: folders closed since then are not read again
         };
+        // What reading a tree node has to know (copied: the reading runs on a worker thread)
+        struct TreeRoots { std::filesystem::path Packages, EnginePackages, ProjectPackages; };
+        static std::vector<Entry> ListFolder(const std::filesystem::path& folder, uint64_t& reads);
+        static std::vector<Entry> SearchFolder(const std::filesystem::path& folder, const std::string& lowerCaseFilter, uint64_t& reads);
+        static void ReadTreeDir(TreeDir& node, const TreeRoots& roots, uint64_t& reads);
+        TreeRoots GetTreeRoots() const;
+        // The look at the disk once a second, on a worker thread: the open folder, the folders of the tree and the search. On the main thread a folder
+        // of 400 files made one frame a second 30-50 ms long on Windows
+        struct FolderScan
+        {
+            std::filesystem::path Folder, SearchRoot;
+            std::string SearchFilter;   // empty: no search
+            TreeRoots Roots;
+            uint64_t Epoch = 0;         // the listing it was started from: a newer one makes the result useless
+            bool Exists = false;
+            std::vector<Entry> Entries, Found;
+            std::vector<std::pair<std::string, TreeDir>> Tree;
+            uint64_t Reads = 0;
+        };
+        static FolderScan RunScan(FolderScan scan);
+        std::future<FolderScan> m_Scan;
         std::unordered_map<std::string, TreeDir> m_TreeCache;
         std::string m_CurrentKey;   // m_CurrentDirectory as text, this frame
         uint64_t m_TreeForcedEpoch = 1;   // folders read before this one are read again at once; later ones a few per frame
@@ -249,6 +290,14 @@ namespace Conqueror::Editor
         std::string m_SearchCacheFilter;
         uint64_t m_SearchCacheEpoch = 0;
         std::vector<Entry> m_SearchCache;
+        std::vector<Entry> m_ResultEntries;   // m_Results as entries, read again with every listing
+        uint64_t m_ResultEntriesEpoch = 0;
+        // The line below the assets: the selected asset, read with the listing
+        std::filesystem::path m_StatusPath;
+        AssetTypeInfo m_StatusInfo{};
+        std::string m_StatusName, m_StatusSize;   // (no size: a folder)
+        uint64_t m_StatusEpoch = 0;
+        int m_DrawnItems = 0, m_DrawnItemsLastFrame = 0;
         uint64_t m_FileSystemReads = 0;   // folder listings / emptiness / existence reads (automation: content expect_scans)
 
         // Preview cache

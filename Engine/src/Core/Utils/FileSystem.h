@@ -72,6 +72,10 @@ namespace Conqueror
         CQ_API std::string GetRelativePath(const std::string& path, const std::string& base);
         CQ_API std::string CombinePaths(const std::string& path1, const std::string& path2);
         CQ_API std::string NormalizePath(const std::string& path);
+        // std::filesystem::weakly_canonical / relative for code that runs every frame: they ask the disk about every folder of the path (20 calls and
+        // more). The answer is remembered for a second (per thread). Empty: an error
+        CQ_API std::filesystem::path CanonicalPath(const std::filesystem::path& path);
+        CQ_API std::filesystem::path RelativePath(const std::filesystem::path& path, const std::filesystem::path& base);
         CQ_API bool IsAbsolutePath(const std::string& path);
         CQ_API bool IsRelativePath(const std::string& path);
         // Locate a resource regardless of CWD/exe location (Engine/src/..., Resources/..., CQ:...)

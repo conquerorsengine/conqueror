@@ -1,8 +1,10 @@
 #include "FileSystem.h"
 #include "Core/Logging/Log.h"
 
+#include <chrono>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 
 #ifdef _WIN32
     #ifndef WIN32_LEAN_AND_MEAN
@@ -244,6 +246,54 @@ namespace Conqueror
         std::string GetRelativePath(const std::string& path, const std::string& base)
         {
             return std::filesystem::relative(path, base).generic_string();
+        }
+
+        namespace
+        {
+            struct Remembered
+            {
+                std::filesystem::path Path;
+                std::chrono::steady_clock::time_point Until;
+            };
+            using RememberedPaths = std::unordered_map<std::filesystem::path::string_type, Remembered>;
+
+            template<typename Ask>
+            const std::filesystem::path& Remember(RememberedPaths& paths, const std::filesystem::path::string_type& key, Ask&& ask)
+            {
+                const auto now = std::chrono::steady_clock::now();
+                if (paths.size() > 4096)
+                    paths.clear();
+                Remembered& r = paths[key];
+                if (now >= r.Until)
+                {
+                    r.Path = ask();
+                    r.Until = now + std::chrono::seconds(1);
+                }
+                return r.Path;
+            }
+        }
+
+        std::filesystem::path CanonicalPath(const std::filesystem::path& path)
+        {
+            thread_local RememberedPaths s_Paths;
+            return Remember(s_Paths, path.native(), [&] {
+                std::error_code ec;
+                std::filesystem::path p = std::filesystem::weakly_canonical(path, ec);
+                return ec ? std::filesystem::path() : p;
+            });
+        }
+
+        std::filesystem::path RelativePath(const std::filesystem::path& path, const std::filesystem::path& base)
+        {
+            thread_local RememberedPaths s_Paths;
+            std::filesystem::path::string_type key = path.native();
+            key += (std::filesystem::path::value_type)'\n';
+            key += base.native();
+            return Remember(s_Paths, key, [&] {
+                std::error_code ec;
+                std::filesystem::path p = std::filesystem::relative(path, base, ec);
+                return ec ? std::filesystem::path() : p;
+            });
         }
 
         std::string CombinePaths(const std::string& path1, const std::string& path2)

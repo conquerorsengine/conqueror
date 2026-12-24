@@ -217,20 +217,37 @@ namespace Conqueror::Editor::AssetInspector
 
         void DrawFileInfo(const std::string& path)
         {
-            std::error_code ec;
-            fs::path p(path);
-            uint64_t size = fs::is_regular_file(p, ec) ? (uint64_t)fs::file_size(p, ec) : 0;
-            UI::Text("File", "%s", p.filename().string().c_str());
-            UI::Text("Size", "%s", FormatBytes(size).c_str());
-            auto time = fs::last_write_time(p, ec);
-            if (!ec)
+            // Read again four times a second, not every frame
+            struct Info
             {
-                auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(time - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
-                std::time_t tt = std::chrono::system_clock::to_time_t(sys);
-                char buf[64];
-                std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", std::localtime(&tt));
-                UI::Text("Modified", "%s", buf);
+                std::string Path, Name, Size, Modified;
+                std::chrono::steady_clock::time_point Read;
+            };
+            static Info s;
+            const auto now = std::chrono::steady_clock::now();
+            if (s.Path != path || now - s.Read > std::chrono::milliseconds(250))
+            {
+                std::error_code ec;
+                const fs::path p(path);
+                s.Path = path;
+                s.Read = now;
+                s.Name = p.filename().string();
+                s.Size = FormatBytes(fs::is_regular_file(p, ec) ? (uint64_t)fs::file_size(p, ec) : 0);
+                s.Modified.clear();
+                const auto time = fs::last_write_time(p, ec);
+                if (!ec)
+                {
+                    auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(time - fs::file_time_type::clock::now() + std::chrono::system_clock::now());
+                    std::time_t tt = std::chrono::system_clock::to_time_t(sys);
+                    char buf[64];
+                    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", std::localtime(&tt));
+                    s.Modified = buf;
+                }
             }
+            UI::Text("File", "%s", s.Name.c_str());
+            UI::Text("Size", "%s", s.Size.c_str());
+            if (!s.Modified.empty())
+                UI::Text("Modified", "%s", s.Modified.c_str());
             ImGui::TextDisabled("%s", path.c_str());
         }
     }

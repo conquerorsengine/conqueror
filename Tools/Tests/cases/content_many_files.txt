@@ -1,0 +1,36 @@
+# template: fps
+# The laptop's CPU frame (Liste 4): a folder of 400 files took 2.27 ms of every frame in the Windows build (each card's path was turned into text ten
+# times and the cards out of view were drawn too), and once a second reading it made one frame 30-50 ms long. Only the cards in view and one row
+# around them are drawn now, the look at the disk runs beside the frame. A card far down can still be selected and clicked, in the list view too
+timeout 400
+wait_until 3000 layout_settled
+content make_files Assets/Many 400
+content select Assets/Many/Data_000.json
+wait 30
+content expect_drawn 80
+click_item "##cell_Data_001.json" "Content Browser"
+wait 5
+expect_asset Assets/Many/Data_001.json
+content select Assets/Many/Data_200.json
+wait 20
+content expect_drawn 80
+click_item "##cell_Data_201.json" "Content Browser"
+wait 5
+expect_asset Assets/Many/Data_201.json
+content select Assets/Many/Data_399.json
+wait 20
+content expect_drawn 80
+click_item "##cell_Data_398.json" "Content Browser"
+wait 5
+expect_asset Assets/Many/Data_398.json
+content list_view 1
+content select Assets/Many/Data_250.json
+wait 20
+content expect_drawn 40
+click_item "      Data_251.json" "Content Browser"
+wait 5
+expect_asset Assets/Many/Data_251.json
+# Files that come and go outside the editor are seen within two seconds
+content make_files Assets/Many 401
+wait_until 2000 content expect_listed Assets/Many/Data_400.json 1
+quit
