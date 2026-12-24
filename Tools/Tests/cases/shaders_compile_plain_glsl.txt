@@ -1,0 +1,8 @@
+# template: basic3d
+# env: CQ_SHADER_SPIRV=0
+# Every shader also compiles as it is written, without the SPIR-V translation: the engine falls back to that when a driver rejects the translated GLSL. The
+# editor grid used the word "packed" (reserved in GLSL) as a variable name: the translation renamed it, the fallback would have left the Viewport without a grid
+wait 60
+gpu compile_all_shaders
+gpu expect_shaders_ok
+quit

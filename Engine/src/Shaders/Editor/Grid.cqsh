@@ -272,9 +272,9 @@ vec2 TemporalCoverage(vec3 world, float pull)
     // The g channel: the sample count (at most 63) + 64 x (2 x the flicker counter + clipped from above in the last frame); exact up to 2048
     // in 16-bit float. The packed value is read unfiltered (nearest texel): a bilinear read mixed the counters of neighbouring pixels
     ivec2 hsz = textureSize(u_CoverageHistory, 0);
-    float packed = texelFetch(u_CoverageHistory, clamp(ivec2(puv * vec2(hsz)), ivec2(0), hsz - 1), 0).g;
-    float bits = floor(packed / 64.0 + 1e-3);
-    float n = max(packed - bits * 64.0, 1.0);
+    float countAndBits = texelFetch(u_CoverageHistory, clamp(ivec2(puv * vec2(hsz)), ivec2(0), hsz - 1), 0).g;
+    float bits = floor(countAndBits / 64.0 + 1e-3);
+    float n = max(countAndBits - bits * 64.0, 1.0);
     float flicker = floor(bits * 0.5 + 1e-3);
     bool clampedBefore = bits - flicker * 2.0 > 0.5;
     if (u_CoverageStill == 1)
