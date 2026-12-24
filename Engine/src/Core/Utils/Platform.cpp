@@ -492,11 +492,21 @@ namespace Conqueror
             if (!pipe)
                 return -1;
             
-            char buffer[128];
+            char buffer[4096];
             while (fgets(buffer, sizeof(buffer), pipe))
                 output += buffer;
             
             return pclose(pipe);
+#elif defined(CQ_PLATFORM_WINDOWS)
+            FILE* pipe = Conqueror::PopenHidden(command.c_str());
+            if (!pipe)
+                return -1;
+
+            char buffer[4096];
+            while (fgets(buffer, sizeof(buffer), pipe))
+                output += buffer;
+
+            return Conqueror::PcloseHidden(pipe);
 #else
             return ExecuteCommand(command);
 #endif
