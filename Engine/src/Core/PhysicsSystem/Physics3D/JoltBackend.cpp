@@ -41,6 +41,7 @@
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -56,6 +57,7 @@ namespace Conqueror::Physics3D
         // ── The global Jolt state (shared by all worlds) ──
         JPH::TempAllocator* s_TempAllocator = nullptr;
         JPH::JobSystem* s_JobSystem = nullptr;
+        JPH::JobSystem* s_SerialJobSystem = nullptr;   // on the calling thread: for steps with little to do (JoltBackend::Step)
         int s_GlobalRefs = 0;
         std::mutex s_GlobalMutex;
 
@@ -80,6 +82,7 @@ namespace Conqueror::Physics3D
             {
                 unsigned threads = std::max(1u, std::thread::hardware_concurrency()) - 1;
                 s_JobSystem = new JPH::JobSystemThreadPool(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsBarriers, (int)std::max(1u, threads));
+                s_SerialJobSystem = new JPH::JobSystemSingleThreaded(JPH::cMaxPhysicsJobs);
             }
         }
 
@@ -90,6 +93,8 @@ namespace Conqueror::Physics3D
                 return;
             delete s_JobSystem;
             s_JobSystem = nullptr;
+            delete s_SerialJobSystem;
+            s_SerialJobSystem = nullptr;
             delete s_TempAllocator;
             s_TempAllocator = nullptr;
             // The factory / types stay for the whole process (re-registering is costly and not
@@ -503,7 +508,18 @@ namespace Conqueror::Physics3D
                 m_Contacts.StayedThisStep.clear();
             }
             m_LastDt = dt;
-            m_System->Update(dt, std::max(1, m_Settings.CollisionSteps), s_TempAllocator, s_JobSystem);
+            // Few moving bodies: the step runs on this thread. Waking the pool's threads took longer than the step itself (one box: 0.46 ms with the
+            // pool, 0.015 ms without it on Windows under Wine; 0.056 and 0.008 ms on Linux; the two meet at about 100 boxes). The result is the same
+            // to the bit whichever threads run the jobs (Jolt, "Deterministic Simulation"). Few bodies can still be much work (ragdolls, large
+            // meshes): after a step over 0.4 ms the pool takes the next 120 steps
+            const bool serial = s_SerialJobSystem && m_PoolSteps == 0 && m_System->GetNumActiveBodies(JPH::EBodyType::RigidBody) <= 64 &&
+                                m_System->GetNumActiveBodies(JPH::EBodyType::SoftBody) == 0;
+            if (m_PoolSteps > 0)
+                --m_PoolSteps;
+            const auto start = std::chrono::steady_clock::now();
+            m_System->Update(dt, std::max(1, m_Settings.CollisionSteps), s_TempAllocator, serial ? s_SerialJobSystem : s_JobSystem);
+            if (serial && std::chrono::steady_clock::now() - start > std::chrono::microseconds(400))
+                m_PoolSteps = 120;
         }
 
         // ── Bodies ──
@@ -1583,6 +1599,7 @@ namespace Conqueror::Physics3D
         std::set<uint32_t> m_CharacterInnerBodies;
         Handle m_NextJoint = 0;
         Handle m_NextCharacter = 0;
+        int m_PoolSteps = 0;   // steps left for the thread pool after a slow step on the calling thread
         float m_LastDt = 1.0f / 60.0f;
         bool m_Initialized = false;
     };

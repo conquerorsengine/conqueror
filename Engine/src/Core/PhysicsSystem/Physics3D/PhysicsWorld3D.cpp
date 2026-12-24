@@ -1,4 +1,5 @@
 #include "Core/PhysicsSystem/PhysicsMaterial.h"
+#include "Core/Profiling/FrameProfiler.h"
 #include "Core/Time/TimeManager.h"
 #include "PhysicsWorld3D.h"
 #include "Core/Logging/Log.h"
@@ -300,16 +301,29 @@ namespace Conqueror
         m_FrameDt = dt > 0.0f ? dt : m_FixedDt;
         auto start = std::chrono::steady_clock::now();
 
-        ProcessDirty();
-        SyncExternalChanges(dt);
+        {
+            CQ_PROFILE_SAMPLE("Physics3D.Sync", Physics);
+            ProcessDirty();
+            SyncExternalChanges(dt);
+        }
 
         m_Accumulator += dt;
         int steps = 0;
         while (m_Accumulator >= m_FixedDt && steps < settings.MaxSubSteps)
         {
-            PreStep(m_FixedDt);
-            MoveCharactersFixed(m_FixedDt);   // characters before the bodies (Jolt's recommendation), in the same step
-            m_Backend->Step(m_FixedDt);
+            {
+                CQ_PROFILE_SAMPLE("Physics3D.Prepare", Physics);
+                PreStep(m_FixedDt);
+            }
+            {
+                CQ_PROFILE_SAMPLE("Physics3D.Characters", Physics);
+                MoveCharactersFixed(m_FixedDt);   // characters before the bodies (Jolt's recommendation), in the same step
+            }
+            {
+                CQ_PROFILE_SAMPLE("Physics3D.Simulate", Physics);
+                m_Backend->Step(m_FixedDt);
+            }
+            CQ_PROFILE_SAMPLE("Physics3D.Results", Physics);
             PostStep(m_FixedDt);
             m_Accumulator -= m_FixedDt;
             ++steps;
@@ -325,6 +339,7 @@ namespace Conqueror
         UpdateWheelVisuals(dt);
 
         // Try the component changes (inspector / script) on a few bodies
+        CQ_PROFILE_SAMPLE("Physics3D.FindChanges", Physics);
         if (!m_Bodies.empty())
         {
             int checks = std::min<int>(32, (int)m_Bodies.size());
