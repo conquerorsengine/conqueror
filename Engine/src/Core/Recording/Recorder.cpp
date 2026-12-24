@@ -73,6 +73,7 @@ namespace Conqueror
             std::condition_variable ProbeCv;
             std::string H264Encoder;              // "libx264" / "libopenh264" / empty (falls back to MPEG-4 Part 2)
             bool Fixed = false;                   // this recording is fixed-step (offline)
+            float PreviousStep = 0.0f;            // the fixed step that was active before the recording (0: real time)
             std::string FFmpegExe;                // the ffmpeg found (unquoted)
             // Audio (249): a WAV (16-bit PCM) is written during the recording, merged with the
             // video at the end
@@ -469,7 +470,10 @@ namespace Conqueror
         // Offline recording: the game advances by exactly one video frame every frame
         s.Fixed = cfg.FixedTimeStep;
         if (s.Fixed)
+        {
+            s.PreviousStep = TimeManager::GetCaptureDeltaTime();
             TimeManager::SetCaptureDeltaTime(1.0f / (float)cfg.FrameRate);
+        }
 
         // Audio: none in GIF; in a fixed-step recording the audio flows in real time, so it does
         // not line up with the image
@@ -505,7 +509,8 @@ namespace Conqueror
         s.Recording = false;
         if (s.Fixed)
         {
-            TimeManager::SetCaptureDeltaTime(0.0f);
+            // Back to the step that was active before (fixed_step in a test); real time otherwise
+            TimeManager::SetCaptureDeltaTime(s.PreviousStep);
             s.Fixed = false;
         }
         std::shared_ptr<Session> session = std::move(s.Cur);
