@@ -26,13 +26,6 @@ vec3 ViewPos(vec2 uv)
     return v.xyz / v.w;
 }
 
-// The view space z alone: a projection's z and w do not depend on the place on screen
-float ViewZ(vec2 uv)
-{
-    float ndc = SampleDepth(u_Depth, uv) * 2.0 - 1.0;
-    return (u_InvProjection[2][2] * ndc + u_InvProjection[3][2]) / (u_InvProjection[2][3] * ndc + u_InvProjection[3][3]);
-}
-
 vec3 ReconstructNormal(vec2 uv, vec3 p)
 {
     // Pick the neighbour with the smallest derivative: the correct normal at edges
@@ -76,6 +69,12 @@ void main()
     float radius = u_Radius;
     float occlusion = 0.0;
     vec3 centreClip = (u_Projection * vec4(p, 1.0)).xyw;
+    // Liste 4 item 2: what does not depend on the sample is computed once. The view space z of a depth d is (a d + b) / (c d + e): a projection's z and w do
+    // not depend on the place on screen
+    vec4 toZ = vec4(2.0 * u_InvProjection[2][2], u_InvProjection[3][2] - u_InvProjection[2][2], 2.0 * u_InvProjection[2][3], u_InvProjection[3][3] - u_InvProjection[2][3]);
+    float toReach = 1.0 / radius;
+    // The nearest occluder that counts (the viewmodel rule below)
+    float occluderLimit = -p.z >= 0.7 ? -0.7 : max(-0.7, p.z + 0.06);
 #ifdef CQ_SSAO_SINGLE
     // One set of samples (the default and the template settings): a constant, so the shader has no outer loop (0.59.3: the Windows ARM64 runner's software
     // renderer (WARP) crashed in its pixel shader JIT on the nested loops; with one set the editor lives, CI diagnosis arm64diag-2 / 4)
@@ -100,13 +99,14 @@ void main()
         vec3 k = KERNEL[i] * scale;
         float sampleZ = p.z + dot(axesZ, k);
         vec3 clip = centreClip + axes * k;
-        vec2 suv = clip.xy / clip.z * 0.5 + 0.5;
         // 0.59.3: no "continue" in this nested loop. On the Windows ARM64 runner (WARP, Microsoft's software renderer) the pixel shader JIT
         // (d3d10warp PixelJITProcessor::ExecuteJIT) crashed the editor with an access violation on this loop; the same conditions as nested ifs
         // (CI diagnosis: without the continue, with one set or with 4 samples the editor lives)
-        if (all(greaterThanEqual(suv, vec2(0.0))) && all(lessThanEqual(suv, vec2(1.0))))
+        // (on the screen: x and y within -w .. w)
+        if (all(lessThanEqual(abs(clip.xy), vec2(abs(clip.z)))))
         {
-            float sceneZ = ViewZ(suv);
+            float sceneDepth = SampleDepth(u_Depth, clip.xy * (0.5 / clip.z) + 0.5);
+            float sceneZ = (toZ.x * sceneDepth + toZ.y) / (toZ.z * sceneDepth + toZ.w);
             // An occluder closer than 0.7 m to the camera (first-person hands, the gun) does not occlude a farther surface (like
             // Unreal's First Person primitives and the separate weapon pass in games): when aiming close to a wall a speckled dark
             // halo was drawn on the wall around the hand, and when the hand was pulled back a dark speckled trail stayed on the
@@ -115,15 +115,16 @@ void main()
             // surface is the viewmodel; the hands drew a sandy dark halo on the cylinder beside them (the noise of the samples, which TAA
             // could not settle while the hands swayed). The hands' own occlusion (fingers, palm and the grip within a few centimetres) is
             // kept
-            if (!(-sceneZ < 0.7 && (-p.z >= 0.7 || -p.z + sceneZ > 0.06)))
+            // (skipped: nearer than 0.7 m and, if the surface is nearer too, more than 6 cm in front of it)
+            if (sceneZ <= occluderLimit)
             {
                 // Distance limit: an occluding surface counts fully within the radius and drops to zero at twice the radius. It used to
                 // be smoothed with (radius / difference): an object standing 1 m in front of a surface (first-person hands, the gun)
                 // still counted as ~57 % occlusion and drew a dark halo around its silhouette on the surface behind; after aiming and
                 // releasing, this halo stayed in the TAA history as dark lines where the hand had been. Corner and contact occlusion
                 // (difference smaller than the radius) does not change
-                float rangeCheck = 1.0 - smoothstep(radius, 2.0 * radius, abs(p.z - sceneZ));
-                occlusion += (sceneZ >= sampleZ + 0.02 ? 1.0 : 0.0) * rangeCheck;
+                float beyond = clamp(abs(p.z - sceneZ) * toReach - 1.0, 0.0, 1.0);   // smoothstep(radius, 2 radius, difference)
+                occlusion += sceneZ >= sampleZ + 0.02 ? 1.0 - beyond * beyond * (3.0 - 2.0 * beyond) : 0.0;
             }
         }
     }

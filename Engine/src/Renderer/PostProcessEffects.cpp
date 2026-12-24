@@ -304,11 +304,32 @@ namespace Conqueror
                     m_GIHistoryIndex = next;
                     m_GIHistoryValid = true;
                 }
-                // 3) Spatial filter
-                glBindFramebuffer(GL_FRAMEBUFFER, m_GI.Framebuffer);
-                shader->SetInt("u_Mode", 2);
-                BindTexture(3, m_GIHistory[next].Texture);
-                PostProcess::DrawFullscreenQuad();
+                // 3) Spatial filter (Liste 4 item 2: in groups of pixels that share their reads where compute shaders run)
+                auto filter = PostProcess::GetShader("SSGIFilter");
+                if (Valid(filter))
+                {
+                    // The accumulation target must not stay bound while it is read (Direct3D would unbind the texture)
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
+                    filter->Bind();
+                    filter->SetInt("u_Output", 0);
+                    filter->SetInt("u_Depth", 1);
+                    filter->SetInt("u_GNormal", 2);
+                    filter->SetInt("u_Source", 3);
+                    filter->SetMat4("u_InvProjection", glm::inverse(projection));
+                    filter->SetFloat2("u_Texel", texel);
+                    BindTexture(3, m_GIHistory[next].Texture);
+                    glBindImageTexture(0, m_GI.Texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+                    glDispatchCompute((halfW + 15) / 16, (halfH + 15) / 16, 1);
+                    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT);
+                    glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+                }
+                else
+                {
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_GI.Framebuffer);
+                    shader->SetInt("u_Mode", 2);
+                    BindTexture(3, m_GIHistory[next].Texture);
+                    PostProcess::DrawFullscreenQuad();
+                }
                 Renderer::GetStats().PostProcessPasses += 3;
                 giDone = true;
             }

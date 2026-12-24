@@ -33,6 +33,61 @@ namespace Conqueror
             }
             return true;
         }
+
+        // The GL state the two passes touch, put back at the end of the scope
+        struct StateGuard
+        {
+            GLint Draw = 0;
+            GLint Viewport[4] = { 0, 0, 0, 0 };
+            GLboolean DepthTest = GL_FALSE, Scissor = GL_FALSE, Blend = GL_FALSE, Cull = GL_FALSE, OffsetFill = GL_FALSE, DepthMask = GL_TRUE;
+            GLint DepthFunc = GL_LESS;
+            GLint PolygonMode[2] = { GL_FILL, GL_FILL };
+            GLint Program = 0;
+            // The texture units the range pass uses (0, 1): the caller's bindings are restored
+            GLint ActiveUnit = GL_TEXTURE0;
+            GLint UnitTexture[2] = { 0, 0 };
+
+            StateGuard()
+            {
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &Draw);
+                glGetIntegerv(GL_VIEWPORT, Viewport);
+                DepthTest = glIsEnabled(GL_DEPTH_TEST);
+                Scissor = glIsEnabled(GL_SCISSOR_TEST);
+                Blend = glIsEnabled(GL_BLEND);
+                Cull = glIsEnabled(GL_CULL_FACE);
+                OffsetFill = glIsEnabled(GL_POLYGON_OFFSET_FILL);
+                glGetBooleanv(GL_DEPTH_WRITEMASK, &DepthMask);
+                glGetIntegerv(GL_DEPTH_FUNC, &DepthFunc);
+                glGetIntegerv(GL_POLYGON_MODE, PolygonMode);
+                glGetIntegerv(GL_CURRENT_PROGRAM, &Program);
+                glGetIntegerv(GL_ACTIVE_TEXTURE, &ActiveUnit);
+                for (int u = 0; u < 2; ++u)
+                {
+                    glActiveTexture((GLenum)(GL_TEXTURE0 + u));
+                    glGetIntegerv(GL_TEXTURE_BINDING_2D, &UnitTexture[u]);
+                }
+                glActiveTexture((GLenum)ActiveUnit);
+            }
+            ~StateGuard()
+            {
+                const auto set = [](GLenum what, GLboolean on) { if (on) glEnable(what); else glDisable(what); };
+                glBindTextureUnit(0, (GLuint)UnitTexture[0]);
+                glBindTextureUnit(1, (GLuint)UnitTexture[1]);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)Draw);
+                glViewport(Viewport[0], Viewport[1], Viewport[2], Viewport[3]);
+                glDepthFunc((GLenum)DepthFunc);
+                glDepthMask(DepthMask);
+                glPolygonMode(GL_FRONT_AND_BACK, (GLenum)PolygonMode[0]);
+                set(GL_DEPTH_TEST, DepthTest);
+                set(GL_SCISSOR_TEST, Scissor);
+                set(GL_BLEND, Blend);
+                set(GL_CULL_FACE, Cull);
+                set(GL_POLYGON_OFFSET_FILL, OffsetFill);
+                glUseProgram((GLuint)Program);
+            }
+            StateGuard(const StateGuard&) = delete;
+            StateGuard& operator=(const StateGuard&) = delete;
+        };
     }
 
     void ExactDepth::ShutdownShared()
@@ -87,11 +142,30 @@ namespace Conqueror
         glTextureStorage2D(m_Depth, 1, GL_DEPTH_COMPONENT32F, (GLsizei)(width * m_Factor), (GLsizei)(height * m_Factor));
         glTextureParameteri(m_Depth, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTextureParameteri(m_Depth, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        // The edge texel repeats beyond the image (the grid's 2 x 2 reads around a pixel at the edge)
+        glTextureParameteri(m_Depth, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTextureParameteri(m_Depth, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTextureParameteri(m_Depth, GL_TEXTURE_COMPARE_MODE, GL_NONE);
         glCreateFramebuffers(1, &m_DepthFramebuffer);
         glNamedFramebufferTexture(m_DepthFramebuffer, GL_DEPTH_ATTACHMENT, m_Depth, 0);
         glNamedFramebufferDrawBuffer(m_DepthFramebuffer, GL_NONE);
         glNamedFramebufferReadBuffer(m_DepthFramebuffer, GL_NONE);
+        if (glCheckNamedFramebufferStatus(m_DepthFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        {
+            Release();
+            m_Width = width;
+            m_Height = height;
+            m_Failed = true;
+            return false;
+        }
+        return true;
+    }
+
+    bool ExactDepth::EnsureRangeTargets()
+    {
+        if (m_RangeFramebuffer)
+            return true;
+        const uint32_t width = m_Width, height = m_Height;
         auto texture = [&](uint32_t& tex, GLenum format) {
             glCreateTextures(GL_TEXTURE_2D, 1, &tex);
             glTextureStorage2D(tex, 1, format, (GLsizei)width, (GLsizei)height);
@@ -112,8 +186,7 @@ namespace Conqueror
         glNamedFramebufferDrawBuffers(m_RangeFramebuffer, 2, rangeBuffers);
         colorTarget(m_Wide, m_WideFramebuffer, GL_RG32F);
         colorTarget(m_WideTmp, m_WideTmpFramebuffer, GL_RG32F);
-        if (glCheckNamedFramebufferStatus(m_DepthFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
-            || glCheckNamedFramebufferStatus(m_RangeFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
+        if (glCheckNamedFramebufferStatus(m_RangeFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
             || glCheckNamedFramebufferStatus(m_WideFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
             || glCheckNamedFramebufferStatus(m_WideTmpFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         {
@@ -126,40 +199,65 @@ namespace Conqueror
         return true;
     }
 
-    bool ExactDepth::Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                            int neighbourhoodRadius)
+    void ExactDepth::DrawRange(const glm::mat4& projection, int neighbourhoodRadius)
     {
-        if (!view || width == 0 || height == 0 || !EnsureRangeShader() || !EnsureTargets(width, height))
+        CQ_PROFILE_GPU("Exact Range");
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_RangeFramebuffer);
+        glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+        s_RangeShader->Bind();
+        s_RangeShader->SetInt("u_Mode", 0);
+        s_RangeShader->SetInt("u_Factor", m_Factor);
+        s_RangeShader->SetFloat2("u_ProjZ", ProjZ(projection));
+        glBindTextureUnit(0, m_Depth);
+        glBindTextureUnit(1, 0);   // u_RangeIn: the target itself must not stay bound (feedback loop)
+        s_RangeShader->SetInt("u_Depth", 0);
+        s_RangeShader->SetInt("u_RangeIn", 1);
+        glBindVertexArray(s_EmptyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        Renderer::GetStats().DrawCalls++;
+        if (neighbourhoodRadius > 0)
+        {
+            // (2 r + 1)^2 nearest / farthest: first horizontal, then vertical
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideTmpFramebuffer);
+            s_RangeShader->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
+            s_RangeShader->SetInt("u_Mode", 1);
+            glBindTextureUnit(1, m_Range);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideFramebuffer);
+            s_RangeShader->SetInt("u_Mode", 2);
+            glBindTextureUnit(1, m_WideTmp);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            Renderer::GetStats().DrawCalls += 2;
+        }
+        glBindVertexArray(0);
+    }
+
+    bool ExactDepth::RenderRange(const glm::mat4& projection, int neighbourhoodRadius)
+    {
+        if (!m_DepthFramebuffer || !EnsureRangeShader())
+            return false;
+        const StateGuard state;
+        if (!EnsureRangeTargets())
+            return false;
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_BLEND);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        DrawRange(projection, neighbourhoodRadius);
+        return true;
+    }
+
+    bool ExactDepth::Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
+                            int neighbourhoodRadius, bool withRange)
+    {
+        if (!view || width == 0 || height == 0 || !EnsureTargets(width, height))
+            return false;
+        if (withRange && (!EnsureRangeShader() || !EnsureRangeTargets()))
             return false;
 
-        GLint prevDraw = 0;
-        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
-        GLint prevViewport[4] = { 0, 0, 0, 0 };
-        glGetIntegerv(GL_VIEWPORT, prevViewport);
-        const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
-        const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
-        const GLboolean blend = glIsEnabled(GL_BLEND);
-        const GLboolean cull = glIsEnabled(GL_CULL_FACE);
-        const GLboolean offsetFill = glIsEnabled(GL_POLYGON_OFFSET_FILL);
-        GLboolean depthMask = GL_TRUE;
-        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
-        GLint depthFunc = GL_LESS;
-        glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
-        GLint polygonMode[2] = { GL_FILL, GL_FILL };
-        glGetIntegerv(GL_POLYGON_MODE, polygonMode);
-        GLint program = 0;
-        glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-        // The texture units the range pass uses (0, 1): the caller's bindings are restored
-        GLint activeUnit = GL_TEXTURE0;
-        glGetIntegerv(GL_ACTIVE_TEXTURE, &activeUnit);
-        GLint unitTex[2] = { 0, 0 };
-        for (int u = 0; u < 2; ++u)
-        {
-            glActiveTexture(GL_TEXTURE0 + u);
-            glGetIntegerv(GL_TEXTURE_BINDING_2D, &unitTex[u]);
-        }
-        glActiveTexture((GLenum)activeUnit);
-
+        const StateGuard state;
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_DepthFramebuffer);
         glViewport(0, 0, (GLsizei)(width * m_Factor), (GLsizei)(height * m_Factor));
         glDisable(GL_SCISSOR_TEST);
@@ -179,55 +277,8 @@ namespace Conqueror
             glClearBufferfv(GL_DEPTH, 0, &one);
             drew = Renderer3D::RenderGeometryDepth(view, viewProj);
         }
-        if (drew)
-        {
-            CQ_PROFILE_GPU("Exact Range");
-            glDisable(GL_DEPTH_TEST);
-            glDepthMask(GL_FALSE);
-            glDisable(GL_CULL_FACE);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_RangeFramebuffer);
-            glViewport(0, 0, (GLsizei)width, (GLsizei)height);
-            s_RangeShader->Bind();
-            s_RangeShader->SetInt("u_Mode", 0);
-            s_RangeShader->SetInt("u_Factor", m_Factor);
-            s_RangeShader->SetFloat2("u_ProjZ", ProjZ(projection));
-            glBindTextureUnit(0, m_Depth);
-            glBindTextureUnit(1, 0);   // u_RangeIn: the target itself must not stay bound (feedback loop)
-            s_RangeShader->SetInt("u_Depth", 0);
-            s_RangeShader->SetInt("u_RangeIn", 1);
-            glBindVertexArray(s_EmptyVAO);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-            Renderer::GetStats().DrawCalls++;
-            if (neighbourhoodRadius > 0)
-            {
-                // (2 r + 1)^2 nearest / farthest: first horizontal, then vertical
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideTmpFramebuffer);
-                s_RangeShader->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
-                s_RangeShader->SetInt("u_Mode", 1);
-                glBindTextureUnit(1, m_Range);
-                glDrawArrays(GL_TRIANGLES, 0, 3);
-                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideFramebuffer);
-                s_RangeShader->SetInt("u_Mode", 2);
-                glBindTextureUnit(1, m_WideTmp);
-                glDrawArrays(GL_TRIANGLES, 0, 3);
-                Renderer::GetStats().DrawCalls += 2;
-            }
-            glBindVertexArray(0);
-            glBindTextureUnit(0, (GLuint)unitTex[0]);
-            glBindTextureUnit(1, (GLuint)unitTex[1]);
-        }
-
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prevDraw);
-        glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
-        glDepthFunc((GLenum)depthFunc);
-        glDepthMask(depthMask);
-        glPolygonMode(GL_FRONT_AND_BACK, (GLenum)polygonMode[0]);
-        if (depthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
-        if (scissor) glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
-        if (blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
-        if (cull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
-        if (offsetFill) glEnable(GL_POLYGON_OFFSET_FILL); else glDisable(GL_POLYGON_OFFSET_FILL);
-        glUseProgram((GLuint)program);
+        if (drew && withRange)
+            DrawRange(projection, neighbourhoodRadius);
         return drew;
     }
 }
