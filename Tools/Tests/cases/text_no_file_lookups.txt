@@ -1,0 +1,13 @@
+# template: fps
+# The laptop's CPU frame (Liste 4): every text drawn without a font of its own asked the file system whether the default font's file exists, an
+# outlined text nine times per frame: 18 questions a frame for the FPS template's HUD, 0.4 ms of the frame under Wine (UI.RenderScreenSpace 0.49 ms,
+# 0.08 ms without them). While the game runs and its HUD is drawn, no text asks for a font that is loaded
+timeout 300
+wait_until 3000 layout_settled
+focus Game
+play
+wait 60
+ui font_lookups clear
+wait 120
+ui font_lookups 0
+quit

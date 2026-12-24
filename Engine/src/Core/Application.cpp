@@ -330,7 +330,10 @@ namespace Conqueror
                 UpscalerSelfTest::OnFrameEnd();
 
                 CQ_PROFILE_SAMPLE("GUI", Editor);
-                m_ImGuiLayer->Begin();
+                {
+                    CQ_PROFILE_SAMPLE("GUI.NewFrame", Editor);
+                    m_ImGuiLayer->Begin();
+                }
                 {
                     StartupTrace::Stage stage("layers ImGui build");
                     for (Layer* layer : m_LayerStack)

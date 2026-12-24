@@ -12,6 +12,7 @@
 #include FT_MODULE_H
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -26,8 +27,30 @@ namespace Conqueror
             return s_Cache;
         }
 
+        // The default font, kept while the cache is: every text without a font of its own asks for it, an outlined one nine times per frame
+        std::shared_ptr<FontAtlas>& DefaultAtlas()
+        {
+            static std::shared_ptr<FontAtlas> atlas;
+            return atlas;
+        }
+
+        // The atlas of a .cqfontasset / .cqcustomfont and when its file was last looked at
+        struct AssetAtlas
+        {
+            std::shared_ptr<FontAtlas> Atlas;
+            std::chrono::steady_clock::time_point Checked;
+        };
+        std::unordered_map<std::string, AssetAtlas>& AssetAtlases()
+        {
+            static std::unordered_map<std::string, AssetAtlas> atlases;
+            return atlases;
+        }
+
+        uint64_t s_FileLookups = 0;
+
         std::string DefaultFontPath()
         {
+            ++s_FileLookups;
             const char* candidates[] = { "Resources/Fonts/opensans/OpenSans-Regular.ttf", "../Resources/Fonts/opensans/OpenSans-Regular.ttf" };
             for (const char* c : candidates)
                 if (std::filesystem::exists(c))
@@ -355,6 +378,7 @@ namespace Conqueror
         std::shared_ptr<FontAtlas> GetFromAsset(const std::string& path, bool bitmap)
         {
             std::error_code ec;
+            ++s_FileLookups;
             const std::string file = SceneSerializer::ResolveAssetPath(path);
             const auto time = std::filesystem::last_write_time(file, ec);
             const std::string key = file + "#" + std::to_string(ec ? 0 : (long long)time.time_since_epoch().count());
@@ -407,23 +431,47 @@ namespace Conqueror
         // Localization Remaps: this font's counterpart in the active language (e.g. a CJK font for Japanese); when the language changes the next
         // draw uses it
         const std::string path = Localization::Remap(requestedPath);
-        const std::string ext = std::filesystem::path(path).extension().string();
-        if (ext == ".cqfontasset" || ext == ".cqcustomfont")
-            return GetFromAsset(path, ext == ".cqcustomfont");
+        // No file system call and no path conversion for a font that is loaded: the FPS template's HUD asked 18 times per frame whether the default
+        // font's file exists, 0.4 ms per frame under Wine
+        const bool bitmap = path.ends_with(".cqcustomfont");
+        if (bitmap || path.ends_with(".cqfontasset"))
+        {
+            const auto now = std::chrono::steady_clock::now();
+            AssetAtlas& entry = AssetAtlases()[path];
+            if (!entry.Atlas || now - entry.Checked >= std::chrono::milliseconds(100))   // a changed file is seen within 0.1 s
+            {
+                auto atlas = GetFromAsset(path, bitmap);
+                AssetAtlas& e = AssetAtlases()[path];   // (loading can ask for other fonts: the map may have grown)
+                e.Atlas = atlas;
+                e.Checked = now;
+                return atlas;
+            }
+            return entry.Atlas;
+        }
+        if (path.empty() && DefaultAtlas())
+            return DefaultAtlas();
         std::string key = path.empty() ? DefaultFontPath() : path;
         auto& cache = Cache();
         auto it = cache.find(key);
-        if (it != cache.end())
-            return it->second;
-        auto atlas = std::make_shared<FontAtlas>(key);
-        if (!atlas->IsValid() && !path.empty())
-            return Get(""); // invalid font: fall back to the default
-        cache[key] = atlas;
+        std::shared_ptr<FontAtlas> atlas = it != cache.end() ? it->second : nullptr;
+        if (!atlas)
+        {
+            atlas = std::make_shared<FontAtlas>(key);
+            if (!atlas->IsValid() && !path.empty())
+                return Get(""); // invalid font: fall back to the default
+            cache[key] = atlas;
+        }
+        if (path.empty() && atlas->IsValid())
+            DefaultAtlas() = atlas;
         return atlas;
     }
 
+    uint64_t FontAtlas::GetFileLookups() { return s_FileLookups; }
+
     void FontAtlas::ShutdownAll()
     {
+        DefaultAtlas().reset();
+        AssetAtlases().clear();
         Cache().clear();
     }
 

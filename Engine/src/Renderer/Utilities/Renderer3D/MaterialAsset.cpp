@@ -246,16 +246,17 @@ namespace Conqueror
             return k.rfind(pk + "/", 0) == 0;
         }
 
-        int CheckFileChanges()
+        int CheckFileChanges(int slice, int slices)
         {
+            const auto mine = [&](const std::string& key) { return slices <= 1 || (int)(std::hash<std::string>{}(key) % (size_t)slices) == slice; };
             std::vector<std::string> changed;
             for (auto& [key, entry] : Cache())
             {
+                if (!mine(key))
+                    continue;
                 std::error_code ec;
-                if (!std::filesystem::exists(key, ec))
-                    continue;   // deleted: the last loaded state stays
-                auto t = MTime(key);
-                if (t == entry.Time)
+                const auto t = std::filesystem::last_write_time(key, ec);
+                if (ec || t == entry.Time)   // (an error: deleted, the last loaded state stays)
                     continue;
                 entry.Time = t;
                 if (ReloadInPlace(key, entry))
@@ -266,7 +267,7 @@ namespace Conqueror
             }
             // Recompile if the code shader (.cqsh) file changed (Unity: the materials update when the shader is saved)
             for (auto& [key, entry] : Cache())
-                if (entry.Mat && !entry.Mat->ShaderPath.empty() && entry.Mat->MaterialShader && entry.Mat->MaterialShader->IsSourceModified())
+                if (mine(key) && entry.Mat && !entry.Mat->ShaderPath.empty() && entry.Mat->MaterialShader && entry.Mat->MaterialShader->IsSourceModified())
                     entry.Mat->LoadShaderFile();
             const int count = (int)changed.size();
             if (count)

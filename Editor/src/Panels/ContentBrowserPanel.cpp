@@ -328,11 +328,14 @@ namespace Conqueror::Editor
         if (!force && !m_Dirty && m_EntriesDirectory == m_CurrentDirectory && now - m_LastRefresh < std::chrono::milliseconds(1000))
             return;
 
+        ++m_ListingEpoch;
+        // A change made in the editor or another folder: the whole tree at once. The look once a second: a few folders per frame
+        if (force || m_Dirty || m_EntriesDirectory != m_CurrentDirectory)
+            m_TreeForcedEpoch = m_ListingEpoch;
         m_Entries.clear();
         m_EntriesDirectory = m_CurrentDirectory;
         m_LastRefresh = now;
         m_Dirty = false;
-        ++m_ListingEpoch;
         ++m_FileSystemReads;
 
         std::error_code ec;
@@ -469,8 +472,13 @@ namespace Conqueror::Editor
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0.12f));
         ImGui::BeginChild("##FolderTree", ImVec2(m_TreeWidth, height), ImGuiChildFlags_None);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 3.0f));
-        DrawFolderTree(m_BaseDirectory / "Assets", 0);
-        DrawFolderTree(m_BaseDirectory / "Packages", 0);
+        m_CurrentKey = m_CurrentDirectory.string();
+        m_TreeReadsLeft = 1 + (int)m_TreeCache.size() / 20;   // (all of them within 20 frames)
+        for (const char* root : { "Assets", "Packages" })
+        {
+            const fs::path dir = m_BaseDirectory / root;
+            DrawFolderTree(dir, dir.string(), 0);
+        }
         ImGui::PopStyleVar();
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -629,18 +637,19 @@ namespace Conqueror::Editor
         ImGui::PopStyleVar(2);
     }
 
-    void ContentBrowserPanel::DrawFolderTree(const fs::path& path, int depth)
+    void ContentBrowserPanel::DrawFolderTree(const fs::path& path, const std::string& self, int depth)
     {
         std::error_code ec;
         if (depth > 32)
             return;
         // The node's subfolders, read with the listing's cadence (TreeDir)
-        TreeDir& node = m_TreeCache[path.string()];
-        if (node.Epoch != m_ListingEpoch)
+        TreeDir& node = m_TreeCache[self];
+        if (node.Epoch < m_TreeForcedEpoch || (node.Epoch != m_ListingEpoch && m_TreeReadsLeft > 0))
         {
+            --m_TreeReadsLeft;
             node.Epoch = m_ListingEpoch;
             ++m_FileSystemReads;
-            node.Subdirs.clear();
+            std::vector<fs::path> found;
             node.IsDirectory = fs::is_directory(path, ec);
             if (node.IsDirectory)
             {
@@ -649,9 +658,9 @@ namespace Conqueror::Editor
                 {
                     std::error_code ec2;
                     if (it->is_directory(ec2) && !IsHidden(it->path()))
-                        node.Subdirs.push_back(it->path());
+                        found.push_back(it->path());
                 }
-                std::sort(node.Subdirs.begin(), node.Subdirs.end(), [](const fs::path& a, const fs::path& b) {
+                std::sort(found.begin(), found.end(), [](const fs::path& a, const fs::path& b) {
                     return ToLower(a.filename().string()) < ToLower(b.filename().string());
                 });
                 // The project Packages folder: the engine packages are listed here too (like Unity's built-in packages, not
@@ -659,32 +668,44 @@ namespace Conqueror::Editor
                 if (depth == 0 && path == m_BaseDirectory / "Packages")
                     for (fs::directory_iterator it(EnginePackagesDir(), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec))
                         if (std::error_code ec2; it->is_directory(ec2))
-                            node.Subdirs.push_back(it->path());
+                            found.push_back(it->path());
             }
+            auto children = std::make_shared<std::vector<TreeChild>>();
+            for (fs::path& p : found)
+            {
+                std::string key = p.string();
+                children->push_back({ std::move(p), std::move(key) });
+            }
+            node.Subdirs = std::move(children);
+            // What the row shows (every frame these path operations took most of the panel's time)
+            node.ReadOnly = IsReadOnly(path);
+            node.PackageRoot = node.ReadOnly && path.parent_path() == EnginePackagesDir();
+            node.Label = node.PackageRoot ? "Conqueror " + path.filename().string() : path.filename().string();
         }
         if (!node.IsDirectory)
             return;
-        const std::vector<fs::path> subdirs = node.Subdirs;
+        const std::shared_ptr<const std::vector<TreeChild>> subdirs = node.Subdirs;
+        const bool readOnly = node.ReadOnly, packageRoot = node.PackageRoot;
+        const std::string label = node.Label;
 
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth |
                                    ImGuiTreeNodeFlags_FramePadding;
-        if (path == m_CurrentDirectory)
+        // (the same folder can be written with the other separator: then the paths are compared)
+        if (self == m_CurrentKey || (self.size() == m_CurrentKey.size() && path == m_CurrentDirectory))
             flags |= ImGuiTreeNodeFlags_Selected;
-        if (subdirs.empty())
+        if (subdirs->empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
         if (depth == 0)
             flags |= ImGuiTreeNodeFlags_DefaultOpen;
 
         // Keep the ancestors of the current folder open
-        std::string cur = m_CurrentDirectory.string(), self = path.string();
-        if (cur.size() > self.size() && cur.compare(0, self.size(), self) == 0)
+        if (m_CurrentKey.size() > self.size() && m_CurrentKey.compare(0, self.size(), self) == 0)
             ImGui::SetNextItemOpen(true, ImGuiCond_Always);
 
         bool opened = ImGui::TreeNodeEx(self.c_str(), flags, "%s", "");
         const ImVec2 min = ImGui::GetItemRectMin();
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
             NavigateTo(path);
-        const bool readOnly = IsReadOnly(path);
         if (!readOnly && ImGui::BeginDragDropTarget())
         {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
@@ -693,7 +714,7 @@ namespace Conqueror::Editor
                 CreatePrefabFrom(*(const Entity*)payload->Data, path);
             ImGui::EndDragDropTarget();
         }
-        if (readOnly && path.parent_path() == EnginePackagesDir() && ImGui::IsItemHovered())
+        if (packageRoot && ImGui::IsItemHovered())
             ImGui::SetTooltip("Built-in package (read-only)");
         // A file dragged from the file manager and dropped onto a folder in the tree goes into that folder (like the Unity Project
         // window). Since the tree is drawn before the contents, the contents section does not erase this info this frame
@@ -707,20 +728,26 @@ namespace Conqueror::Editor
         ImDrawList* dl = ImGui::GetWindowDrawList();
         float x = min.x + ImGui::GetTreeNodeToLabelSpacing();
         float y = min.y + ImGui::GetStyle().FramePadding.y;
-        const bool packageRoot = readOnly && path.parent_path() == EnginePackagesDir();
-        const char* icon = depth == 0 ? (path.filename() == "Packages" ? ICON_FA_BOX_OPEN : ICON_FA_FOLDER_TREE)
+        const char* icon = depth == 0 ? (label == "Packages" ? ICON_FA_BOX_OPEN : ICON_FA_FOLDER_TREE)
                          : packageRoot ? ICON_FA_BOX
-                                       : (opened && !subdirs.empty() ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
+                                       : (opened && !subdirs->empty() ? ICON_FA_FOLDER_OPEN : ICON_FA_FOLDER);
         dl->AddText(ImVec2(x, y), packageRoot ? IM_COL32(150, 190, 240, 255) : IM_COL32(232, 184, 76, 255), icon);
-        const std::string label = packageRoot ? "Conqueror " + path.filename().string() : path.filename().string();
         dl->AddText(ImVec2(x + ImGui::GetFontSize() * 1.45f, y), ImGui::GetColorU32(readOnly ? ImGuiCol_TextDisabled : ImGuiCol_Text), label.c_str());
 
         if (opened)
         {
-            for (auto& sub : subdirs)
-                DrawFolderTree(sub, depth + 1);
+            for (const TreeChild& sub : *subdirs)
+                DrawFolderTree(sub.Path, sub.Key, depth + 1);
             ImGui::TreePop();
         }
+    }
+
+    bool ContentBrowserPanel::TreeLists(const fs::path& folder) const
+    {
+        const auto it = m_TreeCache.find(folder.parent_path().string());
+        if (it == m_TreeCache.end() || !it->second.IsDirectory)
+            return false;
+        return std::any_of(it->second.Subdirs->begin(), it->second.Subdirs->end(), [&](const TreeChild& c) { return c.Path == folder; });
     }
 
     void ContentBrowserPanel::DrawContent()

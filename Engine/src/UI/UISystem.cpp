@@ -1,4 +1,5 @@
 #include "UI/UIControls.h"
+#include "Core/Profiling/FrameProfiler.h"
 #include "UI/UIExtras.h"
 #include "Core/Localization/Localization.h"
 #include "UISystem.h"
@@ -3025,7 +3026,10 @@ namespace Conqueror
             if (canvas.GetComponent<CanvasComponent>().Mode == CanvasComponent::RenderMode::WorldSpace)
                 continue;
             float scale = ComputeScaleFactor(canvas, screenSize);
-            BuildItems(scene, canvas, CanvasSize(canvas, screenSize), items);
+            {
+                CQ_PROFILE_SAMPLE("UI.Layout", UI);
+                BuildItems(scene, canvas, CanvasSize(canvas, screenSize), items);
+            }
             glm::mat4 toPx = glm::scale(glm::mat4(1.0f), glm::vec3(scale, scale, 1.0f));
             Renderer2D::BeginScene(ortho * toPx, false);
             Renderer2D::SetOutputMode(0);

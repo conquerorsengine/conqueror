@@ -101,15 +101,22 @@ namespace Conqueror
         // The file the texture was loaded from: like the loader, first the crunched "<image>.crn" (the only source in a
         // game build and in a project whose original image was removed), otherwise the image itself; empty if neither
         // exists (the file was deleted)
-        std::string SourceFile(const std::string& path)
+        std::string SourceFile(const std::string& path, std::filesystem::file_time_type* time = nullptr)
         {
             std::error_code ec;
             std::string crn = path + ".crn";
             if (std::filesystem::is_regular_file(crn, ec))
+            {
+                if (time)
+                    *time = std::filesystem::last_write_time(crn, ec);
                 return crn;
-            if (std::filesystem::exists(path, ec))
-                return path;
-            return {};
+            }
+            const auto t = std::filesystem::last_write_time(path, ec);   // one question to the file system: is it there, and since when
+            if (ec)
+                return {};
+            if (time)
+                *time = t;
+            return path;
         }
         void Watch(const std::shared_ptr<Texture2D>& tex)
         {
@@ -124,7 +131,7 @@ namespace Conqueror
         }
     }
 
-    int Texture2D::CheckFileChanges()
+    int Texture2D::CheckFileChanges(int slice, int slices)
     {
         int changed = 0;
         auto& watched = Watched();
@@ -136,8 +143,13 @@ namespace Conqueror
                 it = watched.erase(it);
                 continue;
             }
-            std::error_code ec;
-            const std::string source = SourceFile(it->first);
+            if (slices > 1 && (int)(std::hash<std::string>{}(it->first) % (size_t)slices) != slice)
+            {
+                ++it;
+                continue;
+            }
+            std::filesystem::file_time_type time{};
+            const std::string source = SourceFile(it->first, &time);
             const bool exists = !source.empty();
             if (!exists)
             {
@@ -150,11 +162,10 @@ namespace Conqueror
             }
             else
             {
-                const auto time = std::filesystem::last_write_time(source, ec);
                 // Also reload if the source changed (the image was removed and there is a .crn next to it,
                 // or the .crn was deleted)
                 const bool switched = source != it->second.Source;
-                if (!ec && (it->second.Missing || switched || time != it->second.Time))
+                if (time != std::filesystem::file_time_type::min() && (it->second.Missing || switched || time != it->second.Time))
                 {
                     // Do not read while the file is being written: load if the time is the same at
                     // the next check too

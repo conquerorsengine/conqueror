@@ -79,7 +79,7 @@ namespace Conqueror
         static bool ReloadFromDisk(const std::string& path);
         // Checks the source files of the loaded textures (the editor calls it): a changed file is reloaded in place,
         // the texture of a deleted file goes empty, a file that comes back is reloaded. The number of changed textures
-        static int CheckFileChanges();
+        static int CheckFileChanges(int slice = 0, int slices = 1);   // only the files of one slice (a file always has the same one): spreads the work over frames
         static std::unordered_map<std::string, std::weak_ptr<Texture2D>>& GetCache() { return s_Cache; }
 
     private:

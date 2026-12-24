@@ -1,4 +1,5 @@
 #include "Renderer/PostProcess.h"
+#include "Core/Profiling/FrameProfiler.h"
 #include "Renderer2D.h"
 #include "Renderer.h"
 #include "DrawBufferGuard.h"
@@ -205,6 +206,7 @@ namespace Conqueror
     {
         if (s_Data.IndexCount == 0 || !s_Data.TextureShader)
             return;
+        CQ_PROFILE_SAMPLE("Render.2D.Flush", Rendering);
 
         s_Data.QuadVertexBuffer->SetData(s_Data.Vertices.data(), (uint32_t)(s_Data.Vertices.size() * sizeof(QuadVertex)));
         for (uint32_t i = 0; i < s_Data.TextureSlotIndex; ++i)

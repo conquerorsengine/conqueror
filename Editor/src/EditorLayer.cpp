@@ -26,6 +26,7 @@
 #include "Core/Utils/LoadingProgress.h"
 #include "LoadingScreen.h"
 #include "Panels/ModuleInstaller.h"
+#include "UI/FontAtlas.h"
 #include "UI/UIWidget.h"
 #include "Timeline/TimelineSystem.h"
 #include "Panels/PaletteCategories.h"
@@ -1796,13 +1797,20 @@ namespace Conqueror::Editor
         // Images changed / deleted on disk (Unity / Unreal reimport): since the scene, the Sprite Renderer and the
         // thumbnails use the same texture object, they all update together
         {
-            static auto s_LastTextureCheck = std::chrono::steady_clock::now();
+            // Every file twice a second, spread over the frames: all of them in one frame (96 questions to the file system in the FPS template)
+            // made that frame 2 ms longer under Wine
+            constexpr int kSlices = 25;
+            static auto s_LastSlice = std::chrono::steady_clock::now();
+            static int s_Slice = 0;
             const auto now = std::chrono::steady_clock::now();
-            if (now - s_LastTextureCheck > std::chrono::milliseconds(500))
+            int due = (int)std::min<long long>((now - s_LastSlice) / std::chrono::milliseconds(500 / kSlices), kSlices);
+            if (due > 0)
+                s_LastSlice = due == kSlices ? now : s_LastSlice + std::chrono::milliseconds(500 / kSlices) * due;
+            for (; due > 0; --due)
             {
-                s_LastTextureCheck = now;
-                Texture2D::CheckFileChanges();
-                MaterialAsset::CheckFileChanges();   // If a .cqmat changed outside, refresh it in place
+                Texture2D::CheckFileChanges(s_Slice, kSlices);
+                MaterialAsset::CheckFileChanges(s_Slice, kSlices);   // If a .cqmat changed outside, refresh it in place
+                s_Slice = (s_Slice + 1) % kSlices;
             }
         }
         // Edited material assets: to disk when the drag ends
@@ -2161,7 +2169,10 @@ namespace Conqueror::Editor
         }
 
         UpdatePrefabStage(ImGui::GetIO().DeltaTime);
-        SetupDockspace();
+        {
+            CQ_PROFILE_SAMPLE("GUI.DockSpace", Editor);
+            SetupDockspace();
+        }
         {
             CQ_PROFILE_SAMPLE("GUI.MenuBar", Editor);
             RenderMenuBar();
@@ -2170,7 +2181,10 @@ namespace Conqueror::Editor
             CQ_PROFILE_SAMPLE("GUI.Toolbar", Editor);
             RenderToolbar();
         }
-        RenderPanels();
+        {
+            CQ_PROFILE_SAMPLE("GUI.Panels", Editor);   // (own: what no panel's row names)
+            RenderPanels();
+        }
         HandleKeyboardShortcuts();
         UpdateStartupPresent();
     }
@@ -9688,7 +9702,25 @@ namespace Conqueror::Editor
             // ui click <name>   (a real mouse click in the Game view)
             // ui drag <name> dx dy   (drag from the element's middle by screen pixels)
             // ui expect_rect <name> <x|y|w|h> <v | >v | <v>   ui expect_value <name> <v | >v | <v>   ui expect_selected <name|none>
+            // ui font_lookups <clear | most allowed>   (how often drawing text asked the file system for a font since the clear)
             if (a.size() < 3 || !m_ActiveScene) { err = "ui create|click|drag|dump|expect_rect|expect_value|expect_selected ..."; return false; }
+            static uint64_t s_FontLookups = 0;
+            if (a[1] == "font_lookups")
+            {
+                const uint64_t n = FontAtlas::GetFileLookups() - s_FontLookups;
+                if (a[2] == "clear")
+                {
+                    s_FontLookups = FontAtlas::GetFileLookups();
+                    return true;
+                }
+                Automation::Report("UI font file lookups " + std::to_string(n));
+                if (n > std::stoull(a[2]))
+                {
+                    err = std::to_string(n) + " font lookups in the file system";
+                    return false;
+                }
+                return true;
+            }
             auto find = [&](const std::string& name) {
                 Entity found{};
                 m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == name) found = Entity{ id, m_ActiveScene.get() }; });
@@ -10443,6 +10475,7 @@ namespace Conqueror::Editor
         // content copy|cut <path> | paste <folder> | refs <path> | deps <path> | scene_refs <path> | expect_results <N>
         //   | export <output.cqpackage> <paths...> | import <package> | reimport <path> | reimport_all | properties <path>
         //   | extract <model> | additive <scene> | exists <path> <0|1> | select <path>
+        //   | scan_mark | expect_scans <max> | expect_scan_rate <max per second> | expect_tree <folder> <0|1>
         // The Content Browser context menu operations themselves (without the file dialogs); the paths may be project-relative
         Automation::RegisterCommand("content", [this](const Args& a, std::string& err) {
             if (a.size() < 2 || !m_ContentBrowserPanel) { err = "content <command> ..."; return false; }
@@ -10463,6 +10496,13 @@ namespace Conqueror::Editor
                 const uint64_t reads = cb.GetFileSystemReads(), limit = (uint64_t)std::stoull(a[2]);
                 Automation::Report("CONTENT file system reads " + std::to_string(reads));
                 if (reads > limit) { err = "file system reads " + std::to_string(reads) + " > " + a[2]; return false; }
+                return true;
+            }
+            // content expect_tree <folder> <0|1>: the folder tree has a row for the folder (its parent is open in the tree)
+            if (op == "expect_tree" && a.size() > 3)
+            {
+                const bool listed = cb.TreeLists(abs(a[2]));
+                if (listed != (a[3] == "1")) { err = a[2] + (listed ? " is in the folder tree" : " is not in the folder tree"); return false; }
                 return true;
             }
             if (op == "expect_scan_rate" && a.size() > 2)

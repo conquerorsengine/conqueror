@@ -56,6 +56,8 @@ namespace Conqueror
         // Empty path: the default (OpenSans Regular)
         static std::shared_ptr<FontAtlas> Get(const std::string& path = "");
         static void ShutdownAll();
+        // How often Get had to ask the file system (automation: none while a loaded font is drawn)
+        static uint64_t GetFileLookups();
 
         bool IsValid() const { return m_Face != nullptr || m_Bitmap != nullptr; }
         // Bitmap font: not SDF, the texture is drawn as it is

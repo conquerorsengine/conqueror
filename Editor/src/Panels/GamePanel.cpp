@@ -256,7 +256,10 @@ namespace Conqueror::Editor
             const uint32_t sceneWidth = pixelView.Active ? pixelView.RenderWidth : width;
             const uint32_t sceneHeight = pixelView.Active ? pixelView.RenderHeight : height;
 
-            m_PostStack.BeginScene(sceneWidth, sceneHeight);
+            {
+                CQ_PROFILE_SAMPLE("Game.BeginScene", Rendering);
+                m_PostStack.BeginScene(sceneWidth, sceneHeight);
+            }
             // The background colour from the camera's Background setting (Unity: orthographic
             // camera = solid blue)
             glm::vec3 bgSrgb = m_Context ? m_Context->ResolveCameraBackground(m_Context->GetPrimaryCameraEntity()).Color : glm::vec3(0.1f);
@@ -317,8 +320,11 @@ namespace Conqueror::Editor
                 }
             }
 
-            GameViewModes::EndScene();
-            m_PostStack.EndScene();
+            {
+                CQ_PROFILE_SAMPLE("Game.EndScene", Rendering);
+                GameViewModes::EndScene();
+                m_PostStack.EndScene();
+            }
 
             m_Framebuffer->Bind();
             RenderCommand::SetViewport(0, 0, width, height);
@@ -384,6 +390,7 @@ namespace Conqueror::Editor
                 // new size)
                 if (!renderOnly)
                 {
+                    CQ_PROFILE_SAMPLE("UI.Update", UI);
                     UIInputState input = isPlaying ? m_UIInput : UIInputState{};
                     UISystem::Update(*m_Context, { (float)width, (float)height }, input, ts.GetSeconds());
                     m_UIInput.MousePressed = m_UIInput.MouseReleased = false;
@@ -393,6 +400,7 @@ namespace Conqueror::Editor
                     m_UIInput.Left = m_UIInput.Right = m_UIInput.Home = m_UIInput.End = false;
                     m_UIInput.Up = m_UIInput.Down = m_UIInput.Space = false;
                 }
+                CQ_PROFILE_SAMPLE("UI.RenderScreenSpace", UI);
                 UISystem::RenderScreenSpace(*m_Context, { (float)width, (float)height });
             }
 

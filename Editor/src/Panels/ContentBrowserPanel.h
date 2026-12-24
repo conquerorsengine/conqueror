@@ -29,6 +29,7 @@ namespace Conqueror::Editor
     public:
         uint64_t GetFileSystemReads() const { return m_FileSystemReads; }
         void ResetFileSystemReads() { m_FileSystemReads = 0; }
+        bool TreeLists(const std::filesystem::path& folder) const;   // automation: the folder tree has a row for this folder (its parent is open)
         ContentBrowserPanel();
         ~ContentBrowserPanel() = default;
 
@@ -133,7 +134,7 @@ namespace Conqueror::Editor
         };
 
         void DrawToolbar();
-        void DrawFolderTree(const std::filesystem::path& path, int depth);
+        void DrawFolderTree(const std::filesystem::path& path, const std::string& self, int depth);
         void DrawContent();
         void DrawGridItem(const Entry& entry, float thumb);
         void DrawSliceItem(const Entry& entry, const SpriteDef& slice, float thumb);
@@ -230,13 +231,19 @@ namespace Conqueror::Editor
         // Liste 4 (the laptop's CPU frame): what the panel read from the file system every frame (~100 calls a frame on an idle editor: every
         // folder card opened its folder, every tree node listed its folder) is read once a second with the listing, and at once after a file
         // operation in the panel (m_Dirty) or a new search
+        struct TreeChild { std::filesystem::path Path; std::string Key; };   // Key: Path as text (converting it every frame is slow on Windows)
         struct TreeDir
         {
-            std::vector<std::filesystem::path> Subdirs;
+            std::shared_ptr<const std::vector<TreeChild>> Subdirs = std::make_shared<std::vector<TreeChild>>();   // (drawing keeps it while a click changes the tree)
+            std::string Label;
+            bool ReadOnly = false, PackageRoot = false;
             bool IsDirectory = false;
             uint64_t Epoch = 0;
         };
         std::unordered_map<std::string, TreeDir> m_TreeCache;
+        std::string m_CurrentKey;   // m_CurrentDirectory as text, this frame
+        uint64_t m_TreeForcedEpoch = 1;   // folders read before this one are read again at once; later ones a few per frame
+        int m_TreeReadsLeft = 0;
         uint64_t m_ListingEpoch = 1;   // advances with every listing refresh: tree nodes read before it are read again
         bool m_CurrentExists = true;
         std::string m_SearchCacheFilter;

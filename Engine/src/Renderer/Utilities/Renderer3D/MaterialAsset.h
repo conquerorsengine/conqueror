@@ -27,7 +27,7 @@ namespace Conqueror
         CQ_API std::string PathOf(const Material* material);
         // Reloads the material files changed on disk in place (the editor calls it); the number
         // changed
-        CQ_API int CheckFileChanges();
+        CQ_API int CheckFileChanges(int slice = 0, int slices = 1);   // only the files of one slice, as Texture2D::CheckFileChanges
 
         // The file was moved / renamed: the cache key and the variants' parent path are updated
         CQ_API void OnFileMoved(const std::string& from, const std::string& to);
