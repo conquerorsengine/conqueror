@@ -249,7 +249,7 @@ namespace Conqueror
     }
 
     FontAtlas::FontAtlas(const std::string& path, const Options& options)
-        : m_Path(path), m_LineSpacing(options.LineSpacing)
+        : m_LineSpacing(options.LineSpacing), m_Path(path)
     {
         InitFace(path);
         if (!m_Face)

@@ -2850,7 +2850,8 @@ namespace Conqueror::CQS
         double a = m->Entries.count("a") ? m->Entries["a"].ToNumber() : 1.0;
         glm::vec3 hsl = Math::RGBToHSL(glm::vec3(r, g, b));
         auto* res = new CQSMapObject();
-        res->Entries["h"] = Value::MakeFloat(hsl.x);   // degrees, like ColorRGBToHSV res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
+        res->Entries["h"] = Value::MakeFloat(hsl.x);   // degrees, like ColorRGBToHSV
+        res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::ColorHSLToRGB(int argCount, Value* args)
@@ -4007,7 +4008,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 5: SYSTEM INFO
     // ════════════════════════════════════════
-    Value CQSNativeBridge::SysUptime(int argCount, Value* args)
+    Value CQSNativeBridge::SysUptime(int, Value*)
     {
         return Value::MakeFloat(TimeManager::GetTime());
     }
@@ -4016,7 +4017,7 @@ namespace Conqueror::CQS
         (void)argCount; (void)args;
         return Value::MakeInt(Platform::GetProcessID());
     }
-    Value CQSNativeBridge::SysThreadID(int argCount, Value* args)
+    Value CQSNativeBridge::SysThreadID(int, Value*)
     {
         std::hash<std::thread::id> hasher;
         return Value::MakeInt((long long)hasher(std::this_thread::get_id()));
@@ -4059,7 +4060,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 6: DATE & TIME
     // ════════════════════════════════════════
-    Value CQSNativeBridge::TimeNow(int argCount, Value* args)
+    Value CQSNativeBridge::TimeNow(int, Value*)
     {
         return Value::MakeFloat(DateUtils::NowMs() / 1000.0);
     }
@@ -4093,7 +4094,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 6: MATRIX MATH
     // ════════════════════════════════════════
-    Value CQSNativeBridge::Mat4Create(int argCount, Value* args)
+    Value CQSNativeBridge::Mat4Create(int, Value*)
     {
         // A list of 16 numbers like every other Mat4 function takes and returns (it used to be a map no other function accepted)
         return Mat4ToValue(Math::Mat4Identity());
@@ -4306,7 +4307,7 @@ namespace Conqueror::CQS
         }
         return Value::MakeObject(res);
     }
-    Value CQSNativeBridge::RandomColor(int argCount, Value* args)
+    Value CQSNativeBridge::RandomColor(int, Value*)
     {
         auto* map = new CQSMapObject();
         map->Entries["r"] = Value::MakeFloat(Math::Random::Float());
@@ -4315,7 +4316,7 @@ namespace Conqueror::CQS
         map->Entries["a"] = Value::MakeFloat(1.0);
         return Value::MakeObject(map);
     }
-    Value CQSNativeBridge::RandomUnitVec2(int argCount, Value* args)
+    Value CQSNativeBridge::RandomUnitVec2(int, Value*)
     {
         double theta = Math::Random::Float(0.0f, 2.0f * 3.1415926535f);
         auto* res = new CQSMapObject();
@@ -4546,7 +4547,7 @@ namespace Conqueror::CQS
         if(argCount < 3 || !args[0].IsList() || !args[1].IsNumber()) return Value::MakeNull();
         int idx = args[1].ToNumber();
         auto& els = args[0].AsList()->Elements;
-        if(idx >= 0 && idx <= els.size()) els.insert(els.begin() + idx, args[2]);
+        if(idx >= 0 && (size_t)idx <= els.size()) els.insert(els.begin() + idx, args[2]);
         return Value::MakeNull();
     }
     Value CQSNativeBridge::ListSortAscending(int argCount, Value* args) {
@@ -4645,12 +4646,12 @@ namespace Conqueror::CQS
     }
 
     // ── Matrix 3x3 ──
-    Value CQSNativeBridge::Mat3Create(int argCount, Value* args) {
+    Value CQSNativeBridge::Mat3Create(int, Value*) {
         auto* map = new CQSMapObject();
         for(int i=0; i<9; i++) map->Entries["m"+std::to_string(i)] = Value::MakeFloat(0.0);
         return Value::MakeObject(map);
     }
-    Value CQSNativeBridge::Mat3Identity(int argCount, Value* args) {
+    Value CQSNativeBridge::Mat3Identity(int, Value*) {
         auto* map = new CQSMapObject();
         auto m = Math::Mat3Identity();
         for(int i=0; i<9; i++) map->Entries["m"+std::to_string(i)] = Value::MakeFloat(m[i]);
@@ -4686,7 +4687,7 @@ namespace Conqueror::CQS
     }
 
     // ── Quaternion Math ──
-    Value CQSNativeBridge::QuatIdentity(int argCount, Value* args) {
+    Value CQSNativeBridge::QuatIdentity(int, Value*) {
         auto* map = new CQSMapObject();
         map->Entries["x"] = Value::MakeFloat(0); map->Entries["y"] = Value::MakeFloat(0); map->Entries["z"] = Value::MakeFloat(0); map->Entries["w"] = Value::MakeFloat(1);
         return Value::MakeObject(map);
@@ -4891,7 +4892,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         uint8_t val = (uint8_t)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset < s_Buffers[id].size()) {
             s_Buffers[id][offset] = val;
             return Value::MakeBool(true);
         }
@@ -4901,7 +4902,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset < s_Buffers[id].size()) {
             return Value::MakeInt(s_Buffers[id][offset]);
         }
         return Value::MakeNull();
@@ -4911,7 +4912,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         int32_t val = (int32_t)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             memcpy(&s_Buffers[id][offset], &val, sizeof(int32_t));
             return Value::MakeBool(true);
         }
@@ -4921,7 +4922,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             int32_t val;
             memcpy(&val, &s_Buffers[id][offset], sizeof(int32_t));
             return Value::MakeInt(val);
@@ -4933,7 +4934,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         float val = (float)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             memcpy(&s_Buffers[id][offset], &val, sizeof(float));
             return Value::MakeBool(true);
         }
@@ -4943,7 +4944,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             float val;
             memcpy(&val, &s_Buffers[id][offset], sizeof(float));
             return Value::MakeFloat(val);

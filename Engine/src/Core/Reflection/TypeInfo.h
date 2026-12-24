@@ -83,7 +83,7 @@ namespace Conqueror::Reflection
     class CQ_API PropertyInfo
     {
     public:
-        PropertyInfo() : TypeIndex(typeid(void)), Offset(0), Size(0), Type(PropertyType::Unknown), Flags(PropertyFlags::None) {}
+        PropertyInfo() : Type(PropertyType::Unknown), TypeIndex(typeid(void)), Offset(0), Size(0), Flags(PropertyFlags::None) {}
         
         std::string Name;
         PropertyType Type;
@@ -240,7 +240,7 @@ namespace Conqueror::Reflection
         }
         
         template<typename... Args>
-        TypeRegistrar& Method(const std::string& name, auto (T::*method)(Args...))
+        TypeRegistrar& Method(const std::string& name, auto (T::*/*method*/)(Args...))
         {
             MethodInfo methodInfo;
             methodInfo.Name = name;

@@ -1841,7 +1841,7 @@ namespace Conqueror
         };
         OnScreenKeyboard s_Osk;
 
-        bool OskWanted(bool fromGamepad)
+        bool OskWanted([[maybe_unused]] bool fromGamepad)
         {
             if (s_Osk.Mode == 2)
                 return false;

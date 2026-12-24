@@ -45,7 +45,7 @@ namespace Conqueror::AI
             }
         }
 
-        m_History.push_back({ "system", AIPromptContext::GetSystemPrompt(), "", "" });
+        m_History.push_back({ "system", AIPromptContext::GetSystemPrompt(), "", "", "" });
         m_Initialized = true;
     }
 
@@ -177,7 +177,7 @@ namespace Conqueror::AI
     {
         m_History.clear();
         m_ToolLogs.clear();
-        m_History.push_back({ "system", AIPromptContext::GetSystemPrompt(), "", "" });
+        m_History.push_back({ "system", AIPromptContext::GetSystemPrompt(), "", "", "" });
     }
 
     void AIManager::Update()

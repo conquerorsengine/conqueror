@@ -975,7 +975,7 @@ namespace Conqueror::CQS
             {
                 m_Line = f->Line;
                 bool isList = false;
-                Value def = DefaultValueForType(f->TypeName, isList);
+                DefaultValueForType(f->TypeName, isList);   // only for isList
                 if (f->Initializer)
                     CompileExpr(f->Initializer);
                 else if (isList)

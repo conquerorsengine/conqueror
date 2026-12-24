@@ -31,7 +31,7 @@ namespace Conqueror
         const std::string& GetName() const { return m_Name; }
         // For targets from an asset the path = the asset file (a saved scene / material loads the asset when
         // reopened)
-        void SetPath(const std::string& path) { m_Path = path; }
+        void SetPath(const std::string& path) override { m_Path = path; }
         // Reallocate if the size differs (the contents turn black)
         void Resize(uint32_t width, uint32_t height);
         // The framebuffer drawing into this texture (the tone-mapping resolve writes here)

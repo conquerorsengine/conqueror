@@ -44,14 +44,14 @@ endforeach()
 if(MSVC)
     # /utf-8: the sources are UTF-8 (non-ASCII text, icon characters); /bigobj: large translation units (EditorLayer,
     # SceneSerializer)
-    add_compile_options(/W4 /WX- /MP /utf-8 /bigobj)
+    # The warning level /W4 is set below, after the external libraries
+    add_compile_options(/WX- /MP /utf-8 /bigobj)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     # Shipped games come from the same build: -march=native gives "illegal instruction" on other CPUs. The
     # default is a portable base (x86-64-v2: SSE4.2/POPCNT, every CPU since 2009); the native setting is
     # optional.
     option(CQ_NATIVE_ARCH "Optimize for this machine's CPU only (-march=native)" OFF)
-    add_compile_options(-Wall -Wextra -Wpedantic)
     if(CQ_NATIVE_ARCH)
         add_compile_options(-march=native)
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
@@ -129,6 +129,29 @@ function(cq_executable_name target newname previousname oldname)
 endfunction()
 
 add_subdirectory(External)
+
+# Compiler warnings: all of them for our own code, none for the external libraries. Their sources stay as their authors wrote them, so their warnings
+# are not ours to fix, and thousands of them hid the ones that are. External/ was added before these options (and switches its own warnings off);
+# its headers count as system headers in our files
+if(MSVC)
+    add_compile_options(/W4)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+function(cq_external_headers_are_system directory)
+    get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_includes ${_target} INTERFACE_INCLUDE_DIRECTORIES)
+        if(_includes)
+            set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES ${_includes})
+        endif()
+    endforeach()
+    get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+    foreach(_subdirectory IN LISTS _subdirectories)
+        cq_external_headers_are_system("${_subdirectory}")
+    endforeach()
+endfunction()
+cq_external_headers_are_system("${CMAKE_CURRENT_SOURCE_DIR}/External")
 
 # Engine Core
 add_subdirectory(Engine)

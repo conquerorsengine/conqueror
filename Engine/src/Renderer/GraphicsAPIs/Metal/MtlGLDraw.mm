@@ -629,7 +629,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         [enc setStencilReferenceValue:(uint32_t)(c.S.ClearStencil & 0xFF)];
         MTLViewport vp{ 0.0, 0.0, (double)c.RenderWidth, (double)c.RenderHeight, 0.0, 1.0 };
         [enc setViewport:vp];
-        [enc setScissorRect:(MTLScissorRect){ (NSUInteger)rx, (NSUInteger)ry, (NSUInteger)rw, (NSUInteger)rh }];
+        [enc setScissorRect:MTLScissorRect{ (NSUInteger)rx, (NSUInteger)ry, (NSUInteger)rw, (NSUInteger)rh }];
         HelperParams params{};
         for (int i = 0; i < 4; ++i)
             params.Color[i] = c.S.ClearColor[i];
@@ -1009,7 +1009,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             if (sw <= 0 || sh <= 0)
                 return;
         }
-        [enc setScissorRect:(MTLScissorRect){ (NSUInteger)sx, (NSUInteger)sy, (NSUInteger)sw, (NSUInteger)sh }];
+        [enc setScissorRect:MTLScissorRect{ (NSUInteger)sx, (NSUInteger)sy, (NSUInteger)sw, (NSUInteger)sh }];
 
         OcclusionBeforeDraw(enc);
         const MTLPrimitiveType prim = ToPrimitive(mode);

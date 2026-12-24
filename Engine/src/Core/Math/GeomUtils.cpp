@@ -25,7 +25,7 @@ namespace Conqueror::Math {
         }
         // Upper
         for (int i = (int)pts.size() - 2, t = hull.size() + 1; i >= 0; i--) {
-            while (hull.size() >= t && CrossProduct(hull[hull.size()-2], hull.back(), pts[i]) <= 0) hull.pop_back();
+            while (hull.size() >= (size_t)t && CrossProduct(hull[hull.size()-2], hull.back(), pts[i]) <= 0) hull.pop_back();
             hull.push_back(pts[i]);
         }
         hull.pop_back();

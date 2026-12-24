@@ -172,7 +172,7 @@ namespace Conqueror::Editor
 
         inst.VM = std::make_unique<CQS::CQSVM>();
         Instance* self = &inst;
-        inst.VM->SetErrorCallback([this, self](const std::string& message) {
+        inst.VM->SetErrorCallback([self](const std::string& message) {
             self->Error = message;
             CQ_CORE_ERROR("[Addon:{0}] {1}", self->Manifest.Name, message);
         });

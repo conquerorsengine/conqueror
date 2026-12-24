@@ -911,7 +911,7 @@ namespace Conqueror::CQS
         Input::PushContext(args[0].AsString()->Value);
         return Value::MakeNull();
     }
-    Value CQSNativeBridge::InputPopContext(int argCount, Value* args)
+    Value CQSNativeBridge::InputPopContext(int, Value*)
     {
         Input::PopContext();
         return Value::MakeNull();
@@ -991,7 +991,7 @@ namespace Conqueror::CQS
         if (argCount < 1 || !args[0].IsString()) return Value::MakeBool(false);
         return Value::MakeBool(Input::IsComboTriggered(args[0].AsString()->Value));
     }
-    Value CQSNativeBridge::InputGetAnyKey(int argCount, Value* args)
+    Value CQSNativeBridge::InputGetAnyKey(int, Value*)
     {
         return Value::MakeString(Input::GetKeyName(Input::GetAnyKeyPressed()));
     }
@@ -1015,7 +1015,7 @@ namespace Conqueror::CQS
         Log::GenerateCrashDump(args[0].AsString()->Value);
         return Value::MakeNull();
     }
-    Value CQSNativeBridge::LogGetHistoryCount(int argCount, Value* args)
+    Value CQSNativeBridge::LogGetHistoryCount(int, Value*)
     {
         return Value::MakeInt((int)Log::GetLogHistory().size());
     }
@@ -1402,7 +1402,7 @@ namespace Conqueror::CQS
         glm::vec3 a = CQSDebugToVec3(args[0]);
         glm::vec3 b = CQSDebugToVec3(args[1]);
         glm::vec3 c = CQSDebugToVec3(args[2]);
-        float duration = CQSDebugToFloat(args[3], 0.0f);
+        // args[3] is a duration for the same argument list as DebugDrawTriangle: solid triangles are drawn for one frame
         glm::vec4 color = argCount >= 5 ? CQSDebugToColor(args[4]) : DebugPalette::White;
         DebugSolidDraw::Triangle(a, b, c, color, true);
         return Value::MakeNull();

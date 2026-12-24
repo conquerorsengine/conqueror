@@ -860,7 +860,7 @@ namespace Conqueror
             file << "\n--- Recent Log History ---\n";
             auto history = GetLogHistory();
             int startIdx = std::max(0, (int)history.size() - 200);
-            for (int i = startIdx; i < history.size(); i++)
+            for (size_t i = (size_t)startIdx; i < history.size(); i++)
             {
                 file << "[" << history[i].Time << "] [T:" << history[i].ThreadName 
                      << "] [" << history[i].Category << "] ";
@@ -963,7 +963,7 @@ namespace Conqueror
 
         auto history = GetLogHistory();
         int startIdx = std::max(0, (int)history.size() - 50);
-        for (int i = startIdx; i < history.size(); i++)
+        for (size_t i = (size_t)startIdx; i < history.size(); i++)
         {
             if (history[i].Level == LogLevel::Error || history[i].Level == LogLevel::Critical) {
                 errorCount++;

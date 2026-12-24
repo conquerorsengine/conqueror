@@ -12,6 +12,9 @@ add_library(${PROJECT_NAME} STATIC ${EDITOR_SOURCES})
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src
+)
+# The external libraries' headers are system headers: their compiler warnings are not shown
+target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/imgui
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/IconFontCppHeaders
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/imnodes

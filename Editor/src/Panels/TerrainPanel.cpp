@@ -384,7 +384,7 @@ namespace Conqueror::Editor
                 else
                     dl->AddRectFilled(p, ImVec2(p.x + 36, p.y + 36), ImGui::GetColorU32(c), 4.0f);
                 dl->AddRect(p, ImVec2(p.x + 36, p.y + 36), active ? ImGui::GetColorU32(UI::Colors::Accent) : IM_COL32(0, 0, 0, 160), 4.0f, 0, active ? 3.0f : 1.0f);
-                char num[4];
+                char num[12];
                 snprintf(num, sizeof(num), "%d", i + 1);
                 dl->AddText(ImVec2(p.x + 3, p.y + 1), IM_COL32(255, 255, 255, 220), num);
                 ImGui::PopID();

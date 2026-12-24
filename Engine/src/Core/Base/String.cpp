@@ -657,7 +657,7 @@ namespace Conqueror::StringUtils
         return str.substr(start, length); // A simple implementation
     }
 
-    bool IsValidUTF8(const std::string& str)
+    bool IsValidUTF8(const std::string& /*str*/)
     {
         return true; // A simple implementation
     }

@@ -34,11 +34,6 @@ namespace Conqueror::Net
 
         enum SyncFlags : uint8_t { SyncPos = 1, SyncRot = 2, SyncScale = 4 };
 
-        double WallTime()
-        {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
-
         std::vector<std::string>& CommandLine()
         {
             static std::vector<std::string> s_Args;

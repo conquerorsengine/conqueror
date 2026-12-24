@@ -1,4 +1,5 @@
 #include "XeSSUpscaler.h"
+#include "Core/Utils/TypedStruct.h"
 
 #if defined(_WIN32) && defined(CQ_VULKAN_ENABLED)
 
@@ -244,7 +245,7 @@ namespace Conqueror
             auto transition = [&](VkImageLayout from, VkImageLayout to) {
                 for (int i = 0; i < 3; ++i)
                 {
-                    barriers[i] = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+                    barriers[i] = TypedStruct<VkImageMemoryBarrier>(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
                     barriers[i].srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
                     barriers[i].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
                     barriers[i].oldLayout = from;

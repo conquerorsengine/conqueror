@@ -47,7 +47,7 @@ namespace Conqueror::Memory
         return ptr;
     }
 
-    void LinearAllocator::Deallocate(void* ptr)
+    void LinearAllocator::Deallocate(void*)
     {
         // Linear allocator doesn't support individual deallocation
     }
@@ -84,7 +84,7 @@ namespace Conqueror::Memory
         std::free(m_Memory);
     }
 
-    void* PoolAllocator::Allocate(size_t size, size_t alignment)
+    void* PoolAllocator::Allocate(size_t size, size_t /*alignment*/)
     {
         if (size > m_BlockSize)
         {
@@ -295,7 +295,7 @@ namespace Conqueror::Memory
         return ptr;
     }
 
-    void DoubleStackAllocator::Deallocate(void* ptr)
+    void DoubleStackAllocator::Deallocate(void*)
     {
         // Not supported for double stack
     }

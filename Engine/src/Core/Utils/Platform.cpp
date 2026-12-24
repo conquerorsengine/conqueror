@@ -473,7 +473,7 @@ namespace Conqueror
             return "";
         }
 
-        bool SetClipboardText(const std::string& text)
+        bool SetClipboardText(const std::string& /*text*/)
         {
             // Platform-specific clipboard implementation
             CQ_CORE_WARN("Platform::SetClipboardText not implemented");
@@ -498,11 +498,12 @@ namespace Conqueror
             
             return pclose(pipe);
 #else
+            (void)output;   // only the exit code here
             return ExecuteCommand(command);
 #endif
         }
 
-        void ShowMessageBox(const std::string& title, const std::string& message, bool error)
+        void ShowMessageBox(const std::string& title, const std::string& message, bool /*error*/)
         {
             CQ_CORE_INFO("MessageBox [{}]: {}", title, message);
         }

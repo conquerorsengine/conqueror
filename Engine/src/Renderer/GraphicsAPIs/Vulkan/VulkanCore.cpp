@@ -1,6 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
 #include "VulkanCore.h"
+#include "Core/Utils/TypedStruct.h"
 #include "Core/Logging/Log.h"
 
 #define GLFW_INCLUDE_VULKAN
@@ -97,7 +98,7 @@ namespace Conqueror::VK
 
     bool Core::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags props, VkBuffer& buffer, VkDeviceMemory& memory, void** mapped)
     {
-        VkBufferCreateInfo bi{ VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+        VkBufferCreateInfo bi = TypedStruct<VkBufferCreateInfo>(VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO);
         bi.size = std::max<VkDeviceSize>(size, 16);
         bi.usage = usage;
         bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -105,11 +106,11 @@ namespace Conqueror::VK
             return false;
         VkMemoryRequirements req;
         vkGetBufferMemoryRequirements(m_Device, buffer, &req);
-        VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        VkMemoryAllocateInfo ai = TypedStruct<VkMemoryAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO);
         ai.allocationSize = req.size;
         ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits, props);
         // 316: a buffer that wants a device address (acceleration structure inputs / storage)
-        VkMemoryAllocateFlagsInfo fi{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO };
+        VkMemoryAllocateFlagsInfo fi = TypedStruct<VkMemoryAllocateFlagsInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO);
         fi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
         if (usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
             ai.pNext = &fi;
@@ -131,7 +132,7 @@ namespace Conqueror::VK
             return false;
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(m_Device, image, &req);
-        VkMemoryAllocateInfo ai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        VkMemoryAllocateInfo ai = TypedStruct<VkMemoryAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO);
         ai.allocationSize = req.size;
         ai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (ai.memoryTypeIndex == UINT32_MAX)
@@ -193,11 +194,11 @@ namespace Conqueror::VK
             error = "Vulkan 1.2 or newer is required";
             return false;
         }
-        VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
+        VkApplicationInfo app = TypedStruct<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
         app.pApplicationName = "Conqueror Engine";
         app.pEngineName = "Conqueror Engine";
         app.apiVersion = loaderVersion >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : VK_API_VERSION_1_2;
-        VkInstanceCreateInfo ici{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+        VkInstanceCreateInfo ici = TypedStruct<VkInstanceCreateInfo>(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
         // macOS: the MoltenVK portability driver is listed only when asked for explicitly
         if (HasInstanceExtension(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
         {
@@ -218,7 +219,7 @@ namespace Conqueror::VK
         if (!layers.empty())
         {
             auto create = (PFN_vkCreateDebugUtilsMessengerEXT)vkGetInstanceProcAddr(m_Instance, "vkCreateDebugUtilsMessengerEXT");
-            VkDebugUtilsMessengerCreateInfoEXT mci{ VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT };
+            VkDebugUtilsMessengerCreateInfoEXT mci = TypedStruct<VkDebugUtilsMessengerCreateInfoEXT>(VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT);
             mci.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
             mci.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                               VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
@@ -317,23 +318,23 @@ namespace Conqueror::VK
         if (m_Portability)
             devExts.push_back("VK_KHR_portability_subset");   // MoltenVK: must be enabled
 
-        VkPhysicalDeviceVulkan13Features f13{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+        VkPhysicalDeviceVulkan13Features f13 = TypedStruct<VkPhysicalDeviceVulkan13Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
         f13.dynamicRendering = VK_TRUE;
-        VkPhysicalDeviceDynamicRenderingFeaturesKHR fdr{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR };
+        VkPhysicalDeviceDynamicRenderingFeaturesKHR fdr = TypedStruct<VkPhysicalDeviceDynamicRenderingFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR);
         fdr.dynamicRendering = VK_TRUE;
-        VkPhysicalDeviceExtendedDynamicStateFeaturesEXT feds{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT };
+        VkPhysicalDeviceExtendedDynamicStateFeaturesEXT feds = TypedStruct<VkPhysicalDeviceExtendedDynamicStateFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT);
         feds.extendedDynamicState = VK_TRUE;
-        VkPhysicalDeviceExtendedDynamicState2FeaturesEXT feds2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_2_FEATURES_EXT };
+        VkPhysicalDeviceExtendedDynamicState2FeaturesEXT feds2 = TypedStruct<VkPhysicalDeviceExtendedDynamicState2FeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_2_FEATURES_EXT);
         feds2.extendedDynamicState2 = VK_TRUE;
-        VkPhysicalDeviceVulkan12Features f12{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+        VkPhysicalDeviceVulkan12Features f12 = TypedStruct<VkPhysicalDeviceVulkan12Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
         f12.hostQueryReset = VK_TRUE;   // timestamp queries (profiler) are reset from the host
         // The indirect draw count (glMultiDrawElementsIndirectCount) and gl_DrawID / gl_BaseInstance
         // (307)
-        VkPhysicalDeviceVulkan11Features f11{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
+        VkPhysicalDeviceVulkan11Features f11 = TypedStruct<VkPhysicalDeviceVulkan11Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
         // 316: hardware ray queries (Ray Traced reflections / AO / GI, Path Tracing: instead of the
         // software BVH)
-        VkPhysicalDeviceAccelerationStructureFeaturesKHR fas{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
-        VkPhysicalDeviceRayQueryFeaturesKHR frq{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+        VkPhysicalDeviceAccelerationStructureFeaturesKHR fas = TypedStruct<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+        VkPhysicalDeviceRayQueryFeaturesKHR frq = TypedStruct<VkPhysicalDeviceRayQueryFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
         bool rayQuery = false;
         {
             const char* env = std::getenv("CQ_RAY_QUERY");
@@ -344,17 +345,17 @@ namespace Conqueror::VK
         }
         if (vkGetPhysicalDeviceFeatures2 && m_ApiVersion >= VK_API_VERSION_1_2)
         {
-            VkPhysicalDeviceVulkan11Features q11{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
-            VkPhysicalDeviceVulkan12Features q12{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
-            VkPhysicalDeviceAccelerationStructureFeaturesKHR qas{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
-            VkPhysicalDeviceRayQueryFeaturesKHR qrq{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+            VkPhysicalDeviceVulkan11Features q11 = TypedStruct<VkPhysicalDeviceVulkan11Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
+            VkPhysicalDeviceVulkan12Features q12 = TypedStruct<VkPhysicalDeviceVulkan12Features>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
+            VkPhysicalDeviceAccelerationStructureFeaturesKHR qas = TypedStruct<VkPhysicalDeviceAccelerationStructureFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR);
+            VkPhysicalDeviceRayQueryFeaturesKHR qrq = TypedStruct<VkPhysicalDeviceRayQueryFeaturesKHR>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
             q12.pNext = &q11;
             if (rayQuery)
             {
                 q11.pNext = &qas;
                 qas.pNext = &qrq;
             }
-            VkPhysicalDeviceFeatures2 q{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+            VkPhysicalDeviceFeatures2 q = TypedStruct<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
             q.pNext = &q12;
             vkGetPhysicalDeviceFeatures2(m_Physical, &q);
             f12.drawIndirectCount = q12.drawIndirectCount;
@@ -392,7 +393,7 @@ namespace Conqueror::VK
                 dynamicDepthBias = true;
             }
         }
-        VkPhysicalDeviceFeatures2 f2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+        VkPhysicalDeviceFeatures2 f2 = TypedStruct<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
         f2.features = m_EnabledFeatures;
         f2.pNext = &f12;
         if (m_ApiVersion >= VK_API_VERSION_1_2)
@@ -408,11 +409,11 @@ namespace Conqueror::VK
         }
 
         const float priority = 1.0f;
-        VkDeviceQueueCreateInfo qci{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
+        VkDeviceQueueCreateInfo qci = TypedStruct<VkDeviceQueueCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO);
         qci.queueFamilyIndex = m_QueueFamily;
         qci.queueCount = 1;
         qci.pQueuePriorities = &priority;
-        VkDeviceCreateInfo dci{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+        VkDeviceCreateInfo dci = TypedStruct<VkDeviceCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO);
         dci.pNext = &f2;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
@@ -465,25 +466,25 @@ namespace Conqueror::VK
         m_D24S8 = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
         m_DepthStencilFormat = m_D24S8 ? VK_FORMAT_D24_UNORM_S8_UINT : VK_FORMAT_D32_SFLOAT_S8_UINT;
 
-        VkCommandPoolCreateInfo pci{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+        VkCommandPoolCreateInfo pci = TypedStruct<VkCommandPoolCreateInfo>(VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO);
         pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         pci.queueFamilyIndex = m_QueueFamily;
         vkCreateCommandPool(m_Device, &pci, nullptr, &m_Pool);
 
-        VkPipelineCacheCreateInfo cci{ VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO };
+        VkPipelineCacheCreateInfo cci = TypedStruct<VkPipelineCacheCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
         vkCreatePipelineCache(m_Device, &cci, nullptr, &m_PipelineCache);
 
         for (auto& f : m_Frames)
         {
-            VkCommandBufferAllocateInfo ai{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+            VkCommandBufferAllocateInfo ai = TypedStruct<VkCommandBufferAllocateInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO);
             ai.commandPool = m_Pool;
             ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
             ai.commandBufferCount = 1;
             vkAllocateCommandBuffers(m_Device, &ai, &f.Cmd);
-            VkFenceCreateInfo fi{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+            VkFenceCreateInfo fi = TypedStruct<VkFenceCreateInfo>(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
             fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
             vkCreateFence(m_Device, &fi, nullptr, &f.Fence);
-            VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+            VkSemaphoreCreateInfo si = TypedStruct<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
             vkCreateSemaphore(m_Device, &si, nullptr, &f.ImageAvailable);
             RingChunk chunk;
             chunk.Size = kRingChunkSize;
@@ -567,7 +568,7 @@ namespace Conqueror::VK
         if (caps.maxImageCount > 0)
             imageCount = std::min(imageCount, caps.maxImageCount);
 
-        VkSwapchainCreateInfoKHR sci{ VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
+        VkSwapchainCreateInfoKHR sci = TypedStruct<VkSwapchainCreateInfoKHR>(VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR);
         sci.surface = m_Surface;
         sci.minImageCount = imageCount;
         sci.imageFormat = chosen.format;
@@ -598,7 +599,7 @@ namespace Conqueror::VK
         m_RenderFinished.resize(count);
         for (auto& s : m_RenderFinished)
         {
-            VkSemaphoreCreateInfo si{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+            VkSemaphoreCreateInfo si = TypedStruct<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
             vkCreateSemaphore(m_Device, &si, nullptr, &s);
         }
         m_SwapchainDirty = false;
@@ -696,7 +697,7 @@ namespace Conqueror::VK
         m_CompletedSerial = std::max(m_CompletedSerial, f.Serial);
         RetireFrame(f);
         vkResetCommandBuffer(f.Cmd, 0);
-        VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        VkCommandBufferBeginInfo bi = TypedStruct<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(f.Cmd, &bi);
         f.Serial = ++m_Serial;
@@ -718,7 +719,7 @@ namespace Conqueror::VK
         Frame& f = m_Frames[m_FrameIndex];
         vkEndCommandBuffer(f.Cmd);
         vkResetFences(m_Device, 1, &f.Fence);
-        VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        VkSubmitInfo si = TypedStruct<VkSubmitInfo>(VK_STRUCTURE_TYPE_SUBMIT_INFO);
         si.commandBufferCount = 1;
         si.pCommandBuffers = &f.Cmd;
         vkQueueSubmit(m_Queue, 1, &si, f.Fence);
@@ -730,7 +731,7 @@ namespace Conqueror::VK
             fn();
         f.Deletions.clear();
         vkResetCommandBuffer(f.Cmd, 0);
-        VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        VkCommandBufferBeginInfo bi = TypedStruct<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(f.Cmd, &bi);
         f.Serial = ++m_Serial;
@@ -779,7 +780,7 @@ namespace Conqueror::VK
 
     void Core::FullBarrier(VkCommandBuffer cmd)
     {
-        VkMemoryBarrier mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        VkMemoryBarrier mb = TypedStruct<VkMemoryBarrier>(VK_STRUCTURE_TYPE_MEMORY_BARRIER);
         mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
         mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
@@ -787,7 +788,7 @@ namespace Conqueror::VK
 
     void Core::TransitionToGeneral(VkCommandBuffer cmd, VkImage image, VkImageAspectFlags aspect, uint32_t levels, uint32_t layers, VkImageLayout from)
     {
-        VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        VkImageMemoryBarrier b = TypedStruct<VkImageMemoryBarrier>(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
         b.oldLayout = from;
         b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -842,7 +843,7 @@ namespace Conqueror::VK
         {
             VkImage dst = m_SwapImages[imageIndex];
             FullBarrier(cmd);
-            VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+            VkImageMemoryBarrier b = TypedStruct<VkImageMemoryBarrier>(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
             b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
             b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
             b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -870,7 +871,7 @@ namespace Conqueror::VK
 
         vkEndCommandBuffer(cmd);
         vkResetFences(m_Device, 1, &f.Fence);
-        VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        VkSubmitInfo si = TypedStruct<VkSubmitInfo>(VK_STRUCTURE_TYPE_SUBMIT_INFO);
         si.commandBufferCount = 1;
         si.pCommandBuffers = &cmd;
         VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -885,7 +886,7 @@ namespace Conqueror::VK
         vkQueueSubmit(m_Queue, 1, &si, f.Fence);
         if (acquired)
         {
-            VkPresentInfoKHR pi{ VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
+            VkPresentInfoKHR pi = TypedStruct<VkPresentInfoKHR>(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR);
             pi.waitSemaphoreCount = 1;
             pi.pWaitSemaphores = &m_RenderFinished[imageIndex];
             pi.swapchainCount = 1;

@@ -2856,7 +2856,8 @@
         };
 #undef CQ_VKGL_FN
 
-        const char* VendorName(uint32_t id)
+        // Not every back end that includes this file asks for it (Metal has the name from the system)
+        [[maybe_unused]] const char* VendorName(uint32_t id)
         {
             switch (id)
             {

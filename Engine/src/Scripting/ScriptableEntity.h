@@ -24,7 +24,7 @@ namespace Conqueror
         // Lifecycle functions
         virtual void OnCreate() {}
         virtual void OnDestroy() {}
-        virtual void OnUpdate(float deltaTime) {}
+        virtual void OnUpdate(float /*deltaTime*/) {}
 
         // Component access helpers
         template<typename T>

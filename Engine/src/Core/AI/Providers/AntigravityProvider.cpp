@@ -193,51 +193,6 @@ namespace Conqueror::AI
         CQ_CORE_INFO("Using default project: {0}", m_ProjectId);
     }
 
-    // ─── Extract text from SSE chunks ────────────────────────────────────────────
-
-    static std::string ParseSseStreamResponse(const std::string& sseRaw)
-    {
-        std::string fullText;
-        std::stringstream ss(sseRaw);
-        std::string line;
-
-        while (std::getline(ss, line))
-        {
-            // Remove trailing \r if present
-            if (!line.empty() && line.back() == '\r')
-                line.pop_back();
-
-            if (line.rfind("data:", 0) != 0) continue;
-
-            std::string jsonStr = line.substr(5);
-            // Trim leading whitespace
-            size_t start = jsonStr.find_first_not_of(' ');
-            if (start == std::string::npos) continue;
-            jsonStr = jsonStr.substr(start);
-
-            // Find the JSON object
-            size_t braceStart = jsonStr.find('{');
-            if (braceStart == std::string::npos) continue;
-            jsonStr = jsonStr.substr(braceStart);
-
-            // The SSE response wraps in {"response": {"candidates": [{"content": {"parts": [{"text": "..."}]}}]}}
-            // Extract text from the nested structure
-            std::string chunkText = JsonExtractString(jsonStr, "text");
-            if (!chunkText.empty())
-            {
-                fullText += chunkText;
-            }
-        }
-
-        // Fallback: try extracting from raw if SSE parsing found nothing
-        if (fullText.empty())
-        {
-            fullText = JsonExtractString(sseRaw, "text");
-        }
-
-        return fullText;
-    }
-
     // ─── SendChat with endpoint fallback and retry ───────────────────────────────
 
     std::string AntigravityProvider::SendChat(const std::vector<ChatMessage>& messages,

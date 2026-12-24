@@ -64,7 +64,7 @@ namespace Conqueror
         return glm::max(irradiance, glm::vec3(0.0f));
     }
 
-    void LightProbe::SHFromCubemap(const std::vector<glm::vec3>& cubemapData, uint32_t resolution)
+    void LightProbe::SHFromCubemap(const std::vector<glm::vec3>& /*cubemapData*/, uint32_t /*resolution*/)
     {
         // Compute the SH coefficients (simplified)
         // In reality the SH integral is done for every pixel of the cubemap

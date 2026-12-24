@@ -104,7 +104,6 @@ namespace Conqueror::SimpleAssets
 
         Column Col(const char* name, const char* def = "") { return { name, FieldType::Text, def, {} }; }
         Column ColF(const char* name, const char* def = "0") { return { name, FieldType::Float, def, {} }; }
-        Column ColB(const char* name, const char* def = "false") { return { name, FieldType::Bool, def, {} }; }
         Column ColE(const char* name, std::vector<std::string> options) { std::string d = options.front(); return { name, FieldType::Choice, d, std::move(options) }; }
         Column ColA(const char* name, std::vector<std::string> exts) { return { name, FieldType::Asset, "", std::move(exts) }; }
 

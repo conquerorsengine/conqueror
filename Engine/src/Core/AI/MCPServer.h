@@ -65,7 +65,6 @@ namespace Conqueror::AI
         std::atomic<bool> m_Running{ false };
         std::atomic<bool> m_StopRequested{ false };
         std::atomic<uint64_t> m_Calls{ 0 };
-        int m_ListenFd = -1;
         void* m_Socket = nullptr;   // TCPSocket (so the network types do not show in the header)
         uint16_t m_Port = DefaultPort;
         std::thread m_Thread;

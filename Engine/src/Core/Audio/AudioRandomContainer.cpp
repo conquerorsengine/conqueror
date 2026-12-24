@@ -118,7 +118,7 @@ namespace Conqueror::AudioRandomContainers
             return false;
         OwnerState& st = States()[owner];
         if (st.Path != path)
-            st = OwnerState{ path };
+            st = OwnerState{ path, 0, {}, {} };
         const size_t n = a.Clips.size();
         size_t index = 0;
         if (a.Mode == 0)

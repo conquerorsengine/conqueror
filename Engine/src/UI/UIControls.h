@@ -158,7 +158,7 @@ namespace Conqueror
 
     struct UIItemListComponent
     {
-        struct ListItem { std::string Text; std::string Icon; bool Disabled = false; };
+        struct ListItem { std::string Text; std::string Icon = {}; bool Disabled = false; };
         std::vector<ListItem> Items{ { "Item 1" }, { "Item 2" }, { "Item 3" } };
         int SelectMode = 0;               // 0 Single, 1 Multi
         std::vector<int> Selected;

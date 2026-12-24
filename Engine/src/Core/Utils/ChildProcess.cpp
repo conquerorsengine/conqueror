@@ -62,7 +62,7 @@ namespace Conqueror
     }
 #endif
 
-    bool ChildProcess::Run(const std::vector<std::string>& argv, const std::string& stdinData, const std::string& workingDirectory,
+    bool ChildProcess::Run(const std::vector<std::string>& argv, const std::string& stdinData, [[maybe_unused]] const std::string& workingDirectory,
                            const std::function<void(const char*, size_t)>& onStdout, int* exitCode)
     {
         if (exitCode)

@@ -51,6 +51,7 @@ namespace Conqueror
             std::vector<unsigned char> Rgba;
         };
 
+#if defined(CQ_STATUS_SNI) || defined(CQ_STATUS_WIN32) || defined(CQ_STATUS_MAC)
         IconImage LoadIcon(const std::string& path)
         {
             IconImage icon;
@@ -94,6 +95,7 @@ namespace Conqueror
             stbi_image_free(px);
             return icon;
         }
+#endif
 
         struct PendingEvent
         {

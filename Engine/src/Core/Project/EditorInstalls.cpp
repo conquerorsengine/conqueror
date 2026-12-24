@@ -56,12 +56,6 @@ namespace Conqueror::Installs
             return buf;
         }
 
-        std::string ReadFile(const fs::path& p)
-        {
-            std::ifstream in(p, std::ios::binary);
-            return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        }
-
         bool WriteFileAtomic(const fs::path& p, const std::string& text)
         {
             std::error_code ec;

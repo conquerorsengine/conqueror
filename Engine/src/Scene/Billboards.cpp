@@ -290,7 +290,7 @@ namespace Conqueror
             glGetIntegerv(GL_SAMPLES, &samples);
             samples = std::max(samples, 1);
             const glm::mat4 viewProj = camera.Projection * camera.View;
-            const glm::vec3 camRight = CameraRight(camera), camUp = CameraUp(camera), camFwd = CameraForward(camera);
+            const glm::vec3 camRight = CameraRight(camera), camUp = CameraUp(camera);
             const float aspect = vp[3] > 0 ? (float)vp[2] / (float)vp[3] : 1.0f;
 
             DepthAndBlend restore;

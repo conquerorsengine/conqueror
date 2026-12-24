@@ -1,4 +1,5 @@
 #include "VkGLInterop.h"
+#include "Core/Utils/TypedStruct.h"
 
 #ifdef CQ_VULKAN_ENABLED
 
@@ -95,11 +96,11 @@ namespace Conqueror::VkGLInterop
         std::vector<const char*> instanceExt;
         for (const auto& e : extra.InstanceExtensions)
             instanceExt.push_back(e.c_str());
-        VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
+        VkApplicationInfo app = TypedStruct<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
         app.pApplicationName = "Conqueror Engine";
         app.pEngineName = "Conqueror Engine";
         app.apiVersion = std::max<uint32_t>(VK_API_VERSION_1_2, extra.ApiVersion);
-        VkInstanceCreateInfo ici{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+        VkInstanceCreateInfo ici = TypedStruct<VkInstanceCreateInfo>(VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO);
         ici.pApplicationInfo = &app;
         ici.enabledExtensionCount = (uint32_t)instanceExt.size();
         ici.ppEnabledExtensionNames = instanceExt.data();
@@ -117,8 +118,8 @@ namespace Conqueror::VkGLInterop
         vkEnumeratePhysicalDevices(m_Instance, &count, devices.data());
         for (VkPhysicalDevice pd : devices)
         {
-            VkPhysicalDeviceIDProperties id{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES };
-            VkPhysicalDeviceProperties2 props{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 };
+            VkPhysicalDeviceIDProperties id = TypedStruct<VkPhysicalDeviceIDProperties>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES);
+            VkPhysicalDeviceProperties2 props = TypedStruct<VkPhysicalDeviceProperties2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2);
             props.pNext = &id;
             if (s_GetProperties2)
                 s_GetProperties2(pd, &props);
@@ -167,11 +168,11 @@ namespace Conqueror::VkGLInterop
             if ((families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT))
                 m_QueueFamily = i, found = true;
         const float priority = 1.0f;
-        VkDeviceQueueCreateInfo qci{ VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO };
+        VkDeviceQueueCreateInfo qci = TypedStruct<VkDeviceQueueCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO);
         qci.queueFamilyIndex = m_QueueFamily;
         qci.queueCount = 1;
         qci.pQueuePriorities = &priority;
-        VkDeviceCreateInfo dci{ VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+        VkDeviceCreateInfo dci = TypedStruct<VkDeviceCreateInfo>(VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO);
         dci.pNext = req.FeatureChain;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
@@ -201,18 +202,18 @@ namespace Conqueror::VkGLInterop
         vkGetDeviceQueue(m_Device, m_QueueFamily, 0, &m_Queue);
         vkGetPhysicalDeviceMemoryProperties(m_Physical, &m_MemoryProps);
 
-        VkCommandPoolCreateInfo pci{ VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
+        VkCommandPoolCreateInfo pci = TypedStruct<VkCommandPoolCreateInfo>(VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO);
         pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         pci.queueFamilyIndex = m_QueueFamily;
         vkCreateCommandPool(m_Device, &pci, nullptr, &m_Pool);
-        VkCommandBufferAllocateInfo cai{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
+        VkCommandBufferAllocateInfo cai = TypedStruct<VkCommandBufferAllocateInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO);
         cai.commandPool = m_Pool;
         cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cai.commandBufferCount = kFrames;
         vkAllocateCommandBuffers(m_Device, &cai, m_Commands);
         for (VkFence& f : m_Fences)
         {
-            VkFenceCreateInfo fci{ VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+            VkFenceCreateInfo fci = TypedStruct<VkFenceCreateInfo>(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
             fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;
             vkCreateFence(m_Device, &fci, nullptr, &f);
         }
@@ -227,9 +228,9 @@ namespace Conqueror::VkGLInterop
 
     bool Device::CreateSemaphorePair(VkSemaphore& vk, uint32_t& gl, std::string& error)
     {
-        VkExportSemaphoreCreateInfo export_{ VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO };
+        VkExportSemaphoreCreateInfo export_ = TypedStruct<VkExportSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO);
         export_.handleTypes = kSemaphoreHandle;
-        VkSemaphoreCreateInfo sci{ VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+        VkSemaphoreCreateInfo sci = TypedStruct<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
         sci.pNext = &export_;
         if (vkCreateSemaphore(m_Device, &sci, nullptr, &vk) != VK_SUCCESS)
         {
@@ -238,7 +239,7 @@ namespace Conqueror::VkGLInterop
         }
         glGenSemaphoresEXT(1, &gl);
 #if defined(_WIN32)
-        VkSemaphoreGetWin32HandleInfoKHR gi{ VK_STRUCTURE_TYPE_SEMAPHORE_GET_WIN32_HANDLE_INFO_KHR };
+        VkSemaphoreGetWin32HandleInfoKHR gi = TypedStruct<VkSemaphoreGetWin32HandleInfoKHR>(VK_STRUCTURE_TYPE_SEMAPHORE_GET_WIN32_HANDLE_INFO_KHR);
         gi.semaphore = vk;
         gi.handleType = kSemaphoreHandle;
         HANDLE handle = nullptr;
@@ -250,7 +251,7 @@ namespace Conqueror::VkGLInterop
         glImportSemaphoreWin32HandleEXT(gl, GL_HANDLE_TYPE_OPAQUE_WIN32_EXT, handle);
         CloseHandle(handle);
 #else
-        VkSemaphoreGetFdInfoKHR gi{ VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR };
+        VkSemaphoreGetFdInfoKHR gi = TypedStruct<VkSemaphoreGetFdInfoKHR>(VK_STRUCTURE_TYPE_SEMAPHORE_GET_FD_INFO_KHR);
         gi.semaphore = vk;
         gi.handleType = kSemaphoreHandle;
         int fd = -1;
@@ -267,9 +268,9 @@ namespace Conqueror::VkGLInterop
     bool Device::CreateImage(Image& image, uint32_t width, uint32_t height, VkFormat format, uint32_t glInternalFormat, std::string& error)
     {
         DestroyImage(image);
-        VkExternalMemoryImageCreateInfo external{ VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO };
+        VkExternalMemoryImageCreateInfo external = TypedStruct<VkExternalMemoryImageCreateInfo>(VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO);
         external.handleTypes = kMemoryHandle;
-        VkImageCreateInfo ii{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+        VkImageCreateInfo ii = TypedStruct<VkImageCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
         ii.pNext = &external;
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.format = format;
@@ -294,12 +295,12 @@ namespace Conqueror::VkGLInterop
                 typeIndex = i;
                 break;
             }
-        VkMemoryDedicatedAllocateInfo dedicated{ VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO };
+        VkMemoryDedicatedAllocateInfo dedicated = TypedStruct<VkMemoryDedicatedAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO);
         dedicated.image = image.Handle;
-        VkExportMemoryAllocateInfo exportInfo{ VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO };
+        VkExportMemoryAllocateInfo exportInfo = TypedStruct<VkExportMemoryAllocateInfo>(VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO);
         exportInfo.pNext = &dedicated;
         exportInfo.handleTypes = kMemoryHandle;
-        VkMemoryAllocateInfo mai{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+        VkMemoryAllocateInfo mai = TypedStruct<VkMemoryAllocateInfo>(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO);
         mai.pNext = &exportInfo;
         mai.allocationSize = req.size;
         mai.memoryTypeIndex = typeIndex;
@@ -310,7 +311,7 @@ namespace Conqueror::VkGLInterop
             return false;
         }
         vkBindImageMemory(m_Device, image.Handle, image.Memory, 0);
-        VkImageViewCreateInfo vi{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        VkImageViewCreateInfo vi = TypedStruct<VkImageViewCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
         vi.image = image.Handle;
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vi.format = format;
@@ -325,7 +326,7 @@ namespace Conqueror::VkGLInterop
         const GLint isDedicated = GL_TRUE;
         glMemoryObjectParameterivEXT(image.GLMemory, GL_DEDICATED_MEMORY_OBJECT_EXT, &isDedicated);
 #if defined(_WIN32)
-        VkMemoryGetWin32HandleInfoKHR gi{ VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR };
+        VkMemoryGetWin32HandleInfoKHR gi = TypedStruct<VkMemoryGetWin32HandleInfoKHR>(VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR);
         gi.memory = image.Memory;
         gi.handleType = kMemoryHandle;
         HANDLE handle = nullptr;
@@ -338,7 +339,7 @@ namespace Conqueror::VkGLInterop
         glImportMemoryWin32HandleEXT(image.GLMemory, req.size, GL_HANDLE_TYPE_OPAQUE_WIN32_EXT, handle);
         CloseHandle(handle);
 #else
-        VkMemoryGetFdInfoKHR gi{ VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR };
+        VkMemoryGetFdInfoKHR gi = TypedStruct<VkMemoryGetFdInfoKHR>(VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR);
         gi.memory = image.Memory;
         gi.handleType = kMemoryHandle;
         int fd = -1;
@@ -373,10 +374,10 @@ namespace Conqueror::VkGLInterop
         vkResetFences(m_Device, 1, &m_Fences[f]);
         VkCommandBuffer cb = m_Commands[f];
         vkResetCommandBuffer(cb, 0);
-        VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        VkCommandBufferBeginInfo bi = TypedStruct<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cb, &bi);
-        VkImageMemoryBarrier b{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+        VkImageMemoryBarrier b = TypedStruct<VkImageMemoryBarrier>(VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER);
         b.srcAccessMask = 0;
         b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
         b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -386,7 +387,7 @@ namespace Conqueror::VkGLInterop
         b.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &b);
         vkEndCommandBuffer(cb);
-        VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        VkSubmitInfo si = TypedStruct<VkSubmitInfo>(VK_STRUCTURE_TYPE_SUBMIT_INFO);
         si.commandBufferCount = 1;
         si.pCommandBuffers = &cb;
         const VkResult r = vkQueueSubmit(m_Queue, 1, &si, m_Fences[f]);
@@ -442,18 +443,18 @@ namespace Conqueror::VkGLInterop
         vkResetFences(m_Device, 1, &m_Fences[f]);
         VkCommandBuffer cb = m_Commands[f];
         vkResetCommandBuffer(cb, 0);
-        VkCommandBufferBeginInfo bi{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
+        VkCommandBufferBeginInfo bi = TypedStruct<VkCommandBufferBeginInfo>(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO);
         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cb, &bi);
         const bool ok = record(cb);
         // Make the Vulkan writes visible before GL reads
-        VkMemoryBarrier mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
+        VkMemoryBarrier mb = TypedStruct<VkMemoryBarrier>(VK_STRUCTURE_TYPE_MEMORY_BARRIER);
         mb.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
         mb.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &mb, 0, nullptr, 0, nullptr);
         vkEndCommandBuffer(cb);
         const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
-        VkSubmitInfo si{ VK_STRUCTURE_TYPE_SUBMIT_INFO };
+        VkSubmitInfo si = TypedStruct<VkSubmitInfo>(VK_STRUCTURE_TYPE_SUBMIT_INFO);
         si.waitSemaphoreCount = 1;
         si.pWaitSemaphores = &m_VkReady;
         si.pWaitDstStageMask = &waitStage;

@@ -403,7 +403,7 @@ namespace Conqueror::AI
         };
 
         // Helper: if color string looks like a JSON object {"r":...,"g":...,"b":...}, convert to #RRGGBB hex
-        auto normalizeColorHex = [&extractJsonString, &extractJsonNumber](const std::string& raw) -> std::string {
+        auto normalizeColorHex = [&extractJsonNumber](const std::string& raw) -> std::string {
             if (raw.empty()) return raw;
             if (raw[0] == '{')
             {
@@ -1632,7 +1632,7 @@ namespace Conqueror::AI
         }
     }
 
-    std::string AITools::GenerateAnimation(const std::string& filename, const std::string& animData)
+    std::string AITools::GenerateAnimation(const std::string& filename, const std::string& /*animData*/)
     {
         try
         {

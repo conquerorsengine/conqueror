@@ -39,6 +39,7 @@ namespace Conqueror
 
         IDComponent() = default;
         IDComponent(const IDComponent&) = default;
+        IDComponent& operator=(const IDComponent&) = default;
         IDComponent(uint64_t id) : ID(id) {}
     };
 
@@ -56,6 +57,7 @@ namespace Conqueror
 
         TagComponent() = default;
         TagComponent(const TagComponent&) = default;
+        TagComponent& operator=(const TagComponent&) = default;
         TagComponent(const std::string& tag) : Tag(tag) {}
     };
 
@@ -67,6 +69,7 @@ namespace Conqueror
 
         ActiveComponent() = default;
         ActiveComponent(const ActiveComponent&) = default;
+        ActiveComponent& operator=(const ActiveComponent&) = default;
         ActiveComponent(bool active) : Active(active) {}
     };
 
@@ -80,6 +83,7 @@ namespace Conqueror
 
         TransformComponent() = default;
         TransformComponent(const TransformComponent&) = default;
+        TransformComponent& operator=(const TransformComponent&) = default;
         TransformComponent(const glm::vec3& position) : Position(position) {}
 
         glm::mat4 GetTransform() const
@@ -125,6 +129,7 @@ namespace Conqueror
 
         SpriteRendererComponent() = default;
         SpriteRendererComponent(const SpriteRendererComponent&) = default;
+        SpriteRendererComponent& operator=(const SpriteRendererComponent&) = default;
         SpriteRendererComponent(const glm::vec4& color) : Color(color) {}
     };
 
@@ -168,6 +173,7 @@ namespace Conqueror
 
         MeshRendererComponent() = default;
         MeshRendererComponent(const MeshRendererComponent&) = default;
+        MeshRendererComponent& operator=(const MeshRendererComponent&) = default;
     };
 
     struct CameraComponent
@@ -184,6 +190,7 @@ namespace Conqueror
 
         CameraComponent() = default;
         CameraComponent(const CameraComponent&) = default;
+        CameraComponent& operator=(const CameraComponent&) = default;
     };
 
     struct RigidBody2DComponent
@@ -206,6 +213,7 @@ namespace Conqueror
 
         RigidBody2DComponent() = default;
         RigidBody2DComponent(const RigidBody2DComponent&) = default;
+        RigidBody2DComponent& operator=(const RigidBody2DComponent&) = default;
     };
 
     struct BoxCollider2DComponent
@@ -225,6 +233,7 @@ namespace Conqueror
 
         BoxCollider2DComponent() = default;
         BoxCollider2DComponent(const BoxCollider2DComponent&) = default;
+        BoxCollider2DComponent& operator=(const BoxCollider2DComponent&) = default;
     };
 
     struct CircleCollider2DComponent
@@ -243,6 +252,7 @@ namespace Conqueror
 
         CircleCollider2DComponent() = default;
         CircleCollider2DComponent(const CircleCollider2DComponent&) = default;
+        CircleCollider2DComponent& operator=(const CircleCollider2DComponent&) = default;
     };
 
     // 3D Physics Components
@@ -272,6 +282,7 @@ namespace Conqueror
 
         RigidbodyComponent() = default;
         RigidbodyComponent(const RigidbodyComponent&) = default;
+        RigidbodyComponent& operator=(const RigidbodyComponent&) = default;
     };
 
     struct BoxColliderComponent
@@ -283,6 +294,7 @@ namespace Conqueror
 
         BoxColliderComponent() = default;
         BoxColliderComponent(const BoxColliderComponent&) = default;
+        BoxColliderComponent& operator=(const BoxColliderComponent&) = default;
     };
 
     struct SphereColliderComponent
@@ -294,6 +306,7 @@ namespace Conqueror
 
         SphereColliderComponent() = default;
         SphereColliderComponent(const SphereColliderComponent&) = default;
+        SphereColliderComponent& operator=(const SphereColliderComponent&) = default;
     };
 
     struct CapsuleColliderComponent
@@ -307,6 +320,7 @@ namespace Conqueror
 
         CapsuleColliderComponent() = default;
         CapsuleColliderComponent(const CapsuleColliderComponent&) = default;
+        CapsuleColliderComponent& operator=(const CapsuleColliderComponent&) = default;
     };
 
     struct MeshColliderComponent
@@ -319,6 +333,7 @@ namespace Conqueror
 
         MeshColliderComponent() = default;
         MeshColliderComponent(const MeshColliderComponent&) = default;
+        MeshColliderComponent& operator=(const MeshColliderComponent&) = default;
     };
 
     struct LayerComponent
@@ -328,6 +343,7 @@ namespace Conqueror
 
         LayerComponent() = default;
         LayerComponent(const LayerComponent&) = default;
+        LayerComponent& operator=(const LayerComponent&) = default;
         LayerComponent(int32_t layer, int32_t order = 0) : Layer(layer), OrderInLayer(order) {}
     };
 
@@ -346,6 +362,7 @@ namespace Conqueror
 
         TextRendererComponent() = default;
         TextRendererComponent(const TextRendererComponent&) = default;
+        TextRendererComponent& operator=(const TextRendererComponent&) = default;
         TextRendererComponent(const std::string& text) : Text(text) {}
     };
 
@@ -401,6 +418,7 @@ namespace Conqueror
 
         ButtonComponent() = default;
         ButtonComponent(const ButtonComponent&) = default;
+        ButtonComponent& operator=(const ButtonComponent&) = default;
     };
 
     struct CanvasComponent
@@ -413,6 +431,7 @@ namespace Conqueror
         
         CanvasComponent() = default;
         CanvasComponent(const CanvasComponent&) = default;
+        CanvasComponent& operator=(const CanvasComponent&) = default;
     };
 
     struct CanvasScalerComponent
@@ -427,6 +446,7 @@ namespace Conqueror
         
         CanvasScalerComponent() = default;
         CanvasScalerComponent(const CanvasScalerComponent&) = default;
+        CanvasScalerComponent& operator=(const CanvasScalerComponent&) = default;
     };
 
     struct GraphicRaycasterComponent
@@ -439,6 +459,7 @@ namespace Conqueror
         
         GraphicRaycasterComponent() = default;
         GraphicRaycasterComponent(const GraphicRaycasterComponent&) = default;
+        GraphicRaycasterComponent& operator=(const GraphicRaycasterComponent&) = default;
     };
 
 
@@ -460,6 +481,7 @@ namespace Conqueror
 
         AnimatorComponent() = default;
         AnimatorComponent(const AnimatorComponent&) = default;
+        AnimatorComponent& operator=(const AnimatorComponent&) = default;
     };
 
     struct AnimParameterRuntimeValue
@@ -506,6 +528,7 @@ namespace Conqueror
 
         AnimationComponent() = default;
         AnimationComponent(const AnimationComponent&) = default;
+        AnimationComponent& operator=(const AnimationComponent&) = default;
     };
 
     enum class LightMode { Realtime = 0, Mixed = 1, Baked = 2 };
@@ -521,6 +544,7 @@ namespace Conqueror
 
         DirectionalLightComponent() = default;
         DirectionalLightComponent(const DirectionalLightComponent&) = default;
+        DirectionalLightComponent& operator=(const DirectionalLightComponent&) = default;
     };
 
     struct PointLightComponent
@@ -539,6 +563,7 @@ namespace Conqueror
 
         PointLightComponent() = default;
         PointLightComponent(const PointLightComponent&) = default;
+        PointLightComponent& operator=(const PointLightComponent&) = default;
     };
 
     struct SpotLightComponent
@@ -562,6 +587,7 @@ namespace Conqueror
 
         SpotLightComponent() = default;
         SpotLightComponent(const SpotLightComponent&) = default;
+        SpotLightComponent& operator=(const SpotLightComponent&) = default;
     };
 
     // Reflection Probe Component
@@ -588,6 +614,7 @@ namespace Conqueror
 
         ReflectionProbeComponent() = default;
         ReflectionProbeComponent(const ReflectionProbeComponent&) = default;
+        ReflectionProbeComponent& operator=(const ReflectionProbeComponent&) = default;
     };
 
     // Adaptive Probe Volume Component
@@ -608,6 +635,7 @@ namespace Conqueror
 
         AdaptiveProbeVolumeComponent() = default;
         AdaptiveProbeVolumeComponent(const AdaptiveProbeVolumeComponent&) = default;
+        AdaptiveProbeVolumeComponent& operator=(const AdaptiveProbeVolumeComponent&) = default;
     };
 
     struct NativeScriptData
@@ -620,12 +648,15 @@ namespace Conqueror
         // Script life cycle management
         std::function<ScriptableEntity*()> InstantiateScript;
         std::function<void(NativeScriptData*)> DestroyScript;
-        
+        // Defined in Scene.cpp, where ScriptableEntity is a complete class: a delete here, with only its forward declaration known, would not run the
+        // script's destructor
+        CQ_API static void DeleteInstance(NativeScriptData* script);
+
         template<typename T>
         void Bind()
         {
             InstantiateScript = []() { return static_cast<ScriptableEntity*>(new T()); };
-            DestroyScript = [](NativeScriptData* sc) { delete sc->Instance; sc->Instance = nullptr; };
+            DestroyScript = &NativeScriptData::DeleteInstance;
         }
     };
 
@@ -635,6 +666,7 @@ namespace Conqueror
 
         NativeScriptComponent() = default;
         NativeScriptComponent(const NativeScriptComponent&) = default;
+        NativeScriptComponent& operator=(const NativeScriptComponent&) = default;
     };
 
     // A script field value edited from the inspector (saved with the scene)
@@ -658,6 +690,7 @@ namespace Conqueror
 
         ConquerorScriptComponent() = default;
         ConquerorScriptComponent(const ConquerorScriptComponent&) = default;
+        ConquerorScriptComponent& operator=(const ConquerorScriptComponent&) = default;
     };
 
     // Audio Graph definitions
@@ -736,6 +769,7 @@ namespace Conqueror
         
         AudioSourceComponent() = default;
         AudioSourceComponent(const AudioSourceComponent&) = default;
+        AudioSourceComponent& operator=(const AudioSourceComponent&) = default;
     };
 
     struct AudioListenerComponent
@@ -745,6 +779,7 @@ namespace Conqueror
         
         AudioListenerComponent() = default;
         AudioListenerComponent(const AudioListenerComponent&) = default;
+        AudioListenerComponent& operator=(const AudioListenerComponent&) = default;
     };
 
     // Audio Filter Components
@@ -761,6 +796,7 @@ namespace Conqueror
         
         AudioChorusFilterComponent() = default;
         AudioChorusFilterComponent(const AudioChorusFilterComponent&) = default;
+        AudioChorusFilterComponent& operator=(const AudioChorusFilterComponent&) = default;
     };
 
     struct AudioDistortionFilterComponent
@@ -772,6 +808,7 @@ namespace Conqueror
         
         AudioDistortionFilterComponent() = default;
         AudioDistortionFilterComponent(const AudioDistortionFilterComponent&) = default;
+        AudioDistortionFilterComponent& operator=(const AudioDistortionFilterComponent&) = default;
     };
 
     struct AudioEchoFilterComponent
@@ -786,6 +823,7 @@ namespace Conqueror
         
         AudioEchoFilterComponent() = default;
         AudioEchoFilterComponent(const AudioEchoFilterComponent&) = default;
+        AudioEchoFilterComponent& operator=(const AudioEchoFilterComponent&) = default;
     };
 
     struct AudioHighPassFilterComponent
@@ -798,6 +836,7 @@ namespace Conqueror
         
         AudioHighPassFilterComponent() = default;
         AudioHighPassFilterComponent(const AudioHighPassFilterComponent&) = default;
+        AudioHighPassFilterComponent& operator=(const AudioHighPassFilterComponent&) = default;
     };
 
     struct AudioLowPassFilterComponent
@@ -810,6 +849,7 @@ namespace Conqueror
         
         AudioLowPassFilterComponent() = default;
         AudioLowPassFilterComponent(const AudioLowPassFilterComponent&) = default;
+        AudioLowPassFilterComponent& operator=(const AudioLowPassFilterComponent&) = default;
     };
 
     struct AudioReverbFilterComponent
@@ -832,6 +872,7 @@ namespace Conqueror
         
         AudioReverbFilterComponent() = default;
         AudioReverbFilterComponent(const AudioReverbFilterComponent&) = default;
+        AudioReverbFilterComponent& operator=(const AudioReverbFilterComponent&) = default;
     };
 
     struct AudioReverbZoneComponent
@@ -852,6 +893,7 @@ namespace Conqueror
         
         AudioReverbZoneComponent() = default;
         AudioReverbZoneComponent(const AudioReverbZoneComponent&) = default;
+        AudioReverbZoneComponent& operator=(const AudioReverbZoneComponent&) = default;
     };
 
     struct AudioGainComponent
@@ -861,6 +903,7 @@ namespace Conqueror
         void* RuntimeFilter = nullptr;
         AudioGainComponent() = default;
         AudioGainComponent(const AudioGainComponent&) = default;
+        AudioGainComponent& operator=(const AudioGainComponent&) = default;
     };
 
     struct AudioPanComponent
@@ -870,6 +913,7 @@ namespace Conqueror
         void* RuntimeFilter = nullptr;
         AudioPanComponent() = default;
         AudioPanComponent(const AudioPanComponent&) = default;
+        AudioPanComponent& operator=(const AudioPanComponent&) = default;
     };
 }
 

@@ -154,7 +154,7 @@ namespace Conqueror::AssetBundles
         std::vector<WriteEntry> entries;
         entries.reserve(files.size());
         for (const auto& [path, source] : files)
-            entries.push_back({ path, source, {} });
+            entries.push_back({ path, source, {}, {} });
         return WriteEntries(bundleFile, entries, error);
     }
 

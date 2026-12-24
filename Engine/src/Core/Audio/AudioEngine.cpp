@@ -30,7 +30,9 @@
     #pragma GCC diagnostic ignored "-Wunused-parameter"
     #pragma GCC diagnostic ignored "-Wsign-compare"
     #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+    #if !defined(__clang__)
+        #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"   // Clang does not know this one
+    #endif
     #pragma GCC diagnostic ignored "-Wunused-variable"
     #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
     #pragma GCC diagnostic ignored "-Wmisleading-indentation"
@@ -286,7 +288,7 @@ namespace Conqueror
             {
                 float freqFactor = 1.0f - ((float)i / count);
                 float val = (std::sin(phase + i * 0.2f) * 0.5f + 0.5f) * freqFactor;
-                float target = (val * val * 0.8f + ((float)rand() / RAND_MAX * 0.05f)) * volume;
+                float target = (val * val * 0.8f + ((float)rand() / (float)RAND_MAX * 0.05f)) * volume;
                 prevBuffer[i] = prevBuffer[i] * 0.7f + target * 0.3f;
             }
             else

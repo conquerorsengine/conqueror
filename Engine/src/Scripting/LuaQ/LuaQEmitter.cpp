@@ -75,7 +75,7 @@ namespace Conqueror::LuaQ::Detail
 
             std::string Run(const Chunk& chunk)
             {
-                m_Frames.push_back({ FrameKind::Barrier });
+                m_Frames.push_back({ FrameKind::Barrier, {}, 0, 0, {}, {}, 0 });
                 PushScope(true);
                 const Block& body = *chunk.Body;
                 EmitBlockStatements(body);
@@ -473,7 +473,7 @@ namespace Conqueror::LuaQ::Detail
 
             void EmitFunctionBody(const FuncBody& f)
             {
-                m_Frames.push_back({ FrameKind::Barrier });
+                m_Frames.push_back({ FrameKind::Barrier, {}, 0, 0, {}, {}, 0 });
                 PushScope(true);
                 if (f.ImplicitSelf)
                     DeclareLocal("self");
@@ -493,7 +493,7 @@ namespace Conqueror::LuaQ::Detail
                     // async: the body starts as a task (a coroutine); the caller gets the task
                     Text(f.Vararg ? " return __luaq.async(function(...)" : " return __luaq.async(function()");
                     m_InAsync = true;
-                    m_Frames.push_back({ FrameKind::Barrier });
+                    m_Frames.push_back({ FrameKind::Barrier, {}, 0, 0, {}, {}, 0 });
                     PushScope(true);
                 }
                 m_LastTerminator = false;
@@ -731,7 +731,7 @@ namespace Conqueror::LuaQ::Detail
                     { "&=", "bit32.band" }, { "|=", "bit32.bor" }, { "<<=", "bit32.lshift" }, { ">>=", "bit32.rshift" },
                 };
                 const auto bit = kBit.find(s.Op);
-                if (bit == kBit.end() && s.Op != "??=")
+                if (bit == kBit.end() && s.Op != "?" "?=")
                 {
                     // Luau local compound assignment (the target is evaluated once)
                     EmitExpr(target);
@@ -763,7 +763,7 @@ namespace Conqueror::LuaQ::Detail
                     }
                     Text(";");
                 }
-                if (s.Op == "??=")
+                if (s.Op == "?" "?=")
                 {
                     Text(" if " + ref + " == nil then " + ref + " = ");
                     EmitExpr(*s.Values[0]);

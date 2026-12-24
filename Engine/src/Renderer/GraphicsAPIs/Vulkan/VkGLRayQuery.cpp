@@ -1,6 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
 #include "VkGL.h"
+#include "Core/Utils/TypedStruct.h"
 #include "Renderer/GraphicsAPIs/GLEmu/GLEmuCommon.h"
 #include "Core/Logging/Log.h"
 
@@ -30,7 +31,7 @@ namespace Conqueror::VkGL
 
         VkDeviceAddress AddressOf(VkBuffer buffer)
         {
-            VkBufferDeviceAddressInfo ai{ VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO };
+            VkBufferDeviceAddressInfo ai = TypedStruct<VkBufferDeviceAddressInfo>(VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO);
             ai.buffer = buffer;
             return vkGetBufferDeviceAddress(Core::Get().Device(), &ai);
         }
@@ -83,10 +84,10 @@ namespace Conqueror::VkGL
                     return 0;
                 std::memcpy(vertices.Mapped, positions, (size_t)bytes);
 
-                VkAccelerationStructureGeometryKHR geom{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+                VkAccelerationStructureGeometryKHR geom = TypedStruct<VkAccelerationStructureGeometryKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR);
                 geom.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
                 geom.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;   // a non-opaque instance with FORCE_NO_OPAQUE (Cutout / transparent)
-                geom.geometry.triangles = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR };
+                geom.geometry.triangles = TypedStruct<VkAccelerationStructureGeometryTrianglesDataKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR);
                 geom.geometry.triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
                 geom.geometry.triangles.vertexData.deviceAddress = AddressOf(vertices.Buffer);
                 geom.geometry.triangles.vertexStride = 3 * sizeof(float);
@@ -100,7 +101,7 @@ namespace Conqueror::VkGL
                     return 0;
                 }
                 Release(vertices);   // deleted after the build command has run (end of the frame)
-                VkAccelerationStructureDeviceAddressInfoKHR ai{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR };
+                VkAccelerationStructureDeviceAddressInfoKHR ai = TypedStruct<VkAccelerationStructureDeviceAddressInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR);
                 ai.accelerationStructure = blas.AS;
                 blas.Address = vkGetAccelerationStructureDeviceAddressKHR(Core::Get().Device(), &ai);
                 const uint32_t id = m_NextId++;
@@ -145,9 +146,9 @@ namespace Conqueror::VkGL
                     return false;
                 if (!data.empty())
                     std::memcpy(inst.Mapped, data.data(), data.size() * sizeof(VkAccelerationStructureInstanceKHR));
-                VkAccelerationStructureGeometryKHR geom{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR };
+                VkAccelerationStructureGeometryKHR geom = TypedStruct<VkAccelerationStructureGeometryKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR);
                 geom.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
-                geom.geometry.instances = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR };
+                geom.geometry.instances = TypedStruct<VkAccelerationStructureGeometryInstancesDataKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR);
                 geom.geometry.instances.arrayOfPointers = VK_FALSE;
                 geom.geometry.instances.data.deviceAddress = AddressOf(inst.Buffer);
                 // If there is enough room the same structure is rebuilt (the dispatches recorded earlier read the old one before the
@@ -190,13 +191,13 @@ namespace Conqueror::VkGL
                        VkAccelerationStructureKHR& as, Allocation& storage)
             {
                 VkDevice dev = Core::Get().Device();
-                VkAccelerationStructureBuildGeometryInfoKHR info{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR };
+                VkAccelerationStructureBuildGeometryInfoKHR info = TypedStruct<VkAccelerationStructureBuildGeometryInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR);
                 info.type = type;
                 info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
                 info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
                 info.geometryCount = 1;
                 info.pGeometries = &geom;
-                VkAccelerationStructureBuildSizesInfoKHR sizes{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR };
+                VkAccelerationStructureBuildSizesInfoKHR sizes = TypedStruct<VkAccelerationStructureBuildSizesInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR);
                 vkGetAccelerationStructureBuildSizesKHR(dev, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &primitives, &sizes);
                 if (sizes.accelerationStructureSize == 0)
                     return false;
@@ -210,7 +211,7 @@ namespace Conqueror::VkGL
                                                                                                    : sizes.accelerationStructureSize;
                     if (!Allocate(storage, want, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false))
                         return false;
-                    VkAccelerationStructureCreateInfoKHR ci{ VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
+                    VkAccelerationStructureCreateInfoKHR ci = TypedStruct<VkAccelerationStructureCreateInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR);
                     ci.buffer = storage.Buffer;
                     ci.size = storage.Size;
                     ci.type = type;

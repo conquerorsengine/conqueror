@@ -707,7 +707,7 @@ namespace Conqueror::Editor
         ImGui::End();
     }
 
-    void GamePanel::OnEvent(Event& e)
+    void GamePanel::OnEvent(Event&)
     {
     }
 }

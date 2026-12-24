@@ -4,6 +4,7 @@
 // the Vulkan hooks. The glad function pointers are redirected to this layer in Install.
 
 #include "VkGL.h"
+#include "Core/Utils/TypedStruct.h"
 #include "Core/Logging/Log.h"
 
 #include <algorithm>
@@ -228,7 +229,7 @@ namespace Conqueror::VkGL
         // Timestamp pool
         c.TimestampPeriod = props.limits.timestampPeriod;
         c.TimestampsSupported = props.limits.timestampComputeAndGraphics == VK_TRUE;
-        VkQueryPoolCreateInfo qi{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
+        VkQueryPoolCreateInfo qi = TypedStruct<VkQueryPoolCreateInfo>(VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO);
         qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
         qi.queryCount = Context::kQueryCount;
         if (vkCreateQueryPool(dev, &qi, nullptr, &c.QueryPool) == VK_SUCCESS)
@@ -237,7 +238,7 @@ namespace Conqueror::VkGL
             c.QueryPool = VK_NULL_HANDLE;
 
         // Occlusion query pool
-        VkQueryPoolCreateInfo oi{ VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
+        VkQueryPoolCreateInfo oi = TypedStruct<VkQueryPoolCreateInfo>(VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO);
         oi.queryType = VK_QUERY_TYPE_OCCLUSION;
         oi.queryCount = Context::kQueryCount;
         if (vkCreateQueryPool(dev, &oi, nullptr, &c.OcclusionPool) == VK_SUCCESS)

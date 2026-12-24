@@ -139,29 +139,6 @@ namespace Conqueror
 #endif
     }
 
-    static std::string ResolveScriptPath(const std::string& scriptPath)
-    {
-        if (scriptPath.empty())
-            return scriptPath;
-
-        std::filesystem::path p(scriptPath);
-        if (p.is_relative())
-        {
-            auto projectDir = Project::GetActiveProjectDirectory();
-            if (!projectDir.empty())
-            {
-                auto absolute = projectDir / p;
-                if (std::filesystem::exists(absolute))
-                {
-                    CQ_CORE_INFO("SceneSerializer: Resolved relative script path to: {0}", absolute.string());
-                    return absolute.string();
-                }
-            }
-        }
-
-        return scriptPath;
-    }
-
     // The name of the opened scene file (for log messages)
     static thread_local std::string s_LoadingFile;
     static thread_local double s_LastParseMs = 0.0;   // the YAML parse time of the last open

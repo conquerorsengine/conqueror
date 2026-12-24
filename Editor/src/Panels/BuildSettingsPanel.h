@@ -40,7 +40,6 @@ namespace Conqueror::Editor
         std::function<void()> m_SaveProject;
         bool m_Dirty = false;
         bool m_ShowLog = false;
-        int m_DragFrom = -1;
         std::string m_Message;
         // Portable package (.cqspace) target: native scripts that cannot go into the package (rescanned every few
         // seconds)

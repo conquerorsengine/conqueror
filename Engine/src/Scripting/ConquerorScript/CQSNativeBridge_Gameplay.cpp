@@ -297,13 +297,15 @@ namespace Conqueror::CQS
         // ================================================================ Data Tables
         vm->DefineNative("DataTableGetRow", [](int argc, Value* args) -> Value {
             if (argc < 2) return Value::MakeNull();
-            const DataTable& t = DataTables::Load(Text(args[0]));
+            const std::string table = Text(args[0]);
+        const DataTable& t = DataTables::Load(table);
             const auto* row = t.FindRow(Text(args[1]));
             return row ? RowValue(t, *row) : Value::MakeNull();
         }, 2);
         vm->DefineNative("DataTableGetValue", [](int argc, Value* args) -> Value {
             if (argc < 3) return Value::MakeNull();
-            const DataTable& t = DataTables::Load(Text(args[0]));
+            const std::string table = Text(args[0]);
+        const DataTable& t = DataTables::Load(table);
             const auto* row = t.FindRow(Text(args[1]));
             int c = t.ColumnIndex(Text(args[2]));
             return row && c >= 0 && c < (int)row->size() ? CellValue((*row)[(size_t)c]) : Value::MakeNull();
@@ -319,7 +321,8 @@ namespace Conqueror::CQS
             auto* l = new CQSListObject();
             if (argc > 0)
             {
-                const DataTable& t = DataTables::Load(Text(args[0]));
+                const std::string table = Text(args[0]);
+        const DataTable& t = DataTables::Load(table);
                 for (auto& row : t.Rows) l->Elements.push_back(RowValue(t, row));
             }
             return Value::MakeObject(l);
@@ -331,7 +334,8 @@ namespace Conqueror::CQS
             // DataTableFindRows(path, column, value): the rows whose cell text (case-insensitive) or number is equal
             auto* l = new CQSListObject();
             if (argc < 3) return Value::MakeObject(l);
-            const DataTable& t = DataTables::Load(Text(args[0]));
+            const std::string table = Text(args[0]);
+        const DataTable& t = DataTables::Load(table);
             int c = t.ColumnIndex(Text(args[1]));
             if (c < 0) return Value::MakeObject(l);
             std::string want = Text(args[2]);

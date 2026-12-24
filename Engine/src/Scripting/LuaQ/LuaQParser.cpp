@@ -263,7 +263,8 @@ namespace Conqueror::LuaQ::Detail
             std::string ReadOp()
             {
                 static const char* kOps[] = {
-                    "...", "..=", "//=", "<<=", ">>=", "??=",
+                    "...", "..=", "//=", "<<=", ">>=", "?" "?=",   // the last one in two pieces: as one text it is a trigraph
+           
                     "..", "//", "<<", ">>", "<=", ">=", "==", "~=", "!=", "=>", "->", "::", "&&", "||",
                     "+=", "-=", "*=", "/=", "%=", "^=", "&=", "|=", "??", "?.",
                     "+", "-", "*", "/", "%", "^", "#", "&", "~", "|", "<", ">", "=", "(", ")", "{", "}", "[", "]",
@@ -925,7 +926,7 @@ namespace Conqueror::LuaQ::Detail
                     s->Values = ParseExprList();
                     return s;
                 }
-                static const char* kCompound[] = { "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=", "&=", "|=", "<<=", ">>=", "??=" };
+                static const char* kCompound[] = { "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=", "&=", "|=", "<<=", ">>=", "?" "?=" };
                 for (const char* op : kCompound)
                     if (IsOp(op))
                     {

@@ -111,8 +111,6 @@ namespace Conqueror::Editor
         BakeResultInfo m_BakedInfo;
         BakeResultInfo m_RealtimeInfo;
         BakeResultInfo m_APVInfo;
-        int m_APVProbeCount = 0;
-        int m_APVLevels = 0;
         std::shared_ptr<Texture2D> m_RealtimeLightmap;
 
         // Automatic generation

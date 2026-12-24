@@ -308,9 +308,9 @@ namespace Conqueror::Editor
                 char label[64];
                 // ###: a fixed ID (so the changing ms value does not swallow the click)
                 if (sel)
-                    std::snprintf(label, sizeof(label), "%s %.2f###cat%d", FrameProfiler::CategoryName(c), sel->CategoryMs[ci], ci);
+                    std::snprintf(label, sizeof(label), "%s %.2f###cat%d", FrameProfiler::CategoryName(c), sel->CategoryMs[ci], (int)ci);
                 else
-                    std::snprintf(label, sizeof(label), "%s###cat%d", FrameProfiler::CategoryName(c), ci);
+                    std::snprintf(label, sizeof(label), "%s###cat%d", FrameProfiler::CategoryName(c), (int)ci);
                 if (ImGui::Selectable(label, false))
                     m_ShowCategory[ci] = !m_ShowCategory[ci];
                 if (ImGui::IsItemHovered())

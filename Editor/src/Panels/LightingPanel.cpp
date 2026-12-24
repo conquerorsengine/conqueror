@@ -67,17 +67,6 @@ namespace Conqueror::Editor
             HashFloat(h, v.y);
             HashFloat(h, v.z);
         }
-
-        const char* LightModeName(LightMode mode)
-        {
-            switch (mode)
-            {
-                case LightMode::Realtime: return "Realtime";
-                case LightMode::Mixed:    return "Mixed";
-                case LightMode::Baked:    return "Baked";
-            }
-            return "?";
-        }
     }
 
     LightingPanel::~LightingPanel()
@@ -1040,7 +1029,12 @@ namespace Conqueror::Editor
                 if (p.RayTracedReflections && !RayTracedEffects::Supported())
                     ImGui::TextDisabled("Not supported here (needs compute shaders): screen traces are used.");
                 else if (p.RayTracedReflections)
-                    if (const char* hwRT = RayTracingScene::GetHardwareBackend()) ImGui::TextDisabled("Tracing: %s (hardware)", hwRT); else ImGui::TextDisabled("Tracing: compute BVH (software, any GPU)");
+                {
+                    if (const char* hwRT = RayTracingScene::GetHardwareBackend())
+                        ImGui::TextDisabled("Tracing: %s (hardware)", hwRT);
+                    else
+                        ImGui::TextDisabled("Tracing: compute BVH (software, any GPU)");
+                }
             }
             UI::EndSection();
         }

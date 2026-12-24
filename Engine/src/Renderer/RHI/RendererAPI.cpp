@@ -28,19 +28,17 @@ namespace Conqueror
     RendererAPI::API RendererAPI::s_API = RendererAPI::API::OpenGL;
     RendererAPI::Backend RendererAPI::s_Backend = RendererAPI::Backend::OpenGL;
 
+#if defined(_WIN32) && defined(CQ_D3D11_ENABLED)
     namespace
     {
         // Is the Windows build running under Wine / Proton (ntdll exports a Wine-specific function)
         bool RunningUnderWine()
         {
-#ifdef _WIN32
             HMODULE ntdll = GetModuleHandleA("ntdll.dll");
             return ntdll && GetProcAddress(ntdll, "wine_get_version") != nullptr;
-#else
-            return false;
-#endif
         }
     }
+#endif
 
     std::string RendererAPI::GetDeviceDescription()
     {
@@ -216,6 +214,7 @@ namespace Conqueror
         switch (s_API)
         {
             case RendererAPI::API::None:    CQ_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
+            case RendererAPI::API::Vulkan:  break;   // never set: Vulkan is a back end below the OpenGL front end (RendererAPI::Backend)
             case RendererAPI::API::OpenGL:  return std::make_unique<OpenGLRendererAPI>();
         }
 

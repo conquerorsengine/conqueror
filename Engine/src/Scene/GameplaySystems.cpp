@@ -74,7 +74,7 @@ namespace Conqueror::GameplaySystems
         {
             pos = glm::vec3(m[3]);
             scale = glm::vec3(glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2])));
-            glm::mat3 r(glm::vec3(m[0]) / std::max(scale.x, 1e-6f), glm::vec3(m[1]) / std::max(scale.y, 1e-6f), glm::vec3(m[2]) / std::max(scale.z, 1e-6f));
+            glm::mat3 r(glm::vec3{ m[0] } / std::max(scale.x, 1e-6f), glm::vec3{ m[1] } / std::max(scale.y, 1e-6f), glm::vec3{ m[2] } / std::max(scale.z, 1e-6f));
             rot = glm::normalize(glm::quat_cast(r));
         }
 

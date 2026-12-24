@@ -142,7 +142,7 @@ namespace Conqueror
         return result;
     }
 
-    void PerformanceBenchmark::MeasureFrameTime(BenchmarkResult& result, float duration)
+    void PerformanceBenchmark::MeasureFrameTime(BenchmarkResult& result, float /*duration*/)
     {
         // Placeholder - the real implementation should be integrated into the render loop
         result.AverageFPS = 60.0f;

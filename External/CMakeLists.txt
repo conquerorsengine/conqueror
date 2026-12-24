@@ -1,5 +1,14 @@
 # External Dependencies
 
+# Their code is not changed, so their compiler warnings are not shown (the options of our own code come after this folder, see the main
+# CMakeLists.txt). GCC and Clang: -w also wins over the -Wall a library adds for itself. MSVC: a library's own /W3 or /W4 is taken out again at the end
+# of this file (two levels in one command line are a warning too, D9025)
+if(MSVC)
+    add_compile_options(/w)
+else()
+    add_compile_options(-w)
+endif()
+
 # Build every external library with -fPIC (for shared library support)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -360,3 +369,21 @@ foreach(luau_target Luau.Common Luau.Ast Luau.Bytecode Luau.Inliner Luau.Compile
     endif()
 endforeach()
 
+# MSVC: no other warning level next to /w (see the top of this file)
+if(MSVC)
+    function(cq_drop_warning_levels directory)
+        get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_target IN LISTS _targets)
+            get_target_property(_options ${_target} COMPILE_OPTIONS)
+            if(_options)
+                list(FILTER _options EXCLUDE REGEX "^[/-](W[0-4]|Wall|WX)$")
+                set_property(TARGET ${_target} PROPERTY COMPILE_OPTIONS "${_options}")
+            endif()
+        endforeach()
+        get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+        foreach(_subdirectory IN LISTS _subdirectories)
+            cq_drop_warning_levels("${_subdirectory}")
+        endforeach()
+    endfunction()
+    cq_drop_warning_levels("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

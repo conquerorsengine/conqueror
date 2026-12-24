@@ -174,17 +174,6 @@ namespace Conqueror
             return to;
         }
 
-        /// The same TRS order as Assimp's node->mTransformation (it is not
-        /// glm::translate*rotate*scale!)
-        glm::mat4 ComposeAssimpLocalMatrix(const glm::vec3& s, const glm::quat& r, const glm::vec3& p)
-        {
-            aiQuaternion aiQ(r.w, r.x, r.y, r.z);
-            aiVector3D aiS(s.x, s.y, s.z);
-            aiVector3D aiP(p.x, p.y, p.z);
-            aiMatrix4x4 m(aiS, aiQ, aiP);
-            return Mat4FromAi(m);
-        }
-
         glm::mat4 AccumulatedWorldFrom(aiNode* fromNode)
         {
             std::vector<aiNode*> stack;
@@ -325,17 +314,7 @@ namespace Conqueror
             return false;
         }
 
-        // The node's world transform (not excluding the root): the bone offset of a boneless mesh
-        glm::mat4 NodeGlobal(const aiNode* node)
-        {
-            glm::mat4 m(1.0f);
-            std::vector<const aiNode*> chain;
-            for (const aiNode* n = node; n; n = n->mParent) chain.push_back(n);
-            for (auto it = chain.rbegin(); it != chain.rend(); ++it)
-                m = m * Mat4FromAi((*it)->mTransformation);
-            return m;
-        }
-               // Find the global transform of the node the mesh is attached to
+        // Find the global transform of the node the mesh is attached to
         // Assimp reference: globalInverseMeshTransform = GetGlobalTransform(meshNode).Inverse()
         glm::mat4 FindMeshNodeGlobalTransform(const aiScene* scene)
         {
@@ -625,7 +604,7 @@ namespace Conqueror
             else
                 model->Meshes.push_back(ProcessStaticMesh(mesh, scene, global));
 
-            if (mesh->mMaterialIndex >= 0)
+            if (mesh->mMaterialIndex < scene->mNumMaterials)
             {
                 aiMaterial* material = scene->mMaterials[mesh->mMaterialIndex];
                 std::shared_ptr<Material> remapped;

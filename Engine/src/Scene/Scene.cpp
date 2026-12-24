@@ -513,6 +513,12 @@ namespace Conqueror
         }
     }
 
+    void NativeScriptData::DeleteInstance(NativeScriptData* script)
+    {
+        delete script->Instance;
+        script->Instance = nullptr;
+    }
+
     void Scene::DestroyScriptInstances(bool callOnDestroy)
     {
         // Gather the instances first and detach them from the components: OnDestroy may delete / create entities (so the view
@@ -3354,7 +3360,7 @@ namespace Conqueror
         CustomRenderTextures::UpdateAll();   // Custom Render Textures (once per frame)
         if (!m_CapturingProbes)
             CaptureReflectionProbes();
-            CaptureSceneCubes();
+        CaptureSceneCubes();
 
         // Planar Reflection: the mirrored scene before the main view (into its own texture)
         if (!m_RenderingPlanar && !m_CapturingProbes)
@@ -4046,7 +4052,7 @@ namespace Conqueror
     }
 
     template<>
-    CQ_API void Scene::OnComponentAdded<MeshRendererComponent>(Entity entity, MeshRendererComponent& component)
+    CQ_API void Scene::OnComponentAdded<MeshRendererComponent>(Entity /*entity*/, MeshRendererComponent& component)
     {
         // The default material (like Unreal WorldGridMaterial): the checker texture is inside the read-only
         // "Packages/Core/Materials/Default Grid" material that comes with the engine. If a script / the

@@ -695,10 +695,6 @@ namespace Conqueror
         {
             return { g.ScrollOffset.x + c.x * g.Zoom, graphSize.y - g.ScrollOffset.y - c.y * g.Zoom };
         }
-        glm::vec2 LocalToContent(const UIGraphEditComponent& g, glm::vec2 graphSize, glm::vec2 l)
-        {
-            return { (l.x - g.ScrollOffset.x) / std::max(g.Zoom, 0.01f), (graphSize.y - g.ScrollOffset.y - l.y) / std::max(g.Zoom, 0.01f) };
-        }
         // The content coordinates of a port (input on the left, output on the right)
         glm::vec2 PortContent(const NodeView& n, bool output, int port)
         {

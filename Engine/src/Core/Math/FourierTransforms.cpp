@@ -41,7 +41,7 @@ namespace Conqueror::Math {
     std::vector<CQComplex> FourierTransforms::Convolve(const std::vector<CQComplex>& a, const std::vector<CQComplex>& b) {
         std::vector<CQComplex> fa(a.begin(), a.end()), fb(b.begin(), b.end());
         int n = 1;
-        while (n < a.size() + b.size()) 
+        while ((size_t)n < a.size() + b.size()) 
             n <<= 1;
         
         fa.resize(n, {0,0});

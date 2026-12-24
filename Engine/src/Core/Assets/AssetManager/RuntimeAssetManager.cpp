@@ -11,7 +11,7 @@ namespace Conqueror {
         return nullptr;
     }
 
-    bool RuntimeAssetManager::IsAssetHandleValid(AssetHandle handle) const
+    bool RuntimeAssetManager::IsAssetHandleValid(AssetHandle /*handle*/) const
     {
         // Check pack
         return false;

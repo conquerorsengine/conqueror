@@ -110,7 +110,6 @@ namespace Conqueror
             std::string m_Path;
             FileWatchCallback m_Callback;
             bool m_Watching = false;
-            void* m_PlatformData = nullptr;
         };
     }
 }

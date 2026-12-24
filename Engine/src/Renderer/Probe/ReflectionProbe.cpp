@@ -60,16 +60,11 @@ namespace Conqueror
         CQ_CORE_INFO("Reflection probe capture complete");
     }
 
-    void ReflectionProbe::RenderFace(Scene* scene, const glm::vec3& position,
-                                      const glm::vec3& center, const glm::vec3& up,
+    void ReflectionProbe::RenderFace(Scene* /*scene*/, const glm::vec3& /*position*/,
+                                      const glm::vec3& /*center*/, const glm::vec3& /*up*/,
                                       uint32_t faceIndex)
-{
-        // The view matrix of this direction
-        glm::mat4 view = glm::lookAt(position, center, up);
-        glm::mat4 projection = glm::perspective(glm::radians(90.0f), 1.0f, 0.1f, 100.0f);
-
-        // Start Renderer3D with this view / projection. Note: this is simplified for now; really a
-        // cubemap should be rendered. For now only write a log
+    {
+        // Only a log: scenes capture their probes in Scene::CaptureReflectionProbes
         CQ_CORE_INFO("Rendering reflection probe face {0}", faceIndex);
     }
 

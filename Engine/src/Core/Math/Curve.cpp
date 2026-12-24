@@ -175,7 +175,7 @@ namespace Conqueror::Math
         int n = controlPoints.size() - 1;
         int m = n + degree + 1;
         
-        if (knots.size() != m + 1) return glm::vec3(0.0f);
+        if (knots.size() != (size_t)(m + 1)) return glm::vec3(0.0f);
 
         t = glm::clamp(t, knots[degree], knots[m - degree]);
 

@@ -34,9 +34,12 @@ namespace Conqueror::Archive
         };
         static_assert(sizeof(Header) == 512, "tar header must be 512 bytes");
 
+        // width - 1 octal digits with leading zeros and a closing NUL
         void Octal(char* dst, size_t width, uint64_t value)
         {
-            std::snprintf(dst, width, "%0*llo", (int)width - 1, (unsigned long long)value);
+            dst[width - 1] = '\0';
+            for (size_t i = width - 1; i-- > 0; value >>= 3)
+                dst[i] = (char)('0' + (value & 7));
         }
 
         uint64_t ParseOctal(const char* s, size_t width)
