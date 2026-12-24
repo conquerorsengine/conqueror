@@ -42,7 +42,7 @@ Guides and generated reference pages are in [Docs/](Docs/README.md): [getting st
   Shader Graph, Visual Scripting, Code Editor (completion and diagnostics for every language), Multiplayer, Addons, AI assistant
 - Prefabs (apply/revert/unpack), undo/redo, play mode, screen recorder, project hub (launcher) with templates
 
-**Scripting** — every language talks to the engine through the same `nativebridge` function table (930+ functions):
+**Scripting** — every language talks to the engine through the same `nativebridge` function table (1,300+ functions):
 
 | Language | Runtime |
 |----------|---------|

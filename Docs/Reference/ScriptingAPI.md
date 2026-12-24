@@ -4,57 +4,80 @@
 
 Native functions available to every scripting language (ConquerorScript, LuaQ, C#, Python, Java, C++, C, Rust, Zig and Visual Script nodes). The names are identical in all languages; see [Scripting](../Learn/06-Scripting.md) for how each language calls them. Functions that act on "this" use the entity the script is attached to.
 
-718 functions in 49 categories.
+1319 functions in 72 categories.
 
 ## Categories
 
 - [AI](#ai) (6)
 - [Abilities](#abilities) (14)
+- [Algorithms](#algorithms) (8)
 - [Animation](#animation) (31)
 - [Assets](#assets) (14)
-- [Audio](#audio) (27)
-- [Camera](#camera) (6)
+- [Audio](#audio) (32)
+- [Bits](#bits) (9)
+- [Buffers](#buffers) (11)
+- [Camera](#camera) (8)
 - [Cameras](#cameras) (3)
 - [Character](#character) (7)
 - [Collections](#collections) (2)
-- [Components](#components) (5)
+- [Colors](#colors) (25)
+- [Components](#components) (12)
 - [Console](#console) (3)
 - [Core](#core) (8)
+- [Curves](#curves) (9)
 - [Data](#data) (8)
+- [Date and Time](#date-and-time) (25)
+- [Debug Draw](#debug-draw) (21)
+- [Easing](#easing) (16)
 - [Editor](#editor) (17)
 - [Editor GUI](#editor-gui) (21)
+- [Encoding](#encoding) (29)
 - [Entity](#entity) (47)
+- [Files](#files) (17)
 - [Gameplay](#gameplay) (17)
+- [Geometry](#geometry) (35)
 - [Grid](#grid) (19)
-- [Input](#input) (51)
+- [Images](#images) (6)
+- [Input](#input) (66)
+- [Lists](#lists) (49)
 - [Localization](#localization) (6)
-- [Log](#log) (4)
-- [Math](#math) (19)
+- [Log](#log) (28)
+- [Maps](#maps) (21)
+- [Math](#math) (72)
+- [Matrices](#matrices) (22)
 - [MultiMesh](#multimesh) (7)
-- [Navigation](#navigation) (8)
+- [Navigation](#navigation) (15)
 - [Navigation 2D](#navigation-2d) (12)
-- [Network](#network) (33)
+- [Network](#network) (42)
 - [Noise](#noise) (7)
 - [Particles](#particles) (12)
 - [Physics](#physics) (56)
-- [Physics 2D](#physics-2d) (23)
+- [Physics 2D](#physics-2d) (25)
+- [Physics Maths](#physics-maths) (18)
 - [Prefs](#prefs) (13)
 - [Profiler](#profiler) (3)
+- [Quaternions](#quaternions) (14)
+- [Random](#random) (11)
 - [Rendering](#rendering) (33)
 - [Scene](#scene) (10)
 - [Scenes](#scenes) (4)
 - [Scripting](#scripting) (3)
 - [Scripts](#scripts) (10)
-- [Signals](#signals) (5)
+- [Signals](#signals) (11)
 - [Splines](#splines) (7)
+- [Statistics](#statistics) (12)
 - [Steam](#steam) (11)
+- [Strings](#strings) (64)
 - [Testing](#testing) (6)
 - [Time](#time) (4)
 - [Timeline](#timeline) (8)
 - [Transform](#transform) (9)
 - [Tween](#tween) (7)
 - [UI](#ui) (58)
+- [Values](#values) (19)
+- [Vectors](#vectors) (20)
 - [Video](#video) (8)
+- [Waves and Noise](#waves-and-noise) (10)
 - [Window](#window) (9)
 - [XR](#xr) (17)
 
@@ -87,6 +110,19 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `EffectHas(target, name) -> bool` | True while the effect is active. |
 | `EffectRemove(target, handle \| name) -> int` | Removes active effects; returns how many. |
 | `EffectStacks(target, name) -> int` | Stack count of an active effect (0 if absent). |
+
+## Algorithms
+
+| Function | Description |
+|---|---|
+| `MathCellularConway(cells, width, height) -> [int]` | One step of Conway's Game of Life; cells is a list of 0 and 1, row by row. |
+| `MathFractalMandelbrot(x, y, steps) -> int` | Number of steps until a point leaves the Mandelbrot set (steps = it stays inside). |
+| `MathFuzzyTrapezoid(x, a, b, c, d) -> float` | Fuzzy membership: rises from a to b, 1 up to c, falls to 0 at d. |
+| `MathGeometricAlgebraMultivectorMul(a, b) -> {scalar, e1, e2, e3, e12, e23, e31, e123}` | Geometric product of two multivectors. |
+| `MathGradientDescent(start, function, rate = 0.01, steps = 1000) -> [float]` | Finds a minimum of a function that takes a list of numbers and returns a number; without a function it uses the sum of the squares. |
+| `MathGraphDijkstra(start, end, edges) -> [int]` | Shortest path through a graph; edges is a list of {from, to, weight}. |
+| `MathMarkovNextState(state, matrix, random) -> int` | Next state of a Markov chain; matrix is a list of rows of probabilities, random is between 0 and 1. |
+| `MathSHEvaluateLight(direction, coefficients) -> {x, y, z}` | Light from a direction out of 9 spherical harmonics coefficients (a list of {x, y, z}). |
 
 ## Animation
 
@@ -149,10 +185,13 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 |---|---|
 | `AudioApplySnapshot("Paused", seconds = 0.5)` | Blends the mixer to a saved snapshot. |
 | `AudioGetGroupVolume("Music") -> float` | Mixer group volume (linear). |
+| `AudioGetMasterVolume() -> float` | Volume of everything (0-1). |
 | `AudioGetOcclusion(target = self) -> float` | Smoothed occlusion (0 = clear line to the listener, 1 = blocked) of a Sound Occlusion source. |
+| `AudioGetVolume() -> float` | Volume of this entity's Audio Source. |
 | `AudioIsOccluded(target = self) -> bool` | Whether the last occlusion trace hit a collider. |
 | `AudioIsOneShotPlaying(handle) -> bool` | True while the one-shot is still playing. |
 | `AudioIsPlaying() -> bool` | Whether the source is playing. |
+| `AudioPause()` | Pauses this entity's Audio Source. |
 | `AudioPlay()` | Plays this entity's Audio Source. |
 | `AudioPlayEntity(target) -> bool` | Plays another entity's Audio Source (music / ambience objects). |
 | `AudioPlayOneShot("Assets/Audio/jump.wav", volume = 1, pitch = 1, pan = 0, group = "SFX") -> handle` | Plays a sound once (overlapping allowed) through a mixer group; freed when finished. |
@@ -161,6 +200,8 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `AudioSetEntityVolume(target, volume) -> bool` | Volume of another entity's Audio Source (fades, ducking). |
 | `AudioSetGroupMute("SFX", muted)` | Mutes / unmutes a mixer group. |
 | `AudioSetGroupVolume("Music", volume)` | Mixer group volume (linear, 1 = 0 dB) for settings menus; restored when play stops. |
+| `AudioSetLoop(loop)` | Switches looping of this entity's Audio Source on or off. |
+| `AudioSetMasterVolume(volume)` | Volume of everything (0-1). |
 | `AudioSetPitch(pitch)` | 1 = normal speed. |
 | `AudioSetVolume(volume)` | 0..1 |
 | `AudioStop()` | Stops this entity's Audio Source. |
@@ -175,15 +216,47 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `SoundMixPop("Assets/X.cqsoundmix") -> bool` | Fades a Sound Mix out. |
 | `SoundMixPush("Assets/X.cqsoundmix") -> bool` | Activates a Sound Mix. |
 
+## Bits
+
+| Function | Description |
+|---|---|
+| `BitAnd(a, b) -> int` | Bitwise and. |
+| `BitCheck(value, bit) -> bool` | True if a bit is 1 (0 is the lowest). |
+| `BitCount(value) -> int` | Number of bits that are 1. |
+| `BitNot(value) -> int` | Inverts every bit. |
+| `BitOr(a, b) -> int` | Bitwise or. |
+| `BitShiftLeft(value, count) -> int` | Moves the bits to the left. |
+| `BitShiftRight(value, count) -> int` | Moves the bits to the right. |
+| `BitToggle(value, bit) -> int` | Inverts one bit (0 is the lowest). |
+| `BitXor(a, b) -> int` | Bitwise exclusive or. |
+
+## Buffers
+
+| Function | Description |
+|---|---|
+| `BufferCreate(size) -> int` | Creates a byte buffer filled with 0; returns its ID (-1 on error). |
+| `BufferFromBase64(text) -> int` | Creates a buffer from a Base64 text; returns its ID. |
+| `BufferReadFloat(id, offset) -> float` | Reads a 32-bit float; null outside the buffer. |
+| `BufferReadInt32(id, offset) -> int` | Reads a 32-bit int; null outside the buffer. |
+| `BufferReadInt8(id, offset) -> int` | Reads one byte (0-255); null outside the buffer. |
+| `BufferReadString(id, offset, length) -> string` | Reads length bytes as text. |
+| `BufferToBase64(id) -> string` | The buffer's bytes in Base64. |
+| `BufferWriteFloat(id, offset, value) -> bool` | Writes a 32-bit float (4 bytes). |
+| `BufferWriteInt32(id, offset, value) -> bool` | Writes a 32-bit int (4 bytes). |
+| `BufferWriteInt8(id, offset, value) -> bool` | Writes one byte. |
+| `BufferWriteString(id, offset, text) -> bool` | Writes the bytes of a text. |
+
 ## Camera
 
 | Function | Description |
 |---|---|
 | `CameraShakePlay("Assets/X.cqcamerashake", scale = 1) -> bool` | Plays a Camera Shake asset. |
+| `GetCameraFOV() -> float` | Vertical field of view of this entity's Camera in degrees. |
 | `GetMainCamera() -> entity \| null` | The primary (main) camera entity, or the first active camera. |
 | `RaycastFromScreen(mouseX, mouseY, maxDistance = 1000, layerMask = -1) -> hit \| null` | Physics raycast under the mouse (object picking). |
 | `ScreenPointToRay(mouseX, mouseY) -> {origin, direction}` | World ray through a screen point (game camera). |
 | `ScreenToGroundPoint(mouseX, mouseY, groundY = 0) -> {x, y, z} \| null` | Where the mouse ray hits a horizontal ground plane. |
+| `SetCameraFOV(degrees)` | Vertical field of view of this entity's Camera in degrees. |
 | `WorldToScreenPoint(x, y, z) -> {x, y, u, v, depth, visible}` | Projects a world point with the script camera: x/y in screen pixels (like GetMousePosition), u/v 0..1 inside the viewport from the top-left; visible is false behind the camera or off screen. |
 
 ## Cameras
@@ -213,15 +286,52 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `List(...items)` | Creates a list (also: [1, 2, 3]). |
 | `Map()` | Creates an empty map (also: {key: value}). |
 
+## Colors
+
+| Function | Description |
+|---|---|
+| `ColorBlend(a, b, t) -> {r, g, b}` | Mixes two colours (t: 0-1). |
+| `ColorBlendMultiply(a, b) -> {r, g, b, a}` | Blend mode Multiply. |
+| `ColorBlendOverlay(a, b) -> {r, g, b, a}` | Blend mode Overlay. |
+| `ColorBlendScreen(a, b) -> {r, g, b, a}` | Blend mode Screen. |
+| `ColorBrightness(r, g, b) -> float` | Perceived brightness (0-1). |
+| `ColorDarken(color, amount) -> {r, g, b, a}` | Subtracts amount from every channel. |
+| `ColorDesaturate(color, amount) -> {r, g, b, a}` | Mixes a colour with its grey (1 = grey). |
+| `ColorFromCMYK(c, m, y, k) -> {r, g, b}` | Colour from print colours (0-1). |
+| `ColorFromHSL(h, s, l) -> {r, g, b}` | Colour from hue, saturation and lightness, all 0-1. |
+| `ColorGrayscale(r, g, b) -> float` | Perceived brightness (0-1). |
+| `ColorHexToRGB(hex) -> {r, g, b}` | Colour of a text like "#FF8000" (0-1 per channel). |
+| `ColorHSLToRGB(color) -> {r, g, b, a}` | Colour from {h, s, l, a}: hue 0-360, the others 0-1. |
+| `ColorHSVToRGB(color) -> {r, g, b, a}` | Colour from {h, s, v, a}: hue 0-360, the others 0-1. |
+| `ColorInvert(r, g, b) -> {r, g, b}` | The opposite colour. |
+| `ColorLerp(a, b, t) -> {r, g, b}` | Mixes two colours (t: 0-1). |
+| `ColorLighten(color, amount) -> {r, g, b, a}` | Adds amount to every channel. |
+| `ColorLuminance(r, g, b) -> float` | Perceived brightness (0-1). |
+| `ColorRGBToHex(r, g, b) -> string` | A colour (0-1 per channel) as text like "#FF8000". |
+| `ColorRGBToHSL(color) -> {h, s, l, a}` | Hue (0-360), saturation and lightness (0-1) of a colour {r, g, b, a}. |
+| `ColorRGBToHSV(color) -> {h, s, v, a}` | Hue (0-360), saturation and value (0-1) of a colour {r, g, b, a}. |
+| `ColorSaturate(color, amount) -> {r, g, b, a}` | Makes a colour stronger. |
+| `ColorToCMYK(r, g, b) -> {c, m, y, k}` | Print colours (0-1) of a colour. |
+| `ColorToGrayscale(color) -> {r, g, b, a}` | The colour as grey. |
+| `ColorToHSL(r, g, b) -> {h, s, l}` | Hue, saturation and lightness of a colour, all 0-1. |
+| `RGBtoOKLAB(color) -> {L, a, b}` | A colour {x, y, z} = (r, g, b) in the OKLAB colour space. |
+
 ## Components
 
 | Function | Description |
 |---|---|
 | `AddComponent(name) -> bool` | Adds a component (and its requirements) to this entity. |
 | `GetComponentField(component, field) -> value` | Reads a component field (e.g. "Rigidbody", "Mass"). |
+| `GetEntityTag() -> string` | Tag of this entity. |
+| `HasAnimationComponent() -> bool` | True if this entity has an Animation component. |
+| `HasAnimator() -> bool` | True if this entity has an Animator. |
+| `HasAudioSource() -> bool` | True if this entity has an Audio Source. |
+| `HasCamera() -> bool` | True if this entity has a Camera. |
 | `HasComponent(name) -> bool` | True if this entity has the component (e.g. "Rigidbody"). |
+| `HasRigidbody() -> bool` | True if this entity has a Rigidbody. |
 | `RemoveComponent(name) -> bool` | Removes a component from this entity. |
 | `SetComponentField(component, field, value) -> bool` | Writes a component field; vectors as {x, y, z}. |
+| `SetEntityTag(tag)` | Changes this entity's tag. |
 
 ## Console
 
@@ -244,6 +354,20 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `str(value) -> string` | Converts to text (uses ToString()). |
 | `typeof(value) -> string` | Type name. |
 
+## Curves
+
+| Function | Description |
+|---|---|
+| `BSplineInterpolate(points, degree, t) -> {x, y, z}` | Point of a B-spline through a list of control points (degree from 1, t: 0-1). |
+| `GeomBezierPoint2D(p0, p1, p2, p3, t) -> {x, y}` | Point of a cubic Bezier curve (t: 0-1). |
+| `GeomBezierPoint3D(p0, p1, p2, p3, t) -> {x, y, z}` | Point of a cubic Bezier curve (t: 0-1). |
+| `GeomCatmullRomPoint2D(p0, p1, p2, p3, t) -> {x, y}` | Point of a Catmull-Rom curve between p1 and p2 (t: 0-1). |
+| `GeomCatmullRomPoint3D(p0, p1, p2, p3, t) -> {x, y, z}` | Point of a Catmull-Rom curve between p1 and p2 (t: 0-1). |
+| `HermiteTangent(p0, m0, p1, m1, t) -> {x, y, z}` | Direction of a Hermite curve from p0 to p1 with the tangents m0 and m1 (t: 0-1). |
+| `MathCurveNURBS(points, weights, knots, degree, t) -> {x, y, z}` | Point of a NURBS curve; it needs points + degree + 1 knots. |
+| `MathDiffGeomCurvature(first, second) -> float` | Curvature of a curve from its first and second derivative. |
+| `SurfaceBezier(rows, u, v) -> {x, y, z}` | Point of a Bezier surface; rows is a list of rows of control points (u and v: 0-1). |
+
 ## Data
 
 | Function | Description |
@@ -256,6 +380,83 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `DataTableGetValue(path, key, column) -> value` | One cell of a data table (numbers and booleans are typed). |
 | `DataTableRowNames(path) -> [string]` | Row keys of a data table. |
 | `DataTableRows(path) -> [{...}]` | Every row of a data table. |
+
+## Date and Time
+
+| Function | Description |
+|---|---|
+| `DateDiffSeconds(ms1, ms2) -> float` | ms1 - ms2 in seconds; both times in milliseconds. |
+| `DateFormat(ms, format) -> string` | Formats a time in milliseconds as local time ("%Y-%m-%d %H:%M:%S"). |
+| `DateGetDay(ms) -> int` | Day of the month in local time; the argument is a time in milliseconds. |
+| `DateGetDayOfWeek(ms) -> int` | Day of the week (0 = Sunday) in local time; the argument is a time in milliseconds. |
+| `DateGetDayOfYear(ms) -> int` | Day of the year (0 = 1 January) in local time; the argument is a time in milliseconds. |
+| `DateGetHours(ms) -> int` | Hour (0-23) in local time; the argument is a time in milliseconds. |
+| `DateGetMinutes(ms) -> int` | Minute in local time; the argument is a time in milliseconds. |
+| `DateGetMonth(ms) -> int` | Month (1-12) in local time; the argument is a time in milliseconds. |
+| `DateGetSeconds(ms) -> int` | Second in local time; the argument is a time in milliseconds. |
+| `DateGetYear(ms) -> int` | Year in local time; the argument is a time in milliseconds. |
+| `DateIsLeapYear(year) -> bool` | True for a leap year. |
+| `DateNow() -> float` | Current time in milliseconds since 1 January 1970 (UTC). |
+| `EnvGetOS() -> string` | Name of the operating system. |
+| `EnvGetProcessorCount() -> int` | Number of processor threads. |
+| `GetFrameCount() -> int` | Number of frames since the start. |
+| `GetUnscaledDeltaTime() -> float` | Seconds since the last frame, not affected by the time scale. |
+| `SysPID() -> int` | Process ID of the running program. |
+| `SysThreadID() -> int` | A number that identifies the current thread. |
+| `SysUptime() -> float` | Game time in seconds since the start. |
+| `TimeAddDays(seconds, days) -> float` | The time a number of days later (negative: earlier), in seconds. |
+| `TimeDaysInMonth(month, year) -> int` | Number of days of a month (1-12). |
+| `TimeDiffSeconds(a, b) -> float` | a - b; both times in seconds. |
+| `TimeFormatDate(seconds, format) -> string` | Formats a time in seconds as local time ("%Y-%m-%d %H:%M:%S"). |
+| `TimeIsLeapYear(year) -> bool` | True for a leap year. |
+| `TimeNow() -> float` | Current time in seconds since 1 January 1970 (UTC). |
+
+## Debug Draw
+
+| Function | Description |
+|---|---|
+| `DebugDrawBox(center, size, duration = 0)` | Draws the edges of a box. |
+| `DebugDrawCapsule(center, radius = 0.5, height = 2)` | Draws the outline of a capsule for this frame. |
+| `DebugDrawClear()` | Removes everything drawn with the DebugDraw functions. |
+| `DebugDrawClearTimed()` | Removes the drawings that have a duration. |
+| `DebugDrawCoordinateAxes(origin, length = 1)` | Draws the x, y and z axes at a point for this frame. |
+| `DebugDrawGrid(size = 10, step = 1, duration = 0)` | Draws a grid on the ground at the origin. |
+| `DebugDrawLine(start, end, duration = 0)` | Draws a white line between two points {x, y, z}; duration in seconds, 0 = this frame. |
+| `DebugDrawLineC(start, end, duration = 0, color = white)` | Draws a line in a colour {r, g, b, a}. |
+| `DebugDrawPointC(position, size = 0.1, duration = 0, color = white)` | Draws a point in a colour {r, g, b, a}. |
+| `DebugDrawRay(origin, direction, length = 1)` | Draws a ray for this frame. |
+| `DebugDrawSetEnabled(enabled)` | Switches the DebugDraw functions on or off. |
+| `DebugDrawSetLineWidth(width)` | Width of the following lines in pixels. |
+| `DebugDrawSolidBox(center, size, duration = 0)` | Draws a filled box. |
+| `DebugDrawSolidBoxC(center, size, duration = 0, color)` | Draws a filled box in a colour {r, g, b, a}. |
+| `DebugDrawSolidSphere(center, radius = 0.5, duration = 0)` | Draws a filled sphere. |
+| `DebugDrawSolidSphereC(center, radius = 0.5, duration = 0, color)` | Draws a filled sphere in a colour {r, g, b, a}. |
+| `DebugDrawSolidTriangleC(a, b, c, duration = 0, color)` | Draws a filled triangle in a colour {r, g, b, a}. |
+| `DebugDrawSphere(center, radius = 0.5, duration = 0)` | Draws the outline of a sphere. |
+| `DebugDrawText3D(position, text, duration = 0)` | Writes a text at a world position. |
+| `DebugDrawTriangleC(a, b, c, duration = 0, color)` | Draws the edges of a triangle in a colour {r, g, b, a}. |
+| `DebugDrawVelocity(origin, velocity, factor = 1)` | Draws a velocity as an arrow for this frame. |
+
+## Easing
+
+| Function | Description |
+|---|---|
+| `EaseInBounce(t) -> float` | Bounces at the start; t: 0-1. |
+| `EaseInCubic(t) -> float` | Starts slowly (t cubed); t: 0-1. |
+| `EaseInElastic(t) -> float` | Swings like a rubber band at the start; t: 0-1. |
+| `EaseInExpo(t) -> float` | Starts very slowly (an exponential curve); t: 0-1. |
+| `EaseInOutCubic(t) -> float` | Starts and ends slowly (t cubed); t: 0-1. |
+| `EaseInOutExpo(t) -> float` | Starts and ends very slowly (an exponential curve); t: 0-1. |
+| `EaseInOutQuad(t) -> float` | Starts and ends slowly (t squared); t: 0-1. |
+| `EaseInOutSine(t) -> float` | Starts and ends slowly (a sine curve); t: 0-1. |
+| `EaseInQuad(t) -> float` | Starts slowly (t squared); t: 0-1. |
+| `EaseInSine(t) -> float` | Starts slowly (a sine curve); t: 0-1. |
+| `EaseOutBounce(t) -> float` | Bounces at the end; t: 0-1. |
+| `EaseOutCubic(t) -> float` | Ends slowly (t cubed); t: 0-1. |
+| `EaseOutElastic(t) -> float` | Swings like a rubber band at the end; t: 0-1. |
+| `EaseOutExpo(t) -> float` | Ends very slowly (an exponential curve); t: 0-1. |
+| `EaseOutQuad(t) -> float` | Ends slowly (t squared); t: 0-1. |
+| `EaseOutSine(t) -> float` | Ends slowly (a sine curve); t: 0-1. |
 
 ## Editor
 
@@ -304,6 +505,40 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `GuiTextColored(text, r, g, b)` | Colored panel text. |
 | `GuiTextDisabled(text)` | Dimmed panel text. |
 | `GuiUnindent()` | Undo GuiIndent. |
+
+## Encoding
+
+| Function | Description |
+|---|---|
+| `Base64Decode(text) -> string` | Decodes a Base64 text. |
+| `Base64Encode(text) -> string` | Encodes a text in Base64. |
+| `CompressLZ77(text) -> string` | Compresses a text with LZ77 (the result is a text). |
+| `CompressRLE(text) -> string` | Run-length encoding ("aaab" -> "3a1b"); for texts without digits. |
+| `CryptoAdler32(text) -> int` | Adler-32 checksum. |
+| `CryptoBase32Decode(text) -> string` | Decodes a Base32 text. |
+| `CryptoBase32Encode(text) -> string` | Encodes a text in Base32. |
+| `CryptoCRC32(text) -> int` | CRC-32 checksum. |
+| `CryptoHashCombine(seed, value) -> int` | Mixes a number into a hash. |
+| `CryptoMD5(text) -> string` | MD5 hash in hexadecimal (for checksums, not for security). |
+| `CryptoRC4(text, key) -> string` | RC4 encryption; the same call with the same key decrypts (old, not for real secrets). |
+| `CryptoSHA1(text) -> string` | SHA-1 hash in hexadecimal (for checksums, not for security). |
+| `CryptoSHA256(text) -> string` | SHA-256 hash in hexadecimal. |
+| `DecompressLZ77(text) -> string` | Undoes CompressLZ77. |
+| `DecompressRLE(text) -> string` | Undoes CompressRLE. |
+| `HashCRC32(text) -> int` | CRC-32 checksum (the same as CryptoCRC32). |
+| `HashMD5Fallback(text) -> string` | MD5 hash in hexadecimal (the same as CryptoMD5). |
+| `HashSHA1Fallback(text) -> string` | SHA-1 hash in hexadecimal (the same as CryptoSHA1). |
+| `HashSHA256Fallback(text) -> string` | SHA-256 hash in hexadecimal (the same as CryptoSHA256). |
+| `HexDecode(text) -> string` | Turns hexadecimal digits back into a text. |
+| `HexEncode(text) -> string` | Writes the bytes of a text in hexadecimal. |
+| `MathHashMurmur3(text, seed = 0) -> float` | 32-bit MurmurHash3 of a text. |
+| `RandUUID() -> string` | A new random UUID (version 4). |
+| `URLDecode(text) -> string` | Undoes URLEncode. |
+| `URLEncode(text) -> string` | Makes a text safe for a web address (%20 ...). |
+| `URLGetHost(url) -> string` | Host of a web address (with the port, if there is one). |
+| `URLGetPath(url) -> string` | Path of a web address. |
+| `URLGetProtocol(url) -> string` | Protocol of a web address ("https"). |
+| `URLGetQuery(url) -> string` | The part of a web address after the question mark. |
 
 ## Entity
 
@@ -357,6 +592,28 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `SetColor(r, g, b, a)` | Mesh/sprite tint color (0..1). |
 | `SetVisible(visible)` | Shows or hides this entity. |
 
+## Files
+
+| Function | Description |
+|---|---|
+| `FileDelete(path) -> bool` | Deletes a file. |
+| `FileExists(path) -> bool` | True if the file exists. A relative path is looked for in the working folder, then in the project. |
+| `FileExistsVirtual(path) -> bool` | True if the file exists. A relative path is looked for only in the working folder. |
+| `FileGetSize(path) -> int` | Size of a file in bytes. |
+| `FileGetSizeVirtual(path) -> int` | Size of a file in bytes. A relative path is looked for only in the working folder. |
+| `FileReadText(path) -> string` | Content of a text file; null if it cannot be read. A relative path is looked for in the working folder, then in the project. |
+| `FileWriteText(path, text) -> bool` | Writes a text file (missing folders are created). |
+| `PathChangeExtension(path, extension) -> string` | The path with another extension. |
+| `PathCombine(a, b) -> string` | Joins two parts of a path. |
+| `PathGetDirectory(path) -> string` | Folder of a path. |
+| `PathGetDirectoryName(path) -> string` | Folder of a path. |
+| `PathGetExtension(path) -> string` | Extension of a path (".png"). |
+| `PathGetFileName(path) -> string` | File name with the extension. |
+| `PathGetFileNameWithoutExtension(path) -> string` | File name without the extension. |
+| `PathIsAbsolute(path) -> bool` | True for a full path. |
+| `PathIsRelative(path) -> bool` | True for a relative path. |
+| `PathNormalize(path) -> string` | The path with / instead of \. |
+
 ## Gameplay
 
 | Function | Description |
@@ -378,6 +635,46 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `TimerSetWaitTime(entity, seconds) -> bool` | Sets the Timer's Wait Time (used from the next start / loop). |
 | `TimerStart(entity = self, time = -1) -> bool` | Starts (or restarts) the Timer; a positive time also sets Wait Time. |
 | `TimerStop(entity = self) -> bool` | Stops the Timer (no timeout). |
+
+## Geometry
+
+| Function | Description |
+|---|---|
+| `CompGeomPolygonArea3D(points) -> float` | Area of a flat polygon in space (a list of {x, y, z}). |
+| `GeomAABBIntersect(ax, ay, aw, ah, bx, by, bw, bh) -> bool` | True if two rectangles (corner and size) touch. |
+| `GeomAABBIntersect2D(minA, maxA, minB, maxB) -> bool` | True if two rectangles given by their corners {x, y} touch. |
+| `GeomAABBIntersect3D(minA, maxA, minB, maxB) -> bool` | True if two boxes given by their corners {x, y, z} touch. |
+| `GeomAngleBetween(x1, y1, x2, y2) -> float` | Angle of the direction from the first to the second 2D point in radians. |
+| `GeomCircleIntersect(x1, y1, r1, x2, y2, r2) -> bool` | True if two circles touch. |
+| `GeomClosestPointOnLine(point, a, b) -> {x, y, z}` | The point of the line segment from a to b that is closest to a point. |
+| `GeomClosestPointOnTriangle3D(point, a, b, c) -> {x, y, z}` | The point of a triangle that is closest to a point. |
+| `GeomConvexHull2D(points) -> [{x, y}]` | The smallest convex polygon around 2D points. |
+| `GeomDistance2D(x1, y1, x2, y2) -> float` | Distance between two 2D points. |
+| `GeomDistance3D(a, b) -> float` | Distance between two points {x, y, z}. |
+| `GeomDistanceSquared3D(a, b) -> float` | Squared distance between two points (faster to compare). |
+| `GeomEarClipTriangulate(points) -> [{x, y}]` | Cuts a 2D polygon into triangles; every three points are one triangle. |
+| `GeomLineIntersect2D(a1, a2, b1, b2) -> bool` | True if two 2D line segments cross. |
+| `GeomLineIntersection2D(a1, a2, b1, b2) -> {x, y}` | The point where two 2D lines cross; null if they do not. |
+| `GeomPointInAABB3D(point, min, max) -> bool` | True if a point is inside a box given by its lowest and highest corner. |
+| `GeomPointInPolygon(point, points) -> bool` | True if a 2D point {x, y} is inside a polygon (a list of {x, y}). |
+| `GeomPointInRect(px, py, x, y, width, height) -> bool` | True if a 2D point is inside a rectangle. |
+| `GeomPointInSphere(point, center, radius) -> bool` | True if a point is inside a sphere. |
+| `GeomPolygonArea(points) -> float` | Area of a 2D polygon (a list of {x, y}). |
+| `GeomPolygonCentroid(points) -> {x, y}` | Mean of the corners of a 2D polygon. |
+| `GeomRayAABBIntersect(origin, direction, min, max) -> bool` | True if a ray hits a box. |
+| `GeomRayCircleIntersect2D(origin, direction, center, radius) -> {t1, t2}` | Distances along a 2D ray at which it enters and leaves a circle; null if it misses. |
+| `GeomRaySphereIntersect(origin, direction, center, radius) -> bool` | True if a ray hits a sphere. |
+| `GeomSphereIntersect(centerA, centerB, radiusA, radiusB) -> bool` | True if two spheres touch. |
+| `GeomTriangleArea3D(a, b, c) -> float` | Area of a triangle. |
+| `GeomTriangleNormal(a, b, c) -> {x, y, z}` | Direction at right angles to a triangle, length 1. |
+| `GeomTriangleTriangleIntersect3D(a1, a2, a3, b1, b2, b3) -> bool` | True if two triangles touch. |
+| `MathComputeMinimalBoundingSphere(points) -> {Center, Radius}` | The smallest sphere around points. |
+| `MathDelaunayTriangulate(points) -> [{p1, p2, p3}]` | Delaunay triangulation of 2D points; p1, p2 and p3 are indices into the list. |
+| `MathRayCapsuleIntersect(ray, capsule) -> {Hit, Distance}` | Ray {Origin, Direction} against a capsule {Start, End, Radius}; Hit is 1 or 0. |
+| `MathSphericalHaversine(lat1, lon1, lat2, lon2, radius) -> float` | Distance on the surface of a sphere; latitudes and longitudes in radians. |
+| `MathTopologyEuler(vertices, edges, faces) -> int` | Euler characteristic: vertices - edges + faces. |
+| `MathVoronoiLloydRelax(points, steps, min, max) -> [{x, y}]` | Spreads 2D points evenly inside a rectangle (Lloyd relaxation). |
+| `SamplePoissonDisk2D(radius, size) -> [{x, y}]` | Random points in an area {x, y} that are at least radius apart. |
 
 ## Grid
 
@@ -403,6 +700,17 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `TilemapSetTileType(map, index, props) -> bool` | Sets palette entry fields from a map: Name, Color {r,g,b,a}, Texture, Solid, Walkable, Cost, Height, Autotile (0 none, 1 = 16-tile, 2 = 47-tile blob), Terrain. |
 | `TilemapTileCount(map) -> int` | Number of painted cells. |
 
+## Images
+
+| Function | Description |
+|---|---|
+| `ImageBoxBlur(id, radius) -> bool` | Blurs the image with a box filter. |
+| `ImageCreate(width, height) -> int` | Creates an image in memory; returns its ID (-1 on error). |
+| `ImageDrawCircle(id, x, y, radius, r, g, b, a) -> bool` | Draws a circle. |
+| `ImageDrawLine(id, x0, y0, x1, y1, r, g, b, a) -> bool` | Draws a line. |
+| `ImageGetPixel(id, x, y) -> {r, g, b, a}` | Colour of a pixel (0-255 per channel); null outside the image. |
+| `ImageSetPixel(id, x, y, r, g, b, a) -> bool` | Sets a pixel (0-255 per channel). |
+
 ## Input
 
 | Function | Description |
@@ -420,17 +728,28 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `GetMouseDelta() -> {x, y}` | Cursor movement since last frame. |
 | `GetMousePosition() -> {x, y}` | Cursor position in window pixels. |
 | `GetMouseScrollDelta() -> float` | Wheel movement this frame. |
+| `GetMouseX() -> float` | Horizontal position of the mouse in the game view. |
+| `GetMouseY() -> float` | Vertical position of the mouse in the game view. |
+| `GetViewportBoundsMax() -> {x, y}` | Bottom right corner of the view on the screen, in pixels. |
+| `GetViewportBoundsMin() -> {x, y}` | Top left corner of the view on the screen, in pixels. |
+| `GetViewportSize() -> {x, y}` | Size of the view in pixels. |
 | `InputActionCanceled("Jump") -> bool` | True in the frame a Project-wide Actions action was canceled. |
 | `InputActionPerformed("Jump") -> bool` | True in the frame a Project-wide Actions action was performed. |
 | `InputActionPhase("Jump") -> string` | Phase of a Project-wide Actions action: Waiting, Started, Performed or Canceled. |
 | `InputActionStarted("Jump") -> bool` | True in the frame a Project-wide Actions action started. |
 | `InputActionVector("Player/Move") -> {x, y}` | 2D value of a Project-wide Actions action (Project Settings > Input). |
+| `InputBindAction(context, action, key)` | Binds a key (name or key code) to an action of a context. |
+| `InputBindChord(context, action, modifier, key)` | Binds a key together with a modifier key (Ctrl + S) to an action of a context. |
+| `InputCreateContext(context, priority)` | Creates an input context (a named set of actions). |
 | `InputGetAction("Jump") -> bool` | True while an action is held (Project-wide Actions first, then the project's Input Map). |
 | `InputGetActionAxis1D("Throttle") -> float` | 1D value of an action (a 2D action returns its length). |
 | `InputGetActionAxis2D("Move") -> {x, y}` | 2D value of an action (WASD / left stick). |
 | `InputGetActionState("Jump") -> int` | 0 none, 1 started (pressed this frame), 2 ongoing (held), 3 completed (released this frame), 4 canceled. |
 | `InputGetAnyKey() -> string` | Name of a key that is held down now ("None" if no key is): rebinding screens. |
 | `InputIsComboTriggered("Name") -> bool` | True in the frame a registered key combo (keys pressed in order within its time window) completed. |
+| `InputPopContext()` | Removes the context on top. |
+| `InputPushContext(context)` | Puts a context on top of the active ones. |
+| `InputSwitchContext(context)` | Makes a context the only active one. |
 | `IsGamepadButtonPressed(pad, button) -> bool` | Gamepad button held (0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 Back, 7 Start, 8 Guide, 9 LS, 10 RS, 11-14 D-pad up/right/down/left). One argument = button on pad 0. |
 | `IsGamepadConnected(pad = 0) -> bool` | True if the gamepad is plugged in. |
 | `IsKeyDown(Key.X) -> bool` | True on the frame the key went down. |
@@ -438,8 +757,10 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `IsKeyUp(Key.X) -> bool` | True on the frame the key was released. |
 | `IsMouseButtonDown(button) -> bool` | True on the frame the button went down. |
 | `IsMouseButtonPressed(button) -> bool` | 0 left, 1 right, 2 middle. |
+| `IsMouseButtonUp(button) -> bool` | True in the frame a mouse button is released (0 left, 1 right, 2 middle). |
 | `IsSteamDeck() -> bool` | True when running on a Steam Deck. |
 | `IsUsingGamepad() -> bool` | True when the player last used a gamepad (false: keyboard / mouse). |
+| `IsViewportHovered() -> bool` | True if the mouse is over the view the game is shown in. |
 | `PlayerInputCanceled([target,] "Interact") -> bool` | True in the frame the action was canceled (released early, held too long for a Tap). |
 | `PlayerInputIndex(target) -> int` | Gamepad assigned to this player (-1 = keyboard only). |
 | `PlayerInputLook(target) -> {x, y}` | Look delta from the mouse / right stick of this player. |
@@ -455,9 +776,65 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `PlayerInputVector([target,] "Move") -> {x, y}` | 2D value of an action (Input Actions asset: composites, sticks, mouse delta). |
 | `PlayerJoin(manager, device = -1) -> id` | Spawns a player from the Player Input Manager's prefab for a gamepad (-1 = keyboard). |
 | `SetCursorMode(mode)` | 0 normal, 1 hidden, 2 locked (FPS camera). Esc or losing focus releases the lock (the cursor appears in the middle of the game view and the game gets no mouse input); clicking the game view locks it again without passing that click to the game. |
+| `SetGamepadVibration(left, right, gamepad = 0)` | Sets the strength (0-1) of a gamepad's two motors. |
 | `SetGlyphStyle(style)` | Force a glyph style (auto, keyboard, xbox, playstation, nintendo, deck). |
 | `TouchInterfaceActivate("Assets/X.cqtouchinterface") -> bool` | Shows on-screen touch controls. |
 | `TouchInterfaceDeactivate()` | Hides the on-screen touch controls. |
+| `ViewportScreenToWorld(x, y, planeZ = 0) -> {x, y, z}` | World position under a point of the view on the plane z = planeZ (for 2D games). |
+
+## Lists
+
+| Function | Description |
+|---|---|
+| `ListAdd(list, value) -> list` | Adds a value at the end and returns the list. |
+| `ListAverage(list) -> float` | Mean of the numbers; null if there is none. |
+| `ListChunk(list, size) -> [list]` | Splits the list into lists of at most size elements. |
+| `ListClear(list)` | Removes every element. |
+| `ListCompact(list) -> list` | A copy without null, false, 0 and "". |
+| `ListContains(list, value) -> bool` | True if the value is in the list. |
+| `ListCount(list, value) -> int` | How many elements equal a value. |
+| `ListCountValue(list, value) -> int` | How many numbers, texts or booleans in the list equal a value. |
+| `ListDifference(a, b) -> list` | The elements of a that are not in b. |
+| `ListDrop(list, count) -> list` | A copy without the first count elements. |
+| `ListFill(value, count) -> list` | A new list with a value count times. |
+| `ListFlatten(list) -> list` | A copy with the elements of inner lists put into one list (one level). |
+| `ListIndexOf(list, value) -> int` | First index of a value; -1 if it is not there. |
+| `ListInsert(list, index, value) -> bool` | Inserts a value before an index; false if the index is outside the list. |
+| `ListInsertAt(list, index, value)` | Inserts a value before an index. |
+| `ListIntersection(a, b) -> list` | The elements that are in both lists. |
+| `ListJoin(list, separator) -> string` | Joins the elements into a text. |
+| `ListLastIndexOf(list, value) -> int` | Last index of a value; -1 if it is not there. |
+| `ListMax(list) -> float` | Largest number; null if there is none. |
+| `ListMin(list) -> float` | Smallest number; null if there is none. |
+| `ListPad(list, size, value) -> list` | A copy filled at the end with a value up to a size. |
+| `ListPop(list) -> value` | Removes the last element and returns it. |
+| `ListPopBack(list) -> value` | Removes the last element and returns it; null if the list is empty. |
+| `ListPopFront(list) -> value` | Removes the first element and returns it; null if the list is empty. |
+| `ListProduct(list) -> float` | Product of the numbers; 0 for an empty list. |
+| `ListPushFront(list, value)` | Inserts a value at the start. |
+| `ListRemoveAt(list, index) -> value` | Removes the element at an index and returns it. |
+| `ListRepeat(list, count) -> list` | A new list with the elements repeated count times. |
+| `ListReverse(list) -> list` | Reverses the list in place and returns it. |
+| `ListReverseInPlace(list) -> bool` | Reverses the list in place. |
+| `ListRotate(list, count) -> list` | A copy with the elements moved count places to the right (negative: to the left). |
+| `ListShuffle(list)` | Shuffles the list in place. |
+| `ListSize(list) -> int` | Number of elements. |
+| `ListSlice(list, start, end) -> list` | A copy of the elements from start up to, but not including, end. |
+| `ListSort(list)` | Sorts the list in place, ascending (numbers by value, everything else as text). |
+| `ListSortAscending(list) -> list` | A sorted copy, smallest first. |
+| `ListSortDescending(list) -> list` | A sorted copy, largest first. |
+| `ListSum(list) -> float` | Sum of the numbers. |
+| `ListSwap(list, indexA, indexB) -> bool` | Swaps two elements; false if an index is outside the list. |
+| `ListTake(list, count) -> list` | A copy of the first count elements. |
+| `ListUnion(a, b) -> list` | The elements that are in at least one of the lists, without repeats. |
+| `ListUnique(list) -> list` | A copy without repeated values. |
+| `ListWithout(list, value) -> list` | A copy without a value. |
+| `ListZip(a, b) -> [[a, b]]` | Pairs the elements of two lists. |
+| `SetDifference(a, b) -> list` | The numbers and texts of a that are not in b. |
+| `SetIntersection(a, b) -> list` | The numbers and texts that are in both lists. |
+| `SetIsSubset(a, b) -> bool` | True if every number and text of a is in b. |
+| `SetIsSuperset(a, b) -> bool` | True if every number and text of b is in a. |
+| `SetUnion(a, b) -> list` | The numbers and texts that are in at least one of two lists. |
 
 ## Localization
 
@@ -474,10 +851,60 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 
 | Function | Description |
 |---|---|
+| `LogClearLogHistory()` | Forgets the messages kept in memory. |
+| `LogDisableNetworkBroadcaster()` | Stops sending messages to the local network. |
+| `LogDumpMetricsToLog()` | Writes all counters, values and durations to the log. |
+| `LogEnableNetworkBroadcaster(port = 49152)` | Sends every message to the local network over UDP. |
 | `LogError(message)` | Writes an error to the Log panel. |
+| `LogExportHistoryToHtml(path = "LogExport.html")` | Writes the messages kept in memory to an HTML page. |
+| `LogExportHistoryToJson(path = "LogExport.json")` | Writes the messages kept in memory to a JSON file. |
+| `LogExportProfilerSession(path = "profile.json")` | Writes the recorded timings to a JSON file. |
+| `LogFlushAll()` | Writes all waiting messages to the log files now. |
+| `LogGenerateCrashDump(reason)` | Writes a crash report file without ending the game. |
+| `LogGetCurrentContext() -> string` | The name set last with LogPushContext. |
+| `LogGetGlobalLevel() -> int` | The lowest level that is written (0 trace ... 6 off). |
+| `LogGetHistoryCount() -> int` | Number of messages kept in memory (at most 4096). |
 | `LogInfo(message)` | Writes an info message to the Log panel. |
+| `LogIsCategoryEnabled(category) -> bool` | True if a log category is on. |
+| `LogJSON(category, json)` | Writes a JSON text to a log category. |
+| `LogMetricIncrement(name, amount = 1)` | Adds to a named counter. |
+| `LogMetricRecordTime(name, milliseconds)` | Records a duration under a name. |
+| `LogMetricSetGauge(name, value)` | Sets a named value. |
+| `LogPopContext()` | Removes the name set last with LogPushContext. |
+| `LogPushContext(context)` | Puts a name in front of the following messages until LogPopContext. |
+| `LogRegisterCategory(category, level)` | Adds a log category with its lowest level (0 trace, 1 debug, 2 info, 3 warning, 4 error, 5 critical, 6 off). |
+| `LogSendWebhookAlert(message)` | Sends a message to the webhook of the log settings; does nothing if none is set. |
+| `LogSetCategoryEnabled(category, enabled)` | Switches a log category on or off. |
+| `LogSetGlobalLevel(level)` | Sets the lowest level every category writes (0 trace ... 6 off). |
+| `LogSetLevel(category, level)` | Sets the lowest level a category writes (0 trace ... 6 off). |
 | `LogWarn(message)` | Writes a warning to the Log panel. |
 | `print(...values)` | Prints values to the Log panel (space separated). |
+
+## Maps
+
+| Function | Description |
+|---|---|
+| `Dictionary(...) -> map` | Creates an empty map. |
+| `HashMap(...) -> map` | Creates an empty map. |
+| `MapClear(map)` | Removes every key. |
+| `MapClone(map) -> map` | A copy of the map (the values are shared). |
+| `MapCount(map) -> int` | Number of keys. |
+| `MapDefaultGet(map, key, default) -> value` | Value of a key; default if the key is not there. |
+| `MapEntries(map) -> [[key, value]]` | All keys with their values. |
+| `MapFilter(map, filter) -> map` | A copy with the entries for which filter(key, value) is true; filter can also be a list of the keys to keep. |
+| `MapFromLists(keys, values) -> map` | A map from a list of keys and a list of values. |
+| `MapGet(map, key) -> value` | Value of a key; null if the key is not there. |
+| `MapHasKey(map, key) -> bool` | True if the key is there. |
+| `MapHasValue(map, value) -> bool` | True if a key has this value. |
+| `MapInvert(map) -> map` | A new map with keys and values swapped (text and number values). |
+| `MapIsEmpty(map) -> bool` | True if the map has no key. |
+| `MapKeys(map) -> [string]` | All keys. |
+| `MapMerge(target, source)` | Copies every key of source into target (the values of source win). |
+| `MapRemove(map, key) -> bool` | Removes a key; false if it was not there. |
+| `MapSet(map, key, value)` | Sets the value of a key. |
+| `MapSize(map) -> int` | Number of keys. |
+| `MapToList(map) -> [[key, value]]` | All keys with their values. |
+| `MapValues(map) -> list` | All values. |
 
 ## Math
 
@@ -485,23 +912,103 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 |---|---|
 | `Color(r, g, b, a = 1)` | Color map {r, g, b, a}. |
 | `MathAbs(x)` | Absolute value. |
+| `MathAcos(value) -> float` | Arc cosine in radians. |
+| `MathAcosh(value) -> float` | Inverse hyperbolic cosine. |
+| `MathAsin(value) -> float` | Arc sine in radians. |
+| `MathAsinh(value) -> float` | Inverse hyperbolic sine. |
+| `MathAtan(value) -> float` | Arc tangent in radians. |
+| `MathAtan2(y, x) -> float` | Angle of the direction (x, y) in radians. |
+| `MathAtanh(value) -> float` | Inverse hyperbolic tangent. |
+| `MathBezierCubic(t, p0, p1, p2, p3) -> float` | Point of a cubic Bezier curve of numbers (t: 0-1). |
+| `MathBezierQuad(t, p0, p1, p2) -> float` | Point of a quadratic Bezier curve of numbers (t: 0-1). |
+| `MathCatmullRom(t, p0, p1, p2, p3) -> float` | Point of a Catmull-Rom curve between p1 and p2 (t: 0-1). |
+| `MathCbrt(value) -> float` | Cube root. |
+| `MathCeil(value) -> float` | Rounds up. |
 | `MathClamp(x, min, max)` | Clamps x to [min, max]. |
+| `MathClamp01(value) -> float` | Limits a value to 0-1. |
 | `MathCos(radians)` | Cosine. |
+| `MathCosh(value) -> float` | Hyperbolic cosine. |
+| `MathDegrees(radians) -> float` | Radians to degrees. |
+| `MathDegToRad(degrees) -> float` | Degrees to radians. |
+| `MathEvalExpression(expression, variables) -> float` | Calculates a formula written as text; variables is a map of names and values. |
+| `MathEvaluateEasing(name, t) -> float` | An easing curve by name ("QuadIn", "CubicOut", "BounceInOut", "SmoothStep" ...) at t (0-1). |
+| `MathExp(value) -> float` | e to the power of value. |
+| `MathExpm1(value) -> float` | e to the power of value, minus 1 (exact for small values). |
+| `MathFactorial(n) -> int` | 1 * 2 * ... * n. |
 | `MathFloor(x)` | Rounds down. |
+| `MathFmod(a, b) -> float` | Remainder of a / b (with the sign of a). |
+| `MathGCD(a, b) -> int` | Greatest common divisor. |
+| `MathHermite(t, p0, p1, m0, m1) -> float` | Point of a Hermite curve from p0 to p1 with the tangents m0 and m1 (t: 0-1). |
+| `MathHSLToRGB(h, s, l) -> {x, y, z}` | Red, green and blue (0-1) from hue (0-360), saturation and lightness. |
+| `MathHypot(a, b) -> float` | sqrt(a * a + b * b). |
+| `MathIsPrime(n) -> bool` | True for a prime number. |
+| `MathLCM(a, b) -> int` | Least common multiple. |
 | `MathLerp(a, b, t)` | Linear interpolation. |
+| `MathLog(value) -> float` | Natural logarithm. |
+| `MathLog10(value) -> float` | Logarithm to the base 10. |
+| `MathLog1p(value) -> float` | Natural logarithm of 1 + value (exact for small values). |
+| `MathLog2(value) -> float` | Logarithm to the base 2. |
 | `MathMax(a, b)` | Larger value. |
+| `MathMedian(list) -> float` | Middle value of the numbers. |
 | `MathMin(a, b)` | Smaller value. |
+| `MathNormalizeAngle(degrees) -> float` | The same angle between -180 and 180 degrees. |
+| `MathPingPong(t, length) -> float` | Moves back and forth between 0 and length as t grows. |
+| `MathPow(base, exponent) -> float` | base to the power of exponent. |
+| `MathPrimeFactors(n) -> [float]` | Prime factors of a number. |
+| `MathRadians(degrees) -> float` | Degrees to radians. |
+| `MathRadToDeg(radians) -> float` | Radians to degrees. |
 | `MathRandom() -> float` | Random number in [0, 1). |
 | `MathRandomInt(min, max)` | Random integer in range. |
 | `MathRandomRange(min, max)` | Random float in range. |
+| `MathRemap(value, fromMin, fromMax, toMin, toMax) -> float` | Moves a value from one range to another (not limited). |
+| `MathRepeat(t, length) -> float` | Starts again at 0 each time t reaches length. |
+| `MathRGBToHSL(r, g, b) -> {x, y, z}` | Hue (0-360), saturation and lightness (0-1) of a colour. |
 | `MathRound(x)` | Rounds to nearest. |
+| `MathRunThreadSafetyTest() -> string` | Uses the random numbers from three threads at once and reports the result (an engine self test). |
+| `MathSign(value) -> int` | -1, 0 or 1. |
 | `MathSin(radians)` | Sine. |
+| `MathSinh(value) -> float` | Hyperbolic sine. |
+| `MathSmoothStep(edge0, edge1, x) -> float` | 0 below edge0, 1 above edge1, a smooth curve in between. |
 | `MathSqrt(x)` | Square root. |
+| `MathStandardDeviation(list) -> float` | Standard deviation of the numbers. |
+| `MathSumOfSquares(list) -> float` | Sum of the squares of the numbers. |
+| `MathTan(radians) -> float` | Tangent. |
+| `MathTanh(value) -> float` | Hyperbolic tangent. |
+| `MathTrunc(value) -> float` | Cuts off the fraction. |
+| `MathVariance(list) -> float` | Variance of the numbers. |
+| `MathWrap(value, min, max) -> float` | Keeps a value between min and max by starting again at the other end. |
 | `Vec3Distance(a, b)` | Distance between two points. |
 | `Vec3Length(v)` | Length of a vector map. |
 | `Vec3Normalize(v)` | Unit-length vector. |
 | `Vector2(x, y)` | 2D vector map {x, y}. |
 | `Vector3(x, y, z)` | 3D vector map {x, y, z}; supports + - * /. |
+
+## Matrices
+
+| Function | Description |
+|---|---|
+| `LinearAlgebraDeterminant(rows) -> float` | Determinant of a square matrix given as a list of rows; null if it is not square. |
+| `Mat3Create() -> {m0 ... m8}` | A 3x3 matrix filled with 0. |
+| `Mat3Determinant(m) -> float` | Determinant of a 3x3 matrix. |
+| `Mat3Identity() -> {m0 ... m8}` | The 3x3 identity matrix. |
+| `Mat3Multiply(a, b) -> {m0 ... m8}` | Product of two 3x3 matrices. |
+| `Mat3Transpose(m) -> {m0 ... m8}` | Swaps the rows and columns of a 3x3 matrix. |
+| `Mat4Create() -> [16 floats]` | The 4x4 identity matrix; matrices are lists of 16 numbers, column by column. |
+| `Mat4Determinant(m) -> float` | Determinant of a 4x4 matrix. |
+| `Mat4Identity() -> [16 floats]` | The 4x4 identity matrix; matrices are lists of 16 numbers, column by column. |
+| `Mat4Inverse(m) -> [16 floats]` | Inverse of a 4x4 matrix. |
+| `Mat4LookAt(eye, target, up) -> [16 floats]` | View matrix of a camera at eye that looks at target. |
+| `Mat4Multiply(a, b) -> [16 floats]` | Product of two 4x4 matrices. |
+| `Mat4Ortho(left, right, bottom, top, near, far) -> [16 floats]` | Orthographic projection. |
+| `Mat4Perspective(fov, aspect, near, far) -> [16 floats]` | Perspective projection; fov is the vertical field of view in radians. |
+| `Mat4Rotate(m, radians, axis) -> [16 floats]` | m * a rotation around an axis {x, y, z}. |
+| `Mat4Scale(m, factors) -> [16 floats]` | m * a scale by {x, y, z}. |
+| `Mat4Translate(m, offset) -> [16 floats]` | m * a move by {x, y, z}. |
+| `Mat4Transpose(m) -> [16 floats]` | Swaps the rows and columns of a 4x4 matrix. |
+| `MathTensorOuterProduct(a, b) -> [[float]]` | Outer product of two vectors {x, y, z}: 3 rows of 3 numbers. |
+| `TransformGetLocalMatrix(position, rotation, scaling) -> [16 floats]` | Matrix of a position, a rotation (quaternion) and a scale {x, y, z}. |
+| `TransformHierarchyCalcGlobal(parent, local) -> [16 floats]` | World matrix of a child: the parent's world matrix * the child's local matrix. |
+| `TransformPoint(m, point) -> {x, y, z}` | Moves a point by a 4x4 matrix. |
 
 ## MultiMesh
 
@@ -520,12 +1027,19 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | Function | Description |
 |---|---|
 | `NavAgentSetDestination(target, x, y, z) -> bool` | Sends a NavMesh Agent to a point (partial path to the closest reachable point if blocked). |
+| `NavBake() -> int` | Builds the scene's NavMesh; returns the number of cells. |
 | `NavFindPath(x0, y0, z0, x1, y1, z1) -> [{x, y, z}]` | Corner points of the shortest path (empty if none). |
+| `NavGetSpeed() -> float` | Speed of this entity's NavMesh Agent. |
+| `NavHasPath() -> bool` | True if this entity's NavMesh Agent has a path. |
 | `NavIsOnNavMesh([target]) -> bool` | True if the entity stands on the baked NavMesh. |
+| `NavIsStopped() -> bool` | True if this entity's NavMesh Agent is stopped (or there is none). |
 | `NavRaycast(x0, y0, z0, x1, y1, z1) -> {clear, x, y, z}` | Walks a straight line on the NavMesh; clear = false stops at the first edge / obstacle. |
 | `NavRemainingDistance([target]) -> float` | Distance left along the agent's path. |
 | `NavResume([target])` | Resumes a stopped NavMesh Agent. |
 | `NavSamplePosition(x, y, z, maxDistance = 2) -> {x, y, z} \| null` | Closest point on the NavMesh. |
+| `NavSetDestination(x, y, z) -> bool` | Sends this entity's NavMesh Agent to a point; false if it cannot get there. |
+| `NavSetSpeed(speed)` | Sets the speed of this entity's NavMesh Agent. |
+| `NavStop()` | Stops this entity's NavMesh Agent. |
 | `NavWarp([target,] x, y, z) -> bool` | Teleports an agent onto the NavMesh and clears its path. |
 
 ## Navigation 2D
@@ -551,11 +1065,14 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 |---|---|
 | `NetChangeOwner(entity, clientId) -> bool` | Server: gives control of an object to a client. |
 | `NetClientCount() -> int` | Connected players (server side, host included). |
+| `NetCloseNATPort(port) -> bool` | Closes a UDP port opened with NetOpenNATPort. |
 | `NetDespawn(entity?)` | Server: removes a network object everywhere (end of frame). |
+| `NetEnableEncryption() -> bool` | Switches the encryption of the network connection on (AES-256-GCM with RSA-2048 key exchange). |
 | `NetEntityRpc(entity, target, method, args...)` | RPC on another object. target: "server", "clients", "owner" or "all". |
 | `NetFindEntity(networkId) -> entity` | Entity for a network id on this machine (-1 if unknown). |
 | `NetGetClients() -> list` | Connected client ids (server side). |
 | `NetGetEntityVar(entity, name, default?) -> value` | Reads another object's replicated variable. |
+| `NetGetExternalIP() -> string` | Public IP address the router reports with UPnP; "unavailable" without one. |
 | `NetGetLastError() -> string` | Why the last start/connect/RPC failed. |
 | `NetGetNetworkId(entity?) -> int` | Id that is the same on every machine (send it in RPCs instead of entity ids). |
 | `NetGetOwner(entity?) -> int` | Owner client id of a network object. |
@@ -563,13 +1080,16 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `NetGetStats() -> map` | sentKBps, receivedKBps, rtt, bytesSent, bytesReceived. |
 | `NetGetStatus() -> string` | Human readable session state. |
 | `NetGetVar(name, default?) -> value` | Reads a replicated variable of this object. |
+| `NetHttpRequest(url, method = "GET", body = "") -> {status, data}` | Sends an HTTP request and waits for the answer (http:// on port 80 only, no https); status 0 if there is no connection. |
 | `NetIsClient() -> bool` | True on a client or host. |
 | `NetIsConnected() -> bool` | Server running, or client accepted by the server. |
+| `NetIsEncryptionEnabled() -> bool` | True if the network connection is encrypted. |
 | `NetIsHost() -> bool` | True when this game is both server and player. |
 | `NetIsOnline() -> bool` | True while a session is running (connecting included). |
 | `NetIsOwner(entity?) -> bool` | True if this machine controls the object (offline: always true). |
 | `NetIsServer() -> bool` | True on a server or host. |
 | `NetLocalClientId() -> int` | This machine's client id (host = 0). |
+| `NetOpenNATPort(port) -> bool` | Opens a UDP port in the router with UPnP so that others can join the game. |
 | `NetRpcAll(method, args...)` | Calls method(args) on every machine, including this one. |
 | `NetRpcClients(method, args...)` | Calls method(args) on every client (and the host). |
 | `NetRpcOwner(method, args...)` | Calls method(args) on the machine that owns this object. |
@@ -582,6 +1102,9 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `NetStartClient(address?, port?) -> bool` | Connects to a host/server. OnClientConnected(clientId) runs when accepted. |
 | `NetStartHost(port?) -> bool` | Starts a host (server + local player). Port defaults to the scene's Network Manager. |
 | `NetStartServer(port?) -> bool` | Starts a dedicated server (no local player). |
+| `NetWebSocketConnect(url) -> int` | Opens a WebSocket (ws:// on port 80 only); returns its ID, -1 on error. |
+| `NetWebSocketReceive(id) -> string` | Next text received over a WebSocket. |
+| `NetWebSocketSend(id, text) -> bool` | Sends a text over a WebSocket. |
 
 ## Noise
 
@@ -690,6 +1213,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `CharacterBody2DIsOnWall(entity = self) -> bool` | Whether the last move ended touching a wall. |
 | `CharacterBody2DMoveAndSlide(entity = self, dt = frame time) -> bool` | Godot move_and_slide: moves the Character Body 2D by Velocity * dt, sliding along surfaces; true if it touches something. |
 | `CharacterBody2DSetVelocity(entity, x, y) -> bool` | Sets the Character Body 2D velocity (units / second). |
+| `GetAngularVelocity2D(entity = self) -> float` | Rotation speed of a Rigidbody 2D. |
 | `GetGravity2D() -> {x, y}` | 2D world gravity. |
 | `GetLinearVelocity2D(entity = self) -> {x, y}` | 2D rigidbody velocity. |
 | `GetMass2D() -> float` | Mass of this Rigidbody 2D. |
@@ -697,9 +1221,33 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `OverlapCircle2D(x, y, radius, layerMask = -1) -> [entity]` | Entities overlapping a circle. |
 | `Raycast2D(ox, oy, dx, dy, maxDistance = 1000, layerMask = -1, ignoreSelf = false) -> {entity, name, point, normal, distance}` | 2D ray cast; closest hit or null. |
 | `RaycastAll2D(ox, oy, dx, dy, maxDistance = 1000, layerMask = -1) -> [hit]` | All 2D hits along a ray, nearest first. |
+| `SetAngularVelocity2D(velocity) / SetAngularVelocity2D(entity, velocity)` | Sets the rotation speed of a Rigidbody 2D. |
 | `SetGravity2D(x, y)` | Sets 2D world gravity. |
 | `SetLinearVelocity2D([entity,] x, y)` | Sets 2D rigidbody velocity. |
 | `Teleport2D(x, y, angle = current)` | Moves the entity and its 2D body instantly. |
+
+## Physics Maths
+
+| Function | Description |
+|---|---|
+| `MathFluidSPHPoly6(offset, radius) -> float` | The Poly6 kernel of particle fluids: weight of a neighbour at an offset {x, y, z}. |
+| `MathSolveFABRIK(joints, lengths, target) -> [{x, y, z}]` | Inverse kinematics: moves a chain of joints so that its end reaches the target; one length between every two joints. |
+| `MathSpatialCrossMotion(w1, v1, w2, v2) -> {w, v}` | Cross product of two spatial velocities (rotation w and movement v). |
+| `PhysMathComputeBuoyancyForce(volume, density, gravity) -> {x, y, z}` | The lift of a body under water; volume is the part below the surface. |
+| `PhysMathComputeDragForce(velocity, dragCoefficient, density, area) -> {x, y, z}` | Air or water resistance of a moving body. |
+| `PhysMathComputeMagnusForce(velocity, spin, liftCoefficient, radius, density) -> {x, y, z}` | The sideways force on a spinning ball. |
+| `PhysMathExplicitEuler(position, velocity, acceleration, dt) -> {Position, Velocity}` | One step of motion: position with the old velocity. |
+| `PhysMathGravityForce(mass1, mass2, distance) -> float` | Newton's gravity between two masses. |
+| `PhysMathKineticEnergy(mass, speed) -> float` | 0.5 * mass * speed * speed. |
+| `PhysMathMomentum(mass, speed) -> float` | mass * speed. |
+| `PhysMathProjectileRange(speed, radians) -> float` | How far a projectile flies on flat ground without air. |
+| `PhysMathResolveElasticCollision(v1, v2, mass1, mass2, normal, bounciness) -> {v1, v2}` | Velocities after a collision; the normal points from the second body to the first. |
+| `PhysMathRK4(position, velocity, acceleration, dt) -> {Position, Velocity}` | One step of motion with the Runge-Kutta method. |
+| `PhysMathSemiImplicitEuler(position, velocity, acceleration, dt) -> {Position, Velocity}` | One step of motion: position with the new velocity (stable for games). |
+| `PhysMathSolveDistanceConstraint(p1, p2, distance, stiffness, dt) -> {p1, p2}` | Moves two points towards a fixed distance from each other. |
+| `PhysMathSpringForce(stiffness, offset) -> float` | Force of a spring that is stretched by offset; it points back (-stiffness * offset). |
+| `PhysMathTerminalVelocity(mass, dragCoefficient, area) -> float` | The highest speed of a fall in air (9.81 m/s2, air at sea level). |
+| `PhysMathVelocityVerlet(position, velocity, acceleration, dt) -> {Position, Velocity}` | One step of motion with the Verlet method. |
 
 ## Prefs
 
@@ -726,6 +1274,41 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `ProfilerBeginSample(name)` | Starts a named sample shown under Scripts in the Profiler window (pair with ProfilerEndSample). |
 | `ProfilerEndSample()` | Ends the most recent ProfilerBeginSample. |
 | `ProfilerIsRecording() -> bool` | True while the Profiler window is recording frames. |
+
+## Quaternions
+
+| Function | Description |
+|---|---|
+| `DualQuatFromTR(position, rotation) -> {real, dual}` | A dual quaternion (position and rotation in one value) from a vector and a quaternion. |
+| `QuatConjugate(q) -> {x, y, z, w}` | The opposite rotation of a quaternion with length 1. |
+| `QuatCreate(x, y, z, w) -> {x, y, z, w}` | Creates a quaternion from its four parts. |
+| `QuatDot(a, b) -> float` | Dot product of two quaternions. |
+| `QuatFromAxisAngle(axis, radians) -> {x, y, z, w}` | A rotation around an axis {x, y, z}. |
+| `QuatFromEuler(angles) -> {x, y, z, w}` | A rotation from angles {x, y, z} in radians. |
+| `QuatIdentity() -> {x, y, z, w}` | The quaternion without a rotation. |
+| `QuatInverse(q) -> {x, y, z, w}` | The opposite rotation. |
+| `QuatLength(q) -> float` | Length of a quaternion. |
+| `QuatMultiply(a, b) -> {x, y, z, w}` | Combines two rotations: first b, then a. |
+| `QuatNormalize(q) -> {x, y, z, w}` | The same rotation with length 1. |
+| `QuatRotateVec3(q, v) -> {x, y, z}` | Rotates a vector. |
+| `QuatSlerp(a, b, t) -> {x, y, z, w}` | The rotation between a (t = 0) and b (t = 1). |
+| `QuatToEuler(q) -> {x, y, z}` | The angles of a rotation in radians. |
+
+## Random
+
+| Function | Description |
+|---|---|
+| `RandColor() -> {r, g, b, a}` | A random colour (0-1 per channel, a = 1). |
+| `RandGaussian(mean = 0, deviation = 1) -> float` | A random number with a normal distribution. |
+| `RandInUnitCircle() -> {x, y}` | A random point inside a circle with radius 1. |
+| `RandInUnitSphere() -> {x, y, z}` | A random point inside a sphere with radius 1. |
+| `RandomChoice(list) -> value` | A random element of a list; null if it is empty. |
+| `RandomColor() -> {r, g, b, a}` | A random colour (0-1 per channel, a = 1). |
+| `RandomGaussian(mean, deviation) -> float` | A random number with a normal distribution. |
+| `RandomRange(min, max) -> float` | A random number between two values. |
+| `RandomShuffleList(list) -> list` | A shuffled copy of a list. |
+| `RandomUnitVec2() -> {x, y}` | A random 2D direction with length 1. |
+| `RandomUnitVec3() -> {x, y, z}` | A random 3D direction with length 1. |
 
 ## Rendering
 
@@ -816,11 +1399,17 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 
 | Function | Description |
 |---|---|
+| `ComplexAdd(a, b) -> {real, imag}` | Sum of two complex numbers. |
+| `ComplexExp(value) -> {real, imag}` | e to the power of a complex number. |
+| `DSPConvolve1D(signal, kernel) -> [float]` | Convolution of two lists of numbers. |
+| `MathFourierFFT(values, inverse) -> [{real, imag}]` | Fast Fourier transform of a list of {real, imag}; the length has to be a power of two, otherwise null. |
+| `MathSignalDCT(values) -> [float]` | Discrete cosine transform (type II, not normalised). |
 | `SignalConnect(source, "signal", target, "Method", oneShot = false) -> bool` | Godot-style signal: when source emits the signal, target's script method is called with the emitted arguments. |
 | `SignalConnectionCount(source, "signal") -> int` | Number of receivers connected to a signal. |
 | `SignalDisconnect(source, "signal", target, "Method") -> bool` | Removes a signal connection. |
 | `SignalEmit(source, "signal", args...) -> int` | Emits a signal; returns how many receivers were called. Engine signals: body_entered/body_exited(other), collided(other, impulse), pressed, value_changed(value), submitted. |
 | `SignalIsConnected(source, "signal", target, "Method") -> bool` | Whether the connection exists. |
+| `SignalWindowHamming(size) -> [float]` | A Hamming window. |
 
 ## Splines
 
@@ -833,6 +1422,23 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `SplineLength(splineEntity) -> float` | Curve length in metres (world space). |
 | `SplineNearestT(splineEntity, point \| x, y, z) -> float` | t (0..1) of the curve point closest to a world position. |
 | `SplineTangent(splineEntity, t) -> {x, y, z}` | Normalised world direction of the curve at t. |
+
+## Statistics
+
+| Function | Description |
+|---|---|
+| `MathStatNormalPDF(x, mean, deviation) -> float` | Density of the normal distribution at x. |
+| `MLCalculateMean(list) -> float` | Mean of the numbers. |
+| `MLCalculateStandardDeviation(list) -> float` | Standard deviation of the numbers. |
+| `MLCalculateVariance(list) -> float` | Variance of the numbers. |
+| `MLKMeansCluster(numbers, k) -> [int]` | Divides numbers into k groups; returns the group of every number. |
+| `MLLinearRegression(xs, ys) -> {slope, intercept}` | The straight line that fits the points best (a list of the x and a list of the y values). |
+| `StatGeometricMean(list) -> float` | Geometric mean of the numbers. |
+| `StatHarmonicMean(list) -> float` | Harmonic mean of the numbers. |
+| `StatMean(list) -> float` | Mean of the numbers. |
+| `StatMode(list) -> float` | The most frequent number. |
+| `StatRange(list) -> float` | Largest number minus smallest number. |
+| `StatRootMeanSquare(list) -> float` | Root of the mean of the squares. |
 
 ## Steam
 
@@ -849,6 +1455,75 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `SteamLeaveLobby()` | Leaves the current lobby. |
 | `SteamRequestLobbyList() -> bool` | Searches public lobbies; OnSteamLobbyList(list) follows. |
 | `SteamSetLobbyData(key, value) -> bool` | Metadata on the current lobby (owner only). |
+
+## Strings
+
+| Function | Description |
+|---|---|
+| `BinaryToDecimal(text) -> float` | Value of a binary number written as text ("1010" -> 10). |
+| `CharToCode(text) -> int` | Character code of the first letter; 0 for an empty text. |
+| `CodeToChar(code) -> string` | The letter with a character code. |
+| `DecimalToBinary(value) -> string` | A number written in binary. |
+| `DecimalToHex(value) -> string` | A number written in hexadecimal. |
+| `EncodeUTF8Length(text) -> int` | Number of bytes of the text in UTF-8. |
+| `HexToDecimal(text) -> float` | Value of a hexadecimal number written as text ("FF" -> 255). |
+| `PatternExtract(text, pattern) -> string` | The first match (its first group if the pattern has one); null if there is none. |
+| `PatternMatch(text, pattern) -> bool` | True if the whole text matches the regular expression. |
+| `PatternReplace(text, pattern, replacement) -> string` | Replaces everything the regular expression matches ($1 is the first group). |
+| `PatternSearch(text, pattern) -> bool` | True if the regular expression is found anywhere in the text. |
+| `RegexIsMatch(text, pattern) -> bool` | True if the regular expression is found anywhere in the text. |
+| `RegexMatch(pattern, text) -> bool` | True if the whole text matches the regular expression (the pattern comes first). |
+| `RegexReplace(text, pattern, replacement) -> string` | Replaces everything the regular expression matches ($1 is the first group). |
+| `ROT13(text) -> string` | Moves every letter by 13 places in the alphabet; a second call restores the text. |
+| `Rot13(text) -> string` | Moves every letter by 13 places in the alphabet; a second call restores the text. |
+| `StringCapitalize(text) -> string` | The first letter in upper case. |
+| `StringCenter(text, width) -> string` | Centres the text in a width with spaces. |
+| `StringCharAt(text, index) -> string` | The letter at a zero-based position; "" outside the text. |
+| `StringCharCodeAt(text, index) -> int` | Character code at a zero-based position. |
+| `StringContains(text, search) -> bool` | True if the text contains the other text. |
+| `StringCount(text, search) -> int` | How many times a text occurs in another. |
+| `StringCountWords(text) -> int` | Number of words. |
+| `StringEndsWith(text, suffix) -> bool` | True if the text ends with the suffix. |
+| `StringExpandTabs(text, tabSize) -> string` | Replaces tabs by spaces. |
+| `StringFromCharCode(code) -> string` | The letter with a character code. |
+| `StringIndexOf(text, search) -> int` | First position of a text in another; -1 if it is not there. |
+| `StringIsAlnum(text) -> bool` | True if the text has only letters and digits. |
+| `StringIsAlpha(text) -> bool` | True if the text has only letters. |
+| `StringIsAlphaNumeric(text) -> bool` | True if the text has only letters and digits. |
+| `StringIsAscii(text) -> bool` | True if the text has only ASCII characters. |
+| `StringIsDigit(text) -> bool` | True if the text has only digits. |
+| `StringIsLowerCase(text) -> bool` | True if the letters are in lower case. |
+| `StringIsNumeric(text) -> bool` | True if the text is a number. |
+| `StringIsUpperCase(text) -> bool` | True if the letters are in upper case. |
+| `StringIsWhitespace(text) -> bool` | True if the text has only white space. |
+| `StringJoin(list, separator) -> string` | Joins the texts and numbers of a list. |
+| `StringLastIndexOf(text, search) -> int` | Last position of a text in another; -1 if it is not there. |
+| `StringLeft(text, count) -> string` | The first count letters. |
+| `StringLength(text) -> int` | Number of bytes in the text (a non-ASCII letter counts as more than one). |
+| `StringLJust(text, width) -> string` | Fills the text with spaces at the end up to a width. |
+| `StringPadLeft(text, width, fill) -> string` | Fills the text at the start up to a width with the first letter of fill (a space if it is empty). |
+| `StringPadRight(text, width, fill) -> string` | Fills the text at the end up to a width with the first letter of fill (a space if it is empty). |
+| `StringRemovePrefix(text, prefix) -> string` | The text without the prefix (unchanged if it does not start with it). |
+| `StringRemoveSuffix(text, suffix) -> string` | The text without the suffix (unchanged if it does not end with it). |
+| `StringRepeat(text, count) -> string` | The text repeated count times. |
+| `StringReplace(text, search, replacement) -> string` | Replaces every occurrence. |
+| `StringReverse(text) -> string` | The text backwards. |
+| `StringReverseWords(text) -> string` | The words in reverse order. |
+| `StringRight(text, count) -> string` | The last count letters. |
+| `StringRJust(text, width) -> string` | Fills the text with spaces at the start up to a width. |
+| `StringSlice(text, start, end) -> string` | Part of the text from start up to, but not including, end. |
+| `StringSplit(text, separator) -> [string]` | Splits the text at every separator. |
+| `StringStartsWith(text, prefix) -> bool` | True if the text starts with the prefix. |
+| `StringSubstring(text, start, length) -> string` | Part of the text from a zero-based position. |
+| `StringSwapCase(text) -> string` | Swaps upper and lower case. |
+| `StringTitle(text) -> string` | The first letter of every word in upper case, the others in lower case. |
+| `StringToLower(text) -> string` | Text in lower case (ASCII letters). |
+| `StringToTitleCase(text) -> string` | The first letter of every word in upper case, the others in lower case. |
+| `StringToUpper(text) -> string` | Text in upper case (ASCII letters). |
+| `StringTrim(text) -> string` | Removes white space at both ends. |
+| `StringTrimLeft(text) -> string` | Removes white space at the start. |
+| `StringTrimRight(text) -> string` | Removes white space at the end. |
+| `StringZFill(text, width) -> string` | Fills the text with zeros at the start up to a width. |
 
 ## Testing
 
@@ -972,6 +1647,55 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `UIValueChanged(target) -> bool` | True in the frame a Toggle / Slider / Dropdown / Input Field changed or was submitted. |
 | `UIWasClicked(target) -> bool` | True in the frame a button was clicked (button id, button name or its On Click name). |
 
+## Values
+
+| Function | Description |
+|---|---|
+| `IsBool(value) -> bool` | True for a boolean. |
+| `IsFloat(value) -> bool` | True for a float. |
+| `IsInt(value) -> bool` | True for an int. |
+| `IsList(value) -> bool` | True for a list. |
+| `IsMap(value) -> bool` | True for a map. |
+| `IsNull(value) -> bool` | True for null. |
+| `IsNumber(value) -> bool` | True for an int or a float. |
+| `IsString(value) -> bool` | True for a text. |
+| `JSONParse(text) -> value` | Reads JSON into maps, lists, numbers and texts. |
+| `JSONStringify(value) -> string` | Writes a value (map, list, number, text, boolean) as JSON. |
+| `ParseFloat(text) -> float` | The number at the start of a text; 0 if there is none. |
+| `ParseInt(text) -> int` | The whole number at the start of a text; 0 if there is none. |
+| `ToBool(value) -> bool` | True unless the value counts as false (null, false, 0, ""). |
+| `ToFloat(value) -> float` | Converts a number or a text to a float. |
+| `ToInt(value) -> int` | Converts a number or a text to an int (the fraction is cut off). |
+| `ToNumberNative(value) -> float` | Converts a text or a boolean to a number; 0 if it is not one. |
+| `ToString(value) -> string` | Any value as text. |
+| `ToStringNative(value) -> string` | Any value as text. |
+| `TypeOf(value) -> string` | Name of the value's type ("null", "bool", "int", "float", "string", "list", "map" ...). |
+
+## Vectors
+
+| Function | Description |
+|---|---|
+| `MakeVec2(x, y) -> {x, y}` | Creates a 2D vector. |
+| `MakeVec3(x, y, z) -> {x, y, z}` | Creates a 3D vector. |
+| `Vec2Add(a, b) -> {x, y}` | a + b. |
+| `Vec2Angle(a, b) -> float` | Angle between two directions in radians. |
+| `Vec2Create(x, y) -> {x, y}` | Creates a 2D vector. |
+| `Vec2Distance(a, b) -> float` | Distance between two points. |
+| `Vec2Dot(a, b) -> float` | Dot product. |
+| `Vec2Normalize(v) -> {x, y}` | The same direction with length 1. |
+| `Vec2Sub(a, b) -> {x, y}` | a - b. |
+| `Vec3Add(a, b) -> {x, y, z}` | a + b. |
+| `Vec3Angle(a, b) -> float` | Angle between two directions in radians. |
+| `Vec3Create(x, y, z) -> {x, y, z}` | Creates a 3D vector. |
+| `Vec3Cross(a, b) -> {x, y, z}` | Cross product: a vector at right angles to both. |
+| `Vec3Div(v, divisor) -> {x, y, z}` | Divides a vector by a number. |
+| `Vec3Dot(a, b) -> float` | Dot product. |
+| `Vec3Lerp(a, b, t) -> {x, y, z}` | The point between a (t = 0) and b (t = 1). |
+| `Vec3Mul(v, factor) -> {x, y, z}` | Multiplies a vector by a number. |
+| `Vec3Project(a, b) -> {x, y, z}` | The part of a that points along b. |
+| `Vec3Reflect(direction, normal) -> {x, y, z}` | The direction after bouncing off a surface with this normal. |
+| `Vec3Sub(a, b) -> {x, y, z}` | a - b. |
+
 ## Video
 
 | Function | Description |
@@ -984,6 +1708,21 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `VideoPlay([target])` | Starts / resumes a Video Player (restarts if it had finished). |
 | `VideoSeek([target,] seconds)` | Jumps to a time in the video. |
 | `VideoStop([target])` | Stops and rewinds a Video Player. |
+
+## Waves and Noise
+
+| Function | Description |
+|---|---|
+| `NoiseFade(t) -> float` | The smooth curve of Perlin noise; t: 0-1. |
+| `NoiseFBM1D(x, octaves, persistence) -> float` | Several layers of 1D noise, each twice as fine and persistence times as strong. |
+| `NoiseGrad1D(hash, x) -> float` | Gradient of 1D Perlin noise: x or -x depending on the hash. |
+| `NoiseHash(n) -> float` | A pseudo-random number for a number; always the same for the same n. |
+| `NoisePerlin1D(x) -> float` | Smooth 1D noise. |
+| `WavePulse(t, frequency, duty) -> float` | 1 for the share duty (0-1) of every period, -1 for the rest. |
+| `WaveSawtooth(t, frequency) -> float` | Rises from -1 to 1, then jumps back. |
+| `WaveSine(t, frequency) -> float` | Sine wave between -1 and 1. |
+| `WaveSquare(t, frequency) -> float` | Square wave: 1 or -1. |
+| `WaveTriangle(t, frequency) -> float` | Rises and falls in straight lines between -1 and 1. |
 
 ## Window
 
@@ -1020,611 +1759,3 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `XRGetThumbstick(hand) -> vec2` | OpenXR: thumbstick (or Vive trackpad) axes, -1..1. |
 | `XRHaptic(hand, amplitude, seconds) -> bool` | OpenXR: vibrates the controller. |
 | `XRIsHeadsetActive() -> bool` | OpenXR: a headset session is running (frames go to the headset). |
-
-## Functions without a description yet
-
-601 more functions are available to scripts but have no description in `Engine/src/Scripting/NativeDocs.h` yet. Arguments: how many the function expects (-1 = any number).
-
-| Function | Arguments |
-|---|---|
-| `AudioGetMasterVolume` | 0 |
-| `AudioGetVolume` | 0 |
-| `AudioPause` | 0 |
-| `AudioSetLoop` | 1 |
-| `AudioSetMasterVolume` | 1 |
-| `Base64Decode` | 1 |
-| `Base64Encode` | 1 |
-| `BinaryToDecimal` | 1 |
-| `BitAnd` | 2 |
-| `BitCheck` | 2 |
-| `BitCount` | 1 |
-| `BitNot` | 1 |
-| `BitOr` | 2 |
-| `BitShiftLeft` | 2 |
-| `BitShiftRight` | 2 |
-| `BitToggle` | 2 |
-| `BitXor` | 2 |
-| `BSplineInterpolate` | 3 |
-| `BufferCreate` | 1 |
-| `BufferFromBase64` | 1 |
-| `BufferReadFloat` | 2 |
-| `BufferReadInt32` | 2 |
-| `BufferReadInt8` | 2 |
-| `BufferReadString` | 3 |
-| `BufferToBase64` | 1 |
-| `BufferWriteFloat` | 3 |
-| `BufferWriteInt32` | 3 |
-| `BufferWriteInt8` | 3 |
-| `BufferWriteString` | 3 |
-| `CharToCode` | 1 |
-| `CodeToChar` | 1 |
-| `ColorBlend` | 3 |
-| `ColorBlendMultiply` | 2 |
-| `ColorBlendOverlay` | 2 |
-| `ColorBlendScreen` | 2 |
-| `ColorBrightness` | 3 |
-| `ColorDarken` | 2 |
-| `ColorDesaturate` | 2 |
-| `ColorFromCMYK` | 4 |
-| `ColorFromHSL` | 3 |
-| `ColorGrayscale` | 3 |
-| `ColorHexToRGB` | 1 |
-| `ColorHSLToRGB` | 1 |
-| `ColorHSVToRGB` | 1 |
-| `ColorInvert` | 3 |
-| `ColorLerp` | 3 |
-| `ColorLighten` | 2 |
-| `ColorLuminance` | 3 |
-| `ColorRGBToHex` | 3 |
-| `ColorRGBToHSL` | 1 |
-| `ColorRGBToHSV` | 1 |
-| `ColorSaturate` | 2 |
-| `ColorToCMYK` | 3 |
-| `ColorToGrayscale` | 1 |
-| `ColorToHSL` | 3 |
-| `CompGeomPolygonArea3D` | 1 |
-| `ComplexAdd` | 2 |
-| `ComplexExp` | 1 |
-| `CompressLZ77` | 1 |
-| `CompressRLE` | 1 |
-| `CryptoAdler32` | 1 |
-| `CryptoBase32Decode` | 1 |
-| `CryptoBase32Encode` | 1 |
-| `CryptoCRC32` | 1 |
-| `CryptoHashCombine` | 2 |
-| `CryptoMD5` | 1 |
-| `CryptoRC4` | 2 |
-| `CryptoSHA1` | 1 |
-| `CryptoSHA256` | 1 |
-| `DateDiffSeconds` | 2 |
-| `DateFormat` | 2 |
-| `DateGetDay` | 1 |
-| `DateGetDayOfWeek` | 1 |
-| `DateGetDayOfYear` | 1 |
-| `DateGetHours` | 1 |
-| `DateGetMinutes` | 1 |
-| `DateGetMonth` | 1 |
-| `DateGetSeconds` | 1 |
-| `DateGetYear` | 1 |
-| `DateIsLeapYear` | 1 |
-| `DateNow` | 0 |
-| `DebugDrawBox` | 3 |
-| `DebugDrawCapsule` | 3 |
-| `DebugDrawClear` | 0 |
-| `DebugDrawClearTimed` | 0 |
-| `DebugDrawCoordinateAxes` | 2 |
-| `DebugDrawGrid` | 3 |
-| `DebugDrawLine` | 3 |
-| `DebugDrawLineC` | 4 |
-| `DebugDrawPointC` | 4 |
-| `DebugDrawRay` | 3 |
-| `DebugDrawSetEnabled` | 1 |
-| `DebugDrawSetLineWidth` | 1 |
-| `DebugDrawSolidBox` | 3 |
-| `DebugDrawSolidBoxC` | 4 |
-| `DebugDrawSolidSphere` | 3 |
-| `DebugDrawSolidSphereC` | 4 |
-| `DebugDrawSolidTriangleC` | 5 |
-| `DebugDrawSphere` | 3 |
-| `DebugDrawText3D` | 3 |
-| `DebugDrawTriangleC` | 5 |
-| `DebugDrawVelocity` | 3 |
-| `DecimalToBinary` | 1 |
-| `DecimalToHex` | 1 |
-| `DecompressLZ77` | 1 |
-| `DecompressRLE` | 1 |
-| `Dictionary` | -1 |
-| `DSPConvolve1D` | 2 |
-| `DualQuatFromTR` | 2 |
-| `EaseInBounce` | 1 |
-| `EaseInCubic` | 1 |
-| `EaseInElastic` | 1 |
-| `EaseInExpo` | 1 |
-| `EaseInOutCubic` | 1 |
-| `EaseInOutExpo` | 1 |
-| `EaseInOutQuad` | 1 |
-| `EaseInOutSine` | 1 |
-| `EaseInQuad` | 1 |
-| `EaseInSine` | 1 |
-| `EaseOutBounce` | 1 |
-| `EaseOutCubic` | 1 |
-| `EaseOutElastic` | 1 |
-| `EaseOutExpo` | 1 |
-| `EaseOutQuad` | 1 |
-| `EaseOutSine` | 1 |
-| `EncodeUTF8Length` | 1 |
-| `EnvGetOS` | 0 |
-| `EnvGetProcessorCount` | 0 |
-| `FileDelete` | 1 |
-| `FileExists` | 1 |
-| `FileExistsVirtual` | 1 |
-| `FileGetSize` | 1 |
-| `FileGetSizeVirtual` | 1 |
-| `FileReadText` | 1 |
-| `FileWriteText` | 2 |
-| `GeomAABBIntersect` | 8 |
-| `GeomAABBIntersect2D` | 4 |
-| `GeomAABBIntersect3D` | 4 |
-| `GeomAngleBetween` | 4 |
-| `GeomBezierPoint2D` | 5 |
-| `GeomBezierPoint3D` | 5 |
-| `GeomCatmullRomPoint2D` | 6 |
-| `GeomCatmullRomPoint3D` | 6 |
-| `GeomCircleIntersect` | 6 |
-| `GeomClosestPointOnLine` | 3 |
-| `GeomClosestPointOnTriangle3D` | 4 |
-| `GeomConvexHull2D` | 1 |
-| `GeomDistance2D` | 4 |
-| `GeomDistance3D` | 2 |
-| `GeomDistanceSquared3D` | 2 |
-| `GeomEarClipTriangulate` | 1 |
-| `GeomLineIntersect2D` | 4 |
-| `GeomLineIntersection2D` | 4 |
-| `GeomPointInAABB3D` | 3 |
-| `GeomPointInPolygon` | 2 |
-| `GeomPointInRect` | 6 |
-| `GeomPointInSphere` | 3 |
-| `GeomPolygonArea` | 1 |
-| `GeomPolygonCentroid` | 1 |
-| `GeomRayAABBIntersect` | 4 |
-| `GeomRayCircleIntersect2D` | 4 |
-| `GeomRaySphereIntersect` | 4 |
-| `GeomSphereIntersect` | 4 |
-| `GeomTriangleArea3D` | 3 |
-| `GeomTriangleNormal` | 3 |
-| `GeomTriangleTriangleIntersect3D` | 6 |
-| `GetAngularVelocity2D` | -1 |
-| `GetCameraFOV` | 0 |
-| `GetEntityTag` | 0 |
-| `GetFrameCount` | 0 |
-| `GetMouseX` | 0 |
-| `GetMouseY` | 0 |
-| `GetUnscaledDeltaTime` | 0 |
-| `GetViewportBoundsMax` | 0 |
-| `GetViewportBoundsMin` | 0 |
-| `GetViewportSize` | 0 |
-| `HasAnimationComponent` | 0 |
-| `HasAnimator` | 0 |
-| `HasAudioSource` | 0 |
-| `HasCamera` | 0 |
-| `HashCRC32` | 1 |
-| `HashMap` | -1 |
-| `HashMD5Fallback` | 1 |
-| `HashSHA1Fallback` | 1 |
-| `HashSHA256Fallback` | 1 |
-| `HasRigidbody` | 0 |
-| `HermiteTangent` | 5 |
-| `HexDecode` | 1 |
-| `HexEncode` | 1 |
-| `HexToDecimal` | 1 |
-| `ImageBoxBlur` | 2 |
-| `ImageCreate` | 2 |
-| `ImageDrawCircle` | 8 |
-| `ImageDrawLine` | 9 |
-| `ImageGetPixel` | 3 |
-| `ImageSetPixel` | 7 |
-| `InputBindAction` | 3 |
-| `InputBindChord` | 4 |
-| `InputCreateContext` | 2 |
-| `InputPopContext` | 0 |
-| `InputPushContext` | 1 |
-| `InputSwitchContext` | 1 |
-| `IsBool` | 1 |
-| `IsFloat` | 1 |
-| `IsInt` | 1 |
-| `IsList` | 1 |
-| `IsMap` | 1 |
-| `IsMouseButtonUp` | 1 |
-| `IsNull` | 1 |
-| `IsNumber` | 1 |
-| `IsString` | 1 |
-| `IsViewportHovered` | 0 |
-| `JSONParse` | 1 |
-| `JSONStringify` | 1 |
-| `LinearAlgebraDeterminant` | 1 |
-| `ListAdd` | 2 |
-| `ListAverage` | 1 |
-| `ListChunk` | 2 |
-| `ListClear` | 1 |
-| `ListCompact` | 1 |
-| `ListContains` | 2 |
-| `ListCount` | 2 |
-| `ListCountValue` | 2 |
-| `ListDifference` | 2 |
-| `ListDrop` | 2 |
-| `ListFill` | 2 |
-| `ListFlatten` | 1 |
-| `ListIndexOf` | 2 |
-| `ListInsert` | 3 |
-| `ListInsertAt` | 3 |
-| `ListIntersection` | 2 |
-| `ListJoin` | 2 |
-| `ListLastIndexOf` | 2 |
-| `ListMax` | 1 |
-| `ListMin` | 1 |
-| `ListPad` | 3 |
-| `ListPop` | 1 |
-| `ListPopBack` | 1 |
-| `ListPopFront` | 1 |
-| `ListProduct` | 1 |
-| `ListPushFront` | 2 |
-| `ListRemoveAt` | 2 |
-| `ListRepeat` | 2 |
-| `ListReverse` | 1 |
-| `ListReverseInPlace` | 1 |
-| `ListRotate` | 2 |
-| `ListShuffle` | 1 |
-| `ListSize` | 1 |
-| `ListSlice` | 3 |
-| `ListSort` | 1 |
-| `ListSortAscending` | 1 |
-| `ListSortDescending` | 1 |
-| `ListSum` | 1 |
-| `ListSwap` | 3 |
-| `ListTake` | 2 |
-| `ListUnion` | 2 |
-| `ListUnique` | 1 |
-| `ListWithout` | 2 |
-| `ListZip` | 2 |
-| `LogClearLogHistory` | 0 |
-| `LogDisableNetworkBroadcaster` | 0 |
-| `LogDumpMetricsToLog` | 0 |
-| `LogEnableNetworkBroadcaster` | 1 |
-| `LogExportHistoryToHtml` | 1 |
-| `LogExportHistoryToJson` | 1 |
-| `LogExportProfilerSession` | 1 |
-| `LogFlushAll` | 0 |
-| `LogGenerateCrashDump` | 1 |
-| `LogGetCurrentContext` | 0 |
-| `LogGetGlobalLevel` | 0 |
-| `LogGetHistoryCount` | 0 |
-| `LogIsCategoryEnabled` | 1 |
-| `LogJSON` | 2 |
-| `LogMetricIncrement` | 2 |
-| `LogMetricRecordTime` | 2 |
-| `LogMetricSetGauge` | 2 |
-| `LogPopContext` | 0 |
-| `LogPushContext` | 1 |
-| `LogRegisterCategory` | 2 |
-| `LogSendWebhookAlert` | 1 |
-| `LogSetCategoryEnabled` | 2 |
-| `LogSetGlobalLevel` | 1 |
-| `LogSetLevel` | 2 |
-| `MakeVec2` | 2 |
-| `MakeVec3` | 3 |
-| `MapClear` | 1 |
-| `MapClone` | 1 |
-| `MapCount` | 1 |
-| `MapDefaultGet` | 3 |
-| `MapEntries` | 1 |
-| `MapFilter` | 2 |
-| `MapFromLists` | 2 |
-| `MapGet` | 2 |
-| `MapHasKey` | 2 |
-| `MapHasValue` | 2 |
-| `MapInvert` | 1 |
-| `MapIsEmpty` | 1 |
-| `MapKeys` | 1 |
-| `MapMerge` | 2 |
-| `MapRemove` | 2 |
-| `MapSet` | 3 |
-| `MapSize` | 1 |
-| `MapToList` | 1 |
-| `MapValues` | 1 |
-| `Mat3Create` | 0 |
-| `Mat3Determinant` | 1 |
-| `Mat3Identity` | 0 |
-| `Mat3Multiply` | 2 |
-| `Mat3Transpose` | 1 |
-| `Mat4Create` | 0 |
-| `Mat4Determinant` | 1 |
-| `Mat4Identity` | 0 |
-| `Mat4Inverse` | 1 |
-| `Mat4LookAt` | 3 |
-| `Mat4Multiply` | 2 |
-| `Mat4Ortho` | 6 |
-| `Mat4Perspective` | 4 |
-| `Mat4Rotate` | 3 |
-| `Mat4Scale` | 2 |
-| `Mat4Translate` | 2 |
-| `Mat4Transpose` | 1 |
-| `MathAcos` | 1 |
-| `MathAcosh` | 1 |
-| `MathAsin` | 1 |
-| `MathAsinh` | 1 |
-| `MathAtan` | 1 |
-| `MathAtan2` | 2 |
-| `MathAtanh` | 1 |
-| `MathBezierCubic` | 5 |
-| `MathBezierQuad` | 4 |
-| `MathCatmullRom` | 5 |
-| `MathCbrt` | 1 |
-| `MathCeil` | 1 |
-| `MathCellularConway` | 3 |
-| `MathClamp01` | 1 |
-| `MathComputeMinimalBoundingSphere` | 1 |
-| `MathCosh` | 1 |
-| `MathCurveNURBS` | 5 |
-| `MathDegrees` | 1 |
-| `MathDegToRad` | 1 |
-| `MathDelaunayTriangulate` | 1 |
-| `MathDiffGeomCurvature` | 2 |
-| `MathEvalExpression` | 2 |
-| `MathEvaluateEasing` | 2 |
-| `MathExp` | 1 |
-| `MathExpm1` | 1 |
-| `MathFactorial` | 1 |
-| `MathFluidSPHPoly6` | 2 |
-| `MathFmod` | 2 |
-| `MathFourierFFT` | 2 |
-| `MathFractalMandelbrot` | 3 |
-| `MathFuzzyTrapezoid` | 5 |
-| `MathGCD` | 2 |
-| `MathGeometricAlgebraMultivectorMul` | 2 |
-| `MathGradientDescent` | 1 |
-| `MathGraphDijkstra` | 3 |
-| `MathHashMurmur3` | 2 |
-| `MathHermite` | 5 |
-| `MathHSLToRGB` | 3 |
-| `MathHypot` | 2 |
-| `MathIsPrime` | 1 |
-| `MathLCM` | 2 |
-| `MathLog` | 1 |
-| `MathLog10` | 1 |
-| `MathLog1p` | 1 |
-| `MathLog2` | 1 |
-| `MathMarkovNextState` | 3 |
-| `MathMedian` | 1 |
-| `MathNormalizeAngle` | 1 |
-| `MathPingPong` | 2 |
-| `MathPow` | 2 |
-| `MathPrimeFactors` | 1 |
-| `MathRadians` | 1 |
-| `MathRadToDeg` | 1 |
-| `MathRayCapsuleIntersect` | 2 |
-| `MathRemap` | 5 |
-| `MathRepeat` | 2 |
-| `MathRGBToHSL` | 3 |
-| `MathRunThreadSafetyTest` | 0 |
-| `MathSHEvaluateLight` | 2 |
-| `MathSign` | 1 |
-| `MathSignalDCT` | 1 |
-| `MathSinh` | 1 |
-| `MathSmoothStep` | 3 |
-| `MathSolveFABRIK` | 3 |
-| `MathSpatialCrossMotion` | 4 |
-| `MathSphericalHaversine` | 5 |
-| `MathStandardDeviation` | 1 |
-| `MathStatNormalPDF` | 3 |
-| `MathSumOfSquares` | 1 |
-| `MathTan` | 1 |
-| `MathTanh` | 1 |
-| `MathTensorOuterProduct` | 2 |
-| `MathTopologyEuler` | 3 |
-| `MathTrunc` | 1 |
-| `MathVariance` | 1 |
-| `MathVoronoiLloydRelax` | 4 |
-| `MathWrap` | 3 |
-| `MLCalculateMean` | 1 |
-| `MLCalculateStandardDeviation` | 1 |
-| `MLCalculateVariance` | 1 |
-| `MLKMeansCluster` | 2 |
-| `MLLinearRegression` | 2 |
-| `NavBake` | 0 |
-| `NavGetSpeed` | 0 |
-| `NavHasPath` | 0 |
-| `NavIsStopped` | 0 |
-| `NavSetDestination` | 3 |
-| `NavSetSpeed` | 1 |
-| `NavStop` | 0 |
-| `NetCloseNATPort` | 1 |
-| `NetEnableEncryption` | 0 |
-| `NetGetExternalIP` | 0 |
-| `NetHttpRequest` | 3 |
-| `NetIsEncryptionEnabled` | 0 |
-| `NetOpenNATPort` | 1 |
-| `NetWebSocketConnect` | 1 |
-| `NetWebSocketReceive` | 1 |
-| `NetWebSocketSend` | 2 |
-| `NoiseFade` | 1 |
-| `NoiseFBM1D` | 3 |
-| `NoiseGrad1D` | 2 |
-| `NoiseHash` | 1 |
-| `NoisePerlin1D` | 1 |
-| `ParseFloat` | 1 |
-| `ParseInt` | 1 |
-| `PathChangeExtension` | 2 |
-| `PathCombine` | 2 |
-| `PathGetDirectory` | 1 |
-| `PathGetDirectoryName` | 1 |
-| `PathGetExtension` | 1 |
-| `PathGetFileName` | 1 |
-| `PathGetFileNameWithoutExtension` | 1 |
-| `PathIsAbsolute` | 1 |
-| `PathIsRelative` | 1 |
-| `PathNormalize` | 1 |
-| `PatternExtract` | 2 |
-| `PatternMatch` | 2 |
-| `PatternReplace` | 3 |
-| `PatternSearch` | 2 |
-| `PhysMathComputeBuoyancyForce` | 3 |
-| `PhysMathComputeDragForce` | 4 |
-| `PhysMathComputeMagnusForce` | 5 |
-| `PhysMathExplicitEuler` | 4 |
-| `PhysMathGravityForce` | 3 |
-| `PhysMathKineticEnergy` | 2 |
-| `PhysMathMomentum` | 2 |
-| `PhysMathProjectileRange` | 2 |
-| `PhysMathResolveElasticCollision` | 6 |
-| `PhysMathRK4` | 4 |
-| `PhysMathSemiImplicitEuler` | 4 |
-| `PhysMathSolveDistanceConstraint` | 5 |
-| `PhysMathSpringForce` | 2 |
-| `PhysMathTerminalVelocity` | 3 |
-| `PhysMathVelocityVerlet` | 4 |
-| `QuatConjugate` | 1 |
-| `QuatCreate` | 4 |
-| `QuatDot` | 2 |
-| `QuatFromAxisAngle` | 2 |
-| `QuatFromEuler` | 1 |
-| `QuatIdentity` | 0 |
-| `QuatInverse` | 1 |
-| `QuatLength` | 1 |
-| `QuatMultiply` | 2 |
-| `QuatNormalize` | 1 |
-| `QuatRotateVec3` | 2 |
-| `QuatSlerp` | 3 |
-| `QuatToEuler` | 1 |
-| `RandColor` | 0 |
-| `RandGaussian` | 2 |
-| `RandInUnitCircle` | 0 |
-| `RandInUnitSphere` | 0 |
-| `RandomChoice` | 1 |
-| `RandomColor` | 0 |
-| `RandomGaussian` | 2 |
-| `RandomRange` | 2 |
-| `RandomShuffleList` | 1 |
-| `RandomUnitVec2` | 0 |
-| `RandomUnitVec3` | 0 |
-| `RandUUID` | 0 |
-| `RegexIsMatch` | 2 |
-| `RegexMatch` | 2 |
-| `RegexReplace` | 3 |
-| `RGBtoOKLAB` | 1 |
-| `ROT13` | 1 |
-| `Rot13` | 1 |
-| `SamplePoissonDisk2D` | 2 |
-| `SetAngularVelocity2D` | -1 |
-| `SetCameraFOV` | 1 |
-| `SetDifference` | 2 |
-| `SetEntityTag` | 1 |
-| `SetGamepadVibration` | 3 |
-| `SetIntersection` | 2 |
-| `SetIsSubset` | 2 |
-| `SetIsSuperset` | 2 |
-| `SetUnion` | 2 |
-| `SignalWindowHamming` | 1 |
-| `StatGeometricMean` | 1 |
-| `StatHarmonicMean` | 1 |
-| `StatMean` | 1 |
-| `StatMode` | 1 |
-| `StatRange` | 1 |
-| `StatRootMeanSquare` | 1 |
-| `StringCapitalize` | 1 |
-| `StringCenter` | 2 |
-| `StringCharAt` | 2 |
-| `StringCharCodeAt` | 2 |
-| `StringContains` | 2 |
-| `StringCount` | 2 |
-| `StringCountWords` | 1 |
-| `StringEndsWith` | 2 |
-| `StringExpandTabs` | 2 |
-| `StringFromCharCode` | 1 |
-| `StringIndexOf` | 2 |
-| `StringIsAlnum` | 1 |
-| `StringIsAlpha` | 1 |
-| `StringIsAlphaNumeric` | 1 |
-| `StringIsAscii` | 1 |
-| `StringIsDigit` | 1 |
-| `StringIsLowerCase` | 1 |
-| `StringIsNumeric` | 1 |
-| `StringIsUpperCase` | 1 |
-| `StringIsWhitespace` | 1 |
-| `StringJoin` | 2 |
-| `StringLastIndexOf` | 2 |
-| `StringLeft` | 2 |
-| `StringLength` | 1 |
-| `StringLJust` | 2 |
-| `StringPadLeft` | 3 |
-| `StringPadRight` | 3 |
-| `StringRemovePrefix` | 2 |
-| `StringRemoveSuffix` | 2 |
-| `StringRepeat` | 2 |
-| `StringReplace` | 3 |
-| `StringReverse` | 1 |
-| `StringReverseWords` | 1 |
-| `StringRight` | 2 |
-| `StringRJust` | 2 |
-| `StringSlice` | 3 |
-| `StringSplit` | 2 |
-| `StringStartsWith` | 2 |
-| `StringSubstring` | 3 |
-| `StringSwapCase` | 1 |
-| `StringTitle` | 1 |
-| `StringToLower` | 1 |
-| `StringToTitleCase` | 1 |
-| `StringToUpper` | 1 |
-| `StringTrim` | 1 |
-| `StringTrimLeft` | 1 |
-| `StringTrimRight` | 1 |
-| `StringZFill` | 2 |
-| `SurfaceBezier` | 3 |
-| `SysPID` | 0 |
-| `SysThreadID` | 0 |
-| `SysUptime` | 0 |
-| `TimeAddDays` | 2 |
-| `TimeDaysInMonth` | 2 |
-| `TimeDiffSeconds` | 2 |
-| `TimeFormatDate` | 2 |
-| `TimeIsLeapYear` | 1 |
-| `TimeNow` | 0 |
-| `ToBool` | 1 |
-| `ToFloat` | 1 |
-| `ToInt` | 1 |
-| `ToNumberNative` | 1 |
-| `ToString` | 1 |
-| `ToStringNative` | 1 |
-| `TransformGetLocalMatrix` | 3 |
-| `TransformHierarchyCalcGlobal` | 2 |
-| `TransformPoint` | 2 |
-| `TypeOf` | 1 |
-| `URLDecode` | 1 |
-| `URLEncode` | 1 |
-| `URLGetHost` | 1 |
-| `URLGetPath` | 1 |
-| `URLGetProtocol` | 1 |
-| `URLGetQuery` | 1 |
-| `Vec2Add` | 2 |
-| `Vec2Angle` | 2 |
-| `Vec2Create` | 2 |
-| `Vec2Distance` | 2 |
-| `Vec2Dot` | 2 |
-| `Vec2Normalize` | 1 |
-| `Vec2Sub` | 2 |
-| `Vec3Add` | 2 |
-| `Vec3Angle` | 2 |
-| `Vec3Create` | 3 |
-| `Vec3Cross` | 2 |
-| `Vec3Div` | 2 |
-| `Vec3Dot` | 2 |
-| `Vec3Lerp` | 3 |
-| `Vec3Mul` | 2 |
-| `Vec3Project` | 2 |
-| `Vec3Reflect` | 2 |
-| `Vec3Sub` | 2 |
-| `ViewportScreenToWorld` | 3 |
-| `WavePulse` | 3 |
-| `WaveSawtooth` | 2 |
-| `WaveSine` | 2 |
-| `WaveSquare` | 2 |
-| `WaveTriangle` | 2 |
