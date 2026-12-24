@@ -1,0 +1,34 @@
+# template: fps
+# Liste 1 item 7 (327 / 328): while aiming with TAA + NIS the gaps between the pyramid's cubes were paler than with SSAA. The gap is the cubes' dark
+# texture border, about one output pixel wide: the materials were sampled from the output resolution's mip, one coarser than native TAA, and the
+# border spread over three rows. Pixels of the pyramid more than 16 levels off SSAA: old 1.8 %, now 1.0-1.1 %
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+play
+wait 30
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+screenshot_frames {work}/aimgap_ssaa 6
+wait 8
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 450
+screenshot_frames {work}/aimgap_tnis 6
+wait 8
+stop
+wait 5
+image_diff {work}/aimgap_ssaa_2.png {work}/aimgap_tnis_2.png 0.3724 0.3691 0.5078 0.5369 max% 1.4 diff 16
+quit

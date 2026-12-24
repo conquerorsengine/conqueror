@@ -1420,7 +1420,9 @@ namespace Conqueror
         // PBRForwardFragment.glsl). A full mip (native TAA's) or 3/4 fixed the frame entirely but made the board's rings flicker more
         // while climbing; without the limits the ramp's grid lines flickered more (grazing angle) and the ceiling's grid lines under the
         // bridge turned darker than SSAA (nearer textures). Only our TAAU (TAA + NIS, TAA + FSR 1 / CAS ...): FSR AA's frame was already
-        // at native TAA's level, and its still image flickered more with it
+        // at native TAA's level, and its still image flickered more with it. Liste 1 item 7: nearer face-on textures take it too while the surface
+        // slides less than ~2 pixels a frame on screen (GetCurrentCameraMotion, CQ_CameraSlidePx; not with SGSR 2, GetCurrentNearDetailLod); the darker lines came from the spatial sharpener
+        // after TAAU, which is limited now (Sharpen.cqsh kSharpenerLimit)
         if (!s_Current || !s_Current->m_SceneFramebuffer || !s_Current->m_JitterActive || !s_Current->m_WantDetailLodBias)
             return 0.0f;
         if (s_Current->m_RenderScale >= 0.999f)
@@ -1430,6 +1432,28 @@ namespace Conqueror
         if ((uint32_t)drawFBO != s_Current->m_SceneFramebuffer->GetRendererID())
             return 0.0f;
         return -0.5f;
+    }
+
+    bool PostProcessStack::GetCurrentNearDetailLod()
+    {
+        return s_Current && s_Current->m_Upscaler == UpscalerMode::TAAU;
+    }
+
+    glm::vec4 PostProcessStack::GetCurrentCameraMotion(const glm::mat4& viewProj)
+    {
+        if (!s_Current || !s_Current->m_HasPrevViewProj)
+            return glm::vec4(0.0f);
+        // The eye is the point projecting to (0, 0, k, 0) in clip space
+        const auto eyeOf = [](const glm::mat4& inv) { return std::abs(inv[2].w) > 1e-12f ? glm::vec3(inv[2]) / inv[2].w : glm::vec3(0.0f); };
+        const glm::mat4 inv = glm::inverse(viewProj);
+        const glm::vec3 eye = eyeOf(inv), move = eye - eyeOf(glm::inverse(s_Current->m_PrevViewProj));
+        // Turning: where the direction through this frame's image centre was in the previous frame (a direction: no parallax)
+        const glm::vec4 centre = inv * glm::vec4(0.0f, 0.0f, 0.9f, 1.0f);
+        if (std::abs(centre.w) < 1e-12f)
+            return glm::vec4(move, 0.0f);
+        const glm::vec4 p = s_Current->m_PrevViewProj * glm::vec4(glm::vec3(centre) / centre.w - eye, 0.0f);
+        const glm::vec2 half(0.5f * (float)std::max(s_Current->m_Width, 1u), 0.5f * (float)std::max(s_Current->m_Height, 1u));
+        return glm::vec4(move, p.w > 1e-6f ? glm::length(glm::vec2(p) / p.w * half) : 1e4f);
     }
 
     const void* PostProcessStack::GetCurrentStack()
@@ -4232,6 +4256,9 @@ namespace Conqueror
             sharpen->SetInt("u_HasUnsharpened", edgeMask ? 1 : 0);
             if (edgeMask)
             {
+                // Liste 1 item 7: walking / sliding (not a fast turn) the resampled history gets more of the sharpener's change (Sharpen.cqsh)
+                const float turnPx = m_CameraStill ? 0.0f : GetCurrentCameraMotion(m_FinalViewProj).w;
+                sharpen->SetFloat("u_SlowMove", m_CameraStill ? 0.0f : 1.0f - std::clamp((turnPx - 2.0f) / 4.0f, 0.0f, 1.0f));
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
                 // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
@@ -4245,10 +4272,13 @@ namespace Conqueror
             const uint32_t skyRange = (m_TAAUExactValid[m_TAAUExactIndex] && m_TAAUExact[m_TAAUExactIndex]) ? m_TAAUExact[m_TAAUExactIndex]->RangeTexture() : 0;
             sharpen->SetInt("u_SkyMode", skyRange ? 1 : 0);
             sharpen->SetInt("u_SkyRange", 4);
+            sharpen->SetInt("u_SkyWide", 6);
             BindTexture(4, skyRange);
+            BindTexture(6, skyRange ? m_TAAUExact[m_TAAUExactIndex]->WideTexture() : 0);
             BindTexture(0, taauResult);
             PostProcess::DrawFullscreenQuad();
             BindTexture(4, 0);
+            BindTexture(6, 0);
             BindTexture(5, 0);
             sharpen->SetInt("u_SkyMode", 0);
             sharpen->SetInt("u_HasMotionState", 0);

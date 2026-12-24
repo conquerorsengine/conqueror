@@ -46,14 +46,16 @@ namespace Conqueror
 
         glm::ivec4 FeatureFlags;
         glm::ivec4 DebugParams;   // x: view mode (0 normal, 1 unlit, 2 normals, 3 lighting only, 4 metal/rough, 5 AO), y: area light count
-        glm::vec4 RenderParams;   // x: material texture mip bias (the upscaler's internal resolution: log2(scale), 0 at native)
+        glm::vec4 RenderParams;   // x: material texture mip bias (the upscaler's internal resolution: log2(scale), 0 at native), y, z: GetCurrentTemporalDetailLodBias / NearDetailLod
 
         // Ray Traced GI probe volume (RayTracedGI): zero = off
         glm::vec4 GIVolume0;      // xyz the smallest cell, w the probe spacing
         glm::vec4 GIVolume1;      // xyz probe count, w the atlas layer column
         glm::vec4 GIVolume2;      // x normal offset, y view offset, z intensity, w sky leak
+
+        glm::vec4 CameraMotion;   // xyz the eye's movement since the previous frame (world), w the centre's shift by turning (pixels)
     };
-    static_assert(sizeof(FrameUBO) == 1152, "FrameUBO must match std140 CQ_FrameBlock");
+    static_assert(sizeof(FrameUBO) == 1168, "FrameUBO must match std140 CQ_FrameBlock");
 
     struct GPUPointLight
     {

@@ -35,7 +35,27 @@ uniform sampler2D u_Unsharpened;
 uniform int u_HasUnsharpened = 0;
 uniform sampler2D u_EdgeMask;     // EdgeMask.cqsh: the geometric edge (0..1), accumulated over time while the camera is still
 uniform float u_EdgeAmount = 0.0; // the sharpness of the unsharpened image at the edges (native TAA's TAA Sharpness)
+// Liste 1 item 7: the most the spatial sharpener (NIS / FSR 1 / CAS) may change a channel of TAAU's output. It has no limit of its own on
+// a two-pixel wide line: the ceiling's grid lines under the bridge were 13 levels darker than SSAA (without the sharpener equal), and its choice
+// of the edge direction flips with a one-level change of the input: single floor pixels jumped by 12 levels with the camera still. Twice as much
+// while the camera moves slowly: the resampled history's lines are soft (with the same limit the target board's rings drifted from SSAA while climbing
+// the ramp: ramp_board_frame_tnis 20.6 -> 22.4 % of its pixels, with twice the limit 20.1 %)
+const float kSharpenerLimit = 0.03;
+// The share of the sharpener's change on weak detail (a change below 0.008-0.02): the floor's texture detail with a local contrast below 10 levels
+// was at 81 % of SSAA's
+const float kSharpenerShare = 1.15;
+// ... of a pixel whose history was resampled this frame while the camera moves slowly (u_SlowMove 1; a fast turn 0: there most of the picture is
+// new and already as sharp as SSAA): walking, the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall
+// tops' single dark pixels against it grew (strafe_edge_sky_dots_nis)
+const float kSharpenerWhileMoving = 1.85;
+// A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
+// levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
+// across it goes deeper by this share of its depth against the pixels two to the side, at most by kSharpenerLimit (0.2 made the gaps darker than SSAA's from
+// 11 m, aim_fire_gaps 0.96 -> 1.08). Not beside the sky (the wall tops stayed straighter without it)
+const float kGapDepth = 0.06;
+uniform float u_SlowMove = 0.0;
 uniform sampler2D u_SkyRange;     // 366: the sky mask: 1 the exact depth range at TAAU's output resolution (x the nearest view distance,
+uniform sampler2D u_SkyWide;      // u_SkyMode 1: the nearest / farthest view distance of the 5x5 pixels around each pixel (ExactDepth::WideTexture)
 uniform int u_SkyMode = 0;        // sky > 1e29), 2 the scene depth (native TAA, the same resolution as the output; sky 1.0), 0 none
 
 // Sharpening perpendicular to the edge: with two neighbours along the brightness gradient (with the CAS weight). No samples are
@@ -67,46 +87,103 @@ vec3 SharpenAcross(sampler2D tex, float amount)
     return clamp((c + (a + b) * wgt) / (1.0 + 2.0 * wgt), mn, mx);
 }
 
+// Is this pixel only sky (u_SkyMode)
+bool IsSky(ivec2 p)
+{
+    float r = texelFetch(u_SkyRange, p, 0).r;
+    return u_SkyMode == 1 ? r > 1e29 : r >= 1.0;
+}
+
+// Is a sky pixel in the 3x3 or three pixels away (the wall tops' rows, see kSharpenerWhileMoving). Almost nowhere: no sample of the four 5x5 areas around
+// the diagonal neighbours at two pixels (u_SkyWide.y: the farthest distance), which hold all these pixels, is sky, and the 17 pixels need not be read
+bool SkyNear(ivec2 p, ivec2 size)
+{
+    if (u_SkyMode == 0)
+        return false;
+    ivec2 hi = size - 1;
+    bool any = u_SkyMode != 1;
+    for (int k = 0; k < 4 && !any; ++k)
+        any = texelFetch(u_SkyWide, clamp(p + ivec2(k % 2, k / 2) * 4 - 2, ivec2(0), hi), 0).g > 1e29;
+    if (!any)
+        return false;
+    bool sky = false;
+    for (int k = 0; k < 9 && !sky; ++k)
+    {
+        ivec2 d = ivec2(k % 3 - 1, k / 3 - 1);
+        sky = IsSky(clamp(p + d, ivec2(0), hi)) || IsSky(clamp(p + 3 * d, ivec2(0), hi));
+    }
+    return sky;
+}
+
+// How much darker (0..kSharpenerLimit, brightness) the darkest pixel across a thin dark line should be: 0 beside it and on anything not darker than both
+// sides
+float GapDeepening(sampler2D tex, float l)
+{
+    vec2 t = u_InverseScreenSize;
+    const vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+    float dip = 0.0;
+    for (int k = 0; k < 2; ++k)
+    {
+        vec2 a = k == 0 ? vec2(t.x, 0.0) : vec2(0.0, t.y);
+        float near = min(dot(textureLod(tex, v_UV + a, 0.0).rgb, lw), dot(textureLod(tex, v_UV - a, 0.0).rgb, lw));
+        if (near >= l)
+            dip = max(dip, min(dot(textureLod(tex, v_UV + 2.0 * a, 0.0).rgb, lw), dot(textureLod(tex, v_UV - 2.0 * a, 0.0).rgb, lw)) - l);
+    }
+    return min(max(dip - 0.024, 0.0) * kGapDepth, kSharpenerLimit);
+}
+
 void main()
 {
     vec3 c = texture(u_ScreenTexture, v_UV).rgb;
-    if (u_HasUnsharpened == 1)
-    {
-        // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on
-        // silhouettes). At a normal crease and in a thin gap (g: where the cubes meet) it is sharpened perpendicular to the edge as much
-        // as in native TAA (TAA Sharpness) (286: without any sharpening the gap between distant cubes stayed paler than with native
-        // TAA); a depth silhouette is not sharpened
-        vec2 em = texture(u_EdgeMask, v_UV).rg;
-        if (em.r > 0.0)
-        {
-            vec3 u = (em.g > 0.0 && u_EdgeAmount > 0.0) ? SharpenAcross(u_Unsharpened, u_EdgeAmount * em.g) : texture(u_Unsharpened, v_UV).rgb;
-            c = mix(c, u, em.r);
-        }
-    }
-    float amount = u_Amount;
     // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
     // clouds' sharpness would change when stopping and starting): there is no texture detail to recover in clouds, and the temporal method's
     // slight column-by-column ripple was amplified into a vertical comb pattern in the sky uncovered by the pyramid while running sideways
     // (the user's 32 and 34). If the spatial sharpener (NIS) ran, the sky comes from the TAAU output before it
-    bool skyOnly = false;
+    ivec2 skySize = ivec2(0), skyPix = ivec2(0);
     if (u_SkyMode != 0)
     {
-        ivec2 rs = textureSize(u_SkyRange, 0);
-        ivec2 rp = clamp(ivec2(v_UV * vec2(rs)), ivec2(0), rs - 1);
-        skyOnly = true;
-        for (int k = 0; k < 9; ++k)
+        skySize = textureSize(u_SkyRange, 0);
+        skyPix = clamp(ivec2(v_UV * vec2(skySize)), ivec2(0), skySize - 1);
+        bool skyOnly = IsSky(skyPix);
+        for (int k = 0; k < 9 && skyOnly; ++k)
+            skyOnly = IsSky(clamp(skyPix + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), skySize - 1));
+        if (skyOnly)
         {
-            float r = texelFetch(u_SkyRange, clamp(rp + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), rs - 1), 0).r;
-            skyOnly = skyOnly && (u_SkyMode == 1 ? r > 1e29 : r >= 1.0);
+            FragColor = vec4(u_HasUnsharpened == 1 ? texture(u_Unsharpened, v_UV).rgb : c, 1.0);
+            return;
         }
     }
-    if (skyOnly)
+    if (u_HasUnsharpened == 1)
     {
-        if (u_HasUnsharpened == 1)
-            c = texture(u_Unsharpened, v_UV).rgb;
-        FragColor = vec4(c, 1.0);
-        return;
+        // The history's accumulated weight (its alpha, see mode 3 below): 4 on a pixel resampled this frame. Read only while the camera moves slowly
+        float weight = 0.0;
+        if (u_SlowMove > 0.0)
+            weight = floor(mod(max(texelFetch(u_MotionState, ivec2(gl_FragCoord.xy), 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;
+        vec3 plain = texture(u_Unsharpened, v_UV).rgb;
+        vec3 change = c - plain;
+        float weak = 1.0 - smoothstep(0.008, 0.02, max(abs(change.r), max(abs(change.g), abs(change.b))));
+        // 1: the history was resampled this frame while the camera moves slowly, away from the sky (see the constants)
+        bool slow = weight > 3.75 && weight < 4.25;
+        vec2 em = texture(u_EdgeMask, v_UV).rg;
+        bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
+        float soft = slow && !skyNear ? u_SlowMove : 0.0;
+        float share = mix(1.0, mix(kSharpenerShare, kSharpenerWhileMoving, soft), weak);
+        float limit = mix(kSharpenerLimit, 2.0 * kSharpenerLimit, soft);
+        c = clamp(plain + clamp(change * share, vec3(-limit), vec3(limit)), vec3(0.0), vec3(1.0));
+        // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on
+        // silhouettes). At a normal crease and in a thin gap (g: where the cubes meet) it is sharpened perpendicular to the edge as much
+        // as in native TAA (TAA Sharpness) (286: without any sharpening the gap between distant cubes stayed paler than with native
+        // TAA); a depth silhouette is not sharpened
+        if (em.r > 0.0)
+        {
+            vec3 u = (em.g > 0.0 && u_EdgeAmount > 0.0) ? SharpenAcross(u_Unsharpened, u_EdgeAmount * em.g) : texture(u_Unsharpened, v_UV).rgb;
+            float l = dot(plain, vec3(0.2126, 0.7152, 0.0722));
+            if (!skyNear)
+                u *= 1.0 - GapDeepening(u_Unsharpened, l) / max(l, 0.02);
+            c = mix(c, u, em.r);
+        }
     }
+    float amount = u_Amount;
     if (u_HasMotionState == 1 && u_MotionAmount > 0.0)
     {
         float stillAge = mod(max(texture(u_MotionState, v_UV).z, 0.0), 32.0);

@@ -44,13 +44,26 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
 
     ivec4 FeatureFlags;          // x HDR output, y lightmap, z APV, w reflection probe count
     ivec4 DebugParams;           // x view mode (editor), y area light count
-    vec4 RenderParams;           // x material texture mip bias (upscaling: when the internal resolution is low, textures from the mip at the output resolution)
+    vec4 RenderParams;           // x material texture mip bias (upscaling: when the internal resolution is low, textures from the mip at the output resolution),
+                                 // y our TAAU's / SGSR 2's extra bias (CQ_MaterialLodBias), z 1: nearer textures take it too (our TAAU)
 
     // the Ray Traced GI probe volume (Include/DynamicGI.glsl)
     vec4 GIVolume0;              // xyz the smallest cell, w probe spacing (m; 0 = off)
     vec4 GIVolume1;              // xyz probe count, w atlas layer column
     vec4 GIVolume2;              // x normal offset, y view offset (ratio of the spacing), z intensity, w sky leak
+
+    vec4 CameraMotion;           // xyz the eye's movement since the previous frame (world), w the image centre's shift by turning (pixels)
 } CQ_Frame;
+
+// Liste 1 item 7: how many pixels a still surface at this world position slides on screen this frame because the camera moved or turned (the
+// part of the eye's movement across the line of sight). A field of view change alone counts as zero
+float CQ_CameraSlidePx(vec3 worldPos)
+{
+    vec3 r = worldPos - CQ_Frame.CameraPosTime.xyz;
+    float d2 = max(dot(r, r), 1e-6);
+    vec3 across = CQ_Frame.CameraMotion.xyz - r * (dot(CQ_Frame.CameraMotion.xyz, r) / d2);
+    return CQ_Frame.CameraMotion.w + length(across) / sqrt(d2) * 0.5 * CQ_Frame.ScreenSize.y * CQ_Frame.Projection[1][1];
+}
 
 struct CQ_PointLight
 {

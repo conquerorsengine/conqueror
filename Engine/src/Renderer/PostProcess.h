@@ -149,6 +149,12 @@ namespace Conqueror
         static float GetCurrentTextureLodBias();
         // 401: our TAAU's extra (negative) mip bias for strongly minified textures seen face-on (RenderParams.y), 0 otherwise
         static float GetCurrentTemporalDetailLodBias();
+        // Liste 1 item 7: nearer textures take that bias too (RenderParams.z). Only our TAAU: SGSR 2 accumulates in its own way and was not measured with it
+        static bool GetCurrentNearDetailLod();
+        // Liste 1 item 7: how the camera moved since the previous frame of the view being drawn (viewProj: this frame's, without the jitter): xyz
+        // the eye's movement in the world, w the image centre's shift by turning in internal pixels. A field of view change alone is zero (the
+        // centre stays). Zero without a previous frame
+        static glm::vec4 GetCurrentCameraMotion(const glm::mat4& viewProj);
         // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
         // The scene depth if drawing into this view's (non-multisampled) scene target right now, otherwise 0.

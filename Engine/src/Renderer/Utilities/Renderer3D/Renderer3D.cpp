@@ -116,6 +116,8 @@ namespace Conqueror
             bool FrameDirty = true;
             float TextureLodBias = 0.0f;   // the material texture mip bias (taken in BeginScene, while the scene target is bound)
             float TextureDetailLodBias = 0.0f;   // 401: our TAAU's extra bias for strongly minified textures seen face-on
+            bool TextureNearDetail = false;      // Liste 1 item 7: nearer textures take it too (our TAAU, not SGSR 2)
+            glm::vec4 CameraMotion{ 0.0f };   // the camera's movement since this view's previous frame (GetCurrentCameraMotion)
             // Frustum culling: the camera's frustum planes (re-extracted when the camera changes)
             glm::vec4 Frustum[6]{};
             bool FrustumDirty = true;
@@ -1604,6 +1606,7 @@ namespace Conqueror
         }
         // Temporal AA: the subpixel jitter (an NDC offset) if drawing into this view's scene target
         glm::vec2 jitter;
+        s->CameraMotion = PostProcessStack::GetCurrentCameraMotion(s->Camera.Projection * s->Camera.View);   // before the jitter
         s_MotionCur = nullptr;
         if (PostProcessStack::GetCurrentJitter(jitter))
         {
@@ -1618,6 +1621,7 @@ namespace Conqueror
         // If the upscaler draws at an internal resolution, the mip bias of the material textures (now, before the shadow pass binds another target)
         s->TextureLodBias = PostProcessStack::GetCurrentTextureLodBias();
         s->TextureDetailLodBias = PostProcessStack::GetCurrentTemporalDetailLodBias();
+        s->TextureNearDetail = PostProcessStack::GetCurrentNearDetailLod();
         PostProcessStack::PrepareCurrentScene();
         s->FrameDirty = true;
         if (PostProcessStack::WantsMotionData())
@@ -2101,7 +2105,8 @@ namespace Conqueror
         // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
         const float lodScale = LightingLodScale(PostProcessStack::GetCurrentStack());
         const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * lodScale : s->TextureLodBias;
-        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, 0.0f, 0.0f);
+        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, s->TextureNearDetail ? 1.0f : 0.0f, 0.0f);
+        f.CameraMotion = s->CameraMotion;
         const bool giOn = s->GI.Volume0.w > 0.0f && s->GI.Irradiance && s->GI.Distance && s->GI.ProbeData;
         f.GIVolume0 = giOn ? s->GI.Volume0 : glm::vec4(0.0f);
         f.GIVolume1 = giOn ? s->GI.Volume1 : glm::vec4(0.0f);

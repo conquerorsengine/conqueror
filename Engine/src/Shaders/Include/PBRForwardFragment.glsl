@@ -93,11 +93,11 @@ void CQ_UserSurface(inout CQ_Surface surface, vec2 uv);
 #endif
 
 // 401: the material texture mip bias. RenderParams.x: the upscaler's bias (the mip of the output resolution; native TAA one finer);
-// RenderParams.y: our TAAU's extra bias (PostProcessStack::GetCurrentTemporalDetailLodBias), used only where a texture is strongly
-// minified (mip level 4-5 and up: the target board at 8 m, whose thin dark frame the coarse mip blurred into the white rings) and
-// seen face-on. On nearer textures (the ceiling's grid lines under the bridge, mip 1-3) the finer mip made the lines darker than SSAA
-// after the upscaler's sharpening; seen at a grazing angle (the ground / ramp grid lines) it flickered more. The footprint's size and
-// elongation: the singular values of the texel-space uv derivatives (textureQueryLod is not in GLSL ES)
+// RenderParams.y: our TAAU's extra bias (PostProcessStack::GetCurrentTemporalDetailLodBias), used where a texture is seen face-on: always where it is
+// strongly minified (mip level 4-5 and up: the target board at 8 m, whose thin dark frame the coarse mip blurred into the white rings), on nearer
+// textures while the surface moves slowly on screen (Liste 1 item 7, below; the ceiling's grid lines under the bridge, mip 1-3, turned darker than
+// SSAA with it until the spatial sharpener after TAAU was limited, Sharpen.cqsh). Seen at a grazing angle (the ground / ramp grid lines) it flickered
+// more. The footprint's size and elongation: the singular values of the texel-space uv derivatives (textureQueryLod is not in GLSL ES)
 float CQ_MaterialLodBias(vec2 uvRef)
 {
     if (CQ_Frame.RenderParams.y == 0.0 || !u_UseAlbedoMap)
@@ -109,7 +109,12 @@ float CQ_MaterialLodBias(vec2 uvRef)
     float lmax = 0.5 * (a + c) + h, lmin = max(0.5 * (a + c) - h, 1e-20);
     float elong = sqrt(lmax / lmin);
     float lod = 0.5 * log2(max(lmax, 1e-20));
-    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * smoothstep(4.0, 5.0, lod);
+    // Liste 1 item 7: nearer textures take it too while the surface slides less than ~2 pixels a frame (the seams between the pyramid's cubes
+    // while aiming: a dark texture border at mip 3-4, 0.87 -> 0.91 of SSAA's depth, their error 5.3 -> 3.4 levels). In fast motion most pixels are newly seen or their history
+    // is clipped, nothing accumulates the finer texture: the thin lines of the walls missed more frames while jumping (jump_bridge_sliver)
+    // (RenderParams.z: 1 with our TAAU, 0 with SGSR 2)
+    float slow = CQ_Frame.RenderParams.z * (1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)));
+    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * max(smoothstep(4.0, 5.0, lod), slow);
 }
 
 void main()

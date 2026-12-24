@@ -173,7 +173,9 @@ float CQ_StandardLodBias(vec2 uvRef)
     float lmax = 0.5 * (a + c) + h;
     float elong = sqrt(lmax / max(0.5 * (a + c) - h, 1e-20));
     float lod = 0.5 * log2(max(lmax, 1e-20));
-    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * smoothstep(4.0, 5.0, lod);
+    // Liste 1 item 7: nearer textures take it too while the surface slides less than ~2 pixels a frame (as in PBRForwardFragment.glsl)
+    float slow = CQ_Frame.RenderParams.z * (1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)));
+    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * max(smoothstep(4.0, 5.0, lod), slow);
 }
 
 void main()
