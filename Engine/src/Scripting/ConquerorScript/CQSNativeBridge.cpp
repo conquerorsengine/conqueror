@@ -1732,7 +1732,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ListMin(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsList()) return Value::MakeNull();
-        double minVal;
+        double minVal = 0.0;
         bool found = ListUtils::MinNumeric(args[0].AsList()->Elements, [](const Value& v, double& out) {
             if (v.IsNumber()) { out = v.ToNumber(); return true; } return false;
         }, minVal);
@@ -1741,7 +1741,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ListMax(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsList()) return Value::MakeNull();
-        double maxVal;
+        double maxVal = 0.0;
         bool found = ListUtils::MaxNumeric(args[0].AsList()->Elements, [](const Value& v, double& out) {
             if (v.IsNumber()) { out = v.ToNumber(); return true; } return false;
         }, maxVal);

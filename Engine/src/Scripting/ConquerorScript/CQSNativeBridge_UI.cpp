@@ -1535,7 +1535,7 @@ namespace Conqueror::CQS
             auto* l = argc >= 2 ? Get<UIItemListComponent>(Target(args[0])) : nullptr;
             const int i = (int)Num(argc, args, 1);
             if (!l || i < 0 || i >= (int)l->Items.size()) return Value::MakeBool(false);
-            l->Selected = { i };
+            l->Selected.assign(1, i);
             return Value::MakeBool(true);
         }, 2);
         vm->DefineNative("ItemListGetItemText", [](int argc, Value* args) -> Value {

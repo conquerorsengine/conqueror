@@ -38,6 +38,9 @@
     #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #endif
 #undef STB_VORBIS_HEADER_ONLY
+#if defined(__NetBSD__) && !defined(alloca)
+    #define alloca __builtin_alloca   // NetBSD's header leaves its library function in strict C++ mode; the linker warns that it does not work
+#endif
 #include <stb_vorbis.c>
 // stb_vorbis defines short macro names (L, C, R): keep them out of the engine code
 #undef L
