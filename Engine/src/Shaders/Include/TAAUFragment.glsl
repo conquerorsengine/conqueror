@@ -467,7 +467,7 @@ void main()
     bool exactFromHistory = false;
     vec3 exLo = vec3(0.0), exHi = vec3(0.0);
     vec3 exCN = vec3(0.0), exCF = vec3(0.0);   // the surfaces' colours this frame (clamping the history's coverage)
-    if (exactOk && !moving)
+    if (exactOk)
     {
         vec3 CN = vec3(0.0), CF = vec3(0.0);
         bool okN = wN > 0.0, okF = !exactMixed || wF > 0.0;
@@ -1025,6 +1025,10 @@ void main()
                 float shareNow = erAll.y <= erAll.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactShare, outPix, 0).r;
                 history = mix(history, max(texelFetch(u_History, bestQ, 0).rgb, vec3(0.0)), clamp(shareNow / max(bestShare, 0.05), 0.0, 1.0));
                 missedTrack = true;
+                // Liste 1 item 1: at the foot of a sliding post the ground right behind it is within the surface groups' tolerance: its sample counted
+                // as the post and the tracked history was clipped to the ground's colour (light dots in the post)
+                if (moverMissed && u_CameraStill == 0)
+                    exactRecon = false;
             }
         }
     }
@@ -1260,6 +1264,9 @@ void main()
     if (magnify > 0.0)
         feedback = min(feedback, 0.12 / (0.12 + magnify));
     float alpha = alphaSettle >= 0.0 ? max(alphaSettle, 0.02) : max((1.0 - feedback) * wmax, 0.02);
+    // Liste 1 item 1: no sample of the 3x3 hit the thin object this frame: its history stays (each miss used to take a share of its darkness)
+    if (missedTrack && u_CameraStill == 0)
+        alpha = 0.0;
     // A young pixel accumulates with equal weights (each sample with its closeness to the output pixel): in a few frames it settles to the
     // mean of the jitter positions
     if (young && alphaSettle < 0.0)

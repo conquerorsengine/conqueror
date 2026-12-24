@@ -1,0 +1,64 @@
+# template: fps
+# Liste 1 item 1: while jumping, the thin post of the moving target under the bridge (half an output pixel wide) faded and broke up with TAA + NIS:
+# a pixel of a moving object took only the internal samples that hit it this frame, and every frame that missed the post took a share of its
+# darkness. It is now built from the exact depth's coverage like a still surface's pixel, and a frame without a sample of it keeps its history.
+# The same jump with 4x4 SSAA and with TAA + NIS (each in its own Play session, the same seed / fixed step), in the frames where the post faded:
+# the edge pixels more than 32 levels off SSAA per frame, before 8.2-9.9 on average (four jitter starts), now 4.4-5.2
+timeout 1500
+wait 60
+focus Game
+fixed_step 60
+random_seed 7
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.SSAAScale 4
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+jitter_phase 10 game
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/jpost_ssaa
+wait 10
+key_down Space
+wait 4
+key_up Space
+wait 40
+record_stop
+# record_stop turns the fixed step off: the second session runs with it too
+fixed_step 60
+wait 5
+stop
+wait 20
+render_setting Post.SSAAScale 2
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player -1.95 4.0 2
+wait 4
+script set Player@FirstPersonShooter yaw float -25
+script set Player@FirstPersonShooter pitch float -2
+jitter_phase 10 game
+wait 200
+random_seed 7
+record_start png fixed fps=60 out={work}/jpost_tnis
+wait 10
+key_down Space
+wait 4
+key_up Space
+wait 40
+record_stop
+wait 5
+image_seq_trail {work}/jpost_ssaa {work}/jpost_tnis 19 42 362 336 392 378 edges 1 diff 32 max 6
+stop
+wait 20
+quit
