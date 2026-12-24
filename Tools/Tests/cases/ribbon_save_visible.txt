@@ -1,0 +1,33 @@
+# template: basic3d
+# Liste 6 (the user, 24 December): after the "Collide" button was added the HOME toolbar did not fit beside the Inspector at 1920 pixels and "Save" was cut
+# off. The default layout gives the Inspector only the width the toolbar leaves over (never less than 340 pixels), and where the window is still too
+# narrow the toolbar's buttons get narrower and then whole groups turn into two rows of small icons instead of being cut. Checks that Save is drawn whole at several window widths
+wait 40
+app_window_size 1920 1000
+wait 20
+layout reset
+wait 20
+layout expect_whole_item ribbon_ Save
+layout expect_visible Inspector
+app_window_size 1600 900
+wait 20
+layout reset
+wait 20
+layout expect_whole_item ribbon_ Save
+layout expect_visible Inspector
+app_window_size 1366 768
+wait 20
+layout reset
+wait 20
+layout expect_whole_item ribbon_ Save
+layout expect_visible Inspector
+click_item "CREATE"
+wait 5
+layout expect_whole_item ribbon_ Lighting
+click_item "VIEW"
+wait 5
+layout expect_whole_item ribbon_ 3D
+click_item "HOME"
+wait 5
+layout expect_whole_item ribbon_ Save
+quit

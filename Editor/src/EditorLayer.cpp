@@ -1,5 +1,7 @@
 // glad before the other headers (GLFW): the gpu_probe GL read-back calls
-#define GLFW_INCLUDE_NONE
+#ifndef GLFW_INCLUDE_NONE
+    #define GLFW_INCLUDE_NONE
+#endif
 #include "Scene/GodotNodes.h"
 #include "Core/Utils/ShellCompat.h"
 #include "Core/Debug/StartupTrace.h"
@@ -145,6 +147,7 @@
 #include <map>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <CQImGuiAutomation.h>
 #include <cstring>
 #include <nfd.h>
 #include "Core/Base/NativeDialog.h"
@@ -967,7 +970,7 @@ namespace Conqueror::Editor
 
             if (m_ContentBrowserPanel)
             {
-                m_ContentBrowserPanel->SetSpriteEditorCallback([this](const std::filesystem::path& path) {
+                m_ContentBrowserPanel->SetSpriteEditorCallback([](const std::filesystem::path& path) {
                     if (InspectorPanel::s_OpenSpriteEditor)
                         InspectorPanel::s_OpenSpriteEditor(path.string());
                 });
@@ -2305,6 +2308,13 @@ namespace Conqueror::Editor
             m_ViewportPanel->OnEvent(e);
     }
 
+    namespace
+    {
+        // The toolbar's widths (defined with the ribbon below): the default layout leaves room for them
+        float HomeRibbonWidth();
+        float PlayGroupWidth();
+    }
+
     void EditorLayer::SetupDockspace()
     {
         static bool dockspaceOpen = true;
@@ -2373,7 +2383,12 @@ namespace Conqueror::Editor
                 ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetMainViewport()->Size);
 
                 // Split off the right side first (Inspector, Lighting, etc.)
-                auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, 0.25f, nullptr, &dockspace_id);
+                // A quarter of the window, but at 1920 that left the toolbar 30 px too narrow for its last button (Save): the Inspector gives up what the
+                // HOME tab needs, down to 340 px (its fields are laid out for that width; a small window already had it)
+                const float layoutWidth = std::max(ImGui::GetMainViewport()->Size.x, 1.0f);
+                const float toolbarNeeds = HomeRibbonWidth() + PlayGroupWidth() + 14.0f;   // + the toolbar's side margins and the splitter
+                const float rightWidth = std::min(layoutWidth * 0.25f, std::max(340.0f, layoutWidth - toolbarNeeds));
+                auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, rightWidth / layoutWidth, nullptr, &dockspace_id);
                 
                 // Split off the bottom (Content Browser, Console)
                 auto dock_id_down = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Down, 0.25f, nullptr, &dockspace_id);
@@ -2495,6 +2510,34 @@ namespace Conqueror::Editor
 
     namespace
     {
+        // The ribbon's automatic button widths. When a tab's groups are wider than the toolbar (a small window, a wide Inspector), its buttons lose their side
+        // margins, only as much as needed; where that is not enough (a 1366 pixel laptop screen) whole groups turn into two rows of small icons, one group
+        // after the other (Office's ribbon does the same). The last buttons used to be cut off
+        constexpr float kStackedButton = 26.0f, kRibbonGap = 2.0f;
+        struct RibbonGroupWidth
+        {
+            float Full = 0.0f, Compact = 0.0f;   // the sum of its automatic buttons at full size and as narrow as the labels allow
+            int Buttons = 0;
+            int StackOrder = 0;                  // 1, 2, ...: the order in which the groups are stacked; 0: never
+            float StackedWidth() const { const int columns = (Buttons + 1) / 2; return columns * kStackedButton + (columns - 1) * kRibbonGap; }
+            float FullWidth() const { return Full + (Buttons - 1) * kRibbonGap; }
+        };
+        struct RibbonWidths
+        {
+            float Squeeze = 0.0f;                // 0: full size, 1: as narrow as the labels allow
+            int StackUpTo = 0;                   // the groups with a StackOrder up to this one are stacked
+            float Saved = 0.0f;                  // how much narrower than at full size the groups drawn since the last reset are
+            std::vector<RibbonGroupWidth> Groups;
+            bool InGroup = false, Stacked = false;
+            ImVec2 StackOrigin{ 0.0f, 0.0f };
+        };
+        RibbonWidths s_Ribbon;
+
+        float RibbonButtonWidth(const char* label)
+        {
+            return std::max(44.0f, ImGui::GetFont()->CalcTextSizeA(12.0f, FLT_MAX, 0.0f, label).x + 14.0f);
+        }
+
         // Ribbon button: an icon on top, a label below (Roblox Studio / Office style)
         // id: a fixed ID if the label changes (like the recording time); otherwise the click is lost between
         // press and release
@@ -2502,10 +2545,32 @@ namespace Conqueror::Editor
                           const char* id = nullptr)
         {
             ImFont* font = ImGui::GetFont();
-            const float iconSize = 19.0f, labelSize = 12.0f;
+            const float labelSize = 12.0f;
             float lw = font->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, label).x;
-            float w = width > 0.0f ? width : std::max(44.0f, lw + 14.0f);
-            const float h = 54.0f;
+            float w = width;
+            const bool stacked = w <= 0.0f && s_Ribbon.InGroup && s_Ribbon.Stacked;
+            if (w <= 0.0f && s_Ribbon.InGroup)
+            {
+                RibbonGroupWidth& group = s_Ribbon.Groups.back();
+                const float full = RibbonButtonWidth(label), compact = std::min(full, std::max(32.0f, std::ceil(lw) + 6.0f));
+                group.Full += full;
+                group.Compact += compact;
+                if (stacked)
+                {
+                    w = kStackedButton;
+                    ImGui::SetCursorScreenPos(ImVec2(s_Ribbon.StackOrigin.x + (group.Buttons / 2) * (kStackedButton + kRibbonGap),
+                                                     s_Ribbon.StackOrigin.y + (group.Buttons % 2) * (kStackedButton + kRibbonGap)));
+                }
+                else
+                {
+                    w = std::floor(full + (compact - full) * s_Ribbon.Squeeze);
+                    s_Ribbon.Saved += full - w;
+                }
+                ++group.Buttons;
+            }
+            else if (w <= 0.0f)
+                w = RibbonButtonWidth(label);
+            const float h = stacked ? kStackedButton : 54.0f;
             ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::PushID(id ? id : icon);
             ImGui::BeginDisabled(!enabled);
@@ -2519,11 +2584,13 @@ namespace Conqueror::Editor
             else if (hovered && enabled)
                 dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), ImGui::GetColorU32(ImVec4(1, 1, 1, held ? 0.14f : 0.08f)), 5.0f);
             ImU32 col = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+            const float iconSize = stacked ? 15.0f : 19.0f;
             ImVec2 is = font->CalcTextSizeA(iconSize, FLT_MAX, 0.0f, icon);
-            dl->AddText(font, iconSize, ImVec2(p.x + (w - is.x) * 0.5f, p.y + 7.0f), active ? ImGui::GetColorU32(ImVec4(0.55f, 0.78f, 1.0f, 1.0f)) : col, icon);
-            dl->AddText(font, labelSize, ImVec2(p.x + (w - lw) * 0.5f, p.y + h - labelSize - 7.0f), col, label);
-            if (hovered && tooltip && tooltip[0])
-                ImGui::SetTooltip("%s", tooltip);
+            dl->AddText(font, iconSize, ImVec2(p.x + (w - is.x) * 0.5f, stacked ? p.y + (h - is.y) * 0.5f : p.y + 7.0f), active ? ImGui::GetColorU32(ImVec4(0.55f, 0.78f, 1.0f, 1.0f)) : col, icon);
+            if (!stacked)
+                dl->AddText(font, labelSize, ImVec2(p.x + (w - lw) * 0.5f, p.y + h - labelSize - 7.0f), col, label);
+            if (hovered && ((tooltip && tooltip[0]) || stacked))
+                ImGui::SetTooltip("%s", tooltip && tooltip[0] ? tooltip : label);
             return pressed && enabled;
         }
 
@@ -2533,9 +2600,15 @@ namespace Conqueror::Editor
             const char* Caption = "";
         };
 
-        RibbonGroup BeginRibbonGroup(const char* caption)
+        // stackOrder: which group turns into two rows of small icons first when the toolbar is too narrow (1 first; 0 never)
+        RibbonGroup BeginRibbonGroup(const char* caption, int stackOrder = 0)
         {
             RibbonGroup g;
+            s_Ribbon.Groups.push_back({});
+            s_Ribbon.Groups.back().StackOrder = stackOrder;
+            s_Ribbon.InGroup = true;
+            s_Ribbon.Stacked = stackOrder > 0 && stackOrder <= s_Ribbon.StackUpTo;
+            s_Ribbon.StackOrigin = ImGui::GetCursorScreenPos();
             g.StartX = ImGui::GetCursorScreenPos().x;
             g.Caption = caption;
             ImGui::BeginGroup();
@@ -2544,6 +2617,9 @@ namespace Conqueror::Editor
 
         void EndRibbonGroup(const RibbonGroup& g, float top)
         {
+            if (s_Ribbon.Stacked && s_Ribbon.Groups.back().Buttons > 0)
+                s_Ribbon.Saved += s_Ribbon.Groups.back().FullWidth() - s_Ribbon.Groups.back().StackedWidth();
+            s_Ribbon.InGroup = s_Ribbon.Stacked = false;
             ImGui::EndGroup();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             float endX = ImGui::GetItemRectMax().x;
@@ -2556,6 +2632,30 @@ namespace Conqueror::Editor
             dl->AddLine(ImVec2(p.x - 4.0f, top + 4.0f), ImVec2(p.x - 4.0f, top + 68.0f), ImGui::GetColorU32(ImGuiCol_Separator));
             ImGui::SameLine(0.0f, 5.0f);
         }
+
+        // The width the HOME tab needs with full-size buttons (the default layout gives the toolbar this much room, so that its last button, Save,
+        // is not cut off). The labels are the ones drawn in RenderToolbar; the test ribbon_save_visible fails if the two drift apart
+        float HomeRibbonWidth()
+        {
+            const std::initializer_list<const char*> groups[] = {
+                { "Paste", "Copy", "Cut", "Duplicate" }, { "Select", "Move", "Rotate", "Scale", "Rect", "Transform" }, { "Snap", "Collide" },
+                { "Insert", "Shape", "Light", "Terrain" }, { "Focus", "Delete", "Undo", "Redo" }, { "New", "Open", "Save" } };
+            float w = 0.0f;
+            for (const auto& group : groups)
+            {
+                for (const char* label : group)
+                    w += RibbonButtonWidth(label) + 2.0f;
+                w += 12.0f;   // the separator between two groups
+            }
+            return w + 52.0f + 2.0f + 72.0f;   // Local / Global and the snap step field
+        }
+
+        // Play, Pause, Step (46 each), Record 52, the recording settings arrow, the gaps and the separator's margin
+        float PlayGroupWidth()
+        {
+            const float recCaretW = std::max(20.0f, ImGui::CalcTextSize(ICON_FA_CARET_DOWN).x + 12.0f);
+            return 3 * 46.0f + 52.0f + recCaretW + 3 * 2.0f + 8.0f + 4.0f;
+        }
     }
 
     void EditorLayer::RenderToolbar()
@@ -2566,8 +2666,8 @@ namespace Conqueror::Editor
         // the Viewport onto the top bar made it vanish: since the pane has no tab bar only the ribbon was visible)
         {
             ImGuiWindowClass toolbarClass;
-            toolbarClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoDockingSplit | ImGuiDockNodeFlags_NoUndocking
-                                                  | ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton
+            toolbarClass.DockNodeFlagsOverrideSet = (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoTabBar | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoDockingSplit | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoUndocking
+                                                  | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoWindowMenuButton | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoCloseButton
                                                   | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoDockingOverMe | (ImGuiDockNodeFlags)ImGuiDockNodeFlags_NoDockingOverOther;
             ImGui::SetNextWindowClass(&toolbarClass);
         }
@@ -2610,19 +2710,15 @@ namespace Conqueror::Editor
         // ---- Ribbon contents
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + 3.0f));
         const float top = ImGui::GetCursorScreenPos().y;
-        // The real width of the play group on the right (Play, Pause, Step 46 + Record 52 + the recording settings arrow, the gaps
-        // and the separator margin): a fixed 270 px used to be reserved, ~50 px stayed empty to the right of the arrow, and the
-        // groups in the left ribbon did not fit
-        const float recCaretW = std::max(20.0f, ImGui::CalcTextSize(ICON_FA_CARET_DOWN).x + 12.0f);
-        const float playGroupW = 3 * 46.0f + 52.0f + recCaretW + 3 * ImGui::GetStyle().ItemSpacing.x + 8.0f + 4.0f;
-        ImGui::BeginChild("##ribbon", ImVec2(ImGui::GetContentRegionAvail().x - playGroupW, 74.0f), ImGuiChildFlags_None,
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+        // The real width of the play group on the right: a fixed 270 px used to be reserved, ~50 px stayed empty to the right of the arrow, and the groups in
+        // the left ribbon did not fit
+        const float playGroupW = PlayGroupWidth();
         const int gizmo = m_ViewportPanel ? m_ViewportPanel->GetGizmoType() : 7;
         auto setGizmo = [&](int t) { if (m_ViewportPanel) m_ViewportPanel->SetGizmoType(t); };
         Entity selected = editorState.GetSelectedEntity();
 
         auto toolsGroup = [&]() {
-            auto g = BeginRibbonGroup("Tools");
+            auto g = BeginRibbonGroup("Tools", 3);
             if (RibbonButton(ICON_FA_ARROW_POINTER, "Select", "Select / view tool (Q)", gizmo == -1)) setGizmo(-1);
             ImGui::SameLine();
             if (RibbonButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move", "Move (W)", gizmo == ImGuizmo::TRANSLATE)) setGizmo(ImGuizmo::TRANSLATE);
@@ -2682,11 +2778,12 @@ namespace Conqueror::Editor
             };
         };
 
+        auto drawTab = [&]() {
         switch (m_RibbonTab)
         {
             case 0: // HOME
             {
-                auto g = BeginRibbonGroup("Clipboard");
+                auto g = BeginRibbonGroup("Clipboard", 1);
                 if (RibbonButton(ICON_FA_PASTE, "Paste", "Paste (Ctrl+V)", false, 0.0f, editorState.HasClipboardData())) EditPaste();
                 ImGui::SameLine();
                 if (RibbonButton(ICON_FA_COPY, "Copy", "Copy (Ctrl+C)", false, 0.0f, (bool)selected)) EditCopy();
@@ -2731,7 +2828,7 @@ namespace Conqueror::Editor
                 ImGui::SameLine();
                 insertButton(ICON_FA_MOUNTAIN_SUN, "Terrain", [this]() { m_ShowTerrain = true; return TerrainPanel::CreateTerrain(m_ActiveScene.get()); });
                 EndRibbonGroup(g, top);
-                g = BeginRibbonGroup("Edit");
+                g = BeginRibbonGroup("Edit", 2);
                 if (RibbonButton(ICON_FA_CROSSHAIRS, "Focus", "Frame selected (F)", false, 0.0f, (bool)selected) && m_ViewportPanel) m_ViewportPanel->FrameSelected();
                 ImGui::SameLine();
                 if (RibbonButton(ICON_FA_TRASH, "Delete", "Delete (Del)", false, 0.0f, (bool)selected)) EditDelete();
@@ -2785,7 +2882,7 @@ namespace Conqueror::Editor
                     }
                 }
                 EndRibbonGroup(g, top);
-                g = BeginRibbonGroup("Effects");
+                g = BeginRibbonGroup("Effects", 1);
                 for (const char* preset : { "Fire", "Smoke", "Sparks", "Explosion", "Rain" })
                 {
                     static const char* icons[] = { ICON_FA_FIRE, ICON_FA_SMOG, ICON_FA_BOLT, ICON_FA_BURST, ICON_FA_CLOUD_RAIN };
@@ -2800,7 +2897,7 @@ namespace Conqueror::Editor
                     });
                 }
                 EndRibbonGroup(g, top);
-                g = BeginRibbonGroup("Environment");
+                g = BeginRibbonGroup("Environment", 2);
                 insertButton(ICON_FA_MOUNTAIN_SUN, "Terrain", [this]() { m_ShowTerrain = true; return TerrainPanel::CreateTerrain(m_ActiveScene.get()); });
                 ImGui::SameLine();
                 insertButton(ICON_FA_GLOBE, "Reflection", [this]() { Entity e = m_ActiveScene->CreateEntity("Reflection Probe"); e.AddComponent<ReflectionProbeComponent>(); return e; });
@@ -2859,7 +2956,7 @@ namespace Conqueror::Editor
             }
             case 3: // VIEW
             {
-                auto g = BeginRibbonGroup("Windows");
+                auto g = BeginRibbonGroup("Windows", 1);
                 struct W { const char* Icon; const char* Name; bool* Flag; };
                 W wins[] = {
                     { ICON_FA_SITEMAP, "Hierarchy", &m_ShowHierarchy }, { ICON_FA_SLIDERS, "Inspector", &m_ShowInspector },
@@ -3045,6 +3142,55 @@ namespace Conqueror::Editor
             }
             default: break;
         }
+        };
+
+        // The buttons' widths for this tab: from what the tab measured the last time it was drawn. A tab that was never drawn is first laid out in a
+        // hidden one-pixel child, so its first visible frame already has the final widths (no jump). The ADDONS tab puts what does not fit into its
+        // "More" menu by itself
+        struct TabWidth { float Content = 0.0f; std::vector<RibbonGroupWidth> Groups; };   // Content: at full size
+        static TabWidth s_TabWidths[5];
+        TabWidth& tabWidth = s_TabWidths[std::clamp(m_RibbonTab, 0, 4)];
+        const ImVec2 ribbonSize(ImGui::GetContentRegionAvail().x - playGroupW, 74.0f);
+        const ImGuiWindowFlags ribbonFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground;
+        auto drawMeasured = [&]() {
+            s_Ribbon.Saved = 0.0f;
+            s_Ribbon.Groups.clear();
+            const float startX = ImGui::GetCursorScreenPos().x;
+            drawTab();
+            tabWidth.Content = ImGui::GetCursorScreenPos().x - startX + s_Ribbon.Saved;
+            tabWidth.Groups = s_Ribbon.Groups;
+        };
+        const ImVec2 ribbonPos = ImGui::GetCursorScreenPos();
+        s_Ribbon.Squeeze = 0.0f;
+        s_Ribbon.StackUpTo = 0;
+        if (tabWidth.Content <= 0.0f && m_RibbonTab != 4)
+        {
+            if (ImGui::BeginChild("##ribbonmeasure", ImVec2(1.0f, 1.0f), ImGuiChildFlags_None, ribbonFlags | ImGuiWindowFlags_NoInputs))
+                drawMeasured();
+            ImGui::EndChild();
+            ImGui::SetCursorScreenPos(ribbonPos);
+        }
+        if (m_RibbonTab != 4)
+        {
+            int lastOrder = 0;
+            for (const RibbonGroupWidth& group : tabWidth.Groups)
+                lastOrder = std::max(lastOrder, group.StackOrder);
+            for (int upTo = 0; upTo <= lastOrder; ++upTo)
+            {
+                float width = tabWidth.Content, margins = 0.0f;
+                for (const RibbonGroupWidth& group : tabWidth.Groups)
+                    if (group.StackOrder > 0 && group.StackOrder <= upTo)
+                        width -= group.FullWidth() - group.StackedWidth();
+                    else
+                        margins += group.Full - group.Compact;
+                s_Ribbon.StackUpTo = upTo;
+                s_Ribbon.Squeeze = margins > 0.0f ? std::clamp((width - ribbonSize.x) / margins, 0.0f, 1.0f) : 0.0f;
+                if (width - margins <= ribbonSize.x)
+                    break;
+            }
+        }
+        ImGui::BeginChild("##ribbon", ribbonSize, ImGuiChildFlags_None, ribbonFlags);
+        drawMeasured();
         ImGui::EndChild();
 
         // ---- Right (on every tab): play + record
@@ -6601,11 +6747,29 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window>: the layout (247)
+        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>: the layout (247)
         Automation::RegisterCommand("layout", [this](const Args& a, std::string& err) {
-            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window>"; return false; }
+            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
             if (a.size() < 3) { err = "layout " + a[1] + " <window>"; return false; }
+            if (a[1] == "expect_whole_item" && a.size() > 3)
+            {
+                // The item is drawn completely inside the window (or child window) whose name contains the text
+                for (ImGuiWindow* c : GImGui->Windows)
+                {
+                    if (!c->WasActive || !std::strstr(c->Name, a[2].c_str()))
+                        continue;
+                    const auto* item = CQAutomation::FindItem(a[3].c_str(), a[2].c_str(), 0);
+                    if (!item) { err = "no item " + a[3] + " in " + a[2]; return false; }
+                    const ImRect clip = c->InnerClipRect;
+                    Automation::Report("layout " + a[3] + " " + std::to_string((int)item->Min.x) + " - " + std::to_string((int)item->Max.x) + ", " + a[2] + " " +
+                                       std::to_string((int)clip.Min.x) + " - " + std::to_string((int)clip.Max.x));
+                    if (item->Min.x < clip.Min.x - 0.5f || item->Max.x > clip.Max.x + 0.5f) { err = a[3] + " is cut off"; return false; }
+                    return true;
+                }
+                err = "no window " + a[2];
+                return false;
+            }
             ImGuiWindow* w = ImGui::FindWindowByName(a[2].c_str());
             if (!w) w = ImGui::FindWindowByName(("###" + a[2]).c_str());
             if (!w) { err = "no window " + a[2]; return false; }
@@ -7015,7 +7179,7 @@ namespace Conqueror::Editor
             Automation::WaitFrames(2);
             return true;
         });
-        Automation::RegisterCommand("phys", [this, findByName](const Args& a, std::string& err) {
+        Automation::RegisterCommand("phys", [this](const Args& a, std::string& err) {
             // phys backend <jolt|mujoco> | expect_backend <name> | setting <key> <value>
             // phys raycast ox oy oz dx dy dz <expectedEntity|none> | overlap ox oy oz r <count>
             if (a.size() < 2) { err = "phys backend|expect_backend|setting|raycast|overlap"; return false; }
@@ -7775,8 +7939,8 @@ namespace Conqueror::Editor
         // percentage of pixels whose range exceeds 8 and 16; if max% is given, FAIL when those above 16 exceed this percentage
         // viewport_flicker: the same in the editor Viewport (285: your framing was the Viewport, the gaps between the cubes with FSR AA + NIS while the
         // camera was still)
-        auto flickerCommand = [this](const std::string& name, std::function<std::shared_ptr<Framebuffer>()> image) {
-            return [this, name, image](const Args& a, std::string& err) {
+        auto flickerCommand = [](const std::string& name, std::function<std::shared_ptr<Framebuffer>()> image) {
+            return [name, image](const Args& a, std::string& err) {
             if (a.size() < 2 || !image()) { err = name + " <frames> [u0 v0 u1 v1] [max% p]"; return false; }
             const int frames = std::max(2, std::atoi(a[1].c_str()));
             float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f, maxPercent = -1.0f, max8Percent = -1.0f;
@@ -9915,7 +10079,7 @@ namespace Conqueror::Editor
             if (m_ViewportPanel) m_ViewportPanel->FrameSelected();
             return true;
         });
-        Automation::RegisterCommand("material", [this, findByName](const Args& a, std::string& err) {
+        Automation::RegisterCommand("material", [findByName](const Args& a, std::string& err) {
             // material assign <entity> <path.cqmat|path.cqphysmat>   (the same as dropping onto an object from the
             // Content Browser)
             // material expect <entity> <path|none>
@@ -10369,7 +10533,7 @@ namespace Conqueror::Editor
             return true;
         });
         // psinfo <entity>: the resolved texture sheet settings of the Particle System
-        Automation::RegisterCommand("psinfo", [this, findByName](const Args& a, std::string& err) {
+        Automation::RegisterCommand("psinfo", [findByName](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "psinfo <entity>"; return false; }
             Entity e = findByName(a[1]);
             if (!e || !e.HasComponent<ParticleSystemComponent>()) { err = "no particle system"; return false; }
@@ -10913,7 +11077,7 @@ namespace Conqueror::Editor
             gv.Selected = idx;
             return true;
         });
-        Automation::RegisterCommand("expect_selected", [this](const Args& a, std::string& err) {
+        Automation::RegisterCommand("expect_selected", [](const Args& a, std::string& err) {
             Entity e = EditorState::Get().GetSelectedEntity();
             std::string name = (e && e.HasComponent<TagComponent>()) ? e.GetComponent<TagComponent>().Tag : std::string("<none>");
             std::string want = a.size() > 1 ? a[1] : std::string("<none>");
@@ -11761,7 +11925,7 @@ namespace Conqueror::Editor
             const float limit = std::stof(a[2].substr(1));
             float u0 = 0.35f, v0 = 0.25f, u1 = 0.65f, v1 = 0.75f;
             if (a.size() >= 7) { u0 = std::stof(a[3]); v0 = std::stof(a[4]); u1 = std::stof(a[5]); v1 = std::stof(a[6]); }
-            Automation::AddFrameCheck("viewport_selected_saturation " + a[2], frames, [=](uint32_t fbw, uint32_t fbh, std::string& e) {
+            Automation::AddFrameCheck("viewport_selected_saturation " + a[2], frames, [=, this](uint32_t fbw, uint32_t fbh, std::string& e) {
                 if (!EditorState::Get().HasSelection())
                     return true;
                 const glm::vec2* b = m_ViewportPanel ? m_ViewportPanel->GetViewportBounds() : nullptr;
@@ -12805,7 +12969,7 @@ namespace Conqueror::Editor
         });
         // 394: file_expect_same <a> <b> [different]: two files are byte-identical (or different) | expect_entity_order <name1> <name2> ...: the
         // named objects are in this order in the scene's persistent order (others may be in between)
-        Automation::RegisterCommand("file_expect_same", [this](const Args& a, std::string& err) {
+        Automation::RegisterCommand("file_expect_same", [](const Args& a, std::string& err) {
             if (a.size() < 3) { err = "file_expect_same <a> <b> [different]"; return false; }
             auto resolve = [](const std::string& p) {
                 std::filesystem::path t(p);

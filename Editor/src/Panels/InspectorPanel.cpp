@@ -394,7 +394,9 @@ namespace Conqueror::Editor
             }
             entity.GetComponent<TransformComponent>().Rotation = Math::EulerForForward(local);
         }
+        ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled(ICON_FA_CIRCLE_INFO "  Direction follows the object's rotation (%.2f, %.2f, %.2f)", d.x, d.y, d.z);
+        ImGui::PopTextWrapPos();
     }
 
     // A Unity object field: a path box (editable) + drag and drop from the Content Browser + the ◎ picker
@@ -1322,14 +1324,16 @@ namespace Conqueror::Editor
         ImGui::PopID();
 
 
-        // Tag and Layer drop-downs
+        // Tag and Layer drop-downs: they share what the two labels leave over (150 pixels each at most), so the second one is whole in a narrow Inspector too
+        const float dropDownWidth = std::clamp((ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("Tag:").x - ImGui::CalcTextSize("Layer:").x -
+                                                3.0f * ImGui::GetStyle().ItemSpacing.x) * 0.5f, 60.0f, 150.0f);
         if (entity.HasComponent<TagComponent>())
         {
             auto& tagComp = entity.GetComponent<TagComponent>();
             
             ImGui::Text("Tag:");
             ImGui::SameLine();
-            ImGui::PushItemWidth(150.0f);
+            ImGui::PushItemWidth(dropDownWidth);
             if (ImGui::BeginCombo("##GameTag", tagComp.GameTag.c_str()))
             {
                 auto& availableTags = Scene::GetAvailableTags();
@@ -1356,7 +1360,7 @@ namespace Conqueror::Editor
             
             ImGui::Text("Layer:");
             ImGui::SameLine();
-            ImGui::PushItemWidth(150.0f);
+            ImGui::PushItemWidth(dropDownWidth);
             
             std::string currentLayerName = m_Context->GetLayerName(layerComp.Layer);
             std::string displayName = std::to_string(layerComp.Layer) + ": " + currentLayerName;
@@ -2028,7 +2032,7 @@ namespace Conqueror::Editor
                     ImGui::Indent();
                     
                     // Helper lambda: draw a button drop-down
-                    auto DrawNavigationCombo = [this, &component](const char* label, entt::entity& targetEntity)
+                    auto DrawNavigationCombo = [this](const char* label, entt::entity& targetEntity)
                     {
                         // Find the name of the selected button
                         std::string selectedName = "None";
@@ -3082,7 +3086,7 @@ namespace Conqueror::Editor
             auto& nsc = entity.GetComponent<NativeScriptComponent>();
             int indexToRemove = -1;
             
-            for (int i = 0; i < nsc.Scripts.size(); i++)
+            for (int i = 0; i < (int)nsc.Scripts.size(); i++)
             {
                 auto& script = nsc.Scripts[i];
                 std::string nativeName = "Native Script";

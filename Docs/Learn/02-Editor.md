@@ -5,7 +5,7 @@
 
 | Panel | Purpose |
 |-------|---------|
-| Ribbon (top) | HOME / CREATE / PLAY / VIEW / ADDONS tabs: clipboard, transform tools, snapping, insert shapes and lights, play controls, recording |
+| Ribbon (top) | HOME / CREATE / PLAY / VIEW / ADDONS tabs: clipboard, transform tools, snapping, insert shapes and lights, play controls, recording. In a narrow window its buttons get narrower, then groups turn into two rows of small icons (the tooltip shows the name) |
 | Hierarchy | Entities of the open scene; drag to re-parent, right-click for create / duplicate / delete, search with `t:Type` filters |
 | Viewport | The scene camera: Shaded / Wireframe modes, 2D / 3D switch, gizmos, grid, camera settings, Stats overlay |
 | Game | What the primary camera sees in play mode; aspect presets, scale, Maximize On Play, mute |
