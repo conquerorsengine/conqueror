@@ -419,6 +419,69 @@ vec4 DebugColor(vec3 compressedRGB, vec3 tint, float alpha)
     return vec4(Expand(mix(vec3(l), tint, 0.65)), alpha);
 }
 
+// Liste 6 item 3: the background share of an edge pixel. The history is carried by the nearest surface (a post), and the background seen beside it in the
+// same pixels came along, although it moves differently on the screen: walking toward a target, its post slides against the wall behind it by only
+// ~0.05 pixels a frame, but over the 25-60 frames of the history that is 1-3 pixels, so the sky hung down over the wall's top edge beside the post
+// (walking back the wall stood up into the sky), and the post looked bent there. What the history holds two pixels beside the post, moved with the
+// post, is compared with the same place moved with the background: the difference is what the background moved relative to the post in this frame,
+// and the pixel gets it by its background share. Returned in the clipping's colour space
+vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history)
+{
+    // A sample is on the nearest surface if its view distance is below limit; 1 / distance is linear in the depth (it does not depend on the place)
+    float limit = 1.08 * nearW + 0.1;
+    vec2 toInverse = vec2(2.0 * u_InvViewProj[2][3], u_InvViewProj[3][3] - u_InvViewProj[2][3]) * limit;
+    int near = 0;        // one bit per 3x3 sample on the nearest surface
+    vec4 surface = vec4(0.0);   // its colour in this frame, w: the number of samples
+    float share = 0.0;   // its part of the pixel (the same filter as this frame's colour)
+    vec2 side = vec2(0.0);
+    vec2 o = vec2(-1.0);
+    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+    {
+        vec2 uv = v_UV + o * u_Texel;
+        CQ_BRANCH if (abs(toInverse.x * texture(u_Depth, uv).r + toInverse.y) > 1.0)
+        {
+            near |= 1 << k;
+            share += u_FilterW[k].x;
+            side += o;
+            surface += vec4(texture(u_Current, uv).rgb, 1.0);
+        }
+        o = o.x > 0.5 ? vec2(-1.0, o.y + 1.0) : vec2(o.x + 1.0, o.y);
+    }
+    // Away from the surface, across its edge; a surface one pixel wide through the middle: to its left / above it
+    vec2 away = abs(side.x) >= abs(side.y) ? vec2(-sign(side.x), 0.0) : vec2(0.0, -sign(side.y));
+    CQ_BRANCH if (side == vec2(0.0))
+        away = (near & 138) == 130 ? vec2(-1.0, 0.0) : (near & 42) == 40 ? vec2(0.0, -1.0) : vec2(0.0);
+    CQ_BRANCH if (near == 511 || away == vec2(0.0))
+        return vec3(0.0);
+    vec2 beside = 2.0 * away * u_Texel, along = away.yx * u_Texel;
+    // The background's motion there: of its nearest sample, as everywhere else at an edge (the wall's top edge moves with the wall)
+    vec3 d = vec3(texture(u_Depth, v_UV + beside - along).r, texture(u_Depth, v_UV + beside).r, texture(u_Depth, v_UV + beside + along).r);
+    bvec3 onNear = greaterThan(abs(toInverse.x * d + toInverse.y), vec3(1.0));
+    d = mix(d, vec3(2.0), onNear);
+    float backDepth = min(d.x, min(d.y, d.z));
+    vec2 backUV = v_UV + beside + (d.y == backDepth ? vec2(0.0) : d.x == backDepth ? -along : along);
+    vec4 w = u_InvViewProj * vec4(backUV * 2.0 - 1.0, backDepth * 2.0 - 1.0, 1.0);
+    vec4 p = u_PrevViewProj * (w / w.w);
+    CQ_BRANCH if (onNear.y || p.w <= 0.0)
+        return vec3(0.0);
+    vec2 backVelocity = (backUV - u_JitterUV) - (p.xy / p.w * 0.5 + 0.5);
+    // Both places must have shown the background in the previous frame (the history's alpha: the nearest distance around them)
+    vec2 nearUV = prevUV + beside, moved = v_UV + beside - backVelocity;
+    vec4 before = min(abs(textureGather(u_History, nearUV, 3)), abs(textureGather(u_History, moved, 3)));
+    CQ_BRANCH if (min(min(before.x, before.y), min(before.z, before.w)) < limit)
+        return vec3(0.0);
+    vec3 withNear = RGBToYCoCg(Compress(max(texture(u_History, nearUV).rgb, vec3(0.0))));
+    vec3 withBack = RGBToYCoCg(Compress(max(texture(u_History, moved).rgb, vec3(0.0))));
+    // The background's share of the history: from its own colour, between the surface's and the old background's (what the clipping or new samples
+    // already replaced is not taken out twice); where the two look alike, its share of this frame's samples
+    vec3 span = RGBToYCoCg(Compress(max(surface.rgb / surface.w, vec3(0.0)))) - withNear;
+    float contrast = dot(span, span);
+    float held = 1.0 - clamp(dot(history - withNear, span) / max(contrast, 1e-8), 0.0, 1.0);
+    float now = 1.0 - share / max(u_FilterWSum.x, 1e-4);
+    vec3 shift = mix(now, held, smoothstep(0.03, 0.1, sqrt(contrast))) * (withBack - withNear);
+    return any(isnan(shift)) ? vec3(0.0) : shift;
+}
+
 void main()
 {
     // The current colour: the 3x3 neighbourhood, weighted by the distance of each sample's unjittered
@@ -1148,6 +1211,11 @@ void main()
         }
     }
     vec3 history = RGBToYCoCg(Compress(historyLin));
+    CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && !offsetBand && !movingNow && !freezeHistory)
+    {
+        vec3 shifted = history + BackgroundShift(prevUV, closestW, history);
+        history = clamp(shifted, min(history, nmin), max(history, nmax));
+    }
 
     // Variance clipping (intersected with min / max). On static pixels the box widens: subpixel-thin lines (the gaps
     // between cubes, stair steps) are not drawn at all in some jitter frames; a narrow box clips the history in those

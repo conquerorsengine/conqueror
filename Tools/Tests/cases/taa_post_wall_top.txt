@@ -1,0 +1,93 @@
+# template: fps
+# Liste 6 item 3 (the user's photos 151-157 of 24 December): walking toward a target, the sky beside its post hung down over the top edge of the wall
+# behind, and the post looked bent there. An edge pixel's history is carried by its nearest surface; the background seen beside the post came along although
+# it moves differently (0.05 pixels a frame, 1-3 pixels over the history). The background's share of the history is now moved with the background
+# (TAAFragment.glsl BackgroundShift). TAA against SSAA in the seven columns around the post: sky below the wall's top 5.6 -> 2.7 levels walking
+# forward and 5.5 -> 2.8 jumping, wall standing up into the sky 26.6 -> 4.8 walking backward
+# check: python3 -I {dir}/checks/post_wall_top.py {work}/fwd_ref {work}/fwd_taa 56 4 7
+# check: python3 -I {dir}/checks/post_wall_top.py {work}/back_ref {work}/back_taa 56 3 10
+# check: python3 -I {dir}/checks/post_wall_top.py {work}/jump_ref {work}/jump_taa 56 4.2 7.8
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 10 1.6 -1.6
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fwd_ref 56
+key_down W
+wait 58
+key_up W
+wait 8
+entity move Player 10 3.0 -6.0
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/back_ref 56
+key_down S
+wait 58
+key_up S
+wait 8
+entity move Player 10 2.6 -4.4
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/jump_ref 56
+key_down Space
+wait 58
+key_up Space
+wait 8
+stop
+wait 30
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+entity move Player 10 1.6 -1.6
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/fwd_taa 56
+key_down W
+wait 58
+key_up W
+wait 8
+entity move Player 10 3.0 -6.0
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/back_taa 56
+key_down S
+wait 58
+key_up S
+wait 8
+entity move Player 10 2.6 -4.4
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+wait 60
+screenshot_frames {work}/jump_taa 56
+key_down Space
+wait 58
+key_up Space
+wait 8
+stop
+wait 30
+quit
