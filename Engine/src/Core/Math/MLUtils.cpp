@@ -31,7 +31,7 @@ namespace Conqueror::Math {
         if (x.empty() || x.size() != y.size()) return result;
 
         double sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-        int n = x.size();
+        int n = (int)x.size();
         for (int i = 0; i < n; i++) {
             sumX += x[i];
             sumY += y[i];

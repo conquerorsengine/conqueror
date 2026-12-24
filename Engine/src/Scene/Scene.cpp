@@ -5032,11 +5032,6 @@ namespace Conqueror
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
                             
-                            // Compute the button's depth
-                            glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                            glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
-                            float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
-                            
                             const float epsilon = 0.0000001f; // Maximum precision
                             if (mouseDepth < buttonDepth - epsilon)
                             {
@@ -5106,7 +5101,6 @@ namespace Conqueror
                                 // 3D mesh check (if no sprite was found)
                                 if (!shouldBlock)
                                 {
-                                    auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                                     for (auto meshEntity : meshView)
                                     {
                                         auto [meshTransform, meshRenderer, meshLayer] = 
@@ -5191,11 +5185,6 @@ namespace Conqueror
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
-                            
-                            // Compute the button's depth
-                            glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                            glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
-                            float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
                             
                             if (mouseClicked)
                             {
@@ -5314,7 +5303,6 @@ namespace Conqueror
                                     CQ_CORE_INFO("  Button AABB: ({0}, {1}) to ({2}, {3})", buttonMin.x, buttonMin.y, buttonMax.x, buttonMax.y);
                                     
                                     // 3D mesh check
-                                    auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                                     for (auto meshEntity : meshView)
                                     {
                                         auto [meshTransform, meshRenderer, meshLayer] = 

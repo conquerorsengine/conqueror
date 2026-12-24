@@ -69,7 +69,7 @@ namespace Conqueror::Math
                 if (IsValidPoint(candidate, sampleRegionSize, radius * radius, cellSize, grid, cols, rows, points)) {
                     points.push_back(candidate);
                     spawnPoints.push_back(candidate);
-                    grid[(int)(candidate.x / cellSize)][(int)(candidate.y / cellSize)] = points.size();
+                    grid[(int)(candidate.x / cellSize)][(int)(candidate.y / cellSize)] = (int)points.size();
                     candidateAccepted = true;
                     break;
                 }

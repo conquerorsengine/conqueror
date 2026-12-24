@@ -56,7 +56,7 @@ namespace Conqueror::Math {
         for (const auto& p : polygon) {
             centroid = Vec3Add(centroid, p);
         }
-        return Vec3Div(centroid, polygon.size());
+        return Vec3Div(centroid, (float)polygon.size());
     }
 
     bool ComputationalGeometry::ArePointsCoplanar(const std::vector<CQVec3>& points, float epsilon) {

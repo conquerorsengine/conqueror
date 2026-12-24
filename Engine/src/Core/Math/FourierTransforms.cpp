@@ -4,7 +4,7 @@
 
 namespace Conqueror::Math {
     void FourierTransforms::FFT(std::vector<CQComplex>& a, bool invert) {
-        int n = a.size();
+        int n = (int)a.size();
         for (int i = 1, j = 0; i < n; i++) {
             int bit = n >> 1;
             for (; j & bit; bit >>= 1)

@@ -170,7 +170,7 @@ namespace Conqueror
         // Runtime
         float ScrollOffset = 0.0f;
         int Hovered = -1;
-        float LastClickTime = -10.0f;
+        double LastClickTime = -10.0;
         int LastClickItem = -1;
         int LastActivated = -1;
         bool ChangedThisFrame = false;
@@ -189,7 +189,7 @@ namespace Conqueror
         int Selected = -1;
         int Hovered = -1;
         float ScrollOffset = 0.0f;
-        float LastClickTime = -10.0f;
+        double LastClickTime = -10.0;
         int LastActivated = -1;
         bool ChangedThisFrame = false;
     };
@@ -260,7 +260,7 @@ namespace Conqueror
         UILineEditState FileName;
         std::string LastSelected;         // the last chosen full path(s), with ";"
         bool NeedsRefresh = true;
-        float LastClickTime = -10.0f;
+        double LastClickTime = -10.0;
     };
 
     // Text Edit / Code Edit (Godot): a multi-line editor. Code Edit adds line numbers, syntax colours, auto-indent and bracket closing

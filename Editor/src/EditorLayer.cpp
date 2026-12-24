@@ -6993,9 +6993,9 @@ namespace Conqueror::Editor
             // entity static <name> <true|false>: Static in the Inspector (takes part in baking)
             if (a[1] == "static" && a.size() > 3)
             {
-                Entity e = findByName(a[2]);
-                if (!e) { err = "entity '" + a[2] + "' not found"; return false; }
-                e.GetComponent<TagComponent>().IsStatic = a[3] == "true" || a[3] == "1";
+                Entity target = findByName(a[2]);
+                if (!target) { err = "entity '" + a[2] + "' not found"; return false; }
+                target.GetComponent<TagComponent>().IsStatic = a[3] == "true" || a[3] == "1";
                 return true;
             }
             if (a[1] == "delete")
@@ -7835,17 +7835,17 @@ namespace Conqueror::Editor
                     have = 1e9f;
                     if (pts.size() >= 8)
                     {
-                        double k = 0, b = 0;
-                        fit(pts, k, b);
+                        double slope = 0, offset = 0;
+                        fit(pts, slope, offset);
                         std::vector<std::pair<double, double>> in;
                         for (const auto& pt : pts)
-                            if (std::abs(pt.second - (k * pt.first + b)) < 2.0)
+                            if (std::abs(pt.second - (slope * pt.first + offset)) < 2.0)
                                 in.push_back(pt);
                         if (in.size() >= 8)
                         {
-                            fit(in, k, b);
+                            fit(in, slope, offset);
                             double e = 0;
-                            for (const auto& [x, y] : in) e += (y - (k * x + b)) * (y - (k * x + b));
+                            for (const auto& [x, y] : in) e += (y - (slope * x + offset)) * (y - (slope * x + offset));
                             have = (float)std::sqrt(e / (double)in.size());
                         }
                     }

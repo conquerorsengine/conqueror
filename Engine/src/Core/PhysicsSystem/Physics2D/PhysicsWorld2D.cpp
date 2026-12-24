@@ -705,9 +705,9 @@ namespace Conqueror
                         corners.push_back(mn + InverseTileTransform(cell.Transform, uv) * (mx - mn));
                 }
                 std::vector<b2Vec2> bp;
-                for (auto& c : corners)
+                for (const auto& corner : corners)
                 {
-                    glm::vec3 local = GridSystem::PlaneToLocal(grid, c, 0.0f);
+                    glm::vec3 local = GridSystem::PlaneToLocal(grid, corner, 0.0f);
                     bp.push_back(B(xf(glm::vec2(local))));
                 }
                 b2Hull hull = b2ComputeHull(bp.data(), (int)bp.size());
@@ -737,7 +737,7 @@ namespace Conqueror
             auto& rb = o.GetComponent<RigidBody2DComponent>();
             HashCombine(h, (size_t)rb.Type + 3);
             HashF(h, rb.Mass); HashF(h, rb.LinearDrag); HashF(h, rb.AngularDrag); HashF(h, rb.GravityScale);
-            HashCombine(h, rb.FixedRotation | (rb.UseAutoMass << 1) | (rb.ContinuousCollision << 2) | (rb.AllowSleep << 3) | (rb.Interpolate << 4));
+            HashCombine(h, (int)rb.FixedRotation | (rb.UseAutoMass << 1) | (rb.ContinuousCollision << 2) | (rb.AllowSleep << 3) | (rb.Interpolate << 4));
         }
         glm::vec2 p, s;
         float a;

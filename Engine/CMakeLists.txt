@@ -69,7 +69,7 @@ if(NOT EMSCRIPTEN AND NOT IOS)
 endif()
 set_source_files_properties(${CQ_SLJIT_SOURCE} PROPERTIES
     SKIP_PRECOMPILE_HEADERS ON
-    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>")
 target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/sljit/sljit_src)
 # OpenXR headers (the loader with dlopen at run time: libopenxr_loader.so.1 / openxr_loader.dll)
 target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/openxr/include)
@@ -83,7 +83,7 @@ target_sources(${PROJECT_NAME} PRIVATE ${CQ_FSR2_SOURCES})
 set_source_files_properties(${CQ_FSR2_SOURCES} PROPERTIES
     SKIP_PRECOMPILE_HEADERS ON
     COMPILE_DEFINITIONS "FFX_GCC=1"
-    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w;-include;${CMAKE_CURRENT_SOURCE_DIR}/src/Renderer/FSR2/fsr2_compat.h>")
+    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w;-include;${CMAKE_CURRENT_SOURCE_DIR}/src/Renderer/FSR2/fsr2_compat.h>")
 target_compile_definitions(${PROJECT_NAME} PRIVATE FFX_GCC=1)
 
 # Position Independent Code (needed for shared libraries)

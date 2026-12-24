@@ -44,7 +44,7 @@ namespace Conqueror::Math {
         pts.push_back(p2);
         pts.push_back(p3);
 
-        int n = pts.size();
+        int n = (int)pts.size();
         triangles.push_back({n - 3, n - 2, n - 1});
 
         for (int i = 0; i < n - 3; ++i) {

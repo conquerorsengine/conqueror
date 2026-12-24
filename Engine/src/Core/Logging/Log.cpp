@@ -528,7 +528,7 @@ namespace Conqueror
         struct sockaddr_in broadcastAddr;
         memset(&broadcastAddr, 0, sizeof(broadcastAddr));
         broadcastAddr.sin_family = AF_INET;
-        broadcastAddr.sin_port = htons(s_NetworkPort);
+        broadcastAddr.sin_port = htons((uint16_t)s_NetworkPort);
         
 #ifdef _WIN32
         broadcastAddr.sin_addr.s_addr = INADDR_BROADCAST;

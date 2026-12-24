@@ -314,9 +314,9 @@ namespace Conqueror::CQS
         auto getVec3 = [](Value& v) -> glm::vec3 {
             if (!v.IsMap()) return glm::vec3(0);
             float x=0, y=0, z=0;
-            if(v.AsMap()->Entries.count("x") && v.AsMap()->Entries["x"].IsNumber()) x = v.AsMap()->Entries["x"].ToNumber();
-            if(v.AsMap()->Entries.count("y") && v.AsMap()->Entries["y"].IsNumber()) y = v.AsMap()->Entries["y"].ToNumber();
-            if(v.AsMap()->Entries.count("z") && v.AsMap()->Entries["z"].IsNumber()) z = v.AsMap()->Entries["z"].ToNumber();
+            if(v.AsMap()->Entries.count("x") && v.AsMap()->Entries["x"].IsNumber()) x = (float)v.AsMap()->Entries["x"].ToNumber();
+            if(v.AsMap()->Entries.count("y") && v.AsMap()->Entries["y"].IsNumber()) y = (float)v.AsMap()->Entries["y"].ToNumber();
+            if(v.AsMap()->Entries.count("z") && v.AsMap()->Entries["z"].IsNumber()) z = (float)v.AsMap()->Entries["z"].ToNumber();
             return glm::vec3(x,y,z);
         };
 
@@ -353,9 +353,9 @@ namespace Conqueror::CQS
         auto getVec3 = [](Value& v) -> glm::vec3 {
             if (!v.IsMap()) return glm::vec3(0);
             float x=0, y=0, z=0;
-            if(v.AsMap()->Entries.count("x") && v.AsMap()->Entries["x"].IsNumber()) x = v.AsMap()->Entries["x"].ToNumber();
-            if(v.AsMap()->Entries.count("y") && v.AsMap()->Entries["y"].IsNumber()) y = v.AsMap()->Entries["y"].ToNumber();
-            if(v.AsMap()->Entries.count("z") && v.AsMap()->Entries["z"].IsNumber()) z = v.AsMap()->Entries["z"].ToNumber();
+            if(v.AsMap()->Entries.count("x") && v.AsMap()->Entries["x"].IsNumber()) x = (float)v.AsMap()->Entries["x"].ToNumber();
+            if(v.AsMap()->Entries.count("y") && v.AsMap()->Entries["y"].IsNumber()) y = (float)v.AsMap()->Entries["y"].ToNumber();
+            if(v.AsMap()->Entries.count("z") && v.AsMap()->Entries["z"].IsNumber()) z = (float)v.AsMap()->Entries["z"].ToNumber();
             return glm::vec3(x,y,z);
         };
         
@@ -922,7 +922,7 @@ namespace Conqueror::CQS
         if(argCount < 1 || !args[0].IsString()) return Value::MakeInt(0);
         std::string str = args[0].ToString();
         uint32_t seed = argCount >= 2 ? (uint32_t)args[1].ToNumber() : 0;
-        uint32_t hash = Math::HashMath::MurmurHash3_32(str.c_str(), str.length(), seed);
+        uint32_t hash = Math::HashMath::MurmurHash3_32(str.c_str(), (int)str.length(), seed);
         return Value::MakeFloat((double)hash);
     }
 
@@ -1060,14 +1060,14 @@ namespace Conqueror::CQS
         auto getMV = [](Value& v) {
             Math::Multivector m;
             auto* map = v.AsMap();
-            if(map->Entries.count("scalar")) m.scalar = map->Entries["scalar"].ToNumber();
-            if(map->Entries.count("e1")) m.e1 = map->Entries["e1"].ToNumber();
-            if(map->Entries.count("e2")) m.e2 = map->Entries["e2"].ToNumber();
-            if(map->Entries.count("e3")) m.e3 = map->Entries["e3"].ToNumber();
-            if(map->Entries.count("e12")) m.e12 = map->Entries["e12"].ToNumber();
-            if(map->Entries.count("e23")) m.e23 = map->Entries["e23"].ToNumber();
-            if(map->Entries.count("e31")) m.e31 = map->Entries["e31"].ToNumber();
-            if(map->Entries.count("e123")) m.e123 = map->Entries["e123"].ToNumber();
+            if(map->Entries.count("scalar")) m.scalar = (float)map->Entries["scalar"].ToNumber();
+            if(map->Entries.count("e1")) m.e1 = (float)map->Entries["e1"].ToNumber();
+            if(map->Entries.count("e2")) m.e2 = (float)map->Entries["e2"].ToNumber();
+            if(map->Entries.count("e3")) m.e3 = (float)map->Entries["e3"].ToNumber();
+            if(map->Entries.count("e12")) m.e12 = (float)map->Entries["e12"].ToNumber();
+            if(map->Entries.count("e23")) m.e23 = (float)map->Entries["e23"].ToNumber();
+            if(map->Entries.count("e31")) m.e31 = (float)map->Entries["e31"].ToNumber();
+            if(map->Entries.count("e123")) m.e123 = (float)map->Entries["e123"].ToNumber();
             return m;
         };
         Math::Multivector a = getMV(args[0]);

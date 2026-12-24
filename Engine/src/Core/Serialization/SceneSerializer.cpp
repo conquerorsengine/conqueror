@@ -3073,10 +3073,10 @@ namespace Conqueror
                     {
                         for (auto paramNode : paramsNode)
                         {
-                            std::string name = paramNode["Name"].as<std::string>();
+                            const std::string paramName = paramNode["Name"].as<std::string>();
                             for (auto& rtParam : ac.Parameters)
                             {
-                                if (rtParam.Name == name)
+                                if (rtParam.Name == paramName)
                                 {
                                     if (paramNode["FloatValue"])
                                         rtParam.FloatValue = paramNode["FloatValue"].as<float>();
@@ -3102,44 +3102,44 @@ namespace Conqueror
                                    deserializedEntity.GetComponent<NativeScriptComponent>() : 
                                    deserializedEntity.AddComponent<NativeScriptComponent>();
                         
-                        NativeScriptData data;
-                        data.ModuleName = nativeScriptComponent["ModuleName"].as<std::string>();
-                        data.ClassName = nativeScriptComponent["ClassName"].as<std::string>();
+                        NativeScriptData script;
+                        script.ModuleName = nativeScriptComponent["ModuleName"].as<std::string>();
+                        script.ClassName = nativeScriptComponent["ClassName"].as<std::string>();
                         
                         if (nativeScriptComponent["ScriptPath"])
-                            data.ScriptPath = ResolveSerializablePath(nativeScriptComponent["ScriptPath"].as<std::string>());
+                            script.ScriptPath = ResolveSerializablePath(nativeScriptComponent["ScriptPath"].as<std::string>());
                             
                         // A .cpp source: NativeScriptCompiler compiles and binds it at Play start (no DLL is
                         // loaded here)
-                        if (NativeScriptCompiler::IsSource(data.ScriptPath))
+                        if (NativeScriptCompiler::IsSource(script.ScriptPath))
                         {
-                            if (data.ModuleName.empty())
-                                data.ModuleName = std::filesystem::path(data.ScriptPath).stem().string();
-                            sc.Scripts.push_back(data);
+                            if (script.ModuleName.empty())
+                                script.ModuleName = std::filesystem::path(script.ScriptPath).stem().string();
+                            sc.Scripts.push_back(script);
                             continue;
                         }
-                        if (data.ClassName.empty() && !data.ModuleName.empty())
+                        if (script.ClassName.empty() && !script.ModuleName.empty())
                         {
-                            if (!data.ScriptPath.empty() && !ScriptEngine::IsModuleLoaded(data.ModuleName))
-                                ScriptEngine::LoadModule(data.ModuleName, data.ScriptPath);
+                            if (!script.ScriptPath.empty() && !ScriptEngine::IsModuleLoaded(script.ModuleName))
+                                ScriptEngine::LoadModule(script.ModuleName, script.ScriptPath);
 
-                            auto classNames = ScriptEngine::GetModuleClassNames(data.ModuleName);
-                            data.ClassName = classNames.empty() ? data.ModuleName : classNames.front();
+                            auto classNames = ScriptEngine::GetModuleClassNames(script.ModuleName);
+                            script.ClassName = classNames.empty() ? script.ModuleName : classNames.front();
                         }
                         
-                        if (!data.ScriptPath.empty() && !ScriptEngine::IsModuleLoaded(data.ModuleName))
+                        if (!script.ScriptPath.empty() && !ScriptEngine::IsModuleLoaded(script.ModuleName))
                         {
-                            ScriptEngine::LoadModule(data.ModuleName, data.ScriptPath);
+                            ScriptEngine::LoadModule(script.ModuleName, script.ScriptPath);
                         }
                         
-                        if (!data.ModuleName.empty() && !data.ClassName.empty() && ScriptEngine::IsModuleLoaded(data.ModuleName))
+                        if (!script.ModuleName.empty() && !script.ClassName.empty() && ScriptEngine::IsModuleLoaded(script.ModuleName))
                         {
-                            data.InstantiateScript = [moduleName = data.ModuleName, className = data.ClassName]() {
+                            script.InstantiateScript = [moduleName = script.ModuleName, className = script.ClassName]() {
                                 return ScriptEngine::CreateScriptInstance(moduleName, className);
                             };
                         }
                         
-                        sc.Scripts.push_back(data);
+                        sc.Scripts.push_back(script);
                     }
                     else if (compName.find("_ConquerorScriptComponent") != std::string::npos || compName == "ConquerorScriptComponent")
                     {
@@ -3148,9 +3148,9 @@ namespace Conqueror
                                    deserializedEntity.GetComponent<ConquerorScriptComponent>() : 
                                    deserializedEntity.AddComponent<ConquerorScriptComponent>();
                         
-                        ConquerorScriptData data;
-                        data.ScriptPath = ResolveSerializablePath(conquerorScriptComponent["ScriptPath"].as<std::string>());
-                        data.ClassName = conquerorScriptComponent["ClassName"].as<std::string>();
+                        ConquerorScriptData script;
+                        script.ScriptPath = ResolveSerializablePath(conquerorScriptComponent["ScriptPath"].as<std::string>());
+                        script.ClassName = conquerorScriptComponent["ClassName"].as<std::string>();
                         if (auto fields = conquerorScriptComponent["Fields"]; fields && fields.IsMap())
                         {
                             for (auto it = fields.begin(); it != fields.end(); ++it)
@@ -3164,11 +3164,11 @@ namespace Conqueror
                                 else if (n["Int"]) { v.Type = ScriptFieldOverride::Kind::Int; v.Int = n["Int"].as<int64_t>(); }
                                 else if (n["Float"]) { v.Type = ScriptFieldOverride::Kind::Float; v.Float = n["Float"].as<double>(); }
                                 else if (n["String"]) { v.Type = ScriptFieldOverride::Kind::String; v.String = n["String"].as<std::string>(); }
-                                data.FieldOverrides[it->first.as<std::string>()] = v;
+                                script.FieldOverrides[it->first.as<std::string>()] = v;
                             }
                         }
                         
-                        sc.Scripts.push_back(data);
+                        sc.Scripts.push_back(script);
                     }
                 }
 
@@ -3614,7 +3614,7 @@ namespace Conqueror
             auto flareElements = environment["FlareElements"];
             if (flareElements)
             {
-                m_Scene->SetFlareElementCount(flareElements.size());
+                m_Scene->SetFlareElementCount((int)flareElements.size());
                 int index = 0;
                 for (auto elementNode : flareElements)
                 {

@@ -93,10 +93,10 @@ namespace Conqueror::Utils {
                     }
                 }
                 int outIdx = (y * img.Width + x) * 4;
-                newPixels[outIdx] = r / count;
-                newPixels[outIdx+1] = g / count;
-                newPixels[outIdx+2] = b / count;
-                newPixels[outIdx+3] = a / count;
+                newPixels[outIdx] = (uint8_t)(r / count);
+                newPixels[outIdx+1] = (uint8_t)(g / count);
+                newPixels[outIdx+2] = (uint8_t)(b / count);
+                newPixels[outIdx+3] = (uint8_t)(a / count);
             }
         }
         img.Pixels = std::move(newPixels);

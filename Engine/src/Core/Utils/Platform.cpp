@@ -569,7 +569,9 @@ namespace Conqueror
 #elif defined(CQ_PLATFORM_WINDOWS)
             return IsDebuggerPresent() != 0;
 #endif
+#ifndef CQ_PLATFORM_WINDOWS
             return false;
+#endif
         }
 
         void DebugBreak()

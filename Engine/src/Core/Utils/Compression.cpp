@@ -28,11 +28,11 @@ namespace Conqueror
             {
                 case CompressionAlgorithm::Zlib:
                 {
-                    uLongf compressedSize = compressBound(inputSize);
+                    uLongf compressedSize = compressBound((uLong)inputSize);
                     output.resize(compressedSize);
                     
                     int result = compress2(output.data(), &compressedSize, 
-                                         (const Bytef*)input, inputSize, 
+                                         (const Bytef*)input, (uLong)inputSize, 
                                          static_cast<int>(level));
                     
                     if (result != Z_OK)
@@ -95,11 +95,11 @@ namespace Conqueror
                 case CompressionAlgorithm::Zlib:
                 {
                     // Estimate the initial size (usually 2-4x)
-                    uLongf decompressedSize = inputSize * 4;
+                    uLongf decompressedSize = (uLongf)(inputSize * 4);
                     output.resize(decompressedSize);
                     
                     int result = uncompress(output.data(), &decompressedSize,
-                                          (const Bytef*)input, inputSize);
+                                          (const Bytef*)input, (uLong)inputSize);
                     
                     // Grow the buffer if it is too small
                     while (result == Z_BUF_ERROR)
@@ -107,7 +107,7 @@ namespace Conqueror
                         decompressedSize *= 2;
                         output.resize(decompressedSize);
                         result = uncompress(output.data(), &decompressedSize,
-                                          (const Bytef*)input, inputSize);
+                                          (const Bytef*)input, (uLong)inputSize);
                     }
                     
                     if (result != Z_OK)
@@ -230,7 +230,7 @@ namespace Conqueror
             switch (algorithm)
             {
                 case CompressionAlgorithm::Zlib:
-                    return compressBound(inputSize);
+                    return compressBound((uLong)inputSize);
                 
                 case CompressionAlgorithm::Zstd:
                     return ZSTD_compressBound(inputSize);

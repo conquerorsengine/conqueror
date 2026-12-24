@@ -634,16 +634,10 @@ namespace Conqueror::InteractiveMusic
             return std::make_unique<FileVoice>(clip, group);
         }
 
-        // Find the interactive / synced segment inside an asset (the root itself or its playing
-        // clip)
+        // The interactive music of an asset is its root; a synced one is the root or the clip the interactive music plays now
         InteractiveVoice* FindInteractive(Voice* v)
         {
-            for (int depth = 0; v && depth < 6; ++depth)
-            {
-                if (auto* iv = dynamic_cast<InteractiveVoice*>(v)) return iv;
-                return nullptr;
-            }
-            return nullptr;
+            return dynamic_cast<InteractiveVoice*>(v);
         }
         SyncVoice* FindSync(Voice* v)
         {

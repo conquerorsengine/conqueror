@@ -274,7 +274,7 @@ namespace Conqueror::StringUtils
     std::string Capitalize(const std::string& str)
     {
         std::string result = str;
-        if (!result.empty()) result[0] = std::toupper(result[0]);
+        if (!result.empty()) result[0] = (char)std::toupper(result[0]);
         return result;
     }
 
@@ -355,8 +355,8 @@ namespace Conqueror::StringUtils
         bool nextIsUpper = true;
         for (char& c : s) {
             if (std::isspace(c)) nextIsUpper = true;
-            else if (nextIsUpper) { c = std::toupper(c); nextIsUpper = false; }
-            else c = std::tolower(c);
+            else if (nextIsUpper) { c = (char)std::toupper(c); nextIsUpper = false; }
+            else c = (char)std::tolower(c);
         }
         return s;
     }
@@ -365,8 +365,8 @@ namespace Conqueror::StringUtils
     {
         std::string s = str;
         for (char& c : s) {
-            if (std::isupper(c)) c = std::tolower(c);
-            else if (std::islower(c)) c = std::toupper(c);
+            if (std::isupper(c)) c = (char)std::tolower(c);
+            else if (std::islower(c)) c = (char)std::toupper(c);
         }
         return s;
     }
@@ -643,7 +643,9 @@ namespace Conqueror::StringUtils
 
     std::string FromWideString(const std::wstring& wstr)
     {
-        return std::string(wstr.begin(), wstr.end());
+        std::string str(wstr.size(), '\0');
+        std::transform(wstr.begin(), wstr.end(), str.begin(), [](wchar_t c) { return (char)c; });
+        return str;
     }
 
     // UTF-8 utilities (stub)

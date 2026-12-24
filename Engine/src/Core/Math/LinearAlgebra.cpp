@@ -15,7 +15,7 @@ namespace Conqueror::Math {
 
     LinearAlgebra::Matrix LinearAlgebra::Multiply(const Matrix& A, const Matrix& B) {
         if (A.empty() || B.empty() || A[0].size() != B.size()) return {};
-        int rows = A.size(), cols = B[0].size(), inner = B.size();
+        int rows = (int)A.size(), cols = (int)B[0].size(), inner = (int)B.size();
         Matrix C = CreateMatrix(rows, cols, 0.0);
         for (int i = 0; i < rows; ++i) {
             for (int j = 0; j < cols; ++j) {
@@ -40,7 +40,7 @@ namespace Conqueror::Math {
 
     LinearAlgebra::Matrix LinearAlgebra::Transpose(const Matrix& A) {
         if (A.empty()) return {};
-        Matrix T = CreateMatrix(A[0].size(), A.size(), 0.0);
+        Matrix T = CreateMatrix((int)A[0].size(), (int)A.size(), 0.0);
         for (size_t i = 0; i < A.size(); ++i) {
             for (size_t j = 0; j < A[0].size(); ++j) {
                 T[j][i] = A[i][j];
@@ -50,7 +50,7 @@ namespace Conqueror::Math {
     }
 
     bool LinearAlgebra::LUDecomposition(const Matrix& A, Matrix& L, Matrix& U) {
-        int n = A.size();
+        int n = (int)A.size();
         if (n == 0 || A[0].size() != (size_t)n) return false;
         L = CreateMatrix(n, n, 0.0);
         U = CreateMatrix(n, n, 0.0);
@@ -75,7 +75,7 @@ namespace Conqueror::Math {
     }
 
     LinearAlgebra::Vector LinearAlgebra::SolveLU(const Matrix& L, const Matrix& U, const Vector& b) {
-        int n = L.size();
+        int n = (int)L.size();
         Vector y(n, 0.0), x(n, 0.0);
         for (int i = 0; i < n; ++i) {
             double sum = 0;
@@ -91,7 +91,7 @@ namespace Conqueror::Math {
     }
 
     LinearAlgebra::Vector LinearAlgebra::SolveGaussian(Matrix A, Vector b) {
-        int n = A.size();
+        int n = (int)A.size();
         for (int i = 0; i < n; ++i) {
             int maxRow = i;
             for (int k = i + 1; k < n; ++k) {
@@ -119,7 +119,7 @@ namespace Conqueror::Math {
     }
 
     bool LinearAlgebra::CholeskyDecomposition(const Matrix& A, Matrix& L) {
-        int n = A.size();
+        int n = (int)A.size();
         L = CreateMatrix(n, n, 0.0);
         for (int i = 0; i < n; ++i) {
             for (int j = 0; j <= i; ++j) {
@@ -138,7 +138,7 @@ namespace Conqueror::Math {
     }
     
     double LinearAlgebra::Determinant(const Matrix& A) {
-        int n = A.size();
+        int n = (int)A.size();
         if (n == 0) return 0;
         if (n == 1) return A[0][0];
         if (n == 2) return A[0][0]*A[1][1] - A[0][1]*A[1][0];
@@ -153,7 +153,7 @@ namespace Conqueror::Math {
     }
 
     LinearAlgebra::Matrix LinearAlgebra::Inverse(const Matrix& A) {
-        int n = A.size();
+        int n = (int)A.size();
         Matrix inv = CreateMatrix(n, n, 0.0);
         Matrix L, U;
         if (!LUDecomposition(A, L, U)) return {};

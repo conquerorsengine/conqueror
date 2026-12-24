@@ -566,7 +566,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
     static void DrawImpl(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex,
                          const IndirectArgs* ind)
     {
-        static std::unordered_set<uint32_t> s_SeenPrograms;
+        static std::unordered_set<uint64_t> s_SeenPrograms;
         static double s_TotalMs = 0.0;
         Program* p = GetProgram(Ctx().S.Program);
         const bool firstUse = p && p->Linked && !p->IsCompute && s_SeenPrograms.insert(p->Id).second;

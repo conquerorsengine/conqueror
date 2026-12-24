@@ -1723,7 +1723,7 @@ namespace Conqueror::Editor
                 };
                 // Assign a file to the Mesh field: a model or a built-in mesh (.cqmesh)
                 auto assign = [&](const std::string& file) {
-                    MeshType t;
+                    MeshType t = MeshType::Cube;
                     if (isModelFile(file))
                     {
                         auto model = ModelLoader::Load(file);
@@ -3324,7 +3324,7 @@ namespace Conqueror::Editor
             UI::PopupSearchField("##SearchComponent", "Search...", searchBuffer, sizeof(searchBuffer));
             std::string searchString = searchBuffer;
             
-            auto toLower = [](char c) { return (c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c; };
+            auto toLower = [](char c) { return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c; };
             for (char& c : searchString) c = toLower(c);
 
             ImGui::Separator();

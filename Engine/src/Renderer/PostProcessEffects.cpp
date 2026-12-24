@@ -572,7 +572,6 @@ namespace Conqueror
                 // r.CloudDome 0: the old screen-space path (quarter resolution + a history reprojected in direction
                 // space)
                 m_CloudDomeValid = false;
-                auto& shader = screen;
                 EnsureTarget(m_Clouds, std::max(m_Width / 4, 1u), std::max(m_Height / 4, 1u), GL_RGBA16F);
                 glBindFramebuffer(GL_FRAMEBUFFER, m_Clouds.Framebuffer);
                 glViewport(0, 0, m_Clouds.Width, m_Clouds.Height);
@@ -582,19 +581,19 @@ namespace Conqueror
                 m_CloudWind += glm::vec2(std::cos(rad), std::sin(rad)) * settings.CloudWindSpeed * m_DeltaTime;
                 if (glm::length(m_CloudWind) > 1.0e6f)
                     m_CloudWind = glm::mod(m_CloudWind, glm::vec2(9000.0f * 64.0f));
-                shader->Bind();
-                shader->SetInt("u_Noise", 0);
-                shader->SetInt("u_Depth", 1);
-                shader->SetMat4("u_InvViewProj", invViewProj);
-                shader->SetFloat3("u_CameraPos", camera.Position);
-                shader->SetFloat("u_Coverage", std::clamp(settings.CloudCoverage, 0.0f, 1.0f));
-                shader->SetFloat("u_Density", std::max(settings.CloudDensity, 0.0f));
-                shader->SetFloat("u_Bottom", std::max(settings.CloudBottom, 10.0f));
-                shader->SetFloat("u_Thickness", std::max(settings.CloudThickness, 50.0f));
-                shader->SetFloat("u_Scale", std::max(settings.CloudScale, 0.05f));
-                shader->SetFloat2("u_Wind", m_CloudWind);
-                shader->SetFloat3("u_CloudColor", settings.CloudColor);
-                shader->SetFloat("u_Time", time);
+                screen->Bind();
+                screen->SetInt("u_Noise", 0);
+                screen->SetInt("u_Depth", 1);
+                screen->SetMat4("u_InvViewProj", invViewProj);
+                screen->SetFloat3("u_CameraPos", camera.Position);
+                screen->SetFloat("u_Coverage", std::clamp(settings.CloudCoverage, 0.0f, 1.0f));
+                screen->SetFloat("u_Density", std::max(settings.CloudDensity, 0.0f));
+                screen->SetFloat("u_Bottom", std::max(settings.CloudBottom, 10.0f));
+                screen->SetFloat("u_Thickness", std::max(settings.CloudThickness, 50.0f));
+                screen->SetFloat("u_Scale", std::max(settings.CloudScale, 0.05f));
+                screen->SetFloat2("u_Wind", m_CloudWind);
+                screen->SetFloat3("u_CloudColor", settings.CloudColor);
+                screen->SetFloat("u_Time", time);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, noise);
                 BindTexture(1, depth);

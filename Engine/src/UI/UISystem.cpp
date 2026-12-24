@@ -600,8 +600,8 @@ namespace Conqueror
                 glm::vec4 c[4];
                 for (int i = 0; i < 4; ++i)
                     c[i] = glm::vec4(glm::vec3(gradient[i]), gradient[i].a * color.a * s_DrawAlpha);
-                glm::vec2 uv1[4];
-                Renderer2D::DrawQuadCornersColors(p, uv, t, c, mode, PositionUV1(p, uv1));
+                glm::vec2 positions[4];
+                Renderer2D::DrawQuadCornersColors(p, uv, t, c, mode, PositionUV1(p, positions));
                 return;
             }
             DrawCorners(p, uv, t, color, mode);

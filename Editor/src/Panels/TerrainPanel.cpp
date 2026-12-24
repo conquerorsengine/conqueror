@@ -162,7 +162,7 @@ namespace Conqueror::Editor
         auto& t = e.GetComponent<TerrainComponent>();
         const glm::mat4& world = e.GetComponent<TransformComponent>().WorldTransform;
 
-        glm::vec3 hit;
+        glm::vec3 hit(0.0f);
         m_HasHit = ctx.Hovered && TerrainSystem::Raycast(t, world, ctx.RayOrigin, ctx.RayDirection, hit);
         if (m_HasHit)
             m_LastHit = hit;

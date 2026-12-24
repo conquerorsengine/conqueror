@@ -1019,12 +1019,12 @@ namespace Conqueror::Editor
                 const std::string text = ReadText(it->path());
                 for (size_t pos = text.find(rel); pos != std::string::npos; pos = text.find(rel, pos + 1))
                 {
-                    const size_t end = pos + rel.size();
+                    const size_t after = pos + rel.size();
                     const bool startOk = pos == 0 || std::string(" \"':[{,(\n\t").find(text[pos - 1]) != std::string::npos;
-                    const bool endOk = end >= text.size() || std::string("\n\r\"',]})").find(text[end]) != std::string::npos ||
-                                       (text[end] == ' ' && (end + 1 >= text.size() || text[end + 1] == '#'));
+                    const bool endOk = after >= text.size() || std::string("\n\r\"',]})").find(text[after]) != std::string::npos ||
+                                       (text[after] == ' ' && (after + 1 >= text.size() || text[after + 1] == '#'));
                     // Folder: a reference to anything under it counts too
-                    const bool folderOk = fs::is_directory(asset, ec) && end < text.size() && text[end] == '/';
+                    const bool folderOk = fs::is_directory(asset, ec) && after < text.size() && text[after] == '/';
                     if (startOk && (endOk || folderOk))
                     {
                         out.push_back(it->path());

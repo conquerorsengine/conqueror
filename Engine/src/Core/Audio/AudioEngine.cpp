@@ -41,7 +41,14 @@
 #if defined(__NetBSD__) && !defined(alloca)
     #define alloca __builtin_alloca   // NetBSD's header leaves its library function in strict C++ mode; the linker warns that it does not work
 #endif
+#if defined(_MSC_VER)
+    #pragma warning(push, 0)
+    #pragma warning(disable: 4701)   // decided when the code is generated: level 0 does not cover it
+#endif
 #include <stb_vorbis.c>
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
 // stb_vorbis defines short macro names (L, C, R): keep them out of the engine code
 #undef L
 #undef C

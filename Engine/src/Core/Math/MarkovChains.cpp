@@ -10,14 +10,14 @@ namespace Conqueror::Math {
         for (size_t i = 0; i < probabilities.size(); ++i) {
             cumulative += probabilities[i];
             if (randomValue0To1 <= cumulative) {
-                return i;
+                return (int)i;
             }
         }
-        return probabilities.size() - 1;
+        return (int)probabilities.size() - 1;
     }
 
     std::vector<std::vector<float>> MarkovChains::ComputeNStepTransition(const std::vector<std::vector<float>>& matrix, int steps) {
-        int n = matrix.size();
+        int n = (int)matrix.size();
         std::vector<std::vector<float>> result = matrix;
         std::vector<std::vector<float>> temp(n, std::vector<float>(n, 0.0f));
 

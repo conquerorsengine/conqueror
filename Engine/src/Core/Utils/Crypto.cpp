@@ -131,7 +131,7 @@ namespace Conqueror::Crypto
         int buffer = 0, bitsLeft = 0;
         for (char c : input) {
             if (c == '=') break;
-            c = std::toupper(c);
+            c = (char)std::toupper(c);
             int val = 0;
             if (c >= 'A' && c <= 'Z') val = c - 'A';
             else if (c >= '2' && c <= '7') val = c - '2' + 26;
@@ -152,7 +152,7 @@ namespace Conqueror::Crypto
         if (key.empty()) return data;
 
         std::vector<uint8_t> S(256);
-        for (int i = 0; i < 256; i++) S[i] = i;
+        for (int i = 0; i < 256; i++) S[i] = (uint8_t)i;
         int j = 0;
         for (int i = 0; i < 256; i++) {
             j = (j + S[i] + (unsigned char)key[i % key.length()]) % 256;
@@ -166,7 +166,7 @@ namespace Conqueror::Crypto
             j = (j + S[i]) % 256;
             std::swap(S[i], S[j]);
             int K = S[(S[i] + S[j]) % 256];
-            out[n] = data[n] ^ K;
+            out[n] = (char)(data[n] ^ K);
         }
         return out;
     }

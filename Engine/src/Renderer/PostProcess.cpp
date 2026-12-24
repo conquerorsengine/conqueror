@@ -30,7 +30,13 @@
 // The SMAA area / search textures (Jimenez et al., MIT): iryoku/smaa Textures/*.h
 #include "../../../External/smaa/Textures/AreaTex.h"
 #include "../../../External/smaa/Textures/SearchTex.h"
+#if defined(_MSC_VER)
+    #pragma warning(push, 0)   // (its structure is padded on purpose)
+#endif
 #include "../../../External/NVIDIAImageScaling/NIS/NIS_Config.h"
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
 #include "Renderer/TextureSlots.h"
 
 #include <algorithm>
@@ -3750,17 +3756,17 @@ namespace Conqueror
             if (m_TAAUCarryPending)
             {
                 m_TAAUCarryPending = false;
-                RenderTarget& cur = m_TAAUHistory[m_TAAUIndex];
+                RenderTarget& carried = m_TAAUHistory[m_TAAUIndex];
                 // Carried only if the output size changed (Maximize On Play); if the internal resolution changed with the same output (AA /
                 // scale): from scratch as before
-                if (!(cur.Width != outW || cur.Height != outH))
+                if (!(carried.Width != outW || carried.Height != outH))
                     m_TAAUValid = false;
-                else if (m_TAAUValid && cur.Texture && cur.Framebuffer)
+                else if (m_TAAUValid && carried.Texture && carried.Framebuffer)
                 {
-                    RenderTarget old = cur;
-                    cur = RenderTarget{};
-                    EnsureTarget(cur, outW, outH, GL_RGBA32F);
-                    glBlitNamedFramebuffer(old.Framebuffer, cur.Framebuffer, 0, 0, (GLint)old.Width, (GLint)old.Height, 0, 0, (GLint)outW, (GLint)outH,
+                    RenderTarget old = carried;
+                    carried = RenderTarget{};
+                    EnsureTarget(carried, outW, outH, GL_RGBA32F);
+                    glBlitNamedFramebuffer(old.Framebuffer, carried.Framebuffer, 0, 0, (GLint)old.Width, (GLint)old.Height, 0, 0, (GLint)outW, (GLint)outH,
                                            GL_COLOR_BUFFER_BIT, GL_LINEAR);
                     DestroyTarget(old);
                     taauCarry = true;

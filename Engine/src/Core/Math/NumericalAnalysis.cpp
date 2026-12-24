@@ -12,7 +12,7 @@ namespace Conqueror::Math {
         double tolerance)
     {
         std::vector<double> current = startPoint;
-        int n = current.size();
+        int n = (int)current.size();
         std::vector<double> grad(n);
         double h = 1e-5;
 

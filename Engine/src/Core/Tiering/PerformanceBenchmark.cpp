@@ -114,7 +114,7 @@ namespace Conqueror
             std::chrono::duration<float> frameTime = frameEnd - frameStart;
             
             frameTimes.push_back(frameTime.count());
-            elapsed = clock.GetElapsedSeconds();
+            elapsed = (float)clock.GetElapsedSeconds();
         }
         
         // Calculate stats

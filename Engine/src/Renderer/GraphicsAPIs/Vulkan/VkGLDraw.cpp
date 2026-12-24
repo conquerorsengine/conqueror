@@ -765,7 +765,7 @@ namespace Conqueror::VkGL
         }
         for (const auto& s : p->Samplers)
         {
-            const size_t first = imageInfos.size();
+            const size_t firstImage = imageInfos.size();
             const Texture* shared = nullptr;
             for (uint32_t e = 0; e < s.Count; ++e)
             {
@@ -787,7 +787,7 @@ namespace Conqueror::VkGL
                 if (s.SharedSampler && !shared && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
                     shared = params;
             }
-            refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, first });
+            refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, firstImage });
             if (s.SharedSampler)
             {
                 // A single sampler for the whole array: the parameters of the first valid texture

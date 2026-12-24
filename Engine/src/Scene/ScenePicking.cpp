@@ -190,9 +190,9 @@ namespace Conqueror
         if (entity.HasComponent<SpriteRendererComponent>())
         {
             auto& sr = entity.GetComponent<SpriteRendererComponent>();
-            glm::vec2 mn(-0.5f), mx(0.5f);
-            Renderer2D::GetSpriteLocalBounds(sr, mn, mx);
-            merge({ glm::vec3(mn, -0.01f), glm::vec3(mx, 0.01f) });
+            glm::vec2 spriteMin(-0.5f), spriteMax(0.5f);
+            Renderer2D::GetSpriteLocalBounds(sr, spriteMin, spriteMax);
+            merge({ glm::vec3(spriteMin, -0.01f), glm::vec3(spriteMax, 0.01f) });
         }
         if (entity.HasComponent<TextRendererComponent>() && !any)
         {

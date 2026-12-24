@@ -1815,14 +1815,14 @@ namespace Conqueror::Editor
             }
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("CONTENT_BROWSER_ITEM"))
             {
-                std::filesystem::path dropped((const char*)payload->Data);
+                std::filesystem::path file((const char*)payload->Data);
                 const std::filesystem::path project = Project::GetActiveProjectDirectory();
                 std::error_code ec;
-                if (dropped.is_relative() && !project.empty()) dropped = project / dropped;
-                const std::string rel = project.empty() ? dropped.generic_string() : std::filesystem::relative(dropped, project, ec).generic_string();
-                const std::string ext = dropped.extension().string();
+                if (file.is_relative() && !project.empty()) file = project / file;
+                const std::string rel = project.empty() ? file.generic_string() : std::filesystem::relative(file, project, ec).generic_string();
+                const std::string ext = file.extension().string();
                 const char* type = ext == ".cqgraph" ? "subgraph.instance" : ext == ".cqenum" ? "enum.literal" : ext == ".cqstruct" ? "struct.make" : nullptr;
-                if (type && !(ext == ".cqgraph" && std::filesystem::equivalent(dropped, m_Path, ec)))
+                if (type && !(ext == ".cqgraph" && std::filesystem::equivalent(file, m_Path, ec)))
                 {
                     CreateNodeAt(type, mouseGrid);
                     G().Nodes.back().Properties[ext == ".cqgraph" ? "Graph" : ext == ".cqenum" ? "Enum" : "Struct"] = rel;
@@ -2004,8 +2004,7 @@ namespace Conqueror::Editor
                 // The frequently used ones first
                 static const char* order[] = { "Events", "Flow", "Time", "Functions", "Variables", "Debug", "Math", "Logic", "Vector", "Text", "Literals", "Collections",
                                                "Event Dispatchers", "Interfaces", "Structs", "Enums", "Subgraphs", "Macros", "Utility" };
-                constexpr int kOrderCount = (int)(sizeof(order) / sizeof(order[0]));
-                auto rank = [&](const std::string& c) { for (int i = 0; i < kOrderCount; ++i) if (c == order[i]) return i; return kOrderCount; };
+                auto rank = [&](const std::string& c) { return (int)(std::find(std::begin(order), std::end(order), c) - std::begin(order)); };
                 int ra = rank(a.Category), rb = rank(b.Category);
                 if (ra != rb) return ra < rb;
                 return a.Category < b.Category;

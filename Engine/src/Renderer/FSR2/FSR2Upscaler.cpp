@@ -26,8 +26,9 @@ namespace Conqueror
     {
         void OnMessage(FfxFsr2MsgType type, const wchar_t* message)
         {
-            const std::wstring w(message ? message : L"");
-            const std::string s(w.begin(), w.end());
+            std::string s;   // (its messages are plain English text)
+            for (const wchar_t* c = message; c && *c; ++c)
+                s += (char)*c;
             if (type == FFX_FSR2_MESSAGE_TYPE_ERROR)
                 CQ_CORE_ERROR("FSR 2: {0}", s);
             else

@@ -4,9 +4,6 @@
 #include "Core/Logging/Log.h"
 
 #include <algorithm>
-#ifndef _WIN32
-    #include <unistd.h>   // close()
-#endif
 
 namespace Conqueror
 {
@@ -98,7 +95,7 @@ namespace Conqueror
 
         m_NAT.ClosePort(7777, "UDP");
 
-        for (int fd : m_TCPClientFds) close(fd);
+        for (int fd : m_TCPClientFds) TCPSocket::CloseFd(fd);
         m_TCPClientFds.clear();
         m_TCPSocket.Close();
 
@@ -399,7 +396,7 @@ namespace Conqueror
             }
             else if (received == 0)
             {
-                close(*it);
+                TCPSocket::CloseFd(*it);
                 it = m_TCPClientFds.erase(it);
             }
             else
