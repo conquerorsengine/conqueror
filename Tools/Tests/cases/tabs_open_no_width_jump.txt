@@ -1,0 +1,30 @@
+# template: fps
+# A tab opened for the first time has its final width from its first shown frame (from Inspector to Lighting the panel was a scrollbar
+# wider for a moment and then narrower). layout_jumps lists every panel, popup and list whose width changed by itself in its first 45 shown frames
+timeout 300
+wait_until 60000 layout_settled
+layout_jumps clear
+select "Player"
+wait 50
+click_item "Lighting"
+wait 50
+click_item "Project Settings"
+wait 50
+click_item "Inspector"
+wait 50
+click_item "Log"
+wait 50
+click_item "Console"
+wait 50
+click_item "Content Browser"
+wait 50
+click_item "Palette"
+wait 50
+click_item "Terrain"
+wait 50
+click_item "Viewport"
+wait 50
+click_item "Game"
+wait 50
+layout_jumps expect 0
+quit

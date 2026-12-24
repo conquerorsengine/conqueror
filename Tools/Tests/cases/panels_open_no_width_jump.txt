@@ -1,0 +1,41 @@
+# template: basic3d
+# The same for every panel of the Window menu: Profiler and Build Settings opened a scrollbar too wide for one frame
+timeout 400
+wait_until 60000 layout_settled
+layout_jumps clear
+panel profiler on
+wait 50
+panel build on
+wait 50
+panel multiplayer on
+wait 50
+panel timeline on
+wait 50
+panel animation on
+wait 50
+panel spriteeditor on
+wait 50
+panel terrain on
+wait 50
+panel tilepalette on
+wait 50
+panel addons on
+wait 50
+panel projectsettings on
+wait 50
+panel stats on
+wait 50
+panel shader on
+wait 50
+panel navigation on
+wait 50
+panel ai on
+wait 50
+panel animator on
+wait 50
+panel codeeditor on
+wait 50
+panel visualscript on
+wait 50
+layout_jumps expect 0
+quit

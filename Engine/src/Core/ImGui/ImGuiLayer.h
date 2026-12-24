@@ -6,6 +6,9 @@
 #include "Core/Events/KeyEvent.h"
 #include "Core/Events/MouseEvent.h"
 
+#include <string>
+#include <vector>
+
 struct ImFont;
 
 namespace Conqueror
@@ -35,6 +38,9 @@ namespace Conqueror
         static bool ConsumeSkipPresent();
         // This frame is not sent to the screen (until the layout settles while the editor opens)
         static void RequestSkipPresent();
+        // Panels and popups that changed their width by themselves right after they appeared (each is also in the log)
+        static const std::vector<std::string>& GetLayoutJumps();
+        static void ClearLayoutJumps();
         // Splash window (270): on the next Begin ImGui's display size becomes this (instead of the main window's); EndInto
         // draws the frame into that window (an OpenGL context shared with the main context) and shows it, then returns to the
         // main context

@@ -11,7 +11,10 @@
 
 #include <glad/glad.h>
 
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
+#include <unordered_map>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -30,6 +33,21 @@ namespace Conqueror
 
     void ImGuiLayer::OnAttach()
     {
+        // layout_jumps clear | expect [most allowed]: no panel or popup changes its width by itself in the frames after it appears (WatchPanelLayouts)
+        Automation::RegisterCommand("layout_jumps", [](const Automation::CommandArgs& a, std::string& err) {
+            if (a.size() > 1 && a[1] == "clear") { ClearLayoutJumps(); return true; }
+            if (a.size() > 1 && a[1] == "expect")
+            {
+                const auto& jumps = GetLayoutJumps();
+                for (const std::string& j : jumps)
+                    Automation::Report("LAYOUT JUMP " + j);
+                Automation::Report("LAYOUT JUMPS " + std::to_string(jumps.size()));
+                if ((int)jumps.size() > (a.size() > 2 ? std::atoi(a[2].c_str()) : 0)) { err = jumps.front(); return false; }
+                return true;
+            }
+            err = "layout_jumps clear | expect [most allowed]";
+            return false;
+        });
         // Setup Dear ImGui context
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -257,6 +275,102 @@ namespace Conqueror
         return skip;
     }
 
+    namespace { std::vector<std::string> s_LayoutJumps; }
+
+    const std::vector<std::string>& ImGuiLayer::GetLayoutJumps() { return s_LayoutJumps; }
+    void ImGuiLayer::ClearLayoutJumps() { s_LayoutJumps.clear(); }
+
+    // ImGui decides whether a window has a scrollbar from the content height of its PREVIOUS frame. A panel that opens for the first time (or whose content
+    // grows or shrinks, like the Inspector with another object selected) is laid out once at the wrong width and only the next frame is right: the panel was
+    // seen a scrollbar wider for a moment. Once the frame is built the next frame's answer is known: true if a visible window will gain or lose its scrollbar.
+    // Only windows that appeared in the last frames, or all of them right after a click with the free pointer: a list of live values (Profiler, Log) must not
+    // hold frames back while a game runs
+    static bool ScrollbarsWillChange()
+    {
+        static std::unordered_map<ImGuiID, std::pair<int, int>> s_Shown;   // window: last frame, frame it appeared in
+        static int s_LastClick = -1000;
+        const ImGuiContext& g = *ImGui::GetCurrentContext();
+        GLFWwindow* native = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+        const bool locked = native && glfwGetInputMode(native, GLFW_CURSOR) == GLFW_CURSOR_DISABLED;
+        for (int b = 0; b < ImGuiMouseButton_COUNT; ++b)
+            if (!locked && (g.IO.MouseClicked[b] || g.IO.MouseReleased[b]))
+                s_LastClick = g.FrameCount;
+        bool change = false;
+        for (const ImGuiWindow* w : g.Windows)
+        {
+            if (w->Active && !w->Hidden)
+            {
+                auto& [last, appeared] = s_Shown.try_emplace(w->ID, -2, 0).first->second;
+                if (last != g.FrameCount - 1)
+                    appeared = g.FrameCount;
+                last = g.FrameCount;
+                if (g.FrameCount - appeared > 10 && g.FrameCount - s_LastClick > 5)
+                    continue;
+            }
+            if (!w->Active || w->Hidden || w->SkipItems || w->Collapsed ||
+                (w->Flags & (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysVerticalScrollbar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_Tooltip)))
+                continue;
+            if (w->AutoFitFramesX > 0 || w->AutoFitFramesY > 0)
+                continue;
+            // The same sizes as in ImGui::Begin ("SCROLLBAR VISIBILITY")
+            const float content = w->ContentSizeExplicit.y != 0.0f ? w->ContentSizeExplicit.y : std::trunc(w->DC.CursorMaxPos.y - w->DC.CursorStartPos.y);
+            const float needed = content + w->WindowPadding.y * 2.0f;
+            const float available = w->InnerRect.GetHeight() + w->ScrollbarSizes.y;
+            const bool next = needed > available || (w->ScrollbarX && needed > available - ImGui::GetStyle().ScrollbarSize);
+            change |= next != w->ScrollbarY;
+        }
+        return change;
+    }
+
+    // A panel or popup that opens must have its final width from its first shown frame (a page of the Hub and a tab of the editor were seen opening a little
+    // wider and then narrower). ScrollbarsWillChange keeps such a frame from the screen; every change that is still shown in the first 45 frames of a window
+    // is written to the log, unless the user pressed something, scrolled or resized since. The test command layout_jumps reads the list
+    static void WatchPanelLayouts()
+    {
+        struct Seen { int Frame = -2, Age = 0; float Inner = 0.0f, Outer = 0.0f; ImVec2 Content; bool Bar = false, Touched = false; };
+        static std::unordered_map<ImGuiID, Seen> s_Seen;
+        static ImVec2 s_Display;
+        static int s_Frame = 0;   // frames that reached the screen
+        ++s_Frame;
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        const ImGuiIO& io = g.IO;
+        bool touched = g.MovingWindow != nullptr || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f || io.InputQueueCharacters.Size > 0 ||
+                       io.DisplaySize.x != s_Display.x || io.DisplaySize.y != s_Display.y;
+        for (bool clicked : io.MouseClicked)
+            touched |= clicked;
+        s_Display = io.DisplaySize;
+        for (const ImGuiWindow* w : g.Windows)
+        {
+            if (!w->Active || w->Hidden || (w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_ChildMenu)))
+                continue;
+            Seen& s = s_Seen[w->ID];
+            const float inner = w->InnerRect.GetWidth(), outer = w->SizeFull.x;
+            const ImVec2 content(w->DC.CursorMaxPos.x - w->DC.CursorStartPos.x, w->DC.CursorMaxPos.y - w->DC.CursorStartPos.y);
+            // Other content (another object in the Inspector, live rows, a number with one digit less in a window that fits its text) is no jump
+            const bool other = std::fabs(content.y - s.Content.y) > 1.0f || ((w->Flags & ImGuiWindowFlags_AlwaysAutoResize) && std::fabs(content.x - s.Content.x) > 1.0f);
+            if (s.Frame != s_Frame - 1)
+                s = Seen{};
+            else
+            {
+                ++s.Age;
+                s.Touched |= touched;
+                if (s.Age <= 45 && !s.Touched && !other && std::fabs(inner - s.Inner) > 0.5f && s_LayoutJumps.size() < 60)
+                {
+                    char line[320];
+                    std::snprintf(line, sizeof(line), "'%s' changed its width %d frames after it appeared: %.0f -> %.0f (window %.0f -> %.0f, scrollbar %s -> %s)", w->Name, s.Age,
+                                  s.Inner, inner, s.Outer, outer, s.Bar ? "on" : "off", w->ScrollbarY ? "on" : "off");
+                    s_LayoutJumps.push_back(line);
+                    CQ_CORE_INFO("[UI] {0}", line);
+                }
+            }
+            s.Frame = s_Frame;
+            s.Inner = inner;
+            s.Outer = outer;
+            s.Content = content;
+            s.Bar = w->ScrollbarY;
+        }
+    }
+
     void ImGuiLayer::End()
     {
         ImGuiIO& io = ImGui::GetIO();
@@ -267,10 +381,21 @@ namespace Conqueror
 
         // Rendering
         KeepNavCursorForNavigationKeys();
+        // A frame laid out with a wrong scrollbar is not shown; the previous picture stays for one frame more. At most three in a row (a panel inside a panel
+        // settles one after the other), so a layout that never settles is shown as it is
+        static int s_Unsettled = 0;
+        const bool unsettled = ScrollbarsWillChange();
+        s_Unsettled = unsettled ? s_Unsettled + 1 : 0;
+        const bool hold = unsettled && s_Unsettled <= 3;
+        if (hold)
+            s_SkipPresent = true;
+        else
+            WatchPanelLayouts();
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-        if (Automation::IsActive())
+        // (a frame that is not shown does not exist for the tests either: they check what is on the screen)
+        if (Automation::IsActive() && !hold)
         {
             int fbWidth = 0, fbHeight = 0;
             glfwGetFramebufferSize(static_cast<GLFWwindow*>(app.GetWindow().GetNativeWindow()), &fbWidth, &fbHeight);
@@ -288,7 +413,8 @@ namespace Conqueror
                         WindowFileDropEvent event(std::vector<std::string>(paths, paths + count));
                         Application::Get().OnEvent(event);
                     });
-            ImGui::RenderPlatformWindowsDefault();
+            if (!hold)
+                ImGui::RenderPlatformWindowsDefault();
             glfwMakeContextCurrent(backup_current_context);
         }
     }

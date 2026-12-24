@@ -1,0 +1,20 @@
+# hub
+# The same for the pages of the Hub: New Project, Learn and Settings opened a scrollbar too wide for one frame
+wait 30
+layout_jumps clear
+hub page new
+wait 50
+hub page learn
+wait 50
+hub page addons
+wait 50
+hub page settings
+wait 50
+hub page installs
+wait 50
+hub page projects
+wait 50
+hub page new
+wait 50
+layout_jumps expect 0
+quit

@@ -443,10 +443,11 @@ namespace Conqueror
             }
         }
         glfwPollEvents();
-        if (!ImGuiLayer::ConsumeSkipPresent())
+        const bool presented = !ImGuiLayer::ConsumeSkipPresent();
+        if (presented)
             m_Context->SwapBuffers();
 
-        if (s_ShowAfterPresent && m_Window)
+        if (s_ShowAfterPresent && presented && m_Window)   // (never shown on a frame that was held back: it would be black)
         {
             s_ShowAfterPresent = false;
 #if defined(CQ_PLATFORM_WINDOWS) && !defined(__EMSCRIPTEN__)
