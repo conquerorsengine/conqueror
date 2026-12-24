@@ -585,9 +585,14 @@ namespace Conqueror::Visual
                 if (returns)
                 {
                     std::string r = signature.substr(arrow + 2);
-                    if (r.find("bool") != std::string::npos) ret = B;
+                    r.erase(0, std::min(r.size(), r.find_first_not_of(' ')));
+                    // A list or a map is not the type of its parts ("[string]" is not a text, "point" in {point, normal} is not an int)
+                    if (r.rfind("[", 0) == 0) ret = PinType::List;
+                    else if (r.rfind("{x, y}", 0) == 0 || r.rfind("{x, y, z}", 0) == 0) ret = V;
+                    else if (r.rfind("{r, g, b", 0) == 0) ret = X;
+                    else if (r.rfind("{", 0) == 0) ret = PinType::Dictionary;
+                    else if (r.find("bool") != std::string::npos) ret = B;
                     else if (r.find("float") != std::string::npos || r.find("int") != std::string::npos) ret = N;
-                    else if (r.find("{x") != std::string::npos) ret = V;
                     else if (r.find("string") != std::string::npos) ret = S;
                 }
                 bool pure = StartsWithAny(f.Name, { "Get", "Is", "Has", "Math", "Vec3", "Vec2", "Mat4", "String", "Date", "Path", "Color",
@@ -1297,6 +1302,27 @@ namespace Conqueror::Visual
                 maxId = std::max(maxId, l.Id);
                 Links.push_back(l);
             }
+        // A function without a description names its inputs "Arg 1", "Arg 2" ...; once it has one they have real names. Links and values saved
+        // before that move to the input at the same place
+        for (Node& n : Nodes)
+        {
+            if (n.Type.rfind("native.", 0) != 0) continue;
+            const auto renamed = [&n](const std::string& pin) -> std::string {
+                const NodeDef* def = pin.rfind("Arg ", 0) == 0 ? NodeLibrary::Find(n.Type) : nullptr;
+                if (!def) return pin;
+                for (const PinDef& in : def->Inputs)
+                    if (in.Name == pin) return pin;
+                int index = std::atoi(pin.c_str() + 4);
+                for (const PinDef& in : def->Inputs)
+                    if (in.Type != PinType::Exec && --index == 0) return in.Name;
+                return pin;
+            };
+            auto defaults = std::move(n.InputDefaults);
+            n.InputDefaults.clear();
+            for (auto& [pin, value] : defaults) n.InputDefaults[renamed(pin)] = value;
+            for (Link& l : Links)
+                if (l.ToNode == n.Id) l.ToPin = renamed(l.ToPin);
+        }
         NextId = std::max(NextId, maxId + 1);
         Macros.clear();
         if (auto it = root.MapVal.find("macros"); it != root.MapVal.end())

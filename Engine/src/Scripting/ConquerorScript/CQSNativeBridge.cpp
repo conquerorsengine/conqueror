@@ -4,6 +4,7 @@
 #include <cctype>
 #include <unordered_map>
 #include <memory>
+#include <stdexcept>
 #include "CQSNativeBridge.h"
 #include "Core/Animation/PropertyAnimation.h"
 #include "CQSVM.h"
@@ -135,6 +136,31 @@ namespace Conqueror::CQS
         m->Entries["x"] = Value::MakeFloat(x);
         m->Entries["y"] = Value::MakeFloat(y);
         return m;
+    }
+
+    // A length, width or position from a script: below zero counts as 0 (a direct cast to size_t gives a huge number)
+    static size_t SizeArg(const Value& v)
+    {
+        const double n = v.ToNumber();
+        return n > 0.0 ? (size_t)std::min(n, 2147483647.0) : 0;
+    }
+    // The first count arguments are maps ({x, y}, {x, y, z} ...)
+    static bool AreMaps(const Value* args, int count)
+    {
+        for (int i = 0; i < count; ++i)
+            if (!args[i].IsMap()) return false;
+        return true;
+    }
+    // The order of sorted lists: numbers first, then texts, then everything else. Without an order between the kinds a mixed list breaks
+    // the rules std::sort needs, and it may read outside the list
+    static bool SortsBefore(const Value& a, const Value& b)
+    {
+        const auto kind = [](const Value& v) { return v.IsNumber() ? (std::isnan(v.ToNumber()) ? 1 : 0) : v.IsString() ? 2 : 3; };
+        const int ka = kind(a), kb = kind(b);
+        if (ka != kb) return ka < kb;
+        if (ka == 0) return a.ToNumber() < b.ToNumber();
+        if (ka == 2) return a.AsString()->Value < b.AsString()->Value;
+        return false;
     }
 
     // ════════════════════════════════════════
@@ -1197,8 +1223,8 @@ namespace Conqueror::CQS
         vm->DefineNative("ColorToHSL", ColorToHSL, 3);
         vm->DefineNative("ColorFromHSL", ColorFromHSL, 3);
         vm->DefineNative("ColorInvert", ColorInvert, 3);
-        vm->DefineNative("ColorLighten", ColorLighten, 4);
-        vm->DefineNative("ColorDarken", ColorDarken, 4);
+        vm->DefineNative("ColorLighten", ColorLighten, 2);
+        vm->DefineNative("ColorDarken", ColorDarken, 2);
         vm->DefineNative("BinaryToDecimal", BinaryToDecimal, 1);
         vm->DefineNative("DecimalToBinary", DecimalToBinary, 1);
         vm->DefineNative("HexToDecimal", HexToDecimal, 1);
@@ -1252,11 +1278,11 @@ namespace Conqueror::CQS
         vm->DefineNative("MLCalculateStandardDeviation", MLCalculateStandardDeviation, 1);
         
         vm->DefineNative("GeomBezierPoint2D", GeomBezierPoint2D, 5);
-        vm->DefineNative("GeomCatmullRomPoint2D", GeomCatmullRomPoint2D, 6);
+        vm->DefineNative("GeomCatmullRomPoint2D", GeomCatmullRomPoint2D, 5);
         vm->DefineNative("GeomPolygonCentroid", GeomPolygonCentroid, 1);
         
         vm->DefineNative("GeomBezierPoint3D", GeomBezierPoint3D, 5);
-        vm->DefineNative("GeomCatmullRomPoint3D", GeomCatmullRomPoint3D, 6);
+        vm->DefineNative("GeomCatmullRomPoint3D", GeomCatmullRomPoint3D, 5);
         vm->DefineNative("GeomClosestPointOnTriangle3D", GeomClosestPointOnTriangle3D, 4);
 
         vm->DefineNative("StateSaveGame", StateSaveGame, 2);
@@ -1313,7 +1339,7 @@ namespace Conqueror::CQS
         // ── Phase 13: Advanced Subsystems (Kinematics, Topology, Stats, Num, Fractals) ──
         vm->DefineNative("MathSolveFABRIK", MathSolveFABRIK, 3);
         vm->DefineNative("MathTopologyEuler", MathTopologyEuler, 3);
-        vm->DefineNative("MathGradientDescent", MathGradientDescent, 1);
+        vm->DefineNative("MathGradientDescent", MathGradientDescent, 4);
         vm->DefineNative("MathStatNormalPDF", MathStatNormalPDF, 3);
         vm->DefineNative("MathFractalMandelbrot", MathFractalMandelbrot, 3);
 
@@ -1525,7 +1551,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::StringSubstring(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsString() || !args[1].IsNumber() || !args[2].IsNumber()) return Value::MakeNull();
-        return Value::MakeString(StringUtils::Substring(args[0].AsString()->Value, (size_t)args[1].ToNumber(), (size_t)args[2].ToNumber()));
+        return Value::MakeString(StringUtils::Substring(args[0].AsString()->Value, SizeArg(args[1]), SizeArg(args[2])));
     }
     Value CQSNativeBridge::StringToUpper(int argCount, Value* args)
     {
@@ -1584,14 +1610,14 @@ namespace Conqueror::CQS
         if (argCount < 3 || !args[0].IsString() || !args[1].IsNumber() || !args[2].IsString()) return Value::MakeNull();
         std::string padStr = args[2].AsString()->Value;
         char padChar = padStr.empty() ? ' ' : padStr[0];
-        return Value::MakeString(StringUtils::PadLeft(args[0].AsString()->Value, (size_t)args[1].ToNumber(), padChar));
+        return Value::MakeString(StringUtils::PadLeft(args[0].AsString()->Value, SizeArg(args[1]), padChar));
     }
     Value CQSNativeBridge::StringPadRight(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsString() || !args[1].IsNumber() || !args[2].IsString()) return Value::MakeNull();
         std::string padStr = args[2].AsString()->Value;
         char padChar = padStr.empty() ? ' ' : padStr[0];
-        return Value::MakeString(StringUtils::PadRight(args[0].AsString()->Value, (size_t)args[1].ToNumber(), padChar));
+        return Value::MakeString(StringUtils::PadRight(args[0].AsString()->Value, SizeArg(args[1]), padChar));
     }
     Value CQSNativeBridge::StringIsAlpha(int argCount, Value* args)
     {
@@ -1627,7 +1653,7 @@ namespace Conqueror::CQS
     {
         if (argCount < 2 || !args[0].IsList() || !args[1].IsNumber()) return Value::MakeNull();
         auto* list = args[0].AsList();
-        size_t index = (size_t)args[1].ToNumber();
+        size_t index = SizeArg(args[1]);
         if (index < list->Elements.size()) {
             Value removed = list->Elements[index];
             list->Elements.erase(list->Elements.begin() + index);
@@ -1639,7 +1665,7 @@ namespace Conqueror::CQS
     {
         if (argCount < 3 || !args[0].IsList() || !args[1].IsNumber()) return Value::MakeNull();
         auto* list = args[0].AsList();
-        size_t index = (size_t)args[1].ToNumber();
+        size_t index = SizeArg(args[1]);
         if (index <= list->Elements.size()) {
             list->Elements.insert(list->Elements.begin() + index, args[2]);
             return Value::MakeBool(true);
@@ -1693,8 +1719,8 @@ namespace Conqueror::CQS
     {
         if (argCount < 3 || !args[0].IsList() || !args[1].IsNumber() || !args[2].IsNumber()) return Value::MakeNull();
         auto* list = args[0].AsList();
-        size_t idx1 = (size_t)args[1].ToNumber();
-        size_t idx2 = (size_t)args[2].ToNumber();
+        size_t idx1 = SizeArg(args[1]);
+        size_t idx2 = SizeArg(args[2]);
         return Value::MakeBool(ListUtils::Swap(list->Elements, idx1, idx2));
     }
     Value CQSNativeBridge::ListCount(int argCount, Value* args)
@@ -1924,12 +1950,12 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::StringCharAt(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::CharAt(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::CharAt(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringCharCodeAt(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeInt(0);
-        return Value::MakeInt(StringUtils::CharCodeAt(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeInt(StringUtils::CharCodeAt(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringFromCharCode(int argCount, Value* args)
     {
@@ -2824,14 +2850,14 @@ namespace Conqueror::CQS
         double a = m->Entries.count("a") ? m->Entries["a"].ToNumber() : 1.0;
         glm::vec3 hsl = Math::RGBToHSL(glm::vec3(r, g, b));
         auto* res = new CQSMapObject();
-        res->Entries["h"] = Value::MakeFloat(hsl.x * 360.0); res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
+        res->Entries["h"] = Value::MakeFloat(hsl.x);   // degrees, like ColorRGBToHSV res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::ColorHSLToRGB(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsMap()) return Value::MakeNull();
         auto* m = args[0].AsMap();
-        double h = m->Entries.count("h") ? m->Entries["h"].ToNumber() / 360.0 : 0.0;
+        double h = m->Entries.count("h") ? m->Entries["h"].ToNumber() : 0.0;   // degrees
         double s = m->Entries.count("s") ? m->Entries["s"].ToNumber() : 0.0;
         double l = m->Entries.count("l") ? m->Entries["l"].ToNumber() : 0.0;
         double a = m->Entries.count("a") ? m->Entries["a"].ToNumber() : 1.0;
@@ -3105,12 +3131,12 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::StringLeft(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::Left(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::Left(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringRight(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::Right(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::Right(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringIsWhitespace(int argCount, Value* args)
     {
@@ -3185,7 +3211,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsList() || !args[1].IsList()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = ListUtils::Difference(args[0].AsList()->Elements, args[1].AsList()->Elements, [](const Value& a, const Value& b) {
-            return a.Type == b.Type && a.ToNumber() == b.ToNumber();
+            return a.Equals(b);   // texts by their letters (as numbers every text was 0, so all texts were equal)
         });
         return Value::MakeObject(res);
     }
@@ -3194,7 +3220,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsList() || !args[1].IsList()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = ListUtils::Intersection(args[0].AsList()->Elements, args[1].AsList()->Elements, [](const Value& a, const Value& b) {
-            return a.Type == b.Type && a.ToNumber() == b.ToNumber();
+            return a.Equals(b);   // texts by their letters (as numbers every text was 0, so all texts were equal)
         });
         return Value::MakeObject(res);
     }
@@ -3203,7 +3229,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsList() || !args[1].IsList()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = ListUtils::Union(args[0].AsList()->Elements, args[1].AsList()->Elements, [](const Value& a, const Value& b) {
-            return a.Type == b.Type && a.ToNumber() == b.ToNumber();
+            return a.Equals(b);   // texts by their letters (as numbers every text was 0, so all texts were equal)
         });
         return Value::MakeObject(res);
     }
@@ -3214,7 +3240,7 @@ namespace Conqueror::CQS
         for (int i = 1; i < argCount; ++i) excludes.push_back(args[i]);
         auto* res = new CQSListObject();
         res->Elements = ListUtils::Without(args[0].AsList()->Elements, excludes, [](const Value& a, const Value& b) {
-            return a.Type == b.Type && a.ToNumber() == b.ToNumber();
+            return a.Equals(b);   // texts by their letters (as numbers every text was 0, so all texts were equal)
         });
         return Value::MakeObject(res);
     }
@@ -3234,14 +3260,14 @@ namespace Conqueror::CQS
         if (argCount < 3 || !args[0].IsList() || !args[1].IsNumber()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = args[0].AsList()->Elements;
-        ListUtils::Pad(res->Elements, (size_t)args[1].ToNumber(), args[2]);
+        ListUtils::Pad(res->Elements, SizeArg(args[1]), args[2]);
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::ListLastIndexOf(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsList()) return Value::MakeInt(-1);
         return Value::MakeInt(ListUtils::LastIndexOf(args[0].AsList()->Elements, args[1], [](const Value& a, const Value& b) {
-            return a.Type == b.Type && a.ToNumber() == b.ToNumber();
+            return a.Equals(b);   // texts by their letters (as numbers every text was 0, so all texts were equal)
         }));
     }
     Value CQSNativeBridge::ListDrop(int argCount, Value* args)
@@ -3773,27 +3799,27 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::StringCenter(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::Center(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::Center(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringLJust(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::LJust(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::LJust(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringRJust(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::RJust(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::RJust(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringExpandTabs(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::ExpandTabs(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::ExpandTabs(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringZFill(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsString() || !args[1].IsNumber()) return Value::MakeString("");
-        return Value::MakeString(StringUtils::ZFill(args[0].AsString()->Value, (size_t)args[1].ToNumber()));
+        return Value::MakeString(StringUtils::ZFill(args[0].AsString()->Value, SizeArg(args[1])));
     }
     Value CQSNativeBridge::StringIsNumeric(int argCount, Value* args)
     {
@@ -3882,11 +3908,30 @@ namespace Conqueror::CQS
     }
     Value CQSNativeBridge::MapFilter(int argCount, Value* args)
     {
-        // Requires closure support for proper filter, returning copy for now
+        // The filter is a function (key, value) -> bool or a list of the keys to keep; without one the result is a copy
         if (argCount < 1 || !args[0].IsMap()) return Value::MakeNull();
-        auto* map = args[0].AsMap();
+        CQSNoGCScope noGC;   // the result and the entries are held on the C++ side while the script function runs
         auto* res = new CQSMapObject();
-        for (const auto& pair : map->Entries) res->Entries[pair.first] = pair.second;
+        const auto entries = args[0].AsMap()->Entries;   // a copy: the function may change the map
+        CQSVM* vm = CQSEngine::GetVM();
+        for (const auto& pair : entries)
+        {
+            bool keep = true;
+            if (argCount > 1 && args[1].IsCallable() && vm)
+            {
+                const Value callArgs[2] = { Value::MakeString(pair.first), pair.second };
+                Value result;
+                if (!vm->Call(args[1], callArgs, 2, &result)) return Value::MakeNull();
+                keep = result.IsTruthy();
+            }
+            else if (argCount > 1 && args[1].IsList())
+            {
+                keep = false;
+                for (const Value& key : args[1].AsList()->Elements)
+                    keep = keep || (key.IsString() && key.AsString()->Value == pair.first);
+            }
+            if (keep) res->Entries[pair.first] = pair.second;
+        }
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::MapCount(int argCount, Value* args)
@@ -4036,7 +4081,8 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::TimeAddDays(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeFloat(0);
-        return Value::MakeFloat(DateUtils::AddDays(args[0].ToNumber(), args[1].ToNumber()));
+        // Seconds in, seconds out like the other Time functions (DateUtils works in milliseconds)
+        return Value::MakeFloat(DateUtils::AddDays(args[0].ToNumber() * 1000.0, args[1].ToNumber()) / 1000.0);
     }
     Value CQSNativeBridge::TimeDiffSeconds(int argCount, Value* args)
     {
@@ -4049,13 +4095,17 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     Value CQSNativeBridge::Mat4Create(int argCount, Value* args)
     {
-        auto* map = new CQSMapObject();
-        for(int i=0; i<16; i++) {
-            map->Entries["m"+std::to_string(i)] = Value::MakeFloat(i % 5 == 0 ? 1.0 : 0.0);
-        }
-        return Value::MakeObject(map);
+        // A list of 16 numbers like every other Mat4 function takes and returns (it used to be a map no other function accepted)
+        return Mat4ToValue(Math::Mat4Identity());
     }
-    Value CQSNativeBridge::Mat4Determinant(int argCount, Value* args) { return Value::MakeFloat(1.0); }
+    Value CQSNativeBridge::Mat4Determinant(int argCount, Value* args)
+    {
+        if (argCount < 1 || !args[0].IsList() || args[0].AsList()->Elements.size() < 16) return Value::MakeFloat(0.0);
+        glm::dmat4 m(1.0);
+        for (int i = 0; i < 16; ++i)
+            m[i / 4][i % 4] = args[0].AsList()->Elements[(size_t)i].ToNumber();
+        return Value::MakeFloat(glm::determinant(m));
+    }
 
 
     // ════════════════════════════════════════
@@ -4193,7 +4243,9 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::GeomClosestPointOnLine(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsMap() || !args[1].IsMap() || !args[2].IsMap()) return Value::MakeNull();
-        return args[0]; // Simplified point
+        const auto vec = [&](int i) { const Math::CQVec3 v = CQSMapToVec3(args[i].AsMap()); return glm::vec3(v.x, v.y, v.z); };
+        const glm::vec3 p = Math::ClosestPointOnLine(vec(0), vec(1), vec(2));
+        return Vec3ToValue(Math::CQVec3(p.x, p.y, p.z));
     }
 
     // ════════════════════════════════════════
@@ -4501,22 +4553,14 @@ namespace Conqueror::CQS
         if(argCount < 1 || !args[0].IsList()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = args[0].AsList()->Elements;
-        std::sort(res->Elements.begin(), res->Elements.end(), [](const Value& a, const Value& b) {
-            if(a.IsNumber() && b.IsNumber()) return a.ToNumber() < b.ToNumber();
-            if(a.IsString() && b.IsString()) return a.AsString()->Value < b.AsString()->Value;
-            return false;
-        });
+        std::stable_sort(res->Elements.begin(), res->Elements.end(), SortsBefore);
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::ListSortDescending(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsList()) return Value::MakeNull();
         auto* res = new CQSListObject();
         res->Elements = args[0].AsList()->Elements;
-        std::sort(res->Elements.begin(), res->Elements.end(), [](const Value& a, const Value& b) {
-            if(a.IsNumber() && b.IsNumber()) return a.ToNumber() > b.ToNumber();
-            if(a.IsString() && b.IsString()) return a.AsString()->Value > b.AsString()->Value;
-            return false;
-        });
+        std::stable_sort(res->Elements.begin(), res->Elements.end(), [](const Value& a, const Value& b) { return SortsBefore(b, a); });
         return Value::MakeObject(res);
     }
 
@@ -4653,7 +4697,9 @@ namespace Conqueror::CQS
     // =========================================================
 
     // ── JSON Serialization ──
-    static JSON::Value CQSValueToJSON(const Value& val) {
+    static JSON::Value CQSValueToJSON(const Value& val, int depth = 0) {
+        // A map or list that contains itself (entity.parent.child = entity) has no end
+        if (depth > 200) throw std::runtime_error("the value contains itself or is nested more than 200 levels deep");
         if (val.IsNull()) return JSON::Value::MakeNull();
         if (val.IsBool()) return JSON::Value::MakeBool(val.BoolVal);
         if (val.IsNumber()) return JSON::Value::MakeNumber(val.ToNumber());
@@ -4661,13 +4707,13 @@ namespace Conqueror::CQS
         if (val.IsList()) {
             std::vector<JSON::Value> list;
             auto* src = val.AsList();
-            for (auto& el : src->Elements) list.push_back(CQSValueToJSON(el));
+            for (auto& el : src->Elements) list.push_back(CQSValueToJSON(el, depth + 1));
             return JSON::Value::MakeList(list);
         }
         if (val.IsMap()) {
             std::unordered_map<std::string, JSON::Value> map;
             auto* src = val.AsMap();
-            for (auto& p : src->Entries) map[p.first] = CQSValueToJSON(p.second);
+            for (auto& p : src->Entries) map[p.first] = CQSValueToJSON(p.second, depth + 1);
             return JSON::Value::MakeMap(map);
         }
         return JSON::Value::MakeNull();
@@ -4920,7 +4966,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         int length = (int)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + length <= s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && length > 0 && (size_t)offset + (size_t)length <= s_Buffers[id].size()) {
             std::string str((char*)&s_Buffers[id][offset], length);
             return Value::MakeString(str);
         }
@@ -4990,7 +5036,7 @@ namespace Conqueror::CQS
 
     // ── Advanced Geometry 2D ──
     Value CQSNativeBridge::GeomBezierPoint2D(int argCount, Value* args) {
-        if (argCount < 5) return Value::MakeNull();
+        if (argCount < 5 || !AreMaps(args, 4)) return Value::MakeNull();
         double p0x = args[0].AsMap()->Entries["x"].ToNumber(), p0y = args[0].AsMap()->Entries["y"].ToNumber();
         double p1x = args[1].AsMap()->Entries["x"].ToNumber(), p1y = args[1].AsMap()->Entries["y"].ToNumber();
         double p2x = args[2].AsMap()->Entries["x"].ToNumber(), p2y = args[2].AsMap()->Entries["y"].ToNumber();
@@ -5003,7 +5049,7 @@ namespace Conqueror::CQS
         return Value::MakeObject(map);
     }
     Value CQSNativeBridge::GeomCatmullRomPoint2D(int argCount, Value* args) {
-        if (argCount < 5) return Value::MakeNull();
+        if (argCount < 5 || !AreMaps(args, 4)) return Value::MakeNull();
         double p0x = args[0].AsMap()->Entries["x"].ToNumber(), p0y = args[0].AsMap()->Entries["y"].ToNumber();
         double p1x = args[1].AsMap()->Entries["x"].ToNumber(), p1y = args[1].AsMap()->Entries["y"].ToNumber();
         double p2x = args[2].AsMap()->Entries["x"].ToNumber(), p2y = args[2].AsMap()->Entries["y"].ToNumber();
@@ -5021,6 +5067,7 @@ namespace Conqueror::CQS
         auto* list = args[0].AsList();
         if(list->Elements.empty()) return Value::MakeNull();
         for (auto& el : list->Elements) {
+            if (!el.IsMap()) return Value::MakeNull();
             sumX += el.AsMap()->Entries["x"].ToNumber();
             sumY += el.AsMap()->Entries["y"].ToNumber();
         }
@@ -5032,7 +5079,7 @@ namespace Conqueror::CQS
 
     // ── Advanced Geometry 3D ──
     Value CQSNativeBridge::GeomBezierPoint3D(int argCount, Value* args) {
-        if (argCount < 5) return Value::MakeNull();
+        if (argCount < 5 || !AreMaps(args, 4)) return Value::MakeNull();
         Math::CQVec3 p0 = { (float)args[0].AsMap()->Entries["x"].ToNumber(), (float)args[0].AsMap()->Entries["y"].ToNumber(), (float)args[0].AsMap()->Entries["z"].ToNumber() };
         Math::CQVec3 p1 = { (float)args[1].AsMap()->Entries["x"].ToNumber(), (float)args[1].AsMap()->Entries["y"].ToNumber(), (float)args[1].AsMap()->Entries["z"].ToNumber() };
         Math::CQVec3 p2 = { (float)args[2].AsMap()->Entries["x"].ToNumber(), (float)args[2].AsMap()->Entries["y"].ToNumber(), (float)args[2].AsMap()->Entries["z"].ToNumber() };
@@ -5047,7 +5094,7 @@ namespace Conqueror::CQS
         return Value::MakeObject(map);
     }
     Value CQSNativeBridge::GeomCatmullRomPoint3D(int argCount, Value* args) {
-        if (argCount < 5) return Value::MakeNull();
+        if (argCount < 5 || !AreMaps(args, 4)) return Value::MakeNull();
         Math::CQVec3 p0 = { (float)args[0].AsMap()->Entries["x"].ToNumber(), (float)args[0].AsMap()->Entries["y"].ToNumber(), (float)args[0].AsMap()->Entries["z"].ToNumber() };
         Math::CQVec3 p1 = { (float)args[1].AsMap()->Entries["x"].ToNumber(), (float)args[1].AsMap()->Entries["y"].ToNumber(), (float)args[1].AsMap()->Entries["z"].ToNumber() };
         Math::CQVec3 p2 = { (float)args[2].AsMap()->Entries["x"].ToNumber(), (float)args[2].AsMap()->Entries["y"].ToNumber(), (float)args[2].AsMap()->Entries["z"].ToNumber() };
@@ -5062,12 +5109,11 @@ namespace Conqueror::CQS
         return Value::MakeObject(map);
     }
     Value CQSNativeBridge::GeomClosestPointOnTriangle3D(int argCount, Value* args) {
-        // Mock fallback as Triangle intersection logic is highly complex, can be added to GeomUtils later
-        auto* map = new CQSMapObject();
-        map->Entries["x"] = Value::MakeFloat(0);
-        map->Entries["y"] = Value::MakeFloat(0);
-        map->Entries["z"] = Value::MakeFloat(0);
-        return Value::MakeObject(map);
+        if (argCount < 4 || !args[0].IsMap() || !args[1].IsMap() || !args[2].IsMap() || !args[3].IsMap()) return Value::MakeNull();
+        const auto vec = [&](int i) { const Math::CQVec3 v = CQSMapToVec3(args[i].AsMap()); return glm::vec3(v.x, v.y, v.z); };
+        const Math::Triangle triangle = { vec(1), vec(2), vec(3) };
+        const glm::vec3 p = Math::ClosestPointOnTriangle(vec(0), triangle);
+        return Vec3ToValue(Math::CQVec3(p.x, p.y, p.z));
     }
 
     // ── Game State/Save System ──
@@ -5215,8 +5261,7 @@ namespace Conqueror::CQS
     }
 
     Value CQSNativeBridge::GeomLineIntersection2D(int argCount, Value* args) {
-        (void)argCount;
-        if (argCount < 4) return Value::MakeNull();
+        if (argCount < 4 || !AreMaps(args, 4)) return Value::MakeNull();
         Math::CQVec2 p1 = { (float)args[0].AsMap()->Entries["x"].ToNumber(), (float)args[0].AsMap()->Entries["y"].ToNumber() };
         Math::CQVec2 p2 = { (float)args[1].AsMap()->Entries["x"].ToNumber(), (float)args[1].AsMap()->Entries["y"].ToNumber() };
         Math::CQVec2 p3 = { (float)args[2].AsMap()->Entries["x"].ToNumber(), (float)args[2].AsMap()->Entries["y"].ToNumber() };

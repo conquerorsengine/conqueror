@@ -988,14 +988,40 @@ namespace Conqueror
     {
         if (s_Config.DiscordWebhookURL.empty()) return;
         std::string url = s_Config.DiscordWebhookURL;
-        std::string safeMessage = message; 
-        
+        // The address is the only text that reaches the shell: no characters that end or expand a quoted argument
+        if (url.rfind("http", 0) != 0 || url.find_first_of("\"$`%\\ \t\r\n") != std::string::npos)
+        {
+            CQ_CORE_WARN("The webhook address is not a plain http(s) address; no alert was sent");
+            return;
+        }
         if constexpr (!Threads::Available)
             return;   // Web: no processes / shell
-        std::thread([url, safeMessage]() {
-            std::string payload = "{\"content\": \"**[Conqueror Engine Alert]** " + safeMessage + "\"}";
-            std::string curlCmd = "curl -s -H \"Content-Type: application/json\" -X POST -d '" + payload + "' " + url + " > /dev/null 2>&1";
-            Conqueror::RunShell(curlCmd.c_str());
+        std::string text;
+        for (const char c : "**[Conqueror Engine Alert]** " + message)
+        {
+            if (c == '"' || c == '\\') { text += '\\'; text += c; }
+            else if (c == '\n') text += "\\n";
+            else if ((unsigned char)c < 0x20) text += ' ';
+            else text += c;
+        }
+        std::thread([url, text]() {
+            // The message goes through a file: as a part of the command line a quote in it ended the argument and the rest ran as a command
+            static std::atomic<int> s_Count{ 0 };
+            std::error_code ec;
+            const std::filesystem::path file = std::filesystem::temp_directory_path(ec)
+                / ("cq_alert_" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "_" + std::to_string(s_Count++) + ".json");
+            {
+                std::ofstream out(file, std::ios::binary);
+                out << "{\"content\": \"" << text << "\"}";
+            }
+#ifdef _WIN32
+            const char* quiet = " >NUL 2>NUL";
+#else
+            const char* quiet = " >/dev/null 2>&1";
+#endif
+            const std::string command = "curl -s -H \"Content-Type: application/json\" -X POST --data-binary \"@" + file.string() + "\" \"" + url + "\"" + quiet;
+            Conqueror::RunShell(command.c_str());
+            std::filesystem::remove(file, ec);
         }).detach();
     }
 }

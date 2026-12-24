@@ -1,0 +1,17 @@
+# template: empty
+# A visual script saved before a function had a description keeps its links and values: its inputs were called "Arg 1", "Arg 2", now they have names (MathHypot a, b -> MathPow base, exponent).
+# hypot(3, 4) ^ 3 = 125
+wait 40
+content_drop "{dir}/assets/visual/OldPins.cqgraph"
+wait 10
+entity create Ball 0 0 0
+script add Ball Assets/OldPins.cqgraph
+play
+wait 30
+script expect Ball Out >124.9
+script expect Ball Out <125.1
+stop
+wait 10
+vs open Assets/OldPins.cqgraph
+vs expect_links 3
+quit

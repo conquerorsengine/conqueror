@@ -1,4 +1,5 @@
 #include "ImageUtils.h"
+#include <algorithm>
 #include <cmath>
 
 namespace Conqueror::Utils {
@@ -72,6 +73,7 @@ namespace Conqueror::Utils {
 
     void ImageUtils::BoxBlur(Image& img, int radius) {
         if (radius <= 0 || img.Pixels.empty()) return;
+        radius = std::min(radius, std::max(img.Width, img.Height));   // a larger one reads the same pixels
         std::vector<uint8_t> newPixels = img.Pixels;
         
         for (int y = 0; y < img.Height; y++) {

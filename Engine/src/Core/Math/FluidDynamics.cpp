@@ -7,7 +7,7 @@ namespace Conqueror::Math {
     float FluidDynamics::SPH_Poly6(const CQVec3& r, float h) {
         float rLenSq = r.x*r.x + r.y*r.y + r.z*r.z;
         float hSq = h*h;
-        if (rLenSq >= hSq || rLenSq == 0.0f) return 0.0f;
+        if (rLenSq >= hSq) return 0.0f;   // the kernel is largest at the distance 0 (a particle counts itself)
         
         float diff = hSq - rLenSq;
         float coeff = 315.0f / (64.0f * PI * std::pow(h, 9.0f));

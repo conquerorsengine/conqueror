@@ -512,6 +512,21 @@ class Exception
     // ════════════════════════════════════════
     //  Calls
     // ════════════════════════════════════════
+    // A C++ exception from a native function (a wrong size, out of memory) becomes an error the script can catch. It must not leave this
+    // function: the machine code of the JIT has no unwind information, so the exception would end the whole program
+    static Value CallNative(CQSVM& vm, CQSNativeFunctionObject* native, int argc, Value* args)
+    {
+        std::string message;
+        try
+        {
+            return native->Function(argc, args);
+        }
+        catch (const std::exception& e) { message = e.what(); }
+        catch (...) { message = "unknown error"; }
+        vm.ThrowError("NativeError: " + native->Name + "() failed: " + message);
+        return Value();
+    }
+
     bool CQSVM::CallValue(Value* base, int argc)
     {
         Value callee = base[0];
@@ -547,7 +562,7 @@ class Exception
                 }
                 m_StackTop = base + 1 + padded;
                 ++m_Stats.Calls;
-                Value r = native->Function(argc, base + 1);
+                Value r = CallNative(*this, native, argc, base + 1);
                 if (m_HasException)
                     return false;
                 base[0] = r;

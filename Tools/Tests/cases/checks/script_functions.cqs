@@ -1,0 +1,86 @@
+using nativebridge;
+// Script functions with a known answer. Each of these gave a wrong result before (or never returned)
+var failed = 0;
+var passed = 0;
+func Check(name, ok, got)
+{
+    if (ok) { passed = passed + 1; }
+    else { failed = failed + 1; LogError("REGRESSION script function " + name + " gave " + str(got)); }
+}
+func Near(a, b) { return MathAbs(a - b) < 0.001; }
+func Is(name, got, want) { Check(name, got != null && Near(got, want), got); }
+func IsText(name, got, want) { Check(name, str(got) == want, got); }
+
+// Colours: the hue is in degrees like in ColorRGBToHSV
+var hsl = ColorRGBToHSL({ r: 0, g: 1, b: 0, a: 1 });
+Is("ColorRGBToHSL h", hsl.h, 120);
+var rgb = ColorHSLToRGB({ h: 120, s: 1, l: 0.5, a: 1 });
+Check("ColorHSLToRGB", Near(rgb.r, 0) && Near(rgb.g, 1) && Near(rgb.b, 0), rgb);
+Is("ColorDarken", ColorDarken({ r: 0.5, g: 0.5, b: 0.5, a: 1 }, 0.2).r, 0.3);
+// Time: seconds in, seconds out
+Is("TimeAddDays", TimeAddDays(1000, 2), 1000 + 2 * 86400);
+// Matrices are lists of 16 numbers
+Is("Mat4Create", len(Mat4Create()), 16);
+Is("Mat4Determinant identity", Mat4Determinant(Mat4Identity()), 1);
+Is("Mat4Determinant scale", Mat4Determinant(Mat4Scale(Mat4Create(), { x: 2, y: 3, z: 4 })), 24);
+Is("LinearAlgebraDeterminant", LinearAlgebraDeterminant([[2, 0], [0, 5]]), 10);
+// Closest points: beside the line / the triangle the nearest end, edge or corner counts
+var onLine = GeomClosestPointOnLine({ x: 3, y: 4, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
+Check("GeomClosestPointOnLine", Near(onLine.x, 3) && Near(onLine.y, 0), onLine);
+var pastEnd = GeomClosestPointOnLine({ x: 30, y: 4, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
+Check("GeomClosestPointOnLine end", Near(pastEnd.x, 10) && Near(pastEnd.y, 0), pastEnd);
+var a = { x: 0, y: 0, z: 0 };
+var b = { x: 4, y: 0, z: 0 };
+var c = { x: 0, y: 4, z: 0 };
+var inside = GeomClosestPointOnTriangle3D({ x: 1, y: 1, z: 7 }, a, b, c);
+Check("GeomClosestPointOnTriangle3D inside", Near(inside.x, 1) && Near(inside.y, 1) && Near(inside.z, 0), inside);
+var corner = GeomClosestPointOnTriangle3D({ x: -2, y: -3, z: 1 }, a, b, c);
+Check("GeomClosestPointOnTriangle3D corner", Near(corner.x, 0) && Near(corner.y, 0) && Near(corner.z, 0), corner);
+var edge = GeomClosestPointOnTriangle3D({ x: 4, y: 4, z: 0 }, a, b, c);
+Check("GeomClosestPointOnTriangle3D edge", Near(edge.x, 2) && Near(edge.y, 2) && Near(edge.z, 0), edge);
+// A filter is a function or a list of keys
+var kept = MapFilter({ wood: 5, stone: 0, iron: 2 }, (key, value) => value > 0);
+Check("MapFilter function", MapSize(kept) == 2 && MapHasKey(kept, "wood") && !MapHasKey(kept, "stone"), kept);
+Is("MapFilter keys", MapSize(MapFilter({ wood: 5, stone: 0, iron: 2 }, ["iron"])), 1);
+// The minimum of (x - 3)^2 + (y + 1)^2
+var low = MathGradientDescent([0, 0], (p) => (p[0] - 3) * (p[0] - 3) + (p[1] + 1) * (p[1] + 1), 0.1, 500);
+Check("MathGradientDescent", MathAbs(low[0] - 3) < 0.01 && MathAbs(low[1] + 1) < 0.01, low);
+// Lists of texts: every text counted as equal to every other one
+IsText("ListDifference", ListJoin(ListDifference(["a", "b", "c"], ["b"]), ","), "a,c");
+IsText("ListIntersection", ListJoin(ListIntersection(["a", "b", "c"], ["c", "x"]), ","), "c");
+IsText("ListUnion", ListJoin(ListUnion(["a", "b"], ["b", "c"]), ","), "a,b,c");
+IsText("ListWithout", ListJoin(ListWithout(["a", "b", "a"], "a"), ","), "b");
+Is("ListLastIndexOf", ListLastIndexOf(["a", "b", "a", "c"], "a"), 2);
+Is("ListLastIndexOf missing", ListLastIndexOf(["a", "b"], "x"), -1);
+IsText("ListSortAscending mixed", ListJoin(ListSortAscending(["b", 2, "a", 1]), ","), "1,2,a,b");
+IsText("ListSortDescending", ListJoin(ListSortDescending([1, 3, 2]), ","), "3,2,1");
+// Numbers
+Is("MathPrimeFactors 0", len(MathPrimeFactors(0)), 0);
+Is("MathPrimeFactors 12", len(MathPrimeFactors(12)), 3);
+Is("MathLCM", MathLCM(4, 6), 12);
+Is("MathFactorial", MathFactorial(5), 120);
+IsText("StringPadLeft negative", StringPadLeft("ab", -5, "*"), "ab");
+IsText("StringPadLeft", StringPadLeft("ab", 4, "*"), "**ab");
+// JSON: numbers keep their value, \u codes and exponents are read (a web service sends both)
+Is("JSON small number", JSONParse(JSONStringify({ v: 0.0000001234 })).v * 10000000000, 1234);
+Check("JSON exact number", JSONParse(JSONStringify([1.0 / 3.0]))[0] == 1.0 / 3.0, JSONStringify([1.0 / 3.0]));
+IsText("JSON plain numbers", JSONStringify([1, 0.5, -20]), "[1, 0.5, -20]");
+var web = JSONParse("{\"a\": 1e3, \"b\": 2.5E-1, \"c\": \"G\\u00fcn\", \"d\": \"\\ud83d\\ude00\", \"e\": [7]}");
+Is("JSON exponent", web.a, 1000);
+Is("JSON negative exponent", web.b, 0.25);
+IsText("JSON letter code", web.c, "Gün");
+Is("JSON emoji", EncodeUTF8Length(web.d), 4);
+Is("JSON after them", web.e[0], 7);
+Check("JSON deep text", JSONParse(StringRepeat("[", 100000)) != 5, "");
+var loop = { name: "loop" };
+MapSet(loop, "self", loop);
+var circle = "";
+try { JSONStringify(loop); } catch (e) { circle = str(e); }
+Check("JSONStringify of a map in itself", StringContains(circle, "contains itself"), circle);
+// A failing function is an error the script can catch; the engine keeps running
+var caught = "";
+try { SamplePoissonDisk2D(0.0001, { x: 1000, y: 1000 }); } catch (e) { caught = str(e); }
+Check("SamplePoissonDisk2D error", StringContains(caught, "SamplePoissonDisk2D"), caught);
+
+LogInfo("REGRESSION script functions passed=" + passed + " failed=" + failed);
+if (failed == 0 && passed == 41) { CreateEntity("ScriptFunctions_OK"); }

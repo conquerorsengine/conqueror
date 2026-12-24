@@ -1,7 +1,9 @@
 #include "CQSNativeBridge.h"
 #include "Core/Utils/Threads.h"
 #include "CQSVM.h"
+#include "CQSEngine.h"
 #include <ctime>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 #include <atomic>
@@ -103,7 +105,7 @@ namespace Conqueror::CQS
     // ── Complex Math ──
     Value CQSNativeBridge::ComplexAdd(int argCount, Value* args)
     {
-        if(argCount<2) return Value::MakeNull();
+        if(argCount<2 || !args[0].IsMap() || !args[1].IsMap()) return Value::MakeNull();
         Math::CQComplex a = { (float)args[0].AsMap()->Entries["real"].ToNumber(), (float)args[0].AsMap()->Entries["imag"].ToNumber() };
         Math::CQComplex b = { (float)args[1].AsMap()->Entries["real"].ToNumber(), (float)args[1].AsMap()->Entries["imag"].ToNumber() };
         Math::CQComplex r = Math::ComplexMath::Add(a,b);
@@ -115,7 +117,7 @@ namespace Conqueror::CQS
 
     Value CQSNativeBridge::ComplexExp(int argCount, Value* args)
     {
-        if(argCount<1) return Value::MakeNull();
+        if(argCount<1 || !args[0].IsMap()) return Value::MakeNull();
         Math::CQComplex c = { (float)args[0].AsMap()->Entries["real"].ToNumber(), (float)args[0].AsMap()->Entries["imag"].ToNumber() };
         Math::CQComplex r = Math::ComplexMath::Exp(c);
         auto* m = new CQSMapObject();
@@ -155,6 +157,10 @@ namespace Conqueror::CQS
         if(argCount<2) return Value::MakeNull();
         float radius = (float)args[0].ToNumber();
         Math::CQVec2 region = GetVec2Arg(args,1);
+        // The points are looked up in a grid with cells of radius / sqrt(2)
+        if(!(radius > 0.0f) || !(region.x > 0.0f) || !(region.y > 0.0f)) return Value::MakeObject(new CQSListObject());
+        if(2.0 * region.x * region.y / ((double)radius * radius) > 1.0e7)
+            throw std::length_error("the radius is too small for the size of the area");
         auto pts = Math::Sampling::PoissonDiskSampling2D(radius, region);
         auto* list = new CQSListObject();
         for(const auto& p: pts){
@@ -397,9 +403,9 @@ namespace Conqueror::CQS
         }
         
         if (successCount == 3) {
-            return Value::MakeString("Multi-Threading Testi Basarili! Cokme Yasanmadi.");
+            return Value::MakeString("Passed: three threads used the random numbers at the same time.");
         }
-        return Value::MakeString("Basarisiz!");
+        return Value::MakeString("Failed: a thread did not finish.");
     }
 
     // ════════════════════════════════════════
@@ -621,7 +627,7 @@ namespace Conqueror::CQS
 
     Value CQSNativeBridge::TransformHierarchyCalcGlobal(int argCount, Value* args)
     {
-        if(argCount < 2 || !args[0].IsList() || !args[1].IsList()) return Value::MakeNull();
+        if(argCount < 2 || !args[0].IsList() || !args[1].IsList() || args[0].AsList()->Elements.size() < 16 || args[1].AsList()->Elements.size() < 16) return Value::MakeNull();
         Math::CQMat4 g, l;
         for(int i=0; i<16; ++i) g[i] = (float)args[0].AsList()->Elements[i].ToNumber();
         for(int i=0; i<16; ++i) l[i] = (float)args[1].AsList()->Elements[i].ToNumber();
@@ -633,7 +639,7 @@ namespace Conqueror::CQS
 
     Value CQSNativeBridge::TransformPoint(int argCount, Value* args)
     {
-        if(argCount < 2 || !args[0].IsList()) return Value::MakeNull();
+        if(argCount < 2 || !args[0].IsList() || args[0].AsList()->Elements.size() < 16) return Value::MakeNull();
         Math::CQMat4 m;
         for(int i=0; i<16; ++i) m[i] = (float)args[0].AsList()->Elements[i].ToNumber();
         Math::CQVec3 p = GetVec3Arg(args, 1);
@@ -686,6 +692,7 @@ namespace Conqueror::CQS
         }
         int degree = (int)args[1].ToNumber();
         float t = (float)args[2].ToNumber();
+        if(degree < 1) return Value::MakeNull();
         glm::vec3 r = Math::BSpline::Interpolate(pts, degree, t);
         return CreateVec3Map({r.x, r.y, r.z});
     }
@@ -722,6 +729,8 @@ namespace Conqueror::CQS
                 }
             }
         }
+        for(const auto& row : mat)
+            if(row.size() != mat.size()) return Value::MakeNull();   // only a square matrix has a determinant
         return Value::MakeFloat(Math::LinearAlgebra::Determinant(mat));
     }
 
@@ -751,6 +760,8 @@ namespace Conqueror::CQS
         }
         float u = (float)args[1].ToNumber();
         float v = (float)args[2].ToNumber();
+        for(const auto& row : controlPoints)
+            if(row.size() != controlPoints[0].size()) return Value::MakeNull();   // every row needs the same number of points
         Math::CQVec3 pt = Math::Surface::BezierSurface(controlPoints, u, v);
         return CreateVec3Map(pt);
     }
@@ -759,7 +770,8 @@ namespace Conqueror::CQS
     {
         if(argCount < 1) return Value::MakeNull();
         int size = (int)args[0].ToNumber();
-        auto win = Math::SignalProcessing::WindowHamming(size);
+        if(size < 1) return Value::MakeObject(new CQSListObject());
+        auto win = size == 1 ? std::vector<double>{ 1.0 } : Math::SignalProcessing::WindowHamming(size);
         auto* res = new CQSListObject();
         for(double v : win) {
             res->Elements.push_back(Value::MakeFloat(v));
@@ -799,21 +811,35 @@ namespace Conqueror::CQS
 
     Value CQSNativeBridge::MathGradientDescent(int argCount, Value* args)
     {
-        // For simplicity in script, we'll mock a simple function f(x, y) = x^2 + y^2
-        // We will just do a mock test or a specific fixed function for the bridge test
-        // real implementation would require script callbacks, which is complex for now.
-        // Let's just return a successful vector.
+        // MathGradientDescent(start, function = sum of squares, learningRate = 0.01, iterations = 1000): the function takes the list of
+        // coordinates and returns the value to make as small as possible
         if(argCount < 1 || !args[0].IsList()) return Value::MakeNull();
         std::vector<double> start;
         for(auto& v : args[0].AsList()->Elements) start.push_back(v.ToNumber());
-        
-        auto func = [](const std::vector<double>& p) {
+        const double rate = argCount > 2 && args[2].IsNumber() ? args[2].ToNumber() : 0.01;
+        const int iterations = argCount > 3 && args[3].IsNumber() ? std::clamp((int)args[3].ToNumber(), 1, 1000000) : 1000;
+        CQSVM* vm = CQSEngine::GetVM();
+        const Value function = argCount > 1 ? args[1] : Value();
+        CQSNoGCScope noGC;
+        bool failed = false;
+        auto func = [&](const std::vector<double>& p) {
             double sum = 0;
-            for(double x : p) sum += x * x; // simple parabola
+            if (function.IsCallable() && vm)
+            {
+                if (failed) return 0.0;
+                auto* point = new CQSListObject();
+                for (double x : p) point->Elements.push_back(Value::MakeFloat(x));
+                const Value arg = Value::MakeObject(point);
+                Value result;
+                failed = !vm->Call(function, &arg, 1, &result);
+                return failed ? 0.0 : result.ToNumber();
+            }
+            for(double x : p) sum += x * x;
             return sum;
         };
-        
-        auto result = Math::NumericalAnalysis::GradientDescent(func, start);
+
+        auto result = Math::NumericalAnalysis::GradientDescent(func, start, rate, iterations);
+        if (failed) return Value::MakeNull();
         auto* res = new CQSListObject();
         for(double v : result) res->Elements.push_back(Value::MakeFloat(v));
         return Value::MakeObject(res);
@@ -916,6 +942,7 @@ namespace Conqueror::CQS
         int deg = (int)args[3].ToNumber();
         float t = (float)args[4].ToNumber();
         
+        if(deg < 1 || (size_t)deg >= cps.size()) return Value::MakeNull();
         glm::vec3 res = Math::NURBS::Interpolate(cps, w, k, deg, t);
         return CreateVec3Map({res.x, res.y, res.z});
     }
@@ -988,6 +1015,7 @@ namespace Conqueror::CQS
         for(auto& val : args[0].AsList()->Elements) grid.push_back((int)val.ToNumber());
         int w = (int)args[1].ToNumber();
         int h = (int)args[2].ToNumber();
+        if(w <= 0 || h <= 0 || (size_t)w * (size_t)h > grid.size()) return Value::MakeNull();
         auto next = Math::CellularAutomata::ConwayStep(grid, w, h);
         auto* list = new CQSListObject();
         for(int cell : next) list->Elements.push_back(Value::MakeInt(cell));
@@ -1005,6 +1033,7 @@ namespace Conqueror::CQS
             data.push_back({r, i});
         }
         bool invert = args[1].IsBool() ? args[1].AsBool() : (args[1].ToNumber() != 0.0);
+        if(data.empty() || (data.size() & (data.size() - 1)) != 0) return Value::MakeNull();   // the length has to be a power of two
         Math::FourierTransforms::FFT(data, invert);
         auto* list = new CQSListObject();
         for(auto& c : data) {

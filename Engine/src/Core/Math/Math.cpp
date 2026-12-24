@@ -306,10 +306,27 @@ namespace Conqueror::Math
 
     glm::vec3 ClosestPointOnTriangle(const glm::vec3& point, const Triangle& triangle)
     {
-        Plane plane(triangle.GetNormal(), triangle.V0);
-        glm::vec3 p = ClosestPointOnPlane(point, plane);
-        if (PointInTriangle(p, triangle)) return p;
-        return p; 
+        // The region of the triangle's plane the point projects into (a corner, an edge, the inside) decides (Ericson, Real-Time Collision
+        // Detection 5.1.5). It used to return the projection onto the plane for points beside the triangle too
+        const glm::vec3 &a = triangle.V0, &b = triangle.V1, &c = triangle.V2;
+        const glm::vec3 ab = b - a, ac = c - a, ap = point - a;
+        const float d1 = glm::dot(ab, ap), d2 = glm::dot(ac, ap);
+        if (d1 <= 0.0f && d2 <= 0.0f) return a;
+        const glm::vec3 bp = point - b;
+        const float d3 = glm::dot(ab, bp), d4 = glm::dot(ac, bp);
+        if (d3 >= 0.0f && d4 <= d3) return b;
+        const float vc = d1 * d4 - d3 * d2;
+        if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) return a + ab * (d1 / (d1 - d3));
+        const glm::vec3 cp = point - c;
+        const float d5 = glm::dot(ab, cp), d6 = glm::dot(ac, cp);
+        if (d6 >= 0.0f && d5 <= d6) return c;
+        const float vb = d5 * d2 - d1 * d6;
+        if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) return a + ac * (d2 / (d2 - d6));
+        const float va = d3 * d6 - d5 * d4;
+        if (va <= 0.0f && d4 - d3 >= 0.0f && d5 - d6 >= 0.0f) return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+        const float sum = va + vb + vc;
+        if (sum == 0.0f) return a;   // a triangle without an area
+        return a + ab * (vb / sum) + ac * (vc / sum);
     }
 
     glm::vec3 ClosestPointOnLine(const glm::vec3& point, const glm::vec3& lineStart, const glm::vec3& lineEnd)

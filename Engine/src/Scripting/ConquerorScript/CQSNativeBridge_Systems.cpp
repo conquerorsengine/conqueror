@@ -243,7 +243,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::GetGamepadRightTrigger(int argCount, Value* args) { return Value::MakeFloat(Input::GetGamepadRightTrigger(GamepadPad(argCount, args))); }
     Value CQSNativeBridge::SetGamepadVibration(int argCount, Value* args)
     {
-        if (argCount >= 2) Input::SetGamepadVibration((float)args[0].ToNumber(), (float)args[1].ToNumber(), 0);
+        if (argCount >= 2) Input::SetGamepadVibration((float)args[0].ToNumber(), (float)args[1].ToNumber(), argCount > 2 && args[2].IsNumber() ? (int)args[2].ToNumber() : 0);
         return Value::MakeNull();
     }
 

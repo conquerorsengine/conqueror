@@ -1,0 +1,145 @@
+using nativebridge;
+// Every function without side effects, called with values it does not expect: nothing may end the program. A function may return
+// anything or fail with an error the script can catch
+var calls = 0;
+var errors = 0;
+var answers = 0;   // calls that gave something else than null: proof that the functions really ran
+// New for every round: ListPop, MapClear and others change what they get
+func Values() { return [null, true, -1, 0, 3, 2.5, "", "abc", [], [1, 2, 3], ["a", null, {}], [[1], [1, 2]], {}, { x: 1, y: "2" }]; }
+func One(f, count, i)
+{
+    var values = Values();
+    // the arguments are taken from the list with different steps, so that every call has another mix
+    var n = len(values);
+    var a = values[i % n];
+    var b = values[(i * 3 + 1) % n];
+    var c = values[(i * 5 + 2) % n];
+    var d = values[(i * 9 + 3) % n];
+    var e = values[(i * 11 + 4) % n];
+    var g = values[(i * 13 + 5) % n];
+    calls = calls + 1;
+    var r = null;
+    try
+    {
+        if (count == 0) { r = f(); }
+        if (count == 1) { r = f(a); }
+        if (count == 2) { r = f(a, b); }
+        if (count == 3) { r = f(a, b, c); }
+        if (count == 4) { r = f(a, b, c, d); }
+        if (count == 5) { r = f(a, b, c, d, e); }
+        if (count == 6) { r = f(a, b, c, d, e, g); }
+        if (count == 7) { r = f(a, b, c, d, e, g, a); }
+        if (count == 8) { r = f(a, b, c, d, e, g, a, b); }
+        if (count == 9) { r = f(a, b, c, d, e, g, a, b, c); }
+    }
+    catch (error) { errors = errors + 1; }
+    if (r != null) { answers = answers + 1; }
+}
+func Try(count, functions)
+{
+    for (f in functions)
+    {
+        for (i in range(0, 42)) { One(f, count, i); }
+        // the right number of arguments, all of the same kind
+        for (v in Values())
+        {
+            calls = calls + 1;
+            var r = null;
+            try
+            {
+                if (count == 1) { r = f(v); }
+                if (count == 2) { r = f(v, v); }
+                if (count == 3) { r = f(v, v, v); }
+                if (count == 4) { r = f(v, v, v, v); }
+                if (count == 5) { r = f(v, v, v, v, v); }
+                if (count == 6) { r = f(v, v, v, v, v, v); }
+            }
+            catch (error) { errors = errors + 1; }
+            if (r != null) { answers = answers + 1; }
+        }
+    }
+}
+Try(0, [
+    DateNow, TimeNow, EnvGetOS, EnvGetProcessorCount, RandUUID, RandColor, RandomColor, RandInUnitSphere, RandInUnitCircle,
+    RandomUnitVec2, RandomUnitVec3, QuatIdentity, Mat3Create, Mat3Identity, Mat4Create, Mat4Identity
+]);
+Try(1, [
+    StringLength, StringToUpper, StringToLower, StringTrim, StringTrimLeft, StringTrimRight, StringIsAlpha, StringIsDigit, StringIsAlnum,
+    StringIsAlphaNumeric, StringIsNumeric, StringReverse, StringCapitalize, StringTitle, StringToTitleCase, StringSwapCase,
+    StringFromCharCode, StringIsWhitespace, StringIsLowerCase, StringIsUpperCase, StringIsAscii, StringCountWords, StringReverseWords,
+    CharToCode, CodeToChar, EncodeUTF8Length, BinaryToDecimal, DecimalToBinary, HexToDecimal, DecimalToHex, Rot13, ROT13, ListClear,
+    ListSize, ListReverse, ListReverseInPlace, ListShuffle, ListMin, ListMax, ListSum, ListAverage, ListProduct, ListSort,
+    ListSortAscending, ListSortDescending, ListFlatten, ListUnique, ListPop, ListPopBack, ListPopFront, ListCompact, MapKeys, MapValues,
+    MapEntries, MapToList, MapSize, MapCount, MapClear, MapInvert, MapClone, MapIsEmpty, IsNumber, IsString, IsInt, IsFloat, IsBool,
+    IsNull, IsList, IsMap, ToInt, ToFloat, ToString, ToBool, ToStringNative, ToNumberNative, ParseInt, ParseFloat, TypeOf, JSONStringify,
+    JSONParse, BitNot, BitCount, DateGetYear, DateGetMonth, DateGetDay, DateGetHours, DateGetMinutes, DateGetSeconds, DateGetDayOfWeek,
+    DateGetDayOfYear, DateIsLeapYear, TimeIsLeapYear, Base64Encode, Base64Decode, HexEncode, HexDecode, URLEncode, URLDecode, URLGetHost,
+    URLGetProtocol, URLGetPath, URLGetQuery, CryptoBase32Encode, CryptoBase32Decode, CryptoMD5, CryptoSHA1, CryptoSHA256, CryptoCRC32,
+    CryptoAdler32, HashMD5Fallback, HashSHA1Fallback, HashSHA256Fallback, HashCRC32, CompressRLE, DecompressRLE, CompressLZ77,
+    DecompressLZ77, BufferCreate, BufferToBase64, BufferFromBase64, RandomChoice, RandomShuffleList, MathSign, MathTrunc, MathCeil,
+    MathCbrt, MathExp, MathExpm1, MathLog, MathLog10, MathLog2, MathLog1p, MathTan, MathAsin, MathAcos, MathAtan, MathSinh, MathCosh,
+    MathTanh, MathAsinh, MathAcosh, MathAtanh, MathDegToRad, MathRadToDeg, MathRadians, MathDegrees, MathNormalizeAngle, MathClamp01,
+    MathFactorial, MathIsPrime, MathPrimeFactors, MathSumOfSquares, MathVariance, MathStandardDeviation, MathMedian, EaseInQuad,
+    EaseOutQuad, EaseInOutQuad, EaseInCubic, EaseOutCubic, EaseInOutCubic, EaseInSine, EaseOutSine, EaseInOutSine, EaseInExpo,
+    EaseOutExpo, EaseInOutExpo, EaseInElastic, EaseOutElastic, EaseInBounce, EaseOutBounce, NoiseHash, NoiseFade, NoisePerlin1D, StatMean,
+    StatMode, StatRange, StatGeometricMean, StatHarmonicMean, StatRootMeanSquare, MLCalculateMean, MLCalculateVariance,
+    MLCalculateStandardDeviation, ColorHexToRGB, ColorToGrayscale, ColorRGBToHSV, ColorHSVToRGB, ColorRGBToHSL, ColorHSLToRGB, RGBtoOKLAB,
+    Vec2Normalize, QuatNormalize, QuatConjugate, QuatInverse, QuatToEuler, QuatLength, Mat3Determinant, Mat3Transpose, Mat4Inverse,
+    Mat4Transpose, Mat4Determinant, LinearAlgebraDeterminant, GeomPolygonArea, CompGeomPolygonArea3D, GeomPolygonCentroid,
+    GeomConvexHull2D, GeomEarClipTriangulate, MathDelaunayTriangulate, MathComputeMinimalBoundingSphere, MathSignalDCT,
+    SignalWindowHamming, ComplexExp
+]);
+Try(2, [
+    StringIndexOf, StringLastIndexOf, StringSplit, StringStartsWith, StringEndsWith, StringContains, StringCount, StringRepeat,
+    StringCharAt, StringCharCodeAt, StringLeft, StringRight, StringRemovePrefix, StringRemoveSuffix, StringCenter, StringLJust,
+    StringRJust, StringZFill, StringExpandTabs, StringJoin, RegexIsMatch, RegexMatch, PatternMatch, PatternSearch, PatternExtract,
+    ListAdd, ListRemoveAt, ListContains, ListIndexOf, ListLastIndexOf, ListJoin, ListCount, ListCountValue, ListFill, ListRepeat,
+    ListPushFront, ListChunk, ListDifference, ListIntersection, ListUnion, ListWithout, ListDrop, ListTake, ListRotate, ListZip, SetUnion,
+    SetIntersection, SetDifference, SetIsSubset, SetIsSuperset, MapGet, MapHasKey, MapHasValue, MapRemove, MapFromLists, MapMerge,
+    MapFilter, BitAnd, BitOr, BitXor, BitShiftLeft, BitShiftRight, BitToggle, BitCheck, DateFormat, DateDiffSeconds, TimeFormatDate,
+    TimeDaysInMonth, TimeAddDays, TimeDiffSeconds, CryptoHashCombine, CryptoRC4, MathHashMurmur3, BufferReadInt8, BufferReadInt32,
+    BufferReadFloat, ImageCreate, ImageBoxBlur, RandGaussian, RandomGaussian, RandomRange, MathPow, MathHypot, MathFmod, MathAtan2,
+    MathPingPong, MathRepeat, MathGCD, MathLCM, MathEvalExpression, MathEvaluateEasing, WaveSine, WaveSquare, WaveSawtooth, WaveTriangle,
+    NoiseGrad1D, MLKMeansCluster, MLLinearRegression, ColorDarken, ColorLighten, ColorSaturate, ColorDesaturate, ColorBlendMultiply,
+    ColorBlendScreen, ColorBlendOverlay, MakeVec2, Vec2Create, Vec2Add, Vec2Sub, Vec2Dot, Vec2Distance, Vec2Angle, Vec3Add, Vec3Sub,
+    Vec3Mul, Vec3Div, Vec3Dot, Vec3Cross, Vec3Reflect, Vec3Project, Vec3Angle, QuatMultiply, QuatFromAxisAngle, QuatDot, QuatRotateVec3,
+    DualQuatFromTR, Mat3Multiply, Mat4Translate, Mat4Scale, Mat4Multiply, TransformHierarchyCalcGlobal, TransformPoint,
+    MathTensorOuterProduct, GeomDistance3D, GeomDistanceSquared3D, GeomPointInPolygon, MathRayCapsuleIntersect, SamplePoissonDisk2D,
+    MathDiffGeomCurvature, PhysMathKineticEnergy, PhysMathMomentum, PhysMathProjectileRange, PhysMathSpringForce, MathFluidSPHPoly6,
+    DSPConvolve1D, MathFourierFFT, ComplexAdd, MathGeometricAlgebraMultivectorMul, MathSHEvaluateLight
+]);
+Try(3, [
+    StringSubstring, StringReplace, StringPadLeft, StringPadRight, StringSlice, RegexReplace, PatternReplace, ListInsert, ListInsertAt,
+    ListSwap, ListSlice, ListPad, MapSet, MapDefaultGet, BufferWriteInt8, BufferWriteInt32, BufferWriteFloat, BufferWriteString,
+    BufferReadString, ImageGetPixel, MathSmoothStep, MathWrap, MathRGBToHSL, MathHSLToRGB, WavePulse, NoiseFBM1D, MathStatNormalPDF,
+    ColorRGBToHex, ColorLerp, ColorBlend, ColorInvert, ColorBrightness, ColorGrayscale, ColorLuminance, ColorToHSL, ColorFromHSL,
+    ColorToCMYK, MakeVec3, Vec3Create, Vec3Lerp, QuatFromEuler, QuatSlerp, Mat4Rotate, Mat4LookAt, TransformGetLocalMatrix,
+    GeomPointInSphere, GeomPointInAABB3D, GeomTriangleArea3D, GeomTriangleNormal, GeomClosestPointOnLine, MathTopologyEuler,
+    BSplineInterpolate, SurfaceBezier, PhysMathGravityForce, PhysMathTerminalVelocity, PhysMathComputeBuoyancyForce, MathSolveFABRIK,
+    MathGraphDijkstra, MathMarkovNextState, MathCellularConway, MathFractalMandelbrot
+]);
+Try(4, [
+    MathBezierQuad, ColorFromCMYK, QuatCreate, Mat4Perspective, GeomDistance2D, GeomAngleBetween, GeomSphereIntersect,
+    GeomAABBIntersect2D, GeomAABBIntersect3D, GeomLineIntersect2D, GeomLineIntersection2D, GeomRayCircleIntersect2D,
+    GeomRaySphereIntersect, GeomRayAABBIntersect, GeomClosestPointOnTriangle3D, MathVoronoiLloydRelax, PhysMathComputeDragForce,
+    PhysMathExplicitEuler, PhysMathSemiImplicitEuler, PhysMathVelocityVerlet, PhysMathRK4, MathSpatialCrossMotion, MathGradientDescent
+]);
+Try(5, [
+    MathRemap, MathBezierCubic, MathCatmullRom, MathHermite, MathSphericalHaversine, GeomBezierPoint2D, GeomBezierPoint3D,
+    GeomCatmullRomPoint2D, GeomCatmullRomPoint3D, MathCurveNURBS, HermiteTangent, PhysMathComputeMagnusForce,
+    PhysMathSolveDistanceConstraint, MathFuzzyTrapezoid
+]);
+Try(6, [
+    Mat4Ortho, GeomPointInRect, GeomCircleIntersect, GeomTriangleTriangleIntersect3D, PhysMathResolveElasticCollision
+]);
+Try(7, [
+    ImageSetPixel
+]);
+Try(8, [
+    ImageDrawCircle, GeomAABBIntersect
+]);
+Try(9, [
+    ImageDrawLine
+]);
+LogInfo("REGRESSION script functions with wrong arguments: calls=" + calls + " errors=" + errors + " answers=" + answers);
+if (calls > 20000 && answers > 5000) { CreateEntity("ScriptFunctions_Alive"); }

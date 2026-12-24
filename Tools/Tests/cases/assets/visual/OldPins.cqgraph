@@ -1,0 +1,71 @@
+{
+ "name": "OldPins",
+ "nextId": 9,
+ "variables": [
+  {
+   "name": "Out",
+   "type": "number",
+   "default": "0",
+   "public": true
+  }
+ ],
+ "nodes": [
+  {
+   "id": 1,
+   "type": "event.start",
+   "x": 0,
+   "y": 0
+  },
+  {
+   "id": 2,
+   "type": "native.MathPow",
+   "x": 250,
+   "y": 150,
+   "defaults": {
+    "Arg 2": "3"
+   }
+  },
+  {
+   "id": 3,
+   "type": "native.MathHypot",
+   "x": 0,
+   "y": 200,
+   "defaults": {
+    "Arg 1": "3",
+    "Arg 2": "4"
+   }
+  },
+  {
+   "id": 4,
+   "type": "var.set",
+   "x": 500,
+   "y": 0,
+   "properties": {
+    "Variable": "Out"
+   }
+  }
+ ],
+ "links": [
+  {
+   "id": 5,
+   "from": 1,
+   "fromPin": "Then",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "id": 6,
+   "from": 3,
+   "fromPin": "Result",
+   "to": 2,
+   "toPin": "Arg 1"
+  },
+  {
+   "id": 7,
+   "from": 2,
+   "fromPin": "Result",
+   "to": 4,
+   "toPin": "Value"
+  }
+ ]
+}

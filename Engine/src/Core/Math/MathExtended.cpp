@@ -1,5 +1,6 @@
 #include "MathExtended.h"
 #include <cmath>
+#include <cstdint>
 #include <algorithm>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtc/quaternion.hpp>
@@ -106,6 +107,7 @@ namespace Conqueror::Math
     int64_t Factorial(int64_t n)
     {
         if (n < 0) return 0;
+        if (n > 20) return INT64_MAX;   // 21! does not fit into 64 bits
         int64_t result = 1;
         for (int64_t i = 2; i <= n; ++i) result *= i;
         return result;
@@ -132,12 +134,13 @@ namespace Conqueror::Math
     int64_t LCM(int64_t a, int64_t b)
     {
         if (a == 0 || b == 0) return 0;
-        return std::abs(a * b) / GCD(a, b);
+        return std::abs(a / GCD(a, b) * b);   // dividing first keeps the product small
     }
 
     std::vector<int64_t> PrimeFactors(int64_t n) {
         std::vector<int64_t> factors;
         n = std::abs(n);
+        if (n == 0) return factors;   // 0 can be divided by 2 for ever
         while (n % 2 == 0) { factors.push_back(2); n /= 2; }
         for (int64_t i = 3; i * i <= n; i += 2) {
             while (n % i == 0) {

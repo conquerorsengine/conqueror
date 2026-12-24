@@ -1,0 +1,10 @@
+# template: empty
+# Script functions with known answers (checks/script_functions.cqs): colours in degrees, matrices as lists of 16, closest points on lines and triangles, filters and minima with a script function,
+# lists of texts, errors that a script can catch. Then every function without side effects gets wrong arguments (checks/script_functions_wrong_args.cqs): the engine has to keep running
+wait 40
+run_cqs_file "{dir}/checks/script_functions.cqs"
+expect_entities 1 ScriptFunctions_OK
+run_cqs_file "{dir}/checks/script_functions_wrong_args.cqs"
+expect_entities 1 ScriptFunctions_Alive
+wait 10
+quit
