@@ -424,8 +424,9 @@ vec4 DebugColor(vec3 compressedRGB, vec3 tint, float alpha)
 // ~0.05 pixels a frame, but over the 25-60 frames of the history that is 1-3 pixels, so the sky hung down over the wall's top edge beside the post
 // (walking back the wall stood up into the sky), and the post looked bent there. What the history holds two pixels beside the post, moved with the
 // post, is compared with the same place moved with the background: the difference is what the background moved relative to the post in this frame,
-// and the pixel gets it by its background share. Returned in the clipping's colour space
-vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history)
+// and the pixel gets it by its background share. Returned in the clipping's colour space. renew: the weight of this frame's colour where the background
+// cannot be followed
+vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history, inout float renew)
 {
     // A sample is on the nearest surface if its view distance is below limit; 1 / distance is linear in the depth (it does not depend on the place)
     float limit = 1.08 * nearW + 0.1;
@@ -465,11 +466,28 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history)
     CQ_BRANCH if (onNear.y || p.w <= 0.0)
         return vec3(0.0);
     vec2 backVelocity = (backUV - u_JitterUV) - (p.xy / p.w * 0.5 + 0.5);
-    // Both places must have shown the background in the previous frame (the history's alpha: the nearest distance around them)
+    // Both places must have shown the background in the previous frame (the history's alpha: the nearest distance around them). Right beside a second near
+    // edge (a target's board over its post) they did not: the wall's colour stayed there when the sky opened under the board, and moved along with the
+    // post for half a second. Where an edge of the background is within four pixels, this frame's samples replace it in a few frames
     vec2 nearUV = prevUV + beside, moved = v_UV + beside - backVelocity;
-    vec4 before = min(abs(textureGather(u_History, nearUV, 3)), abs(textureGather(u_History, moved, 3)));
-    CQ_BRANCH if (min(min(before.x, before.y), min(before.z, before.w)) < limit)
+    vec2 hs = vec2(textureSize(u_History, 0));
+    CQ_BRANCH if (min(abs(texelFetch(u_History, ivec2(nearUV * hs), 0).a), abs(texelFetch(u_History, ivec2(moved * hs), 0).a)) < limit)
+    {
+        float here = texture(u_Current, v_UV + beside).g, contrast = 0.0;
+        along *= 4.0;
+        CQ_LOOP for (int k = 0; k < 2 * u_LoopOne; ++k)
+        {
+            backUV = v_UV + beside + along;
+            along = -along;
+            CQ_BRANCH if (abs(toInverse.x * texture(u_Depth, backUV).r + toInverse.y) <= 1.0)
+            {
+                float there = texture(u_Current, backUV).g;
+                contrast = max(contrast, abs(there - here) / ((1.0 + there) * (1.0 + here)));
+            }
+        }
+        renew = 0.2 * smoothstep(0.06, 0.12, contrast);
         return vec3(0.0);
+    }
     vec3 withNear = RGBToYCoCg(Compress(max(texture(u_History, nearUV).rgb, vec3(0.0))));
     vec3 withBack = RGBToYCoCg(Compress(max(texture(u_History, moved).rgb, vec3(0.0))));
     // The background's share of the history: from its own colour, between the surface's and the old background's (what the clipping or new samples
@@ -1213,8 +1231,9 @@ void main()
     vec3 history = RGBToYCoCg(Compress(historyLin));
     CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && !offsetBand && !movingNow && !freezeHistory)
     {
-        vec3 shifted = history + BackgroundShift(prevUV, closestW, history);
-        history = clamp(shifted, min(history, nmin), max(history, nmax));
+        float renew = 0.0;
+        vec3 shifted = history + BackgroundShift(prevUV, closestW, history, renew);
+        history = mix(clamp(shifted, min(history, nmin), max(history, nmax)), RGBToYCoCg(current), renew);
     }
 
     // Variance clipping (intersected with min / max). On static pixels the box widens: subpixel-thin lines (the gaps
