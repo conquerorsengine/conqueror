@@ -3,6 +3,7 @@
 # Their code is not changed, so their compiler warnings are not shown (the options of our own code come after this folder, see the main
 # CMakeLists.txt). GCC and Clang: -w also wins over the -Wall a library adds for itself. MSVC: a library's own /W3 or /W4 is taken out again at the end
 # of this file (two levels in one command line are a warning too, D9025)
+set(CMAKE_WARN_DEPRECATED OFF)   # their old cmake_minimum_required lines (Mbed TLS); only in this folder
 if(MSVC)
     add_compile_options(/w)
 else()
@@ -187,7 +188,8 @@ add_subdirectory(freetype)
 # FreeType is built with FT_DISABLE_ZLIB and does not expect ZLIB; ZLIB_* is given here for Assimp.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zlib/CMakeLists.txt")
     set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-    set(ZLIB_BUILD_SHARED ON CACHE BOOL "" FORCE)
+    # Only the static one is linked. The shared one (nobody used it) lay next to the engine and could hide the system's libz.so.1 from GTK
+    set(ZLIB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
     set(ZLIB_BUILD_STATIC ON CACHE BOOL "" FORCE)
     set(ZLIB_INSTALL OFF CACHE BOOL "" FORCE)
     add_subdirectory(zlib)
@@ -336,6 +338,15 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/CMakeLists.txt")
     endif()
     
     add_subdirectory("mbedtls")
+    if(APPLE)
+        # These two are empty with this configuration, and Apple's ranlib warns about a library without a single symbol: each gets one
+        foreach(_lib everest p256m)
+            if(TARGET ${_lib})
+                file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cq_${_lib}_symbol.c" CONTENT "const int cq_${_lib}_symbol = 1;\n")
+                target_sources(${_lib} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/cq_${_lib}_symbol.c")
+            endif()
+        endforeach()
+    endif()
 else()
     message(WARNING "mbedTLS not found in External/mbedtls - Encryption will not be available")
 endif()

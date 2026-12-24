@@ -83,6 +83,8 @@ if(EMSCRIPTEN)
     if(CQ_WEB_THREADS)
         add_compile_options(-pthread)
         add_link_options(-pthread)
+        # Growable memory with threads: em++ suggests a newer kind of buffer that older browsers do not have
+        add_link_options(-Wno-pthreads-mem-growth)
         add_compile_definitions(CQ_WEB_THREADS=1)
     endif()
 endif()

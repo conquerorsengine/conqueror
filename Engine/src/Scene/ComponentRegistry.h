@@ -223,7 +223,8 @@ namespace Conqueror
         ComponentDef& Action(const char* label, std::function<void(Entity, T&)> action)
         {
             ComponentField f;
-            f.Name = std::string("__action_") + label;
+            f.Name = "__action_";
+            f.Name += label;
             f.Label = label;
             f.Kind = FieldKind::String;
             f.Serialize = false;

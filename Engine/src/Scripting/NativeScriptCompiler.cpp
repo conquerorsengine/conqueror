@@ -15,15 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 
-#ifdef _WIN32
-    #include "Core/Utils/ShellCompat.h"   // the pipe without a console window (0.59.3)
-    #define CQ_NS_POPEN(cmd, mode) ::Conqueror::PopenHidden(cmd)
-    #define CQ_NS_PCLOSE ::Conqueror::PcloseHidden
-#else
-    #define CQ_NS_POPEN popen
-    #define CQ_NS_PCLOSE pclose
-#endif
-
 namespace fs = std::filesystem;
 
 namespace Conqueror::NativeScriptCompiler
@@ -50,18 +41,15 @@ namespace Conqueror::NativeScriptCompiler
 #endif
         }
 
+#if !defined(_WIN32)   // nothing is compiled on Windows (see Compile)
         std::string Quote(const fs::path& p) { return "\"" + p.string() + "\""; }
 
         std::string Run(const std::string& cmd, int& exitCode)
         {
-#ifdef _WIN32
-            const std::string full = cmd + " 2>&1";
-#else
             // Compiler messages in English (GCC localises them)
             const std::string full = "LC_ALL=C LANG=C " + cmd + " 2>&1";
-#endif
             std::string output;
-            FILE* pipe = CQ_NS_POPEN(full.c_str(), "r");
+            FILE* pipe = popen(full.c_str(), "r");
             if (!pipe)
             {
                 exitCode = -1;
@@ -70,9 +58,10 @@ namespace Conqueror::NativeScriptCompiler
             char buf[4096];
             while (std::fgets(buf, sizeof(buf), pipe))
                 output += buf;
-            exitCode = CQ_NS_PCLOSE(pipe);
+            exitCode = pclose(pipe);
             return output;
         }
+#endif
     }
 
     bool IsSource(const std::string& path)

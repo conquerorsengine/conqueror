@@ -24,8 +24,6 @@ using std::max;
 
 #include "Core/Base/Version.h"
 
-#pragma comment(lib, "gdiplus.lib")
-
 namespace Conqueror::WindowsSplash
 {
     namespace

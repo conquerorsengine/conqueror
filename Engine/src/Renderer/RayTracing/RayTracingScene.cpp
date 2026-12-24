@@ -1294,18 +1294,12 @@ void main()
             {
                 if (e.RQBlas)
                     rq->DestroyBLAS(e.RQBlas);
-                std::vector<float> pos(d.Tris.size() * 9);
-                for (size_t i = 0; i < d.Tris.size(); ++i)
-                {
-                    const Tri& t = d.Tris[i];
-                    const glm::vec4* v[3] = { &t.V0, &t.V1, &t.V2 };
-                    for (int k = 0; k < 3; ++k)
-                    {
-                        pos[i * 9 + k * 3 + 0] = v[k]->x;
-                        pos[i * 9 + k * 3 + 1] = v[k]->y;
-                        pos[i * 9 + k * 3 + 2] = v[k]->z;
-                    }
-                }
+                std::vector<float> pos;
+                pos.reserve(d.Tris.size() * 9);
+                for (const Tri& t : d.Tris)
+                    for (const glm::vec4& v : { t.V0, t.V1, t.V2 })
+                        for (int k = 0; k < 3; ++k)
+                            pos.push_back(v[k]);
                 e.RQBlas = d.Tris.empty() ? 0u : rq->CreateBLAS(pos.data(), (uint32_t)d.Tris.size());
                 e.RQData = e.Data;
                 if (!e.RQBlas && !d.Tris.empty())

@@ -377,17 +377,16 @@ namespace Conqueror
                 m_Window->OnUpdate();
             }
             // The project's "Target Frame Rate" (0 = unlimited): wait for the remaining time
+            // (not on the web: the browser gives frames at the display refresh rate)
+#if !defined(__EMSCRIPTEN__)
             if (const int target = ProjectSettings::Quality().TargetFrameRate; target > 0)
             {
                 const double frameTime = 1.0 / (double)target;
                 const double elapsed = glfwGetTime() - (double)time;
-#if !defined(__EMSCRIPTEN__)
                 if (elapsed < frameTime)
                     std::this_thread::sleep_for(std::chrono::duration<double>(frameTime - elapsed));
-#else
-                (void)elapsed;   // the browser gives frames at the display refresh rate
-#endif
             }
+#endif
             Profiling::FrameProfiler::EndFrame();
 
             if (Automation::WantsQuit())

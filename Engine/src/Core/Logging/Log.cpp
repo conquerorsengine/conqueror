@@ -31,7 +31,6 @@
     #include <ws2tcpip.h>
     #include <windows.h>
     #include <psapi.h>
-    #pragma comment(lib, "ws2_32.lib")
 #else
     #include <sys/resource.h>
     #include <unistd.h>
@@ -761,7 +760,7 @@ namespace Conqueror
     // -----------------------------------------------------------------------------------------
     // Advanced Crash Dumper & Callstack
     // -----------------------------------------------------------------------------------------
-    std::string Log::GetCallstack(int skipFrames)
+    std::string Log::GetCallstack([[maybe_unused]] int skipFrames)
     {
         std::stringstream ss;
 #ifdef _WIN32

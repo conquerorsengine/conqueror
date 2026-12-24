@@ -33,7 +33,7 @@ namespace Conqueror
             return t;
         }
 
-        void HashF(size_t& h, float v) { h ^= std::hash<float>()(v) + 0x9e3779b9 + (h << 6) + (h >> 2); }
+        void HashF(uint64_t& h, float v) { h ^= std::hash<float>()(v) + 0x9e3779b9 + (h << 6) + (h >> 2); }
 
         glm::vec2 CatmullRom(const glm::vec2& p0, const glm::vec2& p1, const glm::vec2& p2, const glm::vec2& p3, float t)
         {
@@ -59,7 +59,7 @@ namespace Conqueror
     {
         const std::vector<glm::vec2>& Outline(SpriteShapeControllerComponent& c)
         {
-            size_t h = 1469598103934665603ull;
+            uint64_t h = 1469598103934665603ull;
             for (const auto& p : c.Points) { HashF(h, p.x); HashF(h, p.y); }
             HashF(h, c.Closed ? 1.0f : 0.0f);
             HashF(h, c.Smooth ? 1.0f : 0.0f);

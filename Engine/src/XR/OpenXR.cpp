@@ -243,7 +243,7 @@ namespace Conqueror::OpenXR
             HMODULE lib = LoadLibraryA("openxr_loader.dll");
             s_Loader = lib;
             if (lib)
-                s_GetProc = reinterpret_cast<PFN_xrGetInstanceProcAddr>(GetProcAddress(lib, "xrGetInstanceProcAddr"));
+                s_GetProc = (PFN_xrGetInstanceProcAddr)(void*)GetProcAddress(lib, "xrGetInstanceProcAddr");
 #endif
             return s_GetProc != nullptr;
         }
