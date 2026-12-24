@@ -283,15 +283,15 @@ vec3 CurrentCatmullRom(vec2 inPos, ivec2 inMax)
 
 // 361: is the exact depth's near surface thin: on both sides (horizontally or vertically), 2 output pixels away, there is a farther surface
 // or the sky (a post, a wire, a thin bar). On the silhouette of a large object one side is the object itself
-bool ExactThin(ivec2 p, float nearDist)
+// Returns the distance of what is behind it there: the surface at p is thin if this is clearly farther
+float ExactBehind(ivec2 p)
 {
     ivec2 emax = textureSize(u_ExactRange, 0) - 1;
-    float eb = nearDist * 1.03 + 0.02;
     float xl = texelFetch(u_ExactRange, clamp(p + ivec2(-2, 0), ivec2(0), emax), 0).r;
     float xr = texelFetch(u_ExactRange, clamp(p + ivec2(2, 0), ivec2(0), emax), 0).r;
     float yd = texelFetch(u_ExactRange, clamp(p + ivec2(0, -2), ivec2(0), emax), 0).r;
     float yu = texelFetch(u_ExactRange, clamp(p + ivec2(0, 2), ivec2(0), emax), 0).r;
-    return (xl > eb && xr > eb) || (yd > eb && yu > eb);
+    return max(min(xl, xr), min(yd, yu));
 }
 
 // Liste 1 item 11: the average of two display colours taken in linear light (gamma 2.0), as SSAA averages its samples
@@ -519,7 +519,13 @@ void main()
     // sides: a post, a wire, a thin bar) and, if so, does any sample of the 3x3 represent it (on a single surface the tolerance follows the
     // surface's own depth slope, at most the old 3 %; on a mixed pixel it is narrow). The textures are read only on silhouette pixels and
     // the sample loop runs only for thin surfaces
-    bool exThin = erAll.x < 1e29 && (skyNear || wFarthest > erAll.x * 1.03 + 0.02) && ExactThin(outPix, erAll.x);
+    // Liste 1 item 1: in the last rows above the foot of a post the ground right behind it is within these 3 %. footMissed: thin by a narrow tolerance
+    // and none of the 3x3's samples reached it; only used where a moving object was (vacated below), on a still slope the ground itself would count
+    bool thinWide = skyNear || wFarthest > erAll.x * 1.03 + 0.02;
+    bool footMissed = u_CameraStill == 0 && wNearest >= erAll.x * 1.004 + 0.02;
+    float behind = erAll.x < 1e29 && (thinWide || footMissed) ? ExactBehind(outPix) : 0.0;
+    bool exThin = thinWide && behind > erAll.x * 1.03 + 0.02;
+    footMissed = footMissed && behind > erAll.x * 1.004 + 0.02;
     bool nearRep = false;
     if (exThin)
     {
@@ -828,7 +834,7 @@ void main()
     }
     // 361: a sliding thin object (a post between the internal samples) is still here: the exact depth shows a thin near surface the 3x3
     // does not represent. Not vacated; its history is taken from its own previous place in the previous frame's exact depth (below)
-    bool moverMissed = vacated && missedNear;
+    bool moverMissed = vacated && (missedNear || footMissed);
     if (moverMissed)
         vacated = false;
     // 324: a static surface in a moving object's shadow volume: the shadow slides, the history is not held / kept with a widened box
@@ -999,7 +1005,7 @@ void main()
             ivec2 psz = textureSize(u_ExactPrevRange, 0);
             vec2 pp = (mp.xy / mp.w * 0.5 + 0.5) * vec2(psz) - 0.5;
             ivec2 p0 = ivec2(floor(pp + 0.5));
-            float bestS = 0.0, bestShare = 1.0;
+            float bestS = -9.0, bestShown = 0.0, bestShare = 1.0;
             ivec2 bestQ = p0;
             for (int k = 0; k < 9 * u_LoopOne; ++k)
             {
@@ -1010,15 +1016,19 @@ void main()
                 if (rr.x > 1e29 || abs(rr.x - mp.w) > 0.03 * mp.w + 0.02)
                     continue;
                 float share = rr.y <= rr.x * 1.02 + 0.02 ? 1.0 : texelFetch(u_ExactPrevShare, q, 0).r;
-                float sc = share - 0.1 * length(vec2(q) - pp);
+                // Liste 1 item 1: the ground right behind the foot of a post is within the tolerance too and covers its pixel whole, so it used to win
+                // over the post (light dots at the foot): the nearer in depth goes first
+                float shown = share - 0.1 * length(vec2(q) - pp);
+                float sc = shown - 4.0 * abs(rr.x - mp.w) / (0.03 * mp.w + 0.02);
                 if (sc > bestS)
                 {
                     bestS = sc;
                     bestQ = q;
                     bestShare = share;
+                    bestShown = shown;
                 }
             }
-            if (bestS > 0.3)
+            if (bestShown > 0.3)
             {
                 // Weighted by how much of the surface this pixel covers against that pixel (the exact depth's shares): a pixel covering only
                 // part of the post took the post's darkest previous pixel whole
