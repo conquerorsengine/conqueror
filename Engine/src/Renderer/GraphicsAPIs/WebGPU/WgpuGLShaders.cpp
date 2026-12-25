@@ -362,7 +362,7 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
                 if (!vis)
                     continue;   // a texture dropped by optimisation
                 slot.Visibility = (WGPUShaderStage)vis;
-                const uint32_t samplerBinding = s.SharedSampler ? kTextureBase + s.SamplerRegister : kSamplerOffset + slot.Binding;
+                const uint32_t samplerBinding = s.SharedSampler ? kTextureBase + s.GroupRegister(s.GroupOf(e)) : kSamplerOffset + slot.Binding;
                 if (usedIn(vs, samplerBinding) || usedIn(fs, samplerBinding))
                     slot.SamplerBinding = (int)samplerBinding;
                 p.Textures.push_back(slot);

@@ -602,6 +602,7 @@ namespace Conqueror
         GLenum wrap = m_Settings.Wrap == TextureWrap::Clamp ? GL_CLAMP_TO_EDGE : m_Settings.Wrap == TextureWrap::Mirror ? GL_MIRRORED_REPEAT : GL_REPEAT;
         glTextureParameteri(m_RendererID, GL_TEXTURE_WRAP_S, (GLint)wrap);
         glTextureParameteri(m_RendererID, GL_TEXTURE_WRAP_T, (GLint)wrap);
+        m_SamplerKey = TextureSamplerKey(minFilter, magFilter, wrap, 1.0f);
         // Anisotropic filtering: sharpness on slanted surfaces (only with a mip chain and non-point
         // filtering)
         if (m_MipLevels > 1 && m_Settings.Filter != TextureFilter::Point && m_Settings.Anisotropy > 1 &&
@@ -611,7 +612,9 @@ namespace Conqueror
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &maxAniso);
             // The quality level's upper limit for anisotropic filtering
             const GLfloat qualityAniso = (GLfloat)std::max(QualitySettings::GetPreset().AnisotropicFiltering, 1);
-            glTextureParameterf(m_RendererID, GL_TEXTURE_MAX_ANISOTROPY, std::min(std::min((GLfloat)m_Settings.Anisotropy, maxAniso), qualityAniso));
+            const GLfloat anisotropy = std::min(std::min((GLfloat)m_Settings.Anisotropy, maxAniso), qualityAniso);
+            glTextureParameterf(m_RendererID, GL_TEXTURE_MAX_ANISOTROPY, anisotropy);
+            m_SamplerKey = TextureSamplerKey(minFilter, magFilter, wrap, anisotropy);
         }
     }
 

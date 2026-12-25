@@ -16,6 +16,8 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
 #include <mach/mach_time.h>
 
 namespace Conqueror::MTL
@@ -23,6 +25,24 @@ namespace Conqueror::MTL
     namespace
     {
         constexpr uint64_t kChunkSize = 32ull * 1024 * 1024;
+
+        // A command buffer the GPU did not finish (Metal's completion thread sets it): from then on the shaders are noted
+        std::atomic<bool> s_GpuError{ false };
+        std::atomic<int> s_ErrorsLogged{ 0 };
+
+        int EnvInt(const char* name)
+        {
+            const char* e = std::getenv(name);
+            return e ? std::atoi(e) : 0;
+        }
+
+        std::string Join(const std::vector<std::string>& names)
+        {
+            std::string s;
+            for (const std::string& n : names)
+                s += (s.empty() ? "" : ", ") + n;
+            return s.empty() ? "not noted" : s;
+        }
     }
 
     Core& Core::Get()
@@ -103,6 +123,9 @@ namespace Conqueror::MTL
         [view setLayer:m_Layer];
 #endif
 
+        m_Times = EnvInt("CQ_METAL_TIMES") > 0;
+        m_Split = (uint32_t)std::max(EnvInt("CQ_METAL_SPLIT"), 0);
+        m_NotePrograms = m_Times;
         m_Inflight = dispatch_semaphore_create(kFrames);
         for (Frame& f : m_Frames)
             if (!NewChunk(f, kChunkSize))
@@ -179,6 +202,54 @@ namespace Conqueror::MTL
         return m_Command;
     }
 
+    void Core::NoteProgram(const std::string& label)
+    {
+        const std::string& name = label.empty() ? std::string("(unnamed)") : label;
+        if (std::find(m_Programs.begin(), m_Programs.end(), name) == m_Programs.end())
+            m_Programs.push_back(name);
+    }
+
+    // The error of a command buffer the GPU stopped (time limit, page fault ...) was written only to the system log, the game kept a black or
+    // frozen picture without a word: it is reported with its GPU time and, from the second one on, the shaders in it
+    void Core::Commit(void (^done)())
+    {
+        id<MTLCommandBuffer> cmd = CommandBuffer();
+        const uint64_t frame = m_FrameSerial;
+        const uint32_t encoders = m_Encoders;
+        const bool times = m_Times;
+        std::vector<std::string> programs;
+        programs.swap(m_Programs);
+        [cmd addCompletedHandler:^(id<MTLCommandBuffer> finished) {
+            const double ms = ([finished GPUEndTime] - [finished GPUStartTime]) * 1000.0;
+            if ([finished status] == MTLCommandBufferStatusError)
+            {
+                s_GpuError = true;
+                if (s_ErrorsLogged.fetch_add(1) < 8)
+                {
+                    NSError* e = [finished error];
+                    CQ_CORE_ERROR("[Metal] The GPU stopped a command buffer of frame {0} after {1:.0f} ms ({2} encoders): {3} (code {4}). Shaders: {5}", frame, ms, encoders,
+                                  e ? [[e localizedDescription] UTF8String] : "unknown error", e ? (int)[e code] : 0, Join(programs));
+                }
+            }
+            else if (times)
+                CQ_CORE_INFO("[Metal] GPU frame {0}: {1:.2f} ms, {2} encoders: {3}", frame, ms, encoders, Join(programs));
+            if (done)
+                done();
+        }];
+        [cmd commit];
+        m_Command = nil;
+        m_Encoders = 0;
+        if (s_GpuError)
+            m_NotePrograms = true;
+    }
+
+    void Core::SplitCommands()
+    {
+        if (m_Split > 0 && m_Command && m_Encoders >= m_Split)
+            Commit(nil);
+        ++m_Encoders;
+    }
+
     void Core::EndEncoding()
     {
         if (m_Render)
@@ -202,6 +273,7 @@ namespace Conqueror::MTL
     id<MTLRenderCommandEncoder> Core::BeginRender(MTLRenderPassDescriptor* pass)
     {
         EndEncoding();
+        SplitCommands();
         m_Render = [CommandBuffer() renderCommandEncoderWithDescriptor:pass];
         return m_Render;
     }
@@ -211,6 +283,7 @@ namespace Conqueror::MTL
         if (m_Blit)
             return m_Blit;
         EndEncoding();
+        SplitCommands();
         m_Blit = [CommandBuffer() blitCommandEncoder];
         return m_Blit;
     }
@@ -222,6 +295,7 @@ namespace Conqueror::MTL
         if (m_Compute)
             return m_Compute;
         EndEncoding();
+        SplitCommands();
         m_Compute = [CommandBuffer() computeCommandEncoder];
         return m_Compute;
     }
@@ -233,9 +307,9 @@ namespace Conqueror::MTL
         EndEncoding();
         if (m_Command)
         {
-            [m_Command commit];
-            [m_Command waitUntilCompleted];
-            m_Command = nil;
+            id<MTLCommandBuffer> cmd = m_Command;
+            Commit(nil);
+            [cmd waitUntilCompleted];
         }
     }
 
@@ -259,13 +333,11 @@ namespace Conqueror::MTL
         const uint64_t serial = m_FrameSerial;
         dispatch_semaphore_t sem = m_Inflight;
         volatile uint64_t* completed = &m_CompletedFrame;
-        [cmd addCompletedHandler:^(id<MTLCommandBuffer>) {
+        Commit(^{
             if (*completed < serial)
                 *completed = serial;
             dispatch_semaphore_signal(sem);
-        }];
-        [cmd commit];
-        m_Command = nil;
+        });
         m_Drawable = nil;
         ++m_FrameSerial;
         m_FrameIndex = (m_FrameIndex + 1) % kFrames;

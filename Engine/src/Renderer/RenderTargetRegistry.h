@@ -27,6 +27,7 @@ namespace Conqueror
         bool operator==(const Texture& other) const override { return GetRendererID() == other.GetRendererID(); }
         uint64_t GetMemoryBytes() const override { return (uint64_t)m_Width * m_Height * 4; }
         std::string GetFormatName() const override { return "RGBA8 (render target)"; }
+        uint32_t GetSamplerKey() const override;
 
         const std::string& GetName() const { return m_Name; }
         // For targets from an asset the path = the asset file (a saved scene / material loads the asset when
@@ -40,6 +41,8 @@ namespace Conqueror
         // generates them after every draw
         void SetMipmaps(bool on);
         void UpdateMipmaps();
+        // Wrap mode: repeat, or clamp to the edge (default)
+        void SetRepeat(bool on);
         // How many times it was drawn (automation / diagnostics)
         uint64_t RenderCount = 0;
 
@@ -49,7 +52,7 @@ namespace Conqueror
         std::string m_Name, m_Path;
         uint32_t m_Texture = 0, m_Framebuffer = 0;
         uint32_t m_Width = 0, m_Height = 0;
-        bool m_Mipmaps = false;
+        bool m_Mipmaps = false, m_Repeat = false;
     };
 
     namespace RenderTargetRegistry

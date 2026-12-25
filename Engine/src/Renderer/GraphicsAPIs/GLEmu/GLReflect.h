@@ -33,7 +33,12 @@ namespace Conqueror::GLEmu
         uint32_t Register = 0;                           // texture register (and the sampler — the same if not shared)
         uint32_t SamplerRegister = 0;
         uint32_t Count = 1;
-        bool SharedSampler = false;                      // a large array: separate textures, a single sampler
+        bool SharedSampler = false;                      // a large array: separate textures, a single sampler (or one per group)
+        std::vector<uint32_t> GroupRegisters;            // a large array with a sampler per SamplerGroup elements: their registers
+        uint32_t SamplerGroup = 0;                       // (0: SamplerRegister for the whole array)
+        uint32_t Groups() const { return SamplerGroup ? (uint32_t)GroupRegisters.size() : 1u; }
+        uint32_t GroupOf(uint32_t element) const { return SamplerGroup ? element / SamplerGroup : 0u; }
+        uint32_t GroupRegister(uint32_t group) const { return SamplerGroup ? GroupRegisters[group] : SamplerRegister; }
         int FixedSampler = -1;                           // an engine texture: the group's fixed-state sampler (GLEmu::FixedSamplerKind)
         GLenum Target = GL_TEXTURE_2D;
         bool Shadow = false;

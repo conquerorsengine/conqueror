@@ -1,0 +1,19 @@
+# template: fps
+# matrix: CQ_RENDERER=opengl vulkan
+# env: CQ_VKGL_SPLIT_SAMPLERS=1
+# The crosshair of the shooter templates is white with a dark edge in a small Game view too. Until 0.59.15 its white part was 0.6 units wide:
+# only the dark edge was left on OpenGL; on Direct3D 11 and Metal, where the images of a batch lost their smaller copies, whole lines vanished at
+# some window widths (Vulkan runs here with the samplers of such a device)
+wait 40
+focus Game
+wait 5
+play
+wait 60
+ui expect_pixel CrossTop 0 0 r >200 g >200 b >200
+ui expect_pixel CrossBottom 0 0 r >200 g >200 b >200
+ui expect_pixel CrossLeft 0 0 r >200 g >200 b >200
+ui expect_pixel CrossRight 0 0 r >200 g >200 b >200
+ui expect_pixel CrossDot 0 0 r >110 g >110 b >110
+stop
+wait 5
+quit

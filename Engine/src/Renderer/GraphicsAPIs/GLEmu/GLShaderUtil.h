@@ -2,6 +2,7 @@
 
 // The shared GLSL transforms of the GL translation layers (VkGL, DxGL)
 
+#include <algorithm>
 #include <cstdint>
 #include <regex>
 #include "GLSourceScan.h"
@@ -26,9 +27,28 @@ namespace Conqueror::GLEmu
     // Turns large combined sampler arrays (sampler2D u_Textures[32]) into a separate texture array + a single sampler:
     //   uniform texture2D u_Textures_cqtex[32]; uniform sampler u_Textures_cqsmp;
     //   u_Textures[i] -> sampler2D(u_Textures_cqtex[i], u_Textures_cqsmp)
-    // Direct3D 11 and Metal support at most 16 samplers per stage. All textures in the array use the same sampler
-    // state (that of the first valid texture in the draw).
-    inline std::string SplitLargeSamplerArrays(const std::string& src, uint32_t maxCombined)
+    // Direct3D 11 and Metal support at most 16 samplers per stage. Without a group size all textures in the array use the same
+    // sampler state (that of the first valid texture in the draw). With one (kSamplerGroup) every so many neighbouring elements have
+    // their own sampler, u_Textures[6] -> sampler2D(u_Textures_cqtex[6], u_Textures_cqsmp1), taken from the group's first valid
+    // texture: Renderer2D puts textures with the same filter / wrap mode into the same group, so each keeps its own (an array read
+    // with an index that is not a plain number keeps the single sampler)
+    constexpr uint32_t kSamplerGroup = 4;
+
+    // The plain number between the brackets at "open" (-1: something else)
+    inline int LiteralIndex(const std::string& s, size_t open, size_t close)
+    {
+        int value = -1;
+        for (size_t i = open + 1; i < close; ++i)
+        {
+            if (s[i] >= '0' && s[i] <= '9' && value < 100000 && (value < 0 || (s[i - 1] >= '0' && s[i - 1] <= '9')))
+                value = std::max(value, 0) * 10 + (s[i] - '0');
+            else if (s[i] != ' ' && s[i] != '\t')
+                return -1;
+        }
+        return value;
+    }
+
+    inline std::string SplitLargeSamplerArrays(const std::string& src, uint32_t maxCombined, uint32_t group = 0)
     {
         // (text scanning, not std::regex: see GLSourceScan.h)
         struct Found
@@ -51,11 +71,31 @@ namespace Conqueror::GLEmu
         std::string s = src;
         for (const auto& f : found)
         {
+            // Groups only if every use has a plain index
+            bool grouped = group > 0;
+            {
+                size_t from = 0, use = 0, end = 0;
+                while (grouped && Scan::FindIndexedUse(s, f.Name, from, use, end))
+                {
+                    const size_t close = MatchingBracket(s, end - 1);
+                    Scan::SamplerDecl d;
+                    const bool declaration = Scan::FindSamplerArrayDecl(s, 0, d, &f.Name, &f.Type) && use >= d.Start && use < d.End;
+                    if (close == std::string::npos || (!declaration && LiteralIndex(s, end - 1, close) < 0))
+                        grouped = false;
+                    from = end;
+                }
+            }
+            std::string samplers;
+            if (grouped)
+                for (uint32_t g = 0; g * group < f.Count; ++g)
+                    samplers += " uniform sampler " + f.Name + "_cqsmp" + std::to_string(g) + ";";
+            else
+                samplers = " uniform sampler " + f.Name + "_cqsmp;";
             const std::string texType = f.Type == "samplerCube" ? "textureCube" : f.Type == "isampler2D" ? "itexture2D" : f.Type == "usampler2D" ? "utexture2D" : "texture2D";
             {
                 Scan::SamplerDecl d;
                 if (Scan::FindSamplerArrayDecl(s, 0, d, &f.Name, &f.Type))
-                    s = s.substr(0, d.Start) + "uniform " + texType + " " + f.Name + "_cqtex[" + std::to_string(f.Count) + "]; uniform sampler " + f.Name + "_cqsmp;" + s.substr(d.End);
+                    s = s.substr(0, d.Start) + "uniform " + texType + " " + f.Name + "_cqtex[" + std::to_string(f.Count) + "];" + samplers + s.substr(d.End);
             }
             std::string out;
             size_t pos = 0;
@@ -67,7 +107,8 @@ namespace Conqueror::GLEmu
                 if (close == std::string::npos)
                     break;
                 out += s.substr(pos, at - pos);
-                out += f.Type + "(" + f.Name + "_cqtex" + s.substr(open, close - open + 1) + ", " + f.Name + "_cqsmp)";
+                out += f.Type + "(" + f.Name + "_cqtex" + s.substr(open, close - open + 1) + ", " + f.Name + "_cqsmp" +
+                       (grouped ? std::to_string((uint32_t)LiteralIndex(s, open, close) / group) : std::string()) + ")";
                 pos = close + 1;
             }
             out += s.substr(pos);

@@ -136,6 +136,26 @@ namespace
         (void)what;
     }
 
+    // ---- a sampler per group of array elements (the 2D batch draw on Direct3D, Metal and Vulkan devices with few samplers) ----
+    void CheckSamplerGroups()
+    {
+        using Conqueror::GLEmu::SplitLargeSamplerArrays;
+        const std::string plain = "uniform sampler2D u_Textures[10];\nvec4 a = texture(u_Textures[0], uv) + texture(u_Textures[ 9 ], uv) + texture(u_Textures[4], uv);\n";
+        const std::string split = SplitLargeSamplerArrays(plain, 8, 4);
+        Check(split == "uniform texture2D u_Textures_cqtex[10]; uniform sampler u_Textures_cqsmp0; uniform sampler u_Textures_cqsmp1; uniform sampler u_Textures_cqsmp2;\n"
+                       "vec4 a = texture(sampler2D(u_Textures_cqtex[0], u_Textures_cqsmp0), uv) + texture(sampler2D(u_Textures_cqtex[ 9 ], u_Textures_cqsmp2), uv) + "
+                       "texture(sampler2D(u_Textures_cqtex[4], u_Textures_cqsmp1), uv);\n",
+              "sampler groups: " , split);
+        // An index that is not a plain number: one sampler for the whole array, as without groups
+        for (const char* index : { "i", "i + 1", "1 2", "int(v_Slot)", "" })
+        {
+            const std::string src = "uniform sampler2D u_Textures[10];\nvec4 a = texture(u_Textures[0], uv) + texture(u_Textures[" + std::string(index) + "], uv);\n";
+            Check(SplitLargeSamplerArrays(src, 8, 4) == SplitLargeSamplerArrays(src, 8), "sampler groups with a computed index", src);
+        }
+        const std::string small = "uniform sampler2D u_Textures[8];\nvec4 a = texture(u_Textures[0], uv);\n";
+        Check(SplitLargeSamplerArrays(small, 8, 4) == small, "a small array stays as it is", small);
+    }
+
     // ---- random sources made of the pieces the patterns look at ----
     std::string RandomSource(std::mt19937& rng)
     {
@@ -205,6 +225,7 @@ namespace
 
 int main(int argc, char** argv)
 {
+    CheckSamplerGroups();
     if (argc < 2)
     {
         std::cout << "usage: scan_eq <shader folder> [random runs]\n";

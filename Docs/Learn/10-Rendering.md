@@ -32,6 +32,11 @@ Shared pieces live in `Engine/src/Renderer/GraphicsAPIs/GLEmu`: the front end (`
 kept in GL orientation (row 0 = bottom) and flipped once when presented, so `gl_FragCoord`, viewports, read-backs and
 render-to-texture behave exactly like OpenGL.
 
+Direct3D 11 and Metal bind at most 16 samplers in a shader stage, a 2D batch (UI, sprites, text) up to 31 textures. On
+these APIs, on Direct3D 12 and on Vulkan devices with few samplers, four neighbouring texture slots of the batch share a
+sampler, and `Renderer2D` puts only textures with the same filter, wrap mode, mipmap and anisotropy settings into one
+group. Every image therefore keeps its import settings on every graphics API. The batch is drawn early when no group is free.
+
 ## Lighting
 
 - Physically based shading (metallic / roughness), with Standard, Subsurface, Hair and Cloth shading models.
@@ -158,6 +163,9 @@ the Render Target component's Target Texture slot and on any texture slot to use
 | `CQ_VK_VALIDATION=1` | Vulkan validation layer |
 | `CQ_D3D_DEBUG=1` | D3D11 debug device / D3D12 debug layer |
 | `CQ_VKGL_DUMP`, `CQ_DXGL_DUMP`, `CQ_MTLGL_DUMP` `=<dir>` | write the translated shaders |
+| `CQ_VKGL_SPLIT_SAMPLERS=1` | Vulkan: bind the 2D batch like a device with 16 samplers per stage |
+| `CQ_METAL_TIMES=1` | Metal: log the GPU time and the shaders of every command buffer |
+| `CQ_METAL_SPLIT=<n>` | Metal: start a new command buffer after every n encoders (1 = time per pass) |
 | Profiler (Ctrl+7) | CPU and GPU timings per pass, draw calls, triangles, texture memory |
 | Viewport > Stats | FPS, frame time, draw calls, culled objects, shadow draws |
 | `r.FrustumCulling 0` | draw everything (no camera or shadow cascade culling) |
