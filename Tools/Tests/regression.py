@@ -57,6 +57,17 @@ CASES = os.path.join(HERE, "cases")
 WORK = os.environ.get("CQ_REGRESSION_WORK") or os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "regression")
 
 
+def slashes(path):
+    # Windows: a backslash in a header command or an automation line is an escape character
+    return path.replace("\\", "/")
+
+
+def command(line):
+    # A command of a case header; "python3" is the Python running the tests (Windows has no program with that name)
+    parts = shlex.split(line)
+    return [sys.executable] + parts[1:] if parts and parts[0] == "python3" else parts
+
+
 def hub_templates():
     # Hub template IDs: the { "id", "Name", "Category", ... } rows in the Launcher/src/HubTemplates.cpp list
     src = open(os.path.join(ROOT, "Launcher", "src", "HubTemplates.cpp"), encoding="utf-8").read()
@@ -294,7 +305,7 @@ def run_hub(script, name, env=None):
 def case_script(name):
     text = open(os.path.join(CASES, name + ".txt"), encoding="utf-8").read()
     m = re.search(r"^#\s*template:\s*(\S+)", text, re.M)
-    return (m.group(1) if m else "empty"), text.replace("{dir}", CASES).replace("{work}", WORK).replace("{bin}", BIN)
+    return (m.group(1) if m else "empty"), text.replace("{dir}", slashes(CASES)).replace("{work}", slashes(WORK)).replace("{bin}", slashes(BIN))
 
 
 def template_script():
@@ -322,7 +333,7 @@ def run_case(case, env=None):
     if not case.startswith(("template:", "sample:")):
         _, text = case_script(case.partition("@")[0])
         for cmd in re.findall(r"^#\s*teardown:\s*(.+)$", text, re.M):
-            run(shlex.split(cmd), env=env)
+            run(command(cmd), env=env)
     return result
 
 
@@ -366,7 +377,7 @@ def run_case_inner(case, env=None):
     if not case.startswith("template:"):
         # Preparation commands (scripts in the repository, e.g. a fake release setup)
         for cmd in re.findall(r"^#\s*setup:\s*(.+)$", text, re.M):
-            code, out = run(shlex.split(cmd), env=env)
+            code, out = run(command(cmd), env=env)
             if code != 0:
                 return False, f"setup failed: {cmd}: {out.strip()[-200:]}", time.time() - start
         if re.search(r"^#\s*hub\b", text, re.M):
@@ -431,7 +442,7 @@ def run_case_inner(case, env=None):
     if code != 0:
         return False, f"editor exit code {code} (crash at shutdown?)", time.time() - start
     for cmd in re.findall(r"^#\s*check:\s*(.+)$", text, re.M):
-        ccode, cout = run(shlex.split(cmd), env=env)
+        ccode, cout = run(command(cmd), env=env)
         if ccode != 0:
             return False, f"check failed: {cout.strip()[-300:]}", time.time() - start
     return True, "", time.time() - start

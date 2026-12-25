@@ -4,6 +4,7 @@
 // the WebGPU hooks.
 
 #include "WgpuGL.h"
+#include "../GLEmu/GLShaderUtil.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 #include "../OpenGL/GLMissingStubs.h"
@@ -227,6 +228,7 @@ namespace Conqueror::WgpuGL
 
         ShaderCompiler::SetRelaxedTargetVulkan11(true);   // Tint: SPIR-V 1.3
         ShaderCompiler::SetTextureBudget16(DeviceLimits().maxSampledTexturesPerShaderStage < 24);
+        ShaderCompiler::Set2DSamplerGroup(GLEmu::kSamplerGroup);   // without the budget the 2D batch draw: a sampler per four texture slots
         if (!InitDrawHelpers())
         {
             error = "Cannot create the default vertex attribute / uniform buffers";

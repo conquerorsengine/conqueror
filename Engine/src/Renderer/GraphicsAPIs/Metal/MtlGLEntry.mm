@@ -4,6 +4,7 @@
 // Metal hooks.
 
 #include "MtlGL.h"
+#include "../GLEmu/GLShaderUtil.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 
@@ -144,6 +145,7 @@ namespace Conqueror::MtlGL
         // off the reflection probe, APV, planar reflection and dynamic GI). The 2D batch draw has 30 slots + the light texture (31
         // textures)
         ShaderCompiler::SetTextureBudget16(false);
+        ShaderCompiler::Set2DSamplerGroup(GLEmu::kSamplerGroup);   // the 2D batch draw: a sampler per four texture slots
         ShaderCompiler::Set2DTextureSlots(30);
         s_Limits.MaxVertexAttribs = 16;
         s_Limits.MaxUniformBufferBindings = MTL::kMaxConstantBuffers;

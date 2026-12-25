@@ -137,11 +137,8 @@ namespace Conqueror::CustomRenderTextures
 
         void SetWrap(const std::shared_ptr<RenderTargetTexture>& t, bool repeat)
         {
-            if (!t || !t->GetRendererID())
-                return;
-            const GLint w = repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE;
-            glTextureParameteri(t->GetRendererID(), GL_TEXTURE_WRAP_S, w);
-            glTextureParameteri(t->GetRendererID(), GL_TEXTURE_WRAP_T, w);
+            if (t && t->GetRendererID())
+                t->SetRepeat(repeat);
         }
 
         void Refresh(Instance& in)

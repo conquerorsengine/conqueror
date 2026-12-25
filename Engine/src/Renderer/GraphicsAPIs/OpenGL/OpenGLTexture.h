@@ -32,6 +32,7 @@ namespace Conqueror
         }
 
         uint32_t GetMipLevels() const override { return m_MipLevels; }
+        uint32_t GetSamplerKey() const override { return m_SamplerKey; }
         uint64_t GetMemoryBytes() const override { return m_MemoryBytes; }
         std::string GetFormatName() const override;
         uint32_t GetSourceWidth() const override { return m_SourceWidth; }
@@ -89,6 +90,7 @@ namespace Conqueror
         GLenum m_DataFormat = 0;
         GLenum m_DataType = GL_UNSIGNED_BYTE;
         uint32_t m_MipLevels = 1;
+        uint32_t m_SamplerKey = 0;               // ApplySampler
         uint64_t m_MemoryBytes = 0;
         uint32_t m_SourceWidth = 0, m_SourceHeight = 0, m_SourceChannels = 4;
         uint32_t m_BytesPerPixel = 4;

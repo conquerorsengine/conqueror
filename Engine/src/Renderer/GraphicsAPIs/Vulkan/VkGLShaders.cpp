@@ -302,6 +302,13 @@ namespace Conqueror::VkGL
         p.Layout = VK_NULL_HANDLE;
     }
 
+    bool SplitsLargeSamplerArrays()
+    {
+        static const bool s_Force = [] { const char* e = std::getenv("CQ_VKGL_SPLIT_SAMPLERS"); return e && e[0] == '1'; }();
+        VK::Core& core = VK::Core::Get();
+        return s_Force || core.IsPortability() || core.Properties().limits.maxPerStageDescriptorSamplers < 64;
+    }
+
     bool LinkProgram(Program& p)
     {
         auto& c = Ctx();
@@ -330,18 +337,17 @@ namespace Conqueror::VkGL
             R"(layout\s*\(([^)]*)\)\s*(?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*uniform\s+(?:(?:readonly|writeonly|coherent|volatile|restrict|lowp|mediump|highp)\s+)*\w+\s+(\w+))");
         static const std::regex s_Binding(R"(binding\s*=\s*(\d+))");
         std::vector<UniformInit> inits;
-        static const bool s_ForceSplit = [] { const char* e = std::getenv("CQ_VKGL_SPLIT_SAMPLERS"); return e && e[0] == '1'; }();
-        const bool splitSamplers = s_ForceSplit || core.IsPortability() || core.Properties().limits.maxPerStageDescriptorSamplers < 64;
+        const bool splitSamplers = SplitsLargeSamplerArrays();
         for (uint32_t name : p.Shaders)
         {
             auto it = c.ShaderObjects.find(name);
             if (it == c.ShaderObjects.end())
                 continue;
             std::string patched = PatchSource(it->second->Source, it->second->Type);
-            // Metal (MoltenVK) has 16 samplers per stage: large sampler arrays become a separate texture + a single
-            // sampler
+            // Metal (MoltenVK) has 16 samplers per stage: large sampler arrays become a separate texture array + a sampler per
+            // GLEmu::kSamplerGroup elements
             if (splitSamplers)
-                patched = GLEmu::SplitLargeSamplerArrays(patched, 8);
+                patched = GLEmu::SplitLargeSamplerArrays(patched, 8, GLEmu::kSamplerGroup);
             sources[StageOf(it->second->Type)] = std::move(patched);
             const std::string& src = it->second->Source;
             for (auto& u : ParseUniformInitializers(src))
@@ -661,9 +667,18 @@ namespace Conqueror::VkGL
                     sb.Name = glName;
                     sb.Binding = next;
                     sb.SharedSampler = image;
-                    if (image)
-                        if (auto ss = sharedSamplerBinding.find(glName + "_cqsmp"); ss != sharedSamplerBinding.end())
-                            sb.SamplerSlot = ss->second;
+                    if (auto ss = sharedSamplerBinding.find(glName + "_cqsmp"); image && ss != sharedSamplerBinding.end())
+                        sb.SamplerSlot = ss->second;
+                    else if (image)
+                    {
+                        // One sampler per group of elements ("_cqsmp0", "_cqsmp1" ...)
+                        sb.SamplerGroup = GLEmu::kSamplerGroup;
+                        for (uint32_t g = 0; g * sb.SamplerGroup < r.Count; ++g)
+                        {
+                            auto gs = sharedSamplerBinding.find(glName + "_cqsmp" + std::to_string(g));
+                            sb.GroupSlots.push_back(gs != sharedSamplerBinding.end() ? gs->second : UINT32_MAX);
+                        }
+                    }
                     sb.Count = r.Count;
                     sb.Target = r.Target;
                     sb.Shadow = r.Shadow;

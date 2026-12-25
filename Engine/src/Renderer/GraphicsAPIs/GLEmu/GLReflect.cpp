@@ -85,7 +85,7 @@ namespace Conqueror::GLEmu
         // sampler
         constexpr uint32_t kMaxCombinedArray = 8;
 
-        std::string PatchSource(const std::string& src)
+        std::string PatchSource(const std::string& src, uint32_t samplerGroup)
         {
             // (text scanning, not std::regex: see GLSourceScan.h)
             std::string s = src;
@@ -104,7 +104,7 @@ namespace Conqueror::GLEmu
             s = Scan::ReplaceWholeWord(s, "gl_VertexID", "gl_VertexIndex");
             s = Scan::ReplaceWholeWord(s, "gl_InstanceID", "gl_InstanceIndex");
             // The engine's lighting textures to fixed-state shared samplers (the limit of 16 samplers per stage; GLShaderUtil.h)
-            return GLEmu::GroupEngineSamplers(GLEmu::SplitLargeSamplerArrays(s, kMaxCombinedArray));
+            return GLEmu::GroupEngineSamplers(GLEmu::SplitLargeSamplerArrays(s, kMaxCombinedArray, samplerGroup));
         }
 
         ShaderStage StageOf(GLenum t) { return t == GL_FRAGMENT_SHADER ? ShaderStage::Fragment : t == GL_COMPUTE_SHADER ? ShaderStage::Compute : ShaderStage::Vertex; }
@@ -292,7 +292,8 @@ namespace Conqueror::GLEmu
         }
     }
 
-    bool ReflectProgram(const std::vector<ShaderSource>& shaders, const ResourceLimits& limits, ReflectedProgram& p, std::string& log)
+    static bool ReflectWith(const std::vector<ShaderSource>& shaders, const ResourceLimits& limits, ReflectedProgram& p, std::string& log, uint32_t samplerGroup,
+                            bool& samplersExceeded)
     {
         p = ReflectedProgram{};
         std::map<ShaderStage, std::string> sources;
@@ -309,7 +310,7 @@ namespace Conqueror::GLEmu
                 return false;
             }
             const std::string& src = *sh.Source;
-            sources[StageOf(sh.Type)] = PatchSource(src);
+            sources[StageOf(sh.Type)] = PatchSource(src, samplerGroup);
             for (auto& u : ParseUniformInitializers(src))
                 inits.push_back(std::move(u));
             for (const Scan::LayoutUniform& m : Scan::FindLayoutUniforms(src))
@@ -602,6 +603,7 @@ namespace Conqueror::GLEmu
         }
         if (nextB > limits.ConstantBuffers || nextS > limits.Samplers || nextT > limits.Resources)
         {
+            samplersExceeded = nextS > limits.Samplers;
             log = std::string("Shader exceeds ") + limits.ApiName + " resource limits (" + std::to_string(nextB) + " cbuffers, " + std::to_string(nextT) +
                   " textures, " + std::to_string(nextS) + " samplers)";
             return false;
@@ -640,6 +642,16 @@ namespace Conqueror::GLEmu
                     glName = r.Name.size() > 6 ? r.Name.substr(0, r.Name.size() - 6) : r.Name;
                     const int smp = findRes(glName + "_cqsmp");
                     sb.SamplerRegister = smp >= 0 ? finalBinding[(size_t)smp] : 0;
+                    if (smp < 0 && samplerGroup > 0)
+                    {
+                        // One sampler per group of elements ("_cqsmp0", "_cqsmp1" ...); a group no use of the shader reads has none
+                        sb.SamplerGroup = samplerGroup;
+                        for (uint32_t g = 0; g * samplerGroup < r.Count; ++g)
+                        {
+                            const int gs = findRes(glName + "_cqsmp" + std::to_string(g));
+                            sb.GroupRegisters.push_back(gs >= 0 ? finalBinding[(size_t)gs] : UINT32_MAX);
+                        }
+                    }
                 }
             }
             else
@@ -683,5 +695,17 @@ namespace Conqueror::GLEmu
         p.Globals.assign((std::max<uint32_t>(p.GlobalsSize, 16) + 15) & ~15u, 0);
         ApplyUniformInitializers(p, inits);
         return true;
+    }
+
+    bool ReflectProgram(const std::vector<ShaderSource>& shaders, const ResourceLimits& limits, ReflectedProgram& out, std::string& log)
+    {
+        // A large texture array gets a sampler per group of elements; if the shader's own samplers then exceed the limit, one for the whole array
+        bool samplersExceeded = false;
+        if (ReflectWith(shaders, limits, out, log, kSamplerGroup, samplersExceeded))
+            return true;
+        if (!samplersExceeded)
+            return false;
+        log.clear();
+        return ReflectWith(shaders, limits, out, log, 0, samplersExceeded);
     }
 }

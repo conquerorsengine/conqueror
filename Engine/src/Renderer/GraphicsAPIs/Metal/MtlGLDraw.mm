@@ -776,7 +776,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         };
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -799,8 +799,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 }
                 if (s.SharedSampler)
                 {
-                    if (!shared && tex != c.NullTexture2D)
-                        shared = params;
+                    if (const uint32_t g = std::min(s.GroupOf(e), 31u); !shared[g] && tex != c.NullTexture2D)
+                        shared[g] = params;
                 }
                 else if (slot < MTL::kMaxSamplers)
                 {
@@ -809,11 +809,14 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                     [enc setVertexSamplerState:smp atIndex:slot];
                 }
             }
-            if (s.SharedSampler && s.SamplerRegister < MTL::kMaxSamplers)
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
             {
-                id<MTLSamplerState> smp = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared ? *shared : *c.NullTexture2D, s.Integer, s.Shadow);
-                [enc setFragmentSamplerState:smp atIndex:s.SamplerRegister];
-                [enc setVertexSamplerState:smp atIndex:s.SamplerRegister];
+                const uint32_t reg = s.GroupRegister(g);
+                if (reg >= MTL::kMaxSamplers)
+                    continue;
+                id<MTLSamplerState> smp = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer, s.Shadow);
+                [enc setFragmentSamplerState:smp atIndex:reg];
+                [enc setVertexSamplerState:smp atIndex:reg];
             }
         }
 
@@ -916,6 +919,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         {
             [enc setRenderPipelineState:pso];
             s_Bound.Pipeline = pso;
+            if (core.NotesPrograms())
+                core.NoteProgram(p->Label);
         }
 
         // Depth / stencil
@@ -1315,11 +1320,13 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
 
         id<MTLComputeCommandEncoder> enc = core.Compute();
         [enc setComputePipelineState:p->ComputePipeline];
+        if (core.NotesPrograms())
+            core.NoteProgram(p->Label);
         for (const auto& cb : cbs)
             [enc setBuffer:cb.Buf offset:cb.Off atIndex:cb.Index];
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -1336,14 +1343,15 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                     [enc setTexture:SampleView(*tex) atIndex:slot];
                 if (s.SharedSampler)
                 {
-                    if (!shared && tex != c.NullTexture2D)
-                        shared = params;
+                    if (const uint32_t g = std::min(s.GroupOf(e), 31u); !shared[g] && tex != c.NullTexture2D)
+                        shared[g] = params;
                 }
                 else if (slot < MTL::kMaxSamplers)
                     [enc setSamplerState:GetSampler(*params, tex->Integer, s.Shadow) atIndex:slot];
             }
-            if (s.SharedSampler && s.SamplerRegister < MTL::kMaxSamplers)
-                [enc setSamplerState:GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared ? *shared : *c.NullTexture2D, s.Integer, s.Shadow) atIndex:s.SamplerRegister];
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
+                if (const uint32_t reg = s.GroupRegister(g); reg < MTL::kMaxSamplers)
+                    [enc setSamplerState:GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer, s.Shadow) atIndex:reg];
         }
         std::vector<std::pair<Texture*, int>> written;
         for (const auto& ib : p->Images)

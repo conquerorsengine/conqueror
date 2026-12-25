@@ -4,6 +4,7 @@
 // the D3D12 hooks.
 
 #include "D12GL.h"
+#include "../../GLEmu/GLShaderUtil.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 
@@ -132,6 +133,7 @@ namespace Conqueror::D12GL
         // (GLEmu::GroupEngineSamplers, like Unreal's shared samplers): 9 - 10 samplers instead of 19 - 22 for PBR / Terrain, every
         // feature is sampled (the old 16-texture budget turned off the reflection probe, APV, planar reflection and dynamic GI)
         ShaderCompiler::SetTextureBudget16(false);
+        ShaderCompiler::Set2DSamplerGroup(GLEmu::kSamplerGroup);   // the 2D batch draw: a sampler per four texture slots
         s_Limits.MaxVertexAttribs = 16;
         s_Limits.MaxUniformBufferBindings = DX12::kRootCBVs;
         s_Limits.MaxUniformBlockSize = D3D12_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16;

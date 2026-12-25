@@ -41,6 +41,20 @@ namespace Conqueror
             glBindTextureUnit(slot, m_Texture);
     }
 
+    uint32_t RenderTargetTexture::GetSamplerKey() const
+    {
+        return TextureSamplerKey(m_Mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR, GL_LINEAR, m_Repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE, 1.0f);
+    }
+
+    void RenderTargetTexture::SetRepeat(bool on)
+    {
+        m_Repeat = on;
+        if (!m_Texture)
+            return;
+        glTextureParameteri(m_Texture, GL_TEXTURE_WRAP_S, on ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        glTextureParameteri(m_Texture, GL_TEXTURE_WRAP_T, on ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    }
+
     void RenderTargetTexture::SetMipmaps(bool on)
     {
         if (m_Mipmaps == on)
@@ -73,8 +87,8 @@ namespace Conqueror
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, m_Mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, m_Repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, m_Repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_2D, 0);
 
         GLint previous = 0;

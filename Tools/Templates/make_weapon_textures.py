@@ -39,13 +39,16 @@ save("bullet_hole.png", np.dstack([c, c, c * 1.02]), a)
 s = 64
 x, y = grid(s)
 # White line + a dark edge (readable on light and dark backgrounds)
-inner = (np.abs(x) < 2.5) & (np.abs(y) < 28)
-outer = (np.abs(x) < 5) & (np.abs(y) < 31)
+# The HUD draws the line 8 x 16 and the dot 8 x 8 units large (1 unit = 1 pixel at 1920 x 1080): a white part 2 units wide with a dark edge of
+# 1 unit; the dot is a little wider, its smaller copies mix the white with the dark edge. A thinner white part covers less than a pixel in a small
+# window, and only the dark edge stays visible
+inner = (np.abs(x) < 8) & (np.abs(y) < 28)
+outer = np.abs(x) < 16
 c = np.where(inner, 1.0, 0.0)
 save("crosshair_line.png", np.dstack([c, c, c]), np.where(inner, 1.0, np.where(outer, 0.55, 0.0)))
 r = np.hypot(x, y)
-c = np.where(r < 4.5, 1.0, 0.0)
-save("crosshair_dot.png", np.dstack([c, c, c]), np.where(r < 4.5, 1.0, np.where(r < 7.5, 0.55, 0.0)))
+c = np.where(r < 16, 1.0, 0.0)
+save("crosshair_dot.png", np.dstack([c, c, c]), np.where(r < 16, 1.0, np.where(r < 22, 0.55, 0.0)))
 d1 = np.abs(x - y) / np.sqrt(2)
 d2 = np.abs(x + y) / np.sqrt(2)
 rr = np.hypot(x, y)

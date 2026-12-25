@@ -4,6 +4,8 @@
 // the Vulkan hooks. The glad function pointers are redirected to this layer in Install.
 
 #include "VkGL.h"
+#include "../GLEmu/GLShaderUtil.h"
+#include "Renderer/ShaderCompiler/ShaderCompiler.h"
 #include "Core/Utils/TypedStruct.h"
 #include "Core/Logging/Log.h"
 
@@ -206,6 +208,7 @@ namespace Conqueror::VkGL
             s_Limits.MaxTextureSize = (int32_t)l.maxImageDimension2D;
             s_Limits.MaxCubeMapSize = (int32_t)l.maxImageDimensionCube;
             s_Limits.MaxTextureUnits = (int32_t)std::min<uint32_t>(32, l.maxPerStageDescriptorSamplers);
+            ShaderCompiler::Set2DSamplerGroup(SplitsLargeSamplerArrays() ? GLEmu::kSamplerGroup : 0);
             s_Limits.MaxVertexAttribs = (int32_t)std::min<uint32_t>(16, l.maxVertexInputAttributes);
             s_Limits.MaxUniformBufferBindings = (int32_t)std::min<uint32_t>(64, l.maxDescriptorSetUniformBuffers);
             s_Limits.MaxUniformBlockSize = (int32_t)std::min<uint32_t>(l.maxUniformBufferRange, 0x7FFFFFFF);

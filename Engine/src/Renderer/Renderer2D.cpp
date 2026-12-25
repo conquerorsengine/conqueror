@@ -56,7 +56,12 @@ namespace Conqueror
         std::vector<QuadVertex> Vertices;
         uint32_t IndexCount = 0;
         std::array<std::shared_ptr<Texture2D>, MaxTextureSlots> TextureSlots;
-        uint32_t TextureSlotIndex = 1; // 0 = the white texture
+        // The first slot after the used ones (0 = the white texture). With sampler groups there can be empty slots in between
+        uint32_t TextureSlotIndex = 1;
+        // Neighbouring slots sharing one sampler (ShaderCompiler::Get2DSamplerGroup; 0: a sampler per slot) and the state of each group
+        // (Texture::GetSamplerKey of its first slot)
+        uint32_t SamplerGroup = 0;
+        std::array<uint32_t, MaxTextureSlots> GroupKeys{};
         int OutputMode = -1;
         float AlphaClip = 0.01f;
         // 2D lighting (Light 2D) and the Sprite Mask interaction: applied at draw time
@@ -98,6 +103,8 @@ namespace Conqueror
         // CQ_2D_SLOTS)
         s_Data.SlotCount = budget ? Renderer2DData::BudgetTextureSlots : std::min(Renderer2DData::MaxTextureSlots, ShaderCompiler::Get2DTextureSlots());
         s_Data.LightTextureSlot = s_Data.SlotCount;
+        s_Data.SamplerGroup = budget ? 0u : ShaderCompiler::Get2DSamplerGroup();
+        s_Data.GroupKeys[0] = s_Data.WhiteTexture->GetSamplerKey();
         s_Data.TextureShader = Shader::Create("Engine/src/Shaders/2D/Texture.cqsh");
         s_Data.TextureShader->Bind();
         SetSamplerUniforms(*s_Data.TextureShader);
@@ -325,6 +332,40 @@ namespace Conqueror
         glDisable(GL_BLEND);
     }
 
+    // A slot whose sampler group has the texture's filter and wrap mode: a free one in such a group, otherwise the first of an unused group; without
+    // either the batch is drawn and starts again
+    static uint32_t GroupedSlot(const std::shared_ptr<Texture2D>& texture)
+    {
+        const uint32_t group = s_Data.SamplerGroup, key = texture->GetSamplerKey();
+        for (;;)
+        {
+            uint32_t slot = UINT32_MAX;
+            for (uint32_t first = 0; first < s_Data.SlotCount && slot == UINT32_MAX; first += group)
+            {
+                if (!s_Data.TextureSlots[first])   // the groups are used in order: the first slot of an unused one is empty
+                {
+                    s_Data.GroupKeys[first / group] = key;
+                    slot = first;
+                }
+                else if (s_Data.GroupKeys[first / group] == key)
+                    for (uint32_t i = first + 1; i < std::min(first + group, s_Data.SlotCount); ++i)
+                        if (!s_Data.TextureSlots[i])
+                        {
+                            slot = i;
+                            break;
+                        }
+            }
+            if (slot != UINT32_MAX)
+            {
+                s_Data.TextureSlots[slot] = texture;
+                s_Data.TextureSlotIndex = std::max(s_Data.TextureSlotIndex, slot + 1);
+                return slot;
+            }
+            Renderer2D::Flush();
+            StartBatch();
+        }
+    }
+
     static float GetTextureSlot(const std::shared_ptr<Texture2D>& texture)
     {
         if (!texture || texture == s_Data.WhiteTexture)
@@ -332,6 +373,8 @@ namespace Conqueror
         for (uint32_t i = 1; i < s_Data.TextureSlotIndex; ++i)
             if (s_Data.TextureSlots[i] == texture || (s_Data.TextureSlots[i] && s_Data.TextureSlots[i]->GetRendererID() == texture->GetRendererID()))
                 return (float)i;
+        if (s_Data.SamplerGroup > 1)
+            return (float)GroupedSlot(texture);
         if (s_Data.TextureSlotIndex >= s_Data.SlotCount)
             Renderer2D::Flush();
         uint32_t slot = s_Data.TextureSlotIndex++;
