@@ -54,6 +54,7 @@ namespace Conqueror::MtlGL
             MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
             if (t.Depth)
             {
+                ++t.DepthVersion;
                 pass.depthAttachment.texture = t.Image;
                 pass.depthAttachment.level = (NSUInteger)level;
                 pass.depthAttachment.slice = (NSUInteger)layer;
@@ -142,6 +143,8 @@ namespace Conqueror::MtlGL
         EndRendering();
         // Command buffers hold the textures they use: releasing at once is safe
         t.Image = nil;
+        t.DepthCopy = nil;
+        ++t.DepthVersion;
         t.View = nil;
         t.ViewLevels = 0;
         t.DefinedLevels = 0;

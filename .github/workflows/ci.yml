@@ -215,7 +215,7 @@ jobs:
           set +e
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN"
-          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 && exit 0
+          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 particles_soft_depth@d3d11 particles_soft_depth@d3d12 && exit 0
           for a in d3d11 d3d12; do echo "--- $a"; grep -a -E "UIPIXEL|FAIL|DONE" "$HOME/.cache/cq-build/regression/_Reg_ui_image_samplers_$a.txt.result.txt" 2>/dev/null; done
           exit 1
       - name: The editor opens from the Launcher and stays open (Create Project -> editor, first frame, no shader error)
@@ -284,7 +284,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: |
-          python3 Tools/Tests/regression.py ui_image_samplers@metal && exit 0
+          python3 Tools/Tests/regression.py ui_image_samplers@metal particles_soft_depth@metal && exit 0
           grep -E "UIPIXEL|FAIL|DONE" ~/.cache/cq-build/regression/_Reg_ui_image_samplers_metal.txt.result.txt || true
           exit 1
       - name: The editor reaches its first frame quickly (Metal)

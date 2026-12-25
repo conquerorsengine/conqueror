@@ -211,6 +211,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             int ColorCount = 0;
             Texture* Depth = nullptr;
             int DepthLevel = 0, DepthLayer = 0;
+            uint32_t DepthName = 0;   // the GL texture (0: a renderbuffer, it cannot be sampled)
         };
 
         Targets CollectTargets(uint32_t fbo)
@@ -240,6 +241,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 t.Depth = AttachmentTexture(d);
                 t.DepthLevel = d.Level;
                 t.DepthLayer = d.Layer;
+                t.DepthName = d.Texture;
             }
             (void)c;
             return t;
@@ -352,7 +354,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         {
             auto& c = Ctx();
             if (t == c.RenderDepth)
-                return true;
+                return !c.RenderingDepthRead;
             for (uint32_t i = 0; i < c.RenderColorCount; ++i)
                 if (c.RenderColor[i] == t)
                     return true;
@@ -424,7 +426,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         WaitIdle();
     }
 
-    bool EnsureRendering()
+    bool EnsureRendering(const Program* reader)
     {
         auto& c = Ctx();
         Targets t = CollectTargets(c.S.DrawFBO);
@@ -456,6 +458,13 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         h.Add((uint64_t)(uintptr_t)t.Depth);
         h.Add((uint64_t)t.DepthLevel | ((uint64_t)t.DepthLayer << 16));
         if (width == UINT32_MAX)
+            return false;
+        // The shader reads the depth the draw tests (soft particles, water): a pass with a read only depth, both are allowed there. Kept for the
+        // following draws that write no depth either. A pending clear needs a writable pass first
+        const bool depthRead = t.Depth && reader && !GLEmu::WritesDepthStencil(c.S) &&
+                               ((c.Rendering && c.RenderingDepthRead && c.RenderingFBO == c.S.DrawFBO) || GLEmu::Samples2D(c.S, *reader, t.DepthName));
+        h.Add(depthRead ? 1 : 0);
+        if (depthRead && s_PendingClear && !EnsureRendering())
             return false;
         if (!s_PendingClear && c.Rendering && c.RenderingKey == h.H && RenderPass())
             return true;
@@ -498,12 +507,24 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             da.depthLoadOp = clearDepth ? WGPULoadOp_Clear : WGPULoadOp_Load;
             da.depthStoreOp = WGPUStoreOp_Store;
             da.depthClearValue = std::clamp(c.S.ClearDepth, 0.0f, 1.0f);
+            if (depthRead)
+            {
+                da.depthReadOnly = true;
+                da.depthLoadOp = WGPULoadOp_Undefined;
+                da.depthStoreOp = WGPUStoreOp_Undefined;
+            }
             if (t.Depth->Stencil)
             {
                 const bool clearStencil = (s_PendingClear & GL_STENCIL_BUFFER_BIT) != 0;
                 da.stencilLoadOp = clearStencil ? WGPULoadOp_Clear : WGPULoadOp_Load;
                 da.stencilStoreOp = WGPUStoreOp_Store;
                 da.stencilClearValue = (uint32_t)(c.S.ClearStencil & 0xFF);
+                if (depthRead)
+                {
+                    da.stencilReadOnly = true;
+                    da.stencilLoadOp = WGPULoadOp_Undefined;
+                    da.stencilStoreOp = WGPUStoreOp_Undefined;
+                }
             }
             rp.depthStencilAttachment = &da;
         }
@@ -535,6 +556,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         c.RenderDepth = t.Depth;
         c.RenderDepthLevel = t.DepthLevel;
         c.RenderDepthLayer = t.DepthLayer;
+        c.RenderingDepthRead = depthRead;
         c.RenderingSamples = samples;
         c.RenderWidth = width;
         c.RenderHeight = height;
@@ -593,7 +615,7 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
         const bool triangles = mode == GL_TRIANGLES || mode == GL_TRIANGLE_STRIP || mode == GL_TRIANGLE_FAN;
         if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && triangles)
             return;
-        if (!EnsureRendering())
+        if (!EnsureRendering(p))
             return;
         WGPURenderPassEncoder pass = RenderPass();
         VertexArray* vao = CurrentVAO();

@@ -207,6 +207,7 @@ namespace Conqueror::MtlGL
             int ColorCount = 0;
             Texture* Depth = nullptr;
             int DepthLevel = 0, DepthLayer = 0;
+            uint32_t DepthName = 0;   // the GL texture (0: a renderbuffer, it cannot be sampled)
         };
 
         Targets CollectTargets(uint32_t fboName)
@@ -243,6 +244,7 @@ namespace Conqueror::MtlGL
                 t.Depth = AttachmentTexture(da);
                 t.DepthLevel = da.Level;
                 t.DepthLayer = da.Layer;
+                t.DepthName = da.Texture;
             }
             return t;
         }
@@ -444,6 +446,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 pass.depthAttachment.storeAction = MTLStoreActionStore;
                 pass.depthAttachment.loadAction = (clear & GL_DEPTH_BUFFER_BIT) ? MTLLoadActionClear : MTLLoadActionLoad;
                 pass.depthAttachment.clearDepth = std::clamp(c.S.ClearDepth, 0.0f, 1.0f);
+                if (clear & GL_DEPTH_BUFFER_BIT)
+                    ++t.Depth->DepthVersion;
                 if (t.Depth->Stencil)
                 {
                     pass.stencilAttachment.texture = t.Depth->Image;
@@ -486,7 +490,37 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         }
     }
 
-    bool EnsureRendering()
+    // Metal has no pass whose depth is tested and read by the shader at the same time: the shader reads a copy. It is made again only after the
+    // depth was written (Texture::DepthVersion)
+    static void UpdateDepthCopy(Texture& t)
+    {
+        if (t.DepthCopy && t.DepthCopyVersion == t.DepthVersion)
+            return;
+        auto& core = Core::Get();
+        if (!t.DepthCopy)
+        {
+            MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:t.Format width:t.Width height:t.Height mipmapped:NO];
+            d.storageMode = MTLStorageModePrivate;
+            d.usage = MTLTextureUsageShaderRead;
+            t.DepthCopy = [core.Device() newTextureWithDescriptor:d];
+            if (!t.DepthCopy)
+                return;
+            t.DepthCopy.label = @"Scene depth for soft particles";
+        }
+        EndRendering();
+        [core.Blit() copyFromTexture:t.Image
+                         sourceSlice:0
+                         sourceLevel:0
+                        sourceOrigin:MTLOriginMake(0, 0, 0)
+                          sourceSize:MTLSizeMake(t.Width, t.Height, 1)
+                           toTexture:t.DepthCopy
+                    destinationSlice:0
+                    destinationLevel:0
+                   destinationOrigin:MTLOriginMake(0, 0, 0)];
+        t.DepthCopyVersion = t.DepthVersion;
+    }
+
+    bool EnsureRendering(const Program* reader)
     {
         auto& c = Ctx();
         auto& core = Core::Get();
@@ -520,6 +554,15 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         h.Add((uint64_t)t.DepthLevel | ((uint64_t)t.DepthLayer << 16));
         if (width == UINT32_MAX)
             return false;
+        // The shader reads the depth the draw tests (soft particles, water)
+        const bool depthRead = t.Depth && reader && t.Depth->Layers == 1 && t.Depth->Samples == 1 && t.DepthLevel == 0 && !GLEmu::WritesDepthStencil(c.S) &&
+                               GLEmu::Samples2D(c.S, *reader, t.DepthName);
+        if (depthRead)
+        {
+            if (s_PendingClear && !EnsureRendering())
+                return false;
+            UpdateDepthCopy(*t.Depth);
+        }
         if (!s_PendingClear && c.Rendering && c.RenderingKey == h.H && c.RenderingEpoch == core.EncoderEpoch() && core.RenderEncoder())
             return true;
         // The constant buffer bindings and the other states are tied to the encoder: a new pass
@@ -624,6 +667,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
             }
             ds = [core.Device() newDepthStencilStateWithDescriptor:d];
         }
+        if (c.RenderDepth && (mask & GL_DEPTH_BUFFER_BIT))
+            ++c.RenderDepth->DepthVersion;
         id<MTLRenderCommandEncoder> enc = core.RenderEncoder();
         [enc setDepthStencilState:ds];
         [enc setStencilReferenceValue:(uint32_t)(c.S.ClearStencil & 0xFF)];
@@ -658,7 +703,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         if (!ind && (count <= 0 || instances <= 0))
             return;
         Program* p = GetProgram(c.S.Program);
-        if (!p || !p->Linked || p->IsCompute)
+        if (!p || !p->Linked || p->IsCompute || core.Skips(p->Label))
             return;
         if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && ToTopologyClass(mode) == MTLPrimitiveTopologyClassTriangle)
             return;
@@ -682,8 +727,10 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 b->GpuOwned = true;
                 StorageBuffer(*b);
             }
-        if (!EnsureRendering())
+        if (!EnsureRendering(p))
             return;
+        if (c.RenderDepth && c.S.DepthTest && c.S.DepthMask)
+            ++c.RenderDepth->DepthVersion;
         SyncBound();
         id<MTLRenderCommandEncoder> enc = core.RenderEncoder();
         VertexArray* vao = CurrentVAO();
@@ -783,9 +830,11 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 const uint32_t texName = s.Target == GL_TEXTURE_CUBE_MAP ? c.S.TexCube[(size_t)unit] :
                                          s.Target == GL_TEXTURE_2D_MULTISAMPLE ? c.S.Tex2DMS[(size_t)unit] : c.S.Tex2D[(size_t)unit];
                 Texture* tex = GetTexture(texName);
-                // A bound target cannot be sampled in the same pass (the same as the D3D layers: an
-                // empty texture)
-                if (!tex || !tex->Image || (s.Target == GL_TEXTURE_CUBE_MAP) != (tex->Layers == 6) || tex->Integer != s.Integer || boundAsTarget(tex))
+                // A bound target cannot be sampled in the same pass (the same as the D3D layers: an empty texture), except the depth in a draw
+                // that does not write it: the copy
+                id<MTLTexture> depthCopy = tex && tex == c.RenderDepth && tex->DepthCopy && tex->DepthCopyVersion == tex->DepthVersion &&
+                                                   s.Target == GL_TEXTURE_2D && !s.Integer ? tex->DepthCopy : nil;
+                if (!tex || !tex->Image || (s.Target == GL_TEXTURE_CUBE_MAP) != (tex->Layers == 6) || tex->Integer != s.Integer || (!depthCopy && boundAsTarget(tex)))
                     tex = s.Target == GL_TEXTURE_CUBE_MAP ? c.NullTextureCube : s.Integer ? c.NullTextureInt : c.NullTexture2D;
                 const Texture* params = tex;
                 if (auto so = c.SamplerObjects.find(c.S.Samplers[(size_t)unit]); so != c.SamplerObjects.end() && c.S.Samplers[(size_t)unit])
@@ -793,7 +842,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 const uint32_t slot = s.Register + e;
                 if (slot < MTL::kMaxTextures)
                 {
-                    id<MTLTexture> view = SampleView(*tex);
+                    id<MTLTexture> view = depthCopy ? depthCopy : SampleView(*tex);
                     [enc setFragmentTexture:view atIndex:slot];
                     [enc setVertexTexture:view atIndex:slot];
                 }
@@ -1201,6 +1250,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
                 const int sw = (int)src->Width, sh = (int)src->Height;
                 const bool full = std::min(sx0, sx1) == 0 && std::min(sy0, sy1) == 0 && std::max(sx0, sx1) == sw && std::max(sy0, sy1) == sh &&
                                   (int)dst->Width == sw && (int)dst->Height == sh;
+                ++dst->DepthVersion;
                 if (full && sameSize && noFlip && src->Samples == dst->Samples && src->Format == dst->Format)
                     [core.Blit() copyFromTexture:src->Image
                                      sourceSlice:0
@@ -1239,7 +1289,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         auto& c = Ctx();
         auto& core = Core::Get();
         Program* p = GetProgram(c.S.Program);
-        if (!p || !p->Linked || !p->IsCompute || !p->ComputePipeline)
+        if (!p || !p->Linked || !p->IsCompute || !p->ComputePipeline || core.Skips(p->Label))
             return;
         const uint64_t frame = core.FrameSerial();
         EndRendering();
