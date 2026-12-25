@@ -76,6 +76,19 @@ python3 Tools/Tests/regression.py template:vr vr_rig # run some
   `# template: <id>` header names the project the case runs on. Check scripts in `cases/checks/` create an entity
   named `RegressionCheckOK` when their condition holds.
 
+- `<case>@<backend>` runs a case with another graphics API: `particles_soft_depth@vulkan`, `water_scene_depth@d3d11`, `@d3d12` (Windows),
+  `@metal` (macOS).
+
+The web player has its own test. It opens a small scene (a fading particle in front of a cube, water over two steps) in a headless Chrome / Chromium
+with a software graphics device and measures the picture:
+
+```sh
+python3 Tools/Tests/web_player.py --runtime build-web/bin                        # WebGL 2
+python3 Tools/Tests/web_player.py --runtime build-web/bin --graphics-api webgpu  # a player built with Dawn
+```
+
+The last picture and the browser's console are written to `web-player-test/` (`--out <folder>`).
+
 Every case must also leave the editor with exit code 0: a crash while shutting down (for example a GPU resource freed
 after the GL context) fails the case. On a headless machine set `CQ_RUNNER` (editor) and `CQ_HUB_RUNNER` (hub) to
 wrappers that start them inside a compositor; set `XDG_DATA_HOME` to keep test saves away from your own.
