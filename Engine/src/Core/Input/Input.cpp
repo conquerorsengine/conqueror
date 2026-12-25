@@ -831,7 +831,7 @@ namespace Conqueror
         return true;
     }
 
-    void Input::OnEvent(class Event& e) { }
+    void Input::OnEvent(class Event&) { }
 
     void Input::ProcessInputBuffer()
     {

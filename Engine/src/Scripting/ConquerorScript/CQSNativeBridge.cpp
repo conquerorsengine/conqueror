@@ -1732,7 +1732,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ListMin(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsList()) return Value::MakeNull();
-        double minVal;
+        double minVal = 0.0;
         bool found = ListUtils::MinNumeric(args[0].AsList()->Elements, [](const Value& v, double& out) {
             if (v.IsNumber()) { out = v.ToNumber(); return true; } return false;
         }, minVal);
@@ -1741,7 +1741,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ListMax(int argCount, Value* args)
     {
         if (argCount < 1 || !args[0].IsList()) return Value::MakeNull();
-        double maxVal;
+        double maxVal = 0.0;
         bool found = ListUtils::MaxNumeric(args[0].AsList()->Elements, [](const Value& v, double& out) {
             if (v.IsNumber()) { out = v.ToNumber(); return true; } return false;
         }, maxVal);
@@ -2253,7 +2253,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorRGBToHex(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsNumber() || !args[1].IsNumber() || !args[2].IsNumber()) return Value::MakeString("#000000");
-        return Value::MakeString(Math::RGBToHex(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber()));
+        return Value::MakeString(Math::RGBToHex((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber()));
     }
     Value CQSNativeBridge::ColorLerp(int argCount, Value* args)
     {
@@ -2261,14 +2261,14 @@ namespace Conqueror::CQS
         float t = (float)args[2].ToNumber();
         auto* a = args[0].AsMap(); auto* b = args[1].AsMap();
         Math::CQVec3 ca(
-            a->Entries.count("r") ? a->Entries["r"].ToNumber() : 0.0f,
-            a->Entries.count("g") ? a->Entries["g"].ToNumber() : 0.0f,
-            a->Entries.count("b") ? a->Entries["b"].ToNumber() : 0.0f
+            a->Entries.count("r") ? (float)a->Entries["r"].ToNumber() : 0.0f,
+            a->Entries.count("g") ? (float)a->Entries["g"].ToNumber() : 0.0f,
+            a->Entries.count("b") ? (float)a->Entries["b"].ToNumber() : 0.0f
         );
         Math::CQVec3 cb(
-            b->Entries.count("r") ? b->Entries["r"].ToNumber() : 0.0f,
-            b->Entries.count("g") ? b->Entries["g"].ToNumber() : 0.0f,
-            b->Entries.count("b") ? b->Entries["b"].ToNumber() : 0.0f
+            b->Entries.count("r") ? (float)b->Entries["r"].ToNumber() : 0.0f,
+            b->Entries.count("g") ? (float)b->Entries["g"].ToNumber() : 0.0f,
+            b->Entries.count("b") ? (float)b->Entries["b"].ToNumber() : 0.0f
         );
         Math::CQVec3 c = Math::Vec3Lerp(ca, cb, t);
         auto* m = new CQSMapObject();
@@ -2291,7 +2291,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorBrightness(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsNumber() || !args[1].IsNumber() || !args[2].IsNumber()) return Value::MakeFloat(0.0);
-        return Value::MakeFloat(Math::Brightness(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber()));
+        return Value::MakeFloat(Math::Brightness((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber()));
     }
 
     // ════════════════════════════════════════
@@ -2417,9 +2417,9 @@ namespace Conqueror::CQS
     static Math::CQVec3 CQSMapToVec3(CQSMapObject* map)
     {
         return Math::CQVec3(
-            map->Entries.count("x") ? map->Entries["x"].ToNumber() : 0.0f,
-            map->Entries.count("y") ? map->Entries["y"].ToNumber() : 0.0f,
-            map->Entries.count("z") ? map->Entries["z"].ToNumber() : 0.0f
+            map->Entries.count("x") ? (float)map->Entries["x"].ToNumber() : 0.0f,
+            map->Entries.count("y") ? (float)map->Entries["y"].ToNumber() : 0.0f,
+            map->Entries.count("z") ? (float)map->Entries["z"].ToNumber() : 0.0f
         );
     }
     // Helper: CQVec3 -> CQS Map
@@ -2850,7 +2850,8 @@ namespace Conqueror::CQS
         double a = m->Entries.count("a") ? m->Entries["a"].ToNumber() : 1.0;
         glm::vec3 hsl = Math::RGBToHSL(glm::vec3(r, g, b));
         auto* res = new CQSMapObject();
-        res->Entries["h"] = Value::MakeFloat(hsl.x);   // degrees, like ColorRGBToHSV res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
+        res->Entries["h"] = Value::MakeFloat(hsl.x);   // degrees, like ColorRGBToHSV
+        res->Entries["s"] = Value::MakeFloat(hsl.y); res->Entries["l"] = Value::MakeFloat(hsl.z); res->Entries["a"] = Value::MakeFloat(a);
         return Value::MakeObject(res);
     }
     Value CQSNativeBridge::ColorHSLToRGB(int argCount, Value* args)
@@ -4007,7 +4008,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 5: SYSTEM INFO
     // ════════════════════════════════════════
-    Value CQSNativeBridge::SysUptime(int argCount, Value* args)
+    Value CQSNativeBridge::SysUptime(int, Value*)
     {
         return Value::MakeFloat(TimeManager::GetTime());
     }
@@ -4016,7 +4017,7 @@ namespace Conqueror::CQS
         (void)argCount; (void)args;
         return Value::MakeInt(Platform::GetProcessID());
     }
-    Value CQSNativeBridge::SysThreadID(int argCount, Value* args)
+    Value CQSNativeBridge::SysThreadID(int, Value*)
     {
         std::hash<std::thread::id> hasher;
         return Value::MakeInt((long long)hasher(std::this_thread::get_id()));
@@ -4059,7 +4060,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 6: DATE & TIME
     // ════════════════════════════════════════
-    Value CQSNativeBridge::TimeNow(int argCount, Value* args)
+    Value CQSNativeBridge::TimeNow(int, Value*)
     {
         return Value::MakeFloat(DateUtils::NowMs() / 1000.0);
     }
@@ -4093,7 +4094,7 @@ namespace Conqueror::CQS
     // ════════════════════════════════════════
     //  STANDARD LIBRARY PHASE 6: MATRIX MATH
     // ════════════════════════════════════════
-    Value CQSNativeBridge::Mat4Create(int argCount, Value* args)
+    Value CQSNativeBridge::Mat4Create(int, Value*)
     {
         // A list of 16 numbers like every other Mat4 function takes and returns (it used to be a map no other function accepted)
         return Mat4ToValue(Math::Mat4Identity());
@@ -4284,7 +4285,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::RandomRange(int argCount, Value* args)
     {
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeFloat(0.0);
-        return Value::MakeFloat(Math::Random::Float(args[0].ToNumber(), args[1].ToNumber()));
+        return Value::MakeFloat(Math::Random::Float((float)args[0].ToNumber(), (float)args[1].ToNumber()));
     }
     Value CQSNativeBridge::RandomChoice(int argCount, Value* args)
     {
@@ -4306,7 +4307,7 @@ namespace Conqueror::CQS
         }
         return Value::MakeObject(res);
     }
-    Value CQSNativeBridge::RandomColor(int argCount, Value* args)
+    Value CQSNativeBridge::RandomColor(int, Value*)
     {
         auto* map = new CQSMapObject();
         map->Entries["r"] = Value::MakeFloat(Math::Random::Float());
@@ -4315,7 +4316,7 @@ namespace Conqueror::CQS
         map->Entries["a"] = Value::MakeFloat(1.0);
         return Value::MakeObject(map);
     }
-    Value CQSNativeBridge::RandomUnitVec2(int argCount, Value* args)
+    Value CQSNativeBridge::RandomUnitVec2(int, Value*)
     {
         double theta = Math::Random::Float(0.0f, 2.0f * 3.1415926535f);
         auto* res = new CQSMapObject();
@@ -4350,9 +4351,9 @@ namespace Conqueror::CQS
         if (argCount < 3 || !args[0].IsMap() || !args[1].IsMap() || !args[2].IsNumber()) return Value::MakeNull();
         auto* c1 = args[0].AsMap(); auto* c2 = args[1].AsMap(); double t = args[2].ToNumber();
         float r, g, b;
-        Math::ColorBlend(c1->Entries["r"].ToNumber(), c1->Entries["g"].ToNumber(), c1->Entries["b"].ToNumber(),
-                         c2->Entries["r"].ToNumber(), c2->Entries["g"].ToNumber(), c2->Entries["b"].ToNumber(),
-                         t, r, g, b);
+        Math::ColorBlend((float)c1->Entries["r"].ToNumber(), (float)c1->Entries["g"].ToNumber(), (float)c1->Entries["b"].ToNumber(),
+                         (float)c2->Entries["r"].ToNumber(), (float)c2->Entries["g"].ToNumber(), (float)c2->Entries["b"].ToNumber(),
+                         (float)t, r, g, b);
         auto* res = new CQSMapObject();
         res->Entries["r"] = Value::MakeFloat(r); res->Entries["g"] = Value::MakeFloat(g); res->Entries["b"] = Value::MakeFloat(b);
         return Value::MakeObject(res);
@@ -4360,7 +4361,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorGrayscale(int argCount, Value* args)
     {
         if (argCount < 3 || !args[0].IsNumber() || !args[1].IsNumber() || !args[2].IsNumber()) return Value::MakeFloat(0.0);
-        return Value::MakeFloat(Math::ColorGrayscale(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber()));
+        return Value::MakeFloat(Math::ColorGrayscale((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber()));
     }
     Value CQSNativeBridge::ColorLuminance(int argCount, Value* args) { return ColorGrayscale(argCount, args); }
 
@@ -4426,8 +4427,8 @@ namespace Conqueror::CQS
         bool nextCap = true;
         for (char& c : s) {
             if (std::isspace(c)) nextCap = true;
-            else if (nextCap) { c = std::toupper(c); nextCap = false; }
-            else c = std::tolower(c);
+            else if (nextCap) { c = (char)std::toupper(c); nextCap = false; }
+            else c = (char)std::tolower(c);
         }
         return Value::MakeString(s);
     }
@@ -4544,9 +4545,9 @@ namespace Conqueror::CQS
     }
     Value CQSNativeBridge::ListInsertAt(int argCount, Value* args) {
         if(argCount < 3 || !args[0].IsList() || !args[1].IsNumber()) return Value::MakeNull();
-        int idx = args[1].ToNumber();
+        int idx = (int)args[1].ToNumber();
         auto& els = args[0].AsList()->Elements;
-        if(idx >= 0 && idx <= els.size()) els.insert(els.begin() + idx, args[2]);
+        if(idx >= 0 && (size_t)idx <= els.size()) els.insert(els.begin() + idx, args[2]);
         return Value::MakeNull();
     }
     Value CQSNativeBridge::ListSortAscending(int argCount, Value* args) {
@@ -4591,7 +4592,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorToCMYK(int argCount, Value* args) {
         if(argCount < 3) return Value::MakeNull();
         float c, m, y, k;
-        Math::ColorToCMYK(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber(), c, m, y, k);
+        Math::ColorToCMYK((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber(), c, m, y, k);
         auto* res = new CQSMapObject();
         res->Entries["c"] = Value::MakeFloat(std::isnan(c) ? 0 : c);
         res->Entries["m"] = Value::MakeFloat(std::isnan(m) ? 0 : m);
@@ -4602,7 +4603,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorFromCMYK(int argCount, Value* args) {
         if(argCount < 4) return Value::MakeNull();
         float r, g, b;
-        Math::ColorFromCMYK(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber(), args[3].ToNumber(), r, g, b);
+        Math::ColorFromCMYK((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber(), (float)args[3].ToNumber(), r, g, b);
         auto* res = new CQSMapObject();
         res->Entries["r"] = Value::MakeFloat(r);
         res->Entries["g"] = Value::MakeFloat(g);
@@ -4612,7 +4613,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorToHSL(int argCount, Value* args) {
         if(argCount < 3) return Value::MakeNull();
         float h, s, l;
-        Math::ColorToHSL(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber(), h, s, l);
+        Math::ColorToHSL((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber(), h, s, l);
         auto* res = new CQSMapObject();
         res->Entries["h"] = Value::MakeFloat(h); res->Entries["s"] = Value::MakeFloat(s); res->Entries["l"] = Value::MakeFloat(l);
         return Value::MakeObject(res);
@@ -4620,7 +4621,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::ColorFromHSL(int argCount, Value* args) {
         if(argCount < 3) return Value::MakeNull();
         float r, g, b;
-        Math::ColorFromHSL(args[0].ToNumber(), args[1].ToNumber(), args[2].ToNumber(), r, g, b);
+        Math::ColorFromHSL((float)args[0].ToNumber(), (float)args[1].ToNumber(), (float)args[2].ToNumber(), r, g, b);
         auto* res = new CQSMapObject();
         res->Entries["r"] = Value::MakeFloat(r); res->Entries["g"] = Value::MakeFloat(g); res->Entries["b"] = Value::MakeFloat(b);
         return Value::MakeObject(res);
@@ -4629,7 +4630,7 @@ namespace Conqueror::CQS
     // ── Binary/Hex Math ──
     Value CQSNativeBridge::BinaryToDecimal(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsString()) return Value::MakeFloat(0);
-        return Value::MakeFloat(StringUtils::BinaryToDecimal(args[0].AsString()->Value));
+        return Value::MakeFloat((double)StringUtils::BinaryToDecimal(args[0].AsString()->Value));
     }
     Value CQSNativeBridge::DecimalToBinary(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsNumber()) return Value::MakeString("");
@@ -4637,7 +4638,7 @@ namespace Conqueror::CQS
     }
     Value CQSNativeBridge::HexToDecimal(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsString()) return Value::MakeFloat(0);
-        return Value::MakeFloat(StringUtils::HexToDecimal(args[0].AsString()->Value));
+        return Value::MakeFloat((double)StringUtils::HexToDecimal(args[0].AsString()->Value));
     }
     Value CQSNativeBridge::DecimalToHex(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsNumber()) return Value::MakeString("");
@@ -4645,12 +4646,12 @@ namespace Conqueror::CQS
     }
 
     // ── Matrix 3x3 ──
-    Value CQSNativeBridge::Mat3Create(int argCount, Value* args) {
+    Value CQSNativeBridge::Mat3Create(int, Value*) {
         auto* map = new CQSMapObject();
         for(int i=0; i<9; i++) map->Entries["m"+std::to_string(i)] = Value::MakeFloat(0.0);
         return Value::MakeObject(map);
     }
-    Value CQSNativeBridge::Mat3Identity(int argCount, Value* args) {
+    Value CQSNativeBridge::Mat3Identity(int, Value*) {
         auto* map = new CQSMapObject();
         auto m = Math::Mat3Identity();
         for(int i=0; i<9; i++) map->Entries["m"+std::to_string(i)] = Value::MakeFloat(m[i]);
@@ -4660,14 +4661,14 @@ namespace Conqueror::CQS
         if(argCount < 1 || !args[0].IsMap()) return Value::MakeFloat(0);
         auto* m_map = args[0].AsMap();
         Math::CQMat3 m;
-        for(int i=0; i<9; i++) m[i] = m_map->Entries["m"+std::to_string(i)].ToNumber();
+        for(int i=0; i<9; i++) m[i] = (float)m_map->Entries["m"+std::to_string(i)].ToNumber();
         return Value::MakeFloat(Math::Mat3Determinant(m));
     }
     Value CQSNativeBridge::Mat3Transpose(int argCount, Value* args) {
         if(argCount < 1 || !args[0].IsMap()) return Value::MakeNull();
         auto* m_map = args[0].AsMap();
         Math::CQMat3 m;
-        for(int i=0; i<9; i++) m[i] = m_map->Entries["m"+std::to_string(i)].ToNumber();
+        for(int i=0; i<9; i++) m[i] = (float)m_map->Entries["m"+std::to_string(i)].ToNumber();
         Math::CQMat3 res = Math::Mat3Transpose(m);
         auto* resMap = new CQSMapObject();
         for(int i=0; i<9; i++) resMap->Entries["m"+std::to_string(i)] = Value::MakeFloat(res[i]);
@@ -4677,8 +4678,8 @@ namespace Conqueror::CQS
         if(argCount < 2 || !args[0].IsMap() || !args[1].IsMap()) return Value::MakeNull();
         auto* a_map = args[0].AsMap(); auto* b_map = args[1].AsMap();
         Math::CQMat3 a, b;
-        for(int i=0; i<9; i++) a[i] = a_map->Entries["m"+std::to_string(i)].ToNumber();
-        for(int i=0; i<9; i++) b[i] = b_map->Entries["m"+std::to_string(i)].ToNumber();
+        for(int i=0; i<9; i++) a[i] = (float)a_map->Entries["m"+std::to_string(i)].ToNumber();
+        for(int i=0; i<9; i++) b[i] = (float)b_map->Entries["m"+std::to_string(i)].ToNumber();
         Math::CQMat3 res = Math::Mat3Multiply(a, b);
         auto* resMap = new CQSMapObject();
         for(int i=0; i<9; i++) resMap->Entries["m"+std::to_string(i)] = Value::MakeFloat(res[i]);
@@ -4686,7 +4687,7 @@ namespace Conqueror::CQS
     }
 
     // ── Quaternion Math ──
-    Value CQSNativeBridge::QuatIdentity(int argCount, Value* args) {
+    Value CQSNativeBridge::QuatIdentity(int, Value*) {
         auto* map = new CQSMapObject();
         map->Entries["x"] = Value::MakeFloat(0); map->Entries["y"] = Value::MakeFloat(0); map->Entries["z"] = Value::MakeFloat(0); map->Entries["w"] = Value::MakeFloat(1);
         return Value::MakeObject(map);
@@ -4780,7 +4781,7 @@ namespace Conqueror::CQS
     Value CQSNativeBridge::CompressLZ77(int argCount, Value* args) {
         if (argCount < 1 || !args[0].IsString()) return Value::MakeString("");
         std::string str = args[0].AsString()->Value, result = "";
-        int i = 0, n = str.length();
+        int i = 0, n = (int)str.length();
         while (i < n) {
             int max_len = 0, max_dist = 0;
             int start = std::max(0, i - 255);
@@ -4806,7 +4807,7 @@ namespace Conqueror::CQS
             int dist = std::stoi(str.substr(pos, p1 - pos));
             int len = std::stoi(str.substr(p1 + 1, p2 - p1 - 1));
             int char_code = std::stoi(str.substr(p2 + 1, p3 - p2 - 1));
-            int start = result.length() - dist;
+            int start = (int)result.length() - dist;
             for (int k = 0; k < len; ++k) result += result[start + k];
             if (char_code != 0) result += (char)char_code;
             pos = p3 + 1;
@@ -4891,7 +4892,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         uint8_t val = (uint8_t)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset < s_Buffers[id].size()) {
             s_Buffers[id][offset] = val;
             return Value::MakeBool(true);
         }
@@ -4901,7 +4902,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset < s_Buffers[id].size()) {
             return Value::MakeInt(s_Buffers[id][offset]);
         }
         return Value::MakeNull();
@@ -4911,7 +4912,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         int32_t val = (int32_t)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             memcpy(&s_Buffers[id][offset], &val, sizeof(int32_t));
             return Value::MakeBool(true);
         }
@@ -4921,7 +4922,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             int32_t val;
             memcpy(&val, &s_Buffers[id][offset], sizeof(int32_t));
             return Value::MakeInt(val);
@@ -4933,7 +4934,7 @@ namespace Conqueror::CQS
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
         float val = (float)args[2].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             memcpy(&s_Buffers[id][offset], &val, sizeof(float));
             return Value::MakeBool(true);
         }
@@ -4943,7 +4944,7 @@ namespace Conqueror::CQS
         if (argCount < 2 || !args[0].IsNumber() || !args[1].IsNumber()) return Value::MakeNull();
         int id = (int)args[0].ToNumber();
         int offset = (int)args[1].ToNumber();
-        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && offset + 3 < s_Buffers[id].size()) {
+        if (s_Buffers.find(id) != s_Buffers.end() && offset >= 0 && (size_t)offset + 3 < s_Buffers[id].size()) {
             float val;
             memcpy(&val, &s_Buffers[id][offset], sizeof(float));
             return Value::MakeFloat(val);
@@ -5086,7 +5087,7 @@ namespace Conqueror::CQS
         Math::CQVec3 p3 = { (float)args[3].AsMap()->Entries["x"].ToNumber(), (float)args[3].AsMap()->Entries["y"].ToNumber(), (float)args[3].AsMap()->Entries["z"].ToNumber() };
         double t = args[4].ToNumber();
         
-        Math::CQVec3 res = Math::GeomUtils::BezierPoint3D(p0, p1, p2, p3, t);
+        Math::CQVec3 res = Math::GeomUtils::BezierPoint3D(p0, p1, p2, p3, (float)t);
         auto* map = new CQSMapObject();
         map->Entries["x"] = Value::MakeFloat(res.x);
         map->Entries["y"] = Value::MakeFloat(res.y);
@@ -5101,7 +5102,7 @@ namespace Conqueror::CQS
         Math::CQVec3 p3 = { (float)args[3].AsMap()->Entries["x"].ToNumber(), (float)args[3].AsMap()->Entries["y"].ToNumber(), (float)args[3].AsMap()->Entries["z"].ToNumber() };
         double t = args[4].ToNumber();
         
-        Math::CQVec3 res = Math::GeomUtils::CatmullRomPoint3D(p0, p1, p2, p3, t);
+        Math::CQVec3 res = Math::GeomUtils::CatmullRomPoint3D(p0, p1, p2, p3, (float)t);
         auto* map = new CQSMapObject();
         map->Entries["x"] = Value::MakeFloat(res.x);
         map->Entries["y"] = Value::MakeFloat(res.y);

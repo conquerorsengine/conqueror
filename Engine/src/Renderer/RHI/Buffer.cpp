@@ -10,6 +10,7 @@ namespace Conqueror
         switch (Renderer::GetAPI())
         {
             case RendererAPI::API::None:    CQ_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
+            case RendererAPI::API::Vulkan:  break;   // never set: Vulkan is a back end below the OpenGL front end (RendererAPI::Backend)
             case RendererAPI::API::OpenGL:  return std::make_shared<OpenGLVertexBuffer>(size);
         }
 
@@ -22,6 +23,7 @@ namespace Conqueror
         switch (Renderer::GetAPI())
         {
             case RendererAPI::API::None:    CQ_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
+            case RendererAPI::API::Vulkan:  break;   // never set: Vulkan is a back end below the OpenGL front end (RendererAPI::Backend)
             case RendererAPI::API::OpenGL:  return std::make_shared<OpenGLVertexBuffer>(vertices, size);
         }
 
@@ -34,6 +36,7 @@ namespace Conqueror
         switch (Renderer::GetAPI())
         {
             case RendererAPI::API::None:    CQ_CORE_ASSERT(false, "RendererAPI::None is currently not supported!"); return nullptr;
+            case RendererAPI::API::Vulkan:  break;   // never set: Vulkan is a back end below the OpenGL front end (RendererAPI::Backend)
             case RendererAPI::API::OpenGL:  return std::make_shared<OpenGLIndexBuffer>(indices, count);
         }
 

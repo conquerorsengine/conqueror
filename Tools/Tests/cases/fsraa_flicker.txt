@@ -4,6 +4,14 @@
 # more than 8 units). Now: a thin-gap holder with FSR AA (FSR2Hold); since 310, with FSR AA + a spatial upscaler FSR 2 upscales and
 # sharpens with its own RCAS. Measure: the pixel brightness range over 120 frames (the region without the gun, the player stands in front
 # of the cubes)
+# The gaps are a pixel wide, so the picture has a fixed size: the Inspector's narrower default (25 December) widened the Game view, and the same
+# version gave 0.030 % over 16 levels there against 0.024 % at the old size (0.59.14: 0.024 %). One run gives 0.000 .. 0.042 % depending on the
+# moment (four measurements in a row, old and new alike): the limit of the first step is 0.05 instead of 0.04
+# In real time the steps' numbers wandered from run to run (step 1 over 8 levels 0.061 .. 0.146 %, step 4 over 16 levels 0.000 .. 0.047 %): with a fixed time
+# step every run gives the same (0.063 / 0.038 % ...)
+fixed_step 60
+random_seed 7
+app_window_size 1855 1043
 wait 40
 entity move Player -2 0.9 5.5
 focus Game
@@ -13,7 +21,7 @@ script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -8
 cvar r.AntiAliasing 26
 wait 200
-game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.12 max% 0.04
+game_flicker 120 0.0 0.3 0.55 0.95 max8% 0.12 max% 0.05
 wait 125
 cvar r.Upscaler 3
 wait 90

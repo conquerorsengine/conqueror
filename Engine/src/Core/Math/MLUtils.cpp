@@ -31,7 +31,7 @@ namespace Conqueror::Math {
         if (x.empty() || x.size() != y.size()) return result;
 
         double sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-        int n = x.size();
+        int n = (int)x.size();
         for (int i = 0; i < n; i++) {
             sumX += x[i];
             sumY += y[i];
@@ -50,8 +50,8 @@ namespace Conqueror::Math {
     std::vector<int> MLUtils::KMeansCluster1D(const std::vector<double>& data, int k, int maxIterations) {
         std::vector<int> assignments(data.size(), 0);
         if (data.empty() || k <= 0) return assignments;
-        if (k >= data.size()) {
-            for (int i = 0; i < data.size(); i++) assignments[i] = i;
+        if ((size_t)k >= data.size()) {
+            for (size_t i = 0; i < data.size(); i++) assignments[i] = (int)i;
             return assignments;
         }
 

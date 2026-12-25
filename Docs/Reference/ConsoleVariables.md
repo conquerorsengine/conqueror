@@ -61,6 +61,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
 | `r.PassSplit` | `-1` | The engine ends the scene pass's GPU command buffers itself and waits once for the pixels before each (radeonsi submits them in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
+| `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
 | `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |
@@ -84,6 +85,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.SSGI.Intensity` | `0.8` | Screen space GI bounce strength |
 | `r.SSR` | `0` | Screen space reflections on/off |
 | `r.TAADebug` | `0` | TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history) |
+| `r.TAARegions` | `1` | TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program |
 | `r.TemporalStability` | `1` | Temporal stability for single-frame AA methods: 1 on (the method's result is accumulated over sub-pixel jittered frames like TAA; SMAA T2x averages only flickering pixels), 0 off |
 | `r.Tonemapper` | `2` | 0 none, 1 Neutral, 2 ACES, 3 AgX, 4 Reinhard |
 | `r.Upscaler` | `0` | Upscaler: 0 off (native), 1 FSR 1, 2 CAS, 3 NIS, 4 TAAU, 5 TSR, 6 DLSS, 7 XeSS, 8 MetalFX, 9 PSSR, 10 FSR 2, 11 Bilinear, 12 Nearest-Neighbor, 13 Lanczos, 14 SGSR, 15 SGSR 2 (an upscaler this system cannot run falls back to FSR 1) |

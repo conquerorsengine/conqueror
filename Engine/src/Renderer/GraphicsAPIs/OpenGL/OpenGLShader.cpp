@@ -536,8 +536,8 @@ namespace Conqueror
                     static const std::regex numberRe(R"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)");
                     for (auto it = std::sregex_iterator(args.begin(), args.end(), numberRe); it != std::sregex_iterator(); ++it)
                         numbers.push_back(std::stof(it->str()));
-                    if (value.find("true") != std::string::npos) numbers = { 1.0f };
-                    if (value.find("false") != std::string::npos) numbers = { 0.0f };
+                    if (value.find("true") != std::string::npos) numbers.assign(1, 1.0f);
+                    if (value.find("false") != std::string::npos) numbers.assign(1, 0.0f);
                     if (numbers.empty())
                         continue;
                     while ((int)numbers.size() < components)

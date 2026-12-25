@@ -49,6 +49,7 @@ cmake --build build -j$(nproc)
 - Use `m_` prefix for member variables
 - Use `#pragma once` for header guards
 - Include appropriate comments for complex logic
+- Our own code builds without compiler warnings (GCC, Clang, MSVC): fix a warning, do not switch it off. `External/` stays as its authors wrote it; its warnings are off
 
 ### Commit Messages
 

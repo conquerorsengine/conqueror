@@ -31,7 +31,7 @@ namespace Conqueror::Math {
                                      (sample.y - currentPts[i].y)*(sample.y - currentPts[i].y);
                         if (dist < minDist) {
                             minDist = dist;
-                            closestIdx = i;
+                            closestIdx = (int)i;
                         }
                     }
                     

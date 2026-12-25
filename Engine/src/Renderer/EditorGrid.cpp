@@ -17,7 +17,8 @@ namespace Conqueror
 {
     namespace
     {
-        std::shared_ptr<Shader> s_GridShader;
+        std::shared_ptr<Shader> s_GridShader;       // drawn into the scene, depth tested by the GPU
+        std::shared_ptr<Shader> s_CompositeShader;  // over the final image (RenderDeferred), the depth compared in the shader
         uint32_t s_EmptyVAO = 0;
         bool s_LoadFailed = false;
 
@@ -33,7 +34,9 @@ namespace Conqueror
         DeferredGrid s_Deferred;
         uint32_t s_BelowTexture = 0;        // a copy of the final image (the grid is blended over it in linear space)
         uint32_t s_BelowWidth = 0, s_BelowHeight = 0;
-        uint32_t s_LastExactRange = 0;      // the exact depth range of the last composite (an automation measure)
+        // The exact depth of the last composite and its projection: GetLastExactRange (an automation measure) finds the range from it
+        ExactDepth* s_LastExact = nullptr;
+        glm::mat4 s_LastExactProjection{ 1.0f };
 
         // The accumulated coverage per view (keyed by the final image's texture): two textures, swapped every frame
         struct CoverageHistory
@@ -55,6 +58,8 @@ namespace Conqueror
 
         void DestroyHistory(CoverageHistory& h)
         {
+            if (s_LastExact == h.Exact.get())
+                s_LastExact = nullptr;
             glDeleteFramebuffers(2, h.Framebuffer);
             glDeleteTextures(2, h.Texture);
             h = CoverageHistory{};
@@ -67,45 +72,44 @@ namespace Conqueror
             if (!s_GridShader)
             {
                 s_GridShader = Shader::Create("Engine/src/Shaders/Editor/Grid.cqsh");
-                if (!s_GridShader || !s_GridShader->IsValid())
+                s_CompositeShader = Shader::Create("Engine/src/Shaders/Editor/GridComposite.cqsh");
+                if (!s_GridShader || !s_GridShader->IsValid() || !s_CompositeShader || !s_CompositeShader->IsValid())
                 {
                     s_LoadFailed = true;
                     return false;
                 }
                 glGenVertexArrays(1, &s_EmptyVAO);
-                // The exact depth samplers in their own units (they are not bound while drawing
-                // into the scene)
-                s_GridShader->Bind();
-                s_GridShader->SetInt("u_ExactDepth", 4);
-                s_GridShader->SetInt("u_ExactWide", 5);
+                // The exact depth sampler in its own unit (it is not bound while there is no exact depth)
+                s_CompositeShader->Bind();
+                s_CompositeShader->SetInt("u_ExactDepth", 4);
             }
             return true;
         }
 
         // Shared settings (the grid itself, LOD, colours, the depth margin). viewProj: the view-projection the grid
         // is drawn with
-        void SetCommonUniforms(const RenderCamera& camera, const glm::mat4& viewProj, bool plane2D, bool linearOutput, bool background)
+        void SetCommonUniforms(Shader& shader, const RenderCamera& camera, const glm::mat4& viewProj, bool plane2D, bool linearOutput, bool background)
         {
             const auto& settings = EditorGrid::Settings();
-            s_GridShader->SetMat4("u_InvViewProjection", glm::inverse(viewProj));
-            s_GridShader->SetMat4("u_ViewProjection", viewProj);
-            s_GridShader->SetFloat3("u_CameraPos", camera.Position);
-            s_GridShader->SetInt("u_Plane", plane2D ? 1 : 0);
-            s_GridShader->SetFloat("u_BaseSize", glm::max(settings.BaseSize, 0.001f));
-            s_GridShader->SetFloat("u_Opacity", settings.Opacity);
-            s_GridShader->SetFloat("u_FadeDistance", settings.FadeDistance);
-            s_GridShader->SetInt("u_LinearOutput", linearOutput ? 1 : 0);
-            s_GridShader->SetInt("u_Orthographic", camera.Orthographic ? 1 : 0);
-            s_GridShader->SetFloat3("u_MinorColor", settings.MinorColor);
-            s_GridShader->SetFloat3("u_MajorColor", settings.MajorColor);
-            s_GridShader->SetInt("u_Background", background ? 1 : 0);
+            shader.SetMat4("u_InvViewProjection", glm::inverse(viewProj));
+            shader.SetMat4("u_ViewProjection", viewProj);
+            shader.SetFloat3("u_CameraPos", camera.Position);
+            shader.SetInt("u_Plane", plane2D ? 1 : 0);
+            shader.SetFloat("u_BaseSize", glm::max(settings.BaseSize, 0.001f));
+            shader.SetFloat("u_Opacity", settings.Opacity);
+            shader.SetFloat("u_FadeDistance", settings.FadeDistance);
+            shader.SetInt("u_LinearOutput", linearOutput ? 1 : 0);
+            shader.SetInt("u_Orthographic", camera.Orthographic ? 1 : 0);
+            shader.SetFloat3("u_MinorColor", settings.MinorColor);
+            shader.SetFloat3("u_MajorColor", settings.MajorColor);
+            shader.SetInt("u_Background", background ? 1 : 0);
             // The distance error of the depth quantisation: ~d² / (near · 2^22) in perspective, (far - near) / 2^22 in
             // orthographic (24-bit / float depth + an interpolation margin); the pull-forward margin is kept larger than
             // this
             const float steps = 4194304.0f;
             const float nearClip = glm::max(camera.NearClip, 1e-4f);
-            s_GridShader->SetFloat("u_DepthErrorQuad", camera.Orthographic ? 0.0f : 1.0f / (nearClip * steps));
-            s_GridShader->SetFloat("u_DepthErrorConst", camera.Orthographic ? glm::max(camera.FarClip - camera.NearClip, 0.0f) / steps : 0.0f);
+            shader.SetFloat("u_DepthErrorQuad", camera.Orthographic ? 0.0f : 1.0f / (nearClip * steps));
+            shader.SetFloat("u_DepthErrorConst", camera.Orthographic ? glm::max(camera.FarClip - camera.NearClip, 0.0f) / steps : 0.0f);
         }
     }
 
@@ -153,8 +157,7 @@ namespace Conqueror
         glDisable(GL_CULL_FACE);
 
         s_GridShader->Bind();
-        SetCommonUniforms(camera, viewProj, plane2D, linearOutput, background);
-        s_GridShader->SetInt("u_Composite", 0);
+        SetCommonUniforms(*s_GridShader, camera, viewProj, plane2D, linearOutput, background);
         // 297: without a per-sample depth test (MSAA) the grid is tested with the pixel's own depth, no slope margin
         // is needed
         s_GridShader->SetInt("u_SampleSpread", PostProcessStack::GetCurrentSamples() > 1 ? 1 : 0);
@@ -300,6 +303,7 @@ namespace Conqueror
         // depth as before (the shader compares the two depths)
         bool exact = false;
         glm::vec2 exactJitter(0.0f);   // the exact depth's sample offset (in output pixels)
+        int exactRadius = 1;           // the surroundings compared with the scene's depth (output pixels)
         if (view)
         {
             if (!h.Exact)
@@ -330,14 +334,16 @@ namespace Conqueror
             }
             else
                 h.ExactFrame = 0;
-            // Grid.cqsh ExactMatchesScene: the 1.5-internal-pixel surroundings of the scene's jittered depth (rounded up in output pixels);
-            // the nearest / farthest exact distance in that neighbourhood is computed in advance (25-49 reads in every grid pixel took 0.3
-            // ms on the GPU)
+            // GridFragment.glsl ExactMatchesScene: the 1.5-internal-pixel surroundings of the scene's jittered depth (rounded up in output pixels);
+            // the nearest / farthest exact distance in that neighbourhood
             const uint32_t sceneW = std::max(static_cast<const PostProcessStack*>(view)->GetWidth(), 1u);
-            const int exactRadius = std::clamp((int)std::ceil(1.5f * (float)width / (float)sceneW), 1, 5);
-            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, exactRadius);
+            exactRadius = std::clamp((int)std::ceil(1.5f * (float)width / (float)sceneW), 1, 5);
+            // Liste 4 item 2: the range pass (every pixel's 9 samples, then its neighbours') took 4.7 ms on an Intel HD 620. The grid shader finds the
+            // range itself now, only where a line is drawn and only as far as the comparison needs it
+            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, 0, false);
         }
-        s_LastExactRange = exact ? h.Exact->RangeTexture() : 0;
+        s_LastExact = exact ? h.Exact.get() : nullptr;
+        s_LastExactProjection = camera.Projection;
 
         glDisable(GL_BLEND);
         glDisable(GL_DEPTH_TEST);
@@ -349,37 +355,35 @@ namespace Conqueror
         glViewport(0, 0, (GLsizei)width, (GLsizei)height);
 
         CQ_PROFILE_GPU("Grid Composite");
-        s_GridShader->Bind();
-        SetCommonUniforms(camera, viewProj, false, true, false);
-        s_GridShader->SetInt("u_Composite", 1);
-        s_GridShader->SetFloat2("u_JitterNDC", s_Deferred.JitterNDC);
-        s_GridShader->SetInt("u_SampleSpread", s_Deferred.SampleSpread ? 1 : 0);
-        s_GridShader->SetFloat2("u_OutputSize", glm::vec2((float)width, (float)height));
-        s_GridShader->SetMat4("u_PrevViewProjection", h.PrevViewProj);
-        s_GridShader->SetInt("u_CoverageHistoryValid", h.Valid ? 1 : 0);
-        // While still the history is clipped only from above, a reset pixel settles with the mean of its own samples (Grid.cqsh; the
+        s_CompositeShader->Bind();
+        SetCommonUniforms(*s_CompositeShader, camera, viewProj, false, true, false);
+        s_CompositeShader->SetFloat2("u_JitterNDC", s_Deferred.JitterNDC);
+        s_CompositeShader->SetInt("u_SampleSpread", s_Deferred.SampleSpread ? 1 : 0);
+        s_CompositeShader->SetFloat2("u_OutputSize", glm::vec2((float)width, (float)height));
+        s_CompositeShader->SetMat4("u_PrevViewProjection", h.PrevViewProj);
+        s_CompositeShader->SetInt("u_CoverageHistoryValid", h.Valid ? 1 : 0);
+        // While still the history is clipped only from above, a reset pixel settles with the mean of its own samples (GridFragment.glsl; the
         // sample count in the texture's g channel)
-        s_GridShader->SetInt("u_CoverageStill", still ? 1 : 0);
-        s_GridShader->SetFloat("u_CoverageFeedback", 0.85f);
+        s_CompositeShader->SetInt("u_CoverageStill", still ? 1 : 0);
+        s_CompositeShader->SetFloat("u_CoverageFeedback", 0.85f);
         glBindTextureUnit(0, sceneDepth);
         glBindTextureUnit(1, s_BelowTexture);
         glBindTextureUnit(2, h.Texture[read]);
         glBindTextureUnit(3, objectVelocity);
-        s_GridShader->SetInt("u_SceneDepth", 0);
-        s_GridShader->SetInt("u_Below", 1);
-        s_GridShader->SetInt("u_CoverageHistory", 2);
-        s_GridShader->SetInt("u_ObjectVelocity", 3);
-        s_GridShader->SetInt("u_HasObjectVelocity", objectVelocity ? 1 : 0);
-        s_GridShader->SetInt("u_HasExact", exact ? 1 : 0);
+        s_CompositeShader->SetInt("u_SceneDepth", 0);
+        s_CompositeShader->SetInt("u_Below", 1);
+        s_CompositeShader->SetInt("u_CoverageHistory", 2);
+        s_CompositeShader->SetInt("u_ObjectVelocity", 3);
+        s_CompositeShader->SetInt("u_HasObjectVelocity", objectVelocity ? 1 : 0);
+        s_CompositeShader->SetInt("u_HasExact", exact ? 1 : 0);
         if (exact)
         {
             glBindTextureUnit(4, h.Exact->DepthTexture());
-            glBindTextureUnit(5, h.Exact->WideTexture());
-            s_GridShader->SetInt("u_ExactDepth", 4);
-            s_GridShader->SetInt("u_ExactWide", 5);
-            s_GridShader->SetInt("u_ExactFactor", h.Exact->Factor());
-            s_GridShader->SetFloat2("u_ExactJitter", exactJitter);
-            s_GridShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(camera.Projection));
+            s_CompositeShader->SetInt("u_ExactDepth", 4);
+            s_CompositeShader->SetInt("u_ExactRadius", exactRadius);
+            s_CompositeShader->SetInt("u_ExactFactor", h.Exact->Factor());
+            s_CompositeShader->SetFloat2("u_ExactJitter", exactJitter);
+            s_CompositeShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(camera.Projection));
         }
         {
             DrawBufferGuard writtenOnly(0x3);
@@ -391,7 +395,6 @@ namespace Conqueror
         if (exact)
         {
             glBindTextureUnit(4, 0);
-            glBindTextureUnit(5, 0);
         }
 
         h.PrevViewProj = viewProj;
@@ -415,13 +418,13 @@ namespace Conqueror
 
     uint32_t EditorGrid::GetLastExactRange()
     {
-        return s_LastExactRange;
+        return s_LastExact && s_LastExact->RenderRange(s_LastExactProjection) ? s_LastExact->RangeTexture() : 0;
     }
 
     void EditorGrid::Shutdown()
     {
         s_Deferred.Pending = false;
-        s_LastExactRange = 0;
+        s_LastExact = nullptr;
         for (auto& [key, h] : s_Coverage)
             DestroyHistory(h);
         s_Coverage.clear();
@@ -432,6 +435,7 @@ namespace Conqueror
             s_BelowWidth = s_BelowHeight = 0;
         }
         s_GridShader.reset();
+        s_CompositeShader.reset();
         if (s_EmptyVAO)
         {
             glDeleteVertexArrays(1, &s_EmptyVAO);

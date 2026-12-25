@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ConquerorEngine VERSION 0.59.14 LANGUAGES C CXX)
+project(ConquerorEngine VERSION 0.59.15 LANGUAGES C CXX)
 # The version is in two places: here and in Engine/src/Core/Base/Version.h (the editor's --version, the Hub and the release packages
 # read it from there). In 0.575.3 only this one was updated, and the editor and packages thought they were 0.573.3: configuration
 # stops if they differ
@@ -12,6 +12,10 @@ endif()
 # macOS job)
 if(APPLE)
     enable_language(OBJC OBJCXX)
+    # A library that several others need is named once on the link line (Apple's linker takes them in any order and warns about duplicates; CMake 3.29)
+    if(POLICY CMP0156)
+        cmake_policy(SET CMP0156 NEW)
+    endif()
 endif()
 # Windows: the resource compiler (MSVC rc / MinGW windres) for the executable icon (Resources/Logo/AppIcon/Conqueror.rc)
 if(WIN32)
@@ -44,14 +48,14 @@ endforeach()
 if(MSVC)
     # /utf-8: the sources are UTF-8 (non-ASCII text, icon characters); /bigobj: large translation units (EditorLayer,
     # SceneSerializer)
-    add_compile_options(/W4 /WX- /MP /utf-8 /bigobj)
+    # The warning level /W4 is set below, after the external libraries
+    add_compile_options(/WX- /MP /utf-8 /bigobj)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
     # Shipped games come from the same build: -march=native gives "illegal instruction" on other CPUs. The
     # default is a portable base (x86-64-v2: SSE4.2/POPCNT, every CPU since 2009); the native setting is
     # optional.
     option(CQ_NATIVE_ARCH "Optimize for this machine's CPU only (-march=native)" OFF)
-    add_compile_options(-Wall -Wextra -Wpedantic)
     if(CQ_NATIVE_ARCH)
         add_compile_options(-march=native)
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
@@ -83,6 +87,8 @@ if(EMSCRIPTEN)
     if(CQ_WEB_THREADS)
         add_compile_options(-pthread)
         add_link_options(-pthread)
+        # Growable memory with threads: em++ suggests a newer kind of buffer that older browsers do not have
+        add_link_options(-Wno-pthreads-mem-growth)
         add_compile_definitions(CQ_WEB_THREADS=1)
     endif()
 endif()
@@ -129,6 +135,29 @@ function(cq_executable_name target newname previousname oldname)
 endfunction()
 
 add_subdirectory(External)
+
+# Compiler warnings: all of them for our own code, none for the external libraries. Their sources stay as their authors wrote them, so their warnings
+# are not ours to fix, and thousands of them hid the ones that are. External/ was added before these options (and switches its own warnings off);
+# its headers count as system headers in our files
+if(MSVC)
+    add_compile_options(/W4)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+function(cq_external_headers_are_system directory)
+    get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_includes ${_target} INTERFACE_INCLUDE_DIRECTORIES)
+        if(_includes)
+            set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES ${_includes})
+        endif()
+    endforeach()
+    get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+    foreach(_subdirectory IN LISTS _subdirectories)
+        cq_external_headers_are_system("${_subdirectory}")
+    endforeach()
+endfunction()
+cq_external_headers_are_system("${CMAKE_CURRENT_SOURCE_DIR}/External")
 
 # Engine Core
 add_subdirectory(Engine)

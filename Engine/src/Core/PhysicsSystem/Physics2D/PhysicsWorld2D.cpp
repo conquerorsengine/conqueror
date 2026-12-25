@@ -705,9 +705,9 @@ namespace Conqueror
                         corners.push_back(mn + InverseTileTransform(cell.Transform, uv) * (mx - mn));
                 }
                 std::vector<b2Vec2> bp;
-                for (auto& c : corners)
+                for (const auto& corner : corners)
                 {
-                    glm::vec3 local = GridSystem::PlaneToLocal(grid, c, 0.0f);
+                    glm::vec3 local = GridSystem::PlaneToLocal(grid, corner, 0.0f);
                     bp.push_back(B(xf(glm::vec2(local))));
                 }
                 b2Hull hull = b2ComputeHull(bp.data(), (int)bp.size());
@@ -737,7 +737,7 @@ namespace Conqueror
             auto& rb = o.GetComponent<RigidBody2DComponent>();
             HashCombine(h, (size_t)rb.Type + 3);
             HashF(h, rb.Mass); HashF(h, rb.LinearDrag); HashF(h, rb.AngularDrag); HashF(h, rb.GravityScale);
-            HashCombine(h, rb.FixedRotation | (rb.UseAutoMass << 1) | (rb.ContinuousCollision << 2) | (rb.AllowSleep << 3) | (rb.Interpolate << 4));
+            HashCombine(h, (int)rb.FixedRotation | (rb.UseAutoMass << 1) | (rb.ContinuousCollision << 2) | (rb.AllowSleep << 3) | (rb.Interpolate << 4));
         }
         glm::vec2 p, s;
         float a;
@@ -1778,6 +1778,9 @@ namespace Conqueror
             RaycastHit2D Best;
             bool Any = false;
             bool Closest = true;
+
+            RayContext(uint32_t ignore, bool hitTriggers, const std::unordered_map<uint32_t, uint32_t>* owners, std::vector<std::pair<float, RaycastHit2D>>* all)
+                : Ignore(ignore), HitTriggers(hitTriggers), Owners(owners), All(all) {}
         };
 
         float RayCallback(b2ShapeId shape, b2Vec2 point, b2Vec2 normal, float fraction, void* context)
@@ -1837,7 +1840,7 @@ namespace Conqueror
         maxDistance = std::min(maxDistance, 1.0e6f);
         b2QueryFilter filter = b2DefaultQueryFilter();
         filter.maskBits = layerMask;
-        RayContext ctx{ ignoreEntity, PhysicsSettings::Get().QueriesHitTriggers, &m_ShapeOwner, nullptr };
+        RayContext ctx(ignoreEntity, PhysicsSettings::Get().QueriesHitTriggers, &m_ShapeOwner, nullptr);
         b2World_CastRay(m_WorldId, B(origin), B(d * maxDistance), filter, RayCallback, &ctx);
         if (!ctx.Any)
             return false;
@@ -1914,7 +1917,7 @@ namespace Conqueror
                 const b2Vec2 pts[2] = { mover.center1, mover.center2 };
                 const b2ShapeProxy proxy = b2MakeProxy(pts, 2, mover.radius);
                 std::vector<std::pair<float, RaycastHit2D>> all;
-                RayContext rc{ self, false, &m_ShapeOwner, &all };
+                RayContext rc(self, false, &m_ShapeOwner, &all);
                 rc.Closest = false;
                 b2World_CastShape(m_WorldId, &proxy, solved.translation, filter, RayCallback, &rc);
                 for (const auto& [f, h] : all)
@@ -1972,7 +1975,7 @@ namespace Conqueror
         b2QueryFilter filter = b2DefaultQueryFilter();
         filter.maskBits = layerMask;
         std::vector<std::pair<float, RaycastHit2D>> all;
-        RayContext ctx{ NoEntity, hitTriggers, &m_ShapeOwner, &all };
+        RayContext ctx(NoEntity, hitTriggers, &m_ShapeOwner, &all);
         ctx.Closest = false;
         b2World_CastShape(m_WorldId, &proxy, B(translation), filter, RayCallback, &ctx);
         std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -2000,7 +2003,7 @@ namespace Conqueror
         b2QueryFilter filter = b2DefaultQueryFilter();
         filter.maskBits = layerMask;
         std::vector<std::pair<float, RaycastHit2D>> all;
-        RayContext ctx{ NoEntity, PhysicsSettings::Get().QueriesHitTriggers, &m_ShapeOwner, &all };
+        RayContext ctx(NoEntity, PhysicsSettings::Get().QueriesHitTriggers, &m_ShapeOwner, &all);
         ctx.Closest = false;
         b2World_CastRay(m_WorldId, B(origin), B(d * maxDistance), filter, RayCallback, &ctx);
         std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first < b.first; });

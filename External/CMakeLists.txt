@@ -1,5 +1,14 @@
 # External Dependencies
 
+# Their code is not changed, so their compiler warnings are not shown (the options of our own code come after this folder, see the main
+# CMakeLists.txt). GCC and Clang: -w also wins over the -Wall a library adds for itself. MSVC: /W0, and a library's own level is taken out again at the
+# end of this file (two levels in one command line are a warning too, D9025; so is /w next to the level Visual Studio projects always write)
+if(MSVC)
+    add_compile_options(/W0)
+else()
+    add_compile_options(-w)
+endif()
+
 # Build every external library with -fPIC (for shared library support)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -149,6 +158,9 @@ else()
         ImGuizmo/ImGuizmo.cpp
     )
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+    target_compile_definitions(imguizmo PRIVATE alloca=__builtin_alloca)   # the C library's alloca does not work in strict C++ mode (the linker warns)
+endif()
 target_include_directories(imguizmo PUBLIC ImGuizmo)
 target_link_libraries(imguizmo PUBLIC imgui)
 
@@ -178,7 +190,8 @@ add_subdirectory(freetype)
 # FreeType is built with FT_DISABLE_ZLIB and does not expect ZLIB; ZLIB_* is given here for Assimp.
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/zlib/CMakeLists.txt")
     set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
-    set(ZLIB_BUILD_SHARED ON CACHE BOOL "" FORCE)
+    # Only the static one is linked. The shared one (nobody used it) lay next to the engine and could hide the system's libz.so.1 from GTK
+    set(ZLIB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
     set(ZLIB_BUILD_STATIC ON CACHE BOOL "" FORCE)
     set(ZLIB_INSTALL OFF CACHE BOOL "" FORCE)
     add_subdirectory(zlib)
@@ -198,7 +211,9 @@ set(ASSIMP_INSTALL OFF CACHE BOOL "" FORCE)
 set(ASSIMP_NO_EXPORT ON CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ZLIB OFF CACHE BOOL "" FORCE)
+set(CMAKE_POLICY_DEFAULT_CMP0175 OLD)   # its custom commands for MSVC do not say when they run; CMake asks for that since 3.31
 add_subdirectory(assimp)
+unset(CMAKE_POLICY_DEFAULT_CMP0175)
 # MinGW (msvcrt): with the old CRT version assimp picks _fstat32, which msvcrt.dll does not export; make it take the _fstat64 path
 if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_definitions(assimp PRIVATE __MSVCRT_VERSION__=0x0601)
@@ -242,6 +257,10 @@ if(CQ_ENABLE_JOLT AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JoltPhysics/Build/CMake
         # Android (API < 29) uses emulated TLS; at link time Jolt's ThinLTO objects produced native TLS and
         # clashed with the engine's emulated TLS references (ProfileThread::sInstance)
         set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+    elseif(OHOS OR CMAKE_SYSTEM_NAME MATCHES "NetBSD|OpenBSD")
+        # Jolt tests whether the compiler can optimise at link time and prints a notice either way: on HarmonyOS (it can, set below) the test project
+        # loads the SDK's toolchain file, which names an old CMake; the BSD compilers cannot
+        set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
     endif()
     # The rest of the project uses /MD (the dynamic CRT); Jolt's default /MT gives LNK2038
     set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -257,6 +276,11 @@ if(CQ_ENABLE_JOLT AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JoltPhysics/Build/CMake
         endforeach()
     endif()
     add_subdirectory(JoltPhysics/Build)
+    if(OHOS)
+        set_target_properties(Jolt PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON INTERPROCEDURAL_OPTIMIZATION_DISTRIBUTION ON)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+        target_compile_definitions(Jolt PUBLIC alloca=__builtin_alloca)   # as for ImGuizmo above; its headers use it too
+    endif()
     # MinGW GCC: Jolt's -Werror treats the Windows API function pointer casts as errors
     if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(Jolt PRIVATE -Wno-cast-function-type)
@@ -300,6 +324,10 @@ if(EMSCRIPTEN)
     message(STATUS "Web: ENet (UDP) and NAT traversal are not available in browsers")
 elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/enet/CMakeLists.txt)
     add_subdirectory(enet)
+    if(MSVC)
+        # Its /W3 comes after the options of this folder and stays: flags of two enums added up, two old functions of Windows
+        target_compile_options(enet PRIVATE /wd5287 /wd4996)
+    endif()
 else()
     message(WARNING "ENet not found in External/enet - Networking will not be available")
 endif()
@@ -326,7 +354,24 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/CMakeLists.txt")
         endif()
     endif()
     
+    # It names CMake 3.5 as its oldest version and CMake asks for 3.10: no notice about it, only for this folder (CMake 4 has its own setting)
+    if(CMAKE_VERSION VERSION_LESS 4.0)
+        set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
+    else()
+        set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+    endif()
     add_subdirectory("mbedtls")
+    unset(CMAKE_WARN_DEPRECATED CACHE)
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
+    if(APPLE)
+        # These two are empty with this configuration, and Apple's ranlib warns about a library without a single symbol: each gets one
+        foreach(_lib everest p256m)
+            if(TARGET ${_lib})
+                file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/cq_${_lib}_symbol.c" CONTENT "const int cq_${_lib}_symbol = 1;\n")
+                target_sources(${_lib} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/cq_${_lib}_symbol.c")
+            endif()
+        endforeach()
+    endif()
 else()
     message(WARNING "mbedTLS not found in External/mbedtls - Encryption will not be available")
 endif()
@@ -360,3 +405,26 @@ foreach(luau_target Luau.Common Luau.Ast Luau.Bytecode Luau.Inliner Luau.Compile
     endif()
 endforeach()
 
+# MSVC: /W0 is the only warning level (see the top of this file)
+function(cq_only_level_zero directory)
+    get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_options ${_target} COMPILE_OPTIONS)
+        if(NOT _options)
+            set(_options "")
+        endif()
+        # Twice: two levels in a row share the separator. ":" and ">": inside a generator expression (yaml-cpp)
+        foreach(_pass RANGE 1)
+            string(REGEX REPLACE "(^|[;:])[/-](W[0-4]|Wall|WX|w)([;>]|$)" "\\1\\3" _options "${_options}")
+        endforeach()
+        list(APPEND _options /W0)
+        set_property(TARGET ${_target} PROPERTY COMPILE_OPTIONS "${_options}")
+    endforeach()
+    get_property(_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+    foreach(_subdirectory IN LISTS _subdirectories)
+        cq_only_level_zero("${_subdirectory}")
+    endforeach()
+endfunction()
+if(MSVC)
+    cq_only_level_zero("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

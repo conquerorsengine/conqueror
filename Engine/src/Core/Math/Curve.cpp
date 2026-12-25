@@ -79,7 +79,7 @@ namespace Conqueror::Math
         if (controlPoints.empty()) return glm::vec3(0.0f);
         if (controlPoints.size() == 1) return controlPoints[0];
         
-        int n = controlPoints.size() - 1;
+        int n = (int)controlPoints.size() - 1;
         if (degree > n) degree = n;
 
         std::vector<glm::vec3> pts = controlPoints;
@@ -87,7 +87,7 @@ namespace Conqueror::Math
             for (int i = 0; i < degree; ++i) {
                 pts.push_back(controlPoints[i]);
             }
-            n = pts.size() - 1;
+            n = (int)pts.size() - 1;
         }
 
         int m = n + degree + 1;
@@ -172,10 +172,10 @@ namespace Conqueror::Math
     {
         if (controlPoints.empty() || weights.size() != controlPoints.size()) return glm::vec3(0.0f);
         
-        int n = controlPoints.size() - 1;
+        int n = (int)controlPoints.size() - 1;
         int m = n + degree + 1;
         
-        if (knots.size() != m + 1) return glm::vec3(0.0f);
+        if (knots.size() != (size_t)(m + 1)) return glm::vec3(0.0f);
 
         t = glm::clamp(t, knots[degree], knots[m - degree]);
 

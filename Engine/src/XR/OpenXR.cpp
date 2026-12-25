@@ -1,4 +1,5 @@
 #include "OpenXR.h"
+#include "Core/Utils/TypedStruct.h"
 
 #include "Core/Application.h"
 #include "Core/Logging/Log.h"
@@ -231,7 +232,7 @@ namespace Conqueror::OpenXR
                 android_app* app = Android::GetApp();
                 if (!init || !app || !app->activity)
                     return (s_GetProc = nullptr), false;
-                XrLoaderInitInfoAndroidKHR loaderInfo{ XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR };
+                XrLoaderInitInfoAndroidKHR loaderInfo = TypedStruct<XrLoaderInitInfoAndroidKHR>(XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR);
                 loaderInfo.applicationVM = app->activity->vm;
                 loaderInfo.applicationContext = app->activity->clazz;
                 if (XR_FAILED(init(reinterpret_cast<const XrLoaderInitInfoBaseHeaderKHR*>(&loaderInfo))))
@@ -242,7 +243,7 @@ namespace Conqueror::OpenXR
             HMODULE lib = LoadLibraryA("openxr_loader.dll");
             s_Loader = lib;
             if (lib)
-                s_GetProc = reinterpret_cast<PFN_xrGetInstanceProcAddr>(GetProcAddress(lib, "xrGetInstanceProcAddr"));
+                s_GetProc = (PFN_xrGetInstanceProcAddr)(void*)GetProcAddress(lib, "xrGetInstanceProcAddr");
 #endif
             return s_GetProc != nullptr;
         }
@@ -381,9 +382,9 @@ namespace Conqueror::OpenXR
         // ---------------------------------------------------------------- session binding struct (the active OpenGL
         // context)
 #if defined(CQ_OPENXR_LINUX)
-        XrGraphicsBindingEGLMNDX s_EglBinding{ XR_TYPE_GRAPHICS_BINDING_EGL_MNDX };
+        XrGraphicsBindingEGLMNDX s_EglBinding = TypedStruct<XrGraphicsBindingEGLMNDX>(XR_TYPE_GRAPHICS_BINDING_EGL_MNDX);
     #if defined(CQ_OPENXR_XLIB)
-        XrGraphicsBindingOpenGLXlibKHR s_GlxBinding{ XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR };
+        XrGraphicsBindingOpenGLXlibKHR s_GlxBinding = TypedStruct<XrGraphicsBindingOpenGLXlibKHR>(XR_TYPE_GRAPHICS_BINDING_OPENGL_XLIB_KHR);
     #endif
         void* s_EglLib = nullptr;
         PFN_xrVoidFunction EglGetProc(const char* name)
@@ -392,9 +393,9 @@ namespace Conqueror::OpenXR
             return fn ? reinterpret_cast<PFN_xrVoidFunction>(fn(name)) : nullptr;
         }
 #elif defined(CQ_OPENXR_ANDROID)
-        XrGraphicsBindingOpenGLESAndroidKHR s_EsBinding{ XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR };
+        XrGraphicsBindingOpenGLESAndroidKHR s_EsBinding = TypedStruct<XrGraphicsBindingOpenGLESAndroidKHR>(XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR);
 #else
-        XrGraphicsBindingOpenGLWin32KHR s_WglBinding{ XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR };
+        XrGraphicsBindingOpenGLWin32KHR s_WglBinding = TypedStruct<XrGraphicsBindingOpenGLWin32KHR>(XR_TYPE_GRAPHICS_BINDING_OPENGL_WIN32_KHR);
 #endif
 
         const void* MakeBinding(bool eglExtension, bool glExtension)
@@ -520,7 +521,7 @@ namespace Conqueror::OpenXR
 
         XrAction MakeAction(const char* name, const char* label, XrActionType type)
         {
-            XrActionCreateInfo info{ XR_TYPE_ACTION_CREATE_INFO };
+            XrActionCreateInfo info = TypedStruct<XrActionCreateInfo>(XR_TYPE_ACTION_CREATE_INFO);
             std::strncpy(info.actionName, name, XR_MAX_ACTION_NAME_SIZE - 1);
             std::strncpy(info.localizedActionName, label, XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
             info.actionType = type;
@@ -536,7 +537,7 @@ namespace Conqueror::OpenXR
             std::vector<XrActionSuggestedBinding> list;
             for (const auto& [action, path] : bindings)
                 list.push_back({ action, Path(path) });
-            XrInteractionProfileSuggestedBinding info{ XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
+            XrInteractionProfileSuggestedBinding info = TypedStruct<XrInteractionProfileSuggestedBinding>(XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING);
             info.interactionProfile = Path(profile);
             info.countSuggestedBindings = (uint32_t)list.size();
             info.suggestedBindings = list.data();
@@ -547,7 +548,7 @@ namespace Conqueror::OpenXR
 
         void CreateActions()
         {
-            XrActionSetCreateInfo setInfo{ XR_TYPE_ACTION_SET_CREATE_INFO };
+            XrActionSetCreateInfo setInfo = TypedStruct<XrActionSetCreateInfo>(XR_TYPE_ACTION_SET_CREATE_INFO);
             std::strcpy(setInfo.actionSetName, "gameplay");
             std::strcpy(setInfo.localizedActionSetName, "Gameplay");
             if (!Check(s_Fn.xrCreateActionSet(s_Instance, &setInfo, &s_ActionSet), "xrCreateActionSet"))
@@ -607,13 +608,13 @@ namespace Conqueror::OpenXR
         {
             if (!s_ActionSet)
                 return;
-            XrSessionActionSetsAttachInfo attach{ XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
+            XrSessionActionSetsAttachInfo attach = TypedStruct<XrSessionActionSetsAttachInfo>(XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO);
             attach.countActionSets = 1;
             attach.actionSets = &s_ActionSet;
             Check(s_Fn.xrAttachSessionActionSets(s_Session, &attach), "xrAttachSessionActionSets");
             for (int h = 0; h < 2; ++h)
             {
-                XrActionSpaceCreateInfo info{ XR_TYPE_ACTION_SPACE_CREATE_INFO };
+                XrActionSpaceCreateInfo info = TypedStruct<XrActionSpaceCreateInfo>(XR_TYPE_ACTION_SPACE_CREATE_INFO);
                 info.action = s_AimPose;
                 info.subactionPath = s_HandPath[h];
                 info.poseInActionSpace.orientation.w = 1.0f;
@@ -631,22 +632,22 @@ namespace Conqueror::OpenXR
             if (!s_ActionSet || (s_State != XR_SESSION_STATE_FOCUSED && s_State != XR_SESSION_STATE_VISIBLE))
                 return;
             XrActiveActionSet active{ s_ActionSet, XR_NULL_PATH };
-            XrActionsSyncInfo sync{ XR_TYPE_ACTIONS_SYNC_INFO };
+            XrActionsSyncInfo sync = TypedStruct<XrActionsSyncInfo>(XR_TYPE_ACTIONS_SYNC_INFO);
             sync.countActiveActionSets = 1;
             sync.activeActionSets = &active;
             if (XR_FAILED(s_Fn.xrSyncActions(s_Session, &sync)))
                 return;
             for (int h = 0; h < 2; ++h)
             {
-                XrActionStateGetInfo get{ XR_TYPE_ACTION_STATE_GET_INFO };
+                XrActionStateGetInfo get = TypedStruct<XrActionStateGetInfo>(XR_TYPE_ACTION_STATE_GET_INFO);
                 get.subactionPath = s_HandPath[h];
                 auto floatState = [&](XrAction a) {
-                    XrActionStateFloat st{ XR_TYPE_ACTION_STATE_FLOAT };
+                    XrActionStateFloat st = TypedStruct<XrActionStateFloat>(XR_TYPE_ACTION_STATE_FLOAT);
                     get.action = a;
                     return a && XR_SUCCEEDED(s_Fn.xrGetActionStateFloat(s_Session, &get, &st)) && st.isActive ? st.currentState : 0.0f;
                 };
                 auto boolState = [&](XrAction a) {
-                    XrActionStateBoolean st{ XR_TYPE_ACTION_STATE_BOOLEAN };
+                    XrActionStateBoolean st = TypedStruct<XrActionStateBoolean>(XR_TYPE_ACTION_STATE_BOOLEAN);
                     get.action = a;
                     return a && XR_SUCCEEDED(s_Fn.xrGetActionStateBoolean(s_Session, &get, &st)) && st.isActive && st.currentState;
                 };
@@ -658,14 +659,14 @@ namespace Conqueror::OpenXR
                 in.Menu = boolState(s_MenuButton);
                 in.StickClick = boolState(s_StickClick);
                 {
-                    XrActionStateVector2f st{ XR_TYPE_ACTION_STATE_VECTOR2F };
+                    XrActionStateVector2f st = TypedStruct<XrActionStateVector2f>(XR_TYPE_ACTION_STATE_VECTOR2F);
                     get.action = s_Stick;
                     if (s_Stick && XR_SUCCEEDED(s_Fn.xrGetActionStateVector2f(s_Session, &get, &st)) && st.isActive)
                         in.Stick = glm::vec2(st.currentState.x, st.currentState.y);
                 }
                 if (s_AimSpace[h])
                 {
-                    XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
+                    XrSpaceLocation loc = TypedStruct<XrSpaceLocation>(XR_TYPE_SPACE_LOCATION);
                     if (XR_SUCCEEDED(s_Fn.xrLocateSpace(s_AimSpace[h], s_AppSpace, time, &loc)) &&
                         (loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) && (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
                     {
@@ -678,7 +679,7 @@ namespace Conqueror::OpenXR
 
         void PollEvents()
         {
-            XrEventDataBuffer event{ XR_TYPE_EVENT_DATA_BUFFER };
+            XrEventDataBuffer event = TypedStruct<XrEventDataBuffer>(XR_TYPE_EVENT_DATA_BUFFER);
             while (s_Instance && s_Fn.xrPollEvent(s_Instance, &event) == XR_SUCCESS)
             {
                 if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
@@ -688,7 +689,7 @@ namespace Conqueror::OpenXR
                     s_Status.SessionState = (int)e.state;
                     if (e.state == XR_SESSION_STATE_READY)
                     {
-                        XrSessionBeginInfo begin{ XR_TYPE_SESSION_BEGIN_INFO };
+                        XrSessionBeginInfo begin = TypedStruct<XrSessionBeginInfo>(XR_TYPE_SESSION_BEGIN_INFO);
                         begin.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
                         s_Running = Check(s_Fn.xrBeginSession(s_Session, &begin), "xrBeginSession");
                         if (s_Running)
@@ -704,7 +705,7 @@ namespace Conqueror::OpenXR
                 }
                 else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING)
                     s_Running = false;
-                event = { XR_TYPE_EVENT_DATA_BUFFER };
+                event = TypedStruct<XrEventDataBuffer>(XR_TYPE_EVENT_DATA_BUFFER);
             }
             s_Status.Running = s_Running;
         }
@@ -776,7 +777,7 @@ namespace Conqueror::OpenXR
             s_Status.Error = "no OpenXR runtime is active (install Monado / SteamVR or set XR_RUNTIME_JSON)";
             return false;
         }
-        std::vector<XrExtensionProperties> props(count, { XR_TYPE_EXTENSION_PROPERTIES });
+        std::vector<XrExtensionProperties> props(count, TypedStruct<XrExtensionProperties>(XR_TYPE_EXTENSION_PROPERTIES));
         enumerateExtensions(nullptr, count, &count, props.data());
         auto has = [&](const char* name) {
             return std::any_of(props.begin(), props.end(), [&](const XrExtensionProperties& p) { return std::strcmp(p.extensionName, name) == 0; });
@@ -797,11 +798,11 @@ namespace Conqueror::OpenXR
 #if defined(CQ_OPENXR_LINUX)
         if (eglExt) extensions.push_back(XR_MNDX_EGL_ENABLE_EXTENSION_NAME);
 #endif
-        XrInstanceCreateInfo info{ XR_TYPE_INSTANCE_CREATE_INFO };
+        XrInstanceCreateInfo info = TypedStruct<XrInstanceCreateInfo>(XR_TYPE_INSTANCE_CREATE_INFO);
 #if defined(CQ_OPENXR_ANDROID)
         // Android: the instance is created with the Java VM and activity
         // (XR_KHR_android_create_instance)
-        XrInstanceCreateInfoAndroidKHR androidInfo{ XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR };
+        XrInstanceCreateInfoAndroidKHR androidInfo = TypedStruct<XrInstanceCreateInfoAndroidKHR>(XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR);
         if (android_app* app = Android::GetApp(); app && app->activity && has(XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME))
         {
             androidInfo.applicationVM = app->activity->vm;
@@ -829,33 +830,33 @@ namespace Conqueror::OpenXR
         s_Fn.xrGetGraphicsRequirements = Proc<PFN_xrGetOpenGLGraphicsRequirementsKHR>(s_Instance, "xrGetOpenGLGraphicsRequirementsKHR");
 #endif
 
-        XrInstanceProperties ip{ XR_TYPE_INSTANCE_PROPERTIES };
+        XrInstanceProperties ip = TypedStruct<XrInstanceProperties>(XR_TYPE_INSTANCE_PROPERTIES);
         if (XR_SUCCEEDED(s_Fn.xrGetInstanceProperties(s_Instance, &ip)))
             s_Status.Runtime = std::string(ip.runtimeName) + " " + std::to_string(XR_VERSION_MAJOR(ip.runtimeVersion)) + "." +
                                std::to_string(XR_VERSION_MINOR(ip.runtimeVersion)) + "." + std::to_string(XR_VERSION_PATCH(ip.runtimeVersion));
-        XrSystemGetInfo sysInfo{ XR_TYPE_SYSTEM_GET_INFO };
+        XrSystemGetInfo sysInfo = TypedStruct<XrSystemGetInfo>(XR_TYPE_SYSTEM_GET_INFO);
         sysInfo.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
         if (!Check(s_Fn.xrGetSystem(s_Instance, &sysInfo, &s_System), "xrGetSystem (no headset)"))
         {
             Stop();
             return false;
         }
-        XrSystemProperties sp{ XR_TYPE_SYSTEM_PROPERTIES };
+        XrSystemProperties sp = TypedStruct<XrSystemProperties>(XR_TYPE_SYSTEM_PROPERTIES);
         if (XR_SUCCEEDED(s_Fn.xrGetSystemProperties(s_Instance, s_System, &sp)))
             s_Status.System = sp.systemName;
 
         // The OpenGL requirements must be asked before the session (an OpenXR rule)
 #if defined(CQ_OPENXR_ANDROID)
-        XrGraphicsRequirementsOpenGLESKHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR };
+        XrGraphicsRequirementsOpenGLESKHR req = TypedStruct<XrGraphicsRequirementsOpenGLESKHR>(XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR);
 #else
-        XrGraphicsRequirementsOpenGLKHR req{ XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_KHR };
+        XrGraphicsRequirementsOpenGLKHR req = TypedStruct<XrGraphicsRequirementsOpenGLKHR>(XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_KHR);
 #endif
         if (s_Fn.xrGetGraphicsRequirements)
             s_Fn.xrGetGraphicsRequirements(s_Instance, s_System, &req);
 
         uint32_t viewCount = 0;
         s_Fn.xrEnumerateViewConfigurationViews(s_Instance, s_System, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, &viewCount, nullptr);
-        std::vector<XrViewConfigurationView> views(viewCount, { XR_TYPE_VIEW_CONFIGURATION_VIEW });
+        std::vector<XrViewConfigurationView> views(viewCount, TypedStruct<XrViewConfigurationView>(XR_TYPE_VIEW_CONFIGURATION_VIEW));
         if (viewCount < 2 || !Check(s_Fn.xrEnumerateViewConfigurationViews(s_Instance, s_System, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
                                                                             viewCount, &viewCount, views.data()), "views"))
         {
@@ -872,7 +873,7 @@ namespace Conqueror::OpenXR
             return false;
         }
         CreateActions();
-        XrSessionCreateInfo si{ XR_TYPE_SESSION_CREATE_INFO };
+        XrSessionCreateInfo si = TypedStruct<XrSessionCreateInfo>(XR_TYPE_SESSION_CREATE_INFO);
         si.next = binding;
         si.systemId = s_System;
         if (!Check(s_Fn.xrCreateSession(s_Instance, &si, &s_Session), "xrCreateSession"))
@@ -888,7 +889,7 @@ namespace Conqueror::OpenXR
         std::vector<XrReferenceSpaceType> spaces(spaceCount);
         s_Fn.xrEnumerateReferenceSpaces(s_Session, spaceCount, &spaceCount, spaces.data());
         const bool stage = std::find(spaces.begin(), spaces.end(), XR_REFERENCE_SPACE_TYPE_STAGE) != spaces.end();
-        XrReferenceSpaceCreateInfo rs{ XR_TYPE_REFERENCE_SPACE_CREATE_INFO };
+        XrReferenceSpaceCreateInfo rs = TypedStruct<XrReferenceSpaceCreateInfo>(XR_TYPE_REFERENCE_SPACE_CREATE_INFO);
         rs.referenceSpaceType = stage ? XR_REFERENCE_SPACE_TYPE_STAGE : XR_REFERENCE_SPACE_TYPE_LOCAL;
         rs.poseInReferenceSpace.orientation.w = 1.0f;
         if (!stage)
@@ -916,7 +917,7 @@ namespace Conqueror::OpenXR
             Eye& e = s_Eyes[i];
             e.Width = views[(size_t)i].recommendedImageRectWidth;
             e.Height = views[(size_t)i].recommendedImageRectHeight;
-            XrSwapchainCreateInfo sc{ XR_TYPE_SWAPCHAIN_CREATE_INFO };
+            XrSwapchainCreateInfo sc = TypedStruct<XrSwapchainCreateInfo>(XR_TYPE_SWAPCHAIN_CREATE_INFO);
             sc.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
             sc.format = s_Format;
             sc.sampleCount = 1;
@@ -932,7 +933,7 @@ namespace Conqueror::OpenXR
             }
             uint32_t imageCount = 0;
             s_Fn.xrEnumerateSwapchainImages(e.Swapchain, 0, &imageCount, nullptr);
-            e.Images.assign(imageCount, { kSwapchainImageType });
+            e.Images.assign(imageCount, TypedStruct<SwapchainImage>(kSwapchainImageType));
             s_Fn.xrEnumerateSwapchainImages(e.Swapchain, imageCount, &imageCount, reinterpret_cast<XrSwapchainImageBaseHeader*>(e.Images.data()));
             CreateEyeTargets(e);
         }
@@ -1032,10 +1033,10 @@ namespace Conqueror::OpenXR
     {
         if (!s_Running || !s_HapticAction || hand < 0 || hand > 1)
             return;
-        XrHapticActionInfo info{ XR_TYPE_HAPTIC_ACTION_INFO };
+        XrHapticActionInfo info = TypedStruct<XrHapticActionInfo>(XR_TYPE_HAPTIC_ACTION_INFO);
         info.action = s_HapticAction;
         info.subactionPath = s_HandPath[hand];
-        XrHapticVibration v{ XR_TYPE_HAPTIC_VIBRATION };
+        XrHapticVibration v = TypedStruct<XrHapticVibration>(XR_TYPE_HAPTIC_VIBRATION);
         v.amplitude = std::clamp(amplitude, 0.0f, 1.0f);
         v.duration = (XrDuration)(std::max(0.0f, seconds) * 1e9f);
         v.frequency = XR_FREQUENCY_UNSPECIFIED;
@@ -1049,34 +1050,35 @@ namespace Conqueror::OpenXR
         PollEvents();
         if (!s_Running)
             return;
-        XrFrameWaitInfo waitInfo{ XR_TYPE_FRAME_WAIT_INFO };
-        XrFrameState frame{ XR_TYPE_FRAME_STATE };
+        XrFrameWaitInfo waitInfo = TypedStruct<XrFrameWaitInfo>(XR_TYPE_FRAME_WAIT_INFO);
+        XrFrameState frame = TypedStruct<XrFrameState>(XR_TYPE_FRAME_STATE);
         if (!Check(s_Fn.xrWaitFrame(s_Session, &waitInfo, &frame), "xrWaitFrame"))
             return;
-        XrFrameBeginInfo beginInfo{ XR_TYPE_FRAME_BEGIN_INFO };
+        XrFrameBeginInfo beginInfo = TypedStruct<XrFrameBeginInfo>(XR_TYPE_FRAME_BEGIN_INFO);
         if (!Check(s_Fn.xrBeginFrame(s_Session, &beginInfo), "xrBeginFrame"))
             return;
 
         // Head and hands (at this frame's display time)
         {
-            XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
+            XrSpaceLocation loc = TypedStruct<XrSpaceLocation>(XR_TYPE_SPACE_LOCATION);
             if (XR_SUCCEEDED(s_Fn.xrLocateSpace(s_ViewSpace, s_AppSpace, frame.predictedDisplayTime, &loc)) &&
                 (loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
                 s_Head = ToPose(loc.pose);
         }
         ReadInput(frame.predictedDisplayTime);
 
-        XrCompositionLayerProjection layer{ XR_TYPE_COMPOSITION_LAYER_PROJECTION };
-        XrCompositionLayerProjectionView projViews[2] = { { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW }, { XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW } };
+        XrCompositionLayerProjection layer = TypedStruct<XrCompositionLayerProjection>(XR_TYPE_COMPOSITION_LAYER_PROJECTION);
+        XrCompositionLayerProjectionView projViews[2] = { TypedStruct<XrCompositionLayerProjectionView>(XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW),
+                                                              TypedStruct<XrCompositionLayerProjectionView>(XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW) };
         bool rendered = false;
         if (frame.shouldRender && (s_State == XR_SESSION_STATE_VISIBLE || s_State == XR_SESSION_STATE_FOCUSED))
         {
-            XrViewLocateInfo li{ XR_TYPE_VIEW_LOCATE_INFO };
+            XrViewLocateInfo li = TypedStruct<XrViewLocateInfo>(XR_TYPE_VIEW_LOCATE_INFO);
             li.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
             li.displayTime = frame.predictedDisplayTime;
             li.space = s_AppSpace;
-            XrViewState vs{ XR_TYPE_VIEW_STATE };
-            XrView views[2] = { { XR_TYPE_VIEW }, { XR_TYPE_VIEW } };
+            XrViewState vs = TypedStruct<XrViewState>(XR_TYPE_VIEW_STATE);
+            XrView views[2] = { TypedStruct<XrView>(XR_TYPE_VIEW), TypedStruct<XrView>(XR_TYPE_VIEW) };
             uint32_t viewCount = 0;
             if (XR_SUCCEEDED(s_Fn.xrLocateViews(s_Session, &li, &vs, 2, &viewCount, views)) && viewCount == 2 &&
                 (vs.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT))
@@ -1097,10 +1099,10 @@ namespace Conqueror::OpenXR
                 {
                     Eye& e = s_Eyes[i];
                     uint32_t index = 0;
-                    XrSwapchainImageAcquireInfo acquire{ XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO };
+                    XrSwapchainImageAcquireInfo acquire = TypedStruct<XrSwapchainImageAcquireInfo>(XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO);
                     if (XR_FAILED(s_Fn.xrAcquireSwapchainImage(e.Swapchain, &acquire, &index)))
                         continue;
-                    XrSwapchainImageWaitInfo wait{ XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO };
+                    XrSwapchainImageWaitInfo wait = TypedStruct<XrSwapchainImageWaitInfo>(XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO);
                     wait.timeout = XR_INFINITE_DURATION;
                     s_Fn.xrWaitSwapchainImage(e.Swapchain, &wait);
                     // Eye camera: XR Origin * eye pose
@@ -1138,7 +1140,7 @@ namespace Conqueror::OpenXR
                         glDrawArrays(GL_TRIANGLES, 0, 3);
                         glBindVertexArray(0);
                     }
-                    XrSwapchainImageReleaseInfo release{ XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO };
+                    XrSwapchainImageReleaseInfo release = TypedStruct<XrSwapchainImageReleaseInfo>(XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO);
                     s_Fn.xrReleaseSwapchainImage(e.Swapchain, &release);
                     projViews[i].pose = views[i].pose;
                     projViews[i].fov = views[i].fov;
@@ -1161,7 +1163,7 @@ namespace Conqueror::OpenXR
             }
         }
         const XrCompositionLayerBaseHeader* layers[] = { reinterpret_cast<const XrCompositionLayerBaseHeader*>(&layer) };
-        XrFrameEndInfo end{ XR_TYPE_FRAME_END_INFO };
+        XrFrameEndInfo end = TypedStruct<XrFrameEndInfo>(XR_TYPE_FRAME_END_INFO);
         end.displayTime = frame.predictedDisplayTime;
         end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
         end.layerCount = rendered ? 1u : 0u;

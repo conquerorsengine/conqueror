@@ -31,7 +31,13 @@
 // The SMAA area / search textures (Jimenez et al., MIT): iryoku/smaa Textures/*.h
 #include "../../../External/smaa/Textures/AreaTex.h"
 #include "../../../External/smaa/Textures/SearchTex.h"
+#if defined(_MSC_VER)
+    #pragma warning(push, 0)   // (its structure is padded on purpose)
+#endif
 #include "../../../External/NVIDIAImageScaling/NIS/NIS_Config.h"
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
 #include "Renderer/TextureSlots.h"
 
 #include <algorithm>
@@ -54,6 +60,7 @@ namespace Conqueror
 
         std::unordered_map<std::string, std::shared_ptr<Shader>> s_Shaders;
         std::shared_ptr<VertexArray> s_QuadVA;
+        uint32_t s_EmptyVAO = 0;   // no vertex buffers (DrawWithoutBuffers)
         std::shared_ptr<VertexBuffer> s_QuadVB;
         std::shared_ptr<IndexBuffer> s_QuadIB;
         PostProcessStack* s_Default = nullptr;
@@ -181,6 +188,7 @@ namespace Conqueror
         LoadShader("SSAO", "Engine/src/Shaders/PostProcess/SSAO.cqsh");
         LoadShader("SSAOSingle", "Engine/src/Shaders/PostProcess/SSAOSingle.cqsh");
         LoadShader("SSAOBlur", "Engine/src/Shaders/PostProcess/SSAOBlur.cqsh");
+        LoadShader("SSAOBlurFull", "Engine/src/Shaders/PostProcess/SSAOBlurFull.cqsh");
         LoadShader("Composite", "Engine/src/Shaders/PostProcess/Composite.cqsh");
         LoadShader("Sharpen", "Engine/src/Shaders/PostProcess/Sharpen.cqsh");
         LoadShader("EdgeMask", "Engine/src/Shaders/PostProcess/EdgeMask.cqsh");
@@ -197,6 +205,9 @@ namespace Conqueror
         // OWN-1: TAA in a frame without events, the camera still / moving (Include/TAAFragment.glsl)
         LoadShader("TAAStill", "Engine/src/Shaders/PostProcess/TAAStill.cqsh");
         LoadShader("TAAMove", "Engine/src/Shaders/PostProcess/TAAMove.cqsh");
+        // The regions of a still frame no moving object reaches, and the pass that finds them
+        LoadShader("TAAStillPlain", "Engine/src/Shaders/PostProcess/TAAStillPlain.cqsh");
+        LoadShader("TAARegions", "Engine/src/Shaders/PostProcess/TAARegions.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
         LoadShader("FSR2Reactive", "Engine/src/Shaders/PostProcess/FSR2Reactive.cqsh");
@@ -211,6 +222,7 @@ namespace Conqueror
         LoadShader("MotionBlur", "Engine/src/Shaders/PostProcess/MotionBlur.cqsh");
         LoadShader("AutoExposure", "Engine/src/Shaders/PostProcess/AutoExposure.cqsh");
         LoadShader("SSGI", "Engine/src/Shaders/PostProcess/SSGI.cqsh");
+        LoadShader("SSGIFilter", "Engine/src/Shaders/PostProcess/SSGIFilter.cqsh");
 
         s_Default = new PostProcessStack();
     }
@@ -221,6 +233,9 @@ namespace Conqueror
         s_Default = nullptr;
         s_Shaders.clear();
         s_QuadVA.reset();
+        if (s_EmptyVAO)
+            glDeleteVertexArrays(1, &s_EmptyVAO);
+        s_EmptyVAO = 0;
         s_QuadVB.reset();
         s_QuadIB.reset();
     }
@@ -250,6 +265,16 @@ namespace Conqueror
             return;
         s_QuadVA->Bind();
         RenderCommand::DrawIndexed(s_QuadVA, 6);
+    }
+
+    void PostProcess::DrawWithoutBuffers(uint32_t vertices)
+    {
+        if (!s_EmptyVAO)
+            glCreateVertexArrays(1, &s_EmptyVAO);
+        glBindVertexArray(s_EmptyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)vertices);
+        glBindVertexArray(0);
+        Renderer::GetStats().DrawCalls++;
     }
 
     std::shared_ptr<Shader> PostProcess::GetShader(const char* name)
@@ -2327,7 +2352,6 @@ namespace Conqueror
         const float aoGain = std::max(settings.AOIntensity, 0.0f) * std::max(settings.AOPower, 0.0f);
         const int aoSets = 1 + (int)std::round(3.0f * std::clamp((aoGain - 2.0f) / 2.0f, 0.0f, 1.0f));
         auto ssao = PostProcess::GetShader(aoSets == 1 ? "SSAOSingle" : "SSAO");
-        auto blur = PostProcess::GetShader("SSAOBlur");
         m_AOValid = false;
         // Liste 4 item 4: the previous drawing's occlusion is kept before this drawing overwrites it (TAA compares the two near moving objects)
         m_AOPrevValid = false;
@@ -2339,7 +2363,7 @@ namespace Conqueror
             m_AOPrevValid = true;
         }
         m_AOHasFrame = false;
-        if (!Valid(ssao) || !Valid(blur) || camera.Orthographic)
+        if (!Valid(ssao) || camera.Orthographic)
             return;
 
         // 316: with Ray Traced AO on, the occlusion is traced in the scene BVH (the same R8 target, then the same blur); SSAO if
@@ -2364,6 +2388,10 @@ namespace Conqueror
         // If Full Resolution is off, SSAO at half resolution too (the old speed; the blur and depth-aware upsampling are the
         // same)
         const RenderTarget& aoSource = (traced || !settings.AOFullResolution) ? m_AO : m_AOFull;
+        // Liste 4 item 2: an occlusion at the depth's resolution has its own blur program (the same weights with far fewer reads)
+        auto blur = PostProcess::GetShader(aoSource.Width == m_Width && aoSource.Height == m_Height ? "SSAOBlurFull" : "SSAOBlur");
+        if (!Valid(blur))
+            return;
         glBindFramebuffer(GL_FRAMEBUFFER, aoSource.Framebuffer);
         glViewport(0, 0, aoSource.Width, aoSource.Height);
         if (!traced)
@@ -3812,17 +3840,17 @@ namespace Conqueror
             if (m_TAAUCarryPending)
             {
                 m_TAAUCarryPending = false;
-                RenderTarget& cur = m_TAAUHistory[m_TAAUIndex];
+                RenderTarget& carried = m_TAAUHistory[m_TAAUIndex];
                 // Carried only if the output size changed (Maximize On Play); if the internal resolution changed with the same output (AA /
                 // scale): from scratch as before
-                if (!(cur.Width != outW || cur.Height != outH))
+                if (!(carried.Width != outW || carried.Height != outH))
                     m_TAAUValid = false;
-                else if (m_TAAUValid && cur.Texture && cur.Framebuffer)
+                else if (m_TAAUValid && carried.Texture && carried.Framebuffer)
                 {
-                    RenderTarget old = cur;
-                    cur = RenderTarget{};
-                    EnsureTarget(cur, outW, outH, GL_RGBA32F);
-                    glBlitNamedFramebuffer(old.Framebuffer, cur.Framebuffer, 0, 0, (GLint)old.Width, (GLint)old.Height, 0, 0, (GLint)outW, (GLint)outH,
+                    RenderTarget old = carried;
+                    carried = RenderTarget{};
+                    EnsureTarget(carried, outW, outH, GL_RGBA32F);
+                    glBlitNamedFramebuffer(old.Framebuffer, carried.Framebuffer, 0, 0, (GLint)old.Width, (GLint)old.Height, 0, 0, (GLint)outW, (GLint)outH,
                                            GL_COLOR_BUFFER_BIT, GL_LINEAR);
                     DestroyTarget(old);
                     taauCarry = true;
@@ -4381,7 +4409,7 @@ namespace Conqueror
                 cas->Bind();
                 cas->SetInt("u_Source", 0);
                 cas->SetFloat2("u_OutOrigin", outOrigin);
-                const float w = (float)m_Width, h = (float)m_Height;
+                const float w = (float)m_Width;
                 const float strength = up == UpscalerMode::CAS ? upSharp : m_CASStrength;
                 const float sharp = -1.0f / glm::mix(8.0f, 5.0f, strength);
                 SetUInt4(cas, "u_Const0", glm::uvec4(FloatBits(1.0f), FloatBits(1.0f), FloatBits(0.0f), FloatBits(0.0f)));

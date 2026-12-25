@@ -4,7 +4,7 @@
 
 namespace Conqueror::Math {
     void FourierTransforms::FFT(std::vector<CQComplex>& a, bool invert) {
-        int n = a.size();
+        int n = (int)a.size();
         for (int i = 1, j = 0; i < n; i++) {
             int bit = n >> 1;
             for (; j & bit; bit >>= 1)
@@ -41,7 +41,7 @@ namespace Conqueror::Math {
     std::vector<CQComplex> FourierTransforms::Convolve(const std::vector<CQComplex>& a, const std::vector<CQComplex>& b) {
         std::vector<CQComplex> fa(a.begin(), a.end()), fb(b.begin(), b.end());
         int n = 1;
-        while (n < a.size() + b.size()) 
+        while ((size_t)n < a.size() + b.size()) 
             n <<= 1;
         
         fa.resize(n, {0,0});

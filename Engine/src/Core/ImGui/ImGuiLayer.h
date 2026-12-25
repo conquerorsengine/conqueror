@@ -52,6 +52,5 @@ namespace Conqueror
         static ::ImFont* s_Fonts[(int)FontRole::Count];
 
         bool m_BlockEvents = true;
-        float m_Time = 0.0f;
     };
 }

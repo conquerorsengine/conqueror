@@ -56,12 +56,6 @@ namespace Conqueror::Installs
             return buf;
         }
 
-        std::string ReadFile(const fs::path& p)
-        {
-            std::ifstream in(p, std::ios::binary);
-            return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        }
-
         bool WriteFileAtomic(const fs::path& p, const std::string& text)
         {
             std::error_code ec;
@@ -761,7 +755,10 @@ namespace Conqueror::Installs
             if (!envVar.empty())
                 found(std::string(cpp ? "CXX=" : "CC=") + envVar);
             if (!r.Found)
-                for (const char* c : cpp ? std::initializer_list<const char*>{ "c++", "clang++", "g++", "cl" } : std::initializer_list<const char*>{ "cc", "clang", "gcc", "cl" })
+            {
+                // (an array that stays: two braced lists behind a ?: were gone before the loop read them with compilers older than C++23's rule)
+                static constexpr const char* kCompilers[2][4] = { { "cc", "clang", "gcc", "cl" }, { "c++", "clang++", "g++", "cl" } };
+                for (const char* c : kCompilers[cpp ? 1 : 0])
                 {
                     const std::string p = PlatformModules::FindProgram(c);
                     if (!p.empty())
@@ -770,6 +767,7 @@ namespace Conqueror::Installs
                         break;
                     }
                 }
+            }
 #if defined(_WIN32)
             if (!r.Found && fs::exists("C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe", ec))
                 found("Visual Studio (vswhere)");

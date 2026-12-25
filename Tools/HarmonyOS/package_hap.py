@@ -13,7 +13,7 @@ folder (player) under entry/src/main/resources/rawfile/ (with the cq_files.txt l
   python3 Tools/HarmonyOS/package_hap.py ... --assemble
 
 Building (OpenHarmony native SDK, e.g. 6.0 Release):
-  cmake -S . -B build/ohos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \\
+  cmake -Wno-deprecated -S . -B build/ohos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \\
         -DCMAKE_TOOLCHAIN_FILE=<sdk>/native/build/cmake/ohos.toolchain.cmake -DOHOS_ARCH=arm64-v8a -DOHOS_STL=c++_static
   cmake --build build/ohos-arm64 --target ConquerorEngine conqueror
 

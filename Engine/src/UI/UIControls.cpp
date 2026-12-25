@@ -40,7 +40,11 @@
     // HarmonyOS: the address is opened on the ArkTS side (context.openLink)
     #include "Platform/OHOS/OHOSPlatform.h"
 #elif defined(__EMSCRIPTEN__)
-    #include <emscripten/em_asm.h>
+    #include <emscripten/em_js.h>
+    #if defined(__EMSCRIPTEN_PTHREADS__)
+        #include <emscripten/threading.h>
+    #endif
+    EM_JS(void, cq_open_url, (const char* url), { window.open(UTF8ToString(url), "_blank", "noopener"); });
 #else
     #include <spawn.h>
     #include <sys/wait.h>
@@ -695,10 +699,6 @@ namespace Conqueror
         {
             return { g.ScrollOffset.x + c.x * g.Zoom, graphSize.y - g.ScrollOffset.y - c.y * g.Zoom };
         }
-        glm::vec2 LocalToContent(const UIGraphEditComponent& g, glm::vec2 graphSize, glm::vec2 l)
-        {
-            return { (l.x - g.ScrollOffset.x) / std::max(g.Zoom, 0.01f), (graphSize.y - g.ScrollOffset.y - l.y) / std::max(g.Zoom, 0.01f) };
-        }
         // The content coordinates of a port (input on the left, output on the right)
         glm::vec2 PortContent(const NodeView& n, bool output, int port)
         {
@@ -742,7 +742,11 @@ namespace Conqueror
             // page)
             if (uri.rfind("http://", 0) != 0 && uri.rfind("https://", 0) != 0 && uri.rfind("mailto:", 0) != 0)
                 return;
-            MAIN_THREAD_EM_ASM({ window.open(UTF8ToString($0), "_blank", "noopener"); }, uri.c_str());
+    #if defined(__EMSCRIPTEN_PTHREADS__)
+            emscripten_sync_run_in_main_runtime_thread(EM_FUNC_SIG_VI, cq_open_url, uri.c_str());
+    #else
+            cq_open_url(uri.c_str());
+    #endif
 #else
     #if defined(__APPLE__)
             const char* tool = "open";

@@ -24,8 +24,8 @@ namespace Conqueror::Math {
             hull.push_back(p);
         }
         // Upper
-        for (int i = (int)pts.size() - 2, t = hull.size() + 1; i >= 0; i--) {
-            while (hull.size() >= t && CrossProduct(hull[hull.size()-2], hull.back(), pts[i]) <= 0) hull.pop_back();
+        for (int i = (int)pts.size() - 2, t = (int)hull.size() + 1; i >= 0; i--) {
+            while (hull.size() >= (size_t)t && CrossProduct(hull[hull.size()-2], hull.back(), pts[i]) <= 0) hull.pop_back();
             hull.push_back(pts[i]);
         }
         hull.pop_back();
@@ -37,9 +37,9 @@ namespace Conqueror::Math {
         if (polygon.size() < 3) return out;
         
         std::vector<int> V(polygon.size());
-        for (size_t i=0; i<polygon.size(); i++) V[i] = i;
+        for (size_t i=0; i<polygon.size(); i++) V[i] = (int)i;
 
-        int n = polygon.size();
+        int n = (int)polygon.size();
         int count = 2 * n; 
         for (int m = n, v = n - 1; m > 2; ) {
             if (0 >= (count--)) break;

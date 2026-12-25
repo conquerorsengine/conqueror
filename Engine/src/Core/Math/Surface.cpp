@@ -13,7 +13,7 @@ namespace Conqueror::Math {
     }
 
     static float BernsteinPolynomial(int n, int i, float t) {
-        return BinomialCoefficient(n, i) * std::pow(t, i) * std::pow(1.0f - t, n - i);
+        return (float)(BinomialCoefficient(n, i) * std::pow(t, i) * std::pow(1.0f - t, n - i));
     }
 
     CQVec3 Surface::BilinearInterpolation(const CQVec3& p00, const CQVec3& p10, const CQVec3& p01, const CQVec3& p11, float u, float v) {
@@ -24,8 +24,8 @@ namespace Conqueror::Math {
 
     CQVec3 Surface::BezierSurface(const std::vector<std::vector<CQVec3>>& controlPoints, float u, float v) {
         if (controlPoints.empty() || controlPoints[0].empty()) return CQVec3(0,0,0);
-        int n = controlPoints.size() - 1;
-        int m = controlPoints[0].size() - 1;
+        int n = (int)controlPoints.size() - 1;
+        int m = (int)controlPoints[0].size() - 1;
 
         CQVec3 point(0, 0, 0);
         for (int i = 0; i <= n; ++i) {
@@ -41,8 +41,8 @@ namespace Conqueror::Math {
 
     CQVec3 Surface::BezierSurfaceNormal(const std::vector<std::vector<CQVec3>>& controlPoints, float u, float v) {
         if (controlPoints.size() < 2 || controlPoints[0].size() < 2) return CQVec3(0,1,0);
-        int n = controlPoints.size() - 1;
-        int m = controlPoints[0].size() - 1;
+        int n = (int)controlPoints.size() - 1;
+        int m = (int)controlPoints[0].size() - 1;
 
         CQVec3 du(0, 0, 0);
         CQVec3 dv(0, 0, 0);

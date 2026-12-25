@@ -69,10 +69,10 @@ if(NOT EMSCRIPTEN AND NOT IOS)
 endif()
 set_source_files_properties(${CQ_SLJIT_SOURCE} PROPERTIES
     SKIP_PRECOMPILE_HEADERS ON
-    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/sljit/sljit_src)
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/W0,-w>")
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/sljit/sljit_src)
 # OpenXR headers (the loader with dlopen at run time: libopenxr_loader.so.1 / openxr_loader.dll)
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/openxr/include)
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/openxr/include)
 target_compile_definitions(${PROJECT_NAME} PRIVATE SLJIT_CONFIG_AUTO=1)
 
 # The AMD FidelityFX Super Resolution 2 SDK core (MIT): the OpenGL back end
@@ -83,7 +83,7 @@ target_sources(${PROJECT_NAME} PRIVATE ${CQ_FSR2_SOURCES})
 set_source_files_properties(${CQ_FSR2_SOURCES} PROPERTIES
     SKIP_PRECOMPILE_HEADERS ON
     COMPILE_DEFINITIONS "FFX_GCC=1"
-    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w;-include;${CMAKE_CURRENT_SOURCE_DIR}/src/Renderer/FSR2/fsr2_compat.h>")
+    COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w;-include;${CMAKE_CURRENT_SOURCE_DIR}/src/Renderer/FSR2/fsr2_compat.h>")
 target_compile_definitions(${PROJECT_NAME} PRIVATE FFX_GCC=1)
 
 # Position Independent Code (needed for shared libraries)
@@ -99,6 +99,9 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
 target_include_directories(${PROJECT_NAME} PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+# The external libraries' headers are system headers: their compiler warnings are not shown
+target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/glfw/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/glad/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/glm
@@ -165,14 +168,14 @@ else()
     option(CQ_ENABLE_VULKAN "Build the Vulkan backend" ON)
 endif()
 if(CQ_ENABLE_VULKAN)
-    target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../External/Vulkan-Headers/include)
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../External/Vulkan-Headers/include)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_VULKAN_ENABLED)
     message(STATUS "Conqueror: Vulkan backend enabled (runtime-loaded)")
 endif()
 
 # Intel XeSS: the headers in External/xess (MIT); libxess.dll (Windows only) is opened at run time
 # (Upscalers/XeSSUpscaler.cpp)
-target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/xess/include)
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../External/xess/include)
 
 # ── NVIDIA DLSS (an optional plug-in) ── NVIDIA's DLSS SDK (the NVIDIA RTX SDKs licence: it cannot go into an open source distribution) is not in the repository:
 # it is downloaded with Tools/DLSS/fetch-dlss-sdk.sh <folder> --accept-nvidia-license, and when -DCQ_DLSS_SDK_DIR=<folder> (or the environment
@@ -183,8 +186,15 @@ if(CQ_DLSS_SDK_DIR AND EXISTS "${CQ_DLSS_SDK_DIR}/include/nvsdk_ngx.h" AND CQ_EN
    AND (WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")))
     # Only the DLSS file sees the NGX headers (the rest of the engine is independent of the SDK; so not everything recompiles when
     # the definition changes)
+    # (as a system folder: the SDK's own warnings are not ours)
+    if(MSVC)
+        set(_cq_dlss_include "/external:I${CQ_DLSS_SDK_DIR}/include" "/external:W0")
+    else()
+        set(_cq_dlss_include "-isystem${CQ_DLSS_SDK_DIR}/include")
+    endif()
     set_source_files_properties(src/Renderer/Upscalers/DLSSUpscaler.cpp PROPERTIES
-        COMPILE_DEFINITIONS CQ_DLSS_ENABLED INCLUDE_DIRECTORIES "${CQ_DLSS_SDK_DIR}/include" SKIP_PRECOMPILE_HEADERS ON)
+        COMPILE_DEFINITIONS CQ_DLSS_ENABLED SKIP_PRECOMPILE_HEADERS ON
+        COMPILE_OPTIONS "${_cq_dlss_include}")
     if(WIN32)
         target_link_libraries(${PROJECT_NAME} PUBLIC "${CQ_DLSS_SDK_DIR}/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib")
         set(_cq_dlss_runtime "${CQ_DLSS_SDK_DIR}/lib/Windows_x86_64/rel/nvngx_dlss.dll")
@@ -251,7 +261,7 @@ if(CQ_DAWN_DIR AND EXISTS "${CQ_DAWN_DIR}/src/tint" AND NOT ANDROID AND NOT CMAK
         target_compile_options(${PROJECT_NAME} PUBLIC --use-port=emdawnwebgpu)
         target_link_options(${PROJECT_NAME} PUBLIC --use-port=emdawnwebgpu)
     else()
-        target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../External/webgpu-headers/include)
+        target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../External/webgpu-headers/include)
     endif()
     message(STATUS "Conqueror: WebGPU backend enabled (Tint from ${CQ_DAWN_DIR})")
 else()
@@ -380,7 +390,7 @@ endif()
 
 if(TARGET libzstd_static)
     target_link_libraries(${PROJECT_NAME} PUBLIC libzstd_static)
-    target_include_directories(${PROJECT_NAME} PUBLIC
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../External/zstd/lib
     )
 else()
@@ -391,7 +401,7 @@ endif()
 if(TARGET enet)
     target_link_libraries(${PROJECT_NAME} PUBLIC enet)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_NETWORKING_ENABLED)
-    target_include_directories(${PROJECT_NAME} PUBLIC
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../External/enet/include
     )
 endif()
@@ -400,7 +410,7 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../External/mbedtls/include")
     target_link_libraries(${PROJECT_NAME} PUBLIC mbedtls mbedcrypto mbedx509)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_ENCRYPTION_ENABLED)
-    target_include_directories(${PROJECT_NAME} PUBLIC
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/../External/mbedtls/include"
     )
 endif()
@@ -409,7 +419,7 @@ endif()
 if(TARGET libminiupnpc-static)
     target_link_libraries(${PROJECT_NAME} PUBLIC libminiupnpc-static)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_NAT_ENABLED)
-    target_include_directories(${PROJECT_NAME} PUBLIC
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../External/miniupnpc/include
     )
 endif()
@@ -423,7 +433,7 @@ endif()
 if(TARGET Jolt)
     target_link_libraries(${PROJECT_NAME} PUBLIC Jolt)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CQ_PHYSICS3D_ENABLED)
-    target_include_directories(${PROJECT_NAME} PUBLIC
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/../External/JoltPhysics
     )
 endif()
@@ -438,14 +448,10 @@ if(WIN32)
     # The ImGui back ends (ImGuiBuild.cpp) are compiled inside the engine; so their declarations are not taken
     # for imgui.dll imports
     target_compile_definitions(${PROJECT_NAME} PUBLIC IMGUI_IMPL_API=)
-    target_link_libraries(${PROJECT_NAME} PUBLIC ws2_32 winmm)
-    if(MINGW)
-        # WindowsSplash.cpp asks for gdiplus with #pragma comment(lib, ...), which only MSVC reads
-        target_link_libraries(${PROJECT_NAME} PUBLIC gdiplus)
-    endif()
+    target_link_libraries(${PROJECT_NAME} PUBLIC ws2_32 winmm gdiplus)
 elseif(ANDROID)
     # NativeActivity + EGL + OpenGL ES 3; the android_native_app_glue.h header for GLFWAndroid.cpp
-    target_include_directories(${PROJECT_NAME} PUBLIC ${ANDROID_NDK}/sources/android/native_app_glue)
+    target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${ANDROID_NDK}/sources/android/native_app_glue)
     # so glfw3.h does not look for the desktop GL/gl.h header (the GL functions through glad)
     target_compile_definitions(${PROJECT_NAME} PUBLIC GLFW_INCLUDE_NONE)
     target_link_libraries(${PROJECT_NAME} PUBLIC android log EGL GLESv3 dl)

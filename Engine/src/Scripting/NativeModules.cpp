@@ -84,7 +84,8 @@ namespace Conqueror::NativeModules
                 if (SimpleAssets::Cell(row, 0) == CurrentPlatform())
                 {
                     m.Active = false;
-                    m.Why = std::string("excluded on ") + CurrentPlatform();
+                    m.Why = "excluded on ";
+                    m.Why += CurrentPlatform();
                 }
             for (const auto& row : m.Data.Table("Define Constraints"))
             {

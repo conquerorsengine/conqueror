@@ -1,6 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
 #include "VkGL.h"
+#include "Core/Utils/TypedStruct.h"
 #include "Core/Logging/Log.h"
 
 #include <algorithm>
@@ -197,7 +198,7 @@ namespace Conqueror::VkGL
                                                      { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 16384 }, { VK_DESCRIPTOR_TYPE_SAMPLER, 4096 },
                                                      { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2048 }, { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2048 },
                                                      { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 512 } };
-                    VkDescriptorPoolCreateInfo pi{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+                    VkDescriptorPoolCreateInfo pi = TypedStruct<VkDescriptorPoolCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO);
                     pi.maxSets = 4096;
                     pi.poolSizeCount = Core::Get().HasRayQuery() ? 7 : 6;   // 316: the acceleration structure type only while the extension is on
                     pi.pPoolSizes = sizes;
@@ -206,7 +207,7 @@ namespace Conqueror::VkGL
                         return VK_NULL_HANDLE;
                     c.Pools[slot].push_back(pool);
                 }
-                VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+                VkDescriptorSetAllocateInfo ai = TypedStruct<VkDescriptorSetAllocateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO);
                 ai.descriptorPool = c.Pools[slot][c.PoolIndex[slot]];
                 ai.descriptorSetCount = 1;
                 ai.pSetLayouts = &layout;
@@ -367,7 +368,7 @@ namespace Conqueror::VkGL
                 c.RenderingColorInteger[(size_t)i] = t.Color[i]->Integer;
             }
         }
-        VkRenderingAttachmentInfo depth{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+        VkRenderingAttachmentInfo depth = TypedStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
         depth.imageView = depthView;
         depth.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -375,7 +376,7 @@ namespace Conqueror::VkGL
         VkRenderingAttachmentInfo stencil = depth;
         stencil.imageView = stencilView;
 
-        VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+        VkRenderingInfo ri = TypedStruct<VkRenderingInfo>(VK_STRUCTURE_TYPE_RENDERING_INFO);
         ri.renderArea = { { 0, 0 }, { width, height } };
         ri.layerCount = 1;
         ri.colorAttachmentCount = (uint32_t)t.ColorCount;
@@ -615,28 +616,28 @@ namespace Conqueror::VkGL
             VkPipelineShaderStageCreateInfo stages[2]{};
             stages[0] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, p->Vert, "main", nullptr };
             stages[1] = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, p->Frag, "main", nullptr };
-            VkPipelineVertexInputStateCreateInfo vi{ VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
+            VkPipelineVertexInputStateCreateInfo vi = TypedStruct<VkPipelineVertexInputStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
             vi.vertexBindingDescriptionCount = (uint32_t)bindings.size();
             vi.pVertexBindingDescriptions = bindings.data();
             vi.vertexAttributeDescriptionCount = (uint32_t)attributes.size();
             vi.pVertexAttributeDescriptions = attributes.data();
-            VkPipelineInputAssemblyStateCreateInfo ia{ VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
+            VkPipelineInputAssemblyStateCreateInfo ia = TypedStruct<VkPipelineInputAssemblyStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO);
             ia.topology = topology;
             ia.primitiveRestartEnable = (c.S.PrimitiveRestart && indexed &&
                                          (topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP || topology == VK_PRIMITIVE_TOPOLOGY_LINE_STRIP ||
                                           topology == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN)) ? VK_TRUE : VK_FALSE;
-            VkPipelineViewportStateCreateInfo vp{ VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO };
+            VkPipelineViewportStateCreateInfo vp = TypedStruct<VkPipelineViewportStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO);
             vp.viewportCount = 1;
             vp.scissorCount = 1;
-            VkPipelineRasterizationStateCreateInfo rs{ VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO };
+            VkPipelineRasterizationStateCreateInfo rs = TypedStruct<VkPipelineRasterizationStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO);
             rs.polygonMode = (c.S.PolygonMode == GL_LINE && core.Features().fillModeNonSolid) ? VK_POLYGON_MODE_LINE :
                              (c.S.PolygonMode == GL_POINT && core.Features().fillModeNonSolid) ? VK_POLYGON_MODE_POINT : VK_POLYGON_MODE_FILL;
             rs.lineWidth = 1.0f;
             rs.depthClampEnable = VK_FALSE;
             rs.depthBiasEnable = (!dynamicBias && c.S.PolygonOffsetFill) ? VK_TRUE : VK_FALSE;
-            VkPipelineMultisampleStateCreateInfo ms{ VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+            VkPipelineMultisampleStateCreateInfo ms = TypedStruct<VkPipelineMultisampleStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO);
             ms.rasterizationSamples = (VkSampleCountFlagBits)std::max(1u, c.RenderingSamples);
-            VkPipelineDepthStencilStateCreateInfo ds{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO };
+            VkPipelineDepthStencilStateCreateInfo ds = TypedStruct<VkPipelineDepthStencilStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO);
             ds.depthCompareOp = VK_COMPARE_OP_LESS;
             ds.maxDepthBounds = 1.0f;
             std::vector<VkPipelineColorBlendAttachmentState> blends(c.RenderingColorFormats.size());
@@ -661,7 +662,7 @@ namespace Conqueror::VkGL
             if (!core.Features().independentBlend)
                 for (size_t i = 1; i < blends.size(); ++i)
                     blends[i] = blends[0];
-            VkPipelineColorBlendStateCreateInfo cb{ VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
+            VkPipelineColorBlendStateCreateInfo cb = TypedStruct<VkPipelineColorBlendStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO);
             cb.attachmentCount = (uint32_t)blends.size();
             cb.pAttachments = blends.data();
             const VkDynamicState dyn[] = {
@@ -670,16 +671,16 @@ namespace Conqueror::VkGL
                 VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
                 VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE, VK_DYNAMIC_STATE_STENCIL_OP, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
             };
-            VkPipelineDynamicStateCreateInfo dy{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
+            VkPipelineDynamicStateCreateInfo dy = TypedStruct<VkPipelineDynamicStateCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO);
             // The last item (DEPTH_BIAS_ENABLE) only if supported
             dy.dynamicStateCount = (uint32_t)(sizeof(dyn) / sizeof(dyn[0])) - (dynamicBias ? 0u : 1u);
             dy.pDynamicStates = dyn;
-            VkPipelineRenderingCreateInfo rinfo{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
+            VkPipelineRenderingCreateInfo rinfo = TypedStruct<VkPipelineRenderingCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO);
             rinfo.colorAttachmentCount = (uint32_t)c.RenderingColorFormats.size();
             rinfo.pColorAttachmentFormats = c.RenderingColorFormats.data();
             rinfo.depthAttachmentFormat = c.RenderingDepthFormat;
             rinfo.stencilAttachmentFormat = c.RenderingStencilFormat;
-            VkGraphicsPipelineCreateInfo pci{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+            VkGraphicsPipelineCreateInfo pci = TypedStruct<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
             pci.pNext = &rinfo;
             pci.stageCount = 2;
             pci.pStages = stages;
@@ -764,7 +765,7 @@ namespace Conqueror::VkGL
         }
         for (const auto& s : p->Samplers)
         {
-            const size_t first = imageInfos.size();
+            const size_t firstImage = imageInfos.size();
             const Texture* shared = nullptr;
             for (uint32_t e = 0; e < s.Count; ++e)
             {
@@ -786,7 +787,7 @@ namespace Conqueror::VkGL
                 if (s.SharedSampler && !shared && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
                     shared = params;
             }
-            refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, first });
+            refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, firstImage });
             if (s.SharedSampler)
             {
                 // A single sampler for the whole array: the parameters of the first valid texture
@@ -848,7 +849,7 @@ namespace Conqueror::VkGL
             writes.reserve(refs.size());
             for (const auto& r : refs)
             {
-                VkWriteDescriptorSet w{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+                VkWriteDescriptorSet w = TypedStruct<VkWriteDescriptorSet>(VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET);
                 w.dstSet = set;
                 w.dstBinding = r.Binding;
                 w.descriptorCount = r.Count;
@@ -1227,7 +1228,7 @@ namespace Conqueror::VkGL
                 return;
             }
             asHandles.push_back(tlas);
-            VkWriteDescriptorSetAccelerationStructureKHR ai{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR };
+            VkWriteDescriptorSetAccelerationStructureKHR ai = TypedStruct<VkWriteDescriptorSetAccelerationStructureKHR>(VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR);
             ai.accelerationStructureCount = 1;
             ai.pAccelerationStructures = &asHandles.back();
             refs.push_back({ binding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, asInfos.size() });
@@ -1253,7 +1254,7 @@ namespace Conqueror::VkGL
             writes.reserve(refs.size());
             for (const auto& r : refs)
             {
-                VkWriteDescriptorSet w{ VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+                VkWriteDescriptorSet w = TypedStruct<VkWriteDescriptorSet>(VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET);
                 w.dstSet = set;
                 w.dstBinding = r.Binding;
                 w.descriptorCount = r.Count;
@@ -1382,7 +1383,7 @@ namespace Conqueror::VkGL
                 if (depth)
                 {
                     // A depth / stencil resolve only in a render pass: an empty pass, with a sample-0 resolve
-                    VkRenderingAttachmentInfo ds{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+                    VkRenderingAttachmentInfo ds = TypedStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
                     ds.imageView = GetAttachmentView(*src, sLevel, sLayer);
                     ds.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
                     ds.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -1390,7 +1391,7 @@ namespace Conqueror::VkGL
                     ds.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
                     ds.resolveImageView = GetAttachmentView(*dst, dLevel, dLayer);
                     ds.resolveImageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                    VkRenderingInfo ri{ VK_STRUCTURE_TYPE_RENDERING_INFO };
+                    VkRenderingInfo ri = TypedStruct<VkRenderingInfo>(VK_STRUCTURE_TYPE_RENDERING_INFO);
                     ri.renderArea = { { std::min(csx0, csx1), std::min(csy0, csy1) }, { (uint32_t)std::abs(csx1 - csx0), (uint32_t)std::abs(csy1 - csy0) } };
                     ri.layerCount = 1;
                     const bool stencil = HasStencil(src->Format);

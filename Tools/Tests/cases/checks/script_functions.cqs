@@ -14,6 +14,11 @@ func IsText(name, got, want) { Check(name, str(got) == want, got); }
 // Colours: the hue is in degrees like in ColorRGBToHSV
 var hsl = ColorRGBToHSL({ r: 0, g: 1, b: 0, a: 1 });
 Is("ColorRGBToHSL h", hsl.h, 120);
+// (the saturation, the lightness and the alpha were missing from the result: their lines had slipped into a comment)
+var skin = ColorRGBToHSL({ r: 0.75, g: 0.25, b: 0.25, a: 0.5 });
+Is("ColorRGBToHSL s", skin.s, 0.5);
+Is("ColorRGBToHSL l", skin.l, 0.5);
+Is("ColorRGBToHSL a", skin.a, 0.5);
 var rgb = ColorHSLToRGB({ h: 120, s: 1, l: 0.5, a: 1 });
 Check("ColorHSLToRGB", Near(rgb.r, 0) && Near(rgb.g, 1) && Near(rgb.b, 0), rgb);
 Is("ColorDarken", ColorDarken({ r: 0.5, g: 0.5, b: 0.5, a: 1 }, 0.2).r, 0.3);
@@ -83,4 +88,4 @@ try { SamplePoissonDisk2D(0.0001, { x: 1000, y: 1000 }); } catch (e) { caught = 
 Check("SamplePoissonDisk2D error", StringContains(caught, "SamplePoissonDisk2D"), caught);
 
 LogInfo("REGRESSION script functions passed=" + passed + " failed=" + failed);
-if (failed == 0 && passed == 41) { CreateEntity("ScriptFunctions_OK"); }
+if (failed == 0 && passed == 44) { CreateEntity("ScriptFunctions_OK"); }

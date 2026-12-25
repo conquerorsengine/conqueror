@@ -232,7 +232,7 @@ namespace Conqueror
                     for (int j = 0; j < 3; j++)
                     {
                         const Vertex& v = vs[is[i+j]];
-                        bt.v0; glm::vec3 wp = glm::vec3(wt * glm::vec4(v.Position, 1));
+                        glm::vec3 wp = glm::vec3(wt * glm::vec4(v.Position, 1));
                         glm::vec3 wn = glm::normalize(nm * v.Normal);
                         if (j == 0) { bt.v0 = wp; bt.n0 = wn; }
                         else if (j == 1) { bt.v1 = wp; bt.n1 = wn; }

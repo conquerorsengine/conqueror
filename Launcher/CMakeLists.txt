@@ -24,6 +24,9 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src
     ${CMAKE_CURRENT_SOURCE_DIR}/../Editor/src
+)
+# The external libraries' headers are system headers: their compiler warnings are not shown
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/imgui
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/IconFontCppHeaders
     ${CMAKE_CURRENT_SOURCE_DIR}/../External/glm

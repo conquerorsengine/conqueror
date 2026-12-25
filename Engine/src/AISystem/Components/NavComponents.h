@@ -50,6 +50,7 @@ namespace Conqueror
 
         NavMeshAgentComponent() = default;
         NavMeshAgentComponent(const NavMeshAgentComponent&) = default;
+        NavMeshAgentComponent& operator=(const NavMeshAgentComponent&) = default;
     };
 
     struct NavMeshObstacleComponent
@@ -62,6 +63,7 @@ namespace Conqueror
 
         NavMeshObstacleComponent() = default;
         NavMeshObstacleComponent(const NavMeshObstacleComponent&) = default;
+        NavMeshObstacleComponent& operator=(const NavMeshObstacleComponent&) = default;
     };
 
     enum class NavCollectObjects : int { All = 0, Children };
@@ -81,6 +83,7 @@ namespace Conqueror
 
         NavMeshSurfaceComponent() = default;
         NavMeshSurfaceComponent(const NavMeshSurfaceComponent&) = default;
+        NavMeshSurfaceComponent& operator=(const NavMeshSurfaceComponent&) = default;
     };
 
     // Unity NavMeshModifier: changes the area of this object's (and its children's) geometry or leaves it out of the

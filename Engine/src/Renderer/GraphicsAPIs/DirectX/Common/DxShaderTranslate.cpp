@@ -19,6 +19,7 @@
 #include <fstream>
 #include <regex>
 #include <thread>
+#include <unordered_set>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -247,20 +248,33 @@ namespace Conqueror::DXCommon
         return true;
     }
 
-    // Every OpSelectionMerge / OpLoopMerge without a control hint gets DontFlatten / DontUnroll (SPIRV-Cross writes [branch] / [loop])
+    // Every OpSelectionMerge / OpLoopMerge without a control hint gets DontFlatten / DontUnroll (SPIRV-Cross writes [branch] / [loop]). Not a branch on
+    // a constant (a uniform that is a constant in this variant of the program): FXC drops the "if (true)" first, and its [branch] landed on the next
+    // statement ("X3554: attribute invalid for this statement", "X3524: duplicate attribute branch": the program did not compile)
     static void KeepControlFlow(std::vector<uint32_t>& words)
     {
-        constexpr uint32_t kOpLoopMerge = 246, kOpSelectionMerge = 247, kDontFlatten = 0x2, kDontUnroll = 0x2;
+        constexpr uint32_t kOpConstantTrue = 41, kOpConstantFalse = 42, kOpLoopMerge = 246, kOpSelectionMerge = 247, kOpBranchConditional = 250;
+        constexpr uint32_t kDontFlatten = 0x2, kDontUnroll = 0x2;
+        std::unordered_set<uint32_t> constants;
         for (size_t i = 5; i < words.size();)
         {
             const uint32_t op = words[i] & 0xFFFFu, count = words[i] >> 16;
             if (count == 0 || i + count > words.size())
                 break;
-            if (op == kOpSelectionMerge && count >= 3 && words[i + 2] == 0)
-                words[i + 2] = kDontFlatten;
+            const size_t next = i + count;
+            if ((op == kOpConstantTrue || op == kOpConstantFalse) && count >= 3)
+                constants.insert(words[i + 2]);
+            else if (op == kOpSelectionMerge && count >= 3)
+            {
+                const bool constant = next + 1 < words.size() && (words[next] & 0xFFFFu) == kOpBranchConditional && constants.contains(words[next + 1]);
+                if (constant)
+                    words[i + 2] = 0;
+                else if (words[i + 2] == 0)
+                    words[i + 2] = kDontFlatten;
+            }
             else if (op == kOpLoopMerge && count >= 4 && words[i + 3] == 0)
                 words[i + 3] = kDontUnroll;
-            i += count;
+            i = next;
         }
     }
 

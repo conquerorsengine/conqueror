@@ -248,7 +248,8 @@ int main(int argc, char** argv)
         Conqueror::Log::FlushAll();
 #if !defined(_WIN32)
         unsetenv("CQ_AUTOMATION");   // The Launcher's own automation script (tests) must not run again in the editor it starts
-        std::system(launchCmd.c_str());
+        if (std::system(launchCmd.c_str()) != 0)
+            CQ_CORE_ERROR("The editor could not be started: {0}", launchCmd);
 #endif
     }
 

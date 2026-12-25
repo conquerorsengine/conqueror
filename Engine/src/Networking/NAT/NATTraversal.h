@@ -39,8 +39,10 @@ namespace Conqueror
 
     private:
         bool  m_Available = false;
+#if defined(CQ_NAT_ENABLED)   // (not on the web)
         void* m_UPnPUrls = nullptr;      // UPNPUrls*
         void* m_IGDData = nullptr;        // IGDdatas*
         char  m_LanAddress[64] = {};
+#endif
     };
 }

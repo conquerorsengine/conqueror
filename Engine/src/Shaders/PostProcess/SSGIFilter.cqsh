@@ -1,0 +1,81 @@
+#language GLSL
+// Liste 4 item 2: the spatial filter of the screen-space global illumination (SSGI.cqsh u_Mode 2) in groups of 16 x 16 pixels. The filter's 25 samples
+// lie 1.5 half-resolution texels apart, so neighbouring pixels read the same 43 x 43 places: they are read and decoded once per group (22 reads and 7
+// normals per pixel instead of 75 and 26) and shared. The same places, weights and result; where compute shaders are missing the fragment version runs
+#type compute
+#version 450
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(binding = 0, rgba16f) uniform writeonly image2D u_Output;
+uniform sampler2D u_Depth;
+uniform sampler2D u_GNormal;
+uniform sampler2D u_Source;       // the accumulated light
+uniform mat4 u_InvProjection;
+uniform vec2 u_Texel;             // the source texture's texel size
+
+const int kSide = 43;
+const float kNothing = 1e9;     // the view space z of the sky and of unlit surfaces: such a place weighs nothing
+// x: the view space z, then six half floats: the normal and the light (small: how many groups run at once depends on it)
+shared uvec4 g_Places[kSide * kSide];
+
+vec3 OctDecode(vec2 e)
+{
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
+}
+
+float ViewZ(float depth)
+{
+    float ndc = depth * 2.0 - 1.0;
+    return (u_InvProjection[2][2] * ndc + u_InvProjection[3][2]) / (u_InvProjection[2][3] * ndc + u_InvProjection[3][3]);
+}
+
+void main()
+{
+    // Place j lies j / 2 texels from the centre of the group's first pixel; pixel i's sample k is place 2 i + 3 k
+    ivec2 origin = ivec2(gl_WorkGroupID.xy) * 16;
+    vec2 first = (vec2(origin) - 2.5) * u_Texel, step = 0.5 * u_Texel, corner = 0.015625 / vec2(textureSize(u_Depth, 0));   // (SSGI.cqsh Corner)
+    for (int e = int(gl_LocalInvocationIndex); e < kSide * kSide; e += 256)
+    {
+        int row = e / kSide;
+        vec2 uv = first + vec2(e - row * kSide, row) * step;
+        float d = textureLod(u_Depth, uv + corner, 0.0).r;
+        vec4 g = textureLod(u_GNormal, uv + corner, 0.0);
+        vec3 light = textureLod(u_Source, uv, 0.0).rgb;
+        vec3 n = OctDecode(g.xy);
+        g_Places[e] = uvec4(floatBitsToUint(d >= 1.0 || g.w < 1.5 ? kNothing : ViewZ(d)), packHalf2x16(n.xy), packHalf2x16(vec2(n.z, light.r)), packHalf2x16(light.gb));
+    }
+    memoryBarrierShared();
+    barrier();
+
+    ivec2 pixel = origin + ivec2(gl_LocalInvocationID.xy);
+    int centre = (int(gl_LocalInvocationID.y) * 2 + 6) * kSide + int(gl_LocalInvocationID.x) * 2 + 6;
+    uvec4 own = g_Places[centre];
+    float z = uintBitsToFloat(own.x);
+    if (z == kNothing)
+    {
+        imageStore(u_Output, pixel, vec4(0.0));
+        return;
+    }
+    vec2 ownZR = unpackHalf2x16(own.z);
+    vec3 n = vec3(unpackHalf2x16(own.y), ownZR.x);
+    float zScale = 1.0 / max(abs(z) * 0.03, 0.02);
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    for (int y = -2; y <= 2; ++y)
+    for (int x = -2; x <= 2; ++x)
+    {
+        uvec4 s = g_Places[centre + (y * kSide + x) * 3];
+        vec2 zr = unpackHalf2x16(s.z);
+        float facing = clamp(dot(vec3(unpackHalf2x16(s.y), zr.x), n), 0.0, 1.0);
+        facing *= facing;
+        facing *= facing;
+        float w = exp(-abs(uintBitsToFloat(s.x) - z) * zScale - float(x * x + y * y) / 8.0) * facing * facing;
+        sum += vec3(zr.y, unpackHalf2x16(s.w)) * w;
+        wsum += w;
+    }
+    imageStore(u_Output, pixel, vec4(wsum > 1e-4 ? sum / wsum : vec3(ownZR.y, unpackHalf2x16(own.w)), 1.0));
+}

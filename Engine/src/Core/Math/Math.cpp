@@ -532,7 +532,7 @@ namespace Conqueror::Math
         float temp = (velocity + omega * change) * deltaTime;
         velocity = (velocity - omega * temp) * exp;
         float output = target + (change + temp) * exp;
-        if (originalTo - current > 0.0f == output > originalTo) {
+        if ((originalTo - current > 0.0f) == (output > originalTo)) {
             output = originalTo;
             velocity = (output - originalTo) / deltaTime;
         }

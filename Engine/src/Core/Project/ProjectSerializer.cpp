@@ -190,7 +190,7 @@ namespace Conqueror {
         {
             data = YAML::Load(text);
         }
-        catch (YAML::ParserException e)
+        catch (const YAML::ParserException&)
         {
             return false;
         }

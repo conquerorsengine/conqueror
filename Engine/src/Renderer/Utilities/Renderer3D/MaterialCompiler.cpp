@@ -18,14 +18,11 @@ namespace Conqueror
     void Material::CompileShaderGraph()
     {
         CQ_CORE_INFO("[ShaderGraph] CompileShaderGraph started - Material: '{0}'", Name);
-        // Material Function calls are expanded; the code below uses the expanded list (local names hiding the
-        // members)
+        // Material Function calls are expanded; the code below uses the expanded lists, not the members
         std::vector<ShaderGraphNode> expandedNodes = GraphNodes;
         std::vector<ShaderGraphLink> expandedLinks = GraphLinks;
         ExpandFunctions(expandedNodes, expandedLinks);
-        auto& GraphNodes = expandedNodes;
-        auto& GraphLinks = expandedLinks;
-        CQ_CORE_INFO("[ShaderGraph] Graph node count: {0}, link count: {1}", GraphNodes.size(), GraphLinks.size());
+        CQ_CORE_INFO("[ShaderGraph] Graph node count: {0}, link count: {1}", expandedNodes.size(), expandedLinks.size());
 
         std::string pbrSource = ReadFile("Engine/src/Shaders/3D/Forward/PBR.cqsh");
         if (pbrSource.empty())
@@ -36,7 +33,7 @@ namespace Conqueror
         CQ_CORE_INFO("[ShaderGraph] PBR.cqsh loaded, size: {0} bytes", pbrSource.size());
 
         ShaderGraphNode* masterNode = nullptr;
-        for (auto& node : GraphNodes)
+        for (auto& node : expandedNodes)
         {
             if (node.Type == ShaderGraphNodeType::MasterOutput)
             {
@@ -59,9 +56,9 @@ namespace Conqueror
 
         std::unordered_map<int, std::vector<int>> dependencies;
         std::unordered_map<int, ShaderGraphNode*> nodeMap;
-        for (auto& node : GraphNodes) nodeMap[node.ID] = &node;
+        for (auto& node : expandedNodes) nodeMap[node.ID] = &node;
 
-        for (const auto& link : GraphLinks)
+        for (const auto& link : expandedLinks)
         {
             dependencies[link.ToNodeID].push_back(link.FromNodeID);
         }
@@ -93,7 +90,7 @@ namespace Conqueror
             std::string code = "";
 
             auto getInputValue = [&](int pinIndex, const std::string& defaultVal) -> std::string {
-                for (const auto& link : GraphLinks)
+                for (const auto& link : expandedLinks)
                 {
                     if (link.ToNodeID == nodeID && link.ToPinIndex == pinIndex)
                         return nodeOutputs[link.FromNodeID];
@@ -512,7 +509,7 @@ namespace Conqueror
         }
 
         auto getMasterInput = [&](int pinIndex) -> std::string {
-            for (const auto& link : GraphLinks)
+            for (const auto& link : expandedLinks)
             {
                 if (link.ToNodeID == masterNode->ID && link.ToPinIndex == pinIndex)
                     return nodeOutputs[link.FromNodeID];
@@ -531,9 +528,9 @@ namespace Conqueror
         // by the material's Base Map if it has one (the colour used to wipe out the texture). If a texture / calculation is
         // bound, the graph's result is used as is.
         const ShaderGraphNode* albedoNode = nullptr;
-        for (const auto& link : GraphLinks)
+        for (const auto& link : expandedLinks)
             if (link.ToNodeID == masterNode->ID && link.ToPinIndex == 0)
-                for (const auto& n : GraphNodes)
+                for (const auto& n : expandedNodes)
                     if (n.ID == link.FromNodeID)
                         albedoNode = &n;
         const bool albedoIsConstant = albedoNode && (albedoNode->Type == ShaderGraphNodeType::Color || albedoNode->Type == ShaderGraphNodeType::Vec3);

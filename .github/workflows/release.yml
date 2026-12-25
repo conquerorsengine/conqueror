@@ -505,7 +505,7 @@ jobs:
       - name: Build both ABIs
         run: |
           for arch in arm64-v8a x86_64; do
-            cmake -S . -B build-ohos-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            cmake -Wno-deprecated -S . -B build-ohos-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_TOOLCHAIN_FILE=$HOME/ohos-sdk/native/build/cmake/ohos.toolchain.cmake \
               -DOHOS_ARCH=$arch -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_static
             cmake --build build-ohos-$arch --target ConquerorEngine conqueror --parallel

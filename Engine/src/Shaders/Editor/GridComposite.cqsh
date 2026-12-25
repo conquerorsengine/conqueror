@@ -1,0 +1,10 @@
+#language GLSL
+// The editor grid over the final image (EditorGrid::RenderDeferred): Grid.cqsh with the scene's depth compared by hand, for the 3D view
+#type vertex
+#version 450 core
+#include "Include/GridVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_GRID_COMPOSITE 1
+#include "Include/GridFragment.glsl"

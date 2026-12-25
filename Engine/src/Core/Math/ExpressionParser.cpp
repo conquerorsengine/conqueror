@@ -7,8 +7,8 @@ namespace Conqueror::Math {
     double ExpressionParser::Evaluate(const std::string& expression, const std::unordered_map<std::string, double>& variables) {
         int pos = 0;
         auto peek = [&]() -> char { 
-            while(pos < expression.length() && std::isspace(expression[pos])) pos++; 
-            return pos < expression.length() ? expression[pos] : 0; 
+            while((size_t)pos < expression.length() && std::isspace(expression[pos])) pos++; 
+            return (size_t)pos < expression.length() ? expression[pos] : 0; 
         };
         auto get = [&]() -> char { char c = peek(); pos++; return c; };
         

@@ -6,6 +6,9 @@
 # on one surface uses only that surface's samples, a pixel on both mixes the two colours as light by its exact share, and the history
 # keeps that share. Check: pixels of SSAA's edge band on the wall top (local gradient > 24, widened by a pixel) that FSR AA + CAS misses
 # by more than 16 levels, walking (frames 10-85) and after stopping (frames 92-119): 74 / 278 per frame before, 51 / 90 now
+# 25 December: the reference itself (SSAA with Temporal Stability) came closer to pure supersampling (52.6 -> 34.1 edge pixels per frame
+# off it) with the exact edges beside a post; FSR AA + CAS against pure supersampling is unchanged (141.8 / 142.4). Against the new
+# reference: 94 / 305 per frame with the exact depth switched off in FSR 2's accumulation (the fault of 399), 68 / 104 with it
 timeout 600
 fixed_step 60
 random_seed 7
@@ -212,7 +215,7 @@ wait 1
 entity move Player 26.28 0.9 -26.28
 wait 1
 wait 40
-image_seq_edges {work}/wall399_ref {work}/wall399_fcas 10 85 640 40 1020 450 diff 16 max 62
+image_seq_edges {work}/wall399_ref {work}/wall399_fcas 10 85 640 40 1020 450 diff 16 max 80
 image_seq_edges {work}/wall399_ref {work}/wall399_fcas 92 119 640 40 1020 450 diff 16 max 150
 stop
 wait 5

@@ -18,7 +18,9 @@
 #include <android_native_app_glue.h>
 #include <EGL/egl.h>
 
-#define GLFW_INCLUDE_NONE
+#ifndef GLFW_INCLUDE_NONE
+    #define GLFW_INCLUDE_NONE
+#endif
 #include <GLFW/glfw3.h>
 
 #include <dlfcn.h>

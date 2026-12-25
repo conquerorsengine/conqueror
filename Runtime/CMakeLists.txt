@@ -12,8 +12,10 @@ if(ANDROID)
         ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c)
     target_include_directories(conqueror PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src
-        ${ANDROID_NDK}/sources/android/native_app_glue)
+        ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src)
+    # The NDK's file and header: their compiler warnings are not ours
+    target_include_directories(conqueror SYSTEM PRIVATE ${ANDROID_NDK}/sources/android/native_app_glue)
+    set_source_files_properties(${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c PROPERTIES COMPILE_OPTIONS "-w")
     target_link_libraries(conqueror PRIVATE Engine)
     # Nothing else calls the glue code's entry point: so the linker does not drop it
     target_link_options(conqueror PRIVATE "-u" "ANativeActivity_onCreate")

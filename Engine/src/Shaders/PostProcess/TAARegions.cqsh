@@ -1,0 +1,153 @@
+#language GLSL
+// The 16x16 pixel regions a moving object reaches (one texel per region, 1: reached). TAA draws them with its whole program and all others with the
+// plain one, in which the paths of moving objects are folded out (Include/TAAFragment.glsl, CQ_TAA_REGION). A region may be marked without need,
+// never the other way round: every test here covers what the pixels of the region look at, a pixel around them included
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+layout(location = 0) out vec4 Region;
+uniform vec2 u_Texel;             // 1 / the image's size (every texture here has that size)
+uniform mat4 u_InvViewProj;       // jittered (drawn this frame), as in TAA
+uniform sampler2D u_Depth;
+uniform sampler2D u_GNormal;      // w >= 3.5: an opaque object moving this frame
+uniform sampler2D u_Velocity;     // w: 0 where no object was drawn, 1 .. 3 on one
+uniform sampler2D u_CoverageHistory;   // g > 0.5: a stored sub-pixel offset
+uniform int u_HasMotionFlag = 0;
+uniform int u_HasVelocity = 0;
+uniform int u_HasCoverageHistory = 0;
+uniform vec4 u_Drawn[32];         // the rectangles (uv) of what was drawn into the velocity buffer
+uniform int u_DrawnCount = -1;    // -1: not known, it is read everywhere
+uniform sampler2D u_RegionsBefore;   // the previous frame's regions
+uniform int u_Chained = 0;        // 1: that frame wrote stored offsets only in its marked regions
+uniform vec4 u_MovingRects[32];
+uniform int u_MovingCount = 0;
+uniform vec4 u_ShadowBoxes[64];
+uniform int u_ShadowBoxCount = 0;
+uniform vec4 u_ShadowGroups[12];
+uniform int u_ShadowGroupCount = 0;
+uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
+// 1, set by the C++ side: not known at compile time, so the loops are not unrolled
+uniform int u_LoopOne = 1;
+uniform float u_AOReach = 1.2;
+
+// The largest value of a channel in the region and the pixel around it: 9x9 gathers over the texels -1 .. 16, a row of nine at a time (one by one every
+// gather waited for the one before: 0.42 ms on the RX 580; all 81 at once took 256 registers: 0.27 ms)
+#define CQ_AT(i, comp) textureGather(s, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, comp)
+#define CQ_ROW(comp) max(max(max(CQ_AT(0, comp), CQ_AT(1, comp)), max(CQ_AT(2, comp), CQ_AT(3, comp))), \
+                         max(max(max(CQ_AT(4, comp), CQ_AT(5, comp)), max(CQ_AT(6, comp), CQ_AT(7, comp))), CQ_AT(8, comp)))
+float LargestW(sampler2D s, vec2 first)
+{
+    vec4 m = vec4(-1e9);
+    for (int j = 0; j < 9 * u_LoopOne; ++j)
+        m = max(m, CQ_ROW(3));
+    return max(max(m.x, m.y), max(m.z, m.w));
+}
+
+float LargestG(sampler2D s, vec2 first)
+{
+    vec4 m = vec4(-1e9);
+    for (int j = 0; j < 9 * u_LoopOne; ++j)
+        m = max(m, CQ_ROW(1));
+    return max(max(m.x, m.y), max(m.z, m.w));
+}
+
+bool RayHitsBox(vec3 p, vec3 inv, vec3 lo, vec3 hi)
+{
+    vec3 t1 = (lo - p) * inv;
+    vec3 t2 = (hi - p) * inv;
+    vec3 tn = min(t1, t2), tf = max(t1, t2);
+    return min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
+}
+
+// Can a point of the region's world box (centre c, half size e) lie in the box's shadow volume or within the occlusion's reach of it: the centre
+// against the box grown by the half size
+bool Reaches(vec3 c, vec3 e, vec3 inv, vec3 lo, vec3 hi)
+{
+    vec3 near = e + vec3(u_AOReach);
+    return RayHitsBox(c, inv, lo - e, hi + e) || (all(greaterThanEqual(c, lo - near)) && all(lessThanEqual(c, hi + near)));
+}
+
+// A gather of depths with the sky's (1) as 0
+vec4 Solid(vec4 d) { return mix(d, vec4(0.0), greaterThanEqual(d, vec4(1.0))); }
+#define CQ_DEPTH(i) textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0)
+bool ShadowReaches(vec2 lowPixel)
+{
+    // The surfaces' depth range in the region (the sky receives no shadow)
+    vec4 nearest4 = vec4(1.0), farthest4 = vec4(0.0);
+    vec2 first = lowPixel + 1.0;
+    for (int j = 0; j < 8 * u_LoopOne; ++j)
+    {
+        vec4 a = CQ_DEPTH(0), b = CQ_DEPTH(1), c = CQ_DEPTH(2), d = CQ_DEPTH(3), e = CQ_DEPTH(4), f = CQ_DEPTH(5), g = CQ_DEPTH(6), h = CQ_DEPTH(7);
+        nearest4 = min(nearest4, min(min(min(a, b), min(c, d)), min(min(e, f), min(g, h))));
+        farthest4 = max(farthest4, max(max(max(Solid(a), Solid(b)), max(Solid(c), Solid(d))), max(max(Solid(e), Solid(f)), max(Solid(g), Solid(h)))));
+    }
+    float nearest = min(min(nearest4.x, nearest4.y), min(nearest4.z, nearest4.w));
+    float farthest = max(max(farthest4.x, farthest4.y), max(farthest4.z, farthest4.w));
+    if (nearest >= 1.0)
+        return false;
+    // The world box around that part of the view (its eight corners; a pixel wider on every side)
+    vec3 lo = vec3(1e30), hi = vec3(-1e30);
+    for (int k = 0; k < 8 * u_LoopOne; ++k)
+    {
+        vec2 corner = (lowPixel + vec2((k & 1) == 0 ? -1.0 : 17.0, (k & 2) == 0 ? -1.0 : 17.0)) * u_Texel;
+        vec4 w = u_InvViewProj * vec4(corner * 2.0 - 1.0, ((k & 4) == 0 ? nearest : farthest) * 2.0 - 1.0, 1.0);
+        lo = min(lo, w.xyz / w.w);
+        hi = max(hi, w.xyz / w.w);
+    }
+    vec3 c = 0.5 * (lo + hi);
+    vec3 e = 0.5 * (hi - lo) * 1.01 + vec3(0.01);
+    vec3 dir = u_TowardSun;
+    dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
+    vec3 inv = 1.0 / dir;
+    for (int g = 0; g < u_ShadowGroupCount; ++g)
+    {
+        vec4 groupLo = u_ShadowGroups[2 * g], groupHi = u_ShadowGroups[2 * g + 1];
+        if (!Reaches(c, e, inv, groupLo.xyz, groupHi.xyz))
+            continue;
+        for (int i = int(groupLo.w); i < int(groupHi.w); ++i)
+            if (Reaches(c, e, inv, u_ShadowBoxes[2 * i].xyz, u_ShadowBoxes[2 * i + 1].xyz))
+                return true;
+    }
+    return false;
+}
+
+void main()
+{
+    vec2 lowPixel = floor(gl_FragCoord.xy) * 16.0;
+    bool reached = false;
+    // The rectangles of moving transparent objects, with TAA's three pixels around them and one more
+    vec2 lowUV = (lowPixel - 4.0) * u_Texel, highUV = (lowPixel + 20.0) * u_Texel;
+    for (int i = 0; i < u_MovingCount && !reached; ++i)
+        reached = all(greaterThanEqual(highUV, u_MovingRects[i].xy)) && all(lessThanEqual(lowUV, u_MovingRects[i].zw));
+    // Two pixels around the region: the 3x3 of its edge pixels, one more for the rounding
+    lowUV = (lowPixel - 2.0) * u_Texel;
+    highUV = (lowPixel + 18.0) * u_Texel;
+    bool drawn = u_DrawnCount < 0;
+    for (int i = 0; i < u_DrawnCount && !drawn; ++i)
+        drawn = all(greaterThanEqual(highUV, u_Drawn[i].xy)) && all(lessThanEqual(lowUV, u_Drawn[i].zw));
+    if (!reached && u_HasVelocity == 1 && drawn)
+        reached = LargestW(u_Velocity, lowPixel) > 0.5;
+    if (!reached && u_HasMotionFlag == 1)
+        reached = LargestW(u_GNormal, lowPixel) >= 3.5;
+    if (!reached && u_HasCoverageHistory == 1)
+    {
+        // An offset within a pixel of this region lies in it or in one of its neighbours
+        bool possible = u_Chained == 0;
+        ivec2 last = textureSize(u_RegionsBefore, 0) - 1;
+        for (int k = 0; k < 9 * u_LoopOne && !possible; ++k)
+            possible = texelFetch(u_RegionsBefore, clamp(ivec2(gl_FragCoord.xy) + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), last), 0).r > 0.5;
+        if (possible)
+            reached = LargestG(u_CoverageHistory, lowPixel) > 0.5;
+    }
+    if (!reached && u_ShadowBoxCount > 0)
+        reached = ShadowReaches(lowPixel);
+    Region = vec4(reached ? 1.0 : 0.0);
+}

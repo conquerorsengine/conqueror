@@ -770,7 +770,7 @@ namespace Conqueror::Editor
                 {
                     ImGui::PushItemWidth(150.0f);
                     char buffer[256];
-                    strncpy(buffer, node.TexturePath.c_str(), sizeof(buffer));
+                    std::snprintf(buffer, sizeof(buffer), "%s", node.TexturePath.c_str());
                     if (ImGui::InputText("Path", buffer, sizeof(buffer)))
                     {
                         node.TexturePath = buffer;
@@ -1009,7 +1009,7 @@ namespace Conqueror::Editor
                 {
                     ImGui::PushItemWidth(150.0f);
                     char buffer[512];
-                    strncpy(buffer, node.CustomCode.c_str(), sizeof(buffer));
+                    std::snprintf(buffer, sizeof(buffer), "%s", node.CustomCode.c_str());
                     if (ImGui::InputTextMultiline("##code", buffer, sizeof(buffer), ImVec2(150, 60)))
                         node.CustomCode = buffer;
                     ImGui::PopItemWidth();

@@ -7,6 +7,10 @@
 # 19.4-19.6, TAA + NIS 90.7 % of native before (17.76), now 94.0 % (18.18)
 wait_until 3000 layout_settled
 wait 10
+# The gaps are a pixel wide: their depth depends on where they fall between the pixels, so the picture has a fixed size (1034 x 595). (The Inspector
+# got narrower and the Viewport 65 pixels wider: 84 % instead of 94 %; the version before it measures 83 % at 969 pixels)
+app_window_size 1855 1043
+wait 60
 focus Viewport
 cvar r.TemporalStability 1
 camera 45 6 0 0 2 0

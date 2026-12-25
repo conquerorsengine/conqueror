@@ -425,9 +425,10 @@ namespace Conqueror::Physics3D
                     break;
                 }
             }
-            if (result.HasError())
+            if (!result.IsValid())
             {
-                warning = std::string("Shape creation failed: ") + result.GetError().c_str();
+                warning = "Shape creation failed: ";
+                warning += result.HasError() ? result.GetError().c_str() : "unknown shape type";
                 return nullptr;
             }
             JPH::ShapeRefC shape = result.Get();

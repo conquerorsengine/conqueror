@@ -32,10 +32,14 @@ vec2 CQ_OctEncode(vec3 n)
 in VS_OUT {
     vec3 FragPos;
     vec3 Normal;
+#ifndef CQ_PLAIN_NO_MAPS
     vec3 Tangent;
+#endif
     vec2 TexCoord;
+#ifndef CQ_PLAIN_NO_MAPS
     vec2 TexCoord2;
     mat3 TBN;
+#endif
     vec4 Color;
 } fs_in;
 
@@ -64,13 +68,22 @@ uniform sampler2D u_AOMap;
 uniform sampler2D u_EmissionMap;
 
 uniform bool u_UseAlbedoMap;
+// CQ_PLAIN_SURFACE / CQ_PLAIN_NO_MAPS: the short programs (PBRPlain.cqsh ...); what they leave out is known when the program is chosen
+#ifdef CQ_PLAIN_NO_MAPS
+const bool u_UseNormalMap = false, u_UseMetallicMap = false, u_UseRoughnessMap = false, u_UseAOMap = false, u_UseEmissionMap = false;
+#else
 uniform bool u_UseNormalMap;
 uniform bool u_UseMetallicMap;
 uniform bool u_UseRoughnessMap;
 uniform bool u_UseAOMap;
 uniform bool u_UseEmissionMap;
+#endif
 
+#ifdef CQ_PLAIN_SURFACE
+const int u_RenderMode = 0;
+#else
 uniform int u_RenderMode = 0;      // 0 opaque, 1 cutout, 2 transparent
+#endif
 uniform int u_WorldAligned = 0;    // 1: UV from the world position (a three-axis projection), 2: in object space (metres); Tiling = repeats per metre
 uniform float u_AlphaClip = 0.5;
 uniform int u_MetallicChannel = 0;   // the glTF metallic/roughness texture: metallic B (2), roughness G (1)
@@ -176,10 +189,12 @@ void main()
     vec3 N;
     if (u_UseNormalMap)
     {
+#ifndef CQ_PLAIN_NO_MAPS
         vec3 tangentNormal = texture(u_NormalMap, uv, cqLodBias).xyz * 2.0 - 1.0;
         N = normalize(fs_in.TBN * tangentNormal);
         if (!gl_FrontFacing)
             N = -N;
+#endif
     }
     else
     {
@@ -198,11 +213,17 @@ void main()
     surface.AO = Saturate(ao);
     surface.Emission = emission;
     surface.Alpha = (u_RenderMode == 2) ? alpha : 1.0;
+#ifdef CQ_PLAIN_SURFACE
+    surface.LightmapUV = vec2(0.0);
+    surface.ShadingModel = 0;
+    surface.Tangent = vec3(0.0);
+#else
     surface.LightmapUV = fs_in.TexCoord2;
     surface.ShadingModel = u_Material.ShadingModel;
+    surface.Tangent = fs_in.TBN[0];
+#endif
     surface.SubsurfaceColor = u_Material.SubsurfaceColor;
     surface.SubsurfaceAmount = u_Material.SubsurfaceAmount;
-    surface.Tangent = fs_in.TBN[0];
 #ifdef CQ_USER_SURFACE
     CQ_UserSurface(surface, uv);
 #endif
@@ -214,7 +235,11 @@ void main()
     CQ_GBufferIndirect = u_RenderMode == 2 ? vec4(0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
     // Editor debug views
+#ifdef CQ_PLAIN_SURFACE
+    const int debugView = 0;
+#else
     int debugView = CQ_Frame.DebugParams.x;
+#endif
     if (debugView == 1)
         FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, 1.0));
     else if (debugView == 2)

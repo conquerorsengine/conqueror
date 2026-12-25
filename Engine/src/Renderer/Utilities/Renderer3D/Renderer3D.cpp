@@ -2,6 +2,7 @@
 #include "Core/Time/TimeManager.h"
 #include "Renderer/PassSplit.h"
 #include "Renderer3D.h"
+#include "Core/Console/ConsoleVariables.h"
 #include "ClusterMesh.h"
 #include "Renderer/PostProcess.h"
 #include "Core/Tiering/QualitySettings.h"
@@ -45,6 +46,9 @@ namespace Conqueror
     std::shared_ptr<Mesh> Renderer3D::s_ConeMesh = nullptr;
     std::shared_ptr<Mesh> Renderer3D::s_ArrowMesh = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRPlainShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRPlainMapsShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedPlainShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_UnlitShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_TerrainShader = nullptr;
@@ -183,6 +187,7 @@ namespace Conqueror
             uint64_t EnvCheckedFrame = 0;
             bool ReceiveShadows = true;
             bool Lightmapped = true;
+            bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw (SurfaceShader)
             uint32_t PlanarTexture = 0;
             glm::vec4 PlanarPlane{ 0.0f, 1.0f, 0.0f, 0.0f };
             glm::vec4 PlanarParams{ 0.0f };
@@ -293,6 +298,9 @@ namespace Conqueror
         s_ArrowMesh = Mesh::CreateArrow(0.05f, 0.7f, 0.2f, 0.3f, 32);
 
         s_PBRShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBR.cqsh");
+        s_PBRPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlain.cqsh");
+        s_PBRPlainMapsShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlainMaps.cqsh");
+        s_PBRSkinnedPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinnedPlain.cqsh");
         s_PBRSkinnedShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinned.cqsh");
         s_UnlitShader = Shader::Create("Engine/src/Shaders/3D/Forward/Unlit.cqsh");
         s_TerrainShader = Shader::Create("Engine/src/Shaders/3D/Forward/Terrain.cqsh");
@@ -341,6 +349,9 @@ namespace Conqueror
         }
         EnvironmentMap::Shutdown();
         s_PBRShader.reset();
+        s_PBRPlainShader.reset();
+        s_PBRPlainMapsShader.reset();
+        s_PBRSkinnedPlainShader.reset();
         s_PBRSkinnedShader.reset();
         ReleaseVelocityResources();   // the motion records keep the meshes / models alive: released before the GL context closes
         s_UnlitShader.reset();
@@ -422,9 +433,17 @@ namespace Conqueror
                 std::vector<glm::mat4> Bones;
                 std::vector<glm::mat4> PrevBones;   // OWN-3: the previous frame's palette (empty: not known, the motion is approximate)
                 std::vector<uint32_t> Morph;   // a blend shape delta texture per mesh
+                glm::vec3 BoundsCenter{ 0.0f }, BoundsExtents{ 0.0f };   // the box of this pose
+                bool HasBounds = false;
             };
             std::vector<VelocityDraw> Velocity;
             std::vector<SkinnedVelocityDraw> SkinnedVelocity;
+            // Where RenderVelocity drew (screen rectangles, uv), for TAA's regions. Not known when a mesh has vertex motion its box does not hold
+            std::vector<glm::vec4> VelocityRects;
+            bool VelocityRectsKnown = false;
+            // An opaque object of this frame has the motion flag in pixels that may be missing in the velocity buffer: it has no previous place
+            // yet, a graph material (its own vertex motion) or cut-out holes
+            bool FlagWithoutVelocity = false;
             std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
             std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
             // The opaque meshes drawn in this and the previous frame: the old place of an object present in the previous frame
@@ -519,16 +538,14 @@ namespace Conqueror
 
         // The screen rectangle of the part of the box in front of the near plane (the edges are clipped
         // at the near plane)
-        void AddMotionBox(const glm::vec3& c, const glm::vec3& e)
+        bool ScreenRect(const glm::mat4& viewProj, const glm::vec3& c, const glm::vec3& e, glm::vec4& rect)
         {
-            if (!s_MotionCur)
-                return;
             constexpr float kNearW = 0.01f;
             glm::vec4 clip[8];
             for (int i = 0; i < 8; ++i)
             {
                 const glm::vec3 p = c + e * glm::vec3((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f, (i & 4) ? 1.0f : -1.0f);
-                clip[i] = s_MotionViewProj * glm::vec4(p, 1.0f);
+                clip[i] = viewProj * glm::vec4(p, 1.0f);
             }
             glm::vec2 lo(1e9f), hi(-1e9f);
             bool any = false;
@@ -557,12 +574,20 @@ namespace Conqueror
                     include(a + (b - a) * t);
                 }
             if (!any)
-                return;
+                return false;
             lo = glm::clamp(lo, glm::vec2(0.0f), glm::vec2(1.0f));
             hi = glm::clamp(hi, glm::vec2(0.0f), glm::vec2(1.0f));
             if (hi.x <= lo.x || hi.y <= lo.y)
-                return;
-            s_MotionCur->Rects.push_back(glm::vec4(lo, hi));
+                return false;
+            rect = glm::vec4(lo, hi);
+            return true;
+        }
+
+        void AddMotionBox(const glm::vec3& c, const glm::vec3& e)
+        {
+            glm::vec4 rect;
+            if (s_MotionCur && ScreenRect(s_MotionViewProj, c, e, rect))
+                s_MotionCur->Rects.push_back(rect);
         }
 
         // A moving box casts a shadow: the world box is stored with the edge margin the shadow filter softens. Where the
@@ -1309,8 +1334,53 @@ namespace Conqueror
                 vanished = true;
                 break;
             }
+        it->second.VelocityRects.clear();
+        it->second.VelocityRectsKnown = true;
         if (it->second.Velocity.empty() && it->second.SkinnedVelocity.empty() && !vanished && it->second.SettledTransparent.empty())
             return false;
+        // Where the draws below can reach
+        {
+            MotionTrack& track = it->second;
+            const auto add = [&](const glm::mat4& transform, const glm::vec3& center, const glm::vec3& extents)
+            {
+                glm::vec3 c, e;
+                TransformBox(transform, center, extents, c, e);
+                glm::vec4 rect;
+                if (ScreenRect(jitteredViewProj, c, e, rect))
+                    track.VelocityRects.push_back(rect);
+            };
+            const auto addMesh = [&](const Mesh* mesh, const glm::mat4& transform)
+            {
+                if (!mesh)
+                    return;
+                if (mesh->GetBoundsRadius() > 0.0f)
+                    add(transform, mesh->GetBoundsCenter(), mesh->GetBoundsExtents());
+                else
+                    track.VelocityRectsKnown = false;
+            };
+            for (const auto& d : track.Velocity)
+            {
+                if (d.WindParams.y > 0.0f)
+                    track.VelocityRectsKnown = false;   // a swaying tree leaves its box
+                addMesh(d.Draw, d.Cur);
+                addMesh(d.Draw, d.Cover);
+            }
+            for (const auto& d : track.SkinnedVelocity)
+            {
+                if (!d.HasBounds || std::any_of(d.Morph.begin(), d.Morph.end(), [](uint32_t texture) { return texture != 0; }))
+                    track.VelocityRectsKnown = false;
+                else
+                {
+                    add(d.Cur, d.BoundsCenter, d.BoundsExtents);
+                    add(d.Cover, d.BoundsCenter, d.BoundsExtents);
+                }
+            }
+            for (const auto& [key, f] : track.PrevFoot)
+                if (!track.Cur.count(key))
+                    addMesh(f.MeshRef.get(), f.Transform);
+            for (const auto& f : track.SettledTransparent)
+                addMesh(f.MeshRef.get(), f.Transform);
+        }
         if (!s_VelocityShader)
             s_VelocityShader = Shader::Create("Engine/src/Shaders/3D/Velocity.cqsh");
         if (!s_VelocitySkinnedShader)
@@ -1521,6 +1591,22 @@ namespace Conqueror
         out.insert(out.end(), it->second.LastRects.begin(), it->second.LastRects.end());
     }
 
+    bool Renderer3D::GetVelocityRects(const void* view, std::vector<glm::vec4>& out)
+    {
+        out.clear();
+        auto it = s_Motion.find(view);
+        if (it == s_Motion.end() || !it->second.VelocityRectsKnown)
+            return false;
+        out = it->second.VelocityRects;
+        return true;
+    }
+
+    bool Renderer3D::HasFlagWithoutVelocity(const void* view)
+    {
+        auto it = s_Motion.find(view);
+        return it == s_Motion.end() || it->second.FlagWithoutVelocity;
+    }
+
     void Renderer3D::SetDrawCastsShadows(bool castsShadows)
     {
         s_DrawCastsShadows = castsShadows;
@@ -1645,6 +1731,7 @@ namespace Conqueror
                                  track.Vanished.end());
             track.Velocity.clear();
             track.SkinnedVelocity.clear();
+            track.FlagWithoutVelocity = false;
             std::swap(track.PrevSkinned, track.CurSkinned);
             track.CurSkinned.clear();
             std::swap(track.PrevSkinnedBones, track.CurSkinnedBones);
@@ -2048,7 +2135,27 @@ namespace Conqueror
         f.AmbientSkyColor = glm::vec4(skyRGB, ambientScale);
         f.AmbientEquatorColor = glm::vec4(env.EquatorColor, 0.0f);
         f.AmbientGroundColor = glm::vec4(env.GroundColor, 0.0f);
-        f.AmbientParams = glm::ivec4(env.AmbientSource, hasIBL ? 1 : 0, s->PointCount, s->SpotCount);
+        // A light without intensity (a muzzle flash between two shots), or whose range ends before anything on screen, adds exactly nothing: it is left out
+        // here, so the pixels do not go through it. (It stays in s->Lights: the TAA follows it by its ID)
+        static thread_local LightsUBO s_Lit;
+        int litPoints = 0, litSpots = 0;
+        glm::vec4 view[6];
+        ExtractFrustum(f.ViewProjection, view);
+        auto adds = [&](const glm::vec4& positionRange, const glm::vec4& color) {
+            if (glm::vec3(color) == glm::vec3(0.0f))
+                return false;
+            const glm::vec3 position(positionRange);
+            // The margin: a pixel at a triangle's edge can be shaded a little outside it, by a pixel's size at that distance
+            const float reach = positionRange.w + 0.1f + 0.01f * (glm::distance(position, cam.Position) + positionRange.w);
+            return !s->FrameActive || BoxInFrustum(view, position, glm::vec3(reach));
+        };
+        for (int i = 0; i < s->PointCount; ++i)
+            if (adds(s->Lights.PointLights[i].PositionRange, s->Lights.PointLights[i].ColorIntensity))
+                s_Lit.PointLights[litPoints++] = s->Lights.PointLights[i];
+        for (int i = 0; i < s->SpotCount; ++i)
+            if (adds(s->Lights.SpotLights[i].PositionRange, s->Lights.SpotLights[i].ColorIntensity))
+                s_Lit.SpotLights[litSpots++] = s->Lights.SpotLights[i];
+        f.AmbientParams = glm::ivec4(env.AmbientSource, hasIBL ? 1 : 0, litPoints, litSpots);
         if (hasIBL)
         {
             const auto& sh = s->EnvMap->GetIrradianceSH();
@@ -2116,9 +2223,11 @@ namespace Conqueror
         glBindBuffer(GL_UNIFORM_BUFFER, s->FrameUBOID);
         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(FrameUBO), &f);
         glBindBuffer(GL_UNIFORM_BUFFER, s->LightsUBOID);
-        // Upload only the lights used
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(GPUPointLight) * s->PointCount, s->Lights.PointLights);
-        glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, SpotLights), sizeof(GPUSpotLight) * s->SpotCount, s->Lights.SpotLights);
+        // As many as the scene has, also when some were left out above. On AMD Polaris (radeonsi) the upload makes the GPU finish the pass before it; without
+        // it the driver's Hyper-Z fault (Liste 1 item 8) reached 1022 more pixels in the car configurator, whose two headlights are off (7 of 10 runs;
+        // with AMD_DEBUG=nohyperz the image is the same with and without the upload)
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(GPUPointLight) * s->PointCount, s_Lit.PointLights);
+        glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, SpotLights), sizeof(GPUSpotLight) * s->SpotCount, s_Lit.SpotLights);
         if (s->AreaCount > 0)
             glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, AreaLights), sizeof(GPUAreaLight) * s->AreaCount, s->Lights.AreaLights);
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
@@ -2207,8 +2316,37 @@ namespace Conqueror
         glBindTexture(GL_TEXTURE_2D, giOn ? s->GI.ProbeData : s->FallbackBlack2D);
         glActiveTexture(GL_TEXTURE0);
 
+        s->PlainFrame = litPoints == 0 && litSpots == 0 && s->AreaCount == 0 && s->Probes.empty() && s->APVProbeCount == 0 && !giOn && !env.Lightmap
+                        && !s->PlanarTexture && s->DebugView == 0;
+
         // So the per-shader sampler / probe uniforms are sent again
         ++s->FrameIndex;
+    }
+
+    // Whether the short surface programs (PBRPlain.cqsh ...) can draw the material in this frame: neither has anything they leave out. The image is the same
+    bool Renderer3D::PlainSurface(const Material& material)
+    {
+        return s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && material.Rendering == Material::RenderMode::Opaque
+               && material.Shading == Material::ShadingModel::DefaultLit;
+    }
+
+    // The program an object is drawn with: its material's own (Shader Graph / code shader), a short one if that is enough, the whole one otherwise. After
+    // UploadFrameData
+    const std::shared_ptr<Shader>& Renderer3D::SurfaceShader(const Material& material)
+    {
+        if (material.MaterialShader && material.MaterialShader->IsValid())
+            return material.MaterialShader;
+        if (PlainSurface(material))
+        {
+            const bool maps = material.NormalMap || material.MetallicMap || material.RoughnessMap || material.AOMap || material.EmissionMap;
+            const std::shared_ptr<Shader>& plain = maps ? s_PBRPlainMapsShader : s_PBRPlainShader;
+            if (plain && plain->IsValid())
+            {
+                Renderer::GetStats().PlainSurfaceDraws++;
+                return plain;
+            }
+        }
+        return s_PBRShader;
     }
 
     void Renderer3D::BindFrameResources(const std::shared_ptr<Shader>& shader)
@@ -2563,7 +2701,7 @@ namespace Conqueror
             return 0;
 
         UploadFrameData();
-        auto shader = (material->MaterialShader && material->MaterialShader->IsValid()) ? material->MaterialShader : s_PBRShader;
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
         if (!shader || !shader->IsValid())
             return 0;
         shader->Bind();
@@ -2640,7 +2778,7 @@ namespace Conqueror
             return;
         std::shared_ptr<Material> material = materialIn ? materialIn : Material::CreateDefault();
         UploadFrameData();
-        auto shader = (material->MaterialShader && material->MaterialShader->IsValid()) ? material->MaterialShader : s_PBRShader;
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
         if (!shader || !shader->IsValid())
             return;
         shader->Bind();
@@ -2802,6 +2940,9 @@ namespace Conqueror
             if (replayable)
                 s_GeometryCur->push_back(std::move(g));
         }
+        if (!fromQueue && moving && s_MotionCur && material->Rendering != Material::RenderMode::Transparent
+            && (!((transformMoved && prevTransform) || windy || pausedMover) || material->MaterialShader || material->Rendering == Material::RenderMode::Cutout))
+            s_MotionCur->FlagWithoutVelocity = true;
         // A moving opaque object: drawn with its own motion in the TAA motion vector pass (if its previous position is known). A
         // tree swaying in the wind every frame even if its transform does not change (the vertices sway at two times)
         if (!fromQueue && ((transformMoved && prevTransform) || windy || pausedMover) && s_MotionCur && material->Rendering != Material::RenderMode::Transparent)
@@ -2854,7 +2995,7 @@ namespace Conqueror
 
         UploadFrameData();
 
-        auto shader = (material->MaterialShader && material->MaterialShader->IsValid()) ? material->MaterialShader : s_PBRShader;
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
         if (!shader || !shader->IsValid())
             return;
         shader->Bind();
@@ -2998,7 +3139,7 @@ namespace Conqueror
             s_GeometryCur->push_back(std::move(g));
         }
         UploadFrameData();
-        const auto& shader = s_PBRShader;
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
         shader->Bind();
         BindFrameResources(shader);
         shader->SetMat4("u_Transform", transform);
@@ -3451,7 +3592,13 @@ namespace Conqueror
         }
 
         UploadFrameData();
-        auto& shader = s_PBRSkinnedShader;
+        // One program for the whole model: the short one if it can draw every material (a missing one is the default: opaque, no maps)
+        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid();
+        for (size_t i = 0; i < model->SkinnedMeshes.size() && i < model->Materials.size() && plain; ++i)
+            plain = !model->Materials[i] || PlainSurface(*model->Materials[i]);
+        const auto& shader = plain ? s_PBRSkinnedPlainShader : s_PBRSkinnedShader;
+        if (plain)
+            Renderer::GetStats().PlainSurfaceDraws++;
         shader->Bind();
         BindFrameResources(shader);
         shader->SetMat4("u_Transform", transform);
@@ -3478,7 +3625,12 @@ namespace Conqueror
                 {
                     glm::vec3 center, extents;
                     if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
+                    {
                         v.Cover = CoverageTransform(center, extents, transform, v.Prev);
+                        v.BoundsCenter = center;
+                        v.BoundsExtents = extents;
+                        v.HasBounds = true;
+                    }
                 }
                 v.Bones.assign(s_Scratch.begin(), s_Scratch.begin() + palette);
                 // OWN-3: the bones of the previous frame (same draw key, same palette size): the motion vector follows each vertex's
@@ -3490,6 +3642,8 @@ namespace Conqueror
                     v.Morph = *morphTextures;
                 s_MotionCur->SkinnedVelocity.push_back(std::move(v));
             }
+            else
+                s_MotionCur->FlagWithoutVelocity = true;
             s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
         // Its shadow changes every frame too
@@ -3735,7 +3889,7 @@ namespace Conqueror
 
     void Renderer3D::ReloadShaders()
     {
-        for (auto* sh : { &s_PBRShader, &s_PBRSkinnedShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
             if (*sh)
                 (*sh)->Reload();
         s->ShaderFrame.clear();
@@ -3749,7 +3903,7 @@ namespace Conqueror
             return;
         s->LastHotReloadCheck = now;
         bool reloaded = false;
-        for (auto* sh : { &s_PBRShader, &s_PBRSkinnedShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
         {
             if (*sh && (*sh)->IsSourceModified())
             {

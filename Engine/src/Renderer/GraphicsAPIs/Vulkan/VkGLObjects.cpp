@@ -1,6 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
 #include "VkGL.h"
+#include "Core/Utils/TypedStruct.h"
 #include "Core/Logging/Log.h"
 
 #include <glm/gtc/packing.hpp>
@@ -343,7 +344,7 @@ namespace Conqueror::VkGL
         if ((t.Aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || t.Samples > 1 || !FormatSupports(t.Format, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT))
             return false;
         auto& core = Core::Get();
-        VkImageCreateInfo ii{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+        VkImageCreateInfo ii = TypedStruct<VkImageCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.format = t.Format;
         ii.extent = { t.Width, t.Height, 1 };
@@ -400,7 +401,7 @@ namespace Conqueror::VkGL
         if (t.Samples > 1)
             t.Levels = 1;
 
-        VkImageCreateInfo ii{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+        VkImageCreateInfo ii = TypedStruct<VkImageCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO);
         ii.imageType = VK_IMAGE_TYPE_2D;
         ii.format = t.Format;
         ii.extent = { t.Width, t.Height, 1 };
@@ -465,7 +466,7 @@ namespace Conqueror::VkGL
             VkDevice dev = core.Device();
             core.DeferDelete([dev, old]() { vkDestroyImageView(dev, old, nullptr); });
         }
-        VkImageViewCreateInfo vi{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        VkImageViewCreateInfo vi = TypedStruct<VkImageViewCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
         vi.image = t.Image;
         vi.viewType = t.Target == GL_TEXTURE_CUBE_MAP ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D;
         vi.format = t.Format;
@@ -486,7 +487,7 @@ namespace Conqueror::VkGL
         auto it = t.AttachmentViews.find(key);
         if (it != t.AttachmentViews.end())
             return it->second;
-        VkImageViewCreateInfo vi{ VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        VkImageViewCreateInfo vi = TypedStruct<VkImageViewCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
         vi.image = t.Image;
         vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vi.format = t.Format;
@@ -512,7 +513,7 @@ namespace Conqueror::VkGL
             }
         };
         const bool mip = p.MinFilter != GL_NEAREST && p.MinFilter != GL_LINEAR;
-        VkSamplerCreateInfo si{ VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+        VkSamplerCreateInfo si = TypedStruct<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
         si.magFilter = integer ? VK_FILTER_NEAREST : filterOf(p.MagFilter);
         si.minFilter = integer ? VK_FILTER_NEAREST : filterOf(p.MinFilter);
         si.mipmapMode = (p.MinFilter == GL_NEAREST_MIPMAP_LINEAR || p.MinFilter == GL_LINEAR_MIPMAP_LINEAR) && !integer ? VK_SAMPLER_MIPMAP_MODE_LINEAR

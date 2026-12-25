@@ -403,7 +403,7 @@ namespace Conqueror::AI
         };
 
         // Helper: if color string looks like a JSON object {"r":...,"g":...,"b":...}, convert to #RRGGBB hex
-        auto normalizeColorHex = [&extractJsonString, &extractJsonNumber](const std::string& raw) -> std::string {
+        auto normalizeColorHex = [&extractJsonNumber](const std::string& raw) -> std::string {
             if (raw.empty()) return raw;
             if (raw[0] == '{')
             {
@@ -513,43 +513,6 @@ namespace Conqueror::AI
         {
             std::string filename = "Assets/model.obj";
             std::string objContent = "";
-
-            auto extractJsonString = [](const std::string& json, const std::string& key) -> std::string {
-                std::string needle = "\"" + key + "\"";
-                size_t keyPos = json.find(needle);
-                if (keyPos == std::string::npos) return "";
-
-                size_t colon = json.find(':', keyPos + needle.size());
-                if (colon == std::string::npos) return "";
-
-                size_t q1 = json.find('"', colon + 1);
-                if (q1 == std::string::npos) return "";
-
-                std::string res;
-                for (size_t i = q1 + 1; i < json.size(); ++i)
-                {
-                    if (json[i] == '\\' && i + 1 < json.size())
-                    {
-                        char next = json[i + 1];
-                        if (next == 'n') res += '\n';
-                        else if (next == 'r') res += '\r';
-                        else if (next == 't') res += '\t';
-                        else if (next == '"') res += '"';
-                        else if (next == '\\') res += '\\';
-                        else res += next;
-                        ++i;
-                    }
-                    else if (json[i] == '"')
-                    {
-                        break;
-                    }
-                    else
-                    {
-                        res += json[i];
-                    }
-                }
-                return res;
-            };
 
             std::string parsedFile = extractJsonString(jsonArgs, "filename");
             if (!parsedFile.empty()) filename = parsedFile;
@@ -1632,7 +1595,7 @@ namespace Conqueror::AI
         }
     }
 
-    std::string AITools::GenerateAnimation(const std::string& filename, const std::string& animData)
+    std::string AITools::GenerateAnimation(const std::string& filename, const std::string& /*animData*/)
     {
         try
         {

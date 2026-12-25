@@ -119,9 +119,9 @@ namespace Conqueror::Math
         translation = {mat[3][0], mat[3][1], mat[3][2]};
 
         glm::mat3 rotMat(
-            glm::vec3(mat[0]) / s.x,
-            glm::vec3(mat[1]) / s.y,
-            glm::vec3(mat[2]) / s.z
+            glm::vec3{ mat[0] } / s.x,
+            glm::vec3{ mat[1] } / s.y,
+            glm::vec3{ mat[2] } / s.z
         );
         
         float sy = std::sqrt(rotMat[0][0] * rotMat[0][0] + rotMat[1][0] * rotMat[1][0]);

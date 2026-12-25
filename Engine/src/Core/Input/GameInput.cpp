@@ -27,8 +27,8 @@ namespace Conqueror
                                                               // ImGui)
         bool s_Consumed[GameInput::ButtonCount] = {};         // keys that do not go to the game until released
 
-        bool ValidKey(KeyCode key) { return (int)key >= 0 && (int)key < GameInput::KeyCount; }
-        bool ValidButton(MouseCode b) { return (int)b >= 0 && (int)b < GameInput::ButtonCount; }
+        bool ValidKey(KeyCode key) { return (size_t)key < (size_t)GameInput::KeyCount; }
+        bool ValidButton(MouseCode b) { return (size_t)b < (size_t)GameInput::ButtonCount; }
     }
 
     void GameInput::Feed(const Frame& frame)

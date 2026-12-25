@@ -52,8 +52,8 @@ namespace Conqueror::RayTracingShaders
 
         size_t SceneHash(Scene& scene)
         {
-            size_t h = 1469598103934665603ull;
-            auto mix = [&](size_t v) { h = (h ^ v) * 1099511628211ull; };
+            uint64_t h = 1469598103934665603ull;
+            auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
             auto view = scene.m_Registry.view<TransformComponent, MeshRendererComponent>();
             for (auto e : view)
             {
@@ -62,11 +62,11 @@ namespace Conqueror::RayTracingShaders
                 for (int c = 0; c < 4; ++c)
                     for (int r = 0; r < 4; ++r)
                         mix(std::hash<float>{}(t[c][r]));
-                mix((size_t)view.get<MeshRendererComponent>(e).Type);
+                mix((uint64_t)view.get<MeshRendererComponent>(e).Type);
                 const auto& m = MeshRendererMaterial::Shared(view.get<MeshRendererComponent>(e));
                 mix(std::hash<float>{}(m.Albedo.r + m.Albedo.g * 3.0f + m.Albedo.b * 7.0f));
             }
-            return h;
+            return (size_t)h;
         }
 
         void BuildAccel(Scene& scene)

@@ -56,11 +56,11 @@ namespace Conqueror::Math {
             for (int idx : inFaces[f].vertexIndices) {
                 center = Vec3Add(center, inVertices[idx]);
             }
-            center = Vec3Div(center, inFaces[f].vertexIndices.size());
+            center = Vec3Div(center, (float)inFaces[f].vertexIndices.size());
             facePoints[f] = center;
             outVertices.push_back(center);
         }
-        int facePointStartIndex = inVertices.size();
+        int facePointStartIndex = (int)inVertices.size();
 
         // 2. Edge Points
         std::map<Edge, std::vector<int>> edgeToFaces;
@@ -68,7 +68,7 @@ namespace Conqueror::Math {
             const auto& face = inFaces[f];
             for (size_t i = 0; i < face.vertexIndices.size(); ++i) {
                 Edge e = MakeEdge(face.vertexIndices[i], face.vertexIndices[(i + 1) % face.vertexIndices.size()]);
-                edgeToFaces[e].push_back(f);
+                edgeToFaces[e].push_back((int)f);
             }
         }
 
@@ -80,9 +80,9 @@ namespace Conqueror::Math {
                 edgePt = Vec3Add(edgePt, facePoints[fIdx]);
                 count++;
             }
-            edgePt = Vec3Div(edgePt, count);
+            edgePt = Vec3Div(edgePt, (float)count);
             edgePoints[e] = edgePt;
-            edgePointIndices[e] = outVertices.size();
+            edgePointIndices[e] = (int)outVertices.size();
             outVertices.push_back(edgePt);
         }
 
@@ -93,19 +93,19 @@ namespace Conqueror::Math {
             const auto& face = inFaces[f];
             for (size_t i = 0; i < face.vertexIndices.size(); ++i) {
                 int v = face.vertexIndices[i];
-                vertexToFaces[v].push_back(f);
+                vertexToFaces[v].push_back((int)f);
                 Edge e = MakeEdge(face.vertexIndices[i], face.vertexIndices[(i + 1) % face.vertexIndices.size()]);
                 vertexToEdges[v].push_back(e);
             }
         }
 
         for (size_t v = 0; v < inVertices.size(); ++v) {
-            int n = vertexToFaces[v].size();
+            int n = (int)vertexToFaces[v].size();
             if (n == 0) continue;
 
             CQVec3 avgFacePt(0, 0, 0);
             for (int fIdx : vertexToFaces[v]) avgFacePt = Vec3Add(avgFacePt, facePoints[fIdx]);
-            avgFacePt = Vec3Div(avgFacePt, n);
+            avgFacePt = Vec3Div(avgFacePt, (float)n);
 
             CQVec3 avgEdgeMid(0, 0, 0);
             std::set<Edge> uniqueEdges;
@@ -114,10 +114,10 @@ namespace Conqueror::Math {
                 CQVec3 mid = Vec3Div(Vec3Add(inVertices[e.v1], inVertices[e.v2]), 2.0f);
                 avgEdgeMid = Vec3Add(avgEdgeMid, mid);
             }
-            avgEdgeMid = Vec3Div(avgEdgeMid, uniqueEdges.size());
+            avgEdgeMid = Vec3Div(avgEdgeMid, (float)uniqueEdges.size());
 
-            CQVec3 p1 = Vec3Div(avgFacePt, n);
-            CQVec3 p2 = Vec3Div(Vec3Mul(avgEdgeMid, 2.0f), n);
+            CQVec3 p1 = Vec3Div(avgFacePt, (float)n);
+            CQVec3 p2 = Vec3Div(Vec3Mul(avgEdgeMid, 2.0f), (float)n);
             CQVec3 p3 = Vec3Mul(inVertices[v], (n - 3.0f) / n);
             outVertices[v] = Vec3Add(Vec3Add(p1, p2), p3);
         }
@@ -125,7 +125,7 @@ namespace Conqueror::Math {
         // 4. Create New Faces
         for (size_t f = 0; f < inFaces.size(); ++f) {
             const auto& face = inFaces[f];
-            int n = face.vertexIndices.size();
+            int n = (int)face.vertexIndices.size();
             for (int i = 0; i < n; ++i) {
                 int v1 = face.vertexIndices[i];
                 int v2 = face.vertexIndices[(i + 1) % n];
@@ -137,7 +137,7 @@ namespace Conqueror::Math {
                 Face newFace;
                 newFace.vertexIndices.push_back(v1);
                 newFace.vertexIndices.push_back(edgePointIndices[e1]);
-                newFace.vertexIndices.push_back(facePointStartIndex + f);
+                newFace.vertexIndices.push_back(facePointStartIndex + (int)f);
                 newFace.vertexIndices.push_back(edgePointIndices[e0]);
                 outFaces.push_back(newFace);
             }

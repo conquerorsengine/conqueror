@@ -544,6 +544,8 @@ namespace Conqueror
         bool m_StabilityActive = false; // this frame
         glm::mat4 m_StabInvViewProj{ 1.0f };   // the stability layer: this frame's unjittered inverse view-projection
         RenderTarget m_TAADisplay;                    // the image shown in a frame with smoke / sparks / a flash (they are not written into the history)
+        RenderTarget m_TAARegions[2];                 // one texel per 16x16 pixels, 1: a moving object is in reach (TAA runs its whole program there); as m_History
+        bool m_TAARegionsChained = false;             // the last TAA frame was drawn by regions: stored offsets only in its marked ones
         int m_LightChangeFrames = 0;                  // for how many consecutive frames a light's power has been changing
         int m_FramesSinceLightChange = 1000;          // 382: frames since a light's power last changed (TAA u_LightingSince)
         RenderTarget m_TAADebug;                      // r.TAADebug: colour 2, the pixel's history path (only shown)
@@ -701,6 +703,7 @@ namespace Conqueror
 
         // Shared resources
         static void DrawFullscreenQuad();
+        static void DrawWithoutBuffers(uint32_t vertices);   // the vertex shader makes the triangles from gl_VertexID
         static std::shared_ptr<Shader> GetShader(const char* name);
         // The last compile error of the Full Screen Pass shader (the Inspector shows it)
         static std::string GetFullScreenPassError(const std::string& path);

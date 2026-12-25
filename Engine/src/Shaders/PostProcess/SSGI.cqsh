@@ -61,12 +61,16 @@ float ViewZ(float depth)
     return (u_InvProjection[2][2] * ndc + u_InvProjection[3][2]) / (u_InvProjection[2][3] * ndc + u_InvProjection[3][3]);
 }
 
+// A half-resolution place lies exactly between two texels of the depth and normal textures in both directions (when their size is even): which one a nearest
+// read returned was the rounding of the graphics card, and it differed between the passes. 1/64 texel further it is the same one everywhere
+vec2 Corner(vec2 uv) { return uv + 0.015625 / vec2(textureSize(u_Depth, 0)); }
+
 float Hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 vec4 Trace()
 {
-    vec4 g = texture(u_GNormal, v_UV);
-    float depth = texture(u_Depth, v_UV).r;
+    vec4 g = texture(u_GNormal, Corner(v_UV));
+    float depth = texture(u_Depth, Corner(v_UV)).r;
     if (g.w < 1.5 || depth >= 1.0)
         return vec4(0.0);
     vec3 P = ViewPosition(v_UV, depth);
@@ -81,7 +85,8 @@ vec4 Trace()
     const int kSteps = 14;
     // The ray starts a little above the surface. Along a ray the clip position is linear: projecting the start and the direction once is enough
     vec3 start = P + N * 0.03;
-    vec3 startClip = (u_Projection * vec4(start, 1.0)).xyw;
+    vec4 startClip = u_Projection * vec4(start, 1.0);
+    float firstStep = u_Radius / float(kSteps) * (0.5 + noise);
     for (int r = 0; r < rays; ++r)
     {
         // Cosine-weighted direction (rotates per pixel and per frame)
@@ -90,26 +95,34 @@ vec4 Trace()
         float rad = sqrt(u1);
         float phi = 6.2831853 * u2;
         vec3 dir = normalize(T * (rad * cos(phi)) + B * (rad * sin(phi)) + N * sqrt(max(1.0 - u1, 0.0)));
-        float stepLen = u_Radius / float(kSteps) * (0.5 + noise);
-        vec3 dirClip = (u_Projection * vec4(dir, 0.0)).xyw;
+        vec4 dirClip = u_Projection * vec4(dir, 0.0);
+        // Where the ray ends: 5 cm in front of the camera or at a side of the screen (x, y beyond -w .. w). Each is a distance that shrinks or grows
+        // steadily along the ray, so its end is known before the first step
+        vec4 side0 = vec4(startClip.w - startClip.xy, startClip.w + startClip.xy);
+        vec4 sideStep = vec4(dirClip.w - dirClip.xy, dirClip.w + dirClip.xy);
+        vec4 sideEnd = mix(vec4(1e9), side0 / max(-sideStep, vec4(1e-9)), lessThan(sideStep, vec4(0.0)));
+        float end = min(min(sideEnd.x, sideEnd.y), min(sideEnd.z, sideEnd.w));
+        if (dir.z > 0.0)
+            end = min(end, (-0.05 - start.z) / dir.z);
+        if (any(lessThan(side0 + sideStep * firstStep, vec4(0.0))))
+            end = 0.0;
+        float stepLen = firstStep;
         float along = 0.0;
         for (int i = 0; i < kSteps; ++i)
         {
             along += stepLen;
             stepLen *= 1.12;
-            float rayZ = start.z + dir.z * along;
-            if (rayZ > -0.05)
+            if (along > end)
                 break;
-            vec3 clip = startClip + dirClip * along;
-            vec2 uv = clip.xy / clip.z * 0.5 + 0.5;
-            if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
-                break;
-            float sd = textureLod(u_Depth, uv, 0.0).r;
-            if (sd >= 1.0)
+            vec4 clip = startClip + dirClip * along;
+            vec3 place = clip.xyz * (0.5 / clip.w) + 0.5;   // on screen, z: the ray's own depth
+            float sd = textureLod(u_Depth, place.xy, 0.0).r;
+            // Most steps are in front of the scene: the depths themselves tell
+            if (sd >= place.z || sd >= 1.0)
                 continue;
-            float diff = ViewZ(sd) - rayZ;
-            if (diff > 0.0 && diff < max(0.4, stepLen * 1.5))
+            if (ViewZ(sd) - (start.z + dir.z * along) < max(0.4, stepLen * 1.5))
             {
+                vec2 uv = place.xy;
                 vec3 c = textureLod(u_Scene, uv, 0.0).rgb;
                 if (!any(isnan(c)) && !any(isinf(c)))
                 {
@@ -135,7 +148,7 @@ void main()
     if (u_Mode == 1)
     {
         vec4 current = texture(u_Source, v_UV);
-        float depth = texture(u_Depth, v_UV).r;
+        float depth = texture(u_Depth, Corner(v_UV)).r;
         if (u_HistoryValid == 0 || depth >= 1.0)
         {
             FragColor = current;
@@ -165,8 +178,8 @@ void main()
         return;
     }
     // Spatial filter: 5x5, weighted by depth and normal similarity
-    float depth = texture(u_Depth, v_UV).r;
-    vec4 g = texture(u_GNormal, v_UV);
+    float depth = texture(u_Depth, Corner(v_UV)).r;
+    vec4 g = texture(u_GNormal, Corner(v_UV));
     if (depth >= 1.0 || g.w < 1.5)
     {
         FragColor = vec4(0.0);
@@ -181,8 +194,8 @@ void main()
     for (int x = -2; x <= 2; ++x)
     {
         vec2 uv = v_UV + vec2(x, y) * u_Texel * 1.5;
-        float sd = texture(u_Depth, uv).r;
-        vec4 sg = texture(u_GNormal, uv);
+        float sd = texture(u_Depth, Corner(uv)).r;
+        vec4 sg = texture(u_GNormal, Corner(uv));
         if (sd >= 1.0 || sg.w < 1.5)
             continue;
         float facing = max(dot(OctDecode(sg.xy), n), 0.0);

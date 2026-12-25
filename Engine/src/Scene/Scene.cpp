@@ -514,6 +514,12 @@ namespace Conqueror
         }
     }
 
+    void NativeScriptData::DeleteInstance(NativeScriptData* script)
+    {
+        delete script->Instance;
+        script->Instance = nullptr;
+    }
+
     void Scene::DestroyScriptInstances(bool callOnDestroy)
     {
         // Gather the instances first and detach them from the components: OnDestroy may delete / create entities (so the view
@@ -3355,7 +3361,7 @@ namespace Conqueror
         CustomRenderTextures::UpdateAll();   // Custom Render Textures (once per frame)
         if (!m_CapturingProbes)
             CaptureReflectionProbes();
-            CaptureSceneCubes();
+        CaptureSceneCubes();
 
         // Planar Reflection: the mirrored scene before the main view (into its own texture)
         if (!m_RenderingPlanar && !m_CapturingProbes)
@@ -4048,7 +4054,7 @@ namespace Conqueror
     }
 
     template<>
-    CQ_API void Scene::OnComponentAdded<MeshRendererComponent>(Entity entity, MeshRendererComponent& component)
+    CQ_API void Scene::OnComponentAdded<MeshRendererComponent>(Entity /*entity*/, MeshRendererComponent& component)
     {
         // The default material (like Unreal WorldGridMaterial): the checker texture is inside the read-only
         // "Packages/Core/Materials/Default Grid" material that comes with the engine. If a script / the
@@ -5028,11 +5034,6 @@ namespace Conqueror
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
                             
-                            // Compute the button's depth
-                            glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                            glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
-                            float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
-                            
                             const float epsilon = 0.0000001f; // Maximum precision
                             if (mouseDepth < buttonDepth - epsilon)
                             {
@@ -5102,7 +5103,6 @@ namespace Conqueror
                                 // 3D mesh check (if no sprite was found)
                                 if (!shouldBlock)
                                 {
-                                    auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                                     for (auto meshEntity : meshView)
                                     {
                                         auto [meshTransform, meshRenderer, meshLayer] = 
@@ -5187,11 +5187,6 @@ namespace Conqueror
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
-                            
-                            // Compute the button's depth
-                            glm::vec4 buttonWorldPos = transform.WorldTransform * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
-                            glm::vec4 buttonClipPos = viewProj * buttonWorldPos;
-                            float buttonDepth = (buttonClipPos.z / buttonClipPos.w) * 0.5f + 0.5f;
                             
                             if (mouseClicked)
                             {
@@ -5310,7 +5305,6 @@ namespace Conqueror
                                     CQ_CORE_INFO("  Button AABB: ({0}, {1}) to ({2}, {3})", buttonMin.x, buttonMin.y, buttonMax.x, buttonMax.y);
                                     
                                     // 3D mesh check
-                                    auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent, LayerComponent>();
                                     for (auto meshEntity : meshView)
                                     {
                                         auto [meshTransform, meshRenderer, meshLayer] = 

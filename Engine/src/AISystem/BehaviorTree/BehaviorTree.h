@@ -17,7 +17,7 @@ namespace Conqueror
     {
     public:
         virtual ~BTNode() = default;
-        virtual void Initialize(Blackboard* blackboard) {}
+        virtual void Initialize(Blackboard* /*blackboard*/) {}
         virtual NodeStatus Tick(Blackboard* blackboard) = 0;
     };
 

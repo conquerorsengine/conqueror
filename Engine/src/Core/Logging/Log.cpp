@@ -31,7 +31,6 @@
     #include <ws2tcpip.h>
     #include <windows.h>
     #include <psapi.h>
-    #pragma comment(lib, "ws2_32.lib")
 #else
     #include <sys/resource.h>
     #include <unistd.h>
@@ -529,7 +528,7 @@ namespace Conqueror
         struct sockaddr_in broadcastAddr;
         memset(&broadcastAddr, 0, sizeof(broadcastAddr));
         broadcastAddr.sin_family = AF_INET;
-        broadcastAddr.sin_port = htons(s_NetworkPort);
+        broadcastAddr.sin_port = htons((uint16_t)s_NetworkPort);
         
 #ifdef _WIN32
         broadcastAddr.sin_addr.s_addr = INADDR_BROADCAST;
@@ -761,7 +760,7 @@ namespace Conqueror
     // -----------------------------------------------------------------------------------------
     // Advanced Crash Dumper & Callstack
     // -----------------------------------------------------------------------------------------
-    std::string Log::GetCallstack(int skipFrames)
+    std::string Log::GetCallstack([[maybe_unused]] int skipFrames)
     {
         std::stringstream ss;
 #ifdef _WIN32
@@ -860,7 +859,7 @@ namespace Conqueror
             file << "\n--- Recent Log History ---\n";
             auto history = GetLogHistory();
             int startIdx = std::max(0, (int)history.size() - 200);
-            for (int i = startIdx; i < history.size(); i++)
+            for (size_t i = (size_t)startIdx; i < history.size(); i++)
             {
                 file << "[" << history[i].Time << "] [T:" << history[i].ThreadName 
                      << "] [" << history[i].Category << "] ";
@@ -963,7 +962,7 @@ namespace Conqueror
 
         auto history = GetLogHistory();
         int startIdx = std::max(0, (int)history.size() - 50);
-        for (int i = startIdx; i < history.size(); i++)
+        for (size_t i = (size_t)startIdx; i < history.size(); i++)
         {
             if (history[i].Level == LogLevel::Error || history[i].Level == LogLevel::Critical) {
                 errorCount++;

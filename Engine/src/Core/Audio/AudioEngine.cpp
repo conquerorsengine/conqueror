@@ -30,13 +30,25 @@
     #pragma GCC diagnostic ignored "-Wunused-parameter"
     #pragma GCC diagnostic ignored "-Wsign-compare"
     #pragma GCC diagnostic ignored "-Wpedantic"
-    #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+    #if !defined(__clang__)
+        #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"   // Clang does not know this one
+    #endif
     #pragma GCC diagnostic ignored "-Wunused-variable"
     #pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
     #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #endif
 #undef STB_VORBIS_HEADER_ONLY
+#if defined(__NetBSD__) && !defined(alloca)
+    #define alloca __builtin_alloca   // NetBSD's header leaves its library function in strict C++ mode; the linker warns that it does not work
+#endif
+#if defined(_MSC_VER)
+    #pragma warning(push, 0)
+    #pragma warning(disable: 4701)   // decided when the code is generated: level 0 does not cover it
+#endif
 #include <stb_vorbis.c>
+#if defined(_MSC_VER)
+    #pragma warning(pop)
+#endif
 // stb_vorbis defines short macro names (L, C, R): keep them out of the engine code
 #undef L
 #undef C
@@ -286,7 +298,7 @@ namespace Conqueror
             {
                 float freqFactor = 1.0f - ((float)i / count);
                 float val = (std::sin(phase + i * 0.2f) * 0.5f + 0.5f) * freqFactor;
-                float target = (val * val * 0.8f + ((float)rand() / RAND_MAX * 0.05f)) * volume;
+                float target = (val * val * 0.8f + ((float)rand() / (float)RAND_MAX * 0.05f)) * volume;
                 prevBuffer[i] = prevBuffer[i] * 0.7f + target * 0.3f;
             }
             else

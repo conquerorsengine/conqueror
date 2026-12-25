@@ -1,0 +1,13 @@
+#language GLSL
+// PBRPlainMaps.cqsh for skinned meshes
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+
+#include "Include/PBRSkinnedVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+
+#include "Include/PBRForwardFragment.glsl"

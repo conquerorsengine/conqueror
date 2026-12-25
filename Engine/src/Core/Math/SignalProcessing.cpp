@@ -5,24 +5,24 @@ namespace Conqueror::Math {
     const double PI = 3.14159265358979323846;
 
     void SignalProcessing::DFT(const std::vector<CQComplex>& input, std::vector<CQComplex>& output) {
-        int n = input.size();
+        int n = (int)input.size();
         output.assign(n, CQComplex(0, 0));
         for (int k = 0; k < n; ++k) {
             for (int t = 0; t < n; ++t) {
                 double angle = -2.0 * PI * t * k / n;
-                CQComplex w(std::cos(angle), std::sin(angle));
+                CQComplex w((float)std::cos(angle), (float)std::sin(angle));
                 output[k] = ComplexMath::Add(output[k], ComplexMath::Mul(input[t], w));
             }
         }
     }
 
     void SignalProcessing::IDFT(const std::vector<CQComplex>& input, std::vector<CQComplex>& output) {
-        int n = input.size();
+        int n = (int)input.size();
         output.assign(n, CQComplex(0, 0));
         for (int t = 0; t < n; ++t) {
             for (int k = 0; k < n; ++k) {
                 double angle = 2.0 * PI * t * k / n;
-                CQComplex w(std::cos(angle), std::sin(angle));
+                CQComplex w((float)std::cos(angle), (float)std::sin(angle));
                 output[t] = ComplexMath::Add(output[t], ComplexMath::Mul(input[k], w));
             }
             output[t].real /= n;
@@ -31,7 +31,7 @@ namespace Conqueror::Math {
     }
 
     static void FFTCompute(std::vector<CQComplex>& data, bool invert) {
-        int n = data.size();
+        int n = (int)data.size();
         if (n <= 1) return;
 
         // Bit-reversal permutation
@@ -44,7 +44,7 @@ namespace Conqueror::Math {
 
         for (int len = 2; len <= n; len <<= 1) {
             double angle = 2.0 * PI / len * (invert ? 1 : -1);
-            CQComplex wlen(std::cos(angle), std::sin(angle));
+            CQComplex wlen((float)std::cos(angle), (float)std::sin(angle));
             for (int i = 0; i < n; i += len) {
                 CQComplex w(1, 0);
                 for (int j = 0; j < len / 2; ++j) {
@@ -107,7 +107,7 @@ namespace Conqueror::Math {
 
     std::vector<double> SignalProcessing::FIRFilter(const std::vector<double>& input, const std::vector<double>& coefficients) {
         std::vector<double> output(input.size(), 0.0);
-        int m = coefficients.size();
+        int m = (int)coefficients.size();
         for (size_t i = 0; i < input.size(); ++i) {
             for (int j = 0; j < m; ++j) {
                 if (i >= (size_t)j) output[i] += input[i - j] * coefficients[j];
@@ -117,7 +117,7 @@ namespace Conqueror::Math {
     }
 
     std::vector<double> SignalProcessing::DCT(const std::vector<double>& input) {
-        int n = input.size();
+        int n = (int)input.size();
         std::vector<double> output(n, 0.0);
         for (int k = 0; k < n; ++k) {
             double sum = 0.0;
@@ -130,7 +130,7 @@ namespace Conqueror::Math {
     }
 
     std::vector<double> SignalProcessing::IDCT(const std::vector<double>& input) {
-        int n = input.size();
+        int n = (int)input.size();
         std::vector<double> output(n, 0.0);
         for (int k = 0; k < n; ++k) {
             double sum = 0.5 * input[0];
@@ -143,7 +143,7 @@ namespace Conqueror::Math {
     }
 
     void SignalProcessing::Haar1D(std::vector<double>& data) {
-        int n = data.size();
+        int n = (int)data.size();
         std::vector<double> temp(n);
         while (n > 1) {
             n /= 2;
@@ -156,7 +156,7 @@ namespace Conqueror::Math {
     }
 
     void SignalProcessing::InverseHaar1D(std::vector<double>& data) {
-        int len = data.size();
+        int len = (int)data.size();
         std::vector<double> temp(len);
         int n = 1;
         while (n < len) {

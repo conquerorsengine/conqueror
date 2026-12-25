@@ -1,0 +1,13 @@
+#language GLSL
+// PBRPlain.cqsh for materials with a normal / metallic / roughness / AO / emission map
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+
+#include "Include/PBRForwardVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+
+#include "Include/PBRForwardFragment.glsl"

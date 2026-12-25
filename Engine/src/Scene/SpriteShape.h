@@ -27,7 +27,7 @@ namespace Conqueror
         bool UpdateCollider = true;           // fit the Edge / Polygon Collider 2D points to the shape
 
         // Runtime cache
-        size_t CacheHash = 0;
+        uint64_t CacheHash = 0;
         size_t ColliderHash = 0;
         std::vector<glm::vec2> Outline;       // local outline (the curve sampled)
         std::vector<uint32_t> FillTriangles;

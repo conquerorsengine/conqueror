@@ -1,6 +1,7 @@
 #ifdef CQ_VULKAN_ENABLED
 
 #include "VkGL.h"
+#include "Core/Utils/TypedStruct.h"
 #include "../GLEmu/GLShaderUtil.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 #include "Core/Logging/Log.h"
@@ -703,7 +704,7 @@ namespace Conqueror::VkGL
         // ── Vulkan objects ──
         VkDevice dev = core.Device();
         auto makeModule = [&](const std::vector<uint32_t>& words) {
-            VkShaderModuleCreateInfo mi{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+            VkShaderModuleCreateInfo mi = TypedStruct<VkShaderModuleCreateInfo>(VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO);
             mi.codeSize = words.size() * 4;
             mi.pCode = words.data();
             VkShaderModule m = VK_NULL_HANDLE;
@@ -717,11 +718,11 @@ namespace Conqueror::VkGL
             p.Vert = makeModule(spirv[ShaderStage::Vertex]);
             p.Frag = makeModule(spirv[ShaderStage::Fragment]);
         }
-        VkDescriptorSetLayoutCreateInfo dl{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+        VkDescriptorSetLayoutCreateInfo dl = TypedStruct<VkDescriptorSetLayoutCreateInfo>(VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO);
         dl.bindingCount = (uint32_t)layoutBindings.size();
         dl.pBindings = layoutBindings.data();
         vkCreateDescriptorSetLayout(dev, &dl, nullptr, &p.SetLayout);
-        VkPipelineLayoutCreateInfo pli{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+        VkPipelineLayoutCreateInfo pli = TypedStruct<VkPipelineLayoutCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
         pli.setLayoutCount = 1;
         pli.pSetLayouts = &p.SetLayout;
         vkCreatePipelineLayout(dev, &pli, nullptr, &p.Layout);
@@ -734,8 +735,8 @@ namespace Conqueror::VkGL
         p.IsCompute = compute;
         if (compute && p.Comp && p.Layout)
         {
-            VkComputePipelineCreateInfo ci{ VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
-            ci.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+            VkComputePipelineCreateInfo ci = TypedStruct<VkComputePipelineCreateInfo>(VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO);
+            ci.stage = TypedStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
             ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
             ci.stage.module = p.Comp;
             ci.stage.pName = "main";
@@ -766,7 +767,7 @@ namespace Conqueror::VkGL
         }
         if (!fn)
             return;
-        VkDebugUtilsObjectNameInfoEXT info{ VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT };
+        VkDebugUtilsObjectNameInfoEXT info = TypedStruct<VkDebugUtilsObjectNameInfoEXT>(VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT);
         info.objectType = type;
         info.objectHandle = handle;
         info.pObjectName = name.c_str();

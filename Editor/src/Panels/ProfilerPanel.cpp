@@ -308,9 +308,9 @@ namespace Conqueror::Editor
                 char label[64];
                 // ###: a fixed ID (so the changing ms value does not swallow the click)
                 if (sel)
-                    std::snprintf(label, sizeof(label), "%s %.2f###cat%d", FrameProfiler::CategoryName(c), sel->CategoryMs[ci], ci);
+                    std::snprintf(label, sizeof(label), "%s %.2f###cat%d", FrameProfiler::CategoryName(c), sel->CategoryMs[ci], (int)ci);
                 else
-                    std::snprintf(label, sizeof(label), "%s###cat%d", FrameProfiler::CategoryName(c), ci);
+                    std::snprintf(label, sizeof(label), "%s###cat%d", FrameProfiler::CategoryName(c), (int)ci);
                 if (ImGui::Selectable(label, false))
                     m_ShowCategory[ci] = !m_ShowCategory[ci];
                 if (ImGui::IsItemHovered())
@@ -604,6 +604,15 @@ namespace Conqueror::Editor
             std::sort(n.Children.begin(), n.Children.end(), [&](int a, int b) { return nodes[(size_t)a].TotalMs > nodes[(size_t)b].TotalMs; });
     }
 
+    // The next table keeps its scrollbar: its rows change with every frame (the slow ones are open), and at the edge of fitting the scrollbar came and
+    // went and the columns jumped by its width
+    static void KeepTableScrollbar()
+    {
+        ImGuiNextWindowData& next = GImGui->NextWindowData;
+        next.HasFlags |= ImGuiNextWindowDataFlags_HasWindowFlags;
+        next.WindowFlags = ImGuiWindowFlags_AlwaysVerticalScrollbar;
+    }
+
     void ProfilerPanel::DrawHierarchyNode(const std::vector<Node>& nodes, int index, double frameMs)
     {
         const Node& n = nodes[(size_t)index];
@@ -652,6 +661,7 @@ namespace Conqueror::Editor
         std::vector<Node> nodes;
         BuildTree(frame, nodes);
         const ImGuiTableFlags tflags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY;
+        KeepTableScrollbar();
         if (!ImGui::BeginTable("##profhier", 6, tflags))
             return;
         ImGui::TableSetupScrollFreeze(0, 1);
@@ -838,6 +848,7 @@ namespace Conqueror::Editor
         }
         ImGui::Text("GPU frame: %.3f ms", frame.GPUMs);
         const ImGuiTableFlags tflags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_ScrollY;
+        KeepTableScrollbar();
         if (!ImGui::BeginTable("##gputable", 4, tflags))
             return;
         ImGui::TableSetupScrollFreeze(0, 1);

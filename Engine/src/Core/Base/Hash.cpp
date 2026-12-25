@@ -20,7 +20,7 @@ namespace Conqueror
     uint32_t MurmurHash3::Hash32(const void* key, size_t length, uint32_t seed)
     {
         const uint8_t* data = static_cast<const uint8_t*>(key);
-        const int nblocks = length / 4;
+        const int nblocks = (int)(length / 4);
         
         uint32_t h1 = seed;
         
@@ -74,7 +74,7 @@ namespace Conqueror
     uint64_t MurmurHash3::Hash64(const void* key, size_t length, uint64_t seed)
     {
         const uint8_t* data = static_cast<const uint8_t*>(key);
-        const int nblocks = length / 16;
+        const int nblocks = (int)(length / 16);
         
         uint64_t h1 = seed;
         uint64_t h2 = seed;

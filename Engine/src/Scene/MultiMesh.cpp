@@ -142,7 +142,7 @@ namespace Conqueror
                 }
                 if (c.SnapToTerrain)
                 {
-                    glm::vec3 hit;
+                    glm::vec3 hit(0.0f);
                     if (SnapDown(scene, glm::vec3(world * glm::vec4(p, 1.0f)), hit))
                         p = glm::vec3(inverseWorld * glm::vec4(hit, 1.0f));
                 }

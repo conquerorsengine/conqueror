@@ -25,7 +25,6 @@ namespace Conqueror
 {
     namespace
     {
-        constexpr const char* kLibraryKind = "SpriteLibrary";
 
         std::shared_ptr<Texture2D> TextureOf(const std::string& path)
         {

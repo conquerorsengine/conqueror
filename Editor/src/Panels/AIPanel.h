@@ -28,6 +28,5 @@ namespace Conqueror::Editor
         char m_InputBuffer[512] = "";
         char m_ApiKeyBuffer[256] = "";
         char m_BaseUrlBuffer[256] = "";
-        bool m_AutoScroll = true;
     };
 }

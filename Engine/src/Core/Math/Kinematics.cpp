@@ -22,7 +22,7 @@ namespace Conqueror::Math {
     void Kinematics::SolveFABRIK(std::vector<CQVec3>& jointPositions, const std::vector<float>& boneLengths, const CQVec3& target, float tolerance, int maxIterations) {
         if (jointPositions.size() < 2 || jointPositions.size() - 1 != boneLengths.size()) return;
         
-        int numJoints = jointPositions.size();
+        int numJoints = (int)jointPositions.size();
         float totalLength = 0.0f;
         for (float len : boneLengths) totalLength += len;
 
@@ -60,7 +60,7 @@ namespace Conqueror::Math {
     void Kinematics::SolveCCD(std::vector<CQVec3>& jointPositions, const CQVec3& target, float tolerance, int maxIterations) {
         if (jointPositions.size() < 2) return;
         
-        int numJoints = jointPositions.size();
+        int numJoints = (int)jointPositions.size();
         for (int iter = 0; iter < maxIterations; ++iter) {
             if (Vec3Distance(jointPositions.back(), target) <= tolerance) break;
 
