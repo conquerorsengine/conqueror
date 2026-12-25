@@ -1,4 +1,5 @@
 #include "Water.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PassSplit.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
@@ -211,6 +212,7 @@ namespace Conqueror
             GLboolean blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
             GLboolean depthMask = GL_TRUE;
             glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+            DrawBufferGuard colourOnly(0x1);   // the water shader writes the colour only
             for (auto e : view)
             {
                 if (!scene.IsEntityActive(e))

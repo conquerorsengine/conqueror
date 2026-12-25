@@ -6,6 +6,7 @@
 #include "Scene/ComponentRegistry.h"
 #include "Core/Debug/DebugDraw.h"
 #include "Core/Serialization/SceneSerializer.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/Renderer2D.h"
 #include "Renderer/SpriteSheet.h"
 #include "Renderer/RHI/Shader.h"
@@ -713,8 +714,7 @@ void main()
             glDepthMask(GL_FALSE);
             glEnable(GL_BLEND);
             glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            DrawBufferGuard colourOnly(0x1);   // the light shader writes the colour only
             Shader& light = *S().LightShader;
             light.Bind();
             light.SetMat4("u_ViewProjection", viewProjection);
@@ -724,8 +724,6 @@ void main()
                 SetLightUniforms(light, d, std::clamp(d.L->VolumeIntensity, 0.0f, 4.0f));
                 DrawTriangles(d.Geometry);
             }
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             glDepthMask(GL_TRUE);
             if (prevDepthTest) glEnable(GL_DEPTH_TEST);
