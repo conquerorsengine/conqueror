@@ -421,9 +421,17 @@ namespace Conqueror
                 std::vector<glm::mat4> Bones;
                 std::vector<glm::mat4> PrevBones;   // OWN-3: the previous frame's palette (empty: not known, the motion is approximate)
                 std::vector<uint32_t> Morph;   // a blend shape delta texture per mesh
+                glm::vec3 BoundsCenter{ 0.0f }, BoundsExtents{ 0.0f };   // the box of this pose
+                bool HasBounds = false;
             };
             std::vector<VelocityDraw> Velocity;
             std::vector<SkinnedVelocityDraw> SkinnedVelocity;
+            // Where RenderVelocity drew (screen rectangles, uv), for TAA's regions. Not known when a mesh has vertex motion its box does not hold
+            std::vector<glm::vec4> VelocityRects;
+            bool VelocityRectsKnown = false;
+            // An opaque object of this frame has the motion flag in pixels that may be missing in the velocity buffer: it has no previous place
+            // yet, a graph material (its own vertex motion) or cut-out holes
+            bool FlagWithoutVelocity = false;
             std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
             std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
             // The opaque meshes drawn in this and the previous frame: the old place of an object present in the previous frame
@@ -518,16 +526,14 @@ namespace Conqueror
 
         // The screen rectangle of the part of the box in front of the near plane (the edges are clipped
         // at the near plane)
-        void AddMotionBox(const glm::vec3& c, const glm::vec3& e)
+        bool ScreenRect(const glm::mat4& viewProj, const glm::vec3& c, const glm::vec3& e, glm::vec4& rect)
         {
-            if (!s_MotionCur)
-                return;
             constexpr float kNearW = 0.01f;
             glm::vec4 clip[8];
             for (int i = 0; i < 8; ++i)
             {
                 const glm::vec3 p = c + e * glm::vec3((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f, (i & 4) ? 1.0f : -1.0f);
-                clip[i] = s_MotionViewProj * glm::vec4(p, 1.0f);
+                clip[i] = viewProj * glm::vec4(p, 1.0f);
             }
             glm::vec2 lo(1e9f), hi(-1e9f);
             bool any = false;
@@ -556,12 +562,20 @@ namespace Conqueror
                     include(a + (b - a) * t);
                 }
             if (!any)
-                return;
+                return false;
             lo = glm::clamp(lo, glm::vec2(0.0f), glm::vec2(1.0f));
             hi = glm::clamp(hi, glm::vec2(0.0f), glm::vec2(1.0f));
             if (hi.x <= lo.x || hi.y <= lo.y)
-                return;
-            s_MotionCur->Rects.push_back(glm::vec4(lo, hi));
+                return false;
+            rect = glm::vec4(lo, hi);
+            return true;
+        }
+
+        void AddMotionBox(const glm::vec3& c, const glm::vec3& e)
+        {
+            glm::vec4 rect;
+            if (s_MotionCur && ScreenRect(s_MotionViewProj, c, e, rect))
+                s_MotionCur->Rects.push_back(rect);
         }
 
         // A moving box casts a shadow: the world box is stored with the edge margin the shadow filter softens. Where the
@@ -1308,8 +1322,53 @@ namespace Conqueror
                 vanished = true;
                 break;
             }
+        it->second.VelocityRects.clear();
+        it->second.VelocityRectsKnown = true;
         if (it->second.Velocity.empty() && it->second.SkinnedVelocity.empty() && !vanished && it->second.SettledTransparent.empty())
             return false;
+        // Where the draws below can reach
+        {
+            MotionTrack& track = it->second;
+            const auto add = [&](const glm::mat4& transform, const glm::vec3& center, const glm::vec3& extents)
+            {
+                glm::vec3 c, e;
+                TransformBox(transform, center, extents, c, e);
+                glm::vec4 rect;
+                if (ScreenRect(jitteredViewProj, c, e, rect))
+                    track.VelocityRects.push_back(rect);
+            };
+            const auto addMesh = [&](const Mesh* mesh, const glm::mat4& transform)
+            {
+                if (!mesh)
+                    return;
+                if (mesh->GetBoundsRadius() > 0.0f)
+                    add(transform, mesh->GetBoundsCenter(), mesh->GetBoundsExtents());
+                else
+                    track.VelocityRectsKnown = false;
+            };
+            for (const auto& d : track.Velocity)
+            {
+                if (d.WindParams.y > 0.0f)
+                    track.VelocityRectsKnown = false;   // a swaying tree leaves its box
+                addMesh(d.Draw, d.Cur);
+                addMesh(d.Draw, d.Cover);
+            }
+            for (const auto& d : track.SkinnedVelocity)
+            {
+                if (!d.HasBounds || std::any_of(d.Morph.begin(), d.Morph.end(), [](uint32_t texture) { return texture != 0; }))
+                    track.VelocityRectsKnown = false;
+                else
+                {
+                    add(d.Cur, d.BoundsCenter, d.BoundsExtents);
+                    add(d.Cover, d.BoundsCenter, d.BoundsExtents);
+                }
+            }
+            for (const auto& [key, f] : track.PrevFoot)
+                if (!track.Cur.count(key))
+                    addMesh(f.MeshRef.get(), f.Transform);
+            for (const auto& f : track.SettledTransparent)
+                addMesh(f.MeshRef.get(), f.Transform);
+        }
         if (!s_VelocityShader)
             s_VelocityShader = Shader::Create("Engine/src/Shaders/3D/Velocity.cqsh");
         if (!s_VelocitySkinnedShader)
@@ -1520,6 +1579,22 @@ namespace Conqueror
         out.insert(out.end(), it->second.LastRects.begin(), it->second.LastRects.end());
     }
 
+    bool Renderer3D::GetVelocityRects(const void* view, std::vector<glm::vec4>& out)
+    {
+        out.clear();
+        auto it = s_Motion.find(view);
+        if (it == s_Motion.end() || !it->second.VelocityRectsKnown)
+            return false;
+        out = it->second.VelocityRects;
+        return true;
+    }
+
+    bool Renderer3D::HasFlagWithoutVelocity(const void* view)
+    {
+        auto it = s_Motion.find(view);
+        return it == s_Motion.end() || it->second.FlagWithoutVelocity;
+    }
+
     void Renderer3D::SetDrawCastsShadows(bool castsShadows)
     {
         s_DrawCastsShadows = castsShadows;
@@ -1644,6 +1719,7 @@ namespace Conqueror
                                  track.Vanished.end());
             track.Velocity.clear();
             track.SkinnedVelocity.clear();
+            track.FlagWithoutVelocity = false;
             std::swap(track.PrevSkinned, track.CurSkinned);
             track.CurSkinned.clear();
             std::swap(track.PrevSkinnedBones, track.CurSkinnedBones);
@@ -2800,6 +2876,9 @@ namespace Conqueror
             if (replayable)
                 s_GeometryCur->push_back(std::move(g));
         }
+        if (!fromQueue && moving && s_MotionCur && material->Rendering != Material::RenderMode::Transparent
+            && (!((transformMoved && prevTransform) || windy || pausedMover) || material->MaterialShader || material->Rendering == Material::RenderMode::Cutout))
+            s_MotionCur->FlagWithoutVelocity = true;
         // A moving opaque object: drawn with its own motion in the TAA motion vector pass (if its previous position is known). A
         // tree swaying in the wind every frame even if its transform does not change (the vertices sway at two times)
         if (!fromQueue && ((transformMoved && prevTransform) || windy || pausedMover) && s_MotionCur && material->Rendering != Material::RenderMode::Transparent)
@@ -3474,7 +3553,12 @@ namespace Conqueror
                 {
                     glm::vec3 center, extents;
                     if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
+                    {
                         v.Cover = CoverageTransform(center, extents, transform, v.Prev);
+                        v.BoundsCenter = center;
+                        v.BoundsExtents = extents;
+                        v.HasBounds = true;
+                    }
                 }
                 v.Bones.assign(s_Scratch.begin(), s_Scratch.begin() + palette);
                 // OWN-3: the bones of the previous frame (same draw key, same palette size): the motion vector follows each vertex's
@@ -3486,6 +3570,8 @@ namespace Conqueror
                     v.Morph = *morphTextures;
                 s_MotionCur->SkinnedVelocity.push_back(std::move(v));
             }
+            else
+                s_MotionCur->FlagWithoutVelocity = true;
             s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
         // Its shadow changes every frame too

@@ -449,6 +449,7 @@ namespace Conqueror
         AddIntOverride("r.SeparateTranslucency", "Separate translucency with the TAA resolve (TAA, and FXAA / SMAA / SSAA with Temporal Stability): 1 the particles are "
                        "taken out of the accumulated image and laid over the anti-aliased result (the surfaces under smoke keep accumulating), 0 the particles stay "
                        "in the accumulated image (the history is kept under them)", &R::SeparateTranslucency, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.TAARegions", "TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program", &R::TAARegions, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.TAADebug", "TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history)", &R::TAADebug, [](Scene&) { return 0; }, 0, 1);
         AddIntOverride("r.AntiAliasing", "Anti-aliasing method: 0 off, 1 FXAA, 2 SMAA, 3 TAA, 4 TAA+FXAA, 5 MSAA, 6 CSAA, 7 SSAA, 8 FSAA, 9 EQAA, 10 MLAA, 11 CMAA, "
                        "12 TXAA, 13 TSAA, 15 SMAA T2x, 16 TSRAA, 19 DLAA, 26 FSR AA, 27 XeSS AA, 28 OGSSAA, 29 SGSSAA, 30 RGSS, 31 TSSAA, 32 DEAA, 33 GBAA, 34 SRAA "

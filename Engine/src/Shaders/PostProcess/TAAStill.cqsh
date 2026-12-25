@@ -3,17 +3,11 @@
 // Temporal AA: reprojection from depth, YCoCg neighbourhood clipping, tone-mapped blending (Karis)
 #type vertex
 #version 450 core
-layout(location = 0) in vec2 a_Position;
-layout(location = 1) in vec2 a_TexCoord;
-out vec2 v_UV;
-void main()
-{
-    v_UV = a_TexCoord;
-    gl_Position = vec4(a_Position, 0.0, 1.0);
-}
+#include "Include/TAARegionVertex.glsl"
 
 #type fragment
 #version 450 core
 #define CQ_TAA_QUIET 1
 #define CQ_TAA_CAMERA_STILL 1
+#define CQ_TAA_REGION 1
 #include "Include/TAAFragment.glsl"

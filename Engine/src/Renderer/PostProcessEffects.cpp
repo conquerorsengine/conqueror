@@ -166,7 +166,7 @@ namespace Conqueror
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
                           &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_FogDelta,
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_FogDelta,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
@@ -1013,13 +1013,12 @@ namespace Conqueror
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT1, nextState.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, m_TAACoverage[ni].Texture, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
-        glViewport(0, 0, next.Width, next.Height);
         // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening
         // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
         // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
         const char* taaProgramLabel = "TAA program: full (TAA)";
+        std::shared_ptr<Shader> plainShader;   // set with TAAStill
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
@@ -1032,43 +1031,19 @@ namespace Conqueror
                 {
                     shader = quietShader;
                     taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
+                    // The regions no moving object reaches run the plain program (TAARegions.cqsh). Only while the camera stands still: a moving one needs
+                    // most of the paths everywhere, and in two parts it took longer (RX 580, strafing in the FPS template: 1.88 ms against 1.67)
+                    if (stillQuiet)
+                        plainShader = PostProcess::GetShader("TAAStillPlain");
                 }
             }
         }
-        shader->Bind();
-        shader->SetInt("u_LoopOne", 1);   // OWN-1 (Include/TAAFragment.glsl: the history sample's loops are not unrolled)
-        shader->SetInt("u_Current", 0);
-        shader->SetInt("u_History", 1);
-        shader->SetInt("u_Depth", 2);
-        shader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
-        shader->SetMat4("u_PrevViewProj", m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View);
-        shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
-        shader->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
-        {
-            // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
-            const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
-            glm::vec2 sum(0.0f);
-            for (int k = 0; k < 9; ++k)
-            {
-                const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
-                const glm::vec2 w(std::exp(-2.29f * glm::dot(d, d)), std::exp(-4.5f * glm::dot(d, d)));
-                sum += w;
-                shader->SetFloat2("u_FilterW[" + std::to_string(k) + "]", w);
-            }
-            shader->SetFloat2("u_FilterWSum", sum);
-        }
-        shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
-        shader->SetInt("u_Debug", taaDebug ? 1 : 0);
-        shader->SetInt("u_HistoryValid", (m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);
-        shader->SetInt("u_HistoryCarry", carry ? 1 : 0);
-        NoteTemporalStart(m_HistoryValid && m_HasPrevViewProj);
         // The camera does not move (the unjittered view-projection is the same as the previous frame's): the motion of static
         // surfaces is exactly zero. The reprojection from depth produced a subpixel "motion" on distant surfaces from
         // floating-point error, the pixel did not count as static, the history did not accumulate, and distant edges (the wall
         // top, the gaps between cubes) blinked with the jitter cycle
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         m_CameraStill = cameraStill;
-        shader->SetInt("u_CameraStill", cameraStill ? 1 : 0);
         // 368: after an edit (deleted / restored object) the view is redrawn once per jitter phase before it is shown (warm-up). Pixels
         // whose neighbourhood changed in that edit restart an equal-weight average over these draws and the next shown frame, so the
         // first shown frame is the full jitter cycle's mean of the new scene (k = 1 .. phases + 1; 0 = normal accumulation)
@@ -1083,39 +1058,14 @@ namespace Conqueror
             else
                 m_EditRestartLeft = 0;
         }
-        shader->SetInt("u_EditRestart", editRestart);
-        // The camera position in this and the previous frame: TAA looks at how much the view direction to a surface point turns in a
-        // frame (the paths that trust the history close while the camera turns around an object). In a perspective projection the
-        // eye point goes to the point (0, 0, k, 0) in clip space: the third column of the inverse view-projection
-        {
-            const auto eyeOf = [](const glm::mat4& viewProj)
-            {
-                const glm::vec4 e = glm::inverse(viewProj)[2];
-                return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f);
-            };
-            const glm::mat4 viewProjNow = camera.Projection * camera.View;
-            shader->SetFloat3("u_CameraPos", eyeOf(viewProjNow));
-            shader->SetFloat3("u_PrevCameraPos", eyeOf(m_HasPrevViewProj ? m_PrevViewProj : viewProjNow));
-            // A field of view change (right-click aim, a scope): the image grows / shrinks by the ratio of the focal lengths.
-            // Since the view transform is rigid, the focal length is the ratio of the length of the view-projection's y row to
-            // that of its w row
-            const auto focalOf = [](const glm::mat4& m)
-            {
-                const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
-                return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
-            };
-            const float focalPrev = m_HasPrevViewProj ? focalOf(m_PrevViewProj) : 0.0f, focalNow = focalOf(viewProjNow);
-            shader->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
-            shader->SetInt("u_MinifyHold", (!IsCameraStill(viewProjNow) && IsFieldOfViewWidening(viewProjNow)) ? 1 : 0);
-        }
-        shader->SetInt("u_LightingChanged", lightingChanged ? 1 : 0);
-        shader->SetInt("u_LightingSince", m_FramesSinceLightChange);
-        shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
-        // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
-        shader->SetInt("u_Variant", m_TAAVariant);
+        NoteTemporalStart(m_HistoryValid && m_HasPrevViewProj);
+        // The motion flag (the normal attachment's w): with TAA on the normal attachment always
+        // exists
+        const uint32_t normals = GetSceneNormalTexture();
+        const bool coverageHistory = m_TAACoverageValid && m_HistoryValid && m_HasPrevViewProj;
         // The screen rectangles of moving objects (the extra ones merge into the last rectangle)
+        static std::vector<glm::vec4> s_Rects;
         {
-            static std::vector<glm::vec4> s_Rects;
             Renderer3D::GetMovingRects(this, s_Rects);
             constexpr size_t kMax = 32;
             if (s_Rects.size() > kMax)
@@ -1129,15 +1079,12 @@ namespace Conqueror
                 }
                 s_Rects.resize(kMax);
             }
-            shader->SetInt("u_MovingCount", (int)s_Rects.size());
-            for (size_t i = 0; i < s_Rects.size(); ++i)
-                shader->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_Rects[i]);
         }
         // The world boxes of moving objects (the shadow volume test; the extra ones merge into the
         // last box)
+        static std::vector<glm::vec4> s_ShadowBoxes, s_Groups;
+        glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
         {
-            static std::vector<glm::vec4> s_ShadowBoxes;
-            glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
             if (!Renderer3D::GetMovingShadowBoxes(this, s_ShadowBoxes, towardSun))
                 s_ShadowBoxes.clear();
             constexpr size_t kMaxBoxes = 32;
@@ -1193,70 +1140,210 @@ namespace Conqueror
                     s_ShadowBoxes.push_back(b.Hi);
                 }
             }
-            static std::vector<glm::vec4> s_Groups;
             GroupBoxes(s_ShadowBoxes, s_Groups);
-            shader->SetInt("u_ShadowGroupCount", (int)(s_Groups.size() / 2));
-            for (size_t i = 0; i < s_Groups.size(); ++i)
-                shader->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
-            shader->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
-            shader->SetFloat3("u_TowardSun", towardSun);
-            for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
-                shader->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
         }
-        // The motion flag (the normal attachment's w): with TAA on the normal attachment always
-        // exists
-        const uint32_t normals = GetSceneNormalTexture();
-        shader->SetInt("u_GNormal", 3);
-        shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
-        BindTexture(0, taaInput);
-        BindTexture(1, prev.Texture);
-        BindTexture(2, GetSceneDepthTexture());
-        BindTexture(3, normals);
-        shader->SetInt("u_State", 4);
-        BindTexture(4, prevState.Texture);
-        // The sun shadow attachment: a surface whose shadow changes (the shadow of a moving object)
-        // does not trust the history
-        const uint32_t shadowMask = GetSceneShadowMaskTexture();
-        shader->SetInt("u_GShadow", 5);
-        shader->SetInt("u_HasShadowMask", shadowMask ? 1 : 0);
-        shader->SetFloat2("u_ShadowFade", Renderer3D::GetShadowFade());
-        BindTexture(5, shadowMask);
-        shader->SetInt("u_Velocity", 6);
-        shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
-        BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
-        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are
-        // not in the input: only the coverage drawn before them (water, moving transparent meshes)
-        const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
-        shader->SetInt("u_Reactive", 7);
-        shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
-        BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
-        shader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
-        // Liste 4 item 4: this and the previous drawing's occlusion; near a moving object TAA drops the history where the occlusion changed
-        const bool aoChange = m_AOValid && m_AOPrevValid && m_AOPrev.Width == m_AOBlur.Width && m_AOPrev.Height == m_AOBlur.Height;
-        shader->SetInt("u_AONow", 10);
-        shader->SetInt("u_AOPrev", 11);
-        shader->SetInt("u_HasAOChange", aoChange ? 1 : 0);
-        shader->SetFloat("u_AOReach", 2.0f * std::max(settings.AORadius, 0.01f));
-        BindTexture(10, aoChange ? m_AOBlur.Texture : 0);
-        BindTexture(11, aoChange ? m_AOPrev.Texture : 0);
-        shader->SetInt("u_TranslucencyLayer", 12);
-        BindTexture(12, separateTranslucency ? m_TranslucencyHistory[ni].Texture : 0);
-        // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the
-        // previous frame)
-        const bool prevDepth = PrevDepthUsable();
-        shader->SetInt("u_PrevDepth", 8);
-        shader->SetInt("u_CoverageHistory", 9);
-        shader->SetInt("u_HasCoverageHistory", (m_TAACoverageValid && m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);
-        shader->SetInt("u_HasPrevDepth", prevDepth ? 1 : 0);
-        shader->SetMat4("u_PrevInvViewProj", glm::inverse(m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View));
-        shader->SetMat4("u_ViewProjNow", camera.Projection * camera.View);
-        BindTexture(8, prevDepth ? m_PrevDepth : 0);
-        BindTexture(9, m_TAACoverage[m_HistoryIndex].Texture);
+        const auto setMovingObjects = [&](const std::shared_ptr<Shader>& program)
         {
-            CQ_PROFILE_GPU(taaProgramLabel);
+            program->SetInt("u_MovingCount", (int)s_Rects.size());
+            for (size_t i = 0; i < s_Rects.size(); ++i)
+                program->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_Rects[i]);
+            program->SetInt("u_ShadowGroupCount", (int)(s_Groups.size() / 2));
+            for (size_t i = 0; i < s_Groups.size(); ++i)
+                program->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
+            program->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
+            program->SetFloat3("u_TowardSun", towardSun);
+            for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
+                program->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
+        };
+        // Liste 4 item 2: the regions a moving object reaches, one texel per 16x16 pixels. The normals and the depth have the image's size with native
+        // TAA; were they not, the whole image would run the whole program
+        const auto hasImageSize = [this](uint32_t texture)
+        {
+            GLint w = 0, h = 0;
+            glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_WIDTH, &w);
+            glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_HEIGHT, &h);
+            return (uint32_t)w == m_Width && (uint32_t)h == m_Height;
+        };
+        auto regionShader = PostProcess::GetShader("TAARegions");
+        const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
+                             && (!normals || hasImageSize(normals));
+        const RenderTarget& regionsBefore = m_TAARegions[m_HistoryIndex];
+        RenderTarget& regionsNow = m_TAARegions[1 - m_HistoryIndex];
+        if (regions)
+        {
+            CQ_PROFILE_GPU("TAA regions");
+            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_R8);
+            glBindFramebuffer(GL_FRAMEBUFFER, regionsNow.Framebuffer);
+            glViewport(0, 0, (GLsizei)regionsNow.Width, (GLsizei)regionsNow.Height);
+            // Every texture read over the whole image costs as much as the arithmetic of this pass (memory: most on a GPU without its own), so each is
+            // read only where it can hold something:
+            // - the velocity inside the rectangles of what was drawn into it;
+            // - the motion flag only if an object may have it outside the velocity buffer (with a multisampled scene the two can differ at edges);
+            // - the stored offsets only beside the regions marked in the frame before: a frame drawn by regions writes them nowhere else
+            static std::vector<glm::vec4> s_Drawn;
+            const bool drawnKnown = hasVelocity && Renderer3D::GetVelocityRects(this, s_Drawn);
+            constexpr size_t kMaxDrawn = 32;
+            if (drawnKnown && s_Drawn.size() > kMaxDrawn)
+            {
+                for (size_t i = kMaxDrawn; i < s_Drawn.size(); ++i)
+                    s_Drawn[kMaxDrawn - 1] = glm::vec4(glm::min(glm::vec2(s_Drawn[kMaxDrawn - 1]), glm::vec2(s_Drawn[i])),
+                                                       glm::max(glm::vec2(s_Drawn[kMaxDrawn - 1].z, s_Drawn[kMaxDrawn - 1].w), glm::vec2(s_Drawn[i].z, s_Drawn[i].w)));
+                s_Drawn.resize(kMaxDrawn);
+            }
+            const bool flagAlone = normals && (GetCurrentSamples() > 1 || Renderer3D::HasFlagWithoutVelocity(this) || (!hasVelocity && Renderer3D::HasVelocityDraws(this)));
+            const bool chained = m_TAARegionsChained && regionsBefore.Texture && regionsBefore.Width == regionsNow.Width && regionsBefore.Height == regionsNow.Height;
+            const bool aoChange = m_AOValid && m_AOPrevValid;
+            regionShader->Bind();
+            regionShader->SetInt("u_LoopOne", 1);
+            regionShader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+            regionShader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            regionShader->SetInt("u_CoverageHistory", 0);
+            regionShader->SetInt("u_Velocity", 1);
+            regionShader->SetInt("u_Depth", 2);
+            regionShader->SetInt("u_GNormal", 3);
+            regionShader->SetInt("u_RegionsBefore", 4);
+            regionShader->SetInt("u_Chained", chained ? 1 : 0);
+            regionShader->SetInt("u_HasMotionFlag", flagAlone ? 1 : 0);
+            regionShader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
+            regionShader->SetInt("u_DrawnCount", drawnKnown ? (int)s_Drawn.size() : -1);
+            for (size_t i = 0; drawnKnown && i < s_Drawn.size(); ++i)
+                regionShader->SetFloat4("u_Drawn[" + std::to_string(i) + "]", s_Drawn[i]);
+            regionShader->SetInt("u_HasCoverageHistory", coverageHistory ? 1 : 0);
+            regionShader->SetFloat("u_AOReach", aoChange ? 2.0f * std::max(settings.AORadius, 0.01f) : 0.0f);
+            setMovingObjects(regionShader);
+            BindTexture(0, m_TAACoverage[m_HistoryIndex].Texture);
+            BindTexture(1, hasVelocity ? m_Velocity.Texture : 0);
+            BindTexture(2, GetSceneDepthTexture());
+            BindTexture(3, normals);
+            BindTexture(4, chained ? regionsBefore.Texture : 0);
             PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
         }
-        Renderer::GetStats().PostProcessPasses++;
+        m_TAARegionsChained = regions;
+        glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
+        glViewport(0, 0, next.Width, next.Height);
+        const auto draw = [&](const std::shared_ptr<Shader>& shader, bool plain, const char* label)
+        {
+            shader->Bind();
+            shader->SetInt("u_LoopOne", 1);   // OWN-1 (Include/TAAFragment.glsl: the history sample's loops are not unrolled)
+            shader->SetInt("u_Current", 0);
+            shader->SetInt("u_History", 1);
+            shader->SetInt("u_Depth", 2);
+            shader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            shader->SetMat4("u_PrevViewProj", m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View);
+            shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+            shader->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+            {
+                // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
+                const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
+                glm::vec2 sum(0.0f);
+                for (int k = 0; k < 9; ++k)
+                {
+                    const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
+                    const glm::vec2 w(std::exp(-2.29f * glm::dot(d, d)), std::exp(-4.5f * glm::dot(d, d)));
+                    sum += w;
+                    shader->SetFloat2("u_FilterW[" + std::to_string(k) + "]", w);
+                }
+                shader->SetFloat2("u_FilterWSum", sum);
+            }
+            shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
+            shader->SetInt("u_Debug", taaDebug ? 1 : 0);
+            shader->SetInt("u_HistoryValid", (m_HistoryValid && m_HasPrevViewProj) ? 1 : 0);
+            shader->SetInt("u_HistoryCarry", carry ? 1 : 0);
+            shader->SetInt("u_CameraStill", cameraStill ? 1 : 0);
+            shader->SetInt("u_EditRestart", editRestart);
+            // The camera position in this and the previous frame: TAA looks at how much the view direction to a surface point turns in a
+            // frame (the paths that trust the history close while the camera turns around an object). In a perspective projection the
+            // eye point goes to the point (0, 0, k, 0) in clip space: the third column of the inverse view-projection
+            {
+                const auto eyeOf = [](const glm::mat4& viewProj)
+                {
+                    const glm::vec4 e = glm::inverse(viewProj)[2];
+                    return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f);
+                };
+                const glm::mat4 viewProjNow = camera.Projection * camera.View;
+                shader->SetFloat3("u_CameraPos", eyeOf(viewProjNow));
+                shader->SetFloat3("u_PrevCameraPos", eyeOf(m_HasPrevViewProj ? m_PrevViewProj : viewProjNow));
+                // A field of view change (right-click aim, a scope): the image grows / shrinks by the ratio of the focal lengths.
+                // Since the view transform is rigid, the focal length is the ratio of the length of the view-projection's y row to
+                // that of its w row
+                const auto focalOf = [](const glm::mat4& m)
+                {
+                    const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
+                    return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
+                };
+                const float focalPrev = m_HasPrevViewProj ? focalOf(m_PrevViewProj) : 0.0f, focalNow = focalOf(viewProjNow);
+                shader->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
+                shader->SetInt("u_MinifyHold", (!IsCameraStill(viewProjNow) && IsFieldOfViewWidening(viewProjNow)) ? 1 : 0);
+            }
+            shader->SetInt("u_LightingChanged", lightingChanged ? 1 : 0);
+            shader->SetInt("u_LightingSince", m_FramesSinceLightChange);
+            shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
+            // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
+            shader->SetInt("u_Variant", m_TAAVariant);
+            if (!plain)
+                setMovingObjects(shader);
+            shader->SetInt("u_GNormal", 3);
+            shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
+            BindTexture(0, taaInput);
+            BindTexture(1, prev.Texture);
+            BindTexture(2, GetSceneDepthTexture());
+            BindTexture(3, normals);
+            shader->SetInt("u_State", 4);
+            BindTexture(4, prevState.Texture);
+            // The sun shadow attachment: a surface whose shadow changes (the shadow of a moving object)
+            // does not trust the history
+            const uint32_t shadowMask = GetSceneShadowMaskTexture();
+            shader->SetInt("u_GShadow", 5);
+            shader->SetInt("u_HasShadowMask", shadowMask ? 1 : 0);
+            shader->SetFloat2("u_ShadowFade", Renderer3D::GetShadowFade());
+            BindTexture(5, shadowMask);
+            shader->SetInt("u_Velocity", 6);
+            shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
+            BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
+            // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are
+            // not in the input: only the coverage drawn before them (water, moving transparent meshes)
+            const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
+            shader->SetInt("u_Reactive", 7);
+            shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
+            BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
+            shader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
+            // Liste 4 item 4: this and the previous drawing's occlusion; near a moving object TAA drops the history where the occlusion changed
+            const bool aoChange = m_AOValid && m_AOPrevValid && m_AOPrev.Width == m_AOBlur.Width && m_AOPrev.Height == m_AOBlur.Height;
+            shader->SetInt("u_AONow", 10);
+            shader->SetInt("u_AOPrev", 11);
+            shader->SetInt("u_HasAOChange", aoChange ? 1 : 0);
+            shader->SetFloat("u_AOReach", 2.0f * std::max(settings.AORadius, 0.01f));
+            BindTexture(10, aoChange ? m_AOBlur.Texture : 0);
+            BindTexture(11, aoChange ? m_AOPrev.Texture : 0);
+            shader->SetInt("u_TranslucencyLayer", 12);
+            BindTexture(12, separateTranslucency ? m_TranslucencyHistory[ni].Texture : 0);
+            // The previous frame's depth (the disocclusion test: was the pixel's own point behind an occluder in the
+            // previous frame)
+            const bool prevDepth = PrevDepthUsable();
+            shader->SetInt("u_PrevDepth", 8);
+            shader->SetInt("u_CoverageHistory", 9);
+            shader->SetInt("u_HasCoverageHistory", coverageHistory ? 1 : 0);
+            shader->SetInt("u_HasPrevDepth", prevDepth ? 1 : 0);
+            shader->SetMat4("u_PrevInvViewProj", glm::inverse(m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View));
+            shader->SetMat4("u_ViewProjNow", camera.Projection * camera.View);
+            BindTexture(8, prevDepth ? m_PrevDepth : 0);
+            BindTexture(9, m_TAACoverage[m_HistoryIndex].Texture);
+            shader->SetInt("u_RegionMask", 13);
+            shader->SetInt("u_Regions", regions ? 1 : 0);
+            BindTexture(13, regions ? regionsNow.Texture : 0);
+            CQ_PROFILE_GPU(label);
+            // TAAStill makes its own triangles (Include/TAARegionVertex.glsl): over the marked regions, or the image
+            if (plain || !plainShader)
+                PostProcess::DrawFullscreenQuad();
+            else
+                PostProcess::DrawWithoutBuffers(regions ? 6 * regionsNow.Width * regionsNow.Height : 3);
+            Renderer::GetStats().PostProcessPasses++;
+        };
+        // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them
+        draw(shader, false, taaProgramLabel);
+        if (regions)
+            draw(plainShader, true, "TAA program: still, plain regions (TAAStillPlain)");
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         if (m_DeferredSSRTexture && !taaDebug)

@@ -10,5 +10,6 @@ gpu compile_all_shaders
 wait 5
 gpu expect_dx_shader TAAStill max_arrays 0
 gpu expect_dx_shader TAAMove max_arrays 0
+gpu expect_dx_shader TAAStillPlain max_arrays 0
 gpu expect_dx_shader PBR max_arrays 0
 quit

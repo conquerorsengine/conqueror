@@ -7,11 +7,14 @@
 # -> 39 / 242, TAAStill 34 / 57 -> 33 / 171, TAA 54 / 134 -> 47 / 350; temporary registers / dynamic flow control). On other back ends it passes
 # 24 December: the arrays a loop indexed became ordinary registers (dx_surface_taa_no_scratch), so there are more temporary registers and fewer registers
 # in total (temporary + indexable array registers): TAAMove 39 + 32 -> 49 + 0, TAAStill 33 + 24 -> 45 + 0, TAA 54 + 9; flow control 275 / 198 / 382
+# 25 December: with a still camera the regions no moving object reaches run the plain program (TAARegions.cqsh): TAAStillPlain 24 temporary registers, 874
+# instead of 2297 instructions
 timeout 900
 wait_until 60000 layout_settled
 gpu compile_all_shaders
 wait 5
 gpu expect_dx_shader TAAMove max_temps 51 min_flow 200
 gpu expect_dx_shader TAAStill max_temps 47 min_flow 140
+gpu expect_dx_shader TAAStillPlain max_temps 38 min_flow 60
 gpu expect_dx_shader TAA max_temps 56 min_flow 300
 quit

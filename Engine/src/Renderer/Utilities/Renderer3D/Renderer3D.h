@@ -287,6 +287,11 @@ namespace Conqueror
         // made visible again)
         static bool HasAppearedObjects(const void* view);
         static bool HasVelocityDraws(const void* view);
+        // The screen rectangles (uv: minx, miny, maxx, maxy) the last RenderVelocity of this view could draw in. False: not known, a mesh had
+        // vertex motion its box does not hold (a swaying tree, blend shapes)
+        static bool GetVelocityRects(const void* view, std::vector<glm::vec4>& out);
+        // Did an opaque object of this view's last drawing carry the motion flag (the normal attachment's w) in pixels the velocity buffer may miss
+        static bool HasFlagWithoutVelocity(const void* view);
         // In a multisampled scene the moving transparent meshes are drawn late into the TAA reactive mask (the bound framebuffer:
         // mask + the resolved scene depth). False if there is nothing to draw
         static bool HasLateReactive(const void* view);

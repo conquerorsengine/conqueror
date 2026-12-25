@@ -1,0 +1,47 @@
+# template: fps
+# matrix: REGIONS=0 1
+# TAA draws the parts of the image no moving object reaches with a shorter program (TAARegions.cqsh marks the 16x16 pixel regions with a moving object's
+# velocity, shadow, occlusion or stored offset in reach; r.TAARegions 0: the whole image runs the whole program). The two must give the same
+# image: standing beside the sliding targets under the bridge, strafing there, and a target falling after a hit. The same steps run in two
+# editors, first without the regions, then with them, and no pixel of the scene may differ in the 104 frames (the panels show the project's
+# name, so only the Game view is compared; two rounds of Play in one editor differ by themselves, up to 31 levels)
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAARegions {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 60
+screenshot_frames {work}/regions{matrix}_still 24
+wait 28
+screenshot_frames {work}/regions{matrix}_walk 40
+key_down D
+wait 42
+key_up D
+wait 4
+script call "Target 0" OnShot Player -12.0 1.45 -27.0
+entity move Player -10.2 0.9 -24.0
+wait 2
+script set Player@FirstPersonShooter yaw float 31
+script set Player@FirstPersonShooter pitch float -5
+screenshot_frames {work}/regions{matrix}_fall 40
+wait 44
+stop
+wait 30
+image_seq_brighter {work}/regions0_still {work}/regions{matrix}_still 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/regions{matrix}_still {work}/regions0_still 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/regions0_walk {work}/regions{matrix}_walk 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/regions{matrix}_walk {work}/regions0_walk 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/regions0_fall {work}/regions{matrix}_fall 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/regions{matrix}_fall {work}/regions0_fall 0 39 432 188 1526 776 diff 0.05 max 0
+quit

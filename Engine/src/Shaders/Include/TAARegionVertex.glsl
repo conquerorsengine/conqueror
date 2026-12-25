@@ -1,0 +1,20 @@
+// The vertex stage of TAAStill.cqsh (TAA in a frame without events, the camera still), drawn without vertex buffers. u_Regions 0: one
+// triangle over the image; 1: two triangles for every 16x16 pixel region of TAARegions.cqsh, those of an unmarked region shrunk to a point outside
+// the image. The program costs nothing where it is not needed: a triangle over the whole image that drops the unmarked pixels started it there
+// all the same (RX 580: 0.25 ms of 0.34 with 6 % of the image marked)
+uniform sampler2D u_RegionMask;
+uniform int u_Regions = 0;
+uniform vec2 u_Texel;
+void main()
+{
+    vec2 pos = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+    if (u_Regions == 1)
+    {
+        int region = gl_VertexID / 6, corner = gl_VertexID - 6 * region;
+        int columns = textureSize(u_RegionMask, 0).x;
+        ivec2 place = ivec2(region - region / columns * columns, region / columns);
+        vec2 to = vec2(corner == 1 || corner == 2 || corner == 4 ? 1.0 : 0.0, corner == 2 || corner == 4 || corner == 5 ? 1.0 : 0.0);
+        pos = texelFetch(u_RegionMask, place, 0).r > 0.5 ? (vec2(place) + to) * 16.0 * u_Texel * 2.0 - 1.0 : vec2(2.0);
+    }
+    gl_Position = vec4(pos, 0.0, 1.0);
+}

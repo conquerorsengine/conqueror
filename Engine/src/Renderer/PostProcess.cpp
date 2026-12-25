@@ -59,6 +59,7 @@ namespace Conqueror
 
         std::unordered_map<std::string, std::shared_ptr<Shader>> s_Shaders;
         std::shared_ptr<VertexArray> s_QuadVA;
+        uint32_t s_EmptyVAO = 0;   // no vertex buffers (DrawWithoutBuffers)
         std::shared_ptr<VertexBuffer> s_QuadVB;
         std::shared_ptr<IndexBuffer> s_QuadIB;
         PostProcessStack* s_Default = nullptr;
@@ -203,6 +204,9 @@ namespace Conqueror
         // OWN-1: TAA in a frame without events, the camera still / moving (Include/TAAFragment.glsl)
         LoadShader("TAAStill", "Engine/src/Shaders/PostProcess/TAAStill.cqsh");
         LoadShader("TAAMove", "Engine/src/Shaders/PostProcess/TAAMove.cqsh");
+        // The regions of a still frame no moving object reaches, and the pass that finds them
+        LoadShader("TAAStillPlain", "Engine/src/Shaders/PostProcess/TAAStillPlain.cqsh");
+        LoadShader("TAARegions", "Engine/src/Shaders/PostProcess/TAARegions.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
         LoadShader("FSR2Reactive", "Engine/src/Shaders/PostProcess/FSR2Reactive.cqsh");
@@ -227,6 +231,9 @@ namespace Conqueror
         s_Default = nullptr;
         s_Shaders.clear();
         s_QuadVA.reset();
+        if (s_EmptyVAO)
+            glDeleteVertexArrays(1, &s_EmptyVAO);
+        s_EmptyVAO = 0;
         s_QuadVB.reset();
         s_QuadIB.reset();
     }
@@ -256,6 +263,16 @@ namespace Conqueror
             return;
         s_QuadVA->Bind();
         RenderCommand::DrawIndexed(s_QuadVA, 6);
+    }
+
+    void PostProcess::DrawWithoutBuffers(uint32_t vertices)
+    {
+        if (!s_EmptyVAO)
+            glCreateVertexArrays(1, &s_EmptyVAO);
+        glBindVertexArray(s_EmptyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, (GLsizei)vertices);
+        glBindVertexArray(0);
+        Renderer::GetStats().DrawCalls++;
     }
 
     std::shared_ptr<Shader> PostProcess::GetShader(const char* name)

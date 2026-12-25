@@ -38,7 +38,11 @@ layout(location = 4) out vec4 DebugOut;   // r.TAADebug: the pixel's history pat
 layout(location = 2) out vec4 CoverageOut;
 uniform sampler2D u_CoverageHistory;
 uniform int u_HasCoverageHistory = 0;
+#ifdef CQ_TAA_REGION
+vec2 v_UV;                        // the pixel's place: from gl_FragCoord (main), the same value in both draws of a frame drawn by regions
+#else
 in vec2 v_UV;
+#endif
 
 uniform sampler2D u_Current;
 uniform sampler2D u_History;
@@ -113,6 +117,21 @@ uniform int u_HasTranslucency = 0;      // 397: the particles are not in u_Curre
 #define u_HistoryCarry 0
 #define u_MinifyHold 0
 #define u_CameraStill CQ_TAA_CAMERA_STILL
+#endif
+// Does this frame have a velocity buffer (the plain program below folds u_HasVelocity to 0)
+bool VelocityInFrame() { return u_HasVelocity == 1; }
+// Liste 4 item 2: a frame without events with a still camera is drawn in two parts. TAARegions.cqsh marks the 16x16 pixel regions with anything of a
+// moving object in reach (its velocity, motion flag or rectangle, its shadow volume or occlusion, a stored sub-pixel offset). They run the whole
+// program (TAAStill, CQ_TAA_REGION 1, drawn as rectangles over those regions: Include/TAARegionVertex.glsl); every other region runs the plain one
+// (TAAStillPlain, CQ_TAA_REGION 0), in which those paths are folded out. In an unmarked region none of their conditions can be true, so the image is
+// the same, pixel for pixel. On an Intel HD 620 the still program is 4098 instructions with 67 registers spilled to memory, its plain form 1600 with
+// none; on the RX 580 TAA of a still frame took 1.03 ms before, 0.64 in two parts
+#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
+#define u_HasVelocity 0
+#define u_HasMotionFlag 0
+#define u_MovingCount 0
+#define u_ShadowBoxCount 0
+#define u_HasAOChange 0
 #endif
 uniform sampler2D u_TranslucencyLayer;  // this frame's particle layer (TransientLight mode 5: rgb the particles' own light, a their transmittance)
 uniform sampler2D u_PrevDepth;    // the previous frame's scene depth (jittered): the disocclusion test
@@ -426,13 +445,15 @@ vec4 DebugColor(vec3 compressedRGB, vec3 tint, float alpha)
 // post, is compared with the same place moved with the background: the difference is what the background moved relative to the post in this frame,
 // and the pixel gets it by its background share. Returned in the clipping's colour space. renew: the weight of this frame's colour where the background
 // cannot be followed
-vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history, inout float renew)
+vec3 BackgroundShift(vec2 prevUV, float nearW, float farthest, vec3 history, inout float renew)
 {
     // A sample is on the nearest surface if its view distance is below limit; 1 / distance is linear in the depth (it does not depend on the place)
     float limit = 1.08 * nearW + 0.1;
     vec2 toInverse = vec2(2.0 * u_InvViewProj[2][3], u_InvViewProj[3][3] - u_InvViewProj[2][3]) * limit;
+    // The farthest of the 3x3 is still on it: a slanted wall or the ground, most of the image (no edge, nothing to read)
+    CQ_BRANCH if (abs(toInverse.x * farthest + toInverse.y) > 1.0)
+        return vec3(0.0);
     int near = 0;        // one bit per 3x3 sample on the nearest surface
-    vec4 surface = vec4(0.0);   // its colour in this frame, w: the number of samples
     float share = 0.0;   // its part of the pixel (the same filter as this frame's colour)
     vec2 side = vec2(0.0);
     vec2 o = vec2(-1.0);
@@ -444,7 +465,6 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history, inout float renew)
             near |= 1 << k;
             share += u_FilterW[k].x;
             side += o;
-            surface += vec4(texture(u_Current, uv).rgb, 1.0);
         }
         o = o.x > 0.5 ? vec2(-1.0, o.y + 1.0) : vec2(o.x + 1.0, o.y);
     }
@@ -488,6 +508,12 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history, inout float renew)
         renew = 0.2 * smoothstep(0.06, 0.12, contrast);
         return vec3(0.0);
     }
+    // The surface's colour in this frame (w: the number of samples), in a loop of its own: added up in the first one it took the moving program over 128
+    // vector registers on AMD (one wave per SIMD instead of two)
+    vec4 surface = vec4(0.0);
+    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_BRANCH if ((near & (1 << k)) != 0)
+            surface += vec4(texture(u_Current, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).rgb, 1.0);
     vec3 withNear = RGBToYCoCg(Compress(max(texture(u_History, nearUV).rgb, vec3(0.0))));
     vec3 withBack = RGBToYCoCg(Compress(max(texture(u_History, moved).rgb, vec3(0.0))));
     // The background's share of the history: from its own colour, between the surface's and the old background's (what the clipping or new samples
@@ -500,7 +526,22 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, vec3 history, inout float renew)
     return any(isnan(shift)) ? vec3(0.0) : shift;
 }
 
-void main()
+// The box of the 3x3's colours widened by the four pixels two away (the box covers both faces of a sky edge)
+void WidenBox(inout vec3 lo, inout vec3 hi)
+{
+    CQ_LOOP for (int i = 0; i < 4 * u_LoopOne; ++i)
+    {
+        vec2 o = i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0);
+        vec3 raw = Compress(max(texture(u_Current, v_UV + o * u_Texel).rgb, vec3(0.0)));
+        CQ_BRANCH if (any(isnan(raw)))
+            raw = vec3(0.0);
+        vec3 c = RGBToYCoCg(raw);
+        lo = min(lo, c);
+        hi = max(hi, c);
+    }
+}
+
+void ResolveTAA()
 {
     // The current colour: the 3x3 neighbourhood, weighted by the distance of each sample's unjittered
     // position to this pixel (a Blackman-Harris approximation, like Unreal TAA). A bilinear "uv + jitter"
@@ -575,28 +616,13 @@ void main()
     vec3 current = currentSum / max(weightSum, 1e-4);
     const float coverageNow = narrowCoverage / max(narrowWeight, 1e-4);
     CoverageOut = vec4(coverageNow, 0.0, 0.0, 0.0);
-    // A ±2-pixel plus: the footprint of the sky edge (the box covers both faces of the edge)
-    vec3 emin = nmin, emax = nmax;
-    bool skyNear = farDepth >= 1.0;
-    float plusDepth = 1.0;   // the nearest depth of the four
-    CQ_LOOP for (int i = 0; i < 4 * u_LoopOne; ++i)
-    {
-        vec2 o = i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0);
-        vec2 uv = v_UV + o * u_Texel;
-        vec3 raw = Compress(max(texture(u_Current, uv).rgb, vec3(0.0)));
-        CQ_BRANCH if (any(isnan(raw)))
-            raw = vec3(0.0);
-        vec3 c = RGBToYCoCg(raw);
-        emin = min(emin, c);
-        emax = max(emax, c);
-        float pd = texture(u_Depth, uv).r;
-        plusDepth = min(plusDepth, pd);
-        CQ_BRANCH if (pd >= 1.0)
-        {
-            skyNear = true;
-            skyDir += o * 0.5;
-        }
-    }
+    // A ±2-pixel plus: the footprint of the sky edge (the colours of these four are read where they are needed: WidenBox)
+    vec4 plus = vec4(texture(u_Depth, v_UV + vec2(2.0, 0.0) * u_Texel).r, texture(u_Depth, v_UV - vec2(2.0, 0.0) * u_Texel).r,
+                     texture(u_Depth, v_UV + vec2(0.0, 2.0) * u_Texel).r, texture(u_Depth, v_UV - vec2(0.0, 2.0) * u_Texel).r);
+    float plusDepth = min(min(plus.x, plus.y), min(plus.z, plus.w));   // the nearest depth of the four
+    vec4 plusSky = step(vec4(1.0), plus);
+    bool skyNear = farDepth >= 1.0 || max(max(plus.x, plus.y), max(plus.z, plus.w)) >= 1.0;
+    skyDir += vec2(plusSky.x - plusSky.y, plusSky.z - plusSky.w);
     // Transparent object / particle rectangles (they do not write into the G-buffer)
     vec2 pad = u_Texel * 3.0;
     CQ_LOOP for (int i = 0; i < u_MovingCount && !movingNow; ++i)
@@ -854,12 +880,16 @@ void main()
     ivec2 ofsP0 = clamp(ivec2(prevUV * vec2(ofsSize)), ivec2(0), ofsSize - 1);
     bool ofsOwn = false;
     bool ofsNear = false;   // a mark on the pixel's own texel or on one of its four neighbours (two gathers hold all five)
+    // The plain still program: the place in the previous frame is the pixel itself and TAARegions.cqsh found no mark around it. With a moving camera
+    // the place lies outside the region, so that program keeps looking
+#if !(defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0)
     CQ_BRANCH if (u_HasCoverageHistory == 1)
     {
         vec4 ga = textureGather(u_CoverageHistory, vec2(ofsP0) / vec2(ofsSize), 1), gb = textureGather(u_CoverageHistory, vec2(ofsP0 + 1) / vec2(ofsSize), 1);
         ga = max(ga, gb);
         ofsNear = max(max(ga.x, ga.y), max(ga.z, ga.w)) > 0.5;
     }
+#endif
     CQ_BRANCH if (ofsNear)
     {
         vec4 ofs = texelFetch(u_CoverageHistory, ofsP0, 0);
@@ -967,6 +997,7 @@ void main()
     bool movedBefore = min(min(a00, a10), min(a01, a11)) < 0.0;
     ivec2 hn = clamp(ivec2(floor(prevUV * vec2(histSize))), ivec2(0), histSize - 1);
     float storedW = abs(hn.y == h0.y ? (hn.x == h0.x ? a00 : a10) : (hn.x == h0.x ? a01 : a11));   // the nearest of them
+    float fpMaxW = max(max(abs(a00), abs(a10)), max(abs(a01), abs(a11)));   // the farthest of them
     bool sameSurface = closestDepth < 1.0 && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02;
     // A pixel smoke / sparks pass over: the surface behind did not change, its history is kept (no smoke is written into the history,
     // the state counters stay as they are), the smoke is added only to the shown image. The pixel used to be reset like a moving object:
@@ -1067,7 +1098,7 @@ void main()
     // Only if the whole 3x3 of the history is surface: a thin branch / leaf against the sky disappears from the 3x3 in some
     // frames of the jitter, and its history contains sky too; if the history were dropped there the leaf would blink
     bool skyRevealed = false;
-    CQ_BRANCH if (closestDepth >= 1.0 && u_HistoryValid == 1)
+    CQ_BRANCH if (closestDepth >= 1.0 && u_HistoryValid == 1 && storedW > 0.0 && storedW < 0.5 * closestW)   // (the middle one of the nine, already read)
     {
         int surfaces = 0;
         CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
@@ -1079,7 +1110,17 @@ void main()
         skyRevealed = surfaces == 9;
     }
     g_SkyEdge = skyNear && closestDepth < 1.0 ? 1.0 : 0.0;
-    vec3 historyLin = SampleHistory(prevUV);
+    // A still camera and a surface that did not move: the history of the pixel itself, read as it is (the coordinate's rounding, up to 0.0002 pixels at the
+    // right edge of a wide image, sent some columns through the 36 samples). In the plain still program nothing moves: the filter is not in it
+#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
+    vec3 historyLin = max(texelFetch(u_History, hn, 0).rgb, vec3(0.0));
+#else
+    vec3 historyLin;
+    CQ_BRANCH if (u_CameraStill == 1 && u_HistoryCarry == 0 && prevUV == v_UV)
+        historyLin = max(texelFetch(u_History, hn, 0).rgb, vec3(0.0));
+    else
+        historyLin = SampleHistory(prevUV);
+#endif
     // 367: distance fog grows with the camera's distance (Lighting.glsl CQ_ApplyFog: mix(colour, fog, f)); the history carries the previous
     // camera's fog amount. Flying back, the fog over the pyramid's faces grew every frame and the history lagged behind: the faces were
     // ~2 levels darker while moving and brightened after stopping. The history of the surface point gets this frame's fog amount
@@ -1232,7 +1273,7 @@ void main()
     CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && !offsetBand && !movingNow && !freezeHistory)
     {
         float renew = 0.0;
-        vec3 shifted = history + BackgroundShift(prevUV, closestW, history, renew);
+        vec3 shifted = history + BackgroundShift(prevUV, closestW, farDepth, history, renew);
         history = mix(clamp(shifted, min(history, nmin), max(history, nmax)), RGBToYCoCg(current), renew);
     }
 
@@ -1368,7 +1409,7 @@ void main()
     // (the viewmodel's pixels changing by more than 16 levels between frames: native TAA 1247 over 60 frames, SSAA 8)
     // (the motion share without the +2 flag of a young / rejected history: a tightly clamped edge pixel stayed young every frame)
     float motionShareBefore = stateBefore.x >= 2.0 ? stateBefore.x - 2.0 : max(stateBefore.x, 0.0);
-    bool slowEdgeBefore = !movingNow && movedBefore && u_HasVelocity == 1 && motionShareBefore < 0.001;
+    bool slowEdgeBefore = !movingNow && movedBefore && VelocityInFrame() && motionShareBefore < 0.001;
     CQ_BRANCH if (((movingNow || movedBefore) && !centerExact && !slowEdgeBefore) || shadowChanged)
     {
         stillness = 0.0;
@@ -1392,11 +1433,16 @@ void main()
         // mean around its place) agree with this frame's 3x3 mean: the shading did not change, only the sub-pixel detail differs (a changing
         // highlight or shadow moves the mean and keeps the tight clip, like Unreal TSR's shading rejection). Only the clip box widens; the
         // history weight is unchanged
-        vec2 ht = u_Texel * 0.75;
-        vec3 histLow = 0.25 * (texture(u_History, prevUV + vec2(-ht.x, -ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, -ht.y)).rgb
-                             + texture(u_History, prevUV + vec2(-ht.x, ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, ht.y)).rgb);
-        float lowY = RGBToYCoCg(Compress(max(histLow, vec3(0.0)))).x;
-        float agree = 1.0 - smoothstep(0.35, 0.8, abs(lowY - boxMean.x) / (boxSigma.x + 0.01));
+        // (Without a turn in the view direction the trust is full whatever they say: their four reads only where they count)
+        float agree = 0.0;
+        CQ_BRANCH if (turnTrust < 1.0 && depthMatch > 0.0)
+        {
+            vec2 ht = u_Texel * 0.75;
+            vec3 histLow = 0.25 * (texture(u_History, prevUV + vec2(-ht.x, -ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, -ht.y)).rgb
+                                 + texture(u_History, prevUV + vec2(-ht.x, ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, ht.y)).rgb);
+            float lowY = RGBToYCoCg(Compress(max(histLow, vec3(0.0)))).x;
+            agree = 1.0 - smoothstep(0.35, 0.8, abs(lowY - boxMean.x) / (boxSigma.x + 0.01));
+        }
         clipTrust = depthMatch * max(turnTrust, agree);
     }
     float wide = max(stillness, clipTrust);
@@ -1610,6 +1656,10 @@ void main()
     bool silhouetteSlow = skyNear && closestDepth < 1.0 && perpSpeed < 1.0 && speed < 4.0 && !settled
                           && !((movingNow || movedBefore) && !centerExact) && !nearMovingShadow && !shadowChanged;
     // Liste 6 item 3: only this frame's 3x3 where the two surfaces slide (the post's sides kept the sky two rows down over the wall)
+    // Read here and not at the start: six values less to carry through the whole program, four reads less in every other pixel
+    vec3 emin = nmin, emax = nmax;
+    CQ_BRANCH if (silhouetteSlow || (shadowCarried && !offsetMissed))
+        WidenBox(emin, emax);
     CQ_BRANCH if (silhouetteSlow)
         history = clamp(rawHistory, mix(emin, nmin, slide), mix(emax, nmax, slide));
     // The edge of a carried shadow: the +-2 pixel range as well. A frame whose samples all missed the shadow does not clip it away (while
@@ -1671,7 +1721,6 @@ void main()
     // ALL 4 resampled pixels of the history belong to a clearly nearer surface (the sky pixels 2+ pixels above the edge included:
     // the stored distance of the sky is the far plane). The edge shifting every other frame with the jitter changes only part of
     // the footprint and does not trigger it
-    float fpMaxW = max(max(abs(a00), abs(a10)), max(abs(a01), abs(a11)));
     // In a sky pixel the surface in the history must be clearly nearer than EVERY surface within ±2 pixels. The history's alpha
     // is the 3x3's nearest distance: the sky pixel 1 pixel above the wall top stores the wall's distance too. While walking, when
     // head bob shifted the edge by 1 pixel, the sky pixel 2 pixels above the edge (its 3x3 fully sky, the compared distance the
@@ -2032,4 +2081,22 @@ void main()
         else tint = vec3(1.0, 1.0, 0.0) * (maxUnit > 1.0 ? 1.0 : 0.55);
         DebugOut = DebugColor(YCoCgToRGB(result), tint, 1.0);
     }
+}
+
+#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
+uniform sampler2D u_RegionMask;   // TAARegions.cqsh: one texel per 16x16 pixels, 1: a moving object is in reach
+#endif
+
+void main()
+{
+#ifdef CQ_TAA_REGION
+    v_UV = gl_FragCoord.xy * u_Texel;
+#endif
+#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
+    // The whole program draws this region (the resolve in the else: Direct3D's discard alone does not end the program)
+    if (texelFetch(u_RegionMask, ivec2(gl_FragCoord.xy) / 16, 0).r > 0.5)
+        discard;
+    else
+#endif
+        ResolveTAA();
 }
