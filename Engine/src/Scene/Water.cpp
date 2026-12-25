@@ -85,12 +85,12 @@ namespace Conqueror
             glCreateBuffers(1, &g.Vbo);
             glNamedBufferStorage(g.Vbo, (GLsizeiptr)(v.size() * sizeof(float)), v.data(), 0);
             glCreateBuffers(1, &g.Ibo);
+            glVertexArrayElementBuffer(g.Vao, g.Ibo);   // before the data: a WebGL 2 buffer whose data came through another target can never be an index buffer
             glNamedBufferStorage(g.Ibo, (GLsizeiptr)(idx.size() * sizeof(uint32_t)), idx.data(), 0);
             glVertexArrayVertexBuffer(g.Vao, 0, g.Vbo, 0, 2 * sizeof(float));
             glEnableVertexArrayAttrib(g.Vao, 0);
             glVertexArrayAttribFormat(g.Vao, 0, 2, GL_FLOAT, GL_FALSE, 0);
             glVertexArrayAttribBinding(g.Vao, 0, 0);
-            glVertexArrayElementBuffer(g.Vao, g.Ibo);
             g.Count = (GLsizei)idx.size();
             return g;
         }

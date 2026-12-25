@@ -207,7 +207,7 @@ jobs:
             grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
           fi
           exit $status
-      - name: 2D images keep their filter, wrap mode and mipmaps (Direct3D 11 and 12, software devices)
+      - name: 2D images keep their filter, wrap mode and mipmaps; smoke and water read the scene depth (Direct3D 11 and 12, software devices)
         if: ${{ !cancelled() }}
         shell: bash
         timeout-minutes: 30
@@ -215,7 +215,7 @@ jobs:
           set +e
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN"
-          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 && exit 0
+          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 particles_soft_depth@d3d11 particles_soft_depth@d3d12 water_scene_depth@d3d11 water_scene_depth@d3d12 && exit 0
           for a in d3d11 d3d12; do echo "--- $a"; grep -a -E "UIPIXEL|FAIL|DONE" "$HOME/.cache/cq-build/regression/_Reg_ui_image_samplers_$a.txt.result.txt" 2>/dev/null; done
           exit 1
       - name: The editor opens from the Launcher and stays open (Create Project -> editor, first frame, no shader error)
@@ -280,11 +280,11 @@ jobs:
           cat ~/.cache/cq-build/regression/_Reg_metal_smoke.txt.result.txt || true
           grep -E "Metal|ERROR|CRITICAL|Graphics" build/bin/Conqueror.log | tail -40 || true
           exit 1
-      - name: 2D images keep their filter, wrap mode and mipmaps (Metal)
+      - name: 2D images keep their filter, wrap mode and mipmaps; smoke and water read the scene depth (Metal)
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: |
-          python3 Tools/Tests/regression.py ui_image_samplers@metal && exit 0
+          python3 Tools/Tests/regression.py ui_image_samplers@metal particles_soft_depth@metal water_scene_depth@metal && exit 0
           grep -E "UIPIXEL|FAIL|DONE" ~/.cache/cq-build/regression/_Reg_ui_image_samplers_metal.txt.result.txt || true
           exit 1
       - name: The editor reaches its first frame quickly (Metal)

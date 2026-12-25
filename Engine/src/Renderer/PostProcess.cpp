@@ -15,6 +15,7 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Renderer/AntiAliasing.h"
+#include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Renderer/FSR2/FSR2Upscaler.h"
@@ -1007,6 +1008,7 @@ namespace Conqueror
         m_TAAVariant = m_WantTAAVariant;
         s_Current = this;
         m_ReactiveUsed = false;
+        m_SceneDepthCopied = false;
         m_TranslucencyArmed = false;
         m_TranslucencyCaptured = false;
         m_TranslucencyDone = false;
@@ -1761,7 +1763,29 @@ namespace Conqueror
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
         if ((uint32_t)drawFBO != s_Current->m_SceneFramebuffer->GetRendererID())
             return 0;
-        return s_Current->m_SceneFramebuffer->GetDepthAttachmentRendererID();
+        const uint32_t depth = s_Current->m_SceneFramebuffer->GetDepthAttachmentRendererID();
+        // OpenGL ES / WebGL 2 have no glTextureBarrier: a texture may not be read while it is bound as a target, not even with depth writes off (a
+        // browser drops the draw, on a phone the newest depth is still in the tile memory). The shader reads a copy, made once per view: everything
+        // that asks for the depth (water, particles) is drawn after the opaque geometry and writes none
+        if (Renderer::GetAPI() != RendererAPI::API::OpenGL || !GLProfile::Current().ES)
+            return depth;
+        PostProcessStack& st = *s_Current;
+        if (!st.m_SceneDepthCopied)
+        {
+            if (!st.m_SceneDepthCopy || st.m_SceneDepthCopy->GetSpecification().Width != st.m_Width || st.m_SceneDepthCopy->GetSpecification().Height != st.m_Height)
+            {
+                FramebufferSpecification spec;
+                spec.Width = st.m_Width;
+                spec.Height = st.m_Height;
+                spec.Attachments = { FramebufferTextureFormat::Depth };   // the scene target's format: a depth blit needs the same one
+                st.m_SceneDepthCopy = Framebuffer::Create(spec);
+                glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
+            }
+            glBlitNamedFramebuffer((GLuint)drawFBO, st.m_SceneDepthCopy->GetRendererID(), 0, 0, (GLint)st.m_Width, (GLint)st.m_Height, 0, 0, (GLint)st.m_Width,
+                                   (GLint)st.m_Height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            st.m_SceneDepthCopied = true;
+        }
+        return st.m_SceneDepthCopy->GetDepthAttachmentRendererID();
     }
 
     uint32_t PostProcessStack::GetSceneShadowMaskTexture() const

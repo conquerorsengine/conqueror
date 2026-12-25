@@ -212,6 +212,7 @@ namespace Conqueror::DxGL
             int ColorCount = 0;
             Texture* Depth = nullptr;
             int DepthLevel = 0, DepthLayer = 0;
+            uint32_t DepthName = 0;   // the GL texture (0: a renderbuffer, it cannot be sampled)
         };
 
         Targets CollectTargets(uint32_t fboName)
@@ -248,6 +249,7 @@ namespace Conqueror::DxGL
                 t.Depth = AttachmentTexture(da);
                 t.DepthLevel = da.Level;
                 t.DepthLayer = da.Layer;
+                t.DepthName = da.Texture;
             }
             return t;
         }
@@ -435,7 +437,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             Core::Get().Context()->Flush();
     }
 
-    bool EnsureRendering()
+    bool EnsureRendering(const Program* reader)
     {
         auto& c = Ctx();
         Targets t = CollectTargets(c.S.DrawFBO);
@@ -455,9 +457,14 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             h.Add((uint64_t)(uintptr_t)rtvs[i]);
         }
         ID3D11DepthStencilView* dsv = nullptr;
+        bool depthRead = false;
         if (t.Depth && t.Depth->Image && t.Depth->Depth)
         {
-            dsv = GetDSV(*t.Depth, t.DepthLevel, t.DepthLayer);
+            // The shader reads the depth the draw tests (soft particles, water): a read only view, both are allowed then. With the normal view
+            // Direct3D unbinds the texture from the shader. Kept for the following draws that write no depth either
+            depthRead = reader && !GLEmu::WritesDepthStencil(c.S) &&
+                        ((c.Rendering && c.RenderingDepthRead && c.RenderingFBO == c.S.DrawFBO) || GLEmu::Samples2D(c.S, *reader, t.DepthName));
+            dsv = GetDSV(*t.Depth, t.DepthLevel, t.DepthLayer, depthRead);
             width = std::min(width, std::max(1u, t.Depth->Width >> t.DepthLevel));
             height = std::min(height, std::max(1u, t.Depth->Height >> t.DepthLevel));
             samples = t.Depth->Samples;
@@ -485,6 +492,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
             c.BoundRTVs[i] = rtvs[i];
         c.BoundRTVCount = (uint32_t)t.ColorCount;
         c.BoundDSV = dsv;
+        c.RenderingDepthRead = depthRead;
         c.RenderingHasDepth = dsv != nullptr;
         c.RenderingHasStencil = dsv && t.Depth->Stencil;
         c.RenderingSamples = samples;
@@ -612,7 +620,7 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         if (ind)
             if (Buffer* b = GetBuffer(ind->Buffer))
                 b->GpuOwned = true;
-        if (!EnsureRendering())
+        if (!EnsureRendering(p))
             return;
         VertexArray* vao = CurrentVAO();
 

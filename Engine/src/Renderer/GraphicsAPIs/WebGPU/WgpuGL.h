@@ -262,6 +262,7 @@ namespace Conqueror::WgpuGL
         uint32_t RenderColorCount = 0;
         Texture* RenderDepth = nullptr;
         int RenderDepthLevel = 0, RenderDepthLayer = 0;
+        bool RenderingDepthRead = false;                 // the pass has a read only depth: the shader may read it
         uint32_t RenderingSamples = 1;
 
         std::vector<std::unique_ptr<Texture>> InternalTextures;
@@ -351,7 +352,7 @@ namespace Conqueror::WgpuGL
     void BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter);
 
     void EndRendering();
-    bool EnsureRendering();
+    bool EnsureRendering(const Program* reader = nullptr);   // reader: the program of the draw (it may read the bound depth)
     void Draw(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex);
     void ClearCurrent(GLbitfield mask);
 

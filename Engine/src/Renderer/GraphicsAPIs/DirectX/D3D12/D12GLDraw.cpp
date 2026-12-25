@@ -13,6 +13,7 @@ namespace Conqueror::D12GL
     namespace
     {
         constexpr D3D12_RESOURCE_STATES kShaderRead = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+        constexpr D3D12_RESOURCE_STATES kDepthRead = D3D12_RESOURCE_STATE_DEPTH_READ | kShaderRead;   // tested and read by the shader
 
         struct Hasher
         {
@@ -186,6 +187,7 @@ namespace Conqueror::D12GL
             int ColorCount = 0;
             Texture* Depth = nullptr;
             int DepthLevel = 0, DepthLayer = 0;
+            uint32_t DepthName = 0;   // the GL texture (0: a renderbuffer, it cannot be sampled)
         };
 
         Targets CollectTargets(uint32_t fboName)
@@ -222,6 +224,7 @@ namespace Conqueror::D12GL
                 t.Depth = AttachmentTexture(da);
                 t.DepthLevel = da.Level;
                 t.DepthLayer = da.Layer;
+                t.DepthName = da.Texture;
             }
             return t;
         }
@@ -416,7 +419,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         }
     }
 
-    bool EnsureRendering()
+    bool EnsureRendering(const Program* reader)
     {
         auto& c = Ctx();
         auto& core = Core::Get();
@@ -444,13 +447,18 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             h.Add((uint64_t)rtvs[i].ptr);
         }
         D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
+        bool depthRead = false;
         if (t.Depth && t.Depth->Image && t.Depth->Depth)
         {
-            dsv = GetDSV(*t.Depth, t.DepthLevel, t.DepthLayer);
+            // The shader reads the depth the draw tests (soft particles, water): a read only view and a state for both. Kept for the following
+            // draws that write no depth either
+            depthRead = reader && !GLEmu::WritesDepthStencil(c.S) &&
+                        ((c.Rendering && c.RenderingDepthRead && c.RenderingFBO == c.S.DrawFBO) || GLEmu::Samples2D(c.S, *reader, t.DepthName));
+            dsv = GetDSV(*t.Depth, t.DepthLevel, t.DepthLayer, depthRead);
             width = std::min(width, std::max(1u, t.Depth->Width >> t.DepthLevel));
             height = std::min(height, std::max(1u, t.Depth->Height >> t.DepthLevel));
             samples = t.Depth->Samples;
-            Transition(*t.Depth, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            Transition(*t.Depth, depthRead ? kDepthRead : D3D12_RESOURCE_STATE_DEPTH_WRITE);
         }
         else
             t.Depth = nullptr;
@@ -471,6 +479,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         c.BoundRTVCount = (uint32_t)t.ColorCount;
         c.RenderDepth = t.Depth;
         c.BoundDSV = dsv;
+        c.RenderingDepthRead = depthRead;
         c.RenderingDepthFormat = t.Depth ? t.Depth->DSVFormat : DXGI_FORMAT_UNKNOWN;
         c.RenderingHasDepth = t.Depth != nullptr;
         c.RenderingHasStencil = t.Depth && t.Depth->Stencil;
@@ -580,7 +589,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             if (Buffer* b = ind->CountBuffer ? GetBuffer(ind->CountBuffer) : nullptr)
                 b->GpuOwned = true;
         }
-        if (!EnsureRendering())
+        if (!EnsureRendering(p))
             return;
         VertexArray* vao = CurrentVAO();
         const uint64_t frame = core.FrameSerial();
@@ -702,7 +711,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         uint32_t srvCount = 0, smpCount = 0;
         auto boundAsTarget = [&](const Texture* t) {
             if (t == c.RenderDepth)
-                return true;
+                return !c.RenderingDepthRead;
             for (uint32_t i = 0; i < c.BoundRTVCount; ++i)
                 if (c.RenderColor[i] == t)
                     return true;
@@ -828,7 +837,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                     srvs[i] = srvOverride[i];   // a storage SRV (an image level / a raw buffer)
                 else if (srvTex[i])
                 {
-                    Transition(*srvTex[i], kShaderRead);
+                    if (!(c.RenderingDepthRead && srvTex[i] == c.RenderDepth))   // already readable, together with the depth test
+                        Transition(*srvTex[i], kShaderRead);
                     srvs[i] = GetSRV(*srvTex[i]);
                 }
                 else
@@ -851,7 +861,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
             uavTable = core.CopyResourceTable(uavs, DX12::kMaxUAVs);
         // The table allocation may have made the GPU wait (a new command list): the targets are
         // rebound
-        if (c.RenderingEpoch != core.ListEpoch() && !EnsureRendering())
+        if (c.RenderingEpoch != core.ListEpoch() && !EnsureRendering(p))
             return;
         SyncBound();
 

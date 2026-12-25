@@ -309,11 +309,11 @@ namespace Conqueror::D12GL
         return d.Handle;
     }
 
-    D3D12_CPU_DESCRIPTOR_HANDLE GetDSV(Texture& t, int level, int layer)
+    D3D12_CPU_DESCRIPTOR_HANDLE GetDSV(Texture& t, int level, int layer, bool readOnly)
     {
         if (!t.Image || !t.Depth)
             return {};
-        const uint32_t key = (uint32_t)level | ((uint32_t)layer << 8);
+        const uint32_t key = (uint32_t)level | ((uint32_t)layer << 8) | (readOnly ? 1u << 31 : 0u);
         if (auto it = t.DSVs.find(key); it != t.DSVs.end())
             return it->second.Handle;
         CpuDescriptor d = Core::Get().Pool(D3D12_DESCRIPTOR_HEAP_TYPE_DSV).Allocate();
@@ -321,6 +321,8 @@ namespace Conqueror::D12GL
             return {};
         D3D12_DEPTH_STENCIL_VIEW_DESC vd{};
         vd.Format = t.DSVFormat;
+        if (readOnly)
+            vd.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH | (t.Stencil ? D3D12_DSV_FLAG_READ_ONLY_STENCIL : D3D12_DSV_FLAG_NONE);
         if (t.Samples > 1)
             vd.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
         else if (t.Layers > 1)

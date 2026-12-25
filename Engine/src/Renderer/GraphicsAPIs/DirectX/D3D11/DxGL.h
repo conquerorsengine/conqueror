@@ -310,6 +310,7 @@ namespace Conqueror::DxGL
         uint32_t RenderingSamples = 1;
         ID3D11RenderTargetView* BoundRTVs[8] = {};
         ID3D11DepthStencilView* BoundDSV = nullptr;
+        bool RenderingDepthRead = false;                 // BoundDSV is read only: the shader may read the same depth
         uint32_t BoundRTVCount = 0;
 
         // State object caches
@@ -352,7 +353,7 @@ namespace Conqueror::DxGL
     void DestroyTextureImage(Texture& t);
     ID3D11ShaderResourceView* GetSRV(Texture& t);
     ID3D11RenderTargetView* GetRTV(Texture& t, int level, int layer);
-    ID3D11DepthStencilView* GetDSV(Texture& t, int level, int layer);
+    ID3D11DepthStencilView* GetDSV(Texture& t, int level, int layer, bool readOnly = false);
     ID3D11SamplerState* GetSampler(const Texture& params, bool integer, bool comparison);
     void ForgetSamplers();                              // the sampler states were released
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
@@ -386,7 +387,7 @@ namespace Conqueror::DxGL
     void BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter);
 
     void EndRendering();
-    bool EnsureRendering();
+    bool EnsureRendering(const Program* reader = nullptr);   // reader: the program of the draw (it may read the bound depth)
     void Draw(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex);
     void ClearCurrent(GLbitfield mask);
 
