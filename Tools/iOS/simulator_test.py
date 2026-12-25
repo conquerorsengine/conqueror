@@ -84,6 +84,26 @@ def png_stats(path: Path):
     return width, height, mean, max(0.0, total2 / max(count, 1) - mean * mean) ** 0.5
 
 
+def boot(udid):
+    # After the simulator's Metal host had crashed, the restarted simulator once never finished booting and the wait took the CI step's whole 90
+    # minutes (CI 51711195257): the wait ends after 7 minutes, the simulator service is restarted and it is tried once more
+    for last in (False, True):
+        sh(["xcrun", "simctl", "boot", udid], check=False)
+        cmd = ["xcrun", "simctl", "bootstatus", udid, "-b"]
+        log("$ " + " ".join(cmd))
+        try:
+            if subprocess.run(cmd, capture_output=True, text=True, timeout=420).returncode == 0:
+                return
+            log("bootstatus failed")
+        except subprocess.TimeoutExpired:
+            log("the simulator did not finish booting in 7 minutes")
+        if last:
+            sys.exit("the iOS Simulator does not boot")
+        sh(["xcrun", "simctl", "shutdown", udid], check=False)
+        sh(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], check=False)
+        time.sleep(5)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("app", type=Path)
@@ -102,8 +122,7 @@ def main():
     device = phones[-1]
     udid = device["udid"]
     log(f"Simulator: {device['name']} ({udid})")
-    sh(["xcrun", "simctl", "boot", udid], check=False)
-    sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
+    boot(udid)
     sh(["xcrun", "simctl", "install", udid, args.app])
     # The game left by the previous step is closed: the test game uses the simulator's GPU server (SimMetalHost) alone
     for other in args.close:
@@ -157,8 +176,7 @@ def main():
         # The simulator starts afresh: once its own home screen had gone down together with the Metal host, and the second launch was refused ("The
         # system shell probably crashed", CI 51656032270)
         sh(["xcrun", "simctl", "shutdown", udid], check=False)
-        sh(["xcrun", "simctl", "boot", udid], check=False)
-        sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
+        boot(udid)
         ok, alive, logs = attempt()
     if not ok:
         print("\n".join(logs.splitlines()[-120:]))
