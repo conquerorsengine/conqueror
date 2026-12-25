@@ -45,6 +45,9 @@ namespace Conqueror::MtlGL
         id<MTLTexture> Image = nil;
         id<MTLTexture> View = nil;                       // the sampling view (the defined levels)
         int ViewLevels = 0;
+        // Depth: a copy for the draws whose shader reads the depth they test (soft particles, water); valid while the versions are equal
+        id<MTLTexture> DepthCopy = nil;
+        uint64_t DepthVersion = 1, DepthCopyVersion = 0;
         // Compute (307): when bound as a storage image it is recreated with MTLTextureUsageShaderWrite; level / layer views
         bool StorageCapable = false;
         std::unordered_map<uint32_t, id<MTLTexture>> LevelViews;
@@ -323,7 +326,7 @@ namespace Conqueror::MtlGL
     void BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter);
 
     void EndRendering();
-    bool EnsureRendering();
+    bool EnsureRendering(const Program* reader = nullptr);   // reader: the program of the draw (it may read the bound depth)
     void Draw(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex);
     void ClearCurrent(GLbitfield mask);
 

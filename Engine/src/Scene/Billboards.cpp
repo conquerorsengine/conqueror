@@ -1,4 +1,5 @@
 #include "Billboards.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PassSplit.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
@@ -172,6 +173,7 @@ namespace Conqueror
         struct DepthAndBlend
         {
             GLboolean DepthTest, Blend, Cull, DepthMask;
+            DrawBufferGuard ColourOnly{ 0x1 };   // the billboard shader writes the colour only
             DepthAndBlend()
             {
                 DepthTest = glIsEnabled(GL_DEPTH_TEST);
@@ -186,8 +188,6 @@ namespace Conqueror
                 if (Cull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
                 glDepthMask(DepthMask);
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-                for (GLuint i = 1; i < 4; ++i)
-                    glColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                 glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             }
         };
@@ -253,8 +253,6 @@ namespace Conqueror
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
             glDisable(GL_CULL_FACE);
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             Shader& sh = *S().BillboardShader;
             sh.Bind();
             sh.SetMat4("u_ViewProjection", camera.Projection * camera.View);
@@ -298,8 +296,6 @@ namespace Conqueror
             DepthAndBlend restore;
             glDisable(GL_CULL_FACE);
             glDepthMask(GL_FALSE);
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             Shader& sh = *st.BillboardShader;
             sh.Bind();
 
@@ -477,8 +473,6 @@ namespace Conqueror
                     q->Pending = true;
                 }
                 glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-                for (GLuint i = 1; i < 4; ++i)
-                    glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
             }
 
             // Flare elements: screen space (NDC), no depth test

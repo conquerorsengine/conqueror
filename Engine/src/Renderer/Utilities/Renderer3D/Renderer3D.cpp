@@ -3388,10 +3388,8 @@ namespace Conqueror
         glViewport(vp[0], vp[1], vp[2], vp[3]);
 
         UploadFrameData();
-        // No writes into extra colour targets like the entity ID (so the selection buffer is not
-        // broken)
-        for (GLuint i = 1; i < 4; ++i)
-            glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        // No writes into the other colour targets (normals, GI, the entity ID: the selection buffer is not broken)
+        DrawBufferGuard colourOnly(0x1);
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
         GLboolean depthMask;
         glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
@@ -3435,8 +3433,6 @@ namespace Conqueror
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         if (depthTest) glEnable(GL_DEPTH_TEST);
         glDepthMask(depthMask);
-        for (GLuint i = 1; i < 4; ++i)
-            glColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     }
 
     void Renderer3D::DrawCube(const glm::mat4& transform, std::shared_ptr<Material> material) { DrawMeshInternal(s_CubeMesh, transform, material, false, false); }

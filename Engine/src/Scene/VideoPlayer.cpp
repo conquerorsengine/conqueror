@@ -12,6 +12,7 @@
 #include "Core/Project/Project.h"
 #include "Core/Audio/AudioEngine.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/RHI/Texture.h"
 #include "Renderer/RHI/Shader.h"
 
@@ -753,8 +754,7 @@ namespace Conqueror
                 glDepthMask(GL_FALSE);
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-                for (GLuint i = 1; i < 4; ++i)
-                    glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+                DrawBufferGuard colourOnly(0x1);   // the plane's shader writes the colour only
                 s_PlaneShader->Bind();
                 it->second->Texture->Bind(0);
                 s_PlaneShader->SetInt("u_Texture", 0);
@@ -762,8 +762,6 @@ namespace Conqueror
                 glBindVertexArray(s_PlaneVao);
                 glDrawArrays(GL_TRIANGLES, 0, 3);
                 glBindVertexArray(0);
-                for (GLuint i = 1; i < 4; ++i)
-                    glColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                 glDepthMask(depthMask);
                 if (depthTest) glEnable(GL_DEPTH_TEST);
                 if (!blend) glDisable(GL_BLEND);

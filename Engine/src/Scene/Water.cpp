@@ -1,4 +1,5 @@
 #include "Water.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PassSplit.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
@@ -85,12 +86,12 @@ namespace Conqueror
             glCreateBuffers(1, &g.Vbo);
             glNamedBufferStorage(g.Vbo, (GLsizeiptr)(v.size() * sizeof(float)), v.data(), 0);
             glCreateBuffers(1, &g.Ibo);
+            glVertexArrayElementBuffer(g.Vao, g.Ibo);   // before the data: a WebGL 2 buffer whose data came through another target can never be an index buffer
             glNamedBufferStorage(g.Ibo, (GLsizeiptr)(idx.size() * sizeof(uint32_t)), idx.data(), 0);
             glVertexArrayVertexBuffer(g.Vao, 0, g.Vbo, 0, 2 * sizeof(float));
             glEnableVertexArrayAttrib(g.Vao, 0);
             glVertexArrayAttribFormat(g.Vao, 0, 2, GL_FLOAT, GL_FALSE, 0);
             glVertexArrayAttribBinding(g.Vao, 0, 0);
-            glVertexArrayElementBuffer(g.Vao, g.Ibo);
             g.Count = (GLsizei)idx.size();
             return g;
         }
@@ -211,6 +212,7 @@ namespace Conqueror
             GLboolean blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
             GLboolean depthMask = GL_TRUE;
             glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+            DrawBufferGuard colourOnly(0x1);   // the water shader writes the colour only
             for (auto e : view)
             {
                 if (!scene.IsEntityActive(e))

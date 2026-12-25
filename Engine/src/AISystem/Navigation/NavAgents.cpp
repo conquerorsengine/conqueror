@@ -3,6 +3,7 @@
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Scene/Components.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/RHI/Shader.h"
 #include "Core/Logging/Log.h"
 #include "Core/Project/ProjectSettings.h"
@@ -457,15 +458,12 @@ namespace Conqueror
             glDepthFunc(GL_LEQUAL);
             glDepthMask(GL_FALSE);
             glDisable(GL_CULL_FACE);
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            DrawBufferGuard colourOnly(0x1);   // the debug shader writes the colour only
             d.DebugShader->Bind();
             d.DebugShader->SetMat4("u_ViewProjection", viewProjection);
             glBindVertexArray(d.Vao);
             glDrawArrays(GL_TRIANGLES, 0, d.Count);
             glBindVertexArray(0);
-            for (GLuint i = 1; i < 4; ++i)
-                glColorMaski(i, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glDepthMask(depthMask);
             if (!blend) glDisable(GL_BLEND);
             if (!depthTest) glDisable(GL_DEPTH_TEST);

@@ -552,6 +552,8 @@ namespace Conqueror
         RenderTarget m_Reactive;                      // the TAA reactive mask (R8): the pixels covered by particles
         uint32_t m_ReactiveFramebuffer = 0;           // colour: m_Reactive, depth: the scene depth (read-only)
         bool m_ReactiveUsed = false;                  // drawn into the mask this frame (cleared on the first draw)
+        std::shared_ptr<Framebuffer> m_SceneDepthCopy; // OpenGL ES / WebGL 2: the scene depth for soft particles and water (GetCurrentSceneDepth)
+        bool m_SceneDepthCopied = false;              // copied for this view
         // 397: separate translucency (BeginParticleTranslucency): the scene colour before the first and after the last particle draw, the
         // reactive mask before the particles (water / moving transparent meshes) and TAA's input without the particles' contribution
         RenderTarget m_TranslucencyBefore, m_TranslucencyAfter, m_ReactiveBeforeParticles, m_TAAOpaqueInput;
