@@ -1,0 +1,15 @@
+# template: ar
+timeout 900
+wait 40
+focus Game
+wait 5
+play
+wait 60
+screenshot {work}/zz_ar_60.png
+wait 60
+screenshot {work}/zz_ar_120.png
+wait 180
+screenshot {work}/zz_ar_300.png
+wait 5
+stop
+quit

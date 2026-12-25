@@ -658,7 +658,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         if (!ind && (count <= 0 || instances <= 0))
             return;
         Program* p = GetProgram(c.S.Program);
-        if (!p || !p->Linked || p->IsCompute)
+        if (!p || !p->Linked || p->IsCompute || core.Skips(p->Label))
             return;
         if (c.S.CullFace && c.S.CullMode == GL_FRONT_AND_BACK && ToTopologyClass(mode) == MTLPrimitiveTopologyClassTriangle)
             return;
@@ -1239,7 +1239,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         auto& c = Ctx();
         auto& core = Core::Get();
         Program* p = GetProgram(c.S.Program);
-        if (!p || !p->Linked || !p->IsCompute || !p->ComputePipeline)
+        if (!p || !p->Linked || !p->IsCompute || !p->ComputePipeline || core.Skips(p->Label))
             return;
         const uint64_t frame = core.FrameSerial();
         EndRendering();
