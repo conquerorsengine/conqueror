@@ -257,6 +257,10 @@ if(CQ_ENABLE_JOLT AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JoltPhysics/Build/CMake
         # Android (API < 29) uses emulated TLS; at link time Jolt's ThinLTO objects produced native TLS and
         # clashed with the engine's emulated TLS references (ProfileThread::sInstance)
         set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+    elseif(OHOS OR CMAKE_SYSTEM_NAME MATCHES "NetBSD|OpenBSD")
+        # Jolt tests whether the compiler can optimise at link time and prints a notice either way: on HarmonyOS (it can, set below) the test project
+        # loads the SDK's toolchain file, which names an old CMake; the BSD compilers cannot
+        set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
     endif()
     # The rest of the project uses /MD (the dynamic CRT); Jolt's default /MT gives LNK2038
     set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -272,6 +276,11 @@ if(CQ_ENABLE_JOLT AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/JoltPhysics/Build/CMake
         endforeach()
     endif()
     add_subdirectory(JoltPhysics/Build)
+    if(OHOS)
+        set_target_properties(Jolt PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON INTERPROCEDURAL_OPTIMIZATION_DISTRIBUTION ON)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+        target_compile_definitions(Jolt PUBLIC alloca=__builtin_alloca)   # as for ImGuizmo above; its headers use it too
+    endif()
     # MinGW GCC: Jolt's -Werror treats the Windows API function pointer casts as errors
     if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(Jolt PRIVATE -Wno-cast-function-type)
