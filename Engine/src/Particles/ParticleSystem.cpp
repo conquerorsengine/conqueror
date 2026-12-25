@@ -1,4 +1,5 @@
 #include "ParticleSystem.h"
+#include "Renderer/PassSplit.h"
 #include "Core/Assets/SimpleAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Logging/Log.h"
@@ -543,6 +544,7 @@ namespace Conqueror
         glBindVertexArray(r.VAO);
         shader->SetInt("u_ReactivePass", 0);
         PostProcessStack::NoteTranslucentDraw();   // 397: the scene colour before the first particle (separate translucency)
+        PassSplit::BeforeDraw();
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
         // TAA reactive mask: particles move every frame and write no depth or motion flag. The pixels they cover are written
         // into a separate mask (the largest coverage), and TAA does not trust the history only at those pixels. Without the
@@ -553,6 +555,7 @@ namespace Conqueror
             shader->SetInt("u_ReactivePass", 1);
             glBlendEquation(GL_MAX);
             glBlendFunc(GL_ONE, GL_ONE);
+            PassSplit::BeforeDraw();
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
             glBlendEquation(GL_FUNC_ADD);
             shader->SetInt("u_ReactivePass", 0);
@@ -579,6 +582,7 @@ namespace Conqueror
         {
             shader->SetInt("u_ReactivePass", 1);
             glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+            PassSplit::BeforeDraw();
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)r.Instances.size());
             shader->SetInt("u_ReactivePass", 0);
             PostProcessStack::EndTransmittanceDraw();
@@ -656,12 +660,14 @@ namespace Conqueror
         glBindVertexArray(s_GpuVAO);
         shader->SetInt("u_ReactivePass", 0);
         PostProcessStack::NoteTranslucentDraw();
+        PassSplit::BeforeDraw();
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)count);
         if (PostProcessStack::BeginReactiveDraw())
         {
             shader->SetInt("u_ReactivePass", 1);
             glBlendEquation(GL_MAX);
             glBlendFunc(GL_ONE, GL_ONE);
+            PassSplit::BeforeDraw();
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)count);
             glBlendEquation(GL_FUNC_ADD);
             shader->SetInt("u_ReactivePass", 0);
@@ -673,6 +679,7 @@ namespace Conqueror
         {
             shader->SetInt("u_ReactivePass", 1);
             glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+            PassSplit::BeforeDraw();
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)count);
             shader->SetInt("u_ReactivePass", 0);
             PostProcessStack::EndTransmittanceDraw();

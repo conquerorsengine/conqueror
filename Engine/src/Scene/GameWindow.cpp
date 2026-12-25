@@ -1,4 +1,5 @@
 #include "GameWindow.h"
+#include "Renderer/PassSplit.h"
 
 #include "Core/Application.h"
 #include "Core/Logging/Log.h"
@@ -65,6 +66,7 @@ namespace Conqueror
                 glfwMakeContextCurrent(main);
             }
             glfwDestroyWindow(win);
+            PassSplit::AddSharedContext(-1);
             w.Handle = nullptr;
             w.Open = false;
             w.Focused = false;
@@ -98,6 +100,7 @@ namespace Conqueror
             glGenVertexArrays(1, &w.VertexArray);
             glfwMakeContextCurrent(main);
             w.Handle = win;
+            PassSplit::AddSharedContext(1);
             w.Open = true;
             w.AppliedTitle = w.Title;
             w.AppliedSize = glm::vec2((float)width, (float)height);

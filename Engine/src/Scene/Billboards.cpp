@@ -1,4 +1,5 @@
 #include "Billboards.h"
+#include "Renderer/PassSplit.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Scene/Components.h"
@@ -109,6 +110,7 @@ namespace Conqueror
                 return;
             Upload(verts);
             glBindVertexArray(S().Vao);
+            PassSplit::BeforeDraw();
             glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size());
             glBindVertexArray(0);
         }
@@ -465,6 +467,7 @@ namespace Conqueror
                         glBindVertexArray(st.Vao);
                         for (int i = 0; i < q->Count; ++i)
                         {
+                            PassSplit::BeforeDraw();
                             glBeginQuery(GL_ANY_SAMPLES_PASSED, q->Query[i]);
                             glDrawArrays(GL_TRIANGLES, i * 6, 6);
                             glEndQuery(GL_ANY_SAMPLES_PASSED);

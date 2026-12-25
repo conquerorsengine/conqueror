@@ -1,4 +1,5 @@
 #include "OpenGLRendererAPI.h"
+#include "Renderer/PassSplit.h"
 #include "Core/Base/Base.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/RHI/VertexArray.h"
@@ -100,12 +101,14 @@ namespace Conqueror
     {
         vertexArray->Bind();
         uint32_t count = indexCount ? indexCount : vertexArray->GetIndexBuffer()->GetCount();
+        PassSplit::BeforeDraw();
         glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
     }
 
     void OpenGLRendererAPI::DrawLines(const std::shared_ptr<VertexArray>& vertexArray, uint32_t vertexCount)
     {
         vertexArray->Bind();
+        PassSplit::BeforeDraw();
         glDrawArrays(GL_LINES, 0, vertexCount);
     }
 

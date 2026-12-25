@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include "Renderer/PassSplit.h"
 #include "OpenGLShader.h"
 #include "GLProfile.h"
 #include "Core/Logging/Log.h"
@@ -479,6 +480,7 @@ namespace Conqueror
         ClearShaderFailure(m_Name);
         m_RendererID = program;
         m_UniformLocationCache.clear();
+        PassSplit::Unsettle();
         return true;
     }
 

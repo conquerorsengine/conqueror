@@ -1,0 +1,110 @@
+# template: fps
+# Liste 1 item 8 (and 370, 319: cubes / stairs / the pistol see-through for a moment, also without a setting change): Mesa's threaded context submits the
+# GPU commands by itself after every 20th batch, often in the middle of the scene pass, and on radeonsi the new command buffer did not wait for the
+# pixels of the previous one: its draws did not see the depth of the draws before and walls / the floor were drawn over the pyramid, the stairs or
+# the pistol. The engine now closes the batches itself between two draws and waits once at the start of each (r.PassSplit, Renderer/PassSplit.h). The
+# protection of the frames after a target change is off here (r.RebuildSync 0), so only the new one works: 40 switches between EQAA and TAA, where the
+# GPU still draws the previous picture. The largest number of pixels of the pyramid region changing by more than 40 levels between two frames: a clean
+# switch changes a few dozen (11 measured), a broken frame thousands (before: 23213 and 23172 in two runs). On a driver without the fault the test
+# passes before and after
+timeout 900
+wait 40
+entity move Player -2 0.9 5.5
+focus Game
+cvar r.RebuildSync 0
+play
+wait 30
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -4
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+wait 200
+record_start png fixed fps=60 out={work}/passplit
+wait 20
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+cvar r.AntiAliasing 8
+wait 12
+cvar r.AntiAliasing 3
+wait 16
+record_stop
+wait 5
+image_seq_changes {work}/passplit 20 580 380 120 660 330 diff 40 max 2000
+stop
+wait 5
+quit

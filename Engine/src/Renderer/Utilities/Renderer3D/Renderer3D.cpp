@@ -1,5 +1,6 @@
 #include <functional>
 #include "Core/Time/TimeManager.h"
+#include "Renderer/PassSplit.h"
 #include "Renderer3D.h"
 #include "ClusterMesh.h"
 #include "Renderer/PostProcess.h"
@@ -2667,6 +2668,7 @@ namespace Conqueror
         BindInstanceAttributesVAO(vao, instanceBuffer);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commandBuffer);
         glBindBuffer(GL_PARAMETER_BUFFER, countBuffer);
+        PassSplit::BeforeDraw();
         glMultiDrawElementsIndirectCount(GL_TRIANGLES, GL_UNSIGNED_INT, nullptr, (GLintptr)countOffset, (GLsizei)maxDraws, 0);
         glBindBuffer(GL_PARAMETER_BUFFER, 0);
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
@@ -3019,6 +3021,7 @@ namespace Conqueror
         if (s->Wireframe)
             glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         BindInstanceAttributes(*mesh, instanceBuffer, firstInstance);
+        PassSplit::BeforeDraw();
         glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)mesh->GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)instanceCount);
         UnbindInstanceAttributes(*mesh);
         shader->SetInt("u_Instanced", 0);
@@ -3281,6 +3284,7 @@ namespace Conqueror
             if (d.Texture)
                 d.Texture->Bind(1);
             s_CubeMesh->Bind();
+            PassSplit::BeforeDraw();
             glDrawElements(GL_TRIANGLES, (GLsizei)s_CubeMesh->GetIndexCount(), GL_UNSIGNED_INT, nullptr);
         }
 

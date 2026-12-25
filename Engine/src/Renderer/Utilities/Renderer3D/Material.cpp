@@ -2,6 +2,7 @@
 #include "Material.h"
 #include "MaterialAsset.h"
 #include "Renderer/ExtraTextures.h"
+#include "Renderer/PassSplit.h"
 #include "Core/Assets/SimpleAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <glad/glad.h>
@@ -173,6 +174,18 @@ namespace Conqueror
             m_BlackTexture->Bind(5);
             shader->SetInt(CQ_UNIFORM("u_EmissionMap"), 5);
             shader->SetInt(CQ_UNIFORM("u_UseEmissionMap"), 0);
+        }
+
+        // The same program and textures as the last bound material: the driver has less to record (PassSplit)
+        {
+            const Texture2D* used[6] = { AlbedoMap ? AlbedoMap.get() : m_WhiteTexture.get(), NormalMap ? NormalMap.get() : m_DefaultNormalMap.get(),
+                                         MetallicMap ? MetallicMap.get() : m_WhiteTexture.get(), RoughnessMap ? RoughnessMap.get() : m_WhiteTexture.get(),
+                                         AOMap ? AOMap.get() : m_WhiteTexture.get(), EmissionMap ? EmissionMap.get() : m_BlackTexture.get() };
+            static const Texture2D* s_Used[6] = {};
+            static const Shader* s_Program = nullptr;
+            PassSplit::KeepsTextures(s_Program == shader.get() && !MaterialShader && std::equal(used, used + 6, s_Used));
+            std::copy(used, used + 6, s_Used);
+            s_Program = shader.get();
         }
 
         // ── General uniform overrides ────────────────────────────────

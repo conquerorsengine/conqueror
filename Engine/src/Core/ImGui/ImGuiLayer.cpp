@@ -1,4 +1,5 @@
 #include "ImGuiLayer.h"
+#include "Renderer/PassSplit.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 #include "Core/Application.h"
 #include "Core/Events/ApplicationEvent.h"
@@ -406,6 +407,11 @@ namespace Conqueror
         {
             GLFWwindow* backup_current_context = glfwGetCurrentContext();
             ImGui::UpdatePlatformWindows();
+            // Floating editor windows have their own OpenGL contexts that share this one's objects
+            static int s_Floating = 0;
+            const int floating = ImGui::GetPlatformIO().Viewports.Size - 1;
+            PassSplit::AddSharedContext(floating - s_Floating);
+            s_Floating = floating;
             // Panels moved into a separate window accept file drops too
             for (ImGuiViewport* vp : ImGui::GetPlatformIO().Viewports)
                 if (vp != ImGui::GetMainViewport() && vp->PlatformHandle)

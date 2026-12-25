@@ -1,4 +1,5 @@
 #include "ClusterMesh.h"
+#include "Renderer/PassSplit.h"
 #include "MeshSimplifier.h"
 #include "Renderer/RHI/VertexArray.h"
 #include "Core/Logging/Log.h"
@@ -491,6 +492,7 @@ namespace Conqueror
             s_Offsets.push_back((const void*)(uintptr_t)(c.IndexOffset * sizeof(uint32_t)));
             triangles += c.IndexCount / 3;
         }
+        PassSplit::BeforeDraw();
         if (glMultiDrawElements)
             glMultiDrawElements(GL_TRIANGLES, s_Counts.data(), GL_UNSIGNED_INT, s_Offsets.data(), (GLsizei)s_Counts.size());
         else

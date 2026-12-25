@@ -1,4 +1,5 @@
 #include "ClusterRenderer.h"
+#include "Renderer/PassSplit.h"
 #include "ClusterMesh.h"
 #include "Renderer3D.h"
 #include "Material.h"
@@ -752,6 +753,7 @@ void main()
                 Renderer3D::BindInstanceAttributesVAO((uint32_t)vao, s.InstanceBuf);
                 glBindBuffer(GL_DRAW_INDIRECT_BUFFER, b.P->Commands);
                 glBindBuffer(GL_PARAMETER_BUFFER, s.CounterBuf);
+                PassSplit::BeforeDraw();
                 glMultiDrawElementsIndirectCount(GL_TRIANGLES, GL_UNSIGNED_INT, nullptr,
                                                  (GLintptr)((batchIndex * kCountersPerBatch + slot) * 4), (GLsizei)b.P->Capacity, 0);
                 glBindBuffer(GL_PARAMETER_BUFFER, 0);

@@ -1,4 +1,5 @@
 #include "Water.h"
+#include "Renderer/PassSplit.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Scene/Components.h"
@@ -256,6 +257,7 @@ namespace Conqueror
                 glDepthMask(GL_FALSE);
                 const Grid& g = GridOf(res);
                 glBindVertexArray(g.Vao);
+                PassSplit::BeforeDraw();
                 glDrawElements(GL_TRIANGLES, g.Count, GL_UNSIGNED_INT, nullptr);
                 // TAA: the waves change every frame; the reactive mask (little trust in the history). In a multisampled scene the
                 // mask has no depth test: it would also mark the land in front of a wide water surface, so it is not written there
@@ -265,6 +267,7 @@ namespace Conqueror
                     sh->SetInt("u_ReactivePass", 1);
                     glBlendEquation(GL_MAX);
                     glBlendFunc(GL_ONE, GL_ONE);
+                    PassSplit::BeforeDraw();
                     glDrawElements(GL_TRIANGLES, g.Count, GL_UNSIGNED_INT, nullptr);
                     glBlendEquation(GL_FUNC_ADD);
                     sh->SetInt("u_ReactivePass", 0);

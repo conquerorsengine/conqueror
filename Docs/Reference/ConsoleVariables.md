@@ -60,6 +60,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite` | `1` | Virtual Geometry: 1 GPU-driven clusters (LOD, frustum and occlusion culling on the GPU, instances batched), 0 CPU selection |
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
+| `r.PassSplit` | `-1` | The engine ends the scene pass's GPU command buffers itself and waits once for the pixels before each (radeonsi submits them in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
 | `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |

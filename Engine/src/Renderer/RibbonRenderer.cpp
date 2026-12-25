@@ -1,4 +1,5 @@
 #include "RibbonRenderer.h"
+#include "Renderer/PassSplit.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RHI/Shader.h"
@@ -160,6 +161,7 @@ namespace Conqueror
         glDisable(GL_CULL_FACE);
         glDepthMask(GL_FALSE);
         glBindVertexArray(st->VAO);
+        PassSplit::BeforeDraw();
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)st->Vertices.size());
         glBindVertexArray(0);
         glDepthMask(depthMask);

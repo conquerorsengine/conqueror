@@ -1,4 +1,5 @@
 #include "Core/Audio/AudioRandomContainer.h"
+#include "Renderer/PassSplit.h"
 #include "AISystem/BehaviorTree/BehaviorTreeAsset.h"
 #include "Scene/AssetRuntime.h"
 #include "Scene/Foliage.h"
@@ -3524,6 +3525,7 @@ namespace Conqueror
         // are sorted far to near in EndScene
         Profiling::FrameProfiler::BeginSample("Render.Opaque", Profiling::Category::Rendering);
         Profiling::FrameProfiler::BeginGPUSample("Opaque");
+        PassSplit::Begin();   // until PostProcessStack::EndScene
 
         // Meshes
         auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();

@@ -1,0 +1,195 @@
+# template: fps
+# Liste 1 items 8 / 319: objects vanished for one frame in the still Viewport, without any setting change (the user's screenshots: the pyramid, the
+# stairs and the pistol see-through). Selecting a file in the Content Browser changes the number of GPU batches of a frame, so Mesa's threaded context
+# submitted the commands in the middle of the scene pass in some frames, and the floor was drawn over the pyramid and the ramps (Renderer/PassSplit.h).
+# Thirteen pictures of the still Viewport against the first one: before, four of them had 1.6 to 4.0 % of the pixels changed, now at most 0.001 %.
+# On a driver without the fault the test passes before and after
+timeout 400
+wait_until 3000 layout_settled
+bundle copy Assets/Weapons/Audio/bolt.wav Assets/Mix/a_00.wav
+bundle copy Assets/Prototype/WorldGrid.png Assets/Mix/b_00.png
+bundle copy Assets/Weapons/Audio/kill.wav Assets/Mix/c_00.wav
+wait 60
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_00.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_01.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_02.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_03.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_04.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_05.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_06.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_07.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_08.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_09.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_10.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_11.png
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+content select Assets/Mix/a_00.wav
+wait 6
+content select Assets/Mix/c_00.wav
+wait 6
+screenshot {work}/still_12.png
+wait 30
+image_diff {work}/still_00.png {work}/still_01.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_02.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_03.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_04.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_05.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_06.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_07.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_08.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_09.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_10.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_11.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+image_diff {work}/still_00.png {work}/still_12.png 0.22 0.23 0.74 0.72 max% 1 diff 8
+quit

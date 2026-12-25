@@ -1,4 +1,5 @@
 #include "Core/Time/TimeManager.h"
+#include "Renderer/PassSplit.h"
 #include <sstream>
 #include <fstream>
 #include <filesystem>
@@ -515,6 +516,7 @@ namespace Conqueror
             m_HasAlbedo == wantAlbedo && m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk)
             return;
 
+        PassSplit::Unsettle();
         // The scene targets are being rebuilt (the size, sample count or attachments changed): the temporal histories belong to the old
         // targets and all restart. They used to be reset only when the size changed: when an attachment / sample count changed at the same
         // size, the TAA, SSGI and cloud histories counted as valid and could read old contents not matching the new targets
@@ -902,6 +904,7 @@ namespace Conqueror
 
     void PostProcessStack::BeginScene(uint32_t width, uint32_t height)
     {
+        PassSplit::End();   // a view without post-processing drawn before this one leaves it open
         // 390: the same view drawn again in the same application frame (the warm-up draws after a temporal restart, a redraw at a new
         // size, the disocclusion warm-up): the commands of the previous drawing are sent to the GPU first (glFlush, no wait). In the
         // warm-up at Play (16 back-to-back draws of the Viewport in one frame) AMD Polaris (radeonsi, Mesa 25.3) sometimes reprojected the
@@ -1810,6 +1813,7 @@ namespace Conqueror
 
     void PostProcessStack::EndScene()
     {
+        PassSplit::End();
         ++m_PoolClock;
         if (!m_TargetPool.empty() || !m_ScenePool.empty() || !m_CoveragePool.empty())
             TrimTargetPools(false);
