@@ -30,6 +30,8 @@ uniform sampler2D u_Reactive;   // > 0.15: an uncovered area, particles, a movin
 uniform int u_HasReactive = 0;
 uniform sampler2D u_Velocity;   // the object velocity buffer (internal resolution; x >= 5000 a pixel without velocity, w > 1.5 an uncovered / new area)
 uniform int u_HasVelocity = 0;
+uniform sampler2D u_MotionTiles; // MotionTiles.cqsh: r an object velocity or a mark near the pixel, g a depth edge possible
+uniform int u_HasMotionTiles = 0;
 uniform int u_Hold = 0;         // 1: the camera is still, the state valid, the light unchanged
 // 358: the light changed in this frame (muzzle flash) and the upscaler's output after it is clean (TAAU, C++): the state waits briefly
 // (12 frames of the upscaler's own output) before averaging again. It used to restart from this frame's output, and after the flash the
@@ -101,15 +103,19 @@ void main()
             return;
         }
     }
+    // Nothing of the 5x5 below in this tile: its reads are skipped (the same result)
+    vec2 tile = u_HasMotionTiles == 1 ? texelFetch(u_MotionTiles, ivec2(v_UV * vec2(textureSize(u_Depth, 0))) / 4, 0).rg : vec2(1.0);
+    bool velocityNear = u_HasVelocity == 1 && tile.r > 0.5;
+    int radius = u_HasReactive == 1 || u_ShadowBoxCount > 0 || velocityNear || tile.g > 0.5 ? 2 : -3;
     float zMin = 1e30, zMax = 0.0;
     bool inShadowBox = false;
     bool vacatedMark = false;   // the old place of a deleted / hidden object (w = 2, no object velocity)
-    for (int y = -2; y <= 2; ++y)
-        for (int x = -2; x <= 2; ++x)
+    for (int y = -2; y <= radius; ++y)
+        for (int x = -2; x <= radius; ++x)
         {
             vec2 uv = v_UV + vec2(x, y) * u_Texel;
             bool moving = u_HasReactive == 1 && texture(u_Reactive, uv).r > 0.15;
-            if (u_HasVelocity == 1)
+            if (velocityNear)
             {
                 // Near a moving object (the edge of a dragged cube, 287) and the area it uncovers / that newly appears (w = 2 / 3, even
                 // without object velocity); a sub-pixel physics jitter (below a quarter pixel) does not count

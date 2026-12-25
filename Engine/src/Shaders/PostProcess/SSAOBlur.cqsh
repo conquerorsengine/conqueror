@@ -20,6 +20,7 @@ void main()
 #version 450 core
 
 #include "Include/AOUpsample.glsl"
+#include "Include/GatherCompat.glsl"
 
 layout(location = 0) out float FragAO;
 in vec2 v_UV;
@@ -57,11 +58,68 @@ float DepthAt(ivec2 t, ivec2 hsz, ivec2 fsz)
     return d >= 1.0 ? -1.0 : AOViewDepth(d, u_NearFar);
 }
 
+// The filter's width at a pixel: wider near a moving box
+float SpatialScale(ivec2 c, ivec2 hsz, ivec2 fsz)
+{
+    if (u_MovingBoxCount <= 0)
+        return u_SpatialScale;
+    ivec2 ft = AOSourceTexel(c, hsz, fsz);
+    float d = texelFetch(u_Depth, ft, 0).r;
+    vec4 wp = u_InvViewProj * vec4((vec2(ft) + 0.5) / vec2(fsz) * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    float near = 1.0 - smoothstep(0.5 * u_AOReach, u_AOReach, MovingBoxDistance(wp.xyz / wp.w));
+    return mix(u_SpatialScale, u_WideScale, near);
+}
+
+// AO at the depth's own resolution (the default): the 5x5 texels of both textures with nine textureGathers each (2x2 texels per read) instead of 25 + 5 and 25 single
+// reads, and one exp per texel instead of two; the same texels, weights and sums as below
+float BlurFullResolution(ivec2 c, vec2 size)
+{
+    vec4 z[9];
+    for (int k = 0; k < 9; ++k)
+    {
+        // The block's texels: x = (0, 1), y = (1, 1), z = (1, 0), w = (0, 0) from its lower left one
+        vec4 d = textureGather(u_Depth, (vec2(c + ivec2(k % 3, k / 3) * 2 - 2) + 1.0) / size);
+        z[k] = mix(vec4(AOViewDepth(d.x, u_NearFar), AOViewDepth(d.y, u_NearFar), AOViewDepth(d.z, u_NearFar), AOViewDepth(d.w, u_NearFar)), vec4(-1.0), greaterThanEqual(d, vec4(1.0)));
+    }
+    float zc = z[4].w;
+    if (zc < 0.0)
+        return 1.0;
+    // The surface's slope on screen: the smaller difference of the two sides (at an edge the other surface is not looked at)
+    float zl = z[3].z, zr = z[4].z, zb = z[1].x, zt = z[4].x;
+    float dl = zl < 0.0 ? 1e9 : zc - zl, dr = zr < 0.0 ? 1e9 : zr - zc;
+    float db = zb < 0.0 ? 1e9 : zc - zb, dt = zt < 0.0 ? 1e9 : zt - zc;
+    float gx = abs(dl) < abs(dr) ? dl : dr, gy = abs(db) < abs(dt) ? db : dt;
+    if (abs(gx) > 1e8) gx = 0.0;
+    if (abs(gy) > 1e8) gy = 0.0;
+    float itol = 1.0 / (0.02 * zc + 0.02), fall = -0.22 * SpatialScale(c, ivec2(size), ivec2(size));
+    float sum = 0.0, wsum = 0.0;
+    for (int k = 0; k < 9; ++k)
+    {
+        ivec2 b = ivec2(k % 3, k / 3) * 2 - 2;
+        vec4 a = textureGather(u_AO, (vec2(c + b) + 1.0) / size);
+        vec4 x = vec4(b.x) + vec4(0.0, 1.0, 1.0, 0.0), y = vec4(b.y) + vec4(1.0, 1.0, 0.0, 0.0);
+        vec4 rel = (z[k] - (zc + gx * x + gy * y)) * itol;
+        vec4 w = exp(fall * (x * x + y * y) - rel * rel);
+        // Not the sky and inside the 5x5 (the last blocks reach to 3)
+        w = mix(w, vec4(0.0), lessThan(z[k], vec4(0.0)));
+        if (b.x == 2) w.yz = vec2(0.0);
+        if (b.y == 2) w.xy = vec2(0.0);
+        sum += dot(a, w);
+        wsum += dot(w, vec4(1.0));
+    }
+    return wsum > 1e-5 ? sum / wsum : texelFetch(u_AO, c, 0).r;
+}
+
 void main()
 {
     ivec2 hsz = textureSize(u_AO, 0);
     ivec2 fsz = textureSize(u_Depth, 0);
     ivec2 c = ivec2(gl_FragCoord.xy);
+    if (hsz == fsz)
+    {
+        FragAO = BlurFullResolution(c, vec2(hsz));
+        return;
+    }
     float zc = DepthAt(c, hsz, fsz);
     if (zc < 0.0)
     {
@@ -81,15 +139,7 @@ void main()
         if (abs(gx) > 1e8) gx = 0.0;
         if (abs(gy) > 1e8) gy = 0.0;
     }
-    float spatial = u_SpatialScale;
-    if (u_MovingBoxCount > 0)
-    {
-        ivec2 ft = AOSourceTexel(c, hsz, fsz);
-        float d = texelFetch(u_Depth, ft, 0).r;
-        vec4 wp = u_InvViewProj * vec4((vec2(ft) + 0.5) / vec2(fsz) * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-        float near = 1.0 - smoothstep(0.5 * u_AOReach, u_AOReach, MovingBoxDistance(wp.xyz / wp.w));
-        spatial = mix(u_SpatialScale, u_WideScale, near);
-    }
+    float spatial = SpatialScale(c, hsz, fsz);
     float tol = 0.02 * zc + 0.02;
     float sum = 0.0;
     float wsum = 0.0;

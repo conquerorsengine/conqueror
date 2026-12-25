@@ -1,8 +1,9 @@
 // TAAU (TAA + NIS / FSR 1 / CAS ...): the fragment stage of TAAU.cqsh, TAAUStill.cqsh and TAAUMove.cqsh
 layout(location = 0) out vec4 FragColor;
-// OWN-1: loop bounds through a uniform (1): the driver cannot unroll the loops and start all their texture reads at once; unrolled,
-// TAAU needed all 256 vector registers (one wave per SIMD, nothing hides the reads' latency)
-uniform int u_LoopOne = 1;
+// OWN-1: loop bounds are n * cqLoopOne, 1 in every frame but not known to the compiler: unrolled, a loop starts all its texture reads at once and TAAU
+// needed all 256 vector registers (one wave per SIMD, nothing hides the reads' latency). A texture's size (set in main) instead of a uniform: radeonsi
+// also makes a variant of a program with the uniforms of loop bounds and ifs replaced by their values, and unrolled the loops there
+int cqLoopOne = 1;
 // Direct3D (the translation layers DxGL / D12GL, CQ_EXPLICIT_LOD 1): every texture() of this file reads LOD 0 explicitly. The HLSL compiler (FXC) has to
 // unroll a loop that holds a read needing derivatives and cannot do it when the bound is a uniform (error X3511 on Windows in 0.58.0: the TAA
 // shaders did not link). The textures read here are render targets without mip levels, so the result is the same
@@ -26,6 +27,8 @@ uniform int u_HistoryCarry = 0;  // 386: the history was scaled from the previou
 uniform sampler2D u_Depth;      // depth at the internal resolution
 uniform sampler2D u_Velocity;   // object velocities (xy uv; x > 5000: none)
 uniform int u_HasVelocity = 0;
+uniform sampler2D u_MotionTiles;   // MotionTiles.cqsh (4x4 internal pixels and three around them): r an object velocity or a mark there
+uniform int u_HasMotionTiles = 0;
 uniform int u_HasMotionFlag = 0;   // u_InternalMask's b is set (an opaque object moving this frame)
 uniform int u_HistoryValid = 0;
 uniform int u_CameraStill = 0;
@@ -49,8 +52,8 @@ uniform int u_ShadowBoxCount = 0;
 uniform sampler2D u_FogDelta;     // 367: display-space change of this frame's internal samples from the previous camera's distance fog
 uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera moves)
 // OWN-1: compiled three times. TAAU.cqsh: everything; TAAUStill.cqsh / TAAUMove.cqsh: a frame without any of the events below (the debug
-// view, a light change, particles / water in the reactive mask, a resized history, the first frame of a stop, a widening field of view, the
-// fog difference of a moving camera) with the camera still / moving, the events and the stillness folded in at compile time (the uniforms stay
+// view, a light change, particles / water in the reactive mask, a resized history, the first frame of a stop, a widening field of view) with the
+// camera still / moving, the events and the stillness folded in at compile time (the uniforms stay
 // declared for the C++ side). On GCN the full program used 128 registers (2 waves per SIMD) and 36 KB of code; the still one uses 84 (3 waves)
 // and 12 KB, the moving one 27 KB (the GPU's 32 KB instruction cache)
 #ifdef CQ_TAAU_QUIET
@@ -61,7 +64,9 @@ uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera m
 #define u_SettleReset 0
 #define u_MinifyHold 0
 #define u_HasReactive 0
+#if CQ_TAAU_CAMERA_STILL   // while moving the distance fog's difference comes with nearly every frame: it stays in the moving program
 #define u_HasFogDelta 0
+#endif
 #define u_CameraStill CQ_TAAU_CAMERA_STILL
 #endif
 // 386 / 361: the internal-resolution masks (MovingShadowMask.cqsh, RGBA8): r the moving shadow volume, g the reactive mask, b an opaque
@@ -111,8 +116,8 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, vec2 inSize, out float occW
     vec2 pp = prevUV * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
     float dmax = 0.0;
-    for (int j = 0; j <= 1 * u_LoopOne; ++j)
-    for (int i = 0; i <= 1 * u_LoopOne; ++i)
+    for (int j = 0; j <= 1 * cqLoopOne; ++j)
+    for (int i = 0; i <= 1 * cqLoopOne; ++i)
         dmax = max(dmax, texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r);
     occW = ViewW(prevUV, dmax);
     if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
@@ -154,7 +159,7 @@ vec3 SampleHistoryLanczos(vec2 uv)
     vec2 base = floor(pos);
     vec2 f = pos - base;
     float wx[6], wy[6];
-    for (int i = 0; i < 6 * u_LoopOne; ++i)
+    for (int i = 0; i < 6 * cqLoopOne; ++i)
     {
         wx[i] = Lanczos3(float(i - 2) - f.x);
         wy[i] = Lanczos3(float(i - 2) - f.y);
@@ -163,8 +168,8 @@ vec3 SampleHistoryLanczos(vec2 uv)
     float wsum = 0.0;
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
     ivec2 b = ivec2(base);
-    for (int j = 0; j < 6 * u_LoopOne; ++j)
-    for (int i = 0; i < 6 * u_LoopOne; ++i)
+    for (int j = 0; j < 6 * cqLoopOne; ++j)
+    for (int i = 0; i < 6 * cqLoopOne; ++i)
     {
         vec3 t = max(texelFetch(u_History, clamp(b + ivec2(i - 2, j - 2), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
         float w = wx[i] * wy[j];
@@ -234,7 +239,7 @@ bool SurfaceHistory(float dist, bool sky, out vec3 color)
     ivec2 p0 = ivec2(floor(pp));
     float best = 1e9;
     bool found = false;
-    for (int k = 0; k < 4 * u_LoopOne; ++k)
+    for (int k = 0; k < 4 * cqLoopOne; ++k)
     {
         ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
         vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -267,8 +272,8 @@ vec3 CurrentCatmullRom(vec2 inPos, ivec2 inMax)
     ivec2 ib = ivec2(b);
     vec3 sum = vec3(0.0);
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
-    for (int j = 0; j < 4 * u_LoopOne; ++j)
-        for (int i = 0; i < 4 * u_LoopOne; ++i)
+    for (int j = 0; j < 4 * cqLoopOne; ++j)
+        for (int i = 0; i < 4 * cqLoopOne; ++i)
         {
             vec3 c = max(texelFetch(u_Current, clamp(ib + ivec2(i - 1, j - 1), ivec2(0), inMax), 0).rgb, vec3(0.0));
             sum += c * (wx[i] * wy[j]);
@@ -302,6 +307,14 @@ vec3 MixLight(vec3 a, vec3 b, float t)
 
 void main()
 {
+#ifdef CQ_TAAU_QUIET
+    // As a minimum with 1 the compiler still knows the longest run: it unrolls the loop but keeps its exits, the reads stay one after the other (the
+    // moving program 3.85 -> 3.6 ms, the still one 2.05 -> 1.8 on an RX 580)
+    cqLoopOne = min(textureSize(u_Depth, 0).x, 1);
+#else
+    // The full program has no registers left for that (4.4 against 7.3 ms)
+    cqLoopOne = textureSize(u_Depth, 0).x > 0 ? 1 : 0;
+#endif
     ShadowOut = 0.0;
     vec2 inSize = 1.0 / u_InTexel;
     ivec2 inMax = ivec2(inSize) - 1;
@@ -339,6 +352,8 @@ void main()
     // colours of its own surface
     ivec2 cTex = clamp(base, ivec2(0), inMax);
     float cDepth = texelFetch(u_Depth, cTex, 0).r;
+    // No object velocity and no mark of the motion vector pass around this pixel (MotionTiles.cqsh, the usual case): the velocity buffer is not read
+    bool velocityNear = u_HasVelocity == 1 && (u_HasMotionTiles == 0 || texelFetch(u_MotionTiles, cTex / 4, 0).r > 0.5);
     vec2 cUV = (vec2(cTex) + 0.5) * u_InTexel;
     float cW = ViewW(cUV, cDepth);
     // 334: the output pixel's exact depth: the nearest / farthest surface of its samples (1e30:
@@ -363,8 +378,8 @@ void main()
     // instance) the exact depth is not used (the pixel's colour as before)
     bool exactOk = exactActive;
     vec2 exactWide = exactActive ? texelFetch(u_ExactWide, outPix, 0).rg : vec2(0.0);
-    for (int y = -1; y <= 1 * u_LoopOne; ++y)
-    for (int x = -1; x <= 1 * u_LoopOne; ++x)
+    for (int y = -1; y <= 1 * cqLoopOne; ++y)
+    for (int x = -1; x <= 1 * cqLoopOne; ++x)
     {
         ivec2 t = clamp(base + ivec2(x, y), ivec2(0), inMax);
         vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
@@ -531,13 +546,13 @@ void main()
     {
         float tolR = erAll.y <= erAll.x * 1.02 + 0.02 ? min(0.03 * erAll.x + 0.02, (erAll.y - erAll.x) * 3.75 + 0.003 * erAll.x + 0.01)
                                                       : 0.004 * erAll.x + 0.02;
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
+        for (int k = 0; k < 9 * cqLoopOne; ++k)
             nearRep = nearRep || (wz[k] < 1e8 && abs(wz[k] - erAll.x) < tolR);
     }
     bool thinGap = false;
-    for (int k = 0; k < 3 * u_LoopOne; ++k)
+    for (int k = 0; k < 3 * cqLoopOne; ++k)
     {
-        for (int axis = 0; axis < 2 * u_LoopOne; ++axis)
+        for (int axis = 0; axis < 2 * cqLoopOne; ++axis)
         {
             float a = axis == 0 ? wz[k * 3] : wz[k];
             float m = axis == 0 ? wz[k * 3 + 1] : wz[3 + k];
@@ -552,7 +567,7 @@ void main()
     // exact velocity is behind the nearest static sample by the contact margin (it is not passing behind a static object) the edge's
     // history is taken with the object's motion (the same as native TAA)
     bool closestMoved = false;   // 352: 309 changed the nearest sample (ExactFill's history sample was not taken with this reprojection)
-    if (u_HasVelocity == 1 && movDepth < 1.0 && closest < movDepth)
+    if (velocityNear && movDepth < 1.0 && closest < movDepth)
     {
         vec4 sv = texelFetch(u_Velocity, closestTex, 0);
         vec4 mv = texelFetch(u_Velocity, movTex, 0);
@@ -578,7 +593,7 @@ void main()
         velocity = vec2(0.0);
     bool objectVelocity = false;
     bool exactObject = false;   // the history is tracked with the moving object's exact velocity (the object itself or its edge)
-    if (u_HasVelocity == 1)
+    if (velocityNear)
     {
         vec4 ov = texelFetch(u_Velocity, closestTex, 0);
         if (ov.x < 5000.0)
@@ -634,7 +649,7 @@ void main()
     {
         bool nr[8];
         const ivec2 axisOff[8] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1), ivec2(0, -1), ivec2(2, 0), ivec2(-2, 0), ivec2(0, -2), ivec2(0, 2));
-        for (int k = 0; k < 8 * u_LoopOne; ++k)
+        for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
             float ad = texelFetch(u_Depth, t, 0).r;
@@ -676,7 +691,7 @@ void main()
                 ivec2 p0 = ivec2(floor(pp));
                 vec2 pf = pp - vec2(p0);
                 float surfaceShare = 0.0;   // sky pixel: the surface share in the previous frame within the history's bilinear footprint
-                for (int k = 0; k < 4 * u_LoopOne; ++k)
+                for (int k = 0; k < 4 * cqLoopOne; ++k)
                 {
                     ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                     vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -702,7 +717,7 @@ void main()
                 {
                     float bestW = 0.0, bestD = 0.0;
                     ivec2 bestQ = p0;
-                    for (int k = 0; k < 4 * u_LoopOne; ++k)
+                    for (int k = 0; k < 4 * cqLoopOne; ++k)
                     {
                         ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                         vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -728,7 +743,7 @@ void main()
                             vec2 auv = v_UV - (nuv - quv);
                             ivec2 esz = textureSize(u_ExactRange, 0);
                             ivec2 np = ivec2(floor(nuv * vec2(esz)));
-                            for (int k = 0; k < 9 * u_LoopOne; ++k)
+                            for (int k = 0; k < 9 * cqLoopOne; ++k)
                             {
                                 vec2 er = texelFetch(u_ExactRange, clamp(np + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), esz - 1), 0).rg;
                                 movedConfirmed = movedConfirmed || (er.x < 1e29 && sn.w >= er.x * 0.97 - 0.02 && sn.w <= er.y * 1.03 + 0.02);
@@ -736,7 +751,7 @@ void main()
                             vec2 ap = auv * vec2(psz) - 0.5;
                             ivec2 a0 = ivec2(floor(ap));
                             vec2 af = ap - vec2(a0);
-                            for (int k = 0; k < 4 * u_LoopOne; ++k)
+                            for (int k = 0; k < 4 * cqLoopOne; ++k)
                             {
                                 ivec2 q = clamp(a0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
                                 vec2 rr = texelFetch(u_ExactPrevRange, q, 0).rg;
@@ -764,7 +779,9 @@ void main()
     // Disocclusion: the place of its own point in the previous frame with its own motion (not the motion of the nearest depth: a
     // background pixel at a cube's edge took the cube's motion and pulled its history from the cube, and a blue trail stayed behind
     // the cube while walking sideways)
-    bool revealed = false;
+    // With the exact depth's answer (exactTrack) none of the test below is needed
+    bool revealed = exactTrack && !exactValid;
+    if (!exactTrack)
     {
         vec4 cWorld = u_InvViewProj * vec4(cUV * 2.0 - 1.0, cDepth * 2.0 - 1.0, 1.0);
         cWorld /= cWorld.w;
@@ -772,7 +789,7 @@ void main()
         vec2 cNow = cUV - u_JitterUV;
         vec2 cPrevUV = cPrev.xy / cPrev.w * 0.5 + 0.5;
         float cPrevW = cPrev.w;
-        if (u_HasVelocity == 1)
+        if (velocityNear)
         {
             vec4 ov = texelFetch(u_Velocity, cTex, 0);
             if (ov.x < 5000.0)
@@ -795,7 +812,7 @@ void main()
         // pixel was dropped depended on the internal resolution's steps, the top edge of the wall looked serrated like a raw internal
         // resolution staircase while walking sideways (staircase residue 0.29 px; native TAA 0.11, FSR 2 0.12)
         // The sky beyond the band (the occluder far away) and a non-sky background (335: the wall the pyramid uncovers) as before
-        revealed = exactTrack ? !exactValid : (shiftPx >= 1.0 && !occluderAdjacent);
+        revealed = shiftPx >= 1.0 && !occluderAdjacent;
         // 335: a background pixel at the edge of a front face (its own surface is not the nearest surface; except a thin gap) takes its
         // history with its own surface's motion too (like the disocclusion test). Taking it with the nearest surface's motion brought the
         // history from the front face's old place, i.e. from the front face's colour: while running sideways fast, blue lines and the old
@@ -803,7 +820,7 @@ void main()
         // Only when the two motions differ by at least 1 internal pixel (the velocity the disocclusion test sees): with slower parallax
         // (jumping) no disocclusion is seen, and the history taken with its own motion falls on the front face's old place; the nearest
         // surface's motion gives the same point right beside the edge
-        if (!exactTrack && !onClosestSurface && !enclosedGap && !occluderAdjacent && u_CameraStill == 0 && cPrev.w > 0.0 && length(((cNow - cPrevUV) - velocity) * inSize) >= 1.0)
+        if (!onClosestSurface && !enclosedGap && !occluderAdjacent && u_CameraStill == 0 && cPrev.w > 0.0 && length(((cNow - cPrevUV) - velocity) * inSize) >= 1.0)
         {
             vec2 ownPrev = v_UV - (cNow - cPrevUV);
             if (all(greaterThanEqual(ownPrev, vec2(0.0))) && all(lessThanEqual(ownPrev, vec2(1.0))))
@@ -819,7 +836,7 @@ void main()
     // colour: it is dropped, the accumulation starts from scratch. With TAA + NIS (TAAU), when a hit target lifted, line-by-line trails
     // of the board's edges stayed on the wall behind it
     bool vacated = false;
-    if (u_HasVelocity == 1)
+    if (velocityNear)
     {
         ivec2 vsz = textureSize(u_Velocity, 0);
         ivec2 vc = clamp(ivec2((vec2(cTex) + 0.5) * u_InTexel * vec2(vsz)), ivec2(0), vsz - 1);
@@ -850,7 +867,7 @@ void main()
     if (u_ShadowBoxCount > 0)
     {
         shadowNow = 0.0;
-        for (int i = 0; i < 9 * u_LoopOne; ++i)
+        for (int i = 0; i < 9 * cqLoopOne; ++i)
         {
             vec4 mk = texelFetch(u_InternalMask, clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax), 0);
             movingShadow = movingShadow || mk.r > 0.5;
@@ -866,7 +883,8 @@ void main()
     // pixels these two paths close. A thin gap (between the cubes: surrounded on both sides by the nearest surface, i.e. by front faces
     // at the same distance) slides with the front faces and does not count as parallax even if its inside looks deep
     float parallaxPx = 0.0;
-    if (closest < 1.0 && farthest > closest && !objectVelocity && u_CameraStill == 0)
+    const bool exactConfirmed = exactTrack && exactValid;   // the history's surface is confirmed: the parallax of the 3x3 is not asked for
+    if (closest < 1.0 && farthest > closest && !objectVelocity && u_CameraStill == 0 && !exactConfirmed)
     {
         vec2 farUV = (vec2(farTex) + 0.5) * u_InTexel;
         vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farthest * 2.0 - 1.0, 1.0);
@@ -879,7 +897,7 @@ void main()
         float cwN = ViewW(closestUV, closest);
         bool nr[8];
         const ivec2 axisOff[8] = ivec2[](ivec2(-1, 0), ivec2(1, 0), ivec2(0, 1), ivec2(0, -1), ivec2(2, 0), ivec2(-2, 0), ivec2(0, -2), ivec2(0, 2));
-        for (int k = 0; k < 8 * u_LoopOne; ++k)
+        for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
             float ad = texelFetch(u_Depth, t, 0).r;
@@ -893,8 +911,8 @@ void main()
     // If the previous frame's depth at the place the history comes from does not match the expected distance (the history belongs to
     // another surface: an opening / closing edge) the history is not trusted (native TAA does the same check with the depth kept in
     // the history). It is enough for one of the previous depth's 2x2 footprint to match (the jitter position difference)
-    bool historyDepthOk = true;
-    if (u_HasPrevDepth == 1 && u_CameraStill == 0 && !objectVelocity && closest < 1.0 && prevClip.w > 0.0)
+    bool historyDepthOk = !exactTrack || exactValid;   // the exact depth instead of the previous frame's internal-resolution depth
+    if (!exactTrack && u_HasPrevDepth == 1 && u_CameraStill == 0 && !objectVelocity && closest < 1.0 && prevClip.w > 0.0)
     {
         ivec2 psz = textureSize(u_PrevDepth, 0);
         vec2 pp = prevUV * vec2(psz) - 0.5;
@@ -904,7 +922,7 @@ void main()
         float slopeW = farthest > closest ? 0.5 * (ViewW((vec2(farTex) + 0.5) * u_InTexel, farthest) - curW) : 0.0;
         float tolW = 0.03 * prevClip.w + 0.02 + 1.5 * slopeW;
         historyDepthOk = false;
-        for (int k = 0; k < 4 * u_LoopOne; ++k)
+        for (int k = 0; k < 4 * cqLoopOne; ++k)
         {
             ivec2 pt = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
             float pd = texelFetch(u_PrevDepth, pt, 0).r;
@@ -912,9 +930,7 @@ void main()
             historyDepthOk = historyDepthOk || abs(pw - prevClip.w) < tolW;
         }
     }
-    if (exactTrack)
-        historyDepthOk = exactValid;   // the exact depth (instead of the previous frame's internal-resolution depth)
-    bool parallaxEdge = parallaxPx >= 0.06 && !(exactTrack && exactValid);
+    bool parallaxEdge = parallaxPx >= 0.06;
     bool velAmbiguous = parallaxEdge || !historyDepthOk;
     // 352: ExactFill's Lanczos-3 sample, if the history's place was computed the same as its (tracking with the exact depth or the camera
     // motion of the nearest depth); otherwise Catmull-Rom
@@ -931,13 +947,13 @@ void main()
     {
         float fogTarget[2] = float[2](exactOk && exactMixed ? min(dF, 1e9) : (exactTrack ? (exactSky ? 1e9 : exactW) : -1.0), min(dN, 1e9));
         vec3 fogD[2] = vec3[2](texelFetch(u_FogDelta, closestTex, 0).rgb, vec3(0.0));
-        for (int g = 0; g < 2 * u_LoopOne; ++g)
+        for (int g = 0; g < 2 * cqLoopOne; ++g)
         {
             if (fogTarget[g] < 0.0 || (g == 1 && !(exactOk && exactMixed)))
                 continue;
             float best = 1e30;
             int bestK = 4;
-            for (int k = 0; k < 9 * u_LoopOne; ++k)
+            for (int k = 0; k < 9 * cqLoopOne; ++k)
             {
                 float e = abs(wz[k] - fogTarget[g]);
                 if (e < best)
@@ -966,7 +982,7 @@ void main()
     {
         vec2 hp = prevUV * outSize - 0.5;
         ivec2 h0 = clamp(ivec2(floor(hp)), ivec2(0), ivec2(outSize) - 1);
-        for (int k = 0; k < 4 * u_LoopOne; ++k)
+        for (int k = 0; k < 4 * cqLoopOne; ++k)
             movedBefore = movedBefore || (u_HistoryCarry == 0 && texelFetch(u_History, clamp(h0 + ivec2(k & 1, k >> 1), ivec2(0), ivec2(outSize) - 1), 0).a >= 4095.5);
     }
     float stateBefore = mod(stateRaw, 4096.0);
@@ -981,7 +997,7 @@ void main()
     // as particles, the flicker hold kept it, and in rapid fire crescent / arc trails stayed on the ceiling
     float reactiveNow = 0.0;
     if (u_HasReactive == 1)
-        for (int k = 0; k < 9 * u_LoopOne; ++k)
+        for (int k = 0; k < 9 * cqLoopOne; ++k)
             reactiveNow = max(reactiveNow, texelFetch(u_InternalMask, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).g);
     bool reactive = reactiveNow > 0.003;
     // 361: history of a sliding thin object: of the camera reprojection and its 8 neighbours, the previous-frame pixel with the largest share
@@ -1007,7 +1023,7 @@ void main()
             ivec2 p0 = ivec2(floor(pp + 0.5));
             float bestS = -9.0, bestShown = 0.0, bestShare = 1.0;
             ivec2 bestQ = p0;
-            for (int k = 0; k < 9 * u_LoopOne; ++k)
+            for (int k = 0; k < 9 * cqLoopOne; ++k)
             {
                 ivec2 q = p0 + ivec2(k % 3 - 1, k / 3 - 1);
                 if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, psz - 1)))
@@ -1175,7 +1191,7 @@ void main()
         ivec2 psz = textureSize(u_ExactPrevRange, 0);
         vec2 pp = prevUV * vec2(psz);
         float nearMin = 1e30, farMax = 0.0;
-        for (int k = 0; k < 5 * u_LoopOne; ++k)
+        for (int k = 0; k < 5 * cqLoopOne; ++k)
         {
             vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
             vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
@@ -1404,8 +1420,8 @@ void main()
         // this frame's jittered samples hit or missed moved the difference by a third of the gap's contrast from frame to frame, and the
         // gaps between the cubes blinked under the smoke (the smoke itself is soft; a 5x5 mean keeps it)
         vec3 histMean = vec3(0.0), curMean5 = vec3(0.0);
-        for (int y = -2; y <= 2 * u_LoopOne; ++y)
-            for (int x = -2; x <= 2 * u_LoopOne; ++x)
+        for (int y = -2; y <= 2 * cqLoopOne; ++y)
+            for (int x = -2; x <= 2 * cqLoopOne; ++x)
             {
                 histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
                 curMean5 += RGBToYCoCg(max(texelFetch(u_Current, clamp(base + ivec2(x, y), ivec2(0), inMax), 0).rgb, vec3(0.0)));
@@ -1425,8 +1441,8 @@ void main()
     else if (lightFrozen)
     {
         vec3 histMean = vec3(0.0);
-        for (int y = -1; y <= 1 * u_LoopOne; ++y)
-            for (int x = -1; x <= 1 * u_LoopOne; ++x)
+        for (int y = -1; y <= 1 * cqLoopOne; ++y)
+            for (int x = -1; x <= 1 * cqLoopOne; ++x)
                 histMean += RGBToYCoCg(max(texture(u_History, histFoot + vec2(x, y) * u_InTexel).rgb, vec3(0.0)));
         histMean /= 9.0;
         DisplayOut = vec4(max(YCoCgToRGB(RGBToYCoCg(historyBeforeClamp) + mean - histMean), vec3(0.0)), FragColor.a);

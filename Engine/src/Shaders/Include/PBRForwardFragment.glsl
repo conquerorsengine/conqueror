@@ -210,54 +210,41 @@ void main()
     // Unlit: fully rough in the G-buffer so screen-space reflections / GI are not added to this
     // surface
     bool unlit = surface.ShadingModel == 4;
-    CQ_GBufferNormal = u_RenderMode == 2 ? vec4(0.0) : vec4(CQ_OctEncode(surface.Normal), unlit ? 1.0 : surface.Roughness, 2.0 + u_MotionFlag + clamp(surface.Metallic, 0.0, 1.0));
-    CQ_GBufferAlbedo = u_RenderMode == 2 ? vec4(0.0) : vec4(surface.Albedo * (1.0 - surface.Metallic), surface.AO);
     CQ_GBufferShadow = 1.0;   // the shading (below) writes the sun shadow; lit in the debug / unlit path
     CQ_GBufferIndirect = u_RenderMode == 2 ? vec4(0.0) : vec4(0.0, 0.0, 0.0, 1.0);
 
     // Editor debug views
     int debugView = CQ_Frame.DebugParams.x;
     if (debugView == 1)
-    {
         FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, 1.0));
-        return;
-    }
-    if (debugView == 2)
-    {
+    else if (debugView == 2)
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(surface.Normal * 0.5 + 0.5), 1.0));
-        return;
-    }
-    if (debugView == 3)
-    {
-        surface.Albedo = vec3(0.75);
-        surface.Metallic = 0.0;
-        surface.Emission = vec3(0.0);
-    }
     else if (debugView == 4)
-    {
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(vec3(surface.Metallic, surface.Roughness, 0.0)), 1.0));
-        return;
-    }
     else if (debugView == 5)
-    {
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(vec3(surface.AO)), 1.0));
-        return;
-    }
     else if (debugView == 6 || debugView == 7)
-    {
         // 318: separate greyscale Metallic / Roughness (the raw value on screen: 0.75 roughness is
         // grey 191)
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(vec3(debugView == 6 ? surface.Metallic : surface.Roughness)), 1.0));
-        return;
+    else if (unlit && debugView == 0)
+        FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, surface.Alpha));
+    else
+    {
+        CQ_Surface shaded = surface;
+        if (debugView == 3)
+        {
+            shaded.Albedo = vec3(0.75);
+            shaded.Metallic = 0.0;
+            shaded.Emission = vec3(0.0);
+        }
+        FragColor = CQ_FinalizeOutput(CQ_ShadeSurface(shaded));
+        CQ_GBufferShadow = g_CQSunShadow;
+        if (u_RenderMode != 2)
+            CQ_GBufferIndirect = vec4(g_CQIndirect, 1.0);
     }
 
-    if (unlit && debugView == 0)
-    {
-        FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, surface.Alpha));
-        return;
-    }
-    FragColor = CQ_FinalizeOutput(CQ_ShadeSurface(surface));
-    CQ_GBufferShadow = g_CQSunShadow;
-    if (u_RenderMode != 2)
-        CQ_GBufferIndirect = vec4(g_CQIndirect, 1.0);
+    // After the shading: before it, these eight values would take eight of the shader's registers at its peak (Lighting.glsl)
+    CQ_GBufferNormal = u_RenderMode == 2 ? vec4(0.0) : vec4(CQ_OctEncode(surface.Normal), unlit ? 1.0 : surface.Roughness, 2.0 + u_MotionFlag + clamp(surface.Metallic, 0.0, 1.0));
+    CQ_GBufferAlbedo = u_RenderMode == 2 ? vec4(0.0) : vec4(surface.Albedo * (1.0 - surface.Metallic), surface.AO);
 }

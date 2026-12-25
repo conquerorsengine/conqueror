@@ -231,6 +231,10 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
     if (quality == 0)
         return receiver > texture(u_ShadowMap, clamp(center, rectMin, rectMax)).r ? 0.0 : 1.0;
 
+    // The 16 reads of each loop below run in two groups of 8: all 16 at once need more registers than the rest of the shader (fewer pixels are then shaded
+    // at the same time), one after the other they wait for each other. loopOne: 1, not known to the compiler, which would otherwise join the groups again
+    int loopOne = min(textureSize(u_ShadowMap, 0).x, 1);
+
     // Rotate the Poisson disk per pixel -> fine noise instead of banding
     float angle = InterleavedGradientNoise(pixel) * 6.2831853;
     float ca = cos(angle), sa = sin(angle);
@@ -246,15 +250,15 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
         mat2 search = mat2(rot[0] * searchRadius, rot[1] * searchRadius);
         float blockerSum = 0.0;
         float blockers = 0.0;
-        for (int i = 0; i < 16; ++i)
+        for (int k = 0; k < 16 * loopOne; k += 8)
         {
-            vec2 uv = clamp(center + search * CQ_POISSON16[i], rectMin, rectMax);
-            float d = texture(u_ShadowMap, uv).r;
-            if (d < receiver)
-            {
-                blockerSum += d;
-                blockers += 1.0;
-            }
+#define CQ_BLOCKER_READ(i) texture(u_ShadowMap, clamp(center + search * CQ_POISSON16[k + i], rectMin, rectMax)).r
+            vec4 a = vec4(CQ_BLOCKER_READ(0), CQ_BLOCKER_READ(1), CQ_BLOCKER_READ(2), CQ_BLOCKER_READ(3));
+            vec4 b = vec4(CQ_BLOCKER_READ(4), CQ_BLOCKER_READ(5), CQ_BLOCKER_READ(6), CQ_BLOCKER_READ(7));
+            vec4 inA = vec4(lessThan(a, vec4(receiver))), inB = vec4(lessThan(b, vec4(receiver)));
+            blockerSum += dot(a, inA) + dot(b, inB);
+            blockers += dot(inA + inB, vec4(1.0));
+#undef CQ_BLOCKER_READ
         }
         if (blockers < 1.0)
             return 1.0;
@@ -265,10 +269,13 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
 
     float lit = 0.0;
     mat2 disk = mat2(rot[0] * radiusTexels * atlasTexel, rot[1] * radiusTexels * atlasTexel);
-    for (int i = 0; i < 16; ++i)
+    for (int k = 0; k < 16 * loopOne; k += 8)
     {
-        vec2 uv = clamp(center + disk * CQ_POISSON16[i], rectMin, rectMax);
-        lit += receiver > texture(u_ShadowMap, uv).r ? 0.0 : 1.0;
+#define CQ_SHADOW_READ(i) texture(u_ShadowMap, clamp(center + disk * CQ_POISSON16[k + i], rectMin, rectMax)).r
+        vec4 a = vec4(CQ_SHADOW_READ(0), CQ_SHADOW_READ(1), CQ_SHADOW_READ(2), CQ_SHADOW_READ(3));
+        vec4 b = vec4(CQ_SHADOW_READ(4), CQ_SHADOW_READ(5), CQ_SHADOW_READ(6), CQ_SHADOW_READ(7));
+        lit += 8.0 - dot(vec4(lessThan(a, vec4(receiver))) + vec4(lessThan(b, vec4(receiver))), vec4(1.0));
+#undef CQ_SHADOW_READ
     }
     return lit / 16.0;
 }
@@ -412,13 +419,11 @@ vec3 CQ_SpecularEnvironment(vec3 R, float roughness, vec3 worldPos)
     }
     sky = sky * g_CQSkySpecularVisibility + g_CQGISpecularFill;
 
-    int probeCount = CQ_Frame.FeatureFlags.w;
+    int probeCount = min(CQ_Frame.FeatureFlags.w, CQ_MAX_REFLECTION_PROBES);
     vec3 result = sky;
     float bestWeight = 0.0;
-    for (int i = 0; i < CQ_MAX_REFLECTION_PROBES; ++i)
+    for (int i = 0; i < probeCount; ++i)
     {
-        if (i >= probeCount)
-            break;
         vec3 bmin = u_ProbeBoxMin[i].xyz;
         vec3 bmax = u_ProbeBoxMax[i].xyz;
         float blend = max(u_ProbeBoxMin[i].w, 1e-3);
@@ -440,6 +445,16 @@ vec3 CQ_SpecularEnvironment(vec3 R, float roughness, vec3 worldPos)
 
 // ---------------------------------------------------------------- APV
 
+#ifndef CQ_TEXTURE_BUDGET_16
+// The squared distance to a light probe; far away for an invalid one and past the last
+float CQ_APVDistance(int p, vec3 worldPos)
+{
+    vec4 pd = texelFetch(u_APVPositionTex, ivec2(min(p, u_APVNumProbes - 1), 0), 0);
+    vec3 dv = pd.xyz - worldPos;
+    return p < u_APVNumProbes && pd.a >= 0.5 ? dot(dv, dv) : 1e30;
+}
+#endif
+
 // Light probes (Adaptive Probe Volume + Light Probe Group): the weighted SH of the nearest 8 valid probes. The probes carry all indirect
 // light including the sky (convolved with the cosine lobe, divided by π; the same scale as CQ_EvaluateSH). found: was a usable probe
 // found
@@ -456,26 +471,28 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
     // "indexable" registers, which every pixel of the surface pays for on Intel's integrated GPUs, with or without probes in the scene
     vec4 DA = vec4(1e20), DB = vec4(1e20);
     ivec4 IA = ivec4(-1), IB = ivec4(-1);
-    for (int p = 0; p < u_APVNumProbes; ++p)
+    // Four probes per step: read one at a time, every read waited for the one before it
+    for (int first = 0; first < u_APVNumProbes; first += 4)
     {
-        vec4 pd = texelFetch(u_APVPositionTex, ivec2(p, 0), 0);
-        if (pd.a < 0.5)
-            continue;
-        vec3 dv = pd.xyz - worldPos;
-        float d = dot(dv, dv);
-        if (d < DB.w)
+        vec4 near4 = vec4(CQ_APVDistance(first, worldPos), CQ_APVDistance(first + 1, worldPos), CQ_APVDistance(first + 2, worldPos), CQ_APVDistance(first + 3, worldPos));
+        for (int p = first; p < first + 4; ++p)
         {
-            // Every place keeps its probe when that one is nearer; the first that is not takes the new probe, the ones after it their neighbour's
-            vec4 dPrevA = vec4(-1.0, DA.xyz), dPrevB = vec4(DA.w, DB.xyz);
-            ivec4 iPrevA = ivec4(-1, IA.xyz), iPrevB = ivec4(IA.w, IB.xyz);
-            bvec4 keepA = lessThanEqual(DA, vec4(d)), keepB = lessThanEqual(DB, vec4(d));
-            bvec4 hereA = lessThanEqual(dPrevA, vec4(d)), hereB = lessThanEqual(dPrevB, vec4(d));
-            DA = mix(mix(dPrevA, vec4(d), hereA), DA, keepA);
-            DB = mix(mix(dPrevB, vec4(d), hereB), DB, keepB);
-            IA = ivec4(keepA.x ? IA.x : hereA.x ? p : iPrevA.x, keepA.y ? IA.y : hereA.y ? p : iPrevA.y,
-                       keepA.z ? IA.z : hereA.z ? p : iPrevA.z, keepA.w ? IA.w : hereA.w ? p : iPrevA.w);
-            IB = ivec4(keepB.x ? IB.x : hereB.x ? p : iPrevB.x, keepB.y ? IB.y : hereB.y ? p : iPrevB.y,
-                       keepB.z ? IB.z : hereB.z ? p : iPrevB.z, keepB.w ? IB.w : hereB.w ? p : iPrevB.w);
+            float d = near4.x;
+            near4 = near4.yzww;
+            if (d < DB.w)
+            {
+                // Every place keeps its probe when that one is nearer; the first that is not takes the new probe, the ones after it their neighbour's
+                vec4 dPrevA = vec4(-1.0, DA.xyz), dPrevB = vec4(DA.w, DB.xyz);
+                ivec4 iPrevA = ivec4(-1, IA.xyz), iPrevB = ivec4(IA.w, IB.xyz);
+                bvec4 keepA = lessThanEqual(DA, vec4(d)), keepB = lessThanEqual(DB, vec4(d));
+                bvec4 hereA = lessThanEqual(dPrevA, vec4(d)), hereB = lessThanEqual(dPrevB, vec4(d));
+                DA = mix(mix(dPrevA, vec4(d), hereA), DA, keepA);
+                DB = mix(mix(dPrevB, vec4(d), hereB), DB, keepB);
+                IA = ivec4(keepA.x ? IA.x : hereA.x ? p : iPrevA.x, keepA.y ? IA.y : hereA.y ? p : iPrevA.y,
+                           keepA.z ? IA.z : hereA.z ? p : iPrevA.z, keepA.w ? IA.w : hereA.w ? p : iPrevA.w);
+                IB = ivec4(keepB.x ? IB.x : hereB.x ? p : iPrevB.x, keepB.y ? IB.y : hereB.y ? p : iPrevB.y,
+                           keepB.z ? IB.z : hereB.z ? p : iPrevB.z, keepB.w ? IB.w : hereB.w ? p : iPrevB.w);
+            }
         }
     }
 
@@ -485,6 +502,7 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
     float basisC = 0.546274 * (n.x * n.x - n.y * n.y);
     vec3 r = vec3(0.0);
     float total = 0.0;
+    int loopOne = min(u_APVNumProbes, 1);
     for (int i = 0; i < 8; ++i)
     {
         int probe = IA.x;
@@ -495,11 +513,14 @@ vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
         DB = DB.yzww;
         if (probe < 0)
             break;   // (the empty places are at the end)
-        vec3 sum = texelFetch(u_APVSHTex, ivec2(0, probe), 0).rgb * basisA.x + texelFetch(u_APVSHTex, ivec2(1, probe), 0).rgb * basisA.y
-                 + texelFetch(u_APVSHTex, ivec2(2, probe), 0).rgb * basisA.z + texelFetch(u_APVSHTex, ivec2(3, probe), 0).rgb * basisA.w
-                 + texelFetch(u_APVSHTex, ivec2(4, probe), 0).rgb * basisB.x + texelFetch(u_APVSHTex, ivec2(5, probe), 0).rgb * basisB.y
-                 + texelFetch(u_APVSHTex, ivec2(6, probe), 0).rgb * basisB.z + texelFetch(u_APVSHTex, ivec2(7, probe), 0).rgb * basisB.w
-                 + texelFetch(u_APVSHTex, ivec2(8, probe), 0).rgb * basisC;
+        // Three reads at a time (loopOne: 1, not known to the compiler): the nine at once were the shader's largest use of registers
+        vec3 sum = vec3(0.0), basis = basisA.xyz;
+        for (int c = 0; c < 9 * loopOne; c += 3)
+        {
+            sum += texelFetch(u_APVSHTex, ivec2(c, probe), 0).rgb * basis.x + texelFetch(u_APVSHTex, ivec2(c + 1, probe), 0).rgb * basis.y
+                 + texelFetch(u_APVSHTex, ivec2(c + 2, probe), 0).rgb * basis.z;
+            basis = c == 0 ? vec3(basisA.w, basisB.xy) : vec3(basisB.zw, basisC);
+        }
         r += sum * w;
         total += w;
     }
@@ -670,29 +691,31 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     float roughness = clamp(s.Roughness, 0.045, 1.0);
     s.Roughness = roughness;
 
+    // The sun's shadow first: its reads need many registers, and nothing of the shading below has to be kept during them.
+    // A surface turned away from the sun gets no direct light (skin and hair let some through): its up to 32 shadow map reads are skipped, it
+    // lies in its own shade
+    vec2 pixel = gl_FragCoord.xy;
+    bool sunLit = false;
+    vec3 sunL = vec3(0.0, 1.0, 0.0);
+    if (CQ_Frame.SunDirection.w > 0.5)
+    {
+        sunL = normalize(-CQ_Frame.SunDirection.xyz);
+        sunLit = dot(s.Normal, sunL) > 0.0 || s.ShadingModel == 1 || s.ShadingModel == 2;
+        g_CQSunShadow = sunLit ? CQ_SunShadow(s.Position, s.GeometricNormal, sunL, pixel) : 0.0;
+    }
+
     vec3 F0 = mix(vec3(0.04), s.Albedo, s.Metallic);
     vec2 envBRDF = texture(u_BRDFLUT, vec2(NdotV, roughness)).rg;
     // Multiple scattering energy compensation (rough metals do not darken)
     vec3 energyCompensation = 1.0 + F0 * (1.0 / max(envBRDF.x + envBRDF.y, 1e-3) - 1.0);
 
-    vec2 pixel = gl_FragCoord.xy;
     vec3 Lo = vec3(0.0);
 
     // Sun
-    if (CQ_Frame.SunDirection.w > 0.5)
+    if (sunLit)
     {
-        vec3 L = normalize(-CQ_Frame.SunDirection.xyz);
-        // A surface turned away from the sun gets no direct light (skin and hair let some through): its up to 32 shadow map reads are skipped, it
-        // lies in its own shade
-        g_CQSunShadow = 0.0;
-        if (dot(s.Normal, L) > 0.0 || s.ShadingModel == 1 || s.ShadingModel == 2)
-        {
-            float shadow = CQ_SunShadow(s.Position, s.GeometricNormal, L, pixel);
-            g_CQSunShadow = shadow;
-            vec3 radiance = CQ_Frame.SunColor.rgb;
-            vec3 direct = CQ_EvaluateBRDF(s, V, L, radiance, F0, energyCompensation);
-            Lo += direct * mix(CQ_Frame.ShadowColor.rgb, vec3(1.0), shadow);
-        }
+        vec3 direct = CQ_EvaluateBRDF(s, V, sunL, CQ_Frame.SunColor.rgb, F0, energyCompensation);
+        Lo += direct * mix(CQ_Frame.ShadowColor.rgb, vec3(1.0), g_CQSunShadow);
     }
 
     // Point lights
@@ -735,9 +758,6 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         Lo += CQ_AreaLightContribution(s, CQ_Lights.AreaLights[i], V, F0, energyCompensation);
 
     // Indirect light
-    vec3 F = CQ_F_SchlickRoughness(NdotV, F0, roughness);
-    vec3 kD = (1.0 - F) * (1.0 - s.Metallic);
-
     // As in Unity: a static object from the lightmap; the others from the light probes (the probes carry the indirect light including the
     // sky and replace the ambient light), from the sky / ambient colour if there are no probes
     vec3 irradiance;
@@ -788,6 +808,9 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         }
     }
 #endif
+    // Computed here, after the probe loops: a value kept during them costs a register of the shader's peak
+    vec3 F = CQ_F_SchlickRoughness(NdotV, F0, roughness);
+    vec3 kD = (1.0 - F) * (1.0 - s.Metallic);
     vec3 specularIndirect = prefiltered * (F0 * envBRDF.x + envBRDF.y) * energyCompensation;
 
     float specOcclusion = Saturate(pow(NdotV + s.AO, exp2(-16.0 * roughness - 1.0)) - 1.0 + s.AO);

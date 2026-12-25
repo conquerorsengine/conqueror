@@ -48,19 +48,26 @@ float Lanczos3(float x)
     return 3.0 * sin(px) * sin(px / 3.0) / (px * px);
 }
 
-// 5 reads per axis: k = -2, -1, (0 and 1 a single bilinear read: both weights are positive), 2, 3. w: the weights, p: the texel positions (centre
-// +0.5)
-void Lanczos3Axis(float base, float f, out float w0, out float w1, out float w2, out float w3, out float w4, out float p2)
+// The six weights at the texels -2 .. 3 (f: the position between the texels 0 and 1): a = -2, -1, 0, b = 1, 2, 3. sin(pi x) only changes its sign from texel
+// to texel and sin(pi x / 3) turns by 60 degrees: one sine for the first, one sine and cosine for the second, instead of twelve
+void Lanczos3Axis(float f, out vec3 a, out vec3 b)
 {
-    w0 = Lanczos3(-2.0 - f);
-    w1 = Lanczos3(-1.0 - f);
-    float a = Lanczos3(-f), b = Lanczos3(1.0 - f);
-    w2 = a + b;
-    w3 = Lanczos3(2.0 - f);
-    w4 = Lanczos3(3.0 - f);
-    p2 = base + 0.5 + b / max(w2, 1e-6);
+    const float PI = 3.14159265;
+    float s = 3.0 * sin(PI * f) / (PI * PI);
+    float s3 = sin(PI * f / 3.0), c3 = cos(PI * f / 3.0);
+    const float H = 0.8660254;
+    // x = k - f: sin(pi x) sin(pi x / 3) = (-1)^k sin(pi f) (sin(pi f / 3) cos(pi k / 3) - cos(pi f / 3) sin(pi k / 3))
+    vec3 xa = vec3(-2.0, -1.0, 0.0) - f, xb = vec3(1.0, 2.0, 3.0) - f;
+    a = s * vec3(-0.5 * s3 + H * c3, -(0.5 * s3 + H * c3), s3) / (xa * xa);
+    b = s * vec3(-(0.5 * s3 - H * c3), -0.5 * s3 - H * c3, s3) / (xb * xb);
+    if (f < 1e-4)
+        a.z = 1.0;
+    if (f > 1.0 - 1e-4)
+        b.x = 1.0;
 }
 
+// The 6x6 texels are read one by one, without the sampler's filter: a filtered read of an RGBA16F texture costs two, and the inner 4x4 is needed
+// for the range below anyway (25 filtered + 16 single reads became 36 single ones)
 vec3 SampleHistoryL3(vec2 uv)
 {
     ivec2 hsz = textureSize(u_History, 0);
@@ -70,34 +77,33 @@ vec3 SampleHistoryL3(vec2 uv)
     // With the camera still the history is at an exact texel position: copied as is
     if (all(lessThan(abs(f - round(f)), vec2(1e-3))))
         return max(texelFetch(u_History, clamp(ivec2(round(pos)), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
-    float x0, x1, x2, x3, x4, px2, y0, y1, y2, y3, y4, py2;
-    Lanczos3Axis(base.x, f.x, x0, x1, x2, x3, x4, px2);
-    Lanczos3Axis(base.y, f.y, y0, y1, y2, y3, y4, py2);
-    vec2 texel = 1.0 / vec2(hsz);
+    vec3 xa, xb, ya, yb;
+    Lanczos3Axis(f.x, xa, xb);
+    Lanczos3Axis(f.y, ya, yb);
+    ivec2 b = ivec2(base);
+    ivec3 cxa = clamp(b.x + ivec3(-2, -1, 0), 0, hsz.x - 1), cxb = clamp(b.x + ivec3(1, 2, 3), 0, hsz.x - 1);
     vec3 sum = vec3(0.0);
-    for (int j = 0; j < 5; ++j)
-    {
-        float wy = j == 0 ? y0 : j == 1 ? y1 : j == 2 ? y2 : j == 3 ? y3 : y4;
-        float yc = j == 2 ? py2 : base.y + 0.5 + float(j < 2 ? j - 2 : j - 1);
-        vec3 row = max(textureLod(u_History, vec2(base.x - 1.5, yc) * texel, 0.0).rgb, vec3(0.0)) * x0
-                 + max(textureLod(u_History, vec2(base.x - 0.5, yc) * texel, 0.0).rgb, vec3(0.0)) * x1
-                 + max(textureLod(u_History, vec2(px2, yc) * texel, 0.0).rgb, vec3(0.0)) * x2
-                 + max(textureLod(u_History, vec2(base.x + 2.5, yc) * texel, 0.0).rgb, vec3(0.0)) * x3
-                 + max(textureLod(u_History, vec2(base.x + 3.5, yc) * texel, 0.0).rgb, vec3(0.0)) * x4;
-        sum += row * wy;
-    }
-    float wsum = (x0 + x1 + x2 + x3 + x4) * (y0 + y1 + y2 + y3 + y4);
     // Anti-ringing: the result within the range of the history pixels in the 4x4 internal footprint (the peak darkness of a thin line
     // falling between two texels is kept, the negative lobe overshoot at a sharp edge is clipped)
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
-    ivec2 b = ivec2(base);
-    for (int j = -1; j <= 2; ++j)
-    for (int i = -1; i <= 2; ++i)
+    for (int j = 0; j < 6; ++j)
     {
-        vec3 t = max(texelFetch(u_History, clamp(b + ivec2(i, j), ivec2(0), hsz - 1), 0).rgb, vec3(0.0));
-        lo = min(lo, t);
-        hi = max(hi, t);
+        int y = clamp(b.y + j - 2, 0, hsz.y - 1);
+        vec3 t0 = max(texelFetch(u_History, ivec2(cxa.x, y), 0).rgb, vec3(0.0));
+        vec3 t1 = max(texelFetch(u_History, ivec2(cxa.y, y), 0).rgb, vec3(0.0));
+        vec3 t2 = max(texelFetch(u_History, ivec2(cxa.z, y), 0).rgb, vec3(0.0));
+        vec3 t3 = max(texelFetch(u_History, ivec2(cxb.x, y), 0).rgb, vec3(0.0));
+        vec3 t4 = max(texelFetch(u_History, ivec2(cxb.y, y), 0).rgb, vec3(0.0));
+        vec3 t5 = max(texelFetch(u_History, ivec2(cxb.z, y), 0).rgb, vec3(0.0));
+        float wy = j < 3 ? ya[j] : yb[j - 3];
+        sum += (t0 * xa.x + t1 * xa.y + t2 * xa.z + t3 * xb.x + t4 * xb.y + t5 * xb.z) * wy;
+        if (j >= 1 && j <= 4)
+        {
+            lo = min(lo, min(min(t1, t2), min(t3, t4)));
+            hi = max(hi, max(max(t1, t2), max(t3, t4)));
+        }
     }
+    float wsum = (xa.x + xa.y + xa.z + xb.x + xb.y + xb.z) * (ya.x + ya.y + ya.z + yb.x + yb.y + yb.z);
     return clamp(sum / max(wsum, 1e-4), lo, hi);
 }
 
@@ -150,8 +156,9 @@ bool SampleHistorySurface(vec2 uv, float prevW, out vec3 result)
 // The place of TAAU's history: in a single-surface pixel the surface's place tracked with the exact depth (TAAU's exactTrack), in a
 // two-surface pixel the camera motion of the nearest depth of the 3x3 internal samples (TAAU's default reprojection). a: 1 / 2, 0: off
 // screen
-vec4 HistoryForTAAU(vec2 r, bool mixed)
+vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV)
 {
+    sampleUV = vec2(0.0);
     if (!mixed)
     {
         bool sky = r.x > 1e29;
@@ -184,7 +191,8 @@ vec4 HistoryForTAAU(vec2 r, bool mixed)
             if (farMax > 1e29 && nearMin < 1e29 && SampleHistorySurface(puv, pc.w, own))
                 return vec4(own, 3.0);
         }
-        return vec4(SampleHistoryL3(puv), 1.0);
+        sampleUV = puv;
+        return vec4(0.0, 0.0, 0.0, 1.0);
     }
     vec2 inSize = 1.0 / u_InTexel;
     ivec2 inMax = ivec2(inSize) - 1;
@@ -212,12 +220,18 @@ vec4 HistoryForTAAU(vec2 r, bool mixed)
     vec2 prevUV = v_UV - ((closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5));
     if (any(lessThan(prevUV, vec2(0.0))) || any(greaterThan(prevUV, vec2(1.0))))
         return vec4(0.0);
-    return vec4(SampleHistoryL3(prevUV), 2.0);
+    sampleUV = prevUV;
+    return vec4(0.0, 0.0, 0.0, 2.0);
 }
 
 void main()
 {
     vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
-    FragColor = HistoryForTAAU(r, mixed);
+    vec2 uv;
+    vec4 h = HistoryForTAAU(r, mixed, uv);
+    // Both paths sample here: neighbouring pixels on different paths run the 36 reads once, not twice
+    if (h.a == 1.0 || h.a == 2.0)
+        h.rgb = SampleHistoryL3(uv);
+    FragColor = h;
 }

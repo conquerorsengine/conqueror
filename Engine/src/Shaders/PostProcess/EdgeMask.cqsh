@@ -21,6 +21,7 @@ void main()
 // the cubes). A gap is sharpened perpendicular to the edge with TAA Sharpness as in native TAA, a silhouette (wall top, ramp edge) is not
 // sharpened (330 / 314)
 layout(location = 0) out vec2 FragMask;
+#include "Include/GatherCompat.glsl"
 in vec2 v_UV;
 uniform sampler2D u_PrevMask;
 uniform int u_UseHistory = 0;      // 1: the camera is still and the previous mask is valid
@@ -30,6 +31,7 @@ uniform float u_HistoryWeight = 0.9;
 uniform vec2 u_EdgeJitterUV = vec2(0.0);   // the scene's sub-pixel jitter this frame (uv)
 uniform sampler2D u_EdgePairs;     // Liste 1 item 9: EdgePairs.cqsh (rg the edges to the right / lower neighbour, ba the thin gaps)
 uniform int u_HasEdgePairs = 0;
+uniform sampler2D u_EdgeAny;       // EdgePairs.cqsh: 1 where one of its four values is not 0
 
 // The pair tests of EdgeBetween / GapAt read from EdgePairs.cqsh. A pair whose two samples clamp to the same one (outside the image) is
 // no edge (EdgeBetween of a sample with itself is 0); a gap test centred outside the image is done here as before
@@ -113,6 +115,11 @@ float GeometricEdge()
 // 4 x 4 are 1.5 or more from p, skipped as there): the same values in the same order
 vec2 EdgeMaskBlock(vec2 p, ivec2 b)
 {
+    // Most pixels have no edge and no gap in the block: four reads instead of 16 and their distances
+    vec2 texel = 1.0 / vec2(textureSize(u_EdgeAny, 0)), o = vec2(b);
+    if (textureGather(u_EdgeAny, o * texel, 0) + textureGather(u_EdgeAny, (o + vec2(2.0, 0.0)) * texel, 0) + textureGather(u_EdgeAny, (o + vec2(0.0, 2.0)) * texel, 0)
+        + textureGather(u_EdgeAny, (o + 2.0) * texel, 0) == vec4(0.0))
+        return vec2(0.0);
     float mask = 0.0, g = 0.0;
     for (int y = -1; y <= 2; ++y)
         for (int x = -1; x <= 2; ++x)

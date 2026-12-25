@@ -204,6 +204,7 @@ namespace Conqueror
         LoadShader("TransientLight", "Engine/src/Shaders/PostProcess/TransientLight.cqsh");
         LoadShader("ExactHist", "Engine/src/Shaders/PostProcess/ExactHist.cqsh");
         LoadShader("ExactFill", "Engine/src/Shaders/PostProcess/ExactFill.cqsh");
+        LoadShader("MotionTiles", "Engine/src/Shaders/PostProcess/MotionTiles.cqsh");
         LoadShader("ExactFillStill", "Engine/src/Shaders/PostProcess/ExactFillStill.cqsh");
         LoadShader("DepthOfField", "Engine/src/Shaders/PostProcess/DepthOfField.cqsh");
         LoadShader("MotionBlur", "Engine/src/Shaders/PostProcess/MotionBlur.cqsh");
@@ -1176,6 +1177,42 @@ namespace Conqueror
         return scale > 1.0f + 1e-5f;
     }
 
+    // What the 5x5 of FSR2Hold.cqsh and the 3x3 of TAAU look for around a pixel, per 4x4 internal pixels (MotionTiles.cqsh). Once per frame; 0: not available
+    uint32_t PostProcessStack::RunMotionTiles()
+    {
+        if (m_MotionTilesFrame == m_FrameIndex + 1 && m_MotionTiles.Texture)
+            return m_MotionTiles.Texture;
+        auto shader = PostProcess::GetShader("MotionTiles");
+        const uint32_t depth = GetSceneDepthTexture();
+        if (!Valid(shader) || !depth || (m_FinalHasVelocity && (m_Velocity.Width != m_Width || m_Velocity.Height != m_Height)))
+            return 0;
+        CQ_PROFILE_GPU("Motion Tiles");
+        const uint32_t w = (m_Width + 3) / 4, h = (m_Height + 3) / 4;
+        EnsureTarget(m_MotionTilesRaw, w, h, GL_RGBA32F);
+        EnsureTarget(m_MotionTiles, w, h, GL_RG8);
+        glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+        shader->Bind();
+        shader->SetInt("u_Depth", 0);
+        shader->SetInt("u_Velocity", 1);
+        shader->SetInt("u_Tiles", 2);
+        shader->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
+        shader->SetFloat("u_Near", m_FinalNear);
+        shader->SetFloat("u_Far", m_FinalFar);
+        BindTexture(0, depth);
+        BindTexture(1, m_FinalHasVelocity ? m_Velocity.Texture : 0);
+        BindTexture(2, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_MotionTilesRaw.Framebuffer);
+        shader->SetInt("u_Spread", 0);
+        PostProcess::DrawFullscreenQuad();
+        glBindFramebuffer(GL_FRAMEBUFFER, m_MotionTiles.Framebuffer);
+        BindTexture(2, m_MotionTilesRaw.Texture);
+        shader->SetInt("u_Spread", 1);
+        PostProcess::DrawFullscreenQuad();
+        Renderer::GetStats().PostProcessPasses += 2;
+        m_MotionTilesFrame = m_FrameIndex + 1;
+        return m_MotionTiles.Texture;
+    }
+
     uint32_t PostProcessStack::RunStillHold(int owner, uint32_t source, uint32_t w, uint32_t h, uint32_t reactive, uint32_t motion, bool still, bool reset)
     {
         // While the camera is still, a slow mean of the temporal upscaler's output on depth edges (thin gaps, stairs) and a short mean
@@ -1222,6 +1259,12 @@ namespace Conqueror
         hold->SetInt("u_HasReactive", reactive ? 1 : 0);
         hold->SetInt("u_Velocity", 5);
         hold->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
+        const uint32_t motionTiles = still && m_Width <= w && m_Height <= h ? RunMotionTiles() : 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2HoldFramebuffer[next]);
+        glViewport(0, 0, (GLsizei)w, (GLsizei)h);
+        hold->Bind();
+        hold->SetInt("u_MotionTiles", 6);
+        hold->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
         // 20 frames are waited after the camera stops: while the upscaler's history converges after motion (the edges sharpen),
         // averaging would delay this sharpening. 327 / 328: a motion where only the field of view widened (releasing the aim) does not
         // restart the count: the history stays sharp, and without the holder the gaps between the cubes blinked after the zoom
@@ -1253,7 +1296,9 @@ namespace Conqueror
         BindTexture(3, motion);
         BindTexture(4, reactive);
         BindTexture(5, m_FinalHasVelocity ? m_Velocity.Texture : 0);
+        BindTexture(6, motionTiles);
         PostProcess::DrawFullscreenQuad();
+        BindTexture(6, 0);
         Renderer::GetStats().PostProcessPasses++;
         m_FSR2HoldIndex = next;
         m_FSR2HoldValid = true;
@@ -2018,6 +2063,10 @@ namespace Conqueror
         if (pairs)
         {
             EnsureTarget(m_EdgePairs, (uint32_t)depthW, (uint32_t)depthH, GL_RGBA32F);
+            EnsureTarget(m_EdgeAny, (uint32_t)depthW, (uint32_t)depthH, GL_R8);
+            glNamedFramebufferTexture(m_EdgePairs.Framebuffer, GL_COLOR_ATTACHMENT1, m_EdgeAny.Texture, 0);
+            const GLenum pairBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+            glNamedFramebufferDrawBuffers(m_EdgePairs.Framebuffer, 2, pairBuffers);
             glBindFramebuffer(GL_FRAMEBUFFER, m_EdgePairs.Framebuffer);
             glViewport(0, 0, depthW, depthH);
             pairsShader->Bind();
@@ -2028,6 +2077,8 @@ namespace Conqueror
             BindTexture(0, depth);
             BindTexture(1, normals);
             PostProcess::DrawFullscreenQuad();
+            glNamedFramebufferDrawBuffers(m_EdgePairs.Framebuffer, 1, pairBuffers);
+            glNamedFramebufferTexture(m_EdgePairs.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
             Renderer::GetStats().PostProcessPasses++;
         }
         const int next = 1 - m_EdgeMaskIndex;
@@ -2037,6 +2088,8 @@ namespace Conqueror
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
         mask->Bind();
         mask->SetInt("u_EdgePairs", 3);
+        mask->SetInt("u_EdgeAny", 4);
+        BindTexture(4, pairs ? m_EdgeAny.Texture : 0);
         mask->SetInt("u_HasEdgePairs", pairs ? 1 : 0);
         mask->SetInt("u_EdgeDepth", 0);
         mask->SetInt("u_EdgeNormal", 1);
@@ -4009,15 +4062,17 @@ namespace Conqueror
             }
             const bool shadowPrevOk = shadowWrite && m_TAAUShadowHistValid && m_TAAUShadowHist[m_TAAUShadowHistIndex].Width == outW
                                       && m_TAAUShadowHist[m_TAAUShadowHistIndex].Height == outH;
+            const uint32_t motionTiles = m_FinalHasVelocity ? RunMotionTiles() : 0;
             CQ_PROFILE_GPU("TAAU");
             glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUHistory[ni].Framebuffer);
             glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
             // OWN-1: a frame without any of the events (the debug view, a light change, particles / water in the reactive mask, a resized
-            // history, the first frame of a stop, a widening field of view, the fog difference of a moving camera) runs a program with them
+            // history, the first frame of a stop, a widening field of view) runs a program with them
             // folded out and the camera's stillness folded in (TAAUStill / TAAUMove, Include/TAAUFragment.glsl); the uniforms below are set
             // the same way
             {
-                const bool fogDeltaNow = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                // The fog difference is only written while the camera moves; TAAUMove knows it (with it the full program ran in every moving frame)
+                const bool fogDeltaNow = m_CameraStill && m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
                 const bool quiet = !taauDebug && !lightingFreeze && !particleFreeze && !taauCarry && !m_TAAUSettleReset && !taauReactiveUsed
                                    && !fogDeltaNow && !(!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj));
                 if (quiet)
@@ -4033,6 +4088,9 @@ namespace Conqueror
             taau->SetFloat("u_AccCap", (float)JitterPhaseCount() - 0.5f);
             taau->SetInt("u_Depth", 2);
             taau->SetInt("u_Velocity", 4);
+            taau->SetInt("u_MotionTiles", 5);
+            taau->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
+            BindTexture(5, motionTiles);
             taau->SetInt("u_ShadowHistory", 3);
             taau->SetInt("u_HasShadowHistory", shadowPrevOk ? 1 : 0);
             taau->SetInt("u_HasShadowFactor", shadowWrite ? 1 : 0);
@@ -4113,7 +4171,6 @@ namespace Conqueror
             BindTexture(3, shadowPrevOk ? m_TAAUShadowHist[m_TAAUShadowHistIndex].Texture : 0);
             BindTexture(4, m_FinalHasVelocity ? m_Velocity.Texture : 0);
             taau->SetInt("u_Debug", taauDebug ? 1 : 0);
-            taau->SetInt("u_LoopOne", 1);   // OWN-1 (TAAU.cqsh)
             taau->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             taau->SetInt("u_ParticleFreeze", particleFreeze ? 1 : 0);
             // Liste 1 item 8: no empty (GL_NONE) draw buffer below a bound one. The slots used to be 1 debug, 2 display, 3 shadow, with the

@@ -293,6 +293,7 @@ namespace Conqueror
         // centre, e.g. releasing the aim). Such a motion does not blur the history: it is resampled at a smaller scale
         bool IsFieldOfViewWidening(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
+        uint32_t RunMotionTiles();
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA
@@ -470,6 +471,10 @@ namespace Conqueror
         RenderTarget m_SpatialSharpen;                          // the sharpener's output (at the output resolution)
         RenderTarget m_EdgeMask[2];                             // 330: the geometric edge mask where the sharpening is undone (EdgeMask.cqsh)
         RenderTarget m_EdgePairs;                               // Liste 1 item 9: the mask's tests per internal sample (EdgePairs.cqsh)
+        RenderTarget m_EdgeAny;                                 // 1 where one of m_EdgePairs' four values is not 0
+        RenderTarget m_MotionTiles;                             // MotionTiles.cqsh: motion / a depth edge near each 4x4 internal pixels
+        RenderTarget m_MotionTilesRaw;                          // its first step
+        uint32_t m_MotionTilesFrame = 0;                        // m_FrameIndex + 1 of the frame it was made in
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;
         bool m_CASSharpen = false;                                 // sharpening with AMD CAS

@@ -68,11 +68,15 @@ uniform int u_ShadowGroupCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform sampler2D u_Velocity;     // object motion vectors: xy uv velocity (current - previous), z 1 exact / 0.5 approximate; x > 5000: none
 uniform int u_HasVelocity = 0;
-// OWN-1: 1, set by the C++ side. Every loop runs to n * u_LoopOne: not known at compile time, so the loops are not unrolled. Unrolled,
-// the compiler fetched all the samples of a loop at once (the Lanczos-3 history sample's 36 texels above all) and every program needed all
-// 256 vector registers (one wave per SIMD); now the still program 84 (three waves), the moving one 128 (two). The same arithmetic in the
-// same order
-uniform int u_LoopOne = 1;
+// OWN-1: every loop runs to n * cqLoopOne, 1 in every frame but not known at compile time (a texture's size, set in main; not a uniform: radeonsi also
+// makes a variant of a program with the uniforms of loop bounds and ifs replaced by their values), so the loops are not unrolled: unrolled, the
+// compiler fetched all the samples of a loop at once (the Lanczos-3 history sample's 36 texels above all) and the program needed all 256 vector
+// registers. The same arithmetic in the same order. The still program is small enough: there the loops are unrolled
+#if defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL
+const int cqLoopOne = 1;
+#else
+int cqLoopOne = 1;
+#endif
 // Direct3D (the translation layers DxGL / D12GL, CQ_EXPLICIT_LOD 1): every texture() of this file reads LOD 0 explicitly. The HLSL compiler (FXC) has to
 // unroll a loop that holds a read needing derivatives and cannot do it when the bound is a uniform (error X3511 on Windows in 0.58.0: the TAA
 // shaders did not link). The textures read here are render targets without mip levels, so the result is the same
@@ -210,7 +214,7 @@ float MaxW3x3(sampler2D s, ivec2 t)
 #ifdef CQ_NO_GATHER
     float m = -1e9;
     ivec2 last = textureSize(s, 0) - 1;
-    CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+    CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
         m = max(m, texelFetch(s, clamp(t + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), last), 0).w);
     return m;
 #else
@@ -226,7 +230,7 @@ float ShadowMean()
 {
 #ifdef CQ_NO_GATHER
     float sum = 0.0;
-    CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+    CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
         sum += texture(u_GShadow, v_UV + vec2(float(k % 3 - 1), float(k / 3 - 1)) * u_Texel).r;
     return sum / 9.0;
 #else
@@ -291,7 +295,7 @@ vec3 SampleHistory(vec2 uv)
     vec3 sum = vec3(0.0);
     vec3 lo = vec3(1e9), hi = vec3(-1e9);
     ivec2 b = ivec2(base);
-    CQ_LOOP for (int j = 0; j < 6 * u_LoopOne; ++j)
+    CQ_LOOP for (int j = 0; j < 6 * cqLoopOne; ++j)
     {
         int y = clamp(b.y + j - 2, 0, hsz.y - 1);
         vec3 t = HistoryTexel(b.x - 1, y, hsz.x - 1);
@@ -421,6 +425,10 @@ vec4 DebugColor(vec3 compressedRGB, vec3 tint, float alpha)
 
 void main()
 {
+#if !(defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL)
+    // As a minimum with 1 the compiler still knows the longest run: unrolled with the loop's exits, the reads stay one after the other
+    cqLoopOne = min(textureSize(u_Depth, 0).x, 1);
+#endif
     // The current colour: the 3x3 neighbourhood, weighted by the distance of each sample's unjittered
     // position to this pixel (a Blackman-Harris approximation, like Unreal TAA). A bilinear "uv + jitter"
     // sample changed the edge sharpness every frame, and high-contrast edges (wall / sky) flickered while
@@ -450,7 +458,7 @@ void main()
         flagNear = MaxW3x3(u_GNormal, ivec2(v_UV * vec2(textureSize(u_GNormal, 0)))) >= 3.5;
     // One loop, not a loop in a loop: the compilers copy everything that is carried along (~35 values here) once per loop level
     vec2 o = vec2(-1.0);
-    CQ_LOOP for (int tap = 0; tap < 9 * u_LoopOne; ++tap)
+    CQ_LOOP for (int tap = 0; tap < 9 * cqLoopOne; ++tap)
     {
         vec2 uv = v_UV + o * u_Texel;
         vec3 lin = max(texture(u_Current, uv).rgb, vec3(0.0));
@@ -498,7 +506,7 @@ void main()
     vec3 emin = nmin, emax = nmax;
     bool skyNear = farDepth >= 1.0;
     float plusDepth = 1.0;   // the nearest depth of the four
-    CQ_LOOP for (int i = 0; i < 4 * u_LoopOne; ++i)
+    CQ_LOOP for (int i = 0; i < 4 * cqLoopOne; ++i)
     {
         vec2 o = i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0);
         vec2 uv = v_UV + o * u_Texel;
@@ -538,7 +546,7 @@ void main()
     {
         ivec2 rsz = textureSize(u_Reactive, 0);
         ivec2 rc = clamp(ivec2(v_UV * vec2(rsz)), ivec2(0), rsz - 1);
-        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
             reactiveNow = max(reactiveNow, texelFetch(u_Reactive, clamp(rc + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), rsz - 1), 0).r);
     }
     // An opened area (the motion vector pass): this pixel is at a moving object's place in the previous frame. So when an object
@@ -859,7 +867,7 @@ void main()
     {
         vec3 ns = vec3(0.0);
         float nw = 0.0;
-        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
         {
             vec2 d = vec2(k % 3 - 1, k / 3 - 1) - jitterPx - storeOffset;
             float wn = exp(-4.5 * dot(d, d));
@@ -941,7 +949,7 @@ void main()
             float tol = 0.03 * prevClip.w + 0.02;
             vec2 hpos = prevUV * vec2(histSize);
             float bestD = 1e9;
-            CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+            CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
             {
                 ivec2 t = clamp(hn + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), histSize - 1);
                 vec4 tv = texelFetch(u_History, t, 0);
@@ -989,8 +997,8 @@ void main()
     CQ_BRANCH if (closestDepth >= 1.0 && u_HistoryValid == 1)
     {
         int surfaces = 0;
-        CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-        CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+        CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+        CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
         {
             float w = abs(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).a);
             CQ_BRANCH if (w > 0.0 && w < 0.5 * closestW) ++surfaces;
@@ -1024,15 +1032,15 @@ void main()
     // wrongly, and round trails stayed where the sparks passed
     int particleSamples = 0;   // one bit per 3x3 sample
     CQ_BRANCH if (u_HasReactive == 1 && u_LightingChanged == 1)
-        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
             particleSamples |= texture(u_Reactive, v_UV + vec2(i % 3 - 1, i / 3 - 1) * u_Texel).r > 0.003 ? 1 << i : 0;
     bool particleNear = particleSamples != 0;
     CQ_BRANCH if (u_LightingChanged == 1 && closestDepth < 1.0)
     {
         vec3 histLinSum = vec3(0.0);
         vec3 histLin[9];
-        CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-        CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+        CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+        CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
         {
             vec3 hs = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
             CQ_BRANCH if (any(isnan(hs)))
@@ -1046,7 +1054,7 @@ void main()
         // ground speckled. The decision is continuous too (no threshold): a threshold turned on and off pixel by pixel in the ring where
         // the flash was weak
         float maxC = 0.0, maxH = 0.0;
-        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
         {
             CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
                 continue;
@@ -1055,7 +1063,7 @@ void main()
         }
         vec3 brightC = vec3(0.0), brightH = vec3(0.0);
         float nC = 0.0, nH = 0.0;
-        CQ_LOOP for (int i = 0; i < 9 * u_LoopOne; ++i)
+        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
         {
             CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
                 continue;
@@ -1074,7 +1082,7 @@ void main()
             // 3x3 + ±2 axis samples: a face pixel within 1 pixel of the edge too (whose 3x3 does not touch the shadow)
             // carried the old brightness for a frame when the flash faded and left a thin light line at the edge
             float shMin = 1.0, shMax = 0.0;
-            CQ_LOOP for (int k = 0; k < 13 * u_LoopOne; ++k)
+            CQ_LOOP for (int k = 0; k < 13 * cqLoopOne; ++k)
             {
                 vec2 o = k < 9 ? vec2(k % 3 - 1, k / 3 - 1) : (k == 9 ? vec2(2.0, 0.0) : k == 10 ? vec2(-2.0, 0.0) : k == 11 ? vec2(0.0, 2.0) : vec2(0.0, -2.0));
                 float sv = texture(u_GShadow, v_UV + o * u_Texel).r;
@@ -1105,10 +1113,10 @@ void main()
             // its own new colour while keeping the mix ratio (the edge stays soft, no old shadow stays)
             float rMin = 1e9, rMax = 0.0;
             vec3 sh = vec3(0.0), sc = vec3(0.0), shh = vec3(0.0), shc = vec3(0.0);
-            CQ_LOOP for (int gi = 0; gi < 4 * u_LoopOne; ++gi)
+            CQ_LOOP for (int gi = 0; gi < 4 * cqLoopOne; ++gi)
             {
                 float maxCs = 0.0, maxHs = 0.0;
-                CQ_LOOP for (int k = -1; k <= 1 * u_LoopOne; ++k)
+                CQ_LOOP for (int k = -1; k <= 1 * cqLoopOne; ++k)
                 {
                     ivec2 o = gi == 0 ? ivec2(-1, k) : gi == 1 ? ivec2(1, k) : gi == 2 ? ivec2(k, -1) : ivec2(k, 1);
                     vec3 cv = max(texture(u_Current, v_UV + vec2(o) * u_Texel).rgb, vec3(0.0));
@@ -1123,8 +1131,8 @@ void main()
             lightUneven = (rMax > 1.6 * rMin || shadowEdge) && !particleNear;
             CQ_BRANCH if (lightUneven)
             {
-                CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-                CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+                CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+                CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
                 {
                     vec3 cv = max(texture(u_Current, v_UV + vec2(x, y) * u_Texel).rgb, vec3(0.0));
                     vec3 hv = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
@@ -1334,7 +1342,7 @@ void main()
         float cw = ViewW(closestUV, closestDepth);
         // One bit per axis sample that lies on the nearest surface (bits, not an array a loop indexes: see LanczosWeights)
         int near = 0;
-        CQ_LOOP for (int k = 0; k < 8 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             float ad = AxisDepth(k);
             near |= ad < 1.0 && abs(ViewW(v_UV, ad) - cw) < 0.02 * cw + 0.02 ? 1 << k : 0;
@@ -1376,7 +1384,7 @@ void main()
             vec3 cur = RGBToYCoCg(current);
             vec3 clo = center - extent, chi = center + extent, d = cur - rawHistory;
             float t = 0.0;
-            CQ_LOOP for (int c = 0; c < 3 * u_LoopOne; ++c)
+            CQ_LOOP for (int c = 0; c < 3 * cqLoopOne; ++c)
             {
                 CQ_BRANCH if (rawHistory[c] < clo[c]) t = max(t, (clo[c] - rawHistory[c]) / max(d[c], 1e-6));
                 else CQ_BRANCH if (rawHistory[c] > chi[c]) t = max(t, (chi[c] - rawHistory[c]) / min(d[c], -1e-6));
@@ -1633,7 +1641,7 @@ void main()
     {
         float cwv = ViewW(v_UV, centerDepth);
         vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
-        CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+        CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
         {
             float sd = SampleDepth(k);
             bool same = centerDepth >= 1.0 ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(v_UV, sd) - cwv) < 0.05 * cwv + 0.02);
@@ -1683,8 +1691,8 @@ void main()
             float nearestPrev = 1e9;
             vec2 motion = vec2(0.0);
             bool surface = false;
-            CQ_LOOP for (int j = -1; j <= 1 * u_LoopOne; ++j)
-            CQ_LOOP for (int i = -1; i <= 1 * u_LoopOne; ++i)
+            CQ_LOOP for (int j = -1; j <= 1 * cqLoopOne; ++j)
+            CQ_LOOP for (int i = -1; i <= 1 * cqLoopOne; ++i)
             {
                 ivec2 t = clamp(pc + ivec2(i, j), ivec2(0), psz - 1);
                 float d = texelFetch(u_PrevDepth, t, 0).r;
@@ -1862,8 +1870,8 @@ void main()
             // 0.67 of their darkness and blinked for the ~20 frames of a shot's smoke while aiming
             vec3 histBox = vec3(0.0);
             vec2 smokeFoot = v_UV - u_JitterUV - velocity;
-            CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-            CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+            CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+            CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
                 histBox += RGBToYCoCg(Compress(max(texture(u_History, smokeFoot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
             // In the flash frame too (398; before only for pixels that see the sky): showing the raw jittered frame there cut the gaps
             // between the cubes for that frame. The flame and the sparks themselves have a high reactive value and are shown as they are
@@ -1878,7 +1886,7 @@ void main()
                 float tol = 0.03 * prevClip.w + 0.02, cw = ViewW(v_UV, centerDepth);
                 vec3 hs = vec3(0.0), cs = vec3(0.0);
                 float hc = 0.0, cc = 0.0;
-                CQ_LOOP for (int k = 0; k < 9 * u_LoopOne; ++k)
+                CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
                 {
                     vec4 tv = texelFetch(u_History, clamp(hn + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), histSize - 1), 0);
                     CQ_BRANCH if (tv.a > 0.0 && abs(tv.a - prevClip.w) < tol)
@@ -1912,8 +1920,8 @@ void main()
             // to its own jittered neighbourhood: the edge copied the jittered frame's steps and looked dashed in the frames of the flash
             vec3 histBox = vec3(0.0);
             vec2 foot = v_UV - u_JitterUV - velocity;
-            CQ_LOOP for (int y = -1; y <= 1 * u_LoopOne; ++y)
-            CQ_LOOP for (int x = -1; x <= 1 * u_LoopOne; ++x)
+            CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+            CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
                 histBox += RGBToYCoCg(Compress(max(texture(u_History, foot + vec2(x, y) * u_Texel).rgb, vec3(0.0))));
             vec3 shown = max(YCoCgToRGB(RGBToYCoCg(Compress(historyBeforeLight)) + boxMean - histBox / 9.0), vec3(0.0));
             float shownL = Luminance(shown);
