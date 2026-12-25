@@ -249,6 +249,8 @@ Everything applied to the rendered image: exposure, global illumination, reflect
 | Intensity | 0.0 .. 4.0 | Strength of the glow. |
 | Scatter | 0.0 .. 1.0 | How far the glow spreads. |
 
+With an upscaler the glow is as wide as at the full resolution: its size does not depend on the quality mode or the screen percentage.
+
 ### Ambient Occlusion
 
 | Setting | Range | What it does |

@@ -620,22 +620,6 @@ namespace Conqueror
         CreateTarget(m_AOFull, width, height, GL_R8);
         CreateTarget(m_AOBlur, width, height, GL_R8);
 
-        for (auto& rt : m_BloomMips) DestroyTarget(rt);
-        for (auto& rt : m_BloomUp) DestroyTarget(rt);
-        m_BloomMips.clear();
-        m_BloomUp.clear();
-        uint32_t bw = halfW, bh = halfH;
-        for (int i = 0; i < 7 && bw >= 4 && bh >= 4; ++i)
-        {
-            RenderTarget down, up;
-            CreateTarget(down, bw, bh, GL_R11F_G11F_B10F);
-            m_BloomMips.push_back(down);
-            CreateTarget(up, bw, bh, GL_R11F_G11F_B10F);
-            m_BloomUp.push_back(up);
-            bw /= 2;
-            bh /= 2;
-        }
-
         CreateTarget(m_LDR, width, height, GL_RGBA8);
         CreateTarget(m_SMAAEdges, width, height, GL_RGBA8);
         CreateTarget(m_SMAAWeights, width, height, GL_RGBA8);
@@ -2476,7 +2460,33 @@ namespace Conqueror
         CQ_PROFILE_GPU("Bloom");
         m_BloomResult = 0;
         auto bloom = PostProcess::GetShader("Bloom");
-        if (!Valid(bloom) || m_BloomMips.empty())
+        if (!Valid(bloom))
+            return;
+
+        // The chain (at most seven halvings) starts at half the OUTPUT size when the scene is drawn smaller than the output (an upscaler), as without
+        // one. It started at half the render size: every level covered 1.5 times as many output pixels at 67 %, the glow became wider and weaker, and a
+        // thin lit strip lost light (Liste 1 item 11: the Parkour menu's strip with TAA + NIS had 0.86 of SSAA's light, now 0.88). Drawn at the
+        // output size or larger (SSAA) nothing changes
+        const uint32_t sourceW = std::max(m_OutputWidth, m_Width), sourceH = std::max(m_OutputHeight, m_Height);
+        uint32_t bw = std::max(sourceW / 2, 1u), bh = std::max(sourceH / 2, 1u);
+        if (m_BloomMips.empty() || m_BloomMips[0].Width != bw || m_BloomMips[0].Height != bh)
+        {
+            for (auto& rt : m_BloomMips) DestroyTarget(rt);
+            for (auto& rt : m_BloomUp) DestroyTarget(rt);
+            m_BloomMips.clear();
+            m_BloomUp.clear();
+            for (int i = 0; i < 7 && bw >= 4 && bh >= 4; ++i)
+            {
+                RenderTarget down, up;
+                CreateTarget(down, bw, bh, GL_R11F_G11F_B10F);
+                m_BloomMips.push_back(down);
+                CreateTarget(up, bw, bh, GL_R11F_G11F_B10F);
+                m_BloomUp.push_back(up);
+                bw /= 2;
+                bh /= 2;
+            }
+        }
+        if (m_BloomMips.empty())
             return;
 
         bloom->Bind();
@@ -2489,7 +2499,7 @@ namespace Conqueror
         bloom->SetInt("u_Mode", 0);
         glBindFramebuffer(GL_FRAMEBUFFER, m_BloomMips[0].Framebuffer);
         glViewport(0, 0, m_BloomMips[0].Width, m_BloomMips[0].Height);
-        bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / m_Width, 1.0f / m_Height));
+        bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / sourceW, 1.0f / sourceH));
         BindTexture(0, m_Source ? m_Source : GetSceneColorTexture());
         PostProcess::DrawFullscreenQuad();
 

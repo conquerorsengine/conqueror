@@ -1,0 +1,29 @@
+# sample-project: Parkour
+# Liste 1 item 11: at a 67 % screen percentage the bloom's chain started at half the RENDER size, so every level covered 1.5 times as many output pixels
+# as at 100 %: the glow of the lit edges was wider and weaker. The chain now starts at half the output size. The same camera at 100 % and at 67 %
+# without anti-aliasing, the wall below the platform's lit edge (nothing there but the glow): pixels more than 3 levels apart, before 69 %, now 20 %
+timeout 300
+fixed_step 60
+random_seed 7
+wait 60
+open_scene Assets/Scenes/Menu.cqscene
+wait 30
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+cvar r.TemporalStability 0
+focus Game
+play
+wait 150
+screenshot {work}/glow11_100.png
+wait 5
+stop
+wait 10
+cvar r.Upscaler 11
+play
+wait 150
+screenshot {work}/glow11_67.png
+wait 5
+stop
+wait 5
+image_diff {work}/glow11_100.png {work}/glow11_67.png 0.6031 0.5925 0.6156 0.6059 max% 45 diff 3
+quit
