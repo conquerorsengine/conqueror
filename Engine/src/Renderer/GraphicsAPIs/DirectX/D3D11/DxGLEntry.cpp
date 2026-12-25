@@ -4,6 +4,7 @@
 // the D3D11 hooks.
 
 #include "DxGL.h"
+#include "../../GLEmu/GLShaderUtil.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 
@@ -166,12 +167,13 @@ namespace Conqueror::DxGL
         }
         s_Limits.MaxTextureSize = D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION;
         s_Limits.MaxCubeMapSize = D3D11_REQ_TEXTURECUBE_DIMENSION;
-        s_Limits.MaxTextureUnits = 32;   // Sampler arrays larger than 16 are turned into separate textures + a shared sampler
+        s_Limits.MaxTextureUnits = 32;   // Sampler arrays larger than 16 are turned into separate textures + a sampler per four of them
         // D3D11 binds at most 16 samplers (D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT) and 128 textures per stage. The engine's lighting textures
         // (the BRDF LUT, the IBL / reflection probe cubes, APV, planar reflection, the Ray Traced GI atlases) share fixed-state common
         // samplers (GLEmu::GroupEngineSamplers, like Unreal's shared samplers): 9 - 10 samplers instead of 19 - 22 for PBR / Terrain, every
         // feature is sampled (the old 16-texture budget turned off the reflection probe, APV, planar reflection and dynamic GI)
         ShaderCompiler::SetTextureBudget16(false);
+        ShaderCompiler::Set2DSamplerGroup(GLEmu::kSamplerGroup);   // the 2D batch draw: a sampler per four texture slots
         s_Limits.MaxVertexAttribs = 16;
         s_Limits.MaxUniformBufferBindings = D3D11_COMMONSHADER_CONSTANT_BUFFER_API_SLOT_COUNT;
         s_Limits.MaxUniformBlockSize = D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16;

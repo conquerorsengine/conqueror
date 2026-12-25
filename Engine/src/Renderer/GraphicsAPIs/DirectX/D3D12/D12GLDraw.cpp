@@ -710,7 +710,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         };
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -732,8 +732,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 }
                 if (s.SharedSampler)
                 {
-                    if (!shared && tex != c.NullTexture2D)
-                        shared = params;
+                    if (const uint32_t g = std::min(s.GroupOf(e), 31u); !shared[g] && tex != c.NullTexture2D)
+                        shared[g] = params;
                 }
                 else if (slot < DX12::kMaxSamplers)
                 {
@@ -741,10 +741,13 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                     smpCount = std::max(smpCount, slot + 1);
                 }
             }
-            if (s.SharedSampler && s.SamplerRegister < DX12::kMaxSamplers)
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
             {
-                samplers[s.SamplerRegister] = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared ? *shared : *c.NullTexture2D, s.Integer, s.Shadow);
-                smpCount = std::max(smpCount, s.SamplerRegister + 1);
+                const uint32_t reg = s.GroupRegister(g);
+                if (reg >= DX12::kMaxSamplers)
+                    continue;
+                samplers[reg] = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer, s.Shadow);
+                smpCount = std::max(smpCount, reg + 1);
             }
         }
         // Storage resources: a read-only image / block as an SRV (t#), a writable one as a UAV (u#)
@@ -1276,7 +1279,7 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         uint32_t srvCount = 0, smpCount = 0;
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -1297,8 +1300,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                 }
                 if (s.SharedSampler)
                 {
-                    if (!shared && tex != c.NullTexture2D)
-                        shared = params;
+                    if (const uint32_t g = std::min(s.GroupOf(e), 31u); !shared[g] && tex != c.NullTexture2D)
+                        shared[g] = params;
                 }
                 else if (slot < DX12::kMaxSamplers)
                 {
@@ -1306,10 +1309,13 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
                     smpCount = std::max(smpCount, slot + 1);
                 }
             }
-            if (s.SharedSampler && s.SamplerRegister < DX12::kMaxSamplers)
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
             {
-                samplers[s.SamplerRegister] = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared ? *shared : *c.NullTexture2D, s.Integer, s.Shadow);
-                smpCount = std::max(smpCount, s.SamplerRegister + 1);
+                const uint32_t reg = s.GroupRegister(g);
+                if (reg >= DX12::kMaxSamplers)
+                    continue;
+                samplers[reg] = GetSampler(s.FixedSampler >= 0 ? GLEmu::FixedSamplerParams<Texture>(s.FixedSampler) : shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer, s.Shadow);
+                smpCount = std::max(smpCount, reg + 1);
             }
         }
         const int imageUnits = (int)c.S.Compute.Images.size();

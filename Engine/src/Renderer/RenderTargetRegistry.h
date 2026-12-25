@@ -27,6 +27,7 @@ namespace Conqueror
         bool operator==(const Texture& other) const override { return GetRendererID() == other.GetRendererID(); }
         uint64_t GetMemoryBytes() const override { return (uint64_t)m_Width * m_Height * 4; }
         std::string GetFormatName() const override { return "RGBA8 (render target)"; }
+        uint32_t GetSamplerKey() const override;
 
         const std::string& GetName() const { return m_Name; }
         // For targets from an asset the path = the asset file (a saved scene / material loads the asset when

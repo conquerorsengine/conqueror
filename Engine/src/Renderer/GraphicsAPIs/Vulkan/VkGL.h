@@ -160,6 +160,11 @@ namespace Conqueror::VkGL
         bool Integer = false;
         bool SharedSampler = false;         // a separate texture array + a single sampler (SAMPLED_IMAGE + SAMPLER)
         uint32_t SamplerSlot = 0;           // the binding point of the shared sampler
+        std::vector<uint32_t> GroupSlots;   // a sampler per SamplerGroup elements instead: their binding points (UINT32_MAX: not used)
+        uint32_t SamplerGroup = 0;
+        uint32_t Groups() const { return SamplerGroup ? (uint32_t)GroupSlots.size() : 1u; }
+        uint32_t GroupOf(uint32_t element) const { return SamplerGroup ? element / SamplerGroup : 0u; }
+        uint32_t GroupSlot(uint32_t group) const { return SamplerGroup ? GroupSlots[group] : SamplerSlot; }
         std::vector<int> Units;
     };
 
@@ -402,6 +407,9 @@ namespace Conqueror::VkGL
     void ClearCurrent(GLbitfield mask);
 
     bool LinkProgram(Program& p);
+    // Devices with few samplers per stage (Metal through MoltenVK: 16, many phones): large sampler arrays become separate textures + a sampler
+    // per GLEmu::kSamplerGroup elements. CQ_VKGL_SPLIT_SAMPLERS=1 does it on every device (tests)
+    bool SplitsLargeSamplerArrays();
     // Compute shader (307): if the current program IsCompute, dispatch (indirectBuffer 0: x / y / z directly; otherwise the three uints at
     // indirectOffset in that buffer), glMemoryBarrier
     void DispatchComputeGL(uint32_t x, uint32_t y, uint32_t z, uint32_t indirectBuffer, int64_t indirectOffset);

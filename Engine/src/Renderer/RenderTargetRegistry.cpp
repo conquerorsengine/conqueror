@@ -41,6 +41,11 @@ namespace Conqueror
             glBindTextureUnit(slot, m_Texture);
     }
 
+    uint32_t RenderTargetTexture::GetSamplerKey() const
+    {
+        return TextureSamplerKey(m_Mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, 1.0f);
+    }
+
     void RenderTargetTexture::SetMipmaps(bool on)
     {
         if (m_Mipmaps == on)

@@ -314,6 +314,9 @@ namespace Conqueror
     bool ShaderCompiler::IsTextureBudget16() { return TextureBudget16(); }
     void ShaderCompiler::Set2DTextureSlots(uint32_t slots) { s_Slots2D = std::clamp<uint32_t>(slots, 1u, 31u); }
     uint32_t ShaderCompiler::Get2DTextureSlots() { return Slots2D(); }
+    static uint32_t s_SamplerGroup2D = 0;
+    void ShaderCompiler::Set2DSamplerGroup(uint32_t slots) { s_SamplerGroup2D = slots; }
+    uint32_t ShaderCompiler::Get2DSamplerGroup() { return s_SamplerGroup2D; }
 
     bool ShaderCompiler::CompileToSPIRV(const std::map<ShaderStage, std::string>& sources, const std::string& name,
                                         std::map<ShaderStage, std::vector<uint32_t>>& outSpirv, std::string& errors, bool vulkanRelaxed)

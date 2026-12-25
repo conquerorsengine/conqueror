@@ -715,7 +715,7 @@ namespace Conqueror::VkGL
         bufferInfos.reserve(p->Blocks.size() + 1);
         size_t imageCount = 0;
         for (const auto& s : p->Samplers)
-            imageCount += s.Count + (s.SharedSampler ? 1 : 0);
+            imageCount += s.Count + (s.SharedSampler ? s.Groups() : 0);
         imageInfos.reserve(imageCount);
         struct WriteRef { uint32_t Binding; VkDescriptorType Type; uint32_t Count; size_t First; };
         static thread_local std::vector<WriteRef> refs;
@@ -766,7 +766,7 @@ namespace Conqueror::VkGL
         for (const auto& s : p->Samplers)
         {
             const size_t firstImage = imageInfos.size();
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -784,17 +784,19 @@ namespace Conqueror::VkGL
                 ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
                 setKey.Add((uint64_t)ii.imageView); setKey.Add((uint64_t)ii.sampler);
                 imageInfos.push_back(ii);
-                if (s.SharedSampler && !shared && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
-                    shared = params;
+                if (const uint32_t g = std::min(s.GroupOf(e), 31u); s.SharedSampler && !shared[g] && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
+                    shared[g] = params;
             }
             refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, firstImage });
-            if (s.SharedSampler)
+            // A single sampler for the whole array or one per group: the parameters of the first valid texture there
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
             {
-                // A single sampler for the whole array: the parameters of the first valid texture
+                if (s.GroupSlot(g) == UINT32_MAX)
+                    continue;
                 VkDescriptorImageInfo si{};
-                si.sampler = GetSampler(shared ? *shared : *c.NullTexture2D, s.Integer);
+                si.sampler = GetSampler(shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer);
                 setKey.Add((uint64_t)si.sampler);
-                refs.push_back({ s.SamplerSlot, VK_DESCRIPTOR_TYPE_SAMPLER, 1, imageInfos.size() });
+                refs.push_back({ s.GroupSlot(g), VK_DESCRIPTOR_TYPE_SAMPLER, 1, imageInfos.size() });
                 imageInfos.push_back(si);
             }
         }
@@ -1146,7 +1148,7 @@ namespace Conqueror::VkGL
         for (const auto& s : p->Samplers)
         {
             const size_t first = imageInfos.size();
-            const Texture* shared = nullptr;
+            const Texture* shared[32] = {};   // per sampler group
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -1163,15 +1165,17 @@ namespace Conqueror::VkGL
                 ii.sampler = s.SharedSampler ? VK_NULL_HANDLE : GetSampler(*params, tex->Integer);
                 ii.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
                 imageInfos.push_back(ii);
-                if (s.SharedSampler && !shared && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
-                    shared = params;
+                if (const uint32_t g = std::min(s.GroupOf(e), 31u); s.SharedSampler && !shared[g] && tex != c.NullTexture2D && tex != c.NullTextureCube && tex != c.NullTextureInt)
+                    shared[g] = params;
             }
             refs.push_back({ s.Binding, s.SharedSampler ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, s.Count, first });
-            if (s.SharedSampler)
+            for (uint32_t g = 0; s.SharedSampler && g < std::min(s.Groups(), 32u); ++g)
             {
+                if (s.GroupSlot(g) == UINT32_MAX)
+                    continue;
                 VkDescriptorImageInfo si{};
-                si.sampler = GetSampler(shared ? *shared : *c.NullTexture2D, s.Integer);
-                refs.push_back({ s.SamplerSlot, VK_DESCRIPTOR_TYPE_SAMPLER, 1, imageInfos.size() });
+                si.sampler = GetSampler(shared[g] ? *shared[g] : *c.NullTexture2D, s.Integer);
+                refs.push_back({ s.GroupSlot(g), VK_DESCRIPTOR_TYPE_SAMPLER, 1, imageInfos.size() });
                 imageInfos.push_back(si);
             }
         }

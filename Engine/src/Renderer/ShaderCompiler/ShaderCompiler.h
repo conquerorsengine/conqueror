@@ -75,6 +75,11 @@ namespace Conqueror
         // GL_MAX_TEXTURE_IMAGE_UNITS
         static void Set2DTextureSlots(uint32_t slots);
         static uint32_t Get2DTextureSlots();
+        // Graphics APIs with 16 samplers per stage (Direct3D 11 / 12, Metal, many Vulkan devices): the 2D batch draw's texture slots share a
+        // sampler in groups of this many neighbouring slots (GLEmu::kSamplerGroup); Renderer2D puts only textures with the same filter and
+        // wrap mode (Texture::GetSamplerKey) into one group. 0: every slot has its own sampler (OpenGL, WebGPU)
+        static void Set2DSamplerGroup(uint32_t slots);
+        static uint32_t Get2DSamplerGroup();
         static bool CompileToSPIRV(const std::map<ShaderStage, std::string>& sources, const std::string& name,
                                    std::map<ShaderStage, std::vector<uint32_t>>& outSpirv, std::string& errors, bool vulkanRelaxed = false);
         static bool CrossCompile(const std::vector<uint32_t>& spirv, const std::string& language, std::string& out, std::string& errors);

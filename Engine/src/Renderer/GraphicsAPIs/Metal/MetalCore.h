@@ -63,6 +63,10 @@ namespace Conqueror::MTL
         // targets)
         uint64_t EncoderEpoch() const { return m_EncoderEpoch; }
 
+        // Diagnostics (CQ_METAL_TIMES=1, always on after a GPU error): the shaders used in a command buffer, so that a failed one can be named
+        bool NotesPrograms() const { return m_NotePrograms; }
+        void NoteProgram(const std::string& label);
+
         // Submit the commands and wait for the GPU (read-back)
         void Flush();
         uint64_t FrameSerial() const { return m_FrameSerial; }
@@ -84,6 +88,10 @@ namespace Conqueror::MTL
             uint64_t Offset = 0;
         };
         bool NewChunk(Frame& f, uint64_t size);
+        // Commit the current command buffer; done runs on Metal's thread when the GPU has finished it
+        void Commit(void (^done)());
+        // CQ_METAL_SPLIT=N: a new command buffer after every N encoders
+        void SplitCommands();
 
         GLFWwindow* m_Window = nullptr;
         id<MTLDevice> m_Device = nil;
@@ -100,6 +108,10 @@ namespace Conqueror::MTL
         uint64_t m_FrameSerial = 1;
         volatile uint64_t m_CompletedFrame = 0;
         uint64_t m_EncoderEpoch = 1;
+        uint32_t m_Encoders = 0, m_Split = 0;            // encoders in the current command buffer, the most in one (0: no limit)
+        bool m_Times = false;
+        bool m_NotePrograms = false;
+        std::vector<std::string> m_Programs;             // of the current command buffer
         std::string m_DeviceName;
         uint64_t m_VideoMemory = 0;
     };

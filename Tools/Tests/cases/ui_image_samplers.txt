@@ -1,0 +1,142 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# env: CQ_VKGL_SPLIT_SAMPLERS=1
+# setup: python3 -I {dir}/assets/samplers/make.py {work}/samplers
+# Every image of a 2D batch keeps its own filter, wrap mode and mipmaps. Direct3D 11 / 12, Metal and Vulkan devices with few samplers (many
+# phones) bind the 31 images of a batch with fewer samplers; until 0.59.15 all of them were drawn with the state of the first one, the plain
+# white image (bilinear, clamp, no mipmaps): pixel art came out blurred, tiled images were stretched from their edge and small images fell
+# apart (the FPS crosshair lost its lines). Now four neighbouring slots share a sampler and only images with the same state share a group.
+# Twelve states (more than the eight groups: the batch is drawn in two parts) on a 2 x 2 image, red | blue, drawn three times side by side
+wait 30
+content_drop "{work}/samplers/s_point_repeat_true.png"
+content_drop "{work}/samplers/s_point_repeat_false.png"
+content_drop "{work}/samplers/s_point_clamp_true.png"
+content_drop "{work}/samplers/s_point_clamp_false.png"
+content_drop "{work}/samplers/s_point_mirror_true.png"
+content_drop "{work}/samplers/s_point_mirror_false.png"
+content_drop "{work}/samplers/s_bilinear_repeat_true.png"
+content_drop "{work}/samplers/s_bilinear_repeat_false.png"
+content_drop "{work}/samplers/s_bilinear_clamp_true.png"
+content_drop "{work}/samplers/s_bilinear_clamp_false.png"
+content_drop "{work}/samplers/s_bilinear_mirror_true.png"
+content_drop "{work}/samplers/s_bilinear_mirror_false.png"
+content_drop "{work}/samplers/lines.png"
+wait 10
+texture set Assets/s_point_repeat_true.png filter point wrap repeat mipmaps true aniso 1
+texture set Assets/s_point_repeat_false.png filter point wrap repeat mipmaps false aniso 1
+texture set Assets/s_point_clamp_true.png filter point wrap clamp mipmaps true aniso 1
+texture set Assets/s_point_clamp_false.png filter point wrap clamp mipmaps false aniso 1
+texture set Assets/s_point_mirror_true.png filter point wrap mirror mipmaps true aniso 1
+texture set Assets/s_point_mirror_false.png filter point wrap mirror mipmaps false aniso 1
+texture set Assets/s_bilinear_repeat_true.png filter bilinear wrap repeat mipmaps true aniso 1
+texture set Assets/s_bilinear_repeat_false.png filter bilinear wrap repeat mipmaps false aniso 1
+texture set Assets/s_bilinear_clamp_true.png filter bilinear wrap clamp mipmaps true aniso 1
+texture set Assets/s_bilinear_clamp_false.png filter bilinear wrap clamp mipmaps false aniso 1
+texture set Assets/s_bilinear_mirror_true.png filter bilinear wrap mirror mipmaps true aniso 1
+texture set Assets/s_bilinear_mirror_false.png filter bilinear wrap mirror mipmaps false aniso 1
+wait 5
+ui create Canvas UICanvas
+wait 2
+ui create RawImage I_point_repeat_true -450 -150
+comp set I_point_repeat_true RectTransformComponent SizeDelta 240 100
+comp set I_point_repeat_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_repeat_true.png
+comp set I_point_repeat_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_point_repeat_false -150 -150
+comp set I_point_repeat_false RectTransformComponent SizeDelta 240 100
+comp set I_point_repeat_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_repeat_false.png
+comp set I_point_repeat_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_point_clamp_true 150 -150
+comp set I_point_clamp_true RectTransformComponent SizeDelta 240 100
+comp set I_point_clamp_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_clamp_true.png
+comp set I_point_clamp_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_point_clamp_false 450 -150
+comp set I_point_clamp_false RectTransformComponent SizeDelta 240 100
+comp set I_point_clamp_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_clamp_false.png
+comp set I_point_clamp_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_point_mirror_true -450 0
+comp set I_point_mirror_true RectTransformComponent SizeDelta 240 100
+comp set I_point_mirror_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_mirror_true.png
+comp set I_point_mirror_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_point_mirror_false -150 0
+comp set I_point_mirror_false RectTransformComponent SizeDelta 240 100
+comp set I_point_mirror_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_point_mirror_false.png
+comp set I_point_mirror_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_repeat_true 150 0
+comp set I_bilinear_repeat_true RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_repeat_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_repeat_true.png
+comp set I_bilinear_repeat_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_repeat_false 450 0
+comp set I_bilinear_repeat_false RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_repeat_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_repeat_false.png
+comp set I_bilinear_repeat_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_clamp_true -450 150
+comp set I_bilinear_clamp_true RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_clamp_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_clamp_true.png
+comp set I_bilinear_clamp_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_clamp_false -150 150
+comp set I_bilinear_clamp_false RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_clamp_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_clamp_false.png
+comp set I_bilinear_clamp_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_mirror_true 150 150
+comp set I_bilinear_mirror_true RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_mirror_true UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_mirror_true.png
+comp set I_bilinear_mirror_true UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage I_bilinear_mirror_false 450 150
+comp set I_bilinear_mirror_false RectTransformComponent SizeDelta 240 100
+comp set I_bilinear_mirror_false UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/s_bilinear_mirror_false.png
+comp set I_bilinear_mirror_false UIRawImageComponent UVRect 0 0 3 1
+ui create RawImage Lines 0 300
+comp set Lines RectTransformComponent SizeDelta 64 64
+comp set Lines UIRawImageComponent TexturePath {work}/Reg_ui_image_samplers_{matrix}/Assets/lines.png
+focus Game
+wait 20
+play
+wait 30
+ui expect_pixel I_point_repeat_true -88 0 r >235 b <20
+ui expect_pixel I_point_repeat_true -20 0 r >235 b <20
+ui expect_pixel I_point_repeat_true 60 0 r >235 b <20
+ui expect_pixel I_point_repeat_false -88 0 r >235 b <20
+ui expect_pixel I_point_repeat_false -20 0 r >235 b <20
+ui expect_pixel I_point_repeat_false 60 0 r >235 b <20
+ui expect_pixel I_point_clamp_true -88 0 r >235 b <20
+ui expect_pixel I_point_clamp_true -20 0 b >235 r <20
+ui expect_pixel I_point_clamp_true 60 0 b >235 r <20
+ui expect_pixel I_point_clamp_false -88 0 r >235 b <20
+ui expect_pixel I_point_clamp_false -20 0 b >235 r <20
+ui expect_pixel I_point_clamp_false 60 0 b >235 r <20
+ui expect_pixel I_point_mirror_true -88 0 r >235 b <20
+ui expect_pixel I_point_mirror_true -20 0 b >235 r <20
+ui expect_pixel I_point_mirror_true 60 0 r >235 b <20
+ui expect_pixel I_point_mirror_false -88 0 r >235 b <20
+ui expect_pixel I_point_mirror_false -20 0 b >235 r <20
+ui expect_pixel I_point_mirror_false 60 0 r >235 b <20
+ui expect_pixel I_bilinear_repeat_true -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_repeat_true -20 0 r >235 b <20
+ui expect_pixel I_bilinear_repeat_true 60 0 r >235 b <20
+ui expect_pixel I_bilinear_repeat_false -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_repeat_false -20 0 r >235 b <20
+ui expect_pixel I_bilinear_repeat_false 60 0 r >235 b <20
+ui expect_pixel I_bilinear_clamp_true -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_clamp_true -20 0 b >235 r <20
+ui expect_pixel I_bilinear_clamp_true 60 0 b >235 r <20
+ui expect_pixel I_bilinear_clamp_false -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_clamp_false -20 0 b >235 r <20
+ui expect_pixel I_bilinear_clamp_false 60 0 b >235 r <20
+ui expect_pixel I_bilinear_mirror_true -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_mirror_true -20 0 b >235 r <20
+ui expect_pixel I_bilinear_mirror_true 60 0 r >235 b <20
+ui expect_pixel I_bilinear_mirror_false -88 0 r >110 r <225 b >60
+ui expect_pixel I_bilinear_mirror_false -20 0 b >235 r <20
+ui expect_pixel I_bilinear_mirror_false 60 0 r >235 b <20
+# 512 texels on 64 units: the average of the lines everywhere, no line comes through
+ui expect_pixel Lines -23 0 r >40 r <90
+ui expect_pixel Lines -14 0 r >40 r <90
+ui expect_pixel Lines -5 0 r >40 r <90
+ui expect_pixel Lines 4 0 r >40 r <90
+ui expect_pixel Lines 13 0 r >40 r <90
+ui expect_pixel Lines 22 0 r >40 r <90
+screenshot_frames {work}/samplers_{matrix} 1
+wait 5
+stop
+wait 5
+quit

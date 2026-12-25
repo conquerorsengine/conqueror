@@ -27,6 +27,8 @@ namespace Conqueror
 
         // Details (texture inspector / statistics)
         virtual uint32_t GetMipLevels() const { return 1; }
+        // The filter / wrap / anisotropy state as one number: textures with the same key can share a sampler (Renderer2D's slot groups)
+        virtual uint32_t GetSamplerKey() const { return 0; }
         virtual uint64_t GetMemoryBytes() const { return 0; }
         virtual std::string GetFormatName() const { return {}; }
         virtual uint32_t GetSourceWidth() const { return GetWidth(); }
@@ -55,6 +57,12 @@ namespace Conqueror
         virtual int GetStreamingMaxLevel() const { return 0; }
         virtual bool StreamDropTo(int level) { (void)level; return false; }
     };
+
+    // The key of a sampler state given with OpenGL's names (Texture::GetSamplerKey)
+    inline uint32_t TextureSamplerKey(uint32_t minFilter, uint32_t magFilter, uint32_t wrap, float anisotropy)
+    {
+        return 0x80000000u | ((minFilter & 0x1FFu) << 22) | ((magFilter & 1u) << 21) | ((wrap & 0xFFFFu) << 5) | ((uint32_t)anisotropy & 31u);
+    }
 
     class CQ_API Texture2D : public Texture
     {
