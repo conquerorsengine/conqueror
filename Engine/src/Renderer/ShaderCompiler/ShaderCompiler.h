@@ -77,7 +77,7 @@ namespace Conqueror
         static uint32_t Get2DTextureSlots();
         // Graphics APIs with 16 samplers per stage (Direct3D 11 / 12, Metal, many Vulkan devices): the 2D batch draw's texture slots share a
         // sampler in groups of this many neighbouring slots (GLEmu::kSamplerGroup); Renderer2D puts only textures with the same filter and
-        // wrap mode (Texture::GetSamplerKey) into one group. 0: every slot has its own sampler (OpenGL, WebGPU)
+        // wrap mode (Texture::GetSamplerKey) into one group. 0: every slot has its own sampler (OpenGL, Vulkan devices with enough samplers)
         static void Set2DSamplerGroup(uint32_t slots);
         static uint32_t Get2DSamplerGroup();
         static bool CompileToSPIRV(const std::map<ShaderStage, std::string>& sources, const std::string& name,
