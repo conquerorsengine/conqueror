@@ -60,6 +60,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite` | `1` | Virtual Geometry: 1 GPU-driven clusters (LOD, frustum and occlusion culling on the GPU, instances batched), 0 CPU selection |
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
+| `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
 | `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |

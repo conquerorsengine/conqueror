@@ -1,0 +1,17 @@
+#language GLSL
+// The short programs of the scene's plain surfaces: opaque, the standard shading model, in a frame without point / spot / area lights, probes, traced GI,
+// a lightmap or a debug view (Renderer3D::SurfaceShader chooses them). The same source as PBR.cqsh, so the same image: with those paths folded out they are
+// less than half as long, need fewer registers and have no discard (the depth test comes first). This one: no maps but the albedo
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_PLAIN_NO_MAPS 1
+
+#include "Include/PBRForwardVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_PLAIN_NO_MAPS 1
+
+#include "Include/PBRForwardFragment.glsl"

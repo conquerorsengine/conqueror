@@ -40,6 +40,12 @@ a widening field of view or the TAA debug view. The still program runs only in t
 (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the regions. Together they are the `TAA` row;
 `r.TAARegions 0` turns the split off to compare.
 
+The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
+while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,
+the whole program takes over, with the same result. A light with an intensity of 0, or whose range ends outside the view, costs
+nothing. So a scene lit by the sun and the sky draws fastest, and a small **Range** on local lights helps.
+`r.PlainSurfaces 0` turns the short programs off to compare.
+
 > Sending a report with a bug about speed helps most: it names the GPU and shows exactly which pass costs the time.
 
 ## Performance Experiments

@@ -1,0 +1,48 @@
+# template: fps
+# matrix: PLAIN=0 1
+# Opaque surfaces run a shorter surface program (PBRPlain.cqsh, PBRPlainMaps.cqsh, PBRSkinnedPlain.cqsh) while the frame has nothing that only the whole one
+# draws (local lights, probes, traced GI, a lightmap); r.PlainSurfaces 0: every surface runs the whole program. The image must be the same: standing
+# at the targets, strafing, and while firing, where the muzzle flash lights the scene for some frames and the whole program takes over. The same steps run in two
+# editors, first without the short programs, then with them, and no pixel of the scene may differ in the 94 frames (only the Game view is compared,
+# the panels show the project's name)
+timeout 900
+fixed_step 60
+wait 60
+app_window_size 1920 1043
+wait 10
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.PlainSurfaces {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 60
+screenshot_frames {work}/plain{matrix}_still 24
+wait 28
+render_stats plain {matrix}
+screenshot_frames {work}/plain{matrix}_walk 40
+key_down D
+wait 42
+key_up D
+wait 20
+screenshot_frames {work}/plain{matrix}_fire 30
+script set Player@FirstPersonShooter fireInput bool true
+wait 8
+script set Player@FirstPersonShooter fireInput bool false
+wait 26
+stop
+wait 30
+image_seq_brighter {work}/plain0_still {work}/plain{matrix}_still 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/plain{matrix}_still {work}/plain0_still 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/plain0_walk {work}/plain{matrix}_walk 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/plain{matrix}_walk {work}/plain0_walk 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/plain0_fire {work}/plain{matrix}_fire 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/plain{matrix}_fire {work}/plain0_fire 0 29 432 188 1526 776 diff 0.05 max 0
+quit

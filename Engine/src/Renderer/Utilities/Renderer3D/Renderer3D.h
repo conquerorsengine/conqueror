@@ -408,7 +408,10 @@ namespace Conqueror
         static std::shared_ptr<Mesh> s_SphereMesh;
         static std::shared_ptr<Mesh> s_ConeMesh;
         static std::shared_ptr<Mesh> s_ArrowMesh;
+        static const std::shared_ptr<Shader>& SurfaceShader(const Material& material);
         static std::shared_ptr<Shader> s_PBRShader;
+        static bool PlainSurface(const Material& material);
+        static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
         static std::shared_ptr<Shader> s_PBRSkinnedShader;
         static std::shared_ptr<Shader> s_UnlitShader;
         static std::shared_ptr<Shader> s_SkyboxShader;

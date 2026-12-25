@@ -36,6 +36,23 @@ uniform vec4 u_PlanarPlane = vec4(0.0, 1.0, 0.0, 0.0);
 uniform vec4 u_PlanarParams = vec4(0.0);   // x on, y the distance limit to the plane, z the normal distortion, w the maximum roughness   // 0: a moving object (the ambient light from the light probes / the sky instead of the lightmap)
 uniform int u_ReceiveShadows = 1;
 
+// What this frame has. PBRPlain.cqsh (CQ_PLAIN_SURFACE) runs only in frames without any of these: folded out there
+#ifdef CQ_PLAIN_SURFACE
+#define CQ_POINT_LIGHT_COUNT 0
+#define CQ_SPOT_LIGHT_COUNT 0
+#define CQ_AREA_LIGHT_COUNT 0
+#define CQ_REFLECTION_PROBE_COUNT 0
+#define CQ_LIGHTMAP_ON false
+#define CQ_TRACED_GI_ON false
+#else
+#define CQ_POINT_LIGHT_COUNT min(CQ_Frame.AmbientParams.z, CQ_MAX_POINT_LIGHTS)
+#define CQ_SPOT_LIGHT_COUNT min(CQ_Frame.AmbientParams.w, CQ_MAX_SPOT_LIGHTS)
+#define CQ_AREA_LIGHT_COUNT min(CQ_Frame.DebugParams.y, CQ_MAX_AREA_LIGHTS)
+#define CQ_REFLECTION_PROBE_COUNT CQ_Frame.FeatureFlags.w
+#define CQ_LIGHTMAP_ON (CQ_Frame.FeatureFlags.y == 1 && u_Lightmapped == 1)
+#define CQ_TRACED_GI_ON (CQ_Frame.GIVolume0.w > 0.0)
+#endif
+
 struct CQ_Surface
 {
     vec3 Position;
@@ -412,7 +429,7 @@ vec3 CQ_SpecularEnvironment(vec3 R, float roughness, vec3 worldPos)
     }
     sky = sky * g_CQSkySpecularVisibility + g_CQGISpecularFill;
 
-    int probeCount = CQ_Frame.FeatureFlags.w;
+    int probeCount = CQ_REFLECTION_PROBE_COUNT;
     vec3 result = sky;
     float bestWeight = 0.0;
     for (int i = 0; i < CQ_MAX_REFLECTION_PROBES; ++i)
@@ -446,7 +463,7 @@ vec3 CQ_SpecularEnvironment(vec3 R, float roughness, vec3 worldPos)
 vec3 CQ_APVIrradiance(vec3 worldPos, vec3 n, out bool found)
 {
     found = false;
-#ifdef CQ_TEXTURE_BUDGET_16
+#if defined(CQ_TEXTURE_BUDGET_16) || defined(CQ_PLAIN_SURFACE)
     return vec3(0.0);   // A GPU limited to 16 textures: the APV is not sampled (2 textures fewer)
 #else
     if (CQ_Frame.FeatureFlags.z == 0 || u_APVNumProbes == 0)
@@ -696,7 +713,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     }
 
     // Point lights
-    int pointCount = min(CQ_Frame.AmbientParams.z, CQ_MAX_POINT_LIGHTS);
+    int pointCount = CQ_POINT_LIGHT_COUNT;
     for (int i = 0; i < pointCount; ++i)
     {
         CQ_PointLight pl = CQ_Lights.PointLights[i];
@@ -711,7 +728,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     }
 
     // Spot lights
-    int spotCount = min(CQ_Frame.AmbientParams.w, CQ_MAX_SPOT_LIGHTS);
+    int spotCount = CQ_SPOT_LIGHT_COUNT;
     for (int i = 0; i < spotCount; ++i)
     {
         CQ_SpotLight sl = CQ_Lights.SpotLights[i];
@@ -730,7 +747,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     }
 
     // Area lights
-    int areaCount = min(CQ_Frame.DebugParams.y, CQ_MAX_AREA_LIGHTS);
+    int areaCount = CQ_AREA_LIGHT_COUNT;
     for (int i = 0; i < areaCount; ++i)
         Lo += CQ_AreaLightContribution(s, CQ_Lights.AreaLights[i], V, F0, energyCompensation);
 
@@ -742,7 +759,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     // sky and replace the ambient light), from the sky / ambient colour if there are no probes
     vec3 irradiance;
     bool probeFound = false;
-    if (CQ_Frame.FeatureFlags.y == 1 && u_Lightmapped == 1)
+    if (CQ_LIGHTMAP_ON)
         irradiance = texture(u_Lightmap, s.LightmapUV).rgb;
     else
     {
@@ -752,7 +769,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
         // Ray Traced GI (Lumen-like): the ray-traced probe volume replaces the ambient light (sky visibility, colour bleeding,
         // emissive surfaces, multiple bounces); a soft transition to the old ambient light outside / at the edge of the volume.
         // A baked lightmap is kept
-        if (CQ_Frame.GIVolume0.w > 0.0)
+        if (CQ_TRACED_GI_ON)
         {
             float giCoverage, skyVisibility;
             vec3 gi = CQ_GIIrradianceVis(s.Position, s.Normal, V, giCoverage, skyVisibility);
@@ -774,7 +791,7 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     // As roughness increases the reflection shifts toward the normal (Frostbite)
     R = mix(R, s.Normal, roughness * roughness);
     vec3 prefiltered = CQ_SpecularEnvironment(R, roughness, s.Position);
-#ifndef CQ_TEXTURE_BUDGET_16
+#if !defined(CQ_TEXTURE_BUDGET_16) && !defined(CQ_PLAIN_SURFACE)
     if (u_PlanarParams.x > 0.5)
     {
         float planeDist = abs(dot(u_PlanarPlane.xyz, s.Position) + u_PlanarPlane.w);

@@ -11627,14 +11627,20 @@ namespace Conqueror::Editor
             Automation::Report("DOCS dumped to " + dir.string());
             return true;
         });
-        // render_stats [shadow_max <n>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
-        // shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade)
+        // render_stats [shadow_max <n> | plain <0|1>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
+        // shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade). plain: fails unless no object (0) / at least
+        // one object (1) was drawn with a short surface program (PBRPlain.cqsh)
         Automation::RegisterCommand("render_stats", [](const Args& a, std::string& err) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
-            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u",
-                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws);
+            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u",
+                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws);
             Automation::Report(buf);
+            if (a.size() > 2 && a[1] == "plain" && (rs.PlainSurfaceDraws > 0) != (a[2] == "1"))
+            {
+                err = std::to_string(rs.PlainSurfaceDraws) + " objects were drawn with a short surface program (" + (a[2] == "1" ? "some" : "none") + " expected)";
+                return false;
+            }
             if (a.size() > 2 && a[1] == "shadow_max" && (rs.ShadowDrawCalls == 0 || rs.ShadowDrawCalls > (uint32_t)std::stoul(a[2])))
             {
                 err = std::to_string(rs.ShadowDrawCalls) + " shadow draw calls (1 to " + a[2] + " expected)";
