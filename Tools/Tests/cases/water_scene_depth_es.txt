@@ -1,0 +1,26 @@
+# template: basic3d
+# matrix: CQ_GL_PROFILE=es3.2 es3.0
+# setup: mkdir -p {work}/wse_{matrix}
+# check: python3 -I {dir}/checks/water_scene_depth.py {work}/wse_{matrix}/w_0.png
+# water_scene_depth with the rules of OpenGL ES (Android, the web): the water's mesh stayed empty there until 0.59.15 (glNamedBufferStorage was ignored), and
+# without a texture barrier the shader reads a copy of the scene depth
+timeout 300
+random_seed 7
+fixed_step 60
+wait 30
+focus Game
+render_setting Post.AntiAliasing 0
+play
+wait 20
+create_primitive Cube Floor 0 -0.6 2
+create_primitive Cube Step 1.5 -0.2 4
+entity create Lake 0 0.45 3
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 6 8
+wait 60
+screenshot_frames {work}/wse_{matrix}/w 1
+wait 5
+stop
+wait 5
+quit
