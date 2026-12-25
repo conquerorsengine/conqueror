@@ -3,7 +3,6 @@
 # Their code is not changed, so their compiler warnings are not shown (the options of our own code come after this folder, see the main
 # CMakeLists.txt). GCC and Clang: -w also wins over the -Wall a library adds for itself. MSVC: /W0, and a library's own level is taken out again at the
 # end of this file (two levels in one command line are a warning too, D9025; so is /w next to the level Visual Studio projects always write)
-set(CMAKE_WARN_DEPRECATED OFF)   # their old cmake_minimum_required lines (Mbed TLS); only in this folder
 if(MSVC)
     add_compile_options(/W0)
 else()
@@ -159,6 +158,9 @@ else()
         ImGuizmo/ImGuizmo.cpp
     )
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+    target_compile_definitions(imguizmo PRIVATE alloca=__builtin_alloca)   # the C library's alloca does not work in strict C++ mode (the linker warns)
+endif()
 target_include_directories(imguizmo PUBLIC ImGuizmo)
 target_link_libraries(imguizmo PUBLIC imgui)
 
@@ -313,6 +315,10 @@ if(EMSCRIPTEN)
     message(STATUS "Web: ENet (UDP) and NAT traversal are not available in browsers")
 elseif(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/enet/CMakeLists.txt)
     add_subdirectory(enet)
+    if(MSVC)
+        # Its /W3 comes after the options of this folder and stays: flags of two enums added up, two old functions of Windows
+        target_compile_options(enet PRIVATE /wd5287 /wd4996)
+    endif()
 else()
     message(WARNING "ENet not found in External/enet - Networking will not be available")
 endif()
@@ -339,7 +345,15 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/CMakeLists.txt")
         endif()
     endif()
     
+    # It names CMake 3.5 as its oldest version and CMake asks for 3.10: no notice about it, only for this folder (CMake 4 has its own setting)
+    if(CMAKE_VERSION VERSION_LESS 4.0)
+        set(CMAKE_WARN_DEPRECATED OFF CACHE BOOL "" FORCE)
+    else()
+        set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+    endif()
     add_subdirectory("mbedtls")
+    unset(CMAKE_WARN_DEPRECATED CACHE)
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
     if(APPLE)
         # These two are empty with this configuration, and Apple's ranlib warns about a library without a single symbol: each gets one
         foreach(_lib everest p256m)

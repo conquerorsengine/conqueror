@@ -500,7 +500,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/$OHOS_NATIVE_ZIP" -d ~/ohos-sdk
       - name: Configure
         run: >
-          cmake -S . -B build-ohos -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -Wno-deprecated -S . -B build-ohos -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_TOOLCHAIN_FILE=$HOME/ohos-sdk/native/build/cmake/ohos.toolchain.cmake
           -DOHOS_ARCH=${{ matrix.arch }} -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_static
       - name: Build (libConquerorEditor.so + libconqueror.so)
