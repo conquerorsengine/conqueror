@@ -24,6 +24,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include "Renderer/StbFlip.h"
@@ -142,6 +145,42 @@ namespace Conqueror
         Shutdown();
     }
 
+#if defined(__linux__) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_OHOS)
+    // AMD cards up to Vega whose memory the CPU does not see as a whole (no Resizable BAR): radeonsi copies every new shader with the GPU, from a
+    // context of its own, right after mapping the shader's memory. On an RX 580 the card sometimes still took a block mapped a moment before as
+    // unmapped: the copy went nowhere, the shader's code was garbage and the GPU hung, together with the desktop (three times in three days of
+    // automated tests, each time a write to the first pages of a new block; probably the kernel, which flushes the card's address cache after the
+    // page entries but not after the directory entry of a new page table). With this option of the driver the CPU writes the shaders. Read once by
+    // the driver when the first context is made, so it is set before that. CQ_GPU_SHADER_COPY=1 keeps the driver's own way
+    static void WriteShadersWithTheCPU()
+    {
+        const char* keep = std::getenv("CQ_GPU_SHADER_COPY");
+        const char* set = std::getenv("AMD_DEBUG");
+        if ((keep && *keep == '1') || (set && std::strstr(set, "nodmashaders")))
+            return;
+        for (int card = 0; card < 16; ++card)
+        {
+            const std::string device = "/sys/class/drm/card" + std::to_string(card) + "/device/";
+            unsigned long long vendor = 0, total = 0, visible = 0;
+            auto read = [&](const char* name, unsigned long long& value, int base)
+            {
+                std::ifstream file(device + name);
+                std::string text;
+                if (file >> text)
+                    value = std::strtoull(text.c_str(), nullptr, base);
+                return value != 0;
+            };
+            std::error_code ec;
+            if (!read("vendor", vendor, 16) || vendor != 0x1002 || !read("mem_info_vram_total", total, 10) || !read("mem_info_vis_vram_total", visible, 10)
+                || visible >= total || std::filesystem::exists(device + "ip_discovery", ec))
+                continue;
+            setenv("AMD_DEBUG", (set && *set ? std::string(set) + ",nodmashaders" : std::string("nodmashaders")).c_str(), 1);
+            CQ_CORE_INFO("AMD graphics card {0}: the CPU writes the shaders to its memory (AMD_DEBUG=nodmashaders)", card);
+            return;
+        }
+    }
+#endif
+
     void WindowsWindow::Init(const WindowProps& props)
     {
         m_Data.Title = props.Title;
@@ -167,6 +206,9 @@ namespace Conqueror
                 else if (platform)
                     CQ_CORE_WARN("Display server {0} is not available in this build; using the default", want);
             }
+#endif
+#if defined(__linux__) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_OHOS)
+            WriteShadersWithTheCPU();
 #endif
             [[maybe_unused]] int success = glfwInit();
 #if defined(GLFW_PLATFORM) && !defined(CQ_PLATFORM_WINDOWS) && !defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_QNX)

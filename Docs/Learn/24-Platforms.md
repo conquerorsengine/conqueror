@@ -139,6 +139,10 @@ built. The values are saved in the project file.
 | Web | WebGL 2 or WebGPU, page template, compression, initial memory, multithreading, data caching | `Tools/Web/package_web.py` (page template, compression, threads player, caching) and the page loader (WebGPU device request with WebGL 2 fallback) |
 | QNX | SDP version, architecture, fill display, Screen app id | architecture: `-DCQ_QNX_ARCH` of the toolchain (the tab shows the command); fill display and app id: the player at start (`CQ_QNX_WINDOWED`, `CQ_APP_ID` override them) |
 
+On Linux with an AMD card up to Vega and no Resizable BAR, the engine asks the driver to write new shaders with the CPU
+(`AMD_DEBUG=nodmashaders`, set for the engine's own process and what it starts; the Log says so). The driver's GPU copy could
+hang an RX 580 together with the desktop. `CQ_GPU_SHADER_COPY=1` keeps the driver's own way.
+
 The package / bundle identifier defaults to `com.<company>.<product>` (lower case; `conqueror` when the company is
 empty). The Android keystore password is never saved in the project: set `CQ_ANDROID_KEYSTORE_PASS` before building
 with a release key (empty keystore = the debug key in `~/.android/debug.keystore`).
