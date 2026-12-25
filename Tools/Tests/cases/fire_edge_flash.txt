@@ -9,7 +9,8 @@ timeout 500
 wait 60
 focus Game
 play
-wait 30
+# (the hint "SHOOT THE TARGETS" lies over the measured edge for the first 3 seconds)
+wait 200
 render_setting Post.CloudWindSpeed 0
 script set Pistol@Weapon recoilPitch float 0
 script set Pistol@Weapon recoilYaw float 0
