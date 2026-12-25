@@ -8,79 +8,45 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  actions: read
+  contents: read
+
 jobs:
-  build:
-    name: AR app for the simulator
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v5
-      - run: brew install ninja
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build --parallel
-      - name: AR in the macOS editor with Metal's validation layers
-        timeout-minutes: 25
-        run: |
-          set +e
-          cat > runner.sh <<'R'
-          #!/bin/bash
-          cd "$GITHUB_WORKSPACE/build/bin" && CQ_AUTOMATION="$1" CQ_AUDIO_NULL=1 ./conquerorsengine "$2" >> "$GITHUB_WORKSPACE/mac_editor.log" 2>&1
-          echo "ENGINE_EXIT=$?"
-          R
-          chmod +x runner.sh
-          mkdir -p macshots
-          CQ_RUNNER="$PWD/runner.sh" python3 Tools/Tests/regression.py zz_ar_metal
-          cp ~/.cache/cq-build/regression/zz_ar_*.png macshots/
-          mv mac_editor.log macshots/plain.log; cp build/bin/Conqueror.log macshots/plain_engine.log
-          CQ_METAL_TIMES=1 MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=nslog MTL_DEBUG_LAYER_WARNING_MODE=nslog MTL_SHADER_VALIDATION=1 CQ_RUNNER="$PWD/runner.sh" python3 Tools/Tests/regression.py zz_ar_metal
-          for f in ~/.cache/cq-build/regression/zz_ar_*.png; do cp "$f" "macshots/valid_$(basename "$f")"; done
-          mv mac_editor.log macshots/valid.log; cp build/bin/Conqueror.log macshots/valid_engine.log
-          cp ~/.cache/cq-build/regression/_Reg_zz_ar_metal* macshots/
-          exit 0
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mac-editor
-          path: macshots
-          if-no-files-found: ignore
-      - name: The AR app
-        timeout-minutes: 90
-        run: |
-          set +e
-          CQ_TEST_IOS=1 CQ_IOS_BUILD_ROOT="$PWD/build-ios" python3 Tools/Tests/regression.py ios_simulator_ar
-          if [ $? -ne 0 ]; then
-            cat ~/.cache/cq-build/regression/_Reg_ios_simulator_ar.txt.result.txt
-            grep -E "package_ios|error:|Error|FAILED|iOS" build/bin/Conqueror.log | tail -150
-            exit 1
-          fi
-          cd ~/.cache/cq-build/regression/Reg_ios_simulator_ar/Builds/iOS && tar czf "$GITHUB_WORKSPACE/ar.tgz" *.app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ar-app
-          path: ar.tgz
   run:
     name: ${{ matrix.name }}
-    needs: build
     runs-on: macos-15
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: split1, env: "CQ_METAL_SPLIT=1" }
-          - { name: valid, env: "MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=nslog MTL_DEBUG_LAYER_WARNING_MODE=nslog MTL_SHADER_VALIDATION=1" }
-          - { name: noparticle, env: "CQ_METAL_SKIP=Particle" }
-          - { name: noribbon, env: "CQ_METAL_SKIP=Ribbon" }
-          - { name: notransient, env: "CQ_METAL_SKIP=TransientLight" }
-          - { name: notaa, env: "CQ_METAL_SKIP=TAA" }
-          - { name: noall, env: "CQ_METAL_SKIP=Particle,Ribbon,TransientLight,TAA" }
+          - { name: base, env: "", edit: "pass" }
+          - { name: nodiscard, env: "", edit: "s=re.sub(r'if \\(c\\.a < 0\\.003\\)\\s*discard;','',s)" }
+          - { name: constant, env: "", edit: "s=s[:s.rindex('void main()')]+'void main() { FragColor = vec4(1.0, 0.0, 0.0, 1.0); }\\n'" }
+          - { name: degenerate, env: "", edit: "s=s.replace('gl_Position = CQ_Frame.ViewProjection * vec4(a_Position, 1.0);','gl_Position = vec4(0.0, 0.0, 0.0, 1.0);')" }
+          - { name: notexture, env: "", edit: "s=s.replace('u_HasTexture == 1 ? texture(u_Texture, v_UV) : vec4(1.0)','vec4(1.0)')" }
+          - { name: nocolour, env: "", edit: "s=s.replace('v_Color = a_Color;','v_Color = vec4(1.0);').replace('v_UV = a_UV;','v_UV = vec2(0.0);')" }
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: ar-app
+          run-id: 51855886258
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run
+        env:
+          EDIT: ${{ matrix.edit }}
         run: |
           set +e
           tar xzf ar.tgz; app=$(ls -d *.app | head -1)
+          f=$(find "$app" -name Ribbon.cqsh | head -1); echo "shader: $f"; cp "$f" before.cqsh
+          cat > edit.py <<'P'
+          import re,sys
+          p=sys.argv[1]; s=open(p).read(); b=s
+          exec(sys.argv[2])
+          print('changed' if s!=b else 'unchanged'); open(p,'w').write(s)
+          P
+          python3 edit.py "$f" "$EDIT"; diff before.cqsh "$f"; codesign --force --sign - "$app" 2>&1 | tail -1
           id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           udid=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -102,6 +68,7 @@ jobs:
           xcrun simctl io $udid screenshot game2.png
           xcrun simctl spawn $udid log show --last 3m --style compact --predicate 'process == "conqueror"' > system.log
           grep -E "Diagnostics|stopped|encoder [0-9]+ " game.log | cut -c1-700 | head -80
+          grep "GPU frame" game.log | grep -c Ribbon
           exit 0
       - uses: actions/upload-artifact@v4
         if: always()
