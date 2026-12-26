@@ -8,10 +8,15 @@ Every [release](https://github.com/conquerorsengine/conqueror/releases) has the 
 | System | File | Install |
 |--------|------|---------|
 | Windows | `conquerorsengine-setup-<version>-windows-x86_64.exe` | run it |
-| macOS (Apple Silicon) | `.dmg` | open it and drag the app into Applications |
+| macOS 13.3 or later | `conquerorsengine-<version>-macos-arm64.dmg` (Apple Silicon: M1 and later) or `-macos-x86_64.dmg` (Intel) | open it and drag the app into Applications |
 | Debian, Ubuntu, Mint | `.deb` | `sudo apt install ./conquerorsengine-<version>-linux-x86_64.deb` |
 | Fedora, RHEL, openSUSE | `.rpm` | `sudo dnf install ./conquerorsengine-<version>-linux-x86_64.rpm` (openSUSE: `sudo zypper install`) |
 | Any other Linux | `.AppImage` or `.tar.gz` | make the AppImage executable and start it, or extract the archive and start `bin/conquerorslauncher` |
+
+On a Mac the first start needs one more step, because the app is not notarized by Apple: open the app once (macOS refuses), then choose
+System Settings > Privacy & Security, scroll down to Security and click **Open Anyway** within an hour
+([Apple's page](https://support.apple.com/guide/mac-help/mh40616/mac)). After that it starts with a double click. The app needs nothing else
+installed, Python for scripts included.
 
 The Linux files exist for x86_64 and ARM64 (`aarch64`) and need glibc 2.38 and the C++ library of GCC 14 or newer: Ubuntu 24.04,
 Debian 13, Fedora 40 or later. The packages install into `/opt/conquerorsengine` and add **Conqueror's Engine** to the menu and `conquerorslauncher` and `conquerorsengine` to the

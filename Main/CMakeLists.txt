@@ -51,6 +51,11 @@ if(UNIX AND NOT APPLE)
     set_target_properties(${PROJECT_NAME} PROPERTIES
         BUILD_RPATH "$ORIGIN/../lib"
         INSTALL_RPATH "$ORIGIN/../lib")
+elseif(APPLE)
+    # libpython of the release packages (lib/)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        BUILD_RPATH "@executable_path/../lib"
+        INSTALL_RPATH "@executable_path/../lib")
 endif()
 
 # Set runtime library to dynamic (/MD) for all configs

@@ -7,8 +7,11 @@
 #ifdef CQ_PYTHON_ENABLED
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
-#if defined(CQ_PYTHON_MODULE) && !defined(_WIN32)
+#if (defined(CQ_PYTHON_MODULE) && !defined(_WIN32)) || defined(__APPLE__)
 #include <dlfcn.h>
+#endif
+#ifdef __APPLE__
+#include "Core/Utils/DynamicLibrary.h"
 #endif
 #endif
 
@@ -706,6 +709,19 @@ namespace Conqueror::Scripting
                 PyConfig_InitPythonConfig(&config);
                 config.install_signal_handlers = 0;
                 config.parse_argv = 0;
+#ifdef __APPLE__
+                // The Python that comes with the package: <editor>/lib/python3.x, in a game lib/python3.x next to the player. Nothing is
+                // written there (an app bundle's signature covers its files)
+                const std::string standardLibrary = "python" + std::to_string(PY_MAJOR_VERSION) + "." + std::to_string(PY_MINOR_VERSION);
+                const auto exeDir = DynamicLibrary::ExecutableDirectory();
+                for (const auto& home : { exeDir.parent_path(), exeDir })
+                    if (std::error_code ec; std::filesystem::is_regular_file(home / "lib" / standardLibrary / "os.py", ec))
+                    {
+                        PyConfig_SetBytesString(&config, &config.home, home.string().c_str());
+                        config.write_bytecode = 0;
+                        break;
+                    }
+#endif
                 PyStatus status = Py_InitializeFromConfig(&config);
                 PyConfig_Clear(&config);
                 if (PyStatus_Exception(status))
@@ -856,6 +872,14 @@ namespace Conqueror::Scripting
 #else
     std::unique_ptr<ScriptRuntime> CreatePythonRuntime()
     {
+#ifdef __APPLE__
+        // A weak link (Engine/CMakeLists.txt): asked by name, the compiler takes the address of a linked function as never null
+        if (!dlsym(RTLD_DEFAULT, "Py_InitializeFromConfig"))
+        {
+            CQ_CORE_INFO("Python scripting unavailable: the Python library is not on this computer");
+            return nullptr;
+        }
+#endif
         return std::make_unique<PythonRuntime>();
     }
 #endif
