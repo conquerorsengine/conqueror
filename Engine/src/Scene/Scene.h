@@ -608,6 +608,7 @@ namespace Conqueror
         bool m_RenderingPlanar = false;          // drawing from the mirrored camera is in progress (no nested reflections)
         void RenderPlanarReflection(const RenderCamera& camera);
         bool m_CapturingProbes = false;
+        uint32_t m_LostFrames = 0;   // LostFrames::Count() at the last look (CaptureReflectionProbes)
         bool m_EditorView2D = false;                     // the editor camera is in 2D mode
         entt::entity m_BackgroundCamera = entt::null;    // the camera that sets the game view's background
         void CaptureReflectionProbes();
