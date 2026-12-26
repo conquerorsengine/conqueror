@@ -335,6 +335,8 @@ namespace Conqueror
         // the T2x and TAAU resolves
         RenderTarget m_T2xHistory[2];
         int m_T2xIndex = 0;
+        uint32_t m_T2xFormat = 0;
+        glm::vec2 m_T2xJitterUV{ 0.0f };   // the jitter m_T2xHistory[m_T2xIndex] was drawn with
         bool m_T2xValid = false;
         bool m_FinalHasVelocity = false;
         glm::mat4 m_FinalInvViewProj{ 1.0f };
@@ -359,6 +361,7 @@ namespace Conqueror
         bool m_MetalFXValid = false;
         RenderTarget m_MotionVectors;
         RenderTarget m_FSR2Reactive;    // The FSR 2 reactive mask: m_Reactive + the shadow volumes of moving objects (R8)
+        RenderTarget m_FSR2Composition; // FSR 2's transparency and composition mask: the pixels of the AR camera picture (R8)
         RenderTarget m_FSR2PrevShadow;  // the previous frame's sun shadow (the FSR 2 reactive mask: pixels whose shadow changed)
         RenderTarget m_FSR2Output;
         // The FSR AA thin-gap holder while the camera is still (260): the shown colour + the state (mean, variance), two
@@ -425,12 +428,15 @@ namespace Conqueror
         glm::mat4 m_FogInvViewProj{ 1.0f };  // this frame's jittered inverse view-projection (scene depth -> world)
         glm::vec3 m_FogCameraPos{ 0.0f }, m_FogPrevCameraPos{ 0.0f };
         // The AR camera picture (Renderer3D::GetBackgroundImage) changes every frame without motion vectors: the temporal histories exchange
-        // the previous picture for the current one (BackgroundHistory.cqsh for TAA, the composite's second output for the others)
+        // the previous picture for the current one (BackgroundHistory.cqsh for TAA's linear history, Composite.cqsh for those of display colours)
         RenderTarget m_BackgroundBefore;     // the picture of frame m_BackgroundBeforeFrame
         uint64_t m_BackgroundBeforeFrame = ~0ull;
         bool HasBackgroundBefore() const { return m_BackgroundBefore.Texture && m_BackgroundBeforeFrame + 1 == m_FrameIndex && m_HasPrevViewProj; }
         void ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure);
+        void ExchangeBackgroundInDisplayHistories(Shader& composite, float exposure);
         void KeepBackgroundImage();
+        uint32_t m_BackgroundFramebuffer = 0;
+        uint64_t m_BackgroundExchangedFrame = ~0ull;
         // The jitter phase count: native TAA 16, TAAU 8 x (output / internal)² (at least 16, at
         // most 64)
         uint32_t JitterPhaseCount() const

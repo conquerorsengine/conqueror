@@ -32,6 +32,7 @@ uniform int u_HasMotionTiles = 0;
 uniform int u_HasMotionFlag = 0;   // u_InternalMask's b is set (an opaque object moving this frame)
 uniform int u_HistoryValid = 0;
 uniform int u_CameraStill = 0;
+uniform int u_LiveBackground = 0;   // 1: the AR camera picture is behind the scene
 uniform int u_SettleReset = 0;   // 341: the first frame the camera stops after a fast motion
 uniform int u_MinifyHold = 0;    // 327 / 328: only the field of view widened this frame (releasing the aim): the history keeps its weight
 uniform mat4 u_InvViewProj;     // jittered
@@ -1148,7 +1149,9 @@ void main()
     // While the camera is still: when the history was clipped to this low-resolution 3x3's range every frame, the detail
     // accumulated at the output resolution was erased (the upscaling stayed blurry). The box widens by a small margin (a large
     // change, the muzzle flash light, is still clipped)
-    bool settle = u_CameraStill == 1 && !moving && !reactive && !shadowChanged;
+    // The AR camera picture behind the scene changes every frame also while the camera is still: neither it nor an edge against it settles (the
+    // unclipped history of an edge pixel gathered blue and yellow dots from the bars passing behind a cube)
+    bool settle = u_CameraStill == 1 && !moving && !reactive && !shadowChanged && !(u_LiveBackground == 1 && skyNear);
     // While the camera is still, a nearer surface the previous frame's exact depth showed in this output pixel is gone (only the surface that
     // was behind it is there now): a slowly sliding object left the pixel. Its colour was in the settled history (up to ~16 samples) and the
     // difference stayed inside the widened box, so a target's post sliding 0.16 pixels a frame left a 3-4 pixel dark trail behind it (SSAA has

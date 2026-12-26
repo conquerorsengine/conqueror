@@ -1,0 +1,27 @@
+# template: ar
+# Like ar_background_no_ghost with SMAA T2x's own resolve (Temporal Stability off): half of every pixel is the previous frame, a sliding camera
+# picture was seen double (mean difference 7.9 in the last frame of the slide). Without anti-aliasing the difference is 0
+wait 20
+focus Game
+cvar r.AntiAliasing 15
+cvar r.TemporalStability 0
+play
+wait 30
+run_cqs_file "{dir}/checks/ar_background_only.cqs"
+ar_camera_image "{dir}/assets/ar/camera.png" 480 480 0
+wait 90
+game_region_change mark 0.0 0.2 1.0 0.8
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 40
+game_region_change expect 0.0 0.2 1.0 0.8 <1
+screenshot "{work}/ar_background_t2x.png"
+wait 60
+game_region_change expect 0.0 0.2 1.0 0.8 <1
+run_cqs_file "{dir}/checks/ar_background_shake.cqs"
+wait 10
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 40
+game_region_change expect 0.0 0.2 1.0 0.8 <1
+ar_camera_image off
+stop
+quit

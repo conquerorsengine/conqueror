@@ -326,6 +326,11 @@ namespace Conqueror
             glDeleteTextures(1, &m_PrevDepth);
             m_PrevDepth = 0;
         }
+        if (m_BackgroundFramebuffer)
+        {
+            glDeleteFramebuffers(1, &m_BackgroundFramebuffer);
+            m_BackgroundFramebuffer = 0;
+        }
         m_PrevDepthValid = false;
         DestroyTarget(m_MotionVectors);
         DestroyTarget(m_FSR2Output);
@@ -1301,6 +1306,7 @@ namespace Conqueror
                 hold->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_HoldShadowBoxes[i]);
             hold->SetMat4("u_InvViewProj", m_FinalInvViewProj);
         }
+        hold->SetInt("u_LiveBackground", Renderer3D::GetBackgroundImage() ? 1 : 0);
         hold->SetInt("u_Hold", (still && m_FSR2HoldStillFrames > 20 && m_FSR2HoldValid && !reset && !lightingChanged) ? 1 : 0);
         // 358: after a light change TAAU's own output is clean (it kept its history during the flash): the hold waits briefly and restarts
         // from it (FSR2Hold.cqsh). FSR 2's output after the flash still moves, the hold keeps averaging it there (the wait made it rougher)
@@ -2882,23 +2888,14 @@ namespace Conqueror
         composite->SetFloat("u_DitherOffset", m_DitherAnimate ? 5.588238f * (float)(m_DitherFrame & 63u) : 0.0f);
         composite->SetFloat2("u_ScreenSize", glm::vec2((float)m_Width, (float)m_Height));
         composite->SetInt("u_FogDelta", fogDelta ? 1 : 0);
+        composite->SetInt("u_BackgroundExchange", 0);
+        composite->SetInt("u_BackgroundNow", 7);
+        composite->SetInt("u_BackgroundBefore", 8);
         if (fogDelta)
         {
             composite->SetMat4("u_FogInvViewProj", m_FogInvViewProj);
             composite->SetFloat3("u_FogCameraPos", m_FogCameraPos);
             composite->SetFloat3("u_FogPrevCameraPos", m_FogPrevCameraPos);
-            const uint32_t background = HasBackgroundBefore() ? Renderer3D::GetBackgroundImage() : 0;
-            composite->SetInt("u_HasBackground", background ? 1 : 0);
-            composite->SetInt("u_BackgroundNow", 7);
-            composite->SetInt("u_BackgroundBefore", 8);
-            if (background)
-            {
-                composite->SetMat4("u_BackgroundPrevViewProj", m_PrevViewProj);
-                composite->SetFloat2("u_BackgroundJitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
-                composite->SetFloat("u_BackgroundInvExposure", 1.0f / std::max(1e-4f, std::exp2(settings.Exposure)));
-                BindTexture(7, background);
-                BindTexture(8, m_BackgroundBefore.Texture);
-            }
         }
 
         BindTexture(0, source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
@@ -2917,6 +2914,64 @@ namespace Conqueror
             glNamedFramebufferTexture(dst.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
             m_FogDeltaValid = true;
         }
+        if (!target)
+            ExchangeBackgroundInDisplayHistories(*composite, settings.Exposure);
+    }
+
+    // The composite's program is bound with this frame's settings
+    void PostProcessStack::ExchangeBackgroundInDisplayHistories(Shader& composite, float exposure)
+    {
+        const uint32_t image = Renderer3D::GetBackgroundImage();
+        if (!image || !HasBackgroundBefore() || !PrevDepthUsable() || m_BackgroundExchangedFrame == m_FrameIndex)
+            return;
+        m_BackgroundExchangedFrame = m_FrameIndex;
+        struct History { uint32_t Texture, Width, Height; glm::vec2 JitterUV{ 0.0f }; };
+        std::vector<History> histories;
+        const auto add = [&histories](bool valid, const RenderTarget& rt) { if (valid && rt.Texture) histories.push_back({ rt.Texture, rt.Width, rt.Height }); };
+        add(m_TAAUValid, m_TAAUHistory[m_TAAUIndex]);
+        add(m_SGSR2Valid, m_SGSR2History[m_SGSR2Index]);
+        if (const RenderTarget& t2x = m_T2xHistory[m_T2xIndex]; m_T2xValid && t2x.Texture && m_T2xFormat == GL_RGBA16F)
+            histories.push_back({ t2x.Texture, t2x.Width, t2x.Height, m_T2xJitterUV });   // the previous frame as it was drawn, with its jitter
+        if (const uint32_t texture = m_FSR2Valid && m_FSR2 ? m_FSR2->HistoryTexture() : 0)
+        {
+            GLint w = 0, h = 0;
+            glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_WIDTH, &w);
+            glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_HEIGHT, &h);
+            histories.push_back({ texture, (uint32_t)std::max(w, 1), (uint32_t)std::max(h, 1) });
+            glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);   // written by a compute pass
+        }
+        if (histories.empty())
+            return;
+        CQ_PROFILE_GPU("AR background in the display histories");
+        composite.SetInt("u_FogDelta", 0);
+        composite.SetInt("u_BackgroundExchange", 1);
+        composite.SetMat4("u_BackgroundInvPrevViewProj", glm::inverse(m_PrevViewProj));
+        composite.SetMat4("u_BackgroundViewProj", m_FinalViewProj);
+        composite.SetFloat("u_BackgroundInvExposure", 1.0f / std::max(1e-4f, std::exp2(exposure)));
+        BindTexture(3, m_PrevDepth);
+        BindTexture(7, image);
+        BindTexture(8, m_BackgroundBefore.Texture);
+        if (!m_BackgroundFramebuffer)
+            glCreateFramebuffers(1, &m_BackgroundFramebuffer);
+        const GLboolean blend = glIsEnabled(GL_BLEND);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);   // alpha is the filters' state
+        for (const History& h : histories)
+        {
+            glNamedFramebufferTexture(m_BackgroundFramebuffer, GL_COLOR_ATTACHMENT0, h.Texture, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_BackgroundFramebuffer);
+            glViewport(0, 0, (GLsizei)h.Width, (GLsizei)h.Height);
+            composite.SetFloat2("u_BackgroundJitterUV", h.JitterUV);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
+        glNamedFramebufferTexture(m_BackgroundFramebuffer, GL_COLOR_ATTACHMENT0, 0, 0);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (!blend)
+            glDisable(GL_BLEND);
+        composite.SetInt("u_BackgroundExchange", 0);
     }
 
     // The TAA motion sharpness: the amount added to the TAA sharpening while the camera moves (Sharpen.cqsh,
@@ -3112,8 +3167,17 @@ namespace Conqueror
                     // the next frame
                     RenderTarget& out = internalPass();
                     const int ni = 1 - m_T2xIndex;
-                    EnsureTarget(m_T2xHistory[0], m_Width, m_Height, GL_RGBA8);
-                    EnsureTarget(m_T2xHistory[1], m_Width, m_Height, GL_RGBA8);
+                    // Behind a live AR camera picture the previous frame exchanges the picture (a signed difference is added: not possible in RGBA8)
+                    const uint32_t historyFormat = Renderer3D::GetBackgroundImage() ? GL_RGBA16F : GL_RGBA8;
+                    if (m_T2xFormat != historyFormat)
+                    {
+                        DestroyTarget(m_T2xHistory[0]);
+                        DestroyTarget(m_T2xHistory[1]);
+                        m_T2xFormat = historyFormat;
+                        m_T2xValid = false;
+                    }
+                    EnsureTarget(m_T2xHistory[0], m_Width, m_Height, historyFormat);
+                    EnsureTarget(m_T2xHistory[1], m_Width, m_Height, historyFormat);
                     static GLuint s_T2xFramebuffer = 0;
                     if (!s_T2xFramebuffer)
                         glCreateFramebuffers(1, &s_T2xFramebuffer);
@@ -3148,6 +3212,7 @@ namespace Conqueror
                     cur = out.Texture;
                     m_T2xIndex = ni;
                     m_T2xValid = true;
+                    m_T2xJitterUV = m_JitterNDC * 0.5f;
                     Renderer::GetStats().PostProcessPasses++;
                 }
             }
@@ -3599,6 +3664,20 @@ namespace Conqueror
                 }
             }
             prm.Reactive = fsrReactive;
+            if (Renderer3D::GetBackgroundImage() && Valid(fsrReactivePass))
+            {
+                EnsureTarget(m_FSR2Composition, m_Width, m_Height, GL_R8);
+                glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2Composition.Framebuffer);
+                glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+                fsrReactivePass->Bind();
+                fsrReactivePass->SetInt("u_Depth", 0);
+                fsrReactivePass->SetInt("u_BackgroundOnly", 1);
+                BindTexture(0, GetSceneDepthTexture());
+                PostProcess::DrawFullscreenQuad();
+                Renderer::GetStats().PostProcessPasses++;
+                fsrReactivePass->SetInt("u_BackgroundOnly", 0);
+                prm.Composition = m_FSR2Composition.Texture;
+            }
             // FSR AA (native resolution): RCAS sharpened the thin lines in the accumulated image (the wall grid, a distant edge)
             // into dots / speckles; at native resolution the sharpness is the same as TAA's (TAA Sharpness + the increase while
             // moving)
@@ -4222,6 +4301,7 @@ namespace Conqueror
             taau->SetInt("u_HistoryCarry", taauCarry ? 1 : 0);
             NoteTemporalStart(historyValid);
             taau->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
+            taau->SetInt("u_LiveBackground", Renderer3D::GetBackgroundImage() ? 1 : 0);
             taau->SetInt("u_SettleReset", m_TAAUSettleReset ? 1 : 0);
             taau->SetInt("u_MinifyHold", (!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj)) ? 1 : 0);
             taau->SetMat4("u_InvViewProj", m_FinalInvViewProj);
@@ -4946,7 +5026,7 @@ namespace Conqueror
             const auto eyeOf = [](const glm::vec4& e) { return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f); };
             m_FogPrevCameraPos = eyeOf(glm::inverse(m_PrevViewProj)[2]);
             m_FogCameraPos = eyeOf(glm::inverse(camera.Projection * camera.View)[2]);
-            if (glm::distance(m_FogCameraPos, m_FogPrevCameraPos) > 1e-5f || (Renderer3D::GetBackgroundImage() && HasBackgroundBefore()))
+            if (glm::distance(m_FogCameraPos, m_FogPrevCameraPos) > 1e-5f)
             {
                 m_FogDeltaRun = true;
                 m_FogInvViewProj = glm::inverse(JitteredProjection(camera) * camera.View);

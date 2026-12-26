@@ -48,6 +48,11 @@ namespace Conqueror
         return m_State->Failed;
     }
 
+    uint32_t FSR2Upscaler::HistoryTexture() const
+    {
+        return m_State->Created ? FSR2GL::GetHistoryTexture(m_State->Scratch.data()) : 0;
+    }
+
     void FSR2Upscaler::Destroy()
     {
         if (m_State && m_State->Created)
@@ -118,6 +123,8 @@ namespace Conqueror
         d.motionVectors = FSR2GL::GetTextureResource(p.Motion, p.RenderWidth, p.RenderHeight, GL_RG16F, L"FSR2_InputMotionVectors");
         if (p.Reactive)
             d.reactive = FSR2GL::GetTextureResource(p.Reactive, p.RenderWidth, p.RenderHeight, GL_R8, L"FSR2_InputReactive");
+        if (p.Composition)
+            d.transparencyAndComposition = FSR2GL::GetTextureResource(p.Composition, p.RenderWidth, p.RenderHeight, GL_R8, L"FSR2_InputTransparencyAndComposition");
         d.output = FSR2GL::GetTextureResource(p.Output, p.DisplayWidth, p.DisplayHeight, p.OutputFormat, L"FSR2_Output");
         d.output.state = FFX_RESOURCE_STATE_UNORDERED_ACCESS;
         d.jitterOffset = { p.JitterPixels.x, p.JitterPixels.y };

@@ -71,12 +71,15 @@ uniform int u_FogDelta = 0;
 uniform mat4 u_FogInvViewProj;          // this frame's jittered inverse view-projection
 uniform vec3 u_FogCameraPos;            // this and the previous frame's camera position
 uniform vec3 u_FogPrevCameraPos;
-// The AR camera picture behind the scene changes every frame: the same second output carries its change (BackgroundHistory.cqsh does it for TAA)
-uniform int u_HasBackground = 0;
+// The AR camera picture behind the scene changes every frame and has no motion vectors. 1: a draw of its own into a history of display colours (TAAU,
+// FSR 2, SGSR 2, SMAA T2x), at that history's resolution: it adds this frame's picture and takes the previous one out, both through
+// this display chain (BackgroundHistory.cqsh does the same in TAA's linear history). u_Depth is then the previous frame's
+uniform int u_BackgroundExchange = 0;
 uniform sampler2D u_BackgroundNow;
 uniform sampler2D u_BackgroundBefore;
-uniform mat4 u_BackgroundPrevViewProj;
-uniform vec2 u_BackgroundJitterUV;
+uniform mat4 u_BackgroundInvPrevViewProj;   // unjittered: the history's pixel -> direction
+uniform mat4 u_BackgroundViewProj;          // -> this frame's pixel
+uniform vec2 u_BackgroundJitterUV;          // the jitter the history was drawn with (SMAA T2x: the previous frame itself; the others: 0)
 uniform float u_BackgroundInvExposure;
 
 // Khronos PBR Neutral. The "offset" in the dark tones compensates for PBR's 4 % Fresnel specular
@@ -154,8 +157,34 @@ vec3 Tonemap(vec3 c, float toe)
 
 vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv);
 
+// The change of the AR camera picture for a history pixel; what was drawn over the picture there keeps its share
+vec3 BackgroundChange()
+{
+    vec2 prevUV = v_UV - u_BackgroundJitterUV;
+    vec4 world = u_BackgroundInvPrevViewProj * vec4(prevUV * 2.0 - 1.0, 1.0, 1.0);
+    vec4 clip = u_BackgroundViewProj * (world / world.w);
+    vec2 uv = clip.w > 0.0 ? clip.xy / clip.w * 0.5 + 0.5 : prevUV;
+    ivec2 size = textureSize(u_Depth, 0);
+    vec2 place = v_UV * vec2(size) - 0.5, part = fract(place);
+    float share = 0.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 corner = ivec2(k & 1, k >> 1);
+        vec2 w = mix(1.0 - part, part, vec2(corner));
+        share += texelFetch(u_Depth, clamp(ivec2(floor(place)) + corner, ivec2(0), size - 1), 0).r >= 1.0 ? w.x * w.y : 0.0;
+    }
+    vec3 bloom = u_UseBloom == 1 ? texture(u_Bloom, uv).rgb * u_BloomIntensity * u_BloomTint : vec3(0.0);
+    vec3 now = pow(texture(u_BackgroundNow, uv).rgb, vec3(2.2)) * u_BackgroundInvExposure, before = pow(texture(u_BackgroundBefore, prevUV).rgb, vec3(2.2)) * u_BackgroundInvExposure;
+    return (clamp(Display(now, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0) - clamp(Display(before, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0)) * share;
+}
+
 void main()
 {
+    if (u_BackgroundExchange == 1)
+    {
+        FragColor = vec4(BackgroundChange(), 0.0);
+        return;
+    }
     vec2 uv = v_UV;
     vec3 color;
     if (u_UseCA == 1)
@@ -197,15 +226,6 @@ void main()
                 delta = srgb - clamp(Display(before, ao, indirect, bloom, uv), 0.0, 1.0);
             }
         }
-        else if (depth >= 1.0 && u_HasBackground == 1)
-        {
-            vec4 dir = u_FogInvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
-            vec4 prev = u_BackgroundPrevViewProj * (dir / dir.w);
-            vec2 prevUV = prev.w > 0.0 ? prev.xy / prev.w * 0.5 + 0.5 : uv;
-            vec3 before = color + (pow(texture(u_BackgroundBefore, prevUV).rgb, vec3(2.2)) - pow(texture(u_BackgroundNow, uv - u_BackgroundJitterUV).rgb, vec3(2.2)))
-                                  * u_BackgroundInvExposure;
-            delta = srgb - clamp(Display(max(before, vec3(0.0)), ao, indirect, bloom, uv), 0.0, 1.0);
-        }
         FogDeltaOut = vec4(delta, 0.0);
     }
 }
@@ -243,7 +263,7 @@ vec3 Display(vec3 color, float ao, vec3 indirect, vec3 bloom, vec2 uv)
         // The floor only for geometry: after the temporal resolve (native TAA) an edge pixel is the time-averaged colour of two
         // surfaces, and so is its share, with the same accumulation (356); otherwise this frame's depth
         float toe = 0.0;
-        if (u_Tonemapper == 1)
+        if (u_Tonemapper == 1 && u_BackgroundExchange == 0)
             toe = u_HasToeCoverage == 1 ? clamp(texture(u_ToeCoverage, uv).r, 0.0, 1.0) : (texture(u_Depth, uv).r < 0.99999 ? 1.0 : 0.0);
         color = Tonemap(color, toe);
     }

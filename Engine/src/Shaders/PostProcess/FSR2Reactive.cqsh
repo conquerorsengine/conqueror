@@ -35,6 +35,9 @@ uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 // lines stayed streaked over the cube)
 uniform sampler2D u_Velocity;
 uniform int u_HasVelocity = 0;
+// 1: only the pixels that show the AR camera picture (FSR 2's "transparency and composition" mask: content without motion vectors, no thin
+// detail locks and no flicker hold there)
+uniform int u_BackgroundOnly = 0;
 
 bool InMovingShadow(vec3 p)
 {
@@ -56,6 +59,11 @@ bool InMovingShadow(vec3 p)
 
 void main()
 {
+    if (u_BackgroundOnly == 1)
+    {
+        FragColor = vec4(texture(u_Depth, v_UV).r >= 1.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+        return;
+    }
     float reactive = u_HasReactive == 1 ? texture(u_Reactive, v_UV).r : 0.0;
     if (u_HasVelocity == 1)
     {
