@@ -1199,7 +1199,7 @@ namespace Conqueror
                 DestroyEntity(Entity{ e, this });
         m_Registry.clear();
         m_EntityChildren.clear();
-        m_EntityParent.clear();
+        m_EntityParent.Clear();
     }
 
     Entity Scene::DuplicateEntity(Entity source, const std::string& newName)
@@ -4400,8 +4400,8 @@ namespace Conqueror
             if (m_Registry.all_of<RectTransformComponent>(e))
                 return m_Registry.get<TransformComponent>(entity).WorldTransform;
             chain.push_back(e);
-            auto it = m_EntityParent.find(e);
-            e = it != m_EntityParent.end() ? it->second : entt::null;
+            const entt::entity* parent = m_EntityParent.Find(e);
+            e = parent ? *parent : entt::null;
         }
         glm::mat4 m(1.0f);
         for (auto it = chain.rbegin(); it != chain.rend(); ++it)
@@ -4435,7 +4435,7 @@ namespace Conqueror
         RemoveEntityParent(entity);
 
         // Add to the new parent
-        m_EntityParent[entityHandle] = parentHandle;
+        m_EntityParent.Set(entityHandle, parentHandle);
         m_EntityChildren[parentHandle].push_back(entityHandle);
 
         // If there is a new parent, compute the Local relative to it to keep the entity's position in
@@ -4460,10 +4460,9 @@ namespace Conqueror
     {
         entt::entity entityHandle = entity;
 
-        auto it = m_EntityParent.find(entityHandle);
-        if (it != m_EntityParent.end())
+        if (const entt::entity* parent = m_EntityParent.Find(entityHandle))
         {
-            entt::entity parentHandle = it->second;
+            entt::entity parentHandle = *parent;
             const glm::mat4 world = entity.HasComponent<TransformComponent>() ? ComputeWorldMatrix(entityHandle) : glm::mat4(1.0f);
 
             // Remove from the parent's child list
@@ -4471,7 +4470,7 @@ namespace Conqueror
             children.erase(std::remove(children.begin(), children.end(), entityHandle), children.end());
 
             // Delete the parent relation
-            m_EntityParent.erase(it);
+            m_EntityParent.Remove(entityHandle);
 
             // Keep its position in the world (Keep World Transform)
             if (entity.HasComponent<TransformComponent>())
@@ -4489,9 +4488,8 @@ namespace Conqueror
     Entity Scene::GetEntityParent(Entity entity) const
     {
         entt::entity entityHandle = entity;
-        auto it = m_EntityParent.find(entityHandle);
-        if (it != m_EntityParent.end())
-            return Entity{ it->second, const_cast<Scene*>(this) };
+        if (const entt::entity* parent = m_EntityParent.Find(entityHandle))
+            return Entity{ *parent, const_cast<Scene*>(this) };
         
         return Entity{}; // Null entity
     }
@@ -4565,10 +4563,10 @@ namespace Conqueror
             if (from.HasComponent<AudioSourceComponent>() && to.HasComponent<AudioSourceComponent>())
                 to.GetComponent<AudioSourceComponent>().RuntimeSound = from.GetComponent<AudioSourceComponent>().RuntimeSound;
             m_Adopted.push_back(src);
-            if (auto it = previous.m_EntityParent.find(src); it != previous.m_EntityParent.end() && !previous.m_Persistent.count(src))
+            if (const entt::entity* parent = previous.m_EntityParent.Find(src); parent && !previous.m_Persistent.count(src))
             {
-                m_EntityParent[dst] = it->second;
-                m_EntityChildren[it->second].push_back(dst);
+                m_EntityParent.Set(dst, *parent);
+                m_EntityChildren[*parent].push_back(dst);
             }
             if (previous.m_ProcessDisabled.count((uint32_t)src))
                 m_ProcessDisabled.insert((uint32_t)dst);
@@ -4645,10 +4643,10 @@ namespace Conqueror
         {
             if (m_ProcessDisabled.count((uint32_t)current))
                 return true;
-            auto it = m_EntityParent.find(current);
-            if (it == m_EntityParent.end())
+            const entt::entity* parent = m_EntityParent.Find(current);
+            if (!parent)
                 return false;
-            current = it->second;
+            current = *parent;
         }
         return false;
     }
@@ -4665,10 +4663,10 @@ namespace Conqueror
             auto active = m_Registry.try_get<ActiveComponent>(current);
             if (active && !active->Active)
                 return false;
-            auto it = m_EntityParent.find(current);
-            if (it == m_EntityParent.end())
+            const entt::entity* parent = m_EntityParent.Find(current);
+            if (!parent)
                 return true;
-            current = it->second;
+            current = *parent;
         }
         return true;
     }
