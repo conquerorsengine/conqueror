@@ -10268,7 +10268,12 @@ namespace Conqueror::Editor
             if (a[1] == "copy" && a.size() > 3)
             {
                 std::filesystem::create_directories((project / a[3]).parent_path(), ec);
+                // keep_time: the replaced file's write time stays, as when both came from one archive
+                const auto time = std::filesystem::last_write_time(project / a[3], ec);
+                const bool keepTime = !ec && a.size() > 4 && a[4] == "keep_time";
                 std::filesystem::copy_file(project / a[2], project / a[3], std::filesystem::copy_options::overwrite_existing, ec);
+                if (!ec && keepTime)
+                    std::filesystem::last_write_time(project / a[3], time, ec);
                 if (ec) { err = ec.message(); return false; }
                 return true;
             }

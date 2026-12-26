@@ -1,10 +1,16 @@
 #include "FileSystem.h"
 #include "Core/Logging/Log.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+
+#ifndef _WIN32
+    #include <sys/stat.h>
+#endif
 
 #ifdef _WIN32
     #ifndef WIN32_LEAN_AND_MEAN
@@ -210,6 +216,68 @@ namespace Conqueror
             {
                 return 0;
             }
+        }
+
+        namespace
+        {
+            // The clock of the file times, in nanoseconds
+            int64_t FileClockNow()
+            {
+#ifdef _WIN32
+                FILETIME t;
+                GetSystemTimeAsFileTime(&t);
+                return (int64_t)(((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime) * 100;
+#else
+                return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+#endif
+            }
+        }
+
+        bool GetFileStamp(const std::string& path, FileStamp& stamp)
+        {
+#ifdef _WIN32
+            // Only the attributes are opened: works while another program writes the file
+            const HANDLE file = CreateFileW(std::filesystem::path(path).c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return false;
+            FILE_BASIC_INFO info{};
+            LARGE_INTEGER size{};
+            const bool ok = GetFileInformationByHandleEx(file, FileBasicInfo, &info, sizeof(info)) && GetFileSizeEx(file, &size);
+            CloseHandle(file);
+            if (!ok)
+                return false;
+            stamp = { info.LastWriteTime.QuadPart * 100, info.ChangeTime.QuadPart * 100, (uint64_t)size.QuadPart };
+            return true;
+#else
+            struct stat info;
+            if (::stat(path.c_str(), &info) == 0)
+            {
+                if (!S_ISREG(info.st_mode))
+                    return false;
+#ifdef __APPLE__
+                const auto &write = info.st_mtimespec, &change = info.st_ctimespec;
+#else
+                const auto &write = info.st_mtim, &change = info.st_ctim;
+#endif
+                stamp = { (int64_t)write.tv_sec * 1000000000 + write.tv_nsec, (int64_t)change.tv_sec * 1000000000 + change.tv_nsec, (uint64_t)info.st_size };
+                return true;
+            }
+            if (errno != EOVERFLOW)
+                return false;
+            // A 32-bit system: a file number or size that does not fit into its stat
+            std::error_code ec;
+            const auto write = std::filesystem::last_write_time(path, ec);
+            if (ec)
+                return false;
+            stamp = { (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(write.time_since_epoch()).count(), 0, (uint64_t)std::filesystem::file_size(path, ec) };
+            return !ec;
+#endif
+        }
+
+        bool ChangedWithin(const FileStamp& stamp, int milliseconds)
+        {
+            return FileClockNow() - std::max(stamp.Write, stamp.Change) < (int64_t)milliseconds * 1000000;
         }
 
         std::string GetExtension(const std::string& path)

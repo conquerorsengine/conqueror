@@ -23,4 +23,20 @@ wait_until 10000 game_region 0.4 0.4 0.6 0.6 b mean >150
 bundle copy Assets/flag_red.png Assets/flag_blue.png
 wait_until 10000 game_region 0.4 0.4 0.6 0.6 b mean <90
 game_region 0.4 0.4 0.6 0.6 r mean >150
+# Replaced by an image with the same write time, then also with the same size: two files of one archive, copied by a program that keeps the time (Windows
+# always does). Until 0.59.15 the old picture stayed, only the time was compared
+bundle copy Assets/flag_red.png Assets/flag_swap.png
+comp set Flag UIImageComponent Texture Assets/flag_swap.png
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean >150
+content_drop "{dir}/assets/loc/same_size_red.bmp"
+content_drop "{dir}/assets/loc/same_size_blue.bmp"
+wait 10
+bundle copy Assets/same_size_blue.bmp Assets/flag_swap.png keep_time
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 b mean >150
+game_region 0.4 0.4 0.6 0.6 r mean <90
+comp set Flag UIImageComponent Texture Assets/same_size_blue.bmp
+wait 40
+bundle copy Assets/same_size_red.bmp Assets/same_size_blue.bmp keep_time
+wait_until 10000 game_region 0.4 0.4 0.6 0.6 r mean >150
+game_region 0.4 0.4 0.6 0.6 b mean <90
 quit

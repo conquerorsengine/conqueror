@@ -60,6 +60,17 @@ namespace Conqueror
         // File info
         CQ_API uint64_t GetFileSize(const std::string& path);
         CQ_API uint64_t GetLastWriteTime(const std::string& path);
+        // Whether a file was changed or replaced since the last look. The write time alone does not tell: a copy keeps the time of its source on Windows (and
+        // in file managers), and the files of one archive or checkout have the same one. Change is the moment the system last changed the file itself,
+        // no copy or program sets it (0: the file system has none). One question to the system; nanoseconds, only to be compared with each other
+        struct FileStamp
+        {
+            int64_t Write = 0, Change = 0;
+            uint64_t Size = 0;
+            bool operator==(const FileStamp&) const = default;
+        };
+        CQ_API bool GetFileStamp(const std::string& path, FileStamp& stamp);   // false: there is no such file
+        CQ_API bool ChangedWithin(const FileStamp& stamp, int milliseconds);   // changed in the last ... ms: perhaps still being written
         CQ_API std::string GetExtension(const std::string& path);
         CQ_API std::string GetFileName(const std::string& path);
         CQ_API std::string GetFileNameWithoutExtension(const std::string& path);
