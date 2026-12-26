@@ -1,3 +1,4 @@
+#include "Core/Input/Touches.h"
 #include "Core/Audio/AudioRandomContainer.h"
 #include "Core/Audio/InteractiveMusic.h"
 #include "Scene/MeshRendererMaterial.h"
@@ -183,6 +184,24 @@ namespace Conqueror::CQS
         return Value::MakeObject(MakeV2(d.x, d.y));
     }
     Value CQSNativeBridge::GetMouseScrollDelta(int, Value*) { return Value::MakeFloat(GameInput::GetScroll()); }
+
+    Value CQSNativeBridge::GetTouchCount(int, Value*) { return Value::MakeInt((int)Touches::Get().size()); }
+    Value CQSNativeBridge::GetTouch(int argCount, Value* args)
+    {
+        const auto& touches = Touches::Get();
+        const int i = argCount > 0 && args[0].IsNumber() ? (int)args[0].ToNumber() : 0;
+        if (i < 0 || i >= (int)touches.size())
+            return Value::MakeNull();
+        const TouchPoint& t = touches[(size_t)i];
+        auto* m = new CQSMapObject();
+        m->Entries["id"] = Value::MakeInt(t.Id);
+        m->Entries["x"] = Value::MakeFloat(t.Position.x);
+        m->Entries["y"] = Value::MakeFloat(t.Position.y);
+        m->Entries["dx"] = Value::MakeFloat(t.Delta.x);
+        m->Entries["dy"] = Value::MakeFloat(t.Delta.y);
+        m->Entries["phase"] = Value::MakeString(Touches::PhaseName(t.Phase));
+        return Value::MakeObject(m);
+    }
     Value CQSNativeBridge::SetCursorMode(int argCount, Value* args)
     {
         if (argCount > 0 && args[0].IsNumber()) Input::SetCursorMode((int)args[0].ToNumber());

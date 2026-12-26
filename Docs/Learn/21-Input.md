@@ -61,6 +61,16 @@ it; `PlayerInputIndex(target)` tells which gamepad a player uses and `PlayerJoin
 element: holds a virtual gamepad button while pressed) let touch players use the same actions as gamepad players. A Touch Interface
 asset groups them: `TouchInterfaceActivate("Assets/X.cqtouchinterface")`.
 
+The first finger is the left mouse button as well, so a game made for the mouse works on a phone. For gestures read the fingers themselves:
+
+| Function | What it does |
+|----------|--------------|
+| `GetTouchCount()` | How many fingers are on the screen |
+| `GetTouch(index)` | `{id, x, y, dx, dy, phase}`: position and movement in window pixels; the phase is Began, Moved, Stationary, Ended or Canceled |
+
+Pinch: the distance between `GetTouch(0)` and `GetTouch(1)` this frame divided by the distance in the last frame (`x - dx`, `y - dy`). The
+Augmented Reality template resizes and rotates furniture this way (`ARPlacement.cqs`, `Gesture`).
+
 ## Button prompts and rumble
 
 `GetButtonLabel(spec)` and `GetButtonGlyph(spec)` return the text or glyph of a binding for the current device (`SetGlyphStyle`

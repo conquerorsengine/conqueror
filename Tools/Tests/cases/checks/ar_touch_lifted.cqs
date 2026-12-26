@@ -1,0 +1,3 @@
+using nativebridge;
+LogInfo("REGRESSION ar_touch lifted fingers=" + GetTouchCount() + " null=" + (GetTouch(0) == null));
+if (GetTouchCount() == 0 && GetTouch(0) == null) { CreateEntity("RegressionLiftedOK"); }

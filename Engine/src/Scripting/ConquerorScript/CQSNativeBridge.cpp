@@ -216,6 +216,8 @@ namespace Conqueror::CQS
         vm->DefineNative("GetMouseY", GetMouseY, 0);
         vm->DefineNative("GetMouseDelta", GetMouseDelta, 0);
         vm->DefineNative("GetMouseScrollDelta", GetMouseScrollDelta, 0);
+        vm->DefineNative("GetTouchCount", GetTouchCount, 0);
+        vm->DefineNative("GetTouch", GetTouch, 1);
         vm->DefineNative("SetCursorMode", SetCursorMode, 1);
 
         // Input: Gamepad

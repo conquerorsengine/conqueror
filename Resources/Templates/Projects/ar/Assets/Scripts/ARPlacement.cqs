@@ -3,8 +3,9 @@ using nativebridge;
 // Tap to place (the counterpart of the Unity AR Mobile template's ARPlacementInteractable + ARTransformer, Unreal
 // Handheld AR). If the tapped point on the screen falls on a detected plane, the furniture selected in the catalog
 // is placed there facing the camera (it pops in with a spring). Tapping a placed object selects it: drag = move on
-// the plane, wheel = size (two-finger pinch), Shift + wheel = rotate (two-finger twist), Delete = delete. The mouse
-// cursor stands in for the finger; a placement indicator (reticle) shows on the plane under the cursor. UI:
+// the plane, two-finger pinch = size, two-finger twist = rotate. On a computer the mouse cursor stands in for the
+// finger: wheel = size, Shift + wheel = rotate, Delete = delete, and a placement indicator (reticle) shows on the plane
+// under the cursor. UI:
 // instructions on top, the session state on the left, the catalog at the bottom; PLANES on / off, RESET (session +
 // objects).
 script ARPlacement : ConquerorScript
@@ -27,6 +28,12 @@ script ARPlacement : ConquerorScript
     private var dragOffset = null;
     private float clock = 0.0;
     private int serial = 0;
+    private bool touch = false;             // fingers instead of a mouse (known from the first touch or the real AR session)
+    private bool liveShown = false;
+    private bool touchShown = false;
+    private bool tapPending = false;        // a finger went down on a free spot: it places when it lifts without a gesture
+    private var tapX = 0.0;
+    private var tapY = 0.0;
 
     func Start()
     {
@@ -164,7 +171,11 @@ script ARPlacement : ConquerorScript
         if (state == "Limited") { return "TRACKING LIMITED  -  MOVE THE DEVICE MORE SLOWLY"; }
         if (planes == 0) { return "MOVE YOUR DEVICE SLOWLY TO FIND SURFACES"; }
         if (dragging) { return "DRAG ALONG THE SURFACE  -  RELEASE TO DROP"; }
-        if (sel >= 0) { return "DRAG TO MOVE     WHEEL TO RESIZE     SHIFT + WHEEL TO ROTATE     DEL TO REMOVE"; }
+        if (sel >= 0)
+        {
+            if (touch) { return "DRAG TO MOVE     PINCH TO RESIZE     TWIST TO ROTATE"; }
+            return "DRAG TO MOVE     WHEEL TO RESIZE     SHIFT + WHEEL TO ROTATE     DEL TO REMOVE";
+        }
         if (placed.Count == 0) { return "TAP A SURFACE TO PLACE THE " + StringToUpper(selectedItem); }
         return "TAP A SURFACE TO PLACE     TAP AN OBJECT TO SELECT IT";
     }
@@ -182,6 +193,18 @@ script ARPlacement : ConquerorScript
         else { UISetColor("StatusDot", 1.0, 0.72, 0.15, 1); }
         var show = session >= 0 && GetScriptField(session, "showPlanes") == true;
         UISetText("Planes", show ? "PLANES  ON" : "PLANES  OFF");
+        // A phone with a real AR session: its camera and the finger gestures instead of the simulation and the mouse
+        if (ARIsAvailable() && !liveShown)
+        {
+            liveShown = true;
+            touch = true;
+            UISetText("DeviceText", "LIVE CAMERA");
+        }
+        if (touch && !touchShown)
+        {
+            touchShown = true;
+            UISetText("HintText", "TAP PLACE / SELECT     DRAG MOVE     PINCH SIZE     TWIST ROTATE");
+        }
     }
 
     func Update(dt)
@@ -205,6 +228,8 @@ script ARPlacement : ConquerorScript
         for (var i = 0; i < items.Count && i < 6; i++) { if (IsKeyDown("" + (i + 1))) { SelectItem(items[i]); } }
         if (IsKeyDown("Delete")) { Remove(sel); }
 
+        var fingers = GetTouchCount();
+        if (fingers > 0) { touch = true; }
         var overUI = UIIsPointerOver();
         var ray = MouseRay();
         // Tap: first a placed object (select + start dragging), otherwise place on the plane
@@ -221,12 +246,30 @@ script ARPlacement : ConquerorScript
             }
             else
             {
-                var hit = PlaneHit(ray);
-                if (hit != null) { Place(hit); }
-                else { Select(-1); }
+                // The mouse places at once; a finger when it lifts, because it can still become a pinch or a twist
+                var m = GetMousePosition();
+                tapX = m.x;
+                tapY = m.y;
+                if (fingers > 0) { tapPending = true; }
+                else { TapPlane(ray); }
             }
         }
-        if (!IsMouseButtonPressed(0)) { dragging = false; }
+        if (fingers >= 2)
+        {
+            tapPending = false;
+            dragging = false;
+            Gesture();
+        }
+        if (!IsMouseButtonPressed(0))
+        {
+            dragging = false;
+            if (tapPending)
+            {
+                tapPending = false;
+                var m = GetMousePosition();
+                if (MathAbs(m.x - tapX) + MathAbs(m.y - tapY) < 40.0) { TapPlane(ray); }
+            }
+        }
         if (dragging && sel >= 0)
         {
             var p = placed[sel];
@@ -257,7 +300,7 @@ script ARPlacement : ConquerorScript
         if (reticle >= 0)
         {
             // If the cursor is over a placed object the tap selects it: the indicator hides
-            var rh = (!overUI && !dragging && PickPlaced(ray) < 0) ? PlaneHit(ray) : null;
+            var rh = (!overUI && !dragging && (!touch || fingers == 1) && PickPlaced(ray) < 0) ? PlaneHit(ray) : null;
             EntitySetActive(reticle, rh != null);
             if (rh != null)
             {
@@ -269,6 +312,33 @@ script ARPlacement : ConquerorScript
         }
         UpdateRing();
         UpdateUI();
+    }
+
+    // Place on the plane under the finger / the cursor, or deselect
+    func TapPlane(ray)
+    {
+        var hit = PlaneHit(ray);
+        if (hit != null) { Place(hit); }
+        else { Select(-1); }
+    }
+
+    // Two fingers on the selected object (ARTransformer): the change of their distance = size, of their direction = rotation
+    func Gesture()
+    {
+        var a = GetTouch(0);
+        var b = GetTouch(1);
+        if (sel < 0 || a == null || b == null) { return; }
+        var x1 = b.x - a.x;
+        var y1 = b.y - a.y;
+        var x0 = x1 - (b.dx - a.dx);
+        var y0 = y1 - (b.dy - a.dy);
+        var d1 = MathSqrt(x1 * x1 + y1 * y1);
+        var d0 = MathSqrt(x0 * x0 + y0 * y0);
+        if (d0 < 10.0 || d1 < 10.0) { return; }
+        var p = placed[sel];
+        p.scale = MathClamp(p.scale * d1 / d0, minScale, maxScale);
+        // The screen's y points down: a clockwise twist turns the object clockwise seen from above
+        p.yaw = MathNormalizeAngle(p.yaw - MathNormalizeAngle(MathRadToDeg(MathAtan2(y1, x1) - MathAtan2(y0, x0))));
     }
 
     // The ray's intersection with the horizontal plane at height y
