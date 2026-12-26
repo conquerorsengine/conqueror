@@ -416,6 +416,7 @@ namespace Conqueror
         ComponentDef<CanvasComponent>("Canvas", "CanvasComponent", "UI", ICON_FA_TABLE_CELLS_LARGE).Builtin()
             .Field("RenderMode", "Render Mode", &CanvasComponent::Mode).Options({ "ScreenSpaceOverlay", "ScreenSpaceCamera", "WorldSpace" })
             .Field("PixelPerfect", "Pixel Perfect", &CanvasComponent::PixelPerfect)
+                .Tooltip("Put the edges of images on whole pixels: thin lines stay sharp and equally thick at every window size. For screen space canvases.")
             .Field("SortOrder", "Sort Order", &CanvasComponent::SortOrder);
         ComponentDef<CanvasScalerComponent>("Canvas Scaler", "CanvasScalerComponent", "UI", ICON_FA_MAXIMIZE).Builtin()
             .Field("ScaleMode", "Scale Mode", &CanvasScalerComponent::ScaleMode).Options({ "ConstantPixelSize", "ScaleWithScreenSize", "ConstantPhysicalSize" })

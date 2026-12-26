@@ -14,7 +14,7 @@ Entities:
       OrderInLayer: 0
     CanvasComponent:
       RenderMode: 0
-      PixelPerfect: false
+      PixelPerfect: true
       SortOrder: 0
     CanvasScalerComponent:
       ScaleMode: 1
@@ -114,12 +114,12 @@ Entities:
       AnchorMax: [0.5, 0.5]
       Pivot: [0.5, 0.5]
       AnchoredPosition: [0, 0]
-      SizeDelta: [8, 8]
+      SizeDelta: [2, 2]
       Rotation: 0
       Scale: [1, 1]
     UIImageComponent:
       Color: [1, 1, 1, 1]
-      TexturePath: Assets/Weapons/Textures/crosshair_dot.png
+      TexturePath: ""
       SpriteName: ""
       Type: 0
       Border: [0, 0, 0, 0]
@@ -130,6 +130,10 @@ Entities:
       PreserveAspect: false
       RaycastTarget: false
       CornerRadius: 0
+    UIOutlineComponent:
+      EffectColor: [0, 0, 0, 0.4]
+      EffectDistance: [1, 1]
+      UseGraphicAlpha: true
   - Entity: 4280501381254834761
     TagComponent:
       Tag: CrossTop
@@ -147,12 +151,12 @@ Entities:
       AnchorMax: [0.5, 0.5]
       Pivot: [0.5, 0.5]
       AnchoredPosition: [0, 19]
-      SizeDelta: [8, 16]
+      SizeDelta: [2, 14]
       Rotation: 0
       Scale: [1, 1]
     UIImageComponent:
       Color: [1, 1, 1, 1]
-      TexturePath: Assets/Weapons/Textures/crosshair_line.png
+      TexturePath: ""
       SpriteName: ""
       Type: 0
       Border: [0, 0, 0, 0]
@@ -163,6 +167,10 @@ Entities:
       PreserveAspect: false
       RaycastTarget: false
       CornerRadius: 0
+    UIOutlineComponent:
+      EffectColor: [0, 0, 0, 0.4]
+      EffectDistance: [1, 1]
+      UseGraphicAlpha: true
   - Entity: 2734286135367169235
     TagComponent:
       Tag: CrossBottom
@@ -180,12 +188,12 @@ Entities:
       AnchorMax: [0.5, 0.5]
       Pivot: [0.5, 0.5]
       AnchoredPosition: [0, -19]
-      SizeDelta: [8, 16]
+      SizeDelta: [2, 14]
       Rotation: 0
       Scale: [1, 1]
     UIImageComponent:
       Color: [1, 1, 1, 1]
-      TexturePath: Assets/Weapons/Textures/crosshair_line.png
+      TexturePath: ""
       SpriteName: ""
       Type: 0
       Border: [0, 0, 0, 0]
@@ -196,6 +204,10 @@ Entities:
       PreserveAspect: false
       RaycastTarget: false
       CornerRadius: 0
+    UIOutlineComponent:
+      EffectColor: [0, 0, 0, 0.4]
+      EffectDistance: [1, 1]
+      UseGraphicAlpha: true
   - Entity: 3915945334607196593
     TagComponent:
       Tag: CrossLeft
@@ -213,12 +225,12 @@ Entities:
       AnchorMax: [0.5, 0.5]
       Pivot: [0.5, 0.5]
       AnchoredPosition: [-19, 0]
-      SizeDelta: [8, 16]
+      SizeDelta: [2, 14]
       Rotation: 90
       Scale: [1, 1]
     UIImageComponent:
       Color: [1, 1, 1, 1]
-      TexturePath: Assets/Weapons/Textures/crosshair_line.png
+      TexturePath: ""
       SpriteName: ""
       Type: 0
       Border: [0, 0, 0, 0]
@@ -229,6 +241,10 @@ Entities:
       PreserveAspect: false
       RaycastTarget: false
       CornerRadius: 0
+    UIOutlineComponent:
+      EffectColor: [0, 0, 0, 0.4]
+      EffectDistance: [1, 1]
+      UseGraphicAlpha: true
   - Entity: 6992915504565246521
     TagComponent:
       Tag: CrossRight
@@ -246,12 +262,12 @@ Entities:
       AnchorMax: [0.5, 0.5]
       Pivot: [0.5, 0.5]
       AnchoredPosition: [19, 0]
-      SizeDelta: [8, 16]
+      SizeDelta: [2, 14]
       Rotation: 90
       Scale: [1, 1]
     UIImageComponent:
       Color: [1, 1, 1, 1]
-      TexturePath: Assets/Weapons/Textures/crosshair_line.png
+      TexturePath: ""
       SpriteName: ""
       Type: 0
       Border: [0, 0, 0, 0]
@@ -262,6 +278,10 @@ Entities:
       PreserveAspect: false
       RaycastTarget: false
       CornerRadius: 0
+    UIOutlineComponent:
+      EffectColor: [0, 0, 0, 0.4]
+      EffectDistance: [1, 1]
+      UseGraphicAlpha: true
   - Entity: 5311566980467860527
     TagComponent:
       Tag: ScopeOverlay

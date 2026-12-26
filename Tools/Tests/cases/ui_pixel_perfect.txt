@@ -1,0 +1,61 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# Canvas > Pixel Perfect: the edges of images lie on whole pixels at every window size. Four white lines, 2 units thick, around the centre
+# (the shape of a crosshair) and one in a corner, all without a texture; the Game view is about half as large as the canvas, so a line is about
+# one pixel thick. With the option every line is white at every size (the option did nothing for UI images until 0.59.15), without it a line
+# between two pixels is about half as strong
+wait 30
+ui create Canvas Hud
+wait 2
+ui create Image Up 0 19
+wait 1
+comp set Up RectTransformComponent SizeDelta 2 14
+ui create Image Down 0 -19
+wait 1
+comp set Down RectTransformComponent SizeDelta 2 14
+ui create Image West -19 0
+wait 1
+comp set West RectTransformComponent SizeDelta 14 2
+ui create Image East 19 0
+wait 1
+comp set East RectTransformComponent SizeDelta 14 2
+ui create Image Bar -300.3 -200.7
+wait 1
+comp set Bar RectTransformComponent SizeDelta 200 2
+comp set Bar RectTransformComponent AnchorMin 0 0
+comp set Bar RectTransformComponent AnchorMax 0 0
+comp set Bar RectTransformComponent AnchoredPosition 300.3 200.7
+wait 5
+focus Game
+wait 10
+comp set Hud CanvasComponent PixelPerfect true
+wait 5
+app_window_size 1920 1080
+wait 25
+ui expect_pixel Up 0 0 r >250 g >250 b >250
+ui expect_pixel Down 0 0 r >250 g >250 b >250
+ui expect_pixel West 0 0 r >250 g >250 b >250
+ui expect_pixel East 0 0 r >250 g >250 b >250
+ui expect_pixel Bar 0 0 r >250 g >250 b >250
+app_window_size 1919 1053
+wait 25
+ui expect_pixel Up 0 0 r >250 g >250 b >250
+ui expect_pixel Down 0 0 r >250 g >250 b >250
+ui expect_pixel West 0 0 r >250 g >250 b >250
+ui expect_pixel East 0 0 r >250 g >250 b >250
+ui expect_pixel Bar 0 0 r >250 g >250 b >250
+app_window_size 1918 1052
+wait 25
+ui expect_pixel Up 0 0 r >250 g >250 b >250
+ui expect_pixel Down 0 0 r >250 g >250 b >250
+ui expect_pixel West 0 0 r >250 g >250 b >250
+ui expect_pixel East 0 0 r >250 g >250 b >250
+ui expect_pixel Bar 0 0 r >250 g >250 b >250
+app_window_size 1700 951
+wait 25
+ui expect_pixel Up 0 0 r >250 g >250 b >250
+ui expect_pixel Down 0 0 r >250 g >250 b >250
+ui expect_pixel West 0 0 r >250 g >250 b >250
+ui expect_pixel East 0 0 r >250 g >250 b >250
+ui expect_pixel Bar 0 0 r >250 g >250 b >250
+quit

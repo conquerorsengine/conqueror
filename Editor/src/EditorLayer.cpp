@@ -9982,7 +9982,7 @@ namespace Conqueror::Editor
                 glm::vec2 c = glm::vec2(rt.CanvasMatrix * glm::vec4(local, 0, 1)) * scale;
                 auto fb = m_GamePanel->GetFramebuffer();
                 const auto& spec = fb->GetSpecification();
-                int px = (int)c.x, py = (int)c.y;
+                int px = (int)(c.x + 0.001f), py = (int)(c.y + 0.001f);   // a point on the border of two pixels: always the upper one
                 if (px < 0 || py < 0 || px >= (int)spec.Width || py >= (int)spec.Height) { err = "point outside the view"; return false; }
                 uint8_t rgba[4] = {};
                 glGetTextureSubImage(fb->GetColorAttachmentRendererID(0), 0, px, py, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, sizeof(rgba), rgba);

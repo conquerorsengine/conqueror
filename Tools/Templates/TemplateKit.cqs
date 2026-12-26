@@ -566,10 +566,22 @@ func HudImage(name, parent, tex, x, y, w, h, ax, ay)
     return i;
 }
 
+// A line of the crosshair or its dot: white, with a dark edge around it. A plain image and an Outline: with the canvas's Pixel Perfect both stay
+// sharp at every window size (a picture of a line turns grey when it falls between two pixels)
+func CrosshairPart(name, parent, x, y, w, h)
+{
+    var i = HudImage(name, parent, "", x, y, w, h, 0.5, 0.5);
+    EntityAddComponent(i, "UIOutline");
+    EntitySetComponentField(i, "UIOutline", "EffectColor", {x: 0, y: 0, z: 0, w: 0.4});
+    EntitySetComponentField(i, "UIOutline", "EffectDistance", {x: 1, y: 1});
+    return i;
+}
+
 // The shooter HUD: crosshair, hit marker, health, ammo, damage vignette, centre message, score line
 func ShooterHUD()
 {
     var canvas = UICreateCanvas("HUD");
+    EntitySetComponentField(canvas, "Canvas", "PixelPerfect", true);
     EntitySetComponentField(canvas, "CanvasScaler", "ReferenceResolution", {x: 1920, y: 1080});
     EntitySetComponentField(canvas, "CanvasScaler", "MatchWidthOrHeight", 0.5);
     var vig = HudImage("DamageVignette", canvas, "Assets/Weapons/Textures/damage_vignette.png", 0, 0, 0, 0, 0, 0);
@@ -580,11 +592,11 @@ func ShooterHUD()
     UISetSize(cross, 10, 10);
     EntitySetColor(cross, 0, 0, 0, 0);
     EntitySetComponentField(cross, "UIImage", "RaycastTarget", false);
-    HudImage("CrossDot", cross, "Assets/Weapons/Textures/crosshair_dot.png", 0, 0, 8, 8, 0.5, 0.5);
-    var ct = HudImage("CrossTop", cross, "Assets/Weapons/Textures/crosshair_line.png", 0, 19, 8, 16, 0.5, 0.5);
-    var cb = HudImage("CrossBottom", cross, "Assets/Weapons/Textures/crosshair_line.png", 0, -19, 8, 16, 0.5, 0.5);
-    var cl = HudImage("CrossLeft", cross, "Assets/Weapons/Textures/crosshair_line.png", -19, 0, 8, 16, 0.5, 0.5);
-    var cr = HudImage("CrossRight", cross, "Assets/Weapons/Textures/crosshair_line.png", 19, 0, 8, 16, 0.5, 0.5);
+    CrosshairPart("CrossDot", cross, 0, 0, 2, 2);
+    var ct = CrosshairPart("CrossTop", cross, 0, 19, 2, 14);
+    var cb = CrosshairPart("CrossBottom", cross, 0, -19, 2, 14);
+    var cl = CrosshairPart("CrossLeft", cross, -19, 0, 2, 14);
+    var cr = CrosshairPart("CrossRight", cross, 19, 0, 2, 14);
     UISetRotation(cl, 90);
     UISetRotation(cr, 90);
     // The scope image (at full aim): a square lens in the middle, black bars on both sides
