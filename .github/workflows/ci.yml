@@ -160,6 +160,33 @@ jobs:
           emcmake cmake -S . -B build-web-mt -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=ON
           cmake --build build-web-mt --target ConquerorRuntime --parallel
 
+  web-webgpu:
+    name: Web player with WebGPU (Emscripten, shaders translated with Tint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git $HOME/emsdk
+          $HOME/emsdk/emsdk install 6.0.13
+          $HOME/emsdk/emsdk activate 6.0.13
+      - name: Dawn (only its shader translator Tint is built)
+        run: Tools/WebGPU/fetch-dawn.sh $HOME/dawn
+      - name: Build
+        run: |
+          source $HOME/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-webgpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF -DCQ_DAWN_DIR=$HOME/dawn
+          cmake --build build-webgpu --target ConquerorRuntime --parallel
+      - name: The player runs in a browser (smoke and water, headless Chrome, WebGPU)
+        timeout-minutes: 10
+        run: python3 Tools/Tests/web_player.py --runtime build-webgpu/bin --graphics-api webgpu --out webgpu-test
+      - name: Upload the picture and the browser's console
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: webgpu-player-test, path: webgpu-test, retention-days: 7, if-no-files-found: ignore }
+
   linux-embedded:
     name: Linux player for AGL / Yocto (Wayland only, OpenGL ES default)
     runs-on: ubuntu-24.04

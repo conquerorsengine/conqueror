@@ -43,7 +43,7 @@ namespace Conqueror::GLProfile
     CQ_API void OnContextCreated(void* (*getProc)(const char* name));
     CQ_API const Info& Current();
     // Do the engine's desktop shaders compiled without translation ("#version 450 core": compute paths, virtual geometry, GPU particles,
-    // ray tracing, occlusion baking) run in this profile: desktop GL 4.3+. On ES / WebGL 2 / 3.3 / 4.1 these paths are off and the engine
+    // ray tracing, occlusion baking) run in this profile: desktop GL 4.3+. On ES / WebGL 2 / 3.3 / 4.1 / WebGPU these paths are off and the engine
     // switches to the fallback path (on a 4.6 driver --gl=3.3 / es3.2 behave like the real card too)
     CQ_API bool RawComputeShaders();
     // The "#version ..." string for the ImGui OpenGL3 back end

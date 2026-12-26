@@ -163,9 +163,11 @@ def main():
         (out / "web_player.log").write_text("\n".join(browser.console + ["EXCEPTION " + e for e in browser.exceptions]), encoding="utf-8")
         for line in results:
             print(line)
-        noise = [l for l in browser.console if "INVALID_OPERATION" in l or "compile error" in l or "Validation" in l]
-        for line in dict.fromkeys(noise[:200]):
+        # The picture can be right while a pass or a program does not work: errors of the graphics API fail the test too
+        errors = [l for l in browser.console if any(e in l for e in ("INVALID_OPERATION", "compile error", "link failed", "alidation", "is invalid"))]
+        for line in list(dict.fromkeys(errors))[:20]:
             print("console:", line[:300])
+        passed = passed and not errors
         print(f"{'PASS' if passed else 'FAIL'} web player, {args.graphics_api}, {time.time() - started:.0f} s")
         return 0 if passed else 1
     finally:

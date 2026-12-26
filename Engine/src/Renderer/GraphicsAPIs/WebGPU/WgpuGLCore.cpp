@@ -81,6 +81,7 @@ namespace Conqueror::WgpuGL
         };
         Core s_Core;
 
+#if !defined(__EMSCRIPTEN__)   // on the web the page makes the device and the browser writes its errors to the console
         void OnDeviceError(WGPUDevice const*, WGPUErrorType type, WGPUStringView message, void*, void*)
         {
             static int s_Count = 0;
@@ -98,8 +99,7 @@ namespace Conqueror::WgpuGL
             CQ_CORE_ERROR("[WebGPU] device lost ({0}): {1}", (int)reason, WGPU::ToString(message));
         }
 
-#if !defined(__EMSCRIPTEN__)
-        // Desktop: the callbacks with ProcessEvents (Dawn and wgpu-native)
+        // The callbacks with ProcessEvents (Dawn and wgpu-native)
         template<typename Pred>
         bool Pump(Pred done, int timeoutMs = 10000)
         {

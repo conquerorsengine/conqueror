@@ -34,7 +34,6 @@ namespace Conqueror::WgpuGL
 
         GLbitfield s_PendingClear = 0;
         Texture* s_ShowTexture = nullptr;                // CQ_WGPUGL_SHOW: the intermediate image to show
-        uint64_t s_PassEpoch = 0;                        // increases on every new pass (the state is rebuilt per pass)
         std::unordered_map<uint64_t, WGPURenderPipeline> s_Pipelines;
         std::unordered_map<uint64_t, WGPUBindGroupLayout> s_Layouts;
         std::unordered_map<uint64_t, WGPUPipelineLayout> s_PipelineLayouts;
@@ -180,7 +179,6 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             rp.colorAttachmentCount = 1;
             rp.colorAttachments = &ca;
             WGPURenderPassEncoder pass = BeginPass(rp);
-            ++s_PassEpoch;
             W().RenderPassEncoderSetPipeline(pass, pipe);
             W().RenderPassEncoderSetBindGroup(pass, 0, bg, 0, nullptr);
             W().RenderPassEncoderSetViewport(pass, (float)vx, (float)vy, (float)vw, (float)vh, 0.0f, 1.0f);
@@ -544,7 +542,6 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
                 W().TextureViewRelease(v);
         if (!pass)
             return false;
-        ++s_PassEpoch;
         for (int i = 0; i < 8; ++i)
         {
             const bool live = i < t.ColorCount && t.Color[i];

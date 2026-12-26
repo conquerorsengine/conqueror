@@ -1,6 +1,7 @@
 #include "GLProfile.h"
 #include "GLMissingStubs.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/RendererAPI.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -1938,7 +1939,11 @@ namespace Conqueror::GLProfile
 
     const Info& Current() { return s_Info; }
 
-    bool RawComputeShaders() { return !s_Info.ES && s_Info.Major * 10 + s_Info.Minor >= 43; }
+    bool RawComputeShaders()
+    {
+        // The WebGPU layer reports desktop GL 4.6 but translates no compute shaders yet
+        return !s_Info.ES && s_Info.Major * 10 + s_Info.Minor >= 43 && RendererAPI::GetBackend() != RendererAPI::Backend::WebGPU;
+    }
 
     const char* ImGuiGLSLVersion()
     {

@@ -87,7 +87,8 @@ python3 Tools/Tests/web_player.py --runtime build-web/bin                       
 python3 Tools/Tests/web_player.py --runtime build-web/bin --graphics-api webgpu  # a player built with Dawn
 ```
 
-The last picture and the browser's console are written to `web-player-test/` (`--out <folder>`).
+The last picture and the browser's console are written to `web-player-test/` (`--out <folder>`). Errors of the graphics API in the
+console (a program that does not link, a call the browser rejects) fail the test too.
 
 Every case must also leave the editor with exit code 0: a crash while shutting down (for example a GPU resource freed
 after the GL context) fails the case. On a headless machine set `CQ_RUNNER` (editor) and `CQ_HUB_RUNNER` (hub) to
