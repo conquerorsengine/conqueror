@@ -1,0 +1,21 @@
+# template: fps
+# serial
+# Every 200 000 objects that scripts make (12 seconds of the FPS template at 60 FPS) the collector freed all of them in one frame: 14 ms, and the next larger
+# allocation of the engine (in Animators.Update) took 26 ms more, one frame of 38 to 45 ms in Play. Found on 26 December by QA as "the longest frame". The
+# collector now marks at once and frees in small parts. Without a frame limit 2000 frames contain at least two collections; the longest frame is about 4 ms otherwise
+timeout 300
+wait_until 60000 layout_settled
+idle_hold off
+cvar r.VSync 0
+click_item Game
+play
+wait 400
+frame_time mark
+wait 1000
+frame_time expect_max 20
+frame_time mark
+wait 1000
+frame_time expect_max 20
+stop
+wait 5
+quit

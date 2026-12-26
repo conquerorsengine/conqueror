@@ -358,45 +358,55 @@ namespace Conqueror::CQS
         }
     }
 
-    size_t CQSHeap::Sweep()
+    void CQSHeap::BeginSweep()
+    {
+        m_Unswept = m_Objects;
+        m_Objects = nullptr;
+        m_SinceGC = 0;
+        m_SinceMark = 0;
+        m_Threshold = kStepAllocations;
+    }
+
+    size_t CQSHeap::Sweep(size_t objects)
     {
         size_t freed = 0;
-        CQSObject* previous = nullptr;
-        CQSObject* obj = m_Objects;
-        while (obj)
+        for (; m_Unswept && objects > 0; --objects)
         {
+            CQSObject* obj = m_Unswept;
+            m_Unswept = obj->NextObject;
             if (obj->IsMarked)
             {
                 obj->IsMarked = false;
-                previous = obj;
-                obj = obj->NextObject;
+                obj->NextObject = m_Objects;
+                m_Objects = obj;
             }
             else
             {
-                CQSObject* unreached = obj;
-                obj = obj->NextObject;
-                if (previous) previous->NextObject = obj;
-                else m_Objects = obj;
-                delete unreached;
+                delete obj;
                 ++freed;
             }
         }
         m_ObjectCount -= freed;
+        m_SinceMark += m_SinceGC;
         m_SinceGC = 0;
-        m_Threshold = std::max<size_t>(200000, m_ObjectCount * 2);
+        if (!m_Unswept)
+        {
+            m_SinceGC = m_SinceMark;
+            m_Threshold = std::max<size_t>(200000, m_ObjectCount * 2);
+        }
         return freed;
     }
 
     void CQSHeap::FreeAll()
     {
-        CQSObject* obj = m_Objects;
-        while (obj)
-        {
-            CQSObject* next = obj->NextObject;
-            delete obj;
-            obj = next;
-        }
-        m_Objects = nullptr;
+        for (CQSObject* list : { m_Objects, m_Unswept })
+            while (list)
+            {
+                CQSObject* next = list->NextObject;
+                delete list;
+                list = next;
+            }
+        m_Objects = m_Unswept = nullptr;
         m_ObjectCount = 0;
         m_SinceGC = 0;
         m_PersistentRoots.clear();

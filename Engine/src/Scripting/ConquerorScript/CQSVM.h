@@ -91,8 +91,9 @@ namespace Conqueror::CQS
         void ThrowError(const std::string& message);
 
         // ── GC ──
-        void CollectGarbage();
-        void MaybeCollect() { if (CQSHeap::Get().ShouldCollect()) CollectGarbage(); }
+        void CollectGarbage();      // everything, at once
+        void CollectStep();         // when ShouldCollect: marks, or frees the next part of what the last mark did not reach
+        void MaybeCollect() { if (CQSHeap::Get().ShouldCollect()) CollectStep(); }
 
         // ── JIT ──
         void SetJitEnabled(bool enabled) { m_JitEnabled = enabled; }
@@ -174,6 +175,7 @@ namespace Conqueror::CQS
         bool  InvokeBuiltinMethod(Value* base, int argc, const std::string& name, bool& handled);
         bool  CallInstanceMethodWithEntity(CQSInstanceObject* inst, CQSClosureObject* closure, Value* base, int argc);
         bool  ConstructInstance(Value* base, int argc, CQSClassObject* cls);
+        void  MarkAll();     // marks from the roots of every live VM and starts the sweep
         void  MarkRoots();
         static std::vector<CQSVM*>& LiveVMs();
 
