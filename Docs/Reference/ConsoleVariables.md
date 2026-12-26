@@ -99,6 +99,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.TAAUPlain` | `1` | While the camera moves, the pixels of TAA with an upscaler whose samples all lie on one surface get a small resolve program, the others the whole one (on by default): the same picture in less time; 0 for comparison |
 | `r.TemporalStability` | `1` | Temporal stability for single-frame AA methods: 1 on (the method's result is accumulated over sub-pixel jittered frames like TAA; SMAA T2x averages only flickering pixels), 0 off |
 | `r.Tonemapper` | `2` | 0 none, 1 Neutral, 2 ACES, 3 AgX, 4 Reinhard |
+| `r.UniformCache` | `1` | A value a shader program already holds is not sent to the graphics driver again (on by default; the same image, less CPU time): 0 every value is sent, 1 on, 2 on and each value left out is compared with the driver's (slow, for tests) |
 | `r.Upscaler` | `0` | Upscaler: 0 off (native), 1 FSR 1, 2 CAS, 3 NIS, 4 TAAU, 5 TSR, 6 DLSS, 7 XeSS, 8 MetalFX, 9 PSSR, 10 FSR 2, 11 Bilinear, 12 Nearest-Neighbor, 13 Lanczos, 14 SGSR, 15 SGSR 2 (an upscaler this system cannot run falls back to FSR 1) |
 | `r.Vignette` | `1` | Vignette on/off |
 | `r.VolumetricClouds` | `1` | Volumetric clouds on/off |

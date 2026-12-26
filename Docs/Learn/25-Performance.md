@@ -49,6 +49,9 @@ same. A light with an intensity of 0, or whose range ends outside the view, cost
 and a small **Range** on local lights helps: only the objects inside it pay for the light.
 `r.PlainSurfaces 0` turns the short programs off to compare.
 
+On the CPU side, a value a shader program already holds is not sent to the graphics driver again. Objects whose materials differ in a
+few values only, or not at all, therefore cost little to draw. `r.UniformCache 0` sends every value to compare.
+
 > Sending a report with a bug about speed helps most: it names the GPU and shows exactly which pass costs the time.
 
 ## Performance Experiments

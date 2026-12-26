@@ -105,6 +105,11 @@ namespace OldGL
             { "u_GIProbeData", FixedSamplerKind::LinearClamp },         // texelFetch
             { "u_APVPositionTex", FixedSamplerKind::LinearClamp },      // texelFetch
             { "u_APVSHTex", FixedSamplerKind::LinearClamp },            // texelFetch
+            { "u_RegionMask", FixedSamplerKind::LinearClamp },          // (the list is kept equal to GLShaderUtil.h's: this file is about the scanning)
+            { "u_ExactShare", FixedSamplerKind::LinearClamp },
+            { "u_ExactPrevShare", FixedSamplerKind::LinearClamp },
+            { "u_InternalMask", FixedSamplerKind::LinearClamp },
+            { "u_ShadowHistory", FixedSamplerKind::LinearClamp },
             { "u_IBLPrefiltered", FixedSamplerKind::TrilinearClamp },   // EnvironmentMap prefiltered: LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE
             { "u_ReflectionProbes", FixedSamplerKind::TrilinearClamp }, // the prefiltered cubes of the captured EnvironmentMaps
         };

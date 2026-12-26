@@ -18,6 +18,7 @@
 #include "Panels/MaterialEditorUI.h"
 #include "Panels/ObjectPicker.h"
 #include "Panels/TreeInspector.h"
+#include "Renderer/GraphicsAPIs/GLEmu/GLReflect.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
 #include "Renderer/EditorGrid.h"
 #include "Renderer/Utilities/Renderer3D/MaterialAsset.h"
@@ -9569,7 +9570,10 @@ namespace Conqueror::Editor
             {
                 // gpu compile_all_shaders: every .cqsh of Engine/src/Shaders is compiled and linked on this back end (not only the ones the editor
                 // loads at start); failures are recorded for "gpu expect_shaders_ok" (a shader that links on one back end and not on another, like the
-                // TAA shaders on Direct3D 11 in 0.58.0, is found before a release)
+                // TAA shaders on Direct3D 11 in 0.58.0, is found before a release). direct3d11: do they also stay within Direct3D 11's registers (on any back end)?
+                const bool direct3D11 = a.size() > 2 && a[2] == "direct3d11";
+                int fit = 0;
+                std::string tooMuch, unknown;
                 std::vector<std::string> files;
                 std::error_code ec;
                 for (const auto& entry : std::filesystem::recursive_directory_iterator("Engine/src/Shaders", ec))
@@ -9583,8 +9587,31 @@ namespace Conqueror::Editor
                     auto shader = Shader::Create(f);
                     if (shader)
                         (void)shader->IsValid();   // shaders compile on first use: this is the use
+                    if (!shader || !direct3D11)
+                        continue;
+                    // The text the graphics API receives: the cross-compiled GLSL (array sizes are plain numbers there, unused textures are gone)
+                    const auto sent = [&](ShaderStage stage)
+                    {
+                        const std::string cross = shader->GetStageCode((int)stage, "glsl");
+                        return cross.find("#version") != std::string::npos ? cross : shader->GetStageCode((int)stage, "source");
+                    };
+                    const std::string vertex = sent(ShaderStage::Vertex), fragment = sent(ShaderStage::Fragment);
+                    std::string log;
+                    if (vertex.empty() || fragment.empty())
+                        continue;
+                    if (GLEmu::FitsDirect3D11(vertex, fragment, log))
+                    {
+                        ++fit;
+                        continue;
+                    }
+                    Automation::Report("DIRECT3D 11: " + f + ": " + log);
+                    std::string& list = log.find(" exceeds ") != std::string::npos ? tooMuch : unknown;
+                    list += (list.empty() ? "" : ", ") + std::filesystem::path(f).stem().string();
                 }
-                Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders");
+                Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders" + (direct3D11 ? ", " + std::to_string(fit) + " fit Direct3D 11" : ""));
+                if (!tooMuch.empty()) { err = "too many registers for Direct3D 11: " + tooMuch; return false; }
+                if (!unknown.empty()) { err = "could not be translated for Direct3D 11: " + unknown; return false; }
+                if (direct3D11 && !fit) { err = "no shader could be checked"; return false; }
                 return true;
             }
             if (sub == "expect_shaders_ok")
