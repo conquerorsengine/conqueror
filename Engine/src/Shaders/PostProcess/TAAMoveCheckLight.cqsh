@@ -1,0 +1,17 @@
+#language GLSL
+// TAAMoveCheck.cqsh for a frame in which a light's power changed (a muzzle flash)
+// r.TAAMoveRegions 2: does TAAMovePlain.cqsh give what TAAMove.cqsh would? Both run in the plain regions (Include/TAAFragment.glsl, CQ_TAA_CHECK)
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_TAA_QUIET 1
+#define CQ_TAA_LIGHT 1
+#define CQ_TAA_CAMERA_STILL 0
+#define CQ_TAA_REGION 1
+#define CQ_TAA_CHECK 1
+#define CQ_TAA_NEAR 1
+#define CQ_TAA_PLAIN 1
+#include "Include/TAAFragment.glsl"

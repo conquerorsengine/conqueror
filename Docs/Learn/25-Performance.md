@@ -34,8 +34,9 @@ Keep the editor window open while it records: a minimized window renders nothing
 after 45 seconds with what it has).
 
 The TAA pass also shows which of its three programs ran: `TAA program: still (TAAStill)` while the camera stands still,
-`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with a light change, a widening field of
-view or the TAA debug view. Particles cost TAA nothing extra: their layer is laid over the finished image. Water and moving
+`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with a widening field of view or the TAA
+debug view. In a frame in which a light changes, such as a muzzle flash, the first two run with that change in them (`TAAStillLight`,
+`TAAMoveLight`), at about the same cost. Particles cost TAA nothing extra: their layer is laid over the finished image. Water and moving
 transparent objects need the full program only where they are, in the 16x16 pixel regions they reach (`TAA program: full (TAA),
 near water or a transparent object`); `r.TAAQuiet 0` runs the full program over the whole image to compare. The still program
 runs only in the regions a moving object reaches (the object, its shadow, its occlusion); the rest of the image runs its shorter

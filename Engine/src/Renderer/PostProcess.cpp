@@ -218,6 +218,11 @@ namespace Conqueror
         LoadShader("TAAMoveNear", "Engine/src/Shaders/PostProcess/TAAMoveNear.cqsh");
         LoadShader("TAAMoveRegions", "Engine/src/Shaders/PostProcess/TAAMoveRegions.cqsh");
         LoadShader("TAAMoveCells", "Engine/src/Shaders/PostProcess/TAAMoveCells.cqsh");
+        // The same frames when a light's power changed in them (a muzzle flash)
+        LoadShader("TAAStillLight", "Engine/src/Shaders/PostProcess/TAAStillLight.cqsh");
+        LoadShader("TAAStillPlainLight", "Engine/src/Shaders/PostProcess/TAAStillPlainLight.cqsh");
+        LoadShader("TAAMoveLight", "Engine/src/Shaders/PostProcess/TAAMoveLight.cqsh");
+        LoadShader("TAAMovePlainLight", "Engine/src/Shaders/PostProcess/TAAMovePlainLight.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
         LoadShader("FSR2Reactive", "Engine/src/Shaders/PostProcess/FSR2Reactive.cqsh");
@@ -304,9 +309,10 @@ namespace Conqueror
     std::shared_ptr<Shader> PostProcess::GetShader(const char* name)
     {
         auto it = s_Shaders.find(name);
-        if (it == s_Shaders.end() && std::string_view(name) == "TAAMoveCheck")   // (only r.TAAMoveRegions 2 asks for it: twice the size of the others)
+        const std::string_view wanted(name);
+        if (it == s_Shaders.end() && (wanted == "TAAMoveCheck" || wanted == "TAAMoveCheckLight"))   // (only r.TAAMoveRegions 2 asks for them: twice the size of the others)
         {
-            LoadShader(name, "Engine/src/Shaders/PostProcess/TAAMoveCheck.cqsh");
+            LoadShader(name, wanted == "TAAMoveCheck" ? "Engine/src/Shaders/PostProcess/TAAMoveCheck.cqsh" : "Engine/src/Shaders/PostProcess/TAAMoveCheckLight.cqsh");
             it = s_Shaders.find(name);
         }
         return it != s_Shaders.end() ? it->second : nullptr;

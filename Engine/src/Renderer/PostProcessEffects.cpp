@@ -1084,7 +1084,7 @@ namespace Conqueror
         // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are not in the
         // input: only the coverage drawn before them (water, moving transparent meshes)
         const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
-        // OWN-1: a frame without any of the events (light change, an edit warm-up, a resized history, a widening
+        // OWN-1: a frame without any of the events (an edit warm-up, a resized history, a widening
         // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
         // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
@@ -1098,23 +1098,29 @@ namespace Conqueror
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
             // Particles are no event where they are split off (separate translucency): every program lays their layer over the shown image. Water and moving
             // transparent objects are one only in their regions (below). One spark anywhere used to give the whole image to the full program
-            const bool quiet = ConsoleSystem::Overrides().TAAQuiet != 0 && !taaDebug && !carry && !lightingChanged && !lightingFreeze
+            const bool quiet = ConsoleSystem::Overrides().TAAQuiet != 0 && !taaDebug && !carry
                                && !(m_EditRestartLeft > 0 && stillQuiet) && !(!stillQuiet && IsFieldOfViewWidening(viewProjQuiet));
             if (quiet)
             {
-                auto quietShader = PostProcess::GetShader(stillQuiet ? "TAAStill" : "TAAMove");
+                // Liste 1 item 14: a light's power changed (a muzzle flash, four frames of every shot): programs of their own with the light change in them. These frames ran the
+                // full program over the whole image, a hitch at every shot
+                const bool light = lightingChanged;
+                auto quietShader = PostProcess::GetShader(stillQuiet ? (light ? "TAAStillLight" : "TAAStill") : (light ? "TAAMoveLight" : "TAAMove"));
                 if (Valid(quietShader))
                 {
                     shader = quietShader;
-                    taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
+                    taaProgramLabel = stillQuiet ? (light ? "TAA program: still, a light changed (TAAStillLight)" : "TAA program: still (TAAStill)")
+                                                 : (light ? "TAA program: moving, a light changed (TAAMoveLight)" : "TAA program: moving (TAAMove)");
                     // The regions no moving object reaches run the plain program (TAARegions.cqsh). A moving camera needs most of the paths at the edges
                     // of the surfaces too: a map of its own (TAAMoveRegions.cqsh) and a short form of the resolve written for the rest
                     if (stillQuiet)
-                        plainShader = PostProcess::GetShader("TAAStillPlain");
+                        plainShader = PostProcess::GetShader(light ? "TAAStillPlainLight" : "TAAStillPlain");
                     else if (m_TAAVariant == 0 && m_HistoryValid && m_HasPrevViewProj && m_TAACoverageValid && ConsoleSystem::Overrides().TAAMoveRegions != 0)
                     {
-                        plainShader = PostProcess::GetShader(ConsoleSystem::Overrides().TAAMoveRegions == 2 ? "TAAMoveCheck" : "TAAMovePlain");
-                        nearShader = PostProcess::GetShader(ConsoleSystem::Overrides().TAAMoveRegions == 2 ? "TAAMoveCheck" : "TAAMoveNear");
+                        const bool check = ConsoleSystem::Overrides().TAAMoveRegions == 2;
+                        plainShader = PostProcess::GetShader(check ? (light ? "TAAMoveCheckLight" : "TAAMoveCheck") : (light ? "TAAMovePlainLight" : "TAAMovePlain"));
+                        // (beside a moving object the whole program draws these few frames)
+                        nearShader = light ? quietShader : PostProcess::GetShader(check ? "TAAMoveCheck" : "TAAMoveNear");
                         movingRegions = true;
                     }
                 }

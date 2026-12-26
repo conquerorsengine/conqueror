@@ -1,0 +1,120 @@
+# template: fps
+# Liste 1 item 14: a frame in which a light's power changes (a muzzle flash) while the camera moves: the plain 16x16 pixel regions run the short form of native TAA with the light
+# change in it (TAAMovePlainLight.cqsh), the others the whole one (TAAMoveLight.cqsh); the full program drew the whole image in four frames of every shot. r.TAAMoveRegions 2 runs both
+# in the plain regions: darker where the colour, the state and the coverage agree, magenta where not. Shots every few frames while strafing past the bridge, walking over the floor,
+# turning under the sky, running up the ramp: no magenta pixel, and the short form has its part of the picture
+# check: python3 -I {dir}/checks/taa_check_picture.py {work} rect=432,188,1526,776 least=0.25 light_strafe light_floor light_sky light_ramp
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAAMoveRegions 2
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon moveSpread float 0
+script set Pistol@Weapon magazine int 99
+script set Pistol@Weapon ammo int 99
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float 2
+wait 60
+key_down D
+wait 6
+screenshot_frames {work}/light_strafe 36
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+wait 6
+key_up D
+wait 20
+entity move Player 2 0.9 4
+wait 4
+script set Player@FirstPersonShooter yaw float 20
+script set Player@FirstPersonShooter pitch float -28
+wait 60
+key_down W
+wait 6
+screenshot_frames {work}/light_floor 36
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+wait 6
+key_up W
+wait 20
+entity move Player -3 0.9 6
+wait 4
+script set Player@FirstPersonShooter yaw float -10
+script set Player@FirstPersonShooter pitch float 14
+wait 60
+key_down A
+wait 6
+screenshot_frames {work}/light_sky 36
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+wait 6
+key_up A
+wait 20
+entity move Player 10 0.9 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 2
+wait 60
+key_down W
+wait 6
+screenshot_frames {work}/light_ramp 36
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+wait 9
+wait 6
+key_up W
+wait 20
+stop
+wait 10
+quit
