@@ -251,7 +251,7 @@ jobs:
           set +e
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN"
-          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 particles_soft_depth@d3d11 particles_soft_depth@d3d12 water_scene_depth@d3d11 water_scene_depth@d3d12 screen_ui_scene_depth_scaled@d3d11 screen_ui_scene_depth_scaled@d3d12 && exit 0
+          python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 particles_soft_depth@d3d11 particles_soft_depth@d3d12 water_scene_depth@d3d11 water_scene_depth@d3d12 screen_ui_scene_depth_scaled@d3d11 screen_ui_scene_depth_scaled@d3d12 gpu_lost_frame@d3d11 gpu_lost_frame@d3d12 standing_player_exact && exit 0
           for a in d3d11 d3d12; do echo "--- $a"; grep -a -E "UIPIXEL|FAIL|DONE" "$HOME/.cache/cq-build/regression/_Reg_ui_image_samplers_$a.txt.result.txt" 2>/dev/null; done
           exit 1
       - name: Crosshair, Pixel Perfect and thumbnails; the parts that need curl or a C++ compiler (AI provider, MCP server, C++ script in Debug Mode)
@@ -339,7 +339,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: |
-          python3 Tools/Tests/regression.py ui_image_samplers@metal particles_soft_depth@metal water_scene_depth@metal screen_ui_scene_depth_scaled@metal && exit 0
+          python3 Tools/Tests/regression.py ui_image_samplers@metal particles_soft_depth@metal water_scene_depth@metal screen_ui_scene_depth_scaled@metal gpu_lost_frame@metal && exit 0
           grep -E "UIPIXEL|FAIL|DONE" ~/.cache/cq-build/regression/_Reg_ui_image_samplers_metal.txt.result.txt || true
           exit 1
       - name: The editor reaches its first frame quickly (Metal)
@@ -401,6 +401,12 @@ jobs:
           close=""
           if [ -n "$basic" ]; then close="--close $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$basic/Info.plist")"; fi
           python3 Tools/iOS/simulator_test.py "$app" --screenshot ios_simulator_ar.png --wait 45 $close --expect-log "\[ARKit\] This device does not support ARKit"
+      - name: The picture comes back after the system stopped the graphics work (the AR game in the iOS Simulator, 40 seconds of work sent twice on purpose)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          app=$(ls -d ~/.cache/cq-build/regression/Reg_ios_simulator_ar/Builds/iOS/*.app | head -1)
+          python3 Tools/iOS/simulator_test.py "$app" --screenshot ios_simulator_stopped.png --wait 150 --env CQ_METAL_STOP=400 --expect-log "New command queue after the stopped frames"
       - name: ARKit camera image test (the YCbCr to RGB conversion and the screen rotation of the camera image with a synthetic frame)
         if: ${{ !cancelled() }}
         run: |
@@ -415,6 +421,8 @@ jobs:
             ios_simulator.png
             ios_simulator_ar.png
             ios_simulator_ar.log
+            ios_simulator_stopped.png
+            ios_simulator_stopped.log
           if-no-files-found: ignore
       - name: Status indicator test (the game's icon is really in the macOS menu bar; tooltip, icon and menu come from the component, a click and a menu item reach it)
         # Runs after a failed Metal / iOS step too; its own failure does not stop the steps above
