@@ -11,7 +11,7 @@
 # step every run gives the same (0.063 / 0.038 % ...)
 fixed_step 60
 random_seed 7
-app_window_size 1855 1043
+app_window_size 1894 1043
 wait 40
 entity move Player -2 0.9 5.5
 focus Game
