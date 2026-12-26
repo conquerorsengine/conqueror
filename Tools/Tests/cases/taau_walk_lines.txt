@@ -1,0 +1,263 @@
+# template: fps
+# serial
+# Liste 1 items 2, 4, 11: walking sideways past the targets, the picture of TAA + NIS lagged 0.15 pixels behind SSAA's: the history's place was computed with the nearest depth
+# of the pixel's samples, on a slanted wall 0.004 pixels ahead of its middle in every frame. And the walls' and the ground's lines were cut out of the history wherever a surface
+# slides faster than 2 internal pixels a frame. The same path with SSAA and TAA + NIS, each in its own play session (the moving targets start equal)
+# Shift 0.149 px -> 0.02, lines LINES_OLD -> LINES_NEW of SSAA's depth, mean error ERR_OLD -> ERR_NEW levels
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} walk_ssaa walk_nis 20 53 1.8 0.06 0.9
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/walk_ssaa
+entity move Player 0.0667 0.9000 -11.8000
+frame
+entity move Player 0.1333 0.9000 -11.8000
+frame
+entity move Player 0.2000 0.9000 -11.8000
+frame
+entity move Player 0.2667 0.9000 -11.8000
+frame
+entity move Player 0.3333 0.9000 -11.8000
+frame
+entity move Player 0.4000 0.9000 -11.8000
+frame
+entity move Player 0.4667 0.9000 -11.8000
+frame
+entity move Player 0.5333 0.9000 -11.8000
+frame
+entity move Player 0.6000 0.9000 -11.8000
+frame
+entity move Player 0.6667 0.9000 -11.8000
+frame
+entity move Player 0.7333 0.9000 -11.8000
+frame
+entity move Player 0.8000 0.9000 -11.8000
+frame
+entity move Player 0.8667 0.9000 -11.8000
+frame
+entity move Player 0.9333 0.9000 -11.8000
+frame
+entity move Player 1.0000 0.9000 -11.8000
+frame
+entity move Player 1.0667 0.9000 -11.8000
+frame
+entity move Player 1.1333 0.9000 -11.8000
+frame
+entity move Player 1.2000 0.9000 -11.8000
+frame
+entity move Player 1.2667 0.9000 -11.8000
+frame
+entity move Player 1.3333 0.9000 -11.8000
+frame
+entity move Player 1.4000 0.9000 -11.8000
+frame
+entity move Player 1.4667 0.9000 -11.8000
+frame
+entity move Player 1.5333 0.9000 -11.8000
+frame
+entity move Player 1.6000 0.9000 -11.8000
+frame
+entity move Player 1.6667 0.9000 -11.8000
+frame
+entity move Player 1.7333 0.9000 -11.8000
+frame
+entity move Player 1.8000 0.9000 -11.8000
+frame
+entity move Player 1.8667 0.9000 -11.8000
+frame
+entity move Player 1.9333 0.9000 -11.8000
+frame
+entity move Player 2.0000 0.9000 -11.8000
+frame
+entity move Player 2.0667 0.9000 -11.8000
+frame
+entity move Player 2.1333 0.9000 -11.8000
+frame
+entity move Player 2.2000 0.9000 -11.8000
+frame
+entity move Player 2.2667 0.9000 -11.8000
+frame
+entity move Player 2.3333 0.9000 -11.8000
+frame
+entity move Player 2.4000 0.9000 -11.8000
+frame
+entity move Player 2.4667 0.9000 -11.8000
+frame
+entity move Player 2.5333 0.9000 -11.8000
+frame
+entity move Player 2.6000 0.9000 -11.8000
+frame
+entity move Player 2.6667 0.9000 -11.8000
+frame
+entity move Player 2.7333 0.9000 -11.8000
+frame
+entity move Player 2.8000 0.9000 -11.8000
+frame
+entity move Player 2.8667 0.9000 -11.8000
+frame
+entity move Player 2.9333 0.9000 -11.8000
+frame
+entity move Player 3.0000 0.9000 -11.8000
+frame
+entity move Player 3.0667 0.9000 -11.8000
+frame
+entity move Player 3.1333 0.9000 -11.8000
+frame
+entity move Player 3.2000 0.9000 -11.8000
+frame
+entity move Player 3.2667 0.9000 -11.8000
+frame
+entity move Player 3.3333 0.9000 -11.8000
+frame
+entity move Player 3.4000 0.9000 -11.8000
+frame
+entity move Player 3.4667 0.9000 -11.8000
+frame
+entity move Player 3.5333 0.9000 -11.8000
+frame
+entity move Player 3.6000 0.9000 -11.8000
+frame
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/walk_nis
+entity move Player 0.0667 0.9000 -11.8000
+frame
+entity move Player 0.1333 0.9000 -11.8000
+frame
+entity move Player 0.2000 0.9000 -11.8000
+frame
+entity move Player 0.2667 0.9000 -11.8000
+frame
+entity move Player 0.3333 0.9000 -11.8000
+frame
+entity move Player 0.4000 0.9000 -11.8000
+frame
+entity move Player 0.4667 0.9000 -11.8000
+frame
+entity move Player 0.5333 0.9000 -11.8000
+frame
+entity move Player 0.6000 0.9000 -11.8000
+frame
+entity move Player 0.6667 0.9000 -11.8000
+frame
+entity move Player 0.7333 0.9000 -11.8000
+frame
+entity move Player 0.8000 0.9000 -11.8000
+frame
+entity move Player 0.8667 0.9000 -11.8000
+frame
+entity move Player 0.9333 0.9000 -11.8000
+frame
+entity move Player 1.0000 0.9000 -11.8000
+frame
+entity move Player 1.0667 0.9000 -11.8000
+frame
+entity move Player 1.1333 0.9000 -11.8000
+frame
+entity move Player 1.2000 0.9000 -11.8000
+frame
+entity move Player 1.2667 0.9000 -11.8000
+frame
+entity move Player 1.3333 0.9000 -11.8000
+frame
+entity move Player 1.4000 0.9000 -11.8000
+frame
+entity move Player 1.4667 0.9000 -11.8000
+frame
+entity move Player 1.5333 0.9000 -11.8000
+frame
+entity move Player 1.6000 0.9000 -11.8000
+frame
+entity move Player 1.6667 0.9000 -11.8000
+frame
+entity move Player 1.7333 0.9000 -11.8000
+frame
+entity move Player 1.8000 0.9000 -11.8000
+frame
+entity move Player 1.8667 0.9000 -11.8000
+frame
+entity move Player 1.9333 0.9000 -11.8000
+frame
+entity move Player 2.0000 0.9000 -11.8000
+frame
+entity move Player 2.0667 0.9000 -11.8000
+frame
+entity move Player 2.1333 0.9000 -11.8000
+frame
+entity move Player 2.2000 0.9000 -11.8000
+frame
+entity move Player 2.2667 0.9000 -11.8000
+frame
+entity move Player 2.3333 0.9000 -11.8000
+frame
+entity move Player 2.4000 0.9000 -11.8000
+frame
+entity move Player 2.4667 0.9000 -11.8000
+frame
+entity move Player 2.5333 0.9000 -11.8000
+frame
+entity move Player 2.6000 0.9000 -11.8000
+frame
+entity move Player 2.6667 0.9000 -11.8000
+frame
+entity move Player 2.7333 0.9000 -11.8000
+frame
+entity move Player 2.8000 0.9000 -11.8000
+frame
+entity move Player 2.8667 0.9000 -11.8000
+frame
+entity move Player 2.9333 0.9000 -11.8000
+frame
+entity move Player 3.0000 0.9000 -11.8000
+frame
+entity move Player 3.0667 0.9000 -11.8000
+frame
+entity move Player 3.1333 0.9000 -11.8000
+frame
+entity move Player 3.2000 0.9000 -11.8000
+frame
+entity move Player 3.2667 0.9000 -11.8000
+frame
+entity move Player 3.3333 0.9000 -11.8000
+frame
+entity move Player 3.4000 0.9000 -11.8000
+frame
+entity move Player 3.4667 0.9000 -11.8000
+frame
+entity move Player 3.5333 0.9000 -11.8000
+frame
+entity move Player 3.6000 0.9000 -11.8000
+frame
+record_stop
+stop
+wait 20
+quit

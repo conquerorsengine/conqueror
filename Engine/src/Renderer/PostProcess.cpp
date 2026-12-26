@@ -279,6 +279,18 @@ namespace Conqueror
         RenderCommand::DrawIndexed(s_QuadVA, 6);
     }
 
+    // Two frames' focal lengths, now / before (a view transform is rigid: the focal length is the length of the view-projection's y row / that of its w row)
+    static float FocalScale(const glm::mat4& before, const glm::mat4& now)
+    {
+        const auto focalOf = [](const glm::mat4& m)
+        {
+            const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
+            return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
+        };
+        const float a = focalOf(before), b = focalOf(now);
+        return a > 1e-6f && b > 1e-6f ? b / a : 1.0f;
+    }
+
     void PostProcess::DrawWithoutBuffers(uint32_t vertices)
     {
         if (!s_EmptyVAO)
@@ -2147,6 +2159,13 @@ namespace Conqueror
         return m_EdgeMask[next].Texture;
     }
 
+    // Where the vignette begins and where it is complete, in picture heights from the middle (the same sums as Composite.cqsh)
+    static glm::vec2 VignetteRange(const PostProcessSettings& settings)
+    {
+        const float inner = 0.95f + (0.15f - 0.95f) * std::clamp(settings.VignetteIntensity, 0.0f, 1.0f);
+        return glm::vec2(inner, inner + std::max(settings.VignetteSmoothness, 0.01f));
+    }
+
     // How much of the sharpener's change of weak detail stays after TAAU (Sharpen.cqsh; x the camera still, y walking). NIS draws it too softly, CAS
     // sharpens it more than SSAA shows it. Mean error against SSAA in the FPS template, still / walking (levels):
     // FSR 1 with NIS's shares 0.700 / 1.399, with its own 0.699 / 1.330; CAS 0.798 / 1.564 -> 0.720 / 1.405; TSR 0.674 / 1.397 -> 0.675 / 1.328
@@ -2957,6 +2976,16 @@ namespace Conqueror
         ScopedColorZeroOnly(const ScopedColorZeroOnly&) = delete;
         ScopedColorZeroOnly& operator=(const ScopedColorZeroOnly&) = delete;
     };
+
+    void PostProcessStack::TrackPictureGrowth()
+    {
+        if (m_CameraStill || !m_HasPrevViewProj)
+            return;
+        // The camera's place now, seen from the previous frame: how far in front of it
+        const glm::vec4 eye = glm::inverse(m_FinalViewProj)[2];
+        const float ahead = std::abs(eye.w) > 1e-8f ? (m_PrevViewProj * glm::vec4(glm::vec3(eye) / eye.w, 1.0f)).w : 0.0f;
+        m_PictureGrowth = glm::vec2(ahead, FocalScale(m_PrevViewProj, m_FinalViewProj));
+    }
 
     void PostProcessStack::RunFinal(const PostProcessSettings& settings, uint32_t outputFramebuffer, const int outputViewport[4])
     {
@@ -3910,6 +3939,11 @@ namespace Conqueror
             // a still image is only the internal resolution's jittered aliasing; the gaps between the cubes swung lighter / darker frame by frame
             // during a shot (tnis_fire_gap_blink's frames 45-49: 1.022 0.968 1.044 0.987 of SSAA's darkness)
             const bool lightingFreeze = lightingShort && !(taauSplit && taauLightSplit);
+            // Liste 1 items 2, 4, 11: for some frames after a change of the light no line of the history is kept beyond this frame's colours (TAAUFragment.glsl, ClampButLines).
+            // Not for a lamp's change that was taken out of the input: it would make the lines pale for eight frames after every shot
+            constexpr int kClipAfterLightChange = 8;
+            const bool sceneLightChanged = Renderer3D::ConsumeSceneLightChange(this);
+            m_TAAULightAge = sceneLightChanged || (lightingChanged && !(taauSplit && taauLightSplit)) ? 0 : std::min(m_TAAULightAge + 1, kClipAfterLightChange);
             const bool taauReactiveUsed = taauParticleSplit ? m_ReactiveBeforeUsed : m_ReactiveUsed;
             const uint32_t taauReactiveMask = taauParticleSplit ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture;
             // 349: with particles too the shown colour is written into a separate target (the history of the surface under the
@@ -4127,6 +4161,7 @@ namespace Conqueror
                         taauPlain = plainShader;
                 }
             }
+            TrackPictureGrowth();
             // 352: the Lanczos-3 sample of TAAU's history while moving in a separate pass (ExactHist.cqsh; so TAAU's register need does
             // not grow)
             auto exactHistShader = PostProcess::GetShader("ExactHist");
@@ -4148,6 +4183,9 @@ namespace Conqueror
                 exactHistShader->SetFloat2("u_InTexel", invSize);
                 exactHistShader->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
                 exactHistShader->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+                const glm::vec2 vignette = VignetteRange(settings);
+                exactHistShader->SetFloat3("u_Vignette", glm::vec3(vignette, settings.Enabled && settings.Vignette ? 1.0f : 0.0f));
+                exactHistShader->SetFloat3("u_VignetteColor", settings.VignetteColor);
                 BindTexture(0, m_TAAUHistory[m_TAAUIndex].Texture);
                 BindTexture(1, GetSceneDepthTexture());
                 BindTexture(2, m_TAAUExact[exactNow]->RangeTexture());
@@ -4254,17 +4292,7 @@ namespace Conqueror
                 taau->SetInt("u_HasPrevDepth", prevDepth ? 1 : 0);
                 taau->SetMat4("u_PrevInvViewProj", glm::inverse(m_PrevViewProj));
                 taau->SetMat4("u_ViewProjNow", m_FinalViewProj);
-                {
-                    // A field of view change (right-click aim, a scope): focal = the length of the view-projection's y row /
-                    // that of its w row
-                    const auto focalOf = [](const glm::mat4& m)
-                    {
-                        const float w = glm::length(glm::vec3(m[0][3], m[1][3], m[2][3]));
-                        return w > 1e-8f ? glm::length(glm::vec3(m[0][1], m[1][1], m[2][1])) / w : 0.0f;
-                    };
-                    const float focalPrev = focalOf(m_PrevViewProj), focalNow = focalOf(m_FinalViewProj);
-                    taau->SetFloat("u_ProjScale", (focalPrev > 1e-6f && focalNow > 1e-6f) ? focalNow / focalPrev : 1.0f);
-                }
+                taau->SetFloat("u_ProjScale", FocalScale(m_PrevViewProj, m_FinalViewProj));   // a field of view change (right-click aim, a scope)
                 taau->SetInt("u_ShadowBoxCount", shadowMask ? (int)(s_TAAUShadowBoxes.size() / 2) : 0);
                 taau->SetInt("u_InternalMask", 9);
                 BindTexture(9, internalMask ? m_TAAUMask.Texture : 0);
@@ -4282,6 +4310,7 @@ namespace Conqueror
                 BindTexture(4, m_FinalHasVelocity ? m_Velocity.Texture : 0);
                 taau->SetInt("u_Debug", taauDebug ? 1 : 0);
                 taau->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
+                taau->SetInt("u_KeepLines", m_TAAULightAge >= kClipAfterLightChange ? 1 : 0);
                 taau->SetInt("u_ParticleFreeze", particleFreeze ? 1 : 0);
             };
             // Liste 1 item 8: no empty (GL_NONE) draw buffer below a bound one. The slots used to be 1 debug, 2 display, 3 shadow, with the
@@ -4371,6 +4400,7 @@ namespace Conqueror
                 taauResult = m_TAAUTransientDisplay.Texture;
             }
             uint32_t unsharpened = 0;
+            bool stateInAlpha = false;   // the shown picture's alpha is the accumulated weight (FXAA.cqsh mode 2)
             // 292: a pixel whose history was just rejected (disoccluded, where an object left) is made of only a few jittered
             // low-resolution samples in the first frames: when a cube was lifted off the wall the wall top's edge stayed stair-stepped for
             // a few frames. As in native TAA (the last pass's FXAA only on rejected pixels) and like Unreal TSR's spatial anti-aliasing on
@@ -4392,6 +4422,7 @@ namespace Conqueror
                 rejectFxaa->SetInt("u_RejectOnly", 0);
                 rejectFxaa->SetInt("u_CameraStill", 0);
                 rejectFxaa->SetInt("u_MaskMode", 2);
+                rejectFxaa->SetInt("u_StateInScreen", taauResult == m_TAAUHistory[ni].Texture ? 1 : 0);
                 // 336: output pixels that are fully sky (exact depth) do not enter FXAA
                 const uint32_t rejectSky = m_TAAUExactValid[exactNow] && m_TAAUExact[exactNow] ? m_TAAUExact[exactNow]->RangeTexture() : 0;
                 rejectFxaa->SetInt("u_SkyRange", 2);
@@ -4404,6 +4435,7 @@ namespace Conqueror
                 rejectFxaa->SetInt("u_HasSkyRange", 0);
                 rejectFxaa->SetInt("u_MaskMode", 0);
                 taauResult = m_TAAURejectAA.Texture;
+                stateInAlpha = true;
                 Renderer::GetStats().PostProcessPasses++;
             }
             if (taauDebug)
@@ -4413,6 +4445,7 @@ namespace Conqueror
                 CQ_PROFILE_GPU("TAAU Hold + Spatial Sharpen");
                 taauResult = RunStillHold(4, taauResult, outW, outH, m_ReactiveUsed ? m_Reactive.Texture : 0, 0, m_CameraStill, !historyValid);
                 unsharpened = taauResult;
+                stateInAlpha = stateInAlpha && unsharpened == m_TAAURejectAA.Texture;   // (the holder's own picture does not carry it)
                 taauResult = RunSpatialSharpener(taauResult, outW, outH,
                                                  (AntiAliasing::IsSingleFrame(m_AAMode) || m_AAMode == AntiAliasingMode::SMAA_T2X ? kNISSharpnessScaleTAAUSingleFrame
                                                                                                                                   : kNISSharpnessScaleTAAU) * upSharp);
@@ -4442,6 +4475,7 @@ namespace Conqueror
                 // Liste 1 item 13: per pixel by TAAU's accumulated weight (Sharpen.cqsh mode 3; a young pixel is not sharpened more)
                 sharpen->SetInt("u_HasMotionState", settleFade > 0.0f ? 3 : 0);
                 sharpen->SetInt("u_MotionState", 5);
+                sharpen->SetInt("u_StateInAlpha", stateInAlpha && (unsharpened == taauResult || edgeMask || !unsharpened) ? 1 : 0);
                 BindTexture(5, m_TAAUHistory[m_TAAUIndex].Texture);
                 sharpen->SetFloat("u_MotionAmount", kTAAMotionSharpen);
                 // If there is only sharpness from motion (the NIS path: the static amount 0) the kernel shrinks continuously
@@ -4470,6 +4504,7 @@ namespace Conqueror
             sharpen->SetInt("u_SkyMode", skyRange ? 1 : 0);
             sharpen->SetInt("u_SkyRange", 4);
             sharpen->SetInt("u_SkyWide", 6);
+            sharpen->SetFloat2("u_Growth", m_PictureGrowth);
             BindTexture(4, skyRange);
             BindTexture(6, skyRange ? m_TAAUExact[m_TAAUExactIndex]->WideTexture() : 0);
             BindTexture(0, taauResult);
@@ -4478,8 +4513,10 @@ namespace Conqueror
             BindTexture(6, 0);
             BindTexture(5, 0);
             sharpen->SetInt("u_SkyMode", 0);
+            sharpen->SetFloat2("u_Growth", glm::vec2(0.0f, 1.0f));
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);
+            sharpen->SetInt("u_StateInAlpha", 0);
             sharpen->SetFloat("u_WeightScale", 1.0f);
             Renderer::GetStats().PostProcessPasses += 2;
             return;
@@ -4520,6 +4557,12 @@ namespace Conqueror
                 // output)
                 const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
                 sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
+                if (skyDepth)
+                {
+                    TrackPictureGrowth();
+                    sharpen->SetFloat2("u_Growth", m_PictureGrowth);
+                    sharpen->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
+                }
                 sharpen->SetInt("u_SkyRange", 4);
                 BindTexture(4, skyDepth);
                 BindTexture(0, cur);
@@ -4527,6 +4570,7 @@ namespace Conqueror
                 PostProcess::DrawFullscreenQuad();
                 BindTexture(4, 0);
                 sharpen->SetInt("u_SkyMode", 0);
+                sharpen->SetFloat2("u_Growth", glm::vec2(0.0f, 1.0f));
                 // The other sharpening passes do not set this uniform: so it does not stay on in the
                 // program state
                 sharpen->SetInt("u_HasMotionState", 0);

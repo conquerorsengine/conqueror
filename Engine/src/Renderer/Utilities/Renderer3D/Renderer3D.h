@@ -315,6 +315,8 @@ namespace Conqueror
         // Did the total power of the point / spot lights in this view change since the previous call (a muzzle flash light
         // flickers): only in such frames TAA trusts the history less in pixels whose brightness changes
         static bool ConsumeLightingChange(const void* view);
+        // Did the light that lies on the whole scene (sun, sky light, ambient colours, fog) change noticeably since the last time this answered yes for the view? (Once per frame and view.)
+        static bool ConsumeSceneLightChange(const void* view);
         // 354: this frame's short light changes: the difference of an identified point / spot light's colour x intensity from its steady
         // value. A newly visible light's steady value is 0 (if the view history is valid); the steady value of a light unchanged for 6
         // frames approaches it in 30 frames (a constantly lit light enters the temporal history without a step). The colour field

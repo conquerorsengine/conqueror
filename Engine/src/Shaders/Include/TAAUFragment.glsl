@@ -11,6 +11,7 @@ int cqLoopOne = 1;
 #define texture(s, uv) textureLod(s, uv, 0.0)
 #endif
 #include "Include/GatherCompat.glsl"
+#include "Include/HistoryGrowth.glsl"
 // Liste 1 item 8: the slots in the order of how often they are bound (PostProcess.cpp binds every slot below the highest one it needs: no
 // empty draw buffer below a bound one; with radeonsi from Mesa 26.1 the outputs after an empty slot were lost)
 layout(location = 1) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
@@ -91,7 +92,7 @@ uniform sampler2D u_ExactFar;         // 334: the colour of a two-surface pixel'
 uniform int u_HasExactStill = 0;
 uniform sampler2D u_ExactHist;        // 352: the history's Lanczos-3 sample while moving (ExactFill.cqsh; a 1: a single-surface pixel tracked with the exact depth,
 uniform int u_HasExactHist = 0;       // 2: the camera motion of the 3x3's nearest depth, 0: none)      // 314 / 330: the camera is still, the sample of a pixel near the u_ExactFar silhouette (a: its weight, 0: none)
-uniform sampler2D u_ExactWide;    // the nearest / farthest of u_ExactRange over 5x5 output pixels (ExactDepthRange.cqsh, modes 1 / 2)
+uniform sampler2D u_ExactWide;    // the nearest / farthest of u_ExactRange over 5x5 output pixels (ExactDepthWide.cqsh)
 uniform sampler2D u_ExactShare;   // the share of the samples falling on the nearest surface (ExactDepthRange.cqsh)
 uniform sampler2D u_ExactPrevShare;   // 336: the previous frame's u_ExactShare
 uniform mat4 u_InvViewProjNow;   // this frame's unjittered inverse view-projection
@@ -310,6 +311,20 @@ vec3 MixLight(vec3 a, vec3 b, float t)
     return sqrt(max(mix(a * a, b * b, t), vec3(0.0)));
 }
 
+// Liste 1 items 2, 4, 11: a history confirmed from the same surface that slides fast (more than 2 internal pixels a frame: the near ground, the walls beside a walk) or grows. A little beyond
+// this frame's 3x3 range is light that changed on the way (a reflection, the lamps' falloff) and the growing history's softness: clipped as ever. Far beyond it may be a line thinner
+// than an internal pixel that no sample of this frame hit: clipped, it was gone and began anew in every third frame, and the ground's lines were pale and broken while walking.
+// Such a line leaves the range and comes back within a few frames, which the flicker counter knows (+ 6 for every change, - 1 a frame): two changes in short order keep it. What has
+// left the range once and stays outside is no line but old: another picture on a screen, a shadow that went. The sun, a lamp or the sky light changed (u_KeepLines 0): clipped too
+uniform int u_KeepLines = 1;
+vec3 ClampButLines(vec3 h, vec3 lo, vec3 hi, float flicker)
+{
+    vec3 inside = clamp(h, lo, hi);
+    if (flicker < 7.5 || u_KeepLines == 0)
+        return inside;
+    return mix(inside, h, smoothstep(0.008, 0.03, abs(h.x - inside.x)));
+}
+
 #ifdef CQ_TAAU_PLAIN
 // Liste 1 item 14: the plain pixels of a frame in which the camera moves (ExactHist.cqsh marks them): the 3x3 internal samples all lie on the one surface
 // (or in the sky) the exact depth shows, the previous frame's exact depth confirms the history's place, nothing moves here and the history is not young.
@@ -324,7 +339,8 @@ void ResolveTAAU()
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));
-    float exactW = texelFetch(u_ExactRange, outPix, 0).r;
+    vec2 exactRange = texelFetch(u_ExactRange, outPix, 0).rg;
+    float exactW = exactRange.x;
     bool exactSky = exactW > 1e29;
     // This frame's colour: on a surface the Blackman-Harris approximation, in the sky the wide Gauss
     vec3 sum = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9);
@@ -368,7 +384,7 @@ void ResolveTAAU()
     vec4 prevClip = u_PrevViewProj * world;
     vec2 velocity = prevClip.w <= 0.0 ? vec2(0.0) : (closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
     float speedPx = length(velocity * inSize);
-    vec4 wp = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, exactSky ? 0.999999 : u_ProjZ.y / exactW - u_ProjZ.x, 1.0);
+    vec4 wp = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, exactSky ? 0.999999 : u_ProjZ.y * 0.5 * (1.0 / exactRange.x + 1.0 / exactRange.y) - u_ProjZ.x, 1.0);   // the depth in the pixel's middle (ExactHist.cqsh)
     wp /= wp.w;
     vec4 pc = u_PrevViewProj * wp;
     vec2 prevUV = pc.xy / pc.w * 0.5 + 0.5;
@@ -384,35 +400,20 @@ void ResolveTAAU()
     bool outsideNow = any(lessThan(historyY, mn - vec3(0.01))) || any(greaterThan(historyY, mx + vec3(0.01)));
     float flicker = exactSky ? 0.0 : clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore) ? 6.0 : 0.0), 0.0, 16.0);
     float magnify = closest < 1.0 ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
-    // The history confirmed from the same surface all around its place stays unclipped (352)
-    bool verifiedHistory = false, verifiedDark = false;
-    if (speedPx < 2.0)
-    {
-        ivec2 psz = textureSize(u_ExactPrevRange, 0);
-        vec2 pp = prevUV * vec2(psz);
-        float nearMin = 1e30, farMax = 0.0;
-        for (int k = 0; k < 5; ++k)
-        {
-            vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
-            vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
-            nearMin = min(nearMin, rr.x);
-            farMax = max(farMax, rr.y);
-        }
-        float magnifyNow = prevClip.w > 0.0 ? magnify : 0.0;
-        bool oneSurface = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05;
-        verifiedHistory = oneSurface && magnifyNow < 0.002;
-        verifiedDark = oneSurface && !verifiedHistory && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
-    }
-    if (!verifiedHistory)
+    // The history confirmed from the same surface all around its place stays unclipped (352), a fast or growing one keeps its lines
+    bool sameSurface = exHist.a > 5.1;
+    bool slow = sameSurface && speedPx < 2.0;
+    float magnifyNow = prevClip.w > 0.0 ? magnify : 0.0;
+    if (!(slow && magnifyNow < 0.002))
     {
         vec3 lo = mn;
-        if (verifiedDark)
+        if (slow && exHist.a > 5.2 && magnifyNow < 0.02)
             lo.x = min(lo.x, historyY.x);
-        history = YCoCgToRGB(clamp(historyY, lo, mx));
+        history = YCoCgToRGB(sameSurface ? ClampButLines(historyY, lo, mx, flicker) : clamp(historyY, lo, mx));
     }
     float feedback = mix(u_Feedback, 0.85, clamp(speedPx / 16.0, 0.0, 1.0));
     if (magnify > 0.0)
-        feedback = min(feedback, 0.12 / (0.12 + magnify));
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAAU));
     float alpha = max((1.0 - feedback) * (exactSky ? 1.0 : wmax), 0.02);
     vec3 accumulated = max(mix(history, current, alpha), vec3(0.0));
     float lightOver = max(RGBToYCoCg(history).x, RGBToYCoCg(current).x) - m1 / 9.0;
@@ -803,7 +804,7 @@ void ResolveTAAU()
     bool exactTrack = false, exactValid = false;
     if (exactOk && exactSingle && u_HasExactPrev == 1 && !objectVelocity && !moving)
     {
-        float zNdc = exactSky ? 0.999999 : u_ProjZ.y / exactW - u_ProjZ.x;
+        float zNdc = exactSky ? 0.999999 : u_ProjZ.y * 0.5 * (1.0 / exactRange.x + 1.0 / exactRange.y) - u_ProjZ.x;   // in the pixel's middle (ExactHist.cqsh)
         vec4 wp = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, zNdc, 1.0);
         wp /= wp.w;
         vec4 pc = u_PrevViewProj * wp;
@@ -1064,7 +1065,7 @@ void ResolveTAAU()
     vec4 exHist = u_HasExactHist == 1 ? texelFetch(u_ExactHist, outPix, 0) : vec4(0.0);
 #ifdef CQ_TAAU_QUIET
     if (exHist.a > 4.5)
-        exHist.a = 1.0;   // a plain pixel in a region with others
+        exHist.a -= 4.0;   // a plain pixel in a region with others
 #endif
     // 401: a = 3: the same place, sampled from the surface's own history pixels only (the sky is in the footprint)
     bool useExHist = exactTrack ? (exHist.a > 0.5 && (exHist.a < 1.5 || exHist.a > 2.5)) : (exHist.a > 1.5 && exHist.a < 2.5 && !objectVelocity && !closestMoved && !ownMoved);
@@ -1303,36 +1304,24 @@ void ResolveTAAU()
     // Not where a moving object was in the history's footprint in the previous frame (the state's 4096 mark): the camera-attached pistol is
     // not in the exact depth, so after releasing the aim the background it left looked confirmed and kept the pistol's edge colour, thin
     // dashed lines along its previous outline (ads_fire_trail's TAA + NIS 1.3 -> 0.6 pixels off per frame)
-    bool verifiedHistory = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && !objectVelocity && !movedBefore && !reactive && speedPx < 2.0;
+    bool tracked = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && useExHist && !objectVelocity && !movedBefore && !reactive;
+    // The footprint test itself is ExactHist's (it reads the same five places of the previous exact depth to find the sky): a + 0.125, a + 0.25 with a second surface within the 5 %
+    bool sameSurface = tracked && exHist.a > 1.1 && exHist.a < 1.5;
+    bool slow = tracked && speedPx < 2.0;
+    float magnifyNow = (closest < 1.0 && prevClip.w > 0.0) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
+    bool verifiedHistory = sameSurface && slow && magnifyNow < 0.002;
     // 352 (third step): while going forward the gaps of the distant pyramid faded by half as soon as the camera started (the gap's darkness
     // went from SSAA's 0.93 to 0.43-0.56, and came back when stopping): far away the magnification is only ~1.5 % per frame, but the 0.2 %
     // threshold turned the clipping on. In a confirmed history magnifying little (< 2 %), if there is a second near surface in the footprint
     // (between the cubes: a depth difference of 0.5-5 %) only the dark direction is not clipped (the lower bound of the brightness opens to
     // the history): the light direction and the hue are clipped, the blur of the magnified history does not stay on the surfaces. No clipping
     // at all was tried: the gaps improved less, the error of the cube faces grew (1.03 -> 1.05)
-    bool verifiedDark = false;
-    bool verifiedSkyEdge = false;
-    if (verifiedHistory)
-    {
-        ivec2 psz = textureSize(u_ExactPrevRange, 0);
-        vec2 pp = prevUV * vec2(psz);
-        float nearMin = 1e30, farMax = 0.0;
-        for (int k = 0; k < 5 * cqLoopOne; ++k)
-        {
-            vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
-            vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
-            nearMin = min(nearMin, rr.x);
-            farMax = max(farMax, rr.y);
-        }
-        float magnifyNow = (closest < 1.0 && prevClip.w > 0.0) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
-        verifiedHistory = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.002;
-        // 401: beside the sky (the footprint holds it) the history above came from the surface's own history pixels (ExactHist a = 3,
-        // no sky in it): it may stay darker than this frame's samples, as in verifiedDark. A thin dark rim of the surface next to the sky
-        // (the target board's frame, 2/3 of an internal pixel at TAA + NIS) falls on none of the 3x3 samples in a third of the jitter
-        // phases; clamped there, it turned light and flickered while climbing the ramp toward the board
-        verifiedSkyEdge = useExHist && exHist.a > 2.5 && magnifyNow < 0.02;
-        verifiedDark = !verifiedHistory && farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05 && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
-    }
+    bool verifiedDark = sameSurface && slow && !verifiedHistory && exHist.a > 1.2 && magnifyNow < 0.02;
+    // 401: beside the sky (the footprint holds it) the history above came from the surface's own history pixels (ExactHist a = 3,
+    // no sky in it): it may stay darker than this frame's samples, as in verifiedDark. A thin dark rim of the surface next to the sky
+    // (the target board's frame, 2/3 of an internal pixel at TAA + NIS) falls on none of the 3x3 samples in a third of the jitter
+    // phases; clamped there, it turned light and flickered while climbing the ramp toward the board
+    bool verifiedSkyEdge = slow && exHist.a > 2.5 && magnifyNow < 0.02;
     // 361: while the camera is still, the history of a thin near surface of the exact depth (a farther surface 2 pixels away on both sides:
     // a post, a wire, a thin bar) is not clamped; the exact depth shows the surface is still here, the dark value is its own. The surface is
     // thinner than an internal pixel: in some jitter phases no sample hits it, and in the phases that do it is mostly a single sample of the
@@ -1346,7 +1335,8 @@ void ResolveTAAU()
         vec3 clo = mix(lo - pad, mean - 2.5 * sigma, slowTrust);
         if (verifiedDark || verifiedSkyEdge)
             clo.x = min(clo.x, historyY.x);
-        history = YCoCgToRGB(clamp(historyY, clo, mix(hi + pad, mean + 2.5 * sigma, slowTrust)));
+        vec3 chi = mix(hi + pad, mean + 2.5 * sigma, slowTrust);
+        history = YCoCgToRGB(sameSurface ? ClampButLines(historyY, clo, chi, flicker) : clamp(historyY, clo, chi));
     }
     // Less trust in the history in fast motion and on a moving object; a small update if there is no sample near the
     // output pixel
@@ -1414,7 +1404,7 @@ void ResolveTAAU()
     // When the field of view narrows (right-click aim, a scope) the image grows by the focal length ratio
     float magnify = (u_CameraStill == 0 && closest < 1.0 && !objectVelocity) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
     if (magnify > 0.0)
-        feedback = min(feedback, 0.12 / (0.12 + magnify));
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAAU));
     float alpha = alphaSettle >= 0.0 ? max(alphaSettle, 0.02) : max((1.0 - feedback) * wmax, 0.02);
     // Liste 1 item 1: no sample of the 3x3 hit the thin object this frame: its history stays (each miss used to take a share of its darkness)
     if (missedTrack && u_CameraStill == 0)

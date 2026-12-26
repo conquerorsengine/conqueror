@@ -420,6 +420,11 @@ namespace Conqueror
         bool m_TAAUFarHistValid = false;
         RenderTarget m_TAAUExactHist;        // 352: the Lanczos-3 sample of TAAU's history while moving (ExactFill.cqsh)
         RenderTarget m_TAAUDisplay;          // 338: the TAAU output shown in a light-frozen frame (the history stays as it was before the light)
+        int m_TAAULightAge = 0;              // TAAU: frames since the light of the scene changed (up to 8)
+        // How far the camera came forward from one frame to the next and its focal length / the previous one: how much the picture grew. While the camera stands: as in its last
+        // moving frame, the history still carries what that motion left (the sharpening that makes up for it fades from the same amount)
+        glm::vec2 m_PictureGrowth = glm::vec2(0.0f, 1.0f);
+        void TrackPictureGrowth();
         bool m_TAAULightingChanged = false;  // TAAU consumed the light change this frame (RunStillHold owner 4)
         // 367: distance fog changes with the camera position; the composite also renders this frame with the previous camera's fog amount
         // and writes the display-space difference (internal resolution), TAAU adds it to the reprojected history

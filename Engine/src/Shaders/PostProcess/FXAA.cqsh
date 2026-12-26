@@ -40,6 +40,7 @@ uniform int u_RejectOnly = 0;
 uniform int u_MaskMode = 0;
 uniform sampler2D u_SkyRange;     // 336: in mode 2 the exact depth range at TAAU's output resolution (x > 1e29: the pixel is entirely sky)
 uniform int u_HasSkyRange = 0;
+uniform int u_StateInScreen = 0;  // mode 2: u_ScreenTexture is TAAU's history itself, its alpha the state
 
 // Quality settings (the "high quality" values in the FXAA 3.11 document)
 const float kSubpix = 0.75;               // the amount of sub-pixel smoothing
@@ -192,27 +193,28 @@ vec3 FxaaPixelShader(vec2 pos, vec2 rcpFrame)
 
 void main()
 {
+    if (u_UseMotionMask == 1 && u_MaskMode == 2)
+    {
+        // TAAU's output: this pass runs at its own size, every read here is a pixel's middle. The mask is TAAU's state (its history's alpha), often the alpha of the very texture shown
+        ivec2 p = ivec2(gl_FragCoord.xy);
+        vec4 shown = texelFetch(u_ScreenTexture, p, 0);
+        float acc = floor(mod(max(u_StateInScreen == 1 ? shown.a : texelFetch(u_MotionMask, p, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // (4096: the motion mark)
+        // 336: a pixel that is entirely sky by the exact depth: there is no geometric edge to smooth. FXAA mixed a newly uncovered
+        // sky pixel with the dark colour of the cube / thin pole / wall next to it and left dark dots next to the silhouette
+        float m = clamp((4.0 - acc) / 3.0, 0.0, 1.0);
+        vec3 colour = shown.rgb;
+        if (m > 0.0 && !(u_HasSkyRange == 1 && texelFetch(u_SkyRange, p, 0).r > 1e29))
+            colour = mix(colour, FxaaPixelShader(v_TexCoord, u_InverseScreenSize), m);
+        FragColor = vec4(colour, acc);
+        return;
+    }
     vec3 original = texture(u_ScreenTexture, v_TexCoord).rgb;
     if (u_UseMotionMask == 1)
     {
         // TAA + FXAA: with the camera still TAA already completes the temporal smoothing; the still image
         // is not touched
         float m;
-        if (u_MaskMode == 2)
-        {
-            float acc = floor(mod(max(texture(u_MotionMask, v_TexCoord).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // TAAU state (4096: the motion mark)
-            m = clamp((4.0 - acc) / 3.0, 0.0, 1.0);
-            // 336: a pixel that is entirely sky by the exact depth: there is no geometric edge to smooth. FXAA mixed a newly uncovered
-            // sky pixel with the dark colour of the cube / thin pole / wall next to it and left dark dots next to the silhouette
-            if (u_HasSkyRange == 1 && texelFetch(u_SkyRange, ivec2(gl_FragCoord.xy), 0).r > 1e29)
-                m = 0.0;
-            if (m <= 0.0)
-            {
-                FragColor = vec4(original, 1.0);
-                return;
-            }
-        }
-        else if (u_RejectOnly == 1)
+        if (u_RejectOnly == 1)
         {
             // Only the pixels whose history TAA rejected (a newly uncovered area): TAA's single frame would stay stepped there. As
             // in Unreal it lasts until the history settles: in the first frames after the uncovering TAA has averaged only a few

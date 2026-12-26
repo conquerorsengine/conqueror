@@ -972,6 +972,37 @@ namespace Conqueror
         return changed;
     }
 
+    bool Renderer3D::ConsumeSceneLightChange(const void* view)
+    {
+        if (!s)
+            return false;
+        // Compared with the values of the last yes and not with the previous frame's: a sun that moves slowly answers yes now and then, not in every frame and not never
+        struct SceneLight
+        {
+            glm::vec3 Direction{ 0.0f };
+            std::array<glm::vec4, 6> Values{};   // (w: the sun is on, the ambient light's strength, the fog is on)
+            bool Valid = false;
+        };
+        static std::unordered_map<const void*, SceneLight> s_SceneLights;
+        const FrameUBO& f = s->Frame;
+        SceneLight now;
+        now.Direction = glm::vec3(f.SunDirection);
+        now.Values = { glm::vec4(glm::vec3(f.SunColor), f.SunDirection.w), f.AmbientSkyColor, f.AmbientEquatorColor, f.AmbientGroundColor, f.IrradianceSH[0], f.FogColor };
+        now.Valid = true;
+        SceneLight& last = s_SceneLights[view];
+        bool changed = !last.Valid || glm::length(now.Direction - last.Direction) > 0.01f;   // 0.6 degrees
+        for (size_t i = 0; i < now.Values.size() && !changed; ++i)
+        {
+            const auto differs = [](float a, float b, float scale) { return std::abs(a - b) > 0.03f * scale + 1e-3f; };
+            const glm::vec4 &a = now.Values[i], &b = last.Values[i];
+            const float brightest = std::max({ a.r, a.g, a.b, b.r, b.g, b.b });
+            changed = differs(a.r, b.r, brightest) || differs(a.g, b.g, brightest) || differs(a.b, b.b, brightest) || differs(a.a, b.a, std::max(a.a, b.a));
+        }
+        if (changed)
+            last = now;
+        return changed;
+    }
+
     namespace
     {
         std::shared_ptr<Shader> s_VelocityShader, s_VelocitySkinnedShader, s_ReactiveMeshShader;

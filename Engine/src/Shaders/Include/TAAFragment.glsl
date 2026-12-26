@@ -20,6 +20,7 @@
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 #include "Include/GatherCompat.glsl"
+#include "Include/HistoryGrowth.glsl"
 
 layout(location = 0) out vec4 FragColor;
 // Shadow state: y = this pixel's sun shadow (the next frame compares it); x unused
@@ -1867,7 +1868,7 @@ void ResolveTAA()
     // history). The history weight drops with the magnification ratio: the mean magnification of the blended history does not
     // exceed ~12 %. In a slow approach (distant thin gaps, growth < 1 %) it does not change
     CQ_BRANCH if (magnify > 0.0 && !restart)
-        feedback = min(feedback, 0.12 / (0.12 + magnify));
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAA));
     feedback *= 1.0 - shadowReset;
     // History age (like the per-pixel sample count in Unreal TSR / FSR 2): in a pixel whose history was just rejected (disoccluded) an
     // equal-weight accumulation for the first 16 frames (1/2, 1/3 ... 1/16), while moving too. When coming out from behind a wall, the newly
@@ -2399,7 +2400,7 @@ void ResolvePlain()
         feedback = min(feedback, 0.25);
     }
     if (magnify > 0.0 && !restart)
-        feedback = min(feedback, 0.12 / (0.12 + magnify));
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAA));
     feedback *= 1.0 - shadowReset;
     if (ageBefore < 16.0)
         feedback = min(feedback, ageBefore / (ageBefore + 1.0));
