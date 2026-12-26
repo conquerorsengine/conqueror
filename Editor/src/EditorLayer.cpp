@@ -2439,7 +2439,10 @@ namespace Conqueror::Editor
                 // A quarter of the window, but at 1920 that left the toolbar 30 px too narrow for its last button (Save): the Inspector gives up what the
                 // HOME tab needs, down to 340 px (its fields are laid out for that width; a small window already had it)
                 const float layoutWidth = std::max(ImGui::GetMainViewport()->Size.x, 1.0f);
-                const float toolbarNeeds = HomeRibbonWidth() + PlayGroupWidth() + 22.0f;   // + the toolbar's side margins, the splitter and 8 pixels before Play
+                // CQ_TOOLBAR_WIDTH=<pixels> (tests): this number instead, so that a test measures the same part of the picture whatever the toolbar's buttons need
+                const char* fixedToolbar = std::getenv("CQ_TOOLBAR_WIDTH");
+                const float fixedWidth = fixedToolbar ? (float)std::atof(fixedToolbar) : 0.0f;
+                const float toolbarNeeds = fixedWidth > 0.0f ? fixedWidth : HomeRibbonWidth() + PlayGroupWidth() + 22.0f;   // + the toolbar's side margins, the splitter and 8 pixels before Play
                 const float rightWidth = std::min(layoutWidth * 0.25f, std::max(340.0f, layoutWidth - toolbarNeeds));
                 auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, rightWidth / layoutWidth, nullptr, &dockspace_id);
                 

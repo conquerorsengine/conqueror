@@ -96,3 +96,7 @@ console (a program that does not link, a call the browser rejects) fail the test
 Every case must also leave the editor with exit code 0: a crash while shutting down (for example a GPU resource freed
 after the GL context) fails the case. On a headless machine set `CQ_RUNNER` (editor) and `CQ_HUB_RUNNER` (hub) to
 wrappers that start them inside a compositor; set `XDG_DATA_HOME` to keep test saves away from your own.
+
+Many tests measure a fixed place of the picture. So that a new toolbar button does not move those places, the test runner starts the editor with
+`CQ_TOOLBAR_WIDTH=1530`: the default layout leaves the toolbar that many pixels and gives the rest to the Inspector. A test of the real default layout
+has the header `# env: CQ_TOOLBAR_WIDTH=0`.

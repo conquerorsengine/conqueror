@@ -10,8 +10,8 @@ timeout 900
 wait_until 3000 layout_settled
 wait 10
 # The checked areas lie in the middle of two cube faces, so the window has a fixed size (the Inspector got narrower on 25 December, the Viewport
-# wider, and one area had moved onto the gap between two cubes; the same on 26 December when it got wider again)
-app_window_size 1894 1043
+# wider, and one area had moved onto the gap between two cubes)
+app_window_size 1855 1043
 wait 60
 focus Viewport
 cvar r.AntiAliasing 3
@@ -21,8 +21,8 @@ wait 150
 screenshot_frames {work}/fog367_nis 106
 camera_fly 0 0 -10 45
 wait 112
-image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.4842 0.4899 0.4916 0.4995 diff 1 max% 20
-image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.4982 0.4899 0.5056 0.4995 diff 1 max% 20
+image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.4900 0.4899 0.4976 0.4995 diff 1 max% 20
+image_diff {work}/fog367_nis_46.png {work}/fog367_nis_104.png 0.5013 0.4899 0.5089 0.4995 diff 1 max% 20
 cvar r.AntiAliasing 3
 cvar r.Upscaler 0
 camera 24 30 0 -0.6 0.6 0
@@ -30,8 +30,8 @@ wait 150
 screenshot_frames {work}/fog367_taa 106
 camera_fly 0 0 -10 45
 wait 112
-image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.4842 0.4899 0.4916 0.4995 diff 1 max% 20
-image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.4982 0.4899 0.5056 0.4995 diff 1 max% 20
+image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.4900 0.4899 0.4976 0.4995 diff 1 max% 20
+image_diff {work}/fog367_taa_46.png {work}/fog367_taa_104.png 0.5013 0.4899 0.5089 0.4995 diff 1 max% 20
 cvar r.AntiAliasing 7
 cvar r.Upscaler 0
 camera 24 30 0 -0.6 0.6 0
@@ -39,6 +39,6 @@ wait 150
 screenshot_frames {work}/fog367_ssaa 106
 camera_fly 0 0 -10 45
 wait 112
-image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.4842 0.4899 0.4916 0.4995 diff 1 max% 20
-image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.4982 0.4899 0.5056 0.4995 diff 1 max% 20
+image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.4900 0.4899 0.4976 0.4995 diff 1 max% 20
+image_diff {work}/fog367_ssaa_46.png {work}/fog367_ssaa_104.png 0.5013 0.4899 0.5089 0.4995 diff 1 max% 20
 quit

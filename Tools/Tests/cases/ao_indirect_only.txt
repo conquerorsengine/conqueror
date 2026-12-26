@@ -42,7 +42,7 @@ screenshot {work}/ao290_on.png
 render_setting Post.AmbientOcclusion false
 wait 30
 screenshot {work}/ao290_off.png
-image_diff {work}/ao290_on.png {work}/ao290_off.png 0.5521 0.3682 0.5729 0.3912 max% 5 diff 8
+image_diff {work}/ao290_on.png {work}/ao290_off.png 0.5703 0.3682 0.5911 0.3912 max% 5 diff 8
 image_diff {work}/ao290_on.png {work}/ao290_off.png 0.3646 0.3682 0.4167 0.3912 max% 1 diff 5
 render_setting Post.AmbientOcclusion true
 stop
