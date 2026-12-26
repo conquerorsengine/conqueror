@@ -1,4 +1,5 @@
 #include "GameplaySystems.h"
+#include "Core/Math/Between.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
@@ -544,7 +545,7 @@ namespace Conqueror::GameplaySystems
                     desired = tp + cf.Offset;
                     break;
             }
-            glm::vec3 newPos = glm::mix(cp, desired, Damp(cf.PositionDamping, dt));
+            glm::vec3 newPos = Math::Between(cp, desired, Damp(cf.PositionDamping, dt));
             SetWorldPosition(e, newPos);
             if (cf.LookAtTarget && cf.Mode != CameraFollowMode::SideScroller)
             {

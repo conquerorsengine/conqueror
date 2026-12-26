@@ -43,6 +43,8 @@ Modules are chosen when installing (or later with **Manage > Add modules**):
 * **Documentation** — an offline copy of the manual.
 
 **Build Settings** offers **Install <module>** for the selected platform when its prebuilt player is missing.
+Modules are kept in the editor's own folder; for an editor whose folder is read-only (installed as `.deb` or `.rpm`, AppImage) in
+`~/.local/share/ConquerorEngine/Editors/Modules-<version>`.
 Releases are made by `.github/workflows/release.yml` (`Tools/Release/package.py`, `make_manifest.py`,
 `fetch_toolchain.py`): every archive is listed in `conqueror-release.json` with its size and SHA-256, which the hub checks.
 

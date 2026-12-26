@@ -1,4 +1,5 @@
 #include "VecMath.h"
+#include "Between.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include "Random.h"
@@ -31,7 +32,7 @@ namespace Conqueror::Math
 
     CQVec3 Vec3Lerp(const CQVec3& a, const CQVec3& b, float t)
     {
-        return FromGLM(glm::mix(ToGLM(a), ToGLM(b), t));
+        return FromGLM(Between(ToGLM(a), ToGLM(b), t));
     }
 
     CQVec3 Vec3Reflect(const CQVec3& v, const CQVec3& n)

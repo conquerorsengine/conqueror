@@ -1,3 +1,4 @@
+#include "Core/Math/Between.h"
 #include "Core/PhysicsSystem/PhysicsMaterial.h"
 #include "Core/Time/TimeManager.h"
 #include "PhysicsWorld2D.h"
@@ -1664,7 +1665,7 @@ namespace Conqueror
         {
             if (rec.Type != b2_dynamicBody || !Valid(owner))
                 continue;
-            glm::vec2 p = rec.Interpolate ? glm::mix(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
+            glm::vec2 p = rec.Interpolate ? Math::Between(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
             float da = std::remainder(rec.CurrAngle - rec.PrevAngle, glm::two_pi<float>());
             float a = rec.Interpolate ? rec.PrevAngle + da * alpha : rec.CurrAngle;
             SetWorldPose(owner, p, a);

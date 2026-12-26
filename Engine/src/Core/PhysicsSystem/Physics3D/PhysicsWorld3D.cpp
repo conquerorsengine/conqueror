@@ -1,3 +1,4 @@
+#include "Core/Math/Between.h"
 #include "Core/PhysicsSystem/PhysicsMaterial.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Time/TimeManager.h"
@@ -420,6 +421,19 @@ namespace Conqueror
         }
         tc.Position = localPos;
         tc.Rotation = glm::eulerAngles(glm::normalize(localRot));
+        tc.WorldTransform = parentWorld * tc.GetTransform();
+    }
+
+    // The rotation belongs to the game (a character only moves): taken apart and put together again in every frame it would drift
+    void PhysicsWorld3D::SetWorldPosition(uint32_t entity, const glm::vec3& position)
+    {
+        Entity e{ (entt::entity)entity, m_Scene };
+        if (!Valid(entity) || !e.HasComponent<TransformComponent>())
+            return;
+        auto& tc = e.GetComponent<TransformComponent>();
+        const Entity parent = e.GetParent();
+        const glm::mat4 parentWorld = parent ? WorldMatrix((uint32_t)parent) : glm::mat4(1.0f);
+        tc.Position = parent ? glm::vec3(glm::inverse(parentWorld) * glm::vec4(position, 1.0f)) : position;
         tc.WorldTransform = parentWorld * tc.GetTransform();
     }
 
@@ -1579,8 +1593,8 @@ namespace Conqueror
         {
             if (rec.Motion != MotionType::Dynamic || !Valid(owner))
                 continue;
-            glm::vec3 p = rec.Interpolate ? glm::mix(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
-            glm::quat r = rec.Interpolate ? glm::slerp(rec.PrevRot, rec.CurrRot, alpha) : rec.CurrRot;
+            glm::vec3 p = rec.Interpolate ? Math::Between(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
+            glm::quat r = rec.Interpolate ? Math::Between(rec.PrevRot, rec.CurrRot, alpha) : rec.CurrRot;
             SetWorldPose(owner, p, r);
             rec.LastWrittenPos = p;
             rec.LastWrittenRot = r;
@@ -1805,11 +1819,8 @@ namespace Conqueror
         {
             if (!Valid(e) || !rec.HasPose)
                 continue;
-            glm::vec3 p, s;
-            glm::quat r;
-            DecomposeWorld(e, p, r, s);
-            const glm::vec3 pos = interpolate ? glm::mix(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
-            SetWorldPose(e, pos, r);
+            const glm::vec3 pos = interpolate ? Math::Between(rec.PrevPos, rec.CurrPos, alpha) : rec.CurrPos;
+            SetWorldPosition(e, pos);
             rec.LastWrittenPos = pos;
         }
     }

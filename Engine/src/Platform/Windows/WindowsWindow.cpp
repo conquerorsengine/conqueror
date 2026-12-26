@@ -103,7 +103,8 @@ namespace Conqueror
         Log::FlushAll();
         std::fprintf(stderr, "Conqueror: %s\n", what);
 #ifdef CQ_PLATFORM_WINDOWS
-        MessageBoxA(nullptr, what, "Conqueror's Engine", MB_OK | MB_ICONERROR);
+        if (!std::getenv("CQ_AUTOMATION"))   // nobody presses OK in an automated run: it would never end
+            MessageBoxA(nullptr, what, "Conqueror's Engine", MB_OK | MB_ICONERROR);
 #endif
         std::exit(1);
     }

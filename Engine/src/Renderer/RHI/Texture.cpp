@@ -1,5 +1,6 @@
 #include "Renderer/CustomRenderTexture.h"
 #include "Texture.h"
+#include "Core/Utils/FileSystem.h"
 #include "Core/Utils/ImportActivity.h"
 #include "Core/Utils/LoadingProgress.h"
 #include "Core/Localization/Localization.h"
@@ -87,13 +88,14 @@ namespace Conqueror
 
     namespace
     {
-        // The source files of the loaded textures (resolved path -> last known write time)
+        // The source files of the loaded textures (resolved path -> last known state)
         struct WatchedFile
         {
             std::weak_ptr<Texture2D> Texture;
-            std::filesystem::file_time_type Time{};
+            FileSystem::FileStamp Stamp;
             std::string Source;   // the file it was loaded from (an image or .crn)
             bool Missing = false;
+            uint8_t Looks = 0;
         };
         std::unordered_map<std::string, WatchedFile>& Watched()
         {
@@ -103,32 +105,21 @@ namespace Conqueror
         // The file the texture was loaded from: like the loader, first the crunched "<image>.crn" (the only source in a
         // game build and in a project whose original image was removed), otherwise the image itself; empty if neither
         // exists (the file was deleted)
-        std::string SourceFile(const std::string& path, std::filesystem::file_time_type* time = nullptr)
+        std::string SourceFile(const std::string& path, FileSystem::FileStamp& stamp)
         {
-            std::error_code ec;
+            stamp = {};
             std::string crn = path + ".crn";
-            if (std::filesystem::is_regular_file(crn, ec))
-            {
-                if (time)
-                    *time = std::filesystem::last_write_time(crn, ec);
+            if (FileSystem::GetFileStamp(crn, stamp))
                 return crn;
-            }
-            const auto t = std::filesystem::last_write_time(path, ec);   // one question to the file system: is it there, and since when
-            if (ec)
-                return {};
-            if (time)
-                *time = t;
-            return path;
+            return FileSystem::GetFileStamp(path, stamp) ? path : std::string();
         }
         void Watch(const std::shared_ptr<Texture2D>& tex)
         {
             if (!tex || tex->GetPath().empty())
                 return;
-            std::error_code ec;
             auto& w = Watched()[tex->GetPath()];
             w.Texture = tex;
-            w.Source = SourceFile(tex->GetPath());
-            w.Time = w.Source.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(w.Source, ec);
+            w.Source = SourceFile(tex->GetPath(), w.Stamp);
             w.Missing = false;
         }
     }
@@ -150,8 +141,15 @@ namespace Conqueror
                 ++it;
                 continue;
             }
-            std::filesystem::file_time_type time{};
-            const std::string source = SourceFile(it->first, &time);
+            // Three of four looks only ask whether the known file still has its time and size (Windows: 45 us instead of 190). The whole look also finds a new .crn
+            // beside the image, and on Windows a file replaced by one with the same time and size
+            FileSystem::FileStamp stamp;
+            if (it->second.Looks++ % 4 && !it->second.Missing && FileSystem::GetFileStamp(it->second.Source, stamp, &it->second.Stamp) && stamp == it->second.Stamp)
+            {
+                ++it;
+                continue;
+            }
+            const std::string source = SourceFile(it->first, stamp);
             const bool exists = !source.empty();
             if (!exists)
             {
@@ -167,11 +165,10 @@ namespace Conqueror
                 // Also reload if the source changed (the image was removed and there is a .crn next to it,
                 // or the .crn was deleted)
                 const bool switched = source != it->second.Source;
-                if (time != std::filesystem::file_time_type::min() && (it->second.Missing || switched || time != it->second.Time))
+                if (it->second.Missing || switched || stamp != it->second.Stamp)
                 {
-                    // Do not read while the file is being written: load if the time is the same at
-                    // the next check too
-                    if (!it->second.Missing && (switched || time != it->second.Time) && std::chrono::file_clock::now() - time < std::chrono::milliseconds(300))
+                    // Not while the file is being written: once nothing has changed it for a moment
+                    if (!it->second.Missing && FileSystem::ChangedWithin(stamp, 300))
                     {
                         ++it;
                         continue;
@@ -182,7 +179,7 @@ namespace Conqueror
                                         reloaded, reloaded ? std::to_string(tex->GetWidth()) + "x" + std::to_string(tex->GetHeight()) : "could not be read", true);
                     if (reloaded)
                     {
-                        it->second.Time = time;
+                        it->second.Stamp = stamp;
                         it->second.Source = source;
                         it->second.Missing = false;
                         ++changed;
@@ -240,8 +237,7 @@ namespace Conqueror
             }
             WatchedFile w = it->second;
             const std::string key = std::filesystem::path(target).make_preferred().string();
-            w.Source = SourceFile(key);
-            w.Time = w.Source.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(w.Source, ec);
+            w.Source = SourceFile(key, w.Stamp);
             w.Missing = false;
             moves.push_back({ key, w });
             it = watched.erase(it);

@@ -307,6 +307,7 @@ namespace Conqueror::Editor
         {
             std::shared_ptr<Texture2D> Texture;
             std::filesystem::file_time_type WriteTime{};
+            uintmax_t Size = 0;   // a file replaced by another one of the same time (FileSystem::FileStamp)
             bool Failed = false;
         };
         std::unordered_map<std::string, Thumbnail> m_Thumbnails;

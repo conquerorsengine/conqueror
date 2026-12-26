@@ -518,7 +518,7 @@ namespace Conqueror::Editor::VersionControl
     {
         std::string out;
         const int code = Run(ProjectDir(),
-                             "git init -q && git add -A && git -c user.name=Editor -c user.email=editor@localhost commit -q -m 'Initial commit'", out);
+                             "git init -q && git add -A && git -c user.name=Editor -c user.email=editor@localhost commit -q -m " + Quote("Initial commit"), out);   // cmd.exe knows no single quotes
         if (message) *message = out;
         Refresh(true);
         return code == 0;

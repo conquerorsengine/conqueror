@@ -3,14 +3,18 @@
 engine's own packager, opens it in a headless Chromium / Chrome and measures the picture. The web player was only compiled before: from 0.59.4 to
 0.59.15 it ended with an exception before its first line and nobody noticed.
 
-  python3 Tools/Tests/web_player.py --runtime <folder with conqueror.js + conqueror.wasm> [--graphics-api webgl2|webgpu] [--out <folder>]
+  python3 Tools/Tests/web_player.py --runtime <folder with conqueror.js + conqueror.wasm> [--graphics-api webgl2|webgpu] [--window] [--out <folder>]
 
 Passes when the player shows the smoke fading in front of the cube and the shallow water (both shaders read the scene depth, checks/*.py), without
-an uncaught exception. The last picture and the browser's console are left in --out."""
+an uncaught exception. The last picture, the browser's console and its own messages are left in --out.
+
+On a computer without a graphics card Chrome cannot show a WebGPU canvas while headless (no swap chain, the device is lost): use --window on a virtual
+display there, xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/web_player.py --graphics-api webgpu --window ..."""
 import argparse
 import base64
 import json
 import os
+import re
 import select
 import shutil
 import signal
@@ -36,14 +40,14 @@ def find_browser():
 class Browser:
     """The DevTools protocol over the browser's own pipe (no extra Python package)"""
 
-    def __init__(self, path, profile, flags):
+    def __init__(self, path, profile, flags, log):
         to_browser, self.write_fd = os.pipe()
         self.read_fd, from_browser = os.pipe()
         # The browser reads commands from descriptor 3 and answers on descriptor 4
         shell = 'exec "$0" "$@" 3<&%d 4>&%d' % (to_browser, from_browser)
-        self.process = subprocess.Popen(["bash", "-c", shell, path, "--headless=new", "--no-first-run", "--mute-audio", "--window-size=1280,900",
-                                         f"--user-data-dir={profile}", "--remote-debugging-pipe", *flags, "about:blank"],
-                                        pass_fds=(to_browser, from_browser), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.process = subprocess.Popen(["bash", "-c", shell, path, "--no-first-run", "--mute-audio", "--window-size=1280,900",
+                                         f"--user-data-dir={profile}", "--remote-debugging-pipe", "--enable-logging=stderr", *flags, "about:blank"],
+                                        pass_fds=(to_browser, from_browser), stdout=log, stderr=log, start_new_session=True)
         os.close(to_browser)
         os.close(from_browser)
         self.buffer, self.serial, self.session = b"", 0, None
@@ -101,6 +105,7 @@ def main():
     ap.add_argument("--graphics-api", choices=["webgl2", "webgpu"], default="webgl2")
     ap.add_argument("--browser", help="Chromium / Chrome (default: the first one found)")
     ap.add_argument("--out", default="web-player-test", help="folder for the site, the last picture and the console")
+    ap.add_argument("--window", action="store_true", help="a browser window on the X display instead of a headless browser")
     ap.add_argument("--inject", help="a JavaScript file that runs in the page before the player (diagnosis: wrap WebGL calls ...)")
     ap.add_argument("--seconds", type=float, default=240, help="time limit until the picture is right")
     args = ap.parse_args()
@@ -127,10 +132,12 @@ def main():
         server = subprocess.Popen([sys.executable, str(ROOT / "Tools" / "Web" / "serve.py"), str(work / "site"), "--port", str(port)],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         # Software rendering: the same picture on every computer, no graphics card needed
-        flags = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox" if os.environ.get("CI") else "--disable-sync"]
+        flags = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--no-sandbox" if os.environ.get("CI") else "--disable-sync",
+                 "--ozone-platform=x11" if args.window else "--headless=new"]
         if args.graphics_api == "webgpu":
-            flags += ["--enable-unsafe-webgpu", "--enable-features=Vulkan,WebGPU", "--use-webgpu-adapter=swiftshader"]
-        browser = Browser(args.browser or find_browser(), str(work / "profile"), flags)
+            flags += ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader"]
+        browser_log = open(out / "browser.log", "wb")   # the browser's own messages (a graphics process that ended ...)
+        browser = Browser(args.browser or find_browser(), str(work / "profile"), flags, browser_log)
         target = browser.call("Target.createTarget", url="about:blank")["targetId"]
         browser.session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
         for domain in ("Runtime", "Log", "Page"):
@@ -168,6 +175,10 @@ def main():
         for line in list(dict.fromkeys(errors))[:20]:
             print("console:", line[:300])
         passed = passed and not errors
+        if not passed:
+            lines = (out / "browser.log").read_text(encoding="utf-8", errors="replace").splitlines()
+            for line in [l for l in lines if re.search(r"gpu|GPU|vulkan|Vulkan|dawn|webgpu|exit|crash|signal|FATAL|CHECK", l) and "CONSOLE" not in l][:25]:
+                print("browser:", line[:300])
         print(f"{'PASS' if passed else 'FAIL'} web player, {args.graphics_api}, {time.time() - started:.0f} s")
         return 0 if passed else 1
     finally:

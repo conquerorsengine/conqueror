@@ -15,6 +15,7 @@
 #include "Scene/VirtualGeometry.h"
 #include "Renderer/Utilities/Renderer3D/ClusterRenderer.h"
 #include "Scene/MultiMesh.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/PostProcess.h"
 #include "Renderer/RHI/RenderCommand.h"
 #include "Renderer/TextureSlots.h"
@@ -647,6 +648,12 @@ namespace Conqueror
         // costs one comparison of the matrix
         uint32_t redraw = every;
         const bool reuse = ConsoleSystem::Overrides().ShadowReuse != 0;
+        if (const uint32_t lost = LostFrames::Count(); lost != m_LostFrames)
+        {
+            // A frame the graphics card did not finish may have been the one that drew them
+            m_LostFrames = lost;
+            m_DrawnCascades = 0;
+        }
         if (m_DrawnCascades != cascades || !reuse)
             for (DrawnCascade& drawn : m_Drawn)
                 drawn = DrawnCascade{};

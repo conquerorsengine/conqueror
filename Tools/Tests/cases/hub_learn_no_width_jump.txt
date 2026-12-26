@@ -1,0 +1,156 @@
+# hub
+# The user, 26 December: "in Learn, when I go to another topic, it gets wider for a moment and then goes back". The tables of a guide took their column
+# widths from what the frame before had drawn (the last topic's tables, or equal columns), so they jumped one frame after the topic was opened. Goes
+# through every guide, there and back, in a maximized and in a small window; layout_jumps lists windows and table columns that change by themselves
+wait 30
+app_window_size 1920 993
+wait 20
+hub page learn
+wait 50
+layout_jumps clear
+hub learn 0
+wait 8
+hub learn 1
+wait 8
+hub learn 2
+wait 8
+hub learn 3
+wait 8
+hub learn 4
+wait 8
+hub learn 5
+wait 8
+hub learn 6
+wait 8
+hub learn 7
+wait 8
+hub learn 8
+wait 8
+hub learn 9
+wait 8
+hub learn 10
+wait 8
+hub learn 11
+wait 8
+hub learn 12
+wait 8
+hub learn 13
+wait 8
+hub learn 14
+wait 8
+hub learn 15
+wait 8
+hub learn 16
+wait 8
+hub learn 17
+wait 8
+hub learn 18
+wait 8
+hub learn 19
+wait 8
+hub learn 20
+wait 8
+hub learn 21
+wait 8
+hub learn 22
+wait 8
+hub learn 23
+wait 8
+hub learn 24
+wait 8
+hub learn 25
+wait 8
+hub learn 26
+wait 8
+hub learn 27
+wait 8
+hub learn 28
+wait 8
+hub learn 29
+wait 8
+hub learn 30
+wait 8
+hub learn 9
+wait 6
+hub learn 11
+wait 6
+hub learn 9
+wait 6
+hub learn 12
+wait 6
+hub learn 10
+wait 6
+hub learn 11
+wait 6
+hub learn 29
+wait 6
+hub learn 0
+wait 6
+layout_jumps expect 0
+app_window_size 1100 700
+wait 20
+layout_jumps clear
+hub learn 0
+wait 8
+hub learn 1
+wait 8
+hub learn 2
+wait 8
+hub learn 3
+wait 8
+hub learn 4
+wait 8
+hub learn 5
+wait 8
+hub learn 6
+wait 8
+hub learn 7
+wait 8
+hub learn 8
+wait 8
+hub learn 9
+wait 8
+hub learn 10
+wait 8
+hub learn 11
+wait 8
+hub learn 12
+wait 8
+hub learn 13
+wait 8
+hub learn 14
+wait 8
+hub learn 15
+wait 8
+hub learn 16
+wait 8
+hub learn 17
+wait 8
+hub learn 18
+wait 8
+hub learn 19
+wait 8
+hub learn 20
+wait 8
+hub learn 21
+wait 8
+hub learn 22
+wait 8
+hub learn 23
+wait 8
+hub learn 24
+wait 8
+hub learn 25
+wait 8
+hub learn 26
+wait 8
+hub learn 27
+wait 8
+hub learn 28
+wait 8
+hub learn 29
+wait 8
+hub learn 30
+wait 8
+layout_jumps expect 0
+quit

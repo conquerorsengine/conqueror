@@ -3,6 +3,7 @@
 #include "Scene/FogVolume.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Profiling/FrameProfiler.h"
+#include "Renderer/FasterOf.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
@@ -335,7 +336,7 @@ namespace Conqueror
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
                 shader->SetInt("u_Mode", 0);
                 {
-                    CQ_PROFILE_GPU("SSGI Trace");
+                    CQ_PROFILE_GPU("SSGI rays");
                     PostProcess::DrawFullscreenQuad();
                 }
                 // 2) Temporal accumulation (with the previous frames)
@@ -346,7 +347,7 @@ namespace Conqueror
                 BindTexture(3, m_GITemp.Texture);
                 BindTexture(4, m_GIHistory[m_GIHistoryIndex].Texture);
                 {
-                    CQ_PROFILE_GPU("SSGI Accumulate");
+                    CQ_PROFILE_GPU("SSGI accumulation");
                     PostProcess::DrawFullscreenQuad();
                 }
                 // In a debug view (wireframe) this frame's accumulation is only shown, the history stays at the last lit frame
@@ -357,9 +358,12 @@ namespace Conqueror
                     m_GIHistoryValid = true;
                 }
                 // 3) Spatial filter (Liste 4 item 2: in groups of pixels that share their reads where compute shaders run)
-                CQ_PROFILE_GPU("SSGI Filter");
+                CQ_PROFILE_GPU("SSGI filter");
+                static FasterOf s_FilterWay("SSGI filter", "compute groups", "pixel shader");   // the same picture; which one is faster depends on the graphics card
                 auto filter = PostProcess::GetShader("SSGIFilter");
-                if (Valid(filter))
+                const int wanted = ConsoleSystem::Overrides().SSGIFilterGroups;
+                const bool timed = wanted < 0 && Valid(filter);
+                if (timed ? s_FilterWay.Begin((uint64_t)halfW * halfH) : wanted != 0 && Valid(filter))
                 {
                     // The accumulation target must not stay bound while it is read (Direct3D would unbind the texture)
                     glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
@@ -383,6 +387,8 @@ namespace Conqueror
                     BindTexture(3, m_GIHistory[next].Texture);
                     PostProcess::DrawFullscreenQuad();
                 }
+                if (timed)
+                    s_FilterWay.End();
                 Renderer::GetStats().PostProcessPasses += 3;
                 giDone = true;
             }

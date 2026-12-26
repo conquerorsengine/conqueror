@@ -9,6 +9,7 @@
 
 import argparse
 import json
+import os
 import plistlib
 import re
 import struct
@@ -51,6 +52,7 @@ def png_stats(path: Path):
     stride = width * bpp
     prev = bytearray(stride)
     total = total2 = count = 0
+    samples = []
     for y in range(height):
         f = raw[y * (stride + 1)]
         line = bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
@@ -76,12 +78,13 @@ def png_stats(path: Path):
             for x in range(0, width, 4):
                 o = x * bpp
                 lum = 0.2126 * line[o] + 0.7152 * line[o + 1] + 0.0722 * line[o + 2]
+                samples.append(lum)
                 total += lum
                 total2 += lum * lum
                 count += 1
         prev = line
     mean = total / max(count, 1)
-    return width, height, mean, max(0.0, total2 / max(count, 1) - mean * mean) ** 0.5
+    return width, height, mean, max(0.0, total2 / max(count, 1) - mean * mean) ** 0.5, samples
 
 
 def boot(udid):
@@ -112,7 +115,12 @@ def main():
     ap.add_argument("--expect-log", default=None)
     ap.add_argument("--close", action="append", default=[],
                     help="bundle id of an app to terminate before the launch (e.g. the game an earlier step left running)")
+    ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="environment variable of the game (e.g. CQ_METAL_STOP=400)")
+    ap.add_argument("--expect-motion", action="store_true", help="the picture still changes: a second screenshot 10 seconds later differs (a game that waits for good keeps its last picture)")
     args = ap.parse_args()
+    for pair in args.env:
+        name, _, value = pair.partition("=")
+        os.environ["SIMCTL_CHILD_" + name] = value   # simctl gives these to the app it launches
 
     bundle_id = plistlib.load(open(args.app / "Info.plist", "rb"))["CFBundleIdentifier"]
     devices = json.loads(sh(["xcrun", "simctl", "list", "devices", "available", "-j"]).stdout)["devices"]
@@ -128,6 +136,8 @@ def main():
     for other in args.close:
         if other != bundle_id:
             sh(["xcrun", "simctl", "terminate", udid, other], check=False)
+    if args.env:   # the game of an earlier step still runs without them
+        sh(["xcrun", "simctl", "terminate", udid, bundle_id], check=False)
     # The simulator starts the app on its own side: a relative path is resolved there, and when it could not open SpringBoard
     # refused to launch
     out_log = Path(args.screenshot).resolve().with_suffix(".log")
@@ -143,9 +153,18 @@ def main():
         sh(["xcrun", "simctl", "io", udid, "screenshot", args.screenshot])
         running = sh(["xcrun", "simctl", "spawn", udid, "launchctl", "list"], check=False).stdout
         alive = bundle_id in running
-        width, height, mean, std = png_stats(args.screenshot)
+        width, height, mean, std, first = png_stats(args.screenshot)
         log(f"Screenshot {width}x{height}: mean {mean:.1f}, std {std:.1f}, app running: {alive}")
         ok = alive and mean > 8.0 and std > 3.0
+        if args.expect_motion:
+            time.sleep(10)
+            later = args.screenshot.with_name(args.screenshot.stem + "_later.png")
+            sh(["xcrun", "simctl", "io", udid, "screenshot", later])
+            second = png_stats(later)[4]
+            skip = len(first) // 16   # the status bar with the clock
+            changed = sum(abs(a - b) > 4.0 for a, b in zip(first[skip:], second[skip:])) * 100.0 / max(len(first) - skip, 1)
+            log(f"10 seconds later {changed:.2f} % of the picture had changed")
+            ok = ok and changed > 0.1
         if args.expect_log:
             text = out_log.read_text(errors="replace") if out_log.exists() else ""
             # The engine's own log files too (in the app's data container)

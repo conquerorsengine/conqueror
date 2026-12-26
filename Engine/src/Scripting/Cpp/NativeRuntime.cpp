@@ -112,6 +112,9 @@ namespace Conqueror::Scripting
         }
 
         std::string Quote(const fs::path& p) { return "\"" + p.string() + "\""; }
+        // The folder of /Fo ends with a backslash, written twice: a single one in front of the closing quote takes the quote's meaning away (the rules of every
+        // Windows program for its command line), the rest of the command became one word and the compiler said "no input files"
+        std::string QuoteFolder(const fs::path& p) { return "\"" + p.string() + "\\\\\""; }
 
         // Script Debugging / Debug Mode: no optimisation, full debug info (gdb / lldb / Visual Studio stop in the script)
         std::string OptimizationFlags(bool msvc)
@@ -603,7 +606,7 @@ namespace Conqueror::Scripting
                 std::string cmd;
                 if (m_IsMsvc)
                 {
-                    cmd = m_Compiler + " /nologo /std:c++20 " + OptimizationFlags(true) + " /EHsc /LD /MD /I" + Quote(includeDir) + " /I" + Quote(outDir) + " /Fo" + Quote(outDir / "") + " /Fe" + Quote(lib);
+                    cmd = m_Compiler + " /nologo /std:c++20 " + OptimizationFlags(true) + " /EHsc /LD /MD /I" + Quote(includeDir) + " /I" + Quote(outDir) + " /Fo" + QuoteFolder(outDir) + " /Fe" + Quote(lib);
                     for (const auto& inc : ExtraIncludes) cmd += " /I" + Quote(inc);
                     cmd += " " + Quote(outDir / "__cq_plugin_main.cpp") + " " + Quote(outDir / "__cq_data_assets.cpp");
                     for (auto& s : sources) cmd += " /Tp" + Quote(s);
@@ -765,7 +768,7 @@ namespace Conqueror::Scripting
                 std::string cmd;
                 if (m_IsMsvc)
                 {
-                    cmd = m_Compiler + " /nologo " + Flags() + " " + OptimizationFlags(true) + " /LD /MD /I" + Quote(IncludeDir()) + " /I" + Quote(outDir) + " /Fo" + Quote(outDir / "") + " /Fe" + Quote(lib);
+                    cmd = m_Compiler + " /nologo " + Flags() + " " + OptimizationFlags(true) + " /LD /MD /I" + Quote(IncludeDir()) + " /I" + Quote(outDir) + " /Fo" + QuoteFolder(outDir) + " /Fe" + Quote(lib);
                     for (const auto& inc : ExtraIncludes) cmd += " /I" + Quote(inc);
                     cmd += " /Tc" + Quote(outDir / "__cq_main.c");
                     for (auto& s : sources) cmd += " /Tc" + Quote(s);

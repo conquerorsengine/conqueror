@@ -50,6 +50,8 @@ namespace Conqueror
 
         // File / directory operations
         CQ_API bool CreateDirectory(const std::string& path);
+        // Writes and removes a small file: the access bits alone are wrong for read-only mounts and Windows' Program Files
+        CQ_API bool IsWritableDirectory(const std::string& path, bool create = false);
         CQ_API bool CreateDirectories(const std::string& path);
         CQ_API bool DeleteFile(const std::string& path);
         CQ_API bool DeleteDirectory(const std::string& path, bool recursive = false);
@@ -60,6 +62,19 @@ namespace Conqueror
         // File info
         CQ_API uint64_t GetFileSize(const std::string& path);
         CQ_API uint64_t GetLastWriteTime(const std::string& path);
+        // Whether a file was changed or replaced since the last look. The write time alone does not tell: a copy keeps the time of its source on Windows (and
+        // in file managers), and the files of one archive or checkout have the same one. Change is the moment the system last changed the file itself,
+        // no copy or program sets it (0: the file system has none). One question to the system; nanoseconds, only to be compared with each other
+        struct FileStamp
+        {
+            int64_t Write = 0, Change = 0;
+            uint64_t Size = 0;
+            bool operator==(const FileStamp&) const = default;
+        };
+        // false: there is no such file. With the last known stamp it is a quick look: Windows tells Write and Size without opening the file, and Change (which
+        // costs several times as much) is only asked when one of them differs. Other systems tell everything at once
+        CQ_API bool GetFileStamp(const std::string& path, FileStamp& stamp, const FileStamp* known = nullptr);
+        CQ_API bool ChangedWithin(const FileStamp& stamp, int milliseconds);   // changed in the last ... ms: perhaps still being written
         CQ_API std::string GetExtension(const std::string& path);
         CQ_API std::string GetFileName(const std::string& path);
         CQ_API std::string GetFileNameWithoutExtension(const std::string& path);

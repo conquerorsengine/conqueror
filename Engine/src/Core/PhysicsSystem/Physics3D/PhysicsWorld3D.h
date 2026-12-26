@@ -199,6 +199,7 @@ namespace Conqueror
         glm::mat4 WorldMatrix(uint32_t entity) const;
         void DecomposeWorld(uint32_t entity, glm::vec3& position, glm::quat& rotation, glm::vec3& scale) const;
         void SetWorldPose(uint32_t entity, const glm::vec3& position, const glm::quat& rotation);
+        void SetWorldPosition(uint32_t entity, const glm::vec3& position);
         Physics3D::Handle BodyOf(uint32_t entity) const;
         bool Valid(uint32_t entity) const;
 

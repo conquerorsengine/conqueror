@@ -1,10 +1,16 @@
 #include "FileSystem.h"
 #include "Core/Logging/Log.h"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
+
+#ifndef _WIN32
+    #include <sys/stat.h>
+#endif
 
 #ifdef _WIN32
     #ifndef WIN32_LEAN_AND_MEAN
@@ -138,6 +144,25 @@ namespace Conqueror
             return std::filesystem::create_directories(path);
         }
 
+        bool IsWritableDirectory(const std::string& path, bool create)
+        {
+            std::error_code ec;
+            const std::filesystem::path dir(path);
+            if (create)
+                std::filesystem::create_directories(dir, ec);
+            if (!std::filesystem::is_directory(dir, ec))
+                return false;
+            // A name of its own: the editor and the Launcher may ask at the same time
+            const auto probe = dir / (".cq_write_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            {
+                std::ofstream f(probe, std::ios::binary);
+                if (!f || !(f << "1"))
+                    return false;
+            }
+            std::filesystem::remove(probe, ec);
+            return true;
+        }
+
         bool DeleteFile(const std::string& path)
         {
             return std::filesystem::remove(path);
@@ -210,6 +235,78 @@ namespace Conqueror
             {
                 return 0;
             }
+        }
+
+        namespace
+        {
+            // The clock of the file times, in nanoseconds
+            int64_t FileClockNow()
+            {
+#ifdef _WIN32
+                FILETIME t;
+                GetSystemTimeAsFileTime(&t);
+                return (int64_t)(((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime) * 100;
+#else
+                return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+#endif
+            }
+        }
+
+        bool GetFileStamp(const std::string& path, FileStamp& stamp, [[maybe_unused]] const FileStamp* known)
+        {
+#ifdef _WIN32
+            const std::filesystem::path name(path);
+            WIN32_FILE_ATTRIBUTE_DATA quick{};
+            if (!GetFileAttributesExW(name.c_str(), GetFileExInfoStandard, &quick) || (quick.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                return false;
+            const int64_t write = (int64_t)(((uint64_t)quick.ftLastWriteTime.dwHighDateTime << 32) | quick.ftLastWriteTime.dwLowDateTime) * 100;
+            if (known && known->Write == write && known->Size == (((uint64_t)quick.nFileSizeHigh << 32) | quick.nFileSizeLow))
+            {
+                stamp = *known;
+                return true;
+            }
+            // Only the attributes are opened: works while another program writes the file
+            const HANDLE file = CreateFileW(name.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file == INVALID_HANDLE_VALUE)
+                return false;
+            FILE_BASIC_INFO info{};
+            LARGE_INTEGER size{};
+            const bool ok = GetFileInformationByHandleEx(file, FileBasicInfo, &info, sizeof(info)) && GetFileSizeEx(file, &size);
+            CloseHandle(file);
+            if (!ok)
+                return false;
+            stamp = { info.LastWriteTime.QuadPart * 100, info.ChangeTime.QuadPart * 100, (uint64_t)size.QuadPart };
+            return true;
+#else
+            struct stat info;
+            if (::stat(path.c_str(), &info) == 0)
+            {
+                if (!S_ISREG(info.st_mode))
+                    return false;
+#ifdef __APPLE__
+                const auto &write = info.st_mtimespec, &change = info.st_ctimespec;
+#else
+                const auto &write = info.st_mtim, &change = info.st_ctim;
+#endif
+                stamp = { (int64_t)write.tv_sec * 1000000000 + write.tv_nsec, (int64_t)change.tv_sec * 1000000000 + change.tv_nsec, (uint64_t)info.st_size };
+                return true;
+            }
+            if (errno != EOVERFLOW)
+                return false;
+            // A 32-bit system: a file number or size that does not fit into its stat
+            std::error_code ec;
+            const auto write = std::filesystem::last_write_time(path, ec);
+            if (ec)
+                return false;
+            stamp = { (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(write.time_since_epoch()).count(), 0, (uint64_t)std::filesystem::file_size(path, ec) };
+            return !ec;
+#endif
+        }
+
+        bool ChangedWithin(const FileStamp& stamp, int milliseconds)
+        {
+            return FileClockNow() - std::max(stamp.Write, stamp.Change) < (int64_t)milliseconds * 1000000;
         }
 
         std::string GetExtension(const std::string& path)

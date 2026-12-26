@@ -1,0 +1,20 @@
+# template: basic3d
+# check: python3 -I "{dir}/checks/recorder_png_size.py" "{work}"
+# The Recorder's Output Resolution also counts for a PNG sequence (the format without ffmpeg; MP4 falls back to it when no ffmpeg is there): the
+# pictures always had the Game view's size. The same still scene is recorded in the view's size, as 1280 x 720 and as 600 x 600 (black bars above and
+# below); the pictures must show the same
+wait 40
+focus Game
+play
+wait 60
+record_start png fixed fps=30 noaudio size=0 out={work}/view
+wait 6
+record_stop
+record_start png fixed fps=30 noaudio size=1280x720 out={work}/hd
+wait 6
+record_stop
+record_start png fixed fps=30 noaudio size=600x600 out={work}/square
+wait 6
+record_stop
+stop
+quit

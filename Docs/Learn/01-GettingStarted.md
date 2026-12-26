@@ -1,6 +1,24 @@
 # Getting started
 <!-- icon: flag | summary: Install, the Hub, create or open a project, the project folder, your first scene. -->
 
+## Installing
+
+Every [release](https://github.com/conquerorsengine/conqueror/releases) has the engine ready to run:
+
+| System | File | Install |
+|--------|------|---------|
+| Windows | `conquerorsengine-setup-<version>-windows-x86_64.exe` | run it |
+| macOS (Apple Silicon) | `.dmg` | open it and drag the app into Applications |
+| Debian, Ubuntu, Mint | `.deb` | `sudo apt install ./conquerorsengine-<version>-linux-x86_64.deb` |
+| Fedora, RHEL, openSUSE | `.rpm` | `sudo dnf install ./conquerorsengine-<version>-linux-x86_64.rpm` (openSUSE: `sudo zypper install`) |
+| Any other Linux | `.AppImage` or `.tar.gz` | make the AppImage executable and start it, or extract the archive and start `bin/conquerorslauncher` |
+
+The Linux files exist for x86_64 and ARM64 (`aarch64`) and need glibc 2.38 and the C++ library of GCC 14 or newer: Ubuntu 24.04,
+Debian 13, Fedora 40 or later. The packages install into `/opt/conquerorsengine` and add **Conqueror's Engine** to the menu and `conquerorslauncher` and `conquerorsengine` to the
+command line. As that folder belongs to the system, modules, the window layout and the shader cache are kept in
+`~/.local/share/ConquerorEngine`. A new version is installed over the old one the same way; `sudo apt remove conquerorsengine` or
+`sudo dnf remove conquerorsengine` removes it.
+
 ## Building the engine
 
 Requirements: CMake 3.20+, a C++23 compiler (GCC 13+, Clang 17+ or MSVC 2022), Python 3 (optional, for the Python

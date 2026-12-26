@@ -113,6 +113,9 @@ namespace Conqueror::Installs
     // Install root: one level up if the editor's own folder (bin) is given (Modules, Tools, conqueror-install.json
     // are there)
     CQ_API std::filesystem::path InstallRootOf(const std::filesystem::path& dir);
+    // Where modules are installed for this editor: <install>/Modules, or the user's own folder when the install is read-only (.deb, .rpm, AppImage)
+    CQ_API std::filesystem::path ModulesDir(const std::filesystem::path& installDir);
+    CQ_API std::filesystem::path ModuleDir(const std::filesystem::path& installDir, const std::string& id);
     CQ_API std::filesystem::path PrebuiltPlayerDir(const std::filesystem::path& installDir, const std::string& platform);
     CQ_API std::string PlatformModuleId(const std::string& platform);
 

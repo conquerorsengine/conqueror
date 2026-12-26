@@ -41,6 +41,8 @@
 #include <stb_image.h>
 #include <thread>
 #include "Renderer/GameViewModes.h"
+#include "Renderer/FasterOf.h"
+#include "Renderer/LostFrames.h"
 #include <yaml-cpp/yaml.h>
 #include "Assets/VolumeProfileInspector.h"
 #include "Assets/ShaderVariantInspector.h"
@@ -108,6 +110,7 @@
 #include "Build/AssetBundleBuilder.h"
 #include "Core/Assets/AssetBundle.h"
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include "Panels/GameViewSettings.h"
 #include "Core/Audio/AudioMixer.h"
@@ -136,6 +139,7 @@
 #include "Core/Assets/AssetGuid.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Utils/FileSystem.h"
+#include "Core/Utils/Platform.h"
 #include "Core/Automation/Automation.h"
 #include "StartupHold.h"
 #include "Core/Recording/Recorder.h"
@@ -1402,12 +1406,15 @@ namespace Conqueror::Editor
             if (f.GPUMs >= 0.0)
                 anyGpu = true;
         double worstCpu = 0.0;
-        std::vector<double> cpuTimes;
+        std::vector<double> cpuTimes, gpuTimes;
+        std::map<std::string, std::vector<double>> gpuMs;   // name -> every frame's time: a few stopped frames move an average, not the median
+        std::vector<const FrameData*> slowest;
         for (const FrameData& f : frames)
         {
             if (anyGpu && f.GPUMs < 0.0)
                 continue;   // the GPU timestamps of the newest frames resolve later
             ++usedFrames;
+            slowest.push_back(&f);
             worstCpu = std::max(worstCpu, f.CPUMs);
             cpuTimes.push_back(f.CPUMs);
             cpuTotal += f.CPUMs;
@@ -1415,13 +1422,18 @@ namespace Conqueror::Editor
             {
                 gpuTotal += f.GPUMs;
                 ++gpuFrames;
+                gpuTimes.push_back(f.GPUMs);
             }
+            std::map<std::string, double> passMs;
             for (const GPUSample& g : f.GPUSamples)
             {
                 auto& e = gpu[g.Name];
                 e.first += g.DurationMs;
                 ++e.second;
+                passMs[g.Name] += g.DurationMs;
             }
+            for (const auto& [name, ms] : passMs)
+                gpuMs[name].push_back(ms);
             // A row's own time (without the rows inside it): time that no row inside explains stays visible
             std::vector<double> own(f.Samples.size());
             for (size_t i = 0; i < f.Samples.size(); ++i)
@@ -1448,10 +1460,27 @@ namespace Conqueror::Editor
         std::ofstream out(path, std::ios::trunc);
         out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance report\n";
         out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
-        out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
+        out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH;
+        if (m_ViewportPanel)
+            out << ", Viewport " << (int)m_ViewportPanel->GetViewportSize().x << "x" << (int)m_ViewportPanel->GetViewportSize().y;
+        if (m_GamePanel)
+            out << ", Game " << (int)m_GamePanel->GetViewportSize().x << "x" << (int)m_GamePanel->GetViewportSize().y;
+        out << "\n";
+        // On the battery (or with the battery saver) Windows holds the processor and the graphics card down
+        if (const std::string power = Platform::GetPowerSource(); !power.empty())
+            out << "Power: " << power << "\n";
+        out << FasterOf::Report();
         out << "Frames recorded: " << usedFrames << "\n";
+        auto median = [](std::vector<double>& v) {
+            if (v.empty())
+                return 0.0;
+            std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
         if (usedFrames > 0)
         {
+            const double midCpu = median(cpuTimes), midGpu = median(gpuTimes);
+            out << "Median CPU frame: " << midCpu << " ms, median GPU: " << midGpu << " ms -> about " << 1000.0 / std::max({ midCpu, midGpu, 0.001 }) << " FPS\n";
             const double avgGpu = gpuFrames > 0 ? gpuTotal / gpuFrames : 0.0;
             out << "Average CPU frame: " << (cpuTotal / usedFrames) << " ms, average GPU: " << avgGpu << " ms -> about " << (1000.0 / std::max(cpuTotal / usedFrames, std::max(avgGpu, 0.001))) << " FPS\n";
             std::sort(cpuTimes.begin(), cpuTimes.end());
@@ -1488,11 +1517,33 @@ namespace Conqueror::Editor
                 out << "  " << rows[i].second << "\t" << rows[i].first;
                 if (auto it = cpuOwn.find(rows[i].first); &m == &cpu && it != cpuOwn.end() && rows[i].second - it->second / std::max(n, 1) > 0.05)
                     out << "\t(own " << std::max(it->second / std::max(n, 1), 0.0) << ")";
+                if (auto it = gpuMs.find(rows[i].first); &m == &gpu && it != gpuMs.end())
+                    out << "\t(median " << median(it->second) << ", " << it->second.size() << " frames)";
                 out << "\n";
             }
         };
         dump("GPU passes", gpu, usedFrames);
         dump("CPU samples", cpu, usedFrames);
+        // What the frames that stood still did
+        std::sort(slowest.begin(), slowest.end(), [](const FrameData* a, const FrameData* b) { return a->CPUMs > b->CPUMs; });
+        out << "\nSlowest frames (number in the recording: CPU ms, GPU ms; the largest own times)\n";
+        for (size_t i = 0; i < slowest.size() && i < 8; ++i)
+        {
+            const FrameData& f = *slowest[i];
+            std::map<std::string, double> own;
+            for (const Sample& smp : f.Samples)
+            {
+                own[smp.Name] += (double)smp.DurationNs * 1e-6;
+                if (smp.Parent < f.Samples.size())
+                    own[f.Samples[smp.Parent].Name] -= (double)smp.DurationNs * 1e-6;
+            }
+            std::vector<std::pair<std::string, double>> rows(own.begin(), own.end());
+            std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
+            out << "  " << f.Index - frames.front().Index << ": " << f.CPUMs << ", " << f.GPUMs << ";";
+            for (size_t r = 0; r < rows.size() && r < 4; ++r)
+                out << " " << rows[r].first << " " << rows[r].second;
+            out << "\n";
+        }
         out.close();
         CQ_CORE_INFO("[Performance] Report written: {0} ({1} frames)", path.string(), usedFrames);
     }
@@ -1506,6 +1557,10 @@ namespace Conqueror::Editor
             { "SSAO off", "r.SSAO 0" },
             { "SSAO at half resolution", "r.SSAOFullRes 0" },
             { "SSGI off", "r.SSGI 0" },
+            { "SSGI filter in compute groups", "r.SSGIFilterGroups 1" },
+            { "SSGI filter as a pixel shader", "r.SSGIFilterGroups 0" },
+            { "TAA not by regions", "r.TAARegions 0" },
+            { "Short surface programs off", "r.PlainSurfaces 0" },
             { "Bloom off", "r.Bloom 0" },
             { "Shadows off", "r.Shadows 0" },
             { "Volumetric clouds off", "r.VolumetricClouds 0" },
@@ -1564,38 +1619,40 @@ namespace Conqueror::Editor
             return;
         // The step is over: its average GPU / CPU time and the slowest passes
         const auto& frames = FrameProfiler::GetFrames();
-        std::map<std::string, std::pair<double, int>> gpu;
-        double gpuTotal = 0.0, cpuTotal = 0.0;
-        int gpuFrames = 0, used = 0;
+        // Medians: a frame in which the computer did something else does not count
+        std::map<std::string, std::vector<double>> gpu;
+        std::vector<double> gpuTimes;
         for (const FrameData& f : frames)
         {
             if (f.GPUMs < 0.0)
                 continue;
-            ++used;
-            cpuTotal += f.CPUMs;
-            gpuTotal += f.GPUMs;
-            ++gpuFrames;
+            gpuTimes.push_back(f.GPUMs);
+            std::map<std::string, double> passMs;
             for (const GPUSample& g : f.GPUSamples)
-            {
-                auto& e = gpu[g.Name];
-                e.first += g.DurationMs;
-                ++e.second;
-            }
+                passMs[g.Name] += g.DurationMs;
+            for (const auto& [name, ms] : passMs)
+                gpu[name].push_back(ms);
         }
+        const int used = (int)gpuTimes.size();
+        auto median = [](std::vector<double>& v) {
+            if (v.empty())
+                return -1.0;
+            std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
         std::vector<std::pair<std::string, double>> rows;
         for (auto& [name, v] : gpu)
-            rows.emplace_back(name, v.first / std::max(used, 1));
+            rows.emplace_back(name, median(v));
         std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
         char line[256];
-        std::snprintf(line, sizeof(line), "%-38s GPU %8.2f ms  (%d of %d frames)   ", kPerfExperiments[m_PerfExpStep].Name, gpuFrames > 0 ? gpuTotal / gpuFrames : -1.0, used, (int)frames.size());
+        std::snprintf(line, sizeof(line), "%-38s GPU %8.2f ms  (%d of %d frames)   ", kPerfExperiments[m_PerfExpStep].Name, median(gpuTimes), used, (int)frames.size());
         m_PerfExpText += line;
-        for (size_t i = 0; i < rows.size() && i < 6; ++i)
+        for (size_t i = 0; i < rows.size() && i < 10; ++i)
         {
             std::snprintf(line, sizeof(line), "%s %.2f   ", rows[i].first.c_str(), rows[i].second);
             m_PerfExpText += line;
         }
         m_PerfExpText += "\n";
-        (void)cpuTotal;
 
         ++m_PerfExpStep;
         ConsoleSystem::ClearOverrides();
@@ -1612,7 +1669,7 @@ namespace Conqueror::Editor
             out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance experiments\n";
             out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
             out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
-            out << "Every step: " << kPerfExpWarmFrames << " warm-up frames, then " << kPerfExpFrames << " rendered frames; one setting changed at a time; the six slowest GPU passes (ms per frame)\n\n";
+            out << "Every step: " << kPerfExpWarmFrames << " warm-up frames, then " << kPerfExpFrames << " rendered frames; one setting changed at a time; the ten slowest GPU passes (median ms per frame)\n\n";
             out << m_PerfExpText;
             out.close();
             CQ_CORE_INFO("[Performance] Experiments written: {0}", path.string());
@@ -2387,7 +2444,10 @@ namespace Conqueror::Editor
                 // A quarter of the window, but at 1920 that left the toolbar 30 px too narrow for its last button (Save): the Inspector gives up what the
                 // HOME tab needs, down to 340 px (its fields are laid out for that width; a small window already had it)
                 const float layoutWidth = std::max(ImGui::GetMainViewport()->Size.x, 1.0f);
-                const float toolbarNeeds = HomeRibbonWidth() + PlayGroupWidth() + 14.0f;   // + the toolbar's side margins and the splitter
+                // CQ_TOOLBAR_WIDTH=<pixels> (tests): this number instead, so that a test measures the same part of the picture whatever the toolbar's buttons need
+                const char* fixedToolbar = std::getenv("CQ_TOOLBAR_WIDTH");
+                const float fixedWidth = fixedToolbar ? (float)std::atof(fixedToolbar) : 0.0f;
+                const float toolbarNeeds = fixedWidth > 0.0f ? fixedWidth : HomeRibbonWidth() + PlayGroupWidth() + 22.0f;   // + the toolbar's side margins, the splitter and 8 pixels before Play
                 const float rightWidth = std::min(layoutWidth * 0.25f, std::max(340.0f, layoutWidth - toolbarNeeds));
                 auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, rightWidth / layoutWidth, nullptr, &dockspace_id);
                 
@@ -2645,10 +2705,10 @@ namespace Conqueror::Editor
             for (const auto& group : groups)
             {
                 for (const char* label : group)
-                    w += RibbonButtonWidth(label) + 2.0f;
-                w += 12.0f;   // the separator between two groups
+                    w += RibbonButtonWidth(label);
+                w += (float)(group.size() - 1) * 2.0f + 5.0f;   // the gaps between the buttons and the one with the separator (EndRibbonGroup)
             }
-            return w + 52.0f + 2.0f + 72.0f;   // Local / Global and the snap step field
+            return w + 52.0f + 2.0f + 2.0f + std::max(64.0f, ImGui::CalcTextSize(" Snap step").x);   // Local / Global and the snap step field
         }
 
         // Play, Pause, Step (46 each), Record 52, the recording settings arrow, the gaps and the separator's margin
@@ -3276,7 +3336,7 @@ namespace Conqueror::Editor
                     const int sizeW[] = { 0, -1, 3840, 2560, 1920, 1280, 1080, 1080 }, sizeH[] = { 0, -1, 2160, 1440, 1080, 720, 1920, 1080 };
                     int si = rs.OutputWidth > 0 ? 1 : 0;
                     for (int i = 2; i < 8; ++i) if (rs.OutputWidth == sizeW[i] && rs.OutputHeight == sizeH[i]) si = i;
-                    if (UI::Combo("Output Resolution", si, sizeNames, 8, "Exact size of the video. A different shape is fitted with black bars."))
+                    if (UI::Combo("Output Resolution", si, sizeNames, 8, "Exact size of the video or of the pictures. A different shape is fitted with black bars."))
                     {
                         if (si == 0) { rs.OutputWidth = rs.OutputHeight = 0; }
                         else if (si == 1) { if (rs.OutputWidth <= 0) { rs.OutputWidth = 1920; rs.OutputHeight = 1080; } }
@@ -5493,6 +5553,18 @@ namespace Conqueror::Editor
         if (m_ShaderEditorPanel) m_ShaderEditorPanel->SetSelectedEntity(entity);
     }
 
+    // One picture of viewport_dump (RGBA, the bottom row first)
+    static void WriteViewportDump(const std::string& folder, int index, uint32_t width, uint32_t height, std::vector<uint8_t>& pixels)
+    {
+        for (size_t i = 3; i < pixels.size(); i += 4)
+            pixels[i] = 255;
+        char name[64];
+        std::snprintf(name, sizeof(name), "frame_%06d.png", index);
+        stbi_flip_vertically_on_write(1);
+        stbi_write_png((std::filesystem::path(folder) / name).string().c_str(), (int)width, (int)height, 4, pixels.data(), (int)width * 4);
+        stbi_flip_vertically_on_write(0);
+    }
+
     void EditorLayer::FlushViewportDumpSlot(int slot, bool wait)
     {
         ViewportDumpSlot& d = m_ViewportDumpSlots[slot];
@@ -5510,13 +5582,7 @@ namespace Conqueror::Editor
         {
             std::vector<uint8_t> pixels((const uint8_t*)mapped, (const uint8_t*)mapped + bytes);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-            for (size_t i = 3; i < pixels.size(); i += 4)
-                pixels[i] = 255;
-            char name[64];
-            std::snprintf(name, sizeof(name), "frame_%06d.png", d.Index);
-            stbi_flip_vertically_on_write(1);
-            stbi_write_png((std::filesystem::path(m_ViewportDumpDir) / name).string().c_str(), (int)d.W, (int)d.H, 4, pixels.data(), (int)d.W * 4);
-            stbi_flip_vertically_on_write(0);
+            WriteViewportDump(m_ViewportDumpDir, d.Index, d.W, d.H, pixels);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         d.Index = -1;
@@ -5540,10 +5606,22 @@ namespace Conqueror::Editor
             glNamedBufferData(d.Pbo, (GLsizeiptr)bytes, nullptr, GL_STREAM_READ);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, d.Pbo);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, nullptr);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            d.Fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-            d.Index = m_ViewportDumpIndex;
+            GLint packBuffer = 0;
+            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer);
+            if (packBuffer)
+            {
+                glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, nullptr);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+                d.Fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                d.Index = m_ViewportDumpIndex;
+            }
+            else
+            {
+                // Vulkan, Direct3D and Metal have no pixel pack buffers (no picture was written there): read straight into memory
+                std::vector<uint8_t> pixels(bytes);
+                glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, pixels.data());
+                WriteViewportDump(m_ViewportDumpDir, m_ViewportDumpIndex, d.W, d.H, pixels);
+            }
         }
         ++m_ViewportDumpCursor;
         ++m_ViewportDumpIndex;
@@ -6748,11 +6826,19 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>: the layout (247)
+        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_width <window> <min> <max> | expect_whole_item <window> <item>: the layout (247)
         Automation::RegisterCommand("layout", [this](const Args& a, std::string& err) {
-            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>"; return false; }
+            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_width <window> <min> <max> | expect_whole_item <window> <item>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
             if (a.size() < 3) { err = "layout " + a[1] + " <window>"; return false; }
+            if (a[1] == "expect_width" && a.size() > 4)   // expect_width <window> <min> <max>
+            {
+                const ImGuiWindow* window = ImGui::FindWindowByName(a[2].c_str());
+                const float width = window ? window->Size.x : 0.0f;
+                if (width >= std::stof(a[3]) && width <= std::stof(a[4])) return true;
+                err = "'" + a[2] + "' is " + std::to_string((int)width) + " pixels wide";
+                return false;
+            }
             if (a[1] == "expect_whole_item" && a.size() > 3)
             {
                 // The item is drawn completely inside the window (or child window) whose name contains the text
@@ -7247,6 +7333,28 @@ namespace Conqueror::Editor
             }
             err = "unknown phys command";
             return false;
+        });
+        Automation::RegisterCommand("pose", [this](const Args& a, std::string& err) {
+            // pose mark <name> | pose expect_same <name>: the world transform is the same as at the mark, to the last bit
+            if (a.size() < 3 || !m_ActiveScene) { err = "pose mark|expect_same <name>"; return false; }
+            Entity found{};
+            m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == a[2]) found = Entity{ id, m_ActiveScene.get() }; });
+            if (!found) { err = "entity not found"; return false; }
+            static std::unordered_map<std::string, glm::mat4> s_Marks;
+            const glm::mat4 now = found.GetComponent<TransformComponent>().WorldTransform;
+            if (a[1] == "mark") { s_Marks[a[2]] = now; return true; }
+            const auto mark = s_Marks.find(a[2]);
+            if (mark == s_Marks.end()) { err = "no mark"; return false; }
+            for (int column = 0; column < 4; ++column)
+                for (int row = 0; row < 4; ++row)
+                    if (now[column][row] != mark->second[column][row])
+                    {
+                        std::ostringstream text;
+                        text << std::setprecision(10) << a[2] << ": column " << column << " row " << row << " was " << mark->second[column][row] << ", is " << now[column][row];
+                        err = text.str();
+                        return false;
+                    }
+            return true;
         });
         Automation::RegisterCommand("expect_position", [this](const Args& a, std::string& err) {
             // expect_position <name> <x|y|z> <above|below> <value>  (the active scene in play mode)
@@ -9456,8 +9564,13 @@ namespace Conqueror::Editor
                         out += (char)std::tolower((unsigned char)c);
                 return out;
             };
-            if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no ..."; return false; }
+            if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no|lost_frame ..."; return false; }
             const std::string sub = a[1];
+            if (sub == "lost_frame")
+            {
+                LostFrames::Note();   // gpu lost_frame: as if the graphics card had not finished a frame
+                return true;
+            }
             if (sub == "perf_experiments")
             {
                 StartPerformanceExperiments();   // gpu perf_experiments: the same as Debug > Performance Experiments
@@ -9498,6 +9611,11 @@ namespace Conqueror::Editor
                 const bool slowest = text.find("Slowest frame (CPU)") != std::string::npos;
                 const size_t gpuAt = text.find("GPU passes");
                 const bool passRows = gpuAt != std::string::npos && text.find('\t', gpuAt) != std::string::npos;
+                if (text.find("Median CPU frame: ") == std::string::npos || text.find("(median ", gpuAt) == std::string::npos || text.find("Slowest frames (") == std::string::npos)
+                {
+                    err = "PerformanceReport.txt: the medians or the slowest frames are missing";
+                    return false;
+                }
                 Automation::Report("Performance report: " + std::to_string(frames) + " frames, slowest frame line " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no"));
                 // gpu expect_perf_report [min frames]: the report stops after 45 s; a slow device (the FPS template on the Windows probe's software device,
                 // ~3 FPS) records fewer than the default 200 frames in that time
@@ -10295,7 +10413,12 @@ namespace Conqueror::Editor
             if (a[1] == "copy" && a.size() > 3)
             {
                 std::filesystem::create_directories((project / a[3]).parent_path(), ec);
+                // keep_time: the replaced file's write time stays, as when both came from one archive
+                const auto time = std::filesystem::last_write_time(project / a[3], ec);
+                const bool keepTime = !ec && a.size() > 4 && a[4] == "keep_time";
                 std::filesystem::copy_file(project / a[2], project / a[3], std::filesystem::copy_options::overwrite_existing, ec);
+                if (!ec && keepTime)
+                    std::filesystem::last_write_time(project / a[3], time, ec);
                 if (ec) { err = ec.message(); return false; }
                 return true;
             }
@@ -12579,16 +12702,6 @@ namespace Conqueror::Editor
             }
             err = "xr expect running | frames <n> | eye_lit <eye> <lum> | mark | turned <deg>";
             return false;
-        });
-        // app_window_size <w> <h>: the size of the operating system window (to try what happens while the window
-        // grows at startup)
-        Automation::RegisterCommand("app_window_size", [](const Args& a, std::string& err) {
-            if (a.size() < 3) { err = "app_window_size <w> <h>"; return false; }
-            auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
-                glfwRestoreWindow(window);
-            glfwSetWindowSize(window, std::stoi(a[1]), std::stoi(a[2]));
-            return true;
         });
         Automation::RegisterCommand("window_size", [](const Args& a, std::string& err) {
             if (a.size() < 4) { err = "window_size <name> <w> <h>"; return false; }

@@ -87,9 +87,16 @@ python3 Tools/Tests/web_player.py --runtime build-web/bin                       
 python3 Tools/Tests/web_player.py --runtime build-web/bin --graphics-api webgpu  # a player built with Dawn
 ```
 
-The last picture and the browser's console are written to `web-player-test/` (`--out <folder>`). Errors of the graphics API in the
+On a computer without a graphics card Chrome shows a WebGPU picture only in a window: add `--window` and start the test on a virtual
+display (`xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/web_player.py ... --window`).
+
+The last picture, the browser's console and its own messages are written to `web-player-test/` (`--out <folder>`). Errors of the graphics API in the
 console (a program that does not link, a call the browser rejects) fail the test too.
 
 Every case must also leave the editor with exit code 0: a crash while shutting down (for example a GPU resource freed
 after the GL context) fails the case. On a headless machine set `CQ_RUNNER` (editor) and `CQ_HUB_RUNNER` (hub) to
 wrappers that start them inside a compositor; set `XDG_DATA_HOME` to keep test saves away from your own.
+
+Many tests measure a fixed place of the picture. So that a new toolbar button does not move those places, the test runner starts the editor with
+`CQ_TOOLBAR_WIDTH=1530`: the default layout leaves the toolbar that many pixels and gives the rest to the Inspector. A test of the real default layout
+has the header `# env: CQ_TOOLBAR_WIDTH=0`.

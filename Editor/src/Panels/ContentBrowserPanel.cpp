@@ -523,7 +523,7 @@ namespace Conqueror::Editor
 
         const std::string& key = entry.Key;
         auto it = m_Thumbnails.find(key);
-        if (it != m_Thumbnails.end() && it->second.WriteTime == entry.WriteTime)
+        if (it != m_Thumbnails.end() && it->second.WriteTime == entry.WriteTime && it->second.Size == entry.Size)
             return it->second.Failed ? nullptr : it->second.Texture;
 
         // A limited number of loads per frame (so large folders do not hitch)
@@ -533,6 +533,7 @@ namespace Conqueror::Editor
 
         Thumbnail thumb;
         thumb.WriteTime = entry.WriteTime;
+        thumb.Size = entry.Size;
         try
         {
             // A filtered, downscaled preview (272): the image itself may have no mipmaps (Sprite / UI), and it looked dotted on the

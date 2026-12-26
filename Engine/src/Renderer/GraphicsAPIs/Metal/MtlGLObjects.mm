@@ -152,6 +152,25 @@ namespace Conqueror::MtlGL
         t.StorageCapable = false;
     }
 
+    // The contents of a texture that is recreated: the levels in the mask
+    static void CopyLevels(id<MTLTexture> from, id<MTLTexture> to, uint32_t width, uint32_t height, uint32_t layers, uint32_t levels, uint32_t mask)
+    {
+        Core::Get().Once(^{
+            id<MTLBlitCommandEncoder> blit = Core::Get().Blit();
+            for (uint32_t level = 0; level < levels; ++level)
+                for (uint32_t layer = 0; layer < layers && (level > 31 || (mask & (1u << level))); ++layer)
+                    [blit copyFromTexture:from
+                              sourceSlice:layer
+                              sourceLevel:level
+                             sourceOrigin:MTLOriginMake(0, 0, 0)
+                               sourceSize:MTLSizeMake(std::max(1u, width >> level), std::max(1u, height >> level), 1)
+                                toTexture:to
+                         destinationSlice:layer
+                         destinationLevel:level
+                        destinationOrigin:MTLOriginMake(0, 0, 0)];
+        });
+    }
+
     // glBindImageTexture (307): the texture is recreated with MTLTextureUsageShaderWrite and its contents are copied with a blit (not
     // put on every target from the start: the write usage requires an uncompressed layout on Apple GPUs)
     bool EnsureStorageImage(Texture& t)
@@ -180,18 +199,7 @@ namespace Conqueror::MtlGL
         if (!img)
             return false;
         EndRendering();
-        id<MTLBlitCommandEncoder> blit = Core::Get().Blit();
-        for (uint32_t layer = 0; layer < t.Layers; ++layer)
-            for (uint32_t level = 0; level < t.Levels; ++level)
-                [blit copyFromTexture:t.Image
-                          sourceSlice:layer
-                          sourceLevel:level
-                         sourceOrigin:MTLOriginMake(0, 0, 0)
-                           sourceSize:MTLSizeMake(std::max(1u, t.Width >> level), std::max(1u, t.Height >> level), 1)
-                            toTexture:img
-                     destinationSlice:layer
-                     destinationLevel:level
-                    destinationOrigin:MTLOriginMake(0, 0, 0)];
+        CopyLevels(t.Image, img, t.Width, t.Height, t.Layers, t.Levels, ~0u);
         const uint32_t defined = t.DefinedLevels;
         DestroyTextureImage(t);
         t.Image = img;
@@ -367,15 +375,18 @@ namespace Conqueror::MtlGL
             return;
         for (int row = 0; row < h; ++row)
             std::memcpy(a.Cpu + pitch * (uint64_t)row, src + srcPitch * (size_t)row, (size_t)rowBytes);
-        [core.Blit() copyFromBuffer:a.Buffer
-                       sourceOffset:a.Offset
-                  sourceBytesPerRow:pitch
-                sourceBytesPerImage:pitch * (uint64_t)h
-                         sourceSize:MTLSizeMake((NSUInteger)w, (NSUInteger)h, 1)
-                          toTexture:t.Image
-                   destinationSlice:(NSUInteger)layer
-                   destinationLevel:(NSUInteger)level
-                  destinationOrigin:MTLOriginMake((NSUInteger)x, (NSUInteger)y, 0)];
+        id<MTLTexture> image = t.Image;
+        core.Once(^{
+            [Core::Get().Blit() copyFromBuffer:a.Buffer
+                                  sourceOffset:a.Offset
+                             sourceBytesPerRow:pitch
+                           sourceBytesPerImage:pitch * (uint64_t)h
+                                    sourceSize:MTLSizeMake((NSUInteger)w, (NSUInteger)h, 1)
+                                     toTexture:image
+                              destinationSlice:(NSUInteger)layer
+                              destinationLevel:(NSUInteger)level
+                             destinationOrigin:MTLOriginMake((NSUInteger)x, (NSUInteger)y, 0)];
+        });
     }
 
     void ReadImage(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, void* out, int packAlignment)
@@ -440,23 +451,7 @@ namespace Conqueror::MtlGL
         const uint32_t defined = t.DefinedLevels;
         if (!AllocateTexture(t, t.Target, t.InternalFormat, t.Width, t.Height, levels, 1))
             return false;
-        auto blit = Core::Get().Blit();
-        for (uint32_t l = 0; l < oldLevels; ++l)
-        {
-            if (!(defined & (1u << l)))
-                continue;
-            const NSUInteger lw = std::max(1u, t.Width >> l), lh = std::max(1u, t.Height >> l);
-            for (uint32_t layer = 0; layer < t.Layers; ++layer)
-                [blit copyFromTexture:old
-                          sourceSlice:layer
-                          sourceLevel:l
-                         sourceOrigin:MTLOriginMake(0, 0, 0)
-                           sourceSize:MTLSizeMake(lw, lh, 1)
-                            toTexture:t.Image
-                     destinationSlice:layer
-                     destinationLevel:l
-                    destinationOrigin:MTLOriginMake(0, 0, 0)];
-        }
+        CopyLevels(old, t.Image, t.Width, t.Height, t.Layers, oldLevels, defined);
         t.DefinedLevels = defined;
         return true;
     }
@@ -499,7 +494,8 @@ namespace Conqueror::MtlGL
             {
                 std::memcpy(a.Cpu, b.Shadow.data() + from, to - from);
                 EndRendering();
-                [core.Blit() copyFromBuffer:a.Buffer sourceOffset:a.Offset toBuffer:b.Storage destinationOffset:from size:to - from];
+                id<MTLBuffer> storage = b.Storage;
+                core.Once(^{ [Core::Get().Blit() copyFromBuffer:a.Buffer sourceOffset:a.Offset toBuffer:storage destinationOffset:from size:to - from]; });
             }
         }
         b.Dirty = false;

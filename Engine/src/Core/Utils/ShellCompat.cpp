@@ -24,17 +24,35 @@
 
 namespace Conqueror
 {
+    namespace
+    {
+        // cmd.exe /d /c "<command>". The text is UTF-8, or in the code page of the system when it is not valid UTF-8: std::filesystem::path::string() gives the
+        // names of folders in that code page, and read as UTF-8 a letter outside ASCII became '?', so nothing below such a folder was found by the compilers
+        std::wstring CommandLine(const char* command)
+        {
+            UINT page = CP_UTF8;
+            DWORD flags = MB_ERR_INVALID_CHARS;
+            int n = MultiByteToWideChar(page, flags, command, -1, nullptr, 0);
+            if (n <= 0)
+            {
+                page = CP_ACP;
+                flags = 0;
+                n = MultiByteToWideChar(page, flags, command, -1, nullptr, 0);
+            }
+            if (n <= 0)
+                return {};
+            std::wstring cmd((size_t)n, L'\0');
+            MultiByteToWideChar(page, flags, command, -1, cmd.data(), n);
+            cmd.resize((size_t)n - 1);
+            return L"cmd.exe /d /c \"" + cmd + L"\"";   // cmd removes this outer pair of quotes and runs the rest as written
+        }
+    }
+
     int RunShellHidden(const char* command)
     {
-        const int n = MultiByteToWideChar(CP_UTF8, 0, command, -1, nullptr, 0);
-        if (n <= 0)
+        std::wstring line = CommandLine(command);
+        if (line.empty())
             return -1;
-        std::wstring line(L"cmd.exe /d /c \"");
-        std::wstring cmd((size_t)n, L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, command, -1, cmd.data(), n);
-        cmd.resize((size_t)n - 1);
-        line += cmd;
-        line += L"\"";   // cmd removes this outer pair of quotes and runs the rest as written
         STARTUPINFOW si{};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
@@ -56,15 +74,9 @@ namespace Conqueror
 
     FILE* PopenHidden(const char* command)
     {
-        const int n = MultiByteToWideChar(CP_UTF8, 0, command, -1, nullptr, 0);
-        if (n <= 0)
+        std::wstring line = CommandLine(command);
+        if (line.empty())
             return nullptr;
-        std::wstring line(L"cmd.exe /d /c \"");
-        std::wstring cmd((size_t)n, L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, command, -1, cmd.data(), n);
-        cmd.resize((size_t)n - 1);
-        line += cmd;
-        line += L"\"";
         SECURITY_ATTRIBUTES sa{};
         sa.nLength = sizeof(sa);
         sa.bInheritHandle = TRUE;

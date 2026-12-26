@@ -93,7 +93,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `game_view_mode` | game_view_mode expect <Lit\|Wireframe\|Unlit\|Lighting Only>: the F1-F4 view mode while playing (266) |
 | `gamepad` | `gamepad connect [name] | disconnect | down/up/tap <button> | axis <axis> <value>` — virtual gamepad. |
 | `gizmo_drag` | gizmo_drag <x\|y\|z> <pixels>: finds the selected object's move arrow on screen and drags it along the axis (UI elements with local axes). For testing the gizmo behaviour with a real mouse. Usage: `gizmo_drag <x\|y\|z> <pixels>` |
-| `gpu` | gpu expect_backend <api> \| gpu simulate <preset\|off> \| gpu expect_aa\|expect_upscaler <name> available\|unavailable [reason text] \| gpu self_test [file] \| gpu self_test_done \| gpu expect_report <method> <PASS\|FAIL\|FALLBACK\|UNAVAILABLE> \| gpu report_has_no <status> |
+| `gpu` | gpu expect_backend <api> \| gpu simulate <preset\|off> \| gpu expect_aa\|expect_upscaler <name> available\|unavailable [reason text] \| gpu self_test [file] \| gpu self_test_done \| gpu expect_report <method> <PASS\|FAIL\|FALLBACK\|UNAVAILABLE> \| gpu report_has_no <status> \| gpu lost_frame (as if the graphics card had not finished a frame) |
 | `gpu_probe` | gpu_probe <brdf\|viewport\|sh\|prefiltered>: reads GPU data back through the GL API (works on every back end) Usage: `gpu_probe <brdf\|viewport\|sh\|prefiltered>` |
 | `hover_item` | Hover a widget by label. |
 | `idle_hold` | idle_hold <on\|off\|expect_held <min frames>>: the Scene view's idle hold (the scene is not drawn again while nothing changes) Usage: `idle_hold <on\|off\|expect_held <min>>` |
@@ -115,8 +115,8 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `key` | `key <combo>` — press and release a key or chord (`key ctrl+s`). |
 | `key_down` | `key_down <key>` — hold a key (game input tests). |
 | `key_up` | `key_up <key>` — release a held key. |
-| `layout` | layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window>: the layout (247) Usage: `layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window>` |
-| `layout_jumps` | layout_jumps clear \| expect [most allowed]: no panel or popup changes its width by itself in the frames after it appears (WatchPanelLayouts) |
+| `layout` | layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window> \| expect_width <window> <min> <max> \| expect_whole_item <window> <item>: the layout (247) Usage: `layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window> \| expect_width <window> <min> <max> \| expect_whole_item <window> <item>` |
+| `layout_jumps` | layout_jumps clear \| expect [most allowed]: no panel, popup or table column changes its width by itself in the frames after it appears (WatchPanelLayouts) |
 | `layout_settled` | layout_settled: did the startup cover lift (259) |
 | `lighting` | Usage: `lighting generate\|expect_done\|asset\|default_params\|expect_value` |
 | `loading_screen` | stats_ready: does the FPS number show in the Stats header (with wait_until: how many frames after startup it shows) loading_screen [expect <minimum draw count>]: how many times the loading window was drawn while the project opened, the last percentage (270) Also: it was a separate splash window, had no title bar (buttons), the editor window was hidden while loading, and is closed now |
@@ -154,6 +154,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `place_drag_path` | place_drag_path <menu path> <u0> <v0> <u1> <v1> <frames> [hold]: the entry is dragged frame by frame in the Viewport from (u0, v0) to (u1, v1) and released on the last frame; hold: not released, the cursor waits at the last point (the next place_drag_path continues the same drag). It does not wait: so a screenshot can be taken every frame while the drag goes on |
 | `place_entry` | place_entry <path> <u> <v>: drop a Create menu entry onto the surface at the Viewport's (u, v) point (the same as drag and drop). place_drag <path> <u> <v> hold\|drop: a drag frame (hold: the preview; removed if not called for a frame, drop: placed). The path can be written without icons and with "/" separators: "3D Object/Cube" Usage: `place_entry <menu path> <u> <v>` |
 | `play` |  |
+| `pose` | pose mark <name> \| pose expect_same <name>: the world transform of the entity is the same as at the mark, to the last bit |
 | `pose_capture` | pose_capture <path.cqpose>: the same as Capture Pose in the Inspector (with the entity's Model / Clip / Time / Pose Name fields) |
 | `prefab` | prefab save <entity> <path> \| spawn <path> [x y z] \| apply <entity> \| revert <entity> \| unpack <entity> \| expect_instance <entity> <path-suffix\|none> \| expect_children <entity> <n> \| drop <path> <viewport-x> <viewport-y> Usage: `prefab save\|spawn\|apply\|revert\|unpack\|expect_instance\|expect_children\|drop` |
 | `prefab_mode` | prefab_mode open <path> \| close [discard] \| autosave on\|off \| expect_active <0\|1> \| expect_saves <n> (218) Usage: `prefab_mode open <path> \| close [discard] \| autosave on\|off \| expect_active <0\|1> \| expect_saves <n> \| expect_saves_max <n>` |

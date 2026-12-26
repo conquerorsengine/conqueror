@@ -9,6 +9,7 @@
 
 #include <glad/glad.h>
 #include "stb_image_write.h"
+#include <stb_image_resize2.h>
 
 #include <algorithm>
 #include <atomic>
@@ -42,6 +43,7 @@ namespace Conqueror
         {
             RecordingFormat Format = RecordingFormat::MP4;
             uint32_t Width = 0, Height = 0;       // encoder size (even)
+            uint32_t OutWidth = 0, OutHeight = 0; // size of the pictures of a PNG sequence (ffmpeg scales the other formats itself)
             std::string Output;
             std::unique_ptr<ProcessRunner> FFmpeg;
             std::thread Worker;
@@ -102,6 +104,20 @@ namespace Conqueror
                         f.Thread.join();
             }
         };
+
+        // A picture of a PNG sequence in the output size, as ffmpeg does it for the videos: fitted keeping the ratio, the remaining edges black
+        std::vector<uint8_t> FitPicture(const std::vector<uint8_t>& pixels, uint32_t width, uint32_t height, uint32_t outWidth, uint32_t outHeight)
+        {
+            const double scale = std::min((double)outWidth / width, (double)outHeight / height);
+            const uint32_t w = std::clamp((uint32_t)std::lround(width * scale), 1u, outWidth), h = std::clamp((uint32_t)std::lround(height * scale), 1u, outHeight);
+            std::vector<uint8_t> out((size_t)outWidth * outHeight * 4);
+            for (size_t i = 3; i < out.size(); i += 4)
+                out[i] = 255;
+            // Four plain channels: the view's alpha must not weight the colours
+            stbir_resize(pixels.data(), (int)width, (int)height, 0, &out[((size_t)((outHeight - h) / 2) * outWidth + (outWidth - w) / 2) * 4], (int)w, (int)h,
+                         (int)(outWidth * 4), STBIR_4CHANNEL, STBIR_TYPE_UINT8_SRGB, STBIR_EDGE_CLAMP, STBIR_FILTER_DEFAULT);
+            return out;
+        }
 
         RecorderState& S()
         {
@@ -192,7 +208,9 @@ namespace Conqueror
                     std::vector<uint8_t> upright(frame.Pixels.size());
                     for (uint32_t y = 0; y < ss.Height; ++y)
                         std::memcpy(&upright[(size_t)y * stride], &frame.Pixels[(size_t)(ss.Height - 1 - y) * stride], stride);
-                    stbi_write_png(path.c_str(), (int)ss.Width, (int)ss.Height, 4, upright.data(), (int)stride);
+                    if (ss.OutWidth != ss.Width || ss.OutHeight != ss.Height)
+                        upright = FitPicture(upright, ss.Width, ss.Height, ss.OutWidth, ss.OutHeight);
+                    stbi_write_png(path.c_str(), (int)ss.OutWidth, (int)ss.OutHeight, 4, upright.data(), (int)(ss.OutWidth * 4));
                 }
                 else if (ss.FFmpeg)
                 {
@@ -393,6 +411,11 @@ namespace Conqueror
         for (int n = 2; std::filesystem::exists(dir / (base + ext), ec) && n < 1000; ++n)
             base = "Recording_" + Timestamp() + "_" + std::to_string(n);
 
+        // The size of the video or of the pictures: the exact output resolution, else the view's size times Resolution Scale
+        const bool exactSize = cfg.OutputWidth > 0 && cfg.OutputHeight > 0;
+        const int outW = exactSize ? std::clamp(cfg.OutputWidth, 2, 8192) & ~1 : std::max(2, (int)((float)s.Width * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
+        const int outH = exactSize ? std::clamp(cfg.OutputHeight, 2, 8192) & ~1 : std::max(2, (int)((float)s.Height * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
+
         if (cfg.Format == RecordingFormat::PNGSequence)
         {
             s.Output = (dir / base).string();
@@ -401,14 +424,10 @@ namespace Conqueror
         else
         {
             s.Output = (dir / (base + ext)).string();
-            int outW = std::max(2, (int)((float)s.Width * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
-            int outH = std::max(2, (int)((float)s.Height * std::clamp(cfg.ResolutionScale, 0.1f, 1.0f))) & ~1;
             std::string filters = "vflip";
-            if (cfg.OutputWidth > 0 && cfg.OutputHeight > 0)
+            if (exactSize)
             {
                 // The exact output resolution: fitted keeping the ratio, the remaining edges black
-                outW = std::clamp(cfg.OutputWidth, 2, 8192) & ~1;
-                outH = std::clamp(cfg.OutputHeight, 2, 8192) & ~1;
                 const std::string w = std::to_string(outW), h = std::to_string(outH);
                 filters += ",scale=" + w + ":" + h + ":flags=lanczos:force_original_aspect_ratio=decrease,pad=" + w + ":" + h + ":(ow-iw)/2:(oh-ih)/2:color=black";
             }
@@ -462,6 +481,8 @@ namespace Conqueror
         session->Format = cfg.Format;
         session->Width = s.Width;
         session->Height = s.Height;
+        session->OutWidth = (uint32_t)outW;
+        session->OutHeight = (uint32_t)outH;
         session->Output = s.Output;
 
         s.Elapsed = 0.0f;
@@ -497,7 +518,7 @@ namespace Conqueror
         session->Worker = std::thread([session] { WorkerLoop(*session); });
         s.Cur = session;
         s.Recording = true;
-        CQ_CORE_INFO("[Recorder] Recording to {0} ({1}x{2} @ {3} fps)", s.Output, s.Width, s.Height, cfg.FrameRate);
+        CQ_CORE_INFO("[Recorder] Recording to {0} ({1}x{2} @ {3} fps)", s.Output, outW, outH, cfg.FrameRate);
         return true;
     }
 

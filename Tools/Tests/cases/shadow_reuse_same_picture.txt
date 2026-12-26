@@ -24,6 +24,13 @@ wait 5
 render_stats shadow_reused 0 0
 cvar r.ShadowReuse 1
 wait 5
+# a frame the graphics card did not finish: all of them once more
+render_stats shadow_reused 4
+gpu lost_frame
+wait 1
+render_stats shadow_reused 0 0
+wait 5
+render_stats shadow_reused 4
 # an object moved
 entity move "Body Copy" -2.2 0.3 1.5
 wait 1

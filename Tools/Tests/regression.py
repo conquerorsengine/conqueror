@@ -52,6 +52,9 @@ BIN = os.environ.get("CQ_REGRESSION_BIN") or os.path.join(ROOT, "build", "bin")
 # So the tests do not play sound on the speakers: the engine uses miniaudio's silent null device (the clock still advances
 # in real time)
 os.environ.setdefault("CQ_AUDIO_NULL", "1")
+# Many tests measure a fixed place of the picture: the side panels keep the widths of 0.59.15 (the toolbar needs 1530 pixels) when the toolbar changes.
+# A test of the real default layout has "# env: CQ_TOOLBAR_WIDTH=0"
+os.environ.setdefault("CQ_TOOLBAR_WIDTH", "1530")
 CASES = os.path.join(HERE, "cases")
 # CQ_REGRESSION_WORK: another work folder (two runs on different builds at the same time do not share the cases' projects and recordings)
 WORK = os.environ.get("CQ_REGRESSION_WORK") or os.path.join(os.path.expanduser("~"), ".cache", "cq-build", "regression")
@@ -190,7 +193,7 @@ def run_editor(script, project, env=None):
         code = int(m.group(1)) if m else code
     else:
         code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
-    result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
+    result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
     if "DONE failures=" not in result:
         death_report(script, code, out, project)
     return code, result
@@ -298,7 +301,7 @@ def run_hub(script, name, env=None):
         code = int(m.group(1)) if m else code
     else:
         code, out = run([exe("conquerorslauncher", "ConquerorsLauncher", "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
-    result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
+    result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 
 

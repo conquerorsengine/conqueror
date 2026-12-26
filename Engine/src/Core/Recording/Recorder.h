@@ -20,7 +20,7 @@ namespace Conqueror
         RecordingFormat Format = RecordingFormat::MP4;
         int FrameRate = 30;
         float Quality = 0.85f;          // 0..1
-        float ResolutionScale = 1.0f;   // 0.25..1 (only in the ffmpeg formats)
+        float ResolutionScale = 1.0f;   // 0.25..1
         // The exact output resolution (Unity Recorder "Output Resolution"): if both are > 0 this size instead of ResolutionScale; if
         // the ratio differs the image is fitted, the edges black (letterbox / pillarbox)
         int OutputWidth = 0;

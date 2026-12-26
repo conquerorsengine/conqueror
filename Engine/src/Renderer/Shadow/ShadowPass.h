@@ -110,6 +110,7 @@ namespace Conqueror
         };
         DrawnCascade m_Drawn[kMaxCascades];
         int m_DrawnCascades = 0;   // the map's division (0: nothing drawn yet)
+        uint32_t m_LostFrames = 0;   // LostFrames::Count() at the last look
         std::shared_ptr<Shader> m_ClearDepthShader;   // one cascade's part of the map back to "nothing" (Direct3D 11 clears only a whole depth texture)
         std::shared_ptr<Shader> m_BatchedDepthShader;
         uint32_t m_CasterBuffer = 0;

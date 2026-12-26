@@ -719,7 +719,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         };
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared[32] = {};   // per sampler group
+            const Texture* shared[32];   // per sampler group; most samplers have none, and this runs for every texture of every draw
+            std::fill_n(shared, s.SharedSampler ? std::min(s.Groups(), 32u) : 0u, nullptr);
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);
@@ -1289,7 +1290,8 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         uint32_t srvCount = 0, smpCount = 0;
         for (const auto& s : p->Samplers)
         {
-            const Texture* shared[32] = {};   // per sampler group
+            const Texture* shared[32];   // per sampler group; most samplers have none, and this runs for every texture of every draw
+            std::fill_n(shared, s.SharedSampler ? std::min(s.Groups(), 32u) : 0u, nullptr);
             for (uint32_t e = 0; e < s.Count; ++e)
             {
                 const int unit = std::clamp(e < s.Units.size() ? s.Units[e] : 0, 0, 63);

@@ -2,7 +2,7 @@
 # env: CQ_GL_FEEDBACK=1
 # With ambient occlusion the scene target has five colour attachments (colour, normal, albedo, sun shadow, indirect light). A draw whose shader writes the
 # colour only may not touch the others (DrawBufferGuard); the ribbon, the water, the halo / lens flare, the decal and the billboard still did until
-# 0.59.15. In the AR template on the iOS Simulator the extra pass of the ribbon stopped the GPU
+# 0.59.15
 timeout 300
 random_seed 7
 fixed_step 60

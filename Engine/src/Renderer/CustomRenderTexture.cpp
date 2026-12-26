@@ -3,6 +3,7 @@
 #include "Core/Logging/Log.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Time/TimeManager.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/RenderTargetRegistry.h"
 #include "Renderer/RHI/Texture.h"
 
@@ -33,6 +34,7 @@ namespace Conqueror::CustomRenderTextures
             bool NeedsInit = true, NeedsUpdate = true;
             double LastUpdate = -1e9;
             uint64_t LastFrame = ~0ull;
+            uint64_t InitFrame = 0, DrawFrame = 0;
             uint64_t Updates = 0;
             std::shared_ptr<Texture2D> InitTex;
         };
@@ -207,6 +209,7 @@ namespace Conqueror::CustomRenderTextures
             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
             glViewport(vp[0], vp[1], vp[2], vp[3]);
             in.NeedsInit = false;
+            in.InitFrame = TimeManager::GetFrameCount();
         }
 
         void Render(Instance& in, float dt)
@@ -248,6 +251,7 @@ namespace Conqueror::CustomRenderTextures
             if (blend) glEnable(GL_BLEND);
             if (cull) glEnable(GL_CULL_FACE);
             ++in.Updates;
+            in.DrawFrame = TimeManager::GetFrameCount();
             in.Target->RenderCount++;
         }
     }
@@ -331,8 +335,17 @@ namespace Conqueror::CustomRenderTextures
     {
         const uint64_t frame = TimeManager::GetFrameCount();
         const double now = TimeManager::GetUnscaledTime();
+        static uint32_t s_LostFrames = 0;
+        const bool lost = LostFrames::Count() != s_LostFrames;
+        s_LostFrames = LostFrames::Count();
         for (auto& [key, in] : Instances())
         {
+            if (lost)
+            {
+                // What the graphics card did not finish a moment ago (up to three frames are on their way) is drawn again; a simulation keeps its state
+                in.NeedsInit |= frame - in.InitFrame < 8;
+                in.NeedsUpdate |= frame - in.DrawFrame < 8;
+            }
             if (in.LastFrame == frame)
                 continue;   // a second camera in the same frame: update again
             in.LastFrame = frame;
