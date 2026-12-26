@@ -78,7 +78,7 @@ Linux is started with Wine by **Build And Run** when Wine is installed.
 |--------|-----------|--------|
 | Linux x86-64 | Linux | primary platform; full automated test suite; also runs inside the Steam Linux Runtime (Steam Deck) |
 | Windows x64 | Windows (MSVC / MinGW) or Linux (MinGW cross toolchain, `Tools/Windows`; also from the editor's Build Settings) | cross build tested under Wine on OpenGL, Vulkan, Direct3D 11 and Direct3D 12 |
-| macOS | macOS | editor, player and hub built on Apple Silicon in CI; the CI renders a 3D template in the editor with the Metal backend (test metal_smoke) |
+| macOS | macOS | editor, player and hub built for Apple Silicon and Intel in CI; the CI starts the app from the disk image and renders a 3D template in the editor with the Metal backend (test metal_smoke) |
 | Android (phone / tablet) | the Hub's Android module, or the Android NDK | APK built and signed without Gradle (`Tools/Android/package_apk.py`); tested on the emulator (GL ES 3); the game has the whole screen, the navigation bar comes back when swiped in from the edge |
 | Android Automotive | same | tested on the AAOS emulator ([Automotive](29-Automotive.md)) |
 | Automotive Grade Linux | Yocto layer `Tools/AGL/meta-conqueror` | Wayland-only player build tested |

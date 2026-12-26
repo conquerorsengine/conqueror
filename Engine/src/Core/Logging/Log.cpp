@@ -19,6 +19,7 @@
 #include <iomanip>
 
 #include "Core/Project/Project.h"
+#include "Core/Utils/FileSystem.h"
 #include "Core/Utils/Platform.h"
 #include <cstdio>
 #include <mutex>
@@ -256,7 +257,12 @@ namespace Conqueror
         // continue without a file (never crash)
         if (config.EnableFile)
         {
-            std::vector<std::filesystem::path> candidates{ std::filesystem::path(config.DefaultLogPath) };
+            std::vector<std::filesystem::path> candidates;
+            std::error_code absoluteError;
+            const auto wanted = std::filesystem::absolute(config.DefaultLogPath, absoluteError);
+            // Not into a signed app bundle (macOS)
+            if (absoluteError || !FileSystem::InsideAppBundle(wanted.string()))
+                candidates.emplace_back(config.DefaultLogPath);
             std::string dataDir = Platform::GetUserAppDataDirectory();
             if (dataDir.empty())
                 dataDir = Platform::GetTempDirectory();

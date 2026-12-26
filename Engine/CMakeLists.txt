@@ -371,6 +371,14 @@ if(Python3_Development.Embed_FOUND AND NOT ANDROID AND NOT CMAKE_SYSTEM_NAME STR
         target_compile_definitions(CQPython PRIVATE CQ_PYTHON_ENABLED CQ_PYTHON_MODULE)
         set_target_properties(CQPython PROPERTIES POSITION_INDEPENDENT_CODE ON)
         message(STATUS "ConquerorEngine: Python scripting enabled as module (${Python3_VERSION})")
+    elseif(APPLE)
+        # Linked weakly: the programs were tied to the Python of the machine that built them (/opt/homebrew/opt/python@3.15/...), so
+        # on a Mac without that Homebrew package neither the Hub nor the editor nor a game started (up to 0.59.16). Without the library
+        # only the Python scripts are disabled; the release packages carry it in lib/
+        target_include_directories(${PROJECT_NAME} PRIVATE ${Python3_INCLUDE_DIRS})
+        target_link_libraries(${PROJECT_NAME} PRIVATE "-Wl,-weak_library,${Python3_LIBRARIES}")
+        target_compile_definitions(${PROJECT_NAME} PRIVATE CQ_PYTHON_ENABLED)
+        message(STATUS "ConquerorEngine: Python scripting enabled (${Python3_VERSION}, ${Python3_LIBRARIES}, weak)")
     else()
         target_link_libraries(${PROJECT_NAME} PRIVATE Python3::Python)
         target_compile_definitions(${PROJECT_NAME} PRIVATE CQ_PYTHON_ENABLED)

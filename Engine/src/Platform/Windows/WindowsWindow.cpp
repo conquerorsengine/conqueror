@@ -211,6 +211,10 @@ namespace Conqueror
 #if defined(__linux__) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_OHOS)
             WriteShadersWithTheCPU();
 #endif
+#if defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_IOS)
+            // In an app bundle GLFW would change the working folder to Contents/Resources: the programs set their own (the shaders were not found)
+            glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+#endif
             [[maybe_unused]] int success = glfwInit();
 #if defined(GLFW_PLATFORM) && !defined(CQ_PLATFORM_WINDOWS) && !defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_ANDROID) && !defined(CQ_PLATFORM_QNX)
             // If the requested window system is not in this session (e.g. X11 requested, only Wayland present), retry
@@ -279,8 +283,12 @@ namespace Conqueror
                 m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
             }
             if (!m_Window)
+#ifdef __ANDROID__
+                FatalWindowError("Could not create the window / OpenGL ES context (OpenGL ES 3.0+ required).");
+#else
                 FatalWindowError("Could not create the window / OpenGL context. Update your graphics driver "
                                  "(OpenGL 4.1+ required) or start with --vulkan / --d3d11.");
+#endif
             m_Context = GraphicsContext::Create(m_Window);
             if (!m_Context || !m_Context->Init())
                 FatalWindowError("OpenGL initialization failed (OpenGL 4.1+ required).");
