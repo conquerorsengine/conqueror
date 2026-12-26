@@ -43,7 +43,7 @@ namespace Conqueror
         )";
         std::shared_ptr<Shader>& BlitShader()
         {
-            static std::shared_ptr<Shader> shader;
+            static std::shared_ptr<Shader>& shader = *new std::shared_ptr<Shader>();   // not deleted by the end of the process: no graphics context then
             return shader;
         }
 
