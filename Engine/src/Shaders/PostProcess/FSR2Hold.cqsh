@@ -38,6 +38,7 @@ uniform int u_Hold = 0;         // 1: the camera is still, the state valid, the 
 // slow 1/32 average kept the flash frame's look on the depth edges for about half a second (TAA + NIS: a light, dashed fringe on the
 // beam's edge against the sky after every shot)
 uniform int u_LightWait = 0;
+uniform int u_LiveBackground = 0;   // 1: the AR camera picture is behind the scene; it changes every frame, its pixels are never averaged
 uniform vec2 u_Texel;
 uniform vec4 u_ShadowBoxes[64];   // 291: the world boxes of moving / deleted shadow casters ([2i] min, [2i+1] max)
 uniform int u_ShadowBoxCount = 0;
@@ -103,6 +104,8 @@ void main()
             return;
         }
     }
+    if (u_LiveBackground == 1 && texture(u_Depth, v_UV).r >= 1.0)
+        return;
     // Nothing of the 5x5 below in this tile: its reads are skipped (the same result)
     vec2 tile = u_HasMotionTiles == 1 ? texelFetch(u_MotionTiles, ivec2(v_UV * vec2(textureSize(u_Depth, 0))) / 4, 0).rg : vec2(1.0);
     bool velocityNear = u_HasVelocity == 1 && tile.r > 0.5;
@@ -132,6 +135,8 @@ void main()
                 return;
             }
             float rawDepth = texture(u_Depth, uv).r;
+            if (u_LiveBackground == 1 && rawDepth >= 1.0)
+                return;
             // 291: the shadow volume of a moving / deleted object (the corners and centre of the 5x5 are enough:
             // the volume is large)
             if (u_ShadowBoxCount > 0 && rawDepth < 1.0 && (x * y == 0 || abs(x) == 2) && abs(x) + abs(y) != 3)

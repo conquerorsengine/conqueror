@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -140,6 +141,7 @@ namespace Conqueror::FSR2GL
             GLuint SamplerLinear = 0;
             GLuint Ubos[FFX_MAX_NUM_CONST_BUFFERS] = {};
             GLuint CqUbo = 0;
+            int Upscaled = 0;     // the resource the accumulation pass wrote last
         };
 
         Context* Ctx(FfxFsr2Interface* backendInterface)
@@ -841,6 +843,8 @@ namespace Conqueror::FSR2GL
                 if (idx <= 0 || idx >= kMaxResources || !c->Resources[idx].Texture)
                     continue;
                 const Resource& r = c->Resources[idx];
+                if (std::wcscmp(job.pipeline.uavResourceBindings[u].name, L"rw_internal_upscaled_color") == 0)
+                    c->Upscaled = idx;
                 glBindImageTexture(p->Uavs[u], r.Texture, (GLint)job.uavMip[u], GL_FALSE, 0, GL_READ_WRITE, r.InternalFormat);
             }
             for (uint32_t k = 0; k < job.pipeline.constCount && k < p->Cbs.size() && k < FFX_MAX_NUM_CONST_BUFFERS; ++k)
@@ -1009,6 +1013,12 @@ namespace Conqueror::FSR2GL
     void SetRcasInterior(float sharpness)
     {
         s_CqRcasInterior = sharpness;
+    }
+
+    uint32_t GetHistoryTexture(const void* scratchBuffer)
+    {
+        const Context* c = scratchBuffer ? *reinterpret_cast<Context* const*>(scratchBuffer) : nullptr;
+        return c && c->Upscaled > 0 ? c->Resources[c->Upscaled].Texture : 0;
     }
 
     void SetFogDelta(uint32_t texture)

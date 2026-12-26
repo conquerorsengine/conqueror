@@ -21,6 +21,7 @@ namespace Conqueror
             uint32_t Depth = 0, DepthFormat = 0;       // depth at the internal resolution
             uint32_t Motion = 0;                       // RG16F motion vectors (uv, previous - current, unjittered)
             uint32_t Reactive = 0;                     // R8 reactive mask (particles; 0 = none)
+            uint32_t Composition = 0;                  // R8 mask of content without motion vectors (the AR camera picture; 0 = none)
             uint32_t Output = 0, OutputFormat = 0;     // a writable texture for the image at the output resolution
             uint32_t RenderWidth = 0, RenderHeight = 0;
             uint32_t DisplayWidth = 0, DisplayHeight = 0;
@@ -36,6 +37,7 @@ namespace Conqueror
         bool Dispatch(const Params& params);
         void Destroy();
         bool HasFailed() const;
+        uint32_t HistoryTexture() const;   // the accumulated image the next Dispatch reads (0: none)
 
         // The jitter sequence FSR 2 recommends (Halton 2,3; phase count 8 x scale²), internal resolution
         // pixels

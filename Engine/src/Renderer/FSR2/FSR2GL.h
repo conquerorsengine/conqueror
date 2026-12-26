@@ -36,6 +36,10 @@ namespace Conqueror::FSR2GL
     // 367: the display-space change of this frame's input from the previous camera's distance fog (internal resolution, RGBA16F;
     // Composite.cqsh). The accumulate pass adds it to the reprojected history; 0 = none. Turned off with 0 after the dispatch
     void SetFogDelta(uint32_t texture);
+
+    // The accumulated image of the last dispatch (output resolution, the input's colours, alpha: the pass's state), 0: none.
+    // scratchBuffer: the one given to GetInterface, its context exists
+    uint32_t GetHistoryTexture(const void* scratchBuffer);
     // 369: the camera moved this frame: this frame's jittered inverse view-projection, the previous frame's view-projection (column
     // major, 16 floats each) and this frame's focal length over the previous one; the accumulation pass lowers the history's share
     // where the image is magnified. nullptr: off
