@@ -13,7 +13,7 @@ namespace Conqueror
     namespace
     {
         std::shared_ptr<Shader> s_RangeShader;
-        std::shared_ptr<Shader> s_WideShader;   // ExactDepthWide.cqsh: s_RangeShader's modes 1 / 2 for the radius 2 (none: s_RangeShader draws them)
+        std::shared_ptr<Shader> s_WideShader;   // ExactDepthWide.cqsh: the range over 5x5 pixels
         bool s_RangeFailed = false;
         uint32_t s_EmptyVAO = 0;
 
@@ -24,15 +24,14 @@ namespace Conqueror
             if (!s_RangeShader)
             {
                 s_RangeShader = Shader::Create("Engine/src/Shaders/PostProcess/ExactDepthRange.cqsh");
-                if (!s_RangeShader || !s_RangeShader->IsValid())
+                s_WideShader = Shader::Create("Engine/src/Shaders/PostProcess/ExactDepthWide.cqsh");
+                if (!s_RangeShader || !s_RangeShader->IsValid() || !s_WideShader || !s_WideShader->IsValid())
                 {
                     s_RangeShader.reset();
+                    s_WideShader.reset();
                     s_RangeFailed = true;
                     return false;
                 }
-                s_WideShader = Shader::Create("Engine/src/Shaders/PostProcess/ExactDepthWide.cqsh");
-                if (s_WideShader && !s_WideShader->IsValid())
-                    s_WideShader.reset();
                 glGenVertexArrays(1, &s_EmptyVAO);
             }
             return true;
@@ -117,12 +116,10 @@ namespace Conqueror
         if (m_RangeFramebuffer) glDeleteFramebuffers(1, &m_RangeFramebuffer);
         if (m_WideFramebuffer) glDeleteFramebuffers(1, &m_WideFramebuffer);
         if (m_Wide) glDeleteTextures(1, &m_Wide);
-        if (m_WideTmpFramebuffer) glDeleteFramebuffers(1, &m_WideTmpFramebuffer);
-        if (m_WideTmp) glDeleteTextures(1, &m_WideTmp);
         if (m_Depth) glDeleteTextures(1, &m_Depth);
         if (m_Range) glDeleteTextures(1, &m_Range);
         if (m_Share) glDeleteTextures(1, &m_Share);
-        m_Depth = m_DepthFramebuffer = m_Range = m_RangeFramebuffer = m_Share = m_Wide = m_WideFramebuffer = m_WideTmp = m_WideTmpFramebuffer = 0;
+        m_Depth = m_DepthFramebuffer = m_Range = m_RangeFramebuffer = m_Share = m_Wide = m_WideFramebuffer = 0;
         m_Width = m_Height = 0;
         m_Failed = false;
     }
@@ -166,9 +163,9 @@ namespace Conqueror
         return true;
     }
 
-    bool ExactDepth::EnsureRangeTargets()
+    bool ExactDepth::EnsureRangeTargets(bool wide)
     {
-        if (m_RangeFramebuffer)
+        if (m_RangeFramebuffer && (m_WideFramebuffer || !wide))
             return true;
         const uint32_t width = m_Width, height = m_Height;
         auto texture = [&](uint32_t& tex, GLenum format) {
@@ -184,16 +181,18 @@ namespace Conqueror
             glCreateFramebuffers(1, &fb);
             glNamedFramebufferTexture(fb, GL_COLOR_ATTACHMENT0, tex, 0);
         };
-        colorTarget(m_Range, m_RangeFramebuffer, GL_RG32F);
-        texture(m_Share, GL_R32F);
-        glNamedFramebufferTexture(m_RangeFramebuffer, GL_COLOR_ATTACHMENT1, m_Share, 0);
-        const GLenum rangeBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-        glNamedFramebufferDrawBuffers(m_RangeFramebuffer, 2, rangeBuffers);
-        colorTarget(m_Wide, m_WideFramebuffer, GL_RG32F);
-        colorTarget(m_WideTmp, m_WideTmpFramebuffer, GL_RG32F);
+        if (!m_RangeFramebuffer)
+        {
+            colorTarget(m_Range, m_RangeFramebuffer, GL_RG32F);
+            texture(m_Share, GL_R32F);
+            glNamedFramebufferTexture(m_RangeFramebuffer, GL_COLOR_ATTACHMENT1, m_Share, 0);
+            const GLenum rangeBuffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+            glNamedFramebufferDrawBuffers(m_RangeFramebuffer, 2, rangeBuffers);
+        }
+        if (wide)
+            colorTarget(m_Wide, m_WideFramebuffer, GL_RG32F);
         if (glCheckNamedFramebufferStatus(m_RangeFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
-            || glCheckNamedFramebufferStatus(m_WideFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE
-            || glCheckNamedFramebufferStatus(m_WideTmpFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            || (wide && glCheckNamedFramebufferStatus(m_WideFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE))
         {
             Release();
             m_Width = width;
@@ -204,7 +203,7 @@ namespace Conqueror
         return true;
     }
 
-    void ExactDepth::DrawRange(const glm::mat4& projection, int neighbourhoodRadius)
+    void ExactDepth::DrawRange(const glm::mat4& projection, bool wide)
     {
         CQ_PROFILE_GPU("Exact Range");
         glDisable(GL_DEPTH_TEST);
@@ -213,60 +212,45 @@ namespace Conqueror
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_RangeFramebuffer);
         glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
         s_RangeShader->Bind();
-        s_RangeShader->SetInt("u_Mode", 0);
         s_RangeShader->SetInt("u_Factor", m_Factor);
         s_RangeShader->SetFloat2("u_ProjZ", ProjZ(projection));
         glBindTextureUnit(0, m_Depth);
-        glBindTextureUnit(1, 0);   // u_RangeIn: the target itself must not stay bound (feedback loop)
         s_RangeShader->SetInt("u_Depth", 0);
-        s_RangeShader->SetInt("u_RangeIn", 1);
         glBindVertexArray(s_EmptyVAO);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         Renderer::GetStats().DrawCalls++;
-        if (neighbourhoodRadius > 0)
+        if (wide)
         {
-            // (2 r + 1)^2 nearest / farthest: first horizontal, then vertical
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideTmpFramebuffer);
-            const auto& wide = neighbourhoodRadius == 2 && s_WideShader ? s_WideShader : s_RangeShader;
-            if (wide == s_WideShader)
-            {
-                wide->Bind();
-                wide->SetInt("u_RangeIn", 1);
-            }
-            else
-                wide->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
-            wide->SetInt("u_Mode", 1);
-            glBindTextureUnit(1, m_Range);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideFramebuffer);
-            wide->SetInt("u_Mode", 2);
-            glBindTextureUnit(1, m_WideTmp);
+            s_WideShader->Bind();
+            s_WideShader->SetInt("u_RangeIn", 0);
+            glBindTextureUnit(0, m_Range);
             glDrawArrays(GL_TRIANGLES, 0, 3);
-            Renderer::GetStats().DrawCalls += 2;
+            Renderer::GetStats().DrawCalls++;
         }
         glBindVertexArray(0);
     }
 
-    bool ExactDepth::RenderRange(const glm::mat4& projection, int neighbourhoodRadius)
+    bool ExactDepth::RenderRange(const glm::mat4& projection, bool wide)
     {
         if (!m_DepthFramebuffer || !EnsureRangeShader())
             return false;
         const StateGuard state;
-        if (!EnsureRangeTargets())
+        if (!EnsureRangeTargets(wide))
             return false;
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_BLEND);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        DrawRange(projection, neighbourhoodRadius);
+        DrawRange(projection, wide);
         return true;
     }
 
     bool ExactDepth::Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                            int neighbourhoodRadius, bool withRange)
+                            bool wide, bool withRange)
     {
         if (!view || width == 0 || height == 0 || !EnsureTargets(width, height))
             return false;
-        if (withRange && (!EnsureRangeShader() || !EnsureRangeTargets()))
+        if (withRange && (!EnsureRangeShader() || !EnsureRangeTargets(wide)))
             return false;
 
         const StateGuard state;
@@ -290,7 +274,7 @@ namespace Conqueror
             drew = Renderer3D::RenderGeometryDepth(view, viewProj);
         }
         if (drew && withRange)
-            DrawRange(projection, neighbourhoodRadius);
+            DrawRange(projection, wide);
         return drew;
     }
 }

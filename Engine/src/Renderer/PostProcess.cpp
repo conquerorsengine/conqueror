@@ -2101,8 +2101,8 @@ namespace Conqueror
             glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_WIDTH, &depthW);
             glGetTextureLevelParameteriv(depth, 0, GL_TEXTURE_HEIGHT, &depthH);
         }
-        const bool pairs = Valid(pairsShader) && depth && depthW > 0 && depthH > 0;
-        if (pairs)
+        if (!Valid(pairsShader) || depthW <= 0 || depthH <= 0)
+            return 0;
         {
             CQ_PROFILE_GPU("Edge Pairs");
             EnsureTarget(m_EdgePairs, (uint32_t)depthW, (uint32_t)depthH, GL_RGBA32F);
@@ -2130,25 +2130,17 @@ namespace Conqueror
         glBindFramebuffer(GL_FRAMEBUFFER, m_EdgeMask[next].Framebuffer);
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
         mask->Bind();
-        mask->SetInt("u_EdgePairs", 3);
-        mask->SetInt("u_EdgeAny", 4);
-        BindTexture(4, pairs ? m_EdgeAny.Texture : 0);
-        mask->SetInt("u_HasEdgePairs", pairs ? 1 : 0);
-        mask->SetInt("u_EdgeDepth", 0);
-        mask->SetInt("u_EdgeNormal", 1);
+        mask->SetInt("u_EdgePairs", 0);
+        mask->SetInt("u_EdgeAny", 1);
         mask->SetInt("u_PrevMask", 2);
-        mask->SetInt("u_HasEdgeNormal", normals ? 1 : 0);
-        mask->SetFloat2("u_EdgeNearFar", glm::vec2(m_FinalNear, m_FinalFar));
         mask->SetFloat2("u_EdgeJitterUV", m_JitterNDC * 0.5f);
         const bool useHistory = m_EdgeMaskValid && m_CameraStill && m_EdgeMask[m_EdgeMaskIndex].Width == w && m_EdgeMask[m_EdgeMaskIndex].Height == h;
         mask->SetInt("u_UseHistory", useHistory ? 1 : 0);
         mask->SetFloat("u_HistoryWeight", 0.9f);
-        BindTexture(0, depth);
-        BindTexture(1, normals);
+        BindTexture(0, m_EdgePairs.Texture);
+        BindTexture(1, m_EdgeAny.Texture);
         BindTexture(2, m_EdgeMask[m_EdgeMaskIndex].Texture);
-        BindTexture(3, pairs ? m_EdgePairs.Texture : 0);
         PostProcess::DrawFullscreenQuad();
-        BindTexture(3, 0);
         Renderer::GetStats().PostProcessPasses++;
         m_EdgeMaskIndex = next;
         m_EdgeMaskValid = true;
@@ -3645,7 +3637,7 @@ namespace Conqueror
                 auto& exact = m_TAAUExact[0];
                 if (!exact)
                     exact = std::make_unique<ExactDepth>(4);
-                m_FSR2ExactValid = exact->Render(this, m_FinalViewProj, m_FinalProjection, fsrW, fsrH, 2);
+                m_FSR2ExactValid = exact->Render(this, m_FinalViewProj, m_FinalProjection, fsrW, fsrH, true);
                 // TAAU's bookkeeping no longer describes this object
                 m_TAAUExactValid[0] = false;
                 m_TAAUExactSig = 0;
@@ -3975,7 +3967,7 @@ namespace Conqueror
             const int exactNow = exactReuse ? m_TAAUExactIndex : (m_TAAUExactIndex ^ 1);
             if (!exactReuse)
             {
-                m_TAAUExactValid[exactNow] = m_TAAUExact[exactNow]->Render(this, m_FinalViewProj, m_FinalProjection, outW, outH, 2);
+                m_TAAUExactValid[exactNow] = m_TAAUExact[exactNow]->Render(this, m_FinalViewProj, m_FinalProjection, outW, outH, true);
                 m_TAAUExactSig = m_TAAUExactValid[exactNow] ? exactSig : 0;
                 m_TAAUExactViewProj = m_FinalViewProj;
                 if (m_TAAUExactValid[exactNow] && !m_TAAUExactValid[m_TAAUExactIndex] && historyValid && m_HasPrevViewProj)

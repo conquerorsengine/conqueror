@@ -33,14 +33,13 @@ float ViewW(vec2 uv, float depth)
 bool OnSurface(ivec2 t, float dist, bool sky, float other)
 {
     float dep = texelFetch(u_Depth, t, 0).r;
-    if (sky)
-        return dep >= 1.0;
-    if (dep >= 1.0)
-        return false;
     float w = ViewW((vec2(t) + 0.5) * u_InTexel, dep);
-    return abs(w - dist) < 0.03 * dist + 0.02 && !(other < 1e29 && abs(w - other) < abs(w - dist));
+    bool on = abs(w - dist) < 0.03 * dist + 0.02 && !(other < 1e29 && abs(w - other) < abs(w - dist));
+    return sky ? dep >= 1.0 : (dep < 1.0 && on);
 }
 
+// (All loops here read their texels side by side and weigh them afterwards, without a branch around a read: one after the other, a pixel at a silhouette made the 63 around it wait
+// for as many trips to the memory.)
 // The far surface's colour from the outer ring of the 5x5, otherwise from the history at the
 // surface's previous place (a 1: found)
 vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax)
@@ -51,10 +50,8 @@ vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax
     {
         ivec2 o = k < 4 ? ivec2((k & 1) * 4 - 2, (k >> 1) * 4 - 2) : ((k & 1) == 0 ? ivec2((k & 2) - 1, 0) * 2 : ivec2(0, (k & 2) - 1) * 2);
         ivec2 t = clamp(base + o, ivec2(0), inMax);
-        if (!OnSurface(t, dF, fSky, dN))
-            continue;
         vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
-        float w = exp(-0.7 * dot(d, d));
+        float w = OnSurface(t, dF, fSky, dN) ? exp(-0.7 * dot(d, d)) : 0.0;
         sum += max(texelFetch(u_Current, t, 0).rgb, vec3(0.0)) * w;
         wsum += w;
     }
@@ -76,7 +73,7 @@ vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax
     vec2 pp = puv * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
     float best = 1e9;
-    vec3 color = vec3(0.0);
+    ivec2 bestTexel = p0;   // its colour is read once, at the end
     for (int k = 0; k < 4; ++k)
     {
         ivec2 q = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
@@ -87,23 +84,21 @@ vec4 FarColor(float dN, float dF, bool fSky, vec2 inPos, ivec2 base, ivec2 inMax
         if (match && dq < best)
         {
             best = dq;
-            color = max(texelFetch(u_History, q, 0).rgb, vec3(0.0));
+            bestTexel = q;
         }
     }
     if (best > 1e8 && fSky)
         for (int k = 0; k < 7; ++k)
         {
             ivec2 q = clamp(p0 + ivec2(0, k - 3), ivec2(0), psz - 1);
-            if (texelFetch(u_ExactPrevRange, q, 0).r <= 1e29)
-                continue;
             float dq = length(vec2(q) - pp);
-            if (dq < best)
+            if (texelFetch(u_ExactPrevRange, q, 0).r > 1e29 && dq < best)
             {
                 best = dq;
-                color = max(texelFetch(u_History, q, 0).rgb, vec3(0.0));
+                bestTexel = q;
             }
         }
-    return best < 1e8 ? vec4(color, 1.0) : vec4(0.0);
+    return best < 1e8 ? vec4(max(texelFetch(u_History, bestTexel, 0).rgb, vec3(0.0)), 1.0) : vec4(0.0);
 }
 
 // 352: the far surface's kept colour from the previous frame: the previous place of the surface's point at this pixel, the history of the
@@ -158,10 +153,8 @@ vec4 FarSurfaceColor(vec2 r, out vec4 farHist)
     for (int k = 0; k < 9; ++k)
     {
         ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
-        if (!OnSurface(t, dF, fSky, dN))
-            continue;
         vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
-        float w = exp(-2.7 * dot(d, d));
+        float w = OnSurface(t, dF, fSky, dN) ? exp(-2.7 * dot(d, d)) : 0.0;
         s += max(texelFetch(u_Current, t, 0).rgb, vec3(0.0)) * w;
         ws += w;
     }

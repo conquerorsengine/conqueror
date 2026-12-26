@@ -179,7 +179,8 @@ void main()
     // sharp reflection). ArchViz TV (deterministic test archviz_tv_dots), the share of
     // single-pixel dots on the screen walking forward 5.65 -> 3.47 %, strafing 1.41 -> 0.99 %, standing 1.45 -> 1.22 % (3 pixel cone) (a history clamp 1.5 times
     // wider gave 2.90 % but left a trail in the sprint_reveal_trail case of the FPS template, so the clamp stays as it was)
-    if (depth < 1.0)
+    float gate = depth < 1.0 ? GlossyFilterGate(texture(u_GNormal, v_UV).z) : 0.0;
+    if (gate > 0.0)
     {
         float lz = ViewPosition(v_UV, depth).z;
         vec4 acc = current * 2.0; float wsum = 2.0;
@@ -189,11 +190,11 @@ void main()
             if (x == 0 && y == 0) continue;
             vec2 uv = v_UV + vec2(x, y) * u_Texel;
             float nd = texture(u_Depth, uv).r;
-            if (nd >= 1.0) continue;
-            float w = exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
-            acc += texture(u_Source, uv) * w; wsum += w;
+            vec4 s = texture(u_Source, uv);
+            float w = nd >= 1.0 ? 0.0 : exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
+            acc += s * w; wsum += w;
         }
-        current = mix(current, acc / wsum, GlossyFilterGate(texture(u_GNormal, v_UV).z));
+        current = mix(current, acc / wsum, gate);
     }
     if (u_HistoryValid == 0 || depth >= 1.0)
     {

@@ -27,9 +27,8 @@ layout(location = 0) out vec4 FragColor;
 bool SingleOn(ivec2 p, float d, bool sky)
 {
     vec2 rr = texelFetch(u_ExactRange, clamp(p, ivec2(0), textureSize(u_ExactRange, 0) - 1), 0).rg;
-    if (sky)
-        return rr.x > 1e29;
-    return rr.x < 1e29 && rr.y <= rr.x * 1.02 + 0.02 && abs(rr.x - d) < 0.03 * d + 0.02 + (rr.y - rr.x) * 3.0;
+    bool on = rr.x < 1e29 && rr.y <= rr.x * 1.02 + 0.02 && abs(rr.x - d) < 0.03 * d + 0.02 + (rr.y - rr.x) * 3.0;
+    return sky ? rr.x > 1e29 : on;
 }
 
 // Is the internal sample's surface resolved in the exact depth: the output pixel the sample falls on has a single surface and is on that
@@ -39,12 +38,9 @@ bool SingleOn(ivec2 p, float d, bool sky)
 bool Resolved(ivec2 outPix, ivec2 t, float wd)
 {
     ivec2 o = ivec2(floor((vec2(t) + 0.5) * u_InTexel / u_OutTexel));
-    if (o == outPix)
-        return false;
     bool sky = wd > 1e29;
-    if (SingleOn(o, wd, sky))
-        return true;
-    return SingleOn(o + clamp(o - outPix, ivec2(-1), ivec2(1)), wd, sky);
+    bool there = SingleOn(o, wd, sky), further = SingleOn(o + clamp(o - outPix, ivec2(-1), ivec2(1)), wd, sky);
+    return o != outPix && (there || further);
 }
 
 // The sample of a pixel near the silhouette (above)
@@ -68,14 +64,17 @@ vec4 StillSample(ivec2 outPix)
     ivec2 base = ivec2(floor(inPos + 0.5));
     vec3 cN = vec3(0.0), cF = vec3(0.0);
     float wN = 0.0, wF = 0.0, wNmax = 0.0, wFmax = 0.0, wAll = 0.0;
+    // The questions are answered after the reads: a loop left at the first "no" reads its texels one after the other, and the pixels around a silhouette wait for each
+    bool unknown = false, someLeftOut = false;
+    float distances[9];
+    bool leftOut[9];
     for (int k = 0; k < 9; ++k)
     {
         ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
         float dep = texelFetch(u_Depth, t, 0).r;
         float wd = dep >= 1.0 ? 1e30 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
         // A sample outside the surfaces around the exact depth (an unrecorded draw: billboard, alpha-cutout instance): not used
-        if (wd > 1e29 ? wide.y < 1e29 : (wd < wide.x * 0.97 - 0.02 || (wide.y < 1e29 && wd > wide.y * 1.03 + 0.02)))
-            return vec4(0.0);
+        unknown = unknown || (wd > 1e29 ? wide.y < 1e29 : (wd < wide.x * 0.97 - 0.02 || (wide.y < 1e29 && wd > wide.y * 1.03 + 0.02)));
         vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
         float w = exp(-3.2 * dot(d, d));
         wAll += w;
@@ -83,21 +82,28 @@ vec4 StillSample(ivec2 outPix)
         bool farOk = !single && (fSky ? wd > 1e29 : (wd < 1e29 && abs(wd - dF) < 0.03 * dF + 0.02));
         bool inN = nearOk && !(farOk && abs(wd - dF) < abs(wd - dN));
         bool inF = farOk && !inN;
-        // The sample a single-surface pixel leaves out must be on a resolved surface (not thin detail)
-        if (single && !inN && !Resolved(outPix, t, wd))
-            return vec4(0.0);
+        distances[k] = wd;
+        leftOut[k] = single && !inN;
+        someLeftOut = someLeftOut || leftOut[k];
         vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
-        if (inN)
-        {
-            cN += c * w; wN += w; wNmax = max(wNmax, w);
-        }
-        if (inF)
-        {
-            cF += c * w; wF += w; wFmax = max(wFmax, w);
-        }
+        float n = inN ? w : 0.0, f = inF ? w : 0.0;
+        cN += c * n; wN += n; wNmax = max(wNmax, n);
+        cF += c * f; wF += f; wFmax = max(wFmax, f);
     }
-    if (wN <= 0.0)
+    if (unknown || wN <= 0.0)
         return vec4(0.0);
+    // The samples a single-surface pixel leaves out must be on a resolved surface (not thin detail)
+    if (someLeftOut)
+    {
+        bool resolved = true;
+        for (int k = 0; k < 9; ++k)
+        {
+            bool there = Resolved(outPix, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), distances[k]);
+            resolved = resolved && (there || !leftOut[k]);
+        }
+        if (!resolved)
+            return vec4(0.0);
+    }
     if (single)
         return wN >= wAll * 0.999 ? vec4(0.0) : vec4(cN / wN, wNmax);   // all samples on their own surface: the same as TAAU's filter
     // A two-surface pixel: both surfaces must show alone in one of the four neighbours (the edge of wide surfaces; not a thin gap or
@@ -106,8 +112,9 @@ vec4 StillSample(ivec2 outPix)
     for (int k = 0; k < 4; ++k)
     {
         ivec2 q = outPix + (k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5));
-        resN = resN || SingleOn(q, dN, nSky);
-        resF = resF || SingleOn(q, dF, fSky);
+        bool onN = SingleOn(q, dN, nSky), onF = SingleOn(q, dF, fSky);
+        resN = resN || onN;
+        resF = resF || onF;
     }
     if (!resN || !resF)
         return vec4(0.0);
